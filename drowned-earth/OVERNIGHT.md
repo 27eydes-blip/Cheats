@@ -645,3 +645,115 @@ Tags: `interact-start`, `ix-phase-1-start`.
 - **No new touch buttons.** Hold-E-for-all works on touch through the existing use button. The pickpocket
   crouch works through the existing crouch button.
 - **NPC limbs don't react to hits.** Hit zones change damage only.
+
+---
+
+# The Hollows, arsenal, sound and patrol boats (speed mode)
+
+Tags: `hollows-start`, then `hl-phase-1-start` to `hl-phase-6-start`.
+
+## Decisions (made unattended)
+
+### Phase 1: the rename
+
+- "Tide Ward" is now **the Hollows** everywhere (one member: **a Hollow**): text, data and code ids.
+  - The class is `Hollows`, with `ctx.hollows`.
+  - The faction is `hollows`.
+  - Crime ids are `assault_hollow` and `ram_hollow`.
+  - The boat and weapon style id is `hollow`.
+- **Kept, because they aren't the force:**
+  - St Aldren's hospital "Ward 9" and its "Ward orderly"
+  - the Lantern Ward district
+  - the Warden of the Cathedral (a creature)
+- **Grammar:** verbs were fixed for the plural ("the Hollows say", "the Hollows are").
+- **To rename again:** `scripts/rename-enforcers.py`. `scripts/rename-check.mjs` fails on anything left over.
+- **Lore line on the faction:** "The Concord's enforcers, drawn from the poor and the bribed, who stopped being
+  people the day they put on the masks."
+
+### Phase 2: the Hollows on foot
+
+- **Look:** a blank faceless mask, grey-black coat, rank mark on the shoulder, and glowing lenses on night
+  units. Built on the existing human rig; a silhouette without humans.
+- **Ranks:** Deckhand, Watcher, Sergeant, Captain, Marshal, each with its own toughness, damage, range,
+  accuracy, voice pitch and mark colour (`src/data/hollows.json`).
+- **Squads** go out at 3+ stars when you're on foot:
+  - a leader plus 1–3 members
+  - they go to the last-seen point (which they only learn by seeing you, or from a tip) and spread round it
+  - one backup team if they lose someone
+  - they fire when they see you; accuracy drops with distance, your movement and crouching
+  - they arrest if they get hands on you
+  - a Marshal leads at 5 stars
+- **Cost:** the team AI ticks every 0.4 s. At most 6 units (4 on Laptop).
+- **Heat stages relabelled:**
+  1. a patrol boat and warnings
+  2. pursuit boats
+  3. searchlights and loudspeakers
+  4. armed squads and blockades
+  5. drones and a Marshal hunt
+- **Informants:** honest witnesses (or ones who dislike you) report a seen crime 25–70 s later: +8 Heat, and a
+  tip to the last-seen point. Pay them 8 scrap to forget it (a prompt on them), or they never report if
+  they're silenced.
+- **Checkpoints:** East Channel (where Sergeant Merrow keeps the stop: bribes at half price) and Rusthold Gate.
+  - A scan takes stolen goods and contraband, from your pack and the hold, plus a fine.
+  - A bounty or 3+ stars is a warrant: arrest.
+  - Standing tier 3 or better is waved through.
+- **The three Hollows** (Living NPCs on the Portage dock, masked):
+  - **Brann Teller,** a raft-born conscript: once a day, if you have Heat, he tells you where they're sweeping
+    (−12 Heat).
+  - **Sergeant Merrow** takes 8 scrap per star to forget you, once a day.
+  - **Dace Orrell** quits the force when either serial-killer case is solved, then gives you the Hollow
+    carbine and their sweep pattern (Heat drains 20 % faster).
+- **Laptop people cap:** lowered from 12 to 10 people drawn. The three masked NPCs on the dock had pushed
+  raft-city triangles up 27 %.
+
+### Phase 3: boats
+
+- **Three variants**, each a lofted hull plus a detail kit merged into about 15 meshes, shared per variant: 17
+  draw calls a boat, less when far.
+  - a 7.2 m skiff at 1 star
+  - a 9.5 m pursuit boat at 2–3 stars
+  - a 13 m cutter at 4–5 stars
+- **Crew:** masked silhouettes merged into the kit, not live humans. That's cheaper; up close it is a deliberate
+  simplification.
+- **Lights:** emissive only (running lights and the light bar). The existing searchlight keeps its one real
+  spotlight per boat, which was already there.
+- **At most 3 boats.** The boats use the same swept three-circle collision as the player's boat.
+
+### Phase 4: arsenal
+
+- **38 weapons:** 15 melee, 19 ranged, 4 throwables. They are data on the existing builder (bodies, heads, mods,
+  styles, extras), so there are no new model files.
+- **Rare weapons:**
+  - the Hollow carbine: from Dace, a checkpoint locker, or a downed sergeant
+  - the Vigil long rifle: on the Vigil
+  - the Hollow baton
+  - the Vigil glaive
+- **The starter:** a boat hook by the first mooring.
+- **Weapons in the world:** one on each raft community (owned), at 9 landmarks and wrecks, and in Hollow
+  lockers; downed Hollows drop gear.
+- **Map marks:** a pencil cross on the chart once you've been near one.
+- **Vendors:** a sign plus a rack of three weapons (sign only on Laptop). Prices now also scale with Standing.
+- **Throwables:**
+  - the bottle: a small stun, and attention
+  - the noisemaker: moves the Hollows' search point
+  - the smoke pot: blocks Hollow and searchlight sight for 25 s
+
+### Phase 5: sound
+
+- **All procedural Web Audio** (see CREDITS).
+- **Gunshots are layered:** a click, a body by kind, and a tail by place, as the brief asked. Shots had no sound
+  at all before.
+- **Mix:** Effects, Ambience and Voices buses with sliders; Music as before.
+- **Voice cap:** 24 sounds started per 1.2 s (14 on Laptop).
+- **Audio errors** can't stop the game.
+- **New sounds:** the siren (nearest chasing boat at 3+ stars), drone hum, mask breathing, squad radio chatter.
+- **Hollows hear shots**, scaled by weather. **Rain and wind** shrink how far noise carries for creatures.
+
+## Not done (honest)
+
+- No boat-variant crew made from live human models.
+- No merging of world static geometry beyond the boats.
+- No sound occlusion beyond the existing underwater filter. Sound doesn't bend round walls.
+- No new footstep surfaces. The existing ones stay.
+- Squads only deploy where there's a deck or street within 25–35 m of your last-seen point.
+- Hollows on foot don't climb ladders.
