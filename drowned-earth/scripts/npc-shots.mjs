@@ -35,10 +35,10 @@ const stand = (raftSel, from, to) => page.evaluate(({ raftSel, from, to }) => {
 }, { raftSel, from, to });
 // go to the Greentide barge first so its rafts (and the Fermentary) are built
 await page.evaluate(() => { const c = window.__game.ctx, b = c.nightlife.bars.fermentary; const r = c.state.communities[b.community]?.rafts.get(b.platform); if (r) c.player.teleport(r.worldPoint(new c.player.position.constructor(0, r.deck + 1, 0))); });
-await settle(120);
+await settle(40);
 // 1. the room, from just inside the front opening, looking back toward the counter
 await stand({ bar: 'fermentary' }, { rel: [2.6, 0.05, -0.6], front: true }, { rel: [-1.5, 1.3, -1.2] });
-await settle(200); await shot('1-bar-room');
+await settle(50); await shot('1-bar-room');
 // 2. counter and shelves close up
 await stand({ bar: 'fermentary' }, { rel: [0.6, 0.05, -1.2] }, { rel: [-0.4, 1.4, -2.9] });
 await shot('2-counter-shelves');
@@ -54,6 +54,6 @@ await shot('4-table-chat');
 await page.evaluate(() => { const c = window.__game.ctx; c.time.hour = 12.2; const r = c.state.communities.portage.rafts.get('market'); c.player.teleport(r.worldPoint(new c.player.position.constructor(0, r.deck + 1, 0))); });
 await settle(60);
 await stand({ comm: 'portage', raft: 'market' }, [-6, 0.05, 6], [1, 1.2, -1]);
-await settle(200); await shot('3-market-crowd');
+await settle(50); await shot('3-market-crowd');
 if (errs.length) console.log('PAGE ERRORS:', errs.slice(0, 4).join(' | '));
 await browser.close(); await server.close();

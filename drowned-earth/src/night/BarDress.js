@@ -6,7 +6,7 @@ import { LAYER_FX } from '../render/Pipeline.js';
 // and ceiling, a chalk menu, a haze of smoke, and the band + crowd sound.
 // Everything brightens with the night and with how full the room is.
 const _v = new THREE.Vector3();
-let bottleGeo, glassGeo, mugGeo, bulbGeo;
+let bottleGeo, glassGeo, mugGeo, bulbGeo, bottleLiqGeo, labelGeo;
 
 function lathe(points, seg = 10) { return new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), seg); }
 function geos() {
@@ -16,6 +16,18 @@ function geos() {
   glassGeo = lathe([[0.001, 0], [0.032, 0], [0.034, 0.005], [0.038, 0.1], [0.035, 0.1], [0.03, 0.008], [0.001, 0.008]], 10);
   mugGeo = lathe([[0.001, 0], [0.042, 0], [0.045, 0.13], [0.041, 0.13], [0.038, 0.01], [0.001, 0.01]], 10);
   bulbGeo = new THREE.SphereGeometry(0.03, 8, 6);
+  bottleLiqGeo = lathe([[0.001, 0.012], [0.032, 0.012], [0.032, 0.19], [0.001, 0.19]], 8);
+  labelGeo = new THREE.CylinderGeometry(0.0372, 0.0372, 0.075, 10, 1, true).translate(0, 0.115, 0);
+}
+// a paper label: a band, a title scrawl, a couple of lines (shared; colour comes per instance)
+let labelTex;
+function labelTexture() {
+  if (labelTex) return labelTex;
+  const c = document.createElement('canvas'); c.width = 128; c.height = 32; const x = c.getContext('2d');
+  x.fillStyle = '#e8e0cc'; x.fillRect(0, 0, 128, 32);
+  for (let i = 0; i < 4; i++) { const ox = i * 32; x.fillStyle = 'rgba(60,30,20,.75)'; x.fillRect(ox + 4, 6, 20, 3); x.fillStyle = 'rgba(40,40,40,.45)'; x.fillRect(ox + 5, 14, 16, 1.5); x.fillRect(ox + 5, 19, 12, 1.5); x.fillStyle = 'rgba(120,20,15,.6)'; x.fillRect(ox + 3, 25, 24, 2); }
+  for (let i = 0; i < 200; i++) { x.fillStyle = `rgba(80,60,30,${Math.random() * 0.12})`; x.fillRect(Math.random() * 128, Math.random() * 32, 2, 2); }
+  labelTex = new THREE.CanvasTexture(c); labelTex.colorSpace = THREE.SRGBColorSpace; return labelTex;
 }
 
 // a neon sign: tubes bent into hand-lettered words on a dark painted board
@@ -80,22 +92,38 @@ export function dressBar(ctx, raft, anchors, bars) {
     const neonM = new THREE.MeshBasicMaterial({ map: neonTexture(bar.sign, bar.signColor, bar.signColor2), transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(1, 1, 1) });
     const neon = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), neonM);
     neon.position.set(a.sign.x, a.sign.y, a.sign.z + 0.01);
-    g.add(board, neon);
+    // a soft halo behind the tubes (same texture, bigger, additive) so the sign glows instead of sitting flat
+    const neonGlowM = new THREE.MeshBasicMaterial({ map: neonM.map, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, opacity: 0.5 });
+    const neonGlow = new THREE.Mesh(new THREE.PlaneGeometry(sw * 1.18, sh * 1.6), neonGlowM); neonGlow.position.set(a.sign.x, a.sign.y, a.sign.z + 0.005);
+    g.add(board, neonGlow, neon);
     // the sign's own coloured light on the deck below
     const sl = new THREE.PointLight(new THREE.Color(bar.signColor), 0, 9, 2); sl.position.set(a.sign.x, a.sign.y - 0.6, a.sign.z + 1.2); g.add(sl);
-    out.signs.push({ m: neonM, light: sl, bar, flick: Math.random() * 10 });
-    // ---- bottles along the shelves (amber, green, clear, a few blue)
-    const cols = [0x6b3a12, 0x1f4a22, 0xc8d8d0, 0x3a2810, 0x23406a, 0x7a1f1a];
-    const nb = a.shelves.reduce((s, sh2) => s + Math.floor((sh2.x1 - sh2.x0) / 0.095), 0);
-    const bottles = new THREE.InstancedMesh(bottleGeo, glassM, nb);
-    let k = 0;
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
-    for (const shf of a.shelves) for (let xx = shf.x0; xx < shf.x1 - 0.05 && k < nb; xx += 0.095) {
-      const s = 0.8 + Math.random() * 0.45;
-      m4.compose(p.set(xx + (Math.random() - 0.5) * 0.02, shf.y, shf.z + (Math.random() - 0.5) * 0.06), q.setFromAxisAngle(_v.set(0, 1, 0), Math.random() * 6), sc.set(s, s * (0.85 + Math.random() * 0.4), s));
-      bottles.setMatrixAt(k, m4); bottles.setColorAt(k, col.setHex(cols[Math.floor(Math.random() * cols.length)])); k++;
+    out.signs.push({ m: neonM, glow: neonGlowM, light: sl, bar, flick: Math.random() * 10 });
+    // ---- bottles: squat, tall and long-necked shapes from one instanced lathe (non-uniform scale), glass colours,
+    // a label on most, a fill level each, dust on the old ones, and gaps where things got drunk. 3 draw calls.
+    const cols = [0x5a3210, 0x1d3f1f, 0xb8c8c0, 0x3a2810, 0x203a5e, 0x6a1c18, 0x2c2a26, 0x8a6a2a];
+    const liqCols = [0x7a3d0c, 0x9a6a1a, 0x3a1a0a, 0x6a1410, 0xc8b070, 0x4a5a1a, 0x2a1810];
+    const slots = [];
+    for (const shf of a.shelves) for (let xx = shf.x0; xx < shf.x1 - 0.05; xx += 0.075 + Math.random() * 0.05) { if (Math.random() < 0.13) { xx += 0.08; continue; } slots.push([xx, shf.y, shf.z + (Math.random() - 0.5) * 0.08]); }
+    for (const tb of a.tables) if (Math.random() < 0.75) slots.push([tb.x + (Math.random() - 0.5) * 0.4, tb.y, tb.z + (Math.random() - 0.5) * 0.3]);
+    const nb = slots.length;
+    const bottleM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.05, transparent: true, opacity: 0.8, depthWrite: false });
+    const liqM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, transparent: true, opacity: 0.92 });
+    const labM = new THREE.MeshStandardMaterial({ map: labelTexture(), roughness: 0.95 });
+    const bottles = new THREE.InstancedMesh(bottleGeo, bottleM, nb), liqs = new THREE.InstancedMesh(bottleLiqGeo, liqM, nb), labs = new THREE.InstancedMesh(labelGeo, labM, nb);
+    let k = 0, kl = 0;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color(), dust = new THREE.Color(0x6e665a);
+    for (const [bx, by, bz] of slots) {
+      const shape = Math.random(), s0 = 0.8 + Math.random() * 0.35;
+      const sx = s0 * (shape < 0.3 ? 1.3 : shape < 0.7 ? 1 : 0.82), sy = s0 * (shape < 0.3 ? 0.72 : shape < 0.7 ? 1 : 1.3);
+      m4.compose(p.set(bx, by, bz), q.setFromAxisAngle(_v.set(0, 1, 0), Math.random() * 6), sc.set(sx, sy, sx));
+      bottles.setMatrixAt(k, m4); col.setHex(cols[Math.floor(Math.random() * cols.length)]).lerp(dust, Math.random() < 0.35 ? 0.25 + Math.random() * 0.35 : 0); bottles.setColorAt(k, col);
+      const fill = Math.random() < 0.12 ? 0.02 : 0.15 + Math.random() * 0.85;
+      m4.compose(p.set(bx, by, bz), q, sc.set(sx * 0.98, sy * fill, sx * 0.98)); liqs.setMatrixAt(k, m4); liqs.setColorAt(k, col.setHex(liqCols[Math.floor(Math.random() * liqCols.length)]));
+      if (Math.random() < 0.72) { m4.compose(p.set(bx, by, bz), q, sc.set(sx, sy, sx)); labs.setMatrixAt(kl, m4); labs.setColorAt(kl, col.setHSL(0.08 + Math.random() * 0.06, 0.25 + Math.random() * 0.3, 0.55 + Math.random() * 0.3)); kl++; }
+      k++;
     }
-    bottles.count = k; g.add(bottles);
+    bottles.count = k; liqs.count = k; labs.count = kl; g.add(liqs, labs, bottles);
     // ---- glasses and mugs on the counter and tables
     const spots = [];
     for (let i = 0; i < 6; i++) spots.push([a.counter.x0 + 0.4 + Math.random() * (a.counter.x1 - a.counter.x0 - 0.8), a.counter.y, a.counter.z + (Math.random() - 0.5) * 0.3]);
@@ -104,6 +132,16 @@ export function dressBar(ctx, raft, anchors, bars) {
     let gi = 0, mi = 0;
     for (const [sx, sy, sz] of spots) { m4.compose(p.set(sx, sy, sz), q.identity(), sc.set(1, 1, 1)); if (a.style === 'forge' || Math.random() < 0.4) mugs.setMatrixAt(mi++, m4); else glasses.setMatrixAt(gi++, m4); }
     glasses.count = gi; mugs.count = mi; g.add(glasses, mugs);
+    // a stub of candle on each table (the candle bar has its own, lit): wax + a small warm flame, 2 draw calls
+    if (a.style !== 'candle' && a.tables.length) {
+      candleGeo ||= new THREE.CylinderGeometry(0.022, 0.024, 0.14, 10);
+      flameGeo ||= new THREE.SphereGeometry(0.012, 6, 4).scale(1, 1.8, 1);
+      const wax = new THREE.InstancedMesh(candleGeo, new THREE.MeshStandardMaterial({ color: 0xe6dcc4, roughness: 0.6 }), a.tables.length);
+      const flameM = new THREE.MeshBasicMaterial({ color: 0xffb050, toneMapped: false }); flameM.userData.base = new THREE.Color(0xffa040).multiplyScalar(0.8);
+      const fl = new THREE.InstancedMesh(flameGeo, flameM, a.tables.length);
+      a.tables.forEach((tb, i) => { const h = 0.4 + Math.random() * 0.7, x = tb.x + 0.15, z = tb.z - 0.1; m4.compose(p.set(x, tb.y + 0.07 * h, z), q.identity(), sc.set(1, h, 1)); wax.setMatrixAt(i, m4); m4.makeTranslation(x, tb.y + 0.14 * h + 0.02, z); fl.setMatrixAt(i, m4); });
+      g.add(wax, fl); out.bulbs.push(flameM);
+    }
     // ---- chalk menu on the back wall
     const menu = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.0), new THREE.MeshStandardMaterial({ map: menuTexture(bar, ctx.data.nightlife.drinks), roughness: 0.9 }));
     menu.position.set(a.counter.x1 + 0.6, a.y + 1.7, a.counter.z - 1.0 + 0.02); g.add(menu);
@@ -114,23 +152,27 @@ export function dressBar(ctx, raft, anchors, bars) {
       [[a.x + a.W / 2 - 0.3, a.y + a.H - 0.15, a.z - a.D / 2 + 0.6], [a.x - a.W / 2 + 0.3, a.y + a.H - 0.15, a.front - 0.2], 0.4],
     ];
     const bulbCol = a.style === 'smoke' ? 0x7fffe0 : a.style === 'candle' ? 0xffc070 : a.style === 'garden' ? 0xfff0b0 : 0xffb050;
-    const bulbM = new THREE.MeshBasicMaterial({ color: bulbCol, toneMapped: false }); bulbM.userData.base = new THREE.Color(bulbCol);
+    const bulbM = new THREE.MeshBasicMaterial({ color: bulbCol, toneMapped: false }); bulbM.userData.base = new THREE.Color(bulbCol).multiplyScalar(0.7);   // warm, not a white disc
     const wireM = new THREE.LineBasicMaterial({ color: 0x1a1612 });
     const nBulbs = runs.reduce((s, [p0, p1]) => s + Math.floor(Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) / 0.45), 0);
     const bulbs = new THREE.InstancedMesh(bulbGeo, bulbM, nBulbs);
     let bi = 0;
-    const haloM = ctx.fx.glowMaterial.clone(); haloM.color = new THREE.Color(bulbCol); out.bulbs.push(haloM);
+    const glowPts = [];
     for (const [p0, p1, sag] of runs) {
       const n = Math.floor(Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) / 0.45);
       const pts = [];
       for (let i = 0; i <= 24; i++) { const t = i / 24; pts.push(new THREE.Vector3(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t - Math.sin(t * Math.PI) * sag, p0[2] + (p1[2] - p0[2]) * t)); }
       g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireM));
       for (let i = 1; i < n; i++) { const t = i / n; m4.makeTranslation(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t - Math.sin(t * Math.PI) * sag - 0.05, p0[2] + (p1[2] - p0[2]) * t); bulbs.setMatrixAt(bi++, m4); }
-      // a soft glow sprite every few bulbs, for the bloom to catch
-      for (let i = 1; i < n; i += 3) { const t = i / n; const h = new THREE.Sprite(haloM); h.scale.setScalar(0.28); h.position.set(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t - Math.sin(t * Math.PI) * sag - 0.05, p0[2] + (p1[2] - p0[2]) * t); h.layers.set(LAYER_FX); g.add(h); }
+      for (let i = 1; i < n; i++) { const t = i / n; glowPts.push(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t - Math.sin(t * Math.PI) * sag - 0.05, p0[2] + (p1[2] - p0[2]) * t); }
     }
     bulbs.count = bi; g.add(bulbs);
     out.bulbs.push(bulbM);
+    // a soft glow round every bulb: one point cloud (one draw call) instead of a sprite per few bulbs
+    const glowG = new THREE.BufferGeometry(); glowG.setAttribute('position', new THREE.Float32BufferAttribute(glowPts, 3));
+    const glowM = new THREE.PointsMaterial({ map: ctx.fx.glowMaterial.map, color: bulbCol, size: 0.34, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+    glowM.userData.base = new THREE.Color(bulbCol).multiplyScalar(0.55); glowM.userData.glow = true;
+    const glow = new THREE.Points(glowG, glowM); glow.layers.set(LAYER_FX); g.add(glow); out.bulbs.push(glowM);
     // ---- haze: a few big soft sprites inside, warm at night
     for (let i = 0; i < 3; i++) {
       const hz = new THREE.Sprite(new THREE.SpriteMaterial({ map: ctx.fx.glowMaterial.map, color: a.style === 'smoke' ? 0x9fb8b0 : 0xd9b48a, transparent: true, opacity: 0, depthWrite: false }));
@@ -165,10 +207,10 @@ export function tickBars(ctx, nl, dt) {
       s.flick -= dt;
       let k = open ? 0.35 + night * 1.5 : 0.05;
       if (open && s.flick < 0) { if (s.flick < -0.15) s.flick = 3 + Math.random() * 12; else k *= Math.random() < 0.5 ? 0.25 : 0.9; }
-      s.m.color.setScalar(k);
+      s.m.color.setScalar(k); s.glow?.color.setScalar(k * 0.45);
       s.light.intensity = open ? night * 3.5 * (k / 1.85) : 0;
     }
-    for (const b of d.bulbs) { if (b.isSpriteMaterial) b.opacity = night * 0.55; else b.color.copy(b.userData.base).multiplyScalar(0.25 + night * 1.1); }
+    for (const b of d.bulbs) { if (b.isSpriteMaterial) b.opacity = night * 0.55; else b.color.copy(b.userData.base).multiplyScalar(b.userData.glow ? night * 1.0 : 0.25 + night * 1.1); }
     for (const L of d.lights) L.l.intensity = nl.isOpen(L.bar) ? L.base * (0.3 + night * 0.9) * (0.92 + Math.sin(t * 7 + L.base) * 0.04) : 0;
     for (const hz of d.hazes) hz.material.opacity = night * 0.08 * (d.hazeK || 1);
     d.tick?.(dt, night);
@@ -176,7 +218,7 @@ export function tickBars(ctx, nl, dt) {
 }
 
 // ---------------------------------------------------------------- per-style identity
-let candleGeo, jarGeo, potGeo, linkGeo;
+let candleGeo, jarGeo, potGeo, linkGeo, flameGeo;
 function styleDressing(ctx, g, a, out) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
   if (a.style === 'forge') {
@@ -206,12 +248,32 @@ function styleDressing(ctx, g, a, out) {
   if (a.style === 'garden') {
     // fermentation jars along the counter and hanging planters
     jarGeo ||= new THREE.LatheGeometry([[0.001, 0], [0.12, 0], [0.14, 0.04], [0.15, 0.3], [0.1, 0.38], [0.08, 0.42], [0.09, 0.44], [0.001, 0.44]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
-    const jarM = new THREE.MeshStandardMaterial({ color: 0xc8e8b0, roughness: 0.05, transparent: true, opacity: 0.55, depthWrite: false });
-    const liquidM = new THREE.MeshStandardMaterial({ color: 0x6a7a20, roughness: 0.3, transparent: true, opacity: 0.85 });
+    // smoky green-brown glass, contents you can see (a liquid plus whatever's pickling in it), a cloth lid, a paper
+    // label, no two alike: on the counter and along the top shelf
+    const jarM = new THREE.MeshStandardMaterial({ color: 0x8a9478, roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.42, depthWrite: false });
+    const liquidM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, transparent: true, opacity: 0.9 });
+    const bitsM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+    const lidM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+    const jlabM = new THREE.MeshStandardMaterial({ map: labelTexture(), roughness: 0.95 });
     const liquid = new THREE.LatheGeometry([[0.001, 0.01], [0.13, 0.01], [0.14, 0.26], [0.001, 0.26]].map(([r, y]) => new THREE.Vector2(r, y)), 12);
-    const nj = 7; const jars = new THREE.InstancedMesh(jarGeo, jarM, nj), liq = new THREE.InstancedMesh(liquid, liquidM, nj);
-    for (let i = 0; i < nj; i++) { m4.compose(p.set(a.counter.x0 + 0.5 + i * ((a.counter.x1 - a.counter.x0 - 1) / (nj - 1)), a.counter.y, a.counter.z - 0.05), q.identity(), sc.setScalar(0.8 + (i % 3) * 0.15)); jars.setMatrixAt(i, m4); liq.setMatrixAt(i, m4); liq.setColorAt(i, new THREE.Color().setHSL(0.15 + Math.random() * 0.12, 0.6, 0.3)); }
-    g.add(liq, jars);
+    const bitG = new THREE.IcosahedronGeometry(0.035, 0), lidG = new THREE.CylinderGeometry(0.11, 0.1, 0.04, 10).translate(0, 0.455, 0), jlabG = new THREE.CylinderGeometry(0.152, 0.152, 0.11, 14, 1, true).translate(0, 0.16, 0);
+    const where = [];
+    for (let i = 0; i < 7; i++) where.push([a.counter.x0 + 0.5 + i * ((a.counter.x1 - a.counter.x0 - 1) / 6) + (Math.random() - 0.5) * 0.15, a.counter.y, a.counter.z - 0.05 + (Math.random() - 0.5) * 0.1]);
+    const top = a.shelves[a.shelves.length - 1]; for (let i = 0; i < 6; i++) where.push([top.x0 + 0.3 + i * ((top.x1 - top.x0 - 0.6) / 5), top.y, top.z]);
+    const nj = where.length, BITS = 4;
+    const jars = new THREE.InstancedMesh(jarGeo, jarM, nj), liq = new THREE.InstancedMesh(liquid, liquidM, nj), bits = new THREE.InstancedMesh(bitG, bitsM, nj * BITS), lids = new THREE.InstancedMesh(lidG, lidM, nj), jl = new THREE.InstancedMesh(jlabG, jlabM, nj);
+    const fills = [0x7a4a12, 0x4a5a1e, 0x6a1f18, 0x4a3018, 0x9a7a2a, 0x3a4a3a], bitC = [0x3a5a1a, 0xa04a1a, 0xd8c890, 0x5a2a3a], c2 = new THREE.Color();
+    let nbits = 0, njl = 0;
+    where.forEach(([x, y, z], i) => {
+      const s0 = (z === top.z ? 0.55 : 0.8) + Math.random() * 0.3, sy = s0 * (0.85 + Math.random() * 0.35);
+      m4.compose(p.set(x, y, z), q.setFromAxisAngle(_v.set(0, 1, 0), Math.random() * 6), sc.set(s0, sy, s0)); jars.setMatrixAt(i, m4); lids.setMatrixAt(i, m4); lids.setColorAt(i, c2.setHSL(0.07 + Math.random() * 0.05, 0.3, 0.3 + Math.random() * 0.25));
+      if (Math.random() < 0.8) { jl.setMatrixAt(njl, m4); jl.setColorAt(njl++, c2.setHSL(0.1, 0.2, 0.6 + Math.random() * 0.25)); }
+      const f = 0.35 + Math.random() * 0.6; m4.compose(p.set(x, y, z), q, sc.set(s0, sy * f, s0)); liq.setMatrixAt(i, m4); liq.setColorAt(i, c2.setHex(fills[Math.floor(Math.random() * fills.length)]));
+      const bc = bitC[Math.floor(Math.random() * bitC.length)];
+      for (let b = 0; b < BITS; b++) { m4.compose(p.set(x + (Math.random() - 0.5) * 0.14 * s0, y + (0.04 + Math.random() * 0.2 * f) * sy, z + (Math.random() - 0.5) * 0.14 * s0), q.setFromEuler(new THREE.Euler(Math.random() * 3, Math.random() * 3, 0)), sc.set(s0 * (0.7 + Math.random() * 0.6), s0 * (1 + Math.random()), s0)); bits.setMatrixAt(nbits, m4); bits.setColorAt(nbits++, c2.setHex(bc).multiplyScalar(0.7 + Math.random() * 0.4)); }
+    });
+    jl.count = njl; bits.count = nbits;
+    g.add(liq, bits, jl, lids, jars);
     potGeo ||= new THREE.LatheGeometry([[0.001, 0], [0.12, 0], [0.18, 0.2], [0.19, 0.22], [0.001, 0.22]].map(([r, y]) => new THREE.Vector2(r, y)), 12);
     const potM = new THREE.MeshStandardMaterial({ color: 0x8a5a3a, roughness: 0.85 });
     const leafM = new THREE.MeshStandardMaterial({ color: 0x3f6a2a, roughness: 0.7, side: THREE.DoubleSide });

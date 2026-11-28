@@ -757,3 +757,16 @@ Tags: `hollows-start`, then `hl-phase-1-start` to `hl-phase-6-start`.
 - No new footstep surfaces. The existing ones stay.
 - Squads only deploy where there's a deck or street within 25–35 m of your last-seen point.
 - Hollows on foot don't climb ladders.
+
+## NPC collision fix + bar look (tag npcfix-start)
+
+Decisions made unattended:
+- **What the "doubled legs" were:** two people standing in one spot, not a rig bug. In every bar, the regulars are assigned seats 0–4 and the crowd seats 1, 4, 7, 10 and 2, so seats 1, 2 and 4 were booked twice, and the two people walked to the same stool and merged. Each NPC builds its rig once (guarded), and no duplicate skeletons were found. The fix is reservation, not a rig change: an NPC claims its spot before walking there (`src/ai/Crowd.js`). A taken seat sends it to the nearest free seat in the same bar, a busy counter or stall puts it in a queue behind (spaced about a body and a half apart), and anything else goes to the nearest free ring point.
+- **Separation:** a 1 m spatial hash per raft, with at most 6 neighbours within 2 m and a body radius of 0.3 m. People seated or working at their spot are anchors, so walkers give way to them; two people talking stand 1 m apart. It skips anyone more than 45 m from the player (30 m on Laptop). It costs about 0.001 ms per frame in crowd-test.
+- **Fixed props are obstacles** for NPCs: bar tables, the forge cask and the trader's bargaining-pit benches. Bar tables also got a real collider for the player.
+- **The player is a body** too: walkers step off you, and if you walk into a seated person you get nudged out.
+- **Polite-distance rule changed.** It used to make anyone within 1.5 m (2.4 m at low Standing) back away from you, so a person whose seat was near you hovered forever. That was a visible jitter and the main "stuck" cause. Now only someone standing about near their own spot steps back. After 4 s of that they pick another spot. People at their seat, stall or work spot hold it, and people walking somewhere just go.
+- **Stuck handling:** after 1 s, sidestep; at 3 s, slip to a free spot if the player isn't looking (otherwise sidestep again); at 5 s, re-route; at 8 s, give up and take a free spot nearby. Every case is noted in the F4 log with position and activity.
+- **Wall margin:** I tried widening the deck-edge margin from 0.3 m to 0.35 m. It made some edge spots unreachable, so I reverted it.
+- **Bar ceiling:** the red-and-white check is the scanned Poly Haven `fabric_pattern_07` (a gingham), which replaces the shared 'fabric' material everywhere. The Fermentary's whole roof is fabric. 38 other uses share it, so I didn't swap it globally. Bars now get a new 'canvas' material (the fine procedural weave, never the scan), plus dark warm plank ceilings, rafters, a ridge beam and pendant lamps. These are merged into existing materials, apart from one new canvas material per bar raft. Other awnings around the world still use the gingham; I've noted it for a later look rather than changing all 38.
+- **String-light glow:** every third bulb used to have its own glow sprite, each a separate draw call. Now each bar has one additive point cloud with a glow on every bulb, which is fewer draw calls.

@@ -24,6 +24,8 @@ export function initMaterials() {
   lib.set('container', std({ map: rep('corrugated', 0.25), normalMap: rep('corrugatedN', 0.25), roughness: 0.7, metalness: 0.3 }));
   lib.set('wood', std({ map: rep('wood', 0.4), roughness: 0.85 }, { planks: true }));
   lib.set('fabric', std({ map: rep('fabric', 0.8), roughness: 1, side: THREE.DoubleSide }, { cloth: true }));
+  // bar ceilings and awnings: a fine, plain weave (the procedural canvas, never the scanned gingham 'fabric' set)
+  lib.set('canvas', std({ map: rep('fabric', 2.5), roughness: 1, side: THREE.DoubleSide }, { cloth: true }));
   lib.set('foliage', std({ map: rep('foliage', 0.5), roughness: 0.9, side: THREE.DoubleSide }));
   lib.set('plastic', std({ roughness: 0.45, metalness: 0 }));
   lib.set('rope', std({ map: rep('fabric', 2), roughness: 1 }));

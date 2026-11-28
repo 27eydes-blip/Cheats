@@ -240,8 +240,10 @@ export class NPC {
       if (this.rig.human) {
         // realistic people: LOD by distance, rain soaks them, walking speed matches the feet
         const phone = this.ctx.settings.q.npcDetail === 0;
-        this.rig.human.setLod(d2 > (phone ? 64 : 400) ? 1 : 0);
-        this.rig.detail = d2 <= (phone ? 64 : 400);   // seats and props only at full detail
+        // Laptop: the light body from 6 m (a busy bar is otherwise ~30k triangles a head)
+        const lodD2 = phone ? 64 : this.ctx.settings.quality === 'laptop' ? 36 : 400;
+        this.rig.human.setLod(d2 > lodD2 ? 1 : 0);
+        this.rig.detail = d2 <= lodD2;   // seats and props only at full detail
         this.rig.human.setWet(Math.min(1, this.ctx.weather.cur.rain * 1.3), this.ctx.time.out.sunI > 2 && /hammer|repair|haul/.test(this.activity) ? 0.5 : 0);
         this.rig.setSpeed(moving ? (this.fleeing ? 1.4 : this.backoff > 0 ? 0.8 : 1.0) : 0);
         // they read your wristband: how far apart you stand in the Order shows on their face
