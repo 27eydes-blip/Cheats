@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Patrol } from '../ai/Patrol.js';
 import { LAYER_FX } from '../render/Pipeline.js';
 
-// The Hollows's escalating response to Heat (society/Heat.js):
+// The Hollows' escalating response to Heat (society/Heat.js):
 //   ★     a warning boat comes looking
 //   ★★    searchlight patrols (two boats sweeping your last known position)
 //   ★★★   boarding crews: faster, they ram and board when you slow down

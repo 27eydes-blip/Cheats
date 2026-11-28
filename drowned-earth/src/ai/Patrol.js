@@ -5,7 +5,7 @@ import { mat } from '../world/Materials.js';
 import { LAYER_FX } from '../render/Pipeline.js';
 import { buildBoat } from '../vehicles/Hulls.js';
 
-// Tide Hollow patrol boat with a state machine:
+// Hollow patrol boat with a state machine:
 //   patrol → suspicious (heard an engine / saw a lamp) → search → chase → stop (boarding)
 // Detection uses the searchlight cone + line of sight, the player's boat noise,
 // lamps, fog, and distance. Hide by cutting the engine (C), killing lights and

@@ -117,6 +117,7 @@ export class Arms {
     for (const c of ctx.creatures?.list || []) if (c.active && (c.health > 0)) test(c.body?.focus ? c.body.focus().clone() : _w.copy(c.pos).setY(c.pos.y + 0.6), c, 'creature');
     for (const a of ctx.society?.actors || []) if (a.alive) test(_w.copy(a.pos).setY(a.pos.y + 1.2), a, 'actor');
     for (const a of ctx.killers?.hittable() || []) test(_w.copy(a.pos).setY(a.pos.y + 1.2), a, 'actor');
+    for (const a of ctx.hollowForce?.hittable() || []) test(_w.copy(a.pos).setY(a.pos.y + 1.2), a, 'actor');
     for (const com of Object.values(ctx.state.communities || {})) for (const n of com.npcs || []) if (n.root.visible) test(n.worldPos(new THREE.Vector3()).setY(n.worldPos(_w).y + 1.2), n, 'npc');
     return out.sort((a, b) => a.d - b.d);
   }

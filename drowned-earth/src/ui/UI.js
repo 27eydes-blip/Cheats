@@ -230,9 +230,9 @@ export class UI {
     const { inventory, standing } = this.ctx;
     const H = this.ctx.heat, bcfg = H.cfg.bribe || { perStar: 12, maxStars: 3 };
     const stars = H.stars;
-    const bribe = Math.max(4, 12 - (7 - standing.shown) * 2) + stars * bcfg.perStar;
+    const bribe = Math.round((Math.max(4, 12 - (7 - standing.shown) * 2) + stars * bcfg.perStar) * (patrol.sergeant ? 0.5 : 1));   // Sergeant Merrow's stop: half price
     const bribable = stars <= bcfg.maxStars;
-    const html = `<h2>Hollows inspection</h2><div class="sub">A navy launch bumps alongside. Searchlight in your eyes. "${standing.shown >= 6 ? 'Wrist. Now. Then step back from the locker.' : 'Evening. Wrist, please, and we\'ll have you on your way.'}"</div>
+    const html = `<h2>Hollows inspection</h2><div class="sub">A grey-black launch bumps alongside, masks at the rail. Searchlight in your eyes. "${standing.shown >= 6 ? 'Wrist. Now. Then step back from the locker.' : 'Evening. Wrist, please, and we\'ll have you on your way.'}"</div>
       <div class="tabs"><button class="btn" data-a="comply">Show your wrist and let them search</button><button class="btn" data-a="bribe" ${inventory.has('scrap', bribe) && bribable ? '' : 'disabled'}>${bribable ? `Fold ${bribe} scrap into your palm` : 'Too hot to bribe'}</button><button class="btn" data-a="flee">Open the throttle</button></div><div class="result"></div>`;
     const p = this.openPanel('inspect', html);
     const finish = (lines, outcome) => {

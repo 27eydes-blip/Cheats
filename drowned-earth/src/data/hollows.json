@@ -1,0 +1,37 @@
+{
+ "_doc": "The Hollows: the Concord's enforcers. ranks: toughness (hp), weapon damage per hit, range (m), accuracy (0..1 at 10 m), voice pitch, rank-mark colour. squad: who goes out at each Heat stage on foot. caps: most units on foot at once (Laptop gets the lower number). checkpoints: boat stops on key routes (world x,z), with the sergeant who keeps one. named: the three Hollows with lives of their own (npcs.json + people.json). Change the force's name with scripts/rename-enforcers.py.",
+ "name": { "force": "the Hollows", "Force": "The Hollows", "one": "Hollow" },
+ "ranks": {
+  "deckhand": { "name": "Deckhand", "hp": 60, "dmg": 7, "range": 14, "acc": 0.45, "pitch": 0.95, "mark": "#5b5f66", "weapon": "hook-pole" },
+  "watcher": { "name": "Watcher", "hp": 80, "dmg": 9, "range": 30, "acc": 0.55, "pitch": 0.9, "mark": "#8a8f96", "weapon": "nail rifle" },
+  "sergeant": { "name": "Sergeant", "hp": 110, "dmg": 11, "range": 28, "acc": 0.6, "pitch": 0.82, "mark": "#b59a52", "weapon": "Hollow carbine" },
+  "captain": { "name": "Captain", "hp": 140, "dmg": 13, "range": 32, "acc": 0.65, "pitch": 0.78, "mark": "#c8c8c8", "weapon": "Hollow carbine" },
+  "marshal": { "name": "Marshal", "hp": 260, "dmg": 18, "range": 38, "acc": 0.72, "pitch": 0.7, "mark": "#9a2a22", "weapon": "long carbine" }
+ },
+ "squad": {
+  "3": ["sergeant", "deckhand"],
+  "4": ["sergeant", "watcher", "deckhand", "deckhand"],
+  "5": ["marshal", "captain", "watcher", "deckhand"]
+ },
+ "caps": { "units": 6, "unitsLaptop": 4, "backup": 1 },
+ "stages": [
+  { "star": 1, "label": "A patrol boat — warnings" },
+  { "star": 2, "label": "Pursuit boats" },
+  { "star": 3, "label": "Searchlights and loudspeakers" },
+  { "star": 4, "label": "Armed squads and blockades" },
+  { "star": 5, "label": "Drones and a Marshal hunt" }
+ ],
+ "checkpoints": [
+  { "id": "east_channel", "name": "East Channel checkpoint", "pos": [140, 268], "heading": 1.57, "sergeant": "merrow" },
+  { "id": "rusthold_gate", "name": "Rusthold Gate checkpoint", "pos": [430, 470], "heading": 0.6 }
+ ],
+ "lines": {
+  "squadOut": ["Spread out. Two by the rail, two on the roof.", "Last seen here. Nobody leaves the deck.", "Flank left. Don't bunch up."],
+  "spotted": ["Contact! There!", "Eyes on — there, by the stalls!", "Got you."],
+  "lost": ["Lost them. Search the area.", "Check under the decking. They can't have gone far."],
+  "backup": ["Need more hands here. Send the second team.", "Backup to my position."],
+  "arrest": ["Down. Hands where I can see them.", "On your knees. You're done."],
+  "breath": ["…hhh… hhh…"]
+ },
+ "informant": { "delay": [25, 70], "heat": 8, "silence": 8 }
+}

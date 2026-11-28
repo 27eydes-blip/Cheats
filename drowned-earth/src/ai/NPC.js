@@ -7,6 +7,7 @@ import { Character, charactersAvailable } from './Characters.js';
 import { Person } from '../humans/Person.js';
 import { personFor, voicePitch } from '../humans/Roster.js';
 import { Manners } from '../people/Manners.js';
+import { dressHollow } from '../crime/HollowForce.js';
 
 // Raft-folk. Low-poly figures with procedural animation, living on a raft
 // (they are children of the raft so they ride its motion). Each follows a
@@ -57,6 +58,8 @@ export class NPC {
     this.root.add(this.rig.root);
     this.root.scale.setScalar(1);
     this.manners = new Manners(this); this.voicePitch = voicePitch;
+    // the Hollows on the dock wear the mask and the rank mark (Dace takes his off when he quits)
+    if (/^hollow/.test(def.role || '') && !(def.id === 'dace' && ctx.hollowForce?.state.defected)) { const rk = ctx.data.hollows?.ranks?.[/sergeant/.test(def.role) ? 'sergeant' : 'deckhand']; this.hollowDress = dressHollow(this.rig.root, this.rig.human?.bone, rk, false); }
   }
   buildRigged(ctx, def) {
     let seed = 0;

@@ -677,6 +677,51 @@
    "sold": [
     "back_room"
    ]
+  },
+  "hollow_carbine": {
+   "name": "Hollow carbine",
+   "dmg": 38,
+   "ammo": "round",
+   "mag": 6,
+   "reload": 2.4,
+   "rate": 0.45,
+   "spread": 0.35,
+   "range": 90,
+   "adsZoom": 2.2,
+   "projectile": "bullet",
+   "weight": 3.0,
+   "noise": 80,
+   "wear": 0.006,
+   "jam": 0.015,
+   "licensed": false,
+   "style": "hollow",
+   "price": 0,
+   "rare": true,
+   "desc": "Clean, black, numbered. The Hollows sign them out and count them back in. Rare.",
+   "parts": {
+    "body": "bolt_rifle",
+    "grip": "pistol_grip",
+    "extras": [
+     "stencil",
+     "crew_tag"
+    ]
+   },
+   "slots": {
+    "grip": [
+     "pistol_grip",
+     "wood_stock"
+    ],
+    "barrel": [
+     "stock",
+     "baffle",
+     "scope"
+    ],
+    "wrap": [
+     "none",
+     "tape"
+    ]
+   },
+   "sold": []
   }
  },
  "throwables": {

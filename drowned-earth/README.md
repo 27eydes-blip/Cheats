@@ -172,7 +172,7 @@ The first launch asks whether you are 18 or older. Mature content (alcohol, gamb
 
 `?skipintro=1&time=21.5&freeze=1&weather=storm&quality=ultra&stats=1&pause=1&touch=1&debug=1&noassets=1&dynres=0`
 plus `pos=x,y,z&mode=foot|swim|boat`, `boat=x,z,heading`, `yaw=`, `pitch=`, `tp=1` (third-person boat
-camera), `flashlight=1`, `patrol=1` (Tide Hollow patrol at any hour), `pause=1` (start paused; step with
+camera), `flashlight=1`, `patrol=1` (Hollow patrol at any hour), `pause=1` (start paused; step with
 `__game.step(n)`), `touch=1` (force the touch UI). `window.__game` exposes everything; `scripts/probe-eval.mjs`
 evaluates an expression in a headless page.
 

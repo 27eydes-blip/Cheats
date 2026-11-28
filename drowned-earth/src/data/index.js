@@ -29,6 +29,7 @@ export function loadData() {
   crews: get('crews'),
   people: get('people'),
   killers: get('killers'),
+  hollows: get('hollows'),
   weapons: get('weapons'),
   creatures: get('creatures') || { species: {}, placements: [], encounters: {} },
     life: loadLife(optional),

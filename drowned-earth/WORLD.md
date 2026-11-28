@@ -46,7 +46,7 @@ with two small satellite rafts: a Greentide garden barge and a Rusthold rig-tend
 | **Greentide** | Floating gardens, rain-catchers, calm and soft-spoken. Color: moss green. | **Elder Tamsin Koa** — former Highmark botanist who fled with seeds. |
 | **Rusthold** | Engineers on a welded oil-rig raft: forges, cranes, sparks. Color: hazard yellow. | **Bram Hollis** — gruff mechanic who wants to rebuild the old world. |
 | **The Vigil** | Quiet, candlelit faith raft. The tide is a living judge; the Deep is listening. Color: candle white. | **The Keeper** — unnamed old woman, speaks softly, knows too much. |
-| **Lowlight** | Secret smuggler raft hidden in the Hush, home to Highmark deserters. Color: deep blue. | **Captain Sef Marlow** — charming, haunted, ex-Tide Hollow. |
+| **Lowlight** | Secret smuggler raft hidden in the Hush, home to Highmark deserters. Color: deep blue. | **Captain Sef Marlow** — charming, haunted, ex-Hollow. |
 
 ## Highmark
 - Ruled by **the Concord**, a council of old families. Public face: **Chancellor Idris Calloway**, calm

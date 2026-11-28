@@ -1332,6 +1332,147 @@
      "text": "You row at night? Carry your own light. Never trust somebody else's."
     }
    ]
+  },
+  {
+   "id": "brann",
+   "presents": "m",
+   "name": "Brann Teller",
+   "raft": "dock",
+   "role": "hollow conscript",
+   "coat": [
+    0.14,
+    0.15,
+    0.17
+   ],
+   "spawn": [
+    -2.5,
+    1.2
+   ],
+   "schedule": [
+    {
+     "from": 6,
+     "to": 22,
+     "do": "watch",
+     "pos": [
+      -2.5,
+      1.2
+     ]
+    },
+    {
+     "from": 22,
+     "to": 6,
+     "do": "sleep",
+     "pos": [
+      -2.5,
+      1.2
+     ]
+    }
+   ],
+   "talk": [
+    {
+     "text": "Move along. Please. I mean — move along."
+    },
+    {
+     "text": "I grew up on the sleeping pontoon. Don't tell them that."
+    },
+    {
+     "text": "The mask itches. They say you stop noticing. I haven't."
+    }
+   ]
+  },
+  {
+   "id": "merrow",
+   "presents": "f",
+   "name": "Sergeant Merrow",
+   "raft": "dock",
+   "role": "hollow sergeant",
+   "coat": [
+    0.13,
+    0.14,
+    0.16
+   ],
+   "spawn": [
+    2.4,
+    -0.8
+   ],
+   "schedule": [
+    {
+     "from": 7,
+     "to": 23,
+     "do": "watch",
+     "pos": [
+      2.4,
+      -0.8
+     ]
+    },
+    {
+     "from": 23,
+     "to": 7,
+     "do": "sleep",
+     "pos": [
+      2.4,
+      -0.8
+     ]
+    }
+   ],
+   "talk": [
+    {
+     "text": "Everything has a price on this dock. Mine's just honest about it."
+    },
+    {
+     "text": "Papers. Wrist. Or something shinier."
+    },
+    {
+     "text": "The Concord pays me in promises. You pay in scrap. Guess who I like."
+    }
+   ]
+  },
+  {
+   "id": "dace",
+   "presents": "m",
+   "name": "Dace Orrell",
+   "raft": "dock",
+   "role": "hollow",
+   "coat": [
+    0.13,
+    0.14,
+    0.16
+   ],
+   "spawn": [
+    0.5,
+    2.4
+   ],
+   "schedule": [
+    {
+     "from": 6,
+     "to": 21,
+     "do": "watch",
+     "pos": [
+      0.5,
+      2.4
+     ]
+    },
+    {
+     "from": 21,
+     "to": 6,
+     "do": "sleep",
+     "pos": [
+      0.5,
+      2.4
+     ]
+    }
+   ],
+   "talk": [
+    {
+     "text": "Keep walking."
+    },
+    {
+     "text": "You ever look at the water and think about just — stepping off? No? Good."
+    },
+    {
+     "text": "I joined for the rations. Everybody says that. It's even true."
+    }
+   ]
   }
  ]
 }

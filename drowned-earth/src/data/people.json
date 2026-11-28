@@ -488,6 +488,71 @@
    "want": "to be in time, once",
    "secret": "He was a rescue diver in the first flood.",
    "speech": "formal"
+  },
+  "brann": {
+   "traits": {
+    "caution": 0.6,
+    "warmth": 0.8,
+    "courage": 0.35,
+    "honesty": 0.7,
+    "temper": 0.2,
+    "talk": 0.4
+   },
+   "job": "watch",
+   "bunk": "dock",
+   "friends": [
+    "maud",
+    "corr"
+   ],
+   "rival": "merrow",
+   "habit": "night fishing",
+   "fear": "being recognised by his mother",
+   "want": "to serve out the conscription and go home",
+   "secret": "He warns people before sweeps.",
+   "speech": "nervous"
+  },
+  "merrow": {
+   "traits": {
+    "caution": 0.7,
+    "warmth": 0.3,
+    "greed": 0.9,
+    "courage": 0.6,
+    "honesty": 0.15,
+    "temper": 0.5,
+    "talk": 0.6
+   },
+   "job": "watch",
+   "bunk": "dock",
+   "friends": [
+    "sal"
+   ],
+   "rival": "brann",
+   "habit": "gambling",
+   "fear": "an honest inspector",
+   "want": "a boat of her own",
+   "secret": "She sells checkpoint schedules to Lowlight.",
+   "speech": "blunt"
+  },
+  "dace": {
+   "traits": {
+    "caution": 0.5,
+    "warmth": 0.45,
+    "courage": 0.7,
+    "honesty": 0.8,
+    "temper": 0.4,
+    "talk": 0.3
+   },
+   "job": "watch",
+   "bunk": "dock",
+   "friends": [
+    "brann"
+   ],
+   "rival": "merrow",
+   "habit": "praying",
+   "fear": "what he did in the first year",
+   "want": "to stop",
+   "secret": "He signed out a carbine and never signed it back.",
+   "speech": "formal"
   }
  },
  "habits": {

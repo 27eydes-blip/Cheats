@@ -1,4 +1,4 @@
-// Heat: the Hollows's interest in you, 0..100, shown as 0–5 stars.
+// Heat: the Hollows' interest in you, 0..100, shown as 0–5 stars.
 // Crimes add to it (data/boats.json heat.crimes); being seen by the Hollows hold
 // it; once you've been out of sight long enough for your star level it drains.
 // Each star brings a bigger response (crime/Hollows.js): a warning boat,
