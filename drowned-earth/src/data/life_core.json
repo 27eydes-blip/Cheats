@@ -109,7 +109,7 @@
    },
    "rep": {
     "lowlight": 30,
-    "tide_ward": -15,
+    "hollows": -15,
     "highmark": -10
    },
    "parentJobs": [
@@ -483,7 +483,7 @@
    ],
    "rep": {
     "portage": 10,
-    "tide_ward": -5
+    "hollows": -5
    }
   },
   "smuggler": {
@@ -505,7 +505,7 @@
    ],
    "rep": {
     "lowlight": 15,
-    "tide_ward": -15,
+    "hollows": -15,
     "highmark": -10
    },
    "risk": 0.07,
@@ -680,7 +680,7 @@
     "highmark"
    ]
   },
-  "ward_deckhand": {
+  "hollow_deckhand": {
    "name": "The Hollows",
    "ranks": [
     "Hollow deckhand",
@@ -704,7 +704,7 @@
     "hollows"
    ],
    "rep": {
-    "tide_ward": 25,
+    "hollows": 25,
     "highmark": 10,
     "portage": -15,
     "lowlight": -25
@@ -1196,7 +1196,7 @@
      "text": "A Hollow informer is working the stalls. You leave fast, empty-handed.",
      "fx": {
       "nerve": 2,
-      "rep.tide_ward": -3
+      "rep.hollows": -3
      }
     }
    ]

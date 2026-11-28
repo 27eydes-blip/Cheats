@@ -501,7 +501,7 @@
 "fx": {
 "karma": -4,
 "scrap": -3,
-"rep.tide_ward": -5
+"rep.hollows": -5
 }
 }
 ]
@@ -540,7 +540,7 @@
 "fx": {
 "karma": 3,
 "happiness": 3,
-"rep.tide_ward": 2
+"rep.hollows": 2
 }
 },
 {
@@ -1723,7 +1723,7 @@
 "fx": {
 "nerve": 3
 },
-"career": "ward_deckhand"
+"career": "hollow_deckhand"
 }
 ]
 },
@@ -1747,7 +1747,7 @@
 "nerve": 2,
 "happiness": -6
 },
-"career": "ward_deckhand"
+"career": "hollow_deckhand"
 }
 ]
 },
@@ -2169,7 +2169,7 @@
 "text": "He comes back on the seventh day, towed by a Hollow launch, with a broken leg and a story.",
 "fx": {
 "happiness": 5,
-"rep.tide_ward": 3
+"rep.hollows": 3
 }
 },
 {
@@ -2378,11 +2378,11 @@
 "text": "You end up throwing a sealed tin at a Hollow. Hero to the Stacks, file in the Archives.",
 "fx": {
 "nerve": 5,
-"rep.tide_ward": -10,
+"rep.hollows": -10,
 "rep.portage": 5,
 "world.uprising": 0.02
 },
-"flag": "ward_file"
+"flag": "hollow_file"
 }
 ]
 },
@@ -2406,7 +2406,7 @@
 "w": 1,
 "text": "A Hollow officer notes your name with approval. Your friends note it too.",
 "fx": {
-"rep.tide_ward": 8,
+"rep.hollows": 8,
 "rep.portage": -6
 }
 }
@@ -2626,7 +2626,7 @@
 "text": "They notice in a month. Permit revoked, name filed.",
 "fx": {
 "rep.highmark": -12,
-"rep.tide_ward": -8
+"rep.hollows": -8
 }
 }
 ]
@@ -3092,7 +3092,7 @@
 "text": "They board. They take the locker, a week's scrap and your good mood.",
 "fx": {
 "scrap": -5,
-"rep.tide_ward": -6,
+"rep.hollows": -6,
 "happiness": -4
 }
 }
@@ -3115,7 +3115,7 @@
 "text": "They seize the lot and write your name down.",
 "fx": {
 "scrap": -4,
-"rep.tide_ward": -4
+"rep.hollows": -4
 }
 }
 ]
@@ -3199,7 +3199,7 @@
 "fx": {
 "charm": 3,
 "world.uprising": 0.05,
-"rep.tide_ward": -8
+"rep.hollows": -8
 },
 "flag": "uprising_voice"
 }
@@ -3225,7 +3225,7 @@
 "w": 1,
 "text": "A Hollow officer thanks you for your service. Three people disappear.",
 "fx": {
-"rep.tide_ward": 12,
+"rep.hollows": 12,
 "karma": -15,
 "scrap": 6,
 "world.uprising": -0.04
@@ -3461,7 +3461,7 @@
 "fx": {
 "karma": 4,
 "nerve": 6,
-"rep.tide_ward": -12
+"rep.hollows": -12
 }
 }
 ]
@@ -3648,7 +3648,7 @@
 "karma": 2,
 "happiness": 4
 },
-"flag": "ward_friend"
+"flag": "hollow_friend"
 }
 ]
 },
@@ -3867,7 +3867,7 @@
 "text": "The Hollows never finds him. Lowlight never forgets you.",
 "fx": {
 "rep.lowlight": -30,
-"rep.tide_ward": 10,
+"rep.hollows": 10,
 "karma": -6
 }
 }
@@ -3893,7 +3893,7 @@
 "text": "You seize it. A child on that raft will be sick all winter. The captain commends you.",
 "fx": {
 "karma": -10,
-"rep.tide_ward": 8
+"rep.hollows": 8
 },
 "flag": "seized_medicine"
 }
@@ -3920,7 +3920,7 @@
 "text": "A file opens with your name on it.",
 "fx": {
 "nerve": 4,
-"rep.tide_ward": -10,
+"rep.hollows": -10,
 "karma": 5
 }
 }
@@ -3930,7 +3930,7 @@
 "weight": 1,
 "req": {
 "career": [
-"ward_deckhand"
+"hollow_deckhand"
 ]
 }
 },
@@ -4053,7 +4053,7 @@
 "text": "Hollows. Detention. A long night in a white room. They let you go with a stamp on your file.",
 "fx": {
 "nerve": 5,
-"rep.tide_ward": -10
+"rep.hollows": -10
 },
 "check": "nerve",
 "good": false
@@ -4708,7 +4708,7 @@
 "w": 1,
 "text": "Nothing happens to him. Several things happen to you.",
 "fx": {
-"rep.tide_ward": -8,
+"rep.hollows": -8,
 "karma": 3
 }
 }
@@ -4949,7 +4949,7 @@
 "text": "You run aground on a drowned car. They are very polite about arresting you.",
 "fx": {
 "scrap": -6,
-"rep.tide_ward": -10,
+"rep.hollows": -10,
 "happiness": -5
 }
 }
@@ -5631,7 +5631,7 @@
 "once": false
 },
 {
-"id": "job_ward_deckhand",
+"id": "job_hollow_deckhand",
 "ages": [
 18,
 64
@@ -5678,7 +5678,7 @@
 "weight": 2,
 "req": {
 "career": [
-"ward_deckhand"
+"hollow_deckhand"
 ]
 },
 "once": false
@@ -6670,7 +6670,7 @@
 "w": 1,
 "text": "They find him in your bunk. They don't find you guilty. Just noted.",
 "fx": {
-"rep.tide_ward": -12,
+"rep.hollows": -12,
 "nerve": 4
 }
 }
@@ -6683,7 +6683,7 @@
 "w": 1,
 "text": "They take him away. Nobody on your raft looks at you the same.",
 "fx": {
-"rep.tide_ward": 8,
+"rep.hollows": 8,
 "rep.portage": -10,
 "karma": -8
 }
@@ -7146,7 +7146,7 @@
 "text": "He never stops talking. Hollows love him. Your inspections get much shorter.",
 "fx": {
 "scrap": -4,
-"rep.tide_ward": 3
+"rep.hollows": 3
 },
 "person": {
 "role": "friend"
@@ -7216,7 +7216,7 @@
 "text": "Some people cheer. A Hollow informer writes down your face.",
 "fx": {
 "world.uprising": 0.03,
-"rep.tide_ward": -6,
+"rep.hollows": -6,
 "nerve": 4
 }
 }

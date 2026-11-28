@@ -56,6 +56,14 @@ const results = await page.evaluate(async () => {
   dispatchEvent(new KeyboardEvent('keyup', { code: 'Escape' }));
   await tick(2);
   out.emergencyExit = { pass: P.mode !== 'boat' && B.vel.length() < 0.5 && c.input.enabled && !c.ui.panel, detail: `mode ${P.mode}; boat speed ${B.vel.length().toFixed(2)}; input re-enabled ${c.input.enabled}; menu closed ${!c.ui.panel}` };
+  // unlimited fuel (Options, on by default): a low tank from a save refills, boosting for 20 s never drains it, a fuel can
+  // does no harm; switched off, the tank drains again
+  const unl0 = c.settings.unlimitedFuel; P.mode = 'boat'; B.tied = null; B.engineOff = false; B.fuel = 0.5; B.boostLeft = 5;
+  for (let i = 0; i < 600; i++) { c.input.move.y = 1; c.input.held.sprint = true; B.update(1 / 30); }
+  const fullAfter = B.fuel, paddled = B.paddling; B.refuel(4); const afterCan = B.fuel;
+  c.settings.unlimitedFuel = false; for (let i = 0; i < 300; i++) { c.input.move.y = 1; B.update(1 / 30); }
+  const drained = B.fuel < B.fuelMax; c.settings.unlimitedFuel = true; c.input.move.y = 0; c.input.held.sprint = false; B.update(1 / 30);
+  out.unlimitedFuel = { pass: unl0 === true && fullAfter === B.fuelMax && !paddled && afterCan === B.fuelMax && drained && B.fuel === B.fuelMax, detail: `default ${unl0}; low save tank → ${fullAfter}/${B.fuelMax} after 20 s boosting, paddling ${paddled}; fuel can → ${afterCan}; off: drains ${drained}; back on: ${B.fuel}` };
   return out;
 });
 let fails = 0;

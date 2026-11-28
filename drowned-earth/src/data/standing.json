@@ -9,10 +9,10 @@
     "6": { "name": "Drifter", "short": "Drifter", "wristband": "#d0742c", "dockLight": "#e07a30", "priceMod": 1.2, "patrol": "search", "tone": "cautious", "desc": "Solo boaters and exiles. No bracelet. Night markets only." },
     "7": { "name": "Deep-Born", "short": "Deep-Born", "wristband": "#7a1e1e", "dockLight": "#8a1a14", "priceMod": 1.45, "patrol": "seize", "tone": "distant", "desc": "Divers and salvagers. The only ones who go beneath. Needed, feared, kept at a distance." }
   },
-  "reputations": ["portage", "greentide", "rusthold", "vigil", "lowlight", "highmark", "tide_ward", "deep_born"],
+  "reputations": ["portage", "greentide", "rusthold", "vigil", "lowlight", "highmark", "hollows", "deep_born"],
   "steps": {
     "drifter_tag": { "toTier": 6, "item": "drifter_tag", "cost": { "scrap": 6 }, "rep": { "deep_born": -10, "portage": 2 }, "desc": "Cut your Deep-Born tally off and wear nothing. Orange docks open; the divers will say you're ashamed of them." },
-    "trader_permit": { "toTier": 4, "item": "trader_permit", "cost": { "scrap": 18, "seal": 1 }, "rep": { "portage": -12, "lowlight": -15, "highmark": 10, "tide_ward": 5 }, "desc": "A yellow Highmark permit. Green and yellow docks, cheaper fuel, friendlier patrols. You'll be expected to report what you see." }
+    "trader_permit": { "toTier": 4, "item": "trader_permit", "cost": { "scrap": 18, "seal": 1 }, "rep": { "portage": -12, "lowlight": -15, "highmark": 10, "hollows": 5 }, "desc": "A yellow Highmark permit. Green and yellow docks, cheaper fuel, friendlier patrols. You'll be expected to report what you see." }
   },
   "forgery": { "caughtChance": 0.45, "fine": { "scrap": 10 }, "heat": 35, "desc": "A forged tag shows a higher tier until someone checks it against the Hollows' ledger." }
 }

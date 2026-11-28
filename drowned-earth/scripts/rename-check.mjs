@@ -9,8 +9,8 @@ for (const f of files) {
   if (f.endsWith('landmarks/hospital.js')) continue;
   const lines = fs.readFileSync(f, 'utf8').split('\n');
   lines.forEach((l, i) => {
-    const s = l.replace(/Lantern Ward|Ward 9|Ward orderly|Warden of the Cathedral/g, '');
-    if (/Tide Ward|\bWard\b|\bWardens?\b|tide_warden|assault_ward/.test(s)) bad.push(`${f}:${i + 1}: ${l.trim().slice(0, 120)}`);
+    const s = l.replace(/Lantern Ward|Ward 9|Ward orderly|Warden of the Cathedral|"[nb]w_ward"|"lantern_ward"/g, '');
+    if (/Tide Ward|\bWard\b|\bWARD\b|\bWardens?\b|tide_warden|\bward_|_ward\b| ward \||assault_ward/.test(s)) bad.push(`${f}:${i + 1}: ${l.trim().slice(0, 120)}`);
   });
 }
 const fac = JSON.parse(fs.readFileSync('src/data/factions.json', 'utf8')).factions.hollows;

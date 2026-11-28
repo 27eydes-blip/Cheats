@@ -53,7 +53,8 @@ const results = await page.evaluate(async () => {
   out.hullZero.pass = out.hullZero.pass && B.swamped && B.engineOff;
   out.hullZero.detail += `; swamped ${!!B.swamped}, engine ${B.engineOff ? 'drowned' : 'running'}, sitting ${(B.sinkK || 0).toFixed(2)} low`;
   // 5. fuel at 0
-  await drive('fuelZero', () => { aimAt(corner, cOut); B.fuel = 0; });
+  await drive('fuelZero', () => { c.settings.unlimitedFuel = false; aimAt(corner, cOut); B.fuel = 0; });   // the normal fuel system's empty tank
+  c.settings.unlimitedFuel = true;
   // 6. a NaN sneaks into the position
   await drive('nanPosition', () => { B.pos.set(318, 0, 300); B.vel.set(NaN, 0, Infinity); }, 20);
   // context loss: pause + save, restore resumes

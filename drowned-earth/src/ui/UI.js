@@ -111,7 +111,7 @@ export class UI {
       this.fpsEl.textContent = `${this.ctx.game.fps.toFixed(0)} fps · ${this.ctx.settings.label} · ${this.ctx.chunks.stats.loaded} chunks · ${this.ctx.time.clockString()} · ${this.ctx.weather.state}`;
     }
     const heat = this.ctx.heat?.value || 0;
-    if (this.ctx.game.frame % 20 === 0) { this.heatEl.style.opacity = heat > 8 ? 1 : 0; this.heatEl.textContent = 'WARD ' + '▮'.repeat(Math.ceil(heat / 20)) + '▯'.repeat(5 - Math.ceil(heat / 20)) + (this.ctx.patrol?.state === 'chase' ? ' · PURSUED' : ''); }
+    if (this.ctx.game.frame % 20 === 0) { this.heatEl.style.opacity = heat > 8 ? 1 : 0; this.heatEl.textContent = 'HOLLOWS ' + '▮'.repeat(Math.ceil(heat / 20)) + '▯'.repeat(5 - Math.ceil(heat / 20)) + (this.ctx.patrol?.state === 'chase' ? ' · PURSUED' : ''); }
     // hotkeys
     if (input.pressed('pause')) this.panel ? this.close() : this.openPause();
     if (!this.panel) {
@@ -378,6 +378,7 @@ export class UI {
       ${row('High-contrast UI', 'highContrast', [['true', 'On'], ['false', 'Off']])}
       ${row('One-handed touch layout', 'oneHand', [['true', 'On'], ['false', 'Off']])}
       ${row('Film grain & lens effects', 'lensFx', [['true', 'On'], ['false', 'Off']])}
+      ${row('Unlimited fuel', 'unlimitedFuel', [['true', 'On'], ['false', 'Off']])}
       ${row('Motion blur', 'motionBlur', [['false', 'Off'], ['true', 'On']])}
       ${row('NPC life simulation', 'npcSim', [['full', 'Full — incidents play out near you'], ['light', 'Light — resolved off-screen (Phone)']])}
       ${s.ageConfirmed ? row('Mature content (18+: alcohol, gambling, violence, brief artistic nudity)', 'mature', [['false', 'Off — clean versions'], ['true', 'On']]) : '<h3>Mature content</h3><div class="sub">Off. Only available after confirming you are 18 or older at the first-launch gate.</div>'}

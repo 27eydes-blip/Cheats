@@ -145,7 +145,7 @@
       },
       "regulars": [
         { "id": "welder_jax", "name": "Jax Fontaine", "role": "Syndicate welder", "seat": "bar", "lines": ["Every boat in Orrin Bay has a little Rusthold in it. Sometimes a lot. Sometimes a bomb."], "leads": "job:syndicate" },
-        { "id": "ward_off", "name": "Off-Duty Hollow Pike", "role": "Hollows, drinking alone", "seat": "corner", "lines": ["I'm not here. You're not here. Buy me a Slag and we both stay not here.", "Patrols change shift at the second bell. Twenty minutes where nobody watches the east channel. You didn't hear that."], "leads": "bribe" }
+        { "id": "hollow_off", "name": "Off-Duty Hollow Pike", "role": "Hollows, drinking alone", "seat": "corner", "lines": ["I'm not here. You're not here. Buy me a Slag and we both stay not here.", "Patrols change shift at the second bell. Twenty minutes where nobody watches the east channel. You didn't hear that."], "leads": "bribe" }
       ],
       "rumours": [
         "The Syndicate's building a boat that can outrun a Hollow interceptor. Hydrofoil. Stolen plans.",

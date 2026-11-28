@@ -347,7 +347,7 @@ export class Interaction {
       const t = w.agent?.traits || { courage: 0.5, temper: 0.5, warmth: 0.5, caution: 0.5 };
       const loyal = va && (w.agent?.p.friends?.includes(va.id) || va.p.friends?.includes(w.agent?.id) || w.agent?.p.partner === va.id);
       const r = loyal && t.courage > 0.45 ? 'protect' : t.courage > 0.78 && t.temper > 0.55 ? 'fight' : t.courage < 0.35 ? 'run' : t.caution > 0.7 ? 'hide' : t.warmth > 0.5 ? 'call' : 'scream';
-      const line = { protect: `Get away from ${victim.def.name}!`, fight: 'Right. You and me.', run: '—!', hide: '', call: 'WARD! Somebody get the Hollows!', scream: pick(['No— NO!', 'Oh gods—', 'Somebody help!']) }[r];
+      const line = { protect: `Get away from ${victim.def.name}!`, fight: 'Right. You and me.', run: '—!', hide: '', call: 'Masks! Somebody get the Hollows!', scream: pick(['No— NO!', 'Oh gods—', 'Somebody help!']) }[r];
       if (line) { c.ui.subtitle(`${w.npc.def.name}: ${line}`, 2.6, 'speech'); c.audio?.speak?.(w.npc.worldPos(new THREE.Vector3()), 1.2, 0.9); }
       if (r === 'protect' || r === 'fight') this.npcAttacks(w.npc, 1);
       if (r === 'run' || r === 'hide') this.crime.flee(w.npc);

@@ -41,7 +41,7 @@ export class Life {
       seed, rolls: 0, name: `${first} ${family}`, first, family, sex, appearance: opts.appearance || { hair: r.pick(['black', 'brown', 'salt-bleached', 'red', 'grey-streaked']), eyes: r.pick(['brown', 'grey', 'green', 'sea-blue']) },
       birth, age: 0, alive: true, cause: null, stats,
       res: { scrap: B.scrap ?? 2, seal: 0, salt: 1, glass: 0, rations: 50 },
-      rep: Object.fromEntries(['portage', 'greentide', 'rusthold', 'vigil', 'lowlight', 'highmark', 'tide_ward', 'deep_born'].map((k) => [k, B.rep?.[k] || 0])),
+      rep: Object.fromEntries(['portage', 'greentide', 'rusthold', 'vigil', 'lowlight', 'highmark', 'hollows', 'deep_born'].map((k) => [k, B.rep?.[k] || 0])),
       standing: B.standing, peakStanding: B.standing,
       career: null, careerHistory: [], education: 0,
       people: [], flags: {}, seen: {}, log: [], best: null, actionsLeft: 3, sceneResults: [],
@@ -395,5 +395,11 @@ export class Life {
     return this.s;
   }
   toJSON() { return this.s; }
-  load(o) { this.s = o; this.emit('change'); }
+  load(o) {
+    // saves from before the Hollows rename: move the old reputation key, career id and flags across
+    if (o?.rep && 'tide_ward' in o.rep) { o.rep.hollows = (o.rep.hollows || 0) + o.rep.tide_ward; delete o.rep.tide_ward; }
+    const fix = (v) => (typeof v === 'string' ? v.replace(/^(job_)?ward_deckhand$/, '$1hollow_deckhand').replace(/^ward_(file|friend)$/, 'hollow_$1') : v);
+    if (o) { o.career = fix(o.career); if (Array.isArray(o.flags)) o.flags = o.flags.map(fix); else if (o.flags) for (const k of Object.keys(o.flags)) { const n = fix(k); if (n !== k) { o.flags[n] = o.flags[k]; delete o.flags[k]; } } }
+    this.s = o; this.emit('change');
+  }
 }

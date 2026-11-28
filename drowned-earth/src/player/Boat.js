@@ -297,6 +297,9 @@ export class Boat {
 
   update(dt) {
     const { input, waves, collision, player } = this.ctx;
+    // Unlimited fuel (Options, on by default): the player's boat is kept topped up, so it never drains, stalls or
+    // drops to paddling for want of fuel; this also refills a low tank from an old save. Hollow and NPC boats don't use this class.
+    if (this.ctx.settings?.unlimitedFuel !== false) this.fuel = this.fuelMax;
     const driving = player.mode === 'boat';
     // hide the canopy from the driver's seat (first person); it's still there from outside
     const can = this.body?.getObjectByName('canopy'); if (can) can.visible = !(driving && !this.ctx.rig?.thirdPerson);
@@ -310,7 +313,7 @@ export class Boat {
       const boost = this.boosting ? 1.6 : 1;
       this.throttle = damp(this.throttle, fwd * boost, 2.5, dt);
       this.rudder = damp(this.rudder, turn, 4, dt);
-      if (!this.paddling && !this.engineOff && Math.abs(this.throttle) > 0.05) this.fuel = Math.max(0, this.fuel - Math.abs(this.throttle) * dt * 0.012 * boost * this.mods.fuel);
+      if (this.ctx.settings?.unlimitedFuel === false && !this.paddling && !this.engineOff && Math.abs(this.throttle) > 0.05) this.fuel = Math.max(0, this.fuel - Math.abs(this.throttle) * dt * 0.012 * boost * this.mods.fuel);
       if (input.pressed('crouch')) { this.engineOff = !this.engineOff; this.ctx.ui.toast(this.engineOff ? 'Engine cut. Paddling quietly.' : 'Engine started.'); this.ctx.events.emit('boat:engine', !this.engineOff); }
       if (input.pressed('light')) {
         if (this.upgrades.spotlight && (!this.hasLanternRig || this.lantern)) { this.spotOn = !this.spotOn; if (this.spotOn) this.lantern = false; }
