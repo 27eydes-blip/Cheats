@@ -11,6 +11,7 @@
 //               warrants checked), fines, bribes — Standing decides the tone
 //   people      Brann (a raft-born conscript who quietly helps), Sergeant Merrow (bribable), Dace (defects later)
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Person } from '../humans/Person.js';
 import { personFor } from '../humans/Roster.js';
 import { figure } from '../killers/Lairs.js';
@@ -233,9 +234,10 @@ export class HollowForce {
     this.cps = (this.d.checkpoints || []).map((cp) => {
       const g = new THREE.Group(); g.position.set(cp.pos[0], 0, cp.pos[1]); g.rotation.y = cp.heading || 0;
       const buoyM = new THREE.MeshStandardMaterial({ color: 0xc23a2a, roughness: 0.6 }), postM = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.7 });
-      for (let i = -3; i <= 3; i++) { if (i === 0) continue; const b = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), buoyM); b.position.set(i * 4, 0.1, 0); g.add(b); }
-      const sign = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.08), postM); sign.position.set(-14, 1.6, 0); g.add(sign);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6), postM); pole.position.set(-14, 0.6, 0); g.add(pole);
+      // merged: one mesh for the buoy line, one for the sign and its pole (2 draw calls per checkpoint)
+      const buoys = []; for (let i = -3; i <= 3; i++) { if (i === 0) continue; buoys.push(new THREE.SphereGeometry(0.35, 8, 6).translate(i * 4, 0.1, 0)); }
+      g.add(new THREE.Mesh(mergeGeometries(buoys), buoyM));
+      g.add(new THREE.Mesh(mergeGeometries([new THREE.BoxGeometry(1.6, 0.9, 0.08).translate(-14, 1.6, 0), new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6).translate(-14, 0.6, 0)]), postM));
       c.scene.add(g);
       // a Hollow locker on the checkpoint float: locked hard, and very much theirs
       const lockerAt = new THREE.Vector3(-14, 0.6, 1.2).applyMatrix4(g.updateMatrixWorld() || g.matrixWorld);
