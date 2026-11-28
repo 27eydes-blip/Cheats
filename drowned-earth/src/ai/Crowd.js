@@ -57,7 +57,7 @@ export class Crowd {
       if (/seat$/.test(fam)) {
         // another free seat in the same bar, nearest first
         const alt = raft.info.spots.filter((s) => s.kind.startsWith(fam) && /\d+$/.test(s.kind) && !taken(s.kind)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
-        if (alt) { mine.set(npc, { x: alt.x, z: alt.z, key: alt.kind }); return { x: alt.x, z: alt.z, face: alt.face ?? null }; }
+        if (alt) { mine.set(npc, { x: alt.x, z: alt.z, key: alt.kind }); return { x: alt.x, z: alt.z, face: alt.face ?? null, key: alt.kind }; }
       }
       if (/counter|stall|shop|sell|trade|bar$/.test(key)) {
         // a queue: stand behind the one being served, about a body and a half apart
@@ -66,9 +66,10 @@ export class Crowd {
       }
       p = this.freeNear(raft, npc, x, z);
     } else if (!this.isFree(raft, npc, x, z)) p = this.freeNear(raft, npc, x, z);
-    mine.set(npc, { x: p.x, z: p.z, key: p.x === x && p.z === z ? key : null });
+    const k2 = p.x === x && p.z === z ? key : null;
+    mine.set(npc, { x: p.x, z: p.z, key: k2 });
     npc.queued = null;
-    return { x: p.x, z: p.z, face };
+    return { x: p.x, z: p.z, face, key: k2 };
   }
   // fixed props people walk around are raft.info.obstacles (raft-local circles {x, z, r}), pushed by BarKit
 

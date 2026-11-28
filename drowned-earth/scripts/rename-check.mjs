@@ -9,6 +9,7 @@ for (const f of files) {
   if (f.endsWith('landmarks/hospital.js')) continue;
   const lines = fs.readFileSync(f, 'utf8').split('\n');
   lines.forEach((l, i) => {
+    if (l.includes('rename-migration')) return;   // old-save migration lines must name the old ids
     const s = l.replace(/Lantern Ward|Ward 9|Ward orderly|Warden of the Cathedral|"[nb]w_ward"|"lantern_ward"/g, '');
     if (/Tide Ward|\bWard\b|\bWARD\b|\bWardens?\b|tide_warden|\bward_|_ward\b| ward \||assault_ward/.test(s)) bad.push(`${f}:${i + 1}: ${l.trim().slice(0, 120)}`);
   });

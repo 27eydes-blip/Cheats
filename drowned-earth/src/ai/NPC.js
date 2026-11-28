@@ -118,9 +118,15 @@ export class NPC {
       this.face = task.face ?? spot?.face ?? null;
       // reserve the spot first: a taken seat sends them to a free one, a busy counter to the queue
       const crowd = this.ctx.crowd;
-      if (crowd) { if (task.do === 'away' || task.do === 'sleep') crowd.release(this); else { const r = crowd.claim(this, x, z, spot); x = r.x; z = r.z; if (r.face != null) this.face = r.face; } crowd.arrived(this); }
+      let seatKey = spot?.kind || null;
+      if (crowd) { if (task.do === 'away' || task.do === 'sleep') crowd.release(this); else { const r = crowd.claim(this, x, z, spot); x = r.x; z = r.z; seatKey = r.key; if (r.face != null) this.face = r.face; } crowd.arrived(this); }
       this.target.set(x, this.raft.deckAt(x, z), z);
       this.activity = task.do;
+      // a bar's own seats: lean at the counter (seats 0–4), sit on the table stools (5+), and use the built stool
+      // rather than the generic seat crate a sitting person otherwise brings along
+      const bs = /^bar:[^:]+:seat(\d+)$/.exec(seatKey || '');
+      this.onBarSeat = !!bs;
+      if (bs) { const counter = +bs[1] < 5; if (counter && /^sit/.test(this.activity)) this.activity = 'talk'; else if (!counter && this.activity === 'talk') this.activity = 'sitTalk'; }
       // off-shift people go home (out of sight) and come back on schedule
       this.root.visible = task.do !== 'away' && task.do !== 'sleep';   // sleepers are in their shelters, not hovering on deck
       if (task.do === 'away') { this.local.copy(this.target); }
@@ -200,6 +206,7 @@ export class NPC {
     this.root.rotation.y = this.heading;
   }
   animate(dt, moving) {
+    if (this.rig) this.rig.noSeatProp = !!this.onBarSeat;
     if (this.wantsHuman && !this.rig) {
       const d2 = this.worldPos(_w).distanceToSquared(this.ctx.player.position);
       const frame = this.ctx.game.frame;

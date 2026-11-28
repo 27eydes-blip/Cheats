@@ -163,7 +163,7 @@ export class Gestures {
     const p = this.p, b = p.human.bone, show = (n, on) => { if (this.props[n]) this.props[n].visible = on; };
     const w = this.w, on = (n) => detail && (w[n] || 0) > 0.5;
     // the seat goes under the hips, its top just below them, wherever the sitting clip puts them
-    if (detail && p.sitting) {
+    if (detail && p.sitting && !p.noSeatProp) {
       const seat = this.prop('seat', () => { const m = new THREE.Mesh(props().crate, props().wood); m.castShadow = true; p.root.add(m); return m; });
       const hips = b.pelvis_L || b['pelvis.L'];
       if (hips) {

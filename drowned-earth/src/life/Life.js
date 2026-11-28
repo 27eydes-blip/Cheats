@@ -397,8 +397,8 @@ export class Life {
   toJSON() { return this.s; }
   load(o) {
     // saves from before the Hollows rename: move the old reputation key, career id and flags across
-    if (o?.rep && 'tide_ward' in o.rep) { o.rep.hollows = (o.rep.hollows || 0) + o.rep.tide_ward; delete o.rep.tide_ward; }
-    const fix = (v) => (typeof v === 'string' ? v.replace(/^(job_)?ward_deckhand$/, '$1hollow_deckhand').replace(/^ward_(file|friend)$/, 'hollow_$1') : v);
+    if (o?.rep && 'tide_ward' in o.rep) { o.rep.hollows = (o.rep.hollows || 0) + o.rep.tide_ward; delete o.rep.tide_ward; }   // rename-migration
+    const fix = (v) => (typeof v === 'string' ? v.replace(/^(job_)?ward_deckhand$/, '$1hollow_deckhand').replace(/^ward_(file|friend)$/, 'hollow_$1') : v);   // rename-migration
     if (o) { o.career = fix(o.career); if (Array.isArray(o.flags)) o.flags = o.flags.map(fix); else if (o.flags) for (const k of Object.keys(o.flags)) { const n = fix(k); if (n !== k) { o.flags[n] = o.flags[k]; delete o.flags[k]; } } }
     this.s = o; this.emit('change');
   }
