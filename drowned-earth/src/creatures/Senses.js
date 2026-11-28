@@ -28,6 +28,8 @@ export class Senses {
     ev.on('noise', (e) => this.push(e.level ?? 0.7, e.pos || ctx.player.position));
   }
   push(level, pos) {
+    // rain and wind swallow sound; still fog carries it a little further
+    const w = this.ctx.weather?.cur; if (w) level *= Math.max(0.35, 1 - w.rain * 0.4 - w.wind * 0.25 + w.fog * 8);
     if (level >= this.burst) { this.burst = Math.min(1, level); this.noisePos.copy(pos || this.ctx.player.position); }
   }
   update(dt) {

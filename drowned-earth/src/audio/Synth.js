@@ -290,6 +290,42 @@ export class Synth {
     o.start(t0); o.stop(t + 0.3);
     this.done([out], t - t0 + 0.6);
   }
+  // ---- weapons: a mechanical click, the shot itself (by kind), and a tail shaped by where you are
+  //   kind: pistol | rifle | shotgun | nail | bow | flare | sling ; env: indoor | water | open
+  gunshot(dest, kind = 'rifle', env = 'open', wet = null) {
+    const ac = this.ac, t = ac.currentTime, nodes = [];
+    const burst = (type, f, q, a, peak, d, filt = 'lowpass', delay = 0) => { const s = this.src(type, t + delay, a + d + 0.05); const fl = this.filt(filt, f, q); const g = this.gain(); this.env(g, t + delay, a, peak, d); s.connect(fl).connect(g).connect(dest); nodes.push(g); return g; };
+    // the action
+    burst('white', 3200, 0.8, 0.001, 0.12, 0.02, 'highpass');
+    if (kind === 'shotgun') { burst('white', 1700, 0.7, 0.002, 0.9, 0.16); burst('brown', 240, 0.8, 0.003, 0.9, 0.3); }
+    else if (kind === 'rifle') { burst('white', 2400, 0.6, 0.001, 0.8, 0.05, 'highpass'); burst('pink', 850, 0.7, 0.002, 0.7, 0.18); }
+    else if (kind === 'pistol') { burst('pink', 1300, 0.9, 0.001, 0.7, 0.09, 'bandpass'); burst('brown', 400, 0.7, 0.002, 0.4, 0.12); }
+    else if (kind === 'nail') { burst('white', 2600, 1.5, 0.001, 0.5, 0.03, 'bandpass'); burst('pink', 3800, 0.6, 0.01, 0.12, 0.22, 'highpass'); }
+    else if (kind === 'flare') { burst('pink', 900, 0.8, 0.002, 0.5, 0.06); burst('white', 4200, 0.6, 0.05, 0.18, 0.7, 'highpass'); }
+    else { // bow, speargun, sling: a twang and a thwack
+      const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(240, t); o.frequency.exponentialRampToValueAtTime(80, t + 0.18); const g = this.gain(); this.env(g, t, 0.002, 0.35, 0.18); o.connect(g).connect(dest); o.start(t); o.stop(t + 0.3); nodes.push(g);
+      burst('pink', 1500, 1, 0.001, 0.25, 0.04, 'bandpass');
+    }
+    const loud = kind === 'shotgun' || kind === 'rifle' || kind === 'pistol';
+    if (loud) {
+      if (env === 'indoor') { if (wet) { const g = this.gain(0.6); dest.connect?.(g); } burst('pink', 1600, 0.6, 0.01, 0.25, 0.35, 'bandpass', 0.02); }
+      else if (env === 'water') burst('brown', 300, 0.7, 0.05, 0.45, 1.4, 'lowpass', 0.04);
+      else { // open: a slapback echo off far walls, then a low roll
+        for (const [dl, pk] of [[0.24, 0.3], [0.55, 0.16], [0.9, 0.08]]) burst('pink', 700, 0.7, 0.01, pk, 0.25, 'lowpass', dl);
+        burst('brown', 220, 0.7, 0.1, 0.25, 1.2, 'lowpass', 0.1);
+      }
+    }
+    this.done(nodes, 2.2);
+  }
+  reload(dest, slow = 1) { for (let i = 0; i < 3; i++) this.click(dest, 500 + i * 300, i * 0.35 * slow); const ac = this.ac, t = ac.currentTime; const s = this.src('pink', t + 0.2, 0.3); const g = this.gain(); this.env(g, t + 0.2, 0.01, 0.12, 0.2); s.connect(this.filt('bandpass', 2000, 2)).connect(g).connect(dest); this.done([g], 1.6); }
+  jam(dest) { this.click(dest, 300); this.click(dest, 220, 0.05); const t = this.ac.currentTime; const s = this.src('brown', t, 0.3); const g = this.gain(); this.env(g, t, 0.005, 0.25, 0.15); s.connect(this.filt('lowpass', 500, 1)).connect(g).connect(dest); this.done([g], 0.8); }
+  swing(dest, heavy) { const ac = this.ac, t = ac.currentTime; const s = this.src('pink', t, 0.4); const f = this.filt('bandpass', 600, 1.5); f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(heavy ? 1400 : 2200, t + 0.18); const g = this.gain(); this.env(g, t, 0.06, heavy ? 0.22 : 0.15, 0.16); s.connect(f).connect(g).connect(dest); this.done([g], 0.8); }
+  glass(dest) { for (let i = 0; i < 5; i++) { const o = this.ac.createOscillator(); o.frequency.value = 2500 + Math.random() * 3000; const g = this.gain(); const t = this.ac.currentTime + i * 0.03; this.env(g, t, 0.002, 0.08, 0.15); o.connect(g).connect(dest); o.start(t); o.stop(t + 0.3); } }
+  // the Hollows' filtered breath: a gas-mask rasp, in and out
+  maskBreath(dest) {
+    const ac = this.ac, t = ac.currentTime;
+    for (const [d, f] of [[0, 900], [1.1, 650]]) { const s = this.src('pink', t + d, 0.9); const fl = this.filt('bandpass', f, 3); const g = this.gain(); this.env(g, t + d, 0.25, 0.06, 0.5); s.connect(fl).connect(g).connect(dest); this.done([g], 2.5); }
+  }
   breath(dest) {
     const ac = this.ac, t = ac.currentTime;
     const s = this.src('pink', t, 1.6); const g = this.gain(); this.env(g, t, 0.5, 0.05, 0.9);

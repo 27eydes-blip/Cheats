@@ -385,6 +385,7 @@ export class UI {
       ${row('Music', 'music', [['1', 'On'], ['0.5', 'Quiet'], ['0', 'Off']])}
       ${row('Invert look', 'invertY', [['true', 'On'], ['false', 'Off']])}
       <h3>Volume</h3><input type="range" min="0" max="1" step="0.05" value="${s.volume}" data-vol style="width:240px;pointer-events:auto">
+      ${[['sfxVolume', 'Effects', 'sfx'], ['ambVolume', 'Ambience', 'amb'], ['voiceVolume', 'Voices', 'voice']].map(([k, n, b]) => `<div class="tabs"><span style="min-width:90px">${n}</span><input type="range" min="0" max="1" step="0.05" value="${s[k] ?? 1}" data-mix="${k}" data-bus="${b}" style="width:200px;pointer-events:auto"></div>`).join('')}
       <h3>Controls</h3>${this.ctx.pad?.device === 'pad' ? this.ctx.pad.layoutHTML() : ''}<div class="sub" style="font-style:normal;line-height:1.7">WASD move · mouse look · Shift sprint · C crouch / swim up / cut the boat engine · Space jump / dive · E use · F flashlight (lantern or spotlight on the boat) · V boat camera · R radio · Tab pack · Q craft · J journal & map · K photo mode · \` debug · Esc pause.<br>Touch: left stick, drag right to look, buttons for the rest.</div>`;
     const p = this.openPanel('options', html, (p) => {
       p.querySelector('[data-padset]')?.addEventListener('click', () => this.ctx.pad?.openSettings(fromTitle));
@@ -398,6 +399,7 @@ export class UI {
         this.openOptions(fromTitle);
       }));
       p.querySelector('[data-vol]').addEventListener('input', (e) => { s.set('volume', parseFloat(e.target.value)); this.ctx.audio?.setVolume(s.volume); });
+      p.querySelectorAll('[data-mix]').forEach((r) => r.addEventListener('input', (e) => { s.set(r.dataset.mix, parseFloat(e.target.value)); this.ctx.audio?.setMix?.(r.dataset.bus, s[r.dataset.mix]); }));
     });
     if (fromTitle) this.ctx.paused = false;
     return p;

@@ -131,3 +131,16 @@ repository (github.com/Noisemaker111/jgengine) and the goblo repository
 - three.js (MIT) — rendering, glTF/KTX2 loaders, Basis transcoder, meshopt decoder
 - Basis Universal (Apache-2.0) via ktx2-encoder (MIT) — texture compression at build time
 - glTF Transform (MIT), meshoptimizer (MIT), sharp (Apache-2.0) — asset build pipeline
+
+## Sound
+
+Every sound in the game is generated live in the browser with the Web Audio API. There are no recorded samples
+and no third-party audio files. The code is in `src/audio/Synth.js` and `src/audio/AudioEngine.js`.
+
+- **Weapons:** a mechanical click, a body shaped by weapon kind, and a tail shaped by where you are (indoors,
+  over water, in the open).
+- **Everything else:** reloads, jams, dry fires, swings, impacts, footsteps by surface, wind, sea and rain beds,
+  the boat engine and wake, creature calls, the Hollows' mask breath, radio chatter, siren and drone hum, voices
+  and the radio.
+
+Nothing here needs crediting beyond this project.

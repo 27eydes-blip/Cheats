@@ -101,6 +101,7 @@ export class Settings {
     this.oneHand = stored.oneHand ?? false;
     this.lensFx = stored.lensFx ?? true;
     this.music = stored.music ?? 1;
+    this.sfxVolume = stored.sfxVolume ?? 1; this.ambVolume = stored.ambVolume ?? 0.85; this.voiceVolume = stored.voiceVolume ?? 1;   // separate mix sliders
     this.sharpness = params.has('sharp') ? +params.get('sharp') : stored.sharpness ?? 0.5;     // CAS-style sharpen, 0 = off
     this.motionBlur = stored.motionBlur ?? false; // camera motion blur (Standard/Ultra)
     // mature content: decided at the first-launch age gate; null = not asked yet
@@ -122,7 +123,7 @@ export class Settings {
       localStorage.setItem(KEY, JSON.stringify({
         quality: this.auto ? 'auto' : this.quality, volume: this.volume, invertY: this.invertY,
         lookSensitivity: this.lookSensitivity, subtitles: this.subtitles, difficulty: this.difficulty, captions: this.captions, textSize: this.textSize,
-        reduceMotion: this.reduceMotion, colorSafe: this.colorSafe, highContrast: this.highContrast, oneHand: this.oneHand, lensFx: this.lensFx, music: this.music, sharpness: this.sharpness, motionBlur: this.motionBlur, ageConfirmed: this.ageConfirmed, mature: this.mature, npcSim: this.npcSim,
+        reduceMotion: this.reduceMotion, colorSafe: this.colorSafe, highContrast: this.highContrast, oneHand: this.oneHand, lensFx: this.lensFx, music: this.music, sfxVolume: this.sfxVolume, ambVolume: this.ambVolume, voiceVolume: this.voiceVolume, sharpness: this.sharpness, motionBlur: this.motionBlur, ageConfirmed: this.ageConfirmed, mature: this.mature, npcSim: this.npcSim,
       pad: this.pad, autoCap: this.autoCap, qualityChosen: this.qualityChosen,
       }));
     } catch { /* storage may be unavailable */ }

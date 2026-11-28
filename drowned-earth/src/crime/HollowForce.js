@@ -51,6 +51,8 @@ export class HollowForce {
     for (const s of this.d.stages || []) { const r = ctx.heat?.cfg.response[s.star - 1]; if (r) { r.label = s.label; if (s.star >= 3) r.loudspeaker = true; if (s.star >= 4) r.squads = true; if (s.star === 5) r.marshal = true; } }
     ctx.events.on('crime', (e) => this.onCrime(e));
     ctx.events.on('people:violence', (e) => { if (e.seen) this.queueReports(this.ctx.player.position.clone(), e.what === 'murder' ? 2 : 1); });
+    // a shot is heard: any Hollow (on foot or in a boat) within earshot comes to look — earshot shrinks in rain and wind
+    ctx.events.on('weapon:fire', (e) => { const p = ctx.player.position, w = ctx.weather?.cur || {}, R = Math.min(140, (e?.noise || 40) * 1.4) * Math.max(0.4, 1 - (w.rain || 0) * 0.4 - (w.wind || 0) * 0.25); const near = this.units.some((u) => u.alive && u.pos.distanceTo(p) < R) || (ctx.hollows?.boats || []).some((b) => b.engaged && b.pos.distanceTo(p) < R) || (ctx.patrol?.active && ctx.patrol.pos.distanceTo(p) < R); if (near) { this.tip(p); this.heardShot = (this.heardShot || 0) + 1; } });
     this.buildCheckpoints();
     this.registerPeople();
   }
@@ -145,6 +147,8 @@ export class HollowForce {
     } else if (u.mode === 'engage') { const p = c.player.position; u.heading = Math.atan2(p.x - u.pos.x, p.z - u.pos.z); }
     u.root.rotation.y = u.heading;
     if (u.person) { u.person.doing(d > 0.6 ? (u.mode === 'engage' ? 'run' : 'walk') : 'idle', d > 0.6, u.mode === 'engage' && d <= 0.6 ? 'give' : null); u.person.setSpeed(d > 0.6 ? speed : 0); if (u.pos.distanceTo(c.player.position) < 40) u.person.update(dt, u.mode === 'engage' ? c.camera.position : null); }
+    // radio chatter from the squad leader now and then
+    if (u.leader) { u.chatT = (u.chatT ?? 4) - dt; if (u.chatT <= 0) { u.chatT = 6 + Math.random() * 6; if (c.audio?.started && u.pos.distanceTo(c.player.position) < 30) c.audio.chatter(u.pos); } }
     // the filtered breath, close up
     u.breathT -= dt; if (u.breathT <= 0) { u.breathT = 2.4 + Math.random(); if (c.audio?.started && u.pos.distanceTo(c.player.position) < 9) c.audio.hollowBreath?.(u.pos); }
   }

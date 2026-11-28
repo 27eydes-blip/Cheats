@@ -105,6 +105,7 @@ export class Arms {
     this.stamina = Math.max(0, this.stamina - cost);
     this.cool = (1 / this.stat(w, 'speed')) * (heavy ? 1.6 : 1) * (1 + weight * 0.08) * (tired ? 1.5 : 1);
     this.swing = 1; this.swingHeavy = heavy;
+    this.ctx.audio?.started && this.ctx.audio.synth.swing(this.ctx.audio.busFx, heavy);
     const dmg = this.stat(w, 'dmg') * (heavy ? def.heavy : 1) * (0.6 + 0.4 * w.cond) * (tired ? 0.6 : 1);
     this.noise(this.stat(w, 'noise'));
     setTimeout(() => this.resolveHit({ dmg, reach: this.stat(w, 'reach'), stun: this.stat(w, 'stun') * (heavy ? 1.5 : 1), material: def.material, heavy }), 120);
@@ -228,11 +229,12 @@ export class Arms {
     if (this.reloadT > 0) return;
     if (this.ctx.atmosphere.underwater && !def.underwater) { this.ctx.ui.toast('It won\'t fire underwater.'); return; }
     if (this.jammed) { this.ctx.ui.toast('Jammed — T to clear it.'); this.ctx.audio?.started && this.ctx.audio.synth.click(this.ctx.audio.master, 400); return; }
-    if (w.loaded <= 0) { this.ctx.ui.toast(this.ammoCount(w) ? 'Empty — T to reload.' : `No ${this.d.ammo[def.ammo].name.toLowerCase()}.`); return; }
+    if (w.loaded <= 0) { this.ctx.audio?.started && this.ctx.audio.synth.click(this.ctx.audio.busFx, 1100); this.ctx.ui.toast(this.ammoCount(w) ? 'Empty — T to reload.' : `No ${this.d.ammo[def.ammo].name.toLowerCase()}.`); return; }
     // jams and fouling: salt and wear make it worse
-    if (Math.random() < def.jam + w.salt * 0.15 + (1 - w.cond) * 0.12) { this.jammed = true; this.ctx.ui.toast('Click. Jammed.'); this.ctx.events.emit('weapon:jam', w.id); return; }
+    if (Math.random() < def.jam + w.salt * 0.15 + (1 - w.cond) * 0.12) { this.jammed = true; this.ctx.audio?.started && this.ctx.audio.synth.jam(this.ctx.audio.busFx); this.ctx.ui.toast('Click. Jammed.'); this.ctx.events.emit('weapon:jam', w.id); return; }
     w.loaded--; this.cool = def.rate; this.recoil = 1;
     this.noise(this.stat(w, 'noise'));
+    this.ctx.audio?.gunshot?.(this.ctx.player.position, def);
     this.pad.setTrigger('R2', { type: 'weapon', start: 3, end: 6, strength: Math.min(8, def.dmg / 8) });
     const spread = this.stat(w, 'spread') * (1 - this.ads * 0.7) * (1 + this.ctx.survival.swayAmount()) * Math.PI / 180;
     const n = def.pellets || 1;
@@ -266,6 +268,7 @@ export class Arms {
     const def = this.d.ranged[w.id];
     if (this.jammed) { this.reloadT = 1.0; this.jammed = false; this.ctx.ui.toast('You work the action until it frees.'); return; }
     const need = def.mag - w.loaded, have = this.ammoCount(w);
+    if (need > 0 && have > 0) this.ctx.audio?.started && this.ctx.audio.synth.reload(this.ctx.audio.busFx, def.reload / 2.5);
     if (!need || !have) { this.ctx.ui.toast(have ? 'Already loaded.' : 'No ammo.'); return; }
     this.reloadT = def.reload * (this.ctx.injury?.broken === 'arm' ? 1.6 : 1);
     setTimeout(() => { const k = Math.min(need, this.ammoCount(w)); this.ctx.inventory.remove(def.ammo, k); w.loaded += k; }, this.reloadT * 1000);

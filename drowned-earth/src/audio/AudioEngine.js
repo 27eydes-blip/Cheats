@@ -20,15 +20,25 @@ export class AudioEngine {
   get g() { return this.game.ctx; }
   // must be called from a user gesture
   start() {
-    if (this.started) { this.ac.resume(); return; }
+    if (this.started) { try { this.ac.resume(); } catch { /* resumes on the next gesture */ } return; }
+    // never let audio take the game down: a failed context just means silence
+    try { this.startInner(); } catch (e) { console.warn('[audio] could not start:', e?.message || e); this.started = false; }
+  }
+  startInner() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ac = (this.ac = new AC({ latencyHint: 'interactive' }));
+    ac.onstatechange = () => { if (ac.state === 'suspended' || ac.state === 'interrupted') { const r = () => { try { ac.resume(); } catch { /**/ } }; addEventListener('pointerdown', r, { once: true }); addEventListener('keydown', r, { once: true }); } };
     this.started = true;
     this.master = ac.createGain(); this.master.gain.value = this.g.settings.volume;
     const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
     this.master.connect(comp).connect(ac.destination);
     this.world = ac.createGain();
+    // mix buses (Options: effects, ambience, voices; music has its own) — all into the world chain
+    const st = this.g.settings;
+    this.busFx = ac.createGain(); this.busFx.gain.value = st.sfxVolume ?? 1; this.busFx.connect(this.world);
+    this.busAmb = ac.createGain(); this.busAmb.gain.value = st.ambVolume ?? 1; this.busAmb.connect(this.world);
+    this.busVoice = ac.createGain(); this.busVoice.gain.value = st.voiceVolume ?? 1; this.busVoice.connect(this.world);
     this.under = ac.createBiquadFilter(); this.under.type = 'lowpass'; this.under.frequency.value = 20000; this.under.Q.value = 0.7;
     this.world.connect(this.under).connect(this.master);
     this.reverb = ac.createConvolver();
@@ -63,7 +73,7 @@ export class AudioEngine {
   // ---- ambience beds ----
   beds() {
     const ac = this.ac;
-    const mk = (type, filt, f, q, gain = 0, dest = this.world) => {
+    const mk = (type, filt, f, q, gain = 0, dest = this.busAmb) => {
       const src = this.noiseSrc(type);
       const fl = ac.createBiquadFilter(); fl.type = filt; fl.frequency.value = f; fl.Q.value = q;
       const g = ac.createGain(); g.gain.value = gain;
@@ -80,12 +90,16 @@ export class AudioEngine {
     this.drone = ac.createGain(); this.drone.gain.value = 0; this.drone.connect(this.master);
     for (const f of [31, 31.7, 46.5]) { const o = ac.createOscillator(); o.frequency.value = f; o.connect(this.drone); o.start(); }
     // boat engine
-    this.engine = this.synth.engine(); this.engine.out.connect(this.world);
+    this.engine = this.synth.engine(); this.engine.out.connect(this.busFx);
     // wake hiss: filtered noise that rises with boat speed
-    this.wakeHiss = mk('pink', 'bandpass', 1800, 0.6, 0, this.world);
+    this.wakeHiss = mk('pink', 'bandpass', 1800, 0.6, 0, this.busFx);
     // radio static bed
     this.radioStatic = mk('white', 'bandpass', 2500, 0.5, 0, this.radioIn);
     this.timers = { foghorn: 25, moan: 60, gull: 4, drops: 0 };
+    // the Hollows' siren (a slow two-tone wail) and the drone's whine: one each, moved to the nearest source
+    const mkLoop = (setup) => { const p = this.ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 12; p.rolloffFactor = 1; p.maxDistance = 500; const g = ac.createGain(); g.gain.value = 0; setup(g); g.connect(p).connect(this.busFx); return { p, g }; };
+    this.siren = mkLoop((g) => { const o = ac.createOscillator(); o.type = 'sawtooth'; const lfo = ac.createOscillator(); lfo.frequency.value = 0.5; const lg = ac.createGain(); lg.gain.value = 220; lfo.connect(lg).connect(o.frequency); o.frequency.value = 760; const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.2; o.connect(f).connect(g); o.start(); lfo.start(); });
+    this.hum = mkLoop((g) => { for (const fq of [180, 181.5, 362]) { const o = ac.createOscillator(); o.frequency.value = fq; o.type = 'triangle'; o.connect(g); o.start(); } });
   }
   setVolume(v) { if (this.master) this.master.gain.value = v; }
 
@@ -93,12 +107,20 @@ export class AudioEngine {
   addEmitter(def) { const id = this.nextId++; this.emitters.set(id, { def, node: null, timer: Math.random() * 3 }); return id; }
   removeEmitter(id) { const e = this.emitters.get(id); if (e?.node) this.killNode(e.node); this.emitters.delete(id); }
   posOf(def) { if (typeof def.pos === 'function') return def.pos(_v); return Array.isArray(def.pos) ? _v.fromArray(def.pos) : _v.copy(def.pos); }
-  panner(pos, ref = 4, rolloff = 1.2) {
+  // voice cap: at most CAP one-shot sounds started in any 1.2 s (Laptop fewer); over that, new ones are silent
+  allow() {
+    const now = this.ac.currentTime, cap = this.g.settings.quality === 'laptop' ? 14 : 24;
+    this.recent = (this.recent || []).filter((t) => now - t < 1.2);
+    if (this.recent.length >= cap) { this.dropped = (this.dropped || 0) + 1; return false; }
+    this.recent.push(now); return true;
+  }
+  panner(pos, ref = 4, rolloff = 1.2, bus = 'fx') {
+    if (!this.allow()) return this.ac.createGain();   // a dead end: nothing reaches the speakers
     const p = this.ac.createPanner();
     p.panningModel = this.hrtf ? 'HRTF' : 'equalpower';
     p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = rolloff; p.maxDistance = 400;
     p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z;
-    p.connect(this.world);
+    p.connect(bus === 'voice' ? this.busVoice : bus === 'amb' ? this.busAmb : this.busFx);
     const send = this.ac.createGain(); send.gain.value = 0.25; p.connect(send).connect(this.reverbSend);
     return p;
   }
@@ -171,6 +193,16 @@ export class AudioEngine {
       L.forwardX.setTargetAtTime(_f.x, t, 0.02); L.forwardY.setTargetAtTime(_f.y, t, 0.02); L.forwardZ.setTargetAtTime(_f.z, t, 0.02);
       L.upX.setTargetAtTime(_u.x, t, 0.02); L.upY.setTargetAtTime(_u.y, t, 0.02); L.upZ.setTargetAtTime(_u.z, t, 0.02);
     } else { L.setPosition(cam.position.x, cam.position.y, cam.position.z); L.setOrientation(_f.x, _f.y, _f.z, _u.x, _u.y, _u.z); }
+    // siren from the nearest chasing Hollow boat at 3+ stars; the drone's hum wherever the drone is
+    try {
+      const chase = (g.hollows?.boats || []).filter((b) => b.engaged && b.state === 'chase').sort((a, b) => a.pos.distanceTo(cam.position) - b.pos.distanceTo(cam.position))[0];
+      const on = chase && (g.heat?.stars || 0) >= 3;
+      if (on) { this.siren.p.positionX.value = chase.pos.x; this.siren.p.positionY.value = chase.pos.y + 3; this.siren.p.positionZ.value = chase.pos.z; }
+      this.siren.g.gain.setTargetAtTime(on ? 0.05 : 0, t, 0.4);
+      const dr = g.hollows?.drone; const hon = !!dr?.active;
+      if (hon) { this.hum.p.positionX.value = dr.pos.x; this.hum.p.positionY.value = dr.pos.y; this.hum.p.positionZ.value = dr.pos.z; }
+      this.hum.g.gain.setTargetAtTime(hon ? 0.04 : 0, t, 0.5);
+    } catch { /* never let a sound stop the frame */ }
     const w = g.weather.cur;
     const under = g.atmosphere.underwater;
     const depth = Math.max(0, -cam.position.y);
@@ -273,7 +305,22 @@ export class AudioEngine {
   splash(pos, k) { if (this.started) this.synth.splash(this.panner(pos.clone(), 3, 1.2), k); }
   impact(pos, k) { if (this.started) { this.synth.thud(this.panner(pos.clone(), 4, 1), k); this.synth.creak(this.panner(pos.clone(), 4, 1), true); } }
   // pitch: the speaker's own voice pitch (Roster.voicePitch); without one, bigger people sound lower
-  speak(pos, dur, scale = 1, pitch) { if (this.started) this.synth.voice(this.panner(pos.clone().setY(pos.y + 1.6), 2, 1.6), dur, pitch ?? 1 / scale); }
+  speak(pos, dur, scale = 1, pitch) { if (this.started) this.synth.voice(this.panner(pos.clone().setY(pos.y + 1.6), 2, 1.6, 'voice'), dur, pitch ?? 1 / scale); }
+  setMix(k, v) { const b = { sfx: this.busFx, amb: this.busAmb, voice: this.busVoice }[k]; if (b) b.gain.value = v; }
+  // where a shot happens shapes its tail: indoors, over water, in the open
+  envAt(pos) { const g = this.g; if (g.atmosphere.indoor > 0.5) return 'indoor'; const gy = g.collision.groundAt(pos.x, pos.z, pos.y + 1); return (g.player.mode === 'boat' || !Number.isFinite(gy) || gy < (g.waves?.height(pos.x, pos.z) ?? 0) - 0.5) ? 'water' : 'open'; }
+  gunKind(def) { if (!def) return 'rifle'; const p = def.projectile; if (p === 'flare') return 'flare'; if (p === 'bolt' || p === 'stone') return 'bow'; if (def.pellets || /shotgun|pipe|fowler/.test(def.name.toLowerCase())) return 'shotgun'; if (/nail/.test(def.name.toLowerCase())) return 'nail'; if (/pistol|revolver|holdout/.test(def.name.toLowerCase())) return 'pistol'; return 'rifle'; }
+  gunshot(pos, def) {
+    if (!this.started) return;
+    const kind = typeof def === 'string' ? (/carbine|rifle/.test(def) ? 'rifle' : 'pistol') : this.gunKind(def);
+    const d = pos.distanceTo(this.g.camera.position);
+    const p = this.panner(pos.clone().setY(pos.y + 1.3), 8, 0.9);
+    // far shots lose their top end
+    let dest = p; if (d > 60) { const lp = this.ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.max(500, 6000 - d * 18); lp.connect(p); dest = lp; }
+    this.synth.gunshot(dest, kind, this.envAt(pos));
+  }
+  hollowBreath(pos) { if (this.started) this.synth.maskBreath(this.panner(pos.clone().setY(pos.y + 1.6), 1.5, 2, 'voice')); }
+  chatter(pos) { if (this.started) { const p = this.panner(pos.clone().setY(pos.y + 1.5), 3, 1.4, 'voice'); this.synth.click(p, 1800); this.synth.voice(p, 1.2 + Math.random(), 0.9, true); } }
   radioTune(voice) {
     if (!this.started) return;
     this.radioOn = !!voice; this.radioVoice = voice;
