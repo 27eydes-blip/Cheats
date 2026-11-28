@@ -628,8 +628,7 @@ Tags: `interact-start`, `ix-phase-1-start`.
     counter
 - **Gore:** stains on hits and deaths only with Mature Content on. With it off, a short black cut-away and no
   wounds.
-- **Bars:** a weapon drawn within 9 m of a bar gets the bouncer's line at once; after 4 s it's put away for you
-  (+3 Heat).
+- **Bars:** the game already had a no-weapons rule (the bouncer warns, refuses service, then throws you out after about 6 s). My first version added a second rule that pre-empted it and broke weapons-test. I removed it; the existing rule is what runs.
 - **Hotbar:** keys 5–9 (1–4 stay the weapon slots). The controller's existing quick-item D-pad and G now list
   the hotbar items first.
 - **Safehouse:** a bunk and chest on the Portage sleeping pontoon. Resting heals, passes 6 hours and saves (not

@@ -105,13 +105,15 @@ const results = await page.evaluate(async () => {
   const r3 = X.rob(keeper, 'hidden'); const h1 = c.injury?.health ?? 100;
   out.robbery = { pass: r1 === 'comply' && loot > 0 && heatAfter > 0 && heatAlarm > heatAfter && r3 === 'hidden' && h1 < h0, detail: `comply: ${loot} scrap from the till, Heat ${heatAfter.toFixed(0)}; alarm: Heat ${heatAlarm.toFixed(0)}; hidden weapon: health ${h0.toFixed(0)} → ${h1.toFixed(0)}` };
   if (c.injury) c.injury.health = 100;
-  // 10. bars: a drawn weapon gets put away for you
-  const bar = c.nightlife?.dressed && [...c.nightlife.dressed.values()][0];
+  // 10. bars: the existing rule — the bouncer warns, then throws you out with the weapon put away
+  const nl = c.nightlife, bar = nl?.dressed && [...nl.dressed.values()].find((x) => x.anchors.some((q) => q.id === 'brass_anchor'));
   if (bar) {
-    const a = bar.anchors[0], w = bar.world(a); await stand(w.clone().setY(w.y - 1.2));
-    c.arms.give('fire_axe'); c.arms.draw(c.arms.state.owned.length - 1); let ruled = false; c.events.on('bar:rule', () => (ruled = true));
-    for (let i = 0; i < 160 && !ruled; i++) await tick(1);
-    out.barRule = { pass: ruled && !c.arms.drawn, detail: `near ${a.id}: rule enforced ${ruled}, weapon still out ${c.arms.drawn}` };
+    const a = bar.anchors.find((q) => q.id === 'brass_anchor'), w = bar.world(a); c.time.hour = 21;
+    let ruled = false; c.events.on('weapon:ejected', () => (ruled = true));
+    c.arms.give('fire_axe'); c.arms.state.drawn = -1; c.arms.draw(c.arms.state.owned.length - 1); c.arms.barT = 0; c.arms.lawT = 0;
+    for (let i = 0; i < 9 * 30 && !ruled; i++) { c.player.teleport(w.clone().setY(w.y - 0.4)); g.update(1 / 30); g.frame++; if (i % 30 === 0) await new Promise((r) => setTimeout(r, 0)); }
+    c.time.hour = 12;
+    out.barRule = { pass: ruled && !c.arms.drawn, detail: `${a.id}: thrown out ${ruled}, weapon still out ${c.arms.drawn}` };
   } else out.barRule = { pass: false, detail: 'no bar dressed nearby' };
   // 11. save and load: inventory (with stolen flags), world items, containers
   clear(); inv.add('salt', 3, true, { stolen: true }); const sv = I.drop('tea', 1, onDeck(mk, 1, 1)); box.items = { rope: 1 }; box.touched = true;

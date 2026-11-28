@@ -107,17 +107,17 @@ export class Interaction {
     // crouched behind (or beside a busy) someone: their pocket
     I.add({ id: 'ix:pocket', kind: 'crime', mode: 'foot', radius: 2, requireLook: false, priority: 3,
       pos: (v) => (this.ppTarget ? this.ppTarget.worldPos(v).setY(this.ppTarget.worldPos(_w).y + 1) : v.set(0, -999, 0)),
-      enabled: () => !!this.ppTarget, prompt: () => `Pickpocket ${this.ppTarget?.def.name}`, onUse: () => { if (this.ppTarget) this.crime.pickpocket(this.ppTarget); return true; } });
+      enabled: () => !!this.ppTarget, prompt: () => (this.ppTarget ? `Pickpocket ${this.ppTarget.def.name}` : ''), onUse: () => { if (this.ppTarget) this.crime.pickpocket(this.ppTarget); return true; } });
     // someone with their hands up
     I.add({ id: 'ix:robbed', kind: 'crime', mode: 'foot', radius: 2.4, requireLook: false, priority: 4,
       pos: (v) => (this.surrendered ? this.surrendered.worldPos(v).setY(this.surrendered.worldPos(_w).y + 1.2) : v.set(0, -999, 0)),
       enabled: () => !!this.surrendered && this.surrendered.surrender > performance.now() / 1000,
-      prompt: () => (this.surrendered?.def.shop || this.isBartender(this.surrendered) ? `Empty the till (${this.surrendered.def.name})` : `Take ${this.surrendered?.def.name}'s valuables`),
+      prompt: () => (!this.surrendered ? '' : this.surrendered.def.shop || this.isBartender(this.surrendered) ? `Empty the till (${this.surrendered.def.name})` : `Take ${this.surrendered.def.name}'s valuables`),
       onUse: () => { this.rob(this.surrendered); return true; } });
     // a body you're next to
     I.add({ id: 'ix:body', kind: 'body', mode: 'foot', radius: 2.2, requireLook: false, priority: 3,
       pos: (v) => (this.nearBody ? this.nearBody.npc.worldPos(v).setY(this.nearBody.npc.worldPos(_w).y + 0.3) : v.set(0, -999, 0)),
-      enabled: () => !!this.nearBody && !this.drag, prompt: () => (this.nearBody.down && !this.nearBody.dead ? (this.inv.has('rope') && !this.nearBody.npc.tied ? `Tie up ${this.nearBody.npc.def.name}` : `${this.nearBody.npc.def.name} — out cold`) : `Search ${this.nearBody?.npc.def.name}`),
+      enabled: () => !!this.nearBody && !this.drag, prompt: () => (!this.nearBody ? '' : this.nearBody.down && !this.nearBody.dead ? (this.inv.has('rope') && !this.nearBody.npc.tied ? `Tie up ${this.nearBody.npc.def.name}` : `${this.nearBody.npc.def.name} — out cold`) : `Search ${this.nearBody?.npc.def.name}`),
       onUse: () => { const b = this.nearBody; if (b.dead) this.openContainer(this.bodyContainer(b)); else if (this.inv.has('rope') && !b.npc.tied) this.tie(b.npc); return true; } });
     // the fence: Sal on the Portage dock
     I.add({ id: 'ix:fence', kind: 'talk', mode: 'foot', radius: 2.6, requireLook: true,
@@ -198,7 +198,6 @@ export class Interaction {
     if (c.input.held.crouch && !c.arms?.drawn) { let bd = 1.7; for (const n of this.crime.allNPCs()) { const d = n.worldPos(_v).distanceTo(c.player.position); if (d < bd && !n.dead && !n.down && this.crime.canPickpocket(n)) { bd = d; this.ppTarget = n; } } }
     this.updateCombat(dt);
     this.updateBodies(dt);
-    this.updateBarRule(dt);
     this.updateHud();
   }
 
@@ -485,14 +484,7 @@ export class Interaction {
   }
   hide(npc) { const b = this.state.bodies[npc.def.id]; if (!b) return false; b.hidden = true; npc.root.visible = false; this.drag = null; this.ctx.ui.toast('Hidden, for now.'); return true; }
 
-  // ---------------------------------------------------------------- bars: no weapons
-  updateBarRule(dt) {
-    const c = this.ctx, bar = c.nightlife?.nearestBar?.(9);
-    if (!bar || !c.arms?.drawn) { this.barT = 0; return; }
-    this.barT = (this.barT || 0) + dt;
-    if (this.barT > 0.2 && !this.barWarned) { this.barWarned = true; c.ui.subtitle(`${bar.bar?.bouncer?.name || 'The bouncer'}: ${c.data.weapons?.law?.barRule || 'Put it away.'}`, 3, 'speech'); }
-    if (this.barT > 4) { c.arms.holster(); c.heat?.add(3, 'Drew a weapon in a bar'); c.ui.whisper('A big hand closes over your wrist and pushes the weapon down, firmly. "Last warning."'); this.barT = 0; this.barWarned = false; c.events.emit('bar:rule', { bar: bar.bar?.id }); }
-  }
+  // (bars: the no-weapons rule already lives in Arms — the bouncer warns, refuses service, then throws you out)
 
   // ---------------------------------------------------------------- shops: haggle, hold up
   decorateShop(shopId) {
