@@ -114,8 +114,8 @@ export class AudioEngine {
     if (this.recent.length >= cap) { this.dropped = (this.dropped || 0) + 1; return false; }
     this.recent.push(now); return true;
   }
-  panner(pos, ref = 4, rolloff = 1.2, bus = 'fx') {
-    if (!this.allow()) return this.ac.createGain();   // a dead end: nothing reaches the speakers
+  panner(pos, ref = 4, rolloff = 1.2, bus = 'fx', always = false) {
+    if (!always && !this.allow()) return this.ac.createGain();   // looping emitters (always) are never capped   // a dead end: nothing reaches the speakers
     const p = this.ac.createPanner();
     p.panningModel = this.hrtf ? 'HRTF' : 'equalpower';
     p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = rolloff; p.maxDistance = 400;
@@ -127,7 +127,7 @@ export class AudioEngine {
   killNode(n) { try { n.stop?.(); n.disconnect?.(); n.parts?.forEach((x) => { try { x.stop?.(); } catch { /**/ } x.disconnect?.(); }); } catch { /**/ } }
   continuousNode(def, pos) {
     const ac = this.ac, s = this.synth;
-    const p = this.panner(pos, def.type === 'crowd' ? 6 : 3, def.type === 'deepHum' ? 0.6 : 1.3);
+    const p = this.panner(pos, def.type === 'crowd' ? 6 : 3, def.type === 'deepHum' ? 0.6 : 1.3, 'amb', true);
     const parts = [];
     const out = ac.createGain(); out.connect(p); out.gain.value = 0;
     const add = (n) => { parts.push(n); return n; };
@@ -170,6 +170,7 @@ export class AudioEngine {
       if (!e.node && d < range) { e.node = this.continuousNode(def, pos); this.cap(def.type, d); }
       if (!e.node) continue;
       const n = e.node;
+      if (!n.panner.positionX) continue;
       n.panner.positionX.setTargetAtTime(pos.x, t, 0.05); n.panner.positionY.setTargetAtTime(pos.y, t, 0.05); n.panner.positionZ.setTargetAtTime(pos.z, t, 0.05);
       let g = n.out.base;
       if (n.out.windK) g *= Math.max(0, wind - 0.2) * 1.5;

@@ -125,7 +125,7 @@ export class Crime {
     document.body.appendChild(el);
     const win = el.querySelector('.win'), nd = el.querySelector('.nd'), cnt = el.querySelector('.cnt');
     let t = Math.random() * 3, got = 0, w0 = 0.15 + Math.random() * (0.85 - window - 0.15), done = false;
-    const place = () => { w0 = 0.08 + Math.random() * (0.92 - window - 0.08); win.style.left = w0 * 100 + '%'; win.style.width = window * 100 + '%'; cnt.textContent = `${got}/${hits}`; };
+    const place = () => { w0 = Math.max(0, Math.min(1 - window, 0.08 + Math.random() * (0.92 - window - 0.08))); win.style.left = w0 * 100 + '%'; win.style.width = window * 100 + '%'; cnt.textContent = `${got}/${hits}`; };
     place();
     const finish = (ok) => { if (done) return; done = true; cancelAnimationFrame(raf); removeEventListener('keydown', key, true); el.remove(); c.paused = false; c.input.enabled = true; this.inGame = false; onDone(ok); };
     const hit = () => { c.audio?.started && c.audio.synth.click?.(c.audio.ui, 700 + Math.random() * 400); const x = (Math.sin(t * speed * 2) + 1) / 2; if (x >= w0 && x <= w0 + window) { got++; c.audio?.started && c.audio.synth.click?.(c.audio.ui, 1600); if (got >= hits) finish(true); else place(); } else finish(false); };

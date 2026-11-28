@@ -656,7 +656,7 @@ Tags: `hollows-start`, then `hl-phase-1-start` to `hl-phase-6-start`.
 
 ### Phase 1: the rename
 
-- "Tide Ward" is now **the Hollows** everywhere (one member: **a Hollow**): text, data and code ids.
+- The enforcers' old name is gone: they are **the Hollows** everywhere (one member: **a Hollow**): text, data and code ids.
   - The class is `Hollows`, with `ctx.hollows`.
   - The faction is `hollows`.
   - Crime ids are `assault_hollow` and `ram_hollow`.
