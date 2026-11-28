@@ -4,6 +4,7 @@ import { prepGeometry, boxGeometry } from '../world/Builder.js';
 import { mat } from '../world/Materials.js';
 import { LAYER_FX } from '../render/Pipeline.js';
 import { buildBoat } from '../vehicles/Hulls.js';
+import { buildHollowBoat, VARIANTS } from '../vehicles/HollowBoats.js';
 
 // Hollow patrol boat with a state machine:
 //   patrol → suspicious (heard an engine / saw a lamp) → search → chase → stop (boarding)
@@ -16,6 +17,12 @@ const LINES = {
   suspicious: ['Engine noise, port side. Bring the light round.', 'Hold. Did you hear that?'],
   chase: ['Unregistered craft! Heave to and show your wrist!', 'Cut your engine and stand where we can see you!', 'Heave to! This is the Hollows!'],
   lost: ['Lost them in the wreck. Mark it.', "Probably a drifter. Let's go."],
+  // by Heat: warnings at 1, halt orders at 2, threats from 3, then the hunt
+  warn1: ['Vessel ahead, this is a Hollow patrol. Reduce speed and show your lights.', 'Small craft, you are in a patrolled channel. Identify yourself.'],
+  halt2: ['Heave to. I will not ask again.', 'Engine off. Hands on the rail. Prepare to be boarded.'],
+  threat3: ['You are refusing a lawful stop. We will ram.', 'All units: that boat does not reach the breakwater.'],
+  hunt4: ['Net launcher armed. Last chance to cut your engine.', 'Close the channel. Box them in.'],
+  hunt5: ['The Marshal wants them alive. Mostly.', 'Every boat on this channel is now a Hollow boat. Stop.'],
 };
 
 export class Patrol {
@@ -31,14 +38,13 @@ export class Patrol {
     add(boxGeometry(0.6, 0.5, 0.8), [0.12, 0.12, 0.14], 0, 2.9, -1.2);
     this.group = new THREE.Group();
     // the interceptor: a lofted Hollows hull (falls back to the old box boat without data)
-    const hollowDef = ctx.data.boats?.types?.hollow;
-    if (hollowDef) { this.hull = buildBoat(hollowDef); this.hull.rotation.y = Math.PI; this.group.add(this.hull); this.bar = this.hull.userData.lights; }
-    else { const mesh = new THREE.Mesh(mergeGeometries(parts), mat('metal')); mesh.castShadow = true; this.group.add(mesh); }
+    // a real Hollow boat: skiff / pursuit boat / heavy cutter (vehicles/HollowBoats.js)
+    this.setVariant(opts.variant || 'skiff');
     this.red = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
     this.red.position.set(0, 4.9, 1.5);
     this.group.add(this.red);
     this.spot = new THREE.SpotLight(0xe8f2ff, 0, 170, 0.13, 0.4, 1.0);
-    this.spot.position.set(0, 3.2, -1.6);
+    this.spot.position.set(0, (this.hull?.userData.roofY ?? 3) + 0.15, (this.hull?.userData.hz ?? 0) - (this.hull?.userData.hl ?? 3) * 0.3);
     this.spot.layers.enableAll();
     this.spotTarget = new THREE.Object3D();
     this.spot.target = this.spotTarget;
@@ -83,11 +89,22 @@ export class Patrol {
     const h = this.ctx.time.hour;
     return this.forceActive || h >= 21 || h < 4.5 || this.ctx.heat.hunted || this.ctx.params.has('patrol');
   }
+  setVariant(v) {
+    if (this.variant === v && this.hull) return;
+    if (this.hull) this.group.remove(this.hull);
+    this.variant = v; this.hull = buildHollowBoat(v); this.group.add(this.hull); this.bar = this.hull.userData.lights;
+    this.vdef = VARIANTS[v]; this.len = this.vdef.hull.length;
+    if (this.spot) this.spot.position.set(0, this.hull.userData.roofY + 0.15, this.hull.userData.hz - this.hull.userData.hl * 0.3);
+  }
   setState(s) { if (this.state !== s) { this.state = s; this.stateT = 0; this.ctx.events.emit('patrol:state', s); } }
   say(kind) {
     if (this.lineT > 0) return;
     this.lineT = 7;
-    const l = LINES[kind]; const text = l[Math.floor(Math.random() * l.length)];
+    // the loudspeaker escalates with Heat
+    const stars = this.ctx.heat?.stars || 0;
+    if (kind === 'chase') kind = stars >= 5 ? 'hunt5' : stars >= 4 ? 'hunt4' : stars >= 3 ? 'threat3' : stars >= 2 ? 'halt2' : 'chase';
+    if (kind === 'suspicious' && stars >= 1) kind = 'warn1';
+    const l = LINES[kind] || LINES.chase; const text = l[Math.floor(Math.random() * l.length)];
     if (this.pos.distanceTo(this.ctx.player.position) < 160) { this.ctx.ui.subtitle(`Loudspeaker: ${text}`, 4, 'radio'); this.ctx.audio?.loudspeaker(this.pos, 3.5); }
   }
   // Fog-bound night: a patrol sweeps past Portage on the first night.
@@ -100,9 +117,15 @@ export class Patrol {
     const want = Math.atan2(-d.x, -d.z);
     let diff = want - this.heading; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
     this.heading += Math.max(-1.2 * dt, Math.min(1.2 * dt, diff));
-    const v = new THREE.Vector3(-Math.sin(this.heading), 0, -Math.cos(this.heading)).multiplyScalar(speed);
-    this.pos.addScaledVector(v, dt);
-    this.ctx.collision.resolveHull(this.pos, 2.4, v);
+    const f = new THREE.Vector3(-Math.sin(this.heading), 0, -Math.cos(this.heading)), v = f.clone().multiplyScalar(speed);
+    // swept in ≤0.3 m steps, three circles along the keel: never through a raft, however long the frame
+    const n = Math.min(8, Math.max(1, Math.ceil((speed * dt) / 0.3))), half = (this.len || 9) * 0.32, r = (this.vdef?.hull.beam || 2.8) * 0.5, col = this.ctx.collision, c = this._hc || (this._hc = new THREE.Vector3());
+    for (let k = 0; k < n; k++) {
+      this.pos.addScaledVector(v, dt / n);
+      for (const off of [half, 0, -half]) { c.set(this.pos.x + f.x * off, 0, this.pos.z + f.z * off); const px = c.x, pz = c.z; col.resolveHull(c, off === 0 ? r : r * 0.8, v); this.pos.x += c.x - px; this.pos.z += c.z - pz; }
+    }
+    if (!Number.isFinite(this.pos.x + this.pos.z)) this.pos.set(this.lastGoodX ?? 0, 0, this.lastGoodZ ?? 0); else { this.lastGoodX = this.pos.x; this.lastGoodZ = this.pos.z; }
+    this.speed = speed;
     return len;
   }
   // 0..1 how visible the player is to this patrol right now
@@ -128,6 +151,7 @@ export class Patrol {
     this.group.visible = on;
     if (!on) { this.spot.intensity = 0; this.setState('patrol'); return; }
     this.stateT += dt; this.cooldown = Math.max(0, this.cooldown - dt); this.lineT = Math.max(0, this.lineT - dt);
+    this.speed = (this.speed || 0) * Math.pow(0.1, dt);   // set again by moveToward while under way
     const fwd = new THREE.Vector3(-Math.sin(this.heading), 0, -Math.cos(this.heading));
     // beam aim
     this.sweep += dt * (this.state === 'patrol' ? 0.35 : 0.9);
@@ -164,7 +188,9 @@ export class Patrol {
         else if (this.stateT > 22) { this.say('lost'); this.setState('patrol'); this.cooldown = 20; this.ctx.events.emit('patrol:evaded'); }
         break;
       case 'chase': {
-        this.moveToward(seen ? player.position : this.lastSeen, 11, dt);
+        this.moveToward(seen ? player.position : this.lastSeen, this.vdef?.speed || 11, dt);
+        // the bow net launcher, at 4+ stars: the net fouls your prop for a few seconds
+        if (stars0(heat) >= 4 && this.vdef?.net && d < 24 && player.mode === 'boat' && (this.netT = (this.netT || 0) - dt) <= 0) { this.netT = 9; this.netting = 3; this.ctx.ui.subtitle('A thump from their bow — a weighted net arcs out and wraps your stern.', 3); this.ctx.events.emit('noise', { pos: this.pos.clone(), level: 0.8 }); this.ctx.events.emit('hollows:net'); }
         if (heat.stars < 1) heat.add(dt * 2.2, null);
         this.say('chase');
         if (!seen && this.awareness < 0.3) { this.target.copy(this.lastSeen); this.setState('search'); }
@@ -192,11 +218,24 @@ export class Patrol {
         break;
       default: break;
     }
-    // visuals
-    this.pos.y = waves.height(this.pos.x, this.pos.z) - 0.1;
+    if (this.netting > 0) { this.netting -= dt; boat.vel.multiplyScalar(Math.pow(0.2, dt)); }
+    // visuals: real buoyancy — sit on the waves, pitch and roll with them, lift the bow at speed
+    const f2 = new THREE.Vector3(-Math.sin(this.heading), 0, -Math.cos(this.heading)), s2 = new THREE.Vector3(-f2.z, 0, f2.x), Lh = (this.len || 9) * 0.4, Bh = (this.vdef?.hull.beam || 2.8) * 0.4;
+    const hb = waves.height(this.pos.x + f2.x * Lh, this.pos.z + f2.z * Lh), hs = waves.height(this.pos.x - f2.x * Lh, this.pos.z - f2.z * Lh);
+    const hp = waves.height(this.pos.x + s2.x * Bh, this.pos.z + s2.z * Bh), hq = waves.height(this.pos.x - s2.x * Bh, this.pos.z - s2.z * Bh);
+    const spd = this.speed || 0, lift = Math.min(0.09, spd * 0.007);
+    this.pos.y = (hb + hs + hp + hq) / 4 - 0.15;
+    this.pitchA = (this.pitchA || 0) + ((Math.atan2(hb - hs, Lh * 2) + lift) - (this.pitchA || 0)) * Math.min(1, dt * 3);
+    this.rollA = (this.rollA || 0) + (Math.atan2(hp - hq, Bh * 2) - (this.rollA || 0)) * Math.min(1, dt * 3);
     this.group.position.copy(this.pos);
-    this.group.rotation.set(Math.sin(waves.time * 0.8) * 0.02, this.heading, Math.sin(waves.time * 0.6) * 0.03);
+    this.group.rotation.set(0, 0, 0); this.group.rotateY(this.heading); this.group.rotateX(this.pitchA); this.group.rotateZ(-this.rollA);
     this.group.updateMatrixWorld();
+    // far away: just the hull (the detail kit and crew are for close looks)
+    const camD = this.ctx.camera.position.distanceTo(this.pos);
+    if (this.hull?.userData.detail) this.hull.userData.detail.visible = camD < 220;
+    // a V-wake and bow spray on the water, like the player's boat
+    this.wakeT = (this.wakeT || 0) - dt;
+    if (spd > 2 && camD < 160 && this.wakeT <= 0) { this.wakeT = 0.3; const st = this.pos.clone().addScaledVector(f2, -Lh * 1.1); this.ctx.water.ripple(st.x, st.z, Math.min(1.4, spd * 0.12), 1.3 + spd * 0.12); this.ctx.water.ripple(this.pos.x + f2.x * Lh * 1.2, this.pos.z + f2.z * Lh * 1.2, Math.min(1, spd * 0.08), 1.6); }
     const sp = this.spot.getWorldPosition(new THREE.Vector3());
     this.spotTarget.position.copy(sp).addScaledVector(dir, 40); this.spotTarget.updateMatrixWorld();
     this.spot.intensity = 1100;
@@ -248,3 +287,4 @@ export class Patrol {
   }
 }
 const heated = (heat) => heat.value > 55;
+const stars0 = (heat) => heat?.stars || 0;

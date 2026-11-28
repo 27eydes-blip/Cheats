@@ -11,7 +11,7 @@ const PRESETS = {
     maxLights: 2, npcDetail: 0, birdCount: 3, renderScale: 0.6, reflections: 0,
     label: 'Laptop', targetFps: 30, fpsCap: 30, minScale: 0.5, mipBias: 0, textureTier: '1k', anisotropy: 1,
     ssao: false, taa: false, ssr: false, motionBlur: false, volumetric: false, csm: false, pointLights: 2, propDensity: 0.15, characters: true,
-    bloom: false, light: true, maxDrawn: 12, fogBoost: 1.7, landmarkK: 0.42, skyTier: 0, waterTier: 0, propTex: 512,
+    bloom: false, light: true, maxDrawn: 10, fogBoost: 1.7, landmarkK: 0.42, skyTier: 0, waterTier: 0, propTex: 512,
   },
   low: {
     pixelRatio: 1, postPipeline: false, shadows: false, shadowMapSize: 0,

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Patrol } from '../ai/Patrol.js';
+import { variantFor } from '../vehicles/HollowBoats.js';
 import { LAYER_FX } from '../render/Pipeline.js';
 
 // The Hollows' escalating response to Heat (society/Heat.js):
@@ -34,7 +35,7 @@ export class Hollows {
   responder() {
     let b = this.boats.find((x) => !x.engaged && !x.leaving);
     if (!b) { b = new Patrol(this.ctx, { response: true }); this.boats.push(b); }
-    b.engaged = true; b.leaving = false;
+    b.engaged = true; b.leaving = false; b.setVariant(variantFor(this.ctx.heat?.stars || 1));
     b.pos.copy(this.spawnPoint(150 + Math.random() * 60));
     b.target.copy(this.lastKnown); b.lastSeen.copy(this.lastKnown);
     b.setState('search'); b.awareness = 0.3; b.cooldown = 0;
@@ -50,7 +51,7 @@ export class Hollows {
     this.seen = seen; this.seenT = seen ? 0 : this.seenT + dt;
     if (seen || stars === 0) this.lastKnown.copy(ctx.player.position);
     // match the response to the stars
-    const want = cfg ? cfg.boats - (ctx.patrol?.active ? 1 : 0) : 0;
+    const want = cfg ? Math.min(3, cfg.boats) - (ctx.patrol?.active ? 1 : 0) : 0;   // never more than 3 Hollow boats at once
     const engaged = this.boats.filter((b) => b.engaged);
     if (engaged.length < want && (this.spawnT = (this.spawnT || 0) - dt) <= 0) { this.spawnT = 4; this.responder(); }
     if (engaged.length > want) { const b = engaged[engaged.length - 1]; b.engaged = false; b.leaving = true; b.setState('patrol'); b.route = [[b.pos.x + 400, b.pos.z + 400]]; b.seg = 0; }
