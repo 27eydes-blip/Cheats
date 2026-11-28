@@ -75,6 +75,10 @@ export function buildBar(b, st, y, rng, out) {
       seats.push({ x: sx, z: sz, face: a + Math.PI, kind: 'table' });
     }
   }
+  // props people walk around (NPC avoidance reads these; the player already collides with the boxes)
+  for (const [tx, tz] of tables) out.obstacles?.push({ x: st.x + tx, z: st.z + tz, r: st.style === 'forge' ? 0.5 : 0.45 });
+  if (st.style === 'forge') out.obstacles?.push({ x: x1 - 1.6, z: z1 - 1.1, r: 0.4 });
+  if (st.style === 'trader') for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; out.obstacles?.push({ x: st.x + Math.cos(a) * 1.3, z: st.z + 0.9 + Math.sin(a) * 0.9, r: 0.32 }); }
   // band corner (left-front), a low riser
   const stage = { x: x0 + 1.4, z: z1 - 1.3 };
   if (st.style !== 'candle') b.box(x0 + 0.2, y, z1 - 2.4, x0 + 2.6, y + 0.18, z1 - 0.2, 'wood', { color: [0.25, 0.17, 0.12], collide: false });

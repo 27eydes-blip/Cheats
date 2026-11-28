@@ -170,6 +170,7 @@ export function buildRaftCommunity(ctx, def) {
       if (near) playerLocal.copy(pp).applyMatrix4(_inv.copy(npc.raft.root.matrixWorld).invert());
       npc.update(dt, near ? playerLocal : null, near);
     }
+    ctx.crowd?.separate(npcs, dt);
     for (const { l } of lanterns) {
       const k = 0.25 + night * 1.5;
       l.mesh.material.color.setRGB(1 * k, 0.65 * k, 0.32 * k);

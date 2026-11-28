@@ -114,10 +114,13 @@ export class NPC {
     if (task !== this.task) {
       this.task = task;
       const spot = this.raft.info.spots.find((s) => s.kind === task.at) || null;
-      const [x, z] = task.pos || (spot ? [spot.x, spot.z] : [this.local.x, this.local.z]);
+      let [x, z] = task.pos || (spot ? [spot.x, spot.z] : [this.local.x, this.local.z]);
+      this.face = task.face ?? spot?.face ?? null;
+      // reserve the spot first: a taken seat sends them to a free one, a busy counter to the queue
+      const crowd = this.ctx.crowd;
+      if (crowd) { if (task.do === 'away' || task.do === 'sleep') crowd.release(this); else { const r = crowd.claim(this, x, z, spot); x = r.x; z = r.z; if (r.face != null) this.face = r.face; } crowd.arrived(this); }
       this.target.set(x, this.raft.deckAt(x, z), z);
       this.activity = task.do;
-      this.face = task.face ?? spot?.face ?? null;
       // off-shift people go home (out of sight) and come back on schedule
       this.root.visible = task.do !== 'away' && task.do !== 'sleep';   // sleepers are in their shelters, not hovering on deck
       if (task.do === 'away') { this.local.copy(this.target); }
@@ -128,24 +131,57 @@ export class NPC {
     // keep a polite distance
     let tx = this.target.x, tz = this.target.z;
     if (mind?.goal) { tx = mind.goal.x; tz = mind.goal.z; }
-    if (playerNear && playerLocal) {
+    // someone already at their seat / stall / work spot holds it (the crowd nudges you instead of them stepping off)
+    const goalD = Math.hypot(this.target.x - this.local.x, this.target.z - this.local.z);
+    const atSpot = goalD < 0.4 && /sit|talk|sell|trade|work|cook|repair|mend|hammer|haul|garden|laundry/.test(this.activity || '');
+    // Only someone standing about near their own spot steps back from you. Someone on their way somewhere just goes
+    // (the crowd keeps a body's width between you, and the stuck handling walks them round), and someone at their
+    // seat / stall / work spot holds it (the crowd nudges you off them instead).
+    if (playerNear && playerLocal && !atSpot && goalD < 0.6) {
       const dx = this.local.x - playerLocal.x, dz = this.local.z - playerLocal.z;
       const d = Math.hypot(dx, dz);
       const keep = this.def.respect ? 1.1 : this.ctx.standing.shown === 7 ? 2.4 : 1.5;
-      if (d < keep && d > 0.01) { tx = this.local.x + (dx / d) * 1.2; tz = this.local.z + (dz / d) * 1.2; this.backoff = 1.2; }
-    }
+      if (d < keep && d > 0.01) {
+        tx = this.local.x + (dx / d) * 1.2; tz = this.local.z + (dz / d) * 1.2; this.backoff = 1.2;
+        // you're standing where they meant to be: after a few seconds of that, they go somewhere else
+        this.yieldT = (this.yieldT || 0) + dt;
+        const crowd = this.ctx.crowd;
+        if (this.yieldT > 4 && crowd) {
+          this.yieldT = 0;
+          const gx = this.target.x - playerLocal.x, gz = this.target.z - playerLocal.z, gd = Math.hypot(gx, gz) || 1;
+          const p = crowd.claim(this, playerLocal.x + (gx / gd) * (keep + 0.8), playerLocal.z + (gz / gd) * (keep + 0.8), null);
+          this.target.set(p.x, this.raft.deckAt(p.x, p.z), p.z); crowd.note(this, 'gave the player room');
+        }
+      }
+    } else if (!playerNear) this.yieldT = 0;
     this.backoff = Math.max(0, this.backoff - dt);
     const dx = tx - this.local.x, dz = tz - this.local.z;
     const dist = Math.hypot(dx, dz);
     let moving = false;
+    this.settled = dist <= 0.15 && goalD <= 0.2;   // at their real goal (not a step aside)
+    if (goalD <= 0.2 && this.stuck?.t) this.ctx.crowd?.arrived(this);
     if (dist > 0.15) {
       const sp = (this.backoff > 0 ? 0.8 : 1.0) * (this.speedK ?? 1);   // a calm step aside, not a sprint
       const step = Math.min(dist, sp * dt);
-      this.local.x += (dx / dist) * step; this.local.z += (dz / dist) * step;
+      // blocked? sidestep, slip to a free spot unseen, re-route, or give up on the goal (src/ai/Crowd.js)
+      const crowd = this.ctx.crowd;
+      let ux = dx / dist, uz = dz / dist;
+      if (crowd && !mind?.goal) {
+        const act = crowd.progress(this, goalD, dt), st = this.stuck;
+        if (act === 'side') st.side = 1.2;
+        else if (act === 'slip') { const p = crowd.freeNear(this.raft, this, this.target.x, this.target.z); this.local.set(p.x, this.raft.deckAt(p.x, p.z), p.z); crowd.note(this, 'slipped to a free spot out of view'); }
+        else if (act === 'repath' || act === 'giveup') {
+          const base = act === 'giveup' ? this.local : this.target;
+          const p = act === 'giveup' ? crowd.freeNear(this.raft, this, base.x, base.z) : crowd.claim(this, base.x, base.z, null);
+          this.target.set(p.x, this.raft.deckAt(p.x, p.z), p.z); if (act === 'giveup') crowd.claim(this, p.x, p.z, null);
+        }
+        if (st?.side > 0) { st.side -= dt; const sgn = this.def.id.length % 2 ? 1 : -1, ca = 0.5, sa = 0.87 * sgn; const rx = ux * ca - uz * sa, rz = ux * sa + uz * ca; ux = rx; uz = rz; }
+      }
+      this.local.x += ux * step; this.local.z += uz * step;
       // stay on deck
       const r = this.raft.rects;
       let inside = r.some((q) => this.local.x > q.x0 + 0.3 && this.local.x < q.x1 - 0.3 && this.local.z > q.z0 + 0.3 && this.local.z < q.z1 - 0.3);
-      if (!inside) { this.local.x -= (dx / dist) * step; this.local.z -= (dz / dist) * step; }
+      if (!inside) { this.local.x -= ux * step; this.local.z -= uz * step; }
       this.local.y = this.raft.deckAt(this.local.x, this.local.z);
       this.heading = damp(this.heading, Math.atan2(dx, dz), 8, dt);
       moving = true;

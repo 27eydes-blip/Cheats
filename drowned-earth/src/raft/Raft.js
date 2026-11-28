@@ -36,7 +36,7 @@ export class Raft {
     if (this.body) this.ctx.collision.removeBody(this.body);
     const rng = rngFor(this.id);
     const b = new Builder(new THREE.Vector3(), { shadows: this.ctx.settings.q.shadows });
-    const out = { spots: [], stalls: [], plants: [], smoke: [], fires: [], sounds: [], lanterns: [], ladders: [], cloths: [], beds: [], bars: [], workbench: null, lookoutTop: null };
+    const out = { spots: [], obstacles: [], stalls: [], plants: [], smoke: [], fires: [], sounds: [], lanterns: [], ladders: [], cloths: [], beds: [], bars: [], workbench: null, lookoutTop: null };
     const rects = [];
     let mass = 0;
     for (const p of this.def.pieces) {
