@@ -74,7 +74,7 @@ import { Society } from '../people/Society.js';
 import { Arms } from '../weapons/Arms.js';
 import { ageGate } from '../ui/AgeGate.js';
 import { Fleet } from '../vehicles/Fleet.js';
-import { Ward } from '../crime/Ward.js';
+import { Hollows } from '../crime/Hollows.js';
 import { Crews } from '../crime/Crews.js';
 import { loadCreatureModels, ambientFishGeometry } from '../creatures/Models.js';
 import { Journal } from '../ui/Journal.js';
@@ -253,7 +253,7 @@ export class Game {
     ctx.birds = new Birds(ctx);
     ctx.fish = new Fish(ctx);
     ctx.patrol = new Patrol(ctx);
-    ctx.ward = new Ward(ctx);
+    ctx.hollows = new Hollows(ctx);
     ctx.fleet = new Fleet(ctx);
     ctx.crews = new Crews(ctx);
     ctx.deep = new DeepShapes(ctx);
@@ -289,7 +289,7 @@ export class Game {
     ctx.ix = new Interaction(ctx);   // pick up, carry, steal, fight, loot
     if (!this.gated) ageGate(ctx.settings, ctx.params);
     ctx.ui.applyAccessibility();
-    this.systems = [ctx.survival, ctx.story, ctx.radio, ctx.fx, ctx.birds, ctx.fish, ctx.patrol, ctx.deep, ctx.highmark, ctx.save, ctx.economy, ctx.heat, ctx.abyss, ctx.journal, ctx.onboarding, ctx.injury, ctx.creatures, ctx.nightlife, ctx.ward, ctx.club, ctx.crews, ctx.society, ctx.arms, ctx.portageLife, ctx.killers, ctx.bottles, ctx.ix];
+    this.systems = [ctx.survival, ctx.story, ctx.radio, ctx.fx, ctx.birds, ctx.fish, ctx.patrol, ctx.deep, ctx.highmark, ctx.save, ctx.economy, ctx.heat, ctx.abyss, ctx.journal, ctx.onboarding, ctx.injury, ctx.creatures, ctx.nightlife, ctx.hollows, ctx.club, ctx.crews, ctx.society, ctx.arms, ctx.portageLife, ctx.killers, ctx.bottles, ctx.ix];
     this.ambientSystems = [ctx.fx, ctx.birds, ctx.fish, ctx.highmark, ctx.abyss];
     this.wireEvents();
     await stage(0.993, 'Setting the tide');

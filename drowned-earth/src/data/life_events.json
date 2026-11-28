@@ -497,7 +497,7 @@
 },
 {
 "w": 1,
-"text": "A Warden on inspection sees the seal in your hands. Your family pays a fine they can't afford.",
+"text": "A Hollow on inspection sees the seal in your hands. Your family pays a fine they can't afford.",
 "fx": {
 "karma": -4,
 "scrap": -3,
@@ -516,14 +516,14 @@
 12
 ],
 "title": "Ration day",
-"text": "Ration day. The Ward launch ties up and everyone lines up by wristband colour.",
+"text": "Ration day. The Hollow launch ties up and everyone lines up by wristband colour.",
 "choices": [
 {
 "label": "Stand in line quietly",
 "out": [
 {
 "w": 1,
-"text": "You watch a Warden count your family's bars twice and give you one fewer.",
+"text": "You watch a Hollow count your family's bars twice and give you one fewer.",
 "fx": {
 "nerve": 1,
 "karma": 1
@@ -532,7 +532,7 @@
 ]
 },
 {
-"label": "Ask the Warden why",
+"label": "Ask the Hollow why",
 "out": [
 {
 "w": 1,
@@ -1513,7 +1513,7 @@
 17
 ],
 "title": "A fight",
-"text": "Someone on the deck calls your family \"Ward-lickers\" \u2014 or \"dive-dirt\". Everyone is watching.",
+"text": "Someone on the deck calls your family \"Hollows-lickers\" \u2014 or \"dive-dirt\". Everyone is watching.",
 "choices": [
 {
 "label": "Swing first",
@@ -1712,7 +1712,7 @@
 17
 ],
 "title": "Conscription",
-"text": "A Tide Ward recruiter ties up on ration day with a list of names. Yours is on it.",
+"text": "A Hollows recruiter ties up on ration day with a list of names. Yours is on it.",
 "choices": [
 {
 "label": "Go willingly",
@@ -2034,7 +2034,7 @@
 },
 {
 "w": 1,
-"text": "A Ward search on the second raft. You drop the bag over the side. Lowlight wants it paid for.",
+"text": "A Hollow search on the second raft. You drop the bag over the side. Lowlight wants it paid for.",
 "fx": {
 "nerve": 4,
 "rep.lowlight": -6,
@@ -2166,7 +2166,7 @@
 "out": [
 {
 "w": 1,
-"text": "He comes back on the seventh day, towed by a Ward launch, with a broken leg and a story.",
+"text": "He comes back on the seventh day, towed by a Hollow launch, with a broken leg and a story.",
 "fx": {
 "happiness": 5,
 "rep.tide_ward": 3
@@ -2375,7 +2375,7 @@
 "out": [
 {
 "w": 1,
-"text": "You end up throwing a sealed tin at a Warden. Hero to the Stacks, file in the Archives.",
+"text": "You end up throwing a sealed tin at a Hollow. Hero to the Stacks, file in the Archives.",
 "fx": {
 "nerve": 5,
 "rep.tide_ward": -10,
@@ -2391,7 +2391,7 @@
 "out": [
 {
 "w": 1,
-"text": "You get them out before the Wardens use the batons.",
+"text": "You get them out before the Hollows use the batons.",
 "fx": {
 "karma": 3,
 "strength": 1
@@ -2400,11 +2400,11 @@
 ]
 },
 {
-"label": "Help the Wardens restore order",
+"label": "Help the Hollows restore order",
 "out": [
 {
 "w": 1,
-"text": "A Ward officer notes your name with approval. Your friends note it too.",
+"text": "A Hollow officer notes your name with approval. Your friends note it too.",
 "fx": {
 "rep.tide_ward": 8,
 "rep.portage": -6
@@ -3195,7 +3195,7 @@
 "out": [
 {
 "w": 1,
-"text": "You speak. People listen. A Ward informer listens too.",
+"text": "You speak. People listen. A Hollow informer listens too.",
 "fx": {
 "charm": 3,
 "world.uprising": 0.05,
@@ -3223,7 +3223,7 @@
 "out": [
 {
 "w": 1,
-"text": "A Ward officer thanks you for your service. Three people disappear.",
+"text": "A Hollow officer thanks you for your service. Three people disappear.",
 "fx": {
 "rep.tide_ward": 12,
 "karma": -15,
@@ -3453,7 +3453,7 @@
 ]
 },
 {
-"label": "Steal it from a Ward launch",
+"label": "Steal it from a Hollow launch",
 "out": [
 {
 "w": 1,
@@ -3635,8 +3635,8 @@
 18,
 70
 ],
-"title": "A Warden",
-"text": "During a search, a young Warden finds the contraband in your locker. She looks at you, then closes it.",
+"title": "A Hollow",
+"text": "During a search, a young Hollow finds the contraband in your locker. She looks at you, then closes it.",
 "choices": [
 {
 "label": "Thank her quietly",
@@ -3847,7 +3847,7 @@
 ]
 },
 {
-"label": "Ask about the Ward",
+"label": "Ask about the Hollows",
 "out": [
 {
 "w": 1,
@@ -3864,7 +3864,7 @@
 "out": [
 {
 "w": 1,
-"text": "The Ward never finds him. Lowlight never forgets you.",
+"text": "The Hollows never finds him. Lowlight never forgets you.",
 "fx": {
 "rep.lowlight": -30,
 "rep.tide_ward": 10,
@@ -3883,7 +3883,7 @@
 60
 ],
 "title": "A raft inspection",
-"text": "As a Warden, you are ordered to seize a raft's medicine for having no permits.",
+"text": "As a Hollow, you are ordered to seize a raft's medicine for having no permits.",
 "choices": [
 {
 "label": "Follow orders",
@@ -3986,7 +3986,7 @@
 "out": [
 {
 "w": 1,
-"text": "You find it in a Ward launch's hold, labelled \"confiscated\". You get it back without a fight, somehow.",
+"text": "You find it in a Hollow launch's hold, labelled \"confiscated\". You get it back without a fight, somehow.",
 "fx": {
 "karma": 8,
 "rep.greentide": 15,
@@ -4050,7 +4050,7 @@
 "out": [
 {
 "w": 1,
-"text": "Tide Ward. Detention. A long night in a white room. They let you go with a stamp on your file.",
+"text": "Hollows. Detention. A long night in a white room. They let you go with a stamp on your file.",
 "fx": {
 "nerve": 5,
 "rep.tide_ward": -10
@@ -4608,7 +4608,7 @@
 "out": [
 {
 "w": 1,
-"text": "It never leaves your side again. It barks at Wardens. It's right to.",
+"text": "It never leaves your side again. It barks at Hollows. It's right to.",
 "fx": {
 "happiness": 8
 },
@@ -4686,8 +4686,8 @@
 18,
 64
 ],
-"title": "A Warden's price",
-"text": "A Warden says he'll overlook your expired tag for three scrap.",
+"title": "A Hollow's price",
+"text": "A Hollow says he'll overlook your expired tag for three scrap.",
 "choices": [
 {
 "label": "Pay",
@@ -4929,7 +4929,7 @@
 60
 ],
 "title": "Pursuit",
-"text": "A Ward launch is chasing you through the Wrecklands and your engine is coughing.",
+"text": "A Hollow launch is chasing you through the Wrecklands and your engine is coughing.",
 "choices": [
 {
 "label": "Lose them in the towers",
@@ -5495,7 +5495,7 @@
 },
 {
 "w": 1,
-"text": "You come out the wrong side of the fog, right next to a Ward launch.",
+"text": "You come out the wrong side of the fog, right next to a Hollow launch.",
 "fx": {
 "happiness": -4,
 "health": -2
@@ -6650,7 +6650,7 @@
 90
 ],
 "title": "A raid",
-"text": "The Tide Ward raids your raft looking for a deserter.",
+"text": "The Hollows raid your raft looking for a deserter.",
 "choices": [
 {
 "label": "Hide the deserter",
@@ -7053,11 +7053,11 @@
 ]
 },
 {
-"label": "Leave it to the Ward",
+"label": "Leave it to the Hollows",
 "out": [
 {
 "w": 1,
-"text": "The Ward doesn't go. The light stays dark. A trader runs aground in the spring.",
+"text": "The Hollows don't go. The light stays dark. A trader runs aground in the spring.",
 "fx": {
 "karma": -2
 }
@@ -7143,7 +7143,7 @@
 "out": [
 {
 "w": 1,
-"text": "He never stops talking. Wardens love him. Your inspections get much shorter.",
+"text": "He never stops talking. Hollows love him. Your inspections get much shorter.",
 "fx": {
 "scrap": -4,
 "rep.tide_ward": 3
@@ -7213,7 +7213,7 @@
 "out": [
 {
 "w": 1,
-"text": "Some people cheer. A Ward informer writes down your face.",
+"text": "Some people cheer. A Hollow informer writes down your face.",
 "fx": {
 "world.uprising": 0.03,
 "rep.tide_ward": -6,

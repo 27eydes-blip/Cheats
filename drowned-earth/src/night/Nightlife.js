@@ -9,7 +9,7 @@ import { generatePerson } from '../humans/Roster.js';
 // work. Drinking has real costs: rations spent, a drunk wobble, hangovers,
 // a slowly building habit (shown with care), brawls and pickpockets in rowdy
 // rooms; the Vigil's Quiet Cup is the way back. Homebrew is a smuggling
-// product: jobs carry contraband between cities under the Ward's nose.
+// product: jobs carry contraband between cities under the Hollows' nose.
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const CROWD_NAMES = ['Tamsin Rook', 'Old Bey', 'Nadia Spurr', 'Pete the Hook', 'Rosalind Kwan', 'Two-Coat Jim', 'Esi Mensah', 'Cobb', 'Marisol Duarte', 'Little Wren (not you)', 'Aurelio Fisk', 'Hattie Sow', 'Dev Ramaswamy', 'Grandmother Iyo', 'Corwin Pale', 'Juno Achterberg'];
 const BAND_GAIN = { shanty: 1, garden: 0.7, forge: 1, hymn: 0.6, smoke: 0.8, lounge: 0.8 };
@@ -291,7 +291,7 @@ export class Nightlife {
     this.state.job = null; this.state.jobsDone++;
     this.bs(bar.id).favour += 3;
     this.ctx.events.emit('night:delivered', { id: job.id, to: job.to });
-    this.ctx.events.emit('fame', { kind: 'smuggle', text: `A ${J.cargo ? this.data.cargo[J.cargo].name.toLowerCase() : 'job'} made it to ${this.cityName(job.to)} under the Ward's nose.` });
+    this.ctx.events.emit('fame', { kind: 'smuggle', text: `A ${J.cargo ? this.data.cargo[J.cargo].name.toLowerCase() : 'job'} made it to ${this.cityName(job.to)} under the Hollows' nose.` });
     this.say(bar, `They count it, twice. ${J.pay[0]} scrap slides across the counter. "Pleasure. Don't make it a habit. Make it a career."`);
   }
   cityName(id) { return { portage: 'Portage', greentide_barge: 'Greentide', rusthold_tender: 'Rusthold', vigil: 'the Vigil', lowlight: 'Lowlight' }[id] || id; }

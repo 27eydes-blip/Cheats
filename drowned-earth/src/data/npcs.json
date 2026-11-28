@@ -182,7 +182,7 @@
      "text": "The sealed tins come from Highmark. Don't ask what they cost us."
     },
     {
-     "text": "Copper and batteries, I'll pay fair. Fairer than the Wardens."
+     "text": "Copper and batteries, I'll pay fair. Fairer than the Hollows."
     }
    ]
   },
@@ -252,7 +252,7 @@
      "text": "Fish stew. Mostly stew. Some fish."
     },
     {
-     "text": "My brother took a Ward conscription. He sends a letter every month. It's the same letter every month."
+     "text": "My brother took a Hollow conscription. He sends a letter every month. It's the same letter every month."
     },
     {
      "if": "festival_seen",
@@ -356,7 +356,7 @@
    ],
    "talk": [
     {
-     "text": "Wardens pass at night. Red light first, then the searchlight. Cut your engine, kill your lamp, sit behind something big. They hunt by noise as much as eyes."
+     "text": "Hollows pass at night. Red light first, then the searchlight. Cut your engine, kill your lamp, sit behind something big. They hunt by noise as much as eyes."
     },
     {
      "text": "The Beacon comes round every fifteen seconds. Some nights, a while after it passes, the water hums back."
@@ -658,7 +658,7 @@
      "text": "Tired of the red lamp? I can cut that tally off your sleeve and sell you nothing to wear instead. Drifters don't get much, but they get the orange dock."
     },
     {
-     "text": "Night market opens when the Wardens are elsewhere. Which is most nights, if you know where elsewhere is."
+     "text": "Night market opens when the Hollows are elsewhere. Which is most nights, if you know where elsewhere is."
     }
    ]
   },

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Patrol } from '../ai/Patrol.js';
 import { LAYER_FX } from '../render/Pipeline.js';
 
-// The Tide Ward's escalating response to Heat (society/Heat.js):
+// The Hollows's escalating response to Heat (society/Heat.js):
 //   ★     a warning boat comes looking
 //   ★★    searchlight patrols (two boats sweeping your last known position)
 //   ★★★   boarding crews: faster, they ram and board when you slow down
@@ -11,7 +11,7 @@ import { LAYER_FX } from '../render/Pipeline.js';
 // It also answers "can they see you right now?" for Heat cooling.
 const _v = new THREE.Vector3();
 
-export class Ward {
+export class Hollows {
   constructor(ctx) {
     this.ctx = ctx;
     this.boats = [];          // responders (Patrol instances in response mode)
@@ -77,7 +77,7 @@ export class Ward {
   }
 }
 
-// A Ward drone: four rotors, a gimballed searchlight, a whine you hear before
+// A Hollow drone: four rotors, a gimballed searchlight, a whine you hear before
 // you see it. It flies to your last known position and sweeps; it can see
 // over walls but not under bridges, indoors, through fog, or underwater.
 class Drone {

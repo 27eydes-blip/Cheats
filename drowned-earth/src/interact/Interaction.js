@@ -34,7 +34,7 @@ export class Interaction {
     const pad = ctx.pad;
     if (pad?.quickItems) { const q = pad.quickItems.bind(pad); pad.quickItems = () => [...new Set([...this.state.hotbar.filter((id) => id && this.inv.has(id)), ...q()])]; }
     // crimes make the news: the feed the radio reads from, and the rumour boards
-    ctx.events.on('people:killed', (e) => { if (e.seen) ctx.events.emit('fame', { kind: 'villain', text: `A killing on ${this.crime.where(ctx.player.position)}, in front of witnesses. The Ward has a description.` }); });
+    ctx.events.on('people:killed', (e) => { if (e.seen) ctx.events.emit('fame', { kind: 'villain', text: `A killing on ${this.crime.where(ctx.player.position)}, in front of witnesses. The Hollows have a description.` }); });
     ctx.events.on('crime', (e) => {
       if (e.id === 'robbery_shop') ctx.events.emit('fame', { kind: 'villain', text: `A shop on ${this.crime.where(ctx.player.position)} was held up at weapon-point. The till's empty and the owner's shaking.` });
       if (e.id === 'theft_seen' && this.crime.state.thief === 3) ctx.events.emit('fame', { kind: 'villain', text: 'Market folk are passing a description around: a thief with a Deep-Born wristband. Hold on to your purses.' });
@@ -316,7 +316,7 @@ export class Interaction {
     this.ctx.events.emit('people:subdued', { who: npc.def.id, ko });
   }
   tie(npc) { if (!this.inv.remove('rope')) return; npc.tied = true; npc.down = Infinity; this.ctx.ui.toast(`You tie ${npc.def.name}'s wrists and ankles.`); this.ctx.events.emit('people:tied', { who: npc.def.id }); }
-  // the people around answer what they saw: scream, run, hide, fight, call the Ward; friends protect friends
+  // the people around answer what they saw: scream, run, hide, fight, call the Hollows; friends protect friends
   react(victim, va, seen, what) {
     const c = this.ctx;
     if (seen.length) {
@@ -328,11 +328,11 @@ export class Interaction {
       const t = w.agent?.traits || { courage: 0.5, temper: 0.5, warmth: 0.5, caution: 0.5 };
       const loyal = va && (w.agent?.p.friends?.includes(va.id) || va.p.friends?.includes(w.agent?.id) || w.agent?.p.partner === va.id);
       const r = loyal && t.courage > 0.45 ? 'protect' : t.courage > 0.78 && t.temper > 0.55 ? 'fight' : t.courage < 0.35 ? 'run' : t.caution > 0.7 ? 'hide' : t.warmth > 0.5 ? 'call' : 'scream';
-      const line = { protect: `Get away from ${victim.def.name}!`, fight: 'Right. You and me.', run: '—!', hide: '', call: 'WARD! Somebody get the Ward!', scream: pick(['No— NO!', 'Oh gods—', 'Somebody help!']) }[r];
+      const line = { protect: `Get away from ${victim.def.name}!`, fight: 'Right. You and me.', run: '—!', hide: '', call: 'WARD! Somebody get the Hollows!', scream: pick(['No— NO!', 'Oh gods—', 'Somebody help!']) }[r];
       if (line) { c.ui.subtitle(`${w.npc.def.name}: ${line}`, 2.6, 'speech'); c.audio?.speak?.(w.npc.worldPos(new THREE.Vector3()), 1.2, 0.9); }
       if (r === 'protect' || r === 'fight') this.npcAttacks(w.npc, 1);
       if (r === 'run' || r === 'hide') this.crime.flee(w.npc);
-      if (r === 'call') c.heat?.add(8, 'Someone called the Ward');
+      if (r === 'call') c.heat?.add(8, 'Someone called the Hollows');
       w.agent?.memory.push({ day: c.time.day, type: what === 'murder' ? 'saw you kill' : 'saw you attack', about: victim.def.id });
       if (w.agent) w.agent.attitude -= what === 'murder' ? 5 : 2;
     }
@@ -465,7 +465,7 @@ export class Interaction {
       if (finder) {
         b.found = true;
         c.ui.subtitle(`${finder.def.name}: ${pick(['Oh no. Oh no no no.', 'Somebody— somebody come quick!', 'Is that…?'])}`, 3, 'speech');
-        c.economy?.rumours?.unshift({ day: c.time.day, text: `${n.def.name} was found dead on ${this.crime.where(bp)}. The Ward is investigating, or says it is.` });
+        c.economy?.rumours?.unshift({ day: c.time.day, text: `${n.def.name} was found dead on ${this.crime.where(bp)}. The Hollows are investigating, or says it is.` });
         if (p.distanceTo(bp) < 30) c.heat?.add(6, 'Near a body');
         c.events.emit('body:found', { who: id, by: finder.def.id });
       }
@@ -479,7 +479,7 @@ export class Interaction {
     const c = this.ctx, b = this.state.bodies[npc.def.id]; if (!b) return false;
     b.dumped = true; npc.root.visible = false; this.drag = null;
     c.events.emit('splash', { pos: npc.worldPos(new THREE.Vector3()), big: true });
-    if (Math.random() < 0.2) setTimeout(() => c.economy?.rumours?.unshift({ day: c.time.day, text: `Something washed up under the ${pick(['market', 'dock', 'chapel'])} raft this morning. The Ward is investigating.` }), 60000);
+    if (Math.random() < 0.2) setTimeout(() => c.economy?.rumours?.unshift({ day: c.time.day, text: `Something washed up under the ${pick(['market', 'dock', 'chapel'])} raft this morning. The Hollows are investigating.` }), 60000);
     return true;
   }
   hide(npc) { const b = this.state.bodies[npc.def.id]; if (!b) return false; b.hidden = true; npc.root.visible = false; this.drag = null; this.ctx.ui.toast('Hidden, for now.'); return true; }
@@ -511,7 +511,7 @@ export class Interaction {
   }
   rest() {
     const c = this.ctx;
-    if ((c.heat?.stars ?? 0) >= 2) { c.ui.toast('Not with the Ward this close.'); return false; }
+    if ((c.heat?.stars ?? 0) >= 2) { c.ui.toast('Not with the Hollows this close.'); return false; }
     c.survival.apply({ fatigue: 60 }); if (c.injury) { c.injury.health = Math.min(100, c.injury.health + 35); c.injury.bleeding = 0; }
     c.time.hour += 6; if (c.time.hour >= 24) { c.time.hour -= 24; c.time.day++; }
     try { c.save?.save('manual'); } catch { /* saving can fail mid-scene */ }
@@ -552,7 +552,7 @@ export class Interaction {
         q.querySelectorAll('[data-take]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.take, n = hold.count(id), st = hold.stolen?.[id] || 0; hold.remove(id, n); this.give(id, n, { stolen: st > 0 }); redo(); }));
         q.querySelectorAll('[data-insp]').forEach((b) => b.addEventListener('click', () => {
           const d = this.items.def(b.dataset.insp), same = Object.values(this.items.defs).filter((x) => x.cat === d.cat && x !== d), avg = same.length ? same.reduce((s, x) => s + x.value / Math.max(0.05, x.weight), 0) / same.length : 0;
-          q.querySelector('.insp').innerHTML = `<b>${esc(d.name)}</b> — ${esc(d.desc || '')}<br>${d.weight} kg · worth ${d.value} · ${d.legal}${inv.stolen[d.id] ? ' · stolen goods: a fence will take them, the Ward will take them off you' : ''}<br>Compared with other ${d.cat}: ${avg ? ((d.value / Math.max(0.05, d.weight)) / avg > 1 ? 'better' : 'worse') + ' value for its weight' : 'nothing to compare'}`;
+          q.querySelector('.insp').innerHTML = `<b>${esc(d.name)}</b> — ${esc(d.desc || '')}<br>${d.weight} kg · worth ${d.value} · ${d.legal}${inv.stolen[d.id] ? ' · stolen goods: a fence will take them, the Hollows will take them off you' : ''}<br>Compared with other ${d.cat}: ${avg ? ((d.value / Math.max(0.05, d.weight)) / avg > 1 ? 'better' : 'worse') + ' value for its weight' : 'nothing to compare'}`;
         }));
       };
       bind(p);

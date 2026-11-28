@@ -8,11 +8,11 @@
         "This is Highmark Official. Chancellor Idris Calloway wishes every vessel a safe and orderly day.",
         "Ration collection for the Orrin Bay districts is on the third day. Have your tally and your wristband ready.",
         "Work permits are available to raft-born who demonstrate reliable labour. Yellow is a colour of trust.",
-        "Tide Ward vessels operate for your protection. Please comply with inspections promptly.",
+        "Hollow vessels operate for your protection. Please comply with inspections promptly.",
         "There is no evidence of renewed illness. Keeping two arms apart remains a courtesy.",
         { "text": "Reports of lights in the deep water are settling structures and marine phosphorescence. There is no cause for concern.", "ifNot": "finale_done" },
         { "text": "A brief fault interrupted the Beacon overnight. Engineers have resolved it. There is no cause for concern.", "if": "finale_done" },
-        { "text": "Smuggling endangers supply for everyone. Report unregistered craft to any Ward vessel.", "minHeat": 30 },
+        { "text": "Smuggling endangers supply for everyone. Report unregistered craft to any Hollow vessel.", "minHeat": 30 },
         { "text": "Citizens are reminded that a boat matching no description at all is wanted for questioning. If you see nothing, say something.", "minStars": 3 },
         "Today the Concord thanks its patrons, whose generosity keeps the Beacon lit. Patrons, you know who you are. So do we. We're very grateful.",
         "A reminder that the word 'drowned' is discouraged in official broadcasts. We prefer 'water-adjacent'."
@@ -20,16 +20,16 @@
       "ads": [
         "Gold Seal Reserve. The brandy of the Concord, now available to raft-folk at a special heritage discount. Gold Seal: taste what you've been missing.",
         "Highmark Ration Bar, new flavour: Plum-Adjacent. It's not plum. It's adjacent. Collect yours on the third day.",
-        "Feeling anxious about the water? Try Calm Tide tablets, available at every Ward station. Side effects may include calm.",
+        "Feeling anxious about the water? Try Calm Tide tablets, available at every Hollow station. Side effects may include calm.",
         "Sundial Estates on the Concord Terraces. Dry floors. Real glass. Applications from raft-born will be reviewed in the order they are ignored.",
         "Lumi Vale here! When I want to feel heritage, I reach for Gold Seal. Hashtag rations, hashtag lifestyle, hashtag please renew my contract.",
-        "Tide Ward Volunteer Corps: see the Drift from the deck of an interceptor. Uniform, meals and a sense of purpose provided. Conscience not required."
+        "Hollows Volunteer Corps: see the Drift from the deck of an interceptor. Uniform, meals and a sense of purpose provided. Conscience not required."
       ],
       "news": [
         "In the Concord tonight: the Calloway Foundation Gala raised a record sum for the Beacon. Guests enjoyed oysters, which are, the Foundation reminds us, abundant.",
-        "Ward Command reports an orderly week. Arrests are up, which shows the system is working, and crime is down, which also shows the system is working.",
+        "Hollows Command reports an orderly week. Arrests are up, which shows the system is working, and crime is down, which also shows the system is working.",
         "The Ministry of Supply denies rumours of a missing ration barge. There is no barge. There was never a barge. Please stop asking about the barge.",
-        { "text": "Ward Command would like to speak with whoever {feed}. They are not angry. They are just very disappointed, and armed.", "if": "feed" }
+        { "text": "Hollows Command would like to speak with whoever {feed}. They are not angry. They are just very disappointed, and armed.", "if": "feed" }
       ],
       "songs": [ { "title": "Order and Supply (Anthem Mix)", "artist": "the Highmark Civic Orchestra" }, { "title": "Yellow Is a Colour of Trust", "artist": "Lumi Vale" } ]
     },
@@ -37,26 +37,26 @@
       "id": "freevoice", "name": "101.7 — Raft Free Voice", "host": "Jojo Ferreira", "voice": "voice", "gap": 6, "music": "shanty",
       "mix": { "talk": 4, "news": 3, "song": 2, "ad": 1 },
       "talk": [
-        "Free Voice, broadcasting from a raft that isn't on any Ward chart. Hello, Drift.",
+        "Free Voice, broadcasting from a raft that isn't on any Hollows chart. Hello, Drift.",
         "Portage prices this week: kelp cheap, sealed tins dear. Greentide's practically giving greens away. Rusthold fuel's the fairest in the Wreck.",
         "Highmark says the ration is steady. Count your bars. Then count your neighbours.",
         "Somebody on Low Row lost their whole house in a storm last year. If it happens again, throw a line. That's all any of us has.",
-        "The Ward had a boat out past Portage last night with its engine baffled. Listen harder than you look.",
+        "The Hollows had a boat out past Portage last night with its engine baffled. Listen harder than you look.",
         "Message for the Chancellor: we found your oysters. They were ours.",
         "If Highmark's so worried about smuggling, maybe stop making everything worth smuggling."
       ],
       "ads": [ "Free Voice is brought to you by nobody, because nobody would dare. Except Haddie at the Brass Anchor, who says first round's full price and she means it as a threat." ],
       "news": [
         "Word on the water: {feed}. Free Voice salutes you, whoever you are. Please don't tell us who you are.",
-        "Lowlight runners report Ward patrols doubling on the east channel. Somebody upset somebody.",
+        "Lowlight runners report Hollow patrols doubling on the east channel. Somebody upset somebody.",
         "Greentide's harvest is in. The elders are calling it 'adequate', which in Greentide is a party."
       ],
-      "songs": [ { "title": "Throw a Line", "artist": "The Bilge Pumps" }, { "title": "Salt in the Wound, Salt on the Table", "artist": "Dockmother Ree & Friends" }, { "title": "Ward Boat Blues", "artist": "anonymous" } ]
+      "songs": [ { "title": "Throw a Line", "artist": "The Bilge Pumps" }, { "title": "Salt in the Wound, Salt on the Table", "artist": "Dockmother Ree & Friends" }, { "title": "Hollows Boat Blues", "artist": "anonymous" } ]
     },
     {
       "id": "nightsongs", "name": "77.7 — Night Songs", "host": "Della Moon", "voice": "voice", "hours": [21, 5], "gap": 8, "music": "lounge",
       "mix": { "song": 5, "talk": 2 },
-      "talk": [ "It's late, and you're out on the water, and you're listening to Night Songs. That makes two of us.", "This next one goes out to the boat with no lights on, heading north past the Sounding. Yes, you. Be careful.", "Della Moon here. The tea's cold, the lamp's low, and the Ward's asleep. Probably.", "If you can hear this, somebody you love is thinking about you. Statistically. It's a big Drift." ],
+      "talk": [ "It's late, and you're out on the water, and you're listening to Night Songs. That makes two of us.", "This next one goes out to the boat with no lights on, heading north past the Sounding. Yes, you. Be careful.", "Della Moon here. The tea's cold, the lamp's low, and the Hollows are asleep. Probably.", "If you can hear this, somebody you love is thinking about you. Statistically. It's a big Drift." ],
       "songs": [ { "title": "Lanterns on the Water", "artist": "Della Moon" }, { "title": "The Long Dark of Night", "artist": "Orrin Bay Night Band" }, { "title": "A Room Under the Sea", "artist": "unknown (recorded somewhere warm and wet)" }, { "title": "Ondine", "artist": "the Velvet Hull Quartet" } ]
     },
     {
@@ -90,7 +90,7 @@
         [["Caller, unknown", "Is it true about the lighthouse? The amber light at night?"], ["Barnaby", "Caller, I have no idea what you're talking about and neither do my lawyers."], ["Caller, unknown", "Three short, one long."], ["Barnaby", "…And we're going to a break."]],
         [["Caller, Greentide", "I'd like to report that my neighbour has a tomato and won't share it."], ["Barnaby", "Have you tried stealing it, caller?"], ["Caller, Greentide", "That's why I'm calling. To confess."]],
         [["Caller, Highmark", "As a Concord resident I'd like to say rations are a lifestyle choice."], ["Barnaby", "And what did you choose for breakfast, sir?"], ["Caller, Highmark", "Oysters."], ["Barnaby", "Click."]],
-        [["Caller, the Drift", "Did anyone else see that boat outrun three Ward interceptors last night?"], ["Barnaby", "No. Nobody saw anything. Ward Command, if you're listening: nobody saw anything."]]
+        [["Caller, the Drift", "Did anyone else see that boat outrun three Hollow interceptors last night?"], ["Barnaby", "No. Nobody saw anything. Hollows Command, if you're listening: nobody saw anything."]]
       ]
     },
     {

@@ -16,7 +16,7 @@ The game has two halves that share one save and one world:
 
 * **The Drowned District** (story mode, 3D): the playable stage 1 below.
 * **A Life on the Water** (life sim): live a whole life a year at a time on the Drift — birth raft, family,
-  careers, Standing, love, children, death, legacy — with key moments (first dive, lantern night, a Ward
+  careers, Standing, love, children, death, legacy — with key moments (first dive, lantern night, a Hollows
   stop, a storm, Ward 9) launching into the 3D world and returning a result.
 
 See `WORLD.md` for the world bible and `PROGRESS.md` for the build log, decisions and known issues.
@@ -111,8 +111,8 @@ The surface is loud: neon-and-lantern bars on every raft city, a wanted level, f
 `src/data/nightlife.json` (bars, bartenders, regulars, drinks, games, jobs), `boats.json` (boat types, parked boats, ramps, safehouses, Heat tiers and crimes), `radio.json` (stations, hosts, ads, news, songs, call-ins, the coded channel), `club.json` (the Gentleman's Club and the *Under the Lamp* quest), `crews.json` (crews, the city feed, property, crew roles, heists).
 
 - **Bars** (`src/night/`): The Brass Anchor (Portage), The Fermentary (Greentide), The Hot Rivet (Rusthold), The Quiet Cup (the Vigil — tea only), The Drowned Rat (Lowlight, hidden in fog). Bartenders remember visits, tabs and favours; regulars, a procedural live band (`audio/Band.js`), crowds that peak at the busy hour, house games (Tide Cards, Bones, Last Rope, the Bargaining Pit, arm-wrestling, Seed Count, confession), shifts and smuggling jobs. Drinking spends rations and has consequences: a drunk wobble, hangovers, brawls, pickpockets, recruiters, and a slowly building habit shown with care — the Vigil's circle is the way back.
-- **Heat** (`society/Heat.js`, `crime/Ward.js`): 0–5 stars. ★ a warning boat, ★★ searchlight patrols, ★★★ boarding crews that ram, ★★★★ a blockade across your heading, ★★★★★ a drone hunt. Lose them by breaking line of sight, hiding under bridges or in fog, diving, swapping hulls unseen, bribing a stop (≤3★), or lying low in a safehouse.
-- **Boats** (`vehicles/`): lofted hulls for a skiff, runabout, jet-ski, tug, hydrofoil, Lowlight runner and the Ward interceptor, each with its own speed, acceleration, turning, boost tank and hull; boost (Shift), collapsed-tower ramps, damage that slows you, a smuggler's hidden hold. Swap into parked boats (theft is a crime).
+- **Heat** (`society/Heat.js`, `crime/Hollows.js`): 0–5 stars. ★ a warning boat, ★★ searchlight patrols, ★★★ boarding crews that ram, ★★★★ a blockade across your heading, ★★★★★ a drone hunt. Lose them by breaking line of sight, hiding under bridges or in fog, diving, swapping hulls unseen, bribing a stop (≤3★), or lying low in a safehouse.
+- **Boats** (`vehicles/`): lofted hulls for a skiff, runabout, jet-ski, tug, hydrofoil, Lowlight runner and the Hollow interceptor, each with its own speed, acceleration, turning, boost tank and hull; boost (Shift), collapsed-tower ramps, damage that slows you, a smuggler's hidden hold. Swap into parked boats (theft is a crime).
 - **Radio**: Highmark Official, Raft Free Voice, Night Songs, Brass & Salt, Rustbelt Radio, The Evensong, Tide Talk, and the coded channel. Procedural songs and jingles, call-ins, fake ads, and news that reports what you did.
 - **The Gentleman's Club** ("the Club", "the Gill"): a masked cabaret in the air-filled saloon of a sunken ferry, under the drowned Cape Orrin lighthouse. Most players will never find it. (No spoilers here: the quest data is in `club.json`.)
 - **Crews and heists** (`crime/Crews.js`, Journal → Underworld): Lowlight Smugglers, the Welders' Syndicate, Portage Brokers, the Tideholders and the Sundials; wars and alliances, hiring a pilot/diver/forger/muscle/hacker, property income and risk, the Highmark barge heist and the harbour escape. The city feed (chalk, pamphlets, radio) makes you a legend, a villain or a ghost.
@@ -126,7 +126,7 @@ Far from you, incidents resolve abstractly from the same traits. Options → *NP
 
 ### Weapons
 
-Scavenged, repaired, hand-modified (`src/data/weapons.json`, `src/weapons/`). Keys: 1–4 draw, 0 holster, LMB attack/fire (hold for a heavy swing), RMB block / aim down sights, T reload or clear a jam, Y shove, U throw a net, O inspect & mods. Every weapon has a noise radius (creatures hear it; the Ward cares), wears and fouls with salt water, takes three mods that change stats and look, and belongs to a crew style. Bars won't serve you armed; the Gentleman's Club checks weapons at the door. Vendors: Hook & Barb and Sal's back room (Portage), the Anvil (Rusthold). Test: `node scripts/weapons-test.mjs`.
+Scavenged, repaired, hand-modified (`src/data/weapons.json`, `src/weapons/`). Keys: 1–4 draw, 0 holster, LMB attack/fire (hold for a heavy swing), RMB block / aim down sights, T reload or clear a jam, Y shove, U throw a net, O inspect & mods. Every weapon has a noise radius (creatures hear it; the Hollows care), wears and fouls with salt water, takes three mods that change stats and look, and belongs to a crew style. Bars won't serve you armed; the Gentleman's Club checks weapons at the door. Vendors: Hook & Barb and Sal's back room (Portage), the Anvil (Rusthold). Test: `node scripts/weapons-test.mjs`.
 
 ### Play online
 Live build: **https://drowned-earth.27eydes.workers.dev** (Cloudflare Worker serving the build from an R2 bucket). Redeploy with `npm run build && NODE_USE_ENV_PROXY=1 CLOUDFLARE_API_TOKEN=… node scripts/deploy-worker.cjs dist <account-id> drowned-earth` (the token needs Workers Scripts and R2 edit).
@@ -172,7 +172,7 @@ The first launch asks whether you are 18 or older. Mature content (alcohol, gamb
 
 `?skipintro=1&time=21.5&freeze=1&weather=storm&quality=ultra&stats=1&pause=1&touch=1&debug=1&noassets=1&dynres=0`
 plus `pos=x,y,z&mode=foot|swim|boat`, `boat=x,z,heading`, `yaw=`, `pitch=`, `tp=1` (third-person boat
-camera), `flashlight=1`, `patrol=1` (Tide Warden patrol at any hour), `pause=1` (start paused; step with
+camera), `flashlight=1`, `patrol=1` (Tide Hollow patrol at any hour), `pause=1` (start paused; step with
 `__game.step(n)`), `touch=1` (force the touch UI). `window.__game` exposes everything; `scripts/probe-eval.mjs`
 evaluates an expression in a headless page.
 
@@ -193,7 +193,7 @@ src/
   weather/              TimeOfDay (color script), Weather (state machine), Sky, Atmosphere (lights, fog, env map, underwater)
   player/               Player (walk, stairs, platforms, swim, dive, climb), Boat (buoyancy, thrust/paddle, damage, tie-up), CameraRig
   raft/                 RaftKit (modular pieces + deck structures), Raft (floating body), RopeBridge, RaftCommunity (Kettle Drift)
-  ai/                   NPC (schedules, distance-keeping), Birds, Patrol (Tide Wardens), DeepShapes
+  ai/                   NPC (schedules, distance-keeping), Birds, Patrol (Hollows), DeepShapes
   survival/             Survival (needs), Inventory, Loot (deterministic), Crafting, Trade
   story/                Story (flags, objectives, triggers, finale), Radio, Dialogue
   audio/                AudioEngine (beds, streamed spatial emitters, buses, reverb), Synth (all sound recipes)
@@ -268,7 +268,7 @@ on sleeping and at the end of the stage; manual save/load in the pause menu.
 ## Lore names used
 
 Orrin Bay (the drowned city), Lantern Ward (the district), the Hush (the illness), the Rise (the flood),
-Highmark (the last dry island) and its Supply Authority, Health Authority and Tide Wardens, Kettle Drift
+Highmark (the last dry island) and its Supply Authority, Health Authority and Hollows, Kettle Drift
 (the raft community, led by Mother Ansel), the Unmoored (a hidden raft group on 3.3), the Sounding (the
 sinkhole), Linden Court, St. Aldren General and its sealed Ward 9, Cask Street station on the Ferrow Line,
 the MV Calla Morrow, Vesper House.

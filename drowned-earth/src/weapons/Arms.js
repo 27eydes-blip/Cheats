@@ -157,7 +157,7 @@ export class Arms {
   // people: a blunt heavy hit usually knocks them down; a killing blow has a long tail
   hitNPC(npc, dmg, stun) {
     const ctx = this.ctx, soc = ctx.society, a = soc?.agents.get(npc.def.id);
-    ctx.heat?.crime('assault_ward', `Attacked ${npc.def.name}`);
+    ctx.heat?.crime('assault_hollow', `Attacked ${npc.def.name}`);
     ctx.events.emit('weapon:hit', { kind: 'npc', id: npc.def.id, dmg });
     if (!a) { ctx.ui.subtitle(`${npc.def.name}: Hey! HEY!`, 2.5, 'speech'); return; }
     a.hp = (a.hp ?? 100) - dmg;
@@ -256,11 +256,11 @@ export class Arms {
   noise(radius) {
     const ctx = this.ctx, p = ctx.player.position;
     ctx.events.emit('noise', { level: Math.min(1, radius / 60), pos: p.clone() });
-    // loud near the Ward, or in Highmark waters, is a crime
+    // loud near the Hollows, or in Highmark waters, is a crime
     const law = this.d.law, hm = ctx.data.locations.farLandmarks?.[0]?.pos || law.highmark;
     const inHighmark = Math.hypot(p.x - hm[0], p.z - hm[1]) < law.highmarkRadius;
-    const wardNear = [ctx.patrol, ...(ctx.ward?.boats || [])].some((b) => b?.active && b.pos.distanceTo(p) < Math.max(law.wardRadius, radius));
-    if (radius >= 30 && (inHighmark || wardNear)) ctx.heat?.add(law.shotHeat, 'Gunfire');
+    const hollowsNear = [ctx.patrol, ...(ctx.hollows?.boats || [])].some((b) => b?.active && b.pos.distanceTo(p) < Math.max(law.hollowsRadius, radius));
+    if (radius >= 30 && (inHighmark || hollowsNear)) ctx.heat?.add(law.shotHeat, 'Gunfire');
   }
   wearOut(w, k) { w.cond = Math.max(0.05, w.cond - k); if (this.mesh) setWear(this.mesh, w.cond, w.salt); }
   maintain(w) {
@@ -306,7 +306,7 @@ export class Arms {
     if (!ranged) this.mesh.rotation.x += 1.2; // melee held angled up and forward
     if (this.held.rmb && !ranged) this.mesh.rotation.z = 1.2; // a guard across the body
   }
-  // drawn weapons around people, bars, the Ward
+  // drawn weapons around people, bars, the Hollows
   lawCheck(dt) {
     const ctx = this.ctx, w = this.cur;
     this.lawT = (this.lawT || 0) - dt;
@@ -327,9 +327,9 @@ export class Arms {
       const a = ctx.society.agents.get(n.def.id); if (!a || a.dead || !n.root.visible) continue;
       if (n.worldPos(_v).distanceTo(p) < 5 && (!a._wpn || ctx.time.day * 24 + ctx.time.hour - a._wpn > 1)) { a._wpn = ctx.time.day * 24 + ctx.time.hour; this.npcReact(n, a, false); break; }
     }
-    // the Ward tolerates licensed weapons only, and only in Highmark waters does it ask
+    // the Hollows tolerate licensed weapons only, and only in Highmark waters does it ask
     const def = this.def(w.id);
-    if (!def.licensed && ctx.ward?.seen) { const hm = ctx.data.locations.farLandmarks?.[0]?.pos || this.d.law.highmark; if (Math.hypot(p.x - hm[0], p.z - hm[1]) < this.d.law.highmarkRadius || ctx.heat.stars > 0) ctx.heat.add(this.d.law.armedHeat / 10, 'Armed (unlicensed)'); }
+    if (!def.licensed && ctx.hollows?.seen) { const hm = ctx.data.locations.farLandmarks?.[0]?.pos || this.d.law.highmark; if (Math.hypot(p.x - hm[0], p.z - hm[1]) < this.d.law.highmarkRadius || ctx.heat.stars > 0) ctx.heat.add(this.d.law.armedHeat / 10, 'Armed (unlicensed)'); }
   }
 
   // ---------------------------------------------------------------- vendors
@@ -348,7 +348,7 @@ export class Arms {
     const price = (p) => Math.ceil(p * rel);
     const render = () => `<button class="btn close" data-close>Leave</button><h2>${esc(v.name)}</h2><div class="sub">${esc(v.keeper)} · ${esc(v.sells)}${rel > 1 ? ' · <span style="color:#d99">your name makes them nervous (×' + rel + ')</span>' : ''}</div>
       <div class="row"><div class="name hand">“${esc(v.line)}”</div></div><h3>${inv.count('scrap')} scrap</h3>
-      ${items.map(([id, d]) => `<div class="row"><div class="name">${esc(d.name)}${d.licensed ? ' <span style="color:#9c9;font-size:11px">Ward-licensed</span>' : ''}<small>${d.dmg ? `dmg ${d.dmg} · noise ${d.noise} m${d.mag ? ` · ${d.mag}-shot` : ''}` : esc(d.desc || '')}</small></div><button class="btn" data-b="${id}" ${inv.has('scrap', price(d.price)) ? '' : 'disabled'}>${price(d.price)} scrap</button></div>`).join('')}
+      ${items.map(([id, d]) => `<div class="row"><div class="name">${esc(d.name)}${d.licensed ? ' <span style="color:#9c9;font-size:11px">Hollows-licensed</span>' : ''}<small>${d.dmg ? `dmg ${d.dmg} · noise ${d.noise} m${d.mag ? ` · ${d.mag}-shot` : ''}` : esc(d.desc || '')}</small></div><button class="btn" data-b="${id}" ${inv.has('scrap', price(d.price)) ? '' : 'disabled'}>${price(d.price)} scrap</button></div>`).join('')}
       ${ammo.map(([id, a]) => `<div class="row"><div class="name">${esc(a.name)} ×3</div><button class="btn" data-a="${id}" ${inv.has('scrap', price(a.price * 3)) ? '' : 'disabled'}>${price(a.price * 3)} scrap</button></div>`).join('')}
       <div class="row"><div class="name">Maintenance (your drawn weapon)</div><button class="btn" data-m ${this.cur ? '' : 'disabled'}>Clean & fix</button></div>`;
     const bind = (el) => {
@@ -370,7 +370,7 @@ export class Arms {
       <div style="display:flex;gap:14px;flex-wrap:wrap"><canvas class="wv" width="460" height="300" style="width:460px;max-width:100%;height:300px;background:radial-gradient(#3a3530,#111);cursor:grab;pointer-events:auto"></canvas>
       <div style="flex:1;min-width:200px">${this.state.owned.map((o, i) => `<button class="btn ${i === index ? 'on' : ''}" data-w="${i}">${esc(this.def(o.id).name)}</button>`).join(' ')}
       <h3>Condition</h3><div class="row"><div class="name">wear ${Math.round(w.cond * 100)}% · salt ${Math.round(w.salt * 100)}%${this.jammed && index === this.state.drawn ? ' · JAMMED' : ''}</div><button class="btn" data-fix ${atBench ? '' : 'disabled'}>${atBench ? 'Maintain' : 'Needs a bench'}</button></div>
-      <h3>Stats</h3><div class="sub" style="font-style:normal">${kind === 'melee' ? `damage ${this.stat(w, 'dmg').toFixed(0)} (heavy ×${def.heavy}) · ${this.stat(w, 'speed').toFixed(2)} swings/s · reach ${def.reach} m · stun ${Math.round(this.stat(w, 'stun') * 100)}%` : `damage ${def.dmg}${def.pellets ? '×' + def.pellets : ''} · ${def.mag}-shot · reload ${def.reload}s · range ${this.stat(w, 'range').toFixed(0)} m · zoom ×${this.stat(w, 'adsZoom').toFixed(1)}`} · weight ${this.stat(w, 'weight').toFixed(1)} kg · noise ${this.stat(w, 'noise').toFixed(0)} m · ${def.licensed ? 'Ward-licensed' : 'unlicensed'}</div>
+      <h3>Stats</h3><div class="sub" style="font-style:normal">${kind === 'melee' ? `damage ${this.stat(w, 'dmg').toFixed(0)} (heavy ×${def.heavy}) · ${this.stat(w, 'speed').toFixed(2)} swings/s · reach ${def.reach} m · stun ${Math.round(this.stat(w, 'stun') * 100)}%` : `damage ${def.dmg}${def.pellets ? '×' + def.pellets : ''} · ${def.mag}-shot · reload ${def.reload}s · range ${this.stat(w, 'range').toFixed(0)} m · zoom ×${this.stat(w, 'adsZoom').toFixed(1)}`} · weight ${this.stat(w, 'weight').toFixed(1)} kg · noise ${this.stat(w, 'noise').toFixed(0)} m · ${def.licensed ? 'Hollows-licensed' : 'unlicensed'}</div>
       <h3>Mods</h3>${Object.entries(def.slots).map(([slot, opts]) => `<div class="row"><div class="name">${slot}</div>${opts.map((o) => `<button class="btn ${w.mods[slot] === o ? 'on' : ''}" data-mod="${slot}:${o}">${o.replace(/_/g, ' ')}</button>`).join('')}</div>`).join('')}
       <div class="sub">Swapping a mod costs 2 scrap. Drag the weapon to turn it.</div></div></div>`;
     const p = ui.openPanel('inspect', html, (el) => {

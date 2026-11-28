@@ -334,7 +334,7 @@ Each killer's reason appears only in the proof found in the lair:
 
 **Pacing:**
 - At least 4 days between any two killer events, plus 0–9 random days, plus up to 7 more when stressed.
-- He lies low for 7–14 days when the Ward is talked about investigating.
+- He lies low for 7–14 days when the Hollows are talked about investigating.
 - He respects the society incident budget (no more than 2 incidents in 4 days).
 - Simulated: 4 events in 120 nights across both killers.
 
@@ -382,17 +382,17 @@ Each killer's reason appears only in the proof found in the lair:
 
 ### Payoff
 
-Bring the lair's proof to the Ward clerk on Portage market. You get:
-- Tide Wardens reputation +15, raft-folk +20
+Bring the lair's proof to the Hollow clerk on Portage market. You get:
+- Hollows reputation +15, raft-folk +20
 - 80 scrap
 - a bolt rifle (an existing weapon type)
-- a rumour about the arrest, a funeral for all the victims, and the Concord/Ward reaction (deny it, take the
+- a rumour about the arrest, a funeral for all the victims, and the Concord/Hollows reaction (deny it, take the
   credit, or bury it)
 
 ### Telling
 
 The Investigation tab offers this only after you've seen him:
-- **The Tide Ward:** they won't act on one witness. You lose reputation, more if he's liked, and he hears of it.
+- **The Hollows:** they won't act on one witness. You lose reputation, more if he's liked, and he hears of it.
 - **A victim's family:** they believe you and give you the routine clue.
 - **His friends:** you get hit and lose reputation, and he starts hunting you.
 
@@ -566,8 +566,8 @@ Tags: `interact-start`, `ix-phase-1-start`.
   fight code, every test needs all of it. So I built it as one layer in three modules (`src/interact/Items.js`,
   `Crime.js`, `Interaction.js`), committed as unwired groundwork first and wired in second. Each phase still has
   its tests in `scripts/interaction-test.mjs`.
-- **"The Hollows" don't exist in this game.** The law is the Tide Ward (Heat, patrols, boarding crews), so
-  everything the brief gave to the Hollows goes to the Tide Ward.
+- **"The Hollows" don't exist in this game.** The law is the Hollows (Heat, patrols, boarding crews), so
+  everything the brief gave to the Hollows goes to the Hollows.
 - **Items:**
   - Every item gets a category, weight, value, stackable and legal status at load. Data can override; new items
     carry them explicitly.
@@ -593,7 +593,7 @@ Tags: `interact-start`, `ix-phase-1-start`.
   - **The owner:** confronts you, or attacks if brave and hot-tempered.
   - **The brave and angry:** attack.
   - **The timid:** run.
-  - **The warm:** shout for the Ward.
+  - **The warm:** shout for the Hollows.
 - **Consequences of a seen theft:**
   - Heat: 6 + value / 3.
   - Standing (raft-folk) down.
@@ -603,7 +603,7 @@ Tags: `interact-start`, `ix-phase-1-start`.
   costs Heat if you're still near.
 - **The fence:** Sal on the Portage dock (the existing "fixer").
   - Pays 35–55 % of value, rising with trust.
-  - There is a small chance the Ward is watching him early on.
+  - There is a small chance the Hollows are watching him early on.
 - **Getting caught:** pay the fine (scrap), do the time (12 hours), or fight. Paying or doing time confiscates
   stolen goods and lockpicks.
 - **Fighting people:**
@@ -612,14 +612,14 @@ Tags: `interact-start`, `ix-phase-1-start`.
   - **Knockdown:** above 35 damage, or on a stun roll.
   - **Knock-out:** a heavy blow from behind on someone who hasn't noticed you.
   - **Death:** goes through the Living-NPC death (grief, funerals, a replacement later).
-  - **Witnesses** scream, run, hide, call the Ward, fight, or protect a friend.
+  - **Witnesses** scream, run, hide, call the Hollows, fight, or protect a friend.
   - **A seen killing:** Heat +45, a bounty of 60 (120 for a shopkeeper), and the bounty keeps Heat warm until
     paid.
   - **A dead shopkeeper's shop** closes for 5 days, with a lootable till.
 - **Bodies:**
   - They stay where they fell, lying down.
   - Search, drag, hide, or dump in the water.
-  - A passer-by within 9 m finds an undumped body: a rumour ("the Ward is investigating"), and Heat if you're
+  - A passer-by within 9 m finds an undumped body: a rumour ("the Hollows are investigating"), and Heat if you're
     near. The killers' counter-intelligence reacts to that wording and lies low.
 - **Weapon-point:** keep a drawn weapon on someone (within 7 m) for 1.2 s and they put their hands up, unless
   they're very brave and hot-tempered. Then:
@@ -639,7 +639,7 @@ Tags: `interact-start`, `ix-phase-1-start`.
 
 - **No real physics or body ragdolls.** Thrown and dropped items fall, bounce and float with simple ballistics.
   A body is the NPC model laid flat, not a ragdoll.
-- **No bounty-hunter NPCs.** The bounty works through the Ward's Heat response.
+- **No bounty-hunter NPCs.** The bounty works through the Hollows' Heat response.
 - **Revenge is simple.** A brave friend (courage ≥ 0.6) of someone you were seen killing, within 6 m, comes at you once a day. Nobody hunts you across the map.
   the existing attack path.
 - **No new touch buttons.** Hold-E-for-all works on touch through the existing use button. The pickpocket

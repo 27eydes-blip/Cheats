@@ -9,7 +9,7 @@
 //   night        wait out storms, patrols, crowds and nosy players; strike only under the global incident
 //                budget and his own patience (days to weeks between); a warned or escorted target can get away
 //   after        a victim vanishes (Living-NPC death: grief, rumours, funerals); clues are left or washed away,
-//                sometimes another person is framed; the Ward and the Concord say something useless
+//                sometimes another person is framed; the Hollows and the Concord say something useless
 //   the player   suspicion builds from clues found, questions asked, nights spent near his places; he
 //                befriends, misleads, hides trophies, moves the lair, scares you, or hunts you
 //   witness      a few percent of events, if you're near, in the dark, with a line of sight: a silhouette
@@ -49,10 +49,10 @@ export class Killers {
     ctx.events.on('noise', (e) => this.onNoise(e?.level ?? 0.7));
     this.buildDebug();
     addEventListener('keydown', (e) => { if (e.code === 'F6') this.toggleDebug(); });
-    // the report-the-proof spot: the Ward clerk's table on Portage market
+    // the report-the-proof spot: the Hollow clerk's table on Portage market
     ctx.interact.add({ id: 'killers:report', kind: 'talk', mode: 'foot', radius: 2.2,
       pos: (v) => { const r = ctx.state.communities?.portage?.rafts.get('market'); return r ? r.worldPoint(v.set(-2.5, r.deck + 1, 1.5), v) : v.set(0, -999, 0); },
-      prompt: 'Lay the proof before the Ward clerk', enabled: () => Object.values(this.k).some((k) => k.s.proof && !k.s.caught), onUse: () => { for (const k of Object.values(this.k)) if (k.s.proof && !k.s.caught) this.solve(k); return true; } });
+      prompt: 'Lay the proof before the Hollow clerk', enabled: () => Object.values(this.k).some((k) => k.s.proof && !k.s.caught), onUse: () => { for (const k of Object.values(this.k)) if (k.s.proof && !k.s.caught) this.solve(k); return true; } });
     const dbg = ctx.params.get('killer'); if (dbg && this.k[dbg]) setTimeout(() => this.teleportTo(dbg), 1200);
   }
   fresh() {
@@ -123,9 +123,9 @@ export class Killers {
     const pool = [...this.society.agents.values()].filter((a) => !a.dead);
     const watchList = light ? pool.sort(() => Math.random() - 0.5).slice(0, 5) : pool;
     for (const a of watchList) { const sc = this.score(k, a); if (sc > 0.45) s.watch[a.id] = (s.watch[a.id] || 0) + 1; else if (s.watch[a.id]) s.watch[a.id] = Math.max(0, s.watch[a.id] - 1); }
-    // counterintelligence: what are people saying, and has the Ward said anything?
+    // counterintelligence: what are people saying, and has the Hollows said anything?
     const talk = (this.ctx.economy?.rumours || []).slice(0, 6).map((r) => r.text).join(' ');
-    if (/Ward .*(investigat|search|patrol)/i.test(talk) && s.lieLow < day) { s.lieLow = day + 7 + Math.random() * 7; s.plan = null; this.log(k, 'the Ward is talking; he lies low'); }
+    if (/Hollows .*(investigat|search|patrol)/i.test(talk) && s.lieLow < day) { s.lieLow = day + 7 + Math.random() * 7; s.plan = null; this.log(k, 'the Hollows are talking; he lies low'); }
     this.adapt(k);
     if (s.plan && (s.plan.day < day - 3 || this.society.agents.get(s.plan.target)?.dead)) s.plan = null;
     if (s.plan || day < s.nextEarliest || day < s.lieLow) return;
@@ -234,10 +234,10 @@ export class Killers {
     // the authorities: deny it, take the credit, or bury it
     if (s.events.filter((e) => e.outcome === 'taken').length >= 2) {
       const say = pick([
-        'The Tide Ward says there is no pattern to the disappearances, and that rafts lose people to the water every season.',
+        'The Hollows say there is no pattern to the disappearances, and that rafts lose people to the water every season.',
         'The Concord announces extra patrols on the Portage channel "in response to public concern". Nobody sees any patrols.',
-        'A Ward notice asks residents not to spread "unhelpful stories" about the missing.',
-        'The Tide Ward says it is investigating the missing raft-folk and asks for calm.',
+        'A Hollow notice asks residents not to spread "unhelpful stories" about the missing.',
+        'The Hollows say it is investigating the missing raft-folk and asks for calm.',
       ]);
       c.economy.rumours.unshift({ day, text: say });
     }
@@ -590,9 +590,9 @@ export class Killers {
     const c = this.ctx, k = this.k[kid], s = k.s, me = this.agentOf(k);
     const liked = (me?.p.friends?.length || 0) >= 2;
     s.told[whom] = true;
-    if (whom === 'ward') {
-      c.standing?.addRep?.('tide_wardens', liked ? -6 : -2); s.suspicion = Math.min(1, s.suspicion + 0.2); s.noticed.asked += 3;
-      return liked ? `The Ward clerk writes it down, slowly, and asks whether you've been drinking. ${me?.name} mended half the nets on this channel. One witness, at night, at a distance. They will not act on it.` : 'The Ward clerk writes it down. "One witness," she says. "At night." She does not look up again.';
+    if (whom === 'hollows') {
+      c.standing?.addRep?.('hollows', liked ? -6 : -2); s.suspicion = Math.min(1, s.suspicion + 0.2); s.noticed.asked += 3;
+      return liked ? `The Hollow clerk writes it down, slowly, and asks whether you've been drinking. ${me?.name} mended half the nets on this channel. One witness, at night, at a distance. They will not act on it.` : 'The Hollow clerk writes it down. "One witness," she says. "At night." She does not look up again.';
     }
     if (whom === 'family') {
       c.standing?.addRep?.('raftfolk', 3);
@@ -613,16 +613,16 @@ export class Killers {
     const c = this.ctx, s = k.s, day = c.time.day;
     s.caught = true; this.state.solved[k.id] = day;
     const npc = this.npcOf(k.d.npc); if (npc) { npc.override = { from: 0, to: 24, do: 'away' }; npc.root.visible = false; }
-    const a = this.agentOf(k); if (a) { a.dead = true; a.memory.push({ day, type: 'taken by the Ward' }); }
+    const a = this.agentOf(k); if (a) { a.dead = true; a.memory.push({ day, type: 'taken by the Hollows' }); }
     if (s.framed) c.economy.rumours.unshift({ day, text: `Nobody's saying sorry to ${this.society.agents.get(s.framed.who)?.name}. Nobody ever does.` });
     const victims = s.events.filter((e) => e.outcome === 'taken').map((e) => this.society.agents.get(e.victim)?.name).filter(Boolean);
-    c.standing?.addRep?.('tide_wardens', 15); c.standing?.addRep?.('raftfolk', 20);
+    c.standing?.addRep?.('hollows', 15); c.standing?.addRep?.('raftfolk', 20);
     c.inventory?.add?.('scrap', 80);
     if (c.arms && !c.arms.state?.owned?.some?.((o) => (o.id || o) === 'bolt_rifle')) c.arms.give?.('bolt_rifle');
-    const reaction = pick(['The Concord announces that "a Concord-led inquiry" has caught a killer. Nobody from the Concord was there.', 'The Tide Ward says the matter is closed and that there was never any danger to the public.', 'The Ward takes him away on a grey boat at dawn. There is no notice, no trial, nothing on the radio. It is simply never mentioned again.']);
-    c.economy.rumours.unshift({ day, text: `${a?.name || 'A man'} — ${k.d.case.toLowerCase()} — taken by the Ward. ${reaction}` });
+    const reaction = pick(['The Concord announces that "a Concord-led inquiry" has caught a killer. Nobody from the Concord was there.', 'The Hollows say the matter is closed and that there was never any danger to the public.', 'The Hollows take him away on a grey boat at dawn. There is no notice, no trial, nothing on the radio. It is simply never mentioned again.']);
+    c.economy.rumours.unshift({ day, text: `${a?.name || 'A man'} — ${k.d.case.toLowerCase()} — taken by the Hollows. ${reaction}` });
     c.events.emit('fame', { kind: 'legend', text: `Somebody found out who was behind ${k.d.case.toLowerCase()}.` });
-    c.ui.showNote(k.d.case + ': solved', `The Ward takes ${a?.name || 'him'}. ${reaction}\n\nAt the chapel, at dusk, they hold a funeral for everyone at once: ${victims.join(', ') || 'the missing'}. The lanterns go out onto the water, one by one, and for once nobody follows them.\n\nYou are given a bolt rifle from a Ward locker, eighty scrap, and a great many drinks.`);
+    c.ui.showNote(k.d.case + ': solved', `The Hollows take ${a?.name || 'him'}. ${reaction}\n\nAt the chapel, at dusk, they hold a funeral for everyone at once: ${victims.join(', ') || 'the missing'}. The lanterns go out onto the water, one by one, and for once nobody follows them.\n\nYou are given a bolt rifle from a Hollow locker, eighty scrap, and a great many drinks.`);
     for (const f of this.society.state.funerals) if (victims.includes(f.name)) f.held = false;
   }
 

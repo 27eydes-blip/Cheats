@@ -1,7 +1,7 @@
 import { RNG } from '../core/rng.js';
 
 // Living prices. Each raft market keeps a multiplier per item tag that drifts
-// with storms, harvests, Ward crackdowns, ration cuts and the player's own
+// with storms, harvests, Hollows crackdowns, ration cuts and the player's own
 // buying and selling. Also tracks the weekly Highmark ration level shown on
 // every raft's ration board.
 const TAGS = ['food', 'drink', 'salvage', 'material', 'medical', 'contraband', 'sealed', 'fuel', 'relic', 'gear'];

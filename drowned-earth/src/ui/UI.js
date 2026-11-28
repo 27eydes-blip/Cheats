@@ -232,7 +232,7 @@ export class UI {
     const stars = H.stars;
     const bribe = Math.max(4, 12 - (7 - standing.shown) * 2) + stars * bcfg.perStar;
     const bribable = stars <= bcfg.maxStars;
-    const html = `<h2>Tide Ward inspection</h2><div class="sub">A navy launch bumps alongside. Searchlight in your eyes. "${standing.shown >= 6 ? 'Wrist. Now. Then step back from the locker.' : 'Evening. Wrist, please, and we\'ll have you on your way.'}"</div>
+    const html = `<h2>Hollows inspection</h2><div class="sub">A navy launch bumps alongside. Searchlight in your eyes. "${standing.shown >= 6 ? 'Wrist. Now. Then step back from the locker.' : 'Evening. Wrist, please, and we\'ll have you on your way.'}"</div>
       <div class="tabs"><button class="btn" data-a="comply">Show your wrist and let them search</button><button class="btn" data-a="bribe" ${inventory.has('scrap', bribe) && bribable ? '' : 'disabled'}>${bribable ? `Fold ${bribe} scrap into your palm` : 'Too hot to bribe'}</button><button class="btn" data-a="flee">Open the throttle</button></div><div class="result"></div>`;
     const p = this.openPanel('inspect', html);
     const finish = (lines, outcome) => {
@@ -243,7 +243,7 @@ export class UI {
     p.querySelector('[data-a="comply"]').addEventListener('click', () => { const r = patrol.inspect(); finish(r.lines, r.seized.length ? 'seized' : 'clean'); });
     p.querySelector('[data-a="bribe"]').addEventListener('click', () => {
       const ok = Math.random() < (standing.shown >= 7 ? 0.55 : 0.75);
-      if (ok) { inventory.remove('scrap', bribe); this.ctx.heat.bribe(bcfg.maxStars); finish(['The Warden looks at the scrap, then at the dark water, then pockets it. "Didn\'t see you."'], 'bribed'); }
+      if (ok) { inventory.remove('scrap', bribe); this.ctx.heat.bribe(bcfg.maxStars); finish(['The Hollow looks at the scrap, then at the dark water, then pockets it. "Didn\'t see you."'], 'bribed'); }
       else { this.ctx.heat.crime('evade_stop', 'Attempted bribe'); const r = patrol.inspect(); finish(['"Put that away before I write it down." They search anyway.', ...r.lines], 'searched'); }
     });
     p.querySelector('[data-a="flee"]').addEventListener('click', () => { this.close(); this.ctx.heat.crime('evade_stop', 'Fled an inspection'); patrol.setState('chase'); this.ctx.boat.vel.addScaledVector(new (this.ctx.boat.pos.constructor)(-Math.sin(this.ctx.boat.heading), 0, -Math.cos(this.ctx.boat.heading)), 6); this.ctx.events.emit('music:moment', 'danger'); });
@@ -286,7 +286,7 @@ export class UI {
         <div style="display:flex;flex-wrap:wrap;gap:8px">${c.clues.map((k) => `<div class="hand" style="flex:1 1 210px;max-width:300px;padding:8px;background:#e9dfc6;color:#2a2219;transform:rotate(${((k.id.length * 37) % 7) - 3}deg);box-shadow:0 2px 6px rgba(0,0,0,.5);font-size:13px"><b>${esc(k.title)}</b><br>${esc(k.text)}<br><small>day ${k.day}</small></div>`).join('')}</div>
         ${c.routine ? `<p class="hand" style="margin:10px 0 0">${esc(c.routine)}</p>` : ''}
         ${c.solved ? '' : `<div class="tabs" style="margin-top:10px"><span class="hand">I think it's</span> <select data-sus style="pointer-events:auto;background:#1b1712;color:var(--ink);border:1px solid var(--line);font:14px Georgia"><option value="">— nobody yet —</option>${met.map((n) => `<option value="${n.id}" ${c.theory === n.id ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select><button class="btn" data-pin>Pin it</button></div>`}
-        ${c.sawHim && !c.solved ? `<div class="tabs"><span class="hand">You saw him. Tell…</span><button class="btn" data-tell="ward" ${c.told.ward ? 'disabled' : ''}>the Tide Ward</button><button class="btn" data-tell="family" ${c.told.family ? 'disabled' : ''}>a victim's family</button><button class="btn" data-tell="friends" ${c.told.friends ? 'disabled' : ''}>his friends</button></div>` : ''}
+        ${c.sawHim && !c.solved ? `<div class="tabs"><span class="hand">You saw him. Tell…</span><button class="btn" data-tell="hollows" ${c.told.hollows ? 'disabled' : ''}>the Hollows</button><button class="btn" data-tell="family" ${c.told.family ? 'disabled' : ''}>a victim's family</button><button class="btn" data-tell="friends" ${c.told.friends ? 'disabled' : ''}>his friends</button></div>` : ''}
         <div class="result hand" style="margin-top:6px"></div></div>`).join('') || '<div class="sub">Nothing here yet.</div>';
     }
     else if (tab === 'underworld') { setTimeout(() => this.ctx.crews?.openBoard(), 0); body = ''; }

@@ -136,7 +136,7 @@
   {
    "id": "p_ward",
    "mask": "silver owl",
-   "who": "an off-duty Ward captain",
+   "who": "an off-duty Hollow captain",
    "booth": 1,
    "lines": [
     "I am not here. Nobody here is here. Isn't it wonderful?"
@@ -222,7 +222,7 @@
   "seconds": 90,
   "guests": 6,
   "saved": "You count heads on the lighthouse rocks at dawn. {n} out of {total}. Ondine counts too, and remembers.",
-  "lost": "The Seraphine settles another metre. Some of the masks are floating in the saloon when the Ward divers come down."
+  "lost": "The Seraphine settles another metre. Some of the masks are floating in the saloon when the Hollow divers come down."
  },
  "vault": {
   "code": "SG-1931",
@@ -232,9 +232,9 @@
   ],
   "intro": "Behind Ondine's office, a door with a ship's wheel for a handle. Inside, the ledger: who has been paid by whom, for thirty years.",
   "ledgerLines": [
-   "Calloway Foundation → Ward Command: 'for discretion'.",
+   "Calloway Foundation → Hollows Command: 'for discretion'.",
    "Director H. Voss → Rusthold Syndicate: 'for the plans'.",
-   "Portage Brokers → Tide Ward, east channel: 'for the second bell'.",
+   "Portage Brokers → Hollows, east channel: 'for the second bell'.",
    "M. Ondine → the Vigil: 'for the lanterns'. Every year. No amount written."
   ],
   "art": [

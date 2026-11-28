@@ -88,7 +88,7 @@ export function buildRaftCommunity(ctx, def) {
           c.story.setFlag('dock_refused');
           return;
         }
-        if (c.standing.forged != null && c.standing.inspect()) { c.ui.whisper('The dockhand runs a thumb over your tag and laughs. "Sal\'s work?" He tears it off. Word will reach the Ward.'); return; }
+        if (c.standing.forged != null && c.standing.inspect()) { c.ui.whisper('The dockhand runs a thumb over your tag and laughs. "Sal\'s work?" He tears it off. Word will reach the Hollows.'); return; }
         const f = follow(); f.follow = follow; c.boat.tieUp(f); c.story.setFlag('visited_' + def.id);
       },
     });

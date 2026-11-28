@@ -67,12 +67,12 @@
       "regulars": [
         { "id": "quill", "name": "Quill Marrow", "role": "card sharp", "seat": "cards", "lines": ["Tide Cards is a game of skill. Mostly the skill of knowing when to leave.", "I never cheat. I simply remember better than everyone else, out loud, with my hands."], "leads": "game:tide_cards" },
         { "id": "lumi", "name": "Lumi Vale", "role": "ration influencer", "seat": "bar", "satire": true, "lines": ["Hi! Do you want to be in my broadcast? Just hold this Gold Seal and say 'heritage' with your eyes.", "Highmark sends me one free crate a week to say rations are 'a lifestyle'. It's honestly so empowering.", "Don't film my left side. That's my 'pre-flood' side."] },
-        { "id": "dockmother", "name": "Dockmother Ree", "role": "retired diver", "seat": "corner", "lines": ["The Calla Morrow sang the night she sank. Didn't hear it? Course you didn't. You weren't drowning.", "Buy an old woman a drink and she'll tell you where the Ward don't look."], "leads": "rumour" },
+        { "id": "dockmother", "name": "Dockmother Ree", "role": "retired diver", "seat": "corner", "lines": ["The Calla Morrow sang the night she sank. Didn't hear it? Course you didn't. You weren't drowning.", "Buy an old woman a drink and she'll tell you where the Hollows don't look."], "leads": "rumour" },
         { "id": "bruno", "name": "Bruno Tack", "role": "dock muscle", "seat": "pit", "lines": ["You looking at me or the wall behind me? Choose carefully.", "I used to be a lifeguard. Then the whole world needed one."], "brawler": true }
       ],
       "rumours": [
         "A Highmark supply barge runs the east channel every fifth night. Two guards and a captain who drinks.",
-        "Somebody's been forging ration seals so good the Ward's started weighing them.",
+        "Somebody's been forging ration seals so good the Hollows have started weighing them.",
         "There's a hatch at the bottom of the old lighthouse. People go down and come back dressed better.",
         "Lumi Vale's crate last week had real oranges. Nobody's seen an orange since the Rise.",
         "Rusthold's Syndicate wants a pilot who doesn't ask what's in the hold."
@@ -96,7 +96,7 @@
             { "text": "Settle up. ({tab} scrap)", "do": "paytab", "if": "owes" },
             { "text": "I'll go.", "do": "leave" }
           ]},
-          "still": { "text": "Nobody. It condenses out of the air on certain nights. If a Ward officer asks, it's vinegar. If you want to carry a crate of 'vinegar' to Portage, Haddie pays well.", "options": [
+          "still": { "text": "Nobody. It condenses out of the air on certain nights. If a Hollow officer asks, it's vinegar. If you want to carry a crate of 'vinegar' to Portage, Haddie pays well.", "options": [
             { "text": "I'll carry it. (smuggling run)", "do": "job:vinegar" },
             { "text": "Vinegar. Got it.", "go": "start" }
           ]}
@@ -110,7 +110,7 @@
         { "id": "teagan", "name": "Teagan Moss", "role": "Highmark defector", "seat": "bar", "lines": ["I wrote the ration jingles. 'Order and supply.' Yeah. That was me. I'm drinking about it."], "leads": "radio" }
       ],
       "rumours": [
-        "The Greentide still runs on the full moon. The Ward pretends it's fog.",
+        "The Greentide still runs on the full moon. The Hollows pretend it's fog.",
         "There's a Highmark auditor who trades seed counts for Greenwater. Cheap man. Very thirsty.",
         "Somebody saw lanternfish making a pattern under the old lighthouse. Three short, one long."
       ]
@@ -145,11 +145,11 @@
       },
       "regulars": [
         { "id": "welder_jax", "name": "Jax Fontaine", "role": "Syndicate welder", "seat": "bar", "lines": ["Every boat in Orrin Bay has a little Rusthold in it. Sometimes a lot. Sometimes a bomb."], "leads": "job:syndicate" },
-        { "id": "ward_off", "name": "Off-Duty Warden Pike", "role": "Tide Ward, drinking alone", "seat": "corner", "lines": ["I'm not here. You're not here. Buy me a Slag and we both stay not here.", "Patrols change shift at the second bell. Twenty minutes where nobody watches the east channel. You didn't hear that."], "leads": "bribe" }
+        { "id": "ward_off", "name": "Off-Duty Hollow Pike", "role": "Hollows, drinking alone", "seat": "corner", "lines": ["I'm not here. You're not here. Buy me a Slag and we both stay not here.", "Patrols change shift at the second bell. Twenty minutes where nobody watches the east channel. You didn't hear that."], "leads": "bribe" }
       ],
       "rumours": [
-        "The Syndicate's building a boat that can outrun a Ward interceptor. Hydrofoil. Stolen plans.",
-        "Warden Pike drinks here on his off nights. He's cheaper than a lawyer.",
+        "The Syndicate's building a boat that can outrun a Hollow interceptor. Hydrofoil. Stolen plans.",
+        "Hollow Pike drinks here on his off nights. He's cheaper than a lawyer.",
         "Somebody's been melting down Highmark padlocks and selling them back to Highmark."
       ]
     },
@@ -196,7 +196,7 @@
       "open": [20, 5], "busy": 1, "rowdy": 0.5, "hidden": true,
       "drinks": ["drowned_rat", "bilge_gin", "fog_gin", "rum_ration"],
       "games": ["tide_cards", "bones"],
-      "blurb": "Fog inside and out. Low ceiling, painted ships on every surface, a bookcase that is very obviously a door. Smugglers drink here because the Ward can't find it twice.",
+      "blurb": "Fog inside and out. Low ceiling, painted ships on every surface, a bookcase that is very obviously a door. Smugglers drink here because the Hollows can't find it twice.",
       "bartender": {
         "id": "fenn", "name": "Mister Fenn", "age": 67, "sex": 1, "tone": "dry",
         "intro": "You found the Rat. Congratulations. Most people find the bottom of the channel first.",
@@ -215,7 +215,7 @@
         "greetsRegular": [ "{visits} nights. People here are starting to forget you're not one of us. That's a compliment." ]
       },
       "regulars": [
-        { "id": "vesna", "name": "Vesna Kade", "role": "Lowlight pilot", "seat": "bar", "lines": ["I've outrun the Ward forty-one times. Forty-two if you count the time I was technically in a fridge."], "leads": "job:lowlight" },
+        { "id": "vesna", "name": "Vesna Kade", "role": "Lowlight pilot", "seat": "bar", "lines": ["I've outrun the Hollows forty-one times. Forty-two if you count the time I was technically in a fridge."], "leads": "job:lowlight" },
         { "id": "silent_mo", "name": "Silent Mo", "role": "forger", "seat": "booth", "lines": ["…", "(He slides you a ration seal. It's perfect. He takes it back.)"], "leads": "job:forgery" }
       ],
       "rumours": [
@@ -237,7 +237,7 @@
   "jobs": {
     "pour": { "name": "Work a shift behind the bar", "pay": [6, 12], "hours": 4, "desc": "Pour drinks, take abuse, overhear everything.", "gives": "rumours" },
     "quiet": { "name": "Hold a package overnight", "pay": [15, 15], "heat": 6, "desc": "Somebody's package. Somebody else's problem. Yours until morning." },
-    "vinegar": { "name": "Carry 'vinegar' to Portage", "cargo": "greenwater_crate", "from": "greentide_barge", "to": "portage", "pay": [24, 24], "heat": 10, "desc": "A crate of Greenwater to Haddie at the Brass Anchor. If the Ward stops you, it's vinegar." },
+    "vinegar": { "name": "Carry 'vinegar' to Portage", "cargo": "greenwater_crate", "from": "greentide_barge", "to": "portage", "pay": [24, 24], "heat": 10, "desc": "A crate of Greenwater to Haddie at the Brass Anchor. If the Hollows stop you, it's vinegar." },
     "syndicate": { "name": "Syndicate engine run", "cargo": "engine_parts", "from": "rusthold_tender", "to": "lowlight", "pay": [30, 30], "heat": 14, "desc": "Engine parts to Lowlight, the long way round." },
     "lowlight": { "name": "Fog run", "cargo": "sealed_bag", "from": "lowlight", "to": "portage", "pay": [28, 28], "heat": 16, "desc": "A sealed bag to a stall in Portage. Don't open it." },
     "forgery": { "name": "Paper for Mo", "cargo": "blank_seals", "from": "portage", "to": "lowlight", "pay": [20, 20], "heat": 12, "desc": "Blank seal stock lifted off a Highmark clerk. Mo needs it before the moon's down." },
@@ -258,7 +258,7 @@
     "Don't drink the gin. No, drink the gin, just not the green gin.",
     "My cousin swears she saw lights under the Sounding again.",
     "Another round for the table that isn't paying!",
-    "Ward boat went past an hour ago. Searchlight and everything. Very pretty.",
+    "Hollow boat went past an hour ago. Searchlight and everything. Very pretty.",
     "He sold me a map to the Cathedral. It was a menu.",
     "If the Concord's so glamorous why do they all smell like mildew and cologne?"
   ],

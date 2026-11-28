@@ -30,24 +30,24 @@ cake, oilskin coat, wool cap, repair kit.
 - Everything has an owner. Taking someone else's is theft.
 - **Who sees you:** distance (half at night without a light, less crouched), line of sight, and which way they
   face.
-- **Seen:** the owner confronts you; the brave attack; the timid run; the warm shout for the Ward; your friends
+- **Seen:** the owner confronts you; the brave attack; the timid run; the warm shout for the Hollows; your friends
   look away. Heat and Standing drop, a "thief" mark builds, they remember, and rumours spread.
 - **Unseen:** the owner notices later; a shop rings its bell.
 - **Pickpocketing:** crouch behind someone, or beside someone busy. A timing bar decides it. Failing alerts them.
 - **Lockpicking:** a timing bar too. Picks snap.
 - **Sal on the dock fences stolen goods,** at a discount that improves with trust, with a small risk he's
   watched.
-- **Caught by the Ward:** pay the fine, do the time, or fight.
+- **Caught by the Hollows:** pay the fine, do the time, or fight.
 
 **Fighting people:**
 - Any NPC can be hit with what you carry.
 - **Hit zones** from where you aim (head ×2.2, limbs less), plus bleeding, knockdown, a knock-out from behind,
   and death.
-- **Witnesses** scream, run, hide, call the Ward, fight back, or protect their friend.
+- **Witnesses** scream, run, hide, call the Hollows, fight back, or protect their friend.
 - **A seen killing:** big Heat, a bounty, rumours and news.
 - **Their side:** friends grieve, there's a funeral, and a brave friend may come for you later.
 - **Shops:** a shopkeeper's death closes the shop for 5 days and leaves the till.
-- **Bodies:** search, drag, hide, or tip into the water. A body someone finds starts a Ward investigation, and
+- **Bodies:** search, drag, hide, or tip into the water. A body someone finds starts a Hollows investigation, and
   the serial killers notice that talk too.
 
 **Weapon-point and robbery:**
@@ -98,7 +98,7 @@ death.
 ## Not built (honest)
 
 - No real physics or ragdolls.
-- No bounty-hunter NPCs: the bounty works through Ward Heat.
+- No bounty-hunter NPCs: the bounty works through Hollows Heat.
 - Revenge is simple: a brave friend near you, once a day.
 - No new touch buttons. Hold-E and crouch-pickpocket use the existing touch buttons.
 - NPC limbs don't react to hits. Zones change damage only.

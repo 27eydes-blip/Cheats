@@ -5,7 +5,7 @@ import { mat } from '../world/Materials.js';
 import { LAYER_FX } from '../render/Pipeline.js';
 import { buildBoat } from '../vehicles/Hulls.js';
 
-// Tide Warden patrol boat with a state machine:
+// Tide Hollow patrol boat with a state machine:
 //   patrol → suspicious (heard an engine / saw a lamp) → search → chase → stop (boarding)
 // Detection uses the searchlight cone + line of sight, the player's boat noise,
 // lamps, fog, and distance. Hide by cutting the engine (C), killing lights and
@@ -14,7 +14,7 @@ const ROUTE = [[-620, 600], [620, 600], [640, -40], [600, -620], [-600, -640], [
 const FOG_ROUTE = [[180, 330], [250, 160], [380, 120], [440, 300], [300, 400]]; // fog-night run past Portage
 const LINES = {
   suspicious: ['Engine noise, port side. Bring the light round.', 'Hold. Did you hear that?'],
-  chase: ['Unregistered craft! Heave to and show your wrist!', 'Cut your engine and stand where we can see you!', 'Heave to! This is the Tide Ward!'],
+  chase: ['Unregistered craft! Heave to and show your wrist!', 'Cut your engine and stand where we can see you!', 'Heave to! This is the Hollows!'],
   lost: ['Lost them in the wreck. Mark it.', "Probably a drifter. Let's go."],
 };
 
@@ -30,9 +30,9 @@ export class Patrol {
     add(boxGeometry(3.1, 0.25, 10.1), [0.82, 0.82, 0.78], 0, 1.0, 0);
     add(boxGeometry(0.6, 0.5, 0.8), [0.12, 0.12, 0.14], 0, 2.9, -1.2);
     this.group = new THREE.Group();
-    // the interceptor: a lofted Ward hull (falls back to the old box boat without data)
-    const wardDef = ctx.data.boats?.types?.ward;
-    if (wardDef) { this.hull = buildBoat(wardDef); this.hull.rotation.y = Math.PI; this.group.add(this.hull); this.bar = this.hull.userData.lights; }
+    // the interceptor: a lofted Hollows hull (falls back to the old box boat without data)
+    const hollowDef = ctx.data.boats?.types?.hollow;
+    if (hollowDef) { this.hull = buildBoat(hollowDef); this.hull.rotation.y = Math.PI; this.group.add(this.hull); this.bar = this.hull.userData.lights; }
     else { const mesh = new THREE.Mesh(mergeGeometries(parts), mat('metal')); mesh.castShadow = true; this.group.add(mesh); }
     this.red = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
     this.red.position.set(0, 4.9, 1.5);
@@ -176,7 +176,7 @@ export class Patrol {
           const push = boat.pos.clone().sub(this.pos).setY(0).normalize().multiplyScalar(3.5);
           boat.vel.add(push); boat.hull = Math.max(0, boat.hull - 6 * 100 / (boat.type?.stats.hull || 100));
           this.ctx.events.emit('boat:impact', { speed: 6, pos: boat.pos.clone() }); this.ctx.events.emit('shake', 0.9);
-          if (boat.type?.stats.ram && boat.speed > 4) heat.crime('ram_ward', 'Rammed a Ward boat');
+          if (boat.type?.stats.ram && boat.speed > 4) heat.crime('ram_hollow', 'Rammed a Hollow boat');
         }
         if (d < 16 && player.mode !== 'boat' && !player.headUnder && this.stateT > 4) { ui.whisper('The searchlight pins you. A voice: "We know that boat. We\'ll find it." They leave a buoy marker and move on.'); heat.add(15, 'seen on foot'); this.setState('patrol'); this.cooldown = 60; }
         break;
@@ -228,9 +228,9 @@ export class Patrol {
     const out = { lines: [], seized: [], fine: 0, forged: false };
     const mode = standing.info().patrol;
     out.forged = standing.inspect();
-    if (out.forged) out.lines.push('"This is Sal\'s work." The Warden snaps your yellow tag in half and writes your boat\'s name in a ledger.');
+    if (out.forged) out.lines.push('"This is Sal\'s work." The Hollow snaps your yellow tag in half and writes your boat\'s name in a ledger.');
     const searched = mode === 'search' || mode === 'seize' || out.forged || heat.value > 40;
-    if (!searched) { out.lines.push('A Warden glances at your wrist, nods, and waves you on. "Safe waters."'); return out; }
+    if (!searched) { out.lines.push('A Hollow glances at your wrist, nods, and waves you on. "Safe waters."'); return out; }
     for (const [id, n] of Object.entries(inventory.items)) {
       const d = data.items.items[id];
       if (!d) continue;
@@ -239,7 +239,7 @@ export class Patrol {
       if (contraband && this.ctx.boat.type?.stats.hiddenHold && Math.random() < 0.8) { out.hidden = (out.hidden || 0) + 1; contraband = false; }
       if (contraband) { inventory.remove(id, n); out.seized.push(`${d.name}${n > 1 ? ' ×' + n : ''}`); }
     }
-    if (out.hidden) out.lines.push('A Warden stands on the false deck for a full minute, talking about his sister\'s wedding. He never looks down.');
+    if (out.hidden) out.lines.push('A Hollow stands on the false deck for a full minute, talking about his sister\'s wedding. He never looks down.');
     if (out.seized.length) { heat.crime('contraband_found', 'Contraband found'); out.fine = Math.min(inventory.count('scrap'), 5 + Math.round(heat.value / 10)); if (out.fine) inventory.remove('scrap', out.fine); }
     out.lines.push(mode === 'seize' ? 'They search the boat like it owes them something. A conscript deckhand opens your locker, sees the dive tally on your sleeve, and quietly closes it again.' : 'They search the boat, unhurried, thorough.');
     if (out.seized.length) out.lines.push(`Seized: ${out.seized.join(', ')}.${out.fine ? ` Fined ${out.fine} scrap.` : ''}`);

@@ -323,7 +323,7 @@
    }
   },
   {
-   "text": "Ward crackdown: contraband scarce, medicine dear.",
+   "text": "Hollows crackdown: contraband scarce, medicine dear.",
    "when": "heat",
    "fx": {
     "contraband": 1.5,

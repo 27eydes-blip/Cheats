@@ -21,7 +21,7 @@ shakes the water is its heartbeat. The raft mystics have been half-right all alo
 ## The map (rings around the only land)
 | Ring | Description |
 | --- | --- |
-| **Highmark Island** | The only dry land. Terraced white city up a mountain, farm terraces, harbor walls, **The Beacon** (great lighthouse), the **Tide Ward fortress**, the Outer Harbor (licensed traders only). |
+| **Highmark Island** | The only dry land. Terraced white city up a mountain, farm terraces, harbor walls, **The Beacon** (great lighthouse), the **Hollows fortress**, the Outer Harbor (licensed traders only). |
 | **The Supply Lanes** | Patrolled shipping lanes around the island. Safe-ish. Ration convoys. |
 | **The Drift** | Open ocean where raft cities roam on slow currents. |
 | **The Wrecklands** | Sunken cities (Orrin Bay and its Lantern Ward = stage 1) and graveyards of ships. |
@@ -46,12 +46,12 @@ with two small satellite rafts: a Greentide garden barge and a Rusthold rig-tend
 | **Greentide** | Floating gardens, rain-catchers, calm and soft-spoken. Color: moss green. | **Elder Tamsin Koa** — former Highmark botanist who fled with seeds. |
 | **Rusthold** | Engineers on a welded oil-rig raft: forges, cranes, sparks. Color: hazard yellow. | **Bram Hollis** — gruff mechanic who wants to rebuild the old world. |
 | **The Vigil** | Quiet, candlelit faith raft. The tide is a living judge; the Deep is listening. Color: candle white. | **The Keeper** — unnamed old woman, speaks softly, knows too much. |
-| **Lowlight** | Secret smuggler raft hidden in the Hush, home to Highmark deserters. Color: deep blue. | **Captain Sef Marlow** — charming, haunted, ex-Tide Warden. |
+| **Lowlight** | Secret smuggler raft hidden in the Hush, home to Highmark deserters. Color: deep blue. | **Captain Sef Marlow** — charming, haunted, ex-Tide Hollow. |
 
 ## Highmark
 - Ruled by **the Concord**, a council of old families. Public face: **Chancellor Idris Calloway**, calm
-  and warm on the radio. Real power: **Director Halden Voss**, head of the Tide Ward and the Archives.
-- **Tide Wardens**: patrol boats with searchlights, loudspeakers and boarding crews. Many deckhands are
+  and warm on the radio. Real power: **Director Halden Voss**, head of the Hollows and the Archives.
+- **Hollows**: patrol boats with searchlights, loudspeakers and boarding crews. Many deckhands are
   raft-born conscripts; some secretly help.
 - Rations: sealed crates, **ration seals**, permit stamps. Without permits: no medicine, no fuel.
 
@@ -59,8 +59,8 @@ with two small satellite rafts: a Greentide garden barge and a Rusthold rig-tend
 | Tier | Who | Look | Dock light |
 | --- | --- | --- | --- |
 | 1 Concord | Chancellor, Director, 7 Seat-holders | white & gold, silver wristband, silent launches | white |
-| 2 Citizens (the Fed) | Archivists, Physicians, Engineers, Provisioners, Wardens' Officers | pale gray uniforms, blue wristband | blue |
-| 3 Tide Ward | Marshal, Captains, Wardens, Deckhands | dark navy coats, black wristband | navy |
+| 2 Citizens (the Fed) | Archivists, Physicians, Engineers, Provisioners, Hollows' Officers | pale gray uniforms, blue wristband | blue |
+| 3 Hollows | Marshal, Captains, Hollows, Deckhands | dark navy coats, black wristband | navy |
 | 4 Licensed Traders | raft-born with Highmark permits | yellow permit tag | yellow |
 | 5 Raft-folk | Leader, Stewards, Skilled Crew, Common Crew | patched clothes, rope bracelet in the raft's color | green |
 | 6 Drifters | solo boaters, salvagers, exiles | no bracelet, mismatched gear | orange |
@@ -68,7 +68,7 @@ with two small satellite rafts: a Greentide garden barge and a Rusthold rig-tend
 | Outcasts | Lowlight smugglers, the Faithless, Bloomwalkers | — | none |
 
 The player starts **Deep-Born (7)**. Standing gates docks, prices, rations, dialogue tone and patrol
-behaviour. Forged tags work until someone checks. Every step up has a cost (Ward service angers rafts,
+behaviour. Forged tags work until someone checks. Every step up has a cost (Hollow service angers rafts,
 helping smugglers angers Highmark, a trader permit makes raft-folk call you an informer).
 
 ## The player
@@ -100,7 +100,7 @@ sometimes carries impossible voices.
 Highmark and keep the lie, (d) free the Cathedral and change the world. Each ending reorders the hierarchy.
 
 ## Signature set pieces
-Lantern-boat festival at dusk on Portage · a fog-bound night under a Tide Ward searchlight · a dive into
+Lantern-boat festival at dusk on Portage · a fog-bound night under a Hollows searchlight · a dive into
 the sealed quarantine wing of St. Aldren · a storm at midnight that tears a raft loose · the Beacon
 sweeping the world at night with a low answering tone from the Deep.
 

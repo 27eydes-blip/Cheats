@@ -33,7 +33,7 @@ export class Scenarios {
         check: () => (c.state.flags.festival_seen ? 'success' : null),
       },
       patrol_stop: {
-        objective: 'A Tide Ward launch is hunting by sound. Cut your engine (C), kill your lights, hide behind something — or face the inspection.',
+        objective: 'A Hollows launch is hunting by sound. Cut your engine (C), kill your lights, hide behind something — or face the inspection.',
         setup: () => {
           c.game.newGame(); c.time.hour = 22.4; c.weather.set('fog', true); c.boat.tied = null; c.boat.pos.set(238, 0, 352); c.boat.heading = 2.4; c.player.mode = 'boat';
           c.inventory.add('growth_sample', 1, true);

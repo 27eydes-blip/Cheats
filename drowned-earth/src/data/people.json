@@ -192,7 +192,7 @@
    "habit": "gossip",
    "fear": "storms",
    "want": "her son to write",
-   "secret": "Her son is in the Ward.",
+   "secret": "Her son is in the Hollows.",
    "speech": "rambling"
   },
   "corr": {
@@ -233,7 +233,7 @@
    ],
    "rival": "oru",
    "habit": "gambling",
-   "fear": "the Ward ledger",
+   "fear": "the Hollow ledger",
    "want": "a forger's press of her own",
    "secret": "She forges Standing tags.",
    "speech": "blunt"

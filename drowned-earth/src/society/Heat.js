@@ -1,7 +1,7 @@
-// Heat: the Tide Ward's interest in you, 0..100, shown as 0–5 stars.
-// Crimes add to it (data/boats.json heat.crimes); being seen by the Ward holds
+// Heat: the Hollows's interest in you, 0..100, shown as 0–5 stars.
+// Crimes add to it (data/boats.json heat.crimes); being seen by the Hollows hold
 // it; once you've been out of sight long enough for your star level it drains.
-// Each star brings a bigger response (crime/Ward.js): a warning boat,
+// Each star brings a bigger response (crime/Hollows.js): a warning boat,
 // searchlight patrols, boarding crews, a blockade, a drone hunt.
 // Ways out: hide (under bridges, inside, in fog), dive, swap hulls unseen,
 // bribe a stop (up to 3 stars), or lie low in a safehouse.
@@ -20,20 +20,20 @@ export class Heat {
     if (why) { this.log.unshift(why); this.log.length = Math.min(this.log.length, 6); }
     if (v > 0) this.unseen = 0;
     const now = this.stars;
-    if (now > before) { this.flash = 1.5; const r = this.cfg.response[now - 1]; if (r) this.ctx.ui.toast(`Heat ${'★'.repeat(now)} — ${r.label}`); this.ctx.events.emit('heat:star', now); if (now >= 3) this.ctx.events.emit('fame', { kind: 'villain', text: `The Ward put ${now} stars on a boat nobody can describe.` }); }
+    if (now > before) { this.flash = 1.5; const r = this.cfg.response[now - 1]; if (r) this.ctx.ui.toast(`Heat ${'★'.repeat(now)} — ${r.label}`); this.ctx.events.emit('heat:star', now); if (now >= 3) this.ctx.events.emit('fame', { kind: 'villain', text: `The Hollows put ${now} stars on a boat nobody can describe.` }); }
     if (now < before && now === 0) this.ctx.events.emit('heat:lost');
     this.peak = Math.max(this.peak, now);
     this.ctx.events.emit('heat', this.value);
   }
   crime(id, why) { const v = this.cfg.crimes[id] ?? 10; this.add(v, why || id); this.ctx.events.emit('crime', { id, why }); }
-  clear(reason) { const had = this.stars; this.value = 0; this.unseen = 0; this.ctx.events.emit('heat:lost', reason); if (had >= 2) this.ctx.events.emit('fame', { kind: 'ghost', text: 'The Ward lost a boat tonight. Searchlights swept the channel till dawn and found nothing.' }); }
+  clear(reason) { const had = this.stars; this.value = 0; this.unseen = 0; this.ctx.events.emit('heat:lost', reason); if (had >= 2) this.ctx.events.emit('fame', { kind: 'ghost', text: 'The Hollows lost a boat tonight. Searchlights swept the channel till dawn and found nothing.' }); }
   bribe(stars) { // pay off a stop: drop up to N stars
     const t = this.cfg.stars;
     const target = Math.max(0, this.stars - stars);
     this.value = target === 0 ? 0 : t[target - 1] + 1;
   }
   update(dt) {
-    const seen = this.ctx.ward?.seen || this.ctx.patrol?.state === 'chase';
+    const seen = this.ctx.hollows?.seen || this.ctx.patrol?.state === 'chase';
     if (seen) this.unseen = 0; else this.unseen += dt;
     const s = this.stars;
     if (this.value > 0 && !seen) {

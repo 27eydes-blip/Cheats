@@ -1,5 +1,5 @@
 {
- "_doc": "Weapons. Original designs, no real brands. melee: dmg (light), heavy (multiplier), speed (swings/s), stamina (per swing), reach (m), weight (kg; slows swings, raises sway), stun (non-lethal knock-down chance vs people), material (hit sound: steel | wood | glass | iron). ranged: dmg, ammo (id), mag, reload (s), rate (s between shots), spread (deg), range (m), adsZoom, projectile (bolt | flare | pellets | bullet | nail | stone). Both: noise (metres heard by creatures/NPCs/Ward), wear (condition lost per use), jam (base jam/foul chance, grows with salt and wear), licensed (tolerated by the Tide Ward in Highmark waters), style (crew look: rusthold | lowlight | vigil | ward | drift), parts (look recipe for weapons/WeaponKit.js), slots (mods allowed per slot), sold (vendor ids), price.",
+ "_doc": "Weapons. Original designs, no real brands. melee: dmg (light), heavy (multiplier), speed (swings/s), stamina (per swing), reach (m), weight (kg; slows swings, raises sway), stun (non-lethal knock-down chance vs people), material (hit sound: steel | wood | glass | iron). ranged: dmg, ammo (id), mag, reload (s), rate (s between shots), spread (deg), range (m), adsZoom, projectile (bolt | flare | pellets | bullet | nail | stone). Both: noise (metres heard by creatures/NPCs/Hollows), wear (condition lost per use), jam (base jam/foul chance, grows with salt and wear), licensed (tolerated by the Hollows in Highmark waters), style (crew look: rusthold | lowlight | vigil | ward | drift), parts (look recipe for weapons/WeaponKit.js), slots (mods allowed per slot), sold (vendor ids), price.",
  "melee": {
   "rebar_spear": {
    "name": "Rebar spear",
@@ -423,7 +423,7 @@
    "wear": 0.006,
    "jam": 0.03,
    "licensed": true,
-   "style": "ward",
+   "style": "hollow",
    "price": 20,
    "parts": {
     "body": "flare_pistol",
@@ -647,7 +647,7 @@
    "wear": 0.01,
    "jam": 0.04,
    "licensed": false,
-   "style": "ward",
+   "style": "hollow",
    "price": 70,
    "parts": {
     "body": "bolt_rifle",
@@ -901,7 +901,7 @@
    ],
    "desc": "Old iron with scripture painted along it in a careful white hand."
   },
-  "ward": {
+  "hollow": {
    "metal": [
     0.2,
     0.22,
@@ -951,8 +951,8 @@
     1.5
    ],
    "crew": "brokers",
-   "sells": "drift and Ward-licensed gear, nets, flares, bolts",
-   "line": "Licensed or not, it's all sharp. Ward only cares about the paperwork."
+   "sells": "drift and Hollows-licensed gear, nets, flares, bolts",
+   "line": "Licensed or not, it's all sharp. Hollows only cares about the paperwork."
   },
   "anvil": {
    "name": "The Anvil",
@@ -987,7 +987,7 @@
    0,
    -520
   ],
-  "wardRadius": 90,
+  "hollowsRadius": 90,
   "armedHeat": 14,
   "shotHeat": 6,
   "barRule": "No blades, no barrels, no exceptions. Bouncer's got a hook and a long memory."

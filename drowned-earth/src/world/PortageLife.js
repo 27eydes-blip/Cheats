@@ -12,12 +12,12 @@ const CALLS = [
 ];
 const NOTE = {
   title: 'A note under the bell',
-  text: 'If you are reading this you were nosier than the rest of them. Good.\n\nThe Ward counts the rafts every spring. They never count the one that floats under the chapel — it has no lamp, so it has no name, so it has no tax.\n\nThere is a tin on the sleeping pontoon, under the third mattress from the water. It is for whoever needs it more than I did.\n\n— M.',
+  text: 'If you are reading this you were nosier than the rest of them. Good.\n\nThe Hollows counts the rafts every spring. They never count the one that floats under the chapel — it has no lamp, so it has no name, so it has no tax.\n\nThere is a tin on the sleeping pontoon, under the third mattress from the water. It is for whoever needs it more than I did.\n\n— M.',
 };
 const FIGURE_LINES = [
   'You can hear them too, can\'t you. Under the planks. Counting.',
   'I was a lighthouse keeper before the water. The light still turns, somewhere down there.',
-  'Don\'t tell the Ward you saw me. They have a list, and I am on it twice.',
+  'Don\'t tell the Hollows you saw me. They have a list, and I am on it twice.',
 ];
 
 export class PortageLife {

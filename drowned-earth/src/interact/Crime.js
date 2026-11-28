@@ -3,12 +3,12 @@
 //                    crouched), a clear line of sight, and facing the player (or close enough to hear)
 //   theft(...)       unseen: nothing now, but the owner notices later and talk spreads. Seen: each witness
 //                    reacts by personality and role — the owner confronts, the tough attack, the warm shout
-//                    for the Ward, the nervous run, the player's friends look away. Heat, Standing, the thief
+//                    for the Hollows, the nervous run, the player's friends look away. Heat, Standing, the thief
 //                    mark, memory and rumour follow.
 //   pickpocket       from behind or while they're busy: a timing mini-game; failure alerts them
 //   lockpick         a tension mini-game; picks can snap; some locks need a key instead
 //   fence            Sal at the Portage dock buys stolen goods at a discount, with a trust/risk model
-//   caught           with enough Heat a Ward crew can stop you: pay the fine, do the time, or fight
+//   caught           with enough Heat a Hollow crew can stop you: pay the fine, do the time, or fight
 //   bounty           a seen killing puts a price on you until it's paid
 import * as THREE from 'three';
 
@@ -69,9 +69,9 @@ export class Crime {
       const r = isOwner ? (t.courage > 0.75 && t.temper > 0.55 ? 'attack' : 'confront') : t.courage > 0.8 && t.temper > 0.6 ? 'attack' : t.courage < 0.35 ? 'run' : t.warmth > 0.55 ? 'shout' : 'confront';
       reactions.push({ who: w.npc.def.id, r });
       const name = w.npc.def.name;
-      const line = { confront: isOwner ? 'That\'s mine. Put it back. Now.' : 'I saw that. Put it back.', attack: 'Thief! You little—', shout: 'Thief! THIEF! Somebody get the Ward!', run: '—' }[r];
+      const line = { confront: isOwner ? 'That\'s mine. Put it back. Now.' : 'I saw that. Put it back.', attack: 'Thief! You little—', shout: 'Thief! THIEF! Somebody get the Hollows!', run: '—' }[r];
       if (r !== 'run') { c.ui.subtitle(`${name}: ${line}`, 3, 'speech'); c.audio?.speak?.(w.npc.worldPos(new THREE.Vector3()), 1.3, 0.9); }
-      if (r === 'shout') c.heat?.add(6, 'Someone called the Ward');
+      if (r === 'shout') c.heat?.add(6, 'Someone called the Hollows');
       if (r === 'run') this.flee(w.npc);
       if (r === 'attack') this.ix.npcAttacks(w.npc, 1);
       if (a) { a.memory.push({ day, type: isOwner ? 'robbed by you' : 'saw you steal', about: what }); a.attitude -= isOwner ? 3 : 1; }
@@ -102,7 +102,7 @@ export class Crime {
       if (n.owner.startsWith('shop:')) { c.audio?.play('chimeSwell'); if (c.player.position.distanceTo(n.pos) < 25) { c.ui.whisper('Behind you, a bell starts ringing: the shopkeeper has counted the shelf.'); c.heat?.add(5, 'Shop alarm'); } }
     }
     this.state.notices = this.state.notices.filter((n) => !n.noticed || c.time.day - n.day < 3);
-    // a bounty keeps the Ward warm until it's paid
+    // a bounty keeps the Hollows warm until it's paid
     if (this.state.bounty > 0 && (c.heat?.value ?? 0) < 12) c.heat?.add(12 - c.heat.value, null);
   }
   // ---------------------------------------------------------------- the eye: "someone saw you"
@@ -214,17 +214,17 @@ export class Crime {
     const pay = this.fenceOffer(id, n);
     inv.remove(id, n, { stolen: true }); inv.add('scrap', pay, true);
     this.state.fenceTrust += 1;
-    // a fence is a risk: now and then the Ward is watching him
+    // a fence is a risk: now and then the Hollows are watching him
     if (Math.random() < 0.05 * Math.max(0, 3 - this.state.fenceTrust / 4)) { this.ctx.heat?.add(10, 'The fence was being watched'); this.ctx.ui.whisper('Sal goes very still and looks past your shoulder. "Don\'t turn around. Walk away slowly."'); }
     return pay;
   }
   // ---------------------------------------------------------------- caught
-  // a Ward crew stops you: fine, time, or fight
+  // a Hollow crew stops you: fine, time, or fight
   caught(reason = 'theft') {
     const c = this.ctx, inv = c.inventory;
     const fine = Math.max(5, Math.round((c.heat?.value || 10) / 2 + this.state.bounty));
     return new Promise((res) => {
-      c.ui.openPanel?.('caught', `<h2>The Ward</h2><div class="sub">Two Wardens and a hook-pole. "${reason === 'murder' ? 'You\'re coming with us.' : 'Turn out your pockets.'}"</div>
+      c.ui.openPanel?.('caught', `<h2>The Hollows</h2><div class="sub">Two Hollows and a hook-pole. "${reason === 'murder' ? 'You\'re coming with us.' : 'Turn out your pockets.'}"</div>
         <div class="tabs"><button class="btn" data-a="pay" ${inv.has('scrap', fine) ? '' : 'disabled'}>Pay the fine (${fine} scrap)</button><button class="btn" data-a="time">Do the time</button><button class="btn" data-a="fight">Fight your way out</button></div>`, (p) => {
         p.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => { c.ui.close(); res(this.resolveCaught(b.dataset.a, fine)); }));
       });
@@ -234,8 +234,8 @@ export class Crime {
     const c = this.ctx, inv = c.inventory;
     const confiscate = () => { let n = 0; for (const [id, k] of Object.entries(inv.stolen || {})) { if (k > 0) { inv.remove(id, k, { stolen: true }); n += k; } } if ((inv.items.lockpick || 0) > 0) inv.remove('lockpick', inv.items.lockpick); return n; };
     if (choice === 'pay') { inv.remove('scrap', fine); const n = confiscate(); c.heat?.clear('fined'); this.state.bounty = 0; c.ui.whisper(`They count your scrap twice, take ${n ? 'the stolen goods and ' : ''}the fine, and let you go with a warning you won't remember.`); }
-    else if (choice === 'time') { const n = confiscate(); c.time.hour += 12; if (c.time.hour >= 24) { c.time.hour -= 24; c.time.day++; } this.state.jail++; c.heat?.clear('served'); this.state.bounty = 0; c.standing?.addRep?.('tide_wardens', 2); c.ui.whisper(`Twelve hours in a flooded cell on a Ward hulk. They keep ${n ? 'everything you stole' : 'your belt'}. You come out stiff, cold and square with them.`); }
-    else { c.heat?.add(25, 'Fought the Ward'); c.ui.whisper('You go for the nearest one. Whistles, shouting — now it is a real fight.'); }
+    else if (choice === 'time') { const n = confiscate(); c.time.hour += 12; if (c.time.hour >= 24) { c.time.hour -= 24; c.time.day++; } this.state.jail++; c.heat?.clear('served'); this.state.bounty = 0; c.standing?.addRep?.('hollows', 2); c.ui.whisper(`Twelve hours in a flooded cell on a Hollow hulk. They keep ${n ? 'everything you stole' : 'your belt'}. You come out stiff, cold and square with them.`); }
+    else { c.heat?.add(25, 'Fought the Hollows'); c.ui.whisper('You go for the nearest one. Whistles, shouting — now it is a real fight.'); }
     c.events.emit('crime:caught', { choice });
     return choice;
   }

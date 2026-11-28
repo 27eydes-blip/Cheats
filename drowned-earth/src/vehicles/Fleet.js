@@ -3,7 +3,7 @@ import { buildBoat } from './Hulls.js';
 import { mat } from '../world/Materials.js';
 
 // Boats moored around the Drift that you can take (stealing raises Heat;
-// swapping hulls while unseen shakes the Ward's description of you), the
+// swapping hulls while unseen shakes the Hollows' description of you), the
 // ramps made from collapsed tower slabs that launch a fast boat, and the
 // safehouses where Heat burns off.
 const _v = new THREE.Vector3(), _f = new THREE.Vector3();
@@ -57,8 +57,8 @@ export class Fleet {
     this.parked[this.parked.indexOf(p)] = left;
     this.ctx.interact.remove?.(p.iid);
     this.state.swaps++;
-    // theft is a crime; a swap nobody saw muddies the Ward's description
-    const seen = this.ctx.ward?.seenRecently();
+    // theft is a crime; a swap nobody saw muddies the Hollows' description
+    const seen = this.ctx.hollows?.seenRecently();
     if (!p.mine) heat?.crime('steal_boat', `Took the ${def.name} from ${p.owner}`);
     if (!seen && heat && heat.value > 0) { heat.add(-Math.min(heat.value, 22), null); ui.whisper('New hull, new silhouette. Whoever was looking for you is looking for a different boat now.'); }
     else ui.toast(`You're in the ${def.name}.`);
@@ -116,7 +116,7 @@ export class Fleet {
       if (!inventory.has('scrap', sh.cost)) { ui.toast(`Rent is ${sh.cost} scrap.`); return; }
       inventory.remove('scrap', sh.cost); this.state.owned[sh.id] = true; ui.whisper(`${sh.name} is yours. ${sh.desc}`); this.ctx.events.emit('property', { id: sh.id }); return;
     }
-    if (this.ctx.ward?.seenRecently()) { ui.toast('Not with them watching. Lose them first.'); return; }
+    if (this.ctx.hollows?.seenRecently()) { ui.toast('Not with them watching. Lose them first.'); return; }
     ui.fade(1.4, () => { time.hour = (time.hour + 3) % 24; heat?.clear('safehouse'); ui.whisper('You wait it out behind a locked door. When you look again, the searchlights have gone somewhere else.'); });
   }
   toJSON() { return { ...this.state, boatType: this.ctx.boat.typeId }; }

@@ -510,7 +510,7 @@
    },
    "risk": 0.07,
    "hazards": [
-    "A Ward searchlight finds you. You lose the cargo and a tooth."
+    "A Hollow searchlight finds you. You lose the cargo and a tooth."
    ]
   },
   "forger": {
@@ -681,11 +681,11 @@
    ]
   },
   "ward_deckhand": {
-   "name": "The Tide Ward",
+   "name": "The Hollows",
    "ranks": [
-    "Ward deckhand",
-    "Warden",
-    "Ward captain",
+    "Hollow deckhand",
+    "Hollow watcher",
+    "Hollow captain",
     "Marshal"
    ],
    "pay": [
@@ -701,7 +701,7 @@
    "forceStanding": true,
    "tags": [
     "highmark",
-    "ward"
+    "hollows"
    ],
    "rep": {
     "tide_ward": 25,
@@ -912,7 +912,7 @@
    "Cato",
    "Joss",
    "Nico",
-   "Ward",
+   "Hollows",
    "Silas",
    "Ezra"
   ],
@@ -1021,7 +1021,7 @@
     "% says 'I missed you, you idiot,' and that's that."
    ],
    "betray": [
-    "You sell %'s name to a Warden for scrap. You tell yourself everybody does.",
+    "You sell %'s name to a Hollow for scrap. You tell yourself everybody does.",
     "You take what % trusted you with. The raft finds out. Rafts always find out."
    ]
   }
@@ -1193,7 +1193,7 @@
     },
     {
      "w": 1,
-     "text": "A Ward informer is working the stalls. You leave fast, empty-handed.",
+     "text": "A Hollow informer is working the stalls. You leave fast, empty-handed.",
      "fx": {
       "nerve": 2,
       "rep.tide_ward": -3
@@ -1257,7 +1257,7 @@
   },
   "patrol_stop": {
    "title": "Fog and searchlights",
-   "desc": "Night, fog, a Tide Ward launch hunting by engine noise. Hide (cut the engine with C, get behind something) or face the inspection.",
+   "desc": "Night, fog, a Hollows launch hunting by engine noise. Hide (cut the engine with C, get behind something) or face the inspection.",
    "skill": "nerve",
    "time": 150
   },
@@ -1289,7 +1289,7 @@
    "The glow is seen from the surface off the Wrecklands for the first time in years.",
    "Raft Free Voice goes silent for a month, then comes back angrier.",
    "Greentide's harvest fails. Kelp goes to three scrap a bundle.",
-   "A Ward captain resigns and joins Lowlight. The radio says he drowned.",
+   "A Hollow captain resigns and joins Lowlight. The radio says he drowned.",
    "Somebody paints HIGHMARK LIES on the Beacon's harbour wall. Twice."
   ],
   "heirs": [
@@ -1306,7 +1306,7 @@
    "old age": "You die in your sleep, old, on the water. Someone puts a lantern out for you.",
    "storm": "The storm takes you. They never find the boat.",
    "deep": "You go down past the Dark Shelf and do not come back up. The tally on your sleeve stops at that number.",
-   "patrol": "A Ward boarding goes badly. It is written down as an accident.",
+   "patrol": "A Hollows boarding goes badly. It is written down as an accident.",
    "hush": "The Hush comes back for one more. You lose your voice first. You are not afraid, at the end. You are listening.",
    "drowned": "The water was always going to have you. It is gentle about it."
   }
