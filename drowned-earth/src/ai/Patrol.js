@@ -132,6 +132,7 @@ export class Patrol {
   visibility(dir) {
     const { player, boat, weather, collision, atmosphere } = this.ctx;
     if (player.headUnder) return 0;
+    if ((this.ctx.smokes || []).some((s) => s.until > performance.now() / 1000 && s.pos.distanceTo(player.position) < s.r)) return 0;   // smoke
     const sp = this.spot.getWorldPosition(new THREE.Vector3());
     const toP = player.eye.clone().sub(sp);
     const d = toP.length();

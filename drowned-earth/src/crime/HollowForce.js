@@ -17,6 +17,7 @@ import { figure } from '../killers/Lairs.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _d = new THREE.Vector3();
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+export const inSmoke = (c, p) => (c.smokes || []).some((s) => s.until > performance.now() / 1000 && s.pos.distanceTo(p) < s.r);
 
 let MAT = null;
 function mats() {
@@ -98,6 +99,7 @@ export class HollowForce {
     const night = (c.time.out?.night ?? 0) > 0.5, crouch = c.input.held.crouch;
     const R = (night && !p.flashlight ? (u.night ? 26 : 14) : 34) * (crouch ? 0.7 : 1) * (1 - (c.weather?.cur.rain || 0) * 0.25);
     if (L > R) return false;
+    if (inSmoke(c, p.position) || inSmoke(c, u.pos)) return false;   // a smoke pot: they can't see through it
     to.normalize();
     if (to.x * Math.sin(u.heading) + to.z * Math.cos(u.heading) < 0.1 && L > 4) return false;
     return c.collision.raycast(eye, to, L) >= L - 0.6;
@@ -165,6 +167,8 @@ export class HollowForce {
     c.heat?.add(20, null);
     if (c.ix?.crime) c.ix.crime.state.bounty += u.rk === 'marshal' ? 200 : 40;
     c.events.emit('hollows:down', { rank: u.rk });
+    // what they carried: a baton, and from the sergeants up sometimes the carbine
+    if (c.ix?.items) { c.ix.items.drop(['sergeant', 'captain', 'marshal'].includes(u.rk) && Math.random() < 0.35 ? 'hollow_carbine' : 'hollow_baton', 1, u.pos.clone().setY(u.pos.y + 0.1), { owner: 'crew:hollows' }); c.ix.items.drop('round', 3, u.pos.clone().add(new THREE.Vector3(0.4, 0.1, 0.2)), { owner: 'crew:hollows' }); }
     setTimeout(() => { u.root?.removeFromParent(); this.units = this.units.filter((x) => x !== u); }, 20000);
   }
   arrest(u) {
@@ -229,6 +233,13 @@ export class HollowForce {
       const sign = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.08), postM); sign.position.set(-14, 1.6, 0); g.add(sign);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6), postM); pole.position.set(-14, 0.6, 0); g.add(pole);
       c.scene.add(g);
+      // a Hollow locker on the checkpoint float: locked hard, and very much theirs
+      const lockerAt = new THREE.Vector3(-14, 0.6, 1.2).applyMatrix4(g.updateMatrixWorld() || g.matrixWorld);
+      if (c.ix?.items) {
+        const L = c.ix.items.addContainer({ id: 'hollow_locker:' + cp.id, kind: 'locker', label: 'Hollow locker', owner: 'crew:hollows', lock: { kind: 'pick', level: 0.75 }, items: { hollow_baton: 1, round: 6, bandage: 2 }, rolled: true });
+        if (cp.id === 'east_channel') L.items.hollow_carbine = 1;
+        c.interact.add({ id: 'ix:c:' + L.id, kind: 'container', mode: 'any', radius: 3, pos: (v) => v.copy(lockerAt), prompt: () => (L.unlocked ? 'Hollow locker' : 'Pick the Hollow locker (theirs)'), onUse: () => { c.ix.openContainer(L); return true; } });
+      }
       return { ...cp, g, center: new THREE.Vector3(cp.pos[0], 0, cp.pos[1]) };
     });
   }

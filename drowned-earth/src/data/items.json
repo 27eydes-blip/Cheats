@@ -682,7 +682,10 @@
    "weight": 0.8,
    "tags": [
     "gear"
-   ]
+   ],
+   "use": {
+    "throw": 1
+   }
   },
   "lockpick": {
    "name": "Lockpick",
@@ -823,6 +826,33 @@
    "cat": "tool",
    "use": {
     "hull": 20
+   }
+  },
+  "throw_bottle": {
+   "name": "Bottle (to throw)",
+   "desc": "Empty, heavy glass. Good for throwing.",
+   "value": 1,
+   "weight": 0.4,
+   "tags": [
+    "tool"
+   ],
+   "cat": "tool",
+   "use": {
+    "throw": 1
+   }
+  },
+  "smoke_pot": {
+   "name": "Smoke pot",
+   "desc": "Damp tar and oil in a tin. Thick smoke for a while.",
+   "value": 6,
+   "weight": 0.6,
+   "tags": [
+    "tool"
+   ],
+   "cat": "tool",
+   "legal": "contraband",
+   "use": {
+    "throw": 1
    }
   }
  }

@@ -194,6 +194,24 @@ export class Arms {
     if (t.type === 'npc') { const a = this.ctx.society?.agents.get(t.obj.def.id); if (a) { a.attitude -= 1; this.ctx.ui.subtitle(`${a.name}: Watch it!`, 2, 'speech'); } }
     this.ctx.events.emit('weapon:shove', t.type);
   }
+  // any throwable from the pack: the net (as before), a bottle, a noisemaker, a smoke pot
+  throwItem(id) {
+    if (id === 'throw_net') return this.throwNet();
+    const c = this.ctx, d = this.d.throwables[id], inv = c.inventory; if (!d || !inv.has(id)) return false;
+    inv.remove(id, 1);
+    const eye = c.camera.getWorldPosition(new THREE.Vector3()), fwd = c.camera.getWorldDirection(new THREE.Vector3());
+    const hitD = Math.min(d.range, c.collision.raycast(eye, fwd, d.range)), land = eye.clone().addScaledVector(fwd, hitD);
+    const g = c.collision.groundAt(land.x, land.z, land.y + 1); land.y = Number.isFinite(g) && g > -50 ? g : (c.waves?.height(land.x, land.z) ?? 0);
+    this.noise(1);
+    setTimeout(() => {
+      c.events.emit('noise', { pos: land.clone(), level: Math.min(1, (d.noise || 3) / 9) });
+      if (id === 'throw_bottle') { c.audio?.started && c.audio.synth.glass?.(c.audio.world); const t = this.targets(d.range, 0.9)[0]; if (t?.type === 'creature') { t.obj.stunT = d.stun; } }
+      if (id === 'noisemaker' || id === 'throw_bottle') { c.hollowForce?.tip?.(land); for (const b of c.hollows?.boats || []) if (b.engaged && b.pos.distanceTo(land) < 120) { b.target.copy(land); b.setState('search'); } }
+      if (id === 'smoke_pot') { (c.smokes ||= []).push({ pos: land.clone(), r: 6, until: performance.now() / 1000 + 25 }); for (let i = 0; i < 6; i++) setTimeout(() => c.fx?.burst?.(land.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, 0.5, (Math.random() - 0.5) * 3)), 8), i * 1500); }
+      c.events.emit('weapon:thrown', { id, pos: land });
+    }, 600);
+    return true;
+  }
   throwNet() {
     const inv = this.ctx.inventory; if (!inv.has('throw_net')) { this.ctx.ui.toast('No net.'); return; }
     const t = this.targets(this.d.throwables.throw_net.range, 0.85)[0];
@@ -274,6 +292,7 @@ export class Arms {
 
   // ---------------------------------------------------------------- per frame
   update(dt) {
+    this.vendT = (this.vendT || 0) - dt; if (this.vendT <= 0) { this.vendT = 2; this.dressVendors(); }
     if (!this.d) return;
     const ctx = this.ctx, w = this.cur;
     this.cool = Math.max(0, this.cool - dt); this.reloadT = Math.max(0, this.reloadT - dt);
@@ -340,13 +359,31 @@ export class Arms {
       this.ctx.interact.add({ kind: 'shop', mode: 'foot', radius: 2.6, requireLook: false, pos, prompt: `${v.name} — ${v.keeper}`, onUse: () => this.shop(vid) });
     }
   }
+  // a painted sign and a short rack of what they sell, on the vendor's raft (Laptop: the sign only)
+  dressVendors() {
+    for (const [vid, v] of Object.entries(this.d.vendors)) {
+      const r = this.ctx.state.communities?.[v.community]?.rafts.get(v.platform); if (!r || r.root.getObjectByName('vendor:' + vid)) continue;
+      const g = new THREE.Group(); g.name = 'vendor:' + vid;
+      const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d');
+      x.fillStyle = '#231d17'; x.fillRect(0, 0, 256, 96); x.strokeStyle = '#b89a5a'; x.lineWidth = 4; x.strokeRect(4, 4, 248, 88);
+      x.fillStyle = '#e8d6aa'; x.font = 'bold 30px Georgia'; x.textAlign = 'center'; x.fillText(v.name.toUpperCase(), 128, 44); x.font = '18px Georgia'; x.fillStyle = '#d9a060'; x.fillText('ARMS · AMMUNITION · REPAIRS', 128, 74);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.6), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, side: THREE.DoubleSide })); sign.position.set(0, 1.25, 0); g.add(sign);
+      if (this.ctx.settings.quality !== 'laptop') {
+        const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 0.05), new THREE.MeshStandardMaterial({ color: 0x3a2e22, roughness: 0.9 })); board.position.set(0, 0.45, -0.05); g.add(board);
+        const stock = [...Object.entries(this.d.melee), ...Object.entries(this.d.ranged)].filter(([, d]) => d.sold?.includes(vid)).slice(0, 3);
+        stock.forEach(([id, d], i) => { const kind = this.d.melee[id] ? 'melee' : 'ranged'; const m = buildWeapon(id, d, Object.fromEntries(Object.entries(d.slots || {}).map(([k, o]) => [k, o[0]])), this.d.styles, kind); m.rotation.set(0, Math.PI / 2, Math.PI / 2); m.position.set(-0.45 + i * 0.45, 0.45, 0.02); m.scale.setScalar(0.8); g.add(m); });
+      }
+      g.position.set(v.at[0], r.deckAt(v.at[0], v.at[1]) + 0.2, v.at[1] - 0.9); r.root.add(g);
+    }
+  }
   reluctance() { const rep = this.ctx.crews?.reputation; const stars = this.ctx.heat?.stars || 0; return stars >= 2 ? 'refuse' : rep === 'villain' ? 1.4 : 1; }
   shop(vid) {
     const v = this.d.vendors[vid], ui = this.ctx.ui, inv = this.ctx.inventory, rel = this.reluctance();
     if (rel === 'refuse') { ui.showNote(v.name, `${v.keeper} looks past you at the water, where the searchlights are. "Not today. Come back when you're not news."`); return; }
     const items = [...Object.entries(this.d.melee), ...Object.entries(this.d.ranged), ...Object.entries(this.d.throwables)].filter(([, d]) => d.sold?.includes(vid));
     const ammo = Object.entries(this.d.ammo).filter(([id, a]) => a.price && items.some(([, d]) => d.ammo === id));
-    const price = (p) => Math.ceil(p * rel);
+    const price = (p) => Math.ceil(p * rel * (this.ctx.standing?.priceMod?.() ?? 1));   // Standing changes the price too
     const render = () => `<button class="btn close" data-close>Leave</button><h2>${esc(v.name)}</h2><div class="sub">${esc(v.keeper)} · ${esc(v.sells)}${rel > 1 ? ' · <span style="color:#d99">your name makes them nervous (×' + rel + ')</span>' : ''}</div>
       <div class="row"><div class="name hand">“${esc(v.line)}”</div></div><h3>${inv.count('scrap')} scrap</h3>
       ${items.map(([id, d]) => `<div class="row"><div class="name">${esc(d.name)}${d.licensed ? ' <span style="color:#9c9;font-size:11px">Hollows-licensed</span>' : ''}<small>${d.dmg ? `dmg ${d.dmg} · noise ${d.noise} m${d.mag ? ` · ${d.mag}-shot` : ''}` : esc(d.desc || '')}</small></div><button class="btn" data-b="${id}" ${inv.has('scrap', price(d.price)) ? '' : 'disabled'}>${price(d.price)} scrap</button></div>`).join('')}

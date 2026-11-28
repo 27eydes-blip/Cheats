@@ -19,6 +19,8 @@ export class Interaction {
   constructor(ctx) {
     this.ctx = ctx;
     this.items = new Items(ctx);
+    // every weapon can lie in the world as a pickup (category 'weapon'); picking it up adds it to your arms
+    for (const kind of ['melee', 'ranged']) for (const [id, w] of Object.entries(ctx.data.weapons?.[kind] || {})) if (!this.items.defs[id]) this.items.defs[id] = { id, name: w.name, desc: w.desc || '', weight: w.weight || 1, value: w.price || 20, cat: 'weapon', stackable: false, legal: w.licensed ? 'legal' : 'contraband', tags: ['weapon'], weapon: kind };
     this.crime = new Crime(ctx, this);
     this.state = { hotbar: [null, null, null, null, null], haggle: {}, closed: {}, bodies: {}, stash: {} };
     this.hostiles = []; this.drag = null; this.aimT = 0; this.holdT = 0; this.tookAll = false;
@@ -61,6 +63,8 @@ export class Interaction {
   }
   give(id, n = 1, o = {}) {
     const inv = this.inv, d = this.items.def(id); if (!d) return 0;
+    // a weapon (from a crate, a locker, a body) goes to your arms, not your pack
+    if (d.weapon) { if (this.ctx.arms?.state.owned.some((w) => (w.id || w) === id)) { this.ctx.ui.toast(`You already carry a ${d.name}.`); return 0; } this.ctx.arms?.give?.(id); this.ctx.ui.toast(`${d.name} — press ${this.ctx.arms?.state.owned.length ?? ''} to draw it.`); return 1; }
     if (!inv.items[id] && inv.slotsUsed() >= SLOTS) { this.ctx.ui.toast('No room in your pack.'); return 0; }
     return inv.add(id, n, true, o);
   }
@@ -161,6 +165,9 @@ export class Interaction {
       // a few things lying about on decks (somebody's), some unowned driftwood finds at the edges
       if (n % 2 === 0) { const s0 = spots[0] || { x: 0, z: 0 }; this.items.drop(pick(['bottle', 'rope', 'cloth', 'tea', 'scrap']), 1, at(rid, s0.x - 0.7, 0.02, s0.z)(new THREE.Vector3()), { owner, isStatic: true }).rl = { com: id, raft: rid, x: s0.x - 0.7, y: 0.02, z: s0.z }; }
     }
+    // a weapon left on a working raft (somebody's): the dock's gaff, the rig's maul, the stilts' stiletto
+    const rw = { portage: ['dock', 'gaff_hook'], rusthold_tender: ['rh_rig', 'rusthold_maul'], lowlight: [null, 'lowlight_stiletto'], greentide_barge: [null, 'cleaver'], vigil: [null, 'vigil_glaive'] }[id];
+    if (rw) { const rid = rw[0] || [...com.rafts.keys()][0], r0 = com.rafts.get(rid); if (r0) { const o = this.items.drop(rw[1], 1, at(rid, -1.4, 0.05, 1.6)(new THREE.Vector3()), { owner: residentOf(rid), isStatic: true }); o.rl = { com: id, raft: rid, x: -1.4, y: 0.05, z: 1.6 }; o.sid = `${id}:wpn:${rw[1]}`; } }
     // the market stall's display: the shop's own goods, watched by the shopkeeper (shoplifting)
     if (id === 'portage') {
       const mk = 'market';
@@ -175,6 +182,14 @@ export class Interaction {
     const c = this.ctx, lc = c.worldMap?.landmarks.find((l) => l.kind === 'start_tower')?.pos || [-262, 222];
     const ground = (x, z) => { const g = c.collision.groundAt(x, z); return Number.isFinite(g) && g > -50 ? g : 0; };
     [['lockpick', 1, 1.5, 9], ['bandage', 1, -1.2, 10], ['ration_bar', 1, 0.5, 8.4], ['silver_ring', 1, -0.4, 11]].forEach(([id, n, dx, dz], i) => { const it = this.items.drop(id, n, new THREE.Vector3(lc[0] + dx, ground(lc[0] + dx, lc[1] + dz) + 0.02, lc[1] + dz), { isStatic: true }); it.sid = `start:${i}`; });
+    // weapons: a starter within a few steps of the boat, and one never far — rafts, wrecks, landmarks, bars, a stash
+    const W = (id, x, z, owner = null, sid) => { const it = this.items.drop(id, 1, new THREE.Vector3(x, ground(x, z) + 0.02, z), { owner, isStatic: true }); it.sid = sid || `wpn:${id}:${Math.round(x)}:${Math.round(z)}`; return it; };
+    W('boat_hook', lc[0] + 1.2, lc[1] + 11.6, null, 'wpn:starter');
+    const L = Object.fromEntries((c.worldMap?.landmarks || []).map((l) => [l.id, l.pos]));
+    const spots = [['cask_street', 'pipe_wrench', 4, 3], ['st_aldren', 'scrap_machete', -5, 6], ['calla_morrow', 'salvaged_pistol', 6, -4], ['the_sounding', 'harpoon', 9, 0], ['lone_window', 'glass_knife', 3, 3],
+      ['greentide_barge', 'oar_club', 5, -3], ['cape_orrin', 'chain_club', -4, 4], ['vigil', 'vigil_longrifle', 2, -2], ['lowlight', 'lowlight_holdout', -3, 2]];
+    for (const [lm, id, dx, dz] of spots) if (L[lm]) W(id, L[lm][0] + dx, L[lm][1] + dz);
+    this.items.loose = this.items.loose.filter((it) => !(it.sid && this.items.takenStatic?.has(it.sid)));
     let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < 30; i++) { const x = (r() - 0.5) * 900, z = (r() - 0.5) * 900; const it = this.items.drop(pick(['bottle', 'scrap', 'rope', 'canned_fish', 'fuel_can', 'old_book', 'clean_water']), 1, new THREE.Vector3(x, 0, z), { isStatic: true }); it.floating = true; it.sid = `drift:${i}`; }
     this.items.loose = this.items.loose.filter((it) => !(it.sid && this.items.takenStatic?.has(it.sid)));
@@ -191,6 +206,8 @@ export class Interaction {
     this.crime.update(dt);
     const eye = c.player.eye, fwd = c.player.forward;
     this.lookItem = c.player.mode === 'boat' || c.ui.open ? null : this.items.looked(eye, fwd);
+    this.markT = (this.markT || 0) - dt;
+    if (this.markT <= 0) { this.markT = 1; const marks = (c.state.weaponMarks ||= []); for (const it of this.items.awake) { if (this.items.def(it.id)?.cat !== 'weapon' || marks.some((m) => m.uid === (it.sid || it.uid))) continue; if (Math.hypot(it.x - c.player.position.x, it.z - c.player.position.z) < 20) marks.push({ uid: it.sid || it.uid, x: it.x, z: it.z, name: this.items.def(it.id).name }); } }
     // hold E: take everything in reach (once per hold)
     if (c.input.held.use && !c.ui.open && c.player.mode !== 'boat') { this.holdT += dt; if (this.holdT > 0.55 && !this.tookAll) { this.tookAll = true; this.takeAll(); } } else { this.holdT = 0; this.tookAll = false; }
     // who could be pickpocketed right now (crouched, close, from behind or while they're busy)
@@ -206,6 +223,7 @@ export class Interaction {
     const c = this.ctx, d = this.items.def(it.id);
     if (this.inv.weight() + (d?.weight || 0) * it.n > (this.inv.capacity || 25) * 1.6) { c.ui.toast('Too heavy to carry any more.'); return false; }
     const owned = it.owner && it.owner !== 'player';
+    if (d?.weapon) { if (c.arms?.state.owned.some((w) => (w.id || w) === it.id)) { c.ui.toast(`You already carry a ${d.name}.`); return false; } c.arms?.give?.(it.id); this.items.remove(it); if (it.sid) (this.items.takenStatic ||= new Set()).add(it.sid); c.ui.toast(`${d.name} — press ${c.arms?.state.owned.length ?? ''} to draw it.`); c.audio?.play('pickup'); if (owned) this.crime.theft(it.owner, d.value, d.name, new THREE.Vector3(it.x, it.y, it.z)); c.events.emit('item:pickup', { id: it.id, n: 1, weapon: true, stolen: owned }); return true; }
     const got = this.give(it.id, it.n, { stolen: owned || it.stolen }); if (!got) return false;
     this.items.remove(it); if (it.sid) (this.items.takenStatic ||= new Set()).add(it.sid);
     if (!quiet) { c.ui.toast(`${owned ? 'Took' : 'Picked up'} ${d?.name}${it.n > 1 ? ' ×' + it.n : ''}`); c.audio?.play('pickup'); }
@@ -233,6 +251,7 @@ export class Interaction {
   throwHotbar() { const id = this.state.hotbar.find((x) => x && this.inv.has(x)); if (id) this.dropItem(id, 1, true); }
   useItem(id) {
     const c = this.ctx, d = this.items.def(id);
+    if (c.data.weapons?.throwables?.[id]) { c.ui.close?.(); return c.arms?.throwItem?.(id); }
     if (d?.use?.intox) { c.inventory.remove(id); c.nightlife?.drink?.(d.use.intox) ?? null; if (d.use.thirst) c.survival.apply({ thirst: d.use.thirst }); c.ui.toast(`${d.name}. Warm going down.`); return true; }
     if (d?.use?.heal) { c.inventory.remove(id); if (c.injury) c.injury.health = Math.min(100, c.injury.health + d.use.heal); c.ui.toast(`${d.name}: a little better.`); return true; }
     if (d?.use?.mood) { c.inventory.remove(id); c.survival.apply({ fatigue: d.use.mood }); c.ui.toast(`${d.name}.`); return true; }
@@ -574,10 +593,10 @@ export class Interaction {
   }
 
   // ---------------------------------------------------------------- save
-  toJSON() { return { state: this.state, items: this.items.toJSON(), crime: this.crime.toJSON() }; }
+  toJSON() { return { state: this.state, items: this.items.toJSON(), crime: this.crime.toJSON(), weaponMarks: this.ctx.state.weaponMarks || [] }; }
   load(o) {
     this.state = { hotbar: [null, null, null, null, null], haggle: {}, closed: {}, bodies: {}, stash: {}, ...(o?.state || {}) };
-    this.items.load(o?.items); this.crime.load(o?.crime);
+    this.items.load(o?.items); this.crime.load(o?.crime); this.ctx.state.weaponMarks = o?.weaponMarks || [];
   }
   reset() { this.load(null); this.seeded = false; this.items.loose = []; }
 }

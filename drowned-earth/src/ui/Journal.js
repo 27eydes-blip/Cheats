@@ -55,6 +55,9 @@ export class Journal {
     // route in pencil
     g.strokeStyle = 'rgba(40,35,30,0.55)'; g.setLineDash([3, 3]); g.lineWidth = 1.2;
     g.beginPath(); state.route.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.stroke(); g.setLineDash([]);
+    // weapons you've seen lying about, marked with a small cross in pencil
+    g.strokeStyle = '#5a2a1a'; g.lineWidth = 1.6;
+    for (const m of state.weaponMarks || []) { const x = X(m.x), y = Y(m.z); g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.stroke(); }
     // landmarks in your hand
     g.font = `15px ${HAND}`; g.fillStyle = '#3a2f24'; g.strokeStyle = '#3a2f24';
     for (const l of worldMap.landmarks) {
