@@ -262,6 +262,16 @@ function SocialClient:Start()
 		Theme.Label(button, emote.Name, { Size = UDim2.new(1, 0, 0.32, 0), Position = UDim2.fromScale(0, 0.66) })
 	end
 
+	-- Stay under the Cash panel: it moves down on portrait phones (UIController stacks the HUD there).
+	-- In landscape it ends at y <= ~238, so the buttons keep their old y = 250 / wheel y = 230.
+	local function place(layout)
+		local y = math.max(250, ((layout and layout.CashBottom) or 0) + 12)
+		column.Position = UDim2.fromOffset(12, y)
+		wheel.Position = UDim2.fromOffset(164, y - 20)
+	end
+	place(Client.UIController.Layout)
+	Client.UIController.LayoutChanged:Connect(place)
+
 	Client.ShopUI:RegisterPanel("Top", "Global Nice List", buildTop)
 
 	Remotes.Event("Effect").OnClientEvent:Connect(function(kind, data)

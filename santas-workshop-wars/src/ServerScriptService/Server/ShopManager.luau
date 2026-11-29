@@ -198,7 +198,7 @@ local function onEquip(player: Player, slot: any, cosmeticId: any)
 	if not equipLimiter:Allow(player) then
 		return
 	end
-	if type(slot) ~= "string" or type(cosmeticId) ~= "string" then
+	if not RemoteGuard.String(slot, 16) or not RemoteGuard.String(cosmeticId, 64) then
 		return
 	end
 	if not table.find(Config.CosmeticSlots, slot) then

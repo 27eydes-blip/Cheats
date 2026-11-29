@@ -355,6 +355,37 @@ local function buildCosmetic(id: string, character: Model)
 	return {}
 end
 
+-- Saved Equipped ids come from a DataStore and can be stale or junk: only
+-- wear ids Config knows, in their own slot, that the player still owns.
+-- (Same rules as ShopManager's isUnlocked; Robux/Event/Special need Owned.)
+local function wearableId(data, player: Player, slot: string, id: any): string?
+	if type(id) ~= "string" or id == "None" then
+		return nil
+	end
+	local cosmetic = Config.GetCosmetic(id)
+	if not cosmetic or cosmetic.Slot ~= slot then
+		return nil
+	end
+	local unlock = cosmetic.Unlock or {}
+	if unlock.Type == "Default" then
+		return id
+	end
+	if not data then
+		return nil -- no profile: defaults only
+	end
+	if type(data.Owned) == "table" and data.Owned[id] == true then
+		return id
+	end
+	if unlock.Type == "Level" then
+		return (tonumber(data.Level) or 0) >= (unlock.Value or math.huge) and id or nil
+	elseif unlock.Type == "Wins" then
+		return (tonumber(data.Wins) or 0) >= (unlock.Value or math.huge) and id or nil
+	elseif unlock.Type == "VIP" then
+		return player:GetAttribute("VIP") == true and id or nil
+	end
+	return nil
+end
+
 -- Rebuilds every cosmetic on the player's current character.
 function CharacterDecor:Apply(player: Player)
 	local character = player.Character
@@ -365,9 +396,13 @@ function CharacterDecor:Apply(player: Player)
 	removeOld(character)
 
 	local data = S.DataManager and S.DataManager:Get(player)
-	local equipped = (data and data.Equipped) or Config.DefaultEquipped
+	local saved = (data and type(data.Equipped) == "table" and data.Equipped) or Config.DefaultEquipped
+	local equipped = {}
+	for _, slot in ipairs(Config.CosmeticSlots) do
+		equipped[slot] = wearableId(data, player, slot, saved[slot])
+	end
 
-	if Config.RemoveAvatarHats and equipped.Hat and equipped.Hat ~= "None" then
+	if Config.RemoveAvatarHats and equipped.Hat then
 		for _, child in ipairs(character:GetChildren()) do
 			if child:IsA("Accessory") and child.AccessoryType == Enum.AccessoryType.Hat then
 				child:Destroy()
@@ -377,7 +412,7 @@ function CharacterDecor:Apply(player: Player)
 
 	for _, slot in ipairs(Config.CosmeticSlots) do
 		local id = equipped[slot]
-		if id and id ~= "None" then
+		if id then
 			if slot == "Trail" then
 				addTrail(character, id)
 			else

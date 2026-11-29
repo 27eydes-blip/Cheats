@@ -53,7 +53,7 @@ end
 
 -- Buys an "Event" cosmetic with Snowflakes.
 local function onBuyEventItem(player: Player, cosmeticId: any)
-	if not limiter:Allow(player) or type(cosmeticId) ~= "string" then
+	if not limiter:Allow(player) or not RemoteGuard.String(cosmeticId, 64) then
 		return
 	end
 	local cosmetic = Config.GetCosmetic(cosmeticId)
@@ -72,8 +72,13 @@ local function onBuyEventItem(player: Player, cosmeticId: any)
 		S.Notify(player, "Event over", "The " .. Config.Event.Name .. " shop is closed. ❄", "error", "Error")
 		return
 	end
-	local price = cosmetic.Unlock.Price or 0
-	if (data.Snowflakes or 0) < price then
+	local price = math.max(0, cosmetic.Unlock.Price or 0)
+	local flakes = data.Snowflakes
+	if type(flakes) ~= "number" or flakes ~= flakes then
+		flakes = 0 -- corrupted save: NaN < price is false and would buy for free
+		data.Snowflakes = 0
+	end
+	if flakes < price then
 		S.Notify(player, "Not enough Snowflakes!", "You need ❄ " .. price .. ". Play rounds and finish quests!", "error", "Error")
 		return
 	end

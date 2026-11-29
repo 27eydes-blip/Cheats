@@ -180,7 +180,7 @@ end
 -- Emotes + join friend
 --------------------------------------------------------------------------
 local function onEmote(player: Player, emoteId: any)
-	if not emoteLimiter:Allow(player) or type(emoteId) ~= "string" then
+	if not emoteLimiter:Allow(player) or not RemoteGuard.String(emoteId, 32) then
 		return
 	end
 	local emote = EMOTES[emoteId]
@@ -194,7 +194,14 @@ local function onJoinFriend(player: Player, friendId: any, jobId: any)
 	if not joinLimiter:Allow(player) then
 		return
 	end
-	if type(friendId) ~= "number" or type(jobId) ~= "string" or #jobId < 8 or #jobId > 64 then
+	-- friendId: a real UserId (whole, positive); jobId: a server GUID.
+	if not RemoteGuard.Int(friendId, 1, 2 ^ 53) or not RemoteGuard.String(jobId, 64) or #jobId < 8 then
+		return
+	end
+	if not string.match(jobId, "^[%x%-]+$") then
+		return
+	end
+	if friendId == player.UserId then
 		return
 	end
 	if jobId == game.JobId then

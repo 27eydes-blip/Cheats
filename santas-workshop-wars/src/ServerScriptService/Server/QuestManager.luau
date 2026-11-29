@@ -109,10 +109,10 @@ local function onClaim(player: Player, index: any)
 	if not limiter:Allow(player) then
 		return
 	end
-	if type(index) ~= "number" or index ~= index then
+	-- Whole number 1..PerDay only (rejects NaN, inf, 1.5, negatives, tables).
+	if not RemoteGuard.Int(index, 1, math.max(1, Config.Quests.PerDay)) then
 		return
 	end
-	index = math.floor(index)
 	local data = S.DataManager:Get(player)
 	if not data then
 		return

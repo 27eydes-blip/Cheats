@@ -143,16 +143,20 @@ function TycoonManager:RefreshButtons(plot)
 					end
 					local debounce = {}
 					pad.Touched:Connect(function(hit)
-						local player = Players:GetPlayerFromCharacter(hit.Parent)
+						local character = hit.Parent
+						if not character then
+							return -- part being destroyed
+						end
+						local player = Players:GetPlayerFromCharacter(character)
 						if not player or player ~= plot.Owner then
 							return
 						end
-						local humanoid = hit.Parent:FindFirstChildOfClass("Humanoid")
+						local humanoid = character:FindFirstChildOfClass("Humanoid")
 						if not humanoid or humanoid.Health <= 0 then
 							return
 						end
-						local root = hit.Parent:FindFirstChild("HumanoidRootPart")
-						if not root or (root.Position - pad.Position).Magnitude > 10 then
+						local root = character:FindFirstChild("HumanoidRootPart")
+						if not root or not root:IsA("BasePart") or (root.Position - pad.Position).Magnitude > 10 then
 							return -- faked touch from far away
 						end
 						local now = os.clock()
@@ -240,13 +244,13 @@ local function onBuyUpgrade(player: Player, upgradeId: any)
 	if not upgradeLimiter:Allow(player) then
 		return
 	end
-	if type(upgradeId) ~= "string" then
+	if not RemoteGuard.String(upgradeId, 32) then
 		return
 	end
 	local upgrade = Config.GetUpgrade(upgradeId)
 	local state = states[player]
-	if not upgrade or not state then
-		return
+	if not upgrade or not state or not S.PlotManager:GetPlot(player) then
+		return -- unknown id, or no workshop (spectators can't upgrade)
 	end
 	if not S.RoundManager:IsPlaying() then
 		S.Notify(player, "Not yet!", "Upgrades open when the round starts.", "error", "Error")
@@ -498,12 +502,23 @@ function TycoonManager:HookPlot(plot)
 	if collector and collector:IsA("BasePart") then
 		plot.CollectorPart = collector
 		collector.Touched:Connect(function(hit)
-			local player = Players:GetPlayerFromCharacter(hit.Parent)
+			local character = hit.Parent
+			if not character then
+				return -- part being destroyed
+			end
+			local player = Players:GetPlayerFromCharacter(character)
 			if not player or player ~= plot.Owner then
 				return
 			end
-			local humanoid = hit.Parent:FindFirstChildOfClass("Humanoid")
+			local humanoid = character:FindFirstChildOfClass("Humanoid")
 			if not humanoid or humanoid.Health <= 0 then
+				return
+			end
+			-- Exploiters can fire Touched for their own parts from anywhere
+			-- (firetouchinterest): the root must really be near the pad.
+			local root = character:FindFirstChild("HumanoidRootPart")
+			local reach = math.max(collector.Size.X, collector.Size.Z) / 2 + 6
+			if not root or not root:IsA("BasePart") or (root.Position - collector.Position).Magnitude > reach then
 				return
 			end
 			collect(player, plot, collector)

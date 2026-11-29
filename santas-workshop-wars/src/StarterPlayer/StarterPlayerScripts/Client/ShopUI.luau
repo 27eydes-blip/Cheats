@@ -108,8 +108,17 @@ function ShopUI:Toggle(name: string)
 end
 
 -- Re-opens the current panel (used after a purchase to refresh data).
+-- Several taps in a row (Equip, Equip, Equip…) are coalesced into ONE re-open, so they don't each
+-- InvokeServer GetShopData (rate-limited server side: 10 per 5 s, then "The elves are busy").
+-- (Debounce: only the latest call's delay runs.)
+local reloadToken: { [string]: number } = {}
 function ShopUI:Reload(name: string, delaySeconds: number?)
+	local token = (reloadToken[name] or 0) + 1
+	reloadToken[name] = token
 	task.delay(delaySeconds or 0.6, function()
+		if reloadToken[name] ~= token then
+			return -- a newer Reload replaced this one
+		end
 		if current == name and window.Visible then
 			self:Open(name)
 		end
@@ -935,7 +944,12 @@ local function buildDaily(frame: ScrollingFrame, ui)
 			Parent = frame,
 		})
 		if daily.Ready then
+			local claimSent = false -- one claim per panel build (rapid taps sent several + confetti each)
 			Theme.Button(holder, "🎁 Open Day " .. daily.NextDay .. " Gift!", Colors.Red, function()
+				if claimSent then
+					return
+				end
+				claimSent = true
 				Remotes.Event("ClaimDaily"):FireServer()
 				Client.EffectsClient:LocalConfetti()
 				ui:Reload("Daily", 1)

@@ -610,11 +610,23 @@ local function conveyorStep()
 	end
 end
 
+-- Your plot is the one PlotManager stamped with OwnerId = your UserId
+-- (hand-built maps don't have to name plots "Plot<Index>").
+local function findMyPlot(plots: Instance?): Instance?
+	if not plots then
+		return nil
+	end
+	for _, plot in ipairs(plots:GetChildren()) do
+		if plot:GetAttribute("OwnerId") == player.UserId then
+			return plot
+		end
+	end
+	return nil
+end
+
 local function updateButtonColors()
-	local index = player:GetAttribute("PlotIndex")
 	local map = Workspace:FindFirstChild("Map")
-	local plots = map and map:FindFirstChild("Plots")
-	local plot = plots and index and plots:FindFirstChild("Plot" .. index)
+	local plot = findMyPlot(map and map:FindFirstChild("Plots"))
 	local buttons = plot and plot:FindFirstChild("Buttons")
 	if not buttons then
 		return
@@ -643,8 +655,7 @@ local function watchOwnButtons()
 			connection:Disconnect()
 			connection = nil
 		end
-		local index = player:GetAttribute("PlotIndex")
-		local plot = index and plots:FindFirstChild("Plot" .. index)
+		local plot = findMyPlot(plots)
 		local buttons = plot and plot:FindFirstChild("Buttons")
 		if buttons then
 			connection = buttons.ChildAdded:Connect(function()
@@ -656,6 +667,17 @@ local function watchOwnButtons()
 	end
 	player:GetAttributeChangedSignal("PlotIndex"):Connect(hook)
 	player:GetAttributeChangedSignal("Cash"):Connect(updateButtonColors)
+	-- Ownership lives on the plot (OwnerId): re-hook when any plot changes hands.
+	local function watchOwner(plot: Instance)
+		plot:GetAttributeChangedSignal("OwnerId"):Connect(hook)
+	end
+	for _, plot in ipairs(plots:GetChildren()) do
+		watchOwner(plot)
+	end
+	plots.ChildAdded:Connect(function(plot)
+		watchOwner(plot)
+		hook()
+	end)
 	hook()
 end
 

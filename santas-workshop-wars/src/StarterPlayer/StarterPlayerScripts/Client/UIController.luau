@@ -72,6 +72,12 @@ local function belowTopbar(scale: number): number
 	return math.max(64, inset / scale + 8)
 end
 
+-- Fires after every layout pass with { PanelTop, CashBottom, Portrait } (design units) so other
+-- modules (SocialClient's buttons) can stay below the Cash panel.
+local layoutChanged = Instance.new("BindableEvent")
+UIController.LayoutChanged = layoutChanged.Event
+UIController.Layout = { PanelTop = 64, CashBottom = 188, Portrait = false }
+
 local function applyScale()
 	local scale = computeScale()
 	for _, entry in ipairs(scaledRoots) do
@@ -80,12 +86,46 @@ local function applyScale()
 		entry.Root.Size = UDim2.fromScale(1 / scale, 1 / scale)
 	end
 	local top = belowTopbar(scale)
+
+	-- Landscape / desktop (unchanged): timer at 10, capture bar at 60, Cash + Nice List in the corners
+	-- below the top bar. On a portrait phone the design area is only ~650-710 units wide, so the
+	-- 260-wide corner panels overlapped both ends of the 580-wide capture bar, and the timer and capture bar
+	-- sat under the Roblox top-bar icons. In portrait everything is stacked instead:
+	-- top bar | timer | capture bar | Cash (left) + Nice List (right).
+	local camera = Workspace.CurrentCamera
+	local designW, designH = 1280, 720
+	if camera then
+		designW = camera.ViewportSize.X / scale
+		designH = camera.ViewportSize.Y / scale
+	end
+	local portrait = designH > designW
+	local timerY, captureY, panelTop = 10, 60, top
+	if portrait then
+		timerY = top
+		captureY = timerY + 50
+		panelTop = captureY + 76 + 8
+	end
+	if refs.Timer then
+		refs.Timer.Position = UDim2.new(0.5, 0, 0, timerY)
+	end
+	if refs.Capture then
+		refs.Capture.Position = UDim2.new(0.5, 0, 0, captureY)
+	end
+	if refs.Toasts then
+		refs.Toasts.Position = UDim2.new(0.5, 0, 0, captureY + 86) -- just under the capture bar (146 in landscape)
+	end
+	if refs.Banner then
+		-- 760 wide did not fit a ~654-unit portrait screen
+		refs.Banner.Size = UDim2.fromOffset(math.min(760, designW - 24), 180)
+	end
 	if refs.Cash then
-		refs.Cash.Position = UDim2.fromOffset(12, top)
+		refs.Cash.Position = UDim2.fromOffset(12, panelTop)
 	end
 	if refs.Leaderboard then
-		refs.Leaderboard.Position = UDim2.new(1, -12, 0, top)
+		refs.Leaderboard.Position = UDim2.new(1, -12, 0, panelTop)
 	end
+	UIController.Layout = { PanelTop = panelTop, CashBottom = panelTop + 124, Portrait = portrait }
+	layoutChanged:Fire(UIController.Layout)
 end
 
 -- Creates a ScreenGui with a full-screen root Frame that auto-scales.
@@ -243,6 +283,7 @@ local function buildCaptureBar(root: Frame)
 		Position = UDim2.new(0.5, 0, 0, 60),
 		Size = UDim2.fromOffset(580, 76),
 	})
+	refs.Capture = panel
 	refs.CaptureStroke = panel:FindFirstChildOfClass("UIStroke")
 	refs.CaptureTitle = Theme.Label(panel, "⭐ FROZEN STAR PLAZA ⭐  Unclaimed", {
 		Size = UDim2.new(1, -20, 0, 28),

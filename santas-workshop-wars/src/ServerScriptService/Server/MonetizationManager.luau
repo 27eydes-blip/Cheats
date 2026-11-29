@@ -36,6 +36,7 @@ local passLimiter = RateLimiter.new(Config.RateLimits.BuyPass[1], Config.RateLim
 local packLimiter = RateLimiter.new(Config.RateLimits.BuyCashPack[1], Config.RateLimits.BuyCashPack[2])
 local cosmeticLimiter = RateLimiter.new(Config.RateLimits.BuyCosmetic[1], Config.RateLimits.BuyCosmetic[2])
 local processing: { [string]: boolean } = {} -- receipt PurchaseIds being granted right now
+local bankSaving: { [number]: number } = {} -- [userId] = receipt saves in flight (Gift Bank is frozen)
 
 -- Cosmetic ids unlocked by a pass key (e.g. StarHat -> "StarHat").
 local function cosmeticsForPass(passKey: string)
@@ -86,6 +87,11 @@ end
 
 -- Gift Bank drip: how much bought cash enters this round (and removes it).
 function MonetizationManager:TakeBankForRound(player: Player): number
+	if (bankSaving[player.UserId] or 0) > 0 then
+		-- A receipt is still saving and may roll its cash back out: paying from
+		-- the bank now could hand out cash that is then removed (bank < 0).
+		return 0
+	end
 	local data = S.DataManager:Get(player)
 	local bank = data and data.GiftBank
 	if type(bank) ~= "number" or bank ~= bank or bank <= 0 then
@@ -136,7 +142,7 @@ end
 -- Prompts
 --------------------------------------------------------------------------
 local function onBuyPass(player: Player, passKey: any)
-	if not passLimiter:Allow(player) or type(passKey) ~= "string" then
+	if not passLimiter:Allow(player) or not RemoteGuard.String(passKey, 32) then
 		return
 	end
 	local passId = M.GamePasses[passKey]
@@ -155,7 +161,7 @@ local function onBuyPass(player: Player, passKey: any)
 end
 
 local function onBuyCashPack(player: Player, packKey: any)
-	if not packLimiter:Allow(player) or type(packKey) ~= "string" then
+	if not packLimiter:Allow(player) or not RemoteGuard.String(packKey, 32) then
 		return
 	end
 	for _, pack in ipairs(M.CashPacks) do
@@ -172,7 +178,7 @@ end
 
 -- Robux cosmetics (BuyCosmetic remote).
 local function onBuyCosmetic(player: Player, cosmeticId: any)
-	if not cosmeticLimiter:Allow(player) or type(cosmeticId) ~= "string" then
+	if not cosmeticLimiter:Allow(player) or not RemoteGuard.String(cosmeticId, 64) then
 		return
 	end
 	local cosmetic = Config.GetCosmetic(cosmeticId)
@@ -214,8 +220,15 @@ local function grantReceipt(receipt)
 		table.remove(data.Receipts, 1)
 	end
 	data.GiftBank = (data.GiftBank or 0) + pack.Amount
-	if not S.DataManager:Save(player) then
-		data.GiftBank -= pack.Amount
+	local userId = player.UserId
+	bankSaving[userId] = (bankSaving[userId] or 0) + 1
+	local saved = S.DataManager:Save(player)
+	bankSaving[userId] -= 1
+	if bankSaving[userId] <= 0 then
+		bankSaving[userId] = nil
+	end
+	if not saved then
+		data.GiftBank = math.max(0, data.GiftBank - pack.Amount)
 		local index = table.find(data.Receipts, receipt.PurchaseId)
 		if index then
 			table.remove(data.Receipts, index)
