@@ -660,3 +660,8 @@ Every tree was rebuilt in a chunky, classic Roblox style by a new `TreeBuilder` 
   - Every unit model ≤ `Config.Units.MaxPartsPerUnit` (46), so 150 units ≤ ~6,900 parts worst case.
   - UnitAI averages ~0.9 ms per 10 Hz tick for 150 units.
   - The Frost Giant is one extra unit outside `GlobalCap`.
+
+### Finish: docs and renders
+- **README:** new unit numbers, sections for plaza events / final minute / callouts and achievements / cosmetics, the 35 sound slots with music layers and pitch variation, the new offline checks (`balance`, `check_sounds.py`, `audit_remotes.py`), updated performance numbers and the new debug commands (`/event`, `/final`, `/sounds`).
+- **STUDIO_TEST_STEPS.md:** now a 20-minute plan that covers the main menu, intro flyover and skip, the 8-step tutorial, callouts, hit-stop, death presents, cash fly-ups, every plaza event, the final minute, themes, skins, capture effects, achievements, results awards and phone layout.
+- **Preview renders:** re-rendered overview, plaza, workshop and top views with the new world art. New: `preview-themes.jpg` (Candy, Gingerbread and Frost plots next to a normal one) and `units-skins.jpg` (Candy elves, Aurora witch, Frostbound brute and the Frost Giant). `tools/run_sim.py export` now paints themes on plots 2–4, and the unit gallery includes the skins and the giant.

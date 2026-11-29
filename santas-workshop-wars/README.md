@@ -13,6 +13,12 @@ Gingerbread Archers, Ice Witches, Reindeer Riders, Krampus). Units march by
 themselves to the **Frozen Star Plaza** in the middle. Whoever has the most living
 units in the plaza earns 1 point per second. Most points after 10 minutes wins.
 
+The fight in the middle doesn't stay still: **plaza events** (a Frost Giant boss, Present Rain,
+a Blizzard) hit every couple of minutes, the **final minute** doubles points, and big
+centre-screen **callouts** shout every capture, steal and kill streak. Around that there's a
+main menu, a skippable intro flyover, an 8-step tutorial, **25 achievements**, unit skins,
+plot themes, capture effects and a results screen with MVP awards.
+
 **You don't have to build anything first.** On startup `MapBuilder` generates
 the whole Christmas Wonderland from parts: the map, plaza, tree, 8 plots,
 machines, buttons, paths, lights and decorations. Units, cosmetics, UI and
@@ -124,6 +130,16 @@ and paste the IDs into `Config.Sounds`:
 | `SleighBells` | sleigh bells (unit spawns, Santa's sleigh) |
 | `PurchaseDing` · `CashCollect` · `GiftPop` · `Click` | happy ding / coin / pop / UI click |
 | `CaptureChime` · `Victory` · `Fireworks` · `Error` | chime / fanfare / fireworks / soft "nope" |
+
+There are **35 named slots** in all, grouped by `Category` (Music, Ambient, SFX, UI); each has a
+comment saying what to look for. Type **`/sounds`** in chat (debug mode) to print every slot that
+is still empty, or run `python3 tools/check_sounds.py` offline.
+
+- **Music is layered:** `MusicLobby` (intermission), `MusicCalm` (round), `MusicBattle` (plaza contested),
+  `MusicFinal` (final minute) and `MusicBoss` (Frost Giant alive). The round layers play at the same time and
+  cross-fade, so pick loops with the **same tempo and length** (e.g. stems of one track).
+- **Pitch variation:** SFX get ±6% random pitch, UI ±3% (`Config.SoundPitch`, or a per-slot `Pitch`),
+  so repeated hits and clicks don't sound robotic. Music and ambience are never pitched.
 
 Only use audio you are allowed to use (Roblox-uploaded or your own uploads).
 
@@ -301,7 +317,13 @@ Keep the plot paths free of collidable parts so pathfinding can find a route.
 | Developer Products ×3 "Candy Cash 1k / 3k / 10k" | `Config.Monetization.CashPacks[n].ProductId` |
 | Default Roblox emotes | already on R15 avatars (`wave`, `cheer`, `dance`, `laugh`) |
 
-Search `Config.luau` for **`TODO(ID)`** to find all 11 placeholders.
+| Game Pass "Aurora Ice Witch skin" (R$ 99) | `Config.Monetization.GamePasses.AuroraWitch` |
+| Game Pass "Frost Palace Workshop" (R$ 129) | `Config.Monetization.GamePasses.FrostPlot` |
+| Game Pass "Golden Stars Capture" (R$ 79) | `Config.Monetization.GamePasses.GoldenStarsFX` |
+| Badges (optional, one per achievement) | `BadgeId` on each entry in `Config.Achievements` |
+
+Search `Config.luau` for **`TODO(ID)`** to find all 39 placeholders (14 passes/products + 25 badges).
+Achievements work without badges; a `BadgeId` of `0` just skips the Roblox badge.
 
 While an ID is `0`, the shop shows the item but tells players it's "coming soon".
 
@@ -349,6 +371,18 @@ While an ID is `0`, the shop shows the item but tells players it's "coming soon"
 - [ ] Equal unit counts → nobody scores; 2 armies inside → "CONTESTED", intense music.
 - [ ] Capture bar segments and the Nice List update every second.
 
+**First impression**
+- [ ] After loading: the main menu with the camera orbiting the tree, rotating tips, PLAY / HOW TO PLAY / SETTINGS.
+- [ ] PLAY: the intro flyover to your plot; the Skip button (or any key / tap) ends it at once.
+- [ ] Tutorial: 8 steps with NEXT, a step counter and a progress strip; the target glows.
+
+**Progression and feel**
+- [ ] Achievement toasts slide in on the right; Shop → Achievements shows progress for all 25.
+- [ ] Equipping a plot theme recolours your house at once; unequipping restores it.
+- [ ] Capture effect bursts over the plaza when you capture with one equipped.
+- [ ] Results screen shows MVP, Most Kills and Most Plaza Time cards.
+- [ ] Big hits freeze the frame for a moment with a flash; dead units drop little presents; collected cash flies to the counter; buttons squash and bounce.
+
 **Rounds / data**
 - [ ] Timer counts down; at 0 units vanish, everyone gathers at the tree, fireworks + snow burst, winner banner, crown on the winner.
 - [ ] Next round: tycoons reset, the winner's stocking bonus is paid out ("Your stocking had…").
@@ -357,7 +391,9 @@ While an ID is `0`, the shop shows the item but tells players it's "coming soon"
 
 **World events / settings / mobile**
 - [ ] Santa's sleigh flies over ~75 s in and drops gifts; touching one pays Candy Cash.
-- [ ] Blizzard (3–7 min in): heavy snow + fog, notice, units visibly slower for 30 s.
+- [ ] Plaza events start at 2:00 and come every ~2 min: Frost Giant, Present Rain or Blizzard, each with a big callout (`/event giant|rain|blizzard` forces one).
+- [ ] Frost Giant: health bar, roar, stomps hit everyone; the top damage dealer gets "GIANT SLAYER!" and 600 🍬.
+- [ ] Final minute: "FINAL MINUTE!", red-gold sky, faster music, badge under the timer, points tick ×2 (`/final`).
 - [ ] Settings → Low removes aurora/sparkles/most point lights. FPS goes up.
 - [ ] Device emulator (Test → Device: iPhone / Android tablet): HUD fits, buttons are tappable and don't overlap the thumbstick or jump button.
 
@@ -376,15 +412,17 @@ All numbers are in `Config.luau`.
 | Unit | Cost | Slots | HP | Damage / cooldown | DPS | Spawn time | Strong vs | Weak vs | Unlock |
 |---|---|---|---|---|---|---|---|---|---|
 | Naughty Elf | 30 | 1 | 55 | 7 / 0.7 s | 10 | 1.0 s | Archer ×1.6, Witch ×1.6 | Krampus, Brute, Nutcracker | – |
-| Snowman Brute | 130 | 2 | 340 | 22 / 1.4 s | 15.7 | 2.0 s | Elf ×1.4, Rider ×1.5 | Archer, Witch | Present Wrapper |
+| Snowman Brute | 150 | 2 | 340 | 22 / 1.4 s | 15.7 | 2.0 s | Elf ×1.4, Rider ×1.5 | Archer, Witch | Present Wrapper |
 | Nutcracker Soldier | 200 | 2 | 430 | 16 / 1.2 s | 13.3 | 2.0 s | Elf ×1.5, Archer ×1.5 (armor: takes ×0.6 from elves, ×0.7 from archers) | Krampus, Witch | Cookie Oven |
-| Gingerbread Archer | 160 | 1 | 80 | 13 / 1.2 s, range 22 | 10.8 | 1.6 s | Brute ×1.6, Krampus ×1.6 | Elf, Rider, Nutcracker | Cookie Oven |
-| Ice Witch | 190 | 1 | 60 | 14 / 1.8 s, range 28, slows 30% for 2 s | 7.8 | 1.8 s | Brute ×1.7, Nutcracker ×1.7 | Rider, Elf | Reindeer Stable |
+| Gingerbread Archer | 140 | 1 | 90 | 13 / 1.2 s, range 22 | 10.8 | 1.6 s | Brute ×1.6, Krampus ×2.0 | Elf, Rider, Nutcracker | Cookie Oven |
+| Ice Witch | 165 | 1 | 60 | 14 / 1.8 s, range 28, slows 30% for 2 s | 7.8 | 1.8 s | Brute ×1.7, Nutcracker ×1.7 | Rider, Elf | Reindeer Stable |
 | Reindeer Rider | 230 | 2 | 190 | 17 / 1.0 s (×3 first hit) | 17 | 2.0 s | Archer ×1.8, Witch ×1.8 | Brute | Reindeer Stable |
-| Krampus | 520 | 3 | 850 | 42 / 1.8 s + 50% splash | 23+ | 3.5 s | Elf ×1.5, Nutcracker ×1.6 | Archer | Naughty List Vault |
+| Krampus | 520 | 3 | 720 | 42 / 1.8 s + 50% splash | 23+ | 3.5 s | Elf ×1.5, Nutcracker ×1.6 | Archer | Naughty List Vault |
 
 ![All units](docs/screenshots/units.jpg)
-Close-ups: [Nutcracker Soldier](docs/screenshots/unit-nutcracker.jpg), [Ice Witch](docs/screenshots/unit-witch.jpg).
+Close-ups: [Nutcracker Soldier](docs/screenshots/unit-nutcracker.jpg), [Ice Witch](docs/screenshots/unit-witch.jpg). Skins and the Frost Giant: [units-skins](docs/screenshots/units-skins.jpg).
+
+**Balance sim** (`tools/run_sim.py balance`, part of `check.sh`): every pair of unit types fights with equal Candy Cash (900) and with equal army slots (8), using the real UnitAI and damage code. Every unit wins some matchups and loses others. Brutes are the best per cash and Krampus the best per slot; elves win on cash only, by design. Ranged units look weak in pure one-type fights because they can't kite there; they shine behind a front line. The sim also checks the Frost Giant: Brutes, Nutcrackers, Archers and Krampus beat it in 25–40 s, while elves, Witches and Riders can't.
 
 **Ice Witch slow** (`Config.Units.Slow`): -30% walk speed for 2 s. It never stacks or refreshes, and a unit is immune for 3 s after a slow ends. Under constant fire a unit is slowed at most 40% of the time. `MaxAmount` (50%) caps it if someone raises `Amount`.
 
@@ -429,6 +467,27 @@ Each item is **built** on its glowing button (Lv1), then **upgraded** on the sam
 - **Pacing** (greedy test player who puts everything into the tycoon, no units): tier 2 at 0:50, tier 3 at 2:20, Krampus Cave at 2:40, Vault at 3:35, tier 4 at 7:30. Income is ~3,000 🍬/min at 1:00, ~9,300/min at 4:00 and ~12,000/min at 10:00. Maxing all 20 items takes longer than one round. Real players also spend on units, so they're slower.
 - **Rebirth** (needs the Vault) resets all 20 items, their levels, the house decorations and cash, and keeps +10% income forever.
 
+### Plaza events, final minute and callouts
+All in `Config.PlazaEvents`, `Config.Bosses`, `Config.FinalMinute` and `Config.Callouts`.
+
+| Event | What happens |
+|---|---|
+| **Frost Giant** (boss) | A 30-part ice giant (3,400 HP, scaled by player count) stomps into the plaza and attacks everyone. While he's alive he counts as a huge army for capture (`CaptureWeight`). Whoever deals the most damage gets 600 🍬, points and the "GIANT SLAYER!" callout. He leaves after 75 s if nobody kills him. |
+| **Present Rain** | Gifts fall all over the plaza for a few seconds. Walk into one for cash. |
+| **Blizzard** | Thick snow and fog, and all units walk slower for a while. |
+
+- The first event comes at **2:00**, then one every **95–135 s** (weighted random, never the same twice in a row), and none in the last 45 s.
+- **Final minute:** plaza points ×2, a red-gold sky, faster music, a "FINAL MINUTE!" callout and a pulsing badge under the timer.
+- **Callouts:** MERRY CAPTURE!, STAR STOLEN!, DOUBLE / TRIPLE / ELF RUSH kill streaks, FROST GIANT!, GIANT SLAYER!, FINAL MINUTE!. At most 3 wait in the queue, so the screen never lags behind the fight.
+- The TestHarness checks an event is worth at most ~1.5 minutes of income, so events are exciting but don't flood the economy.
+
+### Achievements and cosmetics
+- **25 achievements** (`Config.Achievements`): wins, captures, kills, streaks, giants slain, workshop level, rebirths, gifts caught, MVPs and more. Unlocking one shows a toast on the right ("🏅 Achievement unlocked!") with XP and Snowflakes, and awards the Roblox badge if `BadgeId` is set. Players who already meet a goal get it on their next join. Shop → **Achievements** shows all 25 with progress.
+- **Unit skins:** Royal Guard Nutcracker (5 wins), Candy Stripe Elves (Level 8), Frostbound Brutes (slay a Frost Giant), Aurora Ice Witch (Robux).
+- **Plot themes** recolour your house and plot: Candy Workshop (Level 5), Gingerbread Workshop (3 wins), Frost Palace (Robux). ![Plot themes](docs/screenshots/preview-themes.jpg)
+- **Capture effects** burst over the plaza when you capture it: Candy Burst (Level 6), Frost Nova (10 wins achievement), Golden Stars (Robux).
+- **Results screen** awards: 👑 MVP, ⚔ Most Kills, ⭐ Most Plaza Time, plus your own kills, captures and plaza seconds.
+
 ### Tuning tips
 - **Rounds feel slow to start?** Raise `StartingCash` (150 → 250) or `BaseIncome` (2 → 4).
   The first minute is the most important to get fun.
@@ -464,7 +523,7 @@ Each item is **built** on its glowing button (Lv1), then **upgraded** on the sam
 
 ## Offline checks (no Studio needed)
 
-`tools/check.sh` runs six checks:
+`tools/check.sh` runs all of these:
 
 | Check | Tool |
 |---|---|
@@ -472,10 +531,13 @@ Each item is **built** on its glowing button (Lv1), then **upgraded** on the sam
 | Roblox-aware type check | `luau-lsp analyze` + `globalTypes.d.luau` + Rojo sourcemap |
 | Lint | `selene` (std `roblox_sww.yml`) |
 | TestHarness | the `luau` runtime |
+| Every `Config.Sounds` slot has a valid shape and category; lists empty slots | `tools/check_sounds.py` |
+| Every RemoteEvent / RemoteFunction has exactly one RemoteGuard handler, a rate limit and argument checks; no raw `OnServerEvent` | `tools/audit_remotes.py` |
 | Run the real MapBuilder, report part / light counts; build all 20 items × 3 levels and check budgets and overlaps | `tools/run_sim.py map` |
 | Real TycoonManager end to end: unlock order, cash, cooldown, upgrades, maxed items, rebirth reset | `tools/run_sim.py tycoon` |
 | 150-unit AI benchmark | `tools/run_sim.py ai` |
 | Solo first-fight simulation | `tools/run_sim.py solo` |
+| All 7 units against each other (equal cash and equal slots) + Frost Giant fights | `tools/run_sim.py balance` |
 
 The map check also covers trees: part budgets (≤ 40 per giant tree, ≤ ~120 for the CenterTree), and that no tree touches the plaza, a plot, a buy button, a gate or a path, and no two trees overlap. `tools/run_sim.py export` / `trees` dump parts for the preview renders in `tools/render_preview/`.
 
@@ -484,13 +546,15 @@ Install the tools with `rokit install` (rojo, selene, stylua, luau-lsp), plus `l
 ### Performance (measured by `tools/run_sim.py`)
 | What | Number |
 |---|---|
-| Map at round start | **7,659 parts**, **184 PointLights**. Tycoon items and buttons are built on demand, so nothing is pre-built in ServerStorage any more (it used to be 9,010 parts, ~1,200 of them stored machines). |
+| Map at round start | **8,270 parts**, **196 PointLights**, 26 particle emitters. Budget (`Config.Map.Budget`, asserted by the map check): 9,000 / 215 / 40. Tycoon items and buttons are built on demand, so nothing is pre-built in ServerStorage. |
 | House (Workshop Level decor) | +52 hidden parts per plot (shown as the level rises) |
 | One tycoon item | 16–24 parts at Lv3 (budget 30), no PointLights. Bulbs and stars are Neon; small details are tagged `Detail` and hidden on Low. |
 | A fully maxed plot | +371 item parts. Worst case, all 8 plots maxed: ~10,600 parts. |
 | Trees | 1,704 parts, 21 PointLights |
-| Units | Nutcracker 42 parts, Ice Witch 28 (budget 45). Elf 22, Brute 21, Archer 23, Rider 29, Krampus 46. |
-| UnitAI, 150 units / 8 teams, all 7 types | avg **1.0 ms**, worst 4.7 ms per 10 Hz tick (plain luau CLI) |
+| Units | Every model ≤ `Units.MaxPartsPerUnit` (46): Krampus 46, Nutcracker 42, Rider 29, Witch 28, Archer 23, Elf 22, Brute 21. 150 units ≤ ~6,900 parts worst case. |
+| Frost Giant | 30 parts, one at a time, outside `GlobalCap` |
+| UnitAI, 150 units / 8 teams, all 7 types | avg **~0.9 ms**, worst ~5 ms per 10 Hz tick (plain luau CLI) |
+| Effects | Death presents capped at 36 live, callout confetti 24 (8 on Low), cash fly-ups 1 GUI. Low graphics turns off tilt, hit-stop FOV punch, details and most particles. |
 
 ## Debug mode
 
@@ -500,6 +564,8 @@ Set `Config.Debug.Enabled = true`. It's Studio-only by default, so it's safe if 
 - instant unit spawns;
 - an FPS / units / round / controller overlay.
 
-Chat commands (Studio, or you as the game owner): `/cash [n]`, `/spawn elf 10`, `/endround`, `/skipintermission`, `/overlay`, `/help`.
+Chat commands (Studio, or you as the game owner): `/cash [n]`, `/spawn elf 10`, `/event giant|rain|blizzard` (start a plaza event now), `/final` (jump to the final minute), `/sounds` (print empty sound slots), `/endround`, `/skipintermission`, `/overlay`, `/help`.
+
+Set `Config.Intro.ShowMenu = false` to skip the main menu while testing, or `Config.Intro.Flyover = false` to skip the intro flight.
 
 See **STUDIO_TEST_STEPS.md** for the 15-minute test plan and **BUGS_FIXED.md** for everything fixed so far.

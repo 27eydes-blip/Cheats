@@ -484,6 +484,19 @@ for _, plot in ipairs(map.Plots:GetChildren()) do
             if show then d.Transparency = show end
         end
     end
+    -- Plots 2-4 wear the plot-theme cosmetics (same mapping as PlotManager:PaintTheme).
+    local themeId = ({ [2] = "CandyPlot", [3] = "GingerbreadPlot", [4] = "FrostPlot" })[index]
+    local theme = themeId and Config_.PlotThemes[themeId]
+    if theme then
+        local keys = { Walls = "Walls", RoofWood = "Roof", CandyTrim = "Trim", Base = "Floor" }
+        for _, d in ipairs(plot:GetDescendants()) do
+            local key = d:IsA("BasePart") and keys[d.Name]
+            if key then
+                d.Color = theme[key]
+                if key == "Walls" then d.Material = theme.Material end
+            end
+        end
+    end
 end
 ''' + "__DUMP__"
 
@@ -548,8 +561,8 @@ local UnitFactory = req({ Name = "UnitFactory" })
 local GY = Config_.Map.GroundY
 local map = Instance.new("Folder")
 local ground = Instance.new("Part")
-ground.Size = Vector3.new(120, 2, 60)
-ground.CFrame = CFrame.new(28, GY - 1, 0)
+ground.Size = Vector3.new(200, 2, 80)
+ground.CFrame = CFrame.new(50, GY - 1, 0)
 ground.Color = Color3.fromRGB(236, 243, 255)
 ground.Material = Enum.Material.Snow
 ground.Parent = map
@@ -557,11 +570,15 @@ local builds = {}
 for _, entry in ipairs(Config_.GetUnitList()) do table.insert(builds, { entry.Id }) end
 table.insert(builds, { "NutcrackerSoldier", "RoyalGuard" })
 table.insert(builds, { "Krampus", "Frost" })
+table.insert(builds, { "NaughtyElf", "Candy" })
+table.insert(builds, { "IceWitch", "Aurora" })
+table.insert(builds, { "SnowmanBrute", "Frostbound" })
+table.insert(builds, { "FrostGiant", nil })
 local x = 0
 for i, b in ipairs(builds) do
     local model = UnitFactory.Build(b[1], Config_.PlotColors[(i - 1) % 8 + 1], b[2])
     local height = UnitFactory.RootHeight(model)
-    local width = (b[1] == "Krampus" or b[1] == "SnowmanBrute" or b[1] == "ReindeerRider") and 8 or 6
+    local width = (b[1] == "FrostGiant" and 16) or ((b[1] == "Krampus" or b[1] == "SnowmanBrute" or b[1] == "ReindeerRider") and 8) or 6
     x += width / 2
     model:PivotTo(CFrame.new(x, GY + height, 0) * CFrame.Angles(0, math.pi, 0)) -- face the camera (+Z)
     x += width / 2
