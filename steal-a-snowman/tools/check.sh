@@ -33,10 +33,10 @@ python3 tools/run_logic_tests.py "$LUAU" --econ || fail=1
 python3 tools/check_sounds.py || fail=1
 
 echo "== 5/6 remote audit"
-if [ -f tools/audit_remotes.py ]; then python3 tools/audit_remotes.py || fail=1; else echo "(server not built yet)"; fi
+python3 tools/audit_remotes.py || fail=1
 
-echo "== 6/6 server sims on the Roblox mock (map, rules, exploits, data)"
-for mode in map rules steal data; do
+echo "== 6/6 the real server on the Roblox mock (map, rules, steal exploits, save data, social)"
+for mode in map rules steal data social; do
 	if [ -f "tools/sims/$mode.luau" ]; then
 		python3 tools/run_sim.py "$mode" "$LUAU" 2>&1 | grep -v "^WARN:.*\(not found; using a fallback\|could not be loaded\)" ; [ "${PIPESTATUS[0]}" -eq 0 ] || fail=1
 	fi

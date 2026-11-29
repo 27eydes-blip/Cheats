@@ -6,6 +6,7 @@ standalone `luau` runtime with a Roblox mock, then run a test script on it.
     python3 tools/run_sim.py rules  [luau]   # belt, cash, slots, upgrades, lock, nursery, night, secrets
     python3 tools/run_sim.py steal  [luau]   # steals end to end + every exploit case
     python3 tools/run_sim.py data   [luau]   # DataStore retries, session lock, offline payout
+    python3 tools/run_sim.py social [luau]   # passes, receipts, friends, revenge, leaderboard, debug
     python3 tools/run_sim.py export [luau]   # parts dump for tools/render_preview (map)
     python3 tools/run_sim.py creatures [luau]# parts dump for tools/render_preview (creature line-up)
 
@@ -96,7 +97,7 @@ def main() -> int:
     luau = sys.argv[2] if len(sys.argv) > 2 else "luau"
     script = TOOLS / "sims" / f"{mode}.luau"
     if not script.exists():
-        print("usage: run_sim.py map|rules|steal|data|export|creatures [luau]")
+        print("usage: run_sim.py map|rules|steal|data|social|export|creatures [luau]")
         return 2
     code = bundle(script.read_text(encoding="utf-8"))
     with tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf-8") as f:

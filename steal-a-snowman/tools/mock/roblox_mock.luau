@@ -292,8 +292,12 @@ Random = {
 }
 
 -- Enum.Material.Snow -> "Enum.Material.Snow"
+local enumCache = {}
 local function enumProxy(path)
-	return setmetatable({ __path = path }, {
+	if enumCache[path] then
+		return enumCache[path]
+	end
+	local proxy = setmetatable({ __path = path }, {
 		__index = function(_, key)
 			return enumProxy(path .. "." .. key)
 		end,
@@ -301,6 +305,8 @@ local function enumProxy(path)
 			return path
 		end,
 	})
+	enumCache[path] = proxy
+	return proxy
 end
 Enum = enumProxy("Enum")
 
@@ -640,6 +646,17 @@ function Inst:GetPlayers()
 	end
 	return out
 end
+function Inst:GetPlayerByUserId(userId)
+	for _, c in ipairs(self.__children) do
+		if c.__props.ClassName == "Player" and c.__props.UserId == userId then
+			return c
+		end
+	end
+	return nil
+end
+function Inst:GetNameFromUserIdAsync(userId)
+	return "User" .. tostring(userId)
+end
 function Inst:GetServerTimeNow()
 	return FAKE_EPOCH + FAKE_NOW
 end
@@ -785,7 +802,7 @@ game = {
 	JobId = "mock-job-1",
 	PlaceId = 1,
 	CreatorId = 1,
-	CreatorType = "Enum.CreatorType.User",
+	CreatorType = Enum.CreatorType.User,
 	GetService = function(_, name)
 		if name == "CollectionService" then
 			return collection
@@ -808,8 +825,13 @@ local marketplace = service("MarketplaceService")
 marketplace.__props.UserOwnsGamePassAsync = function(_, userId, passId)
 	return MockPasses[userId .. ":" .. passId] == true
 end
-marketplace.__props.PromptGamePassPurchase = function() end
-marketplace.__props.PromptProductPurchase = function() end
+MockPrompts = {} -- { Kind, Player, Id }
+marketplace.__props.PromptGamePassPurchase = function(_, player, id)
+	table.insert(MockPrompts, { Kind = "Pass", Player = player, Id = id })
+end
+marketplace.__props.PromptProductPurchase = function(_, player, id)
+	table.insert(MockPrompts, { Kind = "Product", Player = player, Id = id })
+end
 
 --------------------------------------------------------------------------
 -- Scheduler: task.spawn runs a coroutine now; task.wait inside one sleeps
