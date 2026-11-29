@@ -15,7 +15,7 @@ const TOUCHED = ['root', 'spine02', 'spine03', 'neck01', 'head', 'clavicle.L', '
 export const LAYER_FOR = {
   sweep: 'sweep', carry: 'carry', mend: 'mend', fish: 'fish', haul: 'haul', hammer: 'hammer', repair: 'hammer',
   crossed: 'crossed', lean: 'lean', watch: 'lean', nod: 'nod', laugh: 'laugh', cook: 'stir', stir: 'stir', give: 'give',
-  sit: 'sitHands', sitTalk: null, laundry: 'mend', ears: 'ears', listen: 'nod',
+  sit: 'sitHands', sitTalk: null, laundry: 'mend', ears: 'ears', listen: 'nod', handsUp: 'handsUp',
 };
 export const SITS = new Set(['sit', 'fish', 'mend', 'sitTalk']);
 
@@ -129,6 +129,16 @@ export class Gestures {
           arms(-1, V(-0.1, -0.45, 0.88), V(0, 0.05, 1), w); break;
         case 'sitHands':  // seated at rest: forearms on the thighs
           arms(1, V(0.12, -0.8, 0.55), V(-0.15, -0.5, 0.85), w * 0.8); arms(-1, V(-0.12, -0.8, 0.55), V(0.15, -0.5, 0.85), w * 0.8); break;
+        case 'handsUp': { // surrender at weapon-point: both arms up and a little out, palms forward, shoulders and head
+          // drawn in. It blends in/out like every layer (~0.35 s); the legs come from the standing idle clip (the
+          // NPC switches to it while surrendering), so they stay relaxed, not locked straight and wide.
+          const tremble = Math.sin(t * 9) * 0.015;
+          arms(1, V(0.62, 0.62, 0.22), V(0.18, 0.97, 0.12 + tremble), w); arms(-1, V(-0.62, 0.62, 0.22), V(-0.18, 0.97, 0.12 - tremble), w);
+          if (b.spine03) b.spine03.rotateX(0.06 * w);
+          if (b.neck01) b.neck01.rotateX(0.08 * w);
+          if (b.head) b.head.rotateX(0.1 * w);
+          break;
+        }
         case 'ears':      // a bang close by: hands up over the ears, head ducked
           arms(1, V(0.75, 0.45, 0.2), V(-0.35, 0.9, -0.1), w); arms(-1, V(-0.75, 0.45, 0.2), V(0.35, 0.9, -0.1), w);
           if (b.head) b.head.rotateX(0.15 * w); break;

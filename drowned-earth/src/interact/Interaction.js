@@ -436,19 +436,28 @@ export class Interaction {
     const now = performance.now() / 1000;
     // the brave and the angry don't always put their hands up
     if (t.courage > 0.85 && t.temper > 0.6) { c.ui.subtitle(`${npc.def.name}: You'll have to use it.`, 2.5, 'speech'); this.npcAttacks(npc, 1); return 'resist'; }
-    npc.surrender = now + 25; this.surrendered = npc; npc.forcedLayer = 'ears';
-    setTimeout(() => { if (!(npc.surrender > performance.now() / 1000)) npc.forcedLayer = null; }, 25500);
+    // hands up, and they stay where they stand (their routine resumes when it's over)
+    npc.surrender = now + 25; this.surrendered = npc; npc.forcedLayer = 'handsUp';
+    if (!npc._preSurrender) npc._preSurrender = { override: npc.override };
+    npc.override = { from: 0, to: 24, do: 'idle', pos: [npc.local.x, npc.local.z] }; npc.task = null;
+    setTimeout(() => { if (!(npc.surrender > performance.now() / 1000)) this.endSurrender(npc); }, 25500);
     c.ui.subtitle(`${npc.def.name}: ${pick(['Alright! Alright. Don\'t.', 'Easy — easy. Take what you want.', 'Please. I\'ve got nothing worth this.'])}`, 3, 'speech');
     const seen = this.crime.witnesses(c.player.position, { exclude: npc }).filter((w) => !w.friend); if (seen.length) { this.crime.eye(); c.heat?.add(10, 'Seen threatening someone'); }
     a?.memory.push({ day: c.time.day, type: 'held at weapon-point by you' }); if (a) a.attitude -= 3;
     return 'surrender';
+  }
+  // hands down, routine back (the pose blends out)
+  endSurrender(npc) {
+    if (npc.forcedLayer === 'handsUp') npc.forcedLayer = null;
+    if (npc._preSurrender && !npc.dead) { npc.override = npc._preSurrender.override || null; npc.task = null; }
+    npc._preSurrender = null;
   }
   // the shopkeeper or bartender with their hands up: comply, resist, the alarm, or the thing under the counter
   rob(npc, forced = null) {
     const c = this.ctx, a = c.society?.agents.get(npc.def.id), t = a?.traits || { courage: 0.5, temper: 0.5, caution: 0.5 };
     const isShop = !!npc.def.shop || this.isBartender(npc);
     const roll = forced || (isShop && t.courage > 0.6 && t.temper > 0.55 && Math.random() < 0.35 ? 'hidden' : isShop && t.caution > 0.6 && Math.random() < 0.5 ? 'alarm' : 'comply');
-    npc.surrender = 0; npc.forcedLayer = null; this.surrendered = null;
+    npc.surrender = 0; this.endSurrender(npc); this.surrendered = null;
     if (roll === 'hidden') { c.ui.subtitle(`${npc.def.name} comes up from under the counter with a flare pistol.`, 3, 'speech'); c.injury?.hit?.(28, { source: npc.def.id }); c.events.emit('shake', 0.8); this.npcAttacks(npc, 1); c.heat?.add(10, 'Armed robbery'); return roll; }
     let loot;
     if (isShop) { const shop = c.data.trade.shops?.[npc.def.shop]; loot = { scrap: 15 + Math.floor(Math.random() * 25) }; const goods = Object.keys(shop?.sells || {}); for (let i = 0; i < 2 && goods.length; i++) { const g = pick(goods); loot[g] = (loot[g] || 0) + 1; } }

@@ -155,7 +155,9 @@ export class NPC {
     // Only someone standing about near their own spot steps back from you. Someone on their way somewhere just goes
     // (the crowd keeps a body's width between you, and the stuck handling walks them round), and someone at their
     // seat / stall / work spot holds it (the crowd nudges you off them instead).
-    if (playerNear && playerLocal && !atSpot && goalD < 0.6) {
+    // (and someone with their hands up at weapon-point stays exactly where they are: no stepping back)
+    const handsUp = this.forcedLayer === 'handsUp';
+    if (playerNear && playerLocal && !atSpot && !handsUp && goalD < 0.6) {
       const dx = this.local.x - playerLocal.x, dz = this.local.z - playerLocal.z;
       const d = Math.hypot(dx, dz);
       const keep = this.def.respect ? 1.1 : this.ctx.standing.shown === 7 ? 2.4 : 1.5;
@@ -248,7 +250,9 @@ export class NPC {
       const speaking = this.chatTalk && now >= this.chatTalk[0] && now < this.chatTalk[1];
       const carrying = moving && !this.fleeing && /dock|runner|scavenger/.test(this.def.role || '');
       const act = moving ? (this.fleeing ? 'run' : carrying ? 'carry' : 'walk') : this.talkT > 0 || speaking ? (sitting ? 'sitTalk' : 'talk') : work;
-      if (this.rig.doing) this.rig.doing(act, moving, moving ? null : this.forcedLayer || m?.layer || null);
+      // hands up: stand still on the plain idle (whatever they were doing) so the legs relax under the raised arms
+      const act2 = !moving && this.forcedLayer === 'handsUp' ? 'idle' : act;
+      if (this.rig.doing) this.rig.doing(act2, moving, moving ? null : this.forcedLayer || m?.layer || null);
       else this.rig.play(act);
       // distant people animate at a lower rate (cheap crowd)
       const d2 = this.worldPos(_w).distanceToSquared(p);
