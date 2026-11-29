@@ -231,7 +231,7 @@ export class NPC {
     if (this.wantsHuman && !this.rig) {
       const d2 = this.worldPos(_w).distanceToSquared(this.ctx.player.position);
       const frame = this.ctx.game.frame;
-      if (d2 < 75 * 75 && NPC.lastBuild !== frame) { NPC.lastBuild = frame; this.buildHuman(this.ctx, this.def); }
+      if (d2 < 75 * 75 && NPC.lastBuild !== frame && this.ctx.humanBuildFrame !== frame) { NPC.lastBuild = frame; this.ctx.humanBuildFrame = frame; this.buildHuman(this.ctx, this.def); }
       else return;
     }
     // far away: free the whole human (geometry, skinning, textures stay cached in the kit) instead of keeping a

@@ -63,6 +63,12 @@ export class HollowForce {
   // ---------------------------------------------------------------- per frame / slow tick
   update(dt) {
     const c = this.ctx; if (c.mode !== 'play') return;
+    // squad members arrive one a frame, never on a frame a townsperson is being built either (shared budget)
+    if (this.pending?.length && c.humanBuildFrame !== c.game.frame) {
+      const p = this.pending.shift(); c.humanBuildFrame = c.game.frame;
+      const u = this.makeUnit(p.rk, p.spawn, p.leader, p.night, p.i); this.units.push(u);
+      if (p.announce) this.say(u, 'squadOut');
+    }
     for (const u of this.units) this.animate(u, dt);
     this.acc += dt; if (this.acc < 0.4) return; const T = this.acc; this.acc = 0;
     this.tickReports(T);
@@ -110,7 +116,7 @@ export class HollowForce {
   deploy(stars, backup = false) {
     const c = this.ctx, ranks = this.d.squad[String(Math.min(5, Math.max(3, stars)))] || ['sergeant', 'deckhand'];
     const centre = (this.lastSeen || c.player.position).clone();
-    const room = this.cap - this.units.filter((u) => u.alive).length;
+    const room = this.cap - this.units.filter((u) => u.alive).length - (this.pending?.length || 0);
     const list = (backup ? ranks.slice(1, 3) : ranks).slice(0, room);
     const night = (c.time.out?.night ?? 0) > 0.5;
     list.forEach((rk, i) => {
@@ -118,9 +124,10 @@ export class HollowForce {
       let spawn = null;
       for (let k = 0; k < 14 && !spawn; k++) { const a = Math.random() * 6.28, r = 25 + Math.random() * 10; const x = centre.x + Math.cos(a) * r, z = centre.z + Math.sin(a) * r; const g = c.collision.groundAt(x, z, centre.y + 6); if (Number.isFinite(g) && g > -2) spawn = new THREE.Vector3(x, g, z); }
       if (!spawn) spawn = centre.clone().add(new THREE.Vector3(20, 0, 0));
-      this.units.push(this.makeUnit(rk, spawn, i === 0 && !backup, night, i));
+      // built one per frame in update() (a full person is tens of ms: a whole squad at once froze the frame)
+      (this.pending ||= []).push({ rk, spawn, leader: i === 0 && !backup, night, i, announce: i === 0 && !backup });
     });
-    if (!backup) { const l = this.units.find((u) => u.leader && u.alive); if (l) this.say(l, 'squadOut'); if (stars >= 5) c.ui.subtitle('Loudspeaker: A Marshal has been assigned. Surrender is still an option. It will not be later.', 4, 'radio'); }
+    if (!backup) { if (stars >= 5) c.ui.subtitle('Loudspeaker: A Marshal has been assigned. Surrender is still an option. It will not be later.', 4, 'radio'); }
     c.events.emit('hollows:squad', { n: list.length, stars, backup });
   }
   makeUnit(rk, pos, leader, night, i) {
@@ -183,7 +190,9 @@ export class HollowForce {
     const p = c.ix?.crime?.caught(c.ix.crime.state.bounty > 0 ? 'murder' : 'arrest');
     if (p?.then) p.then(done); else done();
   }
-  disband() { for (const u of this.units) u.root?.removeFromParent(); this.units = []; this.state.backup = 0; this.lastSeen = null; this.contact = false; }
+  // build every waiting squad member now (tests; and the arrest/stand-down paths that need the whole squad)
+  flush() { while (this.pending?.length) { const p = this.pending.shift(); const u = this.makeUnit(p.rk, p.spawn, p.leader, p.night, p.i); this.units.push(u); if (p.announce) this.say(u, 'squadOut'); } }
+  disband() { for (const u of this.units) u.root?.removeFromParent(); this.units = []; this.pending = []; this.state.backup = 0; this.lastSeen = null; this.contact = false; }
   hittable() { return this.units.filter((u) => u.alive).map((u) => ({ pos: u.pos, alive: true, hit: (d) => this.hurt(u, d) })); }
   say(u, kind) { const t = this.line(kind); this.ctx.ui.subtitle(`${u.rank.name}: ${t}`, 3, 'radio'); this.ctx.audio?.speak?.(u.pos, 1.3, 1, u.rank.pitch); }
   tip(pos) { this.lastSeen = pos.clone(); if (this.ctx.hollows) { this.ctx.hollows.lastKnown.copy(pos); } }

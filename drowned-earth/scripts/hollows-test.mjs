@@ -26,7 +26,7 @@ const results = await page.evaluate(async () => {
   // 2. a squad at 4 stars on foot: leader, last-seen not current position, spread
   await new Promise((r) => setTimeout(r, 0));
   c.player.teleport(at(mk, 0, 0)); await tick(3);
-  c.heat.value = 70; H.disband(); H.lastSeen = at(mk, 4, 3); H.tickSquads(0.4);
+  c.heat.value = 70; H.disband(); H.lastSeen = at(mk, 4, 3); H.tickSquads(0.4); H.flush();
   const units = H.units.filter((u) => u.alive);
   const leader = units.find((u) => u.leader);
   // hide the player away from them so nobody sees them; the goals should ring the last-seen point
@@ -35,7 +35,7 @@ const results = await page.evaluate(async () => {
   const spread = new Set(units.map((u) => Math.round(Math.atan2(u.goal.z - ls.z, u.goal.x - ls.x) * 2))).size;
   out.squad = { pass: units.length >= 3 && !!leader && goals.every((d) => d < 12) && spread >= 2, detail: `${units.length} units (${units.map((u) => u.rk).join(', ')}), leader ${leader?.rk}; goals ${goals.map((d) => d.toFixed(1)).join('/')} m from the last-seen point, ${spread} directions` };
   // 3. backup when one goes down (once)
-  const n0 = H.units.filter((u) => u.alive).length; H.hurt(units[units.length - 1], 999); H.tickSquads(0.4); const n1 = H.units.filter((u) => u.alive).length; H.hurt(H.units.find((u) => u.alive && !u.leader) || units[0], 999); H.tickSquads(0.4);
+  const n0 = H.units.filter((u) => u.alive).length; H.hurt(units[units.length - 1], 999); H.tickSquads(0.4); H.flush(); const n1 = H.units.filter((u) => u.alive).length; H.hurt(H.units.find((u) => u.alive && !u.leader) || units[0], 999); H.tickSquads(0.4); H.flush();
   out.backup = { pass: H.state.backup === 1 && n1 >= n0 - 1, detail: `${n0} → one down → ${n1} alive after backup; backups called ${H.state.backup} (cap ${H.d.caps.backup})` };
   // 4. arrest: hands on you
   c.input.held.crouch = false; c.time.hour = 12; await tick(40);
@@ -44,7 +44,7 @@ const results = await page.evaluate(async () => {
   out.arrest = { pass: !!caught && H.units.length === 0, detail: `arrest → caught(${caught}); squad stands down ${H.units.length === 0}` };
   c.ix.crime.caught = orig;
   // 5. the Laptop cap
-  c.settings.quality = 'laptop'; c.heat.value = 90; H.disband(); H.deploy(5); H.deploy(5, true); const capped = H.units.length; c.settings.quality = 'low'; H.disband();
+  c.settings.quality = 'laptop'; c.heat.value = 90; H.disband(); H.deploy(5); H.flush(); H.deploy(5, true); H.flush(); const capped = H.units.length; c.settings.quality = 'low'; H.disband();
   out.cap = { pass: capped <= 4, detail: `${capped} units at 5 stars on Laptop (cap ${H.d.caps.unitsLaptop})` };
   // 6. informants: report after a delay unless paid off
   c.heat.value = 0; H.state.reports = [];
@@ -70,7 +70,7 @@ const results = await page.evaluate(async () => {
   const npcs = ['brann', 'merrow', 'dace'].map((id) => !!com.npcs.find((n) => n.def.id === id) && !!c.society.agents.get(id));
   out.living = { pass: npcs.every(Boolean), detail: `Brann/Merrow/Dace on the dock with Living-NPC lives: ${npcs.join('/')}` };
   // 9. cost of the team tick
-  c.heat.value = 70; c.player.teleport(at(mk, 0, 0)); H.deploy(4); const t0 = performance.now(); for (let i = 0; i < 200; i++) H.tickSquads(0.4); const ms = (performance.now() - t0) / 200; H.disband();
+  c.heat.value = 70; c.player.teleport(at(mk, 0, 0)); H.deploy(4); H.flush(); const t0 = performance.now(); for (let i = 0; i < 200; i++) H.tickSquads(0.4); const ms = (performance.now() - t0) / 200; H.disband();
   out.cost = { pass: ms < 3, detail: `${ms.toFixed(2)} ms per squad tick (every 0.4 s)` };
   return out;
 });

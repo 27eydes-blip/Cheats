@@ -34,7 +34,7 @@ const results = await page.evaluate(async () => {
   out.mix = { pass: Math.abs(A.busFx.gain.value - 0.3) < 1e-6 && Math.abs(A.busAmb.gain.value - 0.4) < 1e-6 && Math.abs(A.busVoice.gain.value - 0.5) < 1e-6, detail: `fx ${A.busFx.gain.value.toFixed(2)}, ambience ${A.busAmb.gain.value.toFixed(2)}, voices ${A.busVoice.gain.value.toFixed(2)}` };
   // a shot near a Hollow squad: they come to where it was
   const H = c.hollowForce; c.player.teleport(new V(318, 1, 250)); await tick(3);
-  c.heat.value = 70; H.disband(); H.deploy(4); H.lastSeen = null;
+  c.heat.value = 70; H.disband(); H.deploy(4); H.flush(); H.lastSeen = null;
   for (const u of H.units) u.pos.copy(c.player.position).add(new V(20, 0, 0));
   c.weather.cur.rain = 0; c.weather.cur.wind = 0;
   c.events.emit('weapon:fire', { id: 'bolt_rifle', noise: 90 });
