@@ -191,8 +191,8 @@ local Config = Config_
 local UnitAI = req({ Name = "UnitAI" })
 UnitAI.SetPlaza(Vector3.new(0, 0, 0), Config.Map.PlazaRadius)
 local unitsFolder = Instance.new("Folder")
-local manager = { Units = {}, Effects = 0, Kills = 0 }
-function manager:QueueEffect() self.Effects += 1 end
+local manager = { Units = {}, Effects = 0, Kills = 0, Kinds = {} }
+function manager:QueueEffect(kind) self.Effects += 1; self.Kinds[kind] = (self.Kinds[kind] or 0) + 1 end
 function manager:Damage(target, amount, attacker)
     if not target.Alive then return end
     assert(amount == amount and amount >= 0, "bad damage " .. tostring(amount))
@@ -203,7 +203,11 @@ function manager:Kill(unit)
     if unit.Alive then unit.Alive = false; self.Kills += 1 end
 end
 
-local TYPES = { "NaughtyElf", "NaughtyElf", "NaughtyElf", "SnowmanBrute", "GingerbreadArcher", "ReindeerRider", "Krampus" }
+-- Every unit type is benchmarked (elves twice: they're the cheap swarm).
+local TYPES = { "NaughtyElf", "NaughtyElf", "SnowmanBrute", "NutcrackerSoldier", "GingerbreadArcher", "IceWitch", "ReindeerRider", "Krampus" }
+for id in pairs(Config.Units.Types) do
+    assert(table.find(TYPES, id), "AI benchmark is missing unit type " .. id)
+end
 local TEAMS = 8
 local id = 0
 local function spawn(team)
@@ -239,7 +243,7 @@ local function physics()
             local flat = Vector3.new(u.Goal.X - pos.X, 0, u.Goal.Z - pos.Z)
             local dist = flat.Magnitude
             if dist > 0.05 then
-                local step = math.min(dist, u.Stats.WalkSpeed * DT)
+                local step = math.min(dist, (u.Speed or u.Stats.WalkSpeed) * DT)
                 local nextPos = pos + flat.Unit * step
                 u.Root.CFrame = CFrame.lookAt(nextPos, nextPos + flat.Unit)
             end
@@ -274,9 +278,38 @@ print(string.format("[sim ai] enemy-pair checks/tick: %d (all-pairs would be %d,
     s.PairChecks / TICKS, startCount * startCount, (s.PairChecks / TICKS) / (startCount * startCount) * 100))
 print(string.format("[sim ai] MoveTo calls/tick: %.1f for %d units", s.MoveToCalls / TICKS, startCount))
 print(string.format("[sim ai] kills=%d  effects=%d  distinct units that reached the plaza=%d", manager.Kills, manager.Effects, reached))
+print(string.format("[sim ai] ice bolts=%d (slows applied on hit: %d)  nutcracker clacks=%d  darts=%d",
+    manager.Kinds.IceBolt or 0, manager.Kinds.IceHit or 0, manager.Kinds.Clack or 0, manager.Kinds.Dart or 0))
+assert((manager.Kinds.IceBolt or 0) > 0 and (manager.Kinds.Clack or 0) > 0, "new units never attacked")
 assert(manager.Kills > 0, "no unit ever died: combat is broken")
 assert(reached > 0, "no unit ever reached the plaza: marching is broken")
 print("[sim ai] OK")
+
+-- Unit models: every type (and skin) builds, with a part budget.
+local UnitFactory = req({ Name = "UnitFactory" })
+local line = {}
+local builds = {}
+for _, entry in ipairs(Config.GetUnitList()) do table.insert(builds, { entry.Id, nil }) end
+table.insert(builds, { "Krampus", "Frost" })
+table.insert(builds, { "NutcrackerSoldier", "RoyalGuard" })
+for _, b in ipairs(builds) do
+    local model = UnitFactory.Build(b[1], Color3.new(1, 0, 0), b[2])
+    local parts, joints = 0, {}
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("BasePart") then parts += 1 end
+        if d.ClassName == "Motor6D" then joints[d.Name] = d end
+    end
+    table.insert(line, b[1] .. (b[2] and ("/" .. b[2]) or "") .. "=" .. parts)
+    if b[1] == "NutcrackerSoldier" or b[1] == "IceWitch" then
+        assert(parts <= 45, b[1] .. " has " .. parts .. " parts (budget 45)")
+    end
+    if b[1] == "NutcrackerSoldier" then
+        for _, name in ipairs({ "LegL", "LegR", "ArmL", "ArmR", "Jaw" }) do
+            assert(joints[name], "Nutcracker is missing joint " .. name)
+        end
+    end
+end
+print("[sim ai] unit parts: " .. table.concat(line, "  "))
 '''
 
 
@@ -418,7 +451,7 @@ def main() -> int:
     if mode == "map":
         code = bundle(MAP_ENTRY, ["TreeBuilder", "MapBuilder"])
     elif mode == "ai":
-        code = bundle(AI_ENTRY, ["UnitAI"])
+        code = bundle(AI_ENTRY, ["UnitAI", "UnitFactory"])
     elif mode == "export":
         code = bundle(EXPORT_ENTRY, ["TreeBuilder", "MapBuilder"])
     elif mode == "trees":

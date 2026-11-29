@@ -154,6 +154,7 @@ local function runAll()
 		local used = {
 			"MusicCalm", "MusicBattle", "Wind", "Fireplace", "SleighBells", "PurchaseDing", "CashCollect", "CaptureChime",
 			"Error", "GiftPop", "Fireworks", "Victory", "Click", "Hover", "Whoosh", "QuestComplete", "Rebirth", "Tick",
+			"NutcrackerClack", "IceChime",
 		}
 		for _, key in ipairs(used) do
 			check(Config.Sounds[key] ~= nil, "Config.Sounds." .. key)
@@ -369,6 +370,84 @@ local function runAll()
 					or id == "GingerbreadArcher", "elves are top DPS-per-cash vs neutral targets (" .. id .. ")")
 			end
 		end
+	end)
+
+	test("Units: seven units in a clean unlock order", function()
+		local list = Config.GetUnitList()
+		eq(#list, 7, "seven unit types")
+		for i, entry in ipairs(list) do
+			eq(entry.Data.Order, i, entry.Id .. " has a unique Order")
+		end
+		local function unlockIndex(unitId: string): number
+			local requires = Config.Units.Types[unitId].Requires
+			if not requires then
+				return 0
+			end
+			for i, item in ipairs(Config.Tycoon.Items) do
+				if item.Id == requires then
+					return i
+				end
+			end
+			return math.huge
+		end
+		check(unlockIndex("NutcrackerSoldier") > unlockIndex("SnowmanBrute"), "Nutcracker unlocks after the Snowman Brute")
+		check(unlockIndex("IceWitch") > unlockIndex("GingerbreadArcher"), "Ice Witch unlocks after the Gingerbread Archer")
+		local skin = Config.GetCosmetic("RoyalGuardNutcracker")
+		check(skin ~= nil and skin.Slot == "UnitSkin" and Config.Units.Types[skin.UnitType] ~= nil, "Royal Guard skin targets a real unit")
+	end)
+
+	test("Units: Nutcracker and Ice Witch roles and counters", function()
+		local units = Config.Units.Types
+		local nut, witch = units.NutcrackerSoldier, units.IceWitch
+		check(nut.Health >= units.SnowmanBrute.Health, "Nutcracker is a high-health front-liner")
+		check(nut.WalkSpeed < units.NaughtyElf.WalkSpeed and nut.WalkSpeed > units.SnowmanBrute.WalkSpeed, "Nutcracker is medium-slow")
+		check(nut.Health / nut.Slots < units.Krampus.Health / units.Krampus.Slots, "Krampus still tankiest per slot")
+		for id, unit in pairs(units) do
+			if id ~= "IceWitch" then
+				check(witch.AttackRange > unit.AttackRange, "Ice Witch out-ranges " .. id)
+			end
+		end
+		check(witch.Health < units.GingerbreadArcher.Health, "Ice Witch is fragile")
+		check(witch.AttackCooldown > units.GingerbreadArcher.AttackCooldown, "Ice Witch attacks slowly")
+		-- Nutcracker beats Elves and Archers, loses to Krampus.
+		check(GameMath.CounterMultiplier("NutcrackerSoldier", "NaughtyElf") > 1, "Nutcracker counters elves")
+		check(GameMath.CounterMultiplier("NutcrackerSoldier", "GingerbreadArcher") > 1, "Nutcracker counters archers")
+		check(GameMath.CounterMultiplier("Krampus", "NutcrackerSoldier") > 1, "Krampus counters the Nutcracker")
+		check(GameMath.TimeToKill("NutcrackerSoldier", "NaughtyElf", 1) < GameMath.TimeToKill("NaughtyElf", "NutcrackerSoldier", 3), "one Nutcracker drops an elf faster than 3 elves drop it")
+		-- Ice Witch beats slow tanks, weak vs Riders and Elves that reach her.
+		check(GameMath.CounterMultiplier("IceWitch", "SnowmanBrute") > 1, "Witch counters Snowman Brutes")
+		check(GameMath.CounterMultiplier("IceWitch", "NutcrackerSoldier") > 1, "Witch counters Nutcrackers")
+		check(GameMath.CounterMultiplier("ReindeerRider", "IceWitch") > 1, "Riders counter Witches")
+		check(GameMath.CounterMultiplier("NaughtyElf", "IceWitch") > 1, "Elves counter Witches")
+		check(GameMath.Damage("ReindeerRider", "IceWitch", true) >= witch.Health, "a charging Rider one-shots a Witch")
+	end)
+
+	test("Units: Ice Witch slow never stacks or chain-freezes", function()
+		local slow = Config.Units.Slow
+		near(slow.Amount, 0.3, 0.0001, "30% slow")
+		eq(slow.Duration, 2, "2 second slow")
+		eq(slow.ImmuneAfter, 3, "3 seconds of immunity after it ends")
+		local applied, untilT, immune = GameMath.TrySlow(nil, nil, 10)
+		check(applied and untilT == 12 and immune == 15, "first hit slows until 12, immune until 15")
+		near(GameMath.SlowMultiplier(untilT, 11), 1 - slow.Amount, 0.0001, "slowed speed while active")
+		eq(GameMath.SlowMultiplier(untilT, 12), 1, "full speed when it ends")
+		local again, untilB = GameMath.TrySlow(untilT, immune, 11)
+		check(not again and untilB == 12, "a second hit neither stacks nor refreshes")
+		again = GameMath.TrySlow(untilT, immune, 13.5)
+		check(not again, "immune for 3 s after the slow ends")
+		again, untilB = GameMath.TrySlow(untilT, immune, 15)
+		check(again and untilB == 17, "can be slowed again after immunity")
+		-- Slowed time is capped at Duration / (Duration + ImmuneAfter) of any stretch.
+		local slowedTime, t, su, iu = 0, 0, nil, nil
+		while t < 60 do
+			_, su, iu = GameMath.TrySlow(su, iu, t) -- a witch hits every 0.1 s
+			if GameMath.SlowMultiplier(su, t) < 1 then
+				slowedTime += 0.1
+			end
+			t += 0.1
+		end
+		check(slowedTime <= 60 * slow.Duration / (slow.Duration + slow.ImmuneAfter) + 2.1, "constant fire slows at most ~40% of the time")
+		check(1 - GameMath.SlowMultiplier(math.huge, 0) <= slow.MaxAmount + 1e-9, "slow is capped by MaxAmount")
 	end)
 
 	-- KING OF THE HILL ----------------------------------------------------

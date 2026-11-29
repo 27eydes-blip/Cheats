@@ -382,7 +382,7 @@ function CharacterDecor:Apply(player: Player)
 
 	for _, slot in ipairs(Config.CosmeticSlots) do
 		local id = equipped[slot]
-		if id and id ~= "None" then
+		if id and id ~= "None" and slot ~= "UnitSkin" then -- unit skins dress units, not avatars
 			if slot == "Trail" then
 				addTrail(character, id)
 			else

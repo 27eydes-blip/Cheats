@@ -149,6 +149,13 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 	if unitType == "Krampus" and player:GetAttribute("Pass_FrostKrampus") then
 		skin = "Frost" -- cosmetic only: same stats
 	end
+	-- Unit skin cosmetic (e.g. the golden Royal Guard Nutcracker), same stats.
+	local data = S.DataManager:Get(player)
+	local skinId = data and data.Equipped and data.Equipped.UnitSkin
+	local skinCosmetic = skinId and skinId ~= "None" and Config.GetCosmetic(skinId)
+	if skinCosmetic and skinCosmetic.UnitType == unitType and skinCosmetic.Skin then
+		skin = skinCosmetic.Skin
+	end
 	local poolKey = unitType .. "|" .. (skin or "")
 	local model = takeFromPool(poolKey)
 	local fresh = model == nil
@@ -194,6 +201,7 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 		end
 	end
 	humanoid.WalkSpeed = stats.WalkSpeed * speedMultiplier()
+	model:SetAttribute("Skin", skin)
 
 	model.Parent = unitsFolder
 	pcall(function()
@@ -223,6 +231,8 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 		Charged = true,
 		InPlaza = false,
 		Fighting = false,
+		EnvSpeed = speedMultiplier(),
+		Speed = humanoid.WalkSpeed,
 	}
 	table.insert(self.Units, unit)
 	slotsUsed[player] = (slotsUsed[player] or 0) + unit.Slots
@@ -243,7 +253,6 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 	end
 	self:QueueEffect("Spawn", pos, plot.Color)
 
-	local data = S.DataManager:Get(player)
 	if data then
 		data.UnitsDeployed += 1
 	end
@@ -383,6 +392,8 @@ function UnitManager:SpawnNeutral()
 		Charged = false,
 		InPlaza = true, -- they guard the plaza
 		Fighting = false,
+		EnvSpeed = speedMultiplier() * 0.8,
+		Speed = humanoid.WalkSpeed,
 	}
 	if unit.Fill then
 		unit.Fill.Size = UDim2.fromScale(1, 1)
@@ -594,9 +605,12 @@ function UnitManager:Start()
 	-- Blizzard slows everyone down.
 	Remotes.GameState():GetAttributeChangedSignal("Blizzard"):Connect(function()
 		local multiplier = speedMultiplier()
+		local now = os.clock()
 		for _, unit in ipairs(self.Units) do
 			if unit.Alive then
-				unit.Humanoid.WalkSpeed = unit.Stats.WalkSpeed * multiplier
+				local neutral = unit.OwnerId == Config.Neutral.OwnerId
+				unit.EnvSpeed = neutral and multiplier * 0.8 or multiplier
+				UnitAI.ApplySpeed(unit, now) -- keeps an Ice Witch slow on top
 			end
 		end
 	end)

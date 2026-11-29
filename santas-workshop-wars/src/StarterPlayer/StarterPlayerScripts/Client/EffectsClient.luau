@@ -6,6 +6,8 @@
 	  * Presents that pop open with confetti and sparkles on purchases.
 	  * Hit sparks, snow puffs when units fall, sparkles when units spawn,
 	    candy-cane darts for Gingerbread Archers, Krampus slams.
+	  * Ice Witch bolts, ice-shard hits and chimes; Nutcracker jaw clacks
+	    and their stiff toy-soldier march (Motor6D.Transform, local only).
 	  * Santa's sleigh flying across the sky with a sparkle trail and bells.
 	  * Fireworks + a snowfall burst when the round winner is announced.
 	  * A glowing path of lights guiding new players to their workshop.
@@ -102,6 +104,15 @@ local PRESETS = {
 		e.Acceleration = Vector3.new(0, 4, 0)
 		e.LightEmission = 1
 		e.Drag = 1
+		e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
+	end,
+	Ice = function(e: ParticleEmitter)
+		e.Texture = Config.Textures.Sparkle
+		e.Lifetime = NumberRange.new(0.3, 0.6)
+		e.Speed = NumberRange.new(5, 10)
+		e.SpreadAngle = Vector2.new(180, 180)
+		e.LightEmission = 1
+		e.Drag = 3
 		e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
 	end,
 	Confetti = function(e: ParticleEmitter)
@@ -230,6 +241,184 @@ local function dart(from: Vector3, to: Vector3, travel: number)
 	task.delay(travel + 0.05, function()
 		p:Destroy()
 		tip:Destroy()
+	end)
+end
+
+--------------------------------------------------------------------------
+-- Ice Witch: bolt, ice-shard hit, chime
+--------------------------------------------------------------------------
+local ICE = Color3.fromRGB(150, 225, 255)
+local lastSound: { [string]: number } = {}
+
+-- Plays a short positional sound, at most once per `gap` seconds per key.
+local function soundAt(key: string, pos: Vector3, gap: number)
+	local now = os.clock()
+	if now - (lastSound[key] or 0) < gap or (pos - cameraPosition()).Magnitude > 120 then
+		return
+	end
+	lastSound[key] = now
+	local anchor = localPart({ Size = Vector3.new(0.2, 0.2, 0.2), CFrame = CFrame.new(pos), Transparency = 1 })
+	local sound = Util.MakeSound(key, anchor, { RollOffMaxDistance = 120 })
+	if sound then
+		sound:Play()
+	end
+	game:GetService("Debris"):AddItem(anchor, 2)
+end
+
+local function iceBolt(from: Vector3, to: Vector3, travel: number)
+	if not isNear(from) then
+		return
+	end
+	local direction = to - from
+	if direction.Magnitude < 0.5 then
+		return
+	end
+	local orb = localPart({
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(0.8, 0.8, 0.8),
+		CFrame = CFrame.new(from),
+		Color = ICE,
+		Material = Enum.Material.Neon,
+	})
+	local tail = localPart({
+		Size = Vector3.new(0.3, 0.3, 1.6),
+		CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, 0.8),
+		Color = Color3.fromRGB(225, 245, 255),
+		Material = Enum.Material.Neon,
+		Transparency = 0.3,
+	})
+	local info = TweenInfo.new(math.max(0.05, travel), Enum.EasingStyle.Linear)
+	TweenService:Create(orb, info, { CFrame = CFrame.new(to) }):Play()
+	TweenService:Create(tail, info, { CFrame = CFrame.lookAt(to, to + direction) * CFrame.new(0, 0, 0.8) }):Play()
+	task.delay(travel + 0.05, function()
+		orb:Destroy()
+		tail:Destroy()
+	end)
+end
+
+-- Ice shards burst out of the target (4 tiny parts on Medium/High).
+local function iceHit(pos: Vector3, slowed: boolean)
+	if not isNear(pos) then
+		return
+	end
+	local at = pos + Vector3.new(0, 2, 0)
+	burst("Ice", at, slowed and 14 or 6, ICE)
+	soundAt("IceChime", at, 0.15)
+	if Client.GraphicsSettings.Quality == "Low" or not slowed then
+		return
+	end
+	for k = 1, 4 do
+		local angle = k * math.pi / 2 + math.random() * 0.6
+		local shard = localPart({
+			Size = Vector3.new(0.25, 0.9, 0.25),
+			CFrame = CFrame.new(at) * CFrame.Angles(math.random() * 3, angle, 0.6),
+			Color = ICE,
+			Material = Enum.Material.Ice,
+			Transparency = 0.1,
+		})
+		local out = Vector3.new(math.cos(angle) * 2.2, 1.2 + math.random(), math.sin(angle) * 2.2)
+		TweenService:Create(shard, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = shard.CFrame + out,
+			Transparency = 1,
+		}):Play()
+		task.delay(0.5, function()
+			shard:Destroy()
+		end)
+	end
+end
+
+--------------------------------------------------------------------------
+-- Nutcracker: stiff toy-soldier march + jaw clack (Motor6D.Transform)
+--------------------------------------------------------------------------
+type Marcher = { Root: BasePart, Joints: { [string]: Motor6D }, Phase: number, Clack: number }
+local marchers: { [Model]: Marcher } = {}
+local MARCH_DISTANCE = { Low = 50, Medium = 100, High = 140 }
+
+local function addMarcher(model: Instance)
+	if not model:IsA("Model") or model:GetAttribute("Anim") ~= "Nutcracker" or marchers[model] then
+		return
+	end
+	local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return
+	end
+	local joints = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("Motor6D") then
+			joints[d.Name] = d
+		end
+	end
+	marchers[model] = { Root = root, Joints = joints, Phase = math.random() * math.pi * 2, Clack = -1 }
+end
+
+local function clack(model: any)
+	if typeof(model) ~= "Instance" or not model:IsA("Model") then
+		return
+	end
+	addMarcher(model)
+	local marcher = marchers[model]
+	if marcher and marcher.Root.Parent then
+		marcher.Clack = os.clock()
+		soundAt("NutcrackerClack", marcher.Root.Position, 0.12)
+	end
+end
+
+local function animateMarchers(dt: number)
+	local camera = cameraPosition()
+	local limit = MARCH_DISTANCE[Client.GraphicsSettings.Quality] or 100
+	local now = os.clock()
+	for model, m in pairs(marchers) do
+		if not model.Parent then
+			marchers[model] = nil -- recycled to the pool; re-added when it spawns again
+		elseif (m.Root.Position - camera).Magnitude <= limit then
+			local velocity = m.Root.AssemblyLinearVelocity
+			local walking = Vector3.new(velocity.X, 0, velocity.Z).Magnitude > 1.5
+			local swing = 0
+			if walking then
+				m.Phase += dt * 7
+				local s = math.sin(m.Phase)
+				-- Snappy, straight-legged stride: hold at the ends, flick through the middle.
+				swing = math.sign(s) * math.abs(s) ^ 0.35
+			end
+			local j = m.Joints
+			if j.LegL then
+				j.LegL.Transform = CFrame.Angles(swing * 0.42, 0, 0)
+			end
+			if j.LegR then
+				j.LegR.Transform = CFrame.Angles(-swing * 0.42, 0, 0)
+			end
+			if j.ArmL then
+				j.ArmL.Transform = CFrame.Angles(-swing * 0.32, 0, 0)
+			end
+			if j.ArmR then
+				j.ArmR.Transform = CFrame.Angles(swing * 0.32, 0, 0)
+			end
+			if j.Jaw then
+				local since = now - m.Clack
+				local open = 0
+				if since >= 0 and since < 0.3 then
+					open = 0.55 * math.abs(math.sin(math.pi * since / 0.15)) -- two quick clacks
+				end
+				j.Jaw.Transform = CFrame.Angles(-open, 0, 0)
+			end
+		end
+	end
+end
+
+local function watchUnits()
+	local folder = Workspace:WaitForChild("Units", 30)
+	if not folder then
+		return
+	end
+	for _, child in ipairs(folder:GetChildren()) do
+		task.defer(addMarcher, child)
+	end
+	folder.ChildAdded:Connect(function(child)
+		task.wait() -- let the joints replicate
+		addMarcher(child)
+	end)
+	RunService.Stepped:Connect(function(_, dt)
+		animateMarchers(dt)
 	end)
 end
 
@@ -737,6 +926,12 @@ local function onBatch(list)
 		elseif kind == "Slam" and typeof(a) == "Vector3" then
 			burst("Puff", a, 30, nil)
 			Client.CameraFX:ShakeAt(a, 0.6, 0.4, 60)
+		elseif kind == "IceBolt" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+			iceBolt(a, b, tonumber(c) or 0.3)
+		elseif kind == "IceHit" and typeof(a) == "Vector3" then
+			iceHit(a, b == true)
+		elseif kind == "Clack" then
+			clack(a)
 		end
 	end
 end
@@ -779,6 +974,7 @@ function EffectsClient:Start()
 
 	task.spawn(watchOwnButtons)
 	task.spawn(watchMachines)
+	task.spawn(watchUnits)
 	task.spawn(function()
 		while true do
 			task.wait(1.3)

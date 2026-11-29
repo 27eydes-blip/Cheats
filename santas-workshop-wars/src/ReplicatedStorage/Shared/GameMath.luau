@@ -122,6 +122,31 @@ function GameMath.TimeToKill(attackerType: string, defenderType: string, count: 
 end
 
 --------------------------------------------------------------------------
+-- Ice Witch slow (Config.Units.Slow). Pure so the tests can check that it
+-- never stacks and can't chain-freeze a unit.
+--------------------------------------------------------------------------
+
+-- Tries to slow a unit at time `now`. slowUntil / immuneUntil are the unit's
+-- current timers (nil = never slowed). Returns applied, newSlowUntil, newImmuneUntil.
+function GameMath.TrySlow(slowUntil: number?, immuneUntil: number?, now: number): (boolean, number?, number?)
+	local cfg = Config.Units.Slow
+	if now < (slowUntil or -math.huge) or now < (immuneUntil or -math.huge) then
+		return false, slowUntil, immuneUntil -- already slowed, or still immune: no stacking, no refresh
+	end
+	local ends = now + cfg.Duration
+	return true, ends, ends + cfg.ImmuneAfter
+end
+
+-- Walk speed multiplier from the slow (1 = not slowed). Capped by MaxAmount.
+function GameMath.SlowMultiplier(slowUntil: number?, now: number): number
+	if slowUntil and now < slowUntil then
+		local cfg = Config.Units.Slow
+		return 1 - math.clamp(cfg.Amount, 0, cfg.MaxAmount)
+	end
+	return 1
+end
+
+--------------------------------------------------------------------------
 -- King of the hill
 --------------------------------------------------------------------------
 

@@ -18,9 +18,12 @@
 	from re-targeting a humanoid every tick.
 
 	Special abilities:
-		Ranged (Gingerbread Archer)   fires a dart, damage lands when it arrives.
+		Ranged (Archer, Ice Witch)    fires a dart / ice bolt, damage lands when it arrives.
+		SlowOnHit (Ice Witch)         the bolt slows the target (Config.Units.Slow:
+		                              no stacking, immunity afterwards).
 		ChargeMultiplier (Rider)      first hit after marching is multiplied.
 		SplashRadius (Krampus)        nearby enemies take part of the damage.
+		JawClack (Nutcracker)         tells clients to clack the jaw on each attack.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -115,6 +118,25 @@ local function moveTo(unit, point: Vector3, now: number)
 	unit.MoveIssued = now
 	UnitAI.Stats.MoveToCalls += 1
 	unit.Humanoid:MoveTo(point)
+end
+
+-- Walk speed = base * environment (blizzard, set by UnitManager) * slow.
+function UnitAI.ApplySpeed(unit, now: number)
+	local speed = unit.Stats.WalkSpeed * (unit.EnvSpeed or 1) * GameMath.SlowMultiplier(unit.SlowUntil, now)
+	if unit.Humanoid and unit.Humanoid.WalkSpeed ~= speed then
+		unit.Humanoid.WalkSpeed = speed
+	end
+	unit.Speed = speed
+end
+
+-- Ice Witch slow. Returns true when it was applied (never stacks or refreshes).
+function UnitAI.TrySlow(unit, now: number): boolean
+	local applied, slowUntil, immuneUntil = GameMath.TrySlow(unit.SlowUntil, unit.SlowImmuneUntil, now)
+	if applied then
+		unit.SlowUntil, unit.SlowImmuneUntil = slowUntil, immuneUntil
+		UnitAI.ApplySpeed(unit, now)
+	end
+	return applied
 end
 
 -- Index of the waypoint to resume from after a fight pulled the unit off course.
@@ -215,17 +237,29 @@ function UnitAI.Attack(manager, unit, target, now: number)
 		local to = target.Pos + Vector3.new(0, 1, 0)
 		local travel = (to - from).Magnitude / stats.ProjectileSpeed
 		local targetId = target.Id
-		manager:QueueEffect("Dart", from, to, travel)
+		local slows = stats.SlowOnHit == true
+		if slows then
+			manager:QueueEffect("IceBolt", from + Vector3.new(0, 1.5, 0), to, travel)
+		else
+			manager:QueueEffect("Dart", from, to, travel)
+		end
 		task.delay(travel, function()
 			-- The target may have died (and its model been recycled) meanwhile.
 			if target.Alive and target.Id == targetId then
 				manager:Damage(target, damage, unit)
 				manager:QueueEffect("Hit", target.Pos, unit.Color, math.floor(damage))
+				if slows and target.Alive then
+					local slowed = UnitAI.TrySlow(target, now + travel)
+					manager:QueueEffect("IceHit", target.Pos, slowed)
+				end
 			end
 		end)
 		return
 	end
 
+	if stats.JawClack and unit.Model then
+		manager:QueueEffect("Clack", unit.Model)
+	end
 	manager:Damage(target, damage, unit)
 	manager:QueueEffect("Hit", target.Pos, unit.Color, math.floor(damage))
 
@@ -262,6 +296,10 @@ function UnitAI.Step(manager, now: number)
 			else
 				local stats = unit.Stats
 				local aggro = math.max(Config.Units.AggroRange, stats.AttackRange + 4)
+				-- Slow wore off: back to full speed.
+				if unit.SlowUntil and now >= unit.SlowUntil and unit.Speed and unit.Speed < stats.WalkSpeed * (unit.EnvSpeed or 1) then
+					UnitAI.ApplySpeed(unit, now)
+				end
 
 				-- Nearest enemy from the grid.
 				local best, bestSq = nil, math.huge

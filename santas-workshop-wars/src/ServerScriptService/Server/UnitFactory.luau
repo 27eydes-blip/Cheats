@@ -2,8 +2,9 @@
 	UnitFactory  (ModuleScript)
 	Location: ServerScriptService > Server > UnitFactory
 
-	Builds the unit models: Naughty Elf, Snowman Brute, Gingerbread Archer,
-	Reindeer Rider and Krampus. Each is a light-weight Humanoid rig:
+	Builds the unit models: Naughty Elf, Snowman Brute, Nutcracker Soldier,
+	Gingerbread Archer, Ice Witch, Reindeer Rider and Krampus. Each is a
+	light-weight Humanoid rig:
 	one HumanoidRootPart that the Humanoid walks, with decorative parts welded
 	to it (no collisions, massless) so dozens of units stay cheap.
 
@@ -51,6 +52,8 @@ local LAYOUT = {
 	GingerbreadArcher = { Root = Vector3.new(2, 2, 1), Hip = 1.5 },
 	ReindeerRider = { Root = Vector3.new(2.4, 2.4, 4), Hip = 2 },
 	Krampus = { Root = Vector3.new(3, 4, 2), Hip = 2.5 },
+	NutcrackerSoldier = { Root = Vector3.new(2, 2, 1.2), Hip = 2 },
+	IceWitch = { Root = Vector3.new(1.8, 1.8, 1), Hip = 1.6 },
 }
 
 --------------------------------------------------------------------------
@@ -126,6 +129,53 @@ end
 
 local function at(x, y, z)
 	return CFrame.new(x, y, z)
+end
+
+-- Re-welds `part` to `limb` instead of the root (so it moves with the limb).
+local function weldToLimb(part: BasePart, limb: BasePart)
+	local weld = part:FindFirstChildOfClass("WeldConstraint")
+	if weld then
+		weld.Part0 = limb
+	end
+end
+
+-- Swaps a limb's root weld for a Motor6D hinged at `hinge` (relative to the
+-- root). The client animates Motor6D.Transform (march, jaw clack); the server
+-- never touches it, so the joint costs nothing on the server.
+local function joint(root: BasePart, limb: BasePart, name: string, hinge: CFrame): Motor6D
+	local weld = limb:FindFirstChildOfClass("WeldConstraint")
+	if weld then
+		weld:Destroy()
+	end
+	local motor = Instance.new("Motor6D")
+	motor.Name = name
+	motor.Part0 = root
+	motor.Part1 = limb
+	motor.C0 = hinge
+	motor.C1 = limb.CFrame:Inverse() * (root.CFrame * hinge)
+	motor.Parent = limb
+	return motor
+end
+
+-- Tiny looping sparkle emitter at the feet (culled with the other unit FX).
+local function footSparkles(root: BasePart, feet: number, name: string, color: Color3, rate: number, size: number)
+	local attachment = Instance.new("Attachment")
+	attachment.Name = name .. "Attachment"
+	attachment.Position = Vector3.new(0, feet + 0.4, 0)
+	attachment.Parent = root
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = name
+	emitter.Texture = Config.Textures.Sparkle
+	emitter.Rate = rate
+	emitter.Lifetime = NumberRange.new(0.6, 1.0)
+	emitter.Speed = NumberRange.new(0.3, 0.8)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.LightEmission = 1
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, 0) })
+	emitter.Color = ColorSequence.new(color)
+	emitter.Parent = attachment
+	CollectionService:AddTag(emitter, "UnitFX")
+	return emitter
 end
 
 --------------------------------------------------------------------------
@@ -324,6 +374,153 @@ Builders.Krampus = function(model, root, F, team, skin)
 	model:SetAttribute("Height", 9.8)
 end
 
+-- NUTCRACKER SOLDIER (42 parts): classic toy soldier on a blocky wooden-doll
+-- body. Legs, arms and jaw are Motor6D joints named LegL/LegR/ArmL/ArmR/Jaw
+-- so the client can play the stiff march and the jaw clack.
+-- skin "RoyalGuard" = the golden Royal Guard cosmetic (same stats).
+Builders.NutcrackerSoldier = function(model, root, F, team, skin)
+	local coat, trim, button, plume = C.Red, C.Gold, C.Gold, C.Gold
+	local coatMaterial = Enum.Material.SmoothPlastic
+	if skin == "RoyalGuard" then
+		coat, trim, button, plume = Color3.fromRGB(240, 190, 60), Color3.fromRGB(255, 250, 235), Color3.fromRGB(255, 250, 235), C.Red
+		coatMaterial = Enum.Material.Metal
+	end
+	local white = Color3.fromRGB(248, 248, 252)
+	local wood = Color3.fromRGB(246, 214, 178)
+	local woodJaw = Color3.fromRGB(232, 196, 158)
+
+	-- Legs: white pants + black boots, hinged at the hip.
+	for _, side in ipairs({ -1, 1 }) do
+		local leg = add(model, root, Vector3.new(0.72, 2.3, 0.72), at(side * 0.46, F + 1.95, 0), white)
+		local boot = add(model, root, Vector3.new(0.82, 1.15, 0.98), at(side * 0.46, F + 0.58, -0.06), C.Black)
+		weldToLimb(boot, leg)
+		joint(root, leg, side < 0 and "LegL" or "LegR", at(side * 0.46, F + 3.05, 0))
+	end
+	-- Belt + buckle, coat, gold placket and collar.
+	add(model, root, Vector3.new(2.06, 0.42, 1.3), at(0, F + 3.2, 0), white)
+	add(model, root, Vector3.new(0.5, 0.36, 0.1), at(0, F + 3.2, -0.68), trim, Enum.Material.Metal)
+	add(model, root, Vector3.new(2.0, 2.4, 1.22), at(0, F + 4.4, 0), coat, coatMaterial)
+	add(model, root, Vector3.new(0.26, 2.0, 0.06), at(0, F + 4.6, -0.63), trim, Enum.Material.Metal)
+	add(model, root, Vector3.new(2.06, 0.3, 1.28), at(0, F + 5.55, 0), trim, Enum.Material.Metal)
+	-- Two rows of big gold buttons.
+	for row = 0, 2 do
+		for _, x in ipairs({ -0.42, 0.42 }) do
+			ball(model, root, 0.34, at(x, F + 3.85 + row * 0.55, -0.62), button, Enum.Material.Metal)
+		end
+	end
+	-- Team-colored sash + epaulettes.
+	local sash = add(model, root, Vector3.new(0.32, 2.6, 1.26), at(0, F + 4.4, 0) * CFrame.Angles(0, 0, 0.55), team, Enum.Material.Fabric)
+	sash.Name = "TeamColor"
+	for _, side in ipairs({ -1, 1 }) do
+		local epaulette = add(model, root, Vector3.new(0.8, 0.3, 0.9), at(side * 1.22, F + 5.72, 0), team, Enum.Material.Fabric)
+		epaulette.Name = "TeamColor"
+	end
+	-- Arms: red sleeves, gold cuffs, white gloves, hinged at the shoulder.
+	local rightArm: BasePart? = nil
+	for _, side in ipairs({ -1, 1 }) do
+		local sleeve = add(model, root, Vector3.new(0.6, 2.2, 0.62), at(side * 1.32, F + 4.5, 0), coat, coatMaterial)
+		local cuff = add(model, root, Vector3.new(0.66, 0.3, 0.68), at(side * 1.32, F + 3.5, 0), trim, Enum.Material.Metal)
+		local glove = add(model, root, Vector3.new(0.56, 0.5, 0.56), at(side * 1.32, F + 3.12, 0), white)
+		weldToLimb(cuff, sleeve)
+		weldToLimb(glove, sleeve)
+		joint(root, sleeve, side < 0 and "ArmL" or "ArmR", at(side * 1.32, F + 5.5, 0))
+		if side > 0 then
+			rightArm = sleeve
+		end
+	end
+	-- Sabre held upright in the right glove.
+	local blade = add(model, root, Vector3.new(0.14, 2.2, 0.3), at(1.32, F + 4.1, -0.45), Color3.fromRGB(215, 222, 235), Enum.Material.Metal)
+	local hilt = add(model, root, Vector3.new(0.5, 0.18, 0.45), at(1.32, F + 3.0, -0.45), trim, Enum.Material.Metal)
+	if rightArm then
+		weldToLimb(blade, rightArm)
+		weldToLimb(hilt, rightArm)
+	end
+	-- Blocky wooden head with a hinged jaw (the nutcracker part!).
+	add(model, root, Vector3.new(1.5, 1.15, 1.3), at(0, F + 6.65, 0), wood, Enum.Material.Wood)
+	local jaw = add(model, root, Vector3.new(1.4, 0.55, 1.2), at(0, F + 5.86, 0.02), woodJaw, Enum.Material.Wood)
+	local teeth = add(model, root, Vector3.new(1.0, 0.2, 0.06), at(0, F + 6.06, -0.6), white)
+	weldToLimb(teeth, jaw)
+	joint(root, jaw, "Jaw", at(0, F + 6.12, 0.55))
+	add(model, root, Vector3.new(1.12, 0.12, 0.05), at(0, F + 6.16, -0.66), Color3.fromRGB(200, 30, 50)) -- painted smile
+	for _, x in ipairs({ -0.52, 0.52 }) do
+		ball(model, root, 0.36, at(x, F + 6.4, -0.6), Color3.fromRGB(255, 130, 150)) -- rosy cheeks
+		add(model, root, Vector3.new(0.2, 0.26, 0.05), at(x * 0.6, F + 6.86, -0.66), C.Black) -- painted eyes
+	end
+	add(model, root, Vector3.new(0.26, 0.34, 0.3), at(0, F + 6.56, -0.78), wood, Enum.Material.Wood) -- nose
+	add(model, root, Vector3.new(0.95, 0.2, 0.12), at(0, F + 6.32, -0.7), white) -- moustache
+	-- Tall black bearskin hat, gold band and a gold plume.
+	add(model, root, Vector3.new(1.62, 2.5, 1.52), at(0, F + 8.45, 0), C.Black, Enum.Material.Fabric)
+	ball(model, root, 1.62, at(0, F + 9.6, 0), C.Black, Enum.Material.Fabric)
+	add(model, root, Vector3.new(1.66, 0.26, 1.56), at(0, F + 7.32, 0), trim, Enum.Material.Metal)
+	add(model, root, Vector3.new(0.22, 1.3, 0.22), at(0.66, F + 9.3, -0.4), plume)
+	ball(model, root, 0.55, at(0.66, F + 10.05, -0.4), plume, Enum.Material.Neon)
+	-- Tiny gold sparkle trail.
+	footSparkles(root, F, "GoldSparkles", Color3.fromRGB(255, 215, 90), 2, 0.3)
+	model:SetAttribute("Height", 10.3)
+	model:SetAttribute("Anim", "Nutcracker")
+end
+
+-- ICE WITCH (28 parts): pale blue skin, flowing white and icy-blue robe,
+-- crystal crown, long white hair and a snowflake staff with a glowing tip.
+Builders.IceWitch = function(model, root, F, team)
+	local skinTone = Color3.fromRGB(200, 228, 250)
+	local ice = Color3.fromRGB(120, 200, 255)
+	local robeWhite = Color3.fromRGB(240, 248, 255)
+	local robeBlue = Color3.fromRGB(150, 205, 245)
+	local glow = Color3.fromRGB(140, 230, 255)
+
+	-- Flowing robe: flared blue hem, white skirt, team sash, blue bodice, fur collar.
+	add(model, root, Vector3.new(2.6, 0.9, 2.2), at(0, F + 0.45, 0), robeBlue, Enum.Material.Fabric)
+	add(model, root, Vector3.new(2.1, 2.2, 1.7), at(0, F + 1.9, 0), robeWhite, Enum.Material.Fabric)
+	local sash = add(model, root, Vector3.new(2.16, 0.36, 1.76), at(0, F + 2.9, 0), team, Enum.Material.Fabric)
+	sash.Name = "TeamColor"
+	add(model, root, Vector3.new(1.6, 1.4, 1.1), at(0, F + 3.7, 0), robeBlue, Enum.Material.Fabric)
+	add(model, root, Vector3.new(1.8, 0.36, 1.3), at(0, F + 4.45, 0), robeWhite, Enum.Material.Fabric)
+	add(model, root, Vector3.new(2.0, 3.6, 0.2), at(0, F + 2.6, 0.9) * CFrame.Angles(-0.12, 0, 0), robeBlue, Enum.Material.Fabric) -- cape
+	add(model, root, Vector3.new(0.4, 0.4, 0.06), at(0, F + 3.75, -0.58) * CFrame.Angles(0, 0, math.rad(45)), glow, Enum.Material.Neon) -- snowflake brooch
+	-- Bell sleeves and pale hands.
+	for _, side in ipairs({ -1, 1 }) do
+		add(model, root, Vector3.new(0.55, 1.6, 0.6), at(side * 0.98, F + 3.55, -0.1) * CFrame.Angles(0, 0, side * 0.25), robeBlue, Enum.Material.Fabric)
+		ball(model, root, 0.42, at(side * 1.18, F + 2.75, -0.2), skinTone)
+	end
+	-- Head, glowing ice eyes, long white hair and a crystal crown.
+	ball(model, root, 1.12, at(0, F + 5.05, 0), skinTone)
+	for _, x in ipairs({ -0.2, 0.2 }) do
+		ball(model, root, 0.17, at(x, F + 5.12, -0.5), glow, Enum.Material.Neon)
+	end
+	add(model, root, Vector3.new(1.16, 1.9, 0.5), at(0, F + 4.45, 0.4), robeWhite, Enum.Material.Fabric) -- hair down the back
+	add(model, root, Vector3.new(1.2, 0.42, 1.2), at(0, F + 5.5, 0.05), robeWhite, Enum.Material.Fabric) -- hair on top
+	for _, x in ipairs({ -0.55, 0.55 }) do
+		add(model, root, Vector3.new(0.3, 1.25, 0.34), at(x, F + 4.55, -0.08), robeWhite, Enum.Material.Fabric) -- side locks
+	end
+	add(model, root, Vector3.new(1.24, 0.2, 1.24), at(0, F + 5.78, 0.05), ice, Enum.Material.Glass)
+	for k, x in ipairs({ -0.4, 0, 0.4 }) do
+		local tall = (k == 2) and 0.9 or 0.6
+		local crystal = add(model, root, Vector3.new(0.24, tall, 0.24), at(x, F + 5.88 + tall / 2, -0.45) * CFrame.Angles(0, math.rad(45), x * -0.4), ice, Enum.Material.Ice)
+		crystal.Transparency = 0.15
+	end
+	-- Snowflake staff: shaft, three crossed neon bars and a glowing tip.
+	add(model, root, Vector3.new(0.2, 6.0, 0.2), at(1.25, F + 3.0, -0.35), Color3.fromRGB(225, 235, 250), Enum.Material.Metal)
+	for k = 0, 2 do
+		add(model, root, Vector3.new(0.14, 1.3, 0.14), at(1.25, F + 6.3, -0.35) * CFrame.Angles(0, 0, k * math.pi / 3), glow, Enum.Material.Neon)
+	end
+	local tip = ball(model, root, 0.5, at(1.25, F + 6.3, -0.35), Color3.fromRGB(230, 250, 255), Enum.Material.Neon)
+	tip.Name = "StaffTip"
+	local light = Instance.new("PointLight")
+	light.Color = glow
+	light.Range = 6
+	light.Brightness = 1
+	light.Parent = tip
+	-- Frosty mist at her feet (culled like other unit FX).
+	local mist = footSparkles(root, F - 0.2, "FrostMist", Color3.fromRGB(215, 240, 255), 4, 1.1)
+	mist.Texture = Config.Textures.Smoke
+	mist.LightEmission = 0.3
+	mist.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) })
+	mist.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 1.8) })
+	model:SetAttribute("Height", 6.7)
+	model:SetAttribute("StaffTipY", F + 6.3)
+end
+
 --------------------------------------------------------------------------
 -- Shared extras: health bar + march trail
 --------------------------------------------------------------------------
@@ -405,7 +602,8 @@ end
 --------------------------------------------------------------------------
 
 -- Returns a new unit Model (not parented). The root is at the origin.
--- skin: optional cosmetic skin name (e.g. "Frost" for the Frost Krampus pass).
+-- skin: optional cosmetic skin name ("Frost" for the Frost Krampus pass,
+-- "RoyalGuard" for the golden Nutcracker cosmetic).
 function UnitFactory.Build(unitType: string, teamColor: Color3, skin: string?): Model
 	local overrideFolder = ServerStorage:FindFirstChild("Models")
 	overrideFolder = overrideFolder and overrideFolder:FindFirstChild("Units")

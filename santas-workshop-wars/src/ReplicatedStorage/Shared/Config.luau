@@ -26,7 +26,8 @@ Config.GameName = "Santa's Workshop Wars"
 --
 -- Chat commands (Studio, or the game owner / Admins on live servers):
 --   /cash [amount]        give Candy Cash (default FreeCash)
---   /spawn elf 10         spawn units right away (elf, snowman, archer, rider, krampus)
+--   /spawn elf 10         spawn units right away (elf, snowman, nutcracker,
+--                         archer, witch, rider, krampus)
 --   /endround             finish the current round now
 --   /skipintermission     start the next round now
 --   /overlay              show / hide the debug overlay
@@ -306,11 +307,13 @@ Config.Rebirth = {
 --------------------------------------------------------------------------
 -- UNITS
 -- BALANCE: rock-paper-scissors so no unit is always best.
---   Elf swarm   beats Archers      loses to Krampus (splash) and Brutes
---   Brute       beats Elves, Riders loses to Archers (slow, big target)
---   Archer      beats Brutes, Krampus loses to Elves and Riders (fragile)
---   Rider       beats Archers       loses to Brutes
---   Krampus     beats Elves         loses to Archers
+--   Elf swarm   beats Archers, Witches         loses to Krampus (splash), Brutes, Nutcrackers
+--   Brute       beats Elves, Riders            loses to Archers, Witches (slow, big target)
+--   Nutcracker  beats Elves, Archers           loses to Krampus, Witches
+--   Archer      beats Brutes, Krampus          loses to Elves, Riders, Nutcrackers (fragile)
+--   Ice Witch   beats Brutes, Nutcrackers      loses to Riders and Elves that reach her
+--   Rider       beats Archers, Witches         loses to Brutes
+--   Krampus     beats Elves, Nutcrackers       loses to Archers
 -- Cash efficiency vs slot efficiency: Elves give the most DPS per Candy
 -- Cash, big units give the most health per army slot. Early game (cheap
 -- slots, little cash) favors elves; late game (capped slots) favors big
@@ -327,6 +330,16 @@ Config.Units = {
 	WaypointReach = 5, -- how close counts as "reached" a waypoint
 	StuckSeconds = 5, -- nudge units that have not moved for this long
 	BigHitDamage = 40, -- hits this strong shake nearby cameras
+
+	-- Ice Witch slow (applied when her ice bolt lands). It never stacks:
+	-- a slowed unit can't be slowed again until the slow ends, and then it
+	-- is immune for ImmuneAfter seconds, so nobody is frozen forever.
+	Slow = {
+		Amount = 0.3, -- -30% walk speed
+		Duration = 2, -- seconds
+		ImmuneAfter = 3, -- seconds of immunity after a slow ends
+		MaxAmount = 0.5, -- hard cap if someone raises Amount (never below 50% speed)
+	},
 
 	-- Requires = tycoon item that unlocks the unit (nil = always available).
 	-- Slots = army capacity used. SpawnTime = seconds before the next unit
@@ -363,10 +376,26 @@ Config.Units = {
 			Requires = "PresentWrapper",
 			Description = "Slow and tanky. Flattens elves and riders.",
 		},
+		NutcrackerSoldier = {
+			DisplayName = "Nutcracker Soldier",
+			Icon = "💂",
+			Order = 3,
+			Cost = 200,
+			Slots = 2,
+			SpawnTime = 2.0,
+			Health = 430, -- 215 HP per slot: the sturdiest front-liner after Krampus
+			Damage = 16,
+			AttackCooldown = 1.2, -- 13.3 DPS (24 vs elves / archers)
+			AttackRange = 5,
+			WalkSpeed = 11, -- medium-slow: a stiff toy-soldier march
+			JawClack = true, -- the jaw clacks on every attack (client animation + sound)
+			Requires = "CookieOven",
+			Description = "Armored toy soldier. Holds the line vs elves and archers.",
+		},
 		GingerbreadArcher = {
 			DisplayName = "Gingerbread Archer",
 			Icon = "🍪",
-			Order = 3,
+			Order = 4,
 			Cost = 160,
 			Slots = 1,
 			SpawnTime = 1.6,
@@ -380,10 +409,28 @@ Config.Units = {
 			Requires = "CookieOven",
 			Description = "Candy-cane darts from range. Melts brutes and Krampus.",
 		},
+		IceWitch = {
+			DisplayName = "Ice Witch",
+			Icon = "❄️",
+			Order = 5,
+			Cost = 190,
+			Slots = 1,
+			SpawnTime = 1.8,
+			Health = 60, -- fragile: dies fast if anything reaches her
+			Damage = 14,
+			AttackCooldown = 1.8, -- 7.8 DPS (13 vs slow tanks), slow attack rate
+			AttackRange = 28, -- longest range in the game
+			WalkSpeed = 12,
+			Ranged = true,
+			ProjectileSpeed = 55,
+			SlowOnHit = true, -- ice bolt slows the target (Config.Units.Slow)
+			Requires = "ReindeerStable",
+			Description = "Long-range ice bolts slow their target. Melts big slow tanks.",
+		},
 		ReindeerRider = {
 			DisplayName = "Reindeer Rider",
 			Icon = "🦌",
-			Order = 4,
+			Order = 6,
 			Cost = 230,
 			Slots = 2,
 			SpawnTime = 2.0,
@@ -399,7 +446,7 @@ Config.Units = {
 		Krampus = {
 			DisplayName = "Krampus",
 			Icon = "😈",
-			Order = 5,
+			Order = 7,
 			Cost = 520,
 			Slots = 3,
 			SpawnTime = 3.5,
@@ -417,11 +464,15 @@ Config.Units = {
 
 	-- Counters[attacker][defender] = damage multiplier (missing = 1).
 	Counters = {
-		NaughtyElf = { GingerbreadArcher = 1.6 },
+		-- Values below 1 are armor: the Nutcracker's wooden coat shrugs off
+		-- elf pokes and candy-cane darts.
+		NaughtyElf = { GingerbreadArcher = 1.6, IceWitch = 1.6, NutcrackerSoldier = 0.6 },
 		SnowmanBrute = { NaughtyElf = 1.4, ReindeerRider = 1.5 },
-		GingerbreadArcher = { SnowmanBrute = 1.6, Krampus = 1.6 },
-		ReindeerRider = { GingerbreadArcher = 1.8 },
-		Krampus = { NaughtyElf = 1.5 },
+		NutcrackerSoldier = { NaughtyElf = 1.5, GingerbreadArcher = 1.5 },
+		GingerbreadArcher = { SnowmanBrute = 1.6, Krampus = 1.6, NutcrackerSoldier = 0.7 },
+		IceWitch = { SnowmanBrute = 1.7, NutcrackerSoldier = 1.7 },
+		ReindeerRider = { GingerbreadArcher = 1.8, IceWitch = 1.8 },
+		Krampus = { NaughtyElf = 1.5, NutcrackerSoldier = 1.6 },
 	},
 }
 
@@ -576,9 +627,11 @@ Config.Cosmetics = {
 	{ Id = "GingerTrail", Name = "Gingerbread Trail", Icon = "🍪", Slot = "Trail", Unlock = { Type = "Event", Price = 200 } },
 	{ Id = "SnowGlobeTrail", Name = "Snow Globe Trail", Icon = "🔮", Slot = "Trail", Unlock = { Type = "Special", Text = "Day 7 login reward" } },
 	{ Id = "AuroraTrail", Name = "Aurora Trail", Icon = "🌌", Slot = "Trail", Unlock = { Type = "Robux", GamePassKey = "AuroraTrail", Price = 149 } },
+	-- Unit skins: change how YOUR units look (same stats, cosmetic only).
+	{ Id = "RoyalGuardNutcracker", Name = "Royal Guard Nutcracker", Icon = "💂", Slot = "UnitSkin", UnitType = "NutcrackerSoldier", Skin = "RoyalGuard", Unlock = { Type = "Wins", Value = 5 } },
 }
 
-Config.CosmeticSlots = { "Hat", "Ears", "Neck", "Feet", "Trail" }
+Config.CosmeticSlots = { "Hat", "Ears", "Neck", "Feet", "Trail", "UnitSkin" }
 
 Config.DefaultEquipped = {
 	Hat = "SantaHat",
@@ -586,6 +639,7 @@ Config.DefaultEquipped = {
 	Neck = "Scarf",
 	Feet = "None",
 	Trail = "None",
+	UnitSkin = "None",
 }
 
 -- Remove the player's own avatar hats while a festive hat is equipped
@@ -732,6 +786,8 @@ Config.Sounds = {
 	QuestComplete = { Id = "rbxassetid://0", Volume = 0.6 },
 	Rebirth = { Id = "rbxassetid://0", Volume = 0.7 },
 	Tick = { Id = "rbxassetid://0", Volume = 0.3 }, -- last 5 seconds countdown
+	NutcrackerClack = { Id = "rbxassetid://0", Volume = 0.35 }, -- small wooden "clack" (search "wood knock")
+	IceChime = { Id = "rbxassetid://0", Volume = 0.35 }, -- ice bolt hit (search "ice chime")
 }
 
 --------------------------------------------------------------------------

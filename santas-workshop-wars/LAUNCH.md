@@ -20,7 +20,7 @@ Roblox titles are searched word by word, so keep the important words early.
 >
 > 🏭 **TYCOON:** Build a Christmas workshop: candy conveyors, toy makers, present wrappers, cookie ovens, reindeer stables and the Naughty List Vault. Collect Jingle Cash and upgrade everything!
 >
-> ⚔️ **ARMY BATTLES:** Recruit Naughty Elves, Snowman Brutes, Gingerbread Archers, Reindeer Riders and the mighty KRAMPUS. They march to the center of the map and fight for the **Frozen Star Plaza**.
+> ⚔️ **ARMY BATTLES:** Recruit Naughty Elves, Snowman Brutes, Nutcracker Soldiers, Gingerbread Archers, Ice Witches, Reindeer Riders and the mighty KRAMPUS. They march to the center of the map and fight for the **Frozen Star Plaza**.
 >
 > ⭐ **KING OF THE HILL:** Have the most units in the plaza to earn points. Most points after 10 minutes wins the crown!
 >

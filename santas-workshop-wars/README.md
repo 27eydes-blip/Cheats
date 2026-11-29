@@ -192,8 +192,9 @@ faces the plaza).
 | `ServerStorage.Models.PresentPile` | present piles | |
 | `ServerStorage.Models.CandyCane` | big candy canes | the hook should point along −Z |
 | `ServerStorage.Models.Items.<ItemId>` | tycoon machines | `Conveyor`, `ToyMaker`, `UpgradeStation`, `PresentWrapper`, `CookieOven`, `ReindeerStable`, `NaughtyListVault` |
-| `ServerStorage.Models.Units.<UnitId>` | units | `NaughtyElf`, `SnowmanBrute`, `GingerbreadArcher`, `ReindeerRider`, `Krampus` |
+| `ServerStorage.Models.Units.<UnitId>` | units | `NaughtyElf`, `SnowmanBrute`, `NutcrackerSoldier`, `GingerbreadArcher`, `IceWitch`, `ReindeerRider`, `Krampus` |
 | `ServerStorage.Models.Units.Krampus_Frost` | premium Frost Krampus skin | Same rules as units; used for owners of the FrostKrampus pass |
+| `ServerStorage.Models.Units.NutcrackerSoldier_RoyalGuard` | golden Royal Guard Nutcracker (cosmetic, 5 wins) | Same rules as units; used when the player equips the skin |
 | `ServerStorage.Models.Cosmetics.<CosmeticId>` | **Accessory** objects | `SantaHat`, `ElfHat`, `Antlers`, `StarHat`, `FrostCrown`, `PeppermintHat`, `ElfEars`, `Scarf`, `CandyScarf`, `GoldScarf`, `ElfShoes` (trails are built in code) |
 | `ReplicatedStorage.Models.Sleigh` | Santa's sleigh (client side) | PrimaryPart set, front faces −Z, all parts Anchored |
 
@@ -210,6 +211,8 @@ faces the plaza).
 - Style guide: Naughty Elf in dark red and green with glowing red eyes; Snowman Brute
   with a carrot nose, coal eyes and a top hat; Krampus with glowing eyes, horns, chains
   and golden bells (spooky, but still Christmas).
+- **Nutcracker Soldier** (generated: 42 parts): black bearskin hat with a gold plume, red coat with gold trim and buttons, white pants, black boots, painted smile and rosy cheeks. For the march and jaw clack, give it **Motor6D** joints named `LegL`, `LegR`, `ArmL`, `ArmR` and `Jaw` (Part0 = root), and set the model attribute `Anim = "Nutcracker"`. The client animates their `Transform`.
+- **Ice Witch** (generated: 28 parts): pale blue skin, white and icy-blue robe, crystal crown, long white hair, snowflake staff with a glowing tip.
 
 ### Trees
 
@@ -366,11 +369,15 @@ All numbers are in `Config.luau`.
 ### Current unit stats
 | Unit | Cost | Slots | HP | Damage / cooldown | DPS | Spawn time | Strong vs | Weak vs | Unlock |
 |---|---|---|---|---|---|---|---|---|---|
-| Naughty Elf | 30 | 1 | 55 | 7 / 0.7 s | 10 | 1.0 s | Archer ×1.6 | Krampus, Brute | – |
-| Snowman Brute | 130 | 2 | 340 | 22 / 1.4 s | 15.7 | 2.0 s | Elf ×1.4, Rider ×1.5 | Archer | Present Wrapper |
-| Gingerbread Archer | 160 | 1 | 80 | 13 / 1.2 s, range 22 | 10.8 | 1.6 s | Brute ×1.6, Krampus ×1.6 | Elf, Rider | Cookie Oven |
-| Reindeer Rider | 230 | 2 | 190 | 17 / 1.0 s (×3 first hit) | 17 | 2.0 s | Archer ×1.8 | Brute | Reindeer Stable |
-| Krampus | 520 | 3 | 850 | 42 / 1.8 s + 50% splash | 23+ | 3.5 s | Elf ×1.5 | Archer | Naughty List Vault |
+| Naughty Elf | 30 | 1 | 55 | 7 / 0.7 s | 10 | 1.0 s | Archer ×1.6, Witch ×1.6 | Krampus, Brute, Nutcracker | – |
+| Snowman Brute | 130 | 2 | 340 | 22 / 1.4 s | 15.7 | 2.0 s | Elf ×1.4, Rider ×1.5 | Archer, Witch | Present Wrapper |
+| Nutcracker Soldier | 200 | 2 | 430 | 16 / 1.2 s | 13.3 | 2.0 s | Elf ×1.5, Archer ×1.5 (armor: takes ×0.6 from elves, ×0.7 from archers) | Krampus, Witch | Cookie Oven |
+| Gingerbread Archer | 160 | 1 | 80 | 13 / 1.2 s, range 22 | 10.8 | 1.6 s | Brute ×1.6, Krampus ×1.6 | Elf, Rider, Nutcracker | Cookie Oven |
+| Ice Witch | 190 | 1 | 60 | 14 / 1.8 s, range 28, slows 30% for 2 s | 7.8 | 1.8 s | Brute ×1.7, Nutcracker ×1.7 | Rider, Elf | Reindeer Stable |
+| Reindeer Rider | 230 | 2 | 190 | 17 / 1.0 s (×3 first hit) | 17 | 2.0 s | Archer ×1.8, Witch ×1.8 | Brute | Reindeer Stable |
+| Krampus | 520 | 3 | 850 | 42 / 1.8 s + 50% splash | 23+ | 3.5 s | Elf ×1.5, Nutcracker ×1.6 | Archer | Naughty List Vault |
+
+**Ice Witch slow** (`Config.Units.Slow`): -30% walk speed for 2 s. It never stacks or refreshes, and a unit is immune for 3 s after a slow ends. Under constant fire a unit is slowed at most 40% of the time. `MaxAmount` (50%) caps it if someone raises `Amount`.
 
 Two trade-offs keep every unit useful:
 - **Cash vs slot efficiency.** Elves give the most DPS per Candy Cash; Krampus gives the most HP per army slot.

@@ -3,7 +3,8 @@
 	Location: StarterPlayer > StarterPlayerScripts > Client > ShopUI
 
 	One festive pop-up window that shows different panels:
-		Barracks  - buy Naughty Elves, Snowman Brutes, Archers, Riders, Krampus
+		Barracks  - buy Naughty Elves, Snowman Brutes, Nutcracker Soldiers,
+		            Gingerbread Archers, Ice Witches, Reindeer Riders, Krampus
 		Upgrades  - Elf Overtime / Shinier Toys / Bigger Barracks
 		Shop      - cosmetics (Santa hats, scarves, elf shoes, trails) + Robux hooks
 		Daily     - daily gift box
@@ -586,6 +587,7 @@ local SLOT_TITLES = {
 	Neck = "🧣 Scarves",
 	Feet = "👞 Shoes",
 	Trail = "✨ Trails",
+	UnitSkin = "💂 Unit Skins (same stats)",
 }
 
 local function fetchShopData()

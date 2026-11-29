@@ -40,6 +40,10 @@ local UNIT_ALIASES = {
 	rider = "ReindeerRider",
 	reindeer = "ReindeerRider",
 	krampus = "Krampus",
+	nutcracker = "NutcrackerSoldier",
+	soldier = "NutcrackerSoldier",
+	witch = "IceWitch",
+	ice = "IceWitch",
 }
 
 function DebugManager:IsAdmin(player: Player): boolean

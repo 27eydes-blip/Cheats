@@ -428,3 +428,29 @@ Every tree was rebuilt in a chunky, classic Roblox style by a new `TreeBuilder` 
 - **Real lights stay low:** 4 on the CenterTree, 1 per DecoratedTree star, none on other trees. Everything else glows with Neon.
 - **Sway is client-side only** and limited to trees within 100/160 studs (Medium/High), so the server never moves parts.
 - **Preview viewer fix:** wedge triangles were wound inside-out (back-face culling hid their faces). This also affected roofs in earlier renders. Fixed in `tools/render_preview/viewer.html`.
+
+## Two new units (7 total)
+
+- **Nutcracker Soldier** (💂, 200 cash, 2 slots, 430 HP, 16 dmg / 1.2 s, speed 11). An armored front-liner.
+  - **Counters:** beats Elves and Archers (×1.5). Its wooden armor takes only ×0.6 damage from elf pokes and ×0.7 from darts. Loses to Krampus (×1.6) and Ice Witches.
+  - **Model:** 42 parts. Black bearskin hat with a gold plume, red coat with gold trim and buttons, team sash and epaulettes, white pants, black boots, a sabre, painted smile, rosy cheeks and a hinged jaw. Plus a tiny gold sparkle trail.
+  - **Animation:** legs, arms and jaw are Motor6D joints. The client plays a stiff, straight-legged march and a double jaw clack with a wooden "clack" sound on every attack. Only nearby units animate: 50 / 100 / 140 studs on Low / Medium / High.
+  - **Royal Guard skin:** a golden cosmetic, unlocked at 5 wins, in a new **Unit Skins** slot in the shop. Same stats.
+- **Ice Witch** (❄️, 190 cash, 1 slot, 60 HP, 14 dmg / 1.8 s, range 28: the longest). A fragile ranged caster.
+  - **Ice bolt:** slows the target 30% for 2 s (`Config.Units.Slow`). It never stacks or refreshes, and the target is immune for 3 s after the slow ends.
+  - **Counters:** beats slow tanks (Brute, Nutcracker ×1.7). Riders (×1.8, a charge one-shots her) and Elves (×1.6) beat her.
+  - **Model:** 28 parts. Pale blue skin, white and icy-blue robe and cape, crystal crown, long white hair, snowflake staff with a glowing tip. Frosty mist at her feet; ice-shard hit effect and a chime.
+- **Unlock order:**
+  - Elf, then Brute (Present Wrapper), then **Nutcracker** (Cookie Oven), then Archer (Cookie Oven), then **Witch** (Reindeer Stable), then Rider, then Krampus.
+  - Building a machine that unlocks units now shows a "🔓 New unit unlocked!" toast.
+  - Debug `/spawn nutcracker` and `/spawn witch` work.
+- **Tests:**
+  - TestHarness: +3 tests. Seven units in a clean unlock order, the new roles and counters, and the slow rules (no stacking, immunity, at most 40% slowed under constant fire, MaxAmount cap). 348 checks pass.
+  - AI benchmark: now runs all 7 types and asserts that ice bolts and jaw clacks happen. It also builds every unit and skin and checks the 45-part budget.
+  - Benchmark results: avg **1.0 ms** per AI tick (was 0.68). The witch's 32-stud aggro searches a 5×5 grid instead of 3×3; pair checks are 11% of all-pairs.
+
+**Decisions**
+- **Armor as counter values below 1.** This uses the existing counter table, so there's no new damage path to secure or test. The Barracks "weak vs" list only shows multipliers above 1.
+- **The slow is applied when the bolt lands**, using the bolt's arrival time, and only to movement speed. Attack speed is unchanged: a slow that also cut DPS would make two witches too strong against tanks.
+- **Client-only animation through Motor6D.Transform.** The server never moves joints, so 150 units cost the server nothing extra. Pooled models are re-detected when they respawn.
+- Witches unlock with Riders (Reindeer Stable) for now. The tycoon rework in the next change moves unlocks onto the new items.

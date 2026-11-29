@@ -229,6 +229,16 @@ function TycoonManager:TryBuyItem(player: Player, itemId: string): boolean
 	self:RefreshButtons(plot)
 	S.Effect("Confetti", { Position = position, Color = plot.Color })
 	S.Notify(player, "Ho Ho Ho!", item.Name .. " built! 🎁", "success", "PurchaseDing")
+	-- Unit unlock flow: tell the player which new units they can recruit.
+	for _, entry in ipairs(Config.GetUnitList()) do
+		if entry.Data.Requires == itemId then
+			task.delay(1.2, function()
+				if player.Parent then
+					S.Notify(player, "🔓 New unit unlocked!", entry.Data.Icon .. " " .. entry.Data.DisplayName .. ": open ⚔ Army to recruit.", "event", "QuestComplete")
+				end
+			end)
+		end
+	end
 	if S.QuestManager then
 		S.QuestManager:Progress(player, "BuildMachines", 1)
 	end
