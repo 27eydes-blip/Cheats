@@ -542,10 +542,80 @@ Config.Sleigh = {
 }
 
 Config.Blizzard = {
-	EarliestStart = 180, -- seconds into the round
-	LatestStart = 420,
 	Duration = 30,
 	UnitSpeedMultiplier = 0.75, -- units march 25% slower in the blizzard
+}
+
+--------------------------------------------------------------------------
+-- CENTER-FIGHT DRAMA
+--------------------------------------------------------------------------
+-- The last minute of every round: points count double, the music speeds
+-- up and the sky turns red-gold.
+Config.FinalMinute = {
+	Seconds = 60,
+	PointsMultiplier = 2,
+	MusicSpeed = 1.12, -- PlaybackSpeed of the music layers
+	SkyTint = Color3.fromRGB(255, 196, 150), -- client ColorCorrection tint
+	SkyAmbient = Color3.fromRGB(150, 70, 50), -- client OutdoorAmbient
+}
+
+-- Random plaza events during a round (one at a time, never the same twice
+-- in a row, none in the final NoneInLastSeconds).
+Config.PlazaEvents = {
+	FirstAt = 120, -- seconds into the round
+	MinGap = 95, -- seconds between event starts
+	MaxGap = 135,
+	NoneInLastSeconds = 45,
+	Weights = { FrostGiant = 3, PresentRain = 4, Blizzard = 3 },
+	PresentRain = {
+		Count = 16, -- presents that fall into the plaza
+		Duration = 10, -- seconds over which they fall
+		Cash = 60, -- Candy Cash per present caught
+		FallTime = 2.5,
+		Lifetime = 25,
+	},
+}
+
+-- Bosses are neutral units that attack EVERY army. Same stat fields as
+-- Config.Units.Types (the AI and damage code read them the same way).
+Config.Bosses = {
+	FrostGiant = {
+		DisplayName = "Frost Giant",
+		Icon = "🧊",
+		Health = 1600, -- base HP ...
+		HealthPerPlayer = 450, -- ... + this per player in the server
+		Damage = 48,
+		AttackCooldown = 2.2, -- 22 DPS + splash: dangerous to swarms
+		AttackRange = 9,
+		WalkSpeed = 8,
+		SplashRadius = 10,
+		SplashMultiplier = 0.5,
+		Slots = 0,
+		Lifetime = 75, -- stomps off after this many seconds if not beaten
+		CaptureWeight = 5, -- counts as 5 units for plaza control while alive
+		OwnerId = -2, -- pseudo team id
+		Color = Color3.fromRGB(140, 210, 255),
+		RewardCash = 600, -- to the player who dealt the most damage
+		RewardPoints = 15, -- capture points to that player
+		ShareCash = 150, -- to every other player who hit it
+	},
+}
+
+-- Big centre-screen callouts (captures, multi-kills, events).
+Config.Callouts = {
+	MultiKillWindow = 3, -- seconds between kills to keep a streak going
+	AnnounceAt = { 2, 3, 4, 5, 8, 12 }, -- streak sizes that get a callout
+	PerPlayerGap = 2.5, -- min seconds between two streak callouts of one player
+	Prefix = { [2] = "DOUBLE", [3] = "TRIPLE", [4] = "QUAD", [5] = "MEGA", [8] = "ULTRA", [12] = "LEGENDARY" },
+	Verb = {
+		NaughtyElf = "ELF RUSH",
+		SnowmanBrute = "SNOWBALL SLAM",
+		NutcrackerSoldier = "NUTCRACKER CRUNCH",
+		GingerbreadArcher = "GINGER SNIPE",
+		IceWitch = "FROSTBITE",
+		ReindeerRider = "SLEIGH CHARGE",
+		Krampus = "KRAMPUS SMASH",
+	},
 }
 
 --------------------------------------------------------------------------
@@ -783,6 +853,12 @@ Config.Sounds = {
 	Tick = { Id = "rbxassetid://0", Volume = 0.3 }, -- last 5 seconds countdown
 	NutcrackerClack = { Id = "rbxassetid://0", Volume = 0.35 }, -- small wooden "clack" (search "wood knock")
 	IceChime = { Id = "rbxassetid://0", Volume = 0.35 }, -- ice bolt hit (search "ice chime")
+	Callout = { Id = "rbxassetid://0", Volume = 0.6 }, -- big centre callouts ("MERRY CAPTURE!")
+	StreakCallout = { Id = "rbxassetid://0", Volume = 0.6 }, -- multi-kill callouts
+	FinalMinute = { Id = "rbxassetid://0", Volume = 0.7 }, -- final-minute horn / bells
+	BossRoar = { Id = "rbxassetid://0", Volume = 0.8 }, -- Frost Giant arrives
+	GiantSlain = { Id = "rbxassetid://0", Volume = 0.8 }, -- Frost Giant beaten
+	PresentRain = { Id = "rbxassetid://0", Volume = 0.6 }, -- presents start falling
 }
 
 --------------------------------------------------------------------------

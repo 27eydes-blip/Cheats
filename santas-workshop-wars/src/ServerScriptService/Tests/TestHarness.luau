@@ -657,6 +657,71 @@ local function runAll()
 		eq(GameMath.CapturePoints(true), GameMath.CapturePoints(false), "2x Points pass never boosts capture points")
 	end)
 
+	-- CENTER-FIGHT DRAMA ----------------------------------------------------
+	test("Drama: final minute doubles capture points", function()
+		local base = GameMath.CapturePoints(false, false)
+		eq(GameMath.CapturePoints(false, true), base * Config.FinalMinute.PointsMultiplier, "final minute = x2 points")
+		eq(GameMath.CapturePoints(true, false), base, "2x Points pass still never boosts capture points")
+		check(GameMath.IsFinalMinute(60, true) and GameMath.IsFinalMinute(1, true), "last 60 s are the final minute")
+		check(not GameMath.IsFinalMinute(61, true) and not GameMath.IsFinalMinute(30, false) and not GameMath.IsFinalMinute(0, true), "not before, not between rounds")
+		-- Holding the plaza the whole final minute is worth 2 normal minutes.
+		local total = 0
+		for t = Config.FinalMinute.Seconds, 1, -1 do
+			total += GameMath.CapturePoints(false, GameMath.IsFinalMinute(t, true))
+		end
+		eq(total, Config.FinalMinute.Seconds * base * Config.FinalMinute.PointsMultiplier, "a held final minute")
+	end)
+
+	test("Drama: streak callouts", function()
+		eq(GameMath.StreakCallout(2, "NaughtyElf"), "DOUBLE ELF RUSH!", "double elf rush")
+		eq(GameMath.StreakCallout(3, "Krampus"), "TRIPLE KRAMPUS SMASH!", "triple krampus")
+		eq(GameMath.StreakCallout(1, "NaughtyElf"), nil, "a single kill isn't a streak")
+		eq(GameMath.StreakCallout(6, "NaughtyElf"), nil, "only announced sizes shout")
+		eq(GameMath.StreakCallout(2, "Unknown"), "DOUBLE TAKEDOWN!", "fallback verb")
+		for id in pairs(Config.Units.Types) do
+			check(Config.Callouts.Verb[id] ~= nil, id .. " has a streak verb")
+		end
+	end)
+
+	test("Drama: plaza events never repeat and follow the weights", function()
+		local counts, last, repeats = {}, nil, 0
+		local random = Random.new(7)
+		for _ = 1, 3000 do
+			local name = GameMath.PickPlazaEvent(random:NextNumber(), last)
+			if name == last then
+				repeats += 1
+			end
+			counts[name] = (counts[name] or 0) + 1
+			last = name
+		end
+		eq(repeats, 0, "no event twice in a row (3000 picks)")
+		for name, weight in pairs(Config.PlazaEvents.Weights) do
+			check((counts[name] or 0) > 300, name .. " happens (" .. tostring(counts[name]) .. "/3000)")
+			check(weight > 0, name .. " has a weight")
+		end
+		check(Config.PlazaEvents.MinGap <= Config.PlazaEvents.MaxGap, "event gap range valid")
+		local events = 0
+		local t = Config.PlazaEvents.FirstAt
+		while t < Config.Round.Duration - Config.PlazaEvents.NoneInLastSeconds do
+			events += 1
+			t += Config.PlazaEvents.MinGap
+		end
+		check(events >= 3 and events <= 5, "3-5 events in a 10 minute round (got " .. events .. ")")
+	end)
+
+	test("Drama: Frost Giant", function()
+		local giant = Config.Bosses.FrostGiant
+		check(GameMath.BossHealth("FrostGiant", 8) > GameMath.BossHealth("FrostGiant", 1), "more players = tougher giant")
+		eq(GameMath.BossHealth("FrostGiant", 0), giant.Health + giant.HealthPerPlayer, "at least one player's worth")
+		check(GameMath.Damage("FrostGiant", "NaughtyElf", false, giant) == giant.Damage, "boss damage uses its own stats")
+		eq(GameMath.Damage("FrostGiant", "NaughtyElf"), 0, "without stats an unknown attacker deals 0")
+		check(giant.OwnerId ~= Config.Neutral.OwnerId and giant.OwnerId < 0, "the giant is its own neutral team")
+		check(giant.Lifetime >= 45 and giant.Lifetime <= 120, "the giant leaves on its own")
+		-- 8 elves (one player's base army) need well under its lifetime to beat it.
+		local hp = GameMath.BossHealth("FrostGiant", 2)
+		check(GameMath.TimeToKill("NaughtyElf", "NaughtyElf", 1) > 0 and hp / (GameMath.DPS("NaughtyElf", "SnowmanBrute") * 8) < giant.Lifetime, "8 elves can beat a 2-player giant in time")
+	end)
+
 	-- PROGRESSION -----------------------------------------------------------
 	test("XP: levels", function()
 		local level, xp, gained = GameMath.AddXP(1, 0, Config.XPForLevel(1))

@@ -71,6 +71,12 @@ function RoundManager:SkipIntermission()
 	skipIntermission = true
 end
 
+-- Debug: jump the clock to the final minute.
+local skipToFinal = false
+function RoundManager:SkipToFinalMinute()
+	skipToFinal = true
+end
+
 function RoundManager:ForceEndRound()
 	if state == "Playing" then
 		endRoundNow = true
@@ -129,6 +135,10 @@ function RoundManager:BeginRound()
 		points[player] = 0
 		player:SetAttribute("Points", 0)
 		S.DataManager:SetStat(player, "Points", 0)
+		-- Per-round stats for callouts and the results screen.
+		for _, key in ipairs({ "RoundKills", "RoundCaptures", "PlazaSeconds", "RoundStreak" }) do
+			player:SetAttribute(key, 0)
+		end
 		local ok, err = pcall(function()
 			S.CharacterDecor:SetCrown(player, false)
 			-- AssignPlot already starts the tycoon during Playing; starting it
@@ -360,12 +370,23 @@ local function runLoop()
 		end
 		timeLeft = round.Duration
 		endRoundNow = false
+		gameState:SetAttribute("FinalMinute", false)
 		while timeLeft > 0 and #Players:GetPlayers() > 0 and not endRoundNow do
+			if skipToFinal then
+				skipToFinal = false
+				timeLeft = math.min(timeLeft, Config.FinalMinute.Seconds)
+			end
 			setTimeLeft(timeLeft)
+			-- LAST 60 SECONDS: points x2, faster music, red-gold sky (clients).
+			if timeLeft == Config.FinalMinute.Seconds and not gameState:GetAttribute("FinalMinute") then
+				gameState:SetAttribute("FinalMinute", true)
+				S.Callout("FINAL MINUTE!", "Every point counts DOUBLE! ⭐x" .. Config.FinalMinute.PointsMultiplier, Color3.fromRGB(255, 170, 60), "FinalMinute")
+			end
 			task.wait(1)
 			timeLeft -= 1
 		end
 		endRoundNow = false
+		gameState:SetAttribute("FinalMinute", false)
 		setTimeLeft(0)
 
 		-- Celebration.

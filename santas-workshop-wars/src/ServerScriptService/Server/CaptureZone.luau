@@ -97,6 +97,13 @@ local function buildState(counts: { [number]: number }, contested: boolean)
 				Count = count,
 				Color = Config.Neutral.Color,
 			})
+		elseif userId == Config.Bosses.FrostGiant.OwnerId then
+			table.insert(countList, {
+				UserId = userId,
+				Name = Config.Bosses.FrostGiant.DisplayName,
+				Count = count,
+				Color = Config.Bosses.FrostGiant.Color,
+			})
 		end
 	end
 	table.sort(countList, function(a, b)
@@ -109,6 +116,8 @@ local function buildState(counts: { [number]: number }, contested: boolean)
 		name, color = controller.DisplayName, S.PlotManager:GetPlayerColor(controller)
 	elseif controllerId == Config.Neutral.OwnerId then
 		name, color = Config.Neutral.Name, Config.Neutral.Color -- they hold it, but never score
+	elseif controllerId == Config.Bosses.FrostGiant.OwnerId then
+		name, color = Config.Bosses.FrostGiant.DisplayName, Config.Bosses.FrostGiant.Color
 	end
 	return {
 		ControllerId = controllerId,
@@ -125,20 +134,29 @@ function CaptureZone:Tick()
 	for _, unit in ipairs(S.UnitManager.Units) do
 		-- unit.Pos is refreshed by the AI every tick (no extra property reads).
 		if unit.Alive and Util.FlatDistance(unit.Pos or unit.Root.Position, center) <= radius then
-			counts[unit.OwnerId] = (counts[unit.OwnerId] or 0) + 1
+			-- A boss counts as several units (CaptureWeight) while it's alive.
+			counts[unit.OwnerId] = (counts[unit.OwnerId] or 0) + (unit.CaptureWeight or 1)
 		end
 	end
 
 	local newController, contested, tie = GameMath.ComputeController(counts)
 
 	if newController ~= controllerId then
+		local previous = playerById(controllerId)
 		controllerId = newController
 		Remotes.GameState():SetAttribute("ControllerId", controllerId)
 		local player = playerById(controllerId)
 		if player then
 			local color = S.PlotManager:GetPlayerColor(player)
 			paint(color)
-			S.NotifyAll("Merry Capture!", "⭐ " .. player.DisplayName .. " controls the Frozen Star Plaza!", "capture", "CaptureChime", color)
+			player:SetAttribute("RoundCaptures", (player:GetAttribute("RoundCaptures") or 0) + 1)
+			if previous and previous ~= player then
+				S.Callout("STAR STOLEN!", player.DisplayName .. " takes the plaza from " .. previous.DisplayName, color, "CaptureChime", center, player)
+			else
+				S.Callout("MERRY CAPTURE!", player.DisplayName .. " controls the Frozen Star Plaza", color, "CaptureChime", center, player)
+			end
+		elseif controllerId == Config.Bosses.FrostGiant.OwnerId then
+			paint(Config.Bosses.FrostGiant.Color)
 		elseif controllerId == Config.Neutral.OwnerId then
 			paint(Config.Neutral.Color)
 			S.NotifyAll("Snow Goons!", "The " .. Config.Neutral.Name .. " hold the plaza. Send your army to clear them! ❄", "event")
@@ -152,7 +170,9 @@ function CaptureZone:Tick()
 
 	local controller = playerById(controllerId)
 	if controller then
-		S.RoundManager:AddPoints(controller, GameMath.CapturePoints())
+		local finalMinute = Remotes.GameState():GetAttribute("FinalMinute") == true
+		S.RoundManager:AddPoints(controller, GameMath.CapturePoints(false, finalMinute))
+		controller:SetAttribute("PlazaSeconds", (controller:GetAttribute("PlazaSeconds") or 0) + Config.Capture.TickSeconds)
 		if S.QuestManager then
 			S.QuestManager:Progress(controller, "HoldPlaza", Config.Capture.TickSeconds)
 		end

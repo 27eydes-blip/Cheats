@@ -219,9 +219,10 @@ function GameMath.CounterMultiplier(attackerType: string, defenderType: string):
 	return (row and row[defenderType]) or 1
 end
 
--- Final damage of one hit.
-function GameMath.Damage(attackerType: string, defenderType: string, charged: boolean?): number
-	local stats = Config.Units.Types[attackerType]
+-- Final damage of one hit. `statsOverride` is used for units that aren't in
+-- Config.Units.Types (bosses).
+function GameMath.Damage(attackerType: string, defenderType: string, charged: boolean?, statsOverride: any?): number
+	local stats = Config.Units.Types[attackerType] or statsOverride
 	if not stats then
 		return 0
 	end
@@ -294,9 +295,59 @@ function GameMath.ComputeController(counts: { [number]: number }): (number, bool
 end
 
 -- Points earned this second by the controller.
-function GameMath.CapturePoints(_doublePoints: boolean?): number
+function GameMath.CapturePoints(_doublePoints: boolean?, finalMinute: boolean?): number
 	-- 2x Points pass doubles XP, NOT capture points (no pay-to-win).
-	return Config.Capture.PointsPerSecond
+	-- The final minute doubles points for everyone.
+	local points = Config.Capture.PointsPerSecond
+	if finalMinute then
+		points *= Config.FinalMinute.PointsMultiplier
+	end
+	return points
+end
+
+-- True during the final minute of a round.
+function GameMath.IsFinalMinute(timeLeft: number, playing: boolean): boolean
+	return playing and timeLeft > 0 and timeLeft <= Config.FinalMinute.Seconds
+end
+
+-- Multi-kill callout text ("DOUBLE ELF RUSH!") or nil when `count` isn't
+-- an announced streak size.
+function GameMath.StreakCallout(count: number, unitType: string?): string?
+	local cfg = Config.Callouts
+	if not table.find(cfg.AnnounceAt, count) then
+		return nil
+	end
+	local prefix = cfg.Prefix[count] or "MEGA"
+	local verb = (unitType and cfg.Verb[unitType]) or "TAKEDOWN"
+	return prefix .. " " .. verb .. "!"
+end
+
+-- Picks the next plaza event from Config.PlazaEvents.Weights (roll in 0..1),
+-- never the same as `last`.
+function GameMath.PickPlazaEvent(roll: number, last: string?): string
+	local names = {}
+	local total = 0
+	for name, weight in pairs(Config.PlazaEvents.Weights) do
+		if name ~= last and weight > 0 then
+			table.insert(names, name)
+			total += weight
+		end
+	end
+	table.sort(names)
+	local target = math.clamp(roll, 0, 0.999999) * total
+	for _, name in ipairs(names) do
+		target -= Config.PlazaEvents.Weights[name]
+		if target < 0 then
+			return name
+		end
+	end
+	return names[#names] or "PresentRain"
+end
+
+-- Frost Giant HP for a server with `players` players.
+function GameMath.BossHealth(kind: string, players: number): number
+	local boss = Config.Bosses[kind]
+	return boss.Health + boss.HealthPerPlayer * math.max(1, players)
 end
 
 --------------------------------------------------------------------------

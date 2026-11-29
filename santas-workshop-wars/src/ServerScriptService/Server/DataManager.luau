@@ -60,6 +60,8 @@ local DEFAULT_DATA = {
 	Quests = { Day = 0, List = {} }, -- today's quests: { Id, Progress, Claimed }
 	FriendsRewarded = {}, -- [friendUserId as string] = true
 	BestRoundPoints = 0,
+	BestStreak = 0, -- biggest multi-kill streak
+	GiantsSlain = 0, -- Frost Giants beaten (top damage)
 }
 
 local store: DataStore? = nil

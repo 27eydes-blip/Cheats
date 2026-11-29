@@ -21,6 +21,7 @@ local ORDER = {
 	"AtmosphereClient",
 	"CameraFX", -- screen shake, round-start pan, victory cutscene
 	"EffectsClient",
+	"CalloutUI", -- big centre-screen callouts (captures, streaks, events)
 	"TutorialController", -- first-time player arrow + hints
 	"ResultsUI", -- end-of-round results + Play Again
 	"SpectateController", -- spectate mode

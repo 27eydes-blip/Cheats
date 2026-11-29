@@ -274,10 +274,74 @@ function UnitManager:Damage(target, amount: number, attacker)
 		return
 	end
 	target.LastAttacker = attacker
+	-- Bosses remember who hurt them (for the slayer reward).
+	if target.DamageBy and attacker and attacker.Owner then
+		target.DamageBy[attacker.Owner] = (target.DamageBy[attacker.Owner] or 0) + amount
+	end
 	target.HP = math.max(0, target.HP - amount)
 	target.HealthDirty = true -- the bar is redrawn once per AI tick
 	if target.HP <= 0 then
 		self:Kill(target, attacker)
+	end
+end
+
+-- Multi-kill streaks per player -> "DOUBLE ELF RUSH!" callouts.
+local streaks: { [Player]: { Count: number, Last: number, LastCallout: number } } = {}
+
+local function trackStreak(killer, victim)
+	local owner = killer.Owner
+	if not owner or not owner.Parent then
+		return
+	end
+	local cfg = Config.Callouts
+	local now = os.clock()
+	local streak = streaks[owner]
+	if not streak or now - streak.Last > cfg.MultiKillWindow then
+		streak = { Count = 0, Last = now, LastCallout = streak and streak.LastCallout or 0 }
+		streaks[owner] = streak
+	end
+	streak.Count += 1
+	streak.Last = now
+	local text = GameMath.StreakCallout(streak.Count, killer.Type)
+	-- Big streaks always shout; small ones are rate limited per player.
+	if text and (streak.Count >= 5 or now - streak.LastCallout >= cfg.PerPlayerGap) then
+		streak.LastCallout = now
+		S.Callout(text, owner.DisplayName, killer.Color, "StreakCallout", victim.Root and victim.Root.Position or nil, owner)
+	end
+	local data = S.DataManager:Get(owner)
+	if data then
+		data.BestStreak = math.max(data.BestStreak or 0, streak.Count)
+	end
+	owner:SetAttribute("RoundStreak", math.max(owner:GetAttribute("RoundStreak") or 0, streak.Count))
+end
+
+-- Frost Giant beaten: the top damage dealer gets the big reward, everyone
+-- else who hit it gets a share.
+local function rewardBoss(unit)
+	local cfg = unit.Stats
+	local best, bestDamage = nil, 0
+	for player, amount in pairs(unit.DamageBy or {}) do
+		if player.Parent and amount > bestDamage then
+			best, bestDamage = player, amount
+		end
+	end
+	for player in pairs(unit.DamageBy or {}) do
+		if player.Parent and S.PlotManager:GetPlot(player) then
+			local cash = (player == best) and cfg.RewardCash or cfg.ShareCash
+			S.TycoonManager:AddCash(player, cash)
+			S.Notify(player, "Frost Giant beaten!", "+🍬 " .. Util.FormatNumber(cash) .. " for the fight! ❄", "cash", "GiantSlain")
+		end
+	end
+	if best then
+		S.RoundManager:AddPoints(best, cfg.RewardPoints)
+		best:SetAttribute("GiantsSlain", (best:GetAttribute("GiantsSlain") or 0) + 1)
+		local data = S.DataManager:Get(best)
+		if data then
+			data.GiantsSlain = (data.GiantsSlain or 0) + 1
+		end
+		S.Callout("GIANT SLAYER!", best.DisplayName .. " +" .. cfg.RewardPoints .. " points", S.PlotManager:GetPlayerColor(best), "GiantSlain", unit.Root.Position, best)
+	else
+		S.Callout("THE GIANT SHATTERS!", "", cfg.Color, "GiantSlain", unit.Root.Position)
 	end
 end
 
@@ -286,6 +350,12 @@ function UnitManager:Kill(unit, killer)
 		return
 	end
 	unit.Alive = false
+	if unit.IsBoss and killer then
+		rewardBoss(unit)
+	end
+	if killer and killer.Owner and not unit.IsBoss then
+		trackStreak(killer, unit)
+	end
 	local owner = unit.Owner -- nil for neutral Snow Goons
 	if owner then
 		slotsUsed[owner] = math.max(0, (slotsUsed[owner] or 0) - unit.Slots)
@@ -295,6 +365,7 @@ function UnitManager:Kill(unit, killer)
 		self:QueueEffect("Puff", unit.Root.Position, unit.Color)
 	end
 	if killer and killer.Owner and killer.Owner.Parent then
+		killer.Owner:SetAttribute("RoundKills", (killer.Owner:GetAttribute("RoundKills") or 0) + 1)
 		local data = S.DataManager:Get(killer.Owner)
 		if data then
 			data.EnemiesDefeated += 1
@@ -407,6 +478,95 @@ function UnitManager:SpawnNeutral()
 	table.insert(self.Units, unit)
 	self:QueueEffect("Spawn", pos, cfg.Color)
 	return unit
+end
+
+--------------------------------------------------------------------------
+-- Bosses (Config.Bosses): neutral units that attack every army
+--------------------------------------------------------------------------
+function UnitManager:BossAlive(kind: string?): boolean
+	for _, unit in ipairs(self.Units) do
+		if unit.Alive and unit.IsBoss and (not kind or unit.Type == kind) then
+			return true
+		end
+	end
+	return false
+end
+
+function UnitManager:SpawnBoss(kind: string)
+	local cfg = Config.Bosses[kind]
+	if not cfg or self:BossAlive(kind) then
+		return nil
+	end
+	local center = S.CaptureZone:GetCenter()
+	local model = UnitFactory.Build(kind, cfg.Color, nil)
+	nextId += 1
+	model.Name = kind .. "_" .. nextId
+	model:SetAttribute("OwnerId", cfg.OwnerId)
+	model:SetAttribute("OwnerName", cfg.DisplayName)
+	model:SetAttribute("UnitType", kind)
+	model:SetAttribute("Boss", true)
+	local angle = math.random() * math.pi * 2
+	local pos = center + Vector3.new(math.cos(angle) * 8, UnitFactory.RootHeight(model) + 0.2, math.sin(angle) * 8)
+	model:PivotTo(CFrame.lookAt(pos, Vector3.new(center.X, pos.Y, center.Z)))
+	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	local root = model.PrimaryPart :: BasePart
+	for _, state in ipairs(DISABLED_STATES) do
+		humanoid:SetStateEnabled(state, false)
+	end
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+	humanoid.WalkSpeed = cfg.WalkSpeed * speedMultiplier()
+	model.Parent = unitsFolder
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
+	local hp = GameMath.BossHealth(kind, #Players:GetPlayers())
+	local fill = model:FindFirstChild("Fill", true)
+	local unit: any = {
+		Id = nextId,
+		Model = model,
+		Humanoid = humanoid,
+		Root = root,
+		Owner = nil,
+		OwnerId = cfg.OwnerId,
+		Color = cfg.Color,
+		Type = kind,
+		Stats = cfg,
+		Slots = 0,
+		HP = hp,
+		MaxHP = hp,
+		Fill = (fill and fill:IsA("Frame")) and fill or nil,
+		Alive = true,
+		Pos = pos,
+		Waypoints = {},
+		WaypointIndex = 1,
+		Jitter = Vector3.zero,
+		NextAttack = 0,
+		Charged = false,
+		InPlaza = true,
+		Fighting = false,
+		EnvSpeed = speedMultiplier(),
+		Speed = humanoid.WalkSpeed,
+		IsBoss = true,
+		CaptureWeight = cfg.CaptureWeight,
+		DamageBy = {},
+		ExpiresAt = os.clock() + cfg.Lifetime,
+	}
+	table.insert(self.Units, unit)
+	self:QueueEffect("Slam", pos)
+	return unit
+end
+
+-- Bosses that outstay their Lifetime stomp away (no reward).
+local function bossStep(self)
+	local now = os.clock()
+	for _, unit in ipairs(self.Units) do
+		if unit.Alive and unit.IsBoss and now >= unit.ExpiresAt then
+			unit.Alive = false
+			self:QueueEffect("Puff", unit.Root.Position, unit.Color)
+			unit.Model:Destroy()
+			S.Callout("THE GIANT STOMPS AWAY", "Nobody beat it this time…", unit.Color, "BossRoar")
+		end
+	end
 end
 
 local function neutralStep(self)
@@ -609,6 +769,9 @@ function UnitManager:Start()
 	Safe.Loop("UnitManager.Neutral", "Server/UnitManager.luau", Config.Neutral.RespawnSeconds, function()
 		neutralStep(self)
 	end)
+	Safe.Loop("UnitManager.Bosses", "Server/UnitManager.luau", 1, function()
+		bossStep(self)
+	end)
 
 	-- Blizzard slows everyone down.
 	Remotes.GameState():GetAttributeChangedSignal("Blizzard"):Connect(function()
@@ -616,7 +779,7 @@ function UnitManager:Start()
 		local now = os.clock()
 		for _, unit in ipairs(self.Units) do
 			if unit.Alive then
-				local neutral = unit.OwnerId == Config.Neutral.OwnerId
+				local neutral = unit.OwnerId == Config.Neutral.OwnerId and not unit.IsBoss
 				unit.EnvSpeed = neutral and multiplier * 0.8 or multiplier
 				UnitAI.ApplySpeed(unit, now) -- keeps an Ice Witch slow on top
 			end
@@ -673,6 +836,7 @@ function UnitManager:PlayerAdded(player: Player)
 end
 
 function UnitManager:PlayerRemoving(player: Player)
+	streaks[player] = nil
 	self:ClearPlayer(player)
 	queues[player] = nil
 	slotsUsed[player] = nil

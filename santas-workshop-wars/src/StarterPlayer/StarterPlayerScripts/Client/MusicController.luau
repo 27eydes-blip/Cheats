@@ -151,6 +151,15 @@ function MusicController:Start()
 	gameState:GetAttributeChangedSignal("Blizzard"):Connect(function()
 		self:Refresh()
 	end)
+	-- Final minute: the music speeds up.
+	gameState:GetAttributeChangedSignal("FinalMinute"):Connect(function()
+		local speed = gameState:GetAttribute("FinalMinute") and Config.FinalMinute.MusicSpeed or 1
+		for _, sound in ipairs({ calm, battle }) do
+			if sound then
+				TweenService:Create(sound, TweenInfo.new(2, Enum.EasingStyle.Sine), { PlaybackSpeed = speed }):Play()
+			end
+		end
+	end)
 	Client.GraphicsSettings.Changed:Connect(function()
 		self:Refresh()
 	end)

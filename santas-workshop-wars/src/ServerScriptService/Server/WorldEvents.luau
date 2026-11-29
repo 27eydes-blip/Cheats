@@ -5,8 +5,11 @@
 	Timed magic during a round:
 	  * Santa's sleigh flies across the sky (clients animate it) and drops
 	    gift boxes. Touch a gift for bonus Jingle Cash.
-	  * One blizzard per round at a random time: heavy snow, thick fog and
-	    every unit marches slower.
+	  * Plaza events (Config.PlazaEvents), one every ~2 minutes, never the
+	    same twice in a row and none in the last 45 s:
+	      Frost Giant  a boss that attacks every army (UnitManager:SpawnBoss)
+	      Present Rain 16 gifts fall into the plaza for bonus Candy Cash
+	      Blizzard     heavy snow, thick fog, every unit marches slower
 ]]
 
 local Players = game:GetService("Players")
@@ -19,13 +22,15 @@ local Safe = require(Shared:WaitForChild("Safe", 20))
 local Config = require(Shared:WaitForChild("Config", 20))
 local Remotes = require(Shared:WaitForChild("Remotes", 20))
 local Util = require(Shared:WaitForChild("Util", 20))
+local GameMath = require(Shared:WaitForChild("GameMath", 20))
 
 local WorldEvents = {}
 
 local S
 local elapsed = 0
-local blizzardAt = math.huge
 local blizzardActive = false
+local nextEventAt = math.huge
+local lastEvent: string? = nil
 local giftsFolder: Folder
 local roundToken = 0 -- invalidates delayed callbacks from an old round
 
@@ -39,8 +44,7 @@ local GIFT_COLORS = {
 --------------------------------------------------------------------------
 -- Gift boxes
 --------------------------------------------------------------------------
-local function rewardGift(player: Player, gift: BasePart)
-	local amount = Config.Sleigh.GiftCash
+local function rewardGift(player: Player, gift: BasePart, amount: number)
 	if S.RoundManager:IsPlaying() and S.PlotManager:GetPlot(player) then
 		S.TycoonManager:AddCash(player, amount)
 	else
@@ -56,10 +60,13 @@ local function rewardGift(player: Player, gift: BasePart)
 	S.Notify(player, "Santa's Gift!", "🎁 +🍬 " .. Util.FormatNumber(amount) .. " Jingle Cash!", "cash", "GiftPop")
 end
 
-local function dropGift(position: Vector3, token: number)
+-- opts: { Cash, FallTime, Lit, Lifetime } (defaults = Santa's sleigh gifts)
+local function dropGift(position: Vector3, token: number, opts: any?)
 	if token ~= roundToken then
 		return
 	end
+	opts = opts or {}
+	local cash = opts.Cash or Config.Sleigh.GiftCash
 	local color = GIFT_COLORS[math.random(1, #GIFT_COLORS)]
 
 	local box = Instance.new("Part")
@@ -88,11 +95,13 @@ local function dropGift(position: Vector3, token: number)
 		ribbon.Parent = box
 	end
 
-	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(255, 220, 140)
-	light.Range = 14
-	light.Brightness = 2
-	light.Parent = box
+	if opts.Lit ~= false then
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 220, 140)
+		light.Range = 14
+		light.Brightness = 2
+		light.Parent = box
+	end
 
 	local sparkles = Instance.new("ParticleEmitter")
 	sparkles.Texture = Config.Textures.Sparkle
@@ -123,7 +132,7 @@ local function dropGift(position: Vector3, token: number)
 
 	-- Float down to the snow.
 	local groundCF = CFrame.new(position.X, Config.Map.GroundY + 1.6, position.Z) * box.CFrame.Rotation
-	local fall = TweenService:Create(box, TweenInfo.new(5, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { CFrame = groundCF })
+	local fall = TweenService:Create(box, TweenInfo.new(opts.FallTime or 5, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { CFrame = groundCF })
 	fall:Play()
 
 	local claimed = false
@@ -145,11 +154,11 @@ local function dropGift(position: Vector3, token: number)
 			return
 		end
 		claimed = true
-		rewardGift(player, box)
+		rewardGift(player, box, cash)
 		box:Destroy()
 	end)
 
-	task.delay(Config.Sleigh.GiftLifetime, function()
+	task.delay(opts.Lifetime or Config.Sleigh.GiftLifetime, function()
 		if box.Parent then
 			box:Destroy()
 		end
@@ -186,20 +195,96 @@ function WorldEvents:SleighFlyover()
 end
 
 --------------------------------------------------------------------------
+-- Plaza events (Config.PlazaEvents): Frost Giant, Present Rain, Blizzard
+--------------------------------------------------------------------------
+function WorldEvents:StartBlizzard()
+	if blizzardActive then
+		return
+	end
+	blizzardActive = true
+	S.AtmosphereManager:SetBlizzard(true)
+	S.Callout("BLIZZARD!", "❄ Every unit marches slower for " .. Config.Blizzard.Duration .. " s ❄", Color3.fromRGB(170, 220, 255), "Callout")
+	local token = roundToken
+	task.delay(Config.Blizzard.Duration, function()
+		if token == roundToken and blizzardActive then
+			blizzardActive = false
+			S.AtmosphereManager:SetBlizzard(false)
+			S.NotifyAll("The storm passes", "The skies clear over the workshops. ✨", "info")
+		end
+	end)
+end
+
+function WorldEvents:PresentRain()
+	local cfg = Config.PlazaEvents.PresentRain
+	local token = roundToken
+	local center = S.CaptureZone:GetCenter()
+	local radius = S.CaptureZone:GetRadius() * 0.85
+	S.Callout("PRESENT RAIN!", "Grab the falling gifts in the plaza: +🍬" .. cfg.Cash .. " each!", Color3.fromRGB(255, 120, 160), "PresentRain")
+	for i = 1, cfg.Count do
+		local angle = math.random() * math.pi * 2
+		local r = math.sqrt(math.random()) * radius
+		local pos = center + Vector3.new(math.cos(angle) * r, 45, math.sin(angle) * r)
+		task.delay((i - 1) / cfg.Count * cfg.Duration, dropGift, pos, token, {
+			Cash = cfg.Cash,
+			FallTime = cfg.FallTime,
+			Lit = false, -- 16 falling lights would be too much for phones
+			Lifetime = cfg.Lifetime,
+		})
+	end
+end
+
+function WorldEvents:FrostGiant()
+	if S.UnitManager:SpawnBoss("FrostGiant") then
+		local boss = Config.Bosses.FrostGiant
+		S.Callout("FROST GIANT!", "It attacks EVERY army. Most damage wins 🍬" .. boss.RewardCash .. " + " .. boss.RewardPoints .. " points!", boss.Color, "BossRoar")
+	end
+end
+
+-- Starts a plaza event by name (also used by the debug /event command).
+function WorldEvents:RunEvent(name: string): boolean
+	if name == "FrostGiant" then
+		self:FrostGiant()
+	elseif name == "PresentRain" then
+		self:PresentRain()
+	elseif name == "Blizzard" then
+		self:StartBlizzard()
+	else
+		return false
+	end
+	lastEvent = name
+	return true
+end
+
+local function eventStep()
+	local cfg = Config.PlazaEvents
+	if elapsed < nextEventAt then
+		return
+	end
+	local timeLeft = Remotes.GameState():GetAttribute("TimeLeft") or 0
+	if timeLeft <= cfg.NoneInLastSeconds then
+		nextEventAt = math.huge
+		return
+	end
+	WorldEvents:RunEvent(GameMath.PickPlazaEvent(math.random(), lastEvent))
+	nextEventAt = elapsed + math.random(cfg.MinGap, cfg.MaxGap)
+end
+
+--------------------------------------------------------------------------
 -- Round hooks
 --------------------------------------------------------------------------
 function WorldEvents:OnRoundStart()
 	roundToken += 1
 	elapsed = 0
 	blizzardActive = false
-	blizzardAt = math.random(Config.Blizzard.EarliestStart, Config.Blizzard.LatestStart)
+	lastEvent = nil
+	nextEventAt = Config.PlazaEvents.FirstAt
 	S.AtmosphereManager:SetBlizzard(false)
 	giftsFolder:ClearAllChildren()
 end
 
 function WorldEvents:OnRoundEnd()
 	roundToken += 1
-	blizzardAt = math.huge
+	nextEventAt = math.huge
 	if blizzardActive then
 		blizzardActive = false
 		S.AtmosphereManager:SetBlizzard(false)
@@ -222,20 +307,7 @@ function WorldEvents:Start()
 			if elapsed >= sleigh.FirstFlight and (elapsed - sleigh.FirstFlight) % sleigh.Interval == 0 then
 				self:SleighFlyover()
 			end
-			if not blizzardActive and elapsed >= blizzardAt then
-				blizzardActive = true
-				blizzardAt = math.huge
-				S.AtmosphereManager:SetBlizzard(true)
-				S.NotifyAll("BLIZZARD!", "❄ A howling blizzard rolls in! Units march slower! ❄", "event")
-				local token = roundToken
-				task.delay(Config.Blizzard.Duration, function()
-					if token == roundToken and blizzardActive then
-						blizzardActive = false
-						S.AtmosphereManager:SetBlizzard(false)
-						S.NotifyAll("The storm passes", "The skies clear over the workshops. ✨", "info")
-					end
-				end)
-			end
+			eventStep()
 		end
 	end)
 end

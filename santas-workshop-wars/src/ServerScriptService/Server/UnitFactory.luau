@@ -54,6 +54,7 @@ local LAYOUT = {
 	Krampus = { Root = Vector3.new(3, 4, 2), Hip = 2.5 },
 	NutcrackerSoldier = { Root = Vector3.new(2, 2, 1.2), Hip = 2 },
 	IceWitch = { Root = Vector3.new(1.8, 1.8, 1), Hip = 1.6 },
+	FrostGiant = { Root = Vector3.new(5, 6, 3.5), Hip = 4 },
 }
 
 --------------------------------------------------------------------------
@@ -522,16 +523,75 @@ Builders.IceWitch = function(model, root, F, team)
 	model:SetAttribute("StaffTipY", F + 5.9)
 end
 
+-- FROST GIANT (boss, 30 parts): a 16-stud ice golem with glowing eyes, an
+-- icicle crown and crystal spikes. It attacks every army.
+Builders.FrostGiant = function(model, root, F, _team)
+	local ice = Color3.fromRGB(150, 210, 250)
+	local deep = Color3.fromRGB(80, 150, 220)
+	local snow = Color3.fromRGB(240, 248, 255)
+	local glow = Color3.fromRGB(120, 240, 255)
+	for _, side in ipairs({ -1, 1 }) do
+		add(model, root, Vector3.new(2.4, 4.6, 2.4), at(side * 1.5, F + 2.3, 0), ice, Enum.Material.Glacier)
+		add(model, root, Vector3.new(2.8, 1, 3.2), at(side * 1.5, F + 0.5, -0.2), snow, Enum.Material.Snow)
+	end
+	add(model, root, Vector3.new(5.6, 1.6, 3.6), at(0, F + 5.2, 0), deep, Enum.Material.Ice)
+	add(model, root, Vector3.new(7, 6, 4.2), at(0, F + 9, 0), ice, Enum.Material.Glacier)
+	add(model, root, Vector3.new(4, 3, 0.4), at(0, F + 9.5, -2.15), snow, Enum.Material.Snow) -- frosty chest
+	for _, side in ipairs({ -1, 1 }) do
+		local shoulder = add(model, root, Vector3.new(3.4, 3, 3.4), at(side * 4.2, F + 11.4, 0), snow, Enum.Material.Snow)
+		shoulder.Shape = Enum.PartType.Ball
+		add(model, root, Vector3.new(2, 6, 2), at(side * 4.6, F + 7.6, -0.4) * CFrame.Angles(0.2, 0, side * 0.12), ice, Enum.Material.Glacier)
+		local fist = add(model, root, Vector3.new(3.2, 3.2, 3.2), at(side * 5, F + 4.4, -1.2), snow, Enum.Material.Snow)
+		fist.Shape = Enum.PartType.Ball
+		add(model, root, Vector3.new(0.8, 2.6, 0.8), at(side * 4.2, F + 13.6, 0.4) * CFrame.Angles(0, math.rad(45), side * -0.4), glow, Enum.Material.Ice) -- shoulder crystal
+	end
+	add(model, root, Vector3.new(3.6, 3, 3.2), at(0, F + 13.5, -0.2), ice, Enum.Material.Glacier) -- head
+	for _, x in ipairs({ -0.7, 0.7 }) do
+		ball(model, root, 0.6, at(x, F + 13.8, -1.85), glow, Enum.Material.Neon)
+	end
+	for k = -1, 1 do
+		add(model, root, Vector3.new(0.4, 1.4, 0.4), at(k * 0.7, F + 11.6, -1.7) * CFrame.Angles(0, 0, k * 0.15), snow, Enum.Material.Ice) -- icicle beard
+	end
+	for k = -2, 2 do
+		local tall = (k == 0) and 2.4 or 1.6
+		add(model, root, Vector3.new(0.5, tall, 0.5), at(k * 0.75, F + 15 + tall / 2, -0.2) * CFrame.Angles(0, math.rad(45), k * -0.15), glow, Enum.Material.Ice) -- icicle crown
+	end
+	for k = 0, 2 do
+		add(model, root, Vector3.new(0.9, 2.8 - k * 0.4, 0.9), at(0, F + 10.6 - k * 2, 2.3) * CFrame.Angles(-0.5, math.rad(45), 0), glow, Enum.Material.Ice) -- back spikes
+	end
+	local mist = footSparkles(root, F, "FrostMist", Color3.fromRGB(215, 240, 255), 6, 2.5)
+	mist.Texture = Config.Textures.Smoke
+	mist.LightEmission = 0.3
+	model:SetAttribute("Height", 17.5)
+	model:SetAttribute("BossBar", true)
+end
+
 --------------------------------------------------------------------------
 -- Shared extras: health bar + march trail
 --------------------------------------------------------------------------
 -- topY = height of the unit's head relative to the root center.
-local function addHealthBar(_model: Model, root: BasePart, team: Color3, topY: number)
+local function addHealthBar(model: Model, root: BasePart, team: Color3, topY: number)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "HealthGui"
 	gui.Size = UDim2.new(3, 0, 0.45, 0)
 	gui.StudsOffset = Vector3.new(0, topY + 0.8, 0)
 	gui.MaxDistance = 90
+	if model:GetAttribute("BossBar") then
+		-- Bosses: a big bar with a name, visible across the map.
+		gui.Size = UDim2.new(12, 0, 1.4, 0)
+		gui.MaxDistance = 400
+		gui.AlwaysOnTop = true
+		local name = Instance.new("TextLabel")
+		name.BackgroundTransparency = 1
+		name.Size = UDim2.new(1, 0, 1.2, 0)
+		name.Position = UDim2.fromScale(0, -1.25)
+		name.Text = "🧊 FROST GIANT 🧊"
+		name.TextScaled = true
+		name.Font = Enum.Font.LuckiestGuy
+		name.TextColor3 = Color3.fromRGB(200, 240, 255)
+		name.TextStrokeTransparency = 0
+		name.Parent = gui
+	end
 	gui.LightInfluence = 0
 	gui.AlwaysOnTop = false
 	gui.Parent = root

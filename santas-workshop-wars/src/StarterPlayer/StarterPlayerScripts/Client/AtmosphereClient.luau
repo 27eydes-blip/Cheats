@@ -50,6 +50,9 @@ local swirls: { BasePart } = {}
 local puffs: { [Model]: { Emitter: ParticleEmitter, Humanoid: Humanoid, Root: BasePart } } = {}
 local treeInfo = { Height = Config.Map.CenterTreeHeight, BaseRadius = 17, TrunkHeight = 8.7 }
 
+local finalTint: ColorCorrectionEffect? = nil
+local savedAmbient: Color3? = nil
+local finalOn = false
 local WIND = Vector3.new(2, -1, 1)
 local snowBoost = 1 -- multiplied into the snow rate (gusts, bursts)
 
@@ -236,6 +239,9 @@ end
 local function animateAurora(t: number)
 	for i, beam in ipairs(auroraBeams) do
 		local hue = (beam:GetAttribute("Hue") + math.sin(t * 0.05 + i) * 0.06) % 1
+		if finalOn then
+			hue = (0.02 + i * 0.025 + math.sin(t * 0.3 + i) * 0.02) % 1 -- red-gold aurora in the final minute
+		end
 		beam.CurveSize0 = 120 + math.sin(t * 0.3 + i) * 70
 		beam.CurveSize1 = -90 + math.cos(t * 0.23 + i * 1.7) * 70
 		beam.Color = ColorSequence.new({
@@ -700,6 +706,36 @@ local function cullUnitFX()
 	end
 end
 
+--------------------------------------------------------------------------
+-- Final minute: the sky turns red-gold (local ColorCorrection + ambient)
+--------------------------------------------------------------------------
+
+local function applyFinalMinute()
+	local on = Remotes.GameState():GetAttribute("FinalMinute") == true
+	if on == finalOn then
+		return
+	end
+	finalOn = on
+	local info = TweenInfo.new(3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+	if not finalTint then
+		local effect = Instance.new("ColorCorrectionEffect")
+		effect.Name = "SWW_FinalMinute"
+		effect.TintColor = Color3.new(1, 1, 1)
+		effect.Parent = Lighting
+		finalTint = effect
+	end
+	if on then
+		savedAmbient = Lighting.OutdoorAmbient
+		TweenService:Create(finalTint :: ColorCorrectionEffect, info, { TintColor = Config.FinalMinute.SkyTint, Saturation = 0.15 }):Play()
+		TweenService:Create(Lighting, info, { OutdoorAmbient = Config.FinalMinute.SkyAmbient }):Play()
+	else
+		TweenService:Create(finalTint :: ColorCorrectionEffect, info, { TintColor = Color3.new(1, 1, 1), Saturation = 0 }):Play()
+		if savedAmbient then
+			TweenService:Create(Lighting, info, { OutdoorAmbient = savedAmbient }):Play()
+		end
+	end
+end
+
 local function applyQuality()
 	local preset = quality()
 	applySnowRate()
@@ -823,6 +859,7 @@ function AtmosphereClient:Start()
 	-- Weather.
 	local gameState = Remotes.GameState()
 	gameState:GetAttributeChangedSignal("Blizzard"):Connect(applyBlizzard)
+	gameState:GetAttributeChangedSignal("FinalMinute"):Connect(applyFinalMinute)
 	Client.GraphicsSettings.Changed:Connect(function(key)
 		if key == "Quality" then
 			applyQuality()

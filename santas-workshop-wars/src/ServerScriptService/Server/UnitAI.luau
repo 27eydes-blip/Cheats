@@ -226,7 +226,7 @@ function UnitAI.Attack(manager, unit, target, now: number)
 
 	-- Counters + charge come from GameMath so the tests check the same numbers.
 	local charged = stats.ChargeMultiplier ~= nil and unit.Charged
-	local damage = GameMath.Damage(unit.Type, target.Type, charged) * (unit.DamageScale or 1)
+	local damage = GameMath.Damage(unit.Type, target.Type, charged, stats) * (unit.DamageScale or 1)
 	if charged then
 		unit.Charged = false
 		manager:QueueEffect("Charge", target.Pos)
@@ -267,7 +267,7 @@ function UnitAI.Attack(manager, unit, target, now: number)
 		local multiplier = stats.SplashMultiplier or 0.5
 		forEachEnemyNear(unit, target.Pos, stats.SplashRadius, function(other)
 			if other ~= target then
-				local splash = GameMath.Damage(unit.Type, other.Type, false) * multiplier
+				local splash = GameMath.Damage(unit.Type, other.Type, false, stats) * multiplier * (unit.DamageScale or 1)
 				manager:Damage(other, splash, unit)
 				manager:QueueEffect("Hit", other.Pos, unit.Color, math.floor(splash))
 			end

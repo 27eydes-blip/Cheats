@@ -536,3 +536,25 @@ Every tree was rebuilt in a chunky, classic Roblox style by a new `TreeBuilder` 
   - Now: **8,270 parts / 196 PointLights / 26 emitters** (was 7,659 / 184).
   - Ground counts are in `Config.Map` (SnowPatches, IcePatches, FootpathLanterns, FootpathLightEvery).
 - The roof overhang is kept to the house's width so it never covers the tier-1 item slots (the layout check caught it).
+
+### Part 2: centre-fight drama
+- **Final minute** (`Config.FinalMinute`):
+  - When 60 s are left, a "FINAL MINUTE!" callout plays and capture points count **×2**.
+  - The music speeds up to ×1.12.
+  - The sky turns red-gold: a local ColorCorrection tint, a warm OutdoorAmbient and a red-gold aurora.
+  - A pulsing "⏰ FINAL MINUTE • POINTS x2" badge sits under the timer.
+  - Debug: `/final` jumps there.
+- **Plaza events** (`Config.PlazaEvents`): the first at 2:00, then every 95–135 s. Never the same twice in a row, and none in the last 45 s. Debug: `/event giant|rain|blizzard`.
+  - **Frost Giant** (`Config.Bosses.FrostGiant`, new 30-part ice-golem model with a big boss bar):
+    - A neutral boss that attacks **every** army: 22 DPS plus splash. HP is 1,600 + 450 per player.
+    - It counts as 5 units for plaza control.
+    - It stomps away after 75 s.
+    - The top damage dealer gets 🍬600 and 15 points ("GIANT SLAYER!"); everyone else who hit it gets 🍬150.
+  - **Present Rain:** 16 gifts fall into the plaza over 10 s, 🍬60 each (no PointLights, so phones stay happy).
+  - **Blizzard:** moved into the event rotation (it was a single random time per round).
+- **Callouts** (new `CalloutUI` and `Callout` remote):
+  - Big centre text with a scale-pop and tilt, a sound, and confetti (on you for your own callouts, plus a small shake).
+  - Events: "MERRY CAPTURE!", "STAR STOLEN!", multi-kills within 3 s ("DOUBLE ELF RUSH!", "TRIPLE KRAMPUS SMASH!", "MEGA FROSTBITE!", …), "FINAL MINUTE!", "FROST GIANT!", "GIANT SLAYER!", "PRESENT RAIN!", "BLIZZARD!".
+  - Queue of 3; small streaks are rate limited per player.
+- **Per-round stats** for the results screen (Part 4): RoundKills, RoundCaptures, PlazaSeconds, RoundStreak. Lifetime BestStreak and GiantsSlain are saved.
+- **Tests:** +4. Final-minute points, streak text, event picker (no repeats in 3,000 picks, weights respected, 3–5 events per round), Frost Giant stats and scaling.

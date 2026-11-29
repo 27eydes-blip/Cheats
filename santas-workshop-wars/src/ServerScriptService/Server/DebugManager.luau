@@ -65,7 +65,7 @@ end
 local COMMANDS = {}
 
 COMMANDS.help = function(player)
-	reply(player, "/cash [amount]  /spawn elf 10  /endround  /skipintermission  /overlay")
+	reply(player, "/cash [amount]  /spawn elf 10  /event giant|rain|blizzard  /final  /endround  /skipintermission  /overlay")
 end
 
 COMMANDS.cash = function(player, args)
@@ -82,7 +82,7 @@ end
 COMMANDS.spawn = function(player, args)
 	local unitType = UNIT_ALIASES[string.lower(args[1] or "elf")] or args[1]
 	if not Config.Units.Types[unitType or ""] then
-		reply(player, "Unknown unit. Try: elf, snowman, archer, rider, krampus")
+		reply(player, "Unknown unit. Try: elf, snowman, nutcracker, archer, witch, rider, krampus")
 		return
 	end
 	if not S.RoundManager:IsPlaying() then
@@ -100,6 +100,25 @@ COMMANDS.spawn = function(player, args)
 		end
 	end
 	reply(player, "Spawned " .. spawned .. "x " .. unitType .. " (server cap " .. Config.Units.GlobalCap .. ")")
+end
+
+-- /event giant | rain | blizzard: start a plaza event right now.
+local EVENT_ALIASES = { giant = "FrostGiant", boss = "FrostGiant", rain = "PresentRain", presents = "PresentRain", blizzard = "Blizzard", snow = "Blizzard" }
+COMMANDS.event = function(player, args)
+	local name = EVENT_ALIASES[string.lower(args[1] or "")] or args[1]
+	if not S.RoundManager:IsPlaying() then
+		reply(player, "Events only run during a round (/skipintermission).")
+		return
+	end
+	if not name or not S.WorldEvents:RunEvent(name) then
+		reply(player, "Unknown event. Try: /event giant, /event rain, /event blizzard")
+	end
+end
+
+-- /final: jump the round clock to the final minute.
+COMMANDS.final = function(player)
+	S.RoundManager:SkipToFinalMinute()
+	reply(player, "Skipping to the final minute…")
 end
 
 COMMANDS.endround = function(player)

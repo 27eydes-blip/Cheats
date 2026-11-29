@@ -77,6 +77,20 @@ function S.NotifyAll(title: string, text: string, kind: string?, sound: string?,
 end
 
 -- Visual effect. With `player` only that player sees it, otherwise everyone.
+-- Big centre-screen callout for everyone ("MERRY CAPTURE!"). `owner` = the
+-- player it's about (their client adds confetti + a shake).
+local calloutRemote = Remotes.Event("Callout")
+function S.Callout(text: string, sub: string?, color: Color3?, sound: string?, position: Vector3?, owner: Player?)
+	calloutRemote:FireAllClients({
+		Text = text,
+		Sub = sub or "",
+		Color = color,
+		Sound = sound or "Callout",
+		Position = position,
+		OwnerId = owner and owner.UserId or 0,
+	})
+end
+
 function S.Effect(kind: string, data: any, player: Player?)
 	if player then
 		effectRemote:FireClient(player, kind, data)
