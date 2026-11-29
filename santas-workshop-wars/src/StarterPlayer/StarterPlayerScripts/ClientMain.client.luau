@@ -22,6 +22,7 @@ local ORDER = {
 	"CameraFX", -- screen shake, round-start pan, victory cutscene
 	"EffectsClient",
 	"CalloutUI", -- big centre-screen callouts (captures, streaks, events)
+	"MainMenu", -- main menu + intro flyover on join
 	"TutorialController", -- first-time player arrow + hints
 	"ResultsUI", -- end-of-round results + Play Again
 	"SpectateController", -- spectate mode

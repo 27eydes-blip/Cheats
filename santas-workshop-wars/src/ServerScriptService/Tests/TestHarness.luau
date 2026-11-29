@@ -453,6 +453,43 @@ local function runAll()
 		check(firstUnitAt ~= nil and firstUnitAt <= 30, "first unit by 30 s (got " .. tostring(firstUnitAt) .. ")")
 	end)
 
+	test("Fun: the whole tutorial fits in the first 2 minutes", function()
+		-- Tutorial order: Conveyor, collect, Toy Maker, Present Wrapper, an elf,
+		-- (march), Conveyor Lv2. The player collects every 5 s.
+		local cash, stored = Config.Tycoon.StartingCash, Config.Tycoon.CollectorStartAmount
+		local levels: { [string]: number } = {}
+		local plan = {
+			{ "Conveyor", 1 }, { "ToyMaker", 1 }, { "PresentWrapper", 1 }, { "Elf", 0 }, { "Conveyor", 2 },
+		}
+		local done, finishedAt = 0, nil
+		for t = 0, 120 do
+			if t % 5 == 0 then
+				cash += math.floor(stored)
+				stored -= math.floor(stored)
+			end
+			local nextStep = plan[done + 1]
+			if nextStep then
+				local cost = nextStep[1] == "Elf" and Config.Units.Types.NaughtyElf.Cost or GameMath.ItemCost(Config.GetItem(nextStep[1]), nextStep[2])
+				if cash >= cost then
+					cash -= cost
+					if nextStep[1] ~= "Elf" then
+						levels[nextStep[1]] = nextStep[2]
+					end
+					done += 1
+					if done == #plan then
+						finishedAt = t
+					end
+				end
+			end
+			stored += GameMath.IncomePerTick(levels, 0, false) / Config.Tycoon.TickSeconds
+		end
+		check(finishedAt ~= nil and finishedAt <= 60, "every tutorial purchase is affordable within a minute (got " .. tostring(finishedAt) .. ")")
+		check(#Config.Tips >= 8, "enough tips for the menu and loading screen")
+		for _, tip in ipairs(Config.Tips) do
+			check(#tip <= 90, "tip fits one line: " .. tip)
+		end
+	end)
+
 	-- COMBAT + BALANCE ----------------------------------------------------
 	test("Combat: counters and charge", function()
 		check(GameMath.Damage("NaughtyElf", "GingerbreadArcher") > GameMath.Damage("NaughtyElf", "NaughtyElf"), "elves hit archers harder")

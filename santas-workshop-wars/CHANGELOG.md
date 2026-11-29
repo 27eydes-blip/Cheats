@@ -558,3 +558,23 @@ Every tree was rebuilt in a chunky, classic Roblox style by a new `TreeBuilder` 
   - Queue of 3; small streaks are rate limited per player.
 - **Per-round stats** for the results screen (Part 4): RoundKills, RoundCaptures, PlazaSeconds, RoundStreak. Lifetime BestStreak and GiantsSlain are saved.
 - **Tests:** +4. Final-minute points, streak text, event picker (no repeats in 3,000 picks, weights respected, 3–5 events per round), Frost Giant stats and scaling.
+
+### Part 3: first impression
+- **Main menu** (new `MainMenu`, opens when the loading screen fades):
+  - The camera slowly orbits the big tree.
+  - Title, a pulsing **▶ PLAY**, **📖 HOW TO PLAY** (4 one-line steps) and **⚙ SETTINGS**.
+  - A rotating tip (`Config.Tips`, 12 tips) and the round state plus players online.
+  - `Config.Intro.ShowMenu` turns it off.
+- **Intro flyover** (`CameraFX:IntroFlyover`) after PLAY: ~8 s, letterboxed.
+  - Shots: the whole map from high up → a sweep around → past the tree's star → down to **your** workshop.
+  - Captions: "8 workshops. 1 Frozen Star." / "Hold the plaza to score!" / "This is YOUR workshop!".
+  - A **Skip ▶** button, and any key / tap / click also skips.
+  - It respects Settings → Cutscenes and `Config.Intro.Flyover`.
+  - The round-start pan doesn't fight it.
+- **Tutorial:**
+  - A "do this next" bar with a gold **NEXT ▶** badge, the instruction, a **step counter** (2/8) and a **progress strip**.
+  - The current target gets a glowing **Highlight** (always on top) as well as the beam and bouncing arrow.
+  - Two new steps: upgrade the Conveyor to Lv2 (teaches upgrade pads), then open the 🔧 Workshop panel.
+  - It waits until the menu / flyover is done.
+- **Loading screen:** rotating tips above the snow, a percentage in the status line, and a minimum of 4 s so it can be read.
+- **Test:** every tutorial purchase (Conveyor, Toy Maker, Present Wrapper, first elf, Conveyor Lv2) is affordable within the first minute. Tips fit on one line.

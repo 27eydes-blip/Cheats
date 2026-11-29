@@ -58,6 +58,30 @@ function Config.IsDebug(): boolean
 	return true
 end
 
+--------------------------------------------------------------------------
+-- FIRST IMPRESSION: main menu, intro flyover, tips (loading screen + menu)
+--------------------------------------------------------------------------
+Config.Intro = {
+	ShowMenu = true, -- main menu after the loading screen (PLAY / HOW TO PLAY / SETTINGS)
+	Flyover = true, -- camera flyover to your plot after PLAY (skippable; off with Settings > Cutscenes)
+	MenuOrbitSpeed = 0.08, -- radians per second around the big tree behind the menu
+}
+
+Config.Tips = {
+	"Step on the golden pad to collect Candy Cash from your machines.",
+	"Every machine can be upgraded twice: walk onto its button again!",
+	"Most units in the Frozen Star Plaza = you score 1 point per second.",
+	"In the FINAL MINUTE every point counts double!",
+	"Elves are cheap and fast. Archers melt Brutes. Krampus smashes swarms.",
+	"Ice Witches slow big tanks. Send Riders or Elves to catch them!",
+	"Nutcracker armor shrugs off elf pokes and candy-cane darts.",
+	"The Frost Giant attacks everyone. Deal the most damage to win 600 Candy Cash!",
+	"Present Rain: run into the plaza and grab the falling gifts!",
+	"Build the Naughty List Vault to unlock Rebirth: +10% income forever.",
+	"Your Stocking keeps round rewards for the next round.",
+	"Low graphics hides small details and keeps phones smooth (Settings).",
+}
+
 -- Run ServerScriptService > Tests > TestHarness automatically in Studio.
 Config.RunTestsInStudio = true
 

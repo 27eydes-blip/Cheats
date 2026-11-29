@@ -35,6 +35,9 @@ local letterboxTop: Frame
 local letterboxBottom: Frame
 local random = Random.new()
 local appliedOffset: CFrame? = nil -- shake applied last frame (undone before the camera updates)
+local skipButton: TextButton
+local introTitle: TextLabel
+local skipRequested = false
 
 --------------------------------------------------------------------------
 -- Shake
@@ -139,10 +142,101 @@ local function plazaCenter(): Vector3
 	return Vector3.new(0, Config.Map.GroundY, 0)
 end
 
+-- Gives the camera back to the player (used by the main menu).
+function CameraFX:RestoreCamera()
+	cinematicToken += 1
+	restoreCamera(cinematicToken)
+end
+
+local function myPlotFocus(): (Vector3?, Vector3?)
+	local index = player:GetAttribute("PlotIndex")
+	local map = Workspace:FindFirstChild("Map")
+	local plots = map and map:FindFirstChild("Plots")
+	local plot = plots and index and plots:FindFirstChild("Plot" .. index)
+	local base = plot and plot:FindFirstChild("Base")
+	local workshop = plot and plot:FindFirstChild("Workshop")
+	if base and base:IsA("BasePart") then
+		local house = (workshop and workshop:GetPivot().Position) or base.Position
+		return base.Position, house
+	end
+	return nil, nil
+end
+
+-- FIRST JOIN: a ~8 s flyover from high above the whole map, past the big
+-- tree's star, down to your own workshop. Skippable (button, any key or tap).
+function CameraFX:IntroFlyover(onDone: (() -> ())?)
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		if onDone then
+			onDone()
+		end
+		return
+	end
+	cinematicToken += 1
+	local token = cinematicToken
+	skipRequested = false
+	task.spawn(function()
+		local center = plazaCenter()
+		local star = center + Vector3.new(0, Config.Map.CenterTreeHeight * 0.9, 0)
+		local plotPos, house = myPlotFocus()
+		local character = player.Character
+		local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+		local target = plotPos or (rootPart and rootPart:IsA("BasePart") and rootPart.Position) or center
+		house = house or target
+		local direction = Vector3.new(target.X - center.X, 0, target.Z - center.Z)
+		if direction.Magnitude < 1 then
+			direction = Vector3.new(0, 0, 1)
+		end
+		direction = direction.Unit
+		local side = Vector3.new(-direction.Z, 0, direction.X)
+		local far = Config.Map.Radius + 120
+		local shots = {
+			{ CFrame.lookAt(-direction * far + side * 120 + Vector3.new(0, 230, 0), center), 0, "Santa's Workshop Wars" },
+			{ CFrame.lookAt(side * far * 0.7 + Vector3.new(0, 150, 0), center), 2.4, "8 workshops. 1 Frozen Star." },
+			{ CFrame.lookAt(center - side * 40 + direction * 30 + Vector3.new(0, 70, 0), star), 2.0, "Hold the plaza to score!" },
+			{ CFrame.lookAt(target - direction * 70 + Vector3.new(0, 45, 0), house + Vector3.new(0, 8, 0)), 2.2, "This is YOUR workshop!" },
+			{ CFrame.lookAt(target - direction * 24 + Vector3.new(0, 14, 0), target), 1.4, "" },
+		}
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = shots[1][1]
+		letterbox(true)
+		skipButton.Visible = true
+		introTitle.Text = shots[1][3]
+		introTitle.TextTransparency = 0
+		for i = 2, #shots do
+			if token ~= cinematicToken or skipRequested then
+				break
+			end
+			local tween = TweenService:Create(camera, TweenInfo.new(shots[i][2], Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { CFrame = shots[i][1] })
+			tween:Play()
+			introTitle.Text = shots[i][3]
+			local began = os.clock()
+			while tween.PlaybackState == Enum.PlaybackState.Playing and not skipRequested and token == cinematicToken do
+				task.wait()
+				if os.clock() - began > shots[i][2] + 1 then
+					break
+				end
+			end
+			tween:Cancel()
+		end
+		skipButton.Visible = false
+		introTitle.TextTransparency = 1
+		if token == cinematicToken then
+			restoreCamera(token)
+		end
+		if onDone then
+			onDone()
+		end
+	end)
+end
+
 -- Round start: sweep from high above the plaza down to your character.
 function CameraFX:RoundStartPan()
 	if not Client.GraphicsSettings.Cutscenes or isSpectating() then
 		return
+	end
+	if Client.MainMenu and Client.MainMenu:IsBusy() then
+		return -- the menu / intro flyover owns the camera
 	end
 	local camera = Workspace.CurrentCamera
 	if not camera then
@@ -252,6 +346,31 @@ function CameraFX:Init(client)
 		BorderSizePixel = 0,
 		Parent = gui,
 	})
+	introTitle = Theme.Label(gui, "", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 0.86, 0),
+		Size = UDim2.fromScale(0.7, 0.08),
+		TextColor3 = Theme.Colors.Gold,
+		TextTransparency = 1,
+	})
+	Theme.TextStroke(introTitle, Color3.fromRGB(110, 10, 25), 3)
+	skipButton = Theme.Button(gui, "Skip ▶", Theme.Colors.Gray, function()
+		skipRequested = true
+	end, {
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -24, 1, -24),
+		Size = UDim2.fromOffset(150, 52),
+		Visible = false,
+	})
+	-- Any key / tap also skips the intro.
+	game:GetService("UserInputService").InputBegan:Connect(function(input, processed)
+		if skipButton.Visible and not processed then
+			local kind = input.UserInputType
+			if kind == Enum.UserInputType.Keyboard or kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Gamepad1 then
+				skipRequested = true
+			end
+		end
+	end)
 end
 
 function CameraFX:Start()

@@ -9,6 +9,11 @@
 		4. The arrow points to the Present Wrapper button       -> buy it
 		5. The ⚔ Army button pulses                             -> recruit an elf
 		6. The arrow points to the Frozen Star Plaza            -> watch them march
+		7. The arrow points back at the Conveyor's button       -> upgrade it to Lv2
+		8. The 🔧 Workshop button pulses                        -> see all 20 items
+	A "NEXT ▶" bar above the menu explains each step with a step counter and
+	a progress strip; the current target also gets a glowing Highlight.
+	Waits for the main menu / intro flyover to finish first.
 	A hint bar above the menu explains each step. Steps only advance on the
 	server-confirmed attributes (Item_Conveyor, CollectCount, QueueCount…).
 ]]
@@ -30,6 +35,9 @@ local Colors = Theme.Colors
 
 local hintFrame: Frame
 local hintLabel: TextLabel
+local stepLabel: TextLabel
+local progressFill: Frame
+local highlight: Highlight? = nil
 local arrowPart: Part? = nil
 local beam: Beam? = nil
 local characterAttachment: Attachment? = nil
@@ -105,12 +113,30 @@ local STEPS = {
 			return (player:GetAttribute("Points") or 0) > 0 or os.clock() - stepStarted > 14
 		end,
 	},
+	{
+		Text = "⬆ Step on the Conveyor's button again to upgrade it to Lv2 (more Candy Cash!)",
+		Target = buttonPad("Conveyor"),
+		Done = function()
+			return (player:GetAttribute("ItemLv_Conveyor") or 0) >= 2 or os.clock() - stepStarted > 40
+		end,
+	},
+	{
+		Text = "🔧 Tap Upgrades to see all 20 workshop items and what they do!",
+		Button = "Upgrades",
+		Done = function()
+			return Client.ShopUI:IsOpen("Upgrades") or os.clock() - stepStarted > 25
+		end,
+	},
 }
 
 --------------------------------------------------------------------------
 -- Visuals
 --------------------------------------------------------------------------
 local function clearArrow()
+	if highlight then
+		highlight:Destroy()
+		highlight = nil
+	end
 	if arrowPart then
 		arrowPart:Destroy()
 		arrowPart = nil
@@ -160,6 +186,21 @@ local function pointAt(target: BasePart)
 	part.CFrame = CFrame.new(target.Position + Vector3.new(0, 1, 0))
 	part.Parent = Workspace
 	arrowPart = part
+
+	-- Glowing outline on the whole target (button model, pad, plaza).
+	local adornee: Instance = target
+	if target.Parent and target.Parent:IsA("Model") then
+		adornee = target.Parent
+	end
+	local h = Instance.new("Highlight")
+	h.Name = "SWW_TutorialHighlight"
+	h.Adornee = adornee
+	h.FillColor = Colors.Gold
+	h.FillTransparency = 0.7
+	h.OutlineColor = Color3.new(1, 1, 1)
+	h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	h.Parent = part
+	highlight = h
 
 	local targetAttachment = Instance.new("Attachment")
 	targetAttachment.Parent = part
@@ -225,6 +266,8 @@ local function setHint(text: string?)
 		or (Client.SpectateController ~= nil and Client.SpectateController:IsSpectating())
 	if text then
 		hintLabel.Text = text
+		stepLabel.Text = string.format("%d/%d", math.max(stepIndex, 1), #STEPS)
+		progressFill.Size = UDim2.fromScale(math.clamp((stepIndex - 1) / #STEPS, 0, 1), 1)
 	end
 	hintFrame.Visible = text ~= nil and not blocked
 end
@@ -274,6 +317,11 @@ local function update()
 		clearArrow()
 		setHint(nil)
 		return
+	end
+	if Client.MainMenu and Client.MainMenu:IsBusy() then
+		clearArrow()
+		hintFrame.Visible = false
+		return -- wait for the menu / intro flyover
 	end
 	local state = Remotes.GameState():GetAttribute("State")
 	if state ~= "Playing" then
@@ -326,11 +374,13 @@ function TutorialController:Start()
 	if not overlay then
 		return
 	end
+	-- "Do this next" bar: NEXT badge, the instruction, a step counter and a
+	-- progress strip along the bottom.
 	hintFrame = Theme.Panel(overlay, {
 		Name = "TutorialHint",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -118),
-		Size = UDim2.fromOffset(640, 54),
+		Size = UDim2.fromOffset(720, 62),
 		Visible = false,
 	})
 	local stroke = hintFrame:FindFirstChildOfClass("UIStroke")
@@ -338,11 +388,43 @@ function TutorialController:Start()
 		stroke.Color = Colors.Gold
 		stroke.Thickness = 3
 	end
-	hintLabel = Theme.Label(hintFrame, "", {
-		Size = UDim2.new(1, -20, 1, -10),
-		Position = UDim2.fromOffset(10, 5),
-		Font = Theme.BodyFont,
+	local badge = Theme.Make("Frame", {
+		Position = UDim2.fromOffset(8, 9),
+		Size = UDim2.fromOffset(92, 38),
+		BackgroundColor3 = Colors.Gold,
+		Parent = hintFrame,
 	})
+	Theme.Corner(badge, 10)
+	Theme.Label(badge, "NEXT ▶", { Size = UDim2.fromScale(1, 1), TextColor3 = Colors.DarkRed })
+	hintLabel = Theme.Label(hintFrame, "", {
+		Size = UDim2.new(1, -180, 1, -16),
+		Position = UDim2.fromOffset(108, 4),
+		Font = Theme.BodyFont,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextWrapped = true,
+	})
+	stepLabel = Theme.Label(hintFrame, "", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, 9),
+		Size = UDim2.fromOffset(60, 38),
+		TextColor3 = Colors.Gold,
+	})
+	local track = Theme.Make("Frame", {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 10, 1, -4),
+		Size = UDim2.new(1, -20, 0, 5),
+		BackgroundColor3 = Colors.NightLight,
+		BorderSizePixel = 0,
+		Parent = hintFrame,
+	})
+	Theme.Corner(track, 3)
+	progressFill = Theme.Make("Frame", {
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Colors.Gold,
+		BorderSizePixel = 0,
+		Parent = track,
+	})
+	Theme.Corner(progressFill, 3)
 
 	-- Wait a moment for saved data (TutorialDone) before showing anything.
 	task.delay(4, function()

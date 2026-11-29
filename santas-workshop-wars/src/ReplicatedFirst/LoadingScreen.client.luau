@@ -3,8 +3,11 @@
 	Location: ReplicatedFirst > LoadingScreen
 
 	Runs before anything else loads: a snowy night-sky loading screen with
-	falling snowflakes, a candy-cane progress bar and a welcome message
-	from Santa. Self-contained (ReplicatedStorage is not loaded yet).
+	falling snowflakes, a candy-cane progress bar with a percentage, a
+	welcome message from Santa and gameplay tips that change every few
+	seconds. Self-contained (ReplicatedStorage is not loaded yet, so the tips
+	are a copy of the first few in Config.Tips). The main menu (MainMenu)
+	opens when this fades out.
 ]]
 
 local Players = game:GetService("Players")
@@ -107,6 +110,31 @@ local message = label(
 message.TextWrapped = true
 local status = label("Wrapping presents…", 0.86, 0.08, Enum.Font.FredokaOne, Color3.fromRGB(190, 225, 255))
 
+-- Tip line just above the snowy ground.
+local TIPS = {
+	"💡 Step on the golden pad to collect Candy Cash from your machines.",
+	"💡 Every machine can be upgraded twice: walk onto its button again!",
+	"💡 Most units in the Frozen Star Plaza = you score every second.",
+	"💡 In the FINAL MINUTE every point counts double!",
+	"💡 Elves are cheap and fast. Archers melt Brutes. Krampus smashes swarms.",
+	"💡 The Frost Giant attacks everyone. Deal the most damage to win big!",
+}
+local tip = Instance.new("TextLabel")
+tip.AnchorPoint = Vector2.new(0.5, 1)
+tip.Position = UDim2.fromScale(0.5, 0.86)
+tip.Size = UDim2.fromScale(0.8, 0.05)
+tip.BackgroundTransparency = 1
+tip.Font = Enum.Font.FredokaOne
+tip.TextScaled = true
+tip.TextColor3 = Color3.fromRGB(255, 225, 150)
+tip.Text = TIPS[math.random(1, #TIPS)]
+tip.Parent = background
+local tipStroke = Instance.new("UIStroke")
+tipStroke.Thickness = 2
+tipStroke.Color = Color3.fromRGB(40, 20, 60)
+tipStroke.Parent = tip
+local tipIndex = 1
+
 -- Candy-cane progress bar.
 local barBack = Instance.new("Frame")
 barBack.Position = UDim2.fromScale(0.15, 0.73)
@@ -172,21 +200,25 @@ local messages = {
 	"Polishing the Frozen Star…",
 }
 local began = os.clock()
-local minimum = 3.5
+local minimum = 4
 local step = 0
 while not game:IsLoaded() or os.clock() - began < minimum do
 	step += 1
-	status.Text = messages[(step // 12) % #messages + 1]
 	local progress = math.clamp((os.clock() - began) / minimum, 0, 0.9)
 	if game:IsLoaded() then
 		progress = math.max(progress, 0.6)
+	end
+	status.Text = string.format("%s  %d%%", messages[(step // 12) % #messages + 1], math.floor(progress * 100))
+	if step % 60 == 0 then
+		tipIndex = tipIndex % #TIPS + 1
+		tip.Text = TIPS[tipIndex]
 	end
 	fill.Size = UDim2.fromScale(progress, 1)
 	task.wait(0.05)
 end
 ReplicatedStorage:WaitForChild("Remotes", 20)
 fill.Size = UDim2.fromScale(1, 1)
-status.Text = "Ho Ho Ho! Let's go! 🎁"
+status.Text = "Ho Ho Ho! Let's go! 🎁  100%"
 task.wait(0.6)
 
 -- Fade out.
