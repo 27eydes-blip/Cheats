@@ -1,0 +1,352 @@
+# 🎄 Santa's Workshop Wars
+
+A Christmas tycoon + king-of-the-hill army battle for Roblox, written in Luau.
+
+Every player owns a toy-factory plot on a snowy wheel-shaped map. Machines make
+**Candy Cash**; Candy Cash buys more machines, upgrades and an army (Naughty Elves,
+Snowman Brutes, Gingerbread Archers, Reindeer Riders, Krampus). Units march by
+themselves to the **Frozen Star Plaza** in the middle. Whoever has the most living
+units in the plaza earns 1 point per second. Most points after 10 minutes wins.
+
+**You don't have to build anything first.** On startup `MapBuilder` generates
+the whole Christmas Wonderland from parts: the map, plaza, tree, 8 plots,
+machines, buttons, paths, lights and decorations. Units, cosmetics, UI and
+effects are also built in code. You can swap any piece for your own model later
+(see [Models to build by hand](#3-models-and-parts-to-build-by-hand)).
+
+---
+
+## 1. Step-by-step setup in Roblox Studio
+
+### A. Create the place
+1. Open Roblox Studio → **New** → **Baseplate**.
+2. In **Explorer**, delete `Workspace > Baseplate` (the map has its own ground).
+   Delete the default `SpawnLocation` too (the map makes `LobbySpawn`).
+3. **File → Publish to Roblox** (DataStores and Game Passes need a published place).
+
+### B. Game settings (Home → Game Settings)
+| Setting | Value |
+|---|---|
+| Security → **Enable Studio Access to API Services** | **ON** (saving works in Studio) |
+| Avatar → Avatar type | R15 (R6 also works) |
+| Places → Max players | **8** (one per plot) |
+
+### C. Properties to set by hand (scripts can't change these)
+| Object | Property | Value |
+|---|---|---|
+| `Lighting` | `Technology` | **Future** (best glow). Use ShadowMap if phones struggle. |
+| `Workspace` | `StreamingEnabled` | **false** (client effects need the whole map loaded) |
+| `Workspace` | `SignalBehavior` | Default is fine |
+
+### D. Add the scripts
+Choose **one** method:
+
+**Option 1 – Rojo (fastest).** Install [Rojo](https://rojo.space), run `rojo serve`
+inside `santas-workshop-wars/`, and connect from the Rojo Studio plugin.
+`default.project.json` maps every file to the right place.
+
+**Option 2 – Copy and paste by hand.** Create each object in the table below
+with the **exact name and type**, then paste in the contents of the matching file.
+- **Script** = server script. **LocalScript** = client script. **ModuleScript** = module.
+- File names end in `.server.luau` (Script), `.client.luau` (LocalScript) or
+  `.luau` (ModuleScript). The object name in Studio is the file name without the extension(s).
+
+| Studio location | Type | Name | File |
+|---|---|---|---|
+| ReplicatedFirst | LocalScript | `LoadingScreen` | `src/ReplicatedFirst/LoadingScreen.client.luau` |
+| ReplicatedStorage | **Folder** | `Shared` | – |
+| ReplicatedStorage › Shared | ModuleScript | `Config` | `src/ReplicatedStorage/Shared/Config.luau` |
+| ReplicatedStorage › Shared | ModuleScript | `Remotes` | `src/ReplicatedStorage/Shared/Remotes.luau` |
+| ReplicatedStorage › Shared | ModuleScript | `Util` | `src/ReplicatedStorage/Shared/Util.luau` |
+| ReplicatedStorage › Shared | ModuleScript | `Theme` | `src/ReplicatedStorage/Shared/Theme.luau` |
+| ServerScriptService | Script | `Main` | `src/ServerScriptService/Main.server.luau` |
+| ServerScriptService | **Folder** | `Server` | – |
+| ServerScriptService › Server | ModuleScript | `MapBuilder` | `src/ServerScriptService/Server/MapBuilder.luau` |
+| ServerScriptService › Server | ModuleScript | `DataManager` | `…/Server/DataManager.luau` |
+| ServerScriptService › Server | ModuleScript | `PlotManager` | `…/Server/PlotManager.luau` |
+| ServerScriptService › Server | ModuleScript | `TycoonManager` | `…/Server/TycoonManager.luau` |
+| ServerScriptService › Server | ModuleScript | `UnitFactory` | `…/Server/UnitFactory.luau` |
+| ServerScriptService › Server | ModuleScript | `UnitManager` | `…/Server/UnitManager.luau` |
+| ServerScriptService › Server | ModuleScript | `UnitAI` | `…/Server/UnitAI.luau` |
+| ServerScriptService › Server | ModuleScript | `CaptureZone` | `…/Server/CaptureZone.luau` |
+| ServerScriptService › Server | ModuleScript | `RoundManager` | `…/Server/RoundManager.luau` |
+| ServerScriptService › Server | ModuleScript | `AtmosphereManager` | `…/Server/AtmosphereManager.luau` |
+| ServerScriptService › Server | ModuleScript | `WorldEvents` | `…/Server/WorldEvents.luau` |
+| ServerScriptService › Server | ModuleScript | `ShopManager` | `…/Server/ShopManager.luau` |
+| ServerScriptService › Server | ModuleScript | `CharacterDecor` | `…/Server/CharacterDecor.luau` |
+| ServerScriptService › Server | ModuleScript | `RateLimiter` | `…/Server/RateLimiter.luau` |
+| StarterPlayer › StarterPlayerScripts | LocalScript | `ClientMain` | `src/StarterPlayer/StarterPlayerScripts/ClientMain.client.luau` |
+| StarterPlayer › StarterPlayerScripts | **Folder** | `Client` | – |
+| StarterPlayerScripts › Client | ModuleScript | `GraphicsSettings` | `…/Client/GraphicsSettings.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `MusicController` | `…/Client/MusicController.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `UIController` | `…/Client/UIController.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `ShopUI` | `…/Client/ShopUI.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `SettingsUI` | `…/Client/SettingsUI.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `AtmosphereClient` | `…/Client/AtmosphereClient.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `EffectsClient` | `…/Client/EffectsClient.luau` |
+
+You **don't** create RemoteEvents, GUIs, leaderstats or the map by hand. The scripts make them:
+`ReplicatedStorage.Remotes`, `ReplicatedStorage.GameState`, `Workspace.Map`,
+`Workspace.Units`, `ServerStorage.TycoonStorage` and the ScreenGuis.
+
+### E. Add sounds (optional, but it's half the magic)
+Every sound in `Config.Sounds` starts as `rbxassetid://0`, which means silent. In
+**Toolbox → Audio** (the Creator Store), search for free tracks, right-click → *Copy Asset ID*,
+and paste the IDs into `Config.Sounds`:
+
+| Key | What to look for |
+|---|---|
+| `MusicCalm` | cozy / magical Christmas loop (music box, celesta, "jingle") |
+| `MusicBattle` | faster, more intense festive loop |
+| `Wind` | soft winter wind loop |
+| `Fireplace` | crackling fire loop |
+| `SleighBells` | sleigh bells (unit spawns, Santa's sleigh) |
+| `PurchaseDing` · `CashCollect` · `GiftPop` · `Click` | happy ding / coin / pop / UI click |
+| `CaptureChime` · `Victory` · `Fireworks` · `Error` | chime / fanfare / fireworks / soft "nope" |
+
+Only use audio you are allowed to use (Roblox-uploaded or your own uploads).
+
+### F. Press Play
+Press **Play** (F5). You spawn in the plaza and a glowing path of lights leads
+to your workshop. After the 30 s intermission the round starts and the buy
+buttons appear. The Output window prints
+`[MapBuilder] Built the Christmas Wonderland: N parts…` and
+`🎄 [Main] Santa's Workshop Wars server ready.`
+
+For multiplayer testing use **Test → Clients and Servers → 2–4 players → Start**.
+
+---
+
+## 2. How the scripts fit together
+
+```
+Server (ServerScriptService)                 Client (StarterPlayerScripts)
+Main ──Init/Start──▶ MapBuilder              ClientMain ─▶ GraphicsSettings
+                    AtmosphereManager                     MusicController
+                    DataManager    (DataStore)            UIController  (HUD, toasts, banners)
+                    CaptureZone    (king of the hill)     ShopUI        (Barracks/Upgrades/Shop/Daily)
+                    PlotManager    (plots + routes)       SettingsUI    (graphics/music/sfx)
+                    TycoonManager  (cash, machines)       AtmosphereClient (snow, aurora, twinkle)
+                    UnitManager ─▶ UnitFactory, UnitAI    EffectsClient (confetti, sleigh, fireworks)
+                    RoundManager   (game loop)
+                    WorldEvents    (sleigh gifts, blizzard)
+                    CharacterDecor (Santa hats etc.)
+                    ShopManager    (daily gift, cosmetics, Robux)
+Shared (ReplicatedStorage.Shared): Config · Remotes · Util · Theme
+```
+
+**Server authority.** Cash, purchases, units, damage, points, rewards and saves
+happen only on the server:
+- Clients send *requests* (`BuyUnit`, `BuyUpgrade`, `ClaimDaily`, `EquipCosmetic`, …).
+  Each request is type-checked, rate-limited (`RateLimiter`) and checked against
+  the server's own state (round playing, plot owned, unlock owned, enough cash).
+- Machine buttons and the collector are `Touched` pads checked on the server
+  (only the plot owner's living character counts).
+- Units are owned by the server (`SetNetworkOwner(nil)`), so exploiters can't move them.
+- Clients only *read* state through attributes (`Cash`, `UnitSlots`, `Item_<id>`,
+  `GameState.State`…) and the `ZoneUpdate` / `Effect` remotes.
+
+**Performance.** One AI loop for every unit (5 Hz, no script per unit), one route
+computed with PathfindingService per plot, a per-player and server-wide unit cap
+(`Config.Units.GlobalCap = 90`), unit parts with no collision and no mass, hit effects
+batched into one remote per tick, and all decorative animation (twinkle, aurora,
+lanterns, snow) done locally on the client and scaled by the graphics setting.
+
+---
+
+## 3. Models and parts to build by hand
+
+Nothing here is **required**: everything is generated. Build these when you want
+better art. The names must match exactly.
+
+### 3a. Swap single models (keep the generated map)
+Create a **Folder `Models` in ServerStorage** and drop Models into it. The pivot of
+each model should be the **center of its base on the ground, facing −Z** (the front
+faces the plaza).
+
+| Path | Used for | Notes |
+|---|---|---|
+| `ServerStorage.Models.ChristmasTree` | every tree except the center one | Set attribute `Height` if you want it described |
+| `ServerStorage.Models.Snowman` | snowman statues | |
+| `ServerStorage.Models.GingerbreadHouse` | 8 houses around the plaza | ~12×10 stud footprint |
+| `ServerStorage.Models.ReindeerStatue` | reindeer statues + the stable reindeer | |
+| `ServerStorage.Models.PresentPile` | present piles | |
+| `ServerStorage.Models.CandyCane` | big candy canes | the hook should point along −Z |
+| `ServerStorage.Models.Items.<ItemId>` | tycoon machines | `Conveyor`, `ToyMaker`, `UpgradeStation`, `PresentWrapper`, `CookieOven`, `ReindeerStable`, `NaughtyListVault` |
+| `ServerStorage.Models.Units.<UnitId>` | units | `NaughtyElf`, `SnowmanBrute`, `GingerbreadArcher`, `ReindeerRider`, `Krampus` |
+| `ServerStorage.Models.Cosmetics.<CosmeticId>` | **Accessory** objects | `SantaHat`, `ElfHat`, `Antlers`, `StarHat`, `ElfEars`, `Scarf`, `CandyScarf`, `ElfShoes` |
+| `ReplicatedStorage.Models.Sleigh` | Santa's sleigh (client side) | PrimaryPart set, front faces −Z, all parts Anchored |
+
+**Machine rules (`Items.<ItemId>`):**
+- `Conveyor` needs a part named **`Belt`** with two Attachments, **`BeltStart`** and **`BeltEnd`**. Presents ride between them.
+- `UpgradeStation` needs a **ProximityPrompt named `UpgradePrompt`**.
+- Parts tagged `Spinner` (attributes `SpinSpeed`, `SpinAxis` = "X" or "Y") spin. Parts tagged `FloatingLantern` bob.
+
+**Unit rules (`Units.<UnitId>`):**
+- A Model with a **Humanoid** and **PrimaryPart = `HumanoidRootPart`** (unanchored).
+- Every other part: `CanCollide`, `CanTouch` and `CanQuery` off, `Massless` on, welded to the root.
+- Parts named **`TeamColor`** are painted the owner's color.
+- Feet sit `Humanoid.HipHeight + HumanoidRootPart.Size.Y / 2` below the root's center.
+- Style guide: Naughty Elf in dark red and green with glowing red eyes; Snowman Brute
+  with a carrot nose, coal eyes and a top hat; Krampus with glowing eyes, horns, chains
+  and golden bells (spooky, but still Christmas).
+
+### 3b. A fully hand-built map
+If **`Workspace.Map`** (a Folder) exists when the game starts, nothing is generated.
+It must contain:
+
+```
+Workspace
+└─ Map (Folder)
+   ├─ FrozenStarPlaza   (Part, cylinder or disc; attribute Radius = zone radius)
+   ├─ ZoneRing          (Model; parts recolored to the controller's color)   [optional]
+   ├─ LobbySpawn        (SpawnLocation, Neutral = true)
+   ├─ CenterTree        (Model) attributes Height, BaseRadius, TrunkHeight
+   │  └─ TreeStar       (Model or Part; glows the controller's color; tag "SpinModel" to spin)
+   └─ Plots (Folder)
+      └─ Plot1 … Plot8  (Model, attribute Index = 1…8)
+         ├─ Base             (Part, the plot floor)
+         ├─ PlayerSpawn      (Part, invisible; where the owner is teleported)
+         ├─ Gate (Model)
+         │  └─ UnitSpawn     (Part, invisible, just outside the gate; units appear here facing its LookVector)
+         ├─ Sign             (Part) › BillboardGui "SignGui" › TextLabel "Title"
+         ├─ Collector        (Part)  › BillboardGui "CollectorGui" › TextLabel "Amount"
+         ├─ Barracks (Model) › BarracksDoor (Part) › ProximityPrompt "BarracksPrompt"
+         ├─ Buttons (Folder) › Button_<ItemId> (Model) › Pad (Part)
+         │                       › BillboardGui "ButtonGui" › TextLabel "NameLabel", "CostLabel"
+         ├─ Items (Folder)   › <ItemId> (Model) for every item in Config.Tycoon.Items
+         └─ any Parts named "PlotColor" (banners/flags painted the owner's color)
+```
+Decorations are up to you. Use these tags so the client animates them:
+`TwinkleLight` (Neon bulbs; attribute `BaseColor`), `FloatingLantern`, `Spinner`,
+`SpinModel`, `FireplaceSound` (a Part inside each workshop), `AmbientFX` (particle emitters).
+Keep the plot paths free of collidable parts so pathfinding can find a route.
+
+### 3c. Roblox items you create on the website
+| Item | Where it goes |
+|---|---|
+| Game Pass "Golden Star Hat" | `Config.Cosmetics` › StarHat › `Unlock.GamePassId` |
+| Game Pass "Aurora Trail" | `Config.Cosmetics` › AuroraTrail › `Unlock.GamePassId` |
+| Developer Product "Candy Cash Pack" | `Config.Robux.CandyPackProductId` |
+
+While an ID is `0`, the shop shows the item but tells players it's "coming soon".
+
+---
+
+## 4. Testing checklist
+
+**Boot**
+- [ ] No red errors in Output. You see `[MapBuilder] Built…`, `[PlotManager] 8 plots ready.` and `server ready`.
+- [ ] Loading screen shows snow, Santa's message and the candy-cane bar, then fades out.
+- [ ] Night sky with a big moon, mist, aurora ribbons, falling snow that follows the camera.
+
+**Joining / plots**
+- [ ] You spawn on the plaza and a glowing path + beacon leads to your plot.
+- [ ] Your sign says "<Name>'s Workshop" in your plot color, and the flag and gate arch are colored.
+- [ ] Santa hat, elf ears and scarf appear on your avatar.
+- [ ] A 9th player (set MaxPlayers 9 to test) gets the "Workshop Full" message, not an error.
+
+**Tycoon**
+- [ ] During Intermission no buy buttons show and buying via UI says "Not yet!".
+- [ ] When the round starts: teleport to your plot, only the **Candy Conveyor** button shows.
+- [ ] Buttons unlock in order; price text is green when affordable and red when not.
+- [ ] The collector number rises; stepping on it pays out ("Jingle Cash!"), the counter animates.
+- [ ] Each purchase: ding + present pops with confetti, the machine appears, the next button shows.
+- [ ] Upgrade Station prompt opens Upgrades. Each upgrade levels to 5 and then shows MAX.
+- [ ] Touching another player's buttons/collector does nothing.
+
+**Units**
+- [ ] Barracks prompt / ⚔ button opens the panel; locked units show the item that unlocks them.
+- [ ] Buying queues units; one leaves the gate every 2 s with sleigh bells and sparkles.
+- [ ] Army count never goes over capacity; Bigger Barracks raises it.
+- [ ] Units walk the path to the plaza, wander inside it, and fight enemy units they meet.
+- [ ] Archers fire darts, Riders hit hard on the first hit, Krampus damages groups.
+- [ ] Health bars drop; dead units puff into snow.
+- [ ] With 4 players spamming units the server stays near the 90-unit cap and doesn't lag badly.
+
+**King of the hill**
+- [ ] With only your units in the plaza: "Merry Capture!", chime, the star + ring turn your color, +1 point/s.
+- [ ] Equal unit counts → nobody scores; 2 armies inside → "CONTESTED", intense music.
+- [ ] Capture bar segments and the Nice List update every second.
+
+**Rounds / data**
+- [ ] Timer counts down; at 0 units vanish, everyone gathers at the tree, fireworks + snow burst, winner banner, crown on the winner.
+- [ ] Next round: tycoons reset, the winner's stocking bonus is paid out ("Your stocking had…").
+- [ ] Rejoin: Level, Wins, cosmetics, settings and daily streak are kept (needs API access ON).
+- [ ] Daily Gift: claim once → cooldown timer; badge disappears.
+
+**World events / settings / mobile**
+- [ ] Santa's sleigh flies over ~75 s in and drops gifts; touching one pays Candy Cash.
+- [ ] Blizzard (3–7 min in): heavy snow + fog, notice, units visibly slower for 30 s.
+- [ ] Settings → Low removes aurora/sparkles/most point lights. FPS goes up.
+- [ ] Device emulator (Test → Device: iPhone / Android tablet): HUD fits, buttons are tappable and don't overlap the thumbstick or jump button.
+
+**Exploit checks (Studio command bar on the client, or an executor in a private test)**
+- [ ] `game.ReplicatedStorage.Remotes.BuyUnit:FireServer("Krampus", 999)` with no Vault → "Locked!" and no units.
+- [ ] Firing `BuyUpgrade`, `ClaimDaily` or `EquipCosmetic` with junk (`nil`, tables, huge numbers) → ignored, no errors.
+- [ ] Setting your own `Cash` attribute on the client changes only your display, not what you can buy.
+
+---
+
+## 5. Balancing guide
+
+All numbers are in `Config.luau`.
+
+### Current unit stats
+| Unit | Cost | Slots | HP | Damage / cooldown | DPS | DPS per 100 🍬 | HP per slot | Unlock |
+|---|---|---|---|---|---|---|---|---|
+| Naughty Elf | 35 | 1 | 60 | 8 / 0.8 s | 10 | **28.6** | 60 | – |
+| Snowman Brute | 140 | 2 | 320 | 24 / 1.5 s | 16 | 11.4 | 160 | Present Wrapper |
+| Gingerbread Archer | 180 | 1 | 90 | 14 / 1.3 s, range 22 | 10.8 | 6.0 | 90 | Cookie Oven |
+| Reindeer Rider | 260 | 2 | 180 | 18 / 1.0 s (×3 first hit) | 18 | 6.9 | 90 | Reindeer Stable |
+| Krampus | 550 | 3 | 900 | 45 / 1.8 s + 50% splash | 25+ | 4.5 | **300** | Naughty List Vault |
+
+The core trade-off: **elves are the most cash-efficient, big units are the most
+slot-efficient.** Early on, cash is tight and slots are free, so elf swarms win.
+Later, cash is plentiful but army capacity is capped, so Krampus and Brutes win.
+Keep that tension when you tune.
+
+### Economy (per minute, at TickSeconds 1.5 = 40 ticks/min)
+| Owned | Income / tick | ≈ Candy Cash / min |
+|---|---|---|
+| nothing (allowance) | 2 | 80 |
+| + Conveyor | 5 | 200 |
+| + Toy Maker | 11 | 440 |
+| + Present Wrapper | 23 | 920 |
+| + Cookie Oven | 45 | 1,800 |
+| + Reindeer Stable | 83 | 3,320 |
+| + Naughty List Vault | 143 | 5,720 |
+| + Shinier Toys 5 (×2.25) + Elf Overtime 5 (×2.5) | – | ~32,000 |
+
+Buying every machine costs 7,450; every upgrade level costs about 27,500.
+
+### Tuning tips
+- **Rounds feel slow to start?** Raise `StartingCash` (150 → 250) or `BaseIncome` (2 → 4).
+  The first minute is the most important to get fun.
+- **Snowballing leader?** Lower `Upgrades.Value.PerLevel` (0.25 → 0.18) or cap Speed at 4 levels.
+  You can also give a comeback bonus: extra `BaseIncome` for players with fewer points.
+- **Plaza never changes hands?** Lower `Units.BaseCap` (8 → 6) so armies stay smaller, or
+  raise `SpawnInterval` so reinforcements trickle in.
+- **Elf spam too strong?** Raise Elf cost to 45 or lower HP to 45. Archers are the natural
+  counter, so you can also give Archers +20% damage.
+- **Krampus too strong?** Lower `SplashMultiplier` (0.5 → 0.35) or raise cost to 650.
+  He should feel like a boss, but a pack of 6 elves (210 🍬) should still be able to bring him down.
+- **Riders useless?** Raise `ChargeMultiplier` to 4 or WalkSpeed to 28 so they reach fights first.
+- **Lag with many players?** Lower `Units.GlobalCap` (90 → 60) and `AIStep` stays at 0.2.
+  Mobile players can switch to Low graphics.
+- **Too much end-of-round cash?** Lower `WinnerBonusCash` or make the stocking bonus a
+  percentage of the next round's `StartingCash`.
+- A good test: two players of equal skill should swap control of the plaza 3–6 times per round.
+
+---
+
+## 6. Troubleshooting
+| Problem | Fix |
+|---|---|
+| "DataStores unavailable" warning | Publish the place and enable **Studio Access to API Services**. |
+| Map appears but no buttons | Buttons only show during **Playing**. Wait out the intermission (set `Config.Round.Intermission = 5` while testing). |
+| Units stand still at the gate | Check Output for `Pathfinding failed`. Units then use a straight line. Make sure nothing collidable blocks the path. |
+| No sound | The IDs in `Config.Sounds` are still `rbxassetid://0`. |
+| Effects missing for some players | `Workspace.StreamingEnabled` must be **false**. |
+| Hats look odd on some avatars | Set `Config.RemoveAvatarHats = true` (default), or add your own Accessory meshes in `ServerStorage.Models.Cosmetics`. |
+| Want to edit Lighting yourself | Add a boolean attribute `CustomLighting = true` on `Lighting`. |

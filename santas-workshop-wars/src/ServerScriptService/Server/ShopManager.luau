@@ -1,0 +1,394 @@
+--[[
+	ShopManager  (ModuleScript)
+	Location: ServerScriptService > Server > ShopManager
+
+	Extras that touch saved data:
+	  * Daily gift box (free Candy Cash, with a streak bonus).
+	  * Cosmetics shop: equip unlocked cosmetics; Level / Wins unlocks are
+	    automatic; Robux cosmetics use Game Passes (placeholder IDs in Config).
+	  * Candy Cash pack Developer Product (placeholder ID in Config).
+	  * Saving the player's settings (graphics quality, music, sfx).
+	  * GetShopData RemoteFunction the client UI reads.
+]]
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local Util = require(Shared:WaitForChild("Util"))
+
+local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
+
+local ShopManager = {}
+
+local S
+local limiter = RateLimiter.new(6, 2)
+local dataLimiter = RateLimiter.new(10, 5)
+local announced: { [Player]: { [string]: boolean } } = {}
+
+--------------------------------------------------------------------------
+-- Cosmetic unlock rules
+--------------------------------------------------------------------------
+local function isUnlocked(data, cosmetic): boolean
+	local unlock = cosmetic.Unlock
+	if unlock.Type == "Default" then
+		return true
+	elseif unlock.Type == "Level" then
+		return data.Level >= unlock.Value
+	elseif unlock.Type == "Wins" then
+		return data.Wins >= unlock.Value
+	elseif unlock.Type == "Robux" then
+		return data.Owned[cosmetic.Id] == true
+	end
+	return false
+end
+
+local function unlockText(cosmetic): string
+	local unlock = cosmetic.Unlock
+	if unlock.Type == "Level" then
+		return "Reach Level " .. unlock.Value
+	elseif unlock.Type == "Wins" then
+		return "Win " .. unlock.Value .. " rounds"
+	elseif unlock.Type == "Robux" then
+		return "R$ " .. tostring(unlock.Price or 0)
+	end
+	return ""
+end
+
+-- Tells the player about cosmetics they just unlocked by leveling up / winning.
+function ShopManager:CheckNewUnlocks(player: Player)
+	local data = S.DataManager:Get(player)
+	if not data then
+		return
+	end
+	announced[player] = announced[player] or {}
+	for _, cosmetic in ipairs(Config.Cosmetics) do
+		local kind = cosmetic.Unlock.Type
+		if (kind == "Level" or kind == "Wins") and isUnlocked(data, cosmetic) and not announced[player][cosmetic.Id] then
+			announced[player][cosmetic.Id] = true
+			if not data.Owned[cosmetic.Id] then
+				data.Owned[cosmetic.Id] = true
+				S.Notify(player, "New Cosmetic!", cosmetic.Icon .. " " .. cosmetic.Name .. " unlocked! Equip it in the Shop.", "success", "GiftPop")
+			end
+		end
+	end
+end
+
+--------------------------------------------------------------------------
+-- Daily gift
+--------------------------------------------------------------------------
+local function dailyInfo(data)
+	local now = os.time()
+	local cooldown = Config.Daily.CooldownHours * 3600
+	local since = now - data.LastDaily
+	local ready = since >= cooldown
+	local streak = data.DailyStreak
+	if since > Config.Daily.StreakResetHours * 3600 then
+		streak = 0
+	end
+	local nextStreak = math.min(streak + 1, Config.Daily.MaxStreak)
+	return {
+		Ready = ready,
+		SecondsLeft = math.max(0, cooldown - since),
+		Streak = streak,
+		NextReward = Config.Daily.BaseReward + (nextStreak - 1) * Config.Daily.StreakBonus,
+	}
+end
+
+local function onClaimDaily(player: Player)
+	if not limiter:Allow(player) then
+		return
+	end
+	local data = S.DataManager:Get(player)
+	if not data then
+		return
+	end
+	local info = dailyInfo(data)
+	if not info.Ready then
+		S.Notify(player, "Patience, little elf!", "Your next gift is ready in " .. Util.FormatLongTime(info.SecondsLeft) .. ". ⏰", "error", "Error")
+		return
+	end
+	data.DailyStreak = math.min(info.Streak + 1, Config.Daily.MaxStreak)
+	data.LastDaily = os.time()
+	local reward = info.NextReward
+
+	local where = "added to your wallet"
+	if S.RoundManager:IsPlaying() and S.PlotManager:GetPlot(player) then
+		S.TycoonManager:AddCash(player, reward)
+	else
+		S.DataManager:AddStocking(player, reward)
+		where = "put in your stocking for next round"
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		S.Effect("Confetti", { Position = root.Position + Vector3.new(0, 3, 0), Color = Color3.fromRGB(255, 205, 70) })
+	end
+	player:SetAttribute("DailyReady", false)
+	S.Notify(
+		player,
+		"🎁 Daily Gift!",
+		"Ho Ho Ho! 🍬 " .. Util.FormatNumber(reward) .. " Candy Cash " .. where .. "! (Streak " .. data.DailyStreak .. ")",
+		"success",
+		"GiftPop"
+	)
+	task.spawn(function()
+		S.DataManager:Save(player)
+	end)
+end
+
+--------------------------------------------------------------------------
+-- Cosmetics
+--------------------------------------------------------------------------
+local function onEquip(player: Player, slot: any, cosmeticId: any)
+	if not limiter:Allow(player) then
+		return
+	end
+	if type(slot) ~= "string" or type(cosmeticId) ~= "string" then
+		return
+	end
+	if not table.find(Config.CosmeticSlots, slot) then
+		return
+	end
+	local data = S.DataManager:Get(player)
+	if not data then
+		return
+	end
+	if cosmeticId == "None" then
+		data.Equipped[slot] = "None"
+	else
+		local cosmetic = Config.GetCosmetic(cosmeticId)
+		if not cosmetic or cosmetic.Slot ~= slot then
+			return
+		end
+		if not isUnlocked(data, cosmetic) then
+			S.Notify(player, "Locked!", cosmetic.Name .. ": " .. unlockText(cosmetic) .. " 🔒", "error", "Error")
+			return
+		end
+		data.Equipped[slot] = cosmeticId
+	end
+	S.CharacterDecor:Apply(player)
+	S.Notify(player, "Looking festive!", "Outfit updated. 🎄", "success", "Click")
+end
+
+local function grantGamePass(player: Player, gamePassId: number)
+	local data = S.DataManager:Get(player)
+	if not data then
+		return
+	end
+	for _, cosmetic in ipairs(Config.Cosmetics) do
+		if cosmetic.Unlock.Type == "Robux" and cosmetic.Unlock.GamePassId == gamePassId and gamePassId ~= 0 then
+			if not data.Owned[cosmetic.Id] then
+				data.Owned[cosmetic.Id] = true
+				S.Notify(player, "Ho Ho Ho!", cosmetic.Icon .. " " .. cosmetic.Name .. " is yours! Thank you! 🎁", "success", "Victory")
+			end
+		end
+	end
+end
+
+local function onBuyCosmetic(player: Player, cosmeticId: any)
+	if not limiter:Allow(player) or type(cosmeticId) ~= "string" then
+		return
+	end
+	local cosmetic = Config.GetCosmetic(cosmeticId)
+	if not cosmetic or cosmetic.Unlock.Type ~= "Robux" then
+		return
+	end
+	local passId = cosmetic.Unlock.GamePassId or 0
+	if passId == 0 then
+		-- Placeholder: create a Game Pass and paste its ID into Config.Cosmetics.
+		S.Notify(player, "Coming soon!", cosmetic.Name .. " isn't on sale yet. 🎁", "info")
+		return
+	end
+	MarketplaceService:PromptGamePassPurchase(player, passId)
+end
+
+local function onBuyCandyPack(player: Player)
+	if not limiter:Allow(player) then
+		return
+	end
+	local productId = Config.Robux.CandyPackProductId
+	if productId == 0 then
+		S.Notify(player, "Coming soon!", "Candy packs aren't on sale yet. 🍬", "info")
+		return
+	end
+	MarketplaceService:PromptProductPurchase(player, productId)
+end
+
+-- Developer Product receipts. Only ONE script in the game may set this.
+local function processReceipt(receipt)
+	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	if not player then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local data = S.DataManager:Get(player)
+	if not data then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	if table.find(data.Receipts, receipt.PurchaseId) then
+		return Enum.ProductPurchaseDecision.PurchaseGranted -- already granted
+	end
+
+	if receipt.ProductId == Config.Robux.CandyPackProductId then
+		local amount = Config.Robux.CandyPackAmount
+		if S.RoundManager:IsPlaying() and S.PlotManager:GetPlot(player) then
+			S.TycoonManager:AddCash(player, amount)
+		else
+			S.DataManager:AddStocking(player, amount)
+		end
+		S.Notify(player, "Jingle Cash!", "🍬 " .. Util.FormatNumber(amount) .. " Candy Cash added. Thank you! 🎅", "success", "CashCollect")
+	else
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	table.insert(data.Receipts, receipt.PurchaseId)
+	while #data.Receipts > 50 do
+		table.remove(data.Receipts, 1)
+	end
+	if not S.DataManager:Save(player) then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+--------------------------------------------------------------------------
+-- Settings + shop data
+--------------------------------------------------------------------------
+local GRAPHICS = { Auto = true, Low = true, Medium = true, High = true }
+
+local function onSaveSettings(player: Player, settings: any)
+	if not limiter:Allow(player) or type(settings) ~= "table" then
+		return
+	end
+	local data = S.DataManager:Get(player)
+	if not data then
+		return
+	end
+	if type(settings.Graphics) == "string" and GRAPHICS[settings.Graphics] then
+		data.Settings.Graphics = settings.Graphics
+	end
+	if type(settings.Music) == "boolean" then
+		data.Settings.Music = settings.Music
+	end
+	if type(settings.Sfx) == "boolean" then
+		data.Settings.Sfx = settings.Sfx
+	end
+end
+
+local function getShopData(player: Player)
+	if not dataLimiter:Allow(player) then
+		return nil
+	end
+	local data = S.DataManager:WaitForProfile(player, 10)
+	if not data then
+		return nil
+	end
+	local cosmetics = {}
+	for _, cosmetic in ipairs(Config.Cosmetics) do
+		table.insert(cosmetics, {
+			Id = cosmetic.Id,
+			Name = cosmetic.Name,
+			Icon = cosmetic.Icon,
+			Slot = cosmetic.Slot,
+			Unlocked = isUnlocked(data, cosmetic),
+			UnlockText = unlockText(cosmetic),
+			IsRobux = cosmetic.Unlock.Type == "Robux",
+			Equipped = data.Equipped[cosmetic.Slot] == cosmetic.Id,
+		})
+	end
+	return {
+		Level = data.Level,
+		XP = data.XP,
+		XPNext = Config.XPForLevel(data.Level),
+		Wins = data.Wins,
+		RoundsPlayed = data.RoundsPlayed,
+		TotalPoints = data.TotalPoints,
+		UnitsDeployed = data.UnitsDeployed,
+		EnemiesDefeated = data.EnemiesDefeated,
+		Stocking = data.Stocking,
+		Cosmetics = cosmetics,
+		Equipped = data.Equipped,
+		Daily = dailyInfo(data),
+		Settings = data.Settings,
+		CandyPack = {
+			Enabled = Config.Robux.CandyPackProductId ~= 0,
+			Amount = Config.Robux.CandyPackAmount,
+			Price = Config.Robux.CandyPackPrice,
+		},
+	}
+end
+
+--------------------------------------------------------------------------
+-- Lifecycle
+--------------------------------------------------------------------------
+function ShopManager:Init(services)
+	S = services
+end
+
+function ShopManager:Start()
+	Remotes.Event("ClaimDaily").OnServerEvent:Connect(onClaimDaily)
+	Remotes.Event("EquipCosmetic").OnServerEvent:Connect(onEquip)
+	Remotes.Event("BuyCosmetic").OnServerEvent:Connect(onBuyCosmetic)
+	Remotes.Event("BuyCandyPack").OnServerEvent:Connect(onBuyCandyPack)
+	Remotes.Event("SaveSettings").OnServerEvent:Connect(onSaveSettings)
+	Remotes.Function("GetShopData").OnServerInvoke = getShopData
+
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+		if purchased then
+			grantGamePass(player, passId)
+			S.CharacterDecor:Apply(player)
+		end
+	end)
+	MarketplaceService.ProcessReceipt = processReceipt
+
+	-- Check owned game passes + level unlocks whenever data loads.
+	-- (BindableEvents copy tables, so fetch the real data table by player.)
+	S.DataManager.ProfileLoaded:Connect(function(player)
+		local data = S.DataManager:Get(player)
+		if not data then
+			return
+		end
+		announced[player] = {}
+		for _, cosmetic in ipairs(Config.Cosmetics) do
+			if cosmetic.Unlock.Type ~= "Robux" and isUnlocked(data, cosmetic) then
+				announced[player][cosmetic.Id] = true -- don't re-announce old unlocks
+			end
+			local passId = cosmetic.Unlock.GamePassId
+			if cosmetic.Unlock.Type == "Robux" and passId and passId ~= 0 and not data.Owned[cosmetic.Id] then
+				local ok, owns = pcall(function()
+					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+				end)
+				if ok and owns then
+					data.Owned[cosmetic.Id] = true
+				end
+			end
+		end
+		local info = dailyInfo(data)
+		player:SetAttribute("DailyReady", info.Ready)
+		if info.Ready then
+			S.Notify(player, "🎁 A gift is waiting!", "Open your Daily Gift for free Candy Cash!", "info", "GiftPop")
+		end
+	end)
+
+	-- Light up the Daily button again when the cooldown ends.
+	task.spawn(function()
+		while true do
+			task.wait(60)
+			for _, player in ipairs(Players:GetPlayers()) do
+				local data = S.DataManager:Get(player)
+				if data then
+					player:SetAttribute("DailyReady", dailyInfo(data).Ready)
+				end
+			end
+		end
+	end)
+end
+
+function ShopManager:PlayerRemoving(player: Player)
+	announced[player] = nil
+end
+
+return ShopManager

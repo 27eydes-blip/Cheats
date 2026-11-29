@@ -1,0 +1,683 @@
+--[[
+	ShopUI  (ModuleScript)
+	Location: StarterPlayer > StarterPlayerScripts > Client > ShopUI
+
+	One festive pop-up window that shows different panels:
+		Barracks  - buy Naughty Elves, Snowman Brutes, Archers, Riders, Krampus
+		Upgrades  - Elf Overtime / Shinier Toys / Bigger Barracks
+		Shop      - cosmetics (Santa hats, scarves, elf shoes, trails) + Robux hooks
+		Daily     - daily gift box
+		Settings  - registered by SettingsUI
+
+	The UI only SENDS REQUESTS. Prices and unlocks shown here are for display;
+	the server checks everything again before anything is bought.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local Theme = require(Shared:WaitForChild("Theme"))
+local Util = require(Shared:WaitForChild("Util"))
+
+local ShopUI = {}
+
+local Client
+local player = Players.LocalPlayer
+local Colors = Theme.Colors
+
+local backdrop: TextButton
+local window: Frame
+local windowScale: UIScale
+local titleLabel: TextLabel
+local content: ScrollingFrame
+local current: string? = nil
+local cleanup: (() -> ())? = nil
+local panels: { [string]: { Title: string, Build: (ScrollingFrame, any) -> (() -> ())? } } = {}
+local openToken = 0
+
+--------------------------------------------------------------------------
+-- Window
+--------------------------------------------------------------------------
+function ShopUI:RegisterPanel(name: string, title: string, build)
+	panels[name] = { Title = title, Build = build }
+end
+
+function ShopUI:IsOpen(name: string?): boolean
+	if name then
+		return window.Visible and current == name
+	end
+	return window.Visible
+end
+
+function ShopUI:Close()
+	if cleanup then
+		cleanup()
+		cleanup = nil
+	end
+	current = nil
+	openToken += 1
+	local token = openToken
+	TweenService:Create(windowScale, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.6 }):Play()
+	task.delay(0.15, function()
+		if token == openToken then
+			window.Visible = false
+			backdrop.Visible = false
+		end
+	end)
+end
+
+function ShopUI:Open(name: string)
+	local panel = panels[name]
+	if not panel then
+		return
+	end
+	if cleanup then
+		cleanup()
+		cleanup = nil
+	end
+	openToken += 1
+	for _, child in ipairs(content:GetChildren()) do
+		if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
+			child:Destroy()
+		end
+	end
+	content.CanvasPosition = Vector2.zero
+	titleLabel.Text = "❄ " .. panel.Title .. " ❄"
+	current = name
+	window.Visible = true
+	backdrop.Visible = true
+	windowScale.Scale = 0.6
+	TweenService:Create(windowScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	cleanup = panel.Build(content, self)
+end
+
+function ShopUI:Toggle(name: string)
+	if self:IsOpen(name) then
+		self:Close()
+	else
+		self:Open(name)
+	end
+end
+
+-- Re-opens the current panel (used after a purchase to refresh data).
+function ShopUI:Reload(name: string, delaySeconds: number?)
+	task.delay(delaySeconds or 0.6, function()
+		if current == name and window.Visible then
+			self:Open(name)
+		end
+	end)
+end
+
+--------------------------------------------------------------------------
+-- Small builders used by the panels
+--------------------------------------------------------------------------
+local function section(parent: Instance, text: string, order: number)
+	return Theme.Label(parent, text, {
+		Size = UDim2.new(1, 0, 0, 32),
+		TextColor3 = Colors.Gold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = order,
+	})
+end
+
+local function grid(parent: Instance, cellSize: Vector2, order: number)
+	local frame = Theme.Make("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = parent,
+	})
+	Theme.Make("UIGridLayout", {
+		CellSize = UDim2.fromOffset(cellSize.X, cellSize.Y),
+		CellPadding = UDim2.fromOffset(10, 10),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Parent = frame,
+	})
+	return frame
+end
+
+local function bodyLabel(parent: Instance, text: string, props)
+	local label = Theme.Label(parent, text, {
+		Font = Theme.BodyFont,
+		TextColor3 = Colors.Snow,
+	})
+	for key, value in pairs(props or {}) do
+		(label :: any)[key] = value
+	end
+	return label
+end
+
+local function connectAttributes(names: { string }, callback: () -> ()): { RBXScriptConnection }
+	local connections = {}
+	for _, name in ipairs(names) do
+		table.insert(connections, player:GetAttributeChangedSignal(name):Connect(callback))
+	end
+	return connections
+end
+
+local function disconnectAll(connections: { RBXScriptConnection })
+	for _, connection in ipairs(connections) do
+		connection:Disconnect()
+	end
+end
+
+--------------------------------------------------------------------------
+-- BARRACKS
+--------------------------------------------------------------------------
+local function buildBarracks(frame: ScrollingFrame)
+	local header = bodyLabel(frame, "", {
+		Size = UDim2.new(1, 0, 0, 30),
+		TextColor3 = Colors.Gold,
+		LayoutOrder = 0,
+	})
+	local cardsFrame = grid(frame, Vector2.new(216, 262), 1)
+	local cards = {}
+
+	for i, entry in ipairs(Config.GetUnitList()) do
+		local id, stats = entry.Id, entry.Data
+		local card = Theme.Panel(cardsFrame, { LayoutOrder = i })
+		bodyLabel(card, stats.Icon, { Size = UDim2.new(1, 0, 0, 54), Position = UDim2.fromOffset(0, 6) })
+		Theme.Label(card, stats.DisplayName, {
+			Size = UDim2.new(1, -12, 0, 28),
+			Position = UDim2.fromOffset(6, 60),
+			TextColor3 = Colors.Gold,
+		})
+		bodyLabel(card, string.format("❤ %d   ⚔ %d   👟 %d", stats.Health, stats.Damage, stats.WalkSpeed), {
+			Size = UDim2.new(1, -12, 0, 22),
+			Position = UDim2.fromOffset(6, 90),
+		})
+		bodyLabel(card, stats.Description, {
+			Size = UDim2.new(1, -16, 0, 56),
+			Position = UDim2.fromOffset(8, 114),
+			TextScaled = true,
+			TextWrapped = true,
+			TextColor3 = Colors.Ice,
+		})
+		bodyLabel(card, "Army slots: " .. tostring(stats.Slots or 1), {
+			Size = UDim2.new(1, -12, 0, 18),
+			Position = UDim2.fromOffset(6, 172),
+			TextColor3 = Colors.Ice,
+		})
+		local buyOne = Theme.Button(card, "🍬 " .. Util.FormatNumber(stats.Cost), Colors.Green, function()
+			Client.MusicController:Play("Click")
+			Remotes.Event("BuyUnit"):FireServer(id, 1)
+		end, {
+			Size = UDim2.new(0.58, -9, 0, 50),
+			Position = UDim2.new(0, 8, 1, -60),
+		})
+		local buyFive = Theme.Button(card, "x5", Colors.Red, function()
+			Client.MusicController:Play("Click")
+			Remotes.Event("BuyUnit"):FireServer(id, 5)
+		end, {
+			Size = UDim2.new(0.42, -9, 0, 50),
+			Position = UDim2.new(0.58, 1, 1, -60),
+		})
+
+		-- Lock overlay
+		local lock = Theme.Make("Frame", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Colors.Black,
+			BackgroundTransparency = 0.25,
+			Active = true, -- swallow taps so locked cards can't be bought
+			ZIndex = 5,
+			Visible = false,
+			Parent = card,
+		})
+		Theme.Corner(lock, 14)
+		local lockText = bodyLabel(lock, "", {
+			Size = UDim2.new(1, -20, 0, 70),
+			Position = UDim2.new(0, 10, 0.5, -35),
+			TextWrapped = true,
+			ZIndex = 6,
+		})
+
+		cards[id] = { Stats = stats, BuyOne = buyOne, BuyFive = buyFive, Lock = lock, LockText = lockText }
+	end
+
+	local function refresh()
+		local cash = player:GetAttribute("Cash") or 0
+		local used = player:GetAttribute("UnitSlots") or 0
+		local cap = player:GetAttribute("UnitCap") or Config.Units.BaseCap
+		local queued = player:GetAttribute("QueueCount") or 0
+		header.Text = string.format(
+			"⚔ Army %d/%d    ⏳ Queue %d/%d    🍬 %s",
+			used,
+			cap,
+			queued,
+			Config.Units.MaxQueue,
+			Util.FormatNumber(cash)
+		)
+		for _, card in pairs(cards) do
+			local requires = card.Stats.Requires
+			local locked = requires ~= nil and player:GetAttribute("Item_" .. requires) ~= true
+			card.Lock.Visible = locked
+			if locked then
+				local item = Config.GetItem(requires)
+				card.LockText.Text = "🔒 Build the " .. ((item and item.Name) or requires) .. " to unlock"
+			end
+			local color = Colors.Gray
+			if cash >= card.Stats.Cost then
+				color = Colors.Green
+			end
+			Theme.SetButtonColor(card.BuyOne, color)
+			local fiveColor = Colors.Gray
+			if cash >= card.Stats.Cost * 5 then
+				fiveColor = Colors.Red
+			end
+			Theme.SetButtonColor(card.BuyFive, fiveColor)
+		end
+	end
+
+	local names = { "Cash", "UnitSlots", "UnitCap", "QueueCount" }
+	for _, item in ipairs(Config.Tycoon.Items) do
+		table.insert(names, "Item_" .. item.Id)
+	end
+	local connections = connectAttributes(names, refresh)
+	refresh()
+
+	bodyLabel(frame, "Units march from your gate to the Frozen Star Plaza automatically. Most units in the plaza = you score! ⭐", {
+		Size = UDim2.new(1, -10, 0, 44),
+		TextWrapped = true,
+		TextColor3 = Colors.Ice,
+		LayoutOrder = 2,
+	})
+
+	return function()
+		disconnectAll(connections)
+	end
+end
+
+--------------------------------------------------------------------------
+-- UPGRADES
+--------------------------------------------------------------------------
+local function buildUpgrades(frame: ScrollingFrame)
+	local notice = bodyLabel(frame, "", {
+		Size = UDim2.new(1, 0, 0, 30),
+		TextColor3 = Colors.Gold,
+		LayoutOrder = 0,
+	})
+	local rows = {}
+	for i, upgrade in ipairs(Config.Upgrades) do
+		local row = Theme.Panel(frame, {
+			Size = UDim2.new(1, -8, 0, 100),
+			LayoutOrder = i,
+		})
+		bodyLabel(row, upgrade.Icon, { Size = UDim2.fromOffset(70, 70), Position = UDim2.fromOffset(10, 15) })
+		Theme.Label(row, upgrade.Name, {
+			Size = UDim2.new(1, -300, 0, 32),
+			Position = UDim2.fromOffset(90, 8),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = Colors.Gold,
+		})
+		bodyLabel(row, upgrade.Description, {
+			Size = UDim2.new(1, -300, 0, 24),
+			Position = UDim2.fromOffset(90, 42),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = Colors.Ice,
+		})
+		local pips = bodyLabel(row, "", {
+			Size = UDim2.new(1, -300, 0, 24),
+			Position = UDim2.fromOffset(90, 68),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = Colors.Gold,
+		})
+		local button = Theme.Button(row, "", Colors.Green, function()
+			Client.MusicController:Play("Click")
+			Remotes.Event("BuyUpgrade"):FireServer(upgrade.Id)
+		end, {
+			Size = UDim2.fromOffset(190, 64),
+			Position = UDim2.new(1, -204, 0.5, -32),
+		})
+		rows[upgrade.Id] = { Upgrade = upgrade, Pips = pips, Button = button }
+	end
+
+	local function refresh()
+		local hasStation = player:GetAttribute("Item_UpgradeStation") == true
+		local cash = player:GetAttribute("Cash") or 0
+		if hasStation then
+			notice.Text = "🔧 Upgrades last until the end of the round. 🍬 " .. Util.FormatNumber(cash)
+		else
+			notice.Text = "🔒 Build the Upgrade Station in your workshop to unlock upgrades!"
+		end
+		for _, row in pairs(rows) do
+			local upgrade = row.Upgrade
+			local level = player:GetAttribute("Upg_" .. upgrade.Id) or 0
+			local pips = ""
+			for n = 1, upgrade.MaxLevel do
+				if n <= level then
+					pips ..= "● "
+				else
+					pips ..= "○ "
+				end
+			end
+			row.Pips.Text = pips .. " Level " .. level .. "/" .. upgrade.MaxLevel
+			if level >= upgrade.MaxLevel then
+				row.Button.Text = "⭐ MAX"
+				Theme.SetButtonColor(row.Button, Colors.DarkGold)
+			else
+				local cost = Config.UpgradeCost(upgrade, level)
+				row.Button.Text = "🍬 " .. Util.FormatNumber(cost)
+				local color = Colors.Gray
+				if hasStation and cash >= cost then
+					color = Colors.Green
+				end
+				Theme.SetButtonColor(row.Button, color)
+			end
+		end
+	end
+
+	local names = { "Cash", "Item_UpgradeStation" }
+	for _, upgrade in ipairs(Config.Upgrades) do
+		table.insert(names, "Upg_" .. upgrade.Id)
+	end
+	local connections = connectAttributes(names, refresh)
+	refresh()
+	return function()
+		disconnectAll(connections)
+	end
+end
+
+--------------------------------------------------------------------------
+-- SHOP (cosmetics)
+--------------------------------------------------------------------------
+local SLOT_TITLES = {
+	Hat = "🎩 Festive Hats",
+	Ears = "👂 Ears",
+	Neck = "🧣 Scarves",
+	Feet = "👞 Shoes",
+	Trail = "✨ Trails",
+}
+
+local function fetchShopData()
+	local ok, data = pcall(function()
+		return Remotes.Function("GetShopData"):InvokeServer()
+	end)
+	if ok and type(data) == "table" then
+		return data
+	end
+	return nil
+end
+
+local function buildShop(frame: ScrollingFrame, ui)
+	local loading = bodyLabel(frame, "❄ Asking Santa's elves… ❄", { Size = UDim2.new(1, 0, 0, 40), LayoutOrder = 0 })
+	local alive = true
+
+	task.spawn(function()
+		local data = fetchShopData()
+		if not alive then
+			return
+		end
+		if not data then
+			loading.Text = "The elves are busy. Try again in a moment! 🎄"
+			return
+		end
+		loading:Destroy()
+
+		bodyLabel(frame, string.format(
+			"⭐ Level %d   🏆 Wins %d   🎮 Rounds %d   ⚔ Defeated %d   🧦 Stocking 🍬 %s",
+			data.Level,
+			data.Wins,
+			data.RoundsPlayed,
+			data.EnemiesDefeated,
+			Util.FormatNumber(data.Stocking)
+		), {
+			Size = UDim2.new(1, 0, 0, 28),
+			TextColor3 = Colors.Gold,
+			LayoutOrder = 0,
+		})
+
+		local order = 1
+		for _, slot in ipairs(Config.CosmeticSlots) do
+			section(frame, SLOT_TITLES[slot] or slot, order)
+			order += 1
+			local slotGrid = grid(frame, Vector2.new(156, 156), order)
+			order += 1
+			for i, cosmetic in ipairs(data.Cosmetics) do
+				if cosmetic.Slot == slot then
+					local card = Theme.Panel(slotGrid, { LayoutOrder = i })
+					bodyLabel(card, cosmetic.Icon, { Size = UDim2.new(1, 0, 0, 48), Position = UDim2.fromOffset(0, 6) })
+					bodyLabel(card, cosmetic.Name, {
+						Size = UDim2.new(1, -10, 0, 38),
+						Position = UDim2.fromOffset(5, 56),
+						TextWrapped = true,
+					})
+					local text, color, action
+					if cosmetic.Equipped then
+						text, color = "Equipped ✓", Colors.DarkGold
+						action = function()
+							Remotes.Event("EquipCosmetic"):FireServer(slot, "None")
+							ui:Reload("Shop")
+						end
+					elseif cosmetic.Unlocked then
+						text, color = "Equip", Colors.Green
+						action = function()
+							Remotes.Event("EquipCosmetic"):FireServer(slot, cosmetic.Id)
+							ui:Reload("Shop")
+						end
+					elseif cosmetic.IsRobux then
+						text, color = "💎 " .. cosmetic.UnlockText, Colors.Purple
+						action = function()
+							Remotes.Event("BuyCosmetic"):FireServer(cosmetic.Id)
+							ui:Reload("Shop", 3)
+						end
+					else
+						text, color = "🔒 " .. cosmetic.UnlockText, Colors.Gray
+						action = nil
+					end
+					Theme.Button(card, text, color, function()
+						Client.MusicController:Play("Click")
+						if action then
+							action()
+						end
+					end, {
+						Size = UDim2.new(1, -16, 0, 46),
+						Position = UDim2.new(0, 8, 1, -54),
+					})
+				end
+			end
+		end
+
+		if data.CandyPack and data.CandyPack.Enabled then
+			section(frame, "🍬 Candy Cash Packs", order)
+			order += 1
+			local packGrid = grid(frame, Vector2.new(240, 150), order)
+			local card = Theme.Panel(packGrid, {})
+			bodyLabel(card, "🍬🍬🍬", { Size = UDim2.new(1, 0, 0, 46), Position = UDim2.fromOffset(0, 6) })
+			bodyLabel(card, Util.FormatNumber(data.CandyPack.Amount) .. " Candy Cash", {
+				Size = UDim2.new(1, -10, 0, 28),
+				Position = UDim2.fromOffset(5, 52),
+			})
+			Theme.Button(card, "💎 R$ " .. tostring(data.CandyPack.Price), Colors.Purple, function()
+				Remotes.Event("BuyCandyPack"):FireServer()
+			end, {
+				Size = UDim2.new(1, -16, 0, 46),
+				Position = UDim2.new(0, 8, 1, -54),
+			})
+		end
+	end)
+
+	return function()
+		alive = false
+	end
+end
+
+--------------------------------------------------------------------------
+-- DAILY GIFT
+--------------------------------------------------------------------------
+local function buildDaily(frame: ScrollingFrame, ui)
+	local alive = true
+	local loading = bodyLabel(frame, "❄ Checking under the tree… ❄", { Size = UDim2.new(1, 0, 0, 40), LayoutOrder = 0 })
+
+	task.spawn(function()
+		local data = fetchShopData()
+		if not alive then
+			return
+		end
+		if not data then
+			loading.Text = "The elves are busy. Try again in a moment! 🎄"
+			return
+		end
+		loading:Destroy()
+		local daily = data.Daily
+
+		local giftIcon = bodyLabel(frame, "🎁", { Size = UDim2.new(1, 0, 0, 120), LayoutOrder = 1 })
+		local giftScale = Theme.Make("UIScale", { Parent = giftIcon })
+		TweenService:Create(giftScale, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.12 }):Play()
+
+		bodyLabel(frame, "🔥 Streak: " .. daily.Streak .. " day(s)   •   Come back every day for bigger gifts!", {
+			Size = UDim2.new(1, 0, 0, 30),
+			TextColor3 = Colors.Ice,
+			LayoutOrder = 2,
+		})
+		Theme.Label(frame, "Today's gift: 🍬 " .. Util.FormatNumber(daily.NextReward) .. " Candy Cash", {
+			Size = UDim2.new(1, 0, 0, 40),
+			TextColor3 = Colors.Gold,
+			LayoutOrder = 3,
+		})
+
+		local holder = Theme.Make("Frame", {
+			Size = UDim2.new(1, 0, 0, 80),
+			BackgroundTransparency = 1,
+			LayoutOrder = 4,
+			Parent = frame,
+		})
+		if daily.Ready then
+			Theme.Button(holder, "🎁 Open Gift! Ho Ho Ho!", Colors.Red, function()
+				Remotes.Event("ClaimDaily"):FireServer()
+				Client.EffectsClient:LocalConfetti()
+				ui:Reload("Daily", 1)
+			end, {
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.fromScale(0.5, 0),
+				Size = UDim2.fromOffset(380, 70),
+			})
+		else
+			local countdown = Theme.Label(holder, "", {
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.fromScale(0.5, 0),
+				Size = UDim2.fromOffset(460, 50),
+				Font = Theme.BodyFont,
+			})
+			local secondsLeft = daily.SecondsLeft
+			task.spawn(function()
+				while alive and countdown.Parent and secondsLeft > 0 do
+					countdown.Text = "⏰ Next gift in " .. Util.FormatLongTime(secondsLeft)
+					task.wait(1)
+					secondsLeft -= 1
+				end
+				if alive and countdown.Parent then
+					ui:Reload("Daily", 0)
+				end
+			end)
+		end
+		bodyLabel(frame, "Gifts go straight to your wallet during a round, or into your stocking 🧦 for the next one.", {
+			Size = UDim2.new(1, -10, 0, 44),
+			TextWrapped = true,
+			TextColor3 = Colors.Ice,
+			LayoutOrder = 5,
+		})
+	end)
+
+	return function()
+		alive = false
+	end
+end
+
+--------------------------------------------------------------------------
+-- Lifecycle
+--------------------------------------------------------------------------
+function ShopUI:Init(client)
+	Client = client
+	local _, root = Client.UIController:CreateScaledGui("SWW_Panels", 10)
+
+	backdrop = Theme.Make("TextButton", {
+		Name = "Backdrop",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 0.55,
+		Text = "",
+		AutoButtonColor = false,
+		Visible = false,
+		Parent = root,
+	})
+	backdrop.Activated:Connect(function()
+		self:Close()
+	end)
+
+	window = Theme.Panel(root, {
+		Name = "Window",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, -20),
+		Size = UDim2.fromOffset(740, 500),
+		Visible = false,
+		ZIndex = 2,
+	})
+	windowScale = Theme.Make("UIScale", { Parent = window })
+	-- A soft snow-white glow around the window.
+	local stroke = window:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		stroke.Thickness = 4
+	end
+
+	local bar = Theme.TitleBar(window, "Barracks", 56)
+	titleLabel = bar:FindFirstChildOfClass("TextLabel") :: TextLabel
+
+	Theme.Button(window, "✖", Colors.Red, function()
+		Client.MusicController:Play("Click")
+		self:Close()
+	end, {
+		Name = "Close",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 10, 0, -10),
+		Size = UDim2.fromOffset(56, 56),
+		ZIndex = 5,
+	})
+
+	content = Theme.Make("ScrollingFrame", {
+		Name = "Content",
+		Position = UDim2.fromOffset(12, 68),
+		Size = UDim2.new(1, -24, 1, -80),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 8,
+		ScrollBarImageColor3 = Colors.Gold,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		Parent = window,
+	})
+	Theme.Make("UIListLayout", {
+		Padding = UDim.new(0, 10),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Parent = content,
+	})
+	Theme.Make("UIPadding", {
+		PaddingTop = UDim.new(0, 4),
+		PaddingBottom = UDim.new(0, 12),
+		PaddingLeft = UDim.new(0, 4),
+		PaddingRight = UDim.new(0, 12),
+		Parent = content,
+	})
+
+	self:RegisterPanel("Barracks", "Barracks", buildBarracks)
+	self:RegisterPanel("Upgrades", "Workshop Upgrades", buildUpgrades)
+	self:RegisterPanel("Shop", "Santa's Shop", buildShop)
+	self:RegisterPanel("Daily", "Daily Gift", buildDaily)
+end
+
+function ShopUI:Start()
+	Remotes.Event("OpenPanel").OnClientEvent:Connect(function(name)
+		if type(name) == "string" and panels[name] then
+			self:Open(name)
+		end
+	end)
+end
+
+return ShopUI
