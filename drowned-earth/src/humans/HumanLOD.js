@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 
 export const LOD_CELL = [0, 0.024, 0.045, 0.08];      // metres per level (0 = full)
-export const HAIR_KEEP = [1, 0.6, 0.35, 0.2];          // share of hair cards kept per level
+export const HAIR_KEEP = [1, 1, 0.5, 0.3];            // share of hair cards kept per level (thinning shows up close: none at medium)
 const cache = new Map();
 
 function attrIndex(arr, n) { return new THREE.BufferAttribute(n > 65535 ? new Uint32Array(arr) : new Uint16Array(arr), 1); }
