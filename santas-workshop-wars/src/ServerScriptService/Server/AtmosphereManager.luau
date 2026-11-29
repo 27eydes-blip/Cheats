@@ -45,6 +45,16 @@ end
 local function setupLighting()
 	if Lighting:GetAttribute("CustomLighting") then
 		atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+		if atmosphere then
+			-- Your hand-tuned values are the "calm" weather; the blizzard tweens
+			-- away from them and back, instead of overwriting them at startup.
+			CALM = {
+				Density = atmosphere.Density,
+				Haze = atmosphere.Haze,
+				Glare = atmosphere.Glare,
+				Offset = atmosphere.Offset,
+			}
+		end
 		return
 	end
 	clearLighting()

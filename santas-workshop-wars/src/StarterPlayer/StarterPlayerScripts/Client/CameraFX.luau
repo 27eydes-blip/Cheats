@@ -31,6 +31,8 @@ local shakeIntensity = 0
 local shakeStart = 0
 local shakeEnd = 0
 local cinematicToken = 0
+local cinematicActive = false -- true while a cutscene owns the camera
+local savedSubject: Instance? = nil -- what the camera followed before it (you, or a spectated player)
 local letterboxTop: Frame
 local letterboxBottom: Frame
 local random = Random.new()
@@ -93,19 +95,36 @@ local function letterbox(on: boolean)
 	TweenService:Create(letterboxBottom, info, { Size = UDim2.fromScale(1, height) }):Play()
 end
 
+-- A cutscene takes the camera: remember what it was following first.
+local function takeCamera(camera: Camera)
+	if not cinematicActive then
+		savedSubject = camera.CameraSubject
+		cinematicActive = true
+	end
+	camera.CameraType = Enum.CameraType.Scriptable
+	letterbox(true)
+end
+
 local function restoreCamera(token: number)
-	if token ~= cinematicToken then
+	if token ~= cinematicToken or not cinematicActive then
 		return
 	end
+	cinematicActive = false
 	local camera = Workspace.CurrentCamera
 	if camera then
 		camera.CameraType = Enum.CameraType.Custom
-		local character = player.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if humanoid then
-			camera.CameraSubject = humanoid
+		-- Give the camera back to whatever it followed (e.g. the player being
+		-- spectated); fall back to your own character if that is gone.
+		local subject = savedSubject
+		if not (subject and subject:IsDescendantOf(Workspace)) then
+			local character = player.Character
+			subject = character and character:FindFirstChildOfClass("Humanoid")
+		end
+		if subject then
+			camera.CameraSubject = subject
 		end
 	end
+	savedSubject = nil
 	letterbox(false)
 end
 
@@ -136,6 +155,7 @@ function CameraFX:RoundStartPan()
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if not root or not root:IsA("BasePart") then
+			restoreCamera(token) -- hands back the camera if we cancelled another cutscene
 			return
 		end
 		local home = root.Position
@@ -145,8 +165,10 @@ function CameraFX:RoundStartPan()
 		end
 		direction = direction.Unit
 
-		camera.CameraType = Enum.CameraType.Scriptable
-		letterbox(true)
+		if token ~= cinematicToken then
+			return
+		end
+		takeCamera(camera)
 		local shots = {
 			{ CFrame.lookAt(center - direction * 120 + Vector3.new(0, 110, 0), star), 0 },
 			{ CFrame.lookAt(center + direction * 60 + Vector3.new(0, 55, 0), star), 1.6 },
@@ -186,8 +208,10 @@ function CameraFX:VictoryCutscene(winnerIds: { number }?)
 			focus = winnerRoot.Position + Vector3.new(0, 1.5, 0)
 			radius, height = 13, 5
 		end
-		camera.CameraType = Enum.CameraType.Scriptable
-		letterbox(true)
+		if token ~= cinematicToken then
+			return
+		end
+		takeCamera(camera)
 		local began = os.clock()
 		local duration = 5.5
 		local connection

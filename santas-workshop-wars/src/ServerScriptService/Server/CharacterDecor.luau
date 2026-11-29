@@ -363,7 +363,7 @@ function CharacterDecor:Apply(player: Player)
 	end
 	removeOld(character)
 
-	local data = S.DataManager:Get(player)
+	local data = S.DataManager and S.DataManager:Get(player)
 	local equipped = (data and data.Equipped) or Config.DefaultEquipped
 
 	if Config.RemoveAvatarHats and equipped.Hat and equipped.Hat ~= "None" then
@@ -425,6 +425,9 @@ end
 
 function CharacterDecor:Init(services)
 	S = services
+	if not S.DataManager then
+		return -- DataManager failed to load: everyone wears the defaults
+	end
 	-- If saved cosmetics arrive after the character was dressed, redress.
 	S.DataManager.ProfileLoaded:Connect(function(player)
 		if player.Character then
@@ -438,7 +441,9 @@ end
 function CharacterDecor:PlayerAdded(player: Player)
 	local function dress()
 		-- Wait for saved cosmetics (falls back to defaults if slow).
-		S.DataManager:WaitForProfile(player, 8)
+		if S.DataManager then
+			S.DataManager:WaitForProfile(player, 8)
+		end
 		task.wait(0.2)
 		self:Apply(player)
 	end

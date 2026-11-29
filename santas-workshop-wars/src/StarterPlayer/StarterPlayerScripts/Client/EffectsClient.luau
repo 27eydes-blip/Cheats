@@ -67,9 +67,11 @@ local function localPart(props: { [string]: any }): Part
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	for key, value in pairs(props) do
-		p[key] = value
+		if key ~= "Parent" then
+			p[key] = value
+		end
 	end
-	p.Parent = props.Parent or fxFolder
+	p.Parent = props.Parent or fxFolder -- Parent last
 	return p
 end
 
@@ -127,7 +129,8 @@ local function getEmitter(kind: string, color: Color3?): ParticleEmitter
 		local part = localPart({ Name = "Pool_" .. key, Size = Vector3.new(0.2, 0.2, 0.2), Transparency = 1 })
 		local emitter = Instance.new("ParticleEmitter")
 		emitter.Rate = 0
-		PRESETS[kind](emitter)
+		local preset = PRESETS[kind] or PRESETS.Sparkle
+		preset(emitter)
 		emitter.Color = ColorSequence.new(c)
 		emitter.Parent = part
 		entry = { Part = part, Emitter = emitter }
@@ -240,7 +243,18 @@ local function buildSleigh(): Model
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local custom = models and models:FindFirstChild("Sleigh")
 	if custom and custom:IsA("Model") then
-		return custom:Clone()
+		local clone = custom:Clone()
+		-- It is flown with PivotTo: unanchored or colliding parts would fall
+		-- apart or shove players around.
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+				d.CanCollide = false
+				d.CanTouch = false
+				d.CanQuery = false
+			end
+		end
+		return clone
 	end
 
 	local sleigh = Instance.new("Model")
@@ -320,11 +334,21 @@ local function flySleigh(data)
 	if type(data) ~= "table" then
 		return
 	end
-	local start: Vector3, finish: Vector3, duration: number = data.Start, data.Finish, data.Duration or 18
+	local start, finish = data.Start, data.Finish
+	if typeof(start) ~= "Vector3" or typeof(finish) ~= "Vector3" then
+		return
+	end
+	local duration = math.max(1, tonumber(data.Duration) or 18)
+	local flat = Vector3.new(finish.X - start.X, 0, finish.Z - start.Z)
+	if flat.Magnitude < 1 then
+		return -- no direction to face (lookAt would give a NaN CFrame)
+	end
+	local direction = flat.Unit
 	local sleigh = buildSleigh()
 	sleigh.Parent = fxFolder
-	local direction = Vector3.new(finish.X - start.X, 0, finish.Z - start.Z).Unit
-	local bells = Util.MakeSound("SleighBells", sleigh.PrimaryPart, {
+	-- A hand-built sleigh may have no PrimaryPart: hang the bells on any part.
+	local bellPart = sleigh.PrimaryPart or sleigh:FindFirstChildWhichIsA("BasePart", true)
+	local bells = Util.MakeSound("SleighBells", bellPart, {
 		Looped = true,
 		RollOffMaxDistance = 700,
 		RollOffMinDistance = 60,
@@ -702,13 +726,26 @@ local function watchMachines()
 	if not plots then
 		return
 	end
-	for _, plot in ipairs(plots:GetChildren()) do
+	-- Plots can still be replicating: watch each one in its own thread (no
+	-- serial 10 s waits) and also catch plots that arrive later.
+	local watched: { [Instance]: boolean } = {}
+	local function watchPlot(plot: Instance)
+		if watched[plot] then
+			return
+		end
+		watched[plot] = true
 		local items = plot:WaitForChild("Items", 10)
 		if items then
 			items.ChildAdded:Connect(function(child)
 				task.spawn(popIn, child)
 			end)
 		end
+	end
+	plots.ChildAdded:Connect(function(plot)
+		task.spawn(watchPlot, plot)
+	end)
+	for _, plot in ipairs(plots:GetChildren()) do
+		task.spawn(watchPlot, plot)
 	end
 end
 

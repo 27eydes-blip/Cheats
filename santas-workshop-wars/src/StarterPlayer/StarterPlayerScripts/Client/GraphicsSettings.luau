@@ -137,12 +137,18 @@ end
 
 function GraphicsSettings:Start()
 	-- Pull saved settings once the server has our data.
+	-- The server answers nil while our save is still loading (>10 s on a slow
+	-- DataStore) or when several UIs ask at once (rate limit), so retry.
 	task.spawn(function()
-		local ok, data = pcall(function()
-			return Remotes.Function("GetShopData"):InvokeServer()
-		end)
-		if ok and type(data) == "table" then
-			self:Load(data.Settings)
+		for attempt = 1, 6 do
+			local ok, data = pcall(function()
+				return Remotes.Function("GetShopData"):InvokeServer()
+			end)
+			if ok and type(data) == "table" then
+				self:Load(data.Settings)
+				return
+			end
+			task.wait(2 * attempt)
 		end
 	end)
 end

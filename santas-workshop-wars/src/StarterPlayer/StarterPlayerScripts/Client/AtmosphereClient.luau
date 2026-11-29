@@ -43,7 +43,7 @@ local spinners: { [BasePart]: boolean } = {}
 local spinModels: { [Model]: boolean } = {}
 local swirls: { BasePart } = {}
 local puffs: { [Model]: { Emitter: ParticleEmitter, Humanoid: Humanoid, Root: BasePart } } = {}
-local treeInfo = { Height = Config.Map.CenterTreeHeight, BaseRadius = 17, TrunkHeight = 8.7 }
+local treeInfo = { Height = Config.Map.CenterTreeHeight, BaseRadius = 17, TrunkHeight = 8.7, Center = Vector3.new(0, Config.Map.GroundY, 0) }
 
 local WIND = Vector3.new(2, -1, 1)
 local snowBoost = 1 -- multiplied into the snow rate (gusts, bursts)
@@ -310,11 +310,17 @@ end
 
 local function createSwirl()
 	local map = Workspace:WaitForChild("Map", 30)
-	local tree = map and map:FindFirstChild("CenterTree")
+	-- The Map folder can replicate before its children: wait for the tree too.
+	local tree = map and map:WaitForChild("CenterTree", 15)
 	if tree then
 		treeInfo.Height = tree:GetAttribute("Height") or treeInfo.Height
 		treeInfo.BaseRadius = tree:GetAttribute("BaseRadius") or treeInfo.BaseRadius
 		treeInfo.TrunkHeight = tree:GetAttribute("TrunkHeight") or treeInfo.TrunkHeight
+		-- A hand-built tree does not have to stand at the origin.
+		if tree:IsA("Model") or tree:IsA("BasePart") then
+			local pivot = (tree :: any):GetPivot().Position
+			treeInfo.Center = Vector3.new(pivot.X, Config.Map.GroundY, pivot.Z)
+		end
 	end
 	for k = 1, 3 do
 		local orb = localPart("Swirl" .. k, Vector3.new(0.8, 0.8, 0.8))
@@ -364,7 +370,7 @@ local function animateSwirl(t: number)
 			local y = treeInfo.TrunkHeight + frac * (top - treeInfo.TrunkHeight)
 			local shrink = math.clamp((y - treeInfo.TrunkHeight) / top, 0, 1)
 			local r = treeInfo.BaseRadius * (1 - shrink * 0.8) + 2.5
-			orb.CFrame = CFrame.new(math.cos(angle) * r, Config.Map.GroundY + y, math.sin(angle) * r)
+			orb.CFrame = CFrame.new(treeInfo.Center + Vector3.new(math.cos(angle) * r, y, math.sin(angle) * r))
 		end
 	end
 end
@@ -525,6 +531,13 @@ function AtmosphereClient:Start()
 	CollectionService:GetInstanceAddedSignal("UnitFX"):Connect(function(emitter)
 		if emitter:IsA("ParticleEmitter") then
 			emitter.Enabled = quality().UnitFX
+		end
+	end)
+
+	-- Post effects can replicate after Start: apply the preset to late ones too.
+	Lighting.ChildAdded:Connect(function(effect)
+		if effect:IsA("BloomEffect") or effect:IsA("SunRaysEffect") then
+			effect.Enabled = quality().PostEffects
 		end
 	end)
 

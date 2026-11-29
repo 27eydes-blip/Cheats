@@ -144,6 +144,7 @@ local LEAVE_ORDER = {
 	"QuestManager",
 	"SocialManager",
 	"ShopManager",
+	"CharacterDecor", -- only runs if it defines PlayerRemoving
 	"DataManager", -- last: saves the profile
 }
 
