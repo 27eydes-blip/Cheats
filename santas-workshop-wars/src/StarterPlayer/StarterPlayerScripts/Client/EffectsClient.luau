@@ -182,6 +182,17 @@ local function presentPop(pos: Vector3, color: Color3?)
 	end)
 end
 
+-- Public particle burst (used by SocialClient emotes).
+function EffectsClient:Burst(kind: string, pos: Vector3, count: number, color: Color3?)
+	if kind == "Confetti" then
+		for i = 1, 3 do
+			burst("Confetti", pos, math.ceil(count / 3), FESTIVE[(i * 2) % #FESTIVE + 1])
+		end
+	else
+		burst(kind, pos, count, color)
+	end
+end
+
 function EffectsClient:LocalConfetti()
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")

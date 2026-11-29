@@ -154,3 +154,20 @@ Each entry lists what changed and the **decisions** made along the way
 - The Shop panel gained Game Pass and Cash Pack sections ("Coming soon" while an ID is 0), plus buttons for Event and VIP cosmetics.
 - New cosmetics were built in CharacterDecor: Frost Crown, Peppermint Beanie, VIP Golden Scarf, Gingerbread Trail, Snow Globe Trail.
 - Every placeholder is marked `TODO(ID)` in `Config.luau` (11 in total).
+
+## Stage 6: Social
+
+- New **SocialManager** (server):
+  - **Friend bonus:** when a Roblox friend is in the same server, *both* players get 🍬 250 (stocking) and ❄ 10, once per friend. It's tracked in `FriendsRewarded`, and friendship is checked with `IsFriendsWith` inside `pcall`.
+  - **Global leaderboard:** all-time Wins and Points are kept in two `OrderedDataStore`s.
+    - They're written after each round (throttled to once a minute per player) and on leave.
+    - The top 10 is read every 120 s, with names cached.
+    - It's shown on a new glowing **All-Time Nice List board** by the plaza (SurfaceGui) and in a new 🏆 **Top** panel (sent as JSON in `GameState.GlobalBoard`).
+  - **Emotes:** the emote id is validated against `Config.Social.Emotes` and rate-limited, then broadcast as an effect.
+  - **Join your friend:** the server re-checks the friendship and the job id format before `TeleportToPlaceInstance`.
+- New **SocialClient** (client) adds a 2×2 button grid under the cash panel: 😀 Emote, 👀 Watch, 💌 Invite, 🏆 Top.
+  - **Decision:** the grid sits there to stay clear of the Nice List, the thumbstick and the jump button on phones.
+  - **Emote wheel:** Wave, Cheer, Dance and Ho Ho Ho use Roblox's default `Humanoid:PlayEmote`. Everyone nearby sees a confetti burst and a floating icon. Round winners cheer automatically.
+  - **Invite:** `SocialService:PromptGameInvite`, guarded by `CanSendGameInviteAsync`.
+  - **"Join your friend" prompt:** `GetFriendsOnline` finds friends in this game on another server and offers 🛷 Join or Stay here.
+- New **SpectateController:** cycle through other players and the Frozen Star Plaza with ◀ ▶, and ✖ to return. The round-start camera pan is skipped while spectating. Players without a plot (full server) are told about spectate mode.

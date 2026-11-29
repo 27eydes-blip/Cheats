@@ -718,6 +718,46 @@ local function buildPlaza(map: Folder)
 	spawn.TopSurface = Enum.SurfaceType.Smooth
 	spawn.Parent = map
 
+	-- Global leaderboard board (SocialManager fills "List").
+	do
+		local angle = ((MAP.PlotCount - 1.5) / MAP.PlotCount) * math.pi * 2
+		local dir = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local base = dir * (R + 40) -- between the plaza statues (64) and the gingerbread houses (112)
+		local boardModel = model(map, "GlobalBoard")
+		local face = CFrame.lookAt(base + Vector3.new(0, 9, 0), Vector3.new(0, 9, 0))
+		for _, side in ipairs({ -1, 1 }) do
+			cyl(boardModel, 9, 0.8, CFrame.new((face * CFrame.new(side * 7.5, -4.5, 0)).Position), C.Red, Enum.Material.SmoothPlastic, SOLID)
+		end
+		local board = part(boardModel, Vector3.new(16, 11, 0.6), face, C.PineDark, Enum.Material.SmoothPlastic, SOLID)
+		board.Name = "Board"
+		part(boardModel, Vector3.new(16.8, 0.8, 1.2), face * CFrame.new(0, 5.9, 0), C.Snow, Enum.Material.Snow, DECOR)
+		local gui = Instance.new("SurfaceGui")
+		gui.Name = "BoardGui"
+		gui.Face = Enum.NormalId.Front
+		gui.CanvasSize = Vector2.new(800, 550)
+		gui.LightInfluence = 0
+		gui.Parent = board
+		local title = Instance.new("TextLabel")
+		title.BackgroundTransparency = 1
+		title.Size = UDim2.fromScale(1, 0.14)
+		title.Text = "🏆 ALL-TIME NICE LIST 🏆"
+		title.Font = Enum.Font.LuckiestGuy
+		title.TextScaled = true
+		title.TextColor3 = C.Gold
+		title.Parent = gui
+		local list = Instance.new("Frame")
+		list.Name = "List"
+		list.BackgroundTransparency = 1
+		list.Position = UDim2.fromScale(0.05, 0.16)
+		list.Size = UDim2.fromScale(0.9, 0.82)
+		list.Parent = gui
+		local layout = Instance.new("UIListLayout")
+		layout.SortOrder = Enum.SortOrder.LayoutOrder
+		layout.Padding = UDim.new(0.005, 0)
+		layout.Parent = list
+		stringLights(boardModel, (face * CFrame.new(-8, 5.6, -0.6)).Position, (face * CFrame.new(8, 5.6, -0.6)).Position, 1.5, 0.4)
+	end
+
 	-- Present piles under the big tree.
 	for i = 1, 6 do
 		local angle = (i / 6) * math.pi * 2 + 0.3

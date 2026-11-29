@@ -43,6 +43,8 @@ S.ShopManager = load("ShopManager")
 S.QuestManager = load("QuestManager")
 S.EventManager = load("EventManager")
 S.MonetizationManager = load("MonetizationManager")
+S.SocialManager = load("SocialManager")
+S.LeaderboardManager = S.SocialManager -- global leaderboard lives in SocialManager
 
 --------------------------------------------------------------------------
 -- Shared helpers every module can call
@@ -86,6 +88,7 @@ local INIT_ORDER = {
 	"EventManager",
 	"QuestManager",
 	"MonetizationManager",
+	"SocialManager",
 	"ShopManager",
 }
 
@@ -127,6 +130,7 @@ local LEAVE_ORDER = {
 	"PlotManager",
 	"RoundManager",
 	"QuestManager",
+	"SocialManager",
 	"ShopManager",
 	"DataManager", -- last: saves the profile
 }

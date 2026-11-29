@@ -19,6 +19,8 @@ local ORDER = {
 	"EffectsClient",
 	"TutorialController", -- first-time player arrow + hints
 	"ResultsUI", -- end-of-round results + Play Again
+	"SpectateController", -- spectate mode
+	"SocialClient", -- emotes, invite, global board, join-a-friend
 }
 
 local Client = {}
