@@ -266,31 +266,36 @@ Builders.ReindeerRider = function(model, root, F, team)
 	model:SetAttribute("Height", 7.2)
 end
 
-Builders.Krampus = function(model, root, F, team)
+Builders.Krampus = function(model, root, F, team, skin)
+	-- Frost Krampus (premium skin, cosmetic only): icy fur and blue eyes.
+	local fur, furLight, eyeColor = C.Fur, C.FurLight, Color3.fromRGB(255, 120, 30)
+	if skin == "Frost" then
+		fur, furLight, eyeColor = Color3.fromRGB(150, 200, 235), Color3.fromRGB(225, 245, 255), Color3.fromRGB(90, 220, 255)
+	end
 	for _, x in ipairs({ -0.7, 0.7 }) do
-		add(model, root, Vector3.new(0.9, 2.6, 0.9), at(x, F + 1.5, 0.1), C.Fur, Enum.Material.Fabric)
+		add(model, root, Vector3.new(0.9, 2.6, 0.9), at(x, F + 1.5, 0.1), fur, Enum.Material.Fabric)
 		add(model, root, Vector3.new(1, 0.4, 1.1), at(x, F + 0.2, 0), C.Black) -- hooves
 	end
-	add(model, root, Vector3.new(3, 3.2, 2), at(0, F + 4.4, 0), C.Fur, Enum.Material.Fabric)
-	add(model, root, Vector3.new(2, 2, 0.3), at(0, F + 4.6, -1.05), C.FurLight, Enum.Material.Fabric)
+	add(model, root, Vector3.new(3, 3.2, 2), at(0, F + 4.4, 0), fur, Enum.Material.Fabric)
+	add(model, root, Vector3.new(2, 2, 0.3), at(0, F + 4.6, -1.05), furLight, Enum.Material.Fabric)
 	local sash = add(model, root, Vector3.new(3.1, 0.5, 2.1), at(0, F + 3.1, 0), team, Enum.Material.Fabric)
 	sash.Name = "TeamColor"
 	for _, side in ipairs({ -1, 1 }) do
-		add(model, root, Vector3.new(0.8, 3.2, 0.8), at(side * 1.95, F + 3.9, 0) * CFrame.Angles(0, 0, side * 0.12), C.Fur, Enum.Material.Fabric)
+		add(model, root, Vector3.new(0.8, 3.2, 0.8), at(side * 1.95, F + 3.9, 0) * CFrame.Angles(0, 0, side * 0.12), fur, Enum.Material.Fabric)
 		for k = -1, 1 do
 			add(model, root, Vector3.new(0.15, 0.6, 0.15), at(side * 2.1 + k * 0.2, F + 2.1, -0.3), C.Horn) -- claws
 		end
 	end
-	add(model, root, Vector3.new(1.8, 1.8, 1.6), at(0, F + 6.8, -0.1), C.Fur, Enum.Material.Fabric)
-	add(model, root, Vector3.new(1, 0.7, 0.8), at(0, F + 6.4, -1.1), C.FurLight, Enum.Material.Fabric)
+	add(model, root, Vector3.new(1.8, 1.8, 1.6), at(0, F + 6.8, -0.1), fur, Enum.Material.Fabric)
+	add(model, root, Vector3.new(1, 0.7, 0.8), at(0, F + 6.4, -1.1), furLight, Enum.Material.Fabric)
 	add(model, root, Vector3.new(0.3, 0.9, 0.1), at(0.15, F + 5.8, -1.45) * CFrame.Angles(0, 0, 0.15), Color3.fromRGB(200, 40, 70)) -- tongue
 	-- glowing eyes
 	local eye = nil
 	for _, x in ipairs({ -0.4, 0.4 }) do
-		eye = ball(model, root, 0.38, at(x, F + 7.05, -0.9), Color3.fromRGB(255, 120, 30), Enum.Material.Neon)
+		eye = ball(model, root, 0.38, at(x, F + 7.05, -0.9), eyeColor, Enum.Material.Neon)
 	end
 	local eyeLight = Instance.new("PointLight")
-	eyeLight.Color = Color3.fromRGB(255, 90, 30)
+	eyeLight.Color = eyeColor
 	eyeLight.Range = 9
 	eyeLight.Brightness = 1.5
 	eyeLight.Parent = eye
@@ -400,10 +405,15 @@ end
 --------------------------------------------------------------------------
 
 -- Returns a new unit Model (not parented). The root is at the origin.
-function UnitFactory.Build(unitType: string, teamColor: Color3): Model
+-- skin: optional cosmetic skin name (e.g. "Frost" for the Frost Krampus pass).
+function UnitFactory.Build(unitType: string, teamColor: Color3, skin: string?): Model
 	local overrideFolder = ServerStorage:FindFirstChild("Models")
 	overrideFolder = overrideFolder and overrideFolder:FindFirstChild("Units")
-	local template = overrideFolder and overrideFolder:FindFirstChild(unitType)
+	local template = nil
+	if overrideFolder and skin then
+		template = overrideFolder:FindFirstChild(unitType .. "_" .. skin) -- e.g. Krampus_Frost
+	end
+	template = template or (overrideFolder and overrideFolder:FindFirstChild(unitType))
 	if template and template:IsA("Model") and template:FindFirstChildOfClass("Humanoid") and template.PrimaryPart then
 		local clone = template:Clone()
 		for _, d in ipairs(clone:GetDescendants()) do
@@ -423,7 +433,7 @@ function UnitFactory.Build(unitType: string, teamColor: Color3): Model
 	local layout = LAYOUT[unitType] or LAYOUT.NaughtyElf
 	local model, root, feet = newRig(unitType, layout)
 	local builder = Builders[unitType] or Builders.NaughtyElf
-	builder(model, root, feet, teamColor)
+	builder(model, root, feet, teamColor, skin)
 	local height = model:GetAttribute("Height") or 5
 	addHealthBar(model, root, teamColor, height + feet)
 	addTrail(root, feet, teamColor)

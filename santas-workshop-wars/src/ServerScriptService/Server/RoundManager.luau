@@ -86,6 +86,7 @@ function RoundManager:GetLeaderboard()
 			Name = player.DisplayName,
 			Points = points[player] or 0,
 			Color = S.PlotManager:GetPlayerColor(player),
+			VIP = player:GetAttribute("VIP") == true,
 		})
 	end
 	table.sort(list, function(a, b)

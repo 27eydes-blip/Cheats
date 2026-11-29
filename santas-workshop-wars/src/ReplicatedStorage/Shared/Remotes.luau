@@ -22,7 +22,6 @@ local EVENT_NAMES = {
 	"ClaimDaily", -- ()
 	"EquipCosmetic", -- (slot: string, cosmeticId: string)
 	"BuyCosmetic", -- (cosmeticId: string)  -> Robux prompt
-	"BuyCandyPack", -- ()                    -> Robux prompt
 	"SaveSettings", -- (settings: table)
 	"TutorialDone", -- ()
 	"Rebirth", -- ()

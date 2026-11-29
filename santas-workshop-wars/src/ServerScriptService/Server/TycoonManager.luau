@@ -379,6 +379,12 @@ function TycoonManager:StartRoundFor(player: Player)
 	self:ResetPlot(plot)
 
 	local stocking = S.DataManager:TakeStocking(player)
+	-- Bought Candy Cash drips in (capped per round: no pay-to-win armies).
+	local bank = 0
+	if S.MonetizationManager then
+		bank = S.MonetizationManager:TakeBankForRound(player)
+	end
+	stocking += bank
 	state.Cash = Config.Tycoon.StartingCash + stocking
 	-- Instant cash: the collector starts pre-filled so the first step pays out.
 	state.Stored = Config.Tycoon.CollectorStartAmount

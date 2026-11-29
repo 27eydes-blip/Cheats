@@ -629,6 +629,16 @@ local function buildShop(frame: ScrollingFrame, ui)
 							Remotes.Event("BuyCosmetic"):FireServer(cosmetic.Id)
 							ui:Reload("Shop", 3)
 						end
+					elseif cosmetic.UnlockType == "Event" then
+						text, color = cosmetic.UnlockText, Color3.fromRGB(60, 130, 200)
+						action = function()
+							ui:Open("Event")
+						end
+					elseif cosmetic.UnlockType == "VIP" then
+						text, color = "👑 VIP only", Colors.DarkGold
+						action = function()
+							Remotes.Event("BuyPass"):FireServer("VIP")
+						end
 					else
 						text, color = "🔒 " .. cosmetic.UnlockText, Colors.Gray
 						action = nil
@@ -645,27 +655,184 @@ local function buildShop(frame: ScrollingFrame, ui)
 			end
 		end
 
-		if data.CandyPack and data.CandyPack.Enabled then
+		local money = data.Monetization
+		if money then
+			-- Game passes.
+			section(frame, "👑 Game Passes", order)
+			order += 1
+			local passGrid = grid(frame, Vector2.new(216, 190), order)
+			order += 1
+			local passOrder = { "DoubleCash", "DoublePoints", "VIP", "FrostKrampus" }
+			for i, key in ipairs(passOrder) do
+				local pass = money.Passes[key]
+				if pass then
+					local card = Theme.Panel(passGrid, { LayoutOrder = i })
+					bodyLabel(card, pass.Icon, { Size = UDim2.new(1, 0, 0, 44), Position = UDim2.fromOffset(0, 6) })
+					Theme.Label(card, pass.Name, {
+						Size = UDim2.new(1, -10, 0, 26),
+						Position = UDim2.fromOffset(5, 52),
+						TextColor3 = Colors.Gold,
+					})
+					bodyLabel(card, pass.Text, {
+						Size = UDim2.new(1, -14, 0, 44),
+						Position = UDim2.fromOffset(7, 80),
+						TextWrapped = true,
+						TextColor3 = Colors.Ice,
+					})
+					local text, color = "💎 R$ " .. tostring(pass.Price), Colors.Purple
+					if pass.Owned then
+						text, color = "Owned ✓", Colors.DarkGold
+					elseif not pass.Enabled then
+						text, color = "Coming soon", Colors.Gray
+					end
+					Theme.Button(card, text, color, function()
+						if not pass.Owned then
+							Remotes.Event("BuyPass"):FireServer(key)
+							ui:Reload("Shop", 4)
+						end
+					end, {
+						Size = UDim2.new(1, -16, 0, 46),
+						Position = UDim2.new(0, 8, 1, -54),
+					})
+				end
+			end
+
+			-- Candy Cash packs (Gift Bank).
 			section(frame, "🍬 Candy Cash Packs", order)
 			order += 1
-			local packGrid = grid(frame, Vector2.new(240, 150), order)
-			local card = Theme.Panel(packGrid, {})
-			bodyLabel(card, "🍬🍬🍬", { Size = UDim2.new(1, 0, 0, 46), Position = UDim2.fromOffset(0, 6) })
-			bodyLabel(card, Util.FormatNumber(data.CandyPack.Amount) .. " Candy Cash", {
-				Size = UDim2.new(1, -10, 0, 28),
-				Position = UDim2.fromOffset(5, 52),
+			bodyLabel(frame, string.format(
+				"Bought cash goes to your Gift Bank (🏦 %s) and joins rounds %s at a time, so every fight stays fair.",
+				Util.FormatNumber(money.GiftBank),
+				Util.FormatNumber(money.MaxBankPerRound)
+			), {
+				Size = UDim2.new(1, -10, 0, 40),
+				TextWrapped = true,
+				TextColor3 = Colors.Ice,
+				LayoutOrder = order,
 			})
-			Theme.Button(card, "💎 R$ " .. tostring(data.CandyPack.Price), Colors.Purple, function()
-				Remotes.Event("BuyCandyPack"):FireServer()
-			end, {
-				Size = UDim2.new(1, -16, 0, 46),
-				Position = UDim2.new(0, 8, 1, -54),
-			})
+			order += 1
+			local packGrid = grid(frame, Vector2.new(216, 150), order)
+			order += 1
+			for i, pack in ipairs(money.CashPacks) do
+				local card = Theme.Panel(packGrid, { LayoutOrder = i })
+				bodyLabel(card, string.rep("🍬", i), { Size = UDim2.new(1, 0, 0, 44), Position = UDim2.fromOffset(0, 6) })
+				bodyLabel(card, Util.FormatNumber(pack.Amount) .. " Candy Cash", {
+					Size = UDim2.new(1, -10, 0, 28),
+					Position = UDim2.fromOffset(5, 52),
+				})
+				local text, color = "💎 R$ " .. tostring(pack.Price), Colors.Purple
+				if not pack.Enabled then
+					text, color = "Coming soon", Colors.Gray
+				end
+				Theme.Button(card, text, color, function()
+					Remotes.Event("BuyCashPack"):FireServer(pack.Key)
+				end, {
+					Size = UDim2.new(1, -16, 0, 46),
+					Position = UDim2.new(0, 8, 1, -54),
+				})
+			end
 		end
 	end)
 
 	return function()
 		alive = false
+	end
+end
+
+--------------------------------------------------------------------------
+-- LIMITED-TIME EVENT SHOP
+--------------------------------------------------------------------------
+local function buildEvent(frame: ScrollingFrame, ui)
+	local alive = true
+	local loading = bodyLabel(frame, "❄ Opening the Frosty Festival… ❄", { Size = UDim2.new(1, 0, 0, 40), LayoutOrder = 0 })
+	task.spawn(function()
+		local data = fetchShopData()
+		if not alive then
+			return
+		end
+		if not data or not data.Event then
+			loading.Text = "The elves are busy. Try again in a moment! 🎄"
+			return
+		end
+		loading:Destroy()
+		local event = data.Event
+
+		local header = Theme.Label(frame, "❄ " .. event.Name .. " ❄", {
+			Size = UDim2.new(1, 0, 0, 42),
+			TextColor3 = Color3.fromRGB(170, 225, 255),
+			LayoutOrder = 1,
+		})
+		local timer = bodyLabel(frame, "", { Size = UDim2.new(1, 0, 0, 28), LayoutOrder = 2 })
+		local secondsLeft = event.SecondsLeft
+		local startsIn = event.StartsIn
+		task.spawn(function()
+			while alive and timer.Parent do
+				if startsIn > 0 then
+					timer.Text = "⏰ Starts in " .. Util.FormatLongTime(startsIn)
+					startsIn -= 1
+				elseif secondsLeft > 0 then
+					timer.Text = "⏰ Ends in " .. Util.FormatLongTime(secondsLeft) .. " - limited-time items!"
+					secondsLeft -= 1
+				else
+					timer.Text = "The festival is over. See you next year! 🎄"
+				end
+				task.wait(1)
+			end
+		end)
+		local balance = Theme.Label(frame, "", {
+			Size = UDim2.new(1, 0, 0, 34),
+			TextColor3 = Colors.Snow,
+			LayoutOrder = 3,
+		})
+		local function refreshBalance()
+			balance.Text = "Your Snowflakes: ❄ " .. Util.FormatNumber(player:GetAttribute("Snowflakes") or 0)
+		end
+		local connection = player:GetAttributeChangedSignal("Snowflakes"):Connect(refreshBalance)
+		refreshBalance()
+
+		local itemGrid = grid(frame, Vector2.new(170, 176), 4)
+		local count = 0
+		for _, cosmetic in ipairs(data.Cosmetics) do
+			if cosmetic.UnlockType == "Event" then
+				count += 1
+				local card = Theme.Panel(itemGrid, { LayoutOrder = count })
+				bodyLabel(card, cosmetic.Icon, { Size = UDim2.new(1, 0, 0, 50), Position = UDim2.fromOffset(0, 6) })
+				bodyLabel(card, cosmetic.Name, {
+					Size = UDim2.new(1, -10, 0, 40),
+					Position = UDim2.fromOffset(5, 58),
+					TextWrapped = true,
+				})
+				local text, color = "❄ " .. tostring(cosmetic.Price or 0), Color3.fromRGB(60, 130, 200)
+				if cosmetic.Unlocked then
+					text, color = "Owned ✓", Colors.DarkGold
+				elseif not event.Active then
+					text, color = "Not available", Colors.Gray
+				end
+				Theme.Button(card, text, color, function()
+					if not cosmetic.Unlocked and event.Active then
+						Remotes.Event("BuyEventItem"):FireServer(cosmetic.Id)
+						ui:Reload("Event", 1)
+					end
+				end, {
+					Size = UDim2.new(1, -16, 0, 46),
+					Position = UDim2.new(0, 8, 1, -54),
+				})
+			end
+		end
+		bodyLabel(frame, "Earn ❄ by playing rounds, winning, defeating enemies, holding the plaza, catching Santa's gifts, daily quests and login gifts.", {
+			Size = UDim2.new(1, -10, 0, 48),
+			TextWrapped = true,
+			TextColor3 = Colors.Ice,
+			LayoutOrder = 5,
+		})
+		ui._eventConnection = connection
+	end)
+	return function()
+		alive = false
+		if ui._eventConnection then
+			ui._eventConnection:Disconnect()
+			ui._eventConnection = nil
+		end
 	end
 end
 
@@ -886,6 +1053,7 @@ function ShopUI:Init(client)
 	self:RegisterPanel("Shop", "Santa's Shop", buildShop)
 	self:RegisterPanel("Daily", "Daily Gift", buildDaily)
 	self:RegisterPanel("Quests", "Daily Quests", buildQuests)
+	self:RegisterPanel("Event", "Frosty Festival", buildEvent)
 end
 
 function ShopUI:Start()

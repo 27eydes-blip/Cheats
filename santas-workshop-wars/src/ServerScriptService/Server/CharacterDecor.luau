@@ -148,6 +148,37 @@ Builders.Antlers = function()
 	return { acc }
 end
 
+Builders.FrostCrown = function()
+	local acc, h = newAccessory("Hat", "HatAttachment", Vector3.new(0, -0.1, 0))
+	local ice = Color3.fromRGB(170, 225, 255)
+	vcyl(acc, h, 0.3, 1.3, CFrame.new(0, 0, 0), ice, Enum.Material.Ice)
+	for i = 0, 6 do
+		local angle = (i / 7) * math.pi * 2
+		local height = 0.5 + (i % 2) * 0.25
+		deco(acc, h, Vector3.new(0.18, height, 0.18), CFrame.new(math.cos(angle) * 0.55, 0.15 + height / 2, math.sin(angle) * 0.55), ice, Enum.Material.Ice)
+	end
+	local gem = ball(acc, h, 0.3, CFrame.new(0, 0.35, -0.62), Color3.fromRGB(90, 200, 255), Enum.Material.Neon)
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(120, 210, 255)
+	light.Range = 8
+	light.Brightness = 1
+	light.Parent = gem
+	return { acc }
+end
+
+Builders.PeppermintHat = function()
+	local acc, h = newAccessory("Hat", "HatAttachment", Vector3.new(0, -0.2, 0))
+	for i = 0, 3 do
+		local color = C.Red
+		if i % 2 == 1 then
+			color = C.White
+		end
+		vcyl(acc, h, 0.25, 1.32 - i * 0.12, CFrame.new(0, i * 0.24, 0), color, Enum.Material.Fabric)
+	end
+	ball(acc, h, 0.45, CFrame.new(0, 1.05, 0), C.White, Enum.Material.Fabric)
+	return { acc }
+end
+
 Builders.ElfEars = function(character: Model)
 	local acc, h = newAccessory("Ears", "FaceCenterAttachment", Vector3.new(0, 0, 0))
 	local head = character:FindFirstChild("Head")
@@ -185,6 +216,10 @@ Builders.CandyScarf = function()
 	return scarf(C.Red, C.White, true)
 end
 
+Builders.GoldScarf = function()
+	return scarf(C.Gold, Color3.fromRGB(255, 245, 200), true)
+end
+
 Builders.ElfShoes = function()
 	local list = {}
 	for _, side in ipairs({ "Left", "Right" }) do
@@ -209,6 +244,12 @@ local TRAILS = {
 		ColorSequenceKeypoint.new(0.75, C.Red),
 		ColorSequenceKeypoint.new(0.76, C.White),
 		ColorSequenceKeypoint.new(1, C.White),
+	}),
+	GingerTrail = ColorSequence.new(Color3.fromRGB(176, 104, 50), Color3.fromRGB(250, 250, 250)),
+	SnowGlobeTrail = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(180, 230, 255)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 210, 120)),
 	}),
 	AuroraTrail = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(80, 255, 170)),
@@ -344,6 +385,27 @@ function CharacterDecor:Apply(player: Player)
 				end
 			end
 		end
+	end
+
+	-- VIP name tag above the head.
+	local head = character:FindFirstChild("Head")
+	if player:GetAttribute("VIP") and head then
+		local tag = Instance.new("BillboardGui")
+		tag.Name = PREFIX .. "VIPTag"
+		tag.Size = UDim2.fromOffset(110, 28)
+		tag.StudsOffset = Vector3.new(0, 2.6, 0)
+		tag.MaxDistance = 60
+		tag.LightInfluence = 0
+		tag.Parent = head
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(1, 1)
+		label.Text = "👑 VIP"
+		label.Font = Enum.Font.LuckiestGuy
+		label.TextScaled = true
+		label.TextColor3 = C.Gold
+		label.TextStrokeTransparency = 0
+		label.Parent = tag
 	end
 
 	if player:GetAttribute("Crowned") then

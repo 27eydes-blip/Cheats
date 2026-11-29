@@ -42,6 +42,7 @@ S.CharacterDecor = load("CharacterDecor")
 S.ShopManager = load("ShopManager")
 S.QuestManager = load("QuestManager")
 S.EventManager = load("EventManager")
+S.MonetizationManager = load("MonetizationManager")
 
 --------------------------------------------------------------------------
 -- Shared helpers every module can call
@@ -84,6 +85,7 @@ local INIT_ORDER = {
 	"CharacterDecor",
 	"EventManager",
 	"QuestManager",
+	"MonetizationManager",
 	"ShopManager",
 }
 

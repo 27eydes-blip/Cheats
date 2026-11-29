@@ -110,7 +110,11 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 		return nil
 	end
 
-	local model = UnitFactory.Build(unitType, plot.Color)
+	local skin = nil
+	if unitType == "Krampus" and player:GetAttribute("Pass_FrostKrampus") then
+		skin = "Frost" -- cosmetic only: same stats
+	end
+	local model = UnitFactory.Build(unitType, plot.Color, skin)
 	nextId += 1
 	model.Name = unitType .. "_" .. nextId
 	model:SetAttribute("OwnerId", player.UserId)

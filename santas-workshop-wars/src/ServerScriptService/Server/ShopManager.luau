@@ -5,13 +5,11 @@
 	Extras that touch saved data:
 	  * Daily gift box (free Candy Cash, with a streak bonus).
 	  * Cosmetics shop: equip unlocked cosmetics; Level / Wins unlocks are
-	    automatic; Robux cosmetics use Game Passes (placeholder IDs in Config).
-	  * Candy Cash pack Developer Product (placeholder ID in Config).
+	    automatic; Robux cosmetics are sold by MonetizationManager.
 	  * Saving the player's settings (graphics quality, music, sfx).
 	  * GetShopData RemoteFunction the client UI reads.
 ]]
 
-local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -27,7 +25,7 @@ local ShopManager = {}
 
 local S
 local limiter = RateLimiter.new(6, 2)
-local dataLimiter = RateLimiter.new(10, 5)
+local dataLimiter = RateLimiter.new(Config.RateLimits.GetShopData[1], Config.RateLimits.GetShopData[2])
 local announced: { [Player]: { [string]: boolean } } = {}
 
 --------------------------------------------------------------------------
@@ -193,90 +191,6 @@ local function onEquip(player: Player, slot: any, cosmeticId: any)
 	S.Notify(player, "Looking festive!", "Outfit updated. 🎄", "success", "Click")
 end
 
-local function grantGamePass(player: Player, gamePassId: number)
-	local data = S.DataManager:Get(player)
-	if not data then
-		return
-	end
-	for _, cosmetic in ipairs(Config.Cosmetics) do
-		if cosmetic.Unlock.Type == "Robux" and (Config.Monetization.GamePasses[cosmetic.Unlock.GamePassKey or ""] or 0) == gamePassId and gamePassId ~= 0 then
-			if not data.Owned[cosmetic.Id] then
-				data.Owned[cosmetic.Id] = true
-				S.Notify(player, "Ho Ho Ho!", cosmetic.Icon .. " " .. cosmetic.Name .. " is yours! Thank you! 🎁", "success", "Victory")
-			end
-		end
-	end
-end
-
-local function onBuyCosmetic(player: Player, cosmeticId: any)
-	if not limiter:Allow(player) or type(cosmeticId) ~= "string" then
-		return
-	end
-	local cosmetic = Config.GetCosmetic(cosmeticId)
-	if not cosmetic or cosmetic.Unlock.Type ~= "Robux" then
-		return
-	end
-	local passId = Config.Monetization.GamePasses[cosmetic.Unlock.GamePassKey or ""] or 0
-	if passId == 0 then
-		-- Placeholder: create a Game Pass and paste its ID into Config.Cosmetics.
-		S.Notify(player, "Coming soon!", cosmetic.Name .. " isn't on sale yet. 🎁", "info")
-		return
-	end
-	MarketplaceService:PromptGamePassPurchase(player, passId)
-end
-
-local function onBuyCandyPack(player: Player)
-	if not limiter:Allow(player) then
-		return
-	end
-	local productId = Config.Monetization.CashPacks[1].ProductId
-	if productId == 0 then
-		S.Notify(player, "Coming soon!", "Candy packs aren't on sale yet. 🍬", "info")
-		return
-	end
-	MarketplaceService:PromptProductPurchase(player, productId)
-end
-
--- Developer Product receipts. Only ONE script in the game may set this.
-local function processReceipt(receipt)
-	local player = Players:GetPlayerByUserId(receipt.PlayerId)
-	if not player then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	local data = S.DataManager:Get(player)
-	if not data then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	if table.find(data.Receipts, receipt.PurchaseId) then
-		return Enum.ProductPurchaseDecision.PurchaseGranted -- already granted
-	end
-	if receipt.ProductId ~= Config.Monetization.CashPacks[1].ProductId then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-
-	-- Record the receipt and SAVE first; only grant once that save worked,
-	-- so a failed save can never lead to a double grant later.
-	local amount = Config.Monetization.CashPacks[1].Amount
-	table.insert(data.Receipts, receipt.PurchaseId)
-	while #data.Receipts > 50 do
-		table.remove(data.Receipts, 1)
-	end
-	data.Stocking += amount -- saved together with the receipt
-	if not S.DataManager:Save(player) then
-		data.Stocking -= amount
-		table.remove(data.Receipts, table.find(data.Receipts, receipt.PurchaseId))
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	-- During a round, move it straight from the stocking into the wallet.
-	if S.RoundManager:IsPlaying() and S.PlotManager:GetPlot(player) then
-		data.Stocking -= amount
-		S.TycoonManager:AddCash(player, amount)
-	end
-	S.DataManager:Sync(player)
-	S.Notify(player, "Jingle Cash!", "🍬 " .. Util.FormatNumber(amount) .. " Candy Cash added. Thank you! 🎅", "success", "CashCollect")
-	return Enum.ProductPurchaseDecision.PurchaseGranted
-end
-
 --------------------------------------------------------------------------
 -- Settings + shop data
 --------------------------------------------------------------------------
@@ -346,10 +260,12 @@ local function getShopData(player: Player)
 		Snowflakes = math.floor(data.Snowflakes or 0),
 		Rebirths = data.Rebirths or 0,
 		Settings = data.Settings,
-		CandyPack = {
-			Enabled = Config.Monetization.CashPacks[1].ProductId ~= 0,
-			Amount = Config.Monetization.CashPacks[1].Amount,
-			Price = Config.Monetization.CashPacks[1].Price,
+		Monetization = S.MonetizationManager:GetShopInfo(player),
+		Event = {
+			Name = Config.Event.Name,
+			Active = S.EventManager:IsActive(),
+			SecondsLeft = S.EventManager:SecondsLeft(),
+			StartsIn = math.max(0, Config.Event.Start - os.time()),
 		},
 	}
 end
@@ -364,8 +280,6 @@ end
 function ShopManager:Start()
 	Remotes.Event("ClaimDaily").OnServerEvent:Connect(onClaimDaily)
 	Remotes.Event("EquipCosmetic").OnServerEvent:Connect(onEquip)
-	Remotes.Event("BuyCosmetic").OnServerEvent:Connect(onBuyCosmetic)
-	Remotes.Event("BuyCandyPack").OnServerEvent:Connect(onBuyCandyPack)
 	Remotes.Event("SaveSettings").OnServerEvent:Connect(onSaveSettings)
 	Remotes.Event("TutorialDone").OnServerEvent:Connect(function(player)
 		if not limiter:Allow(player) then
@@ -380,15 +294,7 @@ function ShopManager:Start()
 	end)
 	Remotes.Function("GetShopData").OnServerInvoke = getShopData
 
-	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
-		if purchased then
-			grantGamePass(player, passId)
-			S.CharacterDecor:Apply(player)
-		end
-	end)
-	MarketplaceService.ProcessReceipt = processReceipt
-
-	-- Check owned game passes + level unlocks whenever data loads.
+	-- Mark old unlocks as announced whenever data loads (passes: MonetizationManager).
 	-- (BindableEvents copy tables, so fetch the real data table by player.)
 	S.DataManager.ProfileLoaded:Connect(function(player)
 		local data = S.DataManager:Get(player)
@@ -399,15 +305,6 @@ function ShopManager:Start()
 		for _, cosmetic in ipairs(Config.Cosmetics) do
 			if cosmetic.Unlock.Type ~= "Robux" and isUnlocked(data, cosmetic, player) then
 				announced[player][cosmetic.Id] = true -- don't re-announce old unlocks
-			end
-			local passId = Config.Monetization.GamePasses[cosmetic.Unlock.GamePassKey or ""]
-			if cosmetic.Unlock.Type == "Robux" and passId and passId ~= 0 and not data.Owned[cosmetic.Id] then
-				local ok, owns = pcall(function()
-					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
-				end)
-				if ok and owns then
-					data.Owned[cosmetic.Id] = true
-				end
 			end
 		end
 		local info = dailyInfo(data)

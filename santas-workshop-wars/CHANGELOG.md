@@ -129,3 +129,28 @@ Each entry lists what changed and the **decisions** made along the way
   - The timer ticks for the last 5 s of intermission and the last 10 s of a round.
   - Results rows "pop" in with a click.
 - **Phone budget:** damage numbers, shakes and pop-ins are all distance- or count-capped. Low quality caps damage numbers at 8.
+
+## Stage 5: Monetization (no pay-to-win in fights)
+
+- New **MonetizationManager**. It owns `ProcessReceipt`; the old candy-pack code was moved out of ShopManager.
+- **Game passes** (`Config.Monetization.GamePasses`, all `0  -- TODO(ID)`):
+
+  | Pass | What it does |
+  |---|---|
+  | 2x Candy Cash | Tycoon income ×2 |
+  | 2x Points | XP ×2 |
+  | North Pole VIP | Gold 👑 name on the Nice List, `[👑 VIP]` chat tag, 👑 VIP name tag over your head, VIP Golden Scarf, +10% XP and +10% stocking |
+  | Frost Krampus | Icy-blue skin with cyan eyes; the stats are identical |
+  | Golden Star Hat, Aurora Trail | Cosmetics |
+
+  - Owned passes are checked on load (`UserOwnsGamePassAsync`) and granted on `PromptGamePassPurchaseFinished`. They're exposed as `Pass_<Key>` attributes.
+  - **Decision:** the "2x Points" pass doubles **XP**, not capture points. Capture points decide who wins a round, so selling them would be pay-to-win.
+- **Robux cash packs:** three developer products (1k / 3k / 10k).
+  - **Decision:** bought cash goes to a **Gift Bank**, and at most `MaxBankPerRound` (400) of it enters each round, about the price of an early Snowman. Buyers get a head start, not a bought army.
+  - Receipts are recorded and saved **before** granting, and deduplicated by `PurchaseId`.
+- **Limited-time Christmas event shop** ("Frosty Festival", Dec 1 2026 to Jan 7 2027 UTC):
+  - A new ❄ Festival menu button and panel show a live countdown, your Snowflake balance and the event cosmetics (Frost Crown 300, Gingerbread Trail 200, Peppermint Beanie 150).
+  - Purchases are validated on the server in `EventManager` (event live, price, not owned already).
+- The Shop panel gained Game Pass and Cash Pack sections ("Coming soon" while an ID is 0), plus buttons for Event and VIP cosmetics.
+- New cosmetics were built in CharacterDecor: Frost Crown, Peppermint Beanie, VIP Golden Scarf, Gingerbread Trail, Snow Globe Trail.
+- Every placeholder is marked `TODO(ID)` in `Config.luau` (11 in total).

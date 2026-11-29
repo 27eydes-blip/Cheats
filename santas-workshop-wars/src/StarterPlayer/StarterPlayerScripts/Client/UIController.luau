@@ -411,6 +411,9 @@ local function setLeaderboard(list, controllerId: number)
 		if entry.UserId == controllerId then
 			star = "⭐ "
 		end
+		if entry.VIP then
+			star ..= "👑 "
+		end
 		Theme.Label(row, star .. tostring(entry.Name), {
 			Size = UDim2.new(1, -96, 1, -6),
 			Position = UDim2.fromOffset(28, 3),
@@ -432,7 +435,7 @@ local function buildMenuButtons(root: Frame)
 		Name = "Menu",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -14),
-		Size = UDim2.fromOffset(6 * 94, 92),
+		Size = UDim2.fromOffset(7 * 94, 92),
 		BackgroundTransparency = 1,
 		Parent = root,
 	})
@@ -449,6 +452,7 @@ local function buildMenuButtons(root: Frame)
 		{ "Daily", "🎁", "Gift", Colors.DarkGold },
 		{ "Quests", "📜", "Quests", Colors.DarkGreen },
 		{ "Shop", "🎅", "Shop", Colors.Purple },
+		{ "Event", "❄️", "Festival", Color3.fromRGB(60, 130, 200) },
 		{ "Settings", "⚙️", "Settings", Colors.NightLight },
 	}
 	for i, info in ipairs(buttons) do
@@ -780,6 +784,20 @@ function UIController:Start()
 
 	Remotes.Event("Notify").OnClientEvent:Connect(function(data)
 		self:Notify(data)
+	end)
+
+	-- [VIP] chat tag (TextChatService). Purely visual; VIP is set by the server.
+	pcall(function()
+		local TextChatService = game:GetService("TextChatService")
+		TextChatService.OnIncomingMessage = function(message: TextChatMessage)
+			local properties = Instance.new("TextChatMessageProperties")
+			local source = message.TextSource
+			local sender = source and Players:GetPlayerByUserId(source.UserId)
+			if sender and sender:GetAttribute("VIP") then
+				properties.PrefixText = "<font color='#FFD24A'>[👑 VIP]</font> " .. message.PrefixText
+			end
+			return properties
+		end
 	end)
 	Remotes.Event("ZoneUpdate").OnClientEvent:Connect(onZoneUpdate)
 	Remotes.Event("RoundEnded").OnClientEvent:Connect(onRoundEnded)
