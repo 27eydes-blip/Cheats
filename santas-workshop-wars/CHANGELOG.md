@@ -277,3 +277,8 @@ Two independent line-by-line audits of the server found no syntax errors, bad re
 - **Quests:** the server sends each quest's real `Index`, so a claim always matches the server list.
 - **Phone cost:** spinning gears and spools only animate within 150 studs and never on Low. Their attributes are cached instead of read every frame.
 - **Friends online:** friends playing on mobile (LocationType 1) and Xbox (5) are now detected for "Join your friend".
+
+## QA phase 5: simulate and verify
+
+- `QA_REPORT.md` gives a hand-traced walkthrough of every main flow (boot, join, tycoon, cash, units, capture, round, leave, death, data, Robux), the exploit and edge-case coverage, and the remaining known risks.
+- The TestHarness (added earlier) covers cash math, scoring, capture control, unit stats and counters, progression and config integrity.
