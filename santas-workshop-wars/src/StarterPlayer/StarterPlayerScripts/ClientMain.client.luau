@@ -17,6 +17,7 @@ local ORDER = {
 	"AtmosphereClient",
 	"EffectsClient",
 	"TutorialController", -- first-time player arrow + hints
+	"ResultsUI", -- end-of-round results + Play Again
 }
 
 local Client = {}

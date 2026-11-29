@@ -33,18 +33,21 @@ local announced: { [Player]: { [string]: boolean } } = {}
 --------------------------------------------------------------------------
 -- Cosmetic unlock rules
 --------------------------------------------------------------------------
-local function isUnlocked(data, cosmetic): boolean
+local function isUnlocked(data, cosmetic, player: Player?): boolean
 	local unlock = cosmetic.Unlock
+	if data.Owned[cosmetic.Id] == true then
+		return true -- bought, granted or already announced
+	end
 	if unlock.Type == "Default" then
 		return true
 	elseif unlock.Type == "Level" then
 		return data.Level >= unlock.Value
 	elseif unlock.Type == "Wins" then
 		return data.Wins >= unlock.Value
-	elseif unlock.Type == "Robux" then
-		return data.Owned[cosmetic.Id] == true
+	elseif unlock.Type == "VIP" then
+		return player ~= nil and player:GetAttribute("VIP") == true
 	end
-	return false
+	return false -- Robux / Event / Special: only via data.Owned
 end
 
 local function unlockText(cosmetic): string
@@ -55,6 +58,12 @@ local function unlockText(cosmetic): string
 		return "Win " .. unlock.Value .. " rounds"
 	elseif unlock.Type == "Robux" then
 		return "R$ " .. tostring(unlock.Price or 0)
+	elseif unlock.Type == "Event" then
+		return "❄ " .. tostring(unlock.Price or 0)
+	elseif unlock.Type == "VIP" then
+		return "VIP only"
+	elseif unlock.Type == "Special" then
+		return unlock.Text or "Special"
 	end
 	return ""
 end
@@ -68,7 +77,7 @@ function ShopManager:CheckNewUnlocks(player: Player)
 	announced[player] = announced[player] or {}
 	for _, cosmetic in ipairs(Config.Cosmetics) do
 		local kind = cosmetic.Unlock.Type
-		if (kind == "Level" or kind == "Wins") and isUnlocked(data, cosmetic) and not announced[player][cosmetic.Id] then
+		if (kind == "Level" or kind == "Wins") and isUnlocked(data, cosmetic, player) and not announced[player][cosmetic.Id] then
 			announced[player][cosmetic.Id] = true
 			if not data.Owned[cosmetic.Id] then
 				data.Owned[cosmetic.Id] = true
@@ -108,14 +117,29 @@ local function onClaimDaily(player: Player)
 	end
 	data.DailyStreak = info.Streak + 1
 	data.LastDaily = os.time()
-	local reward = info.NextReward
+	local reward = GameMath.DailyReward(info.NextDay)
+	local cash = reward.Cash or 0
 
 	local where = "added to your wallet"
 	if S.RoundManager:IsPlaying() and S.PlotManager:GetPlot(player) then
-		S.TycoonManager:AddCash(player, reward)
+		S.TycoonManager:AddCash(player, cash)
 	else
-		S.DataManager:AddStocking(player, reward)
-		where = "put in your stocking for next round"
+		S.DataManager:AddStocking(player, cash)
+		where = "in your stocking"
+	end
+	if reward.Snowflakes and S.EventManager then
+		S.EventManager:AddSnowflakes(player, reward.Snowflakes, true)
+	end
+	if reward.XP then
+		S.DataManager:AddXP(player, reward.XP)
+	end
+	local extra = ""
+	if reward.Cosmetic then
+		local cosmetic = Config.GetCosmetic(reward.Cosmetic)
+		if cosmetic and not data.Owned[cosmetic.Id] then
+			data.Owned[cosmetic.Id] = true
+			extra = "  " .. cosmetic.Icon .. " " .. cosmetic.Name .. " unlocked!"
+		end
 	end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -125,8 +149,8 @@ local function onClaimDaily(player: Player)
 	player:SetAttribute("DailyReady", false)
 	S.Notify(
 		player,
-		"🎁 Daily Gift!",
-		"Ho Ho Ho! 🍬 " .. Util.FormatNumber(reward) .. " Candy Cash " .. where .. "! (Streak " .. data.DailyStreak .. ")",
+		"🎁 Day " .. info.NextDay .. " Gift!",
+		"🍬 " .. Util.FormatNumber(cash) .. " " .. where .. "  ❄ " .. tostring(reward.Snowflakes or 0) .. extra,
 		"success",
 		"GiftPop"
 	)
@@ -159,7 +183,7 @@ local function onEquip(player: Player, slot: any, cosmeticId: any)
 		if not cosmetic or cosmetic.Slot ~= slot then
 			return
 		end
-		if not isUnlocked(data, cosmetic) then
+		if not isUnlocked(data, cosmetic, player) then
 			S.Notify(player, "Locked!", cosmetic.Name .. ": " .. unlockText(cosmetic) .. " 🔒", "error", "Error")
 			return
 		end
@@ -292,9 +316,11 @@ local function getShopData(player: Player)
 			Name = cosmetic.Name,
 			Icon = cosmetic.Icon,
 			Slot = cosmetic.Slot,
-			Unlocked = isUnlocked(data, cosmetic),
+			Unlocked = isUnlocked(data, cosmetic, player),
 			UnlockText = unlockText(cosmetic),
 			IsRobux = cosmetic.Unlock.Type == "Robux",
+			UnlockType = cosmetic.Unlock.Type,
+			Price = cosmetic.Unlock.Price,
 			Equipped = data.Equipped[cosmetic.Slot] == cosmetic.Id,
 		})
 	end
@@ -311,6 +337,8 @@ local function getShopData(player: Player)
 		Cosmetics = cosmetics,
 		Equipped = data.Equipped,
 		Daily = dailyInfo(data),
+		Snowflakes = math.floor(data.Snowflakes or 0),
+		Rebirths = data.Rebirths or 0,
 		Settings = data.Settings,
 		CandyPack = {
 			Enabled = Config.Monetization.CashPacks[1].ProductId ~= 0,
@@ -363,7 +391,7 @@ function ShopManager:Start()
 		end
 		announced[player] = {}
 		for _, cosmetic in ipairs(Config.Cosmetics) do
-			if cosmetic.Unlock.Type ~= "Robux" and isUnlocked(data, cosmetic) then
+			if cosmetic.Unlock.Type ~= "Robux" and isUnlocked(data, cosmetic, player) then
 				announced[player][cosmetic.Id] = true -- don't re-announce old unlocks
 			end
 			local passId = Config.Monetization.GamePasses[cosmetic.Unlock.GamePassKey or ""]

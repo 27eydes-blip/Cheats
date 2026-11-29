@@ -23,6 +23,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Util = require(Shared:WaitForChild("Util"))
+local GameMath = require(Shared:WaitForChild("GameMath"))
 
 local DataManager = {}
 
@@ -124,7 +125,9 @@ end
 -- with its JobId. Another server (e.g. the player hopped servers quickly)
 -- waits for that stamp to be released before loading, so an old server's
 -- final save can never be overwritten by stale data.
-local LOCK_TIMEOUT = 90 -- seconds before a stuck lock (crashed server) is ignored
+-- Seconds before a stuck lock (crashed server) is ignored. Must be longer
+-- than AutosaveSeconds, because every autosave refreshes the lock.
+local LOCK_TIMEOUT = 150
 
 local function load(player: Player)
 	local data = nil
@@ -194,6 +197,10 @@ function DataManager:Save(player: Player, releaseLock: boolean?): boolean
 	end, 3)
 	if not ok then
 		warn("[DataManager] Save failed for " .. player.Name .. ": " .. tostring(err))
+	elseif err == nil then
+		-- UpdateAsync returned nil: another server owns the lock now.
+		warn("[DataManager] " .. player.Name .. "'s data is locked by another server; this save was skipped.")
+		return false
 	end
 	return ok
 end
@@ -242,16 +249,22 @@ function DataManager:AddXP(player: Player, amount: number): number
 	if not data or amount <= 0 then
 		return 0
 	end
-	data.XP += math.floor(amount)
-	local gained = 0
-	while data.XP >= Config.XPForLevel(data.Level) do
-		data.XP -= Config.XPForLevel(data.Level)
-		data.Level += 1
-		gained += 1
+	-- 2x XP pass / VIP bonus.
+	local multiplier = GameMath.XPMultiplier(player:GetAttribute("Pass_DoublePoints") == true, player:GetAttribute("VIP") == true)
+	local level, xp, gained = GameMath.AddXP(data.Level, data.XP, amount * multiplier)
+	data.Level, data.XP = level, xp
+	if gained > 0 then
+		data.Stocking += Config.LevelUpStockingBonus * gained
 	end
 	self:Sync(player)
 	if gained > 0 then
-		S.Notify(player, "Ho Ho Ho!", "You reached Level " .. data.Level .. "! 🎉", "success", "Victory")
+		S.Notify(
+			player,
+			"Ho Ho Ho! Level " .. data.Level .. "!",
+			"🎉 +🍬 " .. Config.LevelUpStockingBonus * gained .. " in your stocking!",
+			"success",
+			"Victory"
+		)
 		if S.ShopManager then
 			S.ShopManager:CheckNewUnlocks(player)
 		end

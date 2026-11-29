@@ -623,7 +623,7 @@ Config.RateLimits = {
 --------------------------------------------------------------------------
 Config.Data = {
 	StoreName = "SantasWorkshopWars_v1",
-	AutosaveSeconds = 180,
+	AutosaveSeconds = 60, -- also refreshes the session lock (see DataManager)
 }
 
 --------------------------------------------------------------------------

@@ -46,6 +46,12 @@ local function rewardGift(player: Player, gift: BasePart)
 		S.DataManager:AddStocking(player, amount)
 	end
 	S.Effect("Confetti", { Position = gift.Position, Color = gift.Color })
+	if S.QuestManager then
+		S.QuestManager:Progress(player, "CatchGifts", 1)
+	end
+	if S.EventManager then
+		S.EventManager:AddSnowflakes(player, Config.Event.SnowflakesPerGift)
+	end
 	S.Notify(player, "Santa's Gift!", "🎁 +🍬 " .. Util.FormatNumber(amount) .. " Jingle Cash!", "cash", "GiftPop")
 end
 

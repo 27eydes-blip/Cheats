@@ -40,6 +40,8 @@ S.AtmosphereManager = load("AtmosphereManager")
 S.WorldEvents = load("WorldEvents")
 S.CharacterDecor = load("CharacterDecor")
 S.ShopManager = load("ShopManager")
+S.QuestManager = load("QuestManager")
+S.EventManager = load("EventManager")
 
 --------------------------------------------------------------------------
 -- Shared helpers every module can call
@@ -80,6 +82,8 @@ local INIT_ORDER = {
 	"RoundManager",
 	"WorldEvents",
 	"CharacterDecor",
+	"EventManager",
+	"QuestManager",
 	"ShopManager",
 }
 
@@ -120,6 +124,7 @@ local LEAVE_ORDER = {
 	"TycoonManager",
 	"PlotManager",
 	"RoundManager",
+	"QuestManager",
 	"ShopManager",
 	"DataManager", -- last: saves the profile
 }

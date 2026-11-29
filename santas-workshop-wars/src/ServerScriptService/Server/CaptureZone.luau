@@ -19,6 +19,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Util = require(Shared:WaitForChild("Util"))
+local GameMath = require(Shared:WaitForChild("GameMath"))
 
 local CaptureZone = {}
 
@@ -106,20 +107,7 @@ function CaptureZone:Tick()
 		end
 	end
 
-	local bestId, bestCount, tie, owners = 0, 0, false, 0
-	for userId, count in pairs(counts) do
-		owners += 1
-		if count > bestCount then
-			bestId, bestCount, tie = userId, count, false
-		elseif count == bestCount then
-			tie = true
-		end
-	end
-	local newController = 0
-	if bestCount > 0 and not tie then
-		newController = bestId
-	end
-	local contested = owners >= 2
+	local newController, contested, tie = GameMath.ComputeController(counts)
 
 	if newController ~= controllerId then
 		controllerId = newController
@@ -131,7 +119,7 @@ function CaptureZone:Tick()
 			S.NotifyAll("Merry Capture!", "⭐ " .. player.DisplayName .. " controls the Frozen Star Plaza!", "capture", "CaptureChime", color)
 		else
 			paint(Config.NeutralStarColor)
-			if tie and bestCount > 0 then
+			if tie then
 				S.NotifyAll("Snowball Fight!", "The plaza is contested! ❄", "info")
 			end
 		end
@@ -139,7 +127,10 @@ function CaptureZone:Tick()
 
 	local controller = playerById(controllerId)
 	if controller then
-		S.RoundManager:AddPoints(controller, Config.Capture.PointsPerSecond)
+		S.RoundManager:AddPoints(controller, GameMath.CapturePoints())
+		if S.QuestManager then
+			S.QuestManager:Progress(controller, "HoldPlaza", Config.Capture.TickSeconds)
+		end
 	end
 
 	Remotes.Event("ZoneUpdate"):FireAllClients(buildState(counts, contested))

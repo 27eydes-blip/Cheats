@@ -382,12 +382,161 @@ local function buildUpgrades(frame: ScrollingFrame)
 		end
 	end
 
-	local names = { "Cash", "Item_UpgradeStation" }
+	-- Rebirth card.
+	local rebirthRow = Theme.Panel(frame, {
+		Size = UDim2.new(1, -8, 0, 110),
+		LayoutOrder = 50,
+	})
+	local rebirthStroke = rebirthRow:FindFirstChildOfClass("UIStroke")
+	if rebirthStroke then
+		rebirthStroke.Color = Color3.fromRGB(180, 140, 255)
+	end
+	bodyLabel(rebirthRow, "🌟", { Size = UDim2.fromOffset(70, 70), Position = UDim2.fromOffset(10, 20) })
+	Theme.Label(rebirthRow, "Rebirth", {
+		Size = UDim2.new(1, -300, 0, 32),
+		Position = UDim2.fromOffset(90, 8),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.fromRGB(200, 170, 255),
+	})
+	local rebirthInfo = bodyLabel(rebirthRow, "", {
+		Size = UDim2.new(1, -300, 0, 60),
+		Position = UDim2.fromOffset(90, 42),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
+		TextColor3 = Colors.Ice,
+	})
+	local rebirthButton = Theme.Button(rebirthRow, "", Colors.Purple, function()
+		Remotes.Event("Rebirth"):FireServer()
+	end, {
+		Size = UDim2.fromOffset(190, 64),
+		Position = UDim2.new(1, -204, 0.5, -32),
+	})
+	local function refreshRebirth()
+		local rebirths = player:GetAttribute("Rebirths") or 0
+		local cost = player:GetAttribute("RebirthCost") or Config.Rebirth.BaseCost
+		local multiplier = 1 + rebirths * Config.Rebirth.MultiplierPerRebirth
+		local nextMultiplier = 1 + math.min(rebirths + 1, Config.Rebirth.MaxRebirths) * Config.Rebirth.MultiplierPerRebirth
+		local hasVault = player:GetAttribute("Item_" .. Config.Rebirth.RequiresItem) == true
+		local cash = player:GetAttribute("Cash") or 0
+		rebirthInfo.Text = string.format(
+			"Reset this round's workshop for PERMANENT income. Rebirths: %d  •  Income x%.1f → x%.1f",
+			rebirths,
+			multiplier,
+			nextMultiplier
+		)
+		if rebirths >= Config.Rebirth.MaxRebirths then
+			rebirthButton.Text = "⭐ MAX"
+			Theme.SetButtonColor(rebirthButton, Colors.DarkGold)
+		elseif not hasVault then
+			rebirthButton.Text = "🔒 Build the Vault"
+			Theme.SetButtonColor(rebirthButton, Colors.Gray)
+		else
+			rebirthButton.Text = "🍬 " .. Util.FormatNumber(cost)
+			local color = Colors.Gray
+			if cash >= cost then
+				color = Colors.Purple
+			end
+			Theme.SetButtonColor(rebirthButton, color)
+		end
+	end
+
+	local names = { "Cash", "Item_UpgradeStation", "Rebirths", "RebirthCost", "Item_" .. Config.Rebirth.RequiresItem }
 	for _, upgrade in ipairs(Config.Upgrades) do
 		table.insert(names, "Upg_" .. upgrade.Id)
 	end
-	local connections = connectAttributes(names, refresh)
+	local connections = connectAttributes(names, function()
+		refresh()
+		refreshRebirth()
+	end)
 	refresh()
+	refreshRebirth()
+	return function()
+		disconnectAll(connections)
+	end
+end
+
+--------------------------------------------------------------------------
+-- QUESTS
+--------------------------------------------------------------------------
+local HttpService = game:GetService("HttpService")
+
+local function buildQuests(frame: ScrollingFrame)
+	bodyLabel(frame, "📜 New quests every day at midnight (UTC). Rewards go to your stocking 🧦", {
+		Size = UDim2.new(1, 0, 0, 30),
+		TextColor3 = Colors.Gold,
+		LayoutOrder = 0,
+	})
+	local holder = Theme.Make("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = 1,
+		Parent = frame,
+	})
+	Theme.Make("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = holder })
+
+	local function render()
+		for _, child in ipairs(holder:GetChildren()) do
+			if child:IsA("Frame") then
+				child:Destroy()
+			end
+		end
+		local ok, list = pcall(function()
+			return HttpService:JSONDecode(player:GetAttribute("QuestState") or "[]")
+		end)
+		if not ok or type(list) ~= "table" or #list == 0 then
+			bodyLabel(Theme.Make("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1, Parent = holder }), "❄ Loading quests… ❄", {})
+			return
+		end
+		for i, quest in ipairs(list) do
+			local row = Theme.Panel(holder, { Size = UDim2.new(1, -8, 0, 96), LayoutOrder = i })
+			Theme.Label(row, quest.Text, {
+				Size = UDim2.new(1, -230, 0, 30),
+				Position = UDim2.fromOffset(14, 8),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextColor3 = Colors.Gold,
+			})
+			bodyLabel(row, string.format("+%d XP   +🍬 %s   +❄ %d", quest.XP, Util.FormatNumber(quest.Cash), quest.Snowflakes), {
+				Size = UDim2.new(1, -230, 0, 22),
+				Position = UDim2.fromOffset(14, 40),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextColor3 = Colors.Ice,
+			})
+			local barBack = Theme.Make("Frame", {
+				Size = UDim2.new(1, -240, 0, 14),
+				Position = UDim2.fromOffset(14, 70),
+				BackgroundColor3 = Colors.Black,
+				BorderSizePixel = 0,
+				Parent = row,
+			})
+			Theme.Corner(barBack, 7)
+			local fill = Theme.Make("Frame", {
+				Size = UDim2.fromScale(math.clamp(quest.Progress / math.max(1, quest.Goal), 0, 1), 1),
+				BackgroundColor3 = Colors.Green,
+				BorderSizePixel = 0,
+				Parent = barBack,
+			})
+			Theme.Corner(fill, 7)
+			local text, color = Util.FormatNumber(quest.Progress) .. " / " .. Util.FormatNumber(quest.Goal), Colors.Gray
+			local done = quest.Progress >= quest.Goal
+			if quest.Claimed then
+				text, color = "✅ Claimed", Colors.DarkGold
+			elseif done then
+				text, color = "🎁 Claim!", Colors.Green
+			end
+			Theme.Button(row, text, color, function()
+				if done and not quest.Claimed then
+					Remotes.Event("ClaimQuest"):FireServer(i)
+				end
+			end, {
+				Size = UDim2.fromOffset(190, 60),
+				Position = UDim2.new(1, -204, 0.5, -30),
+			})
+		end
+	end
+	local connections = connectAttributes({ "QuestState" }, render)
+	render()
 	return function()
 		disconnectAll(connections)
 	end
@@ -535,20 +684,53 @@ local function buildDaily(frame: ScrollingFrame, ui)
 		loading:Destroy()
 		local daily = data.Daily
 
-		local giftIcon = bodyLabel(frame, "🎁", { Size = UDim2.new(1, 0, 0, 120), LayoutOrder = 1 })
-		local giftScale = Theme.Make("UIScale", { Parent = giftIcon })
-		TweenService:Create(giftScale, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.12 }):Play()
-
-		bodyLabel(frame, "🔥 Streak: " .. daily.Streak .. " day(s)   •   Come back every day for bigger gifts!", {
+		bodyLabel(frame, "🔥 Login streak: " .. daily.Streak .. " day(s). Miss 2 days and it resets!", {
 			Size = UDim2.new(1, 0, 0, 30),
 			TextColor3 = Colors.Ice,
-			LayoutOrder = 2,
+			LayoutOrder = 1,
 		})
-		Theme.Label(frame, "Today's gift: 🍬 " .. Util.FormatNumber(daily.NextReward) .. " Candy Cash", {
-			Size = UDim2.new(1, 0, 0, 40),
-			TextColor3 = Colors.Gold,
-			LayoutOrder = 3,
-		})
+
+		-- 7-day calendar.
+		local calendar = grid(frame, Vector2.new(92, 128), 2)
+		for day, reward in ipairs(Config.Daily.Rewards) do
+			local claimed = day < daily.NextDay
+			local today = day == daily.NextDay
+			local tile = Theme.Panel(calendar, { LayoutOrder = day })
+			local stroke = tile:FindFirstChildOfClass("UIStroke")
+			if today and stroke then
+				stroke.Color = Colors.Snow
+				stroke.Thickness = 4
+				local scale = Theme.Make("UIScale", { Parent = tile })
+				TweenService:Create(scale, TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.06 }):Play()
+			end
+			Theme.Label(tile, "Day " .. day, {
+				Size = UDim2.new(1, -8, 0, 24),
+				Position = UDim2.fromOffset(4, 4),
+				TextColor3 = Colors.Gold,
+			})
+			local icon = "🎁"
+			if reward.Cosmetic then
+				icon = "🌟"
+			end
+			if claimed then
+				icon = "✅"
+			end
+			bodyLabel(tile, icon, { Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 30) })
+			bodyLabel(tile, "🍬 " .. Util.FormatNumber(reward.Cash), {
+				Size = UDim2.new(1, -6, 0, 20),
+				Position = UDim2.fromOffset(3, 74),
+			})
+			local extra = "❄ " .. tostring(reward.Snowflakes or 0)
+			if reward.Cosmetic then
+				local cosmetic = Config.GetCosmetic(reward.Cosmetic)
+				extra = (cosmetic and cosmetic.Icon or "") .. " Trail!"
+			end
+			bodyLabel(tile, extra, {
+				Size = UDim2.new(1, -6, 0, 20),
+				Position = UDim2.fromOffset(3, 98),
+				TextColor3 = Colors.Ice,
+			})
+		end
 
 		local holder = Theme.Make("Frame", {
 			Size = UDim2.new(1, 0, 0, 80),
@@ -557,7 +739,7 @@ local function buildDaily(frame: ScrollingFrame, ui)
 			Parent = frame,
 		})
 		if daily.Ready then
-			Theme.Button(holder, "🎁 Open Gift! Ho Ho Ho!", Colors.Red, function()
+			Theme.Button(holder, "🎁 Open Day " .. daily.NextDay .. " Gift!", Colors.Red, function()
 				Remotes.Event("ClaimDaily"):FireServer()
 				Client.EffectsClient:LocalConfetti()
 				ui:Reload("Daily", 1)
@@ -699,6 +881,7 @@ function ShopUI:Init(client)
 	self:RegisterPanel("Upgrades", "Workshop Upgrades", buildUpgrades)
 	self:RegisterPanel("Shop", "Santa's Shop", buildShop)
 	self:RegisterPanel("Daily", "Daily Gift", buildDaily)
+	self:RegisterPanel("Quests", "Daily Quests", buildQuests)
 end
 
 function ShopUI:Start()

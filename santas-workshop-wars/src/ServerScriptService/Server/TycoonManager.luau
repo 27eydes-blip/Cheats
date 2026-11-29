@@ -30,7 +30,8 @@ local TycoonManager = {}
 local S
 local states: { [Player]: any } = {}
 local storageFolder: Folder
-local upgradeLimiter = RateLimiter.new(6, 1)
+local upgradeLimiter = RateLimiter.new(Config.RateLimits.BuyUpgrade[1], Config.RateLimits.BuyUpgrade[2])
+local rebirthLimiter = RateLimiter.new(Config.RateLimits.Rebirth[1], Config.RateLimits.Rebirth[2])
 
 --------------------------------------------------------------------------
 -- Cash (the ONLY place cash changes)
@@ -303,6 +304,68 @@ local function syncAll(player: Player, state)
 		player:SetAttribute("Upg_" .. upgrade.Id, state.Upgrades[upgrade.Id] or 0)
 	end
 	player:SetAttribute("UnitCap", TycoonManager:GetUnitCap(player))
+	local data = S.DataManager:Get(player)
+	local rebirths = (data and data.Rebirths) or 0
+	player:SetAttribute("RebirthCost", GameMath.RebirthCost(rebirths))
+	player:SetAttribute("IncomeMultiplier", GameMath.RebirthMultiplier(rebirths))
+end
+
+--------------------------------------------------------------------------
+-- Rebirth: reset this tycoon for a permanent income multiplier
+--------------------------------------------------------------------------
+local function onRebirth(player: Player)
+	if not rebirthLimiter:Allow(player) then
+		return
+	end
+	local state = states[player]
+	local plot = S.PlotManager:GetPlot(player)
+	local data = S.DataManager:Get(player)
+	if not state or not plot or not data then
+		return
+	end
+	if not S.RoundManager:IsPlaying() then
+		S.Notify(player, "Not yet!", "You can rebirth during a round. 🌟", "error", "Error")
+		return
+	end
+	local rules = Config.Rebirth
+	if not state.Owned[rules.RequiresItem] then
+		local item = Config.GetItem(rules.RequiresItem)
+		S.Notify(player, "Locked!", "Build the " .. ((item and item.Name) or rules.RequiresItem) .. " first. 🔒", "error", "Error")
+		return
+	end
+	local rebirths = data.Rebirths or 0
+	if rebirths >= rules.MaxRebirths then
+		S.Notify(player, "Max rebirth!", "You've reached the highest rebirth. ⭐", "info")
+		return
+	end
+	local cost = GameMath.RebirthCost(rebirths)
+	if state.Cash < cost then
+		S.Notify(player, "Not enough Candy Cash!", "Rebirth needs 🍬 " .. Util.FormatNumber(cost) .. ".", "error", "Error")
+		return
+	end
+
+	-- Reset this round's tycoon (machines, upgrades, cash). Units on the field stay.
+	data.Rebirths = rebirths + 1
+	local fresh = freshState()
+	fresh.Cash = Config.Tycoon.StartingCash
+	fresh.Stored = Config.Tycoon.CollectorStartAmount
+	states[player] = fresh
+	TycoonManager:ResetPlot(plot)
+	updateCollectorGui(plot, fresh.Stored)
+	syncAll(player, fresh)
+	TycoonManager:RefreshButtons(plot)
+	S.DataManager:Sync(player)
+	S.DataManager:AddXP(player, rules.XPReward)
+	S.Effect("Rebirth", { Position = plot.PlayerSpawnCFrame.Position, Color = plot.Color })
+	S.NotifyAll(
+		"🌟 REBIRTH! 🌟",
+		player.DisplayName .. " was reborn! Income x" .. string.format("%.1f", GameMath.RebirthMultiplier(data.Rebirths)) .. " forever!",
+		"event",
+		"Rebirth"
+	)
+	task.spawn(function()
+		S.DataManager:Save(player)
+	end)
 end
 
 -- Fresh tycoon + starting cash (+ the player's Stocking) for a new round.
@@ -492,6 +555,7 @@ end
 
 function TycoonManager:Start()
 	Remotes.Event("BuyUpgrade").OnServerEvent:Connect(onBuyUpgrade)
+	Remotes.Event("Rebirth").OnServerEvent:Connect(onRebirth)
 
 	task.spawn(function()
 		local last = os.clock()

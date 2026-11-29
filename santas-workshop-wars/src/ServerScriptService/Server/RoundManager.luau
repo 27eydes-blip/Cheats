@@ -20,6 +20,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Util = require(Shared:WaitForChild("Util"))
+local GameMath = require(Shared:WaitForChild("GameMath"))
 
 local RoundManager = {}
 
@@ -28,6 +29,23 @@ local gameState: Folder
 local state = "Waiting"
 local roundNumber = 0
 local points: { [Player]: number } = {}
+local ready: { [Player]: boolean } = {}
+local readyLimiter = nil
+
+local function updateReady()
+	local count = 0
+	for player in pairs(ready) do
+		if player.Parent then
+			count += 1
+		end
+	end
+	gameState:SetAttribute("ReadyCount", count)
+	return count
+end
+
+function RoundManager:ReadyCount(): number
+	return updateReady()
+end
 
 local function setState(newState: string)
 	state = newState
@@ -83,6 +101,8 @@ end
 -- Round flow
 --------------------------------------------------------------------------
 function RoundManager:BeginRound()
+	ready = {}
+	updateReady()
 	roundNumber += 1
 	gameState:SetAttribute("Round", roundNumber)
 
@@ -141,48 +161,107 @@ function RoundManager:EndRound()
 		winners = {}
 	end
 
-	-- Rewards for everyone who took part.
+	-- Winner announcement for everyone (clients play the victory cutscene).
 	local round = Config.Round
-	for _, player in ipairs(Players:GetPlayers()) do
-		local data = S.DataManager:Get(player)
-		local score = points[player] or 0
-		if data and S.PlotManager:GetPlot(player) then
-			data.RoundsPlayed += 1
-			data.TotalPoints += score
-			S.DataManager:AddStocking(player, round.ParticipationCash)
-			S.DataManager:AddXP(player, round.ParticipationXP + score * round.XPPerPoint)
-		end
-	end
-
-	local winnerNames = {}
+	local isWinner: { [Player]: boolean } = {}
+	local winnerNames, winnerIds = {}, {}
 	local winnerColor = Config.NeutralStarColor
 	for _, winner in ipairs(winners) do
+		isWinner[winner] = true
 		table.insert(winnerNames, winner.DisplayName)
+		table.insert(winnerIds, winner.UserId)
 		winnerColor = S.PlotManager:GetPlayerColor(winner)
-		local data = S.DataManager:Get(winner)
-		if data then
-			data.Wins += 1
-			S.DataManager:AddStocking(winner, round.WinnerBonusCash)
-			S.DataManager:AddXP(winner, round.WinXP)
-			S.DataManager:Sync(winner)
-		end
 		pcall(S.CharacterDecor.SetCrown, S.CharacterDecor, winner, true)
-		S.Notify(
-			winner,
-			"Merry Victory!",
-			"🏆 You won! 🍬 " .. Util.FormatNumber(round.WinnerBonusCash) .. " bonus Candy Cash is waiting in your stocking!",
-			"success",
-			"Victory"
-		)
 	end
-
+	local leaderboard = self:GetLeaderboard()
+	local rankOf = {}
+	for i, entry in ipairs(leaderboard) do
+		rankOf[entry.UserId] = i
+	end
 	Remotes.Event("RoundEnded"):FireAllClients({
 		Round = roundNumber,
 		WinnerNames = winnerNames,
+		WinnerIds = winnerIds,
 		WinnerColor = winnerColor,
 		Points = best,
-		Leaderboard = self:GetLeaderboard(),
+		Leaderboard = leaderboard,
 	})
+
+	-- Personal rewards + results screen. pcall per player: one bad profile
+	-- must not stop everyone else's rewards.
+	local eventCfg = Config.Event
+	for _, player in ipairs(Players:GetPlayers()) do
+		local ok, err = pcall(function()
+			local data = S.DataManager:Get(player)
+			if not data or not S.PlotManager:GetPlot(player) then
+				return
+			end
+			local score = points[player] or 0
+			local won = isWinner[player] == true
+			local levelBefore = data.Level
+			local cash = round.ParticipationCash
+			local xp = round.ParticipationXP + score * round.XPPerPoint
+			data.RoundsPlayed += 1
+			data.TotalPoints += score
+			data.BestRoundPoints = math.max(data.BestRoundPoints or 0, score)
+			if won then
+				data.Wins += 1
+				cash += round.WinnerBonusCash
+				xp += round.WinXP
+			end
+			if player:GetAttribute("VIP") then
+				cash = math.floor(cash * (1 + Config.Monetization.VipStockingBonus))
+			end
+			S.DataManager:AddStocking(player, cash)
+			local xpShown = math.floor(xp * GameMath.XPMultiplier(player:GetAttribute("Pass_DoublePoints") == true, player:GetAttribute("VIP") == true))
+			S.DataManager:AddXP(player, xp)
+
+			local flakes = 0
+			if S.EventManager and S.EventManager:IsActive() then
+				flakes = eventCfg.SnowflakesPerRound + score * eventCfg.SnowflakesPerPoint
+				if won then
+					flakes += eventCfg.SnowflakesPerWin
+				end
+				S.EventManager:AddSnowflakes(player, flakes)
+			end
+			if S.QuestManager then
+				S.QuestManager:Progress(player, "PlayRounds", 1)
+				if won then
+					S.QuestManager:Progress(player, "WinRound", 1)
+				end
+			end
+			if S.LeaderboardManager then
+				S.LeaderboardManager:Record(player)
+			end
+			S.DataManager:Sync(player)
+			if won then
+				S.Notify(
+					player,
+					"Merry Victory!",
+					"🏆 You won! 🍬 " .. Util.FormatNumber(cash) .. " Candy Cash is waiting in your stocking!",
+					"success",
+					"Victory"
+				)
+			end
+			Remotes.Event("RoundResults"):FireClient(player, {
+				Rank = rankOf[player.UserId] or 0,
+				PlayerCount = #leaderboard,
+				Points = score,
+				Best = data.BestRoundPoints,
+				Won = won,
+				XP = xpShown,
+				Cash = cash,
+				Snowflakes = math.floor(flakes),
+				LevelBefore = levelBefore,
+				Level = data.Level,
+				XPNow = data.XP,
+				XPNext = Config.XPForLevel(data.Level),
+			})
+		end)
+		if not ok then
+			warn("[RoundManager] Rewards failed for " .. player.Name .. ": " .. tostring(err))
+		end
+	end
 
 	-- Everyone gathers around the big tree for the fireworks.
 	local all = Players:GetPlayers()
@@ -201,10 +280,15 @@ local function runLoop()
 			task.wait(1)
 		end
 
-		-- Intermission countdown.
+		-- Intermission countdown. If EVERY player pressed "Play Again",
+		-- skip ahead to the last few seconds.
 		setState("Intermission")
 		local timeLeft = round.Intermission
 		while timeLeft > 0 do
+			local playerCount = #Players:GetPlayers()
+			if playerCount > 0 and RoundManager:ReadyCount() >= playerCount and timeLeft > round.ReadySkipTo then
+				timeLeft = round.ReadySkipTo
+			end
 			setTimeLeft(timeLeft)
 			task.wait(1)
 			if #Players:GetPlayers() >= round.MinPlayers then
@@ -254,6 +338,18 @@ function RoundManager:Init(services)
 end
 
 function RoundManager:Start()
+	local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
+	readyLimiter = RateLimiter.new(Config.RateLimits.ReadyUp[1], Config.RateLimits.ReadyUp[2])
+	-- "Play Again" button on the results screen.
+	Remotes.Event("ReadyUp").OnServerEvent:Connect(function(player)
+		if not readyLimiter:Allow(player) then
+			return
+		end
+		if state == "Intermission" or state == "Ending" or state == "Waiting" then
+			ready[player] = true
+			updateReady()
+		end
+	end)
 	task.spawn(runLoop)
 end
 
@@ -264,6 +360,8 @@ end
 
 function RoundManager:PlayerRemoving(player: Player)
 	points[player] = nil
+	ready[player] = nil
+	task.defer(updateReady)
 end
 
 return RoundManager

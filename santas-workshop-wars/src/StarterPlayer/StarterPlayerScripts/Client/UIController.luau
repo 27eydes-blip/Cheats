@@ -431,7 +431,7 @@ local function buildMenuButtons(root: Frame)
 		Name = "Menu",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -14),
-		Size = UDim2.fromOffset(5 * 96, 92),
+		Size = UDim2.fromOffset(6 * 94, 92),
 		BackgroundTransparency = 1,
 		Parent = root,
 	})
@@ -446,6 +446,7 @@ local function buildMenuButtons(root: Frame)
 		{ "Barracks", "⚔️", "Army", Colors.Red },
 		{ "Upgrades", "🔧", "Upgrades", Colors.Green },
 		{ "Daily", "🎁", "Gift", Colors.DarkGold },
+		{ "Quests", "📜", "Quests", Colors.DarkGreen },
 		{ "Shop", "🎅", "Shop", Colors.Purple },
 		{ "Settings", "⚙️", "Settings", Colors.NightLight },
 	}
@@ -468,7 +469,7 @@ local function buildMenuButtons(root: Frame)
 			Size = UDim2.new(1, 0, 0.34, 0),
 			Position = UDim2.fromScale(0, 0.64),
 		})
-		if panelName == "Daily" then
+		if panelName == "Daily" or panelName == "Quests" then
 			local badge = Theme.Make("Frame", {
 				Name = "Badge",
 				Size = UDim2.fromOffset(26, 26),
@@ -481,7 +482,7 @@ local function buildMenuButtons(root: Frame)
 			Theme.Corner(badge, 13)
 			Theme.Stroke(badge, Colors.Snow, 2)
 			Theme.Label(badge, "!", { ZIndex = 6 })
-			refs.DailyBadge = badge
+			refs[panelName .. "Badge"] = badge
 		end
 	end
 end
@@ -729,6 +730,11 @@ function UIController:Start()
 		refs.DailyBadge.Visible = player:GetAttribute("DailyReady") == true
 	end)
 	refs.DailyBadge.Visible = player:GetAttribute("DailyReady") == true
+	local function updateQuestBadge()
+		refs.QuestsBadge.Visible = (player:GetAttribute("QuestsReady") or 0) > 0
+	end
+	player:GetAttributeChangedSignal("QuestsReady"):Connect(updateQuestBadge)
+	updateQuestBadge()
 	updateCash()
 	updateArmy()
 	updateLevel()
