@@ -180,11 +180,32 @@ export class Arms {
     const ctx = this.ctx, eye = ctx.camera.getWorldPosition(new THREE.Vector3()), fwd = ctx.camera.getWorldDirection(new THREE.Vector3());
     const out = [];
     const test = (pos, obj, type) => { const d = _v.copy(pos).sub(eye); const L = d.length(); if (L > range) return; if (d.normalize().dot(fwd) < cosTol) return; if (ctx.collision.raycast(eye, d, L) < L - 0.6) return; out.push({ obj, type, d: L, pos: pos.clone() }); };
+    // people are a standing body, not a point: the aim ray against a capsule from the feet to the top of the head
+    // (it used to test one point at chest height inside a ~2° cone, so head and leg shots missed the person and
+    // could hit whoever stood behind them). The cone still adds its slack (wide for fists, tight for rifles).
+    const slackK = Math.tan(Math.acos(Math.min(0.9999, Math.max(-1, cosTol))));
+    const testBody = (base, obj, type, height = 1.75, radius = 0.3) => {
+      // closest points between the ray eye + fwd*t and the segment base..base+height (vertical)
+      const wx = eye.x - base.x, wz = eye.z - base.z, wy = eye.y - base.y;
+      const fh = Math.hypot(fwd.x, fwd.z);
+      // along the ray to the point nearest the body's vertical axis (horizontal approach)
+      const t = fh > 1e-4 ? -(wx * fwd.x + wz * fwd.z) / (fh * fh) : 0;
+      if (t < 0 || t > range) return;
+      const px = eye.x + fwd.x * t, py = eye.y + fwd.y * t, pz = eye.z + fwd.z * t;
+      const yOnBody = Math.min(height, Math.max(0.05, py - base.y));
+      const dist = Math.hypot(px - base.x, py - (base.y + yOnBody), pz - base.z);
+      if (dist > radius + t * slackK) return;
+      const hit = _w.set(base.x, base.y + yOnBody, base.z), toHit = _v.copy(hit).sub(eye), L = toHit.length();
+      if (ctx.collision.raycast(eye, toHit.normalize(), L) < L - 0.6) return;
+      void wy;
+      out.push({ obj, type, d: t, pos: hit.clone(), hitY: yOnBody, lateral: Math.hypot(px - base.x, pz - base.z) });
+    };
     for (const c of ctx.creatures?.list || []) if (c.active && (c.health > 0)) test(c.body?.focus ? c.body.focus().clone() : _w.copy(c.pos).setY(c.pos.y + 0.6), c, 'creature');
-    for (const a of ctx.society?.actors || []) if (a.alive) test(_w.copy(a.pos).setY(a.pos.y + 1.2), a, 'actor');
-    for (const a of ctx.killers?.hittable() || []) test(_w.copy(a.pos).setY(a.pos.y + 1.2), a, 'actor');
-    for (const a of ctx.hollowForce?.hittable() || []) test(_w.copy(a.pos).setY(a.pos.y + 1.2), a, 'actor');
-    for (const com of Object.values(ctx.state.communities || {})) for (const n of com.npcs || []) if (n.root.visible && !this.isChild(n)) test(n.worldPos(new THREE.Vector3()).setY(n.worldPos(_w).y + 1.2), n, 'npc');
+    for (const a of ctx.society?.actors || []) if (a.alive) testBody(a.pos.clone(), a, 'actor');
+    for (const a of ctx.killers?.hittable() || []) testBody(a.pos.clone(), a, 'actor');
+    for (const a of ctx.hollowForce?.hittable() || []) testBody(a.pos.clone(), a, 'actor');
+    // the dead and the downed-for-good are bodies now: shots pass over them to whoever's behind
+    for (const com of Object.values(ctx.state.communities || {})) for (const n of com.npcs || []) if (n.root.visible && !n.dead && !n.isBody && !this.isChild(n)) testBody(n.worldPos(new THREE.Vector3()), n, 'npc');
     return out.sort((a, b) => a.d - b.d);
   }
   resolveHit(h) {
@@ -220,7 +241,7 @@ export class Arms {
       if (r === 'frenzy') c.threat = 1;
       void before;
     } else if (t.type === 'actor') { t.obj.hit(dmg, { source: 'player' }); }
-    else if (t.type === 'npc') this.hitNPC(t.obj, dmg, stun, heavy);
+    else if (t.type === 'npc') this.hitNPC(t.obj, dmg, stun, heavy, t.hitY != null ? { y: t.hitY, lateral: t.lateral } : null);
   }
   // people: a blunt heavy hit usually knocks them down; a killing blow has a long tail
   hitNPC(npc, dmg, stun) {
@@ -310,7 +331,8 @@ export class Arms {
     const n = def.pellets || 1;
     for (let k = 0; k < n; k++) {
       const t = this.targets(this.stat(w, 'range'), Math.cos(Math.max(0.035, spread * 1.2)))[0];
-      if (def.projectile === 'flare') { this.flare(t); continue; }
+      // a flare in the face burns: people (not creatures, which have their own flare reaction) take its damage too
+      if (def.projectile === 'flare') { this.flare(t); if (t && t.type !== 'creature') this.hitTarget(t, def.dmg * (0.7 + 0.3 * w.cond), 0, false); continue; }
       if (t) { this.feel('steel', t.type === 'creature' && t.obj.kind === 'tide_crab' ? 'shell' : 'flesh', false); this.hitTarget(t, def.dmg * (0.7 + 0.3 * w.cond), 0, false); }
     }
     this.tracer(def.projectile);

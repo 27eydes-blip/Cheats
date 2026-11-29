@@ -109,7 +109,19 @@ export class NPC {
   update(dt, playerLocal, playerNear) {
     this.phase += dt;
     // a body stays where it fell (or where it was dragged)
-    if (this.isBody) { this.root.position.copy(this.local); return; }
+    if (this.isBody) {
+      this.root.position.copy(this.local);
+      // the death fall: tips over from the feet with gravity (≈0.55 s), one small bounce, then lies flat
+      const R = this.ragdoll;
+      if (R && R.t < 1.2) {
+        R.t += dt;
+        const u = Math.min(1, R.t / 0.55), fall = u * u, bounce = R.t > 0.55 ? Math.max(0, Math.sin((R.t - 0.55) * 9) * 0.12 * Math.max(0, 1 - (R.t - 0.55) / 0.5)) : 0;
+        R.pitch = (fall - bounce) * (Math.PI / 2) * R.dir;
+        this.root.rotation.order = 'YXZ'; this.root.rotation.set(R.pitch, this.heading, R.roll * u);
+        this.root.position.y += 0.12 * u;
+      } else if (R) { this.root.rotation.order = 'YXZ'; this.root.rotation.set(R.pitch, this.heading, R.roll); this.root.position.y += 0.12; }
+      return;
+    }
     const task = this.currentTask();
     if (task !== this.task) {
       this.task = task;

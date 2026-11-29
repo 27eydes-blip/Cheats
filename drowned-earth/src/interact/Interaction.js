@@ -95,7 +95,7 @@ export class Interaction {
       openShop(shopId, stepId, who); if (shopId) this.decorateShop(shopId);
     };
     // fighting people: Arms calls this for every hit on an NPC
-    if (c.arms) c.arms.hitNPC = (npc, dmg, stun, heavy) => this.hitPerson(npc, dmg, stun, heavy);
+    if (c.arms) c.arms.hitNPC = (npc, dmg, stun, heavy, at) => this.hitPerson(npc, dmg, stun, heavy, at);
   }
   isClosed(shopId) { return (this.state.closed[shopId] || -1) > this.ctx.time.day; }
 
@@ -303,14 +303,15 @@ export class Interaction {
 
   // ---------------------------------------------------------------- fighting people
   isBartender(npc) { return !!npc && /bar|tender/.test(npc.def.role || '') || !!this.ctx.data.nightlife?.bars?.some?.((b) => b.bartender?.id === npc?.def.id); }
-  hitPerson(npc, dmg, stun = 0, heavy = false) {
+  // at = { y, lateral }: where on the body the shot/blow actually landed (from the aim test), when known
+  hitPerson(npc, dmg, stun = 0, heavy = false, at = null) {
     const c = this.ctx, a = c.society?.agents.get(npc.def.id), now = performance.now() / 1000;
     if (npc.dead) return;
     // where did it land? the aim ray's closest point to their body axis
     const eye = c.camera.getWorldPosition(new THREE.Vector3()), fwd = c.camera.getWorldDirection(new THREE.Vector3());
     const base = npc.worldPos(new THREE.Vector3()), toB = base.clone().sub(eye);
     const t = Math.max(0, toB.dot(fwd)); const hitP = eye.clone().addScaledVector(fwd, t);
-    const h = hitP.y - base.y, lateral = Math.hypot(hitP.x - base.x, hitP.z - base.z);
+    const h = at ? at.y : hitP.y - base.y, lateral = at ? at.lateral : Math.hypot(hitP.x - base.x, hitP.z - base.z);
     const zone = h > 1.5 ? 'head' : h > 0.95 ? (lateral > 0.24 ? 'arm' : 'torso') : 'leg';
     const mult = { head: 2.2, torso: 1, arm: 0.6, leg: 0.7 }[zone];
     // from behind, unaware, a heavy blow: a knock-out instead of a wound
@@ -364,7 +365,19 @@ export class Interaction {
     if (a && !a.dead) { c.society.death(a, { creature: 'you' }, seen.length ? 'you' : 'someone', 'raft'); }
     // the society hides the dead; a body stays where it fell
     npc.isBody = true; npc.override = { from: 0, to: 24, do: 'idle', pos: [npc.local.x, npc.local.z] }; npc.root.visible = true;
-    if (npc.rig?.root) { npc.rig.root.rotation.x = -Math.PI / 2; npc.rig.root.position.y = 0.18; }
+    // a short ragdoll fall (NPC.update plays it): they drop the way the shot pushed them, bounce once, lie still
+    const away = (() => { const e = c.camera.getWorldPosition(new THREE.Vector3()), b = npc.worldPos(new THREE.Vector3()); const hh = npc.heading + (npc.raft?.root.rotation.y || 0); const dx = b.x - e.x, dz = b.z - e.z; return Math.sin(hh) * dx + Math.cos(hh) * dz >= 0 ? 1 : -1; })();
+    npc.ragdoll = { t: 0, pitch: 0, dir: away, roll: (Math.random() - 0.5) * 0.5, zone };
+    npc.rig?.mixer?.stopAllAction?.();
+    // what they carried spills: the first thing from their pockets lands on the deck beside them (the rest stays
+    // on the body to search)
+    try {
+      const cont = this.bodyContainer({ npc });
+      const k = Object.keys(cont.items || {}).find((id) => cont.items[id] > 0);
+      const at = npc.worldPos(new THREE.Vector3()).add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.3, (Math.random() - 0.5) * 0.8));
+      if (k) { const n = cont.items[k]; delete cont.items[k]; this.items.drop(k, n, at, { owner: npc.def.id }); }
+      else this.items.drop('scrap', 2 + Math.floor(Math.random() * 5), at, { owner: npc.def.id });   // empty pockets: a few coins anyway
+    } catch (e) { console.warn('[ix] drop on death failed', e); }
     const body = this.state.bodies[npc.def.id] = { id: npc.def.id, day, seen: seen.length > 0, found: seen.length > 0, hidden: false, dumped: false };
     if (!c.settings.mature) this.crime.minigame && this.cutAway(); else this.bloodAt(npc.worldPos(new THREE.Vector3()), 1.4);
     if (seen.length) { this.crime.state.bounty += npc.def.shop || this.isBartender(npc) ? 120 : 60; c.ui.toast(`Bounty: ${this.crime.state.bounty} scrap on your head.`); }
