@@ -97,6 +97,9 @@ Draw calls are down in every bar, and triangles are within +1.7%. **Every bar wa
 - A wider deck-edge margin for NPCs (0.35 m). It made some spots near edges unreachable, so it went back to 0.3 m.
 - A first attempt where walkers circled around the player. It got trapped against walls, and the simpler rule above replaced it.
 
+## Deployed
+Live and boot-checked headless: it loads in 29 s with no console errors.
+
 ## Not judged (no GPU here)
 - **Motion:** how separation and queues look while moving, such as whether sidesteps read as natural or as sliding. I only have stills and numbers.
 - **Seated height:** whether sitting people line up exactly on the new stools. The stool top is 0.52 m and the sitting animation puts the hips around there, but I haven't seen it close up in motion.
@@ -106,7 +109,7 @@ Draw calls are down in every bar, and triangles are within +1.7%. **Every bar wa
 ## Check first
 1. **The Fermentary at about 8 pm.** Walk through the crowd, stand on a stool's spot, and watch people pick other seats.
 2. **The counter.** Does a queue form when two people want the bartender?
-3. **A table pair chatting.** Are they spaced well, on the stools and not on crates?
+3. **A table pair chatting.** Are they spaced well, on the stools and not on crates? In the table shot the seated woman's hips sit slightly forward of the stool top.
 4. **The ceiling and shelves** in each of the five bars, especially the Hot Rivet and the Drowned Rat.
 5. **Stuck cases.** Press F4 after a busy evening and look for "NPC stuck" lines.
 6. **Awnings outside the bars** around the world still use the gingham fabric. Decide whether to swap the shared texture.
