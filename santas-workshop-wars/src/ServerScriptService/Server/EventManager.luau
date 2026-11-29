@@ -18,6 +18,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
 
 local EventManager = {}
 
@@ -94,7 +95,7 @@ function EventManager:Init(services)
 end
 
 function EventManager:Start()
-	Remotes.Event("BuyEventItem").OnServerEvent:Connect(onBuyEventItem)
+	RemoteGuard.On("BuyEventItem", onBuyEventItem)
 end
 
 return EventManager

@@ -175,17 +175,21 @@ function UnitAI.Step(manager, now: number)
 				local stats = unit.Stats
 				local aggro = math.max(Config.Units.AggroRange, stats.AttackRange + 4)
 
-				-- Nearest enemy.
-				local best, bestDistance = nil, aggro
+				-- Nearest enemy (squared distances: no square root per pair).
+				local best, bestSq = nil, aggro * aggro
+				local px, py, pz = unit.Pos.X, unit.Pos.Y, unit.Pos.Z
 				for j = 1, count do
 					local other = units[j]
 					if other.Alive and other.OwnerId ~= unit.OwnerId then
-						local d = (other.Pos - unit.Pos).Magnitude
-						if d < bestDistance then
-							best, bestDistance = other, d
+						local o = other.Pos
+						local dx, dy, dz = o.X - px, o.Y - py, o.Z - pz
+						local dSq = dx * dx + dy * dy + dz * dz
+						if dSq < bestSq then
+							best, bestSq = other, dSq
 						end
 					end
 				end
+				local bestDistance = math.sqrt(bestSq)
 
 				if best then
 					unit.Fighting = true

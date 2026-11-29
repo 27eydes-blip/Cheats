@@ -24,6 +24,7 @@ local Util = require(Shared:WaitForChild("Util"))
 local GameMath = require(Shared:WaitForChild("GameMath"))
 
 local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
 
 local TycoonManager = {}
 
@@ -560,8 +561,8 @@ function TycoonManager:Init(services)
 end
 
 function TycoonManager:Start()
-	Remotes.Event("BuyUpgrade").OnServerEvent:Connect(onBuyUpgrade)
-	Remotes.Event("Rebirth").OnServerEvent:Connect(onRebirth)
+	RemoteGuard.On("BuyUpgrade", onBuyUpgrade)
+	RemoteGuard.On("Rebirth", onRebirth)
 
 	task.spawn(function()
 		local last = os.clock()

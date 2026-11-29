@@ -361,6 +361,7 @@ local function christmasTree(parent: Instance, basePos: Vector3, height: number,
 				local orn = ball(tree, 0.5 + height * 0.02, CFrame.new(pos), ornamentColors[(k + i) % #ornamentColors + 1], Enum.Material.SmoothPlastic, DECOR)
 				orn.Reflectance = 0.35
 				orn.Name = "Ornament"
+				tag(orn, "Detail")
 			end
 		end
 	end
@@ -535,10 +536,10 @@ local function gingerbreadHouse(parent: Instance, cf: CFrame, s: number)
 		part(m, Vector3.new(0.35, 2.6, 0.3) * s, W(x, 4.6, -5.1), C.White, Enum.Material.SmoothPlastic, DECOR)
 	end
 	for i = -5, 5, 2 do
-		ball(m, 0.9 * s, W(i, 12.1, 0), PRESENT_COLORS[(i + 7) % #PRESENT_COLORS + 1], Enum.Material.SmoothPlastic, DECOR)
+		tag(ball(m, 0.9 * s, W(i, 12.1, 0), PRESENT_COLORS[(i + 7) % #PRESENT_COLORS + 1], Enum.Material.SmoothPlastic, DECOR), "Detail")
 	end
 	for i = -5, 5 do
-		ball(m, 0.45 * s, W(i, 0.4, -5.2), PRESENT_COLORS[(i + 9) % #PRESENT_COLORS + 1], Enum.Material.SmoothPlastic, DECOR)
+		tag(ball(m, 0.45 * s, W(i, 0.4, -5.2), PRESENT_COLORS[(i + 9) % #PRESENT_COLORS + 1], Enum.Material.SmoothPlastic, DECOR), "Detail")
 	end
 	return m
 end
@@ -570,6 +571,7 @@ local function icicles(parent: Instance, a: Vector3, b: Vector3, spacing: number
 		icicle.Transparency = 0.2
 		icicle.Reflectance = 0.3
 		icicle.Name = "Icicle"
+		tag(icicle, "Detail")
 	end
 end
 
@@ -1296,7 +1298,7 @@ local function buildPaths(map: Folder)
 				end
 				prev = top
 				if i % 4 == 2 then
-					blob(paths, Vector3.new(6, 2.4, 8), CFrame.new(base + plotCF.RightVector * side * 3.5), C.Snow, Enum.Material.Snow, DECOR)
+					tag(blob(paths, Vector3.new(6, 2.4, 8), CFrame.new(base + plotCF.RightVector * side * 3.5), C.Snow, Enum.Material.Snow, DECOR), "Detail")
 				end
 			end
 		end
@@ -1349,7 +1351,7 @@ local function buildDecor(map: Folder)
 		pond.Reflectance = 0.35
 		for k = 1, 10 do
 			local a = (k / 10) * math.pi * 2
-			blob(decor, Vector3.new(5, 1.6, 4), CFrame.new(pondCenter + Vector3.new(math.cos(a) * 12.5, GROUND_Y, math.sin(a) * 12.5)) * CFrame.Angles(0, -a, 0), C.Snow, Enum.Material.Snow, DECOR)
+			tag(blob(decor, Vector3.new(5, 1.6, 4), CFrame.new(pondCenter + Vector3.new(math.cos(a) * 12.5, GROUND_Y, math.sin(a) * 12.5)) * CFrame.Angles(0, -a, 0), C.Snow, Enum.Material.Snow, DECOR), "Detail")
 		end
 
 		-- Alternate reindeer statues and snowmen around the plaza.
@@ -1377,7 +1379,7 @@ local function buildDecor(map: Folder)
 	for _ = 1, 40 do
 		local pos = randomClearPoint(60, MAP.Radius - 30, 2)
 		if pos then
-			blob(decor, Vector3.new(math.random(6, 14), math.random(2, 4), math.random(6, 12)), CFrame.new(pos) * CFrame.Angles(0, math.random() * math.pi, 0), C.Snow, Enum.Material.Snow, DECOR)
+			tag(blob(decor, Vector3.new(math.random(6, 14), math.random(2, 4), math.random(6, 12)), CFrame.new(pos) * CFrame.Angles(0, math.random() * math.pi, 0), C.Snow, Enum.Material.Snow, DECOR), "Detail")
 		end
 	end
 	for _ = 1, 12 do

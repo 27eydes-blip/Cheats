@@ -20,6 +20,7 @@ local Util = require(Shared:WaitForChild("Util"))
 
 local GameMath = require(Shared:WaitForChild("GameMath"))
 local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
 
 local ShopManager = {}
 
@@ -278,10 +279,10 @@ function ShopManager:Init(services)
 end
 
 function ShopManager:Start()
-	Remotes.Event("ClaimDaily").OnServerEvent:Connect(onClaimDaily)
-	Remotes.Event("EquipCosmetic").OnServerEvent:Connect(onEquip)
-	Remotes.Event("SaveSettings").OnServerEvent:Connect(onSaveSettings)
-	Remotes.Event("TutorialDone").OnServerEvent:Connect(function(player)
+	RemoteGuard.On("ClaimDaily", onClaimDaily)
+	RemoteGuard.On("EquipCosmetic", onEquip)
+	RemoteGuard.On("SaveSettings", onSaveSettings)
+	RemoteGuard.On("TutorialDone", function(player)
 		if not limiter:Allow(player) then
 			return
 		end
@@ -292,7 +293,7 @@ function ShopManager:Start()
 			S.DataManager:AddXP(player, 50)
 		end
 	end)
-	Remotes.Function("GetShopData").OnServerInvoke = getShopData
+	RemoteGuard.OnInvoke("GetShopData", getShopData)
 
 	-- Mark old unlocks as announced whenever data loads (passes: MonetizationManager).
 	-- (BindableEvents copy tables, so fetch the real data table by player.)

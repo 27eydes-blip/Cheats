@@ -21,6 +21,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local Util = require(Shared:WaitForChild("Util"))
 
 local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
 local UnitFactory = require(script.Parent:WaitForChild("UnitFactory"))
 local UnitAI = require(script.Parent:WaitForChild("UnitAI"))
 
@@ -399,7 +400,7 @@ end
 
 function UnitManager:Start()
 	UnitAI.Init(S)
-	Remotes.Event("BuyUnit").OnServerEvent:Connect(onBuyUnit)
+	RemoteGuard.On("BuyUnit", onBuyUnit)
 
 	-- Blizzard slows everyone down.
 	Remotes.GameState():GetAttributeChangedSignal("Blizzard"):Connect(function()

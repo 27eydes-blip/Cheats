@@ -340,9 +340,10 @@ end
 
 function RoundManager:Start()
 	local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
 	readyLimiter = RateLimiter.new(Config.RateLimits.ReadyUp[1], Config.RateLimits.ReadyUp[2])
 	-- "Play Again" button on the results screen.
-	Remotes.Event("ReadyUp").OnServerEvent:Connect(function(player)
+	RemoteGuard.On("ReadyUp", function(player)
 		if not readyLimiter:Allow(player) then
 			return
 		end

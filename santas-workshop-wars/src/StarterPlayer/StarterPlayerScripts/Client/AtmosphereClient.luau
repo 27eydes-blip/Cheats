@@ -453,6 +453,16 @@ local function applyQuality()
 			effect.Enabled = preset.PostEffects
 		end
 	end
+	-- Low: hide small decorations (ornaments, icicles, gumdrops, drifts) locally.
+	local hide = 0
+	if preset.HideDetail then
+		hide = 1
+	end
+	for _, part in ipairs(CollectionService:GetTagged("Detail")) do
+		if part:IsA("BasePart") then
+			part.LocalTransparencyModifier = hide
+		end
+	end
 	applyLightQuality()
 end
 
@@ -518,6 +528,12 @@ function AtmosphereClient:Start()
 		end
 	end)
 
+	CollectionService:GetInstanceAddedSignal("Detail"):Connect(function(part)
+		if part:IsA("BasePart") and quality().HideDetail then
+			part.LocalTransparencyModifier = 1
+		end
+	end)
+
 	task.spawn(createSwirl)
 
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -548,6 +564,31 @@ function AtmosphereClient:Start()
 		while true do
 			task.wait(0.08)
 			twinkleStep()
+		end
+	end)
+
+	-- Auto quality: if FPS stays under Config.AutoDowngradeFps for two
+	-- 5-second windows in a row, step down one preset (only when "Auto").
+	local frames, windowStart, slowWindows = 0, os.clock(), 0
+	RunService.RenderStepped:Connect(function()
+		frames += 1
+		local now = os.clock()
+		if now - windowStart >= 5 then
+			local fps = frames / (now - windowStart)
+			frames, windowStart = 0, now
+			if fps < Config.AutoDowngradeFps then
+				slowWindows += 1
+			else
+				slowWindows = 0
+			end
+			if slowWindows >= 2 and Client.GraphicsSettings:AutoStepDown() then
+				slowWindows = 0
+				Client.UIController:Notify({
+					Title = "Smoother sleigh ride",
+					Text = "Graphics set to " .. Client.GraphicsSettings.Quality .. " for a better frame rate. ❄",
+					Kind = "info",
+				})
+			end
 		end
 	end)
 

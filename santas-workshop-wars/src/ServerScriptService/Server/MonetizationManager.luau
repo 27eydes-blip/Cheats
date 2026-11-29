@@ -26,6 +26,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local Util = require(Shared:WaitForChild("Util"))
 
 local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
 
 local MonetizationManager = {}
 
@@ -233,9 +234,9 @@ function MonetizationManager:Init(services)
 end
 
 function MonetizationManager:Start()
-	Remotes.Event("BuyPass").OnServerEvent:Connect(onBuyPass)
-	Remotes.Event("BuyCashPack").OnServerEvent:Connect(onBuyCashPack)
-	Remotes.Event("BuyCosmetic").OnServerEvent:Connect(onBuyCosmetic)
+	RemoteGuard.On("BuyPass", onBuyPass)
+	RemoteGuard.On("BuyCashPack", onBuyCashPack)
+	RemoteGuard.On("BuyCosmetic", onBuyCosmetic)
 	MarketplaceService.ProcessReceipt = processReceipt
 
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)

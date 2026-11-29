@@ -171,3 +171,25 @@ Each entry lists what changed and the **decisions** made along the way
   - **Invite:** `SocialService:PromptGameInvite`, guarded by `CanSendGameInviteAsync`.
   - **"Join your friend" prompt:** `GetFriendsOnline` finds friends in this game on another server and offers 🛷 Join or Stay here.
 - New **SpectateController:** cycle through other players and the Frozen Star Plaza with ◀ ▶, and ✖ to return. The round-start camera pan is skipped while spectating. Players without a plot (full server) are told about spectate mode.
+
+## Stage 7: Security and performance
+
+- New **RemoteGuard**: the single front door for all **15** client-to-server RemoteEvents and the `GetShopData` RemoteFunction.
+  - It checks the sender is a real `Player` still in the game.
+  - It applies a per-remote rate limit from `Config.RateLimits`.
+  - It runs every handler in `pcall`, so a malformed request can't throw on the server.
+  - It counts rejected requests and logs spammers.
+  - Handlers still check their own argument types and game rules (defense in depth).
+- **Server authority** (re-verified):
+  - Cash only changes in TycoonManager, through `GameMath.Spend` / `AddCash`, which reject NaN, negative and infinite values, so cash can't go negative.
+  - Points only change in CaptureZone.
+  - Rewards, quests, rebirth, event purchases and receipts are server-side.
+  - Clients only read attributes.
+- **Unit caps:** `GlobalCap` 90 units per server, `PerPlayerHardCap` 30 slots, `MaxQueue` 15, and upgrades can't exceed the hard cap.
+- **Mobile performance:**
+  - Small decorations are tagged `Detail` (ornaments, icicles, gumdrops, snowdrifts and snowbanks). On **Low** they're hidden locally with `LocalTransparencyModifier`, which costs no network traffic.
+  - **Auto quality** steps down a preset when FPS stays under `Config.AutoDowngradeFps` (40) for two 5-second windows, then tells the player.
+  - The unit AI uses squared distances in its nearest-enemy search.
+  - Existing budgets still apply: AI at 5 Hz in one loop, effects batched, twinkle/aurora/lanterns animated on the client, PointLights disabled on Low, and particle counts per preset.
+- **Graphics quality setting:** Auto / Low / Medium / High in Settings (since stage 1), plus the Screen shake and Cutscenes toggles (stage 4).
+- **Not verified:** a real 60 FPS on phones can only be confirmed on a device. See the LAUNCH.md pre-launch checklist.

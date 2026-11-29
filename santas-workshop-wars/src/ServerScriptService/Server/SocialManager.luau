@@ -24,6 +24,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local Util = require(Shared:WaitForChild("Util"))
 
 local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
 
 local SocialManager = {}
 
@@ -227,8 +228,8 @@ function SocialManager:Init(services)
 end
 
 function SocialManager:Start()
-	Remotes.Event("Emote").OnServerEvent:Connect(onEmote)
-	Remotes.Event("JoinFriend").OnServerEvent:Connect(onJoinFriend)
+	RemoteGuard.On("Emote", onEmote)
+	RemoteGuard.On("JoinFriend", onJoinFriend)
 	S.DataManager.ProfileLoaded:Connect(function(player)
 		task.spawn(checkFriends, player)
 	end)

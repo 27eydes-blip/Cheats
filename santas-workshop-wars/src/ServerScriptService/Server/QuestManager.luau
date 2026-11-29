@@ -27,6 +27,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local Util = require(Shared:WaitForChild("Util"))
 
 local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
 
 local QuestManager = {}
 
@@ -146,7 +147,7 @@ function QuestManager:Init(services)
 end
 
 function QuestManager:Start()
-	Remotes.Event("ClaimQuest").OnServerEvent:Connect(onClaim)
+	RemoteGuard.On("ClaimQuest", onClaim)
 	S.DataManager.ProfileLoaded:Connect(function(player)
 		sync(player)
 	end)
