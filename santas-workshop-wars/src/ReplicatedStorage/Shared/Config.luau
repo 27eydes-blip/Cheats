@@ -344,6 +344,7 @@ Config.Units = {
 	MaxQueue = 15, -- most units you can have waiting to spawn
 	GlobalCap = 150, -- hard limit for the whole server (8 players x ~19 units; see tools/bench_ai.py)
 	PerPlayerHardCap = 30, -- absolute slot cap per player, whatever the upgrades
+	MaxPartsPerUnit = 46, -- budget per unit model (checked by run_sim ai); 150 units <= ~6,900 parts worst case
 	AIStep = 0.1, -- seconds between AI decisions (10 times a second; spatial grid keeps it cheap)
 	AggroRange = 26, -- how far units look for enemies
 	WaypointReach = 5, -- how close counts as "reached" a waypoint
@@ -384,7 +385,7 @@ Config.Units = {
 			DisplayName = "Snowman Brute",
 			Icon = "⛄",
 			Order = 2,
-			Cost = 130,
+			Cost = 150, -- was 130: won every equal-cash fight in the balance sim
 			Slots = 2,
 			SpawnTime = 2.0,
 			Health = 340, -- 170 HP per slot
@@ -415,10 +416,10 @@ Config.Units = {
 			DisplayName = "Gingerbread Archer",
 			Icon = "🍪",
 			Order = 4,
-			Cost = 160,
+			Cost = 140, -- was 160 (balance sim: archers lost almost every fight)
 			Slots = 1,
 			SpawnTime = 1.6,
-			Health = 80,
+			Health = 90, -- was 80; a charging Rider still one-shots it (91.8)
 			Damage = 13,
 			AttackCooldown = 1.2, -- 10.8 DPS at range 22
 			AttackRange = 22,
@@ -432,7 +433,7 @@ Config.Units = {
 			DisplayName = "Ice Witch",
 			Icon = "❄️",
 			Order = 5,
-			Cost = 190,
+			Cost = 165, -- was 190: won no equal-cash fight in the balance sim
 			Slots = 1,
 			SpawnTime = 1.8,
 			Health = 60, -- fragile: dies fast if anything reaches her
@@ -469,7 +470,7 @@ Config.Units = {
 			Cost = 520,
 			Slots = 3,
 			SpawnTime = 3.5,
-			Health = 850, -- 283 HP per slot (best tank)
+			Health = 720, -- 240 HP per slot (still the best tank; was 850 and won every equal-slot fight)
 			Damage = 42,
 			AttackCooldown = 1.8, -- 23 DPS + splash
 			AttackRange = 7,
@@ -488,7 +489,7 @@ Config.Units = {
 		NaughtyElf = { GingerbreadArcher = 1.6, IceWitch = 1.6, NutcrackerSoldier = 0.6 },
 		SnowmanBrute = { NaughtyElf = 1.4, ReindeerRider = 1.5 },
 		NutcrackerSoldier = { NaughtyElf = 1.5, GingerbreadArcher = 1.5 },
-		GingerbreadArcher = { SnowmanBrute = 1.6, Krampus = 1.6, NutcrackerSoldier = 0.7 },
+		GingerbreadArcher = { SnowmanBrute = 1.6, Krampus = 2.0, NutcrackerSoldier = 0.7 },
 		IceWitch = { SnowmanBrute = 1.7, NutcrackerSoldier = 1.7 },
 		ReindeerRider = { GingerbreadArcher = 1.8, IceWitch = 1.8 },
 		Krampus = { NaughtyElf = 1.5, NutcrackerSoldier = 1.6 },

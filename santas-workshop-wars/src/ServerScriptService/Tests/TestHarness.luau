@@ -786,6 +786,27 @@ local function runAll()
 		check(GameMath.TimeToKill("NaughtyElf", "NaughtyElf", 1) > 0 and hp / (GameMath.DPS("NaughtyElf", "SnowmanBrute") * 8) < giant.Lifetime, "8 elves can beat a 2-player giant in time")
 	end)
 
+	test("Balance: plaza events reward without flooding the economy", function()
+		local rain = Config.PlazaEvents.PresentRain
+		local giant = Config.Bosses.FrostGiant
+		-- Mid-game income: every tier 1 + 2 item at Lv1, ~40 ticks per minute.
+		local midLevels = {}
+		for _, item in ipairs(Config.Tycoon.Items) do
+			if item.Tier <= 2 then
+				midLevels[item.Id] = 1
+			end
+		end
+		local perMinute = GameMath.IncomePerTick(midLevels, 0, false) * 60 / Config.Tycoon.TickSeconds
+		check(rain.Count * rain.Cash <= perMinute * 1.5, "a whole Present Rain is worth <= 1.5 min of mid-game income")
+		check(giant.RewardCash <= perMinute, "the giant's cash reward is <= 1 min of mid-game income")
+		check(giant.RewardPoints <= Config.Capture.PointsPerSecond * 30, "the giant's points are worth <= 30 s of holding the plaza")
+		check(Config.FinalMinute.PointsMultiplier <= 2, "the final minute can't more than double points")
+		-- Event cadence leaves room to fight: at most one event per ~1.5 minutes.
+		check(Config.PlazaEvents.MinGap >= 90, "events at least 90 s apart")
+		check(Config.Blizzard.Duration < Config.PlazaEvents.MinGap, "a blizzard ends before the next event")
+		check(giant.Lifetime < Config.PlazaEvents.MinGap, "the giant leaves before the next event")
+	end)
+
 	-- PROGRESSION + FLEX ------------------------------------------------------
 	test("Progression: 25 achievements", function()
 		eq(#Config.Achievements, 25, "25 achievements")

@@ -624,3 +624,39 @@ Every tree was rebuilt in a chunky, classic Roblox style by a new `TreeBuilder` 
   - Every UI button squashes to 88% in 50 ms with a tiny tilt, springs back past 100% with a Back ease, and pulses its outline.
   - Plus a press sound (ButtonDown) as well as click and hover.
   - Your own 3D buy pads squash down and spring back with sparkles when you step on them (local only).
+
+### Part 7: balance and safety
+- **New balance sim** (`tools/run_sim.py balance`, part of `check.sh`): uses the real UnitAI.
+  - Every unit fights every unit twice: at equal Candy Cash (900) and at equal army slots (8). Armies start 36 studs apart, as when two marches collide.
+  - It asserts that every unit wins somewhere, every unit loses somewhere, and no unit beats everything.
+  - It also sends the Frost Giant (4-player HP, 3,400) against a 16-slot army of each type; full armies of most types must be able to beat it.
+- **Balance changes from the sim:**
+
+  | Unit | Change | Why |
+  |---|---|---|
+  | Krampus | HP 850 → **720** | He won every equal-slot fight; at 240 HP/slot he's still the tankiest. |
+  | Archer | damage vs Krampus ×1.6 → **×2.0**, cost 160 → **140**, HP 80 → **90** | Archers lost almost every fight. A charging Rider still one-shots one (91.8 damage). |
+  | Snowman Brute | cost 130 → **150** | It won every equal-cash fight. |
+  | Ice Witch | cost 190 → **165** | |
+
+- **Result:**
+  - Each unit now has wins and losses.
+  - Still dominant in one mode only: Brutes win most equal-cash fights but lose 2–3 equal-slot ones, and Krampus is the reverse (loses to Brutes and Nutcrackers on cash).
+  - Elves win nothing per slot but lots per cash, by design.
+  - Ranged units fight best behind a front line, which a pure one-type fight can't show.
+  - The Frost Giant shreds elf swarms, Witches and Riders, and gets beaten by Brutes, Nutcrackers, Archers and Krampus in 25–40 s (well inside its 75 s).
+- **Event economy test:**
+  - A whole Present Rain is worth ≤ 1.5 minutes of mid-game income, and the giant's cash ≤ 1 minute.
+  - The giant's points are ≤ 30 s of holding the plaza, and the final minute is at most ×2.
+  - Events are ≥ 90 s apart, and a blizzard or giant always ends before the next event.
+- **Remote audit** (`tools/audit_remotes.py`, part of `check.sh`): all 15 RemoteEvents and 1 RemoteFunction must have exactly one RemoteGuard registration (player check, rate limit, pcall) and a `Config.RateLimits` entry. Handlers that take arguments must validate them. No raw `OnServerEvent` / `OnServerInvoke` is allowed anywhere.
+- **Manual re-audit of this pass's new features:**
+  - Callouts, achievements, round awards, final-minute points, boss rewards and Present Rain payouts are all decided on the server.
+  - Present Rain gifts reuse the sleigh-gift touch check: the character must be within 12 studs.
+  - Equipping a unit skin, plot theme or capture effect goes through `EquipCosmetic`, which checks the slot and ownership. Capture effects are read from saved data on the server, never sent by the client.
+  - Known and accepted: firing `TutorialDone` early grants the one-time tutorial XP and the "Elf in Training" achievement (50 XP + 5 Snowflakes, once per account).
+- **Budgets re-checked:**
+  - Map: 8,270 parts / 196 PointLights / 26 emitters, within `Config.Map.Budget`.
+  - Every unit model ≤ `Config.Units.MaxPartsPerUnit` (46), so 150 units ≤ ~6,900 parts worst case.
+  - UnitAI averages ~0.9 ms per 10 Hz tick for 150 units.
+  - The Frost Giant is one extra unit outside `GlobalCap`.

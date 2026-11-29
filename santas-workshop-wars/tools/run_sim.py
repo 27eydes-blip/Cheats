@@ -386,6 +386,7 @@ for _, b in ipairs(builds) do
     if b[1] == "NutcrackerSoldier" or b[1] == "IceWitch" or b[1] == "FrostGiant" then
         assert(parts <= 45, b[1] .. " has " .. parts .. " parts (budget 45)")
     end
+    assert(parts <= Config.Units.MaxPartsPerUnit, b[1] .. " has " .. parts .. " parts (Config.Units.MaxPartsPerUnit)")
     if b[1] == "NutcrackerSoldier" then
         for _, name in ipairs({ "LegL", "LegR", "ArmL", "ArmR", "Jaw" }) do
             assert(joints[name], "Nutcracker is missing joint " .. name)
@@ -611,6 +612,145 @@ def bundle(entry: str, server_modules, prelude: str = ""):
     return "\n".join(parts)
 
 
+BALANCE_ENTRY = r'''
+-- Balance sim on the REAL UnitAI: every unit vs every unit at equal Candy
+-- Cash and at equal army slots, plus the Frost Giant against a full army of
+-- each type. Simple straight-line movement (like the AI benchmark).
+local Config = Config_
+local GameMath = req({ Name = "GameMath" })
+local UnitAI = req({ Name = "UnitAI" })
+UnitAI.SetPlaza(Vector3.new(0, 3, 0), Config.Map.PlazaRadius)
+local DT = Config.Units.AIStep
+
+local function newManager()
+    local m = { Units = {}, Kills = 0 }
+    function m:QueueEffect() end
+    function m:Damage(target, amount, attacker)
+        if not target.Alive then return end
+        target.HP -= amount
+        if target.DamageBy and attacker then target.DamageBy[attacker.OwnerId] = (target.DamageBy[attacker.OwnerId] or 0) + amount end
+        if target.HP <= 0 then target.Alive = false; self.Kills += 1 end
+    end
+    function m:Kill(unit) unit.Alive = false end
+    return m
+end
+local nextId = 0
+local function add(m, team, typeId, stats, pos, hp)
+    nextId += 1
+    local root = Instance.new("Part")
+    root.CFrame = CFrame.new(pos)
+    local unit
+    unit = {
+        Id = nextId, Model = Instance.new("Model"), Root = root, OwnerId = team, Color = Color3.new(1, 1, 1),
+        Type = typeId, Stats = stats, HP = hp or stats.Health, MaxHP = hp or stats.Health, Alive = true, Pos = pos,
+        Waypoints = {}, WaypointIndex = 1, Jitter = Vector3.zero, NextAttack = 0, Charged = true, InPlaza = true, Fighting = false,
+        Humanoid = { MoveTo = function(_, point) unit.Goal = point end },
+    }
+    unit.Model.Parent = workspace
+    table.insert(m.Units, unit)
+    return unit
+end
+local function physics(m)
+    for _, u in ipairs(m.Units) do
+        if u.Alive and u.Goal then
+            local pos = u.Root.Position
+            local flat = Vector3.new(u.Goal.X - pos.X, 0, u.Goal.Z - pos.Z)
+            if flat.Magnitude > 0.05 then
+                local nextPos = pos + flat.Unit * math.min(flat.Magnitude, (u.Speed or u.Stats.WalkSpeed) * DT)
+                u.Root.CFrame = CFrame.new(nextPos)
+            end
+        end
+    end
+end
+local function hpLeft(m, team)
+    local hp = 0
+    for _, u in ipairs(m.Units) do if u.Alive and u.OwnerId == team then hp += u.HP end end
+    return hp
+end
+local function alive(m, team)
+    local n = 0
+    for _, u in ipairs(m.Units) do if u.Alive and u.OwnerId == team then n += 1 end end
+    return n
+end
+local function fight(a, countA, b, countB, seconds)
+    local m = newManager()
+    -- Armies meet from 36 studs apart (as when two marches collide on the paths).
+    for i = 1, countA do add(m, 1, a, Config.Units.Types[a], Vector3.new(-18 - (i % 4) * 1.5, 3, (i // 4) * 2 - 4)) end
+    for i = 1, countB do add(m, 2, b, Config.Units.Types[b], Vector3.new(18 + (i % 4) * 1.5, 3, (i // 4) * 2 - 4)) end
+    local t = 0
+    while t < seconds and alive(m, 1) > 0 and alive(m, 2) > 0 do
+        physics(m)
+        UnitAI.Step(m, t)
+        t += DT
+    end
+    local fa, fb = hpLeft(m, 1) / (countA * Config.Units.Types[a].Health), hpLeft(m, 2) / (countB * Config.Units.Types[b].Health)
+    return fa - fb -- > 0: A won
+end
+
+local ids = {}
+for _, entry in ipairs(Config.GetUnitList()) do table.insert(ids, entry.Id) end
+local short = { NaughtyElf = "Elf", SnowmanBrute = "Brute", NutcrackerSoldier = "Nutcr", GingerbreadArcher = "Archer", IceWitch = "Witch", ReindeerRider = "Rider", Krampus = "Krmps" }
+local BUDGET, SLOTS = 900, 8
+local wins = {}
+for _, id in ipairs(ids) do wins[id] = { Cash = 0, Slots = 0, CashLoss = 0, SlotsLoss = 0 } end
+local function report(mode, countFor)
+    local header = string.format("%-7s", "")
+    for _, b in ipairs(ids) do header ..= string.format("%7s", short[b]) end
+    print("[sim balance] " .. mode .. " (row beats column when > 0):")
+    print("[sim balance]   " .. header)
+    for _, a in ipairs(ids) do
+        local line = string.format("%-7s", short[a])
+        for _, b in ipairs(ids) do
+            if a == b then
+                line ..= string.format("%7s", "-")
+            else
+                local score = fight(a, countFor(a), b, countFor(b), 60)
+                line ..= string.format("%7.2f", score)
+                if score > 0.05 then wins[a][mode] += 1 elseif score < -0.05 then wins[a][mode .. "Loss"] += 1 end
+            end
+        end
+        print("[sim balance]   " .. line)
+    end
+end
+report("Cash", function(id) return math.max(1, math.floor(BUDGET / Config.Units.Types[id].Cost)) end)
+report("Slots", function(id) return math.max(1, math.floor(SLOTS / (Config.Units.Types[id].Slots or 1))) end)
+for _, id in ipairs(ids) do
+    local w = wins[id]
+    print(string.format("[sim balance] %-18s equal cash: %d wins %d losses   equal slots: %d wins %d losses", id, w.Cash, w.CashLoss, w.Slots, w.SlotsLoss))
+    -- Nobody is always best, nobody is useless.
+    assert(w.Cash + w.Slots >= 1, id .. " never wins a fair matchup")
+    assert(w.CashLoss + w.SlotsLoss >= 1, id .. " never loses a fair matchup")
+    assert(w.Cash < #ids - 1 or w.Slots < #ids - 1, id .. " beats everything")
+end
+
+-- Frost Giant vs a 16-slot army of each type (4-player server HP).
+local giant = Config.Bosses.FrostGiant
+local giantHP = GameMath.BossHealth("FrostGiant", 4)
+local beaten = 0
+for _, id in ipairs(ids) do
+    local m = newManager()
+    local boss = add(m, giant.OwnerId, "FrostGiant", giant, Vector3.new(0, 3, 0), giantHP)
+    boss.DamageBy = {}
+    local count = math.floor(16 / (Config.Units.Types[id].Slots or 1))
+    for i = 1, count do
+        local angle = i / count * math.pi * 2
+        add(m, 1, id, Config.Units.Types[id], Vector3.new(math.cos(angle) * 18, 3, math.sin(angle) * 18))
+    end
+    local t = 0
+    while t < giant.Lifetime and boss.Alive and alive(m, 1) > 0 do
+        physics(m)
+        UnitAI.Step(m, t)
+        t += DT
+    end
+    if not boss.Alive then beaten += 1 end
+    print(string.format("[sim balance] Frost Giant (%d HP) vs %2d %-18s -> %s after %4.1fs, army lost %d/%d",
+        giantHP, count, id, boss.Alive and "giant survives" or "GIANT BEATEN", t, count - alive(m, 1), count))
+end
+assert(beaten >= 3, "the giant should be beatable by a full army of most unit types (beaten by " .. beaten .. ")")
+assert(beaten <= #ids, "ok")
+print("[sim balance] OK: no unit wins every fair matchup, every unit wins somewhere, and full armies can beat the Frost Giant")
+'''
+
 # A controllable clock for the tycoon sim (os is read-only in luau, so the
 # modules in the bundle see this local `os` instead).
 FAKE_CLOCK = r'''
@@ -736,6 +876,8 @@ def main() -> int:
         code = bundle(AI_ENTRY, ["UnitAI", "UnitFactory"])
     elif mode == "export":
         code = bundle(EXPORT_ENTRY, ["TreeBuilder", "MapBuilder", "ItemBuilder"])
+    elif mode == "balance":
+        code = bundle(BALANCE_ENTRY, ["UnitAI"])
     elif mode == "tycoon":
         code = bundle(TYCOON_ENTRY, ["TreeBuilder", "MapBuilder", "ItemBuilder", "RateLimiter", "RemoteGuard", "TycoonManager"], FAKE_CLOCK)
     elif mode == "units":
@@ -747,7 +889,7 @@ def main() -> int:
     elif mode == "solo":
         code = bundle(SOLO_ENTRY, ["UnitAI"])
     else:
-        print("usage: run_sim.py map|ai|solo|export|trees|items|units|tycoon [luau]")
+        print("usage: run_sim.py map|ai|solo|balance|tycoon|export|trees|items|units [luau]")
         return 2
     with tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf-8") as f:
         f.write(code)
