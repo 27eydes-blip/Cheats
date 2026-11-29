@@ -22,11 +22,11 @@ local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Theme = require(Shared:WaitForChild("Theme"))
-local Util = require(Shared:WaitForChild("Util"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Theme = require(Shared:WaitForChild("Theme", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
 
 local UIController = {}
 
@@ -102,7 +102,7 @@ function UIController:CreateScaledGui(name: string, displayOrder: number): (Scre
 		IgnoreGuiInset = true,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = displayOrder,
-		Parent = player:WaitForChild("PlayerGui"),
+		Parent = player:WaitForChild("PlayerGui", 20),
 	})
 	-- Keep clear of phone notches / rounded corners (top bar handled by belowTopbar).
 	pcall(function()

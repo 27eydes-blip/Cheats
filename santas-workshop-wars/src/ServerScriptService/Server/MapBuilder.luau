@@ -28,8 +28,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
 
 local MapBuilder = {}
 MapBuilder.Map = nil :: Folder?
@@ -1209,24 +1209,8 @@ local function buildItems(plot: Model, plotCF: CFrame, L)
 	end
 end
 
-local function buildPlot(plotsFolder: Folder, index: number, count: number)
-	local plotCF = plotCFrame(index, count)
-	local function L(x: number, y: number, z: number): CFrame
-		return plotCF * CFrame.new(x, y, z)
-	end
-
-	local plot = model(plotsFolder, "Plot" .. index)
-	plot:SetAttribute("Index", index)
-
-	local base = part(plot, Vector3.new(MAP.PlotSize, 1, MAP.PlotSize), L(0, -0.4, 0), Color3.fromRGB(232, 240, 255), Enum.Material.Snow, SOLID)
-	base.Name = "Base"
-	plot.PrimaryPart = base
-
-	local spawnPart = part(plot, Vector3.new(4, 1, 4), L(0, 0.6, 0), C.Gold, Enum.Material.SmoothPlastic, DECOR)
-	spawnPart.Name = "PlayerSpawn"
-	spawnPart.Transparency = 1
-
-	-- Sign above the workshop with the owner's name.
+-- Sign above the workshop with the owner's name.
+local function buildSign(plot: Model, L: (number, number, number) -> CFrame)
 	local sign = part(plot, Vector3.new(1, 1, 1), L(0, 27, 34), C.Gold, Enum.Material.SmoothPlastic, DECOR)
 	sign.Name = "Sign"
 	sign.Transparency = 1
@@ -1246,6 +1230,27 @@ local function buildPlot(plotsFolder: Folder, index: number, count: number)
 	title.TextColor3 = C.White
 	title.TextStrokeTransparency = 0
 	title.Parent = signGui
+
+end
+
+local function buildPlot(plotsFolder: Folder, index: number, count: number)
+	local plotCF = plotCFrame(index, count)
+	local function L(x: number, y: number, z: number): CFrame
+		return plotCF * CFrame.new(x, y, z)
+	end
+
+	local plot = model(plotsFolder, "Plot" .. index)
+	plot:SetAttribute("Index", index)
+
+	local base = part(plot, Vector3.new(MAP.PlotSize, 1, MAP.PlotSize), L(0, -0.4, 0), Color3.fromRGB(232, 240, 255), Enum.Material.Snow, SOLID)
+	base.Name = "Base"
+	plot.PrimaryPart = base
+
+	local spawnPart = part(plot, Vector3.new(4, 1, 4), L(0, 0.6, 0), C.Gold, Enum.Material.SmoothPlastic, DECOR)
+	spawnPart.Name = "PlayerSpawn"
+	spawnPart.Transparency = 1
+
+	buildSign(plot, L)
 
 	buildWorkshop(plot, L)
 	buildFence(plot, L)
@@ -1407,7 +1412,7 @@ function MapBuilder:Validate(map: Instance)
 	local required = { "FrozenStarPlaza", "CenterTree", "Plots" }
 	for _, name in ipairs(required) do
 		if not map:FindFirstChild(name) then
-			warn("[MapBuilder] Hand-built Map is missing '" .. name .. "'. See README.")
+			warn("[SWW] MapBuilder (Server/MapBuilder.luau): Hand-built Map is missing '" .. name .. "'. See README.")
 		end
 	end
 	local plots = map:FindFirstChild("Plots")
@@ -1415,7 +1420,119 @@ function MapBuilder:Validate(map: Instance)
 		for _, plot in ipairs(plots:GetChildren()) do
 			for _, child in ipairs({ "Base", "PlayerSpawn", "Gate", "Sign", "Collector", "Barracks", "Buttons", "Items" }) do
 				if not plot:FindFirstChild(child, true) then
-					warn(string.format("[MapBuilder] %s is missing '%s'.", plot.Name, child))
+					warn(string.format("[SWW] MapBuilder: %s is missing '%s'.", plot.Name, child))
+				end
+			end
+		end
+	end
+end
+
+-- A hand-built Map that is missing pieces gets simple generated ones, so
+-- the game always starts. Every generated piece is logged with [SWW].
+function MapBuilder:FillMissing(map: Instance)
+	local function note(what: string)
+		warn("[SWW] SWW (Server/MapBuilder.luau): MapBuilder: hand-built Map has no " .. what .. "; generated a simple one.")
+	end
+	if not map:FindFirstChild("FrozenStarPlaza") then
+		note("FrozenStarPlaza")
+		buildPlaza(map :: Folder)
+	end
+	if not map:FindFirstChild("CenterTree") then
+		note("CenterTree")
+		buildCenterTree(map :: Folder)
+	end
+
+	local plotsFolder = map:FindFirstChild("Plots")
+	local hasPlot = false
+	if plotsFolder then
+		for _, child in ipairs(plotsFolder:GetChildren()) do
+			if child:IsA("Model") then
+				hasPlot = true
+			end
+		end
+	end
+	local count = math.clamp(MAP.PlotCount, 4, 8)
+	if not plotsFolder or not hasPlot then
+		note("Plots")
+		if not plotsFolder then
+			plotsFolder = Instance.new("Folder")
+			plotsFolder.Name = "Plots"
+			plotsFolder.Parent = map
+		end
+		for i = 1, count do
+			plotFrames[i] = plotCFrame(i, count)
+			buildPlot(plotsFolder :: Folder, i, count)
+		end
+		return
+	end
+
+	-- Fill in missing pieces of each hand-built plot.
+	for _, plot in ipairs((plotsFolder :: Instance):GetChildren()) do
+		if plot:IsA("Model") then
+			local pivot = plot:GetPivot().Position
+			local flat = Vector3.new(pivot.X, GROUND_Y, pivot.Z)
+			local plotCF = CFrame.lookAt(flat, Vector3.new(0, GROUND_Y, 0))
+			if flat.Magnitude < 1 then
+				plotCF = CFrame.new(flat)
+			end
+			local function L(x: number, y: number, z: number): CFrame
+				return plotCF * CFrame.new(x, y, z)
+			end
+			local label = plot.Name .. "."
+			if not plot:FindFirstChild("Base", true) then
+				note(label .. "Base")
+				local base = part(plot, Vector3.new(MAP.PlotSize, 1, MAP.PlotSize), L(0, -0.4, 0), C.Snow, Enum.Material.Snow, SOLID)
+				base.Name = "Base"
+			end
+			if not plot:FindFirstChild("PlayerSpawn", true) then
+				note(label .. "PlayerSpawn")
+				local spawnPart = part(plot, Vector3.new(4, 1, 4), L(0, 0.6, 0), C.Gold, Enum.Material.SmoothPlastic, DECOR)
+				spawnPart.Name = "PlayerSpawn"
+				spawnPart.Transparency = 1
+			end
+			if not plot:FindFirstChild("UnitSpawn", true) then
+				note(label .. "Gate/UnitSpawn")
+				buildGate(plot, L)
+			end
+			if not plot:FindFirstChild("Sign", true) then
+				note(label .. "Sign")
+				buildSign(plot, L)
+			end
+			if not plot:FindFirstChild("Collector", true) then
+				note(label .. "Collector")
+				buildCollector(plot, L)
+			end
+			if not plot:FindFirstChild("BarracksDoor", true) then
+				note(label .. "Barracks")
+				buildBarracks(plot, L)
+			end
+			local buttons = plot:FindFirstChild("Buttons")
+			if not buttons then
+				buttons = Instance.new("Folder")
+				buttons.Name = "Buttons"
+				buttons.Parent = plot
+			end
+			local items = plot:FindFirstChild("Items")
+			if not items then
+				items = Instance.new("Folder")
+				items.Name = "Items"
+				items.Parent = plot
+			end
+			for index, item in ipairs(Config.Tycoon.Items) do
+				if not buttons:FindFirstChild("Button_" .. item.Id) then
+					note(label .. "Buttons.Button_" .. item.Id)
+					buildButton(buttons :: Folder, item, index, L)
+				end
+				if not items:FindFirstChild(item.Id) then
+					note(label .. "Items." .. item.Id)
+					local m = model(items, item.Id)
+					local builder = ItemBuilders[item.Id]
+					if builder then
+						builder(m, L)
+					else
+						part(m, Vector3.new(6, 6, 6), L(0, 3, 20), C.Red, Enum.Material.SmoothPlastic, SOLID)
+					end
+					m:SetAttribute("ItemId", item.Id)
 				end
 			end
 		end
@@ -1425,8 +1542,11 @@ end
 function MapBuilder:Build(): Folder
 	local existing = Workspace:FindFirstChild("Map")
 	if existing then
-		print("[MapBuilder] Using the hand-built Map in Workspace.")
-		self:Validate(existing)
+		print("[SWW] SWW: MapBuilder: using the hand-built Map in Workspace.")
+		local ok, err = pcall(self.FillMissing, self, existing)
+		if not ok then
+			warn("[SWW] SWW (Server/MapBuilder.luau): MapBuilder (Server/MapBuilder.luau): filling in missing map pieces failed: " .. tostring(err))
+		end
 		self.Map = existing
 		return existing
 	end

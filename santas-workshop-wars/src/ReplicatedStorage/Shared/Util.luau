@@ -5,7 +5,7 @@
 	Small helpers shared by server and client.
 ]]
 
-local Config = require(script.Parent:WaitForChild("Config"))
+local Config = require(script.Parent:WaitForChild("Config", 20))
 
 local Util = {}
 

@@ -20,12 +20,12 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Util = require(Shared:WaitForChild("Util"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
 
-local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
-local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
+local RateLimiter = require(script.Parent:WaitForChild("RateLimiter", 20))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard", 20))
 
 local MonetizationManager = {}
 

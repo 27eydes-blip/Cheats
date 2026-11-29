@@ -18,11 +18,11 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
 
-local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
+local RateLimiter = require(script.Parent:WaitForChild("RateLimiter", 20))
 
 local RemoteGuard = {}
 
@@ -36,7 +36,7 @@ end
 local function strike(player: Player, name: string)
 	strikes[player] = (strikes[player] or 0) + 1
 	if strikes[player] == SPAM_WARN_AT then
-		warn(string.format("[RemoteGuard] %s (%d) is spamming remotes (last: %s).", player.Name, player.UserId, name))
+		warn(string.format("[SWW] RemoteGuard (Server/RemoteGuard.luau): %s (%d) is spamming remotes (last: %s).", player.Name, player.UserId, name))
 	end
 end
 
@@ -54,7 +54,7 @@ function RemoteGuard.On(name: string, handler: (Player, ...any) -> ())
 		end
 		local ok, err = pcall(handler, player, ...)
 		if not ok then
-			warn("[RemoteGuard] " .. name .. " handler error: " .. tostring(err))
+			warn("[SWW] RemoteGuard (Server/RemoteGuard.luau): " .. name .. " handler error: " .. tostring(err))
 		end
 	end)
 end
@@ -72,7 +72,7 @@ function RemoteGuard.OnInvoke(name: string, handler: (Player, ...any) -> any)
 		end
 		local ok, result = pcall(handler, player, ...)
 		if not ok then
-			warn("[RemoteGuard] " .. name .. " invoke error: " .. tostring(result))
+			warn("[SWW] RemoteGuard (Server/RemoteGuard.luau): " .. name .. " invoke error: " .. tostring(result))
 			return nil
 		end
 		return result

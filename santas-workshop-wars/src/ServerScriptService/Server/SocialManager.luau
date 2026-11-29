@@ -18,13 +18,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Util = require(Shared:WaitForChild("Util"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
 
-local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
-local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
+local RateLimiter = require(script.Parent:WaitForChild("RateLimiter", 20))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard", 20))
 
 local SocialManager = {}
 
@@ -248,7 +248,7 @@ function SocialManager:Start()
 		while true do
 			local ok, err = pcall(refreshBoard)
 			if not ok then
-				warn("[SocialManager] " .. tostring(err))
+				warn("[SWW] SocialManager (Server/SocialManager.luau): " .. tostring(err))
 			end
 			task.wait(Config.Social.GlobalBoardRefresh)
 		end

@@ -6,7 +6,11 @@
 	Modules receive one shared table (`Client`) so they can call each other.
 ]]
 
-local ClientFolder = script.Parent:WaitForChild("Client")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared", 30)
+local Safe = require(Shared:WaitForChild("Safe", 30))
+
+local ClientFolder = script.Parent:WaitForChild("Client", 20)
 
 local ORDER = {
 	"GraphicsSettings", -- first: everyone reads the quality preset
@@ -25,7 +29,8 @@ local ORDER = {
 
 local Client = {}
 for _, name in ipairs(ORDER) do
-	Client[name] = require(ClientFolder:WaitForChild(name))
+	-- A missing or broken module becomes a do-nothing stand-in (logged).
+	Client[name] = Safe.Require(ClientFolder, name, name) or Safe.NullModule(name)
 end
 
 for _, name in ipairs(ORDER) do
@@ -33,7 +38,7 @@ for _, name in ipairs(ORDER) do
 	if module.Init then
 		local ok, err = pcall(module.Init, module, Client)
 		if not ok then
-			warn("[ClientMain] " .. name .. ".Init failed: " .. tostring(err))
+			Safe.Log(name, "Client/" .. name .. ".luau", "Init failed: " .. tostring(err))
 		end
 	end
 end
@@ -43,7 +48,7 @@ for _, name in ipairs(ORDER) do
 	if module.Start then
 		local ok, err = pcall(module.Start, module)
 		if not ok then
-			warn("[ClientMain] " .. name .. ".Start failed: " .. tostring(err))
+			Safe.Log(name, "Client/" .. name .. ".luau", "Start failed: " .. tostring(err))
 		end
 	end
 end

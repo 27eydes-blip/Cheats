@@ -14,10 +14,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Util = require(Shared:WaitForChild("Util"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Safe = require(Shared:WaitForChild("Safe", 20))
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
 
 local WorldEvents = {}
 
@@ -214,29 +215,26 @@ function WorldEvents:Init(services)
 end
 
 function WorldEvents:Start()
-	task.spawn(function()
-		while true do
-			task.wait(1)
-			if S.RoundManager:IsPlaying() then
-				elapsed += 1
-				local sleigh = Config.Sleigh
-				if elapsed >= sleigh.FirstFlight and (elapsed - sleigh.FirstFlight) % sleigh.Interval == 0 then
-					self:SleighFlyover()
-				end
-				if not blizzardActive and elapsed >= blizzardAt then
-					blizzardActive = true
-					blizzardAt = math.huge
-					S.AtmosphereManager:SetBlizzard(true)
-					S.NotifyAll("BLIZZARD!", "❄ A howling blizzard rolls in! Units march slower! ❄", "event")
-					local token = roundToken
-					task.delay(Config.Blizzard.Duration, function()
-						if token == roundToken and blizzardActive then
-							blizzardActive = false
-							S.AtmosphereManager:SetBlizzard(false)
-							S.NotifyAll("The storm passes", "The skies clear over the workshops. ✨", "info")
-						end
-					end)
-				end
+	Safe.Loop("WorldEvents", "Server/WorldEvents.luau", 1, function()
+		if S.RoundManager:IsPlaying() then
+			elapsed += 1
+			local sleigh = Config.Sleigh
+			if elapsed >= sleigh.FirstFlight and (elapsed - sleigh.FirstFlight) % sleigh.Interval == 0 then
+				self:SleighFlyover()
+			end
+			if not blizzardActive and elapsed >= blizzardAt then
+				blizzardActive = true
+				blizzardAt = math.huge
+				S.AtmosphereManager:SetBlizzard(true)
+				S.NotifyAll("BLIZZARD!", "❄ A howling blizzard rolls in! Units march slower! ❄", "event")
+				local token = roundToken
+				task.delay(Config.Blizzard.Duration, function()
+					if token == roundToken and blizzardActive then
+						blizzardActive = false
+						S.AtmosphereManager:SetBlizzard(false)
+						S.NotifyAll("The storm passes", "The skies clear over the workshops. ✨", "info")
+					end
+				end)
 			end
 		end
 	end)

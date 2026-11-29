@@ -15,16 +15,29 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Config = require(Shared:WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Config = require(Shared:WaitForChild("Config", 20))
 
 -- Create every RemoteEvent before any client asks for one.
 Remotes.Setup()
 
-local ServerFolder = script.Parent:WaitForChild("Server")
+local Safe = require(Shared:WaitForChild("Safe", 20))
+
+local ServerFolder = script.Parent:WaitForChild("Server", 20)
+if not ServerFolder then
+	warn("[SWW] SWW (ServerScriptService/Main.server.luau): Main (ServerScriptService/Main.server.luau): the 'Server' folder is missing. See README step D.")
+end
+
+-- Loads a system. If it is missing or throws while loading, the game still
+-- starts with a do-nothing stand-in and a clear [SWW] message.
 local function load(name: string)
-	return require(ServerFolder:WaitForChild(name))
+	local module = Safe.Require(ServerFolder, name, name)
+	if module == nil then
+		Safe.Log(name, "Server/" .. name .. ".luau", "could not be loaded; this system is disabled")
+		return Safe.NullModule(name)
+	end
+	return module
 end
 
 local S = {}
@@ -97,7 +110,7 @@ for _, name in ipairs(INIT_ORDER) do
 	if module.Init then
 		local ok, err = pcall(module.Init, module, S)
 		if not ok then
-			warn("[Main] " .. name .. ".Init failed: " .. tostring(err))
+			Safe.Log(name, "Server/" .. name .. ".luau", "Init failed: " .. tostring(err))
 		end
 	end
 end
@@ -107,7 +120,7 @@ for _, name in ipairs(INIT_ORDER) do
 	if module.Start then
 		local ok, err = pcall(module.Start, module)
 		if not ok then
-			warn("[Main] " .. name .. ".Start failed: " .. tostring(err))
+			Safe.Log(name, "Server/" .. name .. ".luau", "Start failed: " .. tostring(err))
 		end
 	end
 end
@@ -141,7 +154,7 @@ local function onPlayerAdded(player: Player)
 		if module.PlayerAdded then
 			local ok, err = pcall(module.PlayerAdded, module, player)
 			if not ok then
-				warn("[Main] " .. name .. ".PlayerAdded failed: " .. tostring(err))
+				Safe.Log(name, "Server/" .. name .. ".luau", "PlayerAdded failed: " .. tostring(err))
 			end
 		end
 	end
@@ -153,7 +166,7 @@ local function onPlayerRemoving(player: Player)
 		if module.PlayerRemoving then
 			local ok, err = pcall(module.PlayerRemoving, module, player)
 			if not ok then
-				warn("[Main] " .. name .. ".PlayerRemoving failed: " .. tostring(err))
+				Safe.Log(name, "Server/" .. name .. ".luau", "PlayerRemoving failed: " .. tostring(err))
 			end
 		end
 	end
@@ -165,7 +178,7 @@ for _, player in ipairs(Players:GetPlayers()) do
 	task.spawn(onPlayerAdded, player)
 end
 
-print("🎄 [Main] " .. Config.GameName .. " server ready. Ho Ho Ho!")
+print("🎄 [SWW] " .. Config.GameName .. " server ready. Ho Ho Ho!")
 
 -- Logic tests (Studio only): ServerScriptService > Tests > TestHarness.
 if game:GetService("RunService"):IsStudio() and Config.RunTestsInStudio then
@@ -177,7 +190,7 @@ if game:GetService("RunService"):IsStudio() and Config.RunTestsInStudio then
 				require(harness).Run()
 			end)
 			if not ok then
-				warn("[Main] TestHarness crashed: " .. tostring(err))
+				Safe.Log("TestHarness", "Tests/TestHarness.luau", "crashed: " .. tostring(err))
 			end
 		end)
 	end

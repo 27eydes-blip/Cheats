@@ -15,10 +15,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Theme = require(Shared:WaitForChild("Theme"))
-local Util = require(Shared:WaitForChild("Util"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Theme = require(Shared:WaitForChild("Theme", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
 
 local ResultsUI = {}
 

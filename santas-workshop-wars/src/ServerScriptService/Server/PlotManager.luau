@@ -15,9 +15,9 @@ local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
 
 local PlotManager = {}
 
@@ -104,7 +104,7 @@ local function computeRoute(plot)
 		end
 		points = thinned
 	else
-		warn("[PlotManager] Pathfinding failed for Plot" .. plot.Index .. ", using a straight route.")
+		warn("[SWW] PlotManager (Server/PlotManager.luau): Pathfinding failed for Plot" .. plot.Index .. ", using a straight route.")
 		points = straightRoute(start, goal)
 	end
 	plot.Waypoints = points
@@ -241,7 +241,7 @@ function PlotManager:Init(services)
 	local map = S.MapBuilder.Map
 	local folder = map:FindFirstChild("Plots") or map:WaitForChild("Plots", 10)
 	if not folder then
-		warn("[PlotManager] Map has no 'Plots' folder. No tycoons will work. See README.")
+		warn("[SWW] PlotManager (Server/PlotManager.luau): Map has no 'Plots' folder. No tycoons will work. See README.")
 		return
 	end
 	local models = folder:GetChildren()
@@ -255,7 +255,7 @@ function PlotManager:Init(services)
 			table.insert(plots, buildPlotData(plotModel, #plots + 1))
 		end
 	end
-	print("[PlotManager] " .. #plots .. " plots ready.")
+	print("[SWW] PlotManager: " .. #plots .. " plots ready.")
 end
 
 function PlotManager:Start()

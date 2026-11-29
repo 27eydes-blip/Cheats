@@ -18,10 +18,10 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Theme = require(Shared:WaitForChild("Theme"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Theme = require(Shared:WaitForChild("Theme", 20))
 
 local CameraFX = {}
 
@@ -237,7 +237,7 @@ function CameraFX:Init(client)
 	gui.IgnoreGuiInset = true
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 30
-	gui.Parent = player:WaitForChild("PlayerGui")
+	gui.Parent = player:WaitForChild("PlayerGui", 20)
 	letterboxTop = Theme.Make("Frame", {
 		Size = UDim2.fromScale(1, 0),
 		BackgroundColor3 = Color3.new(0, 0, 0),

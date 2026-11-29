@@ -8,7 +8,7 @@
 	checks them with assertions.
 ]]
 
-local Config = require(script.Parent:WaitForChild("Config"))
+local Config = require(script.Parent:WaitForChild("Config", 20))
 
 local GameMath = {}
 

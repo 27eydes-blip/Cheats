@@ -15,11 +15,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Util = require(Shared:WaitForChild("Util"))
-local GameMath = require(Shared:WaitForChild("GameMath"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
+local GameMath = require(Shared:WaitForChild("GameMath", 20))
 
 local CaptureZone = {}
 
@@ -153,7 +153,7 @@ function CaptureZone:Init(services)
 		center = Vector3.new(plaza.Position.X, Config.Map.GroundY, plaza.Position.Z)
 		radius = plaza:GetAttribute("Radius") or math.max(plaza.Size.Y, plaza.Size.Z) / 2
 	else
-		warn("[CaptureZone] Map.FrozenStarPlaza not found; using the map center.")
+		warn("[SWW] CaptureZone (Server/CaptureZone.luau): Map.FrozenStarPlaza not found; using the map center.")
 	end
 
 	local tree = map:FindFirstChild("CenterTree")
@@ -192,7 +192,7 @@ function CaptureZone:Start()
 			if S.RoundManager:IsPlaying() then
 				local ok, err = pcall(self.Tick, self)
 				if not ok then
-					warn("[CaptureZone] " .. tostring(err))
+					warn("[SWW] CaptureZone (Server/CaptureZone.luau): " .. tostring(err))
 				end
 			else
 				self:Broadcast()

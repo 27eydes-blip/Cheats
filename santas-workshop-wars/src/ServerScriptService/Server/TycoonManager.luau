@@ -17,14 +17,15 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Util = require(Shared:WaitForChild("Util"))
-local GameMath = require(Shared:WaitForChild("GameMath"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Safe = require(Shared:WaitForChild("Safe", 20))
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
+local GameMath = require(Shared:WaitForChild("GameMath", 20))
 
-local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
-local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
+local RateLimiter = require(script.Parent:WaitForChild("RateLimiter", 20))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard", 20))
 
 local TycoonManager = {}
 
@@ -591,14 +592,12 @@ function TycoonManager:Start()
 	RemoteGuard.On("BuyUpgrade", onBuyUpgrade)
 	RemoteGuard.On("Rebirth", onRebirth)
 
-	task.spawn(function()
-		local last = os.clock()
-		while true do
-			task.wait(0.25)
-			local now = os.clock()
-			productionStep(now - last)
-			last = now
-		end
+	local last = os.clock()
+	Safe.Loop("TycoonManager.Production", "Server/TycoonManager.luau", 0.25, function()
+		local now = os.clock()
+		local dt = now - last
+		last = now
+		productionStep(dt)
 	end)
 
 	-- Upgrade Station prompts open the Upgrades menu on the client.

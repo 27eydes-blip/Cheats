@@ -16,11 +16,11 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local GameMath = require(Shared:WaitForChild("GameMath"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Util = require(Shared:WaitForChild("Util"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
+local GameMath = require(Shared:WaitForChild("GameMath", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
 
 local TestHarness = {}
 

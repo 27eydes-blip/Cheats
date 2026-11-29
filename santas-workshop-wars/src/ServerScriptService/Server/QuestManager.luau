@@ -20,13 +20,14 @@
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local GameMath = require(Shared:WaitForChild("GameMath"))
-local Util = require(Shared:WaitForChild("Util"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Safe = require(Shared:WaitForChild("Safe", 20))
+local Config = require(Shared:WaitForChild("Config", 20))
+local GameMath = require(Shared:WaitForChild("GameMath", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
 
-local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
-local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
+local RateLimiter = require(script.Parent:WaitForChild("RateLimiter", 20))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard", 20))
 
 local QuestManager = {}
 
@@ -152,27 +153,21 @@ function QuestManager:Start()
 		sync(player)
 	end)
 	-- Push progress at most twice a second (progress can change many times per tick).
-	task.spawn(function()
-		while true do
-			task.wait(0.5)
-			for player in pairs(dirty) do
-				if player.Parent then
-					sync(player)
-				else
-					dirty[player] = nil
-				end
+	Safe.Loop("QuestManager", "Server/QuestManager.luau", 0.5, function()
+		for player in pairs(dirty) do
+			if player.Parent then
+				sync(player)
+			else
+				dirty[player] = nil
 			end
 		end
 	end)
 	-- Roll over to new quests at midnight UTC for players who stay online.
-	task.spawn(function()
-		while true do
-			task.wait(60)
-			for _, player in ipairs(game:GetService("Players"):GetPlayers()) do
-				local data = S.DataManager:Get(player)
-				if data and data.Quests.Day ~= GameMath.DayNumber(os.time()) then
-					sync(player)
-				end
+	Safe.Loop("QuestManager", "Server/QuestManager.luau", 60, function()
+		for _, player in ipairs(game:GetService("Players"):GetPlayers()) do
+			local data = S.DataManager:Get(player)
+			if data and data.Quests.Day ~= GameMath.DayNumber(os.time()) then
+				sync(player)
 			end
 		end
 	end)

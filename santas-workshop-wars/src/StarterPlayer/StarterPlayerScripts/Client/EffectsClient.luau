@@ -18,10 +18,10 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Util = require(Shared:WaitForChild("Util"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
 
 local EffectsClient = {}
 
@@ -784,7 +784,7 @@ function EffectsClient:Start()
 			task.wait(1.3)
 			local ok, err = pcall(conveyorStep)
 			if not ok then
-				warn("[EffectsClient] " .. tostring(err))
+				warn("[SWW] EffectsClient (Client/EffectsClient.luau): " .. tostring(err))
 			end
 		end
 	end)

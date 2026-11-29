@@ -15,15 +15,16 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Util = require(Shared:WaitForChild("Util"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Safe = require(Shared:WaitForChild("Safe", 20))
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
 
-local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
-local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
-local UnitFactory = require(script.Parent:WaitForChild("UnitFactory"))
-local UnitAI = require(script.Parent:WaitForChild("UnitAI"))
+local RateLimiter = require(script.Parent:WaitForChild("RateLimiter", 20))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard", 20))
+local UnitFactory = require(script.Parent:WaitForChild("UnitFactory", 20))
+local UnitAI = require(script.Parent:WaitForChild("UnitAI", 20))
 
 local UnitManager = {}
 UnitManager.Units = {} -- array of unit records (see SpawnUnit)
@@ -414,12 +415,9 @@ function UnitManager:Start()
 	end)
 
 	-- Spawner.
-	task.spawn(function()
-		while true do
-			task.wait(0.25)
-			if S.RoundManager:IsPlaying() and not self.Paused then
-				spawnStep(os.clock())
-			end
+	Safe.Loop("UnitManager.Spawner", "Server/UnitManager.luau", 0.25, function()
+		if S.RoundManager:IsPlaying() and not self.Paused then
+			spawnStep(os.clock())
 		end
 	end)
 
@@ -428,13 +426,10 @@ function UnitManager:Start()
 		while true do
 			task.wait(Config.Units.AIStep)
 			if S.RoundManager:IsPlaying() and not self.Paused then
-				local ok, err = pcall(UnitAI.Step, self, os.clock())
-				if not ok then
-					warn("[UnitAI] " .. tostring(err))
-				end
-				self:Compact()
+				Safe.Call("UnitAI", "Server/UnitAI.luau", UnitAI.Step, self, os.clock())
+				Safe.Call("UnitManager", "Server/UnitManager.luau", self.Compact, self)
 			end
-			flushEffects()
+			Safe.Call("UnitManager", "Server/UnitManager.luau", flushEffects)
 		end
 	end)
 end

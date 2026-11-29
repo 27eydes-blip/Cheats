@@ -314,3 +314,21 @@ The tools **could be installed** in this environment (earlier attempts had been 
   - `tools/check.sh` runs all four checks in one command.
   - `rokit.toml` now also pins luau-lsp.
 - The earlier docs said "24 tests". The real count is **22 tests and 238 checks**.
+
+## Step 2: First-play reliability
+
+- **Every `WaitForChild` has a timeout.** 147 literal calls were given 20 s, and the dynamic ones go through `Safe.WaitFor` or Remotes. They fall back instead of hanging:
+  - A missing or broken module (server or client) is loaded through `Safe.Require` and replaced with `Safe.NullModule`, a do-nothing stand-in. The rest of the game still boots and the system is logged as disabled.
+  - A missing `ReplicatedStorage.Remotes` / single RemoteEvent / RemoteFunction on the client becomes a harmless stub (connect and fire do nothing, invoke returns nil).
+  - A missing `GameState` on the client becomes a local folder with default values, so the HUD still renders.
+- **Missing models are generated.** `MapBuilder:FillMissing` checks a hand-built `Workspace.Map` and builds simple part-based versions of anything missing (each one logged with `[SWW]`):
+  - the FrozenStarPlaza, the CenterTree, or the entire Plots folder;
+  - per plot: Base, PlayerSpawn, Gate/UnitSpawn, Sign, Collector, Barracks, every `Button_<id>` and every machine in `Items`.
+  - ServerStorage.Models overrides already fell back to generated units, decor, cosmetics and the sleigh.
+- **Sound ID 0 is skipped silently.** `Util.MakeSound` returns nil for placeholder IDs with no warning, and every caller handles nil (verified).
+- **Every system is wrapped and logs clearly.** The new `Shared/Safe` module provides `Safe.Log` (`[SWW] <System> (<file>): <error>`, the same message at most once per 10 s), `Safe.Call`, `Safe.Loop`, `Safe.WaitFor`, `Safe.Require` and `Safe.NullModule`.
+  - Main and ClientMain use it for every load, Init, Start, PlayerAdded and PlayerRemoving.
+  - All background loops are now `Safe.Loop`, so one bad tick can't kill a loop: production, unit spawner, AI, quests (×2), daily badge, world events and twinkle.
+  - The round loop restarts itself if it ever crashes.
+  - Every existing `warn("[X] …")` now reads `[SWW] X (Folder/File.luau): …`.
+- Checks: compile ✅, luau-lsp 0 ✅, selene 0 ✅, TestHarness 238/238 ✅.

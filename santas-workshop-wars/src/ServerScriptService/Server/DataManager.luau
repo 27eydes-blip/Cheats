@@ -20,10 +20,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Util = require(Shared:WaitForChild("Util"))
-local GameMath = require(Shared:WaitForChild("GameMath"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
+local GameMath = require(Shared:WaitForChild("GameMath", 20))
 
 local DataManager = {}
 
@@ -169,7 +169,7 @@ local function load(player: Player)
 	end
 
 	if not ok then
-		warn("[DataManager] Could not load data for " .. player.Name .. ". Using defaults; progress will NOT be saved this session.")
+		warn("[SWW] DataManager (Server/DataManager.luau): Could not load data for " .. player.Name .. ". Using defaults; progress will NOT be saved this session.")
 		data = nil
 		canSave[player] = false
 	else
@@ -227,11 +227,11 @@ function DataManager:Save(player: Player, releaseLock: boolean?): boolean
 	end, 3)
 	saving[player] = nil
 	if not ok then
-		warn("[DataManager] Save failed for " .. player.Name .. ": " .. tostring(err))
+		warn("[SWW] DataManager (Server/DataManager.luau): Save failed for " .. player.Name .. ": " .. tostring(err))
 		return false
 	end
 	if not wrote then
-		warn("[DataManager] " .. player.Name .. "'s data is locked by another server; this save was skipped.")
+		warn("[SWW] DataManager (Server/DataManager.luau): " .. player.Name .. "'s data is locked by another server; this save was skipped.")
 		return false
 	end
 	return true
@@ -344,7 +344,7 @@ function DataManager:Init(services)
 	if ok then
 		store = result
 	else
-		warn("[DataManager] DataStores unavailable (" .. tostring(result) .. "). Turn on 'Enable Studio Access to API Services' to test saving.")
+		warn("[SWW] DataManager (Server/DataManager.luau): DataStores unavailable (" .. tostring(result) .. "). Turn on 'Enable Studio Access to API Services' to test saving.")
 	end
 end
 

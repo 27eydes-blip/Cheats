@@ -16,9 +16,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Theme = require(Shared:WaitForChild("Theme"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Theme = require(Shared:WaitForChild("Theme", 20))
 
 local TutorialController = {}
 
@@ -328,7 +328,7 @@ function TutorialController:Start()
 		while not finished do
 			local ok, err = pcall(update)
 			if not ok then
-				warn("[Tutorial] " .. tostring(err))
+				warn("[SWW] Tutorial (Client/TutorialController.luau): " .. tostring(err))
 			end
 			task.wait(0.3)
 		end

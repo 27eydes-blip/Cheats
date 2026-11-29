@@ -61,6 +61,7 @@ local FUNCTION_NAMES = {
 }
 
 local folder: Folder? = nil
+local offlineState: Folder? = nil
 
 local function getFolder(): Folder
 	if folder then
@@ -91,19 +92,56 @@ local function getFolder(): Folder
 		folder = existing
 		return existing
 	end
-	local found = ReplicatedStorage:WaitForChild("Remotes") :: Folder
-	folder = found
-	return found
+	local found = ReplicatedStorage:WaitForChild("Remotes", 30)
+	if not found then
+		-- Server never created them (Main failed?): use an empty local folder so
+		-- the client UI still loads; every remote becomes a harmless stub.
+		warn("[SWW] SWW (Shared/Remotes.luau): Remotes (Shared/Remotes.luau): ReplicatedStorage.Remotes not found. Is ServerScriptService.Main running?")
+		found = Instance.new("Folder")
+		found.Name = "Remotes (offline)"
+	end
+	folder = found :: Folder
+	return found :: Folder
 end
 
--- Returns the RemoteEvent called `name`.
+-- Stand-in for a missing remote: connecting and firing do nothing.
+local stubs: { [string]: any } = {}
+local function stubRemote(name: string): any
+	if not stubs[name] then
+		local never = Instance.new("BindableEvent")
+		stubs[name] = {
+			Name = name,
+			OnClientEvent = never.Event,
+			OnServerEvent = never.Event,
+			FireServer = function() end,
+			FireClient = function() end,
+			FireAllClients = function() end,
+			InvokeServer = function()
+				return nil
+			end,
+		}
+	end
+	return stubs[name]
+end
+
+-- Returns the RemoteEvent called `name` (a no-op stub if it never appears).
 function Remotes.Event(name: string): RemoteEvent
-	return getFolder():WaitForChild(name) :: RemoteEvent
+	local remote = getFolder():FindFirstChild(name) or getFolder():WaitForChild(name, 10)
+	if not remote then
+		warn("[SWW] SWW (Shared/Remotes.luau): Remotes (Shared/Remotes.luau): RemoteEvent '" .. name .. "' is missing; using a stub.")
+		return stubRemote(name)
+	end
+	return remote :: RemoteEvent
 end
 
--- Returns the RemoteFunction called `name`.
+-- Returns the RemoteFunction called `name` (a stub returning nil if missing).
 function Remotes.Function(name: string): RemoteFunction
-	return getFolder():WaitForChild(name) :: RemoteFunction
+	local remote = getFolder():FindFirstChild(name) or getFolder():WaitForChild(name, 10)
+	if not remote then
+		warn("[SWW] SWW (Shared/Remotes.luau): Remotes (Shared/Remotes.luau): RemoteFunction '" .. name .. "' is missing; using a stub.")
+		return stubRemote(name)
+	end
+	return remote :: RemoteFunction
 end
 
 -- GameState is a Folder whose ATTRIBUTES replicate the round state to
@@ -123,7 +161,23 @@ function Remotes.GameState(): Folder
 		end
 		return state
 	end
-	return ReplicatedStorage:WaitForChild("GameState") :: Folder
+	local state = ReplicatedStorage:FindFirstChild("GameState") or ReplicatedStorage:WaitForChild("GameState", 30)
+	if not state then
+		-- Fallback: a local folder with default values so UIs still render.
+		if not offlineState then
+			warn("[SWW] SWW (Shared/Remotes.luau): Remotes (Shared/Remotes.luau): ReplicatedStorage.GameState not found; showing defaults.")
+			local offline = Instance.new("Folder")
+			offline.Name = "GameState (offline)"
+			offline:SetAttribute("State", "Waiting")
+			offline:SetAttribute("TimeLeft", 0)
+			offline:SetAttribute("Round", 0)
+			offline:SetAttribute("Blizzard", false)
+			offline:SetAttribute("ControllerId", 0)
+			offlineState = offline
+		end
+		return offlineState :: Folder
+	end
+	return state :: Folder
 end
 
 -- Call once on the server at startup so every remote exists before

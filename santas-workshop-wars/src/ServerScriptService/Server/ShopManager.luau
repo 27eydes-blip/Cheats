@@ -13,13 +13,14 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Util = require(Shared:WaitForChild("Util"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Safe = require(Shared:WaitForChild("Safe", 20))
+local Config = require(Shared:WaitForChild("Config", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
 
-local GameMath = require(Shared:WaitForChild("GameMath"))
-local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
-local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
+local GameMath = require(Shared:WaitForChild("GameMath", 20))
+local RateLimiter = require(script.Parent:WaitForChild("RateLimiter", 20))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard", 20))
 
 local ShopManager = {}
 
@@ -311,14 +312,11 @@ function ShopManager:Start()
 	end)
 
 	-- Light up the Daily button again when the cooldown ends.
-	task.spawn(function()
-		while true do
-			task.wait(60)
-			for _, player in ipairs(Players:GetPlayers()) do
-				local data = S.DataManager:Get(player)
-				if data then
-					player:SetAttribute("DailyReady", dailyInfo(data).Ready)
-				end
+	Safe.Loop("ShopManager", "Server/ShopManager.luau", 60, function()
+		for _, player in ipairs(Players:GetPlayers()) do
+			local data = S.DataManager:Get(player)
+			if data then
+				player:SetAttribute("DailyReady", dailyInfo(data).Ready)
 			end
 		end
 	end)

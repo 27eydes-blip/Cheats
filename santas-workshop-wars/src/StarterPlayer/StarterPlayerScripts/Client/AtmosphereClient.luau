@@ -22,10 +22,11 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Util = require(Shared:WaitForChild("Util"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Safe = require(Shared:WaitForChild("Safe", 20))
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
 
 local AtmosphereClient = {}
 
@@ -556,17 +557,12 @@ function AtmosphereClient:Start()
 	task.spawn(function()
 		while true do
 			task.wait(Util.RandomRange(25, 50))
-			gust()
+			Safe.Call("AtmosphereClient", "Client/AtmosphereClient.luau", gust)
 		end
 	end)
 
 	-- Twinkle at ~12 Hz.
-	task.spawn(function()
-		while true do
-			task.wait(0.08)
-			twinkleStep()
-		end
-	end)
+	Safe.Loop("AtmosphereClient.Twinkle", "Client/AtmosphereClient.luau", 0.08, twinkleStep)
 
 	-- Auto quality: if FPS stays under Config.AutoDowngradeFps for two
 	-- 5-second windows in a row, step down one preset (only when "Auto").

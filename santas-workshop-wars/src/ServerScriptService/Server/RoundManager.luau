@@ -16,11 +16,12 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Util = require(Shared:WaitForChild("Util"))
-local GameMath = require(Shared:WaitForChild("GameMath"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Safe = require(Shared:WaitForChild("Safe", 20))
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
+local GameMath = require(Shared:WaitForChild("GameMath", 20))
 
 local RoundManager = {}
 
@@ -127,7 +128,7 @@ function RoundManager:BeginRound()
 			S.PlotManager:TeleportToPlot(player)
 		end)
 		if not ok then
-			warn("[RoundManager] Could not start the round for " .. player.Name .. ": " .. tostring(err))
+			warn("[SWW] RoundManager (Server/RoundManager.luau): Could not start the round for " .. player.Name .. ": " .. tostring(err))
 		end
 	end
 
@@ -160,7 +161,7 @@ function RoundManager:EndRound()
 	}) do
 		local ok, err = pcall(step)
 		if not ok then
-			warn("[RoundManager] round cleanup step failed: " .. tostring(err))
+			warn("[SWW] RoundManager (Server/RoundManager.luau): round cleanup step failed: " .. tostring(err))
 		end
 	end
 
@@ -282,7 +283,7 @@ function RoundManager:EndRound()
 			})
 		end)
 		if not ok then
-			warn("[RoundManager] Rewards failed for " .. player.Name .. ": " .. tostring(err))
+			warn("[SWW] RoundManager (Server/RoundManager.luau): Rewards failed for " .. player.Name .. ": " .. tostring(err))
 		end
 	end
 
@@ -327,7 +328,7 @@ local function runLoop()
 		-- The round. (pcall: one error must never freeze the game loop.)
 		local okBegin, errBegin = pcall(RoundManager.BeginRound, RoundManager)
 		if not okBegin then
-			warn("[RoundManager] BeginRound error: " .. tostring(errBegin))
+			warn("[SWW] RoundManager (Server/RoundManager.luau): BeginRound error: " .. tostring(errBegin))
 			setState("Playing")
 		end
 		timeLeft = round.Duration
@@ -341,7 +342,7 @@ local function runLoop()
 		-- Celebration.
 		local okEnd, errEnd = pcall(RoundManager.EndRound, RoundManager)
 		if not okEnd then
-			warn("[RoundManager] EndRound error: " .. tostring(errEnd))
+			warn("[SWW] RoundManager (Server/RoundManager.luau): EndRound error: " .. tostring(errEnd))
 			setState("Ending")
 		end
 		for t = round.EndCelebration, 1, -1 do
@@ -360,9 +361,21 @@ function RoundManager:Init(services)
 	setState("Waiting")
 end
 
+-- The game loop restarts itself if anything inside it ever throws.
+local function guardedLoop()
+	while true do
+		local ok, err = pcall(runLoop)
+		if not ok then
+			Safe.Log("RoundManager", "Server/RoundManager.luau", "round loop crashed, restarting: " .. tostring(err))
+			setState("Waiting")
+			task.wait(3)
+		end
+	end
+end
+
 function RoundManager:Start()
-	local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
-local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
+	local RateLimiter = require(script.Parent:WaitForChild("RateLimiter", 20))
+local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard", 20))
 	readyLimiter = RateLimiter.new(Config.RateLimits.ReadyUp[1], Config.RateLimits.ReadyUp[2])
 	-- "Play Again" button on the results screen.
 	RemoteGuard.On("ReadyUp", function(player)
@@ -374,7 +387,7 @@ local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
 			updateReady()
 		end
 	end)
-	task.spawn(runLoop)
+	task.spawn(guardedLoop)
 end
 
 function RoundManager:PlayerAdded(player: Player)

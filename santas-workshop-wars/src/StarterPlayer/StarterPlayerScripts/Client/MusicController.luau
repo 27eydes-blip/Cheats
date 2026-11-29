@@ -15,10 +15,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
-local Util = require(Shared:WaitForChild("Util"))
+local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
+local Remotes = require(Shared:WaitForChild("Remotes", 20))
+local Util = require(Shared:WaitForChild("Util", 20))
 
 local MusicController = {}
 
@@ -114,7 +114,7 @@ end
 
 function MusicController:Start()
 	-- Every Theme.Button plays these.
-	local Theme = require(Shared:WaitForChild("Theme"))
+	local Theme = require(Shared:WaitForChild("Theme", 20))
 	local lastHover = 0
 	Theme.OnClick = function()
 		self:Play("Click")
