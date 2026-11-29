@@ -18,8 +18,44 @@ local Config = {}
 
 Config.GameName = "Santa's Workshop Wars"
 
--- Prints extra information to the output window when true.
-Config.Debug = false
+--------------------------------------------------------------------------
+-- DEBUG / TESTING
+-- Flip Enabled to true to test fast. With StudioOnly = true (default) the
+-- debug effects only apply in Studio playtests, never on live servers,
+-- even if you forget to switch them off before publishing.
+--
+-- Chat commands (Studio, or the game owner / Admins on live servers):
+--   /cash [amount]        give Candy Cash (default FreeCash)
+--   /spawn elf 10         spawn units right away (elf, snowman, archer, rider, krampus)
+--   /endround             finish the current round now
+--   /skipintermission     start the next round now
+--   /overlay              show / hide the debug overlay
+--   /help                 list commands
+--------------------------------------------------------------------------
+Config.Debug = {
+	Enabled = false,
+	StudioOnly = true,
+	Intermission = 5, -- seconds between rounds while debugging
+	FreeCash = 100000, -- extra Candy Cash at round start while debugging
+	InstantSpawn = true, -- units leave the gate every 0.1 s, ignoring SpawnTime
+	Overlay = true, -- FPS / units / round / controller overlay
+	Admins = {}, -- extra UserIds allowed to use chat commands, e.g. { 12345678 } -- TODO(ID) optional
+	MaxSpawnPerCommand = 50,
+}
+
+-- True when the debug effects should apply on this server/client.
+function Config.IsDebug(): boolean
+	if not Config.Debug.Enabled then
+		return false
+	end
+	if Config.Debug.StudioOnly then
+		local ok, studio = pcall(function()
+			return game:GetService("RunService"):IsStudio()
+		end)
+		return ok and studio == true
+	end
+	return true
+end
 
 -- Run ServerScriptService > Tests > TestHarness automatically in Studio.
 Config.RunTestsInStudio = true

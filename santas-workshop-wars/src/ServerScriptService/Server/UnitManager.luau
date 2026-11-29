@@ -384,7 +384,11 @@ local function spawnStep(now: number)
 					alive += 1
 				end
 				-- Cheap units stream out faster, big ones need longer.
-				nextSpawn[player] = now + ((stats and stats.SpawnTime) or Config.Units.SpawnInterval)
+				local delay = (stats and stats.SpawnTime) or Config.Units.SpawnInterval
+				if Config.IsDebug() and Config.Debug.InstantSpawn then
+					delay = 0.1
+				end
+				nextSpawn[player] = now + delay
 			end
 		end
 	end

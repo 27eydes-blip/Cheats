@@ -332,3 +332,17 @@ The tools **could be installed** in this environment (earlier attempts had been 
   - The round loop restarts itself if it ever crashes.
   - Every existing `warn("[X] …")` now reads `[SWW] X (Folder/File.luau): …`.
 - Checks: compile ✅, luau-lsp 0 ✅, selene 0 ✅, TestHarness 238/238 ✅.
+
+## Step 3: Debug tools
+
+- `Config.Debug` is now a table: `Enabled` (ships **false**), `StudioOnly` (default **true**, so debug effects never apply on live servers even if left on), `Intermission = 5`, `FreeCash = 100000`, `InstantSpawn`, `Overlay`, `Admins`, `MaxSpawnPerCommand`. `Config.IsDebug()` is the single switch.
+  - Intermission drops to 5 s (RoundManager).
+  - Free cash is added at round start (TycoonManager).
+  - Units leave the gate every 0.1 s (UnitManager).
+- New **DebugManager** (server):
+  - Chat commands: `/cash [amount]`, `/spawn elf 10` (aliases elf / snowman / archer / rider / krampus; respects the server unit cap), `/endround`, `/skipintermission`, `/overlay`, `/help`.
+  - They're registered as `TextChatCommand`s, so they don't show up in chat, with a `Player.Chatted` fallback and a dedupe so a command never runs twice.
+  - **Only you can use them:** anyone in a Studio playtest, otherwise the owner of a user-owned game or the UserIds in `Config.Debug.Admins`. Everyone else's commands are ignored silently.
+  - Publishes `UnitCount` and `ServerFPS` to `GameState` once a second.
+- New **DebugOverlay** (client): a small top-centre bar showing `FPS 60 (srv 60) • Units 42 • Playing 8:31 • Controller: Alice`. FPS is colour-coded (green ≥ 50, yellow ≥ 30, red below). It's on by default when debug is active, and toggled per player with `/overlay`.
+- New test: debug ships disabled and Studio-only. Now **23 tests, 242 checks**, all passing on the luau runtime.

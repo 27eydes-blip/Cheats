@@ -58,6 +58,7 @@ S.EventManager = load("EventManager")
 S.MonetizationManager = load("MonetizationManager")
 S.SocialManager = load("SocialManager")
 S.LeaderboardManager = S.SocialManager -- global leaderboard lives in SocialManager
+S.DebugManager = load("DebugManager")
 
 --------------------------------------------------------------------------
 -- Shared helpers every module can call
@@ -103,6 +104,7 @@ local INIT_ORDER = {
 	"MonetizationManager",
 	"SocialManager",
 	"ShopManager",
+	"DebugManager",
 }
 
 for _, name in ipairs(INIT_ORDER) do
@@ -135,6 +137,7 @@ local JOIN_ORDER = {
 	"UnitManager",
 	"PlotManager", -- assigning a plot may start the player's tycoon
 	"CharacterDecor",
+	"DebugManager",
 }
 
 local LEAVE_ORDER = {
@@ -145,6 +148,7 @@ local LEAVE_ORDER = {
 	"QuestManager",
 	"SocialManager",
 	"ShopManager",
+	"DebugManager",
 	"DataManager", -- last: saves the profile
 }
 

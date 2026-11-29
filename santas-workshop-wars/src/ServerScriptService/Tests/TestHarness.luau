@@ -160,6 +160,13 @@ local function runAll()
 		end
 	end)
 
+	test("Config: debug is off by default and studio-only", function()
+		eq(Config.Debug.Enabled, false, "Config.Debug.Enabled ships as false")
+		eq(Config.Debug.StudioOnly, true, "debug effects are Studio-only")
+		eq(Config.IsDebug(), false, "IsDebug() is false while disabled")
+		check(Config.Debug.Intermission <= Config.Round.Intermission, "debug intermission is shorter")
+	end)
+
 	-- CASH MATH --------------------------------------------------------
 	test("Cash: Spend is safe", function()
 		local ok, cash = GameMath.Spend(100, 30)

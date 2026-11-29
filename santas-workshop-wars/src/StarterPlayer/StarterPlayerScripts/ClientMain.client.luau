@@ -25,6 +25,7 @@ local ORDER = {
 	"ResultsUI", -- end-of-round results + Play Again
 	"SpectateController", -- spectate mode
 	"SocialClient", -- emotes, invite, global board, join-a-friend
+	"DebugOverlay", -- FPS / units / round / controller (debug only)
 }
 
 local Client = {}

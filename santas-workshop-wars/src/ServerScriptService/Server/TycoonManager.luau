@@ -390,6 +390,9 @@ function TycoonManager:StartRoundFor(player: Player)
 	end
 	stocking += bank
 	state.Cash = Config.Tycoon.StartingCash + stocking
+	if Config.IsDebug() then
+		state.Cash += Config.Debug.FreeCash -- debug: free cash
+	end
 	-- Instant cash: the collector starts pre-filled so the first step pays out.
 	state.Stored = Config.Tycoon.CollectorStartAmount
 	updateCollectorGui(plot, state.Stored)

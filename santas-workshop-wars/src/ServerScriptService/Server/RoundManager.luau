@@ -31,6 +31,8 @@ local state = "Waiting"
 local roundNumber = 0
 local points: { [Player]: number } = {}
 local ready: { [Player]: boolean } = {}
+local skipIntermission = false -- set by the /skipintermission debug command
+local endRoundNow = false -- set by the /endround debug command
 local readyLimiter = nil
 
 local function updateReady()
@@ -62,6 +64,17 @@ end
 --------------------------------------------------------------------------
 function RoundManager:IsPlaying(): boolean
 	return state == "Playing"
+end
+
+-- Debug commands.
+function RoundManager:SkipIntermission()
+	skipIntermission = true
+end
+
+function RoundManager:ForceEndRound()
+	if state == "Playing" then
+		endRoundNow = true
+	end
 end
 
 function RoundManager:GetState(): string
@@ -307,8 +320,18 @@ local function runLoop()
 		-- Intermission countdown. If EVERY player pressed "Play Again",
 		-- skip ahead to the last few seconds.
 		setState("Intermission")
-		local timeLeft = round.Intermission
+		local intermission = round.Intermission
+		if Config.IsDebug() then
+			intermission = Config.Debug.Intermission
+		end
+		local timeLeft = intermission
+		skipIntermission = false
 		while timeLeft > 0 do
+			if skipIntermission then
+				skipIntermission = false
+				timeLeft = 0
+				break
+			end
 			local playerCount = #Players:GetPlayers()
 			if playerCount > 0 and RoundManager:ReadyCount() >= playerCount and timeLeft > round.ReadySkipTo then
 				timeLeft = round.ReadySkipTo
@@ -319,7 +342,7 @@ local function runLoop()
 				timeLeft -= 1
 			else
 				setState("Waiting")
-				timeLeft = round.Intermission
+				timeLeft = intermission
 				task.wait(1)
 				setState("Intermission")
 			end
@@ -332,11 +355,13 @@ local function runLoop()
 			setState("Playing")
 		end
 		timeLeft = round.Duration
-		while timeLeft > 0 and #Players:GetPlayers() > 0 do
+		endRoundNow = false
+		while timeLeft > 0 and #Players:GetPlayers() > 0 and not endRoundNow do
 			setTimeLeft(timeLeft)
 			task.wait(1)
 			timeLeft -= 1
 		end
+		endRoundNow = false
 		setTimeLeft(0)
 
 		-- Celebration.
