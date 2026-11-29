@@ -364,7 +364,7 @@ While an ID is `0`, the shop shows the item but tells players it's "coming soon"
 - [ ] Units walk the path to the plaza, wander inside it, and fight enemy units they meet.
 - [ ] Archers fire darts, Riders hit hard on the first hit, Krampus damages groups.
 - [ ] Health bars drop; dead units puff into snow.
-- [ ] With 4 players spamming units the server stays near the 90-unit cap and doesn't lag badly.
+- [ ] With 4 players spamming units the server never goes over the 150-unit cap (`Units.GlobalCap`) and doesn't lag badly.
 
 **King of the hill**
 - [ ] With only your units in the plaza: "Merry Capture!", chime, the star + ring turn your color, +1 point/s.
@@ -472,35 +472,35 @@ All in `Config.PlazaEvents`, `Config.Bosses`, `Config.FinalMinute` and `Config.C
 
 | Event | What happens |
 |---|---|
-| **Frost Giant** (boss) | A 30-part ice giant (3,400 HP, scaled by player count) stomps into the plaza and attacks everyone. While he's alive he counts as a huge army for capture (`CaptureWeight`). Whoever deals the most damage gets 600 🍬, points and the "GIANT SLAYER!" callout. He leaves after 75 s if nobody kills him. |
-| **Present Rain** | Gifts fall all over the plaza for a few seconds. Walk into one for cash. |
-| **Blizzard** | Thick snow and fog, and all units walk slower for a while. |
+| **Frost Giant** (boss) | A 30-part ice giant (1,600 HP + 450 per player, so 3,400 with 4 players) stomps into the plaza and attacks everyone. While he's alive he counts as 5 units for plaza control (`CaptureWeight`). Whoever deals the most damage gets 600 🍬, 15 points and the "GIANT SLAYER!" callout; everyone else who hit him gets 150 🍬. He leaves after 75 s if nobody kills him. |
+| **Present Rain** | 16 presents fall into the plaza over 10 s. Walk into one for 60 🍬. They melt after 25 s. |
+| **Blizzard** | Thick snow and fog for 30 s, and all units walk 25% slower. |
 
 - The first event comes at **2:00**, then one every **95–135 s** (weighted random, never the same twice in a row), and none in the last 45 s.
 - **Final minute:** plaza points ×2, a red-gold sky, faster music, a "FINAL MINUTE!" callout and a pulsing badge under the timer.
-- **Callouts:** MERRY CAPTURE!, STAR STOLEN!, DOUBLE / TRIPLE / ELF RUSH kill streaks, FROST GIANT!, GIANT SLAYER!, FINAL MINUTE!. At most 3 wait in the queue, so the screen never lags behind the fight.
+- **Callouts:** MERRY CAPTURE!, STAR STOLEN!, kill streaks named after the unit (DOUBLE ELF RUSH!, TRIPLE SNOWBALL SLAM!, MEGA KRAMPUS SMASH! … at 2, 3, 4, 5, 8 and 12 kills), FROST GIANT!, GIANT SLAYER!, FINAL MINUTE!. At most 3 wait in the queue, so the screen never lags behind the fight.
 - The TestHarness checks an event is worth at most ~1.5 minutes of income, so events are exciting but don't flood the economy.
 
 ### Achievements and cosmetics
-- **25 achievements** (`Config.Achievements`): wins, captures, kills, streaks, giants slain, workshop level, rebirths, gifts caught, MVPs and more. Unlocking one shows a toast on the right ("🏅 Achievement unlocked!") with XP and Snowflakes, and awards the Roblox badge if `BadgeId` is set. Players who already meet a goal get it on their next join. Shop → **Achievements** shows all 25 with progress.
+- **25 achievements** (`Config.Achievements`): wins, rounds played, units deployed and defeated, points, kill streaks, giants slain, rebirths, workshop level, player level, daily gifts, presents caught and MVP. Unlocking one shows a toast on the right ("🏅 Achievement unlocked!") with XP and Snowflakes, and awards the Roblox badge if `BadgeId` is set. Players who already meet a goal get it on their next join. Shop → **Achievements** shows all 25 with progress.
 - **Unit skins:** Royal Guard Nutcracker (5 wins), Candy Stripe Elves (Level 8), Frostbound Brutes (slay a Frost Giant), Aurora Ice Witch (Robux).
 - **Plot themes** recolour your house and plot: Candy Workshop (Level 5), Gingerbread Workshop (3 wins), Frost Palace (Robux). ![Plot themes](docs/screenshots/preview-themes.jpg)
 - **Capture effects** burst over the plaza when you capture it: Candy Burst (Level 6), Frost Nova (10 wins achievement), Golden Stars (Robux).
 - **Results screen** awards: 👑 MVP, ⚔ Most Kills, ⭐ Most Plaza Time, plus your own kills, captures and plaza seconds.
 
 ### Tuning tips
-- **Rounds feel slow to start?** Raise `StartingCash` (150 → 250) or `BaseIncome` (2 → 4).
+- **Rounds feel slow to start?** Raise `StartingCash` (100 → 150) or `BaseIncome` (3 → 5).
   The first minute is the most important to get fun.
 - **Snowballing leader?** Lower `Tycoon.BuffCaps.Income` (0.5 → 0.3) or the per-level income of tier 2 items.
   You can also give a comeback bonus: extra `BaseIncome` for players with fewer points.
 - **Plaza never changes hands?** Lower `Units.BaseCap` (8 → 6) so armies stay smaller, or
   raise `SpawnInterval` so reinforcements trickle in.
-- **Elf spam too strong?** Raise Elf cost to 45 or lower HP to 45. Archers are the natural
-  counter, so you can also give Archers +20% damage.
+- **Elf spam too strong?** Raise Elf cost to 45 or lower HP to 45. Brutes, Nutcrackers and Krampus
+  are the natural counters, so you can also raise the Brute's ×1.4 against elves.
 - **Krampus too strong?** Lower `SplashMultiplier` (0.5 → 0.35) or raise cost to 650.
-  He should feel like a boss, but a pack of 6 elves (210 🍬) should still be able to bring him down.
+  He should feel like a boss, but four Archers (560 🍬, ×2.0 damage against him) should still bring him down.
 - **Riders useless?** Raise `ChargeMultiplier` to 4 or WalkSpeed to 28 so they reach fights first.
-- **Lag with many players?** Lower `Units.GlobalCap` (90 → 60) and `AIStep` stays at 0.2.
+- **Lag with many players?** Lower `Units.GlobalCap` (150 → 100) or raise `AIStep` (0.1 → 0.2 s).
   Mobile players can switch to Low graphics.
 - **Too much end-of-round cash?** Lower `WinnerBonusCash` or make the stocking bonus a
   percentage of the next round's `StartingCash`.
@@ -568,4 +568,4 @@ Chat commands (Studio, or you as the game owner): `/cash [n]`, `/spawn elf 10`, 
 
 Set `Config.Intro.ShowMenu = false` to skip the main menu while testing, or `Config.Intro.Flyover = false` to skip the intro flight.
 
-See **STUDIO_TEST_STEPS.md** for the 15-minute test plan and **BUGS_FIXED.md** for everything fixed so far.
+See **STUDIO_TEST_STEPS.md** for the 20-minute test plan and **BUGS_FIXED.md** for everything fixed so far.
