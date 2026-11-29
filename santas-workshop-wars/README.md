@@ -295,11 +295,11 @@ All numbers are in `Config.luau`.
 ### Current unit stats
 | Unit | Cost | Slots | HP | Damage / cooldown | DPS | DPS per 100 🍬 | HP per slot | Unlock |
 |---|---|---|---|---|---|---|---|---|
-| Naughty Elf | 35 | 1 | 60 | 8 / 0.8 s | 10 | **28.6** | 60 | – |
-| Snowman Brute | 140 | 2 | 320 | 24 / 1.5 s | 16 | 11.4 | 160 | Present Wrapper |
-| Gingerbread Archer | 180 | 1 | 90 | 14 / 1.3 s, range 22 | 10.8 | 6.0 | 90 | Cookie Oven |
-| Reindeer Rider | 260 | 2 | 180 | 18 / 1.0 s (×3 first hit) | 18 | 6.9 | 90 | Reindeer Stable |
-| Krampus | 550 | 3 | 900 | 45 / 1.8 s + 50% splash | 25+ | 4.5 | **300** | Naughty List Vault |
+| Naughty Elf | 30 | 1 | 55 | 7 / 0.7 s | 10 | **33.3** | 55 | – |
+| Snowman Brute | 130 | 2 | 340 | 22 / 1.4 s | 15.7 | 12.1 | 170 | Present Wrapper |
+| Gingerbread Archer | 160 | 1 | 80 | 13 / 1.2 s, range 22 | 10.8 | 6.8 | 80 | Cookie Oven |
+| Reindeer Rider | 230 | 2 | 190 | 17 / 1.0 s (×3 first hit) | 17 | 7.4 | 95 | Reindeer Stable |
+| Krampus | 520 | 3 | 850 | 42 / 1.8 s + 50% splash | 23.3+ | 4.5 | **283** | Naughty List Vault |
 
 The core trade-off: **elves are the most cash-efficient, big units are the most
 slot-efficient.** Early on, cash is tight and slots are free, so elf swarms win.
@@ -327,10 +327,10 @@ Buying every machine costs 7,450; every upgrade level costs about 27,500.
   You can also give a comeback bonus: extra `BaseIncome` for players with fewer points.
 - **Plaza never changes hands?** Lower `Units.BaseCap` (8 → 6) so armies stay smaller, or
   raise `SpawnInterval` so reinforcements trickle in.
-- **Elf spam too strong?** Raise Elf cost to 45 or lower HP to 45. Archers are the natural
+- **Elf spam too strong?** Raise Elf cost to 40 or lower HP to 45. Archers are the natural
   counter, so you can also give Archers +20% damage.
 - **Krampus too strong?** Lower `SplashMultiplier` (0.5 → 0.35) or raise cost to 650.
-  He should feel like a boss, but a pack of 6 elves (210 🍬) should still be able to bring him down.
+  He should feel like a boss, but a pack of 6 elves (180 🍬) should still be able to bring him down.
 - **Riders useless?** Raise `ChargeMultiplier` to 4 or WalkSpeed to 28 so they reach fights first.
 - **Lag with many players?** Lower `Units.GlobalCap` (90 → 60) and `AIStep` stays at 0.2.
   Mobile players can switch to Low graphics.

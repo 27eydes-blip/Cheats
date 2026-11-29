@@ -4,7 +4,7 @@
 
 	Every formula in the game as a PURE function (no instances, no services,
 	no side effects). The server uses these to decide outcomes, the client uses
-	them only to display numbers, and ServerScriptService > Tests > TestHarness
+	them only to display numbers, and ReplicatedStorage > Shared > TestHarness
 	checks them with assertions.
 ]]
 
@@ -64,6 +64,15 @@ end
 
 function GameMath.UpgradeCost(upgrade, level: number): number
 	return math.floor(upgrade.BaseCost * upgrade.CostGrowth ^ level0(level))
+end
+
+-- Cost of the NEXT level, or nil when the upgrade is already MAX.
+function GameMath.NextUpgradeCost(upgrade, level: number): number?
+	local current = math.floor(level0(level))
+	if current >= upgrade.MaxLevel then
+		return nil
+	end
+	return GameMath.UpgradeCost(upgrade, current)
 end
 
 function GameMath.UnitCap(capacityLevel: number): number
@@ -132,6 +141,28 @@ function GameMath.DPS(attackerType: string, defenderType: string): number
 	return GameMath.Damage(attackerType, defenderType, false) / stats.AttackCooldown
 end
 
+-- Neutral-target DPS per 100 Candy Cash spent on this unit (README balance table).
+function GameMath.DPSPer100Cash(unitType: string): number
+	local stats = Config.Units.Types[unitType]
+	if not stats or stats.Cost <= 0 then
+		return 0
+	end
+	return (stats.Damage / stats.AttackCooldown) / stats.Cost * 100
+end
+
+-- Refund for one queued unit at round end (late = bought in the last
+-- QueueRefundGrace seconds). Mirrors UnitManager:RefundQueues.
+function GameMath.QueueRefund(cost: number, late: boolean?): number
+	if not isFinite(cost) or cost <= 0 then
+		return 0
+	end
+	if late then
+		local rate = math.clamp(tonumber(Config.Round.QueueRefundLateRate) or 0.25, 0, 1)
+		return math.floor(cost * rate)
+	end
+	return cost
+end
+
 -- Seconds `count` attackers need to kill one defender (ignoring travel).
 function GameMath.TimeToKill(attackerType: string, defenderType: string, count: number): number
 	local defender = Config.Units.Types[defenderType]
@@ -160,6 +191,34 @@ function GameMath.ComputeController(counts: { [number]: number }): (number, bool
 		return 0, owners >= 2, tie
 	end
 	return bestId, owners >= 2, false
+end
+
+-- Just "who controls the zone" (0 = nobody: empty, or the top count is tied).
+-- CaptureZone:Tick uses ComputeController directly, so this is the same rule.
+function GameMath.ZoneController(counts: { [number]: number }): number
+	local controllerId = GameMath.ComputeController(counts)
+	return controllerId
+end
+
+-- Round winners: every key with the highest score, only if that score is
+-- above 0 (equal top scores are co-winners). Mirrors RoundManager:EndRound.
+function GameMath.RoundWinners(scores: { [any]: number }): ({ any }, number)
+	local best = 0
+	local winners = {}
+	for key, score in pairs(scores) do
+		if isFinite(score) then
+			if score > best then
+				best = score
+				winners = { key }
+			elseif score == best and score > 0 then
+				table.insert(winners, key)
+			end
+		end
+	end
+	if best <= 0 then
+		return {}, 0
+	end
+	return winners, best
 end
 
 -- Points earned this second by the controller.

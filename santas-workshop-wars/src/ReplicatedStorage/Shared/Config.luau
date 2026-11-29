@@ -24,7 +24,8 @@ Config.Debug = false
 Config.DebugIntermission = 5 -- seconds of intermission while Debug is on
 Config.DebugCash = 100000 -- extra Candy Cash each round while Debug is on
 
--- Run ServerScriptService > Tests > TestHarness automatically in Studio.
+-- Run ReplicatedStorage > Shared > TestHarness automatically in Studio
+-- (it always runs while Debug is on).
 Config.RunTestsInStudio = true
 
 --------------------------------------------------------------------------
