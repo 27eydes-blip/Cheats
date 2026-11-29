@@ -76,6 +76,7 @@ function decalTexture(kind, S) {
   x.clearRect(0, 0, 256, 64);
   if (kind === 'tally') { x.strokeStyle = 'rgba(235,230,215,0.9)'; x.lineWidth = 5; for (let g = 0; g < 3; g++) { for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo(20 + g * 70 + i * 12, 12); x.lineTo(18 + g * 70 + i * 12, 52); x.stroke(); } x.beginPath(); x.moveTo(12 + g * 70, 40); x.lineTo(70 + g * 70, 20); x.stroke(); } }
   if (kind === 'scripture') { x.fillStyle = 'rgba(240,232,210,0.92)'; x.font = 'italic 22px Georgia'; x.fillText('and the sea gave up the dead', 6, 40); }
+  if (kind === 'tide_engraving') { x.strokeStyle = 'rgba(235,225,200,0.85)'; x.lineWidth = 2; for (let r = 0; r < 4; r++) { x.beginPath(); for (let i = 0; i <= 64; i++) { const px = i * 4, py = 14 + r * 12 + Math.sin(i * 0.5 + r) * 4; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); } }
   if (kind === 'stencil') { x.fillStyle = 'rgba(235,235,225,0.95)'; x.font = 'bold 26px monospace'; x.fillText('T.W. 0417  ISSUED', 6, 42); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -127,6 +128,12 @@ export function buildWeapon(id, def, mods, styles, kind) {
     const B = P.body;
     const body = cached('body:' + B, () => {
       switch (B) {
+        case 'hand_cannon': { // a big chromed slab: heavy barrel with a brake, long slide, deep frame
+          const br = along(L([[0.019, 0], [0.021, 0.01], [0.021, 0.24], [0.026, 0.25], [0.026, 0.29], [0.02, 0.3], [0.001, 0.3]], 18)); br.translate(0, 0.07, -0.02);
+          const sl = new THREE.BoxGeometry(0.044, 0.05, 0.27, 2, 2, 6); sl.translate(0, 0.075, 0.06);
+          const fr = new THREE.BoxGeometry(0.038, 0.04, 0.16, 1, 1, 3); fr.translate(0, 0.035, 0.08);
+          const tg = new THREE.TorusGeometry(0.022, 0.004, 6, 14, Math.PI); tg.rotateY(Math.PI / 2); tg.translate(0, 0.02, 0.06);
+          return mergeGeometries([br.toNonIndexed(), sl.toNonIndexed(), fr.toNonIndexed(), tg.toNonIndexed()]); }
         case 'speargun': { const tube = along(L([[0.018, 0], [0.02, 0.02], [0.018, 0.85], [0.022, 0.88], [0.001, 0.9]], 14)); tube.translate(0, 0.025, 0.05); return tube; }
         case 'flare_pistol': { const br = along(L([[0.022, 0], [0.024, 0.02], [0.02, 0.2], [0.024, 0.22], [0.018, 0.22]], 16)); br.translate(0, 0.06, 0.02); const fr = new THREE.BoxGeometry(0.03, 0.05, 0.12); fr.translate(0, 0.045, 0.05); return mergeGeometries([br.toNonIndexed(), fr.toNonIndexed()]); }
         case 'nail_rifle': { const rcv = new THREE.BoxGeometry(0.05, 0.08, 0.36, 2, 2, 6); rcv.translate(0, 0.05, -0.12); const br = along(L([[0.012, 0], [0.012, 0.4], [0.016, 0.42], [0.001, 0.42]], 10)); br.translate(0, 0.06, -0.3); return mergeGeometries([rcv.toNonIndexed(), br.toNonIndexed()]); }
@@ -138,7 +145,12 @@ export function buildWeapon(id, def, mods, styles, kind) {
       }
     });
     add(body, B === 'crossbow' || B === 'sling' ? 'wood' : 'steel');
-    tip = { speargun: -0.85, flare_pistol: -0.18, nail_rifle: -0.72, crossbow: -0.6, sling: -0.1, double_pipe: -0.73, bolt_rifle: -0.87 }[B] ?? -0.5;
+    if (B === 'hand_cannon') { // rust-dark frame and hammer, brake slots in brass, tide rings round the barrel
+      add(cached('hc_frame', () => new THREE.BoxGeometry(0.04, 0.03, 0.12).translate(0, 0.04, 0.1)), 'iron');
+      for (let k = 0; k < 3; k++) add(cached('hc_ring', () => new THREE.TorusGeometry(0.022, 0.0025, 6, 18)), 'brass', 0, 0.07, -0.08 - k * 0.05);
+      add(cached('hc_hammer', () => new THREE.BoxGeometry(0.012, 0.03, 0.02).translate(0, 0.105, 0.19)), 'iron');
+    }
+    tip = { hand_cannon: -0.3, speargun: -0.85, flare_pistol: -0.18, nail_rifle: -0.72, crossbow: -0.6, sling: -0.1, double_pipe: -0.73, bolt_rifle: -0.87 }[B] ?? -0.5;
     // grips and stocks
     if (grip === 'wood_stock') add(cached('stock', () => { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(0.3, 0.02); s.quadraticCurveTo(0.34, -0.06, 0.3, -0.13); s.lineTo(0.18, -0.08); s.lineTo(0.06, -0.06); s.lineTo(0, 0); const gg = new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2 }); gg.translate(0, 0, -0.02); gg.rotateY(-Math.PI / 2); return gg; }), 'wood', 0, 0.0, 0.06); // drop-stock: its comb sits under the bore line so the sights stay clear
     else add(cached('pgrip', () => { const gg = new THREE.CapsuleGeometry(0.016, 0.08, 4, 8); gg.rotateX(0.35); return gg; }), gripRole, 0, -0.03, 0.04);
@@ -169,10 +181,10 @@ export function buildWeapon(id, def, mods, styles, kind) {
     if (x === 'rivets' || x === 'nails') for (let i = 0; i < 3; i++) add(cached('rivet', () => new THREE.SphereGeometry(0.004, 6, 4)), 'brass', 0.016, 0, 0.05 - i * 0.04);
     if (x === 'crew_tag') { const tag = add(cached('tag', () => new THREE.BoxGeometry(0.028, 0.045, 0.002, 1, 1, 1)), 'accent', 0.03, -0.04, 0.12); tag.rotation.z = 0.3; }
     if (x === 'air_tank' || x === 'hose_clamps' || x === 'rubber_bands' || x === 'lanyard' || x === 'braid' || x === 'cable' || x === 'leaf_spring') continue;
-    if (x === 'tally' || x === 'scripture' || x === 'stencil') {
+    if (x === 'tally' || x === 'scripture' || x === 'stencil' || x === 'tide_engraving') {
       const t = decalTexture(x, S);
       const d = new THREE.Mesh(new THREE.PlaneGeometry(x === 'tally' ? 0.07 : 0.2, x === 'tally' ? 0.018 : 0.03), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-      d.position.set(kind === 'melee' ? 0.026 : 0.027, kind === 'ranged' ? 0.06 : 0, x === 'scripture' ? -0.55 : -0.06); d.rotation.y = Math.PI / 2; d.rotation.z = Math.PI / 2;
+      d.position.set(kind === 'melee' ? 0.026 : x === 'tide_engraving' ? 0.023 : 0.027, kind === 'ranged' ? (x === 'tide_engraving' ? 0.075 : 0.06) : 0, x === 'scripture' ? -0.55 : x === 'tide_engraving' ? 0.06 : -0.06); d.rotation.y = Math.PI / 2; d.rotation.z = Math.PI / 2;
       g.add(d);
     }
     if (x === 'chipped_paint') { /* the paint role's chip mask handles it */ }

@@ -31,6 +31,7 @@ export class Arms {
     this.addVendors();
     this.buildHud();
     if (ctx.params.has('armed')) { for (const id of ctx.params.get('armed').split(',')) this.give(id); this.draw(0); }
+    else if (this.starterSync()) this.draw(0);   // a fresh start holds the Salt King (a save, when loaded, replaces this)
   }
   give(id) {
     const def = this.def(id); if (!def) return null;
@@ -53,7 +54,7 @@ export class Arms {
     if (i === this.state.drawn || i < 0 || i >= this.state.owned.length) { this.holster(); return; }
     this.state.drawn = i; this.jammed = false; this.reloadT = 0; this.rebuildVM(); this.drawT = 0.35;
     this.ctx.events.emit('weapon:draw', this.cur.id);
-    this.ctx.ui.toast(`${this.def(this.cur.id).name}${this.kind(this.cur.id) === 'ranged' ? ` · ${this.cur.loaded}/${this.def(this.cur.id).mag} · ${this.ammoCount(this.cur)} spare` : ''}`);
+    this.ctx.ui.toast(`${this.def(this.cur.id).name}${this.kind(this.cur.id) === 'ranged' ? (this.unlimited(this.cur) ? ' · ∞' : ` · ${this.cur.loaded}/${this.def(this.cur.id).mag} · ${this.ammoCount(this.cur)} spare`) : ''}`);
   }
   holster() {
     this.state.drawn = -1; this.vm.clear(); this.mesh = null;
@@ -62,7 +63,23 @@ export class Arms {
     this.ctx.events.emit('weapon:holster');
   }
   // fresh state for a new story
-  reset() { this.holster(); this.state = { owned: [], drawn: -1, confiscated: false, licence: false }; this.jammed = false; this.reloadT = 0; this.stamina = 100; this.cool = 0; }
+  reset() { this.holster(); this.state = { owned: [], drawn: -1, confiscated: false, licence: false }; this.jammed = false; this.reloadT = 0; this.stamina = 100; this.cool = 0; if (this.starterSync()) this.draw(0); }
+  // the starter Salt King (Options → "Unlimited ammo and starter hand cannon", on by default): in slot 1 when on,
+  // added to saves that lack it; taken away when switched off. Returns true if the player has it.
+  unlimited(w) { return !!w && !!this.d?.ranged[w.id]?.starter && this.ctx.settings?.unlimitedAmmo !== false; }
+  starterSync() {
+    if (!this.d?.ranged.salt_king) return false;
+    const st = this.state, i = st.owned.findIndex((w) => (w.id || w) === 'salt_king');
+    if (this.ctx.settings?.unlimitedAmmo === false) {
+      if (i >= 0) { if (st.drawn === i) this.holster(); st.owned.splice(i, 1); if (st.drawn > i) st.drawn--; }
+      return false;
+    }
+    if (i < 0) {
+      const w = this.give('salt_king'); st.owned.pop(); st.owned.unshift(w); w.cond = 0.8; w.salt = 0.25;
+      if (st.drawn >= 0) st.drawn++;
+    }
+    return true;
+  }
   rebuildVM() {
     this.vm.clear();
     const w = this.cur; if (!w) return;
@@ -79,7 +96,9 @@ export class Arms {
     const c = this.ctx.renderer?.domElement || document.querySelector('canvas');
     addEventListener('mousedown', (e) => { if (!this.ctx.input.pointerLocked || this.ctx.ui.panel) return; if (e.button === 0) { this.held.lmb = true; this.lmbT = 0; } if (e.button === 2) this.held.rmb = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0 && this.held.lmb) { this.held.lmb = false; if (this.ctx.input.pointerLocked && !this.ctx.ui.panel) this.release(); } if (e.button === 2) this.held.rmb = false; });
-    addEventListener('blur', () => { this.held.lmb = this.held.rmb = false; });
+    addEventListener('blur', () => { this.held.lmb = this.held.rmb = false; this.vDown = 0; });
+    // V on foot: a quick tap shoves, holding it (¼ s or more) kicks (the boat camera keeps V afloat)
+    addEventListener('keyup', (e) => { if (e.code !== 'KeyV' || !this.vDown) return; const held = (performance.now() - this.vDown) / 1000; this.vDown = 0; if (this.ctx.mode !== 'play' || this.ctx.ui.panel || this.ctx.player.mode !== 'foot') return; if (held >= 0.25) this.kick(); else this.shove(); });
     c?.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('keydown', (e) => {
       if (this.ctx.mode !== 'play' || this.ctx.ui.panel || e.repeat || this.ctx.injury?.dead) return;
@@ -87,15 +106,61 @@ export class Arms {
       if (e.code === 'Digit0') this.holster();
       if (e.code === 'KeyT') this.reload();
       if (e.code === 'KeyY') this.shove();
+      if (e.code === 'KeyV' && this.ctx.player.mode === 'foot') this.vDown = performance.now();
       if (e.code === 'KeyU') this.throwNet();
       if (e.code === 'KeyO') this.inspect();
     });
   }
   release() {
-    const w = this.cur; if (!w || this.cool > 0 || this.ctx.injury?.dead) return;
+    const w = this.cur; if (this.cool > 0 || this.ctx.injury?.dead) return;
+    if (!w) { if (this.canFist()) this.punch(this.lmbT > 0.35); return; }
     if (this.kind(w.id) === 'melee') this.swingAttack(this.lmbT > 0.35);
     else this.fire();
   }
+
+  // ---------------------------------------------------------------- unarmed: jab (tap), hook (hold), kick, shove
+  canFist() { const c = this.ctx; return !this.cur && c.mode === 'play' && !c.ui.panel && c.player.mode === 'foot' && !this.state.confiscatedHands; }
+  punch(heavy) {
+    if (!this.canFist() || this.cool > 0) return;
+    const cost = heavy ? 9 : 4, tired = this.stamina < cost;
+    this.stamina = Math.max(0, this.stamina - cost);
+    this.cool = (heavy ? 0.75 : 0.38) * (tired ? 1.5 : 1);
+    this.fistAnim(heavy ? 'hook' : 'jab');
+    this.ctx.audio?.started && this.ctx.audio.synth.swing(this.ctx.audio.busFx, heavy);
+    this.noise(4);
+    setTimeout(() => this.resolveHit({ dmg: (heavy ? 15 : 7) * (tired ? 0.6 : 1), reach: 0.85, stun: heavy ? 0.3 : 0.08, material: 'fist', heavy }), heavy ? 150 : 90);
+    this.ctx.events.emit('weapon:punch', heavy ? 'hook' : 'jab');
+  }
+  kick() {
+    if (this.cur) { this.shove(); return; }   // with a weapon out, V stays a shove
+    if (!this.canFist() || this.cool > 0 || this.stamina < 8) return;
+    this.stamina = Math.max(0, this.stamina - 14); this.cool = 0.9;
+    this.fistAnim('kick');
+    this.ctx.audio?.started && this.ctx.audio.synth.swing(this.ctx.audio.busFx, true);
+    this.noise(5);
+    setTimeout(() => this.resolveHit({ dmg: 13, reach: 1.15, stun: 0.45, material: 'boot', heavy: true }), 180);
+    this.ctx.events.emit('weapon:punch', 'kick');
+  }
+  // bare fists (and a boot for the kick) on the camera: jab straight, hook round, kick from below
+  fistAnim(kind) {
+    if (!this.fists) {
+      const skin = new THREE.MeshStandardMaterial({ color: 0x9a7058, roughness: 0.7 }), cuff = new THREE.MeshStandardMaterial({ color: 0x3a3630, roughness: 0.9 });
+      const fist = () => { const g = new THREE.Group(); const k = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 0.08), skin); const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.28, 8).rotateX(Math.PI / 2).translate(0, -0.005, 0.17), cuff); g.add(k, fore); g.traverse((o) => { o.renderOrder = 10; }); return g; };
+      this.fists = { L: fist(), R: fist(), boot: new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.26), cuff) };
+      this.fists.boot.renderOrder = 10;
+    }
+    const F = this.fists; this.vm.add(F.L, F.R, F.boot); F.kind = kind; F.t = 0; F.L.visible = F.R.visible = kind !== 'kick'; F.boot.visible = kind === 'kick';
+  }
+  fistUpdate(dt) {
+    const F = this.fists; if (!F || F.t == null) return;
+    F.t += dt; const dur = F.kind === 'hook' ? 0.5 : F.kind === 'kick' ? 0.55 : 0.3, u = Math.min(1, F.t / dur), p = Math.sin(u * Math.PI);
+    F.L.position.set(-0.17, -0.2, -0.32); F.L.rotation.set(0, 0, 0.2);
+    if (F.kind === 'jab') { F.R.position.set(0.14 - p * 0.1, -0.18 + p * 0.06, -0.3 - p * 0.32); F.R.rotation.set(0, 0, -0.2); }
+    if (F.kind === 'hook') { F.R.position.set(0.24 - p * 0.3, -0.15 + p * 0.05, -0.32 - p * 0.18); F.R.rotation.set(0, p * 1.1, -0.2 - p * 0.9); }
+    if (F.kind === 'kick') { F.boot.position.set(0.05, -0.75 + p * 0.45, -0.25 - p * 0.45); F.boot.rotation.set(-0.6 + p * 0.4, 0, 0); }
+    if (u >= 1 || this.cur) { F.t = null; this.vm.remove(F.L, F.R, F.boot); }
+  }
+  isChild(n) { const a = this.ctx.society?.agents.get(n.def?.id); const age = a?.age ?? n.def?.age; return (age != null && age < 16) || /child|kid/.test(n.def?.role || ''); }
 
   // ---------------------------------------------------------------- melee
   swingAttack(heavy) {
@@ -119,7 +184,7 @@ export class Arms {
     for (const a of ctx.society?.actors || []) if (a.alive) test(_w.copy(a.pos).setY(a.pos.y + 1.2), a, 'actor');
     for (const a of ctx.killers?.hittable() || []) test(_w.copy(a.pos).setY(a.pos.y + 1.2), a, 'actor');
     for (const a of ctx.hollowForce?.hittable() || []) test(_w.copy(a.pos).setY(a.pos.y + 1.2), a, 'actor');
-    for (const com of Object.values(ctx.state.communities || {})) for (const n of com.npcs || []) if (n.root.visible) test(n.worldPos(new THREE.Vector3()).setY(n.worldPos(_w).y + 1.2), n, 'npc');
+    for (const com of Object.values(ctx.state.communities || {})) for (const n of com.npcs || []) if (n.root.visible && !this.isChild(n)) test(n.worldPos(new THREE.Vector3()).setY(n.worldPos(_w).y + 1.2), n, 'npc');
     return out.sort((a, b) => a.d - b.d);
   }
   resolveHit(h) {
@@ -139,6 +204,7 @@ export class Arms {
     if (material === 'steel' || material === 'iron') s.click(a.master, surface === 'shell' ? 1800 : 900);
     if (material === 'glass') s.click(a.master, 3200);
     if (material === 'wood') s.thud(a.master, 0.5);
+    if (material === 'fist' || material === 'boot') { s.thud(a.master, heavy ? 0.75 : 0.45); s.click?.(a.master, material === 'boot' ? 260 : 340); }
   }
   hitTarget(t, dmg, stun, heavy) {
     const ctx = this.ctx;
@@ -229,10 +295,14 @@ export class Arms {
     if (this.reloadT > 0) return;
     if (this.ctx.atmosphere.underwater && !def.underwater) { this.ctx.ui.toast('It won\'t fire underwater.'); return; }
     if (this.jammed) { this.ctx.ui.toast('Jammed — T to clear it.'); this.ctx.audio?.started && this.ctx.audio.synth.click(this.ctx.audio.master, 400); return; }
+    const inf = this.unlimited(w);
+    if (inf) { this.jammed = false; w.loaded = def.mag; w.cond = Math.max(w.cond, 0.8); }   // always loaded, never jams or wears
     if (w.loaded <= 0) { this.ctx.audio?.started && this.ctx.audio.synth.click(this.ctx.audio.busFx, 1100); this.ctx.ui.toast(this.ammoCount(w) ? 'Empty — T to reload.' : `No ${this.d.ammo[def.ammo].name.toLowerCase()}.`); return; }
     // jams and fouling: salt and wear make it worse
-    if (Math.random() < def.jam + w.salt * 0.15 + (1 - w.cond) * 0.12) { this.jammed = true; this.ctx.audio?.started && this.ctx.audio.synth.jam(this.ctx.audio.busFx); this.ctx.ui.toast('Click. Jammed.'); this.ctx.events.emit('weapon:jam', w.id); return; }
-    w.loaded--; this.cool = def.rate; this.recoil = 1;
+    if (!inf && Math.random() < def.jam + w.salt * 0.15 + (1 - w.cond) * 0.12) { this.jammed = true; this.ctx.audio?.started && this.ctx.audio.synth.jam(this.ctx.audio.busFx); this.ctx.ui.toast('Click. Jammed.'); this.ctx.events.emit('weapon:jam', w.id); return; }
+    if (!inf) w.loaded--; this.cool = def.rate; this.recoil = 1 + (def.kick ? 0.6 : 0);
+    if (def.kick) { this.ctx.player.pitch = Math.min(1.4, this.ctx.player.pitch + def.kick); this.ctx.events.emit('shake', 0.28); }
+    this.muzzleFlash(def.flash || 1);
     this.noise(this.stat(w, 'noise'));
     this.ctx.audio?.gunshot?.(this.ctx.player.position, def);
     this.pad.setTrigger('R2', { type: 'weapon', start: 3, end: 6, strength: Math.min(8, def.dmg / 8) });
@@ -244,7 +314,7 @@ export class Arms {
       if (t) { this.feel('steel', t.type === 'creature' && t.obj.kind === 'tide_crab' ? 'shell' : 'flesh', false); this.hitTarget(t, def.dmg * (0.7 + 0.3 * w.cond), 0, false); }
     }
     this.tracer(def.projectile);
-    this.wearOut(w, def.wear);
+    if (!inf) this.wearOut(w, def.wear);
     this.ctx.events.emit('weapon:fire', { id: w.id, noise: this.stat(w, 'noise') });
   }
   flare(t) {
@@ -257,6 +327,15 @@ export class Arms {
     const tick = setInterval(() => { light.intensity = f.t > 0 ? 6 + Math.random() * 3 : 0; if (f.t <= 0) { clearInterval(tick); this.ctx.scene.remove(light); } }, 60);
     if (t?.type === 'creature' && (t.obj.spec.senses.light || 0) < 0) t.obj.setState('return', 'flare in the face');
   }
+  // a short flash at the muzzle (bigger for the hand cannon), and the viewmodel light flares with it
+  muzzleFlash(size) {
+    if (!this.mesh) return;
+    if (!this.flashS) { const m = (this.ctx.fx?.glowMaterial || new THREE.SpriteMaterial()).clone(); m.color = new THREE.Color(1, 0.75, 0.4); m.depthTest = false; m.toneMapped = false; this.flashS = new THREE.Sprite(m); this.flashS.renderOrder = 12; }
+    const tip = this.mesh.userData.tip || new THREE.Vector3(0, 0.06, -0.5);
+    this.mesh.add(this.flashS); this.flashS.position.copy(tip).add(new THREE.Vector3(0, 0, -0.04)); this.flashS.scale.setScalar(0.14 * size); this.flashS.visible = true;
+    this.vmLight.intensity = 3 * size; clearTimeout(this.flashT);
+    this.flashT = setTimeout(() => { if (this.flashS) this.flashS.visible = false; this.vmLight.intensity = 0.25; }, 55);
+  }
   tracer(kind) {
     const eye = this.ctx.camera.getWorldPosition(new THREE.Vector3()), fwd = this.ctx.camera.getWorldDirection(new THREE.Vector3());
     const geo = new THREE.BufferGeometry().setFromPoints([eye.clone().addScaledVector(fwd, 0.8), eye.clone().addScaledVector(fwd, 40)]);
@@ -265,6 +344,7 @@ export class Arms {
   }
   reload() {
     const w = this.cur; if (!w || this.kind(w.id) !== 'ranged' || this.reloadT > 0) return;
+    if (this.unlimited(w)) { this.jammed = false; this.ctx.ui.toast('Always loaded.'); return; }
     const def = this.d.ranged[w.id];
     if (this.jammed) { this.reloadT = 1.0; this.jammed = false; this.ctx.ui.toast('You work the action until it frees.'); return; }
     const need = def.mag - w.loaded, have = this.ammoCount(w);
@@ -308,6 +388,7 @@ export class Arms {
     ctx.injury && (ctx.injury.guard = w && this.kind(w.id) === 'melee' && this.held.rmb && this.stamina > 5 ? 0.5 : 1);
     this.lawCheck(dt);
     this.hud(w);
+    this.fistUpdate(dt);
     if (!w || !this.mesh) return;
     // viewmodel: rest pose, ADS, swing, recoil, sway that worsens when tired or hurt
     const ranged = this.kind(w.id) === 'ranged';
@@ -453,10 +534,10 @@ export class Arms {
   hud(w) {
     if (!w || this.ctx.mode !== 'play') { if (this.hudEl.textContent) this.hudEl.textContent = ''; return; }
     const def = this.def(w.id);
-    const ammo = this.kind(w.id) === 'ranged' ? `${w.loaded}/${def.mag} · ${this.ammoCount(w)} spare${this.jammed ? ' · JAMMED' : ''}${this.reloadT > 0 ? ' · reloading' : ''}` : (this.held.rmb ? 'guard' : '');
+    const ammo = this.kind(w.id) === 'ranged' ? this.unlimited(w) ? '∞' : `${w.loaded}/${def.mag} · ${this.ammoCount(w)} spare${this.jammed ? ' · JAMMED' : ''}${this.reloadT > 0 ? ' · reloading' : ''}` : (this.held.rmb ? 'guard' : '');
     const s = `${def.name}${ammo ? ' — ' + ammo : ''} · stamina ${Math.round(this.stamina)}`;
     if (s !== this._hud) { this._hud = s; this.hudEl.textContent = s; }
   }
   toJSON() { return this.state; }
-  load(o) { this.holster(); this.jammed = false; this.reloadT = 0; this.cool = 0; if (o) { this.state = { ...this.state, ...o, drawn: -1 }; } }
+  load(o) { this.holster(); this.jammed = false; this.reloadT = 0; this.cool = 0; if (o) { this.state = { ...this.state, ...o, drawn: -1 }; } this.starterSync(); }
 }

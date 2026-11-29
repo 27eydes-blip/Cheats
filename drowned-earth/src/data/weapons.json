@@ -1073,7 +1073,8 @@
    ],
    "desc": "A cylinder off something else, welded to a frame off something else. Five shots, if it likes you."
   },
-  "salvaged_pistol": {
+  "salt_king": {"name":"Salt King","dmg":46,"ammo":"round","mag":8,"reload":2.4,"rate":0.42,"spread":1.1,"range":45,"adsZoom":1.35,"projectile":"bullet","weight":2.1,"noise":95,"wear":0.004,"jam":0.02,"licensed":false,"style":"drift","price":0,"kick":0.07,"flash":2.4,"starter":true,"parts":{"body":"hand_cannon","grip":"bakelite","extras":["tide_engraving"]},"slots":{"grip":["bakelite"],"barrel":["stock"],"wrap":["none"]},"sold":[],"desc":"A heavy-barrelled semi-auto hand cannon, chrome gone to rust in the creases, tide marks engraved down the slide. Nobody remembers who made it. It kicks like a mooring line snapping."},
+   "salvaged_pistol": {
    "name": "Salvaged service pistol",
    "dmg": 26,
    "ammo": "round",

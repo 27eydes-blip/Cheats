@@ -379,6 +379,7 @@ export class UI {
       ${row('One-handed touch layout', 'oneHand', [['true', 'On'], ['false', 'Off']])}
       ${row('Film grain & lens effects', 'lensFx', [['true', 'On'], ['false', 'Off']])}
       ${row('Unlimited fuel', 'unlimitedFuel', [['true', 'On'], ['false', 'Off']])}
+      ${row('Unlimited ammo and starter hand cannon', 'unlimitedAmmo', [['true', 'On'], ['false', 'Off']])}
       ${row('Motion blur', 'motionBlur', [['false', 'Off'], ['true', 'On']])}
       ${row('NPC life simulation', 'npcSim', [['full', 'Full — incidents play out near you'], ['light', 'Light — resolved off-screen (Phone)']])}
       ${s.ageConfirmed ? row('Mature content (18+: alcohol, gambling, violence, brief artistic nudity)', 'mature', [['false', 'Off — clean versions'], ['true', 'On']]) : '<h3>Mature content</h3><div class="sub">Off. Only available after confirming you are 18 or older at the first-launch gate.</div>'}
@@ -397,6 +398,7 @@ export class UI {
         s.set(k, v);
         if (k === 'quality') { location.reload(); return; }
         this.applyAccessibility();
+        if (k === 'unlimitedAmmo') this.ctx.arms?.starterSync();
         this.openOptions(fromTitle);
       }));
       p.querySelector('[data-vol]').addEventListener('input', (e) => { s.set('volume', parseFloat(e.target.value)); this.ctx.audio?.setVolume(s.volume); });

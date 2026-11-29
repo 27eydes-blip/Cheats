@@ -197,12 +197,15 @@ export class Pad {
     this.setHeld('light', b[B.light]);
     // interact, or reload when a gun is out and there's nothing to use
     if (down[B.use]) { if (!c.interact.focus && A?.cur && A.kind(A.cur.id) === 'ranged') A.reload(); else this.setHeld('use', true); }
+    // unarmed on foot with nothing to use: hold Square to kick
+    if (A && b[B.use] && this.holdT[B.use] >= HOLD && !this.kickHeld && !A.cur && !c.interact.focus && c.player.mode === 'foot') { this.kickHeld = true; A.kick(); }
+    if (up[B.use]) this.kickHeld = false;
     if (up[B.use]) this.setHeld('use', false);
     if (A) {
       const has = !!A.cur;
       const aim = has && v[B.aim] > 0.25;
       if (aim !== this.armRmb) { A.held.rmb = aim; this.armRmb = aim; }
-      const fire = has && v[B.attack] > 0.45;
+      const fire = (has || A.canFist()) && v[B.attack] > 0.45;   // unarmed: R2 tap jab, hold hook
       if (fire && !this.armLmb) { A.held.lmb = true; A.lmbT = 0; this.armLmb = true; }
       else if (!fire && this.armLmb) { A.held.lmb = false; this.armLmb = false; A.release(); }
       // R1: tap next weapon, hold to holster
