@@ -115,7 +115,19 @@ export function buildStructure(b, st, deck, rng, out) {
       break;
     }
     case 'tank': {
-      b.box(x - 1, y, z - 1, x + 1, y + 2, z + 1, 'plastic', { color: [0.75, 0.75, 0.7] });
+      // a rainwater tote (it used to be a bare 2 m white cube that read as a placeholder from across the water):
+      // a wooden pallet, a milky tank gone yellow-grey with algae lines, a galvanised cage, a cap, a valve, a hose
+      const pallet = [0.38, 0.3, 0.22], cage = [0.52, 0.53, 0.5];
+      for (const px of [-0.85, 0, 0.85]) b.box(x + px - 0.08, y, z - 1, x + px + 0.08, y + 0.14, z + 1, 'wood', { color: pallet.map((c) => c * (0.85 + Math.abs(px) * 0.2)), collide: false });
+      b.box(x - 1, y + 0.14, z - 1, x + 1, y + 0.2, z + 1, 'wood', { color: pallet });
+      b.box(x - 0.9, y + 0.2, z - 0.9, x + 0.9, y + 1.72, z + 0.9, 'plastic', { color: [0.7, 0.71, 0.64] });
+      for (let k = 0; k < 3; k++) b.box(x - 0.905, y + 0.45 + k * 0.08, z - 0.905, x + 0.905, y + 0.47 + k * 0.08, z + 0.905, 'plastic', { color: [0.46, 0.5, 0.38], collide: false });   // algae lines
+      for (const px of [-0.95, -0.32, 0.32, 0.95]) for (const s of [-1, 1]) { b.box(x + px - 0.02, y + 0.2, z + s * 0.95 - 0.02, x + px + 0.02, y + 1.8, z + s * 0.95 + 0.02, 'metal', { color: cage, collide: false }); b.box(x + s * 0.95 - 0.02, y + 0.2, z + px - 0.02, x + s * 0.95 + 0.02, y + 1.8, z + px + 0.02, 'metal', { color: cage, collide: false }); }
+      for (const hy of [0.7, 1.25, 1.78]) for (const s of [-1, 1]) { b.box(x - 0.97, y + hy, z + s * 0.95 - 0.02, x + 0.97, y + hy + 0.04, z + s * 0.95 + 0.02, 'metal', { color: cage, collide: false }); b.box(x + s * 0.95 - 0.02, y + hy, z - 0.97, x + s * 0.95 + 0.02, y + hy + 0.04, z + 0.97, 'metal', { color: cage, collide: false }); }
+      b.box(x - 0.16, y + 1.72, z - 0.16, x + 0.16, y + 1.82, z + 0.16, 'plastic', { color: [0.2, 0.22, 0.24], collide: false });   // filler cap
+      b.box(x - 0.08, y + 0.28, z + 0.9, x + 0.08, y + 0.42, z + 1.08, 'plastic', { color: [0.12, 0.13, 0.14], collide: false });  // outlet valve
+      b.box(x + 0.85, y + 1.82, z - 0.04, x + 1.3, y + 1.86, z + 0.04, 'rope', { color: [0.15, 0.2, 0.18], collide: false });      // hose up to the catcher
+      b.collider(x - 1, y, z - 1, x + 1, y + 1.85, z + 1);
       break;
     }
     case 'workbench': {
