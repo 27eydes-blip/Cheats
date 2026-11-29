@@ -1,5 +1,9 @@
 # 🎄 Santa's Workshop Wars
 
+![Map preview](docs/screenshots/preview-overview.png)
+
+*Preview render of the parts MapBuilder generates (three.js, not Roblox Studio). More views are in `docs/screenshots/`, and `tools/render_preview/` explains how they're made.*
+
 A Christmas tycoon + king-of-the-hill army battle for Roblox, written in Luau.
 
 Every player owns a toy-factory plot on a snowy wheel-shaped map. Machines make
