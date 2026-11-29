@@ -34,7 +34,14 @@ const stand = (raftSel, from, to) => page.evaluate(({ raftSel, from, to }) => {
   return !!r;
 }, { raftSel, from, to });
 // go to the Greentide barge first so its rafts (and the Fermentary) are built
-await page.evaluate(() => { const c = window.__game.ctx, b = c.nightlife.bars.fermentary; const r = c.state.communities[b.community]?.rafts.get(b.platform); if (r) c.player.teleport(r.worldPoint(new c.player.position.constructor(0, r.deck + 1, 0))); });
+await page.evaluate(async () => {
+  const g = window.__game, c = g.ctx, V = c.player.position.constructor, b = c.nightlife.bars.fermentary;
+  const wait = (n) => new Promise((res) => { const f0 = g.frame; const t = () => (g.frame - f0 > n ? res() : requestAnimationFrame(t)); t(); });
+  const loc = Object.values(c.data.locations).flat().find((l) => l?.id === b.community);
+  c.player.mode = 'foot'; c.player.teleport(new V(loc.pos[0], 3, loc.pos[1]));
+  let r; for (let i = 0; i < 80 && !(r = c.state.communities[b.community]?.rafts.get(b.platform)); i++) await wait(5);
+  await wait(10); r.root.updateMatrixWorld(true);
+});
 await settle(40);
 // 1. the room, from just inside the front opening, looking back toward the counter
 await stand({ bar: 'fermentary' }, { rel: [2.6, 0.05, -0.6], front: true }, { rel: [-1.5, 1.3, -1.2] });
