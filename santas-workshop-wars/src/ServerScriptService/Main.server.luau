@@ -179,3 +179,20 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 
 print("🎄 [Main] " .. Config.GameName .. " server ready. Ho Ho Ho!")
+
+-- Debug mode (or RunTestsInStudio while in Studio): run the pure-math tests
+-- once (results in the Output window).
+local RunService = game:GetService("RunService")
+if Config.Debug == true or (Config.RunTestsInStudio == true and RunService:IsStudio()) then
+	local harnessModule = Shared:FindFirstChild("TestHarness")
+	if harnessModule and harnessModule:IsA("ModuleScript") then
+		local ok, err = pcall(function()
+			require(harnessModule).Run()
+		end)
+		if not ok then
+			warn("[Main] TestHarness failed to run: " .. tostring(err))
+		end
+	else
+		warn("[Main] Config.Debug is on but ReplicatedStorage.Shared.TestHarness is missing.")
+	end
+end

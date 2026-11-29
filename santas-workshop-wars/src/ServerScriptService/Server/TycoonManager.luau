@@ -261,11 +261,11 @@ local function onBuyUpgrade(player: Player, upgradeId: any)
 		return
 	end
 	local level = state.Upgrades[upgradeId] or 0
-	if level >= upgrade.MaxLevel then
+	local cost = GameMath.NextUpgradeCost(upgrade, level)
+	if not cost then
 		S.Notify(player, "Maxed out!", upgrade.Name .. " is already max level. ⭐", "info")
 		return
 	end
-	local cost = GameMath.UpgradeCost(upgrade, level)
 	if not TycoonManager:SpendCash(player, cost) then
 		S.Notify(player, "Not enough Candy Cash!", "You need 🍬 " .. Util.FormatNumber(cost) .. ".", "error", "Error")
 		return
