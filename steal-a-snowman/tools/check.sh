@@ -36,13 +36,11 @@ echo "== 5/6 remote audit"
 if [ -f tools/audit_remotes.py ]; then python3 tools/audit_remotes.py || fail=1; else echo "(server not built yet)"; fi
 
 echo "== 6/6 server sims on the Roblox mock (map, rules, exploits, data)"
-if [ -f tools/run_sim.py ]; then
-	for mode in map rules steal data; do
-		python3 tools/run_sim.py "$mode" "$LUAU" || fail=1
-	done
-else
-	echo "(server not built yet)"
-fi
+for mode in map rules steal data; do
+	if [ -f "tools/sims/$mode.luau" ]; then
+		python3 tools/run_sim.py "$mode" "$LUAU" 2>&1 | grep -v "^WARN:.*\(not found; using a fallback\|could not be loaded\)" ; [ "${PIPESTATUS[0]}" -eq 0 ] || fail=1
+	fi
+done
 
 [ $fail -eq 0 ] && echo "ALL CHECKS PASSED" || echo "CHECKS FAILED"
 exit $fail

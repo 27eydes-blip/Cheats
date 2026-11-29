@@ -55,7 +55,6 @@ local PROMPT_NAMES = {
 	"PromptBuyBelt",
 	"PromptSteal",
 	"PromptLock",
-	"PromptNest",
 	"PromptPresent",
 	"PromptCave",
 }

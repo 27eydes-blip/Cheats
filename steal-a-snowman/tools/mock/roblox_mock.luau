@@ -1,11 +1,28 @@
 --!nolint
 --[[
-	A small Roblox API mock so server modules can run on the standalone
-	`luau` runtime (tools/run_sim.py). It implements just what MapBuilder and
-	UnitAI touch: Vector3, CFrame (full 3x3 rotation math), Color3, UDim2,
-	sequences, Enum, a generic Instance tree, CollectionService tags, and
-	game:GetService. It is NOT a physics engine.
+	A small Roblox API mock so the REAL server modules (and Main.server.luau)
+	can run on the standalone `luau` runtime (tools/run_sim.py). It implements
+	what the server touches: Vector3, CFrame (full 3x3 rotation math), Color3,
+	UDim2, Enum, a generic Instance tree with attributes, working signals
+	(Connect / Fire), RemoteEvents that record what was sent, an in-memory
+	DataStore that can be told to fail, CollectionService tags, a fake clock
+	and a tiny task scheduler (task.spawn / task.wait / MockAdvance).
+	It is NOT a physics engine: tests move characters by setting positions.
 ]]
+
+-- Fake clock: os.clock(), os.time() and workspace:GetServerTimeNow() all
+-- follow FAKE_NOW, which only moves when a test advances it.
+FAKE_NOW = 1000
+FAKE_EPOCH = 1700000000
+local realOs = os
+local os = setmetatable({
+	clock = function()
+		return FAKE_NOW
+	end,
+	time = function()
+		return math.floor(FAKE_EPOCH + FAKE_NOW)
+	end,
+}, { __index = realOs })
 
 warn = function(...)
 	print("WARN:", ...)
@@ -308,7 +325,38 @@ local SUPER = {
 	GuiObject = { Frame = true, TextLabel = true, TextButton = true, ScrollingFrame = true, ImageLabel = true },
 	PostEffect = { BloomEffect = true, ColorCorrectionEffect = true, SunRaysEffect = true },
 }
-MockStats = { Created = {}, Tags = {} }
+MockStats = { Created = {}, Tags = {}, Sent = {} }
+
+local SIGNALS = {
+	Touched = true, Changed = true, Triggered = true, PlayerRemoving = true, PlayerAdded = true,
+	PromptTriggered = true, AncestryChanged = true, Event = true, ChildAdded = true, OnServerEvent = true,
+	OnClientEvent = true, Died = true, HealthChanged = true, CharacterAdded = true, CharacterRemoving = true,
+	Heartbeat = true, Stepped = true, Chatted = true, PromptGamePassPurchaseFinished = true,
+	PromptProductPurchaseFinished = true, MessageReceived = true, Completed = true, Destroying = true,
+}
+function newSignal()
+	local signal = { handlers = {} }
+	function signal:Connect(fn)
+		table.insert(self.handlers, fn)
+		local handlers = self.handlers
+		return {
+			Disconnect = function()
+				local index = table.find(handlers, fn)
+				if index then
+					table.remove(handlers, index)
+				end
+			end,
+		}
+	end
+	signal.Once = signal.Connect
+	function signal:Fire(...)
+		for _, fn in ipairs(table.clone(self.handlers)) do
+			fn(...)
+		end
+	end
+	function signal:Wait() end
+	return signal
+end
 
 local Inst = {}
 local function newInstance(className)
@@ -344,8 +392,16 @@ Inst.__index = function(self, key)
 			return child
 		end
 	end
-	if key == "Touched" or key == "Changed" or key == "Triggered" or key == "PlayerRemoving" or key == "PlayerAdded" or key == "PromptTriggered" or key == "AncestryChanged" or key == "Event" or key == "ChildAdded" or key == "OnServerEvent" or key == "OnClientEvent" or key == "Died" or key == "HealthChanged" then
-		return { Connect = function() return { Disconnect = function() end } end, Wait = function() end }
+	if SIGNALS[key] then
+		local signals = rawget(self, "__signals")
+		if not signals then
+			signals = {}
+			rawset(self, "__signals", signals)
+		end
+		if not signals[key] then
+			signals[key] = newSignal()
+		end
+		return signals[key]
 	end
 	return nil
 end
@@ -549,6 +605,80 @@ end
 function Inst:Emit() end
 function Inst:Play() end
 
+function Inst:FindFirstChildWhichIsA(className, recursive)
+	for _, c in ipairs(self.__children) do
+		if c:IsA(className) then
+			return c
+		end
+	end
+	if recursive then
+		for _, c in ipairs(self.__children) do
+			local found = c:FindFirstChildWhichIsA(className, true)
+			if found then
+				return found
+			end
+		end
+	end
+	return nil
+end
+function Inst:IsDescendantOf(ancestor)
+	local node = rawget(self, "__parent")
+	while node do
+		if node == ancestor then
+			return true
+		end
+		node = rawget(node, "__parent")
+	end
+	return false
+end
+function Inst:GetPlayers()
+	local out = {}
+	for _, c in ipairs(self.__children) do
+		if c.__props.ClassName == "Player" then
+			table.insert(out, c)
+		end
+	end
+	return out
+end
+function Inst:GetServerTimeNow()
+	return FAKE_EPOCH + FAKE_NOW
+end
+-- BindableEvent:Fire -> its Event signal.
+function Inst:Fire(...)
+	self.Event:Fire(...)
+end
+-- RemoteEvent: record what the server sent (MockStats.Sent[name] = { {player?, args...} }).
+function Inst:FireClient(player, ...)
+	local name = self.__props.Name
+	MockStats.Sent[name] = MockStats.Sent[name] or {}
+	table.insert(MockStats.Sent[name], { Player = player, Args = { ... } })
+end
+function Inst:FireAllClients(...)
+	local name = self.__props.Name
+	MockStats.Sent[name] = MockStats.Sent[name] or {}
+	table.insert(MockStats.Sent[name], { Args = { ... } })
+end
+-- A client firing a RemoteEvent at the server (tests / exploit cases).
+function Inst:MockFireServer(player, ...)
+	self.OnServerEvent:Fire(player, ...)
+end
+-- TweenService:Create -> a tween that does nothing.
+function Inst:Create()
+	return { Play = function() end, Cancel = function() end, Completed = newSignal() }
+end
+function Inst:IsFriendsWith(userId)
+	local friends = self.__props.MockFriends
+	return friends ~= nil and friends[userId] == true
+end
+function Inst:GetNetworkOwner()
+	return nil
+end
+function Inst:SetNetworkOwner() end
+function Inst:LoadCharacter() end
+function Inst:Kick(reason)
+	self.__props.Kicked = reason or true
+end
+
 Instance = { new = newInstance }
 
 local collection = {
@@ -564,6 +694,83 @@ local collection = {
 	end,
 }
 
+--------------------------------------------------------------------------
+-- In-memory DataStore. MockData.FailNext = n makes the next n calls throw;
+-- MockData.Calls counts every call.
+--------------------------------------------------------------------------
+MockData = { Stores = {}, FailNext = 0, Calls = 0 }
+local function deepCopy(v)
+	if type(v) ~= "table" then
+		return v
+	end
+	local c = {}
+	for k, x in pairs(v) do
+		c[k] = deepCopy(x)
+	end
+	return c
+end
+local function dataCall()
+	MockData.Calls += 1
+	if MockData.FailNext > 0 then
+		MockData.FailNext -= 1
+		error("MockDataStore: 502 simulated outage", 0)
+	end
+end
+local function getStore(name)
+	local values = MockData.Stores[name]
+	if not values then
+		values = {}
+		MockData.Stores[name] = values
+	end
+	local store = {}
+	function store:GetAsync(key)
+		dataCall()
+		return deepCopy(values[key])
+	end
+	function store:SetAsync(key, value)
+		dataCall()
+		values[key] = deepCopy(value)
+	end
+	function store:UpdateAsync(key, transform)
+		dataCall()
+		local result = transform(deepCopy(values[key]))
+		if result ~= nil then
+			values[key] = deepCopy(result)
+		end
+		return deepCopy(values[key])
+	end
+	function store:GetSortedAsync(ascending, pageSize)
+		dataCall()
+		local list = {}
+		for key, value in pairs(values) do
+			table.insert(list, { key = key, value = value })
+		end
+		table.sort(list, function(a, b)
+			if ascending then
+				return a.value < b.value
+			end
+			return a.value > b.value
+		end)
+		local page = {}
+		for i = 1, math.min(pageSize, #list) do
+			page[i] = list[i]
+		end
+		return { GetCurrentPage = function() return page end }
+	end
+	return store
+end
+local dataStoreService = {
+	GetDataStore = function(_, name) return getStore(name) end,
+	GetOrderedDataStore = function(_, name) return getStore(name) end,
+}
+
+local runService = {
+	IsServer = function() return true end,
+	IsStudio = function() return MockStudio ~= false end,
+	IsClient = function() return false end,
+	Heartbeat = newSignal(),
+}
+
 local services = {}
 local function service(name)
 	if not services[name] then
@@ -573,21 +780,149 @@ local function service(name)
 	end
 	return services[name]
 end
+local closers = {}
 game = {
+	JobId = "mock-job-1",
+	PlaceId = 1,
+	CreatorId = 1,
+	CreatorType = "Enum.CreatorType.User",
 	GetService = function(_, name)
 		if name == "CollectionService" then
 			return collection
 		elseif name == "RunService" then
-			return { IsServer = function() return true end, IsStudio = function() return true end, IsClient = function() return false end }
+			return runService
+		elseif name == "DataStoreService" then
+			return dataStoreService
 		end
 		return service(name)
+	end,
+	BindToClose = function(_, fn)
+		table.insert(closers, fn)
 	end,
 }
 workspace = service("Workspace")
 
-task = task or {}
-task.wait = task.wait or function() return 0 end
-task.spawn = task.spawn or function(fn, ...) return fn(...) end
-task.delay = function(_, fn, ...) -- run immediately in the sim
-	return fn(...)
+-- Marketplace: nobody owns anything unless a test says so.
+MockPasses = {} -- [userId .. ":" .. passId] = true
+local marketplace = service("MarketplaceService")
+marketplace.__props.UserOwnsGamePassAsync = function(_, userId, passId)
+	return MockPasses[userId .. ":" .. passId] == true
+end
+marketplace.__props.PromptGamePassPurchase = function() end
+marketplace.__props.PromptProductPurchase = function() end
+
+--------------------------------------------------------------------------
+-- Scheduler: task.spawn runs a coroutine now; task.wait inside one sleeps
+-- on the fake clock until MockAdvance(seconds) reaches its wake time.
+--------------------------------------------------------------------------
+local spawned = setmetatable({}, { __mode = "k" })
+local sleepers = {}
+local function resume(co, ...)
+	local ok, err = coroutine.resume(co, ...)
+	if not ok then
+		print("WARN: task error: " .. tostring(err))
+		MockStats.TaskErrors = (MockStats.TaskErrors or 0) + 1
+	end
+end
+function MockAdvance(seconds)
+	local target = FAKE_NOW + seconds
+	while true do
+		local best, bestIndex = nil, nil
+		for index, sleeper in ipairs(sleepers) do
+			if sleeper.Wake <= target and (not best or sleeper.Wake < best.Wake) then
+				best, bestIndex = sleeper, index
+			end
+		end
+		if not best then
+			break
+		end
+		table.remove(sleepers, bestIndex)
+		FAKE_NOW = math.max(FAKE_NOW, best.Wake)
+		resume(best.Co, best.Wake - best.Slept)
+	end
+	FAKE_NOW = target
+end
+task = {}
+task.spawn = function(fn, ...)
+	local co = coroutine.create(fn)
+	spawned[co] = true
+	resume(co, ...)
+	return co
+end
+task.defer = task.spawn
+task.wait = function(t)
+	t = t or 0.03
+	local co = coroutine.running()
+	if co and spawned[co] then
+		table.insert(sleepers, { Wake = FAKE_NOW + t, Slept = FAKE_NOW, Co = co })
+		return coroutine.yield()
+	end
+	MockAdvance(t)
+	return t
+end
+task.delay = function(t, fn, ...)
+	local args = { ... }
+	return task.spawn(function()
+		task.wait(t)
+		fn(table.unpack(args))
+	end)
+end
+task.cancel = function(co)
+	for index, sleeper in ipairs(sleepers) do
+		if sleeper.Co == co then
+			table.remove(sleepers, index)
+			break
+		end
+	end
+end
+
+--------------------------------------------------------------------------
+-- Test helpers: fake players
+--------------------------------------------------------------------------
+-- A player with a character standing at `position`.
+function MockJoin(name, userId, position)
+	local player = Instance.new("Player")
+	player.Name = name
+	player.DisplayName = name
+	player.UserId = userId
+	local character = Instance.new("Model")
+	character.Name = name
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.CFrame = CFrame.new(position or Vector3.new(0, 3, 20))
+	root.Parent = character
+	local humanoid = Instance.new("Humanoid")
+	humanoid.Health = 100
+	humanoid.MaxHealth = 100
+	humanoid.WalkSpeed = 16
+	humanoid.Parent = character
+	character.PrimaryPart = root
+	player.Character = character
+	player.Parent = game:GetService("Players")
+	game:GetService("Players").PlayerAdded:Fire(player)
+	return player
+end
+function MockLeave(player)
+	game:GetService("Players").PlayerRemoving:Fire(player)
+	player.Parent = nil
+end
+-- Moves a player's character (like the client would).
+function MockMove(player, position)
+	local root = player.Character.HumanoidRootPart
+	root.CFrame = CFrame.new(position)
+end
+function MockClose()
+	for _, fn in ipairs(closers) do
+		fn()
+	end
+end
+-- The newest message the server sent on a RemoteEvent (to `player` or everyone).
+function MockLastSent(name, player)
+	local list = MockStats.Sent[name] or {}
+	for i = #list, 1, -1 do
+		if player == nil or list[i].Player == player or list[i].Player == nil then
+			return list[i].Args
+		end
+	end
+	return nil
 end
