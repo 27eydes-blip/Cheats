@@ -61,6 +61,7 @@ function ShopUI:Close()
 	current = nil
 	openToken += 1
 	local token = openToken
+	Client.MusicController:Play("Whoosh")
 	TweenService:Create(windowScale, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.6 }):Play()
 	task.delay(0.15, function()
 		if token == openToken then
@@ -86,6 +87,9 @@ function ShopUI:Open(name: string)
 		end
 	end
 	content.CanvasPosition = Vector2.zero
+	if not window.Visible then
+		Client.MusicController:Play("Whoosh")
+	end
 	titleLabel.Text = "❄ " .. panel.Title .. " ❄"
 	current = name
 	window.Visible = true

@@ -42,7 +42,6 @@ local EVENT_NAMES = {
 	"OpenPanel", -- (panelName: string)
 	"PlotAssigned", -- (plotIndex: number, spawnPosition: Vector3)
 	"RoundResults", -- (myResults: table) personal results screen
-	"Shake", -- (intensity: number, duration: number) camera shake
 }
 
 local FUNCTION_NAMES = {

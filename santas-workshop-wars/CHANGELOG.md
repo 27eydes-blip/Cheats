@@ -106,3 +106,26 @@ Each entry lists what changed and the **decisions** made along the way
   - **Decision:** autosave is now every 60 s (was 180) so the lock stays fresh. `LOCK_TIMEOUT` is 150 s, longer than two autosaves, so a live server's lock never looks stale.
 - **Event currency:** a new `EventManager` adds ❄ Snowflakes, earned from rounds, wins, kills, capture points and gifts while the Frosty Festival is live. Quest and daily Snowflakes count all year.
 - The CaptureZone controller calculation now uses `GameMath.ComputeController`.
+
+## Stage 4: Game feel
+
+- New **CameraFX** client module:
+  - **Screen shake** is bound to render priority Camera+1, so it's applied after the default camera and never drifts. It's distance-scaled.
+    - Triggers: big hits (≥ `Units.BigHitDamage` = 40), Krampus slams, rebirths, and machines appearing nearby.
+  - **Round-start camera pan:** a 3.2 s sweep from high above the Frozen Star Plaza, past the glowing star, down behind your character, with letterbox bars.
+  - **Victory cutscene:** the camera circles the winner for 5.5 s (or the tree star if nobody won) while fireworks go off. The results screen opens after it.
+  - Both can be switched off in Settings (**Screen shake**, **Cutscenes**). These settings are saved and validated on the server.
+- **Floating damage numbers:**
+  - The server now sends the damage of every hit in the effect batch.
+  - Numbers pop, rise and fade. Big hits are gold with "!".
+  - They only show within 85 studs, capped per preset (Low 8 / Medium 20 / High 35 on screen at once).
+- **Purchase animations:**
+  - Bought machines rise out of the snow with a staggered Back-ease (local only, skipped for models over 150 parts).
+  - The present-pop confetti now also plays on rebirth, along with fireworks.
+  - The cash counter pops and flashes green on income, red on spending.
+- **UI sounds everywhere:**
+  - Every `Theme.Button` plays click and hover sounds (a hover grow was added in stage 2).
+  - Windows play a whoosh when they open and close.
+  - The timer ticks for the last 5 s of intermission and the last 10 s of a round.
+  - Results rows "pop" in with a click.
+- **Phone budget:** damage numbers, shakes and pop-ins are all distance- or count-capped. Low quality caps damage numbers at 8.

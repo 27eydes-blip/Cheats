@@ -601,6 +601,106 @@ end
 --------------------------------------------------------------------------
 -- Effect dispatcher
 --------------------------------------------------------------------------
+--------------------------------------------------------------------------
+-- Floating damage numbers (pooled count, capped per quality preset)
+--------------------------------------------------------------------------
+local activeNumbers = 0
+
+local function damageNumber(pos: Vector3, amount: number, color: Color3?)
+	if amount <= 0 or activeNumbers >= quality().DamageNumbers then
+		return
+	end
+	if (pos - cameraPosition()).Magnitude > 85 then
+		return
+	end
+	activeNumbers += 1
+	local big = amount >= Config.Units.BigHitDamage
+	local start = pos + Vector3.new(Util.RandomRange(-1.2, 1.2), 4, Util.RandomRange(-1.2, 1.2))
+	local anchor = localPart({ Size = Vector3.new(0.2, 0.2, 0.2), CFrame = CFrame.new(start), Transparency = 1 })
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(80, 36)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.MaxDistance = 90
+	gui.Parent = anchor
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Text = tostring(math.floor(amount))
+	label.Font = Enum.Font.LuckiestGuy
+	label.TextScaled = true
+	label.TextColor3 = Color3.new(1, 1, 1)
+	if big then
+		label.Text = tostring(math.floor(amount)) .. "!"
+		label.TextColor3 = Color3.fromRGB(255, 210, 70)
+		gui.Size = UDim2.fromOffset(120, 54)
+	end
+	label.TextStrokeTransparency = 0
+	label.TextStrokeColor3 = (color and Util.Darken(color, 0.4)) or Color3.new(0, 0, 0)
+	label.Parent = gui
+	local scale = Instance.new("UIScale")
+	scale.Scale = 0.4
+	scale.Parent = label
+	TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(anchor, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		CFrame = CFrame.new(start + Vector3.new(0, 3.5, 0)),
+	}):Play()
+	TweenService:Create(label, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.4), {
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+	}):Play()
+	task.delay(0.95, function()
+		anchor:Destroy()
+		activeNumbers -= 1
+	end)
+end
+
+--------------------------------------------------------------------------
+-- Machines rise out of the snow when bought (local animation only)
+--------------------------------------------------------------------------
+local function popIn(model: Instance)
+	if not model:IsA("Model") then
+		return
+	end
+	task.wait() -- let all descendants replicate
+	local pivot = model:GetPivot()
+	if (pivot.Position - cameraPosition()).Magnitude > 200 then
+		return
+	end
+	local parts = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d.Anchored then
+			table.insert(parts, d)
+			if #parts > 150 then
+				return -- too big to animate cheaply
+			end
+		end
+	end
+	for i, part in ipairs(parts) do
+		local target = part.CFrame
+		part.CFrame = target - Vector3.new(0, 6, 0)
+		local info = TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, (i % 12) * 0.02)
+		TweenService:Create(part, info, { CFrame = target }):Play()
+	end
+	Client.CameraFX:ShakeAt(pivot.Position, 0.25, 0.3, 60)
+end
+
+local function watchMachines()
+	local map = Workspace:WaitForChild("Map", 30)
+	local plots = map and map:WaitForChild("Plots", 30)
+	if not plots then
+		return
+	end
+	for _, plot in ipairs(plots:GetChildren()) do
+		local items = plot:WaitForChild("Items", 10)
+		if items then
+			items.ChildAdded:Connect(function(child)
+				task.spawn(popIn, child)
+			end)
+		end
+	end
+end
+
 local function onBatch(list)
 	if type(list) ~= "table" then
 		return
@@ -609,6 +709,11 @@ local function onBatch(list)
 		local kind, a, b, c = entry[1], entry[2], entry[3], entry[4]
 		if kind == "Hit" and typeof(a) == "Vector3" then
 			burst("Hit", a + Vector3.new(0, 2, 0), 8, b)
+			local amount = tonumber(c) or 0
+			damageNumber(a, amount, b)
+			if amount >= Config.Units.BigHitDamage then
+				Client.CameraFX:ShakeAt(a, 0.35, 0.25, 45)
+			end
 		elseif kind == "Puff" and typeof(a) == "Vector3" then
 			burst("Puff", a, 18, nil)
 			burst("Sparkle", a, 10, b)
@@ -620,6 +725,7 @@ local function onBatch(list)
 			burst("Sparkle", a + Vector3.new(0, 2, 0), 24, Color3.fromRGB(255, 205, 70))
 		elseif kind == "Slam" and typeof(a) == "Vector3" then
 			burst("Puff", a, 30, nil)
+			Client.CameraFX:ShakeAt(a, 0.6, 0.4, 60)
 		end
 	end
 end
@@ -642,6 +748,13 @@ function EffectsClient:Start()
 			burst("Confetti", data.Position, 12, Color3.fromRGB(255, 205, 70))
 		elseif kind == "Sleigh" then
 			flySleigh(data)
+		elseif kind == "Rebirth" and type(data) == "table" and typeof(data.Position) == "Vector3" then
+			presentPop(data.Position + Vector3.new(0, 3, 0), data.Color)
+			burst("Sparkle", data.Position + Vector3.new(0, 4, 0), 60, Color3.fromRGB(200, 170, 255))
+			for i = 1, 3 do
+				task.delay(i * 0.3, firework, data.Position + Vector3.new(math.random(-10, 10), 1, math.random(-10, 10)))
+			end
+			Client.CameraFX:ShakeAt(data.Position, 0.5, 0.6, 120)
 		elseif kind == "Fireworks" then
 			celebrate()
 		end
@@ -654,6 +767,7 @@ function EffectsClient:Start()
 	end)
 
 	task.spawn(watchOwnButtons)
+	task.spawn(watchMachines)
 	task.spawn(function()
 		while true do
 			task.wait(1.3)

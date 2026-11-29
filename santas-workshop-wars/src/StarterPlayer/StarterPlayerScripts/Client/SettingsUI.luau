@@ -99,11 +99,21 @@ local function build(content: ScrollingFrame, ui)
 	end, function(on)
 		settings:SetSfx(on)
 	end)
+	toggleRow("📳 Screen shake", 4, function()
+		return settings.ScreenShake
+	end, function(on)
+		settings:SetToggle("ScreenShake", on)
+	end)
+	toggleRow("🎬 Cutscenes", 5, function()
+		return settings.Cutscenes
+	end, function(on)
+		settings:SetToggle("Cutscenes", on)
+	end)
 
 	-- How to play
 	local guide = Theme.Panel(content, {
 		Size = UDim2.new(1, -8, 0, 210),
-		LayoutOrder = 4,
+		LayoutOrder = 9,
 	})
 	Theme.Label(guide, "🎅 How to play", {
 		Size = UDim2.new(1, -20, 0, 34),

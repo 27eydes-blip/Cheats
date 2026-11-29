@@ -49,6 +49,8 @@ local DEFAULT_DATA = {
 		Graphics = "Auto", -- "Auto" | "Low" | "Medium" | "High"
 		Music = true,
 		Sfx = true,
+		ScreenShake = true,
+		Cutscenes = true,
 	},
 	Receipts = {}, -- recent developer product purchase ids (prevents double grants)
 	TutorialDone = false,

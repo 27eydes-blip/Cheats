@@ -299,6 +299,12 @@ local function onSaveSettings(player: Player, settings: any)
 	if type(settings.Sfx) == "boolean" then
 		data.Settings.Sfx = settings.Sfx
 	end
+	if type(settings.ScreenShake) == "boolean" then
+		data.Settings.ScreenShake = settings.ScreenShake
+	end
+	if type(settings.Cutscenes) == "boolean" then
+		data.Settings.Cutscenes = settings.Cutscenes
+	end
 end
 
 local function getShopData(player: Player)

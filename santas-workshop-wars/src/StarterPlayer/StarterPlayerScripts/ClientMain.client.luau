@@ -15,6 +15,7 @@ local ORDER = {
 	"ShopUI", -- pop-up windows (uses UIController)
 	"SettingsUI", -- registers the Settings panel in ShopUI
 	"AtmosphereClient",
+	"CameraFX", -- screen shake, round-start pan, victory cutscene
 	"EffectsClient",
 	"TutorialController", -- first-time player arrow + hints
 	"ResultsUI", -- end-of-round results + Play Again

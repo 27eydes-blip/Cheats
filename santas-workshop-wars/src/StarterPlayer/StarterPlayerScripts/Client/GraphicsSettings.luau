@@ -22,6 +22,8 @@ GraphicsSettings.Choice = "Auto" -- what the player picked
 GraphicsSettings.Quality = "Medium" -- what is actually used (never "Auto")
 GraphicsSettings.Music = true
 GraphicsSettings.Sfx = true
+GraphicsSettings.ScreenShake = true
+GraphicsSettings.Cutscenes = true
 
 local changedEvent = Instance.new("BindableEvent")
 GraphicsSettings.Changed = changedEvent.Event -- fires (key)
@@ -54,6 +56,8 @@ local function save()
 		Graphics = GraphicsSettings.Choice,
 		Music = GraphicsSettings.Music,
 		Sfx = GraphicsSettings.Sfx,
+		ScreenShake = GraphicsSettings.ScreenShake,
+		Cutscenes = GraphicsSettings.Cutscenes,
 	})
 end
 
@@ -68,6 +72,31 @@ function GraphicsSettings:SetMusic(on: boolean)
 	self.Music = on
 	changedEvent:Fire("Music")
 	save()
+end
+
+-- Generic toggle for ScreenShake / Cutscenes.
+function GraphicsSettings:SetToggle(key: string, on: boolean)
+	if key == "ScreenShake" or key == "Cutscenes" then
+		self[key] = on
+		changedEvent:Fire(key)
+		save()
+	end
+end
+
+-- Auto quality: step down one level when the frame rate stays low.
+function GraphicsSettings:AutoStepDown(): boolean
+	if self.Choice ~= "Auto" then
+		return false
+	end
+	if self.Quality == "High" then
+		self.Quality = "Medium"
+	elseif self.Quality == "Medium" then
+		self.Quality = "Low"
+	else
+		return false
+	end
+	changedEvent:Fire("Quality")
+	return true
 end
 
 function GraphicsSettings:SetSfx(on: boolean)
@@ -90,6 +119,12 @@ function GraphicsSettings:Load(settings)
 	end
 	if type(settings.Sfx) == "boolean" then
 		self.Sfx = settings.Sfx
+	end
+	if type(settings.ScreenShake) == "boolean" then
+		self.ScreenShake = settings.ScreenShake
+	end
+	if type(settings.Cutscenes) == "boolean" then
+		self.Cutscenes = settings.Cutscenes
 	end
 	changedEvent:Fire("Quality")
 	changedEvent:Fire("Music")

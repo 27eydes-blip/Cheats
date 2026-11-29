@@ -306,6 +306,7 @@ local function buildCashPanel(root: Frame)
 		TextColor3 = Colors.Gold,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	})
+	refs.CashScale = Theme.Make("UIScale", { Parent = refs.CashLabel })
 	refs.ArmyLabel = Theme.Label(panel, "⚔ Army 0/8", {
 		Size = UDim2.new(1, -20, 0, 24),
 		Position = UDim2.fromOffset(10, 60),
@@ -531,9 +532,25 @@ end
 local displayedCash = 0
 local cashValue = Instance.new("NumberValue")
 
+local lastCashTarget = 0
+
 local function updateCash()
 	local target = player:GetAttribute("Cash") or 0
 	TweenService:Create(cashValue, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { Value = target }):Play()
+	-- Pop + color flash: green when earning, red when spending.
+	local label = refs.CashLabel
+	local scale = refs.CashScale
+	if label and scale and target ~= lastCashTarget then
+		local flash = Color3.fromRGB(120, 255, 140)
+		if target < lastCashTarget then
+			flash = Color3.fromRGB(255, 110, 110)
+		end
+		label.TextColor3 = flash
+		scale.Scale = 1.15
+		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		TweenService:Create(label, TweenInfo.new(0.45), { TextColor3 = Colors.Gold }):Play()
+	end
+	lastCashTarget = target
 end
 
 local function updateArmy()
@@ -566,10 +583,16 @@ local function updateTimer()
 		label.Text = "❄ Waiting for elves… ❄"
 	elseif state == "Intermission" then
 		label.Text = "🎄 Next round in " .. Util.FormatTime(timeLeft)
+		if timeLeft <= 5 and timeLeft > 0 then
+			Client.MusicController:Play("Tick")
+		end
 	elseif state == "Playing" then
 		label.Text = "🎄 Round " .. round .. " • " .. Util.FormatTime(timeLeft)
 		if timeLeft <= 60 then
 			label.TextColor3 = Colors.Gold
+		end
+		if timeLeft <= 10 and timeLeft > 0 then
+			Client.MusicController:Play("Tick")
 		end
 	elseif state == "Ending" then
 		label.Text = "🏆 Merry Victory! 🏆"
