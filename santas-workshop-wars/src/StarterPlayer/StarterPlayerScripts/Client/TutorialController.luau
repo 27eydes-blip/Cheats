@@ -196,12 +196,14 @@ local function pulseButton(button: TextButton)
 end
 
 local function setHint(text: string?)
+	-- Hidden while a pop-up window or spectate mode is open (it would cover
+	-- the bottom of the window, e.g. the Play Again button).
+	local blocked = Client.ShopUI:IsOpen()
+		or (Client.SpectateController ~= nil and Client.SpectateController:IsSpectating())
 	if text then
 		hintLabel.Text = text
-		hintFrame.Visible = true
-	else
-		hintFrame.Visible = false
 	end
+	hintFrame.Visible = text ~= nil and not blocked
 end
 
 --------------------------------------------------------------------------
@@ -268,6 +270,15 @@ local function update()
 		Client.MusicController:Play("PurchaseDing")
 		enterStep(stepIndex + 1)
 		return
+	end
+	setHint(step.Text) -- re-evaluates visibility (windows open / closed)
+	-- Hover / press tweens share the button's UIScale and cancel the pulse:
+	-- restart it whenever it stopped.
+	if step.Button and (not pulseTween or pulseTween.PlaybackState ~= Enum.PlaybackState.Playing) then
+		local button = Client.UIController:GetMenuButton(step.Button)
+		if button then
+			pulseButton(button)
+		end
 	end
 	-- Keep the arrow on the current target (targets can appear late).
 	if step.Target then

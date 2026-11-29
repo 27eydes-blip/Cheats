@@ -149,13 +149,29 @@ function SpectateController:Start()
 			task.defer(show)
 		end
 	end)
+	-- A watched player respawned: follow their new character.
+	local function watch(other: Player)
+		if other == player then
+			return
+		end
+		other.CharacterAdded:Connect(function()
+			if spectating then
+				task.wait(0.2)
+				show()
+			end
+		end)
+	end
+	for _, other in ipairs(Players:GetPlayers()) do
+		watch(other)
+	end
+	Players.PlayerAdded:Connect(watch)
 
 	-- No workshop (server full): offer spectate.
 	task.delay(12, function()
 		if not player:GetAttribute("PlotIndex") and not spectating then
 			Client.UIController:Notify({
 				Title = "Workshops are full!",
-				Text = "Tap 👀 Watch on the right to spectate until a plot frees up.",
+				Text = "Tap 👀 Watch (top left) to spectate until a plot frees up.",
 				Kind = "info",
 			})
 		end

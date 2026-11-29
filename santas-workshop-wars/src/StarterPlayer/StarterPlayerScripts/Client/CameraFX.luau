@@ -34,6 +34,7 @@ local cinematicToken = 0
 local letterboxTop: Frame
 local letterboxBottom: Frame
 local random = Random.new()
+local appliedOffset: CFrame? = nil -- shake applied last frame (undone before the camera updates)
 
 --------------------------------------------------------------------------
 -- Shake
@@ -62,6 +63,17 @@ function CameraFX:ShakeAt(position: Vector3, intensity: number, duration: number
 	end
 end
 
+-- The default camera builds next frame's look direction from this frame's
+-- CFrame, so a rotation left in place would permanently turn the view.
+-- We remove last frame's offset just BEFORE the camera updates.
+local function undoShake()
+	local camera = Workspace.CurrentCamera
+	if appliedOffset and camera then
+		camera.CFrame = camera.CFrame * appliedOffset:Inverse()
+	end
+	appliedOffset = nil
+end
+
 local function applyShake()
 	local now = os.clock()
 	if now >= shakeEnd or shakeIntensity <= 0 then
@@ -75,9 +87,10 @@ local function applyShake()
 	local life = math.clamp((shakeEnd - now) / math.max(0.01, shakeEnd - shakeStart), 0, 1)
 	local strength = shakeIntensity * life
 	local angle = math.rad(1.6) * strength
-	camera.CFrame = camera.CFrame
-		* CFrame.new(random:NextNumber(-0.25, 0.25) * strength, random:NextNumber(-0.25, 0.25) * strength, 0)
+	local offset = CFrame.new(random:NextNumber(-0.25, 0.25) * strength, random:NextNumber(-0.25, 0.25) * strength, 0)
 		* CFrame.Angles(random:NextNumber(-angle, angle), random:NextNumber(-angle, angle), 0)
+	camera.CFrame = camera.CFrame * offset
+	appliedOffset = offset
 end
 
 --------------------------------------------------------------------------
@@ -93,9 +106,17 @@ local function letterbox(on: boolean)
 	TweenService:Create(letterboxBottom, info, { Size = UDim2.fromScale(1, height) }):Play()
 end
 
+local function isSpectating(): boolean
+	return Client.SpectateController ~= nil and Client.SpectateController:IsSpectating()
+end
+
 local function restoreCamera(token: number)
 	if token ~= cinematicToken then
 		return
+	end
+	if isSpectating() then
+		letterbox(false)
+		return -- the spectate camera keeps control
 	end
 	local camera = Workspace.CurrentCamera
 	if camera then
@@ -120,7 +141,7 @@ end
 
 -- Round start: sweep from high above the plaza down to your character.
 function CameraFX:RoundStartPan()
-	if not Client.GraphicsSettings.Cutscenes or Client.SpectateController and Client.SpectateController:IsSpectating() then
+	if not Client.GraphicsSettings.Cutscenes or isSpectating() then
 		return
 	end
 	local camera = Workspace.CurrentCamera
@@ -167,7 +188,7 @@ end
 
 -- Victory: orbit the winner while fireworks go off.
 function CameraFX:VictoryCutscene(winnerIds: { number }?)
-	if not Client.GraphicsSettings.Cutscenes then
+	if not Client.GraphicsSettings.Cutscenes or isSpectating() then
 		return
 	end
 	local camera = Workspace.CurrentCamera
@@ -234,6 +255,7 @@ function CameraFX:Init(client)
 end
 
 function CameraFX:Start()
+	RunService:BindToRenderStep("SWW_CameraShakeUndo", Enum.RenderPriority.Camera.Value - 1, undoShake)
 	RunService:BindToRenderStep("SWW_CameraShake", Enum.RenderPriority.Camera.Value + 1, applyShake)
 
 	local gameState = Remotes.GameState()

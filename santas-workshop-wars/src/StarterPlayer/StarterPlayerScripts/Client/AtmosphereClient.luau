@@ -39,7 +39,7 @@ local auroraBeams: { Beam } = {}
 local twinkles: { BasePart } = {}
 local twinkleIndex: { [BasePart]: number } = {}
 local lanterns: { [BasePart]: { Base: CFrame, Phase: number } } = {}
-local spinners: { [BasePart]: boolean } = {}
+local spinners: { [BasePart]: { Speed: number, AxisY: boolean } } = {}
 local spinModels: { [Model]: boolean } = {}
 local swirls: { BasePart } = {}
 local puffs: { [Model]: { Emitter: ParticleEmitter, Humanoid: Humanoid, Root: BasePart } } = {}
@@ -496,7 +496,8 @@ function AtmosphereClient:Start()
 
 	local function addSpinner(part)
 		if part:IsA("BasePart") then
-			spinners[part] = true
+			-- Cache the attributes once (no GetAttribute calls per frame).
+			spinners[part] = { Speed = part:GetAttribute("SpinSpeed") or 1, AxisY = part:GetAttribute("SpinAxis") == "Y" }
 		end
 	end
 	for _, part in ipairs(CollectionService:GetTagged("Spinner")) do
@@ -625,16 +626,21 @@ function AtmosphereClient:Start()
 			end
 		end
 
-		for part in pairs(spinners) do
-			if part.Parent then
-				local speed = (part:GetAttribute("SpinSpeed") or 1) * dt
-				if part:GetAttribute("SpinAxis") == "Y" then
-					part.CFrame *= CFrame.Angles(0, speed, 0)
+		-- Gears/spools only spin near the camera, and not at all on Low.
+		if Client.GraphicsSettings.Quality ~= "Low" then
+			for part, info in pairs(spinners) do
+				if part.Parent then
+					if (part.Position - cameraPos).Magnitude < 150 then
+						local speed = info.Speed * dt
+						if info.AxisY then
+							part.CFrame *= CFrame.Angles(0, speed, 0)
+						else
+							part.CFrame *= CFrame.Angles(speed, 0, 0)
+						end
+					end
 				else
-					part.CFrame *= CFrame.Angles(speed, 0, 0)
+					spinners[part] = nil
 				end
-			else
-				spinners[part] = nil
 			end
 		end
 		for m in pairs(spinModels) do

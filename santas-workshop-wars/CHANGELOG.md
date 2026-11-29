@@ -252,3 +252,28 @@ Two independent line-by-line audits of the server found no syntax errors, bad re
 - Wins-based cosmetics (Antlers) are announced when the win happens.
 - Classic avatar hats that report `AccessoryType.Unknown` are removed under the festive hat.
 - If the avatar appearance never loads, characters are still dressed after 6 s.
+
+## QA phase 4: UI and mobile (client audit fixes)
+
+- **Screen shake no longer turns the camera for good.** The default camera builds the next frame's look direction from this frame's CFrame, so the shake rotation used to build up. Last frame's offset is now removed at `RenderPriority.Camera - 1`, before the camera updates.
+- **Spectating:**
+  - Cutscenes (round-start pan, victory orbit) are skipped while spectating.
+  - Respawning no longer pulls the spectate camera back.
+  - Watching a player who respawns follows their new character.
+- **Settings can't be reset to defaults.** Loading retries up to 20 times. Saves are debounced (1 s) and held until the saved settings have arrived.
+- **The tutorial hint hides** while a window or spectate mode is open (it covered "Play Again"). The Army-button pulse restarts if a hover or tap cancels it.
+- **Phones:**
+  - All HUD guis use `ScreenInsets = DeviceSafeInsets` to stay clear of notches and rounded corners. The layout re-flows when `GuiService.TopbarInset` changes.
+  - The social buttons moved to **the right of the cash panel** (top of the screen), out of the dynamic-thumbstick zone. Their anchor is positioned with the cash panel.
+  - On touch devices the menu bar uses 72 px buttons and is centred at 60% of the width, between the thumbstick and the jump button.
+  - The emote wheel opens under the social buttons.
+- **PC:** the TextChatService chat window is moved to the bottom-left, so it no longer covers the cash panel.
+- **Panels:**
+  - Reloading after a purchase keeps the scroll position and skips the pop animation.
+  - The Daily calendar fits all 7 days on one row (88 px cells).
+  - The day tile's endless pulse tween is cancelled when the panel closes (it leaked before).
+  - The winner banner hides when Results opens.
+  - The join-friend prompt sits below the toast stack.
+- **Quests:** the server sends each quest's real `Index`, so a claim always matches the server list.
+- **Phone cost:** spinning gears and spools only animate within 150 studs and never on Low. Their attributes are cached instead of read every frame.
+- **Friends online:** friends playing on mobile (LocationType 1) and Xbox (5) are now detected for "Join your friend".

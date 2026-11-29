@@ -38,6 +38,8 @@ local current: string? = nil
 local cleanup: (() -> ())? = nil
 local panels: { [string]: { Title: string, Build: (ScrollingFrame, any) -> (() -> ())? } } = {}
 local openToken = 0
+local openedEvent = Instance.new("BindableEvent")
+ShopUI.Opened = openedEvent.Event -- fires (panelName)
 
 --------------------------------------------------------------------------
 -- Window
@@ -71,7 +73,8 @@ function ShopUI:Close()
 	end)
 end
 
-function ShopUI:Open(name: string)
+-- keepScroll = true: rebuild in place (no pop animation, same scroll spot).
+function ShopUI:Open(name: string, keepScroll: boolean?)
 	local panel = panels[name]
 	if not panel then
 		return
@@ -86,7 +89,9 @@ function ShopUI:Open(name: string)
 			child:Destroy()
 		end
 	end
+	local scroll = content.CanvasPosition
 	content.CanvasPosition = Vector2.zero
+	local wasOpen = window.Visible and current == name
 	if not window.Visible then
 		Client.MusicController:Play("Whoosh")
 	end
@@ -94,9 +99,17 @@ function ShopUI:Open(name: string)
 	current = name
 	window.Visible = true
 	backdrop.Visible = true
-	windowScale.Scale = 0.6
-	TweenService:Create(windowScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	if not (keepScroll and wasOpen) then
+		windowScale.Scale = 0.6
+		TweenService:Create(windowScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
 	cleanup = panel.Build(content, self)
+	if keepScroll and wasOpen then
+		task.defer(function()
+			content.CanvasPosition = scroll
+		end)
+	end
+	openedEvent:Fire(name)
 end
 
 function ShopUI:Toggle(name: string)
@@ -111,7 +124,7 @@ end
 function ShopUI:Reload(name: string, delaySeconds: number?)
 	task.delay(delaySeconds or 0.6, function()
 		if current == name and window.Visible then
-			self:Open(name)
+			self:Open(name, true)
 		end
 	end)
 end
@@ -531,7 +544,7 @@ local function buildQuests(frame: ScrollingFrame)
 			end
 			Theme.Button(row, text, color, function()
 				if done and not quest.Claimed then
-					Remotes.Event("ClaimQuest"):FireServer(i)
+					Remotes.Event("ClaimQuest"):FireServer(quest.Index or i)
 				end
 			end, {
 				Size = UDim2.fromOffset(190, 60),
@@ -839,8 +852,11 @@ end
 --------------------------------------------------------------------------
 -- DAILY GIFT
 --------------------------------------------------------------------------
+local dailyTweens: { Tween } = {}
+
 local function buildDaily(frame: ScrollingFrame, ui)
 	local alive = true
+	dailyTweens = {}
 	local loading = bodyLabel(frame, "❄ Checking under the tree… ❄", { Size = UDim2.new(1, 0, 0, 40), LayoutOrder = 0 })
 
 	task.spawn(function()
@@ -862,7 +878,7 @@ local function buildDaily(frame: ScrollingFrame, ui)
 		})
 
 		-- 7-day calendar.
-		local calendar = grid(frame, Vector2.new(92, 128), 2)
+		local calendar = grid(frame, Vector2.new(88, 128), 2) -- 7 x 88 + 6 x 10 fits the 700-wide content
 		for day, reward in ipairs(Config.Daily.Rewards) do
 			local claimed = day < daily.NextDay
 			local today = day == daily.NextDay
@@ -872,7 +888,9 @@ local function buildDaily(frame: ScrollingFrame, ui)
 				stroke.Color = Colors.Snow
 				stroke.Thickness = 4
 				local scale = Theme.Make("UIScale", { Parent = tile })
-				TweenService:Create(scale, TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.06 }):Play()
+				local pulse = TweenService:Create(scale, TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.06 })
+				pulse:Play()
+				table.insert(dailyTweens, pulse)
 			end
 			Theme.Label(tile, "Day " .. day, {
 				Size = UDim2.new(1, -8, 0, 24),
@@ -948,6 +966,10 @@ local function buildDaily(frame: ScrollingFrame, ui)
 
 	return function()
 		alive = false
+		for _, tween in ipairs(dailyTweens) do
+			tween:Cancel()
+		end
+		dailyTweens = {}
 	end
 end
 

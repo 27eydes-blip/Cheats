@@ -83,6 +83,11 @@ local function applyScale()
 	if refs.Cash then
 		refs.Cash.Position = UDim2.fromOffset(12, top)
 	end
+	-- Social buttons sit to the RIGHT of the cash panel: top of the screen,
+	-- clear of the phone thumbstick zone (bottom-left two-thirds).
+	if refs.SocialAnchor then
+		refs.SocialAnchor.Position = UDim2.fromOffset(12 + 260 + 10, top)
+	end
 	if refs.Leaderboard then
 		refs.Leaderboard.Position = UDim2.new(1, -12, 0, top)
 	end
@@ -99,6 +104,10 @@ function UIController:CreateScaledGui(name: string, displayOrder: number): (Scre
 		DisplayOrder = displayOrder,
 		Parent = player:WaitForChild("PlayerGui"),
 	})
+	-- Keep clear of phone notches / rounded corners (top bar handled by belowTopbar).
+	pcall(function()
+		gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	end)
 	local root = Theme.Make("Frame", {
 		Name = "Root",
 		BackgroundTransparency = 1,
@@ -431,18 +440,25 @@ local function setLeaderboard(list, controllerId: number)
 end
 
 local function buildMenuButtons(root: Frame)
+	-- Phones/tablets: smaller buttons, shifted right so the bar sits between
+	-- the dynamic thumbstick (left ~40%) and the jump button (bottom right).
+	local touch = Client.GraphicsSettings:IsMobile()
+	local buttonSize, gap, centerX = 84, 10, 0.5
+	if touch then
+		buttonSize, gap, centerX = 72, 6, 0.6
+	end
 	local bar = Theme.Make("Frame", {
 		Name = "Menu",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -14),
-		Size = UDim2.fromOffset(7 * 94, 92),
+		Position = UDim2.new(centerX, 0, 1, -14),
+		Size = UDim2.fromOffset(7 * (buttonSize + gap), buttonSize + 8),
 		BackgroundTransparency = 1,
 		Parent = root,
 	})
 	Theme.Make("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		Padding = UDim.new(0, 10),
+		Padding = UDim.new(0, gap),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = bar,
 	})
@@ -461,7 +477,7 @@ local function buildMenuButtons(root: Frame)
 			Client.ShopUI:Toggle(panelName)
 		end, {
 			Name = panelName .. "Button",
-			Size = UDim2.fromOffset(84, 84),
+			Size = UDim2.fromOffset(buttonSize, buttonSize),
 			LayoutOrder = i,
 		})
 		refs.MenuButtons = refs.MenuButtons or {}
@@ -706,6 +722,12 @@ function UIController:Init(client)
 	-- (DisplayOrder 10) so feedback stays visible and menus can switch directly.
 	local _, overlay = self:CreateScaledGui("SWW_Overlay", 20)
 	refs.Overlay = overlay
+	refs.SocialAnchor = Theme.Make("Frame", {
+		Name = "SocialAnchor",
+		Size = UDim2.fromOffset(2 * 64 + 8, 2 * 64 + 8),
+		BackgroundTransparency = 1,
+		Parent = overlay,
+	})
 	buildMenuButtons(overlay)
 	buildBanner(overlay)
 
@@ -736,6 +758,18 @@ function UIController:Start()
 	if camera then
 		camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyScale)
 	end
+	-- TopbarInset can read 0 at startup: re-layout when it changes.
+	pcall(function()
+		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(applyScale)
+	end)
+	-- 7: move the chat window to the bottom-left so it doesn't cover the HUD.
+	pcall(function()
+		local TextChatService = game:GetService("TextChatService")
+		local window = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+		if window then
+			window.VerticalAlignment = Enum.VerticalAlignment.Bottom
+		end
+	end)
 	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
 		local newCamera = Workspace.CurrentCamera
 		if newCamera then
@@ -806,6 +840,19 @@ end
 -- The bottom menu button for a panel (the tutorial makes it pulse).
 function UIController:GetMenuButton(panelName: string): TextButton?
 	return refs.MenuButtons and refs.MenuButtons[panelName]
+end
+
+-- Frame next to the cash panel that SocialClient fills with its buttons.
+function UIController:GetSocialAnchor(): Frame?
+	return refs.SocialAnchor
+end
+
+-- Hides the big center banner right away (e.g. when Results opens).
+function UIController:HideBanner()
+	bannerToken += 1
+	if refs.Banner then
+		refs.Banner.Visible = false
+	end
 end
 
 -- The overlay root (above pop-up windows) for other modules' widgets.

@@ -56,10 +56,11 @@ local function sync(player: Player)
 	end
 	local list = ensureToday(player, data)
 	local out = {}
-	for _, entry in ipairs(list) do
+	for index, entry in ipairs(list) do
 		local quest = Config.GetQuest(entry.Id)
 		if quest then
 			table.insert(out, {
+				Index = index, -- the SERVER list index (unknown ids are skipped)
 				Id = entry.Id,
 				Text = quest.Text,
 				Goal = quest.Goal,

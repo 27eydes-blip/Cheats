@@ -104,8 +104,8 @@ local function joinPrompt(friend)
 	end
 	local panel = Theme.Panel(overlay, {
 		Name = "JoinFriend",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 150),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.62), -- below the toast stack
 		Size = UDim2.fromOffset(520, 120),
 		ZIndex = 5,
 	})
@@ -137,7 +137,9 @@ local function checkFriendsOnline()
 	end
 	for _, friend in ipairs(friends) do
 		-- LocationType 4 = in a game. Same game, different server.
-		if friend.LocationType == 4 and friend.PlaceId == game.PlaceId and type(friend.GameId) == "string" and friend.GameId ~= game.JobId then
+		-- LocationType: 1 = in game on mobile, 4 = in game, 5 = in game on Xbox.
+		local inGame = friend.LocationType == 4 or friend.LocationType == 1 or friend.LocationType == 5
+		if inGame and friend.PlaceId == game.PlaceId and type(friend.GameId) == "string" and friend.GameId ~= game.JobId then
 			joinPrompt(friend)
 			return -- one prompt is enough
 		end
@@ -205,12 +207,13 @@ function SocialClient:Start()
 		return
 	end
 
-	-- 2x2 button grid under the cash panel: clear of the Nice List (top right),
-	-- the thumbstick (bottom left) and the jump button (bottom right) on phones.
-	local column = Theme.Make("Frame", {
+	-- 2x2 button grid to the right of the cash panel (UIController keeps the
+	-- anchor below the Roblox top bar): clear of the Nice List, the phone
+	-- thumbstick (bottom left) and the jump button (bottom right).
+	local column = Client.UIController:GetSocialAnchor() or Theme.Make("Frame", {
 		Name = "SocialButtons",
-		Position = UDim2.fromOffset(12, 250),
-		Size = UDim2.fromOffset(2 * 66 + 8, 2 * 66 + 8),
+		Position = UDim2.fromOffset(282, 64),
+		Size = UDim2.fromOffset(2 * 64 + 8, 2 * 64 + 8),
 		BackgroundTransparency = 1,
 		Parent = overlay,
 	})
@@ -222,6 +225,8 @@ function SocialClient:Start()
 	})
 	local buttons = {
 		{ "😀", "Emote", function()
+			-- Open just below the social buttons (their position follows the top bar).
+			wheel.Position = UDim2.fromOffset(column.Position.X.Offset, column.Position.Y.Offset + column.Size.Y.Offset + 10)
 			wheel.Visible = not wheel.Visible
 		end },
 		{ "👀", "Watch", function()
@@ -243,7 +248,7 @@ function SocialClient:Start()
 	-- Emote wheel.
 	wheel = Theme.Panel(overlay, {
 		Name = "EmoteWheel",
-		Position = UDim2.fromOffset(164, 230),
+		Position = UDim2.fromOffset(282, 220), -- moved under the social buttons when opened
 		Size = UDim2.fromOffset(2 * 96 + 24, 2 * 96 + 24),
 		Visible = false,
 	})

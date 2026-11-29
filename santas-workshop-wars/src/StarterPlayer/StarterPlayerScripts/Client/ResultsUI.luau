@@ -193,6 +193,7 @@ function ResultsUI:Start()
 		readyPressed = false
 		task.delay(ResultsUI.Delay, function()
 			if latest == results then
+				Client.UIController:HideBanner() -- the winner banner would cover the results
 				Client.ShopUI:Open("Results")
 			end
 		end)

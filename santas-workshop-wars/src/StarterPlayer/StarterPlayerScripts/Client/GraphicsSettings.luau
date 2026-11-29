@@ -51,14 +51,29 @@ function GraphicsSettings:IsMobile(): boolean
 	return isMobile()
 end
 
+-- Saves are debounced (1 s) and never sent before the saved settings
+-- arrived, so a slow load can't overwrite them with defaults.
+local loaded = false
+local saveQueued = false
+
 local function save()
-	Remotes.Event("SaveSettings"):FireServer({
-		Graphics = GraphicsSettings.Choice,
-		Music = GraphicsSettings.Music,
-		Sfx = GraphicsSettings.Sfx,
-		ScreenShake = GraphicsSettings.ScreenShake,
-		Cutscenes = GraphicsSettings.Cutscenes,
-	})
+	if saveQueued then
+		return
+	end
+	saveQueued = true
+	task.delay(1, function()
+		while not loaded do
+			task.wait(0.5)
+		end
+		saveQueued = false
+		Remotes.Event("SaveSettings"):FireServer({
+			Graphics = GraphicsSettings.Choice,
+			Music = GraphicsSettings.Music,
+			Sfx = GraphicsSettings.Sfx,
+			ScreenShake = GraphicsSettings.ScreenShake,
+			Cutscenes = GraphicsSettings.Cutscenes,
+		})
+	end)
 end
 
 function GraphicsSettings:SetQuality(choice: string)
@@ -138,12 +153,21 @@ end
 function GraphicsSettings:Start()
 	-- Pull saved settings once the server has our data.
 	task.spawn(function()
-		local ok, data = pcall(function()
-			return Remotes.Function("GetShopData"):InvokeServer()
-		end)
-		if ok and type(data) == "table" then
-			self:Load(data.Settings)
+		for _ = 1, 20 do
+			local ok, data = pcall(function()
+				return Remotes.Function("GetShopData"):InvokeServer()
+			end)
+			if ok and type(data) == "table" then
+				-- Keep anything the player already changed this session.
+				if not saveQueued then
+					self:Load(data.Settings)
+				end
+				loaded = true
+				return
+			end
+			task.wait(3)
 		end
+		loaded = true -- give up waiting; allow saving the current choices
 	end)
 end
 
