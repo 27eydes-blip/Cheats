@@ -653,6 +653,13 @@ local function clearGuide()
 end
 
 local function showGuide(_plotIndex: number, target: Vector3)
+	-- PlotAssigned arrives while the main menu / intro flyover is up. Wait for
+	-- the player to have control, so the orbs do not show through the menu,
+	-- the hint toast is not lost in the hidden HUD and the 90 s limit does
+	-- not run out unseen.
+	while Client.MainMenu and Client.MainMenu.IsBusy and Client.MainMenu:IsBusy() do
+		task.wait(0.3)
+	end
 	clearGuide()
 	local character = player.Character or player.CharacterAdded:Wait()
 	local root = character:WaitForChild("HumanoidRootPart", 10) :: BasePart?
@@ -1048,10 +1055,13 @@ local function onBatch(list)
 	if type(list) ~= "table" then
 		return
 	end
+	-- A round-end ClearAll or a big fight sends many Hit/Puff entries at
+	-- once, so keep the particle counts small on Low (phones).
+	local lowFx = Client.GraphicsSettings.Quality == "Low"
 	for _, entry in ipairs(list) do
 		local kind, a, b, c = entry[1], entry[2], entry[3], entry[4]
 		if kind == "Hit" and typeof(a) == "Vector3" then
-			burst("Hit", a + Vector3.new(0, 2, 0), 8, b)
+			burst("Hit", a + Vector3.new(0, 2, 0), lowFx and 3 or 8, b)
 			local amount = tonumber(c) or 0
 			damageNumber(a, amount, b)
 			if amount >= Config.Units.BigHitDamage then
@@ -1063,8 +1073,10 @@ local function onBatch(list)
 				soundAt("Hit", a, 0.08)
 			end
 		elseif kind == "Puff" and typeof(a) == "Vector3" then
-			burst("Puff", a, 18, nil)
-			burst("Sparkle", a, 10, b)
+			burst("Puff", a, lowFx and 6 or 18, nil)
+			if not lowFx then
+				burst("Sparkle", a, 10, b)
+			end
 			deathPresents(a, b)
 		elseif kind == "Spawn" and typeof(a) == "Vector3" then
 			burst("Sparkle", a, 14, b)

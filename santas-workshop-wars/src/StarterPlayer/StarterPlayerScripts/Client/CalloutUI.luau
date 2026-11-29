@@ -141,8 +141,17 @@ end
 --------------------------------------------------------------------------
 local toastColumn: Frame
 
+-- Toasts that arrived while the main menu was up (e.g. the catch-up batch
+-- on join); shown once the menu closes.
+local pendingToasts = {}
+
 local function showAchievement(data)
 	if type(data) ~= "table" then
+		return
+	end
+	-- This gui draws above the main menu, so hold the toast until it closes.
+	if menuBusy() then
+		table.insert(pendingToasts, data)
 		return
 	end
 	local card = Theme.Panel(toastColumn, { Size = UDim2.fromOffset(340, 84) })
@@ -265,14 +274,26 @@ function CalloutUI:Start()
 	gameState:GetAttributeChangedSignal("FinalMinute"):Connect(updateFinalBadge)
 	gameState:GetAttributeChangedSignal("State"):Connect(updateFinalBadge)
 	updateFinalBadge()
-	-- Nothing signals the menu closing (MainMenu starts after this module),
-	-- so watch for it once and then show the badge if it is still due.
+	-- Nothing signals the menu opening or closing (MainMenu starts after this
+	-- module, and can be reopened later), so poll it: hide the badge while the
+	-- menu is up, and when it closes show the badge if due and play any held
+	-- achievement toasts one after another.
 	task.spawn(function()
-		task.wait(1)
-		while menuBusy() do
+		local wasBusy = false
+		while true do
+			local isBusy = menuBusy()
+			if isBusy ~= wasBusy then
+				wasBusy = isBusy
+				updateFinalBadge()
+				if not isBusy then
+					for i, d in ipairs(pendingToasts) do
+						task.delay((i - 1) * 1.4, showAchievement, d)
+					end
+					table.clear(pendingToasts)
+				end
+			end
 			task.wait(0.3)
 		end
-		updateFinalBadge()
 	end)
 end
 

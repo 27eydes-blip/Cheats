@@ -82,6 +82,10 @@ local function build(content: ScrollingFrame, ui)
 	if r.Won then
 		title = "🏆 YOU WON! MERRY VICTORY! 🏆"
 		color = Colors.Gold
+	elseif (r.Points or 0) == 0 or (r.Rank or 0) < 1 then
+		-- Zero points: the place among tied players is only alphabetical (and
+		-- "1st" would contradict a "No winner" banner), so do not show one.
+		title = "❄ No plaza points this round - grab the plaza next time! ❄"
 	end
 	Theme.Label(content, title, { Size = UDim2.new(1, 0, 0, 50), TextColor3 = color, LayoutOrder = -1 })
 

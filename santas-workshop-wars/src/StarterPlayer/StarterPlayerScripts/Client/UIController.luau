@@ -130,8 +130,27 @@ end
 --------------------------------------------------------------------------
 -- Toast popups
 --------------------------------------------------------------------------
+
+-- True while the main menu or the intro flyover owns the screen: the HUD is
+-- hidden and toasts / banners / cash fly-ups must not draw over the menu.
+local function menuBusy(): boolean
+	return Client ~= nil and Client.MainMenu ~= nil and Client.MainMenu:IsBusy()
+end
+
+-- Toasts that arrived while the menu was busy, replayed when it closes.
+local pendingToasts = {}
+
 function UIController:Notify(data)
 	if type(data) ~= "table" then
+		return
+	end
+	-- While the main menu / intro owns the screen, hold toasts back (they
+	-- would cover the game title) and show them once the menu is gone.
+	if menuBusy() then
+		table.insert(pendingToasts, data)
+		if #pendingToasts > 4 then
+			table.remove(pendingToasts, 1)
+		end
 		return
 	end
 	local container = refs.Toasts
@@ -201,12 +220,6 @@ end
 -- Big center banner
 --------------------------------------------------------------------------
 local bannerToken = 0
-
--- True while the main menu or the intro flyover owns the screen: the HUD is
--- hidden and banners / cash fly-ups must not draw over the menu.
-local function menuBusy(): boolean
-	return Client ~= nil and Client.MainMenu ~= nil and Client.MainMenu:IsBusy()
-end
 
 function UIController:ShowBanner(titleText: string, subtitle: string, color: Color3?, duration: number?)
 	local banner = refs.Banner
@@ -600,6 +613,9 @@ local function flyCash(amount: number)
 		flyGui = made
 	end
 	local start = Vector2.new(screen.X, screen.Y)
+	-- flyGui is unscaled, so size the pop and candies with the HUD scale
+	-- (otherwise they are huge on phones).
+	local s = computeScale()
 	local label = refs.CashLabel
 	-- AbsolutePosition is measured from below the Roblox top bar, but this
 	-- gui ignores the inset (and the start point is true screen space).
@@ -608,8 +624,8 @@ local function flyCash(amount: number)
 
 	local pop = Instance.new("TextLabel")
 	pop.AnchorPoint = Vector2.new(0.5, 0.5)
-	pop.Position = UDim2.fromOffset(start.X, start.Y - 30)
-	pop.Size = UDim2.fromOffset(160, 40)
+	pop.Position = UDim2.fromOffset(start.X, start.Y - 30 * s)
+	pop.Size = UDim2.fromOffset(160 * s, 40 * s)
 	pop.BackgroundTransparency = 1
 	pop.Font = Theme.Font
 	pop.TextScaled = true
@@ -618,7 +634,7 @@ local function flyCash(amount: number)
 	pop.TextStrokeTransparency = 0
 	pop.Parent = flyGui
 	TweenService:Create(pop, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Position = UDim2.fromOffset(start.X, start.Y - 80),
+		Position = UDim2.fromOffset(start.X, start.Y - 80 * s),
 		TextTransparency = 1,
 		TextStrokeTransparency = 1,
 	}):Play()
@@ -629,18 +645,18 @@ local function flyCash(amount: number)
 	for i = 1, coins do
 		local coin = Instance.new("TextLabel")
 		coin.AnchorPoint = Vector2.new(0.5, 0.5)
-		coin.Size = UDim2.fromOffset(34, 34)
+		coin.Size = UDim2.fromOffset(34 * s, 34 * s)
 		coin.BackgroundTransparency = 1
 		coin.TextScaled = true
 		coin.Text = "🍬"
-		local jitter = Vector2.new(math.random(-40, 40), math.random(-30, 10))
+		local jitter = Vector2.new(math.random(-40, 40), math.random(-30, 10)) * s
 		coin.Position = UDim2.fromOffset(start.X + jitter.X, start.Y + jitter.Y)
 		coin.Parent = flyGui
 		local delay = (i - 1) * 0.06
 		task.delay(delay, function()
 			local tween = TweenService:Create(coin, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 				Position = UDim2.fromOffset(target.X, target.Y),
-				Size = UDim2.fromOffset(22, 22),
+				Size = UDim2.fromOffset(22 * s, 22 * s),
 				Rotation = math.random(-180, 180),
 			})
 			tween:Play()
@@ -959,6 +975,12 @@ function UIController:Start()
 				refs.SocialAnchor.Visible = not busy
 				if busy then
 					self:HideBanner()
+				else
+					local queued = table.clone(pendingToasts)
+					table.clear(pendingToasts)
+					for _, d in ipairs(queued) do
+						self:Notify(d)
+					end
 				end
 			end
 			task.wait(0.1)
