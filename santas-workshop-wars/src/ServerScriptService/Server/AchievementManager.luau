@@ -28,6 +28,9 @@ local GameMath = require(Shared:WaitForChild("GameMath", 20))
 local AchievementManager = {}
 
 local S
+-- Players whose "after the loading screen" delay has passed. The loop skips
+-- everyone else, so catch-up toasts are not shown behind the loading screen.
+local ready: { [Player]: boolean } = {}
 local FILE = "Server/AchievementManager.luau"
 
 function AchievementManager:Check(player: Player)
@@ -87,14 +90,20 @@ function AchievementManager:Start()
 		player:SetAttribute("AchievementCount", GameMath.AchievementCount(data))
 		task.delay(6, function() -- after the loading screen
 			if player.Parent then
+				ready[player] = true
 				Safe.Call("AchievementManager", FILE, self.Check, self, player)
 			end
 		end)
 	end)
 	Safe.Loop("AchievementManager", FILE, 4, function()
 		for _, player in ipairs(Players:GetPlayers()) do
-			Safe.Call("AchievementManager", FILE, self.Check, self, player)
+			if ready[player] then
+				Safe.Call("AchievementManager", FILE, self.Check, self, player)
+			end
 		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		ready[player] = nil
 	end)
 end
 

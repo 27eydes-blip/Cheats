@@ -590,7 +590,7 @@ Config.PlazaEvents = {
 	FirstAt = 120, -- seconds into the round
 	MinGap = 95, -- seconds between event starts
 	MaxGap = 135,
-	NoneInLastSeconds = 45,
+	NoneInLastSeconds = 80, -- at least the Frost Giant's Lifetime: a giant fight always ends (with its reward) before the round does
 	Weights = { FrostGiant = 3, PresentRain = 4, Blizzard = 3 },
 	PresentRain = {
 		Count = 16, -- presents that fall into the plaza
@@ -771,7 +771,7 @@ Config.Achievements = {
 	{ Id = "Streak3", Name = "Triple Trouble", Icon = "💥", Text = "Get a 3-kill streak", Stat = "BestStreak", Goal = 3, XP = 100, Snowflakes = 10, BadgeId = 0 }, -- TODO(ID)
 	{ Id = "Streak8", Name = "Ultra Rampage", Icon = "🔥", Text = "Get an 8-kill streak", Stat = "BestStreak", Goal = 8, XP = 400, Snowflakes = 40, BadgeId = 0 }, -- TODO(ID)
 	{ Id = "Giant1", Name = "Giant Slayer", Icon = "🧊", Text = "Deal the most damage to a Frost Giant", Stat = "GiantsSlain", Goal = 1, XP = 300, Snowflakes = 30, BadgeId = 0 }, -- TODO(ID)
-	{ Id = "Giant10", Name = "Frost Breaker", Icon = "❄️", Text = "Beat 10 Frost Giants", Stat = "GiantsSlain", Goal = 10, XP = 800, Snowflakes = 80, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Giant10", Name = "Frost Breaker", Icon = "❄️", Text = "Deal the most damage to 10 Frost Giants", Stat = "GiantsSlain", Goal = 10, XP = 800, Snowflakes = 80, BadgeId = 0 }, -- TODO(ID)
 	{ Id = "Rebirth1", Name = "Born Again", Icon = "🌱", Text = "Rebirth once", Stat = "Rebirths", Goal = 1, XP = 300, Snowflakes = 30, BadgeId = 0 }, -- TODO(ID)
 	{ Id = "Rebirth5", Name = "Eternal Workshop", Icon = "♾️", Text = "Rebirth 5 times", Stat = "Rebirths", Goal = 5, XP = 1000, Snowflakes = 100, BadgeId = 0 }, -- TODO(ID)
 	{ Id = "Workshop6", Name = "Master Workshop", Icon = "🏠", Text = "Reach Workshop Level 6", Stat = "BestWorkshopLevel", Goal = 6, XP = 400, Snowflakes = 40, BadgeId = 0 }, -- TODO(ID)

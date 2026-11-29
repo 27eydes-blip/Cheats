@@ -82,14 +82,34 @@ function Util.RandomRange(min: number, max: number): number
 	return min + math.random() * (max - min)
 end
 
--- True when a sound ID has been filled in (not the "rbxassetid://0" placeholder).
-function Util.IsSoundSet(key: string): boolean
+-- The SoundId to use for a Config.Sounds key, or nil while the slot is still
+-- a placeholder. An ID pasted as a bare number (1837849285 or "1837849285",
+-- the way the Creator Store shows it) gets the "rbxassetid://" prefix here,
+-- because Roblox will not load a SoundId without it.
+function Util.SoundId(key: string): string?
 	local info = Config.Sounds[key]
 	if not info then
-		return false
+		return nil
 	end
-	local id = info.Id
-	return type(id) == "string" and id ~= "" and id ~= "rbxassetid://0"
+	local id: any = info.Id
+	if type(id) == "number" then
+		id = string.format("%d", id)
+	end
+	if type(id) ~= "string" then
+		return nil
+	end
+	if string.match(id, "^%d+$") then
+		id = "rbxassetid://" .. id
+	end
+	if id == "" or id == "rbxassetid://0" then
+		return nil
+	end
+	return id
+end
+
+-- True when a sound ID has been filled in (not the "rbxassetid://0" placeholder).
+function Util.IsSoundSet(key: string): boolean
+	return Util.SoundId(key) ~= nil
 end
 
 -- Creates a Sound for a Config.Sounds key, or returns nil if the ID is a
@@ -110,13 +130,14 @@ function Util.RandomPitch(key: string, roll: number?): number
 end
 
 function Util.MakeSound(key: string, parent: Instance?, props: { [string]: any }?): Sound?
-	if not Util.IsSoundSet(key) then
+	local soundId = Util.SoundId(key)
+	if not soundId then
 		return nil
 	end
 	local info = Config.Sounds[key]
 	local sound = Instance.new("Sound")
 	sound.Name = key
-	sound.SoundId = info.Id
+	sound.SoundId = soundId
 	sound.Volume = info.Volume or 0.5
 	sound.PlaybackSpeed = Util.RandomPitch(key) -- one-shot 3D sounds get a fresh pitch
 	if props then

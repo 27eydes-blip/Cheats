@@ -145,9 +145,20 @@ function MusicController:Start()
 		end
 	end
 	-- All layers start together so they stay in sync (only volumes change).
-	for _, sound in pairs(layers) do
-		sound:Play()
-	end
+	-- A Sound that is still downloading starts whenever its own asset
+	-- arrives, so wait (up to 15 s) until every layer is loaded first.
+	task.spawn(function()
+		local deadline = os.clock() + 15
+		for _, sound in pairs(layers) do
+			while not sound.IsLoaded and os.clock() < deadline do
+				task.wait(0.1)
+			end
+		end
+		for _, sound in pairs(layers) do
+			sound.TimePosition = 0
+			sound:Play()
+		end
+	end)
 	if wind then
 		wind:Play()
 	end
@@ -167,13 +178,14 @@ function MusicController:Start()
 		end)
 	end
 	-- Final minute: every layer speeds up a little, and the final layer comes in.
-	gameState:GetAttributeChangedSignal("FinalMinute"):Connect(function()
+	local function applyFinalMinute()
 		local speed = gameState:GetAttribute("FinalMinute") and Config.FinalMinute.MusicSpeed or 1
 		for _, sound in pairs(layers) do
 			TweenService:Create(sound, TweenInfo.new(2, Enum.EasingStyle.Sine), { PlaybackSpeed = speed }):Play()
 		end
 		self:Refresh()
-	end)
+	end
+	gameState:GetAttributeChangedSignal("FinalMinute"):Connect(applyFinalMinute)
 	Client.GraphicsSettings.Changed:Connect(function()
 		self:Refresh()
 	end)
@@ -182,7 +194,8 @@ function MusicController:Start()
 			self:Play(data.Sound)
 		end
 	end)
-	self:Refresh()
+	-- Also covers joining while the final minute is already running.
+	applyFinalMinute()
 end
 
 return MusicController

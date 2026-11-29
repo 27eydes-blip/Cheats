@@ -41,6 +41,9 @@ local current: string? = nil
 local cleanup: (() -> ())? = nil
 local panels: { [string]: { Title: string, Build: (ScrollingFrame, any) -> (() -> ())? } } = {}
 local openToken = 0
+-- Scroll spot to restore after an in-place rebuild. Panels that ask the
+-- server first build late, so it is re-applied as the canvas grows back.
+local pendingScroll: Vector2? = nil
 local openedEvent = Instance.new("BindableEvent")
 ShopUI.Opened = openedEvent.Event -- fires (panelName)
 
@@ -64,6 +67,7 @@ function ShopUI:Close()
 		cleanup = nil
 	end
 	current = nil
+	pendingScroll = nil
 	openToken += 1
 	local token = openToken
 	Client.MusicController:Play("Whoosh")
@@ -124,10 +128,20 @@ function ShopUI:Open(name: string, keepScroll: boolean?)
 		windowScale.Scale = 0.6
 		TweenService:Create(windowScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	end
+	pendingScroll = (keepScroll and wasOpen) and scroll or nil
 	cleanup = panel.Build(content, self)
 	if keepScroll and wasOpen then
+		local token = openToken
 		task.defer(function()
-			content.CanvasPosition = scroll
+			if token == openToken then
+				content.CanvasPosition = scroll
+			end
+		end)
+		-- Stop forcing the spot once the rebuilt content has had time to arrive.
+		task.delay(2, function()
+			if token == openToken then
+				pendingScroll = nil
+			end
 		end)
 	end
 	openedEvent:Fire(name)
@@ -721,10 +735,17 @@ local function buildShop(frame: ScrollingFrame, ui)
 							ui:Reload("Shop")
 						end
 					elseif cosmetic.IsRobux then
-						text, color = "💎 " .. cosmetic.UnlockText, Colors.Purple
-						action = function()
-							Remotes.Event("BuyCosmetic"):FireServer(cosmetic.Id)
-							ui:Reload("Shop", 3)
+						-- No game pass id yet (0): say so instead of a live price button.
+						local def = Config.GetCosmetic(cosmetic.Id)
+						local key = def and def.Unlock and def.Unlock.GamePassKey
+						if key and (Config.Monetization.GamePasses[key] or 0) ~= 0 then
+							text, color = "💎 " .. cosmetic.UnlockText, Colors.Purple
+							action = function()
+								Remotes.Event("BuyCosmetic"):FireServer(cosmetic.Id)
+								ui:Reload("Shop", 3)
+							end
+						else
+							text, color = "Coming soon", Colors.Gray
 						end
 					elseif cosmetic.UnlockType == "Event" then
 						text, color = cosmetic.UnlockText, Color3.fromRGB(60, 130, 200)
@@ -733,8 +754,10 @@ local function buildShop(frame: ScrollingFrame, ui)
 						end
 					elseif cosmetic.UnlockType == "VIP" then
 						text, color = "👑 VIP only", Colors.DarkGold
-						action = function()
-							Remotes.Event("BuyPass"):FireServer("VIP")
+						if (Config.Monetization.GamePasses.VIP or 0) ~= 0 then
+							action = function()
+								Remotes.Event("BuyPass"):FireServer("VIP")
+							end
 						end
 					else
 						text, color = "🔒 " .. cosmetic.UnlockText, Colors.Gray
@@ -1143,6 +1166,9 @@ function ShopUI:Init(client)
 			return
 		end
 		content.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y / scale + 24)
+		if pendingScroll then
+			content.CanvasPosition = pendingScroll
+		end
 	end
 	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resizeCanvas)
 	window:GetPropertyChangedSignal("AbsoluteSize"):Connect(resizeCanvas)
@@ -1171,6 +1197,11 @@ function ShopUI:Start()
 		if type(name) == "string" and panels[name] then
 			self:Open(name)
 		end
+	end)
+	-- An unlock while the shop is open: refresh the achievement grid and the
+	-- cosmetics it unlocks (in place, same scroll spot).
+	Remotes.Event("Achievement").OnClientEvent:Connect(function()
+		self:Reload("Shop", 0.5)
 	end)
 end
 

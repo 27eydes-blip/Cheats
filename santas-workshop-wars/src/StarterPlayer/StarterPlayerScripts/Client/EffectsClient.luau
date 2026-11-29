@@ -30,7 +30,7 @@ local EffectsClient = {}
 local Client
 local player = Players.LocalPlayer
 local fxFolder: Folder
-local emitterPool: { [string]: { Part: Part, Emitter: ParticleEmitter } } = {}
+local emitterPool: { [string]: { Emitters: { ParticleEmitter }, Next: number } } = {}
 
 local FESTIVE = {
 	Color3.fromRGB(255, 60, 70),
@@ -76,7 +76,7 @@ local function localPart(props: { [string]: any }): Part
 end
 
 --------------------------------------------------------------------------
--- Particle burst pool (one invisible part + emitter per effect and color)
+-- Particle burst pool (a few invisible parts + emitters per effect and color)
 --------------------------------------------------------------------------
 local PRESETS = {
 	Hit = function(e: ParticleEmitter)
@@ -130,21 +130,32 @@ local PRESETS = {
 	end,
 }
 
+-- Emit() only queues particles; they appear where the part is at the next
+-- render step. One server batch can ask for several bursts of the same kind
+-- and color in one frame, so each key cycles through a small ring of emitters
+-- instead of moving a single one (all bursts would land on the last spot).
+local POOL_RING = 6
+
 local function getEmitter(kind: string, color: Color3?): ParticleEmitter
 	local c = color or Color3.new(1, 1, 1)
 	local key = kind .. ":" .. c:ToHex()
 	local entry = emitterPool[key]
 	if not entry then
+		entry = { Emitters = {}, Next = 0 }
+		emitterPool[key] = entry
+	end
+	entry.Next = entry.Next % POOL_RING + 1
+	local emitter = entry.Emitters[entry.Next]
+	if not emitter then
 		local part = localPart({ Name = "Pool_" .. key, Size = Vector3.new(0.2, 0.2, 0.2), Transparency = 1 })
-		local emitter = Instance.new("ParticleEmitter")
+		emitter = Instance.new("ParticleEmitter")
 		emitter.Rate = 0
 		PRESETS[kind](emitter)
 		emitter.Color = ColorSequence.new(c)
 		emitter.Parent = part
-		entry = { Part = part, Emitter = emitter }
-		emitterPool[key] = entry
+		entry.Emitters[entry.Next] = emitter
 	end
-	return entry.Emitter
+	return emitter
 end
 
 local function burst(kind: string, pos: Vector3, count: number, color: Color3?)
@@ -283,6 +294,10 @@ local lastSound: { [string]: number } = {}
 
 -- Plays a short positional sound, at most once per `gap` seconds per key.
 local function soundAt(key: string, pos: Vector3, gap: number)
+	-- Respect the Sound Effects toggle, and build nothing for an empty slot.
+	if not Client.GraphicsSettings.Sfx or not Util.IsSoundSet(key) then
+		return
+	end
 	local now = os.clock()
 	if now - (lastSound[key] or 0) < gap or (pos - cameraPosition()).Magnitude > 120 then
 		return

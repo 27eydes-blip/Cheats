@@ -85,8 +85,15 @@ local function applyScale()
 	end
 	-- Social buttons sit to the RIGHT of the cash panel: top of the screen,
 	-- clear of the phone thumbstick zone (bottom-left two-thirds).
+	-- When the centred 580-wide capture bar reaches over that spot (every
+	-- 16:9 / 4:3 screen below the scale clamp), drop the block under the bar.
 	if refs.SocialAnchor then
-		refs.SocialAnchor.Position = UDim2.fromOffset(12 + 260 + 10, top)
+		local socialY = top
+		local camera = Workspace.CurrentCamera
+		if camera and camera.ViewportSize.X / scale / 2 - 290 < 282 + 136 + 8 then
+			socialY = math.max(top, 60 + 76 + 8)
+		end
+		refs.SocialAnchor.Position = UDim2.fromOffset(12 + 260 + 10, socialY)
 	end
 	if refs.Leaderboard then
 		refs.Leaderboard.Position = UDim2.new(1, -12, 0, top)
@@ -195,9 +202,15 @@ end
 --------------------------------------------------------------------------
 local bannerToken = 0
 
+-- True while the main menu or the intro flyover owns the screen: the HUD is
+-- hidden and banners / cash fly-ups must not draw over the menu.
+local function menuBusy(): boolean
+	return Client ~= nil and Client.MainMenu ~= nil and Client.MainMenu:IsBusy()
+end
+
 function UIController:ShowBanner(titleText: string, subtitle: string, color: Color3?, duration: number?)
 	local banner = refs.Banner
-	if not banner then
+	if not banner or menuBusy() then
 		return
 	end
 	bannerToken += 1
@@ -455,6 +468,7 @@ local function buildMenuButtons(root: Frame)
 		BackgroundTransparency = 1,
 		Parent = root,
 	})
+	refs.Menu = bar
 	Theme.Make("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -587,7 +601,10 @@ local function flyCash(amount: number)
 	end
 	local start = Vector2.new(screen.X, screen.Y)
 	local label = refs.CashLabel
-	local target = label.AbsolutePosition + Vector2.new(40, label.AbsoluteSize.Y / 2)
+	-- AbsolutePosition is measured from below the Roblox top bar, but this
+	-- gui ignores the inset (and the start point is true screen space).
+	local inset = GuiService:GetGuiInset()
+	local target = label.AbsolutePosition + inset + Vector2.new(40, label.AbsoluteSize.Y / 2)
 
 	local pop = Instance.new("TextLabel")
 	pop.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -644,7 +661,7 @@ end
 local function updateCash()
 	local target = player:GetAttribute("Cash") or 0
 	local gained = target - lastCashTarget
-	if gained > 0 and gained < 1e6 and Remotes.GameState():GetAttribute("State") == "Playing" then
+	if gained > 0 and gained < 1e6 and Remotes.GameState():GetAttribute("State") == "Playing" and not menuBusy() then
 		flyCash(gained)
 	end
 	TweenService:Create(cashValue, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { Value = target }):Play()
@@ -803,7 +820,8 @@ function UIController:Init(client)
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false) -- we have our own Nice List
 	end)
 
-	local _, root = self:CreateScaledGui("SWW_HUD", 5)
+	local hudGui, root = self:CreateScaledGui("SWW_HUD", 5)
+	refs.HudGui = hudGui
 	buildTimer(root)
 	buildCaptureBar(root)
 	buildCashPanel(root)
@@ -926,6 +944,26 @@ function UIController:Start()
 	end)
 	Remotes.Event("ZoneUpdate").OnClientEvent:Connect(onZoneUpdate)
 	Remotes.Event("RoundEnded").OnClientEvent:Connect(onRoundEnded)
+
+	-- The main menu / intro flyover owns the screen: hide the HUD, the menu
+	-- bar and the social buttons until it is done (they would cover the
+	-- menu's tip line and stay clickable while the camera is scripted).
+	task.spawn(function()
+		local hidden = false
+		while true do
+			local busy = menuBusy()
+			if busy ~= hidden then
+				hidden = busy
+				refs.HudGui.Enabled = not busy
+				refs.Menu.Visible = not busy
+				refs.SocialAnchor.Visible = not busy
+				if busy then
+					self:HideBanner()
+				end
+			end
+			task.wait(0.1)
+		end
+	end)
 end
 
 -- The bottom menu button for a panel (the tutorial makes it pulse).

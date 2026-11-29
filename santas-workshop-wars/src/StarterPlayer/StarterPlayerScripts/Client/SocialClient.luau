@@ -281,7 +281,15 @@ function SocialClient:Start()
 		end
 	end)
 
-	task.delay(8, checkFriendsOnline)
+	-- The join prompt would sit on the PLAY button: wait for the main menu
+	-- and intro flyover to finish first.
+	task.spawn(function()
+		while Client.MainMenu and Client.MainMenu:IsBusy() do
+			task.wait(0.5)
+		end
+		task.wait(8)
+		checkFriendsOnline()
+	end)
 end
 
 return SocialClient

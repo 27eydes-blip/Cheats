@@ -181,8 +181,13 @@ local function gust()
 	applySnowRate()
 	Client.MusicController:Gust()
 	task.delay(4, function()
-		TweenService:Create(snowEmitter, TweenInfo.new(2.5, Enum.EasingStyle.Sine), { Acceleration = WIND }):Play()
 		snowBoost = 1
+		-- A blizzard that started during the gust owns the wind now.
+		if Remotes.GameState():GetAttribute("Blizzard") then
+			applySnowRate()
+			return
+		end
+		TweenService:Create(snowEmitter, TweenInfo.new(2.5, Enum.EasingStyle.Sine), { Acceleration = WIND }):Play()
 		applySnowRate()
 	end)
 end
@@ -867,6 +872,7 @@ function AtmosphereClient:Start()
 	end)
 	applyQuality()
 	applyBlizzard()
+	applyFinalMinute() -- joined while the final minute is already running
 
 	task.spawn(function()
 		while true do

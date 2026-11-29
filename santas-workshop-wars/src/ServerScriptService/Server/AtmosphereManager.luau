@@ -44,7 +44,12 @@ end
 
 local function setupLighting()
 	if Lighting:GetAttribute("CustomLighting") then
-		atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+		local custom = Lighting:FindFirstChildOfClass("Atmosphere")
+		atmosphere = custom
+		if custom then
+			-- The hand-tuned values ARE the calm state (a blizzard returns to them).
+			CALM = { Density = custom.Density, Haze = custom.Haze, Glare = custom.Glare, Offset = custom.Offset }
+		end
 		return
 	end
 	clearLighting()

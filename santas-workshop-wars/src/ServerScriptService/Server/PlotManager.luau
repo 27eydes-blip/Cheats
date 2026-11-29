@@ -310,6 +310,11 @@ function PlotManager:Start()
 		plot.Waypoints = straightRoute(plot.UnitSpawnCFrame.Position, S.CaptureZone:GetCenter())
 		task.spawn(computeRoute, plot)
 	end
+	-- The plot is assigned before the save has loaded, so paint the saved
+	-- theme once the profile arrives.
+	S.DataManager.ProfileLoaded:Connect(function(player)
+		self:ApplyTheme(player)
+	end)
 end
 
 function PlotManager:PlayerAdded(player: Player)

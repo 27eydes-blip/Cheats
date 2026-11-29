@@ -73,8 +73,13 @@ end
 
 -- Debug: jump the clock to the final minute.
 local skipToFinal = false
-function RoundManager:SkipToFinalMinute()
+function RoundManager:SkipToFinalMinute(): boolean
+	-- Outside a round the flag would wait and cut the NEXT round to 60 seconds.
+	if state ~= "Playing" then
+		return false
+	end
 	skipToFinal = true
+	return true
 end
 
 function RoundManager:ForceEndRound()
@@ -377,6 +382,7 @@ local function runLoop()
 		end
 		local timeLeft = intermission
 		skipIntermission = false
+		local aborted = false
 		while timeLeft > 0 do
 			if skipIntermission then
 				skipIntermission = false
@@ -392,11 +398,14 @@ local function runLoop()
 			if #Players:GetPlayers() >= round.MinPlayers then
 				timeLeft -= 1
 			else
-				setState("Waiting")
-				timeLeft = intermission
-				task.wait(1)
-				setState("Intermission")
+				-- Too few players now: go back to the Waiting loop above
+				-- (instead of flipping Waiting/Intermission every second).
+				aborted = true
+				break
 			end
+		end
+		if aborted then
+			continue
 		end
 
 		-- The round. (pcall: one error must never freeze the game loop.)
@@ -407,6 +416,7 @@ local function runLoop()
 		end
 		timeLeft = round.Duration
 		endRoundNow = false
+		skipToFinal = false
 		gameState:SetAttribute("FinalMinute", false)
 		while timeLeft > 0 and #Players:GetPlayers() > 0 and not endRoundNow do
 			if skipToFinal then

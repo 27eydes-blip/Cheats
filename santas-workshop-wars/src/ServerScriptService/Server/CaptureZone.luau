@@ -32,6 +32,14 @@ local ringParts: { BasePart } = {}
 local ringLights: { Light } = {}
 local starEmitters: { ParticleEmitter } = {}
 local controllerId = 0
+-- The last PLAYER who held the plaza. A tie drops controllerId to 0 for a
+-- tick, so "who was it stolen from" must survive ties.
+local lastHolderId = 0
+local lastCalloutAt: { [number]: number } = {} -- by UserId
+local lastTieNoteAt = 0
+local lastPainted: Color3? = nil
+local RETAKE_QUIET_SECONDS = 10 -- same player re-taking after a tie: no new callout
+local TIE_NOTE_SECONDS = 15
 
 function CaptureZone:GetCenter(): Vector3
 	return center
@@ -47,6 +55,10 @@ end
 
 -- Smoothly recolors the star, its lights and the plaza ring.
 local function paint(color: Color3)
+	if lastPainted == color then
+		return
+	end
+	lastPainted = color
 	local info = TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	for _, p in ipairs(starParts) do
 		TweenService:Create(p, info, { Color = color }):Play()
@@ -54,11 +66,13 @@ local function paint(color: Color3)
 	for _, light in ipairs(starLights) do
 		TweenService:Create(light, info, { Color = color }):Play()
 	end
+	-- The ring is ~100 parts: a server tween would replicate every step of
+	-- every part to every client, so the ring just switches color (one write each).
 	for _, p in ipairs(ringParts) do
-		TweenService:Create(p, info, { Color = color }):Play()
+		p.Color = color
 	end
 	for _, light in ipairs(ringLights) do
-		TweenService:Create(light, info, { Color = color }):Play()
+		light.Color = color
 	end
 	for _, emitter in ipairs(starEmitters) do
 		emitter.Color = ColorSequence.new(color)
@@ -66,7 +80,9 @@ local function paint(color: Color3)
 end
 
 local function playerById(userId: number): Player?
-	if userId == 0 then
+	-- The Snow Goon / Frost Giant pseudo ids must never resolve to a player
+	-- (Studio "Local Server" test players have small negative UserIds).
+	if userId == 0 or userId == Config.Neutral.OwnerId or userId == Config.Bosses.FrostGiant.OwnerId then
 		return nil
 	end
 	return Players:GetPlayerByUserId(userId)
@@ -74,6 +90,9 @@ end
 
 function CaptureZone:Reset()
 	controllerId = 0
+	lastHolderId = 0
+	table.clear(lastCalloutAt)
+	lastTieNoteAt = 0
 	Remotes.GameState():SetAttribute("ControllerId", 0)
 	paint(Config.NeutralStarColor)
 end
@@ -142,32 +161,47 @@ function CaptureZone:Tick()
 	local newController, contested, tie = GameMath.ComputeController(counts)
 
 	if newController ~= controllerId then
-		local previous = playerById(controllerId)
+		local now = os.clock()
 		controllerId = newController
 		Remotes.GameState():SetAttribute("ControllerId", controllerId)
 		local player = playerById(controllerId)
 		if player then
 			local color = S.PlotManager:GetPlayerColor(player)
 			paint(color)
-			player:SetAttribute("RoundCaptures", (player:GetAttribute("RoundCaptures") or 0) + 1)
-			local data = S.DataManager:Get(player)
-			local fx = data and data.Equipped and data.Equipped.ZoneFX
-			if fx == "None" then
-				fx = nil
+			-- A close fight flips player -> tie -> player every second or two.
+			-- Only a real change of holder (or a re-take after a quiet spell)
+			-- counts as a capture and gets the big callout.
+			local victim: Player? = nil
+			if lastHolderId ~= 0 and lastHolderId ~= player.UserId then
+				victim = playerById(lastHolderId)
 			end
-			if previous and previous ~= player then
-				S.Callout("STAR STOLEN!", player.DisplayName .. " takes the plaza from " .. previous.DisplayName, color, "CaptureChime", center, player, fx)
-			else
-				S.Callout("MERRY CAPTURE!", player.DisplayName .. " controls the Frozen Star Plaza", color, "CaptureChime", center, player, fx)
+			local retake = lastHolderId == player.UserId and now - (lastCalloutAt[player.UserId] or -math.huge) < RETAKE_QUIET_SECONDS
+			lastHolderId = player.UserId
+			if not retake then
+				lastCalloutAt[player.UserId] = now
+				player:SetAttribute("RoundCaptures", (player:GetAttribute("RoundCaptures") or 0) + 1)
+				local data = S.DataManager:Get(player)
+				local fx = data and data.Equipped and data.Equipped.ZoneFX
+				if fx == "None" then
+					fx = nil
+				end
+				if victim then
+					S.Callout("STAR STOLEN!", player.DisplayName .. " takes the plaza from " .. victim.DisplayName, color, "CaptureChime", center, player, fx)
+				else
+					S.Callout("MERRY CAPTURE!", player.DisplayName .. " controls the Frozen Star Plaza", color, "CaptureChime", center, player, fx)
+				end
 			end
 		elseif controllerId == Config.Bosses.FrostGiant.OwnerId then
+			lastHolderId = 0 -- taking it back from the giant is a capture, not a steal
 			paint(Config.Bosses.FrostGiant.Color)
 		elseif controllerId == Config.Neutral.OwnerId then
+			lastHolderId = 0
 			paint(Config.Neutral.Color)
 			S.NotifyAll("Snow Goons!", "The " .. Config.Neutral.Name .. " hold the plaza. Send your army to clear them! ❄", "event")
 		else
 			paint(Config.NeutralStarColor)
-			if tie then
+			if tie and now - lastTieNoteAt > TIE_NOTE_SECONDS then
+				lastTieNoteAt = now
 				S.NotifyAll("Snowball Fight!", "The plaza is contested! ❄", "info")
 			end
 		end

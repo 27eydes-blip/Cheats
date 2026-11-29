@@ -179,7 +179,9 @@ local function load(player: Player)
 		data = nil
 		canSave[player] = false
 	else
-		canSave[player] = true
+		-- No table back means the lock was never taken (the player left while
+		-- another server still held it): defaults must not be saved over it.
+		canSave[player] = type(data) == "table"
 	end
 
 	if type(data) ~= "table" then
@@ -381,7 +383,9 @@ function DataManager:Start()
 			end)
 		end
 		local deadline = os.clock() + 25
-		while pending > 0 and os.clock() < deadline do
+		-- Also wait for saves already running: the PlayerRemoving save of
+		-- someone who just left is not counted in "pending".
+		while (pending > 0 or next(saving) ~= nil) and os.clock() < deadline do
 			task.wait(0.2)
 		end
 	end)

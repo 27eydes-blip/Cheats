@@ -11,6 +11,10 @@ local TweenService = game:GetService("TweenService")
 
 local Theme = {}
 
+-- Looping pulse per button (Theme.Pulse). Weak keys: a destroyed button
+-- drops its entry.
+local idlePulse: { [TextButton]: Tween } = setmetatable({}, { __mode = "k" }) :: any
+
 -- Optional sound hooks, set by the client's MusicController.
 Theme.OnClick = nil :: (() -> ())?
 Theme.OnHover = nil :: (() -> ())?
@@ -190,14 +194,30 @@ function Theme.Button(parent: Instance, text: string, color: Color3?, onClick: (
 	local releaseInfo = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	button.MouseButton1Down:Connect(function()
 		TweenService:Create(scale, pressInfo, { Scale = 0.88 }):Play()
-		TweenService:Create(button, pressInfo, { Rotation = (math.random() < 0.5) and -2 or 2 }):Play()
+		-- No tilt inside scrolling lists: a rotated button is not clipped by
+		-- the list and would draw over the window edge.
+		if not button:FindFirstAncestorWhichIsA("ScrollingFrame") then
+			TweenService:Create(button, pressInfo, { Rotation = (math.random() < 0.5) and -2 or 2 }):Play()
+		end
 		if Theme.OnPress then
 			Theme.OnPress()
 		end
 	end)
+	-- A settle tween cancels any Theme.Pulse on this UIScale: resume the
+	-- pulse once the button is back at rest (not when another tween cut in).
+	local function settle(info: TweenInfo)
+		local tween = TweenService:Create(scale, info, { Scale = 1 })
+		tween.Completed:Connect(function(state)
+			local pulse = idlePulse[button]
+			if pulse and state == Enum.PlaybackState.Completed then
+				pulse:Play()
+			end
+		end)
+		tween:Play()
+	end
 	button.MouseButton1Up:Connect(function()
 		scale.Scale = 0.88
-		TweenService:Create(scale, releaseInfo, { Scale = 1 }):Play()
+		settle(releaseInfo)
 		TweenService:Create(button, releaseInfo, { Rotation = 0 }):Play()
 		-- Outline pulse (not the fill: SetButtonColor may change it right now).
 		local outline = button:FindFirstChildOfClass("UIStroke")
@@ -207,7 +227,7 @@ function Theme.Button(parent: Instance, text: string, color: Color3?, onClick: (
 		end
 	end)
 	button.MouseLeave:Connect(function()
-		TweenService:Create(scale, tweenInfo, { Scale = 1 }):Play()
+		settle(tweenInfo)
 		TweenService:Create(button, tweenInfo, { Rotation = 0 }):Play()
 	end)
 	-- Every Theme button plays the UI click (MusicController sets the hook).
@@ -231,6 +251,24 @@ function Theme.Button(parent: Instance, text: string, color: Color3?, onClick: (
 		end
 	end
 	return button
+end
+
+-- Endless gentle pulse on a Theme.Button's own UIScale. Hover and press
+-- tweens interrupt it; Theme.Button restarts it when they settle.
+function Theme.Pulse(button: TextButton, to: number?, period: number?): Tween
+	local scale = button:FindFirstChildOfClass("UIScale") or Theme.Make("UIScale", { Parent = button })
+	local old = idlePulse[button]
+	if old then
+		old:Cancel()
+	end
+	local tween = TweenService:Create(
+		scale,
+		TweenInfo.new(period or 0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Scale = to or 1.06 }
+	)
+	idlePulse[button] = tween
+	tween:Play()
+	return tween
 end
 
 -- Recolors a button made with Theme.Button (fill + gradient).

@@ -117,8 +117,11 @@ end
 
 -- /final: jump the round clock to the final minute.
 COMMANDS.final = function(player)
-	S.RoundManager:SkipToFinalMinute()
-	reply(player, "Skipping to the final minute…")
+	if S.RoundManager:SkipToFinalMinute() then
+		reply(player, "Skipping to the final minute…")
+	else
+		reply(player, "Only during a round (/skipintermission).")
+	end
 end
 
 -- /sounds: prints every Config.Sounds slot that still has no audio ID.

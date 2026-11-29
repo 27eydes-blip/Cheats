@@ -156,17 +156,27 @@ local function runAll()
 	end)
 
 	test("Sound: slots, pitch variation and music layers", function()
-		local total = 0
+		-- Slots get real IDs pasted in over time, so count the placeholders
+		-- instead of assuming every slot is still empty.
+		local total, placeholders = 0, 0
 		for key, info in pairs(Config.Sounds) do
 			total += 1
-			check(type(info.Id) == "string" and type(info.Volume) == "number", key .. " slot has Id + Volume")
+			local rawId: any = info.Id
+			check((type(rawId) == "string" or type(rawId) == "number") and type(info.Volume) == "number", key .. " slot has Id + Volume")
+			local id = tostring(rawId or "")
+			if id == "" or id == "0" or id == "rbxassetid://0" then
+				placeholders += 1
+				check(not Util.IsSoundSet(key), key .. " placeholder is never played")
+			end
 			check(info.Category == "Music" or info.Category == "Ambient" or info.Category == "SFX" or info.Category == "UI", key .. " has a category")
 			check(info.Volume >= 0 and info.Volume <= 1, key .. " volume 0..1")
 		end
 		check(total >= 30, "named slots for every sound (" .. total .. ")")
 		local empty = Config.EmptySoundSlots()
-		eq(#empty, total, "every placeholder slot is reported empty by /sounds")
-		check(empty[1] <= empty[#empty], "the empty list is sorted")
+		eq(#empty, placeholders, "/sounds reports exactly the placeholder slots")
+		for i = 2, #empty do
+			check(empty[i - 1] <= empty[i], "the empty list is sorted")
+		end
 		eq(Util.RandomPitch("Hit", 0.5), 1, "middle roll = normal pitch")
 		near(Util.RandomPitch("Hit", 1), 1 + Config.Sounds.Hit.Pitch, 1e-9, "top roll = +spread")
 		near(Util.RandomPitch("Click", 0), 1 - Config.SoundPitch.UI, 1e-9, "UI uses the category spread")
@@ -805,6 +815,7 @@ local function runAll()
 		check(Config.PlazaEvents.MinGap >= 90, "events at least 90 s apart")
 		check(Config.Blizzard.Duration < Config.PlazaEvents.MinGap, "a blizzard ends before the next event")
 		check(giant.Lifetime < Config.PlazaEvents.MinGap, "the giant leaves before the next event")
+		check(Config.PlazaEvents.NoneInLastSeconds >= giant.Lifetime, "a giant never outlives the round")
 	end)
 
 	-- PROGRESSION + FLEX ------------------------------------------------------

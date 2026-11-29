@@ -58,6 +58,10 @@ local function passKeyForId(passId: number): string?
 	return nil
 end
 
+-- Passes this server itself offered to a player this session. A "purchase
+-- finished" signal for a pass we never prompted is ignored.
+local prompted: { [Player]: { [string]: boolean } } = {}
+
 -- Applies the perks of an owned pass to the player.
 local function grantPass(player: Player, passKey: string, announce: boolean)
 	player:SetAttribute("Pass_" .. passKey, true)
@@ -72,7 +76,9 @@ local function grantPass(player: Player, passKey: string, announce: boolean)
 	end
 	if announce then
 		local info = M.PassInfo[passKey]
-		local name = (info and info.Name) or passKey
+		-- Cosmetic passes have no PassInfo entry: use the cosmetic's own name.
+		local owned = cosmeticsForPass(passKey)
+		local name = (info and info.Name) or (owned[1] and owned[1].Name) or passKey
 		S.Notify(player, "Ho Ho Ho! Thank you!", "🎁 " .. name .. " is yours!", "success", "Victory")
 		S.CharacterDecor:Apply(player)
 	end
@@ -145,6 +151,8 @@ local function onBuyPass(player: Player, passKey: any)
 		S.Notify(player, "Coming soon!", "This pass isn't on sale yet. 🎄", "info")
 		return
 	end
+	prompted[player] = prompted[player] or {}
+	prompted[player][passKey] = true
 	MarketplaceService:PromptGamePassPurchase(player, passId)
 end
 
@@ -248,13 +256,20 @@ function MonetizationManager:Start()
 		if not key then
 			return
 		end
-		-- Double-check ownership with Roblox before granting.
-		local ok, owns = pcall(function()
-			return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
-		end)
-		if ok and owns then
+		-- UserOwnsGamePassAsync is cached per server and keeps answering
+		-- "false" after an in-game purchase (it was already asked at join),
+		-- so the purchase signal itself is what grants the pass. Ownership
+		-- is checked with Roblox again on every join.
+		local asked = prompted[player]
+		if not asked or not asked[key] or not player.Parent then
+			return
+		end
+		if not MonetizationManager:HasPass(player, key) then
 			grantPass(player, key, true)
 		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		prompted[player] = nil
 	end)
 
 	-- Check owned passes once the profile is loaded.

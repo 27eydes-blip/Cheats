@@ -38,6 +38,7 @@ local sub: TextLabel
 local holder: Frame
 local scale: UIScale
 local stroke: UIStroke
+local subStroke: UIStroke?
 local finalBadge: TextLabel
 local queue = {}
 local showing = false
@@ -47,6 +48,12 @@ local HOLD = 1.6
 
 local function low(): boolean
 	return Client.GraphicsSettings.Quality == "Low"
+end
+
+-- True while the main menu or the intro flyover owns the screen.
+local function menuBusy(): boolean
+	local menu = Client.MainMenu
+	return menu ~= nil and menu.IsBusy ~= nil and menu:IsBusy() == true
 end
 
 local function showNext()
@@ -66,6 +73,9 @@ local function showNext()
 	title.TextTransparency = 0
 	sub.TextTransparency = 0
 	stroke.Transparency = 0
+	if subStroke then
+		subStroke.Transparency = 0
+	end
 	scale.Scale = 0.25
 	holder.Visible = true
 
@@ -96,6 +106,10 @@ local function showNext()
 		TweenService:Create(title, info, { TextTransparency = 1 }):Play()
 		TweenService:Create(sub, info, { TextTransparency = 1 }):Play()
 		TweenService:Create(stroke, info, { Transparency = 1 }):Play()
+		-- A UIStroke keeps drawing when the text is invisible, so fade it too.
+		if subStroke then
+			TweenService:Create(subStroke, info, { Transparency = 1 }):Play()
+		end
 		task.delay(0.36, function()
 			holder.Visible = false
 			showNext()
@@ -106,6 +120,11 @@ end
 -- Queues a callout (also used locally, e.g. by achievements).
 function CalloutUI:Show(data)
 	if type(data) ~= "table" then
+		return
+	end
+	-- This gui draws above the main menu; a callout would cover the game
+	-- title and be stale by the time the menu closes, so drop it.
+	if menuBusy() then
 		return
 	end
 	table.insert(queue, data)
@@ -174,7 +193,7 @@ end
 local function updateFinalBadge()
 	local gameState = Remotes.GameState()
 	local on = gameState:GetAttribute("FinalMinute") == true and gameState:GetAttribute("State") == "Playing"
-	finalBadge.Visible = on
+	finalBadge.Visible = on and not menuBusy()
 end
 
 function CalloutUI:Init(client)
@@ -198,7 +217,10 @@ function CalloutUI:Start()
 		Font = Enum.Font.LuckiestGuy,
 		TextScaled = true,
 	})
-	stroke = Theme.Make("UIStroke", { Thickness = 5, Parent = title })
+	-- Theme.Label already gives every label a UIStroke; reuse it (two strokes
+	-- on one label would leave a black outline behind when the text fades).
+	stroke = title:FindFirstChildOfClass("UIStroke") or Theme.Make("UIStroke", { Parent = title })
+	stroke.Thickness = 5
 	sub = Theme.Label(holder, "", {
 		Position = UDim2.fromOffset(0, 98),
 		Size = UDim2.new(1, 0, 0, 40),
@@ -206,16 +228,22 @@ function CalloutUI:Start()
 		TextScaled = true,
 		TextColor3 = Color3.new(1, 1, 1),
 	})
+	subStroke = sub:FindFirstChildOfClass("UIStroke")
 
+	-- On the timer row, right of the timer pill: the row below it belongs to
+	-- the HUD capture panel and the toasts.
 	finalBadge = Theme.Label(root, "⏰ FINAL MINUTE  •  POINTS x" .. Config.FinalMinute.PointsMultiplier, {
 		Name = "FinalBadge",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 60),
-		Size = UDim2.fromOffset(360, 30),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0.5, 158, 0, 32),
+		Size = UDim2.fromOffset(240, 28),
+		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = Color3.fromRGB(255, 200, 90),
 		Visible = false,
 	})
-	Theme.Make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(120, 20, 20), Parent = finalBadge })
+	local badgeStroke = finalBadge:FindFirstChildOfClass("UIStroke") or Theme.Make("UIStroke", { Parent = finalBadge })
+	badgeStroke.Thickness = 2
+	badgeStroke.Color = Color3.fromRGB(120, 20, 20)
 	local badgeScale = Theme.Make("UIScale", { Parent = finalBadge })
 	TweenService:Create(badgeScale, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.1 }):Play()
 
@@ -237,6 +265,15 @@ function CalloutUI:Start()
 	gameState:GetAttributeChangedSignal("FinalMinute"):Connect(updateFinalBadge)
 	gameState:GetAttributeChangedSignal("State"):Connect(updateFinalBadge)
 	updateFinalBadge()
+	-- Nothing signals the menu closing (MainMenu starts after this module),
+	-- so watch for it once and then show the badge if it is still due.
+	task.spawn(function()
+		task.wait(1)
+		while menuBusy() do
+			task.wait(0.3)
+		end
+		updateFinalBadge()
+	end)
 end
 
 return CalloutUI

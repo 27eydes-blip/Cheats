@@ -83,7 +83,7 @@ local function build(content: ScrollingFrame, ui)
 		title = "🏆 YOU WON! MERRY VICTORY! 🏆"
 		color = Colors.Gold
 	end
-	Theme.Label(content, title, { Size = UDim2.new(1, 0, 0, 50), TextColor3 = color, LayoutOrder = 0 })
+	Theme.Label(content, title, { Size = UDim2.new(1, 0, 0, 50), TextColor3 = color, LayoutOrder = -1 })
 
 	-- Round awards: MVP, most kills, most plaza time (cards with the winner).
 	local AWARD_INFO = {
@@ -181,11 +181,12 @@ local function build(content: ScrollingFrame, ui)
 		})
 	end
 
-	-- Buttons.
+	-- Buttons: right under the title, so Play Again is visible without
+	-- scrolling past the award cards and stat rows on any screen.
 	local buttons = Theme.Make("Frame", {
 		Size = UDim2.new(1, 0, 0, 76),
 		BackgroundTransparency = 1,
-		LayoutOrder = 11,
+		LayoutOrder = 0,
 		Parent = content,
 	})
 	Theme.Make("UIListLayout", {
@@ -245,7 +246,8 @@ function ResultsUI:Start()
 		latest = results
 		readyPressed = false
 		task.delay(ResultsUI.Delay, function()
-			if latest == results then
+			-- Not over the main menu / intro flyover (a player idling there).
+			if latest == results and not (Client.MainMenu and Client.MainMenu:IsBusy()) then
 				Client.UIController:HideBanner() -- the winner banner would cover the results
 				Client.ShopUI:Open("Results")
 			end
