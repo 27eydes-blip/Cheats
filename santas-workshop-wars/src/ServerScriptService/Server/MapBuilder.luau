@@ -19,8 +19,9 @@
 	HAND-BUILT MODELS: you can also keep the generated map but replace single
 	pieces. Put Models in ServerStorage > Models and they are used instead
 	of the generated version (pivot = center of the base, facing -Z):
-		ChristmasTree, Snowman, GingerbreadHouse, ReindeerStatue, PresentPile,
-		CandyCane, and Items > <ItemId> for each tycoon machine.
+		Snowman, GingerbreadHouse, ReindeerStatue, PresentPile, CandyCane,
+		Items > <ItemId> for each tycoon machine, and the trees (CenterTree,
+		TallPine, RoundSpruce, DecoratedTree, FrostedTree: see TreeBuilder).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -30,6 +31,8 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
 local Config = require(Shared:WaitForChild("Config", 20))
+
+local TreeBuilder = require(script.Parent:WaitForChild("TreeBuilder", 20))
 
 local MapBuilder = {}
 MapBuilder.Map = nil :: Folder?
@@ -292,92 +295,6 @@ end
 --------------------------------------------------------------------------
 -- Decorations
 --------------------------------------------------------------------------
-
--- 3D star made of a glowing core and 10 spikes.
-local function makeStar(parent: Instance, pos: Vector3, size: number): Model
-	local star = model(parent, "TreeStar")
-	local core = ball(star, size * 0.55, CFrame.new(pos), C.Gold, Enum.Material.Neon, DECOR)
-	core.Name = "Core"
-	for ring = 0, 1 do
-		local ringRotation = CFrame.Angles(0, ring * math.pi / 2, 0)
-		for i = 0, 4 do
-			local cf = CFrame.new(pos) * ringRotation * CFrame.Angles(0, 0, math.rad(72 * i)) * CFrame.new(0, size * 0.5, 0)
-			local spike = part(star, Vector3.new(size * 0.28, size * 0.7, size * 0.16), cf, C.Gold, Enum.Material.Neon, DECOR)
-			spike.Name = "Spike"
-		end
-	end
-	addLight(core, C.Gold, 45, 3).Name = "StarLight"
-	sparkleEmitter(core, C.Gold, 8, 1.2)
-	star.PrimaryPart = core
-	tag(star, "SpinModel")
-	star:SetAttribute("SpinSpeed", 0.6)
-	return star
-end
-
--- Layered Christmas tree with snow caps, ornaments and lights.
--- opts: { Simple = bool, Name = string, Center = bool, NoStar = bool }
-local function christmasTree(parent: Instance, basePos: Vector3, height: number, opts: { [string]: any }?)
-	local options = opts or {}
-	if not options.Center then
-		local override = getOverride({ "ChristmasTree" })
-		if override then
-			return placeOverride(override, parent, CFrame.new(basePos), options.Name), nil
-		end
-	end
-
-	local tree = model(parent, options.Name or "ChristmasTree")
-	local trunkH = height * 0.14
-	cyl(tree, trunkH, math.max(1.2, height * 0.08), CFrame.new(basePos + Vector3.new(0, trunkH / 2, 0)), C.Trunk, Enum.Material.Wood, SOLID)
-
-	local tiers = 6
-	if options.Simple then
-		tiers = 4
-	end
-	local baseD = height * 0.56
-	local tierH = height * 0.2
-	local step = (height * 0.7 - trunkH) / (tiers - 1)
-	local greens = { C.PineDark, C.Pine }
-	local ornamentColors = { C.Red, C.Gold, Color3.fromRGB(70, 130, 255), Color3.fromRGB(230, 230, 240) }
-
-	for i = 0, tiers - 1 do
-		local frac = i / (tiers - 1)
-		local d = baseD * (1 - frac * 0.8)
-		local y = trunkH + i * step + tierH / 2
-		local center = basePos + Vector3.new(0, y, 0)
-		cyl(tree, tierH, d, CFrame.new(center), greens[i % 2 + 1], Enum.Material.Grass, DECOR)
-		cyl(tree, 0.5, d * 0.8, CFrame.new(center + Vector3.new(0, tierH / 2 + 0.2, 0)), C.Snow, Enum.Material.Snow, DECOR)
-
-		local count = 3
-		if not options.Simple then
-			count = math.max(4, math.floor(d / 4))
-		end
-		for k = 1, count do
-			local angle = (k / count) * math.pi * 2 + i * 0.7
-			local r = d / 2 + 0.15
-			local pos = center + Vector3.new(math.cos(angle) * r, -tierH * 0.32, math.sin(angle) * r)
-			if options.Simple or k % 3 == 0 then
-				bulb(tree, pos, 0.4 + height * 0.012)
-			else
-				local orn = ball(tree, 0.5 + height * 0.02, CFrame.new(pos), ornamentColors[(k + i) % #ornamentColors + 1], Enum.Material.SmoothPlastic, DECOR)
-				orn.Reflectance = 0.35
-				orn.Name = "Ornament"
-				tag(orn, "Detail")
-			end
-		end
-	end
-
-	local topY = trunkH + (tiers - 1) * step + tierH
-	local star = nil
-	if not options.NoStar then
-		local starSize = math.max(2, height * 0.08)
-		star = makeStar(tree, basePos + Vector3.new(0, topY + starSize * 0.45, 0), starSize)
-	end
-
-	tree:SetAttribute("Height", height)
-	tree:SetAttribute("BaseRadius", baseD / 2)
-	tree:SetAttribute("TrunkHeight", trunkH)
-	return tree, star
-end
 
 -- Striped candy cane pole with a hook. `facing` = horizontal unit vector the hook points to.
 local function candyCane(parent: Instance, basePos: Vector3, height: number, facing: Vector3)
@@ -761,32 +678,32 @@ local function buildPlaza(map: Folder)
 		stringLights(boardModel, (face * CFrame.new(-8, 5.6, -0.6)).Position, (face * CFrame.new(8, 5.6, -0.6)).Position, 1.5, 0.4)
 	end
 
-	-- Present piles under the big tree.
-	for i = 1, 6 do
-		local angle = (i / 6) * math.pi * 2 + 0.3
-		presentPile(map, Vector3.new(math.cos(angle) * 14, GROUND_Y, math.sin(angle) * 14), 4)
+	-- (The presents under the big tree are part of the CenterTree model now.)
+end
+
+--------------------------------------------------------------------------
+-- Trees (TreeBuilder): one seeded RNG + templates built once and cloned
+--------------------------------------------------------------------------
+local treeRng: Random? = nil
+local treeTemplates = nil
+
+local function trees()
+	if not treeTemplates then
+		treeRng = Random.new(Config.Trees.Seed)
+		local folder = ServerStorage:FindFirstChild("SWW_TreeTemplates")
+		if not folder then
+			folder = Instance.new("Folder")
+			folder.Name = "SWW_TreeTemplates"
+			folder.Parent = ServerStorage
+		end
+		treeTemplates = TreeBuilder.BuildTemplates(folder, treeRng :: Random)
 	end
+	return treeTemplates, treeRng :: Random
 end
 
 local function buildCenterTree(map: Folder)
-	local height = MAP.CenterTreeHeight
-	local tree = christmasTree(map, Vector3.new(0, GROUND_Y, 0), height, { Center = true, Name = "CenterTree" })
-
-	-- Three spiral strands of lights wrapping the tree.
-	local trunkH = tree:GetAttribute("TrunkHeight")
-	local baseR = tree:GetAttribute("BaseRadius")
-	local strands = 3
-	local perStrand = 30
-	for s = 1, strands do
-		for i = 0, perStrand do
-			local t = i / perStrand
-			local y = trunkH + 2 + t * (height * 0.74)
-			local r = baseR * (1 - t * 0.8) + 0.6
-			local angle = t * math.pi * 7 + (s / strands) * math.pi * 2
-			bulb(tree, Vector3.new(math.cos(angle) * r, GROUND_Y + y, math.sin(angle) * r), 0.7)
-		end
-	end
-	tree:SetAttribute("Height", height)
+	local _, rng = trees()
+	TreeBuilder.BuildCenterTree(map, Vector3.new(0, GROUND_Y, 0), MAP.CenterTreeHeight, rng)
 end
 
 --------------------------------------------------------------------------
@@ -1267,8 +1184,13 @@ local function buildPlot(plotsFolder: Folder, index: number, count: number)
 	buildItems(plot, plotCF, L)
 
 	-- Little decorations inside the plot.
-	christmasTree(plot, L(-36, 0, 34).Position, 18, { Simple = true, Name = "YardTree" })
-	christmasTree(plot, L(36, 0, 34).Position, 18, { Simple = true, Name = "YardTree" })
+	local templates, rng = trees()
+	for _, x in ipairs({ -36, 36 }) do
+		local yard = TreeBuilder.Place(templates, "DecoratedTree", plot, L(x, 0, 34) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), 0.85, rng)
+		if yard then
+			yard.Name = "YardTree"
+		end
+	end
 	snowman(plot, L(24, 0, -34) * CFrame.Angles(0, math.pi, 0), 0.7)
 	presentPile(plot, L(-14, 0, -36).Position, 3)
 end
@@ -1316,16 +1238,89 @@ local function buildPaths(map: Folder)
 	end
 end
 
+-- Spots already taken by decor / trees: { Pos, Radius }.
+local occupied: { { Pos: Vector3, Radius: number } } = {}
+
+local function occupy(pos: Vector3, radius: number)
+	table.insert(occupied, { Pos = Vector3.new(pos.X, GROUND_Y, pos.Z), Radius = radius })
+end
+
+local function isFree(pos: Vector3, radius: number): boolean
+	for _, spot in ipairs(occupied) do
+		local dx, dz = spot.Pos.X - pos.X, spot.Pos.Z - pos.Z
+		if math.sqrt(dx * dx + dz * dz) < spot.Radius + radius then
+			return false
+		end
+	end
+	return true
+end
+
 local function randomClearPoint(minR: number, maxR: number, margin: number): Vector3?
 	for _ = 1, 30 do
 		local angle = math.random() * math.pi * 2
 		local r = minR + math.random() * (maxR - minR)
 		local pos = Vector3.new(math.cos(angle) * r, GROUND_Y, math.sin(angle) * r)
-		if isClear(pos, margin) then
+		if isClear(pos, margin) and isFree(pos, margin + 2) then
 			return pos
 		end
 	end
 	return nil
+end
+
+-- Groves of trees: between plots and around the outer ring. Seeded, so the
+-- forest is identical on every server. Never on paths, gates, plots (and
+-- their buy buttons) or the plaza: isClear() + the occupied list.
+local function plantGroves(parent: Instance)
+	local templates, rng = trees()
+	local cfg = Config.Trees
+	local count = #plotFrames
+	local planted = 0
+
+	local function tryPlant(pos: Vector3): boolean
+		local variety = TreeBuilder.PickVariety(rng)
+		local scale = rng:NextNumber(cfg.ScaleMin, cfg.ScaleMax)
+		local radius = (TreeBuilder.Radius[variety] or 10) * scale
+		if not isClear(pos, radius) or not isFree(pos, radius) then
+			return false
+		end
+		local tree = TreeBuilder.Place(templates, variety, parent, CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), scale, rng)
+		if tree then
+			occupy(pos, radius)
+			planted += 1
+			return true
+		end
+		return false
+	end
+
+	for i = 1, count do
+		-- Grove between plot i and i+1.
+		local between = ((i - 0.5) / count) * math.pi * 2
+		local groveCenter = Vector3.new(math.cos(between), 0, math.sin(between)) * rng:NextNumber(238, 256)
+		local placed = 0
+		for _ = 1, 24 do
+			if placed >= cfg.GroveSize then
+				break
+			end
+			local offset = Vector3.new(rng:NextNumber(-22, 22), 0, rng:NextNumber(-22, 22))
+			if tryPlant(groveCenter + offset) then
+				placed += 1
+			end
+		end
+		-- Outer ring behind plot i.
+		local behind = ((i - 1) / count) * math.pi * 2
+		placed = 0
+		for _ = 1, 24 do
+			if placed >= cfg.RingTreesPerPlot then
+				break
+			end
+			local angle = behind + rng:NextNumber(-0.38, 0.38)
+			local r = rng:NextNumber(286, 304)
+			if tryPlant(Vector3.new(math.cos(angle) * r, GROUND_Y, math.sin(angle) * r)) then
+				placed += 1
+			end
+		end
+	end
+	return planted
 end
 
 local function buildDecor(map: Folder)
@@ -1340,18 +1335,21 @@ local function buildDecor(map: Folder)
 		local side = Vector3.new(-dir.Z, 0, dir.X)
 		local facing = CFrame.lookAt(Vector3.zero, -dir) -- faces the center
 
-		-- Giant tree between plots, with presents and a snowman.
-		christmasTree(decor, dir * 238, 44, { Name = "GiantTree" })
+		-- Presents and a snowman between plots (the grove grows around them).
 		presentPile(decor, dir * 222 + side * 12, 6)
+		occupy(dir * 222 + side * 12, 5)
 		snowman(decor, CFrame.new(dir * 220 - side * 12) * facing.Rotation, 1)
+		occupy(dir * 220 - side * 12, 4)
 
 		-- Gingerbread house near the plaza, facing it.
 		gingerbreadHouse(decor, CFrame.new(dir * 112) * facing.Rotation, 1)
+		occupy(dir * 112, 10)
 		candyCane(decor, dir * 104 + side * 9, 8, -dir)
 		candyCane(decor, dir * 104 - side * 9, 8, -dir)
 
 		-- Frozen pond with a snowy rim.
 		local pondCenter = dir * 168
+		occupy(pondCenter, 15)
 		local pond = cyl(decor, 0.3, 24, CFrame.new(pondCenter + Vector3.new(0, GROUND_Y + 0.02, 0)), C.Ice, Enum.Material.Ice, SOLID)
 		pond.Name = "FrozenPond"
 		pond.Reflectance = 0.35
@@ -1370,16 +1368,11 @@ local function buildDecor(map: Folder)
 		end
 	end
 
-	-- Ring of simple trees around the outside.
-	local ringCount = 20
-	for i = 1, ringCount do
-		local angle = (i / ringCount) * math.pi * 2
-		local r = MAP.Radius - 22 + math.random(-4, 4)
-		local pos = Vector3.new(math.cos(angle) * r, GROUND_Y, math.sin(angle) * r)
-		if isClear(pos, -6) then
-			christmasTree(decor, pos, 26 + math.random(0, 12), { Simple = true, Name = "PineTree", NoStar = (i % 3 ~= 0) })
-		end
-	end
+	-- Tree groves (seeded): between plots and around the outer ring.
+	local groves = Instance.new("Folder")
+	groves.Name = "Trees"
+	groves.Parent = decor
+	plantGroves(groves)
 
 	-- Scattered snowdrifts, candy canes and floating lanterns.
 	for _ = 1, 28 do
@@ -1554,6 +1547,9 @@ function MapBuilder:Build(): Folder
 	local startTime = os.clock()
 	local map = Instance.new("Folder")
 	map.Name = "Map"
+	-- Seeded so every server gets the same layout (trees, drifts, lanterns).
+	math.randomseed(Config.Trees.Seed)
+	table.clear(occupied)
 
 	local count = math.clamp(MAP.PlotCount, 4, 8)
 	for i = 1, count do

@@ -457,6 +457,9 @@ function Inst:GetPivot()
 	if primary then
 		return primary.CFrame
 	end
+	if self.__props.WorldPivot then
+		return self.__props.WorldPivot
+	end
 	for _, d in ipairs(self:GetDescendants()) do
 		if d.__props.CFrame then
 			return d.__props.CFrame
@@ -471,7 +474,72 @@ function Inst:PivotTo(target)
 		if d.__props.CFrame then
 			d.__props.CFrame = delta * d.__props.CFrame
 		end
+		if d.__props.WorldPivot then
+			d.__props.WorldPivot = delta * d.__props.WorldPivot
+		end
 	end
+	if self.__props.WorldPivot then
+		self.__props.WorldPivot = delta * self.__props.WorldPivot
+	end
+end
+-- Deep copy (props, attributes, tags, children); PrimaryPart is remapped.
+function Inst:Clone()
+	local map = {}
+	local function copy(node)
+		local c = newInstance(node.__props.ClassName)
+		map[node] = c
+		for k, v in pairs(node.__props) do
+			c.__props[k] = v
+		end
+		for k, v in pairs(node.__attributes) do
+			c.__attributes[k] = v
+		end
+		for k in pairs(node.__tags) do
+			c.__tags[k] = true
+			MockStats.Tags[k] = (MockStats.Tags[k] or 0) + 1
+		end
+		for _, child in ipairs(node.__children) do
+			local cc = copy(child)
+			rawset(cc, "__parent", c)
+			table.insert(c.__children, cc)
+		end
+		return c
+	end
+	local root = copy(self)
+	for _, c in pairs(map) do
+		local primary = c.__props.PrimaryPart
+		if primary and map[primary] then
+			c.__props.PrimaryPart = map[primary]
+		end
+	end
+	return root
+end
+-- Model:ScaleTo: scales part sizes and offsets around the pivot.
+function Inst:ScaleTo(factor)
+	local pivot = self:GetPivot()
+	local current = self.__props.__Scale or 1
+	local s = factor / current
+	local inv = pivot:Inverse()
+	local function scaleCF(cf)
+		local rel = inv * cf
+		return pivot * (CFrame.new(rel.Position * s) * rel.Rotation)
+	end
+	for _, d in ipairs(self:GetDescendants()) do
+		if d.__props.CFrame then
+			d.__props.CFrame = scaleCF(d.__props.CFrame)
+			d.__props.Size = d.__props.Size * s
+		end
+		if d.__props.WorldPivot then
+			d.__props.WorldPivot = scaleCF(d.__props.WorldPivot)
+		end
+		if d.__props.Range then
+			d.__props.Range = d.__props.Range * s
+		end
+	end
+	self.__props.__Scale = factor
+end
+function Inst:GetScale()
+	return self.__props.__Scale or 1
 end
 function Inst:GetBoundingBox()
 	return self:GetPivot(), Vector3.new(1, 1, 1)

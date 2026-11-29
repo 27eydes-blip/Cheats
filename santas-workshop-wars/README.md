@@ -185,7 +185,7 @@ faces the plaza).
 
 | Path | Used for | Notes |
 |---|---|---|
-| `ServerStorage.Models.ChristmasTree` | every tree except the center one | Set attribute `Height` if you want it described |
+| `ServerStorage.Models.CenterTree` … `FrostedTree` | the trees | see [Trees](#trees) below |
 | `ServerStorage.Models.Snowman` | snowman statues | |
 | `ServerStorage.Models.GingerbreadHouse` | 8 houses around the plaza | ~12×10 stud footprint |
 | `ServerStorage.Models.ReindeerStatue` | reindeer statues + the stable reindeer | |
@@ -210,6 +210,45 @@ faces the plaza).
 - Style guide: Naughty Elf in dark red and green with glowing red eyes; Snowman Brute
   with a carrot nose, coal eyes and a top hat; Krampus with glowing eyes, horns, chains
   and golden bells (spooky, but still Christmas).
+
+### Trees
+
+![All tree types](docs/screenshots/tree-lineup.png)
+
+All trees come from `TreeBuilder` (ServerScriptService > Server). They use a chunky, classic Roblox style: four-wedge cone tiers, snow caps and Neon bulbs. Each giant-tree type is built **once** as a template (in `ServerStorage.SWW_TreeTemplates`) and then cloned. Each clone gets a seeded scale (0.8–1.2), rotation and slight tint, so the forest comes out identical on every server (`Config.Trees.Seed`).
+
+| Model name (drop into `ServerStorage.Models`) | Where | Generated version | Close-up |
+|---|---|---|---|
+| `CenterTree` | the Frozen Star Plaza showpiece | 120 parts: 7 offset/rotated tiers with snow caps, a thick trunk on a snow mound, a warm spiral of 18 bulbs (3 real PointLights), 12 red/gold/blue ornaments, 5 hanging candy canes, 5 presents, a big star (pulsing PointLight, sparkles) and a sparkle volume | [tree-center.png](docs/screenshots/tree-center.png) |
+| `TallPine` | groves | 38 parts: 5 tiers, heavy snow | [tree-pine.png](docs/screenshots/tree-pine.png) |
+| `RoundSpruce` | groves | 8 parts: fat, short, stacked snowy puffs | [tree-spruce.png](docs/screenshots/tree-spruce.png) |
+| `DecoratedTree` (old name `ChristmasTree` still works) | groves + 2 yard trees on every plot | 39 parts: 4 tiers, 6 bulbs, 4 ornaments, a small star (1 PointLight) | [tree-decorated.png](docs/screenshots/tree-decorated.png) |
+| `FrostedTree` | groves | 21 parts: bare trunk, 8 branches with frost | [tree-frosted.png](docs/screenshots/tree-frosted.png) |
+
+**Rules for your own trees:**
+- Use a Model with its **pivot at the center of the trunk base, on the ground** (WorldPivot or PrimaryPart). Build giant trees at their normal size: clones are scaled with `Model:ScaleTo`.
+- Make decoration `Anchored`, with `CanCollide`, `CanQuery` and `CanTouch` off. Only the trunk should collide.
+- Optional tags the client understands:
+  - `TreeDetail`: ornaments, bulbs and lights. Hidden on Low, and on trees farther than `TreeDetailDistance` (twice as far for the CenterTree).
+  - `TreeLOD`: filler tiers hidden on Low.
+  - `TreeSway`: top tiers that sway in the wind near players.
+  - `TwinkleLight` with attribute `Palette = "Warm"`: warm twinkling bulbs.
+  - On the star Model: `TreeStarPulse` (with a PointLight named `StarLight`) and `SpinModel`.
+- Parts named `Foliage` get the per-tree tint.
+
+**Placement:** groves of `Config.Trees.GroveSize` trees sit between plots, plus `RingTreesPerPlot` trees behind each plot near the rim. Variety weights are in `Config.Trees.Mix`. A spot is only used when the whole canopy (`TreeBuilder.Radius` × scale) stays clear of the plaza, the plots (with their buy buttons and gates), the paths and other decor. `run_sim.py map` checks this independently against the real generated parts.
+
+**Detail levels (`Config.Graphics`):**
+
+| Preset | Tree detail within | Sway within | Tiers |
+|---|---|---|---|
+| Low | none (no bulbs, ornaments or tree lights) | off | filler tiers hidden |
+| Medium | 220 studs | 100 studs | all |
+| High | 450 studs | 160 studs | all |
+
+Sway is one looping Sine tween per top-tier part (±`SwayDegrees`, 1.6°). It starts when a tree comes within range and stops (snapping back) when it leaves, checked every 0.4 s. The center star's light pulses gently.
+
+**Counts (measured by `run_sim.py map`):** 51 grove trees + 16 yard trees + the CenterTree = **2,183 tree parts** and **33 tree PointLights** (16 yard and 13 grove DecoratedTree stars, plus 4 on the CenterTree).
 
 ### 3b. A fully hand-built map
 If **`Workspace.Map`** (a Folder) exists when the game starts, nothing is generated.
@@ -396,6 +435,8 @@ Two trade-offs keep every unit useful:
 | Run the real MapBuilder, report part / light counts | `tools/run_sim.py map` |
 | 150-unit AI benchmark | `tools/run_sim.py ai` |
 | Solo first-fight simulation | `tools/run_sim.py solo` |
+
+The map check also covers trees: part budgets (≤ 40 per giant tree, ≤ ~120 for the CenterTree), and that no tree touches the plaza, a plot, a buy button, a gate or a path, and no two trees overlap. `tools/run_sim.py export` / `trees` dump parts for the preview renders in `tools/render_preview/`.
 
 Install the tools with `rokit install` (rojo, selene, stylua, luau-lsp), plus `luau` / `luau-compile` from the luau-lang releases. Download `globalTypes.d.luau` from the luau-lsp repo.
 

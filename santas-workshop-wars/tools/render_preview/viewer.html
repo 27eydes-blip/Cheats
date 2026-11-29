@@ -33,10 +33,18 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 const VIEWS = {
   overview: { pos: [300, 230, 360], look: [0, 0, 20], fov: 50, title: "Overview: the snowy wheel map", sub: "8 workshop plots, paths to the Frozen Star Plaza, decor ring" },
-  plaza:    { pos: [64, 26, 70], look: [0, 22, 0], fov: 55, title: "Frozen Star Plaza", sub: "Centre tree with spiral lights and star, capture ring, candy-stripe border, lamps" },
+  plaza:    { pos: [64, 26, 70], look: [0, 22, 0], fov: 55, title: "Frozen Star Plaza", sub: "Centre tree: 7 snowy tiers, warm spiral lights, ornaments, presents, star" },
   workshop: { pos: [140, 34, 46], look: [236, 7, -4], fov: 55, title: "A workshop plot (all machines built)", sub: "Workshop, conveyor, collector pad, machines, barracks, gate, fence lights" },
   path:     { pos: [150, 9, 26], look: [205, 7, -6], fov: 60, title: "Gate and path to the plaza", sub: "Candy-cane gate, striped posts with string lights, lanterns" },
-  top:      { pos: [0, 720, 1], look: [0, 0, 0], fov: 50, title: "Top-down layout", sub: "Plot wheel, paths, ponds, gingerbread houses, giant trees" },
+  top:      { pos: [0, 720, 1], look: [0, 0, 0], fov: 50, title: "Top-down layout", sub: "Plot wheel, paths, ponds, gingerbread houses, tree groves" },
+  groves:   { pos: [175, 60, 205], look: [260, 18, 95], fov: 55, title: "Tree groves between plots", sub: "Seeded mix of tall pines, round spruces, decorated and frosted trees" },
+  // Tree gallery (parts from `run_sim.py trees` in trees.csv).
+  "tree-center":    { csv: "trees.csv", pos: [34, 34, 50], look: [0, 30, 0], fov: 60, title: "CenterTree (Frozen Star Plaza)", sub: "7 offset cone tiers with snow caps, warm spiral bulbs, ornaments, candy canes, presents, star" },
+  "tree-pine":      { csv: "trees.csv", pos: [86, 22, 40], look: [58, 21, 0], fov: 55, title: "TallPine", sub: "Tiered cone, heavy snow caps (38 parts)" },
+  "tree-spruce":    { csv: "trees.csv", pos: [124, 14, 34], look: [100, 11, 0], fov: 55, title: "RoundSpruce", sub: "Fat, short, stacked snowy puffs (8 parts)" },
+  "tree-decorated": { csv: "trees.csv", pos: [150, 11, 22], look: [134, 9, 0], fov: 55, title: "DecoratedTree", sub: "Mini Christmas tree: bulbs, ornaments, star (39 parts)" },
+  "tree-frosted":   { csv: "trees.csv", pos: [180, 14, 26], look: [162, 12, 0], fov: 55, title: "FrostedTree", sub: "Bare snowy tree with frosted branches (21 parts)" },
+  "tree-lineup":    { csv: "trees.csv", pos: [80, 34, 150], look: [80, 18, 0], fov: 55, title: "All tree types", sub: "CenterTree, TallPine, RoundSpruce, DecoratedTree, FrostedTree" },
 };
 const viewName = (location.hash || "#overview").slice(1);
 const view = VIEWS[viewName] || VIEWS.overview;
@@ -72,7 +80,8 @@ function wedgeGeometry() {
   ];
   const tris = [ [0,2,1],[0,3,2], [3,5,2],[3,4,5], [0,1,5],[0,5,4], [0,4,3], [1,2,5] ];
   const pos = [];
-  for (const t of tris) for (const i of t) pos.push(...v[i]);
+  // (Listed clockwise; reversed here so the faces point outward.)
+  for (const t of tris) for (const i of [t[0], t[2], t[1]]) pos.push(...v[i]);
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
@@ -111,7 +120,7 @@ function materialFor(material, r, g, b, transparency) {
 }
 
 // Load parts -------------------------------------------------------------------
-const text = await (await fetch("parts.csv")).text();
+const text = await (await fetch(view.csv || "parts.csv")).text();
 const lightSpots = [];
 const mtx = new THREE.Matrix4(), scl = new THREE.Matrix4();
 for (const line of text.split("\n")) {

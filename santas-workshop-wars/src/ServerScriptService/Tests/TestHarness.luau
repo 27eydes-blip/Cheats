@@ -169,11 +169,18 @@ local function runAll()
 
 	test("Config: graphics presets scale Low <= Medium <= High", function()
 		local low, medium, high = Config.Graphics.Low, Config.Graphics.Medium, Config.Graphics.High
-		for _, key in ipairs({ "SnowRate", "TwinklePerStep", "ConfettiCount", "FireworkRockets", "DamageNumbers", "UnitFXDistance", "MaxUnitEmitters" }) do
+		for _, key in ipairs({ "SnowRate", "TwinklePerStep", "ConfettiCount", "FireworkRockets", "DamageNumbers", "UnitFXDistance", "MaxUnitEmitters", "TreeDetailDistance", "TreeSwayDistance" }) do
 			check(type(low[key]) == "number" and type(medium[key]) == "number" and type(high[key]) == "number", key .. " set in every preset")
 			check(low[key] <= medium[key] and medium[key] <= high[key], key .. " grows with quality")
 		end
 		eq(low.UnitFX, false, "Low has no unit particles")
+		eq(low.TreeLowTiers, true, "Low drops filler tree tiers")
+		local mixTotal = 0
+		for _, weight in pairs(Config.Trees.Mix) do
+			mixTotal += weight
+		end
+		check(mixTotal > 0, "tree variety weights add up")
+		check(Config.Trees.ScaleMin > 0 and Config.Trees.ScaleMin <= Config.Trees.ScaleMax, "tree scale range valid")
 		check(Config.Units.GlobalCap >= 150, "server supports 150 units")
 		check(Config.Units.AIStep <= 0.1 + 1e-9, "AI runs at ~10 Hz")
 	end)

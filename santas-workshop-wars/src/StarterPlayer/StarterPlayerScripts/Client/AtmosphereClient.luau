@@ -11,6 +11,10 @@
 	    spinning tree star ("Spinner" / "SpinModel").
 	  * A swirling magical glow spiralling around the center tree.
 	  * Snow puffs at players' feet while they walk.
+	  * Trees (TreeBuilder): ornaments/bulbs/lights only on nearby trees,
+	    filler tiers hidden on Low, a gentle wind sway on the top tiers of
+	    trees near you (one looping tween per part, started/stopped by
+	    distance), the center star's slow pulsing glow, warm twinkle.
 	Everything respects the graphics quality setting.
 ]]
 
@@ -56,6 +60,15 @@ local TWINKLE_COLORS = {
 	Color3.fromRGB(240, 245, 255),
 	Color3.fromRGB(80, 160, 255),
 }
+
+local WARM_COLORS = {
+	Color3.fromRGB(255, 214, 110),
+	Color3.fromRGB(255, 244, 214),
+	Color3.fromRGB(255, 120, 80),
+	Color3.fromRGB(255, 170, 70),
+}
+local warmBulbs: { [BasePart]: boolean } = {}
+local treeDetailParts: { [Instance]: boolean } = {} -- lit/unlit by tree LOD, not by applyLightQuality
 
 local function quality()
 	return Client.GraphicsSettings:Get()
@@ -247,8 +260,11 @@ local function addTwinkle(part: Instance)
 	if part:IsA("BasePart") and not twinkleIndex[part] then
 		table.insert(twinkles, part)
 		twinkleIndex[part] = #twinkles
+		if part:GetAttribute("Palette") == "Warm" then
+			warmBulbs[part] = true
+		end
 		local light = part:FindFirstChildOfClass("PointLight")
-		if light then
+		if light and not CollectionService:HasTag(part, "TreeDetail") then
 			light.Enabled = Client.GraphicsSettings.Quality ~= "Low"
 		end
 	end
@@ -277,7 +293,8 @@ local function twinkleStep()
 			if roll < 0.35 then
 				bulb.Transparency = 0.6 -- dim flicker
 			elseif roll < 0.45 then
-				bulb.Color = TWINKLE_COLORS[math.random(1, #TWINKLE_COLORS)]
+				local palette = warmBulbs[bulb] and WARM_COLORS or TWINKLE_COLORS
+				bulb.Color = palette[math.random(1, #palette)]
 				bulb.Transparency = 0
 			else
 				bulb.Transparency = 0
@@ -294,7 +311,7 @@ local function applyLightQuality()
 	local on = Client.GraphicsSettings.Quality ~= "Low"
 	for _, bulb in ipairs(twinkles) do
 		local light = bulb:FindFirstChildOfClass("PointLight")
-		if light then
+		if light and not treeDetailParts[bulb] then
 			light.Enabled = on
 		end
 	end
@@ -431,6 +448,215 @@ local function updatePuffs(cameraPos: Vector3)
 end
 
 --------------------------------------------------------------------------
+-- Trees: detail level by distance, wind sway near the camera, star pulse
+--------------------------------------------------------------------------
+type TreeGroup = {
+	Model: Model,
+	Center: boolean,
+	Detail: { Instance },
+	LOD: { BasePart },
+	Sway: { [BasePart]: CFrame },
+	Tweens: { Tween },
+	Pivot: Vector3?,
+	DetailShown: boolean?,
+	LODShown: boolean?,
+	Swaying: boolean,
+	Period: number,
+}
+local treeGroups: { [Model]: TreeGroup } = {}
+local starLights: { PointLight } = {}
+local SWAY_AXIS = Vector3.new(WIND.Z, 0, -WIND.X).Unit -- tilt along the wind
+
+local function treeOf(inst: Instance): Model?
+	local node = inst.Parent
+	while node and node ~= Workspace do
+		if node:IsA("Model") and CollectionService:HasTag(node, "Tree") then
+			return node
+		end
+		node = node.Parent
+	end
+	return nil
+end
+
+local function groupFor(model: Model): TreeGroup
+	local group = treeGroups[model]
+	if not group then
+		local seed = (math.floor(model:GetPivot().Position.X * 7 + model:GetPivot().Position.Z * 3) % 10) / 10
+		group = {
+			Model = model,
+			Center = model.Name == "CenterTree",
+			Detail = {},
+			LOD = {},
+			Sway = {},
+			Tweens = {},
+			Swaying = false,
+			Period = (2 + seed) / math.max(Config.Trees.SwaySpeed, 0.1),
+		}
+		treeGroups[model] = group
+	end
+	return group
+end
+
+local function setDetailVisible(inst: Instance, on: boolean)
+	if inst:IsA("BasePart") then
+		inst.LocalTransparencyModifier = on and 0 or 1
+		local light = inst:FindFirstChildOfClass("PointLight")
+		if light then
+			light.Enabled = on
+		end
+	elseif inst:IsA("Light") then
+		inst.Enabled = on
+	end
+end
+
+local function stopSway(group: TreeGroup)
+	for _, tween in ipairs(group.Tweens) do
+		tween:Cancel()
+	end
+	table.clear(group.Tweens)
+	for part, base in pairs(group.Sway) do
+		if part.Parent then
+			part.CFrame = base
+		end
+	end
+	group.Swaying = false
+end
+
+local function startSway(group: TreeGroup)
+	if not group.Pivot then
+		-- Sway around the bottom of the swaying tiers, on the trunk axis.
+		local minY = math.huge
+		for part, base in pairs(group.Sway) do
+			minY = math.min(minY, base.Position.Y - part.Size.Y / 2)
+		end
+		local p = group.Model:GetPivot().Position
+		group.Pivot = Vector3.new(p.X, minY, p.Z)
+	end
+	local pivot = CFrame.new(group.Pivot :: Vector3)
+	local tilt = pivot * CFrame.fromAxisAngle(SWAY_AXIS, math.rad(Config.Trees.SwayDegrees)) * pivot:Inverse()
+	local info = TweenInfo.new(group.Period, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+	for part, base in pairs(group.Sway) do
+		if part.Parent then
+			local tween = TweenService:Create(part, info, { CFrame = tilt * base })
+			tween:Play()
+			table.insert(group.Tweens, tween)
+		end
+	end
+	group.Swaying = true
+end
+
+local function addTreePart(inst: Instance, kind: string)
+	local model = treeOf(inst)
+	if not model then
+		return
+	end
+	local group = groupFor(model)
+	if kind == "TreeDetail" then
+		table.insert(group.Detail, inst)
+		treeDetailParts[inst] = true
+		group.DetailShown = nil -- re-apply on the next LOD pass
+	elseif kind == "TreeLOD" and inst:IsA("BasePart") then
+		table.insert(group.LOD, inst)
+		group.LODShown = nil
+	elseif kind == "TreeSway" and inst:IsA("BasePart") then
+		if group.Swaying then
+			stopSway(group)
+		end
+		group.Sway[inst] = inst.CFrame
+		group.Pivot = nil
+	end
+end
+
+-- Runs a few times a second: cheap (one distance check per tree).
+local function treeLODStep()
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local preset = quality()
+	local cameraPos = camera.CFrame.Position
+	local detailDistance = preset.TreeDetailDistance or 0
+	local swayDistance = preset.TreeSwayDistance or 0
+	local lowTiers = preset.TreeLowTiers == true
+	for model, group in pairs(treeGroups) do
+		if not model.Parent then
+			stopSway(group)
+			treeGroups[model] = nil
+			continue
+		end
+		local distance = (model:GetPivot().Position - cameraPos).Magnitude
+		-- The center tree is the showpiece: it keeps detail twice as far away.
+		local limit = group.Center and detailDistance * 2 or detailDistance
+		local showDetail = detailDistance > 0 and distance <= limit
+		if group.DetailShown ~= showDetail then
+			group.DetailShown = showDetail
+			for _, inst in ipairs(group.Detail) do
+				setDetailVisible(inst, showDetail)
+			end
+		end
+		local showLOD = not lowTiers
+		if group.LODShown ~= showLOD then
+			group.LODShown = showLOD
+			for _, part in ipairs(group.LOD) do
+				part.LocalTransparencyModifier = showLOD and 0 or 1
+			end
+		end
+		local sway = swayDistance > 0 and distance <= swayDistance and next(group.Sway) ~= nil
+		if sway and not group.Swaying then
+			startSway(group)
+		elseif not sway and group.Swaying then
+			stopSway(group)
+		end
+	end
+end
+
+local function addStar(model: Instance)
+	local light = model:FindFirstChild("StarLight", true)
+	if light and light:IsA("PointLight") then
+		light:SetAttribute("BaseBrightness", light.Brightness)
+		table.insert(starLights, light)
+	end
+end
+
+local function pulseStars(t: number)
+	local on = Client.GraphicsSettings.Quality ~= "Low"
+	for _, light in ipairs(starLights) do
+		if light.Enabled ~= on then
+			light.Enabled = on
+		end
+		if on then
+			local base = light:GetAttribute("BaseBrightness") or 3
+			light.Brightness = base * (0.75 + 0.25 * math.sin(t * 1.4))
+		end
+	end
+end
+
+local function watchTrees()
+	for _, kind in ipairs({ "TreeDetail", "TreeLOD", "TreeSway" }) do
+		for _, inst in ipairs(CollectionService:GetTagged(kind)) do
+			addTreePart(inst, kind)
+		end
+		CollectionService:GetInstanceAddedSignal(kind):Connect(function(inst)
+			addTreePart(inst, kind)
+		end)
+	end
+	for _, m in ipairs(CollectionService:GetTagged("TreeStarPulse")) do
+		addStar(m)
+	end
+	CollectionService:GetInstanceAddedSignal("TreeStarPulse"):Connect(addStar)
+	Safe.Loop("AtmosphereClient.TreeLOD", "Client/AtmosphereClient.luau", 0.4, treeLODStep)
+end
+
+-- Graphics preset changed: force every tree to re-apply its detail level.
+local function refreshTrees()
+	for _, group in pairs(treeGroups) do
+		group.DetailShown = nil
+		group.LODShown = nil
+	end
+	treeLODStep()
+end
+
+--------------------------------------------------------------------------
 -- Quality
 --------------------------------------------------------------------------
 --------------------------------------------------------------------------
@@ -502,6 +728,7 @@ local function applyQuality()
 		end
 	end
 	applyLightQuality()
+	refreshTrees()
 end
 
 --------------------------------------------------------------------------
@@ -586,6 +813,7 @@ function AtmosphereClient:Start()
 	end)
 
 	task.spawn(createSwirl)
+	watchTrees()
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		watchPlayer(player)
@@ -697,6 +925,7 @@ function AtmosphereClient:Start()
 		end
 
 		animateSwirl(t)
+		pulseStars(t)
 
 		puffTimer += dt
 		if puffTimer > 0.1 then

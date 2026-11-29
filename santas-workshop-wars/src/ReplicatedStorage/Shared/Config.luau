@@ -78,6 +78,27 @@ Config.Map = {
 	PointLightEvery = 16,
 }
 
+--------------------------------------------------------------------------
+-- TREES (built by Server/TreeBuilder, placed by Server/MapBuilder)
+--------------------------------------------------------------------------
+Config.Trees = {
+	Seed = 1225, -- same seed = same forest every server start
+	CenterTiers = 7,
+	GroveSize = 4, -- trees per grove between two plots
+	RingTreesPerPlot = 3, -- trees in the outer ring behind each plot
+	Mix = { -- relative weights of each variety
+		TallPine = 4,
+		RoundSpruce = 3,
+		DecoratedTree = 2,
+		FrostedTree = 2,
+	},
+	ScaleMin = 0.8,
+	ScaleMax = 1.2,
+	TintAmount = 0.14, -- 0 = identical greens, higher = more variety
+	SwayDegrees = 1.6, -- wind sway of the top tiers (client only, near the camera)
+	SwaySpeed = 0.9,
+}
+
 -- One color per plot. Units, banners, the capture bar and the center star
 -- all use the owner's plot color.
 Config.PlotColors = {
@@ -737,6 +758,9 @@ Config.Graphics = {
 		DamageNumbers = 8, -- max floating numbers on screen
 		UnitFXDistance = 0, -- unit sparkles / snow puffs off
 		MaxUnitEmitters = 0,
+		TreeDetailDistance = 0, -- tree ornaments / bulbs / lights hidden everywhere
+		TreeSwayDistance = 0, -- no wind sway
+		TreeLowTiers = true, -- hide filler tiers ("fewer tiers")
 	},
 	Medium = {
 		SnowRate = 90,
@@ -754,6 +778,9 @@ Config.Graphics = {
 		DamageNumbers = 20,
 		UnitFXDistance = 90, -- only units this close to the camera emit
 		MaxUnitEmitters = 40, -- and at most this many emitters at once (2 per unit)
+		TreeDetailDistance = 220, -- trees further away drop ornaments / bulbs / lights
+		TreeSwayDistance = 100, -- only trees this close sway in the wind
+		TreeLowTiers = false,
 	},
 	High = {
 		SnowRate = 160,
@@ -771,6 +798,9 @@ Config.Graphics = {
 		DamageNumbers = 35,
 		UnitFXDistance = 160,
 		MaxUnitEmitters = 90,
+		TreeDetailDistance = 450,
+		TreeSwayDistance = 160,
+		TreeLowTiers = false,
 	},
 }
 

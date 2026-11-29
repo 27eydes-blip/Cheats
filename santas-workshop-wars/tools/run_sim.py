@@ -3,6 +3,7 @@
 
     python3 tools/run_sim.py map   [path/to/luau]   # runs MapBuilder:Build(), reports part counts
     python3 tools/run_sim.py ai    [path/to/luau]   # 150-unit / 8-team UnitAI benchmark (60 s of game time)
+    python3 tools/run_sim.py export|trees [luau]    # parts dump for tools/render_preview (map / tree gallery)
 
 The mock (tools/mock/roblox_mock.luau) covers Vector3/CFrame math, a generic
 Instance tree and a few services. It catches runtime errors (nil access, bad
@@ -92,6 +93,97 @@ for _, child in ipairs(plot1:GetChildren()) do
 end
 print("[sim map] one plot: " .. table.concat(inPlot, "  "))
 print("[sim map] OK: every required piece exists in all plots")
+
+-- Trees: part budgets, variety mix, and placement (never on plots, buy
+-- buttons, gates, paths or the plaza; no two trees overlapping).
+local function countParts(inst)
+    local n, l = 0, 0
+    for _, d in ipairs(inst:GetDescendants()) do
+        if d:IsA("BasePart") then n += 1 elseif d.ClassName == "PointLight" then l += 1 end
+    end
+    return n, l
+end
+local TreeBuilder = req({ Name = "TreeBuilder" })
+local centerParts, centerLights = countParts(map.CenterTree)
+assert(centerParts <= 125, "CenterTree has " .. centerParts .. " parts (budget ~120)")
+assert(centerLights <= 6, "CenterTree has " .. centerLights .. " PointLights")
+local templates = game:GetService("ServerStorage"):FindFirstChild("SWW_TreeTemplates")
+assert(templates, "tree templates folder missing")
+local budget = {}
+for _, variety in ipairs(TreeBuilder.Varieties) do
+    local t = templates:FindFirstChild(variety)
+    assert(t, "missing tree template " .. variety)
+    local n, l = countParts(t)
+    assert(n <= 40, variety .. " template has " .. n .. " parts (budget 40)")
+    table.insert(budget, string.format("%s=%d/%dL", variety, n, l))
+end
+print(string.format("[sim map] trees: CenterTree=%d parts/%d lights  templates: %s", centerParts, centerLights, table.concat(budget, " ")))
+
+local blockers = {}
+local function addBlockers(root, skipTrees)
+    if not root then return end
+    for _, d in ipairs(root:GetDescendants()) do
+        if d:IsA("BasePart") and (d.Transparency or 0) < 1 then
+            local inTree = false
+            local node = d.Parent
+            while node and node ~= root do
+                if node:GetAttribute("TreeType") then inTree = true break end
+                node = node.Parent
+            end
+            if not (skipTrees and inTree) then
+                table.insert(blockers, { d.CFrame, d.Size / 2, d.Name, root.Name })
+            end
+        end
+    end
+end
+addBlockers(map:FindFirstChild("Plots"), true)
+addBlockers(map:FindFirstChild("Paths"), false)
+addBlockers(map:FindFirstChild("FrozenStarPlaza"), false)
+
+local trees, mix = {}, {}
+for _, d in ipairs(map.Decor:GetDescendants()) do
+    local kind = d:GetAttribute("TreeType")
+    if kind and d.ClassName == "Model" then
+        local p = d:GetPivot().Position
+        local r = TreeBuilder.Radius[kind] * d:GetScale()
+        table.insert(trees, { p, r, kind })
+        mix[kind] = (mix[kind] or 0) + 1
+    end
+end
+assert(#trees >= Config_.Map.PlotCount * 4, "too few grove trees: " .. #trees)
+local plazaR = Config_.Map.PlazaRadius
+for i, t in ipairs(trees) do
+    local p, r = t[1], t[2]
+    assert(math.sqrt(p.X * p.X + p.Z * p.Z) > plazaR + 20 + r, t[3] .. " too close to the plaza")
+    -- Trunk area (40% of the canopy) must not touch any plot/path/plaza part.
+    local core = r * 0.4
+    for _, b in ipairs(blockers) do
+        -- Distance from the tree (projected to the part's height) to the part's oriented box.
+        local cf, h = b[1], b[2]
+        local dx, dz = p.X - cf.px, p.Z - cf.pz
+        local lx = math.max(math.abs(cf.r00 * dx + cf.r20 * dz) - h.X, 0)
+        local ly = math.max(math.abs(cf.r01 * dx + cf.r21 * dz) - h.Y, 0)
+        local lz = math.max(math.abs(cf.r02 * dx + cf.r22 * dz) - h.Z, 0)
+        assert(lx * lx + ly * ly + lz * lz > core * core, string.format("%s at (%.0f, %.0f) blocks %s/%s", t[3], p.X, p.Z, b[4], b[3]))
+    end
+    for j = i + 1, #trees do
+        local q = trees[j]
+        local dx, dz = p.X - q[1].X, p.Z - q[1].Z
+        assert(math.sqrt(dx * dx + dz * dz) >= (r + q[2]) * 0.9, "trees overlap at " .. tostring(p))
+    end
+end
+local mixLine = {}
+for _, variety in ipairs(TreeBuilder.Varieties) do table.insert(mixLine, variety .. "=" .. (mix[variety] or 0)) end
+local treeParts, treeLights = 0, 0
+for _, d in ipairs(map:GetDescendants()) do
+    if d:GetAttribute("TreeType") and d.ClassName == "Model" then
+        local n, l = countParts(d)
+        treeParts += n
+        treeLights += l
+    end
+end
+print(string.format("[sim map] grove trees=%d (%s)  all tree parts=%d  tree PointLights=%d", #trees, table.concat(mixLine, " "), treeParts, treeLights))
+print("[sim map] OK: trees within budget and clear of plots, buttons, gates, paths and the plaza")
 '''
 
 AI_ENTRY = r'''
@@ -254,6 +346,32 @@ EXPORT_ENTRY = r'''
 -- Dumps every visible BasePart MapBuilder generates (for tools/render_preview).
 local MapBuilder = req({ Name = "MapBuilder" })
 local map = MapBuilder:Build()
+''' + "__DUMP__"
+
+TREES_ENTRY = r'''
+-- Tree gallery for tools/render_preview: the center tree and the four
+-- giant-tree templates side by side on a patch of snow.
+local TreeBuilder = req({ Name = "TreeBuilder" })
+local GY = Config_.Map.GroundY
+local map = Instance.new("Folder")
+local ground = Instance.new("Part")
+ground.Size = Vector3.new(420, 2, 160)
+ground.CFrame = CFrame.new(70, GY - 1, 0)
+ground.Color = Color3.fromRGB(244, 249, 255)
+ground.Material = Enum.Material.Snow
+ground.Parent = map
+local rng = Random.new(Config_.Trees.Seed)
+TreeBuilder.BuildCenterTree(map, Vector3.new(0, GY, 0), Config_.Map.CenterTreeHeight, rng)
+local folder = Instance.new("Folder")
+folder.Parent = game:GetService("ServerStorage")
+local templates = TreeBuilder.BuildTemplates(folder, rng)
+local spots = { TallPine = 58, RoundSpruce = 100, DecoratedTree = 134, FrostedTree = 162 }
+for _, variety in ipairs(TreeBuilder.Varieties) do
+    TreeBuilder.Place(templates, variety, map, CFrame.new(spots[variety], GY, 0) * CFrame.Angles(0, 0.4, 0), 1, rng)
+end
+''' + "__DUMP__"
+
+DUMP = r'''
 local function num(x) return string.format("%.3f", x) end
 local out = {}
 for _, d in ipairs(map:GetDescendants()) do
@@ -278,6 +396,8 @@ print("BEGIN_PARTS")
 print(table.concat(out, "\n"))
 print("END_PARTS")
 '''
+EXPORT_ENTRY = EXPORT_ENTRY.replace("__DUMP__", DUMP)
+TREES_ENTRY = TREES_ENTRY.replace("__DUMP__", DUMP)
 
 
 def bundle(entry: str, server_modules):
@@ -296,15 +416,17 @@ def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "map"
     luau = sys.argv[2] if len(sys.argv) > 2 else "luau"
     if mode == "map":
-        code = bundle(MAP_ENTRY, ["MapBuilder"])
+        code = bundle(MAP_ENTRY, ["TreeBuilder", "MapBuilder"])
     elif mode == "ai":
         code = bundle(AI_ENTRY, ["UnitAI"])
     elif mode == "export":
-        code = bundle(EXPORT_ENTRY, ["MapBuilder"])
+        code = bundle(EXPORT_ENTRY, ["TreeBuilder", "MapBuilder"])
+    elif mode == "trees":
+        code = bundle(TREES_ENTRY, ["TreeBuilder"])
     elif mode == "solo":
         code = bundle(SOLO_ENTRY, ["UnitAI"])
     else:
-        print("usage: run_sim.py map|ai|solo [luau]")
+        print("usage: run_sim.py map|ai|solo|export|trees [luau]")
         return 2
     with tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf-8") as f:
         f.write(code)

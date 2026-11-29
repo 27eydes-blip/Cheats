@@ -390,8 +390,41 @@ New `tools/run_sim.py` and `tools/mock/roblox_mock.luau` run the **real** MapBui
 ### Still risky (needs a real Studio session)
 1. **Humanoid movement and physics aren't simulated.** The mock moves units in straight lines. That units stand, walk, climb the 0.1-stud plaza edge and follow `MoveTo` on real Humanoids (non-colliding root + R15 HipHeight) is the biggest unverified assumption. If units float, sink or don't walk, set the root's `CanCollide = true` in `UnitFactory.newRig`.
 2. **Pathfinding** on the generated map hasn't run. Units fall back to a straight route if it fails (logged).
-3. **Rendering cost on phones** isn't measurable here. Expect about 7,300 parts and ~250 PointLights in Workspace (fewer on Low). Use the overlay and Auto quality.
+3. **Rendering cost on phones** isn't measurable here. Expect about 7,800 parts and ~220 PointLights in Workspace (fewer on Low). Use the overlay and Auto quality.
 4. **TextChatCommand** registration for debug commands relies on the default `TextChatCommands` folder. The `Player.Chatted` fallback covers legacy chat.
 5. **Default emotes** (`Humanoid:PlayEmote`) may not play for every avatar.
 6. **Pooled units** keep their Humanoid alive with the Dead state disabled. If a Humanoid still dies (e.g. the engine destroys parts below `FallenPartsDestroyHeight`), the unit is cleaned up on the next AI tick.
 7. **DataStore session lock, receipts and teleports** can only be fully tested on a published place.
+
+## Trees upgrade
+
+Every tree was rebuilt in a chunky, classic Roblox style by a new `TreeBuilder` module. See the README "Trees" section and `docs/screenshots/tree-*.png`.
+
+- **CenterTree (Frozen Star Plaza showpiece, 120 parts).**
+  - 7 cone tiers (`Config.Trees.CenterTiers`), each made of 4 wedges, with a slight seeded offset and twist per tier.
+  - Snow caps on every tier, and a thick trunk on a snow mound.
+  - A warm spiral of 18 twinkling bulbs. Only 3 of them have PointLights.
+  - 12 red/gold/blue ornaments, 5 hanging candy canes and 5 presents at the base.
+  - A big star with a slowly pulsing PointLight, plus sparkle particles.
+- **4 giant-tree varieties**, each built once as a template and cloned: TallPine (38 parts), RoundSpruce (8), DecoratedTree (39), FrostedTree (21). Each clone gets a seeded scale, rotation and tint.
+- **Placement:** seeded groves between plots and around the rim. 51 trees, replacing the old 8 giant trees and the ring of 20 plain trees.
+  - Every spot is checked against the plaza, plots (buy buttons, gates), paths and other decor.
+  - The plot yard trees are now DecoratedTrees.
+  - The old present piles under the center tree are now part of the CenterTree model.
+- **Client (`AtmosphereClient`):**
+  - Per-tree detail level by distance and preset: bulbs, ornaments and tree lights hidden on Low and on far trees; filler tiers hidden on Low.
+  - Wind sway on top tiers near the camera, using one looping tween per part. It starts and stops by distance.
+  - Star pulse, and a warm twinkle palette for tree bulbs.
+- **Measured** (`run_sim.py map`): the map is **9,010 parts** (was 8,502) with **240 PointLights** (was 275). Trees account for 2,183 parts and 33 PointLights. Bulbs total 1,371 (was 1,702), because the old 90-bulb spiral strands are gone.
+- **Verification:**
+  - `run_sim.py map` now asserts the part budgets, the tree placement (oriented-box test against every plot, path and plaza part) and that no two trees overlap.
+  - The mock gained `Clone`, `ScaleTo` and `WorldPivot`.
+  - New `run_sim.py trees` mode and tree views in the preview viewer.
+
+**Decisions**
+- **Why 4-wedge cross tiers:** each side shows a clean triangle with a vertical gable "wall", which reads as a classic paper Christmas tree from every angle, for 4 parts a tier. Each tier is ~2× the step between tiers tall, so the next tier sits on its shoulders and every tier shows a skirt. (The first try had parallel slopes: each tier swallowed the one above, including its snow and ornaments.)
+- **Decorations go on the visible gable walls**, slid sideways so the tier below doesn't hide them.
+- **Snow caps keep the tier's full side width** (only depth and height shrink), so the snow covers the whole top band of each side.
+- **Real lights stay low:** 4 on the CenterTree, 1 per DecoratedTree star, none on other trees. Everything else glows with Neon.
+- **Sway is client-side only** and limited to trees within 100/160 studs (Medium/High), so the server never moves parts.
+- **Preview viewer fix:** wedge triangles were wound inside-out (back-face culling hid their faces). This also affected roofs in earlier renders. Fixed in `tools/render_preview/viewer.html`.
