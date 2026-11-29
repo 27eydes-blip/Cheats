@@ -204,7 +204,7 @@ function UnitAI.Attack(manager, unit, target, now: number)
 
 	-- Counters + charge come from GameMath so the tests check the same numbers.
 	local charged = stats.ChargeMultiplier ~= nil and unit.Charged
-	local damage = GameMath.Damage(unit.Type, target.Type, charged)
+	local damage = GameMath.Damage(unit.Type, target.Type, charged) * (unit.DamageScale or 1)
 	if charged then
 		unit.Charged = false
 		manager:QueueEffect("Charge", target.Pos)

@@ -842,6 +842,16 @@ function UIController:GetMenuButton(panelName: string): TextButton?
 	return refs.MenuButtons and refs.MenuButtons[panelName]
 end
 
+-- Current UI scale and the design-space screen height (for layouts that
+-- must fit between the Roblox top bar and the menu bar).
+function UIController:GetScale(): number
+	return computeScale()
+end
+
+function UIController:GetTopReserve(): number
+	return belowTopbar(computeScale())
+end
+
 -- Frame next to the cash panel that SocialClient fills with its buttons.
 function UIController:GetSocialAnchor(): Frame?
 	return refs.SocialAnchor

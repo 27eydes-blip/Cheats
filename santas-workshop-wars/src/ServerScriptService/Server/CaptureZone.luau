@@ -86,6 +86,13 @@ local function buildState(counts: { [number]: number }, contested: boolean)
 				Count = count,
 				Color = S.PlotManager:GetPlayerColor(player),
 			})
+		elseif userId == Config.Neutral.OwnerId then
+			table.insert(countList, {
+				UserId = userId,
+				Name = Config.Neutral.Name,
+				Count = count,
+				Color = Config.Neutral.Color,
+			})
 		end
 	end
 	table.sort(countList, function(a, b)
@@ -93,10 +100,16 @@ local function buildState(counts: { [number]: number }, contested: boolean)
 	end)
 
 	local controller = playerById(controllerId)
+	local name, color = "", Config.NeutralStarColor
+	if controller then
+		name, color = controller.DisplayName, S.PlotManager:GetPlayerColor(controller)
+	elseif controllerId == Config.Neutral.OwnerId then
+		name, color = Config.Neutral.Name, Config.Neutral.Color -- they hold it, but never score
+	end
 	return {
 		ControllerId = controllerId,
-		ControllerName = (controller and controller.DisplayName) or "",
-		ControllerColor = (controller and S.PlotManager:GetPlayerColor(controller)) or Config.NeutralStarColor,
+		ControllerName = name,
+		ControllerColor = color,
 		Contested = contested,
 		Counts = countList,
 		Leaderboard = S.RoundManager:GetLeaderboard(),
@@ -122,6 +135,9 @@ function CaptureZone:Tick()
 			local color = S.PlotManager:GetPlayerColor(player)
 			paint(color)
 			S.NotifyAll("Merry Capture!", "⭐ " .. player.DisplayName .. " controls the Frozen Star Plaza!", "capture", "CaptureChime", color)
+		elseif controllerId == Config.Neutral.OwnerId then
+			paint(Config.Neutral.Color)
+			S.NotifyAll("Snow Goons!", "The " .. Config.Neutral.Name .. " hold the plaza. Send your army to clear them! ❄", "event")
 		else
 			paint(Config.NeutralStarColor)
 			if tie then

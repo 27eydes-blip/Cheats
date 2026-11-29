@@ -433,6 +433,27 @@ function Config.GetCounterInfo(unitId: string)
 end
 
 --------------------------------------------------------------------------
+-- NEUTRAL "SNOW GOONS"
+-- A small neutral squad that guards the Frozen Star Plaza when few players
+-- are online, so a solo player still gets a first fight within ~60 s of
+-- the round starting. They never score; while they hold the plaza nobody
+-- does, so you must clear them to capture it.
+--------------------------------------------------------------------------
+Config.Neutral = {
+	Enabled = true,
+	OnlyWhenPlayersBelow = 3, -- only spawn on servers with fewer players than this
+	UnitType = "NaughtyElf", -- body + base stats
+	MaxAlive = 5,
+	RespawnSeconds = 25, -- one goon every N seconds until MaxAlive
+	FirstSpawnDelay = 5, -- seconds after the round starts
+	HealthScale = 0.6, -- weaker than a real elf
+	DamageScale = 0.6,
+	Color = Color3.fromRGB(110, 120, 140),
+	Name = "Snow Goons",
+	OwnerId = -1, -- pseudo team id (never a real player)
+}
+
+--------------------------------------------------------------------------
 -- KING OF THE HILL
 --------------------------------------------------------------------------
 Config.Capture = {

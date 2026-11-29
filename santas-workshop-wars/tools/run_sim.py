@@ -188,6 +188,68 @@ print("[sim ai] OK")
 '''
 
 
+SOLO_ENTRY = r'''
+-- Solo first round: 3 Naughty Elves (bought in the first seconds) march from a
+-- gate 180 studs out to a plaza guarded by 3 neutral Snow Goons.
+local Config = Config_
+local UnitAI = req({ Name = "UnitAI" })
+UnitAI.SetPlaza(Vector3.new(0, 0, 0), Config.Map.PlazaRadius)
+local folder = Instance.new("Folder")
+local manager = { Units = {}, Kills = 0, FirstHit = nil, Now = 0 }
+function manager:QueueEffect(kind) if kind == "Hit" and not self.FirstHit then self.FirstHit = self.Now end end
+function manager:Damage(target, amount)
+    if not target.Alive then return end
+    target.HP -= amount
+    if target.HP <= 0 then target.Alive = false; self.Kills += 1 end
+end
+function manager:Kill(unit) unit.Alive = false end
+local id = 0
+local function add(ownerId, pos, waypoints, neutral)
+    id += 1
+    local stats = Config.Units.Types.NaughtyElf
+    local root = Instance.new("Part"); root.CFrame = CFrame.new(pos)
+    local model = Instance.new("Model"); model.Parent = folder
+    local unit
+    unit = { Id = id, Model = model, Root = root, OwnerId = ownerId, Type = "NaughtyElf", Stats = stats,
+        HP = stats.Health * (neutral and Config.Neutral.HealthScale or 1), Alive = true, Pos = pos,
+        DamageScale = neutral and Config.Neutral.DamageScale or nil, Waypoints = waypoints, WaypointIndex = 1,
+        Jitter = Vector3.zero, NextAttack = 0, Charged = true, InPlaza = neutral, Fighting = false,
+        Humanoid = { MoveTo = function(_, p) unit.Goal = p end } }
+    table.insert(manager.Units, unit)
+    return unit
+end
+local gate = Vector3.new(180, 3, 0)
+local waypoints = {}
+for i = 1, 14 do waypoints[i] = gate:Lerp(Vector3.new(0, 3, 0), i / 14 * 0.85) end
+for i = 1, 3 do add(Config.Neutral.OwnerId, Vector3.new(math.cos(i * 2) * 25, 3, math.sin(i * 2) * 25), {}, true) end
+local mine = {}
+for i = 1, 3 do table.insert(mine, add(1, gate + Vector3.new(0, 0, i * 2), waypoints, false)) end
+local DT = Config.Units.AIStep
+for tick = 1, math.floor(90 / DT) do
+    manager.Now = tick * DT
+    for _, u in ipairs(manager.Units) do
+        if u.Alive and u.Goal then
+            local pos = u.Root.Position
+            local flat = Vector3.new(u.Goal.X - pos.X, 0, u.Goal.Z - pos.Z)
+            if flat.Magnitude > 0.05 then
+                local step = math.min(flat.Magnitude, u.Stats.WalkSpeed * DT)
+                u.Root.CFrame = CFrame.new(pos + flat.Unit * step)
+            end
+        end
+    end
+    UnitAI.Step(manager, manager.Now)
+end
+local goonsLeft, elvesLeft = 0, 0
+for _, u in ipairs(manager.Units) do
+    if u.Alive then if u.OwnerId == Config.Neutral.OwnerId then goonsLeft += 1 else elvesLeft += 1 end end
+end
+print(string.format("[sim solo] first hit after %.1fs, goons left %d/3, elves left %d/3", manager.FirstHit or -1, goonsLeft, elvesLeft))
+assert(manager.FirstHit and manager.FirstHit <= 30, "first fight should start within 30 s of the elves spawning")
+assert(goonsLeft == 0, "3 fresh elves should beat 3 Snow Goons")
+print("[sim solo] OK: the first fight happens and is winnable")
+'''
+
+
 def bundle(entry: str, server_modules):
     parts = [(TOOLS / "mock" / "roblox_mock.luau").read_text(encoding="utf-8"), LOADER]
     for name in SHARED_MODULES:
@@ -207,8 +269,10 @@ def main() -> int:
         code = bundle(MAP_ENTRY, ["MapBuilder"])
     elif mode == "ai":
         code = bundle(AI_ENTRY, ["UnitAI"])
+    elif mode == "solo":
+        code = bundle(SOLO_ENTRY, ["UnitAI"])
     else:
-        print("usage: run_sim.py map|ai [luau]")
+        print("usage: run_sim.py map|ai|solo [luau]")
         return 2
     with tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf-8") as f:
         f.write(code)

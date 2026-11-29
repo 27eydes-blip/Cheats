@@ -271,8 +271,10 @@ function UnitManager:Kill(unit, killer)
 		return
 	end
 	unit.Alive = false
-	local owner = unit.Owner
-	slotsUsed[owner] = math.max(0, (slotsUsed[owner] or 0) - unit.Slots)
+	local owner = unit.Owner -- nil for neutral Snow Goons
+	if owner then
+		slotsUsed[owner] = math.max(0, (slotsUsed[owner] or 0) - unit.Slots)
+	end
 
 	if unit.Root and unit.Root.Parent then
 		self:QueueEffect("Puff", unit.Root.Position, unit.Color)
@@ -293,7 +295,114 @@ function UnitManager:Kill(unit, killer)
 	task.delay(0.1, function()
 		recycle(model)
 	end)
-	syncArmy(owner)
+	if owner then
+		syncArmy(owner)
+	end
+end
+
+--------------------------------------------------------------------------
+-- Neutral Snow Goons (see Config.Neutral)
+--------------------------------------------------------------------------
+function UnitManager:NeutralCount(): number
+	local n = 0
+	for _, unit in ipairs(self.Units) do
+		if unit.Alive and unit.OwnerId == Config.Neutral.OwnerId then
+			n += 1
+		end
+	end
+	return n
+end
+
+function UnitManager:SpawnNeutral()
+	local cfg = Config.Neutral
+	local stats = Config.Units.Types[cfg.UnitType]
+	if not stats then
+		return nil
+	end
+	local center = S.CaptureZone:GetCenter()
+	local radius = S.CaptureZone:GetRadius()
+	local poolKey = cfg.UnitType .. "|neutral"
+	local model = takeFromPool(poolKey)
+	local fresh = model == nil
+	if model then
+		UnitFactory.Recolor(model, cfg.Color)
+	else
+		model = UnitFactory.Build(cfg.UnitType, cfg.Color, nil)
+		model:SetAttribute("PoolKey", poolKey)
+	end
+	model = model :: Model
+	nextId += 1
+	model.Name = "SnowGoon_" .. nextId
+	model:SetAttribute("OwnerId", cfg.OwnerId)
+	model:SetAttribute("OwnerName", cfg.Name)
+	model:SetAttribute("UnitType", cfg.UnitType)
+
+	local angle = math.random() * math.pi * 2
+	local r = radius * Util.RandomRange(0.5, 0.8)
+	local pos = center + Vector3.new(math.cos(angle) * r, UnitFactory.RootHeight(model) + 0.2, math.sin(angle) * r)
+	model:PivotTo(CFrame.lookAt(pos, Vector3.new(center.X, pos.Y, center.Z)))
+	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	local root = model.PrimaryPart :: BasePart
+	if fresh then
+		for _, state in ipairs(DISABLED_STATES) do
+			humanoid:SetStateEnabled(state, false)
+		end
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+		local fill = model:FindFirstChild("Fill", true)
+		if fill and fill:IsA("Frame") then
+			fills[model] = fill
+		end
+	end
+	humanoid.WalkSpeed = stats.WalkSpeed * 0.8 * speedMultiplier()
+	model.Parent = unitsFolder
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
+	local hp = stats.Health * cfg.HealthScale
+	local unit: any = {
+		Id = nextId,
+		Model = model,
+		Humanoid = humanoid,
+		Root = root,
+		Owner = nil,
+		OwnerId = cfg.OwnerId,
+		Color = cfg.Color,
+		Type = cfg.UnitType,
+		Stats = stats,
+		Slots = 0,
+		HP = hp,
+		MaxHP = hp,
+		DamageScale = cfg.DamageScale,
+		Fill = fills[model],
+		Alive = true,
+		Pos = pos,
+		Waypoints = {},
+		WaypointIndex = 1,
+		Jitter = Vector3.zero,
+		NextAttack = 0,
+		Charged = false,
+		InPlaza = true, -- they guard the plaza
+		Fighting = false,
+	}
+	if unit.Fill then
+		unit.Fill.Size = UDim2.fromScale(1, 1)
+	end
+	table.insert(self.Units, unit)
+	self:QueueEffect("Spawn", pos, cfg.Color)
+	return unit
+end
+
+local function neutralStep(self)
+	local cfg = Config.Neutral
+	if not cfg.Enabled or not S.RoundManager:IsPlaying() then
+		return
+	end
+	if #Players:GetPlayers() >= cfg.OnlyWhenPlayersBelow then
+		return
+	end
+	if self:NeutralCount() < cfg.MaxAlive and self:AliveCount() < Config.Units.GlobalCap then
+		self:SpawnNeutral()
+	end
 end
 
 -- Redraws health bars that changed this tick (one property write per unit).
@@ -466,6 +575,21 @@ end
 function UnitManager:Start()
 	UnitAI.Init(S)
 	RemoteGuard.On("BuyUnit", onBuyUnit)
+
+	-- Neutral Snow Goons: a few guards right after the round starts, then one
+	-- every RespawnSeconds while the server is small.
+	Remotes.GameState():GetAttributeChangedSignal("State"):Connect(function()
+		if Remotes.GameState():GetAttribute("State") == "Playing" and Config.Neutral.Enabled then
+			task.delay(Config.Neutral.FirstSpawnDelay, function()
+				for _ = 1, 3 do
+					Safe.Call("UnitManager.Neutral", "Server/UnitManager.luau", neutralStep, self)
+				end
+			end)
+		end
+	end)
+	Safe.Loop("UnitManager.Neutral", "Server/UnitManager.luau", Config.Neutral.RespawnSeconds, function()
+		neutralStep(self)
+	end)
 
 	-- Blizzard slows everyone down.
 	Remotes.GameState():GetAttributeChangedSignal("Blizzard"):Connect(function()

@@ -61,7 +61,9 @@ function DebugOverlay:Start()
 				local state = Remotes.GameState()
 				local controllerId = state:GetAttribute("ControllerId") or 0
 				local controller = "nobody"
-				if controllerId ~= 0 then
+				if controllerId == -1 then
+					controller = "Snow Goons (neutral)"
+				elseif controllerId ~= 0 then
 					local who = Players:GetPlayerByUserId(controllerId)
 					controller = (who and who.DisplayName) or tostring(controllerId)
 				end

@@ -73,6 +73,23 @@ function ShopUI:Close()
 	end)
 end
 
+-- Fits the window between the Roblox top bar and the bottom menu buttons
+-- (short phone screens would otherwise hide its bottom under the menu).
+local function fitWindow()
+	local camera = workspace.CurrentCamera
+	if not camera or not window then
+		return
+	end
+	local scale = Client.UIController:GetScale()
+	local designHeight = camera.ViewportSize.Y / scale
+	local top = Client.UIController:GetTopReserve()
+	local bottom = 118 -- menu bar height + margin
+	local available = designHeight - top - bottom
+	local height = math.clamp(available - 10, 300, 500)
+	window.Size = UDim2.fromOffset(740, height)
+	window.Position = UDim2.new(0.5, 0, 0, top + math.max(available, height) / 2)
+end
+
 -- keepScroll = true: rebuild in place (no pop animation, same scroll spot).
 function ShopUI:Open(name: string, keepScroll: boolean?)
 	local panel = panels[name]
@@ -96,6 +113,7 @@ function ShopUI:Open(name: string, keepScroll: boolean?)
 		Client.MusicController:Play("Whoosh")
 	end
 	titleLabel.Text = "❄ " .. panel.Title .. " ❄"
+	fitWindow()
 	current = name
 	window.Visible = true
 	backdrop.Visible = true
@@ -1079,6 +1097,10 @@ function ShopUI:Init(client)
 end
 
 function ShopUI:Start()
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitWindow)
+	end
 	Remotes.Event("OpenPanel").OnClientEvent:Connect(function(name)
 		if type(name) == "string" and panels[name] then
 			self:Open(name)

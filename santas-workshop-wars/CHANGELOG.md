@@ -363,3 +363,20 @@ New `tools/run_sim.py` and `tools/mock/roblox_mock.luau` run the **real** MapBui
 - `Config.Units.GlobalCap` 90 → **150** and `AIStep` 0.2 → **0.1**.
 - New test: the graphics presets scale Low ≤ Medium ≤ High, and the 150-unit / 10 Hz config is locked in (24 tests, 259 checks).
 - **Not verified:** real 60 FPS on phones needs a device. The overlay (Step 3) shows FPS and server FPS live, and Auto quality steps down below 40 FPS.
+
+## Step 5: Gameplay polish (first Play)
+
+- **The first fight always happens.**
+  - **Decision:** neutral **Snow Goons** (`Config.Neutral`) guard the Frozen Star Plaza on servers with fewer than 3 players. 3 spawn 5 s into the round, then 1 every 25 s up to 5.
+  - They're weaker elves (60% HP and damage), never score, and block capture until you clear them.
+  - Shown in the capture bar and overlay as "Snow Goons". The tutorial's last step now says to beat them.
+  - Simulated (`tools/run_sim.py solo`): 3 starter elves reach them and land the first hit **7.6 s after spawning**, and win.
+- **First 90 seconds, timed:** join → ≤30 s intermission (5 s with debug) → tutorial arrow to the Conveyor (25) → collector pays the pre-filled 60 → recruit elf (30) → march → first fight about 25 s into the round. **That's about 60 s from joining.**
+- **Stuck, spinning, not walking:**
+  - MoveTo is issued once per real destination change (no more per-tick re-targeting jitter).
+  - Units only turn to face a target when it's more than ~25° off.
+  - The stuck check now also covers units inside the plaza and hops them 4 studs toward their goal.
+  - Units whose model was removed are cleaned up.
+  - The Humanoid can't enter Dead, FallingDown, Ragdoll, GettingUp etc.
+  - Darts can't hit a recycled model.
+- **Phones:** the pop-up window now fits between the Roblox top bar and the bottom menu (its bottom used to sit under the menu buttons on short screens). It re-fits when the screen resizes. This adds to the stage-4 thumbstick-safe layout and safe insets.

@@ -75,7 +75,7 @@ local STEPS = {
 		end,
 	},
 	{
-		Text = "⭐ Your elves march to the Frozen Star Plaza. Have the most units there to score!",
+		Text = "⭐ Your elves march to the Frozen Star Plaza! Beat the Snow Goons and hold it to score!",
 		Target = function()
 			local map = Workspace:FindFirstChild("Map")
 			return map and map:FindFirstChild("FrozenStarPlaza")

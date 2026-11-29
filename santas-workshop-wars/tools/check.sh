@@ -34,6 +34,7 @@ python3 tools/run_sim.py map "$LUAU" || fail=1
 
 echo "== 6/6 UnitAI benchmark, 150 units (mock Roblox)"
 python3 tools/run_sim.py ai "$LUAU" || fail=1
+python3 tools/run_sim.py solo "$LUAU" || fail=1
 
 [ $fail -eq 0 ] && echo "ALL CHECKS PASSED" || echo "CHECKS FAILED"
 exit $fail
