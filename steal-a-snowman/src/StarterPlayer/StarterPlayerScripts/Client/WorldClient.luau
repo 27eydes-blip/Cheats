@@ -40,6 +40,7 @@ local bloom: BloomEffect? = nil
 local tint: ColorCorrectionEffect? = nil
 local atmosphere: Atmosphere? = nil
 local bobbing: { [BasePart]: CFrame } = {} -- Root -> resting CFrame
+local promptDistance: { [ProximityPrompt]: number } = {} -- original MaxActivationDistance
 local homeBeam: Beam? = nil
 local revengeBeam: Beam? = nil
 
@@ -168,6 +169,18 @@ end
 --------------------------------------------------------------------------
 local MUTATION_SPARKLE = "MutationSparkle"
 
+-- Makes a prompt usable or not for THIS player without touching Enabled
+-- (the server owns Enabled; a local change could get stuck).
+local function setUsable(prompt: Instance?, usable: boolean)
+	if prompt and prompt:IsA("ProximityPrompt") then
+		if not promptDistance[prompt] then
+			promptDistance[prompt] = prompt.MaxActivationDistance
+		end
+		prompt.MaxActivationDistance = usable and promptDistance[prompt] or 0
+	end
+end
+
+
 local function decorateCreature(model: Instance)
 	if not model:IsA("Model") then
 		return
@@ -178,8 +191,8 @@ local function decorateCreature(model: Instance)
 	end
 	-- Your own creatures can't be "stolen".
 	local prompt = root:FindFirstChild("StealPrompt")
-	if prompt and prompt:IsA("ProximityPrompt") and model:GetAttribute("OwnerId") == player.UserId then
-		prompt.Enabled = false
+	if model:GetAttribute("OwnerId") == player.UserId then
+		setUsable(prompt, false)
 	end
 	if model:GetAttribute("Slot") and root.Anchored then
 		bobbing[root] = root.CFrame
@@ -229,16 +242,12 @@ local function fixBasePrompts()
 		local mine = base:GetAttribute("OwnerId") == player.UserId
 		local pad = base:FindFirstChild("LockPad")
 		local lockPrompt = pad and pad:FindFirstChild("LockPrompt")
-		if lockPrompt and lockPrompt:IsA("ProximityPrompt") and not mine then
-			lockPrompt.Enabled = false
-		end
+		setUsable(lockPrompt, mine)
 		local nests = base:FindFirstChild("Nests")
 		if nests then
 			for _, bowl in ipairs(nests:GetChildren()) do
 				local nestPrompt = bowl:FindFirstChild("NestPrompt")
-				if nestPrompt and nestPrompt:IsA("ProximityPrompt") and not mine then
-					nestPrompt.Enabled = false
-				end
+				setUsable(nestPrompt, mine)
 				-- Countdown above every planted egg.
 				local label = bowl:FindFirstChild("NestGui") and bowl.NestGui:FindFirstChild("Label")
 				local eggId = bowl:GetAttribute("Egg")

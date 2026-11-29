@@ -142,7 +142,7 @@ local function showAlert(title: string, sub: string, color: Color3, seconds: num
 	clearAlert()
 	local token = alertToken
 	local frame = UI.Make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = gui })
-	local border = UI.Make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = frame }, {
+	local border = UI.Make("Frame", { Position = UDim2.fromOffset(14, 14), Size = UDim2.new(1, -28, 1, -28), BackgroundTransparency = 1, Parent = frame }, {
 		UI.Make("UIStroke", { Color = color, Thickness = 14, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Transparency = 0.1 }),
 	})
 	local banner = UI.Make("Frame", {

@@ -293,7 +293,10 @@ function SocialManager:PlayerRemoving(player: Player)
 			other:SetAttribute("RevengeBase", 0)
 		end
 	end
-	pcall(self.RefreshFriends, self, player)
+	-- In its own thread: IsFriendsWith can yield and must not delay the save.
+	task.spawn(function()
+		pcall(self.RefreshFriends, self, player)
+	end)
 end
 
 return SocialManager

@@ -523,6 +523,7 @@ function Panels:Start()
 		end
 		if name == "Eggs" then
 			fetchShop(true)
+			UI:RefreshProfile()
 		elseif name == "Top" then
 			fetchTop()
 		elseif name ~= "Offline" and name ~= "Settings" then
@@ -533,8 +534,7 @@ function Panels:Start()
 			build(data)
 		end
 	end)
-	UI.ProfileChanged:Connect(function(profile)
-		profile.ReceivedAt = os.clock()
+	UI.ProfileChanged:Connect(function()
 		for name, build in pairs(BUILDERS) do
 			if name ~= "Offline" and UI:IsOpen(name) then
 				build(nil)

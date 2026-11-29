@@ -168,7 +168,7 @@ Config.Belt = {
 	BuyRange = 16, -- how close the buyer must be (checked on the server)
 	StarterEvery = 4, -- every 4th creature is a cheap starter so new players can always buy
 	StarterPool = { "Snowman", "Elf" },
-	Y = 3.2, -- height of creatures on the belt
+	Y = 2, -- height of a creature's root on the belt (track top 1.6 + half the scaled root)
 }
 
 --------------------------------------------------------------------------
@@ -182,7 +182,7 @@ Config.Base = {
 	SpacingX = 44,
 	StartSlots = 6,
 	SlotColumns = 4,
-	SlotSpacing = 8,
+	SlotSpacing = 7.5,
 	StartNests = 1,
 	DeliverMargin = 2, -- a thief must be this far inside their own base to deliver
 }

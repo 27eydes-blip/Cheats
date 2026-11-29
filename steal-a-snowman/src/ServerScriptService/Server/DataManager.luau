@@ -70,7 +70,8 @@ local canSave: { [Player]: boolean } = {}
 local lastSeenAtLoad: { [Player]: number } = {}
 local loadedEvent = Instance.new("BindableEvent")
 
--- Fires (player, data) once a player's data is ready.
+-- Fires (player) once a player's data is ready. Read it with
+-- DataManager:Get(player): a table sent through the event would be a copy.
 DataManager.ProfileLoaded = loadedEvent.Event
 
 local function keyFor(userId: number): string
@@ -407,8 +408,9 @@ function DataManager:Start()
 				pending -= 1
 			end)
 		end
+		-- Also wait for saves already in flight (a player who just left).
 		local deadline = os.clock() + 25
-		while pending > 0 and os.clock() < deadline do
+		while (pending > 0 or next(saving) ~= nil) and os.clock() < deadline do
 			task.wait(0.2)
 		end
 	end)
@@ -436,7 +438,7 @@ function DataManager:PlayerAdded(player: Player)
 			return
 		end
 		profiles[player] = data
-		loadedEvent:Fire(player, data)
+		loadedEvent:Fire(player)
 	end)
 end
 

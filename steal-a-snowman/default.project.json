@@ -2,6 +2,11 @@
   "name": "StealASnowman",
   "tree": {
     "$className": "DataModel",
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false
+      }
+    },
     "ReplicatedFirst": {
       "$path": "src/ReplicatedFirst"
     },

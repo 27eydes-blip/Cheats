@@ -516,6 +516,13 @@ local function runAll()
 			check(math.abs(x) < Config.Base.Width / 2 - 2 and math.abs(z) < Config.Base.Depth / 2 - 2, "slot " .. slot .. " is inside the base")
 		end
 		for nest = 1, GameMath.NestCount(99) do
+			local nx, nz = GameMath.NestOffset(nest)
+			for slot = 1, GameMath.MaxSlots() do
+				local sx, sz = GameMath.SlotOffset(slot)
+				check(math.sqrt((sx - nx) ^ 2 + (sz - nz) ^ 2) >= 5, "nest " .. nest .. " doesn't overlap slot " .. slot)
+			end
+		end
+		for nest = 1, GameMath.NestCount(99) do
 			local x, z = GameMath.NestOffset(nest)
 			check(math.abs(x) < Config.Base.Width / 2 and math.abs(z) < Config.Base.Depth / 2, "nest " .. nest .. " is inside the base")
 		end

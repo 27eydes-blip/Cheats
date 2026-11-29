@@ -237,14 +237,14 @@ function GameMath.SlotOffset(index: number): (number, number)
 	local spacing = Config.Base.SlotSpacing
 	local column = (index - 1) % columns
 	local row = (index - 1) // columns
-	local x = (column - (columns - 1) / 2) * spacing
+	local x = (column - (columns - 1) / 2) * spacing + 2.5 -- shifted right: the nests sit along the left wall
 	local z = Config.Base.Depth / 2 - 6 - row * spacing
 	return x, z
 end
 
 -- Nests sit along the left wall.
 function GameMath.NestOffset(index: number): (number, number)
-	return -Config.Base.Width / 2 + 4, -Config.Base.Depth / 2 + 6 + (index - 1) * 6
+	return -Config.Base.Width / 2 + 3.5, -Config.Base.Depth / 2 + 6 + (index - 1) * 6
 end
 
 -- First empty slot number, or nil when the base is full.

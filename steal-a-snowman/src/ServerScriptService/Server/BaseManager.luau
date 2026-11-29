@@ -68,7 +68,7 @@ end
 -- World position of a slot (where the creature stands).
 function BaseManager:SlotCFrame(base: any, slot: number): CFrame
 	local x, z = GameMath.SlotOffset(slot)
-	return base.CFrame * CFrame.new(x, 1.6, z)
+	return base.CFrame * CFrame.new(x, 1.6 + 0.5 * BaseManager.CreatureScale, z)
 end
 
 -- True when `position` is inside the base's floor (minus a margin).
@@ -782,9 +782,19 @@ function BaseManager:Init(services)
 			end
 		end
 	end
-	S.DataManager.ProfileLoaded:Connect(function(player, data)
-		self:Assign(player, data)
+	S.DataManager.ProfileLoaded:Connect(function(player)
+		-- Tables passed through a BindableEvent arrive as COPIES. Always take
+		-- the real save table from DataManager, or nothing would ever be saved.
+		local data = S.DataManager:Get(player)
+		if data then
+			self:Assign(player, data)
+		end
 	end)
+	-- Empty bases start with their prompts off (so claiming one always
+	-- replicates a change to the client).
+	for _, base in ipairs(bases) do
+		self:RefreshLook(base)
+	end
 end
 
 function BaseManager:Start()
@@ -804,10 +814,18 @@ function BaseManager:Start()
 end
 
 function BaseManager:PlayerAdded(player: Player)
-	player.CharacterAdded:Connect(function()
-		task.defer(function()
+	player.CharacterAdded:Connect(function(character)
+		-- CharacterAdded fires before Roblox places the character on a
+		-- SpawnLocation: wait until it is really in the world, then move it.
+		task.spawn(function()
+			character:WaitForChild("HumanoidRootPart", 10)
+			local waited = 0
+			while not character:IsDescendantOf(Workspace) and waited < 5 do
+				waited += task.wait(0.1)
+			end
+			task.wait(0.1)
 			local base = byOwner[player]
-			if base then
+			if base and player.Character == character then
 				moveToBase(player, base)
 			end
 		end)

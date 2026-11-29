@@ -7,7 +7,8 @@ standalone `luau` runtime with a Roblox mock, then run a test script on it.
     python3 tools/run_sim.py steal  [luau]   # steals end to end + every exploit case
     python3 tools/run_sim.py data   [luau]   # DataStore retries, session lock, offline payout
     python3 tools/run_sim.py social [luau]   # passes, receipts, friends, revenge, leaderboard, debug
-    python3 tools/run_sim.py export [luau]   # parts dump for tools/render_preview (map)
+    python3 tools/run_sim.py export [luau]   # parts dump for tools/render_preview (map, 8 players)
+    python3 tools/run_sim.py export-night [luau]  # the same map during a Blizzard Night
     python3 tools/run_sim.py creatures [luau]# parts dump for tools/render_preview (creature line-up)
 
 The mock (tools/mock/roblox_mock.luau) covers Vector3/CFrame math, a generic
@@ -95,11 +96,15 @@ def bundle(entry: str) -> str:
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "map"
     luau = sys.argv[2] if len(sys.argv) > 2 else "luau"
+    prelude = ""
+    if mode == "export-night":
+        mode, prelude = "export", "EXPORT_NIGHT = true\n"
     script = TOOLS / "sims" / f"{mode}.luau"
-    if not script.exists():
-        print("usage: run_sim.py map|rules|steal|data|social|export|creatures [luau]")
+    if not script.exists() or mode.startswith("_"):
+        print("usage: run_sim.py map|rules|steal|data|social|export|export-night|creatures [luau]")
         return 2
-    code = bundle(script.read_text(encoding="utf-8"))
+    dump = (TOOLS / "sims" / "_dump.luau").read_text(encoding="utf-8")
+    code = bundle(prelude + dump + script.read_text(encoding="utf-8"))
     with tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf-8") as f:
         f.write(code)
         path = f.name

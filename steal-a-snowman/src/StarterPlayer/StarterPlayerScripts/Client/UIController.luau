@@ -219,10 +219,19 @@ function UI:Panel(name: string, title: string): ScrollingFrame
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 8,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		CanvasSize = UDim2.new(),
 		Parent = frame,
-	}, { UI.Make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	})
+	-- The canvas is sized by hand: AutomaticCanvasSize is unreliable under a
+	-- UIScale. AbsoluteContentSize is in screen pixels, the canvas in unscaled ones.
+	local layout = UI.Make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = content })
+	local function resize()
+		local guiScale = hud.PanelGui:FindFirstChildOfClass("UIScale")
+		local factor = guiScale and math.min(1, guiScale.Scale) or 1
+		content.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y / math.max(0.1, factor) + 12)
+	end
+	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resize)
+	resize()
 	panels[name] = { Frame = frame, Content = content, Title = titleLabel }
 	return content
 end
@@ -466,6 +475,7 @@ local function setProfile(snapshot: any)
 	if type(snapshot) ~= "table" then
 		return
 	end
+	snapshot.ReceivedAt = os.clock() -- for countdowns (Panels reads UI.Profile, not the event's copy)
 	UI.Profile = snapshot
 	local revenge = 0
 	for _, entry in ipairs(snapshot.Revenge or {}) do
@@ -493,6 +503,19 @@ end
 function UI:Init(client)
 	Client = client
 	buildHud()
+	-- Roblox's own player list (top right on computers and tablets) would
+	-- cover the right-hand buttons. The Top panel replaces it.
+	task.spawn(function()
+		for _ = 1, 10 do
+			local ok = pcall(function()
+				game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+			end)
+			if ok then
+				break
+			end
+			task.wait(1)
+		end
+	end)
 end
 
 function UI:Start()

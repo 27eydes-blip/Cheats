@@ -661,8 +661,23 @@ function Inst:GetServerTimeNow()
 	return FAKE_EPOCH + FAKE_NOW
 end
 -- BindableEvent:Fire -> its Event signal.
+-- Like real Roblox, table arguments arrive as COPIES (instances by reference).
+local function copyArg(v)
+	if type(v) ~= "table" or v.__instance then
+		return v
+	end
+	local c = {}
+	for k, x in pairs(v) do
+		c[k] = copyArg(x)
+	end
+	return c
+end
 function Inst:Fire(...)
-	self.Event:Fire(...)
+	local args = table.pack(...)
+	for i = 1, args.n do
+		args[i] = copyArg(args[i])
+	end
+	self.Event:Fire(table.unpack(args, 1, args.n))
 end
 -- RemoteEvent: record what the server sent (MockStats.Sent[name] = { {player?, args...} }).
 function Inst:FireClient(player, ...)

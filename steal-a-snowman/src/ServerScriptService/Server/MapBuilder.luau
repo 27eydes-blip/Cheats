@@ -215,7 +215,7 @@ local function buildBase(parent: Instance, index: number): Model
 	dome:SetAttribute("Shown", false)
 
 	-- Lock pad by the entrance.
-	local pad = cylinder(m, "LockPad", 5, 0.5, (cf * CFrame.new(w / 2 - 6, 1.25, -d / 2 + 6)).Position, GOLD, Enum.Material.Neon)
+	local pad = cylinder(m, "LockPad", 5, 0.5, (cf * CFrame.new(w / 2 - 5, 1.25, -d / 2 + 4)).Position, GOLD, Enum.Material.Neon)
 	prompt(pad, "LockPrompt", "Lock base", "🔒 60 seconds", 0, 10)
 	billboard(pad, "PadLabel", "🔒 LOCK", UDim2.fromOffset(110, 36), 3, 60)
 
@@ -369,7 +369,9 @@ local function buildDecor(map: Instance)
 		local x, z = (rng() - 0.5) * 280, (rng() - 0.5) * 220
 		if math.abs(z) > 14 and not (math.abs(z) > 36 and math.abs(z) < 82 and math.abs(x) < 92) then
 			local pile = part(piles, "SnowPile", Vector3.new(6 + rng() * 6, 2.4, 6 + rng() * 6), CFrame.new(x, 0.6, z), SNOW_SHADE, Enum.Material.Snow, NO_TOUCH)
-			pile.Shape = Enum.PartType.Ball
+			local mesh = Instance.new("SpecialMesh") -- a Ball part can't be squashed; a sphere mesh can
+			mesh.MeshType = Enum.MeshType.Sphere
+			mesh.Parent = pile
 			CollectionService:AddTag(pile, "Detail")
 		end
 	end
