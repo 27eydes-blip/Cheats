@@ -43,6 +43,13 @@ local EVENT_NAMES = {
 	"RoundResults", -- (myResults: table) personal results screen
 }
 
+-- Server -> client only. The server still connects a do-nothing listener to each, so a client that fires
+-- them (exploit or bug) is dropped quietly instead of filling the queue and the output with warnings.
+local SERVER_TO_CLIENT = {
+	Notify = true, ZoneUpdate = true, RoundEnded = true, Effect = true,
+	OpenPanel = true, PlotAssigned = true, RoundResults = true,
+}
+
 local FUNCTION_NAMES = {
 	"GetShopData", -- client asks for profile/cosmetic/daily info
 }
@@ -62,10 +69,14 @@ local function getFolder(): Folder
 			existing.Parent = ReplicatedStorage
 		end
 		for _, name in ipairs(EVENT_NAMES) do
-			if not existing:FindFirstChild(name) then
-				local remote = Instance.new("RemoteEvent")
+			local remote = existing:FindFirstChild(name)
+			if not remote then
+				remote = Instance.new("RemoteEvent")
 				remote.Name = name
 				remote.Parent = existing
+			end
+			if SERVER_TO_CLIENT[name] and remote:IsA("RemoteEvent") then
+				remote.OnServerEvent:Connect(function() end)
 			end
 		end
 		for _, name in ipairs(FUNCTION_NAMES) do
