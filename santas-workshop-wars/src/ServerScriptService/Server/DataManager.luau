@@ -67,6 +67,7 @@ local profiles: { [Player]: any } = {}
 local canSave: { [Player]: boolean } = {}
 local loadedEvent = Instance.new("BindableEvent")
 local activeSaves = 0 -- saves still running (BindToClose waits for them)
+local finalSaves: { [number]: number } = {} -- [userId] = final (leave) saves still running
 
 -- True for a real, finite number (rejects NaN, inf and non-numbers).
 local function isFinite(n: any): boolean
@@ -401,6 +402,13 @@ end
 function DataManager:PlayerAdded(player: Player)
 	createLeaderstats(player)
 	task.spawn(function()
+		-- Rejoined THIS server right after leaving: wait for the final save of
+		-- the old session, or we would load the stale copy and later save it
+		-- over the newer data.
+		local waitUntil = os.clock() + 30
+		while (finalSaves[player.UserId] or 0) > 0 and player.Parent and os.clock() < waitUntil do
+			task.wait(0.2)
+		end
 		local data, ownsLock = load(player)
 		if not player.Parent then
 			-- Left while loading: PlayerRemoving already ran, so clean up here
@@ -413,6 +421,18 @@ function DataManager:PlayerAdded(player: Player)
 		end
 		profiles[player] = data
 		self:Sync(player)
+		if not canSave[player] and store then
+			-- (No store = Studio without API access: the Output warning is enough.)
+			-- Tell the player: they can still play, but nothing will be saved
+			-- (their real save is left untouched).
+			S.Notify(
+				player,
+				"Santa's list is stuck! ❄",
+				"We couldn't load your saved progress. You can still play, but this session won't be saved. Rejoin later to get it back.",
+				"error",
+				"Error"
+			)
+		end
 		loadedEvent:Fire(player, data)
 	end)
 end
@@ -425,7 +445,13 @@ function DataManager:PlayerRemoving(player: Player)
 	profiles[player] = nil
 	canSave[player] = nil
 	if data and allowed then
+		local userId = player.UserId
+		finalSaves[userId] = (finalSaves[userId] or 0) + 1
 		saveData(player, data, true)
+		finalSaves[userId] -= 1
+		if finalSaves[userId] <= 0 then
+			finalSaves[userId] = nil
+		end
 	end
 end
 

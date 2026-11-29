@@ -130,8 +130,13 @@ local function dropGift(position: Vector3, token: number)
 		if claimed then
 			return
 		end
-		local player = Players:GetPlayerFromCharacter(hit.Parent)
-		if not player then
+		local character = hit.Parent
+		if not character then
+			return
+		end
+		local player = Players:GetPlayerFromCharacter(character)
+		-- A leaving player can't be paid (their tycoon / profile is being torn down), so the gift stays for others.
+		if not player or not player.Parent then
 			return
 		end
 		local humanoid = hit.Parent:FindFirstChildOfClass("Humanoid")

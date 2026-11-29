@@ -351,6 +351,7 @@ local function onRebirth(player: Player)
 	local fresh = freshState()
 	fresh.Cash = Config.Tycoon.StartingCash
 	fresh.Stored = Config.Tycoon.CollectorStartAmount
+	fresh.StartedRound = state.StartedRound
 	states[player] = fresh
 	TycoonManager:ResetPlot(plot)
 	updateCollectorGui(plot, fresh.Stored)
@@ -376,7 +377,16 @@ function TycoonManager:StartRoundFor(player: Player)
 	if not plot then
 		return
 	end
+	-- Once per round: BeginRound calls this right after AssignPlot (whose
+	-- OnPlotAssigned already started the round for a player who just got a
+	-- plot). A 2nd call would wipe the stocking + Gift Bank cash just paid out.
+	local round = Remotes.GameState():GetAttribute("Round")
+	local current = states[player]
+	if current and round ~= nil and current.StartedRound == round then
+		return
+	end
 	local state = freshState()
+	state.StartedRound = round
 	states[player] = state
 	self:ResetPlot(plot)
 
@@ -468,6 +478,10 @@ local function isStandingOn(player: Player, collector: BasePart): boolean
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") then
 		return false
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return false -- only the owner's LIVING character collects
 	end
 	local offset = collector.CFrame:PointToObjectSpace(root.Position)
 	local half = collector.Size / 2

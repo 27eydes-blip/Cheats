@@ -260,6 +260,10 @@ local function buildBarracks(frame: ScrollingFrame)
 		local used = player:GetAttribute("UnitSlots") or 0
 		local cap = player:GetAttribute("UnitCap") or Config.Units.BaseCap
 		local queued = player:GetAttribute("QueueCount") or 0
+		-- Buying only works during a round with room in the queue (the server says "Not yet!" /
+		-- "Barracks full!" otherwise), so the buttons go grey instead of staying green.
+		local playing = Remotes.GameState():GetAttribute("State") == "Playing"
+		local queueFull = queued >= Config.Units.MaxQueue
 		header.Text = string.format(
 			"⚔ Army %d/%d    ⏳ Queue %d/%d    🍬 %s",
 			used,
@@ -268,6 +272,9 @@ local function buildBarracks(frame: ScrollingFrame)
 			Config.Units.MaxQueue,
 			Util.FormatNumber(cash)
 		)
+		if not playing then
+			header.Text = "❄ Recruiting opens when the round starts!    🍬 " .. Util.FormatNumber(cash)
+		end
 		for _, card in pairs(cards) do
 			local requires = card.Stats.Requires
 			local locked = requires ~= nil and player:GetAttribute("Item_" .. requires) ~= true
@@ -276,13 +283,14 @@ local function buildBarracks(frame: ScrollingFrame)
 				local item = Config.GetItem(requires)
 				card.LockText.Text = "🔒 Build the " .. ((item and item.Name) or requires) .. " to unlock"
 			end
+			local canBuy = playing and not queueFull
 			local color = Colors.Gray
-			if cash >= card.Stats.Cost then
+			if canBuy and cash >= card.Stats.Cost then
 				color = Colors.Green
 			end
 			Theme.SetButtonColor(card.BuyOne, color)
 			local fiveColor = Colors.Gray
-			if cash >= card.Stats.Cost * 5 then
+			if canBuy and cash >= card.Stats.Cost * 5 then
 				fiveColor = Colors.Red
 			end
 			Theme.SetButtonColor(card.BuyFive, fiveColor)
@@ -294,6 +302,7 @@ local function buildBarracks(frame: ScrollingFrame)
 		table.insert(names, "Item_" .. item.Id)
 	end
 	local connections = connectAttributes(names, refresh)
+	table.insert(connections, Remotes.GameState():GetAttributeChangedSignal("State"):Connect(refresh))
 	refresh()
 
 	bodyLabel(frame, "Units march from your gate to the Frozen Star Plaza automatically. Most units in the plaza = you score! ⭐", {
@@ -354,7 +363,10 @@ local function buildUpgrades(frame: ScrollingFrame)
 	local function refresh()
 		local hasStation = player:GetAttribute("Item_UpgradeStation") == true
 		local cash = player:GetAttribute("Cash") or 0
-		if hasStation then
+		local playing = Remotes.GameState():GetAttribute("State") == "Playing"
+		if not playing then
+			notice.Text = "❄ Upgrades open when the round starts. 🍬 " .. Util.FormatNumber(cash)
+		elseif hasStation then
 			notice.Text = "🔧 Upgrades last until the end of the round. 🍬 " .. Util.FormatNumber(cash)
 		else
 			notice.Text = "🔒 Build the Upgrade Station in your workshop to unlock upgrades!"
@@ -378,7 +390,7 @@ local function buildUpgrades(frame: ScrollingFrame)
 				local cost = Config.UpgradeCost(upgrade, level)
 				row.Button.Text = "🍬 " .. Util.FormatNumber(cost)
 				local color = Colors.Gray
-				if hasStation and cash >= cost then
+				if playing and hasStation and cash >= cost then
 					color = Colors.Green
 				end
 				Theme.SetButtonColor(row.Button, color)
@@ -423,6 +435,7 @@ local function buildUpgrades(frame: ScrollingFrame)
 		local nextMultiplier = 1 + math.min(rebirths + 1, Config.Rebirth.MaxRebirths) * Config.Rebirth.MultiplierPerRebirth
 		local hasVault = player:GetAttribute("Item_" .. Config.Rebirth.RequiresItem) == true
 		local cash = player:GetAttribute("Cash") or 0
+		local playing = Remotes.GameState():GetAttribute("State") == "Playing"
 		rebirthInfo.Text = string.format(
 			"Reset this round's workshop for PERMANENT income. Rebirths: %d  •  Income x%.1f → x%.1f",
 			rebirths,
@@ -438,7 +451,7 @@ local function buildUpgrades(frame: ScrollingFrame)
 		else
 			rebirthButton.Text = "🍬 " .. Util.FormatNumber(cost)
 			local color = Colors.Gray
-			if cash >= cost then
+			if playing and cash >= cost then
 				color = Colors.Purple
 			end
 			Theme.SetButtonColor(rebirthButton, color)
@@ -449,10 +462,12 @@ local function buildUpgrades(frame: ScrollingFrame)
 	for _, upgrade in ipairs(Config.Upgrades) do
 		table.insert(names, "Upg_" .. upgrade.Id)
 	end
-	local connections = connectAttributes(names, function()
+	local function refreshAll()
 		refresh()
 		refreshRebirth()
-	end)
+	end
+	local connections = connectAttributes(names, refreshAll)
+	table.insert(connections, Remotes.GameState():GetAttributeChangedSignal("State"):Connect(refreshAll))
 	refresh()
 	refreshRebirth()
 	return function()
@@ -590,7 +605,9 @@ local function buildShop(frame: ScrollingFrame, ui)
 			data.EnemiesDefeated,
 			Util.FormatNumber(data.Stocking)
 		), {
-			Size = UDim2.new(1, 0, 0, 28),
+			-- Wraps onto two lines on narrow (phone) windows instead of shrinking to an unreadable size.
+			Size = UDim2.new(1, 0, 0, 44),
+			TextWrapped = true,
 			TextColor3 = Colors.Gold,
 			LayoutOrder = 0,
 		})
@@ -770,9 +787,15 @@ local function buildEvent(frame: ScrollingFrame, ui)
 				if startsIn > 0 then
 					timer.Text = "⏰ Starts in " .. Util.FormatLongTime(startsIn)
 					startsIn -= 1
+					if startsIn <= 0 then
+						ui:Reload("Event", 2) -- the festival just began: re-fetch so the items can be bought
+					end
 				elseif secondsLeft > 0 then
 					timer.Text = "⏰ Ends in " .. Util.FormatLongTime(secondsLeft) .. " - limited-time items!"
 					secondsLeft -= 1
+					if secondsLeft <= 0 then
+						ui:Reload("Event", 2) -- just ended: the buy buttons switch to "Not available"
+					end
 				else
 					timer.Text = "The festival is over. See you next year! 🎄"
 				end
@@ -1053,7 +1076,12 @@ function ShopUI:Init(client)
 		local designH = camera.ViewportSize.Y / rootScale.Scale
 		local w = math.min(740, designW - 24)
 		local h = math.clamp(designH * 0.8, 320, designH > designW and 900 or 560)
-		window.Size = UDim2.fromOffset(math.max(280, w), math.min(h, designH - 40))
+		-- Keep the window above the bottom menu bar (overlay, 14 + 92 units tall, drawn on top of the
+		-- window) and below the screen top. The window is centered 20 units above the middle, so its bottom is
+		-- designH / 2 - 20 + h / 2. That must be <= designH - 112, i.e. h <= designH - 184. Landscape phones
+		-- (640x360 -> 654 units tall) otherwise had the last row hidden behind the menu buttons.
+		h = math.max(240, math.min(h, designH - 184))
+		window.Size = UDim2.fromOffset(math.max(280, w), h)
 	end
 	fitWindow()
 	if workspace.CurrentCamera then

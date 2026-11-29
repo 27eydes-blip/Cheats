@@ -51,7 +51,17 @@ function GraphicsSettings:IsMobile(): boolean
 	return isMobile()
 end
 
-local function save()
+local SAVE_DELAY = 1 -- seconds after the last change
+local saveToken = 0
+local savePending = false
+local changedLocally = false -- the player changed something before the saved settings arrived
+
+-- Sends the current settings right now (if a save is waiting).
+local function flushSave()
+	if not savePending then
+		return
+	end
+	savePending = false
 	Remotes.Event("SaveSettings"):FireServer({
 		Graphics = GraphicsSettings.Choice,
 		Music = GraphicsSettings.Music,
@@ -59,6 +69,21 @@ local function save()
 		ScreenShake = GraphicsSettings.ScreenShake,
 		Cutscenes = GraphicsSettings.Cutscenes,
 	})
+end
+
+-- Debounced: a burst of taps sends ONE request with the final state ~1 s
+-- after the last tap (the server rate-limits SaveSettings, so sending every
+-- tap could drop the last, most important one).
+local function save()
+	changedLocally = true
+	savePending = true
+	saveToken += 1
+	local token = saveToken
+	task.delay(SAVE_DELAY, function()
+		if token == saveToken then
+			flushSave()
+		end
+	end)
 end
 
 function GraphicsSettings:SetQuality(choice: string)
@@ -136,6 +161,14 @@ function GraphicsSettings:Init(_client)
 end
 
 function GraphicsSettings:Start()
+	-- Best effort: send a waiting save if we leave before the debounce fires.
+	local Players = game:GetService("Players")
+	Players.PlayerRemoving:Connect(function(leaving)
+		if leaving == Players.LocalPlayer then
+			flushSave()
+		end
+	end)
+
 	-- Pull saved settings once the server has our data.
 	-- The server answers nil while our save is still loading (>10 s on a slow
 	-- DataStore) or when several UIs ask at once (rate limit), so retry.
@@ -145,7 +178,10 @@ function GraphicsSettings:Start()
 				return Remotes.Function("GetShopData"):InvokeServer()
 			end)
 			if ok and type(data) == "table" then
-				self:Load(data.Settings)
+				-- Don't undo a choice the player already made this session.
+				if not changedLocally then
+					self:Load(data.Settings)
+				end
 				return
 			end
 			task.wait(2 * attempt)

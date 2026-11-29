@@ -127,7 +127,8 @@ function CaptureZone:Tick()
 
 	local controller = playerById(controllerId)
 	if controller then
-		S.RoundManager:AddPoints(controller, GameMath.CapturePoints())
+		-- CapturePoints is per SECOND; one tick lasts TickSeconds.
+		S.RoundManager:AddPoints(controller, GameMath.CapturePoints() * Config.Capture.TickSeconds)
 		if S.QuestManager then
 			S.QuestManager:Progress(controller, "HoldPlaza", Config.Capture.TickSeconds)
 		end
@@ -186,8 +187,16 @@ end
 function CaptureZone:Start()
 	self:Reset()
 	task.spawn(function()
+		-- Ticks are scheduled against the clock (not a bare task.wait), so a
+		-- controller earns exactly PointsPerSecond for every second held.
+		local tickSeconds = Config.Capture.TickSeconds
+		local nextTick = os.clock() + tickSeconds
 		while true do
-			task.wait(Config.Capture.TickSeconds)
+			task.wait(math.max(0, nextTick - os.clock()))
+			nextTick += tickSeconds
+			if nextTick < os.clock() then
+				nextTick = os.clock() + tickSeconds -- fell far behind (server hitch): don't burst-fire to catch up
+			end
 			-- pcall both: an error in either must never stop the zone loop for the rest of the server.
 			local ok, err
 			if S.RoundManager:IsPlaying() then

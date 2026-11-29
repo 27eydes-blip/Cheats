@@ -323,10 +323,13 @@ local function runLoop()
 			warn("[RoundManager] BeginRound error: " .. tostring(errBegin))
 			setState("Playing")
 		end
+		-- Each second is timed against a fixed end time: task.wait(1) always
+		-- oversleeps a little, which used to stretch a 600 s round by several seconds.
 		timeLeft = round.Duration
+		local roundEnds = os.clock() + round.Duration
 		while timeLeft > 0 and #Players:GetPlayers() > 0 do
 			setTimeLeft(timeLeft)
-			task.wait(1)
+			task.wait(math.max(0, roundEnds - (timeLeft - 1) - os.clock()))
 			timeLeft -= 1
 		end
 		setTimeLeft(0)

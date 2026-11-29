@@ -22,6 +22,7 @@ local CharacterDecor = {}
 
 local S
 local PREFIX = "SWW_"
+local connections: { [Player]: { RBXScriptConnection } } = {} -- per-player hooks, cleared on leave
 
 local C = {
 	Red = Color3.fromRGB(205, 30, 45),
@@ -358,8 +359,8 @@ end
 function CharacterDecor:Apply(player: Player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not character or not humanoid then
-		return
+	if not character or not humanoid or not character.Parent or not player.Parent then
+		return -- no character, or it is being removed (AddAccessory would error)
 	end
 	removeOld(character)
 
@@ -430,7 +431,7 @@ function CharacterDecor:Init(services)
 	end
 	-- If saved cosmetics arrive after the character was dressed, redress.
 	S.DataManager.ProfileLoaded:Connect(function(player)
-		if player.Character then
+		if player.Parent and player.Character then
 			task.spawn(function()
 				self:Apply(player)
 			end)
@@ -439,19 +440,39 @@ function CharacterDecor:Init(services)
 end
 
 function CharacterDecor:PlayerAdded(player: Player)
+	-- Main can call this twice for a player who joins while it is looping
+	-- over the players already in the server: hook each player only once.
+	if connections[player] then
+		return
+	end
 	local function dress()
 		-- Wait for saved cosmetics (falls back to defaults if slow).
 		if S.DataManager then
 			S.DataManager:WaitForProfile(player, 8)
 		end
 		task.wait(0.2)
+		if not player.Parent then
+			return -- left while we waited; the character is being destroyed
+		end
 		self:Apply(player)
 	end
-	player.CharacterAppearanceLoaded:Connect(function()
-		task.spawn(dress)
-	end)
+	connections[player] = {
+		player.CharacterAppearanceLoaded:Connect(function()
+			task.spawn(dress)
+		end),
+	}
 	if player.Character then
 		task.spawn(dress)
+	end
+end
+
+function CharacterDecor:PlayerRemoving(player: Player)
+	local list = connections[player]
+	connections[player] = nil
+	if list then
+		for _, connection in ipairs(list) do
+			connection:Disconnect()
+		end
 	end
 end
 
