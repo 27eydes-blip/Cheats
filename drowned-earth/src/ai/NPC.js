@@ -167,7 +167,7 @@ export class NPC {
     this.settled = dist <= 0.15 && goalD <= 0.2;   // at their real goal (not a step aside)
     if (goalD <= 0.2 && this.stuck?.t) this.ctx.crowd?.arrived(this);
     if (dist > 0.15) {
-      const sp = (this.backoff > 0 ? 0.8 : 1.0) * (this.speedK ?? 1);   // a calm step aside, not a sprint
+      const sp = (this.backoff > 0 ? 0.8 : 1.0) * (this.speedK ?? 1) * (this.slowK ?? 1);   // slowK: the Vigil's robed walk   // a calm step aside, not a sprint
       const step = Math.min(dist, sp * dt);
       // blocked? sidestep, slip to a free spot unseen, re-route, or give up on the goal (src/ai/Crowd.js)
       const crowd = this.ctx.crowd;

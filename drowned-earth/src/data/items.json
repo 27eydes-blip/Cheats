@@ -179,7 +179,8 @@
     "thirst": 10
    }
   },
-  "tea": {
+  "candle": { "name": "Tallow candle", "desc": "A Vigil candle. Burns slow, smells of something you can't place.", "value": 2, "weight": 0.1, "tags": ["material"] },
+    "tea": {
    "name": "Kelp tea",
    "desc": "Warm and faintly green.",
    "value": 2,

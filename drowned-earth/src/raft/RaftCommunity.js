@@ -153,10 +153,11 @@ export function buildRaftCommunity(ctx, def) {
   const audio = [];
   for (const r of rafts.values()) {
     for (const s of r.info.smoke) smokes.push(ctx.fx.addSmoke({ getPos: (v) => v.set(s.x, s.y, s.z).applyMatrix4(r.root.matrixWorld), kind: s.kind }));
-    for (const s of r.info.sounds) audio.push({ type: s.type, pos: (v) => v.set(s.x, s.y, s.z).applyMatrix4(r.root.matrixWorld) });
+    for (const s of r.info.sounds) audio.push({ ...s, pos: (v) => v.set(s.x, s.y, s.z).applyMatrix4(r.root.matrixWorld) });
     for (const f of r.info.fires) { const fl = new THREE.PointLight(0xff7a30, 0, 6, 2); fl.position.set(f.x, f.y + 0.3, f.z); fl.layers.enableAll(); r.root.add(fl); r.fireLight = fl; }
   }
-  audio.push({ type: 'crowd', pos: (v) => v.set(0, 2, 0).applyMatrix4(main.root.matrixWorld), gain: def.id === 'portage' ? 1 : 0.35 });
+  audio.push({ type: 'crowd', pos: (v) => v.set(0, 2, 0).applyMatrix4(main.root.matrixWorld), gain: cdef.crowd ?? (def.id === 'portage' ? 1 : 0.35) });
+  for (const s of cdef.ambient || []) audio.push({ ...s, pos: (v) => v.set(s.x || 0, s.y ?? 2, s.z || 0).applyMatrix4(main.root.matrixWorld) });
   audio.push({ type: 'ropes', pos: (v) => v.set(cx, 1, cz) });
   if (rafts.get('chapel')) audio.push({ type: 'chimes', pos: (v) => v.set(0, 3, 2).applyMatrix4(rafts.get('chapel').root.matrixWorld) });
 

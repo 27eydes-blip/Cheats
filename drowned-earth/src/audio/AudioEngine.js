@@ -141,6 +141,9 @@ export class AudioEngine {
       case 'fire': { const src = add(this.noiseSrc('brown')); const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300; src.connect(f).connect(out); out.base = 0.25; out.crackle = true; break; }
       case 'band': { const band = new Band(ac, out, def.style, def.seed || 1); out.band = band; parts.push({ stop: () => band.stop(), disconnect() {} }); out.base = 0.55; out.fn = def.gainFn; break; }
       case 'barCrowd': { const n = s.murmur(add, 7); n.connect(out); out.base = 0.6; out.fn = def.gainFn; break; }
+      // a choir nobody can find: three low voices on a slow chord, only at night
+      case 'choir': { for (const [f, gv] of [[110, 0.05], [138.6, 0.035], [165, 0.03], [220, 0.015]]) { const o = add(ac.createOscillator()); o.type = 'triangle'; o.frequency.value = f; const v = add(ac.createOscillator()); v.frequency.value = 0.2 + Math.random() * 0.2; const vg = ac.createGain(); vg.gain.value = 1.5; v.connect(vg).connect(o.frequency); const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700; const g = ac.createGain(); g.gain.value = gv; o.connect(lp).connect(g).connect(out); o.start(); v.start(); } out.base = def.gain ?? 0.8; out.nightOnly = true; break; }
+      case 'insects': { const src = add(this.noiseSrc('white')); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 4200 + (def.seed || 0) % 800; f.Q.value = 9; const am = add(ac.createOscillator()); am.frequency.value = 7; const ag = ac.createGain(); ag.gain.value = 0.5; const g = ac.createGain(); g.gain.value = 0.5; am.connect(ag).connect(g.gain); src.connect(f).connect(g).connect(out); am.start(); out.base = 0.25; break; }
       case 'lap': { const src = add(this.noiseSrc('pink')); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 600; f.Q.value = 1.2; src.connect(f).connect(out); out.base = 0.0; out.lap = true; break; }
       default: out.base = 0;
     }
@@ -153,8 +156,8 @@ export class AudioEngine {
       const def = e.def;
       const pos = this.posOf(def);
       const d = pos.distanceTo(cam);
-      const range = def.type === 'band' || def.type === 'barCrowd' ? 70 : def.type === 'deepHum' ? 160 : def.type === 'crowd' ? 140 : def.type === 'patrolEngine' ? 260 : 90;
-      const isOneShotType = ['creak', 'drip', 'ropes', 'chimes'].includes(def.type);
+      const range = def.type === 'choir' ? 120 : def.type === 'bell' ? 220 : def.type === 'band' || def.type === 'barCrowd' ? 70 : def.type === 'deepHum' ? 160 : def.type === 'crowd' ? 140 : def.type === 'patrolEngine' ? 260 : 90;
+      const isOneShotType = ['creak', 'drip', 'ropes', 'chimes', 'gulls', 'hammer', 'bell', 'steam', 'whisper', 'handbells'].includes(def.type);
       if (isOneShotType) {
         if (d > range) continue;
         e.timer -= dt;
@@ -162,6 +165,13 @@ export class AudioEngine {
           if (def.type === 'creak') { e.timer = 7 + Math.random() * 16; this.synth.creak(this.panner(pos.clone(), 6, 1), def.heavy); this.cap('creak', d); }
           else if (def.type === 'drip') { e.timer = 0.7 + Math.random() * 2.5; this.synth.drip(this.panner(pos.clone(), 2, 1.5)); }
           else if (def.type === 'ropes') { e.timer = 1.5 + Math.random() * 4; const off = new THREE.Vector3((Math.random() - 0.5) * 60, 1, (Math.random() - 0.5) * 60).add(pos); this.synth.ropeCreak(this.panner(off, 3, 1.4)); }
+          // the towns: gulls over Portage, hammering and steam in Rusthold, the Vigil's bells and whispering
+          else if (def.type === 'gulls') { e.timer = 4 + Math.random() * 10; if (night < 0.6) this.synth.gull(this.panner(pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 30, 8, (Math.random() - 0.5) * 30)), 6, 1)); }
+          else if (def.type === 'hammer') { e.timer = (def.rate || 0.6) + Math.random() * 0.5 + (Math.random() < 0.15 ? 3 : 0); if (night < 0.85 || def.always) { const p = this.panner(pos.clone(), 4, 1.2); this.synth.thud(p, 0.5); this.synth.click(p, 1700 + Math.random() * 600); } }
+          else if (def.type === 'steam') { e.timer = 3 + Math.random() * 7; this.synth.hiss(this.panner(pos.clone(), 4, 1.2), 0.6 + Math.random() * 1.2); }
+          else if (def.type === 'bell') { e.timer = (def.rate || 14) + Math.random() * (def.rate || 14); this.synth.bell(this.panner(pos.clone(), 12, 0.6), def.freq || 120, def.k || 1); }
+          else if (def.type === 'handbells') { e.timer = 1.2 + Math.random() * 4 - wind * 1; if (Math.random() < 0.25 + wind * 0.6) this.synth.bell(this.panner(pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 14, 1, (Math.random() - 0.5) * 14)), 3, 1.4), 900 + Math.random() * 500, 0.35); }
+          else if (def.type === 'whisper') { e.timer = 6 + Math.random() * 12; if (night > 0.3 || def.always) this.synth.breath(this.panner(pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 10, 1.2, (Math.random() - 0.5) * 10)), 2, 1.6)); }
           else if (def.type === 'chimes') { e.timer = 0.4 + Math.random() * (3 - wind * 2.5); if (Math.random() < 0.3 + wind) this.synth.chime(this.panner(pos.clone(), 3, 1.3)); }
         }
         continue;
@@ -175,6 +185,7 @@ export class AudioEngine {
       let g = n.out.base;
       if (n.out.windK) g *= Math.max(0, wind - 0.2) * 1.5;
       if (n.out.dayOnly) g *= 1 - night * 0.8;
+      if (n.out.nightOnly) g *= Math.max(0, night - 0.3) * 1.4;
       if (n.out.crackle) g *= 0.7 + Math.random() * 0.6;
       if (n.out.fn) g *= n.out.fn();
       if (n.out.band) { if (g > 0.01) n.out.band.tick(); }

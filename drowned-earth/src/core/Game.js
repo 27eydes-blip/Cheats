@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Towns } from '../raft/Towns.js';
 import { Crowd } from '../ai/Crowd.js';
 import '../render/FogChunk.js';
 import { EventBus } from './EventBus.js';
@@ -233,7 +234,8 @@ export class Game {
     ctx.loot = new Loot(ctx);
     ctx.crafting = new Crafting(ctx);
     ctx.trade = new Trade(ctx);
-    ctx.crowd = new Crowd(ctx);   // NPC reservations, separation and stuck handling (src/ai/Crowd.js)
+    ctx.crowd = new Crowd(ctx);
+    ctx.towns = new Towns(ctx);   // what each raft town does (src/raft/Towns.js)   // NPC reservations, separation and stuck handling (src/ai/Crowd.js)
     ctx.nightlife = new Nightlife(ctx);
     ctx.survival = new Survival(ctx);
     ctx.story = new Story(ctx);

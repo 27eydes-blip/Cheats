@@ -112,6 +112,14 @@ export class Synth {
     o.connect(g).connect(dest); o.start(t); o.stop(t + 0.2);
     this.done([g, dest], 0.3);
   }
+  // a struck bell: a few inharmonic partials with a long decay (low = a drowned bell tower, high = a hand bell)
+  bell(dest, f = 180, k = 1) {
+    const ac = this.ac, t = ac.currentTime, nodes = [];
+    for (const [m, a] of [[1, 0.5], [2.4, 0.25], [3.9, 0.14], [5.4, 0.08]]) { const o = ac.createOscillator(); o.frequency.value = f * m * (1 + (Math.random() - 0.5) * 0.004); const g = this.gain(0); this.env(g, t, 0.006, 0.12 * a * k, 2.5 + 3 / m); o.connect(g).connect(dest); o.start(t); o.stop(t + 7); nodes.push(o, g); }
+    this.done(nodes, 7);
+  }
+  // a short hiss of steam / a grinder's breath
+  hiss(dest, dur = 0.8, f = 3000) { const t = this.ac.currentTime, s = this.src('white', t, dur), b = this.filt('highpass', f, 0.7), g = this.gain(0); this.env(g, t, 0.05, 0.08, dur); s.connect(b).connect(g).connect(dest); this.done([s, b, g], dur + 0.2); }
   chime(dest) {
     const ac = this.ac, t = ac.currentTime;
     const base = [523, 659, 784, 880, 1046][Math.floor(Math.random() * 5)] * 0.5;

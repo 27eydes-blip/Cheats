@@ -23,6 +23,8 @@ export class Dialogue {
     d.talk.forEach((l, i) => (l._key = d.id + ':' + i));
     const lines = d.talk.filter((l) => this.lineFits(l));
     // living NPCs speak from what they remember, in their own voice
+    const town = ctx.towns?.lineFor(npc);   // the Vigil remembers what you did elsewhere
+    if (town && Math.random() < 0.7) lines.unshift({ text: town, _key: d.id + ':town:' + Math.random() });
     const own = ctx.society?.lineFor(npc);
     if (own && (Math.random() < 0.6 || !lines.length)) lines.unshift({ text: own, _key: d.id + ':own:' + Math.random() });
     if (!lines.length) return;

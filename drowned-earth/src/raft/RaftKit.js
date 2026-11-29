@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RNG } from '../core/rng.js';
 import { buildBar } from '../night/BarKit.js';
+import { townStructure } from './TownKit.js';
 
 // Geometry builders for raft pieces (floats + decks) and deck structures.
 // Everything is emitted into a Builder in the raft's local space.
@@ -169,7 +170,7 @@ export function buildStructure(b, st, deck, rng, out) {
       out.beds.push({ x, y: y + 0.45, z });
       break;
     }
-    default: break;
+    default: townStructure(b, st, y, rng, out); break;
   }
 }
 

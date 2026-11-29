@@ -46,7 +46,8 @@ export class Society {
     ctx.creatures && (ctx.creatures.actors = this.actors);
     const test = ctx.params.get('incident'); if (test) setTimeout(() => this.forceScenario({ wolf: 'wolf_roof', netweaver: 'drunk_dive', crab: 'crab_nest' }[test] || test, true), 1500);
   }
-  npcOf(id) { const com = this.ctx.state.communities?.portage; return com?.npcs.find((n) => n.def.id === id) || null; }
+  // any town's people (Portage, Greentide, Rusthold, the Vigil, Lowlight): look them up wherever they live
+  npcOf(id) { for (const com of Object.values(this.ctx.state.communities || {})) { const n = com.npcs?.find((x) => x.def.id === id); if (n) return n; } return null; }
   get community() { return this.ctx.state.communities?.portage; }
 
   // ---------------------------------------------------------------- moods and needs

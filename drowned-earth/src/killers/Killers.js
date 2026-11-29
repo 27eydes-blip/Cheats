@@ -148,7 +148,10 @@ export class Killers {
     const ok = k.d.planning.spots.filter((sp) => !s.failedSpots.includes(sp.id) && !s.watchedSpots.some((w) => w.id === sp.id && w.until > day));
     return ok.length ? pick(ok) : null;
   }
-  spotPos(k, sp, out = new THREE.Vector3()) {
+  spotPos(k, sp, out = new THREE.Vector3(), victimId = null) {
+    // a victim from another town is taken from the edge of their own raft, not Portage's
+    const vn = victimId ? this.npcOf(victimId) : null;
+    if (vn && !this.ctx.state.communities?.portage?.npcs.includes(vn) && vn.raft) { const r = vn.raft; let x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const q of r.rects) { x1 = Math.max(x1, q.x1); z0 = Math.min(z0, q.z0); z1 = Math.max(z1, q.z1); } return r.worldPoint(out.set(x1 - 0.6, r.deck, (z0 + z1) / 2), out); }
     const com = this.ctx.state.communities?.portage;
     if (sp.lure) { const r = com?.rafts.get('market'); const c = r ? r.root.getWorldPosition(_w) : _w.set(318, 0, 250); return out.set(c.x + sp.lure[0], 0, c.z + sp.lure[1]); }
     const r = com?.rafts.get(sp.raft);
@@ -165,7 +168,7 @@ export class Killers {
     const w = c.weather.cur;
     if (w.rain > 0.6 || w.wind > 0.7) { if (plan.waited !== day) { plan.waited = day; this.log(k, 'waits out the storm'); } return; }
     const sp = k.d.planning.spots.find((x) => x.id === plan.spot);
-    const pos = this.spotPos(k, sp, new THREE.Vector3());
+    const pos = this.spotPos(k, sp, new THREE.Vector3(), plan.target);
     const pp = c.player.position, dP = pp.distanceTo(pos);
     const a = this.society.agents.get(plan.target);
     if (!a || a.dead) { s.plan = null; return; }
