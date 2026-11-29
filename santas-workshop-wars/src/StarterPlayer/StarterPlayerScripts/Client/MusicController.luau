@@ -11,6 +11,7 @@
 	All sound IDs live in Config.Sounds (placeholders until you add yours).
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
@@ -43,6 +44,24 @@ local function fade(sound: Sound?, volume: number)
 	end
 end
 
+-- The workshop fireplace crackles are server Sounds (AtmosphereManager), so
+-- the Sounds toggle has to mute them locally too.
+local function applyFireplace(sound: Instance?)
+	if sound and sound:IsA("Sound") then
+		if Client.GraphicsSettings.Sfx then
+			sound.Volume = baseVolume("Fireplace")
+		else
+			sound.Volume = 0
+		end
+	end
+end
+
+local function applyFireplaces()
+	for _, part in ipairs(CollectionService:GetTagged("FireplaceSound")) do
+		applyFireplace(part:FindFirstChild("Fireplace"))
+	end
+end
+
 function MusicController:Refresh()
 	local settings = Client.GraphicsSettings
 	local gameState = Remotes.GameState()
@@ -72,6 +91,7 @@ function MusicController:Refresh()
 		windVolume = 0
 	end
 	fade(wind, windVolume)
+	applyFireplaces()
 end
 
 -- Plays a one-shot sound effect (2D) by Config.Sounds key.
@@ -153,6 +173,11 @@ function MusicController:Start()
 	end)
 	Client.GraphicsSettings.Changed:Connect(function()
 		self:Refresh()
+	end)
+	CollectionService:GetInstanceAddedSignal("FireplaceSound"):Connect(function(part)
+		task.spawn(function()
+			applyFireplace(part:WaitForChild("Fireplace", 10))
+		end)
 	end)
 	Remotes.Event("Notify").OnClientEvent:Connect(function(data)
 		if type(data) == "table" and type(data.Sound) == "string" then

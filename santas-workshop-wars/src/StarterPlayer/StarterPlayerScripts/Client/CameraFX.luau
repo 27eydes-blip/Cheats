@@ -32,7 +32,6 @@ local shakeStart = 0
 local shakeEnd = 0
 local cinematicToken = 0
 local cinematicActive = false -- true while a cutscene owns the camera
-local savedSubject: Instance? = nil -- what the camera followed before it (you, or a spectated player)
 local letterboxTop: Frame
 local letterboxBottom: Frame
 local random = Random.new()
@@ -95,12 +94,10 @@ local function letterbox(on: boolean)
 	TweenService:Create(letterboxBottom, info, { Size = UDim2.fromScale(1, height) }):Play()
 end
 
--- A cutscene takes the camera: remember what it was following first.
+-- A cutscene takes the camera. (CameraSubject is left alone, so whatever the
+-- spectate bar picks meanwhile is still the subject afterwards.)
 local function takeCamera(camera: Camera)
-	if not cinematicActive then
-		savedSubject = camera.CameraSubject
-		cinematicActive = true
-	end
+	cinematicActive = true
 	camera.CameraType = Enum.CameraType.Scriptable
 	letterbox(true)
 end
@@ -113,18 +110,19 @@ local function restoreCamera(token: number)
 	local camera = Workspace.CurrentCamera
 	if camera then
 		camera.CameraType = Enum.CameraType.Custom
-		-- Give the camera back to whatever it followed (e.g. the player being
-		-- spectated); fall back to your own character if that is gone.
-		local subject = savedSubject
-		if not (subject and subject:IsDescendantOf(Workspace)) then
+		-- Spectating: keep following the spectated player (SpectateController
+		-- owns the subject). Otherwise: back to your own character.
+		local spectate = Client.SpectateController
+		local spectating = spectate and spectate:IsSpectating()
+		local subject = camera.CameraSubject
+		if not spectating or not (subject and subject:IsDescendantOf(Workspace)) then
 			local character = player.Character
-			subject = character and character:FindFirstChildOfClass("Humanoid")
-		end
-		if subject then
-			camera.CameraSubject = subject
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if humanoid then
+				camera.CameraSubject = humanoid
+			end
 		end
 	end
-	savedSubject = nil
 	letterbox(false)
 end
 

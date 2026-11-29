@@ -49,6 +49,9 @@ end
 
 local function build(content: ScrollingFrame, ui)
 	local settings = Client.GraphicsSettings
+	-- Every button's refresh, re-run when the settings change elsewhere (for example the saved settings
+	-- arriving from the server after the panel was opened, or Auto quality stepping down).
+	local refreshers = {}
 
 	-- Graphics quality
 	local qualityButtons = row(content, "❄ Graphics", 1)
@@ -71,6 +74,7 @@ local function build(content: ScrollingFrame, ui)
 		end, { Size = UDim2.new(1 / #QUALITY_OPTIONS, -8 * (#QUALITY_OPTIONS - 1) / #QUALITY_OPTIONS, 0, 54) })
 	end
 	refreshQuality()
+	table.insert(refreshers, refreshQuality)
 
 	-- Music / SFX toggles
 	local function toggleRow(title: string, order: number, get: () -> boolean, set: (boolean) -> ())
@@ -90,6 +94,7 @@ local function build(content: ScrollingFrame, ui)
 			refresh()
 		end, { Size = UDim2.fromOffset(180, 54) })
 		refresh()
+		table.insert(refreshers, refresh)
 	end
 	toggleRow("🎵 Music", 2, function()
 		return settings.Music
@@ -136,7 +141,14 @@ local function build(content: ScrollingFrame, ui)
 		TextYAlignment = Enum.TextYAlignment.Top,
 		TextWrapped = true,
 	})
-	return nil
+	local connection = settings.Changed:Connect(function()
+		for _, refresh in ipairs(refreshers) do
+			refresh()
+		end
+	end)
+	return function()
+		connection:Disconnect()
+	end
 end
 
 function SettingsUI:Init(client)

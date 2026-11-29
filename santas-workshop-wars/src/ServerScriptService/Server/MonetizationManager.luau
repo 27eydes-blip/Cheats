@@ -276,17 +276,35 @@ function MonetizationManager:Start()
 
 	-- Check owned passes once the profile is loaded.
 	S.DataManager.ProfileLoaded:Connect(function(player)
+		local allChecked = true
 		for key, passId in pairs(M.GamePasses) do
 			if passId ~= 0 then
-				local ok, owns = pcall(function()
-					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
-				end)
-				if ok and owns and player.Parent then
+				-- Retry: one failed web call must not strip a paid pass for the session.
+				local ok, owns = false, false
+				for attempt = 1, 3 do
+					ok, owns = pcall(function()
+						return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+					end)
+					if ok or not player.Parent then
+						break
+					end
+					task.wait(attempt * 2)
+				end
+				if not ok then
+					allChecked = false
+					warn("[MonetizationManager] Could not check pass " .. key .. " for " .. player.Name .. ": " .. tostring(owns))
+				elseif owns and player.Parent then
 					grantPass(player, key, false)
 				end
 			end
 		end
-		if player:GetAttribute("VIP") then
+		if not player.Parent then
+			return
+		end
+		-- Pass perks are known now: drop saved cosmetics that aren't owned any more.
+		-- (Only when every check answered, so a web error never strips a real VIP.)
+		local changed = allChecked and S.ShopManager ~= nil and S.ShopManager:ValidateEquipped(player)
+		if changed or player:GetAttribute("VIP") then
 			S.CharacterDecor:Apply(player)
 		end
 	end)

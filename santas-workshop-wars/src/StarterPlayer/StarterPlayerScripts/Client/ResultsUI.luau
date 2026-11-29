@@ -128,7 +128,8 @@ local function build(content: ScrollingFrame, ui)
 		})
 	end
 
-	-- Buttons.
+	-- Buttons. Sized as shares of the row: fixed 260 + 170 + 170 + gaps = 624 units overflowed the
+	-- ~590-unit content width of a 360x640 phone, so the outer buttons were clipped.
 	local buttons = Theme.Make("Frame", {
 		Size = UDim2.new(1, 0, 0, 76),
 		BackgroundTransparency = 1,
@@ -164,13 +165,13 @@ local function build(content: ScrollingFrame, ui)
 				end
 			end)
 		end
-	end, { Size = UDim2.fromOffset(260, 70) })
+	end, { Size = UDim2.new(0.42, -8, 0, 70) })
 	Theme.Button(buttons, "📜 Quests", Colors.DarkGreen, function()
 		ui:Open("Quests")
-	end, { Size = UDim2.fromOffset(170, 70) })
+	end, { Size = UDim2.new(0.29, -8, 0, 70) })
 	Theme.Button(buttons, "🎅 Shop", Colors.Purple, function()
 		ui:Open("Shop")
-	end, { Size = UDim2.fromOffset(170, 70) })
+	end, { Size = UDim2.new(0.29, -8, 0, 70) })
 
 	local connection = Remotes.GameState():GetAttributeChangedSignal("ReadyCount"):Connect(refreshReady)
 	refreshReady()

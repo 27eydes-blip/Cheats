@@ -45,6 +45,34 @@ local function quality()
 	return Client.GraphicsSettings:Get()
 end
 
+-- Calls into sibling client modules. ClientMain skips a module that failed to
+-- load, and one missing module must not abort a whole effect (that would
+-- leak its parts or stop the rest of a hit batch).
+local function playSound(key: string)
+	local music = Client.MusicController
+	if music then
+		music:Play(key)
+	end
+end
+
+local function shakeAt(position: Vector3, intensity: number, duration: number, range: number)
+	local camera = Client.CameraFX
+	if camera then
+		camera:ShakeAt(position, intensity, duration, range)
+	end
+end
+
+-- Waits (in a background thread) until `name` appears. On a slow phone the
+-- big generated map can take longer than any fixed timeout to replicate, and
+-- giving up meant price colors / machine pop-ins never worked that session.
+local function waitForever(parent: Instance, name: string): Instance
+	local child = parent:FindFirstChild(name)
+	while not child do
+		child = parent:WaitForChild(name, 30)
+	end
+	return child
+end
+
 local function cameraPosition(): Vector3
 	local camera = Workspace.CurrentCamera
 	if camera then
@@ -178,7 +206,7 @@ local function presentPop(pos: Vector3, color: Color3?)
 			Size = Vector3.new(0.2, 0.2, 0.2),
 			Transparency = 1,
 		}):Play()
-		Client.MusicController:Play("GiftPop")
+		playSound("GiftPop")
 		task.wait(0.9)
 		box:Destroy()
 		lid:Destroy()
@@ -402,7 +430,7 @@ local function firework(base: Vector3)
 	flash.Brightness = 6
 	flash.Parent = rocket
 	TweenService:Create(flash, TweenInfo.new(1.2), { Brightness = 0 }):Play()
-	Client.MusicController:Play("Fireworks")
+	playSound("Fireworks")
 	task.delay(2.5, function()
 		rocket:Destroy()
 	end)
@@ -415,7 +443,9 @@ local function celebrate()
 	if plaza and plaza:IsA("BasePart") then
 		center = Vector3.new(plaza.Position.X, Config.Map.GroundY, plaza.Position.Z)
 	end
-	Client.AtmosphereClient:SnowBurst(8)
+	if Client.AtmosphereClient then
+		Client.AtmosphereClient:SnowBurst(8)
+	end
 	local rockets = quality().FireworkRockets
 	for i = 1, rockets do
 		task.delay(i * 0.45 + math.random() * 0.3, function()
@@ -505,11 +535,13 @@ local function showGuide(_plotIndex: number, target: Vector3)
 	label.TextStrokeTransparency = 0
 	label.Parent = gui
 
-	Client.UIController:Notify({
-		Title = "Ho Ho Ho!",
-		Text = "Follow the glowing lights to your workshop! 🏠",
-		Kind = "info",
-	})
+	if Client.UIController then
+		Client.UIController:Notify({
+			Title = "Ho Ho Ho!",
+			Text = "Follow the glowing lights to your workshop! 🏠",
+			Kind = "info",
+		})
+	end
 
 	local began = os.clock()
 	local connection
@@ -603,14 +635,8 @@ local function updateButtonColors()
 end
 
 local function watchOwnButtons()
-	local map = Workspace:WaitForChild("Map", 30)
-	if not map then
-		return
-	end
-	local plots = map:WaitForChild("Plots", 30)
-	if not plots then
-		return
-	end
+	local map = waitForever(Workspace, "Map")
+	local plots = waitForever(map, "Plots")
 	local connection: RBXScriptConnection? = nil
 	local function hook()
 		if connection then
@@ -717,15 +743,12 @@ local function popIn(model: Instance)
 		local info = TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, (i % 12) * 0.02)
 		TweenService:Create(part, info, { CFrame = target }):Play()
 	end
-	Client.CameraFX:ShakeAt(pivot.Position, 0.25, 0.3, 60)
+	shakeAt(pivot.Position, 0.25, 0.3, 60)
 end
 
 local function watchMachines()
-	local map = Workspace:WaitForChild("Map", 30)
-	local plots = map and map:WaitForChild("Plots", 30)
-	if not plots then
-		return
-	end
+	local map = waitForever(Workspace, "Map")
+	local plots = waitForever(map, "Plots")
 	-- Plots can still be replicating: watch each one in its own thread (no
 	-- serial 10 s waits) and also catch plots that arrive later.
 	local watched: { [Instance]: boolean } = {}
@@ -760,7 +783,7 @@ local function onBatch(list)
 			local amount = tonumber(c) or 0
 			damageNumber(a, amount, b)
 			if amount >= Config.Units.BigHitDamage then
-				Client.CameraFX:ShakeAt(a, 0.35, 0.25, 45)
+				shakeAt(a, 0.35, 0.25, 45)
 			end
 		elseif kind == "Puff" and typeof(a) == "Vector3" then
 			burst("Puff", a, 18, nil)
@@ -773,7 +796,7 @@ local function onBatch(list)
 			burst("Sparkle", a + Vector3.new(0, 2, 0), 24, Color3.fromRGB(255, 205, 70))
 		elseif kind == "Slam" and typeof(a) == "Vector3" then
 			burst("Puff", a, 30, nil)
-			Client.CameraFX:ShakeAt(a, 0.6, 0.4, 60)
+			shakeAt(a, 0.6, 0.4, 60)
 		end
 	end
 end
@@ -802,7 +825,7 @@ function EffectsClient:Start()
 			for i = 1, 3 do
 				task.delay(i * 0.3, firework, data.Position + Vector3.new(math.random(-10, 10), 1, math.random(-10, 10)))
 			end
-			Client.CameraFX:ShakeAt(data.Position, 0.5, 0.6, 120)
+			shakeAt(data.Position, 0.5, 0.6, 120)
 		elseif kind == "Fireworks" then
 			celebrate()
 		end

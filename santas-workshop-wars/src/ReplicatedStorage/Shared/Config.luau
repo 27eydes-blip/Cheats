@@ -78,6 +78,11 @@ Config.Round = {
 	Intermission = 30, -- lobby time between rounds
 	ReadySkipTo = 5, -- when EVERY player presses "Play Again", intermission jumps to this
 	EndCelebration = 12, -- fireworks + victory cutscene + results screen
+	-- Units still queued when the round ends are refunded into the Stocking. Units bought in the last
+	-- QueueRefundGrace seconds get only QueueRefundLateRate back, so round cash can't be parked in the queue at the
+	-- buzzer and carried into the next round.
+	QueueRefundGrace = 30,
+	QueueRefundLateRate = 0.25,
 	MinPlayers = 1, -- set to 2 for live servers so solo players wait
 
 	WinnerBonusCash = 1000, -- added to the winner's Stocking (spent next round)

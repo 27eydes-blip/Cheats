@@ -46,7 +46,12 @@ local puffs: { [Model]: { Emitter: ParticleEmitter, Humanoid: Humanoid, Root: Ba
 local treeInfo = { Height = Config.Map.CenterTreeHeight, BaseRadius = 17, TrunkHeight = 8.7, Center = Vector3.new(0, Config.Map.GroundY, 0) }
 
 local WIND = Vector3.new(2, -1, 1)
-local snowBoost = 1 -- multiplied into the snow rate (gusts, bursts)
+-- Multiplied into the snow rate. Gusts and bursts have their own factor so
+-- one ending early can't cut the other short (a gust ending mid-celebration
+-- used to reset the round-end snow burst).
+local gustBoost = 1
+local burstBoost = 1
+local burstToken = 0
 
 local TWINKLE_COLORS = {
 	Color3.fromRGB(255, 50, 60),
@@ -127,7 +132,7 @@ end
 
 local function applySnowRate()
 	local preset = quality()
-	local rate = preset.SnowRate * snowBoost
+	local rate = preset.SnowRate * math.max(gustBoost, burstBoost)
 	if Remotes.GameState():GetAttribute("Blizzard") then
 		if Client.GraphicsSettings.Quality == "Low" then
 			rate *= 2
@@ -160,23 +165,29 @@ local function gust()
 	local angle = math.random() * math.pi * 2
 	local push = Vector3.new(math.cos(angle) * 14, -2, math.sin(angle) * 14)
 	TweenService:Create(snowEmitter, TweenInfo.new(1.5, Enum.EasingStyle.Sine), { Acceleration = push }):Play()
-	snowBoost = 1.6
+	gustBoost = 1.6
 	applySnowRate()
-	Client.MusicController:Gust()
+	if Client.MusicController then
+		Client.MusicController:Gust()
+	end
 	task.delay(4, function()
 		TweenService:Create(snowEmitter, TweenInfo.new(2.5, Enum.EasingStyle.Sine), { Acceleration = WIND }):Play()
-		snowBoost = 1
+		gustBoost = 1
 		applySnowRate()
 	end)
 end
 
 -- Extra heavy snowfall for a moment (round end celebration).
 function AtmosphereClient:SnowBurst(seconds: number)
-	snowBoost = 3
+	burstToken += 1
+	local token = burstToken
+	burstBoost = 3
 	applySnowRate()
 	task.delay(seconds, function()
-		snowBoost = 1
-		applySnowRate()
+		if token == burstToken then -- a newer burst keeps going
+			burstBoost = 1
+			applySnowRate()
+		end
 	end)
 end
 
@@ -309,7 +320,11 @@ local function addLantern(part: Instance)
 end
 
 local function createSwirl()
-	local map = Workspace:WaitForChild("Map", 30)
+	-- No fixed timeout: on a slow connection the big map can take longer.
+	local map = Workspace:FindFirstChild("Map")
+	while not map do
+		map = Workspace:WaitForChild("Map", 30)
+	end
 	-- The Map folder can replicate before its children: wait for the tree too.
 	local tree = map and map:WaitForChild("CenterTree", 15)
 	if tree then
@@ -596,11 +611,13 @@ function AtmosphereClient:Start()
 			end
 			if slowWindows >= 2 and Client.GraphicsSettings:AutoStepDown() then
 				slowWindows = 0
-				Client.UIController:Notify({
-					Title = "Smoother sleigh ride",
-					Text = "Graphics set to " .. Client.GraphicsSettings.Quality .. " for a better frame rate. ❄",
-					Kind = "info",
-				})
+				if Client.UIController then
+					Client.UIController:Notify({
+						Title = "Smoother sleigh ride",
+						Text = "Graphics set to " .. Client.GraphicsSettings.Quality .. " for a better frame rate. ❄",
+						Kind = "info",
+					})
+				end
 			end
 		end
 	end)

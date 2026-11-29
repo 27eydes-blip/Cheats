@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Remotes"))
 local Theme = require(Shared:WaitForChild("Theme"))
 
 local SpectateController = {}
@@ -168,6 +169,16 @@ function SpectateController:Start()
 	Players.PlayerRemoving:Connect(function(leaving)
 		if spectating then
 			task.defer(show, leaving)
+		end
+	end)
+
+	-- A new round starts: players with a workshop go back to their own character (otherwise they
+	-- keep watching someone else while their tycoon resets, and miss the round-start pan).
+	-- Players without a plot keep spectating.
+	local gameState = Remotes.GameState()
+	gameState:GetAttributeChangedSignal("State"):Connect(function()
+		if spectating and gameState:GetAttribute("State") == "Playing" and player:GetAttribute("PlotIndex") then
+			self:Exit()
 		end
 	end)
 

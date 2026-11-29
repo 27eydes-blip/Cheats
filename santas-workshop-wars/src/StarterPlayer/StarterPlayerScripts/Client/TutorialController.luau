@@ -314,7 +314,14 @@ function TutorialController:Start()
 	})
 
 	-- Wait a moment for saved data (TutorialDone) before showing anything.
+	-- DataManager sets TutorialDone (true / false) when the profile loads. A slow DataStore can take more
+	-- than the 4 s, and a returning player then saw step 1 (arrow, hint, ding) until it arrived. So wait for
+	-- the attribute to exist, up to 20 s (after that, a failed load counts as a new player).
 	task.delay(4, function()
+		local waited = 0
+		while player:GetAttribute("TutorialDone") == nil and waited < 16 do
+			waited += task.wait(0.5)
+		end
 		while not finished do
 			local ok, err = pcall(update)
 			if not ok then

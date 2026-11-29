@@ -31,6 +31,9 @@ UnitManager.Paused = false
 
 local S
 local queues: { [Player]: { string } } = {}
+-- parallel to queues: true for a unit bought in the round's last Config.Round.QueueRefundGrace seconds (refunded
+-- at QueueRefundLateRate only, so round cash can't be parked in the queue and carried into the next round)
+local queueLate: { [Player]: { boolean } } = {}
 local nextSpawn: { [Player]: number } = {}
 local slotsUsed: { [Player]: number } = {}
 local lastBell: { [number]: number } = {}
@@ -108,6 +111,15 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 	local plot = S.PlotManager:GetPlot(player)
 	local stats = Config.Units.Types[unitType]
 	if not plot or not stats then
+		return nil
+	end
+	-- Caps are enforced here too, so no caller can ever push an army past its
+	-- slot cap (Krampus = 3 slots) or the server past GlobalCap.
+	local slots = stats.Slots or 1
+	if (slotsUsed[player] or 0) + slots > S.TycoonManager:GetUnitCap(player) then
+		return nil
+	end
+	if self:AliveCount() >= Config.Units.GlobalCap then
 		return nil
 	end
 
@@ -268,6 +280,7 @@ function UnitManager:ClearPlayer(player: Player)
 	end
 	self:Compact()
 	queues[player] = {}
+	queueLate[player] = {}
 	slotsUsed[player] = 0
 	syncArmy(player)
 end
@@ -278,10 +291,12 @@ function UnitManager:RefundQueues()
 	for player, queue in pairs(queues) do
 		if player.Parent and #queue > 0 then
 			local total = 0
-			for _, unitType in ipairs(queue) do
+			local late = queueLate[player] or {}
+			local lateRate = math.clamp(tonumber(Config.Round.QueueRefundLateRate) or 0.25, 0, 1)
+			for i, unitType in ipairs(queue) do
 				local stats = Config.Units.Types[unitType]
 				if stats then
-					total += stats.Cost
+					total += if late[i] then math.floor(stats.Cost * lateRate) else stats.Cost
 				end
 			end
 			if total > 0 and S.DataManager then
@@ -290,6 +305,7 @@ function UnitManager:RefundQueues()
 			end
 		end
 		queues[player] = {}
+		queueLate[player] = {}
 	end
 end
 
@@ -311,6 +327,7 @@ function UnitManager:ClearAll(withEffects: boolean?, refund: boolean?)
 	flushEffects()
 	for _, player in ipairs(Players:GetPlayers()) do
 		queues[player] = {}
+		queueLate[player] = {}
 		slotsUsed[player] = 0
 		syncArmy(player)
 	end
@@ -323,14 +340,21 @@ local function onBuyUnit(player: Player, unitType: any, amount: any)
 	if not buyLimiter:Allow(player) then
 		return
 	end
-	if type(unitType) ~= "string" then
+	if not RemoteGuard.String(unitType, 32) then
 		return
 	end
 	local stats = Config.Units.Types[unitType]
 	if not stats then
 		return
 	end
-	local count = math.clamp(math.floor(tonumber(amount) or 1), 1, 5)
+	-- amount: optional whole number 1..100 (the UI sends 1 or 5), clamped to 5. Tables, strings, NaN, inf, negatives and fractions are rejected.
+	local count = 1
+	if amount ~= nil then
+		if not RemoteGuard.Int(amount, 1, 100) then
+			return
+		end
+		count = math.clamp(amount, 1, 5)
+	end
 
 	if not S.RoundManager:IsPlaying() then
 		S.Notify(player, "Not yet!", "Recruit units once the round begins. ❄", "error", "Error")
@@ -360,9 +384,14 @@ local function onBuyUnit(player: Player, unitType: any, amount: any)
 	count = math.min(count, room)
 
 	local bought = 0
+	local gameState = ReplicatedStorage:FindFirstChild("GameState")
+	local timeLeft = gameState and tonumber(gameState:GetAttribute("TimeLeft"))
+	local isLate = timeLeft ~= nil and timeLeft <= (tonumber(Config.Round.QueueRefundGrace) or 30)
+	queueLate[player] = queueLate[player] or {}
 	for _ = 1, count do
 		if S.TycoonManager:SpendCash(player, stats.Cost) then
 			table.insert(queue, unitType)
+			table.insert(queueLate[player], isLate)
 			bought += 1
 		else
 			break
@@ -402,6 +431,9 @@ local function spawnStep(now: number)
 			local cap = S.TycoonManager:GetUnitCap(player)
 			if (slotsUsed[player] or 0) + slots <= cap and alive < Config.Units.GlobalCap then
 				table.remove(queue, 1)
+				if queueLate[player] then
+					table.remove(queueLate[player], 1)
+				end
 				if UnitManager:SpawnUnit(player, unitType) then
 					alive += 1
 				end
@@ -468,6 +500,7 @@ end
 
 function UnitManager:PlayerAdded(player: Player)
 	queues[player] = {}
+	queueLate[player] = {}
 	slotsUsed[player] = 0
 	syncArmy(player)
 end
@@ -475,6 +508,7 @@ end
 function UnitManager:PlayerRemoving(player: Player)
 	self:ClearPlayer(player)
 	queues[player] = nil
+	queueLate[player] = nil
 	slotsUsed[player] = nil
 	nextSpawn[player] = nil
 end

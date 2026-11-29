@@ -95,6 +95,30 @@ function ShopManager:CheckNewUnlocks(player: Player)
 	end
 end
 
+-- Un-equips saved cosmetics the player no longer has (e.g. VIP scarf after the
+-- VIP pass was refunded, or an id removed from Config). Equips are only
+-- checked when changed, so a save could otherwise keep wearing them forever.
+-- Called by MonetizationManager once pass ownership is known. Returns true if
+-- anything changed.
+function ShopManager:ValidateEquipped(player: Player): boolean
+	local data = S.DataManager:Get(player)
+	if not data or type(data.Equipped) ~= "table" then
+		return false
+	end
+	local changed = false
+	for _, slot in ipairs(Config.CosmeticSlots) do
+		local id = data.Equipped[slot]
+		if id ~= "None" then
+			local cosmetic = type(id) == "string" and Config.GetCosmetic(id) or nil
+			if not cosmetic or cosmetic.Slot ~= slot or not isUnlocked(data, cosmetic, player) then
+				data.Equipped[slot] = "None"
+				changed = true
+			end
+		end
+	end
+	return changed
+end
+
 --------------------------------------------------------------------------
 -- Daily gift
 --------------------------------------------------------------------------
