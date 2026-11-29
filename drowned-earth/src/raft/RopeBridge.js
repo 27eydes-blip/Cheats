@@ -17,7 +17,6 @@ export class RopeBridge {
     const len = raftA.worldPoint(localA, _a).distanceTo(raftB.worldPoint(localB, _b));
     this.n = Math.max(4, Math.ceil(len / 0.36));
     this.planks = new THREE.InstancedMesh(plankGeo, mat('wood'), this.n);
-    this.planks.frustumCulled = false;
     this.planks.castShadow = true;
     const ropeGeo = new THREE.BufferGeometry();
     this.ropePos = new Float32Array(this.n * 12);
@@ -41,6 +40,12 @@ export class RopeBridge {
     const len = dir.length();
     const yaw = Math.atan2(-dir.z, dir.x);
     const sag = Math.min(0.5, len * 0.03);
+    // frustum-cull on a sphere around the span, and drop far bridges' planks (one draw call each) on light presets
+    const bs = this.planks.boundingSphere || (this.planks.boundingSphere = new THREE.Sphere());
+    bs.center.lerpVectors(A, B, 0.5); bs.radius = len / 2 + 1.5;
+    const cam = this.ctx.camera?.position, far = this.ctx.settings?.isLight ? 90 : 220;
+    this.near = !cam || cam.distanceTo(bs.center) - bs.radius < far;
+    if (!this.sink) this.planks.visible = this.near;
     const pts = [];
     for (let i = 0; i <= this.n; i++) {
       const t = i / this.n;
@@ -55,9 +60,9 @@ export class RopeBridge {
       const tilt = Math.atan2(pts[i + 1].y - pts[i].y, len / this.n);
       const q = _q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), tilt));
       _m.compose(p, q, _sc);
-      this.planks.setMatrixAt(i, _m);
+      if (this.sink) { if (this.near) this.sink.mesh.setMatrixAt(this.sink.off + i, _m); } else this.planks.setMatrixAt(i, _m);
     }
-    this.planks.instanceMatrix.needsUpdate = true;
+    if (!this.sink) this.planks.instanceMatrix.needsUpdate = true;
     // hand ropes
     const side = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(0.6);
     let k = 0;

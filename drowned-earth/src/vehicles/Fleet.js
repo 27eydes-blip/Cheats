@@ -20,6 +20,12 @@ export class Fleet {
     for (const sh of this.data.safehouses || []) if (sh.owned) this.state.owned[sh.id] = true;
     this.addSafehouses();
   }
+  // parked boats are several meshes each: past 140 m on the light presets (300 m otherwise) they're not drawn
+  update() {
+    if ((this._k = (this._k || 0) + 1) % 10) return;
+    const pp = this.ctx.camera?.position || this.ctx.player.position, far = this.ctx.settings?.isLight ? 140 : 300;
+    for (const p of this.parked) if (p?.mesh && p.mesh.parent === this.group) p.mesh.visible = p.mesh.position.distanceTo(pp) < far;
+  }
   park(type, x, z, heading, info = {}) {
     const def = this.data.types[type]; if (!def) return null;
     const mesh = buildBoat(def);

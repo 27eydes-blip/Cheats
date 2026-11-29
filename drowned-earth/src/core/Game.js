@@ -295,7 +295,7 @@ export class Game {
     ctx.hollowForce = new HollowForce(ctx);   // squads on foot, checkpoints, informants, Brann / Merrow / Dace
     if (!this.gated) ageGate(ctx.settings, ctx.params);
     ctx.ui.applyAccessibility();
-    this.systems = [ctx.survival, ctx.story, ctx.radio, ctx.fx, ctx.birds, ctx.fish, ctx.patrol, ctx.deep, ctx.highmark, ctx.save, ctx.economy, ctx.heat, ctx.abyss, ctx.journal, ctx.onboarding, ctx.injury, ctx.creatures, ctx.nightlife, ctx.hollows, ctx.club, ctx.crews, ctx.society, ctx.arms, ctx.portageLife, ctx.killers, ctx.bottles, ctx.ix, ctx.hollowForce];
+    this.systems = [ctx.survival, ctx.story, ctx.radio, ctx.fx, ctx.birds, ctx.fish, ctx.patrol, ctx.deep, ctx.highmark, ctx.save, ctx.economy, ctx.heat, ctx.abyss, ctx.journal, ctx.onboarding, ctx.injury, ctx.creatures, ctx.nightlife, ctx.hollows, ctx.club, ctx.crews, ctx.society, ctx.arms, ctx.portageLife, ctx.killers, ctx.bottles, ctx.ix, ctx.hollowForce, ctx.fleet];
     this.ambientSystems = [ctx.fx, ctx.birds, ctx.fish, ctx.highmark, ctx.abyss];
     this.wireEvents();
     await stage(0.993, 'Setting the tide');

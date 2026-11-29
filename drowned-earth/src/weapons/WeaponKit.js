@@ -202,7 +202,23 @@ export function buildWeapon(id, def, mods, styles, kind) {
     if (x === 'chipped_paint') { /* the paint role's chip mask handles it */ }
   }
   g.userData.tip = new THREE.Vector3(0, kind === 'ranged' ? 0.06 : 0, tip);
+  mergeByMaterial(g);
   g.userData.mats = [...new Set(g.children.map((m) => m.material))].filter((m) => m.userData?.u);
   return g;
+}
+// One draw call per material: bake every opaque part's transform and merge parts that share a material
+// (the Salt King alone was 27 separate meshes). Falls back to the parts as they were if a merge can't be done.
+function mergeByMaterial(g) {
+  const by = new Map();
+  for (const m of g.children) if (m.isMesh && !m.material.transparent && !Array.isArray(m.material)) { if (!by.has(m.material)) by.set(m.material, []); by.get(m.material).push(m); }
+  for (const [mat, parts] of by) {
+    if (parts.length < 2) continue;
+    try {
+      const geos = parts.map((m) => { m.updateMatrix(); let q = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); if (!q.attributes.uv) q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(q.attributes.position.count * 2), 2)); if (!q.attributes.normal) q.computeVertexNormals(); q.clearGroups(); return q.applyMatrix4(m.matrix); });
+      const merged = mergeGeometries(geos); if (!merged) continue;
+      for (const m of parts) g.remove(m);
+      const mm = new THREE.Mesh(merged, mat); mm.castShadow = true; g.add(mm);
+    } catch { /* keep the separate parts */ }
+  }
 }
 export function setWear(group, cond, salt) { for (const m of group.userData.mats || []) { m.userData.u.uWear.value = 1 - cond; m.userData.u.uSalt.value = salt; } }

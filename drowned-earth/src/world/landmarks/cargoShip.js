@@ -89,6 +89,14 @@ export function buildCargoShip(ctx, def) {
   for (let i = 0; i < 10; i++) inst.add(['crate', 'jerrycan', 'barrel', 'propane', 'trash'][i % 5], 'metal', -W + 2 + ((i * 7.3) % (2 * W - 4)), deck + (i % 5 === 2 ? 0.45 : 0.05), L - 6 - (i % 4) * 2.2, { ry: i * 1.3 });
   for (const im of inst.build(new THREE.Vector3(), { dynamic: true, shadows: ctx.settings.q.shadows })) b.object(im);
   const group = b.build('Calla Morrow');
+  // light presets: past 100 m only the three biggest built meshes (hull, superstructure, containers) are drawn; the
+  // scanned deck dressing (added later, most of the ship's triangles) and small parts are dropped. The check rides
+  // on the hull's render callback, so it costs nothing while the ship is out of view.
+  if (ctx.settings.isLight) {
+    const built = group.children.filter((o) => o.isMesh && !o.isInstancedMesh).sort((x, y) => (y.geometry.index?.count ?? y.geometry.attributes.position.count) - (x.geometry.index?.count ?? x.geometry.attributes.position.count));
+    const keep = new Set(built.slice(0, 3)), _w = new THREE.Vector3();
+    if (built[0]) built[0].onBeforeRender = (r, sc, cam) => { const on = group.getWorldPosition(_w).distanceTo(cam.position) < 100; for (const o of group.children) if (!keep.has(o)) o.visible = on; };
+  }
   const [px, pz] = def.pos;
   group.position.set(px, 0, pz);
   group.rotation.set(0, def.rot, 0.045);

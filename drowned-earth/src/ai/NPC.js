@@ -321,14 +321,14 @@ export class NPC {
   // the level for a person at distance² d2 (ranks use last frame's distances: cheap, one frame behind)
   static lodLevel(ctx, d2) {
     const R = NPC.rank, f = ctx.game.frame;
-    if (R.frame !== f) { R.frame = f; const s = R.cur.sort((a, b) => a - b); R.t2 = s.length > 2 ? s[1] : Infinity; R.t6 = s.length > 6 ? s[5] : Infinity; R.cur = []; }
+    if (R.frame !== f) { R.frame = f; const s = R.cur.sort((a, b) => a - b); R.t2 = s.length > 2 ? s[1] : Infinity; R.t1 = s.length > 1 ? s[0] : Infinity; R.t6 = s.length > 6 ? s[5] : Infinity; R.cur = []; }
     R.cur.push(d2);
     const q = ctx.settings.quality, k = q === 'high' ? 2.5 : q === 'medium' ? 1.5 : 1;
     const d = Math.sqrt(d2) / k;
     let lvl = d < 3 ? 0 : d < 8 ? 1 : d < 20 ? 2 : 3;
-    if (ctx.settings.isLight || ctx.settings.q.npcDetail === 0) lvl = Math.max(lvl, d2 <= R.t2 ? 0 : d2 <= R.t6 ? 1 : 2);
+    if (ctx.settings.isLight || ctx.settings.q.npcDetail === 0) lvl = Math.max(lvl, d2 <= (ctx.settings.quality === 'laptop' ? R.t1 : R.t2) ? 0 : d2 <= R.t6 ? 1 : 2);   // Laptop: only the nearest person at full detail
     return lvl;
   }
 }
-NPC.rank = { frame: -1, cur: [], t2: Infinity, t6: Infinity };
+NPC.rank = { frame: -1, cur: [], t1: Infinity, t2: Infinity, t6: Infinity };
 const _w = new THREE.Vector3(), _e = new THREE.Vector3();

@@ -42,7 +42,7 @@ for (const id of ids) {
     if (window.__diag) {
       const T = await import('/node_modules/three/build/three.module.js'); const fr = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(c.camera.projectionMatrix, c.camera.matrixWorldInverse));
       const by = {}; c.scene.traverseVisible((o) => { if (!(o.isMesh || o.isPoints) || !o.geometry) return; if (o.frustumCulled !== false && o.geometry.boundingSphere === null) o.geometry.computeBoundingSphere(); const sp = o.geometry.boundingSphere ? o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld) : null; if (sp && o.frustumCulled !== false && !fr.intersectsSphere(sp)) return; const tri = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); let top = o; const path = []; while (top.parent && top.parent !== c.scene) { if (top.name) path.push(top.name); top = top.parent; } const k = (top.name || top.type) + ' > ' + (path.slice(-2).join('/') || o.name || o.type); by[k] = by[k] || { tris: 0, calls: 0 }; by[k].tris += tri; by[k].calls++; });
-      return { calls: Math.round(calls / n), tris: Math.round(tris / n), top: Object.entries(by).sort((a, b) => b[1].tris - a[1].tris).slice(0, 14).map(([k, v]) => `${k}: ${Math.round(v.tris / 1000)}k tris, ${v.calls} calls`) };
+      return { calls: Math.round(calls / n), tris: Math.round(tris / n), top: Object.entries(by).sort((a, b) => b[1].calls - a[1].calls).slice(0, 18).map(([k, v]) => `${k}: ${Math.round(v.tris / 1000)}k tris, ${v.calls} calls`) };
     }
     return { calls: Math.round(calls / n), tris: Math.round(tris / n) };
   }, id);

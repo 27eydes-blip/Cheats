@@ -44,6 +44,21 @@ export function buildRaftCommunity(ctx, def) {
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(buf, 3));
     ropes = new THREE.LineSegments(rg, bridges[0].rope.material); ropes.frustumCulled = false; ctx.scene.add(ropes);
     for (const b of bridges) b.rope.visible = false;
+    // and every bridge's planks in ONE instanced mesh (was one per bridge: 38 draw calls in Rusthold)
+    const nP = bridges.reduce((s, b) => s + b.n, 0), planks = new THREE.InstancedMesh(bridges[0].planks.geometry, bridges[0].planks.material, nP);
+    planks.castShadow = true; planks.boundingSphere = new THREE.Sphere(); ctx.scene.add(planks); ropes.userData.planks = planks;
+    let off = 0; for (const b of bridges) { b.sink = { mesh: planks, off }; off += b.n; b.planks.visible = false; b.planks.count = 0; }
+    const _bb = new THREE.Box3(), _z = new THREE.Matrix4().makeScale(0, 0, 0);
+    ropes.userData.syncPlanks = () => {
+      _bb.makeEmpty(); let any = false;
+      for (const b of bridges) {
+        const on = b.group.visible && b.near;
+        if (on) { any = true; _bb.expandByPoint(b.planks.boundingSphere.center); }
+        if (on !== b.sinkOn) { b.sinkOn = on; if (!on) for (let i = 0; i < b.n; i++) planks.setMatrixAt(b.sink.off + i, _z); }
+      }
+      planks.visible = any; ropes.visible = any;
+      if (any) { _bb.getBoundingSphere(planks.boundingSphere); planks.boundingSphere.radius += 12; planks.instanceMatrix.needsUpdate = true; }
+    };
     ropes.userData.sync = () => { let o = 0; for (const b of bridges) { if (b.group.visible) buf.set(b.ropePos, o); else buf.fill(0, o, o + b.ropePos.length); o += b.ropePos.length; } rg.attributes.position.needsUpdate = true; };
   }
   const interactables = [];
@@ -167,13 +182,22 @@ export function buildRaftCommunity(ctx, def) {
   const loose = rafts.get('sleep1') ? setupBreakaway(ctx, rafts.get('sleep1'), bridges, interactables, def) : null;
 
   let t = ctx.state.playTime || 0;
-  let lightTimer = 0;
+  let lightTimer = 0, lightTimer2 = 0;
   const playerLocal = new THREE.Vector3();
   const updaters = [(dt) => {
     t += dt;
     for (const r of rafts.values()) { if (r.loose) loose.update(dt); else r.update(dt, t, cdef.drift); }
     for (const b of bridges) { const cut = loose && b.ends.includes('sleep1') && rafts.get('sleep1').loose; b.group.visible = !cut; b.body.disabled = cut; if (!cut) b.update(dt); }
-    ropes?.userData.sync();
+    ropes?.userData.sync(); ropes?.userData.syncPlanks();
+    // light presets: a raft past 200 m keeps only its three biggest merged meshes (deck, hull, main walls) — the
+    // small-material dressing pieces cost a draw call each and can't be made out through the fog at that range
+    if (ctx.settings.isLight && (lightTimer2 = (lightTimer2 + 1) % 12) === 0) for (const r of rafts.values()) {
+      const m = r.mesh; if (!m) continue;
+      const far = r.root.position.distanceToSquared(ctx.camera.position) > 200 * 200;
+      if (m.userData.farLod === far) continue; m.userData.farLod = far;
+      if (!m.userData.keep) { const ms = m.children.filter((o) => o.isMesh && !o.isInstancedMesh); ms.sort((a, b) => (b.geometry.index?.count ?? b.geometry.attributes.position.count) - (a.geometry.index?.count ?? a.geometry.attributes.position.count)); m.userData.keep = new Set(ms.slice(0, 3)); }
+      for (const o of m.children) if (!m.userData.keep.has(o)) o.visible = !far;
+    }
     const night = ctx.time.out.night;
     const pp = ctx.player.position;
     for (const npc of npcs) {
@@ -215,7 +239,7 @@ export function buildRaftCommunity(ctx, def) {
     group, interactables, updaters, audio,
     bodies: [...[...rafts.values()].map((r) => r.body), ...bridges.map((b) => b.body)],
     dispose: () => {
-      for (const b of bridges) { b.group.removeFromParent(); b.carrier.removeFromParent(); }
+      for (const b of bridges) { b.group.removeFromParent(); b.carrier.removeFromParent(); } ropes?.userData.planks?.removeFromParent();
       for (const s of smokes) ctx.fx.removeSmoke(s);
       fest?.dispose();
       offRation();

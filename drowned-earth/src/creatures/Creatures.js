@@ -113,11 +113,11 @@ export class Creatures {
       for (const c of drawn) if (c.pos.distanceToSquared(pp) > 35 * 35) c.body.group.visible = false;
     }
     // anything else hung under the creatures group (encounter set pieces, packs, the Choir's figures) is only drawn
-    // within 150 m (120 on the light presets): a 66-mesh group was being drawn from 400 m away in a view of Portage
+    // within 150 m (60 on the light presets): a 66-mesh group was being drawn from 400 m away in a view of Portage
     this.farT = (this.farT || 0) - dt;
     if (this.farT <= 0) {
       this.farT = 0.5;
-      const managed = this.managedSet ||= new Set(this.list.map((c) => c.body?.group).filter(Boolean)), lim = (ctx.settings.isLight ? 120 : 150) ** 2;
+      const managed = this.managedSet ||= new Set(this.list.map((c) => c.body?.group).filter(Boolean)), lim = (ctx.settings.isLight ? 60 : 150) ** 2;
       for (const o of this.group.children) { if (managed.has(o) || o === this.dbg) continue; const near = o.getWorldPosition(_far).distanceToSquared(pp) < lim; if (o.userData.farHidden && near) { o.visible = true; o.userData.farHidden = false; } else if (!near && o.visible) { o.visible = false; o.userData.farHidden = true; } }
     }
     this.updateStruggle(dt);

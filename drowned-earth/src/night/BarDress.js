@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { LAYER_FX } from '../render/Pipeline.js';
 
@@ -9,15 +10,18 @@ const _v = new THREE.Vector3();
 let bottleGeo, glassGeo, mugGeo, bulbGeo, bottleLiqGeo, labelGeo;
 
 function lathe(points, seg = 10) { return new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), seg); }
-function geos() {
+function geos(light) {
   if (bottleGeo) return;
+  // light presets: fewer sides (7 not 10) on the lathed glassware; a bar holds a couple of hundred of them
+  const S = light ? 7 : 10;
   // a wine/spirit bottle: punt, body, shoulder, neck, lip
-  bottleGeo = lathe([[0.001, 0.01], [0.034, 0.0], [0.036, 0.02], [0.036, 0.19], [0.03, 0.225], [0.013, 0.25], [0.012, 0.31], [0.015, 0.315], [0.012, 0.32], [0.001, 0.32]], 10);
-  glassGeo = lathe([[0.001, 0], [0.032, 0], [0.034, 0.005], [0.038, 0.1], [0.035, 0.1], [0.03, 0.008], [0.001, 0.008]], 10);
-  mugGeo = lathe([[0.001, 0], [0.042, 0], [0.045, 0.13], [0.041, 0.13], [0.038, 0.01], [0.001, 0.01]], 10);
+  bottleGeo = light ? lathe([[0.001, 0], [0.036, 0], [0.036, 0.19], [0.03, 0.225], [0.013, 0.25], [0.012, 0.32], [0.001, 0.32]], S)   // light: no punt or lip ring
+    : lathe([[0.001, 0.01], [0.034, 0.0], [0.036, 0.02], [0.036, 0.19], [0.03, 0.225], [0.013, 0.25], [0.012, 0.31], [0.015, 0.315], [0.012, 0.32], [0.001, 0.32]], S);
+  glassGeo = lathe([[0.001, 0], [0.032, 0], [0.034, 0.005], [0.038, 0.1], [0.035, 0.1], [0.03, 0.008], [0.001, 0.008]], S);
+  mugGeo = lathe([[0.001, 0], [0.042, 0], [0.045, 0.13], [0.041, 0.13], [0.038, 0.01], [0.001, 0.01]], S);
   bulbGeo = new THREE.SphereGeometry(0.03, 8, 6);
-  bottleLiqGeo = lathe([[0.001, 0.012], [0.032, 0.012], [0.032, 0.19], [0.001, 0.19]], 8);
-  labelGeo = new THREE.CylinderGeometry(0.0372, 0.0372, 0.075, 10, 1, true).translate(0, 0.115, 0);
+  bottleLiqGeo = lathe([[0.001, 0.012], [0.032, 0.012], [0.032, 0.19], [0.001, 0.19]], light ? 6 : 8);
+  labelGeo = new THREE.CylinderGeometry(0.0372, 0.0372, 0.075, S, 1, true).translate(0, 0.115, 0);
 }
 // a paper label: a band, a title scrawl, a couple of lines (shared; colour comes per instance)
 let labelTex;
@@ -78,7 +82,7 @@ function menuTexture(bar, drinks) {
 }
 
 export function dressBar(ctx, raft, anchors, bars) {
-  geos();
+  geos(ctx.settings.isLight);
   const out = { anchors, groups: [], raft, emitters: [], signs: [], bulbs: [], hazes: [], lights: [], world: (a) => _v.set(a.x, a.y + 1.5, a.z).applyMatrix4(raft.root.matrixWorld).clone() };
   const glassM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.82, depthWrite: false });
   const mugM = new THREE.MeshStandardMaterial({ color: 0x8a7a66, roughness: 0.5, metalness: 0.3 });
@@ -282,17 +286,21 @@ function styleDressing(ctx, g, a, out) {
     potGeo ||= new THREE.LatheGeometry([[0.001, 0], [0.12, 0], [0.18, 0.2], [0.19, 0.22], [0.001, 0.22]].map(([r, y]) => new THREE.Vector2(r, y)), 12);
     const potM = new THREE.MeshStandardMaterial({ color: 0x8a5a3a, roughness: 0.85 });
     const leafM = new THREE.MeshStandardMaterial({ color: 0x3f6a2a, roughness: 0.7, side: THREE.DoubleSide });
+    // five pots, their hanging cords and 35 trailing leaves: three draw calls (merged), not 75
+    const potGs = [], leafGs = [], cordPts = [];
     for (let i = 0; i < 5; i++) {
       const px = a.x - a.W / 2 + 1.2 + i * (a.W - 2.4) / 4, py = a.y + a.H - 0.75, pz = a.z + (i % 2 ? 0.8 : -0.6);
-      const pot = new THREE.Mesh(potGeo, potM); pot.position.set(px, py, pz); g.add(pot);
-      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(px, py + 0.22, pz), new THREE.Vector3(px, a.y + a.H, pz)]), new THREE.LineBasicMaterial({ color: 0x3a3026 })));
+      potGs.push(potGeo.clone().translate(px, py, pz));
+      cordPts.push(new THREE.Vector3(px, py + 0.22, pz), new THREE.Vector3(px, a.y + a.H, pz));
       // trailing leaves: a few curved strips hanging over the rim
       for (let k = 0; k < 7; k++) {
         const L = 0.3 + Math.random() * 0.5, strip = new THREE.PlaneGeometry(0.05, L, 1, 6); strip.translate(0, -L / 2, 0);
         const P = strip.attributes.position; for (let j = 0; j < P.count; j++) P.setZ(j, Math.pow(-P.getY(j) / L, 2) * 0.12);
-        const leaf = new THREE.Mesh(strip, leafM); const ang = (k / 7) * 6.28; leaf.position.set(px + Math.cos(ang) * 0.17, py + 0.2, pz + Math.sin(ang) * 0.17); leaf.rotation.y = -ang + Math.PI / 2; g.add(leaf);
+        const ang = (k / 7) * 6.28; strip.rotateY(-ang + Math.PI / 2); strip.translate(px + Math.cos(ang) * 0.17, py + 0.2, pz + Math.sin(ang) * 0.17); leafGs.push(strip);
       }
     }
+    g.add(new THREE.Mesh(mergeGeometries(potGs), potM), new THREE.Mesh(mergeGeometries(leafGs), leafM));
+    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(cordPts), new THREE.LineBasicMaterial({ color: 0x3a3026 })));
   }
   if (a.style === 'candle') {
     // candles on every table and along the counter, each with a flame
