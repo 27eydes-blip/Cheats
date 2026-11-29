@@ -15,6 +15,7 @@ const results = await page.evaluate(async () => {
   const g = window.__game, c = g.ctx, A = c.arms, V = c.player.position.constructor;
   const tick = async (n) => { for (let i = 0; i < n; i++) { g.step(1); if (i % 30 === 0) await new Promise((r) => setTimeout(r, 0)); } };
   const out = {};
+  c.settings.unlimitedAmmo = false; A.starterSync(); A.holster();   // these checks start from an empty arsenal (the starter gun has its own test)
   const home = async (cr) => { for (let i = 0; i < 200 && cr.place.roof && !cr.homed; i++) { c.player.teleport(cr.home.clone().add(new V(20, 30, 0))); g.step(2); await new Promise((r) => setTimeout(r, 0)); } };
   // 1. damage + wounded reaction
   { const cr = c.creatures.byId('sw_court'); await home(cr); c.player.mode = 'foot'; c.player.teleport(cr.home.clone().add(new V(3, 0.1, 0))); await tick(5);
