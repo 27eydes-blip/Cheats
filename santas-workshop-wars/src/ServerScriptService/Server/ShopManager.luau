@@ -25,7 +25,16 @@ local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
 local ShopManager = {}
 
 local S
-local limiter = RateLimiter.new(6, 2)
+-- One bucket PER remote: a shared bucket let outfit clicks / settings toggles
+-- silently eat the Daily Gift claim (and vice versa).
+local function limiterFor(name: string)
+	local limits = Config.RateLimits[name] or { 6, 2 }
+	return RateLimiter.new(limits[1], limits[2])
+end
+local dailyLimiter = limiterFor("ClaimDaily")
+local equipLimiter = limiterFor("EquipCosmetic")
+local settingsLimiter = limiterFor("SaveSettings")
+local tutorialLimiter = limiterFor("TutorialDone")
 local dataLimiter = RateLimiter.new(Config.RateLimits.GetShopData[1], Config.RateLimits.GetShopData[2])
 local announced: { [Player]: { [string]: boolean } } = {}
 
@@ -102,7 +111,7 @@ local function dailyInfo(data)
 end
 
 local function onClaimDaily(player: Player)
-	if not limiter:Allow(player) then
+	if not dailyLimiter:Allow(player) then
 		return
 	end
 	local data = S.DataManager:Get(player)
@@ -162,7 +171,7 @@ end
 -- Cosmetics
 --------------------------------------------------------------------------
 local function onEquip(player: Player, slot: any, cosmeticId: any)
-	if not limiter:Allow(player) then
+	if not equipLimiter:Allow(player) then
 		return
 	end
 	if type(slot) ~= "string" or type(cosmeticId) ~= "string" then
@@ -198,7 +207,7 @@ end
 local GRAPHICS = { Auto = true, Low = true, Medium = true, High = true }
 
 local function onSaveSettings(player: Player, settings: any)
-	if not limiter:Allow(player) or type(settings) ~= "table" then
+	if not settingsLimiter:Allow(player) or type(settings) ~= "table" then
 		return
 	end
 	local data = S.DataManager:Get(player)
@@ -261,11 +270,11 @@ local function getShopData(player: Player)
 		Snowflakes = math.floor(data.Snowflakes or 0),
 		Rebirths = data.Rebirths or 0,
 		Settings = data.Settings,
-		Monetization = S.MonetizationManager:GetShopInfo(player),
+		Monetization = S.MonetizationManager and S.MonetizationManager:GetShopInfo(player) or nil,
 		Event = {
 			Name = Config.Event.Name,
-			Active = S.EventManager:IsActive(),
-			SecondsLeft = S.EventManager:SecondsLeft(),
+			Active = S.EventManager ~= nil and S.EventManager:IsActive(),
+			SecondsLeft = (S.EventManager and S.EventManager:SecondsLeft()) or 0,
 			StartsIn = math.max(0, Config.Event.Start - os.time()),
 		},
 	}
@@ -283,7 +292,7 @@ function ShopManager:Start()
 	RemoteGuard.On("EquipCosmetic", onEquip)
 	RemoteGuard.On("SaveSettings", onSaveSettings)
 	RemoteGuard.On("TutorialDone", function(player)
-		if not limiter:Allow(player) then
+		if not tutorialLimiter:Allow(player) then
 			return
 		end
 		local data = S.DataManager:Get(player)

@@ -23,8 +23,20 @@ local Config = require(Shared:WaitForChild("Config"))
 Remotes.Setup()
 
 local ServerFolder = script.Parent:WaitForChild("Server")
+-- A missing module (e.g. forgotten when copying scripts by hand) must not hang
+-- the whole server on an infinite WaitForChild: warn and skip it instead.
 local function load(name: string)
-	return require(ServerFolder:WaitForChild(name))
+	local module = ServerFolder:WaitForChild(name, 10)
+	if not module then
+		warn("[Main] ServerScriptService.Server." .. name .. " is missing! That system is turned off. See README.")
+		return nil
+	end
+	local ok, result = pcall(require, module)
+	if not ok then
+		warn("[Main] Could not load " .. name .. ": " .. tostring(result))
+		return nil
+	end
+	return result
 end
 
 local S = {}
@@ -94,7 +106,7 @@ local INIT_ORDER = {
 
 for _, name in ipairs(INIT_ORDER) do
 	local module = S[name]
-	if module.Init then
+	if module and module.Init then
 		local ok, err = pcall(module.Init, module, S)
 		if not ok then
 			warn("[Main] " .. name .. ".Init failed: " .. tostring(err))
@@ -104,7 +116,7 @@ end
 
 for _, name in ipairs(INIT_ORDER) do
 	local module = S[name]
-	if module.Start then
+	if module and module.Start then
 		local ok, err = pcall(module.Start, module)
 		if not ok then
 			warn("[Main] " .. name .. ".Start failed: " .. tostring(err))
@@ -138,7 +150,7 @@ local LEAVE_ORDER = {
 local function onPlayerAdded(player: Player)
 	for _, name in ipairs(JOIN_ORDER) do
 		local module = S[name]
-		if module.PlayerAdded then
+		if module and module.PlayerAdded then
 			local ok, err = pcall(module.PlayerAdded, module, player)
 			if not ok then
 				warn("[Main] " .. name .. ".PlayerAdded failed: " .. tostring(err))
@@ -150,7 +162,7 @@ end
 local function onPlayerRemoving(player: Player)
 	for _, name in ipairs(LEAVE_ORDER) do
 		local module = S[name]
-		if module.PlayerRemoving then
+		if module and module.PlayerRemoving then
 			local ok, err = pcall(module.PlayerRemoving, module, player)
 			if not ok then
 				warn("[Main] " .. name .. ".PlayerRemoving failed: " .. tostring(err))

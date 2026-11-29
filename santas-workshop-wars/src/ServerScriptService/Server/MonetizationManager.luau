@@ -35,6 +35,7 @@ local M = Config.Monetization
 local passLimiter = RateLimiter.new(Config.RateLimits.BuyPass[1], Config.RateLimits.BuyPass[2])
 local packLimiter = RateLimiter.new(Config.RateLimits.BuyCashPack[1], Config.RateLimits.BuyCashPack[2])
 local cosmeticLimiter = RateLimiter.new(Config.RateLimits.BuyCosmetic[1], Config.RateLimits.BuyCosmetic[2])
+local processing: { [string]: boolean } = {} -- receipt PurchaseIds being granted right now
 
 -- Cosmetic ids unlocked by a pass key (e.g. StarHat -> "StarHat").
 local function cosmeticsForPass(passKey: string)
@@ -86,10 +87,14 @@ end
 -- Gift Bank drip: how much bought cash enters this round (and removes it).
 function MonetizationManager:TakeBankForRound(player: Player): number
 	local data = S.DataManager:Get(player)
-	if not data or (data.GiftBank or 0) <= 0 then
+	local bank = data and data.GiftBank
+	if type(bank) ~= "number" or bank ~= bank or bank <= 0 then
 		return 0
 	end
-	local amount = math.min(data.GiftBank, M.MaxBankPerRound)
+	local amount = math.floor(math.min(bank, M.MaxBankPerRound))
+	if amount <= 0 then
+		return 0
+	end
 	data.GiftBank -= amount
 	S.DataManager:Sync(player)
 	return amount
@@ -180,12 +185,14 @@ end
 --------------------------------------------------------------------------
 -- Developer Product receipts: record + SAVE first, then grant.
 --------------------------------------------------------------------------
-local function processReceipt(receipt)
+local function grantReceipt(receipt)
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
 	if not player then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	local data = S.DataManager:Get(player)
+	-- Bought right after joining: give the save a moment to load (bounded),
+	-- otherwise the purchase would wait until the player's NEXT session.
+	local data = S.DataManager:WaitForProfile(player, 10)
 	if not data then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
@@ -224,6 +231,24 @@ local function processReceipt(receipt)
 		"CashCollect"
 	)
 	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+local function processReceipt(receipt)
+	-- Roblox can call again for the same receipt while the first call is still
+	-- saving. Without this, the 2nd call sees the PurchaseId in data.Receipts and
+	-- says "granted" even if the 1st call's save then fails and rolls it back.
+	local id = tostring(receipt.PurchaseId)
+	if processing[id] then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	processing[id] = true
+	local ok, decision = pcall(grantReceipt, receipt)
+	processing[id] = nil
+	if not ok then
+		warn("[MonetizationManager] ProcessReceipt error: " .. tostring(decision))
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	return decision
 end
 
 --------------------------------------------------------------------------

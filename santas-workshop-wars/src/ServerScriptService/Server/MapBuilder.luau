@@ -36,6 +36,10 @@ MapBuilder.Map = nil :: Folder?
 
 local MAP = Config.Map
 local GROUND_Y = MAP.GroundY
+local UP = Vector3.new(0, GROUND_Y, 0) -- lifts center-relative decor onto the ground
+-- Every part of the map must use the same (clamped) plot count, or lamp
+-- posts and the global board land on the unit paths.
+local PLOT_COUNT = math.clamp(MAP.PlotCount, 4, 8)
 
 --------------------------------------------------------------------------
 -- Palette
@@ -205,7 +209,18 @@ local function getOverride(path: { string }): Model?
 	return nil
 end
 
+-- Hand-built models are scenery: anchor them so they don't fall over or get
+-- shoved around by players and units.
+local function anchorAll(m: Instance)
+	for _, d in ipairs(m:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+		end
+	end
+end
+
 local function placeOverride(override: Model, parent: Instance, cf: CFrame, name: string?)
+	anchorAll(override)
 	override:PivotTo(cf)
 	if name then
 		override.Name = name
@@ -699,7 +714,7 @@ local function buildPlaza(map: Folder)
 	end
 
 	-- Lamp posts between the paths.
-	local plotCount = MAP.PlotCount
+	local plotCount = PLOT_COUNT
 	local posts = model(map, "PlazaLamps")
 	for i = 1, plotCount do
 		local angle = ((i - 0.5) / plotCount) * math.pi * 2
@@ -722,11 +737,11 @@ local function buildPlaza(map: Folder)
 
 	-- Global leaderboard board (SocialManager fills "List").
 	do
-		local angle = ((MAP.PlotCount - 1.5) / MAP.PlotCount) * math.pi * 2
+		local angle = ((PLOT_COUNT - 1.5) / PLOT_COUNT) * math.pi * 2
 		local dir = Vector3.new(math.cos(angle), 0, math.sin(angle))
-		local base = dir * (R + 40) -- between the plaza statues (64) and the gingerbread houses (112)
+		local base = dir * (R + 40) + UP -- between the plaza statues (64) and the gingerbread houses (112)
 		local boardModel = model(map, "GlobalBoard")
-		local face = CFrame.lookAt(base + Vector3.new(0, 9, 0), Vector3.new(0, 9, 0))
+		local face = CFrame.lookAt(base + Vector3.new(0, 9, 0), UP + Vector3.new(0, 9, 0))
 		for _, side in ipairs({ -1, 1 }) do
 			cyl(boardModel, 9, 0.8, CFrame.new((face * CFrame.new(side * 7.5, -4.5, 0)).Position), C.Red, Enum.Material.SmoothPlastic, SOLID)
 		end
@@ -1182,6 +1197,7 @@ local function buildItems(plot: Model, plotCF: CFrame, L)
 		if override then
 			m = override
 			m.Name = item.Id
+			anchorAll(m)
 			-- Pivot hand-built machines onto the generated slot position.
 			local slots = {
 				Conveyor = L(-10, 0, 14),
@@ -1335,16 +1351,16 @@ local function buildDecor(map: Folder)
 		local facing = CFrame.lookAt(Vector3.zero, -dir) -- faces the center
 
 		-- Giant tree between plots, with presents and a snowman.
-		christmasTree(decor, dir * 238, 44, { Name = "GiantTree" })
-		presentPile(decor, dir * 222 + side * 12, 6)
-		snowman(decor, CFrame.new(dir * 220 - side * 12) * facing.Rotation, 1)
+		christmasTree(decor, dir * 238 + UP, 44, { Name = "GiantTree" })
+		presentPile(decor, dir * 222 + side * 12 + UP, 6)
+		snowman(decor, CFrame.new(dir * 220 - side * 12 + UP) * facing.Rotation, 1)
 
 		-- Gingerbread house near the plaza, facing it.
-		gingerbreadHouse(decor, CFrame.new(dir * 112) * facing.Rotation, 1)
-		candyCane(decor, dir * 104 + side * 9, 8, -dir)
-		candyCane(decor, dir * 104 - side * 9, 8, -dir)
+		gingerbreadHouse(decor, CFrame.new(dir * 112 + UP) * facing.Rotation, 1)
+		candyCane(decor, dir * 104 + side * 9 + UP, 8, -dir)
+		candyCane(decor, dir * 104 - side * 9 + UP, 8, -dir)
 
-		-- Frozen pond with a snowy rim.
+		-- Frozen pond with a snowy rim (pondCenter is at height 0; the Y is added below).
 		local pondCenter = dir * 168
 		local pond = cyl(decor, 0.3, 24, CFrame.new(pondCenter + Vector3.new(0, GROUND_Y + 0.02, 0)), C.Ice, Enum.Material.Ice, SOLID)
 		pond.Name = "FrozenPond"
@@ -1355,7 +1371,7 @@ local function buildDecor(map: Folder)
 		end
 
 		-- Alternate reindeer statues and snowmen around the plaza.
-		local nearPlaza = dir * 64
+		local nearPlaza = dir * 64 + UP
 		if i % 2 == 0 then
 			reindeer(decor, CFrame.new(nearPlaza + side * 3) * facing.Rotation, 1.2)
 			reindeer(decor, CFrame.new(nearPlaza - side * 3) * facing.Rotation, 1.2, Color3.fromRGB(170, 120, 80))
@@ -1434,7 +1450,8 @@ function MapBuilder:Build(): Folder
 	local map = Instance.new("Folder")
 	map.Name = "Map"
 
-	local count = math.clamp(MAP.PlotCount, 4, 8)
+	local count = PLOT_COUNT
+	table.clear(plotFrames)
 	for i = 1, count do
 		plotFrames[i] = plotCFrame(i, count)
 	end

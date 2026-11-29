@@ -24,6 +24,7 @@ local PlotManager = {}
 local S
 local plots = {} -- array of plot data tables (see buildPlotData)
 local byPlayer: { [Player]: any } = {}
+local spawnConnections: { [Player]: RBXScriptConnection } = {}
 
 PlotManager.Plots = plots
 
@@ -236,7 +237,11 @@ end
 --------------------------------------------------------------------------
 function PlotManager:Init(services)
 	S = services
-	local map = S.MapBuilder.Map
+	local map = S.MapBuilder and S.MapBuilder.Map
+	if not map then
+		warn("[PlotManager] Workspace.Map was not built. No tycoons will work. See README.")
+		return
+	end
 	local folder = map:FindFirstChild("Plots") or map:WaitForChild("Plots", 10)
 	if not folder then
 		warn("[PlotManager] Map has no 'Plots' folder. No tycoons will work. See README.")
@@ -248,9 +253,11 @@ function PlotManager:Init(services)
 		local ib = b:GetAttribute("Index") or tonumber(string.match(b.Name, "%d+")) or 0
 		return ia < ib
 	end)
-	for i, plotModel in ipairs(models) do
+	for _, plotModel in ipairs(models) do
 		if plotModel:IsA("Model") then
-			table.insert(plots, buildPlotData(plotModel, i))
+			-- #plots + 1 (not the loop index): a stray non-Model child must not
+			-- leave a gap, or plots[plot.Index] / "Plot<Index>" storage would mismatch.
+			table.insert(plots, buildPlotData(plotModel, #plots + 1))
 		end
 	end
 	print("[PlotManager] " .. #plots .. " plots ready.")
@@ -269,7 +276,7 @@ function PlotManager:PlayerAdded(player: Player)
 
 	-- First spawn: lobby (the glowing path leads you home).
 	-- Later spawns during a round: straight to your plot.
-	player.CharacterAdded:Connect(function(character)
+	local function onCharacter(character: Model)
 		local first = not player:GetAttribute("HasSpawned")
 		player:SetAttribute("HasSpawned", true)
 		if first and not S.RoundManager:IsPlaying() then
@@ -280,10 +287,23 @@ function PlotManager:PlayerAdded(player: Player)
 			task.wait(0.1)
 			self:TeleportToPlot(player)
 		end
-	end)
+	end
+	if spawnConnections[player] then
+		spawnConnections[player]:Disconnect()
+	end
+	spawnConnections[player] = player.CharacterAdded:Connect(onCharacter)
+	-- The character may already exist (player joined before Main connected).
+	if player.Character then
+		task.spawn(onCharacter, player.Character)
+	end
 end
 
 function PlotManager:PlayerRemoving(player: Player)
+	local connection = spawnConnections[player]
+	if connection then
+		connection:Disconnect()
+		spawnConnections[player] = nil
+	end
 	self:ReleasePlot(player)
 end
 
