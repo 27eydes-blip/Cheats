@@ -12,6 +12,20 @@ local Config = require(script.Parent:WaitForChild("Config"))
 
 local GameMath = {}
 
+-- True for a real, finite number (rejects NaN, inf and non-numbers).
+local function isFinite(n: any): boolean
+	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
+end
+GameMath.IsFinite = isFinite
+
+-- Bad / negative level inputs count as level 0.
+local function level0(n: any): number
+	if not isFinite(n) or n < 0 then
+		return 0
+	end
+	return n
+end
+
 --------------------------------------------------------------------------
 -- Tycoon economy
 --------------------------------------------------------------------------
@@ -19,13 +33,13 @@ local GameMath = {}
 -- Seconds between production ticks for a Speed upgrade level.
 function GameMath.TickInterval(speedLevel: number): number
 	local speed = Config.GetUpgrade("Speed")
-	local multiplier = math.max(Config.Tycoon.MinTickMultiplier, 1 - speedLevel * speed.PerLevel)
+	local multiplier = math.clamp(1 - level0(speedLevel) * speed.PerLevel, Config.Tycoon.MinTickMultiplier, 1)
 	return Config.Tycoon.TickSeconds * multiplier
 end
 
 -- Permanent income multiplier from rebirths.
 function GameMath.RebirthMultiplier(rebirths: number): number
-	local r = math.clamp(math.floor(rebirths or 0), 0, Config.Rebirth.MaxRebirths)
+	local r = math.clamp(math.floor(level0(rebirths)), 0, Config.Rebirth.MaxRebirths)
 	return 1 + r * Config.Rebirth.MultiplierPerRebirth
 end
 
@@ -40,7 +54,7 @@ function GameMath.IncomePerTick(owned: { [string]: boolean }, valueLevel: number
 		end
 	end
 	local value = Config.GetUpgrade("Value")
-	income *= 1 + (valueLevel or 0) * value.PerLevel
+	income *= 1 + level0(valueLevel) * value.PerLevel
 	income *= GameMath.RebirthMultiplier(rebirths)
 	if doubleCash then
 		income *= Config.Monetization.DoubleCashMultiplier
@@ -49,12 +63,12 @@ function GameMath.IncomePerTick(owned: { [string]: boolean }, valueLevel: number
 end
 
 function GameMath.UpgradeCost(upgrade, level: number): number
-	return math.floor(upgrade.BaseCost * upgrade.CostGrowth ^ level)
+	return math.floor(upgrade.BaseCost * upgrade.CostGrowth ^ level0(level))
 end
 
 function GameMath.UnitCap(capacityLevel: number): number
 	local capacity = Config.GetUpgrade("Capacity")
-	return Config.Units.BaseCap + (capacityLevel or 0) * capacity.PerLevel
+	return Config.Units.BaseCap + level0(capacityLevel) * capacity.PerLevel
 end
 
 -- True when every required item is owned.
@@ -69,8 +83,11 @@ end
 
 -- Safe spend: returns (ok, newCash). Never goes negative, rejects bad input.
 function GameMath.Spend(cash: number, cost: number): (boolean, number)
-	if type(cost) ~= "number" or cost ~= cost or cost < 0 or cost == math.huge then
+	if not isFinite(cost) or cost < 0 then
 		return false, cash
+	end
+	if not isFinite(cash) or cash < 0 then
+		return false, cash -- NaN < cost is false, so NaN cash would "afford" anything
 	end
 	cost = math.floor(cost)
 	if cash < cost then
@@ -83,7 +100,7 @@ end
 -- Rebirth
 --------------------------------------------------------------------------
 function GameMath.RebirthCost(rebirths: number): number
-	return math.floor(Config.Rebirth.BaseCost * (1 + rebirths * Config.Rebirth.CostGrowthPerRebirth))
+	return math.floor(Config.Rebirth.BaseCost * (1 + level0(rebirths) * Config.Rebirth.CostGrowthPerRebirth))
 end
 
 --------------------------------------------------------------------------
@@ -157,8 +174,14 @@ end
 
 -- Adds xp; returns newLevel, newXp, levelsGained.
 function GameMath.AddXP(level: number, xp: number, amount: number): (number, number, number)
-	if amount <= 0 then
-		return level, xp, 0
+	if not isFinite(amount) or amount <= 0 then
+		return level, xp, 0 -- NaN / inf XP would corrupt the save forever
+	end
+	if not isFinite(level) or level < 1 then
+		level = 1
+	end
+	if not isFinite(xp) or xp < 0 then
+		xp = 0
 	end
 	xp += math.floor(amount)
 	local gained = 0

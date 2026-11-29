@@ -441,7 +441,11 @@ function UnitManager:Start()
 		while true do
 			task.wait(0.25)
 			if S.RoundManager:IsPlaying() and not self.Paused then
-				spawnStep(os.clock())
+				-- pcall: one bad spawn (model build, sound, profile) must never kill the spawner for the whole server.
+				local ok, err = pcall(spawnStep, os.clock())
+				if not ok then
+					warn("[UnitManager] Spawner: " .. tostring(err))
+				end
 			end
 		end
 	end)

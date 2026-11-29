@@ -18,8 +18,11 @@ local Config = {}
 
 Config.GameName = "Santa's Workshop Wars"
 
--- Prints extra information to the output window when true.
+-- Turns on fast testing: a short intermission (DebugIntermission) and free
+-- Candy Cash at the start of every round (DebugCash). Keep false when publishing!
 Config.Debug = false
+Config.DebugIntermission = 5 -- seconds of intermission while Debug is on
+Config.DebugCash = 100000 -- extra Candy Cash each round while Debug is on
 
 -- Run ServerScriptService > Tests > TestHarness automatically in Studio.
 Config.RunTestsInStudio = true

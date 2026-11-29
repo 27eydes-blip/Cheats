@@ -841,6 +841,7 @@ end
 --------------------------------------------------------------------------
 local function buildDaily(frame: ScrollingFrame, ui)
 	local alive = true
+	local pulse: Tween? = nil -- today's tile bounces forever: cancelled on close so the tween isn't leaked
 	local loading = bodyLabel(frame, "❄ Checking under the tree… ❄", { Size = UDim2.new(1, 0, 0, 40), LayoutOrder = 0 })
 
 	task.spawn(function()
@@ -872,7 +873,8 @@ local function buildDaily(frame: ScrollingFrame, ui)
 				stroke.Color = Colors.Snow
 				stroke.Thickness = 4
 				local scale = Theme.Make("UIScale", { Parent = tile })
-				TweenService:Create(scale, TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.06 }):Play()
+				pulse = TweenService:Create(scale, TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.06 })
+				pulse:Play()
 			end
 			Theme.Label(tile, "Day " .. day, {
 				Size = UDim2.new(1, -8, 0, 24),
@@ -948,6 +950,10 @@ local function buildDaily(frame: ScrollingFrame, ui)
 
 	return function()
 		alive = false
+		if pulse then
+			pulse:Cancel()
+			pulse = nil
+		end
 	end
 end
 

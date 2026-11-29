@@ -66,6 +66,12 @@ local store: DataStore? = nil
 local profiles: { [Player]: any } = {}
 local canSave: { [Player]: boolean } = {}
 local loadedEvent = Instance.new("BindableEvent")
+local activeSaves = 0 -- saves still running (BindToClose waits for them)
+
+-- True for a real, finite number (rejects NaN, inf and non-numbers).
+local function isFinite(n: any): boolean
+	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
+end
 
 -- Fires (player, data) once a player's data is ready.
 DataManager.ProfileLoaded = loadedEvent.Event
@@ -113,6 +119,9 @@ local function createLeaderstats(player: Player)
 end
 
 function DataManager:SetStat(player: Player, name: string, value: number)
+	if not isFinite(value) then
+		return -- IntValue can't hold NaN / inf
+	end
 	local stats = player:FindFirstChild("leaderstats")
 	local stat = stats and stats:FindFirstChild(name)
 	if stat then
@@ -131,9 +140,11 @@ end
 -- than AutosaveSeconds, because every autosave refreshes the lock.
 local LOCK_TIMEOUT = 150
 
+-- Returns data, ownsLock (true when this server stamped the session lock).
 local function load(player: Player)
 	local data = nil
 	local ok = false
+	local ownsLock = false
 	if store then
 		for attempt = 1, 6 do
 			local lockedElsewhere = false
@@ -154,6 +165,9 @@ local function load(player: Player)
 					return old
 				end)
 			end, 3)
+			if ok and not lockedElsewhere then
+				ownsLock = true
+			end
 			if not ok or not lockedElsewhere or not player.Parent then
 				break
 			end
@@ -173,19 +187,42 @@ local function load(player: Player)
 		data = Util.DeepCopy(DEFAULT_DATA)
 	end
 	Util.Reconcile(data, DEFAULT_DATA)
-	return data
+	return data, ownsLock
 end
 
--- releaseLock = true on the final save when the player leaves.
-function DataManager:Save(player: Player, releaseLock: boolean?): boolean
-	local data = profiles[player]
-	if not data or not store or not canSave[player] then
+-- Clears this server's session lock without touching the saved data
+-- (used when a player left while their data was still loading).
+local function releaseLockOnly(player: Player)
+	if not store then
+		return
+	end
+	withRetries(function()
+		return (store :: DataStore):UpdateAsync(keyFor(player.UserId), function(old)
+			if type(old) == "table" and old.LockJob == game.JobId then
+				old.LockJob = nil
+				return old
+			end
+			return nil
+		end)
+	end, 3)
+end
+
+local function saveData(player: Player, data, releaseLock: boolean?): boolean
+	if not data or not store then
 		return false
 	end
+	local superseded = false
+	activeSaves += 1
 	local ok, err = withRetries(function()
 		return (store :: DataStore):UpdateAsync(keyFor(player.UserId), function(old)
 			-- Another server took over this player's data: don't overwrite it.
 			if type(old) == "table" and old.LockJob and old.LockJob ~= game.JobId then
+				return nil
+			end
+			-- A normal save (autosave, receipt...) that finishes AFTER the player
+			-- left must not stamp the lock again: the final save already released it.
+			if not releaseLock and profiles[player] ~= data then
+				superseded = true
 				return nil
 			end
 			if releaseLock then
@@ -197,6 +234,10 @@ function DataManager:Save(player: Player, releaseLock: boolean?): boolean
 			return data
 		end)
 	end, 3)
+	activeSaves -= 1
+	if superseded then
+		return false
+	end
 	if not ok then
 		warn("[DataManager] Save failed for " .. player.Name .. ": " .. tostring(err))
 	elseif err == nil then
@@ -205,6 +246,14 @@ function DataManager:Save(player: Player, releaseLock: boolean?): boolean
 		return false
 	end
 	return ok
+end
+
+-- releaseLock = true on the final save when the player leaves.
+function DataManager:Save(player: Player, releaseLock: boolean?): boolean
+	if not canSave[player] then
+		return false
+	end
+	return saveData(player, profiles[player], releaseLock)
 end
 
 --------------------------------------------------------------------------
@@ -248,7 +297,7 @@ end
 -- Adds XP and handles level ups. Returns the number of levels gained.
 function DataManager:AddXP(player: Player, amount: number): number
 	local data = profiles[player]
-	if not data or amount <= 0 then
+	if not data or not isFinite(amount) or amount <= 0 then
 		return 0
 	end
 	-- 2x XP pass / VIP bonus.
@@ -277,10 +326,10 @@ end
 -- Adds Candy Cash to the player's Stocking (paid out next round).
 function DataManager:AddStocking(player: Player, amount: number)
 	local data = profiles[player]
-	if not data then
-		return
+	if not data or not isFinite(amount) or amount <= 0 then
+		return -- stocking is cash: never NaN / inf / negative
 	end
-	data.Stocking += math.floor(amount)
+	data.Stocking = math.max(0, (isFinite(data.Stocking) and data.Stocking or 0) + math.floor(amount))
 	self:Sync(player)
 end
 
@@ -293,7 +342,10 @@ function DataManager:TakeStocking(player: Player): number
 	local amount = data.Stocking
 	data.Stocking = 0
 	self:Sync(player)
-	return amount
+	if not isFinite(amount) or amount <= 0 then
+		return 0 -- a corrupted save can't inject NaN / negative cash
+	end
+	return math.floor(amount)
 end
 
 --------------------------------------------------------------------------
@@ -337,8 +389,10 @@ function DataManager:Start()
 				pending -= 1
 			end)
 		end
+		-- Also wait for saves already running (e.g. PlayerRemoving saves of
+		-- players kicked by the shutdown, who are no longer in GetPlayers).
 		local deadline = os.clock() + 25
-		while pending > 0 and os.clock() < deadline do
+		while (pending > 0 or activeSaves > 0) and os.clock() < deadline do
 			task.wait(0.2)
 		end
 	end)
@@ -347,9 +401,15 @@ end
 function DataManager:PlayerAdded(player: Player)
 	createLeaderstats(player)
 	task.spawn(function()
-		local data = load(player)
+		local data, ownsLock = load(player)
 		if not player.Parent then
-			return -- left while loading
+			-- Left while loading: PlayerRemoving already ran, so clean up here
+			-- and give the session lock back (or their next server waits for it).
+			canSave[player] = nil
+			if ownsLock then
+				releaseLockOnly(player)
+			end
+			return
 		end
 		profiles[player] = data
 		self:Sync(player)
@@ -358,9 +418,15 @@ function DataManager:PlayerAdded(player: Player)
 end
 
 function DataManager:PlayerRemoving(player: Player)
-	self:Save(player, true)
+	-- Clear the profile BEFORE the final save so any autosave still in flight
+	-- sees the player is gone and doesn't re-stamp the session lock.
+	local data = profiles[player]
+	local allowed = canSave[player]
 	profiles[player] = nil
 	canSave[player] = nil
+	if data and allowed then
+		saveData(player, data, true)
+	end
 end
 
 return DataManager

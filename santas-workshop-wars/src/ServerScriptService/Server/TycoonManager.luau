@@ -209,7 +209,8 @@ function TycoonManager:TryBuyItem(player: Player, itemId: string): boolean
 	state.Owned[itemId] = true
 	player:SetAttribute("Item_" .. itemId, true)
 
-	local template = plotStorage(plot).Items:FindFirstChild(itemId)
+	local store = plotStorage(plot)
+	local template = store and store.Items:FindFirstChild(itemId)
 	local position = plot.PlayerSpawnCFrame.Position
 	if template then
 		local clone = template:Clone()
@@ -385,8 +386,16 @@ function TycoonManager:StartRoundFor(player: Player)
 	if S.MonetizationManager then
 		bank = S.MonetizationManager:TakeBankForRound(player)
 	end
-	stocking += bank
+	if GameMath.IsFinite(bank) and bank > 0 then
+		stocking += math.floor(bank)
+	end
 	state.Cash = Config.Tycoon.StartingCash + stocking
+	-- Debug mode: free Candy Cash for fast testing.
+	local debugCash = 0
+	if Config.Debug and GameMath.IsFinite(Config.DebugCash) and Config.DebugCash > 0 then
+		debugCash = math.floor(Config.DebugCash)
+		state.Cash += debugCash
+	end
 	-- Instant cash: the collector starts pre-filled so the first step pays out.
 	state.Stored = Config.Tycoon.CollectorStartAmount
 	updateCollectorGui(plot, state.Stored)
@@ -395,6 +404,9 @@ function TycoonManager:StartRoundFor(player: Player)
 
 	if stocking > 0 then
 		S.Notify(player, "Jingle Cash!", "🧦 Your stocking had 🍬 " .. Util.FormatNumber(stocking) .. " in it!", "success", "CashCollect")
+	end
+	if debugCash > 0 then
+		S.Notify(player, "Debug mode", "🛠 +🍬 " .. Util.FormatNumber(debugCash) .. " test cash (Config.Debug is on).", "info")
 	end
 end
 
@@ -571,6 +583,15 @@ function TycoonManager:Start()
 			local now = os.clock()
 			productionStep(now - last)
 			last = now
+		end
+	end)
+
+	-- Profiles load after PlayerAdded: refresh RebirthCost / IncomeMultiplier
+	-- (they were synced with 0 rebirths before the save arrived).
+	S.DataManager.ProfileLoaded:Connect(function(player)
+		local state = states[player]
+		if state and player.Parent then
+			syncAll(player, state)
 		end
 	end)
 

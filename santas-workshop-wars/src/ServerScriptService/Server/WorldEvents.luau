@@ -213,29 +213,38 @@ function WorldEvents:Init(services)
 	giftsFolder.Parent = Workspace
 end
 
+-- One second of round time: sleigh flights + the blizzard.
+function WorldEvents:Step()
+	elapsed += 1
+	local sleigh = Config.Sleigh
+	if elapsed >= sleigh.FirstFlight and (elapsed - sleigh.FirstFlight) % sleigh.Interval == 0 then
+		self:SleighFlyover()
+	end
+	if not blizzardActive and elapsed >= blizzardAt then
+		blizzardActive = true
+		blizzardAt = math.huge
+		S.AtmosphereManager:SetBlizzard(true)
+		S.NotifyAll("BLIZZARD!", "❄ A howling blizzard rolls in! Units march slower! ❄", "event")
+		local token = roundToken
+		task.delay(Config.Blizzard.Duration, function()
+			if token == roundToken and blizzardActive then
+				blizzardActive = false
+				S.AtmosphereManager:SetBlizzard(false)
+				S.NotifyAll("The storm passes", "The skies clear over the workshops. ✨", "info")
+			end
+		end)
+	end
+end
+
 function WorldEvents:Start()
 	task.spawn(function()
 		while true do
 			task.wait(1)
 			if S.RoundManager:IsPlaying() then
-				elapsed += 1
-				local sleigh = Config.Sleigh
-				if elapsed >= sleigh.FirstFlight and (elapsed - sleigh.FirstFlight) % sleigh.Interval == 0 then
-					self:SleighFlyover()
-				end
-				if not blizzardActive and elapsed >= blizzardAt then
-					blizzardActive = true
-					blizzardAt = math.huge
-					S.AtmosphereManager:SetBlizzard(true)
-					S.NotifyAll("BLIZZARD!", "❄ A howling blizzard rolls in! Units march slower! ❄", "event")
-					local token = roundToken
-					task.delay(Config.Blizzard.Duration, function()
-						if token == roundToken and blizzardActive then
-							blizzardActive = false
-							S.AtmosphereManager:SetBlizzard(false)
-							S.NotifyAll("The storm passes", "The skies clear over the workshops. ✨", "info")
-						end
-					end)
+				-- pcall: one failed flyover / notice must never end world events for the rest of the server.
+				local ok, err = pcall(self.Step, self)
+				if not ok then
+					warn("[WorldEvents] " .. tostring(err))
 				end
 			end
 		end

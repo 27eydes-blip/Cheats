@@ -143,7 +143,11 @@ end
 
 function CaptureZone:Init(services)
 	S = services
-	local map = S.MapBuilder.Map
+	local map: Instance? = S.MapBuilder.Map or game:GetService("Workspace"):FindFirstChild("Map")
+	if not map then
+		warn("[CaptureZone] Workspace.Map not found; using the map center and no star/ring colors.")
+		return
+	end
 	local plaza = map:FindFirstChild("FrozenStarPlaza")
 	if plaza and plaza:IsA("BasePart") then
 		center = Vector3.new(plaza.Position.X, Config.Map.GroundY, plaza.Position.Z)
@@ -184,13 +188,15 @@ function CaptureZone:Start()
 	task.spawn(function()
 		while true do
 			task.wait(Config.Capture.TickSeconds)
+			-- pcall both: an error in either must never stop the zone loop for the rest of the server.
+			local ok, err
 			if S.RoundManager:IsPlaying() then
-				local ok, err = pcall(self.Tick, self)
-				if not ok then
-					warn("[CaptureZone] " .. tostring(err))
-				end
+				ok, err = pcall(self.Tick, self)
 			else
-				self:Broadcast()
+				ok, err = pcall(self.Broadcast, self)
+			end
+			if not ok then
+				warn("[CaptureZone] " .. tostring(err))
 			end
 		end
 	end)

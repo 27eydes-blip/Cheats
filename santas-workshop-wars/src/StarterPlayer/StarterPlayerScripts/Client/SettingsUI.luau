@@ -62,11 +62,13 @@ local function build(content: ScrollingFrame, ui)
 			end
 		end
 	end
+	-- The buttons share the row's width (4 x 110 + gaps = 464 did not fit the (1, -230) button area: ~462 on
+	-- a 740 window and ~350 on a phone, so "High" was clipped off the panel).
 	for _, name in ipairs(QUALITY_OPTIONS) do
 		qualityRefs[name] = Theme.Button(qualityButtons, name, Colors.NightLight, function()
 			settings:SetQuality(name)
 			refreshQuality()
-		end, { Size = UDim2.fromOffset(110, 54) })
+		end, { Size = UDim2.new(1 / #QUALITY_OPTIONS, -8 * (#QUALITY_OPTIONS - 1) / #QUALITY_OPTIONS, 0, 54) })
 	end
 	refreshQuality()
 

@@ -25,13 +25,24 @@ local index = 0
 local bar: Frame
 local nameLabel: TextLabel
 local plazaAnchor: Part? = nil
+-- The watched player's CharacterAdded: when they respawn, the camera follows the new character instead of
+-- staying on the destroyed old Humanoid.
+local watchConnection: RBXScriptConnection? = nil
+
+local function stopWatching()
+	if watchConnection then
+		watchConnection:Disconnect()
+		watchConnection = nil
+	end
+end
 
 -- Targets: every other player with a character, then the plaza.
-local function targets()
+-- `exclude` is a player who is leaving right now (still in GetPlayers during PlayerRemoving).
+local function targets(exclude: Player?)
 	local list = {}
 	for _, other in ipairs(Players:GetPlayers()) do
-		if other ~= player and other.Character and other.Character:FindFirstChildOfClass("Humanoid") then
-			table.insert(list, { Name = other.DisplayName, Subject = other.Character:FindFirstChildOfClass("Humanoid") })
+		if other ~= player and other ~= exclude and other.Character and other.Character:FindFirstChildOfClass("Humanoid") then
+			table.insert(list, { Name = other.DisplayName, Subject = other.Character:FindFirstChildOfClass("Humanoid"), Player = other })
 		end
 	end
 	if not plazaAnchor then
@@ -57,14 +68,23 @@ local function targets()
 	return list
 end
 
-local function show()
-	local list = targets()
+local function show(exclude: Player?)
+	stopWatching()
+	local list = targets(exclude)
 	if #list == 0 then
 		nameLabel.Text = "Nobody to watch yet"
 		return
 	end
 	index = ((index - 1) % #list) + 1
 	local target = list[index]
+	if target.Player then
+		watchConnection = target.Player.CharacterAdded:Connect(function(character)
+			if spectating then
+				character:WaitForChild("Humanoid", 5)
+				show()
+			end
+		end)
+	end
 	local camera = Workspace.CurrentCamera
 	if camera then
 		camera.CameraType = Enum.CameraType.Custom
@@ -87,6 +107,7 @@ end
 
 function SpectateController:Exit()
 	spectating = false
+	stopWatching()
 	bar.Visible = false
 	local camera = Workspace.CurrentCamera
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -144,9 +165,9 @@ function SpectateController:Start()
 			show()
 		end
 	end)
-	Players.PlayerRemoving:Connect(function()
+	Players.PlayerRemoving:Connect(function(leaving)
 		if spectating then
-			task.defer(show)
+			task.defer(show, leaving)
 		end
 	end)
 
@@ -155,7 +176,7 @@ function SpectateController:Start()
 		if not player:GetAttribute("PlotIndex") and not spectating then
 			Client.UIController:Notify({
 				Title = "Workshops are full!",
-				Text = "Tap 👀 Watch on the right to spectate until a plot frees up.",
+				Text = "Tap 👀 Watch on the left to spectate until a plot frees up.",
 				Kind = "info",
 			})
 		end

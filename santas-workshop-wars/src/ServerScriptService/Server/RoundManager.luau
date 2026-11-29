@@ -4,7 +4,8 @@
 
 	The game loop:
 		Waiting      -> not enough players yet
-		Intermission -> lobby countdown (Config.Round.Intermission seconds)
+		Intermission -> lobby countdown (Config.Round.Intermission seconds,
+		                Config.DebugIntermission when Config.Debug is on)
 		Playing      -> 10 minute round; tycoons + units + capture scoring active
 		Ending       -> winner banner, crown, fireworks, rewards
 
@@ -271,6 +272,18 @@ function RoundManager:EndRound()
 	end
 end
 
+-- Lobby time between rounds. Config.Debug shortens it for quick testing.
+local function intermissionLength(): number
+	if Config.Debug == true then
+		local debugLength = tonumber(Config.DebugIntermission)
+		if debugLength and debugLength > 0 then
+			return debugLength
+		end
+		return 5
+	end
+	return Config.Round.Intermission
+end
+
 local function runLoop()
 	local round = Config.Round
 	while true do
@@ -284,22 +297,24 @@ local function runLoop()
 		-- Intermission countdown. If EVERY player pressed "Play Again",
 		-- skip ahead to the last few seconds.
 		setState("Intermission")
-		local timeLeft = round.Intermission
+		local timeLeft = intermissionLength()
+		local enoughPlayers = true
 		while timeLeft > 0 do
 			local playerCount = #Players:GetPlayers()
+			if playerCount < round.MinPlayers then
+				-- Someone left: back to Waiting (the outer loop restarts the full countdown).
+				enoughPlayers = false
+				break
+			end
 			if playerCount > 0 and RoundManager:ReadyCount() >= playerCount and timeLeft > round.ReadySkipTo then
 				timeLeft = round.ReadySkipTo
 			end
 			setTimeLeft(timeLeft)
 			task.wait(1)
-			if #Players:GetPlayers() >= round.MinPlayers then
-				timeLeft -= 1
-			else
-				setState("Waiting")
-				timeLeft = round.Intermission
-				task.wait(1)
-				setState("Intermission")
-			end
+			timeLeft -= 1
+		end
+		if not enoughPlayers then
+			continue
 		end
 
 		-- The round. (pcall: one error must never freeze the game loop.)
@@ -340,7 +355,7 @@ end
 
 function RoundManager:Start()
 	local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
-local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
+	local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
 	readyLimiter = RateLimiter.new(Config.RateLimits.ReadyUp[1], Config.RateLimits.ReadyUp[2])
 	-- "Play Again" button on the results screen.
 	RemoteGuard.On("ReadyUp", function(player)

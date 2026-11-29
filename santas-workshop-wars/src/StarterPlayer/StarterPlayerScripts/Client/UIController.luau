@@ -633,8 +633,18 @@ local function onZoneUpdate(state)
 	for _, entry in ipairs(state.Counts or {}) do
 		if type(entry) == "table" and type(entry.UserId) == "number" and type(entry.Count) == "number" and entry.Count > 0 then
 			table.insert(counts, entry)
-			table.insert(segmentParts, tostring(entry.UserId) .. ":" .. tostring(entry.Count))
 		end
+	end
+	-- Stable order: the server sorts by count only, so two armies with the same count could swap places
+	-- from one update to the next (changing the key and making the segments jump). Tie-break by UserId.
+	table.sort(counts, function(a, b)
+		if a.Count ~= b.Count then
+			return a.Count > b.Count
+		end
+		return a.UserId < b.UserId
+	end)
+	for i, entry in ipairs(counts) do
+		segmentParts[i] = tostring(entry.UserId) .. ":" .. tostring(entry.Count)
 	end
 	local segmentKey = table.concat(segmentParts, "|")
 	if segmentKey ~= refs.LastSegmentKey then
@@ -752,16 +762,25 @@ function UIController:Init(client)
 end
 
 function UIController:Start()
-	local camera = Workspace.CurrentCamera
-	if camera then
-		camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyScale)
-	end
-	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
-		local newCamera = Workspace.CurrentCamera
-		if newCamera then
-			newCamera:GetPropertyChangedSignal("ViewportSize"):Connect(applyScale)
-			applyScale()
+	-- One ViewportSize connection, moved to the new camera when CurrentCamera is replaced.
+	local viewportConnection: RBXScriptConnection? = nil
+	local function watchCamera()
+		if viewportConnection then
+			viewportConnection:Disconnect()
+			viewportConnection = nil
 		end
+		local camera = Workspace.CurrentCamera
+		if camera then
+			viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyScale)
+		end
+		applyScale()
+	end
+	watchCamera()
+	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
+	-- The top bar inset is often still 0 when the HUD is built (and changes when the Roblox top bar
+	-- changes), so re-place the top-left / top-right panels when it updates.
+	pcall(function()
+		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(applyScale)
 	end)
 
 	for _, attribute in ipairs({ "Cash" }) do

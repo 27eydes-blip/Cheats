@@ -273,10 +273,14 @@ local function update()
 	if step.Target then
 		local target = step.Target()
 		if target and target:IsA("BasePart") then
-			if not arrowPart or (arrowPart.Position - target.Position).Magnitude > 2 then
+			-- Rebuild when there is no arrow, the target moved, or the beam is missing / still on an old
+			-- character. (A beam that could not be made because the character was respawning is retried
+			-- once the new character has its root; previously it only re-pointed when a beam already existed.)
+			local from = ensureCharacterAttachment()
+			local moved = not arrowPart or (arrowPart.Position - target.Position).Magnitude > 2
+			local beamStale = from ~= nil and (beam == nil or beam.Attachment0 ~= from)
+			if moved or beamStale then
 				pointAt(target)
-			elseif beam and beam.Attachment0 ~= ensureCharacterAttachment() then
-				pointAt(target) -- character respawned
 			end
 		end
 	end
