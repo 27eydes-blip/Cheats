@@ -193,3 +193,12 @@ Each entry lists what changed and the **decisions** made along the way
   - Existing budgets still apply: AI at 5 Hz in one loop, effects batched, twinkle/aurora/lanterns animated on the client, PointLights disabled on Low, and particle counts per preset.
 - **Graphics quality setting:** Auto / Low / Medium / High in Settings (since stage 1), plus the Screen shake and Cutscenes toggles (stage 4).
 - **Not verified:** a real 60 FPS on phones can only be confirmed on a device. See the LAUNCH.md pre-launch checklist.
+
+## Stage 8: Launch pack
+
+- New `LAUNCH.md`:
+  - 6 title ideas with a recommendation.
+  - A store description with a keyword line.
+  - 3 icon concepts and 4 thumbnail concepts.
+  - A 30-second shot-by-shot trailer script.
+  - A pre-launch checklist: Studio/website setup, test passes, launch-day tasks.
