@@ -272,8 +272,32 @@ function UnitManager:ClearPlayer(player: Player)
 	syncArmy(player)
 end
 
--- Removes every unit (round start / round end).
-function UnitManager:ClearAll(withEffects: boolean?)
+-- Refunds every queued (paid for, not yet spawned) unit. Round cash is wiped when the next round starts, so
+-- the refund goes into the player's Stocking, which is paid out at the start of the next round.
+function UnitManager:RefundQueues()
+	for player, queue in pairs(queues) do
+		if player.Parent and #queue > 0 then
+			local total = 0
+			for _, unitType in ipairs(queue) do
+				local stats = Config.Units.Types[unitType]
+				if stats then
+					total += stats.Cost
+				end
+			end
+			if total > 0 and S.DataManager then
+				S.DataManager:AddStocking(player, total)
+				S.Notify(player, "Refunded!", "🍬 " .. Util.FormatNumber(total) .. " for " .. #queue .. " queued unit(s) went into your stocking.", "info", "CashCollect")
+			end
+		end
+		queues[player] = {}
+	end
+end
+
+-- Removes every unit (round start / round end). refund = pay back units still waiting in the queue.
+function UnitManager:ClearAll(withEffects: boolean?, refund: boolean?)
+	if refund then
+		self:RefundQueues()
+	end
 	for _, unit in ipairs(self.Units) do
 		if unit.Alive then
 			unit.Alive = false

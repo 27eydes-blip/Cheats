@@ -1018,8 +1018,14 @@ function ShopUI:Init(client)
 		BorderSizePixel = 0,
 		ScrollBarThickness = 8,
 		ScrollBarImageColor3 = Colors.Gold,
+		-- The canvas grows with the content (AutomaticCanvasSize), so every panel scrolls to its last row on
+		-- phones too. (The old hand-made height divided by the on-screen scale and came out short while the
+		-- window was still tweening open, and on clamped phone scales.)
 		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+		ScrollingEnabled = true,
 		Parent = window,
 	})
 	local layout = Theme.Make("UIListLayout", {
@@ -1028,18 +1034,32 @@ function ShopUI:Init(client)
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		Parent = content,
 	})
-	-- Canvas height by hand: AutomaticCanvasSize miscalculates under UIScale.
-	-- AbsoluteContentSize is in screen pixels, CanvasSize in design units,
-	-- so divide by the combined scale (window width on screen / design width).
-	local function resizeCanvas()
-		local scale = window.AbsoluteSize.X / 740
-		if scale <= 0 then
+	-- Fit the window to the screen. The shared UI scale is clamped to 0.55 or more, so a phone in portrait
+	-- (360x640) is only ~650 design units wide: a fixed 740-wide window ran off both sides. Now it is at most
+	-- 740 x 560 on wide screens, 12 units in from the edges on narrow ones, and taller on tall portrait phones.
+	local function fitWindow()
+		local camera = workspace.CurrentCamera
+		local rootScale = root:FindFirstChildOfClass("UIScale")
+		if not camera or not rootScale or rootScale.Scale <= 0 then
 			return
 		end
-		content.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y / scale + 24)
+		local designW = camera.ViewportSize.X / rootScale.Scale
+		local designH = camera.ViewportSize.Y / rootScale.Scale
+		local w = math.min(740, designW - 24)
+		local h = math.clamp(designH * 0.8, 320, designH > designW and 900 or 560)
+		window.Size = UDim2.fromOffset(math.max(280, w), math.min(h, designH - 40))
 	end
-	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resizeCanvas)
-	window:GetPropertyChangedSignal("AbsoluteSize"):Connect(resizeCanvas)
+	fitWindow()
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			task.defer(fitWindow)
+		end)
+	end
+	local rootScale = root:FindFirstChildOfClass("UIScale")
+	if rootScale then
+		rootScale:GetPropertyChangedSignal("Scale"):Connect(fitWindow)
+	end
+	local _ = layout
 	Theme.Make("UIPadding", {
 		PaddingTop = UDim.new(0, 4),
 		PaddingBottom = UDim.new(0, 12),

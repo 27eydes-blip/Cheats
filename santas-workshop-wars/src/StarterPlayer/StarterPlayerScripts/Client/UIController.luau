@@ -611,9 +611,10 @@ local function onZoneUpdate(state)
 	local title = refs.CaptureTitle
 	local stroke = refs.CaptureStroke
 	if state.ControllerId and state.ControllerId ~= 0 then
-		title.Text = "⭐ " .. state.ControllerName .. " controls the plaza! ⭐"
-		title.TextColor3 = state.ControllerColor
-		stroke.Color = state.ControllerColor
+		local ccolor = typeof(state.ControllerColor) == "Color3" and state.ControllerColor or Colors.Gold
+		title.Text = "⭐ " .. tostring(state.ControllerName or "Someone") .. " controls the plaza! ⭐"
+		title.TextColor3 = ccolor
+		stroke.Color = ccolor
 	elseif state.Contested then
 		title.Text = "❄ CONTESTED! Snowball fight! ❄"
 		title.TextColor3 = Colors.Snow
@@ -624,43 +625,62 @@ local function onZoneUpdate(state)
 		stroke.Color = Colors.Gold
 	end
 
-	-- Segments sized by each army's share of the plaza.
+	-- Segments sized by each army's share of the plaza: one segment per army, created once and then updated in
+	-- place (size, colour, label, order). Nothing is touched unless a unit count actually changed.
 	local segments = refs.CaptureSegments
+	local counts = {}
 	local segmentParts = {}
 	for _, entry in ipairs(state.Counts or {}) do
-		table.insert(segmentParts, tostring(entry.UserId) .. ":" .. tostring(entry.Count))
-	end
-	local segmentKey = table.concat(segmentParts, "|")
-	if segmentKey == refs.LastSegmentKey then
-		setLeaderboard(state.Leaderboard, state.ControllerId or 0)
-		return
-	end
-	refs.LastSegmentKey = segmentKey
-	for _, child in ipairs(segments:GetChildren()) do
-		if child:IsA("Frame") then
-			child:Destroy()
+		if type(entry) == "table" and type(entry.UserId) == "number" and type(entry.Count) == "number" and entry.Count > 0 then
+			table.insert(counts, entry)
+			table.insert(segmentParts, tostring(entry.UserId) .. ":" .. tostring(entry.Count))
 		end
 	end
-	local total = 0
-	for _, entry in ipairs(state.Counts or {}) do
-		total += entry.Count
-	end
-	refs.CaptureEmpty.Visible = total == 0
-	for i, entry in ipairs(state.Counts or {}) do
-		local segment = Theme.Make("Frame", {
-			Size = UDim2.fromScale(entry.Count / total, 1),
-			BackgroundColor3 = entry.Color,
-			BorderSizePixel = 0,
-			LayoutOrder = i,
-			Parent = segments,
-		})
-		Theme.Gradient(segment, Util.Brighten(entry.Color, 0.3), Util.Darken(entry.Color, 0.2), 90)
-		if entry.Count / total > 0.12 then
-			Theme.Label(segment, entry.Name .. " " .. entry.Count, {
-				Font = Theme.BodyFont,
-				Size = UDim2.new(1, -6, 1, -6),
-				Position = UDim2.fromOffset(3, 3),
-			})
+	local segmentKey = table.concat(segmentParts, "|")
+	if segmentKey ~= refs.LastSegmentKey then
+		refs.LastSegmentKey = segmentKey
+		refs.SegmentPool = refs.SegmentPool or {}
+		local pool = refs.SegmentPool
+		local total = 0
+		for _, entry in ipairs(counts) do
+			total += entry.Count
+		end
+		refs.CaptureEmpty.Visible = total == 0
+		local seen = {}
+		for i, entry in ipairs(counts) do
+			local color = typeof(entry.Color) == "Color3" and entry.Color or Colors.Snow
+			local seg = pool[entry.UserId]
+			if not seg then
+				local frame = Theme.Make("Frame", { BorderSizePixel = 0, Parent = segments })
+				local gradient = Theme.Gradient(frame, Util.Brighten(color, 0.3), Util.Darken(color, 0.2), 90)
+				local label = Theme.Label(frame, "", { Font = Theme.BodyFont, Size = UDim2.new(1, -6, 1, -6), Position = UDim2.fromOffset(3, 3) })
+				seg = { Frame = frame, Gradient = gradient, Label = label }
+				pool[entry.UserId] = seg
+			end
+			seen[entry.UserId] = true
+			seg.Frame.Visible = true
+			seg.Frame.LayoutOrder = i
+			seg.Frame.Size = UDim2.fromScale(entry.Count / total, 1)
+			if seg.Color ~= color then
+				seg.Color = color
+				seg.Frame.BackgroundColor3 = color
+				if seg.Gradient and seg.Gradient:IsA("UIGradient") then
+					seg.Gradient.Color = ColorSequence.new(Util.Brighten(color, 0.3), Util.Darken(color, 0.2))
+				end
+			end
+			seg.Label.Visible = entry.Count / total > 0.12
+			seg.Label.Text = tostring(entry.Name or "?") .. " " .. entry.Count
+		end
+		-- armies no longer in the plaza: hide (kept for when they come back); gone players' segments are freed
+		for userId, seg in pairs(pool) do
+			if not seen[userId] then
+				if Players:GetPlayerByUserId(userId) then
+					seg.Frame.Visible = false
+				else
+					seg.Frame:Destroy()
+					pool[userId] = nil
+				end
+			end
 		end
 	end
 

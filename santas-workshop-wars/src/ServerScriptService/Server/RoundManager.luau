@@ -141,7 +141,7 @@ function RoundManager:EndRound()
 	setState("Ending")
 	setTimeLeft(Config.Round.EndCelebration)
 	S.WorldEvents:OnRoundEnd()
-	S.UnitManager:ClearAll(true)
+	S.UnitManager:ClearAll(true, true) -- queued (paid, unspawned) units are refunded into the stocking
 	S.TycoonManager:EndRound()
 	S.CaptureZone:Reset()
 
