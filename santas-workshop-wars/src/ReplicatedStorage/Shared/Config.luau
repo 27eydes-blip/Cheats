@@ -152,132 +152,109 @@ end
 Config.LevelUpStockingBonus = 150
 
 --------------------------------------------------------------------------
--- TYCOON
--- FIRST 60 SECONDS (designed so a new player is busy and rewarded at once):
---   0s   spawn with 100 cash and a collector already holding 60 (instant cash)
---   ~5s  tutorial arrow -> Candy Conveyor (25) bought, confetti
---   ~10s step on the collector -> "Jingle Cash! +60" (now ~135)
---   ~15s first Naughty Elf (30) recruited; a few more fit easily
---   ~45s Toy Maker (120) affordable, first elves reach the plaza
+-- TYCOON: 20 upgradable items per workshop
+--
+-- Every plot has 20 items in 4 tiers of 5. Each is BOUGHT on its button
+-- (= level 1) and then UPGRADED on the same button (or in the 🔧 Workshop
+-- panel) to level 2 and level 3. Items unlock strictly in order: an item's
+-- button appears once the item before it is built. Each level makes the
+-- model bigger, brighter and more decorated and gives a real benefit.
+--
+-- COSTS (CostCurve): item i costs Base * StepPerItem^(i-1) * TierJump^(tier-1),
+-- rounded to a friendly number. So prices rise ~1.32x per item and jump an
+-- extra 1.6x at every new tier; levels 2 and 3 cost 1.6x / 2.56x the base
+-- price (1.6x per level). The TestHarness checks every price against this.
+--
+-- INCOME: tier 1 + 2 items add `Income` Candy Cash per tick PER LEVEL
+-- (40 ticks per minute). Buying pays for itself in ~12 s (Conveyor) up to
+-- ~45 s (tier 2); level-ups take ~1.6x / 2.6x as long.
+--
+-- BUFFS (tier 3 + 4): `Buffs` are PER LEVEL, added up over all items and
+-- then clamped by BuffCaps, so stacking can never make fights unfair.
+--
+-- FIRST 60 SECONDS:
+--   0s   spawn with 100 cash and a collector already holding 60
+--   ~5s  tutorial -> Candy Conveyor (25), collect, Toy Maker (35), Present
+--        Wrapper (45: unlocks Snowman Brutes)
+--   ~15s first Naughty Elf (30) recruited
 --------------------------------------------------------------------------
 Config.Tycoon = {
 	StartingCash = 100, -- Candy Cash every player starts each round with
 	CollectorStartAmount = 60, -- the collector starts pre-filled (teaches "step here")
-	TickSeconds = 1.5, -- how often machines produce (before Speed upgrades)
-	MinTickMultiplier = 0.4, -- Speed upgrades can't push ticks below 40% (0.6s)
-	BaseIncome = 3, -- "Santa's allowance": earned every tick even with no machines
+	TickSeconds = 1.5, -- how often items produce
+	BaseIncome = 3, -- "Santa's allowance": earned every tick even with no items
 	CollectDebounce = 0.5, -- seconds between collector pad pickups
+	PurchaseCooldown = 0.35, -- seconds between two buys/upgrades by one player (server-checked)
 
-	-- Purchasable machines, in unlock order. A button only appears once
-	-- everything in `Requires` is owned. `Income` is Candy Cash per tick.
-	-- Payback time (cost / (income * 40 ticks per min)): every machine pays
-	-- for itself in roughly 1-1.5 minutes, so buying is always worth it.
+	MaxLevel = 3,
+	-- Cost to reach a level = item.Cost * LevelCostMultiplier[level] (1.6x per level).
+	LevelCostMultiplier = { 1, 1.6, 2.56 },
+	-- How item prices were generated (also checked by the tests, ±12%).
+	CostCurve = { Base = 25, StepPerItem = 1.32, TierJump = 1.6 },
+
+	-- Total item buffs are clamped to these (fights stay fair).
+	BuffCaps = {
+		Income = 0.5, -- at most +50% income from items (rebirths / 2x pass are separate)
+		Damage = 0.15, -- at most +15% unit damage
+		Health = 0.15, -- at most +15% unit health
+		SnowmanHealth = 0.25, -- extra Snowman Brute health from the Snowman Forge
+		KrampusDamage = 0.15, -- extra Krampus damage from the Krampus Cave
+		SpawnSpeed = 0.3, -- units leave the gate at most 30% faster
+		HealPerSecond = 0.015, -- plaza aura heals at most 1.5% max HP per second
+		WinReward = 0.5, -- at most +50% round rewards (stocking cash + XP)
+		UnitCap = 9, -- at most +9 army slots from items
+	},
+
+	-- Workshop Level rises with the total of all item levels (0..60) and
+	-- changes the house: 2 wreaths, 3 more lit windows, 4 extra chimney
+	-- smoke, 5 bigger roof (bell tower), 6 golden star + roof lights.
+	WorkshopLevels = { 0, 6, 14, 24, 36, 50 }, -- total levels needed for workshop level 1..6
+
+	Tiers = {
+		{ Name = "Production", Icon = "🏭" },
+		{ Name = "Income", Icon = "💰" },
+		{ Name = "Army", Icon = "⚔️" },
+		{ Name = "Magic", Icon = "✨" },
+	},
+
+	-- Unlock order = list order. Cost = level 1 price. Income = per tick per level.
+	-- Buffs = per level (see BuffCaps). Slot = where it stands on the plot.
 	Items = {
-		{
-			Id = "Conveyor",
-			Name = "Candy Conveyor",
-			Cost = 25, -- affordable instantly
-			Income = 3,
-			Requires = {},
-			Description = "Carries wrapped toys to your collector pad.",
-		},
-		{
-			Id = "ToyMaker",
-			Name = "Toy Maker Machine",
-			Cost = 120,
-			Income = 6,
-			Requires = { "Conveyor" },
-			Description = "Turns candy into shiny toys.",
-		},
-		{
-			Id = "UpgradeStation",
-			Name = "Upgrade Station",
-			Cost = 250,
-			Income = 0,
-			Requires = { "ToyMaker" },
-			Description = "Unlocks workshop upgrades.",
-		},
-		{
-			Id = "PresentWrapper",
-			Name = "Present Wrapper",
-			Cost = 400,
-			Income = 12,
-			Requires = { "ToyMaker" },
-			Description = "Wraps toys in ribbons. Unlocks Snowman Brutes.",
-		},
-		{
-			Id = "CookieOven",
-			Name = "Cookie Oven",
-			Cost = 900,
-			Income = 22,
-			Requires = { "PresentWrapper" },
-			Description = "Bakes cookies. Unlocks Gingerbread Archers.",
-		},
-		{
-			Id = "ReindeerStable",
-			Name = "Reindeer Stable",
-			Cost = 1800,
-			Income = 38,
-			Requires = { "CookieOven" },
-			Description = "Home for flying reindeer. Unlocks Reindeer Riders.",
-		},
-		{
-			Id = "NaughtyListVault",
-			Name = "Naughty List Vault",
-			Cost = 3200,
-			Income = 60,
-			Requires = { "ReindeerStable" },
-			Description = "Where the naughty list is kept. Unlocks Krampus!",
-		},
+		-- TIER 1: PRODUCTION (payback 8-25 s)
+		{ Id = "Conveyor", Name = "Candy Conveyor", Icon = "🎁", Tier = 1, Cost = 25, Income = 3, Description = "Carries wrapped toys to your collector." },
+		{ Id = "ToyMaker", Name = "Toy Maker", Icon = "🧸", Tier = 1, Cost = 35, Income = 3, Description = "Turns candy into shiny toys." },
+		{ Id = "PresentWrapper", Name = "Present Wrapper", Icon = "🎀", Tier = 1, Cost = 45, Income = 4, Description = "Wraps toys in ribbons. Unlocks Snowman Brutes." },
+		{ Id = "CookieOven", Name = "Cookie Oven", Icon = "🍪", Tier = 1, Cost = 60, Income = 4, Description = "Bakes cookies. Unlocks Nutcracker Soldiers." },
+		{ Id = "CandyCanePress", Name = "Candy Cane Press", Icon = "🍬", Tier = 1, Cost = 75, Income = 5, Description = "Presses candy canes. Unlocks Gingerbread Archers." },
+		-- TIER 2: INCOME (payback ~40-45 s)
+		{ Id = "HotCocoaStand", Name = "Hot Cocoa Stand", Icon = "☕", Tier = 2, Cost = 160, Income = 6, Description = "Warms everyone up. Unlocks Ice Witches." },
+		{ Id = "GiftShop", Name = "Gift Shop", Icon = "🛍️", Tier = 2, Cost = 210, Income = 8, Description = "Sells toys to the townsfolk." },
+		{ Id = "ElfBunkhouse", Name = "Elf Bunkhouse", Icon = "🛏️", Tier = 2, Cost = 280, Income = 10, Description = "Rested elves work harder." },
+		{ Id = "SleighDock", Name = "Sleigh Loading Dock", Icon = "🛷", Tier = 2, Cost = 370, Income = 13, Description = "Ships presents all over the world." },
+		{ Id = "ReindeerStable", Name = "Reindeer Stable", Icon = "🦌", Tier = 2, Cost = 490, Income = 17, Description = "Home for flying reindeer. Unlocks Reindeer Riders." },
+		-- TIER 3: ARMY (buffs)
+		{ Id = "BarracksWing", Name = "Barracks", Icon = "🏰", Tier = 3, Cost = 1000, Income = 0, Buffs = { UnitCap = 3 }, Description = "+3 army slots per level." },
+		{ Id = "KrampusCave", Name = "Krampus Cave", Icon = "😈", Tier = 3, Cost = 1400, Income = 0, Buffs = { KrampusDamage = 0.05 }, Description = "Unlocks Krampus! +5% Krampus damage per level." },
+		{ Id = "SnowmanForge", Name = "Snowman Forge", Icon = "⛄", Tier = 3, Cost = 1800, Income = 0, Buffs = { SnowmanHealth = 0.08 }, Description = "Packs snow harder: +8% Snowman Brute health per level." },
+		{ Id = "NaughtyListVault", Name = "Naughty List Vault", Icon = "📜", Tier = 3, Cost = 2400, Income = 0, Buffs = { Income = 0.05 }, Description = "+5% Candy Cash per level. Unlocks Rebirth." },
+		{ Id = "TrainingYard", Name = "Training Yard", Icon = "🎯", Tier = 3, Cost = 3100, Income = 0, Buffs = { Damage = 0.04 }, Description = "+4% unit damage per level." },
+		-- TIER 4: MAGIC (buffs)
+		{ Id = "NorthPoleGenerator", Name = "North Pole Generator", Icon = "⚡", Tier = 4, Cost = 6600, Income = 0, Buffs = { Income = 0.1 }, Description = "+10% Candy Cash per level." },
+		{ Id = "StarBeacon", Name = "Star Beacon", Icon = "🌟", Tier = 4, Cost = 8700, Income = 0, Buffs = { SpawnSpeed = 0.08 }, Description = "Units leave the gate 8% faster per level." },
+		{ Id = "AuroraTower", Name = "Aurora Tower", Icon = "🌌", Tier = 4, Cost = 11500, Income = 0, Buffs = { HealPerSecond = 0.004 }, Description = "Your units in the plaza heal 0.4% max HP per second per level." },
+		{ Id = "SantasOffice", Name = "Santa's Office", Icon = "🎅", Tier = 4, Cost = 15000, Income = 0, Buffs = { WinReward = 0.15 }, Description = "+15% round rewards (stocking cash + XP) per level." },
+		{ Id = "ChristmasTreeThrone", Name = "Christmas Tree Throne", Icon = "👑", Tier = 4, Cost = 20000, Income = 0, Buffs = { Income = 0.02, Damage = 0.02, Health = 0.02, SpawnSpeed = 0.02, WinReward = 0.05 }, Description = "A crown piece for your plot: +2% to everything per level." },
 	},
 }
 
--- Upgrades bought at the Upgrade Station (or from the Upgrades menu once
--- the station is built). Cost of the next level = BaseCost * CostGrowth^level.
-Config.Upgrades = {
-	{
-		Id = "Speed",
-		Name = "Elf Overtime",
-		Icon = "⏱️",
-		Description = "Machines produce 12% faster per level.",
-		MaxLevel = 5,
-		BaseCost = 350,
-		CostGrowth = 1.8,
-		PerLevel = 0.12, -- tick interval multiplier = 1 - PerLevel * level
-	},
-	{
-		Id = "Value",
-		Name = "Shinier Toys",
-		Icon = "✨",
-		Description = "Every toy is worth 20% more per level.",
-		MaxLevel = 5,
-		BaseCost = 450,
-		CostGrowth = 1.85,
-		PerLevel = 0.2, -- income multiplier = 1 + PerLevel * level (was 0.25: snowballed)
-	},
-	{
-		Id = "Capacity",
-		Name = "Bigger Barracks",
-		Icon = "🏰",
-		Description = "+2 army capacity per level.",
-		MaxLevel = 5,
-		BaseCost = 300,
-		CostGrowth = 1.7,
-		PerLevel = 2, -- extra unit slots per level
-	},
-}
-
-function Config.GetUpgrade(id: string)
-	for _, upgrade in ipairs(Config.Upgrades) do
-		if upgrade.Id == id then
-			return upgrade
-		end
+-- Unlock chain: every item requires the one before it.
+for i, item in ipairs(Config.Tycoon.Items) do
+	item.Requires = {}
+	if i > 1 then
+		item.Requires = { Config.Tycoon.Items[i - 1].Id }
 	end
-	return nil
-end
-
-function Config.UpgradeCost(upgrade, level: number): number
-	return math.floor(upgrade.BaseCost * upgrade.CostGrowth ^ level)
+	item.Index = i
+	item.Buffs = item.Buffs or {}
 end
 
 function Config.GetItem(id: string)
@@ -292,7 +269,7 @@ end
 --------------------------------------------------------------------------
 -- REBIRTH (prestige)
 -- Once you own the Naughty List Vault you can rebirth mid-round: your
--- tycoon resets (machines, upgrades, cash) but you keep +10% income
+-- tycoon resets (all 20 items and their levels, cash) but you keep +10% income
 -- FOREVER per rebirth. It's an economy boost only; fights are unchanged.
 --------------------------------------------------------------------------
 Config.Rebirth = {
@@ -320,7 +297,7 @@ Config.Rebirth = {
 -- units. Counters keep both viable all round long.
 --------------------------------------------------------------------------
 Config.Units = {
-	BaseCap = 8, -- army slots before Capacity upgrades
+	BaseCap = 8, -- army slots before the Barracks item (+3 per level)
 	SpawnInterval = 2.0, -- default seconds between units leaving your gate
 	MaxQueue = 15, -- most units you can have waiting to spawn
 	GlobalCap = 150, -- hard limit for the whole server (8 players x ~19 units; see tools/bench_ai.py)
@@ -406,7 +383,7 @@ Config.Units = {
 			WalkSpeed = 13,
 			Ranged = true,
 			ProjectileSpeed = 70,
-			Requires = "CookieOven",
+			Requires = "CandyCanePress",
 			Description = "Candy-cane darts from range. Melts brutes and Krampus.",
 		},
 		IceWitch = {
@@ -424,7 +401,7 @@ Config.Units = {
 			Ranged = true,
 			ProjectileSpeed = 55,
 			SlowOnHit = true, -- ice bolt slows the target (Config.Units.Slow)
-			Requires = "ReindeerStable",
+			Requires = "HotCocoaStand",
 			Description = "Long-range ice bolts slow their target. Melts big slow tanks.",
 		},
 		ReindeerRider = {
@@ -457,7 +434,7 @@ Config.Units = {
 			WalkSpeed = 11,
 			SplashRadius = 8, -- enemies this close to the target also get hit
 			SplashMultiplier = 0.5, -- for this fraction of the damage
-			Requires = "NaughtyListVault",
+			Requires = "KrampusCave",
 			Description = "Boss of the naughty list. His chains smash elf swarms.",
 		},
 	},
@@ -734,7 +711,7 @@ Config.Social = {
 --------------------------------------------------------------------------
 Config.RateLimits = {
 	BuyUnit = { 8, 1 },
-	BuyUpgrade = { 6, 1 },
+	BuyUpgrade = { 6, 1 }, -- buy or upgrade a tycoon item from the Workshop panel
 	Rebirth = { 1, 3 },
 	ClaimDaily = { 3, 2 },
 	ClaimQuest = { 6, 2 },

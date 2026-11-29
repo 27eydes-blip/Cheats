@@ -18,7 +18,7 @@ local Remotes = {}
 -- Client -> server requests (every one is guarded by RemoteGuard + Config.RateLimits).
 local CLIENT_TO_SERVER = {
 	"BuyUnit", -- (unitTypeId: string, amount: number)
-	"BuyUpgrade", -- (upgradeId: string)
+	"BuyUpgrade", -- (itemId: string) buy or upgrade a tycoon item
 	"ClaimDaily", -- ()
 	"EquipCosmetic", -- (slot: string, cosmeticId: string)
 	"BuyCosmetic", -- (cosmeticId: string)  -> Robux prompt

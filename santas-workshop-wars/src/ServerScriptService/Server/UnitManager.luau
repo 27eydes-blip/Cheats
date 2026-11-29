@@ -20,6 +20,7 @@ local Safe = require(Shared:WaitForChild("Safe", 20))
 local Config = require(Shared:WaitForChild("Config", 20))
 local Remotes = require(Shared:WaitForChild("Remotes", 20))
 local Util = require(Shared:WaitForChild("Util", 20))
+local GameMath = require(Shared:WaitForChild("GameMath", 20))
 
 local RateLimiter = require(script.Parent:WaitForChild("RateLimiter", 20))
 local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard", 20))
@@ -208,6 +209,10 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 		root:SetNetworkOwner(nil) -- the server simulates units (exploit-proof)
 	end)
 
+	-- Tycoon item buffs (Training Yard, Snowman Forge, Krampus Cave, Throne),
+	-- already clamped by Config.Tycoon.BuffCaps. Fixed for the unit's life.
+	local healthMultiplier, damageMultiplier = GameMath.UnitMultipliers(S.TycoonManager:GetBuffs(player), unitType)
+	local maxHP = stats.Health * healthMultiplier
 	local unit: any = {
 		Id = nextId,
 		Model = model,
@@ -219,8 +224,9 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 		Type = unitType,
 		Stats = stats,
 		Slots = stats.Slots or 1,
-		HP = stats.Health,
-		MaxHP = stats.Health,
+		HP = maxHP,
+		MaxHP = maxHP,
+		DamageScale = damageMultiplier,
 		Fill = fills[model],
 		Alive = true,
 		Pos = pos,
@@ -562,8 +568,10 @@ local function spawnStep(now: number)
 				if UnitManager:SpawnUnit(player, unitType) then
 					alive += 1
 				end
-				-- Cheap units stream out faster, big ones need longer.
+				-- Cheap units stream out faster, big ones need longer. The Star
+				-- Beacon (and Throne) shave off up to BuffCaps.SpawnSpeed.
 				local delay = (stats and stats.SpawnTime) or Config.Units.SpawnInterval
+				delay *= 1 - S.TycoonManager:GetBuffs(player).SpawnSpeed
 				if Config.IsDebug() and Config.Debug.InstantSpawn then
 					delay = 0.1
 				end
@@ -611,6 +619,28 @@ function UnitManager:Start()
 				local neutral = unit.OwnerId == Config.Neutral.OwnerId
 				unit.EnvSpeed = neutral and multiplier * 0.8 or multiplier
 				UnitAI.ApplySpeed(unit, now) -- keeps an Ice Witch slow on top
+			end
+		end
+	end)
+
+	-- Aurora Tower: your units inside the plaza slowly heal (capped).
+	Safe.Loop("UnitManager.AuroraHeal", "Server/UnitManager.luau", 1, function()
+		if not S.RoundManager:IsPlaying() or self.Paused then
+			return
+		end
+		local healByOwner: { [Player]: number } = {}
+		for _, unit in ipairs(self.Units) do
+			local owner = unit.Owner
+			if unit.Alive and owner and unit.InPlaza and unit.HP < unit.MaxHP then
+				local heal = healByOwner[owner]
+				if heal == nil then
+					heal = S.TycoonManager:GetBuffs(owner).HealPerSecond
+					healByOwner[owner] = heal
+				end
+				if heal > 0 then
+					unit.HP = math.min(unit.MaxHP, unit.HP + unit.MaxHP * heal)
+					unit.HealthDirty = true
+				end
 			end
 		end
 	end)

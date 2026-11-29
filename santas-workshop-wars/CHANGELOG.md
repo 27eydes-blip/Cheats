@@ -454,3 +454,63 @@ Every tree was rebuilt in a chunky, classic Roblox style by a new `TreeBuilder` 
 - **The slow is applied when the bolt lands**, using the bolt's arrival time, and only to movement speed. Attack speed is unchanged: a slow that also cut DPS would make two witches too strong against tanks.
 - **Client-only animation through Motor6D.Transform.** The server never moves joints, so 150 units cost the server nothing extra. Pooled models are re-detected when they respawn.
 - Witches unlock with Riders (Reindeer Stable) for now. The tycoon rework in the next change moves unlocks onto the new items.
+
+## 20 upgradable items per workshop
+
+- **20 items in 4 tiers of 5**, each with **levels 1–3** (`Config.Tycoon.Items`):
+  - **Production:** Conveyor, Toy Maker, Present Wrapper, Cookie Oven, Candy Cane Press.
+  - **Income:** Hot Cocoa Stand, Gift Shop, Elf Bunkhouse, Sleigh Loading Dock, Reindeer Stable.
+  - **Army:** Barracks (+3 slots per level), Krampus Cave (unlocks Krampus, +5% Krampus damage), Snowman Forge (+8% Brute health), Naughty List Vault (+5% cash, unlocks Rebirth), Training Yard (+4% damage).
+  - **Magic:** North Pole Generator (+10% cash), Star Beacon (+8% spawn speed), Aurora Tower (plaza heal 0.4% HP/s), Santa's Office (+15% round rewards), Christmas Tree Throne (+2% to everything, plus a floating crown).
+  - All values are per level; Lv3 = 3×.
+- **Buying and upgrading:** the item's glowing button builds it (Lv1). The same button then upgrades it ("⬆ Lv2 🍬…"), and so does the new 🔧 **Workshop** panel (`BuyUpgrade` remote, now taking an item id).
+- **Server validation** (`TycoonManager:TryBuyLevel`): round running, own plot, unlock order (`GameMath.NextLevel`: strictly the previous item first), cash, a per-player cooldown (`PurchaseCooldown`, 0.35 s), and the remote rate limit.
+- **Prices:** ~1.32× per item, an extra **1.6× jump per tier**, and **1.6× per level** (`CostCurve`, `LevelCostMultiplier`). Every price is tested against the curve.
+- **Buffs** are added up and then clamped by `BuffCaps`: income +50%, damage +15%, health +15%, spawn speed +30%, army slots +9, and so on. A maxed army is at most ~1.32× as strong as a fresh one.
+- **Models** (new `ItemBuilder`):
+  - Built **on demand** when bought or upgraded, and swapped on upgrade. Nothing is pre-built.
+  - 16–24 parts at Lv3 (budget 30). Lv2 is 8% bigger with twinkling bulbs; Lv3 is 16% bigger with a gold star and trim.
+  - Small details are tagged `Detail` (hidden on Low). A floating billboard shows the name and ★ level.
+  - Hand-built overrides: `ServerStorage.Models.Items.<Id>`, `<Id>_Lv2`, `<Id>_Lv3`.
+- **Plot layout:** 20 slots (`ItemBuilder.SLOTS`) in columns at |x| 26 / 38, rows 13 studs apart. The Conveyor feeds the collector. The Throne sits in a back corner.
+  - The centre walkway from the gate stays clear.
+  - The Barracks building moved back 2 studs. The left yard tree and the plot snowman were removed to make room.
+  - `run_sim.py map` checks that no item, button or building overlaps.
+- **Workshop Level 1–6** (from the total of all item levels):
+  - Each level adds house decorations: wreaths, more lit windows, a second smoking chimney, a bell tower (bigger roof), then a golden star and roof trim.
+  - It's shown on the plot sign and in the Workshop panel.
+- **Effects wired in:**
+  - Unit HP and damage multipliers at spawn (UnitManager).
+  - Spawn delay.
+  - Aurora heal loop, once a second.
+  - Round reward multiplier (RoundManager).
+  - Unit cap and income, synced to player attributes (`ItemLv_<id>`, `WorkshopLevel`, `IncomePerTick`, `Buff_<key>`).
+- **Unit unlocks moved onto the new items:** Brute → Present Wrapper, Nutcracker → Cookie Oven, Archer → Candy Cane Press, Ice Witch → Hot Cocoa Stand, Rider → Reindeer Stable, Krampus → Krampus Cave.
+- **Removed:** the Upgrade Station item and the Speed / Value / Capacity upgrades. They're replaced by the item levels: the Barracks for army slots, the Generator, Vault and Throne for income. Production ticks are a fixed 1.5 s.
+- **Tutorial:** points at the first 3 items (Conveyor, collect, Toy Maker, Present Wrapper), then the army and the plaza.
+- **Rebirth** resets all 20 items, their levels, buttons, the house decorations, buffs and cash.
+- **Tests:**
+  - TestHarness: 32 tests, 629 checks. New ones cover 20 items / 4 tiers / unlock chain, cost scaling, unlock order and max level, buff stack caps, workshop level, the rebirth reset state, benefit text, a first-30-seconds sim (3 tutorial items + first unit) and a 10-minute pacing sim.
+  - New `run_sim.py tycoon`: runs the **real TycoonManager** on a generated plot. It covers locked and unaffordable buys, the cooldown, Lv1–3 model swaps without duplicates, buttons, max level, Workshop Lv6 decor, the unit cap, rebirth clearing everything, and no buying between rounds.
+  - `run_sim.py map` builds all 20 items × 3 levels (part budget, billboard, Detail tags, footprint inside the plot, no overlaps).
+- **Measured:**
+  - Map at round start: **7,659 parts / 184 PointLights** (was 9,010 / 240, including ~1,200 stored machine parts).
+  - A maxed plot adds 371 parts, so all 8 maxed is ~10,600.
+  - AI benchmark with all 7 unit types: 1.0 ms avg per tick.
+- **Renders:** new `items` and `units` gallery exports. `docs/screenshots` has `items-t1…t4`, `items-levels`, `units`, `unit-nutcracker`, `unit-witch`, plus refreshed map views (plot 1 shown maxed).
+  - The preview viewer can now switch off its stand-in point lights per view (they were far brighter than the in-game ones).
+  - The forest's seeded layout changed because each plot now plants one yard tree instead of two. It's still identical on every server.
+
+**Decisions**
+- **"About 1.6x per tier":** I applied 1.6× as the jump between tiers *and* between levels. On its own, a flat 1.6× per tier would make tier 4 only ~4× tier 1, and everything would be bought within a few minutes. The steady 1.32× step between items keeps the 10-minute round paced: tier 2 at ~0:50, tier 3 at ~2:20, tier 4 at ~7:30 for a player who puts everything into the tycoon, and maxing all 20 takes more than one round.
+- **Build models on demand instead of storing 3 levels × 20 items × 8 plots.** That would have been ~10,000 template parts in memory, and swapping models keeps every level visually distinct.
+- **One button per item that becomes its upgrade pad**, so upgrades work the classic tycoon way: walk and touch. The panel is for convenience and for phones.
+- **Combat buffs are small and capped** (+15% damage / health) and only apply to units at spawn, so a mid-fight upgrade can't change a unit's numbers. Rebirth doesn't touch units already on the field.
+- **Krampus is now reachable earlier** (Krampus Cave is item 12, ~2:40 for a focused player). He still costs 520 and 3 slots, and Archers / Nutcracker armor still counter him and his targets.
+
+### Risky: test these in Studio
+1. **`Model:ScaleTo` on generated items** (Lv2 / Lv3 sizes). If it errors, the item stays Lv1-sized (pcall), but check that the billboard sits above the model.
+2. **Motor6D animation on server-owned units:** the Nutcracker march and jaw are set via `Transform` on the client in `Stepped`. Check they animate and that units still walk (the joints are massless, with no collisions).
+3. **Item swap + `popIn` on upgrade:** the new model rises from the snow each level. Check there's no flicker or player getting stuck when an upgrade rebuilds a solid model under someone.
+4. **Workshop panel on a small phone:** 20 rows plus the rebirth card must scroll, and the button text must fit (it uses TextScaled).
+5. **Buff numbers in real fights:** Aurora heal + Training Yard on a maxed plot vs a fresh player.

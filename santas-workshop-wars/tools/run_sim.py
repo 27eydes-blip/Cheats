@@ -71,8 +71,11 @@ for _, plot in ipairs(plots:GetChildren()) do
     for _, child in ipairs({ "Base", "PlayerSpawn", "UnitSpawn", "Sign", "Collector", "BarracksDoor", "Buttons", "Items" }) do
         assert(plot:FindFirstChild(child, true), plot.Name .. " is missing " .. child)
     end
-    assert(#plot.Buttons:GetChildren() == #Config_.Tycoon.Items, plot.Name .. " button count")
-    assert(#plot.Items:GetChildren() == #Config_.Tycoon.Items, plot.Name .. " item count")
+    -- Buttons and items are built on demand by TycoonManager (ItemBuilder).
+    assert(#plot.Buttons:GetChildren() == 0 and #plot.Items:GetChildren() == 0, plot.Name .. " starts with no prebuilt items")
+    for level = 2, 6 do
+        assert(plot.Workshop:FindFirstChild("WorkshopLevel" .. level), plot.Name .. " is missing workshop level " .. level .. " decor")
+    end
 end
 local breakdown = {}
 for _, child in ipairs(map:GetChildren()) do
@@ -184,6 +187,78 @@ for _, d in ipairs(map:GetDescendants()) do
 end
 print(string.format("[sim map] grove trees=%d (%s)  all tree parts=%d  tree PointLights=%d", #trees, table.concat(mixLine, " "), treeParts, treeLights))
 print("[sim map] OK: trees within budget and clear of plots, buttons, gates, paths and the plaza")
+
+-- Tycoon items: every item at every level builds under the part budget, fits
+-- its slot, and no item / button overlaps another or the plot's buildings.
+local ItemBuilder = req({ Name = "ItemBuilder" })
+local plot1 = plots.Plot1
+local plotCF = plot1.Base.CFrame * CFrame.new(0, 0.4, 0)
+local inv = plotCF:Inverse()
+local function localBox(model, solidOnly)
+    local minX, maxX, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("BasePart") and (d.Transparency or 0) < 1 and (not solidOnly or d.CanCollide) then
+            local rel = inv * d.CFrame
+            local sz = d.Size
+            local hx = math.abs(rel.r00) * sz.X / 2 + math.abs(rel.r01) * sz.Y / 2 + math.abs(rel.r02) * sz.Z / 2
+            local hz = math.abs(rel.r20) * sz.X / 2 + math.abs(rel.r21) * sz.Y / 2 + math.abs(rel.r22) * sz.Z / 2
+            minX = math.min(minX, rel.px - hx); maxX = math.max(maxX, rel.px + hx)
+            minZ = math.min(minZ, rel.pz - hz); maxZ = math.max(maxZ, rel.pz + hz)
+        end
+    end
+    return { minX, maxX, minZ, maxZ }
+end
+local function overlaps(a, b, tolerance)
+    return a[1] < b[2] - tolerance and b[1] < a[2] - tolerance and a[3] < b[4] - tolerance and b[3] < a[4] - tolerance
+end
+local boxes, partLine, maxParts = {}, {}, 0
+for _, item in ipairs(Config_.Tycoon.Items) do
+    assert(ItemBuilder.SLOTS[item.Id], item.Id .. " has no slot")
+    for level = 1, Config_.Tycoon.MaxLevel do
+        local m = ItemBuilder.Build(item.Id, level, plotCF, Color3.new(1, 0, 0))
+        local n, details = 0, 0
+        for _, d in ipairs(m:GetDescendants()) do
+            if d:IsA("BasePart") then
+                n += 1
+                if d.__tags.Detail then details += 1 end
+            end
+        end
+        assert(n <= 30, string.format("%s Lv%d has %d parts (budget 30)", item.Id, level, n))
+        assert(m:FindFirstChild("ItemGui", true), item.Id .. " has no floating billboard")
+        if level == Config_.Tycoon.MaxLevel then
+            maxParts = math.max(maxParts, n)
+            table.insert(partLine, item.Id .. "=" .. n)
+            assert(details >= 3, item.Id .. " Lv3 should hide some details on Low")
+            local b = localBox(m, false)
+            assert(b[1] >= -44 and b[2] <= 44 and b[3] >= -44 and b[4] <= 44, item.Id .. " Lv3 sticks out of the plot")
+            table.insert(boxes, { item.Id, b })
+        end
+    end
+    local button = ItemBuilder.BuildButton(item.Id, plotCF)
+    table.insert(boxes, { "Button_" .. item.Id, localBox(button, false) })
+end
+for _, name in ipairs({ "Workshop", "Barracks", "Gate", "Fence" }) do
+    local fixed = plot1:FindFirstChild(name)
+    if fixed then table.insert(boxes, { name, localBox(fixed, true) }) end
+end
+table.insert(boxes, { "Collector", localBox({ GetDescendants = function() return { plot1.Collector } end }, false) })
+table.insert(boxes, { "Walkway", { -12, 12, -46, -6 } }) -- gate -> spawn path stays clear
+table.insert(boxes, { "PlayerSpawn", { -3, 3, -3, 3 } })
+local problems = {}
+for i = 1, #boxes do
+    for j = i + 1, #boxes do
+        local a, b = boxes[i], boxes[j]
+        local fixedPair = (a[1] == "Walkway" or a[1] == "PlayerSpawn" or a[1] == "Workshop" or a[1] == "Barracks" or a[1] == "Gate" or a[1] == "Fence" or a[1] == "Collector")
+            and (b[1] == "Walkway" or b[1] == "PlayerSpawn" or b[1] == "Workshop" or b[1] == "Barracks" or b[1] == "Gate" or b[1] == "Fence" or b[1] == "Collector")
+        if not fixedPair and not (a[1] == "Fence" or b[1] == "Fence") and overlaps(a[2], b[2], 0.25) then
+            table.insert(problems, string.format("%s [%.1f..%.1f x %.1f..%.1f] overlaps %s [%.1f..%.1f x %.1f..%.1f]",
+                a[1], a[2][1], a[2][2], a[2][3], a[2][4], b[1], b[2][1], b[2][2], b[2][3], b[2][4]))
+        end
+    end
+end
+assert(#problems == 0, "tycoon layout:\n  " .. table.concat(problems, "\n  "))
+print(string.format("[sim map] tycoon items: 20 x 3 levels build OK, max %d parts at Lv3; no overlaps between items, buttons, house, barracks, gate, collector or the walkway", maxParts))
+print("[sim map] item parts at Lv3: " .. table.concat(partLine, " "))
 '''
 
 AI_ENTRY = r'''
@@ -378,7 +453,61 @@ print("[sim solo] OK: the first fight happens and is winnable")
 EXPORT_ENTRY = r'''
 -- Dumps every visible BasePart MapBuilder generates (for tools/render_preview).
 local MapBuilder = req({ Name = "MapBuilder" })
+local ItemBuilder = req({ Name = "ItemBuilder" })
 local map = MapBuilder:Build()
+-- Show every plot as if it had been played: all 20 items built (plot 1 fully
+-- maxed with every workshop-level decoration, the others at mixed levels).
+for _, plot in ipairs(map.Plots:GetChildren()) do
+    local index = plot:GetAttribute("Index") or 1
+    local plotCF = plot.Base.CFrame * CFrame.new(0, 0.4, 0)
+    for i, item in ipairs(Config_.Tycoon.Items) do
+        local level = (index == 1) and 3 or ((i + index) % 3 + 1)
+        local m = ItemBuilder.Build(item.Id, level, plotCF, Config_.PlotColors[index])
+        m.Parent = plot.Items
+        if index == 1 or i <= 6 then
+            local button = ItemBuilder.BuildButton(item.Id, plotCF)
+            if level < 3 then button.Parent = plot.Buttons end
+        end
+    end
+    if index == 1 then
+        for _, d in ipairs(plot.Workshop:GetDescendants()) do
+            local show = d:GetAttribute("ShowTransparency")
+            if show then d.Transparency = show end
+        end
+    end
+end
+''' + "__DUMP__"
+
+ITEMS_ENTRY = r'''
+-- Item gallery for tools/render_preview: all 20 items at Lv3 in a 5 x 4 grid
+-- (one tier per row), plus the Toy Maker at Lv1 / Lv2 / Lv3 side by side.
+local ItemBuilder = req({ Name = "ItemBuilder" })
+local GY = Config_.Map.GroundY
+local map = Instance.new("Folder")
+local ground = Instance.new("Part")
+ground.Size = Vector3.new(200, 2, 200)
+ground.CFrame = CFrame.new(40, GY - 1, 50)
+ground.Color = Color3.fromRGB(236, 243, 255)
+ground.Material = Enum.Material.Snow
+ground.Parent = map
+for i, item in ipairs(Config_.Tycoon.Items) do
+    local col, row = (i - 1) % 5, (i - 1) // 5
+    -- Build "at a plot" whose centre puts this item's slot at the grid spot.
+    local slot = ItemBuilder.SLOTS[item.Id]
+    local spot = Vector3.new(col * 18, GY, row * 30)
+    local plotCF = CFrame.new(spot) * CFrame.new(-slot.X, 0, -slot.Z)
+    if item.Id == "Conveyor" then
+        plotCF = plotCF * CFrame.new(0, 0, 0)
+    end
+    local m = ItemBuilder.Build(item.Id, 3, plotCF, Color3.fromRGB(230, 45, 60))
+    m.Parent = map
+end
+for level = 1, 3 do
+    local slot = ItemBuilder.SLOTS.ToyMaker
+    local spot = Vector3.new(20 + (level - 1) * 16, GY, 124)
+    local m = ItemBuilder.Build("ToyMaker", level, CFrame.new(spot) * CFrame.new(-slot.X, 0, -slot.Z), Color3.fromRGB(230, 45, 60))
+    m.Parent = map
+end
 ''' + "__DUMP__"
 
 TREES_ENTRY = r'''
@@ -401,6 +530,33 @@ local templates = TreeBuilder.BuildTemplates(folder, rng)
 local spots = { TallPine = 58, RoundSpruce = 100, DecoratedTree = 134, FrostedTree = 162 }
 for _, variety in ipairs(TreeBuilder.Varieties) do
     TreeBuilder.Place(templates, variety, map, CFrame.new(spots[variety], GY, 0) * CFrame.Angles(0, 0.4, 0), 1, rng)
+end
+''' + "__DUMP__"
+
+UNITS_ENTRY = r'''
+-- Unit gallery for tools/render_preview: all 7 units + the two skins in a row.
+local UnitFactory = req({ Name = "UnitFactory" })
+local GY = Config_.Map.GroundY
+local map = Instance.new("Folder")
+local ground = Instance.new("Part")
+ground.Size = Vector3.new(120, 2, 60)
+ground.CFrame = CFrame.new(28, GY - 1, 0)
+ground.Color = Color3.fromRGB(236, 243, 255)
+ground.Material = Enum.Material.Snow
+ground.Parent = map
+local builds = {}
+for _, entry in ipairs(Config_.GetUnitList()) do table.insert(builds, { entry.Id }) end
+table.insert(builds, { "NutcrackerSoldier", "RoyalGuard" })
+table.insert(builds, { "Krampus", "Frost" })
+local x = 0
+for i, b in ipairs(builds) do
+    local model = UnitFactory.Build(b[1], Config_.PlotColors[(i - 1) % 8 + 1], b[2])
+    local height = UnitFactory.RootHeight(model)
+    local width = (b[1] == "Krampus" or b[1] == "SnowmanBrute" or b[1] == "ReindeerRider") and 8 or 6
+    x += width / 2
+    model:PivotTo(CFrame.new(x, GY + height, 0) * CFrame.Angles(0, math.pi, 0)) -- face the camera (+Z)
+    x += width / 2
+    model.Parent = map
 end
 ''' + "__DUMP__"
 
@@ -431,10 +587,12 @@ print("END_PARTS")
 '''
 EXPORT_ENTRY = EXPORT_ENTRY.replace("__DUMP__", DUMP)
 TREES_ENTRY = TREES_ENTRY.replace("__DUMP__", DUMP)
+ITEMS_ENTRY = ITEMS_ENTRY.replace("__DUMP__", DUMP)
+UNITS_ENTRY = UNITS_ENTRY.replace("__DUMP__", DUMP)
 
 
-def bundle(entry: str, server_modules):
-    parts = [(TOOLS / "mock" / "roblox_mock.luau").read_text(encoding="utf-8"), LOADER]
+def bundle(entry: str, server_modules, prelude: str = ""):
+    parts = [(TOOLS / "mock" / "roblox_mock.luau").read_text(encoding="utf-8"), prelude, LOADER]
     for name in SHARED_MODULES:
         src = (SHARED / f"{name}.luau").read_text(encoding="utf-8")
         parts.append(f'define("{name}", sharedFolder, function(script)\nlocal require = req\n{src}\nend)\n')
@@ -445,21 +603,143 @@ def bundle(entry: str, server_modules):
     return "\n".join(parts)
 
 
+# A controllable clock for the tycoon sim (os is read-only in luau, so the
+# modules in the bundle see this local `os` instead).
+FAKE_CLOCK = r'''
+FAKE_NOW = 1000
+local os = setmetatable({ clock = function() return FAKE_NOW end }, { __index = os })
+'''
+
+TYCOON_ENTRY = r'''
+-- End-to-end tycoon rules on the REAL TycoonManager + ItemBuilder + MapBuilder plot:
+-- unlock order, cash, cooldown, levels, model swaps, buttons, workshop look,
+-- unit cap, maxed items, round not running, and the rebirth reset.
+local Config = Config_
+local MapBuilder = req({ Name = "MapBuilder" })
+local map = MapBuilder:Build()
+local plotModel = map.Plots.Plot1
+local player = Instance.new("Player")
+player.Name = "Tester"
+player.UserId = 1
+player.DisplayName = "Tester"
+player.Parent = game:GetService("Players")
+local data = { Rebirths = 0 }
+local notes = {}
+local playing = true
+local plot = {
+    Index = 1, Model = plotModel, Color = Config.PlotColors[1], Owner = player,
+    BaseCFrame = plotModel.Base.CFrame, PlayerSpawnCFrame = plotModel.PlayerSpawn.CFrame,
+}
+local S = {
+    PlotManager = { Plots = { plot }, GetPlot = function(_, p) return p == player and plot or nil end, OwnedPlots = function() return { { Plot = plot } } end },
+    RoundManager = { IsPlaying = function() return playing end },
+    DataManager = {
+        Get = function() return data end, SetStat = function() end, TakeStocking = function() return 0 end,
+        Sync = function() end, Save = function() end, AddXP = function() end,
+    },
+    Notify = function(_, title) table.insert(notes, title) end,
+    NotifyAll = function() end,
+    Effect = function() end,
+}
+local TM = req({ Name = "TycoonManager" })
+TM:Init(S)
+TM:OnPlotAssigned(player, plot)
+local function last() return notes[#notes] end
+local function tick() FAKE_NOW += 1 end
+local function buttons()
+    local names = {}
+    for _, b in ipairs(plotModel.Buttons:GetChildren()) do table.insert(names, b.Name) end
+    table.sort(names)
+    return table.concat(names, ",")
+end
+
+assert(TM:GetCash(player) == Config.Tycoon.StartingCash, "starting cash")
+assert(buttons() == "Button_Conveyor", "only the first button at round start, got " .. buttons())
+assert(not TM:TryBuyLevel(player, "ToyMaker") and last() == "Locked!", "unlock order is enforced")
+tick()
+assert(TM:TryBuyLevel(player, "Conveyor"), "buy the conveyor")
+assert(TM:GetCash(player) == Config.Tycoon.StartingCash - 25, "conveyor cost charged")
+assert(plotModel.Items:FindFirstChild("Conveyor"):GetAttribute("Level") == 1, "conveyor model built at Lv1")
+assert(player:GetAttribute("ItemLv_Conveyor") == 1 and player:GetAttribute("Item_Conveyor") == true, "level attributes synced")
+assert(not TM:TryBuyLevel(player, "Conveyor"), "cooldown blocks an instant second purchase")
+tick()
+local pad = plotModel.Buttons.Button_Conveyor.Pad
+assert(pad:GetAttribute("Level") == 2 and pad:GetAttribute("Cost") == 40, "conveyor button now upgrades to Lv2 for 40")
+assert(TM:TryBuyLevel(player, "Conveyor"), "upgrade conveyor to Lv2")
+assert(#plotModel.Items:GetChildren() == 1 and plotModel.Items.Conveyor:GetAttribute("Level") == 2, "model swapped for Lv2 (no duplicate)")
+tick()
+local before = TM:GetCash(player)
+assert(not TM:TryBuyLevel(player, "CandyCanePress") and last() == "Locked!", "can't skip ahead")
+TM:SpendCash(player, TM:GetCash(player))
+tick()
+assert(not TM:TryBuyLevel(player, "ToyMaker") and last() == "Not enough Candy Cash!", "cash is checked")
+assert(TM:GetCash(player) == 0 and before > 0, "failed buys don't charge")
+
+-- Max everything.
+TM:AddCash(player, 10 ^ 7)
+for _, item in ipairs(Config.Tycoon.Items) do
+    for level = 1, 3 do
+        tick()
+        local ok = TM:TryBuyLevel(player, item.Id)
+        assert(ok or (item.Id == "Conveyor" and level >= 2), "buy " .. item.Id .. " level " .. level .. " (" .. tostring(last()) .. ")")
+    end
+end
+tick()
+assert(not TM:TryBuyLevel(player, "ToyMaker") and last() == "Maxed out!", "Lv3 is the max")
+assert(#plotModel.Items:GetChildren() == 20, "20 item models on the plot")
+assert(#plotModel.Buttons:GetChildren() == 0, "no buttons left when everything is maxed")
+assert(player:GetAttribute("WorkshopLevel") == #Config.Tycoon.WorkshopLevels, "workshop at top level")
+assert(player:GetAttribute("UnitCap") == math.min(Config.Units.BaseCap + Config.Tycoon.BuffCaps.UnitCap, Config.Units.PerPlayerHardCap), "unit cap from the Barracks")
+local star = plotModel.Workshop.WorkshopLevel6:GetChildren()[1]
+assert(star.Transparency < 1, "workshop level 6 decorations visible")
+local partsMaxed = 0
+for _, d in ipairs(plotModel.Items:GetDescendants()) do if d:IsA("BasePart") then partsMaxed += 1 end end
+
+-- Rebirth resets the plot.
+TM:AddCash(player, 50000)
+assert(TM:TryRebirth(player), "rebirth with the Vault built")
+assert(data.Rebirths == 1, "rebirth counted")
+assert(#plotModel.Items:GetChildren() == 0, "rebirth removes every item model")
+assert(buttons() == "Button_Conveyor", "rebirth restarts the unlock order, got " .. buttons())
+assert(TM:GetCash(player) == Config.Tycoon.StartingCash, "rebirth resets cash")
+assert(player:GetAttribute("WorkshopLevel") == 1 and player:GetAttribute("UnitCap") == Config.Units.BaseCap, "workshop level + unit cap reset")
+for _, item in ipairs(Config.Tycoon.Items) do
+    assert(player:GetAttribute("ItemLv_" .. item.Id) == 0 and TM:GetLevel(player, item.Id) == 0, item.Id .. " level reset")
+end
+assert(star.Transparency == 1, "workshop decorations hidden again")
+assert(TM:GetBuffs(player).Income == 0, "buffs reset")
+assert(not TM:TryRebirth(player), "can't rebirth again without the Vault")
+
+-- Round not running: nothing can be bought.
+playing = false
+tick()
+assert(not TM:TryBuyLevel(player, "Conveyor") and last() == "Not yet!", "no buying between rounds")
+assert(not TM:TryBuyLevel(player, "NotAnItem"), "unknown item rejected")
+print(string.format("[sim tycoon] OK: unlock order, cash, cooldown, Lv1-3 model swaps, buttons, workshop Lv1-6, unit cap, max level, rebirth reset (maxed plot = %d item parts)", partsMaxed))
+'''
+
+
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "map"
     luau = sys.argv[2] if len(sys.argv) > 2 else "luau"
     if mode == "map":
-        code = bundle(MAP_ENTRY, ["TreeBuilder", "MapBuilder"])
+        code = bundle(MAP_ENTRY, ["TreeBuilder", "MapBuilder", "ItemBuilder"])
     elif mode == "ai":
         code = bundle(AI_ENTRY, ["UnitAI", "UnitFactory"])
     elif mode == "export":
-        code = bundle(EXPORT_ENTRY, ["TreeBuilder", "MapBuilder"])
+        code = bundle(EXPORT_ENTRY, ["TreeBuilder", "MapBuilder", "ItemBuilder"])
+    elif mode == "tycoon":
+        code = bundle(TYCOON_ENTRY, ["TreeBuilder", "MapBuilder", "ItemBuilder", "RateLimiter", "RemoteGuard", "TycoonManager"], FAKE_CLOCK)
+    elif mode == "units":
+        code = bundle(UNITS_ENTRY, ["UnitFactory"])
+    elif mode == "items":
+        code = bundle(ITEMS_ENTRY, ["ItemBuilder"])
     elif mode == "trees":
         code = bundle(TREES_ENTRY, ["TreeBuilder"])
     elif mode == "solo":
         code = bundle(SOLO_ENTRY, ["UnitAI"])
     else:
-        print("usage: run_sim.py map|ai|solo|export|trees [luau]")
+        print("usage: run_sim.py map|ai|solo|export|trees|items|units|tycoon [luau]")
         return 2
     with tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf-8") as f:
         f.write(code)

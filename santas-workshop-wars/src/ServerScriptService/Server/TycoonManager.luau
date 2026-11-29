@@ -4,13 +4,20 @@
 
 	The toy factory side of the game. Server-authoritative:
 	  * Candy Cash only ever changes here (AddCash / SpendCash).
-	  * Machines produce cash into the plot's Collector pad on a timer.
-	  * Stepping on the Collector moves that cash into your wallet.
-	  * Buy buttons appear in order (Config.Tycoon.Items) and are touched to buy.
-	  * Upgrades (Speed / Value / Capacity) are bought via the BuyUpgrade remote.
+	  * 20 items per plot (Config.Tycoon.Items), each with levels 1..3.
+	    Level 1 is bought on the item's button; the same button (or the
+	    🔧 Workshop panel, BuyUpgrade remote) buys levels 2 and 3.
+	  * Every purchase is validated here: round running, plot owned, unlock
+	    order (GameMath.NextLevel), cash, and a per-player cooldown.
+	  * Item models are built on demand by ItemBuilder (bigger and more
+	    decorated per level) and swapped when upgraded.
+	  * Income items fill the plot's Collector pad on a timer; stepping on
+	    the Collector moves that cash into your wallet.
+	  * The plot's Workshop Level (from the total of item levels) unlocks
+	    extra decorations on the house.
 
-	Every machine model and button is moved into ServerStorage at startup.
-	Buying clones the machine back into the plot; a new round deletes them.
+	Hand-built maps: buttons / items found in a plot at startup are moved to
+	ServerStorage and used instead of the generated ones.
 ]]
 
 local Players = game:GetService("Players")
@@ -26,6 +33,7 @@ local GameMath = require(Shared:WaitForChild("GameMath", 20))
 
 local RateLimiter = require(script.Parent:WaitForChild("RateLimiter", 20))
 local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard", 20))
+local ItemBuilder = require(script.Parent:WaitForChild("ItemBuilder", 20))
 
 local TycoonManager = {}
 
@@ -76,35 +84,41 @@ function TycoonManager:SpendCash(player: Player, amount: number): boolean
 end
 
 --------------------------------------------------------------------------
--- Ownership / upgrades queries
+-- Queries (used by UnitManager, RoundManager, the UI attributes)
 --------------------------------------------------------------------------
-function TycoonManager:HasItem(player: Player, itemId: string): boolean
+function TycoonManager:GetLevel(player: Player, itemId: string): number
 	local state = states[player]
-	return state ~= nil and state.Owned[itemId] == true
+	return (state and state.Levels[itemId]) or 0
 end
 
-function TycoonManager:GetUpgradeLevel(player: Player, upgradeId: string): number
+function TycoonManager:HasItem(player: Player, itemId: string): boolean
+	return self:GetLevel(player, itemId) >= 1
+end
+
+function TycoonManager:GetLevels(player: Player): { [string]: number }
 	local state = states[player]
-	if state then
-		return state.Upgrades[upgradeId] or 0
-	end
-	return 0
+	return (state and state.Levels) or {}
+end
+
+-- Capped item buffs (GameMath.ItemBuffs) for this player.
+function TycoonManager:GetBuffs(player: Player)
+	return GameMath.ItemBuffs(self:GetLevels(player))
 end
 
 function TycoonManager:GetUnitCap(player: Player): number
-	local cap = GameMath.UnitCap(self:GetUpgradeLevel(player, "Capacity"))
-	return math.min(cap, Config.Units.PerPlayerHardCap)
-end
-
-local function requirementsMet(state, item): boolean
-	return GameMath.RequirementsMet(state.Owned, item)
+	return GameMath.UnitCap(self:GetLevels(player))
 end
 
 --------------------------------------------------------------------------
 -- Plot visuals
 --------------------------------------------------------------------------
-local function plotStorage(plot): Folder
-	return storageFolder:FindFirstChild("Plot" .. plot.Index) :: Folder
+local function plotStorage(plot): Folder?
+	return storageFolder and storageFolder:FindFirstChild("Plot" .. plot.Index) :: Folder?
+end
+
+-- Ground-level centre of the plot (items and buttons are placed from it).
+local function plotCFrame(plot): CFrame
+	return plot.BaseCFrame * CFrame.new(0, 0.4, 0)
 end
 
 local function updateCollectorGui(plot, stored: number)
@@ -115,64 +129,137 @@ local function updateCollectorGui(plot, stored: number)
 	end
 end
 
--- Shows the buttons the owner can buy next and hides the rest.
+-- Shows the house decorations up to `level` (wreaths, windows, chimney, roof, star).
+local function updateWorkshopLook(plot, level: number)
+	local workshop = plot.Model:FindFirstChild("Workshop")
+	if workshop then
+		for _, group in ipairs(workshop:GetChildren()) do
+			local needed = group:GetAttribute("WorkshopLevel")
+			if needed then
+				local show = level >= needed
+				for _, d in ipairs(group:GetDescendants()) do
+					if d:IsA("BasePart") then
+						d.Transparency = show and (d:GetAttribute("ShowTransparency") or 0) or 1
+					elseif d:IsA("ParticleEmitter") or d:IsA("Light") then
+						d.Enabled = show
+					end
+				end
+			end
+		end
+	end
+	local sign = plot.Model:FindFirstChild("Sign", true)
+	local label = sign and sign:FindFirstChild("WorkshopLevelLabel", true)
+	if label and label:IsA("TextLabel") then
+		label.Text = plot.Owner and ("⭐ Workshop Lv " .. level .. " ⭐") or ""
+	end
+end
+
+-- Builds (or swaps) the model for an item at its current level.
+local function placeItem(plot, itemId: string, level: number)
+	local itemsFolder = plot.Model:FindFirstChild("Items")
+	if not itemsFolder then
+		return nil
+	end
+	local old = itemsFolder:FindFirstChild(itemId)
+	if old then
+		old:Destroy()
+	end
+	if level <= 0 then
+		return nil
+	end
+	local store = plotStorage(plot)
+	local handBuilt = store and store:FindFirstChild("Items") and (store :: any).Items:FindFirstChild(itemId)
+	local model
+	if handBuilt then
+		model = handBuilt:Clone()
+		model:SetAttribute("Level", level)
+	else
+		local ok, built = pcall(ItemBuilder.Build, itemId, level, plotCFrame(plot), plot.Color)
+		if not ok then
+			Safe.Log("TycoonManager", "Server/TycoonManager.luau", "could not build " .. itemId .. ": " .. tostring(built))
+			return nil
+		end
+		model = built
+	end
+	model.Parent = itemsFolder
+	return model
+end
+
+-- Shows a button for every item whose next level can be bought (the next
+-- item in the unlock order, and upgrades for built items); hides the rest.
 function TycoonManager:RefreshButtons(plot)
 	local buttonsFolder = plot.Model:FindFirstChild("Buttons")
-	local store = plotStorage(plot)
-	if not buttonsFolder or not store then
+	if not buttonsFolder then
 		return
 	end
 	local owner = plot.Owner
 	local state = owner and states[owner]
 	local playing = S.RoundManager:IsPlaying()
+	local store = plotStorage(plot)
 
 	for _, item in ipairs(Config.Tycoon.Items) do
 		local name = "Button_" .. item.Id
-		local show = state ~= nil and playing and not state.Owned[item.Id] and requirementsMet(state, item)
+		local ok, nextLevel = false, 1
+		if state and playing then
+			ok, nextLevel = GameMath.NextLevel(state.Levels, item.Id)
+		end
 		local existing = buttonsFolder:FindFirstChild(name)
-		if show and not existing then
-			local template = store.Buttons:FindFirstChild(name)
-			if template then
-				local button = template:Clone()
-				local pad = button:FindFirstChild("Pad", true)
-				if pad and pad:IsA("BasePart") then
-					pad:SetAttribute("ItemId", item.Id)
-					pad:SetAttribute("Cost", item.Cost)
-					local costLabel = pad:FindFirstChild("CostLabel", true)
-					if costLabel and costLabel:IsA("TextLabel") then
-						costLabel.Text = "🍬 " .. Util.FormatNumber(item.Cost)
+		if ok and not existing then
+			local template = store and store:FindFirstChild("Buttons") and (store :: any).Buttons:FindFirstChild(name)
+			local button = (template and template:Clone()) or ItemBuilder.BuildButton(item.Id, plotCFrame(plot))
+			local pad = button:FindFirstChild("Pad", true)
+			if pad and pad:IsA("BasePart") then
+				pad:SetAttribute("ItemId", item.Id)
+				local debounce = {}
+				pad.Touched:Connect(function(hit)
+					local player = Players:GetPlayerFromCharacter(hit.Parent)
+					if not player or player ~= plot.Owner then
+						return
 					end
-					local debounce = {}
-					pad.Touched:Connect(function(hit)
-						local player = Players:GetPlayerFromCharacter(hit.Parent)
-						if not player or player ~= plot.Owner then
-							return
-						end
-						local humanoid = hit.Parent:FindFirstChildOfClass("Humanoid")
-						if not humanoid or humanoid.Health <= 0 then
-							return
-						end
-						local root = hit.Parent:FindFirstChild("HumanoidRootPart")
-						if not root or (root.Position - pad.Position).Magnitude > 10 then
-							return -- faked touch from far away
-						end
-						local now = os.clock()
-						if debounce[player] and now - debounce[player] < 1 then
-							return
-						end
-						debounce[player] = now
-						self:TryBuyItem(player, item.Id)
-					end)
-				end
-				button.Parent = buttonsFolder
+					local humanoid = hit.Parent:FindFirstChildOfClass("Humanoid")
+					if not humanoid or humanoid.Health <= 0 then
+						return
+					end
+					local root = hit.Parent:FindFirstChild("HumanoidRootPart")
+					if not root or (root.Position - pad.Position).Magnitude > 10 then
+						return -- faked touch from far away
+					end
+					local now = os.clock()
+					if debounce[player] and now - debounce[player] < 1 then
+						return
+					end
+					debounce[player] = now
+					self:TryBuyLevel(player, item.Id)
+				end)
 			end
-		elseif not show and existing then
+			button.Parent = buttonsFolder
+			existing = button
+		elseif not ok and existing then
 			existing:Destroy()
+			existing = nil
+		end
+		-- Price + label for the level this button buys.
+		if existing then
+			local pad = existing:FindFirstChild("Pad", true)
+			if pad and pad:IsA("BasePart") then
+				local cost = GameMath.ItemCost(item, nextLevel)
+				pad:SetAttribute("Cost", cost)
+				pad:SetAttribute("Level", nextLevel)
+				local costLabel = pad:FindFirstChild("CostLabel", true)
+				if costLabel and costLabel:IsA("TextLabel") then
+					if nextLevel == 1 then
+						costLabel.Text = "🍬 " .. Util.FormatNumber(cost)
+					else
+						costLabel.Text = "⬆ Lv" .. nextLevel .. "  🍬 " .. Util.FormatNumber(cost)
+					end
+				end
+			end
 		end
 	end
 end
 
--- Removes every bought machine and resets the collector (new round / owner left).
+-- Removes every built item and button, resets the house and the collector
+-- (new round, owner left, rebirth).
 function TycoonManager:ResetPlot(plot)
 	local itemsFolder = plot.Model:FindFirstChild("Items")
 	if itemsFolder then
@@ -182,142 +269,137 @@ function TycoonManager:ResetPlot(plot)
 	if buttonsFolder then
 		buttonsFolder:ClearAllChildren()
 	end
+	updateWorkshopLook(plot, 1)
 	updateCollectorGui(plot, 0)
 end
 
 --------------------------------------------------------------------------
--- Buying machines
+-- Buying and upgrading items
 --------------------------------------------------------------------------
-function TycoonManager:TryBuyItem(player: Player, itemId: string): boolean
+local function syncItem(player: Player, state, itemId: string)
+	local level = state.Levels[itemId] or 0
+	player:SetAttribute("Item_" .. itemId, level >= 1)
+	player:SetAttribute("ItemLv_" .. itemId, level)
+end
+
+-- Derived numbers the UI shows (unit cap, workshop level, income, buffs).
+local function syncDerived(player: Player, state)
+	local levels = state.Levels
+	player:SetAttribute("UnitCap", GameMath.UnitCap(levels))
+	player:SetAttribute("WorkshopLevel", GameMath.WorkshopLevel(levels))
+	player:SetAttribute("TotalItemLevels", GameMath.TotalLevels(levels))
+	local data = S.DataManager:Get(player)
+	local rebirths = (data and data.Rebirths) or 0
+	player:SetAttribute("IncomePerTick", GameMath.IncomePerTick(levels, rebirths, player:GetAttribute("Pass_DoubleCash") == true))
+	for key, value in pairs(GameMath.ItemBuffs(levels)) do
+		player:SetAttribute("Buff_" .. key, value)
+	end
+end
+
+-- Buys the next level of an item. Returns true on success.
+function TycoonManager:TryBuyLevel(player: Player, itemId: string): boolean
 	local state = states[player]
 	local plot = S.PlotManager:GetPlot(player)
 	local item = Config.GetItem(itemId)
-	if not state or not plot or not item then
+	if not state or not plot or not item or plot.Owner ~= player then
 		return false
 	end
 	if not S.RoundManager:IsPlaying() then
 		S.Notify(player, "Not yet!", "Wait for the round to start. ❄", "error", "Error")
 		return false
 	end
-	if state.Owned[itemId] or not requirementsMet(state, item) then
+	local now = os.clock()
+	if now - (state.LastPurchase or 0) < Config.Tycoon.PurchaseCooldown then
+		return false -- cooldown (double taps, button spam)
+	end
+	local ok, nextLevel, reason = GameMath.NextLevel(state.Levels, itemId)
+	if not ok then
+		if reason == "maxed" then
+			S.Notify(player, "Maxed out!", item.Name .. " is already level " .. Config.Tycoon.MaxLevel .. ". ⭐", "info")
+		elseif reason == "locked" then
+			local previous = Config.GetItem(item.Requires[1])
+			S.Notify(player, "Locked!", "Build the " .. ((previous and previous.Name) or "previous item") .. " first. 🔒", "error", "Error")
+		end
 		return false
 	end
-	if not self:SpendCash(player, item.Cost) then
-		S.Notify(player, "Not enough Candy Cash!", "You need 🍬 " .. Util.FormatNumber(item.Cost) .. ". Collect from your pad!", "error", "Error")
+	local cost = GameMath.ItemCost(item, nextLevel)
+	if not self:SpendCash(player, cost) then
+		S.Notify(player, "Not enough Candy Cash!", "You need 🍬 " .. Util.FormatNumber(cost) .. ". Collect from your pad!", "error", "Error")
 		return false
 	end
 
-	state.Owned[itemId] = true
-	player:SetAttribute("Item_" .. itemId, true)
+	state.LastPurchase = now
+	state.Levels[itemId] = nextLevel
+	syncItem(player, state, itemId)
+	syncDerived(player, state)
 
-	local storage = plotStorage(plot)
-	local itemsStore = storage and storage:FindFirstChild("Items")
-	local template = itemsStore and itemsStore:FindFirstChild(itemId)
-	local position = plot.PlayerSpawnCFrame.Position
-	if template then
-		local clone = template:Clone()
-		clone.Parent = plot.Model:FindFirstChild("Items")
-		position = clone:GetPivot().Position
-		local ok, cf = pcall(function()
-			return clone:GetBoundingBox()
+	local model = placeItem(plot, itemId, nextLevel)
+	local position = ItemBuilder.SlotCFrame(plotCFrame(plot), itemId).Position
+	if model then
+		local okBox, cf = pcall(function()
+			return model:GetBoundingBox()
 		end)
-		if ok then
+		if okBox then
 			position = cf.Position
 		end
 	end
-
+	updateWorkshopLook(plot, GameMath.WorkshopLevel(state.Levels))
 	self:RefreshButtons(plot)
 	S.Effect("Confetti", { Position = position, Color = plot.Color })
-	S.Notify(player, "Ho Ho Ho!", item.Name .. " built! 🎁", "success", "PurchaseDing")
-	-- Unit unlock flow: tell the player which new units they can recruit.
-	for _, entry in ipairs(Config.GetUnitList()) do
-		if entry.Data.Requires == itemId then
-			task.delay(1.2, function()
-				if player.Parent then
-					S.Notify(player, "🔓 New unit unlocked!", entry.Data.Icon .. " " .. entry.Data.DisplayName .. ": open ⚔ Army to recruit.", "event", "QuestComplete")
-				end
-			end)
+
+	if nextLevel == 1 then
+		S.Notify(player, "Ho Ho Ho!", item.Name .. " built! " .. item.Icon, "success", "PurchaseDing")
+		if S.QuestManager then
+			S.QuestManager:Progress(player, "BuildMachines", 1)
 		end
-	end
-	if S.QuestManager then
-		S.QuestManager:Progress(player, "BuildMachines", 1)
+		-- Unit unlock flow: tell the player which new units they can recruit.
+		for _, entry in ipairs(Config.GetUnitList()) do
+			if entry.Data.Requires == itemId then
+				task.delay(1.2, function()
+					if player.Parent then
+						S.Notify(player, "🔓 New unit unlocked!", entry.Data.Icon .. " " .. entry.Data.DisplayName .. ": open ⚔ Army to recruit.", "event", "QuestComplete")
+					end
+				end)
+			end
+		end
+	else
+		S.Notify(player, "Upgraded!", item.Name .. " is now level " .. nextLevel .. "! " .. GameMath.ItemBenefit(item, nextLevel), "success", "PurchaseDing")
+		if S.QuestManager then
+			S.QuestManager:Progress(player, "BuyUpgrades", 1)
+		end
 	end
 	return true
 end
 
---------------------------------------------------------------------------
--- Upgrades
---------------------------------------------------------------------------
-local function onBuyUpgrade(player: Player, upgradeId: any)
+-- Old name, kept for anything that still calls it.
+function TycoonManager:TryBuyItem(player: Player, itemId: string): boolean
+	return self:TryBuyLevel(player, itemId)
+end
+
+-- Workshop panel: buy or upgrade an item without walking to its button.
+local function onBuyUpgrade(player: Player, itemId: any)
 	if not upgradeLimiter:Allow(player) then
 		return
 	end
-	if type(upgradeId) ~= "string" then
+	if type(itemId) ~= "string" or #itemId > 40 or not Config.GetItem(itemId) then
 		return
 	end
-	local upgrade = Config.GetUpgrade(upgradeId)
-	local state = states[player]
-	if not upgrade or not state then
-		return
-	end
-	if not S.RoundManager:IsPlaying() then
-		S.Notify(player, "Not yet!", "Upgrades open when the round starts.", "error", "Error")
-		return
-	end
-	if not state.Owned.UpgradeStation then
-		S.Notify(player, "Locked!", "Build the Upgrade Station first. 🔧", "error", "Error")
-		return
-	end
-	local level = state.Upgrades[upgradeId] or 0
-	if level >= upgrade.MaxLevel then
-		S.Notify(player, "Maxed out!", upgrade.Name .. " is already max level. ⭐", "info")
-		return
-	end
-	local cost = GameMath.UpgradeCost(upgrade, level)
-	if not TycoonManager:SpendCash(player, cost) then
-		S.Notify(player, "Not enough Candy Cash!", "You need 🍬 " .. Util.FormatNumber(cost) .. ".", "error", "Error")
-		return
-	end
-	state.Upgrades[upgradeId] = level + 1
-	player:SetAttribute("Upg_" .. upgradeId, level + 1)
-	if upgradeId == "Capacity" then
-		player:SetAttribute("UnitCap", TycoonManager:GetUnitCap(player))
-	end
-	local plot = S.PlotManager:GetPlot(player)
-	if plot then
-		local station = plot.Model.Items:FindFirstChild("UpgradeStation")
-		local pos = (station and station:GetPivot().Position) or plot.PlayerSpawnCFrame.Position
-		S.Effect("Confetti", { Position = pos + Vector3.new(0, 4, 0), Color = plot.Color })
-	end
-	S.Notify(player, "Ho Ho Ho!", upgrade.Name .. " is now level " .. (level + 1) .. "! ✨", "success", "PurchaseDing")
-	if S.QuestManager then
-		S.QuestManager:Progress(player, "BuyUpgrades", 1)
-	end
+	TycoonManager:TryBuyLevel(player, itemId)
 end
 
 --------------------------------------------------------------------------
 -- Rounds and players
 --------------------------------------------------------------------------
 local function freshState()
-	return {
-		Cash = 0,
-		Owned = {},
-		Upgrades = { Speed = 0, Value = 0, Capacity = 0 },
-		Stored = 0,
-		Accumulator = 0,
-		LastCollect = 0,
-	}
+	return GameMath.NewTycoonState()
 end
 
 local function syncAll(player: Player, state)
 	syncCash(player, state)
 	for _, item in ipairs(Config.Tycoon.Items) do
-		player:SetAttribute("Item_" .. item.Id, state.Owned[item.Id] == true)
+		syncItem(player, state, item.Id)
 	end
-	for _, upgrade in ipairs(Config.Upgrades) do
-		player:SetAttribute("Upg_" .. upgrade.Id, state.Upgrades[upgrade.Id] or 0)
-	end
-	player:SetAttribute("UnitCap", TycoonManager:GetUnitCap(player))
+	syncDerived(player, state)
 	local data = S.DataManager:Get(player)
 	local rebirths = (data and data.Rebirths) or 0
 	player:SetAttribute("RebirthCost", GameMath.RebirthCost(rebirths))
@@ -327,38 +409,36 @@ end
 --------------------------------------------------------------------------
 -- Rebirth: reset this tycoon for a permanent income multiplier
 --------------------------------------------------------------------------
-local function onRebirth(player: Player)
-	if not rebirthLimiter:Allow(player) then
-		return
-	end
+function TycoonManager:TryRebirth(player: Player): boolean
 	local state = states[player]
 	local plot = S.PlotManager:GetPlot(player)
 	local data = S.DataManager:Get(player)
 	if not state or not plot or not data then
-		return
+		return false
 	end
 	if not S.RoundManager:IsPlaying() then
 		S.Notify(player, "Not yet!", "You can rebirth during a round. 🌟", "error", "Error")
-		return
+		return false
 	end
 	local rules = Config.Rebirth
-	if not state.Owned[rules.RequiresItem] then
+	if (state.Levels[rules.RequiresItem] or 0) < 1 then
 		local item = Config.GetItem(rules.RequiresItem)
 		S.Notify(player, "Locked!", "Build the " .. ((item and item.Name) or rules.RequiresItem) .. " first. 🔒", "error", "Error")
-		return
+		return false
 	end
 	local rebirths = data.Rebirths or 0
 	if rebirths >= rules.MaxRebirths then
 		S.Notify(player, "Max rebirth!", "You've reached the highest rebirth. ⭐", "info")
-		return
+		return false
 	end
 	local cost = GameMath.RebirthCost(rebirths)
 	if state.Cash < cost then
 		S.Notify(player, "Not enough Candy Cash!", "Rebirth needs 🍬 " .. Util.FormatNumber(cost) .. ".", "error", "Error")
-		return
+		return false
 	end
 
-	-- Reset this round's tycoon (machines, upgrades, cash). Units on the field stay.
+	-- Reset this round's tycoon: all 20 items + levels, the house, cash.
+	-- Units on the field stay (their buffs were set when they spawned).
 	data.Rebirths = rebirths + 1
 	local fresh = freshState()
 	fresh.Cash = Config.Tycoon.StartingCash
@@ -380,6 +460,13 @@ local function onRebirth(player: Player)
 	task.spawn(function()
 		S.DataManager:Save(player)
 	end)
+	return true
+end
+
+local function onRebirth(player: Player)
+	if rebirthLimiter:Allow(player) then
+		TycoonManager:TryRebirth(player)
+	end
 end
 
 -- Fresh tycoon + starting cash (+ the player's Stocking) for a new round.
@@ -515,7 +602,7 @@ local function productionStep(dt: number)
 	for player, state in pairs(states) do
 		local plot = S.PlotManager:GetPlot(player)
 		if plot then
-			local interval = GameMath.TickInterval(state.Upgrades.Speed or 0)
+			local interval = Config.Tycoon.TickSeconds
 			local data = S.DataManager:Get(player)
 			local rebirths = (data and data.Rebirths) or 0
 			local doubleCash = player:GetAttribute("Pass_DoubleCash") == true
@@ -523,7 +610,7 @@ local function productionStep(dt: number)
 			local produced = false
 			while state.Accumulator >= interval do
 				state.Accumulator -= interval
-				state.Stored += GameMath.IncomePerTick(state.Owned, state.Upgrades.Value or 0, rebirths, doubleCash)
+				state.Stored += GameMath.IncomePerTick(state.Levels, rebirths, doubleCash)
 				produced = true
 			end
 			if produced then
@@ -613,8 +700,7 @@ function TycoonManager:Start()
 		productionStep(dt)
 	end)
 
-	-- Upgrade Station prompts open the Upgrades menu on the client.
-	-- (Prompts are inside cloned machines, so listen for any prompt.)
+	-- Barracks door prompt (and hand-built "UpgradePrompt"s) open panels.
 	game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, player)
 		local plot = S.PlotManager:GetPlot(player)
 		if not plot or not prompt:IsDescendantOf(plot.Model) then

@@ -64,15 +64,20 @@ local function test(name: string, fn: () -> ())
 	end
 end
 
-local function ownedUpTo(itemId: string)
-	local owned = {}
+-- Item levels with every item up to `itemId` at `level`.
+local function levelsUpTo(itemId: string, level: number?)
+	local levels = {}
 	for _, item in ipairs(Config.Tycoon.Items) do
-		owned[item.Id] = true
+		levels[item.Id] = level or 1
 		if item.Id == itemId then
 			break
 		end
 	end
-	return owned
+	return levels
+end
+
+local function allMaxed()
+	return levelsUpTo(Config.Tycoon.Items[#Config.Tycoon.Items].Id, Config.Tycoon.MaxLevel)
 end
 
 --------------------------------------------------------------------------
@@ -205,15 +210,19 @@ local function runAll()
 	end)
 
 	test("Cash: income per tick", function()
-		eq(GameMath.IncomePerTick({}, 0, 0, false), Config.Tycoon.BaseIncome, "no machines = base income")
+		eq(GameMath.IncomePerTick({}, 0, false), Config.Tycoon.BaseIncome, "no items = base income")
 		local conveyor = Config.GetItem("Conveyor")
-		eq(GameMath.IncomePerTick({ Conveyor = true }, 0, 0, false), Config.Tycoon.BaseIncome + conveyor.Income, "conveyor adds its income")
-		local all = ownedUpTo("NaughtyListVault")
-		local base = GameMath.IncomePerTick(all, 0, 0, false)
-		local value = Config.GetUpgrade("Value")
-		near(GameMath.IncomePerTick(all, 5, 0, false), base * (1 + 5 * value.PerLevel), 0.001, "value level 5")
-		near(GameMath.IncomePerTick(all, 0, 0, true), base * Config.Monetization.DoubleCashMultiplier, 0.001, "2x cash pass")
-		near(GameMath.IncomePerTick(all, 0, 3, false), base * (1 + 3 * Config.Rebirth.MultiplierPerRebirth), 0.001, "3 rebirths")
+		eq(GameMath.IncomePerTick({ Conveyor = 1 }, 0, false), Config.Tycoon.BaseIncome + conveyor.Income, "conveyor Lv1 adds its income")
+		eq(GameMath.IncomePerTick({ Conveyor = 3 }, 0, false), Config.Tycoon.BaseIncome + conveyor.Income * 3, "income scales with level")
+		local all = allMaxed()
+		local raw = Config.Tycoon.BaseIncome
+		for _, item in ipairs(Config.Tycoon.Items) do
+			raw += item.Income * Config.Tycoon.MaxLevel
+		end
+		local base = GameMath.IncomePerTick(all, 0, false)
+		near(base, raw * (1 + Config.Tycoon.BuffCaps.Income), 0.001, "maxed income uses the capped income buff")
+		near(GameMath.IncomePerTick(all, 0, true), base * Config.Monetization.DoubleCashMultiplier, 0.001, "2x cash pass")
+		near(GameMath.IncomePerTick(all, 3, false), base * (1 + 3 * Config.Rebirth.MultiplierPerRebirth), 0.001, "3 rebirths")
 	end)
 
 	test("Cash: rebirth multiplier is capped", function()
@@ -224,63 +233,224 @@ local function runAll()
 		check(GameMath.RebirthCost(1) > GameMath.RebirthCost(0), "rebirth cost grows")
 	end)
 
-	test("Cash: tick interval and unit cap", function()
-		eq(GameMath.TickInterval(0), Config.Tycoon.TickSeconds, "speed 0 = base tick")
-		check(GameMath.TickInterval(5) < GameMath.TickInterval(1), "speed upgrades shorten the tick")
-		near(GameMath.TickInterval(100), Config.Tycoon.TickSeconds * Config.Tycoon.MinTickMultiplier, 0.0001, "tick never below the minimum")
-		eq(GameMath.UnitCap(0), Config.Units.BaseCap, "base cap")
-		eq(GameMath.UnitCap(2), Config.Units.BaseCap + 2 * Config.GetUpgrade("Capacity").PerLevel, "cap level 2")
-	end)
-
-	test("Cash: upgrade costs grow every level", function()
-		for _, upgrade in ipairs(Config.Upgrades) do
-			for level = 0, upgrade.MaxLevel - 2 do
-				check(GameMath.UpgradeCost(upgrade, level + 1) > GameMath.UpgradeCost(upgrade, level), upgrade.Id .. " cost grows at level " .. level)
+	-- TYCOON: 20 ITEMS ---------------------------------------------------
+	test("Tycoon: 20 items in 4 tiers of 5, unlocking in order", function()
+		local items = Config.Tycoon.Items
+		eq(#items, 20, "20 items per workshop")
+		local perTier = {}
+		for i, item in ipairs(items) do
+			perTier[item.Tier] = (perTier[item.Tier] or 0) + 1
+			if i > 1 then
+				check(item.Tier >= items[i - 1].Tier, item.Id .. " tier order")
+				eq(item.Requires[1], items[i - 1].Id, item.Id .. " requires the item before it")
+			else
+				eq(#item.Requires, 0, "first item needs nothing")
 			end
+			check(item.Icon ~= nil and item.Description ~= nil, item.Id .. " has an icon and description")
+			check(item.Income > 0 or next(item.Buffs) ~= nil, item.Id .. " gives a real benefit")
+			for key in pairs(item.Buffs) do
+				check(Config.Tycoon.BuffCaps[key] ~= nil, item.Id .. " buff " .. key .. " has a cap")
+			end
+		end
+		for tier = 1, 4 do
+			eq(perTier[tier], 5, "tier " .. tier .. " has 5 items")
 		end
 	end)
 
-	test("Tycoon: requirements", function()
-		local toyMaker = Config.GetItem("ToyMaker")
-		check(not GameMath.RequirementsMet({}, toyMaker), "toy maker locked without conveyor")
-		check(GameMath.RequirementsMet({ Conveyor = true }, toyMaker), "toy maker unlocked with conveyor")
-		check(GameMath.RequirementsMet({}, Config.GetItem("Conveyor")), "conveyor has no requirement")
+	test("Tycoon: cost scaling (~1.32x per item, 1.6x tier jump, 1.6x per level)", function()
+		local items = Config.Tycoon.Items
+		local curve = Config.Tycoon.CostCurve
+		for i, item in ipairs(items) do
+			local target = GameMath.CurveCost(i, item.Tier)
+			check(math.abs(item.Cost - target) / target <= 0.12, string.format("%s costs %d, curve says %.0f", item.Id, item.Cost, target))
+			if i > 1 then
+				check(item.Cost > items[i - 1].Cost, item.Id .. " costs more than the item before it")
+				if item.Tier > items[i - 1].Tier then
+					near(item.Cost / items[i - 1].Cost, curve.StepPerItem * curve.TierJump, 0.35, item.Id .. " starts a tier ~1.6x above the normal step")
+				end
+			end
+			eq(GameMath.ItemCost(item, 1), item.Cost, item.Id .. " level 1 = base price")
+			near(GameMath.ItemCost(item, 2) / item.Cost, 1.6, 0.02, item.Id .. " level 2 = 1.6x")
+			near(GameMath.ItemCost(item, 3) / GameMath.ItemCost(item, 2), 1.6, 0.03, item.Id .. " level 3 = 1.6x level 2")
+		end
+		-- Average tier price grows ~6x per tier (5 steps of 1.32 x the 1.6 jump).
+		local function tierAverage(tier)
+			local sum, n = 0, 0
+			for _, item in ipairs(items) do
+				if item.Tier == tier then
+					sum += item.Cost
+					n += 1
+				end
+			end
+			return sum / n
+		end
+		for tier = 2, 4 do
+			near(tierAverage(tier) / tierAverage(tier - 1), curve.StepPerItem ^ 5 * curve.TierJump, 1.0, "tier " .. tier .. " average price ratio")
+		end
+	end)
+
+	test("Tycoon: unlock order and max level (server rules)", function()
+		local ok, nextLevel, reason = GameMath.NextLevel({}, "Conveyor")
+		check(ok and nextLevel == 1, "Conveyor can be built first")
+		ok, _, reason = GameMath.NextLevel({}, "ToyMaker")
+		check(not ok and reason == "locked", "Toy Maker is locked until the Conveyor is built")
+		ok, nextLevel = GameMath.NextLevel({ Conveyor = 1 }, "ToyMaker")
+		check(ok and nextLevel == 1, "Toy Maker unlocks after the Conveyor")
+		ok, nextLevel = GameMath.NextLevel({ Conveyor = 1 }, "Conveyor")
+		check(ok and nextLevel == 2, "Conveyor can be upgraded to Lv2")
+		ok, _, reason = GameMath.NextLevel({ Conveyor = 3 }, "Conveyor")
+		check(not ok and reason == "maxed", "Lv3 is the max")
+		ok, _, reason = GameMath.NextLevel({}, "ChristmasTreeThrone")
+		check(not ok and reason == "locked", "can't skip to the last item")
+		ok, nextLevel = GameMath.NextLevel(levelsUpTo("SantasOffice"), "ChristmasTreeThrone")
+		check(ok and nextLevel == 1, "last item unlocks after the 19th")
+		ok, _, reason = GameMath.NextLevel({}, "NotAnItem")
+		check(not ok and reason == "unknown", "unknown item rejected")
+		-- Upgrading never needs the next item, only the item itself.
+		ok, nextLevel = GameMath.NextLevel({ Conveyor = 1, ToyMaker = 2 }, "ToyMaker")
+		check(ok and nextLevel == 3, "upgrade an owned item")
+	end)
+
+	test("Tycoon: buff stacking caps keep fights fair", function()
+		local caps = Config.Tycoon.BuffCaps
+		local none = GameMath.ItemBuffs({})
+		for key in pairs(caps) do
+			eq(none[key], 0, key .. " is 0 with no items")
+		end
+		local maxed = GameMath.ItemBuffs(allMaxed())
+		for key, cap in pairs(caps) do
+			check(maxed[key] <= cap + 1e-9, key .. " never exceeds its cap")
+			check(maxed[key] > 0, key .. " is reachable")
+		end
+		check(caps.Damage <= 0.2 and caps.Health <= 0.2, "combat buffs stay small (<= 20%)")
+		near(maxed.Income, caps.Income, 1e-9, "every income buff together hits the income cap")
+		near(maxed.Damage, caps.Damage, 1e-9, "Training Yard + Throne clamp at the damage cap")
+		eq(GameMath.UnitCap(allMaxed()), math.min(Config.Units.BaseCap + caps.UnitCap, Config.Units.PerPlayerHardCap), "unit cap from the Barracks item")
+		eq(GameMath.UnitCap({}), Config.Units.BaseCap, "base unit cap")
+		local health, damage = GameMath.UnitMultipliers(maxed, "SnowmanBrute")
+		check(health <= 1 + caps.Health + caps.SnowmanHealth + 1e-9, "snowman health capped")
+		near(damage, 1 + maxed.Damage, 1e-9, "snowman damage = general damage buff")
+		local kHealth, kDamage = GameMath.UnitMultipliers(maxed, "Krampus")
+		check(kDamage <= 1 + caps.Damage + caps.KrampusDamage + 1e-9 and kHealth <= 1 + caps.Health + 1e-9, "Krampus buffs capped")
+		-- A maxed player vs a fresh one: at most ~+32% effective strength.
+		local _, elfDamage = GameMath.UnitMultipliers(maxed, "NaughtyElf")
+		local elfHealth = GameMath.UnitMultipliers(maxed, "NaughtyElf")
+		check(elfDamage * elfHealth <= 1.33, "a fully upgraded army is at most ~1.32x as strong")
+	end)
+
+	test("Tycoon: workshop level rises with upgrades", function()
+		eq(GameMath.WorkshopLevel({}), 1, "fresh workshop is level 1")
+		local thresholds = Config.Tycoon.WorkshopLevels
+		for i = 2, #thresholds do
+			check(thresholds[i] > thresholds[i - 1], "workshop thresholds increase")
+		end
+		eq(GameMath.TotalLevels(allMaxed()), #Config.Tycoon.Items * Config.Tycoon.MaxLevel, "60 levels in total")
+		eq(GameMath.WorkshopLevel(allMaxed()), #thresholds, "maxed workshop reaches the top level")
+		check(thresholds[#thresholds] <= #Config.Tycoon.Items * Config.Tycoon.MaxLevel, "top workshop level is reachable")
+		eq(GameMath.WorkshopLevel(levelsUpTo("CandyCanePress", 2)), 2, "tier 1 at Lv2 (10 levels) = workshop Lv2")
+	end)
+
+	test("Tycoon: rebirth resets the plot state", function()
+		local old = GameMath.NewTycoonState()
+		old.Levels = allMaxed()
+		old.Cash = 99999
+		old.Stored = 1234
+		local fresh = GameMath.NewTycoonState()
+		check(fresh ~= old and fresh.Levels ~= old.Levels, "a new state shares no tables with the old one")
+		eq(next(fresh.Levels), nil, "no items after a rebirth")
+		eq(fresh.Cash, 0, "cash starts from 0 (StartingCash is added by TycoonManager)")
+		eq(GameMath.WorkshopLevel(fresh.Levels), 1, "workshop back to level 1")
+		eq(GameMath.UnitCap(fresh.Levels), Config.Units.BaseCap, "unit cap back to base")
+		eq(GameMath.IncomePerTick(fresh.Levels, 1, false), Config.Tycoon.BaseIncome * GameMath.RebirthMultiplier(1), "only base income x the new rebirth bonus")
+		local buffs = GameMath.ItemBuffs(fresh.Levels)
+		eq(buffs.Income + buffs.Damage + buffs.SpawnSpeed + buffs.UnitCap, 0, "all item buffs cleared")
+		local ok, _, reason = GameMath.NextLevel(fresh.Levels, "ToyMaker")
+		check(not ok and reason == "locked", "unlock order starts over")
+		eq(Config.GetItem(Config.Rebirth.RequiresItem).Tier, 3, "rebirth needs a tier 3 item")
+	end)
+
+	test("Tycoon: item benefit text", function()
+		eq(GameMath.ItemBenefit(Config.GetItem("Conveyor"), 2), "+6 🍬/tick", "income text")
+		eq(GameMath.ItemBenefit(Config.GetItem("BarracksWing"), 3), "+9 army slots", "unit cap text")
+		eq(GameMath.ItemBenefit(Config.GetItem("TrainingYard"), 1), "+4% unit damage", "damage text")
+	end)
+
+	test("Economy: a 10-minute round reaches tier 4 but doesn't max everything early", function()
+		-- Greedy player: collects every 5 s, always buys the cheapest available level.
+		local levels: { [string]: number } = {}
+		local cash, stored = Config.Tycoon.StartingCash, Config.Tycoon.CollectorStartAmount
+		local tierReached, fullAt = { [1] = 0 }, nil
+		for t = 0, 600 do
+			if t % 5 == 0 then
+				cash += stored
+				stored = 0
+				local bought = true
+				while bought do
+					bought = false
+					local bestId, bestCost = nil, math.huge
+					for _, item in ipairs(Config.Tycoon.Items) do
+						local ok, nextLevel = GameMath.NextLevel(levels, item.Id)
+						if ok then
+							local cost = GameMath.ItemCost(item, nextLevel)
+							if cost < bestCost then
+								bestId, bestCost = item.Id, cost
+							end
+						end
+					end
+					if bestId and cash >= bestCost then
+						cash -= bestCost
+						levels[bestId] = (levels[bestId] or 0) + 1
+						local tier = Config.GetItem(bestId).Tier
+						tierReached[tier] = tierReached[tier] or t
+						bought = true
+					end
+				end
+				if not fullAt and GameMath.TotalLevels(levels) == 60 then
+					fullAt = t
+				end
+			end
+			stored += GameMath.IncomePerTick(levels, 0, false) / Config.Tycoon.TickSeconds
+		end
+		check(tierReached[2] ~= nil and tierReached[2] <= 90, "tier 2 within 1.5 min (got " .. tostring(tierReached[2]) .. ")")
+		check(tierReached[3] ~= nil and tierReached[3] <= 300, "tier 3 within 5 min (got " .. tostring(tierReached[3]) .. ")")
+		check(tierReached[4] ~= nil and tierReached[4] <= 540, "tier 4 within 9 min (got " .. tostring(tierReached[4]) .. ")")
+		check(fullAt == nil or fullAt >= 480, "maxing all 20 items takes most of the round (got " .. tostring(fullAt) .. ")")
 	end)
 
 	-- FIRST 60 SECONDS (simulation) -------------------------------------
-	test("Fun: first unit within 30 s, Toy Maker within 60 s", function()
+	test("Fun: first 3 items + first unit within 30 s", function()
 		local cash = Config.Tycoon.StartingCash
 		local stored = Config.Tycoon.CollectorStartAmount
-		local owned: { [string]: boolean } = {}
-		local conveyor = Config.GetItem("Conveyor")
-		local toyMaker = Config.GetItem("ToyMaker")
+		local levels: { [string]: number } = {}
 		local elf = Config.Units.Types.NaughtyElf
-		local firstUnitAt, toyMakerAt = nil, nil
+		local tutorialItems = { "Conveyor", "ToyMaker", "PresentWrapper" }
+		local firstUnitAt, threeItemsAt = nil, nil
 		local t = 0
 		while t <= 60 do
-			-- the player collects every 5 seconds
-			if t % 5 == 0 then
+			if t % 5 == 0 then -- the player collects every 5 seconds
 				cash += math.floor(stored)
 				stored -= math.floor(stored)
 			end
-			if not owned.Conveyor and cash >= conveyor.Cost then
-				cash -= conveyor.Cost
-				owned.Conveyor = true
+			for _, id in ipairs(tutorialItems) do
+				local ok, nextLevel = GameMath.NextLevel(levels, id)
+				local cost = GameMath.ItemCost(Config.GetItem(id), nextLevel)
+				if ok and nextLevel == 1 and cash >= cost then
+					cash -= cost
+					levels[id] = 1
+				end
 			end
-			if not firstUnitAt and owned.Conveyor and cash >= elf.Cost then
+			if not threeItemsAt and levels.PresentWrapper == 1 then
+				threeItemsAt = t
+			end
+			if not firstUnitAt and levels.Conveyor and cash >= elf.Cost then
 				cash -= elf.Cost
 				firstUnitAt = t
 			end
-			if not toyMakerAt and firstUnitAt and cash >= toyMaker.Cost then
-				cash -= toyMaker.Cost
-				owned.ToyMaker = true
-				toyMakerAt = t
-			end
-			stored += GameMath.IncomePerTick(owned, 0, 0, false) / Config.Tycoon.TickSeconds -- per second
+			stored += GameMath.IncomePerTick(levels, 0, false) / Config.Tycoon.TickSeconds -- per second
 			t += 1
 		end
+		check(threeItemsAt ~= nil and threeItemsAt <= 30, "first 3 tutorial items by 30 s (got " .. tostring(threeItemsAt) .. ")")
 		check(firstUnitAt ~= nil and firstUnitAt <= 30, "first unit by 30 s (got " .. tostring(firstUnitAt) .. ")")
-		check(toyMakerAt ~= nil and toyMakerAt <= 60, "toy maker by 60 s (got " .. tostring(toyMakerAt) .. ")")
 	end)
 
 	-- COMBAT + BALANCE ----------------------------------------------------

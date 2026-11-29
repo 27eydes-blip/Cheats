@@ -34,7 +34,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 const VIEWS = {
   overview: { pos: [300, 230, 360], look: [0, 0, 20], fov: 50, title: "Overview: the snowy wheel map", sub: "8 workshop plots, paths to the Frozen Star Plaza, decor ring" },
   plaza:    { pos: [64, 26, 70], look: [0, 22, 0], fov: 55, title: "Frozen Star Plaza", sub: "Centre tree: 7 snowy tiers, warm spiral lights, ornaments, presents, star" },
-  workshop: { pos: [140, 34, 46], look: [236, 7, -4], fov: 55, title: "A workshop plot (all machines built)", sub: "Workshop, conveyor, collector pad, machines, barracks, gate, fence lights" },
+  workshop: { pos: [150, 40, 0], look: [232, 6, 0], fov: 60, title: "A maxed workshop plot (20 items at Lv3, Workshop Lv6)", sub: "House with wreaths, extra windows, 2nd chimney, bell tower and star; 20 items with name/level billboards" },
   path:     { pos: [150, 9, 26], look: [205, 7, -6], fov: 60, title: "Gate and path to the plaza", sub: "Candy-cane gate, striped posts with string lights, lanterns" },
   top:      { pos: [0, 720, 1], look: [0, 0, 0], fov: 50, title: "Top-down layout", sub: "Plot wheel, paths, ponds, gingerbread houses, tree groves" },
   groves:   { pos: [175, 60, 205], look: [260, 18, 95], fov: 55, title: "Tree groves between plots", sub: "Seeded mix of tall pines, round spruces, decorated and frosted trees" },
@@ -44,6 +44,15 @@ const VIEWS = {
   "tree-spruce":    { csv: "trees.csv", pos: [124, 14, 34], look: [100, 11, 0], fov: 55, title: "RoundSpruce", sub: "Fat, short, stacked snowy puffs (8 parts)" },
   "tree-decorated": { csv: "trees.csv", pos: [150, 11, 22], look: [134, 9, 0], fov: 55, title: "DecoratedTree", sub: "Mini Christmas tree: bulbs, ornaments, star (39 parts)" },
   "tree-frosted":   { csv: "trees.csv", pos: [180, 14, 26], look: [162, 12, 0], fov: 55, title: "FrostedTree", sub: "Bare snowy tree with frosted branches (21 parts)" },
+  "items-t1": { csv: "items.csv", pos: [36, 24, -25], look: [36, 3, 1], fov: 60, title: "Tier 1: Production (all at Lv3)", sub: "Candy Conveyor, Toy Maker, Present Wrapper, Cookie Oven, Candy Cane Press" },
+  "items-t2": { csv: "items.csv", pos: [36, 24, 5], look: [36, 3, 31], fov: 60, title: "Tier 2: Income (all at Lv3)", sub: "Hot Cocoa Stand, Gift Shop, Elf Bunkhouse, Sleigh Loading Dock, Reindeer Stable" },
+  "items-t3": { csv: "items.csv", pos: [36, 24, 35], look: [36, 3, 61], fov: 60, title: "Tier 3: Army (all at Lv3)", sub: "Barracks, Krampus Cave, Snowman Forge, Naughty List Vault, Training Yard" },
+  "items-t4": { csv: "items.csv", pos: [36, 24, 65], look: [36, 3, 91], fov: 60, title: "Tier 4: Magic (all at Lv3)", sub: "North Pole Generator, Star Beacon, Aurora Tower, Santa's Office, Christmas Tree Throne" },
+  "items-levels": { csv: "items.csv", pos: [36, 13, 103], look: [36, 5, 124], fov: 50, title: "Toy Maker: Lv1, Lv2, Lv3", sub: "Each level is bigger and more decorated: twinkling bulbs at Lv2, a gold star and trim at Lv3" },
+  "units":        { lights: 0, csv: "units.csv", pos: [30, 9, 30], look: [30, 4, 0], fov: 50, title: "All 7 units + skins", sub: "Elf, Snowman Brute, Nutcracker Soldier, Gingerbread Archer, Ice Witch, Reindeer Rider, Krampus, Royal Guard Nutcracker, Frost Krampus" },
+  "units-new":    { lights: 0, csv: "units.csv", pos: [22, 7, 13], look: [22, 4.5, 0], fov: 50, title: "Nutcracker Soldier and Ice Witch", sub: "Nutcracker: bearskin hat, gold plume, red coat, hinged jaw. Ice Witch: crystal crown, snowflake staff, frost mist" },
+  "unit-witch":   { lights: 0, csv: "units.csv", pos: [27, 5.5, 9], look: [29, 4, 0], fov: 50, title: "Ice Witch", sub: "Pale blue skin, white + icy-blue robe and cape, crystal crown, long white hair, snowflake staff" },
+  "unit-nutcracker": { lights: 0, csv: "units.csv", pos: [15, 6, 10], look: [17, 5, 0], fov: 50, title: "Nutcracker Soldier", sub: "Bearskin hat, gold plume, red coat with gold buttons, sabre, painted smile, hinged jaw (42 parts)" },
   "tree-lineup":    { csv: "trees.csv", pos: [80, 34, 150], look: [80, 18, 0], fov: 55, title: "All tree types", sub: "CenterTree, TallPine, RoundSpruce, DecoratedTree, FrostedTree" },
 };
 const viewName = (location.hash || "#overview").slice(1);
@@ -144,7 +153,7 @@ for (const line of text.split("\n")) {
 // A handful of real point lights nearest the camera (the rest glow via bloom).
 const camPos = new THREE.Vector3(...view.pos);
 lightSpots.sort((a, b) => camPos.distanceToSquared(new THREE.Vector3(a[0], a[1], a[2])) - camPos.distanceToSquared(new THREE.Vector3(b[0], b[1], b[2])));
-for (const s of lightSpots.slice(0, 12)) {
+for (const s of lightSpots.slice(0, view.lights ?? 12)) {
   const l = new THREE.PointLight(new THREE.Color(s[3], s[4], s[5]), 60, 40, 2);
   l.position.set(s[0], s[1], s[2]);
   scene.add(l);

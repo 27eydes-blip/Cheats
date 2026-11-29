@@ -344,7 +344,7 @@ Inst.__index = function(self, key)
 			return child
 		end
 	end
-	if key == "Touched" or key == "Changed" or key == "Triggered" or key == "Event" or key == "ChildAdded" or key == "OnServerEvent" or key == "OnClientEvent" or key == "Died" or key == "HealthChanged" then
+	if key == "Touched" or key == "Changed" or key == "Triggered" or key == "PlayerRemoving" or key == "PlayerAdded" or key == "PromptTriggered" or key == "AncestryChanged" or key == "Event" or key == "ChildAdded" or key == "OnServerEvent" or key == "OnClientEvent" or key == "Died" or key == "HealthChanged" then
 		return { Connect = function() return { Disconnect = function() end } end, Wait = function() end }
 	end
 	return nil
@@ -453,12 +453,14 @@ function Inst:GetPivot()
 	if self.__props.CFrame then
 		return self.__props.CFrame
 	end
+	-- (Roblox: setting WorldPivot with a PrimaryPart moves its PivotOffset,
+	-- so an explicitly set WorldPivot is the pivot either way.)
+	if self.__props.WorldPivot then
+		return self.__props.WorldPivot
+	end
 	local primary = self.__props.PrimaryPart
 	if primary then
 		return primary.CFrame
-	end
-	if self.__props.WorldPivot then
-		return self.__props.WorldPivot
 	end
 	for _, d in ipairs(self:GetDescendants()) do
 		if d.__props.CFrame then

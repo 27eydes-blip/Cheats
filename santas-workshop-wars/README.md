@@ -6,9 +6,10 @@
 
 A Christmas tycoon + king-of-the-hill army battle for Roblox, written in Luau.
 
-Every player owns a toy-factory plot on a snowy wheel-shaped map. Machines make
-**Candy Cash**; Candy Cash buys more machines, upgrades and an army (Naughty Elves,
-Snowman Brutes, Gingerbread Archers, Reindeer Riders, Krampus). Units march by
+Every player owns a toy-factory plot on a snowy wheel-shaped map with **20 upgradable
+items** (4 tiers, levels 1–3). They make **Candy Cash** and buff your army, and Candy Cash
+buys more items, upgrades and an army (Naughty Elves, Snowman Brutes, Nutcracker Soldiers,
+Gingerbread Archers, Ice Witches, Reindeer Riders, Krampus). Units march by
 themselves to the **Frozen Star Plaza** in the middle. Whoever has the most living
 units in the plaza earns 1 point per second. Most points after 10 minutes wins.
 
@@ -73,6 +74,7 @@ with the **exact name and type**, then paste in the contents of the matching fil
 | ServerScriptService › Server | ModuleScript | `PlotManager` | `…/Server/PlotManager.luau` |
 | ServerScriptService › Server | ModuleScript | `TycoonManager` | `…/Server/TycoonManager.luau` |
 | ServerScriptService › Server | ModuleScript | `UnitFactory` | `…/Server/UnitFactory.luau` |
+| ServerScriptService › Server | ModuleScript | `ItemBuilder` | `…/Server/ItemBuilder.luau` |
 | ServerScriptService › Server | ModuleScript | `UnitManager` | `…/Server/UnitManager.luau` |
 | ServerScriptService › Server | ModuleScript | `UnitAI` | `…/Server/UnitAI.luau` |
 | ServerScriptService › Server | ModuleScript | `CaptureZone` | `…/Server/CaptureZone.luau` |
@@ -167,7 +169,7 @@ happen only on the server:
 
 **Performance.** One AI loop for every unit (5 Hz, no script per unit), one route
 computed with PathfindingService per plot, a per-player and server-wide unit cap
-(`Config.Units.GlobalCap = 90`), unit parts with no collision and no mass, hit effects
+(`Config.Units.GlobalCap = 150`), unit parts with no collision and no mass, hit effects
 batched into one remote per tick, and all decorative animation (twinkle, aurora,
 lanterns, snow) done locally on the client and scaled by the graphics setting.
 
@@ -191,7 +193,7 @@ faces the plaza).
 | `ServerStorage.Models.ReindeerStatue` | reindeer statues + the stable reindeer | |
 | `ServerStorage.Models.PresentPile` | present piles | |
 | `ServerStorage.Models.CandyCane` | big candy canes | the hook should point along −Z |
-| `ServerStorage.Models.Items.<ItemId>` | tycoon machines | `Conveyor`, `ToyMaker`, `UpgradeStation`, `PresentWrapper`, `CookieOven`, `ReindeerStable`, `NaughtyListVault` |
+| `ServerStorage.Models.Items.<ItemId>` (+ optional `<ItemId>_Lv2`, `<ItemId>_Lv3`) | the 20 tycoon items | `Conveyor`, `ToyMaker`, `PresentWrapper`, `CookieOven`, `CandyCanePress`, `HotCocoaStand`, `GiftShop`, `ElfBunkhouse`, `SleighDock`, `ReindeerStable`, `BarracksWing`, `KrampusCave`, `SnowmanForge`, `NaughtyListVault`, `TrainingYard`, `NorthPoleGenerator`, `StarBeacon`, `AuroraTower`, `SantasOffice`, `ChristmasTreeThrone`. Pivot = centre of the base, front facing −Z; it's placed at the item's slot (`ItemBuilder.SLOTS`), about 8 × 6.5 studs. |
 | `ServerStorage.Models.Units.<UnitId>` | units | `NaughtyElf`, `SnowmanBrute`, `NutcrackerSoldier`, `GingerbreadArcher`, `IceWitch`, `ReindeerRider`, `Krampus` |
 | `ServerStorage.Models.Units.Krampus_Frost` | premium Frost Krampus skin | Same rules as units; used for owners of the FrostKrampus pass |
 | `ServerStorage.Models.Units.NutcrackerSoldier_RoyalGuard` | golden Royal Guard Nutcracker (cosmetic, 5 wins) | Same rules as units; used when the player equips the skin |
@@ -200,7 +202,7 @@ faces the plaza).
 
 **Machine rules (`Items.<ItemId>`):**
 - `Conveyor` needs a part named **`Belt`** with two Attachments, **`BeltStart`** and **`BeltEnd`**. Presents ride between them.
-- `UpgradeStation` needs a **ProximityPrompt named `UpgradePrompt`**.
+- Items are built when bought and rebuilt when upgraded, so the `_Lv2` / `_Lv3` models can look completely different.
 - Parts tagged `Spinner` (attributes `SpinSpeed`, `SpinAxis` = "X" or "Y") spin. Parts tagged `FloatingLantern` bob.
 
 **Unit rules (`Units.<UnitId>`):**
@@ -275,9 +277,10 @@ Workspace
          ├─ Sign             (Part) › BillboardGui "SignGui" › TextLabel "Title"
          ├─ Collector        (Part)  › BillboardGui "CollectorGui" › TextLabel "Amount"
          ├─ Barracks (Model) › BarracksDoor (Part) › ProximityPrompt "BarracksPrompt"
-         ├─ Buttons (Folder) › Button_<ItemId> (Model) › Pad (Part)
+         ├─ Buttons (Folder) › Button_<ItemId> (Model) › Pad (Part)   [optional: generated if missing]
          │                       › BillboardGui "ButtonGui" › TextLabel "NameLabel", "CostLabel"
-         ├─ Items (Folder)   › <ItemId> (Model) for every item in Config.Tycoon.Items
+         ├─ Items (Folder)   › <ItemId> (Model)                     [optional: generated if missing]
+         ├─ Workshop (Model) › WorkshopLevel2…6 (Models, attribute WorkshopLevel) [optional house decor]
          └─ any Parts named "PlotColor" (banners/flags painted the owner's color)
 ```
 Decorations are up to you. Use these tags so the client animates them:
@@ -325,14 +328,17 @@ While an ID is `0`, the shop shows the item but tells players it's "coming soon"
 - [ ] When the round starts: teleport to your plot, only the **Candy Conveyor** button shows.
 - [ ] Buttons unlock in order; price text is green when affordable and red when not.
 - [ ] The collector number rises; stepping on it pays out ("Jingle Cash!"), the counter animates.
-- [ ] Each purchase: ding + present pops with confetti, the machine appears, the next button shows.
-- [ ] Upgrade Station prompt opens Upgrades. Each upgrade levels to 5 and then shows MAX.
+- [ ] Each purchase: ding + present pops with confetti, the item rises out of the snow, the next button shows.
+- [ ] The same button now reads "⬆ Lv2 🍬…"; upgrading swaps in a bigger model with bulbs (Lv2), then a gold star (Lv3); the billboard shows ★★☆.
+- [ ] 🔧 Workshop panel: all 20 items with level, cost, benefit; locked / affordable / maxed states; scrolls on a phone.
+- [ ] Workshop Level rises on the sign; wreaths, windows, chimney smoke, bell tower and star appear.
+- [ ] Rebirth (after the Vault) clears every item and button except the Conveyor, and the house goes back to Lv1.
 - [ ] Touching another player's buttons/collector does nothing.
 
 **Units**
 - [ ] Barracks prompt / ⚔ button opens the panel; locked units show the item that unlocks them.
 - [ ] Buying queues units; one leaves the gate every 2 s with sleigh bells and sparkles.
-- [ ] Army count never goes over capacity; Bigger Barracks raises it.
+- [ ] Army count never goes over capacity; the Barracks item raises it (+3 per level).
 - [ ] Units walk the path to the plaza, wander inside it, and fight enemy units they meet.
 - [ ] Archers fire darts, Riders hit hard on the first hit, Krampus damages groups.
 - [ ] Health bars drop; dead units puff into snow.
@@ -377,29 +383,56 @@ All numbers are in `Config.luau`.
 | Reindeer Rider | 230 | 2 | 190 | 17 / 1.0 s (×3 first hit) | 17 | 2.0 s | Archer ×1.8, Witch ×1.8 | Brute | Reindeer Stable |
 | Krampus | 520 | 3 | 850 | 42 / 1.8 s + 50% splash | 23+ | 3.5 s | Elf ×1.5, Nutcracker ×1.6 | Archer | Naughty List Vault |
 
+![All units](docs/screenshots/units.jpg)
+Close-ups: [Nutcracker Soldier](docs/screenshots/unit-nutcracker.jpg), [Ice Witch](docs/screenshots/unit-witch.jpg).
+
 **Ice Witch slow** (`Config.Units.Slow`): -30% walk speed for 2 s. It never stacks or refreshes, and a unit is immune for 3 s after a slow ends. Under constant fire a unit is slowed at most 40% of the time. `MaxAmount` (50%) caps it if someone raises `Amount`.
 
 Two trade-offs keep every unit useful:
 - **Cash vs slot efficiency.** Elves give the most DPS per Candy Cash; Krampus gives the most HP per army slot.
 - **Rock-paper-scissors counters** (`Config.Units.Counters`). Each unit beats one or two others and loses to one or two. The TestHarness asserts this, so a later balance tweak can't break it by accident.
 
-### Economy (per minute, at TickSeconds 1.5 = 40 ticks/min)
-| Owned | Income / tick | ≈ Candy Cash / min |
-|---|---|---|
-| nothing (allowance) | 3 | 120 |
-| + Conveyor (25) | 6 | 240 |
-| + Toy Maker (120) | 12 | 480 |
-| + Present Wrapper (400) | 24 | 960 |
-| + Cookie Oven (900) | 46 | 1,840 |
-| + Reindeer Stable (1,800) | 84 | 3,360 |
-| + Naughty List Vault (3,200) | 144 | 5,760 |
-| + Shinier Toys 5 (×2.0) + Elf Overtime 5 (×2.5) | – | ~28,800 |
-| each rebirth | +10% forever (max ×2) | |
+### Tycoon items (20 per workshop, levels 1–3)
+![Tier 1 items at Lv3](docs/screenshots/items-t1.jpg)
+
+More: [tier 2](docs/screenshots/items-t2.jpg), [tier 3](docs/screenshots/items-t3.jpg), [tier 4](docs/screenshots/items-t4.jpg), [Lv1 / Lv2 / Lv3](docs/screenshots/items-levels.jpg), [a maxed plot](docs/screenshots/preview-workshop.png).
+
+Each item is **built** on its glowing button (Lv1), then **upgraded** on the same button or in the 🔧 **Workshop** panel (Lv2, Lv3). Items unlock strictly in list order. Benefits are **per level** (Lv3 = 3×). All numbers are in `Config.Tycoon`.
+
+| # | Tier | Item (id) | Lv1 | Lv2 | Lv3 | Benefit per level |
+|---|---|---|---|---|---|---|
+| 1 | 1 Production | Candy Conveyor (`Conveyor`) | 25 | 40 | 64 | +3 🍬/tick |
+| 2 | 1 Production | Toy Maker (`ToyMaker`) | 35 | 56 | 90 | +3 🍬/tick |
+| 3 | 1 Production | Present Wrapper (`PresentWrapper`) | 45 | 72 | 115 | +4 🍬/tick · unlocks Snowman Brute |
+| 4 | 1 Production | Cookie Oven (`CookieOven`) | 60 | 96 | 154 | +4 🍬/tick · unlocks Nutcracker |
+| 5 | 1 Production | Candy Cane Press (`CandyCanePress`) | 75 | 120 | 192 | +5 🍬/tick · unlocks Gingerbread Archer |
+| 6 | 2 Income | Hot Cocoa Stand (`HotCocoaStand`) | 160 | 256 | 410 | +6 🍬/tick · unlocks Ice Witch |
+| 7 | 2 Income | Gift Shop (`GiftShop`) | 210 | 336 | 538 | +8 🍬/tick |
+| 8 | 2 Income | Elf Bunkhouse (`ElfBunkhouse`) | 280 | 448 | 717 | +10 🍬/tick |
+| 9 | 2 Income | Sleigh Loading Dock (`SleighDock`) | 370 | 592 | 947 | +13 🍬/tick |
+| 10 | 2 Income | Reindeer Stable (`ReindeerStable`) | 490 | 784 | 1,254 | +17 🍬/tick · unlocks Reindeer Rider |
+| 11 | 3 Army | Barracks (`BarracksWing`) | 1,000 | 1,600 | 2,560 | +3 army slots |
+| 12 | 3 Army | Krampus Cave (`KrampusCave`) | 1,400 | 2,240 | 3,584 | unlocks Krampus · +5% Krampus damage |
+| 13 | 3 Army | Snowman Forge (`SnowmanForge`) | 1,800 | 2,880 | 4,608 | +8% Snowman Brute health |
+| 14 | 3 Army | Naughty List Vault (`NaughtyListVault`) | 2,400 | 3,840 | 6,144 | +5% Candy Cash · unlocks Rebirth |
+| 15 | 3 Army | Training Yard (`TrainingYard`) | 3,100 | 4,960 | 7,936 | +4% unit damage |
+| 16 | 4 Magic | North Pole Generator (`NorthPoleGenerator`) | 6,600 | 10,560 | 16,896 | +10% Candy Cash |
+| 17 | 4 Magic | Star Beacon (`StarBeacon`) | 8,700 | 13,920 | 22,272 | +8% spawn speed |
+| 18 | 4 Magic | Aurora Tower (`AuroraTower`) | 11,500 | 18,400 | 29,440 | plaza heal 0.4% max HP/s |
+| 19 | 4 Magic | Santa's Office (`SantasOffice`) | 15,000 | 24,000 | 38,400 | +15% round rewards (stocking cash + XP) |
+| 20 | 4 Magic | Christmas Tree Throne (`ChristmasTreeThrone`) | 20,000 | 32,000 | 51,200 | +2% income, damage, health, spawn speed; +5% rewards |
+
+- **Prices** follow `CostCurve`: each item costs ~1.32× the one before it, and every new tier adds an extra **1.6×** jump. Levels cost **1.6×** per level (Lv2 = 1.6×, Lv3 = 2.56× the build price). The TestHarness checks every price against the curve (±12%).
+- **Buff caps** (`BuffCaps`; totals are clamped after adding everything up): income +50%, unit damage +15%, unit health +15%, Snowman Brute health +25%, Krampus damage +15%, spawn speed +30%, plaza heal 1.5%/s, round rewards +50%, army slots +9. A fully upgraded army is at most ~1.32× as strong as a fresh one. Rebirths and the 2x Cash pass are separate.
+- **Workshop Level** (from the total of all item levels, 0–60; `WorkshopLevels` = 0 / 6 / 14 / 24 / 36 / 50): Lv2 wreaths on the windows, Lv3 more lit windows, Lv4 a second smoking chimney, Lv5 a bell tower (bigger roof), Lv6 a golden star and gold roof trim. It's shown on the sign and in the Workshop panel.
+- **Looks:** Lv2 is 8% bigger with 4 twinkling bulbs; Lv3 is 16% bigger with a gold star and gold trim. Small details are tagged `Detail` and hidden on Low graphics. A billboard above each item shows its name and level (★★☆).
+- **Pacing** (greedy test player who puts everything into the tycoon, no units): tier 2 at 0:50, tier 3 at 2:20, Krampus Cave at 2:40, Vault at 3:35, tier 4 at 7:30. Income is ~3,000 🍬/min at 1:00, ~9,300/min at 4:00 and ~12,000/min at 10:00. Maxing all 20 items takes longer than one round. Real players also spend on units, so they're slower.
+- **Rebirth** (needs the Vault) resets all 20 items, their levels, the house decorations and cash, and keeps +10% income forever.
 
 ### Tuning tips
 - **Rounds feel slow to start?** Raise `StartingCash` (150 → 250) or `BaseIncome` (2 → 4).
   The first minute is the most important to get fun.
-- **Snowballing leader?** Lower `Upgrades.Value.PerLevel` (0.25 → 0.18) or cap Speed at 4 levels.
+- **Snowballing leader?** Lower `Tycoon.BuffCaps.Income` (0.5 → 0.3) or the per-level income of tier 2 items.
   You can also give a comeback bonus: extra `BaseIncome` for players with fewer points.
 - **Plaza never changes hands?** Lower `Units.BaseCap` (8 → 6) so armies stay smaller, or
   raise `SpawnInterval` so reinforcements trickle in.
@@ -439,13 +472,25 @@ Two trade-offs keep every unit useful:
 | Roblox-aware type check | `luau-lsp analyze` + `globalTypes.d.luau` + Rojo sourcemap |
 | Lint | `selene` (std `roblox_sww.yml`) |
 | TestHarness | the `luau` runtime |
-| Run the real MapBuilder, report part / light counts | `tools/run_sim.py map` |
+| Run the real MapBuilder, report part / light counts; build all 20 items × 3 levels and check budgets and overlaps | `tools/run_sim.py map` |
+| Real TycoonManager end to end: unlock order, cash, cooldown, upgrades, maxed items, rebirth reset | `tools/run_sim.py tycoon` |
 | 150-unit AI benchmark | `tools/run_sim.py ai` |
 | Solo first-fight simulation | `tools/run_sim.py solo` |
 
 The map check also covers trees: part budgets (≤ 40 per giant tree, ≤ ~120 for the CenterTree), and that no tree touches the plaza, a plot, a buy button, a gate or a path, and no two trees overlap. `tools/run_sim.py export` / `trees` dump parts for the preview renders in `tools/render_preview/`.
 
 Install the tools with `rokit install` (rojo, selene, stylua, luau-lsp), plus `luau` / `luau-compile` from the luau-lang releases. Download `globalTypes.d.luau` from the luau-lsp repo.
+
+### Performance (measured by `tools/run_sim.py`)
+| What | Number |
+|---|---|
+| Map at round start | **7,659 parts**, **184 PointLights**. Tycoon items and buttons are built on demand, so nothing is pre-built in ServerStorage any more (it used to be 9,010 parts, ~1,200 of them stored machines). |
+| House (Workshop Level decor) | +52 hidden parts per plot (shown as the level rises) |
+| One tycoon item | 16–24 parts at Lv3 (budget 30), no PointLights. Bulbs and stars are Neon; small details are tagged `Detail` and hidden on Low. |
+| A fully maxed plot | +371 item parts. Worst case, all 8 plots maxed: ~10,600 parts. |
+| Trees | 1,704 parts, 21 PointLights |
+| Units | Nutcracker 42 parts, Ice Witch 28 (budget 45). Elf 22, Brute 21, Archer 23, Rider 29, Krampus 46. |
+| UnitAI, 150 units / 8 teams, all 7 types | avg **1.0 ms**, worst 4.7 ms per 10 Hz tick (plain luau CLI) |
 
 ## Debug mode
 

@@ -13,15 +13,8 @@ local Config = require(script.Parent:WaitForChild("Config", 20))
 local GameMath = {}
 
 --------------------------------------------------------------------------
--- Tycoon economy
+-- Tycoon economy. `levels` is always { [itemId] = level 0..3 }.
 --------------------------------------------------------------------------
-
--- Seconds between production ticks for a Speed upgrade level.
-function GameMath.TickInterval(speedLevel: number): number
-	local speed = Config.GetUpgrade("Speed")
-	local multiplier = math.max(Config.Tycoon.MinTickMultiplier, 1 - speedLevel * speed.PerLevel)
-	return Config.Tycoon.TickSeconds * multiplier
-end
 
 -- Permanent income multiplier from rebirths.
 function GameMath.RebirthMultiplier(rebirths: number): number
@@ -29,18 +22,94 @@ function GameMath.RebirthMultiplier(rebirths: number): number
 	return 1 + r * Config.Rebirth.MultiplierPerRebirth
 end
 
--- Candy Cash produced per tick.
--- owned: { [itemId] = true }, valueLevel: Value upgrade level,
--- rebirths: number of rebirths, doubleCash: owns the 2x Cash pass.
-function GameMath.IncomePerTick(owned: { [string]: boolean }, valueLevel: number, rebirths: number, doubleCash: boolean?): number
-	local income = Config.Tycoon.BaseIncome
-	for _, item in ipairs(Config.Tycoon.Items) do
-		if owned[item.Id] then
-			income += item.Income
+-- Price of item #index on the CostCurve (before rounding; used by the tests).
+function GameMath.CurveCost(index: number, tier: number): number
+	local curve = Config.Tycoon.CostCurve
+	return curve.Base * curve.StepPerItem ^ (index - 1) * curve.TierJump ^ (tier - 1)
+end
+
+-- Candy Cash needed to reach `level` (1 = buy, 2..3 = upgrade).
+function GameMath.ItemCost(item, level: number): number
+	local multiplier = Config.Tycoon.LevelCostMultiplier[math.clamp(level, 1, Config.Tycoon.MaxLevel)]
+	return math.floor(item.Cost * multiplier + 0.5)
+end
+
+-- A fresh tycoon (round start and REBIRTH both use this).
+function GameMath.NewTycoonState()
+	return {
+		Cash = 0,
+		Levels = {} :: { [string]: number },
+		Stored = 0,
+		Accumulator = 0,
+		LastCollect = 0,
+		LastPurchase = 0,
+	}
+end
+
+function GameMath.Owned(levels: { [string]: number }): { [string]: boolean }
+	local owned = {}
+	for id, level in pairs(levels) do
+		owned[id] = level >= 1
+	end
+	return owned
+end
+
+-- True when every required item is owned (built at level 1+).
+function GameMath.RequirementsMet(owned: { [string]: any }, item): boolean
+	for _, requirement in ipairs(item.Requires or {}) do
+		local value = owned[requirement]
+		if not value or (type(value) == "number" and value < 1) then
+			return false
 		end
 	end
-	local value = Config.GetUpgrade("Value")
-	income *= 1 + (valueLevel or 0) * value.PerLevel
+	return true
+end
+
+-- Can the next level of `itemId` be bought? Returns ok, nextLevel, reason
+-- ("unknown" | "locked" | "maxed"). Unlock order: level 1 needs the previous item.
+function GameMath.NextLevel(levels: { [string]: number }, itemId: string): (boolean, number, string?)
+	local item = Config.GetItem(itemId)
+	if not item then
+		return false, 0, "unknown"
+	end
+	local level = levels[itemId] or 0
+	if level >= Config.Tycoon.MaxLevel then
+		return false, level, "maxed"
+	end
+	if level == 0 and not GameMath.RequirementsMet(levels, item) then
+		return false, 1, "locked"
+	end
+	return true, level + 1, nil
+end
+
+-- Sum of every item's per-level buffs, each clamped by Config.Tycoon.BuffCaps.
+function GameMath.ItemBuffs(levels: { [string]: number })
+	local caps = Config.Tycoon.BuffCaps
+	local totals = {}
+	for key in pairs(caps) do
+		totals[key] = 0
+	end
+	for _, item in ipairs(Config.Tycoon.Items) do
+		local level = levels[item.Id] or 0
+		if level > 0 then
+			for key, perLevel in pairs(item.Buffs) do
+				totals[key] = (totals[key] or 0) + perLevel * level
+			end
+		end
+	end
+	for key, cap in pairs(caps) do
+		totals[key] = math.clamp(totals[key], 0, cap)
+	end
+	return totals
+end
+
+-- Candy Cash produced per tick.
+function GameMath.IncomePerTick(levels: { [string]: number }, rebirths: number, doubleCash: boolean?): number
+	local income = Config.Tycoon.BaseIncome
+	for _, item in ipairs(Config.Tycoon.Items) do
+		income += item.Income * (levels[item.Id] or 0)
+	end
+	income *= 1 + GameMath.ItemBuffs(levels).Income
 	income *= GameMath.RebirthMultiplier(rebirths)
 	if doubleCash then
 		income *= Config.Monetization.DoubleCashMultiplier
@@ -48,23 +117,77 @@ function GameMath.IncomePerTick(owned: { [string]: boolean }, valueLevel: number
 	return income
 end
 
-function GameMath.UpgradeCost(upgrade, level: number): number
-	return math.floor(upgrade.BaseCost * upgrade.CostGrowth ^ level)
+function GameMath.UnitCap(levels: { [string]: number }): number
+	local cap = Config.Units.BaseCap + GameMath.ItemBuffs(levels).UnitCap
+	return math.min(cap, Config.Units.PerPlayerHardCap)
 end
 
-function GameMath.UnitCap(capacityLevel: number): number
-	local capacity = Config.GetUpgrade("Capacity")
-	return Config.Units.BaseCap + (capacityLevel or 0) * capacity.PerLevel
+-- Combat multipliers for one unit type (from the owner's item buffs).
+function GameMath.UnitMultipliers(buffs, unitType: string): (number, number)
+	local health = 1 + buffs.Health
+	local damage = 1 + buffs.Damage
+	if unitType == "SnowmanBrute" then
+		health += buffs.SnowmanHealth
+	elseif unitType == "Krampus" then
+		damage += buffs.KrampusDamage
+	end
+	return health, damage
 end
 
--- True when every required item is owned.
-function GameMath.RequirementsMet(owned: { [string]: boolean }, item): boolean
-	for _, requirement in ipairs(item.Requires or {}) do
-		if not owned[requirement] then
-			return false
+function GameMath.TotalLevels(levels: { [string]: number }): number
+	local total = 0
+	for _, item in ipairs(Config.Tycoon.Items) do
+		total += levels[item.Id] or 0
+	end
+	return total
+end
+
+-- Workshop Level 1..#WorkshopLevels from the total of all item levels.
+function GameMath.WorkshopLevel(levels: { [string]: number }): number
+	local total = GameMath.TotalLevels(levels)
+	local workshop = 1
+	for i, needed in ipairs(Config.Tycoon.WorkshopLevels) do
+		if total >= needed then
+			workshop = i
 		end
 	end
-	return true
+	return workshop
+end
+
+local BUFF_TEXT = {
+	UnitCap = "+%d army slots",
+	Income = "+%d%% Candy Cash",
+	Damage = "+%d%% unit damage",
+	Health = "+%d%% unit health",
+	SnowmanHealth = "+%d%% Brute health",
+	KrampusDamage = "+%d%% Krampus damage",
+	SpawnSpeed = "+%d%% spawn speed",
+	HealPerSecond = "heals %.1f%%/s in plaza",
+	WinReward = "+%d%% round rewards",
+}
+
+-- Short benefit text for an item at `level` (what the item gives in total).
+function GameMath.ItemBenefit(item, level: number): string
+	level = math.max(level, 1)
+	local parts = {}
+	if item.Income > 0 then
+		table.insert(parts, string.format("+%d 🍬/tick", item.Income * level))
+	end
+	local keys = {}
+	for key in pairs(item.Buffs) do
+		table.insert(keys, key)
+	end
+	table.sort(keys)
+	for _, key in ipairs(keys) do
+		local value = item.Buffs[key] * level
+		local fmt = BUFF_TEXT[key] or (key .. " %s")
+		if key == "UnitCap" then
+			table.insert(parts, string.format(fmt, value))
+		else
+			table.insert(parts, string.format(fmt, value * 100 + 0.0001))
+		end
+	end
+	return table.concat(parts, ", ")
 end
 
 -- Safe spend: returns (ok, newCash). Never goes negative, rejects bad input.

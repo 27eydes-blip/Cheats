@@ -5,7 +5,8 @@
 	One festive pop-up window that shows different panels:
 		Barracks  - buy Naughty Elves, Snowman Brutes, Nutcracker Soldiers,
 		            Gingerbread Archers, Ice Witches, Reindeer Riders, Krampus
-		Upgrades  - Elf Overtime / Shinier Toys / Bigger Barracks
+		Upgrades  - the Workshop panel: all 20 tycoon items with level, cost,
+		            benefit and locked / affordable / maxed states, + Rebirth
 		Shop      - cosmetics (Santa hats, scarves, elf shoes, trails) + Robux hooks
 		Daily     - daily gift box
 		Settings  - registered by SettingsUI
@@ -22,6 +23,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
 local Config = require(Shared:WaitForChild("Config", 20))
 local Remotes = require(Shared:WaitForChild("Remotes", 20))
 local Theme = require(Shared:WaitForChild("Theme", 20))
+local GameMath = require(Shared:WaitForChild("GameMath", 20))
 local Util = require(Shared:WaitForChild("Util", 20))
 
 local ShopUI = {}
@@ -349,71 +351,93 @@ local function buildUpgrades(frame: ScrollingFrame)
 		TextColor3 = Colors.Gold,
 		LayoutOrder = 0,
 	})
+	local hint = bodyLabel(frame, "Build items on their glowing buttons, or here. Each item has 3 levels: bigger, brighter and stronger. 🎄", {
+		Size = UDim2.new(1, -10, 0, 40),
+		TextWrapped = true,
+		TextScaled = true,
+		TextColor3 = Colors.Ice,
+		LayoutOrder = 1,
+	})
+	hint.TextScaled = true
 	local rows = {}
-	for i, upgrade in ipairs(Config.Upgrades) do
-		local row = Theme.Panel(frame, {
-			Size = UDim2.new(1, -8, 0, 100),
-			LayoutOrder = i,
-		})
-		bodyLabel(row, upgrade.Icon, { Size = UDim2.fromOffset(70, 70), Position = UDim2.fromOffset(10, 15) })
-		Theme.Label(row, upgrade.Name, {
-			Size = UDim2.new(1, -300, 0, 32),
-			Position = UDim2.fromOffset(90, 8),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextColor3 = Colors.Gold,
-		})
-		bodyLabel(row, upgrade.Description, {
-			Size = UDim2.new(1, -300, 0, 24),
-			Position = UDim2.fromOffset(90, 42),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextColor3 = Colors.Ice,
-		})
-		local pips = bodyLabel(row, "", {
-			Size = UDim2.new(1, -300, 0, 24),
-			Position = UDim2.fromOffset(90, 68),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextColor3 = Colors.Gold,
-		})
-		local button = Theme.Button(row, "", Colors.Green, function()
-			Remotes.Event("BuyUpgrade"):FireServer(upgrade.Id)
-		end, {
-			Size = UDim2.fromOffset(190, 64),
-			Position = UDim2.new(1, -204, 0.5, -32),
-		})
-		rows[upgrade.Id] = { Upgrade = upgrade, Pips = pips, Button = button }
+	local order = 2
+	for tierIndex, tier in ipairs(Config.Tycoon.Tiers) do
+		section(frame, string.format("%s Tier %d: %s", tier.Icon, tierIndex, tier.Name), order)
+		order += 1
+		for _, item in ipairs(Config.Tycoon.Items) do
+			if item.Tier == tierIndex then
+				local row = Theme.Panel(frame, {
+					Size = UDim2.new(1, -8, 0, 84),
+					LayoutOrder = order,
+				})
+				order += 1
+				bodyLabel(row, item.Icon, { Size = UDim2.fromOffset(56, 56), Position = UDim2.fromOffset(8, 14) })
+				local title = Theme.Label(row, item.Name, {
+					Size = UDim2.new(1, -250, 0, 28),
+					Position = UDim2.fromOffset(70, 6),
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextColor3 = Colors.Gold,
+				})
+				local benefit = bodyLabel(row, "", {
+					Size = UDim2.new(1, -250, 0, 44),
+					Position = UDim2.fromOffset(70, 34),
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextYAlignment = Enum.TextYAlignment.Top,
+					TextWrapped = true,
+					TextScaled = true,
+					TextColor3 = Colors.Ice,
+				})
+				local button = Theme.Button(row, "", Colors.Green, function()
+					Remotes.Event("BuyUpgrade"):FireServer(item.Id)
+				end, {
+					Size = UDim2.fromOffset(164, 58),
+					Position = UDim2.new(1, -174, 0.5, -29),
+				})
+				button.TextScaled = true
+				rows[item.Id] = { Item = item, Title = title, Benefit = benefit, Button = button, Row = row }
+			end
+		end
 	end
 
 	local function refresh()
-		local hasStation = player:GetAttribute("Item_UpgradeStation") == true
 		local cash = player:GetAttribute("Cash") or 0
-		if hasStation then
-			notice.Text = "🔧 Upgrades last until the end of the round. 🍬 " .. Util.FormatNumber(cash)
-		else
-			notice.Text = "🔒 Build the Upgrade Station in your workshop to unlock upgrades!"
+		local workshop = player:GetAttribute("WorkshopLevel") or 1
+		local total = player:GetAttribute("TotalItemLevels") or 0
+		local income = player:GetAttribute("IncomePerTick") or Config.Tycoon.BaseIncome
+		local nextNeeded = Config.Tycoon.WorkshopLevels[workshop + 1]
+		local progress = nextNeeded and string.format("  •  next at %d/%d levels", total, nextNeeded) or "  •  MAX"
+		notice.Text = string.format("⭐ Workshop Lv %d%s  •  🍬 %s  •  +%s/tick", workshop, progress, Util.FormatNumber(cash), Util.FormatNumber(math.floor(income)))
+		local levels = {}
+		for _, item in ipairs(Config.Tycoon.Items) do
+			levels[item.Id] = player:GetAttribute("ItemLv_" .. item.Id) or 0
 		end
-		for _, row in pairs(rows) do
-			local upgrade = row.Upgrade
-			local level = player:GetAttribute("Upg_" .. upgrade.Id) or 0
-			local pips = ""
-			for n = 1, upgrade.MaxLevel do
-				if n <= level then
-					pips ..= "● "
-				else
-					pips ..= "○ "
+		for id, row in pairs(rows) do
+			local item = row.Item
+			local level = levels[id]
+			local maxLevel = Config.Tycoon.MaxLevel
+			row.Title.Text = string.format("%s  %s%s", item.Name, string.rep("★", level), string.rep("☆", maxLevel - level))
+			local ok, nextLevel, reason = GameMath.NextLevel(levels, id)
+			if level >= 1 then
+				local now = "Now: " .. GameMath.ItemBenefit(item, level)
+				if level < maxLevel then
+					now ..= "  →  Lv" .. (level + 1) .. ": " .. GameMath.ItemBenefit(item, level + 1)
 				end
+				row.Benefit.Text = now
+			else
+				row.Benefit.Text = item.Description .. "  (" .. GameMath.ItemBenefit(item, 1) .. ")"
 			end
-			row.Pips.Text = pips .. " Level " .. level .. "/" .. upgrade.MaxLevel
-			if level >= upgrade.MaxLevel then
+			if reason == "maxed" then
 				row.Button.Text = "⭐ MAX"
 				Theme.SetButtonColor(row.Button, Colors.DarkGold)
-			else
-				local cost = Config.UpgradeCost(upgrade, level)
-				row.Button.Text = "🍬 " .. Util.FormatNumber(cost)
-				local color = Colors.Gray
-				if hasStation and cash >= cost then
-					color = Colors.Green
-				end
-				Theme.SetButtonColor(row.Button, color)
+			elseif reason == "locked" then
+				local previous = Config.GetItem(item.Requires[1])
+				row.Button.Text = "🔒 After " .. ((previous and previous.Name) or "previous")
+				Theme.SetButtonColor(row.Button, Colors.Gray)
+			elseif ok then
+				local cost = GameMath.ItemCost(item, nextLevel)
+				local verb = (nextLevel == 1) and "Build" or ("⬆ Lv" .. nextLevel)
+				row.Button.Text = verb .. "  🍬 " .. Util.FormatNumber(cost)
+				Theme.SetButtonColor(row.Button, cash >= cost and Colors.Green or Colors.Gray)
 			end
 		end
 	end
@@ -421,7 +445,7 @@ local function buildUpgrades(frame: ScrollingFrame)
 	-- Rebirth card.
 	local rebirthRow = Theme.Panel(frame, {
 		Size = UDim2.new(1, -8, 0, 110),
-		LayoutOrder = 50,
+		LayoutOrder = 500,
 	})
 	local rebirthStroke = rebirthRow:FindFirstChildOfClass("UIStroke")
 	if rebirthStroke then
@@ -477,9 +501,9 @@ local function buildUpgrades(frame: ScrollingFrame)
 		end
 	end
 
-	local names = { "Cash", "Item_UpgradeStation", "Rebirths", "RebirthCost", "Item_" .. Config.Rebirth.RequiresItem }
-	for _, upgrade in ipairs(Config.Upgrades) do
-		table.insert(names, "Upg_" .. upgrade.Id)
+	local names = { "Cash", "Rebirths", "RebirthCost", "WorkshopLevel", "IncomePerTick", "Item_" .. Config.Rebirth.RequiresItem }
+	for _, item in ipairs(Config.Tycoon.Items) do
+		table.insert(names, "ItemLv_" .. item.Id)
 	end
 	local connections = connectAttributes(names, function()
 		refresh()
@@ -1091,7 +1115,7 @@ function ShopUI:Init(client)
 	})
 
 	self:RegisterPanel("Barracks", "Barracks", buildBarracks)
-	self:RegisterPanel("Upgrades", "Workshop Upgrades", buildUpgrades)
+	self:RegisterPanel("Upgrades", "Workshop (20 items)", buildUpgrades)
 	self:RegisterPanel("Shop", "Santa's Shop", buildShop)
 	self:RegisterPanel("Daily", "Daily Gift", buildDaily)
 	self:RegisterPanel("Quests", "Daily Quests", buildQuests)

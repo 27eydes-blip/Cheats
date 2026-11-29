@@ -5,8 +5,10 @@
 	First-time player guide (shown until finished once, saved on the server):
 		1. A glowing arrow points to the Candy Conveyor button   -> buy it
 		2. The arrow points to the golden collector pad         -> collect cash
-		3. The ⚔ Army button pulses                             -> recruit an elf
-		4. The arrow points to the Frozen Star Plaza            -> watch them march
+		3. The arrow points to the Toy Maker button             -> buy it
+		4. The arrow points to the Present Wrapper button       -> buy it
+		5. The ⚔ Army button pulses                             -> recruit an elf
+		6. The arrow points to the Frozen Star Plaza            -> watch them march
 	A hint bar above the menu explains each step. Steps only advance on the
 	server-confirmed attributes (Item_Conveyor, CollectCount, QueueCount…).
 ]]
@@ -44,18 +46,27 @@ local function myPlot(): Instance?
 	return plots and index and plots:FindFirstChild("Plot" .. index)
 end
 
+-- Arrow target: the button pad of one of the first tycoon items.
+local function buttonPad(itemId: string)
+	return function()
+		local plot = myPlot()
+		local buttons = plot and plot:FindFirstChild("Buttons")
+		local button = buttons and buttons:FindFirstChild("Button_" .. itemId)
+		return button and button:FindFirstChild("Pad", true)
+	end
+end
+
+local function built(itemId: string)
+	return function()
+		return player:GetAttribute("Item_" .. itemId) == true
+	end
+end
+
 local STEPS = {
 	{
 		Text = "🎁 Step on the glowing gift button to build your Candy Conveyor!",
-		Target = function()
-			local plot = myPlot()
-			local buttons = plot and plot:FindFirstChild("Buttons")
-			local button = buttons and buttons:FindFirstChild("Button_Conveyor")
-			return button and button:FindFirstChild("Pad", true)
-		end,
-		Done = function()
-			return player:GetAttribute("Item_Conveyor") == true
-		end,
+		Target = buttonPad("Conveyor"),
+		Done = built("Conveyor"),
 	},
 	{
 		Text = "🍬 Step on the golden pad to collect your Jingle Cash!",
@@ -66,6 +77,16 @@ local STEPS = {
 		Done = function()
 			return (player:GetAttribute("CollectCount") or 0) > 0
 		end,
+	},
+	{
+		Text = "🧸 Build the Toy Maker next. More machines = more Candy Cash!",
+		Target = buttonPad("ToyMaker"),
+		Done = built("ToyMaker"),
+	},
+	{
+		Text = "🎀 Now the Present Wrapper! Buttons come back later to upgrade items (Lv2, Lv3).",
+		Target = buttonPad("PresentWrapper"),
+		Done = built("PresentWrapper"),
 	},
 	{
 		Text = "⚔ Tap the Army button and recruit a Naughty Elf!",

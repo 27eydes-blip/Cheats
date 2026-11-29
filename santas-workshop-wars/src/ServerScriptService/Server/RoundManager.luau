@@ -246,6 +246,10 @@ function RoundManager:EndRound()
 					S.ShopManager:CheckNewUnlocks(player) -- Wins-based cosmetics (Antlers)
 				end
 			end
+			-- Santa's Office (+ Throne): bigger round rewards, capped in Config.
+			local rewardBonus = S.TycoonManager:GetBuffs(player).WinReward
+			cash = math.floor(cash * (1 + rewardBonus))
+			xp = math.floor(xp * (1 + rewardBonus))
 			if player:GetAttribute("VIP") then
 				cash = math.floor(cash * (1 + Config.Monetization.VipStockingBonus))
 			end

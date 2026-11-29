@@ -20,8 +20,9 @@
 	pieces. Put Models in ServerStorage > Models and they are used instead
 	of the generated version (pivot = center of the base, facing -Z):
 		Snowman, GingerbreadHouse, ReindeerStatue, PresentPile, CandyCane,
-		Items > <ItemId> for each tycoon machine, and the trees (CenterTree,
-		TallPine, RoundSpruce, DecoratedTree, FrostedTree: see TreeBuilder).
+		and the trees (CenterTree, TallPine, RoundSpruce, DecoratedTree,
+		FrostedTree: see TreeBuilder). Tycoon items are built on demand by
+		ItemBuilder (Items > <ItemId>, <ItemId>_Lv2, <ItemId>_Lv3).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -752,6 +753,60 @@ local function buildWorkshop(plot: Model, L: (number, number, number) -> CFrame)
 	fireplace.Name = "FireplaceSound"
 	fireplace.Transparency = 1
 	tag(fireplace, "FireplaceSound")
+
+	-- WORKSHOP LEVEL decorations (hidden until TycoonManager shows them as
+	-- the plot's Workshop Level rises; see Config.Tycoon.WorkshopLevels).
+	local function levelGroup(level: number): Model
+		local g = model(w, "WorkshopLevel" .. level)
+		g:SetAttribute("WorkshopLevel", level)
+		return g
+	end
+	local function hideGroup(g: Model)
+		for _, d in ipairs(g:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d:SetAttribute("ShowTransparency", d.Transparency)
+				d.Transparency = 1
+			elseif d:IsA("ParticleEmitter") or d:IsA("Light") then
+				d.Enabled = false
+			end
+		end
+	end
+	-- Level 2: wreaths on the windows.
+	local g2 = levelGroup(2)
+	for _, x in ipairs({ -12, 12 }) do
+		wreath(g2, L(x, 8, 25.3), 1.3)
+	end
+	-- Level 3: more lit windows (upper row + both sides).
+	local g3 = levelGroup(3)
+	for _, x in ipairs({ -12, 12 }) do
+		part(g3, Vector3.new(5, 1.6, 0.3), L(x, 12, 25.85), C.WarmLight, Enum.Material.Neon, DECOR)
+	end
+	for _, x in ipairs({ -20.25, 20.25 }) do
+		part(g3, Vector3.new(0.3, 4, 5), L(x, 8, 34), C.WarmLight, Enum.Material.Neon, DECOR)
+	end
+	-- Level 4: a second chimney with extra smoke.
+	local g4 = levelGroup(4)
+	part(g4, Vector3.new(3.4, 9, 3.4), L(-12, 18.5, 38), C.Brick, Enum.Material.Brick, DECOR)
+	part(g4, Vector3.new(4, 0.8, 4), L(-12, 23.2, 38), C.Snow, Enum.Material.Snow, DECOR)
+	local embers2 = part(g4, Vector3.new(2.6, 0.3, 2.6), L(-12, 23.7, 38), C.Orange, Enum.Material.Neon, DECOR)
+	smokeEmitter(embers2, 4)
+	-- Level 5: bigger roof with a bell tower on the ridge.
+	local g5 = levelGroup(5)
+	part(g5, Vector3.new(6, 5, 6), L(0, 23, 34), C.DarkRed, Enum.Material.WoodPlanks, DECOR)
+	wedge(g5, Vector3.new(7.4, 3.2, 3.7), L(0, 27.1, 32.15), C.Snow, Enum.Material.Snow, DECOR)
+	wedge(g5, Vector3.new(7.4, 3.2, 3.7), L(0, 27.1, 35.85) * CFrame.Angles(0, math.pi, 0), C.Snow, Enum.Material.Snow, DECOR)
+	ball(g5, 1.6, L(0, 22.6, 30.9), C.Gold, Enum.Material.Metal, DECOR)
+	-- Level 6: golden star on the bell tower + lights down the roof.
+	local g6 = levelGroup(6)
+	ball(g6, 1.8, L(0, 30.2, 34), C.Gold, Enum.Material.Neon, DECOR)
+	part(g6, Vector3.new(0.4, 3.4, 0.4), L(0, 30.2, 34) * CFrame.Angles(0, 0, math.rad(45)), C.Gold, Enum.Material.Neon, DECOR)
+	part(g6, Vector3.new(0.4, 3.4, 0.4), L(0, 30.2, 34) * CFrame.Angles(0, 0, math.rad(-45)), C.Gold, Enum.Material.Neon, DECOR)
+	for _, x in ipairs({ -21, 21 }) do
+		part(g6, Vector3.new(0.4, 0.4, 9.5), L(x, 17.6, 29.6) * CFrame.Angles(math.rad(37), 0, 0), C.Gold, Enum.Material.Neon, DECOR)
+	end
+	for _, g in ipairs({ g2, g3, g4, g5, g6 }) do
+		hideGroup(g)
+	end
 end
 
 local function buildFence(plot: Model, L: (number, number, number) -> CFrame)
@@ -848,10 +903,10 @@ end
 
 local function buildBarracks(plot: Model, L: (number, number, number) -> CFrame)
 	local b = model(plot, "Barracks")
-	part(b, Vector3.new(16, 10, 12), L(-30, 5, -30), Color3.fromRGB(36, 92, 60), Enum.Material.Concrete, SOLID)
-	part(b, Vector3.new(16.6, 0.8, 12.6), L(-30, 10.2, -30), C.Snow, Enum.Material.Snow, DECOR)
+	part(b, Vector3.new(16, 10, 12), L(-30, 5, -32), Color3.fromRGB(36, 92, 60), Enum.Material.Concrete, SOLID)
+	part(b, Vector3.new(16.6, 0.8, 12.6), L(-30, 10.2, -32), C.Snow, Enum.Material.Snow, DECOR)
 	for _, x in ipairs({ -37, -32.3, -27.7, -23 }) do
-		part(b, Vector3.new(2, 2, 2), L(x, 11.6, -35.5), C.Snow, Enum.Material.Snow, DECOR)
+		part(b, Vector3.new(2, 2, 2), L(x, 11.6, -37.5), C.Snow, Enum.Material.Snow, DECOR)
 	end
 	for _, x in ipairs({ -38, -22 }) do
 		for i = 0, 4 do
@@ -859,10 +914,10 @@ local function buildBarracks(plot: Model, L: (number, number, number) -> CFrame)
 			if i % 2 == 1 then
 				color = C.White
 			end
-			cyl(b, 2.2, 1.8, L(x, 1.1 + i * 2.2, -36), color, Enum.Material.SmoothPlastic, DECOR)
+			cyl(b, 2.2, 1.8, L(x, 1.1 + i * 2.2, -38), color, Enum.Material.SmoothPlastic, DECOR)
 		end
 	end
-	local door = part(b, Vector3.new(5, 7, 0.4), L(-30, 3.5, -36.2), C.DarkWood, Enum.Material.Wood, SOLID)
+	local door = part(b, Vector3.new(5, 7, 0.4), L(-30, 3.5, -38.2), C.DarkWood, Enum.Material.Wood, SOLID)
 	door.Name = "BarracksDoor"
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "BarracksPrompt"
@@ -874,8 +929,8 @@ local function buildBarracks(plot: Model, L: (number, number, number) -> CFrame)
 	prompt.Parent = door
 
 	-- Flag in the owner's color.
-	cyl(b, 8, 0.4, L(-30, 14, -30), C.Gold, Enum.Material.Metal, DECOR)
-	local flag = part(b, Vector3.new(0.2, 2.6, 4), L(-30, 16.5, -32), C.White, Enum.Material.Fabric, DECOR)
+	cyl(b, 8, 0.4, L(-30, 14, -32), C.Gold, Enum.Material.Metal, DECOR)
+	local flag = part(b, Vector3.new(0.2, 2.6, 4), L(-30, 16.5, -34), C.White, Enum.Material.Fabric, DECOR)
 	flag.Name = "PlotColor"
 
 	local gui = Instance.new("BillboardGui")
@@ -894,236 +949,6 @@ local function buildBarracks(plot: Model, L: (number, number, number) -> CFrame)
 	label.TextColor3 = C.White
 	label.TextStrokeTransparency = 0
 	label.Parent = gui
-end
-
--- Purchase button. Every item gets one; TycoonManager shows/hides them.
-local function buildButton(folder: Folder, item, index: number, L: (number, number, number) -> CFrame)
-	local button = model(folder, "Button_" .. item.Id)
-	local x = -24 + (index - 1) * 8
-	part(button, Vector3.new(5.8, 0.4, 5.8), L(x, 0.3, -8), C.Gold, Enum.Material.Metal, DECOR)
-	local pad = part(button, Vector3.new(5, 0.6, 5), L(x, 0.5, -8), C.Green, Enum.Material.Neon, SOLID)
-	pad.Name = "Pad"
-	pad:SetAttribute("ItemId", item.Id)
-
-	local gift = part(button, Vector3.new(1.6, 1.6, 1.6), L(x, 3, -8), C.Red, Enum.Material.SmoothPlastic, DECOR)
-	part(button, Vector3.new(0.35, 1.7, 1.7), L(x, 3, -8), C.Gold, Enum.Material.SmoothPlastic, DECOR)
-	gift.Name = "Gift"
-
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "ButtonGui"
-	gui.Size = UDim2.new(8, 0, 3, 0)
-	gui.StudsOffset = Vector3.new(0, 5, 0)
-	gui.MaxDistance = 80
-	gui.LightInfluence = 0
-	gui.Parent = pad
-	local nameLabel = Instance.new("TextLabel")
-	nameLabel.Name = "NameLabel"
-	nameLabel.BackgroundTransparency = 1
-	nameLabel.Size = UDim2.fromScale(1, 0.55)
-	nameLabel.Text = item.Name
-	nameLabel.TextScaled = true
-	nameLabel.Font = Enum.Font.LuckiestGuy
-	nameLabel.TextColor3 = C.White
-	nameLabel.TextStrokeTransparency = 0
-	nameLabel.Parent = gui
-	local costLabel = Instance.new("TextLabel")
-	costLabel.Name = "CostLabel"
-	costLabel.BackgroundTransparency = 1
-	costLabel.Position = UDim2.fromScale(0, 0.55)
-	costLabel.Size = UDim2.fromScale(1, 0.45)
-	costLabel.Text = "🍬 " .. tostring(item.Cost)
-	costLabel.TextScaled = true
-	costLabel.Font = Enum.Font.FredokaOne
-	costLabel.TextColor3 = C.Gold
-	costLabel.TextStrokeTransparency = 0
-	costLabel.Parent = gui
-end
-
--- Each machine is built by its own function, at the position in the plot
--- where it appears once bought.
-local ItemBuilders = {}
-
-ItemBuilders.Conveyor = function(m: Model, L)
-	local belt = part(m, Vector3.new(40, 1, 4), L(-10, 1.5, 14), Color3.fromRGB(44, 44, 54), Enum.Material.SmoothPlastic, SOLID)
-	belt.Name = "Belt"
-	local a0 = Instance.new("Attachment")
-	a0.Name = "BeltStart"
-	a0.Position = Vector3.new(-19, 1.3, 0)
-	a0.Parent = belt
-	local a1 = Instance.new("Attachment")
-	a1.Name = "BeltEnd"
-	a1.Position = Vector3.new(19, 1.3, 0)
-	a1.Parent = belt
-	for _, z in ipairs({ 11.8, 16.2 }) do
-		part(m, Vector3.new(40, 0.6, 0.5), L(-10, 2.2, z), C.Red, Enum.Material.SmoothPlastic, DECOR)
-	end
-	for _, x in ipairs({ -28, -18, -8, 2 }) do
-		part(m, Vector3.new(0.8, 1, 3.6), L(x, 0.5, 14), C.Metal, Enum.Material.Metal, SOLID)
-	end
-	for _, x in ipairs({ -30, 10 }) do
-		cylX(m, 4.2, 1.4, L(x, 1.5, 14) * CFrame.Angles(0, math.pi / 2, 0), C.Gold, Enum.Material.Metal, DECOR)
-	end
-	stringLights(m, L(-30, 2.6, 11.6).Position, L(10, 2.6, 11.6).Position, 5, 0)
-end
-
-ItemBuilders.ToyMaker = function(m: Model, L)
-	part(m, Vector3.new(8, 7, 6), L(-24, 3.5, 22), Color3.fromRGB(190, 40, 50), Enum.Material.SmoothPlastic, SOLID)
-	part(m, Vector3.new(8.2, 0.6, 6.2), L(-24, 7, 22), C.Gold, Enum.Material.Metal, DECOR)
-	part(m, Vector3.new(5, 2, 4), L(-24, 8.3, 22), C.Green, Enum.Material.SmoothPlastic, DECOR)
-	local gear = cylX(m, 0.6, 3.2, L(-24, 4, 18.8) * CFrame.Angles(0, math.pi / 2, 0), C.Gold, Enum.Material.Metal, DECOR)
-	gear.Name = "Gear"
-	tag(gear, "Spinner")
-	gear:SetAttribute("SpinSpeed", 2)
-	gear:SetAttribute("SpinAxis", "X")
-	part(m, Vector3.new(2, 2, 0.2), L(-21.2, 5.2, 18.9), Color3.fromRGB(120, 200, 255), Enum.Material.Neon, DECOR)
-	part(m, Vector3.new(1.8, 1, 3), L(-24, 2.3, 17.4), C.Metal, Enum.Material.Metal, DECOR)
-	ball(m, 1.6, L(-24, 10, 22), C.Gold, Enum.Material.Neon, DECOR)
-end
-
-ItemBuilders.PresentWrapper = function(m: Model, L)
-	part(m, Vector3.new(8, 6, 6), L(-12, 3, 22), C.Green, Enum.Material.SmoothPlastic, SOLID)
-	part(m, Vector3.new(8.2, 0.6, 6.2), L(-12, 6, 22), C.Gold, Enum.Material.Metal, DECOR)
-	for i, x in ipairs({ -14, -10 }) do
-		local color = C.Red
-		if i == 2 then
-			color = C.Gold
-		end
-		local spool = cylX(m, 2.4, 2.4, L(x, 7.5, 22), color, Enum.Material.Fabric, DECOR)
-		tag(spool, "Spinner")
-		spool:SetAttribute("SpinSpeed", 3)
-		spool:SetAttribute("SpinAxis", "X")
-	end
-	present(m, L(-12, 2, 18), Vector3.new(2, 2, 2), C.Red, C.Gold)
-end
-
-ItemBuilders.CookieOven = function(m: Model, L)
-	part(m, Vector3.new(8, 6, 6), L(0, 3, 22), C.Brick, Enum.Material.Brick, SOLID)
-	blob(m, Vector3.new(8, 4, 6), L(0, 6, 22), C.Brick, Enum.Material.Brick, DECOR)
-	local mouth = part(m, Vector3.new(4, 2.4, 0.3), L(0, 2.6, 18.9), C.Orange, Enum.Material.Neon, DECOR)
-	addLight(mouth, C.Orange, 12, 2)
-	local chimney = part(m, Vector3.new(1.5, 3, 1.5), L(2.5, 8.5, 23), C.Metal, Enum.Material.Metal, DECOR)
-	smokeEmitter(chimney, 2)
-	part(m, Vector3.new(5, 0.3, 2), L(0, 1.5, 17.6), C.Metal, Enum.Material.Metal, DECOR)
-	for i = -2, 2 do
-		cyl(m, 0.3, 0.9, L(i, 1.8, 17.6), C.Gingerbread, Enum.Material.SmoothPlastic, DECOR)
-	end
-end
-
-ItemBuilders.UpgradeStation = function(m: Model, L)
-	local pedestal = cyl(m, 3, 5, L(32, 1.5, 20), C.White, Enum.Material.Marble, SOLID)
-	pedestal.Name = "Pedestal"
-	cyl(m, 0.5, 6, L(32, 3.2, 20), C.Gold, Enum.Material.Metal, DECOR)
-	local orb = ball(m, 2.5, L(32, 6, 20), Color3.fromRGB(110, 230, 255), Enum.Material.Neon, DECOR)
-	orb.Name = "Orb"
-	addLight(orb, Color3.fromRGB(110, 230, 255), 14, 1.5)
-	sparkleEmitter(orb, Color3.fromRGB(160, 240, 255), 6, 0.6)
-	tag(orb, "FloatingLantern")
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "UpgradePrompt"
-	prompt.ActionText = "Upgrade Workshop"
-	prompt.ObjectText = "🔧 Upgrade Station"
-	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = 12
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = pedestal
-	for _, offset in ipairs({ Vector3.new(-4, 0, 0), Vector3.new(4, 0, 0) }) do
-		stripedPost(m, L(32 + offset.X, 0, 20).Position, 4)
-	end
-end
-
-ItemBuilders.ReindeerStable = function(m: Model, L)
-	part(m, Vector3.new(16, 0.5, 18), L(-36, 0.35, -12), C.Wood, Enum.Material.WoodPlanks, SOLID)
-	part(m, Vector3.new(1, 9, 18), L(-43.5, 4.5, -12), C.DarkWood, Enum.Material.WoodPlanks, SOLID)
-	for _, z in ipairs({ -20.5, -3.5 }) do
-		part(m, Vector3.new(16, 9, 1), L(-36, 4.5, z), C.DarkWood, Enum.Material.WoodPlanks, SOLID)
-	end
-	part(m, Vector3.new(17, 1, 19), L(-36, 9.5, -12), C.Wood, Enum.Material.WoodPlanks, SOLID)
-	part(m, Vector3.new(17.4, 0.8, 19.4), L(-36, 10.3, -12), C.Snow, Enum.Material.Snow, DECOR)
-	icicles(m, L(-27.5, 9, -21).Position, L(-27.5, 9, -3).Position, 1.6)
-	for _, z in ipairs({ -18, -15 }) do
-		part(m, Vector3.new(3, 2, 2.4), L(-41, 1.6, z), C.Hay, Enum.Material.Grass, DECOR)
-	end
-	reindeer(m, L(-35, 0.6, -10) * CFrame.Angles(0, -math.pi / 2, 0), 0.9)
-	local lamp = ball(m, 1, L(-36, 8.4, -12), C.WarmLight, Enum.Material.Neon, DECOR)
-	addLight(lamp, C.WarmLight, 16, 1.4)
-end
-
-ItemBuilders.NaughtyListVault = function(m: Model, L)
-	part(m, Vector3.new(12, 10, 12), L(36, 5, -12), Color3.fromRGB(55, 55, 66), Enum.Material.DiamondPlate, SOLID)
-	part(m, Vector3.new(12.4, 0.8, 12.4), L(36, 10.4, -12), C.Snow, Enum.Material.Snow, DECOR)
-	local door = cylX(m, 0.6, 7, L(29.8, 5, -12), Color3.fromRGB(95, 95, 108), Enum.Material.Metal, DECOR)
-	door.Name = "VaultDoor"
-	local wheel = cylX(m, 0.5, 3, L(29.4, 5, -12), C.Gold, Enum.Material.Metal, DECOR)
-	tag(wheel, "Spinner")
-	wheel:SetAttribute("SpinSpeed", 0.8)
-	wheel:SetAttribute("SpinAxis", "X")
-	for _, y in ipairs({ 1.2, 8.8 }) do
-		part(m, Vector3.new(0.3, 0.5, 12.2), L(29.9, y, -12), Color3.fromRGB(255, 40, 40), Enum.Material.Neon, DECOR)
-	end
-	local glow = part(m, Vector3.new(1, 1, 1), L(29, 5, -12), Color3.fromRGB(255, 40, 40), Enum.Material.SmoothPlastic, DECOR)
-	glow.Transparency = 1
-	addLight(glow, Color3.fromRGB(255, 50, 50), 16, 1.8)
-	for _ = 1, 8 do
-		ball(m, 1 + math.random() * 0.8, L(30 + math.random() * 3, 0.6, -4 + math.random() * 3), C.Black, Enum.Material.Slate, DECOR)
-	end
-	-- Draped chains.
-	for i = 0, 7 do
-		local t = i / 7
-		local p = L(29.6, 9 - math.sin(t * math.pi) * 3, -17.5 + t * 11)
-		part(m, Vector3.new(0.3, 0.6, 0.9), p * CFrame.Angles(i % 2 * math.pi / 2, 0, 0), C.Metal, Enum.Material.Metal, DECOR)
-	end
-
-	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.new(10, 0, 2.5, 0)
-	gui.StudsOffset = Vector3.new(0, 8, 0)
-	gui.MaxDistance = 100
-	gui.LightInfluence = 0
-	gui.Parent = door
-	local label = Instance.new("TextLabel")
-	label.BackgroundTransparency = 1
-	label.Size = UDim2.fromScale(1, 1)
-	label.Text = "📜 NAUGHTY LIST 📜"
-	label.TextScaled = true
-	label.Font = Enum.Font.Creepster
-	label.TextColor3 = Color3.fromRGB(255, 70, 70)
-	label.TextStrokeTransparency = 0
-	label.Parent = gui
-end
-
-local function buildItems(plot: Model, plotCF: CFrame, L)
-	local items = Instance.new("Folder")
-	items.Name = "Items"
-	items.Parent = plot
-	for _, item in ipairs(Config.Tycoon.Items) do
-		local m: Model
-		local override = getOverride({ "Items", item.Id })
-		if override then
-			m = override
-			m.Name = item.Id
-			-- Pivot hand-built machines onto the generated slot position.
-			local slots = {
-				Conveyor = L(-10, 0, 14),
-				ToyMaker = L(-24, 0, 22),
-				PresentWrapper = L(-12, 0, 22),
-				CookieOven = L(0, 0, 22),
-				UpgradeStation = L(32, 0, 20),
-				ReindeerStable = L(-36, 0, -12),
-				NaughtyListVault = L(36, 0, -12),
-			}
-			m:PivotTo(slots[item.Id] or plotCF)
-			m.Parent = items
-		else
-			m = model(items, item.Id)
-			local builder = ItemBuilders[item.Id]
-			if builder then
-				builder(m, L)
-			else
-				-- Unknown item id (added in Config): simple placeholder machine.
-				part(m, Vector3.new(6, 6, 6), L(0, 3, 0), C.Red, Enum.Material.SmoothPlastic, SOLID)
-			end
-		end
-		m:SetAttribute("ItemId", item.Id)
-	end
 end
 
 -- Sign above the workshop with the owner's name.
@@ -1147,7 +972,17 @@ local function buildSign(plot: Model, L: (number, number, number) -> CFrame)
 	title.TextColor3 = C.White
 	title.TextStrokeTransparency = 0
 	title.Parent = signGui
-
+	local level = Instance.new("TextLabel")
+	level.Name = "WorkshopLevelLabel"
+	level.BackgroundTransparency = 1
+	level.Position = UDim2.fromScale(0, 1)
+	level.Size = UDim2.fromScale(1, 0.45)
+	level.Text = ""
+	level.TextScaled = true
+	level.Font = Enum.Font.FredokaOne
+	level.TextColor3 = C.Gold
+	level.TextStrokeTransparency = 0
+	level.Parent = signGui
 end
 
 local function buildPlot(plotsFolder: Folder, index: number, count: number)
@@ -1175,23 +1010,21 @@ local function buildPlot(plotsFolder: Folder, index: number, count: number)
 	buildCollector(plot, L)
 	buildBarracks(plot, L)
 
+	-- Buttons and items are built on demand by TycoonManager (ItemBuilder):
+	-- 20 item slots, see ItemBuilder.SLOTS.
 	local buttons = Instance.new("Folder")
 	buttons.Name = "Buttons"
 	buttons.Parent = plot
-	for i, item in ipairs(Config.Tycoon.Items) do
-		buildButton(buttons, item, i, L)
-	end
-	buildItems(plot, plotCF, L)
+	local items = Instance.new("Folder")
+	items.Name = "Items"
+	items.Parent = plot
 
-	-- Little decorations inside the plot.
+	-- Little decorations inside the plot (clear of the 20 item slots).
 	local templates, rng = trees()
-	for _, x in ipairs({ -36, 36 }) do
-		local yard = TreeBuilder.Place(templates, "DecoratedTree", plot, L(x, 0, 34) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), 0.85, rng)
-		if yard then
-			yard.Name = "YardTree"
-		end
+	local yard = TreeBuilder.Place(templates, "DecoratedTree", plot, L(36, 0, 35) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), 0.85, rng)
+	if yard then
+		yard.Name = "YardTree"
 	end
-	snowman(plot, L(24, 0, -34) * CFrame.Angles(0, math.pi, 0), 0.7)
 	presentPile(plot, L(-14, 0, -36).Position, 3)
 end
 
@@ -1511,23 +1344,8 @@ function MapBuilder:FillMissing(map: Instance)
 				items.Name = "Items"
 				items.Parent = plot
 			end
-			for index, item in ipairs(Config.Tycoon.Items) do
-				if not buttons:FindFirstChild("Button_" .. item.Id) then
-					note(label .. "Buttons.Button_" .. item.Id)
-					buildButton(buttons :: Folder, item, index, L)
-				end
-				if not items:FindFirstChild(item.Id) then
-					note(label .. "Items." .. item.Id)
-					local m = model(items, item.Id)
-					local builder = ItemBuilders[item.Id]
-					if builder then
-						builder(m, L)
-					else
-						part(m, Vector3.new(6, 6, 6), L(0, 3, 20), C.Red, Enum.Material.SmoothPlastic, SOLID)
-					end
-					m:SetAttribute("ItemId", item.Id)
-				end
-			end
+			-- (Missing buttons / items are fine: TycoonManager builds them
+			-- with ItemBuilder when they are needed.)
 		end
 	end
 end

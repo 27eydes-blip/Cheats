@@ -463,21 +463,22 @@ end
 -- ICE WITCH (28 parts): pale blue skin, flowing white and icy-blue robe,
 -- crystal crown, long white hair and a snowflake staff with a glowing tip.
 Builders.IceWitch = function(model, root, F, team)
-	local skinTone = Color3.fromRGB(200, 228, 250)
-	local ice = Color3.fromRGB(120, 200, 255)
-	local robeWhite = Color3.fromRGB(240, 248, 255)
-	local robeBlue = Color3.fromRGB(150, 205, 245)
+	local skinTone = Color3.fromRGB(175, 212, 245)
+	local ice = Color3.fromRGB(110, 195, 255)
+	local robeWhite = Color3.fromRGB(245, 250, 255)
+	local robeBlue = Color3.fromRGB(70, 140, 225)
+	local robeDeep = Color3.fromRGB(40, 90, 185)
 	local glow = Color3.fromRGB(140, 230, 255)
 
 	-- Flowing robe: flared blue hem, white skirt, team sash, blue bodice, fur collar.
-	add(model, root, Vector3.new(2.6, 0.9, 2.2), at(0, F + 0.45, 0), robeBlue, Enum.Material.Fabric)
+	add(model, root, Vector3.new(2.6, 0.9, 2.2), at(0, F + 0.45, 0), robeDeep, Enum.Material.Fabric)
 	add(model, root, Vector3.new(2.1, 2.2, 1.7), at(0, F + 1.9, 0), robeWhite, Enum.Material.Fabric)
 	local sash = add(model, root, Vector3.new(2.16, 0.36, 1.76), at(0, F + 2.9, 0), team, Enum.Material.Fabric)
 	sash.Name = "TeamColor"
 	add(model, root, Vector3.new(1.6, 1.4, 1.1), at(0, F + 3.7, 0), robeBlue, Enum.Material.Fabric)
 	add(model, root, Vector3.new(1.8, 0.36, 1.3), at(0, F + 4.45, 0), robeWhite, Enum.Material.Fabric)
-	add(model, root, Vector3.new(2.0, 3.6, 0.2), at(0, F + 2.6, 0.9) * CFrame.Angles(-0.12, 0, 0), robeBlue, Enum.Material.Fabric) -- cape
-	add(model, root, Vector3.new(0.4, 0.4, 0.06), at(0, F + 3.75, -0.58) * CFrame.Angles(0, 0, math.rad(45)), glow, Enum.Material.Neon) -- snowflake brooch
+	add(model, root, Vector3.new(2.0, 3.6, 0.2), at(0, F + 2.6, 0.9) * CFrame.Angles(-0.12, 0, 0), robeDeep, Enum.Material.Fabric) -- cape
+	add(model, root, Vector3.new(0.4, 0.4, 0.06), at(0, F + 3.75, -0.58) * CFrame.Angles(0, 0, math.rad(45)), robeWhite, Enum.Material.Ice) -- snowflake brooch
 	-- Bell sleeves and pale hands.
 	for _, side in ipairs({ -1, 1 }) do
 		add(model, root, Vector3.new(0.55, 1.6, 0.6), at(side * 0.98, F + 3.55, -0.1) * CFrame.Angles(0, 0, side * 0.25), robeBlue, Enum.Material.Fabric)
@@ -500,11 +501,11 @@ Builders.IceWitch = function(model, root, F, team)
 		crystal.Transparency = 0.15
 	end
 	-- Snowflake staff: shaft, three crossed neon bars and a glowing tip.
-	add(model, root, Vector3.new(0.2, 6.0, 0.2), at(1.25, F + 3.0, -0.35), Color3.fromRGB(225, 235, 250), Enum.Material.Metal)
+	add(model, root, Vector3.new(0.2, 5.6, 0.2), at(1.5, F + 2.8, -0.35), Color3.fromRGB(200, 215, 240), Enum.Material.Metal)
 	for k = 0, 2 do
-		add(model, root, Vector3.new(0.14, 1.3, 0.14), at(1.25, F + 6.3, -0.35) * CFrame.Angles(0, 0, k * math.pi / 3), glow, Enum.Material.Neon)
+		add(model, root, Vector3.new(0.14, 1.3, 0.14), at(1.5, F + 5.9, -0.35) * CFrame.Angles(0, 0, k * math.pi / 3), ice, Enum.Material.Ice)
 	end
-	local tip = ball(model, root, 0.5, at(1.25, F + 6.3, -0.35), Color3.fromRGB(230, 250, 255), Enum.Material.Neon)
+	local tip = ball(model, root, 0.45, at(1.5, F + 5.9, -0.35), glow, Enum.Material.Neon)
 	tip.Name = "StaffTip"
 	local light = Instance.new("PointLight")
 	light.Color = glow
@@ -518,7 +519,7 @@ Builders.IceWitch = function(model, root, F, team)
 	mist.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) })
 	mist.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 1.8) })
 	model:SetAttribute("Height", 6.7)
-	model:SetAttribute("StaffTipY", F + 6.3)
+	model:SetAttribute("StaffTipY", F + 5.9)
 end
 
 --------------------------------------------------------------------------
