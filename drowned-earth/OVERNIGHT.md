@@ -770,3 +770,29 @@ Decisions made unattended:
 - **Wall margin:** I tried widening the deck-edge margin from 0.3 m to 0.35 m. It made some edge spots unreachable, so I reverted it.
 - **Bar ceiling:** the red-and-white check is the scanned Poly Haven `fabric_pattern_07` (a gingham), which replaces the shared 'fabric' material everywhere. The Fermentary's whole roof is fabric. 38 other uses share it, so I didn't swap it globally. Bars now get a new 'canvas' material (the fine procedural weave, never the scan), plus dark warm plank ceilings, rafters, a ridge beam and pendant lamps. These are merged into existing materials, apart from one new canvas material per bar raft. Other awnings around the world still use the gingham; I've noted it for a later look rather than changing all 38.
 - **String-light glow:** every third bulb used to have its own glow sprite, each a separate draw call. Now each bar has one additive point cloud with a glow on every bulb, which is fewer draw calls.
+
+## People LOD (tag peoplelod-start)
+
+- **Measured first:** a full-detail person in the Fermentary is about 29k triangles. The body is the biggest part (16–17k, even with the parts under clothes removed). Clothes are 3–17k (one work suit alone is 16.7k), shoes about 3k, hair 2–8k, eyes 2k. So the LODs cover the body as well as the clothes.
+- **Method:** each mesh gets extra index buffers over the same skinned vertices (`src/humans/HumanLOD.js`). There are no new assets and no re-skinning, and expressions, wetness and materials are untouched. Switching level swaps a cached index.
+  - **Solid parts** use vertex clustering. The grid is 2.4, 4.5 and 8 cm, plus coarse UV cells, so the two sides of a texture seam never merge and smear the texture.
+  - **Hair cards** keep 60%, 35% or 20% of the cards instead, because clustering would crush thin cards.
+  - **Clothes, shoes and hair** cache their index sets per proxy, since everyone wearing an item shares its topology.
+- **Levels:**
+
+  | Level | Distance | What's drawn |
+  |---|---|---|
+  | Full | under 3 m | everything |
+  | Medium | 3–8 m | clustered body, clothes and hair; brows kept; lashes and teeth dropped |
+  | Low | 8–20 m | the existing light body, plus every garment merged into one plain mesh (vertex colours from each dye) |
+  | Far | beyond 20 m | coarser still, no eyes |
+
+  Standard stretches the distances ×1.5 and Ultra ×2.5, so higher presets keep detail further out. I made this call because the brief's distances are a Laptop budget.
+- **Average triangles per person:** full 29.0k, medium 8.6k, low 4.9k, far 2.1k. Draw calls per person: 7.7, 7.7, 5.7, 3.7.
+- **Laptop and Phone ranking:** full detail for the 2 nearest people, medium for the next 4, low for the rest, whatever the distance. It uses last frame's distances (one frame behind, no sorting per NPC). The drawn cap stays at 10.
+- **Animation rate:** low people update at 15 Hz (10 Hz on Laptop) and far people at 8 Hz (6 Hz on Laptop).
+- **Not done: sharing skeletons between people.** Every person's bones have their own lengths (height, build), so one skeleton can't drive two bodies.
+- **Clothing merged only at low and far.** Each garment has its own texture set, and three.js draws each material group separately, so merging at full or medium would save nothing. At low and far, one plain material does save draw calls.
+- **Laptop creatures:** none drawn beyond 35 m (people already stopped at 35 m). They were up to about 80k triangles in the Brass Anchor view.
+- **Seated hips:** the sitting clip's hip position is measured each frame. On a bar's own stool the body slides and lifts so the hips sit on the seat top (0.52 m), clamped to ±15 cm.
+- **Awnings:** market stalls, rain catchers and tower canopies on the rafts now use the plain canvas. Sails, washing lines, beds and mattresses keep the original fabric.

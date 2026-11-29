@@ -15,7 +15,7 @@ await server.listen();
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const errs = []; page.on('pageerror', (e) => errs.push(e.message));
-await page.goto(server.resolvedUrls.local[0] + '?skipintro&agegate=off&quality=medium&freeze=1&time=20.2&dynres=0&weather=clear');
+await page.goto(server.resolvedUrls.local[0] + '?skipintro&agegate=off&quality=' + (process.env.Q || 'medium') + '&freeze=1&time=20.2&dynres=0&weather=clear');
 await page.waitForFunction(() => window.__game?.worldLoaded, null, { timeout: 400000 });
 const settle = (n = 24) => page.evaluate((n) => new Promise((r) => { const g = window.__game; const f0 = g.frame; const t = () => (g.frame - f0 > n ? r() : requestAnimationFrame(t)); t(); }), n);
 const shot = async (name) => { await settle(); await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/${name}.png`, timeout: 600000 }); console.log(name); };
