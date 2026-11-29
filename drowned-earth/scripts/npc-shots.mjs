@@ -46,6 +46,7 @@ await settle(40);
 // 1. the room, from just inside the front opening, looking back toward the counter
 await stand({ bar: 'fermentary' }, { rel: [2.6, 0.05, -0.6], front: true }, { rel: [-1.5, 1.3, -1.2] });
 await settle(50); await shot('1-bar-room');
+if (process.env.DBG) { console.log(await page.evaluate(async () => { const c = window.__game.ctx, { NPC } = await import('/src/ai/NPC.js'); const V = c.player.position.constructor; const out = []; for (const C of Object.values(c.state.communities)) for (const n of C.npcs) if (n.rig?.human && n.rig.root.visible) out.push([n.def.id, n.rig.human.lod, +n.worldPos(new V()).distanceTo(c.player.position).toFixed(1), n.rig.human.outfit?.visible ?? null]); return JSON.stringify({ R: { t2: NPC.rank.t2, t6: NPC.rank.t6 }, cam: c.camera.position.distanceTo(c.player.position).toFixed(1), out }); })); process.exit(0); }
 // 2. counter and shelves close up
 await stand({ bar: 'fermentary' }, { rel: [0.6, 0.05, -1.2] }, { rel: [-0.4, 1.4, -2.9] });
 await shot('2-counter-shelves');

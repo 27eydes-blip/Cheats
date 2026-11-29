@@ -52,13 +52,16 @@ export function cardLOD(geo, keep) {
 }
 // the index sets for one mesh: [full, L1, L2, L3]; cached by key (a proxy id) when the topology is shared
 export function lodSet(geo, kind, key) {
-  const ck = key ? kind + ':' + key : null;
-  if (ck && cache.has(ck)) return cache.get(ck);
+  // the full level is always this geometry's OWN index. Reduced levels are shared between people only when the
+  // fitted mesh really has the same layout (vertex count, index count and a sample of the indices) — two people
+  // wearing the same item do not always get identical vertex order, and a borrowed index scrambles the mesh.
   const full = { index: geo.index, groups: geo.groups.map((g) => ({ ...g })) };
-  const set = [full];
-  for (let l = 1; l < 4; l++) set.push(kind === 'hair' ? cardLOD(geo, HAIR_KEEP[l]) : clusterLOD(geo, LOD_CELL[l]));
-  if (ck) cache.set(ck, set);
-  return set;
+  let fp = '';
+  if (key) { const ix = geo.index; fp = `${geo.attributes.position.count}:${ix ? ix.count : 0}`; if (ix) for (let i = 0; i < ix.count; i += Math.max(1, Math.floor(ix.count / 64))) fp += ',' + ix.getX(i); }
+  const ck = key ? kind + ':' + key + ':' + fp : null;
+  let red = ck ? cache.get(ck) : null;
+  if (!red) { red = []; for (let l = 1; l < 4; l++) red.push(kind === 'hair' ? cardLOD(geo, HAIR_KEEP[l]) : clusterLOD(geo, LOD_CELL[l])); if (ck) cache.set(ck, red); }
+  return [full, ...red];
 }
 export function applyLOD(geo, set, level) {
   const s = set[level];
