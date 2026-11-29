@@ -395,6 +395,9 @@ local function clack(model: any)
 end
 
 local function animateMarchers(dt: number)
+	if os.clock() < Client.CameraFX.HitStopUntil then
+		return -- hit-stop: the toy soldiers freeze for a beat
+	end
 	local camera = cameraPosition()
 	local limit = MARCH_DISTANCE[Client.GraphicsSettings.Quality] or 100
 	local now = os.clock()
@@ -774,6 +777,22 @@ local function conveyorStep()
 	end
 end
 
+-- Your own buy / upgrade pads squash down when you step on them (local only).
+local padPressed: { [BasePart]: number } = {}
+local function pressPad(pad: BasePart)
+	local now = os.clock()
+	if (padPressed[pad] or 0) > now then
+		return
+	end
+	padPressed[pad] = now + 0.7
+	local rest = pad.CFrame
+	TweenService:Create(pad, TweenInfo.new(0.07, Enum.EasingStyle.Quad), { CFrame = rest - Vector3.new(0, 0.25, 0) }):Play()
+	task.delay(0.09, function()
+		TweenService:Create(pad, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { CFrame = rest }):Play()
+	end)
+	burst("Sparkle", pad.Position + Vector3.new(0, 1, 0), 10, Color3.fromRGB(255, 215, 90))
+end
+
 local function updateButtonColors()
 	local index = player:GetAttribute("PlotIndex")
 	local map = Workspace:FindFirstChild("Map")
@@ -817,8 +836,23 @@ local function watchOwnButtons()
 		local plot = index and plots:FindFirstChild("Plot" .. index)
 		local buttons = plot and plot:FindFirstChild("Buttons")
 		if buttons then
-			connection = buttons.ChildAdded:Connect(function()
+			local function hookPad(button: Instance)
+				local pad = button:FindFirstChild("Pad", true)
+				if pad and pad:IsA("BasePart") then
+					pad.Touched:Connect(function(hit)
+						local character = player.Character
+						if character and hit:IsDescendantOf(character) then
+							pressPad(pad)
+						end
+					end)
+				end
+			end
+			for _, button in ipairs(buttons:GetChildren()) do
+				hookPad(button)
+			end
+			connection = buttons.ChildAdded:Connect(function(button)
 				task.wait(0.1)
+				hookPad(button)
 				updateButtonColors()
 			end)
 		end
@@ -932,6 +966,69 @@ local function watchMachines()
 	end
 end
 
+--------------------------------------------------------------------------
+-- Impact ring on big hits + presents bursting out of defeated units
+--------------------------------------------------------------------------
+local livePresents = 0
+local MAX_PRESENTS = 36
+
+local function impactRing(pos: Vector3, color: Color3?)
+	if Client.GraphicsSettings.Quality == "Low" or not isNear(pos) then
+		return
+	end
+	local ring = localPart({
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.2, 2, 2),
+		CFrame = CFrame.new(pos + Vector3.new(0, 0.4, 0)) * CFrame.Angles(0, 0, math.pi / 2),
+		Color = color or Color3.new(1, 1, 1),
+		Material = Enum.Material.Neon,
+		Transparency = 0.2,
+	})
+	TweenService:Create(ring, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.2, 12, 12),
+		Transparency = 1,
+	}):Play()
+	game:GetService("Debris"):AddItem(ring, 0.35)
+end
+
+local function deathPresents(pos: Vector3, color: Color3?)
+	if (pos - cameraPosition()).Magnitude > 120 then
+		return
+	end
+	local level = Client.GraphicsSettings.Quality
+	local count = (level == "Low" and 0) or (level == "Medium" and 3) or 4
+	soundAt("UnitDeath", pos, 0.1)
+	for i = 1, count do
+		if livePresents >= MAX_PRESENTS then
+			return
+		end
+		livePresents += 1
+		local s = Util.RandomRange(0.6, 1)
+		local box = localPart({
+			Size = Vector3.new(s, s, s),
+			CFrame = CFrame.new(pos + Vector3.new(0, 2, 0)),
+			Color = (i == 1 and color) or FESTIVE[math.random(1, #FESTIVE)],
+			Material = Enum.Material.SmoothPlastic,
+		})
+		local angle = (i / count) * math.pi * 2 + math.random()
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle)) * Util.RandomRange(2.5, 4.5)
+		local peak = pos + out * 0.5 + Vector3.new(0, Util.RandomRange(3.5, 5.5), 0)
+		local land = pos + out + Vector3.new(0, 0.3, 0)
+		local spin = CFrame.Angles(math.random() * 3, math.random() * 3, math.random() * 3)
+		TweenService:Create(box, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = CFrame.new(peak) * spin }):Play()
+		task.delay(0.28, function()
+			TweenService:Create(box, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = CFrame.new(land) * spin * spin }):Play()
+			task.delay(0.6, function()
+				TweenService:Create(box, TweenInfo.new(0.3), { Transparency = 1, Size = Vector3.new(0.1, 0.1, 0.1) }):Play()
+				task.delay(0.32, function()
+					box:Destroy()
+					livePresents -= 1
+				end)
+			end)
+		end)
+	end
+end
+
 local function onBatch(list)
 	if type(list) ~= "table" then
 		return
@@ -943,11 +1040,17 @@ local function onBatch(list)
 			local amount = tonumber(c) or 0
 			damageNumber(a, amount, b)
 			if amount >= Config.Units.BigHitDamage then
-				Client.CameraFX:ShakeAt(a, 0.35, 0.25, 45)
+				-- Big hit: hit-stop, FOV punch, flash, ring, heavy thud.
+				Client.CameraFX:HitStop(a, amount / Config.Units.BigHitDamage)
+				impactRing(a, b)
+				soundAt("BigHit", a, 0.12)
+			else
+				soundAt("Hit", a, 0.08)
 			end
 		elseif kind == "Puff" and typeof(a) == "Vector3" then
 			burst("Puff", a, 18, nil)
 			burst("Sparkle", a, 10, b)
+			deathPresents(a, b)
 		elseif kind == "Spawn" and typeof(a) == "Vector3" then
 			burst("Sparkle", a, 14, b)
 		elseif kind == "Dart" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then

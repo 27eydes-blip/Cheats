@@ -608,3 +608,19 @@ Every tree was rebuilt in a chunky, classic Roblox style by a new `TreeBuilder` 
 - **Pitch variation:** each 2D play gets `Util.RandomPitch(key)` (per-slot `Pitch`, or a category default of ±6% SFX / ±3% UI / 0 music) from a 3-voice pool, so overlapping repeats don't cut each other off. 3D one-shots (`Util.MakeSound`) get a fresh pitch too.
 - **Buttons** now have a press hook (`Theme.OnPress` → "ButtonDown") as well as hover and click.
 - **Test:** +1. Slot shape and categories, `/sounds` reports the placeholders, the pitch maths, and the music mix for intermission / quiet / contested + final + boss.
+
+### Part 6: feel
+- **Hit-stop + impact on big hits** (≥ `BigHitDamage`, within 70 studs):
+  - A 70 ms freeze of the local toy-soldier animation and a quick −3° FOV punch that springs back.
+  - A white impact flash (skipped on Low), a shake, an expanding neon impact ring (skipped on Low) and the heavy "BigHit" thud.
+  - Rate-limited to one every 0.25 s, and it never interrupts cutscenes.
+  - Normal hits get a pitch-varied "Hit".
+- **Death poofs:** a defeated unit puffs into snow and **presents burst out**: 3 on Medium, 4 on High (one in the team's colour), arcing up and out, bouncing down and shrinking away. Capped at 36 at once, none on Low, plus a pitch-varied "UnitDeath" pop.
+- **Cash popups:**
+  - Earned Candy Cash shows a green "+🍬 N" pop over your character.
+  - 2–6 candies (1 on Low) arc into the cash counter; the counter bumps on arrival and "CashFly" plays.
+  - On its own unscaled ScreenGui; rate limited.
+- **Crunchy buttons:**
+  - Every UI button squashes to 88% in 50 ms with a tiny tilt, springs back past 100% with a Back ease, and pulses its outline.
+  - Plus a press sound (ButtonDown) as well as click and hover.
+  - Your own 3D buy pads squash down and spring back with sparkles when you step on them (local only).

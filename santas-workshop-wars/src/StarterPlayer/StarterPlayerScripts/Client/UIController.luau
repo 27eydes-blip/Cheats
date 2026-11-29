@@ -554,8 +554,99 @@ local cashValue = Instance.new("NumberValue")
 
 local lastCashTarget = 0
 
+-- CASH POPUPS: earned Candy Cash flies from your character to the cash
+-- counter as little candies (with a "+🍬 N" pop), then the counter bumps.
+-- Low graphics: one candy. Own unscaled ScreenGui so pixel maths is simple.
+local flyGui: ScreenGui? = nil
+local lastFly = 0
+
+local function flyCash(amount: number)
+	local now = os.clock()
+	if now - lastFly < 0.25 or not refs.CashLabel then
+		return
+	end
+	lastFly = now
+	local camera = Workspace.CurrentCamera
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not camera or not root or not root:IsA("BasePart") then
+		return
+	end
+	local screen, onScreen = camera:WorldToViewportPoint(root.Position + Vector3.new(0, 2.5, 0))
+	if not onScreen then
+		return
+	end
+	if not flyGui then
+		local made = Instance.new("ScreenGui")
+		made.Name = "SWW_CashFly"
+		made.IgnoreGuiInset = true
+		made.ResetOnSpawn = false
+		made.DisplayOrder = 18
+		made.Parent = player:WaitForChild("PlayerGui")
+		flyGui = made
+	end
+	local start = Vector2.new(screen.X, screen.Y)
+	local label = refs.CashLabel
+	local target = label.AbsolutePosition + Vector2.new(40, label.AbsoluteSize.Y / 2)
+
+	local pop = Instance.new("TextLabel")
+	pop.AnchorPoint = Vector2.new(0.5, 0.5)
+	pop.Position = UDim2.fromOffset(start.X, start.Y - 30)
+	pop.Size = UDim2.fromOffset(160, 40)
+	pop.BackgroundTransparency = 1
+	pop.Font = Theme.Font
+	pop.TextScaled = true
+	pop.Text = "+🍬 " .. Util.FormatNumber(amount)
+	pop.TextColor3 = Color3.fromRGB(140, 255, 150)
+	pop.TextStrokeTransparency = 0
+	pop.Parent = flyGui
+	TweenService:Create(pop, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.fromOffset(start.X, start.Y - 80),
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+	}):Play()
+	game:GetService("Debris"):AddItem(pop, 0.85)
+
+	local low = Client.GraphicsSettings.Quality == "Low"
+	local coins = low and 1 or math.clamp(2 + math.floor(amount / 150), 2, 6)
+	for i = 1, coins do
+		local coin = Instance.new("TextLabel")
+		coin.AnchorPoint = Vector2.new(0.5, 0.5)
+		coin.Size = UDim2.fromOffset(34, 34)
+		coin.BackgroundTransparency = 1
+		coin.TextScaled = true
+		coin.Text = "🍬"
+		local jitter = Vector2.new(math.random(-40, 40), math.random(-30, 10))
+		coin.Position = UDim2.fromOffset(start.X + jitter.X, start.Y + jitter.Y)
+		coin.Parent = flyGui
+		local delay = (i - 1) * 0.06
+		task.delay(delay, function()
+			local tween = TweenService:Create(coin, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Position = UDim2.fromOffset(target.X, target.Y),
+				Size = UDim2.fromOffset(22, 22),
+				Rotation = math.random(-180, 180),
+			})
+			tween:Play()
+			tween.Completed:Connect(function()
+				coin:Destroy()
+				if i == 1 then
+					Client.MusicController:Play("CashFly")
+				end
+				if refs.CashScale then
+					refs.CashScale.Scale = 1.12
+					TweenService:Create(refs.CashScale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+				end
+			end)
+		end)
+	end
+end
+
 local function updateCash()
 	local target = player:GetAttribute("Cash") or 0
+	local gained = target - lastCashTarget
+	if gained > 0 and gained < 1e6 and Remotes.GameState():GetAttribute("State") == "Playing" then
+		flyCash(gained)
+	end
 	TweenService:Create(cashValue, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { Value = target }):Play()
 	-- Pop + color flash: green when earning, red when spending.
 	local label = refs.CashLabel

@@ -36,6 +36,9 @@ local letterboxBottom: Frame
 local random = Random.new()
 local appliedOffset: CFrame? = nil -- shake applied last frame (undone before the camera updates)
 local skipButton: TextButton
+local impactFlash: Frame
+local lastHitStop = 0
+CameraFX.HitStopUntil = 0 -- EffectsClient pauses local unit animation until then
 local introTitle: TextLabel
 local skipRequested = false
 
@@ -140,6 +143,39 @@ local function plazaCenter(): Vector3
 		return Vector3.new(plaza.Position.X, Config.Map.GroundY, plaza.Position.Z)
 	end
 	return Vector3.new(0, Config.Map.GroundY, 0)
+end
+
+-- HIT-STOP on big hits near you: a 70 ms freeze of the local unit
+-- animation, a quick FOV punch, a white impact flash and a shake. Rate
+-- limited; Low graphics skips the flash. Phone-friendly (no extra parts).
+function CameraFX:HitStop(position: Vector3, strength: number?)
+	local camera = Workspace.CurrentCamera
+	local now = os.clock()
+	if not camera or now - lastHitStop < 0.25 then
+		return
+	end
+	if (camera.CFrame.Position - position).Magnitude > 70 then
+		return
+	end
+	lastHitStop = now
+	local s = math.clamp(strength or 1, 0.5, 2)
+	CameraFX.HitStopUntil = now + 0.07 * s
+	if self:IsCinematic() then
+		return
+	end
+	local fov = camera.FieldOfView
+	camera.FieldOfView = fov - 3 * s
+	TweenService:Create(camera, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { FieldOfView = fov }):Play()
+	self:Shake(0.45 * s, 0.22)
+	if Client.GraphicsSettings.Quality ~= "Low" and impactFlash then
+		impactFlash.BackgroundTransparency = 0.82
+		TweenService:Create(impactFlash, TweenInfo.new(0.14, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
+	end
+end
+
+function CameraFX:IsCinematic(): boolean
+	local camera = Workspace.CurrentCamera
+	return camera ~= nil and camera.CameraType == Enum.CameraType.Scriptable
 end
 
 -- Gives the camera back to the player (used by the main menu).
@@ -343,6 +379,13 @@ function CameraFX:Init(client)
 		Position = UDim2.fromScale(0, 1),
 		Size = UDim2.fromScale(1, 0),
 		BackgroundColor3 = Color3.new(0, 0, 0),
+		BorderSizePixel = 0,
+		Parent = gui,
+	})
+	impactFlash = Theme.Make("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Parent = gui,
 	})

@@ -182,20 +182,33 @@ function Theme.Button(parent: Instance, text: string, color: Color3?, onClick: (
 	local textStroke = Theme.TextStroke(button)
 	textStroke.Thickness = 1.5
 
-	-- Little squish when pressed.
+	-- Crunchy press: squash in fast with a tiny tilt, spring back past 1 with
+	-- a Back ease, and a quick outline pulse.
 	local scale = Theme.Make("UIScale", { Scale = 1, Parent = button })
 	local tweenInfo = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local pressInfo = TweenInfo.new(0.05, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local releaseInfo = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	button.MouseButton1Down:Connect(function()
-		TweenService:Create(scale, tweenInfo, { Scale = 0.93 }):Play()
+		TweenService:Create(scale, pressInfo, { Scale = 0.88 }):Play()
+		TweenService:Create(button, pressInfo, { Rotation = (math.random() < 0.5) and -2 or 2 }):Play()
 		if Theme.OnPress then
 			Theme.OnPress()
 		end
 	end)
 	button.MouseButton1Up:Connect(function()
-		TweenService:Create(scale, tweenInfo, { Scale = 1 }):Play()
+		scale.Scale = 0.88
+		TweenService:Create(scale, releaseInfo, { Scale = 1 }):Play()
+		TweenService:Create(button, releaseInfo, { Rotation = 0 }):Play()
+		-- Outline pulse (not the fill: SetButtonColor may change it right now).
+		local outline = button:FindFirstChildOfClass("UIStroke")
+		if outline then
+			outline.Thickness = 4
+			TweenService:Create(outline, TweenInfo.new(0.2), { Thickness = 2 }):Play()
+		end
 	end)
 	button.MouseLeave:Connect(function()
 		TweenService:Create(scale, tweenInfo, { Scale = 1 }):Play()
+		TweenService:Create(button, tweenInfo, { Rotation = 0 }):Play()
 	end)
 	-- Every Theme button plays the UI click (MusicController sets the hook).
 	button.Activated:Connect(function()
