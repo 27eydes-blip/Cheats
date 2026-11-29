@@ -79,6 +79,11 @@ end
 
 function SpectateController:Enter()
 	spectating = true
+	-- Cancel any running cinematic (round pan, victory orbit) so it stops
+	-- moving the camera; restore only lowers the letterbox while spectating.
+	if Client.CameraFX then
+		Client.CameraFX:RestoreCamera()
+	end
 	index = 1
 	bar.Visible = true
 	Client.ShopUI:Close()

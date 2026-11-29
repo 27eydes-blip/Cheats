@@ -55,6 +55,9 @@ end
 -- arrived, so a slow load can't overwrite them with defaults.
 local loaded = false
 local saveQueued = false
+-- Keys the player changed this session before the load arrived; the load
+-- keeps those and applies the saved value for every other key.
+local dirty: { [string]: boolean } = {}
 
 local function save()
 	if saveQueued then
@@ -79,12 +82,14 @@ end
 function GraphicsSettings:SetQuality(choice: string)
 	self.Choice = choice
 	self.Quality = resolve(choice)
+	dirty.Graphics = true
 	changedEvent:Fire("Quality")
 	save()
 end
 
 function GraphicsSettings:SetMusic(on: boolean)
 	self.Music = on
+	dirty.Music = true
 	changedEvent:Fire("Music")
 	save()
 end
@@ -93,6 +98,7 @@ end
 function GraphicsSettings:SetToggle(key: string, on: boolean)
 	if key == "ScreenShake" or key == "Cutscenes" then
 		self[key] = on
+		dirty[key] = true
 		changedEvent:Fire(key)
 		save()
 	end
@@ -116,6 +122,7 @@ end
 
 function GraphicsSettings:SetSfx(on: boolean)
 	self.Sfx = on
+	dirty.Sfx = true
 	changedEvent:Fire("Sfx")
 	save()
 end
@@ -125,20 +132,20 @@ function GraphicsSettings:Load(settings)
 	if type(settings) ~= "table" then
 		return
 	end
-	if type(settings.Graphics) == "string" then
+	if type(settings.Graphics) == "string" and not dirty.Graphics then
 		self.Choice = settings.Graphics
 		self.Quality = resolve(settings.Graphics)
 	end
-	if type(settings.Music) == "boolean" then
+	if type(settings.Music) == "boolean" and not dirty.Music then
 		self.Music = settings.Music
 	end
-	if type(settings.Sfx) == "boolean" then
+	if type(settings.Sfx) == "boolean" and not dirty.Sfx then
 		self.Sfx = settings.Sfx
 	end
-	if type(settings.ScreenShake) == "boolean" then
+	if type(settings.ScreenShake) == "boolean" and not dirty.ScreenShake then
 		self.ScreenShake = settings.ScreenShake
 	end
-	if type(settings.Cutscenes) == "boolean" then
+	if type(settings.Cutscenes) == "boolean" and not dirty.Cutscenes then
 		self.Cutscenes = settings.Cutscenes
 	end
 	changedEvent:Fire("Quality")
@@ -158,10 +165,8 @@ function GraphicsSettings:Start()
 				return Remotes.Function("GetShopData"):InvokeServer()
 			end)
 			if ok and type(data) == "table" then
-				-- Keep anything the player already changed this session.
-				if not saveQueued then
-					self:Load(data.Settings)
-				end
+				-- Load skips keys the player already changed this session.
+				self:Load(data.Settings)
 				loaded = true
 				return
 			end

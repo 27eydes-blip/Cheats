@@ -124,6 +124,10 @@ local function restoreCamera(token: number)
 		letterbox(false)
 		return -- the spectate camera keeps control
 	end
+	if Client.MainMenu and Client.MainMenu:IsOpen() then
+		letterbox(false)
+		return -- the open menu's orbit keeps control (it restores on Close)
+	end
 	local camera = Workspace.CurrentCamera
 	if camera then
 		camera.CameraType = Enum.CameraType.Custom
@@ -310,7 +314,15 @@ function CameraFX:RoundStartPan()
 			end
 			local tween = TweenService:Create(camera, TweenInfo.new(shots[i][2], Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { CFrame = shots[i][1] })
 			tween:Play()
-			tween.Completed:Wait()
+			-- Poll instead of Completed:Wait() so a newer cinematic, spectate or
+			-- respawn stops this shot at once instead of dragging the camera on.
+			while tween.PlaybackState == Enum.PlaybackState.Playing and token == cinematicToken do
+				task.wait()
+			end
+			tween:Cancel()
+		end
+		if token ~= cinematicToken then
+			return
 		end
 		restoreCamera(token)
 	end)
@@ -321,6 +333,9 @@ function CameraFX:VictoryCutscene(winnerIds: { number }?)
 	if not Client.GraphicsSettings.Cutscenes or isSpectating() then
 		return
 	end
+	if Client.MainMenu and Client.MainMenu:IsOpen() then
+		return -- the menu orbit owns the camera (a running flyover may still be cut)
+	end
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
@@ -329,6 +344,9 @@ function CameraFX:VictoryCutscene(winnerIds: { number }?)
 	local token = cinematicToken
 	task.spawn(function()
 		task.wait(0.6) -- the server gathers everyone at the plaza
+		if token ~= cinematicToken or isSpectating() or (Client.MainMenu and Client.MainMenu:IsOpen()) then
+			return
+		end
 		local focus = plazaCenter() + Vector3.new(0, Config.Map.CenterTreeHeight * 0.7, 0)
 		local radius, height = 55, 25
 		local winner = winnerIds and winnerIds[1] and Players:GetPlayerByUserId(winnerIds[1])

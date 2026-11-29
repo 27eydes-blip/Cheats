@@ -107,6 +107,11 @@ function SocialManager:Record(player: Player)
 	if not data or not winsStore or not pointsStore then
 		return
 	end
+	-- A profile that failed to load holds default stats; writing them would
+	-- wipe the player's real all-time entry on the global boards.
+	if not S.DataManager:CanSave(player) then
+		return
+	end
 	local now = os.clock()
 	if lastRecorded[player] and now - lastRecorded[player] < 60 then
 		return
@@ -206,9 +211,14 @@ local function onJoinFriend(player: Player, friendId: any, _clientJobId: any)
 		S.Notify(player, "Hmm…", "You can only join your Roblox friends. 🎄", "error", "Error")
 		return
 	end
-	-- pcall returns (ok, success, errorMessage, placeId, jobId)
-	local lookupOk, success, _, friendPlace, friendJob = pcall(TeleportService.GetPlayerPlaceInstanceAsync, TeleportService, friendId)
-	if not lookupOk or not success or friendPlace ~= game.PlaceId or type(friendJob) ~= "string" or friendJob == game.JobId then
+	-- pcall returns (ok, isCurrentInstance, errorMessage, placeId, jobId).
+	-- The first value says the friend is in THIS server, not that the lookup worked.
+	local lookupOk, isCurrentInstance, _, friendPlace, friendJob = pcall(TeleportService.GetPlayerPlaceInstanceAsync, TeleportService, friendId)
+	if lookupOk and (isCurrentInstance or friendJob == game.JobId) then
+		S.Notify(player, "Ho Ho Ho!", "Your friend is already in this server! 🎄", "info")
+		return
+	end
+	if not lookupOk or friendPlace ~= game.PlaceId or type(friendJob) ~= "string" or friendJob == "" then
 		S.Notify(player, "Hmm…", "Couldn't find your friend's server right now. 🎄", "error", "Error")
 		return
 	end

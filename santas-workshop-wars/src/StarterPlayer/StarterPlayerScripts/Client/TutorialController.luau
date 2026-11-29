@@ -189,7 +189,9 @@ local function pointAt(target: BasePart)
 
 	-- Glowing outline on the whole target (button model, pad, plaza).
 	local adornee: Instance = target
-	if target.Parent and target.Parent:IsA("Model") then
+	-- Only button models are promoted: the collector pad sits directly in the
+	-- plot Model, and outlining that would light up the whole workshop.
+	if target.Parent and target.Parent:IsA("Model") and target.Parent.Name:sub(1, 7) == "Button_" then
 		adornee = target.Parent
 	end
 	local h = Instance.new("Highlight")

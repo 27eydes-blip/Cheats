@@ -33,17 +33,24 @@ local S
 local ready: { [Player]: boolean } = {}
 local FILE = "Server/AchievementManager.luau"
 
-function AchievementManager:Check(player: Player)
+-- catchUp is true only for the first check after joining: an old save can
+-- qualify for many achievements at once, and a toast per achievement would
+-- flood the screen for 20+ seconds.
+function AchievementManager:Check(player: Player, catchUp: boolean?)
 	local data = S.DataManager:Get(player)
 	if not data then
 		return
 	end
 	data.Achievements = data.Achievements or {}
 	local earned = GameMath.NewAchievements(data)
-	for i, id in ipairs(earned) do
+	local toastLimit = if catchUp and #earned > 3 then 2 else math.huge
+	local toasted = 0
+	for _, id in ipairs(earned) do
 		local achievement = Config.GetAchievement(id)
 		if achievement and not data.Achievements[id] then
 			data.Achievements[id] = os.time()
+			-- Captured now so each toast in a batch shows its own step (10, 11, 12).
+			local count = GameMath.AchievementCount(data)
 			if achievement.XP > 0 then
 				S.DataManager:AddXP(player, achievement.XP)
 			end
@@ -56,21 +63,32 @@ function AchievementManager:Check(player: Player)
 				end)
 			end
 			-- Toasts spaced out so a catch-up batch is readable.
-			task.delay((i - 1) * 1.4, function()
-				if player.Parent then
-					Remotes.Event("Achievement"):FireClient(player, {
-						Id = id,
-						Name = achievement.Name,
-						Icon = achievement.Icon,
-						Text = achievement.Text,
-						XP = achievement.XP,
-						Snowflakes = achievement.Snowflakes,
-						Count = GameMath.AchievementCount(data),
-						Total = #Config.Achievements,
-					})
-				end
-			end)
+			toasted += 1
+			if toasted <= toastLimit then
+				task.delay((toasted - 1) * 1.4, function()
+					if player.Parent then
+						Remotes.Event("Achievement"):FireClient(player, {
+							Id = id,
+							Name = achievement.Name,
+							Icon = achievement.Icon,
+							Text = achievement.Text,
+							XP = achievement.XP,
+							Snowflakes = achievement.Snowflakes,
+							Count = count,
+							Total = #Config.Achievements,
+						})
+					end
+				end)
+			end
 		end
+	end
+	if toasted > toastLimit then
+		local extra = toasted - toastLimit
+		task.delay(toastLimit * 1.4, function()
+			if player.Parent then
+				S.Notify(player, "Achievements!", "🏅 +" .. extra .. " more achievements unlocked! See the Achievements tab.", "success")
+			end
+		end)
 	end
 	if #earned > 0 then
 		player:SetAttribute("AchievementCount", GameMath.AchievementCount(data))
@@ -91,7 +109,7 @@ function AchievementManager:Start()
 		task.delay(6, function() -- after the loading screen
 			if player.Parent then
 				ready[player] = true
-				Safe.Call("AchievementManager", FILE, self.Check, self, player)
+				Safe.Call("AchievementManager", FILE, self.Check, self, player, true)
 			end
 		end)
 	end)
