@@ -39,9 +39,12 @@ const results = await page.evaluate(async () => {
     for (let i = 0; i < 2; i++) { c.camera.updateMatrixWorld(true); const e = c.camera.getWorldPosition(new V()), t = n.worldPos(new V()); t.y += h; c.player.yaw = Math.atan2(-(t.x - e.x), -(t.z - e.z)); c.player.pitch = Math.atan2(t.y - e.y, Math.hypot(t.x - e.x, t.z - e.z)); await tick(1); }
     c.camera.updateMatrixWorld(true);
   };
-  const shoot = (id) => { const w = A.cur; A.cool = 0; A.reloadT = 0; A.jammed = false; if (w && w.id === id) { w.loaded = Math.max(w.loaded, 1); w.cond = 1; w.salt = 0; } A.fire(); };
+  // a jam (every gun but the Salt King has a small chance) just clicks: clear it and pull again, up to 3 times
+  const shoot = (id) => { for (let k = 0; k < 3; k++) { const w = A.cur; A.cool = 0; A.reloadT = 0; A.jammed = false; if (w && w.id === id) { w.loaded = Math.max(w.loaded, 1); w.cond = 1; w.salt = 0; } A.fire(); if (!A.jammed) return; } };
   // 1. every ranged weapon damages (one shot each, torso, at a fresh-hp target)
   const W = c.data.weapons.ranged, target = pool[0]; hold(target);
+  // checks 1–2: nobody else in the line of fire (hidden people aren't targets); they come back for the kill check
+  const hidden = C.npcs.filter((n) => n !== target && n.root.visible); for (const n of hidden) n.root.visible = false;
   const per = [];
   c.settings.unlimitedAmmo = true; A.starterSync();
   for (const id of Object.keys(W)) {
@@ -67,6 +70,7 @@ const results = await page.evaluate(async () => {
     zoneDmg[zone] = { dmg: Math.round(1000 - target.hp), got: (hits[0]?.zone || '-') + (hits[0] && hits[0].id !== target.def.id ? '@' + hits[0].id : ''), stagger: target.stagger > performance.now() / 1000 - 1 || target.down > 0 };
   }
   out.zones = { pass: zoneDmg.head.dmg > zoneDmg.torso.dmg && zoneDmg.torso.dmg > zoneDmg.leg.dmg && zoneDmg.leg.dmg > 0 && zoneDmg.head.got === 'head' && zoneDmg.leg.got === 'leg' && zoneDmg.leg.stagger, detail: Object.entries(zoneDmg).map(([k, v]) => `${k}: ${v.dmg} hp (hit ${v.got}${v.stagger ? ', staggered' : ''})`).join('; ') };
+  for (const n of hidden) n.root.visible = true; await tick(2);
   // 3. a kill, start to finish (a different person, with someone watching)
   const victim = pool.find((n) => n !== target && !n.dead && !n.isBody) || adults.find((n) => n !== target && !n.dead); hold(victim);
   c.heat.value = 0; const heat0 = c.heat.value, bounty0 = c.ix.crime.state.bounty, items0 = c.ix.items.loose.length;
