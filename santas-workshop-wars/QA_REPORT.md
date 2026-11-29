@@ -2,7 +2,7 @@
 
 There is **no Luau compiler or Roblox Studio** in the environment where this was written. Instead, quality comes from these checks:
 
-1. A block/bracket balance checker run on every file after every change (all 43 files pass).
+1. A block/bracket balance checker run on every file after every change (all 40 Luau files pass).
 2. A cross-module check that every `S.X:Method()` / `Client.X:Method()` call targets a function that exists.
 3. Five independent line-by-line audits by separate reviewers:
    - first pass: server, client;
