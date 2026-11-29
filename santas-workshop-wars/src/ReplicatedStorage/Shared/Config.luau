@@ -69,7 +69,8 @@ Config.Map = {
 	PlotCount = 8, -- 4 to 8 tycoon plots arranged like a wheel
 	PlotDistance = 225, -- distance from the map center to each plot center
 	PlotSize = 90, -- plots are square, PlotSize x PlotSize studs
-	PlazaRadius = 42, -- radius of the Frozen Star Plaza (the capture zone)
+	PlazaRadius = 46, -- radius of the Frozen Star Plaza (the capture zone)
+	PlazaRingSegments = 40, -- glowing capture-circle segments per band (2 bands)
 	CenterTreeHeight = 62,
 	GroundY = 0, -- the Y value of the top of the ground
 
@@ -77,6 +78,23 @@ Config.Map = {
 	-- with Neon + Bloom). Measured with tools/run_sim.py map: 16 keeps the whole
 	-- map under ~220 PointLights. Lower = prettier but slower on phones.
 	PointLightEvery = 16,
+
+	-- Ground dressing (MapBuilder): soft snow colour patches, ice patches and
+	-- a cobblestone footpath ring with lanterns linking all plot paths.
+	SnowPatches = 24,
+	IcePatches = 10,
+	FootpathRadius = 96, -- between the plaza statues (64) and the gingerbread houses (112)
+	FootpathLanterns = 16,
+	FootpathLightEvery = 2, -- every 2nd lantern gets a real PointLight
+
+	-- BUDGETS for the generated map at round start (tools/run_sim.py map fails
+	-- if they're exceeded). Bought tycoon items come on top: up to +371 parts
+	-- per fully maxed plot (no lights).
+	Budget = {
+		MaxParts = 9000,
+		MaxPointLights = 215,
+		MaxParticleEmitters = 40,
+	},
 }
 
 --------------------------------------------------------------------------

@@ -29,6 +29,7 @@ local radius = Config.Map.PlazaRadius
 local starParts: { BasePart } = {}
 local starLights: { Light } = {}
 local ringParts: { BasePart } = {}
+local ringLights: { Light } = {}
 local starEmitters: { ParticleEmitter } = {}
 local controllerId = 0
 
@@ -55,6 +56,9 @@ local function paint(color: Color3)
 	end
 	for _, p in ipairs(ringParts) do
 		TweenService:Create(p, info, { Color = color }):Play()
+	end
+	for _, light in ipairs(ringLights) do
+		TweenService:Create(light, info, { Color = color }):Play()
 	end
 	for _, emitter in ipairs(starEmitters) do
 		emitter.Color = ColorSequence.new(color)
@@ -196,6 +200,8 @@ function CaptureZone:Init(services)
 		for _, d in ipairs(ring:GetDescendants()) do
 			if d:IsA("BasePart") then
 				table.insert(ringParts, d)
+			elseif d:IsA("Light") then
+				table.insert(ringLights, d)
 			end
 		end
 	end

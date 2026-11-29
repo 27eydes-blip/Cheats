@@ -471,14 +471,6 @@ local function floatingLantern(parent: Instance, pos: Vector3)
 	return lantern
 end
 
-local function lampPost(parent: Instance, basePos: Vector3, height: number)
-	cyl(parent, height, 0.6, CFrame.new(basePos + Vector3.new(0, height / 2, 0)), C.PineDark, Enum.Material.Metal, SOLID)
-	local lamp = part(parent, Vector3.new(1.4, 1.8, 1.4), CFrame.new(basePos + Vector3.new(0, height + 0.9, 0)), C.WarmLight, Enum.Material.Neon, DECOR)
-	part(parent, Vector3.new(1.9, 0.4, 1.9), CFrame.new(basePos + Vector3.new(0, height + 2, 0)), C.Snow, Enum.Material.Snow, DECOR)
-	addLight(lamp, C.WarmLight, 20, 1.6)
-	return lamp
-end
-
 -- Hanging icicles along an edge.
 local function icicles(parent: Instance, a: Vector3, b: Vector3, spacing: number)
 	local count = math.floor((b - a).Magnitude / spacing)
@@ -591,15 +583,32 @@ local function buildPlaza(map: Folder)
 	plaza.Reflectance = 0.15
 	plaza:SetAttribute("Radius", R)
 
-	-- Glowing ring that shows the controller's color (CaptureZone recolors it).
+	-- Glowing capture circle in the controller's color (CaptureZone recolors
+	-- every part and light in ZoneRing): a bright outer band, a soft inner
+	-- band, and orbs + banners on the pillars around the plaza.
 	local ring = model(map, "ZoneRing")
-	local lights = 40
-	for i = 1, lights do
-		local angle = (i / lights) * math.pi * 2
-		local pos = Vector3.new(math.cos(angle) * R, GROUND_Y + 0.12, math.sin(angle) * R)
+	local segments = MAP.PlazaRingSegments
+	for band, info in ipairs({ { R, 1.8, 0 }, { R - 3.2, 0.9, 0.45 } }) do
+		local r, width, transparency = info[1], info[2], info[3]
+		for i = 1, segments do
+			local angle = (i / segments) * math.pi * 2
+			local pos = Vector3.new(math.cos(angle) * r, GROUND_Y + 0.12, math.sin(angle) * r)
+			local tangent = Vector3.new(-math.sin(angle), 0, math.cos(angle))
+			local seg = part(ring, Vector3.new(width, 0.3, (2 * math.pi * r / segments) * (band == 1 and 0.82 or 0.6)), CFrame.lookAt(pos, pos + tangent), Config.NeutralStarColor, Enum.Material.Neon, DECOR)
+			seg.Name = "RingLight"
+			seg.Transparency = transparency
+		end
+	end
+
+	-- Raised snow-stone curb around the plaza (the "bigger ring").
+	local curb = model(map, "PlazaCurb")
+	local curbCount = 32
+	for i = 1, curbCount do
+		local angle = (i / curbCount) * math.pi * 2
+		local r = R + 4.2
+		local pos = Vector3.new(math.cos(angle) * r, GROUND_Y + 0.35, math.sin(angle) * r)
 		local tangent = Vector3.new(-math.sin(angle), 0, math.cos(angle))
-		local seg = part(ring, Vector3.new(1.2, 0.3, (2 * math.pi * R / lights) * 0.7), CFrame.lookAt(pos, pos + tangent), Config.NeutralStarColor, Enum.Material.Neon, DECOR)
-		seg.Name = "RingLight"
+		part(curb, Vector3.new(1.6, 0.7, (2 * math.pi * r / curbCount) + 0.1), CFrame.lookAt(pos, pos + tangent), Color3.fromRGB(226, 232, 245), Enum.Material.Marble, DECOR)
 	end
 
 	-- Candy-stripe border just outside the ring.
@@ -616,12 +625,30 @@ local function buildPlaza(map: Folder)
 		part(border, Vector3.new(2, 0.3, (2 * math.pi * (R + 1.8) / count) + 0.05), CFrame.lookAt(pos, pos + tangent), color, Enum.Material.SmoothPlastic, DECOR)
 	end
 
-	-- Lamp posts between the paths.
+	-- Pillars between the paths: candy-striped marble shafts, a glowing orb
+	-- and a hanging banner, both in the controller's color (in ZoneRing).
 	local plotCount = math.clamp(MAP.PlotCount, 4, 8)
-	local posts = model(map, "PlazaLamps")
+	local pillars = model(map, "PlazaPillars")
 	for i = 1, plotCount do
 		local angle = ((i - 0.5) / plotCount) * math.pi * 2
-		lampPost(posts, Vector3.new(math.cos(angle) * (R + 5), GROUND_Y, math.sin(angle) * (R + 5)), 11)
+		local dir = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local base = dir * (R + 7) + Vector3.new(0, GROUND_Y, 0)
+		local face = CFrame.lookAt(base, Vector3.new(0, GROUND_Y, 0))
+		part(pillars, Vector3.new(4, 1.2, 4), face * CFrame.new(0, 0.6, 0), Color3.fromRGB(226, 232, 245), Enum.Material.Marble, SOLID)
+		cyl(pillars, 12, 2, face * CFrame.new(0, 7.2, 0), C.White, Enum.Material.Marble, SOLID)
+		for _, y in ipairs({ 4, 7.2, 10.4 }) do
+			cyl(pillars, 0.9, 2.15, face * CFrame.new(0, y, 0), C.Red, Enum.Material.SmoothPlastic, DECOR)
+		end
+		part(pillars, Vector3.new(3, 0.8, 3), face * CFrame.new(0, 13.6, 0), C.Gold, Enum.Material.Metal, DECOR)
+		local orb = ball(ring, 2.2, face * CFrame.new(0, 15.2, 0), Config.NeutralStarColor, Enum.Material.Neon, DECOR)
+		orb.Name = "PillarOrb"
+		addLight(orb, Config.NeutralStarColor, 18, 1.4)
+		part(pillars, Vector3.new(3.8, 0.3, 0.3), face * CFrame.new(0, 12.6, -1.25), C.Gold, Enum.Material.Metal, DECOR)
+		local banner = part(ring, Vector3.new(3.2, 6, 0.15), face * CFrame.new(0, 9.4, -1.25), Config.NeutralStarColor, Enum.Material.Fabric, DECOR)
+		banner.Name = "Banner"
+		local tip = wedge(ring, Vector3.new(0.15, 1.2, 1.6), face * CFrame.new(0, 5.8, -1.25) * CFrame.Angles(0, math.pi / 2, math.pi), Config.NeutralStarColor, Enum.Material.Fabric, DECOR)
+		tip.Name = "BannerTip"
+		tag(part(pillars, Vector3.new(4.4, 0.6, 4.4), face * CFrame.new(0, 14.2, 0), C.Snow, Enum.Material.Snow, DECOR), "Detail")
 	end
 
 	-- Lobby spawn (players appear here when they join and between rounds).
@@ -714,14 +741,32 @@ local function buildWorkshop(plot: Model, L: (number, number, number) -> CFrame)
 	local w = model(plot, "Workshop")
 	part(w, Vector3.new(40, 14, 16), L(0, 7, 34), Color3.fromRGB(150, 46, 40), Enum.Material.WoodPlanks, SOLID)
 	part(w, Vector3.new(40.6, 1.2, 16.6), L(0, 0.6, 34), C.White, Enum.Material.SmoothPlastic, SOLID)
-	for _, x in ipairs({ -20, 20 }) do
-		part(w, Vector3.new(1, 14, 1), L(x, 7, 26), C.White, Enum.Material.SmoothPlastic, DECOR)
+	-- Candy-cane corner posts (red / white stripes).
+	for _, x in ipairs({ -20.3, 20.3 }) do
+		for i = 0, 3 do
+			cyl(w, 3.5, 1.3, L(x, 1.75 + i * 3.5, 25.9), i % 2 == 0 and C.Red or C.White, Enum.Material.SmoothPlastic, DECOR)
+		end
 	end
 
-	-- Snow-covered gable roof.
-	wedge(w, Vector3.new(42, 7, 9), L(0, 17.5, 29.5), C.Snow, Enum.Material.Snow, SOLID)
-	wedge(w, Vector3.new(42, 7, 9), L(0, 17.5, 38.5) * CFrame.Angles(0, math.pi, 0), C.Snow, Enum.Material.Snow, SOLID)
-	part(w, Vector3.new(42, 0.6, 0.6), L(0, 14, 25), C.DarkRed, Enum.Material.SmoothPlastic, DECOR)
+	-- Big snow-covered gable roof with a deep overhang (thick snow layer on top).
+	wedge(w, Vector3.new(42.6, 9, 10.5), L(0, 18.5, 28.75), C.DarkRed, Enum.Material.WoodPlanks, SOLID)
+	wedge(w, Vector3.new(42.6, 9, 10.5), L(0, 18.5, 39.25) * CFrame.Angles(0, math.pi, 0), C.DarkRed, Enum.Material.WoodPlanks, SOLID)
+	wedge(w, Vector3.new(43, 7.4, 8.6), L(0, 20.3, 29.9), C.Snow, Enum.Material.Snow, DECOR)
+	wedge(w, Vector3.new(43, 7.4, 8.6), L(0, 20.3, 38.1) * CFrame.Angles(0, math.pi, 0), C.Snow, Enum.Material.Snow, DECOR)
+	-- Candy trim along the front eave.
+	for i = 0, 10 do
+		part(w, Vector3.new(3.9, 0.8, 0.8), L(-19.5 + i * 3.9, 13.7, 23.3), i % 2 == 0 and C.Red or C.White, Enum.Material.SmoothPlastic, DECOR)
+	end
+	-- Snow piles around the house.
+	for _, spot in ipairs({ { -16, 24.4 }, { 16, 24.4 }, { -17, 44.6 }, { 17, 44.6 }, { -9, 24.6 }, { 9, 24.6 } }) do
+		local big = math.abs(spot[1]) > 12
+		tag(blob(w, big and Vector3.new(7, 3.2, 6) or Vector3.new(5, 1.8, 2.4), L(spot[1], 0.3, spot[2]), C.Snow, Enum.Material.Snow, DECOR), "Detail")
+	end
+	-- Warm porch lamps by the door.
+	for _, x in ipairs({ -4, 4 }) do
+		local lamp = part(w, Vector3.new(0.9, 1.3, 0.9), L(x, 9.6, 25.3), C.WarmLight, Enum.Material.Neon, DECOR)
+		lamp.Name = "PorchLamp"
+	end
 
 	-- Door, windows, wreath, stockings.
 	part(w, Vector3.new(6, 9, 0.4), L(0, 4.5, 25.8), C.DarkWood, Enum.Material.Wood, DECOR)
@@ -738,15 +783,15 @@ local function buildWorkshop(plot: Model, L: (number, number, number) -> CFrame)
 	stocking(w, L(5, 7, 25.6))
 
 	-- Icicles and lights on the eaves and ridge.
-	icicles(w, L(-21, 13.9, 25.1).Position, L(21, 13.9, 25.1).Position, 1.4)
-	icicles(w, L(-21, 13.9, 42.9).Position, L(21, 13.9, 42.9).Position, 1.8)
-	stringLights(w, L(-21, 14.3, 24.8).Position, L(21, 14.3, 24.8).Position, 3.5, 0.6)
-	stringLights(w, L(-21, 21.2, 34).Position, L(21, 21.2, 34).Position, 5, 0.3)
+	icicles(w, L(-21, 13.2, 23.4).Position, L(21, 13.2, 23.4).Position, 1.6)
+	icicles(w, L(-21, 13.2, 44.6).Position, L(21, 13.2, 44.6).Position, 2)
+	stringLights(w, L(-21, 14.6, 23.1).Position, L(21, 14.6, 23.1).Position, 3.5, 0.6)
+	stringLights(w, L(-21, 23.6, 34).Position, L(21, 23.6, 34).Position, 5, 0.3)
 
 	-- Chimney with glowing embers, smoke and a crackling fireplace sound.
-	part(w, Vector3.new(4, 11, 4), L(12, 19.5, 38), C.Brick, Enum.Material.Brick, SOLID)
-	part(w, Vector3.new(4.6, 0.8, 4.6), L(12, 25.2, 38), C.Snow, Enum.Material.Snow, DECOR)
-	local embers = part(w, Vector3.new(3, 0.3, 3), L(12, 25.7, 38), C.Orange, Enum.Material.Neon, DECOR)
+	part(w, Vector3.new(4, 13, 4), L(12, 20.5, 38), C.Brick, Enum.Material.Brick, SOLID)
+	part(w, Vector3.new(4.6, 0.8, 4.6), L(12, 27.2, 38), C.Snow, Enum.Material.Snow, DECOR)
+	local embers = part(w, Vector3.new(3, 0.3, 3), L(12, 27.7, 38), C.Orange, Enum.Material.Neon, DECOR)
 	addLight(embers, C.Orange, 12, 2)
 	smokeEmitter(embers, 4)
 	local fireplace = part(w, Vector3.new(1, 1, 1), L(12, 3, 34), C.Orange, Enum.Material.SmoothPlastic, DECOR)
@@ -786,23 +831,23 @@ local function buildWorkshop(plot: Model, L: (number, number, number) -> CFrame)
 	end
 	-- Level 4: a second chimney with extra smoke.
 	local g4 = levelGroup(4)
-	part(g4, Vector3.new(3.4, 9, 3.4), L(-12, 18.5, 38), C.Brick, Enum.Material.Brick, DECOR)
-	part(g4, Vector3.new(4, 0.8, 4), L(-12, 23.2, 38), C.Snow, Enum.Material.Snow, DECOR)
-	local embers2 = part(g4, Vector3.new(2.6, 0.3, 2.6), L(-12, 23.7, 38), C.Orange, Enum.Material.Neon, DECOR)
+	part(g4, Vector3.new(3.4, 11, 3.4), L(-12, 20.5, 38), C.Brick, Enum.Material.Brick, DECOR)
+	part(g4, Vector3.new(4, 0.8, 4), L(-12, 26.2, 38), C.Snow, Enum.Material.Snow, DECOR)
+	local embers2 = part(g4, Vector3.new(2.6, 0.3, 2.6), L(-12, 26.7, 38), C.Orange, Enum.Material.Neon, DECOR)
 	smokeEmitter(embers2, 4)
 	-- Level 5: bigger roof with a bell tower on the ridge.
 	local g5 = levelGroup(5)
-	part(g5, Vector3.new(6, 5, 6), L(0, 23, 34), C.DarkRed, Enum.Material.WoodPlanks, DECOR)
-	wedge(g5, Vector3.new(7.4, 3.2, 3.7), L(0, 27.1, 32.15), C.Snow, Enum.Material.Snow, DECOR)
-	wedge(g5, Vector3.new(7.4, 3.2, 3.7), L(0, 27.1, 35.85) * CFrame.Angles(0, math.pi, 0), C.Snow, Enum.Material.Snow, DECOR)
-	ball(g5, 1.6, L(0, 22.6, 30.9), C.Gold, Enum.Material.Metal, DECOR)
+	part(g5, Vector3.new(6, 5, 6), L(0, 25.5, 34), C.DarkRed, Enum.Material.WoodPlanks, DECOR)
+	wedge(g5, Vector3.new(7.4, 3.2, 3.7), L(0, 29.6, 32.15), C.Snow, Enum.Material.Snow, DECOR)
+	wedge(g5, Vector3.new(7.4, 3.2, 3.7), L(0, 29.6, 35.85) * CFrame.Angles(0, math.pi, 0), C.Snow, Enum.Material.Snow, DECOR)
+	ball(g5, 1.6, L(0, 25.1, 30.9), C.Gold, Enum.Material.Metal, DECOR)
 	-- Level 6: golden star on the bell tower + lights down the roof.
 	local g6 = levelGroup(6)
-	ball(g6, 1.8, L(0, 30.2, 34), C.Gold, Enum.Material.Neon, DECOR)
-	part(g6, Vector3.new(0.4, 3.4, 0.4), L(0, 30.2, 34) * CFrame.Angles(0, 0, math.rad(45)), C.Gold, Enum.Material.Neon, DECOR)
-	part(g6, Vector3.new(0.4, 3.4, 0.4), L(0, 30.2, 34) * CFrame.Angles(0, 0, math.rad(-45)), C.Gold, Enum.Material.Neon, DECOR)
-	for _, x in ipairs({ -21, 21 }) do
-		part(g6, Vector3.new(0.4, 0.4, 9.5), L(x, 17.6, 29.6) * CFrame.Angles(math.rad(37), 0, 0), C.Gold, Enum.Material.Neon, DECOR)
+	ball(g6, 1.8, L(0, 32.7, 34), C.Gold, Enum.Material.Neon, DECOR)
+	part(g6, Vector3.new(0.4, 3.4, 0.4), L(0, 32.7, 34) * CFrame.Angles(0, 0, math.rad(45)), C.Gold, Enum.Material.Neon, DECOR)
+	part(g6, Vector3.new(0.4, 3.4, 0.4), L(0, 32.7, 34) * CFrame.Angles(0, 0, math.rad(-45)), C.Gold, Enum.Material.Neon, DECOR)
+	for _, x in ipairs({ -21.5, 21.5 }) do
+		part(g6, Vector3.new(0.4, 0.4, 13.9), L(x, 18.5, 28.75) * CFrame.Angles(math.rad(40.6), 0, 0), C.Gold, Enum.Material.Neon, DECOR)
 	end
 	for _, g in ipairs({ g2, g3, g4, g5, g6 }) do
 		hideGroup(g)
@@ -1156,6 +1201,71 @@ local function plantGroves(parent: Instance)
 	return planted
 end
 
+-- Snow colour patches, ice patches and a lantern-lit footpath ring that
+-- links every plot path between the plaza and the gingerbread houses.
+local function buildGroundDetail(decor: Instance)
+	local ground = Instance.new("Folder")
+	ground.Name = "GroundDetail"
+	ground.Parent = decor
+	local shades = { Color3.fromRGB(232, 240, 255), Color3.fromRGB(222, 232, 250), Color3.fromRGB(246, 249, 255), Color3.fromRGB(228, 238, 246) }
+	local placed = 0
+	for _ = 1, 120 do
+		if placed >= MAP.SnowPatches then
+			break
+		end
+		local size = math.random(26, 60)
+		local pos = randomClearPoint(70, MAP.Radius - 30, size / 2)
+		if pos then
+			local patch = cyl(ground, 0.06, size, CFrame.new(pos + Vector3.new(0, 0.02, 0)), shades[math.random(1, #shades)], Enum.Material.Snow, DECOR)
+			patch.Name = "SnowPatch"
+			placed += 1
+		end
+	end
+	placed = 0
+	for _ = 1, 60 do
+		if placed >= MAP.IcePatches then
+			break
+		end
+		local size = math.random(8, 16)
+		local pos = randomClearPoint(80, MAP.Radius - 40, size / 2 + 2)
+		if pos then
+			local ice = cyl(ground, 0.12, size, CFrame.new(pos + Vector3.new(0, 0.04, 0)), C.Ice, Enum.Material.Glacier, DECOR)
+			ice.Name = "IcePatch"
+			ice.Reflectance = 0.3
+			ice.Transparency = 0.15
+			occupy(pos, size / 2)
+			placed += 1
+		end
+	end
+
+	-- Footpath ring with lanterns.
+	local path = Instance.new("Folder")
+	path.Name = "Footpath"
+	path.Parent = decor
+	local r = MAP.FootpathRadius
+	local pieces = 48
+	for i = 1, pieces do
+		local angle = (i / pieces) * math.pi * 2
+		local pos = Vector3.new(math.cos(angle) * r, GROUND_Y + 0.05, math.sin(angle) * r)
+		local tangent = Vector3.new(-math.sin(angle), 0, math.cos(angle))
+		part(path, Vector3.new(6, 0.12, (2 * math.pi * r / pieces) + 0.4), CFrame.lookAt(pos, pos + tangent), Color3.fromRGB(205, 196, 220), Enum.Material.Cobblestone, DECOR)
+	end
+	local lanterns = MAP.FootpathLanterns
+	for i = 1, lanterns do
+		local angle = ((i - 0.25) / lanterns) * math.pi * 2
+		local side = (i % 2 == 0) and 4.2 or -4.2
+		local base = Vector3.new(math.cos(angle) * (r + side), GROUND_Y, math.sin(angle) * (r + side))
+		cyl(path, 5, 0.35, CFrame.new(base + Vector3.new(0, 2.5, 0)), C.Black, Enum.Material.Metal, DECOR)
+		local lamp = part(path, Vector3.new(1, 1.3, 1), CFrame.new(base + Vector3.new(0, 5.4, 0)), C.WarmLight, Enum.Material.Neon, DECOR)
+		lamp.Name = "PathLantern"
+		part(path, Vector3.new(1.4, 0.3, 1.4), CFrame.new(base + Vector3.new(0, 6.2, 0)), C.Snow, Enum.Material.Snow, DECOR)
+		if i % MAP.FootpathLightEvery == 0 then
+			addLight(lamp, C.WarmLight, 16, 1.2)
+		end
+		occupy(base, 1.5)
+	end
+end
+
 local function buildDecor(map: Folder)
 	local decor = Instance.new("Folder")
 	decor.Name = "Decor"
@@ -1200,6 +1310,8 @@ local function buildDecor(map: Folder)
 			snowman(decor, CFrame.new(nearPlaza) * facing.Rotation, 1.1)
 		end
 	end
+
+	buildGroundDetail(decor)
 
 	-- Tree groves (seeded): between plots and around the outer ring.
 	local groves = Instance.new("Folder")

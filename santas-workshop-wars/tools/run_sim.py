@@ -59,6 +59,10 @@ if plots then
     for _, d in ipairs(plots:GetDescendants()) do if d:IsA("BasePart") then plotParts += 1 end end
 end
 print(string.format("[sim map] built in %.2fs (mock)", elapsed))
+local budget = Config_.Map.Budget
+assert(parts <= budget.MaxParts, string.format("map has %d parts (budget %d)", parts, budget.MaxParts))
+assert(lights <= budget.MaxPointLights, string.format("map has %d PointLights (budget %d)", lights, budget.MaxPointLights))
+assert(emitters <= budget.MaxParticleEmitters, string.format("map has %d ParticleEmitters (budget %d)", emitters, budget.MaxParticleEmitters))
 print(string.format("[sim map] parts=%d  (plots %d, rest %d)  pointLights=%d  particleEmitters=%d  billboards=%d  models=%d",
     parts, plotParts, parts - plotParts, lights, emitters, bills, models))
 print(string.format("[sim map] tags: TwinkleLight=%d Detail=%d FloatingLantern=%d Spinner=%d",

@@ -514,3 +514,25 @@ Every tree was rebuilt in a chunky, classic Roblox style by a new `TreeBuilder` 
 3. **Item swap + `popIn` on upgrade:** the new model rises from the snow each level. Check there's no flicker or player getting stuck when an upgrade rebuilds a solid model under someone.
 4. **Workshop panel on a small phone:** 20 rows plus the rebirth card must scroll, and the button text must fit (it uses TextScaled).
 5. **Buff numbers in real fights:** Aurora heal + Training Yard on a maxed plot vs a fresh player.
+
+## "Ultra good" pass
+
+### Part 1: world art
+- **Workshop houses:**
+  - A bigger roof: wood gable with a deep front/back overhang and a thick snow layer on top.
+  - Red-and-white candy-cane corner posts and candy trim along the front eave.
+  - Snow piles around the house, warm porch lamps by the door, and taller chimneys with smoke.
+  - The Workshop Level decor moved up to match the new roof.
+- **Ground:**
+  - 24 soft snow-colour patches and 10 reflective ice patches, placed only on clear ground.
+  - A cobblestone **footpath ring** (radius 96) linking every plot path, with 16 lanterns; every 2nd has a real light.
+- **Plaza** (radius 42 → **46**):
+  - The capture circle is now two glowing bands, a bright outer one and a soft inner one.
+  - A raised marble curb surrounds it.
+  - 8 candy-striped marble **pillars**, each with a glowing orb (real light) and a hanging banner.
+  - The bands, orbs, orb lights and banners all tween to the controller's colour (CaptureZone now recolours lights too).
+  - The old lamp posts were removed.
+- **Budgets** in `Config.Map.Budget` (max 9,000 parts, 215 PointLights, 40 emitters at round start), enforced by `run_sim.py map`.
+  - Now: **8,270 parts / 196 PointLights / 26 emitters** (was 7,659 / 184).
+  - Ground counts are in `Config.Map` (SnowPatches, IcePatches, FootpathLanterns, FootpathLightEvery).
+- The roof overhang is kept to the house's width so it never covers the tier-1 item slots (the layout check caught it).
