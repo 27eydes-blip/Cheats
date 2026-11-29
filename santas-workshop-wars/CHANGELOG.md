@@ -370,7 +370,7 @@ New `tools/run_sim.py` and `tools/mock/roblox_mock.luau` run the **real** MapBui
   - **Decision:** neutral **Snow Goons** (`Config.Neutral`) guard the Frozen Star Plaza on servers with fewer than 3 players. 3 spawn 5 s into the round, then 1 every 25 s up to 5.
   - They're weaker elves (60% HP and damage), never score, and block capture until you clear them.
   - Shown in the capture bar and overlay as "Snow Goons". The tutorial's last step now says to beat them.
-  - Simulated (`tools/run_sim.py solo`): 3 starter elves reach them and land the first hit **7.6 s after spawning**, and win.
+  - Simulated (`tools/run_sim.py solo`): 3 starter elves reach them and land the first hit **about 8–11 s after spawning** (it varies with random spawn spots), and win.
 - **First 90 seconds, timed:** join → ≤30 s intermission (5 s with debug) → tutorial arrow to the Conveyor (25) → collector pays the pre-filled 60 → recruit elf (30) → march → first fight about 25 s into the round. **That's about 60 s from joining.**
 - **Stuck, spinning, not walking:**
   - MoveTo is issued once per real destination change (no more per-tick re-targeting jitter).
@@ -380,3 +380,18 @@ New `tools/run_sim.py` and `tools/mock/roblox_mock.luau` run the **real** MapBui
   - The Humanoid can't enter Dead, FallingDown, Ragdoll, GettingUp etc.
   - Darts can't hit a recycled model.
 - **Phones:** the pop-up window now fits between the Roblox top bar and the bottom menu (its bottom used to sit under the menu buttons on short screens). It re-fits when the screen resizes. This adds to the stage-4 thumbstick-safe layout and safe insets.
+
+## Step 6: Final docs
+
+- `STUDIO_TEST_STEPS.md`: a numbered **15-minute Studio test plan**: setup, a solo first-play timeline (0:00 to 5:00), 3-player tests, phone emulation and the pass criteria.
+- `BUGS_FIXED.md`: all 49 bugs fixed so far, with how each was found and fixed.
+- README: new "Offline checks" and "Debug mode" sections.
+
+### Still risky (needs a real Studio session)
+1. **Humanoid movement and physics aren't simulated.** The mock moves units in straight lines. That units stand, walk, climb the 0.1-stud plaza edge and follow `MoveTo` on real Humanoids (non-colliding root + R15 HipHeight) is the biggest unverified assumption. If units float, sink or don't walk, set the root's `CanCollide = true` in `UnitFactory.newRig`.
+2. **Pathfinding** on the generated map hasn't run. Units fall back to a straight route if it fails (logged).
+3. **Rendering cost on phones** isn't measurable here. Expect about 7,300 parts and ~250 PointLights in Workspace (fewer on Low). Use the overlay and Auto quality.
+4. **TextChatCommand** registration for debug commands relies on the default `TextChatCommands` folder. The `Player.Chatted` fallback covers legacy chat.
+5. **Default emotes** (`Humanoid:PlayEmote`) may not play for every avatar.
+6. **Pooled units** keep their Humanoid alive with the Dead state disabled. If a Humanoid still dies (e.g. the engine destroys parts below `FallenPartsDestroyHeight`), the unit is cleaned up on the next AI tick.
+7. **DataStore session lock, receipts and teleports** can only be fully tested on a published place.

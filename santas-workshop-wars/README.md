@@ -376,3 +376,33 @@ Two trade-offs keep every unit useful:
 | Effects missing for some players | `Workspace.StreamingEnabled` must be **false**. |
 | Hats look odd on some avatars | Set `Config.RemoveAvatarHats = true` (default), or add your own Accessory meshes in `ServerStorage.Models.Cosmetics`. |
 | Want to edit Lighting yourself | Add a boolean attribute `CustomLighting = true` on `Lighting`. |
+
+---
+
+## Offline checks (no Studio needed)
+
+`tools/check.sh` runs six checks:
+
+| Check | Tool |
+|---|---|
+| Compile every script | `luau-compile` |
+| Roblox-aware type check | `luau-lsp analyze` + `globalTypes.d.luau` + Rojo sourcemap |
+| Lint | `selene` (std `roblox_sww.yml`) |
+| TestHarness | the `luau` runtime |
+| Run the real MapBuilder, report part / light counts | `tools/run_sim.py map` |
+| 150-unit AI benchmark | `tools/run_sim.py ai` |
+| Solo first-fight simulation | `tools/run_sim.py solo` |
+
+Install the tools with `rokit install` (rojo, selene, stylua, luau-lsp), plus `luau` / `luau-compile` from the luau-lang releases. Download `globalTypes.d.luau` from the luau-lsp repo.
+
+## Debug mode
+
+Set `Config.Debug.Enabled = true`. It's Studio-only by default, so it's safe if you forget to turn it off. You get:
+- a 5 s intermission;
+- +100k cash each round;
+- instant unit spawns;
+- an FPS / units / round / controller overlay.
+
+Chat commands (Studio, or you as the game owner): `/cash [n]`, `/spawn elf 10`, `/endround`, `/skipintermission`, `/overlay`, `/help`.
+
+See **STUDIO_TEST_STEPS.md** for the 15-minute test plan and **BUGS_FIXED.md** for everything fixed so far.

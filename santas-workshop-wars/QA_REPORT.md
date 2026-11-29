@@ -1,13 +1,15 @@
 # QA Report: Santa's Workshop Wars
 
-There is **no Luau compiler or Roblox Studio** in the environment where this was written. Instead, quality comes from these checks:
+**Update:** the real toolchain was installed later: luau-compile, luau-lsp with Roblox types, selene and the luau runtime. All of them pass, and MapBuilder and UnitAI have been executed against a Roblox mock (CHANGELOG "Make it actually work"). The original notes follow.
+
+There was **no Luau compiler or Roblox Studio** in the environment where this was first written. Instead, quality came from these checks:
 
 1. A block/bracket balance checker run on every file after every change (all 40 Luau files pass).
 2. A cross-module check that every `S.X:Method()` / `Client.X:Method()` call targets a function that exists.
 3. Five independent line-by-line audits by separate reviewers:
    - first pass: server, client;
    - QA pass: server core, server gameplay, client UI.
-4. `ServerScriptService/Tests/TestHarness`: 24 tests and about 140 assertions on the pure logic, run on Play in Studio.
+4. `ServerScriptService/Tests/TestHarness`: 24 tests and 259 checks on the pure logic, run on Play in Studio. **Update:** this suite now also runs outside Studio on the real luau runtime, and all checks pass. See `tools/check.sh`.
 5. Hand-traced execution of every main flow (below).
 
 ## Flows traced end to end
