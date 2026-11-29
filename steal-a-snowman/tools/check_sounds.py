@@ -36,7 +36,8 @@ if missing:
     for key, files in sorted(missing.items()):
         print(f"[sounds] MISSING slot '{key}' used in {', '.join(sorted(files))}")
     sys.exit(1)
-unused = sorted(slots - set(used))
+# Looped layers are started by name lists in Client/SoundController.
+unused = sorted(slots - set(used) - {"MusicDay", "MusicNight", "MusicChase", "Wind", "Blizzard"})
 if unused:
     print("[sounds] slots not referenced by a literal yet: " + ", ".join(unused))
 print("[sounds] OK: every sound used in the code has a named slot")

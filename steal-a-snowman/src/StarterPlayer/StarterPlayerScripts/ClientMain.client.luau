@@ -1,0 +1,52 @@
+--[[
+	ClientMain  (LocalScript)
+	Location: StarterPlayer > StarterPlayerScripts > ClientMain
+
+	Boots every client module in StarterPlayerScripts > Client.
+	Modules receive one shared table (`Client`) so they can call each other.
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared", 30)
+local Safe = require(Shared:WaitForChild("Safe", 30))
+
+local ClientFolder = script.Parent:WaitForChild("Client", 20)
+
+local ORDER = {
+	"GraphicsSettings", -- first: everyone reads the quality preset
+	"SoundController", -- Config.Sounds slots + music
+	"UIController", -- HUD, toasts, panel framework
+	"Panels", -- Base / Eggs / Revenge / Top / Store / Settings windows
+	"CalloutUI", -- big callouts + "YOUR SNOWMAN WAS STOLEN!" alert
+	"StealUI", -- grab bar, carry timer, Drop button
+	"CameraFX", -- screen shake, chase camera
+	"WorldClient", -- night sky, snow, twinkle lights, creature bob, arrows
+	"Tutorial", -- first-time hints
+	"DebugOverlay", -- FPS / parts / night (debug only)
+}
+
+local Client = {}
+for _, name in ipairs(ORDER) do
+	-- A missing or broken module becomes a do-nothing stand-in (logged).
+	Client[name] = Safe.Require(ClientFolder, name, name) or Safe.NullModule(name)
+end
+
+for _, name in ipairs(ORDER) do
+	local module = Client[name]
+	if module.Init then
+		local ok, err = pcall(module.Init, module, Client)
+		if not ok then
+			Safe.Log(name, "Client/" .. name .. ".luau", "Init failed: " .. tostring(err))
+		end
+	end
+end
+
+for _, name in ipairs(ORDER) do
+	local module = Client[name]
+	if module.Start then
+		local ok, err = pcall(module.Start, module)
+		if not ok then
+			Safe.Log(name, "Client/" .. name .. ".luau", "Start failed: " .. tostring(err))
+		end
+	end
+end
