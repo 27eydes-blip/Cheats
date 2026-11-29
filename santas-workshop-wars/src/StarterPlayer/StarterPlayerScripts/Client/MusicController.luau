@@ -113,6 +113,18 @@ function MusicController:Init(client)
 end
 
 function MusicController:Start()
+	-- Every Theme.Button plays these.
+	local Theme = require(Shared:WaitForChild("Theme"))
+	local lastHover = 0
+	Theme.OnClick = function()
+		self:Play("Click")
+	end
+	Theme.OnHover = function()
+		if os.clock() - lastHover > 0.08 then
+			lastHover = os.clock()
+			self:Play("Hover")
+		end
+	end
 	-- (Started one by one: a nil placeholder must not stop the others.)
 	if calm then
 		calm:Play()

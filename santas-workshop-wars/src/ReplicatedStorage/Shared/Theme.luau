@@ -11,6 +11,10 @@ local TweenService = game:GetService("TweenService")
 
 local Theme = {}
 
+-- Optional sound hooks, set by the client's MusicController.
+Theme.OnClick = nil :: (() -> ())?
+Theme.OnHover = nil :: (() -> ())?
+
 Theme.Colors = {
 	Red = Color3.fromRGB(200, 32, 52),
 	DarkRed = Color3.fromRGB(120, 14, 30),
@@ -188,6 +192,18 @@ function Theme.Button(parent: Instance, text: string, color: Color3?, onClick: (
 	end)
 	button.MouseLeave:Connect(function()
 		TweenService:Create(scale, tweenInfo, { Scale = 1 }):Play()
+	end)
+	-- Every Theme button plays the UI click (MusicController sets the hook).
+	button.Activated:Connect(function()
+		if Theme.OnClick then
+			Theme.OnClick()
+		end
+	end)
+	button.MouseEnter:Connect(function()
+		TweenService:Create(scale, tweenInfo, { Scale = 1.05 }):Play()
+		if Theme.OnHover then
+			Theme.OnHover()
+		end
 	end)
 	if onClick then
 		button.Activated:Connect(onClick)

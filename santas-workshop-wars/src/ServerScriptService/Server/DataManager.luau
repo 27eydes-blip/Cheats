@@ -50,6 +50,13 @@ local DEFAULT_DATA = {
 		Sfx = true,
 	},
 	Receipts = {}, -- recent developer product purchase ids (prevents double grants)
+	TutorialDone = false,
+	Rebirths = 0, -- permanent income multiplier (see Config.Rebirth)
+	Snowflakes = 0, -- event currency
+	GiftBank = 0, -- purchased Candy Cash, drip-fed into rounds (no pay-to-win)
+	Quests = { Day = 0, List = {} }, -- today's quests: { Id, Progress, Claimed }
+	FriendsRewarded = {}, -- [friendUserId as string] = true
+	BestRoundPoints = 0,
 }
 
 local store: DataStore? = nil
@@ -222,6 +229,10 @@ function DataManager:Sync(player: Player)
 	player:SetAttribute("XPNext", Config.XPForLevel(data.Level))
 	player:SetAttribute("Wins", data.Wins)
 	player:SetAttribute("Stocking", data.Stocking)
+	player:SetAttribute("TutorialDone", data.TutorialDone == true)
+	player:SetAttribute("Rebirths", data.Rebirths)
+	player:SetAttribute("Snowflakes", math.floor(data.Snowflakes))
+	player:SetAttribute("GiftBank", data.GiftBank)
 	self:SetStat(player, "Wins", data.Wins)
 end
 

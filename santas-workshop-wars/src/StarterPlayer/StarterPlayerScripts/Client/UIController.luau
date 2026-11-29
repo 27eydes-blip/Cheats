@@ -452,13 +452,14 @@ local function buildMenuButtons(root: Frame)
 	for i, info in ipairs(buttons) do
 		local panelName, icon, label, color = info[1], info[2], info[3], info[4]
 		local button = Theme.Button(bar, "", color, function()
-			Client.MusicController:Play("Click")
 			Client.ShopUI:Toggle(panelName)
 		end, {
 			Name = panelName .. "Button",
 			Size = UDim2.fromOffset(84, 84),
 			LayoutOrder = i,
 		})
+		refs.MenuButtons = refs.MenuButtons or {}
+		refs.MenuButtons[panelName] = button
 		Theme.Label(button, icon, {
 			Size = UDim2.new(1, 0, 0.62, 0),
 			Font = Theme.BodyFont,
@@ -676,6 +677,7 @@ function UIController:Init(client)
 	-- Menu buttons, toasts and banners sit ABOVE the pop-up windows
 	-- (DisplayOrder 10) so feedback stays visible and menus can switch directly.
 	local _, overlay = self:CreateScaledGui("SWW_Overlay", 20)
+	refs.Overlay = overlay
 	buildMenuButtons(overlay)
 	buildBanner(overlay)
 
@@ -752,6 +754,16 @@ function UIController:Start()
 	end)
 	Remotes.Event("ZoneUpdate").OnClientEvent:Connect(onZoneUpdate)
 	Remotes.Event("RoundEnded").OnClientEvent:Connect(onRoundEnded)
+end
+
+-- The bottom menu button for a panel (the tutorial makes it pulse).
+function UIController:GetMenuButton(panelName: string): TextButton?
+	return refs.MenuButtons and refs.MenuButtons[panelName]
+end
+
+-- The overlay root (above pop-up windows) for other modules' widgets.
+function UIController:GetOverlay(): Frame?
+	return refs.Overlay
 end
 
 -- Latest capture state (other modules may read it).

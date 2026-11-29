@@ -24,6 +24,15 @@ local EVENT_NAMES = {
 	"BuyCosmetic", -- (cosmeticId: string)  -> Robux prompt
 	"BuyCandyPack", -- ()                    -> Robux prompt
 	"SaveSettings", -- (settings: table)
+	"TutorialDone", -- ()
+	"Rebirth", -- ()
+	"ClaimQuest", -- (questIndex: number)
+	"BuyEventItem", -- (cosmeticId: string)  Snowflakes
+	"BuyPass", -- (passKey: string)          -> Robux prompt
+	"BuyCashPack", -- (packKey: string)      -> Robux prompt
+	"ReadyUp", -- ()                         "Play Again" button
+	"Emote", -- (emoteId: string)
+	"JoinFriend", -- (friendUserId: number, jobId: string)
 
 	-- server -> client
 	"Notify", -- (data: {Title, Text, Kind, Sound})
@@ -32,6 +41,8 @@ local EVENT_NAMES = {
 	"Effect", -- (kind: string, data: any) visual effects
 	"OpenPanel", -- (panelName: string)
 	"PlotAssigned", -- (plotIndex: number, spawnPosition: Vector3)
+	"RoundResults", -- (myResults: table) personal results screen
+	"Shake", -- (intensity: number, duration: number) camera shake
 }
 
 local FUNCTION_NAMES = {

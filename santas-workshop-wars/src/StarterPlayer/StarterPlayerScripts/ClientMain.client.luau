@@ -16,6 +16,7 @@ local ORDER = {
 	"SettingsUI", -- registers the Settings panel in ShopUI
 	"AtmosphereClient",
 	"EffectsClient",
+	"TutorialController", -- first-time player arrow + hints
 }
 
 local Client = {}

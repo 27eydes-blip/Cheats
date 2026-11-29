@@ -226,6 +226,12 @@ function UnitManager:Kill(unit, killer)
 		if data then
 			data.EnemiesDefeated += 1
 		end
+		if S.QuestManager then
+			S.QuestManager:Progress(killer.Owner, "DefeatEnemies", 1)
+		end
+		if S.EventManager then
+			S.EventManager:AddSnowflakes(killer.Owner, Config.Event.SnowflakesPerKill)
+		end
 	end
 	local model = unit.Model
 	task.delay(0.1, function()
@@ -339,6 +345,12 @@ local function onBuyUnit(player: Player, unitType: any, amount: any)
 		return
 	end
 
+	if S.QuestManager then
+		S.QuestManager:Progress(player, "RecruitUnits", bought)
+		if unitType == "Krampus" then
+			S.QuestManager:Progress(player, "RecruitKrampus", bought)
+		end
+	end
 	local label = stats.DisplayName
 	if bought > 1 then
 		label = bought .. "x " .. stats.DisplayName
@@ -364,7 +376,8 @@ local function spawnStep(now: number)
 				if UnitManager:SpawnUnit(player, unitType) then
 					alive += 1
 				end
-				nextSpawn[player] = now + Config.Units.SpawnInterval
+				-- Cheap units stream out faster, big ones need longer.
+				nextSpawn[player] = now + ((stats and stats.SpawnTime) or Config.Units.SpawnInterval)
 			end
 		end
 	end

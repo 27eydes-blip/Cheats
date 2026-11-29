@@ -64,7 +64,6 @@ local function build(content: ScrollingFrame, ui)
 	end
 	for _, name in ipairs(QUALITY_OPTIONS) do
 		qualityRefs[name] = Theme.Button(qualityButtons, name, Colors.NightLight, function()
-			Client.MusicController:Play("Click")
 			settings:SetQuality(name)
 			refreshQuality()
 		end, { Size = UDim2.fromOffset(110, 54) })
@@ -86,7 +85,6 @@ local function build(content: ScrollingFrame, ui)
 		end
 		button = Theme.Button(buttons, "", Colors.Green, function()
 			set(not get())
-			Client.MusicController:Play("Click")
 			refresh()
 		end, { Size = UDim2.fromOffset(180, 54) })
 		refresh()

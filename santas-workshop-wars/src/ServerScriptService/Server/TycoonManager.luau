@@ -21,6 +21,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Util = require(Shared:WaitForChild("Util"))
+local GameMath = require(Shared:WaitForChild("GameMath"))
 
 local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
 
@@ -49,7 +50,7 @@ end
 
 function TycoonManager:AddCash(player: Player, amount: number)
 	local state = states[player]
-	if not state or amount <= 0 then
+	if not state or type(amount) ~= "number" or amount ~= amount or amount <= 0 or amount == math.huge then
 		return
 	end
 	state.Cash += math.floor(amount)
@@ -59,10 +60,14 @@ end
 -- Returns true and removes the cash if the player can afford it.
 function TycoonManager:SpendCash(player: Player, amount: number): boolean
 	local state = states[player]
-	if not state or amount < 0 or state.Cash < amount then
+	if not state then
 		return false
 	end
-	state.Cash -= math.floor(amount)
+	local ok, newCash = GameMath.Spend(state.Cash, amount)
+	if not ok then
+		return false
+	end
+	state.Cash = newCash
 	syncCash(player, state)
 	return true
 end
@@ -84,18 +89,12 @@ function TycoonManager:GetUpgradeLevel(player: Player, upgradeId: string): numbe
 end
 
 function TycoonManager:GetUnitCap(player: Player): number
-	local capacity = Config.GetUpgrade("Capacity")
-	local level = self:GetUpgradeLevel(player, "Capacity")
-	return Config.Units.BaseCap + level * capacity.PerLevel
+	local cap = GameMath.UnitCap(self:GetUpgradeLevel(player, "Capacity"))
+	return math.min(cap, Config.Units.PerPlayerHardCap)
 end
 
 local function requirementsMet(state, item): boolean
-	for _, requirement in ipairs(item.Requires or {}) do
-		if not state.Owned[requirement] then
-			return false
-		end
-	end
-	return true
+	return GameMath.RequirementsMet(state.Owned, item)
 end
 
 --------------------------------------------------------------------------
@@ -225,6 +224,9 @@ function TycoonManager:TryBuyItem(player: Player, itemId: string): boolean
 	self:RefreshButtons(plot)
 	S.Effect("Confetti", { Position = position, Color = plot.Color })
 	S.Notify(player, "Ho Ho Ho!", item.Name .. " built! 🎁", "success", "PurchaseDing")
+	if S.QuestManager then
+		S.QuestManager:Progress(player, "BuildMachines", 1)
+	end
 	return true
 end
 
@@ -256,7 +258,7 @@ local function onBuyUpgrade(player: Player, upgradeId: any)
 		S.Notify(player, "Maxed out!", upgrade.Name .. " is already max level. ⭐", "info")
 		return
 	end
-	local cost = Config.UpgradeCost(upgrade, level)
+	local cost = GameMath.UpgradeCost(upgrade, level)
 	if not TycoonManager:SpendCash(player, cost) then
 		S.Notify(player, "Not enough Candy Cash!", "You need 🍬 " .. Util.FormatNumber(cost) .. ".", "error", "Error")
 		return
@@ -273,6 +275,9 @@ local function onBuyUpgrade(player: Player, upgradeId: any)
 		S.Effect("Confetti", { Position = pos + Vector3.new(0, 4, 0), Color = plot.Color })
 	end
 	S.Notify(player, "Ho Ho Ho!", upgrade.Name .. " is now level " .. (level + 1) .. "! ✨", "success", "PurchaseDing")
+	if S.QuestManager then
+		S.QuestManager:Progress(player, "BuyUpgrades", 1)
+	end
 end
 
 --------------------------------------------------------------------------
@@ -312,6 +317,9 @@ function TycoonManager:StartRoundFor(player: Player)
 
 	local stocking = S.DataManager:TakeStocking(player)
 	state.Cash = Config.Tycoon.StartingCash + stocking
+	-- Instant cash: the collector starts pre-filled so the first step pays out.
+	state.Stored = Config.Tycoon.CollectorStartAmount
+	updateCollectorGui(plot, state.Stored)
 	syncAll(player, state)
 	self:RefreshButtons(plot)
 
@@ -358,6 +366,10 @@ local function collect(player: Player, plot, collector: BasePart)
 	state.LastCollect = now
 	state.Stored -= amount
 	TycoonManager:AddCash(player, amount)
+	player:SetAttribute("CollectCount", (player:GetAttribute("CollectCount") or 0) + 1)
+	if S.QuestManager then
+		S.QuestManager:Progress(player, "CollectCash", amount)
+	end
 	updateCollectorGui(plot, state.Stored)
 	-- Toast at most every 3 seconds so standing on the pad isn't spammy.
 	if now - (state.LastToast or 0) > 3 then
@@ -408,24 +420,18 @@ local function productionStep(dt: number)
 	if not S.RoundManager:IsPlaying() then
 		return
 	end
-	local speed = Config.GetUpgrade("Speed")
-	local value = Config.GetUpgrade("Value")
 	for player, state in pairs(states) do
 		local plot = S.PlotManager:GetPlot(player)
 		if plot then
-			local interval = Config.Tycoon.TickSeconds * math.max(0.35, 1 - (state.Upgrades.Speed or 0) * speed.PerLevel)
-			state.Accumulator += dt
+			local interval = GameMath.TickInterval(state.Upgrades.Speed or 0)
+			local data = S.DataManager:Get(player)
+			local rebirths = (data and data.Rebirths) or 0
+			local doubleCash = player:GetAttribute("Pass_DoubleCash") == true
+			state.Accumulator = math.min(state.Accumulator + dt, interval * 4) -- no huge catch-up after a lag spike
 			local produced = false
 			while state.Accumulator >= interval do
 				state.Accumulator -= interval
-				local income = Config.Tycoon.BaseIncome
-				for _, item in ipairs(Config.Tycoon.Items) do
-					if state.Owned[item.Id] then
-						income += item.Income
-					end
-				end
-				income *= 1 + (state.Upgrades.Value or 0) * value.PerLevel
-				state.Stored += income
+				state.Stored += GameMath.IncomePerTick(state.Owned, state.Upgrades.Value or 0, rebirths, doubleCash)
 				produced = true
 			end
 			if produced then

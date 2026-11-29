@@ -199,20 +199,31 @@ local function buildBarracks(frame: ScrollingFrame)
 			TextWrapped = true,
 			TextColor3 = Colors.Ice,
 		})
-		bodyLabel(card, "Army slots: " .. tostring(stats.Slots or 1), {
+		-- Counter info: who this unit beats and who beats it.
+		local strong, weak = Config.GetCounterInfo(id)
+		local function icons(list)
+			local out = {}
+			for _, unitId in ipairs(list) do
+				local other = Config.Units.Types[unitId]
+				table.insert(out, (other and other.Icon) or unitId)
+			end
+			if #out == 0 then
+				return "–"
+			end
+			return table.concat(out, "")
+		end
+		bodyLabel(card, "Slots " .. tostring(stats.Slots or 1) .. "  💪 " .. icons(strong) .. "  😰 " .. icons(weak), {
 			Size = UDim2.new(1, -12, 0, 18),
 			Position = UDim2.fromOffset(6, 172),
 			TextColor3 = Colors.Ice,
 		})
 		local buyOne = Theme.Button(card, "🍬 " .. Util.FormatNumber(stats.Cost), Colors.Green, function()
-			Client.MusicController:Play("Click")
 			Remotes.Event("BuyUnit"):FireServer(id, 1)
 		end, {
 			Size = UDim2.new(0.58, -9, 0, 50),
 			Position = UDim2.new(0, 8, 1, -60),
 		})
 		local buyFive = Theme.Button(card, "x5", Colors.Red, function()
-			Client.MusicController:Play("Click")
 			Remotes.Event("BuyUnit"):FireServer(id, 5)
 		end, {
 			Size = UDim2.new(0.42, -9, 0, 50),
@@ -328,7 +339,6 @@ local function buildUpgrades(frame: ScrollingFrame)
 			TextColor3 = Colors.Gold,
 		})
 		local button = Theme.Button(row, "", Colors.Green, function()
-			Client.MusicController:Play("Click")
 			Remotes.Event("BuyUpgrade"):FireServer(upgrade.Id)
 		end, {
 			Size = UDim2.fromOffset(190, 64),
@@ -471,7 +481,6 @@ local function buildShop(frame: ScrollingFrame, ui)
 						action = nil
 					end
 					Theme.Button(card, text, color, function()
-						Client.MusicController:Play("Click")
 						if action then
 							action()
 						end
@@ -639,7 +648,6 @@ function ShopUI:Init(client)
 	titleLabel = bar:FindFirstChildOfClass("TextLabel") :: TextLabel
 
 	Theme.Button(window, "✖", Colors.Red, function()
-		Client.MusicController:Play("Click")
 		self:Close()
 	end, {
 		Name = "Close",

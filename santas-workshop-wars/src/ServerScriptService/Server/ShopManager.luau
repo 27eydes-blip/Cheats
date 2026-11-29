@@ -20,6 +20,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Util = require(Shared:WaitForChild("Util"))
 
+local GameMath = require(Shared:WaitForChild("GameMath"))
 local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))
 
 local ShopManager = {}
@@ -81,20 +82,14 @@ end
 -- Daily gift
 --------------------------------------------------------------------------
 local function dailyInfo(data)
-	local now = os.time()
-	local cooldown = Config.Daily.CooldownHours * 3600
-	local since = now - data.LastDaily
-	local ready = since >= cooldown
-	local streak = data.DailyStreak
-	if since > Config.Daily.StreakResetHours * 3600 then
-		streak = 0
-	end
-	local nextStreak = math.min(streak + 1, Config.Daily.MaxStreak)
+	local ready, secondsLeft, streak, nextDay = GameMath.DailyState(data.LastDaily, data.DailyStreak, os.time())
+	local reward = GameMath.DailyReward(nextDay)
 	return {
 		Ready = ready,
-		SecondsLeft = math.max(0, cooldown - since),
+		SecondsLeft = secondsLeft,
 		Streak = streak,
-		NextReward = Config.Daily.BaseReward + (nextStreak - 1) * Config.Daily.StreakBonus,
+		NextDay = nextDay,
+		NextReward = reward.Cash,
 	}
 end
 
@@ -111,7 +106,7 @@ local function onClaimDaily(player: Player)
 		S.Notify(player, "Patience, little elf!", "Your next gift is ready in " .. Util.FormatLongTime(info.SecondsLeft) .. ". ⏰", "error", "Error")
 		return
 	end
-	data.DailyStreak = math.min(info.Streak + 1, Config.Daily.MaxStreak)
+	data.DailyStreak = info.Streak + 1
 	data.LastDaily = os.time()
 	local reward = info.NextReward
 
@@ -180,7 +175,7 @@ local function grantGamePass(player: Player, gamePassId: number)
 		return
 	end
 	for _, cosmetic in ipairs(Config.Cosmetics) do
-		if cosmetic.Unlock.Type == "Robux" and cosmetic.Unlock.GamePassId == gamePassId and gamePassId ~= 0 then
+		if cosmetic.Unlock.Type == "Robux" and (Config.Monetization.GamePasses[cosmetic.Unlock.GamePassKey or ""] or 0) == gamePassId and gamePassId ~= 0 then
 			if not data.Owned[cosmetic.Id] then
 				data.Owned[cosmetic.Id] = true
 				S.Notify(player, "Ho Ho Ho!", cosmetic.Icon .. " " .. cosmetic.Name .. " is yours! Thank you! 🎁", "success", "Victory")
@@ -197,7 +192,7 @@ local function onBuyCosmetic(player: Player, cosmeticId: any)
 	if not cosmetic or cosmetic.Unlock.Type ~= "Robux" then
 		return
 	end
-	local passId = cosmetic.Unlock.GamePassId or 0
+	local passId = Config.Monetization.GamePasses[cosmetic.Unlock.GamePassKey or ""] or 0
 	if passId == 0 then
 		-- Placeholder: create a Game Pass and paste its ID into Config.Cosmetics.
 		S.Notify(player, "Coming soon!", cosmetic.Name .. " isn't on sale yet. 🎁", "info")
@@ -210,7 +205,7 @@ local function onBuyCandyPack(player: Player)
 	if not limiter:Allow(player) then
 		return
 	end
-	local productId = Config.Robux.CandyPackProductId
+	local productId = Config.Monetization.CashPacks[1].ProductId
 	if productId == 0 then
 		S.Notify(player, "Coming soon!", "Candy packs aren't on sale yet. 🍬", "info")
 		return
@@ -231,13 +226,13 @@ local function processReceipt(receipt)
 	if table.find(data.Receipts, receipt.PurchaseId) then
 		return Enum.ProductPurchaseDecision.PurchaseGranted -- already granted
 	end
-	if receipt.ProductId ~= Config.Robux.CandyPackProductId then
+	if receipt.ProductId ~= Config.Monetization.CashPacks[1].ProductId then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 
 	-- Record the receipt and SAVE first; only grant once that save worked,
 	-- so a failed save can never lead to a double grant later.
-	local amount = Config.Robux.CandyPackAmount
+	local amount = Config.Monetization.CashPacks[1].Amount
 	table.insert(data.Receipts, receipt.PurchaseId)
 	while #data.Receipts > 50 do
 		table.remove(data.Receipts, 1)
@@ -318,9 +313,9 @@ local function getShopData(player: Player)
 		Daily = dailyInfo(data),
 		Settings = data.Settings,
 		CandyPack = {
-			Enabled = Config.Robux.CandyPackProductId ~= 0,
-			Amount = Config.Robux.CandyPackAmount,
-			Price = Config.Robux.CandyPackPrice,
+			Enabled = Config.Monetization.CashPacks[1].ProductId ~= 0,
+			Amount = Config.Monetization.CashPacks[1].Amount,
+			Price = Config.Monetization.CashPacks[1].Price,
 		},
 	}
 end
@@ -338,6 +333,17 @@ function ShopManager:Start()
 	Remotes.Event("BuyCosmetic").OnServerEvent:Connect(onBuyCosmetic)
 	Remotes.Event("BuyCandyPack").OnServerEvent:Connect(onBuyCandyPack)
 	Remotes.Event("SaveSettings").OnServerEvent:Connect(onSaveSettings)
+	Remotes.Event("TutorialDone").OnServerEvent:Connect(function(player)
+		if not limiter:Allow(player) then
+			return
+		end
+		local data = S.DataManager:Get(player)
+		if data and not data.TutorialDone then
+			data.TutorialDone = true
+			S.DataManager:Sync(player)
+			S.DataManager:AddXP(player, 50)
+		end
+	end)
 	Remotes.Function("GetShopData").OnServerInvoke = getShopData
 
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
@@ -360,7 +366,7 @@ function ShopManager:Start()
 			if cosmetic.Unlock.Type ~= "Robux" and isUnlocked(data, cosmetic) then
 				announced[player][cosmetic.Id] = true -- don't re-announce old unlocks
 			end
-			local passId = cosmetic.Unlock.GamePassId
+			local passId = Config.Monetization.GamePasses[cosmetic.Unlock.GamePassKey or ""]
 			if cosmetic.Unlock.Type == "Robux" and passId and passId ~= 0 and not data.Owned[cosmetic.Id] then
 				local ok, owns = pcall(function()
 					return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)

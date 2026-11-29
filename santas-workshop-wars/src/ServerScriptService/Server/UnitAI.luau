@@ -22,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Util = require(Shared:WaitForChild("Util"))
+local GameMath = require(Shared:WaitForChild("GameMath"))
 
 local UnitAI = {}
 
@@ -112,9 +113,10 @@ function UnitAI.Attack(manager, unit, target, now: number)
 	local stats = unit.Stats
 	unit.NextAttack = now + stats.AttackCooldown * Util.RandomRange(0.9, 1.1)
 
-	local damage = stats.Damage
-	if stats.ChargeMultiplier and unit.Charged then
-		damage *= stats.ChargeMultiplier
+	-- Counters + charge come from GameMath so the tests check the same numbers.
+	local charged = stats.ChargeMultiplier ~= nil and unit.Charged
+	local damage = GameMath.Damage(unit.Type, target.Type, charged)
+	if charged then
 		unit.Charged = false
 		manager:QueueEffect("Charge", target.Pos)
 	end
@@ -125,23 +127,25 @@ function UnitAI.Attack(manager, unit, target, now: number)
 		local travel = (to - from).Magnitude / stats.ProjectileSpeed
 		manager:QueueEffect("Dart", from, to, travel)
 		task.delay(travel, function()
-			if target.Alive then
+			if target.Alive and target.Root.Parent then
 				manager:Damage(target, damage, unit)
-				manager:QueueEffect("Hit", target.Root.Position, unit.Color)
+				manager:QueueEffect("Hit", target.Root.Position, unit.Color, math.floor(damage))
 			end
 		end)
 		return
 	end
 
 	manager:Damage(target, damage, unit)
-	manager:QueueEffect("Hit", target.Pos, unit.Color)
+	manager:QueueEffect("Hit", target.Pos, unit.Color, math.floor(damage))
 
 	if stats.SplashRadius then
-		local splash = damage * (stats.SplashMultiplier or 0.5)
+		local multiplier = stats.SplashMultiplier or 0.5
 		for _, other in ipairs(manager.Units) do
 			if other ~= target and other.Alive and other.OwnerId ~= unit.OwnerId and other.Pos then
 				if (other.Pos - target.Pos).Magnitude <= stats.SplashRadius then
+					local splash = GameMath.Damage(unit.Type, other.Type, false) * multiplier
 					manager:Damage(other, splash, unit)
+					manager:QueueEffect("Hit", other.Pos, unit.Color, math.floor(splash))
 				end
 			end
 		end
