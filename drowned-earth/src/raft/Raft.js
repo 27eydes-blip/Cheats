@@ -36,7 +36,7 @@ export class Raft {
     if (this.body) this.ctx.collision.removeBody(this.body);
     const rng = rngFor(this.id);
     const b = new Builder(new THREE.Vector3(), { shadows: this.ctx.settings.q.shadows });
-    const out = { spots: [], obstacles: [], stalls: [], plants: [], smoke: [], fires: [], sounds: [], lanterns: [], ladders: [], cloths: [], beds: [], bars: [], workbench: null, lookoutTop: null };
+    const out = { spots: [], obstacles: [], glows: [], stalls: [], plants: [], smoke: [], fires: [], sounds: [], lanterns: [], ladders: [], cloths: [], beds: [], bars: [], workbench: null, lookoutTop: null };
     const rects = [];
     let mass = 0;
     for (const p of this.def.pieces) {
@@ -74,17 +74,28 @@ export class Raft {
     this.mesh = b.build('raft ' + this.id);
     this.mesh.position.set(0, 0, 0);
     this.root.add(this.mesh);
-    // lantern glow sprites (lights are pooled by the community)
-    this.lanterns = out.lanterns.map((l) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(l.small ? 0.06 : 0.1, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffb060 }));
-      m.position.set(l.x, l.y, l.z);
-      const halo = new THREE.Sprite(this.ctx.fx.glowMaterial);
-      halo.scale.setScalar(l.small ? 0.45 : 1.4);
-      halo.position.copy(m.position);
-      halo.layers.set(LAYER_FX);
-      this.root.add(m, halo);
-      return { local: new THREE.Vector3(l.x, l.y, l.z), mesh: m, halo };
-    });
+    // lanterns: ONE instanced mesh for the bulbs and ONE point cloud for the halos per raft (they used to be a mesh and
+    // a sprite each — two draw calls a lantern). The entries keep .mesh/.halo so the community's light loop still works.
+    // Small warm points (candles, signal lamps, furnace mouths) from out.glows share a second, finer point cloud.
+    this.lanterns = [];
+    if (out.lanterns.length) {
+      const bulbM = new THREE.MeshBasicMaterial({ color: 0xffb060 });
+      const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 6, 4), bulbM, out.lanterns.length);
+      const m4 = new THREE.Matrix4(), pos = [];
+      out.lanterns.forEach((l, i) => { m4.makeScale(l.small ? 0.6 : 1, l.small ? 0.6 : 1, l.small ? 0.6 : 1).setPosition(l.x, l.y, l.z); bulbs.setMatrixAt(i, m4); pos.push(l.x, l.y, l.z); });
+      const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const haloM = new THREE.PointsMaterial({ map: this.ctx.fx.glowMaterial.map, color: 0xffc080, size: 1.2, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+      const halo = new THREE.Points(hg, haloM); halo.layers.set(LAYER_FX); halo.frustumCulled = false;
+      this.root.add(bulbs, halo);
+      this.lanterns = out.lanterns.map((l) => ({ local: new THREE.Vector3(l.x, l.y, l.z), mesh: bulbs, halo }));
+    }
+    if (out.glows.length) {
+      const pos = [], col = [];
+      for (const g0 of out.glows) { pos.push(g0.x, g0.y, g0.z); const c = new THREE.Color(g0.color ?? 0xffa040); col.push(c.r, c.g, c.b); }
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      this.glowM = new THREE.PointsMaterial({ map: this.ctx.fx.glowMaterial.map, vertexColors: true, size: out.glowSize || 0.4, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.4 });
+      this.glows = new THREE.Points(gg, this.glowM); this.glows.layers.set(LAYER_FX); this.glows.frustumCulled = false; this.root.add(this.glows);
+    }
     this.info = out;
     const boxes = b.colliders.map(([minX, minY, minZ, maxX, maxY, maxZ, tag]) => ({ minX, minY, minZ, maxX, maxY, maxZ, tag }));
     this.body = this.ctx.collision.addBody(this.root, boxes, 'wood');

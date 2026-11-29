@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+const _far = new THREE.Vector3();
 import { Creature } from './Creature.js';
 import { BODIES } from './species.js';
 import { makeBody } from './bodies.js';
@@ -90,7 +91,7 @@ export class Creatures {
     if (ctx.audio) ctx.audio.listenerNear = 0;
     this.flares = this.flares.filter((f) => (f.t -= dt) > 0);
     // Laptop: only the nearest few creatures are drawn (they still think and hunt when not drawn)
-    const capN = ctx.settings.quality === 'laptop' ? 6 : 0;
+    const capN = ctx.settings.quality === 'laptop' ? 3 : 0;   // each model is ~10 draw calls
     for (const c of this.list) {
       const near = Math.hypot(c.home.x - pp.x, c.home.z - pp.z) < ACTIVATE;
       if (near !== c.active) { c.active = near; c.body.group.visible = near; if (!near) { c.state = 'idle'; c.threat = 0; c.pos.copy(c.home); } }
@@ -110,6 +111,14 @@ export class Creatures {
       for (let i = capN; i < drawn.length; i++) drawn[i].body.group.visible = false;
       // and, like people on Laptop, none drawn beyond 35 m (a flock across the harbour was ~80k triangles in a bar view)
       for (const c of drawn) if (c.pos.distanceToSquared(pp) > 35 * 35) c.body.group.visible = false;
+    }
+    // anything else hung under the creatures group (encounter set pieces, packs, the Choir's figures) is only drawn
+    // within 150 m (120 on the light presets): a 66-mesh group was being drawn from 400 m away in a view of Portage
+    this.farT = (this.farT || 0) - dt;
+    if (this.farT <= 0) {
+      this.farT = 0.5;
+      const managed = this.managedSet ||= new Set(this.list.map((c) => c.body?.group).filter(Boolean)), lim = (ctx.settings.isLight ? 120 : 150) ** 2;
+      for (const o of this.group.children) { if (managed.has(o) || o === this.dbg) continue; const near = o.getWorldPosition(_far).distanceToSquared(pp) < lim; if (o.userData.farHidden && near) { o.visible = true; o.userData.farHidden = false; } else if (!near && o.visible) { o.visible = false; o.userData.farHidden = true; } }
     }
     this.updateStruggle(dt);
     this.updateEncounters(dt);

@@ -37,6 +37,15 @@ export function buildRaftCommunity(ctx, def) {
     br.ends = [a, b];
     return br;
   });
+  // every bridge's hand-ropes in ONE line object for the whole town (was one per bridge, a draw call each)
+  let ropes = null;
+  if (bridges.length > 1) {
+    const total = bridges.reduce((s, b) => s + b.ropePos.length, 0), buf = new Float32Array(total);
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(buf, 3));
+    ropes = new THREE.LineSegments(rg, bridges[0].rope.material); ropes.frustumCulled = false; ctx.scene.add(ropes);
+    for (const b of bridges) b.rope.visible = false;
+    ropes.userData.sync = () => { let o = 0; for (const b of bridges) { if (b.group.visible) buf.set(b.ropePos, o); else buf.fill(0, o, o + b.ropePos.length); o += b.ropePos.length; } rg.attributes.position.needsUpdate = true; };
+  }
   const interactables = [];
   const local = (raft, x, y, z) => (v) => v.set(x, y, z).applyMatrix4(raft.root.matrixWorld);
   for (const r of rafts.values()) {
@@ -163,6 +172,7 @@ export function buildRaftCommunity(ctx, def) {
     t += dt;
     for (const r of rafts.values()) { if (r.loose) loose.update(dt); else r.update(dt, t, cdef.drift); }
     for (const b of bridges) { const cut = loose && b.ends.includes('sleep1') && rafts.get('sleep1').loose; b.group.visible = !cut; b.body.disabled = cut; if (!cut) b.update(dt); }
+    ropes?.userData.sync();
     const night = ctx.time.out.night;
     const pp = ctx.player.position;
     for (const npc of npcs) {
@@ -171,12 +181,13 @@ export function buildRaftCommunity(ctx, def) {
       npc.update(dt, near ? playerLocal : null, near);
     }
     ctx.crowd?.separate(npcs, dt);
-    for (const { l } of lanterns) {
-      const k = 0.25 + night * 1.5;
-      l.mesh.material.color.setRGB(1 * k, 0.65 * k, 0.32 * k);
-      l.halo.material.opacity = night * 0.9;
-      l.halo.visible = night > 0.05;
+    // lanterns (shared per raft), in the town's own lamp colour; small glows (candles etc.) breathe with the night
+    const lc = cdef.lamp || [1, 0.65, 0.32], k = 0.25 + night * 1.5;
+    for (const r of rafts.values()) {
+      const L = r.lanterns[0]; if (L) { L.mesh.material.color.setRGB(lc[0] * k, lc[1] * k, lc[2] * k); L.halo.material.color.setRGB(lc[0], lc[1] * 0.95, lc[2] * 0.9); L.halo.material.opacity = night * 0.9; L.halo.visible = night > 0.05; }
+      if (r.glowM) r.glowM.opacity = 0.25 + night * 0.75 * (0.9 + Math.sin(t * 1.7 + r.anchor.x) * 0.1);
     }
+    ctx.towns?.tick(def.id, ctx.state.communities[def.id], dt, night, t);
     for (const d of docks) { d.halo.material.opacity = 0.35 + night * 0.65; d.lamp.material.color.copy(d.color).multiplyScalar(0.6 + night * 1.2); }
     lightTimer -= dt;
     if (lightTimer <= 0) {
@@ -230,10 +241,12 @@ function setupFestival(ctx, cdef, main, group, interactables) {
   boats.frustumCulled = false;
   boats.layers.set(LAYER_FX);
   group.add(boats);
-  const halos = [];
-  for (let i = 0; i <= n; i++) {
-    const h = new THREE.Sprite(ctx.fx.glowMaterial); h.scale.setScalar(1.5); h.layers.set(LAYER_FX); h.visible = false; group.add(h); halos.push(h);
-  }
+  // their glows: ONE point cloud (was a sprite per lantern — a draw call each, ~23 at the festival's height)
+  const haloPos = new Float32Array((n + 1) * 3).fill(-9999);
+  const haloGeo = new THREE.BufferGeometry(); haloGeo.setAttribute('position', new THREE.BufferAttribute(haloPos, 3));
+  const haloPts = new THREE.Points(haloGeo, new THREE.PointsMaterial({ map: ctx.fx.glowMaterial.map, color: 0xffc080, size: 1.5, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  haloPts.frustumCulled = false; haloPts.layers.set(LAYER_FX); group.add(haloPts);
+  const halos = Array.from({ length: n + 1 }, () => ({ visible: false, position: new THREE.Vector3() }));
   const state = Array.from({ length: n + 1 }, (_, i) => ({ born: null, a: -Math.PI * 0.5 + ((i / n) - 0.5) * Math.PI * 1.4 + Math.random() * 0.3, sp: 0.07 + Math.random() * 0.12, pos: new THREE.Vector3() }));
   let released = 0, mine = false;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
@@ -278,6 +291,7 @@ function setupFestival(ctx, cdef, main, group, interactables) {
         halos[i].position.copy(st.pos).setY(st.pos.y + 0.75);
         
       });
+      halos.forEach((h, i) => { if (h.visible) haloPos.set([h.position.x, h.position.y, h.position.z], i * 3); else haloPos[i * 3 + 1] = -9999; }); haloGeo.attributes.position.needsUpdate = true;
       boats.instanceMatrix.needsUpdate = true;
       paper.color.setRGB(1, 0.55, 0.24).multiplyScalar(0.22 + ctx.time.out.night * 0.5); // warm, not blown out to white
     },

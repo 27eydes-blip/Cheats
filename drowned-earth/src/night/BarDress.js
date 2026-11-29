@@ -79,7 +79,7 @@ function menuTexture(bar, drinks) {
 
 export function dressBar(ctx, raft, anchors, bars) {
   geos();
-  const out = { anchors, emitters: [], signs: [], bulbs: [], hazes: [], lights: [], world: (a) => _v.set(a.x, a.y + 1.5, a.z).applyMatrix4(raft.root.matrixWorld).clone() };
+  const out = { anchors, groups: [], raft, emitters: [], signs: [], bulbs: [], hazes: [], lights: [], world: (a) => _v.set(a.x, a.y + 1.5, a.z).applyMatrix4(raft.root.matrixWorld).clone() };
   const glassM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.82, depthWrite: false });
   const mugM = new THREE.MeshStandardMaterial({ color: 0x8a7a66, roughness: 0.5, metalness: 0.3 });
   for (const a of anchors) {
@@ -181,7 +181,7 @@ export function dressBar(ctx, raft, anchors, bars) {
     // ---- a warm fill light inside (the pooled lantern lights do the rest)
     const fill = new THREE.PointLight(a.style === 'smoke' ? 0x9fffe6 : a.style === 'forge' ? 0xff7a30 : 0xffb070, 0, 10, 1.6); fill.position.set(a.x, a.y + 2.2, a.z + 0.4); g.add(fill); out.lights.push({ l: fill, bar, base: a.style === 'forge' ? 6 : 4 });
     styleDressing(ctx, g, a, out);
-    raft.root.add(g);
+    raft.root.add(g); out.groups.push(g);
     // ---- the band and the crowd, as positional sound
     const posFn = (v) => v.set(a.stage.x, a.y + 1.2, a.stage.z).applyMatrix4(raft.root.matrixWorld);
     const nl = ctx.nightlife;
@@ -199,8 +199,13 @@ export function dressBar(ctx, raft, anchors, bars) {
 }
 
 export function tickBars(ctx, nl, dt) {
-  const night = ctx.time.out.night, t = ctx.state.playTime || 0;
+  const night = ctx.time.out.night, t = ctx.state.playTime || 0, pp = ctx.player.position;
   for (const d of nl.dressed.values()) {
+    // a bar's dressing (bottles, glassware, string lights, signs) is only drawn within 70 m (90 on the better presets):
+    // the Fermentary's was ~70 draw calls in a view of Portage, 320 m away
+    const far = d.raft && d.raft.root.position.distanceToSquared(pp) > (ctx.settings.isLight ? 70 * 70 : 90 * 90);
+    for (const g of d.groups || []) if (g.visible === far) g.visible = !far;
+    if (far) continue;
     for (const s of d.signs) {
       const open = nl.isOpen(s.bar);
       // neon: off by day; at night a hum and the odd flicker of a tired tube

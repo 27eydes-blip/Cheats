@@ -115,7 +115,9 @@ function gullrat(mgr, c) {
   const base = BASIC.gullrat(mgr, c), q = quality(mgr);
   const lib = mgr.ctx.creatureModels;
   const n = c.spec.count || 16;
-  const nRats = Math.min(9, Math.ceil(n * 0.6)), nGulls = Math.min(5, n - Math.ceil(n * 0.6));
+  // each member is a skinned model of several meshes (a draw call each): Laptop draws a smaller colony (4 + 2)
+  const lap = mgr.ctx.settings.quality === 'laptop';
+  const nRats = Math.min(lap ? 4 : 9, Math.ceil(n * 0.6)), nGulls = Math.min(lap ? 2 : 5, n - Math.ceil(n * 0.6));
   const group = new THREE.Group();
   const members = [];
   for (let i = 0; i < nRats + nGulls; i++) {
