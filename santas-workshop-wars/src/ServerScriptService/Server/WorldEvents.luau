@@ -54,6 +54,10 @@ local function rewardGift(player: Player, gift: BasePart, amount: number)
 	if S.QuestManager then
 		S.QuestManager:Progress(player, "CatchGifts", 1)
 	end
+	local data = S.DataManager:Get(player)
+	if data then
+		data.GiftsCaught = (data.GiftsCaught or 0) + 1
+	end
 	if S.EventManager then
 		S.EventManager:AddSnowflakes(player, Config.Event.SnowflakesPerGift)
 	end

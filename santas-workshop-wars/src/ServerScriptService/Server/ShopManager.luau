@@ -45,6 +45,8 @@ local function isUnlocked(data, cosmetic, player: Player?): boolean
 		return data.Wins >= unlock.Value
 	elseif unlock.Type == "VIP" then
 		return player ~= nil and player:GetAttribute("VIP") == true
+	elseif unlock.Type == "Achievement" then
+		return data.Achievements ~= nil and data.Achievements[unlock.Value] ~= nil
 	end
 	return false -- Robux / Event / Special: only via data.Owned
 end
@@ -63,6 +65,9 @@ local function unlockText(cosmetic): string
 		return "VIP only"
 	elseif unlock.Type == "Special" then
 		return unlock.Text or "Special"
+	elseif unlock.Type == "Achievement" then
+		local achievement = Config.GetAchievement(unlock.Value)
+		return "🏅 " .. ((achievement and achievement.Name) or tostring(unlock.Value))
 	end
 	return ""
 end
@@ -76,7 +81,7 @@ function ShopManager:CheckNewUnlocks(player: Player)
 	announced[player] = announced[player] or {}
 	for _, cosmetic in ipairs(Config.Cosmetics) do
 		local kind = cosmetic.Unlock.Type
-		if (kind == "Level" or kind == "Wins") and isUnlocked(data, cosmetic, player) and not announced[player][cosmetic.Id] then
+		if (kind == "Level" or kind == "Wins" or kind == "Achievement") and isUnlocked(data, cosmetic, player) and not announced[player][cosmetic.Id] then
 			announced[player][cosmetic.Id] = true
 			if not data.Owned[cosmetic.Id] then
 				data.Owned[cosmetic.Id] = true
@@ -188,6 +193,9 @@ local function onEquip(player: Player, slot: any, cosmeticId: any)
 		data.Equipped[slot] = cosmeticId
 	end
 	S.CharacterDecor:Apply(player)
+	if slot == "PlotTheme" and S.PlotManager then
+		S.PlotManager:ApplyTheme(player)
+	end
 	S.Notify(player, "Looking festive!", "Outfit updated. 🎄", "success", "Click")
 end
 
@@ -255,6 +263,21 @@ local function getShopData(player: Player)
 		EnemiesDefeated = data.EnemiesDefeated,
 		Stocking = data.Stocking,
 		Cosmetics = cosmetics,
+		Achievements = (function()
+			local list = {}
+			for _, achievement in ipairs(Config.Achievements) do
+				table.insert(list, {
+					Id = achievement.Id,
+					Name = achievement.Name,
+					Icon = achievement.Icon,
+					Text = achievement.Text,
+					Goal = achievement.Goal,
+					Value = math.min(GameMath.AchievementValue(data, achievement), achievement.Goal),
+					Earned = data.Achievements ~= nil and data.Achievements[achievement.Id] ~= nil,
+				})
+			end
+			return list
+		end)(),
 		Equipped = data.Equipped,
 		Daily = dailyInfo(data),
 		Snowflakes = math.floor(data.Snowflakes or 0),

@@ -184,18 +184,23 @@ end
 --------------------------------------------------------------------------
 local Builders = {}
 
-Builders.NaughtyElf = function(model, root, F, team)
+Builders.NaughtyElf = function(model, root, F, team, skin)
+	-- "Candy" skin (Candy Stripe Elves cosmetic): red and white candy suit.
+	local green, red = C.ElfGreen, C.ElfRed
+	if skin == "Candy" then
+		green, red = Color3.fromRGB(250, 250, 250), Color3.fromRGB(230, 40, 80)
+	end
 	for _, x in ipairs({ -0.35, 0.35 }) do
-		add(model, root, Vector3.new(0.5, 1.2, 0.5), at(x, F + 0.6, 0), C.ElfGreen)
-		add(model, root, Vector3.new(0.55, 0.35, 0.95), at(x, F + 0.17, -0.18), C.ElfRed)
+		add(model, root, Vector3.new(0.5, 1.2, 0.5), at(x, F + 0.6, 0), green)
+		add(model, root, Vector3.new(0.55, 0.35, 0.95), at(x, F + 0.17, -0.18), red)
 		ball(model, root, 0.25, at(x, F + 0.38, -0.65), C.Gold, Enum.Material.Metal) -- jingle bell toe
 	end
-	add(model, root, Vector3.new(1.4, 1.4, 0.9), at(0, F + 1.9, 0), C.ElfRed, Enum.Material.Fabric)
+	add(model, root, Vector3.new(1.4, 1.4, 0.9), at(0, F + 1.9, 0), red, Enum.Material.Fabric)
 	local belt = add(model, root, Vector3.new(1.45, 0.3, 0.95), at(0, F + 1.4, 0), team)
 	belt.Name = "TeamColor"
 	add(model, root, Vector3.new(0.35, 0.3, 0.1), at(0, F + 1.4, -0.5), C.Gold, Enum.Material.Metal)
 	for _, x in ipairs({ -0.9, 0.9 }) do
-		add(model, root, Vector3.new(0.4, 1.1, 0.4), at(x, F + 1.9, 0) * CFrame.Angles(0, 0, x * 0.25), C.ElfGreen, Enum.Material.Fabric)
+		add(model, root, Vector3.new(0.4, 1.1, 0.4), at(x, F + 1.9, 0) * CFrame.Angles(0, 0, x * 0.25), green, Enum.Material.Fabric)
 	end
 	ball(model, root, 1.15, at(0, F + 3.1, 0), C.Skin)
 	-- pointy ears
@@ -205,22 +210,28 @@ Builders.NaughtyElf = function(model, root, F, team)
 	ball(model, root, 0.2, at(-0.22, F + 3.2, -0.5), Color3.fromRGB(255, 60, 60), Enum.Material.Neon)
 	ball(model, root, 0.2, at(0.22, F + 3.2, -0.5), Color3.fromRGB(255, 60, 60), Enum.Material.Neon)
 	-- floppy hat
-	vcyl(model, root, 0.3, 1.2, at(0, F + 3.65, 0), C.ElfGreen, Enum.Material.Fabric)
-	vcyl(model, root, 0.35, 0.85, at(0.05, F + 3.95, 0.05), C.ElfGreen, Enum.Material.Fabric)
-	vcyl(model, root, 0.35, 0.55, at(0.15, F + 4.25, 0.12), C.ElfGreen, Enum.Material.Fabric)
+	vcyl(model, root, 0.3, 1.2, at(0, F + 3.65, 0), green, Enum.Material.Fabric)
+	vcyl(model, root, 0.35, 0.85, at(0.05, F + 3.95, 0.05), green, Enum.Material.Fabric)
+	vcyl(model, root, 0.35, 0.55, at(0.15, F + 4.25, 0.12), green, Enum.Material.Fabric)
 	ball(model, root, 0.35, at(0.3, F + 4.5, 0.2), C.Gold, Enum.Material.Metal)
 	local scarf = vcyl(model, root, 0.25, 1.0, at(0, F + 2.65, 0), team, Enum.Material.Fabric)
 	scarf.Name = "TeamColor"
 	model:SetAttribute("Height", 4.8)
 end
 
-Builders.SnowmanBrute = function(model, root, F, team)
-	ball(model, root, 3.3, at(0, F + 1.6, 0), C.Snow, Enum.Material.Snow)
-	ball(model, root, 2.7, at(0, F + 3.9, 0), C.Snow, Enum.Material.Snow)
-	ball(model, root, 2.0, at(0, F + 5.8, 0), C.Snow, Enum.Material.Snow)
+Builders.SnowmanBrute = function(model, root, F, team, skin)
+	-- "Frostbound" skin (earned by beating a Frost Giant): glacier-blue body, glowing eyes.
+	local snow, snowMaterial, coal, coalMaterial = C.Snow, Enum.Material.Snow, C.Coal, Enum.Material.SmoothPlastic
+	if skin == "Frostbound" then
+		snow, snowMaterial = Color3.fromRGB(170, 220, 255), Enum.Material.Glacier
+		coal, coalMaterial = Color3.fromRGB(90, 230, 255), Enum.Material.Neon
+	end
+	ball(model, root, 3.3, at(0, F + 1.6, 0), snow, snowMaterial)
+	ball(model, root, 2.7, at(0, F + 3.9, 0), snow, snowMaterial)
+	ball(model, root, 2.0, at(0, F + 5.8, 0), snow, snowMaterial)
 	-- coal eyes + angry brows
-	ball(model, root, 0.32, at(-0.4, F + 6.0, -0.88), C.Coal)
-	ball(model, root, 0.32, at(0.4, F + 6.0, -0.88), C.Coal)
+	ball(model, root, 0.32, at(-0.4, F + 6.0, -0.88), coal, coalMaterial)
+	ball(model, root, 0.32, at(0.4, F + 6.0, -0.88), coal, coalMaterial)
 	add(model, root, Vector3.new(0.5, 0.12, 0.12), at(-0.4, F + 6.3, -0.85) * CFrame.Angles(0, 0, -0.4), C.Coal)
 	add(model, root, Vector3.new(0.5, 0.12, 0.12), at(0.4, F + 6.3, -0.85) * CFrame.Angles(0, 0, 0.4), C.Coal)
 	fcyl(model, root, 1.0, 0.32, at(0, F + 5.75, -1.35), C.Carrot) -- carrot nose
@@ -230,7 +241,7 @@ Builders.SnowmanBrute = function(model, root, F, team)
 	-- stick arms with huge snowball fists
 	for _, side in ipairs({ -1, 1 }) do
 		add(model, root, Vector3.new(2.4, 0.3, 0.3), at(side * 2.2, F + 4.2, -0.3) * CFrame.Angles(0, 0, side * -0.35), C.Stick, Enum.Material.Wood)
-		ball(model, root, 1.1, at(side * 3.3, F + 3.8, -0.5), C.Snow, Enum.Material.Snow)
+		ball(model, root, 1.1, at(side * 3.3, F + 3.8, -0.5), snow, snowMaterial)
 	end
 	-- top hat with a team-colored band
 	vcyl(model, root, 0.2, 1.9, at(0, F + 6.75, 0), C.Black)
@@ -463,13 +474,17 @@ end
 
 -- ICE WITCH (28 parts): pale blue skin, flowing white and icy-blue robe,
 -- crystal crown, long white hair and a snowflake staff with a glowing tip.
-Builders.IceWitch = function(model, root, F, team)
+Builders.IceWitch = function(model, root, F, team, skin)
 	local skinTone = Color3.fromRGB(175, 212, 245)
 	local ice = Color3.fromRGB(110, 195, 255)
 	local robeWhite = Color3.fromRGB(245, 250, 255)
 	local robeBlue = Color3.fromRGB(70, 140, 225)
 	local robeDeep = Color3.fromRGB(40, 90, 185)
 	local glow = Color3.fromRGB(140, 230, 255)
+	if skin == "Aurora" then -- Aurora Ice Witch (Robux skin): northern-lights purple and green
+		robeBlue, robeDeep = Color3.fromRGB(110, 70, 200), Color3.fromRGB(50, 30, 120)
+		glow, ice = Color3.fromRGB(110, 255, 180), Color3.fromRGB(150, 255, 210)
+	end
 
 	-- Flowing robe: flared blue hem, white skirt, team sash, blue bodice, fur collar.
 	add(model, root, Vector3.new(2.6, 0.9, 2.2), at(0, F + 0.45, 0), robeDeep, Enum.Material.Fabric)

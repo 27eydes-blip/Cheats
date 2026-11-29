@@ -184,11 +184,56 @@ function PlotManager:AssignPlot(player: Player)
 
 			Remotes.Event("PlotAssigned"):FireClient(player, plot.Index, plot.PlayerSpawnCFrame.Position)
 			S.TycoonManager:OnPlotAssigned(player, plot)
+			self:ApplyTheme(player)
 			return plot
 		end
 	end
 	S.Notify(player, "Workshop Full!", "All workshops are taken. You can watch this round! 🎄", "info")
 	return nil
+end
+
+-- PLOT THEMES (cosmetic, Config.PlotThemes): recolour the house walls, the
+-- wooden roof, the red candy trim and the plot floor. Original colours are
+-- kept in attributes so a theme can be removed again.
+local THEMED = { Walls = "Walls", RoofWood = "Roof", CandyTrim = "Trim", Base = "Floor" }
+
+function PlotManager:PaintTheme(plot, themeId: string?)
+	local theme = themeId and Config.PlotThemes[themeId]
+	for _, d in ipairs(plot.Model:GetDescendants()) do
+		local key = d:IsA("BasePart") and THEMED[d.Name]
+		if key then
+			if d:GetAttribute("BaseColor") == nil then
+				d:SetAttribute("BaseColor", d.Color)
+				d:SetAttribute("BaseMaterial", d.Material.Name)
+			end
+			if theme then
+				d.Color = theme[key]
+				if key == "Walls" then
+					d.Material = theme.Material
+				end
+			else
+				d.Color = d:GetAttribute("BaseColor")
+				local material = (Enum.Material :: any)[d:GetAttribute("BaseMaterial")]
+				if material then
+					d.Material = material
+				end
+			end
+		end
+	end
+end
+
+-- Applies the player's equipped plot theme (or the default look).
+function PlotManager:ApplyTheme(player: Player)
+	local plot = byPlayer[player]
+	local data = S.DataManager:Get(player)
+	if not plot then
+		return
+	end
+	local themeId = data and data.Equipped and data.Equipped.PlotTheme
+	if themeId == "None" then
+		themeId = nil
+	end
+	self:PaintTheme(plot, themeId)
 end
 
 function PlotManager:ReleasePlot(player: Player)
@@ -212,6 +257,7 @@ function PlotManager:ReleasePlot(player: Player)
 		end
 	end
 	S.TycoonManager:ResetPlot(plot)
+	self:PaintTheme(plot, nil)
 
 	-- Give the free plot to anyone who was waiting without one.
 	for _, other in ipairs(Players:GetPlayers()) do

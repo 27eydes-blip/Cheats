@@ -759,6 +759,72 @@ local function runAll()
 		check(GameMath.TimeToKill("NaughtyElf", "NaughtyElf", 1) > 0 and hp / (GameMath.DPS("NaughtyElf", "SnowmanBrute") * 8) < giant.Lifetime, "8 elves can beat a 2-player giant in time")
 	end)
 
+	-- PROGRESSION + FLEX ------------------------------------------------------
+	test("Progression: 25 achievements", function()
+		eq(#Config.Achievements, 25, "25 achievements")
+		local ids = {}
+		local stats = {
+			TutorialDoneNumber = true, Wins = true, RoundsPlayed = true, UnitsDeployed = true, EnemiesDefeated = true,
+			TotalPoints = true, BestRoundPoints = true, BestStreak = true, GiantsSlain = true, Rebirths = true,
+			BestWorkshopLevel = true, Level = true, DailyStreak = true, GiftsCaught = true, MVPs = true,
+		}
+		for _, a in ipairs(Config.Achievements) do
+			check(not ids[a.Id], a.Id .. " is unique")
+			ids[a.Id] = true
+			check(stats[a.Stat] ~= nil, a.Id .. " tracks a saved stat (" .. tostring(a.Stat) .. ")")
+			check(a.Goal > 0 and a.Name ~= nil and a.Icon ~= nil and a.Text ~= nil, a.Id .. " is complete")
+			check(a.XP >= 0 and a.Snowflakes >= 0, a.Id .. " rewards are positive")
+			check(a.BadgeId ~= nil, a.Id .. " has a BadgeId slot")
+		end
+		-- Earning rules.
+		local data = { Wins = 10, RoundsPlayed = 3, TutorialDone = true, Achievements = {} }
+		local earned = GameMath.NewAchievements(data)
+		check(table.find(earned, "Win1") and table.find(earned, "Wins10") and table.find(earned, "Tutorial"), "met achievements are found")
+		check(not table.find(earned, "Rounds10") and not table.find(earned, "Wins50"), "unmet ones are not")
+		data.Achievements.Win1 = 1
+		check(not table.find(GameMath.NewAchievements(data), "Win1"), "never earned twice")
+		eq(GameMath.AchievementCount(data), 1, "count")
+		eq(#GameMath.NewAchievements({}), 0, "an empty save earns nothing")
+	end)
+
+	test("Progression: round awards (MVP, most kills, most plaza time)", function()
+		local awards = GameMath.RoundAwards({
+			[1] = { Points = 50, Kills = 3, PlazaSeconds = 40 },
+			[2] = { Points = 50, Kills = 9, PlazaSeconds = 10 },
+			[3] = { Points = 10, Kills = 2, PlazaSeconds = 90 },
+		})
+		eq(awards.MVP.UserId, 2, "MVP tie on points goes to more kills")
+		eq(awards.MostKills.UserId, 2, "most kills")
+		eq(awards.MostPlazaTime.UserId, 3, "most plaza time")
+		local none = GameMath.RoundAwards({ [1] = { Points = 0, Kills = 0, PlazaSeconds = 0 } })
+		check(none.MVP == nil and none.MostKills == nil and none.MostPlazaTime == nil, "no awards for zero")
+		eq(GameMath.RoundAwards({ [5] = { Points = 0, Kills = 1, PlazaSeconds = 0 } }).MVP.UserId, 5, "kills alone can make an MVP")
+	end)
+
+	test("Flex: cosmetics layer", function()
+		local bySlot, robux = {}, 0
+		for _, cosmetic in ipairs(Config.Cosmetics) do
+			bySlot[cosmetic.Slot] = (bySlot[cosmetic.Slot] or 0) + 1
+			if cosmetic.Unlock.Type == "Robux" then
+				robux += 1
+			elseif cosmetic.Unlock.Type == "Achievement" then
+				check(Config.GetAchievement(cosmetic.Unlock.Value) ~= nil, cosmetic.Id .. " unlocks from a real achievement")
+			end
+			if cosmetic.Slot == "UnitSkin" then
+				check(Config.Units.Types[cosmetic.UnitType or ""] ~= nil and cosmetic.Skin ~= nil, cosmetic.Id .. " skins a real unit")
+			elseif cosmetic.Slot == "PlotTheme" then
+				local theme = Config.PlotThemes[cosmetic.Id]
+				check(theme ~= nil and theme.Walls and theme.Roof and theme.Trim and theme.Floor, cosmetic.Id .. " has a full theme")
+			elseif cosmetic.Slot == "ZoneFX" then
+				check(Config.ZoneEffects[cosmetic.Id] ~= nil, cosmetic.Id .. " has an effect")
+			end
+		end
+		check((bySlot.UnitSkin or 0) >= 3, "several unit skins")
+		eq(bySlot.PlotTheme, 3, "3 plot themes (Candy, Gingerbread, Frost)")
+		check((bySlot.ZoneFX or 0) >= 3, "capture-zone effects")
+		check(robux >= 3 and robux <= 8, "a few Robux options, most unlocked by play")
+	end)
+
 	-- PROGRESSION -----------------------------------------------------------
 	test("XP: levels", function()
 		local level, xp, gained = GameMath.AddXP(1, 0, Config.XPForLevel(1))

@@ -13,7 +13,9 @@
 	  * At most 3 callouts wait in the queue; older ones are dropped so the
 	    screen never lags behind the fight. Low graphics: no tilt, less confetti.
 
-	Also shows a pulsing "FINAL MINUTE x2" badge under the timer.
+	Also shows a pulsing "FINAL MINUTE x2" badge under the timer, capture
+	effect cosmetics (data.FX -> EffectsClient:ZoneBurst) and achievement
+	toasts that slide in on the right ("🏅 Achievement unlocked!").
 ]]
 
 local Players = game:GetService("Players")
@@ -75,6 +77,9 @@ local function showNext()
 
 	Client.MusicController:Play(type(data.Sound) == "string" and data.Sound or "Callout")
 	local mine = data.OwnerId == player.UserId
+	if type(data.FX) == "string" and typeof(data.Position) == "Vector3" then
+		Client.EffectsClient:ZoneBurst(data.Position, data.FX)
+	end
 	if mine then
 		Client.EffectsClient:LocalConfetti()
 		Client.CameraFX:Shake(0.35, 0.3)
@@ -110,6 +115,60 @@ function CalloutUI:Show(data)
 	if not showing then
 		showNext()
 	end
+end
+
+--------------------------------------------------------------------------
+-- Achievement toasts (slide in from the right, stack, slide out)
+--------------------------------------------------------------------------
+local toastColumn: Frame
+
+local function showAchievement(data)
+	if type(data) ~= "table" then
+		return
+	end
+	local card = Theme.Panel(toastColumn, { Size = UDim2.fromOffset(340, 84) })
+	local cardStroke = card:FindFirstChildOfClass("UIStroke")
+	if cardStroke then
+		cardStroke.Color = Color3.fromRGB(255, 205, 80)
+		cardStroke.Thickness = 3
+	end
+	Theme.Label(card, tostring(data.Icon or "🏅"), { Position = UDim2.fromOffset(8, 10), Size = UDim2.fromOffset(62, 62) })
+	Theme.Label(card, "🏅 Achievement unlocked!", {
+		Position = UDim2.fromOffset(76, 6),
+		Size = UDim2.new(1, -84, 0, 22),
+		Font = Theme.BodyFont,
+		TextColor3 = Color3.fromRGB(255, 205, 80),
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	Theme.Label(card, tostring(data.Name or ""), {
+		Position = UDim2.fromOffset(76, 28),
+		Size = UDim2.new(1, -84, 0, 28),
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	local reward = {}
+	if (tonumber(data.XP) or 0) > 0 then
+		table.insert(reward, "+" .. data.XP .. " XP")
+	end
+	if (tonumber(data.Snowflakes) or 0) > 0 then
+		table.insert(reward, "+" .. data.Snowflakes .. " ❄")
+	end
+	Theme.Label(card, string.format("%s  •  %d/%d", table.concat(reward, "  "), tonumber(data.Count) or 0, tonumber(data.Total) or 25), {
+		Position = UDim2.fromOffset(76, 56),
+		Size = UDim2.new(1, -84, 0, 20),
+		Font = Theme.BodyFont,
+		TextColor3 = Color3.fromRGB(180, 225, 255),
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	local slide = Theme.Make("UIScale", { Scale = 0.2, Parent = card })
+	TweenService:Create(slide, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	Client.MusicController:Play("QuestComplete")
+	Client.EffectsClient:LocalConfetti()
+	task.delay(4.5, function()
+		TweenService:Create(slide, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0 }):Play()
+		task.delay(0.32, function()
+			card:Destroy()
+		end)
+	end)
 end
 
 local function updateFinalBadge()
@@ -163,6 +222,17 @@ function CalloutUI:Start()
 	Remotes.Event("Callout").OnClientEvent:Connect(function(data)
 		self:Show(data)
 	end)
+
+	toastColumn = Theme.Make("Frame", {
+		Name = "AchievementToasts",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -16, 0, 120),
+		Size = UDim2.fromOffset(340, 400),
+		BackgroundTransparency = 1,
+		Parent = root,
+	})
+	Theme.Make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = toastColumn })
+	Remotes.Event("Achievement").OnClientEvent:Connect(showAchievement)
 	local gameState = Remotes.GameState()
 	gameState:GetAttributeChangedSignal("FinalMinute"):Connect(updateFinalBadge)
 	gameState:GetAttributeChangedSignal("State"):Connect(updateFinalBadge)

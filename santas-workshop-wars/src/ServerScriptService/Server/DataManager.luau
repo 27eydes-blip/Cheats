@@ -62,6 +62,10 @@ local DEFAULT_DATA = {
 	BestRoundPoints = 0,
 	BestStreak = 0, -- biggest multi-kill streak
 	GiantsSlain = 0, -- Frost Giants beaten (top damage)
+	MVPs = 0, -- rounds as MVP
+	BestWorkshopLevel = 1,
+	GiftsCaught = 0,
+	Achievements = {}, -- [achievementId] = os.time() earned
 }
 
 local store: DataStore? = nil

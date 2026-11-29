@@ -286,7 +286,12 @@ end
 local function syncDerived(player: Player, state)
 	local levels = state.Levels
 	player:SetAttribute("UnitCap", GameMath.UnitCap(levels))
-	player:SetAttribute("WorkshopLevel", GameMath.WorkshopLevel(levels))
+	local workshopLevel = GameMath.WorkshopLevel(levels)
+	player:SetAttribute("WorkshopLevel", workshopLevel)
+	local saved = S.DataManager:Get(player)
+	if saved then
+		saved.BestWorkshopLevel = math.max(saved.BestWorkshopLevel or 1, workshopLevel)
+	end
 	player:SetAttribute("TotalItemLevels", GameMath.TotalLevels(levels))
 	local data = S.DataManager:Get(player)
 	local rebirths = (data and data.Rebirths) or 0

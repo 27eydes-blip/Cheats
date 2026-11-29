@@ -578,3 +578,19 @@ Every tree was rebuilt in a chunky, classic Roblox style by a new `TreeBuilder` 
   - It waits until the menu / flyover is done.
 - **Loading screen:** rotating tips above the snow, a percentage in the status line, and a minimum of 4 s so it can be read.
 - **Test:** every tutorial purchase (Conveyor, Toy Maker, Present Wrapper, first elf, Conveyor Lv2) is affordable within the first minute. Tips fit on one line.
+
+### Part 4: progression and flex
+- **25 achievements** (`Config.Achievements`, new `AchievementManager`):
+  - Each watches one saved stat: Wins, RoundsPlayed, UnitsDeployed, EnemiesDefeated, TotalPoints, BestRoundPoints, BestStreak, GiantsSlain, Rebirths, BestWorkshopLevel, Level, DailyStreak, GiftsCaught, MVPs, and the tutorial.
+  - Earning one gives XP + Snowflakes once, awards the Roblox badge when `BadgeId` is set (all `TODO(ID)`), unlocks achievement cosmetics, and shows a **toast** that slides in on the right ("🏅 Achievement unlocked!", rewards, x/25).
+  - Checked every 4 s and after a profile loads; catch-up toasts are spaced out.
+  - The Shop panel opens with an **Achievements** grid showing progress and ✅.
+- **Cosmetics layer** (all cosmetic only; 3 new Robux options, everything else earned by play). Two new slots:
+  - **Unit skins:** Candy Stripe Elves (level 8), Frostbound Brutes (earned by the "Giant Slayer" achievement), **Aurora Ice Witch** (Robux), plus the existing Royal Guard Nutcracker and Frost Krampus.
+  - **Plot themes** (`PlotTheme` slot, `Config.PlotThemes`): Candy (level 5), Gingerbread (3 wins), **Frost Palace** (Robux). They recolour the house walls (and material), wooden roof, candy trim and plot floor; the original look is restored when unequipped or the plot is freed.
+  - **Capture effects** (`ZoneFX` slot, `Config.ZoneEffects`): Candy Burst (level 6), Frost Nova (the "Plaza Champion" achievement), **Golden Stars** (Robux). They burst over the plaza when *you* capture it: coloured confetti, sparkles, and an expanding glowing ring on Medium/High.
+  - New unlock type `Achievement`.
+- **Results screen:** round **awards** cards for 🏅 MVP, ⚔ Most Kills and ⭐ Most Plaza Time (`GameMath.RoundAwards`: MVP is most points, then kills, then plaza time; no award for 0), each in the winner's colour and highlighted if it's you.
+  - Personal rows for kills, best streak and time holding the plaza.
+  - MVPs are saved.
+- **Tests:** +3. 25 achievements valid, earning rules (met / unmet / never twice), round-award tie-breaks, and every cosmetic linked to a real unit, theme, effect or achievement. The logic-test runner gained an `Enum` stub; the unit-build check covers the new skins and the Frost Giant (30 parts).

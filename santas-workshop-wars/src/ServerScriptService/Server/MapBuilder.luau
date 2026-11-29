@@ -739,7 +739,7 @@ end
 --------------------------------------------------------------------------
 local function buildWorkshop(plot: Model, L: (number, number, number) -> CFrame)
 	local w = model(plot, "Workshop")
-	part(w, Vector3.new(40, 14, 16), L(0, 7, 34), Color3.fromRGB(150, 46, 40), Enum.Material.WoodPlanks, SOLID)
+	part(w, Vector3.new(40, 14, 16), L(0, 7, 34), Color3.fromRGB(150, 46, 40), Enum.Material.WoodPlanks, SOLID).Name = "Walls"
 	part(w, Vector3.new(40.6, 1.2, 16.6), L(0, 0.6, 34), C.White, Enum.Material.SmoothPlastic, SOLID)
 	-- Candy-cane corner posts (red / white stripes).
 	for _, x in ipairs({ -20.3, 20.3 }) do
@@ -749,13 +749,16 @@ local function buildWorkshop(plot: Model, L: (number, number, number) -> CFrame)
 	end
 
 	-- Big snow-covered gable roof with a deep overhang (thick snow layer on top).
-	wedge(w, Vector3.new(42.6, 9, 10.5), L(0, 18.5, 28.75), C.DarkRed, Enum.Material.WoodPlanks, SOLID)
-	wedge(w, Vector3.new(42.6, 9, 10.5), L(0, 18.5, 39.25) * CFrame.Angles(0, math.pi, 0), C.DarkRed, Enum.Material.WoodPlanks, SOLID)
+	wedge(w, Vector3.new(42.6, 9, 10.5), L(0, 18.5, 28.75), C.DarkRed, Enum.Material.WoodPlanks, SOLID).Name = "RoofWood"
+	wedge(w, Vector3.new(42.6, 9, 10.5), L(0, 18.5, 39.25) * CFrame.Angles(0, math.pi, 0), C.DarkRed, Enum.Material.WoodPlanks, SOLID).Name = "RoofWood"
 	wedge(w, Vector3.new(43, 7.4, 8.6), L(0, 20.3, 29.9), C.Snow, Enum.Material.Snow, DECOR)
 	wedge(w, Vector3.new(43, 7.4, 8.6), L(0, 20.3, 38.1) * CFrame.Angles(0, math.pi, 0), C.Snow, Enum.Material.Snow, DECOR)
 	-- Candy trim along the front eave.
 	for i = 0, 10 do
-		part(w, Vector3.new(3.9, 0.8, 0.8), L(-19.5 + i * 3.9, 13.7, 23.3), i % 2 == 0 and C.Red or C.White, Enum.Material.SmoothPlastic, DECOR)
+		local trim = part(w, Vector3.new(3.9, 0.8, 0.8), L(-19.5 + i * 3.9, 13.7, 23.3), i % 2 == 0 and C.Red or C.White, Enum.Material.SmoothPlastic, DECOR)
+		if i % 2 == 0 then
+			trim.Name = "CandyTrim"
+		end
 	end
 	-- Snow piles around the house.
 	for _, spot in ipairs({ { -16, 24.4 }, { 16, 24.4 }, { -17, 44.6 }, { 17, 44.6 }, { -9, 24.6 }, { 9, 24.6 } }) do

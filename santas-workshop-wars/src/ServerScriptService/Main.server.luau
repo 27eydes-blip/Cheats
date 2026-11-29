@@ -58,6 +58,7 @@ S.EventManager = load("EventManager")
 S.MonetizationManager = load("MonetizationManager")
 S.SocialManager = load("SocialManager")
 S.LeaderboardManager = S.SocialManager -- global leaderboard lives in SocialManager
+S.AchievementManager = load("AchievementManager")
 S.DebugManager = load("DebugManager")
 
 --------------------------------------------------------------------------
@@ -80,7 +81,7 @@ end
 -- Big centre-screen callout for everyone ("MERRY CAPTURE!"). `owner` = the
 -- player it's about (their client adds confetti + a shake).
 local calloutRemote = Remotes.Event("Callout")
-function S.Callout(text: string, sub: string?, color: Color3?, sound: string?, position: Vector3?, owner: Player?)
+function S.Callout(text: string, sub: string?, color: Color3?, sound: string?, position: Vector3?, owner: Player?, fx: string?)
 	calloutRemote:FireAllClients({
 		Text = text,
 		Sub = sub or "",
@@ -88,6 +89,7 @@ function S.Callout(text: string, sub: string?, color: Color3?, sound: string?, p
 		Sound = sound or "Callout",
 		Position = position,
 		OwnerId = owner and owner.UserId or 0,
+		FX = fx, -- capture effect cosmetic (Config.ZoneEffects)
 	})
 end
 
@@ -118,6 +120,7 @@ local INIT_ORDER = {
 	"MonetizationManager",
 	"SocialManager",
 	"ShopManager",
+	"AchievementManager",
 	"DebugManager",
 }
 

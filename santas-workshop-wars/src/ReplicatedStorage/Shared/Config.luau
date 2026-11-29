@@ -698,6 +698,7 @@ end
 --   "Robux"    Game Pass (GamePassKey in Config.Monetization.GamePasses)
 --   "VIP"      owners of the VIP pass     "Event"  buy with Snowflakes in the event shop
 --   "Special"  granted by something else (e.g. day 7 of the login streak)
+--   "Achievement" earn achievement Value (Config.Achievements)
 --------------------------------------------------------------------------
 Config.Cosmetics = {
 	{ Id = "SantaHat", Name = "Classic Santa Hat", Icon = "🎅", Slot = "Hat", Unlock = { Type = "Default" } },
@@ -718,9 +719,76 @@ Config.Cosmetics = {
 	{ Id = "AuroraTrail", Name = "Aurora Trail", Icon = "🌌", Slot = "Trail", Unlock = { Type = "Robux", GamePassKey = "AuroraTrail", Price = 149 } },
 	-- Unit skins: change how YOUR units look (same stats, cosmetic only).
 	{ Id = "RoyalGuardNutcracker", Name = "Royal Guard Nutcracker", Icon = "💂", Slot = "UnitSkin", UnitType = "NutcrackerSoldier", Skin = "RoyalGuard", Unlock = { Type = "Wins", Value = 5 } },
+	{ Id = "CandyStripeElves", Name = "Candy Stripe Elves", Icon = "🍬", Slot = "UnitSkin", UnitType = "NaughtyElf", Skin = "Candy", Unlock = { Type = "Level", Value = 8 } },
+	{ Id = "AuroraWitch", Name = "Aurora Ice Witch", Icon = "🌌", Slot = "UnitSkin", UnitType = "IceWitch", Skin = "Aurora", Unlock = { Type = "Robux", GamePassKey = "AuroraWitch", Price = 99 } },
+	{ Id = "GiantSlayerSnowmen", Name = "Frostbound Brutes", Icon = "⛄", Slot = "UnitSkin", UnitType = "SnowmanBrute", Skin = "Frostbound", Unlock = { Type = "Achievement", Value = "Giant1" } },
+	-- Plot themes: recolour YOUR workshop house and plot (Config.PlotThemes).
+	{ Id = "CandyPlot", Name = "Candy Workshop", Icon = "🍭", Slot = "PlotTheme", Unlock = { Type = "Level", Value = 5 } },
+	{ Id = "GingerbreadPlot", Name = "Gingerbread Workshop", Icon = "🍪", Slot = "PlotTheme", Unlock = { Type = "Wins", Value = 3 } },
+	{ Id = "FrostPlot", Name = "Frost Palace Workshop", Icon = "❄️", Slot = "PlotTheme", Unlock = { Type = "Robux", GamePassKey = "FrostPlot", Price = 129 } },
+	-- Capture effects: what bursts over the plaza when YOU capture it (Config.ZoneEffects).
+	{ Id = "CandyBurst", Name = "Candy Burst Capture", Icon = "🍭", Slot = "ZoneFX", Unlock = { Type = "Level", Value = 6 } },
+	{ Id = "FrostNova", Name = "Frost Nova Capture", Icon = "💠", Slot = "ZoneFX", Unlock = { Type = "Achievement", Value = "Wins10" } },
+	{ Id = "GoldenStars", Name = "Golden Stars Capture", Icon = "🌟", Slot = "ZoneFX", Unlock = { Type = "Robux", GamePassKey = "GoldenStarsFX", Price = 79 } },
 }
 
-Config.CosmeticSlots = { "Hat", "Ears", "Neck", "Feet", "Trail", "UnitSkin" }
+Config.CosmeticSlots = { "Hat", "Ears", "Neck", "Feet", "Trail", "UnitSkin", "PlotTheme", "ZoneFX" }
+
+-- Plot themes recolour the house walls, roof, trim and plot floor.
+Config.PlotThemes = {
+	CandyPlot = { Walls = Color3.fromRGB(255, 150, 200), Roof = Color3.fromRGB(250, 250, 255), Trim = Color3.fromRGB(230, 40, 90), Floor = Color3.fromRGB(255, 232, 244), Material = Enum.Material.SmoothPlastic },
+	GingerbreadPlot = { Walls = Color3.fromRGB(165, 96, 46), Roof = Color3.fromRGB(250, 248, 240), Trim = Color3.fromRGB(240, 70, 80), Floor = Color3.fromRGB(244, 234, 214), Material = Enum.Material.Sand },
+	FrostPlot = { Walls = Color3.fromRGB(150, 210, 250), Roof = Color3.fromRGB(235, 248, 255), Trim = Color3.fromRGB(90, 170, 240), Floor = Color3.fromRGB(215, 238, 255), Material = Enum.Material.Ice },
+}
+
+-- Capture effects (client) when the wearer captures the plaza.
+Config.ZoneEffects = {
+	CandyBurst = { Colors = { Color3.fromRGB(255, 80, 140), Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 60, 60) }, Count = 60 },
+	FrostNova = { Colors = { Color3.fromRGB(150, 230, 255), Color3.fromRGB(255, 255, 255) }, Count = 50, Ring = true },
+	GoldenStars = { Colors = { Color3.fromRGB(255, 215, 80), Color3.fromRGB(255, 245, 200) }, Count = 70, Ring = true },
+}
+
+--------------------------------------------------------------------------
+-- ACHIEVEMENTS (25). Stat = a number in the player's save data; earned
+-- when Stat >= Goal. BadgeId = a Roblox badge to award too (0 = none).
+-- Reward = XP + Snowflakes given once.
+--------------------------------------------------------------------------
+Config.Achievements = {
+	{ Id = "Tutorial", Name = "Elf in Training", Icon = "🎓", Text = "Finish the tutorial", Stat = "TutorialDoneNumber", Goal = 1, XP = 50, Snowflakes = 5, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Win1", Name = "Merry Victory", Icon = "🏆", Text = "Win a round", Stat = "Wins", Goal = 1, XP = 100, Snowflakes = 10, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Wins10", Name = "Plaza Champion", Icon = "🥇", Text = "Win 10 rounds", Stat = "Wins", Goal = 10, XP = 300, Snowflakes = 30, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Wins50", Name = "Legend of the North Pole", Icon = "👑", Text = "Win 50 rounds", Stat = "Wins", Goal = 50, XP = 1000, Snowflakes = 100, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Rounds10", Name = "Regular Helper", Icon = "🎄", Text = "Play 10 rounds", Stat = "RoundsPlayed", Goal = 10, XP = 100, Snowflakes = 10, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Rounds100", Name = "Year-Round Elf", Icon = "📅", Text = "Play 100 rounds", Stat = "RoundsPlayed", Goal = 100, XP = 600, Snowflakes = 60, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Units100", Name = "Army Builder", Icon = "🧝", Text = "Deploy 100 units", Stat = "UnitsDeployed", Goal = 100, XP = 100, Snowflakes = 10, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Units1000", Name = "Toy Soldier General", Icon = "💂", Text = "Deploy 1,000 units", Stat = "UnitsDeployed", Goal = 1000, XP = 500, Snowflakes = 50, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Defeat100", Name = "Naughty Lister", Icon = "📜", Text = "Defeat 100 enemy units", Stat = "EnemiesDefeated", Goal = 100, XP = 150, Snowflakes = 15, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Defeat1000", Name = "Krampus Would Be Proud", Icon = "😈", Text = "Defeat 1,000 enemy units", Stat = "EnemiesDefeated", Goal = 1000, XP = 600, Snowflakes = 60, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Points500", Name = "Star Keeper", Icon = "⭐", Text = "Score 500 points in total", Stat = "TotalPoints", Goal = 500, XP = 150, Snowflakes = 15, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Points5000", Name = "Guardian of the Star", Icon = "🌟", Text = "Score 5,000 points in total", Stat = "TotalPoints", Goal = 5000, XP = 700, Snowflakes = 70, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "RoundPoints150", Name = "Star Hog", Icon = "🐷", Text = "Score 150 points in one round", Stat = "BestRoundPoints", Goal = 150, XP = 250, Snowflakes = 25, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Streak3", Name = "Triple Trouble", Icon = "💥", Text = "Get a 3-kill streak", Stat = "BestStreak", Goal = 3, XP = 100, Snowflakes = 10, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Streak8", Name = "Ultra Rampage", Icon = "🔥", Text = "Get an 8-kill streak", Stat = "BestStreak", Goal = 8, XP = 400, Snowflakes = 40, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Giant1", Name = "Giant Slayer", Icon = "🧊", Text = "Deal the most damage to a Frost Giant", Stat = "GiantsSlain", Goal = 1, XP = 300, Snowflakes = 30, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Giant10", Name = "Frost Breaker", Icon = "❄️", Text = "Beat 10 Frost Giants", Stat = "GiantsSlain", Goal = 10, XP = 800, Snowflakes = 80, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Rebirth1", Name = "Born Again", Icon = "🌱", Text = "Rebirth once", Stat = "Rebirths", Goal = 1, XP = 300, Snowflakes = 30, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Rebirth5", Name = "Eternal Workshop", Icon = "♾️", Text = "Rebirth 5 times", Stat = "Rebirths", Goal = 5, XP = 1000, Snowflakes = 100, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Workshop6", Name = "Master Workshop", Icon = "🏠", Text = "Reach Workshop Level 6", Stat = "BestWorkshopLevel", Goal = 6, XP = 400, Snowflakes = 40, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Level10", Name = "Senior Elf", Icon = "🔟", Text = "Reach level 10", Stat = "Level", Goal = 10, XP = 0, Snowflakes = 30, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Level25", Name = "Head Elf", Icon = "🎖️", Text = "Reach level 25", Stat = "Level", Goal = 25, XP = 0, Snowflakes = 100, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Daily7", Name = "Seven Days of Christmas", Icon = "🗓️", Text = "Claim 7 daily gifts in a row", Stat = "DailyStreak", Goal = 7, XP = 300, Snowflakes = 40, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "Gifts25", Name = "Present Catcher", Icon = "🎁", Text = "Catch 25 falling gifts", Stat = "GiftsCaught", Goal = 25, XP = 200, Snowflakes = 20, BadgeId = 0 }, -- TODO(ID)
+	{ Id = "MVP1", Name = "Most Valuable Elf", Icon = "🏅", Text = "Be the round MVP", Stat = "MVPs", Goal = 1, XP = 200, Snowflakes = 20, BadgeId = 0 }, -- TODO(ID)
+}
+
+function Config.GetAchievement(id: string)
+	for _, achievement in ipairs(Config.Achievements) do
+		if achievement.Id == id then
+			return achievement
+		end
+	end
+	return nil
+end
 
 Config.DefaultEquipped = {
 	Hat = "SantaHat",
@@ -729,6 +797,8 @@ Config.DefaultEquipped = {
 	Feet = "None",
 	Trail = "None",
 	UnitSkin = "None",
+	PlotTheme = "None",
+	ZoneFX = "None",
 }
 
 -- Remove the player's own avatar hats while a festive hat is equipped
@@ -763,6 +833,9 @@ Config.Monetization = {
 		FrostKrampus = 0, -- TODO(ID) Game Pass "Frost Krampus skin" suggested R$ 99
 		StarHat = 0, -- TODO(ID) Game Pass "Golden Star Hat"       suggested R$ 99
 		AuroraTrail = 0, -- TODO(ID) Game Pass "Aurora Trail"      suggested R$ 149
+		AuroraWitch = 0, -- TODO(ID) Game Pass "Aurora Ice Witch skin" suggested R$ 99
+		FrostPlot = 0, -- TODO(ID) Game Pass "Frost Palace Workshop" suggested R$ 129
+		GoldenStarsFX = 0, -- TODO(ID) Game Pass "Golden Stars Capture" suggested R$ 79
 	},
 	PassInfo = { -- shown in the shop
 		DoubleCash = { Name = "2x Candy Cash", Icon = "🍬", Price = 199, Text = "Your machines make double Candy Cash." },

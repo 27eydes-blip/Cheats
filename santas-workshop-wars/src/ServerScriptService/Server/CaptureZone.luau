@@ -150,10 +150,15 @@ function CaptureZone:Tick()
 			local color = S.PlotManager:GetPlayerColor(player)
 			paint(color)
 			player:SetAttribute("RoundCaptures", (player:GetAttribute("RoundCaptures") or 0) + 1)
+			local data = S.DataManager:Get(player)
+			local fx = data and data.Equipped and data.Equipped.ZoneFX
+			if fx == "None" then
+				fx = nil
+			end
 			if previous and previous ~= player then
-				S.Callout("STAR STOLEN!", player.DisplayName .. " takes the plaza from " .. previous.DisplayName, color, "CaptureChime", center, player)
+				S.Callout("STAR STOLEN!", player.DisplayName .. " takes the plaza from " .. previous.DisplayName, color, "CaptureChime", center, player, fx)
 			else
-				S.Callout("MERRY CAPTURE!", player.DisplayName .. " controls the Frozen Star Plaza", color, "CaptureChime", center, player)
+				S.Callout("MERRY CAPTURE!", player.DisplayName .. " controls the Frozen Star Plaza", color, "CaptureChime", center, player, fx)
 			end
 		elseif controllerId == Config.Bosses.FrostGiant.OwnerId then
 			paint(Config.Bosses.FrostGiant.Color)

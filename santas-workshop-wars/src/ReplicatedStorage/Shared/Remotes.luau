@@ -43,7 +43,8 @@ local SERVER_TO_CLIENT = {
 	"OpenPanel", -- (panelName: string)
 	"PlotAssigned", -- (plotIndex: number, spawnPosition: Vector3)
 	"RoundResults", -- (myResults: table) personal results screen
-	"Callout", -- (data: {Text, Sub, Color, Sound, Position, Mine}) big centre-screen callout
+	"Callout", -- (data: {Text, Sub, Color, Sound, Position, OwnerId, FX}) big centre-screen callout
+	"Achievement", -- (data: {Id, Name, Icon, Text, XP, Snowflakes, Count, Total}) toast
 }
 
 local EVENT_NAMES = {}

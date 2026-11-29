@@ -371,6 +371,10 @@ local builds = {}
 for _, entry in ipairs(Config.GetUnitList()) do table.insert(builds, { entry.Id, nil }) end
 table.insert(builds, { "Krampus", "Frost" })
 table.insert(builds, { "NutcrackerSoldier", "RoyalGuard" })
+table.insert(builds, { "NaughtyElf", "Candy" })
+table.insert(builds, { "IceWitch", "Aurora" })
+table.insert(builds, { "SnowmanBrute", "Frostbound" })
+table.insert(builds, { "FrostGiant", nil })
 for _, b in ipairs(builds) do
     local model = UnitFactory.Build(b[1], Color3.new(1, 0, 0), b[2])
     local parts, joints = 0, {}
@@ -379,7 +383,7 @@ for _, b in ipairs(builds) do
         if d.ClassName == "Motor6D" then joints[d.Name] = d end
     end
     table.insert(line, b[1] .. (b[2] and ("/" .. b[2]) or "") .. "=" .. parts)
-    if b[1] == "NutcrackerSoldier" or b[1] == "IceWitch" then
+    if b[1] == "NutcrackerSoldier" or b[1] == "IceWitch" or b[1] == "FrostGiant" then
         assert(parts <= 45, b[1] .. " has " .. parts .. " parts (budget 45)")
     end
     if b[1] == "NutcrackerSoldier" then

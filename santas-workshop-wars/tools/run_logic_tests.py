@@ -57,6 +57,14 @@ local function color(r, g, b)
     function c:ToHex() return string.format("%02X%02X%02X", r * 255, g * 255, b * 255) end
     return c
 end
+-- Enum.Material.Ice -> { Name = "Ice" } (Config uses a few Enum values).
+local function enumProxy(path, name)
+    return setmetatable({ Name = name }, {
+        __index = function(_, key) return enumProxy(path .. "." .. key, key) end,
+        __tostring = function() return path end,
+    })
+end
+Enum = enumProxy("Enum", "Enum")
 Color3 = {
     new = function(r, g, b) return color(r or 0, g or 0, b or 0) end,
     fromRGB = function(r, g, b) return color((r or 0) / 255, (g or 0) / 255, (b or 0) / 255) end,

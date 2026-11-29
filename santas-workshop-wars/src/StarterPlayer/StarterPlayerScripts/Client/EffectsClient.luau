@@ -204,6 +204,37 @@ function EffectsClient:Burst(kind: string, pos: Vector3, count: number, color: C
 	end
 end
 
+-- Capture-effect cosmetic (Config.ZoneEffects) over the plaza: coloured
+-- confetti + sparkles, and an expanding glowing ring for some effects.
+function EffectsClient:ZoneBurst(pos: Vector3, fxId: string)
+	local fx = Config.ZoneEffects[fxId]
+	if not fx or not isNear(pos) then
+		return
+	end
+	local count = quality().ConfettiCount
+	for i, color in ipairs(fx.Colors) do
+		burst("Confetti", pos + Vector3.new(0, 6, 0), math.ceil(math.min(fx.Count, count * 2) / #fx.Colors), color)
+		burst("Sparkle", pos + Vector3.new(0, 4 + i, 0), 12, color)
+	end
+	if fx.Ring and Client.GraphicsSettings.Quality ~= "Low" then
+		local ring = localPart({
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.3, 4, 4),
+			CFrame = CFrame.new(pos + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, 0, math.pi / 2),
+			Color = fx.Colors[1],
+			Material = Enum.Material.Neon,
+			Transparency = 0.2,
+		})
+		TweenService:Create(ring, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(0.3, Config.Map.PlazaRadius * 2.2, Config.Map.PlazaRadius * 2.2),
+			Transparency = 1,
+		}):Play()
+		task.delay(1.3, function()
+			ring:Destroy()
+		end)
+	end
+end
+
 function EffectsClient:LocalConfetti()
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")

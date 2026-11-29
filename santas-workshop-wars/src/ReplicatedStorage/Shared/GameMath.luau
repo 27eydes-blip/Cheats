@@ -426,4 +426,81 @@ function GameMath.PickQuests(day: number, userId: number, count: number): { stri
 	return picked
 end
 
+--------------------------------------------------------------------------
+-- Achievements
+--------------------------------------------------------------------------
+
+-- Current value of an achievement's stat in a save (booleans count as 0/1;
+-- "TutorialDoneNumber" reads TutorialDone).
+function GameMath.AchievementValue(data, achievement): number
+	local stat = achievement.Stat
+	local value = data[stat]
+	if stat == "TutorialDoneNumber" then
+		value = data.TutorialDone
+	end
+	if type(value) == "boolean" then
+		return value and 1 or 0
+	end
+	return tonumber(value) or 0
+end
+
+-- Ids of achievements met but not yet earned (in Config order).
+function GameMath.NewAchievements(data): { string }
+	local earned = data.Achievements or {}
+	local out = {}
+	for _, achievement in ipairs(Config.Achievements) do
+		if not earned[achievement.Id] and GameMath.AchievementValue(data, achievement) >= achievement.Goal then
+			table.insert(out, achievement.Id)
+		end
+	end
+	return out
+end
+
+function GameMath.AchievementCount(data): number
+	local n = 0
+	for _, achievement in ipairs(Config.Achievements) do
+		if data.Achievements and data.Achievements[achievement.Id] then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Round awards from per-player round stats: { MVP / MostKills /
+-- MostPlazaTime = { UserId, Value } }. stats: { [userId] = { Points, Kills,
+-- PlazaSeconds } }. MVP = most points (ties: more kills, then more plaza
+-- time, then lower UserId). Nobody gets an award for 0.
+function GameMath.RoundAwards(stats: { [number]: any })
+	local function best(score: (any) -> number): (number?, number)
+		local bestId, bestValue = nil, 0
+		for userId, entry in pairs(stats) do
+			local value = score(entry)
+			if value > bestValue or (value == bestValue and value > 0 and bestId ~= nil and userId < bestId) then
+				bestId, bestValue = userId, value
+			end
+		end
+		return bestId, bestValue
+	end
+	local awards = {}
+	local mvp = best(function(e)
+		return (e.Points or 0) * 1e6 + (e.Kills or 0) * 1e3 + (e.PlazaSeconds or 0)
+	end)
+	if mvp then
+		awards.MVP = { UserId = mvp, Value = stats[mvp].Points or 0 }
+	end
+	local killer, kills = best(function(e)
+		return e.Kills or 0
+	end)
+	if killer then
+		awards.MostKills = { UserId = killer, Value = kills }
+	end
+	local holder, seconds = best(function(e)
+		return e.PlazaSeconds or 0
+	end)
+	if holder then
+		awards.MostPlazaTime = { UserId = holder, Value = seconds }
+	end
+	return awards
+end
+
 return GameMath

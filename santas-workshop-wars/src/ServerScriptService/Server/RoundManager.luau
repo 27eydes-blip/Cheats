@@ -222,6 +222,38 @@ function RoundManager:EndRound()
 	for i, entry in ipairs(leaderboard) do
 		rankOf[entry.UserId] = i
 	end
+	-- Round awards: MVP, most kills, most plaza time (GameMath.RoundAwards).
+	local roundStats = {}
+	for _, player in ipairs(Players:GetPlayers()) do
+		if S.PlotManager:GetPlot(player) then
+			roundStats[player.UserId] = {
+				Points = points[player] or 0,
+				Kills = player:GetAttribute("RoundKills") or 0,
+				PlazaSeconds = player:GetAttribute("PlazaSeconds") or 0,
+			}
+		end
+	end
+	local awardList = {}
+	local awards = GameMath.RoundAwards(roundStats)
+	for _, key in ipairs({ "MVP", "MostKills", "MostPlazaTime" }) do
+		local award = awards[key]
+		local who = award and Players:GetPlayerByUserId(award.UserId)
+		if who then
+			table.insert(awardList, {
+				Key = key,
+				UserId = award.UserId,
+				Name = who.DisplayName,
+				Value = award.Value,
+				Color = S.PlotManager:GetPlayerColor(who),
+			})
+			if key == "MVP" then
+				local data = S.DataManager:Get(who)
+				if data then
+					data.MVPs = (data.MVPs or 0) + 1
+				end
+			end
+		end
+	end
 	Remotes.Event("RoundEnded"):FireAllClients({
 		Round = roundNumber,
 		WinnerNames = winnerNames,
@@ -229,6 +261,7 @@ function RoundManager:EndRound()
 		WinnerColor = winnerColor,
 		Points = best,
 		Leaderboard = leaderboard,
+		Awards = awardList,
 	})
 
 	-- Personal rewards + results screen. pcall per player: one bad profile
@@ -295,6 +328,10 @@ function RoundManager:EndRound()
 				)
 			end
 			Remotes.Event("RoundResults"):FireClient(player, {
+				Awards = awardList,
+				Kills = player:GetAttribute("RoundKills") or 0,
+				PlazaSeconds = player:GetAttribute("PlazaSeconds") or 0,
+				BestStreak = player:GetAttribute("RoundStreak") or 0,
 				Rank = rankOf[player.UserId] or 0,
 				PlayerCount = #leaderboard,
 				Points = score,

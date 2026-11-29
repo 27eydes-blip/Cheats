@@ -612,6 +612,8 @@ local SLOT_TITLES = {
 	Feet = "👞 Shoes",
 	Trail = "✨ Trails",
 	UnitSkin = "💂 Unit Skins (same stats)",
+	PlotTheme = "🏠 Workshop Themes",
+	ZoneFX = "🎆 Capture Effects",
 }
 
 local function fetchShopData()
@@ -653,6 +655,44 @@ local function buildShop(frame: ScrollingFrame, ui)
 		})
 
 		local order = 1
+		-- Achievements: 25 badges with progress.
+		if type(data.Achievements) == "table" then
+			local earnedCount = 0
+			for _, a in ipairs(data.Achievements) do
+				if a.Earned then
+					earnedCount += 1
+				end
+			end
+			section(frame, string.format("🏅 Achievements  %d/%d", earnedCount, #data.Achievements), order)
+			order += 1
+			local badgeGrid = grid(frame, Vector2.new(132, 118), order)
+			order += 1
+			for i, a in ipairs(data.Achievements) do
+				local card = Theme.Panel(badgeGrid, { LayoutOrder = i })
+				local stroke = card:FindFirstChildOfClass("UIStroke")
+				if stroke and a.Earned then
+					stroke.Color = Colors.Gold
+					stroke.Thickness = 3
+				end
+				bodyLabel(card, a.Icon, {
+					Size = UDim2.new(1, 0, 0, 40),
+					Position = UDim2.fromOffset(0, 4),
+					TextTransparency = a.Earned and 0 or 0.6,
+				})
+				bodyLabel(card, a.Name, {
+					Size = UDim2.new(1, -8, 0, 34),
+					Position = UDim2.fromOffset(4, 44),
+					TextWrapped = true,
+					TextScaled = true,
+					TextColor3 = a.Earned and Colors.Gold or Colors.Snow,
+				})
+				bodyLabel(card, a.Earned and "✅" or (Util.FormatNumber(a.Value) .. " / " .. Util.FormatNumber(a.Goal)), {
+					Size = UDim2.new(1, -8, 0, 26),
+					Position = UDim2.fromOffset(4, 84),
+					TextColor3 = Colors.Ice,
+				})
+			end
+		end
 		for _, slot in ipairs(Config.CosmeticSlots) do
 			section(frame, SLOT_TITLES[slot] or slot, order)
 			order += 1
