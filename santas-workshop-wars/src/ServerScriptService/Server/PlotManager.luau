@@ -237,7 +237,11 @@ end
 function PlotManager:Init(services)
 	S = services
 	local map = S.MapBuilder.Map
-	local folder = map:WaitForChild("Plots")
+	local folder = map:FindFirstChild("Plots") or map:WaitForChild("Plots", 10)
+	if not folder then
+		warn("[PlotManager] Map has no 'Plots' folder. No tycoons will work. See README.")
+		return
+	end
 	local models = folder:GetChildren()
 	table.sort(models, function(a, b)
 		local ia = a:GetAttribute("Index") or tonumber(string.match(a.Name, "%d+")) or 0

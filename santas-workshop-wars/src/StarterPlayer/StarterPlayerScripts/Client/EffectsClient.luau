@@ -572,7 +572,10 @@ local function watchOwnButtons()
 	if not map then
 		return
 	end
-	local plots = map:WaitForChild("Plots")
+	local plots = map:WaitForChild("Plots", 30)
+	if not plots then
+		return
+	end
 	local connection: RBXScriptConnection? = nil
 	local function hook()
 		if connection then

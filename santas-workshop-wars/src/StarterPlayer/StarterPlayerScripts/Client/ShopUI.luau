@@ -658,16 +658,27 @@ function ShopUI:Init(client)
 		ScrollBarThickness = 8,
 		ScrollBarImageColor3 = Colors.Gold,
 		CanvasSize = UDim2.new(),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		Parent = window,
 	})
-	Theme.Make("UIListLayout", {
+	local layout = Theme.Make("UIListLayout", {
 		Padding = UDim.new(0, 10),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		Parent = content,
 	})
+	-- Canvas height by hand: AutomaticCanvasSize miscalculates under UIScale.
+	-- AbsoluteContentSize is in screen pixels, CanvasSize in design units,
+	-- so divide by the combined scale (window width on screen / design width).
+	local function resizeCanvas()
+		local scale = window.AbsoluteSize.X / 740
+		if scale <= 0 then
+			return
+		end
+		content.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y / scale + 24)
+	end
+	layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resizeCanvas)
+	window:GetPropertyChangedSignal("AbsoluteSize"):Connect(resizeCanvas)
 	Theme.Make("UIPadding", {
 		PaddingTop = UDim.new(0, 4),
 		PaddingBottom = UDim.new(0, 12),

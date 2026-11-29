@@ -307,7 +307,7 @@ function DataManager:Start()
 		for _, player in ipairs(Players:GetPlayers()) do
 			pending += 1
 			task.spawn(function()
-				self:Save(player)
+				self:Save(player, true) -- release the session lock
 				pending -= 1
 			end)
 		end
