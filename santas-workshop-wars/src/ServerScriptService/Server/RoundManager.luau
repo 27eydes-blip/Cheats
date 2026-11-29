@@ -117,10 +117,13 @@ function RoundManager:BeginRound()
 		S.DataManager:SetStat(player, "Points", 0)
 		local ok, err = pcall(function()
 			S.CharacterDecor:SetCrown(player, false)
-			if not S.PlotManager:GetPlot(player) then
+			-- AssignPlot already starts the tycoon during Playing; starting it
+			-- twice would wipe the Stocking / Gift Bank cash it paid out.
+			if S.PlotManager:GetPlot(player) then
+				S.TycoonManager:StartRoundFor(player)
+			else
 				S.PlotManager:AssignPlot(player)
 			end
-			S.TycoonManager:StartRoundFor(player)
 			S.PlotManager:TeleportToPlot(player)
 		end)
 		if not ok then
@@ -140,10 +143,26 @@ end
 function RoundManager:EndRound()
 	setState("Ending")
 	setTimeLeft(Config.Round.EndCelebration)
-	S.WorldEvents:OnRoundEnd()
-	S.UnitManager:ClearAll(true)
-	S.TycoonManager:EndRound()
-	S.CaptureZone:Reset()
+	-- Each cleanup step on its own pcall so one failure can't skip the rest.
+	for _, step in ipairs({
+		function()
+			S.UnitManager:ClearAll(true)
+		end,
+		function()
+			S.CaptureZone:Reset()
+		end,
+		function()
+			S.TycoonManager:EndRound()
+		end,
+		function()
+			S.WorldEvents:OnRoundEnd()
+		end,
+	}) do
+		local ok, err = pcall(step)
+		if not ok then
+			warn("[RoundManager] round cleanup step failed: " .. tostring(err))
+		end
+	end
 
 	-- Find the winner(s): highest points, must be above 0.
 	local best = 0
@@ -209,6 +228,9 @@ function RoundManager:EndRound()
 				data.Wins += 1
 				cash += round.WinnerBonusCash
 				xp += round.WinXP
+				if S.ShopManager then
+					S.ShopManager:CheckNewUnlocks(player) -- Wins-based cosmetics (Antlers)
+				end
 			end
 			if player:GetAttribute("VIP") then
 				cash = math.floor(cash * (1 + Config.Monetization.VipStockingBonus))

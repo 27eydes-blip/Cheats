@@ -368,8 +368,14 @@ function CharacterDecor:Apply(player: Player)
 
 	if Config.RemoveAvatarHats and equipped.Hat and equipped.Hat ~= "None" then
 		for _, child in ipairs(character:GetChildren()) do
-			if child:IsA("Accessory") and child.AccessoryType == Enum.AccessoryType.Hat then
-				child:Destroy()
+			if child:IsA("Accessory") and string.sub(child.Name, 1, #PREFIX) ~= PREFIX then
+				-- Classic hats can report AccessoryType Unknown; check the attachment too.
+				local handle = child:FindFirstChild("Handle")
+				local isHat = child.AccessoryType == Enum.AccessoryType.Hat
+					or (handle ~= nil and handle:FindFirstChild("HatAttachment") ~= nil)
+				if isHat then
+					child:Destroy()
+				end
 			end
 		end
 	end
@@ -444,6 +450,15 @@ function CharacterDecor:PlayerAdded(player: Player)
 	end
 	player.CharacterAppearanceLoaded:Connect(function()
 		task.spawn(dress)
+	end)
+	-- Fallback: if the appearance never loads (or LoadCharacterAppearance is
+	-- off), still dress the character after a short wait.
+	player.CharacterAdded:Connect(function(character)
+		task.delay(6, function()
+			if player.Character == character and not character:FindFirstChild(PREFIX .. "Hat") then
+				dress()
+			end
+		end)
 	end)
 	if player.Character then
 		task.spawn(dress)

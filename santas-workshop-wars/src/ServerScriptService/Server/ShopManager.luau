@@ -25,7 +25,7 @@ local RemoteGuard = require(script.Parent:WaitForChild("RemoteGuard"))
 local ShopManager = {}
 
 local S
-local limiter = RateLimiter.new(6, 2)
+-- (Per-remote rate limits live in RemoteGuard / Config.RateLimits.)
 local dataLimiter = RateLimiter.new(Config.RateLimits.GetShopData[1], Config.RateLimits.GetShopData[2])
 local announced: { [Player]: { [string]: boolean } } = {}
 
@@ -102,11 +102,13 @@ local function dailyInfo(data)
 end
 
 local function onClaimDaily(player: Player)
-	if not limiter:Allow(player) then
-		return
-	end
 	local data = S.DataManager:Get(player)
 	if not data then
+		return
+	end
+	-- Without working saves, LastDaily would reset on every rejoin (free gifts).
+	if not S.DataManager:CanSave(player) then
+		S.Notify(player, "Gift on hold", "Santa's records are offline right now. Try again later! 🎄", "error", "Error")
 		return
 	end
 	local info = dailyInfo(data)
@@ -162,9 +164,6 @@ end
 -- Cosmetics
 --------------------------------------------------------------------------
 local function onEquip(player: Player, slot: any, cosmeticId: any)
-	if not limiter:Allow(player) then
-		return
-	end
 	if type(slot) ~= "string" or type(cosmeticId) ~= "string" then
 		return
 	end
@@ -198,7 +197,7 @@ end
 local GRAPHICS = { Auto = true, Low = true, Medium = true, High = true }
 
 local function onSaveSettings(player: Player, settings: any)
-	if not limiter:Allow(player) or type(settings) ~= "table" then
+	if type(settings) ~= "table" then
 		return
 	end
 	local data = S.DataManager:Get(player)
@@ -283,9 +282,6 @@ function ShopManager:Start()
 	RemoteGuard.On("EquipCosmetic", onEquip)
 	RemoteGuard.On("SaveSettings", onSaveSettings)
 	RemoteGuard.On("TutorialDone", function(player)
-		if not limiter:Allow(player) then
-			return
-		end
 		local data = S.DataManager:Get(player)
 		if data and not data.TutorialDone then
 			data.TutorialDone = true

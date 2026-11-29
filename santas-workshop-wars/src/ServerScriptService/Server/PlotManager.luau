@@ -216,7 +216,9 @@ function PlotManager:ReleasePlot(player: Player)
 	-- Give the free plot to anyone who was waiting without one.
 	for _, other in ipairs(Players:GetPlayers()) do
 		if other ~= player and not byPlayer[other] then
-			self:AssignPlot(other)
+			if self:AssignPlot(other) and S.RoundManager:IsPlaying() then
+				self:TeleportToPlot(other)
+			end
 			break
 		end
 	end
@@ -250,7 +252,7 @@ function PlotManager:Init(services)
 	end)
 	for i, plotModel in ipairs(models) do
 		if plotModel:IsA("Model") then
-			table.insert(plots, buildPlotData(plotModel, i))
+			table.insert(plots, buildPlotData(plotModel, #plots + 1))
 		end
 	end
 	print("[PlotManager] " .. #plots .. " plots ready.")

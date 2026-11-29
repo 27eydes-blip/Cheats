@@ -185,8 +185,10 @@ local function processReceipt(receipt)
 	if not player then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	local data = S.DataManager:Get(player)
-	if not data then
+	-- Roblox replays unfinished receipts as soon as the player joins, while
+	-- the profile may still be loading (session lock): wait for it.
+	local data = S.DataManager:WaitForProfile(player, 30)
+	if not data or not player.Parent or not S.DataManager:CanSave(player) then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	if table.find(data.Receipts, receipt.PurchaseId) then
@@ -244,7 +246,14 @@ function MonetizationManager:Start()
 			return
 		end
 		local key = passKeyForId(passId)
-		if key then
+		if not key then
+			return
+		end
+		-- Double-check ownership with Roblox before granting.
+		local ok, owns = pcall(function()
+			return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+		end)
+		if ok and owns then
 			grantPass(player, key, true)
 		end
 	end)

@@ -699,7 +699,7 @@ local function buildPlaza(map: Folder)
 	end
 
 	-- Lamp posts between the paths.
-	local plotCount = MAP.PlotCount
+	local plotCount = math.clamp(MAP.PlotCount, 4, 8)
 	local posts = model(map, "PlazaLamps")
 	for i = 1, plotCount do
 		local angle = ((i - 0.5) / plotCount) * math.pi * 2
@@ -722,7 +722,8 @@ local function buildPlaza(map: Folder)
 
 	-- Global leaderboard board (SocialManager fills "List").
 	do
-		local angle = ((MAP.PlotCount - 1.5) / MAP.PlotCount) * math.pi * 2
+		local count = math.clamp(MAP.PlotCount, 4, 8)
+		local angle = ((count - 1.5) / count) * math.pi * 2
 		local dir = Vector3.new(math.cos(angle), 0, math.sin(angle))
 		local base = dir * (R + 40) -- between the plaza statues (64) and the gingerbread houses (112)
 		local boardModel = model(map, "GlobalBoard")

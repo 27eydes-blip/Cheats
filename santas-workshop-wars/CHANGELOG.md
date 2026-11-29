@@ -214,3 +214,41 @@ Each entry lists what changed and the **decisions** made along the way
   - **Progression:** XP levels, the bounded huge-XP case, multipliers, daily streak readiness / reset / loop, deterministic quest picks, and Util formatting.
 - **Decision:** the harness was written while the three phase 1–4 audits ran in parallel. Their fixes follow below.
 - README updated with every new script location, the new hand-built model names (Krampus_Frost, new cosmetic Accessories, GlobalBoard), all 11 placeholder IDs, and the current balance tables.
+
+## QA phases 1–3: server audit fixes (static, logic, exploits)
+
+Two independent line-by-line audits of the server found no syntax errors, bad require paths, circular requires or wrong API signatures. These logic and edge-case bugs were found and fixed:
+
+**Saving and session lock (DataManager)**
+- A player who left *while their data was loading* kept the lock, so their next server stalled. The lock is now released straight away.
+- Saves for one player are **serialized**: one in flight at a time. After the final lock-releasing save, later saves (autosave, rebirth save) can't re-take the lock.
+- "Did the write happen?" is now tracked with a `wrote` flag inside the transform, instead of guessing from `UpdateAsync`'s return value.
+- `lockedElsewhere` is reset every time the transform runs, since UpdateAsync can call it more than once.
+- Taking over a lock that looks fresh now happens after **45 s** of polling (was ~16 s), which gives a slow final save from the old server time to land.
+- New `DataManager:CanSave(player)`. The daily gift and friend bonus are blocked while saves are offline, so they can't be farmed by rejoining during an outage.
+
+**Money**
+- A player with no plot at round start had their tycoon started **twice**, and the second start wiped the Stocking / Gift Bank cash just paid out. Fixed.
+- Robux receipts replayed at join now wait up to 30 s for the profile instead of being deferred.
+- Game passes are granted only after `UserOwnsGamePassAsync` confirms ownership.
+- Mid-round joiners whose profile loads late now get their Stocking / Gift Bank paid out and the correct rebirth cost and multiplier (`ProfileLoaded` → `syncAll`).
+
+**Exploits**
+- The collector now pays out only during Playing, and only when the owner is really standing on it (stops faked remote touches).
+- JoinFriend **no longer trusts the client's job id**. The server looks up the friend's real server with `GetPlayerPlaceInstanceAsync`, teleports with `TeleportAsync` + `TeleportOptions`, and reports async failures (`TeleportInitFailed`).
+- ShopManager's shared rate limiter (one bucket for 4 remotes) was removed. RemoteGuard limits each remote separately, so spamming one remote can't block another.
+
+**Rounds and units**
+- `EndRound` cleanup steps (units, capture, tycoons, world events) each run in their own `pcall`, units first.
+- Kill credit is kept when `Died` fires first (`LastAttacker`).
+- Units check their *jittered* waypoint, so they no longer pause at waypoints.
+- Health bars on hand-built unit models work (`Fill` is searched in the whole model).
+- Plot indexes on hand-built maps ignore non-Model children.
+- A freed plot handed to a waiting player mid-round now teleports them there.
+- The plaza lamps and leaderboard board use the clamped plot count.
+
+**Polish**
+- The tree star's sparkles now change to the controller's colour too.
+- Wins-based cosmetics (Antlers) are announced when the win happens.
+- Classic avatar hats that report `AccessoryType.Unknown` are removed under the festive hat.
+- If the avatar appearance never loads, characters are still dressed after 6 s.

@@ -56,7 +56,7 @@ local function rewardPair(a: Player, b: Player)
 		local player, friend = pair[1], pair[2]
 		local data = S.DataManager:Get(player)
 		local key = tostring(friend.UserId)
-		if data and not data.FriendsRewarded[key] then
+		if data and S.DataManager:CanSave(player) and not data.FriendsRewarded[key] then
 			data.FriendsRewarded[key] = true
 			S.DataManager:AddStocking(player, Config.Social.FriendBonusCash)
 			if S.EventManager then
@@ -190,14 +190,13 @@ local function onEmote(player: Player, emoteId: any)
 	S.Effect("Emote", { UserId = player.UserId, Icon = emote.Icon })
 end
 
-local function onJoinFriend(player: Player, friendId: any, jobId: any)
+-- The client only says WHICH friend; the server looks up where that
+-- friend really is (the client's job id is never trusted).
+local function onJoinFriend(player: Player, friendId: any, _clientJobId: any)
 	if not joinLimiter:Allow(player) then
 		return
 	end
-	if type(friendId) ~= "number" or type(jobId) ~= "string" or #jobId < 8 or #jobId > 64 then
-		return
-	end
-	if jobId == game.JobId then
+	if type(friendId) ~= "number" or friendId ~= friendId or friendId <= 0 then
 		return
 	end
 	local ok, friends = pcall(function()
@@ -207,9 +206,17 @@ local function onJoinFriend(player: Player, friendId: any, jobId: any)
 		S.Notify(player, "Hmm…", "You can only join your Roblox friends. 🎄", "error", "Error")
 		return
 	end
+	-- pcall returns (ok, success, errorMessage, placeId, jobId)
+	local lookupOk, success, _, friendPlace, friendJob = pcall(TeleportService.GetPlayerPlaceInstanceAsync, TeleportService, friendId)
+	if not lookupOk or not success or friendPlace ~= game.PlaceId or type(friendJob) ~= "string" or friendJob == game.JobId then
+		S.Notify(player, "Hmm…", "Couldn't find your friend's server right now. 🎄", "error", "Error")
+		return
+	end
 	S.Notify(player, "Ho Ho Ho!", "Sleighing you over to your friend's server… 🛷", "info", "SleighBells")
+	local options = Instance.new("TeleportOptions")
+	options.ServerInstanceId = friendJob
 	local teleported, err = pcall(function()
-		TeleportService:TeleportToPlaceInstance(game.PlaceId, jobId, player)
+		TeleportService:TeleportAsync(game.PlaceId, { player }, options)
 	end)
 	if not teleported then
 		S.Notify(player, "Oops!", "Couldn't join that server (" .. tostring(err) .. ").", "error", "Error")
@@ -230,6 +237,10 @@ end
 function SocialManager:Start()
 	RemoteGuard.On("Emote", onEmote)
 	RemoteGuard.On("JoinFriend", onJoinFriend)
+	-- Teleports usually fail asynchronously: tell the player.
+	TeleportService.TeleportInitFailed:Connect(function(player, _result, message)
+		S.Notify(player, "Oops!", "Couldn't join that server: " .. tostring(message), "error", "Error")
+	end)
 	S.DataManager.ProfileLoaded:Connect(function(player)
 		task.spawn(checkFriends, player)
 	end)

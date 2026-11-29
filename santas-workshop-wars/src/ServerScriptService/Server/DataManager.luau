@@ -124,22 +124,29 @@ end
 -- Loading / saving
 --------------------------------------------------------------------------
 -- SESSION LOCK: while a server has a player's data loaded it stamps the save
--- with its JobId. Another server (e.g. the player hopped servers quickly)
--- waits for that stamp to be released before loading, so an old server's
--- final save can never be overwritten by stale data.
--- Seconds before a stuck lock (crashed server) is ignored. Must be longer
--- than AutosaveSeconds, because every autosave refreshes the lock.
-local LOCK_TIMEOUT = 150
+-- with its JobId (LockJob) and a time (LockTime, refreshed by every autosave).
+-- Another server (e.g. the player hopped servers quickly) waits for that
+-- stamp to be released before loading, so an old server's final save can
+-- never be overwritten by stale data. A lock older than LOCK_TIMEOUT
+-- (crashed server) is taken over.
+local LOCK_TIMEOUT = 150 -- must be longer than AutosaveSeconds
+local LOCK_POLL_SECONDS = 3
+local LOCK_MAX_WAIT = 45 -- after this, take the lock over even if it looks fresh
+
+local saving: { [Player]: boolean } = {} -- a save is in flight
+local released: { [Player]: boolean } = {} -- the final (lock-releasing) save happened
 
 local function load(player: Player)
 	local data = nil
 	local ok = false
 	if store then
-		for attempt = 1, 6 do
+		local started = os.clock()
+		while true do
 			local lockedElsewhere = false
-			local force = attempt == 6 -- last try: take over the lock
+			local force = os.clock() - started >= LOCK_MAX_WAIT
 			ok, data = withRetries(function()
 				return (store :: DataStore):UpdateAsync(keyFor(player.UserId), function(old)
+					lockedElsewhere = false -- the transform can run more than once
 					if type(old) == "table" and old.LockJob and old.LockJob ~= game.JobId and not force then
 						if os.time() - (old.LockTime or 0) < LOCK_TIMEOUT then
 							lockedElsewhere = true
@@ -157,7 +164,7 @@ local function load(player: Player)
 			if not ok or not lockedElsewhere or not player.Parent then
 				break
 			end
-			task.wait(3)
+			task.wait(LOCK_POLL_SECONDS)
 		end
 	end
 
@@ -177,13 +184,33 @@ local function load(player: Player)
 end
 
 -- releaseLock = true on the final save when the player leaves.
+-- Saves for one player never overlap (a later save waits for the earlier
+-- one), and nothing can re-take the lock after it was released.
 function DataManager:Save(player: Player, releaseLock: boolean?): boolean
 	local data = profiles[player]
 	if not data or not store or not canSave[player] then
 		return false
 	end
+	if released[player] then
+		return false
+	end
+	local waitUntil = os.clock() + 30
+	while saving[player] and os.clock() < waitUntil do
+		task.wait(0.1)
+	end
+	if released[player] then
+		return false
+	end
+	saving[player] = true
+	if releaseLock then
+		released[player] = true
+	end
+
+	local wrote = false
 	local ok, err = withRetries(function()
+		wrote = false
 		return (store :: DataStore):UpdateAsync(keyFor(player.UserId), function(old)
+			wrote = false
 			-- Another server took over this player's data: don't overwrite it.
 			if type(old) == "table" and old.LockJob and old.LockJob ~= game.JobId then
 				return nil
@@ -194,17 +221,20 @@ function DataManager:Save(player: Player, releaseLock: boolean?): boolean
 				data.LockJob = game.JobId
 			end
 			data.LockTime = os.time()
+			wrote = true
 			return data
 		end)
 	end, 3)
+	saving[player] = nil
 	if not ok then
 		warn("[DataManager] Save failed for " .. player.Name .. ": " .. tostring(err))
-	elseif err == nil then
-		-- UpdateAsync returned nil: another server owns the lock now.
+		return false
+	end
+	if not wrote then
 		warn("[DataManager] " .. player.Name .. "'s data is locked by another server; this save was skipped.")
 		return false
 	end
-	return ok
+	return true
 end
 
 --------------------------------------------------------------------------
@@ -225,6 +255,13 @@ function DataManager:WaitForProfile(player: Player, timeout: number?)
 		task.wait(0.1)
 	end
 	return profiles[player]
+end
+
+-- True when the player's data loaded from the DataStore and will be saved
+-- (false during an outage / Studio without API access). Rewards that are
+-- "once per player" check this so they can't be farmed by rejoining.
+function DataManager:CanSave(player: Player): boolean
+	return canSave[player] == true and profiles[player] ~= nil
 end
 
 -- Pushes permanent values to player attributes so client UIs can read them.
@@ -349,7 +386,16 @@ function DataManager:PlayerAdded(player: Player)
 	task.spawn(function()
 		local data = load(player)
 		if not player.Parent then
-			return -- left while loading
+			-- Left while loading: release the lock we just took, then forget them.
+			if canSave[player] then
+				profiles[player] = data
+				self:Save(player, true)
+			end
+			profiles[player] = nil
+			canSave[player] = nil
+			saving[player] = nil
+			released[player] = nil
+			return
 		end
 		profiles[player] = data
 		self:Sync(player)
@@ -361,6 +407,8 @@ function DataManager:PlayerRemoving(player: Player)
 	self:Save(player, true)
 	profiles[player] = nil
 	canSave[player] = nil
+	saving[player] = nil
+	released[player] = nil
 end
 
 return DataManager

@@ -171,14 +171,14 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 	slotsUsed[player] = (slotsUsed[player] or 0) + unit.Slots
 
 	-- Health bar.
-	local fill = root:FindFirstChild("Fill", true)
+	local fill = model:FindFirstChild("Fill", true)
 	humanoid.HealthChanged:Connect(function(health)
 		if fill and fill:IsA("Frame") then
 			fill.Size = UDim2.fromScale(math.clamp(health / humanoid.MaxHealth, 0, 1), 1)
 		end
 	end)
 	humanoid.Died:Connect(function()
-		self:Kill(unit, nil)
+		self:Kill(unit, unit.LastAttacker) -- keep the kill credit
 	end)
 
 	-- Sleigh bells at the gate (throttled so a big queue isn't noisy).
@@ -209,6 +209,7 @@ function UnitManager:Damage(target, amount: number, attacker)
 		return
 	end
 	local humanoid = target.Humanoid
+	target.LastAttacker = attacker
 	humanoid.Health = math.max(0, humanoid.Health - amount)
 	if humanoid.Health <= 0 then
 		self:Kill(target, attacker)

@@ -61,7 +61,8 @@ function UnitAI.March(unit, now: number)
 		else
 			local waypoints = unit.Waypoints
 			local target = waypoints[unit.WaypointIndex]
-			while target and Util.FlatDistance(pos, target) < Config.Units.WaypointReach do
+			-- Compare against the jittered point the unit is actually walking to.
+			while target and Util.FlatDistance(pos, target + unit.Jitter) < Config.Units.WaypointReach do
 				unit.WaypointIndex += 1
 				target = waypoints[unit.WaypointIndex]
 			end

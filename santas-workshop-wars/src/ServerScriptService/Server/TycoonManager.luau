@@ -472,6 +472,9 @@ function TycoonManager:HookPlot(plot)
 	if collector and collector:IsA("BasePart") then
 		plot.CollectorPart = collector
 		collector.Touched:Connect(function(hit)
+			if not S.RoundManager:IsPlaying() then
+				return
+			end
 			local player = Players:GetPlayerFromCharacter(hit.Parent)
 			if not player or player ~= plot.Owner then
 				return
@@ -479,6 +482,9 @@ function TycoonManager:HookPlot(plot)
 			local humanoid = hit.Parent:FindFirstChildOfClass("Humanoid")
 			if not humanoid or humanoid.Health <= 0 then
 				return
+			end
+			if not isStandingOn(player, collector) then
+				return -- faked touch from far away
 			end
 			collect(player, plot, collector)
 		end)
@@ -561,6 +567,25 @@ function TycoonManager:Init(services)
 end
 
 function TycoonManager:Start()
+	-- Profile arrived after the tycoon started (mid-round joiners):
+	-- refresh rebirth numbers and pay out the stocking / gift bank now.
+	S.DataManager.ProfileLoaded:Connect(function(player)
+		local state = states[player]
+		if not state then
+			return
+		end
+		syncAll(player, state)
+		if S.RoundManager:IsPlaying() and S.PlotManager:GetPlot(player) then
+			local late = S.DataManager:TakeStocking(player)
+			if S.MonetizationManager then
+				late += S.MonetizationManager:TakeBankForRound(player)
+			end
+			if late > 0 then
+				TycoonManager:AddCash(player, late)
+				S.Notify(player, "Jingle Cash!", "🧦 Your stocking had 🍬 " .. Util.FormatNumber(late) .. " in it!", "success", "CashCollect")
+			end
+		end
+	end)
 	RemoteGuard.On("BuyUpgrade", onBuyUpgrade)
 	RemoteGuard.On("Rebirth", onRebirth)
 
