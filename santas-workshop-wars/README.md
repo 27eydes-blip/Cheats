@@ -41,9 +41,11 @@ effects are also built in code. You can swap any piece for your own model later
 ### D. Add the scripts
 Choose **one** method:
 
-**Option 1 – Rojo (fastest).** Install [Rojo](https://rojo.space), run `rojo serve`
-inside `santas-workshop-wars/`, and connect from the Rojo Studio plugin.
-`default.project.json` maps every file to the right place.
+**Option 1 – Rojo (fastest).** Install [Rokit](https://github.com/rojo-rbx/rokit), run
+`rokit install` inside `santas-workshop-wars/` (installs the pinned Rojo, StyLua and Selene
+from `rokit.toml`), then `rojo serve`, and click **Connect** in the Rojo Studio plugin.
+`default.project.json` maps every file to the right place. You can also build a place file
+with `rojo build -o SantasWorkshopWars.rbxlx`.
 
 **Option 2 – Copy and paste by hand.** Create each object in the table below
 with the **exact name and type**, then paste in the contents of the matching file.
@@ -59,6 +61,7 @@ with the **exact name and type**, then paste in the contents of the matching fil
 | ReplicatedStorage › Shared | ModuleScript | `Remotes` | `src/ReplicatedStorage/Shared/Remotes.luau` |
 | ReplicatedStorage › Shared | ModuleScript | `Util` | `src/ReplicatedStorage/Shared/Util.luau` |
 | ReplicatedStorage › Shared | ModuleScript | `Theme` | `src/ReplicatedStorage/Shared/Theme.luau` |
+| ReplicatedStorage › Shared | ModuleScript | `GameMath` | `src/ReplicatedStorage/Shared/GameMath.luau` |
 | ServerScriptService | Script | `Main` | `src/ServerScriptService/Main.server.luau` |
 | ServerScriptService | **Folder** | `Server` | – |
 | ServerScriptService › Server | ModuleScript | `MapBuilder` | `src/ServerScriptService/Server/MapBuilder.luau` |
@@ -75,6 +78,13 @@ with the **exact name and type**, then paste in the contents of the matching fil
 | ServerScriptService › Server | ModuleScript | `ShopManager` | `…/Server/ShopManager.luau` |
 | ServerScriptService › Server | ModuleScript | `CharacterDecor` | `…/Server/CharacterDecor.luau` |
 | ServerScriptService › Server | ModuleScript | `RateLimiter` | `…/Server/RateLimiter.luau` |
+| ServerScriptService › Server | ModuleScript | `RemoteGuard` | `…/Server/RemoteGuard.luau` |
+| ServerScriptService › Server | ModuleScript | `QuestManager` | `…/Server/QuestManager.luau` |
+| ServerScriptService › Server | ModuleScript | `EventManager` | `…/Server/EventManager.luau` |
+| ServerScriptService › Server | ModuleScript | `MonetizationManager` | `…/Server/MonetizationManager.luau` |
+| ServerScriptService › Server | ModuleScript | `SocialManager` | `…/Server/SocialManager.luau` |
+| ServerScriptService | **Folder** | `Tests` | – |
+| ServerScriptService › Tests | ModuleScript | `TestHarness` | `src/ServerScriptService/Tests/TestHarness.luau` |
 | StarterPlayer › StarterPlayerScripts | LocalScript | `ClientMain` | `src/StarterPlayer/StarterPlayerScripts/ClientMain.client.luau` |
 | StarterPlayer › StarterPlayerScripts | **Folder** | `Client` | – |
 | StarterPlayerScripts › Client | ModuleScript | `GraphicsSettings` | `…/Client/GraphicsSettings.luau` |
@@ -84,6 +94,11 @@ with the **exact name and type**, then paste in the contents of the matching fil
 | StarterPlayerScripts › Client | ModuleScript | `SettingsUI` | `…/Client/SettingsUI.luau` |
 | StarterPlayerScripts › Client | ModuleScript | `AtmosphereClient` | `…/Client/AtmosphereClient.luau` |
 | StarterPlayerScripts › Client | ModuleScript | `EffectsClient` | `…/Client/EffectsClient.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `CameraFX` | `…/Client/CameraFX.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `TutorialController` | `…/Client/TutorialController.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `ResultsUI` | `…/Client/ResultsUI.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `SpectateController` | `…/Client/SpectateController.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `SocialClient` | `…/Client/SocialClient.luau` |
 
 You **don't** create RemoteEvents, GUIs, leaderstats or the map by hand. The scripts make them:
 `ReplicatedStorage.Remotes`, `ReplicatedStorage.GameState`, `Workspace.Map`,
@@ -174,7 +189,8 @@ faces the plaza).
 | `ServerStorage.Models.CandyCane` | big candy canes | the hook should point along −Z |
 | `ServerStorage.Models.Items.<ItemId>` | tycoon machines | `Conveyor`, `ToyMaker`, `UpgradeStation`, `PresentWrapper`, `CookieOven`, `ReindeerStable`, `NaughtyListVault` |
 | `ServerStorage.Models.Units.<UnitId>` | units | `NaughtyElf`, `SnowmanBrute`, `GingerbreadArcher`, `ReindeerRider`, `Krampus` |
-| `ServerStorage.Models.Cosmetics.<CosmeticId>` | **Accessory** objects | `SantaHat`, `ElfHat`, `Antlers`, `StarHat`, `ElfEars`, `Scarf`, `CandyScarf`, `ElfShoes` |
+| `ServerStorage.Models.Units.Krampus_Frost` | premium Frost Krampus skin | Same rules as units; used for owners of the FrostKrampus pass |
+| `ServerStorage.Models.Cosmetics.<CosmeticId>` | **Accessory** objects | `SantaHat`, `ElfHat`, `Antlers`, `StarHat`, `FrostCrown`, `PeppermintHat`, `ElfEars`, `Scarf`, `CandyScarf`, `GoldScarf`, `ElfShoes` (trails are built in code) |
 | `ReplicatedStorage.Models.Sleigh` | Santa's sleigh (client side) | PrimaryPart set, front faces −Z, all parts Anchored |
 
 **Machine rules (`Items.<ItemId>`):**
@@ -201,6 +217,7 @@ Workspace
    ├─ FrozenStarPlaza   (Part, cylinder or disc; attribute Radius = zone radius)
    ├─ ZoneRing          (Model; parts recolored to the controller's color)   [optional]
    ├─ LobbySpawn        (SpawnLocation, Neutral = true)
+   ├─ GlobalBoard       (Model, optional) › any Part with SurfaceGui › Frame "List" (+ UIListLayout)
    ├─ CenterTree        (Model) attributes Height, BaseRadius, TrunkHeight
    │  └─ TreeStar       (Model or Part; glows the controller's color; tag "SpinModel" to spin)
    └─ Plots (Folder)
@@ -219,21 +236,32 @@ Workspace
 ```
 Decorations are up to you. Use these tags so the client animates them:
 `TwinkleLight` (Neon bulbs; attribute `BaseColor`), `FloatingLantern`, `Spinner`,
-`SpinModel`, `FireplaceSound` (a Part inside each workshop), `AmbientFX` (particle emitters).
+`SpinModel`, `FireplaceSound` (a Part inside each workshop), `AmbientFX` (particle emitters),
+`Detail` (small parts hidden on Low graphics).
 Keep the plot paths free of collidable parts so pathfinding can find a route.
 
 ### 3c. Roblox items you create on the website
 | Item | Where it goes |
 |---|---|
-| Game Pass "Golden Star Hat" | `Config.Cosmetics` › StarHat › `Unlock.GamePassId` |
-| Game Pass "Aurora Trail" | `Config.Cosmetics` › AuroraTrail › `Unlock.GamePassId` |
-| Developer Product "Candy Cash Pack" | `Config.Robux.CandyPackProductId` |
+| Game Pass "2x Candy Cash" | `Config.Monetization.GamePasses.DoubleCash` |
+| Game Pass "2x XP" | `Config.Monetization.GamePasses.DoublePoints` |
+| Game Pass "North Pole VIP" | `Config.Monetization.GamePasses.VIP` |
+| Game Pass "Frost Krampus" | `Config.Monetization.GamePasses.FrostKrampus` |
+| Game Pass "Golden Star Hat" | `Config.Monetization.GamePasses.StarHat` |
+| Game Pass "Aurora Trail" | `Config.Monetization.GamePasses.AuroraTrail` |
+| Developer Products ×3 "Candy Cash 1k / 3k / 10k" | `Config.Monetization.CashPacks[n].ProductId` |
+| Default Roblox emotes | already on R15 avatars (`wave`, `cheer`, `dance`, `laugh`) |
+
+Search `Config.luau` for **`TODO(ID)`** to find all 11 placeholders.
 
 While an ID is `0`, the shop shows the item but tells players it's "coming soon".
 
 ---
 
 ## 4. Testing checklist
+
+**Automated logic tests**
+- [ ] Output shows `[TestHarness] ✅ all N checks passed`. These cover cash math, income, rebirth, capture control, counters and balance, XP, the daily streak, quests, config integrity and remote rate limits.
 
 **Boot**
 - [ ] No red errors in Output. You see `[MapBuilder] Built…`, `[PlotManager] 8 plots ready.` and `server ready`.
@@ -293,32 +321,30 @@ While an ID is `0`, the shop shows the item but tells players it's "coming soon"
 All numbers are in `Config.luau`.
 
 ### Current unit stats
-| Unit | Cost | Slots | HP | Damage / cooldown | DPS | DPS per 100 🍬 | HP per slot | Unlock |
-|---|---|---|---|---|---|---|---|---|
-| Naughty Elf | 35 | 1 | 60 | 8 / 0.8 s | 10 | **28.6** | 60 | – |
-| Snowman Brute | 140 | 2 | 320 | 24 / 1.5 s | 16 | 11.4 | 160 | Present Wrapper |
-| Gingerbread Archer | 180 | 1 | 90 | 14 / 1.3 s, range 22 | 10.8 | 6.0 | 90 | Cookie Oven |
-| Reindeer Rider | 260 | 2 | 180 | 18 / 1.0 s (×3 first hit) | 18 | 6.9 | 90 | Reindeer Stable |
-| Krampus | 550 | 3 | 900 | 45 / 1.8 s + 50% splash | 25+ | 4.5 | **300** | Naughty List Vault |
+| Unit | Cost | Slots | HP | Damage / cooldown | DPS | Spawn time | Strong vs | Weak vs | Unlock |
+|---|---|---|---|---|---|---|---|---|---|
+| Naughty Elf | 30 | 1 | 55 | 7 / 0.7 s | 10 | 1.0 s | Archer ×1.6 | Krampus, Brute | – |
+| Snowman Brute | 130 | 2 | 340 | 22 / 1.4 s | 15.7 | 2.0 s | Elf ×1.4, Rider ×1.5 | Archer | Present Wrapper |
+| Gingerbread Archer | 160 | 1 | 80 | 13 / 1.2 s, range 22 | 10.8 | 1.6 s | Brute ×1.6, Krampus ×1.6 | Elf, Rider | Cookie Oven |
+| Reindeer Rider | 230 | 2 | 190 | 17 / 1.0 s (×3 first hit) | 17 | 2.0 s | Archer ×1.8 | Brute | Reindeer Stable |
+| Krampus | 520 | 3 | 850 | 42 / 1.8 s + 50% splash | 23+ | 3.5 s | Elf ×1.5 | Archer | Naughty List Vault |
 
-The core trade-off: **elves are the most cash-efficient, big units are the most
-slot-efficient.** Early on, cash is tight and slots are free, so elf swarms win.
-Later, cash is plentiful but army capacity is capped, so Krampus and Brutes win.
-Keep that tension when you tune.
+Two trade-offs keep every unit useful:
+- **Cash vs slot efficiency.** Elves give the most DPS per Candy Cash; Krampus gives the most HP per army slot.
+- **Rock-paper-scissors counters** (`Config.Units.Counters`). Each unit beats one or two others and loses to one or two. The TestHarness asserts this, so a later balance tweak can't break it by accident.
 
 ### Economy (per minute, at TickSeconds 1.5 = 40 ticks/min)
 | Owned | Income / tick | ≈ Candy Cash / min |
 |---|---|---|
-| nothing (allowance) | 2 | 80 |
-| + Conveyor | 5 | 200 |
-| + Toy Maker | 11 | 440 |
-| + Present Wrapper | 23 | 920 |
-| + Cookie Oven | 45 | 1,800 |
-| + Reindeer Stable | 83 | 3,320 |
-| + Naughty List Vault | 143 | 5,720 |
-| + Shinier Toys 5 (×2.25) + Elf Overtime 5 (×2.5) | – | ~32,000 |
-
-Buying every machine costs 7,450; every upgrade level costs about 27,500.
+| nothing (allowance) | 3 | 120 |
+| + Conveyor (25) | 6 | 240 |
+| + Toy Maker (120) | 12 | 480 |
+| + Present Wrapper (400) | 24 | 960 |
+| + Cookie Oven (900) | 46 | 1,840 |
+| + Reindeer Stable (1,800) | 84 | 3,360 |
+| + Naughty List Vault (3,200) | 144 | 5,760 |
+| + Shinier Toys 5 (×2.0) + Elf Overtime 5 (×2.5) | – | ~28,800 |
+| each rebirth | +10% forever (max ×2) | |
 
 ### Tuning tips
 - **Rounds feel slow to start?** Raise `StartingCash` (150 → 250) or `BaseIncome` (2 → 4).

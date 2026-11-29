@@ -166,3 +166,19 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 
 print("🎄 [Main] " .. Config.GameName .. " server ready. Ho Ho Ho!")
+
+-- Logic tests (Studio only): ServerScriptService > Tests > TestHarness.
+if game:GetService("RunService"):IsStudio() and Config.RunTestsInStudio then
+	local tests = script.Parent:FindFirstChild("Tests")
+	local harness = tests and tests:FindFirstChild("TestHarness")
+	if harness then
+		task.spawn(function()
+			local ok, err = pcall(function()
+				require(harness).Run()
+			end)
+			if not ok then
+				warn("[Main] TestHarness crashed: " .. tostring(err))
+			end
+		end)
+	end
+end

@@ -202,3 +202,15 @@ Each entry lists what changed and the **decisions** made along the way
   - 3 icon concepts and 4 thumbnail concepts.
   - A 30-second shot-by-shot trailer script.
   - A pre-launch checklist: Studio/website setup, test passes, launch-day tasks.
+
+## QA phase 5 (written first): TestHarness
+
+- New `ServerScriptService/Tests/TestHarness` with **24 tests and about 140 assertions** on the pure game logic (`Shared/GameMath`) and `Config`. It runs automatically on Play in Studio (`Config.RunTestsInStudio`) and never on live servers.
+  - **Config integrity:** item requirements are ordered; unit, counter, cosmetic, pass, pack and quest references are valid; there's a 7-day calendar; every client→server remote has a rate limit (`Remotes.ClientToServer`); every sound key the code uses exists.
+  - **Cash math:** safe spend (exact zero, overspend, negative, NaN, infinity and string costs are rejected), income per tick with upgrades, rebirth and 2x cash, the rebirth cap, the tick interval floor, unit cap, and upgrade cost growth.
+  - **First-60-seconds simulation:** first unit by 30 s, Toy Maker by 60 s.
+  - **Combat and balance:** counters and charge; every unit beats something and loses to something; at least two different units are "best" in some situation; the counters have teeth (Krampus two-shots elves, a Rider charge one-shots archers, archers out-range all melee, Krampus is the best tank per slot, elves the best DPS per cash).
+  - **Capture:** empty, single, tie, majority, zero-count and three-way-tie rules, plus a 60-second scoring simulation. The 2x Points pass never boosts capture points.
+  - **Progression:** XP levels, the bounded huge-XP case, multipliers, daily streak readiness / reset / loop, deterministic quest picks, and Util formatting.
+- **Decision:** the harness was written while the three phase 1–4 audits ran in parallel. Their fixes follow below.
+- README updated with every new script location, the new hand-built model names (Krampus_Frost, new cosmetic Accessories, GlobalBoard), all 11 placeholder IDs, and the current balance tables.

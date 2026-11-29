@@ -15,8 +15,8 @@ local RunService = game:GetService("RunService")
 local Remotes = {}
 
 -- RemoteEvents used by the game.
-local EVENT_NAMES = {
-	-- client -> server
+-- Client -> server requests (every one is guarded by RemoteGuard + Config.RateLimits).
+local CLIENT_TO_SERVER = {
 	"BuyUnit", -- (unitTypeId: string, amount: number)
 	"BuyUpgrade", -- (upgradeId: string)
 	"ClaimDaily", -- ()
@@ -32,8 +32,10 @@ local EVENT_NAMES = {
 	"ReadyUp", -- ()                         "Play Again" button
 	"Emote", -- (emoteId: string)
 	"JoinFriend", -- (friendUserId: number, jobId: string)
+}
 
-	-- server -> client
+-- Server -> client messages.
+local SERVER_TO_CLIENT = {
 	"Notify", -- (data: {Title, Text, Kind, Sound})
 	"ZoneUpdate", -- (state: table) capture bar + leaderboard, every second
 	"RoundEnded", -- (results: table)
@@ -42,6 +44,17 @@ local EVENT_NAMES = {
 	"PlotAssigned", -- (plotIndex: number, spawnPosition: Vector3)
 	"RoundResults", -- (myResults: table) personal results screen
 }
+
+local EVENT_NAMES = {}
+for _, name in ipairs(CLIENT_TO_SERVER) do
+	table.insert(EVENT_NAMES, name)
+end
+for _, name in ipairs(SERVER_TO_CLIENT) do
+	table.insert(EVENT_NAMES, name)
+end
+
+Remotes.ClientToServer = CLIENT_TO_SERVER
+Remotes.ServerToClient = SERVER_TO_CLIENT
 
 local FUNCTION_NAMES = {
 	"GetShopData", -- client asks for profile/cosmetic/daily info
