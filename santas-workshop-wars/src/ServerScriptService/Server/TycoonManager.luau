@@ -209,7 +209,9 @@ function TycoonManager:TryBuyItem(player: Player, itemId: string): boolean
 	state.Owned[itemId] = true
 	player:SetAttribute("Item_" .. itemId, true)
 
-	local template = plotStorage(plot).Items:FindFirstChild(itemId)
+	local storage = plotStorage(plot)
+	local itemsStore = storage and storage:FindFirstChild("Items")
+	local template = itemsStore and itemsStore:FindFirstChild(itemId)
 	local position = plot.PlayerSpawnCFrame.Position
 	if template then
 		local clone = template:Clone()
@@ -436,7 +438,7 @@ local function collect(player: Player, plot, collector: BasePart)
 	state.LastCollect = now
 	state.Stored -= amount
 	TycoonManager:AddCash(player, amount)
-	player:SetAttribute("CollectCount", (player:GetAttribute("CollectCount") or 0) + 1)
+	player:SetAttribute("CollectCount", ((player:GetAttribute("CollectCount") :: number?) or 0) + 1)
 	if S.QuestManager then
 		S.QuestManager:Progress(player, "CollectCash", amount)
 	end

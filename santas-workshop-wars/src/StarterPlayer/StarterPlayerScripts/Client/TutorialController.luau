@@ -177,10 +177,11 @@ local function pointAt(target: BasePart)
 	arrow.TextColor3 = Colors.Gold
 	arrow.TextStrokeTransparency = 0
 	arrow.Parent = gui
-	pulseTween = TweenService:Create(gui, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+	local bounce = TweenService:Create(gui, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
 		StudsOffset = Vector3.new(0, 7, 0),
 	})
-	pulseTween:Play()
+	bounce:Play()
+	pulseTween = bounce
 end
 
 local function pulseButton(button: TextButton)
@@ -188,10 +189,11 @@ local function pulseButton(button: TextButton)
 	local scale = button:FindFirstChildOfClass("UIScale")
 	if scale then
 		pulsingButton = button
-		pulseTween = TweenService:Create(scale, TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+		local pulse = TweenService:Create(scale, TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
 			Scale = 1.18,
 		})
-		pulseTween:Play()
+		pulse:Play()
+		pulseTween = pulse
 	end
 end
 
@@ -284,10 +286,11 @@ local function update()
 	if step.Target then
 		local target = step.Target()
 		if target and target:IsA("BasePart") then
-			if not arrowPart or (arrowPart.Position - target.Position).Magnitude > 2 then
+			-- New target, moved target, or the character respawned (beam lost its end).
+			local moved = not arrowPart or (arrowPart.Position - target.Position).Magnitude > 2
+			local respawned = beam ~= nil and beam.Attachment0 ~= ensureCharacterAttachment()
+			if moved or respawned then
 				pointAt(target)
-			elseif beam and beam.Attachment0 ~= ensureCharacterAttachment() then
-				pointAt(target) -- character respawned
 			end
 		end
 	end

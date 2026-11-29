@@ -23,7 +23,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local GameMath = require(Shared:WaitForChild("GameMath"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
 local Util = require(Shared:WaitForChild("Util"))
 
 local RateLimiter = require(script.Parent:WaitForChild("RateLimiter"))

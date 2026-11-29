@@ -27,7 +27,7 @@ local Util = require(Shared:WaitForChild("Util"))
 
 local AtmosphereManager = {}
 
-local S
+local _S -- (kept for symmetry with the other modules)
 local atmosphere: Atmosphere? = nil
 
 -- Normal vs blizzard atmosphere values.
@@ -148,7 +148,7 @@ local function addFireplace(part: Instance)
 end
 
 function AtmosphereManager:Init(services)
-	S = services
+	_S = services
 	setupLighting()
 end
 

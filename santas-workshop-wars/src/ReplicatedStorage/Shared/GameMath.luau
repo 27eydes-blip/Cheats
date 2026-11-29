@@ -146,7 +146,7 @@ function GameMath.ComputeController(counts: { [number]: number }): (number, bool
 end
 
 -- Points earned this second by the controller.
-function GameMath.CapturePoints(doublePoints: boolean?): number
+function GameMath.CapturePoints(_doublePoints: boolean?): number
 	-- 2x Points pass doubles XP, NOT capture points (no pay-to-win).
 	return Config.Capture.PointsPerSecond
 end
@@ -213,15 +213,16 @@ end
 
 -- Deterministic pick of `count` quest ids for a day + user (same all day).
 function GameMath.PickQuests(day: number, userId: number, count: number): { string }
-	local pool = {}
+	local pool: { string } = {}
 	for _, quest in ipairs(Config.Quests.Pool) do
 		table.insert(pool, quest.Id)
 	end
 	local random = Random.new(day * 7919 + (userId % 100000))
-	local picked = {}
+	local picked: { string } = {}
 	while #picked < count and #pool > 0 do
 		local index = random:NextInteger(1, #pool)
-		table.insert(picked, table.remove(pool, index))
+		local id = table.remove(pool, index) :: string
+		table.insert(picked, id)
 	end
 	return picked
 end

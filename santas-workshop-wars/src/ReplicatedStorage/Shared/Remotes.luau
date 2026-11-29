@@ -89,11 +89,11 @@ local function getFolder(): Folder
 			end
 		end
 		folder = existing
-	else
-		folder = ReplicatedStorage:WaitForChild("Remotes")
+		return existing
 	end
-
-	return folder :: Folder
+	local found = ReplicatedStorage:WaitForChild("Remotes") :: Folder
+	folder = found
+	return found
 end
 
 -- Returns the RemoteEvent called `name`.

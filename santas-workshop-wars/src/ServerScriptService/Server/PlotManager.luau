@@ -250,7 +250,7 @@ function PlotManager:Init(services)
 		local ib = b:GetAttribute("Index") or tonumber(string.match(b.Name, "%d+")) or 0
 		return ia < ib
 	end)
-	for i, plotModel in ipairs(models) do
+	for _, plotModel in ipairs(models) do
 		if plotModel:IsA("Model") then
 			table.insert(plots, buildPlotData(plotModel, #plots + 1))
 		end

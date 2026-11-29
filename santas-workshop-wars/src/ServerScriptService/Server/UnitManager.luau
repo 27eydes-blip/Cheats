@@ -146,7 +146,7 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 		root:SetNetworkOwner(nil) -- the server simulates units (exploit-proof)
 	end)
 
-	local unit = {
+	local unit: any = {
 		Id = nextId,
 		Model = model,
 		Humanoid = humanoid,

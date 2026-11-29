@@ -47,7 +47,7 @@ local function row(parent: Instance, title: string, order: number): Frame
 	return buttons
 end
 
-local function build(content: ScrollingFrame, ui)
+local function build(content: ScrollingFrame, _ui)
 	local settings = Client.GraphicsSettings
 
 	-- Graphics quality

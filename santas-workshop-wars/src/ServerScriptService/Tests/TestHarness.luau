@@ -225,7 +225,7 @@ local function runAll()
 	test("Fun: first unit within 30 s, Toy Maker within 60 s", function()
 		local cash = Config.Tycoon.StartingCash
 		local stored = Config.Tycoon.CollectorStartAmount
-		local owned = {}
+		local owned: { [string]: boolean } = {}
 		local conveyor = Config.GetItem("Conveyor")
 		local toyMaker = Config.GetItem("ToyMaker")
 		local elf = Config.Units.Types.NaughtyElf

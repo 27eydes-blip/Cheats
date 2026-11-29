@@ -770,7 +770,7 @@ local function buildEvent(frame: ScrollingFrame, ui)
 		loading:Destroy()
 		local event = data.Event
 
-		local header = Theme.Label(frame, "❄ " .. event.Name .. " ❄", {
+		Theme.Label(frame, "❄ " .. event.Name .. " ❄", {
 			Size = UDim2.new(1, 0, 0, 42),
 			TextColor3 = Color3.fromRGB(170, 225, 255),
 			LayoutOrder = 1,

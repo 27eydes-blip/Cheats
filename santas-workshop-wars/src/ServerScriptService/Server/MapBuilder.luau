@@ -432,7 +432,7 @@ local function presentPile(parent: Instance, basePos: Vector3, count: number)
 		return placeOverride(override, parent, CFrame.new(basePos))
 	end
 	local pile = model(parent, "PresentPile")
-	for i = 1, count do
+	for _ = 1, count do
 		local s = 1.5 + math.random() * 2.2
 		local size = Vector3.new(s, s * (0.7 + math.random() * 0.5), s)
 		local offset = Vector3.new(math.random(-30, 30) / 10, size.Y / 2, math.random(-30, 30) / 10)
@@ -722,8 +722,8 @@ local function buildPlaza(map: Folder)
 
 	-- Global leaderboard board (SocialManager fills "List").
 	do
-		local count = math.clamp(MAP.PlotCount, 4, 8)
-		local angle = ((count - 1.5) / count) * math.pi * 2
+		local wheelCount = math.clamp(MAP.PlotCount, 4, 8)
+		local angle = ((wheelCount - 1.5) / wheelCount) * math.pi * 2
 		local dir = Vector3.new(math.cos(angle), 0, math.sin(angle))
 		local base = dir * (R + 40) -- between the plaza statues (64) and the gingerbread houses (112)
 		local boardModel = model(map, "GlobalBoard")
@@ -1146,7 +1146,7 @@ ItemBuilders.NaughtyListVault = function(m: Model, L)
 	local glow = part(m, Vector3.new(1, 1, 1), L(29, 5, -12), Color3.fromRGB(255, 40, 40), Enum.Material.SmoothPlastic, DECOR)
 	glow.Transparency = 1
 	addLight(glow, Color3.fromRGB(255, 50, 50), 16, 1.8)
-	for i = 1, 8 do
+	for _ = 1, 8 do
 		ball(m, 1 + math.random() * 0.8, L(30 + math.random() * 3, 0.6, -4 + math.random() * 3), C.Black, Enum.Material.Slate, DECOR)
 	end
 	-- Draped chains.

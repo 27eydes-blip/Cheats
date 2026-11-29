@@ -46,7 +46,7 @@ end
 --------------------------------------------------------------------------
 local function isFriends(a: Player, b: Player): boolean
 	local ok, result = pcall(function()
-		return a:IsFriendsWith(b.UserId)
+		return a:IsFriendsWithAsync(b.UserId)
 	end)
 	return ok and result == true
 end
@@ -200,7 +200,7 @@ local function onJoinFriend(player: Player, friendId: any, _clientJobId: any)
 		return
 	end
 	local ok, friends = pcall(function()
-		return player:IsFriendsWith(friendId)
+		return player:IsFriendsWithAsync(friendId)
 	end)
 	if not ok or not friends then
 		S.Notify(player, "Hmm…", "You can only join your Roblox friends. 🎄", "error", "Error")

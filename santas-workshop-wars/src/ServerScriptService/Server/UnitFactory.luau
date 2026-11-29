@@ -328,7 +328,7 @@ end
 -- Shared extras: health bar + march trail
 --------------------------------------------------------------------------
 -- topY = height of the unit's head relative to the root center.
-local function addHealthBar(model: Model, root: BasePart, team: Color3, topY: number)
+local function addHealthBar(_model: Model, root: BasePart, team: Color3, topY: number)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "HealthGui"
 	gui.Size = UDim2.new(3, 0, 0.45, 0)

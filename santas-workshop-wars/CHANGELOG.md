@@ -282,3 +282,35 @@ Two independent line-by-line audits of the server found no syntax errors, bad re
 
 - `QA_REPORT.md` gives a hand-traced walkthrough of every main flow (boot, join, tycoon, cash, units, capture, round, leave, death, data, Robux), the exploit and edge-case coverage, and the remaining known risks.
 - The TestHarness (added earlier) covers cash math, scoring, capture control, unit stats and counters, progression and config integrity.
+
+---
+
+# "Make it actually work" pass
+
+## Step 1: Self-check with real tools
+
+The tools **could be installed** in this environment (earlier attempts had been blocked):
+
+| Tool | Version | Result |
+|---|---|---|
+| `luau-compile` (luau-lang/luau) | latest release | **All 40 files compile.** This is the first real syntax check. |
+| `luau-lsp analyze` + Roblox `globalTypes.d.luau` + Rojo sourcemap | 1.70.1 / Rojo 7.4.4 | 18 findings → **0** |
+| `selene` | 0.27.1 | 1 error + 6 warnings → **0** |
+| `luau` runtime | latest | **TestHarness: 238/238 checks pass (22 tests)**, now actually executed |
+
+- **Type-checker fixes:**
+  - `Remotes` cast of a possibly-nil folder.
+  - `GameMath.PickQuests` element types.
+  - Unknown-key tables in UnitManager / TestHarness.
+  - `TycoonManager` indexed a storage `Folder` child directly; it now uses `FindFirstChild` with a nil guard.
+  - `Tween?` nil warnings in the tutorial.
+  - Three unused `Remotes` imports.
+  - A shadowed local in MapBuilder.
+  - `Player:IsFriendsWith` is deprecated; it's now `IsFriendsWithAsync`.
+- **selene fixes:** an `if/elseif` with identical branches in the tutorial (merged), plus unused loop variables and parameters.
+- **Decision:** `selene generate-roblox-std` can't download its API dump through this environment's TLS proxy (its HTTP client ignores the CA bundle). The repo now ships `roblox_sww.yml`, a Roblox globals std, so selene's general lints run; the Roblox API itself is checked by luau-lsp.
+- **New tools:**
+  - `tools/run_logic_tests.py` bundles Config, GameMath, Util, Remotes and TestHarness with a tiny Roblox stub and runs them on the standalone `luau` runtime, so balance changes can be tested without Studio.
+  - `tools/check.sh` runs all four checks in one command.
+  - `rokit.toml` now also pins luau-lsp.
+- The earlier docs said "24 tests". The real count is **22 tests and 238 checks**.
