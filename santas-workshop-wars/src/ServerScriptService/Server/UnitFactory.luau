@@ -608,7 +608,8 @@ local function addHealthBar(model: Model, root: BasePart, team: Color3, topY: nu
 		name.Parent = gui
 	end
 	gui.LightInfluence = 0
-	gui.AlwaysOnTop = false
+	-- Only the boss bar shows through walls; normal bars stay behind scenery.
+	gui.AlwaysOnTop = model:GetAttribute("BossBar") == true
 	gui.Parent = root
 
 	local back = Instance.new("Frame")

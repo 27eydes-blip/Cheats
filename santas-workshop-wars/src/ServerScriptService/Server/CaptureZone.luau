@@ -32,11 +32,19 @@ local ringParts: { BasePart } = {}
 local ringLights: { Light } = {}
 local starEmitters: { ParticleEmitter } = {}
 local controllerId = 0
--- The last PLAYER who held the plaza. A tie drops controllerId to 0 for a
--- tick, so "who was it stolen from" must survive ties.
+-- The last PLAYER who held the plaza. A tie, the Snow Goons or the Frost
+-- Giant drop controllerId away from them for a moment, so "who was it
+-- stolen from" and "is this a quick re-take" must survive those.
 local lastHolderId = 0
-local lastCalloutAt: { [number]: number } = {} -- by UserId
+-- True while the goons or the giant hold the plaza: taking it back from them
+-- is a capture, never a "stolen from <last player>".
+local heldByNonPlayer = false
+-- When each player last LOST the plaza (by UserId). The retake quiet window
+-- counts from here, so a long hold that blips to a tie for one tick is not
+-- a fresh capture.
+local lostAt: { [number]: number } = {}
 local lastTieNoteAt = 0
+local lastGoonNoteAt = 0
 local lastPainted: Color3? = nil
 local RETAKE_QUIET_SECONDS = 10 -- same player re-taking after a tie: no new callout
 local TIE_NOTE_SECONDS = 15
@@ -80,8 +88,9 @@ local function paint(color: Color3)
 end
 
 local function playerById(userId: number): Player?
-	-- The Snow Goon / Frost Giant pseudo ids must never resolve to a player
-	-- (Studio "Local Server" test players have small negative UserIds).
+	-- The Snow Goon / Frost Giant pseudo ids must never resolve to a player.
+	-- Config keeps them far below Studio "Local Server" test ids (-1, -2, ...),
+	-- so this is only a safety net.
 	if userId == 0 or userId == Config.Neutral.OwnerId or userId == Config.Bosses.FrostGiant.OwnerId then
 		return nil
 	end
@@ -91,8 +100,10 @@ end
 function CaptureZone:Reset()
 	controllerId = 0
 	lastHolderId = 0
-	table.clear(lastCalloutAt)
+	heldByNonPlayer = false
+	table.clear(lostAt)
 	lastTieNoteAt = 0
+	lastGoonNoteAt = 0
 	Remotes.GameState():SetAttribute("ControllerId", 0)
 	paint(Config.NeutralStarColor)
 end
@@ -162,6 +173,9 @@ function CaptureZone:Tick()
 
 	if newController ~= controllerId then
 		local now = os.clock()
+		if playerById(controllerId) then
+			lostAt[controllerId] = now
+		end
 		controllerId = newController
 		Remotes.GameState():SetAttribute("ControllerId", controllerId)
 		local player = playerById(controllerId)
@@ -172,13 +186,13 @@ function CaptureZone:Tick()
 			-- Only a real change of holder (or a re-take after a quiet spell)
 			-- counts as a capture and gets the big callout.
 			local victim: Player? = nil
-			if lastHolderId ~= 0 and lastHolderId ~= player.UserId then
+			if not heldByNonPlayer and lastHolderId ~= 0 and lastHolderId ~= player.UserId then
 				victim = playerById(lastHolderId)
 			end
-			local retake = lastHolderId == player.UserId and now - (lastCalloutAt[player.UserId] or -math.huge) < RETAKE_QUIET_SECONDS
+			local retake = lastHolderId == player.UserId and now - (lostAt[player.UserId] or -math.huge) < RETAKE_QUIET_SECONDS
 			lastHolderId = player.UserId
+			heldByNonPlayer = false
 			if not retake then
-				lastCalloutAt[player.UserId] = now
 				player:SetAttribute("RoundCaptures", (player:GetAttribute("RoundCaptures") or 0) + 1)
 				local data = S.DataManager:Get(player)
 				local fx = data and data.Equipped and data.Equipped.ZoneFX
@@ -192,12 +206,16 @@ function CaptureZone:Tick()
 				end
 			end
 		elseif controllerId == Config.Bosses.FrostGiant.OwnerId then
-			lastHolderId = 0 -- taking it back from the giant is a capture, not a steal
+			heldByNonPlayer = true -- taking it back from the giant is a capture, not a steal
 			paint(Config.Bosses.FrostGiant.Color)
 		elseif controllerId == Config.Neutral.OwnerId then
-			lastHolderId = 0
+			heldByNonPlayer = true
 			paint(Config.Neutral.Color)
-			S.NotifyAll("Snow Goons!", "The " .. Config.Neutral.Name .. " hold the plaza. Send your army to clear them! ❄", "event")
+			-- Goons <-> tie flapping would otherwise toast everyone every second or two.
+			if now - lastGoonNoteAt > TIE_NOTE_SECONDS then
+				lastGoonNoteAt = now
+				S.NotifyAll("Snow Goons!", "The " .. Config.Neutral.Name .. " hold the plaza. Send your army to clear them! ❄", "event")
+			end
 		else
 			paint(Config.NeutralStarColor)
 			if tie and now - lastTieNoteAt > TIE_NOTE_SECONDS then

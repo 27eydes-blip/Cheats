@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
+local Config = require(Shared:WaitForChild("Config", 20))
 local Remotes = require(Shared:WaitForChild("Remotes", 20))
 local Util = require(Shared:WaitForChild("Util", 20))
 
@@ -61,8 +62,10 @@ function DebugOverlay:Start()
 				local state = Remotes.GameState()
 				local controllerId = state:GetAttribute("ControllerId") or 0
 				local controller = "nobody"
-				if controllerId == -1 then
+				if controllerId == Config.Neutral.OwnerId then
 					controller = "Snow Goons (neutral)"
+				elseif controllerId == Config.Bosses.FrostGiant.OwnerId then
+					controller = "Frost Giant"
 				elseif controllerId ~= 0 then
 					local who = Players:GetPlayerByUserId(controllerId)
 					controller = (who and who.DisplayName) or tostring(controllerId)

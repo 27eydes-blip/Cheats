@@ -22,6 +22,9 @@ local CharacterDecor = {}
 
 local S
 local PREFIX = "SWW_"
+-- Avatar hats taken off for a game hat, kept per character so they can be put
+-- back when the game hat is unequipped. Weak keys: a removed character's entry goes away.
+local hiddenHats: { [Model]: { Accessory } } = setmetatable({} :: any, { __mode = "k" })
 
 local C = {
 	Red = Color3.fromRGB(205, 30, 45),
@@ -367,6 +370,8 @@ function CharacterDecor:Apply(player: Player)
 	local equipped = (data and data.Equipped) or Config.DefaultEquipped
 
 	if Config.RemoveAvatarHats and equipped.Hat and equipped.Hat ~= "None" then
+		local hidden = hiddenHats[character] or {}
+		hiddenHats[character] = hidden
 		for _, child in ipairs(character:GetChildren()) do
 			if child:IsA("Accessory") and string.sub(child.Name, 1, #PREFIX) ~= PREFIX then
 				-- Classic hats can report AccessoryType Unknown; check the attachment too.
@@ -374,10 +379,22 @@ function CharacterDecor:Apply(player: Player)
 				local isHat = child.AccessoryType == Enum.AccessoryType.Hat
 					or (handle ~= nil and handle:FindFirstChild("HatAttachment") ~= nil)
 				if isHat then
-					child:Destroy()
+					child.Parent = nil
+					table.insert(hidden, child)
 				end
 			end
 		end
+	elseif hiddenHats[character] then
+		-- Game hat unequipped: give the avatar its own hats back.
+		for _, accessory in ipairs(hiddenHats[character]) do
+			local handle = accessory:FindFirstChild("Handle")
+			local oldWeld = handle and handle:FindFirstChild("AccessoryWeld")
+			if oldWeld then
+				oldWeld:Destroy() -- AddAccessory makes a fresh weld
+			end
+			humanoid:AddAccessory(accessory)
+		end
+		hiddenHats[character] = nil
 	end
 
 	for _, slot in ipairs(Config.CosmeticSlots) do

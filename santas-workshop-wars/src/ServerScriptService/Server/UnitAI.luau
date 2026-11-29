@@ -84,7 +84,7 @@ local function forEachEnemyNear(unit, center: Vector3, radius: number, fn)
 	local r2 = radius * radius
 	local cx, cz = center.X // CELL, center.Z // CELL
 	local span = math.ceil(radius / CELL)
-	local px, py, pz = center.X, center.Y, center.Z
+	local px, pz = center.X, center.Z
 	local checks = 0
 	for dx = -span, span do
 		for dz = -span, span do
@@ -93,9 +93,12 @@ local function forEachEnemyNear(unit, center: Vector3, radius: number, fn)
 				for _, other in ipairs(bucket) do
 					if other.Alive and other.OwnerId ~= unit.OwnerId then
 						checks += 1
+						-- Flat (ground-plane) distance: root centres sit at different heights
+						-- (an elf's is 2 studs up, the Frost Giant's 7), so a 3D distance would
+						-- keep short-range units from ever reaching a tall target.
 						local o = other.Pos
-						local ox, oy, oz = o.X - px, o.Y - py, o.Z - pz
-						local dSq = ox * ox + oy * oy + oz * oz
+						local ox, oz = o.X - px, o.Z - pz
+						local dSq = ox * ox + oz * oz
 						if dSq <= r2 then
 							fn(other, dSq)
 						end

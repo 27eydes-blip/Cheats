@@ -350,8 +350,12 @@ function UnitManager:Kill(unit, killer)
 		return
 	end
 	unit.Alive = false
-	if unit.IsBoss and killer then
-		rewardBoss(unit)
+	if unit.IsBoss then
+		-- Stop the boss music layer straight away instead of on the next boss tick.
+		Remotes.GameState():SetAttribute("BossAlive", self:BossAlive())
+		if killer then
+			rewardBoss(unit)
+		end
 	end
 	if killer and killer.Owner and not unit.IsBoss then
 		trackStreak(killer, unit)
@@ -560,7 +564,6 @@ end
 -- Bosses that outstay their Lifetime stomp away (no reward).
 local function bossStep(self)
 	local now = os.clock()
-	Remotes.GameState():SetAttribute("BossAlive", self:BossAlive())
 	for _, unit in ipairs(self.Units) do
 		if unit.Alive and unit.IsBoss and now >= unit.ExpiresAt then
 			unit.Alive = false
@@ -569,6 +572,8 @@ local function bossStep(self)
 			S.Callout("THE GIANT STOMPS AWAY", "Nobody beat it this time…", unit.Color, "BossRoar")
 		end
 	end
+	-- After the expiry loop, so a boss that just stomped away stops the music now.
+	Remotes.GameState():SetAttribute("BossAlive", self:BossAlive())
 end
 
 local function neutralStep(self)
@@ -794,9 +799,19 @@ function UnitManager:Start()
 			return
 		end
 		local healByOwner: { [Player]: number } = {}
+		-- unit.InPlaza never goes back to false, so check the real position too:
+		-- a unit that chased an enemy out of the plaza should not be healed.
+		local plazaCenter = S.CaptureZone:GetCenter()
+		local plazaRadius = S.CaptureZone:GetRadius()
 		for _, unit in ipairs(self.Units) do
 			local owner = unit.Owner
-			if unit.Alive and owner and unit.InPlaza and unit.HP < unit.MaxHP then
+			if
+				unit.Alive
+				and owner
+				and unit.InPlaza
+				and unit.HP < unit.MaxHP
+				and Util.FlatDistance(unit.Pos, plazaCenter) <= plazaRadius
+			then
 				local heal = healByOwner[owner]
 				if heal == nil then
 					heal = S.TycoonManager:GetBuffs(owner).HealPerSecond

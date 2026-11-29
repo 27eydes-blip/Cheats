@@ -186,8 +186,8 @@ local function build()
 		Position = UDim2.new(0.5, 0, 0, 0),
 		Size = UDim2.fromOffset(360, 84),
 	})
-	local playScale = play:FindFirstChildOfClass("UIScale") or Theme.Make("UIScale", { Parent = play })
-	TweenService:Create(playScale, TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.06 }):Play()
+	-- Registered with Theme so the press/hover animation can resume the pulse.
+	Theme.Pulse(play, 1.06, 0.7)
 	Theme.Button(buttons, "📖 HOW TO PLAY", Colors.Red, function()
 		howTo.Visible = not howTo.Visible
 	end, {
