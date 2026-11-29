@@ -21,11 +21,11 @@ const along = (g) => { g.rotateX(-Math.PI / 2); return g; }; // lathe/cylinder +
 export function wearMaterial(role, style, S) {
   const key = role + ':' + style;
   if (matCache.has(key)) return matCache.get(key);
-  const base = { steel: S.metal, iron: S.metal.map((c) => c * 0.8), paint: S.paint, wood: [0.42, 0.28, 0.17], brass: [0.78, 0.6, 0.3], tape: [0.12, 0.12, 0.12], rope: [0.62, 0.52, 0.36], rubber: [0.08, 0.08, 0.08], glass: [0.45, 0.75, 0.65], leather: [0.32, 0.18, 0.1], bone: [0.82, 0.76, 0.64], accent: S.accent, white: [0.92, 0.9, 0.84] }[role] || S.metal;
-  const metal = ['steel', 'iron', 'brass'].includes(role) ? 0.85 : role === 'paint' || role === 'accent' ? 0.35 : 0;
-  const rough = { steel: 0.42, iron: 0.55, brass: 0.32, glass: 0.06, rubber: 0.8, tape: 0.7, rope: 0.95, wood: 0.75, leather: 0.6, paint: 0.5, accent: 0.45, bone: 0.5, white: 0.6 }[role] ?? 0.6;
+  const base = { chrome: [0.8, 0.81, 0.83], steel: S.metal, iron: S.metal.map((c) => c * 0.8), paint: S.paint, wood: [0.42, 0.28, 0.17], brass: [0.78, 0.6, 0.3], tape: [0.12, 0.12, 0.12], rope: [0.62, 0.52, 0.36], rubber: [0.08, 0.08, 0.08], glass: [0.45, 0.75, 0.65], leather: [0.32, 0.18, 0.1], bone: [0.82, 0.76, 0.64], accent: S.accent, white: [0.92, 0.9, 0.84] }[role] || S.metal;
+  const metal = role === 'chrome' ? 1 : ['steel', 'iron', 'brass'].includes(role) ? 0.85 : role === 'paint' || role === 'accent' ? 0.35 : 0;
+  const rough = { chrome: 0.16, steel: 0.42, iron: 0.55, brass: 0.32, glass: 0.06, rubber: 0.8, tape: 0.7, rope: 0.95, wood: 0.75, leather: 0.6, paint: 0.5, accent: 0.45, bone: 0.5, white: 0.6 }[role] ?? 0.6;
   const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(...base), metalness: metal, roughness: rough, transparent: role === 'glass', opacity: role === 'glass' ? 0.75 : 1 });
-  const u = { uWear: { value: 0.3 }, uSalt: { value: 0.1 }, uRust: { value: S.rust ?? 0.4 }, uKind: { value: ['steel', 'iron', 'brass'].includes(role) ? 1 : role === 'paint' || role === 'accent' ? 2 : role === 'wood' ? 3 : 0 } };
+  const u = { uWear: { value: 0.3 }, uSalt: { value: 0.1 }, uRust: { value: role === 'chrome' ? 0.08 : S.rust ?? 0.4 }, uKind: { value: ['chrome', 'steel', 'iron', 'brass'].includes(role) ? 1 : role === 'paint' || role === 'accent' ? 2 : role === 'wood' ? 3 : 0 } };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
@@ -128,12 +128,7 @@ export function buildWeapon(id, def, mods, styles, kind) {
     const B = P.body;
     const body = cached('body:' + B, () => {
       switch (B) {
-        case 'hand_cannon': { // a big chromed slab: heavy barrel with a brake, long slide, deep frame
-          const br = along(L([[0.019, 0], [0.021, 0.01], [0.021, 0.24], [0.026, 0.25], [0.026, 0.29], [0.02, 0.3], [0.001, 0.3]], 18)); br.translate(0, 0.07, -0.02);
-          const sl = new THREE.BoxGeometry(0.044, 0.05, 0.27, 2, 2, 6); sl.translate(0, 0.075, 0.06);
-          const fr = new THREE.BoxGeometry(0.038, 0.04, 0.16, 1, 1, 3); fr.translate(0, 0.035, 0.08);
-          const tg = new THREE.TorusGeometry(0.022, 0.004, 6, 14, Math.PI); tg.rotateY(Math.PI / 2); tg.translate(0, 0.02, 0.06);
-          return mergeGeometries([br.toNonIndexed(), sl.toNonIndexed(), fr.toNonIndexed(), tg.toNonIndexed()]); }
+        case 'hand_cannon': { const rail = new THREE.BoxGeometry(0.03, 0.01, 0.15); rail.translate(0, 0.058, -0.03); return rail; }   // the dust-cover rail; the parts are built below
         case 'speargun': { const tube = along(L([[0.018, 0], [0.02, 0.02], [0.018, 0.85], [0.022, 0.88], [0.001, 0.9]], 14)); tube.translate(0, 0.025, 0.05); return tube; }
         case 'flare_pistol': { const br = along(L([[0.022, 0], [0.024, 0.02], [0.02, 0.2], [0.024, 0.22], [0.018, 0.22]], 16)); br.translate(0, 0.06, 0.02); const fr = new THREE.BoxGeometry(0.03, 0.05, 0.12); fr.translate(0, 0.045, 0.05); return mergeGeometries([br.toNonIndexed(), fr.toNonIndexed()]); }
         case 'nail_rifle': { const rcv = new THREE.BoxGeometry(0.05, 0.08, 0.36, 2, 2, 6); rcv.translate(0, 0.05, -0.12); const br = along(L([[0.012, 0], [0.012, 0.4], [0.016, 0.42], [0.001, 0.42]], 10)); br.translate(0, 0.06, -0.3); return mergeGeometries([rcv.toNonIndexed(), br.toNonIndexed()]); }
@@ -145,15 +140,32 @@ export function buildWeapon(id, def, mods, styles, kind) {
       }
     });
     add(body, B === 'crossbow' || B === 'sling' ? 'wood' : 'steel');
-    if (B === 'hand_cannon') { // rust-dark frame and hammer, brake slots in brass, tide rings round the barrel
-      add(cached('hc_frame', () => new THREE.BoxGeometry(0.04, 0.03, 0.12).translate(0, 0.04, 0.1)), 'iron');
-      for (let k = 0; k < 3; k++) add(cached('hc_ring', () => new THREE.TorusGeometry(0.022, 0.0025, 6, 18)), 'brass', 0, 0.07, -0.08 - k * 0.05);
-      add(cached('hc_hammer', () => new THREE.BoxGeometry(0.012, 0.03, 0.02).translate(0, 0.105, 0.19)), 'iron');
+    if (B === 'hand_cannon') {
+      // The Salt King: a heavy semi-auto. Chrome slide with rear serrations and fixed sights, a heavy chrome barrel
+      // standing proud of the slide with brass tide rings and a ported muzzle, a dark steel frame and trigger guard,
+      // a raked wooden grip with a brass medallion. Pistol-sized (≈28 cm), sights on top at y ≈ 0.106.
+      add(cached('hc_slide', () => { const g0 = new THREE.BoxGeometry(0.034, 0.036, 0.21, 2, 2, 4); g0.translate(0, 0.082, -0.015); return g0; }), 'chrome');
+      add(cached('hc_slidetop', () => { const g0 = new THREE.BoxGeometry(0.02, 0.006, 0.2); g0.translate(0, 0.102, -0.015); return g0; }), 'iron');
+      for (let k = 0; k < 6; k++) add(cached('hc_serr', () => new THREE.BoxGeometry(0.0356, 0.026, 0.003)), 'iron', 0, 0.082, 0.065 + k * 0.006);
+      add(cached('hc_rsight', () => { const g0 = new THREE.BoxGeometry(0.022, 0.01, 0.008); g0.translate(0, 0.108, 0.082); return g0; }), 'iron');
+      add(cached('hc_fsight', () => { const g0 = new THREE.BoxGeometry(0.005, 0.012, 0.01); g0.translate(0, 0.109, -0.112); return g0; }), 'brass');
+      add(cached('hc_barrel', () => along(L([[0.0135, 0], [0.0135, 0.07], [0.016, 0.072], [0.016, 0.075], [0.0135, 0.077], [0.0135, 0.09]], 18)).translate(0, 0.078, -0.118)), 'chrome');
+      add(cached('hc_bore', () => along(L([[0.006, 0], [0.006, 0.02]], 10)).translate(0, 0.078, -0.205)), 'rubber');
+      add(cached('hc_comp', () => { const g0 = new THREE.BoxGeometry(0.03, 0.03, 0.03); g0.translate(0, 0.08, -0.185); return g0; }), 'iron');
+      for (let k = 0; k < 3; k++) add(cached('hc_port', () => new THREE.BoxGeometry(0.031, 0.004, 0.006)), 'rubber', 0, 0.093, -0.176 - k * 0.009);
+      for (let k = 0; k < 2; k++) add(cached('hc_ring', () => new THREE.TorusGeometry(0.0145, 0.0018, 6, 18)), 'brass', 0, 0.078, -0.133 - k * 0.018);
+      add(cached('hc_frame', () => { const g0 = new THREE.BoxGeometry(0.03, 0.03, 0.17); g0.translate(0, 0.05, -0.0); return g0; }), 'iron');
+      add(cached('hc_guard', () => { const t0 = new THREE.TorusGeometry(0.019, 0.0035, 6, 16, Math.PI); t0.rotateY(Math.PI / 2); t0.rotateX(Math.PI); t0.translate(0, 0.036, 0.008); return t0; }), 'iron');
+      add(cached('hc_trigger', () => { const g0 = new THREE.BoxGeometry(0.006, 0.018, 0.006); g0.rotateX(0.25); g0.translate(0, 0.028, 0.012); return g0; }), 'iron');
+      add(cached('hc_hammer', () => { const g0 = new THREE.BoxGeometry(0.01, 0.018, 0.012); g0.rotateX(-0.5); g0.translate(0, 0.104, 0.1); return g0; }), 'iron');
+      add(cached('hc_grip', () => { const g0 = new THREE.BoxGeometry(0.032, 0.105, 0.046, 1, 3, 1); g0.rotateX(-0.28); g0.translate(0, -0.012, 0.072); return g0; }), 'wood');
+      add(cached('hc_gripcap', () => { const g0 = new THREE.BoxGeometry(0.034, 0.012, 0.05); g0.rotateX(-0.28); g0.translate(0, -0.064, 0.087); return g0; }), 'iron');
+      for (const sx of [-1, 1]) add(cached('hc_medal', () => along(L([[0.0001, 0], [0.008, 0], [0.008, 0.002], [0.0001, 0.002]], 12))), 'brass', sx * 0.0168, -0.005, 0.07, 0, sx * Math.PI / 2, 0);
     }
-    tip = { hand_cannon: -0.3, speargun: -0.85, flare_pistol: -0.18, nail_rifle: -0.72, crossbow: -0.6, sling: -0.1, double_pipe: -0.73, bolt_rifle: -0.87 }[B] ?? -0.5;
+    tip = { hand_cannon: -0.2, speargun: -0.85, flare_pistol: -0.18, nail_rifle: -0.72, crossbow: -0.6, sling: -0.1, double_pipe: -0.73, bolt_rifle: -0.87 }[B] ?? -0.5;
     // grips and stocks
     if (grip === 'wood_stock') add(cached('stock', () => { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(0.3, 0.02); s.quadraticCurveTo(0.34, -0.06, 0.3, -0.13); s.lineTo(0.18, -0.08); s.lineTo(0.06, -0.06); s.lineTo(0, 0); const gg = new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2 }); gg.translate(0, 0, -0.02); gg.rotateY(-Math.PI / 2); return gg; }), 'wood', 0, 0.0, 0.06); // drop-stock: its comb sits under the bore line so the sights stay clear
-    else add(cached('pgrip', () => { const gg = new THREE.CapsuleGeometry(0.016, 0.08, 4, 8); gg.rotateX(0.35); return gg; }), gripRole, 0, -0.03, 0.04);
+    else if (B !== 'hand_cannon') add(cached('pgrip', () => { const gg = new THREE.CapsuleGeometry(0.016, 0.08, 4, 8); gg.rotateX(0.35); return gg; }), gripRole, 0, -0.03, 0.04);
     if (B === 'crossbow') { // the truck leaf-spring bow and its cable
       const spring = cached('leaf', () => { const gs = []; for (let k = 0; k < 3; k++) { const c = new THREE.TorusGeometry(0.55 - k * 0.04, 0.008, 4, 30, Math.PI * 0.42); c.rotateZ(Math.PI * 0.29); c.scale(1, 0.35, 1); c.translate(0, -0.12 - k * 0.012 + 0.2, 0); gs.push(c.toNonIndexed()); } const m = mergeGeometries(gs); m.rotateX(Math.PI / 2); m.translate(0, 0.04, -0.62 + 0.2); return m; });
       add(spring, 'paint');
@@ -183,8 +195,8 @@ export function buildWeapon(id, def, mods, styles, kind) {
     if (x === 'air_tank' || x === 'hose_clamps' || x === 'rubber_bands' || x === 'lanyard' || x === 'braid' || x === 'cable' || x === 'leaf_spring') continue;
     if (x === 'tally' || x === 'scripture' || x === 'stencil' || x === 'tide_engraving') {
       const t = decalTexture(x, S);
-      const d = new THREE.Mesh(new THREE.PlaneGeometry(x === 'tally' ? 0.07 : 0.2, x === 'tally' ? 0.018 : 0.03), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-      d.position.set(kind === 'melee' ? 0.026 : x === 'tide_engraving' ? 0.023 : 0.027, kind === 'ranged' ? (x === 'tide_engraving' ? 0.075 : 0.06) : 0, x === 'scripture' ? -0.55 : x === 'tide_engraving' ? 0.06 : -0.06); d.rotation.y = Math.PI / 2; d.rotation.z = Math.PI / 2;
+      const d = new THREE.Mesh(new THREE.PlaneGeometry(x === 'tally' ? 0.07 : x === 'tide_engraving' ? 0.13 : 0.2, x === 'tally' ? 0.018 : x === 'tide_engraving' ? 0.022 : 0.03), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      d.position.set(kind === 'melee' ? 0.026 : x === 'tide_engraving' ? 0.0175 : 0.027, kind === 'ranged' ? (x === 'tide_engraving' ? 0.082 : 0.06) : 0, x === 'scripture' ? -0.55 : x === 'tide_engraving' ? -0.03 : -0.06); d.rotation.y = Math.PI / 2; d.rotation.z = Math.PI / 2;
       g.add(d);
     }
     if (x === 'chipped_paint') { /* the paint role's chip mask handles it */ }
