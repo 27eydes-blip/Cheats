@@ -665,3 +665,60 @@ Every tree was rebuilt in a chunky, classic Roblox style by a new `TreeBuilder` 
 - **README:** new unit numbers, sections for plaza events / final minute / callouts and achievements / cosmetics, the 35 sound slots with music layers and pitch variation, the new offline checks (`balance`, `check_sounds.py`, `audit_remotes.py`), updated performance numbers and the new debug commands (`/event`, `/final`, `/sounds`).
 - **STUDIO_TEST_STEPS.md:** now a 20-minute plan that covers the main menu, intro flyover and skip, the 8-step tutorial, callouts, hit-stop, death presents, cash fly-ups, every plaza event, the final minute, themes, skins, capture effects, achievements, results awards and phone layout.
 - **Preview renders:** re-rendered overview, plaza, workshop and top views with the new world art. New: `preview-themes.jpg` (Candy, Gingerbread and Frost plots next to a normal one) and `units-skins.jpg` (Candy elves, Aurora witch, Frostbound brute and the Frost Giant). `tools/run_sim.py export` now paints themes on plots 2–4, and the unit gallery includes the skins and the giant.
+
+## Perfection pass
+Every system was reviewed again, file group by file group, and each finding was checked by a second engineer before being fixed. Fixes:
+
+- **Saves and money**
+  - Shutdown waits for saves that are still running, so the last player's progress and session lock aren't cut off.
+  - A save that failed to load can no longer overwrite the real save.
+  - Game passes bought in-game are granted immediately instead of after a rejoin, and the thank-you toast shows the item's name.
+  - The global leaderboard is only written from saves that actually loaded.
+  - Join Friend works. It used to read the first value of `GetPlayerPlaceInstanceAsync` as "success", so it always failed.
+- **Achievements**
+  - A returning player whose old save meets many goals gets two toasts plus a "+N more" note instead of a flood.
+  - Each toast shows its own count (10/25, 11/25 …).
+  - Toasts wait until the main menu closes.
+- **Plot themes:** a saved theme is painted when the profile loads, not only when you equip it.
+- **Capture callouts**
+  - A plaza flipping through a tie, the Snow Goons or the Frost Giant no longer repeats MERRY CAPTURE.
+  - A retake within 10 s of losing the plaza is quiet.
+  - The tie and Snow Goons notices are rate-limited.
+  - The ring recolour is set once instead of tweening 116 parts on the server.
+- **Pseudo team ids:** the Snow Goons and the Frost Giant now use the owner ids `-1000001` and `-1000002`. The old ids, -1 and -2, are the UserIds Studio gives local test players, which merged Player1 into the goons and Player2 into the giant. A test checks the new ids stay out of that range.
+- **Frost Giant**
+  - Attack range is measured on the ground. Measured in 3D, the giant's tall body kept elves out of range, so they could never hit it.
+  - Its health bar stays on top.
+  - `BossAlive` clears the moment it dies.
+  - It can't spawn in the last 80 s, so it can never block the final minute or vanish without a reward.
+  - The Frost Breaker text now says what is counted.
+- **Units:** the Aurora Tower heal only applies inside the plaza. Avatar hats come back after you unequip a game hat.
+- **Camera:**
+  - The victory cutscene and respawn no longer take the camera from the open main menu.
+  - Spectating or respawning during a cinematic stops it cleanly.
+  - Changing a setting before saved settings arrive no longer throws them away.
+  - Tutorial step 2 highlights the collector pad.
+- **UI and effects:**
+  - The FINAL MINUTE badge moved off the plaza panel title, and it, the toasts and the new-player guide path wait for the main menu.
+  - Callout outlines fade with the text.
+  - Sound effects respect the mute setting and skip empty slots.
+  - Emitters are pooled per position, so bursts no longer all appear at the last hit.
+  - Music layers start together after they load.
+  - The final-minute sky also applies when you join during the final minute.
+  - Death bursts are lighter on Low.
+  - Cash fly-ups follow the UI scale.
+  - The PLAY button keeps pulsing after a hover.
+  - Results no longer say "1st" in a round nobody won.
+- **Rounds and debug**
+  - Intermission goes back to Waiting when players drop below the minimum, instead of flickering.
+  - `/final` only works during a round.
+  - The `CustomLighting` opt-out keeps your Atmosphere.
+- **Sounds:** IDs pasted as plain numbers now work. The sound test no longer fails once you fill in real IDs.
+- **World art:**
+  - The Workshop Lv6 gold roof strips follow the roof.
+  - The ridge lights sit above the snow.
+  - Path ends, snow and ice patches and the Throne carpet no longer z-fight.
+  - The plaza curb has gaps at the 8 entrances.
+  - The Lv2 Conveyor bulbs are visible.
+  - The map's fixed random seed no longer makes every server's plaza events identical.
+- **Numbers:** the map is now 8,061 parts and 191 PointLights. All checks pass (TestHarness, map, tycoon, AI, solo and balance sims).

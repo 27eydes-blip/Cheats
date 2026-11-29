@@ -546,7 +546,7 @@ Install the tools with `rokit install` (rojo, selene, stylua, luau-lsp), plus `l
 ### Performance (measured by `tools/run_sim.py`)
 | What | Number |
 |---|---|
-| Map at round start | **8,270 parts**, **196 PointLights**, 26 particle emitters. Budget (`Config.Map.Budget`, asserted by the map check): 9,000 / 215 / 40. Tycoon items and buttons are built on demand, so nothing is pre-built in ServerStorage. |
+| Map at round start | **8,061 parts**, **191 PointLights**, 26 particle emitters. Budget (`Config.Map.Budget`, asserted by the map check): 9,000 / 215 / 40. Tycoon items and buttons are built on demand, so nothing is pre-built in ServerStorage. |
 | House (Workshop Level decor) | +52 hidden parts per plot (shown as the level rises) |
 | One tycoon item | 16–24 parts at Lv3 (budget 30), no PointLights. Bulbs and stars are Neon; small details are tagged `Detail` and hidden on Low. |
 | A fully maxed plot | +371 item parts. Worst case, all 8 plots maxed: ~10,600 parts. |

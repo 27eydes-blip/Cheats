@@ -603,9 +603,23 @@ local function buildPlaza(map: Folder)
 	-- Raised snow-stone curb around the plaza (the "bigger ring").
 	local curb = model(map, "PlazaCurb")
 	local curbCount = 32
+	local pathCount = math.clamp(MAP.PlotCount, 4, 8)
 	for i = 1, curbCount do
 		local angle = (i / curbCount) * math.pi * 2
 		local r = R + 4.2
+		-- Leave a gap where a plot path enters, so units and players do not
+		-- walk through a solid-looking marble block (the curb is non-collide).
+		local onPath = false
+		for j = 1, pathCount do
+			local pathAngle = (j - 1) / pathCount * math.pi * 2
+			local diff = math.atan2(math.sin(angle - pathAngle), math.cos(angle - pathAngle))
+			if math.abs(diff) * r < 8 then
+				onPath = true
+			end
+		end
+		if onPath then
+			continue
+		end
 		local pos = Vector3.new(math.cos(angle) * r, GROUND_Y + 0.35, math.sin(angle) * r)
 		local tangent = Vector3.new(-math.sin(angle), 0, math.cos(angle))
 		part(curb, Vector3.new(1.6, 0.7, (2 * math.pi * r / curbCount) + 0.1), CFrame.lookAt(pos, pos + tangent), Color3.fromRGB(226, 232, 245), Enum.Material.Marble, DECOR)
@@ -789,7 +803,8 @@ local function buildWorkshop(plot: Model, L: (number, number, number) -> CFrame)
 	icicles(w, L(-21, 13.2, 23.4).Position, L(21, 13.2, 23.4).Position, 1.6)
 	icicles(w, L(-21, 13.2, 44.6).Position, L(21, 13.2, 44.6).Position, 2)
 	stringLights(w, L(-21, 14.6, 23.1).Position, L(21, 14.6, 23.1).Position, 3.5, 0.6)
-	stringLights(w, L(-21, 23.6, 34).Position, L(21, 23.6, 34).Position, 5, 0.3)
+	-- Above the roof snow cap (its surface is ~23.8 at the ridge), or the bulbs are buried.
+	stringLights(w, L(-21, 24.5, 34).Position, L(21, 24.5, 34).Position, 5, 0.3)
 
 	-- Chimney with glowing embers, smoke and a crackling fireplace sound.
 	part(w, Vector3.new(4, 13, 4), L(12, 20.5, 38), C.Brick, Enum.Material.Brick, SOLID)
@@ -850,7 +865,7 @@ local function buildWorkshop(plot: Model, L: (number, number, number) -> CFrame)
 	part(g6, Vector3.new(0.4, 3.4, 0.4), L(0, 32.7, 34) * CFrame.Angles(0, 0, math.rad(45)), C.Gold, Enum.Material.Neon, DECOR)
 	part(g6, Vector3.new(0.4, 3.4, 0.4), L(0, 32.7, 34) * CFrame.Angles(0, 0, math.rad(-45)), C.Gold, Enum.Material.Neon, DECOR)
 	for _, x in ipairs({ -21.5, 21.5 }) do
-		part(g6, Vector3.new(0.4, 0.4, 13.9), L(x, 18.5, 28.75) * CFrame.Angles(math.rad(40.6), 0, 0), C.Gold, Enum.Material.Neon, DECOR)
+		part(g6, Vector3.new(0.4, 0.4, 13.9), L(x, 18.5, 28.75) * CFrame.Angles(math.rad(-40.6), 0, 0), C.Gold, Enum.Material.Neon, DECOR)
 	end
 	for _, g in ipairs({ g2, g3, g4, g5, g6 }) do
 		hideGroup(g)
@@ -1083,7 +1098,9 @@ local function buildPaths(map: Folder)
 	paths.Parent = map
 	for index, plotCF in ipairs(plotFrames) do
 		local startZ = -MAP.PlotSize / 2
-		local endZ = -(MAP.PlotDistance - MAP.PlazaRadius + 2)
+		-- End at the plaza edge (hidden under the ring band): running into the
+		-- plaza disc puts two coplanar tops on top of each other and they flicker.
+		local endZ = -(MAP.PlotDistance - MAP.PlazaRadius)
 		local length = math.abs(endZ - startZ)
 		local midZ = (startZ + endZ) / 2
 		local pathPart = part(paths, Vector3.new(14, 0.3, length), plotCF * CFrame.new(0, -0.1, midZ), C.Path, Enum.Material.Cobblestone, SOLID)
@@ -1212,6 +1229,9 @@ local function buildGroundDetail(decor: Instance)
 	ground.Parent = decor
 	local shades = { Color3.fromRGB(232, 240, 255), Color3.fromRGB(222, 232, 250), Color3.fromRGB(246, 249, 255), Color3.fromRGB(228, 238, 246) }
 	local placed = 0
+	-- Snow patches all share one top height, so two that overlap z-fight:
+	-- keep them apart from each other.
+	local patches: { { Pos: Vector3, Radius: number } } = {}
 	for _ = 1, 120 do
 		if placed >= MAP.SnowPatches then
 			break
@@ -1219,6 +1239,16 @@ local function buildGroundDetail(decor: Instance)
 		local size = math.random(26, 60)
 		local pos = randomClearPoint(70, MAP.Radius - 30, size / 2)
 		if pos then
+			for _, other in ipairs(patches) do
+				local dx, dz = other.Pos.X - pos.X, other.Pos.Z - pos.Z
+				if math.sqrt(dx * dx + dz * dz) < other.Radius + size / 2 then
+					pos = nil
+					break
+				end
+			end
+		end
+		if pos then
+			table.insert(patches, { Pos = pos, Radius = size / 2 })
 			local patch = cyl(ground, 0.06, size, CFrame.new(pos + Vector3.new(0, 0.02, 0)), shades[math.random(1, #shades)], Enum.Material.Snow, DECOR)
 			patch.Name = "SnowPatch"
 			placed += 1
@@ -1231,6 +1261,10 @@ local function buildGroundDetail(decor: Instance)
 		end
 		local size = math.random(8, 16)
 		local pos = randomClearPoint(80, MAP.Radius - 40, size / 2 + 2)
+		-- Not on the footpath ring: its top is only 0.01 above the ice and flickers.
+		if pos and math.abs(Vector3.new(pos.X, 0, pos.Z).Magnitude - MAP.FootpathRadius) < size / 2 + 3 then
+			pos = nil
+		end
 		if pos then
 			local ice = cyl(ground, 0.12, size, CFrame.new(pos + Vector3.new(0, 0.04, 0)), C.Ice, Enum.Material.Glacier, DECOR)
 			ice.Name = "IcePatch"
@@ -1513,6 +1547,9 @@ function MapBuilder:Build(): Folder
 		end
 	end
 	print(string.format("[SWW] MapBuilder: built the Christmas Wonderland: %d parts in %.2fs", partCount, os.clock() - startTime))
+	-- The shared math.random was seeded for a fixed layout; reseed it so
+	-- gameplay rolls (plaza events, drop spots) differ between servers.
+	math.randomseed(math.floor(os.clock() * 1e6) + os.time())
 	return map
 end
 

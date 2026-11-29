@@ -520,7 +520,8 @@ B.SantasOffice = function(m, P)
 end
 
 B.ChristmasTreeThrone = function(m, P)
-	box(m, Vector3.new(3, 0.1, 5), P(0, 0.05, -2.5), C.Red, Enum.Material.Fabric)
+	-- Lifted off the floor: at y 0.05 its top is level with the plot floor and flickers.
+	box(m, Vector3.new(3, 0.1, 5), P(0, 0.2, -2.5), C.Red, Enum.Material.Fabric)
 	local base = box(m, Vector3.new(4, 1, 3.6), P(0, 0.5, 0.6), C.Gold, Enum.Material.Metal, true)
 	box(m, Vector3.new(3.2, 1, 2.8), P(0, 1.5, 0.4), C.Red, Enum.Material.Fabric)
 	box(m, Vector3.new(3.4, 4.5, 0.6), P(0, 3.5, 2.1), C.Gold, Enum.Material.Metal)
@@ -554,7 +555,9 @@ local function dressLevel(m: Model, P, size, level: number)
 		local corners = { { -hw, -hd }, { hw, -hd }, { hw, hd }, { -hw, hd } }
 		for i, c in ipairs(corners) do
 			local color = BULB_COLORS[i]
-			local bulb = ball(m, 0.7, P(c[1], size.H * 0.62, c[2]), color, Enum.Material.Neon)
+			-- Low items (the Conveyor) have rollers at the ends: put the bulbs above them.
+			local y = size.H < 4 and size.H + 0.4 or size.H * 0.62
+			local bulb = ball(m, 0.7, P(c[1], y, c[2]), color, Enum.Material.Neon)
 			bulb.Name = "Bulb"
 			bulb:SetAttribute("BaseColor", color)
 			CollectionService:AddTag(bulb, "TwinkleLight")

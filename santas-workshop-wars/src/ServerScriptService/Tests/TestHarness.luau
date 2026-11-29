@@ -790,6 +790,7 @@ local function runAll()
 		check(GameMath.Damage("FrostGiant", "NaughtyElf", false, giant) == giant.Damage, "boss damage uses its own stats")
 		eq(GameMath.Damage("FrostGiant", "NaughtyElf"), 0, "without stats an unknown attacker deals 0")
 		check(giant.OwnerId ~= Config.Neutral.OwnerId and giant.OwnerId < 0, "the giant is its own neutral team")
+		check(Config.Neutral.OwnerId < -8 and giant.OwnerId < -8, "pseudo team ids never collide with Studio test players (-1..-8)")
 		check(giant.Lifetime >= 45 and giant.Lifetime <= 120, "the giant leaves on its own")
 		-- 8 elves (one player's base army) need well under its lifetime to beat it.
 		local hp = GameMath.BossHealth("FrostGiant", 2)

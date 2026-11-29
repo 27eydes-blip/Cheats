@@ -542,7 +542,9 @@ Config.Neutral = {
 	DamageScale = 0.6,
 	Color = Color3.fromRGB(110, 120, 140),
 	Name = "Snow Goons",
-	OwnerId = -1, -- pseudo team id (never a real player)
+	-- Pseudo team id that no player can have. Real UserIds are positive, but Studio's
+	-- local test players are -1, -2, ... so small negative ids would merge Player1 with the goons.
+	OwnerId = -1000001,
 }
 
 --------------------------------------------------------------------------
@@ -618,7 +620,7 @@ Config.Bosses = {
 		Slots = 0,
 		Lifetime = 75, -- stomps off after this many seconds if not beaten
 		CaptureWeight = 5, -- counts as 5 units for plaza control while alive
-		OwnerId = -2, -- pseudo team id
+		OwnerId = -1000002, -- pseudo team id, far below Studio test player ids (-1, -2, ...)
 		Color = Color3.fromRGB(140, 210, 255),
 		RewardCash = 600, -- to the player who dealt the most damage
 		RewardPoints = 15, -- capture points to that player
