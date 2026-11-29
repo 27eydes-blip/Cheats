@@ -1,0 +1,5 @@
+std = "roblox_sas"
+
+[lints]
+# Luau type casts / generalized iteration are fine.
+mixed_table = "allow"
