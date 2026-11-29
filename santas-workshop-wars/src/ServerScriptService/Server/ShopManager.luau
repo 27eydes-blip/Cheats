@@ -231,26 +231,30 @@ local function processReceipt(receipt)
 	if table.find(data.Receipts, receipt.PurchaseId) then
 		return Enum.ProductPurchaseDecision.PurchaseGranted -- already granted
 	end
-
-	if receipt.ProductId == Config.Robux.CandyPackProductId then
-		local amount = Config.Robux.CandyPackAmount
-		if S.RoundManager:IsPlaying() and S.PlotManager:GetPlot(player) then
-			S.TycoonManager:AddCash(player, amount)
-		else
-			S.DataManager:AddStocking(player, amount)
-		end
-		S.Notify(player, "Jingle Cash!", "🍬 " .. Util.FormatNumber(amount) .. " Candy Cash added. Thank you! 🎅", "success", "CashCollect")
-	else
+	if receipt.ProductId ~= Config.Robux.CandyPackProductId then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 
+	-- Record the receipt and SAVE first; only grant once that save worked,
+	-- so a failed save can never lead to a double grant later.
+	local amount = Config.Robux.CandyPackAmount
 	table.insert(data.Receipts, receipt.PurchaseId)
 	while #data.Receipts > 50 do
 		table.remove(data.Receipts, 1)
 	end
+	data.Stocking += amount -- saved together with the receipt
 	if not S.DataManager:Save(player) then
+		data.Stocking -= amount
+		table.remove(data.Receipts, table.find(data.Receipts, receipt.PurchaseId))
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
+	-- During a round, move it straight from the stocking into the wallet.
+	if S.RoundManager:IsPlaying() and S.PlotManager:GetPlot(player) then
+		data.Stocking -= amount
+		S.TycoonManager:AddCash(player, amount)
+	end
+	S.DataManager:Sync(player)
+	S.Notify(player, "Jingle Cash!", "🍬 " .. Util.FormatNumber(amount) .. " Candy Cash added. Thank you! 🎅", "success", "CashCollect")
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 

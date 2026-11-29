@@ -94,12 +94,17 @@ function RoundManager:BeginRound()
 		points[player] = 0
 		player:SetAttribute("Points", 0)
 		S.DataManager:SetStat(player, "Points", 0)
-		S.CharacterDecor:SetCrown(player, false)
-		if not S.PlotManager:GetPlot(player) then
-			S.PlotManager:AssignPlot(player)
+		local ok, err = pcall(function()
+			S.CharacterDecor:SetCrown(player, false)
+			if not S.PlotManager:GetPlot(player) then
+				S.PlotManager:AssignPlot(player)
+			end
+			S.TycoonManager:StartRoundFor(player)
+			S.PlotManager:TeleportToPlot(player)
+		end)
+		if not ok then
+			warn("[RoundManager] Could not start the round for " .. player.Name .. ": " .. tostring(err))
 		end
-		S.TycoonManager:StartRoundFor(player)
-		S.PlotManager:TeleportToPlot(player)
 	end
 
 	S.WorldEvents:OnRoundStart()
@@ -161,7 +166,7 @@ function RoundManager:EndRound()
 			S.DataManager:AddXP(winner, round.WinXP)
 			S.DataManager:Sync(winner)
 		end
-		S.CharacterDecor:SetCrown(winner, true)
+		pcall(S.CharacterDecor.SetCrown, S.CharacterDecor, winner, true)
 		S.Notify(
 			winner,
 			"Merry Victory!",
@@ -212,8 +217,12 @@ local function runLoop()
 			end
 		end
 
-		-- The round.
-		RoundManager:BeginRound()
+		-- The round. (pcall: one error must never freeze the game loop.)
+		local okBegin, errBegin = pcall(RoundManager.BeginRound, RoundManager)
+		if not okBegin then
+			warn("[RoundManager] BeginRound error: " .. tostring(errBegin))
+			setState("Playing")
+		end
 		timeLeft = round.Duration
 		while timeLeft > 0 and #Players:GetPlayers() > 0 do
 			setTimeLeft(timeLeft)
@@ -223,7 +232,11 @@ local function runLoop()
 		setTimeLeft(0)
 
 		-- Celebration.
-		RoundManager:EndRound()
+		local okEnd, errEnd = pcall(RoundManager.EndRound, RoundManager)
+		if not okEnd then
+			warn("[RoundManager] EndRound error: " .. tostring(errEnd))
+			setState("Ending")
+		end
 		for t = round.EndCelebration, 1, -1 do
 			setTimeLeft(t)
 			task.wait(1)

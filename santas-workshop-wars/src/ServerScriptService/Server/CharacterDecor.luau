@@ -363,6 +363,14 @@ end
 
 function CharacterDecor:Init(services)
 	S = services
+	-- If saved cosmetics arrive after the character was dressed, redress.
+	S.DataManager.ProfileLoaded:Connect(function(player)
+		if player.Character then
+			task.spawn(function()
+				self:Apply(player)
+			end)
+		end
+	end)
 end
 
 function CharacterDecor:PlayerAdded(player: Player)

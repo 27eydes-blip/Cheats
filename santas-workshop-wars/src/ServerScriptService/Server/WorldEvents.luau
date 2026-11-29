@@ -132,6 +132,11 @@ local function dropGift(position: Vector3, token: number)
 		if not humanoid or humanoid.Health <= 0 then
 			return
 		end
+		-- Anti-exploit: the character must really be next to the gift.
+		local root = hit.Parent:FindFirstChild("HumanoidRootPart")
+		if not root or (root.Position - box.Position).Magnitude > 12 then
+			return
+		end
 		claimed = true
 		rewardGift(player, box)
 		box:Destroy()

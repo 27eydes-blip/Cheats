@@ -113,10 +113,15 @@ function MusicController:Init(client)
 end
 
 function MusicController:Start()
-	for _, sound in ipairs({ calm, battle, wind }) do
-		if sound then
-			sound:Play()
-		end
+	-- (Started one by one: a nil placeholder must not stop the others.)
+	if calm then
+		calm:Play()
+	end
+	if battle then
+		battle:Play()
+	end
+	if wind then
+		wind:Play()
 	end
 
 	Remotes.Event("ZoneUpdate").OnClientEvent:Connect(function(state)

@@ -85,8 +85,8 @@ local function createSnow()
 	snowEmitter.Shape = Enum.ParticleEmitterShape.Box
 	snowEmitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
 	snowEmitter.EmissionDirection = Enum.NormalId.Bottom
-	snowEmitter.Lifetime = NumberRange.new(9, 12)
-	snowEmitter.Speed = NumberRange.new(4, 7)
+	snowEmitter.Lifetime = NumberRange.new(5, 6.5)
+	snowEmitter.Speed = NumberRange.new(6, 9)
 	snowEmitter.SpreadAngle = Vector2.new(20, 20)
 	snowEmitter.Acceleration = WIND
 	snowEmitter.Drag = 0.3
@@ -129,9 +129,13 @@ local function applySnowRate()
 	local preset = quality()
 	local rate = preset.SnowRate * snowBoost
 	if Remotes.GameState():GetAttribute("Blizzard") then
-		rate *= 4
+		if Client.GraphicsSettings.Quality == "Low" then
+			rate *= 2
+		else
+			rate *= 3
+		end
 	end
-	snowEmitter.Rate = math.min(rate, 600)
+	snowEmitter.Rate = math.min(rate, 450)
 	glintEmitter.Enabled = preset.GroundSparkles
 end
 
@@ -139,10 +143,10 @@ local function applyBlizzard()
 	local on = Remotes.GameState():GetAttribute("Blizzard") == true
 	local info = TweenInfo.new(4, Enum.EasingStyle.Sine)
 	if on then
-		snowEmitter.Speed = NumberRange.new(10, 16)
+		snowEmitter.Speed = NumberRange.new(12, 18)
 		TweenService:Create(snowEmitter, info, { Acceleration = Vector3.new(18, -4, 8) }):Play()
 	else
-		snowEmitter.Speed = NumberRange.new(4, 7)
+		snowEmitter.Speed = NumberRange.new(6, 9)
 		TweenService:Create(snowEmitter, info, { Acceleration = WIND }):Play()
 	end
 	applySnowRate()
@@ -346,7 +350,14 @@ local function animateSwirl(t: number)
 	local enabled = quality().Swirl
 	local top = treeInfo.Height * 0.8
 	for k, orb in ipairs(swirls) do
-		orb.Transparency = enabled and 0 or 1
+		if (orb.Transparency == 0) ~= enabled then
+			orb.Transparency = enabled and 0 or 1
+			for _, child in ipairs(orb:GetChildren()) do
+				if child:IsA("Trail") or child:IsA("PointLight") then
+					child.Enabled = enabled
+				end
+			end
+		end
 		if enabled then
 			local angle = t * 1.1 + k * math.pi * 2 / 3
 			local frac = (math.sin(t * 0.35 + k * 2) + 1) / 2
@@ -496,6 +507,11 @@ function AtmosphereClient:Start()
 		end
 	end)
 
+	CollectionService:GetInstanceAddedSignal("AmbientFX"):Connect(function(emitter)
+		if emitter:IsA("ParticleEmitter") and emitter.Name == "Sparkles" then
+			emitter.Enabled = Client.GraphicsSettings.Quality ~= "Low"
+		end
+	end)
 	CollectionService:GetInstanceAddedSignal("UnitFX"):Connect(function(emitter)
 		if emitter:IsA("ParticleEmitter") then
 			emitter.Enabled = quality().UnitFX

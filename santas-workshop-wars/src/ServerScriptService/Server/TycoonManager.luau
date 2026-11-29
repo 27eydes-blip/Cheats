@@ -150,6 +150,10 @@ function TycoonManager:RefreshButtons(plot)
 						if not humanoid or humanoid.Health <= 0 then
 							return
 						end
+						local root = hit.Parent:FindFirstChild("HumanoidRootPart")
+						if not root or (root.Position - pad.Position).Magnitude > 10 then
+							return -- faked touch from far away
+						end
 						local now = os.clock()
 						if debounce[player] and now - debounce[player] < 1 then
 							return

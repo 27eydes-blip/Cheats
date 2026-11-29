@@ -606,7 +606,16 @@ function ShopUI:Init(client)
 		Visible = false,
 		Parent = root,
 	})
-	backdrop.Activated:Connect(function()
+	backdrop.Activated:Connect(function(input)
+		-- Ignore taps that land on the window itself (they fall through Frames).
+		if input and window and window.Visible then
+			local pos = input.Position
+			local topLeft = window.AbsolutePosition
+			local size = window.AbsoluteSize
+			if pos.X >= topLeft.X and pos.X <= topLeft.X + size.X and pos.Y >= topLeft.Y and pos.Y <= topLeft.Y + size.Y then
+				return
+			end
+		end
 		self:Close()
 	end)
 
@@ -616,6 +625,7 @@ function ShopUI:Init(client)
 		Position = UDim2.new(0.5, 0, 0.5, -20),
 		Size = UDim2.fromOffset(740, 500),
 		Visible = false,
+		Active = true, -- swallow taps so they don't reach the backdrop
 		ZIndex = 2,
 	})
 	windowScale = Theme.Make("UIScale", { Parent = window })

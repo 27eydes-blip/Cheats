@@ -15,6 +15,7 @@
 	tablets and monitors.
 ]]
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
@@ -61,12 +62,29 @@ local function computeScale(): number
 	return math.clamp(scale, 0.55, 1.3)
 end
 
+-- Design-unit Y below the Roblox top bar (menu / chat buttons), so the
+-- top-left and top-right panels are never covered on phones.
+local function belowTopbar(scale: number): number
+	local inset = 58
+	pcall(function()
+		inset = GuiService.TopbarInset.Height
+	end)
+	return math.max(64, inset / scale + 8)
+end
+
 local function applyScale()
 	local scale = computeScale()
 	for _, entry in ipairs(scaledRoots) do
 		entry.Scale.Scale = scale
 		-- Grow the root so after scaling it still covers the whole screen.
 		entry.Root.Size = UDim2.fromScale(1 / scale, 1 / scale)
+	end
+	local top = belowTopbar(scale)
+	if refs.Cash then
+		refs.Cash.Position = UDim2.fromOffset(12, top)
+	end
+	if refs.Leaderboard then
+		refs.Leaderboard.Position = UDim2.new(1, -12, 0, top)
 	end
 end
 
@@ -272,6 +290,7 @@ local function buildCashPanel(root: Frame)
 		Position = UDim2.fromOffset(12, 64),
 		Size = UDim2.fromOffset(260, 124),
 	})
+	refs.Cash = panel
 	local stripe = Theme.Make("Frame", {
 		Size = UDim2.new(1, 0, 0, 8),
 		BackgroundColor3 = Color3.new(1, 1, 1),
@@ -345,7 +364,18 @@ local function buildLeaderboard(root: Frame)
 	refs.Leaderboard = panel
 end
 
+local lastLeaderboardKey = ""
+
 local function setLeaderboard(list, controllerId: number)
+	local parts = { tostring(controllerId) }
+	for _, entry in ipairs(list or {}) do
+		table.insert(parts, tostring(entry.UserId) .. ":" .. tostring(entry.Points) .. ":" .. tostring(entry.Name))
+	end
+	local key = table.concat(parts, "|")
+	if key == lastLeaderboardKey then
+		return -- nothing changed, don't rebuild the rows
+	end
+	lastLeaderboardKey = key
 	local panel = refs.Leaderboard
 	for _, child in ipairs(panel:GetChildren()) do
 		if child.Name == "Row" then
@@ -567,6 +597,16 @@ local function onZoneUpdate(state)
 
 	-- Segments sized by each army's share of the plaza.
 	local segments = refs.CaptureSegments
+	local segmentParts = {}
+	for _, entry in ipairs(state.Counts or {}) do
+		table.insert(segmentParts, tostring(entry.UserId) .. ":" .. tostring(entry.Count))
+	end
+	local segmentKey = table.concat(segmentParts, "|")
+	if segmentKey == refs.LastSegmentKey then
+		setLeaderboard(state.Leaderboard, state.ControllerId or 0)
+		return
+	end
+	refs.LastSegmentKey = segmentKey
 	for _, child in ipairs(segments:GetChildren()) do
 		if child:IsA("Frame") then
 			child:Destroy()
@@ -632,8 +672,12 @@ function UIController:Init(client)
 	buildCaptureBar(root)
 	buildCashPanel(root)
 	buildLeaderboard(root)
-	buildMenuButtons(root)
-	buildBanner(root)
+
+	-- Menu buttons, toasts and banners sit ABOVE the pop-up windows
+	-- (DisplayOrder 10) so feedback stays visible and menus can switch directly.
+	local _, overlay = self:CreateScaledGui("SWW_Overlay", 20)
+	buildMenuButtons(overlay)
+	buildBanner(overlay)
 
 	refs.Toasts = Theme.Make("Frame", {
 		Name = "Toasts",
@@ -641,13 +685,15 @@ function UIController:Init(client)
 		Position = UDim2.new(0.5, 0, 0, 146),
 		Size = UDim2.fromOffset(520, 300),
 		BackgroundTransparency = 1,
-		Parent = root,
+		Parent = overlay,
 	})
 	Theme.Make("UIListLayout", {
 		Padding = UDim.new(0, 6),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = refs.Toasts,
 	})
+
+	applyScale()
 
 	cashValue.Changed:Connect(function(value)
 		displayedCash = value

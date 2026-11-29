@@ -268,8 +268,8 @@ function PlotManager:PlayerAdded(player: Player)
 	player.CharacterAdded:Connect(function(character)
 		local first = not player:GetAttribute("HasSpawned")
 		player:SetAttribute("HasSpawned", true)
-		if first then
-			return
+		if first and not S.RoundManager:IsPlaying() then
+			return -- lobby spawn; the glowing path leads home
 		end
 		if S.RoundManager:IsPlaying() and byPlayer[player] then
 			character:WaitForChild("HumanoidRootPart", 5)

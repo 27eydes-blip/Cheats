@@ -97,8 +97,14 @@ local function newPart(className: string, parent: Instance, size: Vector3, cf: C
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	if props then
+		-- CanCollide first: CanQuery can only be turned off on non-colliding parts.
+		if props.CanCollide ~= nil then
+			p.CanCollide = props.CanCollide
+		end
 		for key, value in pairs(props) do
-			p[key] = value
+			if key ~= "CanCollide" then
+				p[key] = value
+			end
 		end
 	end
 	p.Parent = parent
