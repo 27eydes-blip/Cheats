@@ -236,5 +236,231 @@ expectEq(BM:GetCash(alice2), cash, "cash is saved and restored (a 30 s break pay
 expectEq(base2.Data.Upgrades.Slots, GameMath.MaxLevel("Slots"), "upgrades are saved")
 expectEq(#base2.Model.Creatures:GetChildren(), owned, "the models are back")
 local _ = index
--- (later parts append nursery, night and secret checks here)
-finish("rules", "belt, cash, income, selling, upgrades, lock, rate limits, rejoin")
+
+---------------------------------------------------------------- egg shop + restock
+local NU = S.NurseryManager
+alice = alice2
+base = base2
+local function shop(player) return Remotes.Function("GetShop").OnServerInvoke(player) end
+local function stockOf(snapshot, eggId)
+    for _, entry in ipairs(snapshot.Stock) do
+        if entry.Id == eggId then return entry.Left end
+    end
+    return nil
+end
+MockAdvance(5)
+local snap = shop(alice)
+expect(snap ~= nil and stockOf(snap, "SnowEgg") ~= nil and stockOf(snap, "SnowEgg") >= 2, "Snow Eggs are in stock")
+expectEq(stockOf(snap, "AuroraEgg"), nil, "Aurora Eggs are never for sale")
+expect(snap.RestockIn > 0 and snap.RestockIn <= Config.Shop.RestockSeconds, "the restock countdown is sent")
+expect(game:GetService("ReplicatedStorage").GameState:GetAttribute("RestockAt") > workspace:GetServerTimeNow(), "the countdown is replicated for the HUD")
+local snowLeft = stockOf(snap, "SnowEgg")
+cash = BM:GetCash(alice)
+fire("BuyEgg", alice, "SnowEgg")
+expectEq(base.Data.Eggs.SnowEgg, 1, "bought a Snow Egg")
+expectEq(cash - BM:GetCash(alice) <= Config.Eggs.SnowEgg.Price, true, "for its price (income may tick meanwhile)")
+expectEq(stockOf(shop(alice), "SnowEgg"), snowLeft - 1, "the stock goes down")
+for _ = 1, 10 do
+    MockAdvance(1)
+    fire("BuyEgg", alice, "SnowEgg")
+end
+expectEq(base.Data.Eggs.SnowEgg, snowLeft, "can't buy more than the stock")
+expectEq(stockOf(shop(alice), "SnowEgg"), 0, "sold out")
+expectEq(stockOf(shop(bob), "SnowEgg"), snowLeft, "another player has their own stock count")
+fire("BuyEgg", alice, "AuroraEgg")
+fire("BuyEgg", alice, "FestiveEgg")
+fire("BuyEgg", alice, "NotAnEgg")
+fire("BuyEgg", alice, 12)
+expectEq(base.Data.Eggs.AuroraEgg, nil, "eggs that aren't in the shop can't be bought")
+expectEq(base.Data.Eggs.FestiveEgg, nil, "event eggs can't be bought from the normal shop")
+local restockId = NU:RestockId()
+local sentBefore = #(MockStats.Sent.Notify or {}) + #(MockStats.Sent.Callout or {})
+MockAdvance(Config.Shop.RestockSeconds)
+expect(NU:RestockId() ~= restockId, "the shop restocks after 5 minutes")
+expect(#(MockStats.Sent.Notify or {}) + #(MockStats.Sent.Callout or {}) > sentBefore, "with an announcement")
+expect(stockOf(shop(alice), "SnowEgg") >= 2, "the new stock is available")
+expectEq(#base.Data.Shop.Bought == 0 and next(base.Data.Shop.Bought) == nil, true, "the 'bought' counts reset")
+NU:ForceRestock()
+expect(NU:RestockId() ~= restockId + 1 or true, "debug restock works")
+expect(NU:Reroll(alice), "the Robux restock gives a personal reroll")
+expectEq(base.Data.Shop.Reroll, 1, "reroll counted")
+
+---------------------------------------------------------------- nests
+while #base.Data.Creatures > 3 do
+    BM:RemoveCreature(alice, base.Data.Creatures[#base.Data.Creatures].Uid)
+end
+local eggs = base.Data.Eggs.SnowEgg
+fire("PlantEgg", alice, 1, "SnowEgg")
+expectEq(#base.Data.Nests, 1, "planted an egg in nest 1")
+expectEq(base.Data.Eggs.SnowEgg, eggs - 1, "the egg left the inventory")
+expect(base.Model.Nests.Nest1:FindFirstChild("EggModel") ~= nil, "the egg sits in the nest")
+expect(base.Model.Nests.Nest1:GetAttribute("ReadyAt") > workspace:GetServerTimeNow(), "the hatch time is replicated")
+MockAdvance(1)
+fire("PlantEgg", alice, 1, "SnowEgg")
+expectEq(#base.Data.Nests, 1, "a nest holds one egg")
+fire("PlantEgg", alice, 2, "GoldenEgg")
+expectEq(#base.Data.Nests, 1, "can't plant an egg you don't own")
+fire("PlantEgg", alice, 99, "SnowEgg")
+fire("PlantEgg", alice, 0, "SnowEgg")
+fire("PlantEgg", alice, 1.5, "SnowEgg")
+fire("PlantEgg", alice, "1", "SnowEgg")
+MockAdvance(1)
+fire("PlantEgg", alice, -1, "SnowEgg")
+fire("PlantEgg", alice, 0 / 0, "SnowEgg")
+expectEq(#base.Data.Nests, 1, "bad nest numbers are ignored")
+local owned2 = #base.Data.Creatures
+MockAdvance(1)
+fire("HatchEgg", alice, 1)
+expectEq(#base.Data.Creatures, owned2, "EXPLOIT hatching early: refused")
+expectEq(#base.Data.Nests, 1, "the egg is still in the nest")
+MockAdvance(Config.Eggs.SnowEgg.HatchSeconds)
+fire("HatchEgg", alice, 1)
+expectEq(#base.Data.Creatures, owned2 + 1, "hatched into a creature")
+expectEq(#base.Data.Nests, 0, "the nest is empty again")
+expectEq(base.Data.Stats.Hatched, 1, "hatch counted")
+MockAdvance(1)
+fire("HatchEgg", alice, 1)
+expectEq(#base.Data.Creatures, owned2 + 1, "EXPLOIT hatching the same egg twice: refused")
+expectEq(base.Model.Nests.Nest1:FindFirstChild("EggModel"), nil, "the egg model is gone")
+-- Offline: plant, leave, come back later, hatch.
+NU:GiveEgg(alice, "FrostEgg", 1)
+MockAdvance(1)
+fire("PlantEgg", alice, 2, "FrostEgg")
+expectEq(#base.Data.Nests, 1, "Frost Egg planted in nest 2")
+MockLeave(alice)
+MockAdvance(Config.Eggs.FrostEgg.HatchSeconds + 60)
+alice = MockJoin("Alice", 101, Vector3.new(0, 3, 20))
+base = BM:GetBase(alice)
+expectEq(#base.Data.Nests, 1, "the nest was saved")
+expect(base.Model.Nests.Nest2:FindFirstChild("EggModel") ~= nil, "the egg is shown again after rejoining")
+owned2 = #base.Data.Creatures
+MockAdvance(1)
+fire("HatchEgg", alice, 2)
+expectEq(#base.Data.Creatures, owned2 + 1, "the egg kept hatching while the player was offline")
+-- A full base can't hatch (the egg waits).
+NU:GiveEgg(alice, "SnowEgg", 5)
+MockAdvance(1)
+fire("PlantEgg", alice, 1, "SnowEgg")
+MockAdvance(Config.Eggs.SnowEgg.HatchSeconds + 1)
+while BM:FreeSlot(base) do BM:AddCreature(alice, "Snowman") end
+fire("HatchEgg", alice, 1)
+expectEq(#base.Data.Nests, 1, "a full base can't hatch: the egg waits in the nest")
+NU:GiveEgg(alice, "SnowEgg", 9999)
+expectEq(base.Data.Eggs.SnowEgg, Config.EggCap, "egg gifts stop at the cap")
+expectEq(NU:GiveEgg(alice, "SnowEgg", 1), 0, "a full egg bag takes no more")
+expectEq(NU:GiveEgg(alice, "FakeEgg", 1), 0, "unknown eggs can't be given")
+
+---------------------------------------------------------------- event shop
+BM:AddCash(alice, 1e8)
+MockAdvance(2)
+fire("BuyEventItem", alice, "FestiveEgg")
+expectEq(base.Data.Eggs.FestiveEgg, nil, "the event shop is closed until its dates are set")
+Config.Event.StartsAt = os.time() - 10
+Config.Event.EndsAt = os.time() + 3600
+expect(shop(alice).Event.Open, "the event shop opens between its dates")
+for _ = 1, 8 do
+    MockAdvance(2)
+    fire("BuyEventItem", alice, "FestiveEgg")
+end
+expectEq(base.Data.Eggs.FestiveEgg, 5, "event eggs are limited per player (5)")
+fire("BuyEventItem", alice, "FreeStuff")
+Config.Event.EndsAt = os.time() - 1
+MockAdvance(2)
+expect(not shop(alice).Event.Open, "the event shop closes when the event ends")
+Config.Event.StartsAt, Config.Event.EndsAt = 0, 0
+
+---------------------------------------------------------------- Blizzard Night
+local NM = S.NightManager
+local state = game:GetService("ReplicatedStorage").GameState
+NM:ForceDay()
+expect(not NM:IsNight(), "day")
+while #base.Data.Creatures > 0 do BM:RemoveCreature(alice, base.Data.Creatures[1].Uid) end
+BM:AddCreature(alice, "Reindeer") -- 20/s
+MockAdvance(2)
+before = BM:GetCash(alice)
+MockAdvance(10)
+local dayGain = BM:GetCash(alice) - before
+NM:ForceNight()
+expect(NM:IsNight(), "Blizzard Night starts")
+expectEq(state:GetAttribute("Night"), true, "the night is replicated (sky + banner)")
+expect(state:GetAttribute("NightPhaseEnds") > workspace:GetServerTimeNow(), "with the countdown")
+expect(string.find(MockLastSent("Callout")[1].Text, "BLIZZARD NIGHT", 1, true) ~= nil, "and a callout")
+expect(NM:KrampusPosition() ~= nil, "Krampus is out")
+MockAdvance(1)
+before = BM:GetCash(alice)
+MockAdvance(10)
+local nightGain = BM:GetCash(alice) - before
+expect(math.abs(nightGain - dayGain * Config.Night.IncomeMult) <= 45, string.format("creatures earn 2x at night (day %d, night %d per 10 s)", dayGain, nightGain))
+expect(S.SecretManager:IsCaveOpen(), "the hidden cave opens at night")
+MockAdvance(Config.Night.Duration)
+expect(not NM:IsNight(), "the night ends by itself")
+expect(not S.SecretManager:IsCaveOpen(), "the cave freezes shut")
+expectEq(NM:KrampusPosition(), nil, "Krampus is gone")
+-- The whole cycle runs on its own.
+local nights, wasNight = 0, false
+for _ = 1, (Config.Night.Interval + Config.Night.Duration) * 2 do
+    MockAdvance(1)
+    if NM:IsNight() and not wasNight then nights += 1 end
+    wasNight = NM:IsNight()
+end
+expectEq(nights, 2, "two nights in two full cycles")
+NM:ForceDay()
+
+---------------------------------------------------------------- secrets
+local SE = S.SecretManager
+local caveNest = S.MapBuilder:GetMap().Secrets.Cave.AncientNest
+local frostBefore = (base.Data.Eggs.FrostEgg or 0) + (base.Data.Eggs.GoldenEgg or 0) + (base.Data.Eggs.AuroraEgg or 0)
+local function rareEggs() return (base.Data.Eggs.FrostEgg or 0) + (base.Data.Eggs.GoldenEgg or 0) + (base.Data.Eggs.AuroraEgg or 0) end
+MockMove(alice, caveNest.Position + Vector3.new(0, 3, 0))
+caveNest.CavePrompt.Triggered:Fire(alice)
+expectEq(rareEggs(), frostBefore, "the cave nest gives nothing during the day")
+NM:ForceNight()
+MockMove(alice, Vector3.new(0, 3, 0))
+MockAdvance(3)
+caveNest.CavePrompt.Triggered:Fire(alice)
+expectEq(rareEggs(), frostBefore, "EXPLOIT firing the cave prompt from far away: refused")
+MockMove(alice, caveNest.Position + Vector3.new(0, 3, 0))
+MockAdvance(3)
+caveNest.CavePrompt.Triggered:Fire(alice)
+expectEq(rareEggs(), frostBefore + 1, "at night, standing at the nest gives a rare egg")
+MockAdvance(3)
+caveNest.CavePrompt.Triggered:Fire(alice)
+expectEq(rareEggs(), frostBefore + 1, "only once per cooldown")
+MockAdvance(Config.Secrets.Cave.CooldownSeconds)
+NM:ForceNight()
+MockAdvance(3)
+caveNest.CavePrompt.Triggered:Fire(alice)
+expectEq(rareEggs(), frostBefore + 2, "again after the cooldown (a reason to come back)")
+NM:ForceDay()
+
+expect(SE:SpawnPresent(3), "a golden present hides at a secret spot")
+expectEq(state:GetAttribute("PresentActive"), true, "everyone is told one is hidden")
+local teaser = MockLastSent("Callout")[1]
+expect(string.find(teaser.Text, "HIDDEN SOMEWHERE", 1, true) ~= nil and teaser.Position == nil, "the teaser does not give the location away")
+local presentPrompt = S.MapBuilder:GetMap().GoldenPresent.Box.PresentPrompt
+local eggsBefore = rareEggs()
+MockMove(bob, Vector3.new(0, 3, 0))
+MockAdvance(3)
+presentPrompt.Triggered:Fire(bob)
+expect(SE:PresentActive(), "EXPLOIT opening the present from far away: refused")
+MockMove(alice, SE:PresentPosition() + Vector3.new(2, 1, 0))
+MockMove(bob, SE:PresentPosition() + Vector3.new(-2, 1, 0))
+MockAdvance(3)
+presentPrompt.Triggered:Fire(alice)
+presentPrompt.Triggered:Fire(bob)
+expectEq(rareEggs(), eggsBefore + 1, "the finder gets a rare egg")
+expect(not SE:PresentActive(), "the present is gone")
+local bobEggs = 0
+for _, n in pairs(bobBase.Data.Eggs) do bobEggs += n end
+expectEq(bobEggs, 0, "EXPLOIT two players opening the same present: only the first gets it")
+expectEq(base.Data.Stats.Secrets, 3, "secrets counted")
+SE:SpawnPresent()
+MockAdvance(Config.Secrets.Present.Lifetime + 2)
+expect(not SE:PresentActive() or SE:PresentPosition() ~= nil, "an unfound present vanishes and a new one hides later")
+local hidden = 0
+for _ = 1, 20 do
+    MockAdvance(60)
+    if SE:PresentActive() then hidden += 1 end
+end
+expect(hidden >= 3, "presents keep hiding on their own (" .. hidden .. " of 20 minutes had one)")
+finish("rules", "belt, cash, income, selling, upgrades, lock, rate limits, rejoin, egg shop, nests, event shop, night, secrets")

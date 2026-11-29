@@ -7,6 +7,7 @@ local Config = req_("Config")
 local GameMath = req_("GameMath")
 local Remotes = req_("Remotes")
 local RemoteGuard = req_("RemoteGuard")
+Config.Night.FirstDelay = 1e9 -- daytime until the Krampus section forces a night
 local S = boot()
 local BM, SM = S.BaseManager, S.StealManager
 local STEP = Config.Steal.Step
@@ -403,6 +404,29 @@ local loot = dummy.Data.Creatures[1]
 expect(grab(bob, dummy, loot), "you can steal from the dummy")
 walk(bob, home(bob), Config.Steal.CarryWalkSpeed, function() return not SM:IsThief(bob) end)
 expect(has(B, loot.Uid), "and deliver it")
+
+---------------------------------------------------------------- Krampus (Blizzard Night)
+MockAdvance(Config.Steal.RobbedShield + 2)
+local NM = S.NightManager
+expectEq(NM:KrampusPosition(), nil, "no Krampus during the day")
+NM:ForceNight()
+expect(NM:IsNight(), "night forced")
+expect(NM:KrampusPosition() ~= nil, "Krampus spawns at night")
+local patrol = NM:KrampusPosition()
+MockAdvance(3)
+expect((NM:KrampusPosition() - patrol).Magnitude > 5, "Krampus patrols when nobody is carrying")
+local loot2 = dummy.Data.Creatures[1]
+expect(grab(bob, dummy, loot2), "Bob steals during the night (" .. note(bob) .. ")")
+local startGap = (NM:KrampusPosition() - S.GetPosition(bob)).Magnitude
+-- Bob runs AWAY from home (so he can't deliver) while Krampus chases.
+walk(bob, S.GetPosition(bob) + Vector3.new(0, 0, 400), Config.Steal.CarryWalkSpeed, function() return not SM:IsThief(bob) end)
+expect(not SM:IsThief(bob), string.format("Krampus (speed %d) catches a carrier (speed %d) who started %d studs away", Config.Night.Krampus.Speed, Config.Steal.CarryWalkSpeed, startGap))
+expect(has(dummy, loot2.Uid) and not has(B, loot2.Uid), "a Krampus tag sends the creature home")
+expect(string.find(MockLastSent("Callout")[1].Text, "KRAMPUS GOT BOB", 1, true) ~= nil, "with a server-wide callout")
+NM:ForceDay()
+expect(not NM:IsNight() and NM:KrampusPosition() == nil, "Krampus leaves in the morning")
+standAt(bob, home(bob))
+MockAdvance(Config.Steal.FailCooldown + 2)
 
 ---------------------------------------------------------------- fuzz
 -- 400 random actions by three players: grabs, honest walks, teleports,
