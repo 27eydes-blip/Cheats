@@ -433,17 +433,54 @@ end
 --------------------------------------------------------------------------
 -- Quality
 --------------------------------------------------------------------------
+--------------------------------------------------------------------------
+-- Unit particle budget: with 150 units on the map, only the nearest
+-- MaxUnitEmitters within UnitFXDistance emit (per graphics preset).
+--------------------------------------------------------------------------
+local unitEmitters: { [ParticleEmitter]: boolean } = {}
+
+local function cullUnitFX()
+	local preset = quality()
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local cameraPos = camera.CFrame.Position
+	local candidates = {}
+	for emitter in pairs(unitEmitters) do
+		local holder = emitter.Parent
+		if not holder or not emitter:IsDescendantOf(Workspace) then
+			if emitter.Enabled then
+				emitter.Enabled = false
+			end
+		else
+			local pos = (holder:IsA("Attachment") and holder.WorldPosition) or (holder:IsA("BasePart") and holder.Position) or nil
+			local distance = (pos and (pos - cameraPos).Magnitude) or math.huge
+			if preset.UnitFX and distance <= preset.UnitFXDistance then
+				table.insert(candidates, { Emitter = emitter, Distance = distance })
+			elseif emitter.Enabled then
+				emitter.Enabled = false
+			end
+		end
+	end
+	table.sort(candidates, function(a, b)
+		return a.Distance < b.Distance
+	end)
+	for i, entry in ipairs(candidates) do
+		local on = i <= preset.MaxUnitEmitters
+		if entry.Emitter.Enabled ~= on then
+			entry.Emitter.Enabled = on
+		end
+	end
+end
+
 local function applyQuality()
 	local preset = quality()
 	applySnowRate()
 	for _, beam in ipairs(auroraBeams) do
 		beam.Enabled = preset.Aurora
 	end
-	for _, emitter in ipairs(CollectionService:GetTagged("UnitFX")) do
-		if emitter:IsA("ParticleEmitter") then
-			emitter.Enabled = preset.UnitFX
-		end
-	end
+	cullUnitFX()
 	for _, emitter in ipairs(CollectionService:GetTagged("AmbientFX")) do
 		if emitter:IsA("ParticleEmitter") and emitter.Name == "Sparkles" then
 			emitter.Enabled = Client.GraphicsSettings.Quality ~= "Low"
@@ -524,11 +561,23 @@ function AtmosphereClient:Start()
 			emitter.Enabled = Client.GraphicsSettings.Quality ~= "Low"
 		end
 	end)
+	-- Unit trails/puffs: tracked here and culled by distance + budget (see cullUnitFX).
+	for _, emitter in ipairs(CollectionService:GetTagged("UnitFX")) do
+		if emitter:IsA("ParticleEmitter") then
+			unitEmitters[emitter] = true
+			emitter.Enabled = false
+		end
+	end
 	CollectionService:GetInstanceAddedSignal("UnitFX"):Connect(function(emitter)
 		if emitter:IsA("ParticleEmitter") then
-			emitter.Enabled = quality().UnitFX
+			unitEmitters[emitter] = true
+			emitter.Enabled = false -- the next cull pass decides
 		end
 	end)
+	CollectionService:GetInstanceRemovedSignal("UnitFX"):Connect(function(emitter)
+		unitEmitters[emitter :: ParticleEmitter] = nil
+	end)
+	Safe.Loop("AtmosphereClient.UnitFX", "Client/AtmosphereClient.luau", 0.5, cullUnitFX)
 
 	CollectionService:GetInstanceAddedSignal("Detail"):Connect(function(part)
 		if part:IsA("BasePart") and quality().HideDetail then

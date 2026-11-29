@@ -349,7 +349,7 @@ local function christmasTree(parent: Instance, basePos: Vector3, height: number,
 
 		local count = 3
 		if not options.Simple then
-			count = math.max(5, math.floor(d / 2.6))
+			count = math.max(4, math.floor(d / 4))
 		end
 		for k = 1, count do
 			local angle = (k / count) * math.pi * 2 + i * 0.7
@@ -776,7 +776,7 @@ local function buildCenterTree(map: Folder)
 	local trunkH = tree:GetAttribute("TrunkHeight")
 	local baseR = tree:GetAttribute("BaseRadius")
 	local strands = 3
-	local perStrand = 46
+	local perStrand = 30
 	for s = 1, strands do
 		for i = 0, perStrand do
 			local t = i / perStrand
@@ -822,8 +822,8 @@ local function buildWorkshop(plot: Model, L: (number, number, number) -> CFrame)
 	-- Icicles and lights on the eaves and ridge.
 	icicles(w, L(-21, 13.9, 25.1).Position, L(21, 13.9, 25.1).Position, 1.4)
 	icicles(w, L(-21, 13.9, 42.9).Position, L(21, 13.9, 42.9).Position, 1.8)
-	stringLights(w, L(-21, 14.3, 24.8).Position, L(21, 14.3, 24.8).Position, 2.2, 0.6)
-	stringLights(w, L(-21, 21.2, 34).Position, L(21, 21.2, 34).Position, 3, 0.3)
+	stringLights(w, L(-21, 14.3, 24.8).Position, L(21, 14.3, 24.8).Position, 3.5, 0.6)
+	stringLights(w, L(-21, 21.2, 34).Position, L(21, 21.2, 34).Position, 5, 0.3)
 
 	-- Chimney with glowing embers, smoke and a crackling fireplace sound.
 	part(w, Vector3.new(4, 11, 4), L(12, 19.5, 38), C.Brick, Enum.Material.Brick, SOLID)
@@ -849,7 +849,7 @@ local function buildFence(plot: Model, L: (number, number, number) -> CFrame)
 	}
 	for _, line in ipairs(lines) do
 		local a, b = line[1], line[2]
-		local count = math.max(1, math.floor((b - a).Magnitude / 9))
+		local count = math.max(1, math.floor((b - a).Magnitude / 12))
 		local prevTop = nil
 		for i = 0, count do
 			local p = a:Lerp(b, i / count)
@@ -859,7 +859,7 @@ local function buildFence(plot: Model, L: (number, number, number) -> CFrame)
 			local top = base + Vector3.new(0, 4.1, 0)
 			if prevTop then
 				beam(fence, prevTop - Vector3.new(0, 1.5, 0), top - Vector3.new(0, 1.5, 0), 0.3, 0.5, C.Wood, Enum.Material.Wood, SOLID)
-				stringLights(fence, prevTop, top, 3.5, 0.8)
+				stringLights(fence, prevTop, top, 8, 0.8)
 			end
 			prevTop = top
 		end
@@ -1046,7 +1046,7 @@ ItemBuilders.Conveyor = function(m: Model, L)
 	for _, x in ipairs({ -30, 10 }) do
 		cylX(m, 4.2, 1.4, L(x, 1.5, 14) * CFrame.Angles(0, math.pi / 2, 0), C.Gold, Enum.Material.Metal, DECOR)
 	end
-	stringLights(m, L(-30, 2.6, 11.6).Position, L(10, 2.6, 11.6).Position, 2.5, 0)
+	stringLights(m, L(-30, 2.6, 11.6).Position, L(10, 2.6, 11.6).Position, 5, 0)
 end
 
 ItemBuilders.ToyMaker = function(m: Model, L)
@@ -1286,21 +1286,21 @@ local function buildPaths(map: Folder)
 		local pathPart = part(paths, Vector3.new(14, 0.3, length), plotCF * CFrame.new(0, -0.1, midZ), C.Path, Enum.Material.Cobblestone, SOLID)
 		pathPart.Name = "Path" .. index
 
-		local spacing = 14
+		local spacing = 18
 		local posts = math.floor(length / spacing)
 		for _, side in ipairs({ -1, 1 }) do
 			local prev = nil
 			for i = 0, posts do
 				local z = startZ - i * spacing
 				local base = (plotCF * CFrame.new(side * 8.5, 0, z)).Position
-				if i % 3 == 1 then
+				if i % 4 == 1 then
 					candyCane(paths, base, 6, (plotCF.RightVector * side))
 				else
 					stripedPost(paths, base, 4)
 				end
 				local top = base + Vector3.new(0, 4.4, 0)
 				if prev then
-					stringLights(paths, prev, top, 3.5, 1)
+					stringLights(paths, prev, top, 8, 1)
 				end
 				prev = top
 				if i % 4 == 2 then
@@ -1371,7 +1371,7 @@ local function buildDecor(map: Folder)
 	end
 
 	-- Ring of simple trees around the outside.
-	local ringCount = 30
+	local ringCount = 20
 	for i = 1, ringCount do
 		local angle = (i / ringCount) * math.pi * 2
 		local r = MAP.Radius - 22 + math.random(-4, 4)
@@ -1382,13 +1382,13 @@ local function buildDecor(map: Folder)
 	end
 
 	-- Scattered snowdrifts, candy canes and floating lanterns.
-	for _ = 1, 40 do
+	for _ = 1, 28 do
 		local pos = randomClearPoint(60, MAP.Radius - 30, 2)
 		if pos then
 			tag(blob(decor, Vector3.new(math.random(6, 14), math.random(2, 4), math.random(6, 12)), CFrame.new(pos) * CFrame.Angles(0, math.random() * math.pi, 0), C.Snow, Enum.Material.Snow, DECOR), "Detail")
 		end
 	end
-	for _ = 1, 12 do
+	for _ = 1, 6 do
 		local pos = randomClearPoint(70, MAP.Radius - 30, 3)
 		if pos then
 			local a = math.random() * math.pi * 2
@@ -1583,7 +1583,7 @@ function MapBuilder:Build(): Folder
 			partCount += 1
 		end
 	end
-	print(string.format("[MapBuilder] Built the Christmas Wonderland: %d parts in %.2fs", partCount, os.clock() - startTime))
+	print(string.format("[SWW] MapBuilder: built the Christmas Wonderland: %d parts in %.2fs", partCount, os.clock() - startTime))
 	return map
 end
 

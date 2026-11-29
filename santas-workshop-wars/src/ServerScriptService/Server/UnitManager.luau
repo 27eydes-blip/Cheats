@@ -40,6 +40,39 @@ local unitsFolder: Folder
 local buyLimiter = RateLimiter.new(8, 1)
 local nextId = 0
 
+-- MODEL POOL: dead units' models are parked (Parent = nil) and reused for
+-- the next unit of the same type + skin, instead of building ~30 parts again.
+local POOL_LIMIT = 40 -- per type/skin
+local pool: { [string]: { Model } } = {}
+local fills: { [Model]: Frame } = setmetatable({}, { __mode = "k" }) :: any
+UnitManager.PoolStats = { Built = 0, Reused = 0 }
+
+local function takeFromPool(key: string): Model?
+	local list = pool[key]
+	if list and #list > 0 then
+		return table.remove(list)
+	end
+	return nil
+end
+
+local function recycle(model: Model?)
+	if not model then
+		return
+	end
+	local key = model:GetAttribute("PoolKey")
+	local list = key and pool[key]
+	if not list and key then
+		list = {}
+		pool[key] = list
+	end
+	if list and #list < POOL_LIMIT then
+		model.Parent = nil
+		table.insert(list, model)
+	else
+		model:Destroy()
+	end
+end
+
 local DISABLED_STATES = {
 	Enum.HumanoidStateType.FallingDown,
 	Enum.HumanoidStateType.Ragdoll,
@@ -116,7 +149,18 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 	if unitType == "Krampus" and player:GetAttribute("Pass_FrostKrampus") then
 		skin = "Frost" -- cosmetic only: same stats
 	end
-	local model = UnitFactory.Build(unitType, plot.Color, skin)
+	local poolKey = unitType .. "|" .. (skin or "")
+	local model = takeFromPool(poolKey)
+	local fresh = model == nil
+	if model then
+		UnitFactory.Recolor(model, plot.Color)
+		UnitManager.PoolStats.Reused += 1
+	else
+		model = UnitFactory.Build(unitType, plot.Color, skin)
+		model:SetAttribute("PoolKey", poolKey)
+		UnitManager.PoolStats.Built += 1
+	end
+	model = model :: Model
 	nextId += 1
 	model.Name = unitType .. "_" .. nextId
 	model:SetAttribute("OwnerId", player.UserId)
@@ -135,11 +179,20 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local root = model.PrimaryPart :: BasePart
-	for _, state in ipairs(DISABLED_STATES) do
-		humanoid:SetStateEnabled(state, false)
+	if fresh then
+		for _, state in ipairs(DISABLED_STATES) do
+			humanoid:SetStateEnabled(state, false)
+		end
+		-- HP lives in the unit record (so models can be pooled); the Humanoid
+		-- itself never dies.
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+		humanoid.MaxHealth = 100
+		humanoid.Health = 100
+		local fill = model:FindFirstChild("Fill", true)
+		if fill and fill:IsA("Frame") then
+			fills[model] = fill
+		end
 	end
-	humanoid.MaxHealth = stats.Health
-	humanoid.Health = stats.Health
 	humanoid.WalkSpeed = stats.WalkSpeed * speedMultiplier()
 
 	model.Parent = unitsFolder
@@ -158,6 +211,9 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 		Type = unitType,
 		Stats = stats,
 		Slots = stats.Slots or 1,
+		HP = stats.Health,
+		MaxHP = stats.Health,
+		Fill = fills[model],
 		Alive = true,
 		Pos = pos,
 		Waypoints = plot.Waypoints,
@@ -171,16 +227,9 @@ function UnitManager:SpawnUnit(player: Player, unitType: string)
 	table.insert(self.Units, unit)
 	slotsUsed[player] = (slotsUsed[player] or 0) + unit.Slots
 
-	-- Health bar.
-	local fill = model:FindFirstChild("Fill", true)
-	humanoid.HealthChanged:Connect(function(health)
-		if fill and fill:IsA("Frame") then
-			fill.Size = UDim2.fromScale(math.clamp(health / humanoid.MaxHealth, 0, 1), 1)
-		end
-	end)
-	humanoid.Died:Connect(function()
-		self:Kill(unit, unit.LastAttacker) -- keep the kill credit
-	end)
+	if unit.Fill then
+		unit.Fill.Size = UDim2.fromScale(1, 1)
+	end
 
 	-- Sleigh bells at the gate (throttled so a big queue isn't noisy).
 	local now = os.clock()
@@ -209,10 +258,10 @@ function UnitManager:Damage(target, amount: number, attacker)
 	if not target.Alive then
 		return
 	end
-	local humanoid = target.Humanoid
 	target.LastAttacker = attacker
-	humanoid.Health = math.max(0, humanoid.Health - amount)
-	if humanoid.Health <= 0 then
+	target.HP = math.max(0, target.HP - amount)
+	target.HealthDirty = true -- the bar is redrawn once per AI tick
+	if target.HP <= 0 then
 		self:Kill(target, attacker)
 	end
 end
@@ -242,11 +291,21 @@ function UnitManager:Kill(unit, killer)
 	end
 	local model = unit.Model
 	task.delay(0.1, function()
-		if model then
-			model:Destroy()
-		end
+		recycle(model)
 	end)
 	syncArmy(owner)
+end
+
+-- Redraws health bars that changed this tick (one property write per unit).
+function UnitManager:UpdateHealthBars()
+	for _, unit in ipairs(self.Units) do
+		if unit.HealthDirty and unit.Alive then
+			unit.HealthDirty = false
+			if unit.Fill then
+				unit.Fill.Size = UDim2.fromScale(math.clamp(unit.HP / unit.MaxHP, 0, 1), 1)
+			end
+		end
+	end
 end
 
 -- Removes dead records from the array.
@@ -265,7 +324,7 @@ function UnitManager:ClearPlayer(player: Player)
 	for _, unit in ipairs(self.Units) do
 		if unit.Owner == player and unit.Alive then
 			unit.Alive = false
-			unit.Model:Destroy()
+			recycle(unit.Model)
 		end
 	end
 	self:Compact()
@@ -282,7 +341,7 @@ function UnitManager:ClearAll(withEffects: boolean?)
 			if withEffects and unit.Root.Parent then
 				self:QueueEffect("Puff", unit.Root.Position, unit.Color)
 			end
-			unit.Model:Destroy()
+			recycle(unit.Model)
 		end
 	end
 	self.Units = {}
@@ -431,6 +490,7 @@ function UnitManager:Start()
 			task.wait(Config.Units.AIStep)
 			if S.RoundManager:IsPlaying() and not self.Paused then
 				Safe.Call("UnitAI", "Server/UnitAI.luau", UnitAI.Step, self, os.clock())
+				Safe.Call("UnitManager", "Server/UnitManager.luau", self.UpdateHealthBars, self)
 				Safe.Call("UnitManager", "Server/UnitManager.luau", self.Compact, self)
 			end
 			Safe.Call("UnitManager", "Server/UnitManager.luau", flushEffects)

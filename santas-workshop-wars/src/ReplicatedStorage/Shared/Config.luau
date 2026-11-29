@@ -72,9 +72,10 @@ Config.Map = {
 	CenterTreeHeight = 62,
 	GroundY = 0, -- the Y value of the top of the ground
 
-	-- Every Nth string-light bulb gets a real PointLight (the rest only glow).
-	-- Lower = prettier but slower. 8 keeps phones happy.
-	PointLightEvery = 8,
+	-- Every Nth string-light bulb gets a real PointLight (the rest only glow
+	-- with Neon + Bloom). Measured with tools/run_sim.py map: 16 keeps the whole
+	-- map under ~220 PointLights. Lower = prettier but slower on phones.
+	PointLightEvery = 16,
 }
 
 -- One color per plot. Units, banners, the capture bar and the center star
@@ -298,9 +299,9 @@ Config.Units = {
 	BaseCap = 8, -- army slots before Capacity upgrades
 	SpawnInterval = 2.0, -- default seconds between units leaving your gate
 	MaxQueue = 15, -- most units you can have waiting to spawn
-	GlobalCap = 90, -- hard limit for the whole server (lag protection)
+	GlobalCap = 150, -- hard limit for the whole server (8 players x ~19 units; see tools/bench_ai.py)
 	PerPlayerHardCap = 30, -- absolute slot cap per player, whatever the upgrades
-	AIStep = 0.2, -- seconds between AI decisions (5 times a second)
+	AIStep = 0.1, -- seconds between AI decisions (10 times a second; spatial grid keeps it cheap)
 	AggroRange = 26, -- how far units look for enemies
 	WaypointReach = 5, -- how close counts as "reached" a waypoint
 	StuckSeconds = 5, -- nudge units that have not moved for this long
@@ -713,6 +714,8 @@ Config.Graphics = {
 		FireworkRockets = 5,
 		ConveyorPresents = false,
 		DamageNumbers = 8, -- max floating numbers on screen
+		UnitFXDistance = 0, -- unit sparkles / snow puffs off
+		MaxUnitEmitters = 0,
 	},
 	Medium = {
 		SnowRate = 90,
@@ -728,6 +731,8 @@ Config.Graphics = {
 		FireworkRockets = 10,
 		ConveyorPresents = true,
 		DamageNumbers = 20,
+		UnitFXDistance = 90, -- only units this close to the camera emit
+		MaxUnitEmitters = 40, -- and at most this many emitters at once (2 per unit)
 	},
 	High = {
 		SnowRate = 160,
@@ -743,6 +748,8 @@ Config.Graphics = {
 		FireworkRockets = 18,
 		ConveyorPresents = true,
 		DamageNumbers = 35,
+		UnitFXDistance = 160,
+		MaxUnitEmitters = 90,
 	},
 }
 

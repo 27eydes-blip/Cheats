@@ -346,3 +346,20 @@ The tools **could be installed** in this environment (earlier attempts had been 
   - Publishes `UnitCount` and `ServerFPS` to `GameState` once a second.
 - New **DebugOverlay** (client): a small top-centre bar showing `FPS 60 (srv 60) • Units 42 • Playing 8:31 • Controller: Alice`. FPS is colour-coded (green ≥ 50, yellow ≥ 30, red below). It's on by default when debug is active, and toggled per player with `/overlay`.
 - New test: debug ships disabled and Studio-only. Now **23 tests, 242 checks**, all passing on the luau runtime.
+
+## Step 4: Performance (measured, not guessed)
+
+New `tools/run_sim.py` and `tools/mock/roblox_mock.luau` run the **real** MapBuilder and UnitAI code on the luau runtime, using a Roblox mock (full CFrame matrix math, Instance tree, tags). `tools/check.sh` now runs both.
+
+| Hot path | Before | After |
+|---|---|---|
+| **UnitAI** (150 units, 8 teams, 60 s simulated) | O(n²) nearest-enemy loop at 5 Hz, MoveTo every unit every tick | **10 Hz**; **spatial grid** (cells ≥ aggro range, 3×3 lookup, splash uses it too): **5.7%** of all-pairs checks; **avg 0.6 ms / worst 1.5 ms per tick** on the plain luau CLI; MoveTo **18/tick instead of 150** (only when the destination changes > 1.5 studs or every 3 s) |
+| **Unit models** | built from ~30 parts for every spawn, destroyed on death | **pooled**: dead models are parked and recoloured for the next unit of the same type and skin (max 40 per type). HP lives in the unit record and the Humanoid's Dead state is disabled, so models can be reused |
+| **Health bars** | a network write on every hit | redrawn once per AI tick, only for units that were hit |
+| **CaptureZone** | read `Root.Position` for every unit | reuses the AI's cached `unit.Pos` |
+| **MapBuilder** (measured) | 10,931 parts, 535 PointLights, 2,902 bulbs | **8,502 parts** (about 7,300 in Workspace, since unbought machines and buttons wait in ServerStorage), **275 PointLights**, 1,702 bulbs, 993 `Detail` parts hidden on Low. Changes: `PointLightEvery` 8→16; wider fence, path and roof light spacing; fewer path candy canes, outer-ring trees, random canes and snowdrifts; fewer tree ornaments |
+| **Unit particles** | every unit emitting | **distance + budget culling** on the client every 0.5 s. Per preset: Low none; Medium 40 emitters within 90 studs; High 90 within 160 |
+
+- `Config.Units.GlobalCap` 90 → **150** and `AIStep` 0.2 → **0.1**.
+- New test: the graphics presets scale Low ≤ Medium ≤ High, and the 150-unit / 10 Hz config is locked in (24 tests, 259 checks).
+- **Not verified:** real 60 FPS on phones needs a device. The overlay (Step 3) shows FPS and server FPS live, and Auto quality steps down below 40 FPS.

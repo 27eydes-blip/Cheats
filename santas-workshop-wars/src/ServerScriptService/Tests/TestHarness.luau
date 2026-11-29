@@ -167,6 +167,17 @@ local function runAll()
 		check(Config.Debug.Intermission <= Config.Round.Intermission, "debug intermission is shorter")
 	end)
 
+	test("Config: graphics presets scale Low <= Medium <= High", function()
+		local low, medium, high = Config.Graphics.Low, Config.Graphics.Medium, Config.Graphics.High
+		for _, key in ipairs({ "SnowRate", "TwinklePerStep", "ConfettiCount", "FireworkRockets", "DamageNumbers", "UnitFXDistance", "MaxUnitEmitters" }) do
+			check(type(low[key]) == "number" and type(medium[key]) == "number" and type(high[key]) == "number", key .. " set in every preset")
+			check(low[key] <= medium[key] and medium[key] <= high[key], key .. " grows with quality")
+		end
+		eq(low.UnitFX, false, "Low has no unit particles")
+		check(Config.Units.GlobalCap >= 150, "server supports 150 units")
+		check(Config.Units.AIStep <= 0.1 + 1e-9, "AI runs at ~10 Hz")
+	end)
+
 	-- CASH MATH --------------------------------------------------------
 	test("Cash: Spend is safe", function()
 		local ok, cash = GameMath.Spend(100, 30)

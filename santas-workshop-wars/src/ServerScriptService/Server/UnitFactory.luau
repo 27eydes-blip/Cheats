@@ -440,6 +440,22 @@ function UnitFactory.Build(unitType: string, teamColor: Color3, skin: string?): 
 	return model
 end
 
+-- Repaints a pooled unit for a new owner (team parts, health bar, sparkles).
+function UnitFactory.Recolor(model: Model, teamColor: Color3)
+	for _, d in ipairs(model:GetDescendants()) do
+		local isTeamPart = d:IsA("BasePart") and d.Name == "TeamColor"
+		local isBarStroke = d:IsA("UIStroke") and d.Parent ~= nil and d.Parent.Name == "Back"
+		if isTeamPart or isBarStroke then
+			(d :: any).Color = teamColor
+		elseif d:IsA("Frame") and d.Name == "Fill" then
+			d.BackgroundColor3 = teamColor
+			d.Size = UDim2.fromScale(1, 1)
+		elseif d:IsA("ParticleEmitter") and d.Name == "Sparkles" then
+			d.Color = ColorSequence.new(teamColor:Lerp(Color3.new(1, 1, 1), 0.4))
+		end
+	end
+end
+
 -- Distance from the ground to the root center (used to place units).
 function UnitFactory.RootHeight(model: Model): number
 	local humanoid = model:FindFirstChildOfClass("Humanoid")

@@ -13,21 +13,27 @@ SELENE=${SELENE:-selene}
 DEFS=${DEFS:-globalTypes.d.luau}
 fail=0
 
-echo "== 1/4 compile"
+echo "== 1/6 compile"
 for f in $(find src -name '*.luau'); do
 	"$LUAU_COMPILE" --binary "$f" >/dev/null || { echo "compile error: $f"; fail=1; }
 done
 
-echo "== 2/4 type check (luau-lsp, Roblox definitions)"
+echo "== 2/6 type check (luau-lsp, Roblox definitions)"
 "$ROJO" sourcemap default.project.json -o sourcemap.json >/dev/null
 out=$("$LUAU_LSP" analyze --definitions="$DEFS" --sourcemap=sourcemap.json --formatter=plain src 2>&1 | grep -v '^\[INFO\]\|^\[WARN\] client')
 if [ -n "$out" ]; then echo "$out"; fail=1; fi
 
-echo "== 3/4 lint (selene)"
+echo "== 3/6 lint (selene)"
 "$SELENE" src --display-style quiet || fail=1
 
-echo "== 4/4 logic tests (TestHarness on the luau runtime)"
+echo "== 4/6 logic tests (TestHarness on the luau runtime)"
 python3 tools/run_logic_tests.py "$LUAU" || fail=1
+
+echo "== 5/6 MapBuilder execution (mock Roblox)"
+python3 tools/run_sim.py map "$LUAU" || fail=1
+
+echo "== 6/6 UnitAI benchmark, 150 units (mock Roblox)"
+python3 tools/run_sim.py ai "$LUAU" || fail=1
 
 [ $fail -eq 0 ] && echo "ALL CHECKS PASSED" || echo "CHECKS FAILED"
 exit $fail

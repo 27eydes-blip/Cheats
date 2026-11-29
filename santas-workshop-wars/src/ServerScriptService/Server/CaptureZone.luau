@@ -106,7 +106,8 @@ end
 function CaptureZone:Tick()
 	local counts: { [number]: number } = {}
 	for _, unit in ipairs(S.UnitManager.Units) do
-		if unit.Alive and Util.FlatDistance(unit.Root.Position, center) <= radius then
+		-- unit.Pos is refreshed by the AI every tick (no extra property reads).
+		if unit.Alive and Util.FlatDistance(unit.Pos or unit.Root.Position, center) <= radius then
 			counts[unit.OwnerId] = (counts[unit.OwnerId] or 0) + 1
 		end
 	end
