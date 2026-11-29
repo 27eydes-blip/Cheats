@@ -203,6 +203,13 @@ export class NPC {
     this.walk = damp(this.walk, moving ? 1 : 0, 6, dt);
     this.animate(dt, moving);
     this.root.position.copy(this.local);
+    // on a bar's own stool: slide and lift the body so the hips sit on the seat (stool top ≈ 0.52 m), not in front of it
+    const hl = this.onBarSeat && this.settled && this.rig?.sitting ? this.rig.hipLocal : null;
+    if (hl) {
+      const c = Math.cos(this.heading), s = Math.sin(this.heading), sk = this.root.scale.x;
+      this.root.position.x -= (hl.x * c + hl.z * s) * sk; this.root.position.z -= (-hl.x * s + hl.z * c) * sk;
+      this.root.position.y += Math.max(-0.15, Math.min(0.15, 0.52 - (hl.y * sk - 0.1)));
+    }
     this.root.rotation.y = this.heading;
   }
   animate(dt, moving) {
@@ -242,15 +249,20 @@ export class NPC {
       this.rig.root.visible = d2 < vis * vis && NPC.drawn < cap;
       if (this.rig.root.visible) NPC.drawn++;
       if (!this.rig.root.visible) return;
+      // the level every frame (the Laptop ranking needs everyone's distance each frame), animation below may skip
+      if (this.rig.human) { const lvl = NPC.lodLevel(this.ctx, d2); this.rig.human.setLod(lvl); this.rig.detail = lvl <= 1; }
       this.animAcc = (this.animAcc || 0) + dt;
-      if (far && this.animAcc < 0.1) return;
+      // far people animate less often (one big step instead of several small ones): low 15 Hz, far 8 Hz, Laptop slower
+      const lv = this.rig.human?.lod ?? 0, lightQ = this.ctx.settings.isLight;
+      const every = far || lv >= 3 ? (lightQ ? 0.16 : 0.12) : lv === 2 ? (lightQ ? 0.1 : 0.066) : 0;
+      if (this.animAcc < every) return;
       if (this.rig.human) {
         // realistic people: LOD by distance, rain soaks them, walking speed matches the feet
         const phone = this.ctx.settings.q.npcDetail === 0;
-        // Laptop: the light body from 6 m (a busy bar is otherwise ~30k triangles a head)
-        const lodD2 = phone ? 64 : this.ctx.settings.quality === 'laptop' ? 36 : 400;
-        this.rig.human.setLod(d2 > lodD2 ? 1 : 0);
-        this.rig.detail = d2 <= lodD2;   // seats and props only at full detail
+        // LOD (src/humans/HumanLOD.js): full to 3 m, medium to 8, low to 20, far beyond — stretched on Standard (×1.5)
+        // and Ultra (×2.5). Laptop and Phone also rank people: full detail only for the 2 nearest, medium for the
+        // next 4, low for the rest, whatever the distance.
+        // (set above, every frame; seats and props only to 8 m)
         this.rig.human.setWet(Math.min(1, this.ctx.weather.cur.rain * 1.3), this.ctx.time.out.sunI > 2 && /hammer|repair|haul/.test(this.activity) ? 0.5 : 0);
         this.rig.setSpeed(moving ? (this.fleeing ? 1.4 : this.backoff > 0 ? 0.8 : 1.0) : 0);
         // they read your wristband: how far apart you stand in the Order shows on their face
@@ -290,5 +302,17 @@ export class NPC {
     else { this.head.rotation.y = Math.sin(t * 0.4 + 1) * 0.5; }
   }
   worldPos(out = new THREE.Vector3()) { return this.root.getWorldPosition(out); }
+  // the level for a person at distance² d2 (ranks use last frame's distances: cheap, one frame behind)
+  static lodLevel(ctx, d2) {
+    const R = NPC.rank, f = ctx.game.frame;
+    if (R.frame !== f) { R.frame = f; const s = R.cur.sort((a, b) => a - b); R.t2 = s.length > 2 ? s[1] : Infinity; R.t6 = s.length > 6 ? s[5] : Infinity; R.cur = []; }
+    R.cur.push(d2);
+    const q = ctx.settings.quality, k = q === 'high' ? 2.5 : q === 'medium' ? 1.5 : 1;
+    const d = Math.sqrt(d2) / k;
+    let lvl = d < 3 ? 0 : d < 8 ? 1 : d < 20 ? 2 : 3;
+    if (ctx.settings.isLight || ctx.settings.q.npcDetail === 0) lvl = Math.max(lvl, d2 <= R.t2 ? 0 : d2 <= R.t6 ? 1 : 2);
+    return lvl;
+  }
 }
+NPC.rank = { frame: -1, cur: [], t2: Infinity, t6: Infinity };
 const _w = new THREE.Vector3(), _e = new THREE.Vector3();

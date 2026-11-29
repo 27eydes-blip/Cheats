@@ -108,6 +108,8 @@ export class Creatures {
     if (capN) {
       const drawn = this.list.filter((c) => c.active && c.body.group.visible).sort((a, b) => a.pos.distanceToSquared(pp) - b.pos.distanceToSquared(pp));
       for (let i = capN; i < drawn.length; i++) drawn[i].body.group.visible = false;
+      // and, like people on Laptop, none drawn beyond 35 m (a flock across the harbour was ~80k triangles in a bar view)
+      for (const c of drawn) if (c.pos.distanceToSquared(pp) > 35 * 35) c.body.group.visible = false;
     }
     this.updateStruggle(dt);
     this.updateEncounters(dt);

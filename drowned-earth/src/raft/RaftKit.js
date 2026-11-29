@@ -86,7 +86,7 @@ export function buildStructure(b, st, deck, rng, out) {
     }
     case 'stall': {
       for (const [px, pz] of [[-1.4, -0.9], [1.4, -0.9], [-1.4, 0.9], [1.4, 0.9]]) b.box(x + px - 0.05, y, z + pz - 0.05, x + px + 0.05, y + 2.3, z + pz + 0.05, 'wood', { color: [0.4, 0.33, 0.25], collide: false });
-      b.boxR(x, y + 2.35, z, 3.2, 0.06, 2.2, ry, 'fabric', { color: col, rx: 0.12 });
+      b.boxR(x, y + 2.35, z, 3.2, 0.06, 2.2, ry, 'canvas', { color: col, rx: 0.12 });
       b.boxR(x, y + 0.45, z - 0.5, 2.8, 0.9, 0.8, ry, 'wood', { color: [0.45, 0.36, 0.27], collide: true });
       for (let i = 0; i < 7; i++) { const gx = x - 1.15 + i * 0.36; const h = 0.12 + rng.next() * 0.16; b.box(gx, y + 0.9, z - 0.68, gx + 0.2, y + 0.9 + h, z - 0.48, rng.chance(0.5) ? 'fabric' : 'plastic', { color: rng.pick([[0.42, 0.38, 0.3], [0.25, 0.32, 0.22], [0.45, 0.3, 0.18], [0.3, 0.32, 0.36], [0.5, 0.48, 0.42]]).map((v) => v * 0.45), collide: false }); }
       out.spots.push({ x, z: z + 0.6, kind: 'stall' });
@@ -102,7 +102,7 @@ export function buildStructure(b, st, deck, rng, out) {
     }
     case 'rain': {
       b.box(x - 0.4, y, z - 0.4, x + 0.4, y + 1.0, z + 0.4, 'plastic', { color: [0.25, 0.35, 0.6] });
-      b.boxR(x, y + 2.0, z, 2.2, 0.03, 2.2, 0.3, 'fabric', { color: [0.3, 0.45, 0.55], rx: 0.25, rz: 0.2 });
+      b.boxR(x, y + 2.0, z, 2.2, 0.03, 2.2, 0.3, 'canvas', { color: [0.3, 0.45, 0.55], rx: 0.25, rz: 0.2 });
       for (const [px, pz] of [[-1, -1], [1, 1]]) b.box(x + px - 0.04, y, z + pz - 0.04, x + px + 0.04, y + 2.1, z + pz + 0.04, 'wood', { color: [0.4, 0.33, 0.25], collide: false });
       break;
     }
@@ -130,7 +130,7 @@ export function buildStructure(b, st, deck, rng, out) {
       for (let k = 2; k < h; k += 2) b.box(x - 1.45, y + k, z - 1.45, x + 1.45, y + k + 0.08, z - 1.35, 'metal', { color: [0.45, 0.43, 0.38], collide: false });
       b.box(x - 2, y + h, z - 2, x + 2, y + h + 0.15, z + 2, 'wood', { color: [0.45, 0.38, 0.3] });
       b.box(x - 2, y + h + 0.15, z - 2, x + 2, y + h + 1.1, z - 1.9, 'wood', { color: [0.45, 0.38, 0.3] });
-      b.box(x - 2, y + h + 2.3, z - 2.2, x + 2, y + h + 2.45, z + 2.2, 'fabric', { color: [0.6, 0.3, 0.2], collide: false });
+      b.box(x - 2, y + h + 2.3, z - 2.2, x + 2, y + h + 2.45, z + 2.2, 'canvas', { color: [0.6, 0.3, 0.2], collide: false });
       out.ladders.push({ x: x, z: z + 1.6, y0: y, y1: y + h + 0.15 });
       out.spots.push({ x, z: z, kind: 'lookout', y: y + h + 0.15 });
       out.lookoutTop = { x, y: y + h + 0.15, z };

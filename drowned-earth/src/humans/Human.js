@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { DM } from './HumanKit.js';
 import { skinMaterial, eyeMaterial, hairMaterial, clothMaterial, cardMaterial, exprUniforms } from './HumanShaders.js';
 import { Face } from './Face.js';
+import { lodSet, applyLOD, clusterLOD, LOD_CELL } from './HumanLOD.js';
 
 // One person, baked from the kit with a parameter set (see Roster.js):
 //  - macro shape (sex, age, muscle, weight, ancestry) via MakeHuman's
@@ -109,6 +110,8 @@ export class Human {
       }
       const m = new THREE.SkinnedMesh(g, material);
       m.name = key;
+      // LOD: solid parts cluster, hair keeps a share of its cards; shared topology is cached per proxy
+      if (!detail) { m.userData.lodKind = /^hair:/.test(key) ? 'hair' : 'solid'; m.userData.lodKey = key; (this.lodParts ||= []).push(m); }
       m.bind(this.skeleton, new THREE.Matrix4());
       m.frustumCulled = false; this.body.frustumCulled = false;
       m.castShadow = !/^(lash|brow)/.test(key); m.receiveShadow = true;
@@ -169,7 +172,7 @@ export class Human {
         fringe.alphaTest = 0.04; fringe.transparent = true; fringe.depthWrite = false;
         const soft = new THREE.SkinnedMesh(core.geometry, fringe);
         soft.bind(this.skeleton, new THREE.Matrix4()); soft.frustumCulled = false; soft.renderOrder = 2;
-        this.root.add(soft); this.meshes.push(soft);
+        this.root.add(soft); this.meshes.push(soft); this.fringe = soft;
         const sync = () => { fringe.map = this.hairMat.map; fringe.normalMap = this.hairMat.normalMap; fringe.needsUpdate = true; };
         const h = kit.texture(kit.proxies['hair:' + p.hair].tex.map, true);
         if (h?.texture) sync(); else h?.waiting.push(sync);
@@ -187,7 +190,8 @@ export class Human {
       if (cp.tex.normalMap) kit.bind(cm, 'normalMap', cp.tex.normalMap, false);
       if (cp.tex.aoMap) kit.bind(cm, 'aoMap', cp.tex.aoMap, false);
       this.clothMats.push(cm);
-      add('cloth:' + c, cm);
+      const cmesh = add('cloth:' + c, cm);
+      if (cmesh) (this.clothMeshes ||= []).push({ m: cmesh, tint });
     });
     // LOD body (shares the skeleton)
     if (kit.proxies.lod) {
@@ -289,11 +293,59 @@ export class Human {
     return g;
   }
 
+  // 0 full · 1 medium (clustered ~2.4 cm, brows kept) · 2 low (the light body, clothes merged into one plain mesh)
+  // · 3 far (coarser still, no eyes). See HumanLOD.js.
   setLod(level) {
     if (level === this.lod) return;
     this.lod = level;
-    for (const m of this.detail) m.visible = level === 0;
-    if (this.lodBody) { this.lodBody.visible = level >= 1; this.body.visible = level === 0; }
+    for (const m of this.detail) m.visible = level === 0 || (level === 1 && /^brow/.test(m.name));
+    const light = level >= 2 && !!this.lodBody;
+    this.body.visible = !light; if (this.lodBody) this.lodBody.visible = light;
+    if (!light) { this.body.userData.lodSet ||= lodSet(this.body.geometry, 'solid', null); applyLOD(this.body.geometry, this.body.userData.lodSet, level); }
+    const merged = level >= 2 && this.mergedOutfit();
+    for (const m of this.lodParts || []) {
+      if (merged && this.clothMeshes.some((c) => c.m === m)) { m.visible = false; continue; }
+      m.visible = !(m === this.eyes && level >= 3);
+      if (!m.visible) continue;
+      m.userData.lodSet ||= lodSet(m.geometry, m.userData.lodKind, m.userData.lodKey);
+      applyLOD(m.geometry, m.userData.lodSet, level);
+    }
+    if (this.outfit) { this.outfit.visible = !!merged; if (merged) { this.outfit.userData.lodSet ||= [{ index: this.outfit.geometry.index, groups: [] }, null, { index: this.outfit.geometry.index, groups: [] }, clusterLOD(this.outfit.geometry, LOD_CELL[3] * 1.4)]; applyLOD(this.outfit.geometry, this.outfit.userData.lodSet, level); } }
+    if (this.fringe) this.fringe.visible = level === 0;
+  }
+  // low/far: every garment and the shoes as ONE skinned mesh with ONE plain material (vertex colours from each
+  // garment's dye) — one draw call instead of one per garment; built the first time it's needed
+  mergedOutfit() {
+    if (this.outfit !== undefined) return this.outfit;
+    this.outfit = null;
+    const parts = this.clothMeshes || [];
+    if (parts.length < 2) return null;
+    const P = [], N = [], SI = [], SW = [], C = [], I = [];
+    let base = 0;
+    for (const { m, tint } of parts) {
+      const g = m.geometry, set = (m.userData.lodSet ||= lodSet(g, 'solid', m.userData.lodKey)), idx = set[2].index;
+      const pa = g.attributes.position, na = g.attributes.normal, sia = g.attributes.skinIndex, swa = g.attributes.skinWeight;
+      const remap = new Map();
+      for (let t = 0; t < idx.count; t++) {
+        const v = idx.getX(t); let r = remap.get(v);
+        if (r === undefined) {
+          r = base + remap.size; remap.set(v, r);
+          P.push(pa.getX(v), pa.getY(v), pa.getZ(v)); N.push(na.getX(v), na.getY(v), na.getZ(v));
+          SI.push(sia.getX(v), sia.getY(v), sia.getZ(v), sia.getW(v)); SW.push(swa.getX(v), swa.getY(v), swa.getZ(v), swa.getW(v));
+          C.push(tint[0] * 0.62, tint[1] * 0.62, tint[2] * 0.62);
+        }
+        I.push(r);
+      }
+      base += remap.size;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); geo.setIndex(I);
+    const mesh = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }));
+    mesh.name = 'outfit:merged'; mesh.bind(this.skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.castShadow = true;
+    this.root.add(mesh); this.outfit = mesh;
+    return mesh;
   }
   // weather/effort state → shader inputs
   setWet(rainWet, sweat = 0) {
@@ -304,7 +356,7 @@ export class Human {
   }
   update(dt, ctx) { this.face.update(dt, ctx); }
   dispose() {
-    for (const m of [...this.meshes, this.lodBody].filter(Boolean)) { m.geometry.dispose(); m.material.dispose?.(); }
+    for (const m of [...this.meshes, this.lodBody, this.outfit].filter(Boolean)) { m.geometry.dispose(); m.material.dispose?.(); }
   }
 }
 
