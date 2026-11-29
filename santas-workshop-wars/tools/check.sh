@@ -28,6 +28,7 @@ echo "== 3/6 lint (selene)"
 
 echo "== 4/6 logic tests (TestHarness on the luau runtime)"
 python3 tools/run_logic_tests.py "$LUAU" || fail=1
+python3 tools/check_sounds.py || fail=1
 
 echo "== 5/6 MapBuilder + tycoon rules (mock Roblox)"
 python3 tools/run_sim.py map "$LUAU" || fail=1

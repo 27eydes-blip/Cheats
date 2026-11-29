@@ -3,12 +3,23 @@
 	Location: StarterPlayer > StarterPlayerScripts > Client > MusicController
 
 	Music + sound effects for the local player.
-	  * Cozy magical loop normally, crossfades to an intense loop while the
-	    Frozen Star Plaza is contested (2+ armies inside it).
-	  * Soft winter wind ambience that howls louder during the blizzard.
-	  * MusicController:Play("PurchaseDing") plays any Config.Sounds key.
 
-	All sound IDs live in Config.Sounds (placeholders until you add yours).
+	DYNAMIC MUSIC LAYERS (Config.Sounds Music*): every layer loops from the
+	start of the session in sync, and only the volumes move, so stems
+	written at the same tempo blend into one piece:
+	    Intermission / waiting   MusicLobby
+	    Round, plaza quiet       MusicCalm
+	    + plaza contested        + MusicBattle
+	    + Frost Giant alive      + MusicBoss   (Calm dips)
+	    + final minute           + MusicFinal  (Calm dips, every layer x1.12 speed)
+	    Round ending             everything fades low for the fanfare
+	Missing layers (no audio ID yet) are simply skipped.
+
+	SOUND EFFECTS: MusicController:Play(key) plays any Config.Sounds key
+	(2D). Each play gets a small random pitch (Util.RandomPitch) and
+	overlapping plays use a 3-voice pool, so repeats don't sound robotic.
+
+	Plus a soft winter wind ambience that howls louder in the blizzard.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,18 +30,20 @@ local Shared = ReplicatedStorage:WaitForChild("Shared", 20)
 local Config = require(Shared:WaitForChild("Config", 20))
 local Remotes = require(Shared:WaitForChild("Remotes", 20))
 local Util = require(Shared:WaitForChild("Util", 20))
+local GameMath = require(Shared:WaitForChild("GameMath", 20))
 
 local MusicController = {}
 
 local Client
 local folder: Folder
-local calm: Sound? = nil
-local battle: Sound? = nil
+local layers: { [string]: Sound } = {}
 local wind: Sound? = nil
-local sfxCache: { [string]: Sound } = {}
+local voices: { [string]: { Sounds: { Sound }, Next: number } } = {}
 local contested = false
 
+local LAYERS = { "MusicLobby", "MusicCalm", "MusicBattle", "MusicFinal", "MusicBoss" }
 local FADE = TweenInfo.new(2.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+local VOICES = 3
 
 local function baseVolume(key: string): number
 	local info = Config.Sounds[key]
@@ -46,22 +59,14 @@ end
 function MusicController:Refresh()
 	local settings = Client.GraphicsSettings
 	local gameState = Remotes.GameState()
-	local playing = gameState:GetAttribute("State") == "Playing"
-	local intense = settings.Music and playing and contested
-
-	if settings.Music then
-		if intense then
-			fade(calm, baseVolume("MusicCalm") * 0.15)
-		else
-			fade(calm, baseVolume("MusicCalm"))
-		end
-	else
-		fade(calm, 0)
-	end
-	if intense then
-		fade(battle, baseVolume("MusicBattle"))
-	else
-		fade(battle, 0)
+	local mix = GameMath.MusicLayerMix(
+		gameState:GetAttribute("State"),
+		contested,
+		gameState:GetAttribute("FinalMinute") == true,
+		gameState:GetAttribute("BossAlive") == true
+	)
+	for key, sound in pairs(layers) do
+		fade(sound, settings.Music and baseVolume(key) * (mix[key] or 0) or 0)
 	end
 
 	local windVolume = baseVolume("Wind")
@@ -74,19 +79,27 @@ function MusicController:Refresh()
 	fade(wind, windVolume)
 end
 
--- Plays a one-shot sound effect (2D) by Config.Sounds key.
+-- Plays a one-shot sound effect (2D) by Config.Sounds key, with pitch variation.
 function MusicController:Play(key: string?)
 	if not key or not Client.GraphicsSettings.Sfx then
 		return
 	end
-	local sound = sfxCache[key]
-	if not sound then
-		sound = Util.MakeSound(key, folder)
-		if not sound then
-			return
+	local pool = voices[key]
+	if not pool then
+		local list = {}
+		for _ = 1, VOICES do
+			local sound = Util.MakeSound(key, folder)
+			if not sound then
+				return
+			end
+			table.insert(list, sound)
 		end
-		sfxCache[key] = sound
+		pool = { Sounds = list, Next = 1 }
+		voices[key] = pool
 	end
+	local sound = pool.Sounds[pool.Next]
+	pool.Next = pool.Next % #pool.Sounds + 1
+	sound.PlaybackSpeed = Util.RandomPitch(key)
 	SoundService:PlayLocalSound(sound)
 end
 
@@ -106,10 +119,13 @@ function MusicController:Init(client)
 	folder = Instance.new("Folder")
 	folder.Name = "SWW_Sounds"
 	folder.Parent = SoundService
-
-	calm = Util.MakeSound("MusicCalm", folder, { Looped = true, Volume = 0 })
-	battle = Util.MakeSound("MusicBattle", folder, { Looped = true, Volume = 0 })
-	wind = Util.MakeSound("Wind", folder, { Looped = true, Volume = 0 })
+	for _, key in ipairs(LAYERS) do
+		local sound = Util.MakeSound(key, folder, { Looped = true, Volume = 0, PlaybackSpeed = 1 })
+		if sound then
+			layers[key] = sound
+		end
+	end
+	wind = Util.MakeSound("Wind", folder, { Looped = true, Volume = 0, PlaybackSpeed = 1 })
 end
 
 function MusicController:Start()
@@ -119,18 +135,18 @@ function MusicController:Start()
 	Theme.OnClick = function()
 		self:Play("Click")
 	end
+	Theme.OnPress = function()
+		self:Play("ButtonDown")
+	end
 	Theme.OnHover = function()
 		if os.clock() - lastHover > 0.08 then
 			lastHover = os.clock()
 			self:Play("Hover")
 		end
 	end
-	-- (Started one by one: a nil placeholder must not stop the others.)
-	if calm then
-		calm:Play()
-	end
-	if battle then
-		battle:Play()
+	-- All layers start together so they stay in sync (only volumes change).
+	for _, sound in pairs(layers) do
+		sound:Play()
 	end
 	if wind then
 		wind:Play()
@@ -145,20 +161,18 @@ function MusicController:Start()
 	end)
 
 	local gameState = Remotes.GameState()
-	gameState:GetAttributeChangedSignal("State"):Connect(function()
-		self:Refresh()
-	end)
-	gameState:GetAttributeChangedSignal("Blizzard"):Connect(function()
-		self:Refresh()
-	end)
-	-- Final minute: the music speeds up.
+	for _, attribute in ipairs({ "State", "Blizzard", "BossAlive" }) do
+		gameState:GetAttributeChangedSignal(attribute):Connect(function()
+			self:Refresh()
+		end)
+	end
+	-- Final minute: every layer speeds up a little, and the final layer comes in.
 	gameState:GetAttributeChangedSignal("FinalMinute"):Connect(function()
 		local speed = gameState:GetAttribute("FinalMinute") and Config.FinalMinute.MusicSpeed or 1
-		for _, sound in ipairs({ calm, battle }) do
-			if sound then
-				TweenService:Create(sound, TweenInfo.new(2, Enum.EasingStyle.Sine), { PlaybackSpeed = speed }):Play()
-			end
+		for _, sound in pairs(layers) do
+			TweenService:Create(sound, TweenInfo.new(2, Enum.EasingStyle.Sine), { PlaybackSpeed = speed }):Play()
 		end
+		self:Refresh()
 	end)
 	Client.GraphicsSettings.Changed:Connect(function()
 		self:Refresh()

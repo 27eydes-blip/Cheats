@@ -65,7 +65,7 @@ end
 local COMMANDS = {}
 
 COMMANDS.help = function(player)
-	reply(player, "/cash [amount]  /spawn elf 10  /event giant|rain|blizzard  /final  /endround  /skipintermission  /overlay")
+	reply(player, "/cash [amount]  /spawn elf 10  /event giant|rain|blizzard  /final  /sounds  /endround  /skipintermission  /overlay")
 end
 
 COMMANDS.cash = function(player, args)
@@ -119,6 +119,21 @@ end
 COMMANDS.final = function(player)
 	S.RoundManager:SkipToFinalMinute()
 	reply(player, "Skipping to the final minute…")
+end
+
+-- /sounds: prints every Config.Sounds slot that still has no audio ID.
+COMMANDS.sounds = function(player)
+	local empty = Config.EmptySoundSlots()
+	local total = 0
+	for _ in pairs(Config.Sounds) do
+		total += 1
+	end
+	print(string.format("[SWW] Sounds: %d of %d slots are empty:", #empty, total))
+	for _, key in ipairs(empty) do
+		local info = Config.Sounds[key]
+		print(string.format("[SWW]   %-16s %-8s (Config.Sounds.%s)", key, info.Category or "SFX", key))
+	end
+	reply(player, string.format("%d/%d sound slots empty (full list in Output): %s", #empty, total, table.concat(empty, ", ", 1, math.min(#empty, 8))))
 end
 
 COMMANDS.endround = function(player)

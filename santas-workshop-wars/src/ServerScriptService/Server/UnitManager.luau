@@ -553,12 +553,14 @@ function UnitManager:SpawnBoss(kind: string)
 	}
 	table.insert(self.Units, unit)
 	self:QueueEffect("Slam", pos)
+	Remotes.GameState():SetAttribute("BossAlive", true) -- boss music layer
 	return unit
 end
 
 -- Bosses that outstay their Lifetime stomp away (no reward).
 local function bossStep(self)
 	local now = os.clock()
+	Remotes.GameState():SetAttribute("BossAlive", self:BossAlive())
 	for _, unit in ipairs(self.Units) do
 		if unit.Alive and unit.IsBoss and now >= unit.ExpiresAt then
 			unit.Alive = false

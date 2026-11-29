@@ -594,3 +594,17 @@ Every tree was rebuilt in a chunky, classic Roblox style by a new `TreeBuilder` 
   - Personal rows for kills, best streak and time holding the plaza.
   - MVPs are saved.
 - **Tests:** +3. 25 achievements valid, earning rules (met / unmet / never twice), round-award tie-breaks, and every cosmetic linked to a real unit, theme, effect or achievement. The logic-test runner gained an `Enum` stub; the unit-build check covers the new skins and the Frost Giant (30 parts).
+
+### Part 5: sound and music system
+- **`Config.Sounds` is the single list of named slots** for every sound: 35 slots across Music (5 layers), Ambient, SFX and UI.
+  - Each slot has an `Id`, `Volume`, `Category` and an optional `Pitch` spread, with a comment saying what it's for.
+  - New slots: MusicLobby, MusicFinal, MusicBoss, BigHit, UnitDeath, CashFly, ButtonDown, Achievement (plus the Part 2 drama sounds).
+- **`/sounds`** (debug chat command) prints every empty slot with its category to Output and replies with a summary. `Config.EmptySoundSlots()` drives it.
+- **`tools/check_sounds.py`** (now part of `check.sh`): every sound name used in the code (`:Play("X")`, `MakeSound`, `soundAt`, `Sound =`, Notify / Callout arguments) must have a slot, so a typo fails the build.
+- **Dynamic music layers** (rewritten `MusicController`, mix rule in `GameMath.MusicLayerMix`):
+  - All layers loop in sync from the start and only their volumes crossfade: Lobby in intermission; Calm in the round; + Battle when the plaza is contested; + Boss while a Frost Giant lives; + Final in the last minute (Calm dips under Boss/Final). Ending fades low for the fanfare.
+  - The final minute speeds every layer to ×1.12.
+  - Missing layers are skipped.
+- **Pitch variation:** each 2D play gets `Util.RandomPitch(key)` (per-slot `Pitch`, or a category default of ±6% SFX / ±3% UI / 0 music) from a 3-voice pool, so overlapping repeats don't cut each other off. 3D one-shots (`Util.MakeSound`) get a fresh pitch too.
+- **Buttons** now have a press hook (`Theme.OnPress` → "ButtonDown") as well as hover and click.
+- **Test:** +1. Slot shape and categories, `/sounds` reports the placeholders, the pitch maths, and the music mix for intermission / quiet / contested + final + boss.

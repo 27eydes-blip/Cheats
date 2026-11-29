@@ -14,6 +14,7 @@ local Theme = {}
 -- Optional sound hooks, set by the client's MusicController.
 Theme.OnClick = nil :: (() -> ())?
 Theme.OnHover = nil :: (() -> ())?
+Theme.OnPress = nil :: (() -> ())? -- finger / mouse goes down on a button
 
 Theme.Colors = {
 	Red = Color3.fromRGB(200, 32, 52),
@@ -186,6 +187,9 @@ function Theme.Button(parent: Instance, text: string, color: Color3?, onClick: (
 	local tweenInfo = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	button.MouseButton1Down:Connect(function()
 		TweenService:Create(scale, tweenInfo, { Scale = 0.93 }):Play()
+		if Theme.OnPress then
+			Theme.OnPress()
+		end
 	end)
 	button.MouseButton1Up:Connect(function()
 		TweenService:Create(scale, tweenInfo, { Scale = 1 }):Play()

@@ -155,6 +155,33 @@ local function runAll()
 		end
 	end)
 
+	test("Sound: slots, pitch variation and music layers", function()
+		local total = 0
+		for key, info in pairs(Config.Sounds) do
+			total += 1
+			check(type(info.Id) == "string" and type(info.Volume) == "number", key .. " slot has Id + Volume")
+			check(info.Category == "Music" or info.Category == "Ambient" or info.Category == "SFX" or info.Category == "UI", key .. " has a category")
+			check(info.Volume >= 0 and info.Volume <= 1, key .. " volume 0..1")
+		end
+		check(total >= 30, "named slots for every sound (" .. total .. ")")
+		local empty = Config.EmptySoundSlots()
+		eq(#empty, total, "every placeholder slot is reported empty by /sounds")
+		check(empty[1] <= empty[#empty], "the empty list is sorted")
+		eq(Util.RandomPitch("Hit", 0.5), 1, "middle roll = normal pitch")
+		near(Util.RandomPitch("Hit", 1), 1 + Config.Sounds.Hit.Pitch, 1e-9, "top roll = +spread")
+		near(Util.RandomPitch("Click", 0), 1 - Config.SoundPitch.UI, 1e-9, "UI uses the category spread")
+		eq(Util.RandomPitch("MusicCalm", 1), 1, "music never changes pitch randomly")
+		local lobby = GameMath.MusicLayerMix("Intermission", false, false, false)
+		check(lobby.MusicLobby == 1 and lobby.MusicCalm == 0, "intermission plays the lobby layer")
+		local calm = GameMath.MusicLayerMix("Playing", false, false, false)
+		check(calm.MusicCalm == 1 and calm.MusicBattle == 0, "quiet round: calm only")
+		local fight = GameMath.MusicLayerMix("Playing", true, true, true)
+		check(fight.MusicBattle == 1 and fight.MusicFinal == 1 and fight.MusicBoss == 1 and fight.MusicCalm < 1, "contested + final + boss stack their layers")
+		for key in pairs(fight) do
+			check(Config.Sounds[key] ~= nil and Config.Sounds[key].Category == "Music", key .. " is a music slot")
+		end
+	end)
+
 	test("Config: sound keys used by the code exist", function()
 		local used = {
 			"MusicCalm", "MusicBattle", "Wind", "Fireplace", "SleighBells", "PurchaseDing", "CashCollect", "CaptureChime",

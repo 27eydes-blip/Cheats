@@ -922,41 +922,73 @@ Config.Data = {
 }
 
 --------------------------------------------------------------------------
--- SOUNDS
+-- SOUNDS: one named slot for every sound in the game.
 -- All IDs are placeholders ("rbxassetid://0" = silent). Find free audio in
--- the Creator Store (Toolbox > Audio) and paste the IDs here.
+-- the Creator Store (Toolbox > Audio) and paste the IDs here. Type
+-- /sounds in chat (debug) to print every slot that is still empty.
+--   Category  Music / Ambient / SFX / UI (Settings toggles Music vs the rest)
+--   Pitch     random pitch spread per play (0.06 = ±6%) so repeated sounds
+--             don't feel robotic. Defaults: SFX 0.06, UI 0.03, Music 0.
 -- Good search words: "christmas music", "jingle", "sleigh bells", "chime",
 -- "fireplace", "winter wind", "fireworks", "ding", "whoosh", "pop".
 --------------------------------------------------------------------------
 Config.Sounds = {
-	MusicCalm = { Id = "rbxassetid://0", Volume = 0.35 }, -- cozy magical loop
-	MusicBattle = { Id = "rbxassetid://0", Volume = 0.4 }, -- intense loop for a contested plaza
-	Wind = { Id = "rbxassetid://0", Volume = 0.15 }, -- soft winter wind loop
-	Fireplace = { Id = "rbxassetid://0", Volume = 0.5 }, -- crackling fire loop (3D, in workshops)
-	SleighBells = { Id = "rbxassetid://0", Volume = 0.6 }, -- unit spawns + Santa's sleigh
-	PurchaseDing = { Id = "rbxassetid://0", Volume = 0.6 }, -- every purchase
-	CashCollect = { Id = "rbxassetid://0", Volume = 0.5 }, -- collector pad
-	CaptureChime = { Id = "rbxassetid://0", Volume = 0.7 }, -- someone captures the plaza
-	Error = { Id = "rbxassetid://0", Volume = 0.4 }, -- "not enough cash" etc.
-	GiftPop = { Id = "rbxassetid://0", Volume = 0.6 }, -- present popping open
-	Fireworks = { Id = "rbxassetid://0", Volume = 0.6 },
-	Victory = { Id = "rbxassetid://0", Volume = 0.7 }, -- round winner fanfare
-	Hit = { Id = "rbxassetid://0", Volume = 0.25 }, -- big unit hit
-	Click = { Id = "rbxassetid://0", Volume = 0.4 }, -- every UI button
-	Hover = { Id = "rbxassetid://0", Volume = 0.15 }, -- mouse over a button
-	Whoosh = { Id = "rbxassetid://0", Volume = 0.35 }, -- panel opens / closes
-	QuestComplete = { Id = "rbxassetid://0", Volume = 0.6 },
-	Rebirth = { Id = "rbxassetid://0", Volume = 0.7 },
-	Tick = { Id = "rbxassetid://0", Volume = 0.3 }, -- last 5 seconds countdown
-	NutcrackerClack = { Id = "rbxassetid://0", Volume = 0.35 }, -- small wooden "clack" (search "wood knock")
-	IceChime = { Id = "rbxassetid://0", Volume = 0.35 }, -- ice bolt hit (search "ice chime")
-	Callout = { Id = "rbxassetid://0", Volume = 0.6 }, -- big centre callouts ("MERRY CAPTURE!")
-	StreakCallout = { Id = "rbxassetid://0", Volume = 0.6 }, -- multi-kill callouts
-	FinalMinute = { Id = "rbxassetid://0", Volume = 0.7 }, -- final-minute horn / bells
-	BossRoar = { Id = "rbxassetid://0", Volume = 0.8 }, -- Frost Giant arrives
-	GiantSlain = { Id = "rbxassetid://0", Volume = 0.8 }, -- Frost Giant beaten
-	PresentRain = { Id = "rbxassetid://0", Volume = 0.6 }, -- presents start falling
+	-- MUSIC LAYERS (looped; MusicController crossfades them with the round state)
+	MusicLobby = { Id = "rbxassetid://0", Volume = 0.3, Category = "Music" }, -- intermission: soft music box
+	MusicCalm = { Id = "rbxassetid://0", Volume = 0.35, Category = "Music" }, -- round, plaza quiet: cozy magical loop
+	MusicBattle = { Id = "rbxassetid://0", Volume = 0.4, Category = "Music" }, -- contested plaza: drums/strings layer (same tempo as Calm)
+	MusicFinal = { Id = "rbxassetid://0", Volume = 0.45, Category = "Music" }, -- final minute: urgent bells layer
+	MusicBoss = { Id = "rbxassetid://0", Volume = 0.45, Category = "Music" }, -- Frost Giant alive: heavy layer
+	-- AMBIENT
+	Wind = { Id = "rbxassetid://0", Volume = 0.15, Category = "Ambient" }, -- soft winter wind loop
+	Fireplace = { Id = "rbxassetid://0", Volume = 0.5, Category = "Ambient" }, -- crackling fire loop (3D, in workshops)
+	-- GAME SFX
+	SleighBells = { Id = "rbxassetid://0", Volume = 0.6, Category = "SFX" }, -- unit spawns + Santa's sleigh
+	PurchaseDing = { Id = "rbxassetid://0", Volume = 0.6, Category = "SFX" }, -- every purchase
+	CashCollect = { Id = "rbxassetid://0", Volume = 0.5, Category = "SFX" }, -- collector pad
+	CashFly = { Id = "rbxassetid://0", Volume = 0.35, Category = "SFX", Pitch = 0.12 }, -- coins landing in the cash counter
+	CaptureChime = { Id = "rbxassetid://0", Volume = 0.7, Category = "SFX" }, -- someone captures the plaza
+	Error = { Id = "rbxassetid://0", Volume = 0.4, Category = "UI" }, -- "not enough cash" etc.
+	GiftPop = { Id = "rbxassetid://0", Volume = 0.6, Category = "SFX" }, -- present popping open
+	Fireworks = { Id = "rbxassetid://0", Volume = 0.6, Category = "SFX" },
+	Victory = { Id = "rbxassetid://0", Volume = 0.7, Category = "SFX" }, -- round winner fanfare
+	Hit = { Id = "rbxassetid://0", Volume = 0.25, Category = "SFX", Pitch = 0.12 }, -- unit hit
+	BigHit = { Id = "rbxassetid://0", Volume = 0.5, Category = "SFX", Pitch = 0.08 }, -- heavy hit (hit-stop + shake)
+	UnitDeath = { Id = "rbxassetid://0", Volume = 0.35, Category = "SFX", Pitch = 0.15 }, -- poof + presents burst
+	QuestComplete = { Id = "rbxassetid://0", Volume = 0.6, Category = "SFX" },
+	Rebirth = { Id = "rbxassetid://0", Volume = 0.7, Category = "SFX" },
+	Tick = { Id = "rbxassetid://0", Volume = 0.3, Category = "UI" }, -- last seconds countdown
+	NutcrackerClack = { Id = "rbxassetid://0", Volume = 0.35, Category = "SFX", Pitch = 0.1 }, -- small wooden "clack" (search "wood knock")
+	IceChime = { Id = "rbxassetid://0", Volume = 0.35, Category = "SFX", Pitch = 0.1 }, -- ice bolt hit (search "ice chime")
+	Callout = { Id = "rbxassetid://0", Volume = 0.6, Category = "SFX" }, -- big centre callouts ("MERRY CAPTURE!")
+	StreakCallout = { Id = "rbxassetid://0", Volume = 0.6, Category = "SFX" }, -- multi-kill callouts
+	FinalMinute = { Id = "rbxassetid://0", Volume = 0.7, Category = "SFX" }, -- final-minute horn / bells
+	BossRoar = { Id = "rbxassetid://0", Volume = 0.8, Category = "SFX" }, -- Frost Giant arrives
+	GiantSlain = { Id = "rbxassetid://0", Volume = 0.8, Category = "SFX" }, -- Frost Giant beaten
+	PresentRain = { Id = "rbxassetid://0", Volume = 0.6, Category = "SFX" }, -- presents start falling
+	Achievement = { Id = "rbxassetid://0", Volume = 0.6, Category = "SFX" }, -- achievement toast
+	-- UI
+	Click = { Id = "rbxassetid://0", Volume = 0.4, Category = "UI" }, -- every UI button
+	ButtonDown = { Id = "rbxassetid://0", Volume = 0.3, Category = "UI" }, -- crunchy press-in of a button
+	Hover = { Id = "rbxassetid://0", Volume = 0.15, Category = "UI" }, -- mouse over a button
+	Whoosh = { Id = "rbxassetid://0", Volume = 0.35, Category = "UI" }, -- panel opens / closes
 }
+
+-- Default pitch spread per category (see Sounds.Pitch).
+Config.SoundPitch = { Music = 0, Ambient = 0, SFX = 0.06, UI = 0.03 }
+
+-- Sound slot keys that still have no audio (sorted). Used by /sounds.
+function Config.EmptySoundSlots(): { string }
+	local empty = {}
+	for key, info in pairs(Config.Sounds) do
+		local id = tostring(info.Id or "")
+		if id == "" or id == "rbxassetid://0" or id == "0" then
+			table.insert(empty, key)
+		end
+	end
+	table.sort(empty)
+	return empty
+end
 
 --------------------------------------------------------------------------
 -- GRAPHICS QUALITY PRESETS (chosen per player in Settings)

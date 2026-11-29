@@ -94,6 +94,21 @@ end
 
 -- Creates a Sound for a Config.Sounds key, or returns nil if the ID is a
 -- placeholder. `props` can override Sound properties.
+-- Pitch spread of a sound slot (Config.Sounds[key].Pitch or the category default).
+function Util.PitchSpread(key: string): number
+	local info = Config.Sounds[key]
+	if not info then
+		return 0
+	end
+	return info.Pitch or Config.SoundPitch[info.Category or "SFX"] or 0
+end
+
+-- PlaybackSpeed for one play: 1 ± spread. `roll` is 0..1 (random if nil).
+function Util.RandomPitch(key: string, roll: number?): number
+	local spread = Util.PitchSpread(key)
+	return 1 + ((roll or math.random()) * 2 - 1) * spread
+end
+
 function Util.MakeSound(key: string, parent: Instance?, props: { [string]: any }?): Sound?
 	if not Util.IsSoundSet(key) then
 		return nil
@@ -103,6 +118,7 @@ function Util.MakeSound(key: string, parent: Instance?, props: { [string]: any }
 	sound.Name = key
 	sound.SoundId = info.Id
 	sound.Volume = info.Volume or 0.5
+	sound.PlaybackSpeed = Util.RandomPitch(key) -- one-shot 3D sounds get a fresh pitch
 	if props then
 		local writable: any = sound
 		for prop, value in pairs(props) do

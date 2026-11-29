@@ -503,4 +503,25 @@ function GameMath.RoundAwards(stats: { [number]: any })
 	return awards
 end
 
+--------------------------------------------------------------------------
+-- Music
+--------------------------------------------------------------------------
+
+-- Volume (0..1 of each layer's base volume) of every music layer for the
+-- round state. See MusicController.
+function GameMath.MusicLayerMix(state: string?, contested: boolean, final: boolean, boss: boolean): { [string]: number }
+	local mix = { MusicLobby = 0, MusicCalm = 0, MusicBattle = 0, MusicFinal = 0, MusicBoss = 0 }
+	if state == "Playing" then
+		mix.MusicCalm = (final or boss) and 0.4 or 1
+		mix.MusicBattle = contested and 1 or 0
+		mix.MusicBoss = boss and 1 or 0
+		mix.MusicFinal = final and 1 or 0
+	elseif state == "Ending" then
+		mix.MusicCalm = 0.25
+	else
+		mix.MusicLobby = 1
+	end
+	return mix
+end
+
 return GameMath
