@@ -59,6 +59,8 @@ with the **exact name and type**, then paste in the contents of the matching fil
 | ReplicatedStorage › Shared | ModuleScript | `Remotes` | `src/ReplicatedStorage/Shared/Remotes.luau` |
 | ReplicatedStorage › Shared | ModuleScript | `Util` | `src/ReplicatedStorage/Shared/Util.luau` |
 | ReplicatedStorage › Shared | ModuleScript | `Theme` | `src/ReplicatedStorage/Shared/Theme.luau` |
+| ReplicatedStorage › Shared | ModuleScript | `GameMath` | `src/ReplicatedStorage/Shared/GameMath.luau` |
+| ReplicatedStorage › Shared | ModuleScript | `TestHarness` | `src/ReplicatedStorage/Shared/TestHarness.luau` |
 | ServerScriptService | Script | `Main` | `src/ServerScriptService/Main.server.luau` |
 | ServerScriptService | **Folder** | `Server` | – |
 | ServerScriptService › Server | ModuleScript | `MapBuilder` | `src/ServerScriptService/Server/MapBuilder.luau` |
@@ -75,6 +77,11 @@ with the **exact name and type**, then paste in the contents of the matching fil
 | ServerScriptService › Server | ModuleScript | `ShopManager` | `…/Server/ShopManager.luau` |
 | ServerScriptService › Server | ModuleScript | `CharacterDecor` | `…/Server/CharacterDecor.luau` |
 | ServerScriptService › Server | ModuleScript | `RateLimiter` | `…/Server/RateLimiter.luau` |
+| ServerScriptService › Server | ModuleScript | `RemoteGuard` | `…/Server/RemoteGuard.luau` |
+| ServerScriptService › Server | ModuleScript | `QuestManager` | `…/Server/QuestManager.luau` |
+| ServerScriptService › Server | ModuleScript | `EventManager` | `…/Server/EventManager.luau` |
+| ServerScriptService › Server | ModuleScript | `MonetizationManager` | `…/Server/MonetizationManager.luau` |
+| ServerScriptService › Server | ModuleScript | `SocialManager` | `…/Server/SocialManager.luau` |
 | StarterPlayer › StarterPlayerScripts | LocalScript | `ClientMain` | `src/StarterPlayer/StarterPlayerScripts/ClientMain.client.luau` |
 | StarterPlayer › StarterPlayerScripts | **Folder** | `Client` | – |
 | StarterPlayerScripts › Client | ModuleScript | `GraphicsSettings` | `…/Client/GraphicsSettings.luau` |
@@ -84,6 +91,11 @@ with the **exact name and type**, then paste in the contents of the matching fil
 | StarterPlayerScripts › Client | ModuleScript | `SettingsUI` | `…/Client/SettingsUI.luau` |
 | StarterPlayerScripts › Client | ModuleScript | `AtmosphereClient` | `…/Client/AtmosphereClient.luau` |
 | StarterPlayerScripts › Client | ModuleScript | `EffectsClient` | `…/Client/EffectsClient.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `CameraFX` | `…/Client/CameraFX.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `TutorialController` | `…/Client/TutorialController.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `ResultsUI` | `…/Client/ResultsUI.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `SpectateController` | `…/Client/SpectateController.luau` |
+| StarterPlayerScripts › Client | ModuleScript | `SocialClient` | `…/Client/SocialClient.luau` |
 
 You **don't** create RemoteEvents, GUIs, leaderstats or the map by hand. The scripts make them:
 `ReplicatedStorage.Remotes`, `ReplicatedStorage.GameState`, `Workspace.Map`,
@@ -282,7 +294,7 @@ While an ID is `0`, the shop shows the item but tells players it's "coming soon"
 - [ ] Device emulator (Test → Device: iPhone / Android tablet): HUD fits, buttons are tappable and don't overlap the thumbstick or jump button.
 
 **Exploit checks (Studio command bar on the client, or an executor in a private test)**
-- [ ] `game.ReplicatedStorage.Remotes.BuyUnit:FireServer("Krampus", 999)` with no Vault → "Locked!" and no units.
+- [ ] `game.ReplicatedStorage.Remotes.BuyUnit:FireServer("Krampus", 5)` with no Vault → "Locked!" and no units. With `999`, `"5"`, `1.5` or NaN as the amount → ignored, no units.
 - [ ] Firing `BuyUpgrade`, `ClaimDaily` or `EquipCosmetic` with junk (`nil`, tables, huge numbers) → ignored, no errors.
 - [ ] Setting your own `Cash` attribute on the client changes only your display, not what you can buy.
 
@@ -344,9 +356,16 @@ Buying every machine costs 7,450; every upgrade level costs about 27,500.
 | Problem | Fix |
 |---|---|
 | "DataStores unavailable" warning | Publish the place and enable **Studio Access to API Services**. |
-| Map appears but no buttons | Buttons only show during **Playing**. Wait out the intermission (set `Config.Round.Intermission = 5` while testing). |
+| Map appears but no buttons | Buttons only show during **Playing**. Wait out the intermission, or turn on `Config.Debug` (see below). |
 | Units stand still at the gate | Check Output for `Pathfinding failed`. Units then use a straight line. Make sure nothing collidable blocks the path. |
 | No sound | The IDs in `Config.Sounds` are still `rbxassetid://0`. |
 | Effects missing for some players | `Workspace.StreamingEnabled` must be **false**. |
 | Hats look odd on some avatars | Set `Config.RemoveAvatarHats = true` (default), or add your own Accessory meshes in `ServerStorage.Models.Cosmetics`. |
 | Want to edit Lighting yourself | Add a boolean attribute `CustomLighting = true` on `Lighting`. |
+| `Infinite yield` / a feature is missing after copying by hand | A module from the table in 1D is missing or misnamed. Check every row (the Output warns which one). |
+
+**Fast testing with `Config.Debug`.** Set `Config.Debug = true` in `Config.luau` to get a 5 s intermission
+(`Config.DebugIntermission`), +100,000 Candy Cash at the start of every round (`Config.DebugCash`) and the
+TestHarness at startup. The Output should print `[TestHarness] 161 passed, 0 failed`. Outside Roblox, run
+`python3 tools/run-tests.py <path-to-luau-runner>`. **Set `Config.Debug = false` before publishing.**
+Step-by-step Studio checks are in `STUDIO_TEST_STEPS.md`.

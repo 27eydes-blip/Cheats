@@ -5,7 +5,7 @@
 	Every tunable number in Santa's Workshop Wars lives here: costs, unit
 	stats, round timing, retention rewards, monetization IDs, sound IDs,
 	colors and graphics presets. Formulas that use these numbers live in
-	Shared > GameMath (and are tested by ServerScriptService > Tests).
+	Shared > GameMath (and are tested by Shared > TestHarness; see BUGS_FIXED.md).
 
 	Both the server and the clients read this module, but ONLY the server
 	decides what a purchase costs or how much damage a unit deals, so editing
