@@ -1,0 +1,10 @@
+# Rojo build output
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+sourcemap.json
+globalTypes.d.luau
+tools/__pycache__/
+tools/render_preview/node_modules/
+tools/render_preview/*.csv
