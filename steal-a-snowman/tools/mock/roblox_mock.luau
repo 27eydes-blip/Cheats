@@ -598,6 +598,14 @@ function Inst:GetPlayers()
 	end
 	return out
 end
+function Inst:GetPlayerByUserId(id)
+	for _, c in ipairs(self.__children) do
+		if c.__props.ClassName == "Player" and c.__props.UserId == id then
+			return c
+		end
+	end
+	return nil
+end
 function Inst:FireClient(player, ...)
 	MockFired = MockFired or {}
 	table.insert(MockFired, { Remote = self.__props.Name, Player = player, Args = { ... } })

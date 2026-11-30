@@ -246,6 +246,14 @@ function BaseManager:SlotModel(player: Player, slot: number): Model?
 	return folder and folder:FindFirstChild("Slot" .. slot) :: Model?
 end
 
+-- Re-creates the model of a slot from the saved record (after a carry returns).
+function BaseManager:RefreshSlot(player: Player, slot: number)
+	local record = self:GetRecord(player, slot)
+	if record then
+		placeModel(player, slot, record)
+	end
+end
+
 -- Puts a record in a slot (first free if slot is nil). Returns the slot.
 function BaseManager:AddCreature(player: Player, record, slot: number?): number?
 	local data = S.DataManager:Get(player)
