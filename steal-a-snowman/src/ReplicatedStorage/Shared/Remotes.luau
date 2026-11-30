@@ -22,6 +22,9 @@ local CLIENT_TO_SERVER = {
 	"SellCreature", -- (slot: number)
 	"LockBase", -- ()                                    Candy Lock (Candy Cash)
 	"FireLasers", -- ()                                  laser candy-cane fence
+	"BuyEgg", -- (eggId: string)                        egg shop (rotating stock)
+	"PlantEgg", -- (pot: number, eggId: string)
+	"HatchEgg", -- (pot: number)
 	"StartSteal", -- (ownerUserId: number, slot: number)  phone button alternative to the prompt
 	"Tag", -- (carrierUserId: number)                    tag a thief: the creature goes home
 	"Revenge", -- (thiefUserId: number)                  revenge buff on someone who robbed you
