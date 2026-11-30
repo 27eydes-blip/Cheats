@@ -28,6 +28,10 @@ local CLIENT_TO_SERVER = {
 	"StartSteal", -- (ownerUserId: number, slot: number)  phone button alternative to the prompt
 	"Tag", -- (carrierUserId: number)                    tag a thief: the creature goes home
 	"Revenge", -- (thiefUserId: number)                  revenge buff on someone who robbed you
+	"EquipSkin", -- (skinId: string)                     cosmetic base skin
+	"BuyEventItem", -- (itemId: string)                  limited-time Snowflake shop
+	"BuyPass", -- (passKey: string)                      -> Robux prompt (TODO(ID))
+	"BuyProduct", -- (productKey: string)                -> Robux prompt (TODO(ID))
 	"SaveSettings", -- (settings: table)
 	"TutorialDone", -- ()
 }

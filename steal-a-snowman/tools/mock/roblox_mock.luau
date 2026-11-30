@@ -277,8 +277,12 @@ Random = {
 }
 
 -- Enum.Material.Snow -> "Enum.Material.Snow"
+local enumCache = {}
 local function enumProxy(path)
-	return setmetatable({ __path = path }, {
+	if enumCache[path] then
+		return enumCache[path] -- same item every time, so == works
+	end
+	local proxy = setmetatable({ __path = path, Name = string.match(path, "[^.]+$") }, {
 		__index = function(_, key)
 			return enumProxy(path .. "." .. key)
 		end,
@@ -286,6 +290,8 @@ local function enumProxy(path)
 			return path
 		end,
 	})
+	enumCache[path] = proxy
+	return proxy
 end
 Enum = enumProxy("Enum")
 
@@ -382,7 +388,7 @@ Inst.__index = function(self, key)
 			return child
 		end
 	end
-	if key == "Touched" or key == "Changed" or key == "Triggered" or key == "PlayerRemoving" or key == "PlayerAdded" or key == "PromptTriggered" or key == "AncestryChanged" or key == "Event" or key == "ChildAdded" or key == "OnServerEvent" or key == "OnClientEvent" or key == "Died" or key == "HealthChanged" then
+	if key == "Touched" or key == "Changed" or key == "Triggered" or key == "PlayerRemoving" or key == "PlayerAdded" or key == "PromptTriggered" or key == "AncestryChanged" or key == "Event" or key == "ChildAdded" or key == "OnServerEvent" or key == "OnClientEvent" or key == "Died" or key == "HealthChanged" or key == "PromptGamePassPurchaseFinished" or key == "Chatted" or key == "CharacterAdded" then
 		return { Connect = function() return { Disconnect = function() end } end, Wait = function() end }
 	end
 	return nil

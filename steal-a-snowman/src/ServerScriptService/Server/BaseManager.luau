@@ -484,6 +484,13 @@ function BaseManager:Lock(player: Player, seconds: number, source: string)
 	end)
 end
 
+-- Debug only: clears the lock right away.
+function BaseManager:ClearLock(player: Player)
+	lockedUntil[player] = nil
+	lockSource[player] = nil
+	self:RefreshVisuals(player)
+end
+
 local function onLockBase(player: Player)
 	local data = S.DataManager:Get(player)
 	if not data then

@@ -5,6 +5,7 @@
     python3 tools/run_sim.py economy  [luau]  # BaseManager + ConveyorManager: buy, cooldown, range, income, upgrades, sell, lock
     python3 tools/run_sim.py steal    [luau]  # StealManager: grab/carry/deliver, tags, lasers, teleport, dupes, double steals, leaves
     python3 tools/run_sim.py world    [luau]  # Nursery (shop stock, restock, plant, offline hatch), nights + Krampus, secrets
+    python3 tools/run_sim.py social   [luau]  # friends bonus, invite reward, leaderboard, beacon, receipts, Robux lock, event shop, skins, debug commands
     python3 tools/run_sim.py data     [luau]  # DataManager on a fake DataStore: retries, session lock, offline payout, clock skew
     python3 tools/run_sim.py export   [luau]  # parts dump of the map for tools/render_preview
     python3 tools/run_sim.py creatures [luau] # parts dump of the creature lineup for tools/render_preview
@@ -112,11 +113,12 @@ MODES = {
     "economy": ("economy", ["RateLimiter", "RemoteGuard", "CreatureBuilder", "MapBuilder", "DataManager", "BaseManager", "ConveyorManager"], True),
     "steal": ("steal", ["RateLimiter", "RemoteGuard", "CreatureBuilder", "MapBuilder", "DataManager", "BaseManager", "ConveyorManager", "StealManager"], True),
     "world": ("world", ["RateLimiter", "RemoteGuard", "CreatureBuilder", "MapBuilder", "DataManager", "BaseManager", "ConveyorManager", "StealManager", "NurseryManager", "NightManager", "SecretManager"], True),
+    "social": ("social", ["RateLimiter", "RemoteGuard", "CreatureBuilder", "MapBuilder", "DataManager", "BaseManager", "ConveyorManager", "StealManager", "NurseryManager", "NightManager", "SocialManager", "MonetizationManager", "DebugManager"], True),
     "data": ("data", ["RateLimiter", "RemoteGuard", "CreatureBuilder", "MapBuilder", "DataManager", "BaseManager"], True),
     "export": ("export", ["CreatureBuilder", "MapBuilder"], False),
     "creatures": ("creatures", ["CreatureBuilder"], False),
 }
-CHECK_MODES = ["map", "economy", "data", "steal", "world"]
+CHECK_MODES = ["map", "economy", "data", "steal", "world", "social"]
 
 DUMP = r'''
 local function num(v) return string.format("%.3f", v) end
