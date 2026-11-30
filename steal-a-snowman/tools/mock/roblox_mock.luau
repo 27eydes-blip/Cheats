@@ -358,6 +358,9 @@ local function newInstance(className)
 		local sig = newSignal()
 		self.__props.Event = sig
 	end
+	if className == "RemoteEvent" then
+		self.__props.OnClientEvent = newSignal()
+	end
 	if BASE_PARTS[className] then
 		self.__props.CFrame = CFrame.new()
 		self.__props.Size = Vector3.new(4, 1, 2)
@@ -388,7 +391,7 @@ Inst.__index = function(self, key)
 			return child
 		end
 	end
-	if key == "Touched" or key == "Changed" or key == "Triggered" or key == "PlayerRemoving" or key == "PlayerAdded" or key == "PromptTriggered" or key == "AncestryChanged" or key == "Event" or key == "ChildAdded" or key == "OnServerEvent" or key == "OnClientEvent" or key == "Died" or key == "HealthChanged" or key == "PromptGamePassPurchaseFinished" or key == "Chatted" or key == "CharacterAdded" then
+	if key == "Touched" or key == "Changed" or key == "Triggered" or key == "PlayerRemoving" or key == "PlayerAdded" or key == "PromptTriggered" or key == "AncestryChanged" or key == "Event" or key == "ChildAdded" or key == "OnServerEvent" or key == "OnClientEvent" or key == "Died" or key == "HealthChanged" or key == "PromptGamePassPurchaseFinished" or key == "Chatted" or key == "CharacterAdded" or key == "Activated" or key == "Ended" or key == "MouseButton1Click" or key == "Completed" or key == "InputBegan" then
 		return { Connect = function() return { Disconnect = function() end } end, Wait = function() end }
 	end
 	return nil
@@ -612,6 +615,13 @@ function Inst:GetPlayerByUserId(id)
 	end
 	return nil
 end
+function Inst:FireServer(...)
+	MockSent = MockSent or {}
+	table.insert(MockSent, { Remote = self.__props.Name, Args = { ... } })
+end
+function Inst:InvokeServer()
+	return MockInvokeResult
+end
 function Inst:FireClient(player, ...)
 	MockFired = MockFired or {}
 	table.insert(MockFired, { Remote = self.__props.Name, Player = player, Args = { ... } })
@@ -626,6 +636,9 @@ function Inst:Play() end
 Instance = { new = newInstance }
 
 local collection = {
+	GetInstanceAddedSignal = function()
+		return newSignal()
+	end,
 	AddTag = function(_, inst, tagName)
 		inst.__tags[tagName] = true
 		MockStats.Tags[tagName] = (MockStats.Tags[tagName] or 0) + 1
@@ -660,7 +673,12 @@ game = {
 		if name == "CollectionService" then
 			return collection
 		elseif name == "RunService" then
-			return { IsServer = function() return true end, IsStudio = function() return true end, IsClient = function() return false end }
+			services.__run = services.__run or { IsServer = function() return true end, IsStudio = function() return true end, IsClient = function() return false end, RenderStepped = newSignal(), Heartbeat = newSignal(), Stepped = newSignal() }
+			return services.__run
+		elseif name == "TweenService" then
+			return { Create = function(_, inst, _info, goal)
+				return { Play = function() for k, v in pairs(goal) do inst[k] = v end end, Cancel = function() end, Completed = newSignal() }
+			end }
 		end
 		return service(name)
 	end,

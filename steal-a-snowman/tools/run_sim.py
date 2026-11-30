@@ -2,10 +2,12 @@
 """Run REAL server modules on the standalone `luau` runtime with a Roblox mock.
 
     python3 tools/run_sim.py map      [luau]  # MapBuilder: part budget, every base piece, secrets, creature part counts
+    python3 tools/run_sim.py boot     [luau]  # the real Main.server.luau: every manager loads, a player joins and gets a base
     python3 tools/run_sim.py economy  [luau]  # BaseManager + ConveyorManager: buy, cooldown, range, income, upgrades, sell, lock
     python3 tools/run_sim.py steal    [luau]  # StealManager: grab/carry/deliver, tags, lasers, teleport, dupes, double steals, leaves
     python3 tools/run_sim.py world    [luau]  # Nursery (shop stock, restock, plant, offline hatch), nights + Krampus, secrets
     python3 tools/run_sim.py social   [luau]  # friends bonus, invite reward, leaderboard, beacon, receipts, Robux lock, event shop, skins, debug commands
+    python3 tools/run_sim.py client   [luau]  # client smoke test: every client module starts, alerts/callouts/effects, every panel builds
     python3 tools/run_sim.py data     [luau]  # DataManager on a fake DataStore: retries, session lock, offline payout, clock skew
     python3 tools/run_sim.py export   [luau]  # parts dump of the map for tools/render_preview
     python3 tools/run_sim.py creatures [luau] # parts dump of the creature lineup for tools/render_preview
@@ -24,6 +26,7 @@ TOOLS = pathlib.Path(__file__).resolve().parent
 SRC = TOOLS.parent / "src"
 SHARED = SRC / "ReplicatedStorage" / "Shared"
 SERVER = SRC / "ServerScriptService" / "Server"
+CLIENT = SRC / "StarterPlayer" / "StarterPlayerScripts" / "Client"
 SIMS = TOOLS / "sims"
 
 SHARED_MODULES = ["Config", "GameMath", "Util", "Safe", "Remotes"]
@@ -34,6 +37,7 @@ local sharedFolder = Instance.new("Folder"); sharedFolder.Name = "Shared"
 sharedFolder.Parent = game:GetService("ReplicatedStorage")
 local serverFolder = Instance.new("Folder"); serverFolder.Name = "Server"
 serverFolder.Parent = game:GetService("ServerScriptService")
+local clientFolder = Instance.new("Folder"); clientFolder.Name = "Client"
 local function req(obj)
     local name = type(obj) == "table" and (obj.Name or obj.__name) or tostring(obj)
     local m = MODULES[name]
@@ -114,11 +118,13 @@ MODES = {
     "steal": ("steal", ["RateLimiter", "RemoteGuard", "CreatureBuilder", "MapBuilder", "DataManager", "BaseManager", "ConveyorManager", "StealManager"], True),
     "world": ("world", ["RateLimiter", "RemoteGuard", "CreatureBuilder", "MapBuilder", "DataManager", "BaseManager", "ConveyorManager", "StealManager", "NurseryManager", "NightManager", "SecretManager"], True),
     "social": ("social", ["RateLimiter", "RemoteGuard", "CreatureBuilder", "MapBuilder", "DataManager", "BaseManager", "ConveyorManager", "StealManager", "NurseryManager", "NightManager", "SocialManager", "MonetizationManager", "DebugManager"], True),
+    "client": ("client", ["Client/State", "Client/GraphicsSettings", "Client/Audio", "Client/Widgets", "Client/HUD", "Client/Panels", "Client/StealFX", "Client/WorldFX", "Client/DebugOverlay"], False),
+    "boot": ("boot", ["RateLimiter", "RemoteGuard", "CreatureBuilder", "MapBuilder", "DataManager", "BaseManager", "ConveyorManager", "StealManager", "NurseryManager", "NightManager", "SecretManager", "SocialManager", "MonetizationManager", "DebugManager", "MAIN"], False),
     "data": ("data", ["RateLimiter", "RemoteGuard", "CreatureBuilder", "MapBuilder", "DataManager", "BaseManager"], True),
     "export": ("export", ["CreatureBuilder", "MapBuilder"], False),
     "creatures": ("creatures", ["CreatureBuilder"], False),
 }
-CHECK_MODES = ["map", "economy", "data", "steal", "world", "social"]
+CHECK_MODES = ["map", "boot", "economy", "data", "steal", "world", "social", "client"]
 
 DUMP = r'''
 local function num(v) return string.format("%.3f", v) end
@@ -148,6 +154,15 @@ def bundle(mode: str) -> str:
         src = (SHARED / f"{name}.luau").read_text(encoding="utf-8")
         parts.append(f'define("{name}", sharedFolder, function(script)\nlocal require = req\n{src}\nend)\n')
     for name in server_modules:
+        if name == "MAIN":
+            src = (SRC / "ServerScriptService" / "Main.server.luau").read_text(encoding="utf-8")
+            parts.append(f'MAIN_SOURCE = function(script)\nlocal require = req\n{src}\nend\n')
+            continue
+        if name.startswith("Client/"):
+            name = name[len("Client/"):]
+            src = (CLIENT / f"{name}.luau").read_text(encoding="utf-8")
+            parts.append(f'define("{name}", clientFolder, function(script)\nlocal require = req\n{src}\nend)\n')
+            continue
         src = (SERVER / f"{name}.luau").read_text(encoding="utf-8")
         parts.append(f'define("{name}", serverFolder, function(script)\nlocal require = req\n{src}\nend)\n')
     parts.append('Config_ = req({ Name = "Config" })\n' + DUMP)
