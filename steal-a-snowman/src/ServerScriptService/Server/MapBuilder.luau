@@ -200,8 +200,10 @@ local function buildGround(map: Instance)
 		local h = rng:NextNumber(40, 75)
 		local w = rng:NextNumber(50, 70)
 		local face = CFrame.lookAt(Vector3.new(x, h / 2, z), Vector3.new(0, h / 2, 0))
-		part(mountains, "Peak", Vector3.new(w, h, 40), face * CFrame.Angles(0, math.rad(180), 0), rgb(225, 235, 250), { Wedge = true, Material = M.Snow })
-		part(mountains, "Rock", Vector3.new(w * 0.6, h * 0.5, 30), face * CFrame.new(0, -h * 0.2, 14) * CFrame.Angles(0, math.rad(180), 0), rgb(120, 130, 150), { Wedge = true, Material = M.Slate, Detail = true })
+		-- A wedge's slope runs down toward its -Z face, and `face` looks at the
+		-- map centre, so the slope faces the players and the tall side is outside.
+		part(mountains, "Peak", Vector3.new(w, h, 60), face, rgb(232, 240, 252), { Wedge = true, Material = M.Snow })
+		part(mountains, "Rock", Vector3.new(w * 0.5, h * 0.45, 26), face * CFrame.new(0, -h * 0.27, 14), rgb(120, 130, 150), { Wedge = true, Material = M.Slate, Detail = true })
 	end
 end
 

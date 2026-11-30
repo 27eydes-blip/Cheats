@@ -1,0 +1,167 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Steal a Snowman preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d1030; overflow: hidden; }
+  canvas { display: block; }
+  #label {
+    position: fixed; left: 16px; bottom: 14px; color: #fff; font: 600 15px/1.35 system-ui, sans-serif;
+    background: rgba(10, 14, 40, .72); padding: 8px 12px; border-radius: 10px; border: 2px solid #ffcd50;
+  }
+  #label small { display: block; font-weight: 400; color: #c9d6ff; font-size: 12px; }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="label"></div>
+<script type="module">
+/*
+  Renders the EXACT parts produced by MapBuilder.luau (exported by
+  `tools/run_sim.py export` to parts.csv). Roblox CFrames map 1:1 to three.js
+  (both right-handed, -Z forward). Not Roblox's renderer: no Future lighting,
+  aurora, particles, UI or avatars; snowfall is approximated.
+*/
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const VIEWS = {
+  overview:  { pos: [175, 140, 205], look: [0, 0, 0], fov: 50, title: "Overview: the belt and 8 bases", sub: "Conveyor through the middle, 4 bases each side, mountains, the Giant Tree (left) and the frozen falls (right)" },
+  base:      { pos: [-52, 30, 4], look: [-81, 2, -50], fov: 55, title: "A played base (Base 1)", sub: "12 creatures on ice slots (some mutated), candy-cane entrance, vault door, nursery pots, richest-base beacon" },
+  belt:      { pos: [-70, 13, 24], look: [-20, 2, 0], fov: 55, title: "The conveyor belt", sub: "Creatures ride from the Present Factory with name, rarity, price and income tags (tags are UI, not shown)" },
+  lasers:    { pos: [-10, 14, 10], look: [-27, 3, -26], fov: 55, title: "Laser candy-cane fence (Base 2)", sub: "Fired lasers across the entrance zap a thief walking out with your creature" },
+  night:     { night: true, pos: [120, 60, 90], look: [40, 4, 0], fov: 55, title: "Blizzard Night", sub: "Sky darkens, Krampus roams the belt hunting anyone carrying a stolen creature, everything earns 2x" },
+  tree:      { pos: [-150, 44, -40], look: [-200, 26, -95], fov: 55, title: "Secret: the Giant Tree", sub: "A golden present on the top branch, reached by nearly invisible ice steps spiralling up" },
+  cave:      { pos: [150, 14, 34], look: [190, 9, 0], fov: 55, title: "Secret: the frozen falls", sub: "Walk through the waterfall: a hidden glacier cave with a glowing egg" },
+  creatures: { csv: "creatures.csv", lights: 0, pos: [52, 11, 62], look: [52, 3.5, 0], fov: 55, title: "Every creature", sub: "Snowman, Elf, Gingerbread, Penguin Elf, Reindeer, Nutcracker, Ice Fairy, Krampus Cub, Baby Yeti, Golden Santa, Aurora Stag, Frost Phoenix + night Krampus" },
+  mutations: { csv: "creatures.csv", lights: 0, pos: [183, 10, 52], look: [183, 3, 0], fov: 55, title: "Mutations", sub: "Frozen x1.5, Candy x2, Glitter x3, Golden x5, Aurora x10 on a Snowman and a Reindeer" },
+};
+const viewName = (location.hash || "#overview").slice(1);
+const view = VIEWS[viewName] || VIEWS.overview;
+document.getElementById("label").innerHTML = `${view.title}<small>${view.sub}<br>Preview render of the parts MapBuilder / CreatureBuilder generate, not a Roblox Studio screenshot</small>`;
+
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const NIGHT = !!view.night;
+scene.background = new THREE.Color(NIGHT ? 0x1a1f50 : 0xa9d4ff);
+scene.fog = new THREE.FogExp2(NIGHT ? 0x2a2f70 : 0xdfeeff, NIGHT ? 0.003 : 0.0005);
+scene.add(new THREE.HemisphereLight(NIGHT ? 0x8090ff : 0xffffff, NIGHT ? 0x303060 : 0x9fb6d8, NIGHT ? 0.7 : 1.35));
+const sun = new THREE.DirectionalLight(NIGHT ? 0xaab8ff : 0xfff4e0, NIGHT ? 0.5 : 1.6);
+sun.position.set(-200, 350, 150);
+scene.add(sun);
+
+const camera = new THREE.PerspectiveCamera(view.fov, W / H, 0.5, 4000);
+camera.position.set(...view.pos);
+camera.lookAt(...view.look);
+
+// Geometry helpers ---------------------------------------------------------
+const geoCache = new Map();
+function wedgeGeometry() {
+  // Roblox wedge: full height at +Z, slope down to the -Z bottom edge.
+  const v = [
+    [-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5], // bottom
+    [-.5,.5,.5],[.5,.5,.5],                               // top back edge
+  ];
+  const tris = [ [0,2,1],[0,3,2], [3,5,2],[3,4,5], [0,1,5],[0,5,4], [0,4,3], [1,2,5] ];
+  const pos = [];
+  // (Listed clockwise; reversed here so the faces point outward.)
+  for (const t of tris) for (const i of [t[0], t[2], t[1]]) pos.push(...v[i]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+function geometryFor(shape) {
+  if (geoCache.has(shape)) return geoCache.get(shape);
+  let g;
+  if (shape === "Enum.PartType.Cylinder") { g = new THREE.CylinderGeometry(.5, .5, 1, 20); g.rotateZ(-Math.PI / 2); }
+  else if (shape === "Enum.PartType.Ball" || shape === "Ellipsoid") g = new THREE.SphereGeometry(.5, 16, 12);
+  else if (shape === "Wedge") g = wedgeGeometry();
+  else g = new THREE.BoxGeometry(1, 1, 1);
+  geoCache.set(shape, g);
+  return g;
+}
+const matCache = new Map();
+function materialFor(material, r, g, b, transparency) {
+  const key = `${material}|${r}|${g}|${b}|${transparency}`;
+  if (matCache.has(key)) return matCache.get(key);
+  const color = new THREE.Color(r, g, b);
+  let m;
+  const name = material.replace("Enum.Material.", "");
+  if (name === "Neon") {
+    m = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(2.2) });
+  } else {
+    const p = { color, roughness: 0.7, metalness: 0.0 };
+    if (name === "Snow") { p.roughness = 0.95; }
+    if (name === "Ice" || name === "Glacier") { p.roughness = 0.12; p.metalness = 0.2; }
+    if (name === "Metal" || name === "DiamondPlate") { p.roughness = 0.35; p.metalness = 0.7; }
+    if (name === "SmoothPlastic" || name === "Marble") { p.roughness = 0.45; }
+    m = new THREE.MeshStandardMaterial(p);
+  }
+  if (transparency > 0) { m.transparent = true; m.opacity = 1 - transparency; }
+  matCache.set(key, m);
+  return m;
+}
+
+// Load parts -------------------------------------------------------------------
+const text = await (await fetch(view.csv || "parts.csv")).text();
+const lightSpots = [];
+const mtx = new THREE.Matrix4(), scl = new THREE.Matrix4();
+for (const line of text.split("\n")) {
+  if (!line) continue;
+  const f = line.split(",");
+  const shape = f[0], material = f[1];
+  const n = f.slice(2).map(Number);
+  const [px, py, pz, r00, r01, r02, r10, r11, r12, r20, r21, r22, sx, sy, sz, cr, cg, cb, tr, light] = n;
+  let ssx = sx, ssy = sy, ssz = sz;
+  if (shape === "Enum.PartType.Ball") { const d = Math.min(sx, sy, sz); ssx = ssy = ssz = d; }
+  if (shape === "Enum.PartType.Cylinder") { const d = Math.min(sy, sz); ssy = ssz = d; }
+  const mesh = new THREE.Mesh(geometryFor(shape), materialFor(material, cr, cg, cb, tr));
+  mtx.set(r00, r01, r02, px, r10, r11, r12, py, r20, r21, r22, pz, 0, 0, 0, 1);
+  scl.makeScale(ssx, ssy, ssz);
+  mesh.matrixAutoUpdate = false;
+  mesh.matrix.multiplyMatrices(mtx, scl);
+  scene.add(mesh);
+  if (light) lightSpots.push([px, py, pz, cr, cg, cb]);
+}
+
+// A handful of real point lights nearest the camera (the rest glow via bloom).
+const camPos = new THREE.Vector3(...view.pos);
+lightSpots.sort((a, b) => camPos.distanceToSquared(new THREE.Vector3(a[0], a[1], a[2])) - camPos.distanceToSquared(new THREE.Vector3(b[0], b[1], b[2])));
+for (const s of lightSpots.slice(0, view.lights ?? 12)) {
+  const l = new THREE.PointLight(new THREE.Color(s[3], s[4], s[5]), 60, 40, 2);
+  l.position.set(s[0], s[1], s[2]);
+  scene.add(l);
+}
+
+// Approximate camera-area snowfall.
+const flakes = new THREE.BufferGeometry();
+const pts = [];
+for (let i = 0; i < 6000; i++) {
+  pts.push(view.look[0] + (Math.random() - .5) * 300, Math.random() * 120, view.look[2] + (Math.random() - .5) * 300);
+}
+flakes.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+if (view.csv !== "creatures.csv") scene.add(new THREE.Points(flakes, new THREE.PointsMaterial({ color: 0xffffff, size: NIGHT ? 0.6 : 0.4, transparent: true, opacity: .85 })));
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), NIGHT ? 0.9 : 0.45, 0.5, NIGHT ? 0.8 : 0.92));
+composer.addPass(new OutputPass());
+composer.render();
+window.__rendered = true;
+</script>
+</body>
+</html>
