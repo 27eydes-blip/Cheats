@@ -98,6 +98,7 @@ risk:
   low_volume_ratio: 0.30
   low_volume_lookback: 50
   kill_switch: false
+  missing_data_lookback_sessions: 50   # added 2026-12-02 (client-approved): sessions checked for gaps vs NYSE calendar
 
 # -----------------------------------------------------------------------------
 # Costs (Phase 4) [PRE-REGISTERED]
@@ -235,3 +236,9 @@ strategies:
     strength_scale: 0.05
     exclude_from_headline: true
     label: "Daily VWAP approximation (rolling 20-day volume-weighted typical price; NOT true intraday VWAP)"
+
+# -----------------------------------------------------------------------------
+# Audit logging (Phase 3; extended in Phase 8)
+# -----------------------------------------------------------------------------
+logging:
+  audit_db: "logs/audit.sqlite"     # SQLite audit log (rejections, risk events); not committed

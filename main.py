@@ -3,6 +3,8 @@
 Usage:
     python main.py data        # Phase 1: download, clean, validate, log, report
     python main.py signals     # Phase 2: signal statistics on the DEVELOPMENT split only
+    python main.py policy      # Phase 3: decision-policy and data-rule counts, DEVELOPMENT split only
+    python main.py stress      # Phase 3: run every synthetic risk stress scenario
 
 Research and simulation tool only. No live trading. No broker connection.
 """
@@ -73,6 +75,84 @@ def cmd_signals(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_policy(args: argparse.Namespace) -> int:
+    """Phase 3: decision-policy counts and risk DATA-rule checks on the development split.
+
+    Equity-based rules (stop-loss, daily loss, drawdown) need a portfolio and are
+    exercised by the backtester in Phase 4; no performance numbers here.
+    """
+    from src.data.pipeline import load_processed
+    from src.data.splits import development_slice, split_bounds
+    from src.engine.decision_policy import DecisionPolicy
+    from src.engine.signal_engine import run_signal_engine, to_wide
+    from src.risk.risk_engine import RiskEngine
+    from src.strategies.registry import build_all
+
+    cfg = load_config(args.config)
+    ticker = cfg["data"]["primary_ticker"]
+    full = load_processed(cfg, ticker)
+    d0, d1 = split_bounds(full.index, cfg)["development"]
+    dev = development_slice(full, cfg)
+    del full
+    print(f"{ticker} DEVELOPMENT split only: {d0.date()} -> {d1.date()} ({len(dev):,} sessions)\n")
+    signals = run_signal_engine(dev, build_all(cfg))
+    pol = DecisionPolicy(cfg)
+    cond = pol.evaluate(signals)
+    path = pol.target_path(cond)
+    live = cond["all_live"]
+    holding = path.astype(bool)
+    print(f"Voters ({len(pol.rules.voters)}): {', '.join(pol.rules.voters)}")
+    print(f"Rules (locked config): enter if long votes >= {pol.rules.min_long_votes}, avg long strength >= "
+          f"{pol.rules.min_avg_strength}, exit votes <= {pol.rules.max_exit_votes}; "
+          f"exit if exit votes >= {pol.rules.min_exit_votes}\n")
+    rows = [
+        ("sessions before all 9 voters are live", int((~live).sum())),
+        ("sessions with all voters live", int(live.sum())),
+        ("entry condition met", int(cond["entry_condition"].sum())),
+        ("no-trade: conflict (votes ok, > max exit votes)", int(cond["conflict"].sum())),
+        ("exit condition met", int(cond["exit_condition"].sum())),
+        ("policy-only path: sessions long (no risk engine)", int(holding.sum())),
+        ("policy-only path: entries", int((path.diff() == 1).sum())),
+        ("policy-only path: exits", int((path.diff() == -1).sum())),
+        ("hold zone: long, no entry/exit condition", int((holding & ~cond["entry_condition"]
+                                                        & ~cond["exit_condition"]).sum())),
+        ("hold zone with ZERO long votes", int((holding & (cond["long_votes"] == 0)).sum())),
+    ]
+    for label, n in rows:
+        print(f"  {label:<52}{n:>7}")
+
+    eng = RiskEngine(cfg)
+    wide = to_wide(signals, "signal")
+    voters = list(pol.rules.voters)
+    counts: dict[str, list[str]] = {}
+    entry_days = cond.index[cond["entry_condition"]]
+    for d in entry_days:
+        for rule, _, _ in eng.check_data(ticker, dev, d, voters, wide.loc[d, voters].to_dict()):
+            counts.setdefault(rule, []).append(str(d.date()))
+    print(f"\nRisk DATA rules on the {len(entry_days)} entry-condition sessions "
+          "(what would be rejected regardless of portfolio):")
+    if not counts:
+        print("  none triggered")
+    for rule, dates in counts.items():
+        print(f"  {rule:<14}{len(dates):>4}  e.g. {', '.join(dates[:6])}")
+    print("\nNo performance figures are computed in Phase 3.")
+    return 0
+
+
+def cmd_stress(args: argparse.Namespace) -> int:
+    """Phase 3: run every synthetic risk stress scenario and print what each rule did."""
+    from src.risk.stress_scenarios import run_all
+
+    for r in run_all(load_config(args.config)):
+        print(f"=== {r.name}  [{r.rule}] ===")
+        print(f"    scenario: {r.description}")
+        for line in r.log:
+            print(f"    {line}")
+        print()
+    print("Synthetic data, no costs: these show rule behaviour only, not performance.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """CLI definition."""
     p = argparse.ArgumentParser(description="ONYX MERIDIAN - research & paper-trading system")
@@ -81,6 +161,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("data", help="Phase 1: download, clean, validate data").set_defaults(func=cmd_data)
     sub.add_parser("signals", help="Phase 2: signal counts on the development split only"
                    ).set_defaults(func=cmd_signals)
+    sub.add_parser("policy", help="Phase 3: policy and data-rule counts, development split only"
+                   ).set_defaults(func=cmd_policy)
+    sub.add_parser("stress", help="Phase 3: synthetic risk stress scenarios").set_defaults(func=cmd_stress)
     return p
 
 
