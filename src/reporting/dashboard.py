@@ -166,6 +166,9 @@ const LABEL = {combined:"Combined system", ma_crossover:"MA crossover 50/200", m
   rsi:"RSI", macd:"MACD", bollinger:"Bollinger", zscore_mean_reversion:"Z-score reversion", momentum:"Momentum 12-1",
   breakout:"Breakout", volume:"Volume spike", trend_following:"Trend following", vwap:"VWAP (daily approx.)",
   buy_and_hold_GOOG:"Buy & hold GOOG", buy_and_hold_SPY:"Buy & hold SPY", buy_and_hold_QQQ:"Buy & hold QQQ", decision_policy:"Decision policy"};
+const SHORT = {ma_crossover:"MA 50/200", ma_crossover_fast:"MA 20/50 var.", rsi:"RSI", macd:"MACD", bollinger:"Bollinger",
+  zscore_mean_reversion:"Z-score", momentum:"Momentum", breakout:"Breakout", volume:"Volume", trend_following:"Trend",
+  vwap:"VWAP approx.", decision_policy:"Policy"};
 const pct = (v,d=1) => v==null ? "n/a" : (v>=0?"+":"") + (v*100).toFixed(d) + "%";
 const pct0 = v => v==null ? "n/a" : (v*100).toFixed(0) + "%";
 const f2 = v => v==null ? "n/a" : v.toFixed(2);
@@ -385,7 +388,7 @@ function randomPanel(){
 
 function robustness(){
   const rows = D.robustness, ph = isPhone();
-  const groups = {}; rows.forEach(r => { const k = (LABEL[r.target]||r.target) + " → " + (r.system==="combined" ? "combined" : "itself"); (groups[k] = groups[k] || []).push(r); });
+  const groups = {}; rows.forEach(r => { const k = (SHORT[r.target]||r.target) + " → " + (r.system==="combined" ? "combined" : "itself"); (groups[k] = groups[k] || []).push(r); });
   const keys = Object.keys(groups);
   const y = keys, base_ = keys.map(k => groups[k][0].base_sharpe), mins = keys.map(k => Math.min(...groups[k].map(r => r.sharpe ?? 0))), maxs = keys.map(k => Math.max(...groups[k].map(r => r.sharpe ?? 0)));
   const worst = keys.map(k => { const g = groups[k].reduce((a,b) => (a.sharpe??9) < (b.sharpe??9) ? a : b); return `${g.param} ${g.change}`; });
@@ -400,8 +403,8 @@ function robustness(){
           hovertemplate:"As configured: %{x:.2f}<extra></extra>"});
   const L = base(); L.height = Math.max(340, keys.length * (ph?24:22) + 90); L.showlegend = true;
   L.legend = {orientation:"h", x:0, y:-0.12, yanchor:"top", font:{family:MONO, size:10, color:C.silver}};
-  L.margin = {l: ph?150:220, r:14, t:8, b:80};
-  L.yaxis = Object.assign(L.yaxis, {autorange:"reversed", tickfont:{size: ph?8.5:10, color:C.silver}, automargin:false});
+  L.margin = {l: 10, r:14, t:8, b:80};
+  L.yaxis = Object.assign(L.yaxis, {autorange:"reversed", tickfont:{size: ph?9:10, color:C.silver}, automargin:true});
   L.legend.y = -0.1;
   Plotly.react("rob", t, L, cfg);
   document.getElementById("robSub").textContent = `Horizontal axis: Sharpe ratio on development data. Each parameter moved one at a time to ×0.8, ×0.9, ×1.1 and ×1.2; policy numbers ±1 vote and ±0.1 strength. Reported, never adopted. ${rows.length} runs; ${D.robustness_skipped} invalid combinations skipped.`;

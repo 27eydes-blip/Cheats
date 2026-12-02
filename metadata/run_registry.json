@@ -1,0 +1,16 @@
+[
+  {
+    "run_at_utc": "2026-12-02T07:25:24.999596+00:00",
+    "kind": "phase4_dev_val",
+    "seeds": 1000,
+    "backtests_total": 24556,
+    "backtests_by_kind": {
+      "random": 24000,
+      "robustness": 268,
+      "walk_forward": 234,
+      "main": 48,
+      "benchmark": 6
+    },
+    "distinct_strategy_parameter_sets": 280
+  }
+]
