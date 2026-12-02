@@ -9,7 +9,10 @@ and every state change is logged (in memory and, if given, to the SQLite audit l
 Rules (all limits from ``config.risk``; client decisions in brackets):
 
 ENTRY / INCREASE rules (BUY):
-  kill_switch          ``risk.kill_switch`` or ``paper.kill_switch`` or runtime activation [#12]
+  kill_switch          ``risk.kill_switch`` or ``paper.kill_switch`` or runtime activation [#12].
+                       Blocks every entry and every POLICY order. FORCED risk exits
+                       (stop-loss, drawdown-breaker exit) still go through, so the kill
+                       switch can never trap a losing position (client decision, Phase 3 review).
   invalid_proposal     malformed order (side, quantity, price, ticker, date)
   drawdown_breaker     breaker tripped: no new entries until manual reset [#6]
   daily_loss_halt      equity fell >= max_daily_loss_pct from the previous close to
@@ -27,8 +30,8 @@ ENTRY / INCREASE rules (BUY):
   max_total_exposure   post-trade total exposure > ``max_total_exposure_pct`` x equity [#11]
   insufficient_cash    order cost incl. fees > cash (no leverage)
 
-EXIT rules (SELL that reduces a long): exits are always allowed EXCEPT under the
-kill switch, which halts everything [#4]; malformed exits are rejected, and a SELL
+EXIT rules (SELL that reduces a long): exits are always allowed, except that the kill
+switch blocks POLICY exits [#4, revised after Phase 3 review]; malformed exits are rejected, and a SELL
 larger than the position is rejected as ``short_selling_disabled`` while
 ``backtest.allow_short`` is false.
 
@@ -63,6 +66,7 @@ ENTRY_RULES = ("kill_switch", "invalid_proposal", "drawdown_breaker", "daily_los
                "stop_loss_reentry", "stale_data", "missing_data", "low_volume",
                "max_position_size", "max_total_exposure", "insufficient_cash")
 EXIT_RULES = ("kill_switch", "invalid_proposal", "short_selling_disabled")
+FORCED_EXIT_SOURCES = ("risk:stop_loss", "risk:drawdown_breaker")   # pass the kill switch
 PRICE_COLS = ("open", "high", "low", "close")
 _EPS = 1e-9
 
@@ -173,7 +177,8 @@ class RiskEngine:
         return any(self._config_kill.values()) or self._runtime_kill is not None
 
     def activate_kill_switch(self, reason: str, date: Any = None) -> None:
-        """Runtime kill switch (dashboard button). Halts ALL trading, exits included."""
+        """Runtime kill switch (dashboard button). Blocks entries and policy orders;
+        forced risk exits (stop-loss, drawdown breaker) still execute."""
         self._runtime_kill = reason
         self._event(date, None, "kill_switch_activated", {"reason": reason}, reason)
 
@@ -324,9 +329,10 @@ class RiskEngine:
             raise RiskEngineError("mark_to_market must be called for the proposal date before review")
         failed: list[tuple[str, dict, str]] = []
 
-        if self.kill_switch_active:
+        forced_exit = p.side == SELL and p.source in FORCED_EXIT_SOURCES
+        if self.kill_switch_active and not forced_exit:
             failed.append(("kill_switch", {"config": self._config_kill, "runtime": self._runtime_kill},
-                           "kill switch active: all trading halted"))
+                           "kill switch active: entries and policy orders halted"))
 
         problems = []
         if p.side not in (BUY, SELL):

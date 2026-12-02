@@ -235,15 +235,18 @@ def drawdown_breach(cfg: dict[str, Any]) -> ScenarioResult:
 
 
 def kill_switch(cfg: dict[str, Any]) -> ScenarioResult:
-    """(a) Runtime kill switch while long: a later stop-loss exit AND policy orders are all
-    rejected. (b) Config flag ``paper.kill_switch: true``: nothing is ever approved."""
+    """(a) Runtime kill switch while long: a policy exit is rejected, but the later stop-loss
+    exit goes through; policy entries afterwards are rejected. (b) Config flag
+    ``paper.kill_switch: true``: no entry is ever approved."""
     r = ScenarioResult("kill_switch", "kill_switch",
-                       "(a) dashboard kill switch pressed while long, then price hits the stop; "
+                       "(a) dashboard kill switch pressed while long; the policy then wants out, "
+                       "then price hits the stop, then the policy wants back in; "
                        "(b) paper.kill_switch=true in config")
-    closes = [100.0] * CALM + [100.0, 99.0, 98.0, 88.0, 87.0, 86.0]
+    closes = [100.0] * CALM + [100.0, 99.0, 98.0, 88.0, 87.0, 86.0, 86.0, 86.0]
     bars = make_bars(closes)
     intent = pd.Series(0, index=bars.index)
     intent.iloc[CALM - 1:] = 1
+    intent.iloc[CALM + 2] = 0                  # policy exit while the kill switch is on
     sim = RiskSimulator(cfg, {"X": bars}, {"X": intent}, CAPITAL, audit=AuditLog(":memory:"),
                         kill_switch_on={bars.index[CALM + 1]: "operator pressed kill switch"})
     sim.run()

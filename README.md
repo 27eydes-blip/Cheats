@@ -102,10 +102,10 @@ python main.py stress   # synthetic stress scenario for every risk rule
   - Exit when at least 4 vote exit.
   - Otherwise hold. Nothing trades until all 9 voters have left warm-up.
 - **Sizer** (`src/engine/sizer.py`): sizes positions at `max_position_pct` × equity, in whole shares, keeping cash for costs. If a gap at the next open makes an order unaffordable, it is cut to the affordable quantity.
-- **Risk engine** (`src/risk/risk_engine.py`): independent of the strategies and the policy. It receives a proposal plus the portfolio state and returns approve or reject with the triggering rule.
+- **Risk engine** (`src/risk/risk_engine.py`): independent of the strategies and the policy. The kill switch blocks entries and policy orders, but forced risk exits (stop-loss, drawdown breaker) always go through (client decision, Phase 3 review). It receives a proposal plus the portfolio state and returns approve or reject with the triggering rule.
   - Rules: kill switch (either config flag, or the runtime button), malformed order, drawdown breaker, daily-loss halt, stop-loss re-entry block, stale data, missing data, low volume, max position size, max total exposure, insufficient cash, and short selling (disabled).
   - Forced exits: stop-loss (close ≤ entry fill × 0.90, exit at the next open) and the drawdown breaker (25% from peak: closes everything and stays tripped until a manual reset).
-  - Exits are always allowed except under the kill switch.
+  - Exits are always allowed, except that the kill switch blocks policy exits.
   - The breaker can be disabled per run (`drawdown_breaker_enabled=False`) for the side-by-side comparison in Phase 4.
 - **Audit log** (`src/logging_utils/audit_log.py`): an append-only SQLite log (`logs/audit.sqlite`, not committed). Every rejection records the rule, all rules that failed, the values checked and a UTC timestamp. Every risk event is logged too.
 - **No-look-ahead test:** extended to the signal engine, the decision policy, the risk engine (through a minimal cost-free simulator used only for testing) and policy plus risk end to end.

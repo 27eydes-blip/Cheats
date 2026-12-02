@@ -157,11 +157,36 @@ def test_breaker_manual_reset():
 def test_kill_switch_runtime_and_config():
     r = S.kill_switch(CFG)
     rt = r.data["runtime"]
-    exits = [d for d in rt.decisions if d["side"] == SELL]
-    assert exits and all(d["rule"] == "kill_switch" for d in exits)        # even stop-loss exits
-    assert rt.portfolio.positions                                           # position not closed
+    policy = [d for d in rt.decisions if d["source"] == "policy" and d["date"] > rt.market["X"].index[S.CALM]]
+    assert policy and all(d["rule"] == "kill_switch" for d in policy)       # policy orders blocked
+    forced = [d for d in rt.decisions if d["source"] == "risk:stop_loss"]
+    assert len(forced) == 1 and forced[0]["approved"]                       # stop-loss exit passes
+    assert not rt.portfolio.positions                                       # not trapped
+    assert any(f["source"] == "risk:stop_loss" for f in rt.fills)
     cf = r.data["config"]
     assert cf.decisions and not any(d["approved"] for d in cf.decisions) and not cf.fills
+
+
+def test_kill_switch_passes_forced_exits_only():
+    """Client decision (Phase 3 review): the kill switch blocks entries and policy orders,
+    but forced risk exits (stop-loss, drawdown breaker) always go through."""
+    bars = S.make_bars([100.0] * S.CALM + [70.0])
+    d = bars.index[-1]
+    port = PortfolioState(cash=0.0, positions={"X": Position(1000, 100.0, bars.index[0])})
+    eng = engine()
+    eng.activate_kill_switch("halt")
+    eng.mark_to_market(bars.index[-2], port, {"X": bars})
+    forced = eng.mark_to_market(d, port, {"X": bars})
+    assert [f.source for f in forced] == ["risk:drawdown_breaker"]
+    assert eng.review(forced[0], port, {"X": bars}).approved
+    for source in ("risk:stop_loss", "risk:drawdown_breaker"):
+        assert eng.review(TradeProposal(d, "X", SELL, 1000, 70.0, source), port, {"X": bars}).approved
+    assert eng.review(TradeProposal(d, "X", SELL, 1000, 70.0, "policy"), port, {"X": bars}).rule == "kill_switch"
+    assert eng.review(TradeProposal(d, "X", BUY, 1, 70.0, "policy"), port, {"X": bars}).rule == "kill_switch"
+    # a "forced" label cannot be abused to open or flip a position
+    assert eng.review(TradeProposal(d, "X", BUY, 1, 70.0, "risk:stop_loss"), port, {"X": bars}).rule == "kill_switch"
+    assert eng.review(TradeProposal(d, "X", SELL, 1500, 70.0, "risk:stop_loss"), port,
+                      {"X": bars}).rule == "short_selling_disabled"
 
 
 @pytest.mark.parametrize("flag", ["risk", "paper"])
