@@ -252,3 +252,11 @@ strategies:
 # -----------------------------------------------------------------------------
 logging:
   audit_db: "logs/audit.sqlite"     # SQLite audit log (rejections, risk events); not committed
+
+# -----------------------------------------------------------------------------
+# Walk-forward (Phase 4; client-approved 2026-12-02, added after freeze #1)
+# Parameters are never refitted: each test window gets all prior history for
+# indicator warm-up and starts flat with backtest.initial_capital.
+# -----------------------------------------------------------------------------
+walk_forward:
+  test_window: "calendar_year"

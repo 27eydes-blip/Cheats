@@ -6,6 +6,7 @@ Usage:
     python main.py policy      # Phase 3: decision-policy and data-rule counts, DEVELOPMENT split only
     python main.py stress      # Phase 3: run every synthetic risk stress scenario
     python main.py freeze --reason "..."   # Phase 4: record config + code hashes
+    python main.py backtest    # Phase 4: development + validation backtests (locked set NOT touched)
 
 Research and simulation tool only. No live trading. No broker connection.
 """
@@ -168,6 +169,19 @@ def cmd_freeze(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_backtest(args: argparse.Namespace) -> int:
+    """Phase 4 on development + validation only. Refuses to run unless frozen."""
+    from src.backtest.phase4 import run_phase4
+    from src.config import PROJECT_ROOT
+
+    cfg = load_config(args.config)
+    res = run_phase4(cfg, args.seeds, args.procs, PROJECT_ROOT / "reports" / "phase4",
+                     audit_path=PROJECT_ROOT / cfg["logging"]["audit_db"],
+                     registry_path=PROJECT_ROOT / "metadata" / "run_registry.json")
+    print(f"Report: {res['out_dir'] / 'phase4_results.md'}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """CLI definition."""
     p = argparse.ArgumentParser(description="ONYX MERIDIAN - research & paper-trading system")
@@ -182,6 +196,10 @@ def build_parser() -> argparse.ArgumentParser:
     fp = sub.add_parser("freeze", help="Phase 4: record config + code hashes")
     fp.add_argument("--reason", required=True, help="written reason for this freeze")
     fp.set_defaults(func=cmd_freeze)
+    bp = sub.add_parser("backtest", help="Phase 4: development + validation backtests")
+    bp.add_argument("--seeds", type=int, default=1000, help="random-entry seeds per system and period")
+    bp.add_argument("--procs", type=int, default=4, help="worker processes for the random baseline")
+    bp.set_defaults(func=cmd_backtest)
     return p
 
 

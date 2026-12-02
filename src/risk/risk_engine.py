@@ -58,6 +58,7 @@ import numpy as np
 import pandas as pd
 
 from src.data.calendar import trading_sessions
+from src.backtest.costs import CostModel
 from src.engine.sizer import cost_rate
 from src.logging_utils.audit_log import AuditLog
 
@@ -126,6 +127,14 @@ class PortfolioState:
         return self.cash + sum(p.shares * prices[t] for t, p in self.positions.items())
 
 
+def _last_close(bars: pd.DataFrame, as_of: pd.Timestamp) -> tuple[pd.Timestamp, float]:
+    """(date, close) of the last bar dated <= ``as_of`` (never a later bar)."""
+    i = int(bars.index.searchsorted(as_of, "right")) - 1
+    if i < 0:
+        raise RiskEngineError(f"no bar on or before {pd.Timestamp(as_of).date()}")
+    return bars.index[i], float(bars["close"].iat[i])
+
+
 @lru_cache(maxsize=4)
 def _session_index(calendar: str) -> pd.DatetimeIndex:
     return trading_sessions(pd.Timestamp("1990-01-01"), pd.Timestamp("2035-12-31"), calendar)
@@ -148,6 +157,7 @@ class RiskEngine:
         self.missing_lookback = int(r["missing_data_lookback_sessions"])
         self.allow_short = bool(cfg["backtest"]["allow_short"])
         self.cost_rate = cost_rate(cfg)
+        self.costs = CostModel.from_config(cfg)
         self.sessions = _session_index(cfg["data"]["calendar"])
         self.breaker_enabled = bool(drawdown_breaker_enabled)
         self._config_kill = {"risk.kill_switch": bool(r["kill_switch"]),
@@ -209,11 +219,10 @@ class RiskEngine:
                                   f"{self.last_mark_date.date()})")
         prices: dict[str, float] = {}
         for t in portfolio.positions:
-            bars = market[t].loc[:date]
-            prices[t] = float(bars["close"].iloc[-1])
-            if bars.index[-1] != date:
+            last_date, prices[t] = _last_close(market[t], date)
+            if last_date != date:
                 self._event(date, t, "mark_with_stale_price",
-                            {"last_bar": bars.index[-1], "close": prices[t]},
+                            {"last_bar": last_date, "close": prices[t]},
                             f"no bar for {t} on {date.date()}; marked at last close")
         equity = portfolio.equity(prices)
 
@@ -403,7 +412,7 @@ class RiskEngine:
 
         failed += self.check_data(p.ticker, market[p.ticker], date, expected_signals, signals_today)
 
-        prices = {t: float(market[t].loc[:date]["close"].iloc[-1]) for t in portfolio.positions}
+        prices = {t: _last_close(market[t], date)[1] for t in portfolio.positions}
         prices[p.ticker] = float(p.reference_price)
         equity = portfolio.equity(prices)
         post_value = (held + p.quantity) * p.reference_price
@@ -417,7 +426,7 @@ class RiskEngine:
             failed.append(("max_total_exposure", {"post_trade_pct": exp_pct,
                                                   "limit": self.max_total_exposure_pct},
                            f"total exposure would be {exp_pct:.1%} (limit {self.max_total_exposure_pct:.0%})"))
-        cost = p.quantity * p.reference_price * (1.0 + self.cost_rate)
+        cost = p.quantity * self.costs.buy_cash_per_share(p.reference_price)
         if cost > portfolio.cash + _EPS:
             failed.append(("insufficient_cash", {"order_cost": cost, "cash": portfolio.cash},
                            f"order cost {cost:,.2f} incl. fees exceeds cash {portfolio.cash:,.2f}"))
