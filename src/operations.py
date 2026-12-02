@@ -19,6 +19,14 @@ from src.config import PROJECT_ROOT
 OPERATIONS_PATH = PROJECT_ROOT / "config" / "operations.yaml"
 MODES = ("research_only", "human_approval", "auto_paper")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# Fail-safe defaults for any key a (partial) operations file leaves out.
+DEFAULTS: dict[str, dict[str, Any]] = {
+    "ai": {"enabled": False, "effort": "medium", "max_tokens": 4000, "timeout_seconds": 120,
+           "refusal_fallback": True, "recent_sessions": 10},
+    "paper": {"autonomy_mode": "research_only", "ticker": "GOOG", "system": "combined",
+              "account_db": "logs/paper.sqlite", "validation_status": "metadata/validation_status.json",
+              "enable_failed_systems": []},
+}
 
 
 class OperationsConfigError(ValueError):
@@ -35,9 +43,9 @@ def load_operations(cfg: dict[str, Any], path: str | Path | None = None) -> dict
     ops = yaml.safe_load(p.read_text(encoding="utf-8")) if p.exists() else {}
     ops = ops or {}
     out = copy.deepcopy(cfg)
-    ai = {**out.get("ai", {}), **{k: v for k, v in (ops.get("ai") or {}).items() if v is not None}}
+    ai = {**DEFAULTS["ai"], **out.get("ai", {}), **{k: v for k, v in (ops.get("ai") or {}).items() if v is not None}}
     frozen_kill = bool(out.get("paper", {}).get("kill_switch", False))
-    paper = {**out.get("paper", {}), **(ops.get("paper") or {})}
+    paper = {**DEFAULTS["paper"], **out.get("paper", {}), **(ops.get("paper") or {})}
     paper["kill_switch"] = frozen_kill or bool((ops.get("paper") or {}).get("kill_switch", False))
     out["ai"], out["paper"] = ai, paper
     out["_operations_path"] = str(p)

@@ -10,6 +10,10 @@ Usage:
     python main.py multiticker # Phase 5: same frozen system on 23 tickers, development + validation only
     python main.py dashboard   # rebuild the dashboard from saved results (no backtests re-run)
     python main.py ai-review   # Phase 6: Claude's plain-English review of SAVED results (needs ai.enabled + key)
+    python main.py validation-status         # Phase 7: which systems passed validation (from saved results)
+    python main.py paper run [--refresh]     # Phase 7: process new sessions (default research_only)
+    python main.py paper status | approve ID | reject ID | kill | release   (--reason "...")
+    streamlit run src/dashboard/app.py       # Phase 7 control page: kill switch + approval queue
 
 Research and simulation tool only. No live trading. No broker connection.
 """
@@ -249,6 +253,105 @@ def cmd_ai_review(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_validation_status(args: argparse.Namespace) -> int:
+    """Phase 7: write metadata/validation_status.json from the saved Phase 4 + 5 results."""
+    import json
+
+    from src.config import PROJECT_ROOT
+    from src.operations import load_operations
+    from src.paper.validation_status import build_status
+
+    cfg = load_operations(load_config(args.config))
+    rep = PROJECT_ROOT / "reports"
+    st = build_status(rep / "phase4" / "dashboard_data.json", rep / "phase5" / "phase5_results.json")
+    out = PROJECT_ROOT / cfg["paper"]["validation_status"]
+    out.write_text(json.dumps(st, indent=2) + "\n")
+    print(st["criterion"])
+    for s, r in st["systems"].items():
+        e = r["evidence"]
+        print(f"  {s:26s} {r['status'].upper():7s} validation (breaker OFF) {e['validation_total_return_breaker_off']:+.1%} "
+              f"vs B&H GOOG {e['buy_and_hold_GOOG']:+.1%}; Phase 5 beat {e['phase5_tickers_beaten']}/{e['phase5_tickers']}")
+    print(f"Written to {out}")
+    return 0
+
+
+def _paper(args: argparse.Namespace):
+    from src.config import PROJECT_ROOT
+    from src.logging_utils.audit_log import AuditLog
+    from src.operations import load_operations
+    from src.paper.store import PaperStore
+
+    cfg = load_operations(load_config(args.config))
+    audit = AuditLog(PROJECT_ROOT / cfg["logging"]["audit_db"], run_id=f"paper_{args.paper_cmd}")
+    store = PaperStore(PROJECT_ROOT / cfg["paper"]["account_db"], audit, cfg["backtest"]["initial_capital"])
+    return cfg, audit, store
+
+
+def cmd_paper(args: argparse.Namespace) -> int:
+    """Phase 7 paper trading (simulated only; no broker connection exists)."""
+    import hashlib
+    import json
+    import subprocess
+
+    from src.backtest.freeze import config_hash
+    from src.config import PROJECT_ROOT
+    from src.paper.store import PaperStoreError
+
+    cfg, audit, store = _paper(args)
+    actor = "cli"
+    try:
+        if args.paper_cmd == "kill":
+            n = store.set_kill_switch(True, actor, args.reason)
+            print(f"Kill switch ON. {n} open policy order(s) cancelled.")
+        elif args.paper_cmd == "release":
+            store.set_kill_switch(False, actor, args.reason)
+            print("Runtime kill switch OFF (config kill switches, if any, stay in force).")
+        elif args.paper_cmd in ("approve", "reject"):
+            o = store.decide(args.order_id, args.paper_cmd == "approve", actor, args.reason)
+            print(f"Order {o['id']}: {o['status']}")
+        elif args.paper_cmd == "run":
+            from src.ai.analyst import Analyst
+            from src.paper.paper_runner import PaperRunner
+
+            if args.refresh:
+                from src.data.pipeline import run_phase1
+                res = run_phase1(cfg, tickers=[cfg["paper"]["ticker"], "^IRX"], report_name="data_quality_paper.md")
+                if any(not r.passed for r in res["reports"].values()):
+                    print("Data refresh failed validation; nothing processed.")
+                    return 1
+            ops_path = PROJECT_ROOT / "config" / "operations.yaml"
+            try:
+                commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, text=True).strip()
+            except Exception:
+                commit = "unknown"
+            audit.log_config_snapshot(config_hash=config_hash(), config={k: v for k, v in cfg.items()
+                                                                          if not k.startswith("_")},
+                                      operations_hash=hashlib.sha256(ops_path.read_bytes()).hexdigest(),
+                                      operations={"ai": cfg["ai"], "paper": cfg["paper"]}, code_version=commit)
+            runner = PaperRunner(cfg, store, audit, analyst=Analyst(cfg, audit=audit))
+            results = runner.run()
+            st = runner.policy_state()
+            print(f"Mode: {runner.mode} | system: {runner.system} | orders allowed: {st['orders_allowed']}"
+                  + ("" if st["orders_allowed"] else f" ({st['why_not']})"))
+            if not results:
+                bars, _ = runner.loader(cfg, runner.ticker)
+                print(f"No new session to process: latest bar {bars.index[-1].date()}; paper trading starts after "
+                      f"the locked test end {runner.locked_end.date()} and never replays a session.")
+            for r in results:
+                print(f"{r.session_date.date()}  action={r.action:5s} outcome={r.outcome}  equity={r.equity:,.2f}  "
+                      f"AI={r.ai_status}  ({r.reason})")
+        else:  # status
+            acc, k = store.account(), store.kill_switch()
+            print(json.dumps({"mode": cfg["paper"]["autonomy_mode"], "kill_switch_runtime": k,
+                              "kill_switch_config": cfg["paper"]["kill_switch"], "account": acc | {"risk_state": None},
+                              "positions": store.positions(), "pending_approvals": store.pending_approvals()},
+                             indent=1, default=str))
+    except PaperStoreError as e:
+        print(f"Refused: {e}")
+        return 2
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """CLI definition."""
     p = argparse.ArgumentParser(description="ONYX MERIDIAN - research & paper-trading system")
@@ -275,6 +378,20 @@ def build_parser() -> argparse.ArgumentParser:
     mp_.set_defaults(func=cmd_multiticker)
     sub.add_parser("dashboard", help="rebuild the dashboard from saved results").set_defaults(func=cmd_dashboard)
     sub.add_parser("ai-review", help="Phase 6: AI review of saved results").set_defaults(func=cmd_ai_review)
+    sub.add_parser("validation-status", help="Phase 7: pass/fail per system from saved results"
+                   ).set_defaults(func=cmd_validation_status)
+    pp = sub.add_parser("paper", help="Phase 7: paper trading (simulated only)")
+    psub = pp.add_subparsers(dest="paper_cmd", required=True)
+    pr = psub.add_parser("run", help="process new sessions")
+    pr.add_argument("--refresh", action="store_true", help="download and validate the latest data first")
+    psub.add_parser("status", help="account, kill switch, approval queue")
+    for name in ("approve", "reject"):
+        a = psub.add_parser(name)
+        a.add_argument("order_id", type=int)
+        a.add_argument("--reason", default="")
+    for name in ("kill", "release"):
+        psub.add_parser(name).add_argument("--reason", required=True)
+    pp.set_defaults(func=cmd_paper)
     return p
 
 

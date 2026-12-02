@@ -70,3 +70,11 @@ def test_new_audit_tables_round_trip():
     with pytest.raises(ValueError):
         a.table("sqlite_master")
     assert audit_log.TABLES[:2] == ("rejections", "risk_events")
+
+
+def test_partial_operations_file_gets_safe_defaults(tmp_path):
+    o = load_operations(CFG, write(tmp_path, "paper:\n  autonomy_mode: human_approval\n"))
+    assert o["paper"]["enable_failed_systems"] == [] and o["paper"]["validation_status"].endswith(".json")
+    assert o["ai"]["enabled"] is False and o["paper"]["autonomy_mode"] == "human_approval"
+    empty = load_operations(CFG, tmp_path / "missing.yaml")
+    assert empty["paper"]["autonomy_mode"] == "research_only" and empty["paper"]["kill_switch"] is False

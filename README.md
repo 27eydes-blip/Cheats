@@ -15,10 +15,10 @@ A measurable research process, not a market-guessing AI: fixed rule-based strate
 | 1 | Data foundation | Done (approved) |
 | 2 | Indicators and 10 strategies | Done (approved) |
 | 3 | Signal engine, decision policy, risk engine | Done (approved) |
-| 4 | Backtesting and validation | Development + validation done (awaiting client approval); locked test NOT run |
-| 5 | Multi-ticker robustness | Not started (universe pre-registered in config) |
-| 6 | AI analysis layer | Not started |
-| 7 | Paper trading | Not started |
+| 4 | Backtesting and validation | Done (approved); locked test NOT run |
+| 5 | Multi-ticker robustness | Done (approved); no system beat buy-and-hold on a majority of tickers |
+| 6 | AI analysis layer | Built (awaiting client approval); off by default |
+| 7 | Paper trading | Built (awaiting client approval); research_only by default |
 | 8 | Logging, report, dashboard | Not started |
 
 ## Setup
@@ -138,6 +138,32 @@ python main.py backtest                 # development + validation only; refuses
   - It requires a written reason, refuses if config or code differ from the latest freeze, and logs every call (including refusals) to `metadata/locked_test_log.json`.
   - **It has not been run.**
 - **Project rule (client):** once any development or validation result has been viewed, no strategy parameter, policy number or risk value may change in response. Any change or bug fix must be raised with the client first, recorded with a written reason in a new freeze, and noted as no longer cleanly validated.
+
+## Phase 6: AI analysis layer (research summaries only)
+
+- **Claude never places orders.** `src/ai` has no import path to the paper broker, the backtester, the risk engine, the sizer or the dashboard; a test walks the import graph to prove it.
+- **Inputs and outputs are JSON.** Claude gets deterministic JSON (signals, votes, indicators, risk status, account) and must return JSON matching a strict schema. The content is then checked against the input: no invented strategies, nothing listed as both agreeing and conflicting, and a backtest review must name exactly the systems the numbers say beat buy-and-hold.
+- **Failures fall back gracefully.** Anything that fails is discarded and logged, and the caller gets "AI analysis unavailable". That covers: AI disabled, no key, API errors, refusals, cut-off replies, and schema or content failures.
+- **Everything is logged.** Every call is recorded in the `ai_calls` audit table: the full prompt, the raw reply, the model requested and the model that actually served it, the request id and the token usage.
+- **Off by default.** Switch it on with `ai.enabled: true` in `config/operations.yaml` and `ANTHROPIC_API_KEY` in the environment. The model is `claude-sonnet-5-5` (from `settings.yaml`).
+- **Command:** `python main.py ai-review` writes Claude's plain-English review of the saved Phase 4 and 5 results.
+
+## Phase 7: paper trading (simulated only)
+
+- **Where the switches live:** `config/operations.yaml`, deliberately kept outside the freeze. It holds the autonomy mode, the config kill switch and the explicit opt-in list for systems that failed validation.
+- **What a run does:** `python main.py paper run [--refresh]` handles each new session once, after its close. The steps are signals → decision policy → gates → risk engine → simulated order. Orders fill at the next open, using the backtester's cost model.
+- **Sessions it will process:** only sessions after the locked test end (2026-12-01). Earlier rows are used only to warm up the indicators, and a session is never replayed.
+- **Gates:**
+  1. `research_only` mode (the default) produces signals and AI summaries only.
+  2. A system that **failed validation** places nothing in any mode, unless it is listed in `paper.enable_failed_systems`. Every system failed, see `metadata/validation_status.json` and `python main.py validation-status`. A missing record counts as failed.
+  3. The kill switch, set either in config or with the dashboard button.
+
+  After the gates, the independent risk engine reviews the order. `human_approval` puts it in the approval queue; `auto_paper` queues it.
+- **Kill switch** (`python main.py paper kill --reason ...` or the dashboard button):
+  - It cancels every open policy order immediately and refuses approvals.
+  - Forced stop-loss and drawdown-breaker exits still execute, so a position can always be closed.
+- **Control page:** `streamlit run src/dashboard/app.py` shows the kill-switch button, the approval queue, the account, orders, sessions, AI summaries and control events. Approvals are also available from the CLI with `paper approve|reject ID`.
+- **Audit tables:** `signals`, `decisions`, `order_events`, `control_events` and `config_snapshots`, all append-only.
 
 ## Limitations (so far)
 

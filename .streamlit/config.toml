@@ -1,0 +1,10 @@
+# ONYX MERIDIAN brand theme for the Streamlit dashboard
+[theme]
+base = "dark"
+backgroundColor = "#0A0A0A"
+secondaryBackgroundColor = "#151515"
+textColor = "#C9CDD2"
+primaryColor = "#C9A96E"
+
+[browser]
+gatherUsageStats = false

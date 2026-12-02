@@ -1,0 +1,130 @@
+{
+  "generated_at_utc": "2026-12-02T12:06:10.099899+00:00",
+  "criterion": "PASSED only if, in the validation period with the breaker OFF, total return after costs beat buy-and-hold of the same ticker on GOOG (Phase 4) AND on a majority of the Phase 5 tickers.",
+  "sources": {
+    "reports/phase4/dashboard_data.json": "d59c2eb113bbb4e2b12d46e3ccd3edbbac5f554a5b4867045d386af3bb6494bf",
+    "reports/phase5/phase5_results.json": "366e47bbe6147375549f7b8400ceb7e6a04e200cfbb47aa9f217fb41f7e337f6"
+  },
+  "systems": {
+    "combined": {
+      "status": "failed",
+      "evidence": {
+        "validation_total_return_breaker_off": 0.40664819,
+        "buy_and_hold_GOOG": 1.11599493,
+        "beat_goog": false,
+        "phase5_tickers_beaten": 4,
+        "phase5_tickers": 23
+      }
+    },
+    "ma_crossover": {
+      "status": "failed",
+      "evidence": {
+        "validation_total_return_breaker_off": 0.56824357,
+        "buy_and_hold_GOOG": 1.11599493,
+        "beat_goog": false,
+        "phase5_tickers_beaten": 7,
+        "phase5_tickers": 23
+      }
+    },
+    "ma_crossover_fast": {
+      "status": "failed",
+      "evidence": {
+        "validation_total_return_breaker_off": 0.83429933,
+        "buy_and_hold_GOOG": 1.11599493,
+        "beat_goog": false,
+        "phase5_tickers_beaten": 4,
+        "phase5_tickers": 23
+      }
+    },
+    "rsi": {
+      "status": "failed",
+      "evidence": {
+        "validation_total_return_breaker_off": 0.29659778,
+        "buy_and_hold_GOOG": 1.11599493,
+        "beat_goog": false,
+        "phase5_tickers_beaten": 2,
+        "phase5_tickers": 23
+      }
+    },
+    "macd": {
+      "status": "failed",
+      "evidence": {
+        "validation_total_return_breaker_off": 0.26084398,
+        "buy_and_hold_GOOG": 1.11599493,
+        "beat_goog": false,
+        "phase5_tickers_beaten": 5,
+        "phase5_tickers": 23
+      }
+    },
+    "bollinger": {
+      "status": "failed",
+      "evidence": {
+        "validation_total_return_breaker_off": 0.34076002,
+        "buy_and_hold_GOOG": 1.11599493,
+        "beat_goog": false,
+        "phase5_tickers_beaten": 3,
+        "phase5_tickers": 23
+      }
+    },
+    "zscore_mean_reversion": {
+      "status": "failed",
+      "evidence": {
+        "validation_total_return_breaker_off": 0.2768187,
+        "buy_and_hold_GOOG": 1.11599493,
+        "beat_goog": false,
+        "phase5_tickers_beaten": 4,
+        "phase5_tickers": 23
+      }
+    },
+    "momentum": {
+      "status": "failed",
+      "evidence": {
+        "validation_total_return_breaker_off": 0.32019725,
+        "buy_and_hold_GOOG": 1.11599493,
+        "beat_goog": false,
+        "phase5_tickers_beaten": 2,
+        "phase5_tickers": 23
+      }
+    },
+    "breakout": {
+      "status": "failed",
+      "evidence": {
+        "validation_total_return_breaker_off": 0.16162911,
+        "buy_and_hold_GOOG": 1.11599493,
+        "beat_goog": false,
+        "phase5_tickers_beaten": 3,
+        "phase5_tickers": 23
+      }
+    },
+    "volume": {
+      "status": "failed",
+      "evidence": {
+        "validation_total_return_breaker_off": -0.09710089,
+        "buy_and_hold_GOOG": 1.11599493,
+        "beat_goog": false,
+        "phase5_tickers_beaten": 3,
+        "phase5_tickers": 23
+      }
+    },
+    "trend_following": {
+      "status": "failed",
+      "evidence": {
+        "validation_total_return_breaker_off": -0.21104493,
+        "buy_and_hold_GOOG": 1.11599493,
+        "beat_goog": false,
+        "phase5_tickers_beaten": 2,
+        "phase5_tickers": 23
+      }
+    },
+    "vwap": {
+      "status": "failed",
+      "evidence": {
+        "validation_total_return_breaker_off": 0.24234492,
+        "buy_and_hold_GOOG": 1.11599493,
+        "beat_goog": false,
+        "phase5_tickers_beaten": 5,
+        "phase5_tickers": 23
+      }
+    }
+  }
+}
