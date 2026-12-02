@@ -5,6 +5,7 @@ Usage:
     python main.py signals     # Phase 2: signal statistics on the DEVELOPMENT split only
     python main.py policy      # Phase 3: decision-policy and data-rule counts, DEVELOPMENT split only
     python main.py stress      # Phase 3: run every synthetic risk stress scenario
+    python main.py freeze --reason "..."   # Phase 4: record config + code hashes
 
 Research and simulation tool only. No live trading. No broker connection.
 """
@@ -153,6 +154,20 @@ def cmd_stress(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_freeze(args: argparse.Namespace) -> int:
+    """Record a config + code freeze (written reason required)."""
+    from src.backtest.freeze import freeze, verify_freeze
+
+    load_config(args.config)  # validate first
+    rec = freeze(args.reason)
+    print(f"Frozen at {rec['frozen_at_utc']} (git {rec['git_commit'][:10]})")
+    print(f"  config hash: {rec['config_hash']}")
+    print(f"  code hash:   {rec['code_hash']} over {len(rec['code_files'])} files")
+    print(f"  reason:      {rec['reason']}")
+    assert verify_freeze()["ok"]
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """CLI definition."""
     p = argparse.ArgumentParser(description="ONYX MERIDIAN - research & paper-trading system")
@@ -164,6 +179,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("policy", help="Phase 3: policy and data-rule counts, development split only"
                    ).set_defaults(func=cmd_policy)
     sub.add_parser("stress", help="Phase 3: synthetic risk stress scenarios").set_defaults(func=cmd_stress)
+    fp = sub.add_parser("freeze", help="Phase 4: record config + code hashes")
+    fp.add_argument("--reason", required=True, help="written reason for this freeze")
+    fp.set_defaults(func=cmd_freeze)
     return p
 
 
