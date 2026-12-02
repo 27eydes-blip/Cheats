@@ -7,6 +7,7 @@ Usage:
     python main.py stress      # Phase 3: run every synthetic risk stress scenario
     python main.py freeze --reason "..."   # Phase 4: record config + code hashes
     python main.py backtest    # Phase 4: development + validation backtests (locked set NOT touched)
+    python main.py multiticker # Phase 5: same frozen system on 23 tickers, development + validation only
 
 Research and simulation tool only. No live trading. No broker connection.
 """
@@ -190,6 +191,23 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_multiticker(args: argparse.Namespace) -> int:
+    """Phase 5. Refuses to run unless every frozen file matches the latest freeze."""
+    from src.config import PROJECT_ROOT
+    from src.multiticker.phase5 import goog_random_from_phase4, phase4_dev_start, run
+    from src.multiticker.runner import require_frozen
+
+    cfg = load_config(args.config)
+    require_frozen()
+    p4 = PROJECT_ROOT / "reports" / "phase4" / "phase4_results.json"
+    res = run(cfg, PROJECT_ROOT / "reports" / "phase5", seeds=args.seeds, procs=args.procs,
+              dev_start=phase4_dev_start(cfg), goog_phase4_random=goog_random_from_phase4(p4) if p4.exists() else None,
+              audit_path=PROJECT_ROOT / cfg["logging"]["audit_db"],
+              registry_path=PROJECT_ROOT / "metadata" / "run_registry.json")
+    print(f"Report: {PROJECT_ROOT / 'reports' / 'phase5' / 'phase5_results.md'}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """CLI definition."""
     p = argparse.ArgumentParser(description="ONYX MERIDIAN - research & paper-trading system")
@@ -210,6 +228,10 @@ def build_parser() -> argparse.ArgumentParser:
     bp.add_argument("--seeds", type=int, default=1000, help="random-entry seeds per system and period")
     bp.add_argument("--procs", type=int, default=4, help="worker processes for the random baseline")
     bp.set_defaults(func=cmd_backtest)
+    mp_ = sub.add_parser("multiticker", help="Phase 5: multi-ticker robustness (development + validation)")
+    mp_.add_argument("--seeds", type=int, default=200, help="random-entry seeds per ticker/system/period/breaker")
+    mp_.add_argument("--procs", type=int, default=4)
+    mp_.set_defaults(func=cmd_multiticker)
     return p
 
 

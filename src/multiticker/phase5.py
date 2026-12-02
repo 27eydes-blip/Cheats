@@ -1,0 +1,70 @@
+"""Phase 5 entry point: run, aggregate, write report + JSON, log rejections, update registry."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+from src.backtest.report import to_jsonable
+from src.logging_utils.audit_log import AuditLog
+from src.multiticker.report import build_report
+from src.multiticker.runner import PERIODS, aggregate, run_phase5, system_names, universe, windows
+
+
+def phase4_dev_start(cfg: dict[str, Any]) -> pd.Timestamp:
+    """Development measurement start used in Phase 4: first session with all 9 voters live on GOOG
+    (computed exactly as the frozen Phase 4 code does)."""
+    from src.backtest.phase4 import load_inputs
+    return load_inputs(cfg, "development").start
+
+
+def goog_random_from_phase4(phase4_json: Path) -> dict[str, Any]:
+    """GOOG breaker-ON random-entry percentiles (1,000 seeds) from the Phase 4 results."""
+    data = json.loads(phase4_json.read_text())
+    return {p: data[p]["random"] for p in PERIODS}
+
+
+def run(cfg: dict[str, Any], out_dir: Path, *, seeds: int, procs: int, dev_start: pd.Timestamp,
+        goog_phase4_random: dict[str, Any] | None, audit_path: Any = None, registry_path: Any = None,
+        require_freeze: bool = True, tickers: list[str] | None = None, loader=None, log=print) -> dict[str, Any]:
+    """Full Phase 5 on development + validation."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    kw = {"loader": loader} if loader else {}
+    results = run_phase5(cfg, dev_start, seeds=seeds, procs=procs, goog_phase4_random=goog_phase4_random,
+                         tickers=tickers, require_freeze=require_freeze, log=log, **kw)
+    agg = aggregate(results)
+    win = windows(cfg, dev_start)
+    rand_runs = sum(m.get("random_seeds", 0) for r in results for k, m in r["systems"].items()
+                    if m.get("random_source") != "phase4_1000_seeds")
+    meta = {"seeds": seeds, "windows": {p: [str(a.date()), str(b.date())] for p, (a, b) in win.items()},
+            "last_row_read": max(r["last_row_read"] for r in results), "random_backtests": rand_runs,
+            "tickers": list(dict.fromkeys(r["ticker"] for r in results))}
+    text = build_report(results, agg, meta)
+    (out_dir / "phase5_results.md").write_text(text, encoding="utf-8")
+    payload = {"meta": meta, "aggregate": agg, "results": [{k: v for k, v in r.items() if k != "rejections"}
+                                                           for r in results]}
+    (out_dir / "phase5_results.json").write_text(json.dumps(to_jsonable(payload), indent=1) + "\n")
+    agg.to_csv(out_dir / "phase5_summary.csv", index=False)
+    if audit_path is not None:
+        audit = AuditLog(audit_path, run_id=f"phase5_{datetime.now(timezone.utc):%Y%m%dT%H%M%S}")
+        for r in results:
+            for x in r["rejections"]:
+                audit.log_rejection(decision_date=x["date"], ticker=r["ticker"], side=x["side"], quantity=x["qty"],
+                                    reference_price=None, source=f"{x['system']}|breaker_{'on' if x['breaker'] else 'off'}",
+                                    rule=x["rule"] or "unknown", all_rules=[x["rule"]], values={"period": r["period"]},
+                                    message=x["message"])
+        audit.close()
+    if registry_path is not None:
+        p = Path(registry_path)
+        hist = json.loads(p.read_text()) if p.exists() else []
+        n_sys = len(meta["tickers"]) * len(PERIODS) * 2 * len(system_names())
+        hist.append({"run_at_utc": datetime.now(timezone.utc).isoformat(), "kind": "phase5_multiticker_dev_val",
+                     "seeds": seeds, "tickers": len(meta["tickers"]), "system_backtests": n_sys,
+                     "random_backtests": rand_runs, "benchmark_backtests": len(meta["tickers"]) * len(PERIODS),
+                     "new_distinct_parameter_sets": 0})
+        p.write_text(json.dumps(hist, indent=2) + "\n")
+    return {"results": results, "aggregate": agg, "meta": meta, "report": text}
