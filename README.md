@@ -14,8 +14,8 @@ A measurable research process, not a market-guessing AI: fixed rule-based strate
 |---|---|---|
 | 1 | Data foundation | Done (approved) |
 | 2 | Indicators and 10 strategies | Done (approved) |
-| 3 | Signal engine, decision policy, risk engine | Done (awaiting client approval) |
-| 4 | Backtesting and validation | Not started |
+| 3 | Signal engine, decision policy, risk engine | Done (approved) |
+| 4 | Backtesting and validation | Development + validation done (awaiting client approval); locked test NOT run |
 | 5 | Multi-ticker robustness | Not started (universe pre-registered in config) |
 | 6 | AI analysis layer | Not started |
 | 7 | Paper trading | Not started |
@@ -110,10 +110,41 @@ python main.py stress   # synthetic stress scenario for every risk rule
 - **Audit log** (`src/logging_utils/audit_log.py`): an append-only SQLite log (`logs/audit.sqlite`, not committed). Every rejection records the rule, all rules that failed, the values checked and a UTC timestamp. Every risk event is logged too.
 - **No-look-ahead test:** extended to the signal engine, the decision policy, the risk engine (through a minimal cost-free simulator used only for testing) and policy plus risk end to end.
 
+## Phase 4: backtesting and validation
+
+```bash
+python main.py freeze --reason "..."   # record config + code hashes (a written reason is required)
+python main.py backtest                 # development + validation only; refuses to run unless frozen
+```
+
+- **Fixed split dates** (in `config/settings.yaml`, committed on their own before any validation use):
+  - development 2004-08-19 → 2017-12-27;
+  - validation 2017-12-28 → 2022-06-10;
+  - locked test 2022-06-13 → 2026-12-01.
+- **Freezes** (`metadata/freeze_log.json`):
+  - **#1** was recorded before any validation data was read;
+  - **#2** was recorded before any development or validation result was computed. Its config differs from #1 only by the client-approved `walk_forward.test_window` entry, which a test verifies.
+- **Backtester** (`src/backtest/backtester.py`): event-driven.
+  - A signal at the close of day t fills at the open of day t+1 through the shared cost model: 1 bp commission, 1 bp spread per side, 5 bp slippage.
+  - $100k start, whole shares, idle cash earns the T-bill rate (^IRX), and the risk engine runs in the loop.
+  - A position still open at the end is valued net of selling costs.
+- **What is run:**
+  - every strategy on its own, plus the combined system, each with the drawdown breaker ON and OFF;
+  - buy-and-hold GOOG, SPY and QQQ;
+  - the random-entry baseline: 1,000 seeds per system and period, using the system's own trade lengths at random positions;
+  - regime breakdowns, calendar-year walk-forward windows, one-at-a-time parameter perturbations (development only, never adopted), and the count of everything tested.
+- **Results:** `reports/phase4/phase4_results.md` plus PNG charts. Outputs are generated, not committed.
+- **`run_locked_oos_test(reason)`** (`src/backtest/locked.py`): the only code path that reads locked-period rows.
+  - It requires a written reason, refuses if config or code differ from the latest freeze, and logs every call (including refusals) to `metadata/locked_test_log.json`.
+  - **It has not been run.**
+- **Project rule (client):** once any development or validation result has been viewed, no strategy parameter, policy number or risk value may change in response. Any change or bug fix must be raised with the client first, recorded with a written reason in a new freeze, and noted as no longer cleanly validated.
+
 ## Limitations (so far)
 
 - **yfinance is an unofficial, unlicensed source.** It must be replaced by a licensed data feed before any real-money use.
-- Daily bars only: no intraday data. This matters for the VWAP strategy and for when stops fill.
+- Daily bars only: no intraday data. This matters for the VWAP strategy and for when stops fill: stops trigger on the close and fill at the next open, so a gap can lose much more than 10%.
+- Results cover a single stock (GOOG) whose history is dominated by a long bull market. Buy-and-hold is a demanding benchmark in that setting.
+- Random-baseline runs keep their risk rejections in memory; only the main, walk-forward and robustness runs write rejections to the SQLite audit log.
 - The Phase 5 universe is today's large caps, which introduces survivorship bias. The report will state this.
 
 ## Pre-registration

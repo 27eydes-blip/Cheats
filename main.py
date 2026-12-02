@@ -170,15 +170,20 @@ def cmd_freeze(args: argparse.Namespace) -> int:
 
 
 def cmd_backtest(args: argparse.Namespace) -> int:
-    """Phase 4 on development + validation only. Refuses to run unless frozen."""
-    from src.backtest.phase4 import run_phase4
+    """Phase 4 on development + validation only. Refuses to run unless frozen.
+
+    Runs the FROZEN pipeline through ``reporting.capture`` (pass-through hooks only)
+    so the premium charts and the interactive dashboard are produced as well.
+    """
     from src.config import PROJECT_ROOT
+    from src.reporting.capture import run_and_capture
 
     cfg = load_config(args.config)
-    res = run_phase4(cfg, args.seeds, args.procs, PROJECT_ROOT / "reports" / "phase4",
-                     audit_path=PROJECT_ROOT / cfg["logging"]["audit_db"],
-                     registry_path=PROJECT_ROOT / "metadata" / "run_registry.json")
-    print(f"Report: {res['out_dir'] / 'phase4_results.md'}")
+    res = run_and_capture(cfg, args.seeds, args.procs, PROJECT_ROOT / "reports" / "phase4",
+                          audit_path=PROJECT_ROOT / cfg["logging"]["audit_db"],
+                          registry_path=PROJECT_ROOT / "metadata" / "run_registry.json")
+    print(f"Report: {res['run']['out_dir'] / 'phase4_results.md'}")
+    print(f"Dashboard: {res['dashboard']}")
     return 0
 
 
