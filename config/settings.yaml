@@ -71,6 +71,16 @@ splits:
   development: 0.60
   validation: 0.20
   locked_test: 0.20                 # touched only by run_locked_oos_test()
+  # Fixed boundary dates (client instruction, start of Phase 4, 2026-12-02), computed ONCE
+  # from the fractions above on the 5,607 GOOG sessions 2004-08-19..2026-12-01 and never
+  # recomputed. Sessions after locked_test_end belong to no split (paper-trading era).
+  boundaries:
+    development_start: "2004-08-19"
+    development_end: "2017-12-27"      # 3,364 sessions
+    validation_start: "2017-12-28"
+    validation_end: "2022-06-10"       # 1,121 sessions
+    locked_test_start: "2022-06-13"
+    locked_test_end: "2026-12-01"      # 1,122 sessions
 
 # -----------------------------------------------------------------------------
 # Decision policy (Phase 3) [PRE-REGISTERED - locked 2026-12-02]
