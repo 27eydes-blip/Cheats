@@ -1,7 +1,9 @@
 """Shared no-look-ahead checker used by the strategy tests.
 
-For a strategy and a price table, at each cut point t it verifies that every
-output row up to and including t is IDENTICAL when:
+For anything with a ``generate(df)`` method returning rows with a ``date``
+column (a strategy, the signal engine, the decision policy, the risk engine),
+at each cut point t it verifies that every output row dated up to and
+including t is IDENTICAL when:
   1. all rows after t are removed (truncation);
   2. rows after t are shuffled (values permuted, dates kept);
   3. rows after t are replaced with random garbage prices and volumes.
@@ -13,7 +15,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-COMPARE = ["signal", "target_position", "reason"]
+COMPARE = ["signal", "target_position", "reason"]  # default columns; others via `columns`
 
 
 def _diff(a: pd.DataFrame, b: pd.DataFrame) -> str | None:
@@ -36,17 +38,20 @@ def lookahead_violations(strategy, df: pd.DataFrame, n_cuts: int, seed: int) -> 
     n = len(df)
     cuts = sorted(set(rng.choice(np.arange(2, n - 1), size=min(n_cuts, n - 3), replace=False).tolist()))
     out: list[str] = []
+    def upto(frame: pd.DataFrame, t: int) -> pd.DataFrame:
+        return frame[frame["date"] <= df.index[t]].reset_index(drop=True)
+
     for t in cuts:
-        ref = full.iloc[: t + 1].reset_index(drop=True)
+        ref = upto(full, t)
 
         trunc = strategy.generate(df.iloc[: t + 1])
-        if (d := _diff(ref, trunc)):
+        if (d := _diff(ref, upto(trunc, t))):
             out.append(f"truncate@{t}: {d}")
 
         shuffled = df.copy()
         perm = rng.permutation(np.arange(t + 1, n))
         shuffled.iloc[t + 1:] = df.iloc[perm].to_numpy()
-        if (d := _diff(ref, strategy.generate(shuffled).iloc[: t + 1].reset_index(drop=True))):
+        if (d := _diff(ref, upto(strategy.generate(shuffled), t))):
             out.append(f"shuffle@{t}: {d}")
 
         garbage = df.copy()
@@ -57,6 +62,6 @@ def lookahead_violations(strategy, df: pd.DataFrame, n_cuts: int, seed: int) -> 
         garbage.iloc[t + 1:, garbage.columns.get_loc("high")] = base * 1.2
         garbage.iloc[t + 1:, garbage.columns.get_loc("low")] = base * 0.8
         garbage.iloc[t + 1:, garbage.columns.get_loc("volume")] = rng.uniform(1, 1e9, m)
-        if (d := _diff(ref, strategy.generate(garbage).iloc[: t + 1].reset_index(drop=True))):
+        if (d := _diff(ref, upto(strategy.generate(garbage), t))):
             out.append(f"replace@{t}: {d}")
     return out
