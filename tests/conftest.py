@@ -79,3 +79,32 @@ def processed(yahoo_raw):
     from src.data.cleaner import clean
     df, _ = clean(yahoo_raw, "TEST", "equity", pd.Timestamp("2030-01-01"))
     return df
+
+
+def make_market(n: int = 1200, seed: int = 11) -> pd.DataFrame:
+    """Processed-style OHLCV with bull, bear, choppy and high-vol regimes plus volume spikes,
+    so that every strategy produces long, bearish and flat periods."""
+    rng = np.random.default_rng(seed)
+    regimes = [(0.0010, 0.010), (-0.0012, 0.018), (0.0, 0.012), (0.0008, 0.035), (-0.0005, 0.009)]
+    mu = np.empty(n)
+    sd = np.empty(n)
+    seg = n // len(regimes)
+    for k, (m, s) in enumerate(regimes):
+        mu[k * seg:], sd[k * seg:] = m, s
+    r = rng.normal(mu, sd)
+    close = 100.0 * np.exp(np.cumsum(r))
+    open_ = close * np.exp(rng.normal(0, 0.004, n))
+    high = np.maximum(open_, close) * (1 + np.abs(rng.normal(0, 0.006, n)))
+    low = np.minimum(open_, close) * (1 - np.abs(rng.normal(0, 0.006, n)))
+    volume = rng.lognormal(16, 0.25, n)
+    spikes = rng.choice(np.arange(30, n), size=n // 40, replace=False)
+    volume[spikes] *= rng.uniform(2.5, 5.0, len(spikes))
+    idx = trading_sessions(pd.Timestamp("2010-01-04"), pd.Timestamp("2016-12-30"))[:n]
+    return pd.DataFrame({"open": open_, "high": high, "low": low, "close": close,
+                         "volume": volume}, index=idx)
+
+
+@pytest.fixture(scope="session")
+def market() -> pd.DataFrame:
+    """Default synthetic market (1,200 sessions)."""
+    return make_market()

@@ -12,8 +12,8 @@ A measurable research process, not a market-guessing AI: fixed rule-based strate
 
 | Phase | Scope | Status |
 |---|---|---|
-| 1 | Data foundation | Done (awaiting client approval) |
-| 2 | Indicators and 10 strategies | Not started |
+| 1 | Data foundation | Done (approved) |
+| 2 | Indicators and 10 strategies | Done (awaiting client approval) |
 | 3 | Signal engine, decision policy, risk engine | Not started (policy and risk limits pre-registered in config) |
 | 4 | Backtesting and validation | Not started |
 | 5 | Multi-ticker robustness | Not started (universe pre-registered in config) |
@@ -68,6 +68,26 @@ All thresholds live in `config/settings.yaml`.
 - **GOOG before 2014-04-03** is Yahoo's history of the original Google share (later GOOGL). Class C began regular trading on 2014-04-03. The 2014-03-27 "split" of 2.002 is the Class C stock dividend, and 2015-04-27 (1.00275) is the Class C adjustment payment. Volume on 2014-03-27 to 2014-04-02 is thin when-issued trading. All of this is flagged in the report.
 - **GOOG's 20-for-1 split (2022-07-18)** is verified by tests: the adjusted series moves -2.5% that day, while an unadjusted series would show -95%.
 - **^IRX** follows the bond-market calendar, so gaps on NYSE sessions are reported as INFO. It went briefly negative in March 2020, which is real history.
+
+## Phase 2: indicators and strategies
+
+```bash
+python main.py signals   # signal statistics on the GOOG DEVELOPMENT split only (no performance numbers)
+```
+
+- **Indicators** (`src/indicators/indicators.py`): pure, vectorized, causal functions. They cover SMA, EMA, Wilder RSI, MACD, Bollinger Bands, z-score, true range and ATR (Wilder), Donchian channels, the rolling daily VWAP approximation, volume ratio (compared with the *prior* n sessions), the 12-1 lookback return and realised volatility. Each is unit-tested against hand-calculated values, with the working shown in `tests/test_indicators.py`.
+- **Strategies** (`src/strategies/`): ten strategies on one `BaseStrategy` interface. Each docstring states its entry, exit and risk rules, and every parameter is read from `config/settings.yaml` (a test checks that config keys and required parameters match exactly). `registry.py` lists 11 entries: the ten strategies plus the 20/50 crossover variant.
+- **Signal schema:** `date, strategy, signal (-1/0/+1), strength [0,1], reason, target_position`.
+  - `+1` = the rules say be long; `0` = no view; `-1` = the strategy's mirror-image bearish rule is active.
+  - With shorting disabled, `-1` maps to `target_position = 0` (flat).
+  - A signal at the close of day t is executed at the open of day t+1.
+- **VWAP** is a rolling daily *approximation* (a 20-session volume-weighted typical price). True VWAP needs intraday data. It is flagged `exclude_from_headline: true` and excluded from the decision-policy vote.
+- **No-look-ahead test** (`tests/lookahead.py`): runs on every registered strategy, on synthetic data and on the real GOOG development split. At 30 random cut points it checks that every output up to day t is identical after:
+  - removing all rows after t;
+  - shuffling the rows after t;
+  - replacing the rows after t with garbage values.
+
+  Two deliberately broken strategies are kept in the suite to prove the checker catches look-ahead.
 
 ## Limitations (so far)
 

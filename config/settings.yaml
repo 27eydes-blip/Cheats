@@ -160,3 +160,78 @@ ai:
 paper:
   autonomy_mode: "research_only"    # research_only | human_approval | auto_paper
   kill_switch: false
+
+# -----------------------------------------------------------------------------
+# Indicators (Phase 2)
+# -----------------------------------------------------------------------------
+indicators:
+  std_ddof: 0                       # population std (Bollinger's original definition); used by Bollinger, z-score
+  annualization: 252                # sessions per year for annualised volatility
+
+# -----------------------------------------------------------------------------
+# Strategies (Phase 2)
+# Signal semantics (all strategies):
+#   +1 = the strategy's rules say "be long"
+#    0 = no view / flat
+#   -1 = the strategy's mirror-image bearish rule is active ("be short").
+#        With backtest.allow_short = false, -1 maps to target_position 0 (flat).
+#        In the decision policy, -1 counts as an EXIT vote.
+# Signals use only data up to and including the close of day t; any resulting
+# trade fills at the OPEN of day t+1 (enforced by the backtester, Phase 4).
+# 'strength' is in [0, 1]; strength_scale values map a raw distance to 1.0.
+# -----------------------------------------------------------------------------
+strategies:
+  ma_crossover:                     # 1. Moving-average crossover (primary)
+    fast: 50
+    slow: 200
+    strength_scale: 0.05            # |fast/slow - 1| of 5% -> strength 1.0
+  ma_crossover_fast:                # 1b. Faster variant: registered separately, counted as its own test
+    variant_of: "ma_crossover"
+    fast: 20
+    slow: 50
+    strength_scale: 0.05
+  rsi:                              # 2. RSI (Wilder)
+    period: 14
+    oversold: 30                    # long entry: RSI < 30
+    exit_level: 50                  # long exit: RSI > 50 (short exit: RSI < 50)
+    overbought: 70                  # mirror short entry: RSI > 70
+  macd:                             # 3. MACD signal-line crossover
+    fast: 12
+    slow: 26
+    signal: 9
+    strength_scale: 0.01            # |histogram| / close of 1% -> strength 1.0
+  bollinger:                        # 4. Bollinger Bands mean reversion
+    period: 20
+    num_std: 2.0                    # long entry: close < lower band; exit: close >= middle band
+  zscore_mean_reversion:            # 5. Z-score of close vs 20-day mean
+    period: 20
+    entry_z: 1.5                    # long entry: z < -1.5
+    exit_z: 0.0                     # long exit: z >= -0.0 (back to the mean)
+  momentum:                         # 6. 12-month momentum skipping the most recent month
+    lookback: 252
+    skip: 21
+    threshold: 0.0                  # long if return(t-252 -> t-21) > 0
+    strength_scale: 0.30
+  breakout:                         # 7. Donchian breakout
+    entry_period: 20                # long entry: close > highest high of the PRIOR 20 sessions
+    exit_period: 10                 # long exit: close < lowest low of the PRIOR 10 sessions
+  volume:                           # 8. Volume spike with price confirmation
+    lookback: 20                    # volume ratio = volume_t / mean(volume of prior 20 sessions)
+    spike_ratio: 2.0
+    min_return: 0.0                 # confirmation: close-to-close return > 0 ...
+    require_close_above_open: true  # ... and close > open (mirror for bearish spikes)
+    hold_days: 10                   # signal lasts the spike day + 9 more sessions
+    strength_ratio_cap: 4.0         # volume ratio of 4x -> strength 1.0
+  trend_following:                  # 9. Trend following with ATR trailing stop + volatility filter
+    sma_period: 100
+    atr_period: 14
+    atr_multiple: 3.0               # trailing stop = highest (close - 3*ATR) since entry
+    vol_window: 21
+    max_annual_vol: 0.45            # no NEW entries when 21d realised vol > 45% annualised
+    strength_scale: 0.10            # close 10% above SMA -> strength 1.0
+  vwap:                             # 10. Rolling DAILY VWAP approximation
+    period: 20
+    band: 0.0                       # long if close > VWAP * (1 + band)
+    strength_scale: 0.05
+    exclude_from_headline: true
+    label: "Daily VWAP approximation (rolling 20-day volume-weighted typical price; NOT true intraday VWAP)"
