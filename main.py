@@ -194,6 +194,22 @@ def cmd_backtest(args: argparse.Namespace) -> int:
                           registry_path=PROJECT_ROOT / "metadata" / "run_registry.json")
     print(f"Report: {res['run']['out_dir'] / 'phase4_results.md'}")
     print(f"Dashboard: {res['dashboard']}")
+    from datetime import datetime, timezone
+
+    from src.data.splits import split_bounds
+    from src.logging_utils.audit_log import AuditLog
+    from src.logging_utils.backtest_audit import log_window
+    from src.multiticker.phase5 import phase4_dev_start
+
+    audit = AuditLog(PROJECT_ROOT / cfg["logging"]["audit_db"],
+                     run_id=f"phase4_signals_{datetime.now(timezone.utc):%Y%m%dT%H%M%S}")
+    b = split_bounds(None, cfg)
+    for key, period, start in (("dev", "development", phase4_dev_start(cfg)),
+                               ("val", "validation", b["validation"][0])):
+        inp = res["run"][key]["inputs"]
+        n = log_window(audit, ticker=cfg["data"]["primary_ticker"], signals=inp.signals, cond=inp.cond,
+                       start=start, end=b[period][1], period=period)
+        print(f"Audit log: {period} {n['signals']:,} signals, {n['decisions']:,} policy evaluations")
     return 0
 
 

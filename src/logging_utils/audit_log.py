@@ -243,6 +243,29 @@ class AuditLog:
             "config_hash": config_hash, "config_json": _json(config), "operations_hash": operations_hash,
             "operations_json": None if operations is None else _json(operations), "code_version": code_version})
 
+    def log_signals_bulk(self, rows: list[dict[str, Any]]) -> int:
+        """Insert many signal rows in one transaction (keys as in :meth:`log_signal`)."""
+        f = lambda v: None if v is None or (isinstance(v, float) and v != v) else float(v)  # noqa: E731
+        now = _now()
+        self._conn.executemany(
+            "INSERT INTO signals (logged_at_utc, run_id, session_date, ticker, strategy, signal, strength, reason) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [(now, self.run_id, str(pd.Timestamp(r["session_date"]).date()), r["ticker"], r["strategy"],
+              f(r["signal"]), f(r["strength"]), r.get("reason")) for r in rows])
+        self._conn.commit()
+        return len(rows)
+
+    def log_decisions_bulk(self, rows: list[dict[str, Any]]) -> int:
+        """Insert many decision rows in one transaction (keys as in :meth:`log_decision`)."""
+        now = _now()
+        self._conn.executemany(
+            "INSERT INTO decisions (logged_at_utc, run_id, session_date, ticker, system, action, outcome, reason, "
+            "decision_values) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(now, self.run_id, str(pd.Timestamp(r["session_date"]).date()), r["ticker"], r["system"], r["action"],
+              r["outcome"], r.get("reason"), _json(r.get("values", {}))) for r in rows])
+        self._conn.commit()
+        return len(rows)
+
     def table(self, name: str) -> pd.DataFrame:
         """All rows of one audit table (read-only)."""
         if name not in TABLES:
