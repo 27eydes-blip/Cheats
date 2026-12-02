@@ -9,6 +9,7 @@ Usage:
     python main.py backtest    # Phase 4: development + validation backtests (locked set NOT touched)
     python main.py multiticker # Phase 5: same frozen system on 23 tickers, development + validation only
     python main.py dashboard   # rebuild the dashboard from saved results (no backtests re-run)
+    python main.py ai-review   # Phase 6: Claude's plain-English review of SAVED results (needs ai.enabled + key)
 
 Research and simulation tool only. No live trading. No broker connection.
 """
@@ -219,6 +220,35 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ai_review(args: argparse.Namespace) -> int:
+    """Phase 6: AI review of the saved Phase 4 + 5 results (falls back gracefully when off)."""
+    import json
+
+    from src.ai.analyst import Analyst
+    from src.ai.context import backtest_facts
+    from src.config import PROJECT_ROOT
+    from src.logging_utils.audit_log import AuditLog
+    from src.operations import load_operations
+
+    cfg = load_operations(load_config(args.config))
+    rep = PROJECT_ROOT / "reports"
+    p4, p5 = rep / "phase4" / "dashboard_data.json", rep / "phase5" / "phase5_results.json"
+    facts = backtest_facts(json.loads(p4.read_text()) if p4.exists() else None,
+                           json.loads(p5.read_text()) if p5.exists() else None)
+    audit = AuditLog(PROJECT_ROOT / cfg["logging"]["audit_db"], run_id="ai_review")
+    res = Analyst(cfg, audit=audit).backtest_review(facts)
+    out = rep / "phase6"
+    out.mkdir(parents=True, exist_ok=True)
+    payload = {"status": res.status, "detail": res.detail, "model_requested": cfg["ai"]["model"],
+               "model_served": res.model_served, "audit_call_id": res.call_id, "facts": facts,
+               "review": res.data.model_dump() if res.ok else None}
+    (out / "ai_backtest_review.json").write_text(json.dumps(payload, indent=1, default=str) + "\n")
+    print(f"AI review: {res.status} ({res.detail}); model served: {res.model_served}")
+    print(res.data.plain_english_review if res.ok else res.display())
+    print(f"Deterministic verdict - systems that beat buy-and-hold: {facts['beat_buy_and_hold'] or 'none'}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """CLI definition."""
     p = argparse.ArgumentParser(description="ONYX MERIDIAN - research & paper-trading system")
@@ -244,6 +274,7 @@ def build_parser() -> argparse.ArgumentParser:
     mp_.add_argument("--procs", type=int, default=4)
     mp_.set_defaults(func=cmd_multiticker)
     sub.add_parser("dashboard", help="rebuild the dashboard from saved results").set_defaults(func=cmd_dashboard)
+    sub.add_parser("ai-review", help="Phase 6: AI review of saved results").set_defaults(func=cmd_ai_review)
     return p
 
 

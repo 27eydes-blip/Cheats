@@ -6,8 +6,18 @@ Phase 3 tables:
 * ``risk_events`` - every state change of the risk engine (stop-loss triggered,
   daily-loss halt, drawdown breaker tripped / reset, kill switch, engine start).
 
-Phase 8 extends this module with signals, decisions, orders, AI calls and
-config snapshots. Rows are only ever inserted, never updated or deleted.
+Phase 6-7 extensions:
+* ``ai_calls``        - every AI request: purpose, full prompt, raw response, model requested
+  and model actually served, request id, token usage, outcome (ok / schema_invalid /
+  semantic_invalid / refusal / error / disabled / unavailable) and why.
+* ``signals``         - every strategy signal the paper runner computed for a session.
+* ``decisions``       - every decision-policy outcome and what the runner did with it.
+* ``order_events``    - every change of a simulated order (proposed, awaiting approval,
+  approved, rejected, blocked, risk-rejected, queued, filled, expired, cancelled).
+* ``control_events``  - kill switch on/off, approvals and rejections by a person, mode in force.
+* ``config_snapshots``- config + operations values and their hashes, code version (git commit).
+
+Rows are only ever inserted, never updated or deleted (a test enforces this API surface).
 """
 
 from __future__ import annotations
@@ -46,7 +56,83 @@ CREATE TABLE IF NOT EXISTS risk_events (
     event_values    TEXT NOT NULL,
     message         TEXT
 );
+CREATE TABLE IF NOT EXISTS ai_calls (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    logged_at_utc   TEXT NOT NULL,
+    run_id          TEXT,
+    purpose         TEXT NOT NULL,
+    model_requested TEXT,
+    model_served    TEXT,
+    request_id      TEXT,
+    status          TEXT NOT NULL,
+    detail          TEXT,
+    prompt          TEXT,
+    response_text   TEXT,
+    parsed          TEXT,
+    usage           TEXT,
+    stop_reason     TEXT
+);
+CREATE TABLE IF NOT EXISTS signals (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    logged_at_utc   TEXT NOT NULL,
+    run_id          TEXT,
+    session_date    TEXT NOT NULL,
+    ticker          TEXT NOT NULL,
+    strategy        TEXT NOT NULL,
+    signal          REAL,
+    strength        REAL,
+    reason          TEXT
+);
+CREATE TABLE IF NOT EXISTS decisions (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    logged_at_utc   TEXT NOT NULL,
+    run_id          TEXT,
+    session_date    TEXT NOT NULL,
+    ticker          TEXT NOT NULL,
+    system          TEXT NOT NULL,
+    action          TEXT NOT NULL,
+    outcome         TEXT NOT NULL,
+    reason          TEXT,
+    decision_values TEXT
+);
+CREATE TABLE IF NOT EXISTS order_events (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    logged_at_utc   TEXT NOT NULL,
+    run_id          TEXT,
+    order_id        INTEGER,
+    session_date    TEXT,
+    ticker          TEXT,
+    side            TEXT,
+    quantity        REAL,
+    status          TEXT NOT NULL,
+    actor           TEXT NOT NULL,
+    event_values    TEXT,
+    message         TEXT
+);
+CREATE TABLE IF NOT EXISTS control_events (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    logged_at_utc   TEXT NOT NULL,
+    run_id          TEXT,
+    event           TEXT NOT NULL,
+    actor           TEXT NOT NULL,
+    event_values    TEXT,
+    message         TEXT
+);
+CREATE TABLE IF NOT EXISTS config_snapshots (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    logged_at_utc   TEXT NOT NULL,
+    run_id          TEXT,
+    config_hash     TEXT NOT NULL,
+    operations_hash TEXT,
+    code_version    TEXT,
+    config_json     TEXT NOT NULL,
+    operations_json TEXT
+);
 """
+
+
+TABLES = ("rejections", "risk_events", "ai_calls", "signals", "decisions", "order_events", "control_events",
+          "config_snapshots")
 
 
 def _now() -> str:
@@ -97,6 +183,71 @@ class AuditLog:
             "message) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (_now(), self.run_id, d, ticker, event, _json(values), message))
         self._conn.commit()
+
+    # ------------------------------------------------------- Phase 6-7 rows
+    def _insert(self, table: str, row: dict[str, Any]) -> int:
+        row = {"logged_at_utc": _now(), "run_id": self.run_id, **row}
+        cols = ", ".join(row)
+        cur = self._conn.execute(f"INSERT INTO {table} ({cols}) VALUES ({', '.join('?' * len(row))})",
+                                 tuple(row.values()))
+        self._conn.commit()
+        return int(cur.lastrowid)
+
+    def log_ai_call(self, *, purpose: str, status: str, detail: str | None, prompt: Any,
+                    response_text: str | None, parsed: Any, model_requested: str | None,
+                    model_served: str | None, request_id: str | None, usage: Any,
+                    stop_reason: str | None) -> int:
+        """Insert one AI-call row (prompt and raw response kept verbatim)."""
+        return self._insert("ai_calls", {
+            "purpose": purpose, "status": status, "detail": detail,
+            "prompt": prompt if isinstance(prompt, str) else json.dumps(prompt, default=str, sort_keys=True),
+            "response_text": response_text, "parsed": None if parsed is None else _json(parsed),
+            "model_requested": model_requested, "model_served": model_served, "request_id": request_id,
+            "usage": None if usage is None else json.dumps(usage, default=str, sort_keys=True),
+            "stop_reason": stop_reason})
+
+    def log_signal(self, *, session_date: Any, ticker: str, strategy: str, signal: Any, strength: Any,
+                   reason: str | None) -> int:
+        """Insert one strategy-signal row."""
+        f = lambda v: None if v is None or (isinstance(v, float) and v != v) else float(v)  # noqa: E731
+        return self._insert("signals", {"session_date": str(pd.Timestamp(session_date).date()), "ticker": ticker,
+                                        "strategy": strategy, "signal": f(signal), "strength": f(strength),
+                                        "reason": reason})
+
+    def log_decision(self, *, session_date: Any, ticker: str, system: str, action: str, outcome: str,
+                     reason: str | None, values: dict[str, Any]) -> int:
+        """Insert one decision row (policy action + what the runner did with it)."""
+        return self._insert("decisions", {"session_date": str(pd.Timestamp(session_date).date()), "ticker": ticker,
+                                          "system": system, "action": action, "outcome": outcome,
+                                          "reason": reason, "decision_values": _json(values)})
+
+    def log_order_event(self, *, order_id: int | None, session_date: Any, ticker: str | None, side: str | None,
+                        quantity: float | None, status: str, actor: str, values: dict[str, Any],
+                        message: str) -> int:
+        """Insert one order-event row."""
+        d = None if session_date is None else str(pd.Timestamp(session_date).date())
+        return self._insert("order_events", {"order_id": order_id, "session_date": d, "ticker": ticker, "side": side,
+                                             "quantity": None if quantity is None else float(quantity),
+                                             "status": status, "actor": actor, "event_values": _json(values),
+                                             "message": message})
+
+    def log_control(self, *, event: str, actor: str, values: dict[str, Any], message: str) -> int:
+        """Insert one control-event row (kill switch, approvals, mode)."""
+        return self._insert("control_events", {"event": event, "actor": actor, "event_values": _json(values),
+                                               "message": message})
+
+    def log_config_snapshot(self, *, config_hash: str, config: dict[str, Any], operations_hash: str | None,
+                            operations: dict[str, Any] | None, code_version: str | None) -> int:
+        """Insert one config snapshot."""
+        return self._insert("config_snapshots", {
+            "config_hash": config_hash, "config_json": _json(config), "operations_hash": operations_hash,
+            "operations_json": None if operations is None else _json(operations), "code_version": code_version})
+
+    def table(self, name: str) -> pd.DataFrame:
+        """All rows of one audit table (read-only)."""
+        if name not in TABLES:
+            raise ValueError(f"unknown audit table {name!r}")
+        return pd.read_sql_query(f"SELECT * FROM {name} ORDER BY id", self._conn)
 
     def rejections(self) -> pd.DataFrame:
         """All rejection rows."""

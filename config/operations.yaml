@@ -1,0 +1,32 @@
+# =============================================================================
+# ONYX MERIDIAN - operational settings (Phases 6-7)
+#
+# Kept OUTSIDE config/settings.yaml on purpose: settings.yaml is covered by the
+# freeze hash (freeze #2), so switching the AI on or changing the paper mode there
+# would break the freeze. Nothing in this file can change a signal, a policy
+# decision, a risk limit, a cost or a split; it only controls whether the AI layer
+# runs and what the paper runner is ALLOWED to do with the frozen system's output.
+#
+# Precedence: values here override settings.yaml's `ai` / `paper` sections, except
+# kill switches, which are OR-ed (any switch that is on wins; none can switch another off).
+# =============================================================================
+
+ai:
+  enabled: false                    # the whole system works with the AI layer off
+  model: null                       # null -> settings.yaml ai.model ("claude-sonnet-5-5")
+  effort: "medium"                  # low | medium | high | xhigh | max
+  max_tokens: 4000
+  timeout_seconds: 120
+  refusal_fallback: true            # server-side fallback model if the main model declines; the served model is logged
+  recent_sessions: 10               # sessions of indicator / signal history sent as context
+
+paper:
+  autonomy_mode: "research_only"    # research_only | human_approval | auto_paper
+  kill_switch: false                # config kill switch (the dashboard button is a second, runtime switch)
+  ticker: "GOOG"                    # paper account trades the primary ticker only
+  system: "combined"                # the only system that may propose paper orders (decision policy)
+  account_db: "logs/paper.sqlite"   # account, orders, approval queue, kill-switch flag (not committed)
+  validation_status: "metadata/validation_status.json"
+  # Systems that FAILED validation never place simulated orders unless listed here
+  # (explicit client opt-in). Empty = signals and AI summaries only, in every mode.
+  enable_failed_systems: []
