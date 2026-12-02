@@ -24,7 +24,10 @@ def cmd_data(args: argparse.Namespace) -> int:
     from src.data.pipeline import run_phase1
 
     cfg = load_config(args.config)
-    result = run_phase1(cfg)
+    if args.universe:
+        result = run_phase1(cfg, tickers=list(cfg["universe"]), report_name="data_quality_universe.md")
+    else:
+        result = run_phase1(cfg)
     print(result["text"])
     print(f"Report saved to {result['report_path']}")
     failed = [t for t, r in result["reports"].items() if not r.passed]
@@ -192,7 +195,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="ONYX MERIDIAN - research & paper-trading system")
     p.add_argument("--config", default=None, help="path to settings.yaml")
     sub = p.add_subparsers(dest="command", required=True)
-    sub.add_parser("data", help="Phase 1: download, clean, validate data").set_defaults(func=cmd_data)
+    dp = sub.add_parser("data", help="Phase 1: download, clean, validate data")
+    dp.add_argument("--universe", action="store_true", help="Phase 5: the 20-ticker universe instead")
+    dp.set_defaults(func=cmd_data)
     sub.add_parser("signals", help="Phase 2: signal counts on the development split only"
                    ).set_defaults(func=cmd_signals)
     sub.add_parser("policy", help="Phase 3: policy and data-rule counts, development split only"

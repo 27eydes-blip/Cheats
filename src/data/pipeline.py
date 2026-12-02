@@ -38,7 +38,8 @@ def load_processed(cfg: dict[str, Any], ticker: str) -> pd.DataFrame:
 
 def run_phase1(cfg: dict[str, Any], tickers: list[str] | None = None,
                fetch: FetchFn = loader.yfinance_fetch,
-               now: pd.Timestamp | None = None) -> dict[str, Any]:
+               now: pd.Timestamp | None = None,
+               report_name: str = "data_quality.md") -> dict[str, Any]:
     """Download, clean, validate and report every Phase 1 ticker.
 
     Returns:
@@ -79,7 +80,7 @@ def run_phase1(cfg: dict[str, Any], tickers: list[str] | None = None,
     loader.save_data_log(cfg, log)
     text = render_quality_report(cfg, reports, records, latest, now_utc)
     rpt_dir = resolve_path(cfg, "reports")
-    rpt_path = rpt_dir / "data_quality.md"
+    rpt_path = rpt_dir / report_name
     rpt_path.write_text(text, encoding="utf-8")
     return {"reports": reports, "records": records, "text": text, "report_path": rpt_path,
             "latest_completed": latest}

@@ -869,6 +869,2376 @@
           "INFO": 134
         }
       }
+    },
+    "AAPL": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "AAPL",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/AAPL_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "4ed16a886634dd906871cd8a8a830a8b7c65dc7ba597d2aa0931d4ca83fc925e",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 11585,
+          "first_date": "1980-12-12",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "60e820d64844d7f88eed9b037d334fe58d7e827f867a0f9b5b9a6adcf6a16d0d",
+            "columns": {
+              "Open": "946154799f0e4fa24141343eb795d10d3ab7ad9e456f4f6ba27b2ae38c863b86",
+              "High": "2b0930dfce46ff55c5b8cd91f2231c89044fb61e21753753a6b908001c42ccc5",
+              "Low": "7aef05223854508a523ff2948393687adf55a57cdfdd14d43c8daedb4629f296",
+              "Close": "6289d4647affa9a10b63de8465cdbc0d12b778867dd8474e24f7d3945ef891f1",
+              "Volume": "e11d5a0dc12f7d96cc03373e91fce14309779141adad6b0c57d48175c1eb5476",
+              "Dividends": "2828ef57a9a69f5817e62ce03de37cc5429deafa29d89b00e503e14cc83fc37d",
+              "Stock Splits": "0aaa1cd26bc302e2f9889625658fc4936706182227ac352bab78c3f7bdf5fb97"
+            },
+            "rows": 11585,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:25.661881+00:00",
+        "input_raw_file": "data/raw/AAPL_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.7639222413369178,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:25.661896+00:00",
+        "processed_file": "data/processed/AAPL.parquet",
+        "processed_file_sha256": "598d65c0cef6aa0dfa722926fa3c92d6ac089e93122f0cc2b22d2ccee1aef3c8",
+        "rows": 11585,
+        "first_date": "1980-12-12",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 1,
+          "FLAG": 8,
+          "INFO": 9
+        }
+      }
+    },
+    "MSFT": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "MSFT",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/MSFT_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "a0d771d1609dc63d1f6e95920ec1afff2920247ecd339fbd1e8fe44ac91224f3",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 10259,
+          "first_date": "1986-03-13",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "cc289407e2d60fe2ffe2db21138ff81420a1f63785430d9cbacc55f521e87ed9",
+            "columns": {
+              "Open": "0254a59b687c1c533b67786faaadd701a25139c9b671c0dcdc363d9f4e133171",
+              "High": "6279f788c997f2a5619abbf5ded1aed12d85b5f8d9512b7b6a7835244f17676d",
+              "Low": "345ed33b42f8df2f2b8d199f9a23072a94a4c66a86dd180e989b4c55878ae798",
+              "Close": "2a3149ff990e6016227a0f75c537df5e11d9afd86cb49d5784af167706049cb1",
+              "Volume": "837e1c7962f5b01db7f9a5346e75660a0f31d93d1b3e3528577b59c315c74496",
+              "Dividends": "9b33d3d9f584d7be573d59062f4253faeabb2a4477f88a06597ab60019f5e9d0",
+              "Stock Splits": "de1e376588480b2586a2de9b81bceec15d720b94e471202674ec331e0e474d82"
+            },
+            "rows": 10259,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:26.987671+00:00",
+        "input_raw_file": "data/raw/MSFT_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.6058346606523519,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:26.987684+00:00",
+        "processed_file": "data/processed/MSFT.parquet",
+        "processed_file_sha256": "ae30ea52c64dda09130a5f056c539dce3cf232018ee802346e721ea59846e1e3",
+        "rows": 10259,
+        "first_date": "1986-03-13",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 1,
+          "INFO": 13
+        }
+      }
+    },
+    "AMZN": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "AMZN",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/AMZN_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "108279bc20d2e99db24630528624b797ef53329503eb076204490e5217c41f1e",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 7433,
+          "first_date": "1997-05-15",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "483297385a4288815a257f5024ec8d0200f46711d38df85776f9e259652c7faa",
+            "columns": {
+              "Open": "6b817bd3e389713501ac9276f49e56dc584a7321653d605af5a27ce6946ed8e8",
+              "High": "e2d418ac5371bc2799c5a7b8190a27c137a5f636536354f77039a50535e37986",
+              "Low": "5660d05d499e8c784a23b09a202f526e939b4657af7d4534ff2722039b496e13",
+              "Close": "96b8d7bc84f27e2842a2f6677d065db8fc7e881437504d644e771d55ea2f3b1a",
+              "Volume": "06c408985e6b777f13723e58cc67ff73ce4ac486c4af8a81655d7af26c80693e",
+              "Dividends": "61a010570592b69f5a12a1b16fa5300b89192720faed8e66ca9ade8f3176dcf4",
+              "Stock Splits": "e9ca9f49c537090ea0e9d4d4364ed7afd84d784319b21a9931b839032709def6"
+            },
+            "rows": 7433,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:28.012454+00:00",
+        "input_raw_file": "data/raw/AMZN_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 1.0,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:28.012468+00:00",
+        "processed_file": "data/processed/AMZN.parquet",
+        "processed_file_sha256": "00a0cdc20699e8e4ae87af0bb517607d320746247246f9023164d4a5db0203b3",
+        "rows": 7433,
+        "first_date": "1997-05-15",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 19,
+          "INFO": 7
+        }
+      }
+    },
+    "NVDA": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "NVDA",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/NVDA_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "846086b09d5ffdf342508aeefedb6e02eedaf506db3f1f14963180979c08561e",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 7008,
+          "first_date": "1999-01-22",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "a0a995f837b7f03656f1c4cda27f546c3d3f8b6b31fe970a7dd5ad978d81c42b",
+            "columns": {
+              "Open": "b17956272374811dee387de7f7b92ba6a7ade19af85234fdd1adbeec649d110c",
+              "High": "5beb1305d161890e761fb98abae22a4f248181ee8004d526c46e674b2af2259e",
+              "Low": "9f176363d2169b9ba53155bf4b42cc39f2d1e29493e52e4be2d7aed6d4810ec4",
+              "Close": "37157685cf22b36bb1a036316786d5b5adefd6b5497de3dd2e0d422bb86afa2b",
+              "Volume": "386bac10ba31deb84146693158521b6e98b7e65509ae1d6658c22d5853e00526",
+              "Dividends": "b945be08dd8b7f4c570ecbcec48566ae8c8f880a413b85054d5705d02d667cef",
+              "Stock Splits": "22df36aa547e899275fe02469ef41d9fd9642a5cd5a14efb42ecfda025fd52b5"
+            },
+            "rows": 7008,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:29.020216+00:00",
+        "input_raw_file": "data/raw/NVDA_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.9146940358350237,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:29.020241+00:00",
+        "processed_file": "data/processed/NVDA.parquet",
+        "processed_file_sha256": "23bf479d91304d63a838947c3fe228843a3a7f962d76b8972b7fe1ec779e0ceb",
+        "rows": 7008,
+        "first_date": "1999-01-22",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 18,
+          "INFO": 10
+        }
+      }
+    },
+    "JPM": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "JPM",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/JPM_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "88e8121d93a789593711156e3fe6d91fe557ad55afdf0efafbeaf1b7c08b7972",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 11773,
+          "first_date": "1980-03-17",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "5ed64217bdc793b78536019789ef6cdf2b7cca6599a293832ba45eb1deb51c21",
+            "columns": {
+              "Open": "7b5ad6219bef51dd20246616b929f0cc8f59d9df62eeda2ed13ae8007731e11f",
+              "High": "354616334444bfde4d8d58af30082bd848dc970d02efca67665bf083487300b3",
+              "Low": "b20fe1b139f5a4706c841e66ada76f411112f3c81b5232d6a5c5b5562a8d0dcc",
+              "Close": "3d07a820b90743b47b791939d67355d497da0e32580b9a027e426c2ce83c1a54",
+              "Volume": "4d50643c0a0d88fbace527d29416a81ee335915a911b2311f034678ca14421ea",
+              "Dividends": "0fd7656d9bc12790b8cec053aace4b5997d8c889687601bda3008b938839d0cf",
+              "Stock Splits": "945682d4830d13431c710784e64936e452cb1380e9ed2d9d52d74dc50d46cc53"
+            },
+            "rows": 11773,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:30.477536+00:00",
+        "input_raw_file": "data/raw/JPM_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.20313270994440813,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:30.477548+00:00",
+        "processed_file": "data/processed/JPM.parquet",
+        "processed_file_sha256": "b09b2fdc7e0e1f167e9da9631aec1da3d89ee6ba9c15b603e526c6fd8be8397d",
+        "rows": 11773,
+        "first_date": "1980-03-17",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 6,
+          "INFO": 8
+        }
+      }
+    },
+    "JNJ": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "JNJ",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/JNJ_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "28c8855af6a6b4bbed475582554620213da09d0ea4841410060837171a9998de",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 16338,
+          "first_date": "1962-01-02",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "11fe44d567b124cf83336fd8fe79e02dfbd429a91d266726f1d28a5b3c0d2ccd",
+            "columns": {
+              "Open": "d5082d1b79574c07956d5999640bc75a454a43930ce37a70168fa0c3e2021ff2",
+              "High": "bef28db2c3f28230bc2b8a875c6ec138d4386172f0c0717e5060223f4260ad42",
+              "Low": "ec07b941bd702001100b142aed1ff30a561e25491f77454229f8366498efaa71",
+              "Close": "e462e9d7a65f9832f01910738d390cc2c30f014f2f2e7d8cd1ee52554157c127",
+              "Volume": "197cd93540587251ac7a9ebeebbcfc2913bae993ff651039faba0cff95511c94",
+              "Dividends": "20691cff547094e42ace8a83d25283441f98b82a34f67f886e37e0b019cc78b6",
+              "Stock Splits": "ee7a33248cc669b5a1a90bbe09bc42ecdfe99acac54dfcb62d3eac78a241c824"
+            },
+            "rows": 16338,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:32.345355+00:00",
+        "input_raw_file": "data/raw/JNJ_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.2659395021948836,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:32.345370+00:00",
+        "processed_file": "data/processed/JNJ.parquet",
+        "processed_file_sha256": "804e0be5c88d47b205d43d7b45857d312cedf034c25da036c84c0d3c6d320fa8",
+        "rows": 16338,
+        "first_date": "1962-01-02",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 11,
+          "FLAG": 0,
+          "INFO": 11
+        }
+      }
+    },
+    "XOM": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "XOM",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/XOM_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "789cced9c0a284d529cce4289c464751384791855c5c2ad09cbf526701ecfb5f",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 16338,
+          "first_date": "1962-01-02",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "731a84edb7d5fa1a749e081181f97f3edb4abd1c35122d9507adf618a428e35e",
+            "columns": {
+              "Open": "247a039e97ef4ce29c50cf60154d4f748d9f900f5df4490c8c6012cc82076e73",
+              "High": "89a747e0947f812048b5b054295985d6556e31c37b5c1ce5658126bc50395e7b",
+              "Low": "e47d33db9e313f93c177b7afa8d7178fe967cce57dbe6f85af7dddd85786c128",
+              "Close": "7ab43e4387e8dfc2683c620256042cc29499be2039550daf6efb5cf412aa1dd0",
+              "Volume": "0f553effcfca251ddc79faf2c84de116ec6e9739e95e86768bbf4cf4a9e923ae",
+              "Dividends": "7463f122fbf73ffdeffac769bbb3075d655483fa970f04b32e0b398766244a85",
+              "Stock Splits": "41f9944e933d238b1d6e7f7658ea98a794319a07b6d46ada54e1081b2d5f3672"
+            },
+            "rows": 16338,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:33.930111+00:00",
+        "input_raw_file": "data/raw/XOM_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.05515329490695352,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:33.930123+00:00",
+        "processed_file": "data/processed/XOM.parquet",
+        "processed_file_sha256": "88336822deb2ceaa072678268cbab5de1c88dc55b979943201d6e11077c7a4c3",
+        "rows": 16338,
+        "first_date": "1962-01-02",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 1,
+          "INFO": 9
+        }
+      }
+    },
+    "PG": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "PG",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/PG_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "3047a1f7467ee190b79555198dfdfcc91c8da36f08e3fc81ae1e1a56594ef79b",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 16338,
+          "first_date": "1962-01-02",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "d60b99390a6867da25d86fbe4c8886cb554d66e7fe490e177cbffc068d71907e",
+            "columns": {
+              "Open": "81f48fce6ebedca32e4531fbf35735d6ca206b3eef18ebd9a5e0162f6d8580ad",
+              "High": "24390cc8733984b31b248945a8cab80277bfe73324aa0c0afad71122b3565782",
+              "Low": "acf6be3dfb05afda5620abccba1a034e5c528905c8a1f20326e42d2cc712bc65",
+              "Close": "cf733af7b1029de9635c466159527a56adf67122143bbdc269a413cd92bab6d8",
+              "Volume": "7f0d3489464d36b09edaf333922652e245c8b6a771dc430329ba40d336cb9c07",
+              "Dividends": "b39fd5be1a54cfce8b88a87985cc5dd142ad033d2ae415eec6dd1585359dfe15",
+              "Stock Splits": "c3086471e910fa9a4e6521cb73c95819e52734376f26c6ee79e3b401341c82d5"
+            },
+            "rows": 16338,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:35.538822+00:00",
+        "input_raw_file": "data/raw/PG_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.16860536785712252,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:35.538835+00:00",
+        "processed_file": "data/processed/PG.parquet",
+        "processed_file_sha256": "2beddcabf7d6c20f42dc3e6d380b833b3734361143547c52ebbe5a691461a806",
+        "rows": 16338,
+        "first_date": "1962-01-02",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 3,
+          "INFO": 10
+        }
+      }
+    },
+    "KO": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "KO",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/KO_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "162294c3ae46f52b521c16ff91b31c9374b4ddaaac707c829c961a300762b4ca",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 16338,
+          "first_date": "1962-01-02",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "adfa555fab4b164a83d4753b751ad989fda8237b89b50a6043354ca188e5ee86",
+            "columns": {
+              "Open": "bacebd7b984ae86d4242f65f60a4ddedc4becc6ea15158ec4b3740deafd443bb",
+              "High": "53f4724e76b8f164aa4d7b77c11f9654c4a3c282e7359b64fe131a5ee255570b",
+              "Low": "8f10cc4a1a349b6df561ca6003fda154203fdec0c17eba528fd331aa508849b6",
+              "Close": "f299522259239524216706110ae7163209a0fc00b281b8c3a4008d27492ce80a",
+              "Volume": "e1718f528b5d30f98dd448fc9756e9db08f6dea306c3fba3bae20c20ebb20e0c",
+              "Dividends": "85deefb4dc3ac47a459f28d5e2e4911246c7172da26ab1efbdc27d62bafb35d6",
+              "Stock Splits": "d6c23910b3743f0aabdefdef8e4bc786075cf5eff92994f9f9a80d5d224f5bd8"
+            },
+            "rows": 16338,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:37.158365+00:00",
+        "input_raw_file": "data/raw/KO_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.16708960531872302,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:37.158378+00:00",
+        "processed_file": "data/processed/KO.parquet",
+        "processed_file_sha256": "492d7174820ebe93eccf46964fb864a873173e3cf205cd33b0fb809aa9fd0eb4",
+        "rows": 16338,
+        "first_date": "1962-01-02",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 1,
+          "INFO": 12
+        }
+      }
+    },
+    "WMT": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "WMT",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/WMT_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "f262b6aa716a10649a318e208fb8d837c52b29103f64c88ee177958fbfcf8930",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 13679,
+          "first_date": "1972-08-25",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "80760ee943b73d349ebabf495ea870917cbbecb363fb410d3e481ccb8dae7bb7",
+            "columns": {
+              "Open": "ebcfe6f6e45b98a05e161f69be08fe11f7762c9d2bf9f9c45eaf402f9481ce0a",
+              "High": "08460aee641d5698e301aeaa534f11ad2669a1fc95e998e87366bbbd3b185d25",
+              "Low": "78e21e0b719ee37fbe25419cc185c39f1742135c33ae708eb7c2dc7a59dff497",
+              "Close": "a4e7962f49e4a34354bf625dffac22a48647a7a613401dd1a8a636c3583c96b4",
+              "Volume": "83f98730594942905b69a91d08e4d2b46a26ec3787682bf3c7e911382d763226",
+              "Dividends": "91b0c7e584c05b9c33b724fa1c1fe5cb6fcf08383d07732f6edcbc64309cf809",
+              "Stock Splits": "8291ee81d4e4b53941630518f72f04273091df3d76e9cc947eed56a3a31fb5a3"
+            },
+            "rows": 13679,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:38.743066+00:00",
+        "input_raw_file": "data/raw/WMT_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.5332046034991629,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:38.743081+00:00",
+        "processed_file": "data/processed/WMT.parquet",
+        "processed_file_sha256": "a5bb715300ae10d7b30cf5f787fa25bfaaab57061f6fb94892704226f27568f9",
+        "rows": 13679,
+        "first_date": "1972-08-25",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 53,
+          "FLAG": 0,
+          "INFO": 14
+        }
+      }
+    },
+    "UNH": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "UNH",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/UNH_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "32f90f6be4636e4af5692da01817f0a461d27c428011a0fd8b9509d67d507ab2",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 10612,
+          "first_date": "1984-10-17",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "76d8c14137cfa8772711bfc094be4025974f86b7a6dadb5bb9ea63513e9f3655",
+            "columns": {
+              "Open": "e7bf51ab273e2dc7e15499938a481173bff0cfa84160df1239b45a48c28a0b68",
+              "High": "7e75dab7f76c38715dec7f520fb1266f604eb8f2ecf01e30f9bb9623a109c155",
+              "Low": "1d8e390a29bd102b79748edfff1a1aa743805528e4d9833a21e8b3370e47d380",
+              "Close": "06b57cf90b6e37aea417696edc49afd5a6b1f6feb02b451853f1094387074a1e",
+              "Volume": "363160bd7f36c2482d490cb9cc5e8a994580da39659045ccaaafad3b94f284d3",
+              "Dividends": "51ceaffa41a56926a334b7a9a1b22892ed6c0209675fa0423e58a7d3b8947417",
+              "Stock Splits": "9b5369b594aa11cccb1b3d66bf72a467699dfd3977e509d55bb2d4637c86f067"
+            },
+            "rows": 10612,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:39.987929+00:00",
+        "input_raw_file": "data/raw/UNH_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.7575536455304142,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:39.987962+00:00",
+        "processed_file": "data/processed/UNH.parquet",
+        "processed_file_sha256": "dc679eedf597d6d1d5022f8452011b2f6843a41c2d3848bceba1f86e517a5ec0",
+        "rows": 10612,
+        "first_date": "1984-10-17",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 1,
+          "FLAG": 9,
+          "INFO": 9
+        }
+      }
+    },
+    "HD": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "HD",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/HD_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "d81c032b69fd295d0b51c18c270893307d43ed9e989c492214b2a1163f0dd56e",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 11390,
+          "first_date": "1981-09-22",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "a53457830bed57e9cb611d68868e488cf0de3e08c3c5df5167d0cd61bc8e772f",
+            "columns": {
+              "Open": "094738a88a8adae4fe8f5a60a6adb5c07324d0ded74494976821422a1eef5e88",
+              "High": "c4a332ef862839704b61925683390a1b3248bf7084b2c0d2d82caf63448f12c0",
+              "Low": "f4595e2b6944b2892ec34f8bf6407c5b6134b3d5b980bc54fc21311c62c57ab4",
+              "Close": "45c9f2713dc2f47cdacadbed6d6ac50fb40f21993e0a1bf9c9932c175e83b32f",
+              "Volume": "6081e6e6382153f4aaa14a2f2a014f414a73c3612f38bb598a04d15c57105353",
+              "Dividends": "666396a062a92ea2d0f4ab6120d50a53b85aa7f0cc5b86707e3592e8650726a6",
+              "Stock Splits": "a72bf7018585f7980efbef399c6fd4ce1ec1eef4c6897f00da2fa758952a781a"
+            },
+            "rows": 11390,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:41.430729+00:00",
+        "input_raw_file": "data/raw/HD_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.5463400147599934,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:41.430769+00:00",
+        "processed_file": "data/processed/HD.parquet",
+        "processed_file_sha256": "40e29bf029a1cb01e2513c51ef86657e8d135913038c30e2daf74727e7c40d77",
+        "rows": 11390,
+        "first_date": "1981-09-22",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 9,
+          "INFO": 17
+        }
+      }
+    },
+    "INTC": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "INTC",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/INTC_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "192f507cef06877c867a63190a71ff72c0cc1f1c78c854e751d0fb0c1650f048",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 11773,
+          "first_date": "1980-03-17",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "13afd275ebb096ce17838adbf14b9607cde94439e5fa340536aaf592596728d5",
+            "columns": {
+              "Open": "7ec981d4ba8e21dfe6770d465508ca6098d7b663157977a9ce701eb99678f036",
+              "High": "b61c32784f51bf745a131a4cb25a67b6798e5ccf84d09ac4d05c6db9a8939483",
+              "Low": "8b5f9611e9f4bb7af6b69c7fc0e67955087f3506b5dd73fdd3a0c0d989bb423a",
+              "Close": "fe64c32cffc793b0d4e914c26a0c4f60cbf0e319b574d54b4f941ff51011b141",
+              "Volume": "6f0205d8e0fc0af004892b0df270302286e075893c0a34463de0a893bd9ba7b7",
+              "Dividends": "28ac4e3b0375d58522bffea0254444e68e1dd0c0e59847c02c6bd879dab7025a",
+              "Stock Splits": "9eddd9a4508dffc97797b72c66109d37bd56817cc62fee97567ebb5a2ac329d1"
+            },
+            "rows": 11773,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:42.565801+00:00",
+        "input_raw_file": "data/raw/INTC_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.5575668491047654,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:42.565814+00:00",
+        "processed_file": "data/processed/INTC.parquet",
+        "processed_file_sha256": "b48e5ef388c40b00b290935136f07984dada51889ee5466ed0867cd3e2bd0576",
+        "rows": 11773,
+        "first_date": "1980-03-17",
+        "last_date": "2026-12-01",
+        "passed": false,
+        "counts": {
+          "ERROR": 1,
+          "WARNING": 1,
+          "FLAG": 8,
+          "INFO": 11
+        }
+      }
+    },
+    "CSCO": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "CSCO",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/CSCO_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "8df7ee8a07452d4f19db49b37fd84e42db886818cea2e12d2458a380f77816a8",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 9264,
+          "first_date": "1990-02-16",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "6eedfdbd1ebbb916171f8c12fa20d4b45169dcf0f5bad4d5c287b4f1311b2615",
+            "columns": {
+              "Open": "a2743dba038d89eff9f88ef14abfbb14ddd4dcb3d722bb2c334b34e3cd432320",
+              "High": "eda23ef012d9455f84ede8cb5ca8e020d7713841192712fadd6b7189f261aeee",
+              "Low": "78afd34549b752eaf82d5af1b8750d1cd057bcef9939dd234fb1fac3c073e56d",
+              "Close": "00ef13e80fc0a8a939b349dde7b34e2383fda02f9464afa43304bba468dbc081",
+              "Volume": "fed355a133ea471404914378dc8a28ca20a63ce4e2d70fc70eedb3f5da85de74",
+              "Dividends": "ccc71f94e14f6c417f902fabc99cd3d4ff5d10f1820e7fba740aee44b01dbd6f",
+              "Stock Splits": "c958a87374ea32a7be1dd93a39391e3820791868cf74fc19838b77d03b7d4fb0"
+            },
+            "rows": 9264,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:43.950877+00:00",
+        "input_raw_file": "data/raw/CSCO_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.6386896133217698,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:43.950891+00:00",
+        "processed_file": "data/processed/CSCO.parquet",
+        "processed_file_sha256": "89ccbd486ef297d725d3626b5f86f3b7f8c7694e40ebacd4ff27395ea8dd00cf",
+        "rows": 9264,
+        "first_date": "1990-02-16",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 3,
+          "INFO": 13
+        }
+      }
+    },
+    "PFE": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "PFE",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/PFE_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "9fffef1290f088ce214fbca2cad0b8edd11499079e4ba55cb79ca1d8f5e0373f",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 13739,
+          "first_date": "1972-06-01",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "e3fe21b5171196475119653c0a1165dd0d19fe9b677ba3c17e1e7b5129845161",
+            "columns": {
+              "Open": "241a0237b820abb48175147b13faf553e553c54d32e0f695f5312c3a1d3fac8c",
+              "High": "191697d988e2feaba56810946b2d568ce63db900d005d84a9a7fdf4750ebc02e",
+              "Low": "e8d63046cfb71abb37df4b35f13553fe5f78852faf36355897c94a6e4fd30f95",
+              "Close": "2ae5a5d2bf996f62d4cf1bf1db2809b268761702b353dde688da4dd30b13e1c0",
+              "Volume": "20df21cf3fba5ebd4cfb4eeb088507b3dd603ebcf91f014237ad47ae951a8c82",
+              "Dividends": "5dfa445f551b3b7d3a8b87d80fa9d486330fd5dbe0d6f41c5edd9e7db9896a6d",
+              "Stock Splits": "e403cfc715b8ac69de38d93353bead9f0e39ffbafcefce465d23957ae542855a"
+            },
+            "rows": 13739,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:45.705301+00:00",
+        "input_raw_file": "data/raw/PFE_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.17062757267942646,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:45.705315+00:00",
+        "processed_file": "data/processed/PFE.parquet",
+        "processed_file_sha256": "3cf5b54b733a9a2f83c273fec7ab2fe614bc5d91a853287081a55d62ce863f33",
+        "rows": 13739,
+        "first_date": "1972-06-01",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 1,
+          "FLAG": 0,
+          "INFO": 10
+        }
+      }
+    },
+    "IWM": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "IWM",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/IWM_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "c877dbbd24638f6263c4a3670f98d64c51b37bcc1d284fe8d7c0073b0bc10c32",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits",
+            "Capital Gains"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 6668,
+          "first_date": "2000-05-26",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "a5c90039a3156d21a5e161a65fa2585092694b6cc36fcd36c2ce49188a98fae5",
+            "columns": {
+              "Open": "dadfaec824b12db8c431ff7776ba9880ea18f97f30bd8466f2015c3ae2d3c172",
+              "High": "d6fd09e1e317b76a00551db26da9c1980a2d197cc4d666b3159fec50642b21d3",
+              "Low": "771940f41798a146c9c471955d4cda8642770afb895eb97bf2862e93ec04fe34",
+              "Close": "7ce96e37815a5fd02d972c397a6003189cb633e1ad97d38c49d14534c0b8a6c8",
+              "Volume": "f6f01a284622efffe3968fb61dda5e62768742e8214a59e1fad7e44dda58e8c3",
+              "Dividends": "2c1c428b8969b93193865b05cab5663a9200c2e2688cb66c6df9f5683634d6e4",
+              "Stock Splits": "f0c480df6aee689267e0ca480061b68c3860daafe98ce2dad4556390da7a8d77"
+            },
+            "rows": 6668,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:46.675601+00:00",
+        "input_raw_file": "data/raw/IWM_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits",
+              "Capital Gains": "capital_gains"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.7109939049789002,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:46.675632+00:00",
+        "processed_file": "data/processed/IWM.parquet",
+        "processed_file_sha256": "ecc590eeb766ac5d80c068b4482a553cd98afa121d47feaa2ece9e22d6e4546e",
+        "rows": 6668,
+        "first_date": "2000-05-26",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 7,
+          "INFO": 5
+        }
+      }
+    },
+    "DIA": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "DIA",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/DIA_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "bec9bf2045f91114c61f23d709e21d3b3ce646de9b4f606fc5fae40326b70de0",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits",
+            "Capital Gains"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 7262,
+          "first_date": "1998-01-20",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "c325ea1bca7528a33f85029d79849ab83a728f6d00d3c98121f5e8583c0f37c7",
+            "columns": {
+              "Open": "9627fa457bda472b8ef2d2fbd1af8aa5d488eb28e04a6d6156187fbc28a8ed6a",
+              "High": "514450a1a447f0ee5ee417cf355018b5dafc82c70665e567cc77208b1c49fbb7",
+              "Low": "db6b1697950d721f98e2be73a14f157935a18c0f9db0a458a91374f7fad545c8",
+              "Close": "8363f1ae14f15a6131e416cda24df933991fe20bcaaa2def6a31291448f18d27",
+              "Volume": "29e489ae10e44ac979315d56ac9e5adee967831056ae71e7c80ad7d3332817c5",
+              "Dividends": "170790fc495283b3dc7548b8f21d39b5eb6e0c1640f5ffbd35f4a62f7742d46c",
+              "Stock Splits": "76520baa986dbdf03ffb2ea1963a92f68161a1cc9510be06a9198664950dfc5b"
+            },
+            "rows": 7262,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:47.851738+00:00",
+        "input_raw_file": "data/raw/DIA_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits",
+              "Capital Gains": "capital_gains"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.5493484137974955,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:47.851750+00:00",
+        "processed_file": "data/processed/DIA.parquet",
+        "processed_file_sha256": "982640a008974f93d0edbde357b812cae5ca5299a106fbf167a244677239d7f5",
+        "rows": 7262,
+        "first_date": "1998-01-20",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 0,
+          "INFO": 4
+        }
+      }
+    },
+    "XLF": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "XLF",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/XLF_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "440baa5b184c69c61b3fe62d476894f491f74f667c78c69b4d6fa81958e4e63f",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits",
+            "Capital Gains"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 7028,
+          "first_date": "1998-12-22",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "e170171ee03fd93b037ef27c282a93aa37ec524f166f53a74cf9c3ffada69d7f",
+            "columns": {
+              "Open": "88b1e7980884d0652642631657d3fe3365ae770fb98f1f7919b3f1f878dfb140",
+              "High": "bebe0418e54c631d3fab928c62ef7a53a4c8d322fe8e30a3257453055d9454da",
+              "Low": "c54b30ccba8510b24c126c25bde57a7b2667d54cac9827564657f97610a121c5",
+              "Close": "0f2fa2512f03f0f0ce89b711f977b7116736f4b781910adc932dca09d7c6f8a5",
+              "Volume": "c367ba3cc7cbc3045201539a69ef71b56886cbc6c05690663a907eb1f9dbb06c",
+              "Dividends": "c2fcccb6f3bd4666231cf3b644c08b68a7e141724ac9a551c25d24968fe37dd5",
+              "Stock Splits": "e7b7a0e51e272539b04ccb568c9d69219af530b3035185231391432ee2b26ee2"
+            },
+            "rows": 7028,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:48.967197+00:00",
+        "input_raw_file": "data/raw/XLF_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits",
+              "Capital Gains": "capital_gains"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.5853489702293598,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:48.967211+00:00",
+        "processed_file": "data/processed/XLF.parquet",
+        "processed_file_sha256": "beaf78680771950286c379a047c81ec40e89834e2463be74bf864dfefabf7d8c",
+        "rows": 7028,
+        "first_date": "1998-12-22",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 0,
+          "INFO": 5
+        }
+      }
+    },
+    "XLE": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "XLE",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/XLE_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "832500aec5704a78411c4404eeef03705680a0929996265303f8123a31ce3fed",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits",
+            "Capital Gains"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 7028,
+          "first_date": "1998-12-22",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "27e3bec10cafb02d53c539c05f5817fab369750414eda4a23184079929e6fa1b",
+            "columns": {
+              "Open": "f9e02c670d333c981cb1f748555d41aa38a0af16543c056217f06cc842d54be9",
+              "High": "f7f7eabdfb007b23b7155facf57a95d088597e80172e6cf167fa485456e889c6",
+              "Low": "ae12e870f0c367c2f17f19c3c268d4ed6d894017ca80189619ed5069e75b328e",
+              "Close": "cc3b3192045f00ddbbf155e78762957fc911482554e962a39061b0587473194c",
+              "Volume": "15b47c1449a8098cee4f1fbad003c8635421eadf19311325fdb9973a78062866",
+              "Dividends": "bbd1ed13b7d5e637a562bf75f53f4193de8414647b621038c4bcc842ab678ea1",
+              "Stock Splits": "90114dceeebcc1997f249b552b01fa36385a9ab4d39dbddafcab25b6ef4aaeb7"
+            },
+            "rows": 7028,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:49.800865+00:00",
+        "input_raw_file": "data/raw/XLE_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits",
+              "Capital Gains": "capital_gains"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.48671803125218116,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:49.800879+00:00",
+        "processed_file": "data/processed/XLE.parquet",
+        "processed_file_sha256": "49cb0227f9f66b5dd16333c4d264b6dafdf48539e308de8dd76dd697b3771ff9",
+        "rows": 7028,
+        "first_date": "1998-12-22",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 1,
+          "INFO": 5
+        }
+      }
+    },
+    "TLT": {
+      "downloads": [
+        {
+          "downloaded_at_utc": "2026-12-02T07:36:22.922033+00:00",
+          "source": "yfinance",
+          "source_note": "yfinance (unofficial Yahoo Finance scraper). Not a licensed data feed; replace with a licensed feed before any real-money use.",
+          "source_version": "1.8.0",
+          "request": {
+            "ticker": "TLT",
+            "interval": "1d",
+            "auto_adjust": false,
+            "actions": true,
+            "start": "max",
+            "end": "latest"
+          },
+          "raw_file": "data/raw/TLT_20261202T073622922033Z.parquet",
+          "raw_file_sha256": "53cffa82169a4cbf3809f5fefa22e670c8dc867b50c9b68868e176d915906505",
+          "raw_columns": [
+            "Open",
+            "High",
+            "Low",
+            "Close",
+            "Adj Close",
+            "Volume",
+            "Dividends",
+            "Stock Splits",
+            "Capital Gains"
+          ],
+          "raw_index_timezone": "America/New_York",
+          "rows": 6125,
+          "first_date": "2002-07-30",
+          "last_date": "2026-12-01",
+          "content_hash": {
+            "overall": "a5f87cf82b4216278bd62bff38410f20ca518d02389cab9dc2c02dd11cb9380e",
+            "columns": {
+              "Open": "f0b85eb93131aa845aea7705f2f00a2e7c5c91a75e84649b8b59ee03e93454b5",
+              "High": "d2551d3fb8d58132acfc7682ea668f3cf8d6d8fed7967cf783f7ea9b4e8eee01",
+              "Low": "cfc39238e48da9dcc07ce39e769e8e595b449746635db45d64db6a6c6bb8bf6a",
+              "Close": "21a5a9c55b7f44ca35ecace242221475fe495c24090c1fc153d663ff0aa4a6dc",
+              "Volume": "a105f709d202d36eaf38675864603c787107dc834cadc47a7358a2d096193aee",
+              "Dividends": "f80a41e0d876daf69fe5f68cf8247c3d26c4abc12d81d930037abd57b0a9b85d",
+              "Stock Splits": "3aa0f70035fc8dd5d77b7265ee7b3b50bdd9c4deb810ed7ddd412f92cd8b4249"
+            },
+            "rows": 6125,
+            "through": "2026-12-01",
+            "decimals": 6
+          },
+          "comparison_with_previous": {
+            "status": "first_download"
+          }
+        }
+      ],
+      "transformations": {
+        "applied_at_utc": "2026-12-02T07:36:50.968882+00:00",
+        "input_raw_file": "data/raw/TLT_20261202T073622922033Z.parquet",
+        "steps": [
+          {
+            "step": "normalize_dates",
+            "detail": "index tz 'America/New_York' -> America/New_York session date, tz-naive"
+          },
+          {
+            "step": "rename_columns",
+            "mapping": {
+              "Open": "raw_open",
+              "High": "raw_high",
+              "Low": "raw_low",
+              "Close": "raw_close",
+              "Adj Close": "adj_close_yahoo",
+              "Volume": "volume",
+              "Dividends": "dividends",
+              "Stock Splits": "splits",
+              "Capital Gains": "capital_gains"
+            }
+          },
+          {
+            "step": "compute_adj_factor",
+            "formula": "factor_t = prod over ex-dates i > t of (1 - D_i / Close_{i-1})",
+            "min": 0.4325885342935218,
+            "max": 1.0
+          },
+          {
+            "step": "adjust_ohlc",
+            "detail": "open/high/low/close = raw (split-adjusted by Yahoo) * adj_factor -> split- and dividend-adjusted. Volume left as delivered (split-adjusted by Yahoo)."
+          },
+          {
+            "step": "select_columns",
+            "columns": [
+              "open",
+              "high",
+              "low",
+              "close",
+              "volume",
+              "raw_open",
+              "raw_high",
+              "raw_low",
+              "raw_close",
+              "adj_factor",
+              "adj_close_yahoo",
+              "dividends",
+              "splits"
+            ]
+          }
+        ]
+      },
+      "validation": {
+        "validated_at_utc": "2026-12-02T07:36:50.968896+00:00",
+        "processed_file": "data/processed/TLT.parquet",
+        "processed_file_sha256": "d2400318bc99c0f38736f22cbb1e4a110a325caf5c88e1342380f030380cf607",
+        "rows": 6125,
+        "first_date": "2002-07-30",
+        "last_date": "2026-12-01",
+        "passed": true,
+        "counts": {
+          "ERROR": 0,
+          "WARNING": 0,
+          "FLAG": 0,
+          "INFO": 4
+        }
+      }
     }
   }
 }
