@@ -8,6 +8,7 @@ Usage:
     python main.py freeze --reason "..."   # Phase 4: record config + code hashes
     python main.py backtest    # Phase 4: development + validation backtests (locked set NOT touched)
     python main.py multiticker # Phase 5: same frozen system on 23 tickers, development + validation only
+    python main.py dashboard   # rebuild the dashboard from saved results (no backtests re-run)
 
 Research and simulation tool only. No live trading. No broker connection.
 """
@@ -208,6 +209,15 @@ def cmd_multiticker(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_dashboard(args: argparse.Namespace) -> int:
+    """Rebuild the dashboard (and the Phase 4 interpretation note) from saved results."""
+    from src.config import PROJECT_ROOT
+    from src.reporting.rebuild import rebuild
+
+    print(f"Dashboard: {rebuild(PROJECT_ROOT / 'reports')}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """CLI definition."""
     p = argparse.ArgumentParser(description="ONYX MERIDIAN - research & paper-trading system")
@@ -232,6 +242,7 @@ def build_parser() -> argparse.ArgumentParser:
     mp_.add_argument("--seeds", type=int, default=200, help="random-entry seeds per ticker/system/period/breaker")
     mp_.add_argument("--procs", type=int, default=4)
     mp_.set_defaults(func=cmd_multiticker)
+    sub.add_parser("dashboard", help="rebuild the dashboard from saved results").set_defaults(func=cmd_dashboard)
     return p
 
 

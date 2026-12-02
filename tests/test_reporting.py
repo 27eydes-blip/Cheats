@@ -54,3 +54,13 @@ def test_capture_produces_dashboard_and_restores_hooks(fake_data, tmp_path):
     assert b["development"]["metrics"]["combined|on"]["total_return"] == pytest.approx(
         run["dev"]["metrics"]["combined|on"]["total_return"])
     assert len(list(tmp_path.glob("*.png"))) == 10
+
+
+def test_phase4_note_appended_once(tmp_path):
+    from src.reporting.rebuild import PHASE4_NOTE_HEADER, append_phase4_note
+    md = tmp_path / "r.md"
+    md.write_text("# T\n\n## Did anything beat buy-and-hold GOOG after costs?\n\nno\n")
+    assert append_phase4_note(md) and not append_phase4_note(md)
+    text = md.read_text()
+    assert text.count(PHASE4_NOTE_HEADER) == 1 and "Breaker OFF = signal quality" in text
+    assert text.index(PHASE4_NOTE_HEADER) < text.index("## Did anything beat")

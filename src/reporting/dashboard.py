@@ -153,6 +153,13 @@ footer{position:relative;z-index:1;border-top:1px solid var(--edge);margin-top:1
     <section class="card"><div class="cardhead"><div><h2>Random-entry baseline</h2><p id="randSub"></p></div><select id="randSel" aria-label="System"></select></div><div id="rand" class="plot"></div></section>
     <section class="card"><div class="cardhead"><div><h2>Robustness</h2><p id="robSub"></p></div></div><div id="rob" class="plot"></div></section>
   </div>
+  <section class="card mt" id="p5card" style="display:none">
+    <div class="cardhead"><div><h2>Multi-ticker robustness · Phase 5</h2><p id="p5sub"></p></div></div>
+    <div class="tablewrap"><table id="p5sum" style="min-width:760px"></table></div>
+    <div class="cardhead" style="margin-top:18px"><div><h2 style="font-size:11px">Excess return vs buy-and-hold, every ticker × system</h2><p id="p5heatSub"></p></div></div>
+    <div style="overflow-x:auto"><div id="p5heat" class="plot" style="min-width:760px"></div></div>
+    <p class="note" id="p5note"></p>
+  </section>
 </main>
 <footer><div class="fwrap"><div class="disc">__DISCLAIMER__</div><div class="meta" id="meta"></div></div></footer>
 <script>__PLOTLY__</script>
@@ -194,7 +201,7 @@ const mkey = name => name + "|" + (S.breaker==="off" ? "off" : "on");
 
 function scope(){
   const s = split(), other = S.split==="development" ? "validation" : "development";
-  document.getElementById("scope").innerHTML = `<b>GOOG · ${S.split==="development"?"In-sample (development)":"Validation"} · ${s.start} → ${s.end}</b> · $100K start · fills at the next open · costs ${D.meta.costs.commission_bps} bp commission + ${D.meta.costs.spread_bps_per_side} bp spread + ${D.meta.costs.slippage_bps} bp slippage per side · idle cash earns T-bills. Parameters were fixed before these results. <b>The locked out-of-sample test has not been run.</b>`;
+  document.getElementById("scope").innerHTML = `<b>GOOG · ${S.split==="development"?"In-sample (development)":"Validation"} · ${s.start} → ${s.end}</b> · $100K start · fills at the next open · costs ${D.meta.costs.commission_bps} bp commission + ${D.meta.costs.spread_bps_per_side} bp spread + ${D.meta.costs.slippage_bps} bp slippage per side · idle cash earns T-bills. Parameters were fixed before these results. <b>The locked out-of-sample test has not been run.</b><br><span style="color:var(--gold)">Breaker OFF = signal quality.</span> The 25% drawdown breaker stays tripped for the rest of a backtest (client decision, unchanged), so breaker-ON results mostly show when it tripped; judge the signals on breaker OFF.`;
 }
 
 function spark(values, color, area){
@@ -410,13 +417,45 @@ function robustness(){
   document.getElementById("robSub").textContent = `Horizontal axis: Sharpe ratio on development data. Each parameter moved one at a time to ×0.8, ×0.9, ×1.1 and ×1.2; policy numbers ±1 vote and ±0.1 strength. Reported, never adopted. ${rows.length} runs; ${D.robustness_skipped} invalid combinations skipped.`;
 }
 
+const P5SHORT = {ma_crossover:"MA50/200", ma_crossover_fast:"MA20/50*", rsi:"RSI", macd:"MACD", bollinger:"Boll",
+  zscore_mean_reversion:"Z-score", momentum:"Mom", breakout:"Brkout", volume:"Volume", trend_following:"Trend", vwap:"VWAP**", combined:"COMBINED"};
+function p5(){
+  if (!D.phase5) return;
+  document.getElementById("p5card").style.display = "";
+  const P = D.phase5, n = P.meta.tickers.length, sys = Object.keys(P5SHORT);
+  const mode = S.breaker==="on" ? "on" : "off";
+  document.getElementById("p5sub").textContent = `The same frozen system on ${n} tickers (${P.meta.tickers.join(", ")}). Same windows as GOOG; no row after ${P.meta.last_row_read} read for any ticker. Cell: tickers beaten out of ${n} · median excess return vs that ticker's buy-and-hold · median random-entry percentile.`;
+  const agg = (s, p, m) => P.aggregate.find(r => r.system===s && r.period===p && r.breaker===m);
+  let h = `<thead><tr><th>System</th><th class="sep">Dev · breaker OFF</th><th>Dev · breaker ON</th><th class="sep">Val · breaker OFF</th><th>Val · breaker ON</th></tr></thead><tbody>`;
+  sys.forEach(s => { h += `<tr class="${s==="combined"?"combined":""}"><td>${P5SHORT[s]}</td>`;
+    [["development","off"],["development","on"],["validation","off"],["validation","on"]].forEach(([p,m],i) => { const a = agg(s,p,m);
+      const cls = (i%2===0?"sep ":"") + (a.beat_bh_return > n/2 ? "better" : "worse");
+      h += `<td class="${cls}">${a.beat_bh_return}/${n} · ${pct(a.median_excess_return,0)} · p${a.median_random_pct==null?"n/a":Math.round(a.median_random_pct)}</td>`; });
+    h += `</tr>`; });
+  document.getElementById("p5sum").innerHTML = h + "</tbody>";
+  const rows = P.results.filter(r => r.period===S.split), tick = rows.map(r => r.ticker);
+  const z = rows.map(r => sys.map(s => r.systems[s+"|"+mode].total_return - r.buy_and_hold.total_return));
+  const txt = rows.map(r => sys.map(s => { const m = r.systems[s+"|"+mode], e = m.total_return - r.buy_and_hold.total_return;
+      return (e>=0?"+":"") + Math.round(e*100) + "%" + (m.pct_total_return==null ? "" : " p" + Math.round(m.pct_total_return)); }));
+  const lim = Math.min(3, Math.max(...z.flat().map(Math.abs)));
+  const L = base(); L.height = tick.length * 26 + 90; L.margin = {l:52, r:10, t:40, b:16};
+  L.xaxis = Object.assign(L.xaxis, {side:"top", tickfont:{color:C.dim, size:9.5}, showgrid:false});
+  L.yaxis = Object.assign(L.yaxis, {autorange:"reversed", tickfont:{color:C.silver, size:10}, showgrid:false});
+  Plotly.react("p5heat", [{type:"heatmap", z, x:sys.map(s=>P5SHORT[s]), y:tick, zmid:0, zmin:-lim, zmax:lim, xgap:2, ygap:2,
+     colorscale:[[0,"#eb6263"],[0.5,"#2a2a2a"],[1,"#338ced"]], text:txt, texttemplate:"%{text}", textfont:{family:MONO, size:8.5, color:"#e8e8e8"},
+     customdata: rows.map(r => sys.map(() => r.buy_and_hold.total_return)), showscale:false,
+     hovertemplate:"%{y} · %{x}<br>excess vs B&H: %{z:+.1%}<br>B&H total: %{customdata:+.1%}<extra></extra>"}], L, cfg);
+  document.getElementById("p5heatSub").textContent = `${S.split==="development"?"In-sample (development)":"Validation"} · breaker ${mode.toUpperCase()} (use the header toggles). Blue = beat that ticker's buy-and-hold after costs, red = lost. "p" = random-entry percentile.`;
+  document.getElementById("p5note").innerHTML = `<b>Survivorship bias:</b> the universe is today's large caps and ETFs, chosen in 2026; companies that failed or shrank are absent, which flatters buy-and-hold on these names. <b>Random-entry resolution:</b> ${P.meta.seeds} seeds per ticker × system × period × breaker mode (${P.meta.seeds >= 100 ? "about ±3–4 percentile points" : "very coarse"}); GOOG breaker-ON uses Phase 4's 1,000 seeds. VWAP** is a daily approximation excluded from headline results; MA20/50* does not vote. More comparisons mean more lucky cells — judge by counts and medians, never by the best cell.`;
+}
+
 function meta(){
   const f = D.meta.freeze || {};
   document.getElementById("meta").innerHTML = `Freeze ${f.frozen_at_utc||"n/a"} · config ${String(f.config_hash||"").slice(0,16)} · code ${String(f.code_hash||"").slice(0,16)} · ${D.meta.seeds} random seeds per system and period · ` +
     `${D.registry.distinct_strategy_parameter_sets} distinct strategy/parameter sets and ${D.registry.backtests_total.toLocaleString()} backtests run in total (more tests inflate the chance of a lucky result) · locked out-of-sample test: NOT RUN`;
 }
 
-function renderAll(){ scope(); kpis(); hero(); scorecard(); underwater(); heat(); regime(); randomPanel(); robustness(); }
+function renderAll(){ scope(); kpis(); hero(); scorecard(); underwater(); heat(); regime(); randomPanel(); robustness(); p5(); }
 document.querySelectorAll("[data-split]").forEach(b => b.onclick = () => { S.split = b.dataset.split;
   document.querySelectorAll("[data-split]").forEach(x => x.setAttribute("aria-pressed", x===b)); renderAll(); });
 document.querySelectorAll("[data-breaker]").forEach(b => b.onclick = () => { S.breaker = b.dataset.breaker;
