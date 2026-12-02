@@ -249,11 +249,24 @@ def check_yahoo_adj_close(df: pd.DataFrame, rep: ValidationReport, tol: float) -
 
 def check_split_continuity(df: pd.DataFrame, rep: ValidationReport, window: int,
                            threshold: float) -> None:
-    """Prove each split is correctly adjusted: no adjusted-price cliff near a split.
+    """Prove each split is correctly adjusted (revised 2026-12-02, client-approved).
 
-    For each split date, the largest |adjusted return| within ``window`` sessions
-    must be below ``threshold`` (ERROR otherwise). Each split is reported as INFO
-    with the naive unadjusted return it would have caused.
+    An unadjusted ratio-r split produces a one-day "cliff" of ``1/r - 1`` (-33% for
+    3:2, -50% for 2:1, -95% for 20:1). For each split:
+
+    * ERROR (adjustment failure) only if the split day - or the session either side,
+      which catches a mis-dated adjustment - shows a split-sized cliff: an adjusted
+      return with the cliff's sign, larger than ``threshold`` in size, and within
+      ``threshold`` of the cliff itself.
+    * FLAG (manual review) if any other |adjusted return| within ``window`` sessions
+      exceeds ``threshold``: a large REAL move near a split (e.g. INTC, October 1987
+      crash) is kept and flagged, not mistaken for an adjustment error.
+    * INFO if the cliff itself is no larger than ``threshold`` (e.g. GOOG's 1.00275
+      adjustment): too small to verify by price continuity; reported for the record.
+
+    Previous rule (until 2026-12-02): ERROR whenever any |adjusted return| within
+    ``window`` sessions exceeded ``threshold``. It falsely failed INTC's 1987-10-29
+    split, ten days after the 1987 crash.
     """
     if "splits" not in df.columns:
         return
@@ -262,17 +275,41 @@ def check_split_continuity(df: pd.DataFrame, rep: ValidationReport, window: int,
     for d in df.index[df["splits"].fillna(0) > 0]:
         ratio = float(df.at[d, "splits"])
         i = pos[d]
-        win = ret.iloc[max(1, i - window): i + window + 1]
-        worst = float(win.abs().max())
+        cliff = 1.0 / ratio - 1.0
         prev_close = df["raw_close"].iloc[i - 1] if i > 0 else np.nan
         naive = (df["raw_close"].iloc[i] / ratio) / prev_close - 1 if i > 0 else np.nan
-        sev = "ERROR" if worst > threshold else "INFO"
-        rep.issues.append(Issue(
-            "split_continuity", sev,
-            f"split ratio {ratio:g}: max |adjusted return| within +/-{window} sessions = {worst:.2%}; "
-            f"an unadjusted series would show {naive:+.2%} on this date"
-            + (" -> ADJUSTMENT FAILURE" if sev == "ERROR" else " -> adjustment OK"),
-            _d(d)))
+        base = (f"split ratio {ratio:g}: unadjusted cliff would be {cliff:+.2%} "
+                f"(raw series would show {naive:+.2%} on this date)")
+        if abs(cliff) <= threshold:
+            rep.issues.append(Issue("split_continuity", "INFO",
+                                    base + f"; cliff not larger than {threshold:.0%}, too small to verify "
+                                    "by price continuity", _d(d)))
+            continue
+        failed = []
+        for j in (i - 1, i, i + 1):
+            if 1 <= j < len(ret):
+                r = float(ret.iloc[j])
+                if np.sign(r) == np.sign(cliff) and abs(r) > threshold and abs(r - cliff) <= threshold:
+                    failed.append((df.index[j], r))
+        if failed:
+            where = ", ".join(f"{_d(x)} {r:+.2%}" for x, r in failed)
+            mis = any(x != d for x, _ in failed)
+            rep.issues.append(Issue("split_continuity", "ERROR",
+                                    base + f"; split-sized move in the ADJUSTED series: {where}"
+                                    + (" (adjacent day: adjustment possibly MIS-DATED)" if mis else "")
+                                    + " -> ADJUSTMENT FAILURE", _d(d)))
+            continue
+        win = ret.iloc[max(1, i - window): i + window + 1]
+        big = win[win.abs() > threshold]
+        if len(big):
+            rep.issues.append(Issue("split_continuity", "FLAG",
+                                    base + "; no split-sized cliff, adjustment OK, but large move(s) within "
+                                    f"+/-{window} sessions: " + ", ".join(f"{_d(x)} {r:+.2%}" for x, r in big.items())
+                                    + " -> real market move? manual review", _d(d)))
+        else:
+            rep.issues.append(Issue("split_continuity", "INFO",
+                                    base + f"; max |adjusted return| within +/-{window} sessions = "
+                                    f"{float(win.abs().max()):.2%} -> adjustment OK", _d(d)))
 
 
 def report_dividends(df: pd.DataFrame, rep: ValidationReport) -> None:

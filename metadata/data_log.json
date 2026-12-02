@@ -212,7 +212,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T05:28:02.025934+00:00",
+        "validated_at_utc": "2026-12-02T07:40:03.253533+00:00",
         "processed_file": "data/processed/GOOG.parquet",
         "processed_file_sha256": "4e91b63b48d22048b93c86bba445f9c688cd15c61bee165e7414dad60ab90ae8",
         "rows": 5607,
@@ -224,7 +224,8 @@
           "WARNING": 0,
           "FLAG": 4,
           "INFO": 8
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "SPY": {
@@ -440,7 +441,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T05:28:03.737946+00:00",
+        "validated_at_utc": "2026-12-02T07:40:03.519666+00:00",
         "processed_file": "data/processed/SPY.parquet",
         "processed_file_sha256": "a8c54ea348dfa21b56a6d293767ddbc9ed2c057eb435f780852fc9b276b58480",
         "rows": 8518,
@@ -452,7 +453,8 @@
           "WARNING": 0,
           "FLAG": 0,
           "INFO": 4
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "QQQ": {
@@ -668,7 +670,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T05:28:05.190163+00:00",
+        "validated_at_utc": "2026-12-02T07:40:03.741498+00:00",
         "processed_file": "data/processed/QQQ.parquet",
         "processed_file_sha256": "70339afb3fb23b6db5af69e0e8833f978c3b2303ce29e48d553abb54d3711e36",
         "rows": 6976,
@@ -680,7 +682,8 @@
           "WARNING": 0,
           "FLAG": 0,
           "INFO": 5
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "^IRX": {
@@ -855,7 +858,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T05:28:07.925315+00:00",
+        "validated_at_utc": "2026-12-02T07:40:04.072934+00:00",
         "processed_file": "data/processed/IRX.parquet",
         "processed_file_sha256": "c8c7620ffc62da6dfc5b8b7e19a446ef58a88871ad99be0aaf09704f7c8046fb",
         "rows": 16714,
@@ -867,7 +870,8 @@
           "WARNING": 0,
           "FLAG": 0,
           "INFO": 134
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "AAPL": {
@@ -973,7 +977,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:25.661896+00:00",
+        "validated_at_utc": "2026-12-02T07:40:04.339730+00:00",
         "processed_file": "data/processed/AAPL.parquet",
         "processed_file_sha256": "598d65c0cef6aa0dfa722926fa3c92d6ac089e93122f0cc2b22d2ccee1aef3c8",
         "rows": 11585,
@@ -985,7 +989,8 @@
           "WARNING": 1,
           "FLAG": 8,
           "INFO": 9
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "MSFT": {
@@ -1091,7 +1096,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:26.987684+00:00",
+        "validated_at_utc": "2026-12-02T07:40:04.676525+00:00",
         "processed_file": "data/processed/MSFT.parquet",
         "processed_file_sha256": "ae30ea52c64dda09130a5f056c539dce3cf232018ee802346e721ea59846e1e3",
         "rows": 10259,
@@ -1103,7 +1108,8 @@
           "WARNING": 0,
           "FLAG": 1,
           "INFO": 13
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "AMZN": {
@@ -1209,7 +1215,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:28.012468+00:00",
+        "validated_at_utc": "2026-12-02T07:40:04.912955+00:00",
         "processed_file": "data/processed/AMZN.parquet",
         "processed_file_sha256": "00a0cdc20699e8e4ae87af0bb517607d320746247246f9023164d4a5db0203b3",
         "rows": 7433,
@@ -1221,7 +1227,8 @@
           "WARNING": 0,
           "FLAG": 19,
           "INFO": 7
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "NVDA": {
@@ -1327,7 +1334,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:29.020241+00:00",
+        "validated_at_utc": "2026-12-02T07:40:05.116796+00:00",
         "processed_file": "data/processed/NVDA.parquet",
         "processed_file_sha256": "23bf479d91304d63a838947c3fe228843a3a7f962d76b8972b7fe1ec779e0ceb",
         "rows": 7008,
@@ -1339,7 +1346,8 @@
           "WARNING": 0,
           "FLAG": 18,
           "INFO": 10
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "JPM": {
@@ -1445,7 +1453,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:30.477548+00:00",
+        "validated_at_utc": "2026-12-02T07:40:05.378406+00:00",
         "processed_file": "data/processed/JPM.parquet",
         "processed_file_sha256": "b09b2fdc7e0e1f167e9da9631aec1da3d89ee6ba9c15b603e526c6fd8be8397d",
         "rows": 11773,
@@ -1457,7 +1465,8 @@
           "WARNING": 0,
           "FLAG": 6,
           "INFO": 8
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "JNJ": {
@@ -1563,7 +1572,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:32.345370+00:00",
+        "validated_at_utc": "2026-12-02T07:40:05.725925+00:00",
         "processed_file": "data/processed/JNJ.parquet",
         "processed_file_sha256": "804e0be5c88d47b205d43d7b45857d312cedf034c25da036c84c0d3c6d320fa8",
         "rows": 16338,
@@ -1575,7 +1584,8 @@
           "WARNING": 11,
           "FLAG": 0,
           "INFO": 11
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "XOM": {
@@ -1681,7 +1691,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:33.930123+00:00",
+        "validated_at_utc": "2026-12-02T07:40:05.763388+00:00",
         "processed_file": "data/processed/XOM.parquet",
         "processed_file_sha256": "88336822deb2ceaa072678268cbab5de1c88dc55b979943201d6e11077c7a4c3",
         "rows": 16338,
@@ -1693,7 +1703,8 @@
           "WARNING": 0,
           "FLAG": 1,
           "INFO": 9
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "PG": {
@@ -1799,7 +1810,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:35.538835+00:00",
+        "validated_at_utc": "2026-12-02T07:40:05.799738+00:00",
         "processed_file": "data/processed/PG.parquet",
         "processed_file_sha256": "2beddcabf7d6c20f42dc3e6d380b833b3734361143547c52ebbe5a691461a806",
         "rows": 16338,
@@ -1811,7 +1822,8 @@
           "WARNING": 0,
           "FLAG": 3,
           "INFO": 10
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "KO": {
@@ -1917,7 +1929,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:37.158378+00:00",
+        "validated_at_utc": "2026-12-02T07:40:05.837765+00:00",
         "processed_file": "data/processed/KO.parquet",
         "processed_file_sha256": "492d7174820ebe93eccf46964fb864a873173e3cf205cd33b0fb809aa9fd0eb4",
         "rows": 16338,
@@ -1929,7 +1941,8 @@
           "WARNING": 0,
           "FLAG": 1,
           "INFO": 12
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "WMT": {
@@ -2035,7 +2048,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:38.743081+00:00",
+        "validated_at_utc": "2026-12-02T07:40:06.280424+00:00",
         "processed_file": "data/processed/WMT.parquet",
         "processed_file_sha256": "a5bb715300ae10d7b30cf5f787fa25bfaaab57061f6fb94892704226f27568f9",
         "rows": 13679,
@@ -2047,7 +2060,8 @@
           "WARNING": 53,
           "FLAG": 0,
           "INFO": 14
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "UNH": {
@@ -2153,7 +2167,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:39.987962+00:00",
+        "validated_at_utc": "2026-12-02T07:40:06.551575+00:00",
         "processed_file": "data/processed/UNH.parquet",
         "processed_file_sha256": "dc679eedf597d6d1d5022f8452011b2f6843a41c2d3848bceba1f86e517a5ec0",
         "rows": 10612,
@@ -2165,7 +2179,8 @@
           "WARNING": 1,
           "FLAG": 9,
           "INFO": 9
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "HD": {
@@ -2271,7 +2286,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:41.430769+00:00",
+        "validated_at_utc": "2026-12-02T07:40:06.871184+00:00",
         "processed_file": "data/processed/HD.parquet",
         "processed_file_sha256": "40e29bf029a1cb01e2513c51ef86657e8d135913038c30e2daf74727e7c40d77",
         "rows": 11390,
@@ -2283,7 +2298,8 @@
           "WARNING": 0,
           "FLAG": 9,
           "INFO": 17
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "INTC": {
@@ -2389,19 +2405,20 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:42.565814+00:00",
+        "validated_at_utc": "2026-12-02T07:40:06.902288+00:00",
         "processed_file": "data/processed/INTC.parquet",
         "processed_file_sha256": "b48e5ef388c40b00b290935136f07984dada51889ee5466ed0867cd3e2bd0576",
         "rows": 11773,
         "first_date": "1980-03-17",
         "last_date": "2026-12-01",
-        "passed": false,
+        "passed": true,
         "counts": {
-          "ERROR": 1,
+          "ERROR": 0,
           "WARNING": 1,
-          "FLAG": 8,
+          "FLAG": 9,
           "INFO": 11
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "CSCO": {
@@ -2507,7 +2524,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:43.950891+00:00",
+        "validated_at_utc": "2026-12-02T07:40:07.160650+00:00",
         "processed_file": "data/processed/CSCO.parquet",
         "processed_file_sha256": "89ccbd486ef297d725d3626b5f86f3b7f8c7694e40ebacd4ff27395ea8dd00cf",
         "rows": 9264,
@@ -2519,7 +2536,8 @@
           "WARNING": 0,
           "FLAG": 3,
           "INFO": 13
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "PFE": {
@@ -2625,7 +2643,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:45.705315+00:00",
+        "validated_at_utc": "2026-12-02T07:40:07.573194+00:00",
         "processed_file": "data/processed/PFE.parquet",
         "processed_file_sha256": "3cf5b54b733a9a2f83c273fec7ab2fe614bc5d91a853287081a55d62ce863f33",
         "rows": 13739,
@@ -2637,7 +2655,8 @@
           "WARNING": 1,
           "FLAG": 0,
           "INFO": 10
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "IWM": {
@@ -2745,7 +2764,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:46.675632+00:00",
+        "validated_at_utc": "2026-12-02T07:40:07.780150+00:00",
         "processed_file": "data/processed/IWM.parquet",
         "processed_file_sha256": "ecc590eeb766ac5d80c068b4482a553cd98afa121d47feaa2ece9e22d6e4546e",
         "rows": 6668,
@@ -2757,7 +2776,8 @@
           "WARNING": 0,
           "FLAG": 7,
           "INFO": 5
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "DIA": {
@@ -2865,7 +2885,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:47.851750+00:00",
+        "validated_at_utc": "2026-12-02T07:40:08.014791+00:00",
         "processed_file": "data/processed/DIA.parquet",
         "processed_file_sha256": "982640a008974f93d0edbde357b812cae5ca5299a106fbf167a244677239d7f5",
         "rows": 7262,
@@ -2877,7 +2897,8 @@
           "WARNING": 0,
           "FLAG": 0,
           "INFO": 4
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "XLF": {
@@ -2985,7 +3006,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:48.967211+00:00",
+        "validated_at_utc": "2026-12-02T07:40:08.299114+00:00",
         "processed_file": "data/processed/XLF.parquet",
         "processed_file_sha256": "beaf78680771950286c379a047c81ec40e89834e2463be74bf864dfefabf7d8c",
         "rows": 7028,
@@ -2997,7 +3018,8 @@
           "WARNING": 0,
           "FLAG": 0,
           "INFO": 5
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "XLE": {
@@ -3105,7 +3127,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:49.800879+00:00",
+        "validated_at_utc": "2026-12-02T07:40:08.321479+00:00",
         "processed_file": "data/processed/XLE.parquet",
         "processed_file_sha256": "49cb0227f9f66b5dd16333c4d264b6dafdf48539e308de8dd76dd697b3771ff9",
         "rows": 7028,
@@ -3117,7 +3139,8 @@
           "WARNING": 0,
           "FLAG": 1,
           "INFO": 5
-        }
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
       }
     },
     "TLT": {
@@ -3225,7 +3248,7 @@
         ]
       },
       "validation": {
-        "validated_at_utc": "2026-12-02T07:36:50.968896+00:00",
+        "validated_at_utc": "2026-12-02T07:40:08.524054+00:00",
         "processed_file": "data/processed/TLT.parquet",
         "processed_file_sha256": "d2400318bc99c0f38736f22cbb1e4a110a325caf5c88e1342380f030380cf607",
         "rows": 6125,
@@ -3237,8 +3260,510 @@
           "WARNING": 0,
           "FLAG": 0,
           "INFO": 4
+        },
+        "validator_rule": "split_continuity_v2_2026-12-02"
+      }
+    }
+  },
+  "validator_changes": [
+    {
+      "id": "split_continuity_v2_2026-12-02",
+      "check": "split_continuity",
+      "old_rule": "ERROR if any |adjusted return| within +/-5 sessions of a split exceeds 20%",
+      "new_rule": "ERROR only if the split day or an adjacent session shows a split-sized cliff (same sign as 1/ratio-1, |move| > 20%, within 20 points of the cliff); other |moves| > 20% near a split are FLAGs for manual review; cliffs <= 20% are INFO (too small to verify by price continuity)",
+      "reason": "Old rule falsely failed INTC's 1987-10-29 3:2 split: the adjusted series has no cliff, but real moves after the October 1987 crash (-19%, -13%, -19%, +26%) fell inside the +/-5-session window. Thresholds reuse validation.extreme_move_threshold; no config change.",
+      "approved_by": "client, 2026-12-02 (Phase 5 decision #1)",
+      "tests": [
+        "test_genuine_split_cliff_is_error",
+        "test_misdated_adjustment_is_error",
+        "test_real_large_move_near_split_is_flag_not_error",
+        "test_real_crash_on_split_day_far_from_cliff_is_flag",
+        "test_tiny_split_is_info",
+        "test_unadjusted_split_is_an_error"
+      ],
+      "applied_at_utc": "2026-12-02T07:40:08.524085+00:00",
+      "effect": {
+        "GOOG": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 4,
+              "INFO": 8
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 4,
+              "INFO": 8
+            }
+          }
+        },
+        "SPY": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 0,
+              "INFO": 4
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 0,
+              "INFO": 4
+            }
+          }
+        },
+        "QQQ": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 0,
+              "INFO": 5
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 0,
+              "INFO": 5
+            }
+          }
+        },
+        "^IRX": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 0,
+              "INFO": 134
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 0,
+              "INFO": 134
+            }
+          }
+        },
+        "AAPL": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 1,
+              "FLAG": 8,
+              "INFO": 9
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 1,
+              "FLAG": 8,
+              "INFO": 9
+            }
+          }
+        },
+        "MSFT": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 1,
+              "INFO": 13
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 1,
+              "INFO": 13
+            }
+          }
+        },
+        "AMZN": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 19,
+              "INFO": 7
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 19,
+              "INFO": 7
+            }
+          }
+        },
+        "NVDA": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 18,
+              "INFO": 10
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 18,
+              "INFO": 10
+            }
+          }
+        },
+        "JPM": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 6,
+              "INFO": 8
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 6,
+              "INFO": 8
+            }
+          }
+        },
+        "JNJ": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 11,
+              "FLAG": 0,
+              "INFO": 11
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 11,
+              "FLAG": 0,
+              "INFO": 11
+            }
+          }
+        },
+        "XOM": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 1,
+              "INFO": 9
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 1,
+              "INFO": 9
+            }
+          }
+        },
+        "PG": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 3,
+              "INFO": 10
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 3,
+              "INFO": 10
+            }
+          }
+        },
+        "KO": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 1,
+              "INFO": 12
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 1,
+              "INFO": 12
+            }
+          }
+        },
+        "WMT": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 53,
+              "FLAG": 0,
+              "INFO": 14
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 53,
+              "FLAG": 0,
+              "INFO": 14
+            }
+          }
+        },
+        "UNH": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 1,
+              "FLAG": 9,
+              "INFO": 9
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 1,
+              "FLAG": 9,
+              "INFO": 9
+            }
+          }
+        },
+        "HD": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 9,
+              "INFO": 17
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 9,
+              "INFO": 17
+            }
+          }
+        },
+        "INTC": {
+          "before": {
+            "passed": false,
+            "counts": {
+              "ERROR": 1,
+              "WARNING": 1,
+              "FLAG": 8,
+              "INFO": 11
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 1,
+              "FLAG": 9,
+              "INFO": 11
+            }
+          }
+        },
+        "CSCO": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 3,
+              "INFO": 13
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 3,
+              "INFO": 13
+            }
+          }
+        },
+        "PFE": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 1,
+              "FLAG": 0,
+              "INFO": 10
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 1,
+              "FLAG": 0,
+              "INFO": 10
+            }
+          }
+        },
+        "IWM": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 7,
+              "INFO": 5
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 7,
+              "INFO": 5
+            }
+          }
+        },
+        "DIA": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 0,
+              "INFO": 4
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 0,
+              "INFO": 4
+            }
+          }
+        },
+        "XLF": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 0,
+              "INFO": 5
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 0,
+              "INFO": 5
+            }
+          }
+        },
+        "XLE": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 1,
+              "INFO": 5
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 1,
+              "INFO": 5
+            }
+          }
+        },
+        "TLT": {
+          "before": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 0,
+              "INFO": 4
+            }
+          },
+          "after": {
+            "passed": true,
+            "counts": {
+              "ERROR": 0,
+              "WARNING": 0,
+              "FLAG": 0,
+              "INFO": 4
+            }
+          }
         }
       }
     }
-  }
+  ]
 }

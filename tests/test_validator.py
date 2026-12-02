@@ -180,3 +180,55 @@ def test_rate_series_skips_equity_checks_and_allows_negative(processed):
     assert rep.passed
     assert not rep.by_check("nonpositive_price")
     assert rep.by_check("negative_rate")[0].severity == "INFO"
+
+
+# --- revised split rule (2026-12-02, client-approved) -----------------------------
+
+def _split_frame(ratio: float, moves: dict[int, float], n: int = 40, split_at: int = 20) -> pd.DataFrame:
+    """Flat adjusted series with a split at ``split_at`` and chosen adjusted returns."""
+    from src.data.calendar import trading_sessions
+    idx = trading_sessions(pd.Timestamp("2020-01-02"), pd.Timestamp("2020-06-30"))[:n]
+    r = np.zeros(n)
+    for k, v in moves.items():
+        r[k] = v
+    close = 100.0 * np.cumprod(1 + r)
+    raw = close.copy()
+    raw[:split_at] *= 1.0          # raw_close is Yahoo's split-adjusted close; ratio only feeds the cliff
+    df = pd.DataFrame({"open": close, "high": close * 1.01, "low": close * 0.99, "close": close,
+                       "volume": 1e6, "raw_open": raw, "raw_high": raw * 1.01, "raw_low": raw * 0.99,
+                       "raw_close": raw, "adj_factor": 1.0, "dividends": 0.0, "splits": 0.0}, index=idx)
+    df.iloc[split_at, df.columns.get_loc("splits")] = ratio
+    return df
+
+
+def _split_issue(df):
+    return run(df, latest=df.index[-1]).by_check("split_continuity")[0]
+
+
+def test_genuine_split_cliff_is_error():
+    # 3:2 split NOT adjusted: the adjusted series drops by the full cliff (-33.3%) on the split day
+    hit = _split_issue(_split_frame(1.5, {20: 1 / 1.5 - 1}))
+    assert hit.severity == "ERROR" and "ADJUSTMENT FAILURE" in hit.detail and "MIS-DATED" not in hit.detail
+
+
+def test_misdated_adjustment_is_error():
+    # 2:1 split applied one day late: the cliff shows up the session AFTER the split date
+    hit = _split_issue(_split_frame(2.0, {21: -0.5}))
+    assert hit.severity == "ERROR" and "MIS-DATED" in hit.detail
+
+
+def test_real_large_move_near_split_is_flag_not_error():
+    # INTC 1987-like: real -19% three days before and +26% on the split day; no cliff
+    hit = _split_issue(_split_frame(1.5, {17: -0.19, 20: 0.26}))
+    assert hit.severity == "FLAG" and "manual review" in hit.detail
+
+
+def test_real_crash_on_split_day_far_from_cliff_is_flag():
+    # 20:1 split (cliff -95%) on a genuine -25% day: far from the cliff -> FLAG, not ERROR
+    hit = _split_issue(_split_frame(20.0, {20: -0.25}))
+    assert hit.severity == "FLAG"
+
+
+def test_tiny_split_is_info():
+    hit = _split_issue(_split_frame(1.00275, {20: -0.003}))
+    assert hit.severity == "INFO" and "too small to verify" in hit.detail

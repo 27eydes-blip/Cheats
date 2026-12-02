@@ -84,3 +84,37 @@ def run_phase1(cfg: dict[str, Any], tickers: list[str] | None = None,
     rpt_path.write_text(text, encoding="utf-8")
     return {"reports": reports, "records": records, "text": text, "report_path": rpt_path,
             "latest_completed": latest}
+
+
+def revalidate(cfg: dict[str, Any], tickers: list[str], change: dict[str, Any],
+               now: pd.Timestamp | None = None) -> dict[str, Any]:
+    """Re-run validation on the stored processed files after a validator rule change.
+
+    No data is downloaded or modified: each processed file's hash is checked against
+    data_log.json first. The rule change (what, why, who approved) and its effect on
+    every dataset (passed / counts before and after) are appended to
+    ``data_log.json["validator_changes"]``.
+    """
+    d = cfg["data"]
+    now_ts = pd.Timestamp.now(tz="UTC") if now is None else pd.Timestamp(now)
+    latest = latest_completed_session(now_ts, d["calendar"], d["exchange_timezone"])
+    log = loader.load_data_log(cfg)
+    effect: dict[str, Any] = {}
+    reports: dict[str, validator.ValidationReport] = {}
+    for t in tickers:
+        ds = log["datasets"][t]
+        path = processed_path(cfg, t)
+        if file_sha256(path) != ds["validation"]["processed_file_sha256"]:
+            raise RuntimeError(f"{t}: processed file hash does not match data_log.json; refusing to revalidate")
+        df = pd.read_parquet(path)
+        before = {"passed": ds["validation"]["passed"], "counts": ds["validation"]["counts"]}
+        rep = validator.validate(df, t, asset_type(cfg, t), cfg["validation"], d["calendar"], latest)
+        ds["validation"].update({"validated_at_utc": datetime.now(timezone.utc).isoformat(),
+                                 "passed": rep.passed, "counts": rep.counts(),
+                                 "validator_rule": change["id"]})
+        effect[t] = {"before": before, "after": {"passed": rep.passed, "counts": rep.counts()}}
+        reports[t] = rep
+    log.setdefault("validator_changes", []).append({**change, "applied_at_utc": datetime.now(timezone.utc).isoformat(),
+                                                   "effect": effect})
+    loader.save_data_log(cfg, log)
+    return {"reports": reports, "effect": effect}
