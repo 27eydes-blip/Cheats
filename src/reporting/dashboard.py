@@ -14,6 +14,7 @@ from typing import Any
 from plotly.offline import get_plotlyjs
 
 from src.reporting import theme as T
+from src.reporting.display import JS_FORMAT, PCT_FOOTNOTE
 
 TEMPLATE = r"""<!doctype html>
 <html lang="en">
@@ -165,6 +166,7 @@ footer{position:relative;z-index:1;border-top:1px solid var(--edge);margin-top:1
 <script>__PLOTLY__</script>
 <script>
 const D = __DATA__;
+const PCTNOTE = __PCTNOTE__;
 const C = {gold:"#C9A96E", gold2:"#E3C892", silver:"#C9CDD2", dim:"#8B9096", faint:"#5A5F66", grid:"#1c1c1c", edge:"#262626",
   GOOG:"#338ced", SPY:"#0aac23", QQQ:"#e24d8b", better:"#338ced", worse:"#eb6263"};
 const MONO = '"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace';
@@ -176,9 +178,10 @@ const LABEL = {combined:"Combined system", ma_crossover:"MA crossover 50/200", m
 const SHORT = {ma_crossover:"MA 50/200", ma_crossover_fast:"MA 20/50 var.", rsi:"RSI", macd:"MACD", bollinger:"Bollinger",
   zscore_mean_reversion:"Z-score", momentum:"Momentum", breakout:"Breakout", volume:"Volume", trend_following:"Trend",
   vwap:"VWAP approx.", decision_policy:"Policy"};
-const pct = (v,d=1) => v==null ? "n/a" : (v>=0?"+":"") + (v*100).toFixed(d) + "%";
-const pct0 = v => v==null ? "n/a" : (v*100).toFixed(0) + "%";
-const f2 = v => v==null ? "n/a" : v.toFixed(2);
+__FMT__
+const pct = (v,d=1) => fmtPct(v, d);
+const pct0 = v => fmtPct(v, 0, false);
+const f2 = v => v==null ? "n/a" : pyFixed(v, 2);
 const isPhone = () => window.innerWidth < 560;
 const cfg = {responsive:true, displaylogo:false, displayModeBar:false};
 const heroCfg = {responsive:true, displaylogo:false, displayModeBar:"hover", modeBarButtonsToRemove:["select2d","lasso2d","autoScale2d","toggleSpikelines"]};
@@ -188,14 +191,14 @@ const base = () => ({paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)"
   yaxis:{gridcolor:C.grid, zeroline:false, linecolor:C.edge, tickfont:{color:C.dim}},
   transition:{duration:450, easing:"cubic-in-out"}, showlegend:false});
 const split = () => D[S.split];
-function money(v){ return v >= 1e6 ? "$" + (v/1e6).toFixed(v%1e6?1:0) + "M" : "$" + Math.round(v/1e3) + "K"; }
+function money(v){ return v >= 1e6 ? "$" + pyFixed(v/1e6, v%1e6?1:0) + "M" : "$" + pyFixed(v/1e3, 0) + "K"; }
 function logTicks(lo, hi, phone){
   const steps = phone ? [1, 3] : [1, 2, 5], out = [];
   for (let e = Math.floor(Math.log10(lo)) - 1; e <= Math.ceil(Math.log10(hi)); e++)
     steps.forEach(st => { const v = st * Math.pow(10, e); if (v >= lo*0.9 && v <= hi*1.1) out.push(v); });
   return out;
 }
-const ord = n => { const k = Math.round(n), s = ["th","st","nd","rd"], v = k % 100; return k + (s[(v-20)%10] || s[v] || s[0]); };
+const ord = n => { const k = Number(pyFixed(n, 0)), s = ["th","st","nd","rd"], v = k % 100; return k + (s[(v-20)%10] || s[v] || s[0]); };
 const SYS = D.systems.filter(n => D.development.metrics[n + "|on"] && D.validation.metrics[n + "|on"]);
 const mkey = name => name + "|" + (S.breaker==="off" ? "off" : "on");
 
@@ -346,7 +349,7 @@ function heat(){
   const years = [...new Set(rows.map(r=>r.y))].sort(), z = years.map(()=>Array(12).fill(null));
   rows.forEach(r => z[years.indexOf(r.y)][r.m-1] = r.r);
   const lim = Math.max(...rows.map(r=>Math.abs(r.r))) || 0.01, ph = isPhone();
-  const txt = z.map(row => row.map(v => v==null ? "" : (v>=0?"+":"") + (v*100).toFixed(ph?0:1)));
+  const txt = z.map(row => row.map(v => v==null ? "" : fmtPct(v, ph?0:1).slice(0, -1)));
   const L = base(); L.height = Math.max(260, years.length * (ph?20:24) + 70); L.margin = {l:46, r:10, t:8, b:30};
   L.xaxis = Object.assign(L.xaxis, {side:"top", tickfont:{color:C.dim, size: ph?8:10}, showgrid:false});
   L.yaxis = Object.assign(L.yaxis, {autorange:"reversed", tickfont:{color:C.dim}, showgrid:false, dtick:1});
@@ -384,13 +387,13 @@ function randomPanel(){
   L.yaxis.title = {text:"Runs", font:{size:10, color:C.dim}};
   L.shapes = [{type:"line", x0:r.strategy_total_return, x1:r.strategy_total_return, y0:0, y1:1, yref:"paper", line:{color:C.gold, width:2.5}},
               {type:"line", x0:r.tr_50, x1:r.tr_50, y0:0, y1:1, yref:"paper", line:{color:C.dim, width:1, dash:"dash"}}];
-  L.annotations = [{x:0, xref:"paper", y:1, yref:"paper", yanchor:"bottom", text:`<b>${(LABEL[S.rand]||S.rand).toUpperCase()} ${pct(r.strategy_total_return)} · ${ord(r.pct_total_return)} PERCENTILE</b>`,
+  L.annotations = [{x:0, xref:"paper", y:1, yref:"paper", yanchor:"bottom", text:`<b>${(LABEL[S.rand]||S.rand).toUpperCase()} ${pct(r.strategy_total_return)} · ${r.pct_na ? "PERCENTILE n/a (too few trades)" : "PERCENTILE " + fmtPctl(r.pct_total_return, 1)}</b>`,
       showarrow:false, font:{family:MONO, size: ph?9.5:10.5, color:C.gold}, xanchor:"left"},
     {x:r.tr_50, y:0.9, yref:"paper", text:"median " + pct(r.tr_50), showarrow:false, font:{family:MONO, size:9.5, color:C.dim},
      xanchor: right ? "right" : "left", xshift: right ? -6 : 6, bgcolor:"rgba(10,10,10,.8)"}];
   Plotly.newPlot("rand", [{type:"histogram", x:r.dist, nbinsx: ph?28:45, marker:{color:"rgba(201,205,210,.35)", line:{color:"rgba(201,205,210,.6)", width:0.5}},
      hovertemplate:"%{x}<br>%{y} runs<extra></extra>"}], L, cfg);
-  sub.textContent = `${r.n_seeds.toLocaleString()} random runs with the same ${r.strategy_trades} trade lengths, same costs and risk engine. Gold line: the system. Percentile = share of random runs it beat (50 = no better than luck). Sharpe: ${ord(r.pct_sharpe)} percentile.`;
+  sub.textContent = `${r.n_seeds.toLocaleString()} random runs with the same ${r.strategy_trades} trade lengths, same costs and risk engine. Gold line: the system. Percentile = share of random runs it beat (50 = no better than luck). ${r.pct_na ? `Only ${r.strategy_trades} trade${r.strategy_trades===1?"":"s"}: ${PCTNOTE}` : `Sharpe percentile: ${fmtPctl(r.pct_sharpe, 1)}.`}`;
 }
 
 function robustness(){
@@ -424,29 +427,29 @@ function p5(){
   document.getElementById("p5card").style.display = "";
   const P = D.phase5, n = P.meta.tickers.length, sys = Object.keys(P5SHORT);
   const mode = S.breaker==="on" ? "on" : "off";
-  document.getElementById("p5sub").textContent = `The same frozen system on ${n} tickers (${P.meta.tickers.join(", ")}). Same windows as GOOG; no row after ${P.meta.last_row_read} read for any ticker. Cell: tickers beaten out of ${n} · median excess return vs that ticker's buy-and-hold · median random-entry percentile.`;
+  document.getElementById("p5sub").textContent = `The same frozen system on ${n} tickers (${P.meta.tickers.join(", ")}). Same windows as GOOG; no row after ${P.meta.last_row_read} read for any ticker. Cell: tickers beaten out of ${n} · median excess return vs that ticker's buy-and-hold · median random-entry percentile over tickers with at least 5 trades (n = how many, when fewer than all).`;
   const agg = (s, p, m) => P.aggregate.find(r => r.system===s && r.period===p && r.breaker===m);
   let h = `<thead><tr><th>System</th><th class="sep">Dev · breaker OFF</th><th>Dev · breaker ON</th><th class="sep">Val · breaker OFF</th><th>Val · breaker ON</th></tr></thead><tbody>`;
   sys.forEach(s => { h += `<tr class="${s==="combined"?"combined":""}"><td>${P5SHORT[s]}</td>`;
     [["development","off"],["development","on"],["validation","off"],["validation","on"]].forEach(([p,m],i) => { const a = agg(s,p,m);
       const cls = (i%2===0?"sep ":"") + (a.beat_bh_return > n/2 ? "better" : "worse");
-      h += `<td class="${cls}">${a.beat_bh_return}/${n} · ${pct(a.median_excess_return,0)} · p${a.median_random_pct==null?"n/a":Math.round(a.median_random_pct)}</td>`; });
+      h += `<td class="${cls}">${a.beat_bh_return}/${n} · ${pct(a.median_excess_return,0)} · ${a.tickers_with_random ? "p" + fmtPctl(a.median_random_pct) + (a.tickers_with_random < n ? ` (n=${a.tickers_with_random})` : "") : "p n/a (too few trades)"}</td>`; });
     h += `</tr>`; });
   document.getElementById("p5sum").innerHTML = h + "</tbody>";
   const rows = P.results.filter(r => r.period===S.split), tick = rows.map(r => r.ticker);
   const z = rows.map(r => sys.map(s => r.systems[s+"|"+mode].total_return - r.buy_and_hold.total_return));
   const txt = rows.map(r => sys.map(s => { const m = r.systems[s+"|"+mode], e = m.total_return - r.buy_and_hold.total_return;
-      return (e>=0?"+":"") + Math.round(e*100) + "%" + (m.pct_total_return==null ? "" : " p" + Math.round(m.pct_total_return)); }));
+      return fmtPct(e, 0) + (m.pct_na==="too_few_trades" ? "<br>n/a (too few trades)" : m.pct_total_return==null ? "" : " p" + fmtPctl(m.pct_total_return)); }));
   const lim = Math.min(3, Math.max(...z.flat().map(Math.abs)));
-  const L = base(); L.height = tick.length * 26 + 90; L.margin = {l:52, r:10, t:40, b:16};
+  const L = base(); L.height = tick.length * 36 + 90; L.margin = {l:52, r:10, t:40, b:16};
   L.xaxis = Object.assign(L.xaxis, {side:"top", tickfont:{color:C.dim, size:9.5}, showgrid:false});
   L.yaxis = Object.assign(L.yaxis, {autorange:"reversed", tickfont:{color:C.silver, size:10}, showgrid:false});
   Plotly.react("p5heat", [{type:"heatmap", z, x:sys.map(s=>P5SHORT[s]), y:tick, zmid:0, zmin:-lim, zmax:lim, xgap:2, ygap:2,
-     colorscale:[[0,"#eb6263"],[0.5,"#2a2a2a"],[1,"#338ced"]], text:txt, texttemplate:"%{text}", textfont:{family:MONO, size:8.5, color:"#e8e8e8"},
+     colorscale:[[0,"#eb6263"],[0.5,"#2a2a2a"],[1,"#338ced"]], text:txt, texttemplate:"%{text}", textfont:{family:MONO, size:8, color:"#e8e8e8"},
      customdata: rows.map(r => sys.map(() => r.buy_and_hold.total_return)), showscale:false,
      hovertemplate:"%{y} · %{x}<br>excess vs B&H: %{z:+.1%}<br>B&H total: %{customdata:+.1%}<extra></extra>"}], L, cfg);
   document.getElementById("p5heatSub").textContent = `${S.split==="development"?"In-sample (development)":"Validation"} · breaker ${mode.toUpperCase()} (use the header toggles). Blue = beat that ticker's buy-and-hold after costs, red = lost. "p" = random-entry percentile.`;
-  document.getElementById("p5note").innerHTML = `<b>Survivorship bias:</b> the universe is today's large caps and ETFs, chosen in 2026; companies that failed or shrank are absent, which flatters buy-and-hold on these names. <b>Random-entry resolution:</b> ${P.meta.seeds} seeds per ticker × system × period × breaker mode (${P.meta.seeds >= 100 ? "about ±3–4 percentile points" : "very coarse"}); GOOG breaker-ON uses Phase 4's 1,000 seeds. VWAP** is a daily approximation excluded from headline results; MA20/50* does not vote. More comparisons mean more lucky cells — judge by counts and medians, never by the best cell.`;
+  document.getElementById("p5note").innerHTML = `<b>Too few trades:</b> ${PCTNOTE} <b>Survivorship bias:</b> the universe is today's large caps and ETFs, chosen in 2026; companies that failed or shrank are absent, which flatters buy-and-hold on these names. <b>Random-entry resolution:</b> ${P.meta.seeds} seeds per ticker × system × period × breaker mode (${P.meta.seeds >= 100 ? "about ±3–4 percentile points" : "very coarse"}); GOOG breaker-ON uses Phase 4's 1,000 seeds. VWAP** is a daily approximation excluded from headline results; MA20/50* does not vote. More comparisons mean more lucky cells — judge by counts and medians, never by the best cell.`;
 }
 
 function meta(){
@@ -474,6 +477,8 @@ def write_dashboard(bundle: dict[str, Any], path: Path) -> Path:
     """Render the dashboard HTML to ``path`` (self-contained, Plotly inline)."""
     html = (TEMPLATE.replace("__DATA__", json.dumps(bundle, separators=(",", ":")).replace("</", "<\\/"))
             .replace("__DISCLAIMER__", T.DISCLAIMER)
+            .replace("__FMT__", JS_FORMAT)
+            .replace("__PCTNOTE__", json.dumps(PCT_FOOTNOTE))
             .replace("__PLOTLY__", get_plotlyjs()))
     path.write_text(html, encoding="utf-8")
     return path

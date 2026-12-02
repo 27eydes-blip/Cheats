@@ -12,6 +12,7 @@ import pandas as pd
 from src.backtest.report import to_jsonable
 from src.logging_utils.audit_log import AuditLog
 from src.multiticker.report import build_report
+from src.reporting.display import MIN_TRADES_FOR_PERCENTILE, mask_phase5
 from src.multiticker.runner import PERIODS, aggregate, run_phase5, system_names, universe, windows
 
 
@@ -36,14 +37,17 @@ def run(cfg: dict[str, Any], out_dir: Path, *, seeds: int, procs: int, dev_start
     kw = {"loader": loader} if loader else {}
     results = run_phase5(cfg, dev_start, seeds=seeds, procs=procs, goog_phase4_random=goog_phase4_random,
                          tickers=tickers, require_freeze=require_freeze, log=log, **kw)
-    agg = aggregate(results)
+    shown = mask_phase5(results)               # presentation: n/a percentiles for too few trades
+    agg = aggregate(shown)
     win = windows(cfg, dev_start)
     rand_runs = sum(m.get("random_seeds", 0) for r in results for k, m in r["systems"].items()
                     if m.get("random_source") != "phase4_1000_seeds")
     meta = {"seeds": seeds, "windows": {p: [str(a.date()), str(b.date())] for p, (a, b) in win.items()},
             "last_row_read": max(r["last_row_read"] for r in results), "random_backtests": rand_runs,
-            "tickers": list(dict.fromkeys(r["ticker"] for r in results))}
-    text = build_report(results, agg, meta)
+            "tickers": list(dict.fromkeys(r["ticker"] for r in results)),
+            "min_trades_for_percentile": MIN_TRADES_FOR_PERCENTILE,
+            "rejections_total": sum(len(r["rejections"]) for r in results)}
+    text = build_report(shown, agg, meta)
     (out_dir / "phase5_results.md").write_text(text, encoding="utf-8")
     payload = {"meta": meta, "aggregate": agg, "results": [{k: v for k, v in r.items() if k != "rejections"}
                                                            for r in results]}
@@ -68,3 +72,33 @@ def run(cfg: dict[str, Any], out_dir: Path, *, seeds: int, procs: int, dev_start
                      "new_distinct_parameter_sets": 0})
         p.write_text(json.dumps(hist, indent=2) + "\n")
     return {"results": results, "aggregate": agg, "meta": meta, "report": text}
+
+
+def rerender(out_dir: Path, audit_path: Any = None) -> dict[str, Any]:
+    """Re-render the Phase 5 report, aggregate and CSV from the SAVED raw results.
+
+    No backtest is re-run and the raw per-ticker results are kept byte-for-byte; only
+    presentation (rounding, n/a percentiles, medians that skip n/a cells) is redone.
+    The rejection total is recovered from the audit log if the saved meta lacks it.
+    """
+    path = out_dir / "phase5_results.json"
+    payload = json.loads(path.read_text())
+    meta, results = payload["meta"], payload["results"]
+    if "rejections_total" not in meta and audit_path is not None and Path(audit_path).exists():
+        import sqlite3
+        con = sqlite3.connect(str(audit_path))
+        row = con.execute("SELECT run_id, COUNT(*) FROM rejections WHERE run_id LIKE 'phase5_%' "
+                          "GROUP BY run_id ORDER BY run_id DESC LIMIT 1").fetchone()
+        con.close()
+        if row:
+            meta["rejections_total"] = int(row[1])
+            meta["rejections_source"] = f"audit log run_id {row[0]}"
+    meta["min_trades_for_percentile"] = MIN_TRADES_FOR_PERCENTILE
+    shown = mask_phase5(results)
+    agg = aggregate(shown)
+    text = build_report(shown, agg, meta, rejections_total=meta.get("rejections_total"))
+    (out_dir / "phase5_results.md").write_text(text, encoding="utf-8")
+    payload["meta"], payload["aggregate"] = meta, agg
+    path.write_text(json.dumps(to_jsonable(payload), indent=1) + "\n")
+    agg.to_csv(out_dir / "phase5_summary.csv", index=False)
+    return {"aggregate": agg, "meta": meta, "report": text}

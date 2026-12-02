@@ -214,7 +214,8 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     from src.config import PROJECT_ROOT
     from src.reporting.rebuild import rebuild
 
-    print(f"Dashboard: {rebuild(PROJECT_ROOT / 'reports')}")
+    cfg = load_config(args.config)
+    print(f"Dashboard: {rebuild(PROJECT_ROOT / 'reports', PROJECT_ROOT / cfg['logging']['audit_db'])}")
     return 0
 
 

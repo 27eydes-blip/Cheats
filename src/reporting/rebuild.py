@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from src.reporting.dashboard import write_dashboard
+from src.reporting.display import MIN_TRADES_FOR_PERCENTILE, PCT_FOOTNOTE, mask_phase4_random, mask_phase5, phase4_too_few
 
 PHASE4_NOTE_HEADER = "## Interpretation note (client decision, 2026-12-02)"
 PHASE4_NOTE = f"""{PHASE4_NOTE_HEADER}
@@ -35,13 +36,41 @@ def append_phase4_note(md_path: Path) -> bool:
     return True
 
 
-def rebuild(reports_dir: Path) -> Path:
-    """Write the dashboard from saved Phase 4 (+ Phase 5) results."""
+PCT_NOTE_HEADER = "## Note on random-entry percentiles (presentation rule, 2026-12-02)"
+
+
+def append_pct_note(md_path: Path, too_few: list[tuple[str, str, int]]) -> bool:
+    """Append (once) the too-few-trades footnote to the frozen Phase 4 report, listing every
+    percentile in it that should be read as n/a. The table itself is frozen output and is
+    left as generated."""
+    text = md_path.read_text(encoding="utf-8")
+    if PCT_NOTE_HEADER in text:
+        return False
+    rows = "\n".join(f"- {split}: {name} ({n} trade{'s' if n != 1 else ''}) -> n/a (too few trades)"
+                     for split, name, n in too_few) or "- none"
+    note = (f"\n{PCT_NOTE_HEADER}\n\n{PCT_FOOTNOTE} The random-entry table above was produced by the frozen "
+            f"Phase 4 code and is left unchanged; read these cells (pct return and pct Sharpe) as "
+            f"\"n/a (too few trades)\":\n\n{rows}\n")
+    marker = "\n## Performance by regime"
+    text = text.replace(marker, note + marker, 1) if marker in text else text + note
+    md_path.write_text(text, encoding="utf-8")
+    return True
+
+
+def rebuild(reports_dir: Path, audit_path: Path | None = None) -> Path:
+    """Write the dashboard from saved Phase 4 (+ Phase 5) results (no backtest re-run)."""
     bundle = json.loads((reports_dir / "phase4" / "dashboard_data.json").read_text())
-    p5 = reports_dir / "phase5" / "phase5_results.json"
-    if p5.exists():
-        bundle["phase5"] = json.loads(p5.read_text())
+    too_few = phase4_too_few(bundle)
+    mask_phase4_random(bundle)
+    p5 = reports_dir / "phase5"
+    if (p5 / "phase5_results.json").exists():
+        from src.multiticker.phase5 import rerender
+        rerender(p5, audit_path)                       # report + aggregate with the shared rules
+        data = json.loads((p5 / "phase5_results.json").read_text())
+        data["results"] = mask_phase5(data["results"])
+        bundle["phase5"] = data
     md = reports_dir / "phase4" / "phase4_results.md"
     if md.exists():
         append_phase4_note(md)
+        append_pct_note(md, too_few)
     return write_dashboard(bundle, reports_dir / "phase4" / "onyx_meridian_dashboard.html")

@@ -9,27 +9,29 @@ import pandas as pd
 
 from src.config import DISCLAIMER
 from src.multiticker.runner import PERIODS, system_names
+from src.reporting.display import PCT_FOOTNOTE, TOO_FEW, fmt_pct, fmt_percentile
 
 SHORT = {"ma_crossover": "MA50/200", "ma_crossover_fast": "MA20/50*", "rsi": "RSI", "macd": "MACD",
          "bollinger": "Boll", "zscore_mean_reversion": "Z-score", "momentum": "Mom", "breakout": "Brkout",
          "volume": "Volume", "trend_following": "Trend", "vwap": "VWAP**", "combined": "COMBINED"}
 
 
-def _p(v: Any, d: int = 0) -> str:
-    if v is None or (isinstance(v, float) and not math.isfinite(v)):
-        return "n/a"
-    return f"{v:+.{d}%}"
+def _p(v: Any) -> str:
+    return fmt_pct(v)          # shared rounding rule (same as the dashboard)
 
 
 def _n(v: Any) -> str:
-    return "n/a" if v is None or (isinstance(v, float) and not math.isfinite(v)) else f"{v:.0f}"
+    return fmt_percentile(v)
 
 
 def _t(header: list[str], rows: list[list[str]]) -> list[str]:
     return ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)] + ["| " + " | ".join(r) + " |" for r in rows]
 
 
-def build_report(results: list[dict[str, Any]], agg: pd.DataFrame, meta: dict[str, Any]) -> str:
+def build_report(results: list[dict[str, Any]], agg: pd.DataFrame, meta: dict[str, Any],
+                 rejections_total: int | None = None) -> str:
+    """Markdown report. ``results`` should already be masked by
+    :func:`src.reporting.display.mask_phase5` (percentiles blanked for too few trades)."""
     tickers = list(dict.fromkeys(r["ticker"] for r in results))
     n = len(tickers)
     L = ["# ONYX MERIDIAN - Phase 5 Multi-ticker Robustness (development + validation)", "",
@@ -54,18 +56,22 @@ def build_report(results: list[dict[str, Any]], agg: pd.DataFrame, meta: dict[st
          "Excess = system total return minus buy-and-hold total return (percentage points).",
          "- VWAP** is a daily approximation and is excluded from headline results; MA20/50* is a registered "
          "variant that does not vote in the combined system.",
+         f"- **Too few trades.** {PCT_FOOTNOTE}",
          "- INTC's 1987 split is now a FLAG, not an ERROR, after the client-approved validator change "
          "(recorded in data_log.json); it is 17 years before any measured window.", ""]
 
     L += ["## Summary: how many tickers each system beats buy-and-hold on (after costs)", "",
-          f"Cell = tickers beaten out of {n} - median excess return - median random-entry percentile.", ""]
+          f"Cell = tickers beaten out of {n} - median excess return - median random-entry percentile "
+          "(median over tickers with at least 5 trades; n = how many tickers that is, when fewer than all).", ""]
     rows = []
     for name in system_names():
         cells = [SHORT[name]]
         for p in PERIODS:
             for mode in ("off", "on"):
                 a = agg[(agg.system == name) & (agg.period == p) & (agg.breaker == mode)].iloc[0]
-                cells.append(f"{a.beat_bh_return}/{n} - {_p(a.median_excess_return)} - p{_n(a.median_random_pct)}")
+                k = int(a.tickers_with_random)
+                pc = (f"p{_n(a.median_random_pct)}" + (f" (n={k})" if k < n else "")) if k else f"p {TOO_FEW}"
+                cells.append(f"{a.beat_bh_return}/{n} - {_p(a.median_excess_return)} - {pc}")
         rows.append(cells)
     L += _t(["System", "Dev, breaker OFF", "Dev, breaker ON", "Val, breaker OFF", "Val, breaker ON"], rows) + [""]
 
@@ -95,7 +101,8 @@ def build_report(results: list[dict[str, Any]], agg: pd.DataFrame, meta: dict[st
                 for s in system_names():
                     m = r["systems"][f"{s}|{mode}"]
                     ex = m["total_return"] - r["buy_and_hold"]["total_return"]
-                    txt = f"{_p(ex)} ({_n(m.get('pct_total_return'))})"
+                    pc = TOO_FEW if m.get("pct_na") == "too_few_trades" else _n(m.get("pct_total_return"))
+                    txt = f"{_p(ex)} ({pc})"
                     cells.append(f"**{txt}**" if ex > 0 else txt)
                 rows.append(cells)
             beats = ["**beat count**", ""] + [
@@ -107,7 +114,7 @@ def build_report(results: list[dict[str, Any]], agg: pd.DataFrame, meta: dict[st
     for p in PERIODS:
         tot = sum(1 for r in results if r["period"] == p for s in system_names() if r["systems"][f"{s}|on"]["breaker_trips"])
         L.append(f"- {p}: the breaker tripped in {tot} of {n * len(system_names())} ticker x system runs.")
-    rej = sum(len(r["rejections"]) for r in results)
+    rej = rejections_total if rejections_total is not None else sum(len(r.get("rejections", [])) for r in results)
     L += ["", f"Risk-engine rejections across all Phase 5 main runs: {rej:,} (each written to the SQLite audit log).", "",
           "## Multiple testing", "",
           f"Phase 5 adds no new parameter sets (same frozen configurations), but it evaluates them on {n} tickers x 2 "

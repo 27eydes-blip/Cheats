@@ -211,7 +211,7 @@ def aggregate(results: list[dict[str, Any]]) -> pd.DataFrame:
         sub = [r for r in results if r["period"] == p]
         for name in system_names():
             for mode in ("on", "off"):
-                ex, beat, beat_sh, pct = [], 0, 0, []
+                ex, beat, beat_sh, pct, na_few = [], 0, 0, [], 0
                 for r in sub:
                     m, bh = r["systems"][f"{name}|{mode}"], r["buy_and_hold"]
                     ex.append(m["total_return"] - bh["total_return"])
@@ -220,6 +220,7 @@ def aggregate(results: list[dict[str, Any]]) -> pd.DataFrame:
                         bh["sharpe"] if bh["sharpe"] == bh["sharpe"] else -9)
                     if m.get("pct_total_return") is not None and m["pct_total_return"] == m["pct_total_return"]:
                         pct.append(m["pct_total_return"])
+                    na_few += m.get("pct_na") == "too_few_trades"
                 rows.append({"period": p, "system": name, "breaker": mode, "tickers": len(sub),
                              "beat_bh_return": int(beat), "beat_bh_sharpe": int(beat_sh),
                              "median_excess_return": float(np.median(ex)), "mean_excess_return": float(np.mean(ex)),
@@ -227,5 +228,5 @@ def aggregate(results: list[dict[str, Any]]) -> pd.DataFrame:
                              "median_random_pct": float(np.median(pct)) if pct else float("nan"),
                              "tickers_random_pct_ge_50": int(sum(x >= 50 for x in pct)),
                              "tickers_random_pct_ge_95": int(sum(x >= 95 for x in pct)),
-                             "tickers_with_random": len(pct)})
+                             "tickers_with_random": len(pct), "tickers_pct_too_few_trades": int(na_few)})
     return pd.DataFrame(rows)
