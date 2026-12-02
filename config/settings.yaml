@@ -1,0 +1,162 @@
+# =============================================================================
+# ONYX MERIDIAN - central configuration
+# Every tunable number in the system lives in this file. Nothing is hardcoded.
+#
+# PRE-REGISTRATION NOTE: the sections marked [PRE-REGISTERED] were fixed on
+# 2026-12-02, BEFORE any strategy, validation or out-of-sample result was
+# computed. Git history is the evidence. They must not be tuned on results.
+# =============================================================================
+
+project:
+  name: "ONYX MERIDIAN - AI Trading Solutions"
+  tagline: "Precision Beyond Prediction."
+  version: "0.1.0"
+  mode_scope: "backtest_and_paper_only"   # v1: no live execution, no broker connection
+
+# -----------------------------------------------------------------------------
+# Data (Phase 1)
+# -----------------------------------------------------------------------------
+data:
+  source: "yfinance"
+  primary_ticker: "GOOG"
+  benchmarks: ["SPY", "QQQ"]
+  risk_free_ticker: "^IRX"          # 13-week T-bill yield, percent, annualised
+  start_date: null                  # null = maximum available history
+  end_date: null                    # null = up to latest available session
+  calendar: "XNYS"                  # NYSE session calendar for missing-day checks
+  exchange_timezone: "America/New_York"
+  # Date convention: every date in the system is the America/New_York trading
+  # SESSION date, stored timezone-naive (e.g. 2022-07-18 = the 18 Jul 2022 session).
+  hash_decimals: 6                  # rounding used for content hashes (float-noise guard)
+  paths:
+    raw: "data/raw"
+    processed: "data/processed"
+    metadata: "metadata"
+    reports: "reports"
+  # asset_type controls which validation checks apply ("equity" or "rate").
+  asset_types:
+    "^IRX": "rate"
+  default_asset_type: "equity"
+
+# -----------------------------------------------------------------------------
+# Data validation (Phase 1)
+# -----------------------------------------------------------------------------
+validation:
+  extreme_move_threshold: 0.20      # |adjusted close-to-close return| above this is FLAGGED for manual review
+  low_volume_ratio: 0.01            # FLAG days with volume below this fraction of the trailing median
+  low_volume_lookback: 50           # trailing window (sessions, excluding today) for that median
+  split_window_sessions: 5          # sessions either side of a split checked for price cliffs
+  max_staleness_sessions: 3         # latest bar older than this many sessions -> WARNING
+  ohlc_tolerance: 0.000001          # relative tolerance for High/Low consistency checks
+  adj_factor_tolerance: 0.0001      # max relative DEcrease in adj_factor between sessions (Yahoo rounding noise is ~1e-6)
+  adj_close_crosscheck_tolerance: 0.0001  # max relative gap between our adjusted close and Yahoo Adj Close
+  known_events:
+    GOOG:
+      - date: "2014-04-03"
+        severity: "FLAG"
+        note: >-
+          Alphabet/Google share-class change. Yahoo's GOOG series before
+          2014-04-03 is the pre-split original Google share (later GOOGL);
+          Class C (GOOG) began regular-way trading on 2014-04-03. The
+          2014-03-27 'split' of 2.002 is the Class C stock dividend. Thin
+          when-issued volume 2014-03-27..2014-04-02 is a data artifact.
+      - date: "2022-07-18"
+        severity: "INFO"
+        note: "20-for-1 stock split effective (first split-adjusted session)."
+
+# -----------------------------------------------------------------------------
+# Chronological split (Phase 4) [PRE-REGISTERED]
+# -----------------------------------------------------------------------------
+splits:
+  development: 0.60
+  validation: 0.20
+  locked_test: 0.20                 # touched only by run_locked_oos_test()
+
+# -----------------------------------------------------------------------------
+# Decision policy (Phase 3) [PRE-REGISTERED - locked 2026-12-02]
+# Counts exclude VWAP (daily approximation) -> 9 eligible strategies.
+# -----------------------------------------------------------------------------
+decision_policy:
+  exclude_strategies: ["vwap"]
+  entry:
+    min_long_votes: 4
+    min_avg_strength: 0.5
+    max_exit_votes: 2
+  exit:
+    min_exit_votes: 4
+
+# -----------------------------------------------------------------------------
+# Risk engine (Phase 3) [PRE-REGISTERED]
+# -----------------------------------------------------------------------------
+risk:
+  max_position_pct: 1.00
+  max_total_exposure_pct: 1.00
+  stop_loss_pct: 0.10               # from entry; triggers on close t, fills at open t+1
+  max_daily_loss_pct: 0.03
+  max_drawdown_pct: 0.25            # circuit breaker: blocks new entries until manual reset
+  stale_data_max_sessions: 3
+  low_volume_ratio: 0.30
+  low_volume_lookback: 50
+  kill_switch: false
+
+# -----------------------------------------------------------------------------
+# Costs (Phase 4) [PRE-REGISTERED]
+# -----------------------------------------------------------------------------
+costs:
+  commission_bps: 1.0
+  spread_bps_per_side: 1.0
+  slippage_bps: 5.0
+
+backtest:
+  initial_capital: 100000.0
+  allow_short: false
+  risk_free_fallback_rate: 0.0      # used only if ^IRX is unavailable
+
+# -----------------------------------------------------------------------------
+# Multi-ticker universe (Phase 5) [PRE-REGISTERED - chosen before any results]
+# Survivorship bias: these are today's large caps; the report must say so.
+# -----------------------------------------------------------------------------
+universe:
+  - AAPL
+  - MSFT
+  - AMZN
+  - NVDA
+  - JPM
+  - JNJ
+  - XOM
+  - PG
+  - KO
+  - WMT
+  - UNH
+  - HD
+  - INTC
+  - CSCO
+  - PFE
+  - IWM
+  - DIA
+  - XLF
+  - XLE
+  - TLT
+
+# -----------------------------------------------------------------------------
+# Regimes (Phase 4) [PRE-REGISTERED]
+# -----------------------------------------------------------------------------
+regimes:
+  trend_ticker: "SPY"
+  trend_sma: 200                    # bull = SPY close above its 200-day SMA (as of t)
+  vol_window: 21                    # high-vol = 21d realised vol above its expanding median (as of t)
+
+# -----------------------------------------------------------------------------
+# AI layer (Phase 6)
+# -----------------------------------------------------------------------------
+ai:
+  enabled: false
+  model: "claude-sonnet-5-5"        # alternative: "claude-opus-5-5"
+  api_key_env: "ANTHROPIC_API_KEY"
+
+# -----------------------------------------------------------------------------
+# Paper trading (Phase 7)
+# -----------------------------------------------------------------------------
+paper:
+  autonomy_mode: "research_only"    # research_only | human_approval | auto_paper
+  kill_switch: false

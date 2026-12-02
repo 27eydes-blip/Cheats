@@ -1,0 +1,18 @@
+# Data is never committed (re-downloaded each session; hashes live in metadata/data_log.json)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+# Generated outputs
+reports/*
+!reports/.gitkeep
+*.sqlite
+*.db
+# Secrets
+.env
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/

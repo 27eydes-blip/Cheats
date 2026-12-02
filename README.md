@@ -1,0 +1,80 @@
+# ONYX MERIDIAN - AI Trading Solutions
+
+*Precision Beyond Prediction.*
+
+> **Research and simulation tool only. Not investment advice. No profitability is implied or guaranteed. Trading involves risk, including loss of capital. Backtests are research tools, not proof of future performance.**
+
+A measurable research process, not a market-guessing AI: fixed rule-based strategies produce explicit signals, deterministic code tests them, an independent risk engine can reject trades, and results are judged with realistic costs and a locked out-of-sample set. A failed strategy is a valid result.
+
+**Version 1 is backtesting and paper trading only.** There is no live order execution and no broker connection.
+
+## Status
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1 | Data foundation | Done (awaiting client approval) |
+| 2 | Indicators and 10 strategies | Not started |
+| 3 | Signal engine, decision policy, risk engine | Not started (policy and risk limits pre-registered in config) |
+| 4 | Backtesting and validation | Not started |
+| 5 | Multi-ticker robustness | Not started (universe pre-registered in config) |
+| 6 | AI analysis layer | Not started |
+| 7 | Paper trading | Not started |
+| 8 | Logging, report, dashboard | Not started |
+
+## Setup
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Python 3.11+
+pip install -r requirements.txt
+cp .env.example .env    # only needed for the AI layer (Phase 6)
+```
+
+## Phase 1: data
+
+```bash
+python main.py data     # download, clean, validate, log, report
+python -m pytest        # full test suite (needs the data from the command above)
+```
+
+The command downloads GOOG, SPY, QQQ and ^IRX (13-week T-bill yield, used as the risk-free rate). It then:
+
+1. Saves each raw download **unmodified** to `data/raw/<TICKER>_<UTC timestamp>.parquet`. Raw files are never overwritten.
+2. Hashes the primary columns (Open, High, Low, Close, Volume, Dividends, Stock Splits) and compares them with the previous download recorded in `metadata/data_log.json`. The result is one of `identical`, `extended_history_unchanged` or `history_changed`.
+3. Cleans the data into `data/processed/<TICKER>.parquet` and records every transformation in the data log.
+4. Validates the data, prints the quality report and saves it to `reports/data_quality.md`.
+
+Data files are **not committed**. Each session re-downloads them, and the hashes in the committed `metadata/data_log.json` show whether the source changed any history. To run the tests offline without data, set `ONYX_ALLOW_MISSING_DATA=1`. This explicitly skips the real-data tests; it never passes them silently.
+
+### Conventions
+
+- **Dates:** every date is the America/New_York trading-session date, stored timezone-naive.
+- **Prices:** `open/high/low/close` are split- and dividend-adjusted. We compute the dividend factor ourselves from Yahoo's split-adjusted Close and the dividend amounts (each ex-date multiplies earlier prices by `1 - D / previous close`). We then cross-check it against Yahoo's Adj Close: the maximum difference observed is about 1e-6.
+- **Why not hash Yahoo's Adj Close:** Yahoo recalculates it on every request with float noise, so it would report false "history changed" results. Our own adjustment is fully reproducible from the hashed primary columns.
+- **Raw audit columns:** `raw_open/high/low/close` (Yahoo's values, split-adjusted only), `adj_factor`, `adj_close_yahoo`, `dividends`, `splits`.
+
+### Validation rules
+
+| Check | Severity |
+|---|---|
+| Duplicate dates, NaNs, zero or negative prices | ERROR (later phases refuse the data) |
+| Missing NYSE sessions, rows on non-session dates, zero volume, inconsistent OHLC, adjustment factor problems, stale data | WARNING |
+| One-day adjusted move above 20%, volume below 1% of the 50-day median, configured known events | FLAG: kept for manual review, **never deleted** |
+| Split continuity (proves there is no price cliff), dividends, largest move, cross-check with Yahoo | INFO |
+
+All thresholds live in `config/settings.yaml`.
+
+### Known data notes
+
+- **GOOG before 2014-04-03** is Yahoo's history of the original Google share (later GOOGL). Class C began regular trading on 2014-04-03. The 2014-03-27 "split" of 2.002 is the Class C stock dividend, and 2015-04-27 (1.00275) is the Class C adjustment payment. Volume on 2014-03-27 to 2014-04-02 is thin when-issued trading. All of this is flagged in the report.
+- **GOOG's 20-for-1 split (2022-07-18)** is verified by tests: the adjusted series moves -2.5% that day, while an unadjusted series would show -95%.
+- **^IRX** follows the bond-market calendar, so gaps on NYSE sessions are reported as INFO. It went briefly negative in March 2020, which is real history.
+
+## Limitations (so far)
+
+- **yfinance is an unofficial, unlicensed source.** It must be replaced by a licensed data feed before any real-money use.
+- Daily bars only: no intraday data. This matters for the VWAP strategy and for when stops fill.
+- The Phase 5 universe is today's large caps, which introduces survivorship bias. The report will state this.
+
+## Pre-registration
+
+The decision policy, risk limits, costs, data split, regime definitions and multi-ticker universe were written into `config/settings.yaml` on 2026-12-02, **before any strategy results existed**. Git history is the evidence, and a test guards the decision policy values.

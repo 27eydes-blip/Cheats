@@ -1,0 +1,81 @@
+"""Shared fixtures: an isolated config and Yahoo-shaped synthetic data.
+
+Synthetic data mimics yfinance's conventions exactly:
+* index: tz-aware America/New_York midnight timestamps on real NYSE sessions;
+* ``Close`` is split-adjusted but NOT dividend-adjusted;
+* ``Adj Close`` is split- AND dividend-adjusted;
+* ``Volume`` is split-adjusted.
+"""
+
+from __future__ import annotations
+
+import copy
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.config import load_config
+from src.data.calendar import trading_sessions
+
+SPLIT_DATE = pd.Timestamp("2022-07-18")
+SPLIT_RATIO = 20.0
+DIV_DATE = pd.Timestamp("2022-08-15")
+DIV_AMOUNT = 0.5  # per post-split share
+
+
+@pytest.fixture
+def cfg(tmp_path):
+    """Real config with every data path redirected into a temp directory."""
+    c = copy.deepcopy(load_config())
+    for key in ("raw", "processed", "metadata", "reports"):
+        c["data"]["paths"][key] = str(tmp_path / key)
+    return c
+
+
+def make_yahoo_raw(start: str = "2022-05-02", end: str = "2022-10-31", seed: int = 7,
+                   with_split: bool = True, with_dividend: bool = True) -> pd.DataFrame:
+    """Build a Yahoo-shaped raw frame with a 20:1 split and one dividend."""
+    rng = np.random.default_rng(seed)
+    days = trading_sessions(pd.Timestamp(start), pd.Timestamp(end))
+    n = len(days)
+    # Actual traded (unadjusted) close: ~2250 before the split, ~112 after.
+    rets = rng.normal(0.0, 0.012, n)
+    rets[0] = 0.0
+    split_adj_close = 110.0 * np.exp(np.cumsum(rets))          # continuous, split-adjusted
+    open_ = split_adj_close * (1 + rng.normal(0, 0.004, n))
+    high = np.maximum(open_, split_adj_close) * (1 + np.abs(rng.normal(0, 0.006, n)))
+    low = np.minimum(open_, split_adj_close) * (1 - np.abs(rng.normal(0, 0.006, n)))
+    volume = rng.integers(20_000_000, 40_000_000, n).astype(float)
+
+    splits = np.zeros(n)
+    if with_split:
+        splits[days.get_loc(SPLIT_DATE)] = SPLIT_RATIO
+    dividends = np.zeros(n)
+    adj_close = split_adj_close.copy()
+    if with_dividend:
+        i = days.get_loc(DIV_DATE)
+        dividends[i] = DIV_AMOUNT
+        factor = 1 - DIV_AMOUNT / split_adj_close[i - 1]
+        adj_close[:i] = split_adj_close[:i] * factor
+
+    idx = pd.DatetimeIndex(days).tz_localize("America/New_York").rename("Date")
+    return pd.DataFrame({
+        "Open": open_, "High": high, "Low": low, "Close": split_adj_close,
+        "Adj Close": adj_close, "Volume": volume,
+        "Dividends": dividends, "Stock Splits": splits,
+    }, index=idx)
+
+
+@pytest.fixture
+def yahoo_raw() -> pd.DataFrame:
+    """Default synthetic raw frame."""
+    return make_yahoo_raw()
+
+
+@pytest.fixture
+def processed(yahoo_raw):
+    """Synthetic raw frame run through the cleaner."""
+    from src.data.cleaner import clean
+    df, _ = clean(yahoo_raw, "TEST", "equity", pd.Timestamp("2030-01-01"))
+    return df
