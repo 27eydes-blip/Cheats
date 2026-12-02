@@ -292,7 +292,7 @@ def _app(tmp_path, monkeypatch):
     monkeypatch.setenv("ONYX_PAPER_DB", str(tmp_path / "paper.sqlite"))
     monkeypatch.setenv("ONYX_AUDIT_DB", str(tmp_path / "paper_audit.sqlite"))
     monkeypatch.setenv("ONYX_ACTOR", "dashboard-test")
-    return AppTest.from_file(str(PROJECT_ROOT / "src" / "dashboard" / "app.py"), default_timeout=60)
+    return AppTest.from_file(str(PROJECT_ROOT / "src" / "dashboard" / "pages" / "paper_trading.py"), default_timeout=60)
 
 
 def test_dashboard_kill_switch_button(tmp_path, monkeypatch):

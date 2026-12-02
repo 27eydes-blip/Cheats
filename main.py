@@ -9,6 +9,7 @@ Usage:
     python main.py backtest    # Phase 4: development + validation backtests (locked set NOT touched)
     python main.py multiticker # Phase 5: same frozen system on 23 tickers, development + validation only
     python main.py dashboard   # rebuild the dashboard from saved results (no backtests re-run)
+    python main.py report      # Phase 8: final standalone HTML report (+ freeze #3 percentile changes)
     python main.py ai-review   # Phase 6: Claude's plain-English review of SAVED results (needs ai.enabled + key)
     python main.py validation-status         # Phase 7: which systems passed validation (from saved results)
     python main.py paper run [--refresh]     # Phase 7: process new sessions (default research_only)
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from typing import Any
 
 from src.config import DISCLAIMER, load_config
 
@@ -240,6 +242,35 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_report(args: argparse.Namespace) -> int:
+    """Phase 8: rebuild the dashboard, compare percentiles across freeze #3, write the final HTML report."""
+    import json
+
+    from src.config import PROJECT_ROOT
+    from src.operations import load_operations
+    from src.reporting import final_report, percentile_changes
+    from src.reporting.rebuild import rebuild
+
+    cfg = load_config(args.config)
+    ops = load_operations(cfg)
+    rep = PROJECT_ROOT / "reports"
+    (rep / "final").mkdir(parents=True, exist_ok=True)
+    arch = rep / "archive_pre_freeze3"
+    if (arch / "phase4" / "dashboard_data.json").exists() and (arch / "phase5" / "phase5_results.json").exists():
+        cmp = percentile_changes.compare(arch / "phase4" / "dashboard_data.json", rep / "phase4" / "dashboard_data.json",
+                                         arch / "phase5" / "phase5_results.json", rep / "phase5" / "phase5_results.json")
+        (rep / "final" / "freeze3_percentile_changes.json").write_text(json.dumps(cmp, indent=1) + "\n")
+        (rep / "final" / "freeze3_percentile_changes.md").write_text(percentile_changes.markdown(cmp))
+        s = cmp["summary"]
+        print(f"Freeze #3 percentile changes: {s['changed']} of {s['percentiles_total_return']} changed; main results "
+              f"identical: {not cmp['main_result_differences']}")
+    print(f"Dashboard: {rebuild(rep, PROJECT_ROOT / cfg['logging']['audit_db'])}")
+    inputs = final_report.load_inputs(PROJECT_ROOT, cfg, ops)
+    out = final_report.write(rep / "final" / "onyx_meridian_report.html", **inputs)
+    print(f"Final report: {out} ({out.stat().st_size // 1024:,} KB)")
+    return 0
+
+
 def cmd_ai_review(args: argparse.Namespace) -> int:
     """Phase 6: AI review of the saved Phase 4 + 5 results (falls back gracefully when off)."""
     import json
@@ -394,6 +425,7 @@ def build_parser() -> argparse.ArgumentParser:
     mp_.set_defaults(func=cmd_multiticker)
     sub.add_parser("dashboard", help="rebuild the dashboard from saved results").set_defaults(func=cmd_dashboard)
     sub.add_parser("ai-review", help="Phase 6: AI review of saved results").set_defaults(func=cmd_ai_review)
+    sub.add_parser("report", help="Phase 8: final standalone HTML report").set_defaults(func=cmd_report)
     sub.add_parser("validation-status", help="Phase 7: pass/fail per system from saved results"
                    ).set_defaults(func=cmd_validation_status)
     pp = sub.add_parser("paper", help="Phase 7: paper trading (simulated only)")
@@ -411,11 +443,48 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _run_record(args: argparse.Namespace) -> tuple[Any, dict[str, Any]]:
+    """Open the audit log and describe this run (config hash, freezes, locked calls, git commit)."""
+    import hashlib
+    import json
+    import subprocess
+    from datetime import datetime, timezone
+
+    from src.backtest.freeze import config_hash
+    from src.config import PROJECT_ROOT
+    from src.logging_utils.audit_log import AuditLog
+
+    cfg = load_config(args.config)
+    root = PROJECT_ROOT / "metadata"
+    ops = PROJECT_ROOT / "config" / "operations.yaml"
+    locked = root / "locked_test_log.json"
+    try:
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, text=True).strip()
+    except Exception:
+        commit = "unknown"
+    cmd = args.command + (f" {args.paper_cmd}" if getattr(args, "paper_cmd", None) else "")
+    audit = AuditLog(PROJECT_ROOT / cfg["logging"]["audit_db"],
+                     run_id=f"cli_{cmd.replace(' ', '_')}_{datetime.now(timezone.utc):%Y%m%dT%H%M%S}")
+    rec = {"command": cmd, "config_hash": config_hash(),
+           "operations_hash": hashlib.sha256(ops.read_bytes()).hexdigest() if ops.exists() else None,
+           "freezes": len(json.loads((root / "freeze_log.json").read_text())) if (root / "freeze_log.json").exists() else 0,
+           "locked_calls": len(json.loads(locked.read_text())) if locked.exists() else 0, "code_version": commit}
+    return audit, rec
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Entry point. Every command is recorded in the audit log's ``runs`` table (start + end)."""
     args = build_parser().parse_args(argv)
     print(f"ONYX MERIDIAN - {DISCLAIMER}\n")
-    return int(args.func(args))
+    audit, rec = _run_record(args)
+    audit.log_run(event="start", status=None, detail={"argv": argv if argv is not None else sys.argv[1:]}, **rec)
+    status, code = "error", 1
+    try:
+        code = int(args.func(args))
+        status = "ok" if code == 0 else f"exit {code}"
+        return code
+    finally:
+        audit.log_run(event="end", status=status, detail={"exit_code": code}, **rec)
 
 
 if __name__ == "__main__":

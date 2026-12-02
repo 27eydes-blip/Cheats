@@ -16,6 +16,8 @@ Phase 6-7 extensions:
   approved, rejected, blocked, risk-rejected, queued, filled, expired, cancelled).
 * ``control_events``  - kill switch on/off, approvals and rejections by a person, mode in force.
 * ``config_snapshots``- config + operations values and their hashes, code version (git commit).
+* ``runs``            - Phase 8: every ``main.py`` command, start and end rows, with config hash,
+  operations hash, number of freezes, locked-test call count and code version.
 
 Rows are only ever inserted, never updated or deleted (a test enforces this API surface).
 """
@@ -118,6 +120,20 @@ CREATE TABLE IF NOT EXISTS control_events (
     event_values    TEXT,
     message         TEXT
 );
+CREATE TABLE IF NOT EXISTS runs (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    logged_at_utc   TEXT NOT NULL,
+    run_id          TEXT,
+    command         TEXT NOT NULL,
+    event           TEXT NOT NULL,
+    status          TEXT,
+    config_hash     TEXT,
+    operations_hash TEXT,
+    freezes         INTEGER,
+    locked_calls    INTEGER,
+    code_version    TEXT,
+    detail          TEXT
+);
 CREATE TABLE IF NOT EXISTS config_snapshots (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     logged_at_utc   TEXT NOT NULL,
@@ -132,7 +148,7 @@ CREATE TABLE IF NOT EXISTS config_snapshots (
 
 
 TABLES = ("rejections", "risk_events", "ai_calls", "signals", "decisions", "order_events", "control_events",
-          "config_snapshots")
+          "config_snapshots", "runs")
 
 
 def _now() -> str:
@@ -266,11 +282,48 @@ class AuditLog:
         self._conn.commit()
         return len(rows)
 
+    def log_run(self, *, command: str, event: str, status: str | None, config_hash: str | None,
+                operations_hash: str | None, freezes: int | None, locked_calls: int | None,
+                code_version: str | None, detail: dict[str, Any]) -> int:
+        """Insert one run row (``event`` = start / end)."""
+        return self._insert("runs", {"command": command, "event": event, "status": status,
+                                     "config_hash": config_hash, "operations_hash": operations_hash,
+                                     "freezes": freezes, "locked_calls": locked_calls,
+                                     "code_version": code_version, "detail": _json(detail)})
+
     def table(self, name: str) -> pd.DataFrame:
         """All rows of one audit table (read-only)."""
         if name not in TABLES:
             raise ValueError(f"unknown audit table {name!r}")
         return pd.read_sql_query(f"SELECT * FROM {name} ORDER BY id", self._conn)
+
+    def count(self, name: str) -> int:
+        """Number of rows in one audit table."""
+        if name not in TABLES:
+            raise ValueError(f"unknown audit table {name!r}")
+        return int(self._conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0])
+
+    def recent(self, name: str, limit: int = 200, run_id_like: str | None = None) -> pd.DataFrame:
+        """The latest ``limit`` rows of one table (newest first), optionally filtered by run id."""
+        if name not in TABLES:
+            raise ValueError(f"unknown audit table {name!r}")
+        q, params = f"SELECT * FROM {name}", []
+        if run_id_like:
+            q += " WHERE run_id LIKE ?"
+            params.append(f"%{run_id_like}%")
+        q += " ORDER BY id DESC LIMIT ?"
+        params.append(int(limit))
+        return pd.read_sql_query(q, self._conn, params=params)
+
+    def group_counts(self, name: str, column: str) -> pd.DataFrame:
+        """Row counts by one column (e.g. rejections by rule)."""
+        if name not in TABLES:
+            raise ValueError(f"unknown audit table {name!r}")
+        cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({name})")}
+        if column not in cols:
+            raise ValueError(f"{name} has no column {column!r}")
+        return pd.read_sql_query(f"SELECT {column}, COUNT(*) AS n FROM {name} GROUP BY {column} ORDER BY n DESC",
+                                 self._conn)
 
     def rejections(self) -> pd.DataFrame:
         """All rejection rows."""

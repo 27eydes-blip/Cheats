@@ -57,6 +57,27 @@ def append_pct_note(md_path: Path, too_few: list[tuple[str, str, int]]) -> bool:
     return True
 
 
+FREEZE3_HEADER = "## Freeze #3 note (client-approved bug fix, 2026-12-02)"
+FREEZE3_NOTE = f"""{FREEZE3_HEADER}
+
+The random-entry baseline now counts a trade that is still open at the end of a window for its full length (it
+was one session short). Only random-entry percentiles can change; no strategy, decision-policy, risk or cost value
+changed, and the main backtest results are unchanged. **Validation is no longer a clean check for this one
+measurement** (random-entry percentiles), because the fix was made after validation results had been seen. Which
+percentiles changed: `reports/final/freeze3_percentile_changes.md`. Locked out-of-sample test: 0 calls.
+"""
+
+
+def append_freeze3_note(md_path: Path, before: str | None = None) -> bool:
+    """Insert the freeze #3 note once (before ``before`` if that heading exists, else at the end)."""
+    text = md_path.read_text(encoding="utf-8")
+    if FREEZE3_HEADER in text:
+        return False
+    text = text.replace(before, FREEZE3_NOTE + "\n" + before, 1) if before and before in text else text + "\n" + FREEZE3_NOTE
+    md_path.write_text(text, encoding="utf-8")
+    return True
+
+
 def rebuild(reports_dir: Path, audit_path: Path | None = None) -> Path:
     """Write the dashboard from saved Phase 4 (+ Phase 5) results (no backtest re-run)."""
     bundle = json.loads((reports_dir / "phase4" / "dashboard_data.json").read_text())
@@ -73,4 +94,14 @@ def rebuild(reports_dir: Path, audit_path: Path | None = None) -> Path:
     if md.exists():
         append_phase4_note(md)
         append_pct_note(md, too_few)
+        if _freeze_count(reports_dir) >= 3:
+            append_freeze3_note(md, "## Did anything beat buy-and-hold GOOG after costs?")
+    p5md = reports_dir / "phase5" / "phase5_results.md"
+    if p5md.exists() and _freeze_count(reports_dir) >= 3:
+        append_freeze3_note(p5md, "## Summary: how many tickers")
     return write_dashboard(bundle, reports_dir / "phase4" / "onyx_meridian_dashboard.html")
+
+
+def _freeze_count(reports_dir: Path) -> int:
+    log = reports_dir.parent / "metadata" / "freeze_log.json"
+    return len(json.loads(log.read_text())) if log.exists() else 0

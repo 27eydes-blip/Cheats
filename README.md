@@ -4,9 +4,16 @@
 
 > **Research and simulation tool only. Not investment advice. No profitability is implied or guaranteed. Trading involves risk, including loss of capital. Backtests are research tools, not proof of future performance.**
 
-A measurable research process, not a market-guessing AI: fixed rule-based strategies produce explicit signals, deterministic code tests them, an independent risk engine can reject trades, and results are judged with realistic costs and a locked out-of-sample set. A failed strategy is a valid result.
+A measurable research process, not a market-guessing AI. Fixed rule-based strategies produce explicit signals, deterministic code tests them, and an independent risk engine can reject any trade. Results are judged with realistic costs, against buy-and-hold and against random entries, and a locked out-of-sample set is kept aside. A failed strategy is a valid result.
 
-**Version 1 is backtesting and paper trading only.** There is no live order execution and no broker connection.
+**Version 1 is backtesting and paper trading only.** There is no live order execution and no broker connection, and nothing in the code can reach a real account.
+
+## The short answer
+
+- **No strategy has shown an edge so far.** None of the ten strategies, the 20/50 variant or the combined system beat simply buying and holding after trading costs in a consistent way: not on GOOG in either period, and not on a majority of the 23 tickers in either period.
+- **The locked out-of-sample test has not been run.** It has 0 calls (`metadata/locked_test_log.json` does not exist). Nothing has met the bar that would justify using it.
+- **Nothing here is investment advice.** This is a research and simulation tool. No profitability is implied or guaranteed.
+- Every system therefore failed validation (`metadata/validation_status.json`). Paper trading places no orders, and the AI layer is off.
 
 ## Status
 
@@ -16,20 +23,96 @@ A measurable research process, not a market-guessing AI: fixed rule-based strate
 | 2 | Indicators and 10 strategies | Done (approved) |
 | 3 | Signal engine, decision policy, risk engine | Done (approved) |
 | 4 | Backtesting and validation | Done (approved); locked test NOT run |
-| 5 | Multi-ticker robustness | Done (approved); no system beat buy-and-hold on a majority of tickers |
-| 6 | AI analysis layer | Built (awaiting client approval); off by default |
-| 7 | Paper trading | Built (awaiting client approval); research_only by default |
-| 8 | Logging, report, dashboard | Not started |
+| 5 | Multi-ticker robustness | Done (approved) |
+| 6 | AI analysis layer | Done (approved); OFF (client instruction) |
+| 7 | Paper trading | Done (approved); research_only |
+| 8 | Audit log, final report, dashboard, README | Built (awaiting client approval) |
 
 ## Setup
 
 ```bash
-python -m venv .venv && source .venv/bin/activate   # Python 3.11+
+python -m venv .venv && source .venv/bin/activate   # Python 3.11+ (developed on 3.13)
 pip install -r requirements.txt
-cp .env.example .env    # only needed for the AI layer (Phase 6)
+python main.py data                                  # downloads and validates GOOG, SPY, QQQ, ^IRX
+python main.py data --universe                       # the 20-ticker Phase 5 universe
+python -m pytest                                     # full test suite
 ```
 
-## Phase 1: data
+- **Data is not committed.** Each machine downloads it again, and `metadata/data_log.json` (committed) records the hashes so any change in the source history is detected.
+- **The AI layer needs an API key only when it is switched on.** `cp .env.example .env` and set `ANTHROPIC_API_KEY`, then set `ai.enabled: true` in `config/operations.yaml`. It is off by default, and the whole system works without it.
+- **No broker SDK is installed or used.**
+
+## How to run each phase
+
+| Phase | Command | Output |
+|---|---|---|
+| 1 Data | `python main.py data` (`--universe` for Phase 5 tickers) | `data/`, `reports/data_quality.md`, `metadata/data_log.json` |
+| 2 Strategies | `python main.py signals` | signal counts on the development split only |
+| 3 Policy and risk | `python main.py policy` · `python main.py stress` | policy and risk-rule counts, stress scenarios |
+| 4 Backtest | `python main.py freeze --reason "..."` then `python main.py backtest` | `reports/phase4/` (report, charts, interactive dashboard) |
+| 5 Multi-ticker | `python main.py multiticker` | `reports/phase5/` |
+| 6 AI | `python main.py ai-review` | `reports/phase6/ai_backtest_review.json` (status `disabled` while off) |
+| 7 Paper | `python main.py validation-status` · `python main.py paper run [--refresh]` · `paper status / approve ID / reject ID / kill / release --reason "..."` | `logs/paper.sqlite`, audit log |
+| 8 Report and dashboard | `python main.py report` · `streamlit run src/dashboard/app.py` · `python main.py dashboard` | `reports/final/onyx_meridian_report.html`, the 7-page dashboard |
+
+`backtest` and `multiticker` refuse to run unless every frozen file and the config match the latest freeze. Every command is recorded in the audit log's `runs` table, with its config hash, number of freezes, locked-test call count and git commit.
+
+## How to read the results
+
+- **Start with the final report:** `reports/final/onyx_meridian_report.html`. It is one self-contained file that works offline. It opens with the answer, then shows the equity curves of every strategy against buy-and-hold, drawdowns, the metrics table, the multi-ticker results and the method and limitations.
+- **Beat buy-and-hold** means total return after costs above buying and holding the same ticker over the same window. An edge would need that in both development and validation, on GOOG and on a majority of the Phase 5 tickers.
+- **Development** (2004-2017) is in-sample. **Validation** (2017-12-28 to 2022-06-10) was not used to set anything. The **locked test** (2022-06-13 to 2026-12-01) has never been read.
+- **Breaker OFF = signal quality.** The 25% drawdown breaker stays tripped for the rest of a backtest once it trips (client decision). Breaker-ON results therefore mostly show when it tripped.
+- **Random-entry percentile:** the share of random-entry runs, with the same trade lengths, that the system beat. 50 means no better than luck.
+  - With fewer than 5 trades it is shown as "n/a (too few trades)".
+  - Phase 5 uses 200 seeds (about ±3-4 points); GOOG breaker-ON uses 1,000.
+  - Since freeze #3 (a bug fix to this baseline made after validation results were seen), validation is no longer a clean check for these percentiles. Which ones changed: `reports/final/freeze3_percentile_changes.md`.
+- **Many comparisons were made.** Some cells will look good by luck, so judge by counts and medians, never by the best cell.
+- **Dashboard** (`streamlit run src/dashboard/app.py`): seven pages, each with the disclaimer at the top and bottom.
+  - **Data Quality**
+  - **Strategy Signals**: through the end of validation only, plus paper-era sessions.
+  - **Backtest Results**
+  - **Risk Status**
+  - **AI Analysis**
+  - **Paper Trading**: the kill-switch button and approval queue.
+  - **Audit Log**
+
+## Safety rules built into the code
+
+- **Frozen code and config.** The strategies, indicators, engine, risk engine, backtester, split code and config values are hashed (`metadata/freeze_log.json`, 3 freezes). After any result was viewed, nothing was changed in response to it. The one later change was a client-approved bug fix, recorded as freeze #3 with a written reason.
+- **One way into the locked set.** Only `run_locked_oos_test()` can read locked-period rows. It needs a written reason and a matching freeze, and it logs every call. It has never been called.
+- **Operational switches sit outside the freeze.** `config/operations.yaml` holds AI on/off, paper mode, the config kill switch, and an explicit opt-in for systems that failed validation (empty). None of them can change a signal, a policy decision, a risk limit or a cost.
+- **Claude can never trade.** `src/ai` has no import path to the paper broker or any execution code (a test walks the import graph). Its replies are checked against a schema and against the input before they are kept, and every call is logged.
+- **Paper trading is simulated and fails closed.**
+  - The default mode, `research_only`, places no orders.
+  - A system that failed validation places nothing in any mode unless the client lists it.
+  - The kill switch (config, CLI or dashboard button) cancels open policy orders immediately; forced stop-loss and breaker exits still execute.
+  - There is no broker connection anywhere.
+- **The audit log is append-only.** `logs/audit.sqlite` holds:
+  - `runs`, `config_snapshots`
+  - `signals`, `decisions`
+  - `rejections` (with the rule that triggered), `risk_events`
+  - `order_events`, `control_events`
+  - `ai_calls`
+
+## Limitations
+
+- **yfinance is an unofficial, unlicensed source.** Replace it with a licensed data feed before any real-money use.
+- **Daily bars only.** VWAP is an approximation; stops trigger on the close and fill at the next open, so a gap can lose much more than the 10% stop.
+- **GOOG's history is dominated by a long bull market**, which makes buy-and-hold a demanding benchmark. The Phase 5 universe is today's large caps and ETFs, so survivorship bias flatters buy-and-hold further.
+- **Single-position, long-only, one ticker at a time.** There is no portfolio of strategies and no shorting (disabled).
+- **Signal quality is untested on the locked period.** Because nothing showed an edge, the locked test has deliberately not been run.
+- **Paper trading starts after 2026-12-01.** It needs new daily data (`paper run --refresh`). Until then it has nothing to process, and it never replays past sessions.
+- **The AI layer has only been tested with a fake client.** It is off, and no real API call has been made.
+- **Random baselines and walk-forward runs keep their risk rejections in memory.** Main, multi-ticker and paper runs write theirs to the audit log.
+
+## Pre-registration
+
+The decision policy, risk limits, costs, data split, regime definitions and multi-ticker universe were written into `config/settings.yaml` on 2026-12-02, **before any strategy results existed**. Git history is the evidence, and tests guard the values. No parameter, policy or risk value has been changed in response to any result.
+
+## Phase details
+
+### Phase 1: data
 
 ```bash
 python main.py data     # download, clean, validate, log, report
@@ -45,14 +128,14 @@ The command downloads GOOG, SPY, QQQ and ^IRX (13-week T-bill yield, used as the
 
 Data files are **not committed**. Each session re-downloads them, and the hashes in the committed `metadata/data_log.json` show whether the source changed any history. To run the tests offline without data, set `ONYX_ALLOW_MISSING_DATA=1`. This explicitly skips the real-data tests; it never passes them silently.
 
-### Conventions
+#### Conventions
 
 - **Dates:** every date is the America/New_York trading-session date, stored timezone-naive.
 - **Prices:** `open/high/low/close` are split- and dividend-adjusted. We compute the dividend factor ourselves from Yahoo's split-adjusted Close and the dividend amounts (each ex-date multiplies earlier prices by `1 - D / previous close`). We then cross-check it against Yahoo's Adj Close: the maximum difference observed is about 1e-6.
 - **Why not hash Yahoo's Adj Close:** Yahoo recalculates it on every request with float noise, so it would report false "history changed" results. Our own adjustment is fully reproducible from the hashed primary columns.
 - **Raw audit columns:** `raw_open/high/low/close` (Yahoo's values, split-adjusted only), `adj_factor`, `adj_close_yahoo`, `dividends`, `splits`.
 
-### Validation rules
+#### Validation rules
 
 | Check | Severity |
 |---|---|
@@ -63,13 +146,13 @@ Data files are **not committed**. Each session re-downloads them, and the hashes
 
 All thresholds live in `config/settings.yaml`.
 
-### Known data notes
+#### Known data notes
 
 - **GOOG before 2014-04-03** is Yahoo's history of the original Google share (later GOOGL). Class C began regular trading on 2014-04-03. The 2014-03-27 "split" of 2.002 is the Class C stock dividend, and 2015-04-27 (1.00275) is the Class C adjustment payment. Volume on 2014-03-27 to 2014-04-02 is thin when-issued trading. All of this is flagged in the report.
 - **GOOG's 20-for-1 split (2022-07-18)** is verified by tests: the adjusted series moves -2.5% that day, while an unadjusted series would show -95%.
 - **^IRX** follows the bond-market calendar, so gaps on NYSE sessions are reported as INFO. It went briefly negative in March 2020, which is real history.
 
-## Phase 2: indicators and strategies
+### Phase 2: indicators and strategies
 
 ```bash
 python main.py signals   # signal statistics on the GOOG DEVELOPMENT split only (no performance numbers)
@@ -89,7 +172,7 @@ python main.py signals   # signal statistics on the GOOG DEVELOPMENT split only 
 
   Two deliberately broken strategies are kept in the suite to prove the checker catches look-ahead.
 
-## Phase 3: signal engine, decision policy, risk engine
+### Phase 3: signal engine, decision policy, risk engine
 
 ```bash
 python main.py policy   # policy and data-rule counts on the GOOG DEVELOPMENT split only
@@ -110,7 +193,7 @@ python main.py stress   # synthetic stress scenario for every risk rule
 - **Audit log** (`src/logging_utils/audit_log.py`): an append-only SQLite log (`logs/audit.sqlite`, not committed). Every rejection records the rule, all rules that failed, the values checked and a UTC timestamp. Every risk event is logged too.
 - **No-look-ahead test:** extended to the signal engine, the decision policy, the risk engine (through a minimal cost-free simulator used only for testing) and policy plus risk end to end.
 
-## Phase 4: backtesting and validation
+### Phase 4: backtesting and validation
 
 ```bash
 python main.py freeze --reason "..."   # record config + code hashes (a written reason is required)
@@ -124,6 +207,7 @@ python main.py backtest                 # development + validation only; refuses
 - **Freezes** (`metadata/freeze_log.json`):
   - **#1** was recorded before any validation data was read;
   - **#2** was recorded before any development or validation result was computed. Its config differs from #1 only by the client-approved `walk_forward.test_window` entry, which a test verifies.
+  - **#3** (client-approved bug fix) changed only the random-entry baseline: a trade still open at the end of a window now counts its full length. No strategy, policy, risk or cost change; config values identical to #2. Validation is no longer a clean check for random-entry percentiles.
 - **Backtester** (`src/backtest/backtester.py`): event-driven.
   - A signal at the close of day t fills at the open of day t+1 through the shared cost model: 1 bp commission, 1 bp spread per side, 5 bp slippage.
   - $100k start, whole shares, idle cash earns the T-bill rate (^IRX), and the risk engine runs in the loop.
@@ -139,7 +223,16 @@ python main.py backtest                 # development + validation only; refuses
   - **It has not been run.**
 - **Project rule (client):** once any development or validation result has been viewed, no strategy parameter, policy number or risk value may change in response. Any change or bug fix must be raised with the client first, recorded with a written reason in a new freeze, and noted as no longer cleanly validated.
 
-## Phase 6: AI analysis layer (research summaries only)
+### Phase 5: multi-ticker robustness
+
+```bash
+python main.py multiticker   # same frozen system on 23 tickers, development + validation only (refuses unless frozen)
+```
+
+- The same frozen strategies, policy, risk rules and costs on GOOG, SPY, QQQ and the 20 pre-registered tickers, with the same fixed windows; no row after 2022-06-10 is read for any ticker.
+- Reports how many tickers each system beats buy-and-hold on, the median excess return and the random-entry percentile (200 seeds; GOOG breaker-ON keeps Phase 4's 1,000), breaker on and off, with every cell shown (`reports/phase5/phase5_results.md`).
+
+### Phase 6: AI analysis layer (research summaries only)
 
 - **Claude never places orders.** `src/ai` has no import path to the paper broker, the backtester, the risk engine, the sizer or the dashboard; a test walks the import graph to prove it.
 - **Inputs and outputs are JSON.** Claude gets deterministic JSON (signals, votes, indicators, risk status, account) and must return JSON matching a strict schema. The content is then checked against the input: no invented strategies, nothing listed as both agreeing and conflicting, and a backtest review must name exactly the systems the numbers say beat buy-and-hold.
@@ -148,7 +241,7 @@ python main.py backtest                 # development + validation only; refuses
 - **Off by default.** Switch it on with `ai.enabled: true` in `config/operations.yaml` and `ANTHROPIC_API_KEY` in the environment. The model is `claude-sonnet-5-5` (from `settings.yaml`).
 - **Command:** `python main.py ai-review` writes Claude's plain-English review of the saved Phase 4 and 5 results.
 
-## Phase 7: paper trading (simulated only)
+### Phase 7: paper trading (simulated only)
 
 - **Where the switches live:** `config/operations.yaml`, deliberately kept outside the freeze. It holds the autonomy mode, the config kill switch and the explicit opt-in list for systems that failed validation.
 - **What a run does:** `python main.py paper run [--refresh]` handles each new session once, after its close. The steps are signals → decision policy → gates → risk engine → simulated order. Orders fill at the next open, using the backtester's cost model.
@@ -165,14 +258,6 @@ python main.py backtest                 # development + validation only; refuses
 - **Control page:** `streamlit run src/dashboard/app.py` shows the kill-switch button, the approval queue, the account, orders, sessions, AI summaries and control events. Approvals are also available from the CLI with `paper approve|reject ID`.
 - **Audit tables:** `signals`, `decisions`, `order_events`, `control_events` and `config_snapshots`, all append-only.
 
-## Limitations (so far)
+---
 
-- **yfinance is an unofficial, unlicensed source.** It must be replaced by a licensed data feed before any real-money use.
-- Daily bars only: no intraday data. This matters for the VWAP strategy and for when stops fill: stops trigger on the close and fill at the next open, so a gap can lose much more than 10%.
-- Results cover a single stock (GOOG) whose history is dominated by a long bull market. Buy-and-hold is a demanding benchmark in that setting.
-- Random-baseline runs keep their risk rejections in memory; only the main, walk-forward and robustness runs write rejections to the SQLite audit log.
-- The Phase 5 universe is today's large caps, which introduces survivorship bias. The report will state this.
-
-## Pre-registration
-
-The decision policy, risk limits, costs, data split, regime definitions and multi-ticker universe were written into `config/settings.yaml` on 2026-12-02, **before any strategy results existed**. Git history is the evidence, and a test guards the decision policy values.
+*Research and simulation tool only. Not investment advice. No profitability is implied or guaranteed. Trading involves risk, including loss of capital. Backtests are research tools, not proof of future performance.*
