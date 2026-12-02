@@ -52,6 +52,6 @@ st.subheader("Rejections by rule (all runs)")
 st.dataframe(audit.group_counts("rejections", "rule"), width="stretch", hide_index=True)
 st.caption(f"{audit.count('rejections'):,} rejections logged; every one carries the rule that triggered it.")
 st.subheader("Latest risk events")
-st.dataframe(audit.recent("risk_events", 100)[["logged_at_utc", "run_id", "event_date", "ticker", "event", "message"]],
+st.dataframe(audit.recent("risk_events", 100)[["event_date", "ticker", "event", "message", "run_id", "logged_at_utc"]],
              width="stretch", hide_index=True)
 footer()

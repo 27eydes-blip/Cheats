@@ -240,7 +240,7 @@ def _page(name, monkeypatch, tmp_path, real=False):
         for k, v in {"ONYX_REPORTS": tmp_path / "reports", "ONYX_PAPER_DB": tmp_path / "p.sqlite",
                      "ONYX_AUDIT_DB": tmp_path / "a.sqlite"}.items():
             monkeypatch.setenv(k, str(v))
-    return AppTest.from_file(str(PROJECT_ROOT / "src" / "dashboard" / "pages" / f"{name}.py"), default_timeout=240).run()
+    return AppTest.from_file(str(PROJECT_ROOT / "src" / "dashboard" / "views" / f"{name}.py"), default_timeout=240).run()
 
 
 def _disclaimer_top_and_bottom(at):
@@ -320,3 +320,10 @@ def test_readme_states_the_required_facts():
                  "## How to read the results", "## Limitations", "streamlit run src/dashboard/app.py",
                  "python main.py report", "no broker connection"):
         assert must in r, must
+
+
+def test_no_legacy_pages_folder_next_to_app():
+    # A folder named "pages" beside app.py makes Streamlit list raw file names in the sidebar
+    # instead of the seven st.navigation titles (seen in the Phase 8 screenshots).
+    assert not (PROJECT_ROOT / "src" / "dashboard" / "pages").exists()
+    assert (PROJECT_ROOT / "src" / "dashboard" / "views").is_dir()

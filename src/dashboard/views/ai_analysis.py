@@ -29,7 +29,7 @@ calls = audit.recent("ai_calls", 200)
 st.write(f"{audit.count('ai_calls'):,} calls logged.")
 if not calls.empty:
     st.dataframe(audit.group_counts("ai_calls", "status"), width="stretch", hide_index=True)
-    st.dataframe(calls[["logged_at_utc", "purpose", "status", "detail", "model_requested", "model_served",
+    st.dataframe(calls[["purpose", "status", "detail", "logged_at_utc", "model_requested", "model_served",
                         "request_id", "stop_reason"]], width="stretch", hide_index=True)
 store = PaperStore(c.paper_db, audit, c.cfg["backtest"]["initial_capital"])
 st.subheader("Paper-session summaries")

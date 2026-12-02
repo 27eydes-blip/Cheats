@@ -25,5 +25,5 @@ PAGES = [("data_quality.py", "Data Quality", ":material/fact_check:"),
          ("ai_analysis.py", "AI Analysis", ":material/psychology:"),
          ("paper_trading.py", "Paper Trading", ":material/receipt_long:"),
          ("audit_log.py", "Audit Log", ":material/history:")]
-nav = st.navigation([st.Page(str(HERE / "pages" / f), title=t, icon=i, url_path=f[:-3]) for f, t, i in PAGES])
+nav = st.navigation([st.Page(str(HERE / "views" / f), title=t, icon=i, url_path=f[:-3]) for f, t, i in PAGES])
 nav.run()

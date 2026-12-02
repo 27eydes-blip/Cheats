@@ -22,5 +22,29 @@
     "random_backtests": 216000,
     "benchmark_backtests": 46,
     "new_distinct_parameter_sets": 0
+  },
+  {
+    "run_at_utc": "2026-12-02T12:59:45.606255+00:00",
+    "kind": "phase4_dev_val",
+    "seeds": 1000,
+    "backtests_total": 24556,
+    "backtests_by_kind": {
+      "random": 24000,
+      "robustness": 268,
+      "walk_forward": 234,
+      "main": 48,
+      "benchmark": 6
+    },
+    "distinct_strategy_parameter_sets": 280
+  },
+  {
+    "run_at_utc": "2026-12-02T14:58:37.339372+00:00",
+    "kind": "phase5_multiticker_dev_val",
+    "seeds": 200,
+    "tickers": 23,
+    "system_backtests": 1104,
+    "random_backtests": 216000,
+    "benchmark_backtests": 46,
+    "new_distinct_parameter_sets": 0
   }
 ]

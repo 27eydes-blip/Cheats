@@ -40,7 +40,7 @@ else:
     if ch:
         st.subheader("Validator changes")
         for x in ch:
-            st.markdown(f"- **{x.get('rule', x.get('id', 'change'))}** ({str(x.get('changed_at_utc', ''))[:10]}): "
+            st.markdown(f"- **{x.get('rule', x.get('id', 'change'))}** ({str(x.get('applied_at_utc', x.get('changed_at_utc', '')))[:10]}): "
                         f"{x.get('reason', x.get('description', ''))}")
 for name in ("data_quality.md", "data_quality_universe.md"):
     p = c.reports / name
