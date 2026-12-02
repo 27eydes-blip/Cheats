@@ -1,5 +1,7 @@
 # Why MSFT / momentum (validation) scored percentile 0 (report-only investigation)
 
+> **Status: resolved by freeze #3 (2026-12-02, client-approved).** A trade still open at the end of a window now counts its full length. The MSFT momentum validation percentile moved from 0.0 to 50.0 (still shown as n/a, too few trades); no verdict changed. The test named under "Not done" was replaced by `test_old_one_trade_baseline_bug_reproduced` and `test_one_trade_baseline_bug_fixed` in `tests/test_display.py`. The text below is the original report-only investigation.
+
 *Research and simulation tool only. Not investment advice. No profitability is implied or guaranteed. Trading involves risk, including loss of capital. Backtests are research tools, not proof of future performance.*
 
 **Status: explained. Report-only. No frozen code was changed, and no result was re-run.**
