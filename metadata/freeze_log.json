@@ -1,0 +1,38 @@
+[
+  {
+    "frozen_at_utc": "2026-12-02T06:26:38.608547+00:00",
+    "git_commit": "d5a7d0d04af09673a7142d19ec74b5a44f8b81a1",
+    "reason": "Phase 4 start: config (incl. fixed split boundaries, locked policy/risk/costs/strategy parameters) frozen BEFORE any validation data is read. Backtester code not yet written.",
+    "config_hash": "10dedb71ce802240d61f686838ef21cad5b1f37065ad032a1524ee63e3bba256",
+    "code_hash": "f0e763844dbeff75538a8c94dcb813f79d27373a36d96a4a4a8cbf8a82438bb5",
+    "code_files": {
+      "src/backtest/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/backtest/freeze.py": "f4511cf255c696aaca27624d6b0c533cafdd5acd4d4af7b63b4196c6d9038734",
+      "src/config.py": "1ece839a462ad3628183e7e8c5dcb83b31366cfc0ecaf2ddddfd6c2fc4326b0e",
+      "src/data/splits.py": "1202944e97f9e94c32aeffdff6be3c9127df14f634d215a34aeb87d2a95d9f12",
+      "src/engine/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/engine/decision_policy.py": "dbc8d7c9a2689d3b032f645a44bdd9ba994f1bb36a2b1b10cc72df19c8d8ce38",
+      "src/engine/signal_engine.py": "399f840905a101527fda7f4b2e24f33b1af62143a2858f30d5116bc8cd04fa4d",
+      "src/engine/sizer.py": "5f14fe70c1b6c987377ca7b5215a6972aaf10031cc580781225ad15a45ab21ad",
+      "src/indicators/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/indicators/indicators.py": "275a7d3fed1ebd62d9cd6e0695ec5a9c596583c66ce8269d25fecfbf274d679c",
+      "src/risk/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/risk/risk_engine.py": "9ded29133eb579cd625198186ac71c446e8f3d7740e25796f2c03dc991666519",
+      "src/risk/simulator.py": "ac663027846d7e22e8321f27f330a354b0daf03e1d5b9671036697f65ca0be95",
+      "src/risk/stress_scenarios.py": "58fd3d227ad3f5fbbcee62a1d83ff83b37ab0b3342a12638cda6c180752c8e5e",
+      "src/strategies/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/strategies/base.py": "88062324a577a4c99f04045f78f0a905b893354444679e93f0b97928d2de0e62",
+      "src/strategies/bollinger.py": "c4c28a2592f6625cbf3589a99c01ec59298cba0635a4a4034ddd36d424043500",
+      "src/strategies/breakout.py": "1ac78e592ead964c5048439d268c169e6e31b491c9af2dfbde7f50147197c9e8",
+      "src/strategies/ma_crossover.py": "459c1a07c9b7c87ed51acc002a394a45408162f28c9d829d3d7d24e13da4cb1e",
+      "src/strategies/macd.py": "693259e30e9270ea4f367afd0a0044da25cfec1e1343caa519aeea009756c068",
+      "src/strategies/mean_reversion.py": "e999b64eb1204852f656661a40d2b7a56c723fb03a556559d0d10344a1afe168",
+      "src/strategies/momentum.py": "d3aa38c21cb54de36afb895a511b2d46cbeff5a44809fde797e1c8e610b3e1e0",
+      "src/strategies/registry.py": "c0f58724d9e23828bde97b43b49a40bc197a8eab48a46a4ace8621383578fe62",
+      "src/strategies/rsi.py": "d44daa43e03adaff24f66d9c3b87dbddb944e7f909231a144d801d31a3abe81f",
+      "src/strategies/trend_following.py": "f8a30355ed57d97efca6d0de1feeeb8a46dd8efecd4d7ed582d846a28b2ee153",
+      "src/strategies/volume.py": "e90eb821d12b741eb2fdfe63838aa88ee662cb56bf6420aeb924a261f8d3f072",
+      "src/strategies/vwap.py": "90fffe5e43aac45c17d9c2fcd11fa9d3b9c6b2e4e2e6b3c0b6acfc9adf20a856"
+    }
+  }
+]
