@@ -13,6 +13,7 @@ A measurable research process, not a market-guessing AI. Fixed rule-based strate
 - **No strategy has shown an edge so far.** None of the ten strategies, the 20/50 variant or the combined system beat simply buying and holding after trading costs in a consistent way: not on GOOG in either period, and not on a majority of the 23 tickers in either period.
 - **The locked out-of-sample test has not been run.** It has 0 calls (`metadata/locked_test_log.json` does not exist). Nothing has met the bar that would justify using it.
 - **Nothing here is investment advice.** This is a research and simulation tool. No profitability is implied or guaranteed.
+- **The price data is unofficial.** It comes from Yahoo Finance through yfinance, an unofficial and unlicensed scraper. Replace it with a licensed data feed before any real-money use.
 - Every system therefore failed validation (`metadata/validation_status.json`). Paper trading places no orders, and the AI layer is off.
 
 ## Status
@@ -26,17 +27,19 @@ A measurable research process, not a market-guessing AI. Fixed rule-based strate
 | 5 | Multi-ticker robustness | Done (approved) |
 | 6 | AI analysis layer | Done (approved); OFF (client instruction) |
 | 7 | Paper trading | Done (approved); research_only |
-| 8 | Audit log, final report, dashboard, README | Built (awaiting client approval) |
+| 8 | Audit log, final report, dashboard, README | Done (approved) |
 
 ## Setup
 
 ```bash
-python -m venv .venv && source .venv/bin/activate   # Python 3.11+ (developed on 3.13)
+python -m venv .venv && source .venv/bin/activate   # tested on Python 3.13
 pip install -r requirements.txt
 python main.py data                                  # downloads and validates GOOG, SPY, QQQ, ^IRX
 python main.py data --universe                       # the 20-ticker Phase 5 universe
-python -m pytest                                     # full test suite
+python -m pytest                                     # full test suite (needs the data from both commands above)
 ```
+
+- **Tested with** Python 3.13, pandas 3.0, numpy 2.5, Streamlit 1.68, anthropic 2.16, plotly 7.2, yfinance 1.8. The dashboard needs Streamlit 1.68 or later.
 
 - **Data is not committed.** Each machine downloads it again, and `metadata/data_log.json` (committed) records the hashes so any change in the source history is detected.
 - **The AI layer needs an API key only when it is switched on.** `cp .env.example .env` and set `ANTHROPIC_API_KEY`, then set `ai.enabled: true` in `config/operations.yaml`. It is off by default, and the whole system works without it.
