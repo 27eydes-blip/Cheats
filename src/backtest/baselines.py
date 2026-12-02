@@ -89,5 +89,16 @@ def percentile_of(value: float, dist: np.ndarray) -> float:
 
 
 def trade_durations(res: BacktestResult) -> list[int]:
-    """Holding lengths (sessions) of a run's trades."""
-    return [max(1, int(x)) for x in res.trades["sessions_held"]] if len(res.trades) else []
+    """Holding lengths of a run's trades, in the units ``random_schedule`` places.
+
+    A closed trade from the fill at session i to the exit fill at session j is exposed for
+    j - i sessions (``sessions_held``). A trade still OPEN at the end of the window is valued
+    at the final CLOSE, i.e. it is exposed through the last session: one session more than
+    its ``sessions_held`` (last index - entry index). Freeze #3 (2026-12-02) fixed this: the
+    old code dropped that session, so a strategy long for the whole window could never be
+    reproduced by the random baseline (MSFT momentum, validation, scored percentile 0).
+    """
+    if not len(res.trades):
+        return []
+    end = res.trades["exit_reason"] == "end_of_window"
+    return [max(1, int(x) + (1 if e else 0)) for x, e in zip(res.trades["sessions_held"], end)]

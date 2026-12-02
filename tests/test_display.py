@@ -137,42 +137,67 @@ def test_phase4_note_lists_too_few_cells_once(tmp_path):
 
 
 # ----------------------------------------------------------------------------------------
-# The MSFT / momentum validation anomaly, reproduced on synthetic data (report-only).
+# The MSFT / momentum validation anomaly: old bug reproduced, fix proved (freeze #3).
 # ----------------------------------------------------------------------------------------
-def test_one_trade_baseline_quirk_is_reproduced():
-    """A strategy long for the WHOLE window equals buy-and-hold, but its random baseline can
-    never reproduce it:
-
-    1. The strategy's end-of-window trade is recorded with ``sessions_held = n - 1`` (index of
-       the last session minus index of the entry session), although it is exposed for all n
-       sessions and is valued at the final CLOSE.
-    2. ``random_schedule`` places one (n - 1)-session interval in an n-session window, so
-       only two placements exist: (0, n-1) - enter on day 0, EXIT AT THE OPEN of the last
-       session; or (1, n) - enter one session LATE and hold to the close.
-    3. Neither equals the strategy, so every random run differs from it by one session of
-       price action at one end. In MSFT validation both of those sessions happened to help
-       the random runs, so all 200 beat the strategy -> percentile 0.
-    """
+def _always_long_case():
     idx = synthetic("AAA").index
     close = pd.Series(100 * 1.0007 ** np.arange(len(idx)) * (1 + 0.004 * np.sin(np.arange(len(idx)))), index=idx)
     bars = pd.DataFrame({"open": close * 0.998, "high": close * 1.01, "low": close * 0.99, "close": close,
                          "volume": 1e6}, index=idx)                 # steady uptrend: no stop-loss, no breaker
     rf = pd.Series(2.0, index=idx)
     start, end = pd.Timestamp("2018-01-02"), pd.Timestamp("2018-12-31")
-    always = pd.Series(True, index=bars.index)
-    never = pd.Series(False, index=bars.index)
-    strat = run_backtest("always_long", bars, always, never, start, end, CFG, ticker="AAA", rf=rf, breaker=False)
-    n = int(((bars.index >= start) & (bars.index <= end)).sum())
-    assert len(strat.trades) == 1 and strat.trades.exit_reason.iloc[0] == "end_of_window"
-    dur = trade_durations(strat)
-    assert dur == [n - 1]                                            # (1) one session short
-    placements = {tuple(random_schedule(n, dur, np.random.default_rng(s))) for s in range(200)}
-    assert placements == {((0, n - 1),), ((1, n),)}                   # (2) only two placements
+    strat = run_backtest("always_long", bars, pd.Series(True, index=idx), pd.Series(False, index=idx),
+                         start, end, CFG, ticker="AAA", rf=rf, breaker=False)
+    n = int(((idx >= start) & (idx <= end)).sum())
+    return bars, rf, start, end, strat, n
+
+
+def _random_outcomes(bars, rf, start, end, dur):
     runs = {}
     for s in range(200):
         r = random_entry_run(bars, start, end, CFG, "AAA", rf, dur, s)
-        runs[(r.trades.entry_date.iloc[0], r.trades.exit_reason.iloc[0])] = r.equity.iloc[-1]
+        runs.setdefault((r.trades.entry_date.iloc[0], r.trades.exit_reason.iloc[0]), []).append(r.equity.iloc[-1])
+    return runs
+
+
+def test_old_one_trade_baseline_bug_reproduced():
+    """OLD behaviour (before freeze #3): the open trade was counted one session short
+    (sessions_held = n - 1), so a strategy long for the WHOLE window - identical to
+    buy-and-hold - had only two random placements, neither equal to it: enter on day 0 but
+    EXIT AT THE OPEN of the last session, or enter one session LATE. In MSFT validation both
+    happened to beat the strategy, so it scored percentile 0."""
+    bars, rf, start, end, strat, n = _always_long_case()
+    assert len(strat.trades) == 1 and strat.trades.exit_reason.iloc[0] == "end_of_window"
+    old = [int(x) for x in strat.trades["sessions_held"]]           # the old trade_durations
+    assert old == [n - 1]
+    assert {tuple(random_schedule(n, old, np.random.default_rng(s))) for s in range(200)} == {((0, n - 1),), ((1, n),)}
+    runs = _random_outcomes(bars, rf, start, end, old)
     assert len(runs) == 2
-    for (entry_date, reason), eq in runs.items():                    # (3) neither equals the strategy
+    for (entry_date, reason), eqs in runs.items():
         assert (entry_date, reason) != (strat.trades.entry_date.iloc[0], "end_of_window")
-        assert not math.isclose(eq, strat.equity.iloc[-1], rel_tol=1e-12)
+        assert not any(math.isclose(e, strat.equity.iloc[-1], rel_tol=1e-12) for e in eqs)
+
+
+def test_one_trade_baseline_bug_fixed():
+    """FIXED: the open trade counts its full length, the only random placement is the
+    strategy itself, every random run equals it exactly and the percentile is 50 (a tie)."""
+    from src.backtest.baselines import percentile_of
+    bars, rf, start, end, strat, n = _always_long_case()
+    dur = trade_durations(strat)
+    assert dur == [n]
+    assert {tuple(random_schedule(n, dur, np.random.default_rng(s))) for s in range(200)} == {((0, n),)}
+    runs = _random_outcomes(bars, rf, start, end, dur)
+    assert list(runs) == [(strat.trades.entry_date.iloc[0], "end_of_window")]
+    eqs = np.array(runs[list(runs)[0]])
+    assert (eqs == strat.equity.iloc[-1]).all()                       # bit-identical to the strategy
+    tr = eqs / strat.initial_capital - 1
+    assert percentile_of(strat.equity.iloc[-1] / strat.initial_capital - 1, tr) == 50.0
+
+
+def test_closed_trades_keep_their_length():
+    """Only an open end-of-window trade gains a session; closed trades are unchanged."""
+    from src.backtest.backtester import BacktestResult
+    trades = pd.DataFrame({"sessions_held": [3, 7, 10], "exit_reason": ["signal", "risk:stop_loss", "end_of_window"]})
+    res = BacktestResult.__new__(BacktestResult)
+    res.trades = trades
+    assert trade_durations(res) == [3, 7, 11]
