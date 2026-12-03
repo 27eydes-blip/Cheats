@@ -46,5 +46,83 @@
     "random_backtests": 216000,
     "benchmark_backtests": 46,
     "new_distinct_parameter_sets": 0
+  },
+  {
+    "run_at_utc": "2026-12-03T01:36:58.820643+00:00",
+    "kind": "phase4_dev_val",
+    "seeds": 1000,
+    "backtests_total": 24556,
+    "backtests_by_kind": {
+      "random": 24000,
+      "robustness": 268,
+      "walk_forward": 234,
+      "main": 48,
+      "benchmark": 6
+    },
+    "distinct_strategy_parameter_sets": 280,
+    "provenance": {
+      "stamped_at_utc": "2026-12-03T01:36:58.699514+00:00",
+      "git_commit": "cae6da2a9085e3e21a52d9923231889a3f08347f",
+      "git_uncommitted_changes": false,
+      "audit_run_id": "phase4_20261203T012320800646_c81e94",
+      "freeze_number": 4,
+      "freeze_code_hash": "548cbe1e6e10e07ae4a19635ce143df2fcda8771727427ff9c31a68cb45413b1",
+      "freeze_config_hash": "08798d738580072c5b6ab8e5fe5b29f9d4bdb326f487d0abf0efaa26883230fe",
+      "freeze_verified": true,
+      "config_hash": "08798d738580072c5b6ab8e5fe5b29f9d4bdb326f487d0abf0efaa26883230fe",
+      "data_sha256": {
+        "GOOG": "4e91b63b48d22048b93c86bba445f9c688cd15c61bee165e7414dad60ab90ae8",
+        "SPY": "a8c54ea348dfa21b56a6d293767ddbc9ed2c057eb435f780852fc9b276b58480",
+        "QQQ": "70339afb3fb23b6db5af69e0e8833f978c3b2303ce29e48d553abb54d3711e36",
+        "^IRX": "c8c7620ffc62da6dfc5b8b7e19a446ef58a88871ad99be0aaf09704f7c8046fb"
+      }
+    }
+  },
+  {
+    "run_at_utc": "2026-12-03T03:09:34.154634+00:00",
+    "kind": "phase5_multiticker_dev_val",
+    "seeds": 200,
+    "tickers": 23,
+    "system_backtests": 1104,
+    "random_backtests": 216000,
+    "benchmark_backtests": 46,
+    "new_distinct_parameter_sets": 0,
+    "provenance": {
+      "stamped_at_utc": "2026-12-03T03:09:26.720073+00:00",
+      "git_commit": "cae6da2a9085e3e21a52d9923231889a3f08347f",
+      "git_uncommitted_changes": true,
+      "audit_run_id": "phase5_20261203T030924229321_e3e0e9",
+      "freeze_number": 4,
+      "freeze_code_hash": "548cbe1e6e10e07ae4a19635ce143df2fcda8771727427ff9c31a68cb45413b1",
+      "freeze_config_hash": "08798d738580072c5b6ab8e5fe5b29f9d4bdb326f487d0abf0efaa26883230fe",
+      "freeze_verified": true,
+      "config_hash": "08798d738580072c5b6ab8e5fe5b29f9d4bdb326f487d0abf0efaa26883230fe",
+      "data_sha256": {
+        "GOOG": "4e91b63b48d22048b93c86bba445f9c688cd15c61bee165e7414dad60ab90ae8",
+        "SPY": "a8c54ea348dfa21b56a6d293767ddbc9ed2c057eb435f780852fc9b276b58480",
+        "QQQ": "70339afb3fb23b6db5af69e0e8833f978c3b2303ce29e48d553abb54d3711e36",
+        "AAPL": "598d65c0cef6aa0dfa722926fa3c92d6ac089e93122f0cc2b22d2ccee1aef3c8",
+        "MSFT": "ae30ea52c64dda09130a5f056c539dce3cf232018ee802346e721ea59846e1e3",
+        "AMZN": "00a0cdc20699e8e4ae87af0bb517607d320746247246f9023164d4a5db0203b3",
+        "NVDA": "23bf479d91304d63a838947c3fe228843a3a7f962d76b8972b7fe1ec779e0ceb",
+        "JPM": "b09b2fdc7e0e1f167e9da9631aec1da3d89ee6ba9c15b603e526c6fd8be8397d",
+        "JNJ": "804e0be5c88d47b205d43d7b45857d312cedf034c25da036c84c0d3c6d320fa8",
+        "XOM": "88336822deb2ceaa072678268cbab5de1c88dc55b979943201d6e11077c7a4c3",
+        "PG": "2beddcabf7d6c20f42dc3e6d380b833b3734361143547c52ebbe5a691461a806",
+        "KO": "492d7174820ebe93eccf46964fb864a873173e3cf205cd33b0fb809aa9fd0eb4",
+        "WMT": "a5bb715300ae10d7b30cf5f787fa25bfaaab57061f6fb94892704226f27568f9",
+        "UNH": "dc679eedf597d6d1d5022f8452011b2f6843a41c2d3848bceba1f86e517a5ec0",
+        "HD": "40e29bf029a1cb01e2513c51ef86657e8d135913038c30e2daf74727e7c40d77",
+        "INTC": "b48e5ef388c40b00b290935136f07984dada51889ee5466ed0867cd3e2bd0576",
+        "CSCO": "89ccbd486ef297d725d3626b5f86f3b7f8c7694e40ebacd4ff27395ea8dd00cf",
+        "PFE": "3cf5b54b733a9a2f83c273fec7ab2fe614bc5d91a853287081a55d62ce863f33",
+        "IWM": "ecc590eeb766ac5d80c068b4482a553cd98afa121d47feaa2ece9e22d6e4546e",
+        "DIA": "982640a008974f93d0edbde357b812cae5ca5299a106fbf167a244677239d7f5",
+        "XLF": "beaf78680771950286c379a047c81ec40e89834e2463be74bf864dfefabf7d8c",
+        "XLE": "49cb0227f9f66b5dd16333c4d264b6dafdf48539e308de8dd76dd697b3771ff9",
+        "TLT": "d2400318bc99c0f38736f22cbb1e4a110a325caf5c88e1342380f030380cf607",
+        "^IRX": "c8c7620ffc62da6dfc5b8b7e19a446ef58a88871ad99be0aaf09704f7c8046fb"
+      }
+    }
   }
 ]

@@ -1,9 +1,9 @@
 {
-  "generated_at_utc": "2026-12-02T14:59:25.886383+00:00",
+  "generated_at_utc": "2026-12-03T03:10:25.108304+00:00",
   "criterion": "PASSED only if, in the validation period with the breaker OFF, total return after costs beat buy-and-hold of the same ticker on GOOG (Phase 4) AND on a majority of the Phase 5 tickers.",
   "sources": {
-    "reports/phase4/dashboard_data.json": "e3955d7175526861de7ed15c5949c7d4cb74f52ae46af13bbd62656c40fa59f6",
-    "reports/phase5/phase5_results.json": "e1e579831966cfb574f61c0dd3026a53cf394648faee13c7b19c3d402297fb03"
+    "reports/phase4/dashboard_data.json": "933e15b1cc86f65a12536dc5d6360d8b113694f6b02417d90a3d533902649aed",
+    "reports/phase5/phase5_results.json": "a62af68e1c0a2a64d794bd975c13f1b570a28bfd4c638db4a89cf9d95e1e47ea"
   },
   "systems": {
     "combined": {
