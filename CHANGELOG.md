@@ -13,3 +13,11 @@ Fixes from the 2026-12-03 audit (defect register approved by the client). No str
 - Run ids are unique (time to the microsecond plus a random suffix); before, two runs started in the same second shared an id.
 - The dashboard opens the log as a reader (`track_run=False`) and does not register runs.
 - Tests: `tests/test_audit_append_only.py`.
+
+### A2. Phase 5 and paper attribution, provenance stamp, kill-switch event (H2 part A, M6 part A, L4)
+- Phase 5 passes a recorder to the risk engine in each backtest, so its audit rows are now the risk engine's own records: every rule that fired, the rule values and the reference price. Before, they were rebuilt from the decision table with only the first rule, no values and no price. The run's equity, trades and decisions are unchanged (tested).
+- Phase 5 rows carry `system`, `breaker`, `period` and `window`; `source` is the risk engine's own source (`signal` / `stop_loss` / `drawdown_breaker`) instead of a "system|breaker" label. Phase 5 now also writes its risk events (breaker trips, stop-loss hits), which it did not before.
+- Phase 5 results (`meta.provenance`) and its run-registry entry carry a provenance stamp: git commit, uncommitted-changes flag, freeze number and hashes, whether the freeze verifies, config hash, audit run id and the SHA-256 of each processed data file used (`src/reporting/provenance.py`).
+- Paper trading rows carry `system`, `breaker=on`, `period=paper` and `window=<session date>`.
+- Paper trading no longer writes a `kill_switch_activated` event every session while the switch stays on; it is written once, when it turns on.
+- Tests: `tests/test_attribution.py`.

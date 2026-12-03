@@ -102,17 +102,39 @@ def random_run(bars: pd.DataFrame, start: Any, end: Any, cfg: dict[str, Any], ti
                         use_risk=True, breaker=breaker)
 
 
+class AuditCollector:
+    """Stand-in for :class:`AuditLog` inside worker processes (audit fix H2).
+
+    The risk engine calls ``log_rejection`` / ``log_event`` exactly as it would on the real
+    log; the records (every rule that fired, the rule values and the reference price) are
+    returned to the parent process, which writes them with full attribution. It only records:
+    attaching it cannot change a decision.
+    """
+
+    def __init__(self) -> None:
+        self.rejections: list[dict[str, Any]] = []
+        self.events: list[dict[str, Any]] = []
+
+    def log_rejection(self, **row: Any) -> None:
+        self.rejections.append(row)
+
+    def log_event(self, **row: Any) -> None:
+        self.events.append(row)
+
+
 def run_system(bars: pd.DataFrame, signals: pd.DataFrame, cond: pd.DataFrame, cfg: dict[str, Any],
-               name: str, breaker: bool, start: Any, end: Any, ticker: str, rf: pd.Series) -> BacktestResult:
+               name: str, breaker: bool, start: Any, end: Any, ticker: str, rf: pd.Series,
+               audit: Any = None) -> BacktestResult:
     """Same wiring as the frozen ``phase4.run_system`` but with the real ticker label."""
     wide = to_wide(signals, "signal")
     if name == COMBINED:
         voters = list(DecisionPolicy(cfg).rules.voters)
         return run_backtest(name, bars, cond["entry_condition"], cond["exit_condition"], start, end, cfg,
-                            ticker=ticker, rf=rf, breaker=breaker, expected_signals=voters, signals_wide=wide)
+                            ticker=ticker, rf=rf, breaker=breaker, expected_signals=voters, signals_wide=wide,
+                            audit=audit)
     entry, exit_ = signals_to_entry_exit(to_wide(signals, "target_position")[name])
     return run_backtest(name, bars, entry, exit_, start, end, cfg, ticker=ticker, rf=rf, breaker=breaker,
-                        expected_signals=[name], signals_wide=wide)
+                        expected_signals=[name], signals_wide=wide, audit=audit)
 
 
 _CTX: dict[str, Any] = {}
@@ -136,10 +158,12 @@ def run_unit(args: tuple[str, str, int, int, pd.Timestamp, pd.Timestamp]) -> dic
     bh = buy_and_hold(bars, start, end, cfg, ticker, rf)
     out: dict[str, Any] = {"ticker": ticker, "period": period, "start": str(start.date()), "end": str(end.date()),
                            "last_row_read": str(bars.index.max().date()),
-                           "buy_and_hold": compute_metrics(bh, rf), "systems": {}, "rejections": []}
+                           "buy_and_hold": compute_metrics(bh, rf), "systems": {}, "rejections": [],
+                           "risk_events": []}
     for name in system_names():
         for breaker in (True, False):
-            res = run_system(bars, signals, cond, cfg, name, breaker, start, end, ticker, rf)
+            col = AuditCollector()
+            res = run_system(bars, signals, cond, cfg, name, breaker, start, end, ticker, rf, audit=col)
             m = compute_metrics(res, rf)
             tripped = [str(e["date"].date()) for e in res.risk_events if e["event"] == "drawdown_breaker_tripped"]
             n_seeds = seeds_on if breaker else seeds_off
@@ -157,11 +181,8 @@ def run_unit(args: tuple[str, str, int, int, pd.Timestamp, pd.Timestamp]) -> dic
                 "pct_total_return": percentile_of(m["total_return"], tr_a) if len(tr_a) else float("nan"),
                 "pct_sharpe": percentile_of(m["sharpe"], sh_a) if len(sh_a) else float("nan"),
                 "random_median_tr": float(np.nanmedian(tr_a)) if len(tr_a) else float("nan")}
-            if not res.decisions.empty:
-                rej = res.decisions[~res.decisions["approved"]]
-                out["rejections"] += [{"system": name, "breaker": breaker, "date": str(r.date.date()),
-                                       "side": r.side, "qty": r.qty, "source": r.source, "rule": r.rule,
-                                       "message": r.message} for r in rej.itertuples()]
+            out["rejections"] += [{"system": name, "breaker": breaker, **x} for x in col.rejections]
+            out["risk_events"] += [{"system": name, "breaker": breaker, **x} for x in col.events]
     return out
 
 

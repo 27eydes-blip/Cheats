@@ -10,7 +10,8 @@ from typing import Any
 import pandas as pd
 
 from src.backtest.report import to_jsonable
-from src.logging_utils.audit_log import AuditLog
+from src.logging_utils.audit_log import AuditLog, new_run_id
+from src.reporting.provenance import provenance
 from src.multiticker.report import build_report
 from src.reporting.display import MIN_TRADES_FOR_PERCENTILE, mask_phase5
 from src.multiticker.runner import PERIODS, aggregate, run_phase5, system_names, universe, windows
@@ -42,25 +43,23 @@ def run(cfg: dict[str, Any], out_dir: Path, *, seeds: int, procs: int, dev_start
     win = windows(cfg, dev_start)
     rand_runs = sum(m.get("random_seeds", 0) for r in results for k, m in r["systems"].items()
                     if m.get("random_source") != "phase4_1000_seeds")
+    run_id = new_run_id("phase5") if audit_path is not None else None
     meta = {"seeds": seeds, "windows": {p: [str(a.date()), str(b.date())] for p, (a, b) in win.items()},
             "last_row_read": max(r["last_row_read"] for r in results), "random_backtests": rand_runs,
             "tickers": list(dict.fromkeys(r["ticker"] for r in results)),
             "min_trades_for_percentile": MIN_TRADES_FOR_PERCENTILE,
-            "rejections_total": sum(len(r["rejections"]) for r in results)}
+            "rejections_total": sum(len(r["rejections"]) for r in results),
+            "provenance": provenance(cfg, [*dict.fromkeys(r["ticker"] for r in results), "^IRX"], run_id=run_id)}
     text = build_report(shown, agg, meta)
     (out_dir / "phase5_results.md").write_text(text, encoding="utf-8")
-    payload = {"meta": meta, "aggregate": agg, "results": [{k: v for k, v in r.items() if k != "rejections"}
+    payload = {"meta": meta, "aggregate": agg, "results": [{k: v for k, v in r.items()
+                                                            if k not in ("rejections", "risk_events")}
                                                            for r in results]}
     (out_dir / "phase5_results.json").write_text(json.dumps(to_jsonable(payload), indent=1) + "\n")
     agg.to_csv(out_dir / "phase5_summary.csv", index=False)
     if audit_path is not None:
-        audit = AuditLog(audit_path, run_id=f"phase5_{datetime.now(timezone.utc):%Y%m%dT%H%M%S}")
-        for r in results:
-            for x in r["rejections"]:
-                audit.log_rejection(decision_date=x["date"], ticker=r["ticker"], side=x["side"], quantity=x["qty"],
-                                    reference_price=None, source=f"{x['system']}|breaker_{'on' if x['breaker'] else 'off'}",
-                                    rule=x["rule"] or "unknown", all_rules=[x["rule"]], values={"period": r["period"]},
-                                    message=x["message"])
+        audit = AuditLog(audit_path, run_id=run_id)
+        write_audit(audit, results)
         audit.close()
     if registry_path is not None:
         p = Path(registry_path)
@@ -69,9 +68,27 @@ def run(cfg: dict[str, Any], out_dir: Path, *, seeds: int, procs: int, dev_start
         hist.append({"run_at_utc": datetime.now(timezone.utc).isoformat(), "kind": "phase5_multiticker_dev_val",
                      "seeds": seeds, "tickers": len(meta["tickers"]), "system_backtests": n_sys,
                      "random_backtests": rand_runs, "benchmark_backtests": len(meta["tickers"]) * len(PERIODS),
-                     "new_distinct_parameter_sets": 0})
+                     "new_distinct_parameter_sets": 0, "provenance": meta["provenance"]})
         p.write_text(json.dumps(hist, indent=2) + "\n")
     return {"results": results, "aggregate": agg, "meta": meta, "report": text}
+
+
+def write_audit(audit: AuditLog, results: list[dict[str, Any]]) -> None:
+    """Write every collected rejection and risk event with its system, breaker mode, period and
+    window (audit fix H2). Rows keep every rule that fired, the rule values and the reference price."""
+    for r in results:
+        window = f"{r['start']}..{r['end']}"
+        for kind in ("rejections", "risk_events"):
+            groups: dict[tuple[str, bool], list[dict[str, Any]]] = {}
+            for x in r.get(kind, []):
+                groups.setdefault((x["system"], x["breaker"]), []).append(x)
+            for (system, breaker), rows in groups.items():
+                with audit.context(system=system, breaker=breaker, period=r["period"], window=window):
+                    rows = [{k: v for k, v in x.items() if k not in ("system", "breaker")} for x in rows]
+                    if kind == "rejections":
+                        audit.log_rejections_bulk(rows)
+                    else:
+                        audit.log_events_bulk(rows)
 
 
 def rerender(out_dir: Path, audit_path: Any = None) -> dict[str, Any]:

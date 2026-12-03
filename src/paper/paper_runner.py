@@ -63,7 +63,8 @@ def export_risk_state(r: RiskEngine) -> dict[str, Any]:
             "breaker_tripped": r.breaker_tripped, "breaker_trip_date": ts(r.breaker_trip_date),
             "entry_halt_date": ts(r.entry_halt_date),
             "awaiting_rearm": {k: ts(v) for k, v in r.awaiting_rearm.items()},
-            "entry_proposal_dates": {k: sorted(ts(d) for d in v) for k, v in r.entry_proposal_dates.items()}}
+            "entry_proposal_dates": {k: sorted(ts(d) for d in v) for k, v in r.entry_proposal_dates.items()},
+            "runtime_kill": r._runtime_kill}
 
 
 def restore_risk_state(r: RiskEngine, s: dict[str, Any] | None) -> None:
@@ -169,7 +170,12 @@ class PaperRunner:
                                        "policy": self.policy_state(), "kill_switch": self.kill_on()[0],
                                        "last_bar": str(bars.index[-1].date()) if len(bars) else None},
                                message=f"paper run in {self.mode} mode")
-        return [self.step(d, bars.loc[:d], irx) for d in self.pending_sessions(bars)]
+        out = []
+        for d in self.pending_sessions(bars):
+            # attribution on every row this session writes (audit fix H2)
+            with self.audit.context(system=self.system, breaker=True, period="paper", window=str(d.date())):
+                out.append(self.step(d, bars.loc[:d], irx))
+        return out
 
     def step(self, t: pd.Timestamp, bars: pd.DataFrame, irx: pd.Series) -> SessionResult:
         """Process one session ``t`` (``bars`` must end at ``t``)."""
@@ -202,7 +208,10 @@ class PaperRunner:
         risk = RiskEngine(self.cfg, audit=self.audit, drawdown_breaker_enabled=True)
         restore_risk_state(risk, self.acc_risk_state())
         if kill:
-            risk.activate_kill_switch(kill_why, t)
+            if (self.acc_risk_state() or {}).get("runtime_kill") == kill_why:
+                risk._runtime_kill = kill_why   # already active last session: no repeated event (audit fix L4)
+            else:
+                risk.activate_kill_switch(kill_why, t)
         forced_ids = []
         for prop in risk.mark_to_market(t, portfolio, market):
             dec = risk.review(prop, portfolio, market)
