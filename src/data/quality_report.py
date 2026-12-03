@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+import re
+
 import pandas as pd
 
 from src.config import DISCLAIMER
@@ -12,13 +14,59 @@ from src.data.loader import SOURCE_NOTE
 from src.data.validator import SEVERITIES, ValidationReport
 
 _MAX_LIST = 40  # cap long INFO lists (e.g. bond-market holidays); counts are always complete
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# findings that only state how far the data runs (allowed: they reveal no locked-period price, move or row)
+DATA_THROUGH_CHECKS = ("staleness",)
+WITHHELD = "inside the locked period, details withheld"
+
+
+def validation_end(cfg: dict[str, Any]) -> pd.Timestamp:
+    """Last date whose data-quality details may be shown (audit fix M2)."""
+    return pd.Timestamp(cfg["splits"]["boundaries"]["validation_end"])
+
+
+def is_locked_finding(issue: Any, val_end: pd.Timestamp) -> bool:
+    """A finding dated after the validation end, or whose text names such a date."""
+    if issue.check in DATA_THROUGH_CHECKS:
+        return False
+    dates = ([issue.date] if issue.date else []) + _DATE.findall(issue.detail or "")
+    return any(pd.Timestamp(d) > val_end for d in dates)
+
+
+def split_findings(rep: ValidationReport, val_end: pd.Timestamp) -> tuple[list, list]:
+    """(shown, withheld) findings."""
+    shown, withheld = [], []
+    for i in rep.issues:
+        (withheld if is_locked_finding(i, val_end) else shown).append(i)
+    return shown, withheld
+
+
+def summary(cfg: dict[str, Any], reports: dict[str, ValidationReport],
+            rows_through: dict[str, int]) -> dict[str, Any]:
+    """Redacted per-dataset summary (what the dashboard shows)."""
+    val_end = validation_end(cfg)
+    out = {}
+    for t, r in reports.items():
+        shown, withheld = split_findings(r, val_end)
+        out[t] = {"asset_type": r.asset_type, "rows_through_validation_end": int(rows_through[t]),
+                  "first_date": r.first_date, "data_through": r.last_date, "passed": r.passed,
+                  "counts_through_validation_end": {sev: sum(i.severity == sev for i in shown) for sev in SEVERITIES},
+                  "locked_period_findings_withheld": len(withheld)}
+    return {"validation_end": str(val_end.date()), "datasets": out}
 
 
 def render_quality_report(cfg: dict[str, Any], reports: dict[str, ValidationReport],
                           records: dict[str, dict[str, Any]], latest: pd.Timestamp,
-                          now_utc: datetime) -> str:
-    """Build the markdown data quality report."""
+                          now_utc: datetime, rows_through: dict[str, int] | None = None) -> str:
+    """Build the markdown data quality report.
+
+    Locked-period redaction (2026-12-03 audit fix M2): no finding dated after the validation
+    end is shown, and no row count includes rows after it. Such findings are replaced by a
+    count ("N finding(s) inside the locked period, details withheld"). Only the lines saying
+    how far the data runs (data-through date, content-hash range, staleness) mention later dates.
+    """
     d = cfg["data"]
+    val_end = validation_end(cfg)
     L: list[str] = []
     L.append(f"# {cfg['project']['name']} - Data Quality Report")
     L.append("")
@@ -37,15 +85,22 @@ def render_quality_report(cfg: dict[str, Any], reports: dict[str, ValidationRepo
              "Dividends, Stock Splits). Yahoo's Adj Close is excluded because Yahoo recomputes it "
              "on every request with float noise.")
     L.append("")
+    L.append(f"**Locked period withheld:** details of every finding after the validation end "
+             f"({val_end.date()}) are withheld and only counted, and row counts stop at that date, so this "
+             "report shows no locked-period price, move or row. Validation itself still checks every row.")
+    L.append("")
     L.append("## Summary")
     L.append("")
-    L.append("| Ticker | Type | Rows | First | Last | ERROR | WARNING | FLAG | INFO | Passed | vs previous download |")
-    L.append("|---|---|---:|---|---|---:|---:|---:|---:|---|---|")
+    L.append(f"| Ticker | Type | Rows through {val_end.date()} | First | Data through | ERROR | WARNING | FLAG | INFO "
+             "| Locked-period findings (withheld) | Passed | vs previous download |")
+    L.append("|---|---|---:|---|---|---:|---:|---:|---:|---:|---|---|")
     for t, r in reports.items():
-        c = r.counts()
+        shown, withheld = split_findings(r, val_end)
+        c = {sev: sum(i.severity == sev for i in shown) for sev in SEVERITIES}
         cmp_status = records[t]["comparison_with_previous"]["status"]
-        L.append(f"| {t} | {r.asset_type} | {r.rows:,} | {r.first_date} | {r.last_date} | "
-                 f"{c['ERROR']} | {c['WARNING']} | {c['FLAG']} | {c['INFO']} | "
+        rows = f"{rows_through[t]:,}" if rows_through and t in rows_through else "withheld"
+        L.append(f"| {t} | {r.asset_type} | {rows} | {r.first_date} | {r.last_date} | "
+                 f"{c['ERROR']} | {c['WARNING']} | {c['FLAG']} | {c['INFO']} | {len(withheld)} | "
                  f"{'YES' if r.passed else 'NO'} | {cmp_status} |")
     L.append("")
 
@@ -64,11 +119,14 @@ def render_quality_report(cfg: dict[str, Any], reports: dict[str, ValidationRepo
             line += f" - max abs diff: {cmp['max_abs_diff']}"
         L.append(line)
         L.append("")
+        shown_all, withheld_all = split_findings(r, val_end)
         for sev in SEVERITIES:
-            items = [i for i in r.issues if i.severity == sev]
-            if not items:
+            items = [i for i in shown_all if i.severity == sev]
+            hidden = sum(i.severity == sev for i in withheld_all)
+            if not items and not hidden:
                 continue
-            L.append(f"### {sev} ({len(items)})")
+            L.append(f"### {sev} ({len(items)} through {val_end.date()}"
+                     + (f"; {hidden} {WITHHELD})" if hidden else ")"))
             L.append("")
             by_check: dict[str, list] = {}
             for i in items:
@@ -80,6 +138,8 @@ def render_quality_report(cfg: dict[str, Any], reports: dict[str, ValidationRepo
                     L.append(f"  - {i.date + ' ' if i.date else ''}{i.detail}")
                 if len(shown) < len(lst):
                     L.append(f"  - ... {len(lst) - len(shown)} more (full list in data_log.json)")
+            if hidden:
+                L.append(f"- {hidden} {sev} finding(s) {WITHHELD}")
             L.append("")
 
     L.append("## Notes")

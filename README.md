@@ -49,7 +49,7 @@ python -m pytest                                     # full test suite (needs th
 
 | Phase | Command | Output |
 |---|---|---|
-| 1 Data | `python main.py data` (`--universe` for Phase 5 tickers) | `data/`, `reports/data_quality.md`, `metadata/data_log.json` |
+| 1 Data | `python main.py data` (`--universe` for Phase 5 tickers; `--report-only` rebuilds the report without downloading) | `data/`, `reports/data_quality.md`, `metadata/data_log.json` |
 | 2 Strategies | `python main.py signals` | signal counts on the development split only |
 | 3 Policy and risk | `python main.py policy` · `python main.py stress` | policy and risk-rule counts, stress scenarios |
 | 4 Backtest | `python main.py freeze --reason "..."` then `python main.py backtest` | `reports/phase4/` (report, charts, interactive dashboard) |
@@ -152,7 +152,8 @@ All thresholds live in `config/settings.yaml`.
 #### Known data notes
 
 - **GOOG before 2014-04-03** is Yahoo's history of the original Google share (later GOOGL). Class C began regular trading on 2014-04-03. The 2014-03-27 "split" of 2.002 is the Class C stock dividend, and 2015-04-27 (1.00275) is the Class C adjustment payment. Volume on 2014-03-27 to 2014-04-02 is thin when-issued trading. All of this is flagged in the report.
-- **GOOG's 20-for-1 split (2022-07-18)** is verified by tests: the adjusted series moves -2.5% that day, while an unadjusted series would show -95%.
+- **Split adjustment is verified by tests** on GOOG's 2.002-for-1 split (2014-03-27): no cliff in the adjusted series, while an unadjusted series would show about -50%. The 2022-07-18 20-for-1 split falls in the locked period, so tests no longer read it; the validator still checks it at ingestion, and the report counts that finding without showing it.
+- **Locked-period data is guarded** (2026-12-03 audit fix). `load_processed()` returns rows only up to the validation end (2022-06-10). Later rows go to exactly two callers: the locked test, and the paper runner's warm-up loader, whose every call is written to the audit log. Any other request for them is refused. The data-quality reports and the Data Quality page show no locked-period date, move or row, only how far the data runs. `python main.py data --report-only` rebuilds the reports from the stored files without downloading.
 - **^IRX** follows the bond-market calendar, so gaps on NYSE sessions are reported as INFO. It went briefly negative in March 2020, which is real history.
 
 ### Phase 2: indicators and strategies

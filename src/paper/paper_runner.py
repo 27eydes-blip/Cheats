@@ -51,9 +51,15 @@ class PaperRunnerError(RuntimeError):
 
 
 def default_loader(cfg: dict[str, Any], ticker: str) -> tuple[pd.DataFrame, pd.Series]:
-    """Validated processed bars for ``ticker`` and ^IRX (refuses unvalidated data)."""
+    """Validated processed bars for ``ticker`` and ^IRX (refuses unvalidated data).
+
+    Paper trading starts after the locked window, so its indicators need history through
+    it: this is the ONE named exception to the locked-data guard (client decision,
+    2026-12-03). Each call is written to the audit log; the runner refuses to process any
+    session inside the locked window, so no performance is ever computed on those rows."""
     from src.data.pipeline import load_processed
-    return load_processed(cfg, ticker), load_processed(cfg, "^IRX")["close"]
+    return (load_processed(cfg, ticker, include_locked=True),
+            load_processed(cfg, "^IRX", include_locked=True)["close"])
 
 
 def export_risk_state(r: RiskEngine) -> dict[str, Any]:

@@ -1,8 +1,14 @@
 """Tests on the REAL downloaded data (run `python main.py data` first).
 
-These prove the GOOG 20-for-1 split (effective 2022-07-18) is correctly
-adjusted: there is no artificial price cliff, while an unadjusted series
-would show a ~-95% one-day "crash".
+These prove GOOG's 2.002-for-1 split (2014-03-27, the Class C share creation) is
+correctly adjusted: there is no artificial price cliff, while an unadjusted series
+would show a ~-50% one-day "crash".
+
+Locked-data guard (2026-12-03 audit fix M3): these tests read data only through the
+end of validation, so the 2022-07-18 20-for-1 split (inside the locked period) is no
+longer inspected here. Its adjustment is still checked at ingestion by the validator's
+split-continuity rule on every row (the data-quality report counts that finding but
+withholds its details), and the 20x factor is used below to recover traded prices.
 
 Data is not committed, so these tests FAIL (not skip) when the data is
 missing. Set ONYX_ALLOW_MISSING_DATA=1 to skip them explicitly when offline.
@@ -18,8 +24,10 @@ import pytest
 from src.config import load_config
 from src.data.pipeline import load_processed
 
-SPLIT = pd.Timestamp("2022-07-18")
-PRE = pd.Timestamp("2022-07-15")
+SPLIT = pd.Timestamp("2014-03-27")
+PRE = pd.Timestamp("2014-03-26")
+RATIO = 2.002
+LATER_SPLIT = 20.0          # 2022-07-18, already applied by Yahoo to every raw_* column
 
 
 @pytest.fixture(scope="module")
@@ -33,7 +41,11 @@ def goog() -> pd.DataFrame:
 
 
 def test_split_recorded_by_source(goog):
-    assert goog.loc[SPLIT, "splits"] == 20.0
+    assert goog.loc[SPLIT, "splits"] == pytest.approx(RATIO)
+
+
+def test_reads_nothing_after_validation(goog):
+    assert goog.index.max() <= pd.Timestamp(load_config()["splits"]["boundaries"]["validation_end"])
 
 
 def test_no_price_cliff_on_split_day(goog):
@@ -45,15 +57,16 @@ def test_no_price_cliff_on_split_day(goog):
 
 
 def test_pre_split_prices_are_on_post_split_scale(goog):
-    # Actual traded price on 2022-07-15 was ~$2,255; split-adjusted it must be ~$113.
-    assert 90 < goog.loc[PRE, "close"] < 130
+    # Actual traded price on 2014-03-26 was ~$1,115; adjusted for 2.002 and 20 it must be ~$28.
+    assert 20 < goog.loc[PRE, "close"] < 40
 
 
 def test_unadjusted_series_would_have_shown_a_cliff(goog):
     """Reconstruct the actual traded prices and confirm the cliff the adjustment removes."""
-    actual_pre = goog.loc[PRE, "raw_close"] * 20.0
-    actual_post = goog.loc[SPLIT, "raw_close"]
-    assert actual_post / actual_pre - 1 < -0.90
+    actual_pre = goog.loc[PRE, "raw_close"] * LATER_SPLIT * RATIO
+    actual_post = goog.loc[SPLIT, "raw_close"] * LATER_SPLIT
+    assert 900 < actual_pre < 1300
+    assert actual_post / actual_pre - 1 < -0.45
 
 
 def test_no_extreme_return_near_any_split(goog):

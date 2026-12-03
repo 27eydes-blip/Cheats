@@ -30,9 +30,16 @@ from src.config import DISCLAIMER, load_config
 
 def cmd_data(args: argparse.Namespace) -> int:
     """Phase 1 data pipeline."""
-    from src.data.pipeline import run_phase1
+    from src.data.pipeline import regenerate_quality_report, run_phase1
 
     cfg = load_config(args.config)
+    if getattr(args, "report_only", False):
+        tickers = list(cfg["universe"]) if args.universe else None
+        name = "data_quality_universe.md" if args.universe else "data_quality.md"
+        result = regenerate_quality_report(cfg, tickers, name)
+        print(result["text"])
+        print(f"Report rebuilt from stored files (no download): {result['report_path']}")
+        return 0
     if args.universe:
         result = run_phase1(cfg, tickers=list(cfg["universe"]), report_name="data_quality_universe.md")
     else:
@@ -410,6 +417,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
     dp = sub.add_parser("data", help="Phase 1: download, clean, validate data")
     dp.add_argument("--universe", action="store_true", help="Phase 5: the 20-ticker universe instead")
+    dp.add_argument("--report-only", action="store_true",
+                    help="rebuild the data-quality report from the stored files (no download, no data change)")
     dp.set_defaults(func=cmd_data)
     sub.add_parser("signals", help="Phase 2: signal counts on the development split only"
                    ).set_defaults(func=cmd_signals)
