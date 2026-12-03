@@ -134,7 +134,8 @@ def test_report_withholds_locked_findings():
     leaks = [ln for ln in text.splitlines()
              if any(pd.Timestamp(d) > VAL_END for d in DATE.findall(ln)) and not allowed.search(ln)]
     assert leaks == []
-    assert "2008-11-24" in text and "-25%" not in text and "20:" not in text
+    body = "\n".join(ln for ln in text.splitlines() if not ln.startswith("Generated:"))  # the clock can contain "20:"
+    assert "2008-11-24" in text and "-25%" not in body and "20:" not in body
     assert "1 FLAG finding(s) inside the locked period, details withheld" in text
     assert "2 INFO finding(s) inside the locked period, details withheld" in text
     s = summary(CFG, reports, {"GOOG": 7})["datasets"]["GOOG"]
