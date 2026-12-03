@@ -12,6 +12,7 @@ import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from src.dashboard.common import footer, header  # noqa: E402
+from src.logging_utils import rejection_counts as rc  # noqa: E402
 from src.logging_utils.audit_log import AuditLog  # noqa: E402
 from src.paper.store import PaperStore  # noqa: E402
 
@@ -48,9 +49,27 @@ else:
     q.metric("Drawdown breaker", "TRIPPED " + str(state["breaker_trip_date"]) if state["breaker_tripped"] else "armed")
     s.metric("Last marked", state["last_mark_date"] or "n/a")
 
-st.subheader("Rejections by rule (all runs)")
-st.dataframe(audit.group_counts("rejections", "rule"), width="stretch", hide_index=True)
-st.caption(f"{audit.count('rejections'):,} rejections logged; every one carries the rule that triggered it.")
+st.subheader("Rejections by rule (latest completed run)")
+st.caption("Rows: one per refused trade per session. Unique intents: a refusal of the same trade idea on consecutive "
+           "sessions counts once (a tripped breaker stays tripped and refuses the same entry signal every day). "
+           "Breaker trips: drawdown-breaker trips. Only completed runs are counted; an aborted or repeated run is "
+           "never mixed in.")
+shown = False
+for label, prefix in (("Phase 5 multi-ticker", "phase5_"), ("Phase 4 GOOG", "phase4_2"),
+                      ("Paper trading", "paper_run")):
+    rid, rej, ev = rc.latest_completed(audit, prefix)
+    if rid is None:
+        continue
+    shown = True
+    st.markdown(f"**{label}** (run `{rid}`)")
+    st.dataframe(rc.summarize(rej, ev), width="stretch", hide_index=True)
+if not shown:
+    st.info("No completed run has been recorded yet. Runs made before the 2026-12-03 audit fixes have no "
+            "completion record, so their rows are not counted here.")
+with st.expander("All audit rows, every run (raw row counts)"):
+    st.dataframe(audit.group_counts("rejections", "rule"), width="stretch", hide_index=True)
+    st.caption(f"{audit.count('rejections'):,} rejection rows in total, including repeated daily refusals and "
+               "runs that were repeated or aborted. Every row carries the rule that triggered it.")
 st.subheader("Latest risk events")
 st.dataframe(audit.recent("risk_events", 100)[["event_date", "ticker", "event", "message", "run_id", "logged_at_utc"]],
              width="stretch", hide_index=True)

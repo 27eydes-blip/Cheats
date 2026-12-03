@@ -11,6 +11,7 @@ import pandas as pd
 
 from src.backtest.report import to_jsonable
 from src.logging_utils.audit_log import AuditLog, new_run_id
+from src.logging_utils import rejection_counts as rc
 from src.reporting.provenance import provenance
 from src.multiticker.report import build_report
 from src.reporting.display import MIN_TRADES_FOR_PERCENTILE, mask_phase5
@@ -49,6 +50,7 @@ def run(cfg: dict[str, Any], out_dir: Path, *, seeds: int, procs: int, dev_start
             "tickers": list(dict.fromkeys(r["ticker"] for r in results)),
             "min_trades_for_percentile": MIN_TRADES_FOR_PERCENTILE,
             "rejections_total": sum(len(r["rejections"]) for r in results),
+            "rejection_counts": rc.totals(*rc.from_phase5_results(results)),
             "provenance": provenance(cfg, [*dict.fromkeys(r["ticker"] for r in results), "^IRX"], run_id=run_id)}
     text = build_report(shown, agg, meta)
     (out_dir / "phase5_results.md").write_text(text, encoding="utf-8")
@@ -101,19 +103,20 @@ def rerender(out_dir: Path, audit_path: Any = None) -> dict[str, Any]:
     path = out_dir / "phase5_results.json"
     payload = json.loads(path.read_text())
     meta, results = payload["meta"], payload["results"]
-    if "rejections_total" not in meta and audit_path is not None and Path(audit_path).exists():
-        import sqlite3
-        con = sqlite3.connect(str(audit_path))
-        row = con.execute("SELECT run_id, COUNT(*) FROM rejections WHERE run_id LIKE 'phase5_%' "
-                          "GROUP BY run_id ORDER BY run_id DESC LIMIT 1").fetchone()
-        con.close()
-        if row:
-            meta["rejections_total"] = int(row[1])
-            meta["rejections_source"] = f"audit log run_id {row[0]}"
+    if "rejection_counts" not in meta and audit_path is not None and Path(audit_path).exists():
+        # latest COMPLETED Phase 5 run only (audit fix M1): an aborted or repeated run is never mixed in
+        audit = AuditLog(audit_path, track_run=False)
+        rid, rej, ev = rc.latest_completed(audit, "phase5_")
+        audit.close()
+        if rid is not None:
+            meta["rejections_total"] = len(rej)
+            meta["rejection_counts"] = rc.totals(rej, ev)
+            meta["rejections_source"] = f"audit log run_id {rid}"
     meta["min_trades_for_percentile"] = MIN_TRADES_FOR_PERCENTILE
     shown = mask_phase5(results)
     agg = aggregate(shown)
-    text = build_report(shown, agg, meta, rejections_total=meta.get("rejections_total"))
+    text = build_report(shown, agg, meta, rejections_total=meta.get("rejections_total"),
+                        rejection_counts=meta.get("rejection_counts"))
     (out_dir / "phase5_results.md").write_text(text, encoding="utf-8")
     payload["meta"], payload["aggregate"] = meta, agg
     path.write_text(json.dumps(to_jsonable(payload), indent=1) + "\n")

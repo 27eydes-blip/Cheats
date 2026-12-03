@@ -29,7 +29,7 @@ def _t(header: list[str], rows: list[list[str]]) -> list[str]:
 
 
 def build_report(results: list[dict[str, Any]], agg: pd.DataFrame, meta: dict[str, Any],
-                 rejections_total: int | None = None) -> str:
+                 rejections_total: int | None = None, rejection_counts: dict[str, int] | None = None) -> str:
     """Markdown report. ``results`` should already be masked by
     :func:`src.reporting.display.mask_phase5` (percentiles blanked for too few trades)."""
     tickers = list(dict.fromkeys(r["ticker"] for r in results))
@@ -115,7 +115,18 @@ def build_report(results: list[dict[str, Any]], agg: pd.DataFrame, meta: dict[st
         tot = sum(1 for r in results if r["period"] == p for s in system_names() if r["systems"][f"{s}|on"]["breaker_trips"])
         L.append(f"- {p}: the breaker tripped in {tot} of {n * len(system_names())} ticker x system runs.")
     rej = rejections_total if rejections_total is not None else sum(len(r.get("rejections", [])) for r in results)
-    L += ["", f"Risk-engine rejections across all Phase 5 main runs: {rej:,} (each written to the SQLite audit log).", "",
+    rc = rejection_counts or meta.get("rejection_counts")
+    if rc:
+        L += ["", f"Risk-engine rejections across all Phase 5 main runs: {rc['rows']:,} audit rows, "
+                  f"{rc['intents']:,} unique rejected trade intents, {rc['breaker_trips']:,} drawdown-breaker trips. "
+                  "A row is one refusal on one session; a tripped breaker (which stays tripped) refuses the same "
+                  "entry signal again on every session it persists, so a refusal repeated on consecutive sessions "
+                  "counts as one intent. Every row is in the SQLite audit log with its system, breaker mode, period "
+                  "and window.", ""]
+    else:
+        L += ["", f"Risk-engine rejections across all Phase 5 main runs: {rej:,} audit rows (one per refusal per "
+                  "session; unique intents not computed for this saved run).", ""]
+    L += [
           "## Multiple testing", "",
           f"Phase 5 adds no new parameter sets (same frozen configurations), but it evaluates them on {n} tickers x 2 "
           f"periods x 2 breaker modes = {n * 4 * len(system_names()):,} system results plus "

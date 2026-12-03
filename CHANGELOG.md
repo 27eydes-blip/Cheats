@@ -21,3 +21,10 @@ Fixes from the 2026-12-03 audit (defect register approved by the client). No str
 - Paper trading rows carry `system`, `breaker=on`, `period=paper` and `window=<session date>`.
 - Paper trading no longer writes a `kill_switch_activated` event every session while the switch stays on; it is written once, when it turns on.
 - Tests: `tests/test_attribution.py`.
+
+### A3. Rejection counts: rows, unique intents, breaker trips, latest completed run only (M1)
+- New `src/logging_utils/rejection_counts.py`. A rejected trade intent is a run of refusals by the same rule for the same run, system, breaker mode, period, window, ticker and side on consecutive XNYS sessions. On the saved Phase 5 run it gives 239,991 drawdown-breaker rows = 11,551 intents and 28,208 stop-loss re-entry rows = 1,182 intents, the same as the audit's hand count.
+- The Phase 5 report and saved meta (`rejection_counts`) state rows, unique intents and breaker trips, with a plain explanation of why rows repeat.
+- The Risk Status dashboard page shows the three counts for the latest completed Phase 5, Phase 4 and paper run. Raw row counts across all runs move into an expander, labelled as including repeated and aborted runs.
+- `phase5 rerender` takes counts from the latest completed Phase 5 run only. Before, it took the run id that sorted last, completed or not.
+- Tests: `tests/test_rejection_counts.py`.
