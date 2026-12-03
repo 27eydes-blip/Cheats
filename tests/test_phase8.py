@@ -294,12 +294,23 @@ def test_signals_page_never_shows_locked_period(monkeypatch, tmp_path):
 
 
 def test_breakage_signals_page_reading_past_validation_is_caught(monkeypatch, tmp_path):
-    """Breakage: if the page read the full history, locked-period dates would appear; the test must fail."""
-    from src.data import splits
+    """Breakage: if the page read the full history, locked-period dates would appear; the test must fail.
+
+    Since the 2026-12-03 locked-data guard there are two layers: ``history_through`` on the page and
+    ``load_processed`` itself (rows through the validation end only). Breaking only the page's cut
+    must still leave the page clean; breaking both must be caught."""
+    import pandas as pd
+    import streamlit as st
+
+    from src.data import pipeline, splits
     monkeypatch.setattr(splits, "history_through", lambda df, cfg, split: df.copy())
+    st.cache_data.clear()
+    test_signals_page_never_shows_locked_period(monkeypatch, tmp_path)        # the guard alone holds
+    monkeypatch.setattr(pipeline, "load_processed",
+                        lambda cfg, t, **kw: pd.read_parquet(pipeline.processed_path(cfg, t)))
+    st.cache_data.clear()
     with pytest.raises(AssertionError):
         test_signals_page_never_shows_locked_period(monkeypatch, tmp_path)
-    import streamlit as st
     st.cache_data.clear()
 
 

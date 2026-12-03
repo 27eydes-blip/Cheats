@@ -41,3 +41,4 @@ Fixes from the 2026-12-03 audit (defect register approved by the client). No str
 - L1: README and limitations no longer say walk-forward runs keep rejections in memory; they write to the audit log. Only random-baseline runs do not.
 - L5: `docs/msft_baseline_anomaly.md`: the body is marked as pre-fix text kept as written, under the resolved-status note.
 - L6: `requirements.lock` pins the exact versions the suite passed with; the README installs from it. `tests/test_environment.py` warns (does not fail) on any difference and checks that the lock file covers `requirements.txt`.
+- (A4 follow-up) `test_breakage_signals_page_reading_past_validation_is_caught` now breaks both layers: the page's `history_through` cut and the `load_processed` guard. It checks that the guard alone keeps the Signals page clean, and that breaking both is caught.
