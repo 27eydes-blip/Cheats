@@ -104,6 +104,7 @@ python -m pytest                                     # full test suite (needs th
 - **Daily bars only.** VWAP is an approximation; stops trigger on the close and fill at the next open, so a gap can lose much more than the 10% stop.
 - **GOOG's history is dominated by a long bull market**, which makes buy-and-hold a demanding benchmark. The Phase 5 universe is today's large caps and ETFs, so survivorship bias flatters buy-and-hold further.
 - **Single-position, long-only, one ticker at a time.** There is no portfolio of strategies and no shorting (disabled).
+- **The Phase 10 portfolio simulator is mechanics only.** It is tested on synthetic data; no strategy has been run on real data with it, and its defaults are not pre-registered. The current universe has no delisted companies, so its delisting handling has only been exercised on synthetic data.
 - **Signal quality is untested on the locked period.** Because nothing showed an edge, the locked test has deliberately not been run.
 - **Paper trading starts after 2026-12-01.** It needs new daily data (`paper run --refresh`). Until then it has nothing to process, and it never replays past sessions.
 - **The AI layer has only been tested with a fake client.** It is off, and no real API call has been made.
@@ -263,6 +264,21 @@ python main.py multiticker   # same frozen system on 23 tickers, development + v
   - Forced stop-loss and drawdown-breaker exits still execute, so a position can always be closed.
 - **Control page:** `streamlit run src/dashboard/app.py` shows the kill-switch button, the approval queue, the account, orders, sessions, AI summaries and control events. Approvals are also available from the CLI with `paper approve|reject ID`.
 - **Audit tables:** `signals`, `decisions`, `order_events`, `control_events` and `config_snapshots`, all append-only.
+
+### Phase 10: multi-asset portfolio simulator (mechanics only)
+
+**Status: mechanics built and tested; no strategy has been run on real data with it, and no performance result exists.** The defaults in `config/portfolio.yaml` are engine defaults, not pre-registered research parameters.
+
+- **Code:** `src/portfolio/` (engine, sizing, schedule, portfolio risk engine, reports) and `config/portfolio.yaml`. Both are outside the frozen folders and separate from `config/settings.yaml`, so freeze #4 still verifies; they are proposed for freeze #5 (needs client approval).
+- **Holdings:** many positions at once, whole shares, long-only. A cash buffer (default 2% of equity) is kept at every rebalance.
+- **Rebalance schedule:** monthly by default (also weekly, daily, or every N sessions). Month and week ends come from the XNYS exchange calendar, not from the data, so the schedule cannot depend on a future bar. Orders are decided at the close of a rebalance date and fill at the next open.
+- **Selection:** rank by a caller-supplied score at the decision close; hold the top N or the top quantile (ties broken by name). With `exit_on_drop` a holding that leaves the selection is sold; without it, it is kept and logged.
+- **Sizing:** equal weight or volatility-scaled (inverse volatility over a lookback), with a cap per position (the excess is redistributed, then left in cash) and the group cap.
+- **Costs, fills and look-ahead:** the same `CostModel` as the single-ticker backtester (commission, spread, slippage), next-open fills (sells before buys, buys cut to the cash available and logged), overnight interest at ^IRX, and the final day valued net of selling costs. At the close of d the engine reads only data dated d or earlier.
+- **Corporate actions and delistings:** explicit `CorporateAction` records (split, cash dividend, delisting). With adjusted prices (the current data) splits and dividends are logged and not re-applied; with unadjusted prices they change shares (cash in lieu for fractions) and cash, and rescale pending orders. A delisted holding is liquidated at its last available close through the cost model with a logged note, and its pending orders are cancelled. A missing bar is never silent: the holding keeps its last close and a `stale_price` note is written.
+- **Portfolio risk engine** (`src/portfolio/risk.py`, a new class; the single-ticker `RiskEngine` is unchanged): total exposure cap, per-position cap, group or sector concentration cap, insufficient cash, a daily-loss halt (no new buys decided that session) and a drawdown breaker (liquidate everything; stays tripped, like the single-ticker breaker). Every cut or rejection is logged with the rule, the values and the quantity kept.
+- **Reports** (`src/portfolio/report.py`): exposure by session, turnover (per rebalance and annualised), holding periods, and per-position contribution. Contributions plus cash interest equal final equity minus starting capital (tested).
+- **Tests** (36): `tests/test_portfolio.py` (hand-calculated two-asset cash, holdings, costs and equity; a delisting; rebalance timing; schedules; corporate actions; caps; risk rules; reports) and `tests/test_portfolio_lookahead.py` (the shared no-look-ahead check extended to the portfolio engine, six deliberate breakages that it must catch, the single-ticker results byte-identical to before Phase 10 via 26 stored fingerprints, and the frozen code unchanged since freeze #4).
 
 ---
 

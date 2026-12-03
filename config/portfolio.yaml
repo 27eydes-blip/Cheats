@@ -1,0 +1,27 @@
+# Phase 10: multi-asset portfolio simulator. MECHANICS ONLY.
+# These are engine defaults, NOT pre-registered research parameters: no strategy has been run
+# on real data with them and no performance has been looked at. Before any research use they
+# must be pre-registered and frozen (proposed freeze #5).
+# This file is separate from config/settings.yaml so the frozen config hash is unchanged.
+portfolio:
+  cash_buffer_pct: 0.02            # fraction of equity always kept in cash at a rebalance
+  prices_adjusted: true            # true: prices already split/dividend-adjusted (corporate actions are logged, not re-applied)
+  rebalance:
+    frequency: monthly             # monthly | weekly | daily | every_n_sessions
+    every_n_sessions: 21           # used only when frequency = every_n_sessions
+    on_start: true                 # also decide at the close of the decision day (first fills at the window's first open)
+  selection:
+    method: top_n                  # top_n | top_quantile
+    top_n: 10
+    top_quantile: 0.20
+    exit_on_drop: true             # sell a holding that drops out of the selection
+  sizing:
+    method: equal_weight           # equal_weight | volatility_scaled (inverse volatility)
+    vol_lookback: 60               # sessions of daily close-to-close returns, ending at the decision close
+    max_position_pct: 0.20         # sizing cap per position (excess is redistributed, then left in cash)
+  risk:                            # portfolio-level risk engine (independent of sizing)
+    max_total_exposure_pct: 1.00
+    max_position_pct: 0.20
+    max_group_pct: 0.40            # sector / group concentration cap
+    max_daily_loss_pct: 0.03       # portfolio equity fall close-to-close: no new buys decided that session
+    max_drawdown_pct: 0.25         # portfolio breaker: liquidate everything, stays tripped (like the single-ticker breaker)

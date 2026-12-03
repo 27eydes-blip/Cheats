@@ -4,6 +4,13 @@
 
 Fixes from the 2026-12-03 audit (defect register approved by the client). No strategy, policy, risk or cost value changes in any entry.
 
+## Phase 10 (2026-12-03): multi-asset portfolio simulator, mechanics only
+
+- New `src/portfolio/` and `config/portfolio.yaml`, outside the frozen folders. Nothing in the frozen code, `config/settings.yaml`, any strategy, policy, risk or cost value changed; freeze #4 still verifies and the locked test is at 0 calls.
+- No strategy was run on real data with the new engine and no performance result was produced.
+- Tests: `tests/test_portfolio.py`, `tests/test_portfolio_lookahead.py` (36 tests); the shared look-ahead helper `tests/lookahead.py` gains `portfolio_lookahead_violations`. `tests/golden/single_ticker_hashes.json` holds 26 fingerprints of single-ticker results made from the code before Phase 10; a test checks they are unchanged.
+- Proposed (not recorded, needs client approval): freeze #5 adding `src/portfolio/` and `config/portfolio.yaml` to the freeze.
+
 ## 2026-12-03
 
 ### A1. Audit log: append-only in the database, attribution columns, run linkage (M5, H2 part A, L2, L3)

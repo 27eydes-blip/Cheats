@@ -41,6 +41,8 @@ This is the single list of every known limitation and open question, as of v1.0-
 18. **The kill switch blocks policy orders,** but forced stop-loss and breaker exits still execute (client decision).
 18a. **Costs can occasionally improve a run.** The stop-loss is measured from the entry fill price, which includes costs, so with costs a stop (or the breaker) can fire a session sooner; if the price keeps falling, the earlier exit saves money. In the audit, 44 of 1,150 real-cost runs ended above their zero-cost twins, all this way (29 breaker, 15 stop-loss), and 0 of 980 on identical trade paths. This is how the pre-registered rules behave, not an edge; no rule was changed (`tests/test_cost_paths.py`).
 
+18b. **The Phase 10 portfolio simulator is mechanics only.** It holds many positions with scheduled rebalances, the same costs and next-open fills, and a portfolio risk engine, but it has been tested on synthetic data only. No strategy has been run on real data with it and no performance result exists. Its defaults (`config/portfolio.yaml`) are not pre-registered, and it is not yet frozen (proposed freeze #5). Its delisting handling has only been exercised on synthetic data, because the current universe has none.
+
 ## Paper trading
 
 19. **Simulated only.** It processes sessions after 2026-12-01, so **no paper session has been processed yet.** It needs new daily data (`paper run --refresh`), which depends on Yahoo.
