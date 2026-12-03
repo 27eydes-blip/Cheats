@@ -4,7 +4,11 @@
 
 *Research and simulation tool only. Not investment advice. No profitability is implied or guaranteed. Trading involves risk, including loss of capital. Backtests are research tools, not proof of future performance.*
 
-**Status: explained. Report-only. No frozen code was changed, and no result was re-run.**
+---
+
+**Pre-fix text below, kept exactly as written on 2026-12-02 before freeze #3.** Its statements about the current code ("no frozen code was changed", "one session short") describe the code BEFORE the fix; see the status note at the top for what changed.
+
+**Status at the time of writing: explained. Report-only. No frozen code was changed, and no result was re-run.**
 
 ## What happened
 

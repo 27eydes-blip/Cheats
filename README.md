@@ -33,7 +33,7 @@ A measurable research process, not a market-guessing AI. Fixed rule-based strate
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # tested on Python 3.13
-pip install -r requirements.txt
+pip install -r requirements.lock                     # exact tested versions (requirements.txt: minimums)
 python main.py data                                  # downloads and validates GOOG, SPY, QQQ, ^IRX
 python main.py data --universe                       # the 20-ticker Phase 5 universe
 python -m pytest                                     # full test suite (needs the data from both commands above)
@@ -107,7 +107,8 @@ python -m pytest                                     # full test suite (needs th
 - **Signal quality is untested on the locked period.** Because nothing showed an edge, the locked test has deliberately not been run.
 - **Paper trading starts after 2026-12-01.** It needs new daily data (`paper run --refresh`). Until then it has nothing to process, and it never replays past sessions.
 - **The AI layer has only been tested with a fake client.** It is off, and no real API call has been made.
-- **Random baselines and walk-forward runs keep their risk rejections in memory.** Main, multi-ticker and paper runs write theirs to the audit log.
+- **Random-baseline runs keep their risk rejections in memory only.** Main, walk-forward, multi-ticker and paper runs write theirs to the audit log. (Before the 2026-12-03 audit fixes this line wrongly said walk-forward runs were not logged.)
+- **Costs can occasionally improve a run** through the risk engine: the stop-loss is measured from the entry fill price, which costs raise, so a stop or the drawdown breaker can fire a session sooner and avoid a further fall. The audit found 44 of 1,150 real-cost runs above their zero-cost twins, all this way, and 0 of 980 on identical trade paths. Without the risk engine, costs never help on the same schedule (`tests/test_cost_paths.py`). No rule was changed.
 
 ## Pre-registration
 

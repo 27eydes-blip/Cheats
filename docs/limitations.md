@@ -39,6 +39,7 @@ This is the single list of every known limitation and open question, as of v1.0-
 16. **Costs are fixed:** 1 bp commission, 1 bp spread per side and 5 bp slippage, the same for every ticker and period. There is no market impact, borrow cost, taxes or exchange fees.
 17. **The 25% drawdown breaker stays tripped once it trips** (client decision). Breaker-ON results therefore mostly show when it tripped; signal quality is judged breaker-OFF.
 18. **The kill switch blocks policy orders,** but forced stop-loss and breaker exits still execute (client decision).
+18a. **Costs can occasionally improve a run.** The stop-loss is measured from the entry fill price, which includes costs, so with costs a stop (or the breaker) can fire a session sooner; if the price keeps falling, the earlier exit saves money. In the audit, 44 of 1,150 real-cost runs ended above their zero-cost twins, all this way (29 breaker, 15 stop-loss), and 0 of 980 on identical trade paths. This is how the pre-registered rules behave, not an edge; no rule was changed (`tests/test_cost_paths.py`).
 
 ## Paper trading
 
@@ -55,8 +56,8 @@ This is the single list of every known limitation and open question, as of v1.0-
 
 24. **The dashboard has no login.** Anyone who can reach its port can press the kill-switch and approval buttons; the actor is just a label (`ONYX_ACTOR`). Run it only on a trusted machine or behind authentication.
 25. **The audit log (`logs/audit.sqlite`), data and reports are not committed.** They live on the machine that ran them, and the audit log grows without limit (about 584,000 rejection rows so far).
-26. **Not everything reaches the audit log.** Random-baseline and walk-forward runs keep their risk rejections in memory only.
-27. **Tested on Python 3.13 and Linux only,** with recent library versions (see README). Older versions and other operating systems were not tested.
+26. **Not everything reaches the audit log.** Random-baseline runs keep their risk rejections in memory only. (Walk-forward runs do write to the audit log; this line wrongly said otherwise before the 2026-12-03 audit fixes.) Rows written before those fixes have no system, breaker, period or window recorded, and those older runs have no completion record.
+27. **Tested on Python 3.13 and Linux only,** with the library versions pinned in `requirements.lock` (see README). Older versions and other operating systems were not tested.
 28. **The full random-baseline runs are slow:** about 16 minutes for Phase 4 and about 2 hours for Phase 5 on 4 cores.
 
 ## Open questions for the client

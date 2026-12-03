@@ -1,0 +1,18 @@
+# Exact versions the full test suite passed with (Python 3.13, Linux), 2026-12-03.
+# requirements.txt keeps the minimum versions; install these for a reproducible setup:
+#   pip install -r requirements.lock
+# tests/test_environment.py warns (does not fail) when an installed version differs.
+pandas==3.0.5
+numpy==2.5.3
+pyarrow==26.0.1
+PyYAML==6.0.3
+yfinance==1.8.0
+pandas_market_calendars==5.7.0
+exchange_calendars==4.13.4
+matplotlib==3.11.2
+plotly==7.2.0
+streamlit==1.68.0
+anthropic==2.16.0
+pydantic==2.13.5
+python-dotenv==1.2.3
+pytest==9.1.1
