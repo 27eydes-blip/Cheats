@@ -199,12 +199,12 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     from datetime import datetime, timezone
 
     from src.data.splits import split_bounds
-    from src.logging_utils.audit_log import AuditLog
+    from src.logging_utils.audit_log import AuditLog, new_run_id
     from src.logging_utils.backtest_audit import log_window
     from src.multiticker.phase5 import phase4_dev_start
 
     audit = AuditLog(PROJECT_ROOT / cfg["logging"]["audit_db"],
-                     run_id=f"phase4_signals_{datetime.now(timezone.utc):%Y%m%dT%H%M%S}")
+                     run_id=new_run_id("phase4_signals"))
     b = split_bounds(None, cfg)
     for key, period, start in (("dev", "development", phase4_dev_start(cfg)),
                                ("val", "validation", b["validation"][0])):
@@ -212,6 +212,7 @@ def cmd_backtest(args: argparse.Namespace) -> int:
         n = log_window(audit, ticker=cfg["data"]["primary_ticker"], signals=inp.signals, cond=inp.cond,
                        start=start, end=b[period][1], period=period)
         print(f"Audit log: {period} {n['signals']:,} signals, {n['decisions']:,} policy evaluations")
+    audit.close()
     return 0
 
 
@@ -278,7 +279,7 @@ def cmd_ai_review(args: argparse.Namespace) -> int:
     from src.ai.analyst import Analyst
     from src.ai.context import backtest_facts
     from src.config import PROJECT_ROOT
-    from src.logging_utils.audit_log import AuditLog
+    from src.logging_utils.audit_log import AuditLog, new_run_id
     from src.operations import load_operations
 
     cfg = load_operations(load_config(args.config))
@@ -286,8 +287,9 @@ def cmd_ai_review(args: argparse.Namespace) -> int:
     p4, p5 = rep / "phase4" / "dashboard_data.json", rep / "phase5" / "phase5_results.json"
     facts = backtest_facts(json.loads(p4.read_text()) if p4.exists() else None,
                            json.loads(p5.read_text()) if p5.exists() else None)
-    audit = AuditLog(PROJECT_ROOT / cfg["logging"]["audit_db"], run_id="ai_review")
+    audit = AuditLog(PROJECT_ROOT / cfg["logging"]["audit_db"], run_id=new_run_id("ai_review"))
     res = Analyst(cfg, audit=audit).backtest_review(facts)
+    audit.close()
     out = rep / "phase6"
     out.mkdir(parents=True, exist_ok=True)
     payload = {"status": res.status, "detail": res.detail, "model_requested": cfg["ai"]["model"],
@@ -324,12 +326,12 @@ def cmd_validation_status(args: argparse.Namespace) -> int:
 
 def _paper(args: argparse.Namespace):
     from src.config import PROJECT_ROOT
-    from src.logging_utils.audit_log import AuditLog
+    from src.logging_utils.audit_log import AuditLog, new_run_id
     from src.operations import load_operations
     from src.paper.store import PaperStore
 
     cfg = load_operations(load_config(args.config))
-    audit = AuditLog(PROJECT_ROOT / cfg["logging"]["audit_db"], run_id=f"paper_{args.paper_cmd}")
+    audit = AuditLog(PROJECT_ROOT / cfg["logging"]["audit_db"], run_id=new_run_id(f"paper_{args.paper_cmd}"))
     store = PaperStore(PROJECT_ROOT / cfg["paper"]["account_db"], audit, cfg["backtest"]["initial_capital"])
     return cfg, audit, store
 
@@ -396,6 +398,8 @@ def cmd_paper(args: argparse.Namespace) -> int:
     except PaperStoreError as e:
         print(f"Refused: {e}")
         return 2
+    finally:
+        audit.close()
     return 0
 
 
@@ -452,7 +456,7 @@ def _run_record(args: argparse.Namespace) -> tuple[Any, dict[str, Any]]:
 
     from src.backtest.freeze import config_hash
     from src.config import PROJECT_ROOT
-    from src.logging_utils.audit_log import AuditLog
+    from src.logging_utils.audit_log import AuditLog, new_run_id, set_parent_run
 
     cfg = load_config(args.config)
     root = PROJECT_ROOT / "metadata"
@@ -463,8 +467,9 @@ def _run_record(args: argparse.Namespace) -> tuple[Any, dict[str, Any]]:
     except Exception:
         commit = "unknown"
     cmd = args.command + (f" {args.paper_cmd}" if getattr(args, "paper_cmd", None) else "")
-    audit = AuditLog(PROJECT_ROOT / cfg["logging"]["audit_db"],
-                     run_id=f"cli_{cmd.replace(' ', '_')}_{datetime.now(timezone.utc):%Y%m%dT%H%M%S}")
+    run_id = new_run_id(f"cli_{cmd.replace(' ', '_')}")
+    set_parent_run(run_id)   # every audit row written by this command links back to this run (audit fix H2)
+    audit = AuditLog(PROJECT_ROOT / cfg["logging"]["audit_db"], run_id=run_id)
     rec = {"command": cmd, "config_hash": config_hash(),
            "operations_hash": hashlib.sha256(ops.read_bytes()).hexdigest() if ops.exists() else None,
            "freezes": len(json.loads((root / "freeze_log.json").read_text())) if (root / "freeze_log.json").exists() else 0,
@@ -485,6 +490,8 @@ def main(argv: list[str] | None = None) -> int:
         return code
     finally:
         audit.log_run(event="end", status=status, detail={"exit_code": code}, **rec)
+        from src.logging_utils.audit_log import set_parent_run
+        set_parent_run(None)
 
 
 if __name__ == "__main__":

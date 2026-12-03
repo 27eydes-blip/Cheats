@@ -87,7 +87,7 @@ if bars is not None:
                 unsafe_allow_html=True)
 
 st.subheader("Paper-trading era (sessions after 2026-12-01)")
-paper = AuditLog(c.audit_db, run_id="dashboard").recent("signals", 500, run_id_like="paper")
+paper = AuditLog(c.audit_db, run_id="dashboard", track_run=False).recent("signals", 500, run_id_like="paper")
 if paper.empty:
     st.write("No paper-trading session has been processed yet (the data end at the locked test end, 2026-12-01).")
 else:

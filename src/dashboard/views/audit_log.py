@@ -15,7 +15,7 @@ from src.logging_utils.audit_log import TABLES, AuditLog  # noqa: E402
 
 c = header("Audit Log", "Append-only SQLite record: signals, decisions, risk rejections (with the rule), risk events, "
                         "simulated orders, AI calls, control events and config snapshots with code versions.")
-audit = AuditLog(c.audit_db, run_id="dashboard")
+audit = AuditLog(c.audit_db, run_id="dashboard", track_run=False)
 counts = pd.DataFrame([{"table": t, "rows": audit.count(t)} for t in TABLES])
 st.dataframe(counts, width="stretch", hide_index=True)
 table = st.selectbox("Table", TABLES, index=TABLES.index("control_events"))

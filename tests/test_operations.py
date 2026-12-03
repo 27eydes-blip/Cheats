@@ -51,7 +51,12 @@ def test_invalid_operations_rejected(tmp_path, bad):
 
 def test_audit_log_is_append_only():
     src = (PROJECT_ROOT / "src" / "logging_utils" / "audit_log.py").read_text()
-    assert not re.search(r"\b(UPDATE|DELETE|DROP|REPLACE)\b", src)
+    # the only UPDATE / DELETE allowed in the module is the trigger that refuses them (audit fix M5);
+    # the database itself is tested in test_audit_append_only.py
+    src = re.sub(r'""".*?"""', "", src, flags=re.S)
+    code = [ln for ln in src.splitlines() if "TRIGGER" not in ln and "RAISE(ABORT" not in ln
+            and 'for op in ("UPDATE", "DELETE")' not in ln and not ln.strip().startswith("#")]
+    assert not re.search(r"\b(UPDATE|DELETE|DROP|REPLACE)\b", "\n".join(code))
     assert not [m for m in dir(AuditLog) if m.startswith(("update", "delete", "remove", "clear"))]
 
 

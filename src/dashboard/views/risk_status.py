@@ -25,7 +25,7 @@ cc.metric("Daily-loss halt", f"{r['max_daily_loss_pct']:.0%}")
 d.metric("Drawdown breaker", f"{r['max_drawdown_pct']:.0%}")
 st.dataframe(pd.DataFrame([{"limit": k, "value": str(v)} for k, v in sorted(r.items())]), width="stretch", hide_index=True)
 
-audit = AuditLog(c.audit_db, run_id="dashboard")
+audit = AuditLog(c.audit_db, run_id="dashboard", track_run=False)
 store = PaperStore(c.paper_db, audit, c.cfg["backtest"]["initial_capital"])
 k = store.kill_switch()
 cfg_kill = bool(c.cfg["paper"]["kill_switch"] or r["kill_switch"])

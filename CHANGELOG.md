@@ -1,0 +1,15 @@
+# Changelog
+
+*Research and simulation tool only. Not investment advice. No profitability is implied or guaranteed. Trading involves risk, including loss of capital. Backtests are research tools, not proof of future performance.*
+
+Fixes from the 2026-12-03 audit (defect register approved by the client). No strategy, policy, risk or cost value changes in any entry.
+
+## 2026-12-03
+
+### A1. Audit log: append-only in the database, attribution columns, run linkage (M5, H2 part A, L2, L3)
+- `logs/audit.sqlite`: every table now has `BEFORE UPDATE` and `BEFORE DELETE` triggers that abort with "audit log is append-only". Before the fix an `UPDATE` or `DELETE` on a copy of the log succeeded.
+- Every table gains `system`, `breaker`, `period`, `window` and `parent_run_id` columns (added in place on an existing log; rows written before the fix keep NULL there, meaning "not recorded"). New rows always carry a value (`n/a` where a field does not apply). Writers set them with `AuditLog.context(...)`.
+- Each `main.py` command records its run id as the parent; every row written during the command links to it. A run that writes rows registers a `start` row in `runs`, and `close()` writes its `end` row, so an aborted run shows as `incomplete` (`AuditLog.runs_status()`, `completed_runs()`).
+- Run ids are unique (time to the microsecond plus a random suffix); before, two runs started in the same second shared an id.
+- The dashboard opens the log as a reader (`track_run=False`) and does not register runs.
+- Tests: `tests/test_audit_append_only.py`.

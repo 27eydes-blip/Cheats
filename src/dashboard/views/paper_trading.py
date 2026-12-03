@@ -22,7 +22,7 @@ ACTOR = os.environ.get("ONYX_ACTOR", "dashboard")
 def main() -> None:
     c = header("Paper Trading", "Simulated only: there is no broker connection. Default mode research_only places no orders.")
     cfg, paper_db, audit_db, status_path = c.cfg, c.paper_db, c.audit_db, c.status_path
-    audit = AuditLog(audit_db, run_id="dashboard")
+    audit = AuditLog(audit_db, run_id="dashboard", track_run=False)
     store = PaperStore(paper_db, audit, cfg["backtest"]["initial_capital"])
     p = cfg["paper"]
     status = load_status(status_path)

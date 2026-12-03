@@ -23,7 +23,7 @@ cc.metric("Effort", ai.get("effort", "medium"))
 if not ai["enabled"]:
     st.info("The AI layer is OFF (client instruction). Everything else in the system works without it; any request "
             "is logged with status 'disabled' and the fallback text is shown.")
-audit = AuditLog(c.audit_db, run_id="dashboard")
+audit = AuditLog(c.audit_db, run_id="dashboard", track_run=False)
 st.subheader("AI calls (audit log)")
 calls = audit.recent("ai_calls", 200)
 st.write(f"{audit.count('ai_calls'):,} calls logged.")
