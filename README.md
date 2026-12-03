@@ -82,8 +82,8 @@ python -m pytest                                     # full test suite (needs th
 
 ## Safety rules built into the code
 
-- **Frozen code and config.** The strategies, indicators, engine, risk engine, backtester, split code and config values are hashed (`metadata/freeze_log.json`, 3 freezes). After any result was viewed, nothing was changed in response to it. The one later change was a client-approved bug fix, recorded as freeze #3 with a written reason.
-- **One way into the locked set.** Only `run_locked_oos_test()` can read locked-period rows. It needs a written reason and a matching freeze, and it logs every call. It has never been called.
+- **Frozen code and config.** The strategies, indicators, engine, risk engine, backtester, split code and config values are hashed (`metadata/freeze_log.json`, 4 freezes). Since freeze #4 the data cleaner, trading calendar, Phase 5 runner and the price data themselves are frozen too. After any result was viewed, nothing was changed in response to it. The later changes were client-approved and recorded with a written reason: a bug fix (freeze #3) and the audit fixes that extended the freeze without changing any result (freeze #4).
+- **One way into the locked set.** Only `run_locked_oos_test()` can read locked-period rows for research (the paper runner's indicator warm-up is the one audited exception). It needs a written reason and a matching freeze, and it logs every call. It has never been called.
 - **Operational switches sit outside the freeze.** `config/operations.yaml` holds AI on/off, paper mode, the config kill switch, and an explicit opt-in for systems that failed validation (empty). None of them can change a signal, a policy decision, a risk limit or a cost.
 - **Claude can never trade.** `src/ai` has no import path to the paper broker or any execution code (a test walks the import graph). Its replies are checked against a schema and against the input before they are kept, and every call is logged.
 - **Paper trading is simulated and fails closed.**
@@ -213,6 +213,7 @@ python main.py backtest                 # development + validation only; refuses
   - **#1** was recorded before any validation data was read;
   - **#2** was recorded before any development or validation result was computed. Its config differs from #1 only by the client-approved `walk_forward.test_window` entry, which a test verifies.
   - **#3** (client-approved bug fix) changed only the random-entry baseline: a trade still open at the end of a window now counts its full length. No strategy, policy, risk or cost change; config values identical to #2. Validation is no longer a clean check for random-entry percentiles.
+  - **#4** (client-approved, 2026-12-03 audit fixes): extends the freeze to the data cleaner, the trading calendar and the Phase 5 runner. It also freezes the price data itself: a SHA-256 of every dataset's processed values through the locked-test end, with later paper-era rows excluded. It adds provenance and attribution fields. No strategy, policy, risk, cost or result change. Because the data is frozen, a source revision of history (for example a new dividend that re-adjusts earlier prices) now breaks verification by design.
 - **Backtester** (`src/backtest/backtester.py`): event-driven.
   - A signal at the close of day t fills at the open of day t+1 through the shared cost model: 1 bp commission, 1 bp spread per side, 5 bp slippage.
   - $100k start, whole shares, idle cash earns the T-bill rate (^IRX), and the risk engine runs in the loop.

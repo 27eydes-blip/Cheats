@@ -51,7 +51,7 @@ def run_and_capture(cfg: dict[str, Any], seeds: int, procs: int, out_dir: Path, 
     freezes = load_freeze_log()
     meta = {"seeds": seeds, "costs": cfg["costs"], "initial_capital": cfg["backtest"]["initial_capital"],
             "freeze": {k: freezes[-1][k] for k in ("frozen_at_utc", "config_hash", "code_hash")} if freezes else {},
-            "freeze_count": len(freezes), "locked_test_run": False}
+            "freeze_count": len(freezes), "locked_test_run": False, "provenance": run.get("provenance")}
     bundle = build_bundle(run, dists, meta)
     (Path(out_dir) / "dashboard_data.json").write_text(json.dumps(bundle))
     html = write_dashboard(bundle, Path(out_dir) / "onyx_meridian_dashboard.html")

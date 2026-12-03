@@ -171,6 +171,12 @@ class RunRegistry:
 
 
 # ------------------------------------------------------------------- one split
+def _ctx(audit: AuditLog | None, **fields: Any):
+    """Attribution context on the audit log (2026-12-03 audit fix H2); no-op without a log."""
+    from contextlib import nullcontext
+    return audit.context(**fields) if audit is not None else nullcontext()
+
+
 def run_split(cfg: dict[str, Any], split: str, seeds: int, procs: int, registry: RunRegistry,
               audit: AuditLog | None, log=print) -> dict[str, Any]:
     """All systems (breaker on/off), benchmarks, regimes and random baselines for one split."""
@@ -179,7 +185,9 @@ def run_split(cfg: dict[str, Any], split: str, seeds: int, procs: int, registry:
     results: dict[tuple[str, bool], BacktestResult] = {}
     for name in system_names():
         for breaker in (True, False):
-            results[(name, breaker)] = run_system(inp, cfg, name, breaker, audit=audit)
+            with _ctx(audit, system=name, breaker=breaker, period=split,
+                      window=f"{inp.start.date()}..{inp.end.date()}"):
+                results[(name, breaker)] = run_system(inp, cfg, name, breaker, audit=audit)
             registry.add("main", name, cfg, split, breaker)
     bench = benchmarks(inp, cfg)
     for b in bench:
@@ -236,7 +244,8 @@ def run_walk_forward(cfg: dict[str, Any], dev_start: pd.Timestamp, registry: Run
         registry.add("walk_forward", "buy_and_hold_GOOG", cfg, f"wf_{ws.year}", None)
         bh_tr = compute_metrics(bh, inp.rf)["total_return"]
         for name in system_names():
-            r = run_system(inp, cfg, name, True, start=ws, end=we, audit=audit)
+            with _ctx(audit, system=name, breaker=True, period="walk_forward", window=f"{ws.date()}..{we.date()}"):
+                r = run_system(inp, cfg, name, True, start=ws, end=we, audit=audit)
             registry.add("walk_forward", name, cfg, f"wf_{ws.year}", True)
             m = compute_metrics(r, inp.rf)
             rows.append({"year": ws.year, "start": ws.date(), "end": we.date(), "system": name,
@@ -332,7 +341,10 @@ def run_phase4(cfg: dict[str, Any], seeds: int, procs: int, out_dir: Any, *,
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     registry = RunRegistry()
-    audit = AuditLog(audit_path, run_id=f"phase4_{datetime.now(timezone.utc):%Y%m%dT%H%M%S}") if audit_path else None
+    from src.logging_utils.audit_log import new_run_id
+    from src.reporting.provenance import provenance
+    run_id = new_run_id("phase4")
+    audit = AuditLog(audit_path, run_id=run_id) if audit_path else None
     dev = run_split(cfg, "development", seeds, procs, registry, audit, log)
     val = run_split(cfg, "validation", seeds, procs, registry, audit, log)
     log("[walk-forward]")
@@ -341,19 +353,22 @@ def run_phase4(cfg: dict[str, Any], seeds: int, procs: int, out_dir: Any, *,
     rob = run_robustness(cfg, dev, registry, log)
     charts = [str(p.name) for p in all_charts(dev, "development", out) + all_charts(val, "validation", out)]
     summary = registry.summary()
+    prov = provenance(cfg, ["GOOG", "SPY", "QQQ", "^IRX"], run_id=run_id if audit is not None else None)
+    if audit is not None:
+        audit.close()                                   # marks the run completed in the audit log
     text = build_report(dev, val, wf, rob, summary, system_names(), charts, cfg)
     (out / "phase4_results.md").write_text(text, encoding="utf-8")
     save_json(out / "phase4_results.json", {
         "development": {"metrics": dev["metrics"], "random": dev["random"], "regimes": dev["regimes"]},
         "validation": {"metrics": val["metrics"], "random": val["random"], "regimes": val["regimes"]},
-        "walk_forward": wf, "robustness": rob, "registry": summary})
+        "walk_forward": wf, "robustness": rob, "registry": summary, "provenance": prov})
     wf.to_csv(out / "walk_forward.csv", index=False)
     rob.to_csv(out / "robustness.csv", index=False)
     if registry_path is not None:
         p = Path(registry_path)
         hist = json.loads(p.read_text()) if p.exists() else []
         hist.append({"run_at_utc": datetime.now(timezone.utc).isoformat(), "kind": "phase4_dev_val",
-                     "seeds": seeds, **summary})
+                     "seeds": seeds, **summary, "provenance": prov})
         p.write_text(json.dumps(hist, indent=2) + "\n")
     return {"dev": dev, "val": val, "walk_forward": wf, "robustness": rob, "registry": summary,
-            "report": text, "out_dir": out}
+            "report": text, "out_dir": out, "provenance": prov}

@@ -18,9 +18,12 @@ def log_window(audit: AuditLog, *, ticker: str, signals: pd.DataFrame, cond: pd.
                start: Any, end: Any, period: str) -> dict[str, int]:
     """Log every strategy signal and every combined-policy evaluation from ``start`` to ``end``."""
     start, end = pd.Timestamp(start), pd.Timestamp(end)
+    window = f"{start.date()}..{end.date()}"
+    audit.set_context(period=period, window=window)       # attribution (2026-12-03 audit fix H2)
     sig = signals[(signals["date"] >= start) & (signals["date"] <= end)]
     n_sig = audit.log_signals_bulk([{"session_date": r.date, "ticker": ticker, "strategy": r.strategy,
-                                     "signal": r.signal, "strength": r.strength, "reason": r.reason}
+                                     "signal": r.signal, "strength": r.strength, "reason": r.reason,
+                                     "system": r.strategy}
                                     for r in sig.itertuples()])
     c = cond.loc[start:end]
     rows = []
