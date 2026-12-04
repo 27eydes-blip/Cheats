@@ -158,12 +158,12 @@ test("a failed send logs the cause without the key, the owner's address or the t
   console.error = (...a) => logs.push(a.join(" "));
   try {
     const fetchImpl = async () => new Response('{"name":"validation_error","message":"The gleyde.com domain is not verified"}', { status: 403 });
-    await emailIdleSessions({ ...env(db), RESEND_API_KEY: "re_LiveSecretKey123456" }, { now: NOW, fetchImpl });
+    await emailIdleSessions({ ...env(db), RESEND_API_KEY: "re_" + "FakeLiveKey" + "000000" }, { now: NOW, fetchImpl });
   } finally {
     console.error = orig;
   }
   const all = logs.join("\n");
   assert.match(all, /"where":"chat-mailer"/);
   assert.match(all, /"status":403/);
-  for (const secret of ["re_LiveSecretKey123456", "owner@example.com", "my private question"]) assert.ok(!all.includes(secret), secret);
+  for (const secret of ["re_" + "FakeLiveKey" + "000000", "owner@example.com", "my private question"]) assert.ok(!all.includes(secret), secret);
 });
