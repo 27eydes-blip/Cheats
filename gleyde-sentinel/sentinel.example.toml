@@ -116,6 +116,15 @@ ignore_paths = []              # never scanned (data dir, vault, rules and canar
 heartbeat_interval = 30.0
 heartbeat_stale_after = 90.0   # older than this = FILE WATCHER DOWN
 
+[schedule]
+# Scheduled scans: `sentinel schedule add NAME PATH --daily 02:30` etc., run by
+# `sentinel schedule daemon` / `sentinel service install --scheduler`.
+tick_seconds = 30.0            # how often the daemon looks for due schedules
+missed_grace_seconds = 600.0   # later than this = "missed" (asleep/off): runs ONCE on wake, no backlog
+run_missed = true              # false: record missed runs, wait for the next occurrence
+quick_max_file_size = 67108864 # "quick" profile skips bigger files and does not open archives
+heartbeat_stale_after = 180.0  # older than this = SCHEDULER DOWN
+
 [dashboard]
 host = "127.0.0.1"             # fixed: any other value is refused
 port = 8765

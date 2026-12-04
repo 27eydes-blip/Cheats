@@ -57,8 +57,28 @@ def _print_health(cfg: Config, db: Database, only_if_down: bool = False, stream=
         print("  start it: sentinel watch-files   or: sentinel service install --file-watcher", file=stream)
     elif not only_if_down and f.state != NOT_DEPLOYED:
         print(f"{_green('FILE WATCHER UP', stream)} {f.message}", file=stream)
+    down = _print_schedule_state(cfg, db, only_if_down, stream) or down
     _print_key_state(cfg, db, live=not only_if_down, stream=stream)
     return down
+
+
+def _print_schedule_state(cfg: Config, db: Database, only_if_down: bool, stream) -> bool:
+    from sentinel import schedule as S
+    from sentinel.canary.health import NOT_DEPLOYED, scheduler_health
+
+    h = scheduler_health(cfg, db)
+    if h.down:
+        print(f"{_red('SCHEDULER DOWN', stream)} {h.message}", file=stream)
+        print("  start it: sentinel schedule daemon   or: sentinel service install --scheduler", file=stream)
+        for o in S.overdue(cfg, db):
+            print(f"  MISSED  {o['name']}: due {S._iso_local(o['next_due_epoch'])}, has not run", file=stream)
+    elif not only_if_down and h.state != NOT_DEPLOYED:
+        print(f"{_green('SCHEDULER UP', stream)} {h.message}", file=stream)
+    for r in db.query("SELECT r.* FROM schedule_runs r JOIN (SELECT name, MAX(id) id FROM schedule_runs GROUP BY name)"
+                      " l ON l.id = r.id WHERE r.status IN ('failed', 'partial', 'missed', 'skipped') ORDER BY r.name"):
+        print(f"{_red('SCHEDULED SCAN ' + r['status'].upper(), stream)} {r['name']} ({r['started_at']}): "
+              f"{r['message'] or '-'}", file=stream)
+    return h.down
 
 
 def _print_key_state(cfg: Config, db: Database, live: bool = True, stream=None) -> bool:
@@ -364,9 +384,98 @@ def _service_plan(cfg: Config, args: argparse.Namespace):
     from sentinel.service import build_plan
 
     system = True if args.system else (False if args.user else None)
-    kind = "files" if getattr(args, "file_watcher", False) else "canary"
+    kind = ("files" if getattr(args, "file_watcher", False)
+            else "scheduler" if getattr(args, "scheduler", False) else "canary")
     return build_plan(str(cfg.source_path) if cfg.source_path else None, cfg.data_dir.resolve(), system=system,
                       kind=kind, watch_paths=[str(Path(p).resolve()) for p in getattr(args, "watch", None) or []])
+
+
+def cmd_schedule_add(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import schedule as S
+
+    try:
+        spec = S.make_spec(daily=args.daily, weekly=args.weekly, cron=args.cron, every=args.every)
+        if not Path(args.target).expanduser().exists():
+            print(f"warning: {args.target} does not exist now; runs will fail until it does", file=sys.stderr)
+        s = S.Scheduler(cfg, _open(cfg)).add(args.name, args.target, spec, args.profile)
+    except S.ScheduleError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"Added {s['name']}: {s['profile']} scan of {s['target']}, {S.describe(spec)}; "
+          f"next run {S._iso_local(s['next_due_epoch'])} (local time).")
+    _print_schedule_state(cfg, _open(cfg), True, sys.stdout)
+    return EXIT_OK
+
+
+def cmd_schedule_list(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import schedule as S
+
+    rows = S.rows_for_display(_open(cfg))
+    if args.json:
+        print(json.dumps(rows, indent=2, default=str))
+        return EXIT_OK
+    if not rows:
+        print("No scheduled scans. Add one: sentinel schedule add NAME PATH --daily 02:30")
+        return EXIT_OK
+    print(f"{'NAME':16} {'PROFILE':7} {'WHEN':22} {'NEXT RUN':16} {'LAST':28} TARGET")
+    for r in rows:
+        last = r["last"]
+        lt = f"{last['status']} {last['started_at'][:16]}" if last else "never"
+        print(f"{r['name']:16} {r['profile']:7} {r['when']:22} {r['next_due']:16} {lt:28} {r['target']}")
+    _print_schedule_state(cfg, _open(cfg), True, sys.stdout)
+    return EXIT_OK
+
+
+def cmd_schedule_remove(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import schedule as S
+
+    if not S.Scheduler(cfg, _open(cfg)).remove(args.name):
+        print(f"error: no schedule named {args.name!r}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"Removed {args.name} (its run history is kept).")
+    return EXIT_OK
+
+
+def cmd_schedule_run_now(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import schedule as S
+
+    sched = S.Scheduler(cfg, _open(cfg), log=lambda m: print(m, file=sys.stderr) if args.verbose else None)
+    s = sched.get(args.name)
+    if not s:
+        print(f"error: no schedule named {args.name!r}", file=sys.stderr)
+        return EXIT_ERROR
+    r = sched.run(s, "manual")
+    print(f"{r['name']}: {r['status']} - {r['files_scanned']} files, {r['flagged']} flagged, "
+          f"{r['quarantined']} quarantined, {r['errors']} errors, {r['cache_hits']} cache hits"
+          + (f", scan #{r['scan_id']}" if r["scan_id"] else "") + (f"\n  {r['message']}" if r["message"] else ""))
+    return EXIT_OK if r["status"] in (S.OK, S.PARTIAL) else EXIT_ERROR
+
+
+def cmd_schedule_runs(cfg: Config, args: argparse.Namespace) -> int:
+    db = _open(cfg)
+    where, params = ("WHERE name=?", (args.name,)) if args.name else ("", ())
+    rows = db.query(f"SELECT * FROM schedule_runs {where} ORDER BY id DESC LIMIT ?", (*params, args.limit))
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return EXIT_OK
+    print(f"{'ID':>5} {'NAME':16} {'TRIGGER':9} {'STATUS':8} {'STARTED':25} {'SECS':>7} {'FILES':>7} {'FLAG':>5} "
+          f"{'ERR':>4}  MESSAGE")
+    for r in rows:
+        print(f"{r['id']:>5} {r['name']:16} {r['trigger']:9} {r['status']:8} {r['started_at']:25} "
+              f"{r['seconds'] if r['seconds'] is not None else '-':>7} {r['files_scanned']:>7} {r['flagged']:>5} "
+              f"{r['errors']:>4}  {r['message'] or ''}")
+    return EXIT_OK
+
+
+def cmd_schedule_daemon(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import schedule as S
+
+    sched = S.Scheduler(cfg, _open(cfg), log=(lambda m: print(m, file=sys.stderr)) if args.verbose
+                        else (lambda m: None))
+    if args.verbose:
+        print(f"scheduler: {len(sched.all())} schedule(s), tick {cfg.schedule.tick_seconds}s", file=sys.stderr)
+    sched.run_forever()
+    return EXIT_OK
 
 
 def cmd_service_install(cfg: Config, args: argparse.Namespace) -> int:
@@ -629,10 +738,44 @@ def build_parser() -> argparse.ArgumentParser:
                             help="the real-time scanning service (watch-files) instead of the canary watcher")
             sp.add_argument("--watch", action="append", metavar="DIR",
                             help="with --file-watcher: directory to watch (default: [realtime] paths)")
+            sp.add_argument("--scheduler", action="store_true",
+                            help="the scheduled-scan and alert service (schedule daemon) instead of the canary watcher")
         sp.set_defaults(func=func)
 
     sub.add_parser("status", help="watchers, quarantine key, alerts (exit 4 = a watcher is down)"
                    ).set_defaults(func=cmd_canary_status)
+
+    sc = sub.add_parser("schedule", help="scheduled scans (run by: sentinel schedule daemon / service --scheduler)")
+    scs = sc.add_subparsers(dest="action", required=True)
+    sa = scs.add_parser("add", help="add a scheduled scan")
+    sa.add_argument("name")
+    sa.add_argument("target", help="file or directory to scan")
+    sa.add_argument("--profile", choices=["quick", "full"], default="quick",
+                    help="quick: no archive inspection, big files skipped; full: same as sentinel scan")
+    when = sa.add_mutually_exclusive_group(required=True)
+    when.add_argument("--daily", metavar="HH:MM[,HH:MM]", help="every day at these local times")
+    when.add_argument("--weekly", metavar="DAYS@HH:MM", help="e.g. mon,thu@02:30")
+    when.add_argument("--cron", metavar="EXPR", help='5-field cron, local time, e.g. "30 2 * * 1-5"')
+    when.add_argument("--every", metavar="N[m|h|d]", help="simple interval, e.g. 6h (minimum 5m)")
+    sa.set_defaults(func=cmd_schedule_add)
+    sl = scs.add_parser("list", help="schedules, next run, last result")
+    sl.add_argument("--json", action="store_true")
+    sl.set_defaults(func=cmd_schedule_list)
+    sr = scs.add_parser("remove", help="delete a schedule (history is kept)")
+    sr.add_argument("name")
+    sr.set_defaults(func=cmd_schedule_remove)
+    sn = scs.add_parser("run-now", help="run a schedule now, in the foreground")
+    sn.add_argument("name")
+    sn.add_argument("--verbose", action="store_true")
+    sn.set_defaults(func=cmd_schedule_run_now)
+    sh = scs.add_parser("runs", help="run history")
+    sh.add_argument("name", nargs="?")
+    sh.add_argument("--limit", type=int, default=20)
+    sh.add_argument("--json", action="store_true")
+    sh.set_defaults(func=cmd_schedule_runs)
+    sd = scs.add_parser("daemon", help="run due schedules forever (what the scheduler service runs)")
+    sd.add_argument("--verbose", action="store_true")
+    sd.set_defaults(func=cmd_schedule_daemon)
 
     wf = sub.add_parser("watch-files", help="real-time scanning of directories (Ctrl-C to stop)")
     wf.add_argument("paths", nargs="*", help="directories to watch (default: [realtime] paths)")

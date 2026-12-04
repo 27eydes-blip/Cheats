@@ -222,6 +222,22 @@ class RealtimeConfig:
 
 
 @dataclass
+class ScheduleConfig:
+    """Scheduled scans (`sentinel schedule ...`, run by `sentinel schedule daemon`)."""
+    # How often the daemon looks for due schedules (seconds).
+    tick_seconds: float = 30.0
+    # A run that starts more than this late (machine asleep/off, daemon stopped) is
+    # recorded as "missed" and runs once on wake, never once per missed occurrence.
+    missed_grace_seconds: float = 600.0
+    # false: record missed runs but do not run them on wake (wait for the next occurrence).
+    run_missed: bool = True
+    # "quick" profile: files larger than this are skipped (bytes). Archives are not opened.
+    quick_max_file_size: int = 64 * 1024 * 1024
+    # The scheduler daemon is reported as DOWN when its heartbeat is older than this.
+    heartbeat_stale_after: float = 180.0
+
+
+@dataclass
 class DashboardConfig:
     # Always 127.0.0.1: the dashboard is never exposed on a network interface.
     host: str = "127.0.0.1"
@@ -241,6 +257,7 @@ class Config:
     dashboard: DashboardConfig = field(default_factory=DashboardConfig)
     rules: RulesConfig = field(default_factory=RulesConfig)
     realtime: RealtimeConfig = field(default_factory=RealtimeConfig)
+    schedule: ScheduleConfig = field(default_factory=ScheduleConfig)
     # The file this config was loaded from (None when running on defaults).
     source_path: Path | None = None
 
@@ -301,6 +318,7 @@ _SECTIONS = {
     "dashboard": DashboardConfig,
     "rules": RulesConfig,
     "realtime": RealtimeConfig,
+    "schedule": ScheduleConfig,
 }
 
 _FORBIDDEN_KEYS = {"api_key", "virustotal_api_key", "anyrun_api_key", "key", "secret"}

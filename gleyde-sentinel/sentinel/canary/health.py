@@ -13,6 +13,7 @@ from sentinel.db import Database, utcnow
 
 HEARTBEAT_NAME = "canary-watcher"
 FILE_WATCHER = "file-watcher"  # `sentinel watch-files` (real-time scanning)
+SCHEDULER = "scheduler"  # `sentinel schedule daemon`
 
 UP = "up"
 DOWN = "down"
@@ -35,6 +36,8 @@ class WatcherHealth:
 
     @property
     def label(self) -> str:
+        if self.kind == "scheduler":
+            return {UP: "SCHEDULER UP", DOWN: "SCHEDULER DOWN", NOT_DEPLOYED: "NO SCHEDULES"}[self.state]
         if self.kind == "files":
             return {UP: "FILE WATCHER UP", DOWN: "FILE WATCHER DOWN", NOT_DEPLOYED: "FILE WATCHER OFF"}[self.state]
         return {UP: "WATCHER UP", DOWN: "WATCHER DOWN", NOT_DEPLOYED: "NO CANARIES"}[self.state]
@@ -103,6 +106,27 @@ def file_watcher_health(cfg: Config, db: Database, now: float | None = None) -> 
                                    " it is not running or is stuck", **common)
     return WatcherHealth(UP, f"last heartbeat {_ago(age)}, pid {row['pid']}, watching {row['canaries']} path(s),"
                              f" mode {row['mode']}", **common)
+
+
+def scheduler_health(cfg: Config, db: Database, now: float | None = None) -> WatcherHealth:
+    """Scheduled-scan daemon: NO SCHEDULES if none are enabled; DOWN if schedules exist and
+    the daemon never ran, was stopped, or its heartbeat is stale."""
+    n = db.query_one("SELECT COUNT(*) AS n FROM schedules WHERE enabled=1")["n"]
+    if not n:
+        return WatcherHealth(NOT_DEPLOYED, "no scheduled scans", kind="scheduler")
+    row = db.query_one("SELECT * FROM heartbeats WHERE name=?", (SCHEDULER,))
+    if row is None:
+        return WatcherHealth(DOWN, f"{n} schedule(s) configured but the scheduler has never run", kind="scheduler")
+    now = time.time() if now is None else now
+    age = max(0.0, now - (row["updated_epoch"] or 0))
+    common = dict(last_beat=row["updated_at"], age_seconds=age, pid=row["pid"], mode=row["mode"], kind="scheduler")
+    if row["stopped_at"]:
+        return WatcherHealth(DOWN, f"scheduler stopped at {row['stopped_at']}; {n} schedule(s) will not run",
+                             **common)
+    if age > cfg.schedule.heartbeat_stale_after:
+        return WatcherHealth(DOWN, f"last scheduler heartbeat {_ago(age)} (pid {row['pid']} on {row['host']});"
+                                   " it is not running or is stuck (a long scan also delays it)", **common)
+    return WatcherHealth(UP, f"last heartbeat {_ago(age)}, pid {row['pid']}, {n} schedule(s)", **common)
 
 
 def iso_to_epoch(value: str) -> float:

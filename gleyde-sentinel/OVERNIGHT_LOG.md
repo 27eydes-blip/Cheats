@@ -43,6 +43,38 @@ Tests: `tests/test_phase2b_gaps.py` (12). Suite: **446 passed, 1 skipped**.
 Weak: the tightened cradle rule now misses cradles inside binaries over 2 MB or ELF/Mach-O files; the UPX rule
 misses packers that rename sections (it always did for renamed ones).
 
+## Item 1: scheduled scans
+
+- `sentinel schedule add|list|remove|run-now|runs|daemon`; timing as `--daily HH:MM[,HH:MM]`, `--weekly DAYS@HH:MM`,
+  `--cron` (5-field, own parser, local time, DST via `mktime`, dom/dow OR rule) or `--every N[m|h|d]` (anchored,
+  minimum 5 minutes). Two different daily times are stored as two cron expressions, not a cross product.
+- Profiles: **quick** (no archives, >64 MB skipped, own cache file because the cache key includes the config) and
+  **full** (same as `sentinel scan`, shares its cache).
+- Third service kind `scheduler` (`sentinel service install --scheduler`) on systemd / launchd / Task Scheduler, running
+  `sentinel schedule daemon`: ticks every 30 s, heartbeat on its own thread so a long scan does not look like a dead
+  daemon. SCHEDULER DOWN in `sentinel status` and the dashboard; overdue schedules listed as MISSED.
+- Missed runs: due time + `missed_grace_seconds` (600) passed -> one run, trigger `missed`, `missed_count` recorded,
+  next due = next occurrence after now. `run_missed = false` records them without running.
+- Overlap: OS file lock (flock / msvcrt.locking) per data dir, shared by daemon and `run-now`; busy -> `skipped`
+  row. Stale `running` rows (process died) become `failed (interrupted)` when the lock is next taken.
+- `schedule_runs` table: start, end, seconds, status (ok / partial / failed / skipped / missed), message, scan id,
+  files, flagged, quarantined, errors, cache hits. Crashes in the runner are caught and recorded, the daemon goes on.
+- Dashboard: Schedules page and SCHEDULER badge/banner.
+- Smoke test: `--cron "* * * * *"` with the real daemon: one run on the minute (9 files, 0.33 s), SCHEDULER DOWN after stop.
+
+Decisions:
+- A daemon loop, not OS-native timers (systemd timers, launchd StartCalendarInterval, schtasks triggers): one code
+  path for missed-run, overlap and recording logic on all three platforms.
+- "Raised as alerts": item 1 records failures and shows them in status and the dashboard; the alert engine (item 2)
+  turns those rows into alerts. Kept apart so item 1 is complete and testable on its own.
+- One lock for all schedules, not per schedule: two scheduled scans at once would compete for disk and CPU.
+- Partial (some unreadable files) is its own status rather than ok or failed.
+
+Tests: `tests/test_schedule.py` (39), incl. a cross-process lock test. Suite: **486 passed, 1 skipped**.
+Weak: times are local; a machine that changes time zone fires at the new local time. Permission-denied on the
+target is tested by monkeypatching (as root everything is readable). The Windows lock (msvcrt) and the launchd /
+Task Scheduler definitions were only generated, not run.
+
 ---
 
 # Phase 2A overnight log

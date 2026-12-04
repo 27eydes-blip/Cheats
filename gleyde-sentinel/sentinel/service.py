@@ -28,8 +28,14 @@ WINDOWS_TASK = "GleydeSentinelWatcher"
 FILES_SERVICE_NAME = "gleyde-sentinel-files"
 FILES_LAUNCHD_LABEL = "com.gleyde.sentinel.files"
 FILES_WINDOWS_TASK = "GleydeSentinelFiles"
+# The optional third service: scheduled scans and alert checks (`sentinel schedule daemon`).
+SCHED_SERVICE_NAME = "gleyde-sentinel-scheduler"
+SCHED_LAUNCHD_LABEL = "com.gleyde.sentinel.scheduler"
+SCHED_WINDOWS_TASK = "GleydeSentinelScheduler"
 NAMES = {"canary": (SERVICE_NAME, LAUNCHD_LABEL, WINDOWS_TASK, "Gleyde Sentinel canary watcher"),
-         "files": (FILES_SERVICE_NAME, FILES_LAUNCHD_LABEL, FILES_WINDOWS_TASK, "Gleyde Sentinel real-time file scanner")}
+         "files": (FILES_SERVICE_NAME, FILES_LAUNCHD_LABEL, FILES_WINDOWS_TASK, "Gleyde Sentinel real-time file scanner"),
+         "scheduler": (SCHED_SERVICE_NAME, SCHED_LAUNCHD_LABEL, SCHED_WINDOWS_TASK,
+                       "Gleyde Sentinel scheduled scans and alerts")}
 
 
 class ServiceError(Exception):
@@ -44,7 +50,7 @@ class ServicePlan:
     install_commands: list[list[str]] = field(default_factory=list)
     uninstall_commands: list[list[str]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
-    kind: str = "canary"  # canary | files
+    kind: str = "canary"  # canary | files | scheduler
 
 
 def is_admin() -> bool:
@@ -74,6 +80,8 @@ def watcher_command(python: str, config_path: str | None, kind: str = "canary",
         cmd += ["--config", config_path]
     if kind == "files":
         return cmd + ["watch-files", *watch_paths]
+    if kind == "scheduler":
+        return cmd + ["schedule", "daemon"]
     return cmd + ["canary", "watch"]
 
 
@@ -217,6 +225,9 @@ def build_plan(config_path: str | None, data_dir: Path, *, platform: str | None 
                             data_dir, kind)
     else:
         raise ServiceError(f"unknown platform: {platform}")
+    if kind == "scheduler":
+        plan.notes.append("Scheduled scans and alerts: runs due schedules (sentinel schedule list), once on wake "
+                          "for runs missed while asleep. Check it with: sentinel status.")
     if kind == "files":
         plan.notes.append("Real-time scanning service: watches the given directories (or [realtime] paths) and "
                           "quarantines like `sentinel scan`. Check it with: sentinel service status.")

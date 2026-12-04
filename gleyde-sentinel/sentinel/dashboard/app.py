@@ -25,7 +25,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.templating import Jinja2Templates
 
 from sentinel import __version__, keystore
-from sentinel.canary.health import file_watcher_health, watcher_health
+from sentinel.canary.health import file_watcher_health, scheduler_health, watcher_health
 from sentinel.config import Config
 from sentinel.dashboard import auth, reports
 from sentinel.db import Database
@@ -100,7 +100,7 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
         sess = request.state.session
         return templates.TemplateResponse(request, name, {
             "version": __version__, "health": health, "files_health": file_watcher_health(cfg, db),
-            "key_blocked": keystore.blocked_state(db),
+            "key_blocked": keystore.blocked_state(db), "sched_health": scheduler_health(cfg, db),
             "csrf": sess.csrf if sess else "", **ctx})
 
     # ---- login ---------------------------------------------------------
@@ -210,6 +210,14 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
         from sentinel.ruleset.overview import overview
 
         return page(request, "rules.html", ov=overview(cfg))
+
+    @app.get("/schedules", response_class=HTMLResponse)
+    def schedules(request: Request) -> HTMLResponse:
+        from sentinel import schedule as S
+
+        return page(request, "schedules.html", schedules=S.rows_for_display(db),
+                    overdue={o["name"] for o in S.overdue(cfg, db)},
+                    runs=db.query("SELECT * FROM schedule_runs ORDER BY id DESC LIMIT 100"))
 
     @app.get("/intel", response_class=HTMLResponse)
     def intel(request: Request) -> HTMLResponse:

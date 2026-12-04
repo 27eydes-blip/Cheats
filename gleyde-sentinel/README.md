@@ -66,12 +66,16 @@ The generator creates only benign files: the EICAR test string, plain text with 
 | `sentinel rules fpcheck [--path DIR] [--workers N]` | Runs every staged rule over the clean corpus and disables rules that match clean files (`disabled.json`, `fpcheck.md`). |
 | `sentinel rules promote` | Activates the staged set, only if fpcheck ran on exactly that version and passed. Keeps the previous set as `active.prev`. Builds the file-type groups. |
 | `sentinel watch-files [DIR ...] [--no-quarantine] [--verbose]` | Real-time scanning of the given directories (or `[realtime] paths`). Silent unless `--verbose`. |
+| `sentinel rules fpcheck --starter [--path DIR]` | Runs the bundled starter rules and your local rules folder over the clean corpus; rules that hit clean files are switched off (`<data_dir>/rulesets/starter_disabled.json`). |
+| `sentinel status` | Canary watcher, file watcher, scheduler, failed/missed scheduled scans, QUARANTINE BLOCKED. Exit 4 if a watcher or the scheduler is down. |
+| `sentinel schedule add NAME PATH (--daily HH:MM[,HH:MM] \| --weekly mon,thu@HH:MM \| --cron EXPR \| --every 6h) [--profile quick\|full]` | Adds a scheduled scan (local time). |
+| `sentinel schedule list\|remove NAME\|run-now NAME\|runs [NAME]\|daemon` | Lists schedules (next run, last result), removes one, runs one now in the foreground, shows the run history, or runs due schedules forever. |
 | `sentinel quarantine list [--all] [--json]` | Lists vault items (`--all` includes restored items). |
 | `sentinel quarantine restore <id> [--to PATH] [--force]` | Decrypts a file, checks its hash and puts it back with its original mode and mtime. |
 | `sentinel canary deploy <dir>` | Writes `passwords.xlsx`, `wallet_backup.txt` and `client_list.docx`. It never overwrites existing files. |
 | `sentinel canary watch [--verbose]` | Runs the watcher in the foreground. Silent unless `--verbose` (stderr only). |
 | `sentinel canary status` | Health of both watchers from their heartbeats. Exit code 4 means WATCHER DOWN or FILE WATCHER DOWN. |
-| `sentinel service install\|uninstall\|status [--user\|--system] [--dry-run] [--file-watcher [--watch DIR ...]]` | Runs the canary watcher (or, with `--file-watcher`, the real-time scanner as a second service) as a systemd unit (Linux), launchd agent/daemon (macOS) or scheduled task (Windows). `--dry-run` prints the files and commands. |
+| `sentinel service install\|uninstall\|status [--user\|--system] [--dry-run] [--file-watcher [--watch DIR ...] \| --scheduler]` | Runs the canary watcher (or, with `--file-watcher`, the real-time scanner; with `--scheduler`, scheduled scans and alerts) as a systemd unit (Linux), launchd agent/daemon (macOS) or scheduled task (Windows). `--dry-run` prints the files and commands. |
 | `sentinel key status` | Where the vault key comes from (env, keychain, legacy file) and its fingerprint. |
 | `sentinel key generate [--store]` | Prints a new key for `GLEYDE_QUARANTINE_KEY`, or with `--store` creates one in the OS keychain. Never replaces an existing key. |
 | `sentinel key migrate` | Moves a Phase 1 `quarantine.key` file into the OS keychain and deletes the file. |
@@ -260,6 +264,20 @@ sentinel service install --file-watcher --watch ~/Downloads   # second backgroun
 - Same engine, allowlist, cache and quarantine rules as `sentinel scan`. The data directory, vault, rules, logs, DB and canary baits are never scanned. Sentinel's own placeholder writes are recognised and not rescanned, and a file you restored from quarantine is not quarantined again.
 - Its own heartbeat: **FILE WATCHER DOWN** in `sentinel service status`, after scans and in the dashboard when `[realtime] paths` are configured and the watcher is not running (or its heartbeat is stale).
 - It scans after a file is written; it does not block a file from running.
+
+### Scheduled scans (Phase 2B item 1)
+
+```bash
+sentinel schedule add home ~/ --daily 02:30 --profile quick
+sentinel schedule add system / --weekly sun@03:00 --profile full
+sentinel service install --scheduler          # third background service: runs due schedules
+sentinel schedule list ; sentinel schedule runs
+```
+
+- **quick**: no archive inspection, files over 64 MB skipped, its own incremental cache. **full**: exactly `sentinel scan`, sharing its cache. Unchanged files are not re-read in either.
+- **Missed runs** (machine asleep or off, daemon stopped): a run more than `missed_grace_seconds` late runs **once** when the daemon next looks, recorded as `missed` with the number of occurrences skipped. No backlog.
+- **No overlap**: one scheduled scan at a time per data directory (an OS file lock shared by the daemon and `run-now`); a run that finds it busy is recorded as `skipped`. A scan process that dies releases the lock; its run is marked `failed (interrupted)`.
+- Every run is recorded (start, end, seconds, files, flagged, quarantined, errors, cache hits). **failed** (target missing or unreadable, crash) and **partial** (some files unreadable) runs show in `sentinel status`, the dashboard Schedules page and as alerts (item 2). SCHEDULER DOWN when schedules exist and the daemon's heartbeat is stale; overdue schedules are listed as MISSED.
 
 ### Dashboard (item 7)
 

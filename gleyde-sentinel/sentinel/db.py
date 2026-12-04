@@ -97,6 +97,42 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_epoch REAL NOT NULL,
     expires_epoch REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS schedules (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    name           TEXT NOT NULL UNIQUE,
+    target         TEXT NOT NULL,
+    profile        TEXT NOT NULL,
+    spec           TEXT NOT NULL,
+    enabled        INTEGER NOT NULL DEFAULT 1,
+    created_at     TEXT NOT NULL,
+    anchor_epoch   REAL NOT NULL,
+    next_due_epoch REAL,
+    last_due_epoch REAL,
+    last_run_id    INTEGER
+);
+CREATE TABLE IF NOT EXISTS schedule_runs (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    schedule_id   INTEGER,
+    name          TEXT NOT NULL,
+    target        TEXT NOT NULL,
+    profile       TEXT NOT NULL,
+    trigger       TEXT NOT NULL,
+    due_epoch     REAL,
+    started_at    TEXT NOT NULL,
+    finished_at   TEXT,
+    seconds       REAL,
+    status        TEXT NOT NULL,
+    message       TEXT,
+    missed_count  INTEGER NOT NULL DEFAULT 0,
+    scan_id       INTEGER,
+    files_scanned INTEGER NOT NULL DEFAULT 0,
+    flagged       INTEGER NOT NULL DEFAULT 0,
+    quarantined   INTEGER NOT NULL DEFAULT 0,
+    errors        INTEGER NOT NULL DEFAULT 0,
+    cache_hits    INTEGER NOT NULL DEFAULT 0,
+    pid           INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_schedule_runs_name ON schedule_runs(name, id);
 CREATE TABLE IF NOT EXISTS intel_reports (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     sha256      TEXT NOT NULL,

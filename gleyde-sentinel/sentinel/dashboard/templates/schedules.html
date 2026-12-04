@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Schedules{% endblock %}
+{% block content %}
+<h1>Scheduled scans</h1>
+<div class="sub">Managed with <span class="mono">sentinel schedule add|list|remove|run-now</span>; run by
+<span class="mono">sentinel schedule daemon</span> (<span class="mono">sentinel service install --scheduler</span>).
+Times are the scanning machine's local time. Scheduler: <strong>{{ sched_health.label }}</strong> ({{ sched_health.message }}).</div>
+{% if schedules %}
+<table><tr><th>Name</th><th>Profile</th><th>When</th><th>Next run</th><th>Last run</th><th>Target</th></tr>
+{% for s in schedules %}<tr><td>{{ s.name }}{% if not s.enabled %} <span class="muted">(disabled)</span>{% endif %}</td>
+<td>{{ s.profile }}</td><td class="mono">{{ s.when }}</td>
+<td class="mono">{{ s.next_due }}{% if s.name in overdue %} <span class="tag bad">MISSED</span>{% endif %}</td>
+<td>{% if s.last %}<span class="tag {{ 'bad' if s.last.status in ('failed', 'partial', 'missed', 'skipped') else 'ok' }}">{{ s.last.status }}</span>
+ <span class="mono">{{ s.last.started_at }}</span>{% else %}<span class="muted">never</span>{% endif %}</td>
+<td class="mono">{{ s.target }}</td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">No scheduled scans. Add one: <span class="mono">sentinel schedule add home ~/ --daily 02:30</span></div>{% endif %}
+
+<h2>Recent runs</h2>
+{% if runs %}
+<table><tr><th>#</th><th>Schedule</th><th>Trigger</th><th>Status</th><th>Started</th><th>Seconds</th><th>Files</th><th>Flagged</th><th>Quarantined</th><th>Errors</th><th>Cache hits</th><th>Message</th></tr>
+{% for r in runs %}<tr><td>{{ r.id }}</td><td>{{ r.name }}</td><td>{{ r.trigger }}</td>
+<td><span class="tag {{ 'bad' if r.status in ('failed', 'partial', 'missed', 'skipped') else 'ok' }}">{{ r.status }}</span></td>
+<td class="mono">{{ r.started_at }}</td><td>{{ r.seconds if r.seconds is not none else '-' }}</td><td>{{ r.files_scanned }}</td>
+<td>{{ r.flagged }}</td><td>{{ r.quarantined }}</td><td>{{ r.errors }}</td><td>{{ r.cache_hits }}</td>
+<td>{% if r.scan_id %}<a href="/scans/{{ r.scan_id }}">scan #{{ r.scan_id }}</a> {% endif %}{{ r.message or '' }}</td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">No runs yet.</div>{% endif %}
+{% endblock %}
