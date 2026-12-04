@@ -119,6 +119,31 @@ alert. Suite: **532 passed, 1 skipped**.
 Weak: nothing alerts if no Sentinel service runs at all. Real SMTP/SendGrid/Twilio were never contacted (by rule); only
 their request shapes are tested against mocks. No acknowledge/resolve workflow for alerts (read-only dashboard).
 
+## Item 3 (inferred from the title): monthly reports
+
+The spec's item list was cut off before any item 3; the title promises "Monthly Reports". Built the conservative
+version: a local report, nothing sent.
+- `sentinel/monthly.py`, `sentinel report monthly [--month YYYY-MM | --current] [--format html|pdf|both] [--out DIR]`.
+- One calendar month (UTC, matching stored timestamps): totals with change vs the previous month; health at report
+  time (watchers, scheduler, quarantine key, ruleset, last sync); scheduled runs per schedule plus problem runs;
+  top 50 flagged files (latest result per path); quarantine actions; canary events; alerts by severity/source;
+  delivery stats. Reuses the existing HTML/PDF renderer (dark/gold theme, escaped).
+- Scheduler daemon hook: on the first tick of a month, writes last month's report to
+  `<data_dir>/reports/monthly-YYYY-MM.{html,pdf}` (0600) once, and raises an **info** alert with the path (default
+  route: digest). A month with no activity (e.g. before install) is marked done silently.
+- Dashboard: Reports page (months with activity, saved files, HTML/PDF built on demand).
+- Smoke test on the scratch data dir: report shows 2 scans, 1 flagged EICAR file with reasons, the failed schedule,
+  4 HIGH alerts, 4 dry-run deliveries, SCHEDULER DOWN and QUARANTINE BLOCKED.
+
+Decisions: the report is never emailed (a notification alert only), canary rows omit command lines, months are UTC
+(local-time months would need the stored timestamps converted; noted in the report itself). `[reports] monthly`,
+`formats`.
+
+Tests: `tests/test_monthly.py` (6): bounds, content, no file contents / command lines in HTML, PDF validity, 0600,
+empty month, once-per-month hook + alert, CLI, dashboard export and bad month. Suite: **540 passed, 1 skipped**.
+Weak: no retention/cleanup of old report files; the "change vs previous month" is raw counts with no trend over
+longer periods.
+
 ---
 
 # Phase 2A overnight log

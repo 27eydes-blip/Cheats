@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% from "_macros.html" import exports %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<h1>Monthly reports</h1>
+<div class="sub">Built from this machine's database for each calendar month (UTC): scans and scheduled runs, detections,
+quarantine actions, canary events, alerts and delivery, health. Paths and hashes only.
+{% if auto %}The scheduler writes last month's report to <span class="mono">{{ reports_dir }}</span> on the 1st.{% else %}Automatic monthly reports are off ([reports] monthly = false).{% endif %}
+CLI: <span class="mono">sentinel report monthly --month YYYY-MM</span>.</div>
+{% if months %}
+<table><tr><th>Month</th><th>Saved by the scheduler</th><th>Build now</th></tr>
+{% for m in months %}<tr><td class="mono">{{ m }}</td>
+<td>{% if saved[m] %}{% for f in saved[m] %}<span class="tag">{{ f }}</span> {% endfor %}{% else %}<span class="muted">-</span>{% endif %}</td>
+<td>{{ exports('/export/monthly/' ~ m) }}</td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">No activity recorded yet.</div>{% endif %}
+{% endblock %}

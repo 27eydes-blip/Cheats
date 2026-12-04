@@ -169,6 +169,12 @@ email = 20
 # scan_partial, scan_missed, scan_skipped, key_missing, ruleset_sync_failed, recovered
 # yara_high = "critical"
 
+[reports]
+# Monthly report, written by the scheduler on the 1st to <data_dir>/reports/monthly-YYYY-MM.*
+# (local only; an info alert says where). Also: sentinel report monthly --month YYYY-MM
+monthly = true
+formats = ["html", "pdf"]
+
 [dashboard]
 host = "127.0.0.1"             # fixed: any other value is refused
 port = 8765

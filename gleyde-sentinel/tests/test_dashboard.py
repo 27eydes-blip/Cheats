@@ -49,7 +49,7 @@ def client(cfg: Config, db, samples, tmp_path: Path, monkeypatch):
 
 
 @pytest.mark.parametrize("url", ["/", "/scans", "/scans/1", "/scans/1?all=true", "/quarantine", "/canary", "/intel",
-                                 "/rules", "/schedules"])
+                                 "/rules", "/schedules", "/alerts", "/reports"])
 def test_pages_render(client, url):
     r = client.get(url)
     assert r.status_code == 200

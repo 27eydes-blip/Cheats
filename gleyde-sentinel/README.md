@@ -1,4 +1,4 @@
-# Gleyde Sentinel — Phase 2A
+# Gleyde Sentinel — Phase 2B
 
 Gleyde Sentinel is a defensive security agent for Gleyde Technologies. It does four things:
 
@@ -74,6 +74,7 @@ The generator creates only benign files: the EICAR test string, plain text with 
 | `sentinel alerts check` | Runs every alert source once now (the scheduler and the watchers do this every 30 s). |
 | `sentinel alerts test [--channel email\|sms]` | Sends a test alert through the configured channels and says whether anything left the machine. |
 | `sentinel alerts digest` | Sends the digest now. |
+| `sentinel report monthly [--month YYYY-MM \| --current] [--format html\|pdf\|both] [--out DIR]` | Writes the monthly security report (default: last month) as local files. |
 | `sentinel quarantine list [--all] [--json]` | Lists vault items (`--all` includes restored items). |
 | `sentinel quarantine restore <id> [--to PATH] [--force]` | Decrypts a file, checks its hash and puts it back with its original mode and mtime. |
 | `sentinel canary deploy <dir>` | Writes `passwords.xlsx`, `wallet_backup.txt` and `client_list.docx`. It never overwrites existing files. |
@@ -293,6 +294,13 @@ Sources, default severity: canary opened (**critical**); file quarantined, HIGH-
 - **Delivery** is dry-run unless configured: SMTP (STARTTLS or TLS only), SendGrid or Twilio, with credentials from environment variables only. `GLEYDE_ALERTS_DRY_RUN=1` forces dry-run. Every delivery attempt is recorded; errors are redacted (env secret values in plain, URL-encoded and basic-auth form, `Authorization` headers, `user:pass@` URLs, `password=` pairs).
 - **Content**: paths, hashes, scores, rule names, process name, pid, user and executable path. Never file contents, never process command lines.
 - Who runs the checks: the scheduler service every 30 s, and the canary and file watchers from their heartbeat threads (so a dead scheduler is still reported). A canary event triggers a check at once. A cross-process lock keeps two checks from overlapping. If no Sentinel service runs at all, nothing alerts: `sentinel status` and the dashboard still show the state.
+
+### Monthly reports (Phase 2B item 3)
+
+One calendar month (UTC) from the local database: totals with the change against the previous month, health at report time (watchers, scheduler, quarantine key, ruleset, last sync), scheduled runs per schedule and their problems, the 50 highest-risk files, quarantine actions, canary events, alerts by severity and source, and alert delivery. Paths, hashes, scores, rule and process names only.
+
+- The scheduler writes last month's report on the 1st to `<data_dir>/reports/monthly-YYYY-MM.html` and `.pdf` (mode 0600) and raises an info alert with the path. A month with no activity (e.g. before install) is skipped.
+- The report is never emailed or uploaded; the alert only says it exists. Dashboard: Reports page, any month as HTML or PDF.
 
 ### Dashboard (item 7)
 

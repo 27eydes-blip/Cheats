@@ -293,6 +293,13 @@ class AlertsConfig:
 
 
 @dataclass
+class ReportsConfig:
+    """Monthly reports (Phase 2B item 3): written locally by the scheduler on the 1st."""
+    monthly: bool = True
+    formats: list[str] = field(default_factory=lambda: ["html", "pdf"])
+
+
+@dataclass
 class DashboardConfig:
     # Always 127.0.0.1: the dashboard is never exposed on a network interface.
     host: str = "127.0.0.1"
@@ -314,6 +321,7 @@ class Config:
     realtime: RealtimeConfig = field(default_factory=RealtimeConfig)
     schedule: ScheduleConfig = field(default_factory=ScheduleConfig)
     alerts: AlertsConfig = field(default_factory=AlertsConfig)
+    reports: ReportsConfig = field(default_factory=ReportsConfig)
     # The file this config was loaded from (None when running on defaults).
     source_path: Path | None = None
 
@@ -376,6 +384,7 @@ _SECTIONS = {
     "realtime": RealtimeConfig,
     "schedule": ScheduleConfig,
     "alerts": AlertsConfig,
+    "reports": ReportsConfig,
 }
 
 _FORBIDDEN_KEYS = {"api_key", "virustotal_api_key", "anyrun_api_key", "key", "secret"}
@@ -452,6 +461,8 @@ def load_config(path: str | Path | None = None) -> Config:
         else:
             raise ValueError(f"unknown config key: {key}")
     _check_alerts(cfg.alerts)
+    if any(f not in ("html", "pdf") for f in cfg.reports.formats):
+        raise ValueError("[reports] formats: use html and/or pdf")
     if cfg.dashboard.host != "127.0.0.1":
         raise ValueError("[dashboard] host must be 127.0.0.1: the dashboard only listens on loopback")
     for attr in ("blocklist_path", "allowlist_path", "yara_rules_dir"):

@@ -488,6 +488,9 @@ def cmd_schedule_daemon(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.alerts.engine import maybe_check
 
     db = sched.db
+    from sentinel.monthly import maybe_generate
+
+    sched.after_tick.append(lambda: maybe_generate(cfg, db))  # last month's report, on the 1st
     sched.after_tick.append(lambda: maybe_check(cfg, db))  # the alert engine runs in this service
     if args.verbose:
         print(f"scheduler: {len(sched.all())} schedule(s), tick {cfg.schedule.tick_seconds}s", file=sys.stderr)
@@ -569,6 +572,23 @@ def cmd_alerts_digest(cfg: Config, args: argparse.Namespace) -> int:
     _print_check(res)
     if out and not out["alerts"]:
         print("Nothing waiting for the digest.")
+    return EXIT_OK
+
+
+def cmd_report_monthly(cfg: Config, args: argparse.Namespace) -> int:
+    import time
+
+    from sentinel import monthly as M
+
+    month = args.month or M.previous_month(M.month_of(time.time())) if not args.current else M.month_of(time.time())
+    formats = ("html", "pdf") if args.format == "both" else (args.format,)
+    try:
+        paths = M.write_monthly(cfg, _open(cfg), month, formats, Path(args.out) if args.out else None)
+    except M.ReportError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    for p in paths:
+        print(f"wrote {p}")
     return EXIT_OK
 
 
@@ -885,6 +905,15 @@ def build_parser() -> argparse.ArgumentParser:
     alt.set_defaults(func=cmd_alerts_test)
     als.add_parser("digest", help="send the digest now (whatever is waiting for it)").set_defaults(
         func=cmd_alerts_digest)
+
+    rp = sub.add_parser("report", help="reports (local files; never sent anywhere)")
+    rps = rp.add_subparsers(dest="action", required=True)
+    rpm = rps.add_parser("monthly", help="monthly security report (default: last month)")
+    rpm.add_argument("--month", metavar="YYYY-MM")
+    rpm.add_argument("--current", action="store_true", help="this month so far")
+    rpm.add_argument("--format", choices=["html", "pdf", "both"], default="both")
+    rpm.add_argument("--out", metavar="DIR", help="default: <data_dir>/reports")
+    rpm.set_defaults(func=cmd_report_monthly)
 
     wf = sub.add_parser("watch-files", help="real-time scanning of directories (Ctrl-C to stop)")
     wf.add_argument("paths", nargs="*", help="directories to watch (default: [realtime] paths)")

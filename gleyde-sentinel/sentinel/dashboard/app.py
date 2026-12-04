@@ -239,6 +239,15 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
                     transports={k: (getattr(v, "name", "-"), getattr(v, "real", False)) for k, v in tr.items()},
                     digests=db.query("SELECT * FROM alert_deliveries WHERE kind='digest' ORDER BY id DESC LIMIT 10"))
 
+    @app.get("/reports", response_class=HTMLResponse)
+    def monthly_reports(request: Request) -> HTMLResponse:
+        from sentinel import monthly as M
+
+        months = M.available_months(db)
+        saved = {m: [f for f in ("html", "pdf") if M.report_path(cfg, m, f).is_file()] for m in months}
+        return page(request, "reports.html", months=months, saved=saved, auto=cfg.reports.monthly,
+                    reports_dir=str(cfg.reports_dir))
+
     @app.get("/intel", response_class=HTMLResponse)
     def intel(request: Request) -> HTMLResponse:
         return page(request, "intel.html", reports=db.query("SELECT * FROM intel_reports ORDER BY id DESC"))
@@ -247,6 +256,14 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
     @app.get("/export/scan/{scan_id}.{fmt}")
     def export_scan(scan_id: int, fmt: str) -> Response:
         return export(lambda: reports.build_scan_report(db, scan_id), fmt, f"sentinel-scan-{scan_id}")
+
+    @app.get("/export/monthly/{month}.{fmt}")
+    def export_monthly(month: str, fmt: str) -> Response:
+        from sentinel import monthly as M
+
+        if not M.MONTH_RE.match(month):
+            raise HTTPException(404, "month must be YYYY-MM")
+        return export(lambda: M.build_monthly_report(cfg, db, month), fmt, f"sentinel-monthly-{month}")
 
     @app.get("/export/quarantine.{fmt}")
     def export_quarantine(fmt: str) -> Response:

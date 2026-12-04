@@ -40,6 +40,7 @@ SOURCE_SEVERITY = {
     "ruleset_sync_failed": "medium",
     "scan_skipped": "info",
     "recovered": "info",
+    "report": "info",
     "test": "info",
 }
 SMS_MAX = 300
