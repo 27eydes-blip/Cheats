@@ -3,7 +3,59 @@
 Branch `phase-2b2`, from `phase-2b-alerts`. Not merged to main.
 
 ## SUMMARY
-(written last)
+
+**Shipped (5 of 5 items, 5 commits, nothing BLOCKED).** Suite: 597 passed, 1 skipped (fanotify-as-non-root),
+three runs in a row (51.9 s, 51.2 s, 51.5 s) and once with 6 busy-loop processes on 4 CPUs (83.9 s), all green.
+
+1. **Rate limits**: the hourly per-channel cap stays (overflow -> digest). Critical alerts have their own
+   bucket (sms 20 / email 60 per hour) and don't consume the normal one. "N more alert(s) suppressed"
+   message: one per channel per hour, by severity.
+2. **Monthly security report**: `report generate --month [--client] [--sample]`, WeasyPrint PDF + HTML,
+   dark/gold, config logo. Status Protected / Needs attention, plain-English summary, real uptime
+   (new heartbeat history table), trend vs last month, actions from findings. Empty month = "No threats
+   detected". Sample mode watermarked. `report schedule` + scheduler hook writes on the 1st and emails
+   the PDF (new attachment support in SMTP / SendGrid / dry-run). Hostile names escaped, shortened,
+   control/bidi chars made visible; the PDF renderer can only load data: URIs.
+3. **Client profile** `[client]` (name, machines, contacts, plan, email_to, sms_to, routes) in alerts,
+   digest, reports, dashboard header; `sentinel status --json`.
+4. **Dashboard**: Alerts (delivery + suppressed counts, Send test alert: POST + CSRF + 1/min, 5/h),
+   Schedules (+ monthly report schedule), Reports (download saved files, build any month).
+5. **Verification**: end-to-end mock simulation (canary -> scan fails -> watcher stops -> recovers ->
+   report -> emailed PDF) with a full redaction sweep. **It found a real leak**: canary events stored the
+   intruder's command line raw (credentials included) in the DB and canary log. Fixed (redacted).
+
+**BLOCKED**: nothing.
+
+**Weak / be aware**
+- Uptime history starts with this build. Every earlier month reports "no data" for uptime.
+  A gap over 5 minutes = outage; short restarts under that count as up.
+- "Open alerts" in status --json is a heuristic (digest-pending, or critical/high/medium in 24 h):
+  there is no acknowledge feature.
+- `--client` / `machines` are labels. No multi-machine aggregation: one report per machine.
+- "Files checked" sums files per scan, so a file scanned nightly counts 30 times a month.
+- The suppressed summary, digest and monthly email only happen while a Sentinel service runs
+  (scheduler, or a watcher for alerts). If nothing runs, nothing is sent; status/dashboard still show it.
+- Report email retries 3 times, 6 h apart, then a medium alert, which itself needs working delivery.
+- The test-alert button sends **real** messages once real transports are configured (rate-limited).
+- Sample report numbers are fixed, not derived from anything.
+- WeasyPrint warns that HarfBuzz-Subset will be required in future versions (filtered in tests).
+- Redaction of third-party command lines catches our env secrets and common shapes only.
+
+**Untested on macOS and Windows** (all testing was on Linux, as root, in a container)
+- WeasyPrint on Windows needs the GTK/Pango runtime; on macOS `brew install pango`. The ReportLab fallback
+  is tested only by code path, not by uninstalling WeasyPrint.
+- Uptime recording under launchd / Windows scheduled tasks (sleep/wake, service restarts).
+- Report file mode 0600 has no effect on Windows ACLs. The symlink-refusal test is skipped there.
+- SMTP/SendGrid attachments against real servers: tested only against mocks (by design: no real email).
+- Dashboard pages in real browsers (tested with TestClient only).
+
+**Shield page promises** (details in docs/SHIELD_OPERATIONS.md section 7)
+- **Real**: instant email alerts; alerts by email and text (need credentials, dry-run until set).
+- **Partly real**: monthly security report (what changed + recommendations, but no letter grade, and it
+  covers machine files, not a website); weekly/daily scans and "20+ checks" (file scans, not website scans).
+- **Not real**: website monitoring, uptime/SSL alerts for a site, SPF/DKIM/DMARC watch, outdated
+  software/plugin alerts. Sentinel is an endpoint file scanner; the page describes a website monitor.
+- **Not software**: owner-verified deeper checks, priority response, hands-on help, review calls.
 
 ## Decisions made without asking
 - Item 1: "critical alerts bypass the cap but have their own higher limit" is a second bucket,
