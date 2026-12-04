@@ -1,10 +1,11 @@
 # Gleyde Sentinel configuration. Copy to sentinel.toml and adjust.
-# API keys are NEVER read from this file; set them as environment variables:
+# Secrets are NEVER read from this file; set them as environment variables:
 #   GLEYDE_VT_API_KEY       VirusTotal API key
 #   GLEYDE_ANYRUN_API_KEY   ANY.RUN API key
-#   GLEYDE_QUARANTINE_KEY   optional Fernet key (otherwise <data_dir>/quarantine.key is created, mode 0600)
+#   GLEYDE_QUARANTINE_KEY   vault key (Fernet). Without it the OS keychain is used;
+#                           see `sentinel key status` and the README "Vault key" section.
 
-# Local state: SQLite DB, encrypted quarantine vault, key, canary log, reports.
+# Local state: SQLite DB, encrypted vault, canary log, reports, local YARA rules.
 # Relative paths are resolved against this file's directory.
 data_dir = ".sentinel"
 
@@ -13,27 +14,55 @@ entropy_threshold = 7.2        # bits/byte (0-8)
 entropy_min_size = 1024        # skip entropy check for smaller files
 sample_bytes = 1048576         # bytes read from the start of each file for content checks
 recent_exec_days = 7           # "recently modified executable" window
-max_file_size = 536870912      # larger files are hashed only
+max_file_size = 536870912      # larger files are skipped entirely (not read, not hashed)
+read_timeout = 30.0            # seconds per file; a stuck read is abandoned and reported
+skip_paths = ["/proc", "/sys", "/dev"]   # never entered
+# skip_fs_types = ["proc", "sysfs", "devtmpfs", ...]   # default: all virtual filesystem types
 blocklist_path = ""            # optional extra SHA-256 list (one per line)
+allowlist_path = ""            # default: <data_dir>/allowlist.txt  (sha256:<hex> / path:<path>)
+odd_locations = ["/tmp/", "/var/tmp/", "/dev/shm/", "/downloads/", "/appdata/local/temp/",
+                 "/appdata/roaming/", "/windows/temp/", "/start menu/programs/startup/",
+                 "/users/public/", "/programdata/"]
+yara_enabled = true            # needs: pip install 'gleyde-sentinel[yara]'
+yara_bundled_rules = true      # sentinel/rules/starter.yar
+yara_rules_dir = ""            # default: <data_dir>/rules  (managed by `sentinel rules update`)
+yara_timeout = 10              # seconds per file
 exclude_dirs = [".git", "__pycache__", "node_modules"]
 
 [quarantine]
 threshold = 70                 # score (0-100) at/above which files are quarantined
 auto_quarantine = true         # `sentinel scan` quarantines automatically (--no-quarantine = dry run)
-placeholder = true             # leave a zero-filled, non-executable stand-in at the original path
+placeholder = true             # leave a tagged, non-executable stand-in at the original path
 max_file_size = 268435456      # bigger files are flagged but not moved
 
 [canary]
 bait_files = ["passwords.xlsx", "wallet_backup.txt", "client_list.docx"]
 poll_interval = 5.0            # access-time polling (macOS/Windows fallback)
 debounce_seconds = 1.0
+fanotify = "permission"        # Linux+root: "permission" (pause opener while identified), "notify" or "off"
+snapshot_interval = 1.0        # seconds between process snapshots for attribution (0 = off)
+heartbeat_interval = 30.0      # watcher heartbeat (seconds)
+heartbeat_stale_after = 90.0   # older than this = WATCHER DOWN
+# Indexers/backup tools: events stored as "ignored", not alerts. Bare names only
+# count for trusted system binaries; entries with a / or \ match the exe path.
+ignore_processes = [
+  "tracker-miner-fs-3", "tracker-miner-fs", "tracker-extract-3", "tracker-extract",
+  "baloo_file", "baloo_file_extractor", "updatedb", "updatedb.mlocate", "plocate",
+  "mds", "mds_stores", "mdworker", "mdworker_shared",
+  "SearchIndexer.exe", "SearchProtocolHost.exe", "SearchFilterHost.exe",
+  "backupd", "deja-dup", "duplicity", "timeshift",
+]
 
 [intel]
 provider = "auto"              # auto | mock | virustotal | anyrun  (auto = first key found, else mock)
 timeout = 20.0
 virustotal_url = "https://www.virustotal.com/api/v3"
 anyrun_url = "https://api.any.run/v1"
+max_retries = 3                # on 429 / 5xx / timeouts
+backoff_base = 1.0             # seconds; doubles each retry (with jitter)
+backoff_max = 60.0             # cap; a longer Retry-After is reported, not waited out
 
 [dashboard]
-host = "127.0.0.1"             # keep on localhost: the dashboard has no authentication
+host = "127.0.0.1"             # fixed: any other value is refused
 port = 8765
+session_hours = 8.0            # login session lifetime

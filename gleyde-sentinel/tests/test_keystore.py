@@ -167,3 +167,11 @@ def test_cli_key_commands(cfg: Config, db, monkeypatch, capsys):
     assert cli.main(["key", "status"]) == 0
     assert "keyring" in capsys.readouterr().out
     assert cli.main(["key", "generate", "--store"]) == cli.EXIT_ERROR  # never overwrite a key
+
+
+def test_example_config_loads_with_every_phase_15_key():
+    from sentinel.config import load_config
+
+    c = load_config(Path(__file__).parent.parent / "sentinel.example.toml")
+    assert c.dashboard.host == "127.0.0.1" and c.intel.max_retries == 3
+    assert c.canary.fanotify == "permission" and "/proc" in c.scanner.skip_paths
