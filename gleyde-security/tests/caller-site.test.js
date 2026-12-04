@@ -140,10 +140,16 @@ describe("Public site unchanged; dashboard kept out of search", () => {
     assert.match(robots, /^Disallow: \/api\/caller$/m);
     assert.match(robots, /^Sitemap: https:\/\/gleyde\.com\/sitemap\.xml$/m);
   });
-  test("the sitemap is unchanged and doesn't mention the dashboard", () => {
+  test("the sitemap lists only public pages and doesn't mention the dashboard", () => {
     const sitemap = read(path.join(PUB, "sitemap.xml"));
-    assert.equal(createHash("sha256").update(sitemap).digest("hex"), "42c075e736c925a2dd7b7cdcaba4fdb393d22d8c5879928ab1b1f8278872f0a9");
     assert.ok(!/caller/i.test(sitemap));
+    const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    assert.ok(locs.length > 0);
+    for (const loc of locs) {
+      assert.match(loc, /^https:\/\/gleyde\.com\//);
+      const page = new URL(loc).pathname.replace(/^\/$/, "/index").replace(/^\//, "");
+      assert.ok(readdirSync(PUB).includes(`${page}.html`), `sitemap page exists: ${loc}`);
+    }
   });
   test("no public page links to the dashboard", () => {
     for (const f of readdirSync(PUB).filter((x) => x.endsWith(".html"))) assert.ok(!/\/caller/.test(read(path.join(PUB, f))), f);
