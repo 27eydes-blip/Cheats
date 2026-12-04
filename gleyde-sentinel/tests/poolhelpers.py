@@ -28,3 +28,7 @@ def misbehaving_worker(conn: Any, scanner_cfg: Any, yara_spec: Any, threshold: i
         if path.endswith(".crash"):
             os._exit(13)
         conn.send(("done", job_id, sc.content(path)))
+
+
+def dies_at_start(conn: Any, scanner_cfg: Any, yara_spec: Any, threshold: int) -> None:
+    os._exit(3)

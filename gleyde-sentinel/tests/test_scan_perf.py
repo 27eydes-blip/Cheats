@@ -292,3 +292,25 @@ def test_promote_builds_groups(cfg: Config):
     cfg.rules.prune_by_type = False
     G.promote(cfg)
     assert not (G.active_dir(cfg) / "groups.json").exists()
+
+
+def test_pool_that_cannot_start_falls_back_to_in_process(cfg: Config, tmp_path: Path, monkeypatch):
+    from sentinel.scanner import pool as P
+    from tests.poolhelpers import dies_at_start
+
+    with pytest.raises(P.PoolError):
+        P.ContentPool(1, cfg.scanner, None, 101, job_timeout=5, target=dies_at_start)
+
+    class Broken(P.ContentPool):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **{**kw, "target": dies_at_start})
+
+    monkeypatch.setattr(P, "ContentPool", Broken)
+    d = tmp_path / "many"
+    d.mkdir()
+    for i in range(E.POOL_MIN_FILES + 1):
+        (d / f"f{i}.txt").write_text(str(i))
+    sc = make_scanner(cfg, cache=False, workers=2)
+    res = sc.scan(d)
+    assert len(res) == E.POOL_MIN_FILES + 1 and not any(r.error for r in res)
+    assert sc.pool_error and "in-process" in sc.pool_error

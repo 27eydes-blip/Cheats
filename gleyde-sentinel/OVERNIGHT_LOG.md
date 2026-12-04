@@ -257,3 +257,45 @@ Not done / caveats:
 Tests: 37 new (`tests/test_scan_perf.py`: cache hit/miss/ctime/rule change/config change/blocklist on hit, match cap,
 bounded in-process read, pool abandon of hung and crashed workers, pool = in-process results, gate_group,
 group_of_data, split_rules, lossless groups, promote builds groups). Suite: **311 passed, 1 skipped**.
+
+## Item 5 — File-type-aware scanning
+
+What changed:
+- `sentinel/scanner/filetype.py`: magic-byte typing into **pe, elf, macho, script, office, pdf, archive, other**
+  (Mach-O fat vs Java class disambiguated; tar by `ustar` at 257; OOXML refined from zip to office after looking
+  inside). Every `FileResult` now has `filetype` (stored in the cache).
+- **Routing**: (a) the type is passed to YARA as the `filetype` external, so community rules that test it work
+  (tested); (b) the item-4 type groups route rule sets by magic bytes. Script rules are not a separate group:
+  they gate on strings, not magic, so splitting them out would not be lossless.
+- **Mismatch signal** (`type_mismatch`, new category `type`, so it counts as a distinct signal for the
+  second-signal gate): executable content (PE/ELF/Mach-O) behind a document, media, archive or text extension =
+  **60 points**; a shebang script behind a document/media extension = 30; other mismatches (PDF named .docx) are
+  reported with 0 points. Text-ish extensions on binary data are ignored (too common).
+- `sentinel/scanner/archive.py`: zip, tar and gzip (incl. .tar.gz) are read **in memory only** (zipfile/tarfile on a
+  BytesIO; `extractfile` returns a file object; nothing is created on disk; links/devices in tars are skipped) and
+  every member goes through EICAR, name tricks, type mismatch, Office macro and YARA checks. Member findings come
+  back as `archive:<check>` with the member path; only the strongest finding per check counts (20 bad members do
+  not add 20x). Limits (all in `[scanner]`): file ≤ 64 MB to be opened, depth 2, 1,000 entries, 16 MB per member,
+  128 MB decompressed in total, ratio 100:1 (declared ratio refused up front, actual ratio noted), and a time limit
+  of 2x the YARA timeout. Hitting a limit leaves a 0-point note; a timeout makes the result non-cacheable.
+- **Office macros** (signal only): `vbaProject.bin` inside OOXML, or `_VBA_PROJECT`/`PROJECTwm` stream names in an
+  OLE2 file (incl. OLE docs inside archives) → `office_macros`, 15 points (25 if the extension is a macro-free
+  format such as .docx), category content. It cannot quarantine on its own (tested).
+- Pool robustness fix found while testing: a worker that died during start-up raised `EOFError` out of the scan.
+  Now it is a `PoolError`; the scan falls back to in-process, and a pool that cannot restart a worker mid-scan
+  shrinks, and if empty, the rest of the files are scanned in-process (tested).
+
+Results:
+- Clean corpus (7,103 files: 1,385 ELF, 3,151 scripts, 2,451 other, 112 archives, 3 office, 1 pdf):
+  **0 type mismatches, 0 archive findings, 0 macro findings**, 0 would-quarantine, 178 flagged (unchanged).
+- Baseline compare (default promoted set): 9.8 s cold (0.46x baseline), warm rerun 0.13 s at 100 % hits. Fixture
+  scores unchanged vs item 4 (`clean/archive.zip` stays at 5; its member is random noise).
+
+Caveats:
+- The clean corpus has almost no Office files or PDFs, so the FP rate of the macro and mismatch signals on real
+  user documents is untested. Legit macro workbooks will get 15 points (never a quarantine by itself).
+- 7z/RAR/xz/bzip2/zstd are typed but not opened (no stdlib readers without new dependencies).
+- Encrypted zip members are noted, not inspected.
+- On Windows `PurePath` suffix handling and the magic tables are platform-independent, but none of this ran there.
+
+Tests: 63 new (`tests/test_filetype.py`, plus the pool fallback test). Suite: **374 passed, 1 skipped**.

@@ -95,7 +95,11 @@ class ContentPool:
         if not w.conn.poll(timeout):
             w.kill()
             raise PoolError("scan worker did not start in time")
-        kind, _, err = w.conn.recv()
+        try:
+            kind, _, err = w.conn.recv()
+        except (EOFError, OSError) as exc:
+            w.kill()
+            raise PoolError(f"scan worker exited during start-up ({type(exc).__name__})") from None
         if kind != "ready":
             w.kill()
             raise PoolError(f"scan worker failed to start: {err}")
@@ -121,12 +125,14 @@ class ContentPool:
                 except (OSError, ValueError):
                     yield job_id, path, None, "scan worker died"
                     w.job = None
-                    idle.append(self._replace(w))
+                    self._requeue(idle, w)
                     continue
                 busy.append(w)
             if not busy:
                 if exhausted:
                     return
+                if not idle:
+                    raise PoolError("no scan worker could be restarted")
                 continue
             soonest = min(w.job[2] for w in busy if w.job)
             ready = wait([w.conn for w in busy], timeout=max(0.0, soonest - time.monotonic()))
@@ -142,7 +148,7 @@ class ContentPool:
                         w.job = None
                         self.abandoned += 1
                         yield job_id, path, None, "scan worker crashed on this file (abandoned)"
-                        idle.append(self._replace(w))
+                        self._requeue(idle, w)
                         continue
                     busy.remove(w)
                     w.job = None
@@ -157,13 +163,23 @@ class ContentPool:
                     self.abandoned += 1
                     yield job_id, path, None, (f"no result within {self.job_timeout:g}s; "
                                                "worker abandoned and replaced")
-                    idle.append(self._replace(w))
+                    self._requeue(idle, w)
 
-    def _replace(self, w: _Worker) -> _Worker:
+    def _replace(self, w: _Worker) -> _Worker | None:
+        """A fresh worker in w's place, or None if one cannot be started (the pool shrinks)."""
         w.kill()
-        new = self._start()
+        try:
+            new = self._start()
+        except PoolError:
+            self.workers.remove(w)
+            return None
         self.workers[self.workers.index(w)] = new
         return new
+
+    def _requeue(self, idle: list[_Worker], w: _Worker) -> None:
+        new = self._replace(w)
+        if new is not None:
+            idle.append(new)
 
     def close(self) -> None:
         for w in self.workers:

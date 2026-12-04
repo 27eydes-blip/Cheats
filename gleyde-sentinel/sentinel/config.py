@@ -70,6 +70,17 @@ class ScannerConfig:
     yara_max_bytes: int = 512 * 1024 * 1024
     # Stop evaluating a file after this many rule matches.
     yara_max_matches: int = 64
+    # Look inside zip/tar/gzip files (in memory only, never extracted to disk) and
+    # Office documents (macro indicators). Archives larger than archive_max_bytes
+    # are not opened. Zip-bomb limits: nesting depth, entries, decompressed bytes
+    # per member and in total, and the compression ratio.
+    archive_inspect: bool = True
+    archive_max_bytes: int = 64 * 1024 * 1024
+    archive_max_depth: int = 2
+    archive_max_entries: int = 1000
+    archive_max_member: int = 16 * 1024 * 1024
+    archive_max_total: int = 128 * 1024 * 1024
+    archive_max_ratio: int = 100
     # Incremental cache: unchanged files (path, size, mtime, ctime, inode) are not
     # read again while the rules and config are unchanged.
     cache: bool = True

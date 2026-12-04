@@ -12,6 +12,7 @@ Safety:
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import queue
@@ -21,12 +22,14 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from pathlib import PurePosixPath
 from typing import Any, Callable, Iterable, Iterator
 
 from sentinel.config import ScannerConfig
 from sentinel.scanner import checks
 from sentinel.scanner.checks import Finding
-from sentinel.scanner.fileio import externals_for, mapped
+from sentinel.scanner import archive, filetype
+from sentinel.scanner.fileio import externals_for, mapped, open_regular
 
 CHUNK = 1024 * 1024
 HEAD_BYTES = 64
@@ -57,6 +60,8 @@ class FileResult:
     # Quarantine threshold used by the second-signal gate (101 = no gate).
     threshold: int = field(default=101, repr=False)
     cached: bool = field(default=False, repr=False)
+    # Magic-byte type: pe, elf, macho, script, office, pdf, archive, other ("" if not read).
+    filetype: str = ""
 
     @property
     def score(self) -> int:
@@ -185,7 +190,7 @@ def _is_under(path: str, roots: Iterable[str]) -> str | None:
     return None
 
 
-CACHE_SCHEMA = "2a-1"
+CACHE_SCHEMA = "2a-2"
 # Without worker processes YARA gets a bounded in-memory copy instead of a mapping:
 # a mapped file truncated mid-scan raises SIGBUS, which must only ever kill a worker.
 INPROCESS_YARA_MAX = 64 * 1024 * 1024
@@ -307,35 +312,96 @@ class Scanner:
             assert self._worker is not None
             sha, sample = self._worker.run(lambda: read_file(path, cfg.sample_bytes, deadline),
                                            cfg.read_timeout + 1.0)
-        res = FileResult(str(path), sha, st.st_size, head=sample[:HEAD_BYTES], threshold=self.threshold)
+        ft = filetype.sniff(sample[:4096], path.name)
         found: list[Finding | None] = [
             checks.check_eicar(sample),
             checks.check_entropy(sample, st.st_size, cfg.entropy_threshold, cfg.entropy_min_size),
             *checks.check_extensions(path, sample),
             checks.check_odd_location(path, sample, st.st_mode, cfg.odd_locations),
+            filetype.check_mismatch(path.name, ft),
         ]
-        if self.yara is not None:
-            found.extend(self._yara(path, sample, st.st_size))
+        inspect = cfg.archive_inspect and ft.container is not None
+        if self.yara is not None or inspect:
+            more, ft = self._deep(path, sample, st.st_size, ft, inspect)
+            found.extend(more)
+        res = FileResult(str(path), sha, st.st_size, head=sample[:HEAD_BYTES], threshold=self.threshold,
+                         filetype=ft.kind)
         res.findings = [f for f in found if f is not None]
         return res
 
-    def _yara(self, path: Path, sample: bytes, size: int) -> list[Finding]:
-        assert self.yara is not None
-        ext = externals_for(str(path))
+    @contextlib.contextmanager
+    def _data(self, path: Path, sample: bytes, size: int) -> Iterator[tuple[Any, str | None]]:
+        """The bytes deep checks see: (buffer, error). Whole file up to yara_max_bytes via a
+        read-only mapping in a worker; a bounded copy (INPROCESS_YARA_MAX) in-process."""
         limit = min(self.config.yara_max_bytes, self.config.max_file_size)
         if size <= len(sample) or limit <= len(sample):
-            return self.yara.match(sample[:limit], ext)
+            yield sample[:limit], None
+            return
         if not self.in_worker:
             limit = min(limit, INPROCESS_YARA_MAX)
+        stack = contextlib.ExitStack()
+        data: Any
+        err: str | None = None
         try:
             if self.in_worker:
-                with mapped(path, limit) as data:
-                    return self.yara.match(data, ext)
-            with open(path, "rb", buffering=0) as fh:  # bounded copy; never a mapping in-process
-                return self.yara.match(fh.read(limit), ext)
+                data = stack.enter_context(mapped(path, limit))
+            else:  # never a mapping in-process: SIGBUS on truncation would kill the scanner
+                fd, _ = open_regular(path)
+                with os.fdopen(fd, "rb", buffering=0) as fh:
+                    parts, left = [], limit
+                    while left > 0:
+                        b = fh.read(min(left, CHUNK))
+                        if not b:
+                            break
+                        parts.append(b)
+                        left -= len(b)
+                    data = b"".join(parts)
         except OSError as exc:
-            return self.yara.match(sample, ext) + [
-                Finding("yara_partial", 0, f"YARA saw only the first {len(sample)} bytes: {exc}", "info")]
+            data, err = sample, str(exc)
+        with stack:
+            yield data, err
+
+    def _deep(self, path: Path, sample: bytes, size: int, ft: filetype.FileType,
+              inspect: bool) -> tuple[list[Finding], filetype.FileType]:
+        """YARA over the file, and archive / Office inspection, on one buffer."""
+        cfg = self.config
+        out: list[Finding] = []
+        with self._data(path, sample, size) as (data, err):
+            if err is not None:
+                out.append(Finding("yara_partial", 0, f"deep checks saw only the first {len(sample)} bytes: {err}",
+                                   "info"))
+            if self.yara is not None:
+                out += self.yara.match(data, externals_for(str(path), ft.kind))
+            if inspect:
+                if size > cfg.archive_max_bytes or len(data) < size:
+                    out.append(Finding("archive_note", 0, f"{ft.detail} larger than archive_max_bytes "
+                                       f"({cfg.archive_max_bytes}) or not fully readable; contents not inspected",
+                                       "info"))
+                else:
+                    found, _, ft = archive.inspect(data, ft, path.name, self._limits(), self._member)
+                    out += found
+        return out, ft
+
+    def _limits(self) -> archive.Limits:
+        cfg = self.config
+        return archive.Limits(max_depth=cfg.archive_max_depth, max_total=cfg.archive_max_total,
+                              max_entries=cfg.archive_max_entries, max_ratio=cfg.archive_max_ratio,
+                              max_member=cfg.archive_max_member,
+                              deadline=time.monotonic() + 2 * max(1, getattr(self.yara, "timeout", 10)))
+
+    def _member(self, member: str, blob: bytes) -> list[Finding]:
+        """Content checks for one archive member (bytes in memory; never written or run)."""
+        inner = PurePosixPath(member.rsplit("!/", 1)[-1])
+        head = blob[:self.config.sample_bytes]
+        ft = filetype.sniff(blob[:4096], inner.name)
+        found: list[Finding | None] = [checks.check_eicar(head), *checks.check_extensions(Path(inner.name), head),
+                                       filetype.check_mismatch(inner.name, ft)]
+        if ft.container == "ole" and archive.ole_macro_markers(blob):
+            found.append(Finding("office_macros", archive.SCORE_MACROS,
+                                 "Office document contains a VBA macro project (signal only)", checks.CONTENT))
+        if self.yara is not None:
+            found += self.yara.match(blob, externals_for(member, ft.kind))
+        return [f for f in found if f is not None]
 
     def _post(self, res: FileResult, st: os.stat_result) -> FileResult:
         """Checks that depend on time or on lists that can change between scans."""
@@ -356,9 +422,10 @@ class Scanner:
     def _cache_put(self, res: FileResult, st: os.stat_result) -> None:
         if self.cache is None or res.error or res.skipped:
             return
-        if any(f.check in ("yara_timeout", "yara_partial", "yara_max_matches") for f in res.findings):
+        if any(f.check in ("yara_timeout", "yara_partial", "yara_max_matches", "archive_timeout")
+               or f.check.startswith("archive:yara_") for f in res.findings):
             return  # incomplete: scan again next time
-        self.cache.put(res.path, st, self.version, res.sha256, res.head, res.findings)
+        self.cache.put(res.path, st, self.version, res.sha256, res.head, res.findings, res.filetype)
 
     def _from_cache(self, path: Path, st: os.stat_result) -> FileResult | None:
         if self.cache is None:
@@ -366,8 +433,9 @@ class Scanner:
         hit = self.cache.get(str(path), st, self.version)
         if hit is None:
             return None
-        sha, head, findings = hit
-        res = FileResult(str(path), sha, st.st_size, findings=findings, head=head, threshold=self.threshold)
+        sha, head, findings, ftype = hit
+        res = FileResult(str(path), sha, st.st_size, findings=findings, head=head, threshold=self.threshold,
+                         filetype=ftype)
         res.cached = True
         return res
 
@@ -436,14 +504,21 @@ class Scanner:
                 out[i] = self.scan_file(p)
             return
         stats = {i: st for i, _, st in todo}
+        done: set[int] = set()
         try:
             for i, path, res, err in pool.run((i, str(p)) for i, p, _ in todo):
+                done.add(i)
                 st = stats[i]
                 if err is not None or res is None:
                     out[i] = FileResult(path, "", st.st_size, error=err or "no result")
                     continue
                 self._cache_put(res, st)
                 out[i] = self._post(res, st)
+        except PoolError as exc:
+            self.pool_error = f"worker processes failed ({exc}); finished in-process"
+            for i, p, _ in todo:
+                if i not in done:
+                    out[i] = self.scan_file(p)
         finally:
             self.pool_abandoned += pool.abandoned
             pool.close()
