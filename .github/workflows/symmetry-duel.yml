@@ -1,0 +1,44 @@
+# Symmetry Duel (symmetry-duel/): unit tests, typecheck and production build.
+name: Symmetry Duel
+
+on:
+  pull_request:
+    paths:
+      - "symmetry-duel/**"
+      - ".github/workflows/symmetry-duel.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "symmetry-duel/**"
+      - ".github/workflows/symmetry-duel.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: symmetry-duel-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: symmetry-duel
+
+jobs:
+  test:
+    name: Tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: symmetry-duel/package-lock.json
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
