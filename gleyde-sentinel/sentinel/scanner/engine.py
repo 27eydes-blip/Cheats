@@ -178,11 +178,12 @@ def _is_under(path: str, roots: Iterable[str]) -> str | None:
 class Scanner:
     def __init__(self, config: ScannerConfig, blocklist: set[str] | None = None,
                  mount_table: dict[str, str] | None = None, allowlist: checks.Allowlist | None = None,
-                 threshold: int = 101) -> None:
+                 threshold: int = 101, yara: Any = None) -> None:
         self.config = config
         self.blocklist = blocklist if blocklist is not None else checks.load_blocklist(config.blocklist_path)
         self.allowlist = allowlist or checks.Allowlist()
         self.threshold = threshold
+        self.yara = yara  # YaraEngine or None
         if mount_table is None:
             mount_table = read_mount_table() if sys.platform.startswith("linux") else {}
         skip_types = set(config.skip_fs_types)
@@ -259,6 +260,8 @@ class Scanner:
         found.extend(checks.check_extensions(path, sample))
         found.append(checks.check_recent_executable(path, sample, st.st_mode, st.st_mtime, cfg.recent_exec_days))
         found.append(checks.check_odd_location(path, sample, st.st_mode, cfg.odd_locations))
+        if self.yara is not None:
+            found.extend(self.yara.match(sample))
         result.findings = [f for f in found if f is not None]
         if blocked and sha in self.allowlist.hashes:
             result.note = "hash is on both the allowlist and the blocklist; blocklist wins"

@@ -47,7 +47,9 @@ def cmd_scan(cfg: Config, args: argparse.Namespace) -> int:
     else:
         print(f"Scan #{summary.scan_id}: {summary.target}")
         print(f"  {len(summary.results)} files scanned, {len(flagged)} flagged, "
-              f"{len(summary.quarantined)} quarantined (threshold {threshold})")
+              f"{len(summary.quarantined)} quarantined, {len(summary.skipped)} skipped (threshold {threshold})")
+        for notice in summary.notices:
+            print(f"  {notice}")
         for r in flagged:
             tag = f"  [Q#{q_ids[r.path]}]" if r.path in q_ids else ""
             print(f"\n  {r.score:>3}  {_short(r.path)}{tag}")
@@ -60,6 +62,39 @@ def cmd_scan(cfg: Config, args: argparse.Namespace) -> int:
         if args.no_quarantine and any(r.score >= threshold for r in flagged):
             print("\n  (dry run: nothing was quarantined)")
     return EXIT_THREATS if any(r.score >= threshold for r in flagged) else EXIT_OK
+
+
+# ---- rules ---------------------------------------------------------------
+def cmd_rules_list(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.core import build_yara
+
+    engine = build_yara(cfg)
+    if engine is None:
+        print("YARA is disabled in the config ([scanner] yara_enabled = false).")
+        return EXIT_OK
+    print(engine.status())
+    for f in engine.loaded:
+        print(f"  loaded   {f}")
+    for f, err in engine.errors:
+        print(f"  SKIPPED  {f}: {err}")
+    print(f"Local rules folder: {cfg.rules_dir}")
+    return EXIT_OK if engine.available else EXIT_ERROR
+
+
+def cmd_rules_update(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.scanner.yara_rules import RulesError, update_rules
+
+    cfg.ensure_dirs()
+    try:
+        installed, _ = update_rules(args.source, cfg.rules_dir)
+    except RulesError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"Installed {len(installed)} rule file(s) into {cfg.rules_dir} (previous set kept in"
+          f" {cfg.rules_dir.name}.prev):")
+    for f in installed:
+        print(f"  {f.name}")
+    return EXIT_OK
 
 
 # ---- quarantine ----------------------------------------------------------
@@ -167,6 +202,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-quarantine", action="store_true", help="dry run: report only, move nothing")
     s.add_argument("--json", action="store_true", help="machine-readable output")
     s.set_defaults(func=cmd_scan)
+
+    r = sub.add_parser("rules", help="YARA rules (optional: pip install 'gleyde-sentinel[yara]')")
+    rs = r.add_subparsers(dest="action", required=True)
+    rl = rs.add_parser("list", help="show loaded rule files and errors")
+    rl.set_defaults(func=cmd_rules_list)
+    ru = rs.add_parser("update", help="replace the local ruleset (validated before install)")
+    ru.add_argument("--from", dest="source", required=True,
+                    help="rules directory, .yar/.yara file, .zip, or https:// URL")
+    ru.set_defaults(func=cmd_rules_update)
 
     q = sub.add_parser("quarantine", help="manage the quarantine vault")
     qs = q.add_subparsers(dest="action", required=True)

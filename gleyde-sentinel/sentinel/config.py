@@ -59,6 +59,11 @@ class ScannerConfig:
         "/appdata/roaming/", "/windows/temp/", "/start menu/programs/startup/",
         "/users/public/", "/programdata/",
     ])
+    # YARA (optional dependency). Local rules default to <data_dir>/rules.
+    yara_enabled: bool = True
+    yara_bundled_rules: bool = True
+    yara_rules_dir: str = ""
+    yara_timeout: int = 10
     # Directory names skipped during the walk.
     exclude_dirs: list[str] = field(default_factory=lambda: [".git", "__pycache__", "node_modules"])
 
@@ -127,6 +132,10 @@ class Config:
     @property
     def allowlist_path(self) -> Path:
         return Path(self.scanner.allowlist_path) if self.scanner.allowlist_path else self.data_dir / "allowlist.txt"
+
+    @property
+    def rules_dir(self) -> Path:
+        return Path(self.scanner.yara_rules_dir) if self.scanner.yara_rules_dir else self.data_dir / "rules"
 
     @property
     def reports_dir(self) -> Path:
@@ -209,7 +218,7 @@ def load_config(path: str | Path | None = None) -> Config:
             _apply(sub, value, key)
         else:
             raise ValueError(f"unknown config key: {key}")
-    for attr in ("blocklist_path", "allowlist_path"):
+    for attr in ("blocklist_path", "allowlist_path", "yara_rules_dir"):
         value = getattr(cfg.scanner, attr)
         if value:
             bp = Path(value).expanduser()
