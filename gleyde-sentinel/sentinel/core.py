@@ -69,7 +69,9 @@ def build_yara(cfg: Config) -> YaraEngine | None:
     if not cfg.scanner.yara_enabled:
         return None
     dirs = ([BUNDLED_RULES_DIR] if cfg.scanner.yara_bundled_rules else []) + [cfg.rules_dir]
-    return YaraEngine(dirs, timeout=cfg.scanner.yara_timeout)
+    active = cfg.rulesets_dir / "active"
+    return YaraEngine(dirs, timeout=cfg.scanner.yara_timeout,
+                      community_dir=active if cfg.rules.use_active_ruleset else None)
 
 
 def _placeholder_key(cfg: Config) -> bytes | None:

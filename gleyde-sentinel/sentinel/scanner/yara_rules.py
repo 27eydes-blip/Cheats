@@ -69,6 +69,26 @@ def check_rule_file(path: Path) -> str | None:
     return None
 
 
+class CommunitySet:
+    """A promoted community ruleset (``<data_dir>/rulesets/active``): compiled rules,
+    per-rule metadata, and the rules the false-positive gate disabled."""
+
+    def __init__(self, directory: Path) -> None:
+        import json
+
+        self.dir = Path(directory)
+        self.manifest = json.loads((self.dir / "manifest.json").read_text(encoding="utf-8"))
+        index = json.loads((self.dir / "rules_index.json").read_text(encoding="utf-8"))
+        self.meta = {(r["namespace"], r["rule"]): r for r in index}
+        self.disabled = set(json.loads((self.dir / "disabled.json").read_text(encoding="utf-8")))
+        self.rules = yara.load(str(self.dir / "compiled.yarc"))
+        self.version = str(self.manifest.get("version", "?"))
+
+    @property
+    def enabled_count(self) -> int:
+        return len(self.meta) - len(self.disabled & {m["id"] for m in self.meta.values()})
+
+
 @dataclass
 class YaraEngine:
     directories: list[Path]
@@ -76,10 +96,17 @@ class YaraEngine:
     loaded: list[Path] = field(default_factory=list)
     errors: list[tuple[Path, str]] = field(default_factory=list)
     _rules: object | None = None
+    community_dir: Path | None = None
+    community: CommunitySet | None = None
 
     def __post_init__(self) -> None:
         if yara is None:
             return
+        if self.community_dir is not None and (Path(self.community_dir) / "manifest.json").is_file():
+            try:
+                self.community = CommunitySet(Path(self.community_dir))
+            except (OSError, ValueError, KeyError, yara.Error) as exc:
+                self.errors.append((Path(self.community_dir), f"community ruleset not loaded: {exc}"))
         good: dict[str, str] = {}
         used: set[str] = set()
         for d in self.directories:
@@ -103,26 +130,33 @@ class YaraEngine:
 
     @property
     def active(self) -> bool:
-        return self._rules is not None
+        return self._rules is not None or self.community is not None
 
     def status(self) -> str:
         if yara is None:
             return "YARA disabled: yara-python not installed (pip install 'gleyde-sentinel[yara]')"
         msg = f"YARA: {len(self.loaded)} rule file(s) loaded"
+        if self.community is not None:
+            msg += (f", community ruleset {self.community.version} ({self.community.enabled_count} rules enabled,"
+                    f" {len(self.community.disabled)} disabled by the false-positive gate)")
         if self.errors:
             msg += f", {len(self.errors)} skipped with errors"
         return msg
 
-    def match(self, data: bytes) -> list[Finding]:
-        if self._rules is None or not data:
+    def match(self, data: bytes, externals: dict[str, str] | None = None) -> list[Finding]:
+        if not data:
             return []
+        out: list[Finding] = []
+        if self.community is not None:
+            out += self._match_community(data, externals or {})
+        if self._rules is None:
+            return out
         try:
             matches = self._rules.match(data=data, timeout=self.timeout)  # type: ignore[attr-defined]
         except yara.TimeoutError:
-            return [Finding("yara_timeout", 0, f"YARA timed out after {self.timeout}s", CONTENT)]
+            return out + [Finding("yara_timeout", 0, f"YARA timed out after {self.timeout}s", CONTENT)]
         except yara.Error:
-            return []
-        out: list[Finding] = []
+            return out
         for m in matches:
             meta = m.meta or {}
             try:
@@ -132,7 +166,31 @@ class YaraEngine:
             category = DECISIVE if str(meta.get("category", "")).lower() == DECISIVE else CONTENT
             desc = str(meta.get("description", "")) or "rule matched"
             out.append(Finding(f"yara:{m.rule}", max(0, min(100, score)),
-                               f"YARA {m.rule}: {desc}", category))
+                               f"YARA {m.rule}: {desc}", category,
+                               info={"rule": m.rule, "source": "sentinel-starter", "description": desc}))
+        return out
+
+    def _match_community(self, data: bytes, externals: dict[str, str]) -> list[Finding]:
+        cs = self.community
+        assert cs is not None
+        ext = {"filename": "", "filepath": "", "extension": "", "filetype": "", "owner": "", **externals}
+        try:
+            matches = cs.rules.match(data=data, externals=ext, timeout=self.timeout)
+        except yara.TimeoutError:
+            return [Finding("yara_timeout", 0, f"community YARA rules timed out after {self.timeout}s", CONTENT)]
+        except yara.Error:
+            return []
+        out: list[Finding] = []
+        for m in matches:
+            meta = cs.meta.get((m.namespace, m.rule))
+            if meta is None or meta["id"] in cs.disabled:
+                continue
+            desc = str(meta.get("meta", {}).get("description") or "rule matched")[:160]
+            # Conservative until tiers exist: content signal only, never decisive.
+            out.append(Finding(f"yara:{m.rule}", DEFAULT_SCORE, f"YARA {m.rule} ({meta['source']}): {desc}",
+                               CONTENT, info={"rule": m.rule, "id": meta["id"], "source": meta["source"],
+                                              "description": desc,
+                                              "author": meta.get("meta", {}).get("author", "")}))
         return out
 
 

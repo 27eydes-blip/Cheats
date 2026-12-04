@@ -159,6 +159,52 @@ def cmd_rules_sync(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_ERROR if failed else EXIT_OK
 
 
+def cmd_rules_fpcheck(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.ruleset import corpus
+    from sentinel.ruleset.gate import GateError, fpcheck
+
+    roots = None
+    if args.path:
+        roots = corpus.dedupe([corpus.CorpusRoot(Path(p).expanduser(), corpus.SYSTEM) for p in args.path]
+                              + ([corpus.CorpusRoot(corpus.PROJECT_ROOT, corpus.PROJECT)]
+                                 if cfg.rules.corpus_include_project else []))
+    try:
+        rep = fpcheck(cfg, workers=args.workers, roots=roots,
+                      log=lambda m: print(m, file=sys.stderr) if args.verbose else None)
+    except GateError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"Ruleset {rep.version}: {rep.rules_tested} rules tested on {rep.corpus_files} clean files "
+          f"in {rep.seconds}s; {rep.rules_disabled} disabled.")
+    for src, v in rep.per_source.items():
+        print(f"  {src:16} tested {v['rules_tested']:6}  disabled {v['rules_disabled']:5}  "
+              f"rule FP rate {v['rule_fp_rate']:.2%}  clean files hit {v['clean_files_hit']}")
+    if rep.noisiest:
+        print("Noisiest rules:")
+        for n in rep.noisiest[:20]:
+            print(f"  {n['hits']:5}  {n['id']}")
+    print(f"Report: {cfg.rulesets_dir / 'staging' / 'fpcheck.md'}")
+    if not rep.passed:
+        print(f"FAILED: {rep.reason}", file=sys.stderr)
+        return EXIT_ERROR
+    print("PASSED: promote with 'sentinel rules promote'.")
+    return EXIT_OK
+
+
+def cmd_rules_promote(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.ruleset.gate import GateError, promote
+
+    try:
+        man = promote(cfg)
+    except GateError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    fp = man["fpcheck"]
+    print(f"Ruleset {man['version']} is now active ({fp['rules_tested'] - fp['rules_disabled']} rules enabled, "
+          f"{fp['rules_disabled']} disabled by the false-positive gate). Previous set kept as active.prev.")
+    return EXIT_OK
+
+
 # ---- quarantine ----------------------------------------------------------
 def cmd_quarantine_list(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.quarantine import QuarantineVault
@@ -441,6 +487,13 @@ def build_parser() -> argparse.ArgumentParser:
                      help="move pins to each source's latest commit and re-check its licence")
     rsy.add_argument("--verbose", action="store_true")
     rsy.set_defaults(func=cmd_rules_sync)
+    rfp = rs.add_parser("fpcheck", help="run staged rules over known-clean files; disable noisy rules")
+    rfp.add_argument("--path", action="append", help="clean corpus root (repeatable); default: [rules] corpus_paths")
+    rfp.add_argument("--workers", type=int, help="worker processes (default: CPU count, max 8)")
+    rfp.add_argument("--verbose", action="store_true")
+    rfp.set_defaults(func=cmd_rules_fpcheck)
+    rs.add_parser("promote", help="activate the staged ruleset (only after a passing fpcheck)"
+                  ).set_defaults(func=cmd_rules_promote)
 
     q = sub.add_parser("quarantine", help="manage the quarantine vault")
     qs = q.add_subparsers(dest="action", required=True)

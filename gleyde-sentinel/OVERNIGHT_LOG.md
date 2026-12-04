@@ -80,3 +80,61 @@ Surprises:
 
 Tests: 21 new (`tests/test_ruleset_sync.py`, offline: a local git repo stands in for GitHub). Suite: **225 passed,
 1 skipped**.
+
+## Item 2 — False-positive gate
+
+What changed:
+- `sentinel rules fpcheck [--path DIR]... [--workers N]` (`sentinel/ruleset/gate.py`): runs every **staged** rule over
+  the clean corpus (item 0's `corpus.py`: /usr/bin, /usr/sbin, /usr/lib, /usr/libexec, site-packages, global
+  node_modules if present, Sentinel's own source minus its rule folders; macOS/Windows have their own default roots).
+  Whole files are matched (≤ `corpus_max_file_size`, mmap, read-only) in a process pool.
+- A rule that matches more clean files than `fp_max_hits_system` (default 0) in system dirs or `fp_max_hits_other`
+  (default 0) elsewhere is **disabled** and written to `staging/disabled.json` with hit counts by root kind and up to
+  10 matching paths as evidence.
+- Report: `staging/fpcheck.md` + `fpcheck.json`: rules tested, rules disabled, top 20 noisiest rules, per-source
+  rule FP rate (disabled/tested) and file FP rate (clean files hit/corpus). The manifest records the result
+  against the exact staged version.
+- `sentinel rules promote`: copies staging → `rulesets/active` (previous → `active.prev`) **only if** fpcheck ran on
+  that exact staged version, passed, and saw ≥ `fp_min_corpus_files` (300) files. Re-syncing invalidates the check.
+- Scanner: `build_yara` now loads the active set (`[rules] use_active_ruleset = true`). Disabled rules are filtered
+  at match time. Until item 3, community matches are a 30-point content signal, never decisive.
+- Regression test `test_active_ruleset_has_no_decisive_hit_on_own_source`: scans Sentinel's whole source tree with
+  the active ruleset and fails on any decisive YARA hit. Default: bundled starter rules; with
+  `GLEYDE_RULESET_DATA_DIR=<data dir>` it checks a real promoted set. **Ran it against the real promoted default set
+  (6,798 rules): passes.**
+
+Results on this machine:
+- Default sources, default corpus (3,000 files/root → 7,081 files): **6,799 rules tested, 1 disabled, 4.7 s** with
+  4 workers. Promoted. Disabled: `signature-base FVEY_ShadowBroker_Auct_Dez16_Strings` (hit
+  `pydantic_core/_pydantic_core…so`).
+- All four sources, uncapped corpus (**20,397 clean files**: 12,675 system, 7,645 packages, 77 project): **22,627 rules,
+  83 disabled, 304 s**, 0 timeouts, 0 read errors.
+
+  | source | tested | disabled | rule FP rate | clean files hit |
+  |---|---|---|---|---|
+  | elastic | 3,080 | 0 | 0.00% | 0 |
+  | reversinglabs | 1,240 | 0 | 0.00% | 0 |
+  | signature-base | 5,559 | 1 | 0.02% | 1 |
+  | yara-rules | 12,748 | 82 | 0.64% | 20,372 (99.9%) |
+
+  Noisiest: Yara-Rules `utils/domain.yar:domain` (20,372 files), `utils/base64.yar:contains_base64` (18,344),
+  `utils/url.yar:url` (5,322), `utils/ip.yar:IP` (4,382), `Misc_Suspicious_Strings` (350), crypto-constant rules
+  (`Big_Numbers*`, `MD5_Constants`, `SHA1_Constants`, …).
+
+Decisions:
+- **Disabled rules are filtered at match time, not removed from the compiled set**, because other rules may
+  reference them (`condition: helper_rule and …`). Cost: they are still evaluated.
+- "Default 0 in system dirs": I applied 0 to every root kind by default (separate knobs), since a hit in
+  site-packages or Sentinel's own source is just as false.
+- Rule folders are excluded from the project corpus (rule text matches itself by design). Test fixtures that must
+  trigger a rule build their trigger bytes at run time, so source files never contain them.
+
+Surprises / caveats:
+- The gate is only as good as the corpus: this is a **Linux** container, so most Windows-targeted rules (PE, Office,
+  PowerShell) cannot false-positive here. Elastic/RL showing 0 FPs says little about a Windows fleet. Run fpcheck on
+  a clean Windows/macOS image before trusting those rules there.
+- Yara-Rules' `utils/` rules are helper/"capability" rules, not detections, so they fire everywhere. The gate
+  removed them, as it should.
+- Yara-Rules makes fpcheck ~65x slower (regex-heavy rules): 304 s vs 4.7 s.
+
+Tests: 12 new (`tests/test_ruleset_gate.py`). Suite: **237 passed, 1 skipped**.

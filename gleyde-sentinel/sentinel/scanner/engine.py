@@ -26,6 +26,7 @@ from typing import Any, Callable, Iterable, Iterator
 from sentinel.config import ScannerConfig
 from sentinel.scanner import checks
 from sentinel.scanner.checks import Finding
+from sentinel.scanner.fileio import externals_for
 
 CHUNK = 1024 * 1024
 HEAD_BYTES = 64
@@ -261,7 +262,7 @@ class Scanner:
         found.append(checks.check_recent_executable(path, sample, st.st_mode, st.st_mtime, cfg.recent_exec_days))
         found.append(checks.check_odd_location(path, sample, st.st_mode, cfg.odd_locations))
         if self.yara is not None:
-            found.extend(self.yara.match(sample))
+            found.extend(self.yara.match(sample, externals_for(str(path))))
         result.findings = [f for f in found if f is not None]
         if blocked and sha in self.allowlist.hashes:
             result.note = "hash is on both the allowlist and the blocklist; blocklist wins"

@@ -6,13 +6,15 @@ imports, parses-as-code or opens a file in any mode other than ``"rb"``.
 
 from __future__ import annotations
 
+from typing import Any
+
 import fnmatch
 import math
 import os
 import re
 import stat
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
@@ -93,6 +95,8 @@ class Finding:
     points: int
     reason: str
     category: str = CONTENT
+    # Structured detail for reports (YARA: rule, tier, source, family). Not part of equality.
+    info: dict[str, Any] | None = field(default=None, compare=False, hash=False)
 
 
 # ---- blocklist -----------------------------------------------------------

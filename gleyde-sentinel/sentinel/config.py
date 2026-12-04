@@ -141,6 +141,8 @@ class RulesConfig:
     # Rule files inside a permissive source that carry their own restrictive
     # licence meta (e.g. CC BY-NC) are excluded unless this is true.
     allow_restricted_rule_files: bool = False
+    # Use the promoted community ruleset (<data_dir>/rulesets/active) when scanning.
+    use_active_ruleset: bool = True
     # ---- false-positive gate (clean corpus) ----
     # Known-benign roots. Empty = platform defaults (system binaries and libraries,
     # Python site-packages, node_modules if present) plus Sentinel's own source.
