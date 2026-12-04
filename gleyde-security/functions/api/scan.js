@@ -42,7 +42,7 @@ async function emailReport(env, request, report, to, industry) {
     subject: `Security report for ${report.domain}: grade ${report.grade}`, // domain is a validated hostname
     text,
     replyTo: env.CONTACT_TO_EMAIL?.split(",")[0]?.trim() || undefined,
-  });
+  }, "scan-report");
   if (ok && env.CONTACT_TO_EMAIL) {
     // Lead notification for you. Plain text; values are validated or ours.
     await sendPlainEmail(env, {
@@ -59,7 +59,7 @@ async function emailReport(env, request, report, to, industry) {
         "Top issues:",
         ...(report.priorities || []).map((p, i) => `${i + 1}. ${p.title}`),
       ].join("\n"),
-    });
+    }, "scan-lead");
   }
   return ok ? "sent" : "failed";
 }
