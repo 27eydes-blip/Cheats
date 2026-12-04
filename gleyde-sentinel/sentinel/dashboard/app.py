@@ -303,6 +303,64 @@ def create_app(cfg: Config, db: Database | None = None,
         word = "queued" if ok and "queued" in statuses else "sent" if ok else "failed"
         return RedirectResponse(f"/alerts?test={word}", status_code=303)
 
+    # ---- websites (Phase 3A item 4) ------------------------------------------------------
+    @app.get("/websites", response_class=HTMLResponse)
+    def websites(request: Request, msg: str = "") -> HTMLResponse:
+        from sentinel import webmon as W
+
+        rows = W.sites(db)
+        since = time.time() - 30 * 86400
+        uptime = {}
+        for r in rows:
+            u = db.query_one("SELECT COUNT(*) n, SUM(up) u FROM web_checks WHERE website_id=? AND epoch>=?",
+                             (r["id"], since))
+            uptime[r["id"]] = round(100.0 * (u["u"] or 0) / u["n"], 2) if u["n"] else None
+        text = {"added": "Domain added. The first check runs within a minute (or press Check now).",
+                "checking": "Checking in the background: reload in a few seconds.",
+                "removed": "Domain removed.", "invalid": "Not a valid public domain name.",
+                "busy": "A check is already running."}.get(msg, "")
+        return page(request, "websites.html", sites=rows, uptime=uptime, msg=text,
+                    labels={k: v[0] for k, v in W.HEADERS.items()}, interval=f"{cfg.web.interval_minutes:g}",
+                    deep=f"{cfg.web.deep_interval_hours:g}")
+
+    @app.post("/websites/add")
+    async def websites_add(request: Request) -> Response:
+        from sentinel import webmon as W
+
+        domain = (await request.form()).get("domain")
+        try:
+            W.add_site(db, str(domain or "")[:300])
+        except W.WebError:
+            return RedirectResponse("/websites?msg=invalid", status_code=303)
+        return RedirectResponse("/websites?msg=added", status_code=303)
+
+    @app.post("/websites/{site_id}/remove")
+    def websites_remove(site_id: int) -> Response:
+        if not db.execute("UPDATE websites SET active=0 WHERE id=? AND active=1", (site_id,)).rowcount:
+            raise HTTPException(404, "no such website")
+        return RedirectResponse("/websites?msg=removed", status_code=303)
+
+    @app.post("/websites/{site_id}/check")
+    def websites_check(site_id: int) -> Response:
+        from sentinel import webmon as W
+
+        site = next((s for s in W.sites(db) if s["id"] == site_id), None)
+        if site is None:
+            raise HTTPException(404, "no such website")
+        if not W._run_lock.acquire(blocking=False):
+            return RedirectResponse("/websites?msg=busy", status_code=303)
+
+        def work() -> None:
+            try:
+                W.check_site(cfg, db, site, deep=True)
+            except Exception:  # noqa: BLE001 - the page shows the last state either way
+                pass
+            finally:
+                W._run_lock.release()
+
+        threading.Thread(target=work, name="web-check-now", daemon=True).start()
+        return RedirectResponse(f"/websites?msg=checking#w{site_id}", status_code=303)
+
     @app.get("/reports", response_class=HTMLResponse)
     def monthly_reports(request: Request) -> HTMLResponse:
         from sentinel import monthly as M

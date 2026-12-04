@@ -76,6 +76,7 @@ The generator creates only benign files: the EICAR test string, plain text with 
 | `sentinel schedule add NAME PATH (--daily HH:MM[,HH:MM] \| --weekly mon,thu@HH:MM \| --cron EXPR \| --every 6h) [--profile quick\|full]` | Adds a scheduled scan (local time). |
 | `sentinel schedule list\|remove NAME\|run-now NAME\|runs [NAME]\|daemon` | Lists schedules (next run, last result), removes one, runs one now in the foreground, shows the run history, or runs due schedules forever. |
 | `sentinel alerts list [--severity S] [--json]` | Recent alerts, their counts and how each was delivered. |
+| `sentinel web add\|remove DOMAIN`, `sentinel web list [--json]`, `sentinel web check [DOMAIN] [--json]` | Website and email-domain monitor: uptime and response time, HTTP to HTTPS redirect, certificate expiry (alerts at 30/14/7 days), security headers, SPF/DKIM/DMARC with a plain-English verdict. Read-only public checks only (see [Website monitor](#website-and-email-domain-monitor-phase-3a)). |
 | `sentinel eval [--report EVAL_REPORT.md] [--json] [--check-baseline]` | Scores the detection pipeline on a generated, harmless, labelled corpus (EICAR delivered several ways, inert dropper scripts, disguised names, packed-looking files, clean lookalikes). **Synthetic material only: not a real-world malware catch rate.** See [EVAL_REPORT.md](EVAL_REPORT.md). `--check-baseline` exits 1 if detection fell or false positives rose. |
 | `sentinel alerts ack ID [ID ...] \| --all-open` | Acknowledges alerts. "Open alerts" (status, dashboard) are unacknowledged critical/high/medium ones; an acknowledged alert that happens again opens again. |
 | `sentinel alerts check` | Runs every alert source once now (the scheduler and the watchers do this every 30 s). |
@@ -317,7 +318,31 @@ Sources, default severity: canary opened (**critical**); file quarantined, HIGH-
 - **PDF engine**: WeasyPrint (`pip install -e ".[pdf]"`, needs Pango). Without it the same facts go into a plainer ReportLab PDF. `report generate` prints which one it used.
 - `sentinel report monthly` is still there: the detailed technical audit (top 50 files, per-schedule runs, delivery by channel and status).
 
-### Alert outbox (Phase 3A)
+### Website and email-domain monitor (Phase 3A)
+
+`sentinel web add example.com` (or the dashboard's Websites page). The scheduler service checks each
+domain every `[web] interval_minutes` (15) and the certificate and DNS every `deep_interval_hours` (6):
+
+- **Uptime**: `GET https://<domain>/`; up = any HTTP answer below 500. "Website down" (high) after
+  `down_after` (2) failures in a row, "back up" (info) when it answers again. Redirects are followed
+  only inside the same domain, at most 5.
+- **HTTPS**: whether `http://<domain>/` redirects to `https://` (medium alert if not).
+- **Certificate**: validity for the name and days left; alerts at 30 and 14 days (medium) and 7 days,
+  expired or invalid (high). One alert per threshold.
+- **Security headers** on the home page: HSTS, Content-Security-Policy, X-Content-Type-Options,
+  clickjacking protection (X-Frame-Options or CSP frame-ancestors), Referrer-Policy, Permissions-Policy.
+  Missing HSTS / nosniff / clickjacking protection raises an info alert.
+- **Email protection** (DNS TXT): SPF (strict / soft / weak / missing / broken), DMARC (enforcing,
+  monitoring only, missing), DKIM under about 30 common selector names. Verdict good / partial / poor
+  in plain English; partial or poor raises a medium alert.
+
+What it never does: only GET/HEAD requests (no body, no cookies, no credentials, no query strings),
+a TLS handshake to port 443 and DNS TXT queries, only to the domains you added. No vulnerability
+scanning, no port scanning, no path guessing, no brute forcing. IP addresses, single-label and local
+names are refused. Standard library only (`http.client`, `ssl`, a small DNS client). Checks run from the
+client's machine: one vantage point, so a local internet outage looks like a site outage.
+
+## Alert outbox (Phase 3A)
 
 Checks never talk to a mail server or SMS API. They decide what to send and queue it in
 `alert_deliveries` (status `queued`); a worker thread in the same process sends it. Each send has

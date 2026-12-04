@@ -96,6 +96,28 @@ CREATE TABLE IF NOT EXISTS uptime (
     end_epoch   REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_uptime ON uptime(name, end_epoch);
+-- Website / email-domain monitor (Phase 3A item 4).
+CREATE TABLE IF NOT EXISTS websites (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    domain          TEXT NOT NULL UNIQUE,
+    added_at        TEXT NOT NULL,
+    active          INTEGER NOT NULL DEFAULT 1,
+    last_check_epoch REAL,
+    last_deep_epoch REAL,
+    fails           INTEGER NOT NULL DEFAULT 0,
+    state           TEXT
+);
+CREATE TABLE IF NOT EXISTS web_checks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    website_id  INTEGER NOT NULL REFERENCES websites(id),
+    epoch       REAL NOT NULL,
+    at          TEXT NOT NULL,
+    up          INTEGER NOT NULL,
+    status      INTEGER,
+    ms          INTEGER,
+    error       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_web_checks ON web_checks(website_id, epoch);
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

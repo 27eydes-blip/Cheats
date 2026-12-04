@@ -96,6 +96,7 @@ class ReportData:
     trend: list[tuple[str, Any, Any, str]] = field(default_factory=list)  # label, now, before, change
     uptime: list[dict[str, Any]] = field(default_factory=list)
     uptime_headline: str = "no data"
+    websites: list[dict[str, Any]] = field(default_factory=list)  # Phase 3A: website / email-domain monitor
     ruleset: str = ""
     quarantined: list[list[str]] = field(default_factory=list)
     canary: list[list[str]] = field(default_factory=list)
@@ -206,6 +207,12 @@ def collect(cfg: Config, db: Database, month: str, client: str | None = None, no
     d.uptime_headline = (f"{main['text']} ({main['label'].lower()})" if main["percent"] is not None
                          else "no data: no watcher ran this month")
     d.ruleset = safe_text(_ruleset(cfg), 120)
+    from sentinel.webmon import month_summary
+
+    for w in month_summary(db, _epoch(a), min(_epoch(b), now)):
+        d.websites.append({**w, "domain": safe_text(w["domain"], 120),
+                           "email_verdict": safe_text(w["email_verdict"] or "", 300),
+                           "headers_missing": [safe_text(h, 40) for h in w["headers_missing"]]})
 
     rows = db.query("SELECT original_path, sha256, score, quarantined_at, status FROM quarantine"
                     " WHERE quarantined_at>=? AND quarantined_at<? ORDER BY score DESC, id LIMIT ?", (a, b, LIST_MAX))
@@ -266,6 +273,19 @@ def collect(cfg: Config, db: Database, month: str, client: str | None = None, no
             act.append("The scan scheduler is down right now: restart it (sentinel service status).")
     except Exception:  # noqa: BLE001
         pass
+    for w in d.websites:
+        if w["uptime"] is not None and w["uptime"] < cfg.reports.uptime_target:
+            p.append(f"Website {w['domain']} was up {w['uptime']}% of the checks (target {cfg.reports.uptime_target:g}%).")
+            act.append(f"Ask the host of {w['domain']} about the outages.")
+        if w["cert_valid"] is False or (w["cert_days"] is not None and w["cert_days"] <= 14):
+            p.append(f"Website {w['domain']}: the certificate is invalid or expires within 14 days.")
+            act.append(f"Renew the certificate of {w['domain']} (or check that automatic renewal works).")
+        if w["email_grade"] == "poor":
+            p.append(f"Email for {w['domain']} is not protected against forgery (no SPF, no DMARC).")
+        if w["email_grade"] in ("poor", "partial"):
+            act.append(f"Ask your email provider to set up SPF, DKIM and an enforcing DMARC policy for {w['domain']}.")
+        if w["https_redirect"] is False:
+            act.append(f"Make http://{w['domain']}/ redirect to https:// (ask the web host).")
     # advice that is not a problem
     if cur["quarantined"]:
         act.append(f"Look over the {cur['quarantined']} quarantined file(s) on the Quarantine page. They are "
@@ -325,6 +345,11 @@ def sample_data(cfg: Config, month: str, client: str | None = None) -> ReportDat
                 for (n, lab), pct, o, m in zip(WATCHERS, (99.7, 99.9, 98.4), (1, 0, 2), (22, 0, 190))]
     d.uptime_headline = "99.7% (canary watcher)"
     d.ruleset = "2026.11.30 (1,412 community rules) + starter rules"
+    d.websites = [{"domain": "example-dental.com", "checks": 2880, "uptime": 99.93, "avg_ms": 412, "cert_days": 61,
+                   "cert_valid": True, "https_redirect": True, "headers_missing": ["Content-Security-Policy",
+                                                                                  "Permissions-Policy"],
+                   "email_grade": "partial", "email_verdict": "Partly protected: DMARC policy is 'none': forged "
+                   "email is reported, not stopped."}]
     d.quarantined = [[r"C:\Users\reception\Downloads\invoice_2291.pdf.exe", "9f" * 32, "95", f"{month}-09 14:02",
                       "quarantined"],
                      ["/Users/office/Downloads/eicar_test.com", "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aab"
@@ -438,6 +463,14 @@ def _reportlab_pdf(data: ReportData) -> bytes:
                 note="" if data.quarantined else "None."),
         Section("Decoy file events", ["When", "Event", "Decoy file", "Process", "User"], data.canary,
                 note="" if data.canary else "None."),
+        Section("Websites and email domains", ["Domain", "Uptime", "Avg response", "Certificate", "Missing headers",
+                                                "Email protection"],
+                [[w["domain"], "-" if w["uptime"] is None else f"{w['uptime']}%",
+                  "-" if w["avg_ms"] is None else f"{w['avg_ms']} ms",
+                  "-" if w["cert_days"] is None else ("invalid" if w["cert_valid"] is False
+                                                      else f"{w['cert_days']} days left"),
+                  ", ".join(w["headers_missing"]) or "none", w["email_verdict"] or "-"] for w in data.websites],
+                note="" if data.websites else "No websites monitored."),
         Section("Recommended actions", ["#", "Action"], [[i + 1, x] for i, x in enumerate(data.actions)]),
     ]
     return rl(rep, watermark="SAMPLE DATA" if data.sample else "")

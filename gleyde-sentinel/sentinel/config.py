@@ -326,6 +326,27 @@ class ClientConfig:
     routes: dict[str, list[str]] = field(default_factory=dict)  # severity -> channels, per severity
 
 
+DKIM_SELECTORS = ["default", "google", "selector1", "selector2", "k1", "k2", "k3", "s1", "s2", "dkim", "mail",
+                  "smtp", "mx", "email", "zoho", "zmail", "mandrill", "mxvault", "everlytickey1", "fm1", "fm2", "fm3",
+                  "protonmail", "protonmail2", "protonmail3", "sig1", "pm", "mailjet", "sendgrid", "s1024", "dk"]
+
+
+@dataclass
+class WebConfig:
+    """Website and email-domain monitor (Phase 3A item 4). Read-only public checks of the
+    domains added with `sentinel web add`: HTTP status and time, HTTPS redirect, certificate
+    expiry, security headers, SPF / DKIM / DMARC. Nothing else is ever sent to a site."""
+    enabled: bool = True
+    interval_minutes: float = 15.0  # uptime, response time, headers
+    deep_interval_hours: float = 6.0  # certificate and DNS (SPF, DKIM, DMARC)
+    timeout: float = 10.0  # seconds per request / connection / DNS query
+    down_after: int = 2  # consecutive failed checks before a "website down" alert
+    cert_warn_days: list[int] = field(default_factory=lambda: [30, 14, 7])
+    dkim_selectors: list[str] = field(default_factory=lambda: list(DKIM_SELECTORS))
+    # DNS servers for TXT lookups. Empty: the system's (/etc/resolv.conf), else 1.1.1.1 and 8.8.8.8.
+    dns_servers: list[str] = field(default_factory=list)
+
+
 @dataclass
 class DashboardConfig:
     # Always 127.0.0.1: the dashboard is never exposed on a network interface.
@@ -350,6 +371,7 @@ class Config:
     alerts: AlertsConfig = field(default_factory=AlertsConfig)
     reports: ReportsConfig = field(default_factory=ReportsConfig)
     client: ClientConfig = field(default_factory=ClientConfig)
+    web: WebConfig = field(default_factory=WebConfig)
     # The file this config was loaded from (None when running on defaults).
     source_path: Path | None = None
 
@@ -403,6 +425,7 @@ class Config:
 
 
 _SECTIONS = {
+    "web": WebConfig,
     "scanner": ScannerConfig,
     "quarantine": QuarantineConfig,
     "canary": CanaryConfig,
@@ -533,6 +556,14 @@ def load_config(path: str | Path | None = None) -> Config:
         raise ValueError("[reports] uptime_target: a percentage between 0 and 100")
     if any("@" not in t for t in cfg.reports.email_to):
         raise ValueError("[reports] email_to: email addresses")
+    w = cfg.web
+    if w.interval_minutes < 1 or w.deep_interval_hours <= 0 or not (1 <= w.timeout <= 60) or w.down_after < 1:
+        raise ValueError("[web] interval_minutes >= 1, deep_interval_hours > 0, timeout 1-60 s, down_after >= 1")
+    if any(not isinstance(d, int) or d < 1 for d in w.cert_warn_days):
+        raise ValueError("[web] cert_warn_days: whole numbers of days, e.g. [30, 14, 7]")
+    import ipaddress as _ip
+    for srv in w.dns_servers:
+        _ip.ip_address(srv)  # ValueError if not an IP address
     if cfg.dashboard.host != "127.0.0.1":
         raise ValueError("[dashboard] host must be 127.0.0.1: the dashboard only listens on loopback")
     for attr in ("blocklist_path", "allowlist_path", "yara_rules_dir"):

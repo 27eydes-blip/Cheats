@@ -202,6 +202,18 @@ sms_to = []                    # alert SMS recipients (overrides [alerts] sms_to
 # per-severity overrides of [alerts.routes]; leave empty to use those
 # high = ["sms", "email"]
 
+[web]
+# Website and email-domain monitor: sentinel web add example.com. Read-only public checks only
+# (GET/HEAD, TLS handshake, DNS TXT lookups) of the domains you add. Runs in the scheduler service.
+enabled = true
+interval_minutes = 15          # uptime, response time, HTTPS redirect, security headers
+deep_interval_hours = 6        # certificate expiry, SPF / DKIM / DMARC
+timeout = 10                   # seconds per request, handshake or DNS query
+down_after = 2                 # failed checks in a row before a "website down" alert
+cert_warn_days = [30, 14, 7]
+# dkim_selectors = ["default", "google", "selector1", "selector2", ...]   (about 30 common names built in)
+dns_servers = []               # empty: /etc/resolv.conf, else 1.1.1.1 and 8.8.8.8
+
 [dashboard]
 host = "127.0.0.1"             # fixed: any other value is refused
 port = 8765

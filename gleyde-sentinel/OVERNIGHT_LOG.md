@@ -97,6 +97,41 @@ Decisions:
   and joined at run time, and a test checks it.
 - I did not tune any rule or score to make the numbers look better.
 
+## Item 4: website and email-domain monitor
+
+`sentinel/webmon.py`, `sentinel web add|remove|list|check`, `[web]` config, `websites` + `web_checks`
+tables, dashboard Websites page (add / check now / remove, all POST + CSRF), monthly report section
+(HTML and the ReportLab fallback), problems/actions in the report, scheduler hook (background thread).
+Tests: `tests/test_webmon.py` (45), every network call mocked.
+
+Decisions:
+- **Standard library only.** No DNS library is a dependency, so TXT lookups use a ~100-line RFC 1035
+  client (UDP, TCP when truncated). DNS servers: `[web] dns_servers`, else /etc/resolv.conf, else
+  1.1.1.1 and 8.8.8.8. On Windows there is no resolv.conf, so the public resolvers are used: the
+  monitored domain names go to Cloudflare/Google DNS there. Documented; set dns_servers to avoid it.
+- **Up = any HTTP answer below 500.** A 403 from a firewall that dislikes our User-Agent is not "down".
+  "Down" needs 2 failures in a row (one blip is not an outage).
+- **Redirects are only followed within the added domain** (www and subdomains included), max 5. A
+  redirect to another site is reported, not followed: we only contact domains the user added.
+- **Requests are GET only** (HEAD allowed by the code, not used): plain URL, no query, no body, no
+  cookies, no credentials, a User-Agent that says what it is. The `Net` class refuses anything else.
+- **Alert severities**: down / cert invalid / expired / <= 7 days: high. 30 and 14 days, no HTTPS
+  redirect, email partial/poor: medium. Missing headers, back up: info. One alert per cert threshold;
+  email alerts re-open only when the set of issues changes.
+- **DKIM can't be proven absent** (selectors are arbitrary names): ~30 common selectors are checked and
+  the verdict says "not found under common names", never "no DKIM".
+- **Not tested against the live internet.** This sandbox's network goes through an HTTP proxy, so raw
+  DNS/TLS from here would not show anything real, and the brief says to mock all network calls. The
+  network code is covered by tests against fake sockets (including the safety test). First real use
+  should be a `sentinel web check` on a domain the operator owns, checked by eye.
+
+Safety test (`test_only_get_head_tls_and_dns_leave_the_machine`): the REAL `Net` class runs a full deep
+check with `http.client`, `ssl`, `socket.create_connection` and `socket.socket` replaced by recorders.
+It fails if any HTTP method other than GET/HEAD is used, a request carries a body, a query, cookies or
+credentials, anything is written over the TLS socket, any TCP connection goes to a port other than 443,
+or any DNS packet is not a standard TXT query. Plus: `Net.request` refuses POST/PUT/DELETE/OPTIONS/PATCH/
+TRACE/CONNECT and URLs with credentials or queries, and the module source contains no other methods.
+
 # Phase 2B-2
 
 Branch `phase-2b2`, from `phase-2b-alerts`. Not merged to main.

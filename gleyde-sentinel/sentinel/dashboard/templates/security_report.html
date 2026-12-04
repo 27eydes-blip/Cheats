@@ -123,6 +123,19 @@
 </table>
 <p class="muted small">Measured from each component's heartbeat (every 30 seconds). "No data" means it never ran in this period. Not estimated.</p>
 
+{% if d.websites %}
+<h2>Websites and email domains</h2>
+<table>
+  <tr><th style="width:24%">Domain</th><th>Uptime</th><th>Avg response</th><th>Certificate</th><th>Missing security headers</th></tr>
+  {% for w in d.websites %}<tr><td>{{ w.domain }}</td><td>{{ (w.uptime ~ "%") if w.uptime is not none else "no data" }} <span class="muted small">({{ w.checks }} checks)</span></td>
+  <td>{{ (w.avg_ms ~ " ms") if w.avg_ms is not none else "-" }}</td>
+  <td>{% if w.cert_valid is false %}invalid{% elif w.cert_days is not none %}{{ w.cert_days }} days left{% else %}-{% endif %}</td>
+  <td>{{ w.headers_missing|join(", ") or "none" }}</td></tr>
+  <tr><td></td><td colspan="4" class="small">Email: {{ w.email_verdict or "not checked yet" }}</td></tr>{% endfor %}
+</table>
+<p class="muted small">Read-only public checks (web requests, certificate and DNS lookups) of the domains added with sentinel web add. Uptime is the share of checks that got an answer.</p>
+{% endif %}
+
 <h2>Alerts</h2>
 <table>
   <tr><th style="width:60%">Measure</th><th>Count</th></tr>

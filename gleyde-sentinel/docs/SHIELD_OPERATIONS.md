@@ -143,22 +143,23 @@ Routing per client: `[client.routes]` overrides `[alerts.routes]` per severity;
 
 ## 7. Shield page promises vs what Sentinel does
 
-The Shield page sells **website** monitoring. Sentinel watches **files on a client's
-machines**. Status as of this version:
+Status as of Phase 3A. Sentinel now has a basic website and email-domain monitor
+(`sentinel web add`) next to the file protection on the client's machines.
 
 | Shield page promise | Status | Notes |
 |---|---|---|
-| Monthly security report (Essentials): "your grade, what changed, and what we recommend" | **Partly real** | Branded PDF + HTML, emailed on the 1st, with what changed (vs last month) and recommendations from real findings. No letter grade: Protected / Needs attention. Covers the machine's files, not a website. |
-| Instant email alerts (Essentials) | **Real** | Needs SMTP or SendGrid credentials; dry-run until then. |
+| Monthly security report (Essentials): "your grade, what changed, and what we recommend" | **Mostly real** | Branded PDF + HTML, emailed on the 1st, with what changed (vs last month), a Websites section and recommendations from real findings. No letter grade: Protected / Needs attention. |
+| Instant email alerts (Essentials) | **Real** | Needs SMTP or SendGrid credentials; dry-run until then. Sent from a persistent outbox with retries. |
 | Alerts by email and text (Business) | **Real** | Twilio for SMS. |
-| Scheduled checks / weekly scan (Essentials), daily scans (Business) | **Partly real** | Scheduled *file* scans (daily, weekly, cron). Not website scans. |
-| "20+ checks" | **Partly real** | Many file checks (heuristics, file type, archives, YARA tiers), none of them website checks. |
-| Website monitoring | **Not real** | Sentinel does not look at websites. |
-| Uptime / SSL alerts | **Not real** | Only Sentinel's own watcher uptime is measured, not a site's uptime or certificates. |
-| SPF / DKIM / DMARC watch | **Not real** | No email-domain checks. |
-| Outdated software / plugin alerts | **Not real** | No inventory or version checks. |
+| Scheduled checks / weekly scan (Essentials), daily scans (Business) | **Real for files; website checks every 15 min** | Scheduled file scans (daily, weekly, cron); website checks run on their own interval in the scheduler service. |
+| Website monitoring / uptime alerts | **Real, basic** | HTTP status and response time from the client's own machine (one vantage point, every 15 min), "down" after 2 failed checks. Not a multi-location uptime service: if the client's internet is down, the site looks down too. |
+| SSL alerts | **Real** | Certificate validity and expiry, alerts at 30, 14 and 7 days. |
+| SPF / DKIM / DMARC watch | **Real, with a limit** | SPF and DMARC are exact. DKIM is checked under about 30 common selector names; a key under another name shows as "not found" (said so in the verdict). |
+| Security headers check | **Real** | HSTS, CSP, nosniff, clickjacking, referrer, permissions policy on the home page. |
+| "20+ checks" | **Real if file and website checks are counted together** | Do not claim more than the README lists. |
+| Outdated software / plugin alerts | **Not real** | No inventory or version checks (no CMS or plugin detection). |
+| Malware scanning of the website | **Not real** | Deliberately not done: only read-only public checks. |
 | Owner-verified deeper checks, priority response, hands-on help, review calls | **Not software** | Service work; the report and dashboard support it. |
 
-Selling Shield as it is written today would promise things Sentinel does not do. Either
-add website and domain checks (a different product), or reword the page around what this
-does: file scanning, decoy files, quarantine, alerts and the monthly report.
+Detection numbers: quote nothing from `EVAL_REPORT.md` as a catch rate. It measures the
+pipeline on synthetic samples, not real-world malware.

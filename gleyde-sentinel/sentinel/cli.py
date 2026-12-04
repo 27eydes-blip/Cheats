@@ -352,6 +352,82 @@ def cmd_canary_status(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_WATCHER_DOWN if _print_health(cfg, _open(cfg)) else EXIT_OK
 
 
+def _print_site(s: dict) -> None:
+    st = s.get("state") or {}
+    h, c, e = st.get("http") or {}, st.get("cert") or {}, st.get("email") or {}
+    print(f"{s['domain']}")
+    if not st:
+        print("  not checked yet")
+        return
+    up = "UP" if h.get("up") else "DOWN"
+    print(f"  site     {up}  HTTP {h.get('status') or '-'}  {h.get('ms') or '-'} ms"
+          + (f"  ({h['error']})" if h.get("error") else "") + (f"  {h['note']}" if h.get("note") else ""))
+    print(f"  https    http:// redirects to https://: {'yes' if h.get('http_redirects_to_https') else 'NO'}")
+    hv = h.get("headers")
+    if hv:
+        from sentinel.webmon import HEADERS
+
+        print(f"  headers  present: {', '.join(HEADERS[k][0] for k in hv['present']) or 'none'}")
+        if hv["missing"]:
+            print(f"           missing: {', '.join(HEADERS[k][0] for k in hv['missing'])}")
+    if c:
+        if c.get("valid"):
+            print(f"  cert     valid, expires in {c.get('days_left')} day(s)  ({c.get('issuer') or '?'})")
+        else:
+            print(f"  cert     NOT VALID: {c.get('error')}")
+    if e:
+        print(f"  email    {e.get('grade', '?').upper()}: {e.get('verdict')}")
+    print(f"  checked  {st.get('checked_at', '-')}")
+
+
+def cmd_web(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import webmon as W
+
+    db = _open(cfg)
+    if args.action == "add":
+        try:
+            s = W.add_site(db, args.domain)
+        except W.WebError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        print(f"monitoring {s['domain']} (read-only: GET/HEAD, TLS handshake, DNS TXT lookups). "
+              f"Checked every {cfg.web.interval_minutes:g} min by the scheduler service; now: sentinel web check")
+        return EXIT_OK
+    if args.action == "remove":
+        if W.remove_site(db, args.domain):
+            print(f"stopped monitoring {args.domain}")
+            return EXIT_OK
+        print(f"error: {args.domain} is not monitored", file=sys.stderr)
+        return EXIT_ERROR
+    rows = W.sites(db)
+    if args.action == "check":
+        if args.domain:
+            try:
+                d = W.normalize_domain(args.domain)
+            except W.WebError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return EXIT_ERROR
+            rows = [r for r in rows if r["domain"] == d]
+            if not rows:
+                print(f"error: {d} is not monitored (sentinel web add {d})", file=sys.stderr)
+                return EXIT_ERROR
+        from sentinel.alerts.engine import AlertEngine
+
+        eng = AlertEngine(cfg, db)
+        for r in rows:
+            W.check_site(cfg, db, r, deep=True, engine=eng)
+        eng.flush()
+        rows = W.sites(db) if not args.domain else [r for r in W.sites(db) if r["domain"] == rows[0]["domain"]]
+    if args.json:
+        print(json.dumps(rows, indent=2, default=str))
+        return EXIT_OK
+    if not rows:
+        print("no websites monitored. Add one: sentinel web add example.com")
+    for r in rows:
+        _print_site(r)
+    return EXIT_OK
+
+
 def cmd_eval(cfg: Config, args: argparse.Namespace) -> int:
     """Score detection on generated synthetic material. Never a real-world catch rate."""
     import tempfile
@@ -543,6 +619,9 @@ def cmd_schedule_daemon(cfg: Config, args: argparse.Namespace) -> int:
 
     sched.after_tick.append(lambda: maybe_monthly(cfg, db))  # last month's report (+ email), on the 1st
     sched.after_tick.append(lambda: maybe_check(cfg, db))  # the alert engine runs in this service
+    from sentinel import webmon
+
+    sched.after_tick.append(lambda: webmon.run_in_background(cfg, db))  # website checks, never blocking
     if args.verbose:
         print(f"scheduler: {len(sched.all())} schedule(s), tick {cfg.schedule.tick_seconds}s", file=sys.stderr)
     sched.run_forever()
@@ -1007,6 +1086,20 @@ def build_parser() -> argparse.ArgumentParser:
     stp.add_argument("--json", action="store_true", help="machine-readable: watchers, last scan, open alerts, "
                      "key state, ruleset")
     stp.set_defaults(func=cmd_status)
+
+    wp = sub.add_parser("web", help="website and email-domain monitor (uptime, certificate, headers, SPF/DKIM/DMARC)")
+    wps = wp.add_subparsers(dest="action", required=True)
+    for name, hlp in (("add", "start monitoring a domain you own or manage"), ("remove", "stop monitoring a domain")):
+        x = wps.add_parser(name, help=hlp)
+        x.add_argument("domain")
+        x.set_defaults(func=cmd_web)
+    x = wps.add_parser("list", help="monitored domains and their last results")
+    x.add_argument("--json", action="store_true")
+    x.set_defaults(func=cmd_web)
+    x = wps.add_parser("check", help="check now (all domains, or one), including certificate and DNS")
+    x.add_argument("domain", nargs="?")
+    x.add_argument("--json", action="store_true")
+    x.set_defaults(func=cmd_web)
 
     ev = sub.add_parser("eval", help="score detection on generated synthetic samples (not a real-world rate)")
     ev.add_argument("--seed", type=int, default=3141, help="corpus seed (default 3141, the baseline's)")
