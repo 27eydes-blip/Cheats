@@ -195,6 +195,33 @@ class RulesConfig:
 
 
 @dataclass
+class RealtimeConfig:
+    """Real-time scanning: `sentinel watch-files` (and the optional second service)."""
+    # Directories to watch (recursively). Also given on the command line.
+    paths: list[str] = field(default_factory=list)
+    # A file is scanned once no event has arrived for it for this many seconds and its
+    # size and mtime stopped changing (downloads and copies finish first).
+    settle_delay: float = 2.0
+    # Files waiting to settle. Beyond this, events are dropped and the affected watched
+    # directory is rescanned once things calm down (backpressure; the cache makes it cheap).
+    max_pending: int = 10000
+    # Files handed to the scanner at once.
+    batch_size: int = 256
+    # Quarantine automatically (also needs [quarantine] auto_quarantine = true).
+    quarantine: bool = True
+    # Store clean (score 0) results too. Off: only flagged files and errors are recorded.
+    record_clean: bool = False
+    # Linux: also use fanotify (needs root) for close-after-write events on the watched
+    # mounts. "auto" = when available, "off" = watchdog/inotify only.
+    fanotify: str = "auto"
+    # Extra paths never scanned by the watcher (the data dir, vault, rules, logs, DB and
+    # canary bait files are always ignored).
+    ignore_paths: list[str] = field(default_factory=list)
+    heartbeat_interval: float = 30.0
+    heartbeat_stale_after: float = 90.0
+
+
+@dataclass
 class DashboardConfig:
     # Always 127.0.0.1: the dashboard is never exposed on a network interface.
     host: str = "127.0.0.1"
@@ -213,6 +240,7 @@ class Config:
     intel: IntelConfig = field(default_factory=IntelConfig)
     dashboard: DashboardConfig = field(default_factory=DashboardConfig)
     rules: RulesConfig = field(default_factory=RulesConfig)
+    realtime: RealtimeConfig = field(default_factory=RealtimeConfig)
     # The file this config was loaded from (None when running on defaults).
     source_path: Path | None = None
 
@@ -272,6 +300,7 @@ _SECTIONS = {
     "intel": IntelConfig,
     "dashboard": DashboardConfig,
     "rules": RulesConfig,
+    "realtime": RealtimeConfig,
 }
 
 _FORBIDDEN_KEYS = {"api_key", "virustotal_api_key", "anyrun_api_key", "key", "secret"}

@@ -132,35 +132,50 @@ def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | N
                                f"{scanner.cache.misses} scanned")
         if own_scanner:
             scanner.cache.close()
-    if scanner.pool_error:
-        summary.notices.append(scanner.pool_error)
-    if scanner.pool_abandoned:
-        summary.notices.append(f"{scanner.pool_abandoned} file(s) abandoned after a worker hung or crashed")
-    mark_placeholders(summary.results, db, _placeholder_key(cfg))
-    for r in summary.results:
-        note = r.note or r.skipped or (f"error: {r.error}" if r.error else None)
-        db.add_scan_result(scan_id, r.path, r.sha256, r.size, r.score, r.reasons, note=note,
-                           matches=r.yara_matches)
-
-    if do_quarantine:
-        candidates = [r for r in summary.results
-                      if not (r.error or r.skipped or r.score < cfg.quarantine.threshold)]
-        vault: QuarantineVault | None = None
-        if candidates:
-            try:
-                vault = QuarantineVault(cfg, db)
-                if vault.key_warning:
-                    summary.notices.append(f"WARNING: {vault.key_warning}")
-            except QuarantineError as exc:
-                summary.notices.append(f"quarantine unavailable: {exc}")
-                summary.quarantine_errors += [(r, str(exc)) for r in candidates]
-        for r in candidates if vault is not None else []:
-            try:
-                item = vault.quarantine(r.path, r.score, r.reasons, scan_id=scan_id)
-                summary.quarantined.append((r, item.id))
-            except QuarantineError as exc:
-                summary.quarantine_errors.append((r, str(exc)))
-
+    record_results(cfg, db, scanner, summary, do_quarantine)
     db.finish_scan(scan_id, len(summary.results), len(summary.flagged), len(summary.quarantined),
                    len(summary.errors), len(summary.skipped))
     return summary
+
+
+def record_results(cfg: Config, db: Database, scanner: Scanner, summary: ScanSummary, do_quarantine: bool,
+                   may_quarantine: Callable[[FileResult], str | None] | None = None,
+                   store: Callable[[FileResult], bool] | None = None) -> None:
+    """Shared by `scan` and the real-time watcher: placeholder marking, storing results,
+    quarantine. ``may_quarantine(result)`` returns a reason to hold a result back from
+    quarantine (it is still flagged); ``store(result)`` decides which results are stored."""
+    if scanner.pool_error:
+        summary.notices.append(scanner.pool_error)
+        scanner.pool_error = None
+    if scanner.pool_abandoned:
+        summary.notices.append(f"{scanner.pool_abandoned} file(s) abandoned after a worker hung or crashed")
+        scanner.pool_abandoned = 0
+    mark_placeholders(summary.results, db, _placeholder_key(cfg))
+    for r in summary.results:
+        if store is not None and not store(r):
+            continue
+        note = r.note or r.skipped or (f"error: {r.error}" if r.error else None)
+        db.add_scan_result(summary.scan_id, r.path, r.sha256, r.size, r.score, r.reasons, note=note,
+                           matches=r.yara_matches)
+    if not do_quarantine:
+        return
+    candidates = [r for r in summary.results if not (r.error or r.skipped or r.score < cfg.quarantine.threshold)]
+    if may_quarantine is not None:
+        held = [(r, may_quarantine(r)) for r in candidates]
+        summary.notices += [f"not quarantined: {r.path}: {why}" for r, why in held if why]
+        candidates = [r for r, why in held if not why]
+    vault: QuarantineVault | None = None
+    if candidates:
+        try:
+            vault = QuarantineVault(cfg, db)
+            if vault.key_warning:
+                summary.notices.append(f"WARNING: {vault.key_warning}")
+        except QuarantineError as exc:
+            summary.notices.append(f"quarantine unavailable: {exc}")
+            summary.quarantine_errors += [(r, str(exc)) for r in candidates]
+    for r in candidates if vault is not None else []:
+        try:
+            item = vault.quarantine(r.path, r.score, r.reasons, scan_id=summary.scan_id)
+            summary.quarantined.append((r, item.id))
+        except QuarantineError as exc:
+            summary.quarantine_errors.append((r, str(exc)))

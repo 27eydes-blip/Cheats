@@ -33,22 +33,31 @@ def _green(text: str, stream=None) -> str:
 
 
 def _print_health(cfg: Config, db: Database, only_if_down: bool = False, stream=None) -> bool:
-    """Print the watcher state. Returns True if the watcher is down."""
+    """Print the canary and file watcher states. Returns True if either is down."""
     stream = stream or sys.stdout
-    from sentinel.canary.health import UP, watcher_health
+    from sentinel.canary.health import NOT_DEPLOYED, UP, file_watcher_health, watcher_health
 
+    down = False
     h = watcher_health(cfg, db)
-    if only_if_down and not h.down:
-        return False
     if h.down:
+        down = True
         print(f"{_red('WATCHER DOWN', stream)} {h.message}", file=stream)
         print("  start it: sentinel canary watch   or install the service: sentinel service install",
               file=stream)
+    elif only_if_down:
+        pass
     elif h.state == UP:
         print(f"{_green('WATCHER UP', stream)} {h.message}", file=stream)
     else:
         print(f"NO CANARIES: {h.message}", file=stream)
-    return h.down
+    f = file_watcher_health(cfg, db)
+    if f.down:
+        down = True
+        print(f"{_red('FILE WATCHER DOWN', stream)} {f.message}", file=stream)
+        print("  start it: sentinel watch-files   or: sentinel service install --file-watcher", file=stream)
+    elif not only_if_down and f.state != NOT_DEPLOYED:
+        print(f"{_green('FILE WATCHER UP', stream)} {f.message}", file=stream)
+    return down
 
 
 def _open(cfg: Config) -> Database:
@@ -271,12 +280,37 @@ def cmd_canary_watch(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_watch_files(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.realtime import FileWatcher
+
+    paths = args.paths or cfg.realtime.paths
+    if not paths:
+        print("error: nothing to watch: give directories, or set [realtime] paths in the config", file=sys.stderr)
+        return EXIT_ERROR
+    log = (lambda m: print(m, file=sys.stderr)) if args.verbose else (lambda m: None)
+    try:
+        watcher = FileWatcher(cfg, _open(cfg), paths, quarantine=False if args.no_quarantine else None, log=log)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    watcher.start()
+    if args.verbose:  # silent by default, like the canary watcher
+        print(f"watching {', '.join(str(r) for r in watcher.roots)} (mode {watcher.mode}, quarantine "
+              f"{'on' if watcher.do_quarantine else 'off'}); results -> {cfg.db_path}", file=sys.stderr)
+        if watcher.fanotify_error:
+            print(f"fanotify unavailable: {watcher.fanotify_error}", file=sys.stderr)
+    watcher.run_forever()
+    return EXIT_OK
+
+
 # ---- service -------------------------------------------------------------
 def _service_plan(cfg: Config, args: argparse.Namespace):
     from sentinel.service import build_plan
 
     system = True if args.system else (False if args.user else None)
-    return build_plan(str(cfg.source_path) if cfg.source_path else None, cfg.data_dir.resolve(), system=system)
+    kind = "files" if getattr(args, "file_watcher", False) else "canary"
+    return build_plan(str(cfg.source_path) if cfg.source_path else None, cfg.data_dir.resolve(), system=system,
+                      kind=kind, watch_paths=[str(Path(p).resolve()) for p in getattr(args, "watch", None) or []])
 
 
 def cmd_service_install(cfg: Config, args: argparse.Namespace) -> int:
@@ -305,7 +339,10 @@ def cmd_service_install(cfg: Config, args: argparse.Namespace) -> int:
     except (ServiceError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
-    print("Installed. Check it with: sentinel canary status (wait one heartbeat interval)")
+    if plan.kind == "files" and not (getattr(args, "watch", None) or cfg.realtime.paths):
+        print("warning: no [realtime] paths in the config and no --watch: the file watcher will exit at start",
+              file=sys.stderr)
+    print("Installed. Check it with: sentinel service status (wait one heartbeat interval)")
     return EXIT_OK
 
 
@@ -529,7 +566,18 @@ def build_parser() -> argparse.ArgumentParser:
         scope.add_argument("--user", action="store_true", help="current user only")
         if name == "install":
             sp.add_argument("--dry-run", action="store_true", help="show what would be installed")
+        if name in ("install", "uninstall"):
+            sp.add_argument("--file-watcher", action="store_true",
+                            help="the real-time scanning service (watch-files) instead of the canary watcher")
+            sp.add_argument("--watch", action="append", metavar="DIR",
+                            help="with --file-watcher: directory to watch (default: [realtime] paths)")
         sp.set_defaults(func=func)
+
+    wf = sub.add_parser("watch-files", help="real-time scanning of directories (Ctrl-C to stop)")
+    wf.add_argument("paths", nargs="*", help="directories to watch (default: [realtime] paths)")
+    wf.add_argument("--no-quarantine", action="store_true", help="flag only, never quarantine")
+    wf.add_argument("--verbose", action="store_true", help="print a startup line and flagged files to stderr")
+    wf.set_defaults(func=cmd_watch_files)
 
     k = sub.add_parser("key", help="quarantine vault key (OS keychain or $GLEYDE_QUARANTINE_KEY)")
     ks = k.add_subparsers(dest="action", required=True)

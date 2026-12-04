@@ -1,4 +1,4 @@
-"""Install the canary watcher as a background service.
+"""Install the canary watcher (and, optionally, the real-time file watcher) as background services.
 
 * Linux: systemd unit (system-wide when run as root, else a user unit)
 * macOS: launchd LaunchDaemon (root) or LaunchAgent (user)
@@ -24,6 +24,12 @@ from xml.sax.saxutils import escape
 SERVICE_NAME = "gleyde-sentinel-watcher"
 LAUNCHD_LABEL = "com.gleyde.sentinel.watcher"
 WINDOWS_TASK = "GleydeSentinelWatcher"
+# The optional second service: real-time scanning (`sentinel watch-files`).
+FILES_SERVICE_NAME = "gleyde-sentinel-files"
+FILES_LAUNCHD_LABEL = "com.gleyde.sentinel.files"
+FILES_WINDOWS_TASK = "GleydeSentinelFiles"
+NAMES = {"canary": (SERVICE_NAME, LAUNCHD_LABEL, WINDOWS_TASK, "Gleyde Sentinel canary watcher"),
+         "files": (FILES_SERVICE_NAME, FILES_LAUNCHD_LABEL, FILES_WINDOWS_TASK, "Gleyde Sentinel real-time file scanner")}
 
 
 class ServiceError(Exception):
@@ -38,6 +44,7 @@ class ServicePlan:
     install_commands: list[list[str]] = field(default_factory=list)
     uninstall_commands: list[list[str]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    kind: str = "canary"  # canary | files
 
 
 def is_admin() -> bool:
@@ -60,10 +67,13 @@ def current_platform() -> str:
     raise ServiceError(f"unsupported platform for service install: {sys.platform}")
 
 
-def watcher_command(python: str, config_path: str | None) -> list[str]:
+def watcher_command(python: str, config_path: str | None, kind: str = "canary",
+                    watch_paths: Sequence[str] = ()) -> list[str]:
     cmd = [python, "-m", "sentinel"]
     if config_path:
         cmd += ["--config", config_path]
+    if kind == "files":
+        return cmd + ["watch-files", *watch_paths]
     return cmd + ["canary", "watch"]
 
 
@@ -78,10 +88,11 @@ def _systemd_quote(arg: str) -> str:
     return '"' + arg.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%") + '"'
 
 
-def plan_systemd(cmd: Sequence[str], workdir: str, system: bool, home: Path) -> ServicePlan:
+def plan_systemd(cmd: Sequence[str], workdir: str, system: bool, home: Path, kind: str = "canary") -> ServicePlan:
+    name, _, _, description = NAMES[kind]
     unit_dir = Path("/etc/systemd/system") if system else home / ".config/systemd/user"
     unit = f"""[Unit]
-Description=Gleyde Sentinel canary watcher
+Description={description}
 After=local-fs.target
 
 [Service]
@@ -99,9 +110,10 @@ Nice=5
 WantedBy={"multi-user.target" if system else "default.target"}
 """
     ctl = ["systemctl"] if system else ["systemctl", "--user"]
-    plan = ServicePlan("linux", "system" if system else "user", {unit_dir / f"{SERVICE_NAME}.service": unit.encode()})
-    plan.install_commands = [ctl + ["daemon-reload"], ctl + ["enable", "--now", f"{SERVICE_NAME}.service"]]
-    plan.uninstall_commands = [ctl + ["disable", "--now", f"{SERVICE_NAME}.service"], ctl + ["daemon-reload"]]
+    plan = ServicePlan("linux", "system" if system else "user", {unit_dir / f"{name}.service": unit.encode()},
+                       kind=kind)
+    plan.install_commands = [ctl + ["daemon-reload"], ctl + ["enable", "--now", f"{name}.service"]]
+    plan.uninstall_commands = [ctl + ["disable", "--now", f"{name}.service"], ctl + ["daemon-reload"]]
     if not system:
         plan.notes.append("User services stop at logout unless lingering is enabled: "
                           "sudo loginctl enable-linger $USER")
@@ -110,10 +122,12 @@ WantedBy={"multi-user.target" if system else "default.target"}
 
 
 # ---- launchd -------------------------------------------------------------------
-def plan_launchd(cmd: Sequence[str], workdir: str, system: bool, home: Path, uid: int) -> ServicePlan:
-    target = (Path("/Library/LaunchDaemons") if system else home / "Library/LaunchAgents") / f"{LAUNCHD_LABEL}.plist"
+def plan_launchd(cmd: Sequence[str], workdir: str, system: bool, home: Path, uid: int,
+                 kind: str = "canary") -> ServicePlan:
+    label = NAMES[kind][1]
+    target = (Path("/Library/LaunchDaemons") if system else home / "Library/LaunchAgents") / f"{label}.plist"
     plist = plistlib.dumps({
-        "Label": LAUNCHD_LABEL,
+        "Label": label,
         "ProgramArguments": list(cmd),
         "WorkingDirectory": workdir,
         "RunAtLoad": True,
@@ -124,16 +138,18 @@ def plan_launchd(cmd: Sequence[str], workdir: str, system: bool, home: Path, uid
         "StandardErrorPath": "/dev/null",
     })
     domain = "system" if system else f"gui/{uid}"
-    plan = ServicePlan("macos", "system" if system else "user", {target: plist})
+    plan = ServicePlan("macos", "system" if system else "user", {target: plist}, kind=kind)
     plan.install_commands = [["launchctl", "bootstrap", domain, str(target)]]
-    plan.uninstall_commands = [["launchctl", "bootout", f"{domain}/{LAUNCHD_LABEL}"]]
-    plan.notes.append("macOS has no open/read events for watchdog: the watcher polls access times "
+    plan.uninstall_commands = [["launchctl", "bootout", f"{domain}/{label}"]]
+    if kind == "canary":
+        plan.notes.append("macOS has no open/read events for watchdog: the watcher polls access times "
                       "(only as precise as the volume's atime updates).")
     return plan
 
 
 # ---- Windows Task Scheduler ---------------------------------------------------
-def plan_windows(cmd: Sequence[str], workdir: str, system: bool, task_dir: Path) -> ServicePlan:
+def plan_windows(cmd: Sequence[str], workdir: str, system: bool, task_dir: Path, kind: str = "canary") -> ServicePlan:
+    _, _, task, description = NAMES[kind]
     exe, args = cmd[0], subprocess.list2cmdline(list(cmd[1:]))
     if system:
         trigger = "<BootTrigger><Enabled>true</Enabled></BootTrigger>"
@@ -145,7 +161,7 @@ def plan_windows(cmd: Sequence[str], workdir: str, system: bool, task_dir: Path)
                      "<RunLevel>LeastPrivilege</RunLevel></Principal>")
     xml = f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Gleyde Sentinel canary watcher</Description></RegistrationInfo>
+  <RegistrationInfo><Description>{escape(description)}</Description></RegistrationInfo>
   <Triggers>{trigger}</Triggers>
   <Principals>{principal}</Principals>
   <Settings>
@@ -166,36 +182,45 @@ def plan_windows(cmd: Sequence[str], workdir: str, system: bool, task_dir: Path)
   </Actions>
 </Task>
 """
-    xml_path = task_dir / f"{WINDOWS_TASK}.xml"
-    plan = ServicePlan("windows", "system" if system else "user", {xml_path: xml.encode("utf-16")})
+    xml_path = task_dir / f"{task}.xml"
+    plan = ServicePlan("windows", "system" if system else "user", {xml_path: xml.encode("utf-16")}, kind=kind)
     plan.install_commands = [
-        ["schtasks", "/Create", "/TN", WINDOWS_TASK, "/XML", str(xml_path), "/F"],
-        ["schtasks", "/Run", "/TN", WINDOWS_TASK],
+        ["schtasks", "/Create", "/TN", task, "/XML", str(xml_path), "/F"],
+        ["schtasks", "/Run", "/TN", task],
     ]
-    plan.uninstall_commands = [["schtasks", "/End", "/TN", WINDOWS_TASK],
-                               ["schtasks", "/Delete", "/TN", WINDOWS_TASK, "/F"]]
-    plan.notes.append("Windows has no open/read events for watchdog: the watcher polls access times. "
+    plan.uninstall_commands = [["schtasks", "/End", "/TN", task],
+                               ["schtasks", "/Delete", "/TN", task, "/F"]]
+    if kind == "canary":
+        plan.notes.append("Windows has no open/read events for watchdog: the watcher polls access times. "
                       "NTFS last-access updates may be disabled (fsutil behavior query disablelastaccess).")
     return plan
 
 
 def build_plan(config_path: str | None, data_dir: Path, *, platform: str | None = None,
                system: bool | None = None, python: str | None = None, workdir: str | None = None,
-               home: Path | None = None) -> ServicePlan:
+               home: Path | None = None, kind: str = "canary", watch_paths: Sequence[str] = ()) -> ServicePlan:
     platform = platform or current_platform()
     system = is_admin() if system is None else system
     python = python or sys.executable
     workdir = workdir or os.getcwd()
     home = home or Path.home()
+    if kind not in NAMES:
+        raise ServiceError(f"unknown service kind: {kind}")
     cfg = str(Path(config_path).resolve()) if config_path else None
     if platform == "linux":
-        return plan_systemd(watcher_command(python, cfg), workdir, system, home)
-    if platform == "macos":
+        plan = plan_systemd(watcher_command(python, cfg, kind, watch_paths), workdir, system, home, kind)
+    elif platform == "macos":
         uid = os.getuid() if hasattr(os, "getuid") else 0
-        return plan_launchd(watcher_command(python, cfg), workdir, system, home, uid)
-    if platform == "windows":
-        return plan_windows(watcher_command(_windowless_python(python), cfg), workdir, system, data_dir)
-    raise ServiceError(f"unknown platform: {platform}")
+        plan = plan_launchd(watcher_command(python, cfg, kind, watch_paths), workdir, system, home, uid, kind)
+    elif platform == "windows":
+        plan = plan_windows(watcher_command(_windowless_python(python), cfg, kind, watch_paths), workdir, system,
+                            data_dir, kind)
+    else:
+        raise ServiceError(f"unknown platform: {platform}")
+    if kind == "files":
+        plan.notes.append("Real-time scanning service: watches the given directories (or [realtime] paths) and "
+                          "quarantines like `sentinel scan`. Check it with: sentinel service status.")
+    return plan
 
 
 Runner = Callable[[list[str]], int]

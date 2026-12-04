@@ -12,6 +12,7 @@ from sentinel.config import Config
 from sentinel.db import Database, utcnow
 
 HEARTBEAT_NAME = "canary-watcher"
+FILE_WATCHER = "file-watcher"  # `sentinel watch-files` (real-time scanning)
 
 UP = "up"
 DOWN = "down"
@@ -26,6 +27,7 @@ class WatcherHealth:
     age_seconds: float | None = None
     pid: int | None = None
     mode: str | None = None
+    kind: str = "canary"  # canary | files
 
     @property
     def down(self) -> bool:
@@ -33,22 +35,24 @@ class WatcherHealth:
 
     @property
     def label(self) -> str:
+        if self.kind == "files":
+            return {UP: "FILE WATCHER UP", DOWN: "FILE WATCHER DOWN", NOT_DEPLOYED: "FILE WATCHER OFF"}[self.state]
         return {UP: "WATCHER UP", DOWN: "WATCHER DOWN", NOT_DEPLOYED: "NO CANARIES"}[self.state]
 
 
-def beat(db: Database, canaries: int, mode: str, started_at: str) -> None:
+def beat(db: Database, canaries: int, mode: str, started_at: str, name: str = HEARTBEAT_NAME) -> None:
     now = time.time()
     db.execute(
         "INSERT INTO heartbeats(name, pid, host, mode, canaries, started_at, updated_at, updated_epoch, stopped_at)"
         " VALUES (?,?,?,?,?,?,?,?,NULL) ON CONFLICT(name) DO UPDATE SET pid=excluded.pid, host=excluded.host,"
         " mode=excluded.mode, canaries=excluded.canaries, started_at=excluded.started_at,"
         " updated_at=excluded.updated_at, updated_epoch=excluded.updated_epoch, stopped_at=NULL",
-        (HEARTBEAT_NAME, os.getpid(), socket.gethostname(), mode, canaries, started_at, utcnow(), now),
+        (name, os.getpid(), socket.gethostname(), mode, canaries, started_at, utcnow(), now),
     )
 
 
-def mark_stopped(db: Database) -> None:
-    db.execute("UPDATE heartbeats SET stopped_at=? WHERE name=? AND pid=?", (utcnow(), HEARTBEAT_NAME, os.getpid()))
+def mark_stopped(db: Database, name: str = HEARTBEAT_NAME) -> None:
+    db.execute("UPDATE heartbeats SET stopped_at=? WHERE name=? AND pid=?", (utcnow(), name, os.getpid()))
 
 
 def _ago(seconds: float) -> str:
@@ -75,6 +79,29 @@ def watcher_health(cfg: Config, db: Database, now: float | None = None) -> Watch
         return WatcherHealth(DOWN, f"last heartbeat {_ago(age)} (pid {row['pid']} on {row['host']});"
                                    " the watcher is not running or is stuck", **common)
     return WatcherHealth(UP, f"last heartbeat {_ago(age)}, pid {row['pid']}, {row['canaries']} canaries,"
+                             f" mode {row['mode']}", **common)
+
+
+def file_watcher_health(cfg: Config, db: Database, now: float | None = None) -> WatcherHealth:
+    """Real-time scanning watcher. OFF if it never ran, or was stopped cleanly while no
+    [realtime] paths are configured (someone tried it by hand); DOWN if it is configured
+    to run and is stopped, or if its heartbeat is stale (killed, hung, crashed)."""
+    row = db.query_one("SELECT * FROM heartbeats WHERE name=?", (FILE_WATCHER,))
+    configured = bool(cfg.realtime.paths)
+    if row is None:
+        msg = ("real-time scanning is configured but the file watcher has never run" if configured
+               else "real-time scanning not running (sentinel watch-files)")
+        return WatcherHealth(DOWN if configured else NOT_DEPLOYED, msg, kind="files")
+    now = time.time() if now is None else now
+    age = max(0.0, now - (row["updated_epoch"] or 0))
+    common = dict(last_beat=row["updated_at"], age_seconds=age, pid=row["pid"], mode=row["mode"], kind="files")
+    if row["stopped_at"]:
+        return WatcherHealth(DOWN if configured else NOT_DEPLOYED,
+                             f"file watcher stopped at {row['stopped_at']}", **common)
+    if age > cfg.realtime.heartbeat_stale_after:
+        return WatcherHealth(DOWN, f"last file-watcher heartbeat {_ago(age)} (pid {row['pid']} on {row['host']});"
+                                   " it is not running or is stuck", **common)
+    return WatcherHealth(UP, f"last heartbeat {_ago(age)}, pid {row['pid']}, watching {row['canaries']} path(s),"
                              f" mode {row['mode']}", **common)
 
 

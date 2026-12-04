@@ -9,6 +9,7 @@
   <div class="card"><div class="n">{{ stats.canaries }}</div><div class="l">Active canaries</div></div>
   <div class="card"><div class="n" {% if stats.alerts %}style="color:#ff8a8d"{% endif %}>{{ stats.alerts }}</div><div class="l">Canary alerts</div></div>
   <div class="card"><div class="n" style="font-size:18px;padding:7px 0;{% if health.down %}color:#ff8a8d{% elif health.state == 'up' %}color:#7fe0bb{% endif %}">{{ health.label }}</div><div class="l">Canary watcher</div></div>
+  <div class="card"><div class="n" style="font-size:18px;padding:7px 0;{% if files_health.down %}color:#ff8a8d{% elif files_health.state == 'up' %}color:#7fe0bb{% endif %}">{{ files_health.label }}</div><div class="l">Real-time scanning</div></div>
 </div>
 
 <h2>Highest risk files (recent)</h2>

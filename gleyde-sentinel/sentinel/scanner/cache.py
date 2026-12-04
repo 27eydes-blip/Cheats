@@ -43,7 +43,8 @@ class ScanCache:
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(str(self.path), timeout=30)
+        # One thread uses it at a time; the real-time watcher creates it in one thread and scans in another.
+        self._db = sqlite3.connect(str(self.path), timeout=30, check_same_thread=False)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=NORMAL")
         self._db.execute("DROP TABLE IF EXISTS scan_cache")  # schema 1

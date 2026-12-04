@@ -299,3 +299,64 @@ Caveats:
 - On Windows `PurePath` suffix handling and the magic tables are platform-independent, but none of this ran there.
 
 Tests: 63 new (`tests/test_filetype.py`, plus the pool fallback test). Suite: **374 passed, 1 skipped**.
+
+## Item 6 — Real-time scanning (`sentinel watch-files`)
+
+What changed:
+- `sentinel/realtime.py` — `FileWatcher`:
+  - **Sources**: watchdog (recursive; created / modified / closed-after-write / moved-in), plus on Linux as root a
+    fanotify `FAN_CLOSE_WRITE` mark on the watched mounts (`[realtime] fanotify = "auto"`; falls back silently to
+    watchdog only). Both only feed paths into the queue.
+  - **Debounce + settle**: one pending entry per path; a file is scanned once no event arrived for `settle_delay`
+    (2 s) AND its size/mtime did not change between two looks (a download still growing waits).
+  - **Bounded queue with backpressure**: at most `max_pending` (10,000) files wait; further events are dropped,
+    counted, and the watched root is rescanned once when the queue drains (unchanged files are cache hits).
+    Directories created or moved in are walked once (their files raise no events). Walks capped at 20,000 files.
+  - **Same engine**: `build_scanner` (rules, allowlist, cache, worker pool for ≥32-file batches) and the same
+    `record_results` as `sentinel scan` (refactored out of `run_scan`: placeholder marking, storing, quarantine).
+  - **Ignored**: data dir (DB, vault, cache, logs, rulesets), rules dirs, `[realtime] ignore_paths`, canary bait
+    files (refreshed every heartbeat), anything outside the watched roots.
+  - **Loop safety**: after a quarantine the placeholder's exact stat key (dev, inode, size, mtime, ctime) is
+    remembered; events for it are skipped until the content changes. Placeholders are also recognised by
+    `mark_placeholders` and the vault refuses them. A file whose SHA-256 matches a quarantine record the user
+    **restored** is flagged but not quarantined again (otherwise restoring would fight the watcher).
+  - **Crash safety**: the scan loop catches and counts every error and keeps going (tested with an injected
+    exception); the heartbeat thread restarts a dead watchdog observer; SIGTERM stops cleanly.
+  - One scan record per watcher session ("real-time: <roots>"), counts updated per batch. Only flagged files and
+    errors are stored by default (`record_clean = false`), so a busy directory does not flood the DB.
+- **Heartbeat / WATCHER DOWN**: separate heartbeat row `file-watcher`. `file_watcher_health`: OFF when it never ran
+  or was stopped by hand with no `[realtime] paths` configured; **FILE WATCHER DOWN** when configured but stopped, or
+  when the heartbeat is stale. Shown by `sentinel service status` / `canary status` (exit 4 if either watcher is
+  down), after `sentinel scan`, and in the dashboard header, banner and overview card.
+- **Second service**: `sentinel service install --file-watcher [--watch DIR ...]` → systemd
+  `gleyde-sentinel-files`, launchd `com.gleyde.sentinel.files`, Task Scheduler `GleydeSentinelFiles`, running
+  `python -m sentinel watch-files`. Same restart policy as the canary watcher.
+- `[realtime]` config section (paths, settle_delay, max_pending, batch_size, quarantine, record_clean, fanotify,
+  ignore_paths, heartbeat_interval, heartbeat_stale_after).
+- Scan cache: SQLite connection may now be used from the watcher's scan thread (`check_same_thread=False`; one
+  thread at a time).
+
+Manual end-to-end check (CLI, default promoted ruleset, fanotify active): dropped EICAR, a PE named `invoice.pdf` and
+a text file into the watched dir → both bad files quarantined within ~1 s of settling, the placeholders' own write
+events were suppressed (3 files scanned in total), `service status` showed FILE WATCHER UP, SIGTERM stopped it cleanly.
+
+Surprising:
+- In this container there is no OS keychain, so the first smoke test flagged but **could not quarantine** (vault key
+  missing; counted as errors, nothing lost). That is the intended Phase 1.5 behaviour, but it means a real-time
+  service installed on a headless box without `GLEYDE_QUARANTINE_KEY` will only ever flag. Now logged to stderr in
+  `--verbose` mode; worth surfacing more loudly later.
+- fanotify mount marks work as root in this container (tested); the mark covers the whole mount, so the watcher
+  sees (and discards) every write on it. Cheap per event, but noisy on a busy root filesystem.
+
+Not done / caveats:
+- macOS (FSEvents) and Windows (ReadDirectoryChangesW) paths through watchdog are untested. FSEvents coalesces
+  events and can report directories instead of files; the directory-walk path should cover it, but unverified.
+- The watcher scans **after** a file is written; it does not block execution (no fanotify permission events for
+  exec). A dropped file can run before the settle delay elapses.
+- Worker-pool start-up per large batch costs ~1 s (rules are loaded per worker); fine for bursts, wasteful for a
+  steady stream of 32+-file batches. A persistent pool is a later optimisation.
+
+Tests: 18 new (`tests/test_realtime.py`: settling, still-growing file, deleted before settle, ignore rules,
+overflow + rescan, moved-in directory, quarantine loop safety, restored files, no-quarantine + clean results not
+stored, scan loop survives errors, live watchdog run with heartbeat, fanotify source, health states, CLI status /
+missing paths, second-service plans on all three platforms). Suite: **392 passed, 1 skipped**.
