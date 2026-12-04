@@ -128,6 +128,31 @@ class IntelConfig:
 
 
 @dataclass
+class RulesConfig:
+    """Community YARA rulesets (``sentinel rules sync|fpcheck|promote``) and tier scoring."""
+
+    # Sources synced by default (names from the lockfile). Sources whose licence is
+    # unclear or restricts commercial use are only synced when listed here explicitly.
+    sources: list[str] = field(default_factory=lambda: ["signature-base", "reversinglabs"])
+    # Pins: default is the bundled sentinel/rules/sources.lock.json, overridden by
+    # <data_dir>/rulesets/sources.lock.json after `sentinel rules sync --update`.
+    lockfile: str = ""
+    git_timeout: float = 600.0
+    # ---- false-positive gate (clean corpus) ----
+    # Known-benign roots. Empty = platform defaults (system binaries and libraries,
+    # Python site-packages, node_modules if present) plus Sentinel's own source.
+    corpus_paths: list[str] = field(default_factory=list)
+    corpus_include_project: bool = True
+    corpus_max_files_per_root: int = 3000
+    corpus_max_file_size: int = 16 * 1024 * 1024
+    # A rule is disabled when it matches MORE than this many clean files.
+    fp_max_hits_system: int = 0
+    fp_max_hits_other: int = 0
+    # Promotion is refused if the corpus check saw fewer files than this.
+    fp_min_corpus_files: int = 300
+
+
+@dataclass
 class DashboardConfig:
     # Always 127.0.0.1: the dashboard is never exposed on a network interface.
     host: str = "127.0.0.1"
@@ -145,6 +170,7 @@ class Config:
     canary: CanaryConfig = field(default_factory=CanaryConfig)
     intel: IntelConfig = field(default_factory=IntelConfig)
     dashboard: DashboardConfig = field(default_factory=DashboardConfig)
+    rules: RulesConfig = field(default_factory=RulesConfig)
     # The file this config was loaded from (None when running on defaults).
     source_path: Path | None = None
 
@@ -164,6 +190,11 @@ class Config:
     @property
     def rules_dir(self) -> Path:
         return Path(self.scanner.yara_rules_dir) if self.scanner.yara_rules_dir else self.data_dir / "rules"
+
+    @property
+    def rulesets_dir(self) -> Path:
+        """Community rulesets: staging/, active/, broken/, cache/ (see sentinel.ruleset)."""
+        return self.data_dir / "rulesets"
 
     @property
     def reports_dir(self) -> Path:
@@ -198,6 +229,7 @@ _SECTIONS = {
     "canary": CanaryConfig,
     "intel": IntelConfig,
     "dashboard": DashboardConfig,
+    "rules": RulesConfig,
 }
 
 _FORBIDDEN_KEYS = {"api_key", "virustotal_api_key", "anyrun_api_key", "key", "secret"}
