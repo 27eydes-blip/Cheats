@@ -668,8 +668,9 @@ def cmd_service_install(cfg: Config, args: argparse.Namespace) -> int:
     print(f"{plan.platform} service ({plan.scope}):")
     for path, content in plan.files.items():
         print(f"  file    {path}")
-        if args.dry_run and plan.platform != "windows":
-            print("    " + content.decode().replace("\n", "\n    "))
+        if args.dry_run:
+            text = content.decode("utf-16" if plan.platform == "windows" else "utf-8")
+            print("    " + text.replace("\r\n", "\n").replace("\n", "\n    "))
     for cmd in plan.install_commands:
         print(f"  run     {' '.join(cmd)}")
     for note in plan.notes:

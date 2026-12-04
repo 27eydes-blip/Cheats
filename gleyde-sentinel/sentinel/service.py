@@ -204,6 +204,21 @@ def plan_windows(cmd: Sequence[str], workdir: str, system: bool, task_dir: Path,
     return plan
 
 
+def _abs_config(config_path: str, platform: str) -> str:
+    """Absolute config path in the target platform's form. A path that is already absolute
+    for the target is kept as given (a plan for another OS must not get this host's drive)."""
+    import ntpath
+    import posixpath
+
+    host = current_platform()
+    if platform == "windows":
+        if ntpath.isabs(config_path) and (host != "windows" or ntpath.splitdrive(config_path)[0]):
+            return ntpath.normpath(config_path)
+    elif posixpath.isabs(config_path.replace("\\", "/")) and host == "windows":
+        return posixpath.normpath(config_path.replace("\\", "/"))
+    return str(Path(config_path).resolve())
+
+
 def build_plan(config_path: str | None, data_dir: Path, *, platform: str | None = None,
                system: bool | None = None, python: str | None = None, workdir: str | None = None,
                home: Path | None = None, kind: str = "canary", watch_paths: Sequence[str] = ()) -> ServicePlan:
@@ -214,7 +229,7 @@ def build_plan(config_path: str | None, data_dir: Path, *, platform: str | None 
     home = home or Path.home()
     if kind not in NAMES:
         raise ServiceError(f"unknown service kind: {kind}")
-    cfg = str(Path(config_path).resolve()) if config_path else None
+    cfg = _abs_config(config_path, platform) if config_path else None
     if platform == "linux":
         plan = plan_systemd(watcher_command(python, cfg, kind, watch_paths), workdir, system, home, kind)
     elif platform == "macos":

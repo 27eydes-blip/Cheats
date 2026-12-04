@@ -35,8 +35,14 @@ def finding_from_dict(d: dict[str, Any]) -> Finding:
     return Finding(d["c"], d["p"], d["r"], d["k"], info=d.get("i"))
 
 
+def _s64(v: int) -> int:
+    """SQLite integers are signed 64-bit; Windows file ids and volume serials can use all 64 bits."""
+    v &= (1 << 64) - 1
+    return v - (1 << 64) if v >= (1 << 63) else v
+
+
 def stat_key(st: os.stat_result) -> tuple[int, int, int, int, int]:
-    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+    return tuple(_s64(int(v)) for v in (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns))  # type: ignore[return-value]
 
 
 class ScanCache:

@@ -47,7 +47,8 @@ def test_quarantine_moves_encrypts_and_leaves_placeholder(cfg: Config, db, tmp_p
     assert content[:MARKER_LEN] == make_marker(vault.placeholder_key, sha)
     assert content[MARKER_LEN:] == b"\x00" * (len(data) - MARKER_LEN)
     assert st.st_mtime == pytest.approx(1_700_000_100)
-    assert not st.st_mode & 0o111
+    if os.name == "posix":  # Windows has no exec bits (st_mode reports 0o777 for most files)
+        assert not st.st_mode & 0o111
 
     # DB record
     row = db.query_one("SELECT * FROM quarantine WHERE id=?", (item.id,))
