@@ -53,7 +53,7 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
             "scans": db.query_one("SELECT COUNT(*) n FROM scans")["n"],
             "files": db.query_one("SELECT COALESCE(SUM(files_scanned),0) n FROM scans")["n"],
             "quarantined": db.query_one("SELECT COUNT(*) n FROM quarantine WHERE status='quarantined'")["n"],
-            "alerts": db.query_one("SELECT COUNT(*) n FROM canary_events")["n"],
+            "alerts": db.query_one("SELECT COUNT(*) n FROM canary_events WHERE suppressed=0")["n"],
             "canaries": db.query_one("SELECT COUNT(*) n FROM canaries WHERE active=1")["n"],
         }
         # Latest result per path, highest score first.
@@ -64,7 +64,7 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
             r["reasons"] = json.loads(r["reasons"])
         return page(request, "index.html", stats=stats, top=top,
                     scans=db.query("SELECT * FROM scans ORDER BY id DESC LIMIT 5"),
-                    alerts=db.query("SELECT * FROM canary_events ORDER BY id DESC LIMIT 5"))
+                    alerts=db.query("SELECT * FROM canary_events WHERE suppressed=0 ORDER BY id DESC LIMIT 5"))
 
     @app.get("/scans", response_class=HTMLResponse)
     def scans(request: Request) -> HTMLResponse:
@@ -88,9 +88,12 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
         return page(request, "quarantine.html", items=rows)
 
     @app.get("/canary", response_class=HTMLResponse)
-    def canary(request: Request) -> HTMLResponse:
-        return page(request, "canary.html",
-                    events=db.query("SELECT * FROM canary_events ORDER BY id DESC LIMIT 500"),
+    def canary(request: Request, suppressed: bool = False) -> HTMLResponse:
+        where = "" if suppressed else "WHERE suppressed=0"
+        return page(request, "canary.html", show_suppressed=suppressed,
+                    events=db.query(f"SELECT * FROM canary_events {where} ORDER BY id DESC LIMIT 500"),
+                    suppressed_count=db.query_one(
+                        "SELECT COUNT(*) n FROM canary_events WHERE suppressed=1")["n"],
                     canaries=db.query("SELECT * FROM canaries ORDER BY id"))
 
     @app.get("/intel", response_class=HTMLResponse)

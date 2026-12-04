@@ -1,20 +1,23 @@
 """Silent canary watcher.
 
-Watches bait files with watchdog and records every access to SQLite and a
-local JSONL log. It never prints, pops up, notifies or touches the bait files,
-so nothing on the monitored machine reveals that the trap fired.
+Records every access to a bait file in SQLite and a local JSONL log. It never
+prints, pops up, notifies, or opens the bait files, so nothing on the monitored
+machine reveals that the trap fired.
 
-Detection:
-* Linux (inotify): open, read-and-close, modify, delete, move and metadata events.
-* Other platforms: modify/delete/move from watchdog plus an access-time poller.
-* Copies: a new file appearing in a watched directory that contains a bait
-  token is logged as ``copy_detected``. Copies made to other directories show
-  up as ``opened`` + ``read_closed`` on the bait itself.
+Event sources, best first:
+* fanotify (Linux, root): opens/reads/writes with the accessor's pid; in
+  ``permission`` mode the opener is paused while it is identified (see
+  ``fanotify.py``), so even ``cat``/``cp`` are attributed.
+* inotify via watchdog (Linux): open, read, modify, delete, move, metadata.
+  Also used next to fanotify for delete/move/metadata and copy detection.
+* access-time polling (macOS/Windows): watchdog has no open/read events there.
+* Copies: a new file in a watched directory containing a bait token is logged
+  as ``copy_detected``.
 
-Attribution (pid, process, user) is best effort: the process list is checked
-for anyone holding the bait open at the moment of the event. A process that
-has already closed the file, or one owned by another user while Sentinel runs
-unprivileged, is recorded as unknown.
+Without a pid from fanotify, attribution falls back to: a process holding the
+file open right now, then the rolling process snapshot (a process whose command
+line names the canary). Events from processes on the ignore list are stored
+with ``suppressed=1``: kept for audit, not counted as alerts.
 """
 
 from __future__ import annotations
@@ -24,7 +27,6 @@ import os
 import sys
 import threading
 import time
-from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +35,9 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
 from sentinel.canary import health
+from sentinel.canary.attribution import (
+    IgnoreList, ProcInfo, ProcessSnapshot, capture_pid, find_open,
+)
 from sentinel.config import Config
 from sentinel.db import Database, utcnow
 
@@ -45,54 +50,45 @@ EVENT_LABELS = {
     "moved": "moved",
     "attrib": "metadata_changed",
 }
+# Covered by fanotify (with a pid) when it is active; inotify copies are dropped.
+FANOTIFY_COVERED = {"opened", "closed_no_write", "closed", "modified"}
 TOKEN_SCAN_BYTES = 4 * 1024 * 1024
 
 
-@dataclass
-class Attribution:
-    pid: int | None = None
-    process: str | None = None
-    cmdline: str | None = None
-    username: str | None = None
-
-
-def attribute(path: str, exclude_pids: set[int] | None = None) -> Attribution:
-    """Find a process that currently has ``path`` open (best effort, read-only /proc scan)."""
-    exclude = exclude_pids or set()
-    for proc in psutil.process_iter(["pid", "name", "username", "cmdline"]):
-        if proc.info["pid"] in exclude:
-            continue
-        try:
-            if any(f.path == path for f in proc.open_files()):
-                return Attribution(
-                    pid=proc.info["pid"],
-                    process=proc.info["name"],
-                    cmdline=" ".join(proc.info["cmdline"] or [])[:500] or None,
-                    username=proc.info["username"],
-                )
-        except (psutil.AccessDenied, psutil.NoSuchProcess, psutil.ZombieProcess, OSError):
-            continue
-    return Attribution()
+def attribute(path: str, exclude_pids: set[int] | None = None) -> ProcInfo:
+    """Who has ``path`` open right now (best effort)."""
+    return find_open(path, exclude_pids or set()) or ProcInfo()
 
 
 class CanaryWatcher:
-    def __init__(self, cfg: Config, db: Database, attribute_processes: bool = True) -> None:
+    def __init__(self, cfg: Config, db: Database, attribute_processes: bool = True,
+                 fanotify_mode: str | None = None) -> None:
         self.cfg = cfg
         self.db = db
         self.attribute_processes = attribute_processes
+        self.fanotify_mode = (fanotify_mode or cfg.canary.fanotify).lower()
+        self.ignore = IgnoreList(cfg.canary.ignore_processes)
         self._own_pid = os.getpid()
         self._by_path: dict[str, dict[str, Any]] = {}
         self._tokens: dict[bytes, dict[str, Any]] = {}
-        self._last: dict[tuple[str, str], float] = {}
+        self._last: dict[tuple[str, str, int | None], float] = {}
         self._atimes: dict[str, float] = {}
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._observer: Any = None
         self._poller: threading.Thread | None = None
         self._heart: threading.Thread | None = None
+        self._fan: Any = None
+        self.fanotify_error: str | None = None
+        self._snapshot: ProcessSnapshot | None = None
         self._started_at = utcnow()
-        self.mode = "inotify" if sys.platform.startswith("linux") else "poll"
         self.reload()
+
+    @property
+    def mode(self) -> str:
+        if self._fan is not None:
+            return self._fan.mode
+        return "inotify" if sys.platform.startswith("linux") else "poll"
 
     # ---- lifecycle -----------------------------------------------------
     def reload(self) -> None:
@@ -123,7 +119,28 @@ class CanaryWatcher:
             self._observer.join(timeout=5)
             self._observer = None
 
+    def _start_fanotify(self) -> None:
+        if self.fanotify_mode not in ("permission", "notify") or not sys.platform.startswith("linux"):
+            return
+        from sentinel.canary.fanotify import FanotifySource, FanotifyUnavailable
+        try:
+            self._fan = FanotifySource(self._on_fanotify, self._capture,
+                                       permission=self.fanotify_mode == "permission")
+        except FanotifyUnavailable as exc:
+            self.fanotify_error = str(exc)
+            self._fan = None
+            return
+        self._fan.update(set(self._by_path))
+        self._fan.start()
+
     def start(self) -> None:
+        if self._heart is not None:
+            return  # already running
+        self._start_fanotify()
+        if (self.attribute_processes and self.cfg.canary.snapshot_interval > 0
+                and self.mode != "fanotify-permission"):
+            self._snapshot = ProcessSnapshot(self.cfg.canary.snapshot_interval)
+            self._snapshot.start()
         self._start_observer()
         if not sys.platform.startswith("linux"):
             self._poller = threading.Thread(target=self._poll_atime, name="canary-atime", daemon=True)
@@ -135,6 +152,10 @@ class CanaryWatcher:
     def stop(self) -> None:
         self._stop.set()
         self._stop_observer()
+        if self._fan is not None:
+            self._fan.stop()
+        if self._snapshot is not None:
+            self._snapshot.stop()
         for t in (self._poller, self._heart):
             if t is not None:
                 t.join(timeout=5)
@@ -152,15 +173,18 @@ class CanaryWatcher:
                 pass
 
     def refresh_canaries(self) -> bool:
-        """Pick up canaries deployed or retired since start. Returns True if the set changed."""
+        """Pick up canaries deployed or retired since start, and re-mark recreated
+        files for fanotify. Returns True if the set of canaries changed."""
         current = {c["path"] for c in self.db.active_canaries()}
-        if current == set(self._by_path):
-            return False
-        self.reload()
-        if self._observer is not None:
-            self._stop_observer()
-            self._start_observer()
-        return True
+        changed = current != set(self._by_path)
+        if changed:
+            self.reload()
+            if self._observer is not None:
+                self._stop_observer()
+                self._start_observer()
+        if self._fan is not None:
+            self._fan.update(set(self._by_path))
+        return changed
 
     def run_forever(self) -> None:
         self.start()
@@ -172,7 +196,29 @@ class CanaryWatcher:
         finally:
             self.stop()
 
-    # ---- event handling ------------------------------------------------
+    # ---- fanotify ------------------------------------------------------
+    def _capture(self, pid: int) -> ProcInfo | None:
+        try:
+            return capture_pid(pid, self.mode)
+        except (psutil.Error, OSError):
+            return None
+
+    def _on_fanotify(self, path: str, label: str, pid: int, info: object) -> None:
+        canary = self._by_path.get(path)
+        if canary is None:
+            return
+        who = info if isinstance(info, ProcInfo) else None
+        if who is None:
+            who = self._capture(pid)
+            if who is not None:
+                who.method = "fanotify"
+        if who is None and self._snapshot is not None:
+            who = self._snapshot.get(pid)
+        if who is None:
+            who = ProcInfo(pid=pid, method="fanotify (process exited)")
+        self.record(canary, path, label, who=who)
+
+    # ---- watchdog ------------------------------------------------------
     def handle(self, event: FileSystemEvent) -> None:
         if event.is_directory:
             return
@@ -180,6 +226,8 @@ class CanaryWatcher:
         dest = os.fsdecode(getattr(event, "dest_path", "") or "")
         canary = self._by_path.get(src) or (self._by_path.get(dest) if dest else None)
         if canary is not None:
+            if self._fan is not None and event.event_type in FANOTIFY_COVERED:
+                return  # fanotify reports these with the accessor's pid
             label = EVENT_LABELS.get(event.event_type)
             if label:
                 details = {"dest_path": dest} if dest else None
@@ -193,6 +241,8 @@ class CanaryWatcher:
                 self.record(hit, candidate, "copy_detected", {"copy_path": candidate})
 
     def _token_in_file(self, path: str) -> dict[str, Any] | None:
+        if path in self._by_path:
+            return None  # never open a canary
         try:
             if not os.path.isfile(path) or os.path.islink(path):
                 return None
@@ -205,33 +255,50 @@ class CanaryWatcher:
                 return canary
         return None
 
+    # ---- recording -----------------------------------------------------
+    def _attribute_without_pid(self, canary: dict[str, Any], path: str) -> ProcInfo:
+        if not self.attribute_processes:
+            return ProcInfo()
+        who = find_open(path, {self._own_pid})
+        if who is None and self._snapshot is not None:
+            try:
+                self._snapshot.refresh()
+            except Exception:
+                pass
+            needles = [canary["path"], Path(canary["path"]).name]
+            who = self._snapshot.by_cmdline(needles, {self._own_pid})
+        return who or ProcInfo()
+
     def record(self, canary: dict[str, Any], path: str, event_type: str,
-               details: dict[str, Any] | None = None) -> bool:
+               details: dict[str, Any] | None = None, who: ProcInfo | None = None) -> bool:
         """Log one event silently. Returns False if debounced."""
         now = time.monotonic()
-        key = (path, event_type)
+        key = (path, event_type, who.pid if who else None)
         with self._lock:
             if now - self._last.get(key, -1e9) < self.cfg.canary.debounce_seconds:
                 return False
             self._last[key] = now
-        who = attribute(path, {self._own_pid}) if self.attribute_processes else Attribution()
+        if who is None:
+            who = self._attribute_without_pid(canary, path)
+        details = dict(details or {})
         if self.attribute_processes and who.pid is None:
-            # The accessor already closed the file; record who was logged in as context.
+            # Nobody identified; record who was logged in as context.
             try:
-                sessions = sorted({u.name for u in psutil.users()})
+                details["logged_in_users"] = sorted({u.name for u in psutil.users()})
             except Exception:
-                sessions = []
-            details = {**(details or {}), "attribution": "process exited before lookup",
-                       "logged_in_users": sessions}
+                details["logged_in_users"] = []
+        suppressed, note = self.ignore.check(who)
+        if note:
+            details["ignore_list"] = note
         when = utcnow()
         self.db.execute(
             "INSERT INTO canary_events(canary_id, token, path, event_type, occurred_at, pid, process,"
-            " cmdline, username, details) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (canary["id"], canary["token"], path, event_type, when, who.pid, who.process,
-             who.cmdline, who.username, json.dumps(details) if details else None),
+            " cmdline, username, details, exe, attribution, suppressed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (canary["id"], canary["token"], path, event_type, when, who.pid, who.name, who.cmdline,
+             who.username, json.dumps(details) if details else None, who.exe, who.method, int(suppressed)),
         )
         self._append_log({"time": when, "event": event_type, "path": path, "token": canary["token"],
-                          **asdict(who), "details": details})
+                          **who.as_dict(), "suppressed": suppressed, "details": details or None})
         return True
 
     def _append_log(self, entry: dict[str, Any]) -> None:

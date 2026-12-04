@@ -189,8 +189,12 @@ def cmd_canary_watch(cfg: Config, args: argparse.Namespace) -> int:
     if watcher.canary_count == 0:
         print("error: no canaries deployed (run: sentinel canary deploy <dir>)", file=sys.stderr)
         return EXIT_ERROR
+    watcher.start()
     if args.verbose:  # silent by default: nothing visible on the monitored machine
-        print(f"watching {watcher.canary_count} canaries; events -> {cfg.db_path}", file=sys.stderr)
+        print(f"watching {watcher.canary_count} canaries (mode {watcher.mode}); events -> {cfg.db_path}",
+              file=sys.stderr)
+        if watcher.fanotify_error:
+            print(f"fanotify unavailable: {watcher.fanotify_error}", file=sys.stderr)
     watcher.run_forever()
     return EXIT_OK
 

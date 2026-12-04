@@ -93,14 +93,23 @@ def build_quarantine_report(db: Database) -> Report:
 def build_canary_report(db: Database) -> Report:
     canaries = db.query("SELECT * FROM canaries ORDER BY id")
     events = db.query("SELECT * FROM canary_events ORDER BY occurred_at DESC, id DESC")
+    alerts = [e for e in events if not e["suppressed"]]
+    ignored = [e for e in events if e["suppressed"]]
+    cols = ["Time", "Event", "Path", "PID", "Process", "Executable", "User", "Attribution"]
+
+    def row(e: dict[str, Any]) -> list[Any]:
+        return [e["occurred_at"], e["event_type"], e["path"], e["pid"] or "?", e["process"] or "unknown",
+                e["exe"] or "-", e["username"] or "unknown", e["attribution"] or "-"]
+
     return Report(
         "Canary Alert Report", "Bait file access log",
-        summary=[("Active canaries", sum(c["active"] for c in canaries)), ("Alerts", len(events))],
+        summary=[("Active canaries", sum(c["active"] for c in canaries)), ("Alerts", len(alerts)),
+                 ("Ignored (indexers/backups)", len(ignored))],
         sections=[
-            Section("Alerts", ["Time", "Event", "Path", "PID", "Process", "User", "Token"],
-                    [[e["occurred_at"], e["event_type"], e["path"], e["pid"] or "?", e["process"] or "unknown",
-                      e["username"] or "unknown", e["token"]] for e in events],
-                    note="" if events else "No canary has been touched."),
+            Section("Alerts", cols, [row(e) for e in alerts],
+                    note="" if alerts else "No canary has been touched."),
+            Section("Ignored accesses (ignore list)", cols, [row(e) for e in ignored],
+                    note="" if ignored else "None."),
             Section("Deployed canaries", ["ID", "Path", "Kind", "Deployed", "Token"],
                     [[c["id"], c["path"], c["kind"], c["created_at"], c["token"]] for c in canaries]),
         ],

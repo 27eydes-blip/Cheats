@@ -89,6 +89,23 @@ class CanaryConfig:
     poll_interval: float = 5.0
     # Identical events on the same file within this window are logged once.
     debounce_seconds: float = 1.0
+    # Linux + root: "permission" (opener paused while identified, then always
+    # allowed), "notify" (never pauses, may miss short-lived processes) or "off".
+    fanotify: str = "permission"
+    # Seconds between process-list snapshots used to resolve exited processes (0 = off).
+    snapshot_interval: float = 1.0
+    # Benign accessors whose events are stored as suppressed, not alerts. Bare names
+    # only count when the executable is a trusted system binary; entries with a
+    # path separator match the executable path exactly.
+    ignore_processes: list[str] = field(default_factory=lambda: [
+        # search indexers
+        "tracker-miner-fs-3", "tracker-miner-fs", "tracker-extract-3", "tracker-extract",
+        "baloo_file", "baloo_file_extractor", "updatedb", "updatedb.mlocate", "plocate",
+        "mds", "mds_stores", "mdworker", "mdworker_shared",
+        "SearchIndexer.exe", "SearchProtocolHost.exe", "SearchFilterHost.exe",
+        # backup tools
+        "backupd", "deja-dup", "duplicity", "timeshift",
+    ])
     # The watcher records a heartbeat this often (seconds) ...
     heartbeat_interval: float = 30.0
     # ... and is reported as WATCHER DOWN when the last one is older than this.

@@ -70,7 +70,10 @@ CREATE TABLE IF NOT EXISTS canary_events (
     process     TEXT,
     cmdline     TEXT,
     username    TEXT,
-    details     TEXT
+    details     TEXT,
+    exe         TEXT,
+    attribution TEXT,
+    suppressed  INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_events_time ON canary_events(occurred_at);
 CREATE TABLE IF NOT EXISTS heartbeats (
@@ -102,6 +105,9 @@ CREATE TABLE IF NOT EXISTS intel_reports (
 MIGRATIONS: list[tuple[str, str, str]] = [
     ("scans", "files_skipped", "INTEGER NOT NULL DEFAULT 0"),
     ("scan_results", "note", "TEXT"),
+    ("canary_events", "exe", "TEXT"),
+    ("canary_events", "attribution", "TEXT"),
+    ("canary_events", "suppressed", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 
