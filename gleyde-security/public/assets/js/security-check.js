@@ -134,7 +134,7 @@
     return el("div", { class: "report-cta no-print" },
       el("div", {},
         el("h3", {}, "These risks stay open until someone closes them."),
-        el("p", {}, "Our team finds and fixes every issue, then re-tests to prove it's closed. A full audit also checks what this outside scan can't see: your site, plugins and logins, with your written permission.")),
+        el("p", {}, "Full Audit & Fix: $1,000 flat. Our team finds and fixes every issue, then re-tests to prove it's closed. The audit also checks what this outside scan can't see: your site, plugins and logins, with your written permission.")),
       el("a", { class: "btn btn-gold", href: `/contact?website=${encodeURIComponent(report.domain || "")}&score=${Number(report.score) || 0}` },
         "Book a full audit ", el("span", { class: "arrow", "aria-hidden": "true" }, "→")));
   }
