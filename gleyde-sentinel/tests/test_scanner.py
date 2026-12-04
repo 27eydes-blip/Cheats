@@ -13,7 +13,7 @@ from sentinel.testdata import EXPECTED_QUARANTINE
 
 
 def by_name(results, root: Path) -> dict:
-    return {str(Path(r.path).relative_to(root.resolve())): r for r in results}
+    return {Path(r.path).relative_to(root.resolve()).as_posix(): r for r in results}
 
 
 def test_eicar_constant_is_canonical():
@@ -111,7 +111,11 @@ def test_files_opened_read_only_nofollow_nonblocking(cfg: Config, samples, monke
     assert calls
     for _, flags in calls:
         assert flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC) == 0
-        assert flags & os.O_NOFOLLOW and flags & os.O_NONBLOCK
+        # O_NOFOLLOW / O_NONBLOCK do not exist on Windows (no symlink-swap or FIFO risk there:
+        # the scanner lstat()s first and skips anything that is not a regular file).
+        for name in ("O_NOFOLLOW", "O_NONBLOCK"):
+            if hasattr(os, name):
+                assert flags & getattr(os, name), name
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="POSIX only")
@@ -127,6 +131,7 @@ def test_symlinks_and_fifos_are_skipped(cfg: Config, tmp_path: Path):
     assert [Path(r.path).name for r in results] == ["ok.txt"]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="chmod 0 does not make a file unreadable on Windows (ACLs do)")
 def test_unreadable_file_reports_error(cfg: Config, tmp_path: Path):
     if os.geteuid() == 0:
         pytest.skip("root can read anything")

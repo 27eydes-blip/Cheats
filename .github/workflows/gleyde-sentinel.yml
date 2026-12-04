@@ -67,7 +67,7 @@ jobs:
         run: python -c "from sentinel.security_report import pdf_engine; print('PDF engine:', pdf_engine())"
 
       - name: Tests
-        run: python -m pytest -q -rs -p no:cacheprovider --junitxml=junit.xml
+        run: python -m pytest -q -rfEs -p no:cacheprovider --junitxml=junit.xml
 
       - name: Test results
         if: always()

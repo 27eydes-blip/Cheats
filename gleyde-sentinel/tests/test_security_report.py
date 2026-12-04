@@ -200,7 +200,7 @@ def test_sample_is_watermarked_and_separate(cfg: Config, db: Database):
 # ---- CLI ------------------------------------------------------------------------------------
 def test_cli_generate(cfg: Config, tmp_path: Path, capsys):
     c = tmp_path / "s.toml"
-    c.write_text(f'data_dir = "{cfg.data_dir}"\n')
+    c.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n')
     out = tmp_path / "out"
     assert cli.main(["--config", str(c), "report", "generate", "--month", MONTH, "--client", "Bob's Bakery",
                      "--out", str(out)]) == 0
@@ -262,7 +262,7 @@ def test_schedule_without_email_just_writes(cfg: Config, db: Database, busy: str
 
 def test_cli_schedule(cfg: Config, db: Database, tmp_path: Path, capsys):
     c = tmp_path / "s.toml"
-    c.write_text(f'data_dir = "{cfg.data_dir}"\n[reports]\nemail_monthly = true\nemail_to = ["a@example.invalid"]\n')
+    c.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n[reports]\nemail_monthly = true\nemail_to = ["a@example.invalid"]\n')
     assert cli.main(["--config", str(c), "report", "schedule"]) == 0
     out = capsys.readouterr().out
     assert "email the PDF:  on, 1 recipient(s)" in out and "last run:       never" in out

@@ -313,7 +313,7 @@ def test_daemon_heartbeat_thread_and_stop(cfg: Config, db: Database, tmp_path: P
 
 def write_cfg(cfg: Config, tmp_path: Path) -> str:
     p = tmp_path / "s.toml"
-    p.write_text(f'data_dir = "{cfg.data_dir}"\n[scanner]\nyara_enabled = false\nworkers = 0\nodd_locations = []\n')
+    p.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n[scanner]\nyara_enabled = false\nworkers = 0\nodd_locations = []\n')
     return str(p)
 
 

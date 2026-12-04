@@ -51,7 +51,7 @@ def test_noisy_rule_disabled_with_evidence(staged: Config, clean_roots):
     disabled = json.loads((G.staging_dir(staged) / "disabled.json").read_text())
     assert list(disabled) == ["local/yara/sub/other.yara:Test_Other"]
     d = disabled["local/yara/sub/other.yara:Test_Other"]
-    assert d["hits"] == 1 and d["hits_by_kind"] == {"system": 1} and d["evidence"][0].endswith("corpus-sys/tool")
+    assert d["hits"] == 1 and d["hits_by_kind"] == {"system": 1} and d["evidence"][0].replace("\\", "/").endswith("corpus-sys/tool")
     assert rep.per_source["local"]["rules_disabled"] == 1
     assert rep.noisiest[0]["id"] == "local/yara/sub/other.yara:Test_Other"
     md = (G.staging_dir(staged) / "fpcheck.md").read_text()

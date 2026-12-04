@@ -37,7 +37,8 @@ def test_quarantine_moves_encrypts_and_leaves_placeholder(cfg: Config, db, tmp_p
     assert item.vault_name == vp.name and vp.exists()
     blob = vp.read_bytes()
     assert data not in blob and b"secret" not in blob
-    assert stat.S_IMODE(vp.stat().st_mode) == 0o600
+    if os.name == "posix":  # Windows has ACLs, not mode bits (os.chmod only sets read-only)
+        assert stat.S_IMODE(vp.stat().st_mode) == 0o600
 
     # Placeholder: same name, size and mtime; marker + zeros only; not executable.
     st = f.stat()
@@ -62,7 +63,8 @@ def test_restore_round_trip(cfg: Config, db, tmp_path: Path):
     dest = vault.restore(item.id)
     assert dest == f.resolve()
     assert f.read_bytes() == data
-    assert stat.S_IMODE(f.stat().st_mode) == 0o750
+    if os.name == "posix":
+        assert stat.S_IMODE(f.stat().st_mode) == 0o750
     assert f.stat().st_mtime == pytest.approx(1_700_000_100)
     assert not (cfg.quarantine_dir / item.vault_name).exists()
     assert vault.get(item.id).status == "restored"

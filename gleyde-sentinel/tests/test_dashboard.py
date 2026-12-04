@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -39,8 +40,15 @@ def client(cfg: Config, db, samples, tmp_path: Path, monkeypatch):
     monkeypatch.delenv("GLEYDE_ANYRUN_API_KEY", raising=False)
     root = samples["eicar.com"].parent
     # Hostile filename: must be escaped in HTML and PDF output.
-    (root / "<img src=x onerror=alert(1)>.pdf.exe").write_text("harmless")
-    run_scan(cfg, db, root)
+    hostile = "<img src=x onerror=alert(1)>.pdf.exe"
+    if os.name == "nt":  # '<' and '>' are illegal in Windows file names: same name, as a POSIX share would give it
+        (root / "hostile.pdf.exe").write_text("harmless")
+        run_scan(cfg, db, root)
+        for table, col in (("scan_results", "path"), ("quarantine", "original_path")):
+            db.execute(f"UPDATE {table} SET {col}=replace({col}, 'hostile.pdf.exe', ?)", (hostile,))
+    else:
+        (root / hostile).write_text("harmless")
+        run_scan(cfg, db, root)
     deploy(cfg, db, tmp_path / "share")
     canary = db.active_canaries()[0]
     CanaryWatcher(cfg, db, attribute_processes=False).record(canary, canary["path"], "opened")

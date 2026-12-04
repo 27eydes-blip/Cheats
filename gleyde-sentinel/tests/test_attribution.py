@@ -126,6 +126,7 @@ def test_recreated_canary_is_remarked(cfg: Config, db, wallet: str):
     assert rows
 
 
+@pytest.mark.skipif(not LINUX, reason="fanotify exists only on Linux; elsewhere the watcher never tries it")
 def test_falls_back_when_fanotify_unavailable(cfg: Config, db, wallet: str, monkeypatch):
     from sentinel.canary import fanotify
 

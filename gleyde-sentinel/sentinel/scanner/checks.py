@@ -299,7 +299,10 @@ class Allowlist:
                 if v.endswith(("/", "\\")):
                     al.prefixes.append(os.path.normcase(os.path.abspath(v)))
                 else:
-                    al.globs.append(os.path.normcase(os.path.abspath(v)) if not any(c in v for c in "*?[") else os.path.normcase(v))
+                    # Anchored entries (/srv/*.bin, C:\\tools\\*.exe) get the drive on Windows, like the
+                    # paths they are matched against; a bare pattern (*.tmp) matches anywhere.
+                    anchored = os.path.isabs(v) or v.startswith(("/", "\\"))
+                    al.globs.append(os.path.normcase(os.path.abspath(v) if anchored else v))
             elif _HEX64.match(entry.lower()):
                 al.hashes.add(entry.lower())
         return al

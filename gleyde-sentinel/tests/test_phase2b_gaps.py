@@ -99,7 +99,7 @@ def test_scan_records_and_status_shows_blocked(cfg: Config, db: Database, tmp_pa
     assert s.quarantine_blocked and not s.quarantined
     assert keystore.blocked_state(db)["by"] == "scan"
     cfg_path = tmp_path / "s.toml"
-    cfg_path.write_text(f'data_dir = "{cfg.data_dir}"\n')
+    cfg_path.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n')
     cli.main(["--config", str(cfg_path), "status"])
     out = capsys.readouterr().out
     assert "QUARANTINE BLOCKED" in out and "1 file(s) flagged but not quarantined" in out
@@ -107,7 +107,7 @@ def test_scan_records_and_status_shows_blocked(cfg: Config, db: Database, tmp_pa
 
 def test_status_live_check_without_recorded_state(cfg: Config, tmp_path: Path, no_keyring, capsys):
     cfg_path = tmp_path / "s.toml"
-    cfg_path.write_text(f'data_dir = "{cfg.data_dir}"\n')
+    cfg_path.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n')
     cli.main(["--config", str(cfg_path), "status"])
     assert "QUARANTINE KEY MISSING" in capsys.readouterr().out
 
@@ -203,7 +203,7 @@ def test_starter_gate_small_corpus_keeps_previous_list(cfg: Config, tmp_path: Pa
 
 def test_starter_gate_cli(cfg: Config, tmp_path: Path, capsys):
     cfg_path = tmp_path / "s.toml"
-    cfg_path.write_text(f'data_dir = "{cfg.data_dir}"\n[rules]\nfp_min_corpus_files = 10\n'
+    cfg_path.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n[rules]\nfp_min_corpus_files = 10\n'
                         'corpus_include_project = false\n')
     root = make_corpus(tmp_path)
     code = cli.main(["--config", str(cfg_path), "rules", "fpcheck", "--starter", "--path", str(root)])

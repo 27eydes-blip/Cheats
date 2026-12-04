@@ -21,7 +21,7 @@ SECRET = "sk_live_" + "Z" * 30
 
 def write(tmp_path: Path, body: str) -> Path:
     p = tmp_path / "s.toml"
-    p.write_text(f'data_dir = "{tmp_path / "state"}"\n' + body)
+    p.write_text(f'data_dir = "{Path(tmp_path / "state").as_posix()}"\n' + body)
     return p
 
 
@@ -133,11 +133,11 @@ def test_status_json_with_activity(cfg: Config, db: Database, tmp_path: Path, mo
 
 def test_status_cli(cfg: Config, tmp_path: Path, capsys):
     c = tmp_path / "c.toml"
-    c.write_text(f'data_dir = "{cfg.data_dir}"\n[client]\nname = "Acme"\nplan = "Essentials"\n')
+    c.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n[client]\nname = "Acme"\nplan = "Essentials"\n')
     assert cli.main(["--config", str(c), "status", "--json"]) == 0
     st = json.loads(capsys.readouterr().out)
     assert st["client"] == {"name": "Acme", "plan": "Essentials", "machines": []}
     assert cli.main(["--config", str(c), "status"]) == 0
     assert "Client: Acme (Essentials plan)" in capsys.readouterr().out
-    c.write_text(f'data_dir = "{cfg.data_dir}"\n[realtime]\npaths = ["{tmp_path}"]\n')
+    c.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n[realtime]\npaths = ["{Path(tmp_path).as_posix()}"]\n')
     assert cli.main(["--config", str(c), "status", "--json"]) == 4  # file watcher configured, never ran

@@ -145,7 +145,7 @@ def test_suppressed_summary_message(cfg: Config, db: Database):
 def test_rate_limit_config_validation(tmp_path):
     from sentinel.config import load_config
     p = tmp_path / "c.toml"
-    p.write_text(f'data_dir = "{tmp_path}"\n[alerts.critical_rate_limit_per_hour]\nsms = 0\n')
+    p.write_text(f'data_dir = "{Path(tmp_path).as_posix()}"\n[alerts.critical_rate_limit_per_hour]\nsms = 0\n')
     with pytest.raises(ValueError):
         load_config(p)
 
@@ -323,7 +323,7 @@ def test_rules_sync_failure_is_recorded(cfg: Config, tmp_path: Path, monkeypatch
 
     monkeypatch.setattr(SY, "sync", boom)
     c = tmp_path / "s.toml"
-    c.write_text(f'data_dir = "{cfg.data_dir}"\n')
+    c.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n')
     assert cli.main(["--config", str(c), "rules", "sync"]) == 1
     st = json.loads(Database(cfg.db_path).get_setting("ruleset_sync_status"))
     assert st["status"] == "failed" and "pa55word" not in st["message"]
@@ -584,7 +584,7 @@ def test_canary_event_alerts_immediately(cfg: Config, db: Database, tmp_path: Pa
 
 def write_cfg(cfg: Config, tmp_path: Path) -> str:
     p = tmp_path / "s.toml"
-    p.write_text(f'data_dir = "{cfg.data_dir}"\n[scanner]\nworkers = 0\nodd_locations = []\n')
+    p.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n[scanner]\nworkers = 0\nodd_locations = []\n')
     return str(p)
 
 

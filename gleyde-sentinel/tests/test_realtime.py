@@ -280,14 +280,14 @@ def test_file_watcher_health_states(cfg: Config, db: Database):
 
 def test_cli_status_reports_file_watcher_down(cfg: Config, db: Database, tmp_path: Path, capsys):
     cfgfile = tmp_path / "s.toml"
-    cfgfile.write_text(f'data_dir = "{cfg.data_dir}"\n[realtime]\npaths = ["{tmp_path}"]\n')
+    cfgfile.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n[realtime]\npaths = ["{Path(tmp_path).as_posix()}"]\n')
     assert cli.main(["--config", str(cfgfile), "service", "status"]) == cli.EXIT_WATCHER_DOWN
     assert "FILE WATCHER DOWN" in capsys.readouterr().out
 
 
 def test_cli_watch_files_needs_paths(cfg: Config, tmp_path: Path, capsys):
     cfgfile = tmp_path / "s.toml"
-    cfgfile.write_text(f'data_dir = "{cfg.data_dir}"\n')
+    cfgfile.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n')
     assert cli.main(["--config", str(cfgfile), "watch-files"]) == cli.EXIT_ERROR
     assert "nothing to watch" in capsys.readouterr().err
 

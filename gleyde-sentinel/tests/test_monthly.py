@@ -89,7 +89,7 @@ def test_cli_and_dashboard(cfg: Config, db: Database, activity: Path, tmp_path: 
     from tests.test_dashboard import login
 
     c = tmp_path / "s.toml"
-    c.write_text(f'data_dir = "{cfg.data_dir}"\n')
+    c.write_text(f'data_dir = "{Path(cfg.data_dir).as_posix()}"\n')
     out_dir = tmp_path / "out"
     assert cli.main(["--config", str(c), "report", "monthly", "--current", "--format", "html", "--out",
                      str(out_dir)]) == 0
