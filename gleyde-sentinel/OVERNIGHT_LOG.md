@@ -2,6 +2,63 @@
 
 Branch `phase-2b-alerts`, from `phase-2a-detection` at f0125f8. Not merged to main.
 
+## SUMMARY
+
+One commit per item (0, 1, 2, 3) plus one test-hardening commit. Full suite **540 passed, 1 skipped** (root-only
+skip as before), three times in a row; the Phase 2B and real-time test files (121 tests) 5x under full CPU load: all
+passed. One latent flake found by reading, fixed before the runs (a leftover background alert thread could hold
+the in-process check lock in the immediate-canary test).
+
+**Your message was cut off** mid item 2 ("...Rate limit"). Everything after that is my inference: per-channel hourly
+rate limits overflowing into the digest, and an item 3 "monthly reports" built only from the title. Check both
+against what you meant.
+
+**Shipped**
+0. Watcher/scan quarantine refusal is loud: one stderr line at start-up and one on the first refusal (no
+   `--verbose` needed), recorded state, `sentinel status` QUARANTINE BLOCKED / KEY MISSING, dashboard banner.
+   Starter rules went through an FP gate (20,417 clean files): 3 rules tightened, 4 hits -> 0. New
+   `rules fpcheck --starter` with a disabled list honoured by the scanner and workers.
+1. Scheduled scans: `sentinel schedule add|list|remove|run-now|runs|daemon`, daily/weekly/cron/interval, quick/full
+   profiles on the incremental cache, third service (`service install --scheduler`), missed runs run once on wake,
+   OS file lock against overlap, every run recorded, failed/partial/missed/skipped visible and alerted.
+2. Alert engine: 7 source types as specified, critical/high/medium/info with per-severity routing to SMS, email or
+   a daily digest; dedup with counts, burst grouping, per-channel hourly rate limits (overflow -> digest, nothing
+   dropped), reminders and recoveries for conditions. Dry-run by default; SMTP (TLS only), SendGrid, Twilio with
+   env-only credentials; secret-looking config keys refused; all stored/logged text redacted. Alerts page.
+3. Monthly report (HTML/PDF, local only) written by the scheduler on the 1st, info alert with the path; CLI and
+   dashboard Reports page.
+
+**BLOCKED**: nothing.
+
+**Never done, by rule**: no real email or SMS was sent; no SMTP server, SendGrid or Twilio endpoint was contacted.
+Their request shapes are tested against mocked SMTP objects and `httpx.MockTransport` only. The first real send is
+yours: `sentinel alerts test` after setting the transport and env credentials.
+
+**Still weak (blunt)**
+- **Alerts need a running Sentinel process.** The checks run in the scheduler daemon and in the two watchers'
+  heartbeat threads. If none of these services is installed or all are dead, nothing alerts; only `sentinel
+  status` and the dashboard show the state. Install at least the scheduler service.
+- Canary alerts fire immediately unless an alert check is already running at that moment; then they go out on the
+  next check (<= 30 s).
+- Delivery runs inside the check (no queue): a hanging SMTP server delays the next checks by up to `timeout` per send.
+- No acknowledge/resolve for alerts (the dashboard is read-only); dedup is time-window based only.
+- Redaction is pattern + known-env-value based; a credential in an unexpected shape from a provider error could slip
+  through. Errors are also truncated to 500 chars.
+- Schedules use local time; a time-zone change shifts them. Months in reports are UTC.
+- Starter rules: the cradle rule now ignores ELF/Mach-O and files over 2 MB; the UPX rule only looks at the first
+  1 KB. Both are deliberate FP trades that lose some detections.
+- The starter FP gate is manual (`rules fpcheck --starter`); nobody runs it on Windows corpora yet.
+- Permission-denied scan targets are tested by monkeypatching (as root everything is readable).
+- Phase 2A weaknesses not addressed here still stand (PE rules untested for FPs, catch rate unmeasured, post-write
+  scanning only).
+
+**Not tested on macOS or Windows (none of Phase 2B ran there)**
+- The scheduler's launchd plist and Task Scheduler XML (generated and unit-checked only).
+- `msvcrt.locking` for the schedule and alert locks (only the POSIX `flock` path ran, incl. cross-process).
+- Local-time cron with DST on those platforms (`time.mktime` behaviour), and sleep/wake detection in practice
+  (tested with a fake clock, not a real suspend).
+- Dry-run outbox and report file permissions (0600 is POSIX; on Windows the mode is mostly ignored).
+
 ## Decisions made without asking
 
 - **The spec was cut off** mid-sentence in item 2 ("Deduplication and throttling: ... Rate limit"). Everything after
