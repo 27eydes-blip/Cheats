@@ -56,7 +56,10 @@ jobs:
 
       - name: System libraries for WeasyPrint (macOS)
         if: runner.os == 'macOS'
-        run: brew install pango
+        run: |
+          brew install pango
+          # Homebrew's lib folder is not on the default dyld path; WeasyPrint finds Pango through it.
+          echo "DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
 
       # Windows: no Pango. WeasyPrint installs but cannot load, so PDFs use the ReportLab fallback.
 

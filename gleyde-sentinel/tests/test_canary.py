@@ -145,3 +145,21 @@ def test_watcher_ignores_unrelated_files(cfg: Config, db, bait_dir: Path):
     finally:
         w.stop()
     assert db.query("SELECT * FROM canary_events") == []
+
+
+def test_replayed_modify_events_are_ignored_off_linux(cfg: Config, db, bait_dir: Path, monkeypatch):
+    """macOS FSEvents can replay the writes that created a canary right after the watcher
+    starts. An event for an unchanged canary is dropped there; a real write still counts."""
+    from watchdog.events import FileModifiedEvent
+
+    deploy(cfg, db, bait_dir)
+    w = CanaryWatcher(cfg, db, attribute_processes=False)
+    monkeypatch.setattr("sys.platform", "darwin")
+    path = next(iter(w._by_path))
+    w.handle(FileModifiedEvent(path))
+    assert db.query("SELECT * FROM canary_events") == []
+    with open(path, "ab") as fh:
+        fh.write(b"tampered")
+    w.handle(FileModifiedEvent(path))
+    rows = db.query("SELECT event_type FROM canary_events")
+    assert [r["event_type"] for r in rows] == ["modified"]

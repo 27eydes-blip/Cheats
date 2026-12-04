@@ -73,6 +73,7 @@ class CanaryWatcher:
         self._tokens: dict[bytes, dict[str, Any]] = {}
         self._last: dict[tuple[str, str, int | None], float] = {}
         self._atimes: dict[str, float] = {}
+        self._stamps: dict[str, tuple[int, ...]] = {}
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._observer: Any = None
@@ -96,6 +97,7 @@ class CanaryWatcher:
         self._by_path = {c["path"]: c for c in canaries}
         self._tokens = {c["token"].encode(): c for c in canaries}
         for p in self._by_path:
+            self._stamps[p] = _stamp(p)
             try:
                 self._atimes[p] = os.stat(p).st_atime
             except OSError:
@@ -232,6 +234,14 @@ class CanaryWatcher:
             if self._fan is not None and event.event_type in FANOTIFY_COVERED:
                 return  # fanotify reports these with the accessor's pid
             label = EVENT_LABELS.get(event.event_type)
+            if label and event.event_type in ("modified", "attrib") and not sys.platform.startswith("linux"):
+                # macOS FSEvents (and Windows) can replay the writes that created a canary
+                # just before the watcher started. Only a real change to the file counts.
+                path = canary["path"]
+                now_stamp = _stamp(path)
+                if now_stamp is not None and now_stamp == self._stamps.get(path):
+                    return
+                self._stamps[path] = now_stamp
             if label:
                 details = {"dest_path": dest} if dest else None
                 self.record(canary, canary["path"], label, details)
@@ -332,6 +342,15 @@ class CanaryWatcher:
                 if at > self._atimes.get(path, at):
                     self.record(canary, path, "accessed")
                 self._atimes[path] = at
+
+
+def _stamp(path: str) -> tuple[int, ...] | None:
+    """What a write or metadata change alters: mtime, ctime, size, inode, mode."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino, st.st_mode)
 
 
 class _Handler(FileSystemEventHandler):
