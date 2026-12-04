@@ -119,6 +119,12 @@ class IntelConfig:
     timeout: float = 20.0
     virustotal_url: str = "https://www.virustotal.com/api/v3"
     anyrun_url: str = "https://api.any.run/v1"
+    # Rate limits / outages: retries after the first attempt, exponential backoff
+    # (base * 2^n with jitter) capped at backoff_max seconds. A Retry-After longer
+    # than backoff_max is reported instead of waited out.
+    max_retries: int = 3
+    backoff_base: float = 1.0
+    backoff_max: float = 60.0
 
 
 @dataclass

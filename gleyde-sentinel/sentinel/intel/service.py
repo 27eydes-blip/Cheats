@@ -9,6 +9,7 @@ from pathlib import Path
 
 from sentinel.config import Config
 from sentinel.db import Database, utcnow
+from sentinel.intel.http import RetryPolicy
 from sentinel.intel.providers import (
     AnyRunProvider, IntelProvider, IntelResult, MockProvider, VirusTotalProvider,
 )
@@ -20,6 +21,11 @@ _HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 
 class IntelError(Exception):
     pass
+
+
+def retry_policy(cfg: Config) -> RetryPolicy:
+    ic = cfg.intel
+    return RetryPolicy(max(0, int(ic.max_retries)), max(0.0, ic.backoff_base), max(0.0, ic.backoff_max))
 
 
 def get_provider(cfg: Config, name: str | None = None) -> IntelProvider:
@@ -35,11 +41,12 @@ def get_provider(cfg: Config, name: str | None = None) -> IntelProvider:
     if choice == "virustotal":
         if not cfg.virustotal_api_key:
             raise IntelError("VirusTotal selected but GLEYDE_VT_API_KEY is not set")
-        return VirusTotalProvider(cfg.virustotal_api_key, ic.virustotal_url, ic.timeout)
+        return VirusTotalProvider(cfg.virustotal_api_key, ic.virustotal_url, ic.timeout,
+                                  policy=retry_policy(cfg))
     if choice == "anyrun":
         if not cfg.anyrun_api_key:
             raise IntelError("ANY.RUN selected but GLEYDE_ANYRUN_API_KEY is not set")
-        return AnyRunProvider(cfg.anyrun_api_key, ic.anyrun_url, ic.timeout)
+        return AnyRunProvider(cfg.anyrun_api_key, ic.anyrun_url, ic.timeout, policy=retry_policy(cfg))
     if choice == "mock":
         return MockProvider(load_blocklist(cfg.scanner.blocklist_path))
     raise IntelError(f"unknown intel provider: {choice}")
@@ -62,12 +69,13 @@ def analyze(cfg: Config, db: Database, target: str, upload: bool = False,
             raise IntelError(f"not a SHA-256 or a readable file: {target}")
         sha = sha256_file(path)
 
-    if upload:
-        if path is None:
-            raise IntelError("--upload needs a file path, not a hash")
-        result = provider.upload_file(path, sha)
-    else:
-        result = provider.lookup_hash(sha)
+    if upload and path is None:
+        raise IntelError("--upload needs a file path, not a hash")
+    try:
+        result = provider.upload_file(path, sha) if upload and path else provider.lookup_hash(sha)
+    except Exception as exc:  # a provider bug must not crash the CLI with a traceback
+        result = IntelResult(sha, getattr(provider, "name", "?"), "error",
+                             message=f"lookup failed: {type(exc).__name__}: {exc}")
 
     report = save_report(cfg, db, result, source_path=str(path) if path else None)
     return result, report

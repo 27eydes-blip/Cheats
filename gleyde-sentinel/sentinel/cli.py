@@ -325,6 +325,10 @@ def cmd_intel_lookup(cfg: Config, args: argparse.Namespace) -> int:
     except IntelError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
+    if result.verdict == "error":
+        print(f"error: {result.message}", file=sys.stderr)
+        print(f"  report: {report}", file=sys.stderr)
+        return EXIT_ERROR
     det = "-" if result.malicious is None else f"{result.malicious}/{result.total}"
     print(f"{result.sha256}  provider={result.provider}  verdict={result.verdict}  detections={det}"
           f"  uploaded={'yes' if result.uploaded else 'no'}")
