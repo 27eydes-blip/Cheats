@@ -121,3 +121,49 @@ test("the scheduled handler routes the two crons", async () => {
   await Promise.all(waits);
   assert.equal(db.rows("SELECT * FROM chat_sessions").length, 0);
 });
+
+test("purge boundary: exactly 30 days old is kept, a moment older is deleted", async () => {
+  const db = new FakeD1();
+  seed(db, "at-limit", { created: NOW - RETENTION_MS });
+  seed(db, "just-over", { created: NOW - RETENTION_MS - 1 });
+  await purgeOldSessions(env(db), { now: NOW });
+  assert.deepEqual(db.rows("SELECT id FROM chat_sessions").map((r) => r.id), ["at-limit"]);
+});
+
+test("purge matches the privacy page: shared contact WITHOUT asking for follow-up is still deleted at 30 days", async () => {
+  const db = new FakeD1();
+  seed(db, "shared-no-follow", { created: NOW - RETENTION_MS - DAY, follow: 0, name: "Jane", email: "j@example.com" });
+  seed(db, "asked-follow-up", { created: NOW - RETENTION_MS - DAY, follow: 1, name: "Sam", email: "s@example.com" });
+  await purgeOldSessions(env(db), { now: NOW });
+  assert.deepEqual(db.rows("SELECT id FROM chat_sessions").map((r) => r.id), ["asked-follow-up"]);
+  assert.equal(db.rows("SELECT * FROM chat_messages WHERE session_id = 'shared-no-follow'").length, 0);
+  assert.ok(db.rows("SELECT * FROM chat_messages WHERE session_id = 'asked-follow-up'").length > 0);
+});
+
+test("the privacy page states the same 30-day rule the Worker enforces", async () => {
+  const { readFileSync } = await import("node:fs");
+  const privacy = readFileSync(new URL("../public/privacy.html", import.meta.url), "utf8");
+  assert.equal(RETENTION_MS, 30 * DAY);
+  assert.match(privacy, /chats are deleted automatically after 30 days, unless you shared your contact details and asked us to follow up/);
+  const toml = readFileSync(new URL("../workers/chat-mailer/wrangler.toml", import.meta.url), "utf8");
+  assert.match(toml, /"23 4 \* \* \*"/, "daily purge cron");
+  assert.match(toml, /workers_dev = false/, "no public URL");
+});
+
+test("a failed send logs the cause without the key, the owner's address or the transcript", async () => {
+  const db = new FakeD1();
+  seed(db, "c1", { msgs: [["user", "my private question about my bank"]] });
+  const logs = [];
+  const orig = console.error;
+  console.error = (...a) => logs.push(a.join(" "));
+  try {
+    const fetchImpl = async () => new Response('{"name":"validation_error","message":"The gleyde.com domain is not verified"}', { status: 403 });
+    await emailIdleSessions({ ...env(db), RESEND_API_KEY: "re_" + "FakeLiveKey" + "000000" }, { now: NOW, fetchImpl });
+  } finally {
+    console.error = orig;
+  }
+  const all = logs.join("\n");
+  assert.match(all, /"where":"chat-mailer"/);
+  assert.match(all, /"status":403/);
+  for (const secret of ["re_" + "FakeLiveKey" + "000000", "owner@example.com", "my private question"]) assert.ok(!all.includes(secret), secret);
+});
