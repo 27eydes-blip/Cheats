@@ -61,7 +61,7 @@ const send = async (page, text) => {
 describe("Browser: AI chat assistant", () => {
   test("bubble is on every page with an accessible name", async () => {
     const { ctx, page } = await setup();
-    for (const p of ["/", "/services", "/how-it-works", "/about", "/contact", "/security-check", "/privacy", "/does-not-exist"]) {
+    for (const p of ["/", "/services", "/shield", "/how-it-works", "/about", "/contact", "/security-check", "/privacy", "/does-not-exist"]) {
       await page.goto(BASE + p, { waitUntil: "load" });
       const b = page.locator(".chat-launcher");
       assert.equal(await b.count(), 1, p);
