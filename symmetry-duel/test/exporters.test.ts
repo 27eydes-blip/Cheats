@@ -20,6 +20,7 @@ const analysis = (score: number | null, issues: Analysis["issues"] = []): Analys
 
 const face = (name: string, a: Analysis | null, override = false): Face => ({
   id: name,
+  groupId: "g1",
   name,
   blob: new Blob(),
   width: 640,

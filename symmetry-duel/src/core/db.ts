@@ -1,20 +1,28 @@
-/** IndexedDB persistence: faces (with their image blobs) and settings. Nothing leaves the device. */
+/** IndexedDB persistence: faces (with their image blobs), groups, the vote log and settings. Nothing leaves the device. */
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
-import { DEFAULT_SETTINGS, type Face, type Settings } from "./types";
+import { DEFAULT_SETTINGS, type DuelRecord, type Face, type Group, type Settings } from "./types";
 
 interface SymmetryDB extends DBSchema {
   faces: { key: string; value: Face };
   meta: { key: string; value: unknown };
+  groups: { key: string; value: Group };
+  duels: { key: string; value: DuelRecord };
 }
 
 const DB_NAME = "symmetry-duel";
 let dbp: Promise<IDBPDatabase<SymmetryDB>> | null = null;
 
 function db() {
-  dbp ??= openDB<SymmetryDB>(DB_NAME, 1, {
-    upgrade(d) {
-      d.createObjectStore("faces", { keyPath: "id" });
-      d.createObjectStore("meta");
+  dbp ??= openDB<SymmetryDB>(DB_NAME, 2, {
+    upgrade(d, oldVersion) {
+      if (oldVersion < 1) {
+        d.createObjectStore("faces", { keyPath: "id" });
+        d.createObjectStore("meta");
+      }
+      if (oldVersion < 2) {
+        d.createObjectStore("groups", { keyPath: "id" });
+        d.createObjectStore("duels", { keyPath: "id" });
+      }
     },
   });
   return dbp;
@@ -37,7 +45,37 @@ export async function deleteFace(id: string): Promise<void> {
   await (await db()).delete("faces", id);
 }
 
-export async function loadSettings(): Promise<Settings> {
+export async function loadGroups(): Promise<Group[]> {
+  return (await db()).getAll("groups");
+}
+
+export async function saveGroup(g: Group): Promise<void> {
+  await (await db()).put("groups", g);
+}
+
+export async function loadDuels(): Promise<DuelRecord[]> {
+  return (await db()).getAll("duels");
+}
+
+export async function saveDuels(records: DuelRecord[]): Promise<void> {
+  if (!records.length) return;
+  const tx = (await db()).transaction("duels", "readwrite");
+  await Promise.all([...records.map((r) => tx.store.put(r)), tx.done]);
+}
+
+/** Deletes a group with its faces and votes in one transaction. */
+export async function deleteGroup(id: string, faceIds: string[], duelIds: string[]): Promise<void> {
+  const tx = (await db()).transaction(["groups", "faces", "duels"], "readwrite");
+  await Promise.all([
+    tx.objectStore("groups").delete(id),
+    ...faceIds.map((f) => tx.objectStore("faces").delete(f)),
+    ...duelIds.map((d) => tx.objectStore("duels").delete(d)),
+    tx.done,
+  ]);
+}
+
+/** Settings, including legacy fields from version 1 (groupName, classMode) for migration. */
+export async function loadSettings(): Promise<Settings & { groupName?: string; classMode?: boolean }> {
   const s = (await (await db()).get("meta", "settings")) as Partial<Settings> | undefined;
   return { ...DEFAULT_SETTINGS, ...s };
 }

@@ -7,6 +7,7 @@ import { duelScreen } from "./screens/duel";
 import { placeScreen } from "./screens/place";
 import { rankingsScreen } from "./screens/rankings";
 import { settingsScreen } from "./screens/settings";
+import { shareScreen } from "./screens/share";
 
 export interface Screen {
   el: HTMLElement;
@@ -63,6 +64,8 @@ function screenFor(r: Route): Screen {
       return r.param && store.getFace(r.param) ? detailScreen(r.param) : rankingsScreen();
     case "settings":
       return settingsScreen();
+    case "share":
+      return shareScreen();
     default:
       return rankingsScreen();
   }
@@ -75,7 +78,10 @@ function render(): void {
   view.replaceChildren(current.el);
   document.body.classList.toggle("focus-mode", !!current.focus);
   for (const a of tabbar.querySelectorAll<HTMLAnchorElement>(".tab")) {
-    const active = a.dataset.route === r.name || (r.name === "face" && a.dataset.route === "rank");
+    const active =
+      a.dataset.route === r.name ||
+      (r.name === "face" && a.dataset.route === "rank") ||
+      (r.name === "share" && a.dataset.route === "settings");
     if (active) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
@@ -103,7 +109,7 @@ export function showExplainer(): Promise<void> {
         h("li", null, h("strong", null, "Symmetry is not attractiveness or worth. "), "It is one narrow measurement of how closely the left and right sides of a face mirror each other. Every face is asymmetric, and that is normal."),
         h("li", null, h("strong", null, "The score is a rough measurement. "), "It changes with lighting, camera angle, lens distortion and expression. Two photos of the same person can score differently."),
         h("li", null, h("strong", null, "Only use photos of people who agreed. "), "Ask everyone first, and let anyone opt out at any time."),
-        h("li", null, h("strong", null, "Everything stays on this device. "), "Photos are processed in your browser and never uploaded. You can delete all data in Settings."),
+        h("li", null, h("strong", null, "Everything stays on this device. "), "Photos are processed in your browser and never uploaded. They only leave your phone if you send a duel pack to friends yourself. You can delete all data in Settings."),
       ),
       ok,
     ],

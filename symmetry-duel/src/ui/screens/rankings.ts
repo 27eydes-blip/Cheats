@@ -5,6 +5,7 @@ import * as store from "../../core/store";
 import type { Screen } from "../app";
 import { isDark } from "../app";
 import { h, icon, toast } from "../dom";
+import { download, shareOrDownload } from "../files";
 import { haptic } from "../haptics";
 import { measuredPill, votePill } from "../widgets";
 
@@ -24,20 +25,43 @@ export function rankedRows(): RankedRow[] {
 }
 
 function content(rerender: () => void): Node[] {
-  const s = store.settings();
+  const g = store.activeGroup();
   const rows = rankedRows();
   const waiting = store.unplaced();
-  const hideNames = s.classMode && !revealed;
-  const title = s.groupName || "Rankings";
+  const hideNames = g.classMode && !revealed;
+  const title = g.name || "Rankings";
   const duels = rows.reduce((n, r) => n + r.face.wins, 0);
 
   const header = h(
     "header",
     { class: "screen-head" },
     h("div", null, h("h1", null, title), h("p", { class: "muted" }, `${rows.length} ranked · ${duels} duels`)),
+    h(
+      "a",
+      { class: "btn btn-sm", href: "#/share", "aria-label": "Groups and friends" },
+      icon("users"),
+      store.groups().length > 1 ? "Groups" : "Friends",
+    ),
   );
 
   const out: Node[] = [header];
+
+  if (g.role === "guest") {
+    const mine = store.myVoteCount();
+    out.push(
+      h(
+        "a",
+        { class: "banner banner-soft", href: "#/share" },
+        h("span", null, h("strong", null, `Duel pack${g.hostName ? ` from ${g.hostName}` : ""}`), h("br"), mine ? `${mine} votes so far` : "Vote, then send your votes back"),
+        h("span", null, "Send votes →"),
+      ),
+    );
+  } else {
+    const friends = store.voters();
+    if (friends.length) {
+      out.push(h("p", { class: "muted small" }, `Includes votes from ${friends.map((f) => f.name).join(", ")}.`));
+    }
+  }
 
   if (waiting.length) {
     out.push(
@@ -58,7 +82,8 @@ function content(rerender: () => void): Node[] {
         h("div", { class: "empty-art", "aria-hidden": "true" }, "◐"),
         h("h2", null, "No faces ranked yet"),
         h("p", { class: "muted" }, "Add photos of people who agreed to take part. Each new face is placed with a few quick duels."),
-        h("a", { class: "btn btn-primary", href: "#/add" }, icon("plus"), "Add photos"),
+        g.role === "host" ? h("a", { class: "btn btn-primary", href: "#/add" }, icon("plus"), "Add photos") : null,
+        h("a", { class: "btn", href: "#/share" }, icon("users"), "Open a friend's duel pack"),
       ),
     );
     return out;
@@ -73,7 +98,7 @@ function content(rerender: () => void): Node[] {
   );
   out.push(actions);
 
-  if (s.classMode) {
+  if (g.classMode) {
     out.push(
       h(
         "button",
@@ -136,15 +161,9 @@ async function sharePng(rows: RankedRow[]) {
     await Promise.all(
       rows.slice(0, 8).map(async (r) => images.set(r.face.id, await loadImage(r.face.blob))),
     );
-    const s = store.settings();
-    const canvas = await renderShareCard(rows, images, { title: s.groupName || "Symmetry ranking", dark: isDark() });
+    const canvas = await renderShareCard(rows, images, { title: store.activeGroup().name || "Symmetry ranking", dark: isDark() });
     const blob = await canvasToBlob(canvas, "image/png");
-    const file = new File([blob], "symmetry-ranking.png", { type: "image/png" });
-    if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: "Symmetry ranking" }).catch(() => download(blob, file.name));
-    } else {
-      download(blob, file.name);
-    }
+    await shareOrDownload(blob, "symmetry-ranking.png", "Symmetry ranking");
     haptic.placed();
   } catch (err) {
     console.error(err);
@@ -153,17 +172,8 @@ async function sharePng(rows: RankedRow[]) {
 }
 
 function exportCsv(rows: RankedRow[]) {
-  const csv = rankingToCsv(rows, store.settings().groupName);
+  const csv = rankingToCsv(rows, store.activeGroup().name);
   download(new Blob([csv], { type: "text/csv;charset=utf-8" }), "symmetry-ranking.csv");
   haptic.tap();
 }
 
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = h("a", { href: url, download: name });
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-  toast(`Saved ${name}`);
-}

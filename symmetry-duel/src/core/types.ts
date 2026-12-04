@@ -65,6 +65,8 @@ export interface Analysis {
 
 export interface Face {
   id: string;
+  /** The group (ranking) this face belongs to. */
+  groupId: string;
   name: string;
   /** Downscaled JPEG (max 640px side). */
   blob: Blob;
@@ -84,18 +86,52 @@ export interface Face {
 
 export type Theme = "system" | "light" | "dark";
 
+/**
+ * A ranking of faces. "host" groups are your own; "guest" groups were opened from a
+ * friend's duel pack: you vote on them and send your votes back.
+ */
+export interface Group {
+  id: string;
+  name: string;
+  /** Hide names during duels (Face A / Face B); reveal on the results page. */
+  classMode: boolean;
+  role: "host" | "guest";
+  createdAt: number;
+  /** Guest groups: who sent the pack. */
+  hostName?: string;
+}
+
+export type DuelResult = "a" | "b" | "tie";
+
+/** One "which is more symmetrical?" answer, kept so votes can be shared and merged. */
+export interface DuelRecord {
+  id: string;
+  groupId: string;
+  a: string;
+  b: string;
+  result: DuelResult;
+  at: number;
+  /** Null for votes made on this device; otherwise the friend's voter id. */
+  voterId: string | null;
+  voterName?: string;
+}
+
 export interface Settings {
   theme: Theme;
-  classMode: boolean;
-  groupName: string;
   explainerSeen: boolean;
   haptics: boolean;
+  activeGroupId: string;
+  /** Random id for this device, sent with your votes so a friend can tell voters apart. */
+  deviceId: string;
+  /** Your name as shown to friends on duel packs and votes you send. */
+  myName: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
-  classMode: false,
-  groupName: "",
   explainerSeen: false,
   haptics: true,
+  activeGroupId: "",
+  deviceId: "",
+  myName: "",
 };

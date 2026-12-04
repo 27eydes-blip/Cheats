@@ -44,16 +44,7 @@ export function settingsScreen(): Screen {
         h("span", null, h("strong", null, label), h("br"), h("span", { class: "muted small" }, hint)),
       );
 
-    const groupInput = h("input", {
-      type: "text",
-      value: s.groupName,
-      placeholder: "e.g. Biology 2B",
-      maxlength: "40",
-      id: "group-name",
-    });
-    groupInput.addEventListener("change", () => void store.updateSettings({ groupName: groupInput.value.trim() }));
-
-    const count = store.allFaces().length;
+    const count = store.totalFaces();
     el.replaceChildren(
       h("header", { class: "screen-head" }, h("h1", null, "Settings")),
       h(
@@ -66,14 +57,9 @@ export function settingsScreen(): Screen {
       h(
         "div",
         { class: "card" },
-        h("h2", null, "Class mode"),
-        toggle(
-          "Hide names during duels",
-          "Faces show as Face A / Face B while voting. Names are revealed on the results page.",
-          s.classMode,
-          (v) => void store.updateSettings({ classMode: v }),
-        ),
-        h("label", { class: "field", for: "group-name" }, h("span", null, "Group name"), groupInput),
+        h("h2", null, "Groups & friends"),
+        h("p", { class: "muted" }, "Class mode, group names, and sending photos to friends so they can vote on their own phones."),
+        h("a", { class: "btn", href: "#/share" }, icon("users"), "Open Groups & friends"),
       ),
       h(
         "div",
@@ -124,10 +110,5 @@ export function settingsScreen(): Screen {
   }
 
   render();
-  return {
-    el,
-    update: () => {
-      if (document.activeElement?.id !== "group-name") render();
-    },
-  };
+  return { el, update: render };
 }

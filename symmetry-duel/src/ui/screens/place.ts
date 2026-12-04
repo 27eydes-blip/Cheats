@@ -37,7 +37,7 @@ export function placeScreen(): Screen {
   }
 
   function labels(): [string, string] {
-    if (store.settings().classMode) return ["Face A", "Face B"];
+    if (store.activeGroup().classMode) return ["Face A", "Face B"];
     const opp = session?.opponent;
     const n = face?.name ?? "";
     const o = opp?.name ?? "";
@@ -59,7 +59,7 @@ export function placeScreen(): Screen {
       onChoose: (side) => answer(side),
     });
     const remaining = store.unplaced().filter((f) => !skipped.has(f.id)).length;
-    const shown = store.settings().classMode ? "new face" : face.name;
+    const shown = store.activeGroup().classMode ? "new face" : face.name;
     el.replaceChildren(
       h(
         "header",
@@ -126,7 +126,7 @@ export function placeScreen(): Screen {
     const total = session.ranked.length + 1;
     await store.commitPlacement(face.id, index, duels);
     haptic.placed();
-    const name = store.settings().classMode ? "New face" : face.name;
+    const name = store.activeGroup().classMode ? "New face" : face.name;
     arena?.destroy();
     arena = null;
     el.replaceChildren(

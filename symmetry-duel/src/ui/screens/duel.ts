@@ -31,7 +31,7 @@ export function duelScreen(): Screen {
     }
     const pair = pickDuelPair(ranked, Math.random, last) as [Face, Face];
     last = [pair[0].id, pair[1].id];
-    const classMode = store.settings().classMode;
+    const classMode = store.activeGroup().classMode;
     arena = createArena({
       left: pair[0],
       right: pair[1],

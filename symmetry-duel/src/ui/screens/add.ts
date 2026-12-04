@@ -116,7 +116,7 @@ export function addScreen(): Screen {
     const live = added.filter((f) => store.getFace(f.id));
     staging.replaceChildren(
       h("h2", null, "Name your photos"),
-      h("p", { class: "muted" }, store.settings().classMode ? "Names stay hidden during duels (Face A / Face B) and are revealed on the results page." : "Names show on cards and in the ranking."),
+      h("p", { class: "muted" }, store.activeGroup().classMode ? "Names stay hidden during duels (Face A / Face B) and are revealed on the results page." : "Names show on cards and in the ranking."),
       h(
         "ul",
         { class: "stage-list" },
@@ -165,6 +165,20 @@ export function addScreen(): Screen {
     ),
     staging,
   );
+
+  const group = store.activeGroup();
+  if (group.role === "guest") {
+    el.replaceChildren(
+      h("header", { class: "screen-head" }, h("h1", null, "Add photos")),
+      h(
+        "div",
+        { class: "empty" },
+        h("h2", null, `“${group.name}” is a friend's duel pack`),
+        h("p", { class: "muted" }, "You can vote on these photos, but not add new ones. To rank your own photos, switch to one of your own groups or make a new one."),
+        h("a", { class: "btn btn-primary", href: "#/share" }, "Groups & friends"),
+      ),
+    );
+  }
 
   return {
     el,
