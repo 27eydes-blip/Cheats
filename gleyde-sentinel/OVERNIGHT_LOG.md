@@ -65,6 +65,37 @@ ctime is creation time); WeasyPrint tests where Pango is missing.
   other channel is delivered, the alert returns to the digest.
 - Uptime: watchers/scheduler write a clean-stop marker on shutdown; planned restarts are not outages.
 - Tests: `tests/test_ops_3a.py` (12).
+- The canary watcher now also turns SIGTERM (service stop) into a clean shutdown, like the file watcher and
+  the scheduler already did, so its clean-stop marker is written.
+
+## Item 3: measured detection (`sentinel eval`)
+
+`sentinel/evaluation.py`, `sentinel eval`, `EVAL_REPORT.md`, `sentinel/data/eval_baseline.json`,
+`tests/test_eval.py` (7).
+
+Result (starter rules, no community ruleset, Linux): **13 of 21 synthetic threats would be quarantined,
+21 of 21 flagged; 0 of 16 clean lookalikes would be quarantined, 8 of 16 flagged.** High tier fired on
+every expected sample and on no clean file; suspicious tier the same.
+
+What it shows honestly:
+- EICAR in every delivery (plain, renamed, padded, zip, nested zip, gzip, tar) is caught.
+- Disguised names are caught (they score name + "recently changed executable").
+- **Missed by design**: a lone suspicious-tier rule (PowerShell cradle, shadow-copy wiping, credential
+  tools) scores 60-65 and is only flagged. A packed-looking executable (entropy + new) scores 45. A dropper
+  inside a zip is capped at 69 (one kind of signal). A gzip holding a double-extension stub scores 60.
+  These are real gaps for a "set and forget" client: they would be reported, not quarantined.
+- Clean lookalikes are never quarantined, but half are flagged (20-25 points from "recently changed
+  executable" or entropy). That is noise in reports, not quarantine.
+
+Decisions:
+- No AMTSO PUA test file: its exact content could not be verified offline, and a guessed string measures
+  nothing. Said so in the report.
+- The location signal is off for the run (the corpus sits in a temp folder, which would inflate scores).
+- The regression gate compares counts AND names (a newly missed sample fails even if another one is now
+  caught), plus clean "flagged" count, against the committed baseline.
+- The generator's own source must not match any rule (the FP gate scans the project); patterns are split
+  and joined at run time, and a test checks it.
+- I did not tune any rule or score to make the numbers look better.
 
 # Phase 2B-2
 

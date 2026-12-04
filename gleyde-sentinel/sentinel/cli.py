@@ -352,6 +352,45 @@ def cmd_canary_status(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_WATCHER_DOWN if _print_health(cfg, _open(cfg)) else EXIT_OK
 
 
+def cmd_eval(cfg: Config, args: argparse.Namespace) -> int:
+    """Score detection on generated synthetic material. Never a real-world catch rate."""
+    import tempfile
+
+    from sentinel import evaluation as EV
+
+    with tempfile.TemporaryDirectory(prefix="gleyde-eval-") as tmp:
+        result = EV.run(cfg, Path(tmp), seed=args.seed)
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        m, c = result["malicious"], result["clean"]
+        print("Synthetic material only: this is NOT a real-world malware catch rate.")
+        print(f"synthetic threats: {m['detected']}/{m['samples']} would be quarantined "
+              f"({m['detection_rate']}%), {m['flagged']}/{m['samples']} flagged")
+        print(f"clean lookalikes:  {c['false_positives']}/{c['samples']} would be quarantined "
+              f"({c['fp_rate']}% false positives), {c['flagged']}/{c['samples']} flagged")
+        for t, v in result["by_tier"].items():
+            print(f"  tier {t:<13} fired on {v['fired_on_malicious']} threat(s), {v['fired_on_clean']} clean file(s)")
+        if not result["meta"]["yara_active"]:
+            print("warning: YARA is not active, rule tiers were not tested")
+    if args.report:
+        Path(args.report).write_text(EV.render_markdown(result), encoding="utf-8")
+        print(f"report: {args.report}", file=sys.stderr)
+    if args.write_baseline:
+        EV.BASELINE_PATH.write_text(json.dumps(EV.baseline_from(result), indent=2) + "\n", encoding="utf-8")
+        print(f"baseline written: {EV.BASELINE_PATH}", file=sys.stderr)
+    if args.check_baseline:
+        base = EV.load_baseline()
+        if base is None:
+            print("error: no baseline file", file=sys.stderr)
+            return EXIT_ERROR
+        bad = EV.compare(result, base)
+        for b in bad:
+            print(f"REGRESSION: {b}", file=sys.stderr)
+        return EXIT_ERROR if bad else EXIT_OK
+    return EXIT_OK
+
+
 def cmd_status(cfg: Config, args: argparse.Namespace) -> int:
     if not getattr(args, "json", False):
         if cfg.client.name:
@@ -968,6 +1007,15 @@ def build_parser() -> argparse.ArgumentParser:
     stp.add_argument("--json", action="store_true", help="machine-readable: watchers, last scan, open alerts, "
                      "key state, ruleset")
     stp.set_defaults(func=cmd_status)
+
+    ev = sub.add_parser("eval", help="score detection on generated synthetic samples (not a real-world rate)")
+    ev.add_argument("--seed", type=int, default=3141, help="corpus seed (default 3141, the baseline's)")
+    ev.add_argument("--json", action="store_true", help="every sample and every count as JSON")
+    ev.add_argument("--report", metavar="FILE", help="write the Markdown report (e.g. EVAL_REPORT.md)")
+    ev.add_argument("--check-baseline", action="store_true", help="exit 1 if detection fell or false positives "
+                    "rose against sentinel/data/eval_baseline.json")
+    ev.add_argument("--write-baseline", action="store_true", help=argparse.SUPPRESS)
+    ev.set_defaults(func=cmd_eval)
 
     sc = sub.add_parser("schedule", help="scheduled scans (run by: sentinel schedule daemon / service --scheduler)")
     scs = sc.add_subparsers(dest="action", required=True)

@@ -76,6 +76,7 @@ The generator creates only benign files: the EICAR test string, plain text with 
 | `sentinel schedule add NAME PATH (--daily HH:MM[,HH:MM] \| --weekly mon,thu@HH:MM \| --cron EXPR \| --every 6h) [--profile quick\|full]` | Adds a scheduled scan (local time). |
 | `sentinel schedule list\|remove NAME\|run-now NAME\|runs [NAME]\|daemon` | Lists schedules (next run, last result), removes one, runs one now in the foreground, shows the run history, or runs due schedules forever. |
 | `sentinel alerts list [--severity S] [--json]` | Recent alerts, their counts and how each was delivered. |
+| `sentinel eval [--report EVAL_REPORT.md] [--json] [--check-baseline]` | Scores the detection pipeline on a generated, harmless, labelled corpus (EICAR delivered several ways, inert dropper scripts, disguised names, packed-looking files, clean lookalikes). **Synthetic material only: not a real-world malware catch rate.** See [EVAL_REPORT.md](EVAL_REPORT.md). `--check-baseline` exits 1 if detection fell or false positives rose. |
 | `sentinel alerts ack ID [ID ...] \| --all-open` | Acknowledges alerts. "Open alerts" (status, dashboard) are unacknowledged critical/high/medium ones; an acknowledged alert that happens again opens again. |
 | `sentinel alerts check` | Runs every alert source once now (the scheduler and the watchers do this every 30 s). |
 | `sentinel alerts test [--channel email\|sms]` | Sends a test alert through the configured channels and says whether anything left the machine. |

@@ -1,0 +1,19 @@
+{
+  "note": "Synthetic corpus only (sentinel eval). Starter rules, no community ruleset. Not a real-world rate.",
+  "malicious_samples": 21,
+  "malicious_detected": 13,
+  "clean_samples": 16,
+  "clean_false_positives": 0,
+  "clean_flagged": 8,
+  "missed": [
+    "archives/scripts.zip",
+    "disguised/statement.pdf.exe.gz",
+    "packed/helper",
+    "packed/setup_x64.exe",
+    "scripts/cleanup.bat",
+    "scripts/cradle.ps1",
+    "scripts/run.bat",
+    "scripts/tools.ps1"
+  ],
+  "false_positives": []
+}
