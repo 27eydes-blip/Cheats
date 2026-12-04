@@ -73,6 +73,17 @@ CREATE TABLE IF NOT EXISTS canary_events (
     details     TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_events_time ON canary_events(occurred_at);
+CREATE TABLE IF NOT EXISTS heartbeats (
+    name          TEXT PRIMARY KEY,
+    pid           INTEGER,
+    host          TEXT,
+    mode          TEXT,
+    canaries      INTEGER,
+    started_at    TEXT,
+    updated_at    TEXT,
+    updated_epoch REAL,
+    stopped_at    TEXT
+);
 CREATE TABLE IF NOT EXISTS intel_reports (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     sha256      TEXT NOT NULL,

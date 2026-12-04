@@ -89,6 +89,10 @@ class CanaryConfig:
     poll_interval: float = 5.0
     # Identical events on the same file within this window are logged once.
     debounce_seconds: float = 1.0
+    # The watcher records a heartbeat this often (seconds) ...
+    heartbeat_interval: float = 30.0
+    # ... and is reported as WATCHER DOWN when the last one is older than this.
+    heartbeat_stale_after: float = 90.0
 
 
 @dataclass
@@ -115,6 +119,8 @@ class Config:
     canary: CanaryConfig = field(default_factory=CanaryConfig)
     intel: IntelConfig = field(default_factory=IntelConfig)
     dashboard: DashboardConfig = field(default_factory=DashboardConfig)
+    # The file this config was loaded from (None when running on defaults).
+    source_path: Path | None = None
 
     # ---- derived paths -------------------------------------------------
     @property
@@ -207,6 +213,7 @@ def load_config(path: str | Path | None = None) -> Config:
 
     with open(candidate, "rb") as fh:
         raw = tomllib.load(fh)
+    cfg.source_path = candidate.resolve()
     base = candidate.resolve().parent
     for key, value in raw.items():
         if key == "data_dir":

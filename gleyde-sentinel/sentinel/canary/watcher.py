@@ -32,6 +32,7 @@ import psutil
 from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
+from sentinel.canary import health
 from sentinel.config import Config
 from sentinel.db import Database, utcnow
 
@@ -88,6 +89,9 @@ class CanaryWatcher:
         self._stop = threading.Event()
         self._observer: Any = None
         self._poller: threading.Thread | None = None
+        self._heart: threading.Thread | None = None
+        self._started_at = utcnow()
+        self.mode = "inotify" if sys.platform.startswith("linux") else "poll"
         self.reload()
 
     # ---- lifecycle -----------------------------------------------------
@@ -105,24 +109,58 @@ class CanaryWatcher:
     def canary_count(self) -> int:
         return len(self._by_path)
 
-    def start(self) -> None:
+    def _start_observer(self) -> None:
         self._observer = Observer()
         handler = _Handler(self)
         for d in sorted({str(Path(p).parent) for p in self._by_path}):
             if os.path.isdir(d):
                 self._observer.schedule(handler, d, recursive=False)
         self._observer.start()
-        if not sys.platform.startswith("linux"):
-            self._poller = threading.Thread(target=self._poll_atime, name="canary-atime", daemon=True)
-            self._poller.start()
 
-    def stop(self) -> None:
-        self._stop.set()
+    def _stop_observer(self) -> None:
         if self._observer is not None:
             self._observer.stop()
             self._observer.join(timeout=5)
-        if self._poller is not None:
-            self._poller.join(timeout=5)
+            self._observer = None
+
+    def start(self) -> None:
+        self._start_observer()
+        if not sys.platform.startswith("linux"):
+            self._poller = threading.Thread(target=self._poll_atime, name="canary-atime", daemon=True)
+            self._poller.start()
+        health.beat(self.db, self.canary_count, self.mode, self._started_at)
+        self._heart = threading.Thread(target=self._heartbeat_loop, name="canary-heartbeat", daemon=True)
+        self._heart.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._stop_observer()
+        for t in (self._poller, self._heart):
+            if t is not None:
+                t.join(timeout=5)
+        try:
+            health.mark_stopped(self.db)
+        except Exception:
+            pass
+
+    def _heartbeat_loop(self) -> None:
+        while not self._stop.wait(self.cfg.canary.heartbeat_interval):
+            try:
+                self.refresh_canaries()
+                health.beat(self.db, self.canary_count, self.mode, self._started_at)
+            except Exception:  # keep beating silently; a missing beat surfaces as WATCHER DOWN
+                pass
+
+    def refresh_canaries(self) -> bool:
+        """Pick up canaries deployed or retired since start. Returns True if the set changed."""
+        current = {c["path"] for c in self.db.active_canaries()}
+        if current == set(self._by_path):
+            return False
+        self.reload()
+        if self._observer is not None:
+            self._stop_observer()
+            self._start_observer()
+        return True
 
     def run_forever(self) -> None:
         self.start()

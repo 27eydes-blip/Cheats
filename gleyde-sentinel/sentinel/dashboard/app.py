@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from sentinel import __version__
+from sentinel.canary.health import watcher_health
 from sentinel.config import Config
 from sentinel.dashboard import reports
 from sentinel.db import Database
@@ -30,7 +31,8 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
     templates = Jinja2Templates(directory=str(TEMPLATES))
 
     def page(request: Request, name: str, **ctx: Any) -> HTMLResponse:
-        return templates.TemplateResponse(request, name, {"version": __version__, **ctx})
+        health = watcher_health(cfg, db)
+        return templates.TemplateResponse(request, name, {"version": __version__, "health": health, **ctx})
 
     def export(builder: Callable[[], reports.Report], fmt: str, filename: str) -> Response:
         try:

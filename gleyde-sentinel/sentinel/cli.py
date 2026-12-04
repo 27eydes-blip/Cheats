@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -14,6 +15,40 @@ from sentinel.db import Database
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_THREATS = 3  # scan found files at/above the quarantine threshold
+EXIT_WATCHER_DOWN = 4  # `canary status` / `service status`: canaries deployed, watcher not running
+
+
+def _red(text: str, stream=None) -> str:
+    stream = stream or sys.stdout
+    if stream.isatty() and not os.environ.get("NO_COLOR"):
+        return f"\033[1;37;41m {text} \033[0m"
+    return text
+
+
+def _green(text: str, stream=None) -> str:
+    stream = stream or sys.stdout
+    if stream.isatty() and not os.environ.get("NO_COLOR"):
+        return f"\033[1;32m{text}\033[0m"
+    return text
+
+
+def _print_health(cfg: Config, db: Database, only_if_down: bool = False, stream=None) -> bool:
+    """Print the watcher state. Returns True if the watcher is down."""
+    stream = stream or sys.stdout
+    from sentinel.canary.health import UP, watcher_health
+
+    h = watcher_health(cfg, db)
+    if only_if_down and not h.down:
+        return False
+    if h.down:
+        print(f"{_red('WATCHER DOWN', stream)} {h.message}", file=stream)
+        print("  start it: sentinel canary watch   or install the service: sentinel service install",
+              file=stream)
+    elif h.state == UP:
+        print(f"{_green('WATCHER UP', stream)} {h.message}", file=stream)
+    else:
+        print(f"NO CANARIES: {h.message}", file=stream)
+    return h.down
 
 
 def _open(cfg: Config) -> Database:
@@ -61,6 +96,7 @@ def cmd_scan(cfg: Config, args: argparse.Namespace) -> int:
             print(f"\n  quarantine failed: {_short(r.path)}: {err}")
         if args.no_quarantine and any(r.score >= threshold for r in flagged):
             print("\n  (dry run: nothing was quarantined)")
+        _print_health(cfg, db, only_if_down=True)
     return EXIT_THREATS if any(r.score >= threshold for r in flagged) else EXIT_OK
 
 
@@ -137,8 +173,13 @@ def cmd_canary_deploy(cfg: Config, args: argparse.Namespace) -> int:
         return EXIT_ERROR
     for c in canaries:
         print(f"deployed {c.path}  token={c.token}")
-    print("Start monitoring with: sentinel canary watch")
+    print("A running watcher picks these up within one heartbeat interval.")
+    _print_health(cfg, _open(cfg), only_if_down=True)
     return EXIT_OK
+
+
+def cmd_canary_status(cfg: Config, args: argparse.Namespace) -> int:
+    return EXIT_WATCHER_DOWN if _print_health(cfg, _open(cfg)) else EXIT_OK
 
 
 def cmd_canary_watch(cfg: Config, args: argparse.Namespace) -> int:
@@ -151,6 +192,57 @@ def cmd_canary_watch(cfg: Config, args: argparse.Namespace) -> int:
     if args.verbose:  # silent by default: nothing visible on the monitored machine
         print(f"watching {watcher.canary_count} canaries; events -> {cfg.db_path}", file=sys.stderr)
     watcher.run_forever()
+    return EXIT_OK
+
+
+# ---- service -------------------------------------------------------------
+def _service_plan(cfg: Config, args: argparse.Namespace):
+    from sentinel.service import build_plan
+
+    system = True if args.system else (False if args.user else None)
+    return build_plan(str(cfg.source_path) if cfg.source_path else None, cfg.data_dir.resolve(), system=system)
+
+
+def cmd_service_install(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.service import ServiceError, install
+
+    cfg.ensure_dirs()
+    try:
+        plan = _service_plan(cfg, args)
+    except ServiceError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"{plan.platform} service ({plan.scope}):")
+    for path, content in plan.files.items():
+        print(f"  file    {path}")
+        if args.dry_run and plan.platform != "windows":
+            print("    " + content.decode().replace("\n", "\n    "))
+    for cmd in plan.install_commands:
+        print(f"  run     {' '.join(cmd)}")
+    for note in plan.notes:
+        print(f"  note    {note}")
+    if args.dry_run:
+        print("(dry run: nothing written)")
+        return EXIT_OK
+    try:
+        install(plan)
+    except (ServiceError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print("Installed. Check it with: sentinel canary status (wait one heartbeat interval)")
+    return EXIT_OK
+
+
+def cmd_service_uninstall(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.service import ServiceError, uninstall
+
+    try:
+        plan = _service_plan(cfg, args)
+        uninstall(plan)
+    except (ServiceError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"Removed {plan.platform} service ({plan.scope}).")
     return EXIT_OK
 
 
@@ -232,6 +324,21 @@ def build_parser() -> argparse.ArgumentParser:
     cw = cs.add_parser("watch", help="monitor deployed canaries silently (Ctrl-C to stop)")
     cw.add_argument("--verbose", action="store_true", help="print a startup line to stderr")
     cw.set_defaults(func=cmd_canary_watch)
+    cst = cs.add_parser("status", help="is the watcher alive? (exit 4 = WATCHER DOWN)")
+    cst.set_defaults(func=cmd_canary_status)
+
+    sv = sub.add_parser("service", help="run the canary watcher as a background service")
+    svs = sv.add_subparsers(dest="action", required=True)
+    for name, func, helptext in (("install", cmd_service_install, "install and start the service"),
+                                 ("uninstall", cmd_service_uninstall, "stop and remove the service"),
+                                 ("status", cmd_canary_status, "same as: sentinel canary status")):
+        sp = svs.add_parser(name, help=helptext)
+        scope = sp.add_mutually_exclusive_group()
+        scope.add_argument("--system", action="store_true", help="system-wide (needs root/admin)")
+        scope.add_argument("--user", action="store_true", help="current user only")
+        if name == "install":
+            sp.add_argument("--dry-run", action="store_true", help="show what would be installed")
+        sp.set_defaults(func=func)
 
     i = sub.add_parser("intel", help="threat-intel lookups (hash only unless --upload)")
     isub = i.add_subparsers(dest="action", required=True)
