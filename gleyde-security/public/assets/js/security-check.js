@@ -394,6 +394,14 @@
     const progress = progressController();
     let busy = false;
 
+    /* Arriving from the home page box (/security-check?domain=shop.com): fill the field in.
+       Never starts a scan by itself; the visitor still confirms and passes the human check. */
+    const fromLink = new URLSearchParams(window.location.search).get("domain");
+    if (fromLink && !domainInput.value) {
+      domainInput.value = cleanDomain(fromLink.slice(0, 300));
+      form.querySelector("#consent")?.focus({ preventScroll: true });
+    }
+
     /* What still stands between the visitor and a scan, in plain words. */
     function missing() {
       const out = [];

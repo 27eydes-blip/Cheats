@@ -575,6 +575,14 @@ hr {
     max-width: 24ch;
   }
 }
+@media (min-width: 1000px) {
+  .hero {
+    padding: var(--s9) 0;
+  }
+  .hero-grid h1 {
+    font-size: clamp(3rem, 1.2rem + 3.4vw, 4.5rem);
+  }
+}
 .hero .lede {
   margin-top: var(--s6);
 }
@@ -612,6 +620,306 @@ hr {
 }
 .center-page .lede {
   margin: var(--s5) 0 var(--s6);
+}
+
+/* ---------- Hero: check box + scanner visual ---------- */
+.hero {
+  position: relative;
+  overflow: hidden;
+}
+.hero::before {
+  /* soft gold glow behind the visual */
+  content: "";
+  position: absolute;
+  right: -10%;
+  top: 10%;
+  width: 70vmax;
+  height: 70vmax;
+  max-width: 900px;
+  max-height: 900px;
+  background: radial-gradient(closest-side, rgba(201, 168, 106, 0.12), transparent 70%);
+  pointer-events: none;
+}
+.hero-grid {
+  position: relative;
+  display: grid;
+  gap: var(--s7);
+  align-items: center;
+}
+@media (min-width: 1000px) {
+  .hero-grid {
+    grid-template-columns: 1.25fr 1fr;
+    gap: var(--s8);
+  }
+}
+@media (max-width: 999px) {
+  .hero {
+    padding: var(--s7) 0 var(--s8);
+  }
+  .hero .eyebrow {
+    margin-bottom: var(--s4);
+  }
+  .hero .lede {
+    margin-top: var(--s4);
+  }
+  .hero-check {
+    margin-top: var(--s6) !important;
+  }
+}
+.hero-check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  max-width: 34rem;
+  margin-top: var(--s7);
+  padding: var(--s2);
+  border: 1px solid var(--line-strong);
+  border-radius: calc(var(--radius) + 4px);
+  background: rgba(14, 14, 16, 0.8);
+  transition: border-color var(--med) var(--ease), box-shadow var(--med) var(--ease);
+}
+.hero-check:focus-within {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 4px rgba(201, 168, 106, 0.14), 0 20px 60px -30px rgba(201, 168, 106, 0.5);
+}
+.hero-check input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 var(--s4);
+  border: 0;
+  background: transparent;
+  color: var(--ivory);
+  font: inherit;
+  font-size: 1.0625rem;
+}
+.hero-check input::placeholder {
+  color: var(--dim);
+}
+.hero-check input:focus {
+  outline: none;
+}
+.hero-check .btn {
+  flex: 1 0 auto;
+  min-height: 52px;
+}
+@media (min-width: 480px) {
+  .hero-check .btn {
+    flex: 0 0 auto;
+  }
+}
+.hero-more {
+  margin-top: var(--s2);
+}
+.hero-visual {
+  display: none;
+}
+@media (min-width: 1000px) {
+  .hero-visual {
+    display: block;
+  }
+}
+.scanner {
+  width: 100%;
+  max-width: 480px;
+  margin-left: auto;
+  overflow: visible;
+}
+.scanner-grid circle,
+.scanner-grid path {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1;
+  opacity: 0.18;
+}
+.scanner-grid circle:first-child {
+  opacity: 0.35;
+}
+.scanner-ring circle {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1;
+  stroke-dasharray: 2 10;
+  opacity: 0.6;
+}
+.scanner-ring,
+.scanner-sweep {
+  transform-origin: 240px 240px;
+}
+.scanner-ring {
+  animation: spin 90s linear infinite reverse;
+}
+.scanner-sweep {
+  animation: spin 7s linear infinite;
+}
+.scanner-edge {
+  stroke: var(--gold-soft);
+  stroke-width: 1.5;
+  opacity: 0.9;
+}
+.scanner-mark {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2;
+}
+.blip {
+  opacity: 0;
+  animation: blip 7s var(--ease) infinite;
+}
+.blip.ok {
+  fill: var(--gold-soft);
+}
+.blip.risk {
+  fill: var(--fail);
+  filter: drop-shadow(0 0 6px rgba(255, 90, 79, 0.9));
+}
+.blip:nth-child(1) {
+  animation-delay: 0.9s;
+}
+.blip:nth-child(2) {
+  animation-delay: 4.2s;
+}
+.blip:nth-child(3) {
+  animation-delay: 2.4s;
+}
+.blip:nth-child(4) {
+  animation-delay: 6.4s;
+}
+.blip:nth-child(5) {
+  animation-delay: 5.2s;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes blip {
+  0% {
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.25;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---------- Ticker: what the check looks at ---------- */
+.ticker {
+  overflow: hidden;
+  padding: var(--s5) 0;
+  border-bottom: 1px solid var(--line);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+}
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: ticker 48s linear infinite;
+}
+.ticker:hover .ticker-track {
+  animation-play-state: paused;
+}
+.ticker ul {
+  display: flex;
+  list-style: none;
+}
+.ticker li {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  font-family: var(--serif);
+  font-size: 1.375rem;
+  font-style: italic;
+  color: var(--muted);
+}
+.ticker li::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin: 0 var(--s6);
+  border: 1px solid var(--gold);
+  transform: rotate(45deg);
+}
+@keyframes ticker {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ---------- Inner page heroes: faint gold rings ---------- */
+.page-hero {
+  position: relative;
+  overflow: hidden;
+}
+.page-hero::after {
+  content: "";
+  position: absolute;
+  right: -160px;
+  top: 50%;
+  width: 640px;
+  height: 640px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, transparent 0 63px, rgba(201, 168, 106, 0.16) 63px 64px);
+  -webkit-mask-image: radial-gradient(circle, #000 30%, transparent 70%);
+  mask-image: radial-gradient(circle, #000 30%, transparent 70%);
+  pointer-events: none;
+}
+.page-hero .wrap {
+  position: relative;
+  z-index: 1;
+}
+@media (max-width: 720px) {
+  .page-hero::after {
+    right: -320px;
+    opacity: 0.6;
+  }
+}
+
+/* ---------- Livelier hover ---------- */
+.btn-gold {
+  position: relative;
+  overflow: hidden;
+}
+.btn-gold::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -60%;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  transform: skewX(-20deg);
+  transition: left 600ms var(--ease);
+}
+.btn-gold:hover::after {
+  left: 120%;
+}
+.lines a {
+  transition: background-color var(--med) var(--ease), padding-left var(--med) var(--ease);
+}
+@media (hover: hover) {
+  .lines a:hover {
+    padding-left: var(--s3);
+    background: linear-gradient(90deg, rgba(201, 168, 106, 0.07), transparent 70%);
+  }
+  .values li,
+  .steps3 li,
+  .team-card {
+    transition: border-color var(--med) var(--ease), transform var(--med) var(--ease);
+  }
+  .values li:hover,
+  .steps3 li:hover,
+  .team-card:hover {
+    border-top-color: var(--gold);
+    transform: translateY(-3px);
+  }
+  .chooser a:hover .chooser-q {
+    color: var(--gold-soft);
+  }
 }
 
 /* ---------- Home: three lines ---------- */

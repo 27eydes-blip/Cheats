@@ -700,7 +700,7 @@ describe("Browser: site quality", () => {
           for (const el of document.querySelectorAll("main *")) {
             const r = el.getBoundingClientRect();
             const s = getComputedStyle(el);
-            if (r.width && r.right > innerWidth + 1 && s.position !== "fixed" && !el.closest("pre, .snippet, [aria-hidden=true]")) out.push(`${el.tagName}.${el.className} overflows`);
+            if (r.width && r.right > innerWidth + 1 && s.position !== "fixed" && !el.closest("pre, .snippet, [aria-hidden=true], .ticker")) out.push(`${el.tagName}.${el.className} overflows`);
           }
           return out.slice(0, 3);
         });
@@ -771,11 +771,28 @@ describe("Browser: site quality", () => {
         const s = document.querySelector(".hero");
         const vis = (el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && parseFloat(getComputedStyle(el).opacity) > 0.99; };
         const primary = [...s.querySelectorAll(".btn-gold")];
-        return { h1: vis(s.querySelector("h1")), lede: vis(s.querySelector(".lede")), primaries: primary.length, cta: primary[0] && vis(primary[0]), href: primary[0]?.getAttribute("href") };
+        const form = primary[0]?.closest("form");
+        return { h1: vis(s.querySelector("h1")), lede: vis(s.querySelector(".lede")), primaries: primary.length, cta: primary[0] && vis(primary[0]),
+          box: !!form && vis(form.querySelector("input[name=domain]")), action: form?.getAttribute("action"), method: form?.getAttribute("method") };
       });
-      assert.deepEqual(hero, { h1: true, lede: true, primaries: 1, cta: true, href: "/security-check" }, `${viewport.width}px`);
+      assert.deepEqual(hero, { h1: true, lede: true, primaries: 1, cta: true, box: true, action: "/security-check", method: "get" }, `${viewport.width}px`);
       await page.close();
     }
+  });
+
+  test("home check box carries the domain to the Security Check, filled in but not started", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    let scans = 0;
+    await page.route("**/api/scan", (r) => { scans++; r.abort(); });
+    await page.goto(BASE + "/", { waitUntil: "load" });
+    await page.fill("#hero-domain", "https://www.Smith-Realty.com/about");
+    await page.press("#hero-domain", "Enter");
+    await page.waitForURL(/\/security-check\?domain=/);
+    await page.waitForTimeout(400);
+    assert.equal(await page.inputValue("#domain"), "smith-realty.com");
+    assert.equal(await page.isChecked("#consent"), false, "the visitor still confirms permission");
+    assert.equal(scans, 0, "nothing is scanned automatically");
+    await page.close();
   });
 
   test("pages only talk to this site (plus Cloudflare's human check on form pages)", async () => {

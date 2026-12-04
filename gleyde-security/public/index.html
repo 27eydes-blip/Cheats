@@ -14,7 +14,7 @@
   <link rel="manifest" href="/site.webmanifest">
   <link rel="preload" href="/assets/fonts/gleyde-serif-500.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/gleyde-sans-var.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/css/site.css?v=8354ba9d78">
+  <link rel="stylesheet" href="/assets/css/site.css?v=a70e4a74bf">
   <script src="/assets/js/site.js?v=307e6c3d5b"></script>
   <script src="/assets/js/chat.js?v=f171e7e770" defer></script>
 </head>
@@ -43,15 +43,56 @@
   <main id="main">
 
     <section class="hero">
-      <div class="wrap">
-        <p class="eyebrow reveal">Cybersecurity &amp; Software</p>
-        <h1 class="reveal d1">Your business runs on trust. <em>So should your website.</em></h1>
-        <p class="lede reveal d2">We find the weak spots in small-business websites, fix them, and build software that is secure from day one.</p>
-        <div class="hero-actions reveal d3">
-          <a class="btn btn-gold" href="/security-check">Run the free security check <span class="arrow" aria-hidden="true">&rarr;</span></a>
-          <a class="link" href="/how-it-works">How it works</a>
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow reveal">Cybersecurity &amp; Software</p>
+          <h1 class="reveal d1">Your business runs on trust. <em>So should your website.</em></h1>
+          <p class="lede reveal d2">We find the weak spots in small-business websites, fix them, and build software that is secure from day one.</p>
+          <form class="hero-check reveal d3" action="/security-check" method="get">
+            <label class="sr-only" for="hero-domain">Your website address</label>
+            <input id="hero-domain" name="domain" type="text" inputmode="url" autocomplete="url" placeholder="yourbusiness.com" maxlength="300" autocapitalize="off" autocorrect="off" spellcheck="false">
+            <button class="btn btn-gold" type="submit">Check my site <span class="arrow" aria-hidden="true">&rarr;</span></button>
+          </form>
+          <p class="hero-meta reveal d3">Free &middot; About 15 seconds &middot; Public information only</p>
+          <p class="hero-more reveal d3"><a class="link" href="/how-it-works">How it works <span class="arrow" aria-hidden="true">&rarr;</span></a></p>
         </div>
-        <p class="hero-meta reveal d3">Free &middot; About 15 seconds &middot; Public information only</p>
+        <div class="hero-visual reveal d2">
+          <svg class="scanner" viewBox="0 0 480 480" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="sweep-fill" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#c9a86a" stop-opacity="0"/>
+                <stop offset="1" stop-color="#c9a86a" stop-opacity="0.28"/>
+              </linearGradient>
+            </defs>
+            <g class="scanner-grid">
+              <circle cx="240" cy="240" r="220"/>
+              <circle cx="240" cy="240" r="165"/>
+              <circle cx="240" cy="240" r="110"/>
+              <circle cx="240" cy="240" r="55"/>
+              <path d="M240 12v456M12 240h456"/>
+            </g>
+            <g class="scanner-ring"><circle cx="240" cy="240" r="192"/></g>
+            <g class="scanner-sweep">
+              <path d="M240 240 L240 20 A220 220 0 0 1 381.4 71.5 Z" fill="url(#sweep-fill)"/>
+              <path class="scanner-edge" d="M240 240 L240 20"/>
+            </g>
+            <g class="scanner-blips">
+              <circle class="blip ok" cx="318" cy="150" r="4"/>
+              <circle class="blip risk" cx="150" cy="300" r="5"/>
+              <circle class="blip ok" cx="350" cy="320" r="3.5"/>
+              <circle class="blip risk" cx="200" cy="120" r="4.5"/>
+              <circle class="blip ok" cx="110" cy="190" r="3"/>
+            </g>
+            <path class="scanner-mark" d="M240 214 266 240 240 266 214 240Z"/>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="ticker" aria-label="What the free check looks at">
+      <div class="ticker-track">
+        <ul><li>HTTPS &amp; certificates</li><li>HSTS</li><li>Content Security Policy</li><li>Clickjacking</li><li>SPF</li><li>DKIM</li><li>DMARC</li><li>DNSSEC</li><li>Exposed files</li><li>Outdated software</li><li>Cookie security</li><li>Mixed content</li><li>Domain renewal</li></ul>
+        <ul aria-hidden="true"><li>HTTPS &amp; certificates</li><li>HSTS</li><li>Content Security Policy</li><li>Clickjacking</li><li>SPF</li><li>DKIM</li><li>DMARC</li><li>DNSSEC</li><li>Exposed files</li><li>Outdated software</li><li>Cookie security</li><li>Mixed content</li><li>Domain renewal</li></ul>
       </div>
     </section>
 
