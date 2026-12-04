@@ -17,6 +17,10 @@
     <a href="/canary" class="{{ 'on' if here.startswith('/canary') }}">Canary Alerts</a>
     <a href="/intel" class="{{ 'on' if here.startswith('/intel') }}">Intel</a>
   </nav>
+  <form method="post" action="/logout" style="margin-left:auto">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button class="btn" type="submit" style="background:none;cursor:pointer">Sign out</button>
+  </form>
 </header>
 {% if health.down %}
 <div class="watcher-down" role="alert"><strong>WATCHER DOWN</strong> {{ health.message }}.

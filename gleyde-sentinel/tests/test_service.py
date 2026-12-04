@@ -75,8 +75,9 @@ def test_cli_canary_status_exit_codes(cfg: Config, db, tmp_path: Path, monkeypat
 
 def test_dashboard_shows_watcher_down(cfg: Config, db, tmp_path: Path):
     from sentinel.dashboard.app import create_app
+    from tests.test_dashboard import login
     deploy(cfg, db, tmp_path / "share")
-    client = TestClient(create_app(cfg, db), base_url="http://127.0.0.1")
+    client = login(TestClient(create_app(cfg, db), base_url="http://127.0.0.1"), cfg, db)
     for url in ("/", "/scans", "/canary"):
         html = client.get(url).text
         assert 'class="watcher-down"' in html and "WATCHER DOWN" in html

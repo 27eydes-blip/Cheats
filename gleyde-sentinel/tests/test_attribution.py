@@ -232,6 +232,7 @@ def test_spoofed_ignored_name_still_alerts(cfg: Config, db, wallet: str, tmp_pat
 def test_suppressed_events_not_counted_as_alerts(cfg: Config, db, wallet: str):
     from fastapi.testclient import TestClient
     from sentinel.dashboard.app import create_app
+    from tests.test_dashboard import login
     from sentinel.dashboard.reports import build_canary_report
     canary = db.active_canaries()[0]
     w = CanaryWatcher(cfg, db, attribute_processes=False)
@@ -240,7 +241,7 @@ def test_suppressed_events_not_counted_as_alerts(cfg: Config, db, wallet: str):
     w.record(canary, canary["path"], "opened", who=ProcInfo(pid=11, name="bash", exe="/bin/bash"))
     rep = build_canary_report(db)
     assert dict(rep.summary)["Alerts"] == 1 and dict(rep.summary)["Ignored (indexers/backups)"] == 1
-    client = TestClient(create_app(cfg, db), base_url="http://127.0.0.1")
+    client = login(TestClient(create_app(cfg, db), base_url="http://127.0.0.1"), cfg, db)
     html = client.get("/canary").text
     assert "bash" in html and "/usr/bin/indexer" not in html and "Show them" in html
     assert "/usr/bin/indexer" in client.get("/canary?suppressed=true").text

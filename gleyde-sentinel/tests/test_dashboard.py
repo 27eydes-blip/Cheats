@@ -12,6 +12,26 @@ from sentinel.dashboard.app import create_app
 from sentinel.intel import analyze
 from sentinel.scanner.checks import EICAR_SHA256
 
+PASSWORD = "correct horse battery staple"
+
+
+def csrf_from(html: str) -> str:
+    import re
+    m = re.search(r'name="csrf_token" value="([^"]+)"', html)
+    assert m, "no csrf token in page"
+    return m.group(1)
+
+
+def login(client: TestClient, cfg: Config, db, password: str = PASSWORD) -> TestClient:
+    from sentinel.dashboard import auth
+    if not auth.has_password(db):
+        auth.set_password(db, password)
+    page = client.get("/login")
+    r = client.post("/login", data={"password": password, "csrf_token": csrf_from(page.text), "next": "/"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    return client
+
 
 @pytest.fixture
 def client(cfg: Config, db, samples, tmp_path: Path, monkeypatch):
@@ -25,7 +45,7 @@ def client(cfg: Config, db, samples, tmp_path: Path, monkeypatch):
     canary = db.active_canaries()[0]
     CanaryWatcher(cfg, db, attribute_processes=False).record(canary, canary["path"], "opened")
     analyze(cfg, db, EICAR_SHA256)
-    return TestClient(create_app(cfg, db))
+    return login(TestClient(create_app(cfg, db), base_url="http://127.0.0.1"), cfg, db)
 
 
 @pytest.mark.parametrize("url", ["/", "/scans", "/scans/1", "/scans/1?all=true", "/quarantine", "/canary", "/intel"])

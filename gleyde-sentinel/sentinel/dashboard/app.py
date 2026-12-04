@@ -1,23 +1,52 @@
-"""Read-only FastAPI dashboard. Binds to localhost by default; no data leaves the machine."""
+"""Read-only FastAPI dashboard, local only, behind a login.
+
+Security layers, outermost first:
+* bound to 127.0.0.1 only (enforced in config and the CLI)
+* Host header must be 127.0.0.1 or localhost (blocks DNS rebinding)
+* every page except /login needs a session (argon2-checked password, server-side
+  session, HttpOnly + SameSite=Strict cookie)
+* every state-changing request (POST/PUT/PATCH/DELETE, on any route) needs a CSRF
+  token and, when the browser sends one, a same-origin Origin/Referer
+* restrictive security headers (CSP, frame-ancestors none, no-store)
+"""
 
 from __future__ import annotations
 
 import json
 import re
+import secrets
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from urllib.parse import quote
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from sentinel import __version__
 from sentinel.canary.health import watcher_health
 from sentinel.config import Config
-from sentinel.dashboard import reports
+from sentinel.dashboard import auth, reports
 from sentinel.db import Database
 
 TEMPLATES = Path(__file__).parent / "templates"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+PUBLIC_PATHS = {"/login"}
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                               "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "Cache-Control": "no-store",
+}
+
+
+def _secure(resp: Response) -> Response:
+    for k, v in SECURITY_HEADERS.items():
+        resp.headers.setdefault(k, v)
+    return resp
 
 
 def _slug(text: str) -> str:
@@ -26,13 +55,91 @@ def _slug(text: str) -> str:
 
 def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
     db = db or Database(cfg.db_path)
+    throttle = auth.LoginThrottle()
+    session_ttl = cfg.dashboard.session_hours * 3600
+
+    async def csrf_guard(request: Request) -> None:
+        """Global dependency: applies to every route, present and future."""
+        if request.method in SAFE_METHODS:
+            return
+        origin = request.headers.get("origin") or request.headers.get("referer")
+        if not auth.origin_allowed(origin):
+            raise HTTPException(403, "cross-origin request refused")
+        sent = request.headers.get(auth.CSRF_HEADER)
+        if sent is None and "form" in request.headers.get("content-type", ""):
+            sent = (await request.form()).get(auth.CSRF_FIELD)
+        if request.url.path == "/login":
+            expected = request.cookies.get(auth.LOGIN_CSRF_COOKIE)
+        else:
+            sess = getattr(request.state, "session", None)
+            expected = sess.csrf if sess else None
+        if not auth.tokens_equal(sent if isinstance(sent, str) else None, expected):
+            raise HTTPException(403, "missing or invalid CSRF token")
+
     app = FastAPI(title="Gleyde Sentinel", version=__version__, docs_url=None, redoc_url=None,
-                  openapi_url=None)
+                  openapi_url=None, dependencies=[Depends(csrf_guard)])
     templates = Jinja2Templates(directory=str(TEMPLATES))
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next: Callable[[Request], Any]) -> Response:
+        if not auth.host_allowed(request.headers.get("host")):
+            return _secure(PlainTextResponse("invalid Host header", status_code=400))
+        request.state.session = None
+        if request.url.path not in PUBLIC_PATHS:
+            sess = auth.get_session(db, request.cookies.get(auth.SESSION_COOKIE))
+            if sess is None:
+                if request.method in SAFE_METHODS:
+                    target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+                    return _secure(RedirectResponse(f"/login?next={quote(target, safe='')}", status_code=303))
+                return _secure(PlainTextResponse("login required", status_code=401))
+            request.state.session = sess
+        return _secure(await call_next(request))
 
     def page(request: Request, name: str, **ctx: Any) -> HTMLResponse:
         health = watcher_health(cfg, db)
-        return templates.TemplateResponse(request, name, {"version": __version__, "health": health, **ctx})
+        sess = request.state.session
+        return templates.TemplateResponse(request, name, {
+            "version": __version__, "health": health, "csrf": sess.csrf if sess else "", **ctx})
+
+    # ---- login ---------------------------------------------------------
+    def login_page(request: Request, error: str = "", status: int = 200, next_url: str = "/") -> HTMLResponse:
+        token = secrets.token_urlsafe(32)
+        resp = templates.TemplateResponse(request, "login.html", {
+            "version": __version__, "csrf": token, "error": error, "next": auth.safe_next(next_url),
+            "has_password": auth.has_password(db)}, status_code=status)
+        resp.set_cookie(auth.LOGIN_CSRF_COOKIE, token, httponly=True, samesite="strict", path="/login")
+        return resp
+
+    @app.get("/login", response_class=HTMLResponse)
+    def login_form(request: Request, next: str = "/") -> HTMLResponse:
+        return login_page(request, next_url=next)
+
+    @app.post("/login")
+    async def login_submit(request: Request) -> Response:
+        form = await request.form()
+        next_url = auth.safe_next(str(form.get("next") or "/"))
+        wait = throttle.locked_for()
+        if wait > 0:
+            return login_page(request, f"Too many failed attempts. Try again in {wait:.0f}s.", 429, next_url)
+        if not auth.has_password(db):
+            return login_page(request, "No password set yet.", 403, next_url)
+        if not auth.verify_password(db, str(form.get("password") or "")):
+            throttle.failure()
+            return login_page(request, "Wrong password.", 401, next_url)
+        throttle.success()
+        token, _ = auth.create_session(db, session_ttl)
+        resp = RedirectResponse(next_url, status_code=303)
+        resp.set_cookie(auth.SESSION_COOKIE, token, max_age=int(session_ttl), httponly=True,
+                        samesite="strict", path="/")
+        resp.delete_cookie(auth.LOGIN_CSRF_COOKIE, path="/login")
+        return resp
+
+    @app.post("/logout")
+    def logout(request: Request) -> Response:
+        auth.delete_session(db, request.cookies.get(auth.SESSION_COOKIE))
+        resp = RedirectResponse("/login", status_code=303)
+        resp.delete_cookie(auth.SESSION_COOKIE, path="/")
+        return resp
 
     def export(builder: Callable[[], reports.Report], fmt: str, filename: str) -> Response:
         try:

@@ -123,8 +123,11 @@ class IntelConfig:
 
 @dataclass
 class DashboardConfig:
+    # Always 127.0.0.1: the dashboard is never exposed on a network interface.
     host: str = "127.0.0.1"
     port: int = 8765
+    # Login sessions expire after this many hours.
+    session_hours: float = 8.0
 
 
 @dataclass
@@ -242,6 +245,8 @@ def load_config(path: str | Path | None = None) -> Config:
             _apply(sub, value, key)
         else:
             raise ValueError(f"unknown config key: {key}")
+    if cfg.dashboard.host != "127.0.0.1":
+        raise ValueError("[dashboard] host must be 127.0.0.1: the dashboard only listens on loopback")
     for attr in ("blocklist_path", "allowlist_path", "yara_rules_dir"):
         value = getattr(cfg.scanner, attr)
         if value:

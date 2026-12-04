@@ -272,17 +272,52 @@ def cmd_intel_lookup(cfg: Config, args: argparse.Namespace) -> int:
 
 
 # ---- dashboard -----------------------------------------------------------
+def _prompt_password() -> str | None:
+    import getpass
+
+    from sentinel.dashboard.auth import MIN_PASSWORD_LENGTH
+
+    for _ in range(3):
+        first = getpass.getpass(f"New dashboard password (min {MIN_PASSWORD_LENGTH} chars): ")
+        if len(first) < MIN_PASSWORD_LENGTH:
+            print(f"Too short: use at least {MIN_PASSWORD_LENGTH} characters.", file=sys.stderr)
+            continue
+        if getpass.getpass("Repeat it: ") != first:
+            print("Passwords do not match.", file=sys.stderr)
+            continue
+        return first
+    return None
+
+
 def cmd_dashboard(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.dashboard import auth
+
+    db = _open(cfg)
+    if args.set_password or not auth.has_password(db):
+        if not sys.stdin.isatty():
+            print("error: no dashboard password set; run 'sentinel dashboard --set-password' in a terminal",
+                  file=sys.stderr)
+            return EXIT_ERROR
+        if not args.set_password:
+            print("First run: choose a password for the dashboard (stored as an argon2 hash).")
+        password = _prompt_password()
+        if password is None:
+            print("error: password not set", file=sys.stderr)
+            return EXIT_ERROR
+        auth.set_password(db, password)
+        print("Password saved. Existing dashboard sessions were signed out.")
+        if args.set_password:
+            return EXIT_OK
+
     import uvicorn
 
     from sentinel.dashboard.app import create_app
 
-    host = args.host or cfg.dashboard.host
+    host = "127.0.0.1"  # never anything else
     port = args.port or cfg.dashboard.port
-    if host not in ("127.0.0.1", "localhost", "::1"):
-        print(f"WARNING: dashboard bound to {host}; it has no authentication.", file=sys.stderr)
     print(f"Gleyde Sentinel dashboard on http://{host}:{port}")
-    uvicorn.run(create_app(cfg, _open(cfg)), host=host, port=port, log_level="warning")
+    uvicorn.run(create_app(cfg, db), host=host, port=port, log_level="warning",
+                proxy_headers=False, server_header=False)
     return EXIT_OK
 
 
@@ -352,9 +387,9 @@ def build_parser() -> argparse.ArgumentParser:
     il.add_argument("--provider", choices=["auto", "mock", "virustotal", "anyrun"])
     il.set_defaults(func=cmd_intel_lookup)
 
-    d = sub.add_parser("dashboard", help="serve the local web dashboard")
-    d.add_argument("--host")
+    d = sub.add_parser("dashboard", help="serve the local web dashboard (127.0.0.1 only, login required)")
     d.add_argument("--port", type=int)
+    d.add_argument("--set-password", action="store_true", help="set or change the dashboard password and exit")
     d.set_defaults(func=cmd_dashboard)
     return p
 

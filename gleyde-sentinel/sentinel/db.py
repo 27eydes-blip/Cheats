@@ -87,6 +87,16 @@ CREATE TABLE IF NOT EXISTS heartbeats (
     updated_epoch REAL,
     stopped_at    TEXT
 );
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash    TEXT PRIMARY KEY,
+    csrf          TEXT NOT NULL,
+    created_epoch REAL NOT NULL,
+    expires_epoch REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS intel_reports (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     sha256      TEXT NOT NULL,
@@ -180,3 +190,12 @@ class Database:
     # ---- canaries ------------------------------------------------------
     def active_canaries(self) -> list[dict[str, Any]]:
         return self.query("SELECT * FROM canaries WHERE active=1 ORDER BY id")
+
+    # ---- settings ------------------------------------------------------
+    def get_setting(self, key: str) -> str | None:
+        row = self.query_one("SELECT value FROM settings WHERE key=?", (key,))
+        return row["value"] if row else None
+
+    def set_setting(self, key: str, value: str) -> None:
+        self.execute("INSERT INTO settings(key, value) VALUES (?, ?)"
+                     " ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
