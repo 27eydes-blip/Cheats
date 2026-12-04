@@ -17,6 +17,7 @@
     <a href="/quarantine" class="{{ 'on' if here.startswith('/quarantine') }}">Quarantine</a>
     <a href="/canary" class="{{ 'on' if here.startswith('/canary') }}">Canary Alerts</a>
     <a href="/intel" class="{{ 'on' if here.startswith('/intel') }}">Intel</a>
+    <a href="/rules" class="{{ 'on' if here.startswith('/rules') }}">Rules</a>
   </nav>
   <form method="post" action="/logout" style="margin-left:auto">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">

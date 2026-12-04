@@ -1,8 +1,8 @@
-# Gleyde Sentinel — Phase 1.5
+# Gleyde Sentinel — Phase 2A
 
 Gleyde Sentinel is a defensive security agent for Gleyde Technologies. It does four things:
 
-- scans a folder and gives each file a risk score from 0 to 100, with the reasons listed (heuristics plus optional YARA rules)
+- scans a folder, or watches folders in real time, and gives each file a risk score from 0 to 100 with the reasons listed (heuristics, file-type checks, archive inspection, and tiered community YARA rules that passed a false-positive gate)
 - quarantines high-risk files into an encrypted vault and leaves a harmless, tagged placeholder in their place
 - deploys bait files (canaries), watches them from a background service, and silently logs who opened or copied them
 - looks up sample hashes with VirusTotal or ANY.RUN (mock mode when no API key is set), and shows everything in a password-protected local dashboard with HTML/PDF audit exports
@@ -62,12 +62,16 @@ The generator creates only benign files: the EICAR test string, plain text with 
 | `sentinel scan <path> [--no-quarantine] [--json]` | Scans and scores files, then quarantines those at or above the threshold. Exit code 3 means threats were found. Prints skipped files, notices (e.g. a missing vault key) and a red WATCHER DOWN line when canaries are unwatched. |
 | `sentinel rules list` | Shows the loaded YARA rule files, errors, and whether yara-python is installed. |
 | `sentinel rules update --from <dir\|file.yar\|file.zip\|https://...>` | Replaces the local ruleset after compiling every file. The old set is kept as `rules.prev`. |
+| `sentinel rules sync [--source NAME] [--update] [--verbose]` | Fetches the pinned community rulesets into **staging** (never active), compiling one file at a time. `--update` moves the pins to the latest commits (written to `<data_dir>/rulesets/sources.lock.json`). |
+| `sentinel rules fpcheck [--path DIR] [--workers N]` | Runs every staged rule over the clean corpus and disables rules that match clean files (`disabled.json`, `fpcheck.md`). |
+| `sentinel rules promote` | Activates the staged set, only if fpcheck ran on exactly that version and passed. Keeps the previous set as `active.prev`. Builds the file-type groups. |
+| `sentinel watch-files [DIR ...] [--no-quarantine] [--verbose]` | Real-time scanning of the given directories (or `[realtime] paths`). Silent unless `--verbose`. |
 | `sentinel quarantine list [--all] [--json]` | Lists vault items (`--all` includes restored items). |
 | `sentinel quarantine restore <id> [--to PATH] [--force]` | Decrypts a file, checks its hash and puts it back with its original mode and mtime. |
 | `sentinel canary deploy <dir>` | Writes `passwords.xlsx`, `wallet_backup.txt` and `client_list.docx`. It never overwrites existing files. |
 | `sentinel canary watch [--verbose]` | Runs the watcher in the foreground. Silent unless `--verbose` (stderr only). |
-| `sentinel canary status` | Watcher health from the heartbeat. Exit code 4 means WATCHER DOWN. |
-| `sentinel service install\|uninstall\|status [--user\|--system] [--dry-run]` | Runs the watcher as a systemd unit (Linux), launchd agent/daemon (macOS) or scheduled task (Windows). `--dry-run` prints the files and commands. |
+| `sentinel canary status` | Health of both watchers from their heartbeats. Exit code 4 means WATCHER DOWN or FILE WATCHER DOWN. |
+| `sentinel service install\|uninstall\|status [--user\|--system] [--dry-run] [--file-watcher [--watch DIR ...]]` | Runs the canary watcher (or, with `--file-watcher`, the real-time scanner as a second service) as a systemd unit (Linux), launchd agent/daemon (macOS) or scheduled task (Windows). `--dry-run` prints the files and commands. |
 | `sentinel key status` | Where the vault key comes from (env, keychain, legacy file) and its fingerprint. |
 | `sentinel key generate [--store]` | Prints a new key for `GLEYDE_QUARANTINE_KEY`, or with `--store` creates one in the OS keychain. Never replaces an existing key. |
 | `sentinel key migrate` | Moves a Phase 1 `quarantine.key` file into the OS keychain and deletes the file. |
@@ -83,9 +87,17 @@ sentinel/
   core.py            scan → score → quarantine pipeline shared by CLI/dashboard
   keystore.py        vault key: env var → OS keychain → legacy file (read-only)
   service.py         systemd / launchd / Task Scheduler definitions
+  realtime.py        watch-files: watchdog/fanotify events → settle → scan → quarantine
   scanner/           checks.py (heuristics, second-signal gate, allowlist), engine.py (walker,
-                     timed reads), yara_rules.py (optional YARA engine + ruleset update)
-  rules/starter.yar  bundled harmless starter rules
+                     timed reads, deep checks), yara_rules.py (YARA engine, community set, type
+                     groups), cache.py (incremental cache), pool.py (worker processes),
+                     fileio.py (bounded/mmap reads), filetype.py (magic typing, mismatch),
+                     archive.py (in-memory zip/tar/gzip inspection, Office macros)
+  ruleset/           sync.py (pinned fetch, licences, per-file compile), corpus.py (clean corpus),
+                     gate.py (fpcheck, promote), tiers.py (tiers, families, caps), split.py +
+                     groups.py (lossless pruning by file type), overview.py (Rules page/report)
+  rules/             starter.yar (bundled harmless starter rules), sources.lock.json (pins),
+                     SOURCES.md (licences)
   quarantine/        vault.py (Fernet vault, restore), placeholder.py (tagged placeholders)
   canary/            baits.py, deploy.py, watcher.py, fanotify.py, attribution.py, health.py
   intel/             providers.py (VirusTotal, ANY.RUN, mock), http.py (retries/backoff),
@@ -93,7 +105,7 @@ sentinel/
   dashboard/         app.py (FastAPI), auth.py (login, sessions, CSRF, Host checks),
                      reports.py (HTML/PDF export), templates/
   testdata.py        harmless sample generator (used by tests and tools/)
-tools/generate_test_data.py
+tools/generate_test_data.py, tools/baseline.py (record/compare), tools/detection_report.py
 tests/
 ```
 
@@ -119,7 +131,13 @@ Each check adds points and belongs to a category. Every point added is listed as
 | High entropy (≥ `entropy_threshold`) | 25, or 5 for known compressed/media formats | content |
 | Executable modified within `recent_exec_days` | 20 | recency |
 | Executable in an odd location (`/tmp/`, `Downloads`, `AppData\Roaming`, Startup, …: `odd_locations`) | 15 | location |
-| YARA match | the rule's `meta: score` | the rule's `meta: category` (default content) |
+| Executable content (PE/ELF/Mach-O) behind a document, media, archive or text extension | 60 | type |
+| Shebang script behind a document or media extension | 30 | type |
+| VBA macro project in an Office file (25 if the extension is a macro-free `.docx`/`.xlsx`/`.pptx`) | 15 | content |
+| Something inside a zip/tar/gzip (`archive:<check>`, the strongest member per check) | as for a file | as for a file |
+| YARA match, HIGH tier | 80 (`high_points`) | decisive (`high_decisive`) |
+| YARA match, SUSPICIOUS tier | 30 (`suspicious_points`), starter rules use their `meta: score` | content |
+| YARA match, INFORMATIONAL tier | 0, report only | info |
 
 **Second signal required.** Unless a decisive finding fired, a file only reaches the quarantine threshold when findings from **at least two categories** fired. Otherwise the score is capped at threshold − 1 and the reasons say so (`[cap] only one kind of signal ...`). A `.js` or `.sh` file is no longer scored for its extension at all; a script only scores through content (dropper markers, YARA), and still needs a second kind of signal to be quarantined.
 
@@ -205,9 +223,47 @@ The watcher writes a heartbeat to the database every 30 s (`heartbeat_interval`)
 - Each lookup writes `<data_dir>/reports/intel/<sha256>/<provider>-<timestamp>.json` and a database row.
 - Both clients are tested against mocked HTTP. **Neither has been run against a live account.** ANY.RUN endpoint access depends on your plan; change `anyrun_url` if needed.
 
+### Community rulesets (Phase 2A items 1–3)
+
+```bash
+sentinel rules sync        # signature-base + ReversingLabs, pinned commits → <data_dir>/rulesets/staging
+sentinel rules fpcheck     # every staged rule over the clean corpus; noisy rules are disabled
+sentinel rules promote     # staging → active (refused unless fpcheck passed on this exact version)
+```
+
+- **Sources and licences** (`sentinel/rules/SOURCES.md`): Neo23x0/signature-base (DRL 1.1, commercial use allowed, rule authors are kept in every match) and ReversingLabs (MIT) are the default. Yara-Rules (GPL) and Elastic protections-artifacts (Elastic License 2.0) are **opt-in** (`[rules] sources`) because they restrict commercial or hosted use; Gleyde may sell services using these rules, so get legal review first. Individual files with their own non-commercial or unknown licence meta are excluded unless `allow_restricted_rule_files = true`.
+- Each file is compiled on its own; broken files go to `rulesets/broken/<source>/` with the error. The externals `filename`, `filepath`, `extension`, `filetype` and `owner` are declared and filled at scan time.
+- **False-positive gate**: the clean corpus is system binaries and libraries, Python site-packages, `node_modules` where present, and Sentinel's own source (`corpus_paths` to change it). A rule matching more than `fp_max_hits_system` / `fp_max_hits_other` clean files (default 0) is disabled with the evidence paths in `disabled.json`. A regression test fails if the active set gives any decisive hit on Sentinel's own source.
+- **Tiers**: HIGH (malware families, known offensive tools; may quarantine alone), SUSPICIOUS (needs a second kind of signal), INFORMATIONAL (packers, compilers, PUA, hacktool-ish; reported, never scored). The mapping is a heuristic on rule names, tags and metadata; override any rule with `[rules.tier_overrides]`. Matches from the same family count once; per-tier caps limit how much one tier can add.
+- **Pruning by file type**: at promote, rules whose condition requires a magic number (`uint16(0) == 0x5A4D and …`, `pe.is_pe and …`) are moved to per-type groups (PE, ELF, Mach-O, OLE, PDF, zip, RTF). A file runs the type-independent rules plus its own type's group. Only provably lossless moves are made; verified on 8,588 files against the unpruned set with zero differences.
+
+### Scan performance (item 4)
+
+- **Incremental cache** (`<data_dir>/scan_cache.db`): a file is not read again while its path, device, inode, size, mtime and ctime are unchanged and the rules and config are the same. Any rule, tier, config or Sentinel version change empties it. Blocklist, allowlist and recency are re-evaluated on every hit. Delete the file any time.
+- **Worker processes** (`workers`, default up to 4): each file has a deadline; a hung or crashed worker is killed and replaced and the file reported as an error. If workers cannot start, the scan continues in-process.
+- YARA sees the whole file up to `yara_max_bytes` (memory-mapped, read-only, in a worker; at most 64 MB copied when in-process), with a per-file timeout and `yara_max_matches`.
+
+### File types and archives (item 5)
+
+- Files are typed by magic bytes: pe, elf, macho, script, office, pdf, archive, other. The type is shown in reports and passed to YARA as `filetype`.
+- A mismatch between the extension and the content is a signal of its own (see the table). "MZ" at the start of a text file is not a PE: a PE header or binary content is required.
+- zip, tar and gzip files up to `archive_max_bytes` are opened **in memory only** (nothing is extracted to disk, links in tars are never followed) and each member gets the full content checks. Limits: depth, entries, bytes per member, total bytes, compression ratio and time. Hitting one leaves a 0-point note. 7z/RAR/xz/bzip2/zstd are typed but not opened.
+
+### Real-time scanning (item 6)
+
+```bash
+sentinel watch-files ~/Downloads ~/Desktop --verbose      # foreground
+sentinel service install --file-watcher --watch ~/Downloads   # second background service
+```
+
+- watchdog events (plus fanotify close-after-write on Linux as root) are debounced: a file is scanned once no event arrived for `settle_delay` seconds and its size and mtime stopped changing. At most `max_pending` files wait; beyond that, events are dropped and the directory is rescanned once things calm down.
+- Same engine, allowlist, cache and quarantine rules as `sentinel scan`. The data directory, vault, rules, logs, DB and canary baits are never scanned. Sentinel's own placeholder writes are recognised and not rescanned, and a file you restored from quarantine is not quarantined again.
+- Its own heartbeat: **FILE WATCHER DOWN** in `sentinel service status`, after scans and in the dashboard when `[realtime] paths` are configured and the watcher is not running (or its heartbeat is stale).
+- It scans after a file is written; it does not block a file from running.
+
 ### Dashboard (item 7)
 
-Pages for the overview, scans, the quarantine vault, canary alerts (and ignored events) and intel results, with HTML/PDF exports. Dark theme with gold accents.
+Pages for the overview, scans, the quarantine vault, canary alerts (and ignored events), intel results and **Rules** (active ruleset version, sources and licences, rules per tier, disabled rules with evidence, last sync, last FP check), with HTML/PDF exports. Dark theme with gold accents.
 
 - Binds to **127.0.0.1 only**; the config refuses any other host and the CLI has no `--host` option.
 - Rejects requests whose `Host` header is not `127.0.0.1` or `localhost` (any port), which stops DNS-rebinding attacks.

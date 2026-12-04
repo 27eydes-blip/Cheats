@@ -61,6 +61,8 @@ def checks_of(res) -> dict[str, int]:
     (zbytes({"a": b"x"}), "a.zip", "archive"), (gzip.compress(b"x"), "a.gz", "archive"),
     (tbytes({"a": b"x"}), "a.tar", "archive"), (b"7z\xbc\xaf\x27\x1c\0\0", "a.7z", "archive"),
     (b"hello world\n", "a.txt", "other"), (b"", "empty", "other"),
+    (b"MZ is how the notes start\n", "a.txt", "other"),
+    (b"MZ" + b"\x00" * 58 + (0x80).to_bytes(4, "little") + b"\x00" * 64 + b"PE\x00\x00", "x", "pe"),
 ])
 def test_sniff(head: bytes, name: str, kind: str):
     assert sniff(head, name).kind == kind

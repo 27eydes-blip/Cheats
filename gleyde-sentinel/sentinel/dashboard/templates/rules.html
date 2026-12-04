@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Rules{% endblock %}
+{% block content %}
+<h1>Detection rules</h1>
+<div class="sub">Community YARA rulesets: synced to staging, checked against clean files, then promoted. Read-only.</div>
+{% set a = ov.active %}
+<div class="cards">
+  <div class="card"><div class="n mono" style="font-size:18px;padding:7px 0">{{ a.version if a else 'none' }}</div><div class="l">Active ruleset</div></div>
+  <div class="card"><div class="n">{{ (a.rules - a.tier_totals.disabled) if a else 0 }}</div><div class="l">Rules enabled</div></div>
+  <div class="card"><div class="n">{{ a.tier_totals.disabled if a else 0 }}</div><div class="l">Disabled (FP gate / config)</div></div>
+  <div class="card"><div class="n mono" style="font-size:14px;padding:9px 0">{{ a.built_at if a else '-' }}</div><div class="l">Last sync (active)</div></div>
+  <div class="card"><div class="n mono" style="font-size:14px;padding:9px 0">{{ a.fpcheck.ran_at if a and a.fpcheck else '-' }}</div><div class="l">Last FP check (active)</div></div>
+</div>
+{% if not a %}<div class="empty">No community ruleset is active. Run <span class="mono">sentinel rules sync</span>,
+<span class="mono">sentinel rules fpcheck</span> and <span class="mono">sentinel rules promote</span>. Scans use the bundled starter rules only.</div>{% endif %}
+{% if a and not ov.use_active %}<div class="watcher-down" role="alert">[rules] use_active_ruleset = false: the active set is not used by scans.</div>{% endif %}
+
+{% if ov.staging and (not a or ov.staging.version != a.version) %}
+<h2>Staged, not active</h2>
+<p>Ruleset <span class="mono">{{ ov.staging.version }}</span> synced {{ ov.staging.built_at }}:
+{% if ov.staging.fpcheck %}false-positive check {{ 'PASSED' if ov.staging.fpcheck.passed else 'FAILED' }} at {{ ov.staging.fpcheck.ran_at }}
+({{ ov.staging.fpcheck.rules_disabled }} rules disabled){% if not ov.staging.fpcheck.passed %}: {{ ov.staging.fpcheck.reason }}{% endif %}.
+{% else %}not yet checked: run <span class="mono">sentinel rules fpcheck</span>.{% endif %}</p>
+{% endif %}
+
+{% if a %}
+<h2>Rules by tier</h2>
+<table><tr><th>Source</th><th>Commit</th><th>High</th><th>Suspicious</th><th>Informational</th><th>Disabled</th></tr>
+{% for src, t in a.tiers.items() %}<tr><td>{{ src }}</td><td class="mono">{{ (a.sources.get(src, {}).get('commit') or '')[:12] }}</td>
+<td>{{ t.high }}</td><td>{{ t.suspicious }}</td><td>{{ t.informational }}</td><td>{{ t.disabled }}</td></tr>{% endfor %}
+<tr><th>Total</th><th></th><th>{{ a.tier_totals.high }}</th><th>{{ a.tier_totals.suspicious }}</th><th>{{ a.tier_totals.informational }}</th><th>{{ a.tier_totals.disabled }}</th></tr>
+</table>
+<p class="sub">High: {{ ov.policy.high_points }} points{{ ', may quarantine on its own' if ov.policy.high_decisive }}. Suspicious:
+{{ ov.policy.suspicious_points }} points, needs a second kind of signal. Informational: reported, never scored.
+{% if ov.policy.overrides %}Overrides: {% for k, v in ov.policy.overrides.items() %}<span class="mono">{{ k }}</span> → {{ v }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %}
+{% if a.groups %}Pruned by file type: {% for g, n in a.groups.items() %}{{ g }} {{ n }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %}</p>
+
+{% if a.fp_report %}
+<h2>False-positive check</h2>
+<p>{{ a.fp_report.rules_tested }} rules over {{ a.fp_report.corpus_files }} clean files in {{ a.fp_report.seconds }}s:
+{{ a.fp_report.rules_disabled }} disabled. Read errors {{ a.fp_report.files_with_errors }}, timeouts {{ a.fp_report.timeouts }}.</p>
+<table><tr><th>Source</th><th>Rules tested</th><th>Disabled</th><th>Rule FP rate</th><th>Clean files hit (before the gate)</th></tr>
+{% for s, v in a.fp_report.per_source.items() %}<tr><td>{{ s }}</td><td>{{ v.rules_tested }}</td><td>{{ v.rules_disabled }}</td>
+<td>{{ '%.2f' % (v.rule_fp_rate * 100) }}%</td><td>{{ v.clean_files_hit }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+
+<h2>Disabled rules</h2>
+{% if a.disabled %}
+<table><tr><th>Rule</th><th>Clean files hit</th><th>Reason</th><th>Example</th></tr>
+{% for d in a.disabled[:500] %}<tr><td class="mono">{{ d.id }}</td><td>{{ d.hits if d.hits is defined else '' }}</td><td>{{ d.reason }}</td>
+<td class="mono">{{ (d.evidence or [''])[0] if d.evidence is defined else '' }}</td></tr>{% endfor %}
+</table>
+{% if a.disabled|length > 500 %}<p class="sub">First 500 of {{ a.disabled|length }} shown.</p>{% endif %}
+{% else %}<div class="empty">No rules disabled.</div>{% endif %}
+{% endif %}
+
+<h2>Sources and licences</h2>
+<table><tr><th>Source</th><th>Licence</th><th>Commercial use</th><th>In use</th><th>Pinned commit</th><th>Notes</th></tr>
+{% for s in ov.licences %}<tr><td>{{ s.name }}<br><span class="mono" style="font-size:11px">{{ s.repo }}</span></td><td>{{ s.license }}</td>
+<td>{% if s.commercial_ok %}<span class="tag">ok</span>{% else %}<span class="tag bad">restricted: opt-in</span>{% endif %}</td>
+<td>{{ 'yes' if s.enabled else 'no' }}</td><td class="mono">{{ s.commit[:12] }}</td><td>{{ s.note }}</td></tr>{% endfor %}
+</table>
+<p class="sub">Restricted licences are never synced by default. Gleyde may sell services using these rules: check the licence notes before enabling one.</p>
+{% endblock %}

@@ -48,7 +48,8 @@ def client(cfg: Config, db, samples, tmp_path: Path, monkeypatch):
     return login(TestClient(create_app(cfg, db), base_url="http://127.0.0.1"), cfg, db)
 
 
-@pytest.mark.parametrize("url", ["/", "/scans", "/scans/1", "/scans/1?all=true", "/quarantine", "/canary", "/intel"])
+@pytest.mark.parametrize("url", ["/", "/scans", "/scans/1", "/scans/1?all=true", "/quarantine", "/canary", "/intel",
+                                 "/rules"])
 def test_pages_render(client, url):
     r = client.get(url)
     assert r.status_code == 200

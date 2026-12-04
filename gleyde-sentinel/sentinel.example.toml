@@ -27,6 +27,18 @@ yara_enabled = true            # needs: pip install 'gleyde-sentinel[yara]'
 yara_bundled_rules = true      # sentinel/rules/starter.yar
 yara_rules_dir = ""            # default: <data_dir>/rules  (managed by `sentinel rules update`)
 yara_timeout = 10              # seconds per file
+yara_max_bytes = 536870912     # YARA sees the whole file up to this (memory-mapped in a worker process)
+yara_max_matches = 64          # stop evaluating a file after this many rule matches
+workers = -1                   # scan worker processes: -1 = auto (CPUs, max 4), 0 = in-process
+cache = true                   # incremental cache: unchanged files are not re-read (<data_dir>/scan_cache.db)
+# Archives (zip, tar, gzip) are opened in memory only, never extracted; zip-bomb limits:
+archive_inspect = true
+archive_max_bytes = 67108864   # archives bigger than this are not opened
+archive_max_depth = 2          # nested archives
+archive_max_entries = 1000
+archive_max_member = 16777216  # bytes decompressed per member
+archive_max_total = 134217728  # bytes decompressed per archive, all levels together
+archive_max_ratio = 100        # compression ratio above which a member is refused
 exclude_dirs = [".git", "__pycache__", "node_modules"]
 
 [quarantine]
@@ -61,6 +73,48 @@ anyrun_url = "https://api.any.run/v1"
 max_retries = 3                # on 429 / 5xx / timeouts
 backoff_base = 1.0             # seconds; doubles each retry (with jitter)
 backoff_max = 60.0             # cap; a longer Retry-After is reported, not waited out
+
+[rules]
+# Community YARA rulesets: `sentinel rules sync`, then `rules fpcheck`, then `rules promote`.
+# GPL ("yara-rules") and Elastic License ("elastic") sources are opt-in: see sentinel/rules/SOURCES.md.
+sources = ["signature-base", "reversinglabs"]
+lockfile = ""                  # default: bundled sentinel/rules/sources.lock.json (pinned commits)
+allow_restricted_rule_files = false   # files with their own non-commercial / unknown licence meta
+use_active_ruleset = true      # scans use <data_dir>/rulesets/active
+prune_by_type = true           # PE-only rules run only on PE files, etc. (lossless; built at promote)
+# Tiers: HIGH may quarantine alone, SUSPICIOUS needs a second kind of signal, INFORMATIONAL scores 0.
+high_points = 80
+high_decisive = true
+high_cap = 100
+suspicious_points = 30
+suspicious_cap = 45
+# False-positive gate: clean corpus (empty = system dirs, site-packages, Sentinel's own source).
+corpus_paths = []              # e.g. ["system:/opt/vendor", "packages:/srv/node_modules"]
+corpus_include_project = true
+corpus_max_files_per_root = 3000
+corpus_max_file_size = 16777216
+fp_max_hits_system = 0         # a rule matching more clean files than this is disabled
+fp_max_hits_other = 0
+fp_min_corpus_files = 300      # fpcheck fails (and promote refuses) with a smaller corpus
+
+[rules.tier_overrides]
+# Glob on "<source>/<file>:<rule>", "<source>:<rule>" or "<rule>"; tiers: high, suspicious,
+# informational, disabled. Examples:
+# "MAL_Emotet_*" = "high"
+# "signature-base:SUSP_*" = "informational"
+
+[realtime]
+# `sentinel watch-files` / `sentinel service install --file-watcher`
+paths = []                     # directories to watch recursively, e.g. ["/home/me/Downloads"]
+settle_delay = 2.0             # seconds without events (and stable size/mtime) before a file is scanned
+max_pending = 10000            # beyond this, events are dropped and the directory is rescanned later
+batch_size = 256
+quarantine = true              # also needs [quarantine] auto_quarantine = true
+record_clean = false           # store clean results too (off: only flagged files and errors)
+fanotify = "auto"              # Linux+root: also catch close-after-write via fanotify; "off" = watchdog only
+ignore_paths = []              # never scanned (data dir, vault, rules and canaries always are)
+heartbeat_interval = 30.0
+heartbeat_stale_after = 90.0   # older than this = FILE WATCHER DOWN
 
 [dashboard]
 host = "127.0.0.1"             # fixed: any other value is refused

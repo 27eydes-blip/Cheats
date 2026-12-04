@@ -204,6 +204,12 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
                         "SELECT COUNT(*) n FROM canary_events WHERE suppressed=1")["n"],
                     canaries=db.query("SELECT * FROM canaries ORDER BY id"))
 
+    @app.get("/rules", response_class=HTMLResponse)
+    def rules(request: Request) -> HTMLResponse:
+        from sentinel.ruleset.overview import overview
+
+        return page(request, "rules.html", ov=overview(cfg))
+
     @app.get("/intel", response_class=HTMLResponse)
     def intel(request: Request) -> HTMLResponse:
         return page(request, "intel.html", reports=db.query("SELECT * FROM intel_reports ORDER BY id DESC"))

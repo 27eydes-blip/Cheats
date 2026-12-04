@@ -221,7 +221,8 @@ def fp_markdown(rep: FPReport, disabled: dict[str, Any]) -> str:
              f"Read errors: {rep.files_with_errors}, timeouts: {rep.timeouts}.", "",
              f"**Result: {'PASSED' if rep.passed else 'FAILED'}** — {rep.reason}. "
              f"Rules disabled: **{rep.rules_disabled}**.", "",
-             "## Per source", "", "| Source | Rules tested | Disabled | Rule FP rate | Clean files hit | File FP rate |",
+             "## Per source", "", "Clean files hit = files matched by the source's rules before disabling.", "",
+             "| Source | Rules tested | Disabled | Rule FP rate | Clean files hit | File FP rate |",
              "|---|---|---|---|---|---|"]
     for s, v in rep.per_source.items():
         lines.append(f"| {s} | {v['rules_tested']} | {v['rules_disabled']} | {v['rule_fp_rate']:.2%} | "

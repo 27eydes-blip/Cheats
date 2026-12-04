@@ -394,8 +394,9 @@ class Scanner:
         inner = PurePosixPath(member.rsplit("!/", 1)[-1])
         head = blob[:self.config.sample_bytes]
         ft = filetype.sniff(blob[:4096], inner.name)
+        mismatch = filetype.check_mismatch(inner.name, ft)
         found: list[Finding | None] = [checks.check_eicar(head), *checks.check_extensions(Path(inner.name), head),
-                                       filetype.check_mismatch(inner.name, ft)]
+                                       mismatch if mismatch is not None and mismatch.points > 0 else None]
         if ft.container == "ole" and archive.ole_macro_markers(blob):
             found.append(Finding("office_macros", archive.SCORE_MACROS,
                                  "Office document contains a VBA macro project (signal only)", checks.CONTENT))

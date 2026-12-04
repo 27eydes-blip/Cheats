@@ -64,7 +64,13 @@ def sniff(head: bytes, name: str = "") -> FileType:
     """Type from the first bytes (give at least 512 for tar detection)."""
     ext = PurePath(name).suffix.lower() if name else ""
     if head[:2] == b"MZ":
-        return FileType(PE, "PE/DOS executable")
+        # "MZ" alone is two letters of text: require the PE signature where e_lfanew points,
+        # or at least binary content (a DOS-only MZ executable).
+        lfanew = int.from_bytes(head[0x3C:0x40], "little") if len(head) >= 0x40 else -1
+        if 0x40 <= lfanew <= len(head) - 4 and head[lfanew:lfanew + 4] == b"PE\x00\x00":
+            return FileType(PE, "PE executable")
+        if not _textual(head[:512]):
+            return FileType(PE, "MZ/DOS executable")
     if head[:4] == b"\x7fELF":
         return FileType(ELF, "ELF executable")
     if head[:4] in (b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe"):
