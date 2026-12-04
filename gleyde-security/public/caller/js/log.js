@@ -7,6 +7,12 @@ import { go, markStale, state } from "./state.js";
 const form = () => $("#lead-form");
 let dncRun = null;
 
+function syncDnc() {
+  const dnc = form().elements.outcome.value === "do_not_call";
+  $("#lf-dnc-note").hidden = !dnc;
+  $("#lf-dnc-box").checked = dnc;
+}
+
 export function initLog() {
   const f = form();
   const industry = $("#lf-industry");
@@ -17,8 +23,13 @@ export function initLog() {
       el("input", { type: "radio", name: "outcome", value: v, required: true }),
       el("span", { text: label })));
   }
-  chips.addEventListener("change", () => {
-    $("#lf-dnc-note").hidden = f.elements.outcome.value !== "do_not_call";
+  chips.addEventListener("change", syncDnc);
+  /* The do-not-call checkbox and the "Do not call" outcome are the same choice: keep them in step. */
+  $("#lf-dnc-box").addEventListener("change", (e) => {
+    const radio = f.querySelector('input[name="outcome"][value="do_not_call"]');
+    if (e.target.checked) radio.checked = true;
+    else if (radio.checked) radio.checked = false;
+    syncDnc();
   });
   dncRun = watchDnc($("#lf-phone"), $("#lf-dnc"));
 
@@ -29,6 +40,7 @@ export function initLog() {
       $("#lf-duration").value = "";
       $("#lf-dnc").textContent = "";
       $("#lf-dnc-note").hidden = true;
+      $("#lf-dnc-box").checked = false;
       showFieldErrors(f, "lf", {});
       setStatus($("#lf-status"), "");
     });
@@ -94,7 +106,7 @@ export function prefillLog(values = {}) {
         if (radio) radio.checked = true;
       } else input.value = String(v);
     }
-    $("#lf-dnc-note").hidden = f.elements.outcome.value !== "do_not_call";
+    syncDnc();
     if (values.id) {
       const ed = $("#lf-editing");
       ed.textContent = `Logging a new call for ${values.business || "this lead"}`;

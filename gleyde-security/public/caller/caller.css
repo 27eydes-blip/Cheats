@@ -615,6 +615,11 @@ legend {
   accent-color: var(--gold);
   margin: 0;
 }
+/* The do-not-call box sits in the lead form, which phones tap with a thumb: give the checkbox
+   itself a full 44px-tall hit area (it still draws at 26px). */
+.dnc-box input {
+  height: 44px;
+}
 .consent label {
   font-weight: 600;
   min-height: 44px;

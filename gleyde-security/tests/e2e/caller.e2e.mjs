@@ -184,7 +184,16 @@ describe("Caller dashboard in a browser", { skip: SKIP }, () => {
     const phone = uniquePhone();
     await page.fill("#lf-business", `DNC Co ${rnd()}`);
     await page.fill("#lf-phone", phone);
+    // The per-lead do-not-call checkbox and the "Do not call" outcome stay in step.
+    await page.check("#lf-dnc-box");
+    assert.equal(await page.isChecked('#lf-outcomes input[value="do_not_call"]'), true);
+    assert.equal(await page.isVisible("#lf-dnc-note"), true);
+    await page.uncheck("#lf-dnc-box");
+    assert.equal(await page.isChecked('#lf-outcomes input[value="do_not_call"]'), false);
+    assert.equal(await page.isVisible("#lf-dnc-note"), false);
+    await page.check('#lf-outcomes input[value="interested"]', { force: true });
     await page.check('#lf-outcomes input[value="do_not_call"]', { force: true });
+    assert.equal(await page.isChecked("#lf-dnc-box"), true);
     assert.equal(await page.isVisible("#lf-dnc-note"), true);
     await page.click("#lf-save");
     await page.waitForSelector("#lf-status.ok");

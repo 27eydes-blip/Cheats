@@ -159,3 +159,18 @@ describe("Public site unchanged; dashboard kept out of search", () => {
     assert.ok(!/^\s*database_id\s*=\s*"caller-local"/m.test(toml));
   });
 });
+
+describe("Practice Mode never calls anyone", () => {
+  test("no tel: links, dialing or phone numbers in the practice code or screen", () => {
+    const client = read(path.join(PUB, "caller", "js", "practice.js"));
+    const server = read(path.join(SITE, "lib", "caller", "practice.js"));
+    const html = read(path.join(PUB, "caller", "index.html"));
+    const view = html.slice(html.indexOf('data-view="practice"'), html.indexOf("</section>", html.indexOf('data-view="practice"')));
+    assert.ok(view.length > 200, "found the practice screen");
+    for (const [name, src] of [["client", client], ["server", server], ["screen", view]]) {
+      assert.ok(!/tel:|sms:|callto:/i.test(src), `${name}: no tel:/sms: links`);
+      assert.ok(!/\b(twilio|autodial|dialer)\b/i.test(src), `${name}: no dialing service`);
+    }
+    assert.ok(!/\(\d{3}\) \d{3}-\d{4}|\b\d{3}-\d{3}-\d{4}\b/.test(server), "the simulated prospect has no real-looking phone number");
+  });
+});
