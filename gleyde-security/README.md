@@ -250,9 +250,7 @@ BASE_URL=http://localhost:8788 node --test tests/e2e/caller.e2e.mjs   # browser 
    earnings, and the **goal limits** callers can choose between.
 6. **WAF rule (optional):** add `/api/caller` to the existing rate-limiting rule's paths. The app already
    limits itself, so this is extra.
-7. **Privacy page (consider):** `privacy.html` doesn't mention the call records kept about businesses
-   you phone (business name, contact name, number, notes, check results, 12-month retention). Worth a
-   short paragraph before launch.
+7. **Privacy page:** done. `privacy.html` now has a "Phone calls and our callers" section (draft, for attorney review).
 8. **Deploy workflow:** the parked workflow in `.github/workflows-disabled/` runs `npm run test:e2e`
    without a caller database. That's fine, because the caller e2e suite skips itself there. To run the
    caller browser tests in CI too, it would need `--d1 CALLER_DB=…` on its dev-server step. This was left
