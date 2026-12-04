@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -11,7 +9,8 @@ from typing import Callable
 from sentinel.config import Config
 from sentinel.db import Database
 from sentinel.quarantine import QuarantineError, QuarantineVault
-from sentinel.quarantine.vault import EXEC_BITS
+from sentinel.quarantine import placeholder
+from sentinel.quarantine.vault import load_or_create_key
 from sentinel.scanner import FileResult, Scanner
 
 
@@ -36,32 +35,38 @@ class ScanSummary:
         return [r for r in self.results if r.skipped]
 
 
-def _untouched_placeholders(db: Database) -> set[str]:
-    """Placeholders whose size, mtime and (non-exec) mode are as Sentinel left them.
-
-    Checked with lstat only. A placeholder that was replaced or modified is scanned
-    like any other file, so swapping malware in at that path is still caught.
-    """
-    keep: set[str] = set()
-    for row in db.query(
-        "SELECT original_path, size, original_mtime FROM quarantine"
-        " WHERE status='quarantined' AND placeholder_sha256 IS NOT NULL"
-    ):
-        try:
-            st = os.lstat(row["original_path"])
-        except OSError:
-            continue
-        if (stat.S_ISREG(st.st_mode) and st.st_size == row["size"]
-                and abs(st.st_mtime - row["original_mtime"]) < 1e-3
-                and not st.st_mode & EXEC_BITS):
-            keep.add(row["original_path"])
-    return keep
-
-
 def protected_paths(db: Database) -> set[str]:
-    """Paths the scanner must not open: canary baits (reading them would raise false
-    alarms) and untouched quarantine placeholders (re-quarantining them is pointless)."""
-    return {c["path"] for c in db.active_canaries()} | _untouched_placeholders(db)
+    """Paths the scanner must not open: canary baits (reading them would raise false alarms)."""
+    return {c["path"] for c in db.active_canaries()}
+
+
+def mark_placeholders(results: list[FileResult], db: Database, key: bytes | None) -> None:
+    """Neutralise results that are Sentinel placeholders so they are never re-quarantined.
+
+    Identification is by content (marker + zero padding), not by mode bits or
+    timestamps, so it behaves the same on Windows and POSIX.
+    """
+    for r in results:
+        if r.error or r.skipped:
+            continue
+        info = placeholder.identify(r.head, r.size, r.sha256, key)
+        if info is None:
+            continue
+        row = db.query_one(
+            "SELECT id FROM quarantine WHERE sha256=? AND status='quarantined' ORDER BY id DESC LIMIT 1",
+            (info.original_sha256,),
+        )
+        ref = f"quarantine #{row['id']}" if row else "no active quarantine record"
+        tag = "tag verified" if info.verified else "tag NOT verified with current key"
+        r.findings = []
+        r.note = f"Sentinel placeholder for {info.original_sha256[:16]}... ({ref}; {tag})"
+
+
+def _placeholder_key(cfg: Config) -> bytes | None:
+    try:
+        return placeholder.derive_key(load_or_create_key(cfg))
+    except Exception:
+        return None  # placeholders are still recognised structurally, just not verified
 
 
 def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | None = None,
@@ -81,6 +86,7 @@ def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | N
         skip_dirs=[cfg.data_dir],
         on_result=on_result,
     )
+    mark_placeholders(summary.results, db, _placeholder_key(cfg))
     for r in summary.results:
         note = r.note or r.skipped or (f"error: {r.error}" if r.error else None)
         db.add_scan_result(scan_id, r.path, r.sha256, r.size, r.score, r.reasons, note=note)

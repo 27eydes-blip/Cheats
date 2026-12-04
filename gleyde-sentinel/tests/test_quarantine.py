@@ -11,6 +11,7 @@ from sentinel.config import Config
 from sentinel.core import run_scan
 from sentinel.quarantine import QuarantineError, QuarantineVault
 from sentinel.scanner.checks import EICAR
+from sentinel.quarantine.placeholder import MAGIC, MARKER_LEN, make_marker
 from sentinel.testdata import EXPECTED_QUARANTINE
 
 
@@ -38,10 +39,12 @@ def test_quarantine_moves_encrypts_and_leaves_placeholder(cfg: Config, db, tmp_p
     assert data not in blob and b"secret" not in blob
     assert stat.S_IMODE(vp.stat().st_mode) == 0o600
 
-    # Placeholder: same name, size and mtime; zero content; not executable.
+    # Placeholder: same name, size and mtime; marker + zeros only; not executable.
     st = f.stat()
     assert f.exists() and st.st_size == len(data)
-    assert f.read_bytes() == b"\x00" * len(data)
+    content = f.read_bytes()
+    assert content[:MARKER_LEN] == make_marker(vault.placeholder_key, sha)
+    assert content[MARKER_LEN:] == b"\x00" * (len(data) - MARKER_LEN)
     assert st.st_mtime == pytest.approx(1_700_000_100)
     assert not st.st_mode & 0o111
 
@@ -143,13 +146,14 @@ def test_run_scan_quarantines_above_threshold(cfg: Config, db, samples):
     assert names == {k for k, v in EXPECTED_QUARANTINE.items() if v}
     assert not summary.quarantine_errors
     # Placeholders present, contents gone
-    assert samples["eicar.com"].read_bytes() == b"\x00" * len(EICAR)
+    ph = samples["eicar.com"].read_bytes()
+    assert EICAR not in ph and ph.startswith(MAGIC) and len(ph) == len(EICAR)
 
-    # Re-scan: untouched placeholders are skipped, nothing new quarantined.
+    # Re-scan: placeholders are recognised and never quarantined again.
     again = run_scan(cfg, db, root)
     assert not again.quarantined
-    scanned = {Path(r.path).name for r in again.results}
-    assert "eicar.com" not in scanned
+    eicar = next(r for r in again.results if Path(r.path).name == "eicar.com")
+    assert eicar.score == 0 and "Sentinel placeholder" in eicar.note and "tag verified" in eicar.note
 
     # A placeholder replaced by new content is scanned (and caught) again.
     samples["eicar.com"].write_bytes(EICAR)
@@ -173,3 +177,84 @@ def test_scan_skips_data_dir(cfg: Config, db, tmp_path: Path):
     (tmp_path / "tree" / "ok.txt").write_text("hi")
     summary = run_scan(cfg, db, tmp_path / "tree")
     assert [Path(r.path).name for r in summary.results] == ["ok.txt"]
+
+
+# ---- Phase 1.5: hash-tagged placeholders ------------------------------------
+def _quarantine_samples(cfg, db, samples):
+    root = samples["eicar.com"].parent
+    first = run_scan(cfg, db, root)
+    assert first.quarantined
+    return root, first
+
+
+def test_placeholder_never_requarantined_even_with_exec_bits_and_new_mtime(cfg: Config, db, samples):
+    """Simulates Windows, where .exe/.scr/.js always report execute bits."""
+    root, first = _quarantine_samples(cfg, db, samples)
+    for r, _ in first.quarantined:
+        os.chmod(r.path, 0o755)
+        os.utime(r.path)  # "recently modified" too
+    for _ in range(3):
+        again = run_scan(cfg, db, root)
+        assert not again.quarantined, [r.path for r, _ in again.quarantined]
+    assert len(db.query("SELECT * FROM quarantine")) == len(first.quarantined)
+
+
+def test_placeholder_recognised_without_database_record(cfg: Config, db, samples):
+    root, first = _quarantine_samples(cfg, db, samples)
+    db.execute("DELETE FROM quarantine")
+    again = run_scan(cfg, db, root)
+    assert not again.quarantined
+    notes = [r.note for r in again.results if r.note]
+    assert notes and all("no active quarantine record" in n for n in notes)
+
+
+def test_placeholder_recognised_after_key_change_but_unverified(cfg: Config, db, samples, monkeypatch):
+    root, first = _quarantine_samples(cfg, db, samples)
+    from cryptography.fernet import Fernet
+    monkeypatch.setenv("GLEYDE_QUARANTINE_KEY", Fernet.generate_key().decode())
+    again = run_scan(cfg, db, root)
+    assert not again.quarantined
+    assert any("NOT verified" in (r.note or "") for r in again.results)
+
+
+def test_payload_appended_to_placeholder_is_caught(cfg: Config, db, samples):
+    root, _ = _quarantine_samples(cfg, db, samples)
+    f = samples["eicar.com"]
+    f.write_bytes(f.read_bytes() + EICAR)  # marker + zeros + real content
+    again = run_scan(cfg, db, root)
+    assert [Path(r.path).name for r, _ in again.quarantined] == ["eicar.com"]
+
+
+def test_payload_inside_padding_is_caught(cfg: Config, db, samples):
+    root, _ = _quarantine_samples(cfg, db, samples)
+    f = samples["invoice.pdf.exe"]
+    data = bytearray(f.read_bytes())
+    data[MARKER_LEN + 1] = 0x41  # one non-zero byte in the padding
+    f.write_bytes(bytes(data))
+    again = run_scan(cfg, db, root)
+    assert "invoice.pdf.exe" in [Path(r.path).name for r, _ in again.quarantined]
+
+
+def test_vault_refuses_placeholder_directly(cfg: Config, db, tmp_path: Path):
+    f = make_file(tmp_path)
+    vault = QuarantineVault(cfg, db)
+    vault.quarantine(f, 90, [])
+    with pytest.raises(QuarantineError, match="placeholder"):
+        vault.quarantine(f, 90, [])
+
+
+def test_tiny_file_placeholder_grows_to_marker(cfg: Config, db, tmp_path: Path):
+    f = make_file(tmp_path, data=b"tiny")
+    item = QuarantineVault(cfg, db).quarantine(f, 90, [])
+    assert f.stat().st_size == MARKER_LEN
+    QuarantineVault(cfg, db).restore(item.id)
+    assert f.read_bytes() == b"tiny"
+
+
+def test_forged_marker_with_payload_is_not_a_placeholder(cfg: Config):
+    from sentinel.quarantine import placeholder
+    marker = make_marker(b"k" * 32, "ab" * 32)
+    data = marker + b"\x00" * 100 + b"payload"
+    assert placeholder.identify_bytes(data, b"k" * 32) is None
+    assert placeholder.identify_bytes(marker + b"\x00" * 100, b"k" * 32).verified
+    assert not placeholder.identify_bytes(marker + b"\x00" * 100, b"x" * 32).verified

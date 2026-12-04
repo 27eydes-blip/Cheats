@@ -22,6 +22,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from sentinel.config import ENV_QUARANTINE_KEY, Config
 from sentinel.db import Database, utcnow
+from sentinel.quarantine import placeholder
 
 EXEC_BITS = stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
 
@@ -53,15 +54,18 @@ class QuarantineItem:
         )
 
 
-def zero_sha256(size: int) -> str:
-    h = hashlib.sha256()
-    block = b"\x00" * (1024 * 1024)
-    remaining = size
-    while remaining > 0:
-        n = min(remaining, len(block))
-        h.update(block[:n])
-        remaining -= n
-    return h.hexdigest()
+def _read_regular(path: Path) -> bytes:
+    """Read a regular file without following a symlink or blocking on a FIFO."""
+    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+             | getattr(os, "O_BINARY", 0))
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        raise QuarantineError(f"cannot open {path}: {exc}") from exc
+    with os.fdopen(fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            raise QuarantineError(f"not a regular file: {path}")
+        return fh.read()
 
 
 def _file_sha256(path: Path) -> str:
@@ -93,13 +97,17 @@ class QuarantineVault:
         self.db = db
         cfg.ensure_dirs()
         self.dir = cfg.quarantine_dir
-        self._fernet = Fernet(load_or_create_key(cfg))
+        key = load_or_create_key(cfg)
+        self._fernet = Fernet(key)
+        self.placeholder_key = placeholder.derive_key(key)
 
     # ---- quarantine ----------------------------------------------------
     def quarantine(self, path: str | Path, score: int, reasons: list[str],
                    scan_id: int | None = None) -> QuarantineItem:
-        # abspath, not resolve(): a symlink must be refused, not followed to its target.
-        src = Path(os.path.abspath(path))
+        # Resolve the directories but not the final component: a symlink must be
+        # refused, not followed to its target.
+        given = Path(os.path.abspath(path))
+        src = Path(os.path.realpath(given.parent)) / given.name
         try:
             st = os.lstat(src)
         except OSError as exc:
@@ -109,8 +117,9 @@ class QuarantineVault:
         if st.st_size > self.cfg.quarantine.max_file_size:
             raise QuarantineError(f"file too large to quarantine ({st.st_size} bytes): {src}")
 
-        with open(src, "rb") as fh:  # bytes only, never executed
-            data = fh.read()
+        data = _read_regular(src)  # bytes only, never executed
+        if placeholder.identify_bytes(data, self.placeholder_key) is not None:
+            raise QuarantineError(f"refusing to quarantine a Sentinel placeholder: {src}")
         sha = hashlib.sha256(data).hexdigest()
         vault_name = f"{sha}.bin"
         vault_path = self.dir / vault_name
@@ -118,7 +127,9 @@ class QuarantineVault:
             self._atomic_write(vault_path, self._fernet.encrypt(data), 0o600)
         del data
 
-        placeholder_sha = zero_sha256(st.st_size) if self.cfg.quarantine.placeholder else None
+        marker = placeholder.make_marker(self.placeholder_key, sha)
+        placeholder_sha = (placeholder.placeholder_sha256(marker, st.st_size)
+                           if self.cfg.quarantine.placeholder else None)
         cur = self.db.execute(
             "INSERT INTO quarantine(scan_id, sha256, original_path, vault_name, size, score, reasons,"
             " original_mode, original_mtime, original_atime, placeholder_sha256, status, quarantined_at)"
@@ -136,17 +147,19 @@ class QuarantineVault:
             raise QuarantineError(f"could not remove original {src}: {exc}") from exc
 
         if self.cfg.quarantine.placeholder:
-            self._write_placeholder(src, st)
+            self._write_placeholder(src, st, marker)
         return self.get(qid)
 
-    def _write_placeholder(self, path: Path, st: os.stat_result) -> None:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    def _write_placeholder(self, path: Path, st: os.stat_result, marker: bytes) -> None:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
         try:
-            os.ftruncate(fd, st.st_size)  # sparse zeros: same size, no disk cost, no content
+            os.write(fd, marker)
+            # Zero padding up to the original size (sparse: no disk cost, no content).
+            os.ftruncate(fd, placeholder.placeholder_size(st.st_size))
         finally:
             os.close(fd)
         os.chmod(path, stat.S_IMODE(st.st_mode) & ~EXEC_BITS)
-        if hasattr(os, "chown") and os.geteuid() == 0:
+        if hasattr(os, "chown") and hasattr(os, "geteuid") and os.geteuid() == 0:
             try:
                 os.chown(path, st.st_uid, st.st_gid)
             except OSError:
