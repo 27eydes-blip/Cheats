@@ -126,6 +126,11 @@ def test_e2e_simulation_and_redaction(cfg: Config, db: Database, tmp_path: Path,
     res = eng.check()
     canary = db.query_one("SELECT * FROM alerts WHERE source='canary'")
     assert canary["severity"] == "critical"
+    for _ in range(200):  # queued by the background check, sent by the outbox worker
+        rows = db.query("SELECT * FROM alert_deliveries WHERE alert_id=?", (canary["id"],))
+        if len(rows) == 2 and all(d["status"] not in ("queued", "sending") for d in rows):
+            break
+        time.sleep(0.05)
     chans = {d["channel"]: d["status"] for d in db.query("SELECT * FROM alert_deliveries WHERE alert_id=?",
                                                           (canary["id"],))}
     assert chans == {"sms": "dry-run", "email": "dry-run"}  # background engine: real config, forced dry-run
