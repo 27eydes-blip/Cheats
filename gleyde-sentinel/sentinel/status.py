@@ -5,9 +5,9 @@ quarantine key state and ruleset version. Never includes a key, a credential or
 a file's contents: where the key comes from (env / keychain / file) is reported,
 the key itself never is.
 
-"Open alerts": Sentinel has no acknowledge button, so an alert counts as open
-while it is waiting for the daily digest, or if it is critical/high/medium and
-was raised or seen again in the last ``OPEN_HOURS`` hours.
+"Open alerts": unacknowledged critical, high and medium alerts (``sentinel alerts
+ack ID`` or the dashboard's Acknowledge button). An acknowledged alert that
+happens again opens again.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from sentinel.alerts.redact import redact
 from sentinel.config import Config
 from sentinel.db import Database, utcnow
 
-OPEN_HOURS = 24
 SCHEMA = 1
 
 
@@ -50,15 +49,17 @@ def collect_status(cfg: Config, db: Database, now: float | None = None) -> dict[
                      "errors": last["errors"], "complete": last["finished_at"] is not None}
     last_run = db.query_one("SELECT name, status, started_at, message FROM schedule_runs ORDER BY id DESC LIMIT 1")
 
-    since = now - OPEN_HOURS * 3600
-    rows = db.query("SELECT id, severity, source, title, first_at, last_at, count, digest_pending FROM alerts"
-                    " WHERE digest_pending=1 OR (severity IN ('critical','high','medium') AND last_epoch>=?)"
-                    " ORDER BY last_epoch DESC", (since,))
+    from sentinel.alerts.engine import open_alerts
+
+    since = now - 24 * 3600
+    rows = open_alerts(db, 100_000)
     by_sev: dict[str, int] = {}
     for r in rows:
         by_sev[r["severity"]] = by_sev.get(r["severity"], 0) + 1
     suppressed = db.query_one("SELECT COUNT(*) n FROM alert_deliveries WHERE status='rate_limited' AND epoch>=?",
                               (since,))["n"]
+    keep = ("id", "severity", "source", "title", "first_at", "last_at", "count", "digest_pending")
+    rows = [{k: r[k] for k in keep} for r in rows]
 
     blocked = keystore.blocked_state(db)
     try:
@@ -104,8 +105,8 @@ def collect_status(cfg: Config, db: Database, now: float | None = None) -> dict[
         "last_scan": last_scan,
         "last_scheduled_run": dict(last_run) if last_run else None,
         "overdue_schedules": overdue,
-        "open_alerts": {"count": len(rows), "by_severity": by_sev, "window_hours": OPEN_HOURS,
-                        "suppressed_last_24h": suppressed,
+        "open_alerts": {"count": len(rows), "by_severity": by_sev, "definition": "unacknowledged critical, high "
+                        "and medium alerts (sentinel alerts ack ID)", "suppressed_last_24h": suppressed,
                         "latest": [{k: (redact(v) if isinstance(v, str) else v) for k, v in r.items()}
                                    for r in rows[:10]]},
         "key": {"source": source, "error": key_error, "blocked": bool(blocked),

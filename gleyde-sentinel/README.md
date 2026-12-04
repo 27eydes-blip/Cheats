@@ -76,6 +76,7 @@ The generator creates only benign files: the EICAR test string, plain text with 
 | `sentinel schedule add NAME PATH (--daily HH:MM[,HH:MM] \| --weekly mon,thu@HH:MM \| --cron EXPR \| --every 6h) [--profile quick\|full]` | Adds a scheduled scan (local time). |
 | `sentinel schedule list\|remove NAME\|run-now NAME\|runs [NAME]\|daemon` | Lists schedules (next run, last result), removes one, runs one now in the foreground, shows the run history, or runs due schedules forever. |
 | `sentinel alerts list [--severity S] [--json]` | Recent alerts, their counts and how each was delivered. |
+| `sentinel alerts ack ID [ID ...] \| --all-open` | Acknowledges alerts. "Open alerts" (status, dashboard) are unacknowledged critical/high/medium ones; an acknowledged alert that happens again opens again. |
 | `sentinel alerts check` | Runs every alert source once now (the scheduler and the watchers do this every 30 s). |
 | `sentinel alerts test [--channel email\|sms]` | Sends a test alert through the configured channels and says whether anything left the machine. |
 | `sentinel alerts digest` | Sends the digest now. |
@@ -315,7 +316,17 @@ Sources, default severity: canary opened (**critical**); file quarantined, HIGH-
 - **PDF engine**: WeasyPrint (`pip install -e ".[pdf]"`, needs Pango). Without it the same facts go into a plainer ReportLab PDF. `report generate` prints which one it used.
 - `sentinel report monthly` is still there: the detailed technical audit (top 50 files, per-schedule runs, delivery by channel and status).
 
-### Client profile and status (Phase 2B-2 item 3)
+### Alert outbox (Phase 3A)
+
+Checks never talk to a mail server or SMS API. They decide what to send and queue it in
+`alert_deliveries` (status `queued`); a worker thread in the same process sends it. Each send has
+`[alerts] timeout + 5` seconds; a transport that hangs is abandoned and that channel is not tried again
+while it is still hung. Failures are retried after 1, 5 and 30 minutes (4 attempts), then the alert goes
+back to the daily digest. The queue is in SQLite, so it survives a restart; the queued message (already
+redacted) is deleted once delivery is final. Short-lived commands (`alerts test`, `alerts check`,
+`report schedule --run-now`) wait up to `2 x timeout + 5` s for their messages.
+
+## Client profile and status (Phase 2B-2 item 3)
 
 ```toml
 [client]

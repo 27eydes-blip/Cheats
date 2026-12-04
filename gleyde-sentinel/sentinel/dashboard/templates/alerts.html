@@ -33,16 +33,20 @@ Suppressed alerts go to the daily digest; one "N more alerts suppressed" message
 <table><tr><th>Time</th><th>Channel</th><th>Status</th><th>Error</th></tr>
 {% for d in summaries %}<tr><td class="mono">{{ d.at }}</td><td>{{ d.channel }}</td><td>{{ d.status }}</td><td class="muted">{{ d.error or '' }}</td></tr>{% endfor %}</table>{% endif %}
 <h2>History</h2>
-<p>{% for s in ['', 'critical', 'high', 'medium', 'info'] %}<a class="btn" href="/alerts{% if s %}?severity={{ s }}{% endif %}"{% if s == severity %} style="border-color:var(--gold2)"{% endif %}>{{ s or 'all' }}</a>{% endfor %}</p>
+<p>{% for s in ['', 'open', 'critical', 'high', 'medium', 'info'] %}<a class="btn" href="/alerts{% if s %}?severity={{ s }}{% endif %}"{% if s == severity %} style="border-color:var(--gold2)"{% endif %}>{{ s or 'all' }}{% if s == 'open' %} ({{ n_open }}){% endif %}</a>{% endfor %}</p>
 {% if alerts %}
-<table><tr><th>#</th><th>First seen (UTC)</th><th>Severity</th><th>Alert</th><th>Count</th><th>Delivery</th></tr>
-{% for a in alerts %}<tr><td>{{ a.id }}</td><td class="mono">{{ a.first_at }}</td>
+<table><tr><th>#</th><th>First seen (UTC)</th><th>Severity</th><th>Alert</th><th>Count</th><th>Delivery</th><th>State</th></tr>
+{% for a in alerts %}<tr id="a{{ a.id }}"><td>{{ a.id }}</td><td class="mono">{{ a.first_at }}</td>
 <td><span class="tag {{ 'bad' if a.severity in ('critical', 'high') }}">{{ a.severity }}</span></td>
 <td><strong>{{ a.title }}</strong>{% if a.detail %}<pre class="mono" style="white-space:pre-wrap;margin:4px 0 0">{{ a.detail }}</pre>{% endif %}</td>
 <td>{{ a.count }}{% if a.count > 1 %} <span class="muted">(last {{ a.last_at }})</span>{% endif %}</td>
 <td>{% for d in deliveries.get(a.id, []) %}<div><span class="mono">{{ d.channel }}</span> <span class="tag {{ 'bad' if d.status in ('failed', 'rate_limited') }}">{{ d.status }}</span>{% if d.error %} <span class="muted">{{ d.error }}</span>{% endif %}</div>{% endfor %}
 {% if a.digest_pending %}<div><span class="tag q">next digest</span></div>{% elif a.digest_sent_at %}<div class="muted">in digest {{ a.digest_sent_at }}</div>{% endif %}
-{% if not deliveries.get(a.id) and not a.digest_pending and not a.digest_sent_at %}<span class="muted">dashboard only</span>{% endif %}</td></tr>{% endfor %}
+{% if not deliveries.get(a.id) and not a.digest_pending and not a.digest_sent_at %}<span class="muted">dashboard only</span>{% endif %}</td>
+<td>{% if a.acked_at %}<span class="muted">acknowledged {{ a.acked_at }}{% if a.acked_by %} by {{ a.acked_by }}{% endif %}</span>
+{% elif a.severity != 'info' %}<span class="tag bad">open</span>
+<form method="post" action="/alerts/{{ a.id }}/ack" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn" type="submit" style="background:none;cursor:pointer">Acknowledge</button></form>
+{% else %}<span class="muted">-</span>{% endif %}</td></tr>{% endfor %}
 </table>
 {% else %}<div class="empty">No alerts.</div>{% endif %}
 <h2>Recent digests</h2>

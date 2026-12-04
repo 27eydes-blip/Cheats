@@ -525,14 +525,44 @@ def cmd_alerts_list(cfg: Config, args: argparse.Namespace) -> int:
         d = db.query("SELECT channel, status FROM alert_deliveries WHERE alert_id=?", (r["id"],))
         sent = ", ".join(f"{x['channel']}:{x['status']}" for x in d) or ("digest" if r["digest_pending"] else "-")
         cnt = f" x{r['count']}" if r["count"] > 1 else ""
-        print(f"{r['id']:>5} {r['first_at']} {r['severity'].upper():8} {r['title']}{cnt}  [{sent}]")
+        ack = " (acknowledged)" if r.get("acked_at") else ""
+        print(f"{r['id']:>5} {r['first_at']} {r['severity'].upper():8} {r['title']}{cnt}  [{sent}]{ack}")
     return EXIT_OK
+
+
+def cmd_alerts_ack(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.alerts.engine import ack_alerts, open_alerts
+
+    db = _open(cfg)
+    ids = [a["id"] for a in open_alerts(db, 100_000)] if args.all_open else args.ids
+    if not ids:
+        print("error: give alert ids, or --all-open", file=sys.stderr)
+        return EXIT_ERROR
+    who = os.environ.get("USER") or os.environ.get("USERNAME") or "cli"
+    done = ack_alerts(db, ids, f"cli:{who}")
+    for i in ids:
+        row = db.query_one("SELECT id, title, acked_at FROM alerts WHERE id=?", (i,))
+        if row is None:
+            print(f"{i}: no such alert")
+        else:
+            print(f"{i}: {'acknowledged' if i in done else 'already acknowledged ' + str(row['acked_at'])}"
+                  f"  {row['title']}")
+    return EXIT_OK if all(db.query_one("SELECT 1 x FROM alerts WHERE id=?", (i,)) for i in ids) else EXIT_ERROR
 
 
 def _engine(cfg: Config, args: argparse.Namespace):
     from sentinel.alerts.engine import AlertEngine
 
     return AlertEngine(cfg, _open(cfg), log=lambda m: print(m, file=sys.stderr))
+
+
+def _settle(eng, res) -> None:
+    """Queued deliveries: wait (bounded) for the outbox, then show their final state."""
+    if not eng.flush():
+        print("some messages are still queued (a slow or unreachable server); the outbox keeps retrying",
+              file=sys.stderr)
+    res.deliveries = [eng.db.query_one("SELECT * FROM alert_deliveries WHERE id=?", (d["id"],)) or d
+                      for d in res.deliveries]
 
 
 def _print_check(res) -> None:
@@ -549,7 +579,9 @@ def _print_check(res) -> None:
 
 
 def cmd_alerts_check(cfg: Config, args: argparse.Namespace) -> int:
-    res = _engine(cfg, args).check()
+    eng = _engine(cfg, args)
+    res = eng.check()
+    _settle(eng, res)
     _print_check(res)
     if not (res.raised or res.deliveries or res.collapsed):
         print("Nothing new.")
@@ -572,6 +604,7 @@ def cmd_alerts_test(cfg: Config, args: argparse.Namespace) -> int:
         alert, _ = eng.raise_alert(AlertInput("test", f"test:{ch}:{os.getpid()}", "Test alert", [
             "Sent by: sentinel alerts test", "No action needed."], "info"), CheckResult())
         eng._deliver(ch, "test", eng._message(ch, alert), alert_id=alert["id"], result=res)
+    _settle(eng, res)
     _print_check(res)
     return EXIT_OK if all(d["status"] in ("sent", "dry-run") for d in res.deliveries) else EXIT_ERROR
 
@@ -580,7 +613,9 @@ def cmd_alerts_digest(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.alerts.engine import CheckResult
 
     res = CheckResult()
-    out = _engine(cfg, args).send_digest(force=True, result=res)
+    eng = _engine(cfg, args)
+    out = eng.send_digest(force=True, result=res)
+    _settle(eng, res)
     _print_check(res)
     if out and not out["alerts"]:
         print("Nothing waiting for the digest.")
@@ -633,6 +668,14 @@ def cmd_report_schedule(cfg: Config, args: argparse.Namespace) -> int:
         return EXIT_ERROR
     if args.run_now:
         res = R.maybe_monthly(cfg, db, force=args.force, month=args.month)
+        if res is not None and res.get("status") == "queued":  # wait (bounded) for the email to go out
+            from sentinel.alerts.engine import AlertEngine
+
+            AlertEngine(cfg, db).flush()
+            d = db.query_one("SELECT status, error FROM alert_deliveries WHERE kind='report' ORDER BY id DESC LIMIT 1")
+            if d:
+                res.update(status=d["status"], message=d["error"] or res.get("message", ""))
+                db.set_setting(R.SENT_KEY, json.dumps(res))
         if res is None:
             print("nothing to do: last month's report was already handled (use --force to redo it)")
         else:
@@ -970,6 +1013,10 @@ def build_parser() -> argparse.ArgumentParser:
     alt = als.add_parser("test", help="send a test alert through the configured channels")
     alt.add_argument("--channel", action="append", choices=["email", "sms"])
     alt.set_defaults(func=cmd_alerts_test)
+    ack = als.add_parser("ack", help="acknowledge alerts (they stop counting as open; they reopen if it happens again)")
+    ack.add_argument("ids", nargs="*", type=int, metavar="ID")
+    ack.add_argument("--all-open", action="store_true", help="every open (unacknowledged) alert")
+    ack.set_defaults(func=cmd_alerts_ack)
     als.add_parser("digest", help="send the digest now (whatever is waiting for it)").set_defaults(
         func=cmd_alerts_digest)
 

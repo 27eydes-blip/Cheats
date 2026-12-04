@@ -71,7 +71,11 @@ def _local_hhmm(ts: float) -> str:
 
 class AlertEngine:
     def __init__(self, cfg: Config, db: Database, transports: dict[str, Transport] | None = None,
-                 clock: Callable[[], float] = time.time, log: Callable[[str], None] = lambda m: None) -> None:
+                 clock: Callable[[], float] = time.time, log: Callable[[str], None] = lambda m: None,
+                 queued: bool | None = None) -> None:
+        """``queued``: hand messages to the outbox worker (never block on a transport). Default:
+        queued when the transports come from the config (every real use), inline when a caller
+        passes its own transports (tests that look at what was sent, right after)."""
         self.cfg = cfg
         self.a = cfg.alerts
         self.db = db
@@ -79,6 +83,8 @@ class AlertEngine:
         self.clock = clock
         self.log = log
         self.host = socket.gethostname()
+        self.queued = (transports is None) if queued is None else queued
+        self._own_transports = transports
 
     # ---- raising ------------------------------------------------------------------------
     def severity_of(self, inp: AlertInput) -> str:
@@ -96,8 +102,9 @@ class AlertEngine:
         row = self.db.query_one("SELECT * FROM alerts WHERE dedup_key=? AND first_epoch>=? ORDER BY id DESC LIMIT 1",
                                 (dedup, now - window))
         if row:
-            self.db.execute("UPDATE alerts SET count=count+1, last_at=?, last_epoch=? WHERE id=?",
-                            (utcnow(), now, row["id"]))
+            # happened again: an acknowledged alert is open again
+            self.db.execute("UPDATE alerts SET count=count+1, last_at=?, last_epoch=?, acked_at=NULL, acked_by=NULL"
+                            " WHERE id=?", (utcnow(), now, row["id"]))
             result.collapsed += 1
             return self.db.query_one("SELECT * FROM alerts WHERE id=?", (row["id"],)), False  # type: ignore
         cur = self.db.execute(
@@ -128,7 +135,7 @@ class AlertEngine:
     def _sent_last_hour(self, channel: str, bucket: str = "normal") -> int:
         return self.db.query_one(
             "SELECT COUNT(*) n FROM alert_deliveries WHERE channel=? AND COALESCE(bucket, 'normal')=? AND epoch>=?"
-            " AND kind IN ('immediate', 'summary') AND status IN ('sent', 'dry-run')",
+            " AND kind IN ('immediate', 'summary') AND status IN ('sent', 'dry-run', 'queued', 'sending')",
             (channel, bucket, self.clock() - 3600))["n"]
 
     def limit_for(self, channel: str, bucket: str) -> int:
@@ -139,7 +146,8 @@ class AlertEngine:
         return int(table.get(channel, 10**9))
 
     def _deliver(self, channel: str, kind: str, msg: Message, alert_id: int | None = None,
-                 result: CheckResult | None = None, bucket: str = "normal", to: list[str] | None = None) -> str:
+                 result: CheckResult | None = None, bucket: str = "normal", to: list[str] | None = None,
+                 alert_ids: list[int] | None = None) -> str:
         transport = self.transports.get(channel)
         error = ""
         limited = kind in ("immediate", "summary")
@@ -149,6 +157,9 @@ class AlertEngine:
             status = "rate_limited"
             error = (f"{bucket} cap reached: {self.limit_for(channel, bucket)} {channel} message(s) per hour; "
                      "kept for the digest")
+        elif self.queued:
+            msg.to = list(to) if to else alert_recipients(self.cfg, channel)
+            return self._enqueue(channel, kind, msg, alert_id, result, bucket if limited else None, alert_ids)
         else:
             msg.to = list(to) if to else alert_recipients(self.cfg, channel)
             try:
@@ -170,6 +181,32 @@ class AlertEngine:
         if status == "failed":
             self.log(f"alert delivery failed ({channel}): {error}")
         return status
+
+    def _enqueue(self, channel: str, kind: str, msg: Message, alert_id: int | None, result: CheckResult | None,
+                 bucket: str | None, alert_ids: list[int] | None) -> str:
+        from sentinel.alerts import outbox
+
+        msg.subject, msg.body = redact(msg.subject), redact(msg.body)
+        cur = self.db.execute(
+            "INSERT INTO alert_deliveries(alert_id, channel, kind, transport, at, epoch, status, error, bucket, payload,"
+            " attempts, next_epoch) VALUES (?,?,?,?,?,?,'queued','',?,?,0,?)",
+            (alert_id, channel, kind, getattr(self.transports.get(channel), "name", "-"), utcnow(), self.clock(),
+             bucket, outbox.encode(msg, alert_ids), self.clock()))
+        row = self.db.query_one("SELECT * FROM alert_deliveries WHERE id=?", (cur.lastrowid,))
+        if result is not None and row:
+            row.pop("payload", None)
+            result.deliveries.append(row)
+        outbox.ensure_worker(self.cfg, self.db, self._own_transports, clock=self.clock, log=self.log)
+        return "queued"
+
+    def flush(self, timeout: float | None = None) -> bool:
+        """Short-lived commands: wait (bounded) for queued messages to go out."""
+        if not self.queued:
+            return True
+        from sentinel.alerts import outbox
+
+        w = outbox.ensure_worker(self.cfg, self.db, self._own_transports, clock=self.clock, log=self.log)
+        return w.flush(self.a.timeout * 2 + 5 if timeout is None else timeout)
 
     # ---- "N more alerts suppressed" ----------------------------------------------------------
     def send_suppressed_summaries(self, result: CheckResult | None = None) -> dict[str, int]:
@@ -202,7 +239,7 @@ class AlertEngine:
                               redact(f"{text}\n\nHost: {self.host}\nRate limits per hour: normal "
                                      f"{self.limit_for(ch, 'normal')}, critical {self.limit_for(ch, 'critical')}."))
             status = self._deliver(ch, "summary", msg, result=result, bucket="summary")
-            if status in ("sent", "dry-run"):
+            if status in ("sent", "dry-run", "queued"):
                 self.db.set_setting(key, str(rows[-1]["id"]))
                 sent[ch] = n
         return sent
@@ -262,7 +299,8 @@ class AlertEngine:
         for ch in self.a.digest_channels:
             msg = Message(ch, f"[{self._label()}] daily digest: {len(pending)} alert(s)",
                           body if ch == "email" else body[:SMS_MAX])
-            if self._deliver(ch, "digest", msg, result=result) in ("sent", "dry-run"):
+            if self._deliver(ch, "digest", msg, result=result,
+                             alert_ids=[r["id"] for r in pending]) in ("sent", "dry-run", "queued"):
                 ok = True
         if ok:
             ids = [r["id"] for r in pending]
@@ -363,3 +401,24 @@ def check_in_background(cfg: Config, db: Database, force: bool = False) -> threa
     t.start()
     return t
 
+
+
+# ---- acknowledgment -------------------------------------------------------------------------------
+OPEN_SQL = "acked_at IS NULL AND severity IN ('critical', 'high', 'medium')"
+
+
+def ack_alerts(db: Database, ids: list[int], by: str) -> list[int]:
+    """Acknowledge alerts. Returns the ids that were open and are now acknowledged. An
+    acknowledged alert that happens again (same source and subject) opens again."""
+    done = []
+    for i in ids:
+        cur = db.execute("UPDATE alerts SET acked_at=?, acked_by=? WHERE id=? AND acked_at IS NULL",
+                         (utcnow(), redact(by)[:80], int(i)))
+        if cur.rowcount:
+            done.append(int(i))
+    return done
+
+
+def open_alerts(db: Database, limit: int = 100) -> list[dict[str, Any]]:
+    """Unacknowledged critical, high and medium alerts (info alerts are never "open")."""
+    return db.query(f"SELECT * FROM alerts WHERE {OPEN_SQL} ORDER BY last_epoch DESC LIMIT ?", (limit,))

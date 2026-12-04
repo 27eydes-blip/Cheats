@@ -68,3 +68,12 @@ def samples(tmp_path: Path, cfg: Config) -> dict[str, Path]:
     out = generate(tmp_path / "samples")
     cfg.scanner.blocklist_path = str(out["_blocklist"])
     return out
+
+
+@pytest.fixture(autouse=True)
+def stop_alert_workers():
+    """Each test gets its own alert outbox worker; none outlives the test."""
+    yield
+    from sentinel.alerts import outbox
+
+    outbox.stop_all()

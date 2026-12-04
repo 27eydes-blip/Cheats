@@ -77,7 +77,7 @@
 <h2>This month at a glance</h2>
 <div class="cards">
   <div class="card"><div class="n">{{ "{:,}".format(d.metrics.scans) }}</div><div class="l">Scans run</div></div>
-  <div class="card"><div class="n">{{ "{:,}".format(d.metrics.files) }}</div><div class="l">Files checked</div></div>
+  <div class="card"><div class="n">{{ "{:,}".format(d.metrics.files) }}</div><div class="l">Unique files checked ({{ "{:,}".format(d.metrics.file_checks) }} checks in all)</div></div>
   <div class="card"><div class="n">{{ d.metrics.quarantined }}</div><div class="l">Threats quarantined</div></div>
   <div class="card"><div class="n">{{ d.metrics.canary }}</div><div class="l">Decoy file events</div></div>
   <div class="card"><div class="n">{{ d.uptime_headline.split(" ")[0] if d.uptime_headline[0].isdigit() else "n/a" }}</div><div class="l">Watcher uptime</div></div>

@@ -236,8 +236,10 @@ def create_app(cfg: Config, db: Database | None = None,
 
     @app.get("/alerts", response_class=HTMLResponse)
     def alerts(request: Request, severity: str = "", test: str = "") -> HTMLResponse:
+        from sentinel.alerts.engine import OPEN_SQL
+
         where, params = ("WHERE severity=?", (severity,)) if severity in ("critical", "high", "medium", "info") \
-            else ("", ())
+            else (f"WHERE {OPEN_SQL}", ()) if severity == "open" else ("", ())
         rows = db.query(f"SELECT * FROM alerts {where} ORDER BY id DESC LIMIT 300", params)
         deliveries: dict[int, list[dict[str, Any]]] = {}
         if rows:
@@ -259,15 +261,26 @@ def create_app(cfg: Config, db: Database | None = None,
                               " AND epoch>=? GROUP BY channel ORDER BY channel", (now - 86400,))
         eng_limits = {ch: (cfg.alerts.rate_limit_per_hour.get(ch, "-"),
                            cfg.alerts.critical_rate_limit_per_hour.get(ch, "-")) for ch in ("email", "sms")}
-        msg = {"sent": "Test alert sent.", "limited": f"Test alert not sent: at most {TEST_PER_HOUR} per hour and one "
+        msg = {"sent": "Test alert sent.", "queued": "Test alert queued: its delivery shows in the table below "
+               "within a few seconds (reload).", "limited": f"Test alert not sent: at most {TEST_PER_HOUR} per hour and one "
                f"every {TEST_MIN_GAP} seconds.", "failed": "Test alert could not be delivered: see the table below."
                }.get(test, "")
-        return page(request, "alerts.html", alerts=rows, deliveries=deliveries, severity=severity,
+        n_open = db.query_one(f"SELECT COUNT(*) n FROM alerts WHERE {OPEN_SQL}")["n"]
+        return page(request, "alerts.html", alerts=rows, deliveries=deliveries, severity=severity, n_open=n_open,
                     routes=alert_routes(cfg), enabled=cfg.alerts.enabled, stats=stats, suppressed=suppressed,
-                    limits=eng_limits, test_msg=msg, test_ok=test == "sent",
+                    limits=eng_limits, test_msg=msg, test_ok=test in ("sent", "queued"),
                     summaries=db.query("SELECT * FROM alert_deliveries WHERE kind='summary' ORDER BY id DESC LIMIT 10"),
                     transports={k: (getattr(v, "name", "-"), getattr(v, "real", False)) for k, v in tr.items()},
                     digests=db.query("SELECT * FROM alert_deliveries WHERE kind='digest' ORDER BY id DESC LIMIT 10"))
+
+    @app.post("/alerts/{alert_id}/ack")
+    def alerts_ack(alert_id: int) -> Response:
+        from sentinel.alerts.engine import ack_alerts
+
+        if not db.query_one("SELECT id FROM alerts WHERE id=?", (alert_id,)):
+            raise HTTPException(404, "no such alert")
+        ack_alerts(db, [alert_id], "dashboard")
+        return RedirectResponse(f"/alerts#a{alert_id}", status_code=303)
 
     @app.post("/alerts/test")
     def alerts_test(request: Request) -> Response:
@@ -286,8 +299,9 @@ def create_app(cfg: Config, db: Database | None = None,
                 "Sent from the dashboard's Send test alert button.", "No action needed."], "info"))
             statuses = [eng._deliver(ch, "test", eng._message(ch, alert), alert_id=alert["id"])
                         for ch in sorted(eng.transports)]
-        ok = all(st in ("sent", "dry-run") for st in statuses)
-        return RedirectResponse(f"/alerts?test={'sent' if ok else 'failed'}", status_code=303)
+        ok = all(st in ("sent", "dry-run", "queued") for st in statuses)
+        word = "queued" if ok and "queued" in statuses else "sent" if ok else "failed"
+        return RedirectResponse(f"/alerts?test={word}", status_code=303)
 
     @app.get("/reports", response_class=HTMLResponse)
     def monthly_reports(request: Request) -> HTMLResponse:

@@ -193,7 +193,13 @@ MIGRATIONS: list[tuple[str, str, str]] = [
     ("canary_events", "attribution", "TEXT"),
     ("canary_events", "suppressed", "INTEGER NOT NULL DEFAULT 0"),
     ("scan_results", "matches", "TEXT"),
-    ("alert_deliveries", "bucket", "TEXT"),  # rate-limit bucket: normal | critical | summary  # JSON: YARA matches with rule, tier, source, points, reason
+    ("alert_deliveries", "bucket", "TEXT"),
+    ("alert_deliveries", "payload", "TEXT"),  # queued message (redacted), removed once final
+    ("alert_deliveries", "attempts", "INTEGER NOT NULL DEFAULT 0"),
+    ("alert_deliveries", "next_epoch", "REAL"),  # queued: not before this time (retry backoff)
+    ("uptime", "stopped_clean", "INTEGER NOT NULL DEFAULT 0"),  # ended by a clean shutdown (planned)
+    ("alerts", "acked_at", "TEXT"),  # acknowledged (sentinel alerts ack / dashboard); cleared if it happens again
+    ("alerts", "acked_by", "TEXT"),  # rate-limit bucket: normal | critical | summary  # JSON: YARA matches with rule, tier, source, points, reason
 ]
 
 

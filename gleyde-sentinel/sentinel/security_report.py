@@ -118,7 +118,10 @@ def _counts(db: Database, month: str) -> dict[str, int]:
 
     return {
         "scans": one("SELECT COUNT(*) n FROM scans WHERE started_at>=? AND started_at<?"),
-        "files": one("SELECT COALESCE(SUM(files_scanned),0) n FROM scans WHERE started_at>=? AND started_at<?"),
+        # unique files: one file scanned every night is one file, not thirty
+        "files": one("SELECT COUNT(DISTINCT r.path) n FROM scan_results r JOIN scans s ON s.id=r.scan_id"
+                     " WHERE s.started_at>=? AND s.started_at<?"),
+        "file_checks": one("SELECT COALESCE(SUM(files_scanned),0) n FROM scans WHERE started_at>=? AND started_at<?"),
         "quarantined": one("SELECT COUNT(*) n FROM quarantine WHERE quarantined_at>=? AND quarantined_at<?"),
         "canary": one("SELECT COUNT(*) n FROM canary_events WHERE suppressed=0 AND occurred_at>=? AND occurred_at<?"),
         "alerts": one("SELECT COUNT(*) n FROM alerts WHERE first_at>=? AND first_at<?"),
@@ -214,7 +217,7 @@ def collect(cfg: Config, db: Database, month: str, client: str | None = None, no
                  safe_text(e["path"]), safe_text(e["process"] or "unknown", 60), safe_text(e["username"] or "unknown",
                                                                                          40)] for e in ev]
 
-    labels = [("scans", "Scans run"), ("files", "Files checked"), ("quarantined", "Threats quarantined"),
+    labels = [("scans", "Scans run"), ("files", "Unique files checked"), ("quarantined", "Threats quarantined"),
               ("canary", "Canary (decoy file) events"), ("alerts", "Alerts raised"),
               ("alerts_sent", "Alert messages sent")]
     d.trend = [(lab, _fmt(cur[k]), _fmt(prev[k]), _change(cur[k], prev[k])) for k, lab in labels]
@@ -279,7 +282,8 @@ def collect(cfg: Config, db: Database, month: str, client: str | None = None, no
     d.headline = "No threats detected" if nothing else (
         f"{cur['quarantined']} threat(s) quarantined" + (f", {cur['canary']} decoy event(s)" if cur["canary"] else ""))
     when = _month_name(month) + (" (so far)" if d.partial else "")
-    parts = [f"In {when}, Gleyde Sentinel ran {_fmt(cur['scans'])} scan(s) and checked {_fmt(cur['files'])} file(s)."]
+    parts = [f"In {when}, Gleyde Sentinel ran {_fmt(cur['scans'])} scan(s) covering {_fmt(cur['files'])} "
+             "different file(s)."]
     if nothing:
         parts.append("It found no threats and no decoy file was touched.")
     else:
@@ -307,13 +311,13 @@ def sample_data(cfg: Config, month: str, client: str | None = None) -> ReportDat
                    f"{bounds(month)[0][:10]} to {bounds(month)[1][:10]} (UTC)", sample=True,
                    brand=safe_text(cfg.reports.brand_name, 80), machines=["front-desk-pc", "office-mac"],
                    plan="Business")
-    cur = {"scans": 62, "files": 184_220 + rnd.randint(0, 999), "quarantined": 2, "canary": 0, "alerts": 4,
+    cur = {"scans": 62, "files": 6_140 + rnd.randint(0, 99), "file_checks": 184_220, "quarantined": 2, "canary": 0, "alerts": 4,
            "alerts_sent": 3, "alerts_dry_run": 0, "alerts_failed": 0, "alerts_suppressed": 0, "runs": 62,
            "runs_bad": 1, "flagged_open": 0}
-    prev = dict(cur, scans=60, files=179_004, quarantined=0, alerts=1, alerts_sent=1, runs_bad=0)
+    prev = dict(cur, scans=60, files=6_101, file_checks=179_004, quarantined=0, alerts=1, alerts_sent=1, runs_bad=0)
     d.metrics, d.previous = cur, prev
     d.trend = [(lab, _fmt(cur[k]), _fmt(prev[k]), _change(cur[k], prev[k])) for k, lab in
-               [("scans", "Scans run"), ("files", "Files checked"), ("quarantined", "Threats quarantined"),
+               [("scans", "Scans run"), ("files", "Unique files checked"), ("quarantined", "Threats quarantined"),
                 ("canary", "Canary (decoy file) events"), ("alerts", "Alerts raised"),
                 ("alerts_sent", "Alert messages sent")]]
     d.uptime = [{"name": n, "label": lab, "percent": pct, "text": f"{pct:.1f}%", "outages": o, "longest_min": m,
@@ -331,7 +335,7 @@ def sample_data(cfg: Config, month: str, client: str | None = None) -> ReportDat
     d.status = NEEDS_ATTENTION
     d.headline = "2 threat(s) quarantined"
     d.summary = (f"SAMPLE DATA. In {_month_name(month)}, Gleyde Sentinel ran 62 scans and checked "
-                 f"{_fmt(cur['files'])} files. It found and locked away 2 harmful files. Watcher uptime: 99.7%. "
+                 f"{_fmt(cur['files'])} different files. It found and locked away 2 harmful files. Watcher uptime: 99.7%. "
                  "Status: needs attention (1 item below).")
     return d
 
@@ -536,7 +540,7 @@ def maybe_monthly(cfg: Config, db: Database, now: float | None = None, transport
     month = month or previous_month(month_of(now))
     state = json.loads(db.get_setting(SENT_KEY) or "{}")
     if state.get("month") == month and not force:
-        done = state.get("status") in ("sent", "dry-run", "written", "skipped")
+        done = state.get("status") in ("sent", "dry-run", "queued", "written", "skipped")
         if done or state.get("attempts", 0) >= ATTEMPTS_MAX or now - state.get("epoch", 0) < RETRY_SECONDS:
             return None
     a, b = bounds(month)

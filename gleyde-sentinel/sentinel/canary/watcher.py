@@ -192,6 +192,15 @@ class CanaryWatcher:
         return changed
 
     def run_forever(self) -> None:
+        import signal
+
+        def _term(*_: Any) -> None:  # service stop: shut down cleanly (writes the clean-stop marker)
+            raise KeyboardInterrupt
+
+        try:
+            signal.signal(signal.SIGTERM, _term)
+        except (ValueError, OSError):
+            pass
         self.start()
         try:
             while not self._stop.is_set():

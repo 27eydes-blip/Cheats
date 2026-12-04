@@ -47,6 +47,9 @@ class WatcherHealth:
 # in between counts as down. Every heartbeat interval is <= 30 s by default, so 5 minutes
 # tolerates a slow disk or a suspended laptop waking up, but not a real outage.
 UPTIME_MAX_GAP = 300.0
+# After a clean stop, a gap up to this long is a planned restart: left out of the uptime
+# window, not an outage. A longer clean stop counts as down time (reported as "stopped").
+PLANNED_RESTART_MAX = 3600.0
 
 
 def beat(db: Database, canaries: int, mode: str, started_at: str, name: str = HEARTBEAT_NAME,
@@ -62,8 +65,16 @@ def beat(db: Database, canaries: int, mode: str, started_at: str, name: str = HE
     )
 
 
-def mark_stopped(db: Database, name: str = HEARTBEAT_NAME) -> None:
-    db.execute("UPDATE heartbeats SET stopped_at=? WHERE name=? AND pid=?", (utcnow(), name, os.getpid()))
+def mark_stopped(db: Database, name: str = HEARTBEAT_NAME, now: float | None = None,
+                 pid: int | None = None) -> None:
+    """Clean shutdown (service stop, Ctrl-C, SIGTERM): the heartbeat says stopped, and the
+    uptime run ends here marked as planned, so a restart is not counted as an outage."""
+    now = time.time() if now is None else now
+    pid = os.getpid() if pid is None else pid
+    db.execute("UPDATE heartbeats SET stopped_at=? WHERE name=? AND pid=?", (utcnow(), name, pid))
+    row = db.query_one("SELECT id, end_epoch FROM uptime WHERE name=? AND pid=? ORDER BY id DESC LIMIT 1", (name, pid))
+    if row and now - row["end_epoch"] <= UPTIME_MAX_GAP:
+        db.execute("UPDATE uptime SET end_epoch=?, stopped_clean=1 WHERE id=?", (now, row["id"]))
 
 
 def _ago(seconds: float) -> str:
@@ -159,8 +170,10 @@ class Uptime:
     up_seconds: float = 0.0
     window_seconds: float = 0.0
     since: float | None = None  # monitoring started here (first heartbeat, or the month start)
-    outages: int = 0  # gaps longer than UPTIME_MAX_GAP inside the window
+    outages: int = 0  # gaps longer than UPTIME_MAX_GAP inside the window (crashes, kills, power loss)
     longest_outage: float = 0.0
+    planned: int = 0  # clean stops followed by a restart within PLANNED_RESTART_MAX (not counted)
+    stopped: int = 0  # clean stops longer than that (counted as down, but not as outages)
 
     @property
     def text(self) -> str:
@@ -180,28 +193,35 @@ def uptime_between(db: Database, name: str, start: float, end: float, now: float
     ws, we = max(start, first or end), min(end, now)
     if first is None or we <= ws:
         return Uptime(name, None)
-    rows = db.query("SELECT start_epoch s, end_epoch e FROM uptime WHERE name=? AND end_epoch>=? AND start_epoch<?"
-                    " ORDER BY start_epoch", (name, ws - max_gap, we))
-    spans = []
+    rows = db.query("SELECT start_epoch s, end_epoch e, stopped_clean c FROM uptime WHERE name=? AND end_epoch>=?"
+                    " AND start_epoch<? ORDER BY start_epoch", (name, ws - max_gap, we))
+    spans: list[list[float]] = []  # [start, end, clean]
     for r in rows:
         s, e = r["s"], r["e"]
-        if now - e <= max_gap and e >= we - max_gap:
+        if not r["c"] and now - e <= max_gap and e >= we - max_gap:
             e = max(e, we)  # still beating: up until now
         s, e = max(s, ws), min(e, we)
-        if e <= s:
+        if e < s:
             continue
         if spans and s <= spans[-1][1]:
             spans[-1][1] = max(spans[-1][1], e)
+            spans[-1][2] = r["c"] if e >= spans[-1][1] else spans[-1][2]
         else:
-            spans.append([s, e])
-    up = sum(e - s for s, e in spans)
-    gaps, cursor = [], ws
-    for s, e in spans:
-        if s - cursor > max_gap:
-            gaps.append(s - cursor)
-        cursor = e
-    if we - cursor > max_gap:
-        gaps.append(we - cursor)
-    window = we - ws
-    return Uptime(name, round(100.0 * up / window, 2) if window > 0 else None, up, window, ws, len(gaps),
-                  max(gaps, default=0.0))
+            spans.append([s, e, r["c"]])
+    up = sum(e - s for s, e, _ in spans)
+    gaps, excluded, planned, stopped = [], 0.0, 0, 0
+    cursor, clean = ws, False
+    for s, e, c in spans + [[we, we, 0]]:
+        gap = s - cursor
+        if gap > 0:
+            if clean and s < we and gap <= PLANNED_RESTART_MAX:
+                excluded += gap
+                planned += 1
+            elif clean and gap > max_gap:
+                stopped += 1
+            elif gap > max_gap:
+                gaps.append(gap)
+        cursor, clean = max(cursor, e), bool(c)
+    window = we - ws - excluded
+    return Uptime(name, round(100.0 * min(up, window) / window, 2) if window > 0 else None, up, window, ws,
+                  len(gaps), max(gaps, default=0.0), planned, stopped)

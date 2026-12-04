@@ -1,3 +1,71 @@
+# Phase 3A
+
+Branch `phase-3a`, from `phase-2b2`. Not merged to main.
+
+## SUMMARY
+
+(written last)
+
+## Decisions made without asking
+
+- **Item 1 needs several commits.** "One commit per item" cannot hold for CI work: each fix has to be pushed
+  to be tested on Windows/macOS. Item 1 is a series of small commits, each passing the full local suite.
+- **CI runs cancel each other.** The workflow uses `concurrency: cancel-in-progress`, so a push cancels the
+  run before it. Only the last run of a branch counts.
+- **Artifacts can't be downloaded from this sandbox** (the proxy blocks the blob host), so failures are read
+  from job logs; pytest runs with `-rfEs` so every failure and skip reason is in the log.
+- **PDF on Windows: ReportLab by default.** WeasyPrint needs Pango, which Windows does not have.
+  `GLEYDE_PDF_ENGINE=auto|weasyprint|reportlab`; auto = ReportLab on Windows, WeasyPrint elsewhere if it
+  loads, ReportLab if WeasyPrint is missing or fails at render time. The ReportLab version is plainer
+  (no dark/gold design) but has the same content and the SAMPLE DATA watermark.
+- **Windows file ids are 64-bit unsigned**; SQLite integers are signed. The scan cache stores them as the
+  same bits read as signed (no collisions, same equality).
+- **macOS FSEvents replays recent writes** to a watched folder when the watcher starts, so canaries that
+  were just deployed showed up as "modified" (a false critical alert on real Macs, not only in the test).
+  Off Linux, a modified/attrib event for a canary whose mtime, ctime, size, inode and mode have not changed
+  is ignored. A real write changes mtime/size and still alerts. Linux (inotify/fanotify) is unchanged.
+- **Unique files**: counted as distinct paths in `scan_results` for the month. The real-time watcher does
+  not store clean results unless `record_clean` is on, so files that only the real-time watcher saw are in
+  "checks" but not in "unique files". The report says "Unique files checked (N checks in all)".
+- **Alerts are queued by default.** `AlertEngine` sends inline only when a caller passes its own transports
+  (tests that inspect what was sent). Every real path (watchers, scheduler, CLI, dashboard) queues.
+- **Open alerts** = unacknowledged critical, high and medium. Info alerts are never "open". An acknowledged
+  alert that happens again (same source and subject, collapsed by dedup) opens again.
+- **Planned restart** = a clean stop followed by a restart within 1 hour: excluded from the uptime window.
+  A clean stop longer than that counts as down time (it was not watching) but not as an outage. A gap
+  with no clean-stop marker is an outage as before.
+
+## Item 1: CI on Linux, Windows and macOS
+
+Workflow `.github/workflows/gleyde-sentinel.yml`: ubuntu/windows/macos x Python 3.11/3.12, pip cache,
+Pango from apt/brew, `GLEYDE_ALERTS_DRY_RUN=1`, junit artifact. Badge in README.
+
+Real bugs CI found (not just test problems):
+- Windows: allowlist globs that start with `/` or `\` never matched (no drive letter). Fixed.
+- Windows: the scan cache crashed (`OverflowError`) on 64-bit file ids. Fixed. This one bug caused ~60 of
+  the first Windows failures.
+- Windows: `service install --dry-run` printed nothing for the task XML (UTF-16). Fixed. Service plans for
+  another OS no longer get this machine's drive letter on the config path.
+- macOS: replayed FSEvents gave false canary "modified" events. Fixed (above).
+- macOS: WeasyPrint could not find Homebrew's Pango; CI sets `DYLD_FALLBACK_LIBRARY_PATH`.
+
+Explicit skips (reason shown with `-rs`): fanotify tests (Linux + root only); inotify open/read events
+(Linux only); /proc tests; POSIX mode bits and chmod-000 unreadable files (Windows); faked ctime (Windows
+ctime is creation time); WeasyPrint tests where Pango is missing.
+
+## Item 2: honest numbers and operational fixes
+
+- Files checked: `files` = unique files in the month, `file_checks` = total file checks; report text
+  "ran N scan(s) covering M different file(s)".
+- `sentinel alerts ack ID... | --all-open`; dashboard Acknowledge button (POST + CSRF), "open (N)" filter,
+  State column. `status --json` open_alerts = unacknowledged only, with its definition.
+- Alert outbox (`sentinel/alerts/outbox.py`): persistent queue + worker thread, per-send timeout,
+  retries 1/5/30 min, then digest. Test with a transport that hangs forever: raising + checking + a
+  heartbeat take well under 1 s, the hung send times out, the channel is not retried while hung, the
+  other channel is delivered, the alert returns to the digest.
+- Uptime: watchers/scheduler write a clean-stop marker on shutdown; planned restarts are not outages.
+- Tests: `tests/test_ops_3a.py` (12).
+
 # Phase 2B-2
 
 Branch `phase-2b2`, from `phase-2b-alerts`. Not merged to main.
