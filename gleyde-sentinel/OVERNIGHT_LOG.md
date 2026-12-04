@@ -4,7 +4,67 @@ Branch `phase-3a`, from `phase-2b2`. Not merged to main.
 
 ## SUMMARY
 
-(written last)
+**CI matrix: green.** All 6 jobs pass on the Item 4 commit (run 47446092704, `ef353056`). Skips are explicit,
+with reasons printed by `-rs`; no failure is hidden.
+
+| Platform | Python | Passed | Skipped | Failed | PDF engine |
+|---|---|---|---|---|---|
+| ubuntu-latest | 3.11 | 661 | 7 | 0 | WeasyPrint |
+| ubuntu-latest | 3.12 | 661 | 7 | 0 | WeasyPrint |
+| macos-latest | 3.11 | 655 | 13 | 0 | WeasyPrint |
+| macos-latest | 3.12 | 655 | 13 | 0 | WeasyPrint |
+| windows-latest | 3.11 | 648 | 20 | 0 | ReportLab (automatic fallback) |
+| windows-latest | 3.12 | 648 | 20 | 0 | ReportLab (automatic fallback) |
+| local Linux (root) | 3.13 | 667 | 1 | 0 | WeasyPrint (3 runs in a row, ~54 s each) |
+
+Skips: Ubuntu 7 = fanotify tests (CI is not root). macOS adds inotify-only and /proc tests. Windows adds
+POSIX mode bits, chmod-000, symlinks, `cat`/`chown`, the ctime cache test (Windows ctime is creation
+time) and the WeasyPrint-specific tests (the ReportLab fallback is tested on all three).
+
+**Shipped (4 of 4 items, nothing BLOCKED)**
+1. CI on Linux/Windows/macOS x 3.11/3.12 with pip cache and a README badge. CI found **real bugs**, all
+   fixed: Windows allowlist globs never matched (no drive letter); the scan cache crashed on 64-bit
+   Windows file ids (most of the 69 first Windows failures); `service install --dry-run` hid the task
+   XML on Windows; **macOS raised false canary alerts** right after deploy (FSEvents replay). PDF falls
+   back to ReportLab automatically (Windows by default, anywhere WeasyPrint fails).
+2. Unique files per month + total checks in the report; `sentinel alerts ack` + dashboard Acknowledge
+   (CSRF); open alerts = unacknowledged; alerts go through a persistent outbox with a worker, per-send
+   timeout and retries (a hung mail server no longer delays anything: tested with a transport that
+   never returns); clean-stop markers so planned restarts are not outages.
+3. `sentinel eval` + `EVAL_REPORT.md` + regression test. Synthetic corpus, starter rules:
+   **13/21 synthetic threats would be quarantined (21/21 flagged), 0/16 clean lookalikes quarantined
+   (8/16 flagged).** This is NOT a real-world catch rate and must not be quoted as one.
+4. Website and email-domain monitor: `sentinel web add|remove|list|check`, uptime + response time,
+   HTTPS redirect, certificate expiry (30/14/7 days), security headers, SPF/DKIM/DMARC with a plain
+   verdict, alerts with dedupe, Websites dashboard page, monthly report section. Only GET/HEAD, TLS
+   handshake and DNS TXT; a test runs the real network code against fake sockets to prove it.
+
+**BLOCKED**: nothing.
+
+**Still weak (be honest with clients)**
+- **Detection**: a lone suspicious-tier rule (PowerShell cradle, shadow-copy wiping, credential tools),
+  a packed-looking new executable and a dropper inside a zip are flagged but **not quarantined**. Real
+  malware is harder than the synthetic corpus; the real catch rate is unknown.
+- **Website monitor was never run against the live internet** (sandbox proxy; brief said mock). One
+  vantage point (the client's own machine): a local outage looks like a site outage. DKIM is only
+  checked under ~30 common selector names. On Windows, DNS lookups go to 1.1.1.1/8.8.8.8 unless
+  `[web] dns_servers` is set.
+- fanotify (process attribution with a pid) is only tested locally as root, never in CI.
+- "Unique files" misses files that only the real-time watcher saw and that were clean (they are not
+  stored unless `record_clean` is on); they still count in "checks".
+- Windows: PDFs use the plainer ReportLab layout; scan cache can miss a same-size, same-mtime rewrite
+  (ctime is creation time there); chmod-based tests can't run.
+- The alert outbox worker lives in the process that queued the message. Short CLI commands wait up to
+  2 x timeout + 5 s; anything still queued is sent by the next process that runs the alert engine
+  (scheduler service, watchers), not lost.
+- Item 1 took several commits (CI can only be tested by pushing). The rule was one commit per item.
+
+**Shield page promises that are now real** (full table in docs/SHIELD_OPERATIONS.md section 7)
+- Uptime and SSL alerts: real (basic, single vantage point, every 15 min).
+- SPF / DKIM / DMARC watch: real (DKIM limited to common selectors).
+- Website security-header check: real.
+- Monthly report now covers websites and email domains as well as the machine.
+- Still NOT real: outdated software / plugin alerts, website malware scanning, a letter grade.
 
 ## Decisions made without asking
 

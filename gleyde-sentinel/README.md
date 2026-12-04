@@ -1,4 +1,8 @@
-# Gleyde Sentinel — Phase 2B-2
+# Gleyde Sentinel — Phase 3A
+
+[![Gleyde Sentinel CI](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml/badge.svg?branch=phase-3a)](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml?query=branch%3Aphase-3a)
+
+Tested on Linux, Windows and macOS with Python 3.11 and 3.12 (see the workflow in `.github/workflows/`).
 
 Gleyde Sentinel is a defensive security agent for Gleyde Technologies. It does four things:
 
