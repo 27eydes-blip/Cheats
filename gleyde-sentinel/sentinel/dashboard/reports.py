@@ -154,7 +154,7 @@ def render_html(report: Report) -> str:
     return _env.get_template("report_export.html").render(report=report)
 
 
-def render_pdf(report: Report) -> bytes:
+def render_pdf(report: Report, watermark: str = "") -> bytes:
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -206,5 +206,18 @@ def render_pdf(report: Report) -> bytes:
             ]))
             story.append(t)
         story.append(Spacer(1, 8))
-    doc.build(story)
+    def stamp(canvas: Any, _doc: Any) -> None:  # e.g. SAMPLE DATA, on every page
+        canvas.saveState()
+        canvas.setFont("Helvetica-Bold", 72)
+        canvas.setFillColor(colors.Color(0.83, 0.69, 0.22, alpha=0.18))
+        w, h = landscape(A4)
+        canvas.translate(w / 2, h / 2)
+        canvas.rotate(30)
+        canvas.drawCentredString(0, 0, watermark)
+        canvas.restoreState()
+
+    if watermark:
+        doc.build(story, onFirstPage=stamp, onLaterPages=stamp)
+    else:
+        doc.build(story)
     return buf.getvalue()

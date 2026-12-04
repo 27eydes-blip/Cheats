@@ -383,7 +383,15 @@ def data_only_fetcher() -> Any:
         return fetch
 
 
+ENV_PDF_ENGINE = "GLEYDE_PDF_ENGINE"  # auto (default) | weasyprint | reportlab
+
+
 def pdf_engine() -> str:
+    """WeasyPrint when it can load its system libraries (Pango), else ReportLab. On Windows,
+    where Pango is almost never installed, ReportLab unless GLEYDE_PDF_ENGINE=weasyprint."""
+    choice = os.environ.get(ENV_PDF_ENGINE, "auto").strip().lower()
+    if choice == "reportlab" or (choice != "weasyprint" and os.name == "nt"):
+        return "reportlab"
     try:
         import weasyprint  # noqa: F401
 
@@ -397,11 +405,14 @@ def render_pdf(cfg: Config, data: ReportData, html: str | None = None) -> bytes:
     if pdf_engine() == "weasyprint":
         import logging
 
-        from weasyprint import HTML
+        try:
+            from weasyprint import HTML
 
-        logging.getLogger("weasyprint").setLevel(logging.ERROR)
-        logging.getLogger("fontTools").setLevel(logging.ERROR)
-        return HTML(string=html, url_fetcher=data_only_fetcher(), base_url=None).write_pdf()
+            logging.getLogger("weasyprint").setLevel(logging.ERROR)
+            logging.getLogger("fontTools").setLevel(logging.ERROR)
+            return HTML(string=html, url_fetcher=data_only_fetcher(), base_url=None).write_pdf()
+        except Exception:  # noqa: BLE001 - a broken Pango/font setup must not cost the client their report
+            pass
     return _reportlab_pdf(data)
 
 
@@ -425,7 +436,7 @@ def _reportlab_pdf(data: ReportData) -> bytes:
                 note="" if data.canary else "None."),
         Section("Recommended actions", ["#", "Action"], [[i + 1, x] for i, x in enumerate(data.actions)]),
     ]
-    return rl(rep)
+    return rl(rep, watermark="SAMPLE DATA" if data.sample else "")
 
 
 def output_name(month: str, client: str | None) -> str:

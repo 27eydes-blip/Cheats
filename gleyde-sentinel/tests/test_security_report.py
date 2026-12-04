@@ -274,3 +274,53 @@ def test_cli_schedule(cfg: Config, db: Database, tmp_path: Path, capsys):
     assert set(att) == {"filename", "mime", "bytes", "sha256"}  # the outbox never holds the PDF bytes
     assert cli.main(["--config", str(c), "report", "schedule"]) == 0
     assert f"last run:       {MONTH}: dry-run" in capsys.readouterr().out
+
+
+# ---- ReportLab fallback (the default on Windows), tested on every platform -----------------
+@pytest.fixture
+def reportlab_only(monkeypatch):
+    monkeypatch.setenv(R.ENV_PDF_ENGINE, "reportlab")
+    assert R.pdf_engine() == "reportlab"
+
+
+def test_reportlab_fallback_normal(cfg: Config, db: Database, busy: str, reportlab_only):
+    data, paths = R.generate(cfg, db, busy, client="Acme Dental", formats=("pdf",))
+    text = text_of(paths[0].read_bytes())
+    assert paths[0].read_bytes().startswith(b"%PDF")
+    assert "Needs attention" in text and "Acme Dental" in text and "eicar.com" in text
+    assert "PRIVATE-CONTENT-7731" not in text and "s3cr3t" not in text
+
+
+def test_reportlab_fallback_empty_and_sample(cfg: Config, db: Database, reportlab_only):
+    _, paths = R.generate(cfg, db, MONTH, formats=("pdf",), now=END + 10)
+    assert "No threats detected" in text_of(paths[0].read_bytes())
+    _, paths = R.generate(cfg, db, MONTH, formats=("pdf",), sample=True)
+    assert text_of(paths[0].read_bytes()).count("SAMPLE DATA") >= 2  # title + watermark
+
+
+def test_reportlab_fallback_hostile(cfg: Config, db: Database, busy: str, reportlab_only):
+    db.execute("UPDATE quarantine SET original_path=?", (HOSTILE,))
+    _, paths = R.generate(cfg, db, busy, client='<i>Evil "client"</i>', formats=("pdf",))
+    assert paths[0].read_bytes().startswith(b"%PDF")
+    assert "<script>" in text_of(paths[0].read_bytes())  # shown as text
+
+
+def test_engine_choice(monkeypatch):
+    monkeypatch.setenv(R.ENV_PDF_ENGINE, "reportlab")
+    assert R.pdf_engine() == "reportlab"
+    monkeypatch.setenv(R.ENV_PDF_ENGINE, "auto")
+    monkeypatch.setattr(R.os, "name", "nt")
+    assert R.pdf_engine() == "reportlab"  # Windows: no Pango, no attempt
+
+
+def test_weasyprint_failure_falls_back(cfg: Config, db: Database, monkeypatch):
+    if R.pdf_engine() != "weasyprint":
+        pytest.skip("WeasyPrint cannot load here (no Pango): the fallback is the default and tested above")
+    import weasyprint
+
+    def boom(*a, **k):
+        raise OSError("cannot load library 'pango-1.0-0'")
+
+    monkeypatch.setattr(weasyprint, "HTML", boom)
+    _, paths = R.generate(cfg, db, MONTH, formats=("pdf",), now=END)
+    assert "Monthly Security Report" in text_of(paths[0].read_bytes())
