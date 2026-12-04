@@ -10,7 +10,7 @@ import { after, before, describe, test } from "node:test";
 
 const BASE = (process.env.BASE_URL || "http://localhost:8788").replace(/\/$/, "");
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)/.test(BASE);
-const PAGES = ["/", "/services", "/how-it-works", "/about", "/contact", "/security-check", "/privacy", "/does-not-exist", "/assets/css/site.css", "/assets/js/site.js", "/assets/js/security-check.js"];
+const PAGES = ["/", "/services", "/shield", "/how-it-works", "/about", "/contact", "/security-check", "/privacy", "/does-not-exist", "/assets/css/site.css", "/assets/js/site.js", "/assets/js/security-check.js"];
 const REQUIRED = {
   "content-security-policy": /script-src 'self' https:\/\/challenges\.cloudflare\.com[;]/,
   "strict-transport-security": /max-age=\d{8,}/,
@@ -441,7 +441,7 @@ describe("Accessibility (axe-core, WCAG 2.2 AA)", () => {
   after(() => browser?.close());
 
   for (const [label, viewport] of [["phone", { width: 375, height: 667 }], ["desktop", { width: 1440, height: 900 }]]) {
-    for (const path of ["/", "/services", "/how-it-works", "/about", "/contact", "/security-check", "/privacy", "/does-not-exist"]) {
+    for (const path of ["/", "/services", "/shield", "/how-it-works", "/about", "/contact", "/security-check", "/privacy", "/does-not-exist"]) {
       test(`${label} ${path}: no WCAG violations`, async () => {
         // bypassCSP only so the test can inject axe; the site's own CSP is tested above.
         const ctx = await browser.newContext({ viewport, bypassCSP: true });
@@ -680,7 +680,7 @@ describe("Browser: Security Check page UX", () => {
 
 describe("Browser: site quality", () => {
   let browser;
-  const ALL = ["/", "/services", "/how-it-works", "/about", "/contact", "/security-check", "/privacy"];
+  const ALL = ["/", "/services", "/shield", "/how-it-works", "/about", "/contact", "/security-check", "/privacy"];
   before(async () => {
     const { chromium } = createRequire(import.meta.url)("playwright");
     browser = await chromium.launch();
@@ -792,6 +792,33 @@ describe("Browser: site quality", () => {
     assert.equal(await page.inputValue("#domain"), "smith-realty.com");
     assert.equal(await page.isChecked("#consent"), false, "the visitor still confirms permission");
     assert.equal(scans, 0, "nothing is scanned automatically");
+    await page.close();
+  });
+
+  test("Gleyde Shield: three plans with their prices, audit-first path, Book an audit CTAs", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.goto(BASE + "/");
+    assert.match(await page.locator(".shield-home").textContent(), /Every Full Audit & Fix leads into Shield/);
+    assert.equal(await page.locator(".practices li").count(), 4);
+    assert.match(await page.locator(".practices").textContent(), /Dental[\s\S]*Medical[\s\S]*Law[\s\S]*Accounting/);
+    await page.click('.shield-home a[href="/shield"]');
+    await page.waitForURL(/\/shield$/);
+    const plans = await page.$$eval(".plan", (els) => els.map((e) => ({
+      name: e.querySelector("h3").textContent.trim(),
+      price: e.querySelector(".plan-price .amt").textContent.trim(),
+      items: e.querySelectorAll(".checks li").length,
+      cta: e.querySelector(".plan-btn").getAttribute("href"),
+      label: e.querySelector(".plan-btn").textContent.trim(),
+    })));
+    assert.deepEqual(plans.map((p) => [p.name, p.price]), [["Essentials", "200"], ["Business", "300"], ["Pro", "500"]]);
+    for (const p of plans) {
+      assert.ok(p.items >= 5, `${p.name} lists what it includes`);
+      assert.equal(p.cta, "/contact");
+      assert.match(p.label, /^Book an audit/);
+    }
+    assert.equal(await page.locator(".plan .btn-gold").count(), 1, "one primary button among the plans");
+    assert.match(await page.locator(".flow").first().textContent(), /Full Audit & Fix[\s\S]*\$1,000[\s\S]*Gleyde Shield/);
+    assert.match(await page.locator("main").textContent(), /Gleyde Sentinel[\s\S]*Instant alerts[\s\S]*Monthly report/);
     await page.close();
   });
 
