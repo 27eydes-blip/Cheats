@@ -1,6 +1,62 @@
 # Phase 2A overnight log
 
-(SUMMARY is written at the top when the run finishes.)
+## SUMMARY
+
+Branch `phase-2a-detection` (pushed, not merged). One commit per item: baseline, items 1–7. Full suite **434 passed,
+1 skipped** (the skip is the "not root" variant of a permission test), three times in a row, plus the timing-sensitive
+files 5x under full CPU load: no flakes found, none fixed.
+
+**Shipped**
+1. `sentinel rules sync`: signature-base (DRL 1.1) and ReversingLabs (MIT) by default; Yara-Rules (GPL) and Elastic
+   (Elastic License 2.0) opt-in and flagged. Pinned to commit hashes, per-file compile, broken files kept aside,
+   licences in `sentinel/rules/SOURCES.md`, synced rules land in staging only.
+2. False-positive gate: `rules fpcheck` over system binaries, site-packages and Sentinel's own source; `rules promote`
+   refuses anything that did not pass on that exact version. Default set: 1 of 6,799 rules disabled. Four sources:
+   83 of 22,627. Regression test: no decisive hit on our own source.
+3. Tiers (HIGH / SUSPICIOUS / INFORMATIONAL), family de-duplication, per-tier caps, config overrides, reasons with
+   rule, tier, source.
+4. Incremental cache (100 % / 99.99 % hits on rerun), worker pool that abandons hung or crashed workers, whole-file
+   YARA via mmap in workers, match cap, lossless pruning by file type (four-source set 160.9 s → 27.8 s back to back).
+   Default set scans the 7,100-file corpus in 9.7 s vs 21.3 s baseline.
+5. Magic-byte typing, disguised-executable signal (60), in-memory zip/tar/gzip inspection with bomb limits, Office
+   macro indicators (signal only).
+6. `sentinel watch-files` (watchdog + fanotify), settle/debounce, bounded queue with rescan on overflow, loop-safe
+   quarantine, FILE WATCHER DOWN, optional second service on all three platforms.
+7. Detection matrix, `DETECTION_REPORT.md`, dashboard Rules page, README and example config.
+
+On the clean corpus: **0 files would be quarantined**, before and after (178 flagged vs 177 at baseline).
+`setup.exe` 60 → 60, `notes.txt.sh` 35 → 35 (nothing in them for a rule to match; scores come from recency + /tmp).
+
+**BLOCKED**: nothing. No item needed the 3-attempt rule.
+
+**Still weak (blunt)**
+- **PE rules are essentially untested for false positives.** The clean corpus is a Linux container: zero Windows PE
+  files, no Mach-O, 3 Office docs, 1 PDF. ~12,000 PE-only rules (many HIGH, i.e. allowed to quarantine on their own)
+  passed the gate only because they had nothing to fire on. Run `rules fpcheck --path` over a clean Windows install
+  before trusting HIGH auto-quarantine on Windows.
+- **Detection quality on real malware is unmeasured**, by design (no samples). The matrix proves plumbing, not catch rate.
+- Tiering is a name/metadata heuristic. Some rules will be in the wrong tier; overrides exist for that.
+- Bundled starter rules skip the FP gate; `PowerShell_Download_Cradle` now matches `/usr/bin/git-lfs` (40 points,
+  never quarantines alone).
+- The old `recent_executable` check still treats any file starting with "MZ" as an executable (+20).
+- A real-time watcher on a box without an OS keychain and without `GLEYDE_QUARANTINE_KEY` flags but cannot quarantine;
+  only visible in `--verbose` / scan notices.
+- The watcher scans after the write; a dropped file can execute before the settle delay (no exec blocking).
+- fanotify mount marks see every write on the mount (filtered, but noisy on a busy root fs).
+- Pool start-up (~1 s/worker, rules loaded per worker) on each large real-time batch; no persistent pool.
+- 7z/RAR/xz/bzip2/zstd are typed but not opened; encrypted zip members are not inspected.
+- Timings in this container varied ~1.7x between runs; treat absolute seconds as rough.
+
+**Not tested on macOS or Windows (none of Phase 2A ran there)**
+- watchdog backends: FSEvents (coalesced, directory-level events) and ReadDirectoryChangesW; the directory-walk path
+  should cover FSEvents but is unverified.
+- launchd plist and Task Scheduler XML for the second service (only generated and unit-checked).
+- spawn worker pool, mmap reads and SIGBUS/abandon behaviour; the cache's ctime key (on Windows `st_ctime` is the
+  creation time, so the cache relies on size + mtime there).
+- fanotify is Linux-only by nature; macOS/Windows run watchdog only.
+- git-based `rules sync` with Windows paths and line endings; rule file paths with backslashes.
+
+---
 
 ## Item 0 — Baseline
 
