@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
+import { SHIELD_LIVE } from "../../lib/shield.js";
 
 const BASE = (process.env.BASE_URL || "http://localhost:8788").replace(/\/$/, "");
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)/.test(BASE);
@@ -795,10 +796,10 @@ describe("Browser: site quality", () => {
     await page.close();
   });
 
-  test("Gleyde Shield: three plans with their prices, audit-first path, Book an audit CTAs", async () => {
+  test("Gleyde Shield: three plans with their prices, audit-first path, CTAs that match the launch flag", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.goto(BASE + "/");
-    assert.match(await page.locator(".shield-home").textContent(), /Every Full Audit & Fix leads into Shield/);
+    assert.match(await page.locator(".shield-home").textContent(), SHIELD_LIVE ? /Every Full Audit & Fix leads into Shield/ : /Launching soon[\s\S]*isn\u2019t running yet/);
     assert.equal(await page.locator(".practices li").count(), 4);
     assert.match(await page.locator(".practices").textContent(), /Dental[\s\S]*Medical[\s\S]*Law[\s\S]*Accounting/);
     await page.click('.shield-home a[href="/shield"]');
@@ -814,11 +815,13 @@ describe("Browser: site quality", () => {
     for (const p of plans) {
       assert.ok(p.items >= 5, `${p.name} lists what it includes`);
       assert.equal(p.cta, "/contact");
-      assert.match(p.label, /^Book an audit/);
+      assert.match(p.label, SHIELD_LIVE ? /^Book an audit/ : /^Join the early-access list/);
     }
     assert.equal(await page.locator(".plan .btn-gold").count(), 1, "one primary button among the plans");
     assert.match(await page.locator(".flow").first().textContent(), /Full Audit & Fix[\s\S]*\$1,000[\s\S]*Gleyde Shield/);
-    assert.match(await page.locator("main").textContent(), /Gleyde Sentinel[\s\S]*Instant alerts[\s\S]*Monthly report/);
+    assert.match(await page.locator("main").textContent(), /Scheduled checks[\s\S]*Instant alerts[\s\S]*Monthly report/);
+    assert.doesNotMatch(await page.locator("main").textContent(), /Sentinel/);
+    if (!SHIELD_LIVE) assert.match(await page.locator("h1").textContent(), /soon/);
     await page.close();
   });
 

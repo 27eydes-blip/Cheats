@@ -8,7 +8,9 @@
     "test": "node --test tests/*.test.js",
     "test:e2e": "node --test tests/e2e/*.e2e.mjs",
     "caller:db": "wrangler d1 migrations apply gleyde-caller --local -c wrangler.caller-local.toml",
-    "dev:caller": "npm run caller:db && wrangler pages dev --d1 CALLER_DB=caller-local"
+    "dev:caller": "npm run caller:db && wrangler pages dev --d1 CALLER_DB=caller-local",
+    "shield:sync": "node scripts/shield-sync.mjs",
+    "shield:check": "node scripts/shield-sync.mjs --check"
   },
   "devDependencies": {
     "axe-core": "^4.10.3",
