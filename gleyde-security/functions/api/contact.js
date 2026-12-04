@@ -10,10 +10,12 @@
      4. Honeypot field + required minimum fill time (silently drops simple bots)
      5. Server-side validation: strings only, control/bidi chars stripped
      6. Cloudflare Turnstile, verified server-side incl. hostname and action
-     7. Email via Resend: plain text, fixed subject, user input never in headers
+     7. Email via Resend: plain text, fixed subject, user input never in headers.
+        A failed send logs one structured line with the cause and fix (lib/email.js), never secrets.
    Any unexpected error returns a generic 500 with security headers, never a stack trace.
 
    All secrets come from environment variables — see .dev.vars.example. */
+import { emailConfigProblems, logEmailFailure, redact, sendPlainEmail, splitRecipients } from "../../lib/email.js";
 import { SECURITY_HEADERS, bodyError, isSameOrigin, json, readBody } from "../../lib/http.js";
 import { rateLimitSubject } from "../../lib/ip.js";
 import { rateLimited } from "../../lib/ratelimit.js";
@@ -89,9 +91,15 @@ export function validate(raw) {
 
 /* ----- Email ----- */
 
+/* Friendly, honest wording when the email can't be sent. The cause (with a fix hint) goes to the
+   server log; the visitor is told it isn't their fault and what to do next. */
+export const SEND_FAILED_MESSAGE =
+  "Sorry, your message didn't go through. That's a problem on our side, not anything you did. Please try again in a few minutes, or use the chat button to share your contact details with our team.";
+
 async function sendEmail(env, data, meta) {
-  if (!env.RESEND_API_KEY || !env.CONTACT_TO_EMAIL || !env.CONTACT_FROM_EMAIL) {
-    console.error("Email env vars missing (RESEND_API_KEY, CONTACT_TO_EMAIL, CONTACT_FROM_EMAIL)");
+  const problems = emailConfigProblems(env, { needTo: true });
+  if (problems.length) {
+    logEmailFailure("contact", "config", { problems });
     return false;
   }
   const text = [
@@ -104,24 +112,20 @@ async function sendEmail(env, data, meta) {
     "Message:",
     data.message,
     "",
-    "—",
+    "\u2014",
     `Received: ${meta.time}`,
     `Country:  ${meta.country || "unknown"}`,
   ].join("\n");
-
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: env.CONTACT_FROM_EMAIL,
-      to: env.CONTACT_TO_EMAIL.split(",").map((s) => s.trim()),
-      reply_to: data.email, // validated address only
+  return sendPlainEmail(
+    env,
+    {
+      to: splitRecipients(env.CONTACT_TO_EMAIL),
+      replyTo: data.email, // validated address only
       subject: "New website inquiry", // fixed: no user input in headers
       text, // plain text only: no HTML, so nothing in the message can render as markup
-    }),
-  });
-  if (!res.ok) console.error("Resend error", res.status, await res.text().catch(() => ""));
-  return res.ok;
+    },
+    "contact",
+  );
 }
 
 function respond(request, status, body) {
@@ -164,7 +168,7 @@ async function handle(request, env) {
 
   const sent = await sendEmail(env, data, { time: new Date().toISOString(), country: request.cf?.country });
   if (!sent) {
-    return respond(request, 502, { ok: false, error: "We could not send your message right now. Please try again shortly." });
+    return respond(request, 502, { ok: false, error: SEND_FAILED_MESSAGE });
   }
   return respond(request, 200, { ok: true });
 }
@@ -173,8 +177,8 @@ export async function onRequestPost({ request, env }) {
   try {
     return await handle(request, env);
   } catch (err) {
-    console.error("Unhandled contact error", err);
-    return json({ ok: false, error: "Something went wrong. Please try again later." }, 500);
+    console.error(JSON.stringify({ event: "contact_unhandled_error", error: err?.name || "Error", message: redact(err?.message) }));
+    return json({ ok: false, error: SEND_FAILED_MESSAGE }, 500);
   }
 }
 

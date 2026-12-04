@@ -179,6 +179,10 @@
     if (params.get("status") === "sent") {
       status.className = "form-status ok";
       status.textContent = "Thank you. Your message was received and we will reply within one business day.";
+    } else if (params.get("status") === "error") {
+      status.className = "form-status err";
+      status.textContent =
+        "Sorry, your message didn't go through. That's a problem on our side, not anything you did. Please try again in a few minutes.";
     }
 
     /* Arriving from a security check report: prefill the website and a short note. */

@@ -234,7 +234,7 @@ describe("Oversized and malformed requests", () => {
 
   test("internal failure returns a generic 500, not a stack trace", async () => {
     const env = baseEnv();
-    env.CONTACT_TO_EMAIL = { split() { throw new Error("SECRET internal detail at /srv/app.js:42"); } };
+    Object.defineProperty(env, "CONTACT_TO_EMAIL", { get() { throw new Error("SECRET internal detail at /srv/app.js:42"); } });
     const res = await send(post(good()), env);
     assert.equal(res.status, 500);
     const text = await res.text();
