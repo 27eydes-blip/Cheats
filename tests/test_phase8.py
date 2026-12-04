@@ -25,7 +25,7 @@ from src.reporting.rebuild import FREEZE3_HEADER, append_freeze3_note
 
 CFG = load_config()
 OPS = load_operations(CFG)
-PAGES = ["data_quality", "strategy_signals", "backtest_results", "risk_status", "ai_analysis", "paper_trading",
+PAGES = ["overview", "live", "data_quality", "strategy_signals", "backtest_results", "risk_status", "ai_analysis", "paper_trading",
          "audit_log"]
 VAL_END = pd.Timestamp(CFG["splits"]["boundaries"]["validation_end"])
 

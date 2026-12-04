@@ -4,6 +4,14 @@
 
 Fixes from the 2026-12-03 audit (defect register approved by the client). No strategy, policy, risk or cost value changes in any entry.
 
+## 2026-12-04: easier dashboard and shadow positions (display and operations only)
+
+- **Overview** home page (the answer, validation table, system status, today's shadow book, page guide) and a plain-English **"What am I looking at?"** box on every page.
+- **Live (shadow)** page and `src/shadow/engine.py`: what the frozen combined system would hold in the paper-trading era (after 2026-12-01), computed with the frozen backtester. Hypothetical: nothing is traded and nothing is written to the paper account. No strategy, policy, risk, cost, mode or result changed; `config/operations.yaml` is unchanged (still `research_only`, no failed system enabled).
+- **Refresh now** button (operators only, server-side check, logged with the user) and the optional daily update `python main.py schedule install|status|remove` (Mac LaunchAgent or Linux crontab line, 23:00 UTC).
+- `scripts/setup_onyx_meridian.sh`: one-step setup for Mac/Linux, with optional daily update and Mac Desktop launcher.
+- Tests: `tests/test_shadow.py` (paper-era start, no look-ahead, never trades, Live page, refresh role check, schedule, Overview verdict, explainers on every page), with deliberate breakages.
+
 ## 2026-12-04: dashboard authentication (security and access only)
 
 - Every dashboard page requires sign-in before it reads or shows anything (`src/dashboard/common.py` gate, `src/auth/`). No strategy, policy, risk or cost value or any result changed; no frozen file changed; freeze #4 still verifies and the locked test is at 0 calls.

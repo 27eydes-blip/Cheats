@@ -9,12 +9,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import streamlit as st  # noqa: E402
 
-from src.dashboard.common import footer, header  # noqa: E402
+from src.dashboard.common import explain, footer, header  # noqa: E402
 from src.logging_utils.audit_log import AuditLog  # noqa: E402
 from src.paper.store import PaperStore  # noqa: E402
 
 c = header("AI Analysis", "Claude writes research summaries from deterministic JSON. It can never place, approve or "
                           "size an order, and the trading path never reads its output.")
+explain(
+        'Claude can write plain-English summaries of results and daily signals. It can **never** place, approve or change a trade.',
+        'It is **switched off**: no API key is set and no real call has been made.')
 ai = c.cfg["ai"]
 a, b, cc = st.columns(3)
 a.metric("AI layer", "ON" if ai["enabled"] else "OFF")

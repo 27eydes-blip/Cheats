@@ -15,7 +15,7 @@
 5. **Multi-ticker test.** The same frozen system on 23 names.
 6. **AI layer.** Claude can write plain-English summaries of results. It can never place an order, and it is switched **off**.
 7. **Paper trading.** A simulated account with an approval queue and a kill switch. It is set to research only, so it places no orders, and no system that failed validation may trade.
-8. **Reporting.** A standalone HTML report, a seven-page dashboard and an append-only audit log of every run, signal, decision and rejection. 407 automated tests pass.
+8. **Reporting.** A standalone HTML report, a dashboard (now nine pages, with sign-in) and an append-only audit log of every run, signal, decision and rejection. 407 automated tests pass.
 
 ## What the evidence shows
 

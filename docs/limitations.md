@@ -48,6 +48,9 @@ This is the single list of every known limitation and open question, as of v1.0-
 19. **Simulated only.** It processes sessions after 2026-12-01, so **no paper session has been processed yet.** It needs new daily data (`paper run --refresh`), which depends on Yahoo.
 20. **It is in research_only mode and every system failed validation,** so it places no orders. It trades GOOG and the combined system only.
 21. **The simulated fills use the backtest cost model,** not real market fills.
+21a. **The Live page's shadow positions are hypothetical.** They show what the frozen combined system would hold, recomputed from daily prices with the backtester; nothing is traded, even on paper. The shadow book has no history before 2026-12-02, so for weeks or months it is far too short to say anything about skill. It updates only when new daily prices are fetched (Refresh now or the optional daily update), and Yahoo's prices can be late or revised.
+21b. **A data refresh re-downloads the full price history.** If Yahoo has revised past prices (for example after a dividend changes the adjusted series), the frozen data hashes no longer match: the freeze then reports the change and the frozen backtests refuse to run. The shadow book and paper trading still work. This is the freeze doing its job, but it means a refreshed machine may no longer reproduce the saved backtests.
+21c. **The daily update runs on your own computer only while it is switched on and awake,** at 23:00 UTC every day. On Windows it is not available.
 
 ## AI layer
 

@@ -17,7 +17,7 @@ import streamlit as st  # noqa: E402
 
 from src.auth import actions  # noqa: E402
 from src.auth.session import NotAuthorized  # noqa: E402
-from src.dashboard.common import SESSION_KEY, footer, header  # noqa: E402
+from src.dashboard.common import explain, SESSION_KEY, footer, header  # noqa: E402
 from src.logging_utils.audit_log import AuditLog  # noqa: E402
 from src.paper.store import PaperStore, PaperStoreError  # noqa: E402
 from src.paper.validation_status import load_status, order_permission, system_status  # noqa: E402
@@ -40,6 +40,10 @@ def _act(fn, *args):
 
 def main() -> None:
     c = header("Paper Trading", "Simulated only: there is no broker connection. Default mode research_only places no orders.")
+    explain(
+            'The **simulated** account: fake money, no broker. It is in **research_only** mode, so it records signals and places nothing.',
+            '**Kill switch** and **approval queue** need the operator role; every press is checked on the server and logged with your name.',
+            'To see what the system *would* hold, open **Live (shadow)**.')
     cfg, paper_db, audit_db, status_path = c.cfg, c.paper_db, c.audit_db, c.status_path
     operator = c.user.role == "operator"
     sess = lambda: st.session_state.get(SESSION_KEY)  # noqa: E731  (read at the moment of the click)

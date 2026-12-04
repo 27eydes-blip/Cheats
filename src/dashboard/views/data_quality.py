@@ -10,10 +10,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from src.dashboard.common import footer, header  # noqa: E402
+from src.dashboard.common import explain, footer, header  # noqa: E402
 
 c = header("Data Quality", "Daily bars from yfinance (unofficial, unlicensed: replace with a licensed feed before any "
                            "real-money use). Raw files are never edited; every transformation is logged.")
+explain(
+        'Prices come from **Yahoo Finance** (free, unofficial). Every download is fingerprinted, and the raw files are never edited.',
+        'Each dataset is **checked** (missing days, impossible prices, splits, huge one-day moves). **PASS** means usable; **FLAG** marks something kept but worth a human look; nothing is deleted.',
+        'Findings inside the locked test period (after mid-2022) are counted but not shown, so nobody can peek at that period.')
 log = c.json(c.metadata / "data_log.json")
 summ: dict = {}
 for name in ("data_quality.json", "data_quality_universe.json"):

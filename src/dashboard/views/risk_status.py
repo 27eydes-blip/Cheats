@@ -11,13 +11,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from src.dashboard.common import footer, header  # noqa: E402
+from src.dashboard.common import explain, footer, header  # noqa: E402
 from src.logging_utils import rejection_counts as rc  # noqa: E402
 from src.logging_utils.audit_log import AuditLog  # noqa: E402
 from src.paper.store import PaperStore  # noqa: E402
 
 c = header("Risk Status", "The risk engine is independent of the strategies and can reject any trade. Limits below "
                           "are the pre-registered values in the frozen config.")
+explain(
+        'The **risk engine** sits between the strategies and any trade and can refuse it: stop-loss, daily-loss halt, 25% drawdown breaker, kill switch.',
+        '**Rejection counts**: *rows* are raw log lines, *intents* are distinct trades refused (a refusal repeated over consecutive days counts once), *trips* are breaker activations.',
+        'The kill switch stops new orders immediately; forced exits that close a losing position still go through.')
 r = c.cfg["risk"]
 a, b, cc, d = st.columns(4)
 a.metric("Max position", f"{r['max_position_pct']:.0%}")

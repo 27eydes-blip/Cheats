@@ -15,12 +15,16 @@ import pandas as pd  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from src.dashboard.common import BETTER, GOLD, SILVER, WORSE, footer, header, plot_layout  # noqa: E402
+from src.dashboard.common import explain, BETTER, GOLD, SILVER, WORSE, footer, header, plot_layout  # noqa: E402
 from src.logging_utils.audit_log import AuditLog  # noqa: E402
 
 c = header("Strategy Signals", "+1 long · 0 no view · -1 bearish/exit vote (shorting disabled). Signals at the close "
                                "of day t; orders would fill at the next open. Shown through the end of validation "
                                "(2022-06-10) only - the locked period is never displayed.")
+explain(
+        "The chart is GOOG's price. **Blue up-triangles** mark days the selected system's buy (entry) condition was met; **red down-triangles** mark its exit condition.",
+        'It stops at the end of validation (mid-2022): the later period is the locked test, which stays unseen.',
+        'The table at the bottom shows the votes recorded by paper trading after 2026-12-01.')
 
 
 @st.cache_data(show_spinner="Computing signals with the frozen strategies...")

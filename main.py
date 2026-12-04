@@ -457,6 +457,8 @@ def build_parser() -> argparse.ArgumentParser:
     auth_cli.add_user_parser(sub)
     sub.choices["users"].set_defaults(func=auth_cli.cmd_users)
     sub.choices["serve"].set_defaults(func=auth_cli.cmd_serve)
+    from src.scheduling import daily
+    daily.add_parser(sub)
     return p
 
 

@@ -10,11 +10,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from src.dashboard.common import footer, header  # noqa: E402
+from src.dashboard.common import explain, footer, header  # noqa: E402
 from src.logging_utils.audit_log import TABLES, AuditLog  # noqa: E402
 
 c = header("Audit Log", "Append-only SQLite record: signals, decisions, risk rejections (with the rule), risk events, "
                         "simulated orders, AI calls, control events and config snapshots with code versions.")
+explain(
+        'An **append-only** record: rows can be added but never edited or deleted (the database refuses).',
+        'Pick a table to browse: runs, signals, decisions, risk rejections, order events, and control events (including every sign-in and kill-switch press).')
 audit = AuditLog(c.audit_db, run_id="dashboard", track_run=False)
 counts = pd.DataFrame([{"table": t, "rows": audit.count(t)} for t in TABLES])
 st.dataframe(counts, width="stretch", hide_index=True)

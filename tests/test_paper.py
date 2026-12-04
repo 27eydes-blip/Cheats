@@ -216,10 +216,13 @@ def test_locked_window_and_replay_guards(tmp_path):
     assert run_through(r, P[1]) == []                                  # nothing new
 
 
-def test_real_data_today_has_no_paper_session_yet():
+def test_real_data_today_has_no_paper_session_yet(tmp_path):
     """The real data end at the locked test end, so the real runner has nothing to process."""
-    try:
-        bars, _ = PR.default_loader(BASE, "GOOG")
+    import copy
+    cfg = copy.deepcopy(BASE)
+    cfg["logging"]["audit_db"] = str(tmp_path / "audit.sqlite")      # the warm-up read is audited: keep it
+    try:                                                               # out of the real log
+        bars, _ = PR.default_loader(cfg, "GOOG")
     except Exception as e:                                             # data not downloaded in this checkout
         pytest.skip(f"processed data not available: {e}")
     if bars.index[-1] > LOCKED_END:

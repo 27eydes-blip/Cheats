@@ -35,7 +35,7 @@ from src.operations import load_operations  # noqa: E402
 
 GOLD, SILVER, DIM, BG, PANEL, GRID = "#C9A96E", "#C9CDD2", "#8B9096", "#0A0A0A", "#111111", "#1c1c1c"
 BETTER, WORSE = "#338ced", "#eb6263"
-PAGES = ("Data Quality", "Strategy Signals", "Backtest Results", "Risk Status", "AI Analysis", "Paper Trading",
+PAGES = ("Overview", "Live (shadow)", "Data Quality", "Strategy Signals", "Backtest Results", "Risk Status", "AI Analysis", "Paper Trading",
          "Audit Log")
 
 CSS = """<style>
@@ -178,3 +178,42 @@ def plot_layout(height: int = 380, **extra: Any) -> dict[str, Any]:
 def missing(what: str, how: str) -> None:
     """Standard message when a generated output is not present (outputs are not committed)."""
     st.info(f"{what} not found in this checkout (generated outputs are not committed). Run: `{how}`")
+
+
+def explain(*points: str) -> None:
+    """A collapsed plain-English "What am I looking at?" box under a page title."""
+    with st.expander("What am I looking at?"):
+        st.markdown("\n".join(f"- {p}" for p in points))
+
+
+def audit_cfg(c: Ctx) -> dict[str, Any]:
+    """The config with the audit log pointed at this dashboard's log (so warm-up reads made for
+    the shadow book are recorded in the same log the dashboard shows, and tests stay isolated)."""
+    import copy
+    cfg = copy.deepcopy(c.cfg)
+    cfg["logging"]["audit_db"] = str(c.audit_db)
+    return cfg
+
+
+def _data_stamp(cfg: dict[str, Any]) -> tuple:
+    from src.data.pipeline import processed_path
+    out = []
+    for t in (cfg["paper"]["ticker"], "^IRX"):
+        p = processed_path(cfg, t)
+        out.append((t, p.stat().st_mtime_ns if p.exists() else None))
+    return tuple(out)
+
+
+@st.cache_data(ttl=600, show_spinner="Computing the shadow book from the latest prices...")
+def _shadow_cached(stamp: tuple, audit_db: str, _cfg: dict[str, Any]):
+    from src.shadow.engine import shadow_book
+    return shadow_book(_cfg)
+
+
+def shadow(c: Ctx):
+    """(ShadowBook, None) or (None, why) when the price data is not available."""
+    cfg = audit_cfg(c)
+    try:
+        return _shadow_cached(_data_stamp(cfg), str(c.audit_db), cfg), None
+    except (FileNotFoundError, RuntimeError, KeyError, ValueError) as e:
+        return None, str(e)

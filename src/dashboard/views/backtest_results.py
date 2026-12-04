@@ -11,12 +11,17 @@ import pandas as pd  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from src.dashboard.common import BETTER, GOLD, footer, header, missing, plot_layout  # noqa: E402
+from src.dashboard.common import explain, BETTER, GOLD, footer, header, missing, plot_layout  # noqa: E402
 from src.reporting.display import TOO_FEW, fmt_pct, fmt_percentile, percentile_ok  # noqa: E402
 from src.reporting.final_report import LABEL, PERIODS, verdict  # noqa: E402
 
 c = header("Backtest Results", "GOOG, $100,000 start, costs included. Development 2005-2017 (in-sample) and "
                                "validation 2017-12-28 to 2022-06-10. The locked out-of-sample test has NOT been run.")
+explain(
+        'Each line is **$100,000** traded by one strategy on GOOG, after trading costs. The grey line is **buy-and-hold**: just owning GOOG.',
+        '**Development** (2005-2017) is where the rules were built; **validation** (2018-mid 2022) is the fair test. Only validation decides pass or fail.',
+        '**Random timing**: the strategy is compared with 1,000 random buy/sell schedules with similar holding lengths. Landing mid-pack looks like luck.',
+        '**Drawdown** = the biggest fall from a peak. **Breaker ON** means the 25% drawdown circuit breaker could stop trading.')
 bundle = c.json(c.reports / "phase4" / "dashboard_data.json")
 p5 = c.json(c.reports / "phase5" / "phase5_results.json")
 if bundle is None:

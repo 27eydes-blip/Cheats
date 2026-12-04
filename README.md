@@ -56,7 +56,7 @@ python -m pytest                                     # full test suite (needs th
 | 5 Multi-ticker | `python main.py multiticker` | `reports/phase5/` |
 | 6 AI | `python main.py ai-review` | `reports/phase6/ai_backtest_review.json` (status `disabled` while off) |
 | 7 Paper | `python main.py validation-status` · `python main.py paper run [--refresh]` · `paper status / approve ID / reject ID / kill / release --reason "..."` | `logs/paper.sqlite`, audit log |
-| 8 Report and dashboard | `python main.py report` · `python main.py serve` (sign-in required) · `python main.py dashboard` | `reports/final/onyx_meridian_report.html`, the 7-page dashboard |
+| 8 Report and dashboard | `python main.py report` · `python main.py serve` (sign-in required) · `python main.py dashboard` | `reports/final/onyx_meridian_report.html`, the 9-page dashboard |
 
 `backtest` and `multiticker` refuse to run unless every frozen file and the config match the latest freeze. Every command is recorded in the audit log's `runs` table, with its config hash, number of freezes, locked-test call count and git commit.
 
@@ -71,7 +71,9 @@ python -m pytest                                     # full test suite (needs th
   - Phase 5 uses 200 seeds (about ±3-4 points); GOOG breaker-ON uses 1,000.
   - Since freeze #3 (a bug fix to this baseline made after validation results were seen), validation is no longer a clean check for these percentiles. Which ones changed: `reports/final/freeze3_percentile_changes.md`.
 - **Many comparisons were made.** Some cells will look good by luck, so judge by counts and medians, never by the best cell.
-- **Dashboard** (`python main.py serve`, sign-in required, see [Dashboard sign-in](#dashboard-sign-in)): seven pages, each with the disclaimer at the top and bottom.
+- **Dashboard** (`python main.py serve`, sign-in required, see [Dashboard sign-in](#dashboard-sign-in)): nine pages, each with the disclaimer at the top and bottom and a collapsed **"What am I looking at?"** box in plain English.
+  - **Overview** (the first page): the answer, the validation table, system status (freeze, locked test, kill switch, paper mode) and today's shadow book.
+  - **Live (shadow)**: what the frozen combined system *would* hold, see [Live shadow positions](#live-shadow-positions).
   - **Data Quality**
   - **Strategy Signals**: through the end of validation only, plus paper-era sessions.
   - **Backtest Results**
@@ -104,6 +106,21 @@ python main.py serve                       # http://127.0.0.1:8501
 - **Audit:** every sign-in, failed sign-in, lockout, refused sign-in while locked, logout, session expiry, refused action and user change is written to the append-only audit log (`control_events`, events starting `auth_`). Passwords and hashes are never logged.
 - **Fails closed:** if `ONYX_AUTH_DB` is unset, points inside the repository, is missing, is readable by others, holds no active user, holds a password that is not an argon2id hash, or a timeout or lockout setting is invalid, `python main.py serve` exits with an error, and a dashboard started any other way shows only that error.
 - **Localhost only by default.** `python main.py serve` and `.streamlit/config.toml` bind to `127.0.0.1`. **If the dashboard is ever exposed beyond this machine, it must be served over HTTPS through a reverse proxy** (for example nginx or Caddy with a TLS certificate) that forwards to `127.0.0.1:8501`. Without HTTPS, passwords and session traffic cross the network in clear text. `python main.py serve --address ...` warns when given a non-local address.
+
+## Live shadow positions
+
+**Hypothetical, never traded.** Every system failed validation, so the paper account stays in `research_only` mode and places no orders. The **Live (shadow)** page shows what the frozen combined system *would* hold if it were allowed to trade:
+
+- **Same machinery as the backtests:** the frozen strategies, decision policy, risk engine (drawdown breaker ON, as in paper trading), cost model and next-open fills (`src/shadow/engine.py`).
+- **Paper-trading era only:** it starts with the first session after the locked test end (2026-12-01). The first decision is taken at the close of that session, exactly as the paper runner does; nothing is decided or measured on an earlier row. Earlier rows are read only as indicator warm-up, through the paper runner's audited loader (each read is in the audit log).
+- **It shows:** the shadow position, value since 2026-12-02 against buy-and-hold GOOG, what it would do at the next open and why, each strategy's vote today, and the shadow trades.
+- **It keeps no state and places nothing:** it is recomputed from the price data, never writes to the paper account, and a test proves it.
+- **Daily, not live:** the data are daily prices. It updates after the US close when new prices are fetched:
+  - **Refresh now** on the Live page (operators only, re-checked on the server and logged with the user) runs `python main.py paper run --refresh`.
+  - **Optional daily update** on your own Mac or Linux computer: `python main.py schedule install` (and `schedule status`, `schedule remove`). It runs every day at 23:00 UTC, after the close in New York, through a per-user LaunchAgent (Mac) or one tagged crontab line (Linux). Nothing is scheduled unless you run that command; the setup script asks first.
+- **A few days or weeks of shadow results say nothing about skill.** Judge it over months, against buy-and-hold.
+
+**One-step setup on a Mac or Linux computer:** `bash scripts/setup_onyx_meridian.sh` downloads the code, installs the tested libraries, sets up sign-in, offers the price download, the daily update and (on a Mac) a double-click Desktop launcher, then starts the dashboard.
 
 ## Safety rules built into the code
 
