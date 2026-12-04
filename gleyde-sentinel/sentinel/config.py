@@ -7,6 +7,7 @@ API keys are never read from the file: they come from environment variables only
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
@@ -312,6 +313,20 @@ class ReportsConfig:
 
 
 @dataclass
+class ClientConfig:
+    """Who this install protects (Phase 2B-2 item 3). Shown on alerts, reports, the dashboard
+    and `sentinel status --json`. No secrets here: contact details and labels only."""
+    name: str = ""  # e.g. "Acme Dental"; empty: the host name is used
+    machines: list[str] = field(default_factory=list)  # labels of the machines covered (informational)
+    contacts: list[str] = field(default_factory=list)  # e.g. "Jane Doe <jane@acme.example>, +15551230000"
+    plan: str = ""  # plan tier label, e.g. "Essentials", "Business", "Pro" (a label: changes nothing)
+    # Alert routing for this client. Empty: [alerts] values apply.
+    email_to: list[str] = field(default_factory=list)
+    sms_to: list[str] = field(default_factory=list)
+    routes: dict[str, list[str]] = field(default_factory=dict)  # severity -> channels, per severity
+
+
+@dataclass
 class DashboardConfig:
     # Always 127.0.0.1: the dashboard is never exposed on a network interface.
     host: str = "127.0.0.1"
@@ -334,6 +349,7 @@ class Config:
     schedule: ScheduleConfig = field(default_factory=ScheduleConfig)
     alerts: AlertsConfig = field(default_factory=AlertsConfig)
     reports: ReportsConfig = field(default_factory=ReportsConfig)
+    client: ClientConfig = field(default_factory=ClientConfig)
     # The file this config was loaded from (None when running on defaults).
     source_path: Path | None = None
 
@@ -397,6 +413,7 @@ _SECTIONS = {
     "schedule": ScheduleConfig,
     "alerts": AlertsConfig,
     "reports": ReportsConfig,
+    "client": ClientConfig,
 }
 
 _FORBIDDEN_KEYS = {"api_key", "virustotal_api_key", "anyrun_api_key", "key", "secret"}
@@ -413,6 +430,38 @@ def _apply(obj: Any, values: dict[str, Any], section: str) -> None:
         if k not in known:
             raise ValueError(f"unknown config key [{section}] {k}")
         setattr(obj, k, v)
+
+
+def _check_client(c: ClientConfig) -> None:
+    for sev, chans in c.routes.items():
+        if sev not in SEVERITIES:
+            raise ValueError(f"[client.routes] unknown severity {sev!r}: use {', '.join(SEVERITIES)}")
+        if not isinstance(chans, list) or any(ch not in CHANNELS for ch in chans):
+            raise ValueError(f"[client.routes] {sev}: channels must be a list of {', '.join(CHANNELS)}")
+    if any("@" not in t for t in c.email_to):
+        raise ValueError("[client] email_to: email addresses")
+    if any(not re.fullmatch(r"\+?[0-9 ()-]{6,20}", t) for t in c.sms_to):
+        raise ValueError("[client] sms_to: phone numbers, e.g. +15551230000")
+    for name in ("name", "plan"):
+        v = getattr(c, name)
+        if not isinstance(v, str) or len(v) > 80 or any(ord(ch) < 32 for ch in v):
+            raise ValueError(f"[client] {name}: one line of text, at most 80 characters")
+
+
+# ---- effective alert routing (the client profile overrides [alerts]) ---------------------------
+def alert_routes(cfg: Config) -> dict[str, list[str]]:
+    return {**cfg.alerts.routes, **cfg.client.routes}
+
+
+def alert_recipients(cfg: Config, channel: str) -> list[str]:
+    if channel == "sms":
+        return list(cfg.client.sms_to or cfg.alerts.sms_to)
+    return list(cfg.client.email_to or cfg.alerts.email_to)
+
+
+def client_label(cfg: Config) -> str:
+    """'Gleyde Sentinel' or 'Gleyde Sentinel · Acme Dental' for message subjects."""
+    return "Gleyde Sentinel" + (f" \u00b7 {cfg.client.name}" if cfg.client.name else "")
 
 
 def _check_alerts(a: AlertsConfig) -> None:
@@ -477,6 +526,7 @@ def load_config(path: str | Path | None = None) -> Config:
         else:
             raise ValueError(f"unknown config key: {key}")
     _check_alerts(cfg.alerts)
+    _check_client(cfg.client)
     if any(f not in ("html", "pdf") for f in cfg.reports.formats):
         raise ValueError("[reports] formats: use html and/or pdf")
     if not (0 < cfg.reports.uptime_target <= 100):

@@ -161,8 +161,14 @@ info = ["digest"]              # overlap-skipped runs, recoveries
 
 [alerts.rate_limit_per_hour]
 # messages per channel per hour; beyond that, alerts wait for the next digest (never dropped)
+# and one "N more alerts suppressed" message per channel per hour says how many
 sms = 5
 email = 20
+
+[alerts.critical_rate_limit_per_hour]
+# critical alerts do not count against the caps above; they have their own, higher ones
+sms = 20
+email = 60
 
 [alerts.severity_overrides]
 # source = severity. Sources: canary, quarantine, yara_high, watcher_down, scan_failed,
@@ -170,10 +176,31 @@ email = 20
 # yara_high = "critical"
 
 [reports]
-# Monthly report, written by the scheduler on the 1st to <data_dir>/reports/monthly-YYYY-MM.*
-# (local only; an info alert says where). Also: sentinel report monthly --month YYYY-MM
+# Client-facing monthly security report, written by the scheduler on the 1st to
+# <data_dir>/reports/security-YYYY-MM[-client].{pdf,html} (an info alert says where).
+# By hand: sentinel report generate --month YYYY-MM [--client NAME] [--sample]
+# Technical audit (unchanged): sentinel report monthly --month YYYY-MM
 monthly = true
-formats = ["html", "pdf"]
+formats = ["html", "pdf"]      # for `report monthly`
+brand_name = "Gleyde Technologies"
+logo = ""                      # PNG or JPEG, <= 512 KB; empty: text wordmark
+email_monthly = false          # email last month's PDF on the 1st (through the alert email transport)
+email_to = []                  # empty: [client] email_to, then [alerts] email_to
+uptime_target = 95.0           # watcher uptime below this (%) -> "Needs attention"
+
+[client]
+# Who this install protects. Shown on alerts, reports, the dashboard and `sentinel status --json`.
+# Labels and contact details only: never put passwords or keys here (they are refused).
+name = ""                      # e.g. "Acme Dental"; empty: the host name
+machines = []                  # e.g. ["front-desk-pc", "office-mac"] (labels; each machine runs its own Sentinel)
+contacts = []                  # e.g. ["Jane Doe <jane@acme.example>", "+15551230000"]
+plan = ""                      # plan tier label, e.g. "Essentials", "Business", "Pro"
+email_to = []                  # alert email recipients for this client (overrides [alerts] email_to)
+sms_to = []                    # alert SMS recipients (overrides [alerts] sms_to)
+
+[client.routes]
+# per-severity overrides of [alerts.routes]; leave empty to use those
+# high = ["sms", "email"]
 
 [dashboard]
 host = "127.0.0.1"             # fixed: any other value is refused

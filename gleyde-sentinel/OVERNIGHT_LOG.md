@@ -34,6 +34,15 @@ Branch `phase-2b2`, from `phase-2b-alerts`. Not merged to main.
 - Item 2: `--client NAME` only changes the name on the report and the file name. Each install reports on
   its own machine's database: there is no multi-machine aggregation.
 
+- Item 3: client routing = `[client] email_to / sms_to` (override `[alerts]` recipients) and
+  `[client.routes]` (per-severity override of `[alerts.routes]`). Transports, rate limits and
+  credentials stay in `[alerts]` / env. `plan` is a label only: it does not change scan frequency or
+  features. `machines` is informational: each machine runs its own Sentinel, nothing aggregates them.
+- Item 3: "open alerts" in `status --json`: there is no acknowledge feature, so open = waiting for the
+  digest, or critical/high/medium raised or repeated in the last 24 h. Stated in the JSON
+  (`window_hours`) and in the module docstring.
+- Item 3: the key's *source* (env / keyring / legacy-file) is reported, never the key.
+
 ## Item 1: rate limits
 - `alert_deliveries.bucket` (normal | critical | summary) added by migration. The hourly count is per
   channel per bucket over sent and dry-run deliveries.
@@ -65,6 +74,20 @@ Branch `phase-2b2`, from `phase-2b-alerts`. Not merged to main.
   text), external fetch refusal, logo checks, sample watermark, CLI, schedule email once, retry then
   alert, skip before install, schedule without email, `report schedule` CLI.
 - Full suite: 559 passed, 1 skipped.
+
+## Item 3: client profile and status
+- `[client]`: name, machines, contacts, plan, email_to, sms_to, `[client.routes]`. Validated (addresses,
+  phone shape, known severities/channels, one-line name and plan, secret-looking keys refused).
+- Client name in: SMS and email alert text and subjects (`Gleyde Sentinel · Acme Dental`), the digest, the
+  "suppressed" summary, the monthly report (header, file name), `sentinel status`.
+- `sentinel status --json`: schema 1; watchers (canary, file watcher, scheduler) with state and last beat,
+  last scan, last scheduled run, overdue schedules, open alerts (count, by severity, suppressed in 24 h,
+  latest 10), key (source, blocked, live blocker), ruleset (active version, rule count, FP-gate disabled,
+  last sync), `ok` + `problems`. Exit 4 if a watcher is down, as before. Every string is redacted.
+- Tests: tests/test_client_status.py (14): profile load, 7 rejections, alerts carry name and routing,
+  client recipients satisfy the transport check, report shows the client, status JSON (fresh, busy with
+  a secret in an alert title and a stale watcher), CLI.
+- Full suite: 573 passed, 1 skipped.
 
 # Phase 2B: scheduled scans, alerts, monthly reports
 

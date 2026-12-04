@@ -177,13 +177,12 @@ def collect(cfg: Config, db: Database, month: str, client: str | None = None, no
 
     now = time.time() if now is None else now
     a, b = bounds(month)
-    prof = getattr(cfg, "client", None)
-    client_name = client or (prof.name if prof and prof.name else "") or socket.gethostname()
+    prof = cfg.client
+    client_name = client or prof.name or socket.gethostname()
     d = ReportData(month, safe_text(client_name, 80), safe_text(socket.gethostname(), 80),
                    f"{a[:10]} to {b[:10]} (UTC)", brand=safe_text(cfg.reports.brand_name, 80))
-    if prof:
-        d.machines = [safe_text(m, 80) for m in prof.machines]
-        d.plan = safe_text(prof.plan, 40)
+    d.machines = [safe_text(m, 80) for m in prof.machines]
+    d.plan = safe_text(prof.plan, 40)
     d.partial = now < _epoch(b)
     cur, prev = _counts(db, month), _counts(db, previous_month(month))
     cur["flagged_open"] = _flagged_not_quarantined(cfg, db, month)
@@ -450,7 +449,7 @@ def generate(cfg: Config, db: Database, month: str, client: str | None = None, o
     data = sample_data(cfg, month, client) if sample else collect(cfg, db, month, client, now)
     cfg.ensure_dirs()
     out = Path(out_dir) if out_dir else cfg.reports_dir
-    name = ("sample-" if sample else "") + output_name(month, client)
+    name = ("sample-" if sample else "") + output_name(month, client or cfg.client.name or None)
     html = render_html(cfg, data)
     paths = []
     for fmt in formats:
@@ -495,9 +494,7 @@ def _had_data_before(db: Database, end_iso: str, end_epoch: float) -> bool:
 
 
 def recipients(cfg: Config) -> list[str]:
-    prof = getattr(cfg, "client", None)
-    contacts = [c for c in (prof.contacts if prof else []) if "@" in c]
-    return list(cfg.reports.email_to or contacts or cfg.alerts.email_to)
+    return list(cfg.reports.email_to or cfg.client.email_to or cfg.alerts.email_to)
 
 
 def schedule_state(cfg: Config, db: Database, now: float | None = None) -> dict[str, Any]:
@@ -537,7 +534,7 @@ def maybe_monthly(cfg: Config, db: Database, now: float | None = None, transport
                  "message": "Sentinel was not set up before this month ended"}
         db.set_setting(SENT_KEY, json.dumps(state))
         return state
-    client = getattr(getattr(cfg, "client", None), "name", "") or None
+    client = cfg.client.name or None
     data, paths = generate(cfg, db, month, client, now=now)
     pdf = next(p for p in paths if p.suffix == ".pdf")
     attempts = state.get("attempts", 0) + 1 if state.get("month") == month else 1
@@ -555,7 +552,7 @@ def maybe_monthly(cfg: Config, db: Database, now: float | None = None, transport
         status = eng._deliver("email", "report", msg, to=to) if to else "failed"
         state.update(status=status, recipients=len(to))
         if not to:
-            state["message"] = "no recipients: set [reports] email_to or [alerts] email_to"
+            state["message"] = "no recipients: set [reports] email_to, [client] email_to or [alerts] email_to"
         if status == "failed" and attempts >= ATTEMPTS_MAX:
             eng.raise_alert(AlertInput("report", f"email-{month}", f"Monthly report for {month} could not be emailed",
                                        [f"{attempts} attempts failed; the report is at {pdf}",

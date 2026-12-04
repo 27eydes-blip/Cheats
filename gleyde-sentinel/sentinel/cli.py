@@ -352,6 +352,18 @@ def cmd_canary_status(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_WATCHER_DOWN if _print_health(cfg, _open(cfg)) else EXIT_OK
 
 
+def cmd_status(cfg: Config, args: argparse.Namespace) -> int:
+    if not getattr(args, "json", False):
+        if cfg.client.name:
+            print(f"Client: {cfg.client.name}" + (f" ({cfg.client.plan} plan)" if cfg.client.plan else ""))
+        return cmd_canary_status(cfg, args)
+    from sentinel.status import collect_status
+
+    st = collect_status(cfg, _open(cfg))
+    print(json.dumps(st, indent=2, sort_keys=True))
+    return EXIT_WATCHER_DOWN if any(w["state"] == "down" for w in st["watchers"].values()) else EXIT_OK
+
+
 def cmd_canary_watch(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.canary import CanaryWatcher
 
@@ -908,8 +920,10 @@ def build_parser() -> argparse.ArgumentParser:
                             help="the scheduled-scan and alert service (schedule daemon) instead of the canary watcher")
         sp.set_defaults(func=func)
 
-    sub.add_parser("status", help="watchers, quarantine key, alerts (exit 4 = a watcher is down)"
-                   ).set_defaults(func=cmd_canary_status)
+    stp = sub.add_parser("status", help="watchers, quarantine key, alerts (exit 4 = a watcher is down)")
+    stp.add_argument("--json", action="store_true", help="machine-readable: watchers, last scan, open alerts, "
+                     "key state, ruleset")
+    stp.set_defaults(func=cmd_status)
 
     sc = sub.add_parser("schedule", help="scheduled scans (run by: sentinel schedule daemon / service --scheduler)")
     scs = sc.add_subparsers(dest="action", required=True)

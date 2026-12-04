@@ -227,8 +227,9 @@ def build_transports(cfg: C.Config, http_transport: Any = None,
     out: dict[str, Transport] = {}
     if a.email_transport == "dry-run":
         out["email"] = outbox
-    elif not a.email_to or not a.email_from:
-        out["email"] = Misconfigured(a.email_transport, "email: [alerts] email_from and email_to must be set")
+    elif not C.alert_recipients(cfg, "email") or not a.email_from:
+        out["email"] = Misconfigured(a.email_transport, "email: [alerts] email_from and email_to (or [client]"
+                                     " email_to) must be set")
     elif a.email_transport == "smtp":
         user, pw = env(C.ENV_SMTP_USER), env(C.ENV_SMTP_PASSWORD)
         if not a.smtp_host:
@@ -243,8 +244,8 @@ def build_transports(cfg: C.Config, http_transport: Any = None,
             "sendgrid", f"email: {C.ENV_SENDGRID_KEY} is not set")
     if a.sms_transport == "dry-run":
         out["sms"] = outbox
-    elif not a.sms_to or not a.sms_from:
-        out["sms"] = Misconfigured("twilio", "sms: [alerts] sms_from and sms_to must be set")
+    elif not C.alert_recipients(cfg, "sms") or not a.sms_from:
+        out["sms"] = Misconfigured("twilio", "sms: [alerts] sms_from and sms_to (or [client] sms_to) must be set")
     else:
         sid, tok = env(C.ENV_TWILIO_SID), env(C.ENV_TWILIO_TOKEN)
         out["sms"] = TwilioTransport(a, sid, tok, http_transport) if sid and tok else Misconfigured(

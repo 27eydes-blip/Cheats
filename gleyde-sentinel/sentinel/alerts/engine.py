@@ -23,7 +23,7 @@ from typing import Any, Callable
 
 from sentinel.alerts.redact import redact
 from sentinel.alerts.transports import DeliveryError, Message, Transport, build_transports
-from sentinel.config import Config
+from sentinel.config import Config, alert_recipients, alert_routes, client_label
 from sentinel.db import Database, utcnow
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "info": 3}
@@ -113,7 +113,7 @@ class AlertEngine:
     # ---- routing and delivery -------------------------------------------------------------
     def _route(self, alert: dict[str, Any], result: CheckResult) -> None:
         to_digest = False
-        for ch in self.a.routes.get(alert["severity"], []):
+        for ch in alert_routes(self.cfg).get(alert["severity"], []):
             if ch == "digest":
                 to_digest = True
                 continue
@@ -150,7 +150,7 @@ class AlertEngine:
             error = (f"{bucket} cap reached: {self.limit_for(channel, bucket)} {channel} message(s) per hour; "
                      "kept for the digest")
         else:
-            msg.to = list(to) if to else list(self.a.sms_to if channel == "sms" else self.a.email_to)
+            msg.to = list(to) if to else alert_recipients(self.cfg, channel)
             try:
                 transport.send(msg)
                 status = "sent" if transport.real else "dry-run"
@@ -208,22 +208,23 @@ class AlertEngine:
         return sent
 
     def _label(self) -> str:
-        return "Gleyde Sentinel"
+        return client_label(self.cfg)
 
     def _message(self, channel: str, alert: dict[str, Any]) -> Message:
         sev = alert["severity"].upper()
         if channel == "sms":
-            text = f"Gleyde Sentinel {sev} on {alert['host']}: {alert['title']}"
+            text = f"{self._label()} {sev} on {alert['host']}: {alert['title']}"
             return Message("sms", "", redact(text)[:SMS_MAX])
-        lines = [alert["title"], "", f"Severity: {sev}", f"Source:   {alert['source']}", f"Host:     {alert['host']}",
-                 f"Time:     {alert['first_at']} (UTC)"]
+        lines = [alert["title"], ""] + ([f"Client:   {self.cfg.client.name}"] if self.cfg.client.name else []) + [
+            f"Severity: {sev}", f"Source:   {alert['source']}", f"Host:     {alert['host']}",
+            f"Time:     {alert['first_at']} (UTC)"]
         if alert["count"] > 1:
             lines.append(f"Seen:     {alert['count']} times, last {alert['last_at']}")
         if alert["detail"]:
             lines += ["", alert["detail"]]
         lines += ["", "Details: the Sentinel dashboard on that machine (sentinel dashboard, 127.0.0.1 only).",
                   "This message contains paths and hashes only, never file contents."]
-        return Message("email", redact(f"[Gleyde Sentinel] {sev}: {alert['title']}")[:200], redact("\n".join(lines)))
+        return Message("email", redact(f"[{self._label()}] {sev}: {alert['title']}")[:200], redact("\n".join(lines)))
 
     # ---- digest ----------------------------------------------------------------------------
     def _digest_due(self, now: float) -> bool:
@@ -249,7 +250,7 @@ class AlertEngine:
         pending.sort(key=lambda r: (SEVERITY_ORDER.get(r["severity"], 9), r["id"]))
         tot = ", ".join(f"{t['severity']} {t['n']}" for t in sorted(totals, key=lambda t: SEVERITY_ORDER.get(
             t["severity"], 9))) or "none"
-        lines = [f"Gleyde Sentinel daily digest for {self.host}", f"Alerts since the last digest: {tot}", ""]
+        lines = [f"{self._label()} daily digest for {self.host}", f"Alerts since the last digest: {tot}", ""]
         for r in pending[:100]:
             cnt = f" (x{r['count']})" if r["count"] > 1 else ""
             lines.append(f"[{r['severity'].upper()}] {r['first_at']}  {r['title']}{cnt}")
@@ -259,7 +260,7 @@ class AlertEngine:
         body = redact("\n".join(lines))
         ok = False
         for ch in self.a.digest_channels:
-            msg = Message(ch, f"[Gleyde Sentinel] daily digest: {len(pending)} alert(s)",
+            msg = Message(ch, f"[{self._label()}] daily digest: {len(pending)} alert(s)",
                           body if ch == "email" else body[:SMS_MAX])
             if self._deliver(ch, "digest", msg, result=result) in ("sent", "dry-run"):
                 ok = True
