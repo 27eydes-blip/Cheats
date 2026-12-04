@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Dashboard{% endblock %} · Gleyde Sentinel</title>
+{% include "_style.css.html" %}
+</head>
+<body>
+<header>
+  <div class="brand">GLEYDE SENTINEL<small>Gleyde Technologies</small></div>
+  <nav>
+    {% set here = request.url.path %}
+    <a href="/" class="{{ 'on' if here == '/' }}">Overview</a>
+    <a href="/scans" class="{{ 'on' if here.startswith('/scans') }}">Scans</a>
+    <a href="/quarantine" class="{{ 'on' if here.startswith('/quarantine') }}">Quarantine</a>
+    <a href="/canary" class="{{ 'on' if here.startswith('/canary') }}">Canary Alerts</a>
+    <a href="/intel" class="{{ 'on' if here.startswith('/intel') }}">Intel</a>
+  </nav>
+</header>
+<main>{% block content %}{% endblock %}</main>
+<footer>Gleyde Sentinel v{{ version }} · local only · read-only view</footer>
+</body>
+</html>

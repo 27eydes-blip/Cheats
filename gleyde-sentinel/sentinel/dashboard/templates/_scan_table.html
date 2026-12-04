@@ -1,0 +1,8 @@
+{% if scans %}
+<table><tr><th>#</th><th>Target</th><th>Started</th><th>Scanned</th><th>Flagged</th><th>Quarantined</th><th>Errors</th><th></th></tr>
+{% for s in scans %}<tr><td><a href="/scans/{{ s.id }}">#{{ s.id }}</a></td><td class="mono">{{ s.target }}</td>
+<td class="mono">{{ s.started_at }}</td><td>{{ s.files_scanned }}</td><td>{{ s.files_flagged }}</td>
+<td>{% if s.files_quarantined %}<span class="tag q">{{ s.files_quarantined }}</span>{% else %}0{% endif %}</td><td>{{ s.errors }}</td>
+<td style="white-space:nowrap"><a class="btn" href="/export/scan/{{ s.id }}.html" target="_blank">HTML</a><a class="btn" href="/export/scan/{{ s.id }}.pdf">PDF</a></td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">No scans yet.</div>{% endif %}

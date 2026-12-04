@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_macros.html" import score, exports %}
+{% block title %}Quarantine{% endblock %}
+{% block content %}
+<div class="bar"><div><h1>Quarantine vault</h1><div class="sub">Encrypted at rest (Fernet). Restore with <span class="mono">sentinel quarantine restore &lt;id&gt;</span>.</div></div>
+<div>{{ exports('/export/quarantine') }}</div></div>
+{% if items %}
+<table><tr><th>ID</th><th>Status</th><th>Score</th><th>Original path</th><th>SHA-256</th><th>Quarantined</th><th>Reasons</th></tr>
+{% for q in items %}<tr><td>#{{ q.id }}</td><td><span class="tag {{ 'q' if q.status == 'quarantined' }}">{{ q.status }}</span></td><td>{{ score(q.score) }}</td>
+<td class="mono">{{ q.original_path }}</td><td class="mono muted">{{ q.sha256 }}</td><td class="mono">{{ q.quarantined_at }}{% if q.restored_at %}<br><span class="muted">restored {{ q.restored_at }}</span>{% endif %}</td>
+<td><ul class="reasons">{% for x in q.reasons %}<li>{{ x }}</li>{% endfor %}</ul></td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">The vault is empty.</div>{% endif %}
+{% endblock %}

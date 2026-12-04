@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% from "_macros.html" import exports %}
+{% block title %}Canary alerts{% endblock %}
+{% block content %}
+<div class="bar"><div><h1>Canary alerts</h1><div class="sub">Silent access log for bait files. Nothing is shown on the monitored machine.</div></div>
+<div>{{ exports('/export/canary') }}</div></div>
+{% if events %}
+<table><tr><th>Time</th><th>Event</th><th>Path</th><th>PID</th><th>Process</th><th>User</th><th>Token</th></tr>
+{% for e in events %}<tr><td class="mono">{{ e.occurred_at }}</td><td><span class="tag bad">{{ e.event_type }}</span></td><td class="mono">{{ e.path }}</td>
+<td>{{ e.pid or '?' }}</td><td>{{ e.process or 'unknown' }}{% if e.cmdline %}<div class="mono muted">{{ e.cmdline }}</div>{% endif %}</td>
+<td>{{ e.username or 'unknown' }}</td><td class="mono muted">{{ e.token }}</td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">No canary has been touched.</div>{% endif %}
+<h2>Deployed canaries</h2>
+{% if canaries %}
+<table><tr><th>ID</th><th>Path</th><th>Kind</th><th>Deployed</th><th>Token</th></tr>
+{% for c in canaries %}<tr><td>#{{ c.id }}</td><td class="mono">{{ c.path }}</td><td>{{ c.kind }}</td><td class="mono">{{ c.created_at }}</td><td class="mono muted">{{ c.token }}</td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">No canaries deployed. Run <span class="mono">sentinel canary deploy &lt;dir&gt;</span>.</div>{% endif %}
+{% endblock %}

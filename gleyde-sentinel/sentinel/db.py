@@ -1,0 +1,151 @@
+"""SQLite persistence for scans, quarantine, canaries and intel reports."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterator
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS scans (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    target          TEXT NOT NULL,
+    started_at      TEXT NOT NULL,
+    finished_at     TEXT,
+    files_scanned   INTEGER NOT NULL DEFAULT 0,
+    files_flagged   INTEGER NOT NULL DEFAULT 0,
+    files_quarantined INTEGER NOT NULL DEFAULT 0,
+    errors          INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS scan_results (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    scan_id   INTEGER NOT NULL REFERENCES scans(id),
+    path      TEXT NOT NULL,
+    sha256    TEXT NOT NULL,
+    size      INTEGER NOT NULL,
+    score     INTEGER NOT NULL,
+    reasons   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_results_scan ON scan_results(scan_id);
+CREATE TABLE IF NOT EXISTS quarantine (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    scan_id         INTEGER REFERENCES scans(id),
+    sha256          TEXT NOT NULL,
+    original_path   TEXT NOT NULL,
+    vault_name      TEXT NOT NULL,
+    size            INTEGER NOT NULL,
+    score           INTEGER NOT NULL,
+    reasons         TEXT NOT NULL,
+    original_mode   INTEGER NOT NULL,
+    original_mtime  REAL NOT NULL,
+    original_atime  REAL NOT NULL,
+    placeholder_sha256 TEXT,
+    status          TEXT NOT NULL DEFAULT 'quarantined',
+    quarantined_at  TEXT NOT NULL,
+    restored_at     TEXT,
+    restored_to     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_quarantine_status ON quarantine(status);
+CREATE TABLE IF NOT EXISTS canaries (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    token       TEXT NOT NULL UNIQUE,
+    path        TEXT NOT NULL UNIQUE,
+    kind        TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    active      INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS canary_events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    canary_id   INTEGER REFERENCES canaries(id),
+    token       TEXT,
+    path        TEXT NOT NULL,
+    event_type  TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    pid         INTEGER,
+    process     TEXT,
+    cmdline     TEXT,
+    username    TEXT,
+    details     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_events_time ON canary_events(occurred_at);
+CREATE TABLE IF NOT EXISTS intel_reports (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    sha256      TEXT NOT NULL,
+    provider    TEXT NOT NULL,
+    verdict     TEXT NOT NULL,
+    malicious   INTEGER,
+    total       INTEGER,
+    uploaded    INTEGER NOT NULL DEFAULT 0,
+    report_path TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+"""
+
+
+def utcnow() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class Database:
+    """Thread-safe thin wrapper around a SQLite connection."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(str(self.path), check_same_thread=False, timeout=30)
+        self._conn.row_factory = sqlite3.Row
+        with self._lock:
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA foreign_keys=ON")
+            self._conn.executescript(SCHEMA)
+            self._conn.commit()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def execute(self, sql: str, params: tuple[Any, ...] | dict[str, Any] = ()) -> sqlite3.Cursor:
+        with self._lock:
+            cur = self._conn.execute(sql, params)
+            self._conn.commit()
+            return cur
+
+    def query(self, sql: str, params: tuple[Any, ...] | dict[str, Any] = ()) -> list[dict[str, Any]]:
+        with self._lock:
+            return [dict(r) for r in self._conn.execute(sql, params).fetchall()]
+
+    def query_one(self, sql: str, params: tuple[Any, ...] | dict[str, Any] = ()) -> dict[str, Any] | None:
+        rows = self.query(sql, params)
+        return rows[0] if rows else None
+
+    # ---- scans ---------------------------------------------------------
+    def start_scan(self, target: str) -> int:
+        cur = self.execute("INSERT INTO scans(target, started_at) VALUES (?, ?)", (target, utcnow()))
+        return int(cur.lastrowid or 0)
+
+    def finish_scan(self, scan_id: int, scanned: int, flagged: int, quarantined: int, errors: int) -> None:
+        self.execute(
+            "UPDATE scans SET finished_at=?, files_scanned=?, files_flagged=?, files_quarantined=?, errors=?"
+            " WHERE id=?",
+            (utcnow(), scanned, flagged, quarantined, errors, scan_id),
+        )
+
+    def add_scan_result(self, scan_id: int, path: str, sha256: str, size: int, score: int,
+                        reasons: list[str]) -> None:
+        self.execute(
+            "INSERT INTO scan_results(scan_id, path, sha256, size, score, reasons) VALUES (?,?,?,?,?,?)",
+            (scan_id, path, sha256, size, score, json.dumps(reasons)),
+        )
+
+    def iter_results(self, scan_id: int) -> Iterator[dict[str, Any]]:
+        for r in self.query("SELECT * FROM scan_results WHERE scan_id=? ORDER BY score DESC, path", (scan_id,)):
+            r["reasons"] = json.loads(r["reasons"])
+            yield r
+
+    # ---- canaries ------------------------------------------------------
+    def active_canaries(self) -> list[dict[str, Any]]:
+        return self.query("SELECT * FROM canaries WHERE active=1 ORDER BY id")

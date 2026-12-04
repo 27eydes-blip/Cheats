@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% from "_macros.html" import score %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<h1>Overview</h1><div class="sub">Defensive posture at a glance.</div>
+<div class="cards">
+  <div class="card"><div class="n">{{ stats.scans }}</div><div class="l">Scans</div></div>
+  <div class="card"><div class="n">{{ stats.files }}</div><div class="l">Files scanned</div></div>
+  <div class="card"><div class="n">{{ stats.quarantined }}</div><div class="l">In quarantine</div></div>
+  <div class="card"><div class="n">{{ stats.canaries }}</div><div class="l">Active canaries</div></div>
+  <div class="card"><div class="n" {% if stats.alerts %}style="color:#ff8a8d"{% endif %}>{{ stats.alerts }}</div><div class="l">Canary alerts</div></div>
+</div>
+
+<h2>Highest risk files (recent)</h2>
+{% if top %}
+<table><tr><th>Score</th><th>Path</th><th>Reasons</th><th>Scan</th></tr>
+{% for r in top %}<tr><td>{{ score(r.score) }}</td><td class="mono">{{ r.path }}</td>
+<td><ul class="reasons">{% for x in r.reasons %}<li>{{ x }}</li>{% endfor %}</ul></td>
+<td><a href="/scans/{{ r.scan_id }}">#{{ r.scan_id }}</a></td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">No risky files recorded yet. Run <span class="mono">sentinel scan &lt;path&gt;</span>.</div>{% endif %}
+
+<h2>Latest canary alerts</h2>
+{% if alerts %}
+<table><tr><th>Time</th><th>Event</th><th>Path</th><th>Process</th><th>User</th></tr>
+{% for e in alerts %}<tr><td class="mono">{{ e.occurred_at }}</td><td><span class="tag bad">{{ e.event_type }}</span></td>
+<td class="mono">{{ e.path }}</td><td>{{ e.process or 'unknown' }}{% if e.pid %} <span class="muted">({{ e.pid }})</span>{% endif %}</td><td>{{ e.username or 'unknown' }}</td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">No canary has been touched.</div>{% endif %}
+
+<h2>Recent scans</h2>
+{% include "_scan_table.html" %}
+{% endblock %}

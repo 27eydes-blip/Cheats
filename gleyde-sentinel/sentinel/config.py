@@ -1,0 +1,187 @@
+"""Configuration loading.
+
+Settings come from a TOML file (see ``sentinel.example.toml``). Secrets such as
+API keys are never read from the file: they come from environment variables only.
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field, fields, is_dataclass
+from pathlib import Path
+from typing import Any
+
+DEFAULT_CONFIG_NAMES = ("sentinel.toml",)
+CONFIG_ENV = "GLEYDE_SENTINEL_CONFIG"
+
+# Environment variable names for secrets.
+ENV_VT_KEY = "GLEYDE_VT_API_KEY"
+ENV_ANYRUN_KEY = "GLEYDE_ANYRUN_API_KEY"
+ENV_QUARANTINE_KEY = "GLEYDE_QUARANTINE_KEY"
+
+
+@dataclass
+class ScannerConfig:
+    # Shannon entropy (bits/byte, 0-8) above which a file counts as high-entropy.
+    entropy_threshold: float = 7.2
+    # Files smaller than this are not entropy-checked (too few bytes to be meaningful).
+    entropy_min_size: int = 1024
+    # Bytes sampled from the start of each file for entropy and pattern checks.
+    sample_bytes: int = 1024 * 1024
+    # An executable modified within this many days counts as "recently modified".
+    recent_exec_days: int = 7
+    # Files larger than this are hashed but not content-checked (bytes).
+    max_file_size: int = 512 * 1024 * 1024
+    # Optional path to an extra SHA-256 blocklist (one hash per line, # comments).
+    blocklist_path: str = ""
+    # Directory names skipped during the walk.
+    exclude_dirs: list[str] = field(default_factory=lambda: [".git", "__pycache__", "node_modules"])
+
+
+@dataclass
+class QuarantineConfig:
+    # Files scoring at or above this are quarantined.
+    threshold: int = 70
+    # Quarantine automatically after `sentinel scan` (use --no-quarantine for a dry run).
+    auto_quarantine: bool = True
+    # Leave a harmless placeholder at the original path.
+    placeholder: bool = True
+    # Files larger than this are flagged but not quarantined (encryption is in-memory).
+    max_file_size: int = 256 * 1024 * 1024
+
+
+@dataclass
+class CanaryConfig:
+    bait_files: list[str] = field(
+        default_factory=lambda: ["passwords.xlsx", "wallet_backup.txt", "client_list.docx"]
+    )
+    # Seconds between access-time polls (fallback for platforms without open events).
+    poll_interval: float = 5.0
+    # Identical events on the same file within this window are logged once.
+    debounce_seconds: float = 1.0
+
+
+@dataclass
+class IntelConfig:
+    # "mock", "virustotal" or "anyrun". "auto" picks virustotal/anyrun if a key is set, else mock.
+    provider: str = "auto"
+    timeout: float = 20.0
+    virustotal_url: str = "https://www.virustotal.com/api/v3"
+    anyrun_url: str = "https://api.any.run/v1"
+
+
+@dataclass
+class DashboardConfig:
+    host: str = "127.0.0.1"
+    port: int = 8765
+
+
+@dataclass
+class Config:
+    # All local state lives here: SQLite DB, quarantine vault, key, logs, reports.
+    data_dir: Path = field(default_factory=lambda: Path(".sentinel"))
+    scanner: ScannerConfig = field(default_factory=ScannerConfig)
+    quarantine: QuarantineConfig = field(default_factory=QuarantineConfig)
+    canary: CanaryConfig = field(default_factory=CanaryConfig)
+    intel: IntelConfig = field(default_factory=IntelConfig)
+    dashboard: DashboardConfig = field(default_factory=DashboardConfig)
+
+    # ---- derived paths -------------------------------------------------
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "sentinel.db"
+
+    @property
+    def quarantine_dir(self) -> Path:
+        return self.data_dir / "quarantine"
+
+    @property
+    def key_path(self) -> Path:
+        return self.data_dir / "quarantine.key"
+
+    @property
+    def reports_dir(self) -> Path:
+        return self.data_dir / "reports"
+
+    @property
+    def canary_log_path(self) -> Path:
+        return self.data_dir / "canary_events.jsonl"
+
+    # ---- secrets (env only) -------------------------------------------
+    @property
+    def virustotal_api_key(self) -> str | None:
+        return os.environ.get(ENV_VT_KEY) or None
+
+    @property
+    def anyrun_api_key(self) -> str | None:
+        return os.environ.get(ENV_ANYRUN_KEY) or None
+
+    def ensure_dirs(self) -> None:
+        for d in (self.data_dir, self.quarantine_dir, self.reports_dir):
+            d.mkdir(parents=True, exist_ok=True)
+        for d in (self.data_dir, self.quarantine_dir):
+            try:
+                os.chmod(d, 0o700)
+            except OSError:
+                pass
+
+
+_SECTIONS = {
+    "scanner": ScannerConfig,
+    "quarantine": QuarantineConfig,
+    "canary": CanaryConfig,
+    "intel": IntelConfig,
+    "dashboard": DashboardConfig,
+}
+
+_FORBIDDEN_KEYS = {"api_key", "virustotal_api_key", "anyrun_api_key", "key", "secret"}
+
+
+def _apply(obj: Any, values: dict[str, Any], section: str) -> None:
+    known = {f.name for f in fields(obj)}
+    for k, v in values.items():
+        if k in _FORBIDDEN_KEYS:
+            raise ValueError(
+                f"[{section}] {k}: secrets must come from environment variables, not the config file"
+            )
+        if k not in known:
+            raise ValueError(f"unknown config key [{section}] {k}")
+        setattr(obj, k, v)
+
+
+def load_config(path: str | Path | None = None) -> Config:
+    """Load config from ``path``, $GLEYDE_SENTINEL_CONFIG, or ./sentinel.toml; defaults otherwise."""
+    cfg = Config()
+    candidate: Path | None = None
+    if path:
+        candidate = Path(path)
+        if not candidate.is_file():
+            raise FileNotFoundError(f"config file not found: {candidate}")
+    elif os.environ.get(CONFIG_ENV):
+        candidate = Path(os.environ[CONFIG_ENV])
+    else:
+        for name in DEFAULT_CONFIG_NAMES:
+            if Path(name).is_file():
+                candidate = Path(name)
+                break
+    if candidate is None:
+        return cfg
+
+    with open(candidate, "rb") as fh:
+        raw = tomllib.load(fh)
+    base = candidate.resolve().parent
+    for key, value in raw.items():
+        if key == "data_dir":
+            p = Path(value).expanduser()
+            cfg.data_dir = p if p.is_absolute() else base / p
+        elif key in _SECTIONS and isinstance(value, dict):
+            sub = getattr(cfg, key)
+            assert is_dataclass(sub)
+            _apply(sub, value, key)
+        else:
+            raise ValueError(f"unknown config key: {key}")
+    if cfg.scanner.blocklist_path:
+        bp = Path(cfg.scanner.blocklist_path).expanduser()
+        cfg.scanner.blocklist_path = str(bp if bp.is_absolute() else base / bp)
+    return cfg

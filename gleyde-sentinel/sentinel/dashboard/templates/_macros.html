@@ -1,0 +1,6 @@
+{% macro score(n) -%}
+<span class="score {% if n >= 70 %}s-hi{% elif n >= 40 %}s-mid{% elif n > 0 %}s-lo{% else %}s-ok{% endif %}">{{ n }}</span>
+{%- endmacro %}
+{% macro exports(base) -%}
+<a class="btn" href="{{ base }}.html" target="_blank">Export HTML</a><a class="btn" href="{{ base }}.pdf">Export PDF</a>
+{%- endmacro %}

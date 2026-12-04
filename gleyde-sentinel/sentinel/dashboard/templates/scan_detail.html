@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% from "_macros.html" import score, exports %}
+{% block title %}Scan #{{ scan.id }}{% endblock %}
+{% block content %}
+<div class="bar"><div><h1>Scan #{{ scan.id }}</h1><div class="sub mono">{{ scan.target }}</div></div>
+<div>{{ exports('/export/scan/' ~ scan.id) }}</div></div>
+<div class="cards">
+  <div class="card"><div class="n">{{ scan.files_scanned }}</div><div class="l">Scanned</div></div>
+  <div class="card"><div class="n">{{ scan.files_flagged }}</div><div class="l">Flagged</div></div>
+  <div class="card"><div class="n">{{ scan.files_quarantined }}</div><div class="l">Quarantined</div></div>
+  <div class="card"><div class="n">{{ scan.errors }}</div><div class="l">Errors</div></div>
+</div>
+<h2>{{ 'All files' if show_all else 'Flagged files' }}</h2>
+<p class="muted">{% if show_all %}<a href="?">Show flagged only</a>{% else %}<a href="?all=true">Show all files</a>{% endif %}</p>
+{% if results %}
+<table><tr><th>Score</th><th>Path</th><th>SHA-256</th><th>Reasons</th><th>Status</th></tr>
+{% for r in results %}{% set q = quarantined.get(r.path) %}<tr><td>{{ score(r.score) }}</td><td class="mono">{{ r.path }}</td>
+<td class="mono muted">{{ r.sha256 }}</td><td><ul class="reasons">{% for x in r.reasons %}<li>{{ x }}</li>{% endfor %}</ul></td>
+<td>{% if q %}<span class="tag q">{{ q.status }} #{{ q.id }}</span>{% endif %}</td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">Nothing suspicious in this scan.</div>{% endif %}
+{% endblock %}

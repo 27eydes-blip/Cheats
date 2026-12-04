@@ -1,0 +1,39 @@
+# Gleyde Sentinel configuration. Copy to sentinel.toml and adjust.
+# API keys are NEVER read from this file; set them as environment variables:
+#   GLEYDE_VT_API_KEY       VirusTotal API key
+#   GLEYDE_ANYRUN_API_KEY   ANY.RUN API key
+#   GLEYDE_QUARANTINE_KEY   optional Fernet key (otherwise <data_dir>/quarantine.key is created, mode 0600)
+
+# Local state: SQLite DB, encrypted quarantine vault, key, canary log, reports.
+# Relative paths are resolved against this file's directory.
+data_dir = ".sentinel"
+
+[scanner]
+entropy_threshold = 7.2        # bits/byte (0-8)
+entropy_min_size = 1024        # skip entropy check for smaller files
+sample_bytes = 1048576         # bytes read from the start of each file for content checks
+recent_exec_days = 7           # "recently modified executable" window
+max_file_size = 536870912      # larger files are hashed only
+blocklist_path = ""            # optional extra SHA-256 list (one per line)
+exclude_dirs = [".git", "__pycache__", "node_modules"]
+
+[quarantine]
+threshold = 70                 # score (0-100) at/above which files are quarantined
+auto_quarantine = true         # `sentinel scan` quarantines automatically (--no-quarantine = dry run)
+placeholder = true             # leave a zero-filled, non-executable stand-in at the original path
+max_file_size = 268435456      # bigger files are flagged but not moved
+
+[canary]
+bait_files = ["passwords.xlsx", "wallet_backup.txt", "client_list.docx"]
+poll_interval = 5.0            # access-time polling (macOS/Windows fallback)
+debounce_seconds = 1.0
+
+[intel]
+provider = "auto"              # auto | mock | virustotal | anyrun  (auto = first key found, else mock)
+timeout = 20.0
+virustotal_url = "https://www.virustotal.com/api/v3"
+anyrun_url = "https://api.any.run/v1"
+
+[dashboard]
+host = "127.0.0.1"             # keep on localhost: the dashboard has no authentication
+port = 8765

@@ -1,0 +1,234 @@
+"""Encrypted quarantine vault with stealth placeholders.
+
+Quarantined files are encrypted with Fernet (AES-128-CBC + HMAC-SHA256), stored
+as ``<sha256>.bin`` with mode 0600 (no execute bits) and recorded in SQLite.
+A placeholder with the same name, size and timestamps is left at the original
+path: it is a sparse zero-filled file with execute bits removed, so it cannot
+run and holds none of the original content.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import stat
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from cryptography.fernet import Fernet, InvalidToken
+
+from sentinel.config import ENV_QUARANTINE_KEY, Config
+from sentinel.db import Database, utcnow
+
+EXEC_BITS = stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+
+
+class QuarantineError(Exception):
+    pass
+
+
+@dataclass
+class QuarantineItem:
+    id: int
+    sha256: str
+    original_path: str
+    vault_name: str
+    size: int
+    score: int
+    reasons: list[str]
+    status: str
+    quarantined_at: str
+    restored_at: str | None
+    scan_id: int | None
+
+    @classmethod
+    def from_row(cls, r: dict[str, Any]) -> "QuarantineItem":
+        return cls(
+            id=r["id"], sha256=r["sha256"], original_path=r["original_path"], vault_name=r["vault_name"],
+            size=r["size"], score=r["score"], reasons=json.loads(r["reasons"]), status=r["status"],
+            quarantined_at=r["quarantined_at"], restored_at=r["restored_at"], scan_id=r["scan_id"],
+        )
+
+
+def zero_sha256(size: int) -> str:
+    h = hashlib.sha256()
+    block = b"\x00" * (1024 * 1024)
+    remaining = size
+    while remaining > 0:
+        n = min(remaining, len(block))
+        h.update(block[:n])
+        remaining -= n
+    return h.hexdigest()
+
+
+def _file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def load_or_create_key(cfg: Config) -> bytes:
+    """Key from $GLEYDE_QUARANTINE_KEY, else the key file (created 0600 on first use)."""
+    env = os.environ.get(ENV_QUARANTINE_KEY)
+    if env:
+        return env.encode()
+    cfg.ensure_dirs()
+    if cfg.key_path.exists():
+        return cfg.key_path.read_bytes().strip()
+    key = Fernet.generate_key()
+    fd = os.open(cfg.key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(key)
+    return key
+
+
+class QuarantineVault:
+    def __init__(self, cfg: Config, db: Database) -> None:
+        self.cfg = cfg
+        self.db = db
+        cfg.ensure_dirs()
+        self.dir = cfg.quarantine_dir
+        self._fernet = Fernet(load_or_create_key(cfg))
+
+    # ---- quarantine ----------------------------------------------------
+    def quarantine(self, path: str | Path, score: int, reasons: list[str],
+                   scan_id: int | None = None) -> QuarantineItem:
+        # abspath, not resolve(): a symlink must be refused, not followed to its target.
+        src = Path(os.path.abspath(path))
+        try:
+            st = os.lstat(src)
+        except OSError as exc:
+            raise QuarantineError(f"cannot stat {src}: {exc}") from exc
+        if not stat.S_ISREG(st.st_mode):
+            raise QuarantineError(f"not a regular file: {src}")
+        if st.st_size > self.cfg.quarantine.max_file_size:
+            raise QuarantineError(f"file too large to quarantine ({st.st_size} bytes): {src}")
+
+        with open(src, "rb") as fh:  # bytes only, never executed
+            data = fh.read()
+        sha = hashlib.sha256(data).hexdigest()
+        vault_name = f"{sha}.bin"
+        vault_path = self.dir / vault_name
+        if not vault_path.exists():
+            self._atomic_write(vault_path, self._fernet.encrypt(data), 0o600)
+        del data
+
+        placeholder_sha = zero_sha256(st.st_size) if self.cfg.quarantine.placeholder else None
+        cur = self.db.execute(
+            "INSERT INTO quarantine(scan_id, sha256, original_path, vault_name, size, score, reasons,"
+            " original_mode, original_mtime, original_atime, placeholder_sha256, status, quarantined_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?, 'quarantined', ?)",
+            (scan_id, sha, str(src), vault_name, st.st_size, score, json.dumps(reasons),
+             stat.S_IMODE(st.st_mode), st.st_mtime, st.st_atime, placeholder_sha, utcnow()),
+        )
+        qid = int(cur.lastrowid or 0)
+
+        try:
+            os.unlink(src)
+        except OSError as exc:
+            self.db.execute("DELETE FROM quarantine WHERE id=?", (qid,))
+            self._drop_vault_file_if_unused(vault_name)
+            raise QuarantineError(f"could not remove original {src}: {exc}") from exc
+
+        if self.cfg.quarantine.placeholder:
+            self._write_placeholder(src, st)
+        return self.get(qid)
+
+    def _write_placeholder(self, path: Path, st: os.stat_result) -> None:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            os.ftruncate(fd, st.st_size)  # sparse zeros: same size, no disk cost, no content
+        finally:
+            os.close(fd)
+        os.chmod(path, stat.S_IMODE(st.st_mode) & ~EXEC_BITS)
+        if hasattr(os, "chown") and os.geteuid() == 0:
+            try:
+                os.chown(path, st.st_uid, st.st_gid)
+            except OSError:
+                pass
+        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+    # ---- restore -------------------------------------------------------
+    def restore(self, qid: int, to: str | Path | None = None, force: bool = False) -> Path:
+        row = self.db.query_one("SELECT * FROM quarantine WHERE id=?", (qid,))
+        if row is None:
+            raise QuarantineError(f"no quarantine record #{qid}")
+        if row["status"] != "quarantined":
+            raise QuarantineError(f"record #{qid} is already {row['status']}")
+        dest = Path(to).resolve() if to else Path(row["original_path"])
+
+        if dest.exists() or dest.is_symlink():
+            is_our_placeholder = (
+                str(dest) == row["original_path"]
+                and row["placeholder_sha256"]
+                and dest.is_file() and not dest.is_symlink()
+                and _file_sha256(dest) == row["placeholder_sha256"]
+            )
+            if not is_our_placeholder and not force:
+                raise QuarantineError(
+                    f"{dest} exists and is not the Sentinel placeholder (changed since quarantine?);"
+                    " use --force to overwrite or --to to restore elsewhere"
+                )
+
+        vault_path = self.dir / row["vault_name"]
+        try:
+            data = self._fernet.decrypt(vault_path.read_bytes())
+        except FileNotFoundError as exc:
+            raise QuarantineError(f"vault file missing: {vault_path}") from exc
+        except InvalidToken as exc:
+            raise QuarantineError("decryption failed: wrong quarantine key or tampered vault file") from exc
+        if hashlib.sha256(data).hexdigest() != row["sha256"]:
+            raise QuarantineError("integrity check failed: decrypted content hash mismatch")
+
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.is_symlink():
+            dest.unlink()
+        self._atomic_write(dest, data, row["original_mode"])
+        os.utime(dest, (row["original_atime"], row["original_mtime"]))
+
+        self.db.execute(
+            "UPDATE quarantine SET status='restored', restored_at=?, restored_to=? WHERE id=?",
+            (utcnow(), str(dest), qid),
+        )
+        self._drop_vault_file_if_unused(row["vault_name"])
+        return dest
+
+    # ---- queries -------------------------------------------------------
+    def get(self, qid: int) -> QuarantineItem:
+        row = self.db.query_one("SELECT * FROM quarantine WHERE id=?", (qid,))
+        if row is None:
+            raise QuarantineError(f"no quarantine record #{qid}")
+        return QuarantineItem.from_row(row)
+
+    def list(self, include_restored: bool = False) -> list[QuarantineItem]:
+        sql = "SELECT * FROM quarantine"
+        if not include_restored:
+            sql += " WHERE status='quarantined'"
+        return [QuarantineItem.from_row(r) for r in self.db.query(sql + " ORDER BY id")]
+
+    # ---- helpers -------------------------------------------------------
+    def _drop_vault_file_if_unused(self, vault_name: str) -> None:
+        still = self.db.query_one(
+            "SELECT 1 AS x FROM quarantine WHERE vault_name=? AND status='quarantined'", (vault_name,)
+        )
+        if not still:
+            (self.dir / vault_name).unlink(missing_ok=True)
+
+    @staticmethod
+    def _atomic_write(path: Path, data: bytes, mode: int) -> None:
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".sentinel-")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.chmod(tmp, mode)
+            os.replace(tmp, path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
