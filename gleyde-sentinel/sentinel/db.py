@@ -183,7 +183,8 @@ MIGRATIONS: list[tuple[str, str, str]] = [
     ("canary_events", "exe", "TEXT"),
     ("canary_events", "attribution", "TEXT"),
     ("canary_events", "suppressed", "INTEGER NOT NULL DEFAULT 0"),
-    ("scan_results", "matches", "TEXT"),  # JSON: YARA matches with rule, tier, source, points, reason
+    ("scan_results", "matches", "TEXT"),
+    ("alert_deliveries", "bucket", "TEXT"),  # rate-limit bucket: normal | critical | summary  # JSON: YARA matches with rule, tier, source, points, reason
 ]
 
 

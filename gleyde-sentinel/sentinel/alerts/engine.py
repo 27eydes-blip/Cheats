@@ -117,26 +117,38 @@ class AlertEngine:
             if ch == "digest":
                 to_digest = True
                 continue
-            status = self._deliver(ch, "immediate", self._message(ch, alert), alert_id=alert["id"], result=result)
+            bucket = "critical" if alert["severity"] == "critical" else "normal"
+            status = self._deliver(ch, "immediate", self._message(ch, alert), alert_id=alert["id"], result=result,
+                                   bucket=bucket)
             if status in ("rate_limited", "failed"):
                 to_digest = True  # not lost: the digest carries it
         if to_digest:
             self.db.execute("UPDATE alerts SET digest_pending=1 WHERE id=?", (alert["id"],))
 
-    def _sent_last_hour(self, channel: str) -> int:
+    def _sent_last_hour(self, channel: str, bucket: str = "normal") -> int:
         return self.db.query_one(
-            "SELECT COUNT(*) n FROM alert_deliveries WHERE channel=? AND kind='immediate' AND epoch>=?"
-            " AND status IN ('sent', 'dry-run')", (channel, self.clock() - 3600))["n"]
+            "SELECT COUNT(*) n FROM alert_deliveries WHERE channel=? AND COALESCE(bucket, 'normal')=? AND epoch>=?"
+            " AND kind IN ('immediate', 'summary') AND status IN ('sent', 'dry-run')",
+            (channel, bucket, self.clock() - 3600))["n"]
+
+    def limit_for(self, channel: str, bucket: str) -> int:
+        """Messages per hour: the normal cap, critical's own (higher) cap, one summary per hour."""
+        if bucket == "summary":
+            return 1
+        table = self.a.critical_rate_limit_per_hour if bucket == "critical" else self.a.rate_limit_per_hour
+        return int(table.get(channel, 10**9))
 
     def _deliver(self, channel: str, kind: str, msg: Message, alert_id: int | None = None,
-                 result: CheckResult | None = None) -> str:
+                 result: CheckResult | None = None, bucket: str = "normal") -> str:
         transport = self.transports.get(channel)
         error = ""
+        limited = kind in ("immediate", "summary")
         if transport is None:
             status, error = "failed", f"no transport for channel {channel}"
-        elif kind == "immediate" and self._sent_last_hour(channel) >= int(self.a.rate_limit_per_hour.get(channel, 10**9)):
+        elif limited and self._sent_last_hour(channel, bucket) >= self.limit_for(channel, bucket):
             status = "rate_limited"
-            error = f"more than {self.a.rate_limit_per_hour[channel]} {channel} message(s) in the last hour"
+            error = (f"{bucket} cap reached: {self.limit_for(channel, bucket)} {channel} message(s) per hour; "
+                     "kept for the digest")
         else:
             msg.to = list(self.a.sms_to if channel == "sms" else self.a.email_to)
             try:
@@ -148,15 +160,55 @@ class AlertEngine:
                 status, error = "failed", redact(f"{type(exc).__name__}: {exc}")
         error = redact(error)[:500]
         cur = self.db.execute(
-            "INSERT INTO alert_deliveries(alert_id, channel, kind, transport, at, epoch, status, error)"
-            " VALUES (?,?,?,?,?,?,?,?)",
-            (alert_id, channel, kind, getattr(transport, "name", "-"), utcnow(), self.clock(), status, error))
+            "INSERT INTO alert_deliveries(alert_id, channel, kind, transport, at, epoch, status, error, bucket)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
+            (alert_id, channel, kind, getattr(transport, "name", "-"), utcnow(), self.clock(), status, error,
+             bucket if limited else None))
         row = self.db.query_one("SELECT * FROM alert_deliveries WHERE id=?", (cur.lastrowid,))
         if result is not None and row:
             result.deliveries.append(row)
         if status == "failed":
             self.log(f"alert delivery failed ({channel}): {error}")
         return status
+
+    # ---- "N more alerts suppressed" ----------------------------------------------------------
+    def send_suppressed_summaries(self, result: CheckResult | None = None) -> dict[str, int]:
+        """For each channel: if alerts were held back by a rate limit since the last summary,
+        send one message saying how many (at most one per channel per hour). The alerts
+        themselves are on the dashboard and go out in the next digest."""
+        sent: dict[str, int] = {}
+        for ch in sorted(self.transports):
+            key = f"alerts_suppressed_upto:{ch}"
+            upto = int(self.db.get_setting(key) or 0)
+            rows = self.db.query(
+                "SELECT d.id, a.severity FROM alert_deliveries d LEFT JOIN alerts a ON a.id = d.alert_id"
+                " WHERE d.channel=? AND d.status='rate_limited' AND d.kind='immediate' AND d.id>? ORDER BY d.id",
+                (ch, upto))
+            if not rows:
+                continue
+            if self._sent_last_hour(ch, "summary") >= 1:
+                continue  # one summary per hour; the next one will include these
+            n = len(rows)
+            by = {}
+            for r in rows:
+                by[r["severity"] or "?"] = by.get(r["severity"] or "?", 0) + 1
+            parts = ", ".join(f"{k} {v}" for k, v in sorted(by.items(), key=lambda kv: SEVERITY_ORDER.get(kv[0], 9)))
+            text = (f"{n} more alert(s) suppressed by the {ch} rate limit ({parts}). They are on the dashboard "
+                    "and in the next daily digest.")
+            if ch == "sms":
+                msg = Message("sms", "", redact(f"{self._label()}: {text}")[:SMS_MAX])
+            else:
+                msg = Message("email", redact(f"[{self._label()}] {n} more alert(s) suppressed")[:200],
+                              redact(f"{text}\n\nHost: {self.host}\nRate limits per hour: normal "
+                                     f"{self.limit_for(ch, 'normal')}, critical {self.limit_for(ch, 'critical')}."))
+            status = self._deliver(ch, "summary", msg, result=result, bucket="summary")
+            if status in ("sent", "dry-run"):
+                self.db.set_setting(key, str(rows[-1]["id"]))
+                sent[ch] = n
+        return sent
+
+    def _label(self) -> str:
+        return "Gleyde Sentinel"
 
     def _message(self, channel: str, alert: dict[str, Any]) -> Message:
         sev = alert["severity"].upper()
@@ -237,6 +289,10 @@ class AlertEngine:
                 result.errors.append(redact(f"source {name}: {type(exc).__name__}: {exc}"))
         for inp in self._group(inputs):
             self.raise_alert(inp, result)
+        try:
+            self.send_suppressed_summaries(result)
+        except Exception as exc:  # noqa: BLE001
+            result.errors.append(redact(f"suppressed summary: {type(exc).__name__}: {exc}"))
         try:
             self.send_digest(result=result)
         except Exception as exc:  # noqa: BLE001

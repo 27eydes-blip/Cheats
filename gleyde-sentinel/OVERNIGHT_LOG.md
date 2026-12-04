@@ -1,3 +1,28 @@
+# Phase 2B-2
+
+Branch `phase-2b2`, from `phase-2b-alerts`. Not merged to main.
+
+## SUMMARY
+(written last)
+
+## Decisions made without asking
+- Item 1: "critical alerts bypass the cap but have their own higher limit" is a second bucket,
+  `[alerts.critical_rate_limit_per_hour]`, defaulting to sms 20 / email 60 (4x / 3x the normal caps).
+  Criticals do not count against the normal cap and normal alerts do not count against the critical cap.
+- Item 1: the "N more alerts suppressed" message is its own bucket, at most one per channel per hour,
+  so a flood cannot make the summary itself spam. It is sent from `alerts check` (every check_interval),
+  counts every rate-limited delivery since the last summary, and breaks the count down by severity.
+
+## Item 1: rate limits
+- `alert_deliveries.bucket` (normal | critical | summary) added by migration. The hourly count is per
+  channel per bucket over sent and dry-run deliveries.
+- Over the cap: status `rate_limited`, alert flagged for the daily digest (unchanged behaviour).
+- `AlertEngine.send_suppressed_summaries()` runs inside `check()` before the digest. A failed summary
+  is retried at the next check (the watermark only moves on success).
+- Tests: `test_rate_limit_overflows_to_digest` now uses high severity (critical no longer shares the
+  normal cap); new tests for the critical bucket, the summary message and config validation.
+- Full suite: 543 passed, 1 skipped.
+
 # Phase 2B: scheduled scans, alerts, monthly reports
 
 Branch `phase-2b-alerts`, from `phase-2a-detection` at f0125f8. Not merged to main.

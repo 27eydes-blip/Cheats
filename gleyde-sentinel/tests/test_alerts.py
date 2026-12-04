@@ -90,15 +90,64 @@ def test_dedup_window_collapses_with_count(cfg: Config, db: Database):
 def test_rate_limit_overflows_to_digest(cfg: Config, db: Database):
     clock = Clock()
     cfg.alerts.rate_limit_per_hour = {"sms": 2, "email": 3}
+    cfg.alerts.routes["high"] = ["sms", "email"]
     eng, tr = engine(cfg, db, clock)
     for i in range(5):
-        eng.raise_alert(inp(f"k{i}", "critical"))
+        eng.raise_alert(inp(f"k{i}", "high"))
     assert len(tr["sms"].sent) == 2 and len(tr["email"].sent) == 3
     assert statuses(db, "sms") == ["dry-run", "dry-run", "rate_limited", "rate_limited", "rate_limited"]
     assert db.query_one("SELECT COUNT(*) n FROM alerts WHERE digest_pending=1")["n"] == 3  # not lost
     clock.t += 3601
-    eng.raise_alert(inp("later", "critical"))
+    eng.raise_alert(inp("later", "high"))
     assert len(tr["sms"].sent) == 3  # the hour rolled over
+
+
+def test_critical_bypasses_normal_cap_but_has_its_own(cfg: Config, db: Database):
+    clock = Clock()
+    cfg.alerts.rate_limit_per_hour = {"sms": 1, "email": 1}
+    cfg.alerts.critical_rate_limit_per_hour = {"sms": 3, "email": 4}
+    cfg.alerts.routes["high"] = ["sms", "email"]
+    eng, tr = engine(cfg, db, clock)
+    eng.raise_alert(inp("h0", "high"))
+    eng.raise_alert(inp("h1", "high"))  # normal cap hit
+    assert statuses(db, "sms") == ["dry-run", "rate_limited"]
+    for i in range(5):
+        eng.raise_alert(inp(f"c{i}", "critical"))
+    # criticals ignore the normal cap (already full) and stop at their own
+    assert statuses(db, "sms")[2:] == ["dry-run"] * 3 + ["rate_limited"] * 2
+    assert len(tr["sms"].sent) == 4 and len(tr["email"].sent) == 5
+    assert db.query_one("SELECT COUNT(*) n FROM alerts WHERE digest_pending=1")["n"] == 3
+
+
+def test_suppressed_summary_message(cfg: Config, db: Database):
+    clock = Clock()
+    cfg.alerts.rate_limit_per_hour = {"sms": 1, "email": 1}
+    cfg.alerts.routes["high"] = ["sms", "email"]
+    eng, tr = engine(cfg, db, clock)
+    for i in range(4):
+        eng.raise_alert(inp(f"k{i}", "high"))
+    assert eng.send_suppressed_summaries() == {"email": 3, "sms": 3}
+    body = tr["sms"].sent[-1].body
+    assert "3 more alert(s) suppressed" in body and "high 3" in body
+    assert "3 more alert(s) suppressed" in tr["email"].sent[-1].subject
+    # one summary per channel per hour; new suppressions wait for the next one
+    eng.raise_alert(inp("k9", "high"))
+    assert eng.send_suppressed_summaries() == {}
+    clock.t += 3601
+    assert eng.send_suppressed_summaries() == {"email": 1, "sms": 1}
+    assert eng.send_suppressed_summaries() == {}  # nothing new
+    kinds = [r["kind"] for r in db.query("SELECT kind FROM alert_deliveries WHERE channel='sms' ORDER BY id")]
+    assert kinds.count("summary") == 2
+    # summaries do not use up the alert cap
+    assert eng.limit_for("sms", "summary") == 1
+
+
+def test_rate_limit_config_validation(tmp_path):
+    from sentinel.config import load_config
+    p = tmp_path / "c.toml"
+    p.write_text(f'data_dir = "{tmp_path}"\n[alerts.critical_rate_limit_per_hour]\nsms = 0\n')
+    with pytest.raises(ValueError):
+        load_config(p)
 
 
 def test_burst_is_grouped(cfg: Config, db: Database):

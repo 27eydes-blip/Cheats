@@ -271,6 +271,10 @@ class AlertsConfig:
     group_threshold: int = 5
     # Messages per channel per hour. Beyond that, alerts go to the next digest instead (not lost).
     rate_limit_per_hour: dict[str, int] = field(default_factory=lambda: {"sms": 5, "email": 20})
+    # Critical alerts bypass that cap and have their own, higher one. Over it they also go to the
+    # digest. Whenever alerts were held back, one "N more alerts suppressed" message per channel
+    # per hour says how many.
+    critical_rate_limit_per_hour: dict[str, int] = field(default_factory=lambda: {"sms": 20, "email": 60})
     # Daily digest (local time) and the channels it is sent to.
     digest_time: str = "08:00"
     digest_channels: list[str] = field(default_factory=lambda: ["email"])
@@ -412,6 +416,10 @@ def _check_alerts(a: AlertsConfig) -> None:
     for src, sev in a.severity_overrides.items():
         if sev not in SEVERITIES:
             raise ValueError(f"[alerts.severity_overrides] {src}: unknown severity {sev!r}")
+    for name in ("rate_limit_per_hour", "critical_rate_limit_per_hour"):
+        for ch, n in getattr(a, name).items():
+            if ch not in ("sms", "email") or not isinstance(n, int) or n < 1:
+                raise ValueError(f"[alerts.{name}] {ch}: channels sms/email, a whole number >= 1")
     if any(c not in ("sms", "email") for c in a.digest_channels):
         raise ValueError("[alerts] digest_channels: use sms and/or email")
     if a.email_transport not in ("dry-run", "smtp", "sendgrid"):
