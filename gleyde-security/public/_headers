@@ -25,3 +25,14 @@ https://:project.pages.dev/*
   X-Robots-Tag: noindex
 https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex
+
+# Private caller dashboard (behind Cloudflare Access; see docs/caller/ACCESS-SETUP.md).
+# Added rules only: the public site's headers above are unchanged. Pages joins a repeated
+# header with a comma, and two CSPs are both enforced, so this can only tighten /caller.
+# functions/caller/_middleware.js sets the same headers on every dashboard response too.
+/caller
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: private, no-store
+/caller/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: private, no-store

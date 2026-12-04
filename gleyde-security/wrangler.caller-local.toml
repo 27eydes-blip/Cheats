@@ -1,0 +1,11 @@
+# LOCAL ONLY: lets `npm run caller:db` apply the caller dashboard migrations to a local
+# database, without putting a placeholder D1 id into the real wrangler.toml (which would
+# break deploys of the public site). Never use this file with --remote.
+name = "gleyde-security-caller-local"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "CALLER_DB"
+database_name = "gleyde-caller"
+database_id = "caller-local"
+migrations_dir = "migrations-caller"

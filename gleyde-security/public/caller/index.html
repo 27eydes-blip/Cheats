@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Caller Dashboard | Gleyde</title>
+  <meta name="description" content="Private dashboard for the Gleyde calling team.">
+  <meta name="theme-color" content="#050506">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/gleyde-serif-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/gleyde-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/caller/caller.css">
+  <script type="module" src="/caller/js/app.js"></script>
+</head>
+<body>
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="g-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e4b4"/><stop offset="0.5" stop-color="#d4af6a"/><stop offset="1" stop-color="#8f6630"/></linearGradient>
+      <linearGradient id="g-gold-soft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2316"/><stop offset="1" stop-color="#120f0a"/></linearGradient>
+      <linearGradient id="g-locked" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a4740"/><stop offset="1" stop-color="#25231f"/></linearGradient>
+    </defs>
+  </svg>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="top-in">
+      <a class="brand" href="./#welcome" aria-label="Caller dashboard home">
+        <svg viewBox="0 0 64 64" aria-hidden="true" width="28" height="28"><path d="M32 6 58 32 32 58 6 32Z" fill="none" stroke="#d4af6a" stroke-width="2.5"/><path d="M32 20 44 32 32 44 20 32Z" fill="#d4af6a"/></svg>
+        <span class="brand-name">GLEYDE</span><span class="brand-sub">Caller</span>
+      </a>
+      <div class="top-tools">
+        <p class="who" id="who"><span class="skel skel-text" aria-hidden="true"></span></p>
+        <button class="icon-btn" type="button" id="search-btn" aria-haspopup="dialog" aria-controls="palette" aria-keyshortcuts="/ Control+K Meta+K"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span class="sr-only">Search and commands</span><kbd class="kbd-hint" aria-hidden="true">/</kbd></button>
+        <button class="avatar-btn" type="button" id="account-btn" aria-haspopup="dialog" aria-controls="account-sheet"><span class="avatar" id="top-avatar" aria-hidden="true"></span><span class="sr-only" id="account-btn-label">Your account</span></button>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Dashboard">
+      <ul>
+        <li><a href="./#today" data-tab="today"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/></svg><span class="tab-t">Today</span></a></li>
+        <li><a href="./#call" data-tab="call"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.5h2.6l1.4 4-2 1.3a11 11 0 0 0 6.6 6.6l1.3-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2Z"/></svg><span class="tab-t tab-short">Call</span><span class="tab-t tab-long">Live call</span></a></li>
+        <li><a href="./#followups" data-tab="followups"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h10M4 18h7"/><path d="M17 14l3 3-3 3"/><path d="M20 17h-6"/></svg><span class="tab-t">Queue</span></a></li>
+        <li><a href="./#log" data-tab="log"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><span class="tab-t tab-short">Leads</span><span class="tab-t tab-long">Lead log</span></a></li>
+        <li class="tab-x"><a href="./#check" data-tab="check"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.3-3 7.9-7 9.5-4-1.6-7-5.2-7-9.5V6l7-3Z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg><span class="tab-t">Check</span></a></li>
+        <li class="tab-x"><a href="./#stats" data-tab="stats"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="tab-t">Stats</span></a></li>
+        <li class="tab-x"><a href="./#practice" data-tab="practice"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H9l-4 4V5Z"/><path d="M9 9h6M9 12h4"/></svg><span class="tab-t">Practice</span></a></li>
+        <li class="tab-x"><a href="./#wins" data-tab="wins"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8Z"/></svg><span class="tab-t">Team</span></a></li>
+        <li data-admin-only hidden class="tab-x"><a href="./#admin" data-tab="admin"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="tab-t">Admin</span></a></li>
+        <li class="tab-more"><button type="button" id="more-btn" aria-haspopup="dialog" aria-controls="more-sheet"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span class="tab-t">More</span></button></li>
+      </ul>
+      <span class="tab-ink" id="tab-ink" aria-hidden="true"></span>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <h1 class="sr-only">Gleyde caller dashboard</h1>
+
+    <div class="banner banner-err" id="fatal" role="alert" hidden></div>
+
+    <!-- ============================== WELCOME -->
+    <section class="view" data-view="welcome" aria-labelledby="h-welcome" hidden>
+      <div class="card welcome">
+        <div class="welcome-id">
+          <span class="avatar avatar-xl" id="wl-avatar" aria-hidden="true"></span>
+          <div>
+            <p class="eyebrow" id="wl-date">Welcome</p>
+            <h2 id="h-welcome" tabindex="-1">Welcome back<span id="wl-name"></span></h2>
+            <p class="level-line" id="wl-level"><span class="skel skel-text" aria-hidden="true"></span></p>
+          </div>
+        </div>
+        <ul class="wl-stats" aria-label="Your day at a glance">
+          <li><span class="wl-num" id="wl-rank"><span class="skel skel-num" aria-hidden="true"></span></span><span class="wl-label">Rank this week</span></li>
+          <li><span class="wl-num" id="wl-goal"><span class="skel skel-num" aria-hidden="true"></span></span><span class="wl-label">Today's goal</span></li>
+          <li><span class="wl-num" id="wl-due"><span class="skel skel-num" aria-hidden="true"></span></span><span class="wl-label">Follow-ups due</span></li>
+        </ul>
+        <a class="btn btn-gold btn-xl" href="./#followups" id="wl-start">Start calling</a>
+        <p class="wl-hours small" id="wl-hours" hidden></p>
+      </div>
+      <a class="card recap-card" id="wl-recap" href="./#recap" hidden>
+        <span class="eyebrow">Monday</span>
+        <span class="recap-card-t">Your weekly recap is ready</span>
+        <span class="muted small">Last week's highlights and one tip for this week.</span>
+      </a>
+      <p class="session-line small" id="wl-session"></p>
+    </section>
+
+    <!-- ============================== TODAY -->
+    <section class="view" data-view="today" aria-labelledby="h-today">
+      <h2 id="h-today" tabindex="-1"><span id="greeting">Today</span></h2>
+      <div class="today-grid">
+        <div class="card ring-card">
+          <p class="eyebrow">Today's goal</p>
+          <div class="ring-wrap">
+            <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+              <defs>
+                <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#f1dcaa"/><stop offset="0.5" stop-color="#d4af6a"/><stop offset="1" stop-color="#9c7136"/>
+                </linearGradient>
+              </defs>
+              <circle class="ring-ticks" cx="60" cy="60" r="58"/>
+              <circle class="ring-track" cx="60" cy="60" r="52"/>
+              <circle class="ring-fill" id="ring-fill" cx="60" cy="60" r="52" stroke="url(#ring-grad)" stroke-dasharray="326.7" stroke-dashoffset="326.7"/>
+            </svg>
+            <div class="ring-label">
+              <span class="ring-num" id="ring-num">–</span>
+              <span class="ring-of" id="ring-of">of –</span>
+              <span class="ring-unit">conversations</span>
+            </div>
+          </div>
+          <p class="ring-note" id="ring-note" aria-live="polite">Loading your day…</p>
+        </div>
+        <ul class="tiles" aria-label="Your numbers today">
+          <li class="tile"><span class="tile-num" id="st-calls"><span class="skel skel-num"></span></span><span class="tile-label">Calls</span></li>
+          <li class="tile"><span class="tile-num" id="st-conversations"><span class="skel skel-num"></span></span><span class="tile-label">Conversations</span></li>
+          <li class="tile"><span class="tile-num" id="st-checks"><span class="skel skel-num"></span></span><span class="tile-label">Free checks run</span></li>
+          <li class="tile tile-gold"><span class="tile-num" id="st-audits"><span class="skel skel-num"></span></span><span class="tile-label">Audits booked</span></li>
+        </ul>
+        <div class="card streak-card">
+          <p class="eyebrow">Streak</p>
+          <p class="streak"><span id="streak-num">–</span> <span id="streak-unit">days</span></p>
+          <div class="streak-bar" id="streak-bar" aria-hidden="true"></div>
+          <p class="muted small">Days in a row with at least one conversation. Weekends don't break it.</p>
+          <div class="actions">
+            <a class="btn btn-gold" href="./#followups">Start calling</a>
+            <a class="btn btn-ghost" href="./#followups">Call queue <span class="count" id="fu-count"></span></a>
+          </div>
+        </div>
+        <div class="card board-card">
+          <h3>This week's leaderboard</h3>
+          <p class="muted small">Ranked by audits booked, then conversations. Not by dials.</p>
+          <ol class="board" id="board" aria-live="polite">
+            <li class="skel skel-row"></li><li class="skel skel-row"></li><li class="skel skel-row"></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== LIVE CALL -->
+    <section class="view" data-view="call" aria-labelledby="h-call" hidden>
+      <h2 id="h-call" tabindex="-1">Live call</h2>
+
+      <div class="ethics" role="note" aria-label="Call rules">
+        <p><strong>Every call:</strong> be truthful. No scare tactics. Get a clear yes before any check. Stop if they ask. Never exaggerate a finding.</p>
+        <p class="small">Check the do-not-call list before you dial. Follow do-not-call rules, and never use an autodialer or a prerecorded message to call cell phones.</p>
+      </div>
+
+      <div class="card call-lead" id="call-lead" hidden>
+        <div>
+          <p class="eyebrow">Calling</p>
+          <p class="call-lead-name" id="call-lead-name"></p>
+          <p class="muted small" id="call-lead-meta"></p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-ghost btn-sm" id="call-lead-tel" href="./#call">Dial</a>
+          <button class="btn btn-ghost btn-sm" type="button" id="call-lead-clear">Not this lead</button>
+        </div>
+      </div>
+
+      <div class="call-bar card" id="call-bar">
+        <p class="call-state"><span class="state-standby">Standby</span><span class="state-live">Live</span></p>
+        <div class="field field-inline">
+          <label for="call-phone">Number you're dialing</label>
+          <input id="call-phone" type="tel" inputmode="tel" autocomplete="off" maxlength="40" aria-describedby="call-dnc">
+        </div>
+        <p class="dnc-status" id="call-dnc" aria-live="assertive"></p>
+        <div class="timer-row">
+          <p class="timer" aria-live="off"><span class="sr-only">Call time </span><span id="timer">0:00</span></p>
+          <p class="timer-cap" aria-hidden="true">Call time</p>
+          <button class="btn btn-gold btn-lg" type="button" id="call-toggle">Start call</button>
+        </div>
+        <p class="muted small" id="call-hint">The timer starts when they pick up. End the call to log it in one tap.</p>
+      </div>
+
+      <section class="card outcome-bar" id="outcome-bar" aria-labelledby="ob-h" hidden tabindex="-1">
+        <h3 id="ob-h">How did it go?</h3>
+        <p class="muted small" id="ob-for"></p>
+        <div class="ob-grid" id="ob-grid"></div>
+        <div class="field field-inline ob-follow">
+          <label for="ob-follow">Call back</label>
+          <select id="ob-follow">
+            <option value="">No follow-up</option><option value="1">Tomorrow</option><option value="3">In 3 days</option><option value="7">Next week</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button class="btn btn-ghost" type="button" id="ob-details">Add details instead</button>
+          <button class="btn btn-ghost" type="button" id="ob-skip">Skip</button>
+        </div>
+        <p class="muted small kbd-only">Keys 1 to 6 pick an outcome.</p>
+        <p class="form-status" id="ob-status" role="status"></p>
+      </section>
+
+      <div class="stages" role="tablist" aria-label="Script stage" id="stages"></div>
+      <div class="card say-card" id="say-panel" role="tabpanel" aria-live="polite">
+        <p class="eyebrow">Say this next<span class="say-stage" id="say-stage"></span></p>
+        <p class="say" id="say-text"></p>
+        <p class="then" id="say-then"></p>
+        <div class="actions">
+          <button class="btn btn-ghost" type="button" id="stage-prev">Back</button>
+          <button class="btn btn-gold" type="button" id="stage-next">Next</button>
+        </div>
+      </div>
+
+      <h3 class="section-h">If they say…</h3>
+      <div class="objections" id="objections"></div>
+    </section>
+
+    <!-- ============================== CHECK -->
+    <section class="view" data-view="check" aria-labelledby="h-check" hidden>
+      <h2 id="h-check" tabindex="-1">Free security check</h2>
+      <p class="lede">Only run this after the owner clearly says yes. It reads public settings only, the same way a browser or email provider does.</p>
+      <form class="card form" id="check-form" novalidate>
+        <div class="field">
+          <label for="ck-domain">Their website</label>
+          <input id="ck-domain" name="domain" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="smithrealty.com" required aria-describedby="ck-domain-err">
+          <p class="field-error" id="ck-domain-err"></p>
+        </div>
+        <div class="field">
+          <label for="ck-industry">Industry <span class="opt">(optional)</span></label>
+          <select id="ck-industry" name="industry"><option value="">Not sure</option></select>
+        </div>
+        <input type="hidden" name="lead_id" id="ck-lead">
+        <div class="consent">
+          <input id="ck-consent" name="consent" type="checkbox" aria-describedby="ck-consent-err ck-consent-help">
+          <label for="ck-consent">The owner said yes to this check</label>
+          <p class="muted small" id="ck-consent-help">Your name and the time are recorded with the result.</p>
+          <p class="field-error" id="ck-consent-err"></p>
+        </div>
+        <button class="btn btn-gold btn-lg" type="submit" id="ck-run" disabled>Run the check</button>
+        <p class="form-status" id="ck-status" role="status"></p>
+      </form>
+
+      <div id="ck-loading" class="card" hidden aria-hidden="true">
+        <span class="skel skel-grade"></span><span class="skel skel-text"></span><span class="skel skel-row"></span><span class="skel skel-row"></span>
+      </div>
+
+      <article class="card result" id="ck-result" hidden aria-labelledby="ck-result-h" tabindex="-1">
+        <div class="result-head">
+          <div class="grade-ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <defs>
+                <linearGradient id="grade-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#f1dcaa"/><stop offset="0.55" stop-color="#d4af6a"/><stop offset="1" stop-color="#9c7136"/>
+                </linearGradient>
+              </defs>
+              <circle class="ring-track" cx="60" cy="60" r="52"/>
+              <circle class="grade-fill" id="ck-grade-fill" cx="60" cy="60" r="52" stroke="url(#grade-grad)" stroke-dasharray="326.7" stroke-dashoffset="326.7"/>
+            </svg>
+            <p class="grade" id="ck-grade" aria-describedby="ck-score"></p>
+          </div>
+          <div>
+            <h3 id="ck-result-h"></h3>
+            <p class="muted" id="ck-score"></p>
+            <p class="muted small" id="ck-consent-note"></p>
+          </div>
+        </div>
+        <h4 class="section-h">Top 3 to talk about</h4>
+        <ol class="findings" id="ck-findings"></ol>
+        <p class="industry-note" id="ck-industry-note" hidden></p>
+        <p class="muted small" id="ck-disclaimer"></p>
+        <p class="muted small">Never say they've been hacked or breached. This check can't know that, and it hasn't found that.</p>
+        <div class="actions">
+          <button class="btn btn-gold" type="button" id="ck-log">Log this call</button>
+          <button class="btn btn-ghost" type="button" id="ck-again">Check another site</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- ============================== LEAD LOG -->
+    <section class="view" data-view="log" aria-labelledby="h-log" hidden>
+      <h2 id="h-log" tabindex="-1">Lead log</h2>
+      <form class="card form" id="lead-form" novalidate>
+        <input type="hidden" name="id" id="lf-id">
+        <input type="hidden" name="duration_sec" id="lf-duration">
+        <p class="editing" id="lf-editing" hidden></p>
+        <div class="grid-2">
+          <div class="field">
+            <label for="lf-business">Business</label>
+            <input id="lf-business" name="business" type="text" maxlength="120" required autocomplete="off" aria-describedby="lf-business-err">
+            <p class="field-error" id="lf-business-err"></p>
+          </div>
+          <div class="field">
+            <label for="lf-contact">Contact name <span class="opt">(optional)</span></label>
+            <input id="lf-contact" name="contact_name" type="text" maxlength="80" autocomplete="off" aria-describedby="lf-contact_name-err">
+            <p class="field-error" id="lf-contact_name-err"></p>
+          </div>
+          <div class="field">
+            <label for="lf-phone">Phone</label>
+            <input id="lf-phone" name="phone" type="tel" inputmode="tel" maxlength="40" required autocomplete="off" aria-describedby="lf-phone-err lf-dnc">
+            <p class="field-error" id="lf-phone-err"></p>
+            <p class="dnc-status" id="lf-dnc" aria-live="assertive"></p>
+          </div>
+          <div class="field">
+            <label for="lf-website">Website <span class="opt">(optional)</span></label>
+            <input id="lf-website" name="website" type="text" inputmode="url" maxlength="300" spellcheck="false" autocomplete="off" aria-describedby="lf-website-err">
+            <p class="field-error" id="lf-website-err"></p>
+          </div>
+          <div class="field">
+            <label for="lf-industry">Industry <span class="opt">(optional)</span></label>
+            <select id="lf-industry" name="industry" aria-describedby="lf-industry-err"><option value="">Pick one</option></select>
+            <p class="field-error" id="lf-industry-err"></p>
+          </div>
+          <div class="field">
+            <label for="lf-grade">Grade <span class="opt">(from a check)</span></label>
+            <select id="lf-grade" name="grade" aria-describedby="lf-grade-err">
+              <option value="">None</option><option>A</option><option>B</option><option>C</option><option>D</option><option>F</option>
+            </select>
+            <p class="field-error" id="lf-grade-err"></p>
+          </div>
+        </div>
+
+        <fieldset class="outcomes" aria-describedby="lf-outcome-err">
+          <legend>Outcome</legend>
+          <div class="chips" id="lf-outcomes"></div>
+          <p class="field-error" id="lf-outcome-err"></p>
+        </fieldset>
+        <p class="banner banner-warn" id="lf-dnc-note" hidden>Do not call is permanent and shared with the whole team. Only pick it if they asked not to be called.</p>
+
+        <div class="field">
+          <label for="lf-notes">Notes <span class="opt">(never passwords, keys or card numbers: they're removed automatically)</span></label>
+          <textarea id="lf-notes" name="notes" rows="3" maxlength="2000" aria-describedby="lf-notes-err"></textarea>
+          <p class="field-error" id="lf-notes-err"></p>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="lf-next">Next step <span class="opt">(optional)</span></label>
+            <input id="lf-next" name="next_step" type="text" maxlength="200" autocomplete="off" aria-describedby="lf-next_step-err">
+            <p class="field-error" id="lf-next_step-err"></p>
+          </div>
+          <div class="field">
+            <label for="lf-priority">Priority</label>
+            <select id="lf-priority" name="priority"><option value="1">High</option><option value="2" selected>Normal</option><option value="3">Low</option></select>
+          </div>
+          <div class="field">
+            <label for="lf-date">Follow-up date <span class="opt">(optional)</span></label>
+            <input id="lf-date" name="follow_up_on" type="date" aria-describedby="lf-follow_up_on-err">
+            <p class="field-error" id="lf-follow_up_on-err"></p>
+          </div>
+          <div class="field">
+            <label for="lf-time">Follow-up time <span class="opt">(optional)</span></label>
+            <input id="lf-time" name="follow_up_at" type="time" aria-describedby="lf-follow_up_at-err">
+            <p class="field-error" id="lf-follow_up_at-err"></p>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn btn-gold btn-lg" type="submit" id="lf-save">Save</button>
+          <button class="btn btn-ghost" type="reset" id="lf-clear">Clear</button>
+        </div>
+        <p class="form-status" id="lf-status" role="status"></p>
+      </form>
+
+      <div class="list-head">
+        <h3 id="h-leads">My leads</h3>
+        <div class="field field-inline">
+          <label for="lead-search">Search</label>
+          <input id="lead-search" type="search" maxlength="80" autocomplete="off">
+        </div>
+      </div>
+      <ul class="leads" id="leads" aria-labelledby="h-leads" aria-busy="true">
+        <li class="skel skel-row"></li><li class="skel skel-row"></li><li class="skel skel-row"></li>
+      </ul>
+    </section>
+
+    <!-- ============================== QUEUE (next best calls, follow-ups first) -->
+    <section class="view" data-view="followups" aria-labelledby="h-fu" hidden>
+      <h2 id="h-fu" tabindex="-1">Next best calls</h2>
+      <p class="lede" id="fu-summary">Your own leads, in the order most likely to be worth calling now.</p>
+      <p class="windows small" id="fu-windows" hidden></p>
+      <p class="muted small swipe-hint">Tap <strong>Call</strong> to dial. Swipe a card left to log <em>No answer</em> (you get a few seconds to undo).</p>
+      <ul class="leads queue" id="fu-list" aria-busy="true">
+        <li class="skel skel-row"></li><li class="skel skel-row"></li>
+      </ul>
+    </section>
+
+    <!-- ============================== TEAM FEED -->
+    <section class="view" data-view="wins" aria-labelledby="h-wins" hidden>
+      <h2 id="h-wins" tabindex="-1">Team</h2>
+      <p class="lede">Wins and shout-outs. First names only.</p>
+      <form class="card form shout-form" id="shout-form" novalidate>
+        <h3>Give a shout-out</h3>
+        <div class="grid-2">
+          <div class="field">
+            <label for="sh-to">To <span class="opt">(optional)</span></label>
+            <select id="sh-to" name="to_id" aria-describedby="sh-to_id-err"><option value="">The whole team</option></select>
+            <p class="field-error" id="sh-to_id-err"></p>
+          </div>
+          <div class="field">
+            <label for="sh-msg">Message</label>
+            <input id="sh-msg" name="message" type="text" maxlength="140" autocomplete="off" required aria-describedby="sh-message-err">
+            <p class="field-error" id="sh-message-err"></p>
+          </div>
+        </div>
+        <button class="btn btn-gold" type="submit">Post</button>
+        <p class="form-status" id="sh-status" role="status"></p>
+      </form>
+      <ul class="wins" id="wins-list" aria-busy="true" aria-label="Team feed">
+        <li class="skel skel-row"></li><li class="skel skel-row"></li>
+      </ul>
+    </section>
+
+    <!-- ============================== STATS -->
+    <section class="view" data-view="stats" aria-labelledby="h-stats" hidden>
+      <div class="list-head">
+        <h2 id="h-stats" tabindex="-1">Your stats</h2>
+        <fieldset class="seg" id="st-period">
+          <legend class="sr-only">Period</legend>
+          <input type="radio" name="period" value="7" id="st-p7"><label for="st-p7">7 days</label>
+          <input type="radio" name="period" value="30" id="st-p30" checked><label for="st-p30">30 days</label>
+          <input type="radio" name="period" value="90" id="st-p90"><label for="st-p90">90 days</label>
+        </fieldset>
+      </div>
+      <p class="lede">Only your own numbers. Nobody else sees this page.</p>
+      <div class="stats-grid">
+        <div class="card level-card" id="st-level"><span class="skel skel-row" aria-hidden="true"></span></div>
+        <div class="card funnel-card">
+          <h3>Your funnel</h3>
+          <ol class="funnel" id="st-funnel"><li class="skel skel-row"></li></ol>
+        </div>
+        <div class="card earn-card" id="st-earn" hidden></div>
+        <div class="card trend-card">
+          <h3 id="st-trend-h">Weekly trend</h3>
+          <div id="st-trend"></div>
+        </div>
+        <div class="card hours-card">
+          <h3>Best time of day</h3>
+          <p class="muted small" id="st-best"></p>
+          <div class="hours" id="st-hours"></div>
+        </div>
+        <div class="card bests-card">
+          <h3>Personal bests</h3>
+          <ul class="bests" id="st-bests"></ul>
+        </div>
+        <div class="card badges-card">
+          <h3>Badges</h3>
+          <p class="muted small">Earned for follow-through and honest calling, never for call volume.</p>
+          <ul class="badges" id="st-badges"></ul>
+        </div>
+      </div>
+      <div class="actions"><a class="btn btn-ghost" href="./#recap">Weekly recap</a></div>
+    </section>
+
+    <!-- ============================== WEEKLY RECAP -->
+    <section class="view" data-view="recap" aria-labelledby="h-recap" hidden>
+      <p class="eyebrow" id="rc-week">Weekly recap</p>
+      <h2 id="h-recap" tabindex="-1">Your week</h2>
+      <div class="card recap" id="rc-body"><span class="skel skel-row" aria-hidden="true"></span><span class="skel skel-row" aria-hidden="true"></span></div>
+      <div class="actions">
+        <button class="btn btn-ghost" type="button" id="rc-prev">Week before</button>
+        <button class="btn btn-ghost" type="button" id="rc-next" hidden>Next week</button>
+        <a class="btn btn-gold" href="./#followups">Start this week</a>
+      </div>
+    </section>
+
+    <!-- ============================== PRACTICE -->
+    <section class="view" data-view="practice" aria-labelledby="h-practice" hidden>
+      <h2 id="h-practice" tabindex="-1">Practice</h2>
+      <p class="lede">Role-play a call with a simulated, skeptical business owner. Then get scored on your opening, permission, honesty, objection handling and next step.</p>
+      <p class="banner banner-warn" id="pr-off" hidden></p>
+      <div class="card practice-card" id="pr-card">
+        <p class="muted small privacy-note">Your conversation is never saved. Only your scores and a two-sentence summary are kept. Use made-up details: passwords, emails and phone numbers are removed automatically.</p>
+        <fieldset class="chips" id="pr-scenarios">
+          <legend>Who are you calling?</legend>
+        </fieldset>
+        <ol class="convo" id="pr-log" aria-live="polite" aria-label="Practice conversation"></ol>
+        <form class="practice-form" id="pr-form" novalidate>
+          <div class="field">
+            <label for="pr-msg">What you say</label>
+            <textarea id="pr-msg" name="message" rows="2" maxlength="400" aria-describedby="pr-message-err pr-usage"></textarea>
+            <p class="field-error" id="pr-message-err"></p>
+          </div>
+          <div class="actions">
+            <button class="btn btn-gold" type="submit" id="pr-send">Say it</button>
+            <button class="btn btn-ghost" type="button" id="pr-score" disabled>End and score</button>
+            <button class="btn btn-ghost" type="button" id="pr-new">New call</button>
+          </div>
+          <p class="muted small" id="pr-usage"></p>
+          <p class="form-status" id="pr-status" role="status"></p>
+        </form>
+      </div>
+      <article class="card result practice-result" id="pr-result" hidden tabindex="-1" aria-labelledby="pr-result-h"></article>
+      <div class="card">
+        <h3>Your recent practice scores</h3>
+        <ul class="audit" id="pr-recent"></ul>
+      </div>
+    </section>
+
+    <!-- ============================== PROFILE -->
+    <section class="view" data-view="profile" aria-labelledby="h-profile" hidden>
+      <h2 id="h-profile" tabindex="-1">Your profile</h2>
+      <div class="card profile-head">
+        <span class="avatar avatar-xl" id="pf-avatar" aria-hidden="true"></span>
+        <div>
+          <p class="profile-name" id="pf-name"></p>
+          <p class="muted small">Signed in as <strong id="pf-email"></strong></p>
+          <p class="level-line" id="pf-level"></p>
+        </div>
+      </div>
+      <form class="card form" id="profile-form" novalidate>
+        <h3>About you</h3>
+        <div class="grid-2">
+          <div class="field">
+            <label for="pf-display">Display name <span class="opt">(the first name teammates see)</span></label>
+            <input id="pf-display" name="display_name" type="text" maxlength="30" autocomplete="given-name" aria-describedby="pf-display_name-err">
+            <p class="field-error" id="pf-display_name-err"></p>
+          </div>
+          <div class="field">
+            <label for="pf-goal">Your daily goal <span class="opt">(conversations)</span></label>
+            <input id="pf-goal" name="daily_goal" type="number" inputmode="numeric" step="1" aria-describedby="pf-goal-help pf-daily_goal-err">
+            <p class="muted small" id="pf-goal-help"></p>
+            <p class="field-error" id="pf-daily_goal-err"></p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="pf-bio">Short bio <span class="opt">(one line, optional)</span></label>
+          <input id="pf-bio" name="bio" type="text" maxlength="140" autocomplete="off" aria-describedby="pf-bio-err">
+          <p class="field-error" id="pf-bio-err"></p>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="pf-start">Working hours start</label>
+            <input id="pf-start" name="work_start" type="time" aria-describedby="pf-work_start-err">
+            <p class="field-error" id="pf-work_start-err"></p>
+          </div>
+          <div class="field">
+            <label for="pf-end">Working hours end</label>
+            <input id="pf-end" name="work_end" type="time" aria-describedby="pf-work_end-err">
+            <p class="field-error" id="pf-work_end-err"></p>
+          </div>
+        </div>
+        <button class="btn btn-gold" type="submit">Save profile</button>
+        <p class="form-status" id="pf-status" role="status"></p>
+      </form>
+      <div class="card">
+        <h3>Sign-in and safety</h3>
+        <dl class="facts">
+          <div><dt>Signed in as</dt><dd id="pf-email2"></dd></div>
+          <div><dt>This session started</dt><dd id="pf-signin"></dd></div>
+          <div><dt>Previous sign-in</dt><dd id="pf-prev"></dd></div>
+        </dl>
+        <p class="muted small">Sign-in is handled by Cloudflare Access: there's no separate password for this dashboard. The screen locks after 15 minutes without activity.</p>
+        <div class="actions">
+          <button class="btn btn-ghost" type="button" data-action="lock">Lock screen</button>
+          <button class="btn btn-danger" type="button" data-action="signout">Sign out</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== ADMIN -->
+    <section class="view" data-view="admin" aria-labelledby="h-admin" hidden>
+      <h2 id="h-admin" tabindex="-1">Admin</h2>
+      <ul class="tiles" id="ad-team" aria-label="Team numbers"></ul>
+
+      <div class="card">
+        <h3>Callers</h3>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="ad-table-cap">
+          <table class="table">
+            <caption id="ad-table-cap" class="sr-only">Per-caller numbers</caption>
+            <thead><tr><th scope="col">Caller</th><th scope="col">Today calls / conv.</th><th scope="col">Week conv.</th><th scope="col">Week checks</th><th scope="col">Week audits</th><th scope="col">30-day audits</th><th scope="col"><span class="sr-only">Details</span></th></tr></thead>
+            <tbody id="ad-callers"></tbody>
+          </table>
+        </div>
+        <form class="form form-row" id="ad-add" novalidate>
+          <div class="field">
+            <label for="ad-email">Email</label>
+            <input id="ad-email" name="email" type="email" maxlength="254" autocomplete="off" required aria-describedby="ad-email-err">
+            <p class="field-error" id="ad-email-err"></p>
+          </div>
+          <div class="field">
+            <label for="ad-first">First name</label>
+            <input id="ad-first" name="first_name" type="text" maxlength="40" autocomplete="off" required aria-describedby="ad-first_name-err">
+            <p class="field-error" id="ad-first_name-err"></p>
+          </div>
+          <button class="btn btn-gold" type="submit">Add caller</button>
+        </form>
+        <p class="muted small">Also add (or remove) the same email in the Cloudflare Access policy. Disabling someone on their detail page locks them out straight away.</p>
+        <p class="form-status" id="ad-callers-status" role="status"></p>
+      </div>
+
+      <div class="grid-2">
+        <form class="card form" id="ad-export" novalidate>
+          <h3>Export leads</h3>
+          <p class="muted small">CSV, safe to open in Excel or Sheets. Every export is recorded in the audit log.</p>
+          <div class="consent">
+            <input id="ad-archived" name="include_archived" type="checkbox">
+            <label for="ad-archived">Include archived leads</label>
+          </div>
+          <button class="btn btn-gold" type="submit">Download CSV</button>
+          <p class="form-status" id="ad-export-status" role="status"></p>
+        </form>
+        <form class="card form" id="ad-settings" novalidate>
+          <h3>Settings</h3>
+          <div class="field">
+            <label for="ad-retention">Archive leads untouched for (months)</label>
+            <input id="ad-retention" name="retention_months" type="number" min="1" max="60" step="1" required aria-describedby="ad-retention_months-err">
+            <p class="field-error" id="ad-retention_months-err"></p>
+          </div>
+          <div class="field">
+            <label for="ad-goal">Daily goal (conversations)</label>
+            <input id="ad-goal" name="daily_goal" type="number" min="1" max="200" step="1" required aria-describedby="ad-daily_goal-err">
+            <p class="field-error" id="ad-daily_goal-err"></p>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="ad-goal-min">Lowest personal goal</label>
+              <input id="ad-goal-min" name="goal_min" type="number" min="1" max="200" step="1" required aria-describedby="ad-goal_min-err">
+              <p class="field-error" id="ad-goal_min-err"></p>
+            </div>
+            <div class="field">
+              <label for="ad-goal-max">Highest personal goal</label>
+              <input id="ad-goal-max" name="goal_max" type="number" min="1" max="200" step="1" required aria-describedby="ad-goal_max-err">
+              <p class="field-error" id="ad-goal_max-err"></p>
+            </div>
+          </div>
+          <div class="field">
+            <label for="ad-commission">Commission per audit booked, in dollars <span class="opt">(0 turns earnings off)</span></label>
+            <input id="ad-commission" name="commission" type="number" min="0" max="1000" step="0.01" inputmode="decimal" aria-describedby="ad-commission-help ad-commission_cents-err">
+            <p class="muted small" id="ad-commission-help">Callers see their own estimated earnings, clearly marked as estimates.</p>
+            <p class="field-error" id="ad-commission_cents-err"></p>
+          </div>
+          <button class="btn btn-gold" type="submit">Save settings</button>
+          <p class="form-status" id="ad-settings-status" role="status"></p>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="list-head">
+          <h3 id="h-all-leads">All leads</h3>
+          <div class="field field-inline">
+            <label for="ad-search">Search</label>
+            <input id="ad-search" type="search" maxlength="80" autocomplete="off">
+          </div>
+        </div>
+        <ul class="leads" id="ad-leads" aria-labelledby="h-all-leads"></ul>
+      </div>
+
+      <div class="card">
+        <h3>Audit log</h3>
+        <ul class="audit" id="ad-audit"></ul>
+      </div>
+    </section>
+    <!-- ============================== ADMIN: CALLER DETAIL -->
+    <section class="view" data-view="caller" aria-labelledby="h-caller" hidden>
+      <p><a class="back" href="./#admin">Back to admin</a></p>
+      <div class="card profile-head">
+        <span class="avatar avatar-xl" id="cd-avatar" aria-hidden="true"></span>
+        <div>
+          <h2 id="h-caller" tabindex="-1">Caller</h2>
+          <p class="muted small" id="cd-email"></p>
+          <p class="level-line" id="cd-level"></p>
+        </div>
+        <div class="switch-row">
+          <button class="switch" type="button" role="switch" id="cd-active" aria-checked="true" aria-describedby="cd-active-help"><span class="switch-knob" aria-hidden="true"></span><span class="switch-t">Account enabled</span></button>
+          <p class="muted small" id="cd-active-help"></p>
+        </div>
+      </div>
+      <ul class="tiles" id="cd-tiles" aria-label="Last 30 days"></ul>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Recent activity</h3>
+          <ul class="audit" id="cd-calls"></ul>
+        </div>
+        <div class="card">
+          <h3>Profile and sign-ins</h3>
+          <dl class="facts" id="cd-facts"></dl>
+          <h3>Practice</h3>
+          <ul class="audit" id="cd-practice"></ul>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Badges</h3>
+        <ul class="badges" id="cd-badges"></ul>
+      </div>
+      <div class="card">
+        <h3>Complaints</h3>
+        <p class="muted small">Record a complaint from a prospect about this caller. Only admins see these. They take away the "clean record" badges.</p>
+        <ul class="audit" id="cd-complaints"></ul>
+        <form class="form" id="cd-complaint-form" novalidate>
+          <div class="field">
+            <label for="cd-note">What happened</label>
+            <input id="cd-note" name="note" type="text" maxlength="300" autocomplete="off" required aria-describedby="cd-note-err">
+            <p class="field-error" id="cd-note-err"></p>
+          </div>
+          <button class="btn btn-ghost" type="submit">Record complaint</button>
+          <p class="form-status" id="cd-status" role="status"></p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <dialog class="sheet" id="email-dialog" aria-labelledby="email-h">
+    <div class="sheet-in">
+      <h2 id="email-h">Follow-up email</h2>
+      <p class="muted small">A draft for you to check and send yourself. Nothing is ever sent automatically.</p>
+      <div id="email-drafts"></div>
+      <div class="actions"><button class="btn btn-ghost" type="button" id="email-close">Close</button></div>
+    </div>
+  </dialog>
+
+  <dialog class="sheet menu-sheet" id="more-sheet" aria-labelledby="more-h">
+    <div class="sheet-in">
+      <h2 id="more-h">More</h2>
+      <ul class="menu" id="more-list"></ul>
+      <div class="actions"><button class="btn btn-ghost" type="button" data-close>Close</button></div>
+    </div>
+  </dialog>
+
+  <dialog class="sheet menu-sheet" id="account-sheet" aria-labelledby="acct-h">
+    <div class="sheet-in">
+      <div class="acct-head">
+        <span class="avatar avatar-lg" id="acct-avatar" aria-hidden="true"></span>
+        <div>
+          <h2 id="acct-h"></h2>
+          <p class="muted small">Signed in as <strong id="acct-email"></strong></p>
+          <p class="muted small" id="acct-session"></p>
+        </div>
+      </div>
+      <ul class="menu">
+        <li><a href="./#profile" data-close>Your profile</a></li>
+        <li><a href="./#stats" data-close>Your stats</a></li>
+        <li><button type="button" data-action="lock">Lock screen</button></li>
+        <li><button type="button" data-action="signout" class="danger">Sign out</button></li>
+      </ul>
+      <div class="actions"><button class="btn btn-ghost" type="button" data-close>Close</button></div>
+    </div>
+  </dialog>
+
+  <dialog class="sheet palette" id="palette" aria-label="Search and commands">
+    <div class="pal-in">
+      <div class="pal-field">
+        <label class="sr-only" for="pal-input">Search leads, screens and actions</label>
+        <input id="pal-input" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Search leads, screens, actions…">
+        <kbd aria-hidden="true">Esc</kbd>
+      </div>
+      <ul class="pal-list" id="pal-list" role="listbox" aria-label="Results"></ul>
+      <p class="pal-foot small" id="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>?</kbd> shortcuts</span></p>
+    </div>
+  </dialog>
+
+  <dialog class="lock" id="lock" aria-labelledby="lock-h" aria-describedby="lock-p">
+    <div class="lock-in">
+      <span class="avatar avatar-xl" id="lock-avatar" aria-hidden="true"></span>
+      <h2 id="lock-h">Screen locked</h2>
+      <p id="lock-p" class="muted">Locked after 15 minutes without activity. Your work is safe.</p>
+      <button class="btn btn-gold btn-lg" type="button" id="lock-unlock">Unlock</button>
+      <p class="form-status" id="lock-status" role="status"></p>
+      <button class="btn btn-ghost btn-sm" type="button" data-action="signout">Sign out instead</button>
+    </div>
+  </dialog>
+
+  <div class="signing-out" id="signing-out" hidden role="status"><p>Signing you out…</p></div>
+
+  <div class="undo" id="undo" hidden role="status">
+    <span id="undo-msg"></span>
+    <button type="button" class="btn btn-sm btn-ghost" id="undo-btn">Undo</button>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

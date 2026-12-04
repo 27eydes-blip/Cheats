@@ -172,6 +172,92 @@ Setup:
    `npx wrangler secret put RESEND_API_KEY`, then `npx wrangler secret put OWNER_EMAIL`, then `npx wrangler deploy`
    Set `MAIL_FROM` in its `wrangler.toml` to an address on a domain verified in Resend.
 
+## Caller dashboard (`/caller`, private)
+
+A one-screen tool for the phone team: a personal welcome screen, today's numbers and leaderboard, a
+live-call script with objection cards and a one-tap outcome bar, the free check (only after the owner
+says yes), lead log, a shared do-not-call list, a smart "next best call" queue, personal stats with
+levels and badges, a Monday recap, an AI practice partner, a team feed, email drafts (copy only,
+never sent), and an admin area with per-caller detail.
+
+Personal accounts sit on top of the verified Cloudflare Access identity (no passwords of our own):
+profile (display name, goal within admin limits, working hours, bio), sign-in history, a 15-minute
+auto-lock and sign-out through Access's logout path. Nothing dials, records, transcribes or sends
+on its own.
+
+- **Guides:** [`docs/caller/ACCESS-SETUP.md`](docs/caller/ACCESS-SETUP.md) (Cloudflare Access, step by
+  step) and [`docs/caller/QUICK-START.md`](docs/caller/QUICK-START.md) (one page for callers).
+  Screenshots are in `docs/caller/screenshots/`.
+- **Code:** `public/caller/` (page), `functions/caller/_middleware.js` (guards the page),
+  `functions/api/caller/[[path]].js` → `lib/caller/` (API), `migrations-caller/` (its own D1 database,
+  separate from the chat logs).
+- **Security:**
+  - Cloudflare Access in front, and every request re-checks the Access token (RS256 signature,
+    audience, issuer, expiry). It fails closed: with no settings or no database, everyone gets 503.
+  - Callers see only their own leads plus the shared do-not-call list. Admins see everything.
+  - Every write needs the same origin, a JSON body and an HMAC CSRF token.
+  - Rate limits on every endpoint. Parameterized queries only.
+  - Notes are redacted with `lib/chat/redact.js`.
+  - Strict CSP with no outside assets; noindex; disallowed in robots.txt; not in the sitemap.
+  - CSV export is safe from formula injection. Exports, removals, deletions and settings changes go to
+    an audit log.
+  - Leads untouched for 12 months (configurable) are archived.
+  - Each caller's stats, queue, profile and practice scores are scoped to their own id; the admin
+    caller detail page is under `/admin/*` (admin role required).
+  - Practice mode (`lib/caller/practice.js`) fails closed without `ANTHROPIC_API_KEY`,
+    `PRACTICE_DAILY_CAP` and `PRACTICE_MONTHLY_CAP`, counts every model call against both caps before
+    making it, redacts all text, and stores only scores and a short summary, never transcripts. The
+    transcript travels with each turn under an HMAC seal so it can't be altered.
+
+### Run it locally (local database only)
+
+```bash
+cp .dev.vars.example .dev.vars   # then set CALLER_ADMIN_EMAILS / CALLER_DEV_EMAIL to your email
+npm run dev:caller               # applies migrations to the LOCAL D1, serves http://localhost:8788/caller/
+BASE_URL=http://localhost:8788 node --test tests/e2e/caller.e2e.mjs   # browser + axe tests
+```
+
+`CALLER_DEV_EMAIL` stands in for the Access sign-in, and **only** on `localhost`/`127.0.0.1`. The plain
+`npm run dev` has no caller database, so the dashboard answers 503 there, and its e2e tests skip.
+
+### Needs you (dashboard-only steps, nothing has been done in production)
+
+1. **Database:** `npx wrangler d1 create gleyde-caller`, then add it to `wrangler.toml`:
+   ```toml
+   [[d1_databases]]
+   binding = "CALLER_DB"
+   database_name = "gleyde-caller"
+   database_id = "<printed id>"
+   migrations_dir = "migrations-caller"
+   ```
+2. **Apply the schema to production** when you're ready (irreversible-ish: it creates tables):
+   `npx wrangler d1 migrations apply gleyde-caller --remote`. This now includes
+   `migrations-caller/0002_accounts.sql` (new columns on `callers` and `calls`, plus tables
+   `practice_scores`, `ai_usage`, `shoutouts`, `complaints`). It was applied to the **local** database only.
+3. **Cloudflare Access app** covering `gleyde.com/caller` **and** `gleyde.com/api/caller`, with an email
+   allowlist, one-time PIN or Google login, and an 8-hour session. See `docs/caller/ACCESS-SETUP.md`.
+4. **Variables** (Pages → Settings → Variables and Secrets, Production):
+   - `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`
+   - `CALLER_ADMIN_EMAILS` (e.g. `sammy@gleyde.com`)
+   - optional `CALLER_TIMEZONE`
+   - and as a **Secret**, `CALLER_CSRF_SECRET` = output of `openssl rand -base64 48`.
+   - Never set `CALLER_DEV_EMAIL` in production.
+   - For practice mode: `PRACTICE_DAILY_CAP` (suggested `40`) and `PRACTICE_MONTHLY_CAP` (suggested
+     `1500`, about $150 worst case a month). It reuses the existing `ANTHROPIC_API_KEY` secret and
+     stays off until all three are set.
+5. **Add callers** in both places: the Access policy and the dashboard's Admin → Callers.
+   Optionally set the **per-audit commission** (Admin → Settings) if callers should see estimated
+   earnings, and the **goal limits** callers can choose between.
+6. **WAF rule (optional):** add `/api/caller` to the existing rate-limiting rule's paths. The app already
+   limits itself, so this is extra.
+7. **Privacy page (consider):** `privacy.html` doesn't mention the call records kept about businesses
+   you phone (business name, contact name, number, notes, check results, 12-month retention). Worth a
+   short paragraph before launch.
+8. **Deploy workflow:** the parked workflow in `.github/workflows-disabled/` runs `npm run test:e2e`
+   without a caller database. That's fine, because the caller e2e suite skips itself there. To run the
+   caller browser tests in CI too, it would need `--d1 CALLER_DB=…` on its dev-server step. This was left
+   alone because the workflow was not to be changed.
+
 ## Cloudflare setup notes
 
 1. **Create the Pages project**

@@ -24,3 +24,22 @@ ALLOWED_ORIGINS=
 ANTHROPIC_API_KEY=
 # Optional: most chat messages the whole site will answer per day (default 500)
 CHAT_DAILY_CAP=500
+
+# ---------------------------------------------------------------- Caller dashboard (/caller)
+# Cloudflare Access: your team domain and the Access application's audience (AUD) tag.
+# Neither is a secret. See docs/caller/ACCESS-SETUP.md. Leave empty locally.
+CF_ACCESS_TEAM_DOMAIN=
+CF_ACCESS_AUD=
+# Comma-separated admin emails (they see everything and manage callers).
+CALLER_ADMIN_EMAILS=admin@example.com
+# Signs the dashboard's anti-forgery tokens. Production: a long random SECRET (32+ characters).
+CALLER_CSRF_SECRET=change-me-to-a-long-random-string
+# LOCAL DEVELOPMENT ONLY: acts as this signed-in email on localhost (never set in production;
+# it is ignored for any host other than localhost / 127.0.0.1 anyway).
+CALLER_DEV_EMAIL=admin@example.com
+# Optional: the team's time zone for "today" (default America/New_York).
+CALLER_TIMEZONE=America/New_York
+# Practice mode (AI role-play trainer). Off unless ANTHROPIC_API_KEY and BOTH caps are set.
+# Model calls per caller per day (1-500), and for the whole team per month (1-100000).
+PRACTICE_DAILY_CAP=
+PRACTICE_MONTHLY_CAP=
