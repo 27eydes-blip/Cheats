@@ -74,7 +74,8 @@ class WatchStats:
 class FileWatcher:
     def __init__(self, cfg: Config, db: Database, paths: Iterable[str | Path], scanner: Scanner | None = None,
                  quarantine: bool | None = None, fanotify: str | None = None,
-                 clock: Callable[[], float] = time.monotonic, log: Callable[[str], None] = lambda m: None) -> None:
+                 clock: Callable[[], float] = time.monotonic, log: Callable[[str], None] = lambda m: None,
+                 warn: Callable[[str], None] | None = None) -> None:
         self.cfg = cfg
         self.db = db
         self.rc = cfg.realtime
@@ -92,6 +93,9 @@ class FileWatcher:
         self.fanotify_mode = (fanotify or self.rc.fanotify).lower()
         self.clock = clock
         self.log = log
+        # Warnings that must be seen even without --verbose (one line each, once).
+        self.warn = warn if warn is not None else (lambda m: print(m, file=sys.stderr, flush=True))
+        self._blocked_warned = False
         self.stats = WatchStats()
         self.ignore_roots = sorted({_norm(p) for p in (
             cfg.data_dir, cfg.quarantine_dir, cfg.rules_dir, cfg.rulesets_dir, BUNDLED_RULES_DIR,
@@ -244,7 +248,14 @@ class FileWatcher:
         batch = ScanSummary(self.summary.scan_id, self.summary.target, results=results)
         record_results(self.cfg, self.db, self.scanner, batch, self.do_quarantine,
                        may_quarantine=self._restored_reason,
-                       store=lambda r: self.rc.record_clean or r.score > 0 or bool(r.error) or bool(r.note))
+                       store=lambda r: self.rc.record_clean or r.score > 0 or bool(r.error) or bool(r.note),
+                       by="file-watcher")
+        if batch.quarantine_blocked and not self._blocked_warned:
+            self._blocked_warned = True
+            n = len(batch.quarantine_errors)
+            self.warn(f"WARNING: quarantine refused for {n} file(s), flagged only: {batch.quarantine_blocked.splitlines()[0]}")
+        elif batch.quarantined:
+            self._blocked_warned = False  # fixed (key set): warn again if it breaks later
         for r, _ in batch.quarantined:
             try:
                 self._suppress[r.path] = stat_key(os.lstat(r.path))
@@ -353,7 +364,22 @@ class FileWatcher:
             if self.fanotify_mode == "on":
                 raise
 
+    def check_quarantine_key(self) -> str | None:
+        """At start-up: say once, loudly, if flagged files cannot be quarantined."""
+        if not self.do_quarantine:
+            return None
+        from sentinel import keystore
+
+        why = keystore.quarantine_blocker(self.cfg, self.db)
+        if why:
+            keystore.record_blocked(self.db, why, "file-watcher")
+            self.warn(f"WARNING: file watcher cannot quarantine (files will only be flagged): {why}")
+        else:
+            keystore.clear_blocked(self.db)
+        return why
+
     def start(self) -> None:
+        self.check_quarantine_key()
         self._start_fanotify()
         self._start_observer()
         self._beat()

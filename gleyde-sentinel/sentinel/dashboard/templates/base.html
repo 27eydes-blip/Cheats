@@ -34,6 +34,11 @@
   New and changed files are not being scanned in real time. Start it with <span class="mono">sentinel watch-files</span> or
   <span class="mono">sentinel service install --file-watcher</span>.</div>
 {% endif %}
+{% if key_blocked %}
+<div class="watcher-down" role="alert"><strong>QUARANTINE BLOCKED</strong> {{ key_blocked.message }}
+  (reported by {{ key_blocked.by }}, last {{ key_blocked.last }}{% if key_blocked.refused %}, {{ key_blocked.refused }} file(s) flagged but not quarantined{% endif %}).
+  Set <span class="mono">GLEYDE_QUARANTINE_KEY</span> for the scanner and service (<span class="mono">sentinel key generate</span>).</div>
+{% endif %}
 <main>{% block content %}{% endblock %}</main>
 <footer>Gleyde Sentinel v{{ version }} · local only · read-only view</footer>
 </body>

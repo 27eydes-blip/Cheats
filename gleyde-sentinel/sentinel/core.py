@@ -26,6 +26,8 @@ class ScanSummary:
     notices: list[str] = field(default_factory=list)
     cache_hits: int = 0
     cache_misses: int = 0
+    # Set when quarantine was refused because no usable vault key is configured.
+    quarantine_blocked: str | None = None
 
     @property
     def flagged(self) -> list[FileResult]:
@@ -72,11 +74,13 @@ def build_yara(cfg: Config) -> YaraEngine | None:
         return None
     dirs = ([BUNDLED_RULES_DIR] if cfg.scanner.yara_bundled_rules else []) + [cfg.rules_dir]
     active = cfg.rulesets_dir / "active"
+    from sentinel.ruleset.starter_gate import load_disabled
     from sentinel.ruleset.tiers import TierPolicy
 
     return YaraEngine(dirs, timeout=cfg.scanner.yara_timeout,
                       community_dir=active if cfg.rules.use_active_ruleset else None,
-                      policy=TierPolicy.from_config(cfg.rules), max_matches=cfg.scanner.yara_max_matches)
+                      policy=TierPolicy.from_config(cfg.rules), max_matches=cfg.scanner.yara_max_matches,
+                      starter_disabled={d["rule"] for d in load_disabled(cfg).values()})
 
 
 def build_scanner(cfg: Config, use_cache: bool | None = None, workers: int | None = None) -> Scanner:
@@ -140,7 +144,7 @@ def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | N
 
 def record_results(cfg: Config, db: Database, scanner: Scanner, summary: ScanSummary, do_quarantine: bool,
                    may_quarantine: Callable[[FileResult], str | None] | None = None,
-                   store: Callable[[FileResult], bool] | None = None) -> None:
+                   store: Callable[[FileResult], bool] | None = None, by: str = "scan") -> None:
     """Shared by `scan` and the real-time watcher: placeholder marking, storing results,
     quarantine. ``may_quarantine(result)`` returns a reason to hold a result back from
     quarantine (it is still flagged); ``store(result)`` decides which results are stored."""
@@ -168,11 +172,14 @@ def record_results(cfg: Config, db: Database, scanner: Scanner, summary: ScanSum
     if candidates:
         try:
             vault = QuarantineVault(cfg, db)
+            keystore.clear_blocked(db)
             if vault.key_warning:
                 summary.notices.append(f"WARNING: {vault.key_warning}")
         except QuarantineError as exc:
             summary.notices.append(f"quarantine unavailable: {exc}")
             summary.quarantine_errors += [(r, str(exc)) for r in candidates]
+            summary.quarantine_blocked = str(exc)
+            keystore.record_blocked(db, str(exc), by, refused=len(candidates))
     for r in candidates if vault is not None else []:
         try:
             item = vault.quarantine(r.path, r.score, r.reasons, scan_id=summary.scan_id)

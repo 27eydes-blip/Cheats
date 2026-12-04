@@ -36,7 +36,10 @@ rule Packed_UPX_Executable
         $s1 = "UPX1"
         $s2 = "UPX!"
     condition:
-        (uint16(0) == 0x5A4D or uint32(0) == 0x464C457F) and 2 of them
+        // Packers write these into the headers (PE section names, the ELF l_info block).
+        // Anywhere else they are data, e.g. libmagic's signature table (FP gate, Phase 2B).
+        (uint16(0) == 0x5A4D or uint32(0) == 0x464C457F) and
+        (($s0 in (0..1024) and $s1 in (0..1024)) or $s2 in (0..1024))
 }
 
 rule Suspicious_Script_Dropper
@@ -75,6 +78,10 @@ rule PowerShell_Download_Cradle
         $ex1 = "Invoke-Expression" nocase
         $ex2 = /\bIEX\b/ nocase
     condition:
+        // Cradles are short scripts or command lines. Large binaries (e.g. git-lfs, 11 MB of Go)
+        // carry these words far apart as unrelated data (FP gate, Phase 2B).
+        filesize < 2MB and uint32(0) != 0x464C457F and
+        uint32(0) != 0xFEEDFACF and uint32(0) != 0xCFFAEDFE and uint32(0) != 0xBEBAFECA and
         $ps and (1 of ($enc*) or (1 of ($dl*) and 1 of ($ex*)))
 }
 

@@ -57,7 +57,30 @@ def _print_health(cfg: Config, db: Database, only_if_down: bool = False, stream=
         print("  start it: sentinel watch-files   or: sentinel service install --file-watcher", file=stream)
     elif not only_if_down and f.state != NOT_DEPLOYED:
         print(f"{_green('FILE WATCHER UP', stream)} {f.message}", file=stream)
+    _print_key_state(cfg, db, live=not only_if_down, stream=stream)
     return down
+
+
+def _print_key_state(cfg: Config, db: Database, live: bool = True, stream=None) -> bool:
+    """QUARANTINE BLOCKED: recorded by a scan or watcher (maybe another process with
+    another environment), and, with ``live``, the check for this shell. True if blocked."""
+    from sentinel import keystore
+
+    stream = stream or sys.stdout
+    state = keystore.blocked_state(db)
+    if state:
+        refused = f", {state['refused']} file(s) flagged but not quarantined" if state.get("refused") else ""
+        print(f"{_red('QUARANTINE BLOCKED', stream)} {state['message']} (reported by {state['by']}, "
+              f"last {state['last']}{refused})", file=stream)
+        print(f"  fix: set {keystore.ENV_QUARANTINE_KEY} for the scanner/service (sentinel key generate), "
+              "then restart the watcher", file=stream)
+        return True
+    if live and cfg.quarantine.auto_quarantine:
+        why = keystore.quarantine_blocker(cfg, db)
+        if why:
+            print(f"{_red('QUARANTINE KEY MISSING', stream)} (in this shell) {why}", file=stream)
+            return True
+    return False
 
 
 def _open(cfg: Config) -> Database:
@@ -172,6 +195,8 @@ def cmd_rules_fpcheck(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.ruleset import corpus
     from sentinel.ruleset.gate import GateError, fpcheck
 
+    if args.starter:
+        return _starter_fpcheck(cfg, args)
     roots = None
     if args.path:
         roots = corpus.dedupe([corpus.CorpusRoot(Path(p).expanduser(), corpus.SYSTEM) for p in args.path]
@@ -197,6 +222,37 @@ def cmd_rules_fpcheck(cfg: Config, args: argparse.Namespace) -> int:
         print(f"FAILED: {rep.reason}", file=sys.stderr)
         return EXIT_ERROR
     print("PASSED: promote with 'sentinel rules promote'.")
+    return EXIT_OK
+
+
+def _corpus_roots(cfg: Config, paths: list[str] | None):
+    from sentinel.ruleset import corpus
+
+    if not paths:
+        return None
+    return corpus.dedupe([corpus.CorpusRoot(Path(p).expanduser(), corpus.SYSTEM) for p in paths]
+                         + ([corpus.CorpusRoot(corpus.PROJECT_ROOT, corpus.PROJECT)]
+                            if cfg.rules.corpus_include_project else []))
+
+
+def _starter_fpcheck(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.ruleset.gate import GateError
+    from sentinel.ruleset.starter_gate import disabled_path, starter_fpcheck
+
+    try:
+        rep = starter_fpcheck(cfg, roots=_corpus_roots(cfg, args.path),
+                              log=lambda m: print(m, file=sys.stderr) if args.verbose else None)
+    except GateError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"Starter/local rules: {rep.rules_tested} rules from {len(rep.files)} file(s) tested on "
+          f"{rep.corpus_files} clean files in {rep.seconds}s; {len(rep.disabled)} hit clean files.")
+    for rid, d in rep.disabled.items():
+        print(f"  DISABLED {rid}: {d['reason']}, e.g. {d['evidence'][0]}")
+    if not rep.passed:
+        print(f"FAILED: {rep.reason}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"Disabled list: {disabled_path(cfg)}")
     return EXIT_OK
 
 
@@ -527,6 +583,8 @@ def build_parser() -> argparse.ArgumentParser:
     rfp = rs.add_parser("fpcheck", help="run staged rules over known-clean files; disable noisy rules")
     rfp.add_argument("--path", action="append", help="clean corpus root (repeatable); default: [rules] corpus_paths")
     rfp.add_argument("--workers", type=int, help="worker processes (default: CPU count, max 8)")
+    rfp.add_argument("--starter", action="store_true",
+                     help="check the bundled starter rules and the local rules folder instead of the staged set")
     rfp.add_argument("--verbose", action="store_true")
     rfp.set_defaults(func=cmd_rules_fpcheck)
     rs.add_parser("promote", help="activate the staged ruleset (only after a passing fpcheck)"
@@ -572,6 +630,9 @@ def build_parser() -> argparse.ArgumentParser:
             sp.add_argument("--watch", action="append", metavar="DIR",
                             help="with --file-watcher: directory to watch (default: [realtime] paths)")
         sp.set_defaults(func=func)
+
+    sub.add_parser("status", help="watchers, quarantine key, alerts (exit 4 = a watcher is down)"
+                   ).set_defaults(func=cmd_canary_status)
 
     wf = sub.add_parser("watch-files", help="real-time scanning of directories (Ctrl-C to stop)")
     wf.add_argument("paths", nargs="*", help="directories to watch (default: [realtime] paths)")

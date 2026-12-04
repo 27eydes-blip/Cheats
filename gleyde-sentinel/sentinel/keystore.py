@@ -172,3 +172,60 @@ def migrate_legacy(cfg: Config) -> str:
         os.fsync(fh.fileno())
     legacy.unlink()
     return fingerprint(key)
+
+
+# ---- "quarantine blocked" state (CLI status, dashboard, alerts) ----------------
+BLOCKED_SETTING = "quarantine_blocked"
+
+
+def quarantine_blocker(cfg: Config, db: object | None = None) -> str | None:
+    """Why a quarantine would be refused in THIS process right now, or None.
+
+    Never creates a key. A missing key is fine when an OS keychain is available
+    (one is created there on first quarantine)."""
+    try:
+        info = find_key(cfg)
+    except KeyUnavailable as exc:
+        return str(exc)
+    if info is None:
+        if keyring_available():
+            return None
+        return (f"no quarantine key: no OS keychain here and {ENV_QUARANTINE_KEY} is not set; flagged files "
+                "will NOT be quarantined (create one: sentinel key generate)")
+    if db is not None:
+        stored = db.get_setting(FINGERPRINT_SETTING)  # type: ignore[attr-defined]
+        if stored and not hmac.compare_digest(stored, fingerprint(info.key)):
+            return f"wrong quarantine key: the vault was created with key {stored}"
+    return None
+
+
+def record_blocked(db: object, message: str, by: str, refused: int = 0) -> None:
+    """Remember that quarantine is refused (by the scanner or a watcher) so other
+    processes (status, dashboard, alerts) can show it."""
+    import json
+    from sentinel.db import utcnow
+
+    raw = db.get_setting(BLOCKED_SETTING)  # type: ignore[attr-defined]
+    try:
+        cur = json.loads(raw) if raw else {}
+    except ValueError:
+        cur = {}
+    now = utcnow()
+    db.set_setting(BLOCKED_SETTING, json.dumps({  # type: ignore[attr-defined]
+        "message": message.splitlines()[0][:500], "by": by, "since": cur.get("since", now), "last": now,
+        "refused": int(cur.get("refused", 0)) + refused}))
+
+
+def clear_blocked(db: object) -> None:
+    if db.get_setting(BLOCKED_SETTING) is not None:  # type: ignore[attr-defined]
+        db.execute("DELETE FROM settings WHERE key=?", (BLOCKED_SETTING,))  # type: ignore[attr-defined]
+
+
+def blocked_state(db: object) -> dict | None:
+    import json
+
+    raw = db.get_setting(BLOCKED_SETTING)  # type: ignore[attr-defined]
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None

@@ -140,6 +140,8 @@ class YaraEngine:
     # Stop evaluating a file after this many rule matches (a pathological file
     # matching thousands of rules cannot slow the scan or flood the report).
     max_matches: int = 64
+    # Starter/local rule names switched off by `sentinel rules fpcheck --starter`.
+    starter_disabled: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
         from sentinel.ruleset.tiers import TierPolicy
@@ -184,6 +186,8 @@ class YaraEngine:
         if self.community is not None:
             msg += (f", community ruleset {self.community.version} ({self.community.enabled_count} rules enabled,"
                     f" {len(self.community.disabled)} disabled by the false-positive gate)")
+        if self.starter_disabled:
+            msg += f", starter rule(s) disabled by the false-positive gate: {', '.join(sorted(self.starter_disabled))}"
         if self.errors:
             msg += f", {len(self.errors)} skipped with errors"
         return msg
@@ -194,7 +198,8 @@ class YaraEngine:
 
         return {"directories": [str(d) for d in self.directories], "timeout": self.timeout,
                 "community_dir": str(self.community_dir) if self.community_dir else None,
-                "policy": asdict(self.policy), "max_matches": self.max_matches}
+                "policy": asdict(self.policy), "max_matches": self.max_matches,
+                "starter_disabled": sorted(self.starter_disabled)}
 
     @classmethod
     def from_spec(cls, spec: dict[str, Any]) -> "YaraEngine":
@@ -202,7 +207,8 @@ class YaraEngine:
 
         return cls([Path(d) for d in spec["directories"]], timeout=spec["timeout"],
                    community_dir=Path(spec["community_dir"]) if spec["community_dir"] else None,
-                   policy=TierPolicy(**spec["policy"]), max_matches=spec["max_matches"])
+                   policy=TierPolicy(**spec["policy"]), max_matches=spec["max_matches"],
+                   starter_disabled=set(spec.get("starter_disabled", ())))
 
     def fingerprint(self) -> str:
         """Changes whenever any rule, the disabled list or the tier policy changes."""
@@ -223,6 +229,7 @@ class YaraEngine:
             h.update(json.dumps(sorted(self.community.disabled)).encode())
         h.update(json.dumps(asdict(self.policy), sort_keys=True).encode())
         h.update(str(self.max_matches).encode())
+        h.update(json.dumps(sorted(self.starter_disabled)).encode())
         return h.hexdigest()[:16]
 
     def _run(self, rules: Any, data: Any, externals: dict[str, str] | None = None) -> tuple[list[Any], bool]:
@@ -270,6 +277,8 @@ class YaraEngine:
 
         out: list[Finding] = []
         for m in matches:
+            if m.rule in self.starter_disabled:
+                continue
             meta = m.meta or {}
             try:
                 score = int(meta.get("score", DEFAULT_SCORE))

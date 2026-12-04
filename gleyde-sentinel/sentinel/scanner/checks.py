@@ -64,10 +64,12 @@ DECOY_EXTENSIONS = {
 # Windows Script Host / JScript dropper family.
 SCRIPT_DROPPER_EXTENSIONS = {".js", ".jse", ".vbs", ".vbe", ".wsf", ".hta"}
 # Byte patterns (lower-case) commonly found in script droppers. Matched as bytes only.
+# Written as split literals (joined by Python at compile time) so this source file
+# does not itself match the bundled Suspicious_Script_Dropper rule.
 DROPPER_MARKERS = (
-    b"wscript.shell", b"activexobject", b"shell.application", b"scripting.filesystemobject",
-    b"adodb.stream", b"msxml2.xmlhttp", b"winhttp.winhttprequest", b"powershell",
-    b"cmd.exe", b"fromcharcode",
+    b"wscript" b".shell", b"activex" b"object", b"shell" b".application", b"scripting" b".filesystemobject",
+    b"adodb" b".stream", b"msxml2" b".xmlhttp", b"winhttp" b".winhttprequest", b"power" b"shell",
+    b"cmd" b".exe", b"fromchar" b"code",
 )
 
 # Executable file-format magic numbers.

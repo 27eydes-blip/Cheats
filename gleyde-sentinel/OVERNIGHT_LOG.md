@@ -1,3 +1,50 @@
+# Phase 2B: scheduled scans, alerts, monthly reports
+
+Branch `phase-2b-alerts`, from `phase-2a-detection` at f0125f8. Not merged to main.
+
+## Decisions made without asking
+
+- **The spec was cut off** mid-sentence in item 2 ("Deduplication and throttling: ... Rate limit"). Everything after
+  that point is inferred and marked as such: item 2 is finished with per-channel rate limits, a digest and
+  delivery logging; item 3 "monthly reports" (from the title only) is a local report file, nothing sent unless a
+  route explicitly asks for it. Final steps copy Phase 2A's: suite 3x, SUMMARY at the top of this section, push.
+- Phase 2B is logged above Phase 2A in this file so the newest summary is the first thing you read.
+
+## Item 0: Phase 2A gaps
+
+**Quarantine refused for lack of a key.** New `keystore.quarantine_blocker()` (never creates a key) and a recorded
+state (`settings.quarantine_blocked`: message, who reported it, since, last, files refused).
+- `watch-files` checks at start-up and prints one line to stderr **without** `--verbose`, records the state, and
+  prints one more line on the first actual refusal (not one per file; re-arms after a successful quarantine).
+- `sentinel scan` records the same state; any successful vault open clears it.
+- New `sentinel status` (alias of `canary status`): QUARANTINE BLOCKED (recorded by a scan or a watcher, which may run
+  with a different environment than your shell) or QUARANTINE KEY MISSING (live check for this shell).
+- Dashboard: a red QUARANTINE BLOCKED banner on every page.
+- Decision: the warning goes to stderr. A service has stderr pointed at /dev/null, so for services the visible
+  channels are status, the dashboard and (item 2) an alert.
+
+**Starter rules through the FP gate.** Ran `sentinel/rules/starter.yar` over 20,417 clean files (default corpus
+roots, no per-root cap): 4 hits, all fixed in the rules or the source rather than disabled:
+| Rule | Clean file | Fix |
+|---|---|---|
+| PowerShell_Download_Cradle | /usr/bin/git-lfs (11 MB Go ELF, words MBs apart) | `filesize < 2MB`, not ELF/Mach-O |
+| PowerShell_Download_Cradle | tests/test_yara.py (spelled-out fixture) | fixture assembled from pieces |
+| Packed_UPX_Executable | /usr/lib/php/.../fileinfo.so (libmagic signature table) | UPX markers must be in the first 1 KB (headers) |
+| Suspicious_Script_Dropper | sentinel/scanner/checks.py (its own marker list) | marker literals split |
+After: 0 hits on 20,417 files; `rules fpcheck --starter` on the default capped corpus: 0 of 5 rules on 7,103 files.
+
+New `sentinel rules fpcheck --starter [--path DIR]`: runs bundled + local (`<data_dir>/rules`) rules over the clean
+corpus and writes `<data_dir>/rulesets/starter_disabled.json`; the scanner skips those rules' matches, the list
+is in the cache fingerprint and in worker specs. A corpus below `fp_min_corpus_files` leaves the old list alone.
+Decision: the gate is not run automatically at scan time (seconds to minutes of I/O); run it once per machine,
+especially on Windows where the Linux corpus says nothing.
+
+Tests: `tests/test_phase2b_gaps.py` (12). Suite: **446 passed, 1 skipped**.
+Weak: the tightened cradle rule now misses cradles inside binaries over 2 MB or ELF/Mach-O files; the UPX rule
+misses packers that rename sections (it always did for renamed ones).
+
+---
+
 # Phase 2A overnight log
 
 ## SUMMARY

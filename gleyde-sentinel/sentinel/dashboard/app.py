@@ -24,7 +24,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from sentinel import __version__
+from sentinel import __version__, keystore
 from sentinel.canary.health import file_watcher_health, watcher_health
 from sentinel.config import Config
 from sentinel.dashboard import auth, reports
@@ -100,6 +100,7 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
         sess = request.state.session
         return templates.TemplateResponse(request, name, {
             "version": __version__, "health": health, "files_health": file_watcher_health(cfg, db),
+            "key_blocked": keystore.blocked_state(db),
             "csrf": sess.csrf if sess else "", **ctx})
 
     # ---- login ---------------------------------------------------------
