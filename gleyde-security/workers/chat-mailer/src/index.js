@@ -1,8 +1,11 @@
-/* gleyde-chat-mailer \u2014 scheduled Worker (no HTTP routes).
+/* gleyde-chat-mailer: scheduled Worker (no HTTP routes).
    Every 15 minutes: find chats idle for 15+ minutes that have not been emailed,
    send one transcript email per chat to OWNER_EMAIL via Resend, mark them emailed.
    Daily: delete chats older than 30 days unless the visitor asked us to follow up.
-   Secrets: RESEND_API_KEY, OWNER_EMAIL. Var: MAIL_FROM. Binding: CHAT_DB (D1). */
+   Secrets: RESEND_API_KEY, OWNER_EMAIL. Var: MAIL_FROM. Binding: CHAT_DB (D1).
+   Failures are logged as one JSON line with the likely fix (shared with the contact form,
+   lib/email.js); keys and email addresses are masked and transcripts are never logged. */
+import { explainResend, logEmailFailure } from "../../../lib/email.js";
 
 export const IDLE_MS = 15 * 60 * 1000;
 export const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -74,13 +77,15 @@ async function sendResend(env, mail, fetchImpl = fetch) {
       html: mail.html,
     }),
   });
-  if (!res.ok) console.error("Resend error", res.status, await res.text().catch(() => ""));
+  if (!res.ok) logEmailFailure("chat-mailer", "resend_rejected", explainResend(res.status, await res.text().catch(() => "")));
   return res.ok;
 }
 
 export async function emailIdleSessions(env, { now = Date.now(), fetchImpl } = {}) {
   if (!env.RESEND_API_KEY || !env.OWNER_EMAIL || !env.MAIL_FROM) {
-    console.error("chat-mailer: RESEND_API_KEY, OWNER_EMAIL and MAIL_FROM must be set");
+    logEmailFailure("chat-mailer", "config", {
+      problems: ["RESEND_API_KEY", "OWNER_EMAIL", "MAIL_FROM"].filter((k) => !env[k]).map((k) => `${k} is not set`),
+    });
     return { sent: 0, failed: 0 };
   }
   const { results: sessions } = await env.CHAT_DB.prepare(
@@ -103,7 +108,7 @@ export async function emailIdleSessions(env, { now = Date.now(), fetchImpl } = {
         sent++;
       } else failed++;
     } catch (err) {
-      console.error("chat-mailer: session failed", err);
+      logEmailFailure("chat-mailer", "session_failed", { error: err?.name || "Error" });
       failed++;
     }
   }
