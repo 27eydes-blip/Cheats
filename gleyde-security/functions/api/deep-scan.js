@@ -6,6 +6,7 @@ import { rateLimitSubject } from "../../lib/ip.js";
 import { rateLimited } from "../../lib/ratelimit.js";
 import { enrich } from "../../lib/scan/advice.js";
 import { checkOwnership, runDeepScan, verificationCode, verificationInstructions } from "../../lib/scan/deep.js";
+import { publicSection } from "../../lib/scan/public.js";
 import { Ctx } from "../../lib/scan/net.js";
 import { normalizeDomain } from "../../lib/scanner.js";
 import { verifyTurnstile } from "../../lib/turnstile.js";
@@ -46,7 +47,7 @@ async function handle(request, env) {
   const section = await runDeepScan(host, { userAgent });
   if (!section) return json({ ok: false, error: "We couldn't reach that domain right now." }, 502);
   enrich(section.checks, { cms: null, cdn: null, web: null }, { emailDomain: host });
-  return json({ ok: true, domain: host, verifiedVia: via, section });
+  return json({ ok: true, domain: host, verifiedVia: via, section: publicSection(section) });
 }
 
 export async function onRequestPost({ request, env }) {

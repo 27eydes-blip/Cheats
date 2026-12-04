@@ -18,6 +18,7 @@ import { rateLimitSubject } from "../../lib/ip.js";
 import { rateLimited } from "../../lib/ratelimit.js";
 import { applyIndustry } from "../../lib/scan/advice.js";
 import { formatReportText } from "../../lib/scan/report-text.js";
+import { publicReport } from "../../lib/scan/public.js";
 import { INDUSTRIES, ScanError, normalizeDomain, runScan } from "../../lib/scanner.js";
 import { verifyTurnstile } from "../../lib/turnstile.js";
 
@@ -131,8 +132,10 @@ async function handle(request, env) {
   }
 
   applyIndustry(report, industry);
-  const emailed = email ? await emailReport(env, request, report, email, industry) : null;
-  return json({ ok: true, cached, report, emailed, emailAvailable: emailConfigured(env), verifyAvailable: Boolean(env.VERIFY_SECRET || env.RATE_LIMIT_SALT) });
+  // Visitors see what is wrong and why it matters; fix instructions stay with Gleyde.
+  const shown = publicReport(report);
+  const emailed = email ? await emailReport(env, request, shown, email, industry) : null;
+  return json({ ok: true, cached, report: shown, emailed, emailAvailable: emailConfigured(env), verifyAvailable: Boolean(env.VERIFY_SECRET || env.RATE_LIMIT_SALT) });
 }
 
 export async function onRequestPost({ request, env }) {

@@ -247,11 +247,14 @@ describe("Browser: Security Check page", () => {
     return { page, dialogs };
   }
 
-  test("renders score, sections, fixes and a book-an-audit link", async () => {
+  test("renders score, sections and a book-an-audit link, but never fix steps", async () => {
     const { page } = await runWith(sample);
     assert.equal(await page.locator(".grade-letter").textContent(), sample.grade);
     assert.equal(await page.locator(".check").count(), sample.sections.reduce((n, s) => n + s.checks.length, 0));
-    assert.ok((await page.locator(".check .fix").count()) >= 6);
+    assert.equal(await page.locator(".check .fix, .check .snippet").count(), 0, "fix steps are never shown, even if the data contains them");
+    const someFix = sample.sections.flatMap((x) => x.checks).find((c) => c.fix && c.status !== "pass").fix;
+    assert.ok(!(await page.locator("#scan-results").textContent()).includes(someFix));
+    assert.match(await page.locator(".risk-alert").textContent(), /\d+ security risks? found on smithrealty\.com/);
     const href = await page.locator(".report-cta a").first().getAttribute("href");
     assert.equal(href, `/contact?website=smithrealty.com&score=${sample.score}`);
     await page.click(".report-cta a >> nth=0");
@@ -352,16 +355,15 @@ describe("Browser: Security Check v2 features", () => {
     await ctx.close();
   });
 
-  test("platform snippets render as code with working copy buttons", async () => {
+  test("free report: risks in red, no copy-paste fixes; copy buttons only for owner verification", async () => {
     const { page, ctx } = await open(sample);
-    const n = await page.locator(".snippet").count();
-    assert.ok(n >= 5, `snippets: ${n}`);
-    const first = page.locator(".snippet").first();
-    const code = await first.locator("pre").textContent();
-    await first.locator(".copy-btn").click();
-    await page.waitForFunction(() => document.querySelector(".snippet .copy-btn").textContent !== "Copy");
-    assert.equal(await first.locator(".copy-btn").textContent(), "Copied");
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code);
+    assert.equal(await page.locator("#scan-results .check .snippet, #scan-results .check .copy-btn").count(), 0);
+    const red = await page.evaluate(() => {
+      const fail = document.querySelector(".check.fail .badge.fail");
+      return { badge: getComputedStyle(fail).backgroundColor, ring: document.querySelector(".grade-ring").classList.contains("fail") };
+    });
+    assert.equal(red.badge, "rgb(199, 40, 30)", "at-risk badges are solid red");
+    assert.ok(red.ring, "a failing grade gets the red ring");
     await ctx.close();
   });
 
@@ -416,12 +418,13 @@ describe("Browser: Security Check v2 features", () => {
     evil.emailProvider = XSS;
     evil.industry = { id: "x", label: XSS, note: XSS };
     evil.priorities = [{ id: "x", title: XSS, why: XSS, effort: XSS, who: XSS, impact: `high" onclick="x` }];
-    evil.sections[1].checks[0] = { ...evil.sections[1].checks[0], status: "fail", fix: XSS, snippets: [{ label: XSS, code: XSS }], effort: XSS, who: XSS };
+    evil.sections[1].checks[0] = { ...evil.sections[1].checks[0], status: "fail", detail: XSS, fix: XSS, snippets: [{ label: XSS, code: XSS }], effort: XSS, who: XSS };
     const { page, ctx, dialogs } = await open(evil, { emailed: XSS, verifyAvailable: true });
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => window.__pwned), undefined);
     assert.equal(await page.locator("#scan-results img[src=x], #scan-results script").count(), 0);
-    assert.ok((await page.locator(".snippet pre").allTextContents()).includes(XSS), "hostile snippet shown as literal text");
+    assert.ok((await page.locator(".check p").allTextContents()).includes(XSS), "hostile detail shown as literal text");
+    assert.equal(await page.locator("#scan-results .snippet").count(), 0, "hostile snippets are not rendered at all");
     assert.deepEqual(dialogs, []);
     await ctx.close();
   });
@@ -611,9 +614,10 @@ describe("Browser: Security Check page UX", () => {
     assert.ok(box.width >= 160, `grade ring ${box.width}px`);
     const order = await page.evaluate(() => {
       const all = [...document.querySelectorAll("#scan-results > *")];
-      return { fixes: all.findIndex((e) => e.classList.contains("top-fixes")), cta: all.findIndex((e) => e.classList.contains("report-cta")), firstSection: all.findIndex((e) => e.classList.contains("report-section")) };
+      const at = (cls) => all.findIndex((e) => e.classList.contains(cls));
+      return { alert: at("risk-alert"), head: at("report-head"), fixes: at("top-fixes"), cta: at("report-cta"), firstSection: at("report-section") };
     });
-    assert.ok(order.fixes === 1 && order.fixes < order.cta && order.cta < order.firstSection, JSON.stringify(order));
+    assert.ok(order.alert === 0 && order.head === 1 && order.fixes === 2 && order.fixes < order.cta && order.cta < order.firstSection, JSON.stringify(order));
     assert.equal(await page.locator(".top-fixes li").count(), 3);
     assert.match(await page.locator(".report-cta a").first().textContent(), /Book a full audit/);
     const cta = await page.locator(".report-cta a").first().boundingBox();

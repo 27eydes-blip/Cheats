@@ -111,23 +111,17 @@
       el("pre", { tabindex: "0", "aria-label": `Code: ${String(sn.label)}` }, code));
   }
 
+  /* The free report says WHAT is wrong and why it matters. How to fix it is part of the
+     paid service: the server strips fix steps before the report ever reaches the browser. */
   function checkItem(c) {
     const st = STATUS[c.status] || STATUS.info;
-    const showFix = c.fix && c.status !== "pass" && c.status !== "skip";
-    const tags = showFix && (c.impact || c.effort || c.who)
-      ? el("p", { class: "tags" },
-          c.impact ? el("span", { class: `tag impact-${c.impact}` }, IMPACT[c.impact] || c.impact) : null,
-          c.effort ? el("span", { class: "tag" }, `⏱ ${c.effort}`) : null,
-          c.who ? el("span", { class: "tag" }, String(c.who)) : null)
-      : null;
+    const isIssue = c.status === "fail" || c.status === "warn";
     return el("li", { class: `check ${st.cls}` },
       el("span", { class: `badge ${st.cls}` }, st.label),
       el("div", {},
         el("h4", {}, String(c.title || "")),
-        tags,
-        el("p", {}, String(c.detail || "")),
-        showFix ? el("p", { class: "fix" }, el("strong", {}, "How to fix: "), String(c.fix)) : null,
-        ...(showFix ? (c.snippets || []).slice(0, 3).map(snippetBlock) : [])));
+        isIssue && c.impact ? el("p", { class: "tags" }, el("span", { class: `tag impact-${c.impact}` }, IMPACT[c.impact] || c.impact)) : null,
+        el("p", {}, String(c.detail || ""))));
   }
 
   function sectionBlock(section) {
@@ -139,8 +133,8 @@
   function ctaBlock(report) {
     return el("div", { class: "report-cta no-print" },
       el("div", {},
-        el("h3", {}, "Want us to fix these for you?"),
-        el("p", {}, "A full audit goes far beyond this outside check: we test your site, plugins and logins (with your written permission) and fix what we find.")),
+        el("h3", {}, "These risks stay open until someone closes them."),
+        el("p", {}, "Our team finds and fixes every issue, then re-tests to prove it's closed. A full audit also checks what this outside scan can't see: your site, plugins and logins, with your written permission.")),
       el("a", { class: "btn btn-gold", href: `/contact?website=${encodeURIComponent(report.domain || "")}&score=${Number(report.score) || 0}` },
         "Book a full audit ", el("span", { class: "arrow", "aria-hidden": "true" }, "→")));
   }
@@ -253,7 +247,14 @@
 
     const s = report.summary || {};
     const delta = prev ? score - Number(prev.score) : 0;
-    container.append(el("div", { class: "report-head" },
+    /* Red alert banner when anything is at risk (real counts only, never inflated). */
+    if ((s.fail || 0) > 0) {
+      container.append(el("p", { class: "risk-alert" },
+        el("span", { class: "risk-alert-icon", "aria-hidden": "true" }, "!"),
+        el("strong", {}, `${s.fail} security ${s.fail === 1 ? "risk" : "risks"} found`),
+        ` on ${String(report.domain || "your site")}${s.warn ? `, plus ${s.warn} more that need work` : ""}.`));
+    }
+    container.append(el("div", { class: `report-head ${gradeCls}` },
       ring,
       el("div", { class: "report-head-text" },
         el("p", { class: "eyebrow" }, "Your results"),
@@ -278,13 +279,11 @@
     /* 1. Top three fixes first */
     if (report.priorities?.length) {
       container.append(el("section", { class: "top-fixes", "aria-labelledby": "top-fixes-title" },
-        el("h3", { id: "top-fixes-title" }, "Fix these first"),
+        el("h3", { id: "top-fixes-title" }, "Your biggest risks"),
         el("ol", {}, report.priorities.slice(0, 3).map((p) => el("li", {},
           el("h4", {}, String(p.title)),
           el("p", { class: "tags" },
-            el("span", { class: `tag impact-${p.impact}` }, IMPACT[p.impact] || p.impact),
-            p.effort ? el("span", { class: "tag" }, `⏱ ${p.effort}`) : null,
-            p.who ? el("span", { class: "tag" }, String(p.who)) : null),
+            el("span", { class: `tag impact-${p.impact}` }, IMPACT[p.impact] || p.impact)),
           el("p", {}, String(p.why)))))));
     }
 

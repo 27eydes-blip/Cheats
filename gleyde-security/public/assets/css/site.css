@@ -43,8 +43,9 @@
   --gold-soft: #e2c993;
   --ink: #141109; /* text on gold */
   --pass: #a7c49a;
-  --warn: #dfb767;
-  --fail: #e8907e;
+  --warn: #ff9a4d;
+  --fail: #ff5a4f;
+  --fail-fill: #c7281e; /* white text on it: 5.6:1 */
   --line: rgba(242, 237, 228, 0.09);
   --line-strong: rgba(242, 237, 228, 0.18);
   --hairline: rgba(201, 168, 106, 0.32);
@@ -1822,6 +1823,104 @@ hr {
 .verified-section {
   padding-left: var(--s4);
   border-left: 1px solid var(--gold);
+}
+
+/* ---------- Risk emphasis: issues read as urgent, in red ---------- */
+.risk-alert {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s4) var(--s5);
+  border: 1px solid rgba(255, 90, 79, 0.55);
+  border-left: 3px solid var(--fail);
+  border-radius: var(--radius);
+  background: rgba(199, 40, 30, 0.16);
+  color: var(--ivory);
+  font-size: 1.0625rem;
+}
+.risk-alert strong {
+  color: var(--fail);
+  font-weight: 600;
+}
+.risk-alert-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--fail-fill);
+  color: #fff;
+  font-weight: 700;
+  animation: risk-pulse 2.4s var(--ease) infinite;
+}
+@keyframes risk-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 90, 79, 0.55);
+  }
+  60% {
+    box-shadow: 0 0 0 10px rgba(255, 90, 79, 0);
+  }
+}
+.report-head.fail {
+  border-top-color: var(--fail);
+}
+.report-head.fail .lede {
+  color: var(--fail);
+}
+.grade-ring.fail {
+  box-shadow: 0 0 90px -18px rgba(255, 60, 50, 0.55);
+}
+.grade-ring.fail .grade-letter {
+  color: var(--fail);
+}
+.chip.fail,
+.badge.fail {
+  background: var(--fail-fill);
+  border-color: var(--fail-fill);
+  color: #fff;
+  font-weight: 600;
+}
+.tag.impact-critical {
+  background: var(--fail-fill);
+  border-color: var(--fail-fill);
+  color: #fff;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.check.fail,
+.check.warn {
+  padding-left: var(--s4);
+  border-left: 2px solid var(--fail);
+  background: linear-gradient(90deg, rgba(255, 90, 79, 0.09), transparent 70%);
+}
+.check.warn {
+  border-left-color: var(--warn);
+  background: linear-gradient(90deg, rgba(255, 154, 77, 0.06), transparent 70%);
+}
+.check.fail h4 {
+  color: var(--fail);
+}
+.top-fixes h3 {
+  color: var(--fail);
+}
+.top-fixes ol {
+  border-top-color: rgba(255, 90, 79, 0.45);
+}
+.top-fixes li {
+  padding-right: var(--s4);
+  border-bottom-color: rgba(255, 90, 79, 0.25);
+  background: linear-gradient(90deg, rgba(255, 90, 79, 0.08), transparent 75%);
+}
+.top-fixes li::before {
+  left: var(--s4);
+  color: var(--fail);
+  font-style: normal;
+}
+.top-fixes li {
+  padding-left: calc(var(--s8) + var(--s2));
 }
 
 /* ---------- Reveal on scroll (site.js adds .in) ---------- */

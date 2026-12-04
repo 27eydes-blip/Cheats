@@ -10,10 +10,10 @@ export function formatReportText(report, { siteOrigin }) {
   L.push(`Checked ${report.scannedAt.replace("T", " ").slice(0, 16)} UTC${report.platform?.label ? ` - Detected: ${report.platform.label}` : ""}`);
   L.push("");
   if (report.priorities?.length) {
-    L.push("YOUR TOP FIXES");
+    L.push("YOUR BIGGEST RISKS");
     L.push(rule);
     report.priorities.forEach((p, i) => {
-      L.push(`${i + 1}. ${p.title}  [${p.impact} impact, ${p.effort}, ${p.who}]`);
+      L.push(`${i + 1}. ${p.title}  [${p.impact} impact]`);
       L.push(`   ${p.why}`);
     });
     L.push("");
@@ -30,16 +30,12 @@ export function formatReportText(report, { siteOrigin }) {
     for (const c of s.checks) {
       L.push(`[${LABEL[c.status] || c.status}] ${c.title}`);
       L.push(`   ${c.detail}`);
-      if (c.fix && c.status !== "pass" && c.status !== "skip") L.push(`   How to fix: ${c.fix}`);
-      for (const sn of c.snippets || []) {
-        L.push(`   ${sn.label}:`);
-        for (const line of String(sn.code).split("\n")) L.push(`      ${line}`);
-      }
     }
     L.push("");
   }
-  L.push("WANT US TO FIX THESE?");
+  L.push("GET THESE FIXED");
   L.push(rule);
+  L.push("These risks stay open until someone closes them. Our team fixes every one, with your written permission.");
   L.push(`Book a full security audit: ${siteOrigin}/contact?website=${encodeURIComponent(report.domain)}&score=${report.score}`);
   L.push(`Run the check again any time: ${siteOrigin}/security-check`);
   L.push("");

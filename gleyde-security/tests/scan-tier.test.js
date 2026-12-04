@@ -62,12 +62,25 @@ describe("Email me this report", () => {
     assert.deepEqual(toVisitor.to, ["pat@client.test"]);
     assert.equal(toVisitor.html, undefined);
     assert.match(toVisitor.subject, /^Security report for example\.com: grade [A-F]$/);
-    assert.match(toVisitor.text, /YOUR TOP FIXES/);
+    assert.match(toVisitor.text, /YOUR BIGGEST RISKS/);
+    assert.doesNotMatch(toVisitor.text, /How to fix|_dmarc\.|v=DMARC1/, "the emailed report never includes fix steps or copy-paste records");
     assert.match(toVisitor.text, /FOR REAL ESTATE BUSINESSES/);
     assert.match(toVisitor.text, /\/contact\?website=example\.com&score=\d+/);
     assert.deepEqual(lead.to, ["owner@site.test"]);
     assert.equal(lead.reply_to, "pat@client.test");
     assert.match(lead.text, /Industry: Real estate/);
+  });
+
+  test("the public report says what is wrong but never how to fix it", async () => {
+    publicSite("example.com", { dmarc: null });
+    const res = await post(scan, "/api/scan", req({ email: "" }));
+    const { report } = await res.json();
+    const checks = report.sections.flatMap((x) => x.checks);
+    assert.ok(checks.some((c) => c.status === "fail" || c.status === "warn"), "the test site has issues");
+    for (const c of [...checks, ...report.priorities]) {
+      for (const hidden of ["fix", "snippets", "effort", "who"]) assert.equal(c[hidden], undefined, `${c.id || c.title}.${hidden} leaked`);
+      assert.ok(typeof (c.detail ?? c.why) === "string", "still explains the problem");
+    }
   });
 
   test("invalid or header-injecting email is rejected before scanning", async () => {
@@ -179,7 +192,10 @@ describe("Owner-verified checks", () => {
     const raw = JSON.stringify(body);
     assert.ok(!raw.includes("zq-"), "user names are not returned");
     assert.ok(!raw.includes("/home/acct"), "file contents are not returned");
-    for (const x of body.section.checks.filter((k) => k.status !== "pass" && k.status !== "info")) assert.ok(x.fix && x.impact && x.effort);
+    for (const x of body.section.checks.filter((k) => k.status !== "pass" && k.status !== "info")) {
+      assert.ok(x.impact, `${x.id} keeps its impact rating`);
+      for (const hidden of ["fix", "snippets", "effort", "who"]) assert.equal(x[hidden], undefined, `${x.id}.${hidden} must not reach the visitor`);
+    }
   });
 
   test("verified by file works too; all owner-only requests are plain GETs without query strings", async () => {
