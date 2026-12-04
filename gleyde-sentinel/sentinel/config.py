@@ -138,6 +138,9 @@ class RulesConfig:
     # <data_dir>/rulesets/sources.lock.json after `sentinel rules sync --update`.
     lockfile: str = ""
     git_timeout: float = 600.0
+    # Rule files inside a permissive source that carry their own restrictive
+    # licence meta (e.g. CC BY-NC) are excluded unless this is true.
+    allow_restricted_rule_files: bool = False
     # ---- false-positive gate (clean corpus) ----
     # Known-benign roots. Empty = platform defaults (system binaries and libraries,
     # Python site-packages, node_modules if present) plus Sentinel's own source.

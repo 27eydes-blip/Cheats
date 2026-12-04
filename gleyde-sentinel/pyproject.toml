@@ -33,7 +33,7 @@ sentinel = "sentinel.cli:main"
 include = ["sentinel*"]
 
 [tool.setuptools.package-data]
-sentinel = ["dashboard/templates/*.html", "data/*.txt", "rules/*.yar"]
+sentinel = ["dashboard/templates/*.html", "data/*.txt", "rules/*.yar", "rules/*.json", "rules/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

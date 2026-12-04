@@ -133,6 +133,32 @@ def cmd_rules_update(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_rules_sync(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.ruleset.sync import OK, SyncError, sync
+
+    cfg.ensure_dirs()
+    try:
+        res = sync(cfg, only=args.source or None, update=args.update,
+                   log=lambda m: print(m, file=sys.stderr) if args.verbose else None)
+    except SyncError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"Staged ruleset {res.version} in {res.staging} (NOT active: run 'sentinel rules fpcheck', "
+          f"then 'sentinel rules promote').")
+    print(f"{'source':16} {'licence':12} {'files':>7} {'compiled':>9} {'broken':>7} {'lic-excl':>9} {'rules':>7}  status")
+    for r in res.reports:
+        print(f"{r.name:16} {r.license:12} {r.files_total:7} {r.files_compiled:9} {r.files_broken:7} "
+              f"{r.files_license_excluded:9} {r.rules:7}  {r.status}{(': ' + r.message) if r.message else ''}")
+    tot = [sum(getattr(r, k) for r in res.reports) for k in ("files_total", "files_compiled", "files_broken",
+                                                              "files_license_excluded", "rules")]
+    print(f"{'TOTAL':16} {'':12} {tot[0]:7} {tot[1]:9} {tot[2]:7} {tot[3]:9} {tot[4]:7}")
+    print(f"Broken files and their compiler errors: {cfg.rulesets_dir / 'broken'}")
+    for w in res.warnings:
+        print(f"WARNING: {w}", file=sys.stderr)
+    failed = [r for r in res.reports if r.status == "failed"]
+    return EXIT_ERROR if failed else EXIT_OK
+
+
 # ---- quarantine ----------------------------------------------------------
 def cmd_quarantine_list(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.quarantine import QuarantineVault
@@ -409,6 +435,12 @@ def build_parser() -> argparse.ArgumentParser:
     ru.add_argument("--from", dest="source", required=True,
                     help="rules directory, .yar/.yara file, .zip, or https:// URL")
     ru.set_defaults(func=cmd_rules_update)
+    rsy = rs.add_parser("sync", help="fetch pinned community rulesets into STAGING (never activated directly)")
+    rsy.add_argument("--source", action="append", help="only this source (repeatable); default: [rules] sources")
+    rsy.add_argument("--update", action="store_true",
+                     help="move pins to each source's latest commit and re-check its licence")
+    rsy.add_argument("--verbose", action="store_true")
+    rsy.set_defaults(func=cmd_rules_sync)
 
     q = sub.add_parser("quarantine", help="manage the quarantine vault")
     qs = q.add_subparsers(dest="action", required=True)
