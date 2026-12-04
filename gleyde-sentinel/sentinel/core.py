@@ -10,7 +10,7 @@ from sentinel.config import Config
 from sentinel.db import Database
 from sentinel.quarantine import QuarantineError, QuarantineVault
 from sentinel.quarantine import placeholder
-from sentinel.quarantine.vault import load_or_create_key
+from sentinel import keystore
 from sentinel.scanner import FileResult, Scanner
 from sentinel.scanner.checks import Allowlist
 from sentinel.scanner.yara_rules import BUNDLED_RULES_DIR, YaraEngine
@@ -74,7 +74,7 @@ def build_yara(cfg: Config) -> YaraEngine | None:
 
 def _placeholder_key(cfg: Config) -> bytes | None:
     try:
-        return placeholder.derive_key(load_or_create_key(cfg))
+        return placeholder.derive_key(keystore.get_key(cfg, create=False).key)
     except Exception:
         return None  # placeholders are still recognised structurally, just not verified
 
@@ -107,10 +107,18 @@ def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | N
         db.add_scan_result(scan_id, r.path, r.sha256, r.size, r.score, r.reasons, note=note)
 
     if do_quarantine:
-        vault = QuarantineVault(cfg, db)
-        for r in summary.results:
-            if r.error or r.skipped or r.score < cfg.quarantine.threshold:
-                continue
+        candidates = [r for r in summary.results
+                      if not (r.error or r.skipped or r.score < cfg.quarantine.threshold)]
+        vault: QuarantineVault | None = None
+        if candidates:
+            try:
+                vault = QuarantineVault(cfg, db)
+                if vault.key_warning:
+                    summary.notices.append(f"WARNING: {vault.key_warning}")
+            except QuarantineError as exc:
+                summary.notices.append(f"quarantine unavailable: {exc}")
+                summary.quarantine_errors += [(r, str(exc)) for r in candidates]
+        for r in candidates if vault is not None else []:
             try:
                 item = vault.quarantine(r.path, r.score, r.reasons, scan_id=scan_id)
                 summary.quarantined.append((r, item.id))

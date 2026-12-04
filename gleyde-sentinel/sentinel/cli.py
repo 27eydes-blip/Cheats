@@ -1,4 +1,4 @@
-"""Command-line interface: ``sentinel scan|quarantine|canary|intel|dashboard``."""
+"""Command-line interface: ``sentinel scan|rules|quarantine|canary|service|key|intel|dashboard``."""
 
 from __future__ import annotations
 
@@ -250,6 +250,69 @@ def cmd_service_uninstall(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+# ---- vault key -----------------------------------------------------------
+def cmd_key_status(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import keystore
+
+    backend = keystore.keyring_backend()
+    print(f"OS keychain: {type(backend).__name__ if backend else 'not available'}")
+    try:
+        info = keystore.find_key(cfg)
+    except keystore.KeyUnavailable as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    if info is None:
+        print("no quarantine key configured (one is created in the OS keychain on first quarantine;"
+              f" without a keychain set {keystore.ENV_QUARANTINE_KEY})")
+        return EXIT_ERROR
+    print(f"key source: {info.source}  fingerprint: {keystore.fingerprint(info.key)}")
+    if info.warning:
+        print(f"WARNING: {info.warning}")
+    stored = _open(cfg).get_setting(keystore.FINGERPRINT_SETTING)
+    if stored and stored != keystore.fingerprint(info.key):
+        print(f"error: wrong key: the vault was created with key {stored}", file=sys.stderr)
+        return EXIT_ERROR
+    return EXIT_OK
+
+
+def cmd_key_generate(cfg: Config, args: argparse.Namespace) -> int:
+    from cryptography.fernet import Fernet
+
+    from sentinel import keystore
+
+    if args.store:
+        try:
+            if keystore.find_key(cfg) is not None:
+                print("error: a quarantine key already exists; refusing to replace it "
+                      "(items in the vault would become unrecoverable)", file=sys.stderr)
+                return EXIT_ERROR
+            if not keystore.keyring_available():
+                print("error: no OS keychain available", file=sys.stderr)
+                return EXIT_ERROR
+            info = keystore.get_key(cfg)
+        except keystore.KeyUnavailable as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        print(f"Stored a new key in the OS keychain (fingerprint {keystore.fingerprint(info.key)}).")
+        return EXIT_OK
+    print(f"# New quarantine key. Set it as {keystore.ENV_QUARANTINE_KEY} and keep an offline backup:")
+    print(Fernet.generate_key().decode())
+    return EXIT_OK
+
+
+def cmd_key_migrate(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import keystore
+
+    try:
+        fp = keystore.migrate_legacy(cfg)
+    except keystore.KeyUnavailable as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"Moved the vault key into the OS keychain (fingerprint {fp}) and deleted "
+          f"{keystore.legacy_key_path(cfg)}.")
+    return EXIT_OK
+
+
 # ---- intel ---------------------------------------------------------------
 def cmd_intel_lookup(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.intel import IntelError, analyze, get_provider
@@ -378,6 +441,15 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "install":
             sp.add_argument("--dry-run", action="store_true", help="show what would be installed")
         sp.set_defaults(func=func)
+
+    k = sub.add_parser("key", help="quarantine vault key (OS keychain or $GLEYDE_QUARANTINE_KEY)")
+    ks = k.add_subparsers(dest="action", required=True)
+    ks.add_parser("status", help="where the key comes from").set_defaults(func=cmd_key_status)
+    kg = ks.add_parser("generate", help="print a new key for the environment variable")
+    kg.add_argument("--store", action="store_true", help="create it in the OS keychain instead of printing it")
+    kg.set_defaults(func=cmd_key_generate)
+    ks.add_parser("migrate", help="move a Phase-1 quarantine.key file into the OS keychain"
+                  ).set_defaults(func=cmd_key_migrate)
 
     i = sub.add_parser("intel", help="threat-intel lookups (hash only unless --upload)")
     isub = i.add_subparsers(dest="action", required=True)

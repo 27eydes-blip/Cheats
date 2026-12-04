@@ -113,11 +113,6 @@ def test_wrong_key_cannot_decrypt(cfg: Config, db, tmp_path: Path, monkeypatch):
         QuarantineVault(cfg, db).restore(item.id)
 
 
-def test_key_file_is_private(cfg: Config, db):
-    QuarantineVault(cfg, db)
-    assert stat.S_IMODE(cfg.key_path.stat().st_mode) == 0o600
-
-
 def test_same_content_two_paths_shares_vault_file(cfg: Config, db, tmp_path: Path):
     a = make_file(tmp_path, "a.pdf.exe", b"same")
     b = make_file(tmp_path, "b.pdf.exe", b"same")

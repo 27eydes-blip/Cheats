@@ -20,7 +20,8 @@ from typing import Any
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from sentinel.config import ENV_QUARANTINE_KEY, Config
+from sentinel import keystore
+from sentinel.config import Config
 from sentinel.db import Database, utcnow
 from sentinel.quarantine import placeholder
 
@@ -76,30 +77,21 @@ def _file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def load_or_create_key(cfg: Config) -> bytes:
-    """Key from $GLEYDE_QUARANTINE_KEY, else the key file (created 0600 on first use)."""
-    env = os.environ.get(ENV_QUARANTINE_KEY)
-    if env:
-        return env.encode()
-    cfg.ensure_dirs()
-    if cfg.key_path.exists():
-        return cfg.key_path.read_bytes().strip()
-    key = Fernet.generate_key()
-    fd = os.open(cfg.key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(key)
-    return key
-
-
 class QuarantineVault:
     def __init__(self, cfg: Config, db: Database) -> None:
         self.cfg = cfg
         self.db = db
         cfg.ensure_dirs()
         self.dir = cfg.quarantine_dir
-        key = load_or_create_key(cfg)
-        self._fernet = Fernet(key)
-        self.placeholder_key = placeholder.derive_key(key)
+        try:
+            info = keystore.get_key(cfg)
+            keystore.check_fingerprint(db, info.key)
+        except keystore.KeyUnavailable as exc:
+            raise QuarantineError(str(exc)) from exc
+        self.key_source = info.source
+        self.key_warning = info.warning
+        self._fernet = Fernet(info.key)
+        self.placeholder_key = placeholder.derive_key(info.key)
 
     # ---- quarantine ----------------------------------------------------
     def quarantine(self, path: str | Path, score: int, reasons: list[str],

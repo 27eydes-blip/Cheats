@@ -152,10 +152,6 @@ class Config:
         return self.data_dir / "quarantine"
 
     @property
-    def key_path(self) -> Path:
-        return self.data_dir / "quarantine.key"
-
-    @property
     def allowlist_path(self) -> Path:
         return Path(self.scanner.allowlist_path) if self.scanner.allowlist_path else self.data_dir / "allowlist.txt"
 
