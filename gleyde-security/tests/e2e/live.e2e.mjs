@@ -822,16 +822,21 @@ describe("Browser: site quality", () => {
     assert.match(await res.text(), /Page not found/);
   });
 
-  test("services: 'Which one do I need?' links land on the section, clear of the sticky header", async () => {
+  test("home offer strip opens the Full Audit & Fix offer: one plan, $1,000, one booking button", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    await page.goto(BASE + "/services");
-    await page.click('.chooser a[href="#monitoring"]');
-    await page.waitForTimeout(900);
+    await page.goto(BASE + "/");
+    await page.click(".offer-strip");
+    await page.waitForURL(/\/services$/);
+    assert.equal(await page.locator(".offer").count(), 1, "exactly one plan");
+    assert.match(await page.locator(".offer-price").textContent(), /\$\s*1,000/);
+    assert.equal(await page.locator(".offer .btn-gold").getAttribute("href"), "/contact");
+    await page.goto(BASE + "/services#audit");
+    await page.waitForTimeout(700);
     const { top, header } = await page.evaluate(() => ({
-      top: document.getElementById("monitoring").getBoundingClientRect().top,
+      top: document.getElementById("audit").getBoundingClientRect().top,
       header: document.querySelector(".site-header").getBoundingClientRect().height,
     }));
-    assert.ok(top >= header - 1 && top < 250, `section top ${top}, header ${header}`);
+    assert.ok(top >= header - 1 && top < 250, `offer top ${top}, header ${header}`);
     await page.close();
   });
 
