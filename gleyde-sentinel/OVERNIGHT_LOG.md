@@ -3,7 +3,7 @@
 ## SUMMARY
 
 Branch `phase-2a-detection` (pushed, not merged). One commit per item: baseline, items 1–7. Full suite **434 passed,
-1 skipped** (the skip is the "not root" variant of a permission test), three times in a row, plus the timing-sensitive
+1 skipped** (the skip is an unreadable-file test that cannot work as root), three times in a row, plus the timing-sensitive
 files 5x under full CPU load: no flakes found, none fixed.
 
 **Shipped**
