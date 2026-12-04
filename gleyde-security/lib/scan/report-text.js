@@ -35,7 +35,7 @@ export function formatReportText(report, { siteOrigin }) {
   }
   L.push("GET THESE FIXED");
   L.push(rule);
-  L.push("These risks stay open until someone closes them. Our team fixes every one, with your written permission.");
+  L.push("These risks stay open until someone closes them. Full Audit & Fix: $1,000 flat. Our team finds and fixes every issue, then re-tests to prove it's closed, with your written permission.");
   L.push(`Book a full security audit: ${siteOrigin}/contact?website=${encodeURIComponent(report.domain)}&score=${report.score}`);
   L.push(`Run the check again any time: ${siteOrigin}/security-check`);
   L.push("");
