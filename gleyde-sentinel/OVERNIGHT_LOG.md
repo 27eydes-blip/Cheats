@@ -138,3 +138,57 @@ Surprises / caveats:
 - Yara-Rules makes fpcheck ~65x slower (regex-heavy rules): 304 s vs 4.7 s.
 
 Tests: 12 new (`tests/test_ruleset_gate.py`). Suite: **237 passed, 1 skipped**.
+
+## Item 3 — Rule tiers and calibrated scoring
+
+What changed (`sentinel/ruleset/tiers.py`):
+- Every rule gets a tier: **HIGH**, **SUSPICIOUS**, **INFORMATIONAL** (or DISABLED via config).
+  Order: `[rules.tier_overrides]` (glob on `source/file:rule`, `source:rule` or `rule`) → explicit `tier` meta →
+  heuristics on name prefix (`MAL_ APT_ CRIME_ WEBSHELL_` → HIGH, `SUSP_ GEN_ EXPL_` → SUSPICIOUS, `PUA_ HKTL_` →
+  INFO), known offensive tools (Mimikatz, Cobalt Strike, Sliver, Rubeus, SharpHound, … → HIGH), a "Generic" token
+  → SUSPICIOUS, PEiD/compiler signatures → INFO, an author's `category = INFO` → INFO, malware/ransomware/webshell
+  words, file names and dirs (`apt_*.yar`, `malware/`) → HIGH. An author's own confidence (`score`/`severity` < 60 / < 40)
+  can pull a rule down a tier, never up. Default: SUSPICIOUS.
+- Scoring: HIGH = 80 points, **decisive** (`high_decisive`, can be turned off). SUSPICIOUS = 30 points, content
+  signal: still needs a second, different kind of signal to quarantine. INFORMATIONAL = 0 points, category `info`.
+- **Second-signal gate fix**: 0-point findings no longer count as a "kind of signal" (otherwise an INFO match could
+  have unlocked quarantine for a single strong heuristic). Test added.
+- Families: `family_of()` takes `malware_family`/`family`/`malware` meta, Elastic `threat_name`, else the first
+  token of the rule name that is not a category/platform/date/hash word (`MAL_Emotet_Jan20_1`,
+  `Windows_Trojan_Emotet_18df08a1`, `Win32_Trojan_Emotet` → `emotet`). Only the strongest match per family scores;
+  the others are listed with 0 points and "same family … not counted again". Per-tier caps: HIGH 100, SUSPICIOUS 45.
+- Every YARA finding's reason reads `YARA [TIER] <rule> (<source>): <description>`. Scan results store structured
+  matches (`scan_results.matches` JSON: rule, tier, source, family, id, author, points, reason) and the scan report
+  (HTML/PDF) has a "YARA rule matches" table. The rule author is kept with every match (DRL 1.1 requirement).
+- Bundled starter rules now carry an explicit `tier` (their `score` is Sentinel points, not author confidence).
+- Config: `[rules] high_points high_decisive high_cap suspicious_points suspicious_cap tier_overrides`. An unknown
+  tier name in overrides is a config error.
+- Also in this commit: fpcheck's process pool now uses **spawn** instead of fork (pytest flagged fork-in-a-threaded
+  process, a real deadlock risk).
+
+Tier counts:
+| source | HIGH | SUSPICIOUS | INFO |
+|---|---|---|---|
+| signature-base | 3,063 | 690 | 1,806 |
+| reversinglabs | 307 | 1 | 932 (cert blocklist rules are marked `category = INFO` by RL) |
+| yara-rules (opt-in) | 2,345 | 2,149 | 8,254 (mostly PEiD packer/compiler signatures) |
+| elastic (opt-in) | 1,294 | 1,626 | 160 |
+
+Baseline comparison (default promoted ruleset active): corpus **0 would-quarantine (unchanged), 177 flagged
+(unchanged)**, 28.1 s vs 21.3 s (**1.32x**; YARA still runs on the first 1 MB only, changed in item 4). Fixture changes:
+`invoice.pdf.exe` 95 → 100 (signature-base `EXE_extension_cloaking` matched via the `filename` external), EICAR also
+matches `SUSP_Just_EICAR` (same family `eicar`, counted once).
+
+Decisions / caveats:
+- Tiering is a **heuristic on names and metadata**, not on what a rule actually detects. Spot checks of 60 random
+  rules looked right, but some will be wrong. That is why overrides exist. Examples I'd want a human to review:
+  signature-base `EquationGroup_*` without MAL_/APT_ prefix → SUSPICIOUS default; RL `cert_blocklist_*`
+  (certificates known to sign malware) → INFO because RL marks them INFO.
+- "Known tools" (spec: HIGH) vs "hacktool-ish" (spec: INFO) is split by a curated list of well-known offensive tools.
+  Everything else under HKTL_/hacktool → INFO.
+- Exploit rules (`EXPL_`, CVE) → SUSPICIOUS, not HIGH: the spec does not list them and decisive auto-quarantine on
+  an exploit heuristic seemed too aggressive.
+- Family extraction is name-based; unrelated rules can share a token (e.g. all RL `cert_blocklist_*` → family `cert`,
+  all PUA vulnerable drivers → `driver`). Effect: fewer points, never more.
+
+Tests: 37 new (`tests/test_tiers.py`). Suite: **274 passed, 1 skipped**.

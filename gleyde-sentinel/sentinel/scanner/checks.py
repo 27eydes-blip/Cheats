@@ -251,9 +251,10 @@ def check_odd_location(path: Path, sample: bytes, mode: int, fragments: list[str
 def gate_score(findings: list[Finding], threshold: int) -> tuple[int, str | None]:
     """Total score, capped just below ``threshold`` when only one kind of signal fired."""
     total = min(100, sum(f.points for f in findings))
-    if total < threshold or any(f.category == DECISIVE for f in findings):
+    scoring = [f for f in findings if f.points > 0]  # 0-point findings (informational) are never a signal
+    if total < threshold or any(f.category == DECISIVE for f in scoring):
         return total, None
-    categories = {f.category for f in findings}
+    categories = {f.category for f in scoring}
     if len(categories) >= 2:
         return total, None
     only = next(iter(categories))

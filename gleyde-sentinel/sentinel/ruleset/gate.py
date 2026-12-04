@@ -15,6 +15,7 @@ make a synced rule active.
 from __future__ import annotations
 
 import json
+import multiprocessing
 import os
 import shutil
 import time
@@ -137,7 +138,9 @@ def fpcheck(cfg: Config, workers: int | None = None, roots: list[C.CorpusRoot] |
     src_files_hit: dict[str, set[str]] = defaultdict(set)
     errors = timeouts = 0
     paths = [str(p) for p, _ in files]
+    # spawn, not fork: forking a process that runs threads can deadlock the child.
     with ProcessPoolExecutor(max_workers=workers, initializer=_init_worker,
+                             mp_context=multiprocessing.get_context("spawn"),
                              initargs=(str(st / "compiled.yarc"), cfg.scanner.yara_timeout * 3)) as ex:
         futures = [ex.submit(_match_batch, b, rc.corpus_max_file_size) for b in _batches(paths, 64)]
         for n, fut in enumerate(futures, 1):

@@ -4,6 +4,7 @@
  * Harmless detection logic only. Each rule's meta block feeds the risk score:
  *   score       points added when the rule matches (default 30)
  *   category    "content" (default) or "decisive" (bypasses the second-signal gate)
+ *   tier        "high", "suspicious" or "informational" (see README "Rule tiers")
  *   description reason shown in reports
  *
  * Rules run on the first `sample_bytes` of each file (in memory, never on disk paths).
@@ -14,6 +15,7 @@
 rule EICAR_Test_File
 {
     meta:
+        tier = "high"
         description = "EICAR anti-virus test file (harmless by design)"
         score = 100
         category = "decisive"
@@ -26,6 +28,7 @@ rule EICAR_Test_File
 rule Packed_UPX_Executable
 {
     meta:
+        tier = "suspicious"
         description = "executable packed with UPX (common for malware, also some legit tools)"
         score = 30
     strings:
@@ -39,6 +42,7 @@ rule Packed_UPX_Executable
 rule Suspicious_Script_Dropper
 {
     meta:
+        tier = "suspicious"
         description = "script that fetches a payload and runs or saves it (WSH dropper pattern)"
         score = 40
     strings:
@@ -57,6 +61,7 @@ rule Suspicious_Script_Dropper
 rule PowerShell_Download_Cradle
 {
     meta:
+        tier = "suspicious"
         description = "PowerShell encoded command or download-and-execute cradle"
         score = 40
     strings:
@@ -76,6 +81,7 @@ rule PowerShell_Download_Cradle
 rule Known_Bad_Tool_Strings
 {
     meta:
+        tier = "suspicious"
         description = "command strings of credential-theft tools or ransomware backup wiping"
         score = 50
     strings:

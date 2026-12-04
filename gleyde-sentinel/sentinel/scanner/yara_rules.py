@@ -19,6 +19,7 @@ import tempfile
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from sentinel.scanner.checks import CONTENT, DECISIVE, Finding
 
@@ -73,16 +74,27 @@ class CommunitySet:
     """A promoted community ruleset (``<data_dir>/rulesets/active``): compiled rules,
     per-rule metadata, and the rules the false-positive gate disabled."""
 
-    def __init__(self, directory: Path) -> None:
+    def __init__(self, directory: Path, policy: Any = None) -> None:
         import json
+
+        from sentinel.ruleset.tiers import DISABLED, TierPolicy, classify
 
         self.dir = Path(directory)
         self.manifest = json.loads((self.dir / "manifest.json").read_text(encoding="utf-8"))
         index = json.loads((self.dir / "rules_index.json").read_text(encoding="utf-8"))
         self.meta = {(r["namespace"], r["rule"]): r for r in index}
         self.disabled = set(json.loads((self.dir / "disabled.json").read_text(encoding="utf-8")))
+        self.policy = policy or TierPolicy()
+        self.tiers = {key: classify(entry, self.policy.overrides) for key, entry in self.meta.items()}
+        self.disabled |= {self.meta[k]["id"] for k, c in self.tiers.items() if c.tier == DISABLED}
         self.rules = yara.load(str(self.dir / "compiled.yarc"))
         self.version = str(self.manifest.get("version", "?"))
+
+    def tier_counts(self) -> dict[str, int]:
+        from collections import Counter
+
+        return dict(Counter("disabled" if self.meta[k]["id"] in self.disabled else c.tier
+                            for k, c in self.tiers.items()))
 
     @property
     def enabled_count(self) -> int:
@@ -98,13 +110,17 @@ class YaraEngine:
     _rules: object | None = None
     community_dir: Path | None = None
     community: CommunitySet | None = None
+    policy: Any = None  # sentinel.ruleset.tiers.TierPolicy
 
     def __post_init__(self) -> None:
+        from sentinel.ruleset.tiers import TierPolicy
+
+        self.policy = self.policy or TierPolicy()
         if yara is None:
             return
         if self.community_dir is not None and (Path(self.community_dir) / "manifest.json").is_file():
             try:
-                self.community = CommunitySet(Path(self.community_dir))
+                self.community = CommunitySet(Path(self.community_dir), self.policy)
             except (OSError, ValueError, KeyError, yara.Error) as exc:
                 self.errors.append((Path(self.community_dir), f"community ruleset not loaded: {exc}"))
         good: dict[str, str] = {}
@@ -144,6 +160,12 @@ class YaraEngine:
         return msg
 
     def match(self, data: bytes, externals: dict[str, str] | None = None) -> list[Finding]:
+        from sentinel.ruleset.tiers import calibrate
+
+        return calibrate(self.match_raw(data, externals), self.policy)
+
+    def match_raw(self, data: bytes, externals: dict[str, str] | None = None) -> list[Finding]:
+        """Tiered findings before family de-duplication and caps."""
         if not data:
             return []
         out: list[Finding] = []
@@ -157,17 +179,26 @@ class YaraEngine:
             return out + [Finding("yara_timeout", 0, f"YARA timed out after {self.timeout}s", CONTENT)]
         except yara.Error:
             return out
+        return out + self._starter_findings(matches)
+
+    def _starter_findings(self, matches: list[Any]) -> list[Finding]:
+        from sentinel.ruleset.tiers import SUSPICIOUS, classify, make_finding
+
+        out: list[Finding] = []
         for m in matches:
             meta = m.meta or {}
             try:
                 score = int(meta.get("score", DEFAULT_SCORE))
             except (TypeError, ValueError):
                 score = DEFAULT_SCORE
-            category = DECISIVE if str(meta.get("category", "")).lower() == DECISIVE else CONTENT
             desc = str(meta.get("description", "")) or "rule matched"
-            out.append(Finding(f"yara:{m.rule}", max(0, min(100, score)),
-                               f"YARA {m.rule}: {desc}", category,
-                               info={"rule": m.rule, "source": "sentinel-starter", "description": desc}))
+            c = classify({"id": f"sentinel-starter:{m.rule}", "source": "sentinel-starter", "file": "starter.yar",
+                          "rule": m.rule, "tags": list(m.tags), "meta": dict(meta)}, self.policy.overrides)
+            if c.tier == "disabled":
+                continue
+            # Bundled rules carry curated scores; keep them (SUSPICIOUS) or use HIGH's points.
+            pts = max(0, min(100, score)) if c.tier == SUSPICIOUS else (100 if c.tier == "high" else None)
+            out.append(make_finding(m.rule, "sentinel-starter", c.tier, c.family, c.why, desc, self.policy, pts))
         return out
 
     def _match_community(self, data: bytes, externals: dict[str, str]) -> list[Finding]:
@@ -180,17 +211,21 @@ class YaraEngine:
             return [Finding("yara_timeout", 0, f"community YARA rules timed out after {self.timeout}s", CONTENT)]
         except yara.Error:
             return []
+        from sentinel.ruleset.tiers import make_finding
+
         out: list[Finding] = []
         for m in matches:
-            meta = cs.meta.get((m.namespace, m.rule))
+            key = (m.namespace, m.rule)
+            meta = cs.meta.get(key)
             if meta is None or meta["id"] in cs.disabled:
                 continue
-            desc = str(meta.get("meta", {}).get("description") or "rule matched")[:160]
-            # Conservative until tiers exist: content signal only, never decisive.
-            out.append(Finding(f"yara:{m.rule}", DEFAULT_SCORE, f"YARA {m.rule} ({meta['source']}): {desc}",
-                               CONTENT, info={"rule": m.rule, "id": meta["id"], "source": meta["source"],
-                                              "description": desc,
-                                              "author": meta.get("meta", {}).get("author", "")}))
+            c = cs.tiers[key]
+            rmeta = meta.get("meta", {})
+            # DRL 1.1: the rule author is kept with every match.
+            out.append(make_finding(m.rule, meta["source"], c.tier, c.family, c.why,
+                                    str(rmeta.get("description") or "rule matched"), self.policy,
+                                    extra={"id": meta["id"], "author": str(rmeta.get("author", ""))[:120],
+                                           "reference": str(rmeta.get("reference", ""))[:200]}))
         return out
 
 

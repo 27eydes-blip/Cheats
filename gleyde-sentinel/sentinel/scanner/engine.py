@@ -62,6 +62,14 @@ class FileResult:
         return checks.gate_score(self.findings, self.threshold)[0]
 
     @property
+    def yara_matches(self) -> list[dict[str, Any]]:
+        """Matched rules with tier, source and the one-line reason, for reports."""
+        return [{**{k: v for k, v in (f.info or {}).items()
+                    if k in ("rule", "tier", "source", "family", "id", "author", "note")},
+                 "points": f.points, "reason": f.reason}
+                for f in self.findings if f.check.startswith("yara:") and f.info]
+
+    @property
     def reasons(self) -> list[str]:
         out = [f"[+{f.points}] {f.reason}" for f in sorted(self.findings, key=lambda f: -f.points)]
         cap = checks.gate_score(self.findings, self.threshold)[1]

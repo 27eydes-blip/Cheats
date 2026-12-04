@@ -61,3 +61,28 @@ def write_lock(path: Path, repo: Path, commit: str, name: str = "local", license
     entry.update(extra)
     path.write_text(json.dumps({"version": 1, "sources": {name: entry}}))
     return path
+
+
+def make_active(cfg, files: dict[str, str], source: str = "testsrc", disabled: tuple[str, ...] = ()) -> Path:
+    """Write a promoted community ruleset directly (as `rules promote` would leave it)."""
+    import yara
+
+    from sentinel.ruleset.sync import EXTERNALS, _namespace
+
+    act = cfg.rulesets_dir / "active"
+    (act / "rules" / source).mkdir(parents=True, exist_ok=True)
+    index, paths = [], {}
+    for rel, text in files.items():
+        f = act / "rules" / source / rel
+        f.write_text(text)
+        ns = _namespace(source, rel)
+        paths[ns] = str(f)
+        for r in yara.compile(filepath=str(f), externals=EXTERNALS):
+            if not r.is_private:
+                index.append({"id": f"{source}/{rel}:{r.identifier}", "source": source, "file": rel,
+                              "namespace": ns, "rule": r.identifier, "tags": list(r.tags), "meta": dict(r.meta)})
+    yara.compile(filepaths=paths, externals=EXTERNALS).save(str(act / "compiled.yarc"))
+    (act / "rules_index.json").write_text(json.dumps(index))
+    (act / "disabled.json").write_text(json.dumps({d: {"reason": "test"} for d in disabled}))
+    (act / "manifest.json").write_text(json.dumps({"version": "testversion0001", "fpcheck": {"passed": True}}))
+    return act

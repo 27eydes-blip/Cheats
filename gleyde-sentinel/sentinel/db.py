@@ -118,6 +118,7 @@ MIGRATIONS: list[tuple[str, str, str]] = [
     ("canary_events", "exe", "TEXT"),
     ("canary_events", "attribution", "TEXT"),
     ("canary_events", "suppressed", "INTEGER NOT NULL DEFAULT 0"),
+    ("scan_results", "matches", "TEXT"),  # JSON: YARA matches with rule, tier, source, points, reason
 ]
 
 
@@ -176,15 +177,19 @@ class Database:
         )
 
     def add_scan_result(self, scan_id: int, path: str, sha256: str, size: int, score: int,
-                        reasons: list[str], note: str | None = None) -> None:
+                        reasons: list[str], note: str | None = None,
+                        matches: list[dict[str, Any]] | None = None) -> None:
         self.execute(
-            "INSERT INTO scan_results(scan_id, path, sha256, size, score, reasons, note) VALUES (?,?,?,?,?,?,?)",
-            (scan_id, path, sha256, size, score, json.dumps(reasons), note),
+            "INSERT INTO scan_results(scan_id, path, sha256, size, score, reasons, note, matches)"
+            " VALUES (?,?,?,?,?,?,?,?)",
+            (scan_id, path, sha256, size, score, json.dumps(reasons), note,
+             json.dumps(matches) if matches else None),
         )
 
     def iter_results(self, scan_id: int) -> Iterator[dict[str, Any]]:
         for r in self.query("SELECT * FROM scan_results WHERE scan_id=? ORDER BY score DESC, path", (scan_id,)):
             r["reasons"] = json.loads(r["reasons"])
+            r["matches"] = json.loads(r["matches"]) if r.get("matches") else []
             yield r
 
     # ---- canaries ------------------------------------------------------

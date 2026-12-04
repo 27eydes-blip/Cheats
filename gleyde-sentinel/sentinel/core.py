@@ -70,8 +70,11 @@ def build_yara(cfg: Config) -> YaraEngine | None:
         return None
     dirs = ([BUNDLED_RULES_DIR] if cfg.scanner.yara_bundled_rules else []) + [cfg.rules_dir]
     active = cfg.rulesets_dir / "active"
+    from sentinel.ruleset.tiers import TierPolicy
+
     return YaraEngine(dirs, timeout=cfg.scanner.yara_timeout,
-                      community_dir=active if cfg.rules.use_active_ruleset else None)
+                      community_dir=active if cfg.rules.use_active_ruleset else None,
+                      policy=TierPolicy.from_config(cfg.rules))
 
 
 def _placeholder_key(cfg: Config) -> bytes | None:
@@ -106,7 +109,8 @@ def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | N
     mark_placeholders(summary.results, db, _placeholder_key(cfg))
     for r in summary.results:
         note = r.note or r.skipped or (f"error: {r.error}" if r.error else None)
-        db.add_scan_result(scan_id, r.path, r.sha256, r.size, r.score, r.reasons, note=note)
+        db.add_scan_result(scan_id, r.path, r.sha256, r.size, r.score, r.reasons, note=note,
+                           matches=r.yara_matches)
 
     if do_quarantine:
         candidates = [r for r in summary.results

@@ -67,6 +67,13 @@ def build_scan_report(db: Database, scan_id: int, include_clean: bool = False) -
         [[r["score"], r["path"], r["sha256"], "; ".join(r["reasons"]) or "-"] for r in shown],
         note="" if shown else "No suspicious files found.",
     ))
+    matches = [(r["path"], m) for r in results for m in r.get("matches") or []]
+    rep.sections.append(Section(
+        "YARA rule matches", ["Path", "Rule", "Tier", "Source", "Points", "Why"],
+        [[p, m.get("rule"), (m.get("tier") or "-").upper(), m.get("source"), m.get("points"), m.get("reason")]
+         for p, m in matches],
+        note="" if matches else "No YARA rule matched.",
+    ))
     rep.sections.append(Section(
         "Quarantine actions", ["ID", "Path", "Score", "Status", "When"],
         [[x["id"], x["original_path"], x["score"], x["status"], x["quarantined_at"]] for x in q],

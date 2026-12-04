@@ -60,7 +60,7 @@ def test_yara_findings_feed_score_and_reasons(cfg: Config, tmp_path: Path):
     f = tmp_path / "tool.exe"
     f.write_bytes(FAKE_UPX)
     r = Scanner(cfg.scanner, yara=engine(), threshold=70).scan_file(f)
-    assert any("YARA Packed_UPX_Executable" in x for x in r.reasons)
+    assert any("YARA [SUSPICIOUS] Packed_UPX_Executable (sentinel-starter)" in x for x in r.reasons)
     assert r.score >= 30
 
 

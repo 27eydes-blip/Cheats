@@ -143,6 +143,19 @@ class RulesConfig:
     allow_restricted_rule_files: bool = False
     # Use the promoted community ruleset (<data_dir>/rulesets/active) when scanning.
     use_active_ruleset: bool = True
+    # ---- tiers and scoring (see README "Rule tiers") ----
+    # HIGH-confidence matches: points, and whether one match may quarantine on its own.
+    high_points: int = 80
+    high_decisive: bool = True
+    high_cap: int = 100
+    # SUSPICIOUS matches add points but still need a second, different kind of signal.
+    suspicious_points: int = 30
+    suspicious_cap: int = 45
+    # INFORMATIONAL matches always score 0. Override any rule's tier with a glob on
+    # "<source>/<file>:<rule>", "<source>:<rule>" or "<rule>", e.g.
+    #   [rules.tier_overrides]  "MAL_Emotet_*" = "high"   "signature-base:SUSP_*" = "informational"
+    # Use "disabled" to switch a rule off entirely.
+    tier_overrides: dict[str, str] = field(default_factory=dict)
     # ---- false-positive gate (clean corpus) ----
     # Known-benign roots. Empty = platform defaults (system binaries and libraries,
     # Python site-packages, node_modules if present) plus Sentinel's own source.
