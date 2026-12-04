@@ -291,6 +291,12 @@ class CanaryWatcher:
             except Exception:
                 details["logged_in_users"] = []
         suppressed, note = self.ignore.check(who)
+        if who.cmdline:
+            # Kept for attribution, but never with credentials in it (ours from the environment,
+            # or any password=/token=/Authorization/user:pass@ shape): stored and logged redacted.
+            from sentinel.alerts.redact import redact
+
+            who = ProcInfo(**{**who.as_dict(), "cmdline": redact(who.cmdline)})
         if note:
             details["ignore_list"] = note
         when = utcnow()

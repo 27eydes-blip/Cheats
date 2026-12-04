@@ -113,6 +113,28 @@ Branch `phase-2b2`, from `phase-2b-alerts`. Not merged to main.
   names and a symlink refused.
 - Full suite: 595 passed, 1 skipped.
 
+## Item 5: verification
+- New: tests/test_e2e_2b2.py. End-to-end on mock transports with client "Acme Dental": decoy file opened by
+  a process whose command line carries the SMTP password, SendGrid key and Twilio token -> critical SMS +
+  email; nightly scan target removed -> scheduled run failed -> high alert, email transport failing with
+  the password in its error (stored redacted, alert kept for the digest); canary watcher stopped ->
+  "Canary watcher is DOWN" email with the client name to the client's recipients; watcher back -> info
+  "back up"; status --json; month report = Needs attention for the decoy and the failed scan; scheduled
+  monthly email with the PDF attached.
+- Redaction sweep after that run: the whole SQLite dump, every file under data_dir (outbox, canary log,
+  report HTML, PDF text, WAL), 9 dashboard pages and exports, every sent message and attachment,
+  status JSON, the engine/scheduler log and stderr. Checked for each secret in plain, URL-encoded and
+  basic-auth base64 form. Plus a transport that raises with credentials in the exception.
+- **Bug found and fixed**: canary events stored and logged the intruding process's command line raw,
+  so a credential on that command line ended up in the database and canary log. The watcher now
+  redacts `cmdline` before storing and logging (attribution kept: process, pid, user, exe).
+- Rate limit tests (item 1), report tests for empty / normal / hostile data (item 2) are listed above.
+- Docs: README (Phase 2B-2 title, env var table with the alert credentials, CLI rows, rate limits,
+  monthly report, client profile, status --json, dashboard pages), sentinel.example.toml (critical cap,
+  [reports] keys, [client]), new docs/SHIELD_OPERATIONS.md (onboarding, credentials, daily checks,
+  alert runbook, monthly report, upgrades, Shield page promises vs reality).
+- Full suite before commit: 597 passed, 1 skipped. Stress results (3 runs + CPU load) in the summary.
+
 # Phase 2B: scheduled scans, alerts, monthly reports
 
 Branch `phase-2b-alerts`, from `phase-2a-detection` at f0125f8. Not merged to main.

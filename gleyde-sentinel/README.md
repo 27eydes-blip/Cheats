@@ -1,4 +1,4 @@
-# Gleyde Sentinel — Phase 2B
+# Gleyde Sentinel — Phase 2B-2
 
 Gleyde Sentinel is a defensive security agent for Gleyde Technologies. It does four things:
 
@@ -20,6 +20,7 @@ cd gleyde-sentinel
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"                                # dev includes pytest and yara-python
 pip install -e ".[yara]"                               # or: runtime + YARA only
+pip install -e ".[pdf]"                                # branded PDF reports (WeasyPrint; needs Pango)
 cp sentinel.example.toml sentinel.toml                 # optional: thresholds, paths
 pytest                                                 # run the test suite
 ```
@@ -31,6 +32,10 @@ API keys and the vault key come from environment variables or the OS keychain, n
 | `GLEYDE_VT_API_KEY` | VirusTotal API key |
 | `GLEYDE_ANYRUN_API_KEY` | ANY.RUN API key |
 | `GLEYDE_QUARANTINE_KEY` | Vault key (Fernet). Overrides the OS keychain. Needed where no keychain exists, see [Vault key](#vault-key). |
+| `GLEYDE_SMTP_USER`, `GLEYDE_SMTP_PASSWORD` | SMTP login for alert and report email (`[alerts] email_transport = "smtp"`) |
+| `GLEYDE_SENDGRID_API_KEY` | SendGrid key (`email_transport = "sendgrid"`) |
+| `GLEYDE_TWILIO_ACCOUNT_SID`, `GLEYDE_TWILIO_AUTH_TOKEN` | Twilio SMS (`sms_transport = "twilio"`) |
+| `GLEYDE_ALERTS_DRY_RUN` | `1`: never send anything, whatever the config says (the test suite always sets it) |
 | `GLEYDE_SENTINEL_CONFIG` | Optional path to the config file |
 
 > **Back up the quarantine key.** If you lose it, the files in the vault cannot be restored.
@@ -67,14 +72,16 @@ The generator creates only benign files: the EICAR test string, plain text with 
 | `sentinel rules promote` | Activates the staged set, only if fpcheck ran on exactly that version and passed. Keeps the previous set as `active.prev`. Builds the file-type groups. |
 | `sentinel watch-files [DIR ...] [--no-quarantine] [--verbose]` | Real-time scanning of the given directories (or `[realtime] paths`). Silent unless `--verbose`. |
 | `sentinel rules fpcheck --starter [--path DIR]` | Runs the bundled starter rules and your local rules folder over the clean corpus; rules that hit clean files are switched off (`<data_dir>/rulesets/starter_disabled.json`). |
-| `sentinel status` | Canary watcher, file watcher, scheduler, failed/missed scheduled scans, QUARANTINE BLOCKED. Exit 4 if a watcher or the scheduler is down. |
+| `sentinel status [--json]` | Canary watcher, file watcher, scheduler, failed/missed scheduled scans, QUARANTINE BLOCKED. Exit 4 if a watcher or the scheduler is down. `--json`: watchers, last scan, open alerts, key state, ruleset version, client (see [Client profile](#client-profile-and-status-phase-2b-2-item-3)). |
 | `sentinel schedule add NAME PATH (--daily HH:MM[,HH:MM] \| --weekly mon,thu@HH:MM \| --cron EXPR \| --every 6h) [--profile quick\|full]` | Adds a scheduled scan (local time). |
 | `sentinel schedule list\|remove NAME\|run-now NAME\|runs [NAME]\|daemon` | Lists schedules (next run, last result), removes one, runs one now in the foreground, shows the run history, or runs due schedules forever. |
 | `sentinel alerts list [--severity S] [--json]` | Recent alerts, their counts and how each was delivered. |
 | `sentinel alerts check` | Runs every alert source once now (the scheduler and the watchers do this every 30 s). |
 | `sentinel alerts test [--channel email\|sms]` | Sends a test alert through the configured channels and says whether anything left the machine. |
 | `sentinel alerts digest` | Sends the digest now. |
-| `sentinel report monthly [--month YYYY-MM \| --current] [--format html\|pdf\|both] [--out DIR]` | Writes the monthly security report (default: last month) as local files. |
+| `sentinel report generate --month YYYY-MM [--client NAME] [--sample] [--format html\|pdf\|both] [--out DIR]` | Writes the client-facing monthly security report (branded PDF + HTML). `--sample` writes made-up preview data watermarked SAMPLE DATA. |
+| `sentinel report schedule [--run-now [--month YYYY-MM] [--force]]` | Shows the monthly report schedule (on/off, email, next run, last result), or does now what the scheduler does on the 1st. |
+| `sentinel report monthly [--month YYYY-MM \| --current] [--format html\|pdf\|both] [--out DIR]` | Writes the detailed technical audit for a month (default: last month) as local files. |
 | `sentinel quarantine list [--all] [--json]` | Lists vault items (`--all` includes restored items). |
 | `sentinel quarantine restore <id> [--to PATH] [--force]` | Decrypts a file, checks its hash and puts it back with its original mode and mtime. |
 | `sentinel canary deploy <dir>` | Writes `passwords.xlsx`, `wallet_backup.txt` and `client_list.docx`. It never overwrites existing files. |
@@ -290,17 +297,41 @@ Sources, default severity: canary opened (**critical**); file quarantined, HIGH-
 
 - **Routing** per severity (`[alerts.routes]`): `sms`, `email`, `digest` (daily summary at `digest_time`), or nothing (dashboard only). Every alert is stored and on the dashboard Alerts page whatever its route.
 - **Dedup**: the same source and subject within `dedup_window_minutes` is one alert with a count; nothing is re-sent. **Grouping**: a burst (e.g. a full scan quarantining 40 files) becomes one alert listing them. **Conditions** (watcher down, key missing) alert when they start, every `reminder_hours` while they last, and once when they recover.
-- **Rate limit** per channel per hour (`[alerts.rate_limit_per_hour]`); alerts over the limit, and alerts whose delivery failed, go into the next digest instead of being dropped.
+- **Rate limit** per channel per hour (`[alerts.rate_limit_per_hour]`, default sms 5 / email 20); alerts over the limit, and alerts whose delivery failed, go into the next digest instead of being dropped. **Critical** alerts do not count against that cap and have their own, higher one (`[alerts.critical_rate_limit_per_hour]`, default sms 20 / email 60). When alerts were held back, one "N more alerts suppressed" message per channel per hour says how many, by severity.
 - **Delivery** is dry-run unless configured: SMTP (STARTTLS or TLS only), SendGrid or Twilio, with credentials from environment variables only. `GLEYDE_ALERTS_DRY_RUN=1` forces dry-run. Every delivery attempt is recorded; errors are redacted (env secret values in plain, URL-encoded and basic-auth form, `Authorization` headers, `user:pass@` URLs, `password=` pairs).
 - **Content**: paths, hashes, scores, rule names, process name, pid, user and executable path. Never file contents, never process command lines.
 - Who runs the checks: the scheduler service every 30 s, and the canary and file watchers from their heartbeat threads (so a dead scheduler is still reported). A canary event triggers a check at once. A cross-process lock keeps two checks from overlapping. If no Sentinel service runs at all, nothing alerts: `sentinel status` and the dashboard still show the state.
 
-### Monthly reports (Phase 2B item 3)
+### Monthly security report (Phase 2B-2 item 2)
 
-One calendar month (UTC) from the local database: totals with the change against the previous month, health at report time (watchers, scheduler, quarantine key, ruleset, last sync), scheduled runs per schedule and their problems, the 50 highest-risk files, quarantine actions, canary events, alerts by severity and source, and alert delivery. Paths, hashes, scores, rule and process names only.
+`sentinel report generate --month 2026-11` writes `<data_dir>/reports/security-2026-11[-client].pdf` and `.html` (mode 0600): a short report for the client, in plain English. Dark theme with gold accents; `[reports] brand_name` and `[reports] logo` (PNG or JPEG, up to 512 KB).
 
-- The scheduler writes last month's report on the 1st to `<data_dir>/reports/monthly-YYYY-MM.html` and `.pdf` (mode 0600) and raises an info alert with the path. A month with no activity (e.g. before install) is skipped.
-- The report is never emailed or uploaded; the alert only says it exists. Dashboard: Reports page, any month as HTML or PDF.
+- **Status**: *Protected* or *Needs attention*, with the reasons: decoy files touched, high-risk files not quarantined, scheduled scans failed or missed, no scans in a finished month, nothing running at all, a component under `[reports] uptime_target` (95 %), the quarantine key blocked, alert deliveries failed. Quarantined threats on their own are *Protected* (they were handled) with a "review them" action.
+- **Contents**: executive summary; scans run and files checked; threats quarantined (path, SHA-256, score); decoy-file events (process and user); watcher uptime per component, with outages; alerts raised, sent, dry-run, held back by the rate limit and failed; ruleset version; this month against last month; recommended actions built only from the findings.
+- **Real numbers only.** Uptime comes from the heartbeat history (one row per unbroken run of heartbeats; a gap over 5 minutes is an outage), measured from the first heartbeat if Sentinel was installed mid-month. A component that never ran says "no data", not 100 %. A month with nothing found says **No threats detected** with its real counts and uptime. Uptime history starts with this version: earlier months show "no data".
+- **Sample data**: `--sample` writes `sample-security-*.pdf/html` from fixed made-up numbers, watermarked SAMPLE DATA on every page. Nothing is read from or written to the database.
+- **Safe with hostile file names**: every value is HTML-escaped; control, bidi and zero-width characters are shown as `\uXXXX`; values over 160 characters are shortened in the middle; tables wrap anywhere. The PDF renderer may load only inline `data:` URIs (no files, no URLs).
+- **Schedule**: the scheduler service writes last month's report on the 1st (or the first time it runs after that) and raises an info alert. With `[reports] email_monthly = true` it emails the PDF through the alert email transport to `[reports] email_to` (else `[client] email_to`, else `[alerts] email_to`). Dry-run unless real email is configured. A failed email is retried every 6 hours, 3 attempts, then a medium alert. `sentinel report schedule` shows the state.
+- **PDF engine**: WeasyPrint (`pip install -e ".[pdf]"`, needs Pango). Without it the same facts go into a plainer ReportLab PDF. `report generate` prints which one it used.
+- `sentinel report monthly` is still there: the detailed technical audit (top 50 files, per-schedule runs, delivery by channel and status).
+
+### Client profile and status (Phase 2B-2 item 3)
+
+```toml
+[client]
+name = "Acme Dental"
+machines = ["front-desk-pc", "office-mac"]
+contacts = ["Jane Doe <jane@acme.example>", "+15551230000"]
+plan = "Business"
+email_to = ["it@acme.example"]      # alert recipients for this client
+sms_to = ["+15551230000"]
+[client.routes]
+high = ["sms", "email"]             # per-severity override of [alerts.routes]
+```
+
+The name appears in alert subjects and texts (`Gleyde Sentinel · Acme Dental`), the digest, the report and its file name, `sentinel status` and the dashboard header. `plan` is a label: it changes nothing. `machines` is a list of labels: each machine runs its own Sentinel and its report covers that machine only.
+
+`sentinel status --json` prints one JSON object (`schema: 1`): `watchers` (canary, file_watcher, scheduler: state, message, last beat), `last_scan`, `last_scheduled_run`, `overdue_schedules`, `open_alerts` (waiting for the digest, or critical/high/medium in the last 24 h; there is no acknowledge button), `key` (where it comes from, blocked or not; never the key), `ruleset` (active version, rules, FP-gate disabled, last sync), `ok` and `problems`. Exit 4 if a watcher is down.
 
 ### Dashboard (item 7)
 
@@ -311,7 +342,10 @@ Pages for the overview, scans, the quarantine vault, canary alerts (and ignored 
 - Login with a password chosen on first run (≥ 12 characters, argon2id hash in SQLite). Sessions are server-side (only a hash of the cookie is stored), `HttpOnly`, `SameSite=Strict`, expire after `session_hours`. Repeated wrong passwords lock the login out with a doubling delay. Changing the password signs every session out.
 - Every POST needs a CSRF token tied to the session, and a cross-site `Origin`/`Referer` is refused.
 - Security headers: a strict Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`, `no-store`.
-- File names and paths are escaped in HTML and PDF output. The dashboard is read-only: restores happen in the CLI.
+- File names and paths are escaped in HTML and PDF output. The dashboard is read-only (restores happen in the CLI) except for one button:
+- **Alerts** page: history with per-alert delivery status, delivery counts for 24 h / 7 d / all (sent, dry-run, suppressed by the rate limit, failed), the hourly limits, the "more alerts suppressed" messages, digests, and **Send test alert** (POST with CSRF; one every 60 s and 5 per hour, CLI included).
+- **Schedules** page: each schedule's next and last run and status, MISSED, recent runs, and the monthly report schedule.
+- **Reports** page: saved reports to download (attachments only; names checked; symlinks refused; served with a CSP that runs nothing), and any month's client report or technical audit built on demand.
 
 ## Tests
 
@@ -319,4 +353,4 @@ Pages for the overview, scans, the quarantine vault, canary alerts (and ignored 
 pytest -q
 ```
 
-205 tests (1 skipped when run as root). All network calls go to mocked transports; the tests never touch a real keychain (an in-memory keyring is installed for every test). Linux-only tests (inotify, fanotify, systemd) run real watchers and real reader processes; fanotify tests are skipped without root.
+About 600 tests (1 skipped when run as root). Every email and SMS goes to a mock or dry-run transport: the suite forces `GLEYDE_ALERTS_DRY_RUN=1` and removes the credential variables. All network calls go to mocked transports; the tests never touch a real keychain (an in-memory keyring is installed for every test). Linux-only tests (inotify, fanotify, systemd) run real watchers and real reader processes; fanotify tests are skipped without root.
