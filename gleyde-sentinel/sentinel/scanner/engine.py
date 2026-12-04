@@ -26,7 +26,7 @@ from typing import Any, Callable, Iterable, Iterator
 from sentinel.config import ScannerConfig
 from sentinel.scanner import checks
 from sentinel.scanner.checks import Finding
-from sentinel.scanner.fileio import externals_for
+from sentinel.scanner.fileio import externals_for, mapped
 
 CHUNK = 1024 * 1024
 HEAD_BYTES = 64
@@ -56,6 +56,7 @@ class FileResult:
     head: bytes = field(default=b"", repr=False)
     # Quarantine threshold used by the second-signal gate (101 = no gate).
     threshold: int = field(default=101, repr=False)
+    cached: bool = field(default=False, repr=False)
 
     @property
     def score(self) -> int:
@@ -184,15 +185,34 @@ def _is_under(path: str, roots: Iterable[str]) -> str | None:
     return None
 
 
+CACHE_SCHEMA = "2a-1"
+# Without worker processes YARA gets a bounded in-memory copy instead of a mapping:
+# a mapped file truncated mid-scan raises SIGBUS, which must only ever kill a worker.
+INPROCESS_YARA_MAX = 64 * 1024 * 1024
+POOL_MIN_FILES = 32  # below this, starting worker processes costs more than it saves
+
+
+def auto_workers(n: int) -> int:
+    if n >= 0:
+        return n
+    return max(1, min(4, os.cpu_count() or 1))
+
+
 class Scanner:
     def __init__(self, config: ScannerConfig, blocklist: set[str] | None = None,
                  mount_table: dict[str, str] | None = None, allowlist: checks.Allowlist | None = None,
-                 threshold: int = 101, yara: Any = None) -> None:
+                 threshold: int = 101, yara: Any = None, cache: Any = None, workers: int = 0,
+                 in_worker: bool = False) -> None:
         self.config = config
         self.blocklist = blocklist if blocklist is not None else checks.load_blocklist(config.blocklist_path)
         self.allowlist = allowlist or checks.Allowlist()
         self.threshold = threshold
         self.yara = yara  # YaraEngine or None
+        self.cache = cache  # ScanCache or None
+        self.workers = auto_workers(workers)
+        self.in_worker = in_worker
+        self.pool_abandoned = 0
+        self.pool_error: str | None = None
         if mount_table is None:
             mount_table = read_mount_table() if sys.platform.startswith("linux") else {}
         skip_types = set(config.skip_fs_types)
@@ -201,7 +221,26 @@ class Scanner:
             | {_norm(mp) for mp, fstype in mount_table.items() if fstype in skip_types and mp != "/"},
             key=len, reverse=True,
         )
-        self._worker = _ReadWorker()
+        self._worker = None if in_worker else _ReadWorker()
+        self.version = self._version()
+        if self.cache is not None:
+            self.cache.begin(self.version)
+
+    def _version(self) -> str:
+        """Engine version for the scan cache: config + rules + tier policy + code."""
+        import json
+        from dataclasses import asdict
+
+        from sentinel import __version__
+
+        relevant = {k: v for k, v in asdict(self.config).items()
+                    if k not in ("workers", "cache", "skip_paths", "skip_fs_types", "exclude_dirs",
+                                 "allowlist_path", "blocklist_path")}
+        h = hashlib.sha256(json.dumps([CACHE_SCHEMA, __version__, relevant, self.threshold],
+                                      sort_keys=True, default=str).encode())
+        if self.yara is not None and hasattr(self.yara, "fingerprint"):
+            h.update(self.yara.fingerprint().encode())
+        return h.hexdigest()[:16]
 
     # ---- walking -------------------------------------------------------
     def check_target(self, target: Path) -> None:
@@ -232,62 +271,186 @@ class Scanner:
             for name in sorted(files):
                 yield rootp / name
 
-    # ---- per-file ------------------------------------------------------
-    def scan_file(self, path: Path) -> FileResult | None:
-        """Score one file. Returns None for non-regular files (symlinks, FIFOs, devices)."""
+    # ---- per-file: three stages ------------------------------------------------
+    def _pre(self, path: Path) -> tuple[os.stat_result | None, FileResult | None, bool]:
+        """(stat, early result, regular). Cheap checks that never open the file."""
         try:
             st = os.lstat(path)
         except OSError as exc:
-            return FileResult(str(path), "", 0, error=f"stat failed: {exc}")
+            return None, FileResult(str(path), "", 0, error=f"stat failed: {exc}"), True
         if not stat.S_ISREG(st.st_mode):
-            return None
-        cfg = self.config
+            return st, None, False
         trusted = self.allowlist.match_path(path)
         if trusted:
-            return FileResult(str(path), "", st.st_size, skipped=f"allowlisted ({trusted}); not read")
-        if st.st_size > cfg.max_file_size:
-            return FileResult(str(path), "", st.st_size,
-                              skipped=f"larger than max_file_size ({st.st_size} > {cfg.max_file_size} bytes); not read")
-        deadline = time.monotonic() + cfg.read_timeout
-        try:
-            sha, sample = self._worker.run(
-                lambda: read_file(path, cfg.sample_bytes, deadline), cfg.read_timeout + 1.0
-            )
-        except ReadTimeout as exc:
-            return FileResult(str(path), "", st.st_size, error=f"read timed out: {exc}")
-        except OSError as exc:
-            return FileResult(str(path), "", st.st_size, error=f"read failed: {exc}")
+            return st, FileResult(str(path), "", st.st_size, skipped=f"allowlisted ({trusted}); not read"), True
+        if st.st_size > self.config.max_file_size:
+            return st, FileResult(
+                str(path), "", st.st_size,
+                skipped=f"larger than max_file_size ({st.st_size} > {self.config.max_file_size} bytes); not read",
+            ), True
+        return st, None, True
 
-        result = FileResult(str(path), sha, st.st_size, head=sample[:HEAD_BYTES], threshold=self.threshold)
-        blocked = checks.check_blocklist(sha, self.blocklist)
-        if sha in self.allowlist.hashes and blocked is None:
-            result.note = "allowlisted hash"
-            return result
-        found: list[Finding | None] = [blocked]
-        found.append(checks.check_eicar(sample))
-        found.append(checks.check_entropy(sample, st.st_size, cfg.entropy_threshold, cfg.entropy_min_size))
-        found.extend(checks.check_extensions(path, sample))
-        found.append(checks.check_recent_executable(path, sample, st.st_mode, st.st_mtime, cfg.recent_exec_days))
-        found.append(checks.check_odd_location(path, sample, st.st_mode, cfg.odd_locations))
+    def content(self, path: str | Path) -> FileResult:
+        """Read the file once (hash + sample), run content checks and YARA.
+
+        Runs in a worker process (whole-file YARA over a read-only mapping) or
+        in-process (bounded copy). Time-dependent and list-based checks are left to
+        ``_post`` so cached results stay valid.
+        """
+        path = Path(path)
+        cfg = self.config
+        st = os.lstat(path)
+        deadline = time.monotonic() + cfg.read_timeout
+        if self.in_worker:
+            sha, sample = read_file(path, cfg.sample_bytes, deadline)
+        else:
+            assert self._worker is not None
+            sha, sample = self._worker.run(lambda: read_file(path, cfg.sample_bytes, deadline),
+                                           cfg.read_timeout + 1.0)
+        res = FileResult(str(path), sha, st.st_size, head=sample[:HEAD_BYTES], threshold=self.threshold)
+        found: list[Finding | None] = [
+            checks.check_eicar(sample),
+            checks.check_entropy(sample, st.st_size, cfg.entropy_threshold, cfg.entropy_min_size),
+            *checks.check_extensions(path, sample),
+            checks.check_odd_location(path, sample, st.st_mode, cfg.odd_locations),
+        ]
         if self.yara is not None:
-            found.extend(self.yara.match(sample, externals_for(str(path))))
-        result.findings = [f for f in found if f is not None]
-        if blocked and sha in self.allowlist.hashes:
-            result.note = "hash is on both the allowlist and the blocklist; blocklist wins"
-        return result
+            found.extend(self._yara(path, sample, st.st_size))
+        res.findings = [f for f in found if f is not None]
+        return res
+
+    def _yara(self, path: Path, sample: bytes, size: int) -> list[Finding]:
+        assert self.yara is not None
+        ext = externals_for(str(path))
+        limit = min(self.config.yara_max_bytes, self.config.max_file_size)
+        if size <= len(sample) or limit <= len(sample):
+            return self.yara.match(sample[:limit], ext)
+        if not self.in_worker:
+            limit = min(limit, INPROCESS_YARA_MAX)
+        try:
+            if self.in_worker:
+                with mapped(path, limit) as data:
+                    return self.yara.match(data, ext)
+            with open(path, "rb", buffering=0) as fh:  # bounded copy; never a mapping in-process
+                return self.yara.match(fh.read(limit), ext)
+        except OSError as exc:
+            return self.yara.match(sample, ext) + [
+                Finding("yara_partial", 0, f"YARA saw only the first {len(sample)} bytes: {exc}", "info")]
+
+    def _post(self, res: FileResult, st: os.stat_result) -> FileResult:
+        """Checks that depend on time or on lists that can change between scans."""
+        path = Path(res.path)
+        res.threshold = self.threshold
+        blocked = checks.check_blocklist(res.sha256, self.blocklist)
+        if res.sha256 in self.allowlist.hashes and blocked is None:
+            res.findings = []
+            res.note = "allowlisted hash"
+            return res
+        recent = checks.check_recent_executable(path, res.head, st.st_mode, st.st_mtime,
+                                                self.config.recent_exec_days)
+        res.findings = [f for f in ([blocked] + res.findings + [recent]) if f is not None]
+        if blocked and res.sha256 in self.allowlist.hashes:
+            res.note = "hash is on both the allowlist and the blocklist; blocklist wins"
+        return res
+
+    def _cache_put(self, res: FileResult, st: os.stat_result) -> None:
+        if self.cache is None or res.error or res.skipped:
+            return
+        if any(f.check in ("yara_timeout", "yara_partial", "yara_max_matches") for f in res.findings):
+            return  # incomplete: scan again next time
+        self.cache.put(res.path, st, self.version, res.sha256, res.head, res.findings)
+
+    def _from_cache(self, path: Path, st: os.stat_result) -> FileResult | None:
+        if self.cache is None:
+            return None
+        hit = self.cache.get(str(path), st, self.version)
+        if hit is None:
+            return None
+        sha, head, findings = hit
+        res = FileResult(str(path), sha, st.st_size, findings=findings, head=head, threshold=self.threshold)
+        res.cached = True
+        return res
+
+    def scan_file(self, path: Path) -> FileResult | None:
+        """Score one file in-process. Returns None for non-regular files."""
+        st, early, regular = self._pre(path)
+        if not regular:
+            return None
+        if early is not None:
+            return early
+        assert st is not None
+        res = self._from_cache(path, st)
+        if res is None:
+            try:
+                res = self.content(path)
+            except ReadTimeout as exc:
+                return FileResult(str(path), "", st.st_size, error=f"read timed out: {exc}")
+            except OSError as exc:
+                return FileResult(str(path), "", st.st_size, error=f"read failed: {exc}")
+            self._cache_put(res, st)
+        return self._post(res, st)
+
+    # ---- many files ------------------------------------------------------------
+    def scan_paths(self, paths: Iterable[Path], on_result: Callable[[FileResult], None] | None = None,
+                   ) -> list[FileResult]:
+        """Scan many files, in worker processes when it pays off. Results keep input order."""
+        paths = list(paths)
+        out: list[FileResult | None] = [None] * len(paths)
+        todo: list[tuple[int, Path, os.stat_result]] = []
+        for i, p in enumerate(paths):
+            st, early, regular = self._pre(p)
+            if not regular:
+                continue
+            if early is not None:
+                out[i] = early
+                continue
+            assert st is not None
+            cached = self._from_cache(p, st)
+            if cached is not None:
+                out[i] = self._post(cached, st)
+                continue
+            todo.append((i, p, st))
+        if self.workers > 0 and len(todo) >= POOL_MIN_FILES:
+            self._scan_pool(todo, out)
+        else:
+            for i, p, _ in todo:
+                out[i] = self.scan_file(p)
+        if self.cache is not None:
+            self.cache.flush()
+        results = [r for r in out if r is not None]
+        if on_result:
+            for r in results:
+                on_result(r)
+        return results
+
+    def _scan_pool(self, todo: list[tuple[int, Path, os.stat_result]], out: list[FileResult | None]) -> None:
+        from sentinel.scanner.pool import ContentPool, PoolError
+
+        job_timeout = self.config.read_timeout + 3 * max(1, getattr(self.yara, "timeout", 10)) + 5
+        try:
+            pool = ContentPool(min(self.workers, len(todo)), self.config,
+                               self.yara.spec() if self.yara is not None else None, self.threshold, job_timeout)
+        except (PoolError, OSError) as exc:
+            self.pool_error = f"worker processes unavailable ({exc}); scanned in-process"
+            for i, p, _ in todo:
+                out[i] = self.scan_file(p)
+            return
+        stats = {i: st for i, _, st in todo}
+        try:
+            for i, path, res, err in pool.run((i, str(p)) for i, p, _ in todo):
+                st = stats[i]
+                if err is not None or res is None:
+                    out[i] = FileResult(path, "", st.st_size, error=err or "no result")
+                    continue
+                self._cache_put(res, st)
+                out[i] = self._post(res, st)
+        finally:
+            self.pool_abandoned += pool.abandoned
+            pool.close()
 
     def scan(self, target: str | Path, skip_paths: Iterable[str] = (), skip_dirs: Iterable[Path] = (),
              on_result: Callable[[FileResult], None] | None = None) -> list[FileResult]:
         """Scan a file or directory tree. ``skip_paths`` are never opened (canaries)."""
         skip = {_norm(p) for p in skip_paths}
-        results: list[FileResult] = []
-        for path in self.iter_files(Path(target), skip_dirs):
-            if _norm(path) in skip:
-                continue
-            res = self.scan_file(path)
-            if res is None:
-                continue
-            results.append(res)
-            if on_result:
-                on_result(res)
-        return results
+        paths = [p for p in self.iter_files(Path(target), skip_dirs) if _norm(p) not in skip]
+        return self.scan_paths(paths, on_result)

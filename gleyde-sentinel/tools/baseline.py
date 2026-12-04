@@ -38,11 +38,11 @@ REVIEW_FIXTURES = {
 }
 
 
-def build_scanner(cfg: Config):
+def build_scanner(cfg: Config, use_cache: bool = False):
     """The scanner exactly as `sentinel scan` would build it (minus quarantine)."""
     try:
         from sentinel.core import build_scanner as core_build
-        return core_build(cfg)
+        return core_build(cfg, use_cache=use_cache)
     except ImportError:  # baseline: before Phase 2A
         from sentinel.core import build_yara
         from sentinel.scanner import Scanner
@@ -117,9 +117,19 @@ def scan_corpus(cfg: Config, scanner, max_files: int) -> dict:
     }
 
 
-def run(cfg: Config, max_files: int) -> dict:
-    scanner = build_scanner(cfg)
+def run(cfg: Config, max_files: int, use_cache: bool = False) -> dict:
+    scanner = build_scanner(cfg, use_cache)
     yara = getattr(scanner, "yara", None)
+    corpus = scan_corpus(cfg, scanner, max_files)
+    if getattr(scanner, "cache", None) is not None:
+        # Second pass over the unchanged corpus: what an incremental rescan costs.
+        cache = scanner.cache
+        h0, m0 = cache.hits, cache.misses
+        again = scan_corpus(cfg, scanner, max_files)
+        corpus["second_run"] = {"seconds": again["seconds"], "cache_hits": cache.hits - h0,
+                                "cache_misses": cache.misses - m0,
+                                "cache_hit_rate": round((cache.hits - h0) / max(1, again["files"]), 4),
+                                "would_quarantine": again["would_quarantine"]}
     return {
         "sentinel_version": __version__, "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "host": {"platform": platform.platform(), "python": platform.python_version(),
@@ -127,7 +137,8 @@ def run(cfg: Config, max_files: int) -> dict:
         "threshold": cfg.quarantine.threshold,
         "ruleset": yara.status() if yara is not None and hasattr(yara, "status") else "no YARA",
         "fixtures": scan_fixtures(cfg, scanner),
-        "corpus": scan_corpus(cfg, scanner, max_files),
+        "workers": getattr(scanner, "workers", 0),
+        "corpus": corpus,
     }
 
 
@@ -155,13 +166,19 @@ def main() -> int:
     ap.add_argument("--baseline", default="baseline.json")
     ap.add_argument("--data-dir", help="Sentinel data dir (for a promoted community ruleset)")
     ap.add_argument("--max-files", type=int, default=None, help="corpus files per root")
+    ap.add_argument("--cache", action="store_true", help="use the scan cache and time a second (warm) run")
+    ap.add_argument("--workers", type=int, help="override [scanner] workers")
     args = ap.parse_args()
     cfg = Config(data_dir=Path(args.data_dir) if args.data_dir else Path(tempfile.mkdtemp(prefix="gs-bl-data-")))
-    result = run(cfg, args.max_files or cfg.rules.corpus_max_files_per_root)
+    if args.workers is not None:
+        cfg.scanner.workers = args.workers
+    result = run(cfg, args.max_files or cfg.rules.corpus_max_files_per_root, args.cache)
     if args.mode == "compare":
         result = {"now": result, "diff": compare(json.loads(Path(args.baseline).read_text()), result)}
     out = Path(args.out or ("baseline.json" if args.mode == "record" else "comparison.json"))
     out.write_text(json.dumps(result, indent=2) + "\n")
+    if args.mode == "compare" and "second_run" in result["now"]["corpus"]:
+        result["diff"]["second_run"] = result["now"]["corpus"]["second_run"]
     summary = result["diff"] if args.mode == "compare" else {
         k: result["corpus"][k] for k in ("files", "seconds", "flagged_score_gt_0", "would_quarantine")}
     print(json.dumps(summary, indent=2))

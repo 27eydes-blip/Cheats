@@ -234,7 +234,7 @@ def fp_markdown(rep: FPReport, disabled: dict[str, Any]) -> str:
 
 
 # ---- promote -----------------------------------------------------------------------------
-def promote(cfg: Config) -> dict[str, Any]:
+def promote(cfg: Config, log: Callable[[str], None] = lambda m: None) -> dict[str, Any]:
     st = staging_dir(cfg)
     manifest = read_json(st / "manifest.json")
     if not manifest:
@@ -253,6 +253,10 @@ def promote(cfg: Config) -> dict[str, Any]:
     if tmp.exists():
         shutil.rmtree(tmp)
     shutil.copytree(st, tmp)
+    if cfg.rules.prune_by_type:
+        from sentinel.ruleset.groups import build_groups
+
+        build_groups(tmp, set(read_json(st / "disabled.json", {}) or {}), log)
     manifest["promoted_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     write_json(tmp / "manifest.json", manifest)
     prev = act.with_name("active.prev")

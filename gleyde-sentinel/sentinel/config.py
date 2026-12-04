@@ -64,6 +64,15 @@ class ScannerConfig:
     yara_bundled_rules: bool = True
     yara_rules_dir: str = ""
     yara_timeout: int = 10
+    # Worker processes for reading and YARA (-1 = auto: CPU count, max 4; 0 = in-process).
+    workers: int = -1
+    # YARA sees at most this many bytes of a file (memory-mapped in a worker process).
+    yara_max_bytes: int = 512 * 1024 * 1024
+    # Stop evaluating a file after this many rule matches.
+    yara_max_matches: int = 64
+    # Incremental cache: unchanged files (path, size, mtime, ctime, inode) are not
+    # read again while the rules and config are unchanged.
+    cache: bool = True
     # Directory names skipped during the walk.
     exclude_dirs: list[str] = field(default_factory=lambda: [".git", "__pycache__", "node_modules"])
 
@@ -143,6 +152,10 @@ class RulesConfig:
     allow_restricted_rule_files: bool = False
     # Use the promoted community ruleset (<data_dir>/rulesets/active) when scanning.
     use_active_ruleset: bool = True
+    # At promote time, split rules into file-type groups (PE, ELF, Mach-O, OLE, PDF,
+    # zip, RTF) by the magic check in their condition; a file only runs the
+    # type-independent rules plus its own type's group. Lossless; see ruleset/groups.py.
+    prune_by_type: bool = True
     # ---- tiers and scoring (see README "Rule tiers") ----
     # HIGH-confidence matches: points, and whether one match may quarantine on its own.
     high_points: int = 80

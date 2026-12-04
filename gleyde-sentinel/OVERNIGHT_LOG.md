@@ -192,3 +192,68 @@ Decisions / caveats:
   all PUA vulnerable drivers → `driver`). Effect: fewer points, never more.
 
 Tests: 37 new (`tests/test_tiers.py`). Suite: **274 passed, 1 skipped**.
+
+## Item 4 — Scan performance
+
+What changed:
+- **Incremental cache** (`sentinel/scanner/cache.py`, `<data_dir>/scan_cache.db`, SQLite WAL, 0600). Key: path +
+  (dev, inode, size, mtime_ns, **ctime_ns**) + engine version. ctime is included because `touch -d` can fake an
+  mtime but not a ctime (tested). The engine version hashes the scanner config, the threshold, Sentinel's version,
+  every loaded rule file, the community ruleset version, its type groups, the disabled list, the tier policy and
+  `max_matches`; any change drops the whole cache on the next scan. Blocklist/allowlist decisions and the
+  "recently modified" check are recomputed on every hit (a blocklist update applies to cached files immediately,
+  tested). Errors, YARA timeouts, partial reads and capped results are never cached.
+- **Worker pool** (`sentinel/scanner/pool.py`): spawn-context processes, one file in flight per worker
+  (backpressure). Each job has a deadline (read timeout + 3x YARA timeout + 5 s); a worker past it, or one that
+  dies (e.g. SIGBUS on a file truncated under its mapping), is killed and replaced and the file is reported as an
+  error. Used when there are ≥ 32 uncached files; `[scanner] workers = -1` (auto, up to 4) / `0` (in-process).
+- **Bounded reads**: workers run YARA over a read-only mmap of up to `yara_max_bytes` (512 MB, also capped by
+  `max_file_size`); in-process scanning never maps (a SIGBUS there would kill the scanner) and copies at most 64 MB.
+  Before this item YARA only saw the first 1 MB of each file.
+- **Per-file YARA timeout** (existing `yara_timeout`) and a **max-match cap** (`yara_max_matches = 64`, via a match
+  callback that aborts): a capped file gets a 0-point `yara_max_matches` note and is not cached.
+- **Rule pruning by file type** (`sentinel/ruleset/split.py`, `groups.py`; `[rules] prune_by_type = true`). At
+  promote time each rule file is split into rules; a rule goes to a type group (pe, elf, macho, ole, pdf, zip, rtf)
+  only if its condition is a top-level conjunction with an exact `uint16/uint32(0) == <magic>`, `pe.is_pe` or
+  `$x at pe.entry_point` term. Each chunk is recompiled on its own; if any chunk of a file fails (cross-rule
+  references), the whole file stays in `any`. A file runs `any` + the one group its first 4 bytes select. Rules
+  disabled by the FP gate are left out when the file compiles without them.
+  - Lossless check (not a unit test, a one-off script against the full four-source set): 7,088 corpus files plus
+    1,500 corpus files with a forced PE/ELF/Mach-O/OLE/PDF/zip/RTF header, full compile vs grouped: **0 differences**
+    (458 files matched something). Unit test `test_type_groups_are_lossless` covers or-conditions, private rules,
+    cross-references and disabled rules.
+  - Full set: any 10,104 / pe 12,306 / elf 85 / zip 28 / ole 10 / rtf 10 / pdf 2. Default set: any 2,979 / pe 3,698.
+    Build time 8.3 s (full set).
+
+Benchmarks (same ~7,090-file clean corpus, 4 CPUs; baseline = Phase 1.5 scanner, 21.25 s, first 1 MB only):
+| configuration | cold scan | vs baseline | warm (cached) rerun |
+|---|---|---|---|
+| default set, in-process (workers=0), no pruning | 31.8 s | 1.50x | — |
+| default set, 1 worker, no pruning | 30.4 s | 1.43x | — |
+| default set, 4 workers, no pruning | 9.8 s | 0.46x | 0.12 s, 100 % hits |
+| default set, 4 workers, pruned | **9.1 s** | **0.43x** | **0.11 s, 100 % hits** |
+| all four sources, 4 workers, no pruning | 119.6 s | 5.63x wall-clock (~20x per core) | — |
+| all four sources, 4 workers, pruned | **17.1 s** | **0.80x** | **0.11 s, 100 % hits** |
+The >10x-per-core slowdown of the full set is what triggered pruning. Corpus results unchanged by pruning: 178
+flagged, 0 would-quarantine for both sets. Fixture change vs baseline: `invoice.pdf.exe` 95 → 100 (item 3).
+
+Surprising:
+- Whole-file YARA (instead of the first 1 MB) makes `/usr/bin/git-lfs` match the bundled starter rule
+  `PowerShell_Download_Cradle` (SUSPICIOUS, 40 points, not quarantine-capable on its own). Starter rules do not go
+  through the FP gate. Flagged count 177 → 178 because of it. Left as is; logged as a weakness.
+- yara-python prints a RuntimeWarning per string that hits YARA's internal per-string match limit; silenced (it keeps
+  scanning, nothing actionable).
+- The starter/local-rule path ignored the match cap flag (no note, so capped results were cached). Found by the new
+  test, fixed.
+
+Not done / caveats:
+- Pruning uses magic bytes only, not extensions (extension routing would not be lossless). Script rules are not a
+  separate group: script detection conditions are string-based, there is no magic to gate on.
+- The pool's start-up cost (~1 s per worker, each loads the compiled rules) makes it slower than in-process for
+  small scans, hence the 32-file minimum.
+- macOS/Windows: spawn is the default there anyway; mmap and the ctime key are untested on those platforms
+  (Windows `st_ctime` is creation time, so on Windows the cache relies on mtime + size).
+
+Tests: 37 new (`tests/test_scan_perf.py`: cache hit/miss/ctime/rule change/config change/blocklist on hit, match cap,
+bounded in-process read, pool abandon of hung and crashed workers, pool = in-process results, gate_group,
+group_of_data, split_rules, lossless groups, promote builds groups). Suite: **311 passed, 1 skipped**.

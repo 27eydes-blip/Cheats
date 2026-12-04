@@ -16,6 +16,7 @@ import io
 import os
 import shutil
 import tempfile
+import warnings
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +28,10 @@ try:  # optional dependency
     import yara  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - exercised when yara-python is absent
     yara = None
+
+# yara-python warns once per string that hits its per-string match limit (it keeps
+# scanning). Expected for broad community rules on large files; not actionable.
+warnings.filterwarnings("ignore", message="too many matches for string", category=RuntimeWarning)
 
 BUNDLED_RULES_DIR = Path(__file__).resolve().parent.parent / "rules"
 RULE_SUFFIXES = (".yar", ".yara")
@@ -87,8 +92,29 @@ class CommunitySet:
         self.policy = policy or TierPolicy()
         self.tiers = {key: classify(entry, self.policy.overrides) for key, entry in self.meta.items()}
         self.disabled |= {self.meta[k]["id"] for k, c in self.tiers.items() if c.tier == DISABLED}
-        self.rules = yara.load(str(self.dir / "compiled.yarc"))
+        self.rules = None
+        # Type groups (built at promote time): {"any": rules, "pe": rules, ...}.
+        self.groups: dict[str, Any] = {}
+        groups = self.dir / "groups.json"
+        if groups.is_file():
+            for g, rel in json.loads(groups.read_text(encoding="utf-8")).get("groups", {}).items():
+                self.groups[g] = yara.load(str(self.dir / rel))
+        else:
+            self.rules = yara.load(str(self.dir / "compiled.yarc"))
         self.version = str(self.manifest.get("version", "?"))
+
+    def rule_sets(self, data: Any) -> list[Any]:
+        """The compiled sets to run on ``data``: everything, or with type groups,
+        the type-independent rules plus the group the first bytes select."""
+        if not self.groups:
+            return [self.rules]
+        from sentinel.ruleset.split import group_of_data
+
+        out = [self.groups["any"]] if "any" in self.groups else []
+        g = group_of_data(bytes(data[:4]))
+        if g and g in self.groups:
+            out.append(self.groups[g])
+        return out
 
     def tier_counts(self) -> dict[str, int]:
         from collections import Counter
@@ -111,6 +137,9 @@ class YaraEngine:
     community_dir: Path | None = None
     community: CommunitySet | None = None
     policy: Any = None  # sentinel.ruleset.tiers.TierPolicy
+    # Stop evaluating a file after this many rule matches (a pathological file
+    # matching thousands of rules cannot slow the scan or flood the report).
+    max_matches: int = 64
 
     def __post_init__(self) -> None:
         from sentinel.ruleset.tiers import TierPolicy
@@ -159,6 +188,57 @@ class YaraEngine:
             msg += f", {len(self.errors)} skipped with errors"
         return msg
 
+    # ---- worker processes rebuild the engine from this --------------------------
+    def spec(self) -> dict[str, Any]:
+        from dataclasses import asdict
+
+        return {"directories": [str(d) for d in self.directories], "timeout": self.timeout,
+                "community_dir": str(self.community_dir) if self.community_dir else None,
+                "policy": asdict(self.policy), "max_matches": self.max_matches}
+
+    @classmethod
+    def from_spec(cls, spec: dict[str, Any]) -> "YaraEngine":
+        from sentinel.ruleset.tiers import TierPolicy
+
+        return cls([Path(d) for d in spec["directories"]], timeout=spec["timeout"],
+                   community_dir=Path(spec["community_dir"]) if spec["community_dir"] else None,
+                   policy=TierPolicy(**spec["policy"]), max_matches=spec["max_matches"])
+
+    def fingerprint(self) -> str:
+        """Changes whenever any rule, the disabled list or the tier policy changes."""
+        import hashlib
+        import json
+        from dataclasses import asdict
+
+        h = hashlib.sha256()
+        for f in sorted(self.loaded):
+            h.update(str(f).encode() + b"\0")
+            try:
+                h.update(hashlib.sha256(f.read_bytes()).digest())
+            except OSError:
+                pass
+        if self.community is not None:
+            h.update(self.community.version.encode())
+            h.update(",".join(sorted(self.community.groups)).encode())
+            h.update(json.dumps(sorted(self.community.disabled)).encode())
+        h.update(json.dumps(asdict(self.policy), sort_keys=True).encode())
+        h.update(str(self.max_matches).encode())
+        return h.hexdigest()[:16]
+
+    def _run(self, rules: Any, data: Any, externals: dict[str, str] | None = None) -> tuple[list[Any], bool]:
+        count = 0
+
+        def cb(_: Any) -> int:
+            nonlocal count
+            count += 1
+            return yara.CALLBACK_ABORT if count >= self.max_matches else yara.CALLBACK_CONTINUE
+
+        kw: dict[str, Any] = {"data": data, "timeout": self.timeout, "callback": cb,
+                              "which_callbacks": yara.CALLBACK_MATCHES}
+        if externals is not None:
+            kw["externals"] = externals
+        return rules.match(**kw), count >= self.max_matches
+
     def match(self, data: bytes, externals: dict[str, str] | None = None) -> list[Finding]:
         from sentinel.ruleset.tiers import calibrate
 
@@ -166,7 +246,7 @@ class YaraEngine:
 
     def match_raw(self, data: bytes, externals: dict[str, str] | None = None) -> list[Finding]:
         """Tiered findings before family de-duplication and caps."""
-        if not data:
+        if not len(data):
             return []
         out: list[Finding] = []
         if self.community is not None:
@@ -174,12 +254,16 @@ class YaraEngine:
         if self._rules is None:
             return out
         try:
-            matches = self._rules.match(data=data, timeout=self.timeout)  # type: ignore[attr-defined]
+            matches, capped = self._run(self._rules, data)
         except yara.TimeoutError:
             return out + [Finding("yara_timeout", 0, f"YARA timed out after {self.timeout}s", CONTENT)]
         except yara.Error:
             return out
-        return out + self._starter_findings(matches)
+        return out + self._starter_findings(matches) + ([self._cap_note()] if capped else [])
+
+    def _cap_note(self) -> Finding:
+        return Finding("yara_max_matches", 0, f"YARA stopped after {self.max_matches} matches (max_matches)",
+                       "info")
 
     def _starter_findings(self, matches: list[Any]) -> list[Finding]:
         from sentinel.ruleset.tiers import SUSPICIOUS, classify, make_finding
@@ -205,8 +289,15 @@ class YaraEngine:
         cs = self.community
         assert cs is not None
         ext = {"filename": "", "filepath": "", "extension": "", "filetype": "", "owner": "", **externals}
+        matches: list[Any] = []
+        capped = False
         try:
-            matches = cs.rules.match(data=data, externals=ext, timeout=self.timeout)
+            for rules in cs.rule_sets(data):
+                m, c = self._run(rules, data, ext)
+                matches += m
+                capped = capped or c
+                if capped:
+                    break
         except yara.TimeoutError:
             return [Finding("yara_timeout", 0, f"community YARA rules timed out after {self.timeout}s", CONTENT)]
         except yara.Error:
@@ -226,6 +317,8 @@ class YaraEngine:
                                     str(rmeta.get("description") or "rule matched"), self.policy,
                                     extra={"id": meta["id"], "author": str(rmeta.get("author", ""))[:120],
                                            "reference": str(rmeta.get("reference", ""))[:200]}))
+        if capped:
+            out.append(self._cap_note())
         return out
 
 

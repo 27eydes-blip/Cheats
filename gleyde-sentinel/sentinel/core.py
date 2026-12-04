@@ -24,6 +24,8 @@ class ScanSummary:
     quarantined: list[tuple[FileResult, int]] = field(default_factory=list)  # (result, quarantine id)
     quarantine_errors: list[tuple[FileResult, str]] = field(default_factory=list)
     notices: list[str] = field(default_factory=list)
+    cache_hits: int = 0
+    cache_misses: int = 0
 
     @property
     def flagged(self) -> list[FileResult]:
@@ -74,7 +76,24 @@ def build_yara(cfg: Config) -> YaraEngine | None:
 
     return YaraEngine(dirs, timeout=cfg.scanner.yara_timeout,
                       community_dir=active if cfg.rules.use_active_ruleset else None,
-                      policy=TierPolicy.from_config(cfg.rules))
+                      policy=TierPolicy.from_config(cfg.rules), max_matches=cfg.scanner.yara_max_matches)
+
+
+def build_scanner(cfg: Config, use_cache: bool | None = None, workers: int | None = None) -> Scanner:
+    """The scanner exactly as `sentinel scan` builds it (rules, allowlist, cache, workers)."""
+    from sentinel.scanner.cache import ScanCache
+
+    yara_engine = build_yara(cfg)
+    want_cache = cfg.scanner.cache if use_cache is None else use_cache
+    cache = None
+    if want_cache:
+        cfg.data_dir.mkdir(parents=True, exist_ok=True)
+        cache = ScanCache(cfg.data_dir / "scan_cache.db")
+    sc = Scanner(cfg.scanner, allowlist=Allowlist.load(cfg.allowlist_path), threshold=cfg.quarantine.threshold,
+                 yara=yara_engine if yara_engine and yara_engine.active else None, cache=cache,
+                 workers=cfg.scanner.workers if workers is None else workers)
+    sc.yara_status = yara_engine  # for notices (may be inactive)
+    return sc
 
 
 def _placeholder_key(cfg: Config) -> bytes | None:
@@ -85,15 +104,16 @@ def _placeholder_key(cfg: Config) -> bytes | None:
 
 
 def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | None = None,
-             on_result: Callable[[FileResult], None] | None = None) -> ScanSummary:
+             on_result: Callable[[FileResult], None] | None = None, use_cache: bool | None = None,
+             scanner: Scanner | None = None) -> ScanSummary:
     target_path = Path(target).resolve()
     if not target_path.exists():
         raise FileNotFoundError(f"scan target not found: {target_path}")
     do_quarantine = cfg.quarantine.auto_quarantine if quarantine is None else quarantine
 
-    yara_engine = build_yara(cfg)
-    scanner = Scanner(cfg.scanner, allowlist=Allowlist.load(cfg.allowlist_path),
-                      threshold=cfg.quarantine.threshold, yara=yara_engine if yara_engine and yara_engine.active else None)
+    own_scanner = scanner is None
+    scanner = scanner or build_scanner(cfg, use_cache=use_cache)
+    yara_engine = getattr(scanner, "yara_status", scanner.yara)
     scanner.check_target(target_path)  # refuse /proc etc. before recording a scan
     scan_id = db.start_scan(str(target_path))
     summary = ScanSummary(scan_id, str(target_path))
@@ -106,6 +126,16 @@ def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | N
         skip_dirs=[cfg.data_dir, cfg.rules_dir, BUNDLED_RULES_DIR],
         on_result=on_result,
     )
+    if scanner.cache is not None:
+        summary.cache_hits, summary.cache_misses = scanner.cache.hits, scanner.cache.misses
+        summary.notices.append(f"cache: {scanner.cache.hits} unchanged file(s) not re-read, "
+                               f"{scanner.cache.misses} scanned")
+        if own_scanner:
+            scanner.cache.close()
+    if scanner.pool_error:
+        summary.notices.append(scanner.pool_error)
+    if scanner.pool_abandoned:
+        summary.notices.append(f"{scanner.pool_abandoned} file(s) abandoned after a worker hung or crashed")
     mark_placeholders(summary.results, db, _placeholder_key(cfg))
     for r in summary.results:
         note = r.note or r.skipped or (f"error: {r.error}" if r.error else None)

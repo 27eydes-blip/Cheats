@@ -195,7 +195,7 @@ def cmd_rules_promote(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.ruleset.gate import GateError, promote
 
     try:
-        man = promote(cfg)
+        man = promote(cfg, log=print)
     except GateError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
