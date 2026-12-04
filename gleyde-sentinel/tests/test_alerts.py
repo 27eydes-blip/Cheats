@@ -513,8 +513,14 @@ def test_maybe_check_interval_and_disabled(cfg: Config, db: Database):
 def test_canary_event_alerts_immediately(cfg: Config, db: Database, tmp_path: Path):
     from sentinel.canary import CanaryWatcher, deploy
 
+    from sentinel.alerts import engine as E
+
     deploy(cfg, db, tmp_path / "share")
     AlertEngine(cfg, db).check()  # watermarks
+    for _ in range(200):  # a background check left over from an earlier test must finish first
+        if not E._running.locked():
+            break
+        time.sleep(0.05)
     c = db.active_canaries()[0]
     CanaryWatcher(cfg, db, attribute_processes=False).record(c, c["path"], "opened")
     for _ in range(100):
