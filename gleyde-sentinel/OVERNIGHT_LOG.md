@@ -43,6 +43,13 @@ Branch `phase-2b2`, from `phase-2b-alerts`. Not merged to main.
   (`window_hours`) and in the module docstring.
 - Item 3: the key's *source* (env / keyring / legacy-file) is reported, never the key.
 
+- Item 4: the "Test alert" button is limited for everyone, CLI included (it counts `kind='test'`
+  deliveries): one every 60 s, 5 per hour. Over the limit it redirects with a fixed message; the query
+  string only selects one of three canned messages, so nothing user-supplied is reflected.
+- Item 4: saved report files are served only as attachments, only for names matching
+  `^[a-z0-9][a-z0-9-]*\.(pdf|html)$` directly inside the reports folder (symlinks refused), with a
+  `sandbox` CSP that runs nothing. The on-demand client report HTML gets the same CSP.
+
 ## Item 1: rate limits
 - `alert_deliveries.bucket` (normal | critical | summary) added by migration. The hourly count is per
   channel per bucket over sent and dry-run deliveries.
@@ -88,6 +95,23 @@ Branch `phase-2b2`, from `phase-2b-alerts`. Not merged to main.
   client recipients satisfy the transport check, report shows the client, status JSON (fresh, busy with
   a secret in an alert title and a stale watcher), CLI.
 - Full suite: 573 passed, 1 skipped.
+
+## Item 4: dashboard pages
+- Alerts: delivery cards (24 h: alerts, sent, dry-run, suppressed, failed), a 24 h / 7 d / all table,
+  normal and critical hourly limits, suppressed count per channel, the "more alerts suppressed"
+  messages, history with per-alert delivery status (unchanged), recent digests, and a
+  **Send test alert** POST form (login + CSRF + same-origin + rate limit).
+- Schedules: existing schedule table (next run, last run, status, MISSED) plus a Monthly report row
+  (on/off, email on/off and recipient count, next run, last run with status and attempts).
+- Reports: saved files (client reports, samples, technical audits) with size, time and Download;
+  per month "Client report" PDF/HTML built on demand and the technical audit as before.
+- Header shows the client name and plan when set. The dashboard is no longer strictly read-only: the
+  module docstring says so.
+- Tests: tests/test_dashboard_2b2.py (22): login required on every new route, test alert refused
+  without login, without/with a bad CSRF token and cross-origin; rate limit (gap and hourly cap);
+  failure shown; hostile titles, details, targets and client name escaped; downloads; 9 traversal
+  names and a symlink refused.
+- Full suite: 595 passed, 1 skipped.
 
 # Phase 2B: scheduled scans, alerts, monthly reports
 

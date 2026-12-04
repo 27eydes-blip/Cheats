@@ -1,16 +1,28 @@
 {% extends "base.html" %}{% from "_macros.html" import exports %}
 {% block title %}Reports{% endblock %}
 {% block content %}
-<h1>Monthly reports</h1>
-<div class="sub">Built from this machine's database for each calendar month (UTC): scans and scheduled runs, detections,
-quarantine actions, canary events, alerts and delivery, health. Paths and hashes only.
-{% if auto %}The scheduler writes last month's report to <span class="mono">{{ reports_dir }}</span> on the 1st.{% else %}Automatic monthly reports are off ([reports] monthly = false).{% endif %}
-CLI: <span class="mono">sentinel report monthly --month YYYY-MM</span>.</div>
+<h1>Reports</h1>
+<div class="sub">Built from this machine's database. Paths and hashes only, never file contents.
+{% if auto %}The scheduler writes last month's client report to <span class="mono">{{ reports_dir }}</span> on the 1st
+(next: {{ schedule.next_run }}{% if schedule.email %}, emailed to {{ schedule.recipients|length }} recipient(s){% endif %}).
+{% else %}Automatic monthly reports are off ([reports] monthly = false).{% endif %}
+CLI: <span class="mono">sentinel report generate --month YYYY-MM</span>.</div>
+
+<h2>Saved reports</h2>
+{% if files %}
+<table><tr><th>File</th><th>Kind</th><th>Size</th><th>Written (UTC)</th><th></th></tr>
+{% for f in files %}<tr><td class="mono">{{ f.name }}</td><td>{% if f.kind == 'sample' %}<span class="tag q">sample data</span>{% else %}{{ f.kind }}{% endif %}</td>
+<td>{{ (f.bytes / 1024)|round(1) }} KB</td><td class="mono">{{ f.modified }}</td>
+<td><a class="btn" href="/reports/file/{{ f.name|urlencode }}">Download</a></td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">No saved reports yet.</div>{% endif %}
+
+<h2>Build a report now</h2>
 {% if months %}
-<table><tr><th>Month</th><th>Saved by the scheduler</th><th>Build now</th></tr>
+<table><tr><th>Month</th><th>Client report</th><th>Technical audit</th></tr>
 {% for m in months %}<tr><td class="mono">{{ m }}</td>
-<td>{% if saved[m] %}{% for f in saved[m] %}<span class="tag">{{ f }}</span> {% endfor %}{% else %}<span class="muted">-</span>{% endif %}</td>
-<td>{{ exports('/export/monthly/' ~ m) }}</td></tr>{% endfor %}
+<td><a class="btn" href="/export/security/{{ m }}.pdf">PDF</a><a class="btn" href="/export/security/{{ m }}.html">HTML</a></td>
+<td>{{ exports('/export/monthly/' ~ m) }}{% if saved[m] %} <span class="muted">saved: {{ saved[m]|join(', ') }}</span>{% endif %}</td></tr>{% endfor %}
 </table>
 {% else %}<div class="empty">No activity recorded yet.</div>{% endif %}
 {% endblock %}

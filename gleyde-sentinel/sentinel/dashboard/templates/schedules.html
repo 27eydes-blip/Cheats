@@ -16,6 +16,15 @@ Times are the scanning machine's local time. Scheduler: <strong>{{ sched_health.
 </table>
 {% else %}<div class="empty">No scheduled scans. Add one: <span class="mono">sentinel schedule add home ~/ --daily 02:30</span></div>{% endif %}
 
+<h2>Monthly report</h2>
+<table><tr><th>Status</th><th>Email the PDF</th><th>Next run</th><th>Last run</th></tr>
+<tr><td><span class="tag {{ 'ok' if report.enabled else 'bad' }}">{{ 'on' if report.enabled else 'off' }}</span></td>
+<td>{% if report.email %}on, {{ report.recipients|length }} recipient(s){% else %}<span class="muted">off</span>{% endif %}</td>
+<td class="mono">{{ report.next_run }} <span class="muted">(report for {{ report.next_month }})</span></td>
+<td>{% if report.last %}<span class="tag {{ 'bad' if report.last.status == 'failed' else 'ok' }}">{{ report.last.status }}</span>
+ <span class="mono">{{ report.last.month }}</span> <span class="muted">{{ report.last.at }}{% if report.last.attempts %}, attempt {{ report.last.attempts }}{% endif %}{% if report.last.message %}: {{ report.last.message }}{% endif %}</span>{% else %}<span class="muted">never</span>{% endif %}</td></tr>
+</table>
+
 <h2>Recent runs</h2>
 {% if runs %}
 <table><tr><th>#</th><th>Schedule</th><th>Trigger</th><th>Status</th><th>Started</th><th>Seconds</th><th>Files</th><th>Flagged</th><th>Quarantined</th><th>Errors</th><th>Cache hits</th><th>Message</th></tr>

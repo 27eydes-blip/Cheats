@@ -7,6 +7,32 @@
 Delivery: email via <span class="mono">{{ transports.email[0] }}</span>{% if not transports.email[1] %} (not sent anywhere){% endif %},
 SMS via <span class="mono">{{ transports.sms[0] }}</span>{% if not transports.sms[1] %} (not sent anywhere){% endif %}.
 Routes: {% for sev, chans in routes.items() %}<span class="mono">{{ sev }} &rarr; {{ chans|join('+') or 'dashboard only' }}</span>{% if not loop.last %}, {% endif %}{% endfor %}.</div>
+{% if test_msg %}<div class="empty" style="border-style:solid;border-color:{{ 'var(--green)' if test_ok else 'var(--amber)' }}">{{ test_msg }}</div>{% endif %}
+<div class="bar" style="margin:14px 0">
+  <div class="cards" style="flex:1">
+    <div class="card"><div class="n">{{ stats['24h'].alerts }}</div><div class="l">Alerts, last 24 h</div></div>
+    <div class="card"><div class="n">{{ stats['24h'].get('sent', 0) }}</div><div class="l">Messages sent, 24 h</div></div>
+    <div class="card"><div class="n">{{ stats['24h'].get('dry-run', 0) }}</div><div class="l">Dry-run only, 24 h</div></div>
+    <div class="card"><div class="n">{{ stats['24h'].get('rate_limited', 0) }}</div><div class="l">Suppressed (rate limit), 24 h</div></div>
+    <div class="card"><div class="n">{{ stats['24h'].get('failed', 0) }}</div><div class="l">Failed, 24 h</div></div>
+  </div>
+  <form method="post" action="/alerts/test">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button class="btn" type="submit" style="background:none;cursor:pointer">Send test alert</button>
+  </form>
+</div>
+<h2>Delivery</h2>
+<table><tr><th>Period</th><th>Alerts</th><th>Sent</th><th>Dry-run</th><th>Suppressed (rate limit)</th><th>Failed</th></tr>
+{% for label in ['24h', '7d', 'all'] %}<tr><td>{{ label }}</td><td>{{ stats[label].alerts }}</td><td>{{ stats[label].get('sent', 0) }}</td><td>{{ stats[label].get('dry-run', 0) }}</td><td>{{ stats[label].get('rate_limited', 0) }}</td><td>{{ stats[label].get('failed', 0) }}</td></tr>{% endfor %}
+</table>
+<div class="sub" style="margin-top:8px">Hourly limits per channel (normal / critical):
+{% for ch, l in limits.items() %}<span class="mono">{{ ch }} {{ l[0] }} / {{ l[1] }}</span>{% if not loop.last %}, {% endif %}{% endfor %}.
+Suppressed alerts go to the daily digest; one "N more alerts suppressed" message per channel per hour says how many.
+{% if suppressed %}Last 24 h: {% for r in suppressed %}<span class="mono">{{ r.channel }} {{ r.n }}</span>{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}</div>
+{% if summaries %}<h2>"More alerts suppressed" messages</h2>
+<table><tr><th>Time</th><th>Channel</th><th>Status</th><th>Error</th></tr>
+{% for d in summaries %}<tr><td class="mono">{{ d.at }}</td><td>{{ d.channel }}</td><td>{{ d.status }}</td><td class="muted">{{ d.error or '' }}</td></tr>{% endfor %}</table>{% endif %}
+<h2>History</h2>
 <p>{% for s in ['', 'critical', 'high', 'medium', 'info'] %}<a class="btn" href="/alerts{% if s %}?severity={{ s }}{% endif %}"{% if s == severity %} style="border-color:var(--gold2)"{% endif %}>{{ s or 'all' }}</a>{% endfor %}</p>
 {% if alerts %}
 <table><tr><th>#</th><th>First seen (UTC)</th><th>Severity</th><th>Alert</th><th>Count</th><th>Delivery</th></tr>

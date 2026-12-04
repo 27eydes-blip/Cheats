@@ -7,7 +7,7 @@
 </head>
 <body>
 <header>
-  <div class="brand">GLEYDE SENTINEL<small>Gleyde Technologies</small></div>
+  <div class="brand">GLEYDE SENTINEL<small>{% if client and client.name %}{{ client.name }}{% if client.plan %} · {{ client.plan }}{% endif %}{% else %}Gleyde Technologies{% endif %}</small></div>
   <span class="wstate {{ health.state }}" title="{{ health.message }}">{{ health.label }}</span>
   {% if files_health and files_health.state != 'not_deployed' %}<span class="wstate {{ files_health.state }}" title="{{ files_health.message }}">{{ files_health.label }}</span>{% endif %}
   {% if sched_health and sched_health.state != 'not_deployed' %}<span class="wstate {{ sched_health.state }}" title="{{ sched_health.message }}">{{ sched_health.label }}</span>{% endif %}

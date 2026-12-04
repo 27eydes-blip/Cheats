@@ -1,4 +1,5 @@
-"""Read-only FastAPI dashboard, local only, behind a login.
+"""FastAPI dashboard, local only, behind a login. Read-only except for one action:
+the rate-limited "Send test alert" button (POST /alerts/test).
 
 Security layers, outermost first:
 * bound to 127.0.0.1 only (enforced in config and the CLI)
@@ -15,6 +16,8 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import threading
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -31,6 +34,11 @@ from sentinel.dashboard import auth, reports
 from sentinel.db import Database
 
 TEMPLATES = Path(__file__).parent / "templates"
+TEST_PER_HOUR = 5  # "Send test alert": at most this many per hour
+TEST_MIN_GAP = 60  # ... and one every this many seconds
+REPORT_FILE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,120}\.(pdf|html)$")
+# A saved report served from the dashboard: no script, no external loads, download only.
+REPORT_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 PUBLIC_PATHS = {"/login"}
 SECURITY_HEADERS = {
@@ -53,8 +61,11 @@ def _slug(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "-", text).strip("-").lower() or "report"
 
 
-def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
+def create_app(cfg: Config, db: Database | None = None,
+               test_transports: Callable[[], dict[str, Any]] | None = None) -> FastAPI:
+    """``test_transports``: for tests, the transports the test-alert button uses."""
     db = db or Database(cfg.db_path)
+    test_lock = threading.Lock()
     throttle = auth.LoginThrottle()
     session_ttl = cfg.dashboard.session_hours * 3600
 
@@ -101,7 +112,7 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
         return templates.TemplateResponse(request, name, {
             "version": __version__, "health": health, "files_health": file_watcher_health(cfg, db),
             "key_blocked": keystore.blocked_state(db), "sched_health": scheduler_health(cfg, db),
-            "csrf": sess.csrf if sess else "", **ctx})
+            "csrf": sess.csrf if sess else "", "client": cfg.client, **ctx})
 
     # ---- login ---------------------------------------------------------
     def login_page(request: Request, error: str = "", status: int = 200, next_url: str = "/") -> HTMLResponse:
@@ -217,12 +228,14 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
     def schedules(request: Request) -> HTMLResponse:
         from sentinel import schedule as S
 
-        return page(request, "schedules.html", schedules=S.rows_for_display(db),
+        from sentinel import security_report as R
+
+        return page(request, "schedules.html", schedules=S.rows_for_display(db), report=R.schedule_state(cfg, db),
                     overdue={o["name"] for o in S.overdue(cfg, db)},
                     runs=db.query("SELECT * FROM schedule_runs ORDER BY id DESC LIMIT 100"))
 
     @app.get("/alerts", response_class=HTMLResponse)
-    def alerts(request: Request, severity: str = "") -> HTMLResponse:
+    def alerts(request: Request, severity: str = "", test: str = "") -> HTMLResponse:
         where, params = ("WHERE severity=?", (severity,)) if severity in ("critical", "high", "medium", "info") \
             else ("", ())
         rows = db.query(f"SELECT * FROM alerts {where} ORDER BY id DESC LIMIT 300", params)
@@ -234,19 +247,89 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
         from sentinel.alerts.transports import build_transports
 
         tr = build_transports(cfg)
+        from sentinel.config import alert_routes
+
+        now = time.time()
+        stats = {}
+        for label, since in (("24h", now - 86400), ("7d", now - 7 * 86400), ("all", 0.0)):
+            stats[label] = {r["status"]: r["n"] for r in db.query(
+                "SELECT status, COUNT(*) n FROM alert_deliveries WHERE epoch>=? GROUP BY status", (since,))}
+            stats[label]["alerts"] = db.query_one("SELECT COUNT(*) n FROM alerts WHERE first_epoch>=?", (since,))["n"]
+        suppressed = db.query("SELECT channel, COUNT(*) n FROM alert_deliveries WHERE status='rate_limited'"
+                              " AND epoch>=? GROUP BY channel ORDER BY channel", (now - 86400,))
+        eng_limits = {ch: (cfg.alerts.rate_limit_per_hour.get(ch, "-"),
+                           cfg.alerts.critical_rate_limit_per_hour.get(ch, "-")) for ch in ("email", "sms")}
+        msg = {"sent": "Test alert sent.", "limited": f"Test alert not sent: at most {TEST_PER_HOUR} per hour and one "
+               f"every {TEST_MIN_GAP} seconds.", "failed": "Test alert could not be delivered: see the table below."
+               }.get(test, "")
         return page(request, "alerts.html", alerts=rows, deliveries=deliveries, severity=severity,
-                    routes=cfg.alerts.routes, enabled=cfg.alerts.enabled,
+                    routes=alert_routes(cfg), enabled=cfg.alerts.enabled, stats=stats, suppressed=suppressed,
+                    limits=eng_limits, test_msg=msg, test_ok=test == "sent",
+                    summaries=db.query("SELECT * FROM alert_deliveries WHERE kind='summary' ORDER BY id DESC LIMIT 10"),
                     transports={k: (getattr(v, "name", "-"), getattr(v, "real", False)) for k, v in tr.items()},
                     digests=db.query("SELECT * FROM alert_deliveries WHERE kind='digest' ORDER BY id DESC LIMIT 10"))
+
+    @app.post("/alerts/test")
+    def alerts_test(request: Request) -> Response:
+        """Send one test alert to every configured channel. Rate-limited for everyone (CLI
+        included): one every TEST_MIN_GAP seconds, TEST_PER_HOUR per hour."""
+        from sentinel.alerts.engine import AlertEngine, AlertInput
+
+        now = time.time()
+        with test_lock:
+            recent = db.query("SELECT DISTINCT alert_id, MAX(epoch) e FROM alert_deliveries WHERE kind='test'"
+                              " AND epoch>=? GROUP BY alert_id", (now - 3600,))
+            if len(recent) >= TEST_PER_HOUR or any(now - r["e"] < TEST_MIN_GAP for r in recent):
+                return RedirectResponse("/alerts?test=limited", status_code=303)
+            eng = AlertEngine(cfg, db, transports=test_transports() if test_transports else None)
+            alert, _ = eng.raise_alert(AlertInput("test", f"dashboard:{int(now)}", "Test alert", [
+                "Sent from the dashboard's Send test alert button.", "No action needed."], "info"))
+            statuses = [eng._deliver(ch, "test", eng._message(ch, alert), alert_id=alert["id"])
+                        for ch in sorted(eng.transports)]
+        ok = all(st in ("sent", "dry-run") for st in statuses)
+        return RedirectResponse(f"/alerts?test={'sent' if ok else 'failed'}", status_code=303)
 
     @app.get("/reports", response_class=HTMLResponse)
     def monthly_reports(request: Request) -> HTMLResponse:
         from sentinel import monthly as M
 
+        from sentinel import security_report as R
+
         months = M.available_months(db)
         saved = {m: [f for f in ("html", "pdf") if M.report_path(cfg, m, f).is_file()] for m in months}
         return page(request, "reports.html", months=months, saved=saved, auto=cfg.reports.monthly,
-                    reports_dir=str(cfg.reports_dir))
+                    reports_dir=str(cfg.reports_dir), files=R.list_reports(cfg), schedule=R.schedule_state(cfg, db))
+
+    @app.get("/reports/file/{name}")
+    def report_file(name: str) -> Response:
+        """Download a saved report. Only plain names from the reports folder (no paths, no
+        dots but the extension); always as an attachment, with a CSP that runs nothing."""
+        if not REPORT_FILE_RE.match(name):
+            raise HTTPException(404, "no such report")
+        base = cfg.reports_dir.resolve()
+        path = (base / name).resolve()
+        if path.parent != base or not path.is_file() or path.is_symlink() or (base / name).is_symlink():
+            raise HTTPException(404, "no such report")
+        media = "application/pdf" if name.endswith(".pdf") else "text/html; charset=utf-8"
+        return Response(path.read_bytes(), media_type=media, headers={
+            "Content-Disposition": f'attachment; filename="{name}"', "Content-Security-Policy": REPORT_CSP})
+
+    @app.get("/export/security/{month}.{fmt}")
+    def export_security(month: str, fmt: str) -> Response:
+        """The client report for a month, built now (not saved)."""
+        from sentinel import monthly as M
+        from sentinel import security_report as R
+
+        if not M.MONTH_RE.match(month) or fmt not in ("pdf", "html"):
+            raise HTTPException(404, "month must be YYYY-MM, format pdf or html")
+        data = R.collect(cfg, db, month)
+        html = R.render_html(cfg, data)
+        name = R.output_name(month, cfg.client.name or None)
+        if fmt == "html":
+            return HTMLResponse(html, headers={"Content-Disposition": f'inline; filename="{name}.html"',
+                                               "Content-Security-Policy": REPORT_CSP})
+        return Response(R.render_pdf(cfg, data, html), media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{name}.pdf"'})
 
     @app.get("/intel", response_class=HTMLResponse)
     def intel(request: Request) -> HTMLResponse:
