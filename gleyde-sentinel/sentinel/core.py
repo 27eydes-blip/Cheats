@@ -31,6 +31,10 @@ class ScanSummary:
     def errors(self) -> list[FileResult]:
         return [r for r in self.results if r.error]
 
+    @property
+    def skipped(self) -> list[FileResult]:
+        return [r for r in self.results if r.skipped]
+
 
 def _untouched_placeholders(db: Database) -> set[str]:
     """Placeholders whose size, mtime and (non-exec) mode are as Sentinel left them.
@@ -67,9 +71,10 @@ def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | N
         raise FileNotFoundError(f"scan target not found: {target_path}")
     do_quarantine = cfg.quarantine.auto_quarantine if quarantine is None else quarantine
 
+    scanner = Scanner(cfg.scanner)
+    scanner.check_target(target_path)  # refuse /proc etc. before recording a scan
     scan_id = db.start_scan(str(target_path))
     summary = ScanSummary(scan_id, str(target_path))
-    scanner = Scanner(cfg.scanner)
     summary.results = scanner.scan(
         target_path,
         skip_paths=protected_paths(db),
@@ -77,13 +82,13 @@ def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | N
         on_result=on_result,
     )
     for r in summary.results:
-        if not r.error:
-            db.add_scan_result(scan_id, r.path, r.sha256, r.size, r.score, r.reasons)
+        note = r.note or r.skipped or (f"error: {r.error}" if r.error else None)
+        db.add_scan_result(scan_id, r.path, r.sha256, r.size, r.score, r.reasons, note=note)
 
     if do_quarantine:
         vault = QuarantineVault(cfg, db)
         for r in summary.results:
-            if r.error or r.score < cfg.quarantine.threshold:
+            if r.error or r.skipped or r.score < cfg.quarantine.threshold:
                 continue
             try:
                 item = vault.quarantine(r.path, r.score, r.reasons, scan_id=scan_id)
@@ -92,5 +97,5 @@ def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | N
                 summary.quarantine_errors.append((r, str(exc)))
 
     db.finish_scan(scan_id, len(summary.results), len(summary.flagged), len(summary.quarantined),
-                   len(summary.errors))
+                   len(summary.errors), len(summary.skipped))
     return summary

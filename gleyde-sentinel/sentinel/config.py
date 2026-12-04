@@ -21,6 +21,15 @@ ENV_ANYRUN_KEY = "GLEYDE_ANYRUN_API_KEY"
 ENV_QUARANTINE_KEY = "GLEYDE_QUARANTINE_KEY"
 
 
+# Kernel/pseudo filesystems: their "files" are views of kernel state. Some block
+# forever when read (/proc/kmsg) or report absurd sizes (/proc/kcore).
+VIRTUAL_FS_TYPES = (
+    "proc", "sysfs", "devtmpfs", "devpts", "cgroup", "cgroup2", "debugfs", "tracefs",
+    "securityfs", "pstore", "bpf", "configfs", "fusectl", "mqueue", "hugetlbfs", "autofs",
+    "binfmt_misc", "efivarfs", "selinuxfs", "rpc_pipefs", "nsfs", "devfs", "fdescfs",
+)
+
+
 @dataclass
 class ScannerConfig:
     # Shannon entropy (bits/byte, 0-8) above which a file counts as high-entropy.
@@ -31,8 +40,15 @@ class ScannerConfig:
     sample_bytes: int = 1024 * 1024
     # An executable modified within this many days counts as "recently modified".
     recent_exec_days: int = 7
-    # Files larger than this are hashed but not content-checked (bytes).
+    # Files larger than this are skipped entirely: not read, not hashed (bytes).
     max_file_size: int = 512 * 1024 * 1024
+    # Seconds allowed to read one file. A read that blocks or crawls past this is
+    # abandoned and the file is reported as an error, so a scan can never hang.
+    read_timeout: float = 30.0
+    # Paths never entered (also any path below them).
+    skip_paths: list[str] = field(default_factory=lambda: ["/proc", "/sys", "/dev"])
+    # Mount points of these filesystem types are never entered (Linux, from /proc/mounts).
+    skip_fs_types: list[str] = field(default_factory=lambda: list(VIRTUAL_FS_TYPES))
     # Optional path to an extra SHA-256 blocklist (one hash per line, # comments).
     blocklist_path: str = ""
     # Directory names skipped during the walk.

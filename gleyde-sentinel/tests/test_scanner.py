@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import builtins
 import os
 import time
 from pathlib import Path
@@ -85,33 +84,34 @@ def test_blocklist_parsing():
     assert checks.parse_blocklist(text) == {h}
 
 
+def _spy_os_open(monkeypatch) -> list[tuple[str, int]]:
+    calls: list[tuple[str, int]] = []
+    real = os.open
+
+    def spy(path, flags, *a, **kw):
+        calls.append((str(path), flags))
+        return real(path, flags, *a, **kw)
+
+    monkeypatch.setattr(os, "open", spy)
+    return calls
+
+
 def test_skip_paths_are_never_opened(cfg: Config, samples, monkeypatch):
     root = samples["eicar.com"].parent
     skipped = samples["invoice.pdf.exe"]
-    opened: list[str] = []
-    real_open = builtins.open
-
-    def spy(file, mode="r", *a, **kw):
-        opened.append(str(file))
-        return real_open(file, mode, *a, **kw)
-
-    monkeypatch.setattr(builtins, "open", spy)
+    calls = _spy_os_open(monkeypatch)
     results = Scanner(cfg.scanner).scan(root, skip_paths=[str(skipped)])
     assert all(r.path != str(skipped.resolve()) for r in results)
-    assert str(skipped.resolve()) not in opened
+    assert str(skipped.resolve()) not in [p for p, _ in calls]
 
 
-def test_files_opened_read_only(cfg: Config, samples, monkeypatch):
-    modes: list[str] = []
-    real_open = builtins.open
-
-    def spy(file, mode="r", *a, **kw):
-        modes.append(mode)
-        return real_open(file, mode, *a, **kw)
-
-    monkeypatch.setattr(builtins, "open", spy)
+def test_files_opened_read_only_nofollow_nonblocking(cfg: Config, samples, monkeypatch):
+    calls = _spy_os_open(monkeypatch)
     Scanner(cfg.scanner, blocklist=set()).scan(samples["eicar.com"].parent)
-    assert modes and set(modes) == {"rb"}
+    assert calls
+    for _, flags in calls:
+        assert flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC) == 0
+        assert flags & os.O_NOFOLLOW and flags & os.O_NONBLOCK
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="POSIX only")
@@ -135,3 +135,124 @@ def test_unreadable_file_reports_error(cfg: Config, tmp_path: Path):
     os.chmod(f, 0)
     r = Scanner(cfg.scanner).scan_file(f)
     assert r and r.error
+
+
+# ---- Phase 1.5: virtual filesystems, timeouts, size cap ---------------------
+@pytest.mark.skipif(not os.path.isdir("/proc/self"), reason="needs /proc")
+def test_proc_sys_dev_are_skipped_by_default(cfg: Config):
+    sc = Scanner(cfg.scanner)
+    for p in ("/proc", "/sys", "/dev"):
+        with pytest.raises(ValueError, match="skipped"):
+            sc.check_target(Path(p))
+    with pytest.raises(ValueError):
+        sc.check_target(Path("/proc/self/status"))
+
+
+def test_virtual_fs_mounts_are_pruned(cfg: Config, tmp_path: Path):
+    root = tmp_path / "root"
+    (root / "data").mkdir(parents=True)
+    (root / "data" / "ok.txt").write_text("hi")
+    (root / "fakeproc" / "1").mkdir(parents=True)
+    (root / "fakeproc" / "1" / "kmsg").write_text("never read me")
+    mounts = {str(root / "fakeproc"): "proc", str(root / "data"): "ext4"}
+    results = Scanner(cfg.scanner, mount_table=mounts).scan(root)
+    assert [Path(r.path).name for r in results] == ["ok.txt"]
+
+
+def test_skip_paths_configurable(cfg: Config, tmp_path: Path):
+    root = tmp_path / "root"
+    (root / "private").mkdir(parents=True)
+    (root / "private" / "x.txt").write_text("x")
+    (root / "y.txt").write_text("y")
+    cfg.scanner.skip_paths = [str(root / "private")]
+    assert [Path(r.path).name for r in Scanner(cfg.scanner, mount_table={}).scan(root)] == ["y.txt"]
+    # Removing /proc from the list allows scanning it explicitly.
+    cfg.scanner.skip_paths = []
+    cfg.scanner.skip_fs_types = []
+    Scanner(cfg.scanner, mount_table={}).check_target(Path("/proc"))
+
+
+def test_mount_table_parsing(tmp_path: Path):
+    from sentinel.scanner.engine import read_mount_table
+    f = tmp_path / "mounts"
+    f.write_text("proc /proc proc rw 0 0\nsysfs /sys sysfs rw 0 0\n/dev/sda1 /mnt/my\\040disk ext4 rw 0 0\n")
+    assert read_mount_table(str(f)) == {"/proc": "proc", "/sys": "sysfs", "/mnt/my disk": "ext4"}
+
+
+def test_oversized_files_are_not_read(cfg: Config, tmp_path: Path, monkeypatch):
+    f = tmp_path / "big.bin"
+    f.write_bytes(b"x" * 5000)
+    cfg.scanner.max_file_size = 1000
+    calls = _spy_os_open(monkeypatch)
+    r = Scanner(cfg.scanner).scan_file(f)
+    assert r and r.skipped and "max_file_size" in r.skipped and r.sha256 == ""
+    assert not calls
+
+
+def test_blocking_read_is_abandoned(cfg: Config, tmp_path: Path, monkeypatch):
+    import threading
+    from sentinel.scanner import engine
+    f = tmp_path / "stuck.txt"
+    f.write_text("x")
+    g = tmp_path / "fine.txt"
+    g.write_text("y")
+    release = threading.Event()
+    real = engine.read_file
+
+    def blocking(path, *a, **kw):
+        if str(path).endswith("stuck.txt"):
+            release.wait(30)  # simulates a read stuck in the kernel (e.g. /proc/kmsg)
+        return real(path, *a, **kw)
+
+    monkeypatch.setattr(engine, "read_file", blocking)
+    cfg.scanner.read_timeout = 0.3
+    t0 = time.monotonic()
+    results = Scanner(cfg.scanner).scan(tmp_path)
+    release.set()
+    assert time.monotonic() - t0 < 5
+    by = {Path(r.path).name: r for r in results}
+    assert "timed out" in (by["stuck.txt"].error or "")
+    assert by["fine.txt"].error is None and len(by["fine.txt"].sha256) == 64  # scanning continued
+
+
+def test_slow_read_hits_deadline(cfg: Config, tmp_path: Path, monkeypatch):
+    from sentinel.scanner import engine
+    f = tmp_path / "slow.bin"
+    f.write_bytes(b"z" * (engine.CHUNK * 3))
+    real_read = os.read
+
+    def slow(fd, n):
+        time.sleep(0.25)
+        return real_read(fd, n)
+
+    monkeypatch.setattr(os, "read", slow)
+    cfg.scanner.read_timeout = 0.4
+    r = Scanner(cfg.scanner).scan_file(f)
+    assert r and "timed out" in (r.error or "")
+
+
+def test_scan_of_proc_refused_without_recording(cfg: Config, db):
+    from sentinel.core import run_scan
+    if not os.path.isdir("/proc/self"):
+        pytest.skip("needs /proc")
+    with pytest.raises(ValueError):
+        run_scan(cfg, db, "/proc")
+    assert db.query("SELECT * FROM scans") == []
+
+
+def test_old_database_is_migrated(tmp_path: Path):
+    import sqlite3
+    from sentinel.db import Database
+    p = tmp_path / "old.db"
+    con = sqlite3.connect(p)
+    con.executescript("CREATE TABLE scans (id INTEGER PRIMARY KEY, target TEXT NOT NULL, started_at TEXT NOT NULL,"
+                      " finished_at TEXT, files_scanned INTEGER NOT NULL DEFAULT 0, files_flagged INTEGER NOT NULL"
+                      " DEFAULT 0, files_quarantined INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0);"
+                      "CREATE TABLE scan_results (id INTEGER PRIMARY KEY, scan_id INTEGER, path TEXT, sha256 TEXT,"
+                      " size INTEGER, score INTEGER, reasons TEXT);")
+    con.close()
+    db = Database(p)
+    sid = db.start_scan("x")
+    db.add_scan_result(sid, "/a", "", 0, 0, [], note="skipped")
+    db.finish_scan(sid, 1, 0, 0, 0, 1)
+    assert db.query_one("SELECT files_skipped FROM scans")["files_skipped"] == 1

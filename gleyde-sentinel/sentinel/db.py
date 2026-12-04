@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS scans (
     files_scanned   INTEGER NOT NULL DEFAULT 0,
     files_flagged   INTEGER NOT NULL DEFAULT 0,
     files_quarantined INTEGER NOT NULL DEFAULT 0,
-    errors          INTEGER NOT NULL DEFAULT 0
+    errors          INTEGER NOT NULL DEFAULT 0,
+    files_skipped   INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS scan_results (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -27,7 +28,8 @@ CREATE TABLE IF NOT EXISTS scan_results (
     sha256    TEXT NOT NULL,
     size      INTEGER NOT NULL,
     score     INTEGER NOT NULL,
-    reasons   TEXT NOT NULL
+    reasons   TEXT NOT NULL,
+    note      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_results_scan ON scan_results(scan_id);
 CREATE TABLE IF NOT EXISTS quarantine (
@@ -84,6 +86,13 @@ CREATE TABLE IF NOT EXISTS intel_reports (
 );
 """
 
+# Columns added after the first release: (table, column, declaration).
+# Applied on open so existing databases keep working.
+MIGRATIONS: list[tuple[str, str, str]] = [
+    ("scans", "files_skipped", "INTEGER NOT NULL DEFAULT 0"),
+    ("scan_results", "note", "TEXT"),
+]
+
 
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -102,6 +111,10 @@ class Database:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA foreign_keys=ON")
             self._conn.executescript(SCHEMA)
+            for table, column, decl in MIGRATIONS:
+                cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
+                if column not in cols:
+                    self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
             self._conn.commit()
 
     def close(self) -> None:
@@ -127,18 +140,19 @@ class Database:
         cur = self.execute("INSERT INTO scans(target, started_at) VALUES (?, ?)", (target, utcnow()))
         return int(cur.lastrowid or 0)
 
-    def finish_scan(self, scan_id: int, scanned: int, flagged: int, quarantined: int, errors: int) -> None:
+    def finish_scan(self, scan_id: int, scanned: int, flagged: int, quarantined: int, errors: int,
+                    skipped: int = 0) -> None:
         self.execute(
-            "UPDATE scans SET finished_at=?, files_scanned=?, files_flagged=?, files_quarantined=?, errors=?"
-            " WHERE id=?",
-            (utcnow(), scanned, flagged, quarantined, errors, scan_id),
+            "UPDATE scans SET finished_at=?, files_scanned=?, files_flagged=?, files_quarantined=?, errors=?,"
+            " files_skipped=? WHERE id=?",
+            (utcnow(), scanned, flagged, quarantined, errors, skipped, scan_id),
         )
 
     def add_scan_result(self, scan_id: int, path: str, sha256: str, size: int, score: int,
-                        reasons: list[str]) -> None:
+                        reasons: list[str], note: str | None = None) -> None:
         self.execute(
-            "INSERT INTO scan_results(scan_id, path, sha256, size, score, reasons) VALUES (?,?,?,?,?,?)",
-            (scan_id, path, sha256, size, score, json.dumps(reasons)),
+            "INSERT INTO scan_results(scan_id, path, sha256, size, score, reasons, note) VALUES (?,?,?,?,?,?,?)",
+            (scan_id, path, sha256, size, score, json.dumps(reasons), note),
         )
 
     def iter_results(self, scan_id: int) -> Iterator[dict[str, Any]]:
