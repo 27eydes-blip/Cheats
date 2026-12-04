@@ -12,6 +12,27 @@ Branch `phase-2b2`, from `phase-2b-alerts`. Not merged to main.
 - Item 1: the "N more alerts suppressed" message is its own bucket, at most one per channel per hour,
   so a flood cannot make the summary itself spam. It is sent from `alerts check` (every check_interval),
   counts every rate-limited delivery since the last summary, and breaks the count down by severity.
+- Item 2: PDF engine is **WeasyPrint** (70.0 installed and renders here). It is an optional extra
+  (`pip install gleyde-sentinel[pdf]`) because it needs Pango, which Windows does not ship. Without it,
+  the same facts go into a plainer ReportLab PDF (ReportLab is already a hard dependency).
+- Item 2: `report generate` is a new client-facing report next to the existing `report monthly`
+  (technical audit, unchanged). The scheduler hook now writes the client report (the old
+  `monthly.maybe_generate` hook is gone); the audit is still on the CLI and the dashboard.
+- Item 2: uptime needed history, which did not exist (heartbeats kept only the latest row). New `uptime`
+  table: one row per unbroken run of heartbeats; a gap over 5 minutes counts as down. Uptime is measured
+  from the first heartbeat ever if that falls inside the month. No heartbeat at all = "no data", never 100%.
+  Consequence: **uptime for any month before this build is "no data"**.
+- Item 2: "Needs attention" when any of: decoy events, high-risk files not quarantined, failed or missed
+  scheduled scans, no scans in a finished month, nothing ran at all, a component under
+  `[reports] uptime_target` (95%), quarantine key blocked, alert deliveries failed. Quarantined threats
+  alone stay "Protected" (they were handled) but get a "review them" action.
+- Item 2: `report schedule` is a status / `--run-now` command; the actual monthly run is the scheduler
+  daemon's tick (the 1st, or the first tick after it if the machine was off). Email is opt-in
+  (`[reports] email_monthly`), recipients `[reports] email_to`, else client contacts, else `[alerts] email_to`.
+  A failed email is retried every 6 h, 3 attempts, then a medium alert. Months that ended before Sentinel
+  was installed are skipped, not reported as empty.
+- Item 2: `--client NAME` only changes the name on the report and the file name. Each install reports on
+  its own machine's database: there is no multi-machine aggregation.
 
 ## Item 1: rate limits
 - `alert_deliveries.bucket` (normal | critical | summary) added by migration. The hourly count is per
@@ -22,6 +43,28 @@ Branch `phase-2b2`, from `phase-2b-alerts`. Not merged to main.
 - Tests: `test_rate_limit_overflows_to_digest` now uses high severity (critical no longer shares the
   normal cap); new tests for the critical bucket, the summary message and config validation.
 - Full suite: 543 passed, 1 skipped.
+
+## Item 2: monthly security report
+- `sentinel report generate --month YYYY-MM [--client NAME] [--sample] [--format] [--out]` writes
+  `security-YYYY-MM[-client].{pdf,html}` (0600). Dark theme, gold accents, `[reports] brand_name` and
+  `[reports] logo` (PNG/JPEG only, checked by magic bytes, <= 512 KB, embedded as a data: URI).
+- Contents: status badge (Protected / Needs attention), headline ("No threats detected" when clean),
+  plain-English summary, scans and files, threats quarantined (path, SHA-256, score), decoy events
+  (process and user, never the command line), uptime per component with outages, alerts raised / sent /
+  dry-run / rate-limited / failed, ruleset version, month-over-month table, recommended actions built
+  only from the findings.
+- Hostile data: Jinja autoescape, plus `safe_text` turns control, bidi and zero-width characters into
+  visible `\uXXXX` and shortens values over 160 chars in the middle; CSS wraps anywhere. WeasyPrint gets
+  a fetcher that only allows `data:` URIs (tested: file://, http(s) refused). The HTML has a CSP meta.
+- `--sample`: fixed made-up data, `sample-` file prefix, a fixed-position "SAMPLE DATA" watermark that
+  WeasyPrint repeats on every page, plus a banner. Writes nothing to the database.
+- Email attachments: `Attachment` on `Message`; SMTP (MIME) and SendGrid (base64) send it; the dry-run
+  outbox records name, type, size and SHA-256 only, never the bytes. 10 MB cap.
+- Tests: tests/test_security_report.py (16) and `test_email_attachments`. Uptime, empty month, nothing
+  ran, normal month (EICAR + canary + alerts), protected-with-quarantine, hostile names (HTML and PDF
+  text), external fetch refusal, logo checks, sample watermark, CLI, schedule email once, retry then
+  alert, skip before install, schedule without email, `report schedule` CLI.
+- Full suite: 559 passed, 1 skipped.
 
 # Phase 2B: scheduled scans, alerts, monthly reports
 

@@ -43,8 +43,16 @@ class WatcherHealth:
         return {UP: "WATCHER UP", DOWN: "WATCHER DOWN", NOT_DEPLOYED: "NO CANARIES"}[self.state]
 
 
-def beat(db: Database, canaries: int, mode: str, started_at: str, name: str = HEARTBEAT_NAME) -> None:
-    now = time.time()
+# A heartbeat further than this after the previous one starts a new uptime interval: the time
+# in between counts as down. Every heartbeat interval is <= 30 s by default, so 5 minutes
+# tolerates a slow disk or a suspended laptop waking up, but not a real outage.
+UPTIME_MAX_GAP = 300.0
+
+
+def beat(db: Database, canaries: int, mode: str, started_at: str, name: str = HEARTBEAT_NAME,
+         now: float | None = None) -> None:
+    now = time.time() if now is None else now
+    record_uptime(db, name, now)
     db.execute(
         "INSERT INTO heartbeats(name, pid, host, mode, canaries, started_at, updated_at, updated_epoch, stopped_at)"
         " VALUES (?,?,?,?,?,?,?,?,NULL) ON CONFLICT(name) DO UPDATE SET pid=excluded.pid, host=excluded.host,"
@@ -131,3 +139,69 @@ def scheduler_health(cfg: Config, db: Database, now: float | None = None) -> Wat
 
 def iso_to_epoch(value: str) -> float:
     return datetime.fromisoformat(value).replace(tzinfo=timezone.utc).timestamp()
+
+
+# ---- uptime history (monthly reports) --------------------------------------------------------
+def record_uptime(db: Database, name: str, now: float, pid: int | None = None,
+                  max_gap: float = UPTIME_MAX_GAP) -> None:
+    pid = os.getpid() if pid is None else pid
+    row = db.query_one("SELECT id, end_epoch FROM uptime WHERE name=? AND pid=? ORDER BY id DESC LIMIT 1", (name, pid))
+    if row and 0 <= now - row["end_epoch"] <= max_gap:
+        db.execute("UPDATE uptime SET end_epoch=? WHERE id=?", (now, row["id"]))
+    else:
+        db.execute("INSERT INTO uptime(name, pid, start_epoch, end_epoch) VALUES (?,?,?,?)", (name, pid, now, now))
+
+
+@dataclass
+class Uptime:
+    name: str
+    percent: float | None  # None: no data (never ran in or before this window)
+    up_seconds: float = 0.0
+    window_seconds: float = 0.0
+    since: float | None = None  # monitoring started here (first heartbeat, or the month start)
+    outages: int = 0  # gaps longer than UPTIME_MAX_GAP inside the window
+    longest_outage: float = 0.0
+
+    @property
+    def text(self) -> str:
+        if self.percent is None:
+            return "no data (never ran)"
+        return f"{self.percent:.1f}%"
+
+
+def uptime_between(db: Database, name: str, start: float, end: float, now: float | None = None,
+                   max_gap: float = UPTIME_MAX_GAP) -> Uptime:
+    """Share of [start, end) during which ``name`` was sending heartbeats. The window starts at
+    the first heartbeat ever if that is later (installed mid-month) and stops at ``now``. A run
+    of heartbeats that is still current (last one within max_gap of now) counts up to now.
+    Never estimated: no heartbeat at all means no number."""
+    now = time.time() if now is None else now
+    first = db.query_one("SELECT MIN(start_epoch) s FROM uptime WHERE name=?", (name,))["s"]
+    ws, we = max(start, first or end), min(end, now)
+    if first is None or we <= ws:
+        return Uptime(name, None)
+    rows = db.query("SELECT start_epoch s, end_epoch e FROM uptime WHERE name=? AND end_epoch>=? AND start_epoch<?"
+                    " ORDER BY start_epoch", (name, ws - max_gap, we))
+    spans = []
+    for r in rows:
+        s, e = r["s"], r["e"]
+        if now - e <= max_gap and e >= we - max_gap:
+            e = max(e, we)  # still beating: up until now
+        s, e = max(s, ws), min(e, we)
+        if e <= s:
+            continue
+        if spans and s <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], e)
+        else:
+            spans.append([s, e])
+    up = sum(e - s for s, e in spans)
+    gaps, cursor = [], ws
+    for s, e in spans:
+        if s - cursor > max_gap:
+            gaps.append(s - cursor)
+        cursor = e
+    if we - cursor > max_gap:
+        gaps.append(we - cursor)
+    window = we - ws
+    return Uptime(name, round(100.0 * up / window, 2) if window > 0 else None, up, window, ws, len(gaps),
+                  max(gaps, default=0.0))

@@ -14,11 +14,13 @@ transport raises is redacted before anyone sees it.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import smtplib
 import ssl
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any, Callable, Protocol
@@ -33,12 +35,39 @@ class DeliveryError(Exception):
         super().__init__(redact(message))
 
 
+ATTACHMENT_MAX = 10 * 1024 * 1024  # bytes per message; providers refuse more
+
+
+@dataclass
+class Attachment:
+    filename: str
+    mime: str  # e.g. application/pdf
+    data: bytes
+
+    def describe(self) -> dict[str, Any]:
+        """What gets logged: name, type, size and hash. Never the bytes."""
+        return {"filename": self.filename, "mime": self.mime, "bytes": len(self.data),
+                "sha256": hashlib.sha256(self.data).hexdigest()}
+
+
 @dataclass
 class Message:
     channel: str  # sms | email
     subject: str
     body: str
     to: list[str] = field(default_factory=list)
+    attachments: list[Attachment] = field(default_factory=list)  # email only
+
+    def record(self) -> dict[str, Any]:
+        d = {"channel": self.channel, "subject": self.subject, "body": self.body, "to": list(self.to)}
+        if self.attachments:
+            d["attachments"] = [a.describe() for a in self.attachments]
+        return d
+
+
+def _check_attachments(msg: Message) -> None:
+    if sum(len(a.data) for a in msg.attachments) > ATTACHMENT_MAX:
+        raise DeliveryError(f"attachments over {ATTACHMENT_MAX // (1024 * 1024)} MB")
 
 
 class Transport(Protocol):
@@ -63,7 +92,7 @@ class DryRunTransport:
         self.outbox.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(self.outbox, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"at": utcnow(), **asdict(msg)}) + "\n")
+            fh.write(json.dumps({"at": utcnow(), **msg.record()}) + "\n")
 
 
 class MockTransport:
@@ -108,6 +137,10 @@ class SmtpTransport:
         em["To"] = ", ".join(msg.to)
         em["Subject"] = msg.subject
         em.set_content(msg.body)
+        _check_attachments(msg)
+        for att in msg.attachments:
+            main, _, sub = att.mime.partition("/")
+            em.add_attachment(att.data, maintype=main, subtype=sub or "octet-stream", filename=att.filename)
         ctx = ssl.create_default_context()
         try:
             if self.a.smtp_security == "ssl":
@@ -145,6 +178,10 @@ class SendGridTransport:
         payload = {"personalizations": [{"to": [{"email": t} for t in msg.to]}],
                    "from": {"email": self.a.email_from}, "subject": msg.subject,
                    "content": [{"type": "text/plain", "value": msg.body}]}
+        _check_attachments(msg)
+        if msg.attachments:
+            payload["attachments"] = [{"content": base64.b64encode(a.data).decode("ascii"), "type": a.mime,
+                                       "filename": a.filename, "disposition": "attachment"} for a in msg.attachments]
         try:
             with _http_client(self.a.timeout, self.http_transport) as c:
                 r = c.post(self.a.sendgrid_url, json=payload, headers={"Authorization": f"Bearer {self._key}"})

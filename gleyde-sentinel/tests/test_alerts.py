@@ -14,7 +14,7 @@ from sentinel import cli, keystore
 from sentinel.alerts import sources as SRC
 from sentinel.alerts.engine import AlertEngine, AlertInput, check_in_background, maybe_check
 from sentinel.alerts.redact import MASK, redact
-from sentinel.alerts.transports import (DryRunTransport, Message, Misconfigured, MockTransport, SendGridTransport,
+from sentinel.alerts.transports import (DeliveryError, DryRunTransport, Message, Misconfigured, MockTransport, SendGridTransport,
                                         SmtpTransport, TwilioTransport, build_transports)
 from sentinel.config import Config, load_config
 from sentinel.core import run_scan
@@ -615,3 +615,37 @@ def test_dashboard_alerts_page(cfg: Config, db: Database):
     assert "title" in page and "<script>alert(1)</script>" not in page and "dry-run" in page
     assert client.get("/alerts?severity=critical").status_code == 200
     assert ">1</a></div><div class=\"l\">Critical/high alerts" in client.get("/").text
+
+
+def test_email_attachments(cfg: Config):
+    """Phase 2B-2: the monthly PDF goes out as an attachment over SMTP and SendGrid."""
+    import base64
+
+    from sentinel.alerts.transports import ATTACHMENT_MAX, Attachment
+
+    pdf = b"%PDF-1.7 fake"
+    a = cfg.alerts
+    a.smtp_host, a.email_from = "smtp.example.com", "sentinel@example.com"
+    sent = []
+
+    class Keep(FakeSMTP):
+        def send_message(self, em):
+            sent.append(em)
+
+    msg = Message("email", "report", "see attached", ["x@example.com"],
+                  attachments=[Attachment("security-2026-10.pdf", "application/pdf", pdf)])
+    SmtpTransport(a, None, None, smtp_factory=Keep).send(msg)
+    parts = list(sent[0].iter_attachments())
+    assert parts[0].get_filename() == "security-2026-10.pdf" and parts[0].get_content() == pdf
+    seen = []
+    t = SendGridTransport(a, SECRET, http_transport=httpx.MockTransport(
+        lambda r: seen.append(json.loads(r.content)) or httpx.Response(202)))
+    t.send(msg)
+    att = seen[0]["attachments"][0]
+    assert base64.b64decode(att["content"]) == pdf and att["type"] == "application/pdf"
+    big = Message("email", "s", "b", ["x@example.com"],
+                  attachments=[Attachment("x.pdf", "application/pdf", b"0" * (ATTACHMENT_MAX + 1))])
+    with pytest.raises(DeliveryError):
+        t.send(big)
+    rec = msg.record()["attachments"][0]
+    assert rec["bytes"] == len(pdf) and "data" not in rec

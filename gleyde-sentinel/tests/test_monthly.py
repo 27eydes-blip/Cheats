@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 import stat
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -81,21 +80,6 @@ def test_empty_month(cfg: Config, db: Database):
     rep = M.build_monthly_report(cfg, db, "2001-01")
     assert dict(rep.summary)["Scans"] == "0 (same as previous month)"
     assert next(x for x in rep.sections if x.title == "Canary events").note.startswith("No canary")
-
-
-def test_scheduler_hook_writes_last_month_once(cfg: Config, db: Database, activity: Path):
-    now = time.time()
-    next_month_ts = datetime(*(int(x) for x in M.bounds(this_month())[1][:10].split("-")),
-                             tzinfo=timezone.utc).timestamp() + 3600
-    assert M.maybe_generate(cfg, db, now=now) is None  # last month had no activity: nothing written
-    paths = M.maybe_generate(cfg, db, now=next_month_ts)
-    assert paths and all(p.is_file() for p in paths) and this_month() in paths[0].name
-    alert = db.query_one("SELECT * FROM alerts WHERE source='report'")
-    assert alert["severity"] == "info" and str(paths[0]) in alert["detail"]
-    assert M.maybe_generate(cfg, db, now=next_month_ts + 600) is None  # once per month
-    cfg.reports.monthly = False
-    db.set_setting("monthly_report_done", "")
-    assert M.maybe_generate(cfg, db, now=next_month_ts) is None
 
 
 def test_cli_and_dashboard(cfg: Config, db: Database, activity: Path, tmp_path: Path, capsys):

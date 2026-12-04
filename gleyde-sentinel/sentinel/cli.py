@@ -488,9 +488,9 @@ def cmd_schedule_daemon(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.alerts.engine import maybe_check
 
     db = sched.db
-    from sentinel.monthly import maybe_generate
+    from sentinel.security_report import maybe_monthly
 
-    sched.after_tick.append(lambda: maybe_generate(cfg, db))  # last month's report, on the 1st
+    sched.after_tick.append(lambda: maybe_monthly(cfg, db))  # last month's report (+ email), on the 1st
     sched.after_tick.append(lambda: maybe_check(cfg, db))  # the alert engine runs in this service
     if args.verbose:
         print(f"scheduler: {len(sched.all())} schedule(s), tick {cfg.schedule.tick_seconds}s", file=sys.stderr)
@@ -589,6 +589,58 @@ def cmd_report_monthly(cfg: Config, args: argparse.Namespace) -> int:
         return EXIT_ERROR
     for p in paths:
         print(f"wrote {p}")
+    return EXIT_OK
+
+
+def cmd_report_generate(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import security_report as R
+    from sentinel.monthly import ReportError
+
+    formats = ("pdf", "html") if args.format == "both" else (args.format,)
+    try:
+        data, paths = R.generate(cfg, _open(cfg), args.month, args.client, Path(args.out) if args.out else None,
+                                 formats, sample=args.sample)
+    except ReportError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"{'SAMPLE DATA ' if data.sample else ''}{data.month} {data.client}: {data.status}. {data.headline}.")
+    for p in paths:
+        print(f"wrote {p}")
+    if "pdf" in formats:
+        print(f"PDF engine: {R.pdf_engine()}")
+    return EXIT_OK
+
+
+def cmd_report_schedule(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import security_report as R
+    from sentinel.monthly import MONTH_RE
+
+    db = _open(cfg)
+    if args.month and not MONTH_RE.match(args.month):
+        print("error: --month must be YYYY-MM", file=sys.stderr)
+        return EXIT_ERROR
+    if args.run_now:
+        res = R.maybe_monthly(cfg, db, force=args.force, month=args.month)
+        if res is None:
+            print("nothing to do: last month's report was already handled (use --force to redo it)")
+        else:
+            print(f"{res['month']}: {res['status']}" + (f" ({res.get('message')})" if res.get("message") else ""))
+            for f in res.get("files", []):
+                print(f"wrote {cfg.reports_dir / f}")
+        return EXIT_OK if res is None or res["status"] != "failed" else EXIT_ERROR
+    st = R.schedule_state(cfg, db)
+    print(f"monthly report: {'on' if st['enabled'] else 'OFF ([reports] monthly = false)'}")
+    print(f"email the PDF:  {'on' if st['email'] else 'off ([reports] email_monthly = false)'}"
+          + (f", {len(st['recipients'])} recipient(s)" if st["email"] else ""))
+    print(f"next run:       {st['next_run']} (report for {st['next_month']}), by the scheduler service"
+          " (sentinel schedule daemon / service install --scheduler)")
+    last = st["last"]
+    if last:
+        print(f"last run:       {last.get('month')}: {last.get('status')} at {last.get('at')}"
+              + (f", attempt {last['attempts']}" if last.get("attempts") else "")
+              + (f" ({last['message']})" if last.get("message") else ""))
+    else:
+        print("last run:       never")
     return EXIT_OK
 
 
@@ -906,7 +958,7 @@ def build_parser() -> argparse.ArgumentParser:
     als.add_parser("digest", help="send the digest now (whatever is waiting for it)").set_defaults(
         func=cmd_alerts_digest)
 
-    rp = sub.add_parser("report", help="reports (local files; never sent anywhere)")
+    rp = sub.add_parser("report", help="reports (local files; emailed only if [reports] email_monthly)")
     rps = rp.add_subparsers(dest="action", required=True)
     rpm = rps.add_parser("monthly", help="monthly security report (default: last month)")
     rpm.add_argument("--month", metavar="YYYY-MM")
@@ -914,6 +966,18 @@ def build_parser() -> argparse.ArgumentParser:
     rpm.add_argument("--format", choices=["html", "pdf", "both"], default="both")
     rpm.add_argument("--out", metavar="DIR", help="default: <data_dir>/reports")
     rpm.set_defaults(func=cmd_report_monthly)
+    rpg = rps.add_parser("generate", help="client-facing monthly security report (PDF + HTML)")
+    rpg.add_argument("--month", metavar="YYYY-MM", required=True)
+    rpg.add_argument("--client", metavar="NAME", help="client name on the report (default: [client] name)")
+    rpg.add_argument("--sample", action="store_true", help="made-up preview data, watermarked SAMPLE DATA")
+    rpg.add_argument("--format", choices=["html", "pdf", "both"], default="both")
+    rpg.add_argument("--out", metavar="DIR", help="default: <data_dir>/reports")
+    rpg.set_defaults(func=cmd_report_generate)
+    rpsch = rps.add_parser("schedule", help="the monthly report schedule: status, or --run-now")
+    rpsch.add_argument("--run-now", action="store_true", help="do what the scheduler does on the 1st, now")
+    rpsch.add_argument("--force", action="store_true", help="with --run-now: redo it even if already done")
+    rpsch.add_argument("--month", metavar="YYYY-MM", help="with --run-now: this month instead of last month")
+    rpsch.set_defaults(func=cmd_report_schedule)
 
     wf = sub.add_parser("watch-files", help="real-time scanning of directories (Ctrl-C to stop)")
     wf.add_argument("paths", nargs="*", help="directories to watch (default: [realtime] paths)")

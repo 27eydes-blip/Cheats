@@ -87,6 +87,15 @@ CREATE TABLE IF NOT EXISTS heartbeats (
     updated_epoch REAL,
     stopped_at    TEXT
 );
+-- Uptime history: one row per unbroken run of heartbeats (same process, no gap over max_gap).
+CREATE TABLE IF NOT EXISTS uptime (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL,
+    pid         INTEGER,
+    start_epoch REAL NOT NULL,
+    end_epoch   REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_uptime ON uptime(name, end_epoch);
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

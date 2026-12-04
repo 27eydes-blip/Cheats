@@ -139,7 +139,7 @@ class AlertEngine:
         return int(table.get(channel, 10**9))
 
     def _deliver(self, channel: str, kind: str, msg: Message, alert_id: int | None = None,
-                 result: CheckResult | None = None, bucket: str = "normal") -> str:
+                 result: CheckResult | None = None, bucket: str = "normal", to: list[str] | None = None) -> str:
         transport = self.transports.get(channel)
         error = ""
         limited = kind in ("immediate", "summary")
@@ -150,7 +150,7 @@ class AlertEngine:
             error = (f"{bucket} cap reached: {self.limit_for(channel, bucket)} {channel} message(s) per hour; "
                      "kept for the digest")
         else:
-            msg.to = list(self.a.sms_to if channel == "sms" else self.a.email_to)
+            msg.to = list(to) if to else list(self.a.sms_to if channel == "sms" else self.a.email_to)
             try:
                 transport.send(msg)
                 status = "sent" if transport.real else "dry-run"

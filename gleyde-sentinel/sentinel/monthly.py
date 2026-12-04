@@ -5,10 +5,9 @@ month (UTC, like every timestamp Sentinel stores) from the local database:
 scans and scheduled runs, detections, quarantine actions, canary events, alerts
 and their delivery, current health, and the change against the previous month.
 
-The scheduler daemon writes last month's report on the 1st (``[reports]
-monthly = true``) to ``<data_dir>/reports/monthly-YYYY-MM.{html,pdf}`` (0600)
-and raises an info alert saying where it is. The report itself is never sent
-anywhere: it stays on the machine. Like alerts, it holds paths, hashes, scores,
+This is the detailed technical audit. The client-facing report, which the
+scheduler writes (and can email) on the 1st, is ``sentinel.security_report``
+(``sentinel report generate``). Like alerts, it holds paths, hashes, scores,
 rule names and process names, never file contents or command lines.
 """
 
@@ -199,29 +198,6 @@ def write_monthly(cfg: Config, db: Database, month: str, formats: tuple[str, ...
         os.replace(tmp, path)
         out.append(path)
     return out
-
-
-def maybe_generate(cfg: Config, db: Database, now: float | None = None) -> list[Path] | None:
-    """Scheduler hook: once a month, write the previous month's report and say so (info alert)."""
-    import time
-
-    if not cfg.reports.monthly:
-        return None
-    month = previous_month(month_of(time.time() if now is None else now))
-    if db.get_setting("monthly_report_done") == month:
-        return None
-    if month not in available_months(db):  # e.g. installed this month: nothing to report for the last one
-        db.set_setting("monthly_report_done", month)
-        return None
-    paths = write_monthly(cfg, db, month, tuple(cfg.reports.formats))
-    db.set_setting("monthly_report_done", month)
-    from sentinel.alerts.engine import AlertEngine, AlertInput
-
-    AlertEngine(cfg, db).raise_alert(AlertInput("report", month, f"Monthly report for {month} is ready",
-                                                [f"File: {p}" for p in paths]
-                                                + ["View it on that machine, or: sentinel report monthly --month "
-                                                   + month]))
-    return paths
 
 
 def available_months(db: Database) -> list[str]:

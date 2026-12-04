@@ -301,6 +301,14 @@ class ReportsConfig:
     """Monthly reports (Phase 2B item 3): written locally by the scheduler on the 1st."""
     monthly: bool = True
     formats: list[str] = field(default_factory=lambda: ["html", "pdf"])
+    # Client-facing monthly security report (`sentinel report generate`).
+    brand_name: str = "Gleyde Technologies"
+    logo: str = ""  # path to a PNG or JPEG (<= 512 KB); empty: text wordmark
+    # Email last month's PDF on the 1st (scheduler daemon), through the alert email transport.
+    email_monthly: bool = False
+    email_to: list[str] = field(default_factory=list)  # empty: [alerts] email_to
+    # Watcher uptime below this (percent) makes the report say "Needs attention".
+    uptime_target: float = 95.0
 
 
 @dataclass
@@ -471,6 +479,10 @@ def load_config(path: str | Path | None = None) -> Config:
     _check_alerts(cfg.alerts)
     if any(f not in ("html", "pdf") for f in cfg.reports.formats):
         raise ValueError("[reports] formats: use html and/or pdf")
+    if not (0 < cfg.reports.uptime_target <= 100):
+        raise ValueError("[reports] uptime_target: a percentage between 0 and 100")
+    if any("@" not in t for t in cfg.reports.email_to):
+        raise ValueError("[reports] email_to: email addresses")
     if cfg.dashboard.host != "127.0.0.1":
         raise ValueError("[dashboard] host must be 127.0.0.1: the dashboard only listens on loopback")
     for attr in ("blocklist_path", "allowlist_path", "yara_rules_dir"):
