@@ -27,7 +27,7 @@ yara = ["yara-python>=4.3"]
 # Branded PDF reports. Needs Pango (Linux: apt install libpango-1.0-0; macOS: brew install pango;
 # Windows: the GTK runtime). Without it, PDFs fall back to a plainer ReportLab layout.
 pdf = ["weasyprint>=60"]
-dev = ["pytest>=8", "yara-python>=4.3", "weasyprint>=60"]
+dev = ["pytest>=8", "yara-python>=4.3", "weasyprint>=60", "pypdfium2>=4"]
 
 [project.scripts]
 sentinel = "sentinel.cli:main"

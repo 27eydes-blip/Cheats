@@ -1,0 +1,77 @@
+# Gleyde Sentinel (gleyde-sentinel/): the full test suite on Linux, Windows and macOS.
+# No secrets are used: every email/SMS goes to a dry-run or mock transport (the suite forces
+# GLEYDE_ALERTS_DRY_RUN=1), and all network calls in tests are mocked.
+name: Gleyde Sentinel
+
+on:
+  push:
+    branches:
+      - main
+      - "phase-*"
+    paths:
+      - "gleyde-sentinel/**"
+      - ".github/workflows/gleyde-sentinel.yml"
+  pull_request:
+    paths:
+      - "gleyde-sentinel/**"
+      - ".github/workflows/gleyde-sentinel.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gleyde-sentinel-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: gleyde-sentinel
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.11", "3.12"]
+    env:
+      PYTHONUTF8: "1"
+      GLEYDE_ALERTS_DRY_RUN: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: gleyde-sentinel/pyproject.toml
+
+      - name: System libraries for WeasyPrint (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libpango-1.0-0 libpangoft2-1.0-0
+
+      - name: System libraries for WeasyPrint (macOS)
+        if: runner.os == 'macOS'
+        run: brew install pango
+
+      # Windows: no Pango. WeasyPrint installs but cannot load, so PDFs use the ReportLab fallback.
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: PDF engine in use
+        run: python -c "from sentinel.security_report import pdf_engine; print('PDF engine:', pdf_engine())"
+
+      - name: Tests
+        run: python -m pytest -q -rs -p no:cacheprovider --junitxml=junit.xml
+
+      - name: Test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-${{ matrix.os }}-py${{ matrix.python }}
+          path: gleyde-sentinel/junit.xml
