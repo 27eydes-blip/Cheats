@@ -312,6 +312,9 @@ class FileWatcher:
                 self._beat()
             except Exception:  # a missed beat shows up as FILE WATCHER DOWN
                 pass
+            from sentinel.alerts.engine import check_in_background
+
+            check_in_background(self.cfg, self.db)  # alerts even when the scheduler is not installed
 
     def _beat(self) -> None:
         health.beat(self.db, len(self.roots), self.mode, self._started_at, name=health.FILE_WATCHER)

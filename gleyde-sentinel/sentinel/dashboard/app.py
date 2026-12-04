@@ -163,6 +163,8 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
             "files": db.query_one("SELECT COALESCE(SUM(files_scanned),0) n FROM scans")["n"],
             "quarantined": db.query_one("SELECT COUNT(*) n FROM quarantine WHERE status='quarantined'")["n"],
             "alerts": db.query_one("SELECT COUNT(*) n FROM canary_events WHERE suppressed=0")["n"],
+            "open_alerts": db.query_one("SELECT COUNT(*) n FROM alerts WHERE severity IN ('critical','high')"
+                                        " AND first_epoch > strftime('%s','now') - 86400")["n"],
             "canaries": db.query_one("SELECT COUNT(*) n FROM canaries WHERE active=1")["n"],
         }
         # Latest result per path, highest score first.
@@ -218,6 +220,24 @@ def create_app(cfg: Config, db: Database | None = None) -> FastAPI:
         return page(request, "schedules.html", schedules=S.rows_for_display(db),
                     overdue={o["name"] for o in S.overdue(cfg, db)},
                     runs=db.query("SELECT * FROM schedule_runs ORDER BY id DESC LIMIT 100"))
+
+    @app.get("/alerts", response_class=HTMLResponse)
+    def alerts(request: Request, severity: str = "") -> HTMLResponse:
+        where, params = ("WHERE severity=?", (severity,)) if severity in ("critical", "high", "medium", "info") \
+            else ("", ())
+        rows = db.query(f"SELECT * FROM alerts {where} ORDER BY id DESC LIMIT 300", params)
+        deliveries: dict[int, list[dict[str, Any]]] = {}
+        if rows:
+            ids = [r["id"] for r in rows]
+            for d in db.query(f"SELECT * FROM alert_deliveries WHERE alert_id IN ({','.join('?' * len(ids))})", ids):
+                deliveries.setdefault(d["alert_id"], []).append(d)
+        from sentinel.alerts.transports import build_transports
+
+        tr = build_transports(cfg)
+        return page(request, "alerts.html", alerts=rows, deliveries=deliveries, severity=severity,
+                    routes=cfg.alerts.routes, enabled=cfg.alerts.enabled,
+                    transports={k: (getattr(v, "name", "-"), getattr(v, "real", False)) for k, v in tr.items()},
+                    digests=db.query("SELECT * FROM alert_deliveries WHERE kind='digest' ORDER BY id DESC LIMIT 10"))
 
     @app.get("/intel", response_class=HTMLResponse)
     def intel(request: Request) -> HTMLResponse:

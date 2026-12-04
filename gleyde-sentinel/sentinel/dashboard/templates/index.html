@@ -7,6 +7,7 @@
   <div class="card"><div class="n">{{ stats.files }}</div><div class="l">Files scanned</div></div>
   <div class="card"><div class="n">{{ stats.quarantined }}</div><div class="l">In quarantine</div></div>
   <div class="card"><div class="n">{{ stats.canaries }}</div><div class="l">Active canaries</div></div>
+  <div class="card"><div class="n" {% if stats.open_alerts %}style="color:#ff8a8d"{% endif %}><a href="/alerts" style="color:inherit;text-decoration:none">{{ stats.open_alerts }}</a></div><div class="l">Critical/high alerts (24 h)</div></div>
   <div class="card"><div class="n" {% if stats.alerts %}style="color:#ff8a8d"{% endif %}>{{ stats.alerts }}</div><div class="l">Canary alerts</div></div>
   <div class="card"><div class="n" style="font-size:18px;padding:7px 0;{% if health.down %}color:#ff8a8d{% elif health.state == 'up' %}color:#7fe0bb{% endif %}">{{ health.label }}</div><div class="l">Canary watcher</div></div>
   <div class="card"><div class="n" style="font-size:18px;padding:7px 0;{% if files_health.down %}color:#ff8a8d{% elif files_health.state == 'up' %}color:#7fe0bb{% endif %}">{{ files_health.label }}</div><div class="l">Real-time scanning</div></div>

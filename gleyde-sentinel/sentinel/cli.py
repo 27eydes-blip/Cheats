@@ -194,7 +194,11 @@ def cmd_rules_sync(cfg: Config, args: argparse.Namespace) -> int:
                    log=lambda m: print(m, file=sys.stderr) if args.verbose else None)
     except SyncError as exc:
         print(f"error: {exc}", file=sys.stderr)
+        _record_sync(cfg, "failed", str(exc))
         return EXIT_ERROR
+    bad = [r for r in res.reports if r.status == "failed"]
+    _record_sync(cfg, "failed" if bad else "ok",
+                 "; ".join(f"{r.name}: {r.message or r.status}" for r in bad) or f"staged {res.version}")
     print(f"Staged ruleset {res.version} in {res.staging} (NOT active: run 'sentinel rules fpcheck', "
           f"then 'sentinel rules promote').")
     print(f"{'source':16} {'licence':12} {'files':>7} {'compiled':>9} {'broken':>7} {'lic-excl':>9} {'rules':>7}  status")
@@ -209,6 +213,15 @@ def cmd_rules_sync(cfg: Config, args: argparse.Namespace) -> int:
         print(f"WARNING: {w}", file=sys.stderr)
     failed = [r for r in res.reports if r.status == "failed"]
     return EXIT_ERROR if failed else EXIT_OK
+
+
+def _record_sync(cfg: Config, status: str, message: str) -> None:
+    """For the alert engine (ruleset sync failed). Redacted: git errors can echo URLs."""
+    from sentinel.alerts.redact import redact
+    from sentinel.db import utcnow
+
+    _open(cfg).set_setting("ruleset_sync_status", json.dumps({"status": status, "at": utcnow(),
+                                                              "message": redact(message)[:500]}))
 
 
 def cmd_rules_fpcheck(cfg: Config, args: argparse.Namespace) -> int:
@@ -472,9 +485,90 @@ def cmd_schedule_daemon(cfg: Config, args: argparse.Namespace) -> int:
 
     sched = S.Scheduler(cfg, _open(cfg), log=(lambda m: print(m, file=sys.stderr)) if args.verbose
                         else (lambda m: None))
+    from sentinel.alerts.engine import maybe_check
+
+    db = sched.db
+    sched.after_tick.append(lambda: maybe_check(cfg, db))  # the alert engine runs in this service
     if args.verbose:
         print(f"scheduler: {len(sched.all())} schedule(s), tick {cfg.schedule.tick_seconds}s", file=sys.stderr)
     sched.run_forever()
+    return EXIT_OK
+
+
+def cmd_alerts_list(cfg: Config, args: argparse.Namespace) -> int:
+    db = _open(cfg)
+    where = "WHERE severity=?" if args.severity else ""
+    rows = db.query(f"SELECT * FROM alerts {where} ORDER BY id DESC LIMIT ?",
+                    ((args.severity,) if args.severity else ()) + (args.limit,))
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return EXIT_OK
+    if not rows:
+        print("No alerts.")
+        return EXIT_OK
+    for r in rows:
+        d = db.query("SELECT channel, status FROM alert_deliveries WHERE alert_id=?", (r["id"],))
+        sent = ", ".join(f"{x['channel']}:{x['status']}" for x in d) or ("digest" if r["digest_pending"] else "-")
+        cnt = f" x{r['count']}" if r["count"] > 1 else ""
+        print(f"{r['id']:>5} {r['first_at']} {r['severity'].upper():8} {r['title']}{cnt}  [{sent}]")
+    return EXIT_OK
+
+
+def _engine(cfg: Config, args: argparse.Namespace):
+    from sentinel.alerts.engine import AlertEngine
+
+    return AlertEngine(cfg, _open(cfg), log=lambda m: print(m, file=sys.stderr))
+
+
+def _print_check(res) -> None:
+    for a in res.raised:
+        print(f"raised  {a['severity'].upper():8} {a['title']}")
+    for d in res.deliveries:
+        print(f"deliver {d['channel']:6} {d['kind']:9} {d['status']}" + (f": {d['error']}" if d["error"] else ""))
+    if res.collapsed:
+        print(f"{res.collapsed} duplicate(s) folded into existing alerts")
+    if res.digest:
+        print(f"digest: {res.digest['alerts']} alert(s), sent={res.digest['sent']}")
+    for e in res.errors:
+        print(f"error: {e}", file=sys.stderr)
+
+
+def cmd_alerts_check(cfg: Config, args: argparse.Namespace) -> int:
+    res = _engine(cfg, args).check()
+    _print_check(res)
+    if not (res.raised or res.deliveries or res.collapsed):
+        print("Nothing new.")
+    return EXIT_ERROR if res.errors else EXIT_OK
+
+
+def cmd_alerts_test(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.alerts.engine import AlertInput
+
+    eng = _engine(cfg, args)
+    chans = args.channel or [c for c in ("email", "sms") if c in eng.transports]
+    for ch in chans:
+        t = eng.transports.get(ch)
+        print(f"{ch}: transport {getattr(t, 'name', '-')}" + ("" if getattr(t, "real", False)
+                                                                  else " (nothing leaves this machine)"))
+    from sentinel.alerts.engine import CheckResult
+
+    res = CheckResult()
+    for ch in chans:
+        alert, _ = eng.raise_alert(AlertInput("test", f"test:{ch}:{os.getpid()}", "Test alert", [
+            "Sent by: sentinel alerts test", "No action needed."], "info"), CheckResult())
+        eng._deliver(ch, "test", eng._message(ch, alert), alert_id=alert["id"], result=res)
+    _print_check(res)
+    return EXIT_OK if all(d["status"] in ("sent", "dry-run") for d in res.deliveries) else EXIT_ERROR
+
+
+def cmd_alerts_digest(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.alerts.engine import CheckResult
+
+    res = CheckResult()
+    out = _engine(cfg, args).send_digest(force=True, result=res)
+    _print_check(res)
+    if out and not out["alerts"]:
+        print("Nothing waiting for the digest.")
     return EXIT_OK
 
 
@@ -776,6 +870,21 @@ def build_parser() -> argparse.ArgumentParser:
     sd = scs.add_parser("daemon", help="run due schedules forever (what the scheduler service runs)")
     sd.add_argument("--verbose", action="store_true")
     sd.set_defaults(func=cmd_schedule_daemon)
+
+    al = sub.add_parser("alerts", help="alerts: list, check now, test delivery, send the digest")
+    als = al.add_subparsers(dest="action", required=True)
+    all_ = als.add_parser("list", help="recent alerts and how they were delivered")
+    all_.add_argument("--severity", choices=["critical", "high", "medium", "info"])
+    all_.add_argument("--limit", type=int, default=50)
+    all_.add_argument("--json", action="store_true")
+    all_.set_defaults(func=cmd_alerts_list)
+    als.add_parser("check", help="run the alert sources once now (the scheduler does this every 30 s)"
+                   ).set_defaults(func=cmd_alerts_check)
+    alt = als.add_parser("test", help="send a test alert through the configured channels")
+    alt.add_argument("--channel", action="append", choices=["email", "sms"])
+    alt.set_defaults(func=cmd_alerts_test)
+    als.add_parser("digest", help="send the digest now (whatever is waiting for it)").set_defaults(
+        func=cmd_alerts_digest)
 
     wf = sub.add_parser("watch-files", help="real-time scanning of directories (Ctrl-C to stop)")
     wf.add_argument("paths", nargs="*", help="directories to watch (default: [realtime] paths)")

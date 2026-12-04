@@ -171,6 +171,9 @@ class CanaryWatcher:
                 health.beat(self.db, self.canary_count, self.mode, self._started_at)
             except Exception:  # keep beating silently; a missing beat surfaces as WATCHER DOWN
                 pass
+            from sentinel.alerts.engine import check_in_background
+
+            check_in_background(self.cfg, self.db)  # alerts even when the scheduler is not installed
 
     def refresh_canaries(self) -> bool:
         """Pick up canaries deployed or retired since start, and re-mark recreated
@@ -299,6 +302,10 @@ class CanaryWatcher:
         )
         self._append_log({"time": when, "event": event_type, "path": path, "token": canary["token"],
                           **who.as_dict(), "suppressed": suppressed, "details": details or None})
+        if not suppressed:  # critical: alert now, not at the next heartbeat (never blocks this thread)
+            from sentinel.alerts.engine import check_in_background
+
+            check_in_background(self.cfg, self.db, force=True)
         return True
 
     def _append_log(self, entry: dict[str, Any]) -> None:

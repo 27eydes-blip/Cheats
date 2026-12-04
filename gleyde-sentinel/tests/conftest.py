@@ -33,6 +33,12 @@ class MemoryKeyring(KeyringBackend):
 @pytest.fixture(autouse=True)
 def memory_keyring(monkeypatch):
     monkeypatch.delenv("GLEYDE_QUARANTINE_KEY", raising=False)
+    # No test may ever send a real email or SMS: every alert transport is forced to dry-run
+    # (tests of the real transports build them directly, against mocked SMTP/HTTP).
+    monkeypatch.setenv("GLEYDE_ALERTS_DRY_RUN", "1")
+    for name in ("GLEYDE_SMTP_USER", "GLEYDE_SMTP_PASSWORD", "GLEYDE_SENDGRID_API_KEY", "GLEYDE_TWILIO_ACCOUNT_SID",
+                 "GLEYDE_TWILIO_AUTH_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
     previous = keyring.get_keyring()
     kr = MemoryKeyring()
     keyring.set_keyring(kr)

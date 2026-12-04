@@ -125,6 +125,50 @@ run_missed = true              # false: record missed runs, wait for the next oc
 quick_max_file_size = 67108864 # "quick" profile skips bigger files and does not open archives
 heartbeat_stale_after = 180.0  # older than this = SCHEDULER DOWN
 
+[alerts]
+# Alerts are always stored and shown on the dashboard (Alerts page, `sentinel alerts list`).
+# Delivery is DRY-RUN (written to <data_dir>/alerts/outbox.jsonl, nothing leaves the machine)
+# until you pick a transport here AND put its credentials in the environment:
+#   smtp:     GLEYDE_SMTP_USER, GLEYDE_SMTP_PASSWORD (both optional for an unauthenticated relay)
+#   sendgrid: GLEYDE_SENDGRID_API_KEY
+#   twilio:   GLEYDE_TWILIO_ACCOUNT_SID, GLEYDE_TWILIO_AUTH_TOKEN
+# Credentials are never accepted in this file. GLEYDE_ALERTS_DRY_RUN=1 forces dry-run everywhere.
+# Try it: sentinel alerts test
+enabled = true
+dedup_window_minutes = 60.0    # identical alerts within this window: one alert with a count
+reminder_hours = 24.0          # still-true conditions (watcher down, key missing) re-alert this often
+group_threshold = 5            # more new alerts than this from one source in one check: one grouped alert
+digest_time = "08:00"          # daily digest, local time; only sent when something is waiting
+digest_channels = ["email"]
+check_interval = 30.0
+email_transport = "dry-run"    # dry-run | smtp | sendgrid
+email_from = ""
+email_to = []
+smtp_host = ""
+smtp_port = 587
+smtp_security = "starttls"     # starttls | ssl (plain text is refused)
+sms_transport = "dry-run"      # dry-run | twilio
+sms_from = ""                  # e.g. "+15550000000"
+sms_to = []
+timeout = 15.0
+
+[alerts.routes]
+# severity -> channels: "sms", "email", "digest"; [] = dashboard only
+critical = ["sms", "email"]    # canary opened
+high = ["email"]               # quarantine, YARA HIGH hit, watcher/scheduler down, scheduled scan failed, key missing
+medium = ["digest"]            # scheduled scan partial or missed, ruleset sync failed
+info = ["digest"]              # overlap-skipped runs, recoveries
+
+[alerts.rate_limit_per_hour]
+# messages per channel per hour; beyond that, alerts wait for the next digest (never dropped)
+sms = 5
+email = 20
+
+[alerts.severity_overrides]
+# source = severity. Sources: canary, quarantine, yara_high, watcher_down, scan_failed,
+# scan_partial, scan_missed, scan_skipped, key_missing, ruleset_sync_failed, recovered
+# yara_high = "critical"
+
 [dashboard]
 host = "127.0.0.1"             # fixed: any other value is refused
 port = 8765

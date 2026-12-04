@@ -70,6 +70,10 @@ The generator creates only benign files: the EICAR test string, plain text with 
 | `sentinel status` | Canary watcher, file watcher, scheduler, failed/missed scheduled scans, QUARANTINE BLOCKED. Exit 4 if a watcher or the scheduler is down. |
 | `sentinel schedule add NAME PATH (--daily HH:MM[,HH:MM] \| --weekly mon,thu@HH:MM \| --cron EXPR \| --every 6h) [--profile quick\|full]` | Adds a scheduled scan (local time). |
 | `sentinel schedule list\|remove NAME\|run-now NAME\|runs [NAME]\|daemon` | Lists schedules (next run, last result), removes one, runs one now in the foreground, shows the run history, or runs due schedules forever. |
+| `sentinel alerts list [--severity S] [--json]` | Recent alerts, their counts and how each was delivered. |
+| `sentinel alerts check` | Runs every alert source once now (the scheduler and the watchers do this every 30 s). |
+| `sentinel alerts test [--channel email\|sms]` | Sends a test alert through the configured channels and says whether anything left the machine. |
+| `sentinel alerts digest` | Sends the digest now. |
 | `sentinel quarantine list [--all] [--json]` | Lists vault items (`--all` includes restored items). |
 | `sentinel quarantine restore <id> [--to PATH] [--force]` | Decrypts a file, checks its hash and puts it back with its original mode and mtime. |
 | `sentinel canary deploy <dir>` | Writes `passwords.xlsx`, `wallet_backup.txt` and `client_list.docx`. It never overwrites existing files. |
@@ -278,6 +282,17 @@ sentinel schedule list ; sentinel schedule runs
 - **Missed runs** (machine asleep or off, daemon stopped): a run more than `missed_grace_seconds` late runs **once** when the daemon next looks, recorded as `missed` with the number of occurrences skipped. No backlog.
 - **No overlap**: one scheduled scan at a time per data directory (an OS file lock shared by the daemon and `run-now`); a run that finds it busy is recorded as `skipped`. A scan process that dies releases the lock; its run is marked `failed (interrupted)`.
 - Every run is recorded (start, end, seconds, files, flagged, quarantined, errors, cache hits). **failed** (target missing or unreadable, crash) and **partial** (some files unreadable) runs show in `sentinel status`, the dashboard Schedules page and as alerts (item 2). SCHEDULER DOWN when schedules exist and the daemon's heartbeat is stale; overdue schedules are listed as MISSED.
+
+### Alerts (Phase 2B item 2)
+
+Sources, default severity: canary opened (**critical**); file quarantined, HIGH-tier YARA hit not quarantined, canary watcher / file watcher / scheduler down, scheduled scan failed, quarantine blocked by a missing key (**high**); scheduled scan partial or missed, ruleset sync failed (**medium**); scan skipped for overlap, recoveries (**info**). Override per source in `[alerts.severity_overrides]`.
+
+- **Routing** per severity (`[alerts.routes]`): `sms`, `email`, `digest` (daily summary at `digest_time`), or nothing (dashboard only). Every alert is stored and on the dashboard Alerts page whatever its route.
+- **Dedup**: the same source and subject within `dedup_window_minutes` is one alert with a count; nothing is re-sent. **Grouping**: a burst (e.g. a full scan quarantining 40 files) becomes one alert listing them. **Conditions** (watcher down, key missing) alert when they start, every `reminder_hours` while they last, and once when they recover.
+- **Rate limit** per channel per hour (`[alerts.rate_limit_per_hour]`); alerts over the limit, and alerts whose delivery failed, go into the next digest instead of being dropped.
+- **Delivery** is dry-run unless configured: SMTP (STARTTLS or TLS only), SendGrid or Twilio, with credentials from environment variables only. `GLEYDE_ALERTS_DRY_RUN=1` forces dry-run. Every delivery attempt is recorded; errors are redacted (env secret values in plain, URL-encoded and basic-auth form, `Authorization` headers, `user:pass@` URLs, `password=` pairs).
+- **Content**: paths, hashes, scores, rule names, process name, pid, user and executable path. Never file contents, never process command lines.
+- Who runs the checks: the scheduler service every 30 s, and the canary and file watchers from their heartbeat threads (so a dead scheduler is still reported). A canary event triggers a check at once. A cross-process lock keeps two checks from overlapping. If no Sentinel service runs at all, nothing alerts: `sentinel status` and the dashboard still show the state.
 
 ### Dashboard (item 7)
 

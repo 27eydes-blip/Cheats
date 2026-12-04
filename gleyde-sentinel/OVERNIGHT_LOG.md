@@ -75,6 +75,50 @@ Weak: times are local; a machine that changes time zone fires at the new local t
 target is tested by monkeypatching (as root everything is readable). The Windows lock (msvcrt) and the launchd /
 Task Scheduler definitions were only generated, not run.
 
+## Item 2: alert engine
+
+Pipeline (`sentinel/alerts/`): sources read SQLite state that any process wrote -> grouped (more than 5 from one
+source in one check = one alert) -> deduplicated (same source + subject within 60 min = count + 1, nothing re-sent)
+-> routed by severity -> per-channel hourly rate limit -> transport. Every alert row and every delivery attempt is
+stored; dashboard Alerts page, `sentinel alerts list|check|test|digest`, critical/high count on the overview.
+
+- Sources and default severities: canary (critical); quarantine, yara_high (HIGH tier, not already quarantined),
+  watcher_down (canary watcher, file watcher, scheduler), scan_failed, key_missing (high); scan_partial,
+  scan_missed, ruleset_sync_failed (medium); scan_skipped, recovered (info). `[alerts.severity_overrides]`.
+- Event sources use watermarks; the first check starts 24 h back (recent events alert, an old history does not flood
+  the channels on install). Condition sources alert on start, every `reminder_hours` (24), and once on recovery.
+- Rate limit: sms 5/h, email 20/h by default. Over the limit or failed delivery -> `digest_pending`; the daily digest
+  (08:00 local, only if something is waiting) carries them. A digest that fails to send is retried next check.
+- Transports: dry-run outbox (`<data_dir>/alerts/outbox.jsonl`, 0600; the default), SMTP (STARTTLS/TLS only),
+  SendGrid, Twilio. Real transports only when the config names them, recipients are set and credentials are in the
+  environment; otherwise a `Misconfigured` transport records a failed delivery with the reason.
+  `GLEYDE_ALERTS_DRY_RUN=1` forces dry-run; conftest sets it for every test and deletes the credential variables.
+- Credentials: env only. Config keys that look like secrets (`*password*`, `*token*`, `*secret*`, `*api_key*`,
+  `*account_sid*`) are refused at load. Redaction on every stored/logged string: env secret values (plain,
+  URL-encoded, base64 basic-auth), Authorization headers, `user:pass@` URLs, `password=`/`token=` pairs,
+  SendGrid key shape. `rules sync` failures are recorded redacted (git URLs can carry tokens).
+- Who checks: the scheduler daemon after each tick, and the canary/file watchers from their heartbeat threads in a
+  background thread (an SMTP timeout cannot stall a heartbeat). A canary event triggers a check immediately.
+  Cross-process lock + `check_interval` keep it to one check at a time.
+- Smoke test (dry-run, CLI): a failing schedule, an EICAR scan without a key, `alerts check` -> 4 HIGH alerts
+  (YARA hit, scheduler down, scheduled scan failed, quarantine blocked), 4 dry-run emails in the outbox.
+
+Decisions:
+- **Spec truncated** at "Rate limit": per-channel hourly limits with overflow into the digest is my reading.
+- Email API = SendGrid (v3 mail/send), the most common; another provider is a ~30-line transport.
+- Canary alerts include process name, pid, user, executable path; **not** the command line (can contain passwords).
+- A HIGH YARA hit on a file that was quarantined in the same window is not alerted twice.
+- Delivery happens inside the check (no queue/worker). A slow SMTP server delays that check, not scans or heartbeats.
+- `sentinel alerts test` is the only command that can send a real message on purpose; it says which transport it used.
+
+Tests: `tests/test_alerts.py` (46): routing, overrides, dedup window, rate limit overflow, grouping, digest
+schedule/retry, every source, first-check lookback, no command line, no file contents (unique marker in a flagged
+file never reaches DB/outbox), secrets never in DB/outbox, redaction forms, mocked SMTP/SendGrid/Twilio requests and
+redacted errors, forced dry-run, misconfiguration, config validation, CLI, dashboard escaping, immediate canary
+alert. Suite: **532 passed, 1 skipped**.
+Weak: nothing alerts if no Sentinel service runs at all. Real SMTP/SendGrid/Twilio were never contacted (by rule); only
+their request shapes are tested against mocks. No acknowledge/resolve workflow for alerts (read-only dashboard).
+
 ---
 
 # Phase 2A overnight log

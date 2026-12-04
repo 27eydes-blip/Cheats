@@ -133,6 +133,35 @@ CREATE TABLE IF NOT EXISTS schedule_runs (
     pid           INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_schedule_runs_name ON schedule_runs(name, id);
+CREATE TABLE IF NOT EXISTS alerts (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    dedup_key      TEXT NOT NULL,
+    source         TEXT NOT NULL,
+    severity       TEXT NOT NULL,
+    title          TEXT NOT NULL,
+    detail         TEXT,
+    host           TEXT,
+    first_at       TEXT NOT NULL,
+    last_at        TEXT NOT NULL,
+    first_epoch    REAL NOT NULL,
+    last_epoch     REAL NOT NULL,
+    count          INTEGER NOT NULL DEFAULT 1,
+    digest_pending INTEGER NOT NULL DEFAULT 0,
+    digest_sent_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_alerts_dedup ON alerts(dedup_key, first_epoch);
+CREATE TABLE IF NOT EXISTS alert_deliveries (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    alert_id  INTEGER,
+    channel   TEXT NOT NULL,
+    kind      TEXT NOT NULL,
+    transport TEXT,
+    at        TEXT NOT NULL,
+    epoch     REAL NOT NULL,
+    status    TEXT NOT NULL,
+    error     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_deliveries_channel ON alert_deliveries(channel, epoch);
 CREATE TABLE IF NOT EXISTS intel_reports (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     sha256      TEXT NOT NULL,

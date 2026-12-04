@@ -19,6 +19,16 @@ CONFIG_ENV = "GLEYDE_SENTINEL_CONFIG"
 ENV_VT_KEY = "GLEYDE_VT_API_KEY"
 ENV_ANYRUN_KEY = "GLEYDE_ANYRUN_API_KEY"
 ENV_QUARANTINE_KEY = "GLEYDE_QUARANTINE_KEY"
+# Alert delivery credentials (environment only; never in config, logs, DB, reports or dashboard).
+ENV_SMTP_USER = "GLEYDE_SMTP_USER"
+ENV_SMTP_PASSWORD = "GLEYDE_SMTP_PASSWORD"
+ENV_SENDGRID_KEY = "GLEYDE_SENDGRID_API_KEY"
+ENV_TWILIO_SID = "GLEYDE_TWILIO_ACCOUNT_SID"
+ENV_TWILIO_TOKEN = "GLEYDE_TWILIO_AUTH_TOKEN"
+# Set to 1 to force every alert transport into dry-run (tests, staging machines).
+ENV_ALERTS_DRY_RUN = "GLEYDE_ALERTS_DRY_RUN"
+SECRET_ENV_VARS = (ENV_VT_KEY, ENV_ANYRUN_KEY, ENV_QUARANTINE_KEY, ENV_SMTP_USER, ENV_SMTP_PASSWORD,
+                   ENV_SENDGRID_KEY, ENV_TWILIO_SID, ENV_TWILIO_TOKEN)
 
 
 # Kernel/pseudo filesystems: their "files" are views of kernel state. Some block
@@ -237,6 +247,51 @@ class ScheduleConfig:
     heartbeat_stale_after: float = 180.0
 
 
+SEVERITIES = ("critical", "high", "medium", "info")
+CHANNELS = ("sms", "email", "digest")
+
+
+@dataclass
+class AlertsConfig:
+    """Alerts (Phase 2B item 2). Delivery is dry-run unless a transport is chosen here
+    AND its credentials are in the environment. Alerts carry paths and hashes, never
+    file contents."""
+    enabled: bool = True
+    # Where each severity goes: "sms", "email", "digest" (the daily summary). Every alert
+    # is also kept in the database and shown on the dashboard. [] = dashboard only.
+    routes: dict[str, list[str]] = field(default_factory=lambda: {
+        "critical": ["sms", "email"], "high": ["email"], "medium": ["digest"], "info": ["digest"]})
+    # Override a source's default severity, e.g. {"yara_high" = "critical"}.
+    severity_overrides: dict[str, str] = field(default_factory=dict)
+    # Identical alerts (same source and subject) within this window collapse into one with a count.
+    dedup_window_minutes: float = 60.0
+    # Conditions that stay true (watcher down, key missing) are re-alerted this often.
+    reminder_hours: float = 24.0
+    # More than this many new alerts from one source in one check become one grouped alert.
+    group_threshold: int = 5
+    # Messages per channel per hour. Beyond that, alerts go to the next digest instead (not lost).
+    rate_limit_per_hour: dict[str, int] = field(default_factory=lambda: {"sms": 5, "email": 20})
+    # Daily digest (local time) and the channels it is sent to.
+    digest_time: str = "08:00"
+    digest_channels: list[str] = field(default_factory=lambda: ["email"])
+    # Seconds between alert checks in the long-running processes (scheduler, watchers).
+    check_interval: float = 30.0
+    # ---- email: "dry-run" (write to <data_dir>/alerts/outbox.jsonl), "smtp" or "sendgrid" ----
+    email_transport: str = "dry-run"
+    email_from: str = ""
+    email_to: list[str] = field(default_factory=list)
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: str = "starttls"  # starttls | ssl  (plain text is refused)
+    sendgrid_url: str = "https://api.sendgrid.com/v3/mail/send"
+    # ---- SMS: "dry-run" or "twilio" ----
+    sms_transport: str = "dry-run"
+    sms_from: str = ""
+    sms_to: list[str] = field(default_factory=list)
+    twilio_url: str = "https://api.twilio.com/2010-04-01"
+    timeout: float = 15.0
+
+
 @dataclass
 class DashboardConfig:
     # Always 127.0.0.1: the dashboard is never exposed on a network interface.
@@ -258,6 +313,7 @@ class Config:
     rules: RulesConfig = field(default_factory=RulesConfig)
     realtime: RealtimeConfig = field(default_factory=RealtimeConfig)
     schedule: ScheduleConfig = field(default_factory=ScheduleConfig)
+    alerts: AlertsConfig = field(default_factory=AlertsConfig)
     # The file this config was loaded from (None when running on defaults).
     source_path: Path | None = None
 
@@ -319,21 +375,48 @@ _SECTIONS = {
     "rules": RulesConfig,
     "realtime": RealtimeConfig,
     "schedule": ScheduleConfig,
+    "alerts": AlertsConfig,
 }
 
 _FORBIDDEN_KEYS = {"api_key", "virustotal_api_key", "anyrun_api_key", "key", "secret"}
+_SECRET_WORDS = ("password", "passwd", "token", "secret", "api_key", "apikey", "account_sid", "credential")
 
 
 def _apply(obj: Any, values: dict[str, Any], section: str) -> None:
     known = {f.name for f in fields(obj)}
     for k, v in values.items():
-        if k in _FORBIDDEN_KEYS:
+        if k in _FORBIDDEN_KEYS or any(w in k.lower() for w in _SECRET_WORDS):
             raise ValueError(
                 f"[{section}] {k}: secrets must come from environment variables, not the config file"
             )
         if k not in known:
             raise ValueError(f"unknown config key [{section}] {k}")
         setattr(obj, k, v)
+
+
+def _check_alerts(a: AlertsConfig) -> None:
+    for sev, chans in a.routes.items():
+        if sev not in SEVERITIES:
+            raise ValueError(f"[alerts.routes] unknown severity {sev!r}: use {', '.join(SEVERITIES)}")
+        if not isinstance(chans, list) or any(c not in CHANNELS for c in chans):
+            raise ValueError(f"[alerts.routes] {sev}: channels must be a list of {', '.join(CHANNELS)}")
+    for src, sev in a.severity_overrides.items():
+        if sev not in SEVERITIES:
+            raise ValueError(f"[alerts.severity_overrides] {src}: unknown severity {sev!r}")
+    if any(c not in ("sms", "email") for c in a.digest_channels):
+        raise ValueError("[alerts] digest_channels: use sms and/or email")
+    if a.email_transport not in ("dry-run", "smtp", "sendgrid"):
+        raise ValueError("[alerts] email_transport must be dry-run, smtp or sendgrid")
+    if a.sms_transport not in ("dry-run", "twilio"):
+        raise ValueError("[alerts] sms_transport must be dry-run or twilio")
+    if a.smtp_security not in ("starttls", "ssl"):
+        raise ValueError("[alerts] smtp_security must be starttls or ssl (plain-text SMTP is not supported)")
+    for url in (a.sendgrid_url, a.twilio_url):
+        if not url.startswith("https://"):
+            raise ValueError(f"[alerts] {url}: alert APIs must use https://")
+    h, _, m = a.digest_time.partition(":")
+    if not (h.isdigit() and m.isdigit() and int(h) < 24 and int(m) < 60):
+        raise ValueError("[alerts] digest_time must be HH:MM")
 
 
 def load_config(path: str | Path | None = None) -> Config:
@@ -368,6 +451,7 @@ def load_config(path: str | Path | None = None) -> Config:
             _apply(sub, value, key)
         else:
             raise ValueError(f"unknown config key: {key}")
+    _check_alerts(cfg.alerts)
     if cfg.dashboard.host != "127.0.0.1":
         raise ValueError("[dashboard] host must be 127.0.0.1: the dashboard only listens on loopback")
     for attr in ("blocklist_path", "allowlist_path", "yara_rules_dir"):
