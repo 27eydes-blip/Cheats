@@ -51,6 +51,14 @@ class ScannerConfig:
     skip_fs_types: list[str] = field(default_factory=lambda: list(VIRTUAL_FS_TYPES))
     # Optional path to an extra SHA-256 blocklist (one hash per line, # comments).
     blocklist_path: str = ""
+    # Trusted hashes/paths (see README). Default: <data_dir>/allowlist.txt if it exists.
+    allowlist_path: str = ""
+    # Path fragments where an executable is suspicious (case-insensitive, / or \\).
+    odd_locations: list[str] = field(default_factory=lambda: [
+        "/tmp/", "/var/tmp/", "/dev/shm/", "/downloads/", "/appdata/local/temp/",
+        "/appdata/roaming/", "/windows/temp/", "/start menu/programs/startup/",
+        "/users/public/", "/programdata/",
+    ])
     # Directory names skipped during the walk.
     exclude_dirs: list[str] = field(default_factory=lambda: [".git", "__pycache__", "node_modules"])
 
@@ -115,6 +123,10 @@ class Config:
     @property
     def key_path(self) -> Path:
         return self.data_dir / "quarantine.key"
+
+    @property
+    def allowlist_path(self) -> Path:
+        return Path(self.scanner.allowlist_path) if self.scanner.allowlist_path else self.data_dir / "allowlist.txt"
 
     @property
     def reports_dir(self) -> Path:
@@ -197,7 +209,9 @@ def load_config(path: str | Path | None = None) -> Config:
             _apply(sub, value, key)
         else:
             raise ValueError(f"unknown config key: {key}")
-    if cfg.scanner.blocklist_path:
-        bp = Path(cfg.scanner.blocklist_path).expanduser()
-        cfg.scanner.blocklist_path = str(bp if bp.is_absolute() else base / bp)
+    for attr in ("blocklist_path", "allowlist_path"):
+        value = getattr(cfg.scanner, attr)
+        if value:
+            bp = Path(value).expanduser()
+            setattr(cfg.scanner, attr, str(bp if bp.is_absolute() else base / bp))
     return cfg

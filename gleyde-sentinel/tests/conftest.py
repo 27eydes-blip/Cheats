@@ -12,6 +12,9 @@ from sentinel.testdata import generate
 @pytest.fixture
 def cfg(tmp_path: Path) -> Config:
     c = Config(data_dir=tmp_path / "state")
+    # pytest's tmp dirs live under /tmp, which is itself an "odd location";
+    # the odd-location check has its own tests.
+    c.scanner.odd_locations = []
     c.ensure_dirs()
     return c
 

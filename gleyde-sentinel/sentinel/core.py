@@ -12,6 +12,7 @@ from sentinel.quarantine import QuarantineError, QuarantineVault
 from sentinel.quarantine import placeholder
 from sentinel.quarantine.vault import load_or_create_key
 from sentinel.scanner import FileResult, Scanner
+from sentinel.scanner.checks import Allowlist
 
 
 @dataclass
@@ -76,7 +77,8 @@ def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | N
         raise FileNotFoundError(f"scan target not found: {target_path}")
     do_quarantine = cfg.quarantine.auto_quarantine if quarantine is None else quarantine
 
-    scanner = Scanner(cfg.scanner)
+    scanner = Scanner(cfg.scanner, allowlist=Allowlist.load(cfg.allowlist_path),
+                      threshold=cfg.quarantine.threshold)
     scanner.check_target(target_path)  # refuse /proc etc. before recording a scan
     scan_id = db.start_scan(str(target_path))
     summary = ScanSummary(scan_id, str(target_path))

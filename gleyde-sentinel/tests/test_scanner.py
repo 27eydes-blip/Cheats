@@ -256,3 +256,140 @@ def test_old_database_is_migrated(tmp_path: Path):
     db.add_scan_result(sid, "/a", "", 0, 0, [], note="skipped")
     db.finish_scan(sid, 1, 0, 0, 0, 1)
     assert db.query_one("SELECT files_skipped FROM scans")["files_skipped"] == 1
+
+
+# ---- Phase 1.5: false positives, second signal, allowlist -------------------
+def _scan_one(cfg: Config, path: Path, **kw):
+    sc = Scanner(cfg.scanner, threshold=cfg.quarantine.threshold, **kw)
+    return sc.scan_file(path)
+
+
+def test_normal_js_and_sh_not_scored_on_extension(cfg: Config, tmp_path: Path):
+    old = time.time() - 60 * 86400
+    for name, body in [("app.js", b"console.log('hi')\n"), ("build.sh", b"#!/bin/sh\nmake\n"),
+                       ("notes.txt.sh", b"echo hi\n"), ("jquery.min.js", b"!function(){}();")]:
+        f = tmp_path / name
+        f.write_bytes(body)
+        os.utime(f, (old, old))
+        r = _scan_one(cfg, f)
+        assert r.score == 0, (name, r.reasons)
+
+
+def test_fresh_normal_script_stays_low(cfg: Config, tmp_path: Path):
+    f = tmp_path / "deploy.sh"
+    f.write_bytes(b"#!/bin/sh\nmake\n")
+    os.chmod(f, 0o755)
+    r = _scan_one(cfg, f)
+    assert r.score == 20  # recent change only, far below the threshold
+
+
+def test_txt_sh_is_not_a_double_extension(tmp_path: Path):
+    assert checks.check_extensions(tmp_path / "notes.txt.sh", b"") == []
+    assert [f.check for f in checks.check_extensions(tmp_path / "notes.txt.js", b"")] == ["double_extension"]
+
+
+def test_single_signal_capped_below_threshold(cfg: Config, tmp_path: Path):
+    # Strong name signal alone (old file): capped at threshold - 1.
+    f = tmp_path / "invoice.pdf.scr"
+    f.write_bytes(b"harmless")
+    old = time.time() - 60 * 86400
+    os.utime(f, (old, old))
+    r = _scan_one(cfg, f)
+    assert r.score == cfg.quarantine.threshold - 1
+    assert any(x.startswith("[cap]") for x in r.reasons)
+    # Same file, recently modified: second signal -> may cross the threshold.
+    os.utime(f)
+    assert _scan_one(cfg, f).score >= cfg.quarantine.threshold
+
+
+def test_content_only_signals_capped(cfg: Config, tmp_path: Path):
+    old = time.time() - 60 * 86400
+    f = tmp_path / "helper.js"
+    f.write_bytes(b"// WScript.Shell ActiveXObject powershell cmd.exe adodb.stream\n")
+    os.utime(f, (old, old))
+    r = _scan_one(cfg, f)
+    assert r.score < cfg.quarantine.threshold  # markers alone, no second signal
+
+
+def test_decisive_findings_not_capped(cfg: Config, tmp_path: Path):
+    f = tmp_path / "x.txt"
+    f.write_bytes(checks.EICAR)
+    old = time.time() - 60 * 86400
+    os.utime(f, (old, old))
+    assert _scan_one(cfg, f).score == 100
+
+
+def test_odd_location_is_a_second_signal(cfg: Config, tmp_path: Path):
+    cfg.scanner.odd_locations = ["/Downloads/"]
+    d = tmp_path / "home" / "Downloads"
+    d.mkdir(parents=True)
+    f = d / "photo.jpg.scr"
+    f.write_bytes(b"harmless")
+    old = time.time() - 60 * 86400
+    os.utime(f, (old, old))
+    r = _scan_one(cfg, f)
+    assert any("unusual location" in x for x in r.reasons)
+    assert r.score >= cfg.quarantine.threshold
+    # Non-executables in odd locations are fine.
+    g = d / "song.mp3"
+    g.write_bytes(b"ID3")
+    assert _scan_one(cfg, g).score == 0
+
+
+def test_odd_location_windows_paths():
+    f = checks.check_odd_location(Path(r"C:\Users\bob\AppData\Roaming\x.exe"), b"MZ", 0o644,
+                                  ["/appdata/roaming/"])
+    assert f is not None
+
+
+def test_allowlist_parsing(tmp_path: Path):
+    h = "b" * 64
+    al = checks.Allowlist.parse(f"# trusted\nsha256:{h}\n{'c' * 64}\npath:/opt/vendor/\npath:/srv/*.bin\n")
+    assert al.hashes == {h, "c" * 64}
+    assert al.match_path("/opt/vendor/x/y.exe") and al.match_path("/srv/a.bin")
+    assert al.match_path("/opt/vendorX/y.exe") is None and al.match_path("/srv/a.txt") is None
+
+
+def test_allowlisted_hash_clears_heuristics(cfg: Config, tmp_path: Path):
+    f = tmp_path / "invoice.pdf.exe"
+    f.write_bytes(b"vendor installer")
+    import hashlib
+    al = checks.Allowlist(hashes={hashlib.sha256(b"vendor installer").hexdigest()})
+    r = _scan_one(cfg, f, allowlist=al)
+    assert r.score == 0 and r.note == "allowlisted hash"
+
+
+def test_allowlist_never_overrides_blocklist(cfg: Config, tmp_path: Path):
+    f = tmp_path / "e.com"
+    f.write_bytes(checks.EICAR)
+    r = _scan_one(cfg, f, allowlist=checks.Allowlist(hashes={checks.EICAR_SHA256}))
+    assert r.score == 100 and "blocklist wins" in r.note
+
+
+def test_allowlisted_paths_not_opened(cfg: Config, tmp_path: Path, monkeypatch):
+    trusted = tmp_path / "vendor"
+    trusted.mkdir()
+    (trusted / "tool.exe").write_bytes(b"MZ")
+    (tmp_path / "other.txt").write_text("x")
+    single = tmp_path / "one.exe"
+    single.write_bytes(b"MZ")
+    al = checks.Allowlist.parse(f"path:{trusted}/\npath:{single}\n")
+    calls = _spy_os_open(monkeypatch)
+    results = Scanner(cfg.scanner, allowlist=al, mount_table={}).scan(tmp_path)
+    opened = {Path(p).name for p, _ in calls}
+    assert "tool.exe" not in opened and "one.exe" not in opened and "other.txt" in opened
+    by = {Path(r.path).name: r for r in results}
+    assert "tool.exe" not in by  # pruned directory
+    assert by["one.exe"].skipped.startswith("allowlisted")
+
+
+def test_run_scan_uses_allowlist_file(cfg: Config, db, tmp_path: Path):
+    from sentinel.core import run_scan
+    root = tmp_path / "t"
+    root.mkdir()
+    f = root / "invoice.pdf.exe"
+    f.write_bytes(b"known good")
+    import hashlib
+    cfg.allowlist_path.write_text("sha256:" + hashlib.sha256(b"known good").hexdigest() + "\n")
+    s = run_scan(cfg, db, root)
+    assert not s.quarantined and f.read_bytes() == b"known good"

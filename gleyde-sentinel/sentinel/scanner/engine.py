@@ -53,14 +53,20 @@ class FileResult:
     skipped: str | None = None
     note: str | None = None
     head: bytes = field(default=b"", repr=False)
+    # Quarantine threshold used by the second-signal gate (101 = no gate).
+    threshold: int = field(default=101, repr=False)
 
     @property
     def score(self) -> int:
-        return min(100, sum(f.points for f in self.findings))
+        return checks.gate_score(self.findings, self.threshold)[0]
 
     @property
     def reasons(self) -> list[str]:
-        return [f"[+{f.points}] {f.reason}" for f in sorted(self.findings, key=lambda f: -f.points)]
+        out = [f"[+{f.points}] {f.reason}" for f in sorted(self.findings, key=lambda f: -f.points)]
+        cap = checks.gate_score(self.findings, self.threshold)[1]
+        if cap:
+            out.append(f"[cap] {cap}")
+        return out
 
 
 # ---- reading -------------------------------------------------------------
@@ -171,9 +177,12 @@ def _is_under(path: str, roots: Iterable[str]) -> str | None:
 
 class Scanner:
     def __init__(self, config: ScannerConfig, blocklist: set[str] | None = None,
-                 mount_table: dict[str, str] | None = None) -> None:
+                 mount_table: dict[str, str] | None = None, allowlist: checks.Allowlist | None = None,
+                 threshold: int = 101) -> None:
         self.config = config
         self.blocklist = blocklist if blocklist is not None else checks.load_blocklist(config.blocklist_path)
+        self.allowlist = allowlist or checks.Allowlist()
+        self.threshold = threshold
         if mount_table is None:
             mount_table = read_mount_table() if sys.platform.startswith("linux") else {}
         skip_types = set(config.skip_fs_types)
@@ -205,7 +214,11 @@ class Scanner:
         excluded = set(self.config.exclude_dirs)
         for root, dirs, files in os.walk(target, followlinks=False):
             rootp = Path(root)
-            dirs[:] = sorted(d for d in dirs if d not in excluded and _norm(rootp / d) not in skip)
+            dirs[:] = sorted(
+                d for d in dirs
+                if d not in excluded and _norm(rootp / d) not in skip
+                and not self.allowlist.match_dir(rootp / d)
+            )
             for name in sorted(files):
                 yield rootp / name
 
@@ -219,6 +232,9 @@ class Scanner:
         if not stat.S_ISREG(st.st_mode):
             return None
         cfg = self.config
+        trusted = self.allowlist.match_path(path)
+        if trusted:
+            return FileResult(str(path), "", st.st_size, skipped=f"allowlisted ({trusted}); not read")
         if st.st_size > cfg.max_file_size:
             return FileResult(str(path), "", st.st_size,
                               skipped=f"larger than max_file_size ({st.st_size} > {cfg.max_file_size} bytes); not read")
@@ -232,13 +248,20 @@ class Scanner:
         except OSError as exc:
             return FileResult(str(path), "", st.st_size, error=f"read failed: {exc}")
 
-        result = FileResult(str(path), sha, st.st_size, head=sample[:HEAD_BYTES])
-        found: list[Finding | None] = [checks.check_blocklist(sha, self.blocklist)]
+        result = FileResult(str(path), sha, st.st_size, head=sample[:HEAD_BYTES], threshold=self.threshold)
+        blocked = checks.check_blocklist(sha, self.blocklist)
+        if sha in self.allowlist.hashes and blocked is None:
+            result.note = "allowlisted hash"
+            return result
+        found: list[Finding | None] = [blocked]
         found.append(checks.check_eicar(sample))
         found.append(checks.check_entropy(sample, st.st_size, cfg.entropy_threshold, cfg.entropy_min_size))
         found.extend(checks.check_extensions(path, sample))
         found.append(checks.check_recent_executable(path, sample, st.st_mode, st.st_mtime, cfg.recent_exec_days))
+        found.append(checks.check_odd_location(path, sample, st.st_mode, cfg.odd_locations))
         result.findings = [f for f in found if f is not None]
+        if blocked and sha in self.allowlist.hashes:
+            result.note = "hash is on both the allowlist and the blocklist; blocklist wins"
         return result
 
     def scan(self, target: str | Path, skip_paths: Iterable[str] = (), skip_dirs: Iterable[Path] = (),

@@ -6,7 +6,9 @@ imports, parses-as-code or opens a file in any mode other than ``"rb"``.
 
 from __future__ import annotations
 
+import fnmatch
 import math
+import os
 import re
 import stat
 import time
@@ -24,17 +26,32 @@ SCORE_BLOCKLIST = 100
 SCORE_EICAR = 100
 SCORE_DOUBLE_EXT = 60
 SCORE_SCR = 50
-SCORE_SCRIPT_EXT = 15
-SCORE_DROPPER_MARKER = 15
+SCORE_DROPPER_MARKER = 20
 SCORE_DROPPER_MAX = 60
 SCORE_HIGH_ENTROPY = 25
 SCORE_HIGH_ENTROPY_CONTAINER = 5
 SCORE_RECENT_EXEC = 20
+SCORE_ODD_LOCATION = 15
+
+# Signal categories. Without a decisive finding (hash match, EICAR, or a YARA rule
+# marked decisive), a score only reaches the quarantine threshold when at least
+# two different categories fired: e.g. a suspicious name AND recent modification.
+DECISIVE = "decisive"
+NAME = "name"
+CONTENT = "content"
+LOCATION = "location"
+RECENCY = "recency"
 
 # Extensions that make the final suffix "something that runs".
 EXEC_EXTENSIONS = {
     ".exe", ".dll", ".scr", ".com", ".bat", ".cmd", ".pif", ".msi", ".ps1",
     ".js", ".jse", ".vbs", ".vbe", ".wsf", ".hta", ".lnk", ".jar", ".sh",
+}
+# Final extensions that Windows hides/runs, so "report.pdf<ext>" is a disguise.
+# (.sh is deliberately absent: "notes.txt.sh" is not a Windows extension trick.)
+DOUBLE_EXT_TARGETS = {
+    ".exe", ".scr", ".com", ".bat", ".cmd", ".pif", ".msi", ".ps1",
+    ".js", ".jse", ".vbs", ".vbe", ".wsf", ".hta", ".lnk", ".jar",
 }
 # Extensions that make a file look like a harmless document or media file.
 DECOY_EXTENSIONS = {
@@ -75,6 +92,7 @@ class Finding:
     check: str
     points: int
     reason: str
+    category: str = CONTENT
 
 
 # ---- blocklist -----------------------------------------------------------
@@ -103,14 +121,14 @@ def load_blocklist(extra_path: str | Path | None = None) -> set[str]:
 
 def check_blocklist(sha256: str, blocklist: set[str]) -> Finding | None:
     if sha256 in blocklist:
-        return Finding("blocklist", SCORE_BLOCKLIST, "SHA-256 matches local blocklist")
+        return Finding("blocklist", SCORE_BLOCKLIST, "SHA-256 matches local blocklist", DECISIVE)
     return None
 
 
 # ---- EICAR ---------------------------------------------------------------
 def check_eicar(sample: bytes) -> Finding | None:
     if EICAR in sample:
-        return Finding("eicar", SCORE_EICAR, "contains EICAR anti-virus test string")
+        return Finding("eicar", SCORE_EICAR, "contains EICAR anti-virus test string", DECISIVE)
     return None
 
 
@@ -127,21 +145,21 @@ def check_extensions(path: Path, sample: bytes) -> list[Finding]:
     if not sufs:
         return findings
     last = sufs[-1]
-    if len(sufs) >= 2 and sufs[-2] in DECOY_EXTENSIONS and last in EXEC_EXTENSIONS:
+    if len(sufs) >= 2 and sufs[-2] in DECOY_EXTENSIONS and last in DOUBLE_EXT_TARGETS:
         findings.append(
             Finding("double_extension", SCORE_DOUBLE_EXT,
-                    f"double extension disguises executable ({sufs[-2]}{last})")
+                    f"double extension disguises executable ({sufs[-2]}{last})", NAME)
         )
     if last == ".scr":
-        findings.append(Finding("scr", SCORE_SCR, "Windows screensaver (.scr) is a PE executable"))
+        findings.append(Finding("scr", SCORE_SCR, "Windows screensaver (.scr) is a PE executable", NAME))
+    # A script extension on its own scores nothing: only its content can.
     if last in SCRIPT_DROPPER_EXTENSIONS:
-        findings.append(Finding("script_ext", SCORE_SCRIPT_EXT, f"script host file ({last})"))
         lowered = sample.lower()
         hits = [m.decode() for m in DROPPER_MARKERS if m in lowered]
         if hits:
             pts = min(SCORE_DROPPER_MAX, SCORE_DROPPER_MARKER * len(hits))
             findings.append(
-                Finding("dropper_markers", pts, "script dropper markers: " + ", ".join(hits))
+                Finding("dropper_markers", pts, "script dropper markers: " + ", ".join(hits), CONTENT)
             )
     return findings
 
@@ -203,5 +221,101 @@ def check_recent_executable(path: Path, sample: bytes, mode: int, mtime: float,
     age_days = (now - mtime) / 86400
     if age_days <= recent_days:
         return Finding("recent_executable", SCORE_RECENT_EXEC,
-                       f"{kind} modified {max(age_days, 0):.1f} days ago (within {recent_days}d)")
+                       f"{kind} modified {max(age_days, 0):.1f} days ago (within {recent_days}d)", RECENCY)
     return None
+
+
+# ---- odd locations -------------------------------------------------------
+def _posix_lower(path: str) -> str:
+    return path.replace("\\", "/").lower()
+
+
+def check_odd_location(path: Path, sample: bytes, mode: int, fragments: list[str]) -> Finding | None:
+    """Executables and scripts living in temp, download or autostart folders."""
+    if not fragments or executable_kind(path, sample, mode) is None:
+        return None
+    p = _posix_lower(str(path))
+    for frag in fragments:
+        f = _posix_lower(frag)
+        if f and f in p:
+            return Finding("odd_location", SCORE_ODD_LOCATION,
+                           f"executable in an unusual location ({frag.strip('/')})", LOCATION)
+    return None
+
+
+# ---- second-signal gate --------------------------------------------------
+def gate_score(findings: list[Finding], threshold: int) -> tuple[int, str | None]:
+    """Total score, capped just below ``threshold`` when only one kind of signal fired."""
+    total = min(100, sum(f.points for f in findings))
+    if total < threshold or any(f.category == DECISIVE for f in findings):
+        return total, None
+    categories = {f.category for f in findings}
+    if len(categories) >= 2:
+        return total, None
+    only = next(iter(categories))
+    return threshold - 1, (f"only one kind of signal ({only}); needs a second signal "
+                           f"(entropy, location, recent change, hash match) to reach {threshold}")
+
+
+# ---- allowlist -----------------------------------------------------------
+class Allowlist:
+    """Trusted hashes and paths.
+
+    File format, one entry per line (``#`` starts a comment)::
+
+        sha256:<64 hex>            trusted file content (bare 64-hex also works)
+        path:/opt/vendor/tool      exact file, or a glob such as path:/opt/vendor/*.so
+        path:/opt/vendor/          trailing slash: that directory and everything below it
+
+    Hash entries never override the blocklist. Path entries are not even opened,
+    so prefer hashes: anything dropped into an allowlisted path is ignored.
+    """
+
+    def __init__(self, hashes: set[str] | None = None, globs: list[str] | None = None,
+                 prefixes: list[str] | None = None) -> None:
+        self.hashes = hashes or set()
+        self.globs = globs or []
+        self.prefixes = prefixes or []
+
+    @classmethod
+    def parse(cls, text: str) -> "Allowlist":
+        al = cls()
+        for line in text.splitlines():
+            entry = line.split("#", 1)[0].strip()
+            if not entry:
+                continue
+            kind, _, value = entry.partition(":")
+            if kind.lower() == "sha256" and _HEX64.match(value.strip().lower()):
+                al.hashes.add(value.strip().lower())
+            elif kind.lower() == "path" and value.strip():
+                v = value.strip()
+                if v.endswith(("/", "\\")):
+                    al.prefixes.append(os.path.normcase(os.path.abspath(v)))
+                else:
+                    al.globs.append(os.path.normcase(os.path.abspath(v)) if not any(c in v for c in "*?[") else os.path.normcase(v))
+            elif _HEX64.match(entry.lower()):
+                al.hashes.add(entry.lower())
+        return al
+
+    @classmethod
+    def load(cls, path: str | Path | None) -> "Allowlist":
+        if path and Path(path).is_file():
+            return cls.parse(Path(path).read_text(encoding="utf-8", errors="replace"))
+        return cls()
+
+    def match_dir(self, path: str | Path) -> str | None:
+        p = os.path.normcase(os.path.abspath(path))
+        for pre in self.prefixes:
+            if p == pre or p.startswith(pre.rstrip(os.sep) + os.sep):
+                return "path:" + pre + os.sep
+        return None
+
+    def match_path(self, path: str | Path) -> str | None:
+        hit = self.match_dir(path)
+        if hit:
+            return hit
+        p = os.path.normcase(os.path.abspath(path))
+        for g in self.globs:
+            if fnmatch.fnmatchcase(p, g):
+                return "path:" + g
+        return None
