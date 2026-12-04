@@ -164,10 +164,14 @@ def test_saved_reports_show_no_locked_data(name):
         assert all(pd.Timestamp(d) <= VAL_END for c in cells[:4] for d in DATE.findall(c)), row   # first date only
 
 
-def test_dashboard_data_quality_page_shows_no_locked_data():
+def test_dashboard_data_quality_page_shows_no_locked_data(monkeypatch, tmp_path):
     from streamlit.testing.v1 import AppTest
-    at = AppTest.from_file(str(PROJECT_ROOT / "src" / "dashboard" / "views" / "data_quality.py"),
-                           default_timeout=120).run()
+
+    from tests.dashboard_auth import setup_users, signed_in, use_audit
+    setup_users(tmp_path, monkeypatch)
+    use_audit(monkeypatch, tmp_path / "audit.sqlite")
+    at = signed_in(AppTest.from_file(str(PROJECT_ROOT / "src" / "dashboard" / "views" / "data_quality.py"),
+                                     default_timeout=120))
     assert not at.exception
     text = "\n".join([m.value for m in at.markdown] + [c.value for c in at.caption])
     assert _no_locked_dates(text) == []

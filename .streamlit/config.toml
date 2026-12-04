@@ -8,3 +8,9 @@ primaryColor = "#C9A96E"
 
 [browser]
 gatherUsageStats = false
+
+[server]
+# Localhost only by default. Exposing the dashboard requires HTTPS through a reverse proxy (README).
+address = "127.0.0.1"
+headless = true
+enableXsrfProtection = true

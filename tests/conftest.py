@@ -10,12 +10,13 @@ Synthetic data mimics yfinance's conventions exactly:
 from __future__ import annotations
 
 import copy
+import shutil
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from src.config import load_config
+from src.config import PROJECT_ROOT, load_config
 from src.data.calendar import trading_sessions
 
 SPLIT_DATE = pd.Timestamp("2022-07-18")
@@ -108,3 +109,15 @@ def make_market(n: int = 1200, seed: int = 11) -> pd.DataFrame:
 def market() -> pd.DataFrame:
     """Default synthetic market (1,200 sessions)."""
     return make_market()
+
+
+@pytest.fixture(scope="session")
+def real_audit_copy(tmp_path_factory):
+    """A private copy of the real audit log, so dashboard tests that sign in on the real outputs
+    never append test sign-ins to the real log. None if this checkout has no audit log."""
+    src = PROJECT_ROOT / "logs" / "audit.sqlite"
+    if not src.exists():
+        return None
+    dst = tmp_path_factory.mktemp("real_audit") / "audit.sqlite"
+    shutil.copyfile(src, dst)
+    return dst

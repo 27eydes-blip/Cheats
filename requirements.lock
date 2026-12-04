@@ -15,4 +15,6 @@ streamlit==1.68.0
 anthropic==2.16.0
 pydantic==2.13.5
 python-dotenv==1.2.3
+argon2-cffi==25.1.0
+argon2-cffi-bindings==26.2.0
 pytest==9.1.1

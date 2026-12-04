@@ -4,6 +4,15 @@
 
 Fixes from the 2026-12-03 audit (defect register approved by the client). No strategy, policy, risk or cost value changes in any entry.
 
+## 2026-12-04: dashboard authentication (security and access only)
+
+- Every dashboard page requires sign-in before it reads or shows anything (`src/dashboard/common.py` gate, `src/auth/`). No strategy, policy, risk or cost value or any result changed; no frozen file changed; freeze #4 still verifies and the locked test is at 0 calls.
+- Users and salted argon2id password hashes live in `ONYX_AUTH_DB`, outside the repository (owner-only file). New commands: `python main.py users add|reset-password|set-role|disable|enable|unlock|list` and `python main.py serve` (binds to 127.0.0.1, refuses to start on a missing or invalid configuration). `.streamlit/config.toml` also binds to 127.0.0.1.
+- Persistent lockout after repeated failed sign-ins, idle timeout, logout button. Every sign-in, failure, lockout, logout, expiry, refused action and user change is written to the append-only audit log.
+- Roles: `viewer` (read-only) and `operator` (kill switch, approvals). Dashboard actions go through `src/auth/actions.py`, which re-checks the session and role at the moment of the action; the actor is the signed-in user (the `ONYX_ACTOR` label is gone).
+- New dependency: `argon2-cffi` (pinned in `requirements.lock`).
+- Tests: `tests/test_auth.py` (35 tests, including deliberate breakages); existing dashboard tests now sign in, and tests on the real outputs use a copy of the audit log so test sign-ins never reach the real one.
+
 ## Phase 10 (2026-12-03): multi-asset portfolio simulator, mechanics only
 
 - New `src/portfolio/` and `config/portfolio.yaml`, outside the frozen folders. Nothing in the frozen code, `config/settings.yaml`, any strategy, policy, risk or cost value changed; freeze #4 still verifies and the locked test is at 0 calls.

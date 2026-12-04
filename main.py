@@ -453,6 +453,10 @@ def build_parser() -> argparse.ArgumentParser:
     for name in ("kill", "release"):
         psub.add_parser(name).add_argument("--reason", required=True)
     pp.set_defaults(func=cmd_paper)
+    from src.auth import cli as auth_cli
+    auth_cli.add_user_parser(sub)
+    sub.choices["users"].set_defaults(func=auth_cli.cmd_users)
+    sub.choices["serve"].set_defaults(func=auth_cli.cmd_serve)
     return p
 
 

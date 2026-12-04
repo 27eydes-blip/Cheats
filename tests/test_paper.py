@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tests.dashboard_auth import setup_users, signed_in
 from src.ai.analyst import AIResult
 from src.ai.schemas import MarketAnalysis
 from src.backtest.costs import CostModel
@@ -291,8 +292,19 @@ def _app(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
     monkeypatch.setenv("ONYX_PAPER_DB", str(tmp_path / "paper.sqlite"))
     monkeypatch.setenv("ONYX_AUDIT_DB", str(tmp_path / "paper_audit.sqlite"))
-    monkeypatch.setenv("ONYX_ACTOR", "dashboard-test")
-    return AppTest.from_file(str(PROJECT_ROOT / "src" / "dashboard" / "views" / "paper_trading.py"), default_timeout=60)
+    setup_users(tmp_path, monkeypatch)               # the actor is the signed-in operator "dashboard-test"
+    return _SignedIn(AppTest.from_file(str(PROJECT_ROOT / "src" / "dashboard" / "views" / "paper_trading.py"),
+                                       default_timeout=60))
+
+
+class _SignedIn:
+    """AppTest whose first run() signs in as the operator ``dashboard-test``."""
+
+    def __init__(self, at):
+        self.at = at
+
+    def run(self):
+        return signed_in(self.at, "dashboard-test")
 
 
 def test_dashboard_kill_switch_button(tmp_path, monkeypatch):

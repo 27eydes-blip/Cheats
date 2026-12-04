@@ -56,7 +56,7 @@ python -m pytest                                     # full test suite (needs th
 | 5 Multi-ticker | `python main.py multiticker` | `reports/phase5/` |
 | 6 AI | `python main.py ai-review` | `reports/phase6/ai_backtest_review.json` (status `disabled` while off) |
 | 7 Paper | `python main.py validation-status` · `python main.py paper run [--refresh]` · `paper status / approve ID / reject ID / kill / release --reason "..."` | `logs/paper.sqlite`, audit log |
-| 8 Report and dashboard | `python main.py report` · `streamlit run src/dashboard/app.py` · `python main.py dashboard` | `reports/final/onyx_meridian_report.html`, the 7-page dashboard |
+| 8 Report and dashboard | `python main.py report` · `python main.py serve` (sign-in required) · `python main.py dashboard` | `reports/final/onyx_meridian_report.html`, the 7-page dashboard |
 
 `backtest` and `multiticker` refuse to run unless every frozen file and the config match the latest freeze. Every command is recorded in the audit log's `runs` table, with its config hash, number of freezes, locked-test call count and git commit.
 
@@ -71,7 +71,7 @@ python -m pytest                                     # full test suite (needs th
   - Phase 5 uses 200 seeds (about ±3-4 points); GOOG breaker-ON uses 1,000.
   - Since freeze #3 (a bug fix to this baseline made after validation results were seen), validation is no longer a clean check for these percentiles. Which ones changed: `reports/final/freeze3_percentile_changes.md`.
 - **Many comparisons were made.** Some cells will look good by luck, so judge by counts and medians, never by the best cell.
-- **Dashboard** (`streamlit run src/dashboard/app.py`): seven pages, each with the disclaimer at the top and bottom.
+- **Dashboard** (`python main.py serve`, sign-in required, see [Dashboard sign-in](#dashboard-sign-in)): seven pages, each with the disclaimer at the top and bottom.
   - **Data Quality**
   - **Strategy Signals**: through the end of validation only, plus paper-era sessions.
   - **Backtest Results**
@@ -80,10 +80,36 @@ python -m pytest                                     # full test suite (needs th
   - **Paper Trading**: the kill-switch button and approval queue.
   - **Audit Log**
 
+## Dashboard sign-in
+
+Every dashboard page requires sign-in before it reads or shows anything, including data, reports and the audit log.
+
+```bash
+cp .env.example .env                       # then set ONYX_AUTH_DB to an absolute path OUTSIDE this repository
+python main.py users add alice --role operator   # asks for the password twice (min. 12 characters)
+python main.py users add bob --role viewer
+python main.py serve                       # http://127.0.0.1:8501
+```
+
+`streamlit run src/dashboard/app.py` also works (same sign-in, same fail-closed check, bound to 127.0.0.1 by `.streamlit/config.toml`), but `python main.py serve` reads `.env` and checks the configuration before starting.
+
+- **Users** live in a SQLite file at `ONYX_AUTH_DB`, outside the repository (a path inside it is refused). The file is created owner-only (0600, folder 0700), and the dashboard refuses to start if anyone else can read or write it. **Passwords are stored only as salted argon2id hashes**, never in plain text. A password is typed at a hidden prompt (or given on one line of standard input with `--password-stdin`); it is never a command-line argument, so it cannot reach shell history or the audit log.
+- **User commands:** `python main.py users add | reset-password | set-role | disable | enable | unlock | list`. A password reset also clears a lockout.
+- **Roles:**
+  - `viewer`: read-only, every page.
+  - `operator`: can also use the kill switch and approve or reject simulated orders.
+  - Viewers do not see those buttons, but hiding them is not the protection. Every kill-switch and approval action re-checks the session and the role against the user database at the moment of the click (`src/auth/actions.py`), so a demoted, disabled or timed-out user is refused even with the button still on screen. The action is recorded with the signed-in username.
+- **Lockout:** after 5 failed sign-ins in a row (`ONYX_LOGIN_MAX_FAILURES`) the name is locked for 15 minutes (`ONYX_LOGIN_LOCKOUT_MINUTES`). Unknown names lock the same way, so the answer never reveals whether a user exists. Lockouts are stored in the user database and survive a restart. `python main.py users unlock NAME` clears one.
+- **Sessions:** signed out after 15 minutes without activity (`ONYX_SESSION_TIMEOUT_MINUTES`), or with the **Log out** button in the sidebar. The session is held on the server for one browser tab, so reloading the page asks for sign-in again.
+- **Audit:** every sign-in, failed sign-in, lockout, refused sign-in while locked, logout, session expiry, refused action and user change is written to the append-only audit log (`control_events`, events starting `auth_`). Passwords and hashes are never logged.
+- **Fails closed:** if `ONYX_AUTH_DB` is unset, points inside the repository, is missing, is readable by others, holds no active user, holds a password that is not an argon2id hash, or a timeout or lockout setting is invalid, `python main.py serve` exits with an error, and a dashboard started any other way shows only that error.
+- **Localhost only by default.** `python main.py serve` and `.streamlit/config.toml` bind to `127.0.0.1`. **If the dashboard is ever exposed beyond this machine, it must be served over HTTPS through a reverse proxy** (for example nginx or Caddy with a TLS certificate) that forwards to `127.0.0.1:8501`. Without HTTPS, passwords and session traffic cross the network in clear text. `python main.py serve --address ...` warns when given a non-local address.
+
 ## Safety rules built into the code
 
 - **Frozen code and config.** The strategies, indicators, engine, risk engine, backtester, split code and config values are hashed (`metadata/freeze_log.json`, 4 freezes). Since freeze #4 the data cleaner, trading calendar, Phase 5 runner and the price data themselves are frozen too. After any result was viewed, nothing was changed in response to it. The later changes were client-approved and recorded with a written reason: a bug fix (freeze #3) and the audit fixes that extended the freeze without changing any result (freeze #4).
 - **One way into the locked set.** Only `run_locked_oos_test()` can read locked-period rows for research (the paper runner's indicator warm-up is the one audited exception). It needs a written reason and a matching freeze, and it logs every call. It has never been called.
+- **The dashboard requires sign-in and fails closed.** Every page needs a signed-in user; the kill switch and approvals need the operator role, re-checked on the server at the moment of the action. See [Dashboard sign-in](#dashboard-sign-in).
 - **Operational switches sit outside the freeze.** `config/operations.yaml` holds AI on/off, paper mode, the config kill switch, and an explicit opt-in for systems that failed validation (empty). None of them can change a signal, a policy decision, a risk limit or a cost.
 - **Claude can never trade.** `src/ai` has no import path to the paper broker or any execution code (a test walks the import graph). Its replies are checked against a schema and against the input before they are kept, and every call is logged.
 - **Paper trading is simulated and fails closed.**
@@ -256,13 +282,13 @@ python main.py multiticker   # same frozen system on 23 tickers, development + v
 - **Gates:**
   1. `research_only` mode (the default) produces signals and AI summaries only.
   2. A system that **failed validation** places nothing in any mode, unless it is listed in `paper.enable_failed_systems`. Every system failed, see `metadata/validation_status.json` and `python main.py validation-status`. A missing record counts as failed.
-  3. The kill switch, set either in config or with the dashboard button.
+  3. The kill switch, set either in config or with the dashboard button (operator role only).
 
   After the gates, the independent risk engine reviews the order. `human_approval` puts it in the approval queue; `auto_paper` queues it.
 - **Kill switch** (`python main.py paper kill --reason ...` or the dashboard button):
   - It cancels every open policy order immediately and refuses approvals.
   - Forced stop-loss and drawdown-breaker exits still execute, so a position can always be closed.
-- **Control page:** `streamlit run src/dashboard/app.py` shows the kill-switch button, the approval queue, the account, orders, sessions, AI summaries and control events. Approvals are also available from the CLI with `paper approve|reject ID`.
+- **Control page:** the dashboard's Paper Trading page (`python main.py serve`) shows the kill-switch button, the approval queue, the account, orders, sessions, AI summaries and control events. Approvals are also available from the CLI with `paper approve|reject ID`.
 - **Audit tables:** `signals`, `decisions`, `order_events`, `control_events` and `config_snapshots`, all append-only.
 
 ### Phase 10: multi-asset portfolio simulator (mechanics only)

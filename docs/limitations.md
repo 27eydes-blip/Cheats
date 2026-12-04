@@ -56,7 +56,7 @@ This is the single list of every known limitation and open question, as of v1.0-
 
 ## Software and operations
 
-24. **The dashboard has no login.** Anyone who can reach its port can press the kill-switch and approval buttons; the actor is just a label (`ONYX_ACTOR`). Run it only on a trusted machine or behind authentication.
+24. **Dashboard sign-in is local and single-factor.** Every page requires sign-in (argon2id-hashed passwords, persistent lockout, idle timeout, viewer and operator roles re-checked on the server; see the README). There is no second factor, no single sign-on and no password expiry. The dashboard serves plain HTTP on 127.0.0.1; **exposing it beyond the machine needs HTTPS through a reverse proxy.** Because lockouts are per username, anyone who can reach the sign-in page can lock an operator out for 15 minutes by guessing (an operator can be unlocked with `python main.py users unlock`). The command-line tools (`python main.py paper kill|release|approve|reject`) are not behind the dashboard sign-in: they rely on access to the machine and its files, and record the OS user as the actor.
 25. **The audit log (`logs/audit.sqlite`), data and reports are not committed.** They live on the machine that ran them, and the audit log grows without limit (about 584,000 rejection rows so far).
 26. **Not everything reaches the audit log.** Random-baseline runs keep their risk rejections in memory only. (Walk-forward runs do write to the audit log; this line wrongly said otherwise before the 2026-12-03 audit fixes.) Rows written before those fixes have no system, breaker, period or window recorded, and those older runs have no completion record.
 27. **Tested on Python 3.13 and Linux only,** with the library versions pinned in `requirements.lock` (see README). Older versions and other operating systems were not tested.
@@ -70,4 +70,4 @@ This is the single list of every known limitation and open question, as of v1.0-
 - **The breaker design:** should a future round allow a breaker reset or a cooldown, pre-registered before testing?
 - **Paper trading:** keep it running in research_only to collect live signals, or pause it until a system passes?
 - **AI layer:** whether and when to switch it on and provide the API key (currently off, at the client's instruction).
-- **Dashboard hosting:** where will it run, and who may press the kill switch or approve orders?
+- **Dashboard hosting:** where will it run, who gets the operator role, and is a second sign-in factor or single sign-on needed if it is exposed beyond one machine?

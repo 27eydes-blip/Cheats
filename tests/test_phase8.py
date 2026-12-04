@@ -15,6 +15,7 @@ import pandas as pd
 import pytest
 
 import main as M
+from tests.dashboard_auth import setup_users, signed_in, use_audit
 from src.config import DISCLAIMER, PROJECT_ROOT, load_config
 from src.logging_utils.audit_log import TABLES, AuditLog
 from src.operations import load_operations
@@ -234,18 +235,25 @@ def test_freeze_log_has_freeze3_with_the_written_reason():
 
 
 # ------------------------------------------------------------------ dashboard pages
-def _page(name, monkeypatch, tmp_path, real=False):
+def _page(name, monkeypatch, tmp_path, real=False, audit_copy=None):
+    """Open a page and sign in (every page requires sign-in since the dashboard-auth change).
+    Real-output runs read a copy of the real audit log, so test sign-ins never reach the real one."""
     from streamlit.testing.v1 import AppTest
+    setup_users(tmp_path, monkeypatch)
     if not real:
         for k, v in {"ONYX_REPORTS": tmp_path / "reports", "ONYX_PAPER_DB": tmp_path / "p.sqlite",
                      "ONYX_AUDIT_DB": tmp_path / "a.sqlite"}.items():
             monkeypatch.setenv(k, str(v))
-    return AppTest.from_file(str(PROJECT_ROOT / "src" / "dashboard" / "views" / f"{name}.py"), default_timeout=240).run()
+    else:
+        use_audit(monkeypatch, audit_copy if audit_copy is not None else tmp_path / "a.sqlite")
+    return signed_in(AppTest.from_file(str(PROJECT_ROOT / "src" / "dashboard" / "views" / f"{name}.py"),
+                                       default_timeout=240))
 
 
 def _disclaimer_top_and_bottom(at):
     top = any(DISCLAIMER in m.value for m in at.markdown)
-    bottom = bool(at.caption) and at.caption[-1].value == DISCLAIMER
+    main = at.main.caption                         # the sidebar holds the "Signed in as" caption
+    bottom = bool(main) and main[-1].value == DISCLAIMER
     return top and bottom
 
 
@@ -258,16 +266,18 @@ def test_every_page_renders_with_disclaimer_on_empty_outputs(name, monkeypatch, 
 
 
 @pytest.mark.parametrize("name", PAGES)
-def test_every_page_renders_on_real_outputs(name, monkeypatch, tmp_path):
-    at = _page(name, monkeypatch, tmp_path, real=True)
+def test_every_page_renders_on_real_outputs(name, monkeypatch, tmp_path, real_audit_copy):
+    at = _page(name, monkeypatch, tmp_path, real=True, audit_copy=real_audit_copy)
     assert not at.exception, [e.value for e in at.exception]
     assert _disclaimer_top_and_bottom(at)
 
 
-def test_navigation_entry_lists_seven_pages():
+def test_navigation_entry_lists_seven_pages(monkeypatch, tmp_path):
     from streamlit.testing.v1 import AppTest
-    at = AppTest.from_file(str(PROJECT_ROOT / "src" / "dashboard" / "app.py"), default_timeout=240).run()
-    assert not at.exception
+    setup_users(tmp_path, monkeypatch)
+    use_audit(monkeypatch, tmp_path / "a.sqlite")
+    at = signed_in(AppTest.from_file(str(PROJECT_ROOT / "src" / "dashboard" / "app.py"), default_timeout=240))
+    assert not at.exception and not at.error
     src = (PROJECT_ROOT / "src" / "dashboard" / "app.py").read_text()
     for title in ("Data Quality", "Strategy Signals", "Backtest Results", "Risk Status", "AI Analysis",
                   "Paper Trading", "Audit Log"):
@@ -329,6 +339,7 @@ def test_readme_states_the_required_facts():
     for must in ("No strategy has shown an edge so far", "The locked out-of-sample test has not been run",
                  "Nothing here is investment advice", "## Setup", "## How to run each phase",
                  "## How to read the results", "## Limitations", "streamlit run src/dashboard/app.py",
+                 "python main.py serve", "## Dashboard sign-in", "HTTPS through a reverse proxy",
                  "python main.py report", "no broker connection"):
         assert must in r, must
 

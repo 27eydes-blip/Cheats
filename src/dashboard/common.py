@@ -5,8 +5,9 @@ every page (top and bottom). Paths come from config, or from these environment v
 (tests and demos): ONYX_CONFIG, ONYX_OPERATIONS, ONYX_PAPER_DB, ONYX_AUDIT_DB,
 ONYX_REPORTS, ONYX_METADATA, ONYX_VALIDATION_STATUS.
 
-The dashboard is read-only except for the Paper Trading page's kill switch and approval
-buttons. Nothing here can reach a broker (none exists) and nothing reads locked-period
+Every page requires sign-in (:func:`header` runs the gate before anything else; see
+``src/auth``). The dashboard is read-only except for the Paper Trading page's kill switch and
+approval buttons, which need the operator role, re-checked server-side at the moment of the action. Nothing here can reach a broker (none exists) and nothing reads locked-period
 results (the locked test has not been run).
 """
 
@@ -25,7 +26,11 @@ if str(ROOT) not in sys.path:
 
 import streamlit as st  # noqa: E402
 
+from src.auth.config import AuthConfigError, load_auth_config  # noqa: E402
+from src.auth.session import Session, check, logout, start  # noqa: E402
+from src.auth.store import AuthStore  # noqa: E402
 from src.config import DISCLAIMER, load_config  # noqa: E402
+from src.logging_utils.audit_log import AuditLog  # noqa: E402
 from src.operations import load_operations  # noqa: E402
 
 GOLD, SILVER, DIM, BG, PANEL, GRID = "#C9A96E", "#C9CDD2", "#8B9096", "#0A0A0A", "#111111", "#1c1c1c"
@@ -58,6 +63,8 @@ class Ctx:
     paper_db: Path
     audit_db: Path
     status_path: Path
+    user: Session | None = None
+    auth: AuthStore | None = None
 
     def json(self, path: Path) -> Any:
         """Load a JSON file, or None if missing."""
@@ -74,16 +81,82 @@ def ctx() -> Ctx:
                status_path=env("ONYX_VALIDATION_STATUS", ROOT / cfg["paper"]["validation_status"]))
 
 
-def header(page: str, subtitle: str = "") -> Ctx:
-    """Brand header + disclaimer. Returns the page context."""
+SESSION_KEY = "onyx_auth_session"
+
+
+def _brand() -> None:
     st.markdown(CSS, unsafe_allow_html=True)
     st.title("ONYX MERIDIAN - AI Trading Solutions")
     st.markdown('<div class="gold">Precision Beyond Prediction</div>', unsafe_allow_html=True)
     st.markdown(f'<div class="disclaimer"><b>{DISCLAIMER}</b></div>', unsafe_allow_html=True)
+
+
+def refuse_to_start(err: Exception) -> None:
+    """Fail closed: a missing or invalid auth configuration shows only this message."""
+    _brand()
+    st.error(f"Dashboard refused to start: authentication is not configured correctly. {err}")
+    footer()
+    st.stop()
+
+
+def auth_config_or_stop():
+    """The validated auth settings, or stop the script (fail closed)."""
+    try:
+        return load_auth_config()
+    except AuthConfigError as e:
+        refuse_to_start(e)
+
+
+def require_login(audit_db: Path) -> tuple[Session, AuthStore]:
+    """Sign-in gate. Returns the live session, or shows the sign-in form and stops the script so
+    nothing else on the page runs (no data is read before this returns)."""
+    cfg = auth_config_or_stop()
+    auth = AuthStore(cfg, AuditLog(audit_db, run_id="dashboard", track_run=False))
+    sess, why = check(auth, st.session_state.get(SESSION_KEY))
+    if sess is not None:
+        st.session_state[SESSION_KEY] = sess
+        with st.sidebar:
+            st.caption(f"Signed in as **{sess.username}** ({sess.role}). "
+                       f"Idle timeout {cfg.session_timeout_s // 60} min.")
+            if st.button("Log out", key="auth_logout"):
+                logout(auth, sess)
+                st.session_state.pop(SESSION_KEY, None)
+                st.rerun()
+        return sess, auth
+    st.session_state.pop(SESSION_KEY, None)
+    _brand()
+    st.header("Sign in")
+    if why == "expired":
+        st.warning("You were signed out after a period of inactivity.")
+    elif why == "revoked":
+        st.warning("Your account was disabled or removed.")
+    with st.form("auth_login"):
+        user = st.text_input("Username", key="auth_username")
+        pw = st.text_input("Password", type="password", key="auth_password")
+        sent = st.form_submit_button("Sign in")
+    if sent:
+        res = auth.authenticate(user, pw)
+        if res.ok:
+            st.session_state[SESSION_KEY] = start(res.username, res.role)
+            st.rerun()
+        elif res.reason == "locked":
+            st.error("Too many failed sign-ins: this account is locked. Try again later or ask an administrator.")
+        else:
+            st.error("Wrong username or password.")
+    footer()
+    st.stop()
+    raise RuntimeError("unreachable")       # st.stop() never returns
+
+
+def header(page: str, subtitle: str = "") -> Ctx:
+    """Sign-in gate, then brand header + disclaimer. Returns the page context."""
+    c = ctx()
+    c.user, c.auth = require_login(c.audit_db)
+    _brand()
     st.header(page)
     if subtitle:
         st.caption(subtitle)
-    return ctx()
+    return c
 
 
 def footer() -> None:
