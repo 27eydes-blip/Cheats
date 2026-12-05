@@ -1,3 +1,73 @@
+# Phase 3D
+
+Branch `phase-3d`, from `phase-3c` (0421de33). Not merged to main. Unattended run: decisions are logged here.
+Everything "real" below ran on GitHub-hosted runners (fresh Ubuntu, Windows Server and macOS installs with real
+internet), driven by new CI jobs. Only EICAR and synthetic files; alerts to the dry-run transport; throwaway keys.
+
+## SUMMARY
+
+(written last)
+
+## Item 1: real services on real operating systems
+
+New CI job `services / <os>` (`packaging/service_e2e.py`). It installs the bundle from the `build` job
+with the real installer (`install.sh --answers`, `install.ps1 -Answers`) and the real service managers
+(systemd, launchd, Task Scheduler), as root / Administrator, then drives the installed services from
+outside:
+1. waits for heartbeats from all three services;
+2. reads a canary, falling back to writing one;
+3. drops EICAR into the watched folder;
+4. kills the file watcher with SIGKILL / `taskkill /F`;
+5. runs `sentinel doctor` with none of the installer's environment;
+6. checks that the vault's key fingerprint equals the key given to the installer;
+7. uninstalls and looks for leftover units, plists, tasks, processes, program files and the launcher.
+
+**First run (1d588c9c): Linux and Windows failed, macOS passed.** What the real machines showed:
+
+| Bug | Platform(s) | What happened |
+|---|---|---|
+| Services had no quarantine key | Linux | Services get no environment variables, and a headless root has no keychain. The file watcher DETECTED EICAR but could not quarantine it; doctor (service view) said FAIL `key`. |
+| Services made their own key | Windows and macOS | Quarantine worked, but the services, running as SYSTEM / root, silently created a NEW key in their own keychain. The key the installer was given (and the operator backed up) was not the key protecting the vault. Nothing reported it; the mocked tests could not see it. |
+| Killed watcher not restarted | Windows | `taskkill /F` killed the file watcher and Task Scheduler's `RestartOnFailure` did nothing. RestartOnFailure covers a task that fails to *start*, not a process that dies later. |
+
+Fixes:
+- **Service key file.** Location: `/etc/gleyde-sentinel/quarantine.key` (Linux and macOS, 0600 in a 0700
+  folder) or `%ProgramData%\Gleyde Sentinel Keys\quarantine.key` (folder ACL: SYSTEM and Administrators
+  only, set before the key is written).
+  - `setup` writes it whenever it installs system services. So does the new `sentinel key install-service`.
+  - The keystore looks it up after `$GLEYDE_QUARANTINE_KEY` and before the OS keychain, so services never
+    mint a second key while it exists.
+  - It refuses to overwrite a different key, and refuses a file readable by others or not owned by root.
+  - It is kept away from the vault (state folder) on purpose, and uninstall keeps it, like the vault.
+  - Decision: a root-only file rather than systemd `EnvironmentFile=`. The file works the same on all three
+    platforms, and doctor and the CLI (as root) see the same key the services see.
+- **Windows restart:** a one-minute repeating `TimeTrigger` with `IgnoreNew`. It is a no-op while the task
+  runs and starts it again within a minute after a kill.
+- The e2e now asserts the vault key fingerprint equals the installer's key.
+
+**Second run (012f448c): all three passed every step.**
+
+| Step | Linux (Ubuntu, systemd) | Windows (Server, Task Scheduler) | macOS (launchd) |
+|---|---|---|---|
+| heartbeats | all 3; canary watcher in fanotify-permission mode | all 3; canary in poll mode | all 3; canary in poll mode |
+| canary | READ seen (`opened` by `python`, 2 s), critical alert | **read NOT seen**: only a write was seen (after 60 s), critical alert | read seen via atime (4 s), critical alert |
+| EICAR in watched folder | quarantined in 6 s, placeholder left, high alert | quarantined in 6 s | quarantined in 6 s |
+| vault key = installer's key | yes | yes | yes |
+| restart after kill | 10 s (systemd Restart=always) | 10 s (the repeating trigger) | 5 s (launchd KeepAlive) |
+| doctor, service view | no FAIL; WARN rules.age, alerts.email, alerts.sms (dry-run transports, no ruleset synced) | no FAIL; same WARNs | no FAIL; same WARNs |
+| uninstall leftovers | none | none | none |
+
+- Not fixed, stated plainly: on the Windows runner a canary READ was not detected, only a write. The Windows
+  watcher polls last-access times, and NTFS last-access updates are commonly disabled; this was already in
+  the service notes and is now measured.
+- Also fixed on the way:
+  - The installers' upgrade path re-ran `service install`. That does not restart a running systemd unit,
+    fails on a loaded launchd job, and is ignored by a running scheduled task. It also forgot the file
+    watcher.
+  - The new `sentinel service reinstall [--configured]` stops and re-creates every installed (or
+    configured) service on the running executable. Both installers' upgrade paths use it. So do
+    `update apply` and `update rollback` (item 4).
+
 # Phase 3C
 
 Branch `phase-3c`, from `phase-3b` (604c6b1b). Not merged to main. Unattended run: decisions are logged here.
