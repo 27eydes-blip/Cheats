@@ -49,7 +49,8 @@ def merge(reports: list[dict[str, Any]], current: dict[str, Any] | None = None) 
         plat = platform_key({"windows": "win32", "macos": "darwin"}.get(rep.get("platform", ""), "linux"))
         g = rep.get("gates", {})
         entries: dict[str, Any] = {}
-        for rid, d in {**(g.get("community_disabled") or {}), **(g.get("starter_disabled") or {})}.items():
+        scan = (rep.get("scan") or {}).get("disabled_rules") or {}
+        for rid, d in {**(g.get("community_disabled") or {}), **(g.get("starter_disabled") or {}), **scan}.items():
             entries[rid] = {"rule": d.get("rule", rid.rsplit(":", 1)[-1]), "hits": d.get("hits"),
                             "evidence": list(d.get("evidence", []))[:5],
                             "reason": d.get("reason", "matched clean system files")}

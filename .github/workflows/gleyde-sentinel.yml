@@ -264,7 +264,8 @@ jobs:
           import json, glob
           for f in glob.glob("clean-fp-*.json"):
               g = json.load(open(f, encoding="utf-8")).get("gates", {})
-              d = {**(g.get("community_disabled") or {}), **(g.get("starter_disabled") or {})}
+              d = {**(g.get("community_disabled") or {}), **(g.get("starter_disabled") or {}),
+                   **((json.load(open(f, encoding="utf-8")).get("scan") or {}).get("disabled_rules") or {})}
               print("CLEANFP-DISABLED-BEGIN")
               print(json.dumps({k: {"rule": v.get("rule"), "hits": v.get("hits"), "evidence": v.get("evidence", [])[:5],
                                     "reason": v.get("reason")} for k, v in d.items()}))

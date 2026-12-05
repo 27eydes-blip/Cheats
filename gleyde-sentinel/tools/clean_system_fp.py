@@ -91,6 +91,14 @@ def gates(cfg, community: bool, log) -> dict[str, Any]:
     return out
 
 
+def _rule_id(f) -> str:
+    """The gate's id for a YARA finding: the community id, or sentinel-starter:<rule>."""
+    info = f.info or {}
+    if info.get("id"):
+        return str(info["id"])
+    return f"{info.get('source', 'sentinel-starter')}:{info.get('rule', f.check[5:])}"
+
+
 def full_scan(cfg, roots: list[str], max_files: int, log) -> dict[str, Any]:
     from sentinel.core import build_scanner
 
@@ -102,6 +110,8 @@ def full_scan(cfg, roots: list[str], max_files: int, log) -> dict[str, Any]:
     examples: dict[str, list[str]] = {}
     score_hist: Counter[str] = Counter()
     would: list[dict[str, Any]] = []
+    held: list[tuple[Any, list[Any]]] = []  # (result, findings) of files at or over the threshold
+    rule_hits: dict[str, dict[str, Any]] = {}
     t0 = time.perf_counter()
     per_root: dict[str, int] = {}
 
@@ -126,9 +136,15 @@ def full_scan(cfg, roots: list[str], max_files: int, log) -> dict[str, Any]:
             if len(examples[key]) < 5:
                 examples[key].append(r.path)
             if f.check.startswith("yara:") and f.info:
-                by_rule[str(f.info.get("id") or f.info.get("rule"))] += 1
+                rid = _rule_id(f)
+                by_rule[rid] += 1
+                h = rule_hits.setdefault(rid, {"rule": str(f.info.get("rule", rid.rsplit(":", 1)[-1])), "hits": 0,
+                                               "evidence": [], "reason": ""})
+                h["hits"] += 1
+                if len(h["evidence"]) < 5:
+                    h["evidence"].append(r.path)
         if s >= threshold:
-            would.append({"path": r.path, "sha256": r.sha256, "score": s, "reasons": r.reasons})
+            held.append((r, list(r.findings)))
 
     for root in roots:
         before = n
@@ -143,7 +159,21 @@ def full_scan(cfg, roots: list[str], max_files: int, log) -> dict[str, Any]:
             log(f"stopping at {n} files (--max-files)")
             break
     secs = time.perf_counter() - t0
+    # The gate over the WHOLE scan: every YARA rule that matched a clean system file is disabled for this
+    # platform, with its evidence (the sampled gates above see only part of the system: on the first real
+    # Linux run a ShadowBroker string rule they never saw matched pydantic_core, a very common library).
+    for h in rule_hits.values():
+        h["reason"] = f"matched {h['hits']} clean system file(s) in the full scan"
+    before = [{"path": r.path, "sha256": r.sha256, "score": r.score, "reasons": r.reasons} for r, _ in held]
+    from sentinel.scanner import checks as K
+
+    for r, found in held:
+        r.findings = [f for f in found if not (f.check.startswith("yara:") and f.info and _rule_id(f) in rule_hits)]
+        if K.gate_score(r.findings, threshold)[0] >= threshold:
+            would.append({"path": r.path, "sha256": r.sha256, "score": r.score, "reasons": r.reasons})
     return {"files_scanned": n, "files_per_root": per_root, "files_with_any_score": scored,
+            "would_quarantine_before_gate": len(before), "would_quarantine_before_gate_files": before[:200],
+            "disabled_rules": dict(sorted(rule_hits.items())),
             "would_quarantine": len(would), "would_quarantine_files": would[:200], "read_errors": errors,
             "skipped": skipped, "seconds": round(secs, 1), "files_per_second": round(n / secs, 1) if secs else 0,
             "threshold": threshold, "score_histogram": dict(sorted(score_hist.items())),
@@ -159,7 +189,9 @@ def markdown(rep: dict[str, Any]) -> str:
              f"- OS: {rep['os']}", f"- Roots: {', '.join(rep['roots'])}", f"- {s['yara']}",
              f"- Files scanned: {s['files_scanned']:,} in {s['seconds']:,}s ({s['files_per_second']} files/s)",
              f"- Files with any score: {s['files_with_any_score']:,}",
-             f"- Files that would be quarantined (threshold {s['threshold']}): **{s['would_quarantine']}**",
+             f"- Files that would be quarantined (threshold {s['threshold']}) before the full-scan gate: "
+             f"{s['would_quarantine_before_gate']}; after it: **{s['would_quarantine']}**",
+             f"- Rules disabled by the full-scan gate: {len(s['disabled_rules'])}",
              f"- Read errors: {s['read_errors']:,}; skipped (size/type limits): {s['skipped']:,}", ""]
     g = rep.get("gates", {})
     if "community_gate" in g:
@@ -173,6 +205,12 @@ def markdown(rep: dict[str, Any]) -> str:
     if s["noisiest_rules"]:
         lines += ["", "| rule | files |", "|---|---:|"] + [f"| {r['rule']} | {r['files']:,} |"
                                                              for r in s["noisiest_rules"]]
+    if s["disabled_rules"]:
+        lines += ["", "## Disabled by the full-scan gate (evidence: clean files matched)"]
+        lines += [f"- {rid} ({d['hits']} files): {', '.join(d['evidence'][:3])}" for rid, d in s["disabled_rules"].items()]
+    if s["would_quarantine_before_gate_files"]:
+        lines += ["", "## Over the threshold before the full-scan gate"]
+        lines += [f"- {w['score']} {w['path']}: {'; '.join(w['reasons'])}" for w in s["would_quarantine_before_gate_files"]]
     if s["would_quarantine_files"]:
         lines += ["", "## Would be quarantined (FAILURE)"] + [f"- {w['score']} {w['path']}: {'; '.join(w['reasons'])}"
                                                             for w in s["would_quarantine_files"]]

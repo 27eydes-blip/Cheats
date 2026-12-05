@@ -213,7 +213,7 @@ def _is_under(path: str, roots: Iterable[str]) -> str | None:
     return None
 
 
-CACHE_SCHEMA = "2a-2"
+CACHE_SCHEMA = "2a-3"
 # Without worker processes YARA gets a bounded in-memory copy instead of a mapping:
 # a mapped file truncated mid-scan raises SIGBUS, which must only ever kill a worker.
 INPROCESS_YARA_MAX = 64 * 1024 * 1024

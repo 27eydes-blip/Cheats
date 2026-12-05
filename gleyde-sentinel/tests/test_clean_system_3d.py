@@ -81,7 +81,38 @@ def test_clean_fp_tool_markdown_and_failure_rule():
     rep = {"platform": "linux", "os": "x", "roots": ["/usr"], "gates": {}, "scan": {
         "yara": "YARA", "files_scanned": 10, "seconds": 1, "files_per_second": 10, "files_with_any_score": 1,
         "threshold": 70, "would_quarantine": 1, "read_errors": 0, "skipped": 0,
+        "would_quarantine_before_gate": 1, "would_quarantine_before_gate_files": [], "disabled_rules": {},
         "noisiest_checks": [{"check": "high_entropy", "files": 1}], "noisiest_rules": [],
         "would_quarantine_files": [{"score": 80, "path": "/usr/bin/x", "reasons": ["[+80] r"]}]}}
     md = T.markdown(rep)
     assert "Would be quarantined (FAILURE)" in md and "/usr/bin/x" in md
+
+
+def test_full_scan_gate_disables_every_rule_that_hit_and_rescores(tmp_path, monkeypatch):
+    """The whole scan, not a sample, is the gate: a rule matching a clean file is disabled with evidence,
+    and a file pushed over the threshold only by such a rule no longer counts as a would-quarantine."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import clean_system_fp as T
+    from sentinel.config import Config
+    from sentinel.scanner import checks as K
+    from sentinel.scanner.engine import FileResult
+
+    yara_f = K.Finding("yara:Noisy", 80, "YARA [HIGH] Noisy", K.CONTENT,
+                       info={"rule": "Noisy", "id": "src/x.yar:Noisy", "source": "src", "tier": "high"})
+    recent = K.Finding("recent_executable", 20, "ELF executable modified recently", K.RECENCY)
+
+    class FakeScanner:
+        yara_status = None
+
+        def scan(self, root, skip_dirs=None, on_result=None):
+            for i, fs in enumerate(([yara_f, recent], [recent], [])):
+                on_result(FileResult(f"{root}/f{i}", "0" * 64, 1, findings=list(fs), threshold=70))
+
+    monkeypatch.setattr("sentinel.core.build_scanner", lambda cfg, use_cache=None: FakeScanner())
+    cfg = Config(data_dir=tmp_path / "d")
+    s = T.full_scan(cfg, [str(tmp_path)], 0, lambda m: None)
+    assert s["would_quarantine_before_gate"] == 1 and s["would_quarantine"] == 0
+    d = s["disabled_rules"]["src/x.yar:Noisy"]
+    assert d["hits"] == 1 and d["evidence"] == [f"{tmp_path}/f0"] and "full scan" in d["reason"]
+    merged = CS.merge([{"platform": "linux", "gates": {}, "scan": s}])
+    assert "src/x.yar:Noisy" in merged["linux"]

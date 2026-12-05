@@ -26,6 +26,7 @@ so this source file does not itself match the YARA rules that look for the same 
 
 from __future__ import annotations
 
+import bisect
 import re
 from pathlib import Path
 
@@ -149,6 +150,36 @@ def normalise(sample: bytes) -> str | None:
     return _WS.sub(" ", text)
 
 
+# Co-location (Phase 3D, from real clean systems). A behaviour made of several steps (download AND run)
+# counts only when the steps are near each other: a dropper downloads and runs within a few lines, while a
+# bundled JavaScript library has a download in one module and an unrelated process launch in another.
+# Offsets are in the normalised text.
+STEP_WINDOW = 2048
+MAX_POSITIONS = 64
+
+
+def _positions(pattern: re.Pattern[str], text: str) -> list[int] | None:
+    """Start offsets of the pattern's matches; None means "anywhere" (a whole-file lookahead matched)."""
+    out: list[int] = []
+    for m in pattern.finditer(text):
+        if m.end() == m.start():
+            return None
+        out.append(m.start())
+        if len(out) >= MAX_POSITIONS:
+            break
+    return out
+
+
+def _near(a: list[int], b: list[int], window: int) -> list[int]:
+    """The offsets in ``a`` that have an offset of ``b`` within ``window``."""
+    out = []
+    for x in a:
+        i = bisect.bisect_left(b, x - window)
+        if i < len(b) and b[i] <= x + window:
+            out.append(x)
+    return out
+
+
 def analyse(name: str, sample: bytes) -> list[Finding]:
     """Behaviour findings for a script (empty for anything that is not a script)."""
     if not is_script(name, sample):
@@ -158,7 +189,20 @@ def analyse(name: str, sample: bytes) -> list[Finding]:
         return []
     out = []
     for kind, (what, patterns) in BEHAVIOURS.items():
-        if all(p.search(text) for p in patterns):
+        at: list[int] | None = None
+        ok = True
+        for p in patterns:
+            pos = _positions(p, text)
+            if pos == []:
+                ok = False
+                break
+            if pos is None:  # matched anywhere: no constraint on where the other steps are
+                continue
+            at = pos if at is None else _near(at, pos, STEP_WINDOW)
+            if not at:
+                ok = False
+                break
+        if ok:
             out.append(Finding(f"behavior:{kind}", SCORE_BEHAVIOR, f"script behaviour: {what}", BEHAVIOR,
-                               info={"behavior": kind}))
+                               info={"behavior": kind, "at": at[:16] if at else None}))
     return out

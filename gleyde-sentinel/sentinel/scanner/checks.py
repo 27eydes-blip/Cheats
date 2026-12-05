@@ -161,14 +161,44 @@ def check_extensions(path: Path, sample: bytes) -> list[Finding]:
         findings.append(Finding("scr", SCORE_SCR, "Windows screensaver (.scr) is a PE executable", NAME))
     # A script extension on its own scores nothing: only its content can.
     if last in SCRIPT_DROPPER_EXTENSIONS:
-        lowered = sample.lower()
-        hits = [m.decode() for m in DROPPER_MARKERS if m in lowered]
+        hits = dropper_marker_cluster(sample.lower())
         if hits:
             pts = min(SCORE_DROPPER_MAX, SCORE_DROPPER_MARKER * len(hits))
             findings.append(
                 Finding("dropper_markers", pts, "script dropper markers: " + ", ".join(hits), CONTENT)
             )
     return findings
+
+
+DROPPER_WINDOW = 4096
+
+
+def dropper_marker_cluster(lowered: bytes, window: int = DROPPER_WINDOW) -> list[str]:
+    """The largest set of different dropper markers found within ``window`` bytes of each other.
+
+    A dropper's markers sit together (create the shell object, fetch, write, run). A bundled JavaScript
+    library mentions cmd.exe in its child-process code and fromCharCode in its string decoder, hundreds of
+    kilobytes apart (seen on a real clean system: a 1 MB workflow bundle). Markers far apart count once.
+    """
+    found: list[tuple[int, bytes]] = []
+    for m in DROPPER_MARKERS:
+        i = lowered.find(m)
+        n = 0
+        while i >= 0 and n < 64:
+            found.append((i, m))
+            n += 1
+            i = lowered.find(m, i + 1)
+    found.sort()
+    best: list[bytes] = []
+    lo = 0
+    for hi in range(len(found)):
+        while found[hi][0] - found[lo][0] > window:
+            lo += 1
+        distinct = list(dict.fromkeys(m for _, m in found[lo:hi + 1]))
+        if len(distinct) > len(best):
+            best = distinct
+    order = {m: k for k, m in enumerate(DROPPER_MARKERS)}
+    return [m.decode() for m in sorted(best, key=order.__getitem__)]
 
 
 # ---- entropy -------------------------------------------------------------
@@ -277,6 +307,7 @@ def independent_signals(findings: list[Finding]) -> list[str]:
     behaviour kind (download-and-execute, persistence, backup deletion, ...) is its own source.
     """
     keys: set[str] = set()
+    where: dict[str, list[int] | None] = {}
     for f in findings:
         if f.points <= 0:
             continue
@@ -284,8 +315,30 @@ def independent_signals(findings: list[Finding]) -> list[str]:
         if info.get("tier") in ("high", "suspicious"):
             keys.add("yara")
         elif f.category == BEHAVIOR and info.get("behavior"):
-            keys.add("behavior:" + str(info["behavior"]))
+            key = "behavior:" + str(info["behavior"])
+            keys.add(key)
+            where[key] = info.get("at")
+    # Two behaviours (and no YARA match) are one payload's work only when they are near each other. A large
+    # admin module that installs an agent in one function and registers a scheduled task in another, 15 KB
+    # away, is not a dropper (seen on a real clean system: Az.StackHCI's stackhci.ps1). A YARA match covers
+    # the whole file, so it combines with a behaviour anywhere. Findings without offsets (older cache
+    # entries, archive members, whole-file patterns) keep the old rule.
+    if "yara" not in keys and len(where) >= 2 and all(where.values()):
+        names = sorted(where)
+        linked: set[str] = set()
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                if _any_within(where[a] or [], where[b] or [], BEHAVIOR_COMBINE_WINDOW):
+                    linked |= {a, b}
+        keys -= set(names) - (linked or {names[0]})
     return sorted(keys)
+
+
+BEHAVIOR_COMBINE_WINDOW = 8192
+
+
+def _any_within(a: list[int], b: list[int], window: int) -> bool:
+    return any(abs(x - y) <= window for x in a for y in b)
 
 
 def gate_score(findings: list[Finding], threshold: int) -> tuple[int, str | None]:
