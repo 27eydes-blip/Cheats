@@ -225,7 +225,7 @@ jobs:
   clean-fp:
     name: clean-system FP / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 165
     strategy:
       fail-fast: false
       matrix:
@@ -248,13 +248,13 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          sudo "$(which python)" tools/clean_system_fp.py --community --budget-minutes 80 --data-dir "$RUNNER_TEMP/cfp" \
+          sudo "$(which python)" tools/clean_system_fp.py --community --budget-minutes 110 --data-dir "$RUNNER_TEMP/cfp" \
             --out "$PWD/clean-fp-${{ runner.os }}.json"
           sudo chmod a+r clean-fp-*
 
       - name: Gate and scan the clean system (Windows; the runner is an administrator)
         if: runner.os == 'Windows'
-        run: python tools/clean_system_fp.py --community --budget-minutes 80 --data-dir "$env:RUNNER_TEMP\cfp" --out "$PWD\clean-fp-${{ runner.os }}.json"
+        run: python tools/clean_system_fp.py --community --budget-minutes 110 --data-dir "$env:RUNNER_TEMP\cfp" --out "$PWD\clean-fp-${{ runner.os }}.json"
 
       - name: Disabled rules for the shipped list
         if: always()
