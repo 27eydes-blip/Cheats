@@ -14,10 +14,11 @@ high-entropy string. I checked it (its SHA-1 matches the flagged hash) and added
 as a false positive. On 2a9baaba (that fix) all 23 jobs are green. Nothing is BLOCKED.
 Not merged to main.
 
-**Local suite:** 18 full runs, 16 passed (995 passed, 1 skipped) and **2 failed one test each**. I did not
-capture which test either time; it has not shown up in CI. 15 runs of the likeliest file
+**Local suite:** 30 full runs, 28 passed (995 passed, 1 skipped) and **2 failed one test each**. I did not
+capture which test either time; a further 12 runs set up to save a failure's output all passed. It has not
+shown up in CI. 15 runs of the likeliest file
 (`tests/test_ops_3a.py`, timing tests) all passed. It is probably a timing flake, but **the cause is
-unknown** and it is not fixed. A loop that saves the full output of a failing run is going.
+unknown** and it is not fixed.
 
 **Item 1, real services (systemd, Task Scheduler, launchd; real installer, root/Administrator):** all three
 pass every step (heartbeats, canary alert, EICAR quarantined in ~6 s, restart after kill in 5-10 s, doctor
