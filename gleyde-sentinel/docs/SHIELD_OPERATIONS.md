@@ -11,6 +11,10 @@ Sentinel is an **endpoint file scanner** on each machine. It is not a website mo
 
 ## 1. Onboarding a client machine
 
+**Since Phase 3B the short path is:** the standalone installer plus the setup wizard
+([INSTALL.md](INSTALL.md)), then `sentinel doctor` until every line is PASS. Optionally, fleet
+check-ins to your fleet server ([FLEET.md](FLEET.md)). The manual steps below still work.
+
 Per machine (each machine runs its own Sentinel and has its own database):
 
 ```bash
@@ -143,8 +147,11 @@ Routing per client: `[client.routes]` overrides `[alerts.routes]` per severity;
 
 ## 7. Shield page promises vs what Sentinel does
 
-Status as of Phase 3A. Sentinel now has a basic website and email-domain monitor
-(`sentinel web add`) next to the file protection on the client's machines.
+Status as of Phase 3B. Since 3A: guided setup and installers, `sentinel doctor`, script
+behaviour detection, and an optional fleet view. None of these turned a "Not real" row below into a
+real one. They make the real rows easier to deliver and to check. The fleet view lets you see machines
+that stopped reporting without visiting them. It is basic, and has not been tested over the real
+internet (see FLEET.md).
 
 | Shield page promise | Status | Notes |
 |---|---|---|
