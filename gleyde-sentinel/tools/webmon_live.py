@@ -25,7 +25,9 @@ from sentinel.config import DKIM_SELECTORS  # noqa: E402
 
 # Facts that held when this was written (and for years before). If one changes, the report shows it.
 EXPECT: dict[str, dict[str, Any]] = {
-    "example.com": {"spf": ("strict",), "dmarc": "enforcing"},
+    # example.com sends no email (SPF -all, DMARC reject). The first real run "found" DKIM keys under every
+    # selector name tried: a wildcard answer, now detected, so no key may be claimed for it.
+    "example.com": {"spf": ("strict",), "dmarc": "enforcing", "dkim_none": True},
     "github.com": {"https_redirect": True, "hsts": True, "spf": ("strict", "soft"), "dmarc": "enforcing"},
     "cloudflare.com": {"https_redirect": True, "hsts": True, "spf": ("strict", "soft"), "dmarc": "enforcing"},
 }
@@ -63,13 +65,17 @@ def main() -> int:
                 fails.append(f"SPF {e['spf']} (expected {exp['spf']})")
             if e["dmarc"]["state"] != exp["dmarc"]:
                 fails.append(f"DMARC {e['dmarc']} (expected {exp['dmarc']})")
+            if exp.get("dkim_none") and e["dkim"]["found"]:
+                fails.append(f"DKIM keys claimed for a domain that sends no email: {e['dkim']}")
         for f in fails:
             report["failures"].append(f"{domain}: {f}")
         print(f"{domain}: up={h['up']} {h['status']} {h['ms']}ms redirects={h['redirects']} "
               f"https_redirect={h['http_redirects_to_https']} note={h['note']!r}\n"
               f"  cert valid={c['valid']} days_left={c['days_left']} issuer={c['issuer']!r} {c['error'] or ''}\n"
               f"  headers present={hv.get('present')} missing={hv.get('missing')}\n"
-              f"  email grade={e['grade']} spf={e['spf']} dmarc={e['dmarc']} dkim={e['dkim']}\n"
+              f"  email grade={e['grade']} spf={e['spf']['state'] if e['spf'] else None} "
+              f"dmarc={e['dmarc']['state'] if e['dmarc'] else None} dkim found={(e['dkim'] or {}).get('found')} "
+              f"revoked={len((e['dkim'] or {}).get('revoked', []))} wildcard={(e['dkim'] or {}).get('wildcard')}\n"
               f"  {'FAIL: ' + '; '.join(fails) if fails else 'ok'} ({r['seconds']}s)", flush=True)
     out.write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
     print(f"DNS servers used: {net.dns_servers}")

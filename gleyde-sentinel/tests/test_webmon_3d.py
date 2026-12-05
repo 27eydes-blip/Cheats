@@ -91,3 +91,38 @@ def test_windows_dns_servers_parses_powershell_output(monkeypatch):
     monkeypatch.setattr(netinfo, "_win_dns", None)
     monkeypatch.setattr(netinfo.subprocess, "run", lambda *a, **k: R())
     assert netinfo.windows_dns_servers() == ["10.0.0.2", "fec0:0:0:ffff::1"]
+
+
+def test_dkim_state_parses_tags():
+    assert W.dkim_state(["v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC"]) == "key"
+    assert W.dkim_state(["v=DKIM1; p="]) == "revoked"  # RFC 6376 null key: this domain does not sign
+    assert W.dkim_state(["v=DKIM1; p= "]) == "revoked"
+    assert W.dkim_state(["v=spf1 -all"]) is None
+    assert W.dkim_state([]) is None
+
+
+class _Dns:
+    def __init__(self, answer):
+        self.answer = answer
+
+    def txt(self, name):
+        if name.startswith("_dmarc."):
+            return ["v=DMARC1; p=reject"]
+        if "._domainkey." in name:
+            return self.answer(name)
+        return ["v=spf1 -all"]
+
+
+def test_wildcard_dkim_is_not_counted_as_a_key():
+    """Seen on the real internet: example.com answered every selector name; a random one too."""
+    r = W.check_email(_Dns(lambda n: ["v=DKIM1; p="]), "example.com", ["default", "google", "selector1"])
+    assert r["dkim"]["found"] == [] and r["dkim"]["wildcard"] is True
+    r = W.check_email(_Dns(lambda n: ["v=DKIM1; p=MIIBkey"]), "example.com", ["default", "google"])
+    assert r["dkim"]["found"] == [] and r["dkim"]["wildcard"] is True and "wildcard" in " ".join(r["issues"])
+
+
+def test_real_selector_without_wildcard_is_found():
+    r = W.check_email(_Dns(lambda n: ["v=DKIM1; p=MIIBkey"] if n.startswith("google.") else []), "ex.com",
+                      ["default", "google"])
+    assert r["dkim"] == {"found": ["google"], "revoked": [], "wildcard": False, "checked": 2}
+    assert r["grade"] == "good"

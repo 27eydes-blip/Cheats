@@ -389,6 +389,20 @@ def check_cert(net: Net, domain: str, now: float) -> dict[str, Any]:
     return {"valid": c.valid, "days_left": days, "not_after": c.not_after, "issuer": c.issuer, "error": c.error}
 
 
+def dkim_state(records: list[str]) -> str | None:
+    """'key' when a DKIM record carries a public key, 'revoked' when its key is empty (``p=``, RFC 6376: the key
+    is revoked; domains that send no email publish this), None when there is no DKIM record."""
+    out = None
+    for r in records:
+        tags = {k.strip().lower(): v.strip() for k, _, v in (t.partition("=") for t in r.split(";")) if k.strip()}
+        if "p" not in tags or tags.get("v", "DKIM1").upper() != "DKIM1":
+            continue
+        if tags["p"].replace(" ", ""):
+            return "key"
+        out = "revoked"
+    return out
+
+
 def check_email(net: Net, domain: str, selectors: list[str]) -> dict[str, Any]:
     root = net.txt(domain)
     dmarc = net.txt(f"_dmarc.{domain}")
@@ -428,14 +442,28 @@ def check_email(net: Net, domain: str, selectors: list[str]) -> dict[str, Any]:
                    "policy": pol or None, "record": dm[0][:300]}
         if dmarc_v["state"] != "enforcing":
             issues.append("DMARC policy is 'none': forged email is reported, not stopped")
-    found = []
+    found, revoked = [], []
     for sel in selectors:
-        recs = net.txt(f"{sel}._domainkey.{domain}") or []
-        if any("p=" in r.replace(" ", "") for r in recs):
+        state = dkim_state(net.txt(f"{sel}._domainkey.{domain}") or [])
+        if state == "key":
             found.append(sel)
-    dkim = {"found": found, "checked": len(selectors)}
+        elif state == "revoked":
+            revoked.append(sel)
+    # A selector name nobody would use: if it answers too, the domain publishes a wildcard under _domainkey, and
+    # a hit on a common name proves nothing (the real internet showed this; the mocks never answered a name
+    # they were not given).
+    wildcard = False
+    if found or revoked:
+        import secrets
+
+        wildcard = dkim_state(net.txt(f"gs-{secrets.token_hex(6)}._domainkey.{domain}") or []) is not None
+    if wildcard:
+        found = []
+    dkim = {"found": found, "revoked": revoked, "wildcard": wildcard, "checked": len(selectors)}
     if not found:
-        issues.append(f"no DKIM key under {len(selectors)} common selector names (it may exist under another name)")
+        issues.append("DKIM: the domain answers every selector name with the same record (a wildcard), so a key "
+                      "cannot be confirmed" if wildcard else
+                      f"no DKIM key under {len(selectors)} common selector names (it may exist under another name)")
     strong = spf["state"] in ("strict", "soft") and dmarc_v["state"] == "enforcing"
     if strong and found:
         grade, verdict = "good", ("Good: SPF, DKIM and an enforcing DMARC policy are in place. Email that "

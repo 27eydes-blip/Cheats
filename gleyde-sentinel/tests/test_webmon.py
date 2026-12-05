@@ -468,7 +468,8 @@ def test_only_get_head_tls_and_dns_leave_the_machine(cfg, db, monkeypatch):
         qid, flags, qd, an, ns, ar = struct.unpack(">HHHHHH", q[:12])
         assert flags == 0x0100 and (qd, an, ns, ar) == (1, 0, 0, 0)
         assert q[-4:] == struct.pack(">HH", 16, 1)
-    assert len(rec.dns) == 2 + len(cfg.web.dkim_selectors)
+    # SPF, DMARC, each selector, and (Phase 3D) one random selector to rule out a wildcard
+    assert len(rec.dns) == 3 + len(cfg.web.dkim_selectors)
 
 
 def test_net_refuses_anything_but_get_and_head():
