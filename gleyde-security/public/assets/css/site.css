@@ -3211,6 +3211,217 @@ hr {
   }
 }
 
+/* ===================== Alive: ambient motion, light and texture ===================== */
+
+/* Header: a thin gold line shows how far you've read; the bar firms up once you scroll. */
+.site-header {
+  position: sticky;
+}
+.scroll-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--gold-deep, #a8823f), var(--gold), var(--gold-soft));
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
+.site-header.scrolled {
+  background: rgba(11, 11, 12, 0.94);
+  box-shadow: 0 12px 40px -28px rgba(0, 0, 0, 0.9);
+}
+
+/* Hero: drifting gold light, a faint precision grid and fine film grain. */
+.hero {
+  isolation: isolate;
+}
+.hero::before {
+  animation: aurora 22s ease-in-out infinite alternate;
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E"),
+    linear-gradient(rgba(201, 168, 106, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(201, 168, 106, 0.05) 1px, transparent 1px);
+  background-size: 160px 160px, 64px 64px, 64px 64px;
+  opacity: 0.55;
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 70% 40%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 80% 70% at 70% 40%, #000 20%, transparent 75%);
+}
+@keyframes aurora {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(-6%, 4%, 0) scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(4%, -3%, 0) scale(0.95);
+    opacity: 0.8;
+  }
+}
+
+/* The gold line of the headline catches a slow sweep of light. */
+.hero h1 em {
+  background: linear-gradient(100deg, var(--gold) 0%, var(--gold) 38%, var(--gold-soft) 50%, var(--gold) 62%, var(--gold) 100%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 7s var(--ease) infinite;
+}
+@keyframes shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  55%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+@media (forced-colors: active) {
+  .hero h1 em {
+    background: none;
+    color: CanvasText;
+  }
+}
+
+/* Section labels draw their gold line in as they appear. */
+.js .reveal .eyebrow::before,
+.js .eyebrow.reveal::before {
+  width: 0;
+  transition: width 700ms var(--ease) 200ms;
+}
+.js .reveal.in .eyebrow::before,
+.js .eyebrow.reveal.in::before {
+  width: 28px;
+}
+
+/* Facts strip */
+.facts {
+  padding: var(--s7) 0;
+  border-bottom: 1px solid var(--line);
+}
+.facts-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--s4);
+}
+@media (min-width: 900px) {
+  .facts-list {
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--s5);
+  }
+}
+.facts-list li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-alt);
+  overflow: hidden;
+}
+.fact-num {
+  font-family: var(--serif);
+  font-size: clamp(2.25rem, 1.8rem + 2vw, 3.25rem);
+  line-height: 1;
+  color: var(--gold-soft);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.fact-label {
+  font-size: var(--t-small);
+  color: var(--muted);
+}
+
+/* Spotlight: panels catch a soft gold light that follows the mouse (set by site.js). */
+.offer-strip,
+.practices li,
+.plan,
+.flow > li:not(.flow-arrow),
+.facts-list li {
+  --mx: 50%;
+  --my: 50%;
+}
+.offer-strip::after,
+.practices li::after,
+.plan::after,
+.flow > li:not(.flow-arrow)::after,
+.facts-list li::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(420px circle at var(--mx) var(--my), rgba(201, 168, 106, 0.13), transparent 45%);
+  opacity: 0;
+  transition: opacity var(--med) var(--ease);
+  pointer-events: none;
+}
+.practices li,
+.flow > li:not(.flow-arrow) {
+  position: relative;
+}
+@media (hover: hover) and (pointer: fine) {
+  .offer-strip:hover::after,
+  .practices li:hover::after,
+  .plan:hover::after,
+  .flow > li:not(.flow-arrow):hover::after,
+  .facts-list li:hover::after {
+    opacity: 1;
+  }
+}
+
+/* The $1,000 offer strip: a gold light slowly traces its border. */
+@property --trace {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.offer-strip::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--trace), transparent 0 62%, rgba(201, 168, 106, 0.2) 72%, var(--gold-soft) 82%, transparent 92%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: trace 6s linear infinite;
+  pointer-events: none;
+}
+@keyframes trace {
+  to {
+    --trace: 360deg;
+  }
+}
+
+/* Buttons lift a touch. */
+.btn {
+  will-change: transform;
+}
+@media (hover: hover) {
+  .btn-gold:hover,
+  .btn-line:hover {
+    transform: translateY(-1px);
+  }
+  .btn-gold:hover {
+    box-shadow: 0 14px 36px -18px rgba(201, 168, 106, 0.75);
+  }
+}
+
 /* ---------- Reduced motion: no animation, everything visible ---------- */
 @media (prefers-reduced-motion: reduce) {
   html {

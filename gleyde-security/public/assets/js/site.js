@@ -124,6 +124,7 @@
 
     initTurnstile();
     initContactForm();
+    initMotion();
   }
 
   /* ---------- Contact form ---------- */
@@ -164,6 +165,64 @@
       if (input) input.setAttribute("aria-invalid", msg ? "true" : "false");
       if (slot) slot.textContent = msg;
     }
+  }
+
+  /* ---------- Motion: scroll progress, spotlight, count-up ----------
+     Decorative only. Nothing here hides content: numbers are already written in the page,
+     and with reduced motion (or no JavaScript) everything simply shows its final state. */
+  function initMotion() {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const bar = document.querySelector(".scroll-progress");
+    if (bar) {
+      const update = () => {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        bar.style.transform = `scaleX(${max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0})`;
+      };
+      update();
+      window.addEventListener("scroll", update, { passive: true });
+      window.addEventListener("resize", update, { passive: true });
+    }
+
+    if (!reduce && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      const SPOT = ".offer-strip, .practices li, .plan, .flow > li:not(.flow-arrow), .facts-list li";
+      document.addEventListener("pointermove", (e) => {
+        const el = e.target instanceof Element ? e.target.closest(SPOT) : null;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        el.style.setProperty("--mx", `${Math.round(e.clientX - r.left)}px`);
+        el.style.setProperty("--my", `${Math.round(e.clientY - r.top)}px`);
+      }, { passive: true });
+    }
+
+    const counters = document.querySelectorAll("[data-count]");
+    if (!counters.length || reduce || !("IntersectionObserver" in window)) return;
+    const fmt = (el, n) => {
+      const v = el.dataset.format === "comma" ? n.toLocaleString("en-US") : String(n);
+      return `${el.dataset.prefix || ""}${v}${el.dataset.suffix || ""}`;
+    };
+    const run = (el) => {
+      const target = Number(el.dataset.count) || 0;
+      const final = el.textContent;
+      if (!target) return;
+      const start = performance.now();
+      const dur = 1400;
+      const tick = (t) => {
+        const k = Math.min(1, (t - start) / dur);
+        const eased = 1 - Math.pow(1 - k, 3);
+        el.textContent = k < 1 ? fmt(el, Math.round(target * eased)) : final;
+        if (k < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        io.unobserve(entry.target);
+        run(entry.target);
+      }
+    }, { threshold: 0.6 });
+    counters.forEach((el) => io.observe(el));
   }
 
   async function initContactForm() {
