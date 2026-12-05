@@ -35,6 +35,7 @@ from sentinel.db import Database
 from sentinel.logutil import swallowed
 
 TEMPLATES = Path(__file__).parent / "templates"
+PAGE_SIZE = 200  # rows per page on the scan history and quarantine pages
 TEST_PER_HOUR = 5  # "Send test alert": at most this many per hour
 TEST_MIN_GAP = 60  # ... and one every this many seconds
 REPORT_FILE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,120}\.(pdf|html)$")
@@ -189,9 +190,22 @@ def create_app(cfg: Config, db: Database | None = None,
                     scans=db.query("SELECT * FROM scans ORDER BY id DESC LIMIT 5"),
                     alerts=db.query("SELECT * FROM canary_events WHERE suppressed=0 ORDER BY id DESC LIMIT 5"))
 
+    def paged(table: str, before: int | None, extra: str = "") -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """One page of a history table, newest first (keyset paging on id). Phase 3D: these pages rendered
+        every row ever kept, so each request cost more as the vault filled; the soak showed it."""
+        where, params = ("WHERE id < ?", (before,)) if before else ("", ())
+        rows = db.query(f"SELECT * FROM {table} {where} ORDER BY id DESC LIMIT ?",  # nosec B608 - constant names
+                        (*params, PAGE_SIZE + 1))
+        more = len(rows) > PAGE_SIZE
+        rows = rows[:PAGE_SIZE]
+        total = db.query_one(f"SELECT COUNT(*) n FROM {table}")["n"]  # nosec B608 - constant table name
+        return rows, {"total": total, "shown": len(rows), "older": rows[-1]["id"] if more and rows else None,
+                      "newest": not before, "path": extra}
+
     @app.get("/scans", response_class=HTMLResponse)
-    def scans(request: Request) -> HTMLResponse:
-        return page(request, "scans.html", scans=db.query("SELECT * FROM scans ORDER BY id DESC"))
+    def scans(request: Request, before: int | None = None) -> HTMLResponse:
+        rows, nav = paged("scans", before, "/scans")
+        return page(request, "scans.html", scans=rows, nav=nav)
 
     @app.get("/scans/{scan_id}", response_class=HTMLResponse)
     def scan_detail(request: Request, scan_id: int, all: bool = False) -> HTMLResponse:
@@ -204,11 +218,11 @@ def create_app(cfg: Config, db: Database | None = None,
                     quarantined={q["original_path"]: q for q in quarantined})
 
     @app.get("/quarantine", response_class=HTMLResponse)
-    def quarantine(request: Request) -> HTMLResponse:
-        rows = db.query("SELECT * FROM quarantine ORDER BY id DESC")
+    def quarantine(request: Request, before: int | None = None) -> HTMLResponse:
+        rows, nav = paged("quarantine", before, "/quarantine")
         for r in rows:
             r["reasons"] = json.loads(r["reasons"])
-        return page(request, "quarantine.html", items=rows)
+        return page(request, "quarantine.html", items=rows, nav=nav)
 
     @app.get("/canary", response_class=HTMLResponse)
     def canary(request: Request, suppressed: bool = False) -> HTMLResponse:

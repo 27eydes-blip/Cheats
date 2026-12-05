@@ -1,6 +1,7 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% from "_macros.html" import pager %}
 {% block title %}Scans{% endblock %}
 {% block content %}
 <h1>Scan history</h1><div class="sub">Every scan, newest first.</div>
 {% include "_scan_table.html" %}
+{{ pager(nav) }}
 {% endblock %}

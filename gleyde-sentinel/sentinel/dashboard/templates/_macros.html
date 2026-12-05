@@ -4,3 +4,8 @@
 {% macro exports(base) -%}
 <a class="btn" href="{{ base }}.html" target="_blank">Export HTML</a><a class="btn" href="{{ base }}.pdf">Export PDF</a>
 {%- endmacro %}
+{% macro pager(nav) -%}
+{% if nav and (nav.older or not nav.newest) %}<div class="sub">Showing {{ nav.shown }} of {{ nav.total }}, newest first.
+{% if not nav.newest %}<a href="{{ nav.path }}">Newest</a>{% endif %}
+{% if nav.older %}<a href="{{ nav.path }}?before={{ nav.older }}">Older</a>{% endif %}</div>{% endif %}
+{%- endmacro %}
