@@ -1,6 +1,6 @@
-# Gleyde Sentinel — Phase 3C
+# Gleyde Sentinel — Phase 3D (release candidate, limited beta only)
 
-[![Gleyde Sentinel CI](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml/badge.svg?branch=phase-3c)](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml?query=branch%3Aphase-3c)
+[![Gleyde Sentinel CI](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml/badge.svg?branch=phase-3d)](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml?query=branch%3Aphase-3d)
 
 Tested on Linux, Windows and macOS with Python 3.11 and 3.12 (see the workflow in `.github/workflows/`).
 

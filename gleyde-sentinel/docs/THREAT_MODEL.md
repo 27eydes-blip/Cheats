@@ -156,8 +156,25 @@ Each machine runs its own copy, with its own SQLite database and its own key.
 - Error messages and logs include file paths. Paths can be sensitive, for example a patient's name in a file
   name. They stay on the machine unless an alert is sent, and alerts are sent to the client's own contacts.
 - The dashboard has no TLS. It is loopback-only by design. Anyone who can reach 127.0.0.1 on the machine is
-  already a local user.
+  already a local user, and a local user can try passwords: the lockout is per account and client
+  *(release candidate)*, so they cannot lock the owner out, but they can keep guessing slowly.
+- Sentinel's services run as root / SYSTEM, because they must read every user's files and move them to the
+  vault. Quarantine and restore act on folders that users own. The release-candidate review found that a user
+  could swap such a folder for a link mid-operation and make root delete or write files elsewhere; this is now
+  blocked on Linux and macOS (folders opened from the root without following links). On Windows the folder is
+  re-checked instead, which narrows the window but does not close it.
+- The quarantine key and alert credentials sit in root / Administrators-only files on the machine
+  (`sentinel key install-service`, `sentinel alerts install-credentials`). Anyone with admin rights can read
+  them. On Windows the key file's permissions are set at install but not re-checked at load.
+- Fleet check-ins are signed with one secret per client, not one per machine: a machine holding the key can
+  report as any other machine of the same fleet. Basic and off by default; untested over the internet.
+- Website and email checks trust the local DNS resolver. Query ids are unpredictable and answers from other
+  addresses are ignored *(release candidate)*, but there is no DNSSEC: an attacker on the network path can
+  still forge answers.
+- Builds are not code-signed and the update key file is empty, so automatic updates are off. Until a release
+  key exists, a client has no way to verify a download other than the published hash.
 - One audit key per machine. There is no external append-only store, such as a WORM bucket or a remote log
-  server, so tamper *evidence* is local. Fleet check-ins carry the chain head *(3C)* and the fleet server stores it,
-  but nothing yet compares successive heads or shows them on the Fleet page. A rewritten chain is only
-  visible off the machine if someone looks at the stored payloads.
+  server, so tamper *evidence* is local. Fleet check-ins carry the chain head *(3C)*, and the fleet server compares
+  each head with the last one it stored and raises an alert if the chain went backwards or was rewritten
+  *(3D)*. A machine admin holds the fleet secret, so they can defeat this check; and the fleet server is off
+  by default.

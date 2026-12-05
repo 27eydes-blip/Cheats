@@ -1,4 +1,7 @@
-# Security findings (Phase 3C self-audit)
+# Security findings (self-audit, updated for the release candidate)
+
+The hostile review of the release candidate is in `docs/sentinel/SECURITY-REVIEW.md` at the top of the
+repository. This file is the static-analysis ledger: counts below are annotated lines in `sentinel/`.
 
 Sources:
 - `bandit -r sentinel`, the static analyser, run in CI.
@@ -40,15 +43,16 @@ The fuzz tests also check these, and found no problem:
 
 | Test ID | Count | Where | Why it is not a problem |
 |---------|-------|-------|-------------------------|
-| B608 (SQL built from strings) | 12 | `alerts/engine.py`, `alerts/outbox.py`, `alerts/sources.py`, `cli.py`, `dashboard/app.py`, `webmon.py` | Only three kinds of text are put into the SQL: constant fragments from the code (`OPEN_SQL`, `"WHERE severity=?"`, a table or column name written as a literal by the caller), or a run of `?` placeholders. Every value is a bound parameter. Each line is annotated. |
-| B105 (hardcoded password) | 6 | `config.py`, `dashboard/auth.py`, `fleet.py`, `fleet_server.py`, `setup.py` | These are names of environment variables or settings keys, such as `"GLEYDE_SMTP_PASSWORD"`, or help text. None is a secret value. |
+| B608 (SQL built from strings) | 25 | `alerts/engine.py`, `alerts/outbox.py`, `alerts/sources.py`, `audit.py`, `cli.py`, `dashboard/app.py`, `retention.py`, `webmon.py` | Only three kinds of text are put into the SQL: constant fragments from the code (`OPEN_SQL`, `"WHERE severity=?"`, a table or column name written as a literal by the caller), or a run of `?` placeholders. Every value is a bound parameter. Each line is annotated. |
+| B105 (hardcoded password) | 7 | `backup.py`, `config.py`, `dashboard/auth.py`, `fleet.py`, `fleet_server.py`, `setup.py` | These are names of environment variables or settings keys, such as `"GLEYDE_SMTP_PASSWORD"`, or help text. None is a secret value. |
 | B108 (temp directory) | 1 | `config.py` (`odd_locations`) | The `/tmp` strings are places the scanner **flags** as unusual download locations. Nothing is written there. |
 | B406 (XML escape) | 3 | `canary/baits.py`, `dashboard/reports.py`, `service.py` | `xml.sax.saxutils.escape` is used to escape output. No XML is parsed, so defusedxml does not apply. |
-| B311 (`random`) | 5 | `evaluation.py`, `evaluation_heldout.py`, `security_report.py` (sample), `testdata.py`, `webmon.py` (jitter) | Seeded randomness for reproducible synthetic test corpora, sample report data, and scheduling jitter. None of it is used for keys, tokens or nonces, which come from `secrets`. |
-| B404 / B603 (subprocess) | 4 | `ruleset/sync.py`, `service.py` | Fixed argv lists and never a shell. `git` runs with hooks disabled (`core.hooksPath=/dev/null`). The service commands are built from constants and Sentinel's own paths. |
-| B110 (try/except/pass) | 7 | shutdown "stopped" marks, observer shutdown, killing a worker that may already be gone, an optional site-packages lookup, the WeasyPrint→ReportLab fallback | Each is a deliberate fallback or cleanup where there is nothing useful to report. Each is annotated with its reason. |
+| B311 (`random`) | 4 | `evaluation.py`, `evaluation_heldout.py`, `security_report.py` (sample), `testdata.py` | Seeded randomness for reproducible synthetic test corpora and sample report data. (The DNS query id in `webmon.py` used `random` too; the release-candidate review moved it to `secrets`, see SECURITY-REVIEW #12.) None of it is used for keys, tokens or nonces, which come from `secrets`. |
+| B404 / B603 (subprocess) | 11 | `cli.py`, `keystore.py`, `netinfo.py`, `ruleset/sync.py`, `service.py` | Fixed argv lists and never a shell. `git` runs with hooks disabled (`core.hooksPath=/dev/null`). The service commands are built from constants and Sentinel's own paths. |
+| B310 (urlopen) | 1 | `fleet.py` | The fleet URL's scheme is checked (https, or http only to loopback) before the call. |
+| B110 (try/except/pass) | 9 | shutdown "stopped" marks, observer shutdown, killing a worker that may already be gone, an optional site-packages lookup, the WeasyPrint→ReportLab fallback | Each is a deliberate fallback or cleanup where there is nothing useful to report. Each is annotated with its reason. |
 
-Secrets scan (`detect-secrets`): 26 hits, all reviewed as false positives and recorded in `.secrets.baseline`:
+Secrets scan (`detect-secrets`): 27 hits, all reviewed as false positives and recorded in `.secrets.baseline`:
 - Environment-variable names.
 - Git commit IDs pinned in `rules/sources.lock.json`.
 - The EICAR test-file hash.

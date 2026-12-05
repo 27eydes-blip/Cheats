@@ -63,7 +63,7 @@ def test_only_known_names_and_one_line_values(privileged):
     with pytest.raises(keystore.KeyUnavailable):
         keystore.write_service_credentials({"PATH": "/tmp"})
     with pytest.raises(keystore.KeyUnavailable):
-        keystore.write_service_credentials({"GLEYDE_SMTP_PASSWORD": "a\nGLEYDE_SMTP_USER=evil"})
+        keystore.write_service_credentials({"GLEYDE_SMTP_PASSWORD": "a\nGLEYDE_SMTP_USER=evil"})  # pragma: allowlist secret - test only
 
 
 def test_needs_root(monkeypatch):

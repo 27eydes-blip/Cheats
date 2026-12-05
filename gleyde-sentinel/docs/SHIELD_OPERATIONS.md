@@ -64,9 +64,15 @@ cannot be restored.
 
 ## 2. Credentials
 
-Only in environment variables of the services (systemd `Environment=`/drop-in file with
-mode 0600, launchd plist owned by root, Windows service account environment). Never in
-the TOML file: a secret-looking key there is refused at load.
+Install them for the services with `sentinel alerts install-credentials` (run as root /
+Administrator). It reads the values from the environment of that one command and writes them
+to a `credentials.env` file next to the service key, readable by root / Administrators only.
+The services load it at start; a variable already set in their environment wins.
+
+Do **not** put them in `setx /M`, `launchctl setenv`, or a systemd `Environment=` line: those
+are readable by every local user or end up in world-readable unit files. Never in the TOML
+file: a secret-looking key there is refused at load. The quarantine key goes through
+`sentinel key install-service` the same way.
 
 | Variable | For |
 |---|---|
@@ -147,7 +153,7 @@ Routing per client: `[client.routes]` overrides `[alerts.routes]` per severity;
 
 ## 7. Shield page promises vs what Sentinel does
 
-Status as of Phase 3C. 3C changed no row below. It added trust and upkeep around them: a tamper-evident
+Status as of Phase 3D (release candidate). Neither 3C nor 3D turned a row below from "Not real" to real. 3C added trust and upkeep around them: a tamper-evident
 audit log, per-user dashboard accounts with two-factor login, encrypted backups, data retention, a
 client data-handling page (docs/DATA_HANDLING.md: no compliance claims), and signed-update and code-signing
 plumbing that is not live yet, because no keys or certificates exist. Phase 3B status follows. Since 3A: guided setup and installers, `sentinel doctor`, script
@@ -159,14 +165,14 @@ internet (see FLEET.md).
 | Shield page promise | Status | Notes |
 |---|---|---|
 | Monthly security report (Essentials): "your grade, what changed, and what we recommend" | **Mostly real** | Branded PDF + HTML, emailed on the 1st, with what changed (vs last month), a Websites section and recommendations from real findings. No letter grade: Protected / Needs attention. |
-| Instant email alerts (Essentials) | **Real** | Needs SMTP or SendGrid credentials; dry-run until then. Sent from a persistent outbox with retries. |
-| Alerts by email and text (Business) | **Real** | Twilio for SMS. |
+| Instant email alerts (Essentials) | **Built, not proven with a real provider** | Needs SMTP or SendGrid credentials; dry-run until then. Sent from a persistent outbox with retries. Tested only against mock and local test servers: no message has been delivered through a real SMTP account or SendGrid. Do a real test send before relying on it. |
+| Alerts by email and text (Business) | **Built, not proven with a real provider** | Twilio for SMS. Never sent through a real Twilio account: tested against a mock only. |
 | Scheduled checks / weekly scan (Essentials), daily scans (Business) | **Real for files; website checks every 15 min** | Scheduled file scans (daily, weekly, cron); website checks run on their own interval in the scheduler service. |
 | Website monitoring / uptime alerts | **Real, basic** | HTTP status and response time from the client's own machine (one vantage point, every 15 min), "down" after 2 failed checks. Not a multi-location uptime service: if the client's internet is down, the site looks down too. |
 | SSL alerts | **Real** | Certificate validity and expiry, alerts at 30, 14 and 7 days. |
 | SPF / DKIM / DMARC watch | **Real, with a limit** | SPF and DMARC are exact. DKIM is checked under about 30 common selector names; a key under another name shows as "not found" (said so in the verdict). |
 | Security headers check | **Real** | HSTS, CSP, nosniff, clickjacking, referrer, permissions policy on the home page. |
-| "20+ checks" | **Real if file and website checks are counted together** | Do not claim more than the README lists. |
+| "20+ checks" | **Removed from the site** (branch `sentinel/release-candidate-site`) | The Shield page now names the actual checks instead of a count. Do not bring a number back. |
 | Outdated software / plugin alerts | **Not real** | No inventory or version checks (no CMS or plugin detection). |
 | Malware scanning of the website | **Not real** | Deliberately not done: only read-only public checks. |
 | Owner-verified deeper checks, priority response, hands-on help, review calls | **Not software** | Service work; the report and dashboard support it. |

@@ -239,6 +239,7 @@ def totp_disable(db: Database, username: str, actor: str = "cli") -> None:
         raise UserError(f"no user {username}")
     db.execute("UPDATE users SET totp_secret=NULL, totp_enabled=0, totp_last=0 WHERE id=?", (u.id,))
     db.execute("DELETE FROM recovery_codes WHERE user_id=?", (u.id,))
+    db.execute("DELETE FROM sessions WHERE username=?", (username,))  # 2FA is often removed after a lost phone
     audit.record(db, "user_change", actor, user=username, change="two-factor off")
 
 
