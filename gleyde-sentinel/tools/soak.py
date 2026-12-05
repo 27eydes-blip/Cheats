@@ -73,6 +73,29 @@ def db_bytes(path: Path) -> int:
     return sum(Path(str(path) + s).stat().st_size for s in ("", "-wal", "-shm") if Path(str(path) + s).exists())
 
 
+def _rss_split() -> dict[str, float]:
+    """Linux only: RSS split into anonymous (heap, allocator) and file-backed (libraries, mapped files)."""
+    try:
+        text = Path("/proc/self/status").read_text()
+    except OSError:
+        return {}
+    out = {}
+    for line in text.splitlines():
+        k, _, v = line.partition(":")
+        if k in ("RssAnon", "RssFile"):
+            out[k.lower().replace("rss", "") + "_mb"] = round(int(v.split()[0]) / 1024, 1)
+    return out
+
+
+def _malloc_trim() -> None:
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass  # not glibc
+
+
 def curve(samples: list[dict], points: int = 24) -> str:
     """The RSS curve as text, for CI logs (artifacts are not always reachable): one row per time slice."""
     if not samples:
@@ -100,6 +123,8 @@ def main() -> int:
                     help="trace Python allocations after warm-up and report what grew (slower; for investigation)")
     ap.add_argument("--warmup-fraction", type=float, default=0.25)
     ap.add_argument("--curve", action="store_true", help="print the memory curve as text at the end")
+    ap.add_argument("--trim", action="store_true", help="investigation: glibc malloc_trim(0) before each "
+                    "sample, to tell memory the allocator kept from memory still in use")
     ap.add_argument("--skip", default="", help="investigation: comma-separated parts to leave out "
                     "(scan, alerts, fleet, web, audit, purge)")
     args = ap.parse_args()
@@ -195,9 +220,11 @@ def main() -> int:
             retention.purge(cfg, db, now=sim[0])
         if time.monotonic() >= next_sample:
             gc.collect()
+            if args.trim:
+                _malloc_trim()
             samples.append({"t": round(args.minutes * 60 - (deadline - time.monotonic()), 1), "round": rounds,
                             "rss_mb": round(proc.memory_info().rss / 2 ** 20, 1), "handles": handles(proc),
-                            "threads": threading.active_count(), "py_blocks": sys.getallocatedblocks(), "db_mb": round(db_bytes(cfg.db_path) / 2 ** 20, 2),
+                            "threads": threading.active_count(), "py_blocks": sys.getallocatedblocks(), **_rss_split(), "db_mb": round(db_bytes(cfg.db_path) / 2 ** 20, 2),
                             "sent": len(transport.sent), "audit": audit.verify(db).entries,
                             "rows": {t: db.query(f"SELECT count(*) AS n FROM {t}")[0]["n"]  # nosec B608 - constant names
                                      for t in BOUNDED_TABLES}})
