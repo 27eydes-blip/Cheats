@@ -27,9 +27,11 @@ class HangingTransport:
     def __init__(self) -> None:
         self.release = threading.Event()
         self.calls = 0
+        self.threads: list[int] = []
 
     def send(self, msg: Message) -> None:
         self.calls += 1
+        self.threads.append(threading.get_ident())
         self.release.wait(30)
 
 
@@ -45,15 +47,35 @@ def crit(key: str = "k") -> AlertInput:
 
 
 # ---- outbox ------------------------------------------------------------------------------------
-def test_hung_mail_server_does_not_block_checks_or_heartbeats(cfg: Config, db: Database, hang):
+def test_hung_mail_server_does_not_block_checks_or_heartbeats(cfg: Config, db: Database, hang, monkeypatch):
     tr = {"email": hang, "sms": MockTransport()}
     w = outbox.ensure_worker(cfg, db, tr, send_timeout=0.3, backoff=(0.0, 0.0, 0.0), poll=0.05)
     eng = AlertEngine(cfg, db, transports=tr, queued=True)
+    # The only ways the calling thread could wait for the mail server: send on it, or block on the worker
+    # (flush, or stop() joining a worker that is mid-send). Record both instead of timing the calls: a
+    # 1-second wall-clock bound here also measured disk latency (on a saturated disk one SQLite commit
+    # took 1.3 s), and failed once that way with no mail server involved.
+    waited: list[str] = []
+    main = threading.get_ident()
+    watching = [True]
+    for name in ("flush", "stop"):
+        real = getattr(outbox.DeliveryWorker, name)
+
+        def spy(self, *a, _real=real, _name=name, **k):
+            if watching[0] and threading.get_ident() == main:
+                waited.append(_name)
+            return _real(self, *a, **k)
+
+        monkeypatch.setattr(outbox.DeliveryWorker, name, spy)
     t0 = time.monotonic()
     eng.raise_alert(crit())
     eng.check()
     health.beat(db, 3, "test", "now")
-    assert time.monotonic() - t0 < 1.0, "raising and checking must not wait for the mail server"
+    elapsed = time.monotonic() - t0
+    watching[0] = False  # teardown stops the worker from this thread; that is not part of the check
+    assert waited == [], f"raising and checking waited on the alert worker: {waited}"
+    # Backstop for any other blocking: well under the 30 s the server hangs for.
+    assert elapsed < 10.0, f"raising and checking took {elapsed:.1f}s with the mail server hung"
     assert db.query_one("SELECT COUNT(*) n FROM heartbeats")["n"] == 1
     # the worker gives up on the hung send after send_timeout; with the channel still hung it
     # does not pile up more stuck threads, and after the last attempt the alert goes to the digest
@@ -67,6 +89,7 @@ def test_hung_mail_server_does_not_block_checks_or_heartbeats(cfg: Config, db: D
     assert "timed out" in row["error"] or "still hung" in row["error"]
     assert row["payload"] is None
     assert hang.calls == 1  # never a second thread on a hung channel
+    assert main not in hang.threads  # the mail server is only ever called from the worker's send thread
     assert db.query_one("SELECT digest_pending FROM alerts")["digest_pending"] == 1
     sms = db.query_one("SELECT status FROM alert_deliveries WHERE channel='sms'")
     assert sms["status"] == "dry-run"  # the other channel is not held up
