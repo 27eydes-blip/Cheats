@@ -68,6 +68,260 @@ Fixes:
     configured) service on the running executable. Both installers' upgrade paths use it. So do
     `update apply` and `update rollback` (item 4).
 
+## Item 2: false positives on real clean operating systems
+
+New CI job `clean-system FP / <os>` (`tools/clean_system_fp.py`). On each runner, as root / Administrator:
+1. syncs the community rulesets and runs the existing gates (`rules fpcheck` on community and starter
+   rules) against a sample of the system (60,000 files per root);
+2. runs a full scan with the active ruleset over the real system folders;
+3. **(added after the first run)** applies the gate to the WHOLE scan: every YARA rule that matched any clean
+   system file is disabled for that platform, with its evidence;
+4. fails if any clean system file would still be quarantined, or if fewer than 1,000 files were scanned.
+
+Roots: Linux `/usr /opt /var/lib/dpkg /snap`; Windows `C:\Windows`, `C:\Program Files`,
+`C:\Program Files (x86)`, `C:\hostedtoolcache`, `C:\tools`, `C:\Strawberry`; macOS `/System /Applications
+/Library /usr /opt`.
+
+### First run (323d27f5 code): the gate failed on Linux and Windows; macOS ran out of time
+
+| | Linux (Ubuntu) | Windows (Server) | macOS |
+|---|---:|---:|---:|
+| files scanned | 707,180 | 951,857 | ~2.9 million, then cut off by the 2 h job limit in /opt |
+| scan time | 2,032 s (348 files/s) | 4,568 s (208 files/s) | 5,883 s before the cut |
+| files with any score | 456,492 | (see run log) | 220,096 before the cut |
+| **would be quarantined** | **6** | **43** | no report (timed out) |
+| sampled gate: rules disabled | 1 starter (PowerShell_Download_Cradle) | 1 community (SUSP_certificate_payload) + starter | 30 community |
+
+Noisiest checks on Linux: `recent_executable` 437,306 files (the runner image is days old: everything is
+"recent"), `high_entropy` 54,399, `archive:executable_member` 2,940.
+
+What the 49 would-be quarantines were, and what changed (general logic only; nothing fitted to a file):
+
+| Cause | Examples (real clean files) | Fix |
+|---|---|---|
+| YARA rule the sampled gate never saw | ShadowBroker strings rule on `pydantic_core*.so` (Linux, 2); LockBit rule on `MRT.exe`, Microsoft's own removal tool (Windows) | The gate covers the whole scan: any YARA rule matching a clean system file is disabled for that platform with evidence, and shipped in `sentinel/data/clean_system_disabled.json`. |
+| Two behaviours in unrelated parts of a big script | Az.StackHCI `stackhci.ps1` (386 KB): agent download in one function, scheduled task 15 KB away | Behaviours combine only within 8 KB of each other; a download and a run must be within 2 KB to be "download and execute". |
+| Dropper words spread through a bundle | 1 MB workflow JS bundles; Cosmos DB Data Explorer chunks | Dropper markers count only when clustered within 4 KB. |
+| Weak signals on installed software | Windows screensavers in System32 (`.scr` + entropy); PE icon files in `C:\Windows\Installer`; Microsoft AJAX libraries and Visual Studio wizard scripts (clustered ActiveX/XMLHTTP words + "modified 5 days ago"); Azure VM agent `.wsf` scripts | In admin-only install folders (Windows: SystemRoot and Program Files minus the user-writable folders inside Windows; POSIX: a system root AND root-owned, not group/other-writable), weak heuristics flag for review (score capped at 69) but never quarantine. A decisive finding (hash, EICAR) or two strong independent signals (YARA, co-located behaviours) still do. |
+| A data file read as a script | `Microsoft.PowerShell.Management.psd1` (7 copies): its export list names New-Service and Clear-EventLog | `.psd1` is no longer analysed as a script: PowerShell data files are a restricted language and cannot run commands. |
+
+Trade-offs, stated plainly:
+- The protected-location rule means malware that an attacker with admin rights drops into Program Files or
+  /usr, and that only trips weak heuristics, is flagged at 69 (review) instead of quarantined.
+- Co-location means a dropper padded with more than 2 KB between its download and its run is not
+  "download and execute". Padding is cheap, so this costs real detection.
+- Disabling every YARA rule that matches any clean system file is the brief's rule. It removes rules that
+  would catch real malware too (the LockBit rule on MRT.exe is a real rule matching Microsoft's own
+  signature data).
+
+### Second run (c8ae79ea code, after the fixes above)
+
+| | Linux (Ubuntu) | Windows (Server 2025) | macOS (26, arm64) |
+|---|---:|---:|---:|
+| files scanned | 707,180 | 951,865 | MAC_FILES |
+| scan time | 2,172 s (326 files/s) | 3,033 s (314 files/s) | MAC_TIME |
+| files with any score | 456,490 | 134,825 | MAC_SCORED |
+| would be quarantined before the full-scan gate | 2 | 1 | MAC_BEFORE |
+| **would be quarantined after it (must be 0)** | **0** | **0** | **MAC_AFTER** |
+| rules disabled for the platform (sampled gates + full scan) | 5 | 7 | MAC_DISABLED |
+
+- Linux, the 2 left: `_pydantic_core*.so` (aws-sam-cli and the Python toolcache) matched the community rule
+  `FVEY_ShadowBroker_Auct_Dez16_Strings`; the full-scan gate disabled it with that evidence.
+- Windows, the 1 left: `C:\Windows\System32\MRT.exe` (Microsoft's Malicious Software Removal Tool, which
+  carries other malware's signatures) matched `MAL_RANSOM_LockBit_Apr23_1`; disabled with that evidence.
+- Noisiest checks, Windows: `high_entropy` 92,429 files, `recent_executable` 45,247, `type_mismatch`
+  8,467, `archive:executable_member` 2,963, `dropper_markers` 342; behaviours: download-execute 15,
+  persistence 13, backup deletion 1 (all below the threshold after co-location and the protected-location
+  cap). Linux: `recent_executable` 437k (runner image days old), `high_entropy` 54k.
+- **The first macOS "pass" was invalid**: 369 before the gate, 0 after, but 706 rules disabled. `/System`
+  contains `/System/Volumes/Data`, the whole data volume, so the scan reached the job's own ruleset folder
+  (rule source text and `rules_index.json`) and the checkout. Every rule matched its own source and was
+  disabled. Fixed (c2d6781d): skip folders are compared by device and inode, so a folder is skipped under
+  any name that reaches it, and the tool skips its data folder, the checkout and `/System/Volumes/Data`
+  (on macOS, `/Applications` and `/Library` are still scanned through their own paths). A real user on a Mac
+  who scans `/` would have hit this too: their own Sentinel data folder would be scanned twice.
+
+Shipped per-platform lists: `sentinel/data/clean_system_disabled.json`, each rule with up to 5 clean files
+as evidence:
+- Linux: PowerShell_Download_Cradle (starter), FVEY_ShadowBroker_Auct_Dez16_Strings, two Log4j rules
+  (`EXPL_Log4j_CVE_2021_44228_Dec21_Soft`, `EXPL_Log4j_CallBackDomain_IOCs_Dec21_1`: CodeQL's own Log4j test
+  queries), Suspicious_PowerShell_WebDownload_1.
+- Windows: PowerShell_Download_Cradle (17 clean scripts: vcpkg-init.ps1, PowerShell 7 help), Known_Bad_Tool_Strings
+  (`C:\Windows\Panther\WaSetup.xml`), Packed_UPX_Executable (ImageMagick's `PathTool.exe`),
+  SUSP_certificate_payload (an OpenSSL test certificate), the same two Log4j rules (CodeQL), and
+  MAL_RANSOM_LockBit_Apr23_1 (MRT.exe).
+- macOS: MAC_LIST
+
+CI check: the `clean-system FP` job fails if any clean system file would still be quarantined after the
+gate, or if fewer than 1,000 files were scanned. It runs on every push.
+
+## Item 3: real network paths
+
+### Website monitor against the real internet (`real network / <os>`, `tools/webmon_live.py`)
+example.com, github.com and cloudflare.com, with only the monitor's own read-only checks: GET/HEAD of `/`, a
+TLS handshake, and DNS TXT/SOA lookups. It asserts stable facts: each site is up, the certificate is valid
+and not about to expire, HTTP redirects to HTTPS where it should, HSTS is present where expected, SPF and
+DMARC are the known values, and (since the fix below) no DKIM key is claimed for example.com, which sends no
+email.
+
+Result on the first real run (c8ae79ea): all three domains passed on all three OSes. Measured, not just mocked:
+
+| | Linux | Windows | macOS |
+|---|---|---|---|
+| example.com | up, 33 ms, cert 79 days, no security headers, SPF -all, DMARC reject | up, 204 ms, same | up, 31 ms, same |
+| github.com | up, HTTPS redirect, HSTS, cert 53 days, SPF ~all, DMARC reject | same | same, but 46 s for the DNS checks |
+| cloudflare.com | up, 1 redirect, all 6 headers, cert 58 days, SPF -all, DMARC reject | same | same, 31 s for the DNS checks |
+| DNS servers used | 127.0.0.100, 127.0.0.53, 168.63.129.16, then 1.1.1.1, 8.8.8.8 | 168.63.129.16 (read from PowerShell), 1.1.1.1, 8.8.8.8 | 192.168.64.1, 1.1.1.1, 8.8.8.8 |
+
+What the real internet showed that the mocks missed, and the fixes:
+1. **A filtering resolver looks like a missing record.** The build sandbox's DNS answered NOERROR with no
+   records for every TXT query, so the monitor told the owner their domain was "not protected" (false
+   alarm). Mocks always answered truthfully. Now an empty answer is trusted only if the zone's SOA is
+   visible; otherwise the verdict is "unknown: the DNS server in use is filtering".
+2. **Windows DNS servers were never found.** There is no resolv.conf on Windows, so the monitor used only
+   the public fallbacks. They are now read from PowerShell (`Get-DnsClientServerAddress`, in `netinfo.py`;
+   webmon itself still runs no subprocess).
+3. **DKIM wildcards.** example.com answered a DKIM record for every selector name tried (about 20), and the
+   monitor reported them all as keys. Any TXT containing `p=` counted. Now records are parsed: an empty `p=`
+   is a revoked key (RFC 6376), and one random selector name is probed; if it answers too, the domain
+   publishes a wildcard and no key is claimed.
+4. **macOS DNS is slow for these lookups** (31-46 s per domain against about 1 s elsewhere). The checks are
+   sequential, about 25 TXT queries per domain. Not fixed: it is correct, just slow; noted as weak.
+
+### Real SMTP and real fleet TLS on localhost (`tests/test_real_tls_3d.py`, every test job, all OSes)
+- A real SMTP server (socketserver) offering STARTTLS with a throwaway certificate from a throwaway CA, and
+  the real transport with `[alerts] smtp_ca_file` (new; verification stays on). Tests: delivery; TLS on
+  before AUTH and before any message; an untrusted certificate refused; a server without STARTTLS gets
+  nothing in clear; a missing CA file is a delivery error.
+- The real fleet server under uvicorn over HTTPS with a throwaway certificate (`[fleet] ca_file`, new).
+  Tests: a check-in; an untrusted certificate refused; a wrong host name refused; a proxy that refuses
+  CONNECT; a dead proxy; a check-in through a working CONNECT proxy.
+- Twilio stays mocked, as the brief says.
+
+What real machines showed here:
+1. **Python 3.13 rejects certificates without Authority/Subject Key Identifiers**
+   ("Missing Authority Key Identifier"). The throwaway CA now adds them. A client using a private CA made by
+   an older tool would hit the same error; the message is passed through unchanged.
+2. **Python 3.11 sends `CONNECT … HTTP/1.0`**, 3.12+ sends HTTP/1.1. The test proxy accepts both.
+3. **macOS: the SMTP server never received EHLO within 10 s.** smtplib's default EHLO name is
+   `socket.getfqdn()`, a reverse DNS lookup made after the server's greeting, and it stalled on the macOS
+   runners. On a real Mac with slow reverse DNS that drops alert email at any server with a short greeting
+   timeout. **Fixed in the product**: the transport sends the plain host name (no DNS), and falls back to
+   `[127.0.0.1]` if the host name is not a valid EHLO name.
+
+## Item 4: updates and the audit chain
+
+### Installed builds update and roll back (`update path / <os>`, `packaging/update_e2e.py`)
+- The installers' layout is the update layout: the base release in the install folder, `releases/<version>/`
+  next to it, and a `current` pointer that the base executable follows (only folders under `releases/` are
+  followed). A bundle install needs no update config.
+- `update apply` and `update rollback` restart the services on the active release (`service reinstall`);
+  rollback can return to the base release.
+- The CI job, on each OS, as root / Administrator:
+  1. makes a throwaway Ed25519 release key and a throwaway TLS CA inside the job (the private key never
+     leaves the runner and is never committed);
+  2. builds and installs the OLD build (0.1.0) with its services;
+  3. builds the NEW build (0.1.1), signs a manifest for it and serves it on https://localhost;
+  4. drives the installed build: `update check` -> `update apply` -> the base executable, the launcher on
+     PATH and all services run the new release -> `doctor` -> `update rollback` -> the old version runs and
+     the services are back on it -> a manifest changed after signing is refused -> a server whose
+     certificate is not trusted is refused.
+- `docs/RELEASE_PROCESS.md`: making the real offline release key (on an offline machine, never in the
+  repository or CI), signing with `tools/sign_manifest.py`, publishing, rotating the key. Nothing was signed
+  with a real key and nothing was published.
+
+RESULTS_ITEM4
+
+### The audit chain head leaves the machine
+- Every fleet check-in carries the chain head (id and hash) plus the hashes at the ids recently reported.
+- The fleet server stores the heads per machine and raises a CRITICAL alert when a machine's head:
+  - goes backwards (lower id than stored);
+  - repeats an id with a different hash;
+  - moves forward but the new chain no longer has the stored hash at the stored id (cannot be reconciled).
+- Test (`tests/test_audit_anchor_3d.py`): the whole local chain is rewritten and validly re-signed, so local
+  `audit verify` PASSES, and the fleet server still raises the critical alert at the next check-in.
+- `sentinel audit anchor [--send]`: prints the head, or emails it to `[audit] anchor_to`; the scheduler
+  sends it weekly when that is set. `sentinel audit verify --anchor ID:HASH` checks the chain against a head
+  kept elsewhere (the email, or the fleet server).
+- Limits, plainly: someone with admin rights on a machine that has no fleet server and no anchor email can
+  still rewrite the whole chain undetected. The anchor email only helps if someone reads it or keeps it
+  somewhere the attacker cannot reach. The fleet server only sees what the machine reports: an attacker who
+  controls the machine before its first check-in, or who stops it checking in, is not caught by this
+  (a silent machine is a separate "missed check-in" alert).
+
+## Item 5: long-run stability
+
+### The memory creep (117 -> 133 MB in the 3C 30-minute soak): what it was
+Method, in order:
+1. **tracemalloc** (`soak.py --tracemalloc`, baseline after warm-up): Python's own heap grew about 2.3 MB,
+   of which 1.9 MB was a single block, the interned-string table resizing once (pathlib interns path
+   parts; checked: the strings are freed, refcount 3, so not a leak). The rest of Python's heap was flat.
+   So most of the RSS growth was not Python objects.
+2. **glibc**: `MALLOC_ARENA_MAX=2` changed nothing. `malloc_trim(0)` before each sample (`--trim`) lowered
+   the level by about 18 MB (allocator retention) but not the slope: still about 1 MB per 100 rounds, all
+   anonymous memory (`RssAnon`).
+3. **Component runs** (`--skip scan|web|fleet|audit`): every variant still grew; none alone explained it.
+4. **Micro-loops**: the scanner alone was flat; `run_scan` plateaued at about 3 MB (SQLite page cache).
+   `fleet.build_payload` and the alert health check both called `audit.verify`, which loaded the whole,
+   never-trimmed audit log into a list of dicts on every call.
+5. **Per-part timing** (`ms_per_round` in every sample) showed scan time per round rising 42 -> 245 ms. The
+   soak's folder was growing: 20 -> 411 files in 8 minutes.
+
+Causes found:
+- **The soak harness's own bug (most of it).** Quarantine placeholders are 68 bytes, exactly the size of the
+  EICAR string, so the soak's "tidy placeholders" test (size differs from EICAR) never matched. Placeholders
+  piled up, and every round rescanned more files and stored more results. The 3C soak measured its own
+  growing workload. Fixed (compare content), and the soak now fails if quarantine stops working or its folder
+  keeps growing.
+- **Product: audit verify held the whole log in memory**, on every fleet check-in and every health check.
+  Fixed: it pages through 2,000 rows at a time, so memory is flat: 100,000 entries verify in 0.6 s at
+  32 MB RSS. It also reads the head anchor before the entries, so an entry appended mid-check is not a false
+  "truncated". The 3C tamper tests re-run with 2-row pages.
+- **Product: the scan-history and quarantine pages rendered every row ever kept** (the vault only grows).
+  Fixed: keyset pages of 200.
+- Considered and rejected: verifying only the entries after a checkpoint (with a full walk every 6 hours).
+  It made the per-check-in cost flat, but delayed the critical alert for an edited old entry by up to
+  6 hours, weakening a 3C guarantee. At realistic log sizes (0.6 s per 100,000 entries) it is not needed.
+
+Before and after (RSS in MB, local 4-CPU container, same harness settings except the fixes):
+
+| minute | 0 | 2 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 20 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| before (3C code + 3D harness) | 86 | 96 | 104 | 108 | 109 | 114 | 115 | 116 | | | |
+| after all fixes | 86 | 89 | 104 | 106 | 109 | 109 | 104 | 107 | 104 | 110 | 109 |
+
+- In CI, the 30-minute soak with only the verify fix (the harness bug still in) went 88 -> 129 MB; 3C's went
+  88 -> 140.
+- The nightly runs below are the 2-hour curves on each OS.
+
+Bound (stated in `tools/soak.py`, checked after a warm-up of the first quarter): RSS at most **48 MB** above
+its end-of-warm-up level, and at most **24 MB** of rise within the second half. Also: open handles +16,
+threads +8, database 64 MB, retention-bounded tables not growing, audit chain intact, quarantine still
+working, soak folder bounded.
+
+### Nightly 2-hour accelerated soak (`.github/workflows/gleyde-sentinel-nightly.yml`)
+- Ubuntu, Windows and macOS.
+- Each round advances a simulated clock one hour, so two real hours cover months of scans, alerts, fleet
+  payloads, dashboard requests, audit records and retention purges.
+- Scheduled at 02:17 UTC. GitHub runs schedules only from the default branch, so it also runs on a push to
+  a phase-* branch that changes the workflow or `tools/soak.py`, and on demand (workflow_dispatch, once
+  the file is on main).
+- It prints the RSS curve as text in the log (artifacts are not downloadable from this environment).
+
+First nightly run (c8ae79ea: audit paging in, the soak's placeholder bug still in, so its folder grew):
+all three passed the bound. RSS in MB, sampled every 10 minutes:
+
+| min | 0 | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100 | 110 | 120 | after warm-up (30 min) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Ubuntu (6,957 rounds) | 88 | 120 | 123 | 128 | 130 | 132 | 132 | 134 | 136 | 136 | 136 | 137 | 136 | +7 |
+| Windows (2,702 rounds) | 70 | 58 | 61 | 62 | 62 | 63 | 63 | 64 | 64 | 64 | 65 | 65 | 66 | +4 |
+| macOS (6,693 rounds) | 160 | 127 | 135 | 137 | 140 | 139 | 142 | 143 | 146 | 146 | 146 | 147 | 149 | +10 |
+
+The curve flattens but keeps rising slowly. That matches the growing soak folder: more files to rescan and
+more rows each round. Windows does fewer rounds per minute (slower file I/O) and so grows less.
+
+NIGHTLY_RESULTS_2
+
 # Phase 3C
 
 Branch `phase-3c`, from `phase-3b` (604c6b1b). Not merged to main. Unattended run: decisions are logged here.
