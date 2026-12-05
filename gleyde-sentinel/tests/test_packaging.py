@@ -21,7 +21,7 @@ def test_frozen_build_runs_its_own_executable_in_services():
     exe = r"C:\Program Files\Gleyde Sentinel\sentinel.exe"
     assert SV.watcher_command(exe, "C:/cfg.toml", frozen=True) == [exe, "--config", "C:/cfg.toml", "canary", "watch"]
     assert SV.watcher_command(exe, None, kind="scheduler", frozen=True) == [exe, "schedule", "daemon"]
-    assert SV.watcher_command("/usr/bin/python3", None, frozen=False)[:3] == ["/usr/bin/python3", "-m", "sentinel"]
+    assert SV.watcher_command("/usr/bin/python3", None, frozen=False)[:4] == ["/usr/bin/python3", "-P", "-m", "sentinel"]
     # the pythonw swap must leave the bundled exe alone
     assert SV._windowless_python(exe) == exe
 
@@ -47,7 +47,7 @@ def test_spec_collects_the_package_data_too():
 
 def test_installers_verify_the_checksum_before_extracting():
     sh = (PKG / "install.sh").read_text()
-    assert sh.index("CHECKSUM MISMATCH") < sh.index("tar -xzf")
+    assert sh.index("CHECKSUM MISMATCH") < sh.index("tar --no-same-owner -xzf")
     ps = (PKG / "install.ps1").read_text()
     assert ps.index("Get-FileHash") < ps.index("Expand-Archive")
     for text in (sh, ps):

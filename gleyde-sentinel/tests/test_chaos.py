@@ -5,7 +5,6 @@ or fail with a clear message that doctor shows."""
 from __future__ import annotations
 
 import errno
-import json
 import os
 import sqlite3
 import subprocess

@@ -50,7 +50,8 @@ TEMPLATES = Path(__file__).parent / "dashboard" / "templates"
 LIST_MAX = 25  # rows per table in the client report
 TEXT_MAX = 160  # characters per value before it is shortened in the middle
 LOGO_MAX = 512 * 1024
-PROTECTED = "Protected"
+# Not "Protected": the report can only say that nothing Sentinel checks needs attention, not that the office is safe.
+PROTECTED = "No issues found"
 NEEDS_ATTENTION = "Needs attention"
 WATCHERS = (("canary-watcher", "Canary watcher"), ("file-watcher", "Real-time file watcher"),
             ("scheduler", "Scan scheduler"))
@@ -315,7 +316,7 @@ def collect(cfg: Config, db: Database, month: str, client: str | None = None, no
         if cur["flagged_open"]:
             parts.append(f"{cur['flagged_open']} high-risk file(s) are still waiting for a decision.")
     parts.append(f"Watcher uptime: {d.uptime_headline}.")
-    parts.append("Status: protected, nothing needs your attention." if not p
+    parts.append("Status: no issues found in what Sentinel checks; nothing needs your attention." if not p
                  else f"Status: needs attention ({len(p)} item(s) below).")
     d.summary = " ".join(parts)
     if not act:

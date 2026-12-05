@@ -19,8 +19,8 @@ from __future__ import annotations
 import http.client
 import ipaddress
 import json
-import random
 import re
+import secrets
 import socket
 import ssl
 import struct
@@ -289,15 +289,25 @@ def parse_txt_response(msg: bytes, qid: int) -> tuple[list[str], bool]:
     return out, False
 
 
+def _same_ip(a: str, b: str) -> bool:
+    """Whether a reply came from the server that was asked (IPv6 spellings and zone ids differ)."""
+    try:
+        return ipaddress.ip_address(a.split("%")[0]) == ipaddress.ip_address(b.split("%")[0])
+    except ValueError:
+        return a == b
+
+
 def dns_txt(name: str, server: str, timeout: float) -> list[str]:
-    qid = random.randrange(1, 65535)  # nosec B311 - scheduling jitter, not security
+    qid = secrets.randbelow(65534) + 1  # unpredictable: an off-path spoofer has to guess it
     q = build_query(name, qid)
     fam = socket.AF_INET6 if ":" in server else socket.AF_INET
     with socket.socket(fam, socket.SOCK_DGRAM) as s:
         s.settimeout(timeout)
         s.sendto(q, (server, 53))
         for _ in range(5):
-            data, _addr = s.recvfrom(4096)
+            data, addr = s.recvfrom(4096)
+            if not _same_ip(addr[0], server):
+                continue  # not from the server we asked: ignore it
             try:
                 txt, truncated = parse_txt_response(data, qid)
                 break
@@ -316,14 +326,16 @@ def dns_txt(name: str, server: str, timeout: float) -> list[str]:
 
 def dns_has_records(name: str, server: str, timeout: float, qtype: int) -> bool:
     """True if the answer to (name, qtype) carries any answer or authority record."""
-    qid = random.randrange(1, 65535)  # nosec B311 - DNS query id, not security
+    qid = secrets.randbelow(65534) + 1
     q = build_query(name, qid, qtype)
     fam = socket.AF_INET6 if ":" in server else socket.AF_INET
     with socket.socket(fam, socket.SOCK_DGRAM) as s:
         s.settimeout(timeout)
         s.sendto(q, (server, 53))
         for _ in range(5):
-            data, _addr = s.recvfrom(4096)
+            data, addr = s.recvfrom(4096)
+            if not _same_ip(addr[0], server):
+                continue  # not from the server we asked: ignore it
             if len(data) >= 12:
                 rid, flags, _qd, an, ns, _ar = struct.unpack(">HHHHHH", data[:12])
                 if rid == qid and flags & 0x8000:

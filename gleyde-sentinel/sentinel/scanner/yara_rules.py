@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from sentinel.scanner.checks import CONTENT, DECISIVE, Finding
+from sentinel.scanner.checks import CONTENT, Finding
 
 try:  # optional dependency
     import yara  # type: ignore[import-not-found]

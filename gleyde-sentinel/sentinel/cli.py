@@ -188,7 +188,7 @@ def cmd_rules_update(cfg: Config, args: argparse.Namespace) -> int:
 
 
 def cmd_rules_sync(cfg: Config, args: argparse.Namespace) -> int:
-    from sentinel.ruleset.sync import OK, SyncError, sync
+    from sentinel.ruleset.sync import SyncError, sync
 
     cfg.ensure_dirs()
     try:
@@ -844,6 +844,27 @@ def cmd_alerts_check(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_ERROR if res.errors else EXIT_OK
 
 
+def cmd_alerts_install_credentials(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import keystore
+
+    values = {k: os.environ[k] for k in keystore.CREDENTIAL_VARS if os.environ.get(k)}
+    if not values:
+        print("error: none of " + ", ".join(keystore.CREDENTIAL_VARS) + " is set in this session",
+              file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        path = keystore.write_service_credentials(values)
+    except keystore.KeyUnavailable as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    from sentinel import audit as _audit
+
+    _audit.record(_open(cfg), "credentials_installed", "cli", names=",".join(sorted(values)))
+    print(f"Stored {', '.join(sorted(values))} for the services in {path} (root / Administrators only). "
+          "Remove them from this session's environment, then: sentinel alerts test")
+    return EXIT_OK
+
+
 def cmd_alerts_test(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.alerts.engine import AlertInput
 
@@ -1058,7 +1079,7 @@ def cmd_key_install_service(cfg: Config, args: argparse.Namespace) -> int:
     try:
         info = keystore.find_key(cfg)
         if info is None:
-            print(f"error: no key to install: set {ENV_QUARANTINE_KEY} (or store one in the keychain) first",
+            print(f"error: no key to install: set {keystore.ENV_QUARANTINE_KEY} (or store one in the keychain) first",
                   file=sys.stderr)
             return EXIT_ERROR
         path = keystore.write_service_key(info.key)
@@ -1664,6 +1685,10 @@ def build_parser() -> argparse.ArgumentParser:
     ack.set_defaults(func=cmd_alerts_ack)
     als.add_parser("digest", help="send the digest now (whatever is waiting for it)").set_defaults(
         func=cmd_alerts_digest)
+    als.add_parser("install-credentials",
+                   help="give the background services the alert credentials now in your environment "
+                        "(root/Administrator; stored readable by root/Administrators only)"
+                   ).set_defaults(func=cmd_alerts_install_credentials)
 
     rp = sub.add_parser("report", help="reports (local files; emailed only if [reports] email_monthly)")
     rps = rp.add_subparsers(dest="action", required=True)
@@ -1820,6 +1845,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    from sentinel import keystore
+
+    keystore.load_service_credentials()  # the services' alert credentials (no-op for ordinary users)
     try:
         if getattr(args, "no_load", False):  # setup writes the config; doctor reports a bad one
             return int(args.func(None, args))

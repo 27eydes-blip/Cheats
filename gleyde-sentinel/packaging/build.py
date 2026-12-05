@@ -67,8 +67,16 @@ def main() -> int:
                 zf.write(p, p.relative_to(DIST))
     else:
         archive = DIST / f"{name}.tar.gz"
+        def as_root(ti: tarfile.TarInfo) -> tarfile.TarInfo:
+            # Never ship the build machine's uid (CI: 1001 on Linux, 501 on macOS, the first account on
+            # most Macs): a root install that kept it would let that local account replace the program
+            # the root services run (security review, release candidate, finding 2).
+            ti.uid = ti.gid = 0
+            ti.uname = ti.gname = "root"
+            return ti
+
         with tarfile.open(archive, "w:gz") as tf:
-            tf.add(folder, arcname="gleyde-sentinel")
+            tf.add(folder, arcname="gleyde-sentinel", filter=as_root)
     digest = sha256(archive)
     (DIST / f"{name}.sha256").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
     for extra in ("install.sh", "install.ps1"):  # shipped next to the archive, too

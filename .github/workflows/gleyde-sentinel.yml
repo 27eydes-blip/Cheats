@@ -575,6 +575,8 @@ jobs:
           T="$RUNNER_TEMP/gs"
           OPTS=(--prefix "$T/opt" --bindir "$T/bin" --state "$T/state")
           sudo sh dist/install.sh "$A" "${OPTS[@]}" --no-setup --no-services
+          # Root installs must be root-owned throughout (the archive is built by uid 1001/501 here).
+          left=$(sudo find "$T/opt" ! -uid 0 | head -5); [ -z "$left" ] || { echo "not root-owned: $left"; exit 1; }
           "$T/bin/sentinel" --version
           python packaging/smoke.py "$T/opt/sentinel"
           W="$RUNNER_TEMP/tamper"; mkdir -p "$W"  # $T/opt is root-owned after a real install

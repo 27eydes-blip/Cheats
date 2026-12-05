@@ -11,7 +11,7 @@ from cryptography.fernet import Fernet
 
 from sentinel import audit, backup as B, cli, retention
 from sentinel.alerts.engine import AlertEngine, AlertInput, ack_alerts
-from sentinel.config import Config, load_config
+from sentinel.config import load_config
 from sentinel.core import run_scan
 from sentinel.db import Database
 from sentinel.quarantine.vault import QuarantineVault

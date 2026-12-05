@@ -97,7 +97,7 @@ def test_systemd_system_unit(tmp_path: Path):
     (path, content), = plan.files.items()
     unit = content.decode()
     assert path == Path(f"/etc/systemd/system/{SERVICE_NAME}.service")
-    assert 'ExecStart="/usr/bin/python3" "-m" "sentinel" "--config" "/opt/gleyde/sentinel.toml" "canary" "watch"' in unit
+    assert 'ExecStart="/usr/bin/python3" "-P" "-m" "sentinel" "--config" "/opt/gleyde/sentinel.toml" "canary" "watch"' in unit
     assert "Restart=always" in unit and "StandardOutput=null" in unit and "WantedBy=multi-user.target" in unit
     assert plan.install_commands[-1] == ["systemctl", "enable", "--now", f"{SERVICE_NAME}.service"]
 
@@ -169,3 +169,16 @@ def test_python_m_sentinel_entrypoint():
     import sys
     r = subprocess.run([sys.executable, "-m", "sentinel", "--version"], capture_output=True, text=True)
     assert r.returncode == 0 and "sentinel" in r.stdout
+
+
+def test_services_never_run_from_the_installers_directory(tmp_path: Path, monkeypatch):
+    """Security review, finding 5: the unit's working directory was os.getcwd() at setup time (a home folder,
+    /tmp), and `python -m` imports from it first, so a planted ./sentinel package ran as root."""
+    elsewhere = tmp_path / "somewhere-writable"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    data = tmp_path / "data"
+    plan = build_plan(CFG, data, platform="linux", system=True, python="/usr/bin/python3", home=tmp_path)
+    unit = next(iter(plan.files.values())).decode()
+    assert f"WorkingDirectory={data}" in unit and str(elsewhere) not in unit
+    assert '"/usr/bin/python3" "-P" "-m" "sentinel"' in unit

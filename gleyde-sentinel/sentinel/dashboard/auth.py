@@ -302,23 +302,37 @@ def _actor(name: Any) -> str:
     return re.sub(r"[^a-z0-9._-]", "?", str(name or "").lower())[:32] or "?"
 
 
-def attempt_login(db: Database, throttle: "LoginThrottle", form: Any, app_name: str) -> tuple[User | None, int, str]:
+def throttle_key(username: Any, client: str = "") -> str:
+    """One lockout bucket per account name (and per client address where there is more than one, i.e. on
+    the fleet server). Names that are not accounts get their own buckets too, so the lockout behaves the
+    same for real and unknown names and cannot be used to find out which accounts exist."""
+    name = (str(username or DEFAULT_USER)).strip().lower()
+    digest = hashlib.sha256(name.encode("utf-8", "surrogatepass")).hexdigest()[:24]
+    return f"{client}|{digest}" if client else digest
+
+
+def attempt_login(db: Database, throttle: "LoginThrottle", form: Any, app_name: str,
+                  client: str = "") -> tuple[User | None, int, str]:
     """The whole login decision for a submitted form: (user, HTTP status, error). Shared by the
-    dashboard and the fleet server. Every failure counts towards the lockout, including a right
-    password without its second factor, so the code step cannot be used to test passwords freely."""
-    wait = throttle.locked_for()
+    dashboard and the fleet server. Every failure counts towards that account's lockout, including a
+    right password with a wrong or missing second factor, so neither the password nor the code can be
+    guessed freely. A successful login of one account does not reset another's (security review,
+    release candidate, finding 4: a read-only user logging in between guesses kept the shared counter at
+    zero while brute-forcing the admin)."""
+    username = str(form.get("username") or DEFAULT_USER)
+    key = throttle_key(username, client)
+    wait = throttle.locked_for(key)
     if wait > 0:
         return None, 429, f"Too many failed attempts. Try again in {wait:.0f}s."
     if not has_password(db):
         return None, 403, "No password set yet."
-    username = str(form.get("username") or DEFAULT_USER)
     res = authenticate(db, username, str(form.get("password") or ""), str(form.get("code") or ""))
     if res.user is None:
-        throttle.failure()
+        throttle.failure(key)
         audit.record(db, "login_failed", _actor(username), app=app_name,
                      reason="second factor" if res.need_code else "password")
         return None, 401, res.error
-    throttle.success()
+    throttle.success(key)
     audit.record(db, "login", res.user.username, app=app_name, role=res.user.role)
     return res.user, 303, ""
 
@@ -424,52 +438,73 @@ def safe_next(target: str | None) -> str:
 
 
 class LoginThrottle:
-    """After ``max_failures`` bad logins, refuse logins for ``lockout`` seconds, doubling each time
-    up to ``max_lockout``. With a database the state is stored there, so restarting the service does
-    not reset it. Wall-clock time is used (it must survive a restart), so a clock jump can shorten or
-    lengthen a running lockout, but never beyond ``max_lockout`` from now."""
+    """Per bucket (see :func:`throttle_key`): after ``max_failures`` bad logins, refuse that bucket for
+    ``lockout`` seconds, doubling each time up to ``max_lockout``. With a database the state is stored there,
+    so restarting the service does not reset it. Wall-clock time is used (it must survive a restart), so a
+    clock jump can shorten or lengthen a running lockout, but never beyond ``max_lockout`` from now.
+    At most ``max_buckets`` are kept (the oldest idle ones are dropped), so unknown names cannot grow it."""
+
+    LEGACY = "*"  # the single pre-release-candidate counter: still honoured for every bucket until it expires
 
     def __init__(self, max_failures: int = 5, lockout: float = 30.0, db: Database | None = None,
-                 max_lockout: float = 3600.0, clock: Any = time.time) -> None:
+                 max_lockout: float = 3600.0, clock: Any = time.time, max_buckets: int = 2000) -> None:
         self.max_failures = max_failures
         self.lockout = lockout
         self.max_lockout = max_lockout
+        self.max_buckets = max_buckets
         self.db = db
         self.clock = clock
-        self._mem = {"failures": 0, "strikes": 0, "until": 0.0}
+        self._mem: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
 
-    def _load(self) -> dict[str, Any]:
+    @staticmethod
+    def _entry(d: Any) -> dict[str, Any]:
+        return {"failures": int(d.get("failures", 0)), "strikes": min(int(d.get("strikes", 0)), 20),
+                "until": float(d.get("until", 0.0)), "at": float(d.get("at", 0.0))}
+
+    def _load(self) -> dict[str, dict[str, Any]]:
         if self.db is None:
-            return dict(self._mem)
+            return {k: dict(v) for k, v in self._mem.items()}
         raw = self.db.get_setting(THROTTLE_KEY)
         try:
             d = json.loads(raw) if raw else {}
-            return {"failures": int(d.get("failures", 0)), "strikes": min(int(d.get("strikes", 0)), 20),
-                    "until": float(d.get("until", 0.0))}
-        except (ValueError, TypeError):
-            return {"failures": self.max_failures, "strikes": 1, "until": self.clock() + self.lockout}  # fail closed
+            if "buckets" not in d:  # the old single-counter format
+                return {self.LEGACY: self._entry(d)} if d else {}
+            return {str(k): self._entry(v) for k, v in d["buckets"].items()}
+        except (ValueError, TypeError, AttributeError):  # damaged: fail closed for everyone
+            return {self.LEGACY: {"failures": self.max_failures, "strikes": 1,
+                                  "until": self.clock() + self.lockout, "at": self.clock()}}
 
-    def _save(self, d: dict[str, Any]) -> None:
+    def _save(self, d: dict[str, dict[str, Any]]) -> None:
+        if len(d) > self.max_buckets:
+            keep = sorted(d.items(), key=lambda kv: max(kv[1]["until"], kv[1]["at"]), reverse=True)
+            d = dict(keep[: self.max_buckets])
         if self.db is None:
             self._mem = d
         else:
-            self.db.set_setting(THROTTLE_KEY, json.dumps(d))
+            self.db.set_setting(THROTTLE_KEY, json.dumps({"buckets": d}))
 
-    def locked_for(self) -> float:
-        with self._lock:
-            return max(0.0, min(self._load()["until"] - self.clock(), self.max_lockout))
-
-    def failure(self) -> None:
+    def locked_for(self, key: str = LEGACY) -> float:
         with self._lock:
             d = self._load()
-            d["failures"] += 1
-            if d["failures"] >= self.max_failures:
-                d["until"] = self.clock() + min(self.lockout * (2 ** d["strikes"]), self.max_lockout)
-                d["strikes"] += 1
-                d["failures"] = 0
+            until = max(d.get(key, {}).get("until", 0.0), d.get(self.LEGACY, {}).get("until", 0.0))
+            return max(0.0, min(until - self.clock(), self.max_lockout))
+
+    def failure(self, key: str = LEGACY) -> None:
+        with self._lock:
+            d = self._load()
+            e = d.get(key) or {"failures": 0, "strikes": 0, "until": 0.0, "at": 0.0}
+            e["failures"] += 1
+            e["at"] = self.clock()
+            if e["failures"] >= self.max_failures:
+                e["until"] = self.clock() + min(self.lockout * (2 ** e["strikes"]), self.max_lockout)
+                e["strikes"] += 1
+                e["failures"] = 0
+            d[key] = e
             self._save(d)
 
-    def success(self) -> None:
+    def success(self, key: str = LEGACY) -> None:
         with self._lock:
-            self._save({"failures": 0, "strikes": 0, "until": 0.0})
+            d = self._load()
+            d.pop(key, None)
+            self._save(d)

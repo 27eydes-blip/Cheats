@@ -126,3 +126,33 @@ def test_real_selector_without_wildcard_is_found():
                       ["default", "google"])
     assert r["dkim"] == {"found": ["google"], "revoked": [], "wildcard": False, "checked": 2}
     assert r["grade"] == "good"
+
+
+def test_dns_reply_from_another_address_is_ignored(monkeypatch):
+    """Release-candidate review #12: an answer must come from the server that was asked."""
+    sent: list[int] = []
+
+    class Spoofed:
+        def __init__(self, *a):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def settimeout(self, t):
+            pass
+
+        def sendto(self, data, addr):
+            sent.append(struct.unpack(">H", data[:2])[0])
+            self.q = data
+
+        def recvfrom(self, n):  # a correct-looking answer, but from somewhere else
+            return struct.pack(">HHHHHH", sent[-1], 0x8180, 1, 1, 0, 0) + self.q[12:], ("203.0.113.9", 53)
+
+    monkeypatch.setattr(W.socket, "socket", Spoofed)
+    with pytest.raises(W.DnsError, match="no answer"):
+        W.dns_has_records("example.com", "127.0.0.1", 3, W.SOA)
+    assert W._same_ip("::1", "0:0:0:0:0:0:0:1") and not W._same_ip("10.0.0.1", "10.0.0.2")

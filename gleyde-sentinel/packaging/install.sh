@@ -106,7 +106,8 @@ fi
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/gleyde-install.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM
-tar -xzf "$ARCHIVE" -C "$TMP"
+# --no-same-owner: never keep the owner recorded in the archive (see the chown below).
+tar --no-same-owner -xzf "$ARCHIVE" -C "$TMP"
 [ -x "$TMP/gleyde-sentinel/sentinel" ] || die "archive does not contain gleyde-sentinel/sentinel"
 if [ "$(uname -s)" = Darwin ]; then
   # Unsigned download: clear the quarantine flag on the verified files so Gatekeeper lets them run.
@@ -122,6 +123,10 @@ mv "$TMP/gleyde-sentinel" "$PREFIX"
 rm -rf "$PREFIX.old"
 echo "$actual  $(basename "$ARCHIVE")" > "$PREFIX/.gleyde-sentinel-install"
 chmod -R go-w "$PREFIX"
+if [ "$(id -u)" = 0 ]; then
+  # The root services run this program: no other account may own any of it.
+  chown -R 0:0 "$PREFIX"
+fi
 
 mkdir -p "$BINDIR" "$STATE"
 chmod 700 "$STATE"

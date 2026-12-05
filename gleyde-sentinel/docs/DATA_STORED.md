@@ -66,7 +66,9 @@ typical office PC. It is append-only by design: purging it would defeat its purp
    the key is deleted nobody can open it.
 3. Delete the data folder.
 4. Delete the config file.
-5. Delete the vault key from the OS keychain. The entry is service `gleyde-sentinel`, account
+5. Delete the services' key file (`/etc/gleyde-sentinel/quarantine.key`, or
+   `C:\ProgramData\Gleyde Sentinel Keys\quarantine.key` on Windows; uninstall keeps it, like the vault) and
+   any `GLEYDE_QUARANTINE_KEY` variable. Delete the vault key from the OS keychain. The entry is service `gleyde-sentinel`, account
    `quarantine-key:<first 16 hex of SHA-256 of the data folder's full path>`. `sentinel key status` shows the
    key source and fingerprint.
 6. Unset the environment variables you set for Sentinel.

@@ -119,6 +119,11 @@ try {
   }
   New-Item -ItemType Directory -Force -Path (Split-Path $InstallDir) | Out-Null
   Move-Item -LiteralPath $src -Destination $InstallDir
+  # A same-volume move keeps the installing user's own Full Control entry from %TEMP%, and SYSTEM runs this
+  # program: owner Administrators, explicit entries dropped, rights inherited from Program Files only.
+  & icacls $InstallDir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
+  & icacls $InstallDir /reset /T /C /Q | Out-Null
+  if ($LASTEXITCODE) { Fail "could not reset permissions on $InstallDir (icacls exit $LASTEXITCODE)" }
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }
@@ -126,7 +131,12 @@ Set-Content -LiteralPath $Marker -Value "$actual  $(Split-Path -Leaf $Archive)" 
 
 # State folder: SYSTEM and Administrators only (the vault and database live here).
 New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+# A folder an ordinary user created there in advance would still be theirs: take ownership and drop every
+# explicit entry before restricting it.
+& icacls $StateDir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
+& icacls $StateDir /reset /T /C /Q | Out-Null
 & icacls $StateDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+if ($LASTEXITCODE) { Fail "could not restrict $StateDir (icacls exit $LASTEXITCODE)" }
 
 Set-MachinePath $InstallDir $true
 [Environment]::SetEnvironmentVariable('GLEYDE_SENTINEL_CONFIG', $Config, 'Machine')

@@ -237,6 +237,20 @@ def host_allowed(cfg: Config, host_header: str | None) -> bool:
     return (not port or port.isdigit()) and name in {h.lower() for h in cfg.fleet_server.allowed_hosts}
 
 
+LOOPBACK_NAMES = {"127.0.0.1", "localhost", "::1", "[::1]"}
+
+
+def _behind_tls(request: Request) -> bool:
+    """HTTPS here, or reached by a non-loopback name: that is the TLS reverse proxy the docs require (uvicorn
+    runs without proxy headers, so the scheme alone always says http there). Cookies are then Secure and HSTS
+    is sent (security review, finding 10). Plain http stays usable on the machine itself only."""
+    if request.url.scheme == "https":
+        return True
+    host = (request.headers.get("host") or "").strip().lower()
+    name = host.split("]")[0] + "]" if host.startswith("[") else host.rsplit(":", 1)[0]
+    return name not in LOOPBACK_NAMES
+
+
 def create_fleet_app(cfg: Config, db: Database | None = None, engine: Any = None,
                      clock: Callable[[], float] = time.time,
                      secret_for: Callable[[str], str | None] = env_secret) -> FastAPI:
@@ -288,7 +302,10 @@ def create_fleet_app(cfg: Config, db: Database | None = None, engine: Any = None
                     return _secure(RedirectResponse("/login", status_code=303))
                 return _secure(PlainTextResponse("login required", status_code=401))
             request.state.session = sess
-        return _secure(await call_next(request))
+        resp = _secure(await call_next(request))
+        if _behind_tls(request):
+            resp.headers["Strict-Transport-Security"] = "max-age=31536000"
+        return resp
 
     @app.post(CHECKIN_PATH)
     async def checkin(request: Request) -> Response:
@@ -327,7 +344,8 @@ def create_fleet_app(cfg: Config, db: Database | None = None, engine: Any = None
             "version": __version__, "csrf": token, "error": error, "next": "/",
             "has_password": auth.has_password(db), "set_password_cmd": "sentinel fleet-server --set-password"},  # nosec B105 - help text naming a command, not a secret
             status_code=status)
-        resp.set_cookie(auth.LOGIN_CSRF_COOKIE, token, httponly=True, samesite="strict", path="/login")
+        resp.set_cookie(auth.LOGIN_CSRF_COOKIE, token, httponly=True, samesite="strict", path="/login",
+                        secure=_behind_tls(request))
         return resp
 
     @app.get("/login", response_class=HTMLResponse)
@@ -337,13 +355,16 @@ def create_fleet_app(cfg: Config, db: Database | None = None, engine: Any = None
     @app.post("/login")
     async def login_submit(request: Request) -> Response:
         form = await request.form()
-        user, status, error = auth.attempt_login(db, throttle, form, "fleet-server")
+        # The fleet server faces the network: one bucket per account AND client address, so nobody can
+        # lock the real admin out from elsewhere by failing on purpose (security review, finding 4).
+        client = request.client.host if request.client else ""
+        user, status, error = auth.attempt_login(db, throttle, form, "fleet-server", client=client)
         if user is None:
             return login_page(request, error, status)
         token, _ = auth.create_session(db, fs.session_hours * 3600, user)
         resp = RedirectResponse("/", status_code=303)
         resp.set_cookie(auth.SESSION_COOKIE, token, max_age=int(fs.session_hours * 3600), httponly=True,
-                        samesite="strict", path="/", secure=request.url.scheme == "https")
+                        samesite="strict", path="/", secure=_behind_tls(request))
         resp.delete_cookie(auth.LOGIN_CSRF_COOKIE, path="/login")
         return resp
 

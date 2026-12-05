@@ -3,7 +3,6 @@ server never delays a check), and clean-stop markers in the uptime history.
 Nothing is ever sent: transports are mocks, and conftest forces dry-run."""
 from __future__ import annotations
 
-import json
 import threading
 import time
 from pathlib import Path

@@ -157,9 +157,12 @@ def test_services_installed_through_the_runner(tmp_path, folders, monkeypatch):
 
 
 def test_env_instructions_per_platform():
-    assert "setx /M" in SU.env_instructions(platform="windows")[0]
-    assert "launchctl" in SU.env_instructions(platform="macos")[0]
-    assert "Environment=" in SU.env_instructions(platform="linux")[0]
+    """The key goes to the root/Administrators-only service key file, never to a variable others can read."""
+    for plat in ("windows", "macos", "linux"):
+        first, warning = SU.env_instructions(platform=plat)
+        assert "sentinel key install-service" in first
+        assert "do not use" in warning
+        assert "setx /M" not in first and "launchctl setenv" not in first and "Environment=" not in first
 
 
 # ---- doctor ----------------------------------------------------------------------------------
@@ -193,7 +196,6 @@ def test_doctor_healthy_has_no_failures(tmp_path, folders):
 
 
 def test_doctor_on_a_broken_install(tmp_path, folders, monkeypatch):
-    from sentinel.canary import health
 
     secret = "sk-TEST-doctor-secret-123456789"
     monkeypatch.setenv("GLEYDE_SMTP_PASSWORD", secret)

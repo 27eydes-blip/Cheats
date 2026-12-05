@@ -14,7 +14,8 @@ What never goes in: the quarantine (vault) key. It stays in the OS keychain or t
 and has to be backed up separately and kept offline. A backup cannot decrypt quarantined files by itself.
 No credential is included either: credentials live in environment variables only.
 
-Encryption: a key derived with scrypt (n=2^15, r=8, p=1, 16-byte random salt) from the passphrase in
+Encryption: a key derived with scrypt (n=2^17, r=8, p=1, 16-byte random salt; backups made before the
+release candidate used n=2^15 and still open) from the passphrase in
 ``GLEYDE_BACKUP_PASSPHRASE``, then Fernet (AES-128-CBC with HMAC-SHA256, so encrypt-then-MAC). The
 passphrase is never written anywhere. A wrong passphrase, or a backup changed by even one byte, fails
 verification.
@@ -47,7 +48,10 @@ from sentinel.db import Database, utcnow
 MAGIC = b"GLEYDE-SENTINEL-BACKUP-1\n"
 ENV_PASSPHRASE = "GLEYDE_BACKUP_PASSPHRASE"  # nosec B105 - name of an environment variable
 MIN_PASSPHRASE = 12
-SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 15, 8, 1
+SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 17, 8, 1
+# The header is read before anything is authenticated: only these exact settings are accepted, so a crafted
+# header cannot make a verify or restore spend seconds and gigabytes (security review, finding 9).
+KNOWN_KDF = {(2 ** 15, 8, 1), (2 ** 17, 8, 1)}
 MAX_HEADER = 4096
 
 
@@ -70,7 +74,7 @@ def passphrase_from_env() -> str:
 
 
 def _key(passphrase: str, salt: bytes, n: int = SCRYPT_N, r: int = SCRYPT_R, p: int = SCRYPT_P) -> bytes:
-    if not (2 ** 14 <= n <= 2 ** 20 and 1 <= r <= 16 and 1 <= p <= 4):
+    if (n, r, p) not in KNOWN_KDF:
         raise BackupError("backup header has unsupported key-derivation parameters")
     return base64.urlsafe_b64encode(Scrypt(salt=salt, length=32, n=n, r=r, p=p).derive(passphrase.encode()))
 
@@ -168,7 +172,11 @@ def open_backup(path: Path, passphrase: str) -> Contents:
     except InvalidToken as exc:
         raise BackupError("wrong passphrase, or the backup file was changed or damaged") from exc
     files: dict[str, bytes] = {}
-    with tarfile.open(fileobj=io.BytesIO(plain), mode="r:") as tf:
+    try:
+        tf = tarfile.open(fileobj=io.BytesIO(plain), mode="r:")
+    except tarfile.TarError as exc:  # authenticated but not a tar: report it like any damaged backup
+        raise BackupError("damaged backup contents") from exc
+    with tf:
         for m in tf:
             if not m.isreg() or m.name.startswith("/") or ".." in Path(m.name).parts:
                 raise BackupError(f"unexpected entry in backup: {m.name!r}")

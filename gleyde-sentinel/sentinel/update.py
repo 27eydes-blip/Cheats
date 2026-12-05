@@ -367,7 +367,17 @@ def _safe_members(names_and_kinds: list[tuple], limit: int) -> None:
 
 def extract(data: bytes, dest: Path, limit: int) -> None:
     """Unpack a .zip or .tar.gz release with every entry checked first (no absolute paths, '..', links that
-    point outside the release folder, devices, or more than ``limit`` bytes in total)."""
+    point outside the release folder, devices, or more than ``limit`` bytes in total). Every failure is an
+    UpdateError (security review, finding 14: raw OSErrors such as two entries for one path escaped)."""
+    try:
+        _extract(data, dest, limit)
+    except UpdateError:
+        raise
+    except (OSError, zipfile.BadZipFile) as exc:
+        raise UpdateError(f"release archive cannot be unpacked ({type(exc).__name__})") from None
+
+
+def _extract(data: bytes, dest: Path, limit: int) -> None:
     dest.mkdir(parents=True)
     if data[:4] == b"PK\x03\x04":
         with zipfile.ZipFile(io.BytesIO(data)) as z:

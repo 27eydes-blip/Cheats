@@ -217,7 +217,7 @@ def record_results(cfg: Config, db: Database, scanner: Scanner, summary: ScanSum
             keystore.record_blocked(db, str(exc), by, refused=len(candidates))
     for r in candidates if vault is not None else []:
         try:
-            item = vault.quarantine(r.path, r.score, r.reasons, scan_id=summary.scan_id)
+            item = vault.quarantine(r.path, r.score, r.reasons, scan_id=summary.scan_id, expected_sha256=r.sha256)
             summary.quarantined.append((r, item.id))
         except QuarantineError as exc:
             summary.quarantine_errors.append((r, str(exc)))

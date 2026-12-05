@@ -82,7 +82,9 @@ def is_frozen() -> bool:
 def watcher_command(python: str, config_path: str | None, kind: str = "canary",
                     watch_paths: Sequence[str] = (), frozen: bool | None = None) -> list[str]:
     frozen = is_frozen() if frozen is None else frozen
-    cmd = [python] if frozen else [python, "-m", "sentinel"]
+    # -P: the working directory is NOT put on sys.path, so a root service never imports a planted
+    # ./sentinel package from wherever setup happened to be run (security review, finding 5).
+    cmd = [python] if frozen else [python, "-P", "-m", "sentinel"]
     if config_path:
         cmd += ["--config", config_path]
     if kind == "files":
@@ -237,7 +239,9 @@ def build_plan(config_path: str | None, data_dir: Path, *, platform: str | None 
     platform = platform or current_platform()
     system = is_admin() if system is None else system
     python = python or sys.executable
-    workdir = workdir or os.getcwd()
+    # Never the installer's current directory (a home folder, /tmp ...). The data folder is root-only; with no
+    # config file the relative default data_dir is resolved against the working directory, so use its parent.
+    workdir = workdir or str(data_dir if config_path else data_dir.parent)
     home = home or Path.home()
     if kind not in NAMES:
         raise ServiceError(f"unknown service kind: {kind}")

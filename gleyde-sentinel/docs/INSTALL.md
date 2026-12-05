@@ -87,14 +87,20 @@ The wizard asks its questions in plain English, in nine numbered sections. Press
 * **Schedule**: the default is a quick scan every night at 02:30 and a full scan on Sundays at 03:30.
   The PC must be on, but it can be locked.
 * **Quarantine key**: on Windows the background tasks run as SYSTEM, which cannot read *your*
-  Credential Manager. When the wizard shows a new key **once**, store it as a machine variable in the
-  same admin PowerShell:
+  Credential Manager. Setup gives the services the key through the **service key file**
+  (`C:\ProgramData\Gleyde Sentinel Keys\quarantine.key`, readable only by SYSTEM and Administrators).
+  If setup reports the "service key" step as not done, run this in the same admin PowerShell, with the
+  key in `GLEYDE_QUARANTINE_KEY` for that session only:
 
   ```powershell
-  setx /M GLEYDE_QUARANTINE_KEY "<the key the wizard printed>"
+  $env:GLEYDE_QUARANTINE_KEY = "<the key the wizard printed>"
+  sentinel key install-service
+  Remove-Item Env:GLEYDE_QUARANTINE_KEY
   ```
 
-  Also put a copy in the client's password manager. Without the key, quarantined files cannot be restored.
+  **Do not** store the key with `setx /M`: a machine-wide environment variable can be read by every
+  account on the PC, which defeats the vault's encryption. Put a copy in the client's password manager.
+  Without the key, quarantined files cannot be restored.
 * **Alerts**: when you choose email or SMS, set the credential variables first
   (`setx /M GLEYDE_SMTP_PASSWORD "..."` and so on) and **open a new PowerShell** so they are visible.
   The wizard then sends a live test message. Check that it arrived.
@@ -151,8 +157,9 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
 ```
 
 This removes the scheduled tasks, the program folder, the PATH entry and `GLEYDE_SENTINEL_CONFIG`.
-It **keeps** `C:\ProgramData\Gleyde Sentinel\` (the quarantine vault and history) and the
-`GLEYDE_QUARANTINE_KEY` variable. Delete both by hand once the client no longer needs the quarantined files.
+It **keeps** `C:\ProgramData\Gleyde Sentinel\` (the quarantine vault and history) and the vault key
+(`C:\ProgramData\Gleyde Sentinel Keys\quarantine.key`, plus any `GLEYDE_QUARANTINE_KEY` variable or Credential
+Manager entry). Delete them by hand once the client no longer needs the quarantined files.
 
 ## macOS and Linux
 
@@ -176,8 +183,10 @@ clears the download quarantine flag on the extracted files, so Gatekeeper does n
 copied the files some other way and macOS says the program "cannot be opened", run
 `sudo xattr -dr com.apple.quarantine /opt/gleyde-sentinel`, but only after the checksum matched.
 
-**Quarantine key on macOS/Linux**: system services run as root. The wizard prints the commands to give the services
-`GLEYDE_QUARANTINE_KEY` (a systemd drop-in on Linux, `launchctl setenv` on macOS).
+**Quarantine key on macOS/Linux**: system services run as root and get no environment variables. Setup gives
+them the key through the service key file `/etc/gleyde-sentinel/quarantine.key` (root only, mode 0600). If the
+"service key" step is not done, run `sudo env GLEYDE_QUARANTINE_KEY=... sentinel key install-service`. Do not use
+`launchctl setenv` or a world-readable systemd drop-in for the key: other accounts on the machine could read it.
 
 Then:
 
@@ -194,8 +203,8 @@ Uninstall:
 sudo sh /path/to/install.sh --uninstall
 ```
 
-This removes the services, `/opt/gleyde-sentinel` and the `sentinel` command. It keeps the state folder,
-for the same reason as on Windows.
+This removes the services, `/opt/gleyde-sentinel` and the `sentinel` command. It keeps the state folder
+and `/etc/gleyde-sentinel/quarantine.key`, for the same reason as on Windows.
 
 ## What is verified and what is not
 
@@ -203,8 +212,9 @@ for the same reason as on Windows.
   a scan that must find **and quarantine** the EICAR test file. The Linux and macOS install scripts and
   the Windows install script are also run in CI. Each one installs from the archive, checks the checksum,
   and uninstalls. CI also checks that a tampered archive is refused.
-* The services are installed for real on the CI machines only by the unit tests' fake runner, not by
-  the installer jobs: CI runners are throw-away machines, so the installers run with `--no-services`
-  / `-NoServices` there. **The first real install on a client PC is the first time the
-  installed services run from the bundle.** Run `sentinel doctor` afterwards and do not skip it.
+* CI's "services" and "update path" jobs install the built bundle **with its real services** on
+  Windows, macOS and Linux runners, then trip a decoy file, drop an EICAR test file, kill a service,
+  update, roll back and uninstall (see `docs/sentinel/REAL-WORLD-TESTING.md` at the repository root).
+  CI runners are clean, freshly built virtual machines: a real office PC, with other security software,
+  sleep, reboots and real users, has not been tested. Run `sentinel doctor` after every install.
 * Nothing is signed, notarized or published.

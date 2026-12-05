@@ -1,7 +1,6 @@
 """Phase 2B item 1: scheduled scans."""
 from __future__ import annotations
 
-import os
 import time
 from datetime import datetime
 from pathlib import Path

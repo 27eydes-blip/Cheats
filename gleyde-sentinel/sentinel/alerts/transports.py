@@ -143,7 +143,7 @@ class SmtpTransport:
         em = EmailMessage()
         em["From"] = self.a.email_from
         em["To"] = ", ".join(msg.to)
-        em["Subject"] = msg.subject
+        em["Subject"] = " ".join(str(msg.subject).split())  # never a line break in a header
         em.set_content(msg.body)
         _check_attachments(msg)
         for att in msg.attachments:
@@ -244,6 +244,9 @@ def build_transports(cfg: C.Config, http_transport: Any = None,
     outbox = DryRunTransport(cfg.data_dir / "alerts" / "outbox.jsonl")
     if dry_run_forced():
         return {"email": outbox, "sms": outbox}
+    from sentinel import keystore
+
+    keystore.load_service_credentials()  # root-only credentials file for the services (never overrides env)
     env = os.environ.get
     out: dict[str, Transport] = {}
     if a.email_transport == "dry-run":

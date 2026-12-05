@@ -16,7 +16,7 @@ import json
 import os
 import time
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Callable
 
 from sentinel.alerts.engine import AlertInput
 from sentinel.config import Config

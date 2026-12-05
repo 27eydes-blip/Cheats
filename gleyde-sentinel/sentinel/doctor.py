@@ -241,7 +241,8 @@ def check_alerts(cfg: Config, db: Database, now: float) -> list[Check]:
         want = cfg.alerts.email_transport if ch == "email" else cfg.alerts.sms_transport
         if isinstance(t, Misconfigured):
             out.append(Check(f"alerts.{ch}", f"Alerts by {ch}", FAIL, redact(t.reason),
-                             "put the credentials in the service environment (docs/SHIELD_OPERATIONS.md, section 2)"))
+                             "set them in an administrator shell, then: sentinel alerts install-credentials "
+                             "(docs/SHIELD_OPERATIONS.md, section 2)"))
         elif t is None or not getattr(t, "real", False):
             why = "GLEYDE_ALERTS_DRY_RUN is set" if dry_run_forced() and want != "dry-run" else \
                 f"[alerts] {ch}_transport = \"{want}\""

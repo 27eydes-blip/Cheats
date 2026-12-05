@@ -185,7 +185,6 @@ def apply(a: Answers, *, password: str | None, force: bool = False, runner: Call
           out: Callable[[str], None] = print, test_alerts: bool | None = None,
           key_shown: Callable[[str], None] | None = None) -> tuple[Config, list[Step]]:
     """Do the setup. Returns the loaded config and what each step did."""
-    from sentinel import keystore
     from sentinel import schedule as S
     from sentinel.canary import CanaryError, deploy
     from sentinel.dashboard import auth
@@ -301,14 +300,16 @@ def _key_step(cfg: Config, mode: str, key_shown: Callable[[str], None] | None) -
 
 def env_instructions(key_var: str = ENV_QUARANTINE_KEY, platform: str | None = None) -> list[str]:
     plat = platform or ("windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux")
+    # The services get the key from the service key file (root / SYSTEM and Administrators only). Never from a
+    # machine-wide variable (setx /M, launchctl setenv) or a unit's Environment=: other local accounts can read
+    # those (the registry's machine environment, `launchctl getenv`, `systemctl show`).
     if plat == "windows":
-        return [f'setx /M {key_var} "<the key>"      (in an administrator PowerShell; then reinstall the service)',
-                "or store it in Credential Manager: sentinel key generate --store"]
-    if plat == "macos":
-        return [f"sudo launchctl setenv {key_var} '<the key>'   (or add it to the service plist's "
-                "EnvironmentVariables)", "or store it in the Keychain: sentinel key generate --store"]
-    return [f"sudo systemctl edit gleyde-sentinel   then add:\n        [Service]\n        Environment={key_var}=<the key>",
-            "(the drop-in file is root-only, mode 0600)"]
+        return [f'$env:{key_var} = "<the key>"; sentinel key install-service; Remove-Item Env:{key_var}'
+                "   (administrator PowerShell)",
+                f"do not use setx /M {key_var}: a machine-wide variable is readable by every account on the PC"]
+    return [f"sudo env {key_var}='<the key>' sentinel key install-service   "
+            "(writes /etc/gleyde-sentinel/quarantine.key, root only)",
+            "do not use launchctl setenv or a systemd Environment= line: other accounts can read those"]
 
 
 def _alert_test(cfg: Config, db: Any) -> Step:

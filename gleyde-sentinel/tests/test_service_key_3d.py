@@ -81,3 +81,14 @@ def test_cli_install_service(cfg: Config, monkeypatch, capsys):
     assert cli.cmd_key_install_service(cfg, None) == 0
     assert keystore.service_key_path().read_bytes().strip() == key
     assert key.decode() not in capsys.readouterr().out
+
+
+def test_cli_install_service_without_a_key_explains_instead_of_crashing(cfg: Config, monkeypatch, capsys):
+    """Found by the release-candidate static analysis: this path raised NameError."""
+    from sentinel import cli
+
+    monkeypatch.setattr(keystore, "is_privileged", lambda: True)
+    monkeypatch.delenv(ENV_QUARANTINE_KEY, raising=False)
+    monkeypatch.setattr(keystore, "find_key", lambda c: None)
+    assert cli.cmd_key_install_service(cfg, None) == cli.EXIT_ERROR
+    assert ENV_QUARANTINE_KEY in capsys.readouterr().err

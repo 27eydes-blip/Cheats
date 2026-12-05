@@ -70,7 +70,7 @@
 <div class="sub small wrap">Machine: <span class="mono">{{ d.host }}</span>{% if d.machines %} · Covered machines on file: {{ d.machines|join(", ") }}{% endif %}</div>
 
 <div class="status">
-  <div class="badge {{ 'ok' if d.status == 'Protected' else 'bad' }}"><small>STATUS</small>{{ d.status }}</div>
+  <div class="badge {{ 'ok' if d.status == 'No issues found' else 'bad' }}"><small>STATUS</small>{{ d.status }}</div>
   <div class="summary"><div class="headline">{{ d.headline }}</div>{{ d.summary }}</div>
 </div>
 

@@ -108,7 +108,10 @@ Two things are kept on purpose:
 2. Uninstall Sentinel with the uninstall script for your platform. This removes the program and its
    services.
 3. Delete Sentinel's data folder, its configuration file, and any backups you made.
-4. Delete the quarantine key from the operating system's keychain (service `gleyde-sentinel`).
+4. Delete the quarantine key wherever it is kept: the operating system's keychain (service `gleyde-sentinel`),
+   the services' key file (`/etc/gleyde-sentinel/quarantine.key` on macOS and Linux,
+   `C:\ProgramData\Gleyde Sentinel Keys\quarantine.key` on Windows; uninstall keeps it on purpose, with the
+   vault), and any `GLEYDE_QUARANTINE_KEY` variable you set.
 5. If your IT provider runs a fleet server, ask them to delete your machines' check-ins from it.
 6. Copies that others already hold are outside Sentinel: alert e-mails and texts already delivered, and
    anything you uploaded to a threat-intel service. Remove those with those services.

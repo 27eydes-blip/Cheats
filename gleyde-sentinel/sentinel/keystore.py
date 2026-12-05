@@ -36,7 +36,8 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet
 
-from sentinel.config import ENV_QUARANTINE_KEY, Config
+from sentinel.config import (ENV_QUARANTINE_KEY, ENV_SENDGRID_KEY, ENV_SMTP_PASSWORD, ENV_SMTP_USER,
+                             ENV_TWILIO_SID, ENV_TWILIO_TOKEN, Config)
 
 KEYRING_SERVICE = "gleyde-sentinel"
 FINGERPRINT_SETTING = "vault_key_fingerprint"
@@ -111,6 +112,26 @@ def _service_key() -> bytes | None:
     return _validate(data, str(path)) if data else None
 
 
+def _secure_folder(folder: Path) -> None:
+    """The folder of the service key and credentials: root / SYSTEM and Administrators only."""
+    folder.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        os.chmod(folder, 0o700)
+    if sys.platform.startswith("win"):
+        # SYSTEM and Administrators only, nothing inherited from ProgramData (where Users may read).
+        # Set on the folder BEFORE the key is written, so the new file inherits it from the start.
+        # A folder an ordinary user created in advance would still be theirs (owner can rewrite the ACL):
+        # take ownership and drop explicit entries first.
+        for argv in (["icacls", str(folder), "/setowner", "*S-1-5-32-544", "/T", "/C"],
+                     ["icacls", str(folder), "/reset", "/T", "/C"]):
+            subprocess.run(argv, capture_output=True, check=False, timeout=60)  # nosec B603 B607
+        r = subprocess.run(["icacls", str(folder), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F",
+                            "*S-1-5-32-544:(OI)(CI)F"], capture_output=True, check=False,
+                           timeout=60)  # nosec B603 B607
+        if r.returncode:
+            raise KeyUnavailable(f"could not restrict {folder}: icacls exit {r.returncode}")
+
+
 def write_service_key(key: bytes) -> Path:
     """Store ``key`` where the services read it. Root / Administrators only; refuses to overwrite a
     DIFFERENT key (that would lock the vault's existing files away from the services)."""
@@ -124,21 +145,83 @@ def write_service_key(key: bytes) -> Path:
             return path
         raise KeyUnavailable(f"{path} already holds a different key (fingerprint {fingerprint(existing)}); "
                              "remove it first only if no quarantined file needs it")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if os.name == "posix":
-        os.chmod(path.parent, 0o700)
-    if sys.platform.startswith("win"):
-        # SYSTEM and Administrators only, nothing inherited from ProgramData (where Users may read).
-        # Set on the folder BEFORE the key is written, so the new file inherits it from the start.
-        r = subprocess.run(["icacls", str(path.parent), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F",
-                            "*S-1-5-32-544:(OI)(CI)F"], capture_output=True, check=False,
-                           timeout=60)  # nosec B603 B607
-        if r.returncode:
-            raise KeyUnavailable(f"could not restrict {path.parent}: icacls exit {r.returncode}")
+    _secure_folder(path.parent)
     tmp = path.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         os.write(fd, key + b"\n")
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.replace(tmp, path)
+    return path
+
+
+# ---- alert credentials for the services --------------------------------------
+# The services get no environment variables, so the SMTP / SendGrid / Twilio credentials reach them the same way
+# the vault key does: a root / SYSTEM-and-Administrators-only file next to the service key, written by
+# `sentinel alerts install-credentials` from the installer's environment. Never setx /M, launchctl setenv or a
+# unit's Environment= line: other local accounts can read those (security review, release candidate, finding 7).
+CREDENTIAL_VARS = (ENV_SMTP_USER, ENV_SMTP_PASSWORD, ENV_SENDGRID_KEY, ENV_TWILIO_SID, ENV_TWILIO_TOKEN)
+
+
+def credentials_path() -> Path:
+    return service_key_path().parent / "credentials.env"
+
+
+def service_credentials() -> dict[str, str]:
+    """NAME=VALUE lines from the credentials file; only the known names. {} when absent or unreadable
+    (an ordinary user cannot read it; the services can). Refused if anyone but root could have written it."""
+    path = credentials_path()
+    try:
+        st = path.stat()
+    except OSError:
+        return {}
+    if os.name == "posix" and (st.st_uid not in (0, os.geteuid()) or st.st_mode & 0o077):
+        raise KeyUnavailable(f"{path} must be owned by root and readable only by root "
+                             f"(chown root {path}; chmod 600 {path})")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        name, sep, value = line.partition("=")
+        if sep and name.strip() in CREDENTIAL_VARS and value.strip():
+            out[name.strip()] = value.strip()
+    return out
+
+
+def load_service_credentials() -> list[str]:
+    """Put the file's credentials into this process's environment, never over a variable already set.
+    Returns the names loaded. Called before alert transports are built and before redaction, so the values
+    are used and masked exactly like environment variables."""
+    try:
+        creds = service_credentials()
+    except KeyUnavailable:
+        return []
+    loaded = [k for k, v in creds.items() if not os.environ.get(k)]
+    for k in loaded:
+        os.environ[k] = creds[k]
+    return loaded
+
+
+def write_service_credentials(values: dict[str, str]) -> Path:
+    """Merge ``values`` (known names only) into the credentials file. Root / Administrators only."""
+    bad = [k for k in values if k not in CREDENTIAL_VARS]
+    if bad:
+        raise KeyUnavailable(f"not an alert credential: {', '.join(bad)}")
+    if any("\n" in v or "\r" in v for v in values.values()):
+        raise KeyUnavailable("a credential cannot contain a line break")
+    if not is_privileged():
+        raise KeyUnavailable("storing credentials for the services needs root / Administrator")
+    path = credentials_path()
+    merged = {**service_credentials(), **{k: v for k, v in values.items() if v}}
+    _secure_folder(path.parent)
+    tmp = path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, "".join(f"{k}={v}\n" for k, v in sorted(merged.items())).encode("utf-8"))
         os.fsync(fd)
     finally:
         os.close(fd)

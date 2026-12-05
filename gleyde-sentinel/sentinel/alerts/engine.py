@@ -76,6 +76,11 @@ def _local_hhmm(ts: float) -> str:
     return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
 
 
+def _one_line(text: str) -> str:
+    """Control characters (line breaks, tabs, escapes) shown as '?'."""
+    return "".join("?" if (ord(ch) < 0x20 or 0x7f <= ord(ch) < 0xa0 or ch in "\u2028\u2029") else ch for ch in text)
+
+
 class AlertEngine:
     def __init__(self, cfg: Config, db: Database, transports: dict[str, Transport] | None = None,
                  clock: Callable[[], float] = time.time, log: Callable[[str], None] = lambda m: None,
@@ -103,8 +108,10 @@ class AlertEngine:
         now = self.clock()
         sev = self.severity_of(inp)
         dedup = f"{inp.source}:{inp.key}"[:500]
-        title = redact(inp.title)[:300]
-        detail = "\n".join(redact(d)[:500] for d in inp.detail[:DETAIL_MAX_LINES])
+        # One line each: titles become email subjects and SMS text, and file names (which can hold line
+        # breaks and other control characters on Linux/macOS) end up in them (security review, finding 8).
+        title = _one_line(redact(inp.title))[:300]
+        detail = "\n".join(_one_line(redact(d))[:500] for d in inp.detail[:DETAIL_MAX_LINES])
         window = self.a.dedup_window_minutes * 60
         row = self.db.query_one("SELECT * FROM alerts WHERE dedup_key=? AND first_epoch>=? ORDER BY id DESC LIMIT 1",
                                 (dedup, now - window))
