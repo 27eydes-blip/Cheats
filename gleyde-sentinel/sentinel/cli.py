@@ -688,6 +688,9 @@ def cmd_schedule_daemon(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel import webmon
 
     sched.after_tick.append(lambda: webmon.run_in_background(cfg, db))  # website checks, never blocking
+    from sentinel import fleet
+
+    sched.after_tick.append(lambda: fleet.run_in_background(cfg, cfg.db_path))  # check-in; off by default
     if args.verbose:
         print(f"scheduler: {len(sched.all())} schedule(s), tick {cfg.schedule.tick_seconds}s", file=sys.stderr)
     sched.run_forever()
@@ -1036,6 +1039,75 @@ def _prompt_password() -> str | None:
     return None
 
 
+# ---- fleet ---------------------------------------------------------------
+def cmd_fleet_checkin(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import fleet as F
+
+    db = _open(cfg)
+    if args.print:
+        payload = F.build_payload(cfg, db)
+        print(json.dumps({"client_id": F.client_id(cfg), "machine": F.machine_name(cfg), "url": cfg.fleet.url,
+                          "payload": payload}, indent=2))
+        return EXIT_OK
+    res = F.checkin(cfg, db, force=args.force)
+    print(("check-in sent: " if res.ok else "check-in NOT sent: ") + res.message)
+    return EXIT_OK if res.ok else EXIT_ERROR
+
+
+def cmd_fleet_new_secret(cfg: Config, args: argparse.Namespace) -> int:
+    import secrets as _secrets
+
+    from sentinel import fleet as F
+
+    value = _secrets.token_urlsafe(48)
+    cid = F.client_id(cfg)
+    print("New fleet secret (shown once, not saved anywhere):")
+    print(f"  {value}")
+    print(f"On this client's machines set {F.ENV_SECRET} to it; on the fleet server set "
+          f"{F.server_secret_env(cid)} to the same value.")
+    return EXIT_OK
+
+
+def cmd_fleet_server(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import fleet_server as FS
+    from sentinel.dashboard import auth
+
+    db = FS.fleet_db(cfg)
+    if args.set_password or not auth.has_password(db):
+        if not sys.stdin.isatty():
+            print("error: no fleet password set; run 'sentinel fleet-server --set-password' in a terminal",
+                  file=sys.stderr)
+            return EXIT_ERROR
+        password = _prompt_password()
+        if password is None:
+            print("error: password not set", file=sys.stderr)
+            return EXIT_ERROR
+        auth.set_password(db, password)
+        print("Fleet password saved.")
+        if args.set_password:
+            return EXIT_OK
+    import threading as _threading
+
+    import uvicorn
+
+    from sentinel.alerts.engine import AlertEngine
+
+    fs = cfg.fleet_server
+    stop = _threading.Event()
+    _threading.Thread(target=FS.sweep_forever, args=(cfg, cfg.data_dir / "fleet.db", lambda d: AlertEngine(cfg, d),
+                                                     stop), name="fleet-stale", daemon=True).start()
+    app = FS.create_fleet_app(cfg, db, engine=AlertEngine(cfg, db))
+    scheme = "https" if fs.tls_certfile else "http"
+    print(f"Gleyde Sentinel fleet server on {scheme}://{fs.host}:{args.port or fs.port}")
+    try:
+        uvicorn.run(app, host=fs.host, port=args.port or fs.port, log_level="warning", proxy_headers=False,
+                    server_header=False, ssl_certfile=fs.tls_certfile or None, ssl_keyfile=fs.tls_keyfile or None,
+                    limit_concurrency=64, timeout_keep_alive=5)
+    finally:
+        stop.set()
+    return EXIT_OK
+
+
 def cmd_dashboard(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel.dashboard import auth
 
@@ -1287,6 +1359,20 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--port", type=int)
     d.add_argument("--set-password", action="store_true", help="set or change the dashboard password and exit")
     d.set_defaults(func=cmd_dashboard)
+
+    fl = sub.add_parser("fleet", help="signed status check-ins to a fleet server (off by default)")
+    fls = fl.add_subparsers(dest="action", required=True)
+    fc = fls.add_parser("checkin", help="send one check-in now")
+    fc.add_argument("--print", action="store_true", help="show exactly what would be sent, send nothing")
+    fc.add_argument("--force", action="store_true", help="send even if [fleet] enabled is false")
+    fc.set_defaults(func=cmd_fleet_checkin)
+    fls.add_parser("new-secret", help="generate a per-client secret (shown once)").set_defaults(
+        func=cmd_fleet_new_secret)
+
+    fsv = sub.add_parser("fleet-server", help="receive check-ins and serve the Fleet page (login required)")
+    fsv.add_argument("--port", type=int)
+    fsv.add_argument("--set-password", action="store_true", help="set or change the fleet page password and exit")
+    fsv.set_defaults(func=cmd_fleet_server)
     return p
 
 

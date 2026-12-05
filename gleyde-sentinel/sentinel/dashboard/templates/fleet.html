@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="60">
+<title>Fleet · Gleyde Sentinel</title>
+{% include "_style.css.html" %}
+<style>
+  tr.stale td { background:rgba(229,72,77,.16); }
+  tr.stale td.seen { color:#ff8a8d; font-weight:700; }
+  .pill { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; border:1px solid var(--line); }
+  .pill.up, .pill.ok { color:#7fe0bb; border-color:#23684f; }
+  .pill.down, .pill.blocked, .pill.missing, .pill.error { color:#fff; background:var(--red); border-color:var(--red); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">GLEYDE SENTINEL<small>Fleet</small></div>
+  {% if stale_count %}<span class="wstate down">{{ stale_count }} not checking in</span>{% endif %}
+  <form method="post" action="/logout" style="margin-left:auto">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button class="btn" type="submit" style="background:none;cursor:pointer">Sign out</button>
+  </form>
+</header>
+<main>
+  <h1>Fleet</h1>
+  <p class="muted">Latest signed check-in per machine. Rows turn red after {{ stale_minutes|round(0)|int }} minutes
+    without one. Check-ins carry states and counts only: no file names, paths or contents.</p>
+  {% if not rows %}
+  <p class="muted">No check-ins yet. On each client machine set <span class="mono">[fleet] enabled = true</span>,
+    the URL, and <span class="mono">GLEYDE_FLEET_SECRET</span>.</p>
+  {% else %}
+  <table>
+    <thead><tr><th>Client</th><th>Machine</th><th>Last seen</th><th>Watchers</th><th>Last scan</th>
+      <th>Open alerts</th><th>Key</th><th>Ruleset</th><th>Doctor</th><th>Version</th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set p = r.payload %}
+      <tr class="{{ 'stale' if r.stale }}">
+        <td>{{ r.client_id }}</td>
+        <td>{{ r.machine }}</td>
+        <td class="seen">{{ r.age_seconds|ago }}</td>
+        <td>{% for name, state in p.watchers.items() %}<span class="pill {{ state }}" title="{{ name }}">{{ name|replace('_', ' ') }}: {{ state }}</span> {% endfor %}</td>
+        <td>{% if p.last_scan %}{{ p.last_scan.finished_at or p.last_scan.started_at or '-' }}{% if not p.last_scan.complete %} (incomplete){% endif %}<br>
+          <span class="muted">{{ p.last_scan.files_scanned or 0 }} files, {{ p.last_scan.files_flagged or 0 }} flagged, {{ p.last_scan.files_quarantined or 0 }} quarantined</span>{% else %}<span class="muted">none</span>{% endif %}</td>
+        <td>{{ p.open_alerts.count }}{% if p.open_alerts.count %} <span class="muted">({{ p.open_alerts.by_severity.critical }} critical, {{ p.open_alerts.by_severity.high }} high)</span>{% endif %}</td>
+        <td><span class="pill {{ p.key.state }}">{{ p.key.state }}</span>{% if p.key.source %} <span class="muted">{{ p.key.source }}</span>{% endif %}</td>
+        <td>{{ p.ruleset.version or 'starter' }} <span class="muted">({{ p.ruleset.rules }} rules)</span></td>
+        <td>{{ p.doctor.counts.FAIL }} fail, {{ p.doctor.counts.WARN }} warn{% if p.doctor.fail %}<br><span class="muted">{{ p.doctor.fail|join(', ') }}</span>{% endif %}</td>
+        <td>{{ p.version or '?' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</main>
+</body>
+</html>

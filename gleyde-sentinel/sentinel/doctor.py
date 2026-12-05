@@ -367,9 +367,34 @@ def check_dashboard(cfg: Config, db: Database, now: float) -> list[Check]:
     return out
 
 
+def check_fleet(cfg: Config, db: Database, now: float) -> list[Check]:
+    from sentinel import fleet as F
+
+    f = cfg.fleet
+    if not f.enabled:
+        return [Check("fleet", "Fleet check-in", PASS, "off (the default): nothing is sent anywhere")]
+    problem = F.url_problem(f.url) or F.secret_problem(os.environ.get(F.ENV_SECRET))
+    if problem:
+        return [Check("fleet", "Fleet check-in", FAIL, problem,
+                      f"set [fleet] url to the https:// check-in URL and {F.ENV_SECRET} for the scheduler service "
+                      "(sentinel fleet new-secret)")]
+    last = F.last_checkin(db)
+    if last is None:
+        return [Check("fleet", "Fleet check-in", WARN, "enabled, no check-in sent yet",
+                      "make sure the scheduler service runs, or test now: sentinel fleet checkin")]
+    age = now - float(last.get("epoch") or 0)
+    if not last.get("ok"):
+        return [Check("fleet", "Fleet check-in", WARN, redact(f"last check-in failed: {last.get('message')}"),
+                      "check the URL, the secret on both sides and the clock; test: sentinel fleet checkin")]
+    if age > 3 * f.interval_minutes * 60:
+        return [Check("fleet", "Fleet check-in", WARN, f"last successful check-in {_days(age)} ago",
+                      "the scheduler service sends check-ins: sentinel service install --system --scheduler")]
+    return [Check("fleet", "Fleet check-in", PASS, f"last check-in OK, {_days(age)} ago")]
+
+
 CHECKS: list[Callable[[Config, Database, float], list[Check]]] = [
     check_config, check_key, check_services, check_heartbeats, check_scheduler_run, check_rules, check_alerts,
-    check_disk, check_database, check_permissions, check_clock, check_dashboard]
+    check_disk, check_database, check_permissions, check_clock, check_dashboard, check_fleet]
 
 
 def run(cfg: Config, db: Database | None = None, now: float | None = None) -> list[Check]:

@@ -348,6 +348,38 @@ class WebConfig:
 
 
 @dataclass
+class FleetConfig:
+    """Signed status check-ins to a fleet server (Phase 3B item 4). OFF by default.
+
+    Sends `status --json` data plus the doctor summary: states, counts, versions, timestamps.
+    Never file names, paths or contents. Signed with HMAC-SHA256 using the per-client secret in
+    $GLEYDE_FLEET_SECRET (never the config file). The URL must be https:// unless it is loopback."""
+    enabled: bool = False
+    url: str = ""  # e.g. https://fleet.example.com/api/checkin
+    client_id: str = ""  # [a-z0-9-], at most 40; empty: made from [client] name
+    interval_minutes: float = 15.0
+    timeout: float = 10.0
+
+
+@dataclass
+class FleetServerConfig:
+    """`sentinel fleet-server`: receives check-ins and shows the Fleet page (Phase 3B item 4).
+
+    Listens on 127.0.0.1 by default (put a TLS reverse proxy in front and list its public name in
+    allowed_hosts). Any other address needs tls_certfile and tls_keyfile. Per-client secrets come
+    from $GLEYDE_FLEET_SECRET_<CLIENT_ID> (upper case, - as _)."""
+    host: str = "127.0.0.1"
+    port: int = 8790
+    allowed_hosts: list[str] = field(default_factory=list)  # extra Host header names (the proxy's name)
+    tls_certfile: str = ""
+    tls_keyfile: str = ""
+    stale_minutes: float = 45.0  # no check-in for this long: the machine turns red and an alert is raised
+    max_skew_seconds: int = 300  # check-in timestamps further from the server clock are refused
+    max_body_bytes: int = 16384
+    session_hours: float = 8.0
+
+
+@dataclass
 class DashboardConfig:
     # Always 127.0.0.1: the dashboard is never exposed on a network interface.
     host: str = "127.0.0.1"
@@ -372,6 +404,8 @@ class Config:
     reports: ReportsConfig = field(default_factory=ReportsConfig)
     client: ClientConfig = field(default_factory=ClientConfig)
     web: WebConfig = field(default_factory=WebConfig)
+    fleet: FleetConfig = field(default_factory=FleetConfig)
+    fleet_server: FleetServerConfig = field(default_factory=FleetServerConfig)
     # The file this config was loaded from (None when running on defaults).
     source_path: Path | None = None
 
@@ -426,6 +460,8 @@ class Config:
 
 _SECTIONS = {
     "web": WebConfig,
+    "fleet": FleetConfig,
+    "fleet_server": FleetServerConfig,
     "scanner": ScannerConfig,
     "quarantine": QuarantineConfig,
     "canary": CanaryConfig,
@@ -453,6 +489,28 @@ def _apply(obj: Any, values: dict[str, Any], section: str) -> None:
         if k not in known:
             raise ValueError(f"unknown config key [{section}] {k}")
         setattr(obj, k, v)
+
+
+def _check_fleet(cfg: "Config") -> None:
+    f, fs = cfg.fleet, cfg.fleet_server
+    if f.client_id and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", f.client_id):
+        raise ValueError("[fleet] client_id: lower-case letters, digits and -, at most 40")
+    if f.interval_minutes < 1 or not (1 <= f.timeout <= 60):
+        raise ValueError("[fleet] interval_minutes >= 1, timeout 1-60 s")
+    if f.enabled:
+        from sentinel.fleet import url_problem
+
+        problem = url_problem(f.url)
+        if problem:
+            raise ValueError(f"[fleet] url: {problem}")
+    if fs.stale_minutes < 5 or not (30 <= fs.max_skew_seconds <= 3600) or not (1024 <= fs.max_body_bytes <= 1 << 20):
+        raise ValueError("[fleet_server] stale_minutes >= 5, max_skew_seconds 30-3600, max_body_bytes 1 KiB-1 MiB")
+    if fs.host not in ("127.0.0.1", "::1") and not (fs.tls_certfile and fs.tls_keyfile):
+        raise ValueError("[fleet_server] host: listening beyond loopback needs tls_certfile and tls_keyfile "
+                         "(or keep 127.0.0.1 behind a TLS reverse proxy)")
+    for h in fs.allowed_hosts:
+        if not re.fullmatch(r"[a-z0-9.-]{1,253}", str(h)):
+            raise ValueError("[fleet_server] allowed_hosts: host names only (no scheme, port or path)")
 
 
 def _check_client(c: ClientConfig) -> None:
@@ -564,6 +622,7 @@ def load_config(path: str | Path | None = None) -> Config:
     import ipaddress as _ip
     for srv in w.dns_servers:
         _ip.ip_address(srv)  # ValueError if not an IP address
+    _check_fleet(cfg)
     if cfg.dashboard.host != "127.0.0.1":
         raise ValueError("[dashboard] host must be 127.0.0.1: the dashboard only listens on loopback")
     for attr in ("blocklist_path", "allowlist_path", "yara_rules_dir"):

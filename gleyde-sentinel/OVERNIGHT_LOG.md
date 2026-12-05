@@ -183,6 +183,50 @@ Held-out misses and why (no fixes after the fact):
 rate rises, against `sentinel/data/eval_baseline.json`. It also requires at least 60 threats and 60 clean files
 across both sets, and no sample in both sets (the shared minimal PE stub of name-trick samples excepted).
 
+CI on the Item 3 commit (eed16ef3): green, 6 test jobs plus 3 build jobs.
+
+## Item 4: fleet check-in (lean)
+
+Shipped: `sentinel/fleet.py` (payload, signing, sender), `sentinel/fleet_server.py` (verification, storage,
+stale sweep, Fleet page), `[fleet]` and `[fleet_server]` config, `sentinel fleet checkin [--print]`,
+`sentinel fleet new-secret`, `sentinel fleet-server`, a doctor line "Fleet check-in", `docs/FLEET.md`,
+and `tests/test_fleet.py` (35 tests).
+
+Decisions:
+- **Off by default.** `[fleet] enabled = false` sends nothing. Doctor reports PASS "off (the default)".
+- **Payload by whitelist, not by filtering.** `status --json` contains the last scan's target path and alert
+  titles with paths, so the check-in is rebuilt field by field from states, counts, versions and doctor
+  check *ids*. The server runs the same whitelist on what it receives, so neither side can add a field.
+  A test puts a patient-file path into a scan and an alert, and checks that none of it reaches the payload.
+- **Signature over the raw body; client id in a header.** The server finds the secret, verifies the HMAC
+  and only then parses JSON. The header must match the signed `client_id`. Unknown client and bad signature
+  give the same 401, so client ids can't be enumerated.
+- **Replay.** The timestamp (±300 s) and a 24-byte random nonce are covered by the HMAC. Nonces are stored
+  per client for twice the skew window. After that, the timestamp check refuses the old message anyway.
+- **Secrets.** Per client from env only: `GLEYDE_FLEET_SECRET` on PCs, `GLEYDE_FLEET_SECRET_<ID>` on the
+  server, at least 32 characters. The config loader already refuses any key named like a secret. Delivery
+  errors are redacted before they are stored.
+- **HTTPS** is required for the URL except localhost/127.0.0.1/::1. The server refuses to listen beyond
+  loopback without TLS. The intended set-up is 127.0.0.1 behind a TLS reverse proxy named in `allowed_hosts`.
+- **Same protections as the dashboard.** The fleet server reuses `dashboard.auth` (argon2, sessions,
+  throttle, CSRF, Host check) and the dashboard's security headers. `/api/checkin` is the only route
+  without a session or CSRF token: it carries no cookies and is authenticated by its HMAC.
+- **Machine labels** are reduced to letters, digits and `. _ ( ) ' -`. All text has control and bidi
+  characters stripped and its length capped. The Jinja template escapes as well, and a test feeds it a row
+  that skipped the sanitiser.
+- **Stale machines** turn red after `stale_minutes` (45, three missed check-ins). A sweep thread raises one
+  `fleet_stale` alert (high) per silence through the normal AlertEngine. The next check-in clears it and
+  raises a `recovered` (info) alert.
+- The PC sends from the scheduler service's tick, in a background thread, so a slow server never blocks
+  scheduled scans.
+
+Verified: 35 tests with a mocked network, covering signature failure, unknown client, header/body mismatch,
+replay, clock skew both ways, a nonce after the window, an oversized body (declared and streamed), garbage
+bodies, hostile values, login, CSRF, Host, stale and recovery alerts, doctor and CLI. One manual run over
+real HTTP on 127.0.0.1 with uvicorn: a check-in was stored, a wrong secret was refused, the page sat behind
+login and a bad Host was refused.
+**Not verified on the real internet:** TLS, reverse proxies, NAT and proxies at client sites, real clock drift.
+
 # Phase 3A
 
 Branch `phase-3a`, from `phase-2b2`. Not merged to main.

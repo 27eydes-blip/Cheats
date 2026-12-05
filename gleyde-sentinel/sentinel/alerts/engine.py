@@ -39,6 +39,7 @@ SOURCE_SEVERITY = {
     "scan_missed": "medium",
     "ruleset_sync_failed": "medium",
     "website": "medium",
+    "fleet_stale": "high",
     "scan_skipped": "info",
     "recovered": "info",
     "report": "info",

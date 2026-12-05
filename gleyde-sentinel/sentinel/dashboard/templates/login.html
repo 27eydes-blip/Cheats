@@ -29,7 +29,7 @@
   </form>
   {% else %}
   <p class="muted" style="margin-top:16px">No dashboard password is set. On this machine run
-    <span class="mono">sentinel dashboard --set-password</span>.</p>
+    <span class="mono">{{ set_password_cmd or "sentinel dashboard --set-password" }}</span>.</p>
   {% endif %}
   {% if error %}<div class="err">{{ error }}</div>{% endif %}
 </div>
