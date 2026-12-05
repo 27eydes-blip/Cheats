@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="dark light">
+  <title>Break glass · Gleyde Command Center</title>
+  <link rel="stylesheet" href="/command/cc.css?v=1">
+</head>
+<body class="glass-page">
+  <a class="skip" href="#main">Skip to content</a>
+  <main id="main" class="bg-wrap" tabindex="-1">
+    <p class="bg-back"><a href="/command/#/lobby">← Back to the Command Center</a></p>
+    <header class="bg-head">
+      <p class="eyebrow">Break glass · last verified 2026-12-05</p>
+      <h1>Something is wrong. Do these first.</h1>
+      <p class="lede">Stay calm. Work top to bottom. Write down what you did and when. Never paste a password, key or token into chat, email or this site.</p>
+    </header>
+
+    <section class="bg-case" aria-labelledby="hacked">
+      <h2 id="hacked"><span class="bg-num" aria-hidden="true">1</span> The site looks hacked (changed pages, strange redirects, spam)</h2>
+      <ol>
+        <li><strong>Roll back now.</strong> Cloudflare → Workers &amp; Pages → gleyde-security → Deployments → the last good Production deployment → ⋯ → <em>Rollback to this deployment</em>.</li>
+        <li><strong>Lock the doors.</strong> Change the Cloudflare account password and confirm 2FA. Do the same for GitHub. Remove any Cloudflare members or API tokens you don't recognise.</li>
+        <li><strong>Rotate the site's secrets</strong> in Pages → Settings → Variables and Secrets: RESEND_API_KEY, TURNSTILE_SECRET_KEY, ANTHROPIC_API_KEY, CALLER_CSRF_SECRET, RATE_LIMIT_SALT. Revoke the old keys at Resend, Cloudflare Turnstile and Anthropic.</li>
+        <li><strong>Check what changed.</strong> GitHub → Cheats → recent commits and Actions runs. Cloudflare → Audit log.</li>
+        <li><strong>Tell the team</strong> (Sammy and Tristan first). Don't tell clients anything yet that you haven't confirmed. Ask an attorney before any public statement.</li>
+      </ol>
+    </section>
+
+    <section class="bg-case" aria-labelledby="down">
+      <h2 id="down"><span class="bg-num" aria-hidden="true">2</span> The site is down or shows a blank page</h2>
+      <ol>
+        <li><strong>Check it isn't just you:</strong> open gleyde.com on a phone using mobile data.</li>
+        <li><strong>Check Cloudflare:</strong> cloudflarestatus.com. If Cloudflare is down, wait; nothing to fix on our side.</li>
+        <li><strong>Roll back</strong> to the last good deployment (see 1, step 1). Most outages after a deploy end here.</li>
+        <li><strong>Blank page only:</strong> turn OFF Rocket Loader, Email Address Obfuscation and automatic Web Analytics in Cloudflare. They inject scripts our security policy blocks.</li>
+        <li><strong>Domain error:</strong> Cloudflare → gleyde.com → DNS, and Pages → Custom domains. Both gleyde.com and www.gleyde.com must be Active.</li>
+      </ol>
+    </section>
+
+    <section class="bg-case" aria-labelledby="email">
+      <h2 id="email"><span class="bg-num" aria-hidden="true">3</span> Email stopped (contact form or chat transcripts)</h2>
+      <ol>
+        <li><strong>Read the reason:</strong> Pages → gleyde-security → Deployments → Production → Functions → Real-time logs. Submit the contact form and look for <code>email_send_failed</code>. Its <code>hint</code> says what to do.</li>
+        <li><strong>403:</strong> resend.com → Domains → gleyde.com must say <em>Verified</em>. Re-add its DNS records (DNS only, grey cloud) and click Verify.</li>
+        <li><strong>401:</strong> make a new Resend key (Sending access) and put it with <code>npx wrangler pages secret put RESEND_API_KEY --project-name gleyde-security</code>. Then redeploy.</li>
+        <li><strong>Meanwhile:</strong> people can still reach us at the address on the contact page. Check that inbox by hand.</li>
+      </ol>
+    </section>
+
+    <section class="bg-case" aria-labelledby="leak">
+      <h2 id="leak"><span class="bg-num" aria-hidden="true">4</span> A key or password was exposed (pasted in chat, committed, emailed)</h2>
+      <ol>
+        <li><strong>Revoke it at the source first</strong> (Resend, Cloudflare, Anthropic, GitHub). Deleting the message or commit is not enough.</li>
+        <li><strong>Make a new one</strong> and set it in Cloudflare Pages as a Secret. Redeploy.</li>
+        <li><strong>Check the provider's logs</strong> for use you don't recognise.</li>
+        <li>Write it on the Risks floor with what you did.</li>
+      </ol>
+    </section>
+
+    <section class="bg-case bg-contacts" aria-labelledby="who">
+      <h2 id="who">Who decides</h2>
+      <ul>
+        <li><strong>Sammy Eyde</strong>, Founder &amp; CEO: final call on anything client-facing.</li>
+        <li><strong>Tristan Kerr</strong>: technology, rollbacks and keys.</li>
+        <li>Cloudflare support: dashboard → Support. Resend support: resend.com/help.</li>
+      </ul>
+      <p class="bg-small">Phone numbers are not kept here on purpose. Keep them in your phone.</p>
+    </section>
+  </main>
+</body>
+</html>
