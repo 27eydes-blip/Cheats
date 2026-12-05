@@ -138,7 +138,7 @@ def ruleset_sync(cfg: Config, db: Database, now: float) -> list[AlertInput]:
     if st.get("status") == "ok" or db.get_setting("alerts_seen:ruleset_sync") == st.get("at"):
         return []
     db.set_setting("alerts_seen:ruleset_sync", st.get("at", ""))
-    return [AlertInput("ruleset_sync_failed", "sync", "Ruleset sync failed",
+    return [AlertInput("ruleset_sync_failed", "sync", "Ruleset update failed",
                        [f"At: {st.get('at')}", f"Message: {st.get('message', '-')}",
                         "The previously promoted ruleset stays active."])]
 

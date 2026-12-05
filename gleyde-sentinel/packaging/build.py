@@ -3,8 +3,12 @@
     python packaging/build.py            -> dist/gleyde-sentinel-<version>-<platform>.(zip|tar.gz)
                                             dist/gleyde-sentinel-<version>-<platform>.sha256
 
-Nothing is signed or published. The archive holds one folder, gleyde-sentinel/, with the
-`sentinel` executable (sentinel.exe on Windows) and its libraries.
+    python packaging/build.py --no-archive   -> only the PyInstaller folder dist/gleyde-sentinel/
+    python packaging/build.py --archive-only -> only the archive and SHA-256 from that folder
+
+The two halves exist so CI can code-sign the executables in between (docs/SIGNING.md); the checksum then
+covers the signed files. This script itself never signs or publishes anything. The archive holds one folder,
+gleyde-sentinel/, with the `sentinel` executable (sentinel.exe on Windows) and its libraries.
 """
 from __future__ import annotations
 
@@ -41,13 +45,20 @@ def main() -> int:
     from sentinel import __version__
 
     work = ROOT / "build" / "pyinstaller"
-    shutil.rmtree(DIST / "gleyde-sentinel", ignore_errors=True)
-    subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(DIST),
-                    "--workpath", str(work), str(HERE / "sentinel.spec")], check=True, cwd=HERE)
     folder = DIST / "gleyde-sentinel"
-    for extra in ("install.sh", "install.ps1"):
-        shutil.copy2(HERE / extra, folder / extra)
-    shutil.copy2(ROOT / "docs" / "INSTALL.md", folder / "INSTALL.md")
+    if "--archive-only" not in sys.argv:
+        shutil.rmtree(folder, ignore_errors=True)
+        subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(DIST),
+                        "--workpath", str(work), str(HERE / "sentinel.spec")], check=True, cwd=HERE)
+        for extra in ("install.sh", "install.ps1"):
+            shutil.copy2(HERE / extra, folder / extra)
+        shutil.copy2(ROOT / "docs" / "INSTALL.md", folder / "INSTALL.md")
+        if "--no-archive" in sys.argv:
+            print(folder)
+            return 0
+    if not folder.is_dir():
+        print(f"error: {folder} does not exist; run without --archive-only first", file=sys.stderr)
+        return 1
     name = f"gleyde-sentinel-{__version__}-{plat()}"
     if sys.platform == "win32":
         archive = DIST / f"{name}.zip"

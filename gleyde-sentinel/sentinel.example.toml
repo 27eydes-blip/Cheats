@@ -34,7 +34,7 @@ cache = true                   # incremental cache: unchanged files are not re-r
 # Archives (zip, tar, gzip) are opened in memory only, never extracted; zip-bomb limits:
 archive_inspect = true
 archive_max_bytes = 67108864   # archives bigger than this are not opened
-archive_max_depth = 2          # nested archives
+archive_max_depth = 5          # nested archives (capped at 8; byte, entry and time limits are shared by all levels)
 archive_max_entries = 1000
 archive_max_member = 16777216  # bytes decompressed per member
 archive_max_total = 134217728  # bytes decompressed per archive, all levels together
@@ -96,6 +96,7 @@ corpus_max_file_size = 16777216
 fp_max_hits_system = 0         # a rule matching more clean files than this is disabled
 fp_max_hits_other = 0
 fp_min_corpus_files = 300      # fpcheck fails (and promote refuses) with a smaller corpus
+auto_update_hours = 0          # scheduler: sync --update, fpcheck, promote every N hours (0 = off); a failure keeps the last good set and alerts
 
 [rules.tier_overrides]
 # Glob on "<source>/<file>:<rule>", "<source>:<rule>" or "<rule>"; tiers: high, suspicious,
@@ -218,3 +219,18 @@ dns_servers = []               # empty: /etc/resolv.conf, else 1.1.1.1 and 8.8.8
 host = "127.0.0.1"             # fixed: any other value is refused
 port = 8765
 session_hours = 8.0            # login session lifetime
+
+[retention]                    # how long Sentinel keeps its own records (days; 0 = for ever). See docs/DATA_STORED.md
+enabled = true                 # the scheduler purges once a day; `sentinel purge` does it now
+scan_history_days = 365
+alerts_days = 365              # only acknowledged or info alerts are purged
+canary_events_days = 365
+schedule_runs_days = 365
+uptime_days = 400
+web_checks_days = 180
+reports_days = 730
+
+[update]                       # signed update manifests (docs/SIGNING.md). `update check` only reports
+manifest_url = ""              # https:// only; the signature is <manifest_url>.sig
+install_dir = ""               # standalone bundle folder (releases/ + current pointer); empty = `update apply` refused
+max_download_mb = 400

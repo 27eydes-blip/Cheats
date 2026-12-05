@@ -140,7 +140,8 @@ def test_nesting_depth_is_limited(cfg: Config, tmp_path: Path):
     p.write_bytes(zbytes({"l1b.zip": two}))
     res = scan_one(cfg, p, archive_max_depth=2)
     assert "archive:eicar" not in checks_of(res)
-    assert any("deeper than 2" in f.reason for f in res.findings if f.check == "archive_note")
+    too_deep = [f for f in res.findings if f.check == "archive_too_deep"]
+    assert too_deep and "deeper than 2" in too_deep[0].reason and too_deep[0].points == 20
     assert "archive:eicar" in checks_of(scan_one(cfg, p, archive_max_depth=3))
 
 

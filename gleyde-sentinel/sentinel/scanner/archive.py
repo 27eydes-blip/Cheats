@@ -32,9 +32,18 @@ _VBA_OLE_MARKERS = ("_VBA_PROJECT".encode("utf-16-le"), "PROJECTwm".encode("utf-
 _CHUNK = 1 << 16
 
 
+# Phase 3C: nesting is followed to max_depth (default 5). Depth is cheap to follow because every other limit
+# is shared by all levels together: one entry count, one decompressed-byte budget and one deadline for the whole
+# archive, plus the per-member size and ratio checks. Even a configured depth is capped at MAX_DEPTH. An archive
+# nested deeper than the limit is itself a signal (SCORE_TOO_DEEP): it is a cheap way to hide a payload from
+# scanners, and ordinary software almost never ships like that.
+MAX_DEPTH = 8
+SCORE_TOO_DEEP = 20
+
+
 @dataclass
 class Limits:
-    max_depth: int = 2
+    max_depth: int = 5
     max_total: int = 128 * 1024 * 1024
     max_entries: int = 1000
     max_ratio: int = 100
@@ -52,6 +61,7 @@ class Inspection:
     timed_out: bool = False
     ooxml: bool = False
     macros: list[str] = field(default_factory=list)
+    too_deep: list[str] = field(default_factory=list)
 
     def note(self, msg: str) -> None:
         if msg not in self.notes and len(self.notes) < 20:
@@ -123,8 +133,9 @@ class Inspector:
         yield name, blob
         ft = sniff(blob[:4096], name)
         if ft.container in ("zip", "tar", "gzip"):
-            if depth >= self.lim.max_depth:
-                self.state.note(f"{name}: nested archive deeper than {self.lim.max_depth} levels not inspected")
+            if depth >= min(self.lim.max_depth, MAX_DEPTH):
+                if len(self.state.too_deep) < 5:
+                    self.state.too_deep.append(name)
                 return
             yield from self.members(blob, ft, name, depth + 1)
 
@@ -267,6 +278,11 @@ def inspect(data: Any, ft: FileType, name: str, limits: Limits,
                            ("VBA macro project inside a macro-free " + ext + " document" if hidden
                             else "Office document contains a VBA macro project") + " (signal only)",
                            CONTENT, info={"where": st.macros[:5]}))
+    if st.too_deep:
+        out.append(Finding("archive_too_deep", SCORE_TOO_DEEP,
+                           f"archive nested deeper than {min(limits.max_depth, MAX_DEPTH)} levels; the innermost "
+                           f"level was not inspected: {', '.join(st.too_deep)}", CONTENT,
+                           info={"where": st.too_deep}))
     for n in st.notes:
         out.append(Finding("archive_note", 0, n, "info"))
     if st.timed_out:

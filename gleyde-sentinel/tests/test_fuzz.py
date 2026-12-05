@@ -151,7 +151,7 @@ def test_archive_nesting_respects_depth(levels, max_depth, kinds):
     depth = max(s.count("!/") for s in seen) if seen else 0
     assert depth <= max_depth
     if levels > max_depth:
-        assert any("deeper than" in n for n in insp.notes)
+        assert insp.too_deep  # a signal (Phase 3C), not only a note
 
 
 @pytest.mark.parametrize("kind", ["zip-ratio", "gzip", "zip-of-zips", "many-entries", "tar-big"])

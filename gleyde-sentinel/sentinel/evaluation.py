@@ -46,6 +46,7 @@ from sentinel.scanner.checks import EICAR, Allowlist, gate_score
 
 MALICIOUS, CLEAN = "malicious", "clean"
 TRAIN, TEST = "train", "test"  # TEST: evaluation_heldout.py, never used while changing detection logic
+TEST3C = "test3c"  # evaluation_heldout_3c.py: written before the Phase 3C detection changes
 BASELINE_PATH = Path(__file__).parent / "data" / "eval_baseline.json"
 TIERS = ("high", "suspicious", "informational")
 
@@ -339,13 +340,14 @@ def run(cfg: Config, workdir: Path, seed: int = 3141, heldout_seed: int = 2718) 
     """Scan the TRAIN corpus and the held-out TEST corpus; report each separately."""
     from sentinel.core import build_scanner
     from sentinel.evaluation_heldout import heldout
+    from sentinel.evaluation_heldout_3c import heldout_3c
 
     ecfg = _eval_config(cfg)
     sc = build_scanner(ecfg, use_cache=False, workers=1)
     sc.allowlist = Allowlist()
     threshold = ecfg.quarantine.threshold
     out: dict[str, Any] = {}
-    for split, samples in ((TRAIN, corpus(seed)), (TEST, heldout(heldout_seed))):
+    for split, samples in ((TRAIN, corpus(seed)), (TEST, heldout(heldout_seed)), (TEST3C, heldout_3c())):
         root = workdir / split
         write_corpus(root, samples)
         out[split] = summarise(_score(sc, root, samples, threshold))
@@ -422,7 +424,9 @@ def compare(result: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
     Fails when held-out (TEST) detection falls, when either split's clean false-positive rate
     rises, and on TRAIN regressions too (a newly missed or newly mis-quarantined sample)."""
     out = []
-    for split in (TRAIN, TEST):
+    for split in (TRAIN, TEST, TEST3C):
+        if split not in result:
+            continue
         if split not in baseline:
             out.append(f"baseline has no '{split}' section: regenerate it with sentinel eval --write-baseline")
             continue
@@ -450,6 +454,7 @@ def baseline_from(result: dict[str, Any]) -> dict[str, Any]:
                 "TEST is the held-out set (sentinel/evaluation_heldout.py).",
         TRAIN: _baseline_split(result[TRAIN]),
         TEST: _baseline_split(result[TEST]),
+        **({TEST3C: _baseline_split(result[TEST3C])} if TEST3C in result else {}),
     }
 
 
@@ -554,6 +559,11 @@ def render_markdown(result: dict[str, Any]) -> str:
         f"| **TEST (held out)** | {te['malicious']['detected']} / {te['malicious']['samples']} "
         f"({_pct(te['malicious']['detection_rate'])}) | {te['clean']['false_positives']} / {te['clean']['samples']} "
         f"({_pct(te['clean']['fp_rate'])}) | {te['clean']['flagged']} |",
+        *([f"| TEST 3C (held out, Phase 3C) | {result[TEST3C]['malicious']['detected']} / "
+           f"{result[TEST3C]['malicious']['samples']} ({_pct(result[TEST3C]['malicious']['detection_rate'])}) | "
+           f"{result[TEST3C]['clean']['false_positives']} / {result[TEST3C]['clean']['samples']} "
+           f"({_pct(result[TEST3C]['clean']['fp_rate'])}) | {result[TEST3C]['clean']['flagged']} |"]
+          if TEST3C in result else []),
         f"| TRAIN | {tr['malicious']['detected']} / {tr['malicious']['samples']} "
         f"({_pct(tr['malicious']['detection_rate'])}) | {tr['clean']['false_positives']} / {tr['clean']['samples']} "
         f"({_pct(tr['clean']['fp_rate'])}) | {tr['clean']['flagged']} |",
@@ -563,6 +573,8 @@ def render_markdown(result: dict[str, Any]) -> str:
         "",
     ]
     lines += _split_section("TEST: held-out set (sentinel/evaluation_heldout.py)", te)
+    if TEST3C in result:
+        lines += _split_section("TEST 3C: Phase 3C held-out set (sentinel/evaluation_heldout_3c.py)", result[TEST3C])
     lines += _split_section("TRAIN: development set (sentinel/evaluation.py)", tr)
     lines += [
         "## Method", "",
@@ -574,6 +586,10 @@ def render_markdown(result: dict[str, Any]) -> str:
         "frozen and run once. It uses different commands for the same behaviours, different obfuscation, "
         "languages and wrappers, and different clean lookalikes. The logic was not changed after seeing its "
         "result.",
+        "   * **TEST 3C** (`heldout_3c()` in `sentinel/evaluation_heldout_3c.py`): written before the Phase 3C "
+        "changes (in-memory loading, deeper archive nesting) and scored once with the old logic first: 0 of 10 "
+        "threats quarantined. Two Phase 3B TEST misses (`loader.ps1`, `archives/deep.zip`) were the named gaps "
+        "Phase 3C set out to close, so TEST is no longer blind for those two.",
         "2. Each corpus is scanned once by the scanner `sentinel scan` builds (same checks, rules and threshold), "
         "with the scan cache off and an empty allowlist.",
         "3. A threat counts as detected if its score reaches the quarantine threshold; a clean file counts as a "

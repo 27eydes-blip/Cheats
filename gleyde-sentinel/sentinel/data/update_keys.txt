@@ -1,0 +1,6 @@
+# Trusted Ed25519 public keys for signed update manifests (Phase 3C).
+# One base64-encoded raw 32-byte public key per line. Lines starting with '#' are comments.
+#
+# Deliberately EMPTY: no release signing key exists yet. Until a maintainer generates one offline and adds its
+# PUBLIC half here (docs/SIGNING.md, "Update manifest key"), 'sentinel update check' reports that updates are
+# not configured. Never put a private key in this file or anywhere in the repository.

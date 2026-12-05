@@ -218,11 +218,9 @@ def cmd_rules_sync(cfg: Config, args: argparse.Namespace) -> int:
 
 def _record_sync(cfg: Config, status: str, message: str) -> None:
     """For the alert engine (ruleset sync failed). Redacted: git errors can echo URLs."""
-    from sentinel.alerts.redact import redact
-    from sentinel.db import utcnow
+    from sentinel.ruleset.auto import record_status
 
-    _open(cfg).set_setting("ruleset_sync_status", json.dumps({"status": status, "at": utcnow(),
-                                                              "message": redact(message)[:500]}))
+    record_status(_open(cfg), status, message)
 
 
 def cmd_rules_fpcheck(cfg: Config, args: argparse.Namespace) -> int:
@@ -506,7 +504,8 @@ def cmd_eval(cfg: Config, args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2))
     else:
         print("Synthetic material only: this is NOT a real-world malware catch rate.")
-        for split, label in ((EV.TEST, "TEST (held out)"), (EV.TRAIN, "TRAIN (development set)")):
+        for split, label in ((EV.TEST, "TEST (held out)"), (EV.TEST3C, "TEST 3C (held out, Phase 3C)"),
+                             (EV.TRAIN, "TRAIN (development set)")):
             m, c = result[split]["malicious"], result[split]["clean"]
             print(f"{label}:")
             print(f"  synthetic threats: {m['detected']}/{m['samples']} would be quarantined "
@@ -691,6 +690,9 @@ def cmd_schedule_daemon(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel import fleet
 
     sched.after_tick.append(lambda: fleet.run_in_background(cfg, cfg.db_path))  # check-in; off by default
+    from sentinel.ruleset import auto as ruleset_auto
+
+    sched.after_tick.append(lambda: ruleset_auto.maybe_update(cfg, db))  # [rules] auto_update_hours; off by default
     from sentinel import retention
 
     sched.after_tick.append(lambda: retention.maybe_purge(cfg, db))  # once a day: old history (audited)
@@ -1161,6 +1163,34 @@ def cmd_purge(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_update(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import update as U
+
+    try:
+        if args.action == "check":
+            r = U.check(cfg)
+            if args.json:
+                print(json.dumps(r.as_dict(), indent=2))
+            else:
+                print(r.message)
+            return EXIT_OK
+        if args.action == "apply":
+            if not args.yes:
+                print("This downloads, verifies and unpacks the new release next to the current one, then "
+                      "switches the 'current' pointer. Re-run with --yes to go ahead.")
+                return EXIT_ERROR
+            res = U.apply(cfg, db=_open(cfg), actor="cli")
+            print(f"Installed {res.version} in {res.path} (previous: {res.previous or 'none'}). "
+                  "Restart the service to run it; 'sentinel update rollback' switches back.")
+            return EXIT_OK
+        prev = U.rollback(cfg, db=_open(cfg), actor="cli")
+        print(f"Rolled back to {prev}. Restart the service to run it.")
+        return EXIT_OK
+    except U.UpdateError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+
 def cmd_backup(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel import backup as B
 
@@ -1562,6 +1592,16 @@ def build_parser() -> argparse.ArgumentParser:
     pg = sub.add_parser("purge", help="remove history older than [retention] now (the scheduler does it daily)")
     pg.add_argument("--dry-run", action="store_true", help="only count what would be removed")
     pg.set_defaults(func=cmd_purge)
+
+    up = sub.add_parser("update", help="signed update manifests: check (report only), apply, rollback")
+    ups = up.add_subparsers(dest="action", required=True)
+    uc = ups.add_parser("check", help="fetch and verify the signed manifest; report only, never installs")
+    uc.add_argument("--json", action="store_true")
+    uc.set_defaults(func=cmd_update)
+    ua = ups.add_parser("apply", help="verify again, install next to the current release, keep the previous one")
+    ua.add_argument("--yes", action="store_true", help="confirm")
+    ua.set_defaults(func=cmd_update)
+    ups.add_parser("rollback", help="switch back to the previous release").set_defaults(func=cmd_update)
 
     bk = sub.add_parser("backup", help="encrypted backup of config, database and vault index "
                                        "(passphrase from $GLEYDE_BACKUP_PASSPHRASE)")

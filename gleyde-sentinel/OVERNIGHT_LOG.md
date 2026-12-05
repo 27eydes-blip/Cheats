@@ -188,6 +188,124 @@ A real child process is killed with SIGKILL (`os._exit`) at named points. The po
   1 MB. The 30-minute result is the CI job's.
 - Decision: the audit log and quarantine records are exempt from the size bound. They grow with events, on
   purpose.
+- **Slip:** the Item 3 commit (2916fb97) had the soak test's dashboard password as a literal. The secrets
+  scan flags it, so that commit's `security` job fails. I also found that the soak posted only a password, so
+  since Item 2 it had been exercising the login page, not the dashboard. Both were fixed in 2cc6d33b: the
+  password is now generated per run, and the soak logs in as the admin user and stops if the login fails.
+
+## Item 4: safe updates and detection upkeep
+
+### Signed update manifests (`sentinel update check|apply|rollback`, `sentinel/update.py`)
+- Ed25519 signature over the manifest's exact bytes, in `<manifest_url>.sig`. It is verified against the
+  public keys in `sentinel/data/update_keys.txt`, which ship inside the app.
+- **That file ships empty.** No release key exists, and creating one (or committing any key) is the
+  maintainer's job (docs/SIGNING.md). So today `update check` says "not configured", and does so *before*
+  any network request. This is the honest state: the mechanism is tested, nothing is live.
+- `check` only reports and never downloads the release. `apply` repeats every check on a fresh download:
+  1. the signature;
+  2. the schema and product;
+  3. `expires`: a replayed, expired manifest is rejected;
+  4. a strictly newer version: no downgrade, and no reinstall of the same version. Versions are compared
+     against the installed release recorded in `update-state.json`, not only the code's own version;
+  5. the size and SHA-256 against the signed manifest.
+- Release archives are unpacked with every entry checked first: no absolute paths, no `..`, no links or
+  devices, and a total size cap. This holds even for a validly signed archive.
+- `apply` installs to `install_dir/releases/<version>`, then switches `install_dir/current` (a one-line
+  pointer) and `update-state.json`. The previous release stays on disk; `rollback` switches back. Both are
+  audited.
+- HTTPS only, including after redirects. Downloads are streamed with a hard size cap.
+- **Weak spot:** the installers and service files do not yet read the `current` pointer. They still point
+  at the installed folder. `apply` therefore stages and switches the pointer, but making the service run the
+  new release needs installer work that was out of scope for one night. Logged rather than faked.
+- Tests (`tests/test_update_3c.py`, 19, network mocked, keys generated per test and never saved):
+  - the empty bundled key file;
+  - check reports without downloading;
+  - a tampered manifest, a wrong key, malformed signatures;
+  - a downgrade, also after an update;
+  - an expired manifest;
+  - a corrupted and a truncated download;
+  - hostile archives: `..`, absolute paths, symlinks;
+  - apply and rollback, a zip release, http refused, the CLI.
+
+### CI signing-ready (`build` job, docs/SIGNING.md)
+- `packaging/build.py` now has `--no-archive` and `--archive-only`, so CI can sign between PyInstaller and
+  packaging. The SHA-256 then covers the signed files.
+- Optional steps:
+  - Windows Authenticode with `signtool`, plus a timestamp and a verify;
+  - macOS `codesign` with the hardened runtime, in a temporary keychain, then a verify;
+  - macOS notarisation with `notarytool`.
+
+  Each runs only when its secrets exist. A job-level `HAVE_*` flag exposes only true or false, never the
+  value. Without secrets the steps are skipped and a "Signing status" step says so. Nothing was signed or
+  published.
+- SIGNING.md covers:
+  - OV vs EV certificates;
+  - the 2023 hardware-key rule, which means a `.pfx` secret only works for older certificates and cloud
+    signing is the realistic route;
+  - the Apple Developer ID and notarisation steps;
+  - offline generation of the update key, manifest signing, expiry, and key rotation.
+
+### Scheduled ruleset updates (`[rules] auto_update_hours`, `sentinel/ruleset/auto.py`)
+- The scheduler runs `sync --update`, `fpcheck` and `promote` in a background thread every N hours.
+- Promote happens only if the gate passed, and it keeps `active.prev`. Any failure leaves the active (last
+  good) set untouched:
+  - a source failed to fetch;
+  - the gate failed;
+  - promote raised;
+  - a crash.
+
+  It then records `ruleset_sync_status` = failed, which the existing alert source turns into a "Ruleset
+  update failed" alert, once per failure.
+- Every attempt is audited (`ruleset_update`). The last-attempt time is written *before* the run, so a
+  crashing update does not retry on every tick. A last-attempt time in the future (clock moved back) counts
+  as due.
+- **Off by default.** It needs git, network access to the rule sources, and minutes of CPU for the gate. 7
+  tests, with sync, gate and promote stubbed.
+
+### Detection gaps (general logic, no per-sample tuning)
+1. **In-memory loading:** a new `memory_load` behaviour. It covers:
+   - .NET `Assembly::Load(...)` and `CurrentDomain.Load(...)`, only when the argument is not a string
+     literal. Loading by name, `LoadWithPartialName`, `LoadFile` and `Add-Type` stay quiet.
+   - `VirtualAlloc` together with CreateThread, CreateRemoteThread, GetDelegateForFunctionPointer,
+     RtlMoveMemory or QueueUserAPC;
+   - BinaryFormatter `Deserialize_2` (DotNetToJScript);
+   - `memfd_create` plus exec;
+   - Invoke-ReflectivePEInjection.
+
+   Loading into memory also counts as "runs code" for `download_execute`.
+   - *Judgement call:* download plus memory-load therefore gives two behaviour kinds, which is decisive. A
+     legitimate script that downloads a DLL and reflection-loads it would be quarantined. That is rare in
+     admin scripts and is how loaders work; restoring is one command.
+   - A memory loader with an *embedded* payload and no download is still flagged only, because one
+     behaviour never quarantines on its own.
+2. **Nested archives:**
+   - Default depth goes from 2 to 5, with a hard cap of 8 even if configured higher.
+   - Safe because the entry count, decompressed-byte budget and deadline are shared totals across all levels
+     (tested: a 5-level, 6-wide archive stops at the entry cap, peak memory bounded).
+   - Nesting beyond the limit is now a 20-point signal (`archive_too_deep`), not a 0-point note. It flags,
+     and never quarantines alone.
+   - Cost: a clean 7-level zip is now flagged, not quarantined.
+
+### Held-out numbers (synthetic, same author, NOT a real-world rate)
+- New `test3c` split (`sentinel/evaluation_heldout_3c.py`, 10 threats and 7 clean lookalikes). It was
+  written *before* the changes and scored with the Phase 3B logic first.
+
+| Set | Before (3B logic) | After (3C logic) |
+|---|---|---|
+| TEST 3C (new, held out) | 0/10 quarantined, 7 flagged; 0 FP; 3 clean flagged | **7/10**, 10 flagged; **0 FP**; 4 clean flagged |
+| TEST (3B held-out) | 22/32; 1 FP; 28 clean flagged | 24/32; 1 FP; 28 clean flagged |
+| TRAIN | 26/31; 0 FP; 21 clean flagged | 26/31; 0 FP; 21 clean flagged |
+
+- The two new TEST catches are `loader.ps1` and `archives/deep.zip`: exactly the two named gaps. TEST is no
+  longer blind for those two, so the honest held-out figure for the new logic is TEST 3C's 7/10.
+- Still missed in TEST 3C, by design:
+  - `embedded.ps1` (one behaviour);
+  - `four.zip` (inspected now, but one behaviour inside);
+  - `seven.zip` (deeper than the cap; flagged at 20).
+- No baseline got worse. `eval_baseline.json` was regenerated with the improved TEST and the new `test3c`
+  section, which `test_eval` now also guards.
+- `tests/test_detection_3c.py` (22): positive and lookalike cases, linear-time matching on a 2 MB input,
+  depth 5, the cap of 8, shared limits, and that the held-out set is separate and inert.
 
 # Phase 3B
 

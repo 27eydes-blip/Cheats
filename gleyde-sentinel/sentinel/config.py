@@ -88,7 +88,7 @@ class ScannerConfig:
     # per member and in total, and the compression ratio.
     archive_inspect: bool = True
     archive_max_bytes: int = 64 * 1024 * 1024
-    archive_max_depth: int = 2
+    archive_max_depth: int = 5      # levels of archives inside archives (capped at 8; limits below are shared)
     archive_max_entries: int = 1000
     archive_max_member: int = 16 * 1024 * 1024
     archive_max_total: int = 128 * 1024 * 1024
@@ -204,6 +204,9 @@ class RulesConfig:
     fp_max_hits_other: int = 0
     # Promotion is refused if the corpus check saw fewer files than this.
     fp_min_corpus_files: int = 300
+    # Scheduled updates (scheduler service): sync --update, fpcheck, promote every N hours. 0 = off.
+    # A failure keeps the last good ruleset active and raises an alert.
+    auto_update_hours: float = 0.0
 
 
 @dataclass
@@ -396,6 +399,16 @@ class RetentionConfig:
 
 
 @dataclass
+class UpdateConfig:
+    """Signed update manifests (Phase 3C). ``sentinel update check`` only reports; nothing installs itself.
+    ``install_dir`` is the standalone bundle's folder (releases/ and the current pointer live there); empty =
+    ``update apply`` is refused (pip installs update with pip)."""
+    manifest_url: str = ""
+    install_dir: str = ""
+    max_download_mb: int = 400
+
+
+@dataclass
 class DashboardConfig:
     # Always 127.0.0.1: the dashboard is never exposed on a network interface.
     host: str = "127.0.0.1"
@@ -423,6 +436,7 @@ class Config:
     fleet: FleetConfig = field(default_factory=FleetConfig)
     fleet_server: FleetServerConfig = field(default_factory=FleetServerConfig)
     retention: RetentionConfig = field(default_factory=RetentionConfig)
+    update: UpdateConfig = field(default_factory=UpdateConfig)
     # The file this config was loaded from (None when running on defaults).
     source_path: Path | None = None
 
@@ -477,6 +491,7 @@ class Config:
 
 _SECTIONS = {
     "retention": RetentionConfig,
+    "update": UpdateConfig,
     "web": WebConfig,
     "fleet": FleetConfig,
     "fleet_server": FleetServerConfig,

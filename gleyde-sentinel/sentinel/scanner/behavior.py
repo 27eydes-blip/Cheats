@@ -8,6 +8,12 @@ A script is read as text, lightly de-obfuscated, and checked for what it would *
 * ``backup_deletion``   deletes shadow copies, backup catalogs or recovery options
 * ``credential_theft``  credential-dumping tool commands, LSASS dumps, SAM hive export
 * ``defense_evasion``   turns off Defender features, adds exclusions, clears event logs
+* ``memory_load``       loads code straight into memory: .NET Assembly.Load / AppDomain.Load of bytes,
+                        RWX memory plus a thread or function-pointer call, BinaryFormatter
+                        ``Deserialize_2`` (DotNetToJScript), Linux ``memfd_create`` plus exec (Phase 3C)
+
+Loading code into memory also counts as *running* it for ``download_execute``: a script that downloads
+bytes and loads them in memory has downloaded and run code, without ever writing an .exe to disk.
 
 Each behaviour found is one finding (category ``behavior``). One behaviour alone flags a
 script. Two different behaviours, or a behaviour plus a suspicious YARA match, count as two
@@ -55,6 +61,20 @@ _EXECUTE = _rx(
     _j("shell", "execute"), r"\bcmd" + _EXE + r"\s+/[ck]\b", r"\|\s*(?:ba|z|k)?sh\b", _j("rundll", "32"),
     _j("regsvr", "32"), _j("ms", "hta"), r"\bchmod\s+\+x\b[^\n]*&&",
 )
+# In-memory loading. Assembly.Load / AppDomain.Load only when the argument is NOT a string literal: loading a
+# framework assembly by name (Load("System.Web, Version=...")) is ordinary admin scripting, and so are
+# LoadWithPartialName and Add-Type, which these patterns do not match.
+_MEMORY = _rx(
+    _j("assembly\\]::", "load") + r"\s*\(\s*(?!['\"])",
+    _j("current", "domain\\.", "load") + r"\s*\(\s*(?!['\"])",
+    r"\A(?=[\s\S]*\b" + _j("virtual", "alloc") + r"(?:ex)?\b)(?=[\s\S]*\b(?:" + _j("create", "(?:remote)?", "thread")
+    + "|" + _j("getdelegatefor", "functionpointer") + "|" + _j("rtlmove", "memory") + "|" + _j("queueuser", "apc")
+    + r")\b)",
+    r"\b" + _j("deserialize", "_2") + r"\b",
+    _j("memfd", "_create") + r"[\s\S]{0,800}?(?:/proc/self/fd/|\bfexecve\b|\bexecv)",
+    _j("invoke-", "reflective", "pe", "injection"),
+)
+_RUN = _rx(_EXECUTE.pattern, _MEMORY.pattern)  # running code: launched, or loaded into memory
 _ENCODED = _rx(
     r"\b(?:power" r"shell|pwsh)" + _EXE + r"\b[^\n]{0,200}?\s[-/]e(?:c|nc|nco|ncod|ncode|ncoded|ncodedc|"
     r"ncodedco|ncodedcom|ncodedcomm|ncodedcomma|ncodedcomman|ncodedcommand)?\s+['\"]?[a-z0-9+/=]{40,}",
@@ -91,13 +111,14 @@ _EVASION = _rx(
 )
 
 BEHAVIOURS: dict[str, tuple[str, list[re.Pattern[str]]]] = {
-    "download_execute": ("downloads from the network and runs code", [_DOWNLOAD, _EXECUTE]),
+    "download_execute": ("downloads from the network and runs code", [_DOWNLOAD, _RUN]),
     "encoded_launch": ("launches an encoded or base64-decoded command", [_ENCODED]),
     "persistence": ("sets itself up to start again (autorun, scheduled task, service, launchd or cron)",
                     [_PERSISTENCE]),
     "backup_deletion": ("deletes shadow copies, backup catalogs or recovery options", [_BACKUP]),
     "credential_theft": ("credential-dumping commands (LSASS, SAM, credential tools)", [_CREDENTIAL]),
     "defense_evasion": ("turns off security features or clears logs", [_EVASION]),
+    "memory_load": ("loads code straight into memory (reflection, executable memory, memfd)", [_MEMORY]),
 }
 
 # Obfuscation that does not change what a script does: cmd's ^ escapes, PowerShell back-ticks,

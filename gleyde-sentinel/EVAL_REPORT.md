@@ -2,13 +2,14 @@
 
 > **Synthetic material only. NOT a real-world malware catch rate.** Nothing here is malware: every "threat" is a harmless file written by the same people who wrote the detection logic. Read the limits below before quoting any number from this page.
 
-Generated 2026-12-05T00:24:01Z by `sentinel eval` on Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39, Python 3.13.18. Quarantine threshold 70. YARA active; community ruleset not used (starter rules only).
+Generated 2026-12-05T03:51:46Z by `sentinel eval` on Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39, Python 3.13.18. Quarantine threshold 70. YARA active; community ruleset not used (starter rules only).
 
 ## Summary
 
 | Set | Threats quarantined | Clean files quarantined (false positives) | Clean files flagged |
 |---|---|---|---|
-| **TEST (held out)** | 22 / 32 (68.8%) | 1 / 33 (3.0%) | 28 |
+| **TEST (held out)** | 24 / 32 (75.0%) | 1 / 33 (3.0%) | 28 |
+| TEST 3C (held out, Phase 3C) | 7 / 10 (70.0%) | 0 / 7 (0.0%) | 4 |
 | TRAIN | 26 / 31 (83.9%) | 0 / 32 (0.0%) | 21 |
 
 **TEST is the number to quote, with the caveats below.** TRAIN is the set the detection logic was developed against, so it flatters the logic by construction.
@@ -17,15 +18,15 @@ Generated 2026-12-05T00:24:01Z by `sentinel eval` on Linux-6.18.44-fc-v1252-x86_
 
 | | Samples | Would be quarantined | Flagged (score > 0) |
 |---|---|---|---|
-| Synthetic threats | 32 | 22 (68.8%) | 31 (96.9%) |
+| Synthetic threats | 32 | 24 (75.0%) | 32 (100.0%) |
 | Clean lookalikes | 33 | 1 (3.0%) | 28 (84.8%) |
 
 | Kind of synthetic threat | Samples | Would be quarantined | Flagged |
 |---|---|---|---|
-| archive | 5 | 4 | 4 |
+| archive | 5 | 5 | 5 |
 | credential | 2 | 0 | 2 |
 | disguise | 3 | 3 | 3 |
-| dropper | 15 | 10 | 15 |
+| dropper | 15 | 11 | 15 |
 | eicar | 2 | 2 | 2 |
 | entropy | 2 | 0 | 2 |
 | evasion | 3 | 3 | 3 |
@@ -41,7 +42,7 @@ Generated 2026-12-05T00:24:01Z by `sentinel eval` on Linux-6.18.44-fc-v1252-x86_
 | Sample | Label | What it is | Score | Result | Signals |
 |---|---|---|---|---|---|
 | `heldout/stage1.cmd` | malicious | caret-obfuscated encoded launch plus logon task | 90 | detected | behavior:encoded_launch, behavior:persistence, recent_executable |
-| `heldout/loader.ps1` | malicious | downloads bytes and loads them in memory | 20 | flagged only | recent_executable |
+| `heldout/loader.ps1` | malicious | downloads bytes and loads them in memory | 90 | detected | behavior:download_execute, behavior:memory_load, recent_executable |
 | `heldout/dl.ps1` | malicious | irm | iex plus Run-key persistence | 90 | detected | behavior:download_execute, behavior:persistence, recent_executable |
 | `heldout/wipe.ps1` | malicious | WMI shadow-copy deletion plus backup wipe | 55 | flagged only | behavior:backup_deletion, recent_executable |
 | `heldout/install.sh` | malicious | wget | bash plus cron.d persistence | 90 | detected | behavior:download_execute, behavior:persistence, recent_executable |
@@ -62,7 +63,7 @@ Generated 2026-12-05T00:24:01Z by `sentinel eval` on Linux-6.18.44-fc-v1252-x86_
 | `heldout/archives/order.tar.gz` | malicious | tar.gz holding the caret-obfuscated stager | 90 | detected | archive:behavior:encoded_launch, archive:behavior:persistence, recent_executable |
 | `heldout/archives/docs.zip` | malicious | zip with the VBScript downloader in a subfolder | 100 | detected | archive:behavior:download_execute, archive:dropper_markers, archive:yara:Suspicious_Script_Dropper, recent_executable |
 | `heldout/archives/pkg.tgz` | malicious | tgz holding the Linux stager | 90 | detected | archive:behavior:download_execute, archive:behavior:persistence, recent_executable |
-| `heldout/archives/deep.zip` | malicious | three-level zip holding irm | iex | 0 | **missed** | - |
+| `heldout/archives/deep.zip` | malicious | three-level zip holding irm | iex | 90 | detected | archive:behavior:download_execute, archive:behavior:persistence, recent_executable |
 | `heldout/Scan0001.jpg.exe` | malicious | image name hiding a PE | 80 | detected | double_extension, recent_executable |
 | `heldout/Resume.docx.lnk` | malicious | document name hiding a shortcut | 80 | detected | double_extension, recent_executable |
 | `heldout/Payment.pdf` | malicious | PE content with a .pdf name | 80 | detected | recent_executable, type_mismatch |
@@ -110,20 +111,66 @@ Generated 2026-12-05T00:24:01Z by `sentinel eval` on Linux-6.18.44-fc-v1252-x86_
 
 Not quarantined:
 
-- `heldout/loader.ps1` (score 20): score 20 is below the threshold 70
 - `heldout/wipe.ps1` (score 55): score 55 is below the threshold 70
 - `heldout/creds.ps1` (score 55): score 55 is below the threshold 70
 - `heldout/job.wsf` (score 40): score 40 is below the threshold 70
 - `heldout/b64.sh` (score 55): score 55 is below the threshold 70
 - `heldout/comsvcs.ps1` (score 55): score 55 is below the threshold 70
 - `heldout/launch.hta` (score 40): score 40 is below the threshold 70
-- `heldout/archives/deep.zip` (score 0): score 0 is below the threshold 70
 - `heldout/packed/helper.dll` (score 45): score 45 is below the threshold 70
 - `heldout/packed/agent.bin` (score 45): score 45 is below the threshold 70
 
 False positives (clean files that would be quarantined):
 
 - `heldout/clean/docker.sh` (score 90): vendor convenience installer then enable service; signals behavior:download_execute, behavior:persistence, recent_executable
+
+## TEST 3C: Phase 3C held-out set (sentinel/evaluation_heldout_3c.py)
+
+| | Samples | Would be quarantined | Flagged (score > 0) |
+|---|---|---|---|
+| Synthetic threats | 10 | 7 (70.0%) | 10 (100.0%) |
+| Clean lookalikes | 7 | 0 (0.0%) | 4 (57.1%) |
+
+| Kind of synthetic threat | Samples | Would be quarantined | Flagged |
+|---|---|---|---|
+| archive | 4 | 2 | 4 |
+| memory | 6 | 5 | 6 |
+
+| Rule tier | Fired on threats | Fired on clean files | Expected to fire | Expected and fired |
+|---|---|---|---|---|
+| high | 1 | 0 | 0 | 0 |
+| suspicious | 0 | 0 | 0 | 0 |
+| informational | 0 | 0 | 0 | 0 |
+
+<details><summary>Every sample</summary>
+
+| Sample | Label | What it is | Score | Result | Signals |
+|---|---|---|---|---|---|
+| `test3c/runner.ps1` | malicious | downloads shellcode, allocates RWX memory, starts a thread | 90 | detected | behavior:download_execute, behavior:memory_load, recent_executable |
+| `test3c/appdomain.ps1` | malicious | downloads a .NET library and loads it via AppDomain | 90 | detected | behavior:download_execute, behavior:memory_load, recent_executable |
+| `test3c/d2j.js` | malicious | WinHttp download plus BinaryFormatter deserialisation (WSH) | 100 | detected | behavior:download_execute, behavior:memory_load, dropper_markers, recent_executable |
+| `test3c/agent.sh` | malicious | curl into a memfd and exec it (Linux, fileless) | 90 | detected | behavior:download_execute, behavior:memory_load, recent_executable |
+| `test3c/embedded.ps1` | malicious | base64 assembly embedded and loaded in memory | 55 | flagged only | behavior:memory_load, recent_executable |
+| `test3c/delegate.ps1` | malicious | download plus function-pointer delegate over RWX memory | 90 | detected | behavior:download_execute, behavior:memory_load, recent_executable |
+| `test3c/archives/four.zip` | malicious | four-level zip holding irm | iex | 55 | flagged only | archive:behavior:download_execute, recent_executable |
+| `test3c/archives/mixed.zip` | malicious | zip holding a tar.gz holding a zip with EICAR | 100 | detected | archive:eicar, archive:yara:EICAR_Test_File, recent_executable |
+| `test3c/archives/seven.zip` | malicious | seven-level zip holding EICAR (beyond any limit) | 20 | flagged only | archive_too_deep |
+| `test3c/archives/loader.tgz` | malicious | tgz holding the AppDomain loader | 90 | detected | archive:behavior:download_execute, archive:behavior:memory_load, recent_executable |
+| `test3c/clean/forms.ps1` | clean | GUI helper: LoadWithPartialName and Add-Type | 20 | flagged | recent_executable |
+| `test3c/clean/byname.ps1` | clean | loads a framework assembly by name, downloads a CSV | 20 | flagged | recent_executable |
+| `test3c/clean/api.ps1` | clean | REST status check shown in a message box | 20 | flagged | recent_executable |
+| `test3c/clean/notes.txt` | clean | notes that mention memory APIs | 0 | clean | - |
+| `test3c/clean/archives/project.zip` | clean | four-level zip of plain documents | 0 | clean | - |
+| `test3c/clean/archives/backup.tar.gz` | clean | tar.gz holding zips of documents | 0 | clean | - |
+| `test3c/clean/archives/export.zip` | clean | seven-level zip of plain text (odd but clean) | 20 | flagged | archive_too_deep |
+
+</details>
+
+Not quarantined:
+
+- `test3c/embedded.ps1` (score 55): score 55 is below the threshold 70
+- `test3c/archives/four.zip` (score 55): score 55 is below the threshold 70
+- `test3c/archives/seven.zip` (score 20): score 20 is below the threshold 70
 
 ## TRAIN: development set (sentinel/evaluation.py)
 
@@ -231,6 +278,7 @@ Not quarantined:
 1. Two corpora are generated from fixed seeds (same bytes every run) and written to a temporary folder:
    * **TRAIN** (`corpus()` in `sentinel/evaluation.py`): EICAR delivered the ways AMTSO feature-settings checks use, inert scripts with dropper text, disguised names, packed-looking executables, Phase 3B behaviour samples, and clean lookalikes. The Phase 3B logic changes were made while looking at it.
    * **TEST** (`heldout()` in `sentinel/evaluation_heldout.py`): written after the Phase 3B logic was frozen and run once. It uses different commands for the same behaviours, different obfuscation, languages and wrappers, and different clean lookalikes. The logic was not changed after seeing its result.
+   * **TEST 3C** (`heldout_3c()` in `sentinel/evaluation_heldout_3c.py`): written before the Phase 3C changes (in-memory loading, deeper archive nesting) and scored once with the old logic first: 0 of 10 threats quarantined. Two Phase 3B TEST misses (`loader.ps1`, `archives/deep.zip`) were the named gaps Phase 3C set out to close, so TEST is no longer blind for those two.
 2. Each corpus is scanned once by the scanner `sentinel scan` builds (same checks, rules and threshold), with the scan cache off and an empty allowlist.
 3. A threat counts as detected if its score reaches the quarantine threshold; a clean file counts as a false positive if it does.
 4. `tests/test_eval.py` fails if the held-out detection rate falls or either clean false-positive rate rises against `sentinel/data/eval_baseline.json`.
