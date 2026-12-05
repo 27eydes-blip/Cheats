@@ -202,19 +202,20 @@ def test_blocking_read_is_abandoned(cfg: Config, tmp_path: Path, monkeypatch):
     g = tmp_path / "fine.txt"
     g.write_text("y")
     release = threading.Event()
+    unblocked: list[bool] = []
     real = engine.read_file
 
     def blocking(path, *a, **kw):
         if str(path).endswith("stuck.txt"):
-            release.wait(30)  # simulates a read stuck in the kernel (e.g. /proc/kmsg)
+            unblocked.append(release.wait(120))  # simulates a read stuck in the kernel (e.g. /proc/kmsg)
         return real(path, *a, **kw)
 
     monkeypatch.setattr(engine, "read_file", blocking)
     cfg.scanner.read_timeout = 0.3
-    t0 = time.monotonic()
     results = Scanner(cfg.scanner).scan(tmp_path)
+    # Direct check, no stopwatch: the scan came back while the stuck read was still stuck.
+    assert unblocked == []
     release.set()
-    assert time.monotonic() - t0 < 5
     by = {Path(r.path).name: r for r in results}
     assert "timed out" in (by["stuck.txt"].error or "")
     assert by["fine.txt"].error is None and len(by["fine.txt"].sha256) == 64  # scanning continued

@@ -170,13 +170,13 @@ def test_archive_bombs_stay_bounded(kind):
     else:
         blob, name = make_tar([("big.bin", b"\x01" * (40 << 20))]), "big.tar"
     del big
-    lim = A.Limits(max_total=8 << 20, max_member=2 << 20, max_entries=1000, deadline=time.monotonic() + 30)
+    # Deadline = hang guard only; the size and entry limits must be what stops it (checked via timed_out).
+    lim = A.Limits(max_total=8 << 20, max_member=2 << 20, max_entries=1000, deadline=time.monotonic() + 120)
     tracemalloc.start()
-    t0 = time.monotonic()
     _, insp, _ = inspect_bytes(blob, name, lim)
     _, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
-    assert time.monotonic() - t0 < 20
+    assert not insp.timed_out, insp.notes
     assert insp.bytes_out <= lim.max_total + lim.max_member
     assert peak < len(blob) + 48 * (1 << 20), f"peak {peak >> 20} MiB"
     assert insp.notes, "a bomb should leave a note"

@@ -26,7 +26,9 @@ def zbytes(members: dict[str, bytes], compression: int = zipfile.ZIP_DEFLATED) -
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression) as zf:
         for n, d in members.items():
-            zf.writestr(n, d)
+            # Fixed timestamp: these bytes end up in parametrize ids, which must not depend on the clock
+            # (pytest-xdist workers collecting in different seconds otherwise disagree on the test list).
+            zf.writestr(zipfile.ZipInfo(n, date_time=(2020, 1, 1, 0, 0, 0)), d, compress_type=compression)
     return buf.getvalue()
 
 
@@ -58,7 +60,7 @@ def checks_of(res) -> dict[str, int]:
     (b"#!/bin/sh\necho hi\n", "x", "script"), (b"echo hi\n", "x.sh", "script"), (b"\x00\x01echo", "x.sh", "other"),
     (T.OLE_MAGIC + b"\0" * 100, "a.doc", "office"), (b"{\\rtf1\\ansi", "a.rtf", "office"),
     (b"%PDF-1.7\n", "a.pdf", "pdf"), (b"junk\n%PDF-1.4", "a.pdf", "pdf"),
-    (zbytes({"a": b"x"}), "a.zip", "archive"), (gzip.compress(b"x"), "a.gz", "archive"),
+    (zbytes({"a": b"x"}), "a.zip", "archive"), (gzip.compress(b"x", mtime=0), "a.gz", "archive"),
     (tbytes({"a": b"x"}), "a.tar", "archive"), (b"7z\xbc\xaf\x27\x1c\0\0", "a.7z", "archive"),
     (b"hello world\n", "a.txt", "other"), (b"", "empty", "other"),
     (b"MZ is how the notes start\n", "a.txt", "other"),

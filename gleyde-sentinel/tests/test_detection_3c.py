@@ -63,10 +63,20 @@ def test_download_then_memory_load_counts_as_download_execute():
 
 
 def test_memory_pattern_is_linear_on_large_input():
-    big = ("x = 1\n" * 300_000) + j("Virtual", "Alloc")
-    t = time.monotonic()
-    kinds("big.ps1", big)
-    assert time.monotonic() - t < 2.0
+    """The guard is against super-linear (backtracking) patterns, so check how the time GROWS, not a stopwatch
+    limit: a fixed 2 s bound failed on a busy machine although the scan is linear (about 0.55 s here for
+    300k lines). Four times the input must take well under 16x (quadratic) the time; linear is about 4x.
+    Best of three at each size, so a burst of load on one run does not decide the ratio."""
+    def best(n: int) -> float:
+        big = ("x = 1\n" * n) + j("Virtual", "Alloc")
+        times = []
+        for _ in range(3):
+            t = time.perf_counter()
+            kinds("big.ps1", big)
+            times.append(time.perf_counter() - t)
+        return min(times)
+    small, large = best(50_000), best(200_000)
+    assert large / small < 9, (small, large)
 
 
 # ---- nesting ----------------------------------------------------------------------------------
@@ -116,14 +126,15 @@ def test_limits_are_shared_across_levels():
     level = zbytes(leaf)
     for _ in range(4):
         level = zbytes({f"copy{i}.zip": level for i in range(6)})
-    lim = A.Limits(max_entries=300, max_total=32 * 1024 * 1024, deadline=time.monotonic() + 20)
+    # The deadline is only a guard against a hang: what must stop the bomb is the entry and byte limits, which
+    # `not st.timed_out` checks directly (a stopwatch bound here measured the machine's load, not the limits).
+    lim = A.Limits(max_entries=300, max_total=32 * 1024 * 1024, deadline=time.monotonic() + 120)
     tracemalloc.start()
-    t = time.monotonic()
     _, st, seen = run(level, lim)
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     assert st.members <= 301 and st.bytes_out <= 32 * 1024 * 1024
-    assert peak < 256 * 1024 * 1024 and time.monotonic() - t < 20
+    assert peak < 256 * 1024 * 1024 and not st.timed_out, st.notes
     assert st.notes  # some limit (entries, bytes or ratio) stopped it, with a note saying which
 
 

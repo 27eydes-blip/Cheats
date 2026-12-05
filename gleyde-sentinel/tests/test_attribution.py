@@ -164,7 +164,9 @@ def test_snapshot_resolves_exited_pid_and_cmdline(tmp_path: Path):
     p.wait()
     got = snap.get(p.pid)
     assert got and got.method == "snapshot" and target in got.cmdline
-    hit = snap.by_cmdline(["wallet_backup.txt"], exclude=set())
+    # The watcher's needles: full path first, then the bare name. The full path is unique to this test
+    # (other processes on the machine, e.g. a second test run, may mention a "wallet_backup.txt" too).
+    hit = snap.by_cmdline([target, "wallet_backup.txt"], exclude=set())
     assert hit and hit.pid == p.pid and hit.method == "snapshot-cmdline"
     assert snap.by_cmdline(["nothing-matches-this"], exclude=set()) is None
 
@@ -246,3 +248,26 @@ def test_suppressed_events_not_counted_as_alerts(cfg: Config, db, wallet: str):
     html = client.get("/canary").text
     assert "bash" in html and "/usr/bin/indexer" not in html and "Show them" in html
     assert "/usr/bin/indexer" in client.get("/canary?suppressed=true").text
+
+
+def test_snapshot_prefers_the_process_naming_the_full_canary_path(tmp_path: Path):
+    """Two processes mention the canary's file name; only one names its full path. Attribution must not
+    pick whichever the process table lists first (it did: the result depended on dict order)."""
+    target = str(tmp_path / "canary" / "wallet_backup.txt")
+    decoy_path = str(tmp_path / "elsewhere" / "wallet_backup.txt")
+    procs = [subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", a]) for a in (decoy_path, target)]
+    try:
+        snap = ProcessSnapshot(interval=0.1)
+        snap.refresh()
+        for order in (procs, procs[::-1]):  # whichever comes first in the snapshot, the answer is the same
+            with snap._lock:
+                snap._procs = {p.pid: snap._procs[p.pid] for p in order} | {
+                    k: v for k, v in snap._procs.items() if k not in {p.pid for p in procs}}
+            hit = snap.by_cmdline([target, "wallet_backup.txt"], exclude=set())
+            assert hit and hit.pid == procs[1].pid
+        # with only the bare name to go on, either is a fair answer, but one of them is found
+        assert snap.by_cmdline(["wallet_backup.txt"], exclude=set()).pid in {p.pid for p in procs}
+    finally:
+        for p in procs:
+            p.kill()
+            p.wait()

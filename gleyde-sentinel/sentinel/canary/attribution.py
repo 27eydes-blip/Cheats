@@ -105,11 +105,14 @@ class ProcessSnapshot:
         now = time.monotonic()
         with self._lock:
             items = sorted(self._procs.items(), key=lambda kv: -kv[1][0])
-        for pid, (seen_at, info) in items:
-            if pid in exclude or now - seen_at > within or not info.cmdline:
-                continue
-            if any(n and n in info.cmdline for n in needles):
-                return ProcInfo(**{**info.as_dict(), "method": "snapshot-cmdline"})
+        live = [(pid, info) for pid, (seen_at, info) in items
+                if pid not in exclude and now - seen_at <= within and info.cmdline]
+        # Needles go from most to least specific (full path, then bare file name): a process naming the
+        # canary's full path beats one that only mentions a file of the same name somewhere else.
+        for n in needles:
+            for _pid, info in live:
+                if n and n in info.cmdline:
+                    return ProcInfo(**{**info.as_dict(), "method": "snapshot-cmdline"})
         return None
 
     def start(self) -> None:
