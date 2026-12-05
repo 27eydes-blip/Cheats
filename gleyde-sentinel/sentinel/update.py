@@ -37,6 +37,7 @@ import hashlib
 import io
 import json
 import os
+import posixpath
 import platform
 import re
 import shutil
@@ -330,13 +331,34 @@ def _write_state(root: Path, state: dict[str, Any]) -> None:
     os.replace(tmp, root / "current")
 
 
-def _safe_members(names_and_kinds: list[tuple[str, str, int]], limit: int) -> None:
+def _inside_link_target(name: str, linkname: str) -> str | None:
+    """The archive path a link entry points at, if it stays inside the release folder; else None.
+    PyInstaller bundles for Linux and macOS carry such links (shared-library aliases, the macOS
+    ``Python`` framework link); the updater refused them all and could not apply a real release."""
+    if not linkname or "\x00" in linkname or linkname.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", linkname):
+        return None
+    joined = posixpath.normpath(posixpath.join(posixpath.dirname(name.replace("\\", "/")), linkname))
+    if joined in (".", "..") or joined.startswith("../") or posixpath.isabs(joined):
+        return None
+    return joined
+
+
+def _safe_members(names_and_kinds: list[tuple], limit: int) -> None:
+    """Entries are (name, kind, size) or (name, kind, size, linkname). Kinds: file, dir, symlink and
+    hardlink (only to a path inside the release folder), anything else (devices, fifos) is refused."""
     total = 0
-    for name, kind, size in names_and_kinds:
+    for entry in names_and_kinds:
+        name, kind, size = entry[:3]
         pp = PurePosixPath(name.replace("\\", "/"))
         if pp.is_absolute() or ".." in pp.parts or re.match(r"^[A-Za-z]:", name) or "\x00" in name:
             raise UpdateError(f"archive entry escapes the release folder: {name[:80]!r}")
-        if kind not in ("file", "dir"):
+        if kind in ("symlink", "hardlink"):
+            linkname = entry[3] if len(entry) > 3 else ""
+            target = linkname.replace("\\", "/") if kind == "hardlink" else linkname
+            ok = (_inside_link_target("x", target) if kind == "hardlink" else _inside_link_target(name, target))
+            if ok is None:
+                raise UpdateError(f"archive link points outside the release folder: {name[:80]!r}")
+        elif kind not in ("file", "dir"):
             raise UpdateError(f"archive entry is a link or device: {name[:80]!r}")
         total += max(size, 0)
         if total > limit:
@@ -344,8 +366,8 @@ def _safe_members(names_and_kinds: list[tuple[str, str, int]], limit: int) -> No
 
 
 def extract(data: bytes, dest: Path, limit: int) -> None:
-    """Unpack a .zip or .tar.gz release with every entry checked first (no absolute paths, '..', links,
-    devices, or more than ``limit`` bytes in total)."""
+    """Unpack a .zip or .tar.gz release with every entry checked first (no absolute paths, '..', links that
+    point outside the release folder, devices, or more than ``limit`` bytes in total)."""
     dest.mkdir(parents=True)
     if data[:4] == b"PK\x03\x04":
         with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -370,14 +392,24 @@ def extract(data: bytes, dest: Path, limit: int) -> None:
     try:
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as t:
             members = t.getmembers()
-            _safe_members([(m.name, "dir" if m.isdir() else "file" if m.isfile() else "link", m.size)
-                           for m in members], limit)
+
+            def kind(m: tarfile.TarInfo) -> str:
+                return ("dir" if m.isdir() else "file" if m.isfile() else "symlink" if m.issym()
+                        else "hardlink" if m.islnk() else "other")
+
+            _safe_members([(m.name, kind(m), m.size, m.linkname) for m in members], limit)
+            links = []
             for m in members:
                 target = dest / m.name
                 if m.isdir():
                     target.mkdir(parents=True, exist_ok=True)
                     continue
+                if m.issym() or m.islnk():
+                    links.append(m)  # made after every regular file, so no file is written through a link
+                    continue
                 target.parent.mkdir(parents=True, exist_ok=True)
+                if target.is_symlink():
+                    raise UpdateError(f"archive entry would be written through a link: {m.name[:80]!r}")
                 src = t.extractfile(m)
                 if src is None:
                     raise UpdateError(f"unreadable archive entry {m.name[:80]!r}")
@@ -385,6 +417,26 @@ def extract(data: bytes, dest: Path, limit: int) -> None:
                     shutil.copyfileobj(src, out)
                 if m.mode & 0o111:
                     target.chmod(0o755)
+            for m in links:
+                target = dest / m.name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.exists() or target.is_symlink():
+                    raise UpdateError(f"archive link entry repeats a path: {m.name[:80]!r}")
+                if m.issym():
+                    os.symlink(m.linkname, target)
+                else:  # hard link: a copy of an entry already unpacked (never a link to outside)
+                    srcf = dest / m.linkname
+                    if not srcf.is_file() or srcf.is_symlink():
+                        raise UpdateError(f"archive hard link to a missing entry: {m.name[:80]!r}")
+                    shutil.copy2(srcf, target)
+            # Each link was checked on its own text; a chain of links can still leave the folder
+            # (a/b/s -> ../../c, then a/b/t -> s/../../../x). Resolve them for real and refuse.
+            root = dest.resolve()
+            for m in links:
+                if m.issym():
+                    real = Path(os.path.realpath(dest / m.name))
+                    if real != root and root not in real.parents:
+                        raise UpdateError(f"archive link resolves outside the release folder: {m.name[:80]!r}")
     except (tarfile.TarError, EOFError, zlib_error()) as exc:
         raise UpdateError(f"release archive is damaged ({type(exc).__name__})") from None
 
