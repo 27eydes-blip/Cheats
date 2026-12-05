@@ -11,36 +11,38 @@ export const LIVE = {
   behind: "14 site commits behind overnight/combined: no /shield page, the old 4-tier prices, and no contact-form failure logging.",
 };
 
+/* ONE safe order. Everything below is already merged, conflict-free and tested together on
+   claude/gleyde-command-center-excellent, so the merges are fast-forwards. */
 export const MERGE_ORDER = [
   {
     step: "Clear the secret-scan alarm",
     branch: "backup/overnight-combined-before-rewrite",
-    action: "Delete it (and the duplicate overnight/combined-clean). Until then CI fails on every branch.",
+    action: "Delete it, plus overnight/combined-clean (identical files, old history). Until then CI's secret scan fails on every branch.",
   },
   {
-    step: "Base: the cleaned, combined branch",
-    branch: "overnight/combined",
-    action: "Everything live today plus Shield (launching soon), $1,000 pricing, contact-form logging, chat-mailer review. History already cleaned.",
+    step: "Fast-forward the base to the combined branch",
+    branch: "claude/gleyde-command-center-excellent → overnight/combined",
+    action: "Contains overnight/combined, claude/caller-upgrade, claude/alive-design, the Command Center and what is live today (claude/caller-dashboard-d1aujd). A fast-forward: no merge commit, nothing to resolve.",
   },
   {
-    step: "Caller dashboard upgrade",
-    branch: "claude/caller-upgrade",
-    action: "5 commits on top of overnight/combined (pre-call prep, call flow, pipeline). Adds caller migration 0003: apply it only when the caller database exists.",
-  },
-  {
-    step: "Livelier public design",
-    branch: "claude/alive-design",
-    action: "1 commit on top of overnight/combined (ambient hero, gold shimmer). Visual only. Check the CSS fingerprints after merging.",
-  },
-  {
-    step: "Command Center",
-    branch: "claude/gleyde-command-center-opte9b",
-    action: "This building. New files only plus small additions to robots.txt, _headers and .dev.vars.example. Its migration is separate (migrations-command/).",
-  },
-  {
-    step: "Point deploys at ONE branch",
+    step: "Point the deploy workflow at that one branch",
     branch: ".github/workflows/gleyde-security.yml",
-    action: "Change the push trigger to the branch you merged into, and remove claude/gleyde-cybersecurity-site-cv4rjj from it. Then run npm test and deploy.",
+    action: "In one reviewed commit on overnight/combined: change push branches to [overnight/combined] and remove claude/gleyde-cybersecurity-site-cv4rjj and main. Until then, never push to those two.",
+  },
+  {
+    step: "Test the exact commit you will deploy",
+    branch: "overnight/combined",
+    action: "cd gleyde-security && npm ci && npm test, then the browser suites (scripts/e2e-all.mjs). All green, secret scan included.",
+  },
+  {
+    step: "Deploy once",
+    branch: "overnight/combined",
+    action: "GitHub → Actions → Gleyde Security → Run workflow → Branch: overnight/combined. Careful: a manual run from ANY branch publishes to production (it deploys with --branch=main).",
+  },
+  {
+    step: "Check, then set up the locked tools",
+    branch: "gleyde.com",
+    action: "Home, /security-check, /contact, /shield (\"Launching soon\"). /caller and /command should answer 503 \"isn't set up yet\": correct until Access, settings and databases exist (Setup wizard). Migrations last: caller 0001 to 0003, then command 0001.",
   },
 ];
 
@@ -51,14 +53,16 @@ export const NEVER_DEPLOY = [
   { branch: "claude/caller-dashboard-d1aujd", why: "What's live now, but behind. Redeploying it is a rollback, not an update." },
   { branch: "main", why: "Has no gleyde-security/ folder at all." },
   { branch: "backup/overnight-combined-before-rewrite", why: "Holds the fake test keys in history. Delete, never deploy." },
-  { branch: "claude/gleyde-sentinel-phase-1-kerh1s", why: "A different tool (local file scanner), not the website." },
+  { branch: "claude/gleyde-sentinel-phase-1-kerh1s", why: "A different tool (Sentinel, the computer agent), not the website." },
+  { branch: "overnight/combined-clean", why: "Same files as overnight/combined with the old, pre-rewrite history. Delete." },
+  { branch: "claude/overnight-combined-duplicate", why: "An older variant of combined (3 commits, 38 files differ, including the caller fonts and chat-mailer). Not part of the plan. Needs confirming before deleting." },
 ];
 
 export const SAFE_DEPLOY = [
-  "Merge in the order above, into one branch.",
+  "Merge in the order above: it is one fast-forward into overnight/combined.",
   "cd gleyde-security && npm ci && npm test (all green, including the secret scan).",
   "Start it locally (npm run dev) and click through the home page, /security-check, /contact, /shield and /caller (503 is right until Access is set).",
-  "Deploy: GitHub → Actions → Gleyde Security → Run workflow → pick that branch. It tests first and deploys only if green.",
+  "Deploy: GitHub → Actions → Gleyde Security → Run workflow → Branch: overnight/combined. It tests first and deploys only if green.",
   "Within 5 minutes: open gleyde.com in a private window; run a Security Check; send a contact message.",
   "If anything is wrong: Cloudflare → Pages → gleyde-security → Deployments → last good one → Rollback.",
 ];
