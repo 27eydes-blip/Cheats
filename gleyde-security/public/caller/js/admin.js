@@ -75,7 +75,34 @@ export function initAdmin() {
   });
 }
 
+/* Pipeline by stage and activity by caller (dials per day, last 7 days). */
+async function loadPipeline() {
+  try {
+    const r = await api.get("admin/pipeline");
+    const max = Math.max(1, ...r.stages.map((x) => x.count));
+    clear($("#ad-stages")).append(...r.stages.map((x) => {
+      const bar = el("span", { class: "bar", "aria-hidden": "true" });
+      bar.style.width = `${Math.round((x.count / max) * 100)}%`;
+      return el("li", {}, el("span", { text: x.label }), el("span", { "aria-hidden": "true" }, bar), el("span", { class: "n", text: String(x.count) }));
+    }));
+    $("#ad-pipe-note").textContent = `Live leads by their latest outcome. ${r.upcomingAudits} audit${r.upcomingAudits === 1 ? "" : "s"} booked from today on.`;
+    clear($("#ad-pipe-head")).append(el("tr", {}, el("th", { scope: "col", text: "Caller" }),
+      ...r.stages.map((x) => el("th", { scope: "col", text: x.label })), el("th", { scope: "col", text: "Follow-ups due" })));
+    clear($("#ad-pipe-body")).append(...r.callers.map((c) => el("tr", { class: c.active ? "" : "inactive" },
+      el("th", { scope: "row", text: c.name }), ...r.stages.map((x) => el("td", { text: String(c.stages[x.id]) })), el("td", { text: String(c.due) }))));
+    const dayLabel = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString([], { weekday: "short", timeZone: "UTC" });
+    clear($("#ad-act-head")).append(el("tr", {}, el("th", { scope: "col", text: "Caller" }),
+      ...r.days.map((d) => el("th", { scope: "col", text: dayLabel(d) })), el("th", { scope: "col", text: "Week" })));
+    clear($("#ad-act-body")).append(...r.callers.map((c) => el("tr", { class: c.active ? "" : "inactive" },
+      el("th", { scope: "row", text: c.name }), ...c.days.map((d) => el("td", { text: String(d.dials) })),
+      el("td", { text: `${c.week.dials} / ${c.week.connects} / ${c.week.bookings}` }))));
+  } catch (err) {
+    clear($("#ad-stages")).append(el("li", { class: "banner banner-err", text: err.message }));
+  }
+}
+
 export async function loadAdmin() {
+  loadPipeline();
   try {
     const r = await api.get("admin/stats");
     const team = clear($("#ad-team"));

@@ -4,7 +4,7 @@
    "Call" is a normal tel: link the caller taps. */
 import { api, ApiError } from "./api.js";
 import { $, clear, el, fmtDay, toast } from "./dom.js";
-import { renderList } from "./leads-ui.js";
+import { openEmailDrafts, renderList } from "./leads-ui.js";
 import { leadToForm, prefillLog } from "./log.js";
 import { addDays, go, markStale, setActiveLead, state } from "./state.js";
 
@@ -12,11 +12,13 @@ const UNDO_MS = 5000;
 const SWIPE_PX = 90;
 
 /* ------------------------------------------------------------------ outcome logging */
-export async function logOutcome(lead, outcome, { duration, followDays } = {}) {
+export async function logOutcome(lead, outcome, { duration, followDays, followOn, bookedFor } = {}) {
   if (outcome === "do_not_call" && !confirm(`Add ${lead.business} to the do-not-call list? No one on the team will be able to log calls to this number.`)) return null;
   const body = { outcome };
   if (Number.isInteger(duration)) body.duration_sec = duration;
-  if (followDays) body.follow_up_on = addDays(state.me.today, Number(followDays));
+  if (followOn) body.follow_up_on = followOn;
+  else if (followDays) body.follow_up_on = addDays(state.me.today, Number(followDays));
+  if (outcome === "audit_booked" && bookedFor) body.booked_for = bookedFor;
   try {
     const r = await api.post(`leads/${lead.id}/outcome`, body);
     markStale("today", "welcome", "followups", "stats", "log", "wins", "admin");
@@ -121,6 +123,7 @@ function queueCard(lead) {
     meta ? el("p", { class: "lead-meta", text: meta }) : null,
     lead.reasons?.length ? el("ul", { class: "reasons", "aria-label": "Why this lead now" }, ...lead.reasons.map((r) => el("li", { text: r }))) : null,
     lead.next_step ? el("p", { class: "lead-meta", text: `Next: ${lead.next_step}` }) : null,
+    lead.callTime?.level === "warn" ? el("p", { class: "lead-meta call-time-warn", text: lead.callTime.message }) : null,
     el("div", { class: "q-actions" },
       el("a", {
         class: "btn btn-gold q-call", href: `tel:${lead.phone}`, "aria-label": `Call ${lead.business}, ${lead.phone_display}`,
@@ -128,7 +131,8 @@ function queueCard(lead) {
       }, el("span", { "aria-hidden": "true", class: "q-call-ico" }), `Call ${lead.phone_display}`),
       el("div", { class: "q-quick", role: "group", "aria-label": `Log an outcome for ${lead.business}` },
         ...QUICK.map((q) => el("button", { type: "button", class: "btn btn-sm btn-ghost", text: q.label, "aria-label": `${q.label}: ${lead.business}`, on: { click: () => hideFor(q.outcome) } })),
-        el("button", { type: "button", class: "btn btn-sm btn-ghost", text: "More details", "aria-label": `Log details: ${lead.business}`, on: { click: () => prefillLog(leadToForm(lead, state.me.today)) } }))),
+        el("button", { type: "button", class: "btn btn-sm btn-ghost", text: "More details", "aria-label": `Log details: ${lead.business}`, on: { click: () => prefillLog(leadToForm(lead, state.me.today)) } }),
+        el("button", { type: "button", class: "btn btn-sm btn-ghost", text: "Email draft", "aria-label": `Email draft for ${lead.business}`, on: { click: () => openEmailDrafts(lead.id) } }))),
   ].filter(Boolean));
   swipeable(li, () => hideFor("no_answer"));
   return li;
@@ -152,6 +156,13 @@ export async function loadQueue() {
   } catch (err) {
     renderList(ul, [el("li", { class: "banner banner-err", text: err.message })], "");
   }
+}
+
+/* The best lead to call next, skipping `skipId` and any lead outside its calling hours. */
+export async function nextLead(skipId = null) {
+  const r = await api.get("queue");
+  const usable = r.queue.filter((q) => q.id !== skipId);
+  return usable.find((q) => q.callTime?.ok !== false) || null;
 }
 
 export function initQueue() {

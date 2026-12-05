@@ -82,3 +82,94 @@ export const OBJECTIONS = [
     then: "Log the call, then use the email draft from the lead (Email button). Never paste anything you weren't told.",
   },
 ];
+
+/* Industry versions of the hook, three pre-call talking points, and the objections that
+   industry raises most. Same rules as above: honest, specific, no scare words or numbers.
+   Keys match the industry ids in lib/caller/validate.js. */
+export const INDUSTRY_SCRIPTS = {
+  realestate: {
+    label: "Real estate",
+    hook: "I'll be quick. Real estate offices send a lot of closing and deposit emails, so we help make sure nobody can easily send email that looks like it came from you.",
+    points: [
+      "Deposit and closing emails are a common target for look-alike messages, so email sender settings matter here.",
+      "Agents often use personal phones and shared logins; ask who manages the website and email.",
+      "Offer the free one-minute check of public settings, only with their clear yes.",
+    ],
+    objections: [
+      { id: "re-title", label: "\"The title company handles wire security.\"", say: "That's good to hear. This is about your own email domain, the part clients see from you. The check just shows whether your domain's sender settings are in place.", then: "If they still pass, offer to email a short summary instead." },
+    ],
+  },
+  lending: {
+    label: "Lending / mortgage / finance",
+    hook: "I'll be quick. Lenders handle a lot of sensitive documents by email and web forms, and we help check that the public side of that is set up well.",
+    points: [
+      "Lenders usually have written security duties for customer information; don't quote rules, just offer the check.",
+      "Ask how applications come in: a website form, email, or a portal.",
+      "Offer the free one-minute check of public settings, only with their clear yes.",
+    ],
+    objections: [
+      { id: "fin-compliance", label: "\"Our compliance person covers this.\"", say: "Great, then they'll know exactly what to do with it. The check is a quick outside view they can use. Would it help if I sent the results to them?", then: "Get the compliance contact's name if offered; never push past a no." },
+    ],
+  },
+  legal: {
+    label: "Legal",
+    hook: "I'll be quick. Law offices trade confidential documents by email every day, and we help check that the public side of your email and website is set up well.",
+    points: [
+      "Client confidentiality is the theme; keep it calm and factual.",
+      "Ask who manages the firm's website and email: often an outside IT company.",
+      "Offer the free one-minute check of public settings, only with their clear yes.",
+    ],
+    objections: [
+      { id: "legal-partner", label: "\"I'd need to ask a partner.\"", say: "Of course. I can send a short email you can forward, explaining the free check, so they can decide.", then: "Log a follow-up for a few days later and use the email draft." },
+    ],
+  },
+  homeservices: {
+    label: "Home & local services",
+    hook: "I'll be quick. Local customers find you through your website and email you for quotes, and we help check that those are set up so nobody can easily pretend to be you.",
+    points: [
+      "Their website is how new customers find them: keep it about trust and quotes.",
+      "Many sites were built once and not touched since; ask who updates it.",
+      "Offer the free one-minute check of public settings, only with their clear yes.",
+    ],
+    objections: [
+      { id: "hs-website-guy", label: "\"My website guy does all that.\"", say: "Perfect, then this is easy to pass along. The check gives them a short list they can look at. Want me to send it to you or to them?", then: "Offer to email the summary; don't ask for their developer's login or details." },
+    ],
+  },
+  healthcare: {
+    label: "Healthcare",
+    hook: "I'll be quick. Practices handle appointment requests and patient messages online, and we help check that the public side of your website and email is set up well.",
+    points: [
+      "Patient privacy is the theme; never ask about patient data or systems.",
+      "Ask who manages the practice website and email, often an outside vendor.",
+      "Offer the free one-minute check of public settings, only with their clear yes.",
+    ],
+    objections: [
+      { id: "hc-vendor", label: "\"Our software vendor handles security.\"", say: "That makes sense for the practice software. This check only looks at your public website and email settings, which vendors often don't cover. Would a quick look be useful?", then: "Accept a no straight away; offer to email information." },
+    ],
+  },
+  retail: {
+    label: "Retail / e-commerce",
+    hook: "I'll be quick. Shoppers trust your website with orders and their details, and we help check that the public side of it is set up well.",
+    points: [
+      "Their store and checkout pages are the focus; card processing is usually handled by a provider.",
+      "Ask which platform the store runs on and who updates it.",
+      "Offer the free one-minute check of public settings, only with their clear yes.",
+    ],
+    objections: [
+      { id: "rt-platform", label: "\"Our platform takes care of security.\"", say: "The platform covers a lot, you're right. The check looks at the settings that are still yours, like your domain's email setup. Want me to run it?", then: "Only run it after a clear yes." },
+    ],
+  },
+  other: {
+    label: "Other",
+    hook: STAGES[1].say,
+    points: [
+      "Lead with who you are and why you're calling, then ask permission.",
+      "Ask who manages their website and email.",
+      "Offer the free one-minute check of public settings, only with their clear yes.",
+    ],
+    objections: [],
+  },
+};
+
+/* The reminder shown on every call screen. */
+export const COMPLIANCE_REMINDER = "No scare tactics, no false claims. Never suggest anything bad has already happened to them, never invent numbers, and accept \"no\" the first time.";

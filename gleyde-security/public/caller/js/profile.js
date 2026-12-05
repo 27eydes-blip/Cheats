@@ -1,4 +1,5 @@
-/* Profile: display name, goal (within the admin's limits), working hours and a short bio.
+/* Profile: display name, goal (within the admin's limits), working hours, a short bio and
+   an optional booking link.
    Identity itself (email, sign-in) comes from Cloudflare Access and can't be changed here. */
 import { api, ApiError } from "./api.js";
 import { levelLine, setAvatar } from "./art.js";
@@ -19,6 +20,7 @@ function fill(r) {
   f.elements.bio.value = p.bio || "";
   f.elements.work_start.value = p.work_start || "";
   f.elements.work_end.value = p.work_end || "";
+  f.elements.booking_url.value = p.booking_url || "";
   const goal = $("#pf-goal");
   goal.min = String(r.goal.min);
   goal.max = String(r.goal.max);
@@ -50,6 +52,7 @@ export function initProfile(savedCb) {
       daily_goal: v("daily_goal") ? Number(v("daily_goal")) : null,
       work_start: v("work_start") || null,
       work_end: v("work_end") || null,
+      booking_url: v("booking_url") || null,
     };
     setStatus(status, "Saving…");
     try {
@@ -57,6 +60,7 @@ export function initProfile(savedCb) {
       showFieldErrors(f, "pf", {});
       fill(r);
       state.me.user = { ...state.me.user, ...r.profile, first_name: r.profile.name };
+      $("#call-lead-booking").hidden = !state.me.user.booking_url;
       state.me.dailyGoal = r.goal.current;
       markStale("today", "welcome", "stats");
       onSaved();

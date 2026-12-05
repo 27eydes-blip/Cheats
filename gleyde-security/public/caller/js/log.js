@@ -17,6 +17,8 @@ export function initLog() {
   const f = form();
   const industry = $("#lf-industry");
   for (const [v, label] of Object.entries(state.me.industries)) industry.append(el("option", { value: v, text: label }));
+  const st = $("#lf-state");
+  for (const [v, label] of Object.entries(state.me.states || {})) st.append(el("option", { value: v, text: label }));
   const chips = $("#lf-outcomes");
   for (const [v, label] of Object.entries(state.me.outcomes)) {
     chips.append(el("label", { class: `chip ${v === "do_not_call" ? "chip-dnc" : ""}` },
@@ -123,7 +125,8 @@ export function leadToForm(lead, today = state.me?.today) {
   const keepFollow = lead.follow_up_on && today && lead.follow_up_on > today;
   return {
     id: lead.id, business: lead.business, contact_name: lead.contact_name, phone: lead.phone_display, website: lead.website,
-    industry: lead.industry, grade: lead.grade, next_step: lead.next_step, priority: lead.priority,
+    industry: lead.industry, grade: lead.grade, next_step: lead.next_step, priority: lead.priority, state: lead.state,
+    booked_for: lead.outcome === "audit_booked" ? lead.booked_for : null,
     follow_up_on: keepFollow ? lead.follow_up_on : null, follow_up_at: keepFollow ? lead.follow_up_at : null,
   };
 }

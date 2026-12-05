@@ -143,7 +143,18 @@
       <div class="ethics" role="note" aria-label="Call rules">
         <p><strong>Every call:</strong> be truthful. No scare tactics. Get a clear yes before any check. Stop if they ask. Never exaggerate a finding.</p>
         <p class="small">Check the do-not-call list before you dial. Follow do-not-call rules, and never use an autodialer or a prerecorded message to call cell phones.</p>
+        <p class="small" id="call-reminder"></p>
       </div>
+
+      <div class="call-tools">
+        <button class="btn btn-gold btn-lg" type="button" id="call-next">Load next lead</button>
+        <div class="consent">
+          <input id="kbd-on" type="checkbox" aria-describedby="kbd-help">
+          <label for="kbd-on">Keyboard shortcuts</label>
+        </div>
+        <p class="muted small" id="kbd-help">When on: <kbd>N</kbd> next lead, <kbd>S</kbd> start or end the call, <kbd>1</kbd>–<kbd>6</kbd> pick an outcome. Shortcuts never work while you're typing. Turning them off lasts until you reload the page.</p>
+      </div>
+      <p class="form-status" id="call-next-status" role="status"></p>
 
       <div class="card call-lead" id="call-lead" hidden>
         <div>
@@ -153,9 +164,28 @@
         </div>
         <div class="actions">
           <a class="btn btn-ghost btn-sm" id="call-lead-tel" href="./#call">Dial</a>
+          <button class="btn btn-ghost btn-sm" type="button" id="call-lead-booking" hidden>Copy booking link</button>
           <button class="btn btn-ghost btn-sm" type="button" id="call-lead-clear">Not this lead</button>
         </div>
       </div>
+
+      <section class="card prep" id="prep" aria-labelledby="prep-h" hidden>
+        <h3 id="prep-h">Before you dial</h3>
+        <p class="banner" id="prep-time" role="status"></p>
+        <p class="banner banner-err" id="prep-dnc" hidden>This number is on the do-not-call list. Don't call it.</p>
+        <h4 class="prep-sub" id="prep-points-h">Three things to mention</h4>
+        <ol class="prep-points" id="prep-points" aria-labelledby="prep-points-h"></ol>
+        <p class="muted small" id="prep-source"></p>
+        <div class="prep-check" id="prep-check" hidden>
+          <p class="small">Only once the owner clearly says yes on this call, run the free passive check of <strong id="prep-domain"></strong> (public settings only).</p>
+          <div class="consent">
+            <input id="prep-consent" type="checkbox">
+            <label for="prep-consent">The owner said yes to the check on this call</label>
+          </div>
+          <button class="btn btn-ghost" type="button" id="prep-run">Run free check</button>
+          <p class="form-status" id="prep-status" role="status"></p>
+        </div>
+      </section>
 
       <div class="call-bar card" id="call-bar">
         <p class="call-state"><span class="state-standby">Standby</span><span class="state-live">Live</span></p>
@@ -182,11 +212,25 @@
             <option value="">No follow-up</option><option value="1">Tomorrow</option><option value="3">In 3 days</option><option value="7">Next week</option>
           </select>
         </div>
+        <div class="ob-dates">
+          <div class="field">
+            <label for="ob-date">Or pick a call-back date</label>
+            <input id="ob-date" type="date">
+          </div>
+          <div class="field">
+            <label for="ob-booked">Audit date <span class="opt">(if booked)</span></label>
+            <input id="ob-booked" type="date">
+          </div>
+        </div>
+        <div class="consent">
+          <input id="ob-autonext" type="checkbox" checked>
+          <label for="ob-autonext">Load the next lead when I save</label>
+        </div>
         <div class="actions">
           <button class="btn btn-ghost" type="button" id="ob-details">Add details instead</button>
           <button class="btn btn-ghost" type="button" id="ob-skip">Skip</button>
         </div>
-        <p class="muted small kbd-only">Keys 1 to 6 pick an outcome.</p>
+        <p class="muted small kbd-only" id="ob-keys" hidden>Keys 1 to 6 pick an outcome.</p>
         <p class="form-status" id="ob-status" role="status"></p>
       </section>
 
@@ -203,6 +247,8 @@
 
       <h3 class="section-h">If they say…</h3>
       <div class="objections" id="objections"></div>
+      <h3 class="section-h" id="ind-obj-h" hidden></h3>
+      <div class="objections" id="ind-objections" aria-labelledby="ind-obj-h" hidden></div>
     </section>
 
     <!-- ============================== CHECK -->
@@ -301,6 +347,11 @@
             <p class="field-error" id="lf-industry-err"></p>
           </div>
           <div class="field">
+            <label for="lf-state">State <span class="opt">(for their local time)</span></label>
+            <select id="lf-state" name="state" aria-describedby="lf-state-err"><option value="">Pick one</option></select>
+            <p class="field-error" id="lf-state-err"></p>
+          </div>
+          <div class="field">
             <label for="lf-grade">Grade <span class="opt">(from a check)</span></label>
             <select id="lf-grade" name="grade" aria-describedby="lf-grade-err">
               <option value="">None</option><option>A</option><option>B</option><option>C</option><option>D</option><option>F</option>
@@ -345,6 +396,11 @@
             <label for="lf-time">Follow-up time <span class="opt">(optional)</span></label>
             <input id="lf-time" name="follow_up_at" type="time" aria-describedby="lf-follow_up_at-err">
             <p class="field-error" id="lf-follow_up_at-err"></p>
+          </div>
+          <div class="field">
+            <label for="lf-booked">Audit date <span class="opt">(if booked)</span></label>
+            <input id="lf-booked" name="booked_for" type="date" aria-describedby="lf-booked_for-err">
+            <p class="field-error" id="lf-booked_for-err"></p>
           </div>
         </div>
         <div class="actions">
@@ -414,7 +470,12 @@
           <input type="radio" name="period" value="90" id="st-p90"><label for="st-p90">90 days</label>
         </fieldset>
       </div>
-      <p class="lede">Only your own numbers. Nobody else sees this page.</p>
+      <p class="lede" id="st-lede">Only your own numbers. Nobody else sees this page except an admin.</p>
+      <div class="field field-inline" id="st-who" hidden>
+        <label for="st-caller">Show stats for</label>
+        <select id="st-caller"><option value="">Me</option></select>
+      </div>
+      <ul class="tiles calling-tiles" id="st-calling" aria-label="Dials, connects and bookings"></ul>
       <div class="stats-grid">
         <div class="card level-card" id="st-level"><span class="skel skel-row" aria-hidden="true"></span></div>
         <div class="card funnel-card">
@@ -462,10 +523,12 @@
       <p class="lede">Role-play a call with a simulated, skeptical business owner. Then get scored on your opening, permission, honesty, objection handling and next step.</p>
       <p class="banner banner-warn" id="pr-off" hidden></p>
       <div class="card practice-card" id="pr-card">
-        <p class="muted small privacy-note">Your conversation is never saved. Only your scores and a two-sentence summary are kept. Use made-up details: passwords, emails and phone numbers are removed automatically.</p>
-        <fieldset class="chips" id="pr-scenarios">
+        <p class="muted small privacy-note">Your conversation is never saved. Only your scores, a two-sentence summary and the one thing to fix are kept. Use made-up details: passwords, emails and phone numbers are removed automatically.</p>
+        <fieldset class="chips" id="pr-scenarios" aria-describedby="pr-blurb">
           <legend>Who are you calling?</legend>
         </fieldset>
+        <p class="muted small persona-blurb" id="pr-blurb" aria-live="polite"></p>
+        <p class="muted small">Practice never dials anyone. The owner is simulated, and no real number is ever called.</p>
         <ol class="convo" id="pr-log" aria-live="polite" aria-label="Practice conversation"></ol>
         <form class="practice-form" id="pr-form" novalidate>
           <div class="field">
@@ -532,6 +595,12 @@
             <p class="field-error" id="pf-work_end-err"></p>
           </div>
         </div>
+        <div class="field">
+          <label for="pf-booking">Booking link <span class="opt">(optional)</span></label>
+          <input id="pf-booking" name="booking_url" type="url" inputmode="url" maxlength="200" autocomplete="off" spellcheck="false" aria-describedby="pf-booking-help pf-booking_url-err">
+          <p class="muted small" id="pf-booking-help">Your own scheduling page (https only), e.g. a calendar booking link. It goes into booking email drafts and the call screen's "Copy booking link".</p>
+          <p class="field-error" id="pf-booking_url-err"></p>
+        </div>
         <button class="btn btn-gold" type="submit">Save profile</button>
         <p class="form-status" id="pf-status" role="status"></p>
       </form>
@@ -554,6 +623,31 @@
     <section class="view" data-view="admin" aria-labelledby="h-admin" hidden>
       <h2 id="h-admin" tabindex="-1">Admin</h2>
       <ul class="tiles" id="ad-team" aria-label="Team numbers"></ul>
+
+      <div class="card">
+        <h3 id="ad-pipe-h">Pipeline by stage</h3>
+        <p class="muted small" id="ad-pipe-note">Live leads by their latest outcome.</p>
+        <ul class="stage-bars" id="ad-stages" aria-labelledby="ad-pipe-h"></ul>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="ad-pipe-cap">
+          <table class="table">
+            <caption id="ad-pipe-cap" class="sr-only">Pipeline by caller and stage</caption>
+            <thead id="ad-pipe-head"></thead>
+            <tbody id="ad-pipe-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 id="ad-act-h">Activity by caller, last 7 days</h3>
+        <p class="muted small">Dials per day. The week column shows dials / connects / bookings.</p>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="ad-act-cap">
+          <table class="table">
+            <caption id="ad-act-cap" class="sr-only">Dials per caller per day, last 7 days</caption>
+            <thead id="ad-act-head"></thead>
+            <tbody id="ad-act-body"></tbody>
+          </table>
+        </div>
+      </div>
 
       <div class="card">
         <h3>Callers</h3>
