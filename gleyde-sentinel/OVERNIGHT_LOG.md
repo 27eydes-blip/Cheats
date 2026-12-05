@@ -4,7 +4,101 @@ Branch `phase-3c`, from `phase-3b` (604c6b1b). Not merged to main. Unattended ru
 
 ## SUMMARY
 
-(written at the end of the run)
+**CI:** run 47477059873 on 483b8f1b is **all green**: 11 jobs. They are tests on Linux, Windows and macOS × Python
+3.11/3.12, three builds, `security` (bandit, the secrets scan, pip-audit `--strict`, and the CycloneDX SBOM
+artifact), and the **30-minute soak**. The local suite passed 3 times in a row: 888 passed, 1 skipped each
+time; 889 after the last fix. Not every commit on the branch was green, though:
+- the Item 3 commit failed `security`, because of a literal soak password I wrote;
+- two commits failed a Windows test, because of a real Windows audit bug and a test that did not wait out the
+  new delivery state;
+- several soak runs were cancelled by my next push.
+
+All are fixed and described below.
+
+**Security findings:**
+- 12 fixed (docs/SECURITY_FINDINGS.md): 7 from fuzzing, 5 from bandit. Among them:
+  - a non-UTF-8 file name stopped a whole scan, so a planted file could hide everything after it;
+  - an open redirect after login;
+  - NaN and huge timestamps on the fleet server;
+  - type confusion in the config;
+  - unescaped line separators in reports;
+  - trojan-source characters in the source;
+  - asserts used as checks;
+  - `urlopen` accepting `file://`;
+  - silently swallowed loop errors.
+- Not fixed, each with a written reason (all reviewed false positives, no blanket suppression):
+  - B608 SQL fragments ×12, constants only;
+  - B105 env-var names ×6;
+  - B108 ×1;
+  - B406 ×3;
+  - B311 seeded randomness ×5;
+  - B404/B603 fixed-argv subprocess ×4;
+  - B110 deliberate cleanups ×7;
+  - 26 reviewed secrets-scan hits.
+- pip-audit found no known vulnerabilities.
+- Found later and fixed:
+  - Windows: replacing `audit.head` while another process held it open stopped that writer mid-chain;
+  - the soak found a thread leak (one per scan), audit writes wedged by an open transaction, and unbounded
+    scan history.
+
+**Chaos results:**
+
+| Fault | Result |
+|---|---|
+| Kill mid-scan | Scan marked interrupted, not counted as complete |
+| Kill mid-quarantine (3 points) | Recovered, no quarantined file lost, half-done records rolled back |
+| Kill mid-alert-send | Never sent twice. Doctor warns about a delivery whose outcome is unknown |
+| Kill mid-DB-write | All-or-nothing |
+| Disk full | Original kept, doctor FAIL |
+| Clock back / forward | No skipped run, a single catch-up run |
+| Corrupt database | Doctor FAIL with a clear message |
+| Vault key removed | Clear refusal, works again when the key is back |
+
+Every case either recovered or failed clearly. None is BLOCKED.
+
+**What shipped:**
+- docs/THREAT_MODEL.md and SECURITY.md;
+- the static analysis and SBOM CI job, and hypothesis fuzzing of the hostile-input surfaces;
+- the keyed hash-chain audit log, with `audit verify`, a doctor check and a critical alert;
+- the config integrity check;
+- per-user dashboard and fleet accounts (admin / read-only), TOTP 2FA, single-use hashed recovery codes, and a
+  login lockout that persists across restarts;
+- chaos tests and their fixes;
+- encrypted backups (no vault key inside);
+- retention and purge, with the chain kept intact;
+- docs/DATA_STORED.md and the 30-minute CI soak;
+- Ed25519-signed update manifests: `check`, `apply` and `rollback`;
+- CI code-signing steps that skip without secrets, and docs/SIGNING.md;
+- scheduled ruleset updates through the false-positive gate;
+- the in-memory-loading signal, and nested archives to depth 5 (cap 8) with shared limits;
+- a new held-out set (TEST 3C: 0/10 before, 7/10 after, 0 false positives);
+- docs/DATA_HANDLING.md.
+
+**BLOCKED:** nothing.
+
+**Still weak (do not oversell):**
+- **Updates are not live.** No release signing key exists, and the bundled key file is empty, so `update
+  check` says "not configured". `update apply` stages a release and switches a pointer that the installers and
+  services do not read yet.
+- **Nothing is code-signed.** There are no certificates. SmartScreen and Gatekeeper will still warn.
+- **Admin-level attackers.** The audit chain detects database-only tampering. Anyone with the data folder's
+  owner account can also read `local.key` and rewrite the whole chain. The fleet server stores the chain head
+  but never compares successive heads.
+- **Detection is synthetic-measured only**, by the same author who wrote the logic.
+  - TEST is no longer blind for the two gap samples that were fixed.
+  - One behaviour alone still only flags, and so do in-memory loaders with an embedded payload.
+  - Code that never touches disk is invisible.
+- **Soak memory.** RSS rose from 117 to 133 MB over 30 minutes after warm-up. That is within the bound, but
+  still a slow creep, and a multi-day run has never been measured. The audit log grows for ever, by design.
+- **Never tested on a real client machine:** TOTP, backups and retention included.
+
+**Shield promises:** 3C changed no row (docs/SHIELD_OPERATIONS.md section 7).
+- Real: email and SMS alerts, scheduled scans, the monthly report (mostly real), and the
+  uptime/SSL/SPF/DKIM/DMARC/header checks.
+- Not real: outdated-software and plugin alerts, website malware scanning, a letter grade.
+
+3C adds trust around those rows (audit log, 2FA, backups, an honest data-handling page). It makes no new
+promise real, and DATA_HANDLING.md makes **no compliance claim**.
 
 ## Item 1: self-audit
 
@@ -108,6 +202,12 @@ Decisions:
   - read-only refused on every POST route of the dashboard and the fleet server;
   - lockout across a restart and under clock jumps;
   - last admin; legacy migration; CLI.
+- **Late fix (483b8f1b), found by the Windows CI runner:**
+  - Windows refuses to replace a file that another process has open, so `audit.head` could not always be
+    replaced, and the PermissionError stopped a concurrent writer mid-chain.
+  - Anchor reads and replaces now retry briefly. If the file stays locked, the older anchor is kept (it still
+    verifies) and the next entry moves it on. Entries are never lost.
+  - Regression test: `test_head_anchor_survives_windows_sharing_violations`.
 
 ## Item 3: reliability and recovery
 
