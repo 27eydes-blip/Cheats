@@ -143,7 +143,9 @@ def test_starter_rules_quiet_on_own_source():
 
 
 def test_starter_rules_tightened_against_known_fps():
-    engine = build_yara(Config(data_dir=Path("/nonexistent")))
+    cfg = Config(data_dir=Path("/nonexistent"))
+    cfg.rules.clean_system_list = False  # the rules as written, not this OS's shipped list
+    engine = build_yara(cfg)
     names = lambda data: {f.check for f in engine.match(data)}  # noqa: E731
     p, s = b"Power" + b"Shell", b"Invoke-" + b"Expression"
     # git-lfs: an 11 MB Go ELF with the words megabytes apart
@@ -173,6 +175,7 @@ def test_starter_gate_disables_noisy_rule(cfg: Config, tmp_path: Path):
     from sentinel.ruleset.starter_gate import disabled_path, starter_fpcheck
 
     cfg.rules.fp_min_corpus_files = 10
+    cfg.rules.clean_system_list = False  # only the local gate's own list
     root = make_corpus(tmp_path)
     rep = starter_fpcheck(cfg, roots=[C.CorpusRoot(root, C.SYSTEM)])
     assert rep.passed and set(rep.disabled) == {"sentinel-starter:Known_Bad_Tool_Strings"}
@@ -184,7 +187,9 @@ def test_starter_gate_disables_noisy_rule(cfg: Config, tmp_path: Path):
     assert not engine.match((root / "noisy.txt").read_bytes())
     assert {f.check for f in engine.match(EICAR)} == {"yara:EICAR_Test_File"}  # others still on
     # the disabled list is part of the cache key: results are re-evaluated
-    assert engine.fingerprint() != build_yara(Config(data_dir=tmp_path / "other")).fingerprint()
+    other = Config(data_dir=tmp_path / "other")
+    other.rules.clean_system_list = False
+    assert engine.fingerprint() != build_yara(other).fingerprint()
     # rebuilt worker engines honour it too
     from sentinel.scanner.yara_rules import YaraEngine
     assert YaraEngine.from_spec(engine.spec()).starter_disabled == {"Known_Bad_Tool_Strings"}

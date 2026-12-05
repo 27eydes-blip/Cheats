@@ -79,7 +79,7 @@ def build_yara(cfg: Config) -> YaraEngine | None:
     from sentinel.ruleset.starter_gate import STARTER_SOURCE, load_disabled
     from sentinel.ruleset.tiers import TierPolicy
 
-    shipped = shipped_disabled()
+    shipped = shipped_disabled() if cfg.rules.clean_system_list else {}
     starter = {d["rule"] for d in load_disabled(cfg).values()}
     starter |= {d.get("rule", rid.split(":", 1)[-1]) for rid, d in shipped.items() if rid.startswith(STARTER_SOURCE + ":")}
     return YaraEngine(dirs, timeout=cfg.scanner.yara_timeout,

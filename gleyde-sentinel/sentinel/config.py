@@ -175,6 +175,10 @@ class RulesConfig:
     allow_restricted_rule_files: bool = False
     # Use the promoted community ruleset (<data_dir>/rulesets/active) when scanning.
     use_active_ruleset: bool = True
+    # Apply the shipped per-platform list of rules that matched files on real, clean operating systems
+    # (sentinel/data/clean_system_disabled.json, built by CI). Off: those rules fire again, with the
+    # false positives that list records.
+    clean_system_list: bool = True
     # At promote time, split rules into file-type groups (PE, ELF, Mach-O, OLE, PDF,
     # zip, RTF) by the magic check in their condition; a file only runs the
     # type-independent rules plus its own type's group. Lossless; see ruleset/groups.py.

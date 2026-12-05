@@ -1,1 +1,142 @@
-{}
+{
+ "linux": {
+  "sentinel-starter:PowerShell_Download_Cradle": {
+   "rule": "PowerShell_Download_Cradle",
+   "hits": 13,
+   "evidence": [
+    "/opt/microsoft/powershell/7/Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1",
+    "/opt/pipx/venvs/ansible-core/lib/python3.14/site-packages/ansible/_internal/_powershell/_script.py",
+    "/opt/pipx/venvs/ansible-core/lib/python3.14/site-packages/ansible/executor/powershell/exec_wrapper.ps1",
+    "/opt/pipx/venvs/ansible-core/lib/python3.14/site-packages/ansible_collections/ansible/windows/plugins/modules/win_shell.ps1",
+    "/opt/pipx/venvs/ansible-core/lib/python3.14/site-packages/ansible_collections/community/general/CHANGELOG.md"
+   ],
+   "reason": "matched 13 clean file(s)"
+  },
+  "signature-base/yara/apt_fvey_shadowbroker_dec16.yar:FVEY_ShadowBroker_Auct_Dez16_Strings": {
+   "rule": "FVEY_ShadowBroker_Auct_Dez16_Strings",
+   "hits": 2,
+   "evidence": [
+    "/usr/local/aws-sam-cli/1.174.1/dist/_internal/pydantic_core/_pydantic_core.cpython-311-x86_64-linux-gnu.so",
+    "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pydantic_core/_pydantic_core.cpython-312-x86_64-linux-gnu.so"
+   ],
+   "reason": "matched 2 clean system file(s) in the full scan"
+  },
+  "signature-base/yara/expl_log4j_cve_2021_44228.yar:EXPL_Log4j_CVE_2021_44228_Dec21_Soft": {
+   "rule": "EXPL_Log4j_CVE_2021_44228_Dec21_Soft",
+   "hits": 1,
+   "evidence": [
+    "/opt/hostedtoolcache/CodeQL/2.27.6/x64/codeql/qlpacks/codeql/java-queries/1.12.2/experimental/Security/CWE/CWE-020/Log4jJndiInjection.md"
+   ],
+   "reason": "matched 1 clean system file(s) in the full scan"
+  },
+  "signature-base/yara/expl_log4j_cve_2021_44228.yar:EXPL_Log4j_CallBackDomain_IOCs_Dec21_1": {
+   "rule": "EXPL_Log4j_CallBackDomain_IOCs_Dec21_1",
+   "hits": 1,
+   "evidence": [
+    "/opt/hostedtoolcache/CodeQL/2.27.6/x64/codeql/qlpacks/codeql/java-queries/1.12.2/experimental/Security/CWE/CWE-020/Log4jJndiInjection.md"
+   ],
+   "reason": "matched 1 clean system file(s) in the full scan"
+  },
+  "signature-base/yara/gen_powershell_susp.yar:Suspicious_PowerShell_WebDownload_1": {
+   "rule": "Suspicious_PowerShell_WebDownload_1",
+   "hits": 1,
+   "evidence": [
+    "/opt/pipx/venvs/ansible-core/lib/python3.14/site-packages/ansible_test/_util/target/setup/entrypoint.ps1"
+   ],
+   "reason": "matched 1 clean system file(s) in the full scan"
+  }
+ },
+ "macos": {
+  "sentinel-starter:PowerShell_Download_Cradle": {
+   "rule": "PowerShell_Download_Cradle",
+   "hits": 10,
+   "evidence": [
+    "/usr/local/microsoft/powershell/7/Microsoft.PowerShell.ConsoleHost.dll",
+    "/usr/local/microsoft/powershell/7/Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1",
+    "/usr/local/share/powershell/Modules/Az.StackHCI/2.7.1/StackHCI.Autorest/custom/stackhci.ps1",
+    "/usr/local/share/powershell/Modules/PSScriptAnalyzer/1.25.0/Settings/core-6.1.0-linux-arm.json",
+    "/usr/local/share/powershell/Modules/PSScriptAnalyzer/1.25.0/Settings/core-6.1.0-linux.json"
+   ],
+   "reason": "matched 10 clean file(s)"
+  },
+  "signature-base/yara/apt_cobaltstrike_evasive.yar:CobaltStrike_C2_Host_Indicator": {
+   "rule": "CobaltStrike_C2_Host_Indicator",
+   "hits": 2,
+   "evidence": [
+    "/System/Library/Frameworks/Foundation.framework/Versions/C/Resources/URL.loctable",
+    "/System/Library/Tcl/8.5/xotcl1.6.6/comm/Dav.xotcl"
+   ],
+   "reason": "matched 2 clean system file(s) in the full scan"
+  },
+  "signature-base/yara/susp_claude_magic_strings.yar:SUSP_Claude_Refusal_Magic_String_Jan26": {
+   "rule": "SUSP_Claude_Refusal_Magic_String_Jan26",
+   "hits": 1,
+   "evidence": [
+    "/opt/homebrew/Cellar/pkgconf/3.0.11/share/doc/pkgconf/CONTRIBUTING.md"
+   ],
+   "reason": "matched 1 clean file(s) (allowed: 0 in system dirs, 0 elsewhere)"
+  }
+ },
+ "windows": {
+  "sentinel-starter:Known_Bad_Tool_Strings": {
+   "rule": "Known_Bad_Tool_Strings",
+   "hits": 1,
+   "evidence": [
+    "C:\\Windows\\Panther\\WaSetup.xml"
+   ],
+   "reason": "matched 1 clean file(s)"
+  },
+  "sentinel-starter:Packed_UPX_Executable": {
+   "rule": "Packed_UPX_Executable",
+   "hits": 1,
+   "evidence": [
+    "C:\\Program Files\\ImageMagick-7.1.2-Q16-HDRI\\uninstall\\PathTool.exe"
+   ],
+   "reason": "matched 1 clean system file(s) in the full scan"
+  },
+  "sentinel-starter:PowerShell_Download_Cradle": {
+   "rule": "PowerShell_Download_Cradle",
+   "hits": 17,
+   "evidence": [
+    "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\vcpkg\\vcpkg-init.ps1",
+    "C:\\Program Files\\PowerShell\\7\\it\\Microsoft.PowerShell.ConsoleHost.resources.dll",
+    "C:\\Program Files\\PowerShell\\7\\ru\\Microsoft.PowerShell.ConsoleHost.resources.dll",
+    "C:\\Program Files\\PowerShell\\7\\tr\\Microsoft.PowerShell.ConsoleHost.resources.dll",
+    "C:\\Program Files\\WindowsPowerShell\\Modules\\PSScriptAnalyzer\\1.25.0\\Settings\\desktop-3.0-windows.json"
+   ],
+   "reason": "matched 17 clean file(s)"
+  },
+  "signature-base/yara/expl_log4j_cve_2021_44228.yar:EXPL_Log4j_CVE_2021_44228_Dec21_Soft": {
+   "rule": "EXPL_Log4j_CVE_2021_44228_Dec21_Soft",
+   "hits": 1,
+   "evidence": [
+    "C:\\hostedtoolcache\\windows\\CodeQL\\2.27.6\\x64\\codeql\\qlpacks\\codeql\\java-queries\\1.12.2\\experimental\\Security\\CWE\\CWE-020\\Log4jJndiInjection.md"
+   ],
+   "reason": "matched 1 clean file(s) (allowed: 0 in system dirs, 0 elsewhere)"
+  },
+  "signature-base/yara/expl_log4j_cve_2021_44228.yar:EXPL_Log4j_CallBackDomain_IOCs_Dec21_1": {
+   "rule": "EXPL_Log4j_CallBackDomain_IOCs_Dec21_1",
+   "hits": 1,
+   "evidence": [
+    "C:\\hostedtoolcache\\windows\\CodeQL\\2.27.6\\x64\\codeql\\qlpacks\\codeql\\java-queries\\1.12.2\\experimental\\Security\\CWE\\CWE-020\\Log4jJndiInjection.md"
+   ],
+   "reason": "matched 1 clean file(s) (allowed: 0 in system dirs, 0 elsewhere)"
+  },
+  "signature-base/yara/gen_cert_payloads.yar:SUSP_certificate_payload": {
+   "rule": "SUSP_certificate_payload",
+   "hits": 1,
+   "evidence": [
+    "C:\\Program Files\\OpenSSL\\tests\\recipes\\04-test_pem_reading_data\\cert-leadingwhitespace.pem"
+   ],
+   "reason": "matched 1 clean file(s) (allowed: 0 in system dirs, 0 elsewhere)"
+  },
+  "signature-base/yara/mal_lockbit_lnx_macos_apr23.yar:MAL_RANSOM_LockBit_Apr23_1": {
+   "rule": "MAL_RANSOM_LockBit_Apr23_1",
+   "hits": 1,
+   "evidence": [
+    "C:\\Windows\\System32\\MRT.exe"
+   ],
+   "reason": "matched 1 clean system file(s) in the full scan"
+  }
+ }
+}

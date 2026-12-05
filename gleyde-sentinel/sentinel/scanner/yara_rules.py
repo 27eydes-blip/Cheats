@@ -155,7 +155,9 @@ class YaraEngine:
         if self.community_dir is not None and (Path(self.community_dir) / "manifest.json").is_file():
             try:
                 self.community = CommunitySet(Path(self.community_dir), self.policy)
-                self.community.disabled |= self.platform_disabled
+                # only ids this ruleset has, so the status does not count rules that are not even loaded
+                known = {m["id"] for m in self.community.meta.values()}
+                self.community.disabled |= self.platform_disabled & known
             except (OSError, ValueError, KeyError, yara.Error) as exc:
                 self.errors.append((Path(self.community_dir), f"community ruleset not loaded: {exc}"))
         good: dict[str, str] = {}

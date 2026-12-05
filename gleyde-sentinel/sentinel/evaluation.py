@@ -313,6 +313,10 @@ def _eval_config(cfg: Config) -> Config:
     c = copy.deepcopy(cfg)
     c.scanner.odd_locations = []  # the corpus lives in a temp folder: location is not measured
     c.scanner.cache = False
+    # Measure the rules as written. The shipped clean-system list differs by OS (Windows switches off more
+    # rules than Linux), so applying it would make the same corpus score differently on each OS; its cost
+    # is measured separately (tests/test_clean_system_3d.py) and stated in the report.
+    c.rules.clean_system_list = False
     return c
 
 
@@ -550,7 +554,10 @@ def render_markdown(result: dict[str, Any]) -> str:
         f"Generated {meta['generated_at']} by `sentinel eval` on {meta['platform']}, Python {meta['python']}. "
         f"Quarantine threshold {meta['threshold']}. YARA "
         f"{'active' if meta['yara_active'] else 'NOT active (YARA checks did not run)'}; community ruleset "
-        f"{'used' if meta['community_ruleset'] else 'not used (starter rules only)'}.",
+        f"{'used' if meta['community_ruleset'] else 'not used (starter rules only)'}. Rules are measured as "
+        "written: the shipped per-platform clean-system list (rules that matched files on real, clean "
+        "operating systems) is not applied here, and on a real install it lowers detection of some of "
+        "these samples (see OVERNIGHT_LOG.md, Phase 3D item 2).",
         "",
         "## Summary",
         "",

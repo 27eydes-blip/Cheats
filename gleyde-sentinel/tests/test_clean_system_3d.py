@@ -152,3 +152,50 @@ def test_clean_fp_tool_skips_its_data_the_checkout_and_the_mac_data_volume(tmp_p
     dirs = T.skip_dirs(cfg)
     assert cfg.data_dir in dirs and T.ROOT in dirs and Path("/System/Volumes/Data") in dirs
     assert (T.ROOT / "gleyde-sentinel" / "tools" / "clean_system_fp.py").is_file()
+
+
+def test_shipped_lists_come_from_the_real_runs_with_evidence():
+    """The shipped per-platform lists (built from the CI clean-system runs) are present, each rule with
+    the clean files it matched; none of them is a scanner-internal check."""
+    import json
+
+    from sentinel.ruleset.clean_system import SHIPPED, shipped_disabled
+
+    data = json.loads(SHIPPED.read_text(encoding="utf-8"))
+    assert set(data) == {"linux", "macos", "windows"}
+    for plat in ("linux", "darwin", "win32"):
+        rules = shipped_disabled(plat)
+        assert rules, plat
+        for rid, d in rules.items():
+            assert ":" in rid and d["evidence"] and 1 <= len(d["evidence"]) <= 5 and d["hits"] >= 1
+    assert "MAL_RANSOM_LockBit_Apr23_1" in {d["rule"] for d in shipped_disabled("win32").values()}
+
+
+def test_cost_of_the_shipped_list_on_the_eval_corpus(tmp_path, monkeypatch, capsys):
+    """The eval measures rules as written. Here the shipped list for THIS OS is applied to the same corpus:
+    it may only lower scores (the cost, printed), never add a clean-sample quarantine, and EICAR stays decisive."""
+    from sentinel import evaluation as EV
+    from sentinel.config import Config
+
+    real = EV._eval_config
+
+    def with_list(cfg):
+        c = real(cfg)
+        c.rules.clean_system_list = True
+        return c
+
+    base = EV.run(Config(data_dir=tmp_path / "a"), tmp_path / "wa")
+    monkeypatch.setattr(EV, "_eval_config", with_list)
+    shipped = EV.run(Config(data_dir=tmp_path / "b"), tmp_path / "wb")
+    for split in (EV.TRAIN, EV.TEST):
+        a = {s["name"]: s for s in base[split]["samples"]}
+        for s in shipped[split]["samples"]:
+            assert s["score"] <= a[s["name"]]["score"], s["name"]
+            if s["label"] == EV.CLEAN:
+                # no NEW false positive (the eval's known held-out false positives stay what they are)
+                assert not s["quarantine"] or a[s["name"]]["quarantine"], s["name"]
+            if s["category"] == "eicar":
+                assert s["quarantine"]
+        lost = [n for n, s in a.items() if s["quarantine"] and not {x["name"]: x for x in shipped[split]["samples"]}[n]["quarantine"]]
+        print(f"{split}: quarantined {base[split]['malicious']['detected']} -> "
+              f"{shipped[split]['malicious']['detected']} of {base[split]['malicious']['samples']}; lost: {lost}")
