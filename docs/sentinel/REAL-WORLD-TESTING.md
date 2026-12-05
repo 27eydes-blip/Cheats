@@ -74,7 +74,7 @@ Notes:
 - **30-minute soak (CI, Linux, `40e77b4a`):** passed (3,680 rounds); memory flat at 117 MB.
   - Fleet check-in time grew from 5 to about 236 ms and purge time from 4 to 70 ms, because each check-in re-verifies the whole audit log (security review #16).
   - Harmless at this scale; fleet is off by default.
-- **2-hour accelerated soak (CI, all 3 OSes; months of simulated time):** passed on `phase-3d` (run 47503669854). A rerun on `40e77b4a` was started: **[FILLED IN BELOW]**.
+- **2-hour accelerated soak (CI, all 3 OSes; months of simulated time):** passed on `phase-3d` (run 47503669854). **Passed again on `40e77b4a`** on all 3 OSes (run 47561656368, 2 hours each). Note: GitHub only runs scheduled jobs from the default branch, so this "nightly" soak does not actually run nightly until the workflow is on `main`.
 - **Not measured:** a real PC under office load, a laptop on battery, a large shared drive, or a network drive.
 
 ## 5. Offline and sleep
