@@ -89,8 +89,9 @@ export function sameString(a, b) {
   return diff === 0;
 }
 
-/* Returns null when the write may go ahead, else { status, error }. */
-export async function checkWrite(request, env, user, now = Date.now()) {
+/* Returns null when the write may go ahead, else { status, error }.
+   `tokenFor` lets the Command Center reuse this check with its own token label. */
+export async function checkWrite(request, env, user, now = Date.now(), tokenFor = csrfToken) {
   // A browser always sends Origin on a POST/DELETE fetch; a missing one is refused.
   const origin = request.headers.get("Origin");
   if (!origin || !allowedOrigins(request, env).has(origin)) return { status: 403, error: "Forbidden." };
@@ -99,7 +100,7 @@ export async function checkWrite(request, env, user, now = Date.now()) {
   if (!csrfSecret(env)) return { status: 503, error: "Saving is switched off until the dashboard's CSRF secret is set." };
   const sent = request.headers.get("X-CSRF-Token") || "";
   for (const t of [now, now - CSRF_WINDOW_MS]) {
-    if (sameString(sent, await csrfToken(env, user.email, t))) return null;
+    if (sameString(sent, await tokenFor(env, user.email, t))) return null;
   }
   return { status: 403, error: "Your session expired. Please reload the page." };
 }

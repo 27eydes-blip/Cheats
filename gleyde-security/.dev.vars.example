@@ -43,3 +43,16 @@ CALLER_TIMEZONE=America/New_York
 # Model calls per caller per day (1-500), and for the whole team per month (1-100000).
 PRACTICE_DAILY_CAP=
 PRACTICE_MONTHLY_CAP=
+
+# ---------------------------------------------------------------- Command Center (/command)
+# Its OWN Cloudflare Access application's audience tag (never the caller app's CF_ACCESS_AUD).
+# Admins come from CALLER_ADMIN_EMAILS above. See docs/command/SETUP.md. Leave empty locally.
+COMMAND_ACCESS_AUD=
+# Optional second lock: comma-separated team emails allowed besides the admins.
+COMMAND_TEAM_EMAILS=
+# LOCAL DEVELOPMENT ONLY (ignored for any host but localhost). Never set in production.
+COMMAND_DEV_EMAIL=admin@example.com
+# Optional, read-only status (Secrets in production): GitHub Actions/Contents read, Cloudflare Pages read.
+COMMAND_GITHUB_TOKEN=
+COMMAND_CF_API_TOKEN=
+COMMAND_CF_ACCOUNT_ID=

@@ -1,0 +1,10 @@
+# LOCAL ONLY: lets `npm run command:db` apply the Command Center migration to a local database,
+# without putting a placeholder D1 id into the real wrangler.toml. Never use this file with --remote.
+name = "gleyde-security-command-local"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "COMMAND_DB"
+database_name = "gleyde-command"
+database_id = "command-local"
+migrations_dir = "migrations-command"

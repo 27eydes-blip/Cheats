@@ -36,3 +36,12 @@ https://:version.:project.pages.dev/*
 /caller/*
   X-Robots-Tag: noindex, nofollow
   Cache-Control: private, no-store
+
+# Private Command Center (its own Cloudflare Access app; see docs/command/SETUP.md).
+# functions/command/_middleware.js also sets the strict headers on every /command response.
+/command
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: private, no-store
+/command/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: private, no-store

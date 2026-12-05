@@ -10,7 +10,10 @@
     "caller:db": "wrangler d1 migrations apply gleyde-caller --local -c wrangler.caller-local.toml",
     "dev:caller": "npm run caller:db && wrangler pages dev --d1 CALLER_DB=caller-local",
     "shield:sync": "node scripts/shield-sync.mjs",
-    "shield:check": "node scripts/shield-sync.mjs --check"
+    "shield:check": "node scripts/shield-sync.mjs --check",
+    "command:db": "wrangler d1 migrations apply gleyde-command --local -c wrangler.command-local.toml",
+    "dev:command": "npm run command:db && npm run caller:db && wrangler pages dev --d1 COMMAND_DB=command-local --d1 CALLER_DB=caller-local",
+    "test:command-e2e": "node scripts/command-e2e.mjs"
   },
   "devDependencies": {
     "axe-core": "^4.10.3",

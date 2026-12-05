@@ -2,5 +2,7 @@ User-agent: *
 Allow: /
 Disallow: /caller
 Disallow: /api/caller
+Disallow: /command
+Disallow: /api/command
 
 Sitemap: https://gleyde.com/sitemap.xml
