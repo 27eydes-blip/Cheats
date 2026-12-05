@@ -373,7 +373,9 @@ jobs:
           KEY=$(python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
           printf '[setup]\nclient_name = "CI Update"\nprotect = ["%s"]\nfile_watcher = true\nkey_store = "env"\ntest_alerts = false\n' "$T/protect" > "$T/answers.toml"
           A=$(ls "$RUNNER_TEMP"/old/gleyde-sentinel-*.tar.gz)
-          sudo env GLEYDE_QUARANTINE_KEY="$KEY" sh packaging/install.sh "$A" --answers "$T/answers.toml" \
+          # setup exits non-zero while a step is left TODO; an unset dashboard password is one
+          sudo env GLEYDE_QUARANTINE_KEY="$KEY" GLEYDE_DASHBOARD_PASSWORD="ci-$(python -c 'import secrets;print(secrets.token_hex(12))')" \
+            sh packaging/install.sh "$A" --answers "$T/answers.toml" \
             --prefix "$T/opt" --bindir "$T/bin" --state "$T/state"
           printf '\n[update]\nmanifest_url = "https://localhost:8443/manifest.json"\n' | sudo tee -a "$T/state/sentinel.toml" >/dev/null
           sudo "$T/opt/sentinel" --config "$T/state/sentinel.toml" config accept --reason "CI: local test update server"
@@ -396,10 +398,11 @@ jobs:
           $env:GLEYDE_QUARANTINE_KEY = python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
           $protect = ("$t\protect" -replace '\\', '/')
           Set-Content -Encoding utf8 "$t\answers.toml" "[setup]`nclient_name = `"CI Update`"`nprotect = [`"$protect`"]`nfile_watcher = true`nkey_store = `"env`"`ntest_alerts = false`n"
+          $env:GLEYDE_DASHBOARD_PASSWORD = 'ci-' + (python -c "import secrets;print(secrets.token_hex(12))")
           $zip = (Get-ChildItem "$env:RUNNER_TEMP\old\gleyde-sentinel-*.zip").FullName
           & .\packaging\install.ps1 -Archive $zip -Answers "$t\answers.toml" -InstallDir "$t\app" -StateDir "$t\state"
           if ($LASTEXITCODE) { throw "install failed: $LASTEXITCODE" }
-          Remove-Item Env:GLEYDE_QUARANTINE_KEY
+          Remove-Item Env:GLEYDE_QUARANTINE_KEY, Env:GLEYDE_DASHBOARD_PASSWORD
           Add-Content -Path "$t\state\sentinel.toml" -Value "`n[update]`nmanifest_url = `"https://localhost:8443/manifest.json`"`n"
           & "$t\app\sentinel.exe" --config "$t\state\sentinel.toml" config accept --reason "CI: local test update server"
           $failed = $false

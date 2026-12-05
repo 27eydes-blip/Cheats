@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 from sentinel import __version__
@@ -486,10 +487,39 @@ def cmd_setup(cfg: Config | None, args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
     print("\nHealth check (sentinel doctor):")
-    checks = doctor.run(new_cfg)
+    checks = _doctor_after_setup(new_cfg, steps)
     print(doctor.render(checks))
     print(f"\nConfig: {new_cfg.source_path}. Dashboard: sentinel --config {new_cfg.source_path} dashboard")
     return EXIT_OK if all(s.ok for s in steps) else EXIT_ERROR
+
+
+SETUP_FIRST_BEAT_WAIT = 45.0  # seconds a just-installed service gets to send its first heartbeat
+
+
+def _doctor_after_setup(cfg: Config, steps: list, wait: float = SETUP_FIRST_BEAT_WAIT,
+                        sleep: Callable[[float], object] | None = None,
+                        clock: Callable[[], float] | None = None) -> list:
+    """Doctor right after setup. A service setup has just started may not have sent its first heartbeat
+    yet ("has never run"): give the services setup installed up to ``wait`` seconds before reporting, so
+    a fresh install does not show a FAIL that fixes itself seconds later. A stale or stopped service is
+    reported at once."""
+    import time
+
+    from sentinel import doctor
+
+    sleep = sleep or time.sleep
+    clock = clock or time.monotonic
+    checks = doctor.run(cfg)
+    started = any(s.ok and s.name.endswith("service") and str(s.detail).startswith("installed") for s in steps)
+    deadline = clock() + wait
+
+    def first_beat_pending(cs: list) -> bool:
+        return any(c.id.startswith("service.") and c.status == doctor.FAIL and "never run" in c.detail for c in cs)
+
+    while started and first_beat_pending(checks) and clock() < deadline:
+        sleep(2.0)
+        checks = doctor.run(cfg)
+    return checks
 
 
 def cmd_eval(cfg: Config, args: argparse.Namespace) -> int:
