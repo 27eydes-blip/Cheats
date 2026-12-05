@@ -17,9 +17,9 @@ beforeEach(() => {
   env = makeEnv();
 });
 
-const ROUTES = [["GET", "me"], ["GET", "lobby"], ["GET", "tasks"], ["GET", "clients"], ["GET", "feed"], ["GET", "admin/secrets"], ["GET", "admin/log"], ["GET", "admin/leads"], ["POST", "tasks"]];
+const ROUTES = [["GET", "me"], ["GET", "lobby"], ["GET", "admin/preflight"], ["GET", "tasks"], ["GET", "clients"], ["GET", "feed"], ["GET", "admin/secrets"], ["GET", "admin/log"], ["GET", "admin/leads"], ["POST", "tasks"]];
 const ADMIN_ONLY = [
-  ["GET", "admin/secrets"], ["GET", "admin/log"], ["GET", "admin/leads"],
+  ["GET", "admin/secrets"], ["GET", "admin/log"], ["GET", "admin/leads"], ["GET", "admin/preflight"],
   ["POST", "checklist/kv", { done: true }], ["POST", "clients/1/authorization", { signed_on: "2026-12-01", signer: "Jo", reference: "Drive", confirm: true }],
   ["POST", "clients/1/delete", {}],
 ];

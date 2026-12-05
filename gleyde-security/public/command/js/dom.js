@@ -88,11 +88,27 @@ export function notice(kind, strong, text) {
   return h("div", { class: `notice notice-${kind}`, role: kind === "bad" ? "alert" : null }, dot(kind === "info" ? "off" : kind), h("div", null, strong ? h("strong", null, strong, " ") : null, text));
 }
 
-export function toast(message) {
-  document.querySelector(".toast")?.remove();
-  const t = h("div", { class: "toast", role: "status" }, message);
-  document.body.append(t);
-  setTimeout(() => t.remove(), 4200);
+/* Toasts live in one polite live region that exists from the start, so screen readers announce
+   them. kind: "ok" (default), "bad" or "info". Each disappears after a few seconds. */
+let toastRegion = null;
+export function toast(message, kind = null) {
+  const k = kind || (/^(couldn't|can't|only admins|too many|something went wrong|please)/i.test(String(message)) ? "bad" : "ok");
+  if (!toastRegion || !toastRegion.isConnected) {
+    toastRegion = h("div", { class: "toasts", role: "status", "aria-live": "polite" });
+    document.body.append(toastRegion);
+  }
+  const t = h("div", { class: `toast toast-${k}` }, dot(k === "info" ? "off" : k), h("span", null, message));
+  toastRegion.append(t);
+  while (toastRegion.children.length > 3) toastRegion.firstChild.remove();
+  setTimeout(() => {
+    t.classList.add("toast-out");
+    setTimeout(() => t.remove(), reducedMotion() ? 0 : 200);
+  }, 4200);
+}
+
+/* Empty state: says what's missing and what to do next. */
+export function empty(title, text, action = null) {
+  return h("div", { class: "empty-state" }, h("span", { class: "empty-mark", "aria-hidden": "true" }), h("p", { class: "strong-line" }, title), text ? h("p", { class: "small muted" }, text) : null, action);
 }
 
 /* Soft hover lighting: cards follow the pointer (CSSOM custom properties, CSP-safe). */

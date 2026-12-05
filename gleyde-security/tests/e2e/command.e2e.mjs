@@ -41,7 +41,7 @@ after(async () => browser?.close());
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
-const ROUTES = ["lobby", "ops", "ops/contact", "ops/sentinel", "runbook/turnstile", "signals", "deploy", "sales", "lab", "vault", "library", "tasks", "checklist", "risks", "people", "admin/secrets", "admin/settings", "admin/log", "admin/leads"];
+const ROUTES = ["lobby", "ops", "ops/contact", "ops/sentinel", "runbook/turnstile", "signals", "deploy", "sales", "lab", "vault", "library", "tasks", "checklist", "risks", "people", "admin/preflight", "admin/secrets", "admin/settings", "admin/log", "admin/leads"];
 
 async function open(base, viewport, route = "lobby", opts = {}) {
   const ctx = await browser.newContext({ viewport, ...opts });
@@ -202,6 +202,55 @@ describe("Command Center: power features", { skip: SKIP }, () => {
     assert.match(await page.textContent(".palette-list"), /Contact form/);
     await ctx.close();
   });
+  test("? opens the shortcuts panel; g then w goes to the Setup wizard; the tour can be replayed", async () => {
+    const { ctx, page, problems } = await open(BASE, DESKTOP, "lobby", { bypassCSP: true });
+    await page.keyboard.press("Shift+Slash");
+    await page.waitForSelector("dialog.help[open]");
+    assert.match(await page.textContent("dialog.help"), /Keyboard shortcuts/);
+    await page.waitForTimeout(300); // let the opening animation finish before measuring contrast
+    assert.deepEqual(await axe(page), []);
+    await page.click("#replay-tour");
+    await page.waitForSelector("dialog.tour[open]");
+    assert.match(await page.textContent("dialog.tour"), /Step 1 of 4/);
+    await page.click("dialog.tour >> text=Skip tour");
+    assert.equal(await page.isVisible("dialog.tour"), false);
+    await page.keyboard.press("g");
+    await page.keyboard.press("w");
+    await page.waitForFunction(() => location.hash === "#/checklist" && /Setup wizard/.test(document.querySelector("main h1")?.textContent || ""));
+    assert.match(await page.textContent(".crumb"), /HQ.*Setup wizard/);
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+  test("Setup wizard: every step has a verify test, and an admin's tick saves with a toast", async () => {
+    const { ctx, page } = await open(BASE, DESKTOP, "checklist");
+    const steps = await page.locator(".wizard > li").count();
+    assert.ok(steps >= 20, `steps: ${steps}`);
+    assert.equal(await page.locator(".wizard > li", { hasText: "How to verify" }).count(), steps);
+    const box = page.locator("#chk-todo-edit");
+    const before = await box.isChecked();
+    await box.click();
+    await page.waitForSelector(".toast");
+    assert.equal(await box.isChecked(), !before);
+    await box.click(); // put it back
+    await page.waitForTimeout(300);
+    await ctx.close();
+  });
+  test("Preflight lists settings and migrations as yes or no, and what is still missing", async () => {
+    const { ctx, page } = await open(BASE, DESKTOP, "admin/preflight");
+    const text = await page.textContent("main");
+    assert.match(text, /COMMAND_DB/);
+    assert.match(text, /0001_command\.sql/);
+    assert.match(text, /Still missing|Preflight passes/);
+    assert.ok(!/change-me|BEGIN [A-Z ]*KEY/.test(text));
+    await ctx.close();
+  });
+  test("the Lobby shows the five live tiles, each with a state rather than an error", async () => {
+    const { ctx, page } = await open(BASE, DESKTOP, "lobby");
+    const labels = await page.locator(".live-tiles .card-label").allTextContents();
+    assert.deepEqual(labels.map((l) => l.trim()), ["gleyde.com", "Live branch", "Last deploy", "CI · Gleyde Security", "Oldest setup step"]);
+    assert.ok(!/undefined|NaN|\[object/.test(await page.textContent(".live-tiles")));
+    await ctx.close();
+  });
   test("runbooks show their last-verified date", async () => {
     const { ctx, page } = await open(BASE, DESKTOP, "runbook/contact-could-not-send");
     assert.match(await page.textContent("main"), /Last verified 20\d\d-\d\d-\d\d/);
@@ -212,6 +261,7 @@ describe("Command Center: power features", { skip: SKIP }, () => {
     const page = await ctx.newPage();
     await page.goto(`${BASE}/command/break-glass.html`);
     assert.match(await page.textContent("h1"), /Do these first/);
+    assert.equal(await page.isVisible(".bg-print"), false, "no Print button without JavaScript");
     await page.emulateMedia({ media: "print" });
     assert.equal(await page.isVisible(".bg-back"), false);
     await ctx.close();
@@ -225,7 +275,7 @@ describe("Command Center: power features", { skip: SKIP }, () => {
   });
   test("XSS in a task title shows as text", async () => {
     const { ctx, page } = await open(BASE, DESKTOP, "tasks");
-    const xss = `<img src=x onerror="window.__pwned=1"> E2E ${Date.now()}`;
+    const xss = `<img src=x onerror="window.__pwned=1"> E2E ${Date.now().toString(36)}`;
     await page.fill("input[name=title]", xss);
     await page.selectOption("select[name=owner]", "mateo");
     await page.click("form button[type=submit]");
@@ -238,7 +288,7 @@ describe("Command Center: power features", { skip: SKIP }, () => {
 describe("Sales floor: Active testing is blocked without a signed authorization", { skip: SKIP }, () => {
   test("the stage menu disables locked stages, and the server refuses them anyway", async () => {
     const { ctx, page } = await open(BASE, DESKTOP, "sales");
-    const name = `E2E Gate ${Date.now()}`;
+    const name = `E2E Gate ${Date.now().toString(36)}`; // not a long digit run: the server redacts those as possible phone numbers or keys
     await page.fill("input[name=business]", name);
     await page.click("form.card button[type=submit]");
     const item = page.locator(".item", { hasText: name });
@@ -260,14 +310,14 @@ describe("Team member view", { skip: SKIP || (!TEAM && "set TEAM_URL to a server
   test("no Admin floor in the sidebar; admin pages say Admins only; the API refuses with 403", async () => {
     const { ctx, page, problems } = await open(TEAM, DESKTOP);
     assert.equal(await page.locator(".side", { hasText: "Secrets status" }).count(), 0);
-    for (const r of ["admin/secrets", "admin/log", "admin/leads", "admin/settings"]) {
+    for (const r of ["admin/preflight", "admin/secrets", "admin/log", "admin/leads", "admin/settings"]) {
       await page.goto(`${TEAM}/command/#/${r}`, { waitUntil: "networkidle" });
       await page.waitForSelector("main h1");
       assert.match(await page.textContent("main h1"), /Admins only/, r);
     }
     assert.deepEqual(problems, [], "the admin pages render without calling the admin API");
-    const statuses = await page.evaluate(async () => Promise.all(["admin/secrets", "admin/log", "admin/leads"].map(async (p) => (await fetch(`/api/command/${p}`)).status)));
-    assert.deepEqual(statuses, [403, 403, 403]);
+    const statuses = await page.evaluate(async () => Promise.all(["admin/preflight", "admin/secrets", "admin/log", "admin/leads"].map(async (p) => (await fetch(`/api/command/${p}`)).status)));
+    assert.deepEqual(statuses, [403, 403, 403, 403]);
     await ctx.close();
   });
   test("checklist is read-only for team members", async () => {

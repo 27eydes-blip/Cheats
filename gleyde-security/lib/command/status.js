@@ -4,7 +4,8 @@
    a small per-isolate cache, and a failure is reported as "unavailable", never thrown. */
 
 const CACHE_MS = 2 * 60 * 1000;
-const TIMEOUT_MS = 6000;
+const FAIL_CACHE_MS = 30 * 1000; // a failure is retried sooner than a success is refreshed
+const TIMEOUT_MS = 4000;
 const cache = new Map();
 
 export function _resetStatusCache() {
@@ -28,11 +29,13 @@ const siteOf = (env) => {
 };
 const branchOk = (b) => /^[\w./-]{1,100}$/.test(b) && !b.includes("..");
 
+/* Small per-isolate cache. Concurrent callers share one in-flight request. A result marked
+   failed (value.failed) is kept for FAIL_CACHE_MS only. */
 async function cached(key, fn, now = Date.now()) {
   const hit = cache.get(key);
-  if (hit && now - hit.at < CACHE_MS) return hit.value;
+  if (hit && now - hit.at < (hit.failed ? FAIL_CACHE_MS : CACHE_MS)) return hit.value;
   const value = await fn();
-  cache.set(key, { at: now, value });
+  cache.set(key, { at: now, value, failed: Boolean(value?.failed) });
   return value;
 }
 
@@ -54,9 +57,11 @@ export function siteStatus(env) {
       const res = await fetch(url, { method: "GET", redirect: "manual", headers: { "User-Agent": UA }, signal: AbortSignal.timeout(TIMEOUT_MS) });
       await res.body?.cancel?.();
       const ms = Date.now() - t0;
-      return { ok: res.status >= 200 && res.status < 400, status: res.status, ms, url, checkedAt: Date.now() };
+      const up = res.status >= 200 && res.status < 400;
+      return { ok: up, state: up ? "up" : "down", status: res.status, ms, url, checkedAt: Date.now(), failed: !up };
     } catch (err) {
-      return { ok: false, status: 0, ms: Date.now() - t0, url, error: err?.name === "TimeoutError" ? "timeout" : "unreachable", checkedAt: Date.now() };
+      // Couldn't reach it from here: not proof the site is down, so it is its own state.
+      return { ok: false, state: "unreachable", status: 0, ms: Date.now() - t0, url, error: err?.name === "TimeoutError" ? "timeout" : "unreachable", checkedAt: Date.now(), failed: true };
     }
   });
 }
@@ -79,10 +84,10 @@ export function deployments(env) {
           status: d?.latest_stage?.status || null, dirty: Boolean(m.commit_dirty),
         };
       });
-      return { connected: true, live: list.find((d) => d.environment === "production" && d.status === "success") || null, recent: list };
+      return { connected: true, live: list.find((d) => d.environment === "production" && d.status === "success") || null, recent: list, checkedAt: Date.now() };
     } catch (err) {
       console.error("Command: Cloudflare status unavailable", err?.message || err);
-      return { connected: true, error: "unavailable" };
+      return { connected: true, error: "unavailable", failed: true, checkedAt: Date.now() };
     }
   });
 }
@@ -93,29 +98,36 @@ export function github(env) {
   const branches = String(env.COMMAND_GITHUB_BRANCHES || "").split(",").map((s) => s.trim()).filter(branchOk);
   const tracked = branches.length ? branches.slice(0, 6) : DEFAULT_BRANCHES;
   return cached(`gh:${repo}:${tracked.join(",")}`, async () => {
-    const out = { repo, token: Boolean(env.COMMAND_GITHUB_TOKEN), commits: [], ci: null, branches: [] };
-    try {
-      const runs = await getJson(`https://api.github.com/repos/${repo}/actions/workflows/gleyde-security.yml/runs?per_page=5`, gh(env));
-      out.ci = (runs?.workflow_runs || []).map((r) => ({
-        at: r.created_at, branch: r.head_branch, commit: String(r.head_sha || "").slice(0, 7),
-        status: r.status, conclusion: r.conclusion, event: r.event, url: typeof r.html_url === "string" && r.html_url.startsWith("https://github.com/") ? r.html_url : null,
-      }));
-    } catch (err) {
-      out.ciError = "unavailable";
-    }
-    for (const branch of tracked) {
-      try {
-        const list = await getJson(`https://api.github.com/repos/${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=8&path=gleyde-security`, gh(env));
-        const commits = (Array.isArray(list) ? list : []).map((c) => ({
-          sha: String(c.sha || "").slice(0, 7), at: c?.commit?.author?.date || null, author: String(c?.commit?.author?.name || "").slice(0, 60),
-          message: firstLine(c?.commit?.message), branch,
+    const out = { repo, token: Boolean(env.COMMAND_GITHUB_TOKEN), commits: [], ci: null, branches: [], checkedAt: Date.now() };
+    const ciP = getJson(`https://api.github.com/repos/${repo}/actions/workflows/gleyde-security.yml/runs?per_page=5`, gh(env)).then(
+      (runs) => {
+        out.ci = (runs?.workflow_runs || []).map((r) => ({
+          at: r.created_at, branch: r.head_branch, commit: String(r.head_sha || "").slice(0, 7),
+          status: r.status, conclusion: r.conclusion, event: r.event, url: typeof r.html_url === "string" && r.html_url.startsWith("https://github.com/") ? r.html_url : null,
         }));
-        out.branches.push({ branch, head: commits[0]?.sha || null, at: commits[0]?.at || null });
-        out.commits.push(...commits);
-      } catch {
-        out.branches.push({ branch, head: null, error: "unavailable" });
-      }
+      },
+      () => {
+        out.ciError = "unavailable";
+      },
+    );
+    // Branches are fetched in parallel, so the slowest one sets the wait, not their sum.
+    const results = await Promise.all(tracked.map((branch) =>
+      getJson(`https://api.github.com/repos/${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=8&path=gleyde-security`, gh(env)).then(
+        (list) => {
+          const commits = (Array.isArray(list) ? list : []).map((c) => ({
+            sha: String(c.sha || "").slice(0, 7), at: c?.commit?.author?.date || null, author: String(c?.commit?.author?.name || "").slice(0, 60),
+            message: firstLine(c?.commit?.message), branch,
+          }));
+          return { branch, head: commits[0]?.sha || null, at: commits[0]?.at || null, commits };
+        },
+        () => ({ branch, head: null, error: "unavailable", commits: [] }),
+      )));
+    await ciP;
+    for (const r of results) {
+      out.branches.push({ branch: r.branch, head: r.head, at: r.at || null, ...(r.error ? { error: r.error } : {}) });
+      out.commits.push(...r.commits);
     }
+    out.failed = Boolean(out.ciError) || results.every((r) => r.error);
     const seen = new Set();
     out.commits = out.commits.filter((c) => (seen.has(c.sha) ? false : seen.add(c.sha))).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 25);
     return out;

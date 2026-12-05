@@ -3,13 +3,13 @@ export const VERIFIED = "2026-12-05";
 
 export const RISKS = [
   {
-    id: "old-site-live", severity: "high", title: "Production is 14 commits behind",
+    id: "old-site-live", severity: "high", title: "Production is 14 commits behind overnight/combined",
     detail: "gleyde.com runs 26f04b3. Live /services shows old prices ($750, $1,200, $4,500, $149) instead of the $1,000 Full Audit & Fix; /shield is 404; contact-form failure logging isn't live.",
     fix: "Follow the Deploy floor's merge order, then one gated deploy.",
   },
   {
     id: "wrong-branch-deploy", severity: "high", title: "A push to the wrong branch replaces the live site",
-    detail: "The deploy workflow deploys to production on pushes to claude/gleyde-cybersecurity-site-cv4rjj, which has no caller dashboard.",
+    detail: "The deploy workflow deploys to production on pushes to main and to claude/gleyde-cybersecurity-site-cv4rjj (an old branch without the caller dashboard, by the 2026-12-04 notes), and on any manual run from any branch.",
     fix: "Edit .github/workflows/gleyde-security.yml to trigger only on the one branch you deploy from.",
   },
   {
@@ -40,17 +40,17 @@ export const RISKS = [
   {
     id: "caller-locked", severity: "medium", title: "Caller dashboard sign-in not set up",
     detail: "No Access app, no CF_ACCESS_TEAM_DOMAIN / CF_ACCESS_AUD, no gleyde-caller database binding, migrations not applied.",
-    fix: "Launch checklist: Access app, settings, caller database.",
+    fix: "Setup wizard: Access app, settings, caller database.",
   },
   {
     id: "shield-sentinel", severity: "medium", title: "Shield isn't live, and Sentinel's briefing promises more than its code",
-    detail: "Nothing monitors client sites yet. Sentinel Phase 1.5 scans, quarantines and watches decoys, but alerts, schedules, website checks, monthly reports, two-factor login, signed updates and the fleet view are not in its code. It isn't code-signed and its real-world catch rate isn't measured.",
+    detail: "Nothing monitors client sites yet. Sentinel Phase 1.5 scans, quarantines and watches decoys, and exports reports on demand. Newer branches (phase-2a to phase-3d) add code for alerts, monthly reports, two-factor login, signed updates and a fleet view, but none of it is reviewed, merged or installed anywhere. It isn't code-signed and its real-world catch rate isn't measured.",
     fix: "Keep SHIELD_STATUS = \"soon\". Describe Sentinel only by what the Operations floor lists as built, and always with its honest limits.",
   },
   {
     id: "kv-waf", severity: "medium", title: "No KV namespace and no firewall rate-limit rule",
     detail: "Rate limits only count per server, and the Security Check result cache is off.",
-    fix: "Launch checklist: KV namespace and firewall rule.",
+    fix: "Setup wizard: KV namespace and firewall rule.",
   },
   {
     id: "source-of-truth", severity: "medium", title: "Two repos, no agreed source of truth",

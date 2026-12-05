@@ -4,6 +4,9 @@ import { h, clear, icon, lightCards } from "./dom.js";
 import { FLOORS, EXTRA, ADMIN_PAGES } from "./floors.js";
 import { initPalette, openPalette } from "./palette.js";
 import { PAGES } from "./pages/index.js";
+import { initHelp, openHelp } from "./help.js";
+import { SYSTEMS } from "./content/systems.js";
+import { RUNBOOKS } from "./content/runbooks.js";
 
 export const state = { me: null, db: false };
 
@@ -27,6 +30,7 @@ function applyTheme(t) {
 }
 applyTheme(storedTheme());
 
+let toggleTheme = () => {};
 function themeButton() {
   const btn = h("button", { class: "btn btn-ghost btn-sm theme-btn", type: "button" });
   const paint = () => {
@@ -35,7 +39,7 @@ function themeButton() {
     btn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
     btn.title = dark ? "Light mode" : "Dark mode";
   };
-  btn.addEventListener("click", () => {
+  toggleTheme = () => {
     const next = effectiveTheme() === "dark" ? "light" : "dark";
     try {
       localStorage.setItem(THEME_KEY, next);
@@ -44,11 +48,13 @@ function themeButton() {
     }
     applyTheme(next);
     paint();
-  });
+  };
+  btn.addEventListener("click", () => toggleTheme());
   matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", paint);
   paint();
   return btn;
 }
+const KEY_HINT = navigator.platform?.includes("Mac") ? "⌘K" : "Ctrl K";
 let mainEl;
 let crumbEl;
 let sideEl;
@@ -81,14 +87,15 @@ function buildShell() {
     h("div", { class: "side-foot" }, `Signed in as ${state.me.name}`, h("br"), admin ? "Admin" : "Team member", " · ",
       h("a", { href: "/cdn-cgi/access/logout" }, "Sign out")));
 
-  crumbEl = h("div", { class: "crumb", "aria-live": "polite" });
+  crumbEl = h("nav", { class: "crumb", "aria-label": "Breadcrumb" });
   const menuBtn = h("button", { class: "btn btn-ghost btn-sm menu-btn", type: "button", "aria-controls": "side", "aria-expanded": "false", "aria-label": "Open floors menu", onClick: () => toggleSide() }, icon("menu"));
   const top = h("header", { class: "top" },
     menuBtn,
     crumbEl,
     h("div", { class: "top-spacer" }),
-    h("button", { class: "search-btn", type: "button", "aria-label": "Search (Control K)", onClick: openPalette },
-      icon("search"), h("span", { class: "label" }, "Search everything"), h("span", { class: "kbd", "aria-hidden": "true" }, navigator.platform?.includes("Mac") ? "⌘K" : "Ctrl K")),
+    h("button", { class: "search-btn", type: "button", "aria-label": `Search everything ${KEY_HINT}`, onClick: openPalette },
+      icon("search"), h("span", { class: "label" }, "Search everything"), h("span", { class: "kbd", "aria-hidden": "true" }, KEY_HINT)),
+    h("button", { class: "btn btn-ghost btn-sm help-btn", type: "button", "aria-label": "? Keyboard shortcuts and help", title: "Shortcuts (?)", onClick: openHelp }, "?"),
     themeButton(),
     h("span", { class: "pill" }, h("span", { class: `dot ${state.db ? "dot-ok" : "dot-warn"}`, "aria-hidden": "true" }), state.db ? "Database on" : "Database off"),
     h("span", { class: "me" }, h("span", { class: "avatar", "aria-hidden": "true" }, initials(state.me.name)), h("span", { class: "me-name small" }, state.me.name)));
@@ -115,6 +122,39 @@ function buildShell() {
   }
 }
 
+/* Breadcrumbs: HQ › floor › item. The last crumb is the current page. */
+function crumbs(seg, page) {
+  const trail = [{ name: "HQ", href: "#/lobby" }];
+  const floorOf = (id) => FLOORS.find((f) => f.id === id);
+  if (seg[0] === "admin") {
+    trail.push({ name: "Admin" }, { name: page.title || "Admin" });
+  } else if (seg[0] === "runbook") {
+    const rb = RUNBOOKS.find((r) => r.id === seg[1]);
+    const sys = SYSTEMS.find((s) => s.id === rb?.system);
+    trail.push({ name: "Operations", href: "#/ops" });
+    if (sys) trail.push({ name: sys.name, href: `#/ops/${sys.id}` });
+    trail.push({ name: rb?.title || "Runbook" });
+  } else {
+    const f = floorOf(seg[0]);
+    const label = f ? `L${String(f.num).padStart(2, "0")} ${f.name}` : page.title || "Page";
+    if (seg[1] && seg[0] === "ops") {
+      trail.push({ name: label, href: "#/ops" }, { name: SYSTEMS.find((s) => s.id === seg[1])?.name || seg[1] });
+    } else trail.push({ name: label });
+  }
+  return h("ol", null, trail.map((c, i) => {
+    const last = i === trail.length - 1;
+    return h("li", null, last ? h("strong", { "aria-current": "page" }, c.name) : c.href ? h("a", { href: c.href }, c.name) : h("span", null, c.name));
+  }));
+}
+
+/* A page-shaped placeholder while a floor loads (still under reduced motion). */
+function skeleton() {
+  return h("div", { class: "skel-page", "aria-busy": "true", "aria-label": "Loading" },
+    h("div", { class: "skeleton skel-line skel-eyebrow" }), h("div", { class: "skeleton skel-line skel-title" }), h("div", { class: "skeleton skel-line skel-lede" }),
+    h("div", { class: "grid grid-4 skel-grid" }, [1, 2, 3, 4].map(() => h("div", { class: "skeleton" }))),
+    h("div", { class: "skeleton skel-block" }));
+}
+
 function parse() {
   const raw = location.hash.replace(/^#\/?/, "") || "lobby";
   const [path, anchor] = raw.split("#");
@@ -133,15 +173,12 @@ async function route() {
     if (a.dataset.route === navId) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
-  const floor = FLOORS.find((f) => f.id === navId);
-  clear(crumbEl).append(
-    floor ? `L${String(floor.num).padStart(2, "0")} / ` : "HQ / ",
-    h("strong", null, floor?.name || page.title || "Page"));
+  clear(crumbEl).append(crumbs(seg, page));
 
   let el;
   if (page.admin && state.me.role !== "admin") el = PAGES.adminonly.render();
   else {
-    clear(mainEl).append(h("div", { class: "grid grid-3", "aria-hidden": "true" }, h("div", { class: "skeleton" }), h("div", { class: "skeleton" }), h("div", { class: "skeleton" })));
+    clear(mainEl).append(skeleton());
     try {
       el = await page.render({ seg, anchor, state });
     } catch (err) {
@@ -186,11 +223,12 @@ async function boot() {
       h("p", { class: "eyebrow" }, "Gleyde Command Center"),
       h("h1", null, "The building is locked."),
       h("p", { class: "lede" }, err.message || "Please sign in through Cloudflare Access."),
-      h("p", null, h("a", { href: "/command/break-glass.html" }, "Break glass still works →"))));
+      h("p", null, h("a", { href: "/command/break-glass" }, "Break glass still works →"))));
     return;
   }
   buildShell();
   initPalette({ isAdmin: state.me.role === "admin", db: state.db });
+  initHelp({ me: state.me, toggleTheme: () => toggleTheme() });
   window.addEventListener("hashchange", route);
   route();
 }

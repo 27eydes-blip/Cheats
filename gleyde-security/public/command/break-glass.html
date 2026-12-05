@@ -2,16 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="dark light">
+  <meta name="description" content="Gleyde's private Command Center. Team only.">
+  <link rel="icon" href="/command/favicon.svg" type="image/svg+xml">
   <title>Break glass · Gleyde Command Center</title>
   <link rel="stylesheet" href="/command/cc.css?v=2">
 </head>
 <body class="glass-page">
   <a class="skip" href="#main">Skip to content</a>
   <main id="main" class="bg-wrap" tabindex="-1">
-    <p class="bg-back"><a href="/command/#/lobby">← Back to the Command Center</a></p>
+    <p class="bg-back"><a href="/command/#/lobby">← Back to the Command Center</a> <button class="btn btn-ghost btn-sm bg-print" type="button" hidden>Print this page</button></p>
     <header class="bg-head">
       <p class="eyebrow">Break glass · last verified 2026-12-05</p>
       <h1>Something is wrong. Do these first.</h1>
@@ -23,7 +25,7 @@
       <ol>
         <li><strong>Roll back now.</strong> Cloudflare → Workers &amp; Pages → gleyde-security → Deployments → the last good Production deployment → ⋯ → <em>Rollback to this deployment</em>.</li>
         <li><strong>Lock the doors.</strong> Change the Cloudflare account password and confirm 2FA. Do the same for GitHub. Remove any Cloudflare members or API tokens you don't recognise.</li>
-        <li><strong>Rotate the site's secrets</strong> in Pages → Settings → Variables and Secrets: RESEND_API_KEY, TURNSTILE_SECRET_KEY, ANTHROPIC_API_KEY, CALLER_CSRF_SECRET, RATE_LIMIT_SALT. Revoke the old keys at Resend, Cloudflare Turnstile and Anthropic.</li>
+        <li><strong>Rotate the site's secrets</strong> in Pages → Settings → Variables and Secrets: RESEND_API_KEY, TURNSTILE_SECRET_KEY, ANTHROPIC_API_KEY, CALLER_CSRF_SECRET, RATE_LIMIT_SALT, VERIFY_SECRET, GOOGLE_SAFE_BROWSING_KEY, and (if set) COMMAND_GITHUB_TOKEN and COMMAND_CF_API_TOKEN. Revoke the old keys at Resend, Cloudflare Turnstile, Anthropic, Google, GitHub and Cloudflare.</li>
         <li><strong>Check what changed.</strong> GitHub → Cheats → recent commits and Actions runs. Cloudflare → Audit log.</li>
         <li><strong>Tell the team</strong> (Sammy and Tristan first). Don't tell clients anything yet that you haven't confirmed. Ask an attorney before any public statement.</li>
       </ol>
@@ -46,7 +48,7 @@
         <li><strong>Read the reason:</strong> Pages → gleyde-security → Deployments → Production → Functions → Real-time logs. Submit the contact form and look for <code>email_send_failed</code>. Its <code>hint</code> says what to do.</li>
         <li><strong>403:</strong> resend.com → Domains → gleyde.com must say <em>Verified</em>. Re-add its DNS records (DNS only, grey cloud) and click Verify.</li>
         <li><strong>401:</strong> make a new Resend key (Sending access) and put it with <code>npx wrangler pages secret put RESEND_API_KEY --project-name gleyde-security</code>. Then redeploy.</li>
-        <li><strong>Meanwhile:</strong> people can still reach us at the address on the contact page. Check that inbox by hand.</li>
+        <li><strong>Meanwhile:</strong> the contact form tells visitors to use the chat button instead. Check the CONTACT_TO_EMAIL inbox by hand.</li>
       </ol>
     </section>
 
@@ -70,5 +72,6 @@
       <p class="bg-small">Phone numbers are not kept here on purpose. Keep them in your phone.</p>
     </section>
   </main>
+  <script src="/command/js/break-glass.js" defer></script>
 </body>
 </html>

@@ -20,7 +20,7 @@ import { accessProblems, checkCommandWrite, commandCsrfToken, emailList, identif
 import { deployments, github, siteStatus } from "./status.js";
 import { OWNER_IDS } from "../../public/command/js/content/people.js";
 import { AUTH_STAGES, STAGE_IDS, TASK_STATUSES } from "../../public/command/js/content/pipeline.js";
-import { CHECKLIST_IDS } from "../../public/command/js/content/checklist.js";
+import { CHECKLIST, CHECKLIST_IDS, MIGRATIONS, oldestOpen } from "../../public/command/js/content/checklist.js";
 import { STAGES as CALL_SCRIPT } from "../../public/caller/js/script-data.js";
 
 const NOINDEX = { "X-Robots-Tag": "noindex, nofollow" };
@@ -143,9 +143,12 @@ async function lobby(env, user) {
     deploy: cf.connected ? (cf.live ? { connected: true, live: cf.live } : { connected: true, error: cf.error || "none" }) : { connected: false },
     ci: gh.ci ? gh.ci[0] || null : null,
     ciError: gh.ciError || null,
+    ghCheckedAt: gh.checkedAt || null,
+    branches: (gh.branches || []).map((b) => ({ branch: b.branch, head: b.head, at: b.at, error: b.error || null })),
     db: Boolean(env.COMMAND_DB),
   };
   const db = env.COMMAND_DB;
+  out.setup = await setupAge(db);
   if (db) {
     const t = today();
     const counts = await db.prepare(
@@ -271,6 +274,86 @@ async function deleteClient(db, user, id) {
 }
 
 /* Checklist -------------------------------------------------------------- */
+/* The oldest unfinished setup step. Without the database nothing can have been ticked, so every
+   step counts as open (source "list"). */
+async function setupAge(db) {
+  let done = new Set();
+  let source = "list";
+  if (db) {
+    try {
+      done = new Set((await db.prepare("SELECT item_id FROM checklist_state WHERE done = 1").all()).results.map((r) => r.item_id));
+      source = "db";
+    } catch {
+      source = "list";
+    }
+  }
+  const o = oldestOpen(done);
+  return { source, total: CHECKLIST.filter((c) => !c.optional).length, ...(o ? { oldest: o } : { oldest: null }) };
+}
+
+/* Preflight: is everything the setup wizard creates actually present? Yes/no only, never a value.
+   Migrations are read from wrangler's d1_migrations table when it exists; otherwise from the
+   tables and columns each migration creates (marked "by table"). */
+const MIGRATION_MARKERS = {
+  caller: { "0001_caller.sql": { table: "callers" }, "0002_accounts.sql": { table: "practice_scores" }, "0003_call_flow.sql": { table: "leads", column: "state" } },
+  command: { "0001_command.sql": { table: "checklist_state" } },
+};
+async function migrationState(db, key) {
+  const expected = MIGRATIONS[key];
+  if (!db) return { connected: false, expected, applied: [], method: null };
+  try {
+    const rows = (await db.prepare("SELECT name FROM d1_migrations").all()).results.map((r) => r.name);
+    return { connected: true, expected, applied: expected.filter((m) => rows.includes(m)), method: "d1_migrations" };
+  } catch {
+    /* no d1_migrations table: fall through to the markers */
+  }
+  try {
+    const tables = new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).results.map((r) => r.name));
+    const applied = [];
+    for (const m of expected) {
+      const mark = MIGRATION_MARKERS[key][m];
+      if (!mark || !tables.has(mark.table)) continue;
+      if (mark.column) {
+        const cols = (await db.prepare("SELECT name FROM pragma_table_info(?)").bind(mark.table).all()).results.map((c) => c.name);
+        if (!cols.includes(mark.column)) continue;
+      }
+      applied.push(m);
+    }
+    return { connected: true, expected, applied, method: "by table" };
+  } catch {
+    return { connected: true, expected, applied: null, method: "unreadable" };
+  }
+}
+
+const STEP_FOR = Object.fromEntries(CHECKLIST.flatMap((c) => (c.sets || []).map((n) => [n, c.id])));
+
+export async function preflightReport(env) {
+  const s = secretsStatus(env);
+  const [caller, command] = await Promise.all([migrationState(env.CALLER_DB, "caller"), migrationState(env.COMMAND_DB, "command")]);
+  const missing = [];
+  for (const st of s.settings) if (!st.set && !st.optional) missing.push({ what: `${st.name} is not set`, step: STEP_FOR[st.name] || null, kind: st.kind });
+  const audSet = Boolean(String(env.COMMAND_ACCESS_AUD || "").trim()) && Boolean(String(env.CF_ACCESS_AUD || "").trim());
+  const audDiffers = audSet && String(env.COMMAND_ACCESS_AUD).trim() !== String(env.CF_ACCESS_AUD).trim();
+  if (audSet && !audDiffers) missing.push({ what: "COMMAND_ACCESS_AUD equals CF_ACCESS_AUD: the Command Center refuses everyone until they differ", step: "settings-access", kind: "check" });
+  if (s.access.admins === 0) missing.push({ what: "CALLER_ADMIN_EMAILS has no entries: nobody is an admin", step: "settings-people", kind: "check" });
+  if (!s.access.teamLock) missing.push({ what: "COMMAND_TEAM_EMAILS is empty: anyone who passes Access gets in as a team member", step: "settings-people", kind: "check" });
+  for (const name of s.devOnlySet) missing.push({ what: `${name} is set: development only, remove it in production`, step: null, kind: "danger" });
+  for (const [key, m] of [["caller", caller], ["command", command]]) {
+    const step = `${key}-migrations`;
+    if (!m.connected) continue; // the missing binding is already listed
+    if (m.applied === null) missing.push({ what: `Couldn't read which ${key} migrations are applied`, step, kind: "check" });
+    else for (const f of m.expected.filter((x) => !m.applied.includes(x))) missing.push({ what: `${key} migration ${f} not applied`, step, kind: "migration" });
+  }
+  return {
+    settings: s.settings,
+    devOnlySet: s.devOnlySet,
+    access: { teamDomain: !s.access.problems.includes("CF_ACCESS_TEAM_DOMAIN"), audSet, audDiffers, admins: s.access.admins, teamListed: s.access.teamListed },
+    migrations: { caller, command },
+    missing,
+    ready: missing.filter((m) => m.kind !== "danger").length === 0 && s.devOnlySet.length === 0,
+    checkedAt: Date.now(),
+  };
+}
 async function getChecklist(db) {
   return ok({ state: (await db.prepare("SELECT item_id, done, done_by, done_at FROM checklist_state").all()).results });
 }
@@ -376,6 +459,10 @@ export async function handleCommandApi(request, env) {
   switch (routeKey) {
     case "GET me": return me(env, user);
     case "GET lobby": return lobby(env, user);
+    case "GET admin/preflight": {
+      if (env.COMMAND_DB) await log(env.COMMAND_DB, user, "admin.view_preflight").catch(() => {});
+      return ok(await preflightReport(env));
+    }
     case "GET feed": return feed(env);
     case "GET deploy": {
       const [cf, gh] = await Promise.all([deployments(env), github(env)]);

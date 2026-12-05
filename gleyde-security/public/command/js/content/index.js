@@ -16,7 +16,7 @@ export function buildIndex(isAdmin) {
   for (const s of SYSTEMS) out.push({ kind: "System", title: s.name, href: `#/ops/${s.id}`, text: [s.what, ...s.how, ...s.settings, ...s.code].join(" ") });
   for (const r of RUNBOOKS) out.push({ kind: "Runbook", title: r.title, href: `#/runbook/${r.id}`, text: [...r.symptoms, ...r.steps].join(" ") });
   for (const r of RISKS) out.push({ kind: "Risk", title: r.title, href: `#/risks#${r.id}`, text: `${r.detail} ${r.fix}` });
-  for (const c of CHECKLIST) out.push({ kind: "Checklist", title: c.title, href: `#/checklist#${c.id}`, text: `${c.why} ${c.steps.join(" ")}` });
+  for (const c of CHECKLIST) out.push({ kind: "Checklist", title: c.title, href: `#/checklist#${c.id}`, text: `${c.why} ${c.do.join(" ")} ${c.verify.join(" ")}` });
   for (const p of PEOPLE) out.push({ kind: "Person", title: p.name, href: "#/people", text: p.role });
   for (const v of VAULT) out.push({ kind: "Vault", title: v.title, href: "#/vault", text: v.detail });
   return out;

@@ -29,7 +29,7 @@ export const RUNBOOKS = [
     steps: [
       "Cloudflare → Turnstile → the widget → Hostnames. It must list gleyde.com AND www.gleyde.com.",
       "The widget's site key must equal TURNSTILE_SITE_KEY and its secret key TURNSTILE_SECRET_KEY. Both must come from the SAME widget.",
-      "Log reason invalid-input-secret: the secret is wrong. Put the right one: npx wrangler pages secret put TURNSTILE_SECRET_KEY --project-name gleyde-security",
+      "Log line reason \"rejected\" with codes [\"invalid-input-secret\"]: the secret is wrong. Put the right one: npx wrangler pages secret put TURNSTILE_SECRET_KEY --project-name gleyde-security",
       "Widget missing: TURNSTILE_SITE_KEY isn't set, or a browser extension blocks challenges.cloudflare.com. Try a private window.",
       "Never add 'unsafe-inline' to the CSP to \"fix\" Turnstile. The CSP already allows challenges.cloudflare.com for scripts and frames.",
       "Redeploy after changing a secret.",
@@ -62,7 +62,7 @@ export const RUNBOOKS = [
     symptoms: ["GitHub → Actions → Gleyde Security shows a red X.", "Nothing deploys."],
     steps: [
       "Open the run and the failing step. \"Unit, attack, scanner and secret-scan tests\" or \"Live tests\"?",
-      "Secret scan fails naming commit b48aeeb4: that is the old fake test keys. CI checks out every branch's history, so it fails while backup/overnight-combined-before-rewrite exists. Fix: delete that branch (Launch checklist).",
+      "Secret scan fails naming commit b48aeeb4: that is the old fake test keys. CI checks out every branch's history, so it fails while a branch containing it exists (backup/overnight-combined-before-rewrite, by the 2026-12-04 notes; needs confirming on GitHub). Fix: delete that branch (Setup wizard, step 1).",
       "Shield test fails: a page says monitoring is running, or the pages are out of sync. Run npm run shield:sync, then npm test.",
       "Site lint fails (fingerprint): a CSS or JS file changed without updating its ?v= in the HTML.",
       "Reproduce locally: cd gleyde-security && npm ci && npm test.",
@@ -80,7 +80,7 @@ export const RUNBOOKS = [
     steps: [
       "503 \"isn't set up yet\": CF_ACCESS_TEAM_DOMAIN or the app's AUD (CF_ACCESS_AUD for /caller, COMMAND_ACCESS_AUD for /command) is missing. For /command, also when COMMAND_ACCESS_AUD equals CF_ACCESS_AUD.",
       "503 \"No Command Center admins are set\": CALLER_ADMIN_EMAILS is empty.",
-      "503 \"database isn't connected\": the CALLER_DB (or COMMAND_DB) binding is missing from wrangler.toml.",
+      "503 \"database isn't connected\": the CALLER_DB binding is missing from wrangler.toml. (The Command Center page itself opens without COMMAND_DB; only its database floors show this.)",
       "401: the AUD tag doesn't match the Access app, the team domain is wrong, or the path isn't covered by the Access app (both the page path and the api/ path are needed).",
       "403 on /caller: the email is in Access but wasn't added under Admin → Callers. 403 on /command: COMMAND_TEAM_EMAILS is set and doesn't include them.",
       "Admin can't see the Admin floor: their email in CALLER_ADMIN_EMAILS is misspelled. Case doesn't matter; spaces after commas are fine.",
@@ -95,12 +95,12 @@ export const RUNBOOKS = [
     id: "chat-unavailable",
     title: "AI chat says it isn't available",
     system: "ai-chat",
-    symptoms: ["The chat answers \"The chat isn't available right now\"."],
+    symptoms: ["The chat answers \"The chat isn't available right now\" (no ANTHROPIC_API_KEY), \"The assistant is taking a break for today\" (daily cap reached), \"The assistant is busy right now\" (429/529 from Anthropic) or \"Something went wrong on our side\" (any other model error)."],
     steps: [
       "Admin → Secrets status: ANTHROPIC_API_KEY must be set.",
       "Anthropic console → Billing: is the credit balance used up or the monthly spending cap reached? The site has no way to see this.",
-      "The site's own daily cap (CHAT_DAILY_CAP, default 500 messages) resets each day.",
-      "Real-time logs: \"chat model error\" with a status. 401 = bad key, 429 = rate or spend limit, 5xx = Anthropic outage.",
+      "The site's own daily cap (CHAT_DAILY_CAP, default 500 messages) is a fixed 24-hour window that resets at 00:00 UTC. Without RATE_LIMIT_KV it counts per Cloudflare server, not site-wide.",
+      "Real-time logs: \"chat model error\" with a status: 401 = bad key, 5xx = Anthropic outage. Rate limits (429) and overload (529) are not logged; the visitor sees \"busy\".",
     ],
     verify: "Ask the chat a question on gleyde.com.",
     escalate: "Anthropic status page.",
@@ -113,7 +113,7 @@ export const RUNBOOKS = [
     symptoms: ["No transcript emails.", "Chats older than 30 days still exist."],
     steps: [
       "Is the Worker deployed? As of the last check it is NOT. Deploy it: docs/CHAT-MAILER-DEPLOY.md.",
-      "npx wrangler tail gleyde-chat-mailer. \"reason\":\"config\" means RESEND_API_KEY or OWNER_EMAIL is missing (Worker secrets, not Pages).",
+      "npx wrangler tail gleyde-chat-mailer. \"reason\":\"config\" means RESEND_API_KEY, OWNER_EMAIL or MAIL_FROM is missing (Worker secrets, not Pages; MAIL_FROM is in the Worker's wrangler.toml).",
       "403 from Resend: gleyde.com isn't Verified in Resend (see the contact form runbook).",
     ],
     verify: "Send a chat message; within 30 minutes the tail shows \"emailed 1 failed 0\".",

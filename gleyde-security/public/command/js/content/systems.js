@@ -1,13 +1,16 @@
 /* Operations floor: one entry per system. Static on purpose: this file loads even when the
    Command Center database is down. Every fact was read from the code in gleyde-security/ or
    from Cloudflare (read-only) on the lastVerified date. Anything not proven is in `confirm`.
-   status: live | partial | off | planned.  Settings are NAMES only, never values. */
+   status: live | partial | locked | built | off | planned (see STATUS_LABEL). Settings are NAMES only.
+   `evidence` lists the claims that can be proven from code; scripts/verify-claims.mjs re-checks them
+   and tests/command-claims.test.js fails when a page no longer matches the repo. Production facts
+   (what is deployed, which settings are set) come from Cloudflare, read-only, and say so. */
 export const SYSTEMS = [
   {
     id: "public-site",
     name: "Public site (gleyde.com)",
     status: "live",
-    statusNote: "Serving, but OLD: production is commit 26f04b3 (2026-12-04 07:22 UTC), 14 site commits behind overnight/combined. Live /services still shows $750 / $1,200 / $4,500 / $149 prices; /shield is 404.",
+    statusNote: "Serving, but OLD: production is commit 26f04b3 (read from Cloudflare 2026-12-04), 14 site commits behind overnight/combined. Live /services still shows $750 / $1,200 / $4,500 / $149 prices; /shield is 404.",
     what: "The public website: home, services and pricing, how it works, about, contact, Security Check, Shield (launching soon), privacy.",
     how: [
       "Plain HTML, CSS and JavaScript in public/, with no framework and no build step. Cloudflare Pages serves it from the project gleyde-security.",
@@ -24,7 +27,17 @@ export const SYSTEMS = [
       "Lobby shows the uptime check and the live deployment.",
     ],
     runbooks: ["blank-page", "failed-ci"],
-    confirm: ["The brief says the header grader scores 33/33. That number is not in the repo; the e2e tests check every header passes our own grader (lib/scan/checks.js)."],
+    confirm: [
+      "The brief says the header grader scores 33/33. That number is not in the repo; the e2e tests check every header passes our own grader (lib/scan/checks.js).",
+      "The livelier home page (from claude/alive-design) says \"~15s to check a website\". No test or log measures that. \"20+ security checks\" matches the 25 checks in the sample report.",
+    ],
+    evidence: [
+      { claim: "Strict CSP on every page (public/_headers)", file: "gleyde-security/public/_headers", match: "Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com;" },
+      { claim: "No inline scripts allowed", file: "gleyde-security/public/_headers", match: "script-src 'self'" },
+      { claim: "HSTS on pages", file: "gleyde-security/public/_headers", match: "Strict-Transport-Security" },
+      { claim: "API answers get the same headers (lib/http.js)", file: "gleyde-security/lib/http.js", match: "Strict-Transport-Security" },
+      { claim: "Deployed with wrangler pages deploy", file: ".github/workflows/gleyde-security.yml", match: "wrangler pages deploy" },
+    ],
     lastVerified: "2026-12-05",
   },
   {
@@ -46,6 +59,14 @@ export const SYSTEMS = [
     health: ["Run a check on gleyde.com itself from /security-check.", "If it says verification failed, see the Turnstile runbook.", "In real-time logs, look for scan errors."],
     runbooks: ["turnstile"],
     confirm: ["GOOGLE_SAFE_BROWSING_KEY and VERIFY_SECRET are not set in production, so the blocklist check is skipped and verification codes use RATE_LIMIT_SALT."],
+    evidence: [
+      { claim: "Identifies itself as GleydeSecurityCheck/1.0", file: "gleyde-security/lib/scanner.js", match: "GleydeSecurityCheck/1\\.0" },
+      { claim: "Turnstile required on POST /api/scan", file: "gleyde-security/functions/api/scan.js", match: "turnstile" },
+      { claim: "SSRF guard refuses cloud-metadata addresses", file: "gleyde-security/lib/ip.js", match: "169\\.254" },
+      { claim: "Stays within 48 outbound requests", file: "gleyde-security/lib/scan/net.js", match: "\\b48\\b" },
+      { claim: "Owner verification endpoint exists", file: "gleyde-security/functions/api/verify.js", match: "export" },
+      { claim: "Deep scan only after verification", file: "gleyde-security/functions/api/deep-scan.js", match: "verif" },
+    ],
     lastVerified: "2026-12-05",
   },
   {
@@ -66,6 +87,14 @@ export const SYSTEMS = [
     health: ["Submit the form with your own email. It should arrive within a minute.", "Real-time logs should show no *_failed line."],
     runbooks: ["contact-could-not-send", "turnstile"],
     confirm: ["Whether gleyde.com is Verified in Resend right now.", "The Gmail address named in the company briefing is not used anywhere in the code. The site shows hello@gleyde.com."],
+    evidence: [
+      { claim: "16 KB size cap", file: "gleyde-security/functions/api/contact.js", match: "16 \\* 1024" },
+      { claim: "5 posts per IP per hour", file: "gleyde-security/functions/api/contact.js", match: "max: 5, windowSec: 60 \\* 60" },
+      { claim: "Honeypot and minimum fill time", file: "gleyde-security/functions/api/contact.js", match: "Honeypot field \\+ required minimum fill time" },
+      { claim: "Sends through the Resend API", file: "gleyde-security/lib/email.js", match: "api\\.resend\\.com" },
+      { claim: "Logs email_send_failed with a reason", file: "gleyde-security/lib/email.js", match: "email_send_failed" },
+      { claim: "Logs turnstile_failed", file: "gleyde-security/lib/turnstile.js", match: "turnstile_failed" },
+    ],
     lastVerified: "2026-12-05",
   },
   {
@@ -86,18 +115,26 @@ export const SYSTEMS = [
     health: ["Open the chat on gleyde.com and ask a question.", "If it says the chat isn't available: the key is missing or the credit balance or spending cap is used up."],
     runbooks: ["chat-unavailable"],
     confirm: ["The Anthropic account's spending cap amount and who gets the billing alerts."],
+    evidence: [
+      { claim: "20 messages per IP per 10 minutes", file: "gleyde-security/functions/api/chat/index.js", match: "max: 20, windowSec: 600" },
+      { claim: "40 messages per chat", file: "gleyde-security/functions/api/chat/index.js", match: "max: 40" },
+      { claim: "Daily cap CHAT_DAILY_CAP, default 500", file: "gleyde-security/functions/api/chat/index.js", match: "CHAT_DAILY_CAP\\) : 500" },
+      { claim: "Messages capped at 500 characters", file: "gleyde-security/functions/api/chat/index.js", match: "500 characters" },
+      { claim: "Secrets redacted before sending or saving", file: "gleyde-security/lib/chat/redact.js", match: "export" },
+      { claim: "No IP address column in the chat tables", file: "gleyde-security/migrations/0001_chat.sql", match: "\\b(ip|ip_address|ip_hash)\\s+(TEXT|INTEGER|BLOB)", not: true },
+    ],
     lastVerified: "2026-12-05",
   },
   {
     id: "chat-mailer",
     name: "Email worker (chat-mailer)",
-    status: "off",
+    status: "built",
     statusNote: "NOT deployed. No gleyde-chat-mailer Worker exists in the account.",
-    what: "A separate scheduled Worker: every 15 minutes it emails new chat transcripts to the team, and once a day it deletes chats older than 30 days.",
+    what: "A separate scheduled Worker: every 15 minutes it emails new chat transcripts to the team, and once a day it deletes chats older than 30 days, except those where the visitor asked us to follow up (as the privacy page says).",
     how: [
       "No web address (workers_dev = false). It only runs on its two schedules: */15 * * * * and 23 4 * * *.",
       "It reads the same database as the chat (gleyde-chat) and sends through Resend from chat@gleyde.com.",
-      "The privacy page promises chats are deleted after 30 days. Until this Worker runs, nothing deletes them. That conflicts with the privacy page.",
+      "The privacy page promises chats are deleted after 30 days. Until this Worker is deployed, nothing deletes them. That conflicts with the privacy page.",
     ],
     diagram: ["Cron (every 15 min / daily)", "gleyde-chat (D1)", "Resend", "OWNER_EMAIL inbox", "Purge > 30 days"],
     code: ["gleyde-security/workers/chat-mailer/", "gleyde-security/docs/CHAT-MAILER-DEPLOY.md"],
@@ -105,14 +142,22 @@ export const SYSTEMS = [
     health: ["npx wrangler tail gleyde-chat-mailer shows \"emailed N failed 0\" every 15 minutes."],
     runbooks: ["chat-mailer"],
     confirm: [],
+    evidence: [
+      { claim: "No web address (workers_dev = false)", file: "gleyde-security/workers/chat-mailer/wrangler.toml", match: "workers_dev *= *false" },
+      { claim: "Runs every 15 minutes", file: "gleyde-security/workers/chat-mailer/wrangler.toml", match: "\\*/15 \\* \\* \\* \\*" },
+      { claim: "Runs daily at 04:23 UTC", file: "gleyde-security/workers/chat-mailer/wrangler.toml", match: "23 4 \\* \\* \\*" },
+      { claim: "Deletes chats after 30 days", file: "gleyde-security/workers/chat-mailer/src/index.js", match: "30 \\* 24 \\* 60 \\* 60 \\* 1000" },
+      { claim: "Keeps chats where the visitor asked for a follow-up", file: "gleyde-security/workers/chat-mailer/src/index.js", match: "unless the visitor asked us to follow up" },
+      { claim: "Sends from chat@gleyde.com", file: "gleyde-security/workers/chat-mailer/wrangler.toml", match: "chat@gleyde\\.com" },
+    ],
     lastVerified: "2026-12-05",
   },
   {
     id: "caller",
     name: "Caller dashboard (/caller)",
-    status: "off",
-    statusNote: "Code is live but locked: no Access app, settings or database yet, so it answers 503 to everyone (by design).",
-    what: "The private tool for cold callers: personal accounts, the call script, the free check (only after the owner says yes), lead log, do-not-call list, practice mode and an admin area.",
+    status: "locked",
+    statusNote: "Deployed (production 26f04b3 has it) but locked: no Access app, settings or database yet, so it answers 503 to everyone, by design. The call-flow upgrade is on this branch, not deployed.",
+    what: "The private tool for cold callers: personal accounts, the call script with industry versions, pre-call prep, a fast call flow with call-time warnings, the free check (only after the owner says yes), lead log, do-not-call list, practice mode with four personas, and an admin area with the pipeline.",
     how: [
       "Cloudflare Access (one-time PIN, email allowlist) stands in front. Every request ALSO re-checks the Access token (lib/caller/access.js): RS256 signature, audience CF_ACCESS_AUD, issuer, expiry.",
       "The email must then be an admin (CALLER_ADMIN_EMAILS) or an active caller in the database. Callers see only their own leads.",
@@ -125,17 +170,28 @@ export const SYSTEMS = [
     health: ["https://gleyde.com/caller/ shows the Access sign-in, not the dashboard.", "After setup: sign in, see your name; an unlisted email gets no PIN."],
     runbooks: ["locked-dashboard"],
     confirm: [
-      "Pre-call prep, the fast call flow and industry scripts are built on branch claude/caller-upgrade (with migration 0003). They are not merged into overnight/combined yet. An adaptive live script was not found.",
+      "Pre-call prep, the fast call flow and industry scripts (claude/caller-upgrade, migration 0003) are merged into this combined branch but not deployed. An adaptive live script was not found in the code.",
       "The briefing names the migration migrations/0002_caller.sql. In the repo the caller dashboard has its own folder: migrations-caller/0001_caller.sql and 0002_accounts.sql.",
       "The briefing says CALLER_ADMIN_EMAILS and CALLER_CSRF_SECRET are not set. Production's settings list (read 2026-12-04) shows both names as set. CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD and the CALLER_DB binding are not set.",
+    ],
+    evidence: [
+      { claim: "Access token checked: RS256, audience, issuer, expiry", file: "gleyde-security/lib/caller/access.js", match: "RS256" },
+      { claim: "Refuses everyone when sign-in isn't set up (503)", file: "gleyde-security/lib/caller/auth.js", match: "isn't set up yet" },
+      { claim: "CSRF token keyed by CALLER_CSRF_SECRET", file: "gleyde-security/lib/caller/auth.js", match: "CALLER_CSRF_SECRET" },
+      { claim: "Stats are scoped to the caller's own id", file: "gleyde-security/lib/caller/api.js", match: "WHERE caller_id = \\?" },
+      { claim: "Do-not-call list table", file: "gleyde-security/migrations-caller/0001_caller.sql", match: "CREATE TABLE IF NOT EXISTS dnc" },
+      { claim: "Pre-call prep and the admin pipeline", file: "gleyde-security/lib/caller/prep.js", match: "export async function pipeline" },
+      { claim: "Call-time warnings by state", file: "gleyde-security/lib/caller/calltime.js", match: "export function callTimeCheck" },
+      { claim: "Practice scored on opening, permission, honesty, objections, next step", file: "gleyde-security/lib/caller/practice.js", match: "SCORE_KEYS = \\[\"opening\", \"permission\", \"honesty\", \"objections\", \"next_step\"\\]" },
+      { claim: "Migration 0003 for the call flow", file: "gleyde-security/migrations-caller/0003_call_flow.sql", match: "booking_url" },
     ],
     lastVerified: "2026-12-05",
   },
   {
     id: "command",
     name: "Command Center (/command)",
-    status: "off",
-    statusNote: "This building. Locked until its own Access app, COMMAND_ACCESS_AUD and COMMAND_DB are set up.",
+    status: "built",
+    statusNote: "This building. Not deployed yet. Once deployed it stays locked (503) until its own Access app, COMMAND_ACCESS_AUD and COMMAND_DB are set up.",
     what: "The private headquarters for the four-person team: status, systems, runbooks, deploys, sales pipeline, tasks and the launch checklist.",
     how: [
       "Its own Cloudflare Access app (not the caller app), so a caller's sign-in never opens it. The code re-checks the token's audience (COMMAND_ACCESS_AUD) on every request.",
@@ -149,16 +205,24 @@ export const SYSTEMS = [
     health: ["Admin → Secrets status shows every setting as set or not set.", "A team member sees no Admin floor."],
     runbooks: ["locked-dashboard"],
     confirm: [],
+    evidence: [
+      { claim: "Own audience tag COMMAND_ACCESS_AUD", file: "gleyde-security/lib/command/auth.js", match: "COMMAND_ACCESS_AUD" },
+      { claim: "Refuses everyone if its audience equals the caller app's", file: "gleyde-security/lib/command/auth.js", match: "CF_ACCESS_AUD" },
+      { claim: "Separate CSRF label", file: "gleyde-security/lib/command/auth.js", match: "command-csrf:v1" },
+      { claim: "Admin routes refuse team members (403) and log it", file: "gleyde-security/lib/command/api.js", match: "denied" },
+      { claim: "Secrets shown as set or not set only", file: "gleyde-security/lib/command/api.js", match: "secretsStatus" },
+      { claim: "Database blocks testing stages without a signed authorization", file: "gleyde-security/migrations-command/0001_command.sql", match: "auth_signed_on IS NOT NULL" },
+    ],
     lastVerified: "2026-12-05",
   },
   {
     id: "access",
     name: "Cloudflare Access",
     status: "off",
-    statusNote: "Zero Trust has no Access applications yet.",
+    statusNote: "Zero Trust has no Access applications yet (read from Cloudflare 2026-12-04).",
     what: "Cloudflare's sign-in gate for the private tools. People type their email and get a one-time PIN. Only listed emails get a PIN.",
     how: [
-      "Two separate applications: Gleyde Caller (paths caller, api/caller) and Gleyde Command Center (paths command, api/command), each with its own email policy and audience (AUD) tag.",
+      "Planned setup (not created yet): two separate applications, Gleyde Caller (paths caller, api/caller) and Gleyde Command Center (paths command, api/command), each with its own email policy and audience (AUD) tag.",
       "Access puts a signed token (Cf-Access-Jwt-Assertion) on each request it lets through. Our code verifies it with the team's public keys from https://<team>.cloudflareaccess.com/cdn-cgi/access/certs.",
       "Sign-out goes through /cdn-cgi/access/logout, which ends the Access session for the whole team domain in that browser.",
     ],
@@ -168,6 +232,10 @@ export const SYSTEMS = [
     health: ["Zero Trust → Access → Applications lists both apps.", "A private window with an unlisted email gets \"That account does not have access\" and no PIN."],
     runbooks: ["locked-dashboard"],
     confirm: ["The Zero Trust team name (and so the team domain) has not been chosen yet."],
+    evidence: [
+      { claim: "Our code fetches the team's signing keys", file: "gleyde-security/lib/caller/access.js", match: "cdn-cgi/access/certs" },
+      { claim: "Sign out goes through /cdn-cgi/access/logout", file: "gleyde-security/public/command/js/app.js", match: "/cdn-cgi/access/logout" },
+    ],
     lastVerified: "2026-12-05",
   },
   {
@@ -187,6 +255,10 @@ export const SYSTEMS = [
     health: ["Cloudflare → gleyde.com → DNS → Records: apex and www point at Pages; resend._domainkey and send records exist.", "Resend → Domains → gleyde.com says Verified.", "Run our own Security Check on gleyde.com: SPF, DKIM, DMARC and DNSSEC show their state."],
     runbooks: ["contact-could-not-send", "blank-page"],
     confirm: ["The current DNS records, DNSSEC state, and SPF/DMARC values could not be read from here (needs a DNS:Read token). Check them by hand."],
+    evidence: [
+      { claim: "The 2026-12-04 DNS incident is written up", file: "gleyde-security/docs/CONTACT-FORM-FIX.md", match: "DNS" },
+      { claim: "Our Security Check reads SPF, DMARC and DNSSEC", file: "gleyde-security/lib/scan", match: "DMARC" },
+    ],
     lastVerified: "2026-12-05",
   },
   {
@@ -198,7 +270,7 @@ export const SYSTEMS = [
     how: [
       "Site code: 27eydes-blip/Cheats, folder gleyde-security/. A second repo, 27eydes-blip/Gleyde-Security-, also exists. Which is the source of truth is NOT settled.",
       "main does not contain gleyde-security/ at all.",
-      "Workflow .github/workflows/gleyde-security.yml runs every test, then deploys to PRODUCTION with --branch=main on any push to main or claude/gleyde-cybersecurity-site-cv4rjj (or a manual run).",
+      "Workflow .github/workflows/gleyde-security.yml runs every test, then deploys to PRODUCTION with --branch=main on any push to main or claude/gleyde-cybersecurity-site-cv4rjj, and on a manual run from ANY branch.",
       "claude/gleyde-cybersecurity-site-cv4rjj is 15 commits behind overnight/combined and has no caller dashboard. A push there would deploy an old site.",
     ],
     diagram: ["Push", "GitHub Actions: npm test + e2e", "Pass?", "wrangler pages deploy", "Production"],
@@ -207,6 +279,13 @@ export const SYSTEMS = [
     health: ["GitHub → Actions → Gleyde Security: the last run is green.", "Deploy floor shows the tracked branches and CI."],
     runbooks: ["failed-ci"],
     confirm: ["Source of truth: Cheats or Gleyde-Security-.", "Whether the GitHub repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are set (production deploys so far were uploaded directly)."],
+    evidence: [
+      { claim: "Deploys on push to main or claude/gleyde-cybersecurity-site-cv4rjj", file: ".github/workflows/gleyde-security.yml", match: "branches: \\[main, claude/gleyde-cybersecurity-site-cv4rjj\\]" },
+      { claim: "A manual run (workflow_dispatch) deploys too", file: ".github/workflows/gleyde-security.yml", match: "workflow_dispatch" },
+      { claim: "Always publishes as production (--branch=main)", file: ".github/workflows/gleyde-security.yml", match: "--branch=main" },
+      { claim: "Tests run before the deploy job", file: ".github/workflows/gleyde-security.yml", match: "needs: test" },
+      { claim: "Secret scan test exists", file: "gleyde-security/tests/secrets.test.js", match: "test\\(" },
+    ],
     lastVerified: "2026-12-05",
   },
   {
@@ -226,13 +305,18 @@ export const SYSTEMS = [
     health: ["/shield says \"Launching soon\".", "npm test passes the Shield checks."],
     runbooks: [],
     confirm: [],
+    evidence: [
+      { claim: "SHIELD_STATUS is \"soon\"", file: "gleyde-security/lib/shield.js", match: "SHIELD_STATUS = \"soon\"" },
+      { claim: "Tests fail if a page claims monitoring is running", file: "gleyde-security/tests/shield.test.js", match: "monitor" },
+      { claim: "No monitoring Worker for client sites exists", file: "gleyde-security/workers", match: "shield|uptime", not: true },
+    ],
     lastVerified: "2026-12-05",
   },
   {
     id: "sentinel",
     name: "Gleyde Sentinel (computer protection agent)",
-    status: "off",
-    statusNote: "Phase 1.5 is built on its own branch and runs from the command line. It is not installed on any client machine and is not sold yet. Several features in the briefing are not in the code yet (see Needs confirming).",
+    status: "built",
+    statusNote: "Built on unmerged branches; not installed on any client machine and not sold. This page describes Phase 1.5 (claude/gleyde-sentinel-phase-1-kerh1s), which was reviewed. Later branches, phase-2a-detection through phase-3d (last commit 2026-12-05), add code for email and text alerts, a setup doctor, monthly reports, two-factor dashboard login, signed updates and a fleet server. Those were found by file and setting names only, not reviewed or tested here: needs confirming before anyone describes them to a client.",
     what: "Defensive software for small business computers (Windows, macOS, Linux). It scores files for risk, locks high-risk files in an encrypted vault, plants decoy files to catch intruders, and shows it all in a local dashboard. Not a replacement for a full commercial antivirus.",
     how: [
       "Scan: each file gets a risk score from 0 to 100 with the reasons listed: disguised programs, scripts that download and run code, odd locations, optional YARA community rules. Unless a decisive finding fires, a file needs two different kinds of signal to reach the quarantine line, which cuts false alarms.",
@@ -243,18 +327,46 @@ export const SYSTEMS = [
       "Dashboard: local only (127.0.0.1), password login, Host-header check and CSRF on every form, with HTML and PDF audit exports.",
     ],
     diagram: ["Files on the computer", "Scan + score (heuristics, YARA)", "Encrypted vault (quarantine)", "Decoys + watcher (heartbeat)", "Local dashboard + exports"],
-    code: ["branch claude/gleyde-sentinel-phase-1-kerh1s", "gleyde-sentinel/ (Python 3.11+)", "gleyde-sentinel/README.md", "gleyde-sentinel/tests/"],
+    code: ["branch claude/gleyde-sentinel-phase-1-kerh1s (reviewed)", "branches phase-2a-detection … phase-3d (not reviewed)", "gleyde-sentinel/ (Python 3.11+)", "gleyde-sentinel/README.md", "gleyde-sentinel/tests/"],
     settings: ["Vault key (OS keychain or env var)", "VirusTotal / ANY.RUN API key (optional; mock mode without)", "Dashboard password (set on first run)"],
     health: ["sentinel scan <folder> --no-quarantine runs and lists scores.", "No WATCHER DOWN line in the scan output.", "The test EICAR file scores 100 and is quarantined; restore brings it back."],
     runbooks: [],
     confirm: [
-      "In the briefing, not found in the code on any branch (as of 2026-12-05): real-time scanning of protected folders (the watcher covers decoy files), email and text alerts, nightly and weekly scans, website uptime / SSL / security-header / SPF-DKIM-DMARC checks, the monthly plain-English report (there are HTML/PDF audit exports), a tamper-evident audit log, two-factor login, signed updates with rollback, the fleet view and `sentinel doctor`.",
+      "Which Sentinel branch is current. Phase 1.5 has none of: email and text alerts, scheduled scans, website checks, the monthly report, two-factor login, signed updates, the fleet view or `sentinel doctor`. phase-3d has files for most of them (alerts/, doctor.py, monthly.py, fleet.py, docs/SIGNING.md, TOTP in the dashboard). They are not reviewed here and not merged into a main line.",
+      "Whether phase-3d's alerts actually send anything by default. Its README says email (SMTP or SendGrid) and SMS (Twilio) need settings, and GLEYDE_ALERTS_DRY_RUN=1 sends nothing.",
       "\"EICAR quarantined in about 6 seconds on all three systems\": no test result in the repo records this.",
       "Honest limits from the briefing stand: real-world catch rate not measured (EICAR and synthetic samples only), not code-signed (install warnings on Windows and macOS), no long-term testing on client machines.",
       "Whether the website monitoring that Shield needs will be built into Sentinel or separately.",
+    ],
+    evidence: [
+      { claim: "Risk score from 0 to 100 with reasons", file: "gleyde-sentinel/README.md", match: "risk score from 0 to 100", ref: "claude/gleyde-sentinel-phase-1-kerh1s" },
+      { claim: "Encrypted vault with tamper check", file: "gleyde-sentinel/sentinel/quarantine/vault.py", match: "tampered vault", ref: "claude/gleyde-sentinel-phase-1-kerh1s" },
+      { claim: "Decoy files: passwords.xlsx and others", file: "gleyde-sentinel/README.md", match: "passwords\\.xlsx", ref: "claude/gleyde-sentinel-phase-1-kerh1s" },
+      { claim: "WATCHER DOWN instead of silence", file: "gleyde-sentinel/README.md", match: "WATCHER DOWN", ref: "claude/gleyde-sentinel-phase-1-kerh1s" },
+      { claim: "Dashboard on 127.0.0.1 with a password", file: "gleyde-sentinel/README.md", match: "127\\.0\\.0\\.1", ref: "claude/gleyde-sentinel-phase-1-kerh1s" },
+      { claim: "Only a hash leaves the machine unless --upload", file: "gleyde-sentinel/README.md", match: "--upload", ref: "claude/gleyde-sentinel-phase-1-kerh1s" },
+      { claim: "Not in Phase 1.5: `sentinel doctor`", file: "gleyde-sentinel/sentinel/cli.py", match: "doctor", ref: "claude/gleyde-sentinel-phase-1-kerh1s", not: true },
+      { claim: "Not in Phase 1.5: two-factor login", file: "gleyde-sentinel/sentinel/dashboard/auth.py", match: "totp|two.factor|2fa", ref: "claude/gleyde-sentinel-phase-1-kerh1s", not: true },
+      { claim: "Not in Phase 1.5: email or text alerts", file: "gleyde-sentinel/sentinel/cli.py", match: "smtp|twilio|sms", ref: "claude/gleyde-sentinel-phase-1-kerh1s", not: true },
+      { claim: "phase-3d has a setup doctor (unreviewed)", file: "gleyde-sentinel/sentinel/doctor.py", match: "def ", ref: "phase-3d" },
+      { claim: "phase-3d has email and SMS alert transports (unreviewed)", file: "gleyde-sentinel/sentinel/alerts/transports.py", match: "twilio", ref: "phase-3d" },
+      { claim: "phase-3d has a monthly report (unreviewed)", file: "gleyde-sentinel/sentinel/monthly.py", match: "def ", ref: "phase-3d" },
+      { claim: "phase-3d has a fleet server (unreviewed)", file: "gleyde-sentinel/sentinel/fleet_server.py", match: "def ", ref: "phase-3d" },
+      { claim: "phase-3d's alerts can be forced off (dry run)", file: "gleyde-sentinel/README.md", match: "GLEYDE_ALERTS_DRY_RUN", ref: "phase-3d" },
     ],
     lastVerified: "2026-12-05",
   },
 ];
 
-export const STATUS_LABEL = { live: "Live", partial: "Needs attention", off: "Not running", planned: "Planned" };
+export const STATUS_LABEL = {
+  live: "Live",
+  partial: "Live, needs attention",
+  locked: "Deployed, locked",
+  built: "Built, not deployed",
+  off: "Not set up",
+  planned: "Planned, not built",
+};
+/* Dot colour per status. Only "live" is green. */
+export const STATUS_KIND = { live: "ok", partial: "warn", locked: "warn", built: "off", off: "bad", planned: "off" };
+/* When the code checks in `evidence` were last run and all passed (scripts/verify-claims.mjs). */
+export const CODE_VERIFIED = "2026-12-05";

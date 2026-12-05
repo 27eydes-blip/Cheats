@@ -1,10 +1,9 @@
-/* Floors 5, 9 and 10: the Sales floor pipeline, the Tasks board and the Launch checklist.
+/* Floors 5 and 9: the Sales floor pipeline and the Tasks board.
    The browser mirrors the rules, but the server (and the database) enforce them. */
 import { get, post, ApiError } from "../api.js";
-import { h, clear, pageHead, section, notice, toast, when } from "../dom.js";
+import { h, clear, pageHead, section, notice, toast, when, empty } from "../dom.js";
 import { OWNERS } from "../content/people.js";
 import { STAGES, TASK_STATUSES } from "../content/pipeline.js";
-import { CHECKLIST, VERIFIED as CHECK_VERIFIED } from "../content/checklist.js";
 import { verifiedTag } from "./ops.js";
 
 const ownerName = (id) => OWNERS.find((o) => o.id === id)?.name || "Unassigned";
@@ -49,6 +48,8 @@ export async function tasks({ state }) {
   async function load() {
     const { tasks: rows } = await get("tasks");
     clear(board);
+    board.classList.toggle("is-empty", rows.length === 0);
+    if (!rows.length) board.append(empty("No tasks yet.", "Add the first one with the form below. Everyone on the team sees it, and every change is logged."));
     for (const st of TASK_STATUSES) {
       const items = rows.filter((t) => t.status === st.id && (!filter || t.owner === filter));
       board.append(h("section", { class: "col", "aria-labelledby": `col-${st.id}` },
@@ -128,6 +129,8 @@ export async function sales({ state }) {
   async function load() {
     const { clients } = await get("clients");
     clear(board);
+    board.classList.toggle("is-empty", clients.length === 0);
+    if (!clients.length) board.append(empty("No clients in the pipeline yet.", "Add a lead with the form below. Testing stages stay locked until a signed authorization is recorded."));
     for (const st of STAGES) {
       const items = clients.filter((c) => c.stage === st.id);
       board.append(h("section", { class: "col", "aria-labelledby": `stage-${st.id}` },
@@ -232,50 +235,4 @@ export async function sales({ state }) {
     h("div", { class: "section" }, form),
     admin ? h("p", { class: "section" }, h("a", { href: "#/admin/leads" }, "Admin: leads and calls from the caller dashboard →")) : null,
     authDialog);
-}
-
-/* --------------------------------------------------------------- Checklist */
-export async function checklist({ state }) {
-  const admin = state.me.role === "admin";
-  let saved = [];
-  let err = null;
-  if (state.db) {
-    try {
-      saved = (await get("checklist")).state;
-    } catch (e) {
-      err = e;
-    }
-  }
-  const byId = Object.fromEntries(saved.map((s) => [s.item_id, s]));
-  const done = CHECKLIST.filter((c) => byId[c.id]?.done).length;
-  const meter = h("span");
-  requestAnimationFrame(() => meter.style.setProperty("width", `${Math.round((done / CHECKLIST.length) * 100)}%`));
-  const groups = [...new Set(CHECKLIST.map((c) => c.group))];
-  return h("div", null,
-    pageHead({ eyebrow: "Floor 10 · Launch checklist", title: "Launch checklist", lede: "The setup steps left before everything is live. Admins tick them off; each tick is logged under their name." }),
-    h("p", null, verifiedTag(CHECK_VERIFIED)),
-    !state.db ? dbOff() : null,
-    err ? notice("warn", "Couldn't load ticks.", err.message) : null,
-    !admin ? notice("info", "Read-only for team members.", "Ask Sammy or Tristan to tick a step when it's done.") : null,
-    h("div", { class: "card section" }, h("p", { class: "card-label" }, `${done} of ${CHECKLIST.length} done`), h("div", { class: "meter", role: "img", "aria-label": `${done} of ${CHECKLIST.length} steps done` }, meter)),
-    groups.map((g) => section(g, h("ul", { class: "list" }, CHECKLIST.filter((c) => c.group === g).map((c) => {
-      const st = byId[c.id];
-      const box = h("input", { type: "checkbox", id: `chk-${c.id}`, checked: Boolean(st?.done), disabled: !admin || !state.db });
-      box.addEventListener("change", async () => {
-        try {
-          await post(`checklist/${c.id}`, { done: box.checked });
-          toast(box.checked ? "Marked done." : "Marked not done.");
-        } catch (e) {
-          box.checked = !box.checked;
-          toast(e instanceof ApiError ? e.message : "Couldn't save.");
-        }
-      });
-      return h("li", { id: c.id },
-        box,
-        h("div", { class: "grow" },
-          h("h3", null, h("label", { for: `chk-${c.id}` }, c.title)),
-          h("p", null, c.why),
-          h("ol", { class: "bullets small" }, c.steps.map((s) => h("li", null, s))),
-          h("p", { class: "mono" }, st?.done ? `Done by ${st.done_by} · ${when(st.done_at)}` : `Known state: ${c.known}`)));
-    })))));
 }

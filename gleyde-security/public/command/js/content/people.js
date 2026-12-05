@@ -8,7 +8,7 @@ export const PEOPLE = [
   },
   {
     id: "tristan", name: "Tristan Kerr", initials: "TK", role: "Chief Technology Officer (needs confirming)", access: "admin",
-    note: "The About page says Chief Technology Officer; an older commit says CFO. Needs confirming.",
+    note: "Chief Technology Officer on the About page. The briefing's other titles need confirming.",
   },
   {
     id: "pierce", name: "Pierce Habayeb", initials: "PH", role: "Team member", access: "team",

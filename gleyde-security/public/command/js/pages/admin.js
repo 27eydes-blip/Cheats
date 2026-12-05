@@ -1,7 +1,7 @@
 /* Admin-only pages: secrets status, settings, admin log, and the leads rollup.
    The server refuses these to team members (403); the browser also hides them. */
 import { get } from "../api.js";
-import { h, pageHead, section, status, notice, when, countUp } from "../dom.js";
+import { h, pageHead, section, status, notice, when, countUp, empty } from "../dom.js";
 import { OUTCOME_LABELS } from "./labels.js";
 
 export async function secrets() {
@@ -58,14 +58,14 @@ export async function log({ anchor }) {
       h("thead", null, h("tr", null, ["When", "Who", "Role", "Action", "Target", "Detail"].map((c) => h("th", { scope: "col" }, c)))),
       h("tbody", null, data.log.map((r) => h("tr", null,
         h("td", { class: "mono" }, when(r.at)), h("td", null, r.actor_email), h("td", { class: "mono" }, r.actor_role),
-        h("th", { scope: "row", class: "mono" }, r.action), h("td", { class: "mono" }, r.target || "—"), h("td", null, r.detail || "—")))))) : h("p", { class: "muted" }, "Nothing logged yet."));
+        h("th", { scope: "row", class: "mono" }, r.action), h("td", { class: "mono" }, r.target || "—"), h("td", null, r.detail || "—")))))) : empty("Nothing logged yet.", "Every change, and every refused attempt, will appear here under the person's own sign-in."));
 }
 
 export async function leads() {
   const data = await get("admin/leads");
   if (!data.connected) {
     return h("div", null, pageHead({ eyebrow: "Admin · Leads & calls", title: "Leads and calls", lede: "A read-only rollup of the caller dashboard." }),
-      notice("warn", "The caller database isn't connected.", "Set up gleyde-caller and the CALLER_DB binding (Launch checklist)."));
+      notice("warn", "The caller database isn't connected.", "Set up gleyde-caller and the CALLER_DB binding (Setup wizard, Databases)."));
   }
   return h("div", null,
     pageHead({ eyebrow: "Admin · Leads & calls", title: "Leads and calls", lede: "A read-only rollup of the caller dashboard. No phone numbers or caller emails are shown here. Viewing is logged." }),

@@ -3,7 +3,7 @@
 The Command Center is the company's private HQ at `https://gleyde.com/command/`, with its API at
 `https://gleyde.com/api/command/…`. **None of these steps has been done.** Nothing was deployed,
 no Cloudflare setting was changed, no secret was touched and no migration was applied. The code is on
-the branch `claude/gleyde-command-center-opte9b`.
+the branch `claude/gleyde-command-center-excellent` (built on `claude/gleyde-command-center-opte9b`, with the caller upgrade and alive design merged in).
 
 Two locks protect it, the same design as the caller dashboard:
 
@@ -18,12 +18,18 @@ Who sees what:
 | Person | Access policy | Role in the Command Center |
 |---|---|---|
 | Admins (listed in `CALLER_ADMIN_EMAILS`) | Included | Everything, including Leads & calls, Settings, Secrets status and Admin log |
-| Team members | Included | Every floor except the admin pages (403, and the attempt is logged) |
+| Team members | Included | Every floor except the admin pages (403; the attempt is logged once COMMAND_DB is bound) |
 | Cold callers | **Not included** | No access. A caller's token is for a different Access app, so it is refused too. |
 
 No email address is written in the repo. You type them into Cloudflare only.
 
 Allow about 30 minutes.
+
+**The same steps, with Done boxes, are in the Command Center itself:** Floor 10, *Setup wizard*
+(`/command/#/checklist`). Every step has the exact click path or command and a "how to verify" test.
+After each deploy, admins can open **Admin → Preflight** (`/command/#/admin/preflight`): it shows,
+yes or no only, whether each setting, binding and migration is present in that deployment, and lists
+what is still missing. It never shows a value.
 
 ---
 
@@ -34,7 +40,7 @@ Don't paste these into chat if you'd rather not; you can type them straight into
 | Person | Role here | Email |
 |---|---|---|
 | Sammy | Admin | ______ |
-| Tristan (CTO; an older commit says CFO, needs confirming) | Admin | ______ |
+| Tristan (CTO, per the About page) | Admin | ______ |
 | Pierce | Team member | ______ |
 | Mateo | Team member | ______ |
 
