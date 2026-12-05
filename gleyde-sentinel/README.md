@@ -1,8 +1,13 @@
-# Gleyde Sentinel — Phase 3B
+# Gleyde Sentinel — Phase 3C
 
-[![Gleyde Sentinel CI](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml/badge.svg?branch=phase-3b)](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml?query=branch%3Aphase-3b)
+[![Gleyde Sentinel CI](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml/badge.svg?branch=phase-3c)](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml?query=branch%3Aphase-3c)
 
 Tested on Linux, Windows and macOS with Python 3.11 and 3.12 (see the workflow in `.github/workflows/`).
+
+For clients and their advisers: [docs/DATA_HANDLING.md](docs/DATA_HANDLING.md) (what is collected, what leaves the
+machine, retention, removal). Sentinel is a security tool, not a compliance product. For reviewers:
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), [docs/SECURITY_FINDINGS.md](docs/SECURITY_FINDINGS.md),
+[SECURITY.md](SECURITY.md), [docs/SIGNING.md](docs/SIGNING.md), [docs/DATA_STORED.md](docs/DATA_STORED.md).
 
 Gleyde Sentinel is a defensive security agent for Gleyde Technologies. It does four things:
 

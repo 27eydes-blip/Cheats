@@ -307,6 +307,32 @@ A real child process is killed with SIGKILL (`os._exit`) at named points. The po
 - `tests/test_detection_3c.py` (22): positive and lookalike cases, linear-time matching on a 2 MB input,
   depth 5, the cap of 8, shared limits, and that the held-out set is separate and inert.
 
+## Item 5: client-facing trust docs
+
+- `docs/DATA_HANDLING.md` is a plain-language page for dental, medical, law and accounting offices. It covers:
+  - what is collected and what is never collected;
+  - where data lives;
+  - a table of everything that can leave the machine (what, to whom, contents, when);
+  - retention;
+  - how to remove everything.
+
+  The technical inventory is `docs/DATA_STORED.md` (Item 3).
+- No compliance claims. It says Sentinel is a security tool, not a compliance product, is not certified,
+  gives no guarantee, and that compliance is the office's own responsibility with advice from its own
+  counsel. `tests/test_docs_3c.py` fails on phrases such as "HIPAA compliant" or "guaranteed", and on any
+  mention of HIPAA outside the "does not make an office compliant" sentence. It also checks the defaults the
+  page states (fleet off, monthly e-mail off, ruleset auto-update off, retention days).
+- Two uncomfortable facts are stated up front rather than buried:
+  1. **File names often contain client or patient names.** Sentinel stores paths and shows them in alerts,
+     reports and the dashboard, so its data folder and alert mailbox can hold protected information.
+  2. **Quarantine keeps an encrypted copy of the flagged file.** A false positive on a client document puts
+     that document, encrypted, in the vault.
+
+  "Never collects file contents or patient data" is therefore worded as "never keeps, copies or sends file
+  contents, and never extracts records". It is not worded as "no patient data", which would be false for
+  file names.
+- The README links both documents and the reviewer documents, and its title and badge now say Phase 3C.
+
 # Phase 3B
 
 Branch `phase-3b`, from `phase-3a`. Not merged to main.
