@@ -474,6 +474,8 @@ describe("Caller accounts and tools in a browser", { skip: SKIP }, () => {
     await page.click("#call-toggle");
     await page.waitForSelector("#outcome-bar:not([hidden])");
     await page.selectOption("#ob-follow", "3");
+    await page.uncheck("#ob-autonext"); // this test checks the "back to the queue" path
+    await page.focus("#outcome-bar");
     const saved = page.waitForResponse((r) => r.url().endsWith(`/leads/${lead.id}/outcome`));
     await page.keyboard.press("3"); // third outcome: Interested
     const body = await (await saved).json();
@@ -484,9 +486,129 @@ describe("Caller accounts and tools in a browser", { skip: SKIP }, () => {
     await ctx.close();
   });
 
+  async function callFromQueue(page, lead) {
+    const card = page.locator(".q-card", { hasText: lead.business });
+    await card.waitFor();
+    await page.route("tel:*", (r) => r.abort());
+    await card.locator(".q-call").evaluate((a) => a.addEventListener("click", (e) => e.preventDefault()));
+    await card.locator(".q-call").click();
+    await page.waitForSelector("#call-lead:not([hidden])");
+  }
+
+  test("pre-call prep: local time, three talking points, industry objections; the check waits for the owner's yes", async () => {
+    const lead = await newLead({ state: "MI", industry: "legal", website: "smithrealty.com" });
+    const { ctx, page, problems } = await open(DESKTOP, "followups", { bypassCSP: true });
+    await callFromQueue(page, lead);
+    await page.waitForSelector("#prep:not([hidden]) #prep-points li");
+    assert.equal(await page.locator("#prep-points li").count(), 3);
+    assert.match(await page.textContent("#prep-time"), /for them/);
+    assert.match(await page.textContent("#prep-source"), /legal script/);
+    assert.match(await page.textContent("#call-reminder"), /No scare tactics, no false claims/);
+    assert.match(await page.textContent("#ind-obj-h"), /^Legal/);
+    // The hook stage now uses the legal hook.
+    await page.click("#stage-hook");
+    assert.match(await page.textContent("#say-text"), /Law offices/);
+    // No consent, no request.
+    let checked = 0;
+    page.on("request", (r) => { if (r.url().endsWith("/api/caller/check")) checked++; });
+    await page.click("#prep-run");
+    assert.match(await page.textContent("#prep-status"), /Only run it after the owner says yes/);
+    assert.equal(checked, 0);
+    await page.addScriptTag({ content: axeSrc });
+    const violations = await page.evaluate(async () =>
+      (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"] } }))
+        .violations.map((x) => `${x.id}: ${x.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`));
+    assert.deepEqual(violations, []);
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
+  test("fast flow: S starts and ends, a digit logs with a picked date, the next lead loads; shortcuts can be switched off", async () => {
+    const lead = await newLead();
+    await newLead(); // something to load next
+    const { ctx, page, problems } = await open(DESKTOP, "followups");
+    await callFromQueue(page, lead);
+    await page.focus("#h-call");
+    await page.keyboard.press("s");
+    await page.waitForTimeout(1100);
+    await page.keyboard.press("s");
+    await page.waitForSelector("#outcome-bar:not([hidden])");
+    const today = (await (await fetch(`${BASE}/api/caller/me`)).json()).today;
+    const later = new Date(`${today}T12:00:00Z`);
+    later.setUTCDate(later.getUTCDate() + 9);
+    const pick = later.toISOString().slice(0, 10);
+    await page.fill("#ob-date", pick);
+    await page.focus("#outcome-bar");
+    const saved = page.waitForResponse((r) => r.url().endsWith(`/leads/${lead.id}/outcome`));
+    await page.keyboard.press("3");
+    const body = await (await saved).json();
+    assert.equal(body.lead.follow_up_on, pick);
+    await page.waitForFunction((name) => document.querySelector("#call-lead-name")?.textContent !== name, lead.business);
+    assert.equal(await page.isVisible('[data-view="call"]'), true, "stays on the call screen");
+    assert.match(await page.textContent("#call-next-status"), /Next up:/);
+    // Off: N does nothing.
+    await page.uncheck("#kbd-on");
+    await page.focus("#h-call");
+    let queueCalls = 0;
+    page.on("request", (r) => { if (r.url().endsWith("/api/caller/queue")) queueCalls++; });
+    await page.keyboard.press("n");
+    await page.waitForTimeout(400);
+    assert.equal(queueCalls, 0);
+    assert.equal(await page.isVisible('[data-view="call"]'), true, "N didn't jump to the queue either");
+    // On again: N loads another lead.
+    await page.check("#kbd-on");
+    await page.focus("#h-call");
+    const q = page.waitForResponse((r) => r.url().endsWith("/api/caller/queue"));
+    await page.keyboard.press("n");
+    await q;
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
+  test("phone: outcome buttons are big enough to tap", async () => {
+    const lead = await newLead();
+    const { ctx, page } = await open(PHONE, "followups");
+    await callFromQueue(page, lead);
+    await page.click("#call-toggle");
+    await page.click("#call-toggle");
+    await page.waitForSelector("#outcome-bar:not([hidden])");
+    for (const box of await page.locator("#ob-grid button").evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().toJSON()))) {
+      assert.ok(box.height >= 56, `outcome button ${box.height}px tall`);
+    }
+    await page.click("#ob-skip");
+    await ctx.close();
+  });
+
+  test("email draft from the queue: preview, copy, open as a mail-app draft; nothing is sent", async () => {
+    const lead = await newLead();
+    const { ctx, page } = await open(DESKTOP, "followups");
+    const card = page.locator(".q-card", { hasText: lead.business });
+    await card.waitFor();
+    const posts = [];
+    page.on("request", (r) => { if (r.method() !== "GET") posts.push(r.url()); });
+    await card.getByRole("button", { name: `Email draft for ${lead.business}` }).click();
+    await page.waitForSelector("#email-dialog[open] .draft");
+    const href = await page.locator("#email-dialog .draft a").first().getAttribute("href");
+    assert.match(href, /^mailto:\?subject=/);
+    assert.deepEqual(posts, []);
+    await page.click("#email-close");
+    await ctx.close();
+  });
+
+  test("admin: pipeline by stage and 7-day activity by caller render as tables", async () => {
+    const { ctx, page, problems } = await open(DESKTOP, "admin");
+    await page.waitForSelector("#ad-stages li");
+    assert.equal(await page.locator("#ad-stages li").count(), 6);
+    assert.ok((await page.locator("#ad-act-body tr").count()) >= 1);
+    assert.equal(await page.locator("#ad-act-head th").count(), 9); // caller, 7 days, week
+    assert.ok(!(await page.textContent("#ad-pipe-body")).includes("@"));
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
   const PRACTICE_INFO = {
     ok: true, enabled: true, reason: null, usage: { usedToday: 2, dailyCap: 40, remainingToday: 38, teamMonthLeft: 900 },
-    scenarios: [{ id: "busy-realtor", label: "Busy real estate broker" }, { id: "price-first", label: "Price-first contractor" }], maxTurns: 10, recent: [],
+    scenarios: [{ id: "busy-owner", label: "Busy real estate broker" }, { id: "price-shopper", label: "Price-first contractor" }], maxTurns: 10, recent: [],
   };
   test("practice: role-play turns, then a score card; nothing but the history travels", async () => {
     const { ctx, page, problems } = await open(PHONE, "practice");

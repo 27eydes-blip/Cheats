@@ -9,9 +9,10 @@
    to the signed-in caller's own id. */
 import { csrfToken, adminEmails, overLimit } from "./auth.js";
 import { CONV_SQL, audit, fail, goalFor, initials, ok, settingInt, shownName, tooMany } from "./common.js";
+import { callTimeCheck } from "./calltime.js";
 import { badgesFor, levelFor } from "./levels.js";
 import { formatPhone } from "./phone.js";
-import { SCENARIOS, cleanTranscript, MAX_CALLER_TURNS, practiceConfig, redactPractice, reserve, scoreCall, sealFor, sealOk, ownerReply, usage } from "./practice.js";
+import { SCENARIOS, LEGACY_SCENARIOS, cleanTranscript, MAX_CALLER_TURNS, practiceConfig, redactPractice, reserve, scoreCall, sealFor, sealOk, ownerReply, usage } from "./practice.js";
 import { bestWindows, learn, rankQueue } from "./queue.js";
 import { improvementTip } from "./recap.js";
 import { addDays, clockIn, dayIn, isMonday, longestStreak, streak, teamZone, weekStart, windowLabel } from "./time.js";
@@ -21,7 +22,7 @@ const DAY_MS = 86400_000;
 const SESSION_GUESS_MS = 8 * 3600_000; // local development has no Access token: one "session" per 8 hours
 
 const callerRow = (db, id) => db.prepare(
-  `SELECT id, email, first_name, display_name, bio, daily_goal, work_start, work_end, signin_at, prev_signin_at, active, created_at
+  `SELECT id, email, first_name, display_name, bio, daily_goal, work_start, work_end, booking_url, signin_at, prev_signin_at, active, created_at
      FROM callers WHERE id = ?`,
 ).bind(id).first();
 
@@ -136,7 +137,7 @@ async function earningsFor(db, callerId, today) {
 const profileOut = (row, user) => ({
   id: row.id, first_name: row.first_name, display_name: row.display_name || null, name: shownName(row), initials: initials(row),
   email: row.email, role: user.role, bio: row.bio || null, daily_goal: row.daily_goal ?? null,
-  work_start: row.work_start || null, work_end: row.work_end || null,
+  work_start: row.work_start || null, work_end: row.work_end || null, booking_url: row.booking_url || null,
 });
 
 /* ---------------------------------------------------------------- /me (extended) */
@@ -242,6 +243,7 @@ export async function queue(env, user) {
       next_step: q.lead.next_step, follow_up_on: q.lead.follow_up_on, follow_up_at: q.lead.follow_up_at, priority: q.lead.priority,
       updated_at: q.lead.updated_at, overdue: Boolean(q.lead.follow_up_on && q.lead.follow_up_on < today),
       due: Boolean(q.lead.follow_up_on && q.lead.follow_up_on <= today), reasons: q.reasons, calledRecently: q.recent,
+      state: q.lead.state ?? null, callTime: (({ level, message, ok: inHours }) => ({ level, message, ok: inHours }))(callTimeCheck(q.lead.state, now)),
     })),
     bestWindows: bestWindows(learned.windows).map((w) => ({ label: windowLabel(w.start), start: w.start })),
     upcoming: Number(upcoming?.n || 0),
@@ -261,6 +263,11 @@ export async function quickOutcome(env, user, id, body, visibleLead) {
   if (body.follow_up_on !== undefined && body.follow_up_on !== null && body.follow_up_on !== "") {
     if (typeof body.follow_up_on !== "string" || !validDate(body.follow_up_on)) return fail(422, "Please enter a valid follow-up date.", { fields: { follow_up_on: "Please enter a valid follow-up date." } });
     next = body.follow_up_on;
+  }
+  let bookedFor = null;
+  if (outcome === "audit_booked" && body.booked_for !== undefined && body.booked_for !== null && body.booked_for !== "") {
+    if (typeof body.booked_for !== "string" || !validDate(body.booked_for)) return fail(422, "Please enter a valid audit date.", { fields: { booked_for: "Please enter a valid audit date." } });
+    bookedFor = body.booked_for;
   }
   const blocked = await db.prepare("SELECT 1 AS b FROM dnc WHERE phone = ?").bind(lead.phone).first();
   if (blocked && outcome !== "do_not_call") return fail(409, "This number is on the do-not-call list. Don't call it.", { code: "dnc" });
@@ -283,7 +290,8 @@ export async function quickOutcome(env, user, id, body, visibleLead) {
     followAt = null;
   }
   const stmts = [
-    db.prepare("UPDATE leads SET outcome = ?, follow_up_on = ?, follow_up_at = ?, updated_at = ? WHERE id = ?").bind(outcome, followOn, followAt, now, lead.id),
+    db.prepare("UPDATE leads SET outcome = ?, follow_up_on = ?, follow_up_at = ?, booked_for = ?, updated_at = ? WHERE id = ?")
+      .bind(outcome, followOn, followAt, outcome === "audit_booked" ? bookedFor ?? lead.booked_for ?? null : null, now, lead.id),
     db.prepare("INSERT INTO calls (caller_id, lead_id, outcome, industry, duration_sec, day, created_at, followup_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(user.id, lead.id, outcome, lead.industry, dur, day, now, dueNow),
   ];
@@ -313,8 +321,14 @@ async function statsFor(db, tz, callerId, period = 30, now = Date.now()) {
   const perWeek = new Map();
   for (const r of auditDays.results) perWeek.set(weekStart(r.day), (perWeek.get(weekStart(r.day)) || 0) + 1);
   const bestWeek = [...perWeek.entries()].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0] || null;
+  const rate = (a, b) => (b ? Math.round((a / b) * 100) : null);
   return {
-    period, funnel: f, hours, bestWindows: bestWindows(learned.windows).map((w) => ({ label: windowLabel(w.start), start: w.start })),
+    period, funnel: f, hours,
+    // The words callers use: dials, connects (spoke with someone) and bookings (audits booked).
+    calling: {
+      dials: f.calls, connects: f.conversations, bookings: f.audits,
+      connectRate: rate(f.conversations, f.calls), bookingRate: rate(f.audits, f.conversations),
+    }, bestWindows: bestWindows(learned.windows).map((w) => ({ label: windowLabel(w.start), start: w.start })),
     streak: { current: facts.currentStreak, longest: facts.longestStreak },
     bests: {
       conversationsInADay: bestDay ? { count: Number(bestDay.n), day: bestDay.day } : null,
@@ -329,9 +343,24 @@ async function statsFor(db, tz, callerId, period = 30, now = Date.now()) {
   };
 }
 
+/* Callers see only their own stats. Admins may pass ?caller=<id> to see anyone's. */
 export async function stats(env, user, url) {
   const p = PERIODS[url.searchParams.get("days")] || 30;
-  return ok(await statsFor(env.CALLER_DB, teamZone(env), user.id, p));
+  const asked = url.searchParams.get("caller");
+  let callerId = user.id;
+  let viewing = null;
+  if (asked !== null && asked !== "") {
+    const id = validId(asked);
+    if (!id) return fail(400, "Malformed request.");
+    if (id !== user.id) {
+      if (user.role !== "admin") return fail(403, "You can only see your own stats.");
+      const row = await callerRow(env.CALLER_DB, id);
+      if (!row) return fail(404, "Caller not found.");
+      callerId = id;
+      viewing = { id, name: shownName(row) };
+    }
+  }
+  return ok({ ...(await statsFor(env.CALLER_DB, teamZone(env), callerId, p)), viewing });
 }
 
 /* ---------------------------------------------------------------- weekly recap */
@@ -432,14 +461,14 @@ export async function practiceInfo(env, user) {
   const db = env.CALLER_DB;
   const cfg = practiceConfig(env);
   const recent = await db.prepare(
-    "SELECT id, scenario, opening, permission, honesty, objections, next_step, overall, summary, created_at FROM practice_scores WHERE caller_id = ? ORDER BY id DESC LIMIT 8",
+    "SELECT id, scenario, opening, permission, honesty, objections, next_step, overall, summary, fix, created_at FROM practice_scores WHERE caller_id = ? ORDER BY id DESC LIMIT 8",
   ).bind(user.id).all();
   return ok({
     enabled: cfg.enabled, reason: cfg.enabled ? null : cfg.reason,
     usage: cfg.enabled ? await usage(db, cfg, user.id, dayIn(teamZone(env))) : null,
-    scenarios: Object.entries(SCENARIOS).map(([id, s]) => ({ id, label: s.label })),
+    scenarios: Object.entries(SCENARIOS).map(([id, s]) => ({ id, label: s.label, blurb: s.blurb })),
     maxTurns: MAX_CALLER_TURNS,
-    recent: recent.results.map((r) => ({ ...r, scenario: SCENARIOS[r.scenario]?.label || r.scenario })),
+    recent: recent.results.map((r) => ({ ...r, scenario: SCENARIOS[r.scenario]?.label || LEGACY_SCENARIOS[r.scenario] || r.scenario })),
   });
 }
 
@@ -484,11 +513,11 @@ export async function practiceScore(env, user, body, opts = {}) {
   const r = await scoreCall(env, t.scenario, t.history, opts);
   if (r.error) return fail(r.status, r.error);
   const c = r.card;
-  // Saved: the five scores and the short summary. Never the transcript, tips or examples.
+  // Saved: the five scores, the short summary and the one thing to fix. Never the transcript, tips or examples.
   await db.prepare(
-    `INSERT INTO practice_scores (caller_id, scenario, opening, permission, honesty, objections, next_step, overall, summary, day, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(user.id, t.scenario, c.scores.opening, c.scores.permission, c.scores.honesty, c.scores.objections, c.scores.next_step, c.overall, c.summary || null, day, Date.now()).run();
+    `INSERT INTO practice_scores (caller_id, scenario, opening, permission, honesty, objections, next_step, overall, summary, fix, day, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(user.id, t.scenario, c.scores.opening, c.scores.permission, c.scores.honesty, c.scores.objections, c.scores.next_step, c.overall, c.summary || null, c.fix || null, day, Date.now()).run();
   return ok({ card: c });
 }
 

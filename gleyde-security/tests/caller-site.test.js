@@ -7,8 +7,8 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { TALKING_POINTS } from "../lib/caller/talking-points.js";
-import { afterCheckEmail, noAnswerEmail } from "../lib/caller/templates.js";
-import { OBJECTIONS, STAGES } from "../public/caller/js/script-data.js";
+import { afterCheckEmail, bookingEmail, followUpEmail, noAnswerEmail } from "../lib/caller/templates.js";
+import { COMPLIANCE_REMINDER, INDUSTRY_SCRIPTS, OBJECTIONS, STAGES } from "../public/caller/js/script-data.js";
 
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUB = path.join(SITE, "public");
@@ -87,9 +87,14 @@ describe("Honest wording: script, talking points and emails", () => {
   const texts = [
     ...STAGES.flatMap((s) => [s.say, s.then]),
     ...OBJECTIONS.flatMap((o) => [o.say, o.then]),
+    ...Object.values(INDUSTRY_SCRIPTS).flatMap((s) => [s.hook, ...s.points, ...s.objections.flatMap((o) => [o.say, o.then])]),
+    COMPLIANCE_REMINDER,
     ...Object.values(TALKING_POINTS).flatMap((t) => [t.say, t.leadsTo]),
     afterCheckEmail({ contactName: "A", business: "B", domain: "c.com", grade: "F", findings: [], callerName: "D" }).body,
     noAnswerEmail({ contactName: "A", business: "B", callerName: "D" }).body,
+    bookingEmail({ contactName: "A", business: "B", callerName: "D", bookingUrl: "x", bookedFor: null }).body,
+    bookingEmail({ contactName: "A", business: "B", callerName: "D", bookingUrl: "x", bookedFor: "2026-12-09" }).body,
+    followUpEmail({ contactName: "A", business: "B", callerName: "D" }).body,
   ];
   test("no scare words, pressure or invented statistics", () => {
     for (const t of texts) for (const re of BANNED) assert.ok(!re.test(t), `"${t}" matches ${re}`);

@@ -88,8 +88,9 @@ Commit it to the branch you deploy from (or send me the id and I'll commit it).
 npx wrangler d1 migrations apply gleyde-caller --remote
 ```
 
-It lists `0001_caller.sql` and `0002_accounts.sql`. Type `y`. This touches only the new, empty
-`gleyde-caller` database. Tonight added no new migration.
+It lists `0001_caller.sql`, `0002_accounts.sql` and `0003_call_flow.sql`. Type `y`. This touches
+only the new, empty `gleyde-caller` database. `0003` only adds empty columns (lead state, audit
+date, booking link, practice "what to fix") and one index.
 
 ## Step 6: KV namespace for rate limits
 

@@ -1,6 +1,9 @@
-/* Personal stats: funnel, weekly trend, best hours, personal bests, level and badges, and
-   (when the admin has set a commission) estimated earnings. Only ever the caller's own data. */
+/* Personal stats: dials, connects and bookings, funnel, weekly trend, best hours, personal
+   bests, level and badges, and (when the admin has set a commission) estimated earnings.
+   Callers only ever get their own numbers; the server refuses anyone else's. Admins can
+   pick a caller to see theirs. */
 import { api } from "./api.js";
+import { state } from "./state.js";
 import { badgeList, levelEmblem, trendChart } from "./art.js";
 import { $, clear, el, fmtDay, money } from "./dom.js";
 
@@ -8,10 +11,10 @@ const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "–");
 
 function funnel(ol, f) {
   const steps = [
-    { label: "Calls", n: f.calls },
-    { label: "Conversations", n: f.conversations, rate: pct(f.conversations, f.calls) },
-    { label: "Free checks", n: f.checks, rate: pct(f.checks, f.conversations) },
-    { label: "Audits booked", n: f.audits, rate: pct(f.audits, f.conversations), gold: true },
+    { label: "Dials", n: f.calls },
+    { label: "Connects", n: f.conversations, rate: pct(f.conversations, f.calls), of: "dials" },
+    { label: "Free checks", n: f.checks, rate: pct(f.checks, f.conversations), of: "connects" },
+    { label: "Bookings", n: f.audits, rate: pct(f.audits, f.conversations), of: "connects", gold: true },
   ];
   const max = Math.max(1, f.calls);
   clear(ol);
@@ -22,7 +25,7 @@ function funnel(ol, f) {
       el("span", { class: "fn-label", text: s.label }),
       el("span", { class: "fn-track", "aria-hidden": "true" }, bar),
       el("span", { class: "fn-num", text: String(s.n) }),
-      el("span", { class: "fn-rate muted small", text: s.rate ? `${s.rate} of ${s.label === "Conversations" ? "calls" : "conversations"}` : "" })));
+      el("span", { class: "fn-rate muted small", text: s.rate ? `${s.rate} of ${s.of}` : "" })));
   }
 }
 
@@ -87,10 +90,41 @@ function earnings(box, e) {
   box.hidden = false;
 }
 
+function calling(ul, c, period) {
+  const rate = (n) => (n === null ? "–" : `${n}%`);
+  clear(ul).append(...[
+    ["Dials", c.dials, `last ${period} days`],
+    ["Connects", c.connects, `${rate(c.connectRate)} of dials`],
+    ["Bookings", c.bookings, `${rate(c.bookingRate)} of connects`],
+  ].map(([label, n, sub]) => el("li", { class: "tile" },
+    el("span", { class: "tile-num", text: String(n) }), el("span", { class: "tile-label", text: label }), el("span", { class: "muted small", text: sub }))));
+}
+
+let pickerReady = false;
+async function setupPicker() {
+  if (pickerReady || state.me?.user?.role !== "admin") return;
+  pickerReady = true;
+  try {
+    const r = await api.get("team");
+    const sel = $("#st-caller");
+    for (const p of r.people) if (p.id !== state.me.user.id) sel.append(el("option", { value: String(p.id), text: p.name }));
+    $("#st-who").hidden = false;
+  } catch {
+    pickerReady = false;
+  }
+}
+
 export async function loadStats() {
   const days = $("#st-period").querySelector("input:checked")?.value || "30";
+  await setupPicker();
+  const who = $("#st-caller").value;
   try {
-    const r = await api.get(`stats?days=${encodeURIComponent(days)}`);
+    const r = await api.get(`stats?days=${encodeURIComponent(days)}${who ? `&caller=${encodeURIComponent(who)}` : ""}`);
+    $("#h-stats").textContent = r.viewing ? `${r.viewing.name}'s stats` : "Your stats";
+    $("#st-lede").textContent = r.viewing
+      ? `You're viewing ${r.viewing.name}'s numbers as an admin.`
+      : "Only your own numbers. Nobody else sees this page except an admin.";
+    calling($("#st-calling"), r.calling, r.period);
     levelCard($("#st-level"), r.level, r.totals, r.followups);
     funnel($("#st-funnel"), r.funnel);
     earnings($("#st-earn"), r.earnings);
@@ -108,4 +142,5 @@ export async function loadStats() {
 
 export function initStats() {
   $("#st-period").addEventListener("change", loadStats);
+  $("#st-caller").addEventListener("change", loadStats);
 }

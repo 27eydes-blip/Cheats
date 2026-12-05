@@ -1,8 +1,12 @@
-/* Live call: a timer, the do-not-call check, the script by stage and objection cards. */
-import { $, el, setStatus } from "./dom.js";
+/* Live call: pre-call prep, a timer, the do-not-call check, the script by stage (with the
+   industry's hook) and objection cards, one-tap outcomes and auto-loading the next lead.
+   Keyboard shortcuts can be switched off (WCAG 2.1.4) and never fire while typing. */
+import { $, clear, el, setStatus } from "./dom.js";
 import { watchDnc } from "./leads-ui.js";
 import { leadToForm, prefillLog } from "./log.js";
-import { logOutcome } from "./queue.js";
+import { chordPending } from "./palette.js";
+import { industryScript, initPrep, loadPrep, prepFor } from "./prep.js";
+import { logOutcome, nextLead } from "./queue.js";
 import { OBJECTIONS, STAGES } from "./script-data.js";
 import { addDays, go, setActiveLead, state } from "./state.js";
 
@@ -13,6 +17,7 @@ let lastDuration = null; // seconds of the call that just ended, for the outcome
 let dncRun = null;
 
 export const isLive = () => tick !== null;
+const typing = (e) => e.target instanceof Element && Boolean(e.target.closest("input, textarea, select, [contenteditable]"));
 
 /* ------------------------------------------------------------------ the lead being called */
 function showActiveLead() {
@@ -60,7 +65,9 @@ async function chooseOutcome(outcome) {
   }
   setStatus($("#ob-status"), "Saving…");
   for (const b of $("#ob-grid").children) b.disabled = true;
-  const r = await logOutcome(lead, outcome, { duration: lastDuration ?? undefined, followDays });
+  const r = await logOutcome(lead, outcome, {
+    duration: lastDuration ?? undefined, followDays, followOn: $("#ob-date").value || undefined, bookedFor: $("#ob-booked").value || undefined,
+  });
   for (const b of $("#ob-grid").children) b.disabled = false;
   if (!r) {
     setStatus($("#ob-status"), "Not saved. Try again, or add details instead.", "err");
@@ -69,9 +76,79 @@ async function chooseOutcome(outcome) {
   outcomeBar(false);
   lastDuration = null;
   $("#ob-follow").value = "";
+  $("#ob-date").value = "";
+  $("#ob-booked").value = "";
   $("#call-phone").value = "";
+  if ($("#ob-autonext").checked) {
+    await loadNext(lead.id);
+    return;
+  }
   setActiveLead(null);
   go("followups");
+}
+
+/* Loads the best next lead from the queue onto this screen. Never dials: the caller taps Dial. */
+async function loadNext(skipId = state.activeLead?.id ?? null) {
+  const status = $("#call-next-status");
+  if (isLive()) {
+    setStatus(status, "End the current call first.", "err");
+    return;
+  }
+  setStatus(status, "Finding your next lead…");
+  try {
+    const next = await nextLead(skipId);
+    if (!next) {
+      setActiveLead(null);
+      setStatus(status, "No more leads ready to call right now. Check Queue for follow-ups later today.");
+      return;
+    }
+    setActiveLead(next);
+    setStatus(status, `Next up: ${next.business}. Check the prep below, then tap Dial.`, "ok");
+  } catch (err) {
+    setStatus(status, `Couldn't load the next lead: ${err.message}`, "err");
+  }
+}
+
+/* Industry objections for the active lead, under the general ones. */
+function showIndustryObjections() {
+  const script = industryScript();
+  const h = $("#ind-obj-h");
+  const box = clear($("#ind-objections"));
+  const items = state.activeLead ? script.objections : [];
+  h.hidden = box.hidden = !items.length;
+  if (!items.length) return;
+  h.textContent = `${script.label}: they may also say…`;
+  for (const o of items) box.append(objectionCard(o, "ind-obj"));
+}
+
+function objectionCard(o, prefix = "obj") {
+  const id = `${prefix}-${o.id}`;
+  const reply = el("div", { class: "reply", id, hidden: true },
+    el("p", { class: "say", text: fill(o.say) }),
+    el("p", { class: "then", text: o.then }));
+  const btn = el("button", { type: "button", "aria-expanded": "false", "aria-controls": id, text: o.label });
+  btn.addEventListener("click", () => {
+    const open = btn.getAttribute("aria-expanded") !== "true";
+    btn.setAttribute("aria-expanded", String(open));
+    reply.hidden = !open;
+    if (open) reply.querySelector(".say").textContent = fill(o.say);
+  });
+  return el("div", { class: "objection" }, btn, reply);
+}
+
+function setKbd(on) {
+  state.shortcuts = on; // kept in memory only: the dashboard stores nothing in the browser
+  $("#kbd-on").checked = on;
+  $("#ob-keys").hidden = !on;
+  [...$("#ob-grid").children].forEach((b, i) => {
+    b.querySelector("kbd")?.toggleAttribute("hidden", !on);
+    if (on) b.setAttribute("aria-keyshortcuts", String(i + 1));
+    else b.removeAttribute("aria-keyshortcuts");
+  });
+  for (const [id, k] of [["#call-next", "n"], ["#call-toggle", "s"]]) {
+    if (on) $(id).setAttribute("aria-keyshortcuts", k);
+    else $(id).removeAttribute("aria-keyshortcuts");
+  }
 }
 
 /* Fills [name] and, once a check has run this session, [grade] / [first finding]. */
@@ -96,7 +173,7 @@ function showStage(i, focus = false) {
   }
   $("#say-panel").setAttribute("aria-labelledby", `stage-${s.id}`);
   $("#say-stage").textContent = ` · ${stage + 1} of ${STAGES.length} · ${s.label}`;
-  $("#say-text").textContent = fill(s.say);
+  $("#say-text").textContent = fill(s.id === "hook" && state.activeLead ? industryScript().hook : s.say);
   $("#say-then").textContent = s.then;
   $("#stage-prev").disabled = stage === 0;
   $("#stage-next").disabled = stage === STAGES.length - 1;
@@ -122,20 +199,7 @@ export function initCall() {
   $("#stage-next").addEventListener("click", () => showStage(stage + 1));
 
   const box = $("#objections");
-  for (const o of OBJECTIONS) {
-    const id = `obj-${o.id}`;
-    const reply = el("div", { class: "reply", id, hidden: true },
-      el("p", { class: "say", text: fill(o.say) }),
-      el("p", { class: "then", text: o.then }));
-    const btn = el("button", { type: "button", "aria-expanded": "false", "aria-controls": id, text: o.label });
-    btn.addEventListener("click", () => {
-      const open = btn.getAttribute("aria-expanded") !== "true";
-      btn.setAttribute("aria-expanded", String(open));
-      reply.hidden = !open;
-      if (open) reply.querySelector(".say").textContent = fill(o.say);
-    });
-    box.append(el("div", { class: "objection" }, btn, reply));
-  }
+  for (const o of OBJECTIONS) box.append(objectionCard(o));
 
   dncRun = watchDnc($("#call-phone"), $("#call-dnc"));
 
@@ -155,15 +219,38 @@ export function initCall() {
     });
   });
   $("#ob-skip").addEventListener("click", () => outcomeBar(false));
+  // Capture phase, so on this screen N and S mean "next lead" and "start/end call" rather than
+  // the palette's global jumps; a "g then s" jump that's already started is left to the palette.
   document.addEventListener("keydown", (e) => {
-    if ($("#outcome-bar").hidden || $("[data-view=call]").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
-    if (document.querySelector("dialog[open]")) return;
-    const n = Number(e.key);
-    const btn = Number.isInteger(n) && n >= 1 ? grid.children[n - 1] : null;
-    if (!btn) return;
-    e.preventDefault();
-    btn.click();
+    if (!state.shortcuts || $("[data-view=call]").hidden || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+    if (document.querySelector("dialog[open]") || chordPending()) return;
+    const key = e.key.toLowerCase();
+    if (!$("#outcome-bar").hidden) {
+      const n = Number(e.key);
+      const btn = Number.isInteger(n) && n >= 1 ? grid.children[n - 1] : null;
+      if (!btn) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      btn.click();
+      return;
+    }
+    if (key === "s") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      $("#call-toggle").click();
+    } else if (key === "n") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      loadNext();
+    }
+  }, true);
+  setKbd(true);
+  $("#kbd-on").addEventListener("change", (e) => setKbd(e.target.checked));
+  $("#call-next").addEventListener("click", () => loadNext());
+  initPrep();
+  window.addEventListener("prepchange", () => {
+    showIndustryObjections();
+    showStage(stage);
   });
 
   $("#call-lead-clear").addEventListener("click", () => {
@@ -205,4 +292,5 @@ export function initCall() {
 export function showCall() {
   showStage(stage);
   showActiveLead();
+  if (state.activeLead && prepFor()?.lead?.id !== state.activeLead.id) loadPrep();
 }

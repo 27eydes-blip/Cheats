@@ -53,3 +53,44 @@ export function noAnswerEmail({ contactName, business, callerName }) {
   ].join("\n").trim();
   return { subject: `Quick note from Gleyde Technologies${business ? ` for ${business}` : ""}`, body };
 }
+
+/* The caller's own booking link, so the owner picks a time that suits them. */
+export function bookingEmail({ contactName, business, callerName, bookingUrl, bookedFor }) {
+  const hi = contactName ? `Hi ${firstWord(contactName)},` : "Hi there,";
+  const when = bookedFor ? new Date(`${bookedFor}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" }) : null;
+  const body = [
+    hi,
+    "",
+    when
+      ? `Thanks for booking a security audit with Gleyde Technologies for ${when}. If you need to pick a different time, you can use this link:`
+      : `Thanks for your time on the phone today. If you'd like to go ahead with a short security audit${business ? ` for ${business}` : ""}, you can pick a time that suits you here:`,
+    "",
+    bookingUrl,
+    "",
+    "The audit is a conversation with our team about your website and email settings. There's no obligation, and you can cancel any time.",
+    "",
+    "Best,",
+    callerName || "",
+    "Gleyde Technologies, LLC",
+  ].join("\n").trim();
+  return { subject: when ? "Your Gleyde security audit" : "Booking your Gleyde security audit", body };
+}
+
+/* A gentle follow-up after an earlier conversation. */
+export function followUpEmail({ contactName, business, callerName }) {
+  const hi = contactName ? `Hi ${firstWord(contactName)},` : "Hi there,";
+  const body = [
+    hi,
+    "",
+    `Following up on our earlier conversation${business ? ` about ${business}` : ""}.`,
+    "",
+    "Is now a better time to look at the free website security check, or a short audit with our team? It only looks at public settings, and there's no obligation.",
+    "",
+    "If you'd rather not hear from us again, just reply and say so.",
+    "",
+    "Best,",
+    callerName || "",
+    "Gleyde Technologies, LLC",
+  ].join("\n").trim();
+  return { subject: `Following up from Gleyde Technologies${business ? ` for ${business}` : ""}`, body };
+}

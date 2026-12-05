@@ -125,6 +125,10 @@ function update() {
   }, 180);
 }
 
+let gUntil = 0;
+/* True while a "g then <key>" jump is waiting for its second key (the call screen leaves it alone). */
+export const chordPending = () => Date.now() < gUntil;
+
 export function openPalette(query = "") {
   const d = $("#palette");
   closeDialogs(d);
@@ -149,14 +153,13 @@ export function initPalette() {
     e.preventDefault();
   });
 
-  let gUntil = 0;
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       openPalette();
       return;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || document.querySelector("dialog[open]") || document.body.classList.contains("locked")) return;
+    if (!state.shortcuts || e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || document.querySelector("dialog[open]") || document.body.classList.contains("locked")) return;
     const k = e.key.toLowerCase();
     if (Date.now() < gUntil && G_KEYS[k]) {
       gUntil = 0;

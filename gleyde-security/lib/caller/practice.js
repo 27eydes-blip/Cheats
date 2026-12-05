@@ -26,20 +26,32 @@ const TURN_MAX_TOKENS = 1500; // low effort keeps thinking short; the reply itse
 const SCORE_MAX_TOKENS = 4000;
 export const SCORE_KEYS = ["opening", "permission", "honesty", "objections", "next_step"];
 
+/* The four people callers practise with. Every persona is fictional. */
 export const SCENARIOS = {
-  "busy-realtor": {
-    label: "Busy real estate broker",
-    persona: "Dana Reyes, owner-broker of a 6-agent real estate office. You're between showings, polite but short on time. Your nephew \"handles the computer stuff\". You care about wire-fraud scams because a friend's client nearly lost a deposit.",
+  "busy-owner": {
+    label: "Busy owner",
+    blurb: "Polite, rushed, about to hang up. Earn thirty seconds.",
+    persona: "Dana Reyes, owner of a six-person real estate office. You're between showings, polite but short on time, and you'll end the call if the caller rambles. Your nephew \"handles the computer stuff\". A friend's client nearly lost a deposit to a fake email last year, so that topic gets your attention if it's raised calmly.",
   },
-  "skeptical-lender": {
-    label: "Skeptical mortgage broker",
-    persona: "Marcus Lee, runs a small mortgage brokerage. You get many sales calls and assume this is one more. You ask pointed questions, dislike vague claims and want to know who the caller is and why this is free. You know the FTC Safeguards Rule exists but aren't sure what it asks of you.",
+  skeptic: {
+    label: "Skeptic",
+    blurb: "Assumes it's a scam. Wants to know who you are and why it's free.",
+    persona: "Marcus Lee, runs a small mortgage brokerage. You get many sales calls and assume this is one more, maybe a scam. You ask pointed questions: who exactly is calling, how they got your number, why it's free, what they'll do with the results. You dislike vague claims and respect straight answers.",
   },
-  "price-first": {
-    label: "Price-first contractor",
-    persona: "Terri Novak, owns a roofing company with 12 employees. Practical and blunt. Your first question is always \"what does it cost\". Your website was built by an agency years ago and you haven't touched it since.",
+  "price-shopper": {
+    label: "Price shopper",
+    blurb: "\"What does it cost?\" before anything else.",
+    persona: "Terri Novak, owns a 12-person roofing company. Practical and blunt. Your first question is always \"what does it cost\", and you push for a number. You compare everything to what you pay your web agency, which built your site years ago and hasn't touched it since.",
+  },
+  gatekeeper: {
+    label: "Gatekeeper",
+    blurb: "The front desk. Protects the owner's time.",
+    persona: "Priya Shah, office manager at a family dental practice. You answer the phone, protect the dentist's time and screen sales calls. You won't put the caller through unless they're clear and courteous; you may offer to take a message or an email. You never share the owner's mobile number or personal details.",
   },
 };
+
+/* Labels for scenario ids used before the four personas, so old scores still read well. */
+export const LEGACY_SCENARIOS = { "busy-realtor": "Busy real estate broker", "skeptical-lender": "Skeptical mortgage broker", "price-first": "Price-first contractor" };
 
 /* ------------------------------------------------------------------ config and caps */
 const capOf = (v, max) => {
@@ -149,12 +161,13 @@ If the caller barely spoke, score what is there and keep scores low.
 
 summary: two sentences at most, plain words, about what went well and the single most useful improvement.
 tips: up to three short, specific tips.
+fix: the single most useful thing to fix next time, as one short instruction (for example "Ask permission before offering the check.").
 strong_version: what a strong caller could have said at the moments that mattered, as one line each for some of these stages: opening, permission, objection, next_step. Keep every line honest: no scare tactics, no claims that they were hacked, no statistics.`;
 
 export const SCORE_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["scores", "summary", "tips", "strong_version"],
+  required: ["scores", "summary", "fix", "tips", "strong_version"],
   properties: {
     scores: {
       type: "object",
@@ -163,6 +176,7 @@ export const SCORE_SCHEMA = {
       properties: Object.fromEntries(SCORE_KEYS.map((k) => [k, { type: "integer" }])),
     },
     summary: { type: "string" },
+    fix: { type: "string" },
     tips: { type: "array", items: { type: "string" } },
     strong_version: {
       type: "array",
@@ -191,6 +205,7 @@ export function cleanScorecard(raw) {
   return {
     scores, overall,
     summary: line(raw.summary, 300),
+    fix: line(raw.fix, 200),
     tips: (Array.isArray(raw.tips) ? raw.tips : []).map((t) => line(t, 200)).filter(Boolean).slice(0, 3),
     strong: (Array.isArray(raw.strong_version) ? raw.strong_version : [])
       .filter((s) => s && STAGES.has(s.stage)).map((s) => ({ stage: s.stage, line: line(s.line, 300) })).filter((s) => s.line).slice(0, 6),

@@ -115,13 +115,14 @@ function showResult(card) {
   art.append(
     el("h3", { id: "pr-result-h", text: "Your score" }),
     el("div", { class: "pr-score-head" }, scoreRing(card.overall), el("p", { class: "pr-summary", text: card.summary || "Scored." })),
+    card.fix ? el("div", { class: "fix-line" }, el("h4", { text: "What to fix" }), el("p", { text: card.fix })) : "",
     bars,
     card.tips.length ? el("div", {}, el("h4", { text: "Try this next time" }), el("ul", { class: "tips" }, ...card.tips.map((t) => el("li", { text: t })))) : "",
     card.strong.length
       ? el("div", { class: "strong-version" }, el("h4", { text: "What a strong version sounds like" }),
         el("ol", {}, ...card.strong.map((s) => el("li", {}, el("span", { class: "eyebrow", text: STAGE_LABEL[s.stage] || s.stage }), el("p", { class: "say", text: s.line })))))
       : "",
-    el("p", { class: "muted small", text: "Saved: these five scores and the summary. The conversation itself has been discarded." }),
+    el("p", { class: "muted small", text: "Saved: these five scores, the summary and what to fix. The conversation itself has been discarded." }),
   );
   art.hidden = false;
   art.focus();
@@ -152,7 +153,8 @@ function recentList(rows) {
   for (const r of rows) {
     ul.append(el("li", {},
       el("strong", { text: `${r.overall}/100` }), ` · ${r.scenario} · honesty ${r.honesty}/10 · ${fmtTime(r.created_at)}`,
-      r.summary ? el("p", { class: "muted small", text: r.summary }) : null));
+      r.summary ? el("p", { class: "muted small", text: r.summary }) : null,
+      r.fix ? el("p", { class: "small", text: `Fix next: ${r.fix}` }) : null));
   }
 }
 
@@ -189,13 +191,21 @@ export async function loadPractice() {
     });
     call.scenario ||= info.scenarios[0]?.id || null;
   }
+  blurbs = new Map(info.scenarios.map((s) => [s.id, s.blurb || ""]));
+  showBlurb();
   for (const i of fs.querySelectorAll("input")) i.disabled = !info.enabled;
   $("#pr-usage").textContent = usageText(info.usage);
   recentList(info.recent);
   renderLog();
 }
 
+let blurbs = new Map();
+function showBlurb() {
+  $("#pr-blurb").textContent = blurbs.get(call.scenario) || "";
+}
+
 export function initPractice() {
+  $("#pr-scenarios").addEventListener("change", () => setTimeout(showBlurb));
   $("#pr-form").addEventListener("submit", send);
   $("#pr-score").addEventListener("click", score);
   $("#pr-new").addEventListener("click", () => {

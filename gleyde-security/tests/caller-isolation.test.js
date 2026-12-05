@@ -43,6 +43,7 @@ const READS = () => [
   "me", "home", "today", "leads", "leads?q=Zanzibar", "leads?q=616", "leads?mine=0&archived=1", `leads/${patLead.id}`,
   "followups", "queue", "wins", "stats", "recap", "team", "feed", "profile", "practice", `templates?lead=${patLead.id}`,
   `dnc/check?phone=${SECRET.phone}`, "admin/stats", "admin/audit", `admin/callers/1`, `admin/callers/2`,
+  `prep?lead=${patLead.id}`, "stats?caller=1", "stats?caller=2", "stats?caller=3", "admin/pipeline",
 ];
 
 describe("Caller data isolation: a caller can never read another caller's data", () => {
@@ -62,6 +63,20 @@ describe("Caller data isolation: a caller can never read another caller's data",
   test("Pat's lead by id, notes and email drafts are 404 for Lee (not 403: existence isn't revealed)", async () => {
     assert.equal((await send(env, "GET", `leads/${patLead.id}`, { email: LEE })).status, 404);
     assert.equal((await send(env, "GET", `templates?lead=${patLead.id}`, { email: LEE })).status, 404);
+    assert.equal((await send(env, "GET", `prep?lead=${patLead.id}`, { email: LEE })).status, 404);
+  });
+
+  test("Lee can't read Pat's stats or the team pipeline; Pat's own id works for Pat", async () => {
+    const pat = await send(env, "GET", "me", { email: PAT });
+    const patId = pat.data.user.id;
+    const lee = await send(env, "GET", `stats?caller=${patId}`, { email: LEE });
+    assert.equal(lee.status, 403);
+    assert.equal(lee.data.error, "You can only see your own stats.");
+    assert.equal((await send(env, "GET", "admin/pipeline", { email: LEE })).status, 403);
+    const own = await send(env, "GET", `stats?caller=${patId}`, { email: PAT });
+    assert.equal(own.status, 200);
+    assert.equal(own.data.viewing, null);
+    assert.equal((await send(env, "GET", "stats?caller=abc", { email: LEE })).status, 400);
   });
 
   test("Lee's own stats count only Lee's calls", async () => {
@@ -106,5 +121,21 @@ describe("Caller data isolation: a caller can never read another caller's data",
     assert.ok(JSON.stringify(r.data).includes(SECRET.business));
     const one = await send(env, "GET", `leads/${patLead.id}`, { email: ADMIN });
     assert.equal(one.status, 200);
+  });
+
+  test("an admin sees anyone's stats, prep and the team pipeline", async () => {
+    const patId = (await send(env, "GET", "me", { email: PAT })).data.user.id;
+    const st = await send(env, "GET", `stats?caller=${patId}`, { email: ADMIN });
+    assert.equal(st.status, 200);
+    assert.equal(st.data.viewing.name, "Pat");
+    assert.equal(st.data.calling.dials, 3); // the first save plus two quick outcomes
+    assert.equal((await send(env, "GET", "stats?caller=9999", { email: ADMIN })).status, 404);
+    assert.equal((await send(env, "GET", `prep?lead=${patLead.id}`, { email: ADMIN })).status, 200);
+    const pipe = await send(env, "GET", "admin/pipeline", { email: ADMIN });
+    assert.equal(pipe.status, 200);
+    assert.equal(pipe.data.stages.find((x) => x.id === "interested").count, 1);
+    const patRow = pipe.data.callers.find((c) => c.name === "Pat");
+    assert.equal(patRow.week.dials, 3);
+    assert.ok(!JSON.stringify(pipe.data).includes("@"), "the pipeline shows first names, never emails");
   });
 });

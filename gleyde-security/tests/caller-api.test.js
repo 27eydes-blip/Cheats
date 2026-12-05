@@ -181,10 +181,10 @@ describe("Permission gate for the Security Check", () => {
   test("email drafts use the stored check's real findings", async () => {
     const a = await send(env, "POST", "leads", { email: PAT, body: goodLead() });
     const none = await send(env, "GET", `templates?lead=${a.data.lead.id}`, { email: PAT });
-    assert.deepEqual(none.data.drafts.map((d) => d.id), ["no_answer"]);
+    assert.deepEqual(none.data.drafts.map((d) => d.id), ["follow_up", "no_answer"]);
     const chk = await send(env, "POST", "check", { email: PAT, body: { domain: "smithrealty.com", consent: true, lead_id: a.data.lead.id } });
     const r = await send(env, "GET", `templates?lead=${a.data.lead.id}`, { email: PAT });
-    assert.deepEqual(r.data.drafts.map((d) => d.id), ["after_check", "no_answer"]);
+    assert.deepEqual(r.data.drafts.map((d) => d.id), ["after_check", "follow_up", "no_answer"]);
     assert.match(r.data.drafts[0].body, new RegExp(`grade of ${chk.data.result.grade}`));
     assert.match(r.data.drafts[0].body, /^Hi Jane,/);
   });

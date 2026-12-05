@@ -77,6 +77,10 @@ express disclaimer of implied warranties, and the website has no terms. Ask for:
   internal do-not-call list and forbids autodialers and prerecorded messages.
 - Michigan and other states' telemarketing and calling-hours rules, and whether callers need
   registration or scripts with required disclosures.
+- **Calling-hours warnings in the dashboard** (`lib/caller/calltime.js`) use the federal 8 am-9 pm
+  window in the business's time zone, with stricter windows for FL, OK, MD and WA (8 am-8 pm) and
+  TX (9 am-9 pm, noon on Sundays), plus a Sunday caution everywhere. Ask the lawyer to confirm or
+  correct that table, and whether any state you call needs a hard block instead of a warning.
 - **Caller agreements:** callers paid per audit may be independent contractors. Ask for a short
   agreement covering conduct (no scare tactics, honesty), confidentiality, ownership of leads,
   commission, and contractor-versus-employee classification.

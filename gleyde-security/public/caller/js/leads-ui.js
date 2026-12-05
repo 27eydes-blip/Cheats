@@ -113,6 +113,8 @@ export async function openEmailDrafts(leadId) {
         el("div", { class: "actions" },
           el("button", { type: "button", class: "btn btn-gold btn-sm", text: "Copy email", on: { click: async () => toast((await copyText(d.body)) ? "Email copied. Paste it into your mail app, check it, then send." : "Couldn't copy. Select the text and copy it manually.") } }),
           el("button", { type: "button", class: "btn btn-ghost btn-sm", text: "Copy subject", on: { click: async () => toast((await copyText(d.subject)) ? "Subject copied." : "Couldn't copy.") } }),
+          // Opens the caller's own mail app with a new draft. Nothing is sent from here.
+          el("a", { class: "btn btn-ghost btn-sm", href: `mailto:?subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body)}`, text: "Open as a draft in my mail app" }),
         ),
       ));
     });
