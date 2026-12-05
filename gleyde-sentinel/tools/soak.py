@@ -55,8 +55,11 @@ from sentinel.core import build_scanner, run_scan  # noqa: E402
 from sentinel.db import Database  # noqa: E402
 from sentinel.scanner.checks import EICAR  # noqa: E402
 
-# Bounds, checked after a warm-up (the first 20% of the run, at least two rounds).
-MAX_RSS_GROWTH_MB = 64
+# Bounds, checked after a warm-up (the first quarter of the run, at least two samples). Phase 3D tightened the
+# memory bound from 64 MB once the soak's own creep was fixed: after warm-up the RSS may rise at most
+# MAX_RSS_GROWTH_MB above its level at the end of warm-up, and at most half that within the second half (a
+# slope, not just a level). Measured after the fixes: a plateau with about 6 MB of swing.
+MAX_RSS_GROWTH_MB = 48
 MAX_FD_GROWTH = 16
 MAX_THREAD_GROWTH = 8
 MAX_DB_MB = 64
