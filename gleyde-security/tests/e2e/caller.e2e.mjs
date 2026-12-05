@@ -486,7 +486,7 @@ describe("Caller accounts and tools in a browser", { skip: SKIP }, () => {
 
   const PRACTICE_INFO = {
     ok: true, enabled: true, reason: null, usage: { usedToday: 2, dailyCap: 40, remainingToday: 38, teamMonthLeft: 900 },
-    scenarios: [{ id: "busy-realtor", label: "Busy real estate broker" }, { id: "price-first", label: "Price-first contractor" }], maxTurns: 10, recent: [],
+    scenarios: [{ id: "busy-owner", label: "Busy real estate broker" }, { id: "price-shopper", label: "Price-first contractor" }], maxTurns: 10, recent: [],
   };
   test("practice: role-play turns, then a score card; nothing but the history travels", async () => {
     const { ctx, page, problems } = await open(PHONE, "practice");
