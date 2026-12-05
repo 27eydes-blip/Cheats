@@ -116,3 +116,39 @@ def test_full_scan_gate_disables_every_rule_that_hit_and_rescores(tmp_path, monk
     assert d["hits"] == 1 and d["evidence"] == [f"{tmp_path}/f0"] and "full scan" in d["reason"]
     merged = CS.merge([{"platform": "linux", "gates": {}, "scan": s}])
     assert "src/x.yar:Noisy" in merged["linux"]
+
+
+def test_skipped_folder_is_skipped_under_another_name(tmp_path):
+    """macOS firmlinks: /System/Volumes/Data/Users/... is /Users/...; a bind mount or a hard-linked view is
+    the same case. Here a symlinked parent gives the data folder a second path the walk can reach."""
+    import os
+
+    from sentinel.config import ScannerConfig
+    from sentinel.scanner.engine import Scanner
+
+    data = tmp_path / "state"
+    (data / "rulesets").mkdir(parents=True)
+    (data / "rulesets" / "rules.yar").write_text("rule x { condition: true }")
+    (tmp_path / "share").mkdir()
+    (tmp_path / "share" / "doc.txt").write_text("hello")
+    alias = tmp_path / "volume"
+    try:
+        os.symlink(tmp_path, alias)  # walked into as a directory below, by its real name it is not "data"
+    except (OSError, NotImplementedError):
+        pytest.skip("no symlinks here")
+    sc = Scanner(ScannerConfig(), mount_table={})
+    # Walk the alias root's real tree but name the skip folder by its alias path, and the reverse.
+    names = {p.name for p in sc.iter_files(tmp_path, skip_dirs=[alias / "state"])}
+    assert "rules.yar" not in names and "doc.txt" in names
+
+
+def test_clean_fp_tool_skips_its_data_the_checkout_and_the_mac_data_volume(tmp_path, monkeypatch):
+    sys.path.insert(0, str(ROOT / "tools"))
+    import clean_system_fp as T
+    from sentinel.config import Config
+
+    cfg = Config(data_dir=tmp_path / "d")
+    monkeypatch.setattr(T, "OS", "macos")
+    dirs = T.skip_dirs(cfg)
+    assert cfg.data_dir in dirs and T.ROOT in dirs and Path("/System/Volumes/Data") in dirs
+    assert (T.ROOT / "gleyde-sentinel" / "tools" / "clean_system_fp.py").is_file()

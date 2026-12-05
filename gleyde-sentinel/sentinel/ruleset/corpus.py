@@ -117,6 +117,13 @@ def iter_root(root: CorpusRoot, max_files: int, max_size: int,
     """Regular files under ``root`` (no symlinks, nothing above ``max_size``),
     at most ``max_files``, chosen by path hash so the sample spreads over the tree."""
     excl = {str(p.resolve()) for p in exclude if p.exists()}
+    excl_ids = set()  # the same folders by identity, whatever name they are reached by (macOS firmlinks)
+    for p in exclude:
+        try:
+            st = os.stat(p)
+            excl_ids.add((st.st_dev, st.st_ino))
+        except OSError:
+            pass
     other_roots_skip = PROJECT_EXCLUDE if root.kind == PROJECT else {"__pycache__"}
     found: list[tuple[str, Path]] = []
     dev = None
@@ -134,7 +141,8 @@ def iter_root(root: CorpusRoot, max_files: int, max_size: int,
             if root.kind == PROJECT and full.relative_to(root.path) in PROJECT_EXCLUDE_PATHS:
                 continue
             try:
-                if os.lstat(full).st_dev != dev:  # stay on one filesystem
+                st = os.lstat(full)
+                if st.st_dev != dev or (st.st_dev, st.st_ino) in excl_ids:  # stay on one filesystem
                     continue
             except OSError:
                 continue

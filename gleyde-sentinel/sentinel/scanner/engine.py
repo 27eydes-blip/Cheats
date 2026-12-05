@@ -219,6 +219,18 @@ def _is_under(path: str, roots: Iterable[str]) -> str | None:
     return None
 
 
+def _dir_id(p: str | Path) -> tuple[int, int] | None:
+    try:
+        st = os.lstat(p)
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino) if st.st_ino else None  # some Windows filesystems report no file id
+
+
+def _dir_ids(paths: Iterable[str]) -> set[tuple[int, int]]:
+    return {i for i in (_dir_id(p) for p in paths) if i is not None}
+
+
 CACHE_SCHEMA = "2a-3"
 # Without worker processes YARA gets a bounded in-memory copy instead of a mapping:
 # a mapped file truncated mid-scan raises SIGBUS, which must only ever kill a worker.
@@ -294,12 +306,18 @@ class Scanner:
             yield target
             return
         skip = set(self.skip_roots) | {_norm(p) for p in skip_dirs}
+        # The same folders by identity: a skipped folder reached under another name is still skipped. On macOS
+        # /System/Volumes/Data/Users/... IS /Users/... (a firmlink, not a symlink, so realpath does not help);
+        # a real clean-system scan of /System walked into Sentinel's own data folder that way and matched YARA
+        # rules against the rule files themselves (Phase 3D). Bind mounts on Linux are the same case.
+        skip_ids = _dir_ids(skip)
         excluded = set(self.config.exclude_dirs)
         for root, dirs, files in os.walk(target, followlinks=False):
             rootp = Path(root)
             dirs[:] = sorted(
                 d for d in dirs
                 if d not in excluded and _norm(rootp / d) not in skip
+                and not (skip_ids and _dir_id(rootp / d) in skip_ids)
                 and not self.allowlist.match_dir(rootp / d)
             )
             for name in sorted(files):

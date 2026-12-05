@@ -30,6 +30,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+ROOT = Path(__file__).resolve().parent.parent.parent  # the source checkout (the repository)
 OS = {"linux": "linux", "darwin": "macos", "win32": "windows"}.get(sys.platform, sys.platform)
 
 
@@ -88,6 +89,18 @@ def gates(cfg, community: bool, log) -> dict[str, Any]:
     out["starter_gate"] = {"rules_tested": st.rules_tested, "corpus_files": st.corpus_files, "seconds": st.seconds,
                            "passed": st.passed, "reason": st.reason}
     out["starter_disabled"] = st.disabled
+    return out
+
+
+def skip_dirs(cfg) -> list[Path]:
+    """Never part of "the clean system": this tool's own data folder (rule files and compiled rules match
+    themselves), the source checkout (it holds the starter rules and test fixtures), and on macOS the data
+    volume /System/Volumes/Data, which holds /Users and, through firmlinks, a second copy of /Applications,
+    /Library and /usr/local. The first macOS run walked into all three through that volume and disabled 706
+    rules on the evidence of the rule files themselves."""
+    out = [cfg.data_dir, ROOT]
+    if OS == "macos":
+        out.append(Path("/System/Volumes/Data"))
     return out
 
 
@@ -158,7 +171,7 @@ def full_scan(cfg, roots: list[str], max_files: int, log, budget_s: float = 0) -
         before = n
         log(f"scanning {root} ...")
         try:
-            scanner.scan(Path(root), skip_dirs=[cfg.data_dir], on_result=on_result)
+            scanner.scan(Path(root), skip_dirs=skip_dirs(cfg), on_result=on_result)
         except _Budget:
             stopped = f"time budget of {budget_s / 60:.1f} min spent in {root}"
             log(f"  stopping: {stopped}")
