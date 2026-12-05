@@ -11,7 +11,7 @@ office PC. Nobody uses them, they have no other security software, and they neve
 |---|---|---|
 | Flaky-test hunt (earlier work): 55 full-suite runs in random order, 4 parallel workers, and under CPU load | `d19ca4c1` + test fixes | Found and fixed 3 causes: clock-dependent test names (7 of 20 parallel runs), a stopwatch memory test under load (1 of 15), and **a real bug** in naming the process that touched a decoy (it could name the wrong process when two had the same name) |
 | 100 runs on the stability commit | `ad8882c6` | 14 of 14 clean, then stopped and restarted on newer code (below) |
-| **100 full-suite runs on the final code**: 2 × 50 serial runs side by side on a 4-core machine | `40e77b4a` | **[FILLED IN BELOW WHEN COMPLETE]** |
+| **100 full-suite runs on the final code**: 2 × 50 serial runs side by side on a 4-core machine (so each ran under load from the other) | `40e77b4a` | **100 of 100 passed** (1022 tests each, 1 skipped; 1 min 55 s to 2 min 27 s per run). 3 runs printed one pytest warning: the two parallel suites share pytest's temp folder and one could not delete the other's old directory. That is a side effect of running two at once, not a Sentinel issue. Linux only |
 | Full CI on all 3 OSes, Python 3.11 and 3.12 | `40e77b4a`, run 47561410580 | **All 23 jobs passed**: tests on 3 OSes × 2 Pythons, static analysis, build, services, update path, real network, clean-system scan, 30-min soak |
 
 **The "run 70" timing failure and the 2.4-second stall.**
