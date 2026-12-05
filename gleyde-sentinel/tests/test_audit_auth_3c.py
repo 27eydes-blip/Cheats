@@ -408,3 +408,30 @@ def test_cli_users(cfg: Config, db: Database, monkeypatch, capsys):
     assert cli.main(["users", "list"]) == 0
     assert "frontdesk" in capsys.readouterr().out
     assert READER_PW not in json.dumps(audit.recent(db, 100))
+
+
+def test_head_anchor_survives_windows_sharing_violations(db: Database, monkeypatch):
+    """CI regression (Windows): replacing audit.head while another process had it open raised
+    PermissionError and stopped the writer. A locked anchor now retries, then stays stale (still valid)."""
+    import os as _os
+
+    real = _os.replace
+    calls = {"n": 0}
+
+    def flaky(src, dst):
+        calls["n"] += 1
+        if calls["n"] % 3:  # two failures, then success
+            raise PermissionError(13, "Access is denied")
+        return real(src, dst)
+
+    monkeypatch.setattr(audit.time, "sleep", lambda s: None)
+    monkeypatch.setattr(audit.os, "replace", flaky)
+    for i in range(5):
+        audit.append(db, "alert", "t", {"i": i})
+    assert audit.read_head(db)["id"] == 5 and audit.verify(db).ok
+
+    monkeypatch.setattr(audit.os, "replace", lambda s, d: (_ for _ in ()).throw(PermissionError(13, "denied")))
+    assert audit.append(db, "alert", "t", {}) == 6  # the entry is written; the anchor stays at #5
+    v = audit.verify(db)
+    assert v.ok and v.entries == 6 and audit.read_head(db)["id"] == 5
+    assert not [p for p in db.path.parent.iterdir() if p.name.startswith(".audit-head-")]  # no temp left

@@ -123,13 +123,17 @@ def _head_mac(key: bytes, entry_id: int, h: str) -> str:
 
 
 def read_head(db: Database) -> dict[str, Any] | None:
-    try:
-        d = json.loads((db.path.parent / HEAD_FILE).read_text(encoding="utf-8"))
-        return d if isinstance(d, dict) else {"corrupt": True}
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError):
-        return {"corrupt": True}
+    for attempt in range(40):
+        try:
+            d = json.loads((db.path.parent / HEAD_FILE).read_text(encoding="utf-8"))
+            return d if isinstance(d, dict) else {"corrupt": True}
+        except FileNotFoundError:
+            return None
+        except PermissionError:  # Windows: another process is replacing the file right now
+            time.sleep(0.025)
+        except (OSError, ValueError):
+            return {"corrupt": True}
+    return {"corrupt": True}
 
 
 def _write_head(db: Database, key: bytes, entry_id: int, h: str) -> None:
@@ -143,7 +147,18 @@ def _write_head(db: Database, key: bytes, entry_id: int, h: str) -> None:
             json.dump({"id": entry_id, "hash": h, "mac": _head_mac(key, entry_id, h)}, fh)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, p)
+        # Windows refuses to replace a file another process has open (sharing violation). The anchor only has
+        # to point at *some* committed entry, so retry briefly and otherwise leave the older anchor in place:
+        # a stale anchor still verifies, and the next entry moves it on. Found by
+        # test_concurrent_writers_keep_one_chain on a Windows runner.
+        for attempt in range(40):
+            try:
+                os.replace(tmp, p)
+                break
+            except PermissionError:
+                if attempt == 39:
+                    return
+                time.sleep(0.025)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -188,7 +203,12 @@ def append(db: Database, event: str, actor: str, detail: dict[str, Any]) -> int:
         except BaseException:
             conn.execute("ROLLBACK")
             raise
-    _write_head(db, key, new_id, h)
+    try:
+        _write_head(db, key, new_id, h)
+    except OSError:  # the entry is committed; the anchor catches up with the next entry
+        from sentinel.logutil import swallowed
+
+        swallowed("audit head anchor")
     return new_id
 
 
