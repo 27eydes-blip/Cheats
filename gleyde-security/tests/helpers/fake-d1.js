@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 
 const MIGRATION = new URL("../../migrations/0001_chat.sql", import.meta.url);
 /* Every caller dashboard migration, applied in order like `wrangler d1 migrations apply`. */
-export const CALLER_MIGRATION = ["0001_caller.sql", "0002_accounts.sql"].map((f) => new URL(`../../migrations-caller/${f}`, import.meta.url));
+export const CALLER_MIGRATION = ["0001_caller.sql", "0002_accounts.sql", "0003_call_flow.sql"].map((f) => new URL(`../../migrations-caller/${f}`, import.meta.url));
 
 class Stmt {
   constructor(db, sql, args = []) {

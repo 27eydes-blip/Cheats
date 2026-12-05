@@ -4,6 +4,7 @@
 import { cleanText } from "../chat/validate.js";
 import { redactSecrets } from "../chat/redact.js";
 import { normalizeDomain } from "../scan/net.js";
+import { validState } from "./calltime.js";
 import { normalizePhone } from "./phone.js";
 
 export const OUTCOMES = {
@@ -103,6 +104,15 @@ export function validateLead(body) {
   if (dur === null || (Number.isInteger(dur) && dur >= 0 && dur <= 4 * 3600)) lead.duration_sec = dur;
   else errors.duration_sec = "Call length is out of range.";
 
+  if (body.state === undefined || body.state === null || body.state === "") lead.state = null;
+  else if (typeof body.state === "string" && validState(body.state.toUpperCase())) lead.state = body.state.toUpperCase();
+  else errors.state = "Please pick a US state from the list.";
+
+  if (body.booked_for === undefined || body.booked_for === null || body.booked_for === "") lead.booked_for = null;
+  else if (typeof body.booked_for === "string" && validDate(body.booked_for)) lead.booked_for = body.booked_for;
+  else errors.booked_for = "Please enter a valid audit date.";
+  if (lead.outcome !== "audit_booked") lead.booked_for = null; // only a booked lead has an audit date
+
   // A do-not-call or booked lead has nothing left to follow up on.
   if (lead.outcome === "do_not_call") {
     lead.follow_up_on = null;
@@ -134,7 +144,25 @@ export function validId(v) {
 /* ------------------------------------------------------------------ profile */
 const NAME_RE = /^[\p{L}][\p{L}\p{M}'’.-]{0,29}$/u; // one first name: letters, apostrophes, hyphens
 
-/* body: { display_name, bio, daily_goal, work_start, work_end }; limits: { min, max } from admin.
+/* A caller's scheduling link: https only, no credentials, no odd ports, at most 200 characters.
+   It's shown to the caller and pasted into email drafts, never fetched by the server. */
+export function bookingUrl(v) {
+  if (v === null || v === "") return { value: null };
+  if (typeof v !== "string") return { error: "Booking link must be text." };
+  const s = v.trim();
+  const bad = { error: "Use a full https:// link to your booking page, up to 200 characters." };
+  if (!s || s.length > 200 || /[\s<>"'`]/.test(s)) return bad;
+  let u;
+  try {
+    u = new URL(s);
+  } catch {
+    return bad;
+  }
+  if (u.protocol !== "https:" || u.username || u.password || u.port || !u.hostname.includes(".")) return bad;
+  return { value: u.href };
+}
+
+/* body: { display_name, bio, daily_goal, work_start, work_end, booking_url }; limits: { min, max } from admin.
    Only the fields present are validated and returned. Returns { profile, redacted } or { errors }. */
 export function validateProfile(body, limits) {
   const errors = {};
@@ -169,6 +197,11 @@ export function validateProfile(body, limits) {
     if (body[k] === null || body[k] === "") profile[k] = null;
     else if (typeof body[k] === "string" && TIME_RE.test(body[k])) profile[k] = body[k];
     else errors[k] = "Please enter a time like 09:00.";
+  }
+  if (body.booking_url !== undefined) {
+    const b = bookingUrl(body.booking_url);
+    if (b.error) errors.booking_url = b.error;
+    else profile.booking_url = b.value;
   }
   const start = profile.work_start;
   const end = profile.work_end;

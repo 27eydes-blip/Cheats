@@ -17,11 +17,13 @@ import { adminEmails, checkWrite, identify, overLimit } from "./auth.js";
 import { toCsv } from "./csv.js";
 import { formatPhone, normalizePhone } from "./phone.js";
 import { findingsForCaller } from "./talking-points.js";
-import { afterCheckEmail, noAnswerEmail } from "./templates.js";
+import { afterCheckEmail, bookingEmail, followUpEmail, noAnswerEmail } from "./templates.js";
 import { addDays, dayIn, streak, teamZone, weekStart } from "./time.js";
 import { INDUSTRIES, OUTCOMES, validId, validateCaller, validateLead } from "./validate.js";
 import { CONV_SQL, NOINDEX, audit, fail, goalFor, ok, setting, settingInt, shownName, tooMany } from "./common.js";
 import * as acct from "./accounts.js";
+import { pipeline, prep } from "./prep.js";
+import { STATE_NAMES } from "./calltime.js";
 
 const LIMITS = {
   ip: { max: 600, windowSec: 300 },
@@ -54,6 +56,7 @@ const leadOut = (r) => r && ({
   id: r.id, business: r.business, contact_name: r.contact_name, phone: r.phone, phone_display: formatPhone(r.phone),
   website: r.website, industry: r.industry, grade: r.grade, outcome: r.outcome, notes: r.notes, next_step: r.next_step,
   follow_up_on: r.follow_up_on, follow_up_at: r.follow_up_at, priority: r.priority, created_at: r.created_at,
+  state: r.state ?? null, booked_for: r.booked_for ?? null,
   updated_at: r.updated_at, archived: Boolean(r.archived_at), ...(r.caller_name !== undefined ? { caller_name: r.caller_name, caller_id: r.caller_id } : {}),
 });
 
@@ -70,7 +73,7 @@ async function visibleLead(db, user, id) {
 /* ----------------------------------------------------------------- handlers */
 
 async function me(env, user) {
-  return acct.me(env, user, { outcomes: OUTCOMES, industries: INDUSTRIES, today: dayIn(teamZone(env)) });
+  return acct.me(env, user, { outcomes: OUTCOMES, industries: INDUSTRIES, states: STATE_NAMES, today: dayIn(teamZone(env)) });
 }
 
 async function today(env, user) {
@@ -177,21 +180,22 @@ async function saveLead(env, user, body) {
 
   let leadId;
   const fields = [lead.business, lead.contact_name, lead.phone, lead.website, lead.industry, lead.grade, lead.outcome,
-    lead.notes, lead.next_step, lead.follow_up_on, lead.follow_up_at, lead.priority];
+    lead.notes, lead.next_step, lead.follow_up_on, lead.follow_up_at, lead.priority, lead.state, lead.booked_for];
   if (existing) {
     leadId = existing.id;
     // Keep earlier notes unless new ones were written (a quick re-log shouldn't wipe them).
     if (lead.notes === null) fields[7] = existing.notes;
     if (lead.grade === null) fields[5] = existing.grade;
+    if (lead.state === null && body.state === undefined) fields[12] = existing.state ?? null;
     await db.prepare(
       `UPDATE leads SET business = ?, contact_name = ?, phone = ?, website = ?, industry = ?, grade = ?, outcome = ?,
-              notes = ?, next_step = ?, follow_up_on = ?, follow_up_at = ?, priority = ?, updated_at = ? WHERE id = ?`,
+              notes = ?, next_step = ?, follow_up_on = ?, follow_up_at = ?, priority = ?, state = ?, booked_for = ?, updated_at = ? WHERE id = ?`,
     ).bind(...fields, now, leadId).run();
   } else {
     const row = await db.prepare(
       `INSERT INTO leads (caller_id, business, contact_name, phone, website, industry, grade, outcome, notes, next_step,
-                          follow_up_on, follow_up_at, priority, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+                          follow_up_on, follow_up_at, priority, state, booked_for, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     ).bind(user.id, ...fields, now, now).first();
     leadId = row.id;
   }
@@ -334,6 +338,14 @@ async function templates(env, user, url) {
     "SELECT result_json FROM checks WHERE lead_id = ? OR (domain = ? AND caller_id = ?) ORDER BY id DESC LIMIT 1",
   ).bind(id, lead.website || "", user.id).first();
   const drafts = [{ id: "no_answer", label: "After no answer", ...noAnswerEmail({ contactName: lead.contact_name, business: lead.business, callerName: user.first_name }) }];
+  drafts.unshift({ id: "follow_up", label: "Follow-up", ...followUpEmail({ contactName: lead.contact_name, business: lead.business, callerName: user.first_name }) });
+  const me = await db.prepare("SELECT booking_url FROM callers WHERE id = ?").bind(user.id).first();
+  if (me?.booking_url) {
+    drafts.unshift({ id: "booking", label: lead.outcome === "audit_booked" ? "Booking confirmation" : "Booking link", ...bookingEmail({
+      contactName: lead.contact_name, business: lead.business, callerName: user.first_name, bookingUrl: me.booking_url,
+      bookedFor: lead.outcome === "audit_booked" ? lead.booked_for : null,
+    }) });
+  }
   if (check) {
     const r = JSON.parse(check.result_json);
     drafts.unshift({
@@ -555,7 +567,9 @@ export async function handleCallerApi(request, env) {
     case "GET wins": return wins(env, user);
     case "POST check": return runCheck(env, user, body, request);
     case "GET templates": return templates(env, user, url);
+    case "GET prep": return prep(env, user, url, visibleLead);
     case "GET admin/stats": return adminStats(env);
+    case "GET admin/pipeline": return pipeline(env);
     case "POST admin/callers": return addCaller(env, user, body);
     case "POST admin/callers/:id/remove": return id ? removeCaller(env, user, id) : fail(404, "Not found.");
     case "DELETE admin/leads/:id": return id ? deleteLead(env, user, id) : fail(404, "Not found.");
