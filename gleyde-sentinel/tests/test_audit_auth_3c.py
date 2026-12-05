@@ -274,11 +274,13 @@ def test_two_factor_success_and_failure(app_db):
     assert login(c, "admin", ADMIN_PW) == 401  # password alone is not enough
     assert login(c, "admin", ADMIN_PW, "000000" if totp.code_at(secret, time.time()) != "000000" else "111111") == 401
     assert login(c, "admin", "wrong password here", totp.code_at(secret, time.time())) == 401
-    assert login(c, "admin", ADMIN_PW, totp.code_at(secret, time.time())) == 303
+    used = totp.code_at(secret, time.time())
+    assert login(c, "admin", ADMIN_PW, used) == 303
     assert c.get("/", follow_redirects=False).status_code == 200
-    # the same code cannot be used again (replay)
+    # the same code cannot be used again (replay). Reuse the exact code: a fresh code_at() could fall in the
+    # next 30-second step on a slow runner and be a new, valid code (seen on a Windows runner).
     c2 = TestClient(app, base_url="http://127.0.0.1")
-    assert login(c2, "admin", ADMIN_PW, totp.code_at(secret, time.time())) == 401
+    assert login(c2, "admin", ADMIN_PW, used) == 401
     events = [r["event"] for r in audit.recent(db, 100)]
     assert "login" in events and "login_failed" in events and "totp_enroll" in events
 
