@@ -121,7 +121,7 @@ export async function tasks({ state }) {
 /* ------------------------------------------------------------------- Sales */
 export async function sales({ state }) {
   const admin = state.me.role === "admin";
-  const head = pageHead({ eyebrow: "Floor 05 · Sales floor", title: "Sales floor", lede: "Every client from lead to paid. Active testing stays locked until a signed authorization (the agreement plus Exhibit A) is recorded by an admin." });
+  const head = pageHead({ eyebrow: "Floor 05 · Sales floor", title: "Sales floor", lede: "Every client from lead to paid. Active testing stays locked until an admin records the signed authorization agreement and its scope." });
   if (!state.db) return h("div", null, head, dbOff(), admin ? h("p", { class: "section" }, h("a", { href: "#/admin/leads" }, "Leads and calls from the caller dashboard →")) : null);
   const board = h("div", { class: "board", role: "region", "aria-label": "Client pipeline", tabindex: "0" });
   const authDialog = h("dialog", { class: "modal", "aria-labelledby": "auth-title" });

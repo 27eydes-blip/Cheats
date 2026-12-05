@@ -256,6 +256,23 @@ BASE_URL=http://localhost:8788 node --test tests/e2e/caller.e2e.mjs   # browser 
    caller browser tests in CI too, it would need `--d1 CALLER_DB=…` on its dev-server step. This was left
    alone because the workflow was not to be changed.
 
+## Command Center (`/command`, private)
+
+The company's private HQ: a lobby with live status, one page per system with runbooks, deploy
+status, the sales pipeline, security lab, vault, library, tasks, the launch checklist, risks, a
+"What changed" feed, a Cmd/Ctrl+K palette and a printable Break glass page.
+
+- **Setup (nothing done in production yet):** [`docs/command/SETUP.md`](docs/command/SETUP.md).
+- **Code:** `public/command/` (page and static content in `js/content/`), `functions/command/_middleware.js`,
+  `functions/api/command/[[path]].js` → `lib/command/`, `migrations-command/` (its own D1, `gleyde-command`).
+- **Security:** its own Cloudflare Access app (`COMMAND_ACCESS_AUD`, which must differ from the caller
+  app's), re-checked on every request, and fails closed. Admins come from `CALLER_ADMIN_EMAILS`;
+  everyone else on the Access policy is a team member and can't see the admin pages. Cold callers have no
+  access. Secrets are shown as set or not set only, never their values. Admin actions and refusals are
+  logged under each person's own sign-in. Active testing is blocked, in the API and in the database,
+  until a signed authorization is recorded.
+- **Local:** `npm run dev:command`, and `npm run test:command-e2e` for the browser and axe tests.
+
 ## Cloudflare setup notes
 
 1. **Create the Pages project**
