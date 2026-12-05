@@ -230,7 +230,23 @@ What real machines showed here:
   repository or CI), signing with `tools/sign_manifest.py`, publishing, rotating the key. Nothing was signed
   with a real key and nothing was published.
 
-RESULTS_ITEM4
+What the real installed builds showed, run by run:
+
+| Run | Linux | Windows | macOS | Cause, fix |
+|---|---|---|---|---|
+| 0aa7edce .. c8ae79ea | fail | fail | fail | The job's own `ls` glob under pipefail (CI bug). Fixed with a Python glob. |
+| c2d6781d | fail | fail | fail | Setup exits non-zero while a step is TODO; the job set no dashboard password (CI bug). The same runs showed **setup's closing doctor reporting FAIL for services it had started seconds earlier** (no first heartbeat yet): fixed in the product, setup now gives just-installed services up to 45 s. |
+| 9ab17361 | fail | **pass** | fail | **Product bug: the updater refused every link in a release archive.** PyInstaller bundles on Linux (shared-library aliases) and macOS (the `Python` framework link) contain symlinks, so no real Linux or macOS release could ever be applied. Windows zips have none. Fixed: links whose target stays inside the release folder are kept (checked on the text and again after resolving, so a chain of links cannot leave); absolute, escaping and device entries are still refused; hard links become copies; links are made after every file. |
+| fd7ef139 | **pass** | pass | fail | **Product bug: macOS services stayed down after `update apply`, and it still exited 0.** `launchctl bootout` returns before launchd has removed the job, and the immediate `bootstrap` failed with 5 (Input/output error). Fixed: bootstrap retries codes 5 and 37 for up to 20 s; apply and rollback exit non-zero if the services did not all restart. |
+| 6019dcd2 | **pass** | **pass** | **pass** | On macOS the log shows 10 bootstrap retries before launchd accepted the job, so the retry is needed on a real Mac. |
+
+Steps passed on each OS in the last run: installed 0.1.0 found 0.1.1 (signed manifest over TLS), applied it;
+the base executable, the launcher on PATH and all three services ran 0.1.1; doctor had no FAIL; rollback;
+0.1.0 and its services ran again; a manifest changed after signing was refused; a server with an untrusted
+certificate was refused; uninstall left nothing behind.
+
+None of these three product bugs could be seen by the mocked tests: they need a real PyInstaller bundle, a
+real launchd and a real setup run against real services.
 
 ### The audit chain head leaves the machine
 - Every fleet check-in carries the chain head (id and hash) plus the hashes at the ids recently reported.
