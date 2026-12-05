@@ -250,8 +250,9 @@ def check_alerts(cfg: Config, db: Database, now: float) -> list[Check]:
         else:
             out.append(Check(f"alerts.{ch}", f"Alerts by {ch}", PASS, f"{t.name} configured"))
     last = db.query_one("SELECT channel, status, error, at FROM alert_deliveries WHERE status NOT IN"
-                        " ('queued', 'sending', 'rate_limited') ORDER BY id DESC LIMIT 1")
-    pending = db.query_one("SELECT COUNT(*) n FROM alert_deliveries WHERE status IN ('queued', 'sending')")["n"]
+                        " ('queued', 'sending', 'in_flight', 'rate_limited', 'unknown') ORDER BY id DESC LIMIT 1")
+    pending = db.query_one("SELECT COUNT(*) n FROM alert_deliveries WHERE status IN ('queued', 'sending', 'in_flight')"
+                           )["n"]
     if last is None:
         out.append(Check("alerts.last", "Last alert delivery", WARN, "nothing delivered yet",
                          "sentinel alerts test"))
@@ -263,10 +264,18 @@ def check_alerts(cfg: Config, db: Database, now: float) -> list[Check]:
         out.append(Check("alerts.last", "Last alert delivery", PASS,
                          f"{last['channel']} {last['status']} at {last['at']}"))
     if pending:
-        old = db.query_one("SELECT MIN(epoch) e FROM alert_deliveries WHERE status IN ('queued', 'sending')")["e"]
+        old = db.query_one("SELECT MIN(epoch) e FROM alert_deliveries WHERE status IN ('queued', 'sending',"
+                           " 'in_flight')")["e"]
         if old and now - old > 3600:
             out.append(Check("alerts.queue", "Alert queue", WARN, f"{pending} message(s) waiting for over an hour",
                              "make sure the scheduler service runs (it sends queued alerts)"))
+    unknown = db.query("SELECT id, channel, at FROM alert_deliveries WHERE status='unknown' AND epoch > ?",
+                       (now - 7 * 86400,))
+    if unknown:
+        out.append(Check("alerts.unknown", "Alert deliveries cut off", WARN,
+                         f"{len(unknown)} message(s) were being sent when Sentinel stopped (last: {unknown[0]['channel']}"
+                         f" at {unknown[0]['at']}); they may not have arrived and were not resent to avoid duplicates",
+                         "check the recipients' inbox or phone; sentinel alerts list shows them as 'unknown'"))
     return out
 
 

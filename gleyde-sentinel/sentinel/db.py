@@ -251,6 +251,9 @@ MIGRATIONS: list[tuple[str, str, str]] = [
     ("alerts", "acked_at", "TEXT"),  # acknowledged (sentinel alerts ack / dashboard); cleared if it happens again
     ("alerts", "acked_by", "TEXT"),
     ("quarantine", "original_path_raw", "TEXT"),
+    ("scans", "pid", "INTEGER"),  # Phase 3C: who runs it (an unfinished scan whose process is gone was interrupted)
+    ("scans", "host", "TEXT"),
+    ("scans", "interrupted", "INTEGER NOT NULL DEFAULT 0"),
     ("sessions", "username", "TEXT"),  # Phase 3C: per-user accounts
     ("sessions", "role", "TEXT"),  # hex of the name's bytes when it is not UTF-8 (exact restore)  # rate-limit bucket: normal | critical | summary  # JSON: YARA matches with rule, tier, source, points, reason
 ]
@@ -314,7 +317,15 @@ class Database:
 
     def execute(self, sql: str, params: tuple[Any, ...] | dict[str, Any] = ()) -> sqlite3.Cursor:
         with self._lock:
-            cur = self._conn.execute(sql, db_params(params))
+            try:
+                cur = self._conn.execute(sql, db_params(params))
+            except BaseException:
+                # sqlite3 opened an implicit transaction before the failing statement: close it, or the
+                # next explicit BEGIN on this connection fails ("transaction within a transaction").
+                # Found by the soak test (tools/soak.py).
+                if self._conn.in_transaction:
+                    self._conn.rollback()
+                raise
             self._conn.commit()
             return cur
 
@@ -328,8 +339,31 @@ class Database:
 
     # ---- scans ---------------------------------------------------------
     def start_scan(self, target: str) -> int:
-        cur = self.execute("INSERT INTO scans(target, started_at) VALUES (?, ?)", (target, utcnow()))
+        import socket
+
+        cur = self.execute("INSERT INTO scans(target, started_at, pid, host) VALUES (?, ?, ?, ?)",
+                           (target, utcnow(), os.getpid(), socket.gethostname()))
         return int(cur.lastrowid or 0)
+
+    def recover_interrupted_scans(self) -> int:
+        """Scans left unfinished by a process that is gone (killed, crashed, power cut) are closed
+        and marked interrupted, so status and reports do not show them as running forever."""
+        import socket
+
+        import psutil
+
+        n = 0
+        for r in self.query("SELECT id, pid, host FROM scans WHERE finished_at IS NULL"):
+            if r["host"] not in (None, socket.gethostname()):
+                continue  # a database shared across machines: not ours to judge
+            if r["pid"] is not None and r["pid"] != os.getpid() and psutil.pid_exists(r["pid"]):
+                continue
+            if r["pid"] == os.getpid():
+                continue
+            self.execute("UPDATE scans SET finished_at=?, interrupted=1 WHERE id=? AND finished_at IS NULL",
+                         (utcnow(), r["id"]))
+            n += 1
+        return n
 
     def finish_scan(self, scan_id: int, scanned: int, flagged: int, quarantined: int, errors: int,
                     skipped: int = 0) -> None:

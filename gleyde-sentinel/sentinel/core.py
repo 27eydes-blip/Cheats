@@ -6,8 +6,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from sentinel import chaos
 from sentinel.config import Config
-from sentinel.db import Database
+from sentinel.db import Database, utcnow
 from sentinel.quarantine import QuarantineError, QuarantineVault
 from sentinel.quarantine import placeholder
 from sentinel import keystore
@@ -107,6 +108,22 @@ def _placeholder_key(cfg: Config) -> bytes | None:
         return None  # placeholders are still recognised structurally, just not verified
 
 
+def _with_crash_point(on_result: Callable[[FileResult], None] | None) -> Callable[[FileResult], None]:
+    def cb(r: FileResult) -> None:
+        chaos.point("scan.mid")
+        if on_result is not None:
+            on_result(r)
+    return cb
+
+
+def _recover_vault(cfg: Config, db: Database) -> None:
+    """Finish or roll back a quarantine that a crash cut short (needs the vault key; skipped without it)."""
+    try:
+        QuarantineVault(cfg, db).recover()
+    except QuarantineError:
+        pass  # no key: quarantine is blocked anyway, and that has its own alert
+
+
 def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | None = None,
              on_result: Callable[[FileResult], None] | None = None, use_cache: bool | None = None,
              scanner: Scanner | None = None) -> ScanSummary:
@@ -119,24 +136,37 @@ def run_scan(cfg: Config, db: Database, target: str | Path, quarantine: bool | N
     scanner = scanner or build_scanner(cfg, use_cache=use_cache)
     yara_engine = getattr(scanner, "yara_status", scanner.yara)
     scanner.check_target(target_path)  # refuse /proc etc. before recording a scan
+    db.recover_interrupted_scans()
+    if do_quarantine:
+        _recover_vault(cfg, db)
     scan_id = db.start_scan(str(target_path))
     summary = ScanSummary(scan_id, str(target_path))
     if yara_engine is not None:
         summary.notices.append(yara_engine.status())
         summary.notices += [f"YARA rule file skipped: {p}: {e}" for p, e in yara_engine.errors]
-    summary.results = scanner.scan(
-        target_path,
-        skip_paths=protected_paths(db),
-        skip_dirs=[cfg.data_dir, cfg.rules_dir, BUNDLED_RULES_DIR],
-        on_result=on_result,
-    )
-    if scanner.cache is not None:
-        summary.cache_hits, summary.cache_misses = scanner.cache.hits, scanner.cache.misses
-        summary.notices.append(f"cache: {scanner.cache.hits} unchanged file(s) not re-read, "
-                               f"{scanner.cache.misses} scanned")
-        if own_scanner:
-            scanner.cache.close()
-    record_results(cfg, db, scanner, summary, do_quarantine)
+    try:
+        summary.results = scanner.scan(
+            target_path,
+            skip_paths=protected_paths(db),
+            skip_dirs=[cfg.data_dir, cfg.rules_dir, BUNDLED_RULES_DIR],
+            on_result=_with_crash_point(on_result),
+        )
+        if scanner.cache is not None:
+            summary.cache_hits, summary.cache_misses = scanner.cache.hits, scanner.cache.misses
+            summary.notices.append(f"cache: {scanner.cache.hits} unchanged file(s) not re-read, "
+                                   f"{scanner.cache.misses} scanned")
+            if own_scanner:
+                scanner.cache.close()
+        record_results(cfg, db, scanner, summary, do_quarantine)
+    except BaseException:
+        # e.g. the disk filled up: close the scan as interrupted (if the database still takes a write)
+        # so a long-running service does not leave it "running" forever, then report the error.
+        try:
+            db.execute("UPDATE scans SET finished_at=?, interrupted=1 WHERE id=? AND finished_at IS NULL",
+                       (utcnow(), scan_id))
+        except Exception:  # noqa: BLE001  # nosec B110 - the original error is the one to report
+            pass
+        raise
     db.finish_scan(scan_id, len(summary.results), len(summary.flagged), len(summary.quarantined),
                    len(summary.errors), len(summary.skipped))
     return summary

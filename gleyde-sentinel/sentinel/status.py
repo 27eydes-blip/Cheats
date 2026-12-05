@@ -46,7 +46,9 @@ def collect_status(cfg: Config, db: Database, now: float | None = None) -> dict[
         last_scan = {"id": last["id"], "target": redact(last["target"]), "started_at": last["started_at"],
                      "finished_at": last["finished_at"], "files_scanned": last["files_scanned"],
                      "files_flagged": last["files_flagged"], "files_quarantined": last["files_quarantined"],
-                     "errors": last["errors"], "complete": last["finished_at"] is not None}
+                     "errors": last["errors"],
+                     "complete": last["finished_at"] is not None and not last.get("interrupted"),
+                     "interrupted": bool(last.get("interrupted"))}
     last_run = db.query_one("SELECT name, status, started_at, message FROM schedule_runs ORDER BY id DESC LIMIT 1")
 
     from sentinel.alerts.engine import open_alerts

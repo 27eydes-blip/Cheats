@@ -126,6 +126,38 @@ jobs:
           retention-days: 90
           path: gleyde-sentinel/sbom.cdx.json
 
+  # 30-minute soak: scans, the real-time watcher, alerts through a mock transport and the outbox, fleet
+  # payloads, dashboard pages, audit entries and the retention purge, all on accelerated schedules with a
+  # simulated clock. Fails if memory, open handles, threads or the database keep growing. No network.
+  soak:
+    name: soak / 30 minutes
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+      GLEYDE_ALERTS_DRY_RUN: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: gleyde-sentinel/pyproject.toml
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: Soak
+        run: python tools/soak.py --minutes 30 --out soak.json
+
+      - name: Keep the soak report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gleyde-sentinel-soak
+          path: gleyde-sentinel/soak.json
+
   # Standalone bundles (PyInstaller, one folder per platform) with a SHA-256 file, smoke-tested
   # as built and again after a real run of the platform's install script. Nothing is signed or
   # published: the archives are kept as run artifacts for 14 days.

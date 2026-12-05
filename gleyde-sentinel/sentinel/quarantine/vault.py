@@ -14,13 +14,14 @@ import json
 import os
 import stat
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from sentinel import audit, keystore
+from sentinel import audit, chaos, keystore
 from sentinel.config import Config
 from sentinel.db import Database, fs_raw, utcnow
 from sentinel.quarantine import placeholder
@@ -118,6 +119,7 @@ class QuarantineVault:
         if not vault_path.exists():
             self._atomic_write(vault_path, self._fernet.encrypt(data), 0o600)
         del data
+        chaos.point("quarantine.after_vault")
 
         marker = placeholder.make_marker(self.placeholder_key, sha)
         placeholder_sha = (placeholder.placeholder_sha256(marker, st.st_size)
@@ -130,6 +132,7 @@ class QuarantineVault:
              stat.S_IMODE(st.st_mode), st.st_mtime, st.st_atime, placeholder_sha, utcnow(), fs_raw(src)),
         )
         qid = int(cur.lastrowid or 0)
+        chaos.point("quarantine.after_record")
 
         try:
             os.unlink(src)
@@ -138,6 +141,7 @@ class QuarantineVault:
             self._drop_vault_file_if_unused(vault_name)
             raise QuarantineError(f"could not remove original {src}: {exc}") from exc
 
+        chaos.point("quarantine.after_unlink")
         if self.cfg.quarantine.placeholder:
             self._write_placeholder(src, st, marker)
         audit.record(self.db, "quarantine", "system", id=qid, sha256=sha, path=str(src), score=score)
@@ -158,6 +162,44 @@ class QuarantineVault:
             except OSError:
                 pass
         os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+    # ---- crash recovery --------------------------------------------------
+    def recover(self) -> dict[str, int]:
+        """Clean up after a crash in the middle of ``quarantine`` (Phase 3C chaos tests).
+
+        * a record whose original file is still there, unchanged and not a placeholder: the crash
+          came before the original was removed, so the quarantine never happened. The record is
+          rolled back (audited), and the next scan quarantines the file again;
+        * a record whose original is gone and has no placeholder: the crash came after the original
+          was removed. The file is safe in the vault, so only the placeholder is missing. Nothing to do;
+        * temporary files of an interrupted vault write are removed.
+        A record whose vault file is missing is left alone and reported by doctor (that is data loss).
+        """
+        out = {"rolled_back": 0, "temp_removed": 0}
+        for row in self.db.query("SELECT * FROM quarantine WHERE status='quarantined' ORDER BY id DESC LIMIT 1000"):
+            orig = (Path(os.fsdecode(bytes.fromhex(row["original_path_raw"]))) if row.get("original_path_raw")
+                    else Path(row["original_path"]))
+            try:
+                if not orig.is_file() or orig.is_symlink() or os.path.getsize(orig) != row["size"]:
+                    continue
+                if _file_sha256(orig) != row["sha256"]:
+                    continue
+            except OSError:
+                continue
+            self.db.execute("UPDATE quarantine SET status='rolled_back' WHERE id=? AND status='quarantined'",
+                            (row["id"],))
+            audit.record(self.db, "quarantine_rollback", "system", id=row["id"], sha256=row["sha256"],
+                         path=str(orig), why="interrupted before the original was removed")
+            out["rolled_back"] += 1
+        now = time.time()
+        for tmp in self.dir.glob(".sentinel-*"):
+            try:
+                if now - tmp.stat().st_mtime > 300:
+                    tmp.unlink()
+                    out["temp_removed"] += 1
+            except OSError:
+                pass
+        return out
 
     # ---- restore -------------------------------------------------------
     def restore(self, qid: int, to: str | Path | None = None, force: bool = False, actor: str = "cli") -> Path:

@@ -143,7 +143,8 @@ class AlertEngine:
     def _sent_last_hour(self, channel: str, bucket: str = "normal") -> int:
         return self.db.query_one(
             "SELECT COUNT(*) n FROM alert_deliveries WHERE channel=? AND COALESCE(bucket, 'normal')=? AND epoch>=?"
-            " AND kind IN ('immediate', 'summary') AND status IN ('sent', 'dry-run', 'queued', 'sending')",
+            " AND kind IN ('immediate', 'summary') AND status IN ('sent', 'dry-run', 'queued', 'sending', 'in_flight',"
+            " 'unknown')",
             (channel, bucket, self.clock() - 3600))["n"]
 
     def limit_for(self, channel: str, bucket: str) -> int:

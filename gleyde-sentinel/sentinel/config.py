@@ -381,6 +381,21 @@ class FleetServerConfig:
 
 
 @dataclass
+class RetentionConfig:
+    """How long Sentinel keeps its own records (Phase 3C). The scheduler service purges once a day;
+    ``sentinel purge`` does it now. 0 = keep forever. Quarantine records are never purged while the
+    file is still in the vault, and the audit log is never purged (each purge is an audit entry)."""
+    enabled: bool = True
+    scan_history_days: int = 365      # scans and their per-file results
+    alerts_days: int = 365            # acknowledged and info alerts, and their delivery records
+    canary_events_days: int = 365
+    schedule_runs_days: int = 365
+    uptime_days: int = 400            # heartbeats behind the uptime figures in monthly reports
+    web_checks_days: int = 180
+    reports_days: int = 730           # report files in data_dir/reports (and intel lookup reports)
+
+
+@dataclass
 class DashboardConfig:
     # Always 127.0.0.1: the dashboard is never exposed on a network interface.
     host: str = "127.0.0.1"
@@ -407,6 +422,7 @@ class Config:
     web: WebConfig = field(default_factory=WebConfig)
     fleet: FleetConfig = field(default_factory=FleetConfig)
     fleet_server: FleetServerConfig = field(default_factory=FleetServerConfig)
+    retention: RetentionConfig = field(default_factory=RetentionConfig)
     # The file this config was loaded from (None when running on defaults).
     source_path: Path | None = None
 
@@ -460,6 +476,7 @@ class Config:
 
 
 _SECTIONS = {
+    "retention": RetentionConfig,
     "web": WebConfig,
     "fleet": FleetConfig,
     "fleet_server": FleetServerConfig,

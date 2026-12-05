@@ -109,6 +109,86 @@ Decisions:
   - lockout across a restart and under clock jumps;
   - last admin; legacy migration; CLI.
 
+## Item 3: reliability and recovery
+
+### Chaos tests (`tests/test_chaos.py`, 20 tests)
+
+A real child process is killed with SIGKILL (`os._exit`) at named points. The points are
+`sentinel/chaos.py`, which is inert unless `GLEYDE_CHAOS_POINT` is set.
+
+| Fault | Before | Fix / result |
+|---|---|---|
+| Kill mid-scan | The scan row stayed "running" for ever; status counted it as the last complete scan | Scans record pid and host. The next run marks dead ones `interrupted`. Status and doctor say so |
+| Kill mid-quarantine (after the vault write, after the record, after the unlink) | Could leave a vault blob plus a record with the original still in place, or stray temp files | `vault.recover()` at the next quarantine run rolls back records whose original is intact (`rolled_back`, audited) and removes temp files older than 5 min. No quarantined file lost in any of the 3 points |
+| Kill mid-alert-send | A crash between "sending" and the transport call resent on restart, and could double-send | New `in_flight` state, set just before the transport call. Stale `sending` rows are re-queued (never reached the transport). Stale `in_flight` rows become `unknown` and are **never resent**: a possible missed alert beats a certain duplicate. Doctor shows a WARN for them |
+| Kill mid-DB-write | n/a | SQLite rolls back: integrity ok, all-or-nothing (tested) |
+| Disk full | n/a | Quarantine keeps the original when the vault write fails. Doctor disk check FAILs. A DB write error closes the scan as interrupted |
+| Clock back | The scheduler waited until the old "next due" time came round again (days) | `tick` resets a next-due that lies beyond one interval from now |
+| Clock forward | n/a | One catch-up run, not one per missed interval. Alert dedup and the audit chain do not depend on the clock |
+| Corrupt DB (garbage, damaged pages) | n/a | Doctor FAILs with a clear message. Restore from backup is the remedy |
+| Vault key removed | n/a | Quarantine refuses with a clear doctor-visible error. Works again when the key is back. No file lost |
+
+### Backup (`sentinel backup create|verify|restore`)
+- Format: magic, a JSON header line, then a Fernet token over a tar. Key: scrypt(n=2^15, r=8, p=1).
+- The passphrase comes from `GLEYDE_BACKUP_PASSPHRASE` and must be 12+ characters. It is never stored.
+- The tar holds:
+  - the config;
+  - DB snapshots, taken with the SQLite backup API, so they are consistent while running;
+  - `local.key` and `audit.head`, so the restored chain still verifies;
+  - a vault index;
+  - the vault files, still encrypted, only with `--with-vault`.
+- The vault key is never in a backup. Decision: a stolen backup plus a guessed passphrase must not open
+  quarantined files.
+- `local.key` is inside the backup, encrypted. Without it, a restored audit chain could not be verified.
+- Restore refuses while a Sentinel service is running unless `--force`. It moves the current files to
+  `pre-restore-<time>/` first, then audits the restore.
+- Tests: roundtrip; no plaintext secret or config value in the file; wrong passphrase; a flipped byte; refused
+  while running; the CLI.
+
+### Retention (`[retention]`, `sentinel purge [--dry-run]`, daily from the scheduler)
+- Per-kind days, with defaults of 180 to 730. `0` means keep for ever.
+- Kept regardless:
+  - quarantine records;
+  - unacknowledged non-info alerts;
+  - each schedule's newest run;
+  - the audit log.
+- Each purge writes an audit `purge` entry with counts and cutoffs, so the chain stays intact and the purge
+  itself is evidence.
+- What is stored where, and how to remove everything: `docs/DATA_STORED.md`.
+
+### Soak (`tools/soak.py`, CI job `soak / 30 minutes`)
+- One process runs everything on fast loops:
+  - the real-time watcher thread, on a churning folder (EICAR every 3rd round);
+  - a full scan with quarantine every round;
+  - alerts through the outbox worker with a mock transport;
+  - a fleet payload, built and signed;
+  - four dashboard pages;
+  - an audit entry;
+  - the retention purge on a simulated clock (+1 hour per round, 2-day retention).
+- It samples RSS, open fds, threads, DB+WAL size and row counts.
+- It fails on any of:
+  - RSS growth over 64 MB after warm-up, or over 32 MB within the second half;
+  - fd growth over 16;
+  - thread growth over 8;
+  - a DB over 64 MB;
+  - a retention-bounded table still growing in the second half;
+  - a broken audit chain.
+- **It found three real bugs on its first run**, all fixed with regression tests:
+  1. **Thread leak**: every scanner started a `sentinel-read` thread that never exited. The service builds a
+     scanner per scan, so this was one leaked thread per scan: 310 threads after 2 minutes. Read threads now
+     exit after 2 s idle and restart on demand.
+  2. **Wedged audit writes**: a failed `INSERT` left sqlite3's implicit transaction open, and the next audit
+     `BEGIN IMMEDIATE` failed with "transaction within a transaction". The audit entry was lost, though
+     `record` never raises. `Database.execute` now rolls back on error, and `audit.append` clears a leftover
+     transaction.
+  3. **Unbounded history**: a scan kept because it quarantined a file also kept every clean-file result. On a
+     machine that catches things, history grew for ever. Now only the flagged results of such a scan are
+     kept.
+- After the fixes, a 3-minute local run held flat at about 86 MB RSS, 14 fds and 14 threads, with a DB under
+  1 MB. The 30-minute result is the CI job's.
+- Decision: the audit log and quarantine records are exempt from the size bound. They grow with events, on
+  purpose.
+
 # Phase 3B
 
 Branch `phase-3b`, from `phase-3a`. Not merged to main.

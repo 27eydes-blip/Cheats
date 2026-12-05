@@ -453,7 +453,17 @@ class Scheduler:
         for s in self.db.query("SELECT * FROM schedules WHERE enabled=1 ORDER BY next_due_epoch, name"):
             now = self.clock()
             due = s["next_due_epoch"]
-            if due is None or due > now:
+            if due is not None and due > now:
+                anchor = min(s["anchor_epoch"] or now, now)  # an anchor in the future: the clock went back
+                fresh = next_due(s["spec"], now, anchor)
+                if due > fresh + 1:
+                    # The stored next run is later than the next occurrence from now: the clock went
+                    # back (or was wrong when it was computed). Without this, a run would be skipped.
+                    self.db.execute("UPDATE schedules SET next_due_epoch=?, anchor_epoch=? WHERE id=?",
+                                    (fresh, anchor, s["id"]))
+                    self.log(f"{s['name']}: clock moved back; next run reset to the next occurrence from now")
+                continue
+            if due is None:
                 continue
             late = now - due > sc.missed_grace_seconds
             missed = occurrences_between(s["spec"], due, now, s["anchor_epoch"]) + 1 if late else 0

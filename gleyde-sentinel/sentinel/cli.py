@@ -691,6 +691,9 @@ def cmd_schedule_daemon(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel import fleet
 
     sched.after_tick.append(lambda: fleet.run_in_background(cfg, cfg.db_path))  # check-in; off by default
+    from sentinel import retention
+
+    sched.after_tick.append(lambda: retention.maybe_purge(cfg, db))  # once a day: old history (audited)
     if args.verbose:
         print(f"scheduler: {len(sched.all())} schedule(s), tick {cfg.schedule.tick_seconds}s", file=sys.stderr)
     sched.run_forever()
@@ -1141,6 +1144,60 @@ def cmd_dashboard(cfg: Config, args: argparse.Namespace) -> int:
 
 
 # ---- parser --------------------------------------------------------------
+def _stamp() -> str:
+    import time as _time
+
+    return _time.strftime("%Y%m%d-%H%M%S")
+
+
+def cmd_purge(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import retention
+
+    counts = retention.purge(cfg, _open(cfg), dry_run=args.dry_run, actor="cli")
+    verb = "would remove" if args.dry_run else "removed"
+    print(f"Retention ({verb}): " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    if not args.dry_run:
+        print("Recorded in the audit log.")
+    return EXIT_OK
+
+
+def cmd_backup(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import backup as B
+
+    try:
+        pw = B.passphrase_from_env()
+        if args.action == "create":
+            out = Path(args.out) if args.out else cfg.data_dir / "backups" / (
+                f"sentinel-backup-{_stamp()}.gsbak")
+            m = B.create(cfg, _open(cfg), out, pw, with_vault=args.with_vault)
+            print(f"Backup written: {out} ({len(m['files'])} files, encrypted).")
+            print("Not included: the quarantine (vault) key. Keep it separately, offline.")
+            return EXIT_OK
+        if args.action == "verify":
+            r = B.verify(Path(args.file), pw)
+            if args.json:
+                print(json.dumps(r, indent=2))
+            else:
+                print(("OK" if r["ok"] else "FAILED") + f": backup of {r['host']} at {r['created_at']}"
+                      f" (Sentinel {r['version']}), {len(r['files'])} files, audit chain "
+                      f"{'intact' if r['audit'].get('ok') else 'NOT intact'} ({r['audit'].get('entries', 0)} entries)")
+                for p in r["problems"]:
+                    print(f"  - {p}")
+            return EXIT_OK if r["ok"] else EXIT_ERROR
+        r = B.restore(cfg, Path(args.file), pw, force=args.force,
+                      config_to=Path(args.config_to) if args.config_to else None)
+        print(f"Restored {len(r['written'])} file(s). The previous files are in {r['moved_aside']}.")
+        if r["vault_files_missing"]:
+            print(f"warning: {len(r['vault_files_missing'])} quarantined file(s) are not in the vault folder "
+                  "(the backup was made without --with-vault): they cannot be restored until those vault files "
+                  "are copied back.")
+        print("Next: sentinel doctor")
+        return EXIT_OK
+    except B.BackupError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+
 # ---- Phase 3C: audit log, config integrity, user accounts ------------------------------------------
 def cmd_audit_verify(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel import audit
@@ -1502,6 +1559,27 @@ def build_parser() -> argparse.ArgumentParser:
     fsv.add_argument("--port", type=int)
     fsv.add_argument("--set-password", action="store_true", help="set or change the fleet page password and exit")
     fsv.set_defaults(func=cmd_fleet_server)
+    pg = sub.add_parser("purge", help="remove history older than [retention] now (the scheduler does it daily)")
+    pg.add_argument("--dry-run", action="store_true", help="only count what would be removed")
+    pg.set_defaults(func=cmd_purge)
+
+    bk = sub.add_parser("backup", help="encrypted backup of config, database and vault index "
+                                       "(passphrase from $GLEYDE_BACKUP_PASSPHRASE)")
+    bks = bk.add_subparsers(dest="action", required=True)
+    bc = bks.add_parser("create", help="write an encrypted backup (the vault key is never included)")
+    bc.add_argument("--out", help="file to write (default: data_dir/backups/...)")
+    bc.add_argument("--with-vault", action="store_true", help="also include the (already encrypted) vault files")
+    bc.set_defaults(func=cmd_backup)
+    bv = bks.add_parser("verify", help="decrypt and check a backup without restoring it")
+    bv.add_argument("file")
+    bv.add_argument("--json", action="store_true")
+    bv.set_defaults(func=cmd_backup)
+    br = bks.add_parser("restore", help="restore a verified backup (current files are moved aside, not deleted)")
+    br.add_argument("file")
+    br.add_argument("--force", action="store_true", help="even if services look like they are running")
+    br.add_argument("--config-to", help="where to write the restored config (default: the current config path)")
+    br.set_defaults(func=cmd_backup)
+
     au = sub.add_parser("audit", help="tamper-evident audit log: verify the chain, list entries")
     aus = au.add_subparsers(dest="action", required=True)
     av = aus.add_parser("verify", help="check every entry (exit 1 if anything was edited, deleted or reordered)")

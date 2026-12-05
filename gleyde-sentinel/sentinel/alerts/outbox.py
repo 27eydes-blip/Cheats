@@ -11,8 +11,11 @@ worker thread in the same process sends queued rows:
 * failures are retried after 1, 5 and 30 minutes (4 attempts in all), then the row is
   ``failed``: an immediate alert goes back to the daily digest, and the alerts of a
   failed digest are put back for the next one;
-* the queue is in SQLite, so messages survive a restart; a row left ``sending`` by a
-  process that died is queued again;
+* the queue is in SQLite, so messages survive a restart. A row is ``sending`` once claimed and
+  ``in_flight`` from just before the transport is called. If the process dies, a ``sending`` row
+  (never handed to the transport) is queued again. An ``in_flight`` row may or may not have
+  arrived, so it becomes ``unknown`` and is NOT resent (no duplicates). Doctor reports it so
+  someone can check the inbox (Phase 3C chaos tests);
 * the payload (already redacted) is removed once a row is final.
 
 One worker per process and database. Rows are claimed atomically, so two processes
@@ -27,6 +30,7 @@ import threading
 import time
 from typing import Any, Callable
 
+from sentinel import chaos
 from sentinel.alerts.redact import redact
 from sentinel.alerts.transports import Attachment, DeliveryError, Message, Transport, build_transports
 from sentinel.config import Config
@@ -104,12 +108,18 @@ class DeliveryWorker:
 
     # ---- the queue ------------------------------------------------------------------------
     def requeue_stale(self) -> int:
+        cutoff = self.clock() - STALE_SENDING
         cur = self.db.execute("UPDATE alert_deliveries SET status='queued' WHERE status='sending' AND"
-                              " COALESCE(next_epoch, epoch) < ?", (self.clock() - STALE_SENDING,))
+                              " COALESCE(next_epoch, epoch) < ?", (cutoff,))
+        self.db.execute("UPDATE alert_deliveries SET status='unknown', payload=NULL, at=?, error=? WHERE"
+                        " status='in_flight' AND COALESCE(next_epoch, epoch) < ?",
+                        (utcnow(), "the process stopped while this was being sent: it may or may not have "
+                         "arrived, so it was not sent again (no duplicates)", cutoff))
         return cur.rowcount
 
     def pending(self) -> int:
-        return self.db.query_one("SELECT COUNT(*) n FROM alert_deliveries WHERE status IN ('queued', 'sending')")["n"]
+        return self.db.query_one("SELECT COUNT(*) n FROM alert_deliveries WHERE status IN ('queued', 'sending',"
+                                 " 'in_flight')")["n"]
 
     def process_due(self) -> int:
         """Send every row that is due now. Returns how many were attempted."""
@@ -157,6 +167,8 @@ class DeliveryWorker:
                 except Exception as exc:  # noqa: BLE001
                     box["error"] = f"{type(exc).__name__}: {exc}"
 
+            self.db.execute("UPDATE alert_deliveries SET status='in_flight' WHERE id=?", (row["id"],))
+            chaos.point("outbox.in_flight")
             t = threading.Thread(target=send, name=f"alert-send-{ch}", daemon=True)
             t.start()
             t.join(self.send_timeout)

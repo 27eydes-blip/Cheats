@@ -123,31 +123,51 @@ class _ReadWorker:
 
     If a job misses its deadline the worker thread is left behind (it is a daemon,
     so it cannot keep the process alive) and a fresh thread takes over.
+
+    The thread exits after IDLE_EXIT seconds without work and is started again on the next read.
+    Before this, every scanner kept one thread forever, and the service builds a scanner per scan: the
+    soak test (tools/soak.py) saw one leaked thread per scan.
     """
 
+    IDLE_EXIT = 2.0
+
     def __init__(self) -> None:
-        self._start()
+        self._lock = threading.Lock()
+        self._jobs: queue.Queue[Any] | None = None
 
-    def _start(self) -> None:
-        self._jobs: queue.Queue[Any] = queue.Queue()
-        threading.Thread(target=self._loop, args=(self._jobs,), name="sentinel-read", daemon=True).start()
-
-    @staticmethod
-    def _loop(jobs: queue.Queue[Any]) -> None:
+    def _loop(self, jobs: queue.Queue[Any]) -> None:
         while True:
-            fn, box, done = jobs.get()
+            try:
+                fn, box, done = jobs.get(timeout=self.IDLE_EXIT)
+            except queue.Empty:
+                with self._lock:
+                    if jobs.empty():  # nothing slipped in while we decided: retire this thread
+                        if self._jobs is jobs:
+                            self._jobs = None
+                        return
+                continue
             try:
                 box["result"] = fn()
             except BaseException as exc:  # handed back to the caller
                 box["error"] = exc
             done.set()
 
+    def _submit(self, job: Any) -> queue.Queue[Any]:
+        with self._lock:
+            if self._jobs is None:
+                self._jobs = queue.Queue()
+                threading.Thread(target=self._loop, args=(self._jobs,), name="sentinel-read", daemon=True).start()
+            self._jobs.put(job)
+            return self._jobs
+
     def run(self, fn: Callable[[], Any], timeout: float) -> Any:
         box: dict[str, Any] = {}
         done = threading.Event()
-        self._jobs.put((fn, box, done))
+        jobs = self._submit((fn, box, done))
         if not done.wait(timeout):
-            self._start()
+            with self._lock:
+                if self._jobs is jobs:
+                    self._jobs = None  # abandon the stuck thread; the next read starts a fresh one
             raise ReadTimeout(f"read blocked for more than {timeout:g}s")
         if "error" in box:
             raise box["error"]
