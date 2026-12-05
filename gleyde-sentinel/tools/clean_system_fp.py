@@ -99,7 +99,11 @@ def _rule_id(f) -> str:
     return f"{info.get('source', 'sentinel-starter')}:{info.get('rule', f.check[5:])}"
 
 
-def full_scan(cfg, roots: list[str], max_files: int, log) -> dict[str, Any]:
+class _Budget(Exception):
+    """Raised from the result callback to stop the scan when the time budget is spent."""
+
+
+def full_scan(cfg, roots: list[str], max_files: int, log, budget_s: float = 0) -> dict[str, Any]:
     from sentinel.core import build_scanner
 
     scanner = build_scanner(cfg, use_cache=False)
@@ -115,9 +119,13 @@ def full_scan(cfg, roots: list[str], max_files: int, log) -> dict[str, Any]:
     t0 = time.perf_counter()
     per_root: dict[str, int] = {}
 
+    stopped = ""
+
     def on_result(r) -> None:
         nonlocal n, scored, errors, skipped
         n += 1
+        if budget_s and n % 1000 == 0 and time.perf_counter() - t0 > budget_s:
+            raise _Budget()
         if r.error:
             errors += 1
             return
@@ -151,6 +159,11 @@ def full_scan(cfg, roots: list[str], max_files: int, log) -> dict[str, Any]:
         log(f"scanning {root} ...")
         try:
             scanner.scan(Path(root), skip_dirs=[cfg.data_dir], on_result=on_result)
+        except _Budget:
+            stopped = f"time budget of {budget_s / 60:.1f} min spent in {root}"
+            log(f"  stopping: {stopped}")
+            per_root[root] = n - before
+            break
         except Exception as exc:  # noqa: BLE001 - a root we cannot scan is reported, not fatal
             log(f"  {root}: {type(exc).__name__}: {exc}")
         per_root[root] = n - before
@@ -171,7 +184,7 @@ def full_scan(cfg, roots: list[str], max_files: int, log) -> dict[str, Any]:
         r.findings = [f for f in found if not (f.check.startswith("yara:") and f.info and _rule_id(f) in rule_hits)]
         if K.gate_score(r.findings, threshold)[0] >= threshold:
             would.append({"path": r.path, "sha256": r.sha256, "score": r.score, "reasons": r.reasons})
-    return {"files_scanned": n, "files_per_root": per_root, "files_with_any_score": scored,
+    return {"files_scanned": n, "files_per_root": per_root, "files_with_any_score": scored, "stopped": stopped,
             "would_quarantine_before_gate": len(before), "would_quarantine_before_gate_files": before[:200],
             "disabled_rules": dict(sorted(rule_hits.items())),
             "would_quarantine": len(would), "would_quarantine_files": would[:200], "read_errors": errors,
@@ -187,7 +200,8 @@ def markdown(rep: dict[str, Any]) -> str:
     s = rep["scan"]
     lines = [f"# Clean-system false-positive check: {rep['platform']}", "",
              f"- OS: {rep['os']}", f"- Roots: {', '.join(rep['roots'])}", f"- {s['yara']}",
-             f"- Files scanned: {s['files_scanned']:,} in {s['seconds']:,}s ({s['files_per_second']} files/s)",
+             f"- Files scanned: {s['files_scanned']:,} in {s['seconds']:,}s ({s['files_per_second']} files/s)"
+             + (f" (partial: {s['stopped']})" if s.get("stopped") else ""),
              f"- Files with any score: {s['files_with_any_score']:,}",
              f"- Files that would be quarantined (threshold {s['threshold']}) before the full-scan gate: "
              f"{s['would_quarantine_before_gate']}; after it: **{s['would_quarantine']}**",
@@ -224,6 +238,8 @@ def main() -> int:
     ap.add_argument("--community", action="store_true", help="sync, gate and promote the community rulesets first")
     ap.add_argument("--gate-files-per-root", type=int, default=60000)
     ap.add_argument("--max-files", type=int, default=0, help="stop the full scan after this many files (0: all)")
+    ap.add_argument("--budget-minutes", type=float, default=0,
+                    help="stop the full scan after this long and report what was covered (0: no limit)")
     ap.add_argument("--out", default="clean-fp.json")
     args = ap.parse_args()
 
@@ -237,7 +253,7 @@ def main() -> int:
     t = time.perf_counter()
     rep["gates"] = gates(cfg, args.community, log)
     rep["gates_seconds"] = round(time.perf_counter() - t, 1)
-    rep["scan"] = full_scan(cfg, roots, args.max_files, log)
+    rep["scan"] = full_scan(cfg, roots, args.max_files, log, args.budget_minutes * 60)
     out = Path(args.out)
     out.write_text(json.dumps(rep, indent=1, default=str), encoding="utf-8")
     out.with_suffix(".md").write_text(markdown(rep), encoding="utf-8")
