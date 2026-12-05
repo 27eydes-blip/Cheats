@@ -216,6 +216,70 @@ jobs:
           name: service-e2e-${{ matrix.os }}
           path: gleyde-sentinel/service-e2e.json
 
+  # False-positive proof on real, clean operating systems (Phase 3D item 2). A fresh hosted runner is a clean
+  # OS install plus toolchains. The pinned community rulesets are synced (read-only git clones from github.com),
+  # gated over the system folders with the existing false-positive gate and promoted; then every file under the
+  # system folders is scanned with the active ruleset and all heuristics, quarantine OFF. The job FAILS if any
+  # clean system file would be quarantined. The rules the gates disabled are printed for
+  # sentinel/data/clean_system_disabled.json.
+  clean-fp:
+    name: clean-system FP / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: gleyde-sentinel/pyproject.toml
+
+      - name: Install
+        run: python -m pip install -q -e ".[yara]"
+
+      - name: Gate and scan the clean system (Linux, macOS; as root so every file is readable)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          sudo "$(which python)" tools/clean_system_fp.py --community --data-dir "$RUNNER_TEMP/cfp" \
+            --out "$PWD/clean-fp-${{ runner.os }}.json"
+          sudo chmod a+r clean-fp-*
+
+      - name: Gate and scan the clean system (Windows; the runner is an administrator)
+        if: runner.os == 'Windows'
+        run: python tools/clean_system_fp.py --community --data-dir "$env:RUNNER_TEMP\cfp" --out "$PWD\clean-fp-${{ runner.os }}.json"
+
+      - name: Disabled rules for the shipped list
+        if: always()
+        shell: bash
+        run: |
+          python - <<'PY' || true
+          import json, glob
+          for f in glob.glob("clean-fp-*.json"):
+              g = json.load(open(f, encoding="utf-8")).get("gates", {})
+              d = {**(g.get("community_disabled") or {}), **(g.get("starter_disabled") or {})}
+              print("CLEANFP-DISABLED-BEGIN")
+              print(json.dumps({k: {"rule": v.get("rule"), "hits": v.get("hits"), "evidence": v.get("evidence", [])[:5],
+                                    "reason": v.get("reason")} for k, v in d.items()}))
+              print("CLEANFP-DISABLED-END")
+          PY
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clean-fp-${{ matrix.os }}
+          path: |
+            gleyde-sentinel/clean-fp-*.json
+            gleyde-sentinel/clean-fp-*.md
+
   # 30-minute soak: scans, the real-time watcher, alerts through a mock transport and the outbox, fleet
   # payloads, dashboard pages, audit entries and the retention purge, all on accelerated schedules with a
   # simulated clock. Fails if memory, open handles, threads or the database keep growing. No network.

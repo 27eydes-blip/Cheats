@@ -75,13 +75,18 @@ def build_yara(cfg: Config) -> YaraEngine | None:
         return None
     dirs = ([BUNDLED_RULES_DIR] if cfg.scanner.yara_bundled_rules else []) + [cfg.rules_dir]
     active = cfg.rulesets_dir / "active"
-    from sentinel.ruleset.starter_gate import load_disabled
+    from sentinel.ruleset.clean_system import shipped_disabled
+    from sentinel.ruleset.starter_gate import STARTER_SOURCE, load_disabled
     from sentinel.ruleset.tiers import TierPolicy
 
+    shipped = shipped_disabled()
+    starter = {d["rule"] for d in load_disabled(cfg).values()}
+    starter |= {d.get("rule", rid.split(":", 1)[-1]) for rid, d in shipped.items() if rid.startswith(STARTER_SOURCE + ":")}
     return YaraEngine(dirs, timeout=cfg.scanner.yara_timeout,
                       community_dir=active if cfg.rules.use_active_ruleset else None,
                       policy=TierPolicy.from_config(cfg.rules), max_matches=cfg.scanner.yara_max_matches,
-                      starter_disabled={d["rule"] for d in load_disabled(cfg).values()})
+                      starter_disabled=starter,
+                      platform_disabled={rid for rid in shipped if not rid.startswith(STARTER_SOURCE + ":")})
 
 
 def build_scanner(cfg: Config, use_cache: bool | None = None, workers: int | None = None) -> Scanner:

@@ -142,6 +142,9 @@ class YaraEngine:
     max_matches: int = 64
     # Starter/local rule names switched off by `sentinel rules fpcheck --starter`.
     starter_disabled: set[str] = field(default_factory=set)
+    # Community rule ids switched off for this platform by the shipped clean-system list
+    # (sentinel/data/clean_system_disabled.json, built from real clean OS installs in CI).
+    platform_disabled: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
         from sentinel.ruleset.tiers import TierPolicy
@@ -152,6 +155,7 @@ class YaraEngine:
         if self.community_dir is not None and (Path(self.community_dir) / "manifest.json").is_file():
             try:
                 self.community = CommunitySet(Path(self.community_dir), self.policy)
+                self.community.disabled |= self.platform_disabled
             except (OSError, ValueError, KeyError, yara.Error) as exc:
                 self.errors.append((Path(self.community_dir), f"community ruleset not loaded: {exc}"))
         good: dict[str, str] = {}
@@ -199,7 +203,8 @@ class YaraEngine:
         return {"directories": [str(d) for d in self.directories], "timeout": self.timeout,
                 "community_dir": str(self.community_dir) if self.community_dir else None,
                 "policy": asdict(self.policy), "max_matches": self.max_matches,
-                "starter_disabled": sorted(self.starter_disabled)}
+                "starter_disabled": sorted(self.starter_disabled),
+                "platform_disabled": sorted(self.platform_disabled)}
 
     @classmethod
     def from_spec(cls, spec: dict[str, Any]) -> "YaraEngine":
@@ -208,7 +213,8 @@ class YaraEngine:
         return cls([Path(d) for d in spec["directories"]], timeout=spec["timeout"],
                    community_dir=Path(spec["community_dir"]) if spec["community_dir"] else None,
                    policy=TierPolicy(**spec["policy"]), max_matches=spec["max_matches"],
-                   starter_disabled=set(spec.get("starter_disabled", ())))
+                   starter_disabled=set(spec.get("starter_disabled", ())),
+                   platform_disabled=set(spec.get("platform_disabled", ())))
 
     def fingerprint(self) -> str:
         """Changes whenever any rule, the disabled list or the tier policy changes."""

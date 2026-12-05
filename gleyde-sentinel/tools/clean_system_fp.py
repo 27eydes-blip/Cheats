@@ -1,0 +1,218 @@
+"""False-positive proof on a real, clean operating system (Phase 3D item 2).
+
+Run by CI on fresh GitHub-hosted Linux, Windows and macOS runners:
+
+    python tools/clean_system_fp.py --data-dir <tmp> --out clean-fp-<os>.json [--community] [--root DIR ...]
+
+1. ``--community``: fetch the pinned community rulesets (``rules sync``, read-only git clones from github.com),
+   run the existing false-positive gate (``rules fpcheck``) over the system folders, and promote the result,
+   so the scan below uses the ACTIVE ruleset exactly as an installed machine would after its first update.
+2. Run the starter-rule gate (``rules fpcheck --starter``) over the same folders.
+3. Full scan of every file under the system folders with the active ruleset and all heuristics, with
+   quarantine OFF (a dry run: nothing is moved). For every file: was anything scored, would it be quarantined.
+4. Write a JSON report (numbers, the noisiest checks and rules, every would-be-quarantined file, the rules the
+   gates disabled with evidence) and a Markdown summary, and exit 1 if ANY clean system file would be quarantined.
+
+Only reads files. Never runs, uploads or moves anything. Reports carry paths, hashes and rule names, never content.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+OS = {"linux": "linux", "darwin": "macos", "win32": "windows"}.get(sys.platform, sys.platform)
+
+
+def default_roots() -> list[str]:
+    if OS == "windows":
+        roots = [os.environ.get("SystemRoot", r"C:\Windows")]
+        roots += [os.environ[v] for v in ("ProgramFiles", "ProgramFiles(x86)") if os.environ.get(v)]
+        roots += [p for p in (r"C:\hostedtoolcache", r"C:\tools", r"C:\Strawberry") if Path(p).is_dir()]
+    elif OS == "macos":
+        roots = ["/System", "/Applications", "/Library", "/usr", "/opt"]
+    else:
+        roots = ["/usr", "/opt", "/var/lib/dpkg", "/snap"]
+    return [r for r in roots if Path(r).is_dir()]
+
+
+def make_config(data_dir: Path, roots: list[str], per_root: int):
+    from sentinel.config import load_config
+
+    data_dir.mkdir(parents=True, exist_ok=True)
+    cfg_path = data_dir / "clean-fp.toml"
+    corpus = ", ".join(json.dumps(f"system:{r}") for r in roots)
+    cfg_path.write_text(
+        f"data_dir = {json.dumps(str(data_dir))}\n"
+        "[scanner]\ncache = false\n"
+        "[quarantine]\nauto_quarantine = false\n"
+        f"[rules]\ncorpus_paths = [{corpus}]\ncorpus_include_project = false\n"
+        f"corpus_max_files_per_root = {per_root}\n", encoding="utf-8")
+    return load_config(cfg_path)
+
+
+def gates(cfg, community: bool, log) -> dict[str, Any]:
+    from sentinel.ruleset import corpus as C
+    from sentinel.ruleset.gate import fpcheck, promote, read_json
+    from sentinel.ruleset.starter_gate import starter_fpcheck
+    from sentinel.ruleset.sync import sync
+
+    out: dict[str, Any] = {}
+    roots = C.roots_from_config(cfg.rules.corpus_paths, False)
+    cfg.ensure_dirs()
+    if community:
+        t = time.perf_counter()
+        res = sync(cfg, log=log)
+        out["community_sync"] = {"version": res.version, "seconds": round(time.perf_counter() - t, 1),
+                                 "sources": [{"name": r.name, "status": r.status, "rules": r.rules}
+                                             for r in res.reports]}
+        rep = fpcheck(cfg, roots=roots, log=log)
+        out["community_gate"] = {"version": rep.version, "corpus_files": rep.corpus_files,
+                                 "seconds": rep.seconds, "rules_tested": rep.rules_tested,
+                                 "rules_disabled": rep.rules_disabled, "passed": rep.passed, "reason": rep.reason,
+                                 "noisiest": rep.noisiest[:25]}
+        disabled = read_json(cfg.rulesets_dir / "staging" / "disabled.json", {}) or {}
+        out["community_disabled"] = disabled
+        if rep.passed:
+            promote(cfg, log=log)
+    st = starter_fpcheck(cfg, roots=roots, log=log)
+    out["starter_gate"] = {"rules_tested": st.rules_tested, "corpus_files": st.corpus_files, "seconds": st.seconds,
+                           "passed": st.passed, "reason": st.reason}
+    out["starter_disabled"] = st.disabled
+    return out
+
+
+def full_scan(cfg, roots: list[str], max_files: int, log) -> dict[str, Any]:
+    from sentinel.core import build_scanner
+
+    scanner = build_scanner(cfg, use_cache=False)
+    threshold = cfg.quarantine.threshold
+    n = scored = errors = skipped = 0
+    by_check: Counter[str] = Counter()
+    by_rule: Counter[str] = Counter()
+    examples: dict[str, list[str]] = {}
+    score_hist: Counter[str] = Counter()
+    would: list[dict[str, Any]] = []
+    t0 = time.perf_counter()
+    per_root: dict[str, int] = {}
+
+    def on_result(r) -> None:
+        nonlocal n, scored, errors, skipped
+        n += 1
+        if r.error:
+            errors += 1
+            return
+        if r.skipped:
+            skipped += 1
+            return
+        s = r.score
+        if s <= 0:
+            return
+        scored += 1
+        score_hist[f"{(s // 10) * 10:02d}-{(s // 10) * 10 + 9:02d}" if s < 100 else "100"] += 1
+        for f in r.findings:
+            key = f.check
+            by_check[key] += 1
+            examples.setdefault(key, [])
+            if len(examples[key]) < 5:
+                examples[key].append(r.path)
+            if f.check.startswith("yara:") and f.info:
+                by_rule[str(f.info.get("id") or f.info.get("rule"))] += 1
+        if s >= threshold:
+            would.append({"path": r.path, "sha256": r.sha256, "score": s, "reasons": r.reasons})
+
+    for root in roots:
+        before = n
+        log(f"scanning {root} ...")
+        try:
+            scanner.scan(Path(root), skip_dirs=[cfg.data_dir], on_result=on_result)
+        except Exception as exc:  # noqa: BLE001 - a root we cannot scan is reported, not fatal
+            log(f"  {root}: {type(exc).__name__}: {exc}")
+        per_root[root] = n - before
+        log(f"  {root}: {n - before} files ({time.perf_counter() - t0:.0f}s so far, {scored} scored)")
+        if max_files and n >= max_files:
+            log(f"stopping at {n} files (--max-files)")
+            break
+    secs = time.perf_counter() - t0
+    return {"files_scanned": n, "files_per_root": per_root, "files_with_any_score": scored,
+            "would_quarantine": len(would), "would_quarantine_files": would[:200], "read_errors": errors,
+            "skipped": skipped, "seconds": round(secs, 1), "files_per_second": round(n / secs, 1) if secs else 0,
+            "threshold": threshold, "score_histogram": dict(sorted(score_hist.items())),
+            "noisiest_checks": [{"check": k, "files": v, "examples": examples.get(k, [])}
+                                for k, v in by_check.most_common(25)],
+            "noisiest_rules": [{"rule": k, "files": v} for k, v in by_rule.most_common(25)],
+            "yara": scanner.yara_status.status() if scanner.yara_status else "YARA off"}
+
+
+def markdown(rep: dict[str, Any]) -> str:
+    s = rep["scan"]
+    lines = [f"# Clean-system false-positive check: {rep['platform']}", "",
+             f"- OS: {rep['os']}", f"- Roots: {', '.join(rep['roots'])}", f"- {s['yara']}",
+             f"- Files scanned: {s['files_scanned']:,} in {s['seconds']:,}s ({s['files_per_second']} files/s)",
+             f"- Files with any score: {s['files_with_any_score']:,}",
+             f"- Files that would be quarantined (threshold {s['threshold']}): **{s['would_quarantine']}**",
+             f"- Read errors: {s['read_errors']:,}; skipped (size/type limits): {s['skipped']:,}", ""]
+    g = rep.get("gates", {})
+    if "community_gate" in g:
+        cg = g["community_gate"]
+        lines += [f"Community gate: {cg['rules_tested']:,} rules on {cg['corpus_files']:,} files, "
+                  f"{cg['rules_disabled']} disabled ({cg['reason']})."]
+    if "starter_gate" in g:
+        lines += [f"Starter gate: {g['starter_gate']['rules_tested']} rules on {g['starter_gate']['corpus_files']:,}"
+                  f" files, {len(g.get('starter_disabled', {}))} disabled.", ""]
+    lines += ["| check | files |", "|---|---:|"] + [f"| {c['check']} | {c['files']:,} |" for c in s["noisiest_checks"]]
+    if s["noisiest_rules"]:
+        lines += ["", "| rule | files |", "|---|---:|"] + [f"| {r['rule']} | {r['files']:,} |"
+                                                             for r in s["noisiest_rules"]]
+    if s["would_quarantine_files"]:
+        lines += ["", "## Would be quarantined (FAILURE)"] + [f"- {w['score']} {w['path']}: {'; '.join(w['reasons'])}"
+                                                            for w in s["would_quarantine_files"]]
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data-dir", required=True)
+    ap.add_argument("--root", action="append", help="system folder to check (default: per-OS list)")
+    ap.add_argument("--community", action="store_true", help="sync, gate and promote the community rulesets first")
+    ap.add_argument("--gate-files-per-root", type=int, default=60000)
+    ap.add_argument("--max-files", type=int, default=0, help="stop the full scan after this many files (0: all)")
+    ap.add_argument("--out", default="clean-fp.json")
+    args = ap.parse_args()
+
+    def log(m: str) -> None:
+        print(m, flush=True)
+
+    roots = args.root or default_roots()
+    cfg = make_config(Path(args.data_dir).resolve(), roots, args.gate_files_per_root)
+    rep: dict[str, Any] = {"platform": OS, "os": platform.platform(), "python": platform.python_version(),
+                           "roots": roots}
+    t = time.perf_counter()
+    rep["gates"] = gates(cfg, args.community, log)
+    rep["gates_seconds"] = round(time.perf_counter() - t, 1)
+    rep["scan"] = full_scan(cfg, roots, args.max_files, log)
+    out = Path(args.out)
+    out.write_text(json.dumps(rep, indent=1, default=str), encoding="utf-8")
+    out.with_suffix(".md").write_text(markdown(rep), encoding="utf-8")
+    print(markdown(rep))
+    s = rep["scan"]
+    if s["would_quarantine"]:
+        print(f"FAIL: {s['would_quarantine']} clean system file(s) would be quarantined", file=sys.stderr)
+        return 1
+    if s["files_scanned"] < 1000:
+        print(f"FAIL: only {s['files_scanned']} files scanned; the check proves nothing", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
