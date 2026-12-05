@@ -24,6 +24,7 @@ import re
 import socket
 import ssl
 import struct
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -38,7 +39,7 @@ USER_AGENT = "GleydeSentinel-SiteMonitor/1.0 (read-only uptime and security-head
 MAX_BODY = 64 * 1024  # bytes read from a response (then the connection is closed)
 MAX_REDIRECTS = 5
 FALLBACK_DNS = ["1.1.1.1", "8.8.8.8"]
-TXT, QCLASS_IN = 16, 1
+TXT, SOA, QCLASS_IN = 16, 6, 1
 
 HEADERS = {  # key -> (label, why it matters)
     "strict-transport-security": ("HSTS", "browsers always use HTTPS for this site"),
@@ -126,7 +127,8 @@ class Net:
 
     def __init__(self, timeout: float = 10.0, dns_servers: list[str] | None = None) -> None:
         self.timeout = timeout
-        self.dns_servers = dns_servers or system_dns_servers() or list(FALLBACK_DNS)
+        # The system's resolvers first (what the office allows), then the public ones if those do not answer.
+        self.dns_servers = dns_servers or list(dict.fromkeys(system_dns_servers() + FALLBACK_DNS))
 
     def request(self, method: str, url: str) -> HttpResult:
         if method not in ALLOWED_METHODS:
@@ -171,6 +173,17 @@ class Net:
             na = None
         return CertResult(True, float(na) if na else None, issuer[:200])
 
+    def zone_visible(self, name: str) -> bool | None:
+        """Does the DNS server return ANYTHING for ``name``'s SOA (answer or authority)? Every real
+        zone has an SOA. False means the server answers "no records" to everything (a filtering or
+        intercepting resolver, seen for real in Phase 3D); None when no server answered."""
+        for server in self.dns_servers:
+            try:
+                return dns_has_records(name, server, self.timeout, SOA)
+            except (OSError, DnsError):
+                continue
+        return None
+
     def txt(self, name: str) -> list[str] | None:
         """TXT records of ``name``. [] when there are none (or the name does not exist);
         None when no DNS server answered."""
@@ -195,6 +208,10 @@ def _err(exc: BaseException) -> str:
 
 
 def system_dns_servers() -> list[str]:
+    if sys.platform.startswith("win"):
+        from sentinel.netinfo import windows_dns_servers
+
+        return windows_dns_servers()
     try:
         with open("/etc/resolv.conf", encoding="utf-8", errors="replace") as fh:
             out = []
@@ -297,6 +314,23 @@ def dns_txt(name: str, server: str, timeout: float) -> list[str]:
         return parse_txt_response(_recv_exact(t, ln), qid)[0]
 
 
+def dns_has_records(name: str, server: str, timeout: float, qtype: int) -> bool:
+    """True if the answer to (name, qtype) carries any answer or authority record."""
+    qid = random.randrange(1, 65535)  # nosec B311 - DNS query id, not security
+    q = build_query(name, qid, qtype)
+    fam = socket.AF_INET6 if ":" in server else socket.AF_INET
+    with socket.socket(fam, socket.SOCK_DGRAM) as s:
+        s.settimeout(timeout)
+        s.sendto(q, (server, 53))
+        for _ in range(5):
+            data, _addr = s.recvfrom(4096)
+            if len(data) >= 12:
+                rid, flags, _qd, an, ns, _ar = struct.unpack(">HHHHHH", data[:12])
+                if rid == qid and flags & 0x8000:
+                    return an + ns > 0
+        raise DnsError("no answer")
+
+
 def _recv_exact(s: socket.socket, n: int) -> bytes:
     buf = b""
     while len(buf) < n:
@@ -361,6 +395,13 @@ def check_email(net: Net, domain: str, selectors: list[str]) -> dict[str, Any]:
     if root is None and dmarc is None:
         return {"grade": "unknown", "verdict": "Could not check email protection: no DNS server answered.",
                 "spf": None, "dmarc": None, "dkim": None, "issues": []}
+    probe = getattr(net, "zone_visible", None)
+    if not root and not dmarc and probe is not None and probe(domain) is False:
+        # No TXT at all AND not even an SOA: the resolver is hiding records, not the domain lacking them.
+        return {"grade": "unknown", "verdict": "Could not check email protection: the DNS server in use returned "
+                "no records at all, not even the domain's SOA (a filtering or intercepting DNS). Set [web] "
+                "dns_servers to a resolver that answers normally.", "spf": None, "dmarc": None, "dkim": None,
+                "issues": []}
     spf_recs = [t for t in (root or []) if t.lower().startswith("v=spf1")]
     issues = []
     if not spf_recs:

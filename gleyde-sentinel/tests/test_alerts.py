@@ -366,7 +366,12 @@ def test_secrets_never_reach_db_or_outbox(cfg: Config, db: Database, monkeypatch
         monkeypatch.setenv(v, SECRET)
     eng = AlertEngine(cfg, db)
     eng.raise_alert(AlertInput("test", "s", f"title with {SECRET}", [f"detail password={SECRET}"], "critical"))
-    blob = (cfg.data_dir / "alerts" / "outbox.jsonl").read_text() + json.dumps(db.query("SELECT * FROM alerts"))
+    outbox = cfg.data_dir / "alerts" / "outbox.jsonl"
+    for _ in range(200):  # delivery can be handed to the background worker: wait for it (flaky in Phase 3D)
+        if outbox.exists():
+            break
+        time.sleep(0.05)
+    blob = outbox.read_text() + json.dumps(db.query("SELECT * FROM alerts"))
     assert SECRET not in blob and MASK in blob
 
 

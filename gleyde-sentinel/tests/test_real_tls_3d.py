@@ -19,6 +19,7 @@ import json
 import secrets
 import select
 import socket
+import socketserver
 import ssl
 import threading
 import time
@@ -96,39 +97,38 @@ def no_proxy_env(monkeypatch):
 
 
 # ---- a small, real SMTP server with STARTTLS -----------------------------------------------------
-class MiniSMTP(threading.Thread):
+class MiniSMTP:
+    """A real SMTP server on 127.0.0.1 (socketserver), with STARTTLS when given a certificate."""
+
     def __init__(self, pki: dict[str, str] | None, starttls: bool = True) -> None:
-        super().__init__(daemon=True)
         self.ctx = None
         if pki:
             self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             self.ctx.load_cert_chain(pki["cert"], pki["key"])
         self.starttls = starttls and self.ctx is not None
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.sock.bind(("127.0.0.1", 0))
-        self.sock.listen(4)
-        self.sock.settimeout(0.2)
-        self.port = self.sock.getsockname()[1]
         self.messages: list[dict] = []
         self.events: list[str] = []
-        self.stop = threading.Event()
+        outer = self
 
-    def run(self) -> None:
-        while not self.stop.is_set():
-            try:
-                conn, _ = self.sock.accept()
-            except OSError:
-                continue
-            try:
-                self.handle(conn)
-            except (OSError, ssl.SSLError) as exc:
-                self.events.append(f"error:{type(exc).__name__}")
-            finally:
-                conn.close()
+        class Handler(socketserver.StreamRequestHandler):
+            timeout = 10
 
-    def handle(self, conn: socket.socket) -> None:
-        conn.settimeout(10)
-        f = conn.makefile("rb")
+            def handle(self) -> None:
+                try:
+                    outer.converse(self)
+                except (OSError, ssl.SSLError) as exc:
+                    outer.events.append(f"error:{type(exc).__name__}:{exc}")
+
+        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def converse(self, h: socketserver.StreamRequestHandler) -> None:
+        conn, rfile = h.request, h.rfile
         tls = None
 
         def say(line: str) -> None:
@@ -137,7 +137,7 @@ class MiniSMTP(threading.Thread):
         say("220 localhost ESMTP throwaway-test-server")
         mail: dict = {}
         while True:
-            raw = f.readline()
+            raw = rfile.readline()
             if not raw:
                 return
             cmd = raw.decode("utf-8", "replace").strip()
@@ -152,7 +152,7 @@ class MiniSMTP(threading.Thread):
             elif up == "STARTTLS" and self.starttls and not tls:
                 say("220 ready for TLS")
                 conn = self.ctx.wrap_socket(conn, server_side=True)
-                f = conn.makefile("rb")
+                rfile = conn.makefile("rb")
                 tls = conn.version()
             elif up.startswith("AUTH PLAIN"):
                 parts = base64.b64decode(cmd.split(" ", 2)[2]).split(b"\0")
@@ -168,7 +168,7 @@ class MiniSMTP(threading.Thread):
                 say("354 go ahead")
                 lines = []
                 while True:
-                    ln = f.readline()
+                    ln = rfile.readline()
                     if ln in (b".\r\n", b""):
                         break
                     lines.append(ln)
@@ -182,16 +182,16 @@ class MiniSMTP(threading.Thread):
                 say("502 not implemented")
 
     def close(self) -> None:
-        self.stop.set()
-        self.join(5)
-        self.sock.close()
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(5)
 
 
 @pytest.fixture
 def smtp_cfg(cfg: Config) -> Config:
     a = cfg.alerts
     a.email_transport, a.email_from, a.email_to = "smtp", "sentinel@test.invalid", ["owner@test.invalid"]
-    a.smtp_host, a.smtp_security, a.timeout = "localhost", "starttls", 10
+    a.smtp_host, a.smtp_security, a.timeout = "127.0.0.1", "starttls", 10
     return cfg
 
 
@@ -206,7 +206,10 @@ def test_smtp_starttls_delivery_with_a_throwaway_certificate(smtp_cfg, pki):
     try:
         smtp_cfg.alerts.smtp_port, smtp_cfg.alerts.smtp_ca_file = srv.port, pki["ca"]
         user, pw = "relay-user", secrets.token_urlsafe(18)
-        SmtpTransport(smtp_cfg.alerts, user, pw).send(_msg())
+        try:
+            SmtpTransport(smtp_cfg.alerts, user, pw).send(_msg())
+        except DeliveryError as exc:
+            pytest.fail(f"{exc}; server saw {srv.events}")
     finally:
         srv.close()
     [m] = srv.messages
@@ -228,7 +231,7 @@ def test_smtp_refuses_an_untrusted_certificate(smtp_cfg, pki):
             SmtpTransport(smtp_cfg.alerts, "relay-user", secrets.token_urlsafe(18)).send(_msg())
     finally:
         srv.close()
-    assert "CERTIFICATE_VERIFY_FAILED" in str(e.value) or "certificate verify failed" in str(e.value)
+    assert "CERTIFICATE_VERIFY_FAILED" in str(e.value) or "certificate verify failed" in str(e.value), srv.events
     assert not srv.messages and not any("AUTH" in ev or "MAIL" in ev for ev in srv.events)
 
 
@@ -241,7 +244,7 @@ def test_smtp_without_starttls_sends_nothing_in_clear(smtp_cfg):
             SmtpTransport(smtp_cfg.alerts, "relay-user", secrets.token_urlsafe(18)).send(_msg())
     finally:
         srv.close()
-    assert "STARTTLS" in str(e.value)
+    assert "STARTTLS" in str(e.value), (str(e.value), srv.events)
     assert not srv.messages and not any(ev.startswith("plain:AUTH") or ev.startswith("plain:MAIL")
                                         for ev in srv.events), srv.events
 
@@ -434,7 +437,8 @@ def test_fleet_checkin_through_a_working_connect_proxy(fleet, db: Database, monk
     finally:
         px.close()
     assert res.ok, res.message
-    assert px.requests == [f"CONNECT localhost:{fleet['port']} HTTP/1.1"]
+    # HTTP/1.0 on Python 3.11, HTTP/1.1 later: either way one CONNECT and nothing else
+    assert len(px.requests) == 1 and px.requests[0].startswith(f"CONNECT localhost:{fleet['port']} HTTP/1.")
     # end-to-end TLS through the tunnel: the proxy only saw the CONNECT line, never the signed body
     [row] = FS.machines(fleet["sdb"], time.time(), 45)
     assert row["machine"] == "FRONTDESK-1"
