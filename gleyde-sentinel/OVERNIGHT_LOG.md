@@ -89,6 +89,12 @@ Decisions:
   - It uses wall-clock time. A lockout can never exceed `max_lockout` (1 h) from now, whatever the clock does.
   - A damaged state fails closed.
   - Lockout, CSRF and Host checks are unchanged otherwise.
+- **Process slip, then a fix:** the item 2 commit (1a5bf573) went in after a suite run with 1 failure. My
+  commit command did not stop on a failing test. The failure was real, not flaky:
+  `test_concurrent_writers_keep_one_chain` caught a race where a second process could read `local.key` after
+  it was created but before it was written, and fail its first audit write. Fixed in the next commit: the key
+  is now written to a temporary file and hard-linked into place, which is atomic. From then on every commit
+  is gated on the suite's exit code.
 - Tests: `tests/test_audit_auth_3c.py`, 29 tests:
   - edit, plain-hash recompute, delete, reorder, truncate, wipe with anchor removal, anchor edit, missing key;
   - concurrent writers;

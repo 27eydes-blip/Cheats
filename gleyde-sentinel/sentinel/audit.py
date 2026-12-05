@@ -58,25 +58,50 @@ def key_path(db: Database) -> Path:
 
 
 def local_key(db: Database, create: bool = True) -> bytes | None:
-    """32 random bytes beside the database, created on first use (0600). Never stored in the database."""
+    """32 random bytes beside the database, created on first use (0600). Never stored in the database.
+
+    Created atomically: the key is written to a temporary file and then hard-linked into place, which
+    fails if another process got there first. A reader can never see a half-written key (two services
+    starting at once used to hit that, found by test_concurrent_writers_keep_one_chain)."""
     p = key_path(db)
-    try:
-        data = p.read_bytes()
-        if len(data) == 32:
-            return data
-        return None  # wrong size: treated as missing (doctor and verify say so)
-    except FileNotFoundError:
+    for _ in range(50):
+        try:
+            data = p.read_bytes()
+        except FileNotFoundError:
+            data = None
+        if data is not None:
+            if len(data) == 32:
+                return data
+            if not create:
+                return None  # wrong size: treated as missing (doctor and verify say so)
+            time.sleep(0.05)  # only a non-atomic creator (no hard links) can leave it short for a moment
+            continue
         if not create:
             return None
-    try:
-        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
-    except FileExistsError:  # another process won the race
-        return local_key(db, create=False)
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(secrets.token_bytes(32))
-        fh.flush()
-        os.fsync(fh.fileno())
-    return local_key(db, create=False)
+        fd, tmp = tempfile.mkstemp(prefix=".local-key-", dir=str(p.parent))
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(secrets.token_bytes(32))
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.chmod(tmp, 0o600)
+            try:
+                os.link(tmp, p)  # atomic, and fails if the key already exists
+            except FileExistsError:
+                pass  # another process won the race: use its key
+            except OSError:  # file system without hard links
+                try:
+                    fd2 = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+                except FileExistsError:
+                    continue
+                with os.fdopen(fd2, "wb") as fh:
+                    fh.write(Path(tmp).read_bytes())
+                    fh.flush()
+                    os.fsync(fh.fileno())
+        finally:
+            Path(tmp).unlink(missing_ok=True)
+    data = p.read_bytes() if p.exists() else b""
+    return data if len(data) == 32 else None
 
 
 def subkey(db: Database, label: str, create: bool = True) -> bytes | None:
