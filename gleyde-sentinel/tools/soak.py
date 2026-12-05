@@ -111,13 +111,19 @@ def main() -> int:
     from sentinel.dashboard import auth
     from sentinel.dashboard.app import create_app
 
-    auth.set_password(db, "soak password long enough")
+    import secrets
+
+    pw = secrets.token_urlsafe(24)  # throwaway, generated per run: never a literal in the source
+    auth.set_password(db, pw)
     web = TestClient(create_app(cfg, db), base_url="http://127.0.0.1")
     page = web.get("/login").text
     import re
 
     tok = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
-    web.post("/login", data={"password": "soak password long enough", "csrf_token": tok})
+    web.post("/login", data={"username": auth.DEFAULT_USER, "password": pw, "csrf_token": tok})
+    home = web.get("/", follow_redirects=False)
+    if home.status_code != 200:  # the soak must exercise the real pages, not the login form
+        raise SystemExit(f"soak: dashboard login failed (GET / -> {home.status_code})")
 
     proc = psutil.Process()
     samples: list[dict] = []
