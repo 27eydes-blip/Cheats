@@ -13,6 +13,7 @@ import math
 import os
 import re
 import stat
+import sys
 import time
 from dataclasses import dataclass, field
 from importlib import resources
@@ -297,6 +298,48 @@ def check_odd_location(path: Path, sample: bytes, mode: int, fragments: list[str
     return None
 
 
+# ---- protected install locations -----------------------------------------
+# Folders under %SystemRoot% that ordinary users can write to (temp space, scheduled-task and spool folders,
+# crypto key stores, tracing): never treated as protected.
+_WIN_USER_WRITABLE = ("\\temp\\", "\\tasks\\", "\\tracing\\", "\\debug\\", "\\registration\\crmlog\\",
+                      "\\spool\\", "\\microsoft\\crypto\\", "\\fxstmp\\", "\\com\\dmp\\", "\\pla\\",
+                      "\\serviceprofiles\\", "\\appreadiness\\", "\\logs\\", "\\downloaded program files\\")
+_POSIX_ROOTS = ("/usr/", "/bin/", "/sbin/", "/lib/", "/lib32/", "/lib64/", "/libx32/", "/opt/", "/snap/", "/boot/",
+                "/System/", "/Library/", "/Applications/")
+
+
+def _win_roots() -> list[str]:
+    out = []
+    for var, default in (("SystemRoot", "C:\\Windows"), ("ProgramFiles", "C:\\Program Files"),
+                         ("ProgramFiles(x86)", "C:\\Program Files (x86)"), ("ProgramW6432", "")):
+        v = os.environ.get(var, default)
+        if v:
+            out.append(v.rstrip("\\/").lower() + "\\")
+    return out
+
+
+def protected_location(path: str, platform: str | None = None) -> bool:
+    """True when ``path`` is in an operating-system or program install folder that only an administrator (or
+    root) can write. Windows: under %SystemRoot% or Program Files, minus the user-writable folders inside
+    Windows. Linux and macOS: under a system root, AND the file and its folder are owned by root with no
+    group or other write permission (so /usr/local made user-writable by a package manager does not count)."""
+    platform = platform or sys.platform
+    if platform.startswith("win"):
+        p = path.replace("/", "\\").lower()
+        if not any(p.startswith(r) for r in _win_roots()):
+            return False
+        return not any(w in p for w in _WIN_USER_WRITABLE)
+    if not path.startswith(_POSIX_ROOTS):
+        return False
+    try:
+        for st in (os.stat(path), os.stat(os.path.dirname(path) or "/")):
+            if st.st_uid != 0 or st.st_mode & 0o022:
+                return False
+    except OSError:
+        return False
+    return True
+
+
 # ---- second-signal gate --------------------------------------------------
 def independent_signals(findings: list[Finding]) -> list[str]:
     """Strong signals from independent sources, one entry per source.
@@ -341,11 +384,18 @@ def _any_within(a: list[int], b: list[int], window: int) -> bool:
     return any(abs(x - y) <= window for x in a for y in b)
 
 
-def gate_score(findings: list[Finding], threshold: int) -> tuple[int, str | None]:
+def gate_score(findings: list[Finding], threshold: int, protected: bool = False) -> tuple[int, str | None]:
     """Total score, capped just below ``threshold`` when only one kind of signal fired.
 
     Two strong, independent signals (``independent_signals``) are decisive together: the score
     is raised to at least ``threshold`` whatever their points add up to.
+
+    ``protected``: the file is in an operating-system or program install folder that only an administrator
+    can write (``protected_location``). There, weak heuristics (a lure-style name, a recent change, high
+    entropy, dropper words in a script) describe ordinary installed software as often as malware, so they
+    may flag a file for review but never quarantine it: only a decisive finding or two strong independent
+    signals can. Found on real clean systems in CI: Windows screensavers in System32, icon files in the
+    Windows Installer cache, Microsoft AJAX libraries and Visual Studio wizards, all updated days before.
     """
     total = min(100, sum(f.points for f in findings))
     scoring = [f for f in findings if f.points > 0]  # 0-point findings (informational) are never a signal
@@ -353,6 +403,9 @@ def gate_score(findings: list[Finding], threshold: int) -> tuple[int, str | None
         return max(total, threshold), None
     if total < threshold or any(f.category == DECISIVE for f in scoring):
         return total, None
+    if protected:
+        return threshold - 1, ("in a system install folder only an administrator can write: weak signals "
+                               f"alone do not quarantine here; needs two strong independent signals to reach {threshold}")
     categories = {f.category for f in scoring}
     if len(categories) >= 2:
         return total, None

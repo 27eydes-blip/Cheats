@@ -36,7 +36,10 @@ SCORE_BEHAVIOR = 35
 
 # PowerShell, batch, Windows Script Host, HTML application, Unix shells. Not Python, Ruby
 # or Perl: their ordinary programs download and run things all the time.
-SCRIPT_EXTENSIONS = {".ps1", ".psm1", ".psd1", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
+# Not .psd1: a PowerShell data file is a restricted-language hashtable (module manifests list the commands a
+# module exports, such as New-Service and Clear-EventLog) and cannot run commands (seen on real Windows: the
+# built-in Microsoft.PowerShell.Management manifest matched persistence and defence evasion).
+SCRIPT_EXTENSIONS = {".ps1", ".psm1", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
                      ".hta", ".sh", ".bash", ".zsh", ".command", ".ksh"}
 MAX_TEXT = 2 * 1024 * 1024
 

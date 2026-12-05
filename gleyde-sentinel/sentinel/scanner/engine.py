@@ -63,9 +63,15 @@ class FileResult:
     # Magic-byte type: pe, elf, macho, script, office, pdf, archive, other ("" if not read).
     filetype: str = ""
 
+    def _gate(self) -> tuple[int, str | None]:
+        score, cap = checks.gate_score(self.findings, self.threshold)
+        if score >= self.threshold and checks.protected_location(self.path):  # only stat when it matters
+            score, cap = checks.gate_score(self.findings, self.threshold, protected=True)
+        return score, cap
+
     @property
     def score(self) -> int:
-        return checks.gate_score(self.findings, self.threshold)[0]
+        return self._gate()[0]
 
     @property
     def yara_matches(self) -> list[dict[str, Any]]:
@@ -78,7 +84,7 @@ class FileResult:
     @property
     def reasons(self) -> list[str]:
         out = [f"[+{f.points}] {f.reason}" for f in sorted(self.findings, key=lambda f: -f.points)]
-        cap = checks.gate_score(self.findings, self.threshold)[1]
+        cap = self._gate()[1]
         both = checks.independent_signals(self.findings)
         if len(both) >= 2:
             out.append(f"[combined] {len(both)} independent strong signals ({', '.join(both)}): enough to quarantine")
