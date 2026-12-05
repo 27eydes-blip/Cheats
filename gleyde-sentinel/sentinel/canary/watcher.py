@@ -149,6 +149,7 @@ class CanaryWatcher:
             self._poller = threading.Thread(target=self._poll_atime, name="canary-atime", daemon=True)
             self._poller.start()
         health.beat(self.db, self.canary_count, self.mode, self._started_at)
+        health.mark_started(self.db, health.HEARTBEAT_NAME)
         self._heart = threading.Thread(target=self._heartbeat_loop, name="canary-heartbeat", daemon=True)
         self._heart.start()
 

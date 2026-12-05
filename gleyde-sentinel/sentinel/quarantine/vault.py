@@ -20,7 +20,7 @@ from typing import Any
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from sentinel import keystore
+from sentinel import audit, keystore
 from sentinel.config import Config
 from sentinel.db import Database, fs_raw, utcnow
 from sentinel.quarantine import placeholder
@@ -140,6 +140,7 @@ class QuarantineVault:
 
         if self.cfg.quarantine.placeholder:
             self._write_placeholder(src, st, marker)
+        audit.record(self.db, "quarantine", "system", id=qid, sha256=sha, path=str(src), score=score)
         return self.get(qid)
 
     def _write_placeholder(self, path: Path, st: os.stat_result, marker: bytes) -> None:
@@ -159,7 +160,7 @@ class QuarantineVault:
         os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
 
     # ---- restore -------------------------------------------------------
-    def restore(self, qid: int, to: str | Path | None = None, force: bool = False) -> Path:
+    def restore(self, qid: int, to: str | Path | None = None, force: bool = False, actor: str = "cli") -> Path:
         row = self.db.query_one("SELECT * FROM quarantine WHERE id=?", (qid,))
         if row is None:
             raise QuarantineError(f"no quarantine record #{qid}")
@@ -203,6 +204,7 @@ class QuarantineVault:
             (utcnow(), str(dest), qid),
         )
         self._drop_vault_file_if_unused(row["vault_name"])
+        audit.record(self.db, "restore", actor, id=qid, sha256=row["sha256"], to=str(dest), forced=force)
         return dest
 
     # ---- queries -------------------------------------------------------

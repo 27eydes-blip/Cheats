@@ -219,7 +219,7 @@ def test_doctor_on_a_broken_install(tmp_path, folders, monkeypatch):
     # 6. almost no disk, 7. a heartbeat from the future, 8. no dashboard password
     monkeypatch.setattr(doctor.shutil, "disk_usage", lambda p: type("U", (), {"free": 50 * 1024 ** 2})())
     db.execute("UPDATE heartbeats SET updated_epoch=? WHERE name='scheduler'", (now + 3 * 86400,))
-    db.execute("DELETE FROM settings WHERE key='dashboard_password_hash'")
+    db.execute("DELETE FROM users")
     cfg.dashboard.host = "0.0.0.0"
 
     checks = doctor.run(cfg, db, now=now)

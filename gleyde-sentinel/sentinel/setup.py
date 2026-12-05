@@ -212,6 +212,9 @@ def apply(a: Answers, *, password: str | None, force: bool = False, runner: Call
         os.chmod(cfg.db_path, 0o600)
     except OSError:
         pass
+    from sentinel import config_integrity
+
+    config_integrity.accept(cfg, db, actor="setup", reason="written by sentinel setup")
 
     # dashboard password
     if password:

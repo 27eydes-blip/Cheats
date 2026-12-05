@@ -27,7 +27,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from sentinel import __version__, keystore
+from sentinel import __version__, audit, keystore
 from sentinel.canary.health import file_watcher_health, scheduler_health, watcher_health
 from sentinel.config import Config
 from sentinel.dashboard import auth, reports
@@ -67,7 +67,7 @@ def create_app(cfg: Config, db: Database | None = None,
     """``test_transports``: for tests, the transports the test-alert button uses."""
     db = db or Database(cfg.db_path)
     test_lock = threading.Lock()
-    throttle = auth.LoginThrottle()
+    throttle = auth.LoginThrottle(db=db)
     session_ttl = cfg.dashboard.session_hours * 3600
 
     async def csrf_guard(request: Request) -> None:
@@ -87,6 +87,9 @@ def create_app(cfg: Config, db: Database | None = None,
             expected = sess.csrf if sess else None
         if not auth.tokens_equal(sent if isinstance(sent, str) else None, expected):
             raise HTTPException(403, "missing or invalid CSRF token")
+        refused = auth.require_admin(getattr(request.state, "session", None), request.url.path)
+        if refused:
+            raise HTTPException(403, refused)
 
     app = FastAPI(title="Gleyde Sentinel", version=__version__, docs_url=None, redoc_url=None,
                   openapi_url=None, dependencies=[Depends(csrf_guard)])
@@ -132,16 +135,10 @@ def create_app(cfg: Config, db: Database | None = None,
     async def login_submit(request: Request) -> Response:
         form = await request.form()
         next_url = auth.safe_next(str(form.get("next") or "/"))
-        wait = throttle.locked_for()
-        if wait > 0:
-            return login_page(request, f"Too many failed attempts. Try again in {wait:.0f}s.", 429, next_url)
-        if not auth.has_password(db):
-            return login_page(request, "No password set yet.", 403, next_url)
-        if not auth.verify_password(db, str(form.get("password") or "")):
-            throttle.failure()
-            return login_page(request, "Wrong password.", 401, next_url)
-        throttle.success()
-        token, _ = auth.create_session(db, session_ttl)
+        user, status, error = auth.attempt_login(db, throttle, form, "dashboard")
+        if user is None:
+            return login_page(request, error, status, next_url)
+        token, _ = auth.create_session(db, session_ttl, user)
         resp = RedirectResponse(next_url, status_code=303)
         resp.set_cookie(auth.SESSION_COOKIE, token, max_age=int(session_ttl), httponly=True,
                         samesite="strict", path="/")
@@ -150,7 +147,10 @@ def create_app(cfg: Config, db: Database | None = None,
 
     @app.post("/logout")
     def logout(request: Request) -> Response:
+        sess = request.state.session
         auth.delete_session(db, request.cookies.get(auth.SESSION_COOKIE))
+        if sess is not None:
+            audit.record(db, "logout", sess.username or "?", app="dashboard")
         resp = RedirectResponse("/login", status_code=303)
         resp.delete_cookie(auth.SESSION_COOKIE, path="/")
         return resp

@@ -57,7 +57,7 @@ def test_pages_require_login(anon, url):
 
 def test_password_stored_as_argon2_hash(cfg, db):
     auth.set_password(db, PASSWORD)
-    stored = db.get_setting(auth.PASSWORD_KEY)
+    stored = db.query_one("SELECT password_hash FROM users WHERE username='admin'")["password_hash"]
     assert stored.startswith("$argon2id$") and PASSWORD not in stored
     assert auth.verify_password(db, PASSWORD) and not auth.verify_password(db, PASSWORD + "x")
 
@@ -78,7 +78,7 @@ def test_wrong_password(anon, db):
     auth.set_password(db, PASSWORD)
     page = anon.get("/login")
     r = anon.post("/login", data={"password": "nope nope nope", "csrf_token": csrf_from(page.text)})
-    assert r.status_code == 401 and "Wrong password" in r.text
+    assert r.status_code == 401 and "Wrong user name or password" in r.text
     assert auth.SESSION_COOKIE not in r.cookies
 
 

@@ -33,7 +33,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from sentinel import __version__
+from sentinel import __version__, audit
 from sentinel import fleet as F
 from sentinel.config import Config
 from sentinel.dashboard import auth
@@ -187,7 +187,7 @@ def create_fleet_app(cfg: Config, db: Database | None = None, engine: Any = None
                      secret_for: Callable[[str], str | None] = env_secret) -> FastAPI:
     db = db or fleet_db(cfg)
     fs = cfg.fleet_server
-    throttle = auth.LoginThrottle()
+    throttle = auth.LoginThrottle(db=db)
     templates = Jinja2Templates(directory=str(TEMPLATES))
     templates.env.filters["ago"] = ago
 
@@ -214,6 +214,9 @@ def create_fleet_app(cfg: Config, db: Database | None = None, engine: Any = None
             expected = sess.csrf if sess else None
         if not auth.tokens_equal(sent if isinstance(sent, str) else None, expected):
             raise HTTPException(403, "missing or invalid CSRF token")
+        refused = auth.require_admin(getattr(request.state, "session", None), request.url.path)
+        if refused:
+            raise HTTPException(403, refused)
 
     app = FastAPI(title="Gleyde Sentinel fleet", version=__version__, docs_url=None, redoc_url=None,
                   openapi_url=None, dependencies=[Depends(csrf_guard)])
@@ -273,16 +276,10 @@ def create_fleet_app(cfg: Config, db: Database | None = None, engine: Any = None
     @app.post("/login")
     async def login_submit(request: Request) -> Response:
         form = await request.form()
-        wait = throttle.locked_for()
-        if wait > 0:
-            return login_page(request, f"Too many failed attempts. Try again in {wait:.0f}s.", 429)
-        if not auth.has_password(db):
-            return login_page(request, "No password set yet.", 403)
-        if not auth.verify_password(db, str(form.get("password") or "")):
-            throttle.failure()
-            return login_page(request, "Wrong password.", 401)
-        throttle.success()
-        token, _ = auth.create_session(db, fs.session_hours * 3600)
+        user, status, error = auth.attempt_login(db, throttle, form, "fleet-server")
+        if user is None:
+            return login_page(request, error, status)
+        token, _ = auth.create_session(db, fs.session_hours * 3600, user)
         resp = RedirectResponse("/", status_code=303)
         resp.set_cookie(auth.SESSION_COOKIE, token, max_age=int(fs.session_hours * 3600), httponly=True,
                         samesite="strict", path="/", secure=request.url.scheme == "https")
@@ -291,7 +288,10 @@ def create_fleet_app(cfg: Config, db: Database | None = None, engine: Any = None
 
     @app.post("/logout")
     def logout(request: Request) -> Response:
+        sess = request.state.session
         auth.delete_session(db, request.cookies.get(auth.SESSION_COOKIE))
+        if sess is not None:
+            audit.record(db, "logout", sess.username or "?", app="fleet-server")
         resp = RedirectResponse("/login", status_code=303)
         resp.delete_cookie(auth.SESSION_COOKIE, path="/")
         return resp

@@ -41,6 +41,68 @@ Decisions:
   restore goes back to the real name.
 - Docs: `docs/THREAT_MODEL.md`, `docs/SECURITY_FINDINGS.md`, `SECURITY.md`.
 
+## Item 2: tamper evidence and dashboard access
+
+- **Audit log** (`sentinel/audit.py`, table `audit_log`). Each entry's hash is an HMAC-SHA256 over the
+  previous hash and the entry's own fields, including its id, so reordering also breaks it.
+  - Key: `local.key`, 32 random bytes beside the database (0600), never in the database. Decision: a keyed
+    chain rather than plain SHA-256. With plain SHA-256, anyone who can edit the database could recompute
+    every hash. The test `test_tamper_edit_with_recomputed_plain_hash_detected` covers this.
+  - A chain cannot show truncation (deleting the newest rows). So a MAC-protected head anchor (`audit.head`)
+    is kept, and fleet check-ins now carry the chain head, which puts a copy off the machine.
+  - Writers use `BEGIN IMMEDIATE`, so the three services and the CLI writing at once still make one chain.
+    Tested with two connections.
+  - Events recorded:
+    - alert;
+    - quarantine and restore;
+    - config accepted or changed;
+    - login, failed login and logout (dashboard and fleet server);
+    - acknowledgement;
+    - service start and stop (canary watcher, file watcher, scheduler);
+    - user add, remove and change;
+    - TOTP enrolment;
+    - recovery code used;
+    - audit_broken.
+  - A broken chain gives a doctor FAIL, a **critical** `audit_broken` alert (with the usual reminders), and
+    `sentinel audit verify` exits 1.
+  - Honest limit: whoever owns the data folder can read `local.key` and rewrite everything. Logged in the
+    threat model.
+- **Config integrity** (`sentinel/config_integrity.py`): an HMAC of the accepted file, using the same local key.
+  - On first use the baseline is adopted automatically and audited. Decision: this avoids a false alarm on
+    every upgrade. The cost is that a change made before the first check is not caught.
+  - `sentinel setup` accepts the file it writes. `sentinel config accept` accepts a deliberate edit.
+  - An unaccepted change gives a doctor FAIL and a high `config_changed` alert.
+- **Accounts:** a `users` table with `admin` and `readonly` roles. The old single shared password becomes the
+  `admin` account on first use. `--set-password` still works and sets `admin`.
+  - Read-only users can see everything. Every POST except login and logout is refused, in the global CSRF
+    dependency, so new routes are covered automatically. The test finds every POST route from the app itself.
+  - The last admin cannot be removed or demoted. A role or password change signs that user out.
+- **TOTP:** RFC 6238 in the standard library (`sentinel/totp.py`).
+  - Decision: no TOTP library is in the dependency tree, and the algorithm is about 30 lines. It is checked
+    against the RFC's Appendix B test vectors.
+  - The secret is encrypted at rest (Fernet, key derived from `local.key`).
+  - Accepted window: ±1 step. A code cannot be used twice (`totp_last`, compare-and-set).
+  - 10 recovery codes, shown once, stored as keyed hashes, each usable once.
+  - A correct password without the code counts as a failed login, so the code step cannot be used to test
+    passwords for free.
+- **Lockout** now lives in the database (`settings.login_throttle`), so it survives a restart.
+  - It uses wall-clock time. A lockout can never exceed `max_lockout` (1 h) from now, whatever the clock does.
+  - A damaged state fails closed.
+  - Lockout, CSRF and Host checks are unchanged otherwise.
+- Tests: `tests/test_audit_auth_3c.py`, 29 tests:
+  - edit, plain-hash recompute, delete, reorder, truncate, wipe with anchor removal, anchor edit, missing key;
+  - concurrent writers;
+  - redaction;
+  - the alert and the doctor check;
+  - config change, accept, and baseline forgery;
+  - RFC vectors, window and replay;
+  - 2FA success and failure;
+  - recovery code single use;
+  - unknown user indistinguishable from a wrong password;
+  - read-only refused on every POST route of the dashboard and the fleet server;
+  - lockout across a restart and under clock jumps;
+  - last admin; legacy migration; CLI.
+
 # Phase 3B
 
 Branch `phase-3b`, from `phase-3a`. Not merged to main.

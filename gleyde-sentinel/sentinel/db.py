@@ -123,6 +123,33 @@ CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS audit_log (
+    id      INTEGER PRIMARY KEY,
+    ts      TEXT NOT NULL,
+    epoch   REAL NOT NULL,
+    event   TEXT NOT NULL,
+    actor   TEXT NOT NULL,
+    detail  TEXT NOT NULL,
+    prev    TEXT NOT NULL,
+    hash    TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    username      TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL,
+    totp_secret   TEXT,
+    totp_enabled  INTEGER NOT NULL DEFAULT 0,
+    totp_last     INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL,
+    disabled      INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS recovery_codes (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id   INTEGER NOT NULL,
+    code_hash TEXT NOT NULL,
+    used_at   TEXT
+);
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash    TEXT PRIMARY KEY,
     csrf          TEXT NOT NULL,
@@ -223,7 +250,9 @@ MIGRATIONS: list[tuple[str, str, str]] = [
     ("uptime", "stopped_clean", "INTEGER NOT NULL DEFAULT 0"),  # ended by a clean shutdown (planned)
     ("alerts", "acked_at", "TEXT"),  # acknowledged (sentinel alerts ack / dashboard); cleared if it happens again
     ("alerts", "acked_by", "TEXT"),
-    ("quarantine", "original_path_raw", "TEXT"),  # hex of the name's bytes when it is not UTF-8 (exact restore)  # rate-limit bucket: normal | critical | summary  # JSON: YARA matches with rule, tier, source, points, reason
+    ("quarantine", "original_path_raw", "TEXT"),
+    ("sessions", "username", "TEXT"),  # Phase 3C: per-user accounts
+    ("sessions", "role", "TEXT"),  # hex of the name's bytes when it is not UTF-8 (exact restore)  # rate-limit bucket: normal | critical | summary  # JSON: YARA matches with rule, tier, source, points, reason
 ]
 
 

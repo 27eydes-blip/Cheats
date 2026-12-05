@@ -18,6 +18,10 @@ Exactly what `sentinel fleet checkin --print` shows. It is built from a whitelis
 * active ruleset version and rule count
 * doctor PASS/WARN/FAIL counts and the ids of failing and warning checks (`key`, `service.canary`, ...)
 * client id and machine label
+* (3C) the audit log's state: whether its chain verifies, the number of entries, and the newest entry's id
+  and the first 16 hex characters of its hash. The fleet server keeps these, so it holds a copy of the chain
+  head outside the client machine. A head that goes backwards or changes for the same id means the log was
+  rewritten.
 
 It contains no file names, paths, alert titles, command lines, file contents, keys or credentials. The
 server rebuilds the payload from the same whitelist before storing it, so extra fields are dropped
@@ -28,6 +32,8 @@ on both sides.
 1. On the fleet server machine:
    ```sh
    sentinel fleet-server --set-password          # the Fleet page login (argon2, like the dashboard)
+   sentinel users --fleet totp admin             # (3C) two-factor login; prints recovery codes once
+   sentinel users --fleet add viewer --role readonly
    ```
    Keep it on `127.0.0.1` behind a TLS reverse proxy (Caddy, nginx), and put the proxy's public
    name in the config:

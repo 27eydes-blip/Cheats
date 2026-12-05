@@ -508,6 +508,7 @@ class Scheduler:
 
         hb = threading.Thread(target=heartbeat, name="scheduler-heartbeat", daemon=True)
         hb.start()
+        health.mark_started(self.db, HEARTBEAT)
         try:
             while not self._stop.is_set():
                 try:

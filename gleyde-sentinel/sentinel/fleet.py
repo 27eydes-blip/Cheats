@@ -168,7 +168,17 @@ def build_payload(cfg: Config, db: Database, now: float | None = None) -> dict[s
         "ruleset": {"version": st["ruleset"]["active_version"], "rules": st["ruleset"]["rules"]},
         "doctor": {"counts": counts, "fail": [c.id for c in checks if c.status == doctor.FAIL],
                    "warn": [c.id for c in checks if c.status == doctor.WARN]},
+        "audit": _audit_head(db),
     })
+
+
+def _audit_head(db: Database) -> dict[str, Any]:
+    """The audit chain's head, so the fleet server holds an off-machine copy to compare with:
+    a rewritten chain shows up as a head that went backwards or changed."""
+    from sentinel import audit
+
+    v = audit.verify(db)
+    return {"ok": v.ok, "entries": v.entries, "head_id": v.head_id, "head": v.head_hash[:16] or None}
 
 
 def sanitize_payload(p: Any) -> dict[str, Any]:
@@ -200,6 +210,11 @@ def sanitize_payload(p: Any) -> dict[str, Any]:
     c = d.get("counts") if isinstance(d.get("counts"), dict) else {}
     out["doctor"] = {"counts": {s: _int(c.get(s), 1000) or 0 for s in ("PASS", "WARN", "FAIL")},
                      "fail": _ids(d.get("fail")), "warn": _ids(d.get("warn"))}
+    a = p.get("audit") if isinstance(p.get("audit"), dict) else {}
+    head = a.get("head")
+    out["audit"] = {"ok": a.get("ok") is True, "entries": _int(a.get("entries")) or 0,
+                    "head_id": _int(a.get("head_id")) or 0,
+                    "head": head if isinstance(head, str) and re.fullmatch(r"[0-9a-f]{16}", head) else None}
     return out
 
 

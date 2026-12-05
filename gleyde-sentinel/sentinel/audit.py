@@ -1,0 +1,233 @@
+"""Tamper-evident audit log (Phase 3C item 2).
+
+Every security-relevant event writes one row to ``audit_log``:
+- alerts;
+- quarantine and restore;
+- config changes;
+- logins;
+- acknowledgements;
+- service start and stop;
+- user changes;
+- data purges.
+
+Each row's ``hash`` is an HMAC over the previous row's hash and this row's own fields (id, time, event,
+actor, detail). Changing, deleting or reordering any row therefore breaks every hash after it.
+
+Two things make the chain hard to rewrite quietly:
+
+* The HMAC key is ``local.key``, kept beside the database (mode 0600) and never inside it. A plain hash chain
+  can be recomputed by anyone who can edit the database. A keyed one cannot be, without the key as well.
+* A head anchor, ``audit.head``, a small MAC-protected file holding the newest id and hash. It catches
+  truncation, that is, deleting the newest rows, which a chain alone cannot show.
+
+Limits, stated plainly: someone with the account that owns the data folder can read ``local.key``, so they can
+rewrite the whole chain and the anchor together. This detects tampering by anyone with database access but no
+file access, and catches the clumsy kind. It does not stop administrator-level tampering (see
+docs/THREAT_MODEL.md). Fleet check-ins carry the chain head, which gives an anchor off the machine.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import tempfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from sentinel.db import Database, db_text, utcnow
+
+GENESIS = "0" * 64
+KEY_FILE = "local.key"
+HEAD_FILE = "audit.head"
+EVENTS = {
+    "alert", "quarantine", "restore", "config_accept", "config_changed", "login", "login_failed", "logout",
+    "ack", "service_start", "service_stop", "user_add", "user_remove", "user_change", "totp_enroll",
+    "recovery_code_used", "purge", "backup_create", "backup_restore", "update_apply", "update_rollback",
+    "audit_broken", "ruleset_update",
+}
+
+
+# ---- local key ------------------------------------------------------------------------------
+def key_path(db: Database) -> Path:
+    return db.path.parent / KEY_FILE
+
+
+def local_key(db: Database, create: bool = True) -> bytes | None:
+    """32 random bytes beside the database, created on first use (0600). Never stored in the database."""
+    p = key_path(db)
+    try:
+        data = p.read_bytes()
+        if len(data) == 32:
+            return data
+        return None  # wrong size: treated as missing (doctor and verify say so)
+    except FileNotFoundError:
+        if not create:
+            return None
+    try:
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+    except FileExistsError:  # another process won the race
+        return local_key(db, create=False)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(secrets.token_bytes(32))
+        fh.flush()
+        os.fsync(fh.fileno())
+    return local_key(db, create=False)
+
+
+def subkey(db: Database, label: str, create: bool = True) -> bytes | None:
+    k = local_key(db, create=create)
+    return None if k is None else hmac.new(k, b"gleyde-sentinel/" + label.encode(), hashlib.sha256).digest()
+
+
+# ---- chain ------------------------------------------------------------------------------------
+def _canon(entry_id: int, ts: str, event: str, actor: str, detail: str) -> bytes:
+    return json.dumps([entry_id, ts, event, actor, detail], separators=(",", ":"), ensure_ascii=True).encode()
+
+
+def entry_hash(key: bytes, prev: str, entry_id: int, ts: str, event: str, actor: str, detail: str) -> str:
+    return hmac.new(key, prev.encode() + b"\n" + _canon(entry_id, ts, event, actor, detail), hashlib.sha256).hexdigest()
+
+
+def _head_mac(key: bytes, entry_id: int, h: str) -> str:
+    return hmac.new(key, f"head|{entry_id}|{h}".encode(), hashlib.sha256).hexdigest()
+
+
+def read_head(db: Database) -> dict[str, Any] | None:
+    try:
+        d = json.loads((db.path.parent / HEAD_FILE).read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {"corrupt": True}
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return {"corrupt": True}
+
+
+def _write_head(db: Database, key: bytes, entry_id: int, h: str) -> None:
+    cur = read_head(db)
+    if cur and not cur.get("corrupt") and isinstance(cur.get("id"), int) and cur["id"] >= entry_id:
+        return  # another process already anchored a newer entry
+    p = db.path.parent / HEAD_FILE
+    fd, tmp = tempfile.mkstemp(prefix=".audit-head-", dir=str(p.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump({"id": entry_id, "hash": h, "mac": _head_mac(key, entry_id, h)}, fh)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, p)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def record(db: Database, event: str, actor: str = "system", **detail: Any) -> int | None:
+    """Append one entry. Never raises: an audit failure must not stop the action it records
+    (the failure itself is logged). Returns the new entry id."""
+    try:
+        return append(db, event, actor, detail)
+    except Exception:  # noqa: BLE001
+        from sentinel.logutil import swallowed
+
+        swallowed(f"audit record ({event})")
+        return None
+
+
+def append(db: Database, event: str, actor: str, detail: dict[str, Any]) -> int:
+    from sentinel.alerts.redact import redact
+
+    if event not in EVENTS:
+        raise ValueError(f"unknown audit event {event!r}")
+    key = local_key(db)
+    if key is None:
+        raise RuntimeError(f"audit key {key_path(db)} is unreadable or the wrong size")
+    text = redact(json.dumps(detail, sort_keys=True, default=str, ensure_ascii=True))[:4000]
+    actor = db_text(str(actor))[:80]
+    ts = utcnow()
+    with db._lock:  # noqa: SLF001 - one transaction across read-last and insert
+        conn = db._conn  # noqa: SLF001
+        conn.execute("BEGIN IMMEDIATE")  # also serialises other processes writing the same database
+        try:
+            last = conn.execute("SELECT id, hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
+            new_id = (last[0] + 1) if last else 1
+            prev = last[1] if last else GENESIS
+            h = entry_hash(key, prev, new_id, ts, event, actor, text)
+            conn.execute("INSERT INTO audit_log(id, ts, epoch, event, actor, detail, prev, hash) VALUES (?,?,?,?,?,?,?,?)",
+                         (new_id, ts, time.time(), event, actor, text, prev, h))
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+    _write_head(db, key, new_id, h)
+    return new_id
+
+
+# ---- verification --------------------------------------------------------------------------------
+@dataclass
+class Verification:
+    ok: bool
+    entries: int = 0
+    head_id: int = 0
+    head_hash: str = ""
+    problems: list[str] = field(default_factory=list)
+    first_bad: int | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"ok": self.ok, "entries": self.entries, "head_id": self.head_id, "head_hash": self.head_hash,
+                "problems": self.problems, "first_bad": self.first_bad}
+
+
+def verify(db: Database) -> Verification:
+    """Walk the whole chain. Detects edited, deleted, inserted, reordered and truncated entries."""
+    v = Verification(ok=True)
+
+    def bad(msg: str, at: int | None = None) -> None:
+        v.ok = False
+        if len(v.problems) < 20:
+            v.problems.append(msg)
+        if at is not None and v.first_bad is None:
+            v.first_bad = at
+
+    rows = db.query("SELECT id, ts, event, actor, detail, prev, hash FROM audit_log ORDER BY id")
+    head = read_head(db)
+    v.entries = len(rows)
+    if not rows:
+        if head:
+            bad(f"the audit log is empty but the head anchor says entry #{head.get('id')} existed (deleted?)", 0)
+        return v
+    key = local_key(db, create=False)
+    if key is None:
+        bad(f"audit key {key_path(db)} is missing or damaged: the chain cannot be checked")
+        return v
+    prev, expect_id = GENESIS, 1
+    for r in rows:
+        if r["id"] != expect_id:
+            bad(f"entries #{expect_id}..#{r['id'] - 1} are missing (deleted)" if r["id"] > expect_id
+                else f"entry #{r['id']} is out of order", expect_id)
+        if r["prev"] != prev:
+            bad(f"entry #{r['id']} does not follow the entry before it (deleted, inserted or reordered)", r["id"])
+        calc = entry_hash(key, r["prev"], r["id"], r["ts"], r["event"], r["actor"], r["detail"])
+        if not hmac.compare_digest(calc, r["hash"]):
+            bad(f"entry #{r['id']} ({r['event']}, {r['ts']}) was changed after it was written", r["id"])
+        prev, expect_id = r["hash"], r["id"] + 1
+    last = rows[-1]
+    v.head_id, v.head_hash = last["id"], last["hash"]
+    if head is None:
+        bad(f"head anchor {HEAD_FILE} is missing (deleted?)")
+    elif head.get("corrupt") or not isinstance(head.get("id"), int) or not isinstance(head.get("hash"), str) \
+            or not hmac.compare_digest(_head_mac(key, head["id"], head["hash"]), str(head.get("mac", ""))):
+        bad(f"head anchor {HEAD_FILE} is damaged or was edited")
+    elif head["id"] > last["id"]:
+        bad(f"the newest entries #{last['id'] + 1}..#{head['id']} are missing (log truncated)", last["id"] + 1)
+    else:
+        at = next((r for r in rows if r["id"] == head["id"]), None)
+        if at is None or not hmac.compare_digest(at["hash"], head["hash"]):
+            bad(f"entry #{head['id']} does not match the head anchor (rewritten?)", head["id"])
+    return v
+
+
+def recent(db: Database, limit: int = 100) -> list[dict[str, Any]]:
+    return db.query("SELECT id, ts, event, actor, detail FROM audit_log ORDER BY id DESC LIMIT ?", (limit,))

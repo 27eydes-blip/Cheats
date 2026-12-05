@@ -1141,6 +1141,135 @@ def cmd_dashboard(cfg: Config, args: argparse.Namespace) -> int:
 
 
 # ---- parser --------------------------------------------------------------
+# ---- Phase 3C: audit log, config integrity, user accounts ------------------------------------------
+def cmd_audit_verify(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import audit
+
+    db = _open(cfg)
+    v = audit.verify(db)
+    if args.json:
+        print(json.dumps(v.as_dict(), indent=2))
+    elif v.ok:
+        print(f"Audit log OK: {v.entries} entries, chain intact" + (f", head #{v.head_id} {v.head_hash[:16]}"
+                                                                    if v.entries else ""))
+    else:
+        print(_red("AUDIT LOG BROKEN", sys.stdout))
+        for p in v.problems:
+            print(f"  - {p}")
+    return EXIT_OK if v.ok else EXIT_ERROR
+
+
+def cmd_audit_list(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import audit
+
+    rows = audit.recent(_open(cfg), args.limit)
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return EXIT_OK
+    for r in rows:
+        print(f"#{r['id']:<6} {r['ts']}  {r['event']:<18} {r['actor']:<12} {r['detail'][:120]}")
+    return EXIT_OK
+
+
+def cmd_config_check(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import config_integrity as CI
+
+    st = CI.check(cfg, _open(cfg))
+    print(f"{st.status.upper()}: {st.detail}")
+    return EXIT_OK if st.status in (CI.OK, CI.NO_FILE, CI.UNSET) else EXIT_ERROR
+
+
+def cmd_config_accept(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import config_integrity as CI
+
+    st = CI.accept(cfg, _open(cfg), actor="cli", reason=args.reason or "accepted by the operator")
+    print(f"{st.status.upper()}: {st.detail}")
+    return EXIT_OK if st.status in (CI.OK, CI.NO_FILE) else EXIT_ERROR
+
+
+def _users_db(cfg: Config, args: argparse.Namespace) -> Database:
+    if args.fleet:
+        from sentinel import fleet_server as FS
+
+        return FS.fleet_db(cfg)
+    return _open(cfg)
+
+
+def _new_password(args: argparse.Namespace) -> str | None:
+    if getattr(args, "password_env", None):
+        value = os.environ.get(args.password_env)
+        if not value:
+            print(f"error: environment variable {args.password_env} is empty or not set", file=sys.stderr)
+        return value or None
+    if not sys.stdin.isatty():
+        print("error: no terminal: use --password-env VAR to read the password from an environment variable",
+              file=sys.stderr)
+        return None
+    return _prompt_password()
+
+
+def cmd_users(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel.dashboard import auth
+
+    db = _users_db(cfg, args)
+    try:
+        if args.action == "list":
+            for u in auth.list_users(db):
+                print(f"{u['username']:<20} {u['role']:<9} two-factor: {'on' if u['totp_enabled'] else 'off':<4}"
+                      f" recovery codes left: {auth.recovery_codes_left(db, u['username'])}")
+            return EXIT_OK
+        if args.action == "add":
+            pw = _new_password(args)
+            if pw is None:
+                return EXIT_ERROR
+            auth.add_user(db, args.name, pw, args.role)
+            print(f"User {args.name} added ({args.role}).")
+        elif args.action == "remove":
+            auth.remove_user(db, args.name)
+            print(f"User {args.name} removed.")
+        elif args.action == "passwd":
+            pw = _new_password(args)
+            if pw is None:
+                return EXIT_ERROR
+            auth.set_user_password(db, args.name, pw)
+            print(f"Password changed for {args.name}; their sessions were signed out.")
+        elif args.action == "role":
+            auth.set_role(db, args.name, args.role)
+            print(f"{args.name} is now {args.role}.")
+        elif args.action == "totp":
+            secret, uri = auth.totp_begin(db, args.name)
+            print("Add this account to an authenticator app (scan the URI as a QR code, or type the key):")
+            print(f"  key: {secret}")
+            print(f"  uri: {uri}")
+            code = args.code
+            if code is None:
+                if not sys.stdin.isatty():
+                    print(f"Then confirm with: sentinel users totp-confirm {args.name} CODE")
+                    return EXIT_OK
+                code = input("Code shown by the app: ")
+            return _totp_finish(db, args.name, code)
+        elif args.action == "totp-confirm":
+            return _totp_finish(db, args.name, args.code)
+        elif args.action == "totp-off":
+            auth.totp_disable(db, args.name)
+            print(f"Two-factor login switched off for {args.name}.")
+    except (auth.UserError, auth.PasswordPolicyError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    return EXIT_OK
+
+
+def _totp_finish(db: Database, name: str, code: str) -> int:
+    from sentinel.dashboard import auth
+
+    codes = auth.totp_confirm(db, name, code)
+    print(f"Two-factor login is ON for {name}.")
+    print("Recovery codes (each works ONCE; shown only now, stored only as hashes). Keep them offline:")
+    for c in codes:
+        print(f"  {c}")
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="sentinel", description="Gleyde Sentinel: defensive security agent")
     p.add_argument("--config", help="path to sentinel.toml (default: ./sentinel.toml or $GLEYDE_SENTINEL_CONFIG)")
@@ -1373,6 +1502,55 @@ def build_parser() -> argparse.ArgumentParser:
     fsv.add_argument("--port", type=int)
     fsv.add_argument("--set-password", action="store_true", help="set or change the fleet page password and exit")
     fsv.set_defaults(func=cmd_fleet_server)
+    au = sub.add_parser("audit", help="tamper-evident audit log: verify the chain, list entries")
+    aus = au.add_subparsers(dest="action", required=True)
+    av = aus.add_parser("verify", help="check every entry (exit 1 if anything was edited, deleted or reordered)")
+    av.add_argument("--json", action="store_true")
+    av.set_defaults(func=cmd_audit_verify)
+    alst = aus.add_parser("list", help="newest entries first")
+    alst.add_argument("--limit", type=int, default=50)
+    alst.add_argument("--json", action="store_true")
+    alst.set_defaults(func=cmd_audit_list)
+
+    cf = sub.add_parser("config", help="config file integrity (keyed hash of the accepted version)")
+    cfs = cf.add_subparsers(dest="action", required=True)
+    cfs.add_parser("check", help="has the config file changed since it was accepted?").set_defaults(
+        func=cmd_config_check)
+    cfa = cfs.add_parser("accept", help="accept the current config file (after a deliberate edit)")
+    cfa.add_argument("--reason", help="recorded in the audit log")
+    cfa.set_defaults(func=cmd_config_accept)
+
+    us = sub.add_parser("users", help="dashboard / fleet-server accounts: roles, passwords, two-factor login")
+    us.add_argument("--fleet", action="store_true", help="the fleet server's accounts instead of the dashboard's")
+    uss = us.add_subparsers(dest="action", required=True)
+    uss.add_parser("list").set_defaults(func=cmd_users)
+    ua = uss.add_parser("add", help="add an account")
+    ua.add_argument("name")
+    ua.add_argument("--role", choices=["admin", "readonly"], default="readonly")
+    ua.add_argument("--password-env", help="read the password from this environment variable (no prompt)")
+    ua.set_defaults(func=cmd_users)
+    ur = uss.add_parser("remove")
+    ur.add_argument("name")
+    ur.set_defaults(func=cmd_users)
+    up = uss.add_parser("passwd", help="change a password (signs that user out)")
+    up.add_argument("name")
+    up.add_argument("--password-env")
+    up.set_defaults(func=cmd_users)
+    uro = uss.add_parser("role", help="change a role (signs that user out)")
+    uro.add_argument("name")
+    uro.add_argument("role", choices=["admin", "readonly"])
+    uro.set_defaults(func=cmd_users)
+    ut = uss.add_parser("totp", help="turn on two-factor login (RFC 6238 authenticator app)")
+    ut.add_argument("name")
+    ut.add_argument("--code", help="the first code from the app (otherwise asked for)")
+    ut.set_defaults(func=cmd_users)
+    utc = uss.add_parser("totp-confirm", help="finish turning on two-factor login")
+    utc.add_argument("name")
+    utc.add_argument("code")
+    utc.set_defaults(func=cmd_users)
+    uto = uss.add_parser("totp-off", help="turn off two-factor login (recovery codes are deleted)")
+    uto.add_argument("name")
+    uto.set_defaults(func=cmd_users)
     return p
 
 

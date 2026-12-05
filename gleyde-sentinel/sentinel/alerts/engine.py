@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
+from sentinel import audit
 from sentinel.alerts.redact import redact
 from sentinel.alerts.transports import DeliveryError, Message, Transport, build_transports
 from sentinel.config import Config, alert_recipients, alert_routes, client_label
@@ -41,6 +42,8 @@ SOURCE_SEVERITY = {
     "ruleset_sync_failed": "medium",
     "website": "medium",
     "fleet_stale": "high",
+    "audit_broken": "critical",
+    "config_changed": "high",
     "scan_skipped": "info",
     "recovered": "info",
     "report": "info",
@@ -118,6 +121,7 @@ class AlertEngine:
         if alert is None:  # an invariant: kept under python -O, unlike assert
             raise RuntimeError("internal invariant failed: alert is not None")
         result.raised.append(alert)
+        audit.record(self.db, "alert", "system", id=alert["id"], source=inp.source, severity=sev, title=title)
         self._route(alert, result)
         return alert, True
 
@@ -420,6 +424,8 @@ def ack_alerts(db: Database, ids: list[int], by: str) -> list[int]:
                          (utcnow(), redact(by)[:80], int(i)))
         if cur.rowcount:
             done.append(int(i))
+    if done:
+        audit.record(db, "ack", redact(by)[:80], ids=done)
     return done
 
 

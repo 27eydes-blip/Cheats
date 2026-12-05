@@ -387,6 +387,7 @@ class FileWatcher:
         self._start_fanotify()
         self._start_observer()
         self._beat()
+        health.mark_started(self.db, health.FILE_WATCHER)
         for target, name in ((self._scan_loop, "files-scan"), (self._heartbeat_loop, "files-heartbeat")):
             t = threading.Thread(target=target, name=name, daemon=True)
             t.start()

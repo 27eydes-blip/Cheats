@@ -363,7 +363,13 @@ def check_dashboard(cfg: Config, db: Database, now: float) -> list[Check]:
         out.append(Check("dashboard.password", "Dashboard password", WARN, "not set",
                          "sentinel dashboard --set-password"))
     else:
-        out.append(Check("dashboard.password", "Dashboard password", PASS, "set (argon2 hash)"))
+        users = auth.list_users(db)
+        admins = [u for u in users if u["role"] == "admin"]
+        no2fa = [u["username"] for u in admins if not u["totp_enabled"]]
+        out.append(Check("dashboard.password", "Dashboard accounts", PASS,
+                         f"{len(users)} account(s), {len(admins)} admin (argon2 hashes); two-factor "
+                         + (f"off for admin {', '.join(no2fa)}" if no2fa else "on for every admin"),
+                         "sentinel users totp NAME" if no2fa else ""))
     return out
 
 
@@ -392,9 +398,36 @@ def check_fleet(cfg: Config, db: Database, now: float) -> list[Check]:
     return [Check("fleet", "Fleet check-in", PASS, f"last check-in OK, {_days(age)} ago")]
 
 
+def check_audit(cfg: Config, db: Database, now: float) -> list[Check]:
+    from sentinel import audit
+
+    v = audit.verify(db)
+    if not v.ok:
+        return [Check("audit", "Audit log chain", FAIL, "; ".join(v.problems[:3]),
+                      "someone or something changed Sentinel's records: keep a copy of sentinel.db, local.key and "
+                      "audit.head, then investigate (sentinel audit verify --json)")]
+    return [Check("audit", "Audit log chain", PASS,
+                  f"{v.entries} entries, chain intact" if v.entries else "no entries yet")]
+
+
+def check_config_integrity(cfg: Config, db: Database, now: float) -> list[Check]:
+    from sentinel import config_integrity as CI
+
+    st = CI.check(cfg, db)
+    if st.status in (CI.OK, CI.NO_FILE):
+        return [Check("config.integrity", "Config integrity", PASS, st.detail)]
+    if st.status == CI.UNSET:
+        return [Check("config.integrity", "Config integrity", PASS,
+                      "not recorded yet: the scheduler records it on its next check (or: sentinel config accept)")]
+    return [Check("config.integrity", "Config integrity", FAIL, st.detail,
+                  "if you made this change: sentinel config accept; if not, compare with sentinel.toml.bak and "
+                  "find out who changed it")]
+
+
 CHECKS: list[Callable[[Config, Database, float], list[Check]]] = [
     check_config, check_key, check_services, check_heartbeats, check_scheduler_run, check_rules, check_alerts,
-    check_disk, check_database, check_permissions, check_clock, check_dashboard, check_fleet]
+    check_disk, check_database, check_permissions, check_clock, check_dashboard, check_fleet, check_audit,
+    check_config_integrity]
 
 
 def run(cfg: Config, db: Database | None = None, now: float | None = None) -> list[Check]:

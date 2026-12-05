@@ -105,6 +105,9 @@ The generator creates only benign files: the EICAR test string, plain text with 
 | `sentinel key migrate` | Moves a Phase 1 `quarantine.key` file into the OS keychain and deletes the file. |
 | `sentinel intel lookup <sha256\|path> [--upload] [--provider P]` | Runs an intel lookup and saves a JSON report. Exits 1 with a one-line message on rate limits, timeouts or bad keys. |
 | `sentinel dashboard [--port N] [--set-password]` | Starts the dashboard on `127.0.0.1`. The first run asks for a password (needs a terminal). |
+| `sentinel users [--fleet] list\|add NAME [--role admin\|readonly] [--password-env VAR]\|remove NAME\|passwd NAME\|role NAME ROLE\|totp NAME\|totp-confirm NAME CODE\|totp-off NAME` | Per-user accounts for the dashboard (or, with `--fleet`, the fleet server). `readonly` users can see every page but every POST except login and logout is refused. `totp` turns on two-factor login (RFC 6238, any authenticator app) and prints 10 single-use recovery codes **once**. They are stored only as keyed hashes. `--set-password` still sets the `admin` account. |
+| `sentinel audit verify [--json]`, `sentinel audit list [--limit N]` | The hash-chained audit log covers alerts, quarantine and restore, config changes, logins, acknowledgements, service start and stop, user changes and purges. `verify` exits 1 if any entry was edited, deleted, reordered or truncated. Doctor runs the same check, and a broken chain raises a **critical** alert. |
+| `sentinel config check`, `sentinel config accept [--reason TEXT]` | Config integrity: a keyed hash of the accepted config file. An unaccepted change is a doctor FAIL and a high alert. `accept` records a deliberate edit in the audit log. |
 
 ## Modules
 

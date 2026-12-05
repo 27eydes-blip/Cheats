@@ -192,12 +192,44 @@ def key_missing(cfg: Config, db: Database, now: float) -> list[AlertInput]:
                       "Quarantine works again (vault key available)")
 
 
+def audit_chain(cfg: Config, db: Database, now: float) -> list[AlertInput]:
+    """A broken audit chain is a critical alert (raised once, reminded, and cleared when fixed)."""
+    from sentinel import audit
+
+    v = audit.verify(db)
+    out = _condition(cfg, db, now, "audit_chain", not v.ok,
+                     AlertInput("audit_broken", "audit_chain", "Audit log tampering detected",
+                                [*v.problems[:5], "Records of what Sentinel did were changed, deleted or reordered.",
+                                 "Keep copies of sentinel.db, local.key and audit.head before changing anything."]),
+                     "Audit log chain verifies again")
+    if out and out[0].source == "audit_broken" and ":reminder:" not in out[0].key:
+        audit.record(db, "audit_broken", "system", problems=v.problems[:5])  # chained after the break
+    return out
+
+
+def config_changed(cfg: Config, db: Database, now: float) -> list[AlertInput]:
+    from sentinel import audit
+    from sentinel import config_integrity as CI
+
+    st = CI.check_or_adopt(cfg, db)
+    bad = st.status in (CI.CHANGED, CI.MISSING, CI.NO_KEY)
+    out = _condition(cfg, db, now, "config_integrity", bad,
+                     AlertInput("config_changed", "config_integrity", "Config file changed without being accepted",
+                                [st.detail, "If this was you: sentinel config accept. If not, find out who changed it."]),
+                     "Config file accepted again")
+    if out and out[0].source == "config_changed" and ":reminder:" not in out[0].key:
+        audit.record(db, "config_changed", "system", path=st.path, detail=st.detail)
+    return out
+
+
 SOURCES: list[tuple[str, Callable[[Config, Database, float], list[AlertInput]]]] = [
     ("canary", canary_events),
     ("quarantine", quarantine_events),
     ("yara_high", yara_high_hits),
     ("watchers", watchers_down),
     ("schedule_runs", schedule_runs),
+    ("audit_chain", audit_chain),
+    ("config_integrity", config_changed),
     ("key_missing", key_missing),
     ("ruleset_sync", ruleset_sync),
 ]

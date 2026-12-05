@@ -130,7 +130,7 @@ def test_payload_carries_no_paths_names_or_contents(fcfg: Config, db: Database):
     for leak in ("/home", "jane", "Patients", "Smith", "x-ray", "pdf", str(fcfg.data_dir)):
         assert leak not in text, leak
     assert p["last_scan"]["files_quarantined"] == 1 and p["open_alerts"]["count"] >= 1
-    assert set(p) == {"version", "ok", "watchers", "last_scan", "open_alerts", "key", "ruleset", "doctor"}
+    assert set(p) == {"version", "ok", "watchers", "last_scan", "open_alerts", "key", "ruleset", "doctor", "audit"}
 
 
 def test_sender_and_server_agree_end_to_end(fcfg: Config, db: Database, server, monkeypatch):

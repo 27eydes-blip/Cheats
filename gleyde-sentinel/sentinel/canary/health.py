@@ -65,6 +65,13 @@ def beat(db: Database, canaries: int, mode: str, started_at: str, name: str = HE
     )
 
 
+def mark_started(db: Database, name: str) -> None:
+    """A service started (audit entry; the heartbeat itself is written by ``beat``)."""
+    from sentinel import audit
+
+    audit.record(db, "service_start", "system", service=name, pid=os.getpid())
+
+
 def mark_stopped(db: Database, name: str = HEARTBEAT_NAME, now: float | None = None,
                  pid: int | None = None) -> None:
     """Clean shutdown (service stop, Ctrl-C, SIGTERM): the heartbeat says stopped, and the
@@ -72,6 +79,9 @@ def mark_stopped(db: Database, name: str = HEARTBEAT_NAME, now: float | None = N
     now = time.time() if now is None else now
     pid = os.getpid() if pid is None else pid
     db.execute("UPDATE heartbeats SET stopped_at=? WHERE name=? AND pid=?", (utcnow(), name, pid))
+    from sentinel import audit
+
+    audit.record(db, "service_stop", "system", service=name, pid=pid)
     row = db.query_one("SELECT id, end_epoch FROM uptime WHERE name=? AND pid=? ORDER BY id DESC LIMIT 1", (name, pid))
     if row and now - row["end_epoch"] <= UPTIME_MAX_GAP:
         db.execute("UPDATE uptime SET end_epoch=?, stopped_clean=1 WHERE id=?", (now, row["id"]))
