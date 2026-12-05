@@ -100,7 +100,10 @@ def main() -> int:
                     help="trace Python allocations after warm-up and report what grew (slower; for investigation)")
     ap.add_argument("--warmup-fraction", type=float, default=0.25)
     ap.add_argument("--curve", action="store_true", help="print the memory curve as text at the end")
+    ap.add_argument("--skip", default="", help="investigation: comma-separated parts to leave out "
+                    "(scan, alerts, fleet, web, audit, purge)")
     args = ap.parse_args()
+    skip = {x.strip() for x in args.skip.split(",") if x.strip()}
     traced: dict = {}
 
     work = Path(tempfile.mkdtemp(prefix="gs-soak-"))
@@ -167,23 +170,29 @@ def main() -> int:
         for p in share.glob("invoice-*.com"):
             if p.stat().st_size != len(EICAR):  # a placeholder left by quarantine: tidy, as a user would
                 p.unlink(missing_ok=True)
-        s = run_scan(cfg, db, share)
+        s = run_scan(cfg, db, share) if "scan" not in skip else None
         # alerts: one new, one repeat; acknowledge everything now and then
-        engine.raise_alert(AlertInput("quarantine", f"r{rounds}", f"Round {rounds}", [f"{len(s.flagged)} flagged"]))
-        engine.raise_alert(AlertInput("watcher_down", "same", "Repeat", []))
+        if "alerts" not in skip:
+            engine.raise_alert(AlertInput("quarantine", f"r{rounds}", f"Round {rounds}",
+                                          [f"{len(s.flagged) if s else 0} flagged"]))
+            engine.raise_alert(AlertInput("watcher_down", "same", "Repeat", []))
         if rounds % 5 == 0:
             ack_alerts(db, [r["id"] for r in db.query("SELECT id FROM alerts WHERE acked_at IS NULL")], "soak")
         # make history look old, so the purge (on the simulated clock) has something to remove
         db.execute("UPDATE alerts SET last_epoch = last_epoch - 3600 * ?", (rounds,))
         db.execute("UPDATE scans SET started_at = datetime(started_at, '-1 hour')")
-        payload = fleet.build_payload(cfg, db)
-        body, headers = fleet.sign("s" * 40, "soak", "machine", payload)
-        posted.append(len(body))
-        del posted[:-10]
-        for url in ("/", "/alerts", "/scans", "/quarantine"):
-            web.get(url)
-        audit.record(db, "alert", "soak", round=rounds)
-        retention.purge(cfg, db, now=sim[0])
+        if "fleet" not in skip:
+            payload = fleet.build_payload(cfg, db)
+            body, headers = fleet.sign("s" * 40, "soak", "machine", payload)
+            posted.append(len(body))
+            del posted[:-10]
+        if "web" not in skip:
+            for url in ("/", "/alerts", "/scans", "/quarantine"):
+                web.get(url)
+        if "audit" not in skip:
+            audit.record(db, "alert", "soak", round=rounds)
+        if "purge" not in skip:
+            retention.purge(cfg, db, now=sim[0])
         if time.monotonic() >= next_sample:
             gc.collect()
             samples.append({"t": round(args.minutes * 60 - (deadline - time.monotonic()), 1), "round": rounds,
