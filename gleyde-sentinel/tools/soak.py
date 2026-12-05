@@ -234,9 +234,11 @@ def main() -> int:
             if args.tracemalloc and "base" not in traced and elapsed >= args.minutes * 60 * args.warmup_fraction:
                 import tracemalloc
 
-                tracemalloc.start(12)
-                traced["base"] = tracemalloc.take_snapshot()
-                traced["base_round"] = rounds
+                if not tracemalloc.is_tracing():
+                    tracemalloc.start(12)  # the baseline is taken one sample later, once tracing has settled
+                else:
+                    traced["base"] = tracemalloc.take_snapshot()
+                    traced["base_round"] = rounds
         transport.sent.clear()  # the mock keeps messages; a real transport does not
         time.sleep(0.2)
 
