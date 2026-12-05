@@ -2,6 +2,7 @@
 service installs go through a recording runner, alerts are dry-run."""
 from __future__ import annotations
 
+import gc
 import json
 import os
 import time
@@ -250,8 +251,12 @@ def test_doctor_detects_a_corrupt_database(tmp_path, folders):
     for off in range(page * 3 + 100, page * 5, 7):
         raw[off] = 0x5A
     cfg.db_path.write_bytes(bytes(raw))
+    gc.collect()  # close connections other objects left open (Windows locks open files)
     for name in ("sentinel.db-wal", "sentinel.db-shm"):
-        (cfg.data_dir / name).unlink(missing_ok=True)
+        try:
+            (cfg.data_dir / name).unlink(missing_ok=True)
+        except PermissionError:  # still open elsewhere on Windows; the WAL is empty after TRUNCATE
+            pass
     try:
         bad = Database(cfg.db_path)
     except Exception:  # noqa: BLE001 - so broken it cannot even open
@@ -290,3 +295,22 @@ def test_doctor_cli_json_and_exit_code(tmp_path, folders, monkeypatch, capsys):
     assert cli.main(["doctor"]) == rc
     text = capsys.readouterr().out
     assert "passed" in text and "\033[" not in text  # no colour codes when not a terminal
+
+
+def test_doctor_explains_a_missing_config_instead_of_crashing(tmp_path, monkeypatch, capsys):
+    # Right after the installer runs, GLEYDE_SENTINEL_CONFIG names a file setup has not written yet.
+    monkeypatch.setenv("GLEYDE_SENTINEL_CONFIG", str(tmp_path / "state" / "sentinel.toml"))
+    rc = cli.main(["doctor", "--json"])
+    data = json.loads(capsys.readouterr().out)
+    assert rc == 1 and data["ok"] is False
+    (only,) = data["checks"]
+    assert only["id"] == "config" and only["status"] == "FAIL" and "sentinel setup" in only["fix"]
+    assert not (tmp_path / "state").exists()  # doctor creates nothing
+
+
+def test_doctor_explains_a_broken_config(tmp_path, capsys):
+    bad = tmp_path / "sentinel.toml"
+    bad.write_text("[client\nname = 'x'\n")
+    assert cli.main(["--config", str(bad), "doctor"]) == 1
+    out = capsys.readouterr().out
+    assert "FAIL" in out and "valid TOML" in out

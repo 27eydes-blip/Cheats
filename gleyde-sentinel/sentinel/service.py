@@ -73,9 +73,15 @@ def current_platform() -> str:
     raise ServiceError(f"unsupported platform for service install: {sys.platform}")
 
 
+def is_frozen() -> bool:
+    """True inside the standalone build (PyInstaller): there is no Python to run -m with."""
+    return bool(getattr(sys, "frozen", False))
+
+
 def watcher_command(python: str, config_path: str | None, kind: str = "canary",
-                    watch_paths: Sequence[str] = ()) -> list[str]:
-    cmd = [python, "-m", "sentinel"]
+                    watch_paths: Sequence[str] = (), frozen: bool | None = None) -> list[str]:
+    frozen = is_frozen() if frozen is None else frozen
+    cmd = [python] if frozen else [python, "-m", "sentinel"]
     if config_path:
         cmd += ["--config", config_path]
     if kind == "files":

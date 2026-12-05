@@ -65,6 +65,15 @@ def check_config(cfg: Config, db: Database, now: float) -> list[Check]:
     return [Check("config", "Config file", PASS, f"loaded {cfg.source_path}")]
 
 
+def config_unreadable(exc: BaseException) -> Check:
+    """The config named by --config / $GLEYDE_SENTINEL_CONFIG is missing or cannot be parsed."""
+    missing = isinstance(exc, FileNotFoundError)
+    detail = redact(f"{'not found' if missing else 'cannot be read'}: {exc}")
+    fix = ("run: sentinel setup   (it writes the config), or point --config / GLEYDE_SENTINEL_CONFIG at it"
+           if missing else "fix the file (it must be valid TOML), or restore sentinel.toml.bak written by setup")
+    return Check("config", "Config file", FAIL, detail, fix)
+
+
 def check_key(cfg: Config, db: Database, now: float) -> list[Check]:
     from sentinel import keystore
 

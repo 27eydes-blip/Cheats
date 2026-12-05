@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+import tomllib
 from pathlib import Path
 
 from sentinel import __version__
@@ -428,10 +429,16 @@ def cmd_web(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def cmd_doctor(cfg: Config, args: argparse.Namespace) -> int:
+def cmd_doctor(cfg: Config | None, args: argparse.Namespace) -> int:
     from sentinel import doctor
 
-    checks = doctor.run(cfg)
+    try:
+        cfg = load_config(args.config)
+    except (OSError, ValueError, tomllib.TOMLDecodeError) as exc:
+        # A missing or broken config is the first thing doctor must explain, not a crash.
+        checks = [doctor.config_unreadable(exc)]
+    else:
+        checks = doctor.run(cfg)
     if args.json:
         print(json.dumps(doctor.as_json(checks), indent=2))
     else:
@@ -443,7 +450,9 @@ def cmd_setup(cfg: Config | None, args: argparse.Namespace) -> int:
     from sentinel import doctor
     from sentinel import setup as SU
 
-    target = args.config or "sentinel.toml"
+    from sentinel.config import CONFIG_ENV
+
+    target = args.config or os.environ.get(CONFIG_ENV) or "sentinel.toml"
     try:
         if args.non_interactive:
             if not args.answers:
@@ -1168,7 +1177,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     dr = sub.add_parser("doctor", help="check the install: PASS / WARN / FAIL with the fix for each")
     dr.add_argument("--json", action="store_true", help="machine-readable (for fleet use)")
-    dr.set_defaults(func=cmd_doctor)
+    dr.set_defaults(func=cmd_doctor, no_load=True)
 
     ev = sub.add_parser("eval", help="score detection on generated synthetic samples (not a real-world rate)")
     ev.add_argument("--seed", type=int, default=3141, help="corpus seed (default 3141, the baseline's)")
@@ -1284,7 +1293,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        if getattr(args, "no_load", False):  # setup writes the config named by --config
+        if getattr(args, "no_load", False):  # setup writes the config; doctor reports a bad one
             return int(args.func(None, args))
         cfg = load_config(args.config)
         return int(args.func(cfg, args))

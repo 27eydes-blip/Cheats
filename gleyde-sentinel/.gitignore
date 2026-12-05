@@ -6,3 +6,5 @@ __pycache__/
 .sentinel/
 sentinel.toml
 test_data/
+build/
+dist/

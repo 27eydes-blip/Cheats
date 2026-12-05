@@ -36,6 +36,63 @@ world-writable config, 50 MB free disk, a heartbeat from the future, no dashboar
 dashboard host) and checks each gives FAIL/WARN with a fix and that the password is redacted. A separate
 test corrupts real database pages: `PRAGMA integrity_check` finds it.
 
+CI on the Item 1 commit: Linux and macOS green; both Windows jobs failed in the corrupt-database test
+(Windows refused to delete the -wal file while a leaked connection held it). Fix: collect garbage first,
+and tolerate the WAL staying, because it is empty after `wal_checkpoint(TRUNCATE)`. Landed with Item 2.
+
+## Item 2: packaging
+
+**Why PyInstaller (one folder, not one file).** It is the most widely used tool for this and handles
+`cryptography`, `yara-python` (a C extension) and `keyring` without custom code, and it builds on all three CI
+runners from the same spec. Nuitka would compile to C. That means a C toolchain on every runner and much longer
+builds, for no gain here. Briefcase and an MSI need WiX/installer plumbing that the task does not need. One-folder
+mode: the services start the executable often, so one-file mode would unpack into a temp folder on every start.
+Unsigned self-extracting one-file executables are also flagged by antivirus heuristics more often.
+
+What shipped:
+- `packaging/sentinel.spec`, `entry.py`, `build.py` (bundle + `.tar.gz`/`.zip` + `.sha256`), `smoke.py`
+  (`--version`, `doctor --json`, a scan that must find **and quarantine** EICAR written at run time, `key status`).
+- `packaging/install.sh` (Linux/macOS) and `packaging/install.ps1` (Windows). Each one checks SHA-256 against the
+  `.sha256` file **before extracting** and refuses if it is missing, malformed or mismatched. Each installs
+  into a fixed folder with a marker file, then runs setup (interactive, or `--answers`). On upgrade it
+  reinstalls the canary and scheduler services. Windows services are Task Scheduler tasks: `sentinel setup` /
+  `service install --system` create them. Uninstall removes the services (both scopes, all three kinds),
+  the program folder and the launcher/PATH entry. It refuses to delete a folder without the marker.
+- `docs/INSTALL.md`: front-desk steps, SmartScreen (More info, then Run anyway, only after the checksum
+  matches; never turn SmartScreen off), Gatekeeper, the quarantine key for SYSTEM/root services, scripted
+  installs, upgrade and uninstall.
+- CI job `build` on each OS: build, print the checksum, smoke-test the bundle as built, then run the
+  install script for real (into the runner's temp folder, `--no-services`). It smoke-tests the installed
+  copy, checks that a tampered archive is refused and leaves nothing behind, and then uninstalls.
+  Archives are kept as 14-day run artifacts. Nothing is signed or published.
+
+Decisions:
+- **Config and state live together**: Linux `/var/lib/gleyde-sentinel`, macOS `/Library/Application Support/Gleyde
+  Sentinel`, Windows `C:\ProgramData\Gleyde Sentinel` (SYSTEM and Administrators only). One folder to back
+  up. The installer points `GLEYDE_SENTINEL_CONFIG` at it: through a launcher script on POSIX, and as a machine
+  variable on Windows. Running `sentinel doctor` from any folder therefore finds the config.
+- **Uninstall keeps the state folder and the key.** The vault holds quarantined client files, and deleting
+  them is the client's decision. The docs say how to remove both.
+- **The installers strip the download mark only after the checksum matches** (`Unblock-File`, `xattr -d
+  com.apple.quarantine`). That avoids repeated SmartScreen/Gatekeeper prompts for the services. It is not a
+  way around signing: the docs say signing is the real fix.
+- **CI installs with `--no-services`.** Real Task Scheduler/systemd/launchd registration on throw-away
+  runners would prove little, and would leave runners in odd states. The service plans themselves are
+  unit-tested through the fake runner. Not verified as a result: the bundled executable running as an
+  installed SYSTEM/root service. The first client install is the first real run, which is why the docs
+  insist on `sentinel doctor`.
+- Frozen builds put their own executable into the service definitions (no `-m sentinel`). `sys.frozen` decides.
+
+Bugs found by building:
+- The editable install hid the package from PyInstaller's analysis: the bundle had no `sentinel.cli`. The spec
+  now puts the project root on `pathex`.
+- `eval_baseline.json` was missing from `package-data`, so `sentinel eval` would have failed from a wheel.
+  A test now checks that every data file in the source tree is covered by `package-data`.
+- `sentinel doctor` crashed with a traceback when `GLEYDE_SENTINEL_CONFIG` named a file that did not exist
+  yet. That is exactly the state right after install. It now prints a config FAIL with the fix
+  (`sentinel setup`) and creates nothing.
+- `sentinel setup` now defaults to `$GLEYDE_SENTINEL_CONFIG` when `--config` is not given.
+
 # Phase 3A
 
 Branch `phase-3a`, from `phase-2b2`. Not merged to main.
