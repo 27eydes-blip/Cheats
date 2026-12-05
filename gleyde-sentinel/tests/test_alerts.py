@@ -581,7 +581,7 @@ def test_canary_event_alerts_immediately(cfg: Config, db: Database, tmp_path: Pa
     sql = "SELECT status FROM alert_deliveries WHERE alert_id=? AND channel='sms'"
     for _ in range(200):  # queued by the check, then sent by the outbox worker
         d = db.query_one(sql, (row["id"],))
-        if d and d["status"] not in ("queued", "sending"):
+        if d and d["status"] not in ("queued", "sending", "in_flight"):
             break
         time.sleep(0.05)
     assert db.query_one(sql, (row["id"],))["status"] == "dry-run"
