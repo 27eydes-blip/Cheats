@@ -47,7 +47,7 @@ export async function settings() {
         h("li", null, "Add or remove their email in the Access policy for the Command Center."),
         h("li", null, "If the team lock is on, also edit COMMAND_TEAM_EMAILS, then redeploy."),
         h("li", null, "To end someone's session now: Zero Trust → My Team → Users → Revoke session."),
-        h("li", null, "Never add cold callers here. They use the caller dashboard only."))));
+        h("li", null, "Only the four team members belong here. Any other caller uses the caller dashboard only."))));
 }
 
 export async function log({ anchor }) {

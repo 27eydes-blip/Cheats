@@ -76,3 +76,14 @@ describe("Security lab scoring table matches the scanner", () => {
     }
   });
 });
+
+describe("The team, as the owner set it", () => {
+  test("four people: two admins, two callers; Tristan is COO & CFO; nobody else is listed", async () => {
+    const { TEAM, checkTeam } = await import("../scripts/claims.mjs");
+    assert.deepEqual(TEAM.map((p) => p.name), ["Sammy Eyde", "Tristan Kerr", "Pierce Habayeb", "Mateo Juncaj"]);
+    assert.equal(TEAM.find((p) => p.id === "tristan").role, "COO & CFO");
+    assert.deepEqual(TEAM.filter((p) => p.access === "admin").map((p) => p.id), ["sammy", "tristan"]);
+    const r = await checkTeam();
+    assert.deepEqual(r.failed, []);
+  });
+});

@@ -19,7 +19,7 @@ Who sees what:
 |---|---|---|
 | Admins (listed in `CALLER_ADMIN_EMAILS`) | Included | Everything, including Leads & calls, Settings, Secrets status and Admin log |
 | Team members | Included | Every floor except the admin pages (403; the attempt is logged once COMMAND_DB is bound) |
-| Cold callers | **Not included** | No access. A caller's token is for a different Access app, so it is refused too. |
+| Any other caller | **Not included** | No access. A caller dashboard sign-in is for a different Access app, so it is refused too. |
 
 No email address is written in the repo. You type them into Cloudflare only.
 
@@ -39,12 +39,13 @@ Don't paste these into chat if you'd rather not; you can type them straight into
 
 | Person | Role here | Email |
 |---|---|---|
-| Sammy | Admin | ______ |
-| Tristan (CTO, per the About page) | Admin | ______ |
-| Pierce | Team member | ______ |
-| Mateo | Team member | ______ |
+| Sammy Eyde, Founder & CEO | Admin | ______ |
+| Tristan Kerr, COO & CFO | Admin | ______ |
+| Pierce Habayeb, caller | Team member | ______ |
+| Mateo Juncaj, caller | Team member | ______ |
 
-Needs confirming: who should be an admin. The setup above assumes Sammy and Tristan.
+These four are the whole team, on the owner's instruction (2026-12-05). Nobody else goes on either
+Access policy. Needs confirming: the spelling of Pierce's last name (Habayeb).
 
 ## Step 1: Create the Access application
 

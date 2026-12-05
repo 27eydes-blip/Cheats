@@ -133,7 +133,7 @@ export function risks() {
 export function people() {
   const word = { admin: "Command Center admin", team: "Command Center team member", none: "No Command Center access" };
   return h("div", null,
-    pageHead({ eyebrow: "Building · People", title: "People", lede: "Who's who at Gleyde Technologies. Roles marked \"confirm\" are not settled. Cold callers use the separate caller dashboard and never see this building." }),
+    pageHead({ eyebrow: "Building · People", title: "People", lede: "Who's who at Gleyde Technologies. The four people on the Command Center and the caller dashboard. Anything marked \"needs confirming\" is not settled. Any other caller uses the caller dashboard only and never sees this building." }),
     h("div", { class: "grid grid-3" }, PEOPLE.map((p) => h("article", { class: "card" },
       h("div", { class: "me" }, h("span", { class: "avatar", "aria-hidden": "true" }, p.initials), h("h2", { class: "card-label" }, p.name)),
       h("p", { class: "section small" }, p.role),

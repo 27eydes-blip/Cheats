@@ -143,5 +143,18 @@ export const RESULTS = {
     ],
     "failed": [],
     "skipped": []
+  },
+  "team": {
+    "passed": [
+      "People page lists exactly the four team members, with their titles and access",
+      "Pierce's last name (Habayeb) is marked needs confirming",
+      "About page: Tristan Kerr, COO & CFO",
+      "About page: no Chief Technology Officer title",
+      "SETUP.md: Tristan Kerr, COO & CFO, admin",
+      "Break glass: Tristan Kerr, COO & CFO",
+      "Nobody outside the four is named in the team lists, access examples or tests"
+    ],
+    "failed": [],
+    "skipped": []
   }
 };

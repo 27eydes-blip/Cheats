@@ -23,7 +23,7 @@ describe("Tasks board", () => {
     assert.equal(c.data.task.created_by, MEMBER);
     const id = c.data.task.id;
     assert.equal((await send(env, "POST", `tasks/${id}`, { email: MEMBER, body: { status: "done" } })).data.task.status, "done");
-    assert.equal((await send(env, "POST", "tasks", { body: { title: "x", owner: "juwon" } })).status, 400, "no-access people can't own tasks");
+    assert.equal((await send(env, "POST", "tasks", { body: { title: "x", owner: "not-on-team" } })).status, 400, "people not on the team can't own tasks");
     assert.equal((await send(env, "POST", "tasks", { body: { title: "x", owner: "sammy", due_on: "2026-02-30" } })).status, 400);
     assert.equal((await send(env, "POST", "tasks", { body: { title: "", owner: "sammy" } })).status, 400);
     assert.equal((await send(env, "POST", `tasks/${id}/delete`, { email: MEMBER })).status, 200);

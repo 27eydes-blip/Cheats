@@ -67,7 +67,43 @@ export function checkSystem(s) {
   return out;
 }
 
+/* The team, as the owner set it (Sammy Eyde, Founder & CEO, 2026-12-05). The People page, the
+   About page, the setup docs and Break glass must agree, and nobody else may be listed. */
+export const TEAM = [
+  { id: "sammy", name: "Sammy Eyde", role: "Founder & CEO", access: "admin" },
+  { id: "tristan", name: "Tristan Kerr", role: "COO & CFO", access: "admin" },
+  { id: "pierce", name: "Pierce Habayeb", role: "Caller", access: "team" },
+  { id: "mateo", name: "Mateo Juncaj", role: "Caller", access: "team" },
+];
+export const NOT_TEAM = /\b(Abe|Juwon|Cuddyback|Shon)\b/i;
+const TEAM_FILES = ["gleyde-security/public/command", "gleyde-security/docs/command", "gleyde-security/docs/caller", "gleyde-security/public/about.html", "gleyde-security/lib/command", "gleyde-security/tests"];
+
+export async function checkTeam() {
+  const out = { id: "team", passed: [], failed: [], skipped: [] };
+  const check = (ok, claim, why) => (ok ? out.passed : out.failed).push(ok ? claim : `${claim}: ${why}`);
+  const { PEOPLE } = await import(path.join(SITE, "public/command/js/content/people.js"));
+  const got = PEOPLE.map((p) => ({ id: p.id, name: p.name, role: p.role, access: p.access }));
+  check(JSON.stringify(got) === JSON.stringify(TEAM), "People page lists exactly the four team members, with their titles and access",
+    `found ${got.map((p) => `${p.name} (${p.role}, ${p.access})`).join("; ")}`);
+  check(/needs confirming[^"]*Habayeb/i.test(PEOPLE.find((p) => p.id === "pierce")?.note || ""), "Pierce's last name (Habayeb) is marked needs confirming", "no note");
+  const about = readLocal("gleyde-security/public/about.html") || "";
+  check(/class="role">COO &amp; CFO<\/p>\s*<h3>Tristan Kerr<\/h3>/.test(about), "About page: Tristan Kerr, COO & CFO", "title not found next to his name");
+  check(!/Chief Technology Officer/i.test(about), "About page: no Chief Technology Officer title", "still there");
+  const setup = readLocal("gleyde-security/docs/command/SETUP.md") || "";
+  check(/Tristan Kerr, COO & CFO \| Admin/.test(setup), "SETUP.md: Tristan Kerr, COO & CFO, admin", "not in the people table");
+  const glass = readLocal("gleyde-security/public/command/break-glass.html") || "";
+  check(/Tristan Kerr<\/strong>, COO &amp; CFO/.test(glass), "Break glass: Tristan Kerr, COO & CFO", "title missing");
+  const stray = TEAM_FILES.flatMap((rel) => {
+    const p = path.join(ROOT, rel);
+    if (!existsSync(p)) return [];
+    const files = statSync(p).isDirectory() ? walk(p) : [p];
+    return files.filter((f) => /\.(js|mjs|html|md|css)$/.test(f) && !f.endsWith(path.join("scripts", "claims.mjs")) && NOT_TEAM.test(readFileSync(f, "utf8"))).map((f) => path.relative(ROOT, f));
+  });
+  check(stray.length === 0, "Nobody outside the four is named in the team lists, access examples or tests", stray.join(", "));
+  return out;
+}
+
 export async function checkAll() {
   const { SYSTEMS } = await import(path.join(SITE, "public/command/js/content/systems.js"));
-  return SYSTEMS.map(checkSystem);
+  return [...SYSTEMS.map(checkSystem), await checkTeam()];
 }

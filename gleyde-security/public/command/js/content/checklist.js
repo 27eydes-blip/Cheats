@@ -97,8 +97,8 @@ export const CHECKLIST = [
     why: "CALLER_ADMIN_EMAILS makes people admins here AND in the caller dashboard. COMMAND_TEAM_EMAILS is the second lock: anyone else who passes Access is refused.",
     do: [
       `${CF} → ${VARS}.`,
-      "CALLER_ADMIN_EMAILS: both admins' emails, comma-separated (Sammy and Tristan, needs confirming).",
-      "COMMAND_TEAM_EMAILS: the team members' emails, comma-separated (Pierce and Mateo).",
+      "CALLER_ADMIN_EMAILS: both admins' emails, comma-separated (Sammy Eyde and Tristan Kerr).",
+      "COMMAND_TEAM_EMAILS: the two callers' emails, comma-separated (Pierce Habayeb and Mateo Juncaj). Nobody else.",
       "Type the emails only into Cloudflare. Never into the repo, chat or a task note.",
     ],
     verify: ["Preflight shows CALLER_ADMIN_EMAILS with 2 entries and COMMAND_TEAM_EMAILS set.", "After deploy: a team member sees no Admin section, and /command/#/admin/leads says \"Admins only\"."],
