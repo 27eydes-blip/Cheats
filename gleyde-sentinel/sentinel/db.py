@@ -6,9 +6,10 @@ import json
 import os
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS scans (
@@ -328,6 +329,23 @@ class Database:
                 raise
             self._conn.commit()
             return cur
+
+    @contextmanager
+    def transaction(self) -> Iterator[Callable[..., sqlite3.Cursor]]:
+        """Several writes that must land together or not at all (``execute`` commits after each one).
+        Yields an ``execute(sql, params)`` for use inside the block; commits at the end, rolls back on any
+        error. Holds the lock throughout, so no reader in this process sees a half-done change, and
+        BEGIN IMMEDIATE serialises other processes writing the same database."""
+        with self._lock:
+            if self._conn.in_transaction:  # a failed statement elsewhere left sqlite's implicit one open
+                self._conn.rollback()
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield lambda sql, params=(): self._conn.execute(sql, db_params(params))
+            except BaseException:
+                self._conn.rollback()
+                raise
+            self._conn.commit()
 
     def query(self, sql: str, params: tuple[Any, ...] | dict[str, Any] = ()) -> list[dict[str, Any]]:
         with self._lock:

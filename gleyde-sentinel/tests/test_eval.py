@@ -124,3 +124,18 @@ def test_cli_eval(cfg: Config, monkeypatch, capsys, tmp_path: Path):
     assert cli.main(["eval", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["train"]["malicious"]["samples"] > 0 and data["test"]["malicious"]["samples"] > 0
+
+
+def test_zip_samples_do_not_depend_on_the_clock(monkeypatch):
+    """zipfile stamps entries with the current time (2 s resolution), so two builds of the corpus that
+    straddled a 2-second boundary differed: test_corpus_is_deterministic_and_labelled failed now and then
+    on a loaded machine. Every archive the corpus makes must be byte-identical whenever it is made."""
+    import time
+
+    from sentinel.evaluation_heldout import heldout
+
+    def build(at: float):
+        monkeypatch.setattr(time, "time", lambda: at)
+        return [(s.name, s.data) for s in EV.corpus()] + [(s.name, s.data) for s in heldout()]
+
+    assert build(1_000_000_000.0) == build(1_900_000_000.0)

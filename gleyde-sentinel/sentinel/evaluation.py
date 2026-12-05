@@ -85,11 +85,19 @@ class Outcome:
 
 
 # ---- the corpus ------------------------------------------------------------------------------
+ARCHIVE_MTIME = 1_700_000_000  # every archive member gets this time, so the corpus is byte-reproducible
+
+
 def _zip(members: dict[str, bytes]) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for n, d in members.items():
-            zf.writestr(n, d)
+            # A fixed time, as _tar and _gz use: writestr(name, ...) stamps the current time, so the corpus
+            # was not byte-reproducible (two builds straddling a 2-second boundary differed).
+            zi = zipfile.ZipInfo(n, date_time=time.gmtime(ARCHIVE_MTIME)[:6])
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0o644 << 16
+            zf.writestr(zi, d)
     return buf.getvalue()
 
 
@@ -99,7 +107,7 @@ def _tar(members: dict[str, bytes]) -> bytes:
         for n, d in members.items():
             ti = tarfile.TarInfo(n)
             ti.size = len(d)
-            ti.mtime = 1_700_000_000
+            ti.mtime = ARCHIVE_MTIME
             tf.addfile(ti, io.BytesIO(d))
     return buf.getvalue()
 

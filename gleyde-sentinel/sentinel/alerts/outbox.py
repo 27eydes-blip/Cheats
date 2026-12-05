@@ -192,8 +192,15 @@ class DeliveryWorker:
                             (f"attempt {attempts} failed, retrying: {error}"[:500], attempts, nxt, row["id"]))
             self.log(f"alert delivery attempt {attempts} failed ({ch}): {error}")
             return
-        self.db.execute("UPDATE alert_deliveries SET status='failed', error=?, attempts=?, payload=NULL, at=? WHERE id=?",
-                        (f"gave up after {attempts} attempts: {error}"[:500], attempts, utcnow(), row["id"]))
+        # Giving up and putting the alert back in the digest are one transaction: two separate commits
+        # could leave a delivery 'failed' with its payload gone and the alert in no digest, for good, if
+        # the process died (or the second write failed) in between; readers also saw the half-done state.
+        ids = alert_ids if row["kind"] == "digest" else ([row["alert_id"]] if row["alert_id"] else [])
+        with self.db.transaction() as execute:
+            execute("UPDATE alert_deliveries SET status='failed', error=?, attempts=?, payload=NULL, at=? WHERE id=?",
+                    (f"gave up after {attempts} attempts: {error}"[:500], attempts, utcnow(), row["id"]))
+            if ids and row["kind"] in ("immediate", "digest"):  # nothing is lost: back to the digest
+                execute(f"UPDATE alerts SET digest_pending=1 WHERE id IN ({','.join('?' * len(ids))})", tuple(ids))  # nosec B608 - only constant SQL fragments or '?' placeholders are interpolated; values are bound parameters
         self.log(f"alert delivery failed for good ({ch}): {error}")
         if row["kind"] == "report":
             from sentinel.alerts.engine import AlertEngine, AlertInput
@@ -201,10 +208,6 @@ class DeliveryWorker:
             AlertEngine(self.cfg, self.db).raise_alert(AlertInput(
                 "report", f"email-failed-{row['id']}", "Monthly report email could not be sent",
                 [error, "The report is still in the reports folder. Check: sentinel alerts test"], severity="medium"))
-        # nothing is lost: back to the digest
-        ids = alert_ids if row["kind"] == "digest" else ([row["alert_id"]] if row["alert_id"] else [])
-        if ids and row["kind"] in ("immediate", "digest"):
-            self.db.execute(f"UPDATE alerts SET digest_pending=1 WHERE id IN ({','.join('?' * len(ids))})", tuple(ids))  # nosec B608 - only constant SQL fragments or '?' placeholders are interpolated; values are bound parameters
 
     def flush(self, timeout: float) -> bool:
         """For short-lived commands: send what is due now, wait up to ``timeout`` seconds.
