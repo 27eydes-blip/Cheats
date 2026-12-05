@@ -334,10 +334,34 @@ def _alert_test(cfg: Config, db: Any) -> Step:
     return Step("alert test", ok, redact(", ".join(parts) or "no channels") + note)
 
 
+def _privileged() -> bool:
+    from sentinel import keystore
+
+    return keystore.is_privileged()
+
+
+def _service_key_step(cfg: Config) -> Step:
+    """Give the system services THE SAME key setup was given (they get no environment variables and,
+    as root / SYSTEM, a different keychain). Phase 3D: without this, real Linux services had no key
+    and real Windows / macOS services made a new one nobody had a copy of."""
+    from sentinel import keystore
+
+    try:
+        info = keystore.find_key(cfg)
+        if info is None:
+            return Step("service key", False, "no quarantine key yet, so none for the services: set "
+                        f"{ENV_QUARANTINE_KEY}, then run sentinel key install-service")
+        path = keystore.write_service_key(info.key)
+    except keystore.KeyUnavailable as exc:
+        return Step("service key", False, str(exc))
+    return Step("service key", True, f"the services use the same key (fingerprint {keystore.fingerprint(info.key)}),"
+                f" stored for them in {path} (root / Administrators only)")
+
+
 def _install_services(cfg: Config, a: Answers, runner: Callable[[list[str]], int] | None) -> list[Step]:
     from sentinel.service import ServiceError, build_plan, install
 
-    out = []
+    out = [_service_key_step(cfg)] if _privileged() else []
     kinds = ["canary", "scheduler"] + (["files"] if a.file_watcher else [])
     for kind in kinds:
         try:

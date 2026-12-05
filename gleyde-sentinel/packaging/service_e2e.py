@@ -151,6 +151,11 @@ def main_running(args: argparse.Namespace) -> None:
          f"{' (STILL EICAR)' if EICAR in left else ''}", time.monotonic() - start)
     qa = wait(lambda: st.query("SELECT id, severity FROM alerts WHERE source='quarantine'"), 120) if q else []
     step("quarantine alert", bool(qa), f"{qa[:1]}", required=False)
+    if args.key_fingerprint:
+        fp = st.query("SELECT value FROM settings WHERE key='vault_key_fingerprint'")
+        got = fp[0]["value"] if fp else None
+        step("vault uses the installer's key", got == args.key_fingerprint,
+             f"vault key fingerprint {got}, installer's key {args.key_fingerprint}")
 
     # 4. kill the file watcher, wait for the service manager to restart it
     hb = st.heartbeats().get("file-watcher")
@@ -229,6 +234,7 @@ def main() -> int:
     ap.add_argument("--timeout", type=float, default=240)
     ap.add_argument("--restart-timeout", type=float, default=150)
     ap.add_argument("--report", default="service-e2e.json")
+    ap.add_argument("--key-fingerprint", help="fingerprint of the key given to the installer (sentinel.keystore)")
     ap.add_argument("--after-uninstall", action="store_true")
     args = ap.parse_args()
     path = Path(args.report)

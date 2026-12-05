@@ -133,6 +133,8 @@ def test_windows_task_xml(tmp_path: Path):
     assert p == tmp_path / f"{WINDOWS_TASK}.xml"
     assert "<BootTrigger>" in xml and "S-1-5-18" in xml and "<Hidden>true</Hidden>" in xml
     assert "<RestartOnFailure>" in xml and "canary watch" in xml
+    # restart after a kill: a repeating trigger (IgnoreNew makes it a no-op while the task runs)
+    assert "<Interval>PT1M</Interval>" in xml and "<MultipleInstancesPolicy>IgnoreNew" in xml
     assert plan.install_commands[0][:4] == ["schtasks", "/Create", "/TN", WINDOWS_TASK]
     user = build_plan(None, tmp_path, platform="windows", system=False, python=r"C:\py\python.exe", workdir="C:\\")
     assert "<LogonTrigger>" in next(iter(user.files.values())).decode("utf-16")

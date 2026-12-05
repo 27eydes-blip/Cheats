@@ -161,12 +161,14 @@ jobs:
           set -euo pipefail
           T="$RUNNER_TEMP/gs"; mkdir -p "$T/protect"
           KEY=$(python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
+          FP=$(python -c "import hmac,hashlib,sys;print(hmac.new(sys.argv[1].encode(),b'gleyde-sentinel vault key fingerprint',hashlib.sha256).hexdigest()[:16])" "$KEY")
           printf '[setup]\nclient_name = "CI Dental"\nprotect = ["%s"]\nfile_watcher = true\nkey_store = "env"\ntest_alerts = false\n' "$T/protect" > "$T/answers.toml"
           A=$(ls dist/gleyde-sentinel-*.tar.gz)
           sudo env GLEYDE_QUARANTINE_KEY="$KEY" GLEYDE_DASHBOARD_PASSWORD="ci-$(python -c 'import secrets;print(secrets.token_hex(12))')" \
             sh dist/install.sh "$A" --answers "$T/answers.toml" --prefix "$T/opt" --bindir "$T/bin" --state "$T/state"
           sudo "$(which python)" packaging/service_e2e.py --exe "$T/opt/sentinel" --config "$T/state/sentinel.toml" \
-            --prefix "$T/opt" --protect "$T/protect" --launcher "$T/bin/sentinel" --report "$PWD/service-e2e.json" || echo FAILED > "$T/failed"
+            --prefix "$T/opt" --protect "$T/protect" --launcher "$T/bin/sentinel" --report "$PWD/service-e2e.json" \
+            --key-fingerprint "$FP" || echo FAILED > "$T/failed"
           sudo sh dist/install.sh --uninstall --prefix "$T/opt" --bindir "$T/bin" --state "$T/state"
           sudo "$(which python)" packaging/service_e2e.py --after-uninstall --exe "$T/opt/sentinel" --config "$T/state/sentinel.toml" \
             --prefix "$T/opt" --launcher "$T/bin/sentinel" --report "$PWD/service-e2e.json" || echo FAILED > "$T/failed"
@@ -181,6 +183,7 @@ jobs:
           $t = 'C:\gs-e2e'; New-Item -ItemType Directory -Force "$t\protect" | Out-Null
           $env:GLEYDE_QUARANTINE_KEY = python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
           $env:GLEYDE_DASHBOARD_PASSWORD = 'ci-' + (python -c "import secrets;print(secrets.token_hex(12))")
+          $fp = python -c "import hmac,hashlib,os;print(hmac.new(os.environ['GLEYDE_QUARANTINE_KEY'].encode(),b'gleyde-sentinel vault key fingerprint',hashlib.sha256).hexdigest()[:16])"
           $protect = ("$t\protect" -replace '\\', '/')
           Set-Content -Encoding utf8 "$t\answers.toml" "[setup]`nclient_name = `"CI Dental`"`nprotect = [`"$protect`"]`nfile_watcher = true`nkey_store = `"env`"`ntest_alerts = false`n"
           $zip = (Get-ChildItem dist\gleyde-sentinel-*.zip).FullName
@@ -188,7 +191,7 @@ jobs:
           if ($LASTEXITCODE) { throw "install failed: $LASTEXITCODE" }
           Remove-Item Env:GLEYDE_QUARANTINE_KEY, Env:GLEYDE_DASHBOARD_PASSWORD
           $failed = $false
-          python packaging\service_e2e.py --exe "$t\app\sentinel.exe" --config "$t\state\sentinel.toml" --prefix "$t\app" --protect "$t\protect" --report "$PWD\service-e2e.json"
+          python packaging\service_e2e.py --exe "$t\app\sentinel.exe" --config "$t\state\sentinel.toml" --prefix "$t\app" --protect "$t\protect" --report "$PWD\service-e2e.json" --key-fingerprint $fp
           if ($LASTEXITCODE) { $failed = $true }
           & .\dist\install.ps1 -Uninstall -InstallDir "$t\app" -StateDir "$t\state"
           python packaging\service_e2e.py --after-uninstall --exe "$t\app\sentinel.exe" --config "$t\state\sentinel.toml" --prefix "$t\app" --report "$PWD\service-e2e.json"

@@ -988,6 +988,24 @@ def cmd_key_generate(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_key_install_service(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import keystore
+
+    try:
+        info = keystore.find_key(cfg)
+        if info is None:
+            print(f"error: no key to install: set {ENV_QUARANTINE_KEY} (or store one in the keychain) first",
+                  file=sys.stderr)
+            return EXIT_ERROR
+        path = keystore.write_service_key(info.key)
+    except keystore.KeyUnavailable as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"The services will use the key from {info.source} (fingerprint {keystore.fingerprint(info.key)}), "
+          f"stored for them in {path} (root / Administrators only). Restart them: sentinel service install")
+    return EXIT_OK
+
+
 def cmd_key_migrate(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel import keystore
 
@@ -1562,6 +1580,8 @@ def build_parser() -> argparse.ArgumentParser:
     kg.set_defaults(func=cmd_key_generate)
     ks.add_parser("migrate", help="move a Phase-1 quarantine.key file into the OS keychain"
                   ).set_defaults(func=cmd_key_migrate)
+    ks.add_parser("install-service", help="give the background services the current key (root/Administrator)"
+                  ).set_defaults(func=cmd_key_install_service)
 
     i = sub.add_parser("intel", help="threat-intel lookups (hash only unless --upload)")
     isub = i.add_subparsers(dest="action", required=True)

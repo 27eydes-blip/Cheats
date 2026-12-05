@@ -39,6 +39,13 @@ def memory_keyring(monkeypatch):
     for name in ("GLEYDE_SMTP_USER", "GLEYDE_SMTP_PASSWORD", "GLEYDE_SENDGRID_API_KEY", "GLEYDE_TWILIO_ACCOUNT_SID",
                  "GLEYDE_TWILIO_AUTH_TOKEN"):
         monkeypatch.delenv(name, raising=False)
+    # The machine's real service key file (/etc/gleyde-sentinel/...) must never leak into a test.
+    import tempfile
+
+    from sentinel import keystore
+
+    svc = Path(tempfile.mkdtemp(prefix="gs-svc-key-")) / "quarantine.key"
+    monkeypatch.setattr(keystore, "service_key_path", lambda: svc)
     previous = keyring.get_keyring()
     kr = MemoryKeyring()
     keyring.set_keyring(kr)

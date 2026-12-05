@@ -2,10 +2,19 @@
 
 Lookup order:
 1. ``$GLEYDE_QUARANTINE_KEY`` (a Fernet key): for servers, services and CI.
-2. The OS keychain via ``keyring``: macOS Keychain, Windows Credential Manager,
+2. The service key file (Phase 3D): written by ``sentinel setup`` / ``sentinel key install-service``
+   when the key came from the environment, so the background services (which get no environment
+   variables) use THE SAME key. Readable only by root / SYSTEM and Administrators, and kept away
+   from the vault: ``/etc/gleyde-sentinel/quarantine.key`` (Linux, macOS),
+   ``%ProgramData%/Gleyde Sentinel Keys/quarantine.key`` (Windows).
+3. The OS keychain via ``keyring``: macOS Keychain, Windows Credential Manager,
    Secret Service (GNOME Keyring / KWallet) on Linux desktops.
-3. Legacy ``<data_dir>/quarantine.key`` from Phase 1, read-only and with a
+4. Legacy ``<data_dir>/quarantine.key`` from Phase 1, read-only and with a
    warning, until ``sentinel key migrate`` moves it into the keychain.
+
+Found on real machines (Phase 3D): without (2), Linux services had no key at all (no keychain for a
+headless root), and on Windows and macOS the services silently created a NEW key in the SYSTEM/root
+keychain, so the key the installer was given was not the key protecting the vault.
 
 A new key is only created automatically in the keychain. With no usable
 keychain and no environment variable, Sentinel stops and says how to set one;
@@ -20,6 +29,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import subprocess  # nosec B404 - icacls with a fixed argv, to lock down the service key file on Windows
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -61,6 +72,78 @@ def _validate(key: bytes, source: str) -> bytes:
     except (ValueError, TypeError) as exc:
         raise KeyUnavailable(f"the key from {source} is not a valid Fernet key (32 url-safe base64 bytes)") from exc
     return key
+
+
+# ---- service key file ----------------------------------------------------------
+def service_key_path() -> Path:
+    if sys.platform.startswith("win"):
+        return Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "Gleyde Sentinel Keys" / "quarantine.key"
+    return Path("/etc/gleyde-sentinel/quarantine.key")
+
+
+def is_privileged() -> bool:
+    if sys.platform.startswith("win"):
+        try:
+            import ctypes
+
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001
+            return False
+    return os.geteuid() == 0
+
+
+def _service_key() -> bytes | None:
+    path = service_key_path()
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    if os.name == "posix":
+        if st.st_uid not in (0, os.geteuid()) or st.st_mode & 0o077:
+            raise KeyUnavailable(f"{path} must be owned by root and readable only by root "
+                                 f"(chown root {path}; chmod 600 {path})")
+    try:
+        data = path.read_bytes().strip()
+    except PermissionError:
+        return None  # not root: the services can read it, this user cannot
+    except OSError:
+        return None
+    return _validate(data, str(path)) if data else None
+
+
+def write_service_key(key: bytes) -> Path:
+    """Store ``key`` where the services read it. Root / Administrators only; refuses to overwrite a
+    DIFFERENT key (that would lock the vault's existing files away from the services)."""
+    _validate(key, "the key to store")
+    if not is_privileged():
+        raise KeyUnavailable("storing the key for the services needs root / Administrator")
+    path = service_key_path()
+    existing = _service_key()
+    if existing is not None:
+        if hmac.compare_digest(existing, key):
+            return path
+        raise KeyUnavailable(f"{path} already holds a different key (fingerprint {fingerprint(existing)}); "
+                             "remove it first only if no quarantined file needs it")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        os.chmod(path.parent, 0o700)
+    if sys.platform.startswith("win"):
+        # SYSTEM and Administrators only, nothing inherited from ProgramData (where Users may read).
+        # Set on the folder BEFORE the key is written, so the new file inherits it from the start.
+        r = subprocess.run(["icacls", str(path.parent), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F",
+                            "*S-1-5-32-544:(OI)(CI)F"], capture_output=True, check=False,
+                           timeout=60)  # nosec B603 B607
+        if r.returncode:
+            raise KeyUnavailable(f"could not restrict {path.parent}: icacls exit {r.returncode}")
+    tmp = path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, key + b"\n")
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.replace(tmp, path)
+    return path
 
 
 # ---- keyring -----------------------------------------------------------------
@@ -110,6 +193,9 @@ def find_key(cfg: Config) -> KeyInfo | None:
     env = os.environ.get(ENV_QUARANTINE_KEY)
     if env:
         return KeyInfo(_validate(env.strip().encode(), ENV_QUARANTINE_KEY), "env")
+    svc = _service_key()
+    if svc:
+        return KeyInfo(svc, "service-file")
     stored = _keyring_get(cfg)
     if stored:
         return KeyInfo(_validate(stored, "the OS keychain"), "keyring")

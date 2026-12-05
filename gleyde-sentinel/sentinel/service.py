@@ -173,6 +173,11 @@ def plan_windows(cmd: Sequence[str], workdir: str, system: bool, task_dir: Path,
         trigger = "<LogonTrigger><Enabled>true</Enabled></LogonTrigger>"
         principal = ("<Principal id=\"Author\"><LogonType>InteractiveToken</LogonType>"
                      "<RunLevel>LeastPrivilege</RunLevel></Principal>")
+    # Task Scheduler's RestartOnFailure does NOT restart a process that was killed or crashed after it
+    # started (seen on a real Windows runner, Phase 3D): the task just ends. A one-minute repeating
+    # trigger with IgnoreNew starts it again when it is not running and is a no-op while it runs.
+    trigger += ("<TimeTrigger><Repetition><Interval>PT1M</Interval><StopAtDurationEnd>false</StopAtDurationEnd>"
+                "</Repetition><StartBoundary>2024-01-01T00:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger>")
     xml = f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>{escape(description)}</Description></RegistrationInfo>
