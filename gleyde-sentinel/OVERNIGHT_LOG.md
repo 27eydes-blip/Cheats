@@ -4,7 +4,53 @@ Branch `phase-3b`, from `phase-3a`. Not merged to main.
 
 ## SUMMARY
 
-(written last)
+**CI: green.** Run 47455324780 on 5e3075bb: all 6 test jobs (Linux, Windows and macOS × Python 3.11 and 3.12),
+plus the 3 build jobs. Each build job builds the bundle and smoke-tests it (`--version`, `doctor --json`, EICAR
+scan and quarantine). It then installs it with the platform's install script, smoke-tests the installed copy,
+checks that a tampered archive is refused, and uninstalls. Locally: 752 passed and 1 skipped, three runs in a row.
+Not merged to main. Nothing signed or published.
+
+**Shipped**
+1. `sentinel setup` (guided and `--non-interactive`) and `sentinel doctor` (PASS/WARN/FAIL with a fix for each
+   line, `--json`). Doctor now also explains a missing or broken config instead of crashing.
+2. Standalone PyInstaller bundles for Windows, macOS and Linux, each with a `.sha256` file. `install.sh` and
+   `install.ps1` verify the checksum before extracting and support a clean uninstall. `docs/INSTALL.md` covers
+   the front-desk steps, SmartScreen and Gatekeeper.
+3. Script behaviour signals, a two-independent-signals rule, archives judged by their strongest member,
+   and archive recency. The eval now has a TRAIN set and a held-out TEST set (63 threats and 65 clean in all),
+   and the regression test covers held-out detection and both false-positive rates.
+4. Fleet check-in (off by default; HMAC, timestamp and nonce; whitelisted payload) and `sentinel fleet-server`
+   (login, CSRF and Host checks, Fleet page, stale-machine alerts).
+
+**BLOCKED:** nothing.
+
+**Held-out eval (synthetic material only, NOT a real-world catch rate):** TEST 22 of 32 threats quarantined
+(68.8%), 1 of 33 clean files quarantined (3.0%). TRAIN 26 of 31 (83.9%), 0 of 32. Phase 3A was 13 of 21 on the
+old corpus. The same person wrote the TEST samples and the logic: "held out" only means they were not looked at
+while the logic changed.
+
+**Still weak (blunt)**
+- The bundle has never run as an installed SYSTEM/root service. CI installs with `--no-services`. The first
+  client install is the first real run of the services from the bundle.
+- Unsigned binaries: SmartScreen and Gatekeeper will warn, and some antivirus products may flag a PyInstaller
+  bundle.
+- Detection: one behaviour alone never quarantines (Defender switch-off, LSASS dump, base64-and-run are only
+  flagged). In-memory loaders are missed, and so is VBScript `.Run` without parentheses. Archives nested more
+  than 2 deep are not inspected, which is a cheap evasion. Packed binaries are flagged, never quarantined, on
+  purpose. The new rule quarantines a fresh vendor `curl | sh` installer that also enables a service: the
+  held-out false positive.
+- Fleet: never tested over the real internet (TLS, proxies, NAT, clock drift). It keeps the latest check-in
+  only, and the Fleet page has one shared password.
+- On Windows, doctor's "service installed" means the task XML was written, not that Task Scheduler accepted
+  it. The heartbeat is the real proof.
+- Process: Item 2 needed a second, workflow-only commit (my CI step wrote into a root-owned folder). The Item 1
+  Windows test fix landed inside the Item 2 commit. The workflow-only commit and the docs-only commit were not
+  preceded by a fresh full suite run, though the suite was green before and after both.
+
+**Shield promises:** no "Not real" row became real in 3B. Unchanged real ones: alerts by email and SMS,
+scheduled scans, monthly report, uptime/SSL/SPF/DKIM/DMARC/header checks. Still not real: outdated-software and
+plugin alerts, website malware scanning, a letter grade. 3B makes delivery real: an installer and wizard a
+technician can run at a front desk, a doctor check, and a basic (untested-on-internet) fleet view.
 
 ## Decisions made without asking
 
