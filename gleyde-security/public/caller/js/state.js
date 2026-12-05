@@ -3,6 +3,7 @@ export const state = {
   me: null, // { user, dailyGoal, outcomes, industries, today }
   lastCheck: null, // most recent check result this session, for the script's Results stage
   stale: new Set(), // views whose data should be reloaded next time they open
+  shortcuts: true, // single-key shortcuts (WCAG 2.1.4: the caller can switch them off)
 };
 
 export function markStale(...views) {

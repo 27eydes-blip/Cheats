@@ -4,6 +4,7 @@
 import { $, clear, el, setStatus } from "./dom.js";
 import { watchDnc } from "./leads-ui.js";
 import { leadToForm, prefillLog } from "./log.js";
+import { chordPending } from "./palette.js";
 import { industryScript, initPrep, loadPrep, prepFor } from "./prep.js";
 import { logOutcome, nextLead } from "./queue.js";
 import { OBJECTIONS, STAGES } from "./script-data.js";
@@ -14,7 +15,6 @@ let startedAt = 0;
 let tick = null;
 let lastDuration = null; // seconds of the call that just ended, for the outcome bar
 let dncRun = null;
-let kbdOn = true; // kept in memory only: the dashboard stores nothing in the browser
 
 export const isLive = () => tick !== null;
 const typing = (e) => e.target instanceof Element && Boolean(e.target.closest("input, textarea, select, [contenteditable]"));
@@ -137,7 +137,7 @@ function objectionCard(o, prefix = "obj") {
 }
 
 function setKbd(on) {
-  kbdOn = on;
+  state.shortcuts = on; // kept in memory only: the dashboard stores nothing in the browser
   $("#kbd-on").checked = on;
   $("#ob-keys").hidden = !on;
   [...$("#ob-grid").children].forEach((b, i) => {
@@ -219,26 +219,31 @@ export function initCall() {
     });
   });
   $("#ob-skip").addEventListener("click", () => outcomeBar(false));
+  // Capture phase, so on this screen N and S mean "next lead" and "start/end call" rather than
+  // the palette's global jumps; a "g then s" jump that's already started is left to the palette.
   document.addEventListener("keydown", (e) => {
-    if (!kbdOn || $("[data-view=call]").hidden || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
-    if (document.querySelector("dialog[open]")) return;
+    if (!state.shortcuts || $("[data-view=call]").hidden || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
+    if (document.querySelector("dialog[open]") || chordPending()) return;
     const key = e.key.toLowerCase();
     if (!$("#outcome-bar").hidden) {
       const n = Number(e.key);
       const btn = Number.isInteger(n) && n >= 1 ? grid.children[n - 1] : null;
       if (!btn) return;
       e.preventDefault();
+      e.stopImmediatePropagation();
       btn.click();
       return;
     }
     if (key === "s") {
       e.preventDefault();
+      e.stopImmediatePropagation();
       $("#call-toggle").click();
-    } else if (key === "n" && !isLive()) {
+    } else if (key === "n") {
       e.preventDefault();
+      e.stopImmediatePropagation();
       loadNext();
     }
-  });
+  }, true);
   setKbd(true);
   $("#kbd-on").addEventListener("change", (e) => setKbd(e.target.checked));
   $("#call-next").addEventListener("click", () => loadNext());
