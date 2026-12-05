@@ -24,7 +24,7 @@ Proven means tested in CI on Windows, macOS and Linux runners, or in this contai
 - **Install, background services, restart after a kill, and clean uninstall.**
 - **Signed-update mechanism with rollback.** Tested with a throwaway key.
 - **Hardened against the review's findings.** Folder-swap attacks on quarantine and restore, file ownership on install, login lockout abuse, secrets in world-readable settings, alert header characters, backup key-derivation abuse, DNS spoofing, insecure fleet cookies.
-- **Stability.** The full test suite on the final code across 100 runs: **[RESULT]**. CI on all 3 OSes: **[RESULT]**.
+- **Stability.** The full test suite on the final code across 100 runs: **[RESULT]**. CI on all 3 OSes: **all 23 jobs passed** (run 47561410580).
 - **Clean-system false positives.** 0 files would be quarantined across 3.1 million files on the three runner images.
 
 ## Unproven (built, never run for real)

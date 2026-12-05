@@ -12,7 +12,7 @@ office PC. Nobody uses them, they have no other security software, and they neve
 | Flaky-test hunt (earlier work): 55 full-suite runs in random order, 4 parallel workers, and under CPU load | `d19ca4c1` + test fixes | Found and fixed 3 causes: clock-dependent test names (7 of 20 parallel runs), a stopwatch memory test under load (1 of 15), and **a real bug** in naming the process that touched a decoy (it could name the wrong process when two had the same name) |
 | 100 runs on the stability commit | `ad8882c6` | 14 of 14 clean, then stopped and restarted on newer code (below) |
 | **100 full-suite runs on the final code**: 2 × 50 serial runs side by side on a 4-core machine | `40e77b4a` | **[FILLED IN BELOW WHEN COMPLETE]** |
-| Full CI on all 3 OSes, Python 3.11 and 3.12 | `40e77b4a`, run 47561410580 | **[FILLED IN BELOW WHEN COMPLETE]** |
+| Full CI on all 3 OSes, Python 3.11 and 3.12 | `40e77b4a`, run 47561410580 | **All 23 jobs passed**: tests on 3 OSes × 2 Pythons, static analysis, build, services, update path, real network, clean-system scan, 30-min soak |
 
 **The "run 70" timing failure and the 2.4-second stall.**
 - *What happened:* a test that required a step to finish within a fixed time failed once in about 70 runs; the step had stalled for 2.4 s.
@@ -47,9 +47,9 @@ office PC. Nobody uses them, they have no other security software, and they neve
 
 | OS | Files scanned | Would be quarantined | Code |
 |---|---|---|---|
-| macOS runner image | 1.45 million | **0** | `d19ca4c1` (rerun on `40e77b4a`: **[FILLED IN BELOW]**) |
-| Windows runner image | 952,000 | **0** | same |
-| Ubuntu runner image | 716,000 | **0** | same |
+| macOS runner image | 1,453,827 | **0** | `40e77b4a` (47 min; 0 also on `d19ca4c1`) |
+| Windows runner image | 951,864 | **0** | `40e77b4a` (64 min) |
+| Ubuntu runner image | 707,180 | **0** | `40e77b4a` (35 min) |
 
 A runner image is a developer machine full of compilers and SDKs, not an office PC with practice-management
 software, scanners and old installers. **False positives on real office PCs are unproven.** The beta plan
@@ -71,8 +71,8 @@ Measured in this Linux container: 15 minutes, all four Sentinel processes runnin
 Notes:
 - The file watcher's 20 MB/hour of idle writes is more than expected for an idle tool. It is likely heartbeats and SQLite journal traffic. **Not investigated further; worth fixing before wide use** (it is harmless on an SSD but noticeable).
 - A full scan's cost depends on the machine. CI scanned 0.7 to 1.45 million files per runner in the clean-system job.
-- **30-minute soak (CI, Linux):** memory flat at 117 MB.
-  - Fleet check-in time grew from 5 to 238 ms and purge time from 4 to 70 ms, because each check-in re-verifies the whole audit log (security review #16).
+- **30-minute soak (CI, Linux, `40e77b4a`):** passed (3,680 rounds); memory flat at 117 MB.
+  - Fleet check-in time grew from 5 to about 236 ms and purge time from 4 to 70 ms, because each check-in re-verifies the whole audit log (security review #16).
   - Harmless at this scale; fleet is off by default.
 - **2-hour accelerated soak (CI, all 3 OSes; months of simulated time):** passed on `phase-3d` (run 47503669854). A rerun on `40e77b4a` was started: **[FILLED IN BELOW]**.
 - **Not measured:** a real PC under office load, a laptop on battery, a large shared drive, or a network drive.
