@@ -192,7 +192,7 @@ class DeliveryWorker:
         # nothing is lost: back to the digest
         ids = alert_ids if row["kind"] == "digest" else ([row["alert_id"]] if row["alert_id"] else [])
         if ids and row["kind"] in ("immediate", "digest"):
-            self.db.execute(f"UPDATE alerts SET digest_pending=1 WHERE id IN ({','.join('?' * len(ids))})", tuple(ids))
+            self.db.execute(f"UPDATE alerts SET digest_pending=1 WHERE id IN ({','.join('?' * len(ids))})", tuple(ids))  # nosec B608 - only constant SQL fragments or '?' placeholders are interpolated; values are bound parameters
 
     def flush(self, timeout: float) -> bool:
         """For short-lived commands: send what is due now, wait up to ``timeout`` seconds.

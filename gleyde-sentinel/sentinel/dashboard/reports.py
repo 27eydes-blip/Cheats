@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape  # nosec B406 - escape() is used to escape output, nothing is parsed
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 

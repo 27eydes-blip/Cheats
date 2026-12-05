@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -221,8 +222,38 @@ MIGRATIONS: list[tuple[str, str, str]] = [
     ("alert_deliveries", "next_epoch", "REAL"),  # queued: not before this time (retry backoff)
     ("uptime", "stopped_clean", "INTEGER NOT NULL DEFAULT 0"),  # ended by a clean shutdown (planned)
     ("alerts", "acked_at", "TEXT"),  # acknowledged (sentinel alerts ack / dashboard); cleared if it happens again
-    ("alerts", "acked_by", "TEXT"),  # rate-limit bucket: normal | critical | summary  # JSON: YARA matches with rule, tier, source, points, reason
+    ("alerts", "acked_by", "TEXT"),
+    ("quarantine", "original_path_raw", "TEXT"),  # hex of the name's bytes when it is not UTF-8 (exact restore)  # rate-limit bucket: normal | critical | summary  # JSON: YARA matches with rule, tier, source, points, reason
 ]
+
+
+def db_text(value: Any) -> Any:
+    """A str that SQLite can store. File names that are not valid UTF-8 reach Python as lone
+    surrogates (os.fsdecode's surrogateescape), which sqlite3 refuses to encode: one such file
+    used to stop a whole scan. They are stored with the raw bytes shown as \\xNN. Callers that
+    need the exact name back (quarantine restore) keep it separately, see ``fs_raw``."""
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            return value.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+    return value
+
+
+def db_params(params: Any) -> Any:
+    if isinstance(params, dict):
+        return {k: db_text(v) for k, v in params.items()}
+    return tuple(db_text(v) for v in params)
+
+
+def fs_raw(path: Any) -> str | None:
+    """Hex of the exact file-name bytes when the name is not valid UTF-8, else None."""
+    s = str(path)
+    try:
+        s.encode("utf-8")
+        return None
+    except UnicodeEncodeError:
+        return os.fsencode(s).hex()
 
 
 def utcnow() -> str:
@@ -254,13 +285,13 @@ class Database:
 
     def execute(self, sql: str, params: tuple[Any, ...] | dict[str, Any] = ()) -> sqlite3.Cursor:
         with self._lock:
-            cur = self._conn.execute(sql, params)
+            cur = self._conn.execute(sql, db_params(params))
             self._conn.commit()
             return cur
 
     def query(self, sql: str, params: tuple[Any, ...] | dict[str, Any] = ()) -> list[dict[str, Any]]:
         with self._lock:
-            return [dict(r) for r in self._conn.execute(sql, params).fetchall()]
+            return [dict(r) for r in self._conn.execute(sql, db_params(params)).fetchall()]
 
     def query_one(self, sql: str, params: tuple[Any, ...] | dict[str, Any] = ()) -> dict[str, Any] | None:
         rows = self.query(sql, params)

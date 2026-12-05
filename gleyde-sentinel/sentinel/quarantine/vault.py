@@ -22,7 +22,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from sentinel import keystore
 from sentinel.config import Config
-from sentinel.db import Database, utcnow
+from sentinel.db import Database, fs_raw, utcnow
 from sentinel.quarantine import placeholder
 
 EXEC_BITS = stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
@@ -124,10 +124,10 @@ class QuarantineVault:
                            if self.cfg.quarantine.placeholder else None)
         cur = self.db.execute(
             "INSERT INTO quarantine(scan_id, sha256, original_path, vault_name, size, score, reasons,"
-            " original_mode, original_mtime, original_atime, placeholder_sha256, status, quarantined_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?, 'quarantined', ?)",
+            " original_mode, original_mtime, original_atime, placeholder_sha256, status, quarantined_at,"
+            " original_path_raw) VALUES (?,?,?,?,?,?,?,?,?,?,?, 'quarantined', ?, ?)",
             (scan_id, sha, str(src), vault_name, st.st_size, score, json.dumps(reasons),
-             stat.S_IMODE(st.st_mode), st.st_mtime, st.st_atime, placeholder_sha, utcnow()),
+             stat.S_IMODE(st.st_mode), st.st_mtime, st.st_atime, placeholder_sha, utcnow(), fs_raw(src)),
         )
         qid = int(cur.lastrowid or 0)
 
@@ -165,11 +165,13 @@ class QuarantineVault:
             raise QuarantineError(f"no quarantine record #{qid}")
         if row["status"] != "quarantined":
             raise QuarantineError(f"record #{qid} is already {row['status']}")
-        dest = Path(to).resolve() if to else Path(row["original_path"])
+        original = (Path(os.fsdecode(bytes.fromhex(row["original_path_raw"]))) if row.get("original_path_raw")
+                    else Path(row["original_path"]))
+        dest = Path(to).resolve() if to else original
 
         if dest.exists() or dest.is_symlink():
             is_our_placeholder = (
-                str(dest) == row["original_path"]
+                dest == original
                 and row["placeholder_sha256"]
                 and dest.is_file() and not dest.is_symlink()
                 and _file_sha256(dest) == row["placeholder_sha256"]

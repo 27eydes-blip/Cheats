@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -42,8 +43,9 @@ from sentinel import __version__
 from sentinel.alerts.redact import redact
 from sentinel.config import Config
 from sentinel.db import Database
+from sentinel.logutil import swallowed
 
-ENV_SECRET = "GLEYDE_FLEET_SECRET"
+ENV_SECRET = "GLEYDE_FLEET_SECRET"  # nosec B105 - name of an environment variable, not a secret
 SERVER_ENV_PREFIX = "GLEYDE_FLEET_SECRET_"
 CLIENT_HEADER = "X-Gleyde-Client"
 SIG_HEADER = "X-Gleyde-Signature"
@@ -123,7 +125,7 @@ def sign(secret: str, cid: str, machine: str, payload: dict[str, Any],
 
 
 # ---- payload (whitelist) -----------------------------------------------------------------------
-_CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f  ‪-‮⁦-⁩]")
+_CTRL = re.compile("[\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]")
 
 
 def clean_text(v: Any, limit: int) -> str:
@@ -132,8 +134,8 @@ def clean_text(v: Any, limit: int) -> str:
 
 
 def _int(v: Any, hi: int = 10**9) -> int | None:
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or (isinstance(v, float) and not math.isfinite(v)):
+        return None  # NaN and Infinity are valid JSON to Python's parser, not numbers
     return max(0, min(hi, int(v)))
 
 
@@ -209,9 +211,12 @@ def _ids(v: Any) -> list[str]:
 
 # ---- sending ---------------------------------------------------------------------------------
 def _urllib_post(url: str, body: bytes, headers: dict[str, str], timeout: float) -> tuple[int, str]:
+    problem = url_problem(url)  # checked again here: urlopen would also accept file:// and others
+    if problem:
+        raise ValueError(problem)
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - https enforced by url_problem
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310 - scheme checked just above
             return resp.status, resp.read(2048).decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(2048).decode("utf-8", "replace")
@@ -285,7 +290,7 @@ def run_in_background(cfg: Config, db_path: Any) -> threading.Thread | None:
         try:
             maybe_checkin(cfg, db)
         except Exception:  # noqa: BLE001 - recorded by checkin(); a crash must not kill the scheduler
-            pass
+            swallowed("fleet check-in")
 
     t = threading.Thread(target=work, name="fleet-checkin", daemon=True)
     t.start()

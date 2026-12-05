@@ -26,7 +26,7 @@ from typing import Any, Callable
 
 from sentinel.config import ENV_QUARANTINE_KEY, Config, load_config
 
-ENV_DASHBOARD_PASSWORD = "GLEYDE_DASHBOARD_PASSWORD"
+ENV_DASHBOARD_PASSWORD = "GLEYDE_DASHBOARD_PASSWORD"  # nosec B105 - name of an environment variable, not a secret
 ANSWER_KEYS = {"config_path", "data_dir", "client_name", "machine_name", "plan", "protect", "quick_daily",
                "full_weekly", "canary_dirs", "email_transport", "email_from", "email_to", "smtp_host", "smtp_port",
                "smtp_security", "sms_transport", "sms_from", "sms_to", "report_to", "email_monthly",

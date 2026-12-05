@@ -296,7 +296,8 @@ class YaraEngine:
 
     def _match_community(self, data: bytes, externals: dict[str, str]) -> list[Finding]:
         cs = self.community
-        assert cs is not None
+        if cs is None:  # an invariant: kept under python -O, unlike assert
+            raise RuntimeError("internal invariant failed: cs is not None")
         ext = {"filename": "", "filepath": "", "extension": "", "filetype": "", "owner": "", **externals}
         matches: list[Any] = []
         capped = False

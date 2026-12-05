@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import math
 import os
 import secrets
 import sqlite3
@@ -38,6 +39,7 @@ from sentinel.config import Config
 from sentinel.dashboard import auth
 from sentinel.dashboard.app import SAFE_METHODS, SECURITY_HEADERS, TEMPLATES
 from sentinel.db import Database
+from sentinel.logutil import swallowed
 
 CHECKIN_PATH = "/api/checkin"
 PUBLIC_PATHS = {"/login", CHECKIN_PATH}
@@ -103,7 +105,10 @@ def verify(db: Database, headers: dict[str, str], body: bytes, now: float, max_s
     if not isinstance(msg, dict) or msg.get("v") != F.PROTOCOL or msg.get("client_id") != cid:
         raise Refused(400, "wrong protocol version or client id")
     ts = msg.get("ts")
-    if isinstance(ts, bool) or not isinstance(ts, (int, float)) or abs(now - ts) > max_skew:
+    if isinstance(ts, int) and not isinstance(ts, bool) and abs(ts) > 1e12:
+        ts = None  # an int too large for a float would raise OverflowError below
+    if (isinstance(ts, bool) or not isinstance(ts, (int, float)) or not math.isfinite(ts)
+            or abs(now - ts) > max_skew):  # NaN would pass a plain abs() > comparison
         raise Refused(401, f"timestamp outside the {max_skew}s window (check the machine's clock)")
     nonce = msg.get("nonce")
     if not isinstance(nonce, str) or not F.NONCE_RE.fullmatch(nonce):
@@ -256,7 +261,7 @@ def create_fleet_app(cfg: Config, db: Database | None = None, engine: Any = None
         token = secrets.token_urlsafe(32)
         resp = templates.TemplateResponse(request, "login.html", {
             "version": __version__, "csrf": token, "error": error, "next": "/",
-            "has_password": auth.has_password(db), "set_password_cmd": "sentinel fleet-server --set-password"},
+            "has_password": auth.has_password(db), "set_password_cmd": "sentinel fleet-server --set-password"},  # nosec B105 - help text naming a command, not a secret
             status_code=status)
         resp.set_cookie(auth.LOGIN_CSRF_COOKIE, token, httponly=True, samesite="strict", path="/login")
         return resp
@@ -311,7 +316,7 @@ def sweep_forever(cfg: Config, db_path: Path, engine_factory: Callable[[Database
         try:
             check_stale(cfg, db, engine)
         except Exception:  # noqa: BLE001 - keep sweeping; the page still shows red rows
-            pass
+            swallowed("fleet stale sweep")
 
 
 def ago(seconds: float) -> str:

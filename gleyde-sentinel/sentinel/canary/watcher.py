@@ -40,6 +40,7 @@ from sentinel.canary.attribution import (
 )
 from sentinel.config import Config
 from sentinel.db import Database, utcnow
+from sentinel.logutil import swallowed
 
 EVENT_LABELS = {
     "opened": "opened",
@@ -163,7 +164,7 @@ class CanaryWatcher:
                 t.join(timeout=5)
         try:
             health.mark_stopped(self.db)
-        except Exception:
+        except Exception:  # nosec B110 - best-effort 'stopped' mark at shutdown
             pass
 
     def _heartbeat_loop(self) -> None:
@@ -172,7 +173,7 @@ class CanaryWatcher:
                 self.refresh_canaries()
                 health.beat(self.db, self.canary_count, self.mode, self._started_at)
             except Exception:  # keep beating silently; a missing beat surfaces as WATCHER DOWN
-                pass
+                swallowed("canary heartbeat")
             from sentinel.alerts.engine import check_in_background
 
             check_in_background(self.cfg, self.db)  # alerts even when the scheduler is not installed
@@ -286,7 +287,7 @@ class CanaryWatcher:
             try:
                 self._snapshot.refresh()
             except Exception:
-                pass
+                swallowed("process snapshot refresh")
             needles = [canary["path"], Path(canary["path"]).name]
             who = self._snapshot.by_cmdline(needles, {self._own_pid})
         return who or ProcInfo()
@@ -370,4 +371,4 @@ class _Handler(FileSystemEventHandler):
         try:
             self.watcher.handle(event)
         except Exception:  # never crash or make noise on the monitored machine
-            pass
+            swallowed("canary event handler")

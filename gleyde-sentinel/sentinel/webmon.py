@@ -273,7 +273,7 @@ def parse_txt_response(msg: bytes, qid: int) -> tuple[list[str], bool]:
 
 
 def dns_txt(name: str, server: str, timeout: float) -> list[str]:
-    qid = random.randrange(1, 65535)
+    qid = random.randrange(1, 65535)  # nosec B311 - scheduling jitter, not security
     q = build_query(name, qid)
     fam = socket.AF_INET6 if ":" in server else socket.AF_INET
     with socket.socket(fam, socket.SOCK_DGRAM) as s:
@@ -431,7 +431,7 @@ def remove_site(db: Database, value: str) -> bool:
 
 
 def sites(db: Database, active_only: bool = True) -> list[dict[str, Any]]:
-    rows = db.query("SELECT * FROM websites" + (" WHERE active=1" if active_only else "") + " ORDER BY domain")
+    rows = db.query("SELECT * FROM websites" + (" WHERE active=1" if active_only else "") + " ORDER BY domain")  # nosec B608 - only constant SQL fragments or '?' placeholders are interpolated; values are bound parameters
     for r in rows:
         try:
             r["state"] = json.loads(r["state"]) if r["state"] else {}
@@ -465,7 +465,7 @@ def check_site(cfg: Config, db: Database, site: dict[str, Any], net: Net | None 
         state["cert"] = check_cert(net, domain, now)
         state["email"] = check_email(net, domain, list(w.dkim_selectors))
     state["checked_at"] = utcnow()
-    db.execute("UPDATE websites SET last_check_epoch=?, fails=?, state=?" + (", last_deep_epoch=?" if deep else "")
+    db.execute("UPDATE websites SET last_check_epoch=?, fails=?, state=?" + (", last_deep_epoch=?" if deep else "")  # nosec B608 - only constant SQL fragments or '?' placeholders are interpolated; values are bound parameters
                + " WHERE id=?", (now, fails, json.dumps(state), *((now,) if deep else ()), site["id"]))
 
     # ---- alerts (the engine collapses repeats of the same key)

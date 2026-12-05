@@ -24,7 +24,7 @@ from sentinel.scanner.checks import EICAR
 MONTH = "2026-10"
 START = datetime(2026, 10, 1, tzinfo=timezone.utc).timestamp()
 END = datetime(2026, 11, 1, tzinfo=timezone.utc).timestamp()
-HOSTILE = ('<script>alert(1)</script>"\'><img src=x onerror=alert(2)>‮gnp.exe\n\r\x00'
+HOSTILE = ('<script>alert(1)</script>"\'><img src=x onerror=alert(2)>\u202egnp.exe\n\r\x00'
            '{{7*7}} url(http://evil.invalid/x) ' + "A" * 4000)
 
 
@@ -147,7 +147,7 @@ def test_hostile_filenames(cfg: Config, db: Database, busy: str):
     html = paths[1].read_text()
     assert "<script>alert(1)" not in html and "<img src=x" not in html and "<b>u</b>" not in html
     assert "&lt;script&gt;" in html
-    assert "‮" not in html and "\\u202e" in html and "\x00" not in html
+    assert "\u202e" not in html and "\\u202e" in html and "\x00" not in html
     assert "evil.invalid" not in html or "url(http://evil.invalid" in html.replace("&#34;", '"')
     assert "A" * 400 not in html  # shortened, so the layout holds
     assert len(data.quarantined[0][0]) <= R.TEXT_MAX

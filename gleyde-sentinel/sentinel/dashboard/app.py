@@ -32,6 +32,7 @@ from sentinel.canary.health import file_watcher_health, scheduler_health, watche
 from sentinel.config import Config
 from sentinel.dashboard import auth, reports
 from sentinel.db import Database
+from sentinel.logutil import swallowed
 
 TEMPLATES = Path(__file__).parent / "templates"
 TEST_PER_HOUR = 5  # "Send test alert": at most this many per hour
@@ -213,7 +214,7 @@ def create_app(cfg: Config, db: Database | None = None,
     def canary(request: Request, suppressed: bool = False) -> HTMLResponse:
         where = "" if suppressed else "WHERE suppressed=0"
         return page(request, "canary.html", show_suppressed=suppressed,
-                    events=db.query(f"SELECT * FROM canary_events {where} ORDER BY id DESC LIMIT 500"),
+                    events=db.query(f"SELECT * FROM canary_events {where} ORDER BY id DESC LIMIT 500"),  # nosec B608 - only constant SQL fragments or '?' placeholders are interpolated; values are bound parameters
                     suppressed_count=db.query_one(
                         "SELECT COUNT(*) n FROM canary_events WHERE suppressed=1")["n"],
                     canaries=db.query("SELECT * FROM canaries ORDER BY id"))
@@ -240,11 +241,11 @@ def create_app(cfg: Config, db: Database | None = None,
 
         where, params = ("WHERE severity=?", (severity,)) if severity in ("critical", "high", "medium", "info") \
             else (f"WHERE {OPEN_SQL}", ()) if severity == "open" else ("", ())
-        rows = db.query(f"SELECT * FROM alerts {where} ORDER BY id DESC LIMIT 300", params)
+        rows = db.query(f"SELECT * FROM alerts {where} ORDER BY id DESC LIMIT 300", params)  # nosec B608 - only constant SQL fragments or '?' placeholders are interpolated; values are bound parameters
         deliveries: dict[int, list[dict[str, Any]]] = {}
         if rows:
             ids = [r["id"] for r in rows]
-            for d in db.query(f"SELECT * FROM alert_deliveries WHERE alert_id IN ({','.join('?' * len(ids))})", ids):
+            for d in db.query(f"SELECT * FROM alert_deliveries WHERE alert_id IN ({','.join('?' * len(ids))})", ids):  # nosec B608 - only constant SQL fragments or '?' placeholders are interpolated; values are bound parameters
                 deliveries.setdefault(d["alert_id"], []).append(d)
         from sentinel.alerts.transports import build_transports
 
@@ -265,7 +266,7 @@ def create_app(cfg: Config, db: Database | None = None,
                "within a few seconds (reload).", "limited": f"Test alert not sent: at most {TEST_PER_HOUR} per hour and one "
                f"every {TEST_MIN_GAP} seconds.", "failed": "Test alert could not be delivered: see the table below."
                }.get(test, "")
-        n_open = db.query_one(f"SELECT COUNT(*) n FROM alerts WHERE {OPEN_SQL}")["n"]
+        n_open = db.query_one(f"SELECT COUNT(*) n FROM alerts WHERE {OPEN_SQL}")["n"]  # nosec B608 - OPEN_SQL is a module constant
         return page(request, "alerts.html", alerts=rows, deliveries=deliveries, severity=severity, n_open=n_open,
                     routes=alert_routes(cfg), enabled=cfg.alerts.enabled, stats=stats, suppressed=suppressed,
                     limits=eng_limits, test_msg=msg, test_ok=test in ("sent", "queued"),
@@ -354,7 +355,7 @@ def create_app(cfg: Config, db: Database | None = None,
             try:
                 W.check_site(cfg, db, site, deep=True)
             except Exception:  # noqa: BLE001 - the page shows the last state either way
-                pass
+                swallowed("website check from the dashboard")
             finally:
                 W._run_lock.release()
 

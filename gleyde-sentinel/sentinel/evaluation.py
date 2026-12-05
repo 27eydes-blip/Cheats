@@ -111,7 +111,7 @@ INERT = b"' Inert Gleyde Sentinel evaluation sample. Text only; it does nothing 
 
 
 def corpus(seed: int = 3141) -> list[Sample]:
-    rnd = random.Random(seed)
+    rnd = random.Random(seed)  # nosec B311 - seeded RNG for a reproducible synthetic test corpus
     rand = rnd.randbytes
     wsh = j("WScript", ".Shell")
     xhr = j("MSXML2", ".XMLHTTP")

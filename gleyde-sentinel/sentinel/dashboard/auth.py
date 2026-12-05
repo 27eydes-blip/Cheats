@@ -20,7 +20,7 @@ CSRF_FIELD = "csrf_token"
 CSRF_HEADER = "x-csrf-token"
 ALLOWED_HOSTNAMES = ("127.0.0.1", "localhost")
 MIN_PASSWORD_LENGTH = 12
-PASSWORD_KEY = "dashboard_password_hash"
+PASSWORD_KEY = "dashboard_password_hash"  # nosec B105 - settings key name, not a secret
 
 _hasher = PasswordHasher()  # argon2id with the library's current recommended parameters
 
@@ -124,7 +124,10 @@ def origin_allowed(origin: str | None) -> bool:
 
 def safe_next(target: str | None) -> str:
     """Only same-site relative paths (no //host or scheme) are allowed as redirect targets."""
-    if not target or not target.startswith("/") or target.startswith("//") or "\\" in target:
+    # Browsers drop tabs and newlines inside URLs and read a backslash as a slash, so "/\t/evil"
+    # would become "//evil": refuse every control or space character, and backslashes.
+    if (not target or not target.startswith("/") or target.startswith("//") or "\\" in target
+            or any(ord(ch) <= 0x20 or ord(ch) == 0x7f for ch in target)):
         return "/"
     return target
 

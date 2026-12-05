@@ -312,7 +312,8 @@ class Scanner:
         if self.in_worker:
             sha, sample = read_file(path, cfg.sample_bytes, deadline)
         else:
-            assert self._worker is not None
+            if self._worker is None:  # an invariant: kept under python -O, unlike assert
+                raise RuntimeError("internal invariant failed: self._worker is not None")
             sha, sample = self._worker.run(lambda: read_file(path, cfg.sample_bytes, deadline),
                                            cfg.read_timeout + 1.0)
         ft = filetype.sniff(sample[:4096], path.name)
@@ -458,7 +459,8 @@ class Scanner:
             return None
         if early is not None:
             return early
-        assert st is not None
+        if st is None:  # an invariant: kept under python -O, unlike assert
+            raise RuntimeError("internal invariant failed: st is not None")
         res = self._from_cache(path, st)
         if res is None:
             try:
@@ -484,7 +486,8 @@ class Scanner:
             if early is not None:
                 out[i] = early
                 continue
-            assert st is not None
+            if st is None:  # an invariant: kept under python -O, unlike assert
+                raise RuntimeError("internal invariant failed: st is not None")
             cached = self._from_cache(p, st)
             if cached is not None:
                 out[i] = self._post(cached, st)

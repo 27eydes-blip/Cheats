@@ -37,7 +37,8 @@ def make_marker(key: bytes, original_sha256: str) -> bytes:
     raw = bytes.fromhex(original_sha256)
     tag = hmac.new(key, MAGIC + raw, hashlib.sha256).digest()[:_TAG_LEN]
     marker = MAGIC + raw + tag
-    assert len(marker) == MARKER_LEN
+    if not (len(marker) == MARKER_LEN):  # an invariant: kept under python -O, unlike assert
+        raise RuntimeError("internal invariant failed: len(marker) == MARKER_LEN")
     return marker
 
 

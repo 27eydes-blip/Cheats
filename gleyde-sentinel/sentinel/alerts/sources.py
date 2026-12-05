@@ -34,7 +34,7 @@ def _watermark(db: Database, name: str, table: str, time_col: str, sql: str | No
     v = db.get_setting(key)
     if v is not None:
         return int(v)
-    row = db.query_one(sql or f"SELECT MAX(id) m FROM {table} WHERE {time_col} < ?", (_iso_ago(FIRST_LOOKBACK),))
+    row = db.query_one(sql or f"SELECT MAX(id) m FROM {table} WHERE {time_col} < ?", (_iso_ago(FIRST_LOOKBACK),))  # nosec B608 - table/time_col are literals from the callers in this module
     wm = int(row["m"] or 0) if row else 0
     db.set_setting(key, str(wm))
     return wm

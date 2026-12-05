@@ -660,7 +660,7 @@ def cmd_schedule_run_now(cfg: Config, args: argparse.Namespace) -> int:
 def cmd_schedule_runs(cfg: Config, args: argparse.Namespace) -> int:
     db = _open(cfg)
     where, params = ("WHERE name=?", (args.name,)) if args.name else ("", ())
-    rows = db.query(f"SELECT * FROM schedule_runs {where} ORDER BY id DESC LIMIT ?", (*params, args.limit))
+    rows = db.query(f"SELECT * FROM schedule_runs {where} ORDER BY id DESC LIMIT ?", (*params, args.limit))  # nosec B608 - only constant SQL fragments or '?' placeholders are interpolated; values are bound parameters
     if args.json:
         print(json.dumps(rows, indent=2))
         return EXIT_OK
@@ -700,7 +700,7 @@ def cmd_schedule_daemon(cfg: Config, args: argparse.Namespace) -> int:
 def cmd_alerts_list(cfg: Config, args: argparse.Namespace) -> int:
     db = _open(cfg)
     where = "WHERE severity=?" if args.severity else ""
-    rows = db.query(f"SELECT * FROM alerts {where} ORDER BY id DESC LIMIT ?",
+    rows = db.query(f"SELECT * FROM alerts {where} ORDER BY id DESC LIMIT ?",  # nosec B608 - only constant SQL fragments or '?' placeholders are interpolated; values are bound parameters
                     ((args.severity,) if args.severity else ()) + (args.limit,))
     if args.json:
         print(json.dumps(rows, indent=2))

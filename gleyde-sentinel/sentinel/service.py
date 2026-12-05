@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import os
 import plistlib
-import subprocess
+import subprocess  # nosec B404 - fixed argv lists, never a shell
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Sequence
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape  # nosec B406 - escape() is used to escape output, nothing is parsed
 
 SERVICE_NAME = "gleyde-sentinel-watcher"
 LAUNCHD_LABEL = "com.gleyde.sentinel.watcher"
@@ -259,7 +259,7 @@ Runner = Callable[[list[str]], int]
 
 
 def _default_runner(cmd: list[str]) -> int:
-    return subprocess.run(cmd, check=False).returncode
+    return subprocess.run(cmd, check=False).returncode  # nosec B603 - argv built in this module from fixed commands and our own paths; no shell
 
 
 def install(plan: ServicePlan, runner: Runner | None = None, root: Path | None = None) -> None:

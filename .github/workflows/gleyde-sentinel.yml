@@ -79,6 +79,53 @@ jobs:
           name: junit-${{ matrix.os }}-py${{ matrix.python }}
           path: gleyde-sentinel/junit.xml
 
+  # Static analysis: bandit (every finding fixed or annotated with a reason, see
+  # docs/SECURITY_FINDINGS.md), secrets scan against the reviewed baseline, known-vulnerability
+  # check of the dependencies, and a CycloneDX SBOM of the runtime environment kept as an artifact.
+  security:
+    name: security / static analysis + SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tools
+        run: python -m pip install "bandit>=1.7.9" "detect-secrets>=1.5" "pip-audit>=2.7" "cyclonedx-bom>=4"
+
+      - name: Bandit
+        run: bandit -r sentinel -q
+
+      - name: Secrets scan (against the reviewed baseline)
+        run: python tools/check_secrets.py
+
+      - name: Runtime environment (for the SBOM and the audit)
+        run: |
+          python -m venv "$RUNNER_TEMP/rt"
+          "$RUNNER_TEMP/rt/bin/python" -m pip install -q --upgrade pip
+          "$RUNNER_TEMP/rt/bin/python" -m pip install -q ".[yara,pdf]"
+
+      - name: Dependency audit (pip-audit)
+        run: |
+          "$RUNNER_TEMP/rt/bin/python" -m pip freeze --exclude-editable | grep -v '^gleyde-sentinel' > "$RUNNER_TEMP/req.txt"
+          cat "$RUNNER_TEMP/req.txt"
+          pip-audit --strict -r "$RUNNER_TEMP/req.txt" --desc
+
+      - name: SBOM (CycloneDX)
+        run: |
+          cyclonedx-py environment --of JSON -o sbom.cdx.json "$RUNNER_TEMP/rt/bin/python"
+          python -c "import json; d=json.load(open('sbom.cdx.json')); print('SBOM', d['specVersion'], len(d['components']), 'components')"
+
+      - name: Keep the SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: gleyde-sentinel-sbom
+          retention-days: 90
+          path: gleyde-sentinel/sbom.cdx.json
+
   # Standalone bundles (PyInstaller, one folder per platform) with a SHA-256 file, smoke-tested
   # as built and again after a real run of the platform's install script. Nothing is signed or
   # published: the archives are kept as run artifacts for 14 days.

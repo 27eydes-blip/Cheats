@@ -46,7 +46,7 @@ def _site_packages() -> list[Path]:
     try:
         import site
         out += [Path(p) for p in site.getsitepackages()]
-    except Exception:
+    except Exception:  # nosec B110 - site-packages lookup is optional
         pass
     return out
 
@@ -109,7 +109,7 @@ def roots_from_config(paths: list[str], include_project: bool) -> list[CorpusRoo
 
 
 def _rank(path: str) -> str:
-    return hashlib.sha1(path.encode("utf-8", "surrogateescape")).hexdigest()
+    return hashlib.sha1(path.encode("utf-8", "surrogateescape"), usedforsecurity=False).hexdigest()  # a cache file name
 
 
 def iter_root(root: CorpusRoot, max_files: int, max_size: int,

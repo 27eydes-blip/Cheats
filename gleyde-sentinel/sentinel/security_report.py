@@ -44,6 +44,7 @@ from sentinel import __version__
 from sentinel.config import Config
 from sentinel.db import Database, utcnow
 from sentinel.monthly import MONTH_RE, ReportError, bounds, month_of, previous_month
+from sentinel.logutil import swallowed
 
 TEMPLATES = Path(__file__).parent / "dashboard" / "templates"
 LIST_MAX = 25  # rows per table in the client report
@@ -62,7 +63,7 @@ def safe_text(value: Any, limit: int = TEXT_MAX) -> str:
     s = "" if value is None else str(value)
     out = []
     for ch in s:
-        if _INVISIBLE.match(ch) or unicodedata.category(ch) in ("Cc", "Cs", "Co"):
+        if _INVISIBLE.match(ch) or unicodedata.category(ch) in ("Cc", "Cs", "Co", "Cf", "Zl", "Zp"):
             out.append(f"\\u{ord(ch):04x}")
         else:
             out.append(ch)
@@ -272,7 +273,7 @@ def collect(cfg: Config, db: Database, month: str, client: str | None = None, no
         if scheduler_health(cfg, db, now).down:
             act.append("The scan scheduler is down right now: restart it (sentinel service status).")
     except Exception:  # noqa: BLE001
-        pass
+        swallowed("report health actions")
     for w in d.websites:
         if w["uptime"] is not None and w["uptime"] < cfg.reports.uptime_target:
             p.append(f"Website {w['domain']} was up {w['uptime']}% of the checks (target {cfg.reports.uptime_target:g}%).")
@@ -326,7 +327,7 @@ def collect(cfg: Config, db: Database, month: str, client: str | None = None, no
 def sample_data(cfg: Config, month: str, client: str | None = None) -> ReportData:
     """Made-up numbers for previews. Every page is watermarked SAMPLE DATA."""
     bounds(month)
-    rnd = random.Random(month)
+    rnd = random.Random(month)  # nosec B311 - seeded RNG for sample report data
     d = ReportData(month, safe_text(client or "Example Dental Practice", 80), "example-host",
                    f"{bounds(month)[0][:10]} to {bounds(month)[1][:10]} (UTC)", sample=True,
                    brand=safe_text(cfg.reports.brand_name, 80), machines=["front-desk-pc", "office-mac"],
@@ -440,7 +441,7 @@ def render_pdf(cfg: Config, data: ReportData, html: str | None = None) -> bytes:
             logging.getLogger("weasyprint").setLevel(logging.ERROR)
             logging.getLogger("fontTools").setLevel(logging.ERROR)
             return HTML(string=html, url_fetcher=data_only_fetcher(), base_url=None).write_pdf()
-        except Exception:  # noqa: BLE001 - a broken Pango/font setup must not cost the client their report
+        except Exception:  # noqa: BLE001 - a broken Pango/font setup must not cost the client their report  # nosec B110 - WeasyPrint failure falls back to ReportLab below
             pass
     return _reportlab_pdf(data)
 

@@ -16,7 +16,7 @@ import secrets
 import string
 import zipfile
 from datetime import datetime, timezone
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape  # nosec B406 - escape() is used to escape output, nothing is parsed
 
 _WORDS = (
     "amber orbit canyon velvet harbor quartz meadow falcon ember lantern pioneer cobalt "

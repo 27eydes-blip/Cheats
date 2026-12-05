@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from sentinel.db import db_text
 from sentinel.scanner.checks import Finding
 
 SCHEMA = 2
@@ -81,7 +82,7 @@ class ScanCache:
     def get(self, path: str, st: os.stat_result, version: str) -> tuple[str, bytes, list[Finding], str] | None:
         row = self._db.execute(
             "SELECT dev, ino, size, mtime_ns, ctime_ns, version, sha256, head, findings, filetype FROM scan_cache_v2"
-            " WHERE path=?", (path,)).fetchone()
+            " WHERE path=?", (db_text(path),)).fetchone()
         if row is None or tuple(row[:5]) != stat_key(st) or row[5] != version:
             self.misses += 1
             return None
@@ -92,14 +93,14 @@ class ScanCache:
             findings: list[Finding], filetype: str = "") -> None:
         self._db.execute(
             "INSERT OR REPLACE INTO scan_cache_v2 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (path, *stat_key(st), version, sha256, head,
+            (db_text(path), *stat_key(st), version, sha256, head,
              json.dumps([finding_to_dict(f) for f in findings]), filetype, time.time()))
         self._pending += 1
         if self._pending >= 500:
             self.flush()
 
     def forget(self, path: str) -> None:
-        self._db.execute("DELETE FROM scan_cache_v2 WHERE path=?", (path,))
+        self._db.execute("DELETE FROM scan_cache_v2 WHERE path=?", (db_text(path),))
 
     def flush(self) -> None:
         self._db.commit()

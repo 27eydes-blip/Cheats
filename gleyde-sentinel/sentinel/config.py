@@ -6,12 +6,13 @@ API keys are never read from the file: they come from environment variables only
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import tomllib
 from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args, get_origin, get_type_hints
 
 DEFAULT_CONFIG_NAMES = ("sentinel.toml",)
 CONFIG_ENV = "GLEYDE_SENTINEL_CONFIG"
@@ -22,10 +23,10 @@ ENV_ANYRUN_KEY = "GLEYDE_ANYRUN_API_KEY"
 ENV_QUARANTINE_KEY = "GLEYDE_QUARANTINE_KEY"
 # Alert delivery credentials (environment only; never in config, logs, DB, reports or dashboard).
 ENV_SMTP_USER = "GLEYDE_SMTP_USER"
-ENV_SMTP_PASSWORD = "GLEYDE_SMTP_PASSWORD"
+ENV_SMTP_PASSWORD = "GLEYDE_SMTP_PASSWORD"  # nosec B105 - name of an environment variable, not a secret
 ENV_SENDGRID_KEY = "GLEYDE_SENDGRID_API_KEY"
 ENV_TWILIO_SID = "GLEYDE_TWILIO_ACCOUNT_SID"
-ENV_TWILIO_TOKEN = "GLEYDE_TWILIO_AUTH_TOKEN"
+ENV_TWILIO_TOKEN = "GLEYDE_TWILIO_AUTH_TOKEN"  # nosec B105 - name of an environment variable, not a secret
 # Set to 1 to force every alert transport into dry-run (tests, staging machines).
 ENV_ALERTS_DRY_RUN = "GLEYDE_ALERTS_DRY_RUN"
 SECRET_ENV_VARS = (ENV_VT_KEY, ENV_ANYRUN_KEY, ENV_QUARANTINE_KEY, ENV_SMTP_USER, ENV_SMTP_PASSWORD,
@@ -66,7 +67,7 @@ class ScannerConfig:
     allowlist_path: str = ""
     # Path fragments where an executable is suspicious (case-insensitive, / or \\).
     odd_locations: list[str] = field(default_factory=lambda: [
-        "/tmp/", "/var/tmp/", "/dev/shm/", "/downloads/", "/appdata/local/temp/",
+        "/tmp/", "/var/tmp/", "/dev/shm/", "/downloads/", "/appdata/local/temp/",  # nosec B108 - paths that are *flagged* as odd download locations; nothing is written there
         "/appdata/roaming/", "/windows/temp/", "/start menu/programs/startup/",
         "/users/public/", "/programdata/",
     ])
@@ -488,7 +489,32 @@ def _apply(obj: Any, values: dict[str, Any], section: str) -> None:
             )
         if k not in known:
             raise ValueError(f"unknown config key [{section}] {k}")
+        hint = get_type_hints(type(obj))[k]
+        if not _type_ok(v, hint):
+            raise ValueError(f"[{section}] {k}: expected {_type_name(hint)}, got {type(v).__name__}")
         setattr(obj, k, v)
+
+
+def _type_ok(v: Any, hint: Any) -> bool:
+    """TOML values against the field's annotation (bool, int, float, str, list[...], dict[str, ...])."""
+    origin, args = get_origin(hint), get_args(hint)
+    if hint is bool:
+        return isinstance(v, bool)
+    if hint is int:
+        return isinstance(v, int) and not isinstance(v, bool)
+    if hint is float:
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    if hint is str:
+        return isinstance(v, str)
+    if origin is list:
+        return isinstance(v, list) and all(_type_ok(x, args[0]) for x in v)
+    if origin is dict:
+        return isinstance(v, dict) and all(isinstance(a, str) and _type_ok(b, args[1]) for a, b in v.items())
+    return True
+
+
+def _type_name(hint: Any) -> str:
+    return getattr(hint, "__name__", None) if get_origin(hint) is None else str(hint)
 
 
 def _check_fleet(cfg: "Config") -> None:
@@ -602,7 +628,8 @@ def load_config(path: str | Path | None = None) -> Config:
             cfg.data_dir = p if p.is_absolute() else base / p
         elif key in _SECTIONS and isinstance(value, dict):
             sub = getattr(cfg, key)
-            assert is_dataclass(sub)
+            if not (is_dataclass(sub)):  # an invariant: kept under python -O, unlike assert
+                raise RuntimeError("internal invariant failed: is_dataclass(sub)")
             _apply(sub, value, key)
         else:
             raise ValueError(f"unknown config key: {key}")

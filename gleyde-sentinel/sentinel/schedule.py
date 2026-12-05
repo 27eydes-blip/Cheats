@@ -42,6 +42,7 @@ from typing import Any, Callable
 
 from sentinel.config import Config
 from sentinel.db import Database, utcnow
+from sentinel.logutil import swallowed
 
 PROFILES = ("quick", "full")
 HEARTBEAT = "scheduler"
@@ -502,7 +503,7 @@ class Scheduler:
                 try:
                     self.beat()
                 except Exception:  # noqa: BLE001 - a missed beat shows up as SCHEDULER DOWN
-                    pass
+                    swallowed("scheduler heartbeat")
                 self._stop.wait(min(30.0, tick))
 
         hb = threading.Thread(target=heartbeat, name="scheduler-heartbeat", daemon=True)
@@ -521,7 +522,7 @@ class Scheduler:
             hb.join(5)
             try:
                 health.mark_stopped(self.db, name=HEARTBEAT)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001  # nosec B110 - best-effort 'stopped' mark at shutdown
                 pass
 
 

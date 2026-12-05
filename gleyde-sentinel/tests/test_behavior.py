@@ -49,7 +49,7 @@ def test_trivial_obfuscation_is_removed():
     assert kinds("a.bat", j("v^s^s", "admin del^ete sha^dows")) == {"backup_deletion"}
     assert kinds("a.ps1", j("Inv`oke-Ex", "pression ") + "('Down'+'loadString')" + " Net.WebClient") \
         == {"download_execute"}
-    utf16 = ("﻿" + j("vss", "admin delete shadows")).encode("utf-16-le")
+    utf16 = ("\ufeff" + j("vss", "admin delete shadows")).encode("utf-16-le")
     assert {f.info["behavior"] for f in B.analyse("a.ps1", utf16)} == {"backup_deletion"}
 
 

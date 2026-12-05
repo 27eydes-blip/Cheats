@@ -29,7 +29,7 @@ def _c(lines: list[str], mark: str) -> bytes:
 
 
 def heldout(seed: int = 2718) -> list[Sample]:
-    rnd = random.Random(seed)
+    rnd = random.Random(seed)  # nosec B311 - seeded RNG for a reproducible synthetic test corpus
     b64 = lambda n: "".join(rnd.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")  # noqa: E731
                             for _ in range(n))
     ps = j("power", "shell")

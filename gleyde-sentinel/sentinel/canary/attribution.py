@@ -12,6 +12,8 @@ from typing import Any
 
 import psutil
 
+from sentinel.logutil import swallowed
+
 # Methods, best first:
 #   fanotify-permission  pid from the kernel, process paused while captured (exact)
 #   fanotify             pid from the kernel, details read right after (exact pid)
@@ -124,7 +126,7 @@ class ProcessSnapshot:
             try:
                 self.refresh()
             except Exception:
-                pass
+                swallowed("process snapshot refresh")
             if self._stop.wait(self.interval):
                 return
 

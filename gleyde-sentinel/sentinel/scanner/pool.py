@@ -61,7 +61,7 @@ class _Worker:
     def kill(self) -> None:
         try:
             self.proc.kill()
-        except Exception:
+        except Exception:  # nosec B110 - killing a worker that may already be gone
             pass
         self.proc.join(0.5)  # do not wait on a process stuck in the kernel
         try:
@@ -138,7 +138,8 @@ class ContentPool:
             ready = wait([w.conn for w in busy], timeout=max(0.0, soonest - time.monotonic()))
             now = time.monotonic()
             for w in list(busy):
-                assert w.job is not None
+                if w.job is None:  # an invariant: kept under python -O, unlike assert
+                    raise RuntimeError("internal invariant failed: w.job is not None")
                 job_id, path, deadline = w.job
                 if w.conn in ready:
                     try:

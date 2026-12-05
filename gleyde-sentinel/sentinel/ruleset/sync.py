@@ -29,7 +29,7 @@ import json
 import os
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404 - git is run with a fixed argv, never a shell
 import tempfile
 import time
 from dataclasses import asdict, dataclass, field
@@ -163,7 +163,7 @@ def _git(args: list[str], cwd: Path | None, timeout: float) -> str:
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=always",
            "-c", "advice.detachedHead=false", *args]
     try:
-        proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)  # nosec B603 - argv list, no shell; hooks disabled via core.hooksPath
     except FileNotFoundError as exc:
         raise SyncError("git is not installed") from exc
     except subprocess.TimeoutExpired as exc:

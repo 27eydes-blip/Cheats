@@ -1,3 +1,46 @@
+# Phase 3C
+
+Branch `phase-3c`, from `phase-3b` (604c6b1b). Not merged to main. Unattended run: decisions are logged here.
+
+## SUMMARY
+
+(written at the end of the run)
+
+## Item 1: self-audit
+
+Decisions:
+- **Bandit findings fixed:**
+  - trojan-source characters (B613);
+  - asserts used as invariants (B101 → explicit raises);
+  - `urlopen` without a scheme check at the call (B310);
+  - SHA-1 used for a cache name (`usedforsecurity=False`);
+  - 12 silent `except: pass` handlers in background loops. These now log through
+    `sentinel.logutil.swallowed`, which is rate-limited and redacted.
+- **Bandit findings kept, each with a per-line `# nosec <ID> - <reason>`:** 38 findings, listed with
+  reasons in `docs/SECURITY_FINDINGS.md`. No file-wide or test-wide skips.
+- **Secrets scan:** `detect-secrets` found 26 hits, all false positives (environment-variable names, pinned
+  commit IDs, the EICAR hash, fake test credentials), reviewed into `.secrets.baseline`. CI runs
+  `tools/check_secrets.py`, which compares (file, secret hash) pairs rather than line numbers. I chose that
+  because `detect-secrets-hook` rewrites the baseline whenever lines move, which makes a CI gate flaky.
+- **pip-audit:** clean. CI audits the frozen runtime environment with `--strict`. The SBOM is a CycloneDX 1.6
+  JSON of a clean venv with only the runtime extras (`yara`, `pdf`), kept 90 days as the
+  `gleyde-sentinel-sbom` artifact.
+- **Fuzzing:** hypothesis tests in `tests/test_fuzz.py` (27 properties and regressions, derandomised so CI is
+  stable; `GLEYDE_FUZZ_EXAMPLES=2000` for a deeper local run, and I ran it at 600 here). Real bugs found and
+  fixed:
+  - a non-UTF-8 file name stopped the whole scan. This was the most serious: on Linux it let one planted
+    file blind the rest of a scan;
+  - an open redirect after login via `next=/\t/host`;
+  - fleet timestamps of NaN or huge integers;
+  - NaN or Infinity in fleet payload counts, which gave a 500;
+  - config values of the wrong type, which caused a later TypeError;
+  - line separators passing through report text.
+
+  Each one is pinned as a regression test.
+- Quarantine now keeps the exact name bytes for non-UTF-8 names (new column `original_path_raw`), so a
+  restore goes back to the real name.
+- Docs: `docs/THREAT_MODEL.md`, `docs/SECURITY_FINDINGS.md`, `SECURITY.md`.
+
 # Phase 3B
 
 Branch `phase-3b`, from `phase-3a`. Not merged to main.

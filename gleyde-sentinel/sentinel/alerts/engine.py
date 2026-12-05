@@ -25,6 +25,7 @@ from sentinel.alerts.redact import redact
 from sentinel.alerts.transports import DeliveryError, Message, Transport, build_transports
 from sentinel.config import Config, alert_recipients, alert_routes, client_label
 from sentinel.db import Database, utcnow
+from sentinel.logutil import swallowed
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "info": 3}
 # Default severity per source ([alerts] severity_overrides changes them).
@@ -114,7 +115,8 @@ class AlertEngine:
             " last_epoch, count, digest_pending) VALUES (?,?,?,?,?,?,?,?,?,?,1,0)",
             (dedup, inp.source, sev, title, detail, self.host, utcnow(), utcnow(), now, now))
         alert = self.db.query_one("SELECT * FROM alerts WHERE id=?", (cur.lastrowid,))
-        assert alert is not None
+        if alert is None:  # an invariant: kept under python -O, unlike assert
+            raise RuntimeError("internal invariant failed: alert is not None")
         result.raised.append(alert)
         self._route(alert, result)
         return alert, True
@@ -306,7 +308,7 @@ class AlertEngine:
                 ok = True
         if ok:
             ids = [r["id"] for r in pending]
-            self.db.execute(f"UPDATE alerts SET digest_pending=0, digest_sent_at=? WHERE id IN "
+            self.db.execute(f"UPDATE alerts SET digest_pending=0, digest_sent_at=? WHERE id IN "  # nosec B608 - only constant SQL fragments or '?' placeholders are interpolated; values are bound parameters
                             f"({','.join('?' * len(ids))})", (utcnow(), *ids))
         else:  # nothing went out: keep them for the next digest, try again next check
             self.db.set_setting("alerts_last_digest_epoch", str(since))
@@ -397,7 +399,7 @@ def check_in_background(cfg: Config, db: Database, force: bool = False) -> threa
         try:
             maybe_check(cfg, db, force=force)
         except Exception:  # noqa: BLE001 - alerts are best effort from here
-            pass
+            swallowed("background alert check")
 
     t = threading.Thread(target=run, name="alerts-check", daemon=True)
     t.start()
@@ -423,4 +425,4 @@ def ack_alerts(db: Database, ids: list[int], by: str) -> list[int]:
 
 def open_alerts(db: Database, limit: int = 100) -> list[dict[str, Any]]:
     """Unacknowledged critical, high and medium alerts (info alerts are never "open")."""
-    return db.query(f"SELECT * FROM alerts WHERE {OPEN_SQL} ORDER BY last_epoch DESC LIMIT ?", (limit,))
+    return db.query(f"SELECT * FROM alerts WHERE {OPEN_SQL} ORDER BY last_epoch DESC LIMIT ?", (limit,))  # nosec B608 - OPEN_SQL is a module constant; limit is bound

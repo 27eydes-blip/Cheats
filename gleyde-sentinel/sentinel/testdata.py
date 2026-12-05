@@ -53,7 +53,7 @@ def generate(dest: str | Path, seed: int = 1337) -> dict[str, Path]:
     root = Path(dest)
     root.mkdir(parents=True, exist_ok=True)
     out: dict[str, Path] = {}
-    rand = random.Random(seed).randbytes
+    rand = random.Random(seed).randbytes  # nosec B311 - synthetic test data
 
     # Clean files
     out["clean/readme.txt"] = _write(root / "clean/readme.txt", b"Quarterly planning notes.\n" * 40)

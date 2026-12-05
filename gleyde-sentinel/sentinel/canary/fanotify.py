@@ -18,6 +18,8 @@ Marks are per inode: a canary that is deleted and recreated must be re-marked
 
 from __future__ import annotations
 
+from sentinel.logutil import swallowed
+
 import ctypes
 import ctypes.util
 import os
@@ -172,4 +174,4 @@ class FanotifySource:
                     try:
                         self.callback(path, label, pid, info)
                     except Exception:
-                        pass
+                        swallowed("fanotify event handler")

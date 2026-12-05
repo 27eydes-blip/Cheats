@@ -42,6 +42,7 @@ from sentinel.db import Database, utcnow
 from sentinel.scanner.cache import stat_key
 from sentinel.scanner.engine import FileResult, Scanner, _is_under, _norm
 from sentinel.scanner.yara_rules import BUNDLED_RULES_DIR
+from sentinel.logutil import swallowed
 
 MAX_DIR_WALK = 20000  # files taken from one created/moved-in directory or one overflow rescan
 
@@ -311,7 +312,7 @@ class FileWatcher:
                     self._start_observer()
                 self._beat()
             except Exception:  # a missed beat shows up as FILE WATCHER DOWN
-                pass
+                swallowed("file watcher heartbeat")
             from sentinel.alerts.engine import check_in_background
 
             check_in_background(self.cfg, self.db)  # alerts even when the scheduler is not installed
@@ -398,7 +399,7 @@ class FileWatcher:
             try:
                 self._observer.stop()
                 self._observer.join(5)
-            except Exception:
+            except Exception:  # nosec B110 - observer shutdown
                 pass
         if self._fan is not None:
             self._fan.stop()
@@ -408,7 +409,7 @@ class FileWatcher:
             self.scanner.cache.flush()
         try:
             health.mark_stopped(self.db, name=health.FILE_WATCHER)
-        except Exception:
+        except Exception:  # nosec B110 - best-effort 'stopped' mark at shutdown
             pass
 
     def run_forever(self) -> None:

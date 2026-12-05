@@ -257,7 +257,7 @@ def test_garbage_bodies(server):
         assert post(server, body, h).status_code == 400
 
 
-HOSTILE = "<script>alert(1)</script>‮\x00\x1b[31m" + "A" * 500
+HOSTILE = "<script>alert(1)</script>\u202e\x00\x1b[31m" + "A" * 500
 
 
 def test_hostile_field_values_are_neutralised(server):
@@ -272,7 +272,7 @@ def test_hostile_field_values_are_neutralised(server):
     assert post(server, body, h).status_code == 200
     [row] = FS.machines(server.db, server.clock.t, 45)
     stored = json.dumps(row)
-    assert "<script>" not in stored and "‮" not in stored and "\x1b" not in stored and "\x00" not in stored
+    assert "<script>" not in stored and "\u202e" not in stored and "\x1b" not in stored and "\x00" not in stored
     assert "secret.pdf" not in stored and "extra" not in row["payload"] and "evil" not in row["payload"]["watchers"]
     p = row["payload"]
     assert p["ok"] is False and p["watchers"]["canary"] == "unknown" and p["key"]["state"] == "unknown"
