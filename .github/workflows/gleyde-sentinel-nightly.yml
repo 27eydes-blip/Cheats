@@ -1,0 +1,71 @@
+name: gleyde-sentinel nightly soak
+
+# A 2-hour accelerated soak on each OS (Phase 3D item 5). Each round advances a simulated clock by one
+# hour, so 2 real hours cover months of scans, alerts, fleet payloads, dashboard requests, audit records
+# and retention purges. The job fails if memory, handles or threads grow past the bounds stated in
+# tools/soak.py after the warm-up (the first quarter of the run).
+#
+# GitHub runs schedules only from the default branch. Until this file is on main, the soak also runs on a
+# push to a phase-* branch that changes this file or tools/soak.py, so each change to it is proven once.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: soak length in minutes
+        default: "120"
+  push:
+    branches:
+      - "phase-*"
+    paths:
+      - ".github/workflows/gleyde-sentinel-nightly.yml"
+      - "gleyde-sentinel/tools/soak.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gleyde-sentinel-nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: gleyde-sentinel
+
+jobs:
+  soak:
+    name: nightly soak / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 160
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      PYTHONUTF8: "1"
+      GLEYDE_ALERTS_DRY_RUN: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: gleyde-sentinel/pyproject.toml
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: Soak
+        shell: bash
+        env:
+          SOAK_MINUTES: ${{ github.event.inputs.minutes || '120' }}
+        run: python tools/soak.py --minutes "$SOAK_MINUTES" --sample-seconds 60 --curve --out soak-nightly.json
+
+      - name: Keep the soak report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gleyde-sentinel-nightly-soak-${{ matrix.os }}
+          path: gleyde-sentinel/soak-nightly.json

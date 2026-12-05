@@ -73,12 +73,35 @@ def db_bytes(path: Path) -> int:
     return sum(Path(str(path) + s).stat().st_size for s in ("", "-wal", "-shm") if Path(str(path) + s).exists())
 
 
+def curve(samples: list[dict], points: int = 24) -> str:
+    """The RSS curve as text, for CI logs (artifacts are not always reachable): one row per time slice."""
+    if not samples:
+        return "(no samples)"
+    step = max(1, len(samples) // points)
+    picked = samples[::step]
+    if picked[-1] is not samples[-1]:
+        picked.append(samples[-1])
+    lo = min(x["rss_mb"] for x in samples)
+    hi = max(x["rss_mb"] for x in samples)
+    width = 40
+    rows = ["memory curve (RSS MB):"]
+    for x in picked:
+        bar = int(round((x["rss_mb"] - lo) / max(hi - lo, 1e-9) * width))
+        rows.append(f"  t={x['t'] / 60:6.1f} min round={x['round']:>6} rss={x['rss_mb']:7.1f} |{'#' * bar}")
+    return "\n".join(rows)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--minutes", type=float, default=30.0)
     ap.add_argument("--out", default="soak.json")
     ap.add_argument("--sample-seconds", type=float, default=20.0)
+    ap.add_argument("--tracemalloc", action="store_true",
+                    help="trace Python allocations after warm-up and report what grew (slower; for investigation)")
+    ap.add_argument("--warmup-fraction", type=float, default=0.25)
+    ap.add_argument("--curve", action="store_true", help="print the memory curve as text at the end")
     args = ap.parse_args()
+    traced: dict = {}
 
     work = Path(tempfile.mkdtemp(prefix="gs-soak-"))
     cfg = Config(data_dir=work / "state")
@@ -165,15 +188,40 @@ def main() -> int:
             gc.collect()
             samples.append({"t": round(args.minutes * 60 - (deadline - time.monotonic()), 1), "round": rounds,
                             "rss_mb": round(proc.memory_info().rss / 2 ** 20, 1), "handles": handles(proc),
-                            "threads": threading.active_count(), "db_mb": round(db_bytes(cfg.db_path) / 2 ** 20, 2),
+                            "threads": threading.active_count(), "py_blocks": sys.getallocatedblocks(), "db_mb": round(db_bytes(cfg.db_path) / 2 ** 20, 2),
                             "sent": len(transport.sent), "audit": audit.verify(db).entries,
                             "rows": {t: db.query(f"SELECT count(*) AS n FROM {t}")[0]["n"]  # nosec B608 - constant names
                                      for t in BOUNDED_TABLES}})
             print(json.dumps(samples[-1]), flush=True)
             next_sample = time.monotonic() + args.sample_seconds
+            elapsed = args.minutes * 60 - (deadline - time.monotonic())
+            if args.tracemalloc and "base" not in traced and elapsed >= args.minutes * 60 * args.warmup_fraction:
+                import tracemalloc
+
+                tracemalloc.start(12)
+                traced["base"] = tracemalloc.take_snapshot()
+                traced["base_round"] = rounds
         transport.sent.clear()  # the mock keeps messages; a real transport does not
         time.sleep(0.2)
 
+    if "base" in traced:
+        import tracemalloc
+
+        gc.collect()
+        snap = tracemalloc.take_snapshot()
+        flt = [tracemalloc.Filter(False, tracemalloc.__file__)]
+        stats = snap.filter_traces(flt).compare_to(traced["base"].filter_traces(flt), "traceback")
+        traced["top"] = [{"kb": round(st.size_diff / 1024, 1), "count": st.count_diff,
+                          "where": [f"{fr.filename.replace(str(ROOT), '.')}:{fr.lineno}" for fr in st.traceback][-6:]}
+                         for st in stats[:15]]
+        traced["total_kb"] = round(sum(st.size_diff for st in stats) / 1024, 1)
+        traced["rounds"] = rounds - traced["base_round"]
+        cur, peak = tracemalloc.get_traced_memory()
+        traced["traced_now_mb"] = round(cur / 2 ** 20, 1)
+        tracemalloc.stop()
+        print("tracemalloc: Python allocations grew by", traced["total_kb"], "KB over", traced["rounds"], "rounds")
+        for t in traced["top"][:10]:
+            print(f"  {t['kb']:>9} KB {t['count']:>7} blocks  {' <- '.join(reversed(t['where'][-3:]))}")
     watcher.stop()
     worker.stop()
     # Warm-up: the first quarter. Caches, the WAL and the allocator fill up, and the purge only starts once
@@ -202,10 +250,13 @@ def main() -> int:
     if not v.ok:
         problems.append("audit chain broken: " + "; ".join(v.problems[:2]))
     result = {"minutes": args.minutes, "rounds": rounds, "samples": samples, "problems": problems,
+              "tracemalloc": {k: v for k, v in traced.items() if k != "base"},
               "bounds": {"rss_growth_mb": MAX_RSS_GROWTH_MB, "handle_growth": MAX_FD_GROWTH,
                          "thread_growth": MAX_THREAD_GROWTH, "db_mb": MAX_DB_MB},
               "ok": not problems}
     Path(args.out).write_text(json.dumps(result, indent=1))
+    if args.curve:
+        print(curve(samples))
     print(("SOAK OK" if not problems else "SOAK FAILED: " + "; ".join(problems))
           + f" ({rounds} rounds, {len(samples)} samples)")
     return 0 if not problems else 1
