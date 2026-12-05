@@ -43,6 +43,7 @@ NAME = "name"
 CONTENT = "content"
 LOCATION = "location"
 RECENCY = "recency"
+BEHAVIOR = "behavior"  # what a script would do (scanner/behavior.py)
 
 # Extensions that make the final suffix "something that runs".
 EXEC_EXTENSIONS = {
@@ -231,6 +232,23 @@ def check_recent_executable(path: Path, sample: bytes, mode: int, mtime: float,
     return None
 
 
+def check_recent_delivery(findings: list[Finding], mtime: float, recent_days: int,
+                          now: float | None = None) -> Finding | None:
+    """An archive that recently arrived carrying an executable or script: the same recency signal
+    as the loose file would get (the member was dropped when the archive was)."""
+    member = next((f for f in findings if f.check == "archive:executable_member"), None)
+    if member is None:
+        return None
+    now = time.time() if now is None else now
+    age_days = (now - mtime) / 86400
+    if age_days <= recent_days:
+        name = (member.info or {}).get("member", "member")
+        return Finding("recent_executable", SCORE_RECENT_EXEC,
+                       f"archive modified {max(age_days, 0):.1f} days ago delivers an executable or script "
+                       f"({name})", RECENCY)
+    return None
+
+
 # ---- odd locations -------------------------------------------------------
 def _posix_lower(path: str) -> str:
     return path.replace("\\", "/").lower()
@@ -250,10 +268,36 @@ def check_odd_location(path: Path, sample: bytes, mode: int, fragments: list[str
 
 
 # ---- second-signal gate --------------------------------------------------
+def independent_signals(findings: list[Finding]) -> list[str]:
+    """Strong signals from independent sources, one entry per source.
+
+    Strong: a HIGH or SUSPICIOUS YARA match (on the file or an archive member), or a script
+    behaviour. Sources: all YARA matches together are ONE source (several generic rules on one
+    file are not several pieces of evidence: the tier cap already limits them), and each
+    behaviour kind (download-and-execute, persistence, backup deletion, ...) is its own source.
+    """
+    keys: set[str] = set()
+    for f in findings:
+        if f.points <= 0:
+            continue
+        info = f.info or {}
+        if info.get("tier") in ("high", "suspicious"):
+            keys.add("yara")
+        elif f.category == BEHAVIOR and info.get("behavior"):
+            keys.add("behavior:" + str(info["behavior"]))
+    return sorted(keys)
+
+
 def gate_score(findings: list[Finding], threshold: int) -> tuple[int, str | None]:
-    """Total score, capped just below ``threshold`` when only one kind of signal fired."""
+    """Total score, capped just below ``threshold`` when only one kind of signal fired.
+
+    Two strong, independent signals (``independent_signals``) are decisive together: the score
+    is raised to at least ``threshold`` whatever their points add up to.
+    """
     total = min(100, sum(f.points for f in findings))
     scoring = [f for f in findings if f.points > 0]  # 0-point findings (informational) are never a signal
+    if len(independent_signals(scoring)) >= 2:
+        return max(total, threshold), None
     if total < threshold or any(f.category == DECISIVE for f in scoring):
         return total, None
     categories = {f.category for f in scoring}

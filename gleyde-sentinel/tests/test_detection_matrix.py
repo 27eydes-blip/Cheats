@@ -90,7 +90,10 @@ POSITIVE: dict[str, tuple[bytes, set[str], bool]] = {
     # archives
     "bundle.zip": (zip_of({"docs/readme.txt": b"hello", "bin/x.txt": HIGH.encode()}),
                    {"archive:yara:MAL_Matrix_Family"}, True),
-    "mail.zip": (zip_of({"invoice.pdf.exe": MAGIC["pe"][1]}), {"archive:double_extension"}, False),
+    # Phase 3B: an archive that just arrived carrying an executable gets the same "new executable" signal as
+    # the loose file would, so a disguised PE in a fresh zip is quarantined like invoice.pdf above.
+    "mail.zip": (zip_of({"invoice.pdf.exe": MAGIC["pe"][1]}), {"archive:double_extension", "recent_executable"},
+                 True),
     "letter.docm": (zip_of({"[Content_Types].xml": b"<Types/>", "word/vbaProject.bin":
                             MAGIC["ole"][1] + "_VBA_PROJECT".encode("utf-16-le")}), {"office_macros"}, False),
     # EICAR, plain and wrapped

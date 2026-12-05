@@ -505,14 +505,14 @@ def cmd_eval(cfg: Config, args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(result, indent=2))
     else:
-        m, c = result["malicious"], result["clean"]
         print("Synthetic material only: this is NOT a real-world malware catch rate.")
-        print(f"synthetic threats: {m['detected']}/{m['samples']} would be quarantined "
-              f"({m['detection_rate']}%), {m['flagged']}/{m['samples']} flagged")
-        print(f"clean lookalikes:  {c['false_positives']}/{c['samples']} would be quarantined "
-              f"({c['fp_rate']}% false positives), {c['flagged']}/{c['samples']} flagged")
-        for t, v in result["by_tier"].items():
-            print(f"  tier {t:<13} fired on {v['fired_on_malicious']} threat(s), {v['fired_on_clean']} clean file(s)")
+        for split, label in ((EV.TEST, "TEST (held out)"), (EV.TRAIN, "TRAIN (development set)")):
+            m, c = result[split]["malicious"], result[split]["clean"]
+            print(f"{label}:")
+            print(f"  synthetic threats: {m['detected']}/{m['samples']} would be quarantined "
+                  f"({m['detection_rate']}%), {m['flagged']}/{m['samples']} flagged")
+            print(f"  clean lookalikes:  {c['false_positives']}/{c['samples']} would be quarantined "
+                  f"({c['fp_rate']}% false positives), {c['flagged']}/{c['samples']} flagged")
         if not result["meta"]["yara_active"]:
             print("warning: YARA is not active, rule tiers were not tested")
     if args.report:

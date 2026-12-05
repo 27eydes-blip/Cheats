@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any, Callable, Iterator
 
-from sentinel.scanner.checks import CONTENT, Finding
+from sentinel.scanner.checks import CONTENT, Finding, gate_score
 from sentinel.scanner.filetype import OFFICE, FileType, sniff
 
 SCORE_MACROS = 15            # a macro project: a signal, never enough on its own
@@ -40,6 +40,7 @@ class Limits:
     max_ratio: int = 100
     max_member: int = 16 * 1024 * 1024
     deadline: float = float("inf")  # time.monotonic() value
+    threshold: int = 70  # quarantine threshold: members are gated one by one, like files
 
 
 @dataclass
@@ -221,26 +222,42 @@ def inspect(data: Any, ft: FileType, name: str, limits: Limits,
     """Inspect a container. ``analyze(member name, bytes)`` returns the member's findings.
 
     Returns (findings, inspection state, refined file type). Member findings are
-    re-labelled ``archive:<check>`` with the member path; for each check only the
-    strongest member finding is kept, so 100 bad members do not add 100 times.
+    re-labelled ``archive:<check>`` with the member path.
+
+    Each member is scored like a file of its own (same checks, tiers and second-signal gate),
+    and the archive carries the findings of its STRONGEST member. Signals from different members
+    are not added together: one member with a suspicious name and another with a suspicious
+    string are two weak files, not one strong one. Other flagged members are listed at 0 points.
     """
     insp = Inspector(limits)
-    found: dict[str, Finding] = {}
+    per_member: list[tuple[str, list[Finding]]] = []
     if ft.container == "ole":
         if ole_macro_markers(data):
             insp.state.macros.append(name)
     elif ft.container in ("zip", "tar", "gzip"):
         try:
             for member, blob in insp.members(data, ft, name):
-                for f in analyze(member, blob):
-                    key = f"archive:{f.check}"
-                    if key not in found or f.points > found[key].points:
-                        found[key] = Finding(key, f.points, f"in {member}: {f.reason}", f.category,
-                                             info={**(f.info or {}), "member": member})
+                fs = analyze(member, blob)
+                if fs:
+                    per_member.append((member, fs))
         except _Stop:
             pass
     st = insp.state
-    out = list(found.values())
+    out: list[Finding] = []
+    if per_member:
+        def strength(item: tuple[str, list[Finding]]) -> tuple[int, int]:
+            return gate_score(item[1], limits.threshold)[0], sum(f.points for f in item[1])
+
+        ranked = sorted(per_member, key=strength, reverse=True)
+        best_member, best = ranked[0]
+        for f in best:
+            out.append(Finding(f"archive:{f.check}", f.points, f"in {best_member}: {f.reason}", f.category,
+                               info={**(f.info or {}), "member": best_member}))
+        others = [m for m, fs in ranked[1:] if any(f.points > 0 for f in fs)]
+        if others:
+            out.append(Finding("archive_other_members", 0,
+                               f"{len(others)} other flagged member(s), not added to the score: "
+                               + ", ".join(others[:5]) + (" ..." if len(others) > 5 else ""), "info"))
     if st.ooxml and ft.container == "zip":
         ft = FileType(OFFICE, "Office Open XML document (zip)", "zip")
     if st.macros:

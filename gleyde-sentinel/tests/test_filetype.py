@@ -110,8 +110,13 @@ def test_eicar_inside_zip_is_found(cfg: Config, tmp_path: Path):
 def test_name_tricks_inside_archives(cfg: Config, tmp_path: Path):
     p = tmp_path / "mail.zip"
     p.write_bytes(zbytes({"invoice.pdf.exe": PE, "photo.jpg": PE}))
-    c = checks_of(scan_one(cfg, p))
-    assert c["archive:double_extension"] == 60 and c["archive:type_mismatch"] == 60
+    res = scan_one(cfg, p)
+    c = checks_of(res)
+    # Each member is judged on its own; the archive carries the strongest one, and the other is listed
+    # at 0 points (two disguised members are not added into one bigger score).
+    assert (c.get("archive:double_extension") == 60) != (c.get("archive:type_mismatch") == 60)
+    other = next(f for f in res.findings if f.check == "archive_other_members")
+    assert other.points == 0 and ("photo.jpg" in other.reason or "invoice.pdf.exe" in other.reason)
 
 
 def test_tar_gz_members_are_inspected(cfg: Config, tmp_path: Path):

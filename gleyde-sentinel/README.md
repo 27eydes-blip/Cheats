@@ -84,7 +84,7 @@ The generator creates only benign files: the EICAR test string, plain text with 
 | `sentinel doctor [--json]` | Checks the install and prints PASS / WARN / FAIL with the exact fix: key, services and heartbeats, scheduler last run, rules age and sync, alert channels and last delivery, disk space, database integrity, file permissions, clock, dashboard binding and password. Exit 1 if anything FAILs. |
 | `install.sh` / `install.ps1` (in the standalone bundle) | Installs the PyInstaller bundle (no Python needed) after checking its SHA-256, then runs setup; `--uninstall` / `-Uninstall` removes it and keeps the state folder. CI builds, smoke-tests and installs it on each OS. Unsigned and unpublished. See [docs/INSTALL.md](docs/INSTALL.md). |
 | `sentinel web add\|remove DOMAIN`, `sentinel web list [--json]`, `sentinel web check [DOMAIN] [--json]` | Website and email-domain monitor: uptime and response time, HTTP to HTTPS redirect, certificate expiry (alerts at 30/14/7 days), security headers, SPF/DKIM/DMARC with a plain-English verdict. Read-only public checks only (see [Website monitor](#website-and-email-domain-monitor-phase-3a)). |
-| `sentinel eval [--report EVAL_REPORT.md] [--json] [--check-baseline]` | Scores the detection pipeline on a generated, harmless, labelled corpus (EICAR delivered several ways, inert dropper scripts, disguised names, packed-looking files, clean lookalikes). **Synthetic material only: not a real-world malware catch rate.** See [EVAL_REPORT.md](EVAL_REPORT.md). `--check-baseline` exits 1 if detection fell or false positives rose. |
+| `sentinel eval [--report EVAL_REPORT.md] [--json] [--check-baseline]` | Scores the detection pipeline on two generated, harmless, labelled corpora: a TRAIN set used during development, and a held-out TEST set written after the logic was frozen (63 threats and 65 clean lookalikes in all). Each is reported separately. **Synthetic material only: not a real-world malware catch rate.** See [EVAL_REPORT.md](EVAL_REPORT.md). `--check-baseline` exits 1 if held-out detection fell or a false-positive rate rose. |
 | `sentinel alerts ack ID [ID ...] \| --all-open` | Acknowledges alerts. "Open alerts" (status, dashboard) are unacknowledged critical/high/medium ones; an acknowledged alert that happens again opens again. |
 | `sentinel alerts check` | Runs every alert source once now (the scheduler and the watchers do this every 30 s). |
 | `sentinel alerts test [--channel email\|sms]` | Sends a test alert through the configured channels and says whether anything left the machine. |
@@ -114,7 +114,8 @@ sentinel/
   keystore.py        vault key: env var → OS keychain → legacy file (read-only)
   service.py         systemd / launchd / Task Scheduler definitions
   realtime.py        watch-files: watchdog/fanotify events → settle → scan → quarantine
-  scanner/           checks.py (heuristics, second-signal gate, allowlist), engine.py (walker,
+  scanner/           checks.py (heuristics, second-signal gate, two-independent-signals rule, allowlist),
+                     behavior.py (script behaviours: download-and-run, persistence, backup deletion, ...), engine.py (walker,
                      timed reads, deep checks), yara_rules.py (YARA engine, community set, type
                      groups), cache.py (incremental cache), pool.py (worker processes),
                      fileio.py (bounded/mmap reads), filetype.py (magic typing, mismatch),

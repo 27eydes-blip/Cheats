@@ -28,7 +28,7 @@ from typing import Any, Callable, Iterable, Iterator
 from sentinel.config import ScannerConfig
 from sentinel.scanner import checks
 from sentinel.scanner.checks import Finding
-from sentinel.scanner import archive, filetype
+from sentinel.scanner import archive, behavior, filetype
 from sentinel.scanner.fileio import externals_for, mapped, open_regular
 
 CHUNK = 1024 * 1024
@@ -79,6 +79,9 @@ class FileResult:
     def reasons(self) -> list[str]:
         out = [f"[+{f.points}] {f.reason}" for f in sorted(self.findings, key=lambda f: -f.points)]
         cap = checks.gate_score(self.findings, self.threshold)[1]
+        both = checks.independent_signals(self.findings)
+        if len(both) >= 2:
+            out.append(f"[combined] {len(both)} independent strong signals ({', '.join(both)}): enough to quarantine")
         if cap:
             out.append(f"[cap] {cap}")
         return out
@@ -319,6 +322,7 @@ class Scanner:
             *checks.check_extensions(path, sample),
             checks.check_odd_location(path, sample, st.st_mode, cfg.odd_locations),
             filetype.check_mismatch(path.name, ft),
+            *behavior.analyse(path.name, sample),
         ]
         inspect = cfg.archive_inspect and ft.container is not None
         if self.yara is not None or inspect:
@@ -387,7 +391,8 @@ class Scanner:
         return archive.Limits(max_depth=cfg.archive_max_depth, max_total=cfg.archive_max_total,
                               max_entries=cfg.archive_max_entries, max_ratio=cfg.archive_max_ratio,
                               max_member=cfg.archive_max_member,
-                              deadline=time.monotonic() + 2 * max(1, getattr(self.yara, "timeout", 10)))
+                              deadline=time.monotonic() + 2 * max(1, getattr(self.yara, "timeout", 10)),
+                              threshold=self.threshold)
 
     def _member(self, member: str, blob: bytes) -> list[Finding]:
         """Content checks for one archive member (bytes in memory; never written or run)."""
@@ -397,6 +402,10 @@ class Scanner:
         mismatch = filetype.check_mismatch(inner.name, ft)
         found: list[Finding | None] = [checks.check_eicar(head), *checks.check_extensions(Path(inner.name), head),
                                        mismatch if mismatch is not None and mismatch.points > 0 else None]
+        found += behavior.analyse(inner.name, head)
+        if checks.executable_kind(Path(inner.name), head, 0) is not None:
+            # 0 points: lets _post apply "recently changed executable" to the archive that delivers it
+            found.append(Finding("executable_member", 0, f"{inner.name} is an executable or script", "info"))
         if ft.container == "ole" and archive.ole_macro_markers(blob):
             found.append(Finding("office_macros", archive.SCORE_MACROS,
                                  "Office document contains a VBA macro project (signal only)", checks.CONTENT))
@@ -415,6 +424,8 @@ class Scanner:
             return res
         recent = checks.check_recent_executable(path, res.head, st.st_mode, st.st_mtime,
                                                 self.config.recent_exec_days)
+        if recent is None:
+            recent = checks.check_recent_delivery(res.findings, st.st_mtime, self.config.recent_exec_days)
         res.findings = [f for f in ([blocked] + res.findings + [recent]) if f is not None]
         if blocked and res.sha256 in self.allowlist.hashes:
             res.note = "hash is on both the allowlist and the blocklist; blocklist wins"

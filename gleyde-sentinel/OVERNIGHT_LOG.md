@@ -93,6 +93,96 @@ Bugs found by building:
   (`sentinel setup`) and creates nothing.
 - `sentinel setup` now defaults to `$GLEYDE_SENTINEL_CONFIG` when `--config` is not given.
 
+CI on the Item 2 commit: all 6 test jobs and the Windows build passed. The Linux and macOS build jobs failed
+in my own CI step: it copied the tampered archive into the install folder, which is root-owned after a real
+install. The installer and both smoke tests had passed. Fixed in 91501918 (workflow only, so the suite was not
+re-run for that commit; the last full run was green). That run is green: 6 test jobs plus 3 build jobs.
+
+## Item 3: closing the quarantine gap
+
+### The 8 Phase 3A misses, one by one (threshold 70)
+
+| Sample | Score | What held it back | Verdict |
+|---|---|---|---|
+| `scripts/cradle.ps1` | 60 | one suspicious YARA rule (40) + recent script (20) | **gap**: download-and-run is a behaviour, not just a string |
+| `scripts/run.bat` | 60 | one suspicious YARA rule + recency | **gap** (encoded launch) |
+| `scripts/cleanup.bat` | 65 | one suspicious YARA rule (45) + recency | **gap**: two backup-destruction commands |
+| `scripts/tools.ps1` | 65 | one suspicious YARA rule (45) + recency | **gap**: credential-dumping commands |
+| `archives/scripts.zip` | 69 | dropper markers + YARA, both "content": capped at 69; the archive got no recency | **gap**: the same script loose is quarantined |
+| `disguised/statement.pdf.exe.gz` | 60 | double extension inside gzip; no recency for the archive | **gap**: the loose file is quarantined |
+| `packed/setup_x64.exe` | 45 | entropy + recency only | **correct**: legitimate installers are compressed and new too |
+| `packed/helper` | 45 | entropy + recency only | **correct**, same reason |
+
+### General logic changes (no rule or score was fitted to a sample)
+
+1. **Behaviour signals for scripts** (`sentinel/scanner/behavior.py`): download-and-execute,
+   encoded launch, persistence, backup or shadow-copy deletion, credential theft and defence evasion. Each one
+   found is its own signal worth 35 points, category `behavior`. They run on script files only (PowerShell,
+   batch, WSH, HTA, Unix shells, or a `#!` line). Python, Ruby and Perl are left out because ordinary programs in
+   those languages download and run things all the time. Before matching, the text is lightly de-obfuscated:
+   `^` and back-tick escapes and `"a"+"b"` concatenation are removed, and UTF-16 is decoded.
+2. **Two independent strong signals are decisive** (`checks.independent_signals`, used by `gate_score`).
+   A strong signal is a HIGH or SUSPICIOUS YARA match or a behaviour. Independence works like this: all YARA
+   matches together count as ONE source (several generic rules on a file are not several pieces of evidence),
+   and each behaviour kind is its own source. When two or more sources fire, the score is raised to at least
+   the threshold. The report explains it with a `[combined]` line.
+3. **Archives carry their strongest member** (`archive.inspect`). Each member is judged by itself with the same
+   checks, tiers and gate. The archive takes that member's findings, and other flagged members are listed at
+   0 points. Signals from *different* members no longer add up: two weak files are not one strong archive.
+4. **Recently delivered executables in archives** (`checks.check_recent_delivery`). An archive changed within
+   `recent_exec_days` that carries an executable or script gets the same "recent executable" signal the loose
+   file would get.
+
+**Behaviour change in existing tests (deliberate).** In the detection matrix, `mail.zip` (a disguised PE in a fresh
+zip) is now quarantined, consistent with the loose `invoice.pdf`. A zip with two differently disguised members now
+carries one of them, not both.
+
+**FP check on real files, not on the eval corpus.** The behaviour analyser ran over the 7,478 scripts on this
+machine (/usr, /etc, /opt, /workspace). Three patterns fired on legitimate code: JavaScript `regex.exec(`, the
+shell `& $`, and `crontab .` in `deluser`. I removed or narrowed them. After that: 14 single download-execute hits
+(vendor `curl | sh` lines, nvm, Go's build scripts), 2 single persistence hits, and **0 scripts with two behaviours**.
+The full scanner over 32,149 real files (/usr, site-packages, nvm): **0 at quarantine level, 0 combined-signal
+hits.** Those files are old, so recency did not apply. A freshly installed vendor script would get +20.
+
+### Corpus: TRAIN and held-out TEST
+
+- TRAIN (`evaluation.py`, may be looked at): the 37 Phase 3A samples plus 10 threats and 16 clean lookalikes.
+  Total 31 threats and 32 clean.
+- TEST (`evaluation_heldout.py`): 32 threats and 33 clean, written **after the logic above was frozen** and run
+  **once**. I made no logic change after seeing its result. The one later edit was a wrong tier *label* on a
+  TRAIN sample, which does not change any detection. TEST uses other commands for the same behaviours (BITS,
+  certutil, irm, DownloadData plus Assembly.Load, WMI shadow deletion, procdump, LaunchAgents, cron.d, AMSI,
+  tmutil), other obfuscation (carets, string concatenation, UTF-16), other languages (WSF, HTA, zsh, .command),
+  other wrappers (tar.gz, zip in gzip, three-level zip) and other clean lookalikes.
+- Total: 63 threats and 65 clean.
+
+### Result (synthetic material, NOT a real-world catch rate)
+
+| | Threats quarantined | Clean quarantined (FP) | Clean flagged |
+|---|---|---|---|
+| Phase 3A (old 21/16 corpus) | 13/21 (61.9%) | 0/16 | 8/16 |
+| TRAIN now | 26/31 (83.9%) | 0/32 (0.0%) | 21/32 |
+| **TEST (held out)** | **22/32 (68.8%)** | **1/33 (3.0%)** | 28/33 |
+
+The held-out false positive is `heldout/clean/docker.sh`: a vendor `curl | sh` installer that then runs
+`systemctl enable`. That is two behaviours, so it is decisive under rule 2. This is the real cost of the rule:
+a fresh admin script that downloads-and-runs *and* sets up a service will be quarantined, and the technician
+restores it. I left it in the TEST set and did not tune around it.
+
+Held-out misses and why (no fixes after the fact):
+- `loader.ps1`: DownloadData plus `Assembly.Load(...).Invoke`. In-memory loading is not in the "execute" list.
+- `wipe.ps1`, `creds.ps1`, `comsvcs.ps1`, `b64.sh`: one behaviour kind each (two commands of the *same* kind count
+  once). By design one behaviour only flags.
+- `job.wsf`, `launch.hta`: the WSH objects sit in `CreateObject("...")` lines inside markup, and the starter
+  dropper rule's `.Run(` needs a parenthesis that VBScript does not use. Only the dropper-marker heuristic fired.
+- `archives/deep.zip`: a three-level zip is deeper than `archive_max_depth` (2). Not inspected, and only a
+  0-point note was given. Real weakness: nesting is a cheap evasion.
+- `packed/helper.dll`, `packed/agent.bin`: entropy only, held back on purpose.
+
+`tests/test_eval.py` fails if held-out detection (count or rate) falls, or if either split's clean false-positive
+rate rises, against `sentinel/data/eval_baseline.json`. It also requires at least 60 threats and 60 clean files
+across both sets, and no sample in both sets (the shared minimal PE stub of name-trick samples excepted).
+
 # Phase 3A
 
 Branch `phase-3a`, from `phase-2b2`. Not merged to main.
