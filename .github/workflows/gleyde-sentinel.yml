@@ -127,8 +127,9 @@ jobs:
           sudo sh dist/install.sh "$A" "${OPTS[@]}" --no-setup --no-services
           "$T/bin/sentinel" --version
           python packaging/smoke.py "$T/opt/sentinel"
-          cp "$A" "$T/bad.tar.gz"; printf x >> "$T/bad.tar.gz"
-          if sudo sh dist/install.sh "$T/bad.tar.gz" --sha256 "${A%.tar.gz}.sha256" --prefix "$T/opt2" --bindir "$T/bin2" --state "$T/s2" --no-setup; then
+          W="$RUNNER_TEMP/tamper"; mkdir -p "$W"  # $T/opt is root-owned after a real install
+          cp "$A" "$W/bad.tar.gz"; printf x >> "$W/bad.tar.gz"
+          if sudo sh dist/install.sh "$W/bad.tar.gz" --sha256 "${A%.tar.gz}.sha256" --prefix "$T/opt2" --bindir "$T/bin2" --state "$T/s2" --no-setup; then
             echo "tampered archive was installed"; exit 1
           fi
           test ! -e "$T/opt2"
