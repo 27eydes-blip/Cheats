@@ -1,0 +1,618 @@
+# Gleyde Sentinel (gleyde-sentinel/): the full test suite on Linux, Windows and macOS.
+# No secrets are used: every email/SMS goes to a dry-run or mock transport (the suite forces
+# GLEYDE_ALERTS_DRY_RUN=1), and all network calls in tests are mocked.
+name: Gleyde Sentinel
+
+on:
+  push:
+    branches:
+      - main
+      - "phase-*"
+    paths:
+      - "gleyde-sentinel/**"
+      - ".github/workflows/gleyde-sentinel.yml"
+  pull_request:
+    paths:
+      - "gleyde-sentinel/**"
+      - ".github/workflows/gleyde-sentinel.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gleyde-sentinel-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: gleyde-sentinel
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.11", "3.12"]
+    env:
+      PYTHONUTF8: "1"
+      GLEYDE_ALERTS_DRY_RUN: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: gleyde-sentinel/pyproject.toml
+
+      - name: System libraries for WeasyPrint (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libpango-1.0-0 libpangoft2-1.0-0
+
+      - name: System libraries for WeasyPrint (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install pango
+          # Homebrew's lib folder is not on the default dyld path; WeasyPrint finds Pango through it.
+          echo "DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
+
+      # Windows: no Pango. WeasyPrint installs but cannot load, so PDFs use the ReportLab fallback.
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: PDF engine in use
+        run: python -c "from sentinel.security_report import pdf_engine; print('PDF engine:', pdf_engine())"
+
+      - name: Tests
+        run: python -m pytest -q -rfEs -p no:cacheprovider --junitxml=junit.xml
+
+      - name: Test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-${{ matrix.os }}-py${{ matrix.python }}
+          path: gleyde-sentinel/junit.xml
+
+  # Static analysis: bandit (every finding fixed or annotated with a reason, see
+  # docs/SECURITY_FINDINGS.md), secrets scan against the reviewed baseline, known-vulnerability
+  # check of the dependencies, and a CycloneDX SBOM of the runtime environment kept as an artifact.
+  security:
+    name: security / static analysis + SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tools
+        run: python -m pip install "bandit>=1.7.9" "detect-secrets>=1.5" "pip-audit>=2.7" "cyclonedx-bom>=4"
+
+      - name: Bandit
+        run: bandit -r sentinel -q
+
+      - name: Secrets scan (against the reviewed baseline)
+        run: python tools/check_secrets.py
+
+      - name: Runtime environment (for the SBOM and the audit)
+        run: |
+          python -m venv "$RUNNER_TEMP/rt"
+          "$RUNNER_TEMP/rt/bin/python" -m pip install -q --upgrade pip
+          "$RUNNER_TEMP/rt/bin/python" -m pip install -q ".[yara,pdf]"
+
+      - name: Dependency audit (pip-audit)
+        run: |
+          "$RUNNER_TEMP/rt/bin/python" -m pip freeze --exclude-editable | grep -v '^gleyde-sentinel' > "$RUNNER_TEMP/req.txt"
+          cat "$RUNNER_TEMP/req.txt"
+          pip-audit --strict -r "$RUNNER_TEMP/req.txt" --desc
+
+      - name: SBOM (CycloneDX)
+        run: |
+          cyclonedx-py environment --of JSON -o sbom.cdx.json "$RUNNER_TEMP/rt/bin/python"
+          python -c "import json; d=json.load(open('sbom.cdx.json')); print('SBOM', d['specVersion'], len(d['components']), 'components')"
+
+      - name: Keep the SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: gleyde-sentinel-sbom
+          retention-days: 90
+          path: gleyde-sentinel/sbom.cdx.json
+
+  # Real services on real operating systems (Phase 3D item 1). The bundle from `build` is installed with the
+  # real installer and the real service managers (systemd / launchd / Task Scheduler), then driven from outside:
+  # heartbeats, a canary, EICAR into a watched folder, killing a service, doctor, uninstall, leftovers.
+  # The quarantine key is a throwaway generated in the job; alerts go to the dry-run transport. Nothing is sent.
+  service-e2e:
+    name: services / ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Harness dependencies
+        run: python -m pip install -q psutil
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: gleyde-sentinel-${{ matrix.os }}
+          path: gleyde-sentinel/dist
+
+      - name: Install with services, then drive them (Linux, macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP/gs"; mkdir -p "$T/protect"
+          KEY=$(python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
+          FP=$(python -c "import hmac,hashlib,sys;print(hmac.new(sys.argv[1].encode(),b'gleyde-sentinel vault key fingerprint',hashlib.sha256).hexdigest()[:16])" "$KEY")
+          printf '[setup]\nclient_name = "CI Dental"\nprotect = ["%s"]\nfile_watcher = true\nkey_store = "env"\ntest_alerts = false\n' "$T/protect" > "$T/answers.toml"
+          A=$(ls dist/gleyde-sentinel-*.tar.gz)
+          sudo env GLEYDE_QUARANTINE_KEY="$KEY" GLEYDE_DASHBOARD_PASSWORD="ci-$(python -c 'import secrets;print(secrets.token_hex(12))')" \
+            sh dist/install.sh "$A" --answers "$T/answers.toml" --prefix "$T/opt" --bindir "$T/bin" --state "$T/state"
+          sudo "$(which python)" packaging/service_e2e.py --exe "$T/opt/sentinel" --config "$T/state/sentinel.toml" \
+            --prefix "$T/opt" --protect "$T/protect" --launcher "$T/bin/sentinel" --report "$PWD/service-e2e.json" \
+            --key-fingerprint "$FP" || echo FAILED > "$T/failed"
+          sudo sh dist/install.sh --uninstall --prefix "$T/opt" --bindir "$T/bin" --state "$T/state"
+          sudo "$(which python)" packaging/service_e2e.py --after-uninstall --exe "$T/opt/sentinel" --config "$T/state/sentinel.toml" \
+            --prefix "$T/opt" --launcher "$T/bin/sentinel" --report "$PWD/service-e2e.json" || echo FAILED > "$T/failed"
+          sudo chmod a+r service-e2e.json
+          test ! -e "$T/failed"
+
+      - name: Install with services, then drive them (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $t = 'C:\gs-e2e'; New-Item -ItemType Directory -Force "$t\protect" | Out-Null
+          $env:GLEYDE_QUARANTINE_KEY = python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
+          $env:GLEYDE_DASHBOARD_PASSWORD = 'ci-' + (python -c "import secrets;print(secrets.token_hex(12))")
+          $fp = python -c "import hmac,hashlib,os;print(hmac.new(os.environ['GLEYDE_QUARANTINE_KEY'].encode(),b'gleyde-sentinel vault key fingerprint',hashlib.sha256).hexdigest()[:16])"
+          $protect = ("$t\protect" -replace '\\', '/')
+          Set-Content -Encoding utf8 "$t\answers.toml" "[setup]`nclient_name = `"CI Dental`"`nprotect = [`"$protect`"]`nfile_watcher = true`nkey_store = `"env`"`ntest_alerts = false`n"
+          $zip = (Get-ChildItem dist\gleyde-sentinel-*.zip).FullName
+          & .\dist\install.ps1 -Archive $zip -Answers "$t\answers.toml" -InstallDir "$t\app" -StateDir "$t\state"
+          if ($LASTEXITCODE) { throw "install failed: $LASTEXITCODE" }
+          Remove-Item Env:GLEYDE_QUARANTINE_KEY, Env:GLEYDE_DASHBOARD_PASSWORD
+          $failed = $false
+          python packaging\service_e2e.py --exe "$t\app\sentinel.exe" --config "$t\state\sentinel.toml" --prefix "$t\app" --protect "$t\protect" --report "$PWD\service-e2e.json" --key-fingerprint $fp
+          if ($LASTEXITCODE) { $failed = $true }
+          & .\dist\install.ps1 -Uninstall -InstallDir "$t\app" -StateDir "$t\state"
+          python packaging\service_e2e.py --after-uninstall --exe "$t\app\sentinel.exe" --config "$t\state\sentinel.toml" --prefix "$t\app" --report "$PWD\service-e2e.json"
+          if ($LASTEXITCODE) { $failed = $true }
+          if ($failed) { throw 'service e2e failed' }
+
+      - name: Service diagnostics
+        if: always()
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo systemctl list-units --all 'gleyde*' --no-pager || true; sudo journalctl -u 'gleyde-sentinel*' --no-pager -n 80 || true;;
+            macOS) sudo launchctl list | grep -i gleyde || true;;
+            Windows) schtasks /Query /FO LIST /V 2>/dev/null | grep -i -A 20 gleyde | head -80 || true;;
+          esac
+          cat service-e2e.json 2>/dev/null | head -c 20000 || true
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-e2e-${{ matrix.os }}
+          path: gleyde-sentinel/service-e2e.json
+
+  # False-positive proof on real, clean operating systems (Phase 3D item 2). A fresh hosted runner is a clean
+  # OS install plus toolchains. The pinned community rulesets are synced (read-only git clones from github.com),
+  # gated over the system folders with the existing false-positive gate and promoted; then every file under the
+  # system folders is scanned with the active ruleset and all heuristics, quarantine OFF. The job FAILS if any
+  # clean system file would be quarantined. The rules the gates disabled are printed for
+  # sentinel/data/clean_system_disabled.json.
+  clean-fp:
+    name: clean-system FP / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 165
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: gleyde-sentinel/pyproject.toml
+
+      - name: Install
+        run: python -m pip install -q -e ".[yara]"
+
+      - name: Gate and scan the clean system (Linux, macOS; as root so every file is readable)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          sudo "$(which python)" tools/clean_system_fp.py --community --budget-minutes 110 --data-dir "$RUNNER_TEMP/cfp" \
+            --out "$PWD/clean-fp-${{ runner.os }}.json"
+          sudo chmod a+r clean-fp-*
+
+      - name: Gate and scan the clean system (Windows; the runner is an administrator)
+        if: runner.os == 'Windows'
+        run: python tools/clean_system_fp.py --community --budget-minutes 110 --data-dir "$env:RUNNER_TEMP\cfp" --out "$PWD\clean-fp-${{ runner.os }}.json"
+
+      - name: Disabled rules for the shipped list
+        if: always()
+        shell: bash
+        run: |
+          python - <<'PY' || true
+          import json, glob
+          for f in glob.glob("clean-fp-*.json"):
+              g = json.load(open(f, encoding="utf-8")).get("gates", {})
+              d = {**(g.get("community_disabled") or {}), **(g.get("starter_disabled") or {}),
+                   **((json.load(open(f, encoding="utf-8")).get("scan") or {}).get("disabled_rules") or {})}
+              print("CLEANFP-DISABLED-BEGIN")
+              print(json.dumps({k: {"rule": v.get("rule"), "hits": v.get("hits"), "evidence": v.get("evidence", [])[:5],
+                                    "reason": v.get("reason")} for k, v in d.items()}))
+              print("CLEANFP-DISABLED-END")
+          PY
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clean-fp-${{ matrix.os }}
+          path: |
+            gleyde-sentinel/clean-fp-*.json
+            gleyde-sentinel/clean-fp-*.md
+
+  # The website monitor against the REAL internet (Phase 3D item 3): example.com, github.com, cloudflare.com,
+  # with the monitor's own read-only checks only (GET/HEAD of /, a TLS handshake, DNS TXT/SOA lookups).
+  real-network:
+    name: real network / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: gleyde-sentinel/pyproject.toml
+
+      - name: Install
+        run: python -m pip install -q -e .
+
+      - name: Website monitor against real public domains
+        run: python tools/webmon_live.py --out webmon-live.json
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webmon-live-${{ matrix.os }}
+          path: gleyde-sentinel/webmon-live.json
+
+  # The update path on a real installed build (Phase 3D item 4). A THROWAWAY Ed25519 release key is made in the
+  # job (its public key goes into this checkout's update_keys.txt only; nothing is committed, signed for real or
+  # published). The old build is installed with its services, the new build is published with a signed manifest
+  # on https://localhost (throwaway TLS CA), then: update check -> apply -> new version runs (CLI and services)
+  # -> rollback -> old version runs -> a tampered manifest and an untrusted server are refused.
+  update-e2e:
+    name: update path / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: gleyde-sentinel/pyproject.toml
+
+      - name: Build tools
+        run: python -m pip install -q ".[yara]" "pyinstaller>=6.10,<7" psutil
+
+      - name: Throwaway release key; build the OLD release
+        shell: bash
+        run: |
+          set -euo pipefail
+          python packaging/update_e2e.py prepare --work "$RUNNER_TEMP/up"
+          python -m pip install -q --no-deps --force-reinstall .
+          python packaging/build.py
+          mkdir -p "$RUNNER_TEMP/old" && mv dist/* "$RUNNER_TEMP/old/"
+          echo "OLD=$(python -c 'import sentinel;print(sentinel.__version__)')" >> "$GITHUB_ENV"
+
+      - name: Build the NEW release; sign its manifest with the throwaway key
+        shell: bash
+        run: |
+          set -euo pipefail
+          python packaging/update_e2e.py bump
+          python -m pip install -q --no-deps --force-reinstall .
+          python packaging/build.py
+          A=$(python -c "import glob;print((glob.glob('dist/gleyde-sentinel-*.tar.gz') + glob.glob('dist/gleyde-sentinel-*.zip'))[0])")
+          NEW=$(python -c 'import sentinel;print(sentinel.__version__)')
+          python packaging/update_e2e.py publish --work "$RUNNER_TEMP/up" --archive "$A" --new-version "$NEW"
+          echo "NEW=$NEW" >> "$GITHUB_ENV"
+
+      - name: Install the OLD release with services, then update and roll back (Linux, macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP/gs"; mkdir -p "$T/protect"
+          KEY=$(python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
+          printf '[setup]\nclient_name = "CI Update"\nprotect = ["%s"]\nfile_watcher = true\nkey_store = "env"\ntest_alerts = false\n' "$T/protect" > "$T/answers.toml"
+          A=$(ls "$RUNNER_TEMP"/old/gleyde-sentinel-*.tar.gz)
+          # setup exits non-zero while a step is left TODO; an unset dashboard password is one
+          sudo env GLEYDE_QUARANTINE_KEY="$KEY" GLEYDE_DASHBOARD_PASSWORD="ci-$(python -c 'import secrets;print(secrets.token_hex(12))')" \
+            sh packaging/install.sh "$A" --answers "$T/answers.toml" \
+            --prefix "$T/opt" --bindir "$T/bin" --state "$T/state"
+          printf '\n[update]\nmanifest_url = "https://localhost:8443/manifest.json"\n' | sudo tee -a "$T/state/sentinel.toml" >/dev/null
+          sudo "$T/opt/sentinel" --config "$T/state/sentinel.toml" config accept --reason "CI: local test update server"
+          rc=0
+          sudo "$(which python)" packaging/update_e2e.py run --work "$RUNNER_TEMP/up" --exe "$T/opt/sentinel" \
+            --config "$T/state/sentinel.toml" --prefix "$T/opt" --launcher "$T/bin/sentinel" \
+            --old-version "$OLD" --new-version "$NEW" || rc=1
+          sudo sh packaging/install.sh --uninstall --prefix "$T/opt" --bindir "$T/bin" --state "$T/state"
+          sudo "$(which python)" packaging/service_e2e.py --after-uninstall --exe "$T/opt/sentinel" \
+            --config "$T/state/sentinel.toml" --prefix "$T/opt" --launcher "$T/bin/sentinel" \
+            --report "$RUNNER_TEMP/up/leftovers.json" || rc=1
+          exit $rc
+
+      - name: Install the OLD release with services, then update and roll back (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $t = 'C:\gs-up'; New-Item -ItemType Directory -Force "$t\protect" | Out-Null
+          $env:GLEYDE_QUARANTINE_KEY = python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
+          $protect = ("$t\protect" -replace '\\', '/')
+          Set-Content -Encoding utf8 "$t\answers.toml" "[setup]`nclient_name = `"CI Update`"`nprotect = [`"$protect`"]`nfile_watcher = true`nkey_store = `"env`"`ntest_alerts = false`n"
+          $env:GLEYDE_DASHBOARD_PASSWORD = 'ci-' + (python -c "import secrets;print(secrets.token_hex(12))")
+          $zip = (Get-ChildItem "$env:RUNNER_TEMP\old\gleyde-sentinel-*.zip").FullName
+          & .\packaging\install.ps1 -Archive $zip -Answers "$t\answers.toml" -InstallDir "$t\app" -StateDir "$t\state"
+          if ($LASTEXITCODE) { throw "install failed: $LASTEXITCODE" }
+          Remove-Item Env:GLEYDE_QUARANTINE_KEY, Env:GLEYDE_DASHBOARD_PASSWORD
+          Add-Content -Path "$t\state\sentinel.toml" -Value "`n[update]`nmanifest_url = `"https://localhost:8443/manifest.json`"`n"
+          & "$t\app\sentinel.exe" --config "$t\state\sentinel.toml" config accept --reason "CI: local test update server"
+          $failed = $false
+          python packaging\update_e2e.py run --work "$env:RUNNER_TEMP\up" --exe "$t\app\sentinel.exe" --config "$t\state\sentinel.toml" --prefix "$t\app" --old-version $env:OLD --new-version $env:NEW
+          if ($LASTEXITCODE) { $failed = $true }
+          & .\packaging\install.ps1 -Uninstall -InstallDir "$t\app" -StateDir "$t\state"
+          python packaging\service_e2e.py --after-uninstall --exe "$t\app\sentinel.exe" --config "$t\state\sentinel.toml" --prefix "$t\app" --report "$env:RUNNER_TEMP\up\leftovers.json"
+          if ($LASTEXITCODE) { $failed = $true }
+          if ($failed) { throw 'update e2e failed' }
+
+      - name: Keep the report (never the throwaway key)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-e2e-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/up/update-e2e.json
+            ${{ runner.temp }}/up/leftovers.json
+
+  # 30-minute soak: scans, the real-time watcher, alerts through a mock transport and the outbox, fleet
+  # payloads, dashboard pages, audit entries and the retention purge, all on accelerated schedules with a
+  # simulated clock. Fails if memory, open handles, threads or the database keep growing. No network.
+  soak:
+    name: soak / 30 minutes
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+      GLEYDE_ALERTS_DRY_RUN: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: gleyde-sentinel/pyproject.toml
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: Soak
+        run: python tools/soak.py --minutes 30 --out soak.json
+
+      - name: Keep the soak report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gleyde-sentinel-soak
+          path: gleyde-sentinel/soak.json
+
+  # Standalone bundles (PyInstaller, one folder per platform) with a SHA-256 file, smoke-tested
+  # as built and again after a real run of the platform's install script. Nothing is signed or
+  # published: the archives are kept as run artifacts for 14 days.
+  build:
+    name: build / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      PYTHONUTF8: "1"
+      GLEYDE_ALERTS_DRY_RUN: "1"
+      # Signing is optional: these are "true" only when the repository has the secrets (never on forks).
+      # Only the yes/no is exposed here; the secret values are read inside the signing steps.
+      HAVE_WIN_SIGNING: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 != '' && secrets.WINDOWS_SIGNING_PFX_PASSWORD != '' }}
+      HAVE_MAC_SIGNING: ${{ secrets.MACOS_SIGNING_P12_BASE64 != '' && secrets.MACOS_SIGNING_P12_PASSWORD != '' && secrets.MACOS_SIGNING_IDENTITY != '' }}
+      HAVE_MAC_NOTARY: ${{ secrets.MACOS_NOTARY_APPLE_ID != '' && secrets.MACOS_NOTARY_TEAM_ID != '' && secrets.MACOS_NOTARY_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: gleyde-sentinel/pyproject.toml
+
+      - name: Install
+        run: python -m pip install ".[yara]" "pyinstaller>=6.10,<7"
+
+      - name: Build (PyInstaller folder)
+        run: python packaging/build.py --no-archive
+
+      # ---- optional code signing (docs/SIGNING.md); skipped cleanly without secrets ----
+      - name: Signing status
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows) [ "$HAVE_WIN_SIGNING" = true ] && echo "Windows signing: ON" || echo "Windows signing: skipped (no WINDOWS_SIGNING_* secrets)";;
+            macOS) [ "$HAVE_MAC_SIGNING" = true ] && echo "macOS signing: ON" || echo "macOS signing: skipped (no MACOS_SIGNING_* secrets)"
+                   [ "$HAVE_MAC_NOTARY" = true ] && echo "notarisation: ON" || echo "notarisation: skipped (no MACOS_NOTARY_* secrets)";;
+            *) echo "Linux bundles are not code-signed; the SHA-256 file (and the signed update manifest) cover them.";;
+          esac
+
+      - name: Sign (Windows, Authenticode)
+        if: runner.os == 'Windows' && env.HAVE_WIN_SIGNING == 'true'
+        shell: pwsh
+        env:
+          PFX_B64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+            $files = Get-ChildItem dist\gleyde-sentinel -Recurse -Include *.exe
+            & $signtool.FullName sign /f $pfx /p $env:PFX_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 $files.FullName
+            if ($LASTEXITCODE) { throw "signtool sign failed: $LASTEXITCODE" }
+            & $signtool.FullName verify /pa $files.FullName
+            if ($LASTEXITCODE) { throw "signtool verify failed: $LASTEXITCODE" }
+          } finally { Remove-Item -Force -ErrorAction SilentlyContinue $pfx }
+
+      - name: Sign (macOS, Developer ID, hardened runtime)
+        if: runner.os == 'macOS' && env.HAVE_MAC_SIGNING == 'true'
+        shell: bash
+        env:
+          P12_B64: ${{ secrets.MACOS_SIGNING_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
+          IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        run: |
+          set -euo pipefail
+          KC="$RUNNER_TEMP/sign.keychain-db"; P12="$RUNNER_TEMP/sign.p12"; KCPW="$(uuidgen)"
+          trap 'rm -f "$P12"; security delete-keychain "$KC" 2>/dev/null || true' EXIT
+          echo "$P12_B64" | base64 --decode > "$P12"
+          security create-keychain -p "$KCPW" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KCPW" "$KC"
+          security import "$P12" -k "$KC" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPW" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          # libraries first, the main executable last
+          find dist/gleyde-sentinel -type f \( -name '*.dylib' -o -name '*.so' \) -print0 |
+            xargs -0 -n 20 codesign --force --timestamp --options runtime --keychain "$KC" --sign "$IDENTITY"
+          codesign --force --timestamp --options runtime --keychain "$KC" --sign "$IDENTITY" dist/gleyde-sentinel/sentinel
+          codesign --verify --strict --verbose=2 dist/gleyde-sentinel/sentinel
+
+      - name: Notarise (macOS)
+        if: runner.os == 'macOS' && env.HAVE_MAC_SIGNING == 'true' && env.HAVE_MAC_NOTARY == 'true'
+        shell: bash
+        env:
+          APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ditto -c -k --keepParent dist/gleyde-sentinel "$RUNNER_TEMP/notarise.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarise.zip" --apple-id "$APPLE_ID" --team-id "$TEAM_ID" \
+            --password "$NOTARY_PASSWORD" --wait --timeout 30m
+
+      - name: Archive and checksum
+        run: python packaging/build.py --archive-only
+
+      - name: Checksum file
+        shell: bash
+        run: cat dist/*.sha256
+
+      - name: Smoke test (as built)
+        shell: bash
+        run: python packaging/smoke.py dist/gleyde-sentinel/sentinel$([ "$RUNNER_OS" = Windows ] && echo .exe)
+
+      - name: Install script, smoke test, tamper check, uninstall (Linux, macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          A=$(ls dist/gleyde-sentinel-*.tar.gz)
+          T="$RUNNER_TEMP/gs"
+          OPTS=(--prefix "$T/opt" --bindir "$T/bin" --state "$T/state")
+          sudo sh dist/install.sh "$A" "${OPTS[@]}" --no-setup --no-services
+          "$T/bin/sentinel" --version
+          python packaging/smoke.py "$T/opt/sentinel"
+          W="$RUNNER_TEMP/tamper"; mkdir -p "$W"  # $T/opt is root-owned after a real install
+          cp "$A" "$W/bad.tar.gz"; printf x >> "$W/bad.tar.gz"
+          if sudo sh dist/install.sh "$W/bad.tar.gz" --sha256 "${A%.tar.gz}.sha256" --prefix "$T/opt2" --bindir "$T/bin2" --state "$T/s2" --no-setup; then
+            echo "tampered archive was installed"; exit 1
+          fi
+          test ! -e "$T/opt2"
+          sudo sh dist/install.sh --uninstall "${OPTS[@]}"
+          test ! -e "$T/opt" && test ! -e "$T/bin/sentinel"
+
+      - name: Install script, smoke test, tamper check, uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = (Get-ChildItem dist\gleyde-sentinel-*.zip).FullName
+          $t = Join-Path $env:RUNNER_TEMP 'gs'
+          & .\dist\install.ps1 -Archive $zip -InstallDir "$t\app" -StateDir "$t\state" -NoServices
+          if ($LASTEXITCODE) { throw "install failed: $LASTEXITCODE" }
+          & "$t\app\sentinel.exe" --version
+          python packaging\smoke.py "$t\app\sentinel.exe"
+          if ($LASTEXITCODE) { throw "smoke failed: $LASTEXITCODE" }
+          Copy-Item $zip "$t\bad.zip"; Add-Content -Path "$t\bad.zip" -Value 'x' -NoNewline
+          & powershell -ExecutionPolicy Bypass -File .\dist\install.ps1 -Archive "$t\bad.zip" -Sha256File ([IO.Path]::ChangeExtension($zip, '.sha256')) -InstallDir "$t\app2" -StateDir "$t\s2" -NoServices
+          if ($LASTEXITCODE -eq 0) { throw 'tampered archive was installed' }
+          if (Test-Path "$t\app2") { throw 'tampered archive left files behind' }
+          & .\dist\install.ps1 -Uninstall -InstallDir "$t\app" -StateDir "$t\state"
+          if (Test-Path "$t\app") { throw 'uninstall left the program folder' }
+          if (-not (Test-Path "$t\state")) { throw 'uninstall removed the state folder' }
+
+      - name: Keep the bundle (not published)
+        uses: actions/upload-artifact@v4
+        with:
+          name: gleyde-sentinel-${{ matrix.os }}
+          retention-days: 14
+          path: |
+            gleyde-sentinel/dist/*.tar.gz
+            gleyde-sentinel/dist/*.zip
+            gleyde-sentinel/dist/*.sha256
+            gleyde-sentinel/dist/install.*

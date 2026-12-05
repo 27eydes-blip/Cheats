@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ report.title }} · Gleyde Sentinel</title>
+{% include "_style.css.html" %}
+<style>
+  main { max-width:1200px; }
+  .head { border-bottom:1px solid var(--gold); padding-bottom:14px; margin-bottom:18px; }
+  .kv th { width:220px; }
+  @media print {
+    :root { --bg:#fff; --panel:#fff; --panel2:#14171f; --line:#ccc; --text:#111; --muted:#555; --gold2:#8a6d12; }
+    th { color:#fff; } a { color:#111; }
+  }
+</style>
+</head>
+<body><main>
+<div class="head">
+  <div class="brand">GLEYDE TECHNOLOGIES · SENTINEL</div>
+  <h1 style="margin-top:8px">{{ report.title }}</h1>
+  <div class="sub mono">{{ report.subtitle }}</div>
+  <div class="muted">Generated {{ report.generated_at }} by Gleyde Sentinel v{{ report.version }}</div>
+</div>
+{% if report.summary %}
+<table class="kv">{% for k, v in report.summary %}<tr><th>{{ k }}</th><td class="mono">{{ v }}</td></tr>{% endfor %}</table>
+{% endif %}
+{% for s in report.sections %}
+<h2>{{ s.title }}</h2>
+{% if s.note %}<div class="empty">{{ s.note }}</div>{% endif %}
+{% if s.rows %}
+<table><tr>{% for c in s.columns %}<th>{{ c }}</th>{% endfor %}</tr>
+{% for r in s.rows %}<tr>{% for v in r %}<td class="{{ 'mono' if v is string and (v|length > 40 or '/' in v) }}">{{ v }}</td>{% endfor %}</tr>{% endfor %}
+</table>
+{% endif %}
+{% endfor %}
+</main></body></html>

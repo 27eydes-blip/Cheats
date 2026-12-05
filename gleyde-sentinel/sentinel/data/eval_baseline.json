@@ -1,0 +1,57 @@
+{
+  "note": "Synthetic corpus only (sentinel eval). Starter rules, no community ruleset. Not a real-world rate. TEST is the held-out set (sentinel/evaluation_heldout.py).",
+  "train": {
+    "malicious_samples": 31,
+    "malicious_detected": 26,
+    "detection_rate": 83.9,
+    "clean_samples": 32,
+    "clean_false_positives": 0,
+    "fp_rate": 0.0,
+    "clean_flagged": 21,
+    "missed": [
+      "packed/helper",
+      "packed/setup_x64.exe",
+      "train/b64.ps1",
+      "train/defender_off.ps1",
+      "train/lsass.bat"
+    ],
+    "false_positives": []
+  },
+  "test": {
+    "malicious_samples": 32,
+    "malicious_detected": 24,
+    "detection_rate": 75.0,
+    "clean_samples": 33,
+    "clean_false_positives": 1,
+    "fp_rate": 3.0,
+    "clean_flagged": 28,
+    "missed": [
+      "heldout/b64.sh",
+      "heldout/comsvcs.ps1",
+      "heldout/creds.ps1",
+      "heldout/job.wsf",
+      "heldout/launch.hta",
+      "heldout/packed/agent.bin",
+      "heldout/packed/helper.dll",
+      "heldout/wipe.ps1"
+    ],
+    "false_positives": [
+      "heldout/clean/docker.sh"
+    ]
+  },
+  "test3c": {
+    "malicious_samples": 10,
+    "malicious_detected": 7,
+    "detection_rate": 70.0,
+    "clean_samples": 7,
+    "clean_false_positives": 0,
+    "fp_rate": 0.0,
+    "clean_flagged": 4,
+    "missed": [
+      "test3c/archives/four.zip",
+      "test3c/archives/seven.zip",
+      "test3c/embedded.ps1"
+    ],
+    "false_positives": []
+  }
+}

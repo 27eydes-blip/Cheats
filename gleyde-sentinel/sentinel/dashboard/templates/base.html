@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Dashboard{% endblock %} · Gleyde Sentinel</title>
+{% include "_style.css.html" %}
+</head>
+<body>
+<header>
+  <div class="brand">GLEYDE SENTINEL<small>{% if client and client.name %}{{ client.name }}{% if client.plan %} · {{ client.plan }}{% endif %}{% else %}Gleyde Technologies{% endif %}</small></div>
+  <span class="wstate {{ health.state }}" title="{{ health.message }}">{{ health.label }}</span>
+  {% if files_health and files_health.state != 'not_deployed' %}<span class="wstate {{ files_health.state }}" title="{{ files_health.message }}">{{ files_health.label }}</span>{% endif %}
+  {% if sched_health and sched_health.state != 'not_deployed' %}<span class="wstate {{ sched_health.state }}" title="{{ sched_health.message }}">{{ sched_health.label }}</span>{% endif %}
+  <nav>
+    {% set here = request.url.path %}
+    <a href="/" class="{{ 'on' if here == '/' }}">Overview</a>
+    <a href="/scans" class="{{ 'on' if here.startswith('/scans') }}">Scans</a>
+    <a href="/quarantine" class="{{ 'on' if here.startswith('/quarantine') }}">Quarantine</a>
+    <a href="/alerts" class="{{ 'on' if here.startswith('/alerts') }}">Alerts</a>
+    <a href="/canary" class="{{ 'on' if here.startswith('/canary') }}">Canary Alerts</a>
+    <a href="/intel" class="{{ 'on' if here.startswith('/intel') }}">Intel</a>
+    <a href="/reports" class="{{ 'on' if here.startswith('/reports') }}">Reports</a>
+    <a href="/websites" class="{{ 'on' if here.startswith('/websites') }}">Websites</a>
+    <a href="/schedules" class="{{ 'on' if here.startswith('/schedules') }}">Schedules</a>
+    <a href="/rules" class="{{ 'on' if here.startswith('/rules') }}">Rules</a>
+  </nav>
+  <form method="post" action="/logout" style="margin-left:auto">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <button class="btn" type="submit" style="background:none;cursor:pointer">Sign out</button>
+  </form>
+</header>
+{% if health.down %}
+<div class="watcher-down" role="alert"><strong>WATCHER DOWN</strong> {{ health.message }}.
+  Canary traps are not being monitored. Start it with <span class="mono">sentinel canary watch</span> or
+  <span class="mono">sentinel service install</span>.</div>
+{% endif %}
+{% if files_health and files_health.down %}
+<div class="watcher-down" role="alert"><strong>FILE WATCHER DOWN</strong> {{ files_health.message }}.
+  New and changed files are not being scanned in real time. Start it with <span class="mono">sentinel watch-files</span> or
+  <span class="mono">sentinel service install --file-watcher</span>.</div>
+{% endif %}
+{% if sched_health and sched_health.down %}
+<div class="watcher-down" role="alert"><strong>SCHEDULER DOWN</strong> {{ sched_health.message }}.
+  Scheduled scans are not running. Start it with <span class="mono">sentinel schedule daemon</span> or
+  <span class="mono">sentinel service install --scheduler</span>.</div>
+{% endif %}
+{% if key_blocked %}
+<div class="watcher-down" role="alert"><strong>QUARANTINE BLOCKED</strong> {{ key_blocked.message }}
+  (reported by {{ key_blocked.by }}, last {{ key_blocked.last }}{% if key_blocked.refused %}, {{ key_blocked.refused }} file(s) flagged but not quarantined{% endif %}).
+  Set <span class="mono">GLEYDE_QUARANTINE_KEY</span> for the scanner and service (<span class="mono">sentinel key generate</span>).</div>
+{% endif %}
+<main>{% block content %}{% endblock %}</main>
+<footer>Gleyde Sentinel v{{ version }} · local only · read-only view</footer>
+</body>
+</html>

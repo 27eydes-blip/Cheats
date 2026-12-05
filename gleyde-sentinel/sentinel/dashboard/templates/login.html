@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · Gleyde Sentinel</title>
+{% include "_style.css.html" %}
+<style>
+  .login { max-width:380px; margin:12vh auto; background:var(--panel); border:1px solid var(--line);
+           border-top:2px solid var(--gold); border-radius:10px; padding:28px; }
+  label { display:block; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.08em; margin:18px 0 6px; }
+  input[type=password], input[type=text] { width:100%; padding:10px 12px; background:var(--bg); color:var(--text);
+           border:1px solid var(--line); border-radius:6px; font-size:15px; }
+  input[type=password]:focus, input[type=text]:focus { outline:none; border-color:var(--gold); }
+  button { margin-top:18px; width:100%; padding:10px; background:var(--gold); color:#111; border:0;
+           border-radius:6px; font-weight:700; letter-spacing:.06em; cursor:pointer; }
+  .err { margin-top:14px; color:#ff8a8d; }
+</style>
+</head>
+<body>
+<div class="login">
+  <div class="brand">GLEYDE SENTINEL</div>
+  {% if has_password %}
+  <form method="post" action="/login" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="user">User name</label>
+    <input id="user" type="text" name="username" placeholder="admin" autocapitalize="none" spellcheck="false" autofocus>
+    <label for="pw">Password</label>
+    <input id="pw" type="password" name="password" required>
+    <label for="code">Two-factor code <span class="muted">(if enabled)</span></label>
+    <input id="code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="20">
+    <button type="submit">Sign in</button>
+  </form>
+  {% else %}
+  <p class="muted" style="margin-top:16px">No dashboard password is set. On this machine run
+    <span class="mono">{{ set_password_cmd or "sentinel dashboard --set-password" }}</span>.</p>
+  {% endif %}
+  {% if error %}<div class="err">{{ error }}</div>{% endif %}
+</div>
+</body>
+</html>

@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "sources": {
+    "signature-base": {
+      "repo": "https://github.com/Neo23x0/signature-base",
+      "commit": "a09dc48ba4078e10d725169e860ef6a7fa598d79",
+      "paths": [
+        "yara"
+      ],
+      "license": "DRL-1.1",
+      "license_file": "LICENSE",
+      "license_sha256": "8a959b2413d0c83ca1b3ce9153076c649abf2e4bbfebbb493fb24c2074a1eb8a",
+      "exclude": [],
+      "homepage": "https://github.com/Neo23x0/signature-base",
+      "reviewed_at": "2026-12-04T00:00:00Z"
+    },
+    "reversinglabs": {
+      "repo": "https://github.com/reversinglabs/reversinglabs-yara-rules",
+      "commit": "e0a0be54aa1e11ccfd6854e4f19e9476f328fd84",
+      "paths": [
+        "yara"
+      ],
+      "license": "MIT",
+      "license_file": "LICENSE",
+      "license_sha256": "8ac378a5a6716e1aef984c2ea50cbeb28d9a2f0a871846875245f71a02d023fc",
+      "exclude": [],
+      "homepage": "https://github.com/reversinglabs/reversinglabs-yara-rules",
+      "reviewed_at": "2026-12-04T00:00:00Z"
+    },
+    "yara-rules": {
+      "repo": "https://github.com/Yara-Rules/rules",
+      "commit": "0f93570194a80d2f2032869055808b0ddcdfb360",
+      "paths": [
+        ""
+      ],
+      "license": "GPL",
+      "license_file": "LICENSE",
+      "license_sha256": "c03cea027b4b40e4402fabd08557736727ec3d5bc54ad64ab6472de432198cad",
+      "exclude": [
+        "deprecated/*",
+        "*index*.yar",
+        "*index*.yara"
+      ],
+      "homepage": "https://github.com/Yara-Rules/rules",
+      "reviewed_at": "2026-12-04T00:00:00Z"
+    },
+    "elastic": {
+      "repo": "https://github.com/elastic/protections-artifacts",
+      "commit": "9a9c7ecd67fe6edcf1c829426afc46d94ea03519",
+      "paths": [
+        "yara"
+      ],
+      "license": "Elastic-2.0",
+      "license_file": "LICENSE.txt",
+      "license_sha256": "48255018b41fc0e965b1115af7e6779bc218bb8a6747d561da800d5022622aa2",
+      "exclude": [],
+      "homepage": "https://github.com/elastic/protections-artifacts",
+      "reviewed_at": "2026-12-04T00:00:00Z"
+    }
+  }
+}

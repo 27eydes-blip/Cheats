@@ -1,0 +1,236 @@
+# Gleyde Sentinel configuration. Copy to sentinel.toml and adjust.
+# Secrets are NEVER read from this file; set them as environment variables:
+#   GLEYDE_VT_API_KEY       VirusTotal API key
+#   GLEYDE_ANYRUN_API_KEY   ANY.RUN API key
+#   GLEYDE_QUARANTINE_KEY   vault key (Fernet). Without it the OS keychain is used;
+#                           see `sentinel key status` and the README "Vault key" section.
+
+# Local state: SQLite DB, encrypted vault, canary log, reports, local YARA rules.
+# Relative paths are resolved against this file's directory.
+data_dir = ".sentinel"
+
+[scanner]
+entropy_threshold = 7.2        # bits/byte (0-8)
+entropy_min_size = 1024        # skip entropy check for smaller files
+sample_bytes = 1048576         # bytes read from the start of each file for content checks
+recent_exec_days = 7           # "recently modified executable" window
+max_file_size = 536870912      # larger files are skipped entirely (not read, not hashed)
+read_timeout = 30.0            # seconds per file; a stuck read is abandoned and reported
+skip_paths = ["/proc", "/sys", "/dev"]   # never entered
+# skip_fs_types = ["proc", "sysfs", "devtmpfs", ...]   # default: all virtual filesystem types
+blocklist_path = ""            # optional extra SHA-256 list (one per line)
+allowlist_path = ""            # default: <data_dir>/allowlist.txt  (sha256:<hex> / path:<path>)
+odd_locations = ["/tmp/", "/var/tmp/", "/dev/shm/", "/downloads/", "/appdata/local/temp/",
+                 "/appdata/roaming/", "/windows/temp/", "/start menu/programs/startup/",
+                 "/users/public/", "/programdata/"]
+yara_enabled = true            # needs: pip install 'gleyde-sentinel[yara]'
+yara_bundled_rules = true      # sentinel/rules/starter.yar
+yara_rules_dir = ""            # default: <data_dir>/rules  (managed by `sentinel rules update`)
+yara_timeout = 10              # seconds per file
+yara_max_bytes = 536870912     # YARA sees the whole file up to this (memory-mapped in a worker process)
+yara_max_matches = 64          # stop evaluating a file after this many rule matches
+workers = -1                   # scan worker processes: -1 = auto (CPUs, max 4), 0 = in-process
+cache = true                   # incremental cache: unchanged files are not re-read (<data_dir>/scan_cache.db)
+# Archives (zip, tar, gzip) are opened in memory only, never extracted; zip-bomb limits:
+archive_inspect = true
+archive_max_bytes = 67108864   # archives bigger than this are not opened
+archive_max_depth = 5          # nested archives (capped at 8; byte, entry and time limits are shared by all levels)
+archive_max_entries = 1000
+archive_max_member = 16777216  # bytes decompressed per member
+archive_max_total = 134217728  # bytes decompressed per archive, all levels together
+archive_max_ratio = 100        # compression ratio above which a member is refused
+exclude_dirs = [".git", "__pycache__", "node_modules"]
+
+[quarantine]
+threshold = 70                 # score (0-100) at/above which files are quarantined
+auto_quarantine = true         # `sentinel scan` quarantines automatically (--no-quarantine = dry run)
+placeholder = true             # leave a tagged, non-executable stand-in at the original path
+max_file_size = 268435456      # bigger files are flagged but not moved
+
+[canary]
+bait_files = ["passwords.xlsx", "wallet_backup.txt", "client_list.docx"]
+poll_interval = 5.0            # access-time polling (macOS/Windows fallback)
+debounce_seconds = 1.0
+fanotify = "permission"        # Linux+root: "permission" (pause opener while identified), "notify" or "off"
+snapshot_interval = 1.0        # seconds between process snapshots for attribution (0 = off)
+heartbeat_interval = 30.0      # watcher heartbeat (seconds)
+heartbeat_stale_after = 90.0   # older than this = WATCHER DOWN
+# Indexers/backup tools: events stored as "ignored", not alerts. Bare names only
+# count for trusted system binaries; entries with a / or \ match the exe path.
+ignore_processes = [
+  "tracker-miner-fs-3", "tracker-miner-fs", "tracker-extract-3", "tracker-extract",
+  "baloo_file", "baloo_file_extractor", "updatedb", "updatedb.mlocate", "plocate",
+  "mds", "mds_stores", "mdworker", "mdworker_shared",
+  "SearchIndexer.exe", "SearchProtocolHost.exe", "SearchFilterHost.exe",
+  "backupd", "deja-dup", "duplicity", "timeshift",
+]
+
+[intel]
+provider = "auto"              # auto | mock | virustotal | anyrun  (auto = first key found, else mock)
+timeout = 20.0
+virustotal_url = "https://www.virustotal.com/api/v3"
+anyrun_url = "https://api.any.run/v1"
+max_retries = 3                # on 429 / 5xx / timeouts
+backoff_base = 1.0             # seconds; doubles each retry (with jitter)
+backoff_max = 60.0             # cap; a longer Retry-After is reported, not waited out
+
+[rules]
+# Community YARA rulesets: `sentinel rules sync`, then `rules fpcheck`, then `rules promote`.
+# GPL ("yara-rules") and Elastic License ("elastic") sources are opt-in: see sentinel/rules/SOURCES.md.
+sources = ["signature-base", "reversinglabs"]
+lockfile = ""                  # default: bundled sentinel/rules/sources.lock.json (pinned commits)
+allow_restricted_rule_files = false   # files with their own non-commercial / unknown licence meta
+use_active_ruleset = true      # scans use <data_dir>/rulesets/active
+prune_by_type = true           # PE-only rules run only on PE files, etc. (lossless; built at promote)
+# Tiers: HIGH may quarantine alone, SUSPICIOUS needs a second kind of signal, INFORMATIONAL scores 0.
+high_points = 80
+high_decisive = true
+high_cap = 100
+suspicious_points = 30
+suspicious_cap = 45
+# False-positive gate: clean corpus (empty = system dirs, site-packages, Sentinel's own source).
+corpus_paths = []              # e.g. ["system:/opt/vendor", "packages:/srv/node_modules"]
+corpus_include_project = true
+corpus_max_files_per_root = 3000
+corpus_max_file_size = 16777216
+fp_max_hits_system = 0         # a rule matching more clean files than this is disabled
+fp_max_hits_other = 0
+fp_min_corpus_files = 300      # fpcheck fails (and promote refuses) with a smaller corpus
+auto_update_hours = 0          # scheduler: sync --update, fpcheck, promote every N hours (0 = off); a failure keeps the last good set and alerts
+
+[rules.tier_overrides]
+# Glob on "<source>/<file>:<rule>", "<source>:<rule>" or "<rule>"; tiers: high, suspicious,
+# informational, disabled. Examples:
+# "MAL_Emotet_*" = "high"
+# "signature-base:SUSP_*" = "informational"
+
+[realtime]
+# `sentinel watch-files` / `sentinel service install --file-watcher`
+paths = []                     # directories to watch recursively, e.g. ["/home/me/Downloads"]
+settle_delay = 2.0             # seconds without events (and stable size/mtime) before a file is scanned
+max_pending = 10000            # beyond this, events are dropped and the directory is rescanned later
+batch_size = 256
+quarantine = true              # also needs [quarantine] auto_quarantine = true
+record_clean = false           # store clean results too (off: only flagged files and errors)
+fanotify = "auto"              # Linux+root: also catch close-after-write via fanotify; "off" = watchdog only
+ignore_paths = []              # never scanned (data dir, vault, rules and canaries always are)
+heartbeat_interval = 30.0
+heartbeat_stale_after = 90.0   # older than this = FILE WATCHER DOWN
+
+[schedule]
+# Scheduled scans: `sentinel schedule add NAME PATH --daily 02:30` etc., run by
+# `sentinel schedule daemon` / `sentinel service install --scheduler`.
+tick_seconds = 30.0            # how often the daemon looks for due schedules
+missed_grace_seconds = 600.0   # later than this = "missed" (asleep/off): runs ONCE on wake, no backlog
+run_missed = true              # false: record missed runs, wait for the next occurrence
+quick_max_file_size = 67108864 # "quick" profile skips bigger files and does not open archives
+heartbeat_stale_after = 180.0  # older than this = SCHEDULER DOWN
+
+[alerts]
+# Alerts are always stored and shown on the dashboard (Alerts page, `sentinel alerts list`).
+# Delivery is DRY-RUN (written to <data_dir>/alerts/outbox.jsonl, nothing leaves the machine)
+# until you pick a transport here AND put its credentials in the environment:
+#   smtp:     GLEYDE_SMTP_USER, GLEYDE_SMTP_PASSWORD (both optional for an unauthenticated relay)
+#   sendgrid: GLEYDE_SENDGRID_API_KEY
+#   twilio:   GLEYDE_TWILIO_ACCOUNT_SID, GLEYDE_TWILIO_AUTH_TOKEN
+# Credentials are never accepted in this file. GLEYDE_ALERTS_DRY_RUN=1 forces dry-run everywhere.
+# Try it: sentinel alerts test
+enabled = true
+dedup_window_minutes = 60.0    # identical alerts within this window: one alert with a count
+reminder_hours = 24.0          # still-true conditions (watcher down, key missing) re-alert this often
+group_threshold = 5            # more new alerts than this from one source in one check: one grouped alert
+digest_time = "08:00"          # daily digest, local time; only sent when something is waiting
+digest_channels = ["email"]
+check_interval = 30.0
+email_transport = "dry-run"    # dry-run | smtp | sendgrid
+email_from = ""
+email_to = []
+smtp_host = ""
+smtp_port = 587
+smtp_security = "starttls"     # starttls | ssl (plain text is refused)
+sms_transport = "dry-run"      # dry-run | twilio
+sms_from = ""                  # e.g. "+15550000000"
+sms_to = []
+timeout = 15.0
+
+[alerts.routes]
+# severity -> channels: "sms", "email", "digest"; [] = dashboard only
+critical = ["sms", "email"]    # canary opened
+high = ["email"]               # quarantine, YARA HIGH hit, watcher/scheduler down, scheduled scan failed, key missing
+medium = ["digest"]            # scheduled scan partial or missed, ruleset sync failed
+info = ["digest"]              # overlap-skipped runs, recoveries
+
+[alerts.rate_limit_per_hour]
+# messages per channel per hour; beyond that, alerts wait for the next digest (never dropped)
+# and one "N more alerts suppressed" message per channel per hour says how many
+sms = 5
+email = 20
+
+[alerts.critical_rate_limit_per_hour]
+# critical alerts do not count against the caps above; they have their own, higher ones
+sms = 20
+email = 60
+
+[alerts.severity_overrides]
+# source = severity. Sources: canary, quarantine, yara_high, watcher_down, scan_failed,
+# scan_partial, scan_missed, scan_skipped, key_missing, ruleset_sync_failed, recovered
+# yara_high = "critical"
+
+[reports]
+# Client-facing monthly security report, written by the scheduler on the 1st to
+# <data_dir>/reports/security-YYYY-MM[-client].{pdf,html} (an info alert says where).
+# By hand: sentinel report generate --month YYYY-MM [--client NAME] [--sample]
+# Technical audit (unchanged): sentinel report monthly --month YYYY-MM
+monthly = true
+formats = ["html", "pdf"]      # for `report monthly`
+brand_name = "Gleyde Technologies"
+logo = ""                      # PNG or JPEG, <= 512 KB; empty: text wordmark
+email_monthly = false          # email last month's PDF on the 1st (through the alert email transport)
+email_to = []                  # empty: [client] email_to, then [alerts] email_to
+uptime_target = 95.0           # watcher uptime below this (%) -> "Needs attention"
+
+[client]
+# Who this install protects. Shown on alerts, reports, the dashboard and `sentinel status --json`.
+# Labels and contact details only: never put passwords or keys here (they are refused).
+name = ""                      # e.g. "Acme Dental"; empty: the host name
+machines = []                  # e.g. ["front-desk-pc", "office-mac"] (labels; each machine runs its own Sentinel)
+contacts = []                  # e.g. ["Jane Doe <jane@acme.example>", "+15551230000"]
+plan = ""                      # plan tier label, e.g. "Essentials", "Business", "Pro"
+email_to = []                  # alert email recipients for this client (overrides [alerts] email_to)
+sms_to = []                    # alert SMS recipients (overrides [alerts] sms_to)
+
+[client.routes]
+# per-severity overrides of [alerts.routes]; leave empty to use those
+# high = ["sms", "email"]
+
+[web]
+# Website and email-domain monitor: sentinel web add example.com. Read-only public checks only
+# (GET/HEAD, TLS handshake, DNS TXT lookups) of the domains you add. Runs in the scheduler service.
+enabled = true
+interval_minutes = 15          # uptime, response time, HTTPS redirect, security headers
+deep_interval_hours = 6        # certificate expiry, SPF / DKIM / DMARC
+timeout = 10                   # seconds per request, handshake or DNS query
+down_after = 2                 # failed checks in a row before a "website down" alert
+cert_warn_days = [30, 14, 7]
+# dkim_selectors = ["default", "google", "selector1", "selector2", ...]   (about 30 common names built in)
+dns_servers = []               # empty: /etc/resolv.conf, else 1.1.1.1 and 8.8.8.8
+
+[dashboard]
+host = "127.0.0.1"             # fixed: any other value is refused
+port = 8765
+session_hours = 8.0            # login session lifetime
+
+[retention]                    # how long Sentinel keeps its own records (days; 0 = for ever). See docs/DATA_STORED.md
+enabled = true                 # the scheduler purges once a day; `sentinel purge` does it now
+scan_history_days = 365
+alerts_days = 365              # only acknowledged or info alerts are purged
+canary_events_days = 365
+schedule_runs_days = 365
+uptime_days = 400
+web_checks_days = 180
+reports_days = 730
+
+[update]                       # signed update manifests (docs/SIGNING.md). `update check` only reports
+manifest_url = ""              # https:// only; the signature is <manifest_url>.sig
+install_dir = ""               # standalone bundle folder (releases/ + current pointer); empty = `update apply` refused
+max_download_mb = 400

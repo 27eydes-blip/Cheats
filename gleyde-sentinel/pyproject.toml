@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gleyde-sentinel"
+version = "0.1.0"
+description = "Gleyde Sentinel: defensive file scanner, stealth quarantine and canary traps (Phase 1)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "cryptography>=41",
+    "watchdog>=4",
+    "psutil>=5.9",
+    "httpx>=0.25",
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+    "jinja2>=3.1",
+    "reportlab>=4",
+    "argon2-cffi>=23",
+    "keyring>=24",
+    "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+yara = ["yara-python>=4.3"]
+# Branded PDF reports. Needs Pango (Linux: apt install libpango-1.0-0; macOS: brew install pango;
+# Windows: the GTK runtime). Without it, PDFs fall back to a plainer ReportLab layout.
+pdf = ["weasyprint>=60"]
+dev = ["pytest>=8", "hypothesis>=6.100", "yara-python>=4.3", "weasyprint>=60", "pypdfium2>=4"]
+
+[project.scripts]
+sentinel = "sentinel.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["sentinel*"]
+
+[tool.setuptools.package-data]
+sentinel = ["dashboard/templates/*.html", "data/*.txt", "data/*.json", "rules/*.yar", "rules/*.json", "rules/*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore:HarfBuzz-Subset:DeprecationWarning"]

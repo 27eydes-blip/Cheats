@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Websites{% endblock %}
+{% block content %}
+<h1>Websites and email domains</h1>
+<div class="sub">Read-only public checks of the domains you add: is the site up and how fast, does http:// send visitors
+to https://, when the certificate expires, which security headers are set, and whether the domain's email is protected
+against forgery (SPF, DKIM, DMARC). Only GET/HEAD requests, a TLS handshake and DNS lookups; no scanning of any kind.
+Checked every {{ interval }} min by the scheduler service (certificate and DNS every {{ deep }} h).</div>
+{% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
+<form method="post" action="/websites/add" style="margin:12px 0">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <input name="domain" placeholder="example.com" maxlength="253" required>
+  <button class="btn" type="submit">Add domain</button>
+</form>
+{% if sites %}
+<table><tr><th>Domain</th><th>Site</th><th>HTTPS redirect</th><th>Certificate</th><th>Security headers</th><th>Email protection</th><th>Uptime (30 days)</th><th>Checked</th><th></th></tr>
+{% for s in sites %}{% set h = s.state.http or {} %}{% set c = s.state.cert or {} %}{% set e = s.state.email or {} %}
+<tr id="w{{ s.id }}"><td class="mono">{{ s.domain }}</td>
+<td>{% if not s.state %}<span class="muted">not checked yet</span>{% elif h.up %}<span class="tag ok">up</span> HTTP {{ h.status }}, {{ h.ms }} ms{% else %}<span class="tag bad">down</span> {{ h.error or ('HTTP ' ~ h.status) }}{% endif %}
+{% if h.note %}<br><span class="muted">{{ h.note }}</span>{% endif %}</td>
+<td>{% if s.state %}{% if h.http_redirects_to_https %}<span class="tag ok">yes</span>{% else %}<span class="tag bad">no</span>{% endif %}{% endif %}</td>
+<td>{% if c %}{% if c.valid %}<span class="tag {{ 'bad' if c.days_left is not none and c.days_left <= 14 else 'ok' }}">{{ c.days_left }} days</span> <span class="muted">{{ c.issuer }}</span>{% else %}<span class="tag bad">invalid</span> {{ c.error }}{% endif %}{% endif %}</td>
+<td>{% if h.headers %}{{ h.headers.present|length }} of {{ h.headers.present|length + h.headers.missing|length }}{% if h.headers.missing %}<br><span class="muted">missing: {% for k in h.headers.missing %}{{ labels[k] }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}{% endif %}</td>
+<td>{% if e %}<span class="tag {{ 'ok' if e.grade == 'good' else 'bad' }}">{{ e.grade }}</span> {{ e.verdict }}{% endif %}</td>
+<td>{{ (uptime[s.id] ~ '%') if uptime[s.id] is not none else '-' }}</td>
+<td class="mono">{{ s.state.checked_at or '-' }}</td>
+<td><form method="post" action="/websites/{{ s.id }}/check" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn" type="submit">Check now</button></form>
+<form method="post" action="/websites/{{ s.id }}/remove" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn" type="submit">Remove</button></form></td></tr>
+{% endfor %}</table>
+{% else %}<div class="empty">No domains monitored. Add one above, or: <span class="mono">sentinel web add example.com</span></div>{% endif %}
+{% endblock %}

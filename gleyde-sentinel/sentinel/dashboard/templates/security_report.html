@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<title>{% if d.sample %}SAMPLE DATA · {% endif %}Monthly Security Report {{ d.month }} · {{ d.client }}</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm 18mm; background: #0b0d12;
+          @bottom-left { content: "{{ d.brand|replace('"', '')|replace('\\', '') }} · Gleyde Sentinel"; color: #8a93a6; font-size: 8pt; font-family: "DejaVu Sans", sans-serif; }
+          @bottom-right { content: "Page " counter(page) " of " counter(pages); color: #8a93a6; font-size: 8pt; font-family: "DejaVu Sans", sans-serif; } }
+  :root { --bg:#0b0d12; --panel:#141821; --panel2:#1a1f2b; --line:#262c3a; --text:#e6e8ee; --muted:#8a93a6;
+          --gold:#d4af37; --gold2:#f1d27a; --red:#e5484d; --green:#3fb68b; }
+  * { box-sizing: border-box; }
+  html, body { background: var(--bg); color: var(--text); margin: 0; }
+  body { font: 10.5pt/1.5 "DejaVu Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px; }
+  .mono { font-family: "DejaVu Sans Mono", ui-monospace, Menlo, monospace; font-size: 8.5pt; }
+  td, th, p, li, .wrap { overflow-wrap: anywhere; word-break: break-word; }
+  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--gold);
+           padding-bottom: 12px; margin-bottom: 18px; }
+  .brand { color: var(--gold); font-weight: 700; letter-spacing: .16em; font-size: 12pt; }
+  .brand small { display: block; color: var(--muted); letter-spacing: .04em; font-weight: 400; font-size: 8.5pt; }
+  header img { max-height: 46px; max-width: 200px; }
+  h1 { font-size: 19pt; margin: 0 0 2px; }
+  h2 { font-size: 10pt; color: var(--gold); text-transform: uppercase; letter-spacing: .1em; margin: 22px 0 8px;
+       border-bottom: 1px solid var(--line); padding-bottom: 4px; page-break-after: avoid; }
+  .sub { color: var(--muted); }
+  .status { display: flex; gap: 16px; align-items: stretch; margin: 16px 0; page-break-inside: avoid; }
+  .badge { padding: 14px 18px; border-radius: 8px; font-weight: 700; font-size: 14pt; min-width: 210px; text-align: center; }
+  .badge small { display: block; font-size: 8pt; letter-spacing: .12em; font-weight: 600; opacity: .85; }
+  .ok { background: rgba(63,182,139,.14); color: #7fe0bb; border: 1px solid var(--green); }
+  .bad { background: rgba(229,72,77,.16); color: #ff9c9f; border: 1px solid var(--red); }
+  .summary { flex: 1; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--gold);
+             border-radius: 8px; padding: 12px 16px; }
+  .headline { color: var(--gold2); font-weight: 700; font-size: 12pt; margin-bottom: 4px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 10px; }
+  .card { flex: 1 1 150px; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--gold);
+          border-radius: 8px; padding: 10px 12px; page-break-inside: avoid; }
+  .card .n { font-size: 17pt; font-weight: 700; color: var(--gold2); }
+  .card .l { color: var(--muted); font-size: 7.5pt; text-transform: uppercase; letter-spacing: .08em; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line);
+          table-layout: fixed; }
+  th { text-align: left; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .08em; color: var(--gold);
+       background: var(--panel2); padding: 6px 8px; border-bottom: 1px solid var(--gold); }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr { page-break-inside: avoid; }
+  .empty { padding: 12px; color: var(--muted); background: var(--panel); border: 1px dashed var(--line); border-radius: 8px; }
+  ol.actions li, ul.problems li { margin: 4px 0; }
+  ul.problems { color: #ffb3b5; }
+  .muted { color: var(--muted); } .small { font-size: 8.5pt; }
+  .watermark { position: fixed; top: 38%; left: -10%; right: -10%; white-space: nowrap; text-align: center; transform: rotate(-30deg);
+               font-size: 78pt; font-weight: 800; letter-spacing: .08em; color: rgba(212,175,55,.16);
+               z-index: 10; pointer-events: none; }
+  .sample-banner { background: #3a2e08; color: var(--gold2); border: 1px solid var(--gold); padding: 8px 12px;
+                   border-radius: 6px; font-weight: 700; letter-spacing: .1em; text-align: center; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+{% if d.sample %}<div class="watermark">SAMPLE DATA</div>{% endif %}
+<main>
+{% if d.sample %}<div class="sample-banner">SAMPLE DATA · FOR PREVIEW ONLY · NOT A REAL REPORT</div>{% endif %}
+<header>
+  <div class="brand">{{ d.brand|upper }}<small>Gleyde Sentinel · Monthly Security Report</small></div>
+  {% if logo %}<img src="{{ logo }}" alt="{{ d.brand }} logo">{% endif %}
+</header>
+
+<h1>{{ month_name }}{% if d.partial %} <span class="muted small">(month in progress)</span>{% endif %}</h1>
+<div class="sub wrap">Prepared for <strong>{{ d.client }}</strong>{% if d.plan %} · {{ d.plan }} plan{% endif %} · {{ d.period }}</div>
+<div class="sub small wrap">Machine: <span class="mono">{{ d.host }}</span>{% if d.machines %} · Covered machines on file: {{ d.machines|join(", ") }}{% endif %}</div>
+
+<div class="status">
+  <div class="badge {{ 'ok' if d.status == 'Protected' else 'bad' }}"><small>STATUS</small>{{ d.status }}</div>
+  <div class="summary"><div class="headline">{{ d.headline }}</div>{{ d.summary }}</div>
+</div>
+
+<h2>This month at a glance</h2>
+<div class="cards">
+  <div class="card"><div class="n">{{ "{:,}".format(d.metrics.scans) }}</div><div class="l">Scans run</div></div>
+  <div class="card"><div class="n">{{ "{:,}".format(d.metrics.files) }}</div><div class="l">Unique files checked ({{ "{:,}".format(d.metrics.file_checks) }} checks in all)</div></div>
+  <div class="card"><div class="n">{{ d.metrics.quarantined }}</div><div class="l">Threats quarantined</div></div>
+  <div class="card"><div class="n">{{ d.metrics.canary }}</div><div class="l">Decoy file events</div></div>
+  <div class="card"><div class="n">{{ d.uptime_headline.split(" ")[0] if d.uptime_headline[0].isdigit() else "n/a" }}</div><div class="l">Watcher uptime</div></div>
+  <div class="card"><div class="n">{{ d.metrics.alerts_sent }}</div><div class="l">Alerts sent{% if d.metrics.alerts_dry_run %} ({{ d.metrics.alerts_dry_run }} dry-run){% endif %}</div></div>
+</div>
+
+{% if d.problems %}
+<h2>Needs attention</h2>
+<ul class="problems">{% for p in d.problems %}<li>{{ p }}</li>{% endfor %}</ul>
+{% endif %}
+
+<h2>Recommended actions</h2>
+<ol class="actions">{% for a in d.actions %}<li>{{ a }}</li>{% endfor %}</ol>
+
+<h2>Compared with last month</h2>
+<table>
+  <tr><th style="width:40%">Measure</th><th>This month</th><th>Last month</th><th>Change</th></tr>
+  {% for label, now, before, change in d.trend %}<tr><td>{{ label }}</td><td>{{ now }}</td><td>{{ before }}</td><td>{{ change }}</td></tr>{% endfor %}
+</table>
+
+<h2>Threats quarantined</h2>
+{% if d.quarantined %}
+<table>
+  <tr><th style="width:34%">File</th><th style="width:28%">SHA-256</th><th style="width:9%">Score</th><th style="width:15%">When (UTC)</th><th style="width:14%">Status</th></tr>
+  {% for path, sha, score, when, status in d.quarantined %}<tr><td class="mono">{{ path }}</td><td class="mono">{{ sha }}</td><td>{{ score }}</td><td>{{ when }}</td><td>{{ status }}</td></tr>{% endfor %}
+</table>
+{% if d.metrics.quarantined > d.quarantined|length %}<p class="muted small">Showing {{ d.quarantined|length }} of {{ d.metrics.quarantined }}; the dashboard has the full list.</p>{% endif %}
+{% else %}<div class="empty">No threats detected. Nothing was quarantined this month.</div>{% endif %}
+
+<h2>Decoy file (canary) events</h2>
+{% if d.canary %}
+<table>
+  <tr><th style="width:16%">When (UTC)</th><th style="width:10%">Event</th><th style="width:40%">Decoy file</th><th style="width:18%">Process</th><th style="width:16%">User</th></tr>
+  {% for when, ev, path, proc, user in d.canary %}<tr><td>{{ when }}</td><td>{{ ev }}</td><td class="mono">{{ path }}</td><td class="mono">{{ proc }}</td><td>{{ user }}</td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">No decoy file was touched this month.</div>{% endif %}
+
+<h2>Protection uptime</h2>
+<table>
+  <tr><th style="width:34%">Component</th><th>Running</th><th>Outages (&gt;5 min)</th><th>Longest outage</th></tr>
+  {% for u in d.uptime %}<tr><td>{{ u.label }}</td><td>{{ u.text }}{% if u.partial_window %} <span class="muted small">(since {{ u.since }})</span>{% endif %}</td>
+  <td>{{ u.outages if u.percent is not none else "-" }}</td><td>{{ (u.longest_min ~ " min") if u.percent is not none and u.outages else "-" }}</td></tr>{% endfor %}
+</table>
+<p class="muted small">Measured from each component's heartbeat (every 30 seconds). "No data" means it never ran in this period. Not estimated.</p>
+
+{% if d.websites %}
+<h2>Websites and email domains</h2>
+<table>
+  <tr><th style="width:24%">Domain</th><th>Uptime</th><th>Avg response</th><th>Certificate</th><th>Missing security headers</th></tr>
+  {% for w in d.websites %}<tr><td>{{ w.domain }}</td><td>{{ (w.uptime ~ "%") if w.uptime is not none else "no data" }} <span class="muted small">({{ w.checks }} checks)</span></td>
+  <td>{{ (w.avg_ms ~ " ms") if w.avg_ms is not none else "-" }}</td>
+  <td>{% if w.cert_valid is false %}invalid{% elif w.cert_days is not none %}{{ w.cert_days }} days left{% else %}-{% endif %}</td>
+  <td>{{ w.headers_missing|join(", ") or "none" }}</td></tr>
+  <tr><td></td><td colspan="4" class="small">Email: {{ w.email_verdict or "not checked yet" }}</td></tr>{% endfor %}
+</table>
+<p class="muted small">Read-only public checks (web requests, certificate and DNS lookups) of the domains added with sentinel web add. Uptime is the share of checks that got an answer.</p>
+{% endif %}
+
+<h2>Alerts</h2>
+<table>
+  <tr><th style="width:60%">Measure</th><th>Count</th></tr>
+  <tr><td>Alerts raised</td><td>{{ d.metrics.alerts }}</td></tr>
+  <tr><td>Alert messages sent (email/SMS)</td><td>{{ d.metrics.alerts_sent }}</td></tr>
+  <tr><td>Written to the local outbox only (dry-run)</td><td>{{ d.metrics.alerts_dry_run }}</td></tr>
+  <tr><td>Held back by the hourly limit (sent in the daily digest)</td><td>{{ d.metrics.alerts_suppressed }}</td></tr>
+  <tr><td>Could not be delivered</td><td>{{ d.metrics.alerts_failed }}</td></tr>
+</table>
+
+<h2>Detection rules</h2>
+<p class="wrap">Ruleset in use: <span class="mono">{{ d.ruleset }}</span></p>
+
+<h2>About this report</h2>
+<p class="muted small">Generated {{ d.generated_at }} by Gleyde Sentinel v{{ d.version }} from this machine's own records.
+It contains file paths, hashes, counts and process names only: never file contents, never passwords or keys.
+All times are UTC. It covers files and folders Sentinel was set up to watch on this machine; it does not cover
+websites, email accounts or other machines.{% if logo_warning %} Note: {{ logo_warning }}.{% endif %}</p>
+</main>
+</body>
+</html>

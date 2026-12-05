@@ -1,0 +1,6 @@
+# Gleyde Sentinel default SHA-256 blocklist.
+# One lowercase hex SHA-256 per line; text after '#' is a comment.
+# Add your own hashes via [scanner] blocklist_path in sentinel.toml.
+
+# EICAR anti-virus test file (68-byte canonical form). Harmless by design.
+275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f  # EICAR test file

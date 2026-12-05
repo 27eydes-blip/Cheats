@@ -1,0 +1,363 @@
+{
+  "sentinel_version": "0.1.0",
+  "recorded_at": "2026-12-04T07:31:02Z",
+  "host": {
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "cpus": 4
+  },
+  "threshold": 70,
+  "ruleset": "YARA: 1 rule file(s) loaded",
+  "fixtures": {
+    "seconds": 0.0062,
+    "files": {
+      "blocked_sample.dat": {
+        "score": 100,
+        "quarantine": true,
+        "reasons": [
+          "[+100] SHA-256 matches local blocklist"
+        ],
+        "yara": []
+      },
+      "clean/app.js": {
+        "score": 35,
+        "quarantine": false,
+        "reasons": [
+          "[+20] .js file modified 0.0 days ago (within 7d)",
+          "[+15] executable in an unusual location (tmp)"
+        ],
+        "yara": []
+      },
+      "clean/archive.zip": {
+        "score": 5,
+        "quarantine": false,
+        "reasons": [
+          "[+5] high entropy 7.97 bits/byte (compressed/media container, expected)"
+        ],
+        "yara": []
+      },
+      "clean/notes.md": {
+        "score": 0,
+        "quarantine": false,
+        "reasons": [],
+        "yara": []
+      },
+      "clean/readme.txt": {
+        "score": 0,
+        "quarantine": false,
+        "reasons": [],
+        "yara": []
+      },
+      "eicar.com": {
+        "score": 100,
+        "quarantine": true,
+        "reasons": [
+          "[+100] SHA-256 matches local blocklist",
+          "[+100] contains EICAR anti-virus test string",
+          "[+100] YARA EICAR_Test_File: EICAR anti-virus test file (harmless by design)",
+          "[+20] .com file modified 0.0 days ago (within 7d)",
+          "[+15] executable in an unusual location (tmp)"
+        ],
+        "yara": [
+          "EICAR_Test_File"
+        ]
+      },
+      "fake_tool": {
+        "score": 35,
+        "quarantine": false,
+        "reasons": [
+          "[+20] ELF executable modified 0.0 days ago (within 7d)",
+          "[+15] executable in an unusual location (tmp)"
+        ],
+        "yara": []
+      },
+      "holiday_photos.scr": {
+        "score": 85,
+        "quarantine": true,
+        "reasons": [
+          "[+50] Windows screensaver (.scr) is a PE executable",
+          "[+20] .scr file modified 0.0 days ago (within 7d)",
+          "[+15] executable in an unusual location (tmp)"
+        ],
+        "yara": []
+      },
+      "invoice.pdf.exe": {
+        "score": 95,
+        "quarantine": true,
+        "reasons": [
+          "[+60] double extension disguises executable (.pdf.exe)",
+          "[+20] .exe file modified 0.0 days ago (within 7d)",
+          "[+15] executable in an unusual location (tmp)"
+        ],
+        "yara": []
+      },
+      "old_tool.sh": {
+        "score": 15,
+        "quarantine": false,
+        "reasons": [
+          "[+15] executable in an unusual location (tmp)"
+        ],
+        "yara": []
+      },
+      "packed.dat": {
+        "score": 25,
+        "quarantine": false,
+        "reasons": [
+          "[+25] high entropy 8.00 bits/byte (packed, encrypted or obfuscated?)"
+        ],
+        "yara": []
+      },
+      "review/notes.txt.sh": {
+        "score": 35,
+        "quarantine": false,
+        "reasons": [
+          "[+20] .sh file modified 0.0 days ago (within 7d)",
+          "[+15] executable in an unusual location (tmp)"
+        ],
+        "yara": []
+      },
+      "review/setup.exe": {
+        "score": 60,
+        "quarantine": false,
+        "reasons": [
+          "[+25] high entropy 8.00 bits/byte (packed, encrypted or obfuscated?)",
+          "[+20] PE/DOS executable modified 0.0 days ago (within 7d)",
+          "[+15] executable in an unusual location (tmp)"
+        ],
+        "yara": []
+      },
+      "update_helper.js": {
+        "score": 95,
+        "quarantine": true,
+        "reasons": [
+          "[+60] script dropper markers: wscript.shell, activexobject, powershell",
+          "[+20] .js file modified 0.0 days ago (within 7d)",
+          "[+15] executable in an unusual location (tmp)"
+        ],
+        "yara": []
+      }
+    }
+  },
+  "corpus": {
+    "roots": [
+      {
+        "path": "/usr/bin",
+        "kind": "system"
+      },
+      {
+        "path": "/usr/lib",
+        "kind": "system"
+      },
+      {
+        "path": "/usr/libexec",
+        "kind": "system"
+      },
+      {
+        "path": "/usr/local/lib/python3.13/dist-packages",
+        "kind": "packages"
+      },
+      {
+        "path": "/usr/sbin",
+        "kind": "system"
+      },
+      {
+        "path": "/workspace/Cheats/gleyde-sentinel",
+        "kind": "project"
+      }
+    ],
+    "files": 7074,
+    "files_by_kind": {
+      "system": 4004,
+      "packages": 3000,
+      "project": 70
+    },
+    "bytes": 686565954,
+    "seconds": 21.251,
+    "files_per_second": 332.9,
+    "mb_per_second": 32.31,
+    "flagged_score_gt_0": 177,
+    "would_quarantine": 0,
+    "errors": 0,
+    "yara_match_counts": {
+      "Suspicious_Script_Dropper": 1,
+      "PowerShell_Download_Cradle": 1
+    },
+    "top_flagged": [
+      {
+        "score": 40,
+        "path": "/workspace/Cheats/gleyde-sentinel/sentinel/scanner/checks.py",
+        "reasons": [
+          "[+40] YARA Suspicious_Script_Dropper: script that fetches a payload and runs or saves it (WSH dropper pattern)"
+        ]
+      },
+      {
+        "score": 40,
+        "path": "/workspace/Cheats/gleyde-sentinel/tests/test_yara.py",
+        "reasons": [
+          "[+40] YARA PowerShell_Download_Cradle: PowerShell encoded command or download-and-execute cradle"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/bin/phar8.3.phar",
+        "reasons": [
+          "[+25] high entropy 7.95 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/debug/.build-id/23/1ab65dd867a89dce29cb958fd5ca50abb1aa34.debug",
+        "reasons": [
+          "[+25] high entropy 7.95 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/debug/.build-id/45/66d636c96651f1f07d56d340c1b4ae048ceb73.debug",
+        "reasons": [
+          "[+25] high entropy 7.23 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/debug/.build-id/4b/e90e8b6f06462e0633c97e6fa701fea0e14a13.debug",
+        "reasons": [
+          "[+25] high entropy 7.33 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/debug/.build-id/8f/055866a6790581d75c791a72d2d32707fdd9b1.debug",
+        "reasons": [
+          "[+25] high entropy 7.68 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/debug/.build-id/98/23cf12214c6493ee1ffe41f949fa84d7d3778b.debug",
+        "reasons": [
+          "[+25] high entropy 7.74 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/debug/.build-id/b7/ee91deb450373e4e80d65c08ef836e385d7a2e.debug",
+        "reasons": [
+          "[+25] high entropy 7.43 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/debug/.build-id/bb/13cd0c86023f600bb2b85783004fec07eb16b8.debug",
+        "reasons": [
+          "[+25] high entropy 7.22 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/debug/.build-id/d4/7ab4075216794da424c7eea0a83b57d44b5239.debug",
+        "reasons": [
+          "[+25] high entropy 7.80 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/debug/.build-id/df/a20f7bcbdbf98e93bfe5d5ffa075bc5f4c75aa.debug",
+        "reasons": [
+          "[+25] high entropy 7.55 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/debug/.build-id/e4/d5cd0aef751271546abf033a009fce41c8872b.debug",
+        "reasons": [
+          "[+25] high entropy 7.24 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/jvm/java-21-openjdk-amd64/jmods/java.desktop.jmod",
+        "reasons": [
+          "[+25] high entropy 7.98 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/jvm/java-21-openjdk-amd64/jmods/java.security.sasl.jmod",
+        "reasons": [
+          "[+25] high entropy 7.95 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/jvm/java-21-openjdk-amd64/jmods/java.sql.rowset.jmod",
+        "reasons": [
+          "[+25] high entropy 7.97 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/jvm/java-21-openjdk-amd64/jmods/java.xml.crypto.jmod",
+        "reasons": [
+          "[+25] high entropy 7.89 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/jvm/java-21-openjdk-amd64/jmods/jdk.accessibility.jmod",
+        "reasons": [
+          "[+25] high entropy 7.93 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/jvm/java-21-openjdk-amd64/jmods/jdk.charsets.jmod",
+        "reasons": [
+          "[+25] high entropy 7.99 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/jvm/java-21-openjdk-amd64/jmods/jdk.editpad.jmod",
+        "reasons": [
+          "[+25] high entropy 7.94 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/jvm/java-21-openjdk-amd64/jmods/jdk.httpserver.jmod",
+        "reasons": [
+          "[+25] high entropy 7.92 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/jvm/java-21-openjdk-amd64/jmods/jdk.internal.ed.jmod",
+        "reasons": [
+          "[+25] high entropy 7.94 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/jvm/java-21-openjdk-amd64/jmods/jdk.internal.opt.jmod",
+        "reasons": [
+          "[+25] high entropy 7.87 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/jvm/java-21-openjdk-amd64/jmods/jdk.internal.vm.ci.jmod",
+        "reasons": [
+          "[+25] high entropy 7.92 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      },
+      {
+        "score": 25,
+        "path": "/usr/lib/jvm/java-21-openjdk-amd64/jmods/jdk.jcmd.jmod",
+        "reasons": [
+          "[+25] high entropy 7.95 bits/byte (packed, encrypted or obfuscated?)"
+        ]
+      }
+    ]
+  }
+}

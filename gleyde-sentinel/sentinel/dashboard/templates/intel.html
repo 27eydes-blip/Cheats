@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Intel{% endblock %}
+{% block content %}
+<h1>Sample intelligence</h1><div class="sub">Hash lookups (and explicit uploads) per sample.</div>
+{% if reports %}
+<table><tr><th>#</th><th>SHA-256</th><th>Provider</th><th>Verdict</th><th>Detections</th><th>Uploaded</th><th>When</th><th></th></tr>
+{% for r in reports %}<tr><td>#{{ r.id }}</td><td class="mono">{{ r.sha256 }}</td><td>{{ r.provider }}</td>
+<td><span class="tag {{ 'bad' if r.verdict in ('malicious','suspicious') }}">{{ r.verdict }}</span></td>
+<td>{{ '-' if r.malicious is none else r.malicious ~ ' / ' ~ r.total }}</td><td>{{ 'yes' if r.uploaded else 'hash only' }}</td>
+<td class="mono">{{ r.created_at }}</td>
+<td style="white-space:nowrap"><a class="btn" href="/export/intel/{{ r.id }}.html" target="_blank">HTML</a><a class="btn" href="/export/intel/{{ r.id }}.pdf">PDF</a></td></tr>{% endfor %}
+</table>
+{% else %}<div class="empty">No lookups yet. Run <span class="mono">sentinel intel lookup &lt;sha256|path&gt;</span>.</div>{% endif %}
+{% endblock %}
