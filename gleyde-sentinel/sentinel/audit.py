@@ -36,6 +36,7 @@ import secrets
 import tempfile
 import time
 from dataclasses import dataclass, field
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -227,6 +228,23 @@ class Verification:
                 "problems": self.problems, "first_bad": self.first_bad}
 
 
+VERIFY_PAGE = 2000
+
+
+def _pages(db: Database, page: int | None = None) -> Iterator[list[dict[str, Any]]]:
+    """The log in id order, ``page`` rows at a time (keyset paging), so verifying never holds the whole log
+    in memory. Phase 3D: the soak showed memory and time per fleet check-in growing with the log's length,
+    because every check-in and every health check loaded every entry at once."""
+    page = page or VERIFY_PAGE
+    cols = "SELECT id, ts, event, actor, detail, prev, hash FROM audit_log"
+    rows = db.query(f"{cols} ORDER BY id LIMIT ?", (page,))  # nosec B608 - constant SQL
+    while rows:
+        yield rows
+        if len(rows) < page:
+            return
+        rows = db.query(f"{cols} WHERE id > ? ORDER BY id LIMIT ?", (rows[-1]["id"], page))  # nosec B608
+
+
 def verify(db: Database) -> Verification:
     """Walk the whole chain. Detects edited, deleted, inserted, reordered and truncated entries."""
     v = Verification(ok=True)
@@ -238,29 +256,40 @@ def verify(db: Database) -> Verification:
         if at is not None and v.first_bad is None:
             v.first_bad = at
 
-    rows = db.query("SELECT id, ts, event, actor, detail, prev, hash FROM audit_log ORDER BY id")
+    # The head anchor is read BEFORE the entries: an entry appended while the log is being read is then a
+    # newer entry than the anchor (fine), never an anchor newer than the entries read (a false "truncated").
     head = read_head(db)
-    v.entries = len(rows)
-    if not rows:
+    key = local_key(db, create=False)
+    prev, expect_id = GENESIS, 1
+    last: dict[str, Any] | None = None
+    at_head: str | None = None
+    want = head.get("id") if isinstance(head, dict) else None
+    for rows in _pages(db):
+        if key is None:
+            v.entries += len(rows)
+            last = rows[-1]
+            continue
+        for r in rows:
+            v.entries += 1
+            if r["id"] != expect_id:
+                bad(f"entries #{expect_id}..#{r['id'] - 1} are missing (deleted)" if r["id"] > expect_id
+                    else f"entry #{r['id']} is out of order", expect_id)
+            if r["prev"] != prev:
+                bad(f"entry #{r['id']} does not follow the entry before it (deleted, inserted or reordered)", r["id"])
+            calc = entry_hash(key, r["prev"], r["id"], r["ts"], r["event"], r["actor"], r["detail"])
+            if not hmac.compare_digest(calc, r["hash"]):
+                bad(f"entry #{r['id']} ({r['event']}, {r['ts']}) was changed after it was written", r["id"])
+            if r["id"] == want:
+                at_head = r["hash"]
+            prev, expect_id = r["hash"], r["id"] + 1
+        last = rows[-1]
+    if last is None:
         if head:
             bad(f"the audit log is empty but the head anchor says entry #{head.get('id')} existed (deleted?)", 0)
         return v
-    key = local_key(db, create=False)
     if key is None:
         bad(f"audit key {key_path(db)} is missing or damaged: the chain cannot be checked")
         return v
-    prev, expect_id = GENESIS, 1
-    for r in rows:
-        if r["id"] != expect_id:
-            bad(f"entries #{expect_id}..#{r['id'] - 1} are missing (deleted)" if r["id"] > expect_id
-                else f"entry #{r['id']} is out of order", expect_id)
-        if r["prev"] != prev:
-            bad(f"entry #{r['id']} does not follow the entry before it (deleted, inserted or reordered)", r["id"])
-        calc = entry_hash(key, r["prev"], r["id"], r["ts"], r["event"], r["actor"], r["detail"])
-        if not hmac.compare_digest(calc, r["hash"]):
-            bad(f"entry #{r['id']} ({r['event']}, {r['ts']}) was changed after it was written", r["id"])
-        prev, expect_id = r["hash"], r["id"] + 1
-    last = rows[-1]
     v.head_id, v.head_hash = last["id"], last["hash"]
     if head is None:
         bad(f"head anchor {HEAD_FILE} is missing (deleted?)")
@@ -269,10 +298,8 @@ def verify(db: Database) -> Verification:
         bad(f"head anchor {HEAD_FILE} is damaged or was edited")
     elif head["id"] > last["id"]:
         bad(f"the newest entries #{last['id'] + 1}..#{head['id']} are missing (log truncated)", last["id"] + 1)
-    else:
-        at = next((r for r in rows if r["id"] == head["id"]), None)
-        if at is None or not hmac.compare_digest(at["hash"], head["hash"]):
-            bad(f"entry #{head['id']} does not match the head anchor (rewritten?)", head["id"])
+    elif at_head is None or not hmac.compare_digest(at_head, head["hash"]):
+        bad(f"entry #{head['id']} does not match the head anchor (rewritten?)", head["id"])
     return v
 
 
