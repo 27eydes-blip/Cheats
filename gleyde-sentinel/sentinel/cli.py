@@ -428,6 +428,63 @@ def cmd_web(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_doctor(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import doctor
+
+    checks = doctor.run(cfg)
+    if args.json:
+        print(json.dumps(doctor.as_json(checks), indent=2))
+    else:
+        print(doctor.render(checks, color=sys.stdout.isatty() and os.name != "nt" and not os.environ.get("NO_COLOR")))
+    return EXIT_ERROR if any(c.status == doctor.FAIL for c in checks) else EXIT_OK
+
+
+def cmd_setup(cfg: Config | None, args: argparse.Namespace) -> int:
+    from sentinel import doctor
+    from sentinel import setup as SU
+
+    target = args.config or "sentinel.toml"
+    try:
+        if args.non_interactive:
+            if not args.answers:
+                print("error: --non-interactive needs --answers FILE (a [setup] table; see docs/INSTALL.md)",
+                      file=sys.stderr)
+                return EXIT_ERROR
+            ans = SU.load_answers(args.answers)
+            if args.config:
+                ans.config_path = str(Path(args.config).resolve())
+            password = os.environ.get(SU.ENV_DASHBOARD_PASSWORD) or None
+            shown = None
+        else:
+            if not sys.stdin.isatty():
+                print("error: setup asks questions; use --non-interactive --answers FILE for scripted installs",
+                      file=sys.stderr)
+                return EXIT_ERROR
+            ans, password = SU.interview(SU.Prompter(), target)
+
+            def shown(key: str) -> None:
+                print("\n  New quarantine key (shown ONCE; it is not saved anywhere by setup):")
+                print(f"    {key}")
+                print(f"  Store it as {keystore_env} for the services, and keep an offline copy:")
+                for line in SU.env_instructions():
+                    print(f"    {line}")
+                print()
+        if args.no_services:
+            ans.install_services = False
+        print("\nSetting up...")
+        keystore_env = SU.ENV_QUARANTINE_KEY
+        new_cfg, steps = SU.apply(ans, password=password, force=args.force, key_shown=shown,
+                                  test_alerts=False if args.no_alert_test else None)
+    except (SU.SetupError, OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print("\nHealth check (sentinel doctor):")
+    checks = doctor.run(new_cfg)
+    print(doctor.render(checks))
+    print(f"\nConfig: {new_cfg.source_path}. Dashboard: sentinel --config {new_cfg.source_path} dashboard")
+    return EXIT_OK if all(s.ok for s in steps) else EXIT_ERROR
+
+
 def cmd_eval(cfg: Config, args: argparse.Namespace) -> int:
     """Score detection on generated synthetic material. Never a real-world catch rate."""
     import tempfile
@@ -1101,6 +1158,18 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--json", action="store_true")
     x.set_defaults(func=cmd_web)
 
+    su = sub.add_parser("setup", help="guided first run: config, schedules, decoys, key, alerts, services")
+    su.add_argument("--non-interactive", action="store_true", help="no questions: read --answers FILE")
+    su.add_argument("--answers", metavar="FILE", help="TOML file with a [setup] table (scripted installs)")
+    su.add_argument("--force", action="store_true", help="replace an existing config (a .bak copy is kept)")
+    su.add_argument("--no-services", action="store_true", help="do not install the background services")
+    su.add_argument("--no-alert-test", action="store_true", help="do not send a test alert")
+    su.set_defaults(func=cmd_setup, no_load=True)
+
+    dr = sub.add_parser("doctor", help="check the install: PASS / WARN / FAIL with the fix for each")
+    dr.add_argument("--json", action="store_true", help="machine-readable (for fleet use)")
+    dr.set_defaults(func=cmd_doctor)
+
     ev = sub.add_parser("eval", help="score detection on generated synthetic samples (not a real-world rate)")
     ev.add_argument("--seed", type=int, default=3141, help="corpus seed (default 3141, the baseline's)")
     ev.add_argument("--json", action="store_true", help="every sample and every count as JSON")
@@ -1215,6 +1284,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if getattr(args, "no_load", False):  # setup writes the config named by --config
+            return int(args.func(None, args))
         cfg = load_config(args.config)
         return int(args.func(cfg, args))
     except (FileNotFoundError, ValueError) as exc:

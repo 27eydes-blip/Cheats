@@ -1,3 +1,41 @@
+# Phase 3B
+
+Branch `phase-3b`, from `phase-3a`. Not merged to main.
+
+## SUMMARY
+
+(written last)
+
+## Decisions made without asking
+
+- **Setup never stores or prints a secret in a scripted install.** The dashboard password comes from
+  `GLEYDE_DASHBOARD_PASSWORD`; the answers file refuses unknown keys (so `smtp_password = ...` is an error).
+  The quarantine key goes to the OS keychain when there is one. Without a keychain, interactive setup
+  generates a key and shows it ONCE on screen with the exact commands to store it as an environment
+  variable (setx / launchctl / systemd drop-in); non-interactive setup refuses to print a key (it would end
+  up in a deployment log) and reports a TODO instead.
+- **Mail/SMS credentials are not asked for.** The wizard asks for server, sender and recipients and tells
+  the operator which environment variables to set. Its live test then shows "dry-run" honestly until they
+  are set.
+- **Schedules**: one nightly quick scan and one weekly full scan per protected folder (`nightly-<folder>`,
+  `weekly-<folder>`). Decoy files go in the first protected folder unless told otherwise.
+- **Re-running setup is safe** with `--force`: the old config is kept as `.bak`, existing decoys and
+  schedules are left alone.
+- **Doctor is read-only** and never raises: a check that crashes is reported as FAIL with the error.
+  "Service installed" = the service definition file exists where `service install` writes it; "running"
+  = a fresh heartbeat. On Windows the task XML lives in the data folder, so "installed" there means
+  "written", not "registered with Task Scheduler" (the heartbeat is the real proof).
+- Doctor reports dry-run alerting as WARN, not PASS: a client with no working alerts is not healthy.
+
+## Item 1: setup wizard and doctor
+
+`sentinel/setup.py`, `sentinel/doctor.py`, `sentinel setup`, `sentinel doctor [--json]`,
+`tests/test_setup_doctor.py` (21). The broken-install test damages one thing per check (wrong vault key,
+stale heartbeats, overdue and failed schedule, failed delivery with a password in the server error,
+world-writable config, 50 MB free disk, a heartbeat from the future, no dashboard password, a non-loopback
+dashboard host) and checks each gives FAIL/WARN with a fix and that the password is redacted. A separate
+test corrupts real database pages: `PRAGMA integrity_check` finds it.
+
 # Phase 3A
 
 Branch `phase-3a`, from `phase-2b2`. Not merged to main.

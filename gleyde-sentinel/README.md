@@ -1,6 +1,6 @@
-# Gleyde Sentinel — Phase 3A
+# Gleyde Sentinel — Phase 3B
 
-[![Gleyde Sentinel CI](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml/badge.svg?branch=phase-3a)](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml?query=branch%3Aphase-3a)
+[![Gleyde Sentinel CI](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml/badge.svg?branch=phase-3b)](https://github.com/27eydes-blip/Cheats/actions/workflows/gleyde-sentinel.yml?query=branch%3Aphase-3b)
 
 Tested on Linux, Windows and macOS with Python 3.11 and 3.12 (see the workflow in `.github/workflows/`).
 
@@ -80,6 +80,8 @@ The generator creates only benign files: the EICAR test string, plain text with 
 | `sentinel schedule add NAME PATH (--daily HH:MM[,HH:MM] \| --weekly mon,thu@HH:MM \| --cron EXPR \| --every 6h) [--profile quick\|full]` | Adds a scheduled scan (local time). |
 | `sentinel schedule list\|remove NAME\|run-now NAME\|runs [NAME]\|daemon` | Lists schedules (next run, last result), removes one, runs one now in the foreground, shows the run history, or runs due schedules forever. |
 | `sentinel alerts list [--severity S] [--json]` | Recent alerts, their counts and how each was delivered. |
+| `sentinel setup [--non-interactive --answers FILE] [--force] [--no-services] [--no-alert-test]` | Guided first run: client and machine name, folders to protect, schedule (nightly quick, weekly full), decoy files, alert channels with a live test, monthly report recipients, dashboard password, quarantine key. Writes the config, adds schedules, deploys decoys, installs the services and ends with `sentinel doctor`. Scripted installs read a `[setup]` table (see docs/INSTALL.md); the dashboard password comes from `GLEYDE_DASHBOARD_PASSWORD`, never a file. |
+| `sentinel doctor [--json]` | Checks the install and prints PASS / WARN / FAIL with the exact fix: key, services and heartbeats, scheduler last run, rules age and sync, alert channels and last delivery, disk space, database integrity, file permissions, clock, dashboard binding and password. Exit 1 if anything FAILs. |
 | `sentinel web add\|remove DOMAIN`, `sentinel web list [--json]`, `sentinel web check [DOMAIN] [--json]` | Website and email-domain monitor: uptime and response time, HTTP to HTTPS redirect, certificate expiry (alerts at 30/14/7 days), security headers, SPF/DKIM/DMARC with a plain-English verdict. Read-only public checks only (see [Website monitor](#website-and-email-domain-monitor-phase-3a)). |
 | `sentinel eval [--report EVAL_REPORT.md] [--json] [--check-baseline]` | Scores the detection pipeline on a generated, harmless, labelled corpus (EICAR delivered several ways, inert dropper scripts, disguised names, packed-looking files, clean lookalikes). **Synthetic material only: not a real-world malware catch rate.** See [EVAL_REPORT.md](EVAL_REPORT.md). `--check-baseline` exits 1 if detection fell or false positives rose. |
 | `sentinel alerts ack ID [ID ...] \| --all-open` | Acknowledges alerts. "Open alerts" (status, dashboard) are unacknowledged critical/high/medium ones; an acknowledged alert that happens again opens again. |
