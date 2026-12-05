@@ -1257,7 +1257,8 @@ def _restart_on(cfg: Config, exe: Path | None) -> int:
                        capture_output=True, text=True, timeout=600)
     print((r.stdout + r.stderr).strip())
     if r.returncode:
-        print(f"warning: the services were not all restarted; run: {exe} service reinstall", file=sys.stderr)
+        print(f"error: the services were not all restarted; run: {exe} service reinstall", file=sys.stderr)
+        return EXIT_ERROR  # the release is switched, but protection is down: a script must see that
     return EXIT_OK
 
 

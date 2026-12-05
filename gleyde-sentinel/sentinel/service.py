@@ -16,6 +16,7 @@ import os
 import plistlib
 import subprocess  # nosec B404 - fixed argv lists, never a shell
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Sequence
@@ -267,7 +268,15 @@ def _default_runner(cmd: list[str]) -> int:
     return subprocess.run(cmd, check=False).returncode  # nosec B603 - argv built in this module from fixed commands and our own paths; no shell
 
 
-def install(plan: ServicePlan, runner: Runner | None = None, root: Path | None = None) -> None:
+# launchctl bootout returns before launchd has finished removing the job; a bootstrap right after it fails
+# with 5 (Input/output error) or 37 (operation already in progress). Seen on a real macOS runner during
+# `update apply`: all three services stayed down. Retry those codes for a short while.
+LAUNCHD_BUSY_CODES = (5, 37)
+LAUNCHD_RETRY_SECONDS = 20.0
+
+
+def install(plan: ServicePlan, runner: Runner | None = None, root: Path | None = None,
+            sleep: Callable[[float], object] = time.sleep) -> None:
     """Write the service files (optionally under a fake ``root``) and run the install commands."""
     runner = runner or _default_runner
     for path, content in plan.files.items():
@@ -278,6 +287,12 @@ def install(plan: ServicePlan, runner: Runner | None = None, root: Path | None =
             os.chmod(target, 0o644)
     for cmd in plan.install_commands:
         code = runner(cmd)
+        waited = 0.0
+        while (code in LAUNCHD_BUSY_CODES and plan.platform == "macos" and cmd[:2] == ["launchctl", "bootstrap"]
+               and waited < LAUNCHD_RETRY_SECONDS):
+            sleep(1.0)
+            waited += 1.0
+            code = runner(cmd)
         if code != 0:
             raise ServiceError(f"command failed ({code}): {' '.join(cmd)}")
 
