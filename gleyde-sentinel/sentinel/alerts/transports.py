@@ -121,6 +121,14 @@ class Misconfigured:
         raise DeliveryError(self.reason)
 
 
+def tls_context(ca_file: str = "") -> ssl.SSLContext:
+    """The system's trusted CAs, plus ``ca_file`` when set. Certificates and host names are always verified."""
+    ctx = ssl.create_default_context()
+    if ca_file:
+        ctx.load_verify_locations(cafile=ca_file)
+    return ctx
+
+
 class SmtpTransport:
     name = "smtp"
     real = True
@@ -141,8 +149,8 @@ class SmtpTransport:
         for att in msg.attachments:
             main, _, sub = att.mime.partition("/")
             em.add_attachment(att.data, maintype=main, subtype=sub or "octet-stream", filename=att.filename)
-        ctx = ssl.create_default_context()
         try:
+            ctx = tls_context(self.a.smtp_ca_file)
             if self.a.smtp_security == "ssl":
                 factory = self.factory or smtplib.SMTP_SSL
                 conn = factory(self.a.smtp_host, self.a.smtp_port, timeout=self.a.timeout, context=ctx)

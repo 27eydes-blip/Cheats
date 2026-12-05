@@ -292,6 +292,9 @@ class AlertsConfig:
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_security: str = "starttls"  # starttls | ssl  (plain text is refused)
+    # Extra CA certificate (PEM) to trust for the SMTP server, on top of the system store: for a relay
+    # with a private or self-signed certificate. Verification is never switched off.
+    smtp_ca_file: str = ""
     sendgrid_url: str = "https://api.sendgrid.com/v3/mail/send"
     # ---- SMS: "dry-run" or "twilio" ----
     sms_transport: str = "dry-run"
@@ -363,6 +366,8 @@ class FleetConfig:
     client_id: str = ""  # [a-z0-9-], at most 40; empty: made from [client] name
     interval_minutes: float = 15.0
     timeout: float = 10.0
+    # Extra CA certificate (PEM) to trust for the fleet server, on top of the system store (a private CA).
+    ca_file: str = ""
 
 
 @dataclass

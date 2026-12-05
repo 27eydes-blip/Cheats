@@ -225,13 +225,17 @@ def _ids(v: Any) -> list[str]:
 
 
 # ---- sending ---------------------------------------------------------------------------------
-def _urllib_post(url: str, body: bytes, headers: dict[str, str], timeout: float) -> tuple[int, str]:
+def _urllib_post(url: str, body: bytes, headers: dict[str, str], timeout: float,
+                 ca_file: str = "") -> tuple[int, str]:
+    from sentinel.alerts.transports import tls_context
+
     problem = url_problem(url)  # checked again here: urlopen would also accept file:// and others
     if problem:
         raise ValueError(problem)
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    ctx = tls_context(ca_file) if url.lower().startswith("https://") else None
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310 - scheme checked just above
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:  # nosec B310 - scheme checked above
             return resp.status, resp.read(2048).decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(2048).decode("utf-8", "replace")
@@ -257,7 +261,10 @@ def checkin(cfg: Config, db: Database, post: Post | None = None, now: float | No
         secret = os.environ[ENV_SECRET]
         body, headers = sign(secret, client_id(cfg), machine_name(cfg), build_payload(cfg, db, now), now)
         try:
-            status, text = (post or _urllib_post)(cfg.fleet.url, body, headers, cfg.fleet.timeout)
+            if post is None:
+                status, text = _urllib_post(cfg.fleet.url, body, headers, cfg.fleet.timeout, cfg.fleet.ca_file)
+            else:
+                status, text = post(cfg.fleet.url, body, headers, cfg.fleet.timeout)
             res = Result(200 <= status < 300, status, "ok" if 200 <= status < 300 else
                          f"server answered {status}: {clean_text(text, 200)}")
         except (OSError, urllib.error.URLError, ValueError) as exc:
