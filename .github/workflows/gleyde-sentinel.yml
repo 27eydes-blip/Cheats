@@ -359,7 +359,7 @@ jobs:
           python packaging/update_e2e.py bump
           python -m pip install -q --no-deps --force-reinstall .
           python packaging/build.py
-          A=$(ls dist/gleyde-sentinel-*.tar.gz dist/gleyde-sentinel-*.zip 2>/dev/null | head -1)
+          A=$(python -c "import glob;print((glob.glob('dist/gleyde-sentinel-*.tar.gz') + glob.glob('dist/gleyde-sentinel-*.zip'))[0])")
           NEW=$(python -c 'import sentinel;print(sentinel.__version__)')
           python packaging/update_e2e.py publish --work "$RUNNER_TEMP/up" --archive "$A" --new-version "$NEW"
           echo "NEW=$NEW" >> "$GITHUB_ENV"
