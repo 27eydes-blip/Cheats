@@ -243,8 +243,58 @@ def check(cfg: Config, fetch: Fetch = http_fetch, keys: list[Ed25519PublicKey] |
 STATE = "update-state.json"
 
 
+def bundle_root() -> Path | None:
+    """The installed bundle's folder when running as the standalone build (Phase 3D: the installers' layout
+    IS the update layout, so no config is needed). ``<root>/sentinel[.exe]`` is the release the installer put
+    there (the "base"); updates go to ``<root>/releases/<version>/``; ``<root>/current`` names the active one."""
+    if not getattr(sys, "frozen", False):
+        return None
+    exe_dir = Path(sys.executable).resolve().parent
+    return exe_dir.parent.parent if exe_dir.parent.name == "releases" else exe_dir
+
+
+def _exe_name() -> str:
+    return "sentinel.exe" if sys.platform.startswith("win") else "sentinel"
+
+
+def release_exe(cfg: Config) -> Path | None:
+    """The executable of the release the pointer names now (None when not a bundle install)."""
+    try:
+        root = _install_dir(cfg)
+    except UpdateError:
+        return None
+    state = read_state(root)
+    cur = state.get("current")
+    folder = root / "releases" / str(cur) if cur else root
+    if not folder.is_dir():
+        folder = root
+    exe = folder / _exe_name()
+    return exe if exe.is_file() else None
+
+
+def dispatch_target(argv0: str | None = None) -> Path | None:
+    """For the base executable only: the executable of the release ``<root>/current`` names, if that is an
+    applied update. The installers' launcher, PATH entry and services all start the base executable; this
+    hands the run over to the active release. Only folders under ``<root>/releases`` are ever followed."""
+    if not getattr(sys, "frozen", False) or os.environ.get("GLEYDE_NO_DISPATCH"):
+        return None
+    exe = Path(argv0 or sys.executable).resolve()
+    root = exe.parent
+    if root.parent.name == "releases":
+        return None  # already a release
+    try:
+        target = Path((root / "current").read_text(encoding="utf-8").strip()).resolve()
+    except (OSError, ValueError):
+        return None
+    releases = (root / "releases").resolve()
+    if target == root or target.parent != releases:
+        return None
+    cand = target / exe.name
+    return cand if cand.is_file() else None
+
+
 def _install_dir(cfg: Config) -> Path:
-    d = (cfg.update.install_dir or "").strip()
+    d = (cfg.update.install_dir or "").strip() or str(bundle_root() or "")
     if not d:
         raise UpdateError("update.install_dir is not set: 'update apply' works only for the standalone bundle "
                           "(a pip install updates with pip)")
@@ -269,10 +319,14 @@ def _write_state(root: Path, state: dict[str, Any]) -> None:
         fh.flush()
         os.fsync(fh.fileno())
     os.replace(tmp, root / STATE)
-    # The pointer a launcher or service file reads: one line, the active release folder.
+    # The pointer the base executable follows: one line, the active release folder (the root itself for
+    # the release the installer put there).
+    folder = root / "releases" / state["current"]
+    if not folder.is_dir() and state["current"] == state.get("base"):
+        folder = root
     fd, tmp = tempfile.mkstemp(prefix=".current-", dir=str(root))
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(str(root / "releases" / state["current"]) + "\n")
+        fh.write(str(folder) + "\n")
     os.replace(tmp, root / "current")
 
 
@@ -355,6 +409,7 @@ def apply(cfg: Config, fetch: Fetch = http_fetch, keys: list[Ed25519PublicKey] |
     m = fetch_manifest(cfg, fetch, keys, now, tag)  # fresh download and full signature check
     state = read_state(root)
     installed = state.get("current") or current
+    base = state.get("base") or (installed if not state else None)
     if parse_version(m.version) <= parse_version(installed):
         raise UpdateError(f"refusing to install {m.version}: not newer than the installed {installed} "
                           "(downgrade or reinstall)")
@@ -377,11 +432,15 @@ def apply(cfg: Config, fetch: Fetch = http_fetch, keys: list[Ed25519PublicKey] |
     staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=str(releases)))
     try:
         extract(data, staging / "x", limit * 4)
-        os.replace(staging / "x", final)
+        # The build's archives hold one top folder, gleyde-sentinel/: the release folder is its content,
+        # so <root>/releases/<version>/sentinel sits where the base's <root>/sentinel does.
+        inner = list((staging / "x").iterdir())
+        src = inner[0] if len(inner) == 1 and inner[0].is_dir() and inner[0].name == PRODUCT else staging / "x"
+        os.replace(src, final)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-    previous = state.get("current") or (current if (releases / current).exists() else None)
-    _write_state(root, {"current": m.version, "previous": previous, "sha256": digest,
+    previous = state.get("current") or (current if (releases / current).exists() or current == base else None)
+    _write_state(root, {"current": m.version, "previous": previous, "base": base, "sha256": digest,
                         "applied_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     if db is not None:
         from sentinel import audit
@@ -394,10 +453,11 @@ def rollback(cfg: Config, db: Any = None, actor: str = "cli") -> str:
     root = _install_dir(cfg)
     state = read_state(root)
     prev = state.get("previous")
-    if not prev or not isinstance(prev, str) or not (root / "releases" / prev).is_dir():
+    base = state.get("base")
+    if not prev or not isinstance(prev, str) or not ((root / "releases" / prev).is_dir() or prev == base):
         raise UpdateError("no previous release to roll back to")
     parse_version(prev)
-    _write_state(root, {"current": prev, "previous": state.get("current"),
+    _write_state(root, {"current": prev, "previous": state.get("current"), "base": base,
                         "rolled_back_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     if db is not None:
         from sentinel import audit

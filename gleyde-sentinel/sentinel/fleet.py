@@ -178,7 +178,37 @@ def _audit_head(db: Database) -> dict[str, Any]:
     from sentinel import audit
 
     v = audit.verify(db)
-    return {"ok": v.ok, "entries": v.entries, "head_id": v.head_id, "head": v.head_hash[:16] or None}
+    # The chain's hash, as it is NOW, at the head ids the server acknowledged before (Phase 3D). The server
+    # compares one of them with the head it stored: a chain rewritten since then cannot match it.
+    marks = []
+    for hid in reported_heads(db):
+        row = db.query_one("SELECT hash FROM audit_log WHERE id=?", (hid,))
+        marks.append({"id": hid, "head": row["hash"][:16] if row else None})
+    return {"ok": v.ok, "entries": v.entries, "head_id": v.head_id, "head": v.head_hash[:16] or None,
+            "marks": marks}
+
+
+REPORTED_SETTING = "fleet_audit_reported"
+# Distinct head ids sent in recent check-in ATTEMPTS (newest first). Attempts, not successes: if the server
+# stored a head but its answer was lost, the next check-in must still carry that id. The head only moves on
+# audited events, so 32 distinct ids cover long offline spells.
+REPORTED_KEEP = 32
+
+
+def reported_heads(db: Database) -> list[int]:
+    """Head ids sent in recent check-in attempts (newest first)."""
+    try:
+        ids = json.loads(db.get_setting(REPORTED_SETTING) or "[]")
+    except ValueError:
+        return []
+    return [i for i in ids if isinstance(i, int) and not isinstance(i, bool) and i > 0][:REPORTED_KEEP]
+
+
+def _remember_head(db: Database, head_id: int) -> None:
+    if head_id <= 0:
+        return
+    ids = [head_id] + [i for i in reported_heads(db) if i != head_id]
+    db.set_setting(REPORTED_SETTING, json.dumps(ids[:REPORTED_KEEP]))
 
 
 def sanitize_payload(p: Any) -> dict[str, Any]:
@@ -212,9 +242,16 @@ def sanitize_payload(p: Any) -> dict[str, Any]:
                      "fail": _ids(d.get("fail")), "warn": _ids(d.get("warn"))}
     a = p.get("audit") if isinstance(p.get("audit"), dict) else {}
     head = a.get("head")
+    marks = []
+    for m in (a.get("marks") if isinstance(a.get("marks"), list) else [])[:REPORTED_KEEP]:
+        if isinstance(m, dict) and _int(m.get("id")):
+            mh = m.get("head")
+            marks.append({"id": _int(m.get("id")),
+                          "head": mh if isinstance(mh, str) and re.fullmatch(r"[0-9a-f]{16}", mh) else None})
     out["audit"] = {"ok": a.get("ok") is True, "entries": _int(a.get("entries")) or 0,
                     "head_id": _int(a.get("head_id")) or 0,
-                    "head": head if isinstance(head, str) and re.fullmatch(r"[0-9a-f]{16}", head) else None}
+                    "head": head if isinstance(head, str) and re.fullmatch(r"[0-9a-f]{16}", head) else None,
+                    "marks": marks}
     return out
 
 
@@ -259,7 +296,9 @@ def checkin(cfg: Config, db: Database, post: Post | None = None, now: float | No
         res = Result(False, None, problem)
     else:
         secret = os.environ[ENV_SECRET]
-        body, headers = sign(secret, client_id(cfg), machine_name(cfg), build_payload(cfg, db, now), now)
+        payload = build_payload(cfg, db, now)
+        _remember_head(db, int(payload["audit"].get("head_id") or 0))
+        body, headers = sign(secret, client_id(cfg), machine_name(cfg), payload, now)
         try:
             if post is None:
                 status, text = _urllib_post(cfg.fleet.url, body, headers, cfg.fleet.timeout, cfg.fleet.ca_file)

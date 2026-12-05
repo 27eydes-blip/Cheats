@@ -160,10 +160,11 @@ if [ "$RUN_SETUP" = yes ]; then
     "$EXE" --config "$CONFIG" setup $NS
   fi
 elif [ -f "$CONFIG" ] && [ "$SERVICES" = 1 ]; then
-  # Upgrade: the services point at $EXE, which was replaced in place; re-install them to restart.
+  # Upgrade: the services point at $EXE, which was replaced in place. A plain re-install does not restart a
+  # running unit (seen on real systems in Phase 3D) and used to forget the file watcher: stop and re-create
+  # every service the config calls for, so they all run the new files now.
   export GLEYDE_SENTINEL_CONFIG="$CONFIG"
-  "$EXE" service install --system || echo "warning: could not reinstall the canary service" >&2
-  "$EXE" service install --system --scheduler || echo "warning: could not reinstall the scheduler service" >&2
+  "$EXE" --config "$CONFIG" service reinstall --system --configured || echo "warning: not every service restarted" >&2
 else
   echo "next: sudo sentinel --config \"$CONFIG\" setup     (then: sentinel doctor)"
 fi

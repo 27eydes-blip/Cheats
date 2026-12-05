@@ -42,6 +42,7 @@ SOURCE_SEVERITY = {
     "ruleset_sync_failed": "medium",
     "website": "medium",
     "fleet_stale": "high",
+    "fleet_audit": "critical",
     "audit_broken": "critical",
     "config_changed": "high",
     "scan_skipped": "info",

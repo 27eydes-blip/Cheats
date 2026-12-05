@@ -585,6 +585,37 @@ def cmd_watch_files(cfg: Config, args: argparse.Namespace) -> int:
 
 
 # ---- service -------------------------------------------------------------
+SERVICE_KINDS = (("canary", []), ("scheduler", ["--scheduler"]), ("files", ["--file-watcher"]))
+
+
+def cmd_service_reinstall(cfg: Config, args: argparse.Namespace) -> int:
+    """Stop and re-create the installed services with THIS executable, so they restart on it. Used after
+    an installer upgrade and after `update apply` / `rollback` (a plain re-install does not restart a
+    running systemd unit, fails on a loaded launchd job, and is ignored by a running scheduled task)."""
+    from sentinel.doctor import _service_installed
+    from sentinel.service import ServiceError, build_plan, install, uninstall
+
+    cfg.ensure_dirs()
+    kinds = [k for k, _ in SERVICE_KINDS if _service_installed(cfg, k)[0]]
+    if args.configured:
+        kinds = list(dict.fromkeys(kinds + ["canary", "scheduler"] + (["files"] if cfg.realtime.paths else [])))
+    if not kinds:
+        print("no services installed: nothing to restart")
+        return EXIT_OK
+    failed = 0
+    for kind in [k for k, _ in SERVICE_KINDS if k in kinds]:
+        try:
+            plan = build_plan(str(cfg.source_path) if cfg.source_path else None, cfg.data_dir.resolve(),
+                              system=True if args.system else (False if args.user else None), kind=kind)
+            uninstall(plan)
+            install(plan)
+            print(f"{kind}: restarted on {sys.executable} ({plan.platform}, {plan.scope})")
+        except (ServiceError, OSError) as exc:
+            failed += 1
+            print(f"error: {kind}: {exc}", file=sys.stderr)
+    return EXIT_ERROR if failed else EXIT_OK
+
+
 def _service_plan(cfg: Config, args: argparse.Namespace):
     from sentinel.service import build_plan
 
@@ -696,6 +727,9 @@ def cmd_schedule_daemon(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel import retention
 
     sched.after_tick.append(lambda: retention.maybe_purge(cfg, db))  # once a day: old history (audited)
+    from sentinel import audit_anchor
+
+    sched.after_tick.append(lambda: audit_anchor.maybe_send(cfg, db))  # weekly audit head email; off by default
     if args.verbose:
         print(f"scheduler: {len(sched.all())} schedule(s), tick {cfg.schedule.tick_seconds}s", file=sys.stderr)
     sched.run_forever()
@@ -1181,6 +1215,22 @@ def cmd_purge(cfg: Config, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _restart_on(cfg: Config, exe: Path | None) -> int:
+    """Restart the installed services on the release the 'current' pointer now names."""
+    import subprocess  # nosec B404 - runs the verified release's own executable with a fixed argv
+
+    if exe is None:
+        print("Restart the services to run it: sentinel service reinstall")
+        return EXIT_OK
+    cmd = [str(exe)] + (["--config", str(cfg.source_path)] if cfg.source_path else []) + ["service", "reinstall"]
+    r = subprocess.run(cmd, env={**os.environ, "GLEYDE_NO_DISPATCH": "1"}, check=False,  # nosec B603
+                       capture_output=True, text=True, timeout=600)
+    print((r.stdout + r.stderr).strip())
+    if r.returncode:
+        print(f"warning: the services were not all restarted; run: {exe} service reinstall", file=sys.stderr)
+    return EXIT_OK
+
+
 def cmd_update(cfg: Config, args: argparse.Namespace) -> int:
     from sentinel import update as U
 
@@ -1198,12 +1248,12 @@ def cmd_update(cfg: Config, args: argparse.Namespace) -> int:
                       "switches the 'current' pointer. Re-run with --yes to go ahead.")
                 return EXIT_ERROR
             res = U.apply(cfg, db=_open(cfg), actor="cli")
-            print(f"Installed {res.version} in {res.path} (previous: {res.previous or 'none'}). "
-                  "Restart the service to run it; 'sentinel update rollback' switches back.")
-            return EXIT_OK
+            print(f"Installed {res.version} in {res.path} (previous: {res.previous or 'none'}); "
+                  "'sentinel update rollback' switches back.")
+            return _restart_on(cfg, U.release_exe(cfg))
         prev = U.rollback(cfg, db=_open(cfg), actor="cli")
-        print(f"Rolled back to {prev}. Restart the service to run it.")
-        return EXIT_OK
+        print(f"Rolled back to {prev}.")
+        return _restart_on(cfg, U.release_exe(cfg))
     except U.UpdateError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
@@ -1252,6 +1302,15 @@ def cmd_audit_verify(cfg: Config, args: argparse.Namespace) -> int:
 
     db = _open(cfg)
     v = audit.verify(db)
+    if getattr(args, "anchor", None):
+        from sentinel import audit_anchor
+
+        a_ok, a_msg = audit_anchor.check(db, args.anchor)
+        if not a_ok:
+            v.ok = False
+            v.problems.append(f"anchor: {a_msg}")
+        elif not args.json:
+            print(f"Anchor OK: {a_msg}")
     if args.json:
         print(json.dumps(v.as_dict(), indent=2))
     elif v.ok:
@@ -1262,6 +1321,27 @@ def cmd_audit_verify(cfg: Config, args: argparse.Namespace) -> int:
         for p in v.problems:
             print(f"  - {p}")
     return EXIT_OK if v.ok else EXIT_ERROR
+
+
+def cmd_audit_anchor(cfg: Config, args: argparse.Namespace) -> int:
+    from sentinel import audit_anchor
+
+    db = _open(cfg)
+    if not args.send:
+        h = audit_anchor.head(db)
+        subject, body = audit_anchor.message(cfg, h)
+        print(body)
+        if not cfg.audit.anchor_to:
+            print("\n(set [audit] anchor_to to have it emailed weekly by the scheduler; --send emails it now)")
+        return EXIT_OK if h["ok"] else EXIT_ERROR
+    from sentinel.alerts.transports import build_transports
+
+    r = audit_anchor.send(cfg, db, transports=build_transports(cfg))
+    if not r["sent"]:
+        print(f"error: {r['error']}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"Anchor for entry #{r['head']['head_id']} sent to {len(cfg.audit.anchor_to)} address(es).")
+    return EXIT_OK
 
 
 def cmd_audit_list(cfg: Config, args: argparse.Namespace) -> int:
@@ -1453,6 +1533,15 @@ def build_parser() -> argparse.ArgumentParser:
             sp.add_argument("--scheduler", action="store_true",
                             help="the scheduled-scan and alert service (schedule daemon) instead of the canary watcher")
         sp.set_defaults(func=func)
+    sr = svs.add_parser("reinstall", help="stop and re-create the installed services with this executable "
+                        "(after an upgrade, update apply or rollback)")
+    srs = sr.add_mutually_exclusive_group()
+    srs.add_argument("--system", action="store_true", help="system-wide (needs root/admin)")
+    srs.add_argument("--user", action="store_true", help="current user only")
+    sr.add_argument("--configured", action="store_true",
+                    help="also install the services the config calls for (canary, scheduler, and the file "
+                         "watcher when [realtime] paths are set)")
+    sr.set_defaults(func=cmd_service_reinstall)
 
     stp = sub.add_parser("status", help="watchers, quarantine key, alerts (exit 4 = a watcher is down)")
     stp.add_argument("--json", action="store_true", help="machine-readable: watchers, last scan, open alerts, "
@@ -1644,7 +1733,13 @@ def build_parser() -> argparse.ArgumentParser:
     aus = au.add_subparsers(dest="action", required=True)
     av = aus.add_parser("verify", help="check every entry (exit 1 if anything was edited, deleted or reordered)")
     av.add_argument("--json", action="store_true")
+    av.add_argument("--anchor", metavar="ID:HASH", help="also check that entry ID still has the hash from an "
+                    "anchor email (sentinel audit anchor)")
     av.set_defaults(func=cmd_audit_verify)
+    aan = aus.add_parser("anchor", help="show the chain head to keep off the machine; --send emails it to "
+                         "[audit] anchor_to (the scheduler does this weekly when it is set)")
+    aan.add_argument("--send", action="store_true")
+    aan.set_defaults(func=cmd_audit_anchor)
     alst = aus.add_parser("list", help="newest entries first")
     alst.add_argument("--limit", type=int, default=50)
     alst.add_argument("--json", action="store_true")

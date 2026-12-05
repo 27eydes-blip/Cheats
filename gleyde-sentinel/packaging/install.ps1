@@ -142,8 +142,8 @@ if ($Answers) {
 } elseif ($Setup) {
   & $Exe --config $Config setup @extra
 } elseif ((Test-Path $Config) -and -not $NoServices) {
-  & $Exe service install --system
-  & $Exe service install --system --scheduler
+  # Upgrade: re-create every task the config calls for (the file watcher too) on the new files.
+  & $Exe --config $Config service reinstall --system --configured
 } else {
   Write-Host 'next (in a NEW elevated PowerShell, so PATH is updated):  sentinel setup   then:  sentinel doctor'
 }

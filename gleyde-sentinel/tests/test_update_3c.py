@@ -189,7 +189,8 @@ def test_apply_and_rollback(setup, key):
     srv = Server(key)
     res = U.apply(cfg, fetch=srv, db=db, **kw(keys))
     assert res.version == "0.2.0" and res.previous == "0.1.0"
-    assert (root / "releases" / "0.2.0" / "gleyde-sentinel" / "sentinel").read_bytes() == b"#!bin\n"
+    # the archive's single gleyde-sentinel/ folder becomes the release folder (Phase 3D)
+    assert (root / "releases" / "0.2.0" / "sentinel").read_bytes() == b"#!bin\n"
     assert (root / "releases" / "0.1.0").is_dir()  # previous version kept
     assert (root / "current").read_text().strip().endswith("0.2.0")
     assert U.rollback(cfg, db=db) == "0.1.0"
@@ -205,7 +206,7 @@ def test_zip_release(setup, key):
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("gleyde-sentinel/readme.txt", "hi")
     U.apply(cfg, fetch=Server(key, artifact=buf.getvalue()), db=db, **kw(keys))
-    assert (root / "releases" / "0.2.0" / "gleyde-sentinel" / "readme.txt").read_text() == "hi"
+    assert (root / "releases" / "0.2.0" / "readme.txt").read_text() == "hi"
 
 
 def test_http_and_bad_config_refused(setup, key):

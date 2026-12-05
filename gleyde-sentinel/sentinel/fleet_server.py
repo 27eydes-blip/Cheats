@@ -55,6 +55,15 @@ CREATE TABLE IF NOT EXISTS fleet_machines (
     stale_alerted INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (client_id, machine)
 );
+CREATE TABLE IF NOT EXISTS fleet_audit_heads (
+    client_id TEXT NOT NULL,
+    machine TEXT NOT NULL,
+    head_id INTEGER NOT NULL,
+    head TEXT,
+    entries INTEGER NOT NULL,
+    epoch REAL NOT NULL,
+    PRIMARY KEY (client_id, machine)
+);
 CREATE TABLE IF NOT EXISTS fleet_nonces (
     client_id TEXT NOT NULL,
     nonce TEXT NOT NULL,
@@ -132,6 +141,52 @@ def store(db: Database, cid: str, machine: str, sent: float, payload: dict[str, 
                "last_seen_epoch, sent_epoch=excluded.sent_epoch, payload=excluded.payload, stale_alerted=0",
                (cid, machine, now, sent, json.dumps(payload, sort_keys=True)))
     return bool(row and row["stale_alerted"])
+
+
+def check_audit_head(db: Database, cid: str, machine: str, audit: dict[str, Any],
+                     now: float) -> list[tuple[str, str, list[str], str]]:
+    """Compare the machine's audit chain head with the one stored at its last check-in (Phase 3D).
+    Returns problems as (kind, title, detail, severity); stores the new head either way, so one rewrite
+    raises one alert, not one per check-in. A head that went backwards, the same entry number with different
+    content, or a newer head whose chain no longer contains the stored head: the local chain was rewritten,
+    rolled back or replaced (the HMAC key on the machine lets an attacker with admin rights re-sign it; the
+    copy held here, off the machine, is what they cannot rewrite)."""
+    head_id, head = int(audit.get("head_id") or 0), audit.get("head")
+    prev = db.query_one("SELECT head_id, head, entries FROM fleet_audit_heads WHERE client_id=? AND machine=?",
+                        (cid, machine))
+    out: list[tuple[str, str, list[str], str]] = []
+    who = f"{cid} / {machine}"
+    if not audit.get("ok") and head_id:
+        out.append(("broken", f"{who}: its audit log does not verify on the machine",
+                    ["The machine itself reports a broken audit chain (sentinel audit verify shows where)."], "high"))
+    if prev is not None and prev["head_id"]:
+        p_id, p_head = int(prev["head_id"]), prev["head"]
+        if head_id < p_id:
+            out.append(("backwards", f"{who}: audit log went BACKWARDS (#{p_id} -> #{head_id})",
+                        [f"Last check-in: {p_id} entries, head {p_head}. Now: {head_id}, head {head}.",
+                         "Entries were deleted or an older copy of the database was put back. "
+                         "If the machine was reinstalled on purpose, acknowledge this alert."], "critical"))
+        elif head_id == p_id and head != p_head:
+            out.append(("rewritten", f"{who}: audit log REWRITTEN (entry #{head_id} changed)",
+                        [f"Entry #{head_id} had head {p_head}; it now has {head}.",
+                         "The same entry number with different content: the log was rewritten."], "critical"))
+        elif head_id > p_id:
+            mark = next((m for m in audit.get("marks") or [] if m.get("id") == p_id), None)
+            if mark is None:
+                out.append(("unreconciled", f"{who}: audit log cannot be reconciled with #{p_id}",
+                            [f"The check-in does not carry the chain's hash at entry #{p_id} (stored here).",
+                             "The log may have been replaced, or the machine's check-in record was reset."],
+                            "critical"))
+            elif mark.get("head") != p_head:
+                out.append(("rewritten", f"{who}: audit log REWRITTEN before entry #{p_id}",
+                            [f"Entry #{p_id} had head {p_head} at an earlier check-in; the machine's chain now "
+                             f"has {mark.get('head')} there.", "History before that point was changed and "
+                             "re-signed on the machine."], "critical"))
+    db.execute("INSERT INTO fleet_audit_heads(client_id, machine, head_id, head, entries, epoch) VALUES "
+               "(?,?,?,?,?,?) ON CONFLICT(client_id, machine) DO UPDATE SET head_id=excluded.head_id, "
+               "head=excluded.head, entries=excluded.entries, epoch=excluded.epoch",
+               (cid, machine, head_id, head, int(audit.get("entries") or 0), now))
+    return out
 
 
 def machines(db: Database, now: float, stale_minutes: float) -> list[dict[str, Any]]:
@@ -253,11 +308,17 @@ def create_fleet_app(cfg: Config, db: Database | None = None, engine: Any = None
         except Refused as exc:
             return JSONResponse({"error": exc.reason}, status_code=exc.status)
         back = store(db, cid, machine, sent, payload, now)
-        if back and engine is not None:
+        problems = check_audit_head(db, cid, machine, payload.get("audit") or {}, now)
+        if engine is not None:
             from sentinel.alerts.engine import AlertInput
 
-            engine.raise_alert(AlertInput(source="recovered", key=f"fleet:{cid}/{machine}",
-                                          title=f"{cid} / {machine} is checking in again"))
+            if back:
+                engine.raise_alert(AlertInput(source="recovered", key=f"fleet:{cid}/{machine}",
+                                              title=f"{cid} / {machine} is checking in again"))
+            for kind, title, detail, severity in problems:
+                head_id = (payload.get("audit") or {}).get("head_id")
+                engine.raise_alert(AlertInput(source="fleet_audit", key=f"{cid}/{machine}/{kind}/{head_id}",
+                                              title=title, detail=detail, severity=severity))
         return JSONResponse({"ok": True})
 
     def login_page(request: Request, error: str = "", status: int = 200) -> HTMLResponse:

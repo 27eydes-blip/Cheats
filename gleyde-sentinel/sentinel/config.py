@@ -414,6 +414,15 @@ class UpdateConfig:
 
 
 @dataclass
+class AuditConfig:
+    """Off-machine copies of the audit chain head (Phase 3D). Fleet check-ins already carry it to the fleet
+    server; ``anchor_to`` additionally emails it (``sentinel audit anchor``, and weekly from the scheduler
+    service). Keep those emails: a log rewritten later no longer matches them (``audit verify --anchor``)."""
+    anchor_to: list[str] = field(default_factory=list)
+    anchor_interval_days: float = 7.0
+
+
+@dataclass
 class DashboardConfig:
     # Always 127.0.0.1: the dashboard is never exposed on a network interface.
     host: str = "127.0.0.1"
@@ -442,6 +451,7 @@ class Config:
     fleet_server: FleetServerConfig = field(default_factory=FleetServerConfig)
     retention: RetentionConfig = field(default_factory=RetentionConfig)
     update: UpdateConfig = field(default_factory=UpdateConfig)
+    audit: AuditConfig = field(default_factory=AuditConfig)
     # The file this config was loaded from (None when running on defaults).
     source_path: Path | None = None
 
