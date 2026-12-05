@@ -53,7 +53,7 @@ Check all that apply:
 - [ ] Configuration review: TLS/SSL, security headers, DNS, and email authentication (SPF/DKIM/DMARC)
 - [ ] Authenticated testing using test accounts provided by Client
 - [ ] Security Hardening: Gleyde will make the changes listed in Schedule A
-- [ ] Ongoing Monitoring: per Schedule B
+- [ ] Ongoing Monitoring: per Schedule B (not available until Gleyde Shield launches)
 - [ ] Other: __________________________________________
 
 ### 3.4 Prohibited activities
@@ -169,6 +169,6 @@ Date: ______________
 
 **Schedule A: Hardening work items** *(if applicable)*
 
-**Schedule B: Monitoring terms** *(if applicable)*
+**Schedule B: Monitoring terms** *(if applicable; not available until Gleyde Shield launches)*
 
 **Attachment: Third-party permissions** *(if applicable)*

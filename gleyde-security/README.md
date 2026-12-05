@@ -153,7 +153,7 @@ Every request is a plain `GET` that identifies itself as `GleydeSecurityCheck/1.
 
 **Firewall:** the WAF rate-limiting rule in the Cloudflare setup notes below covers both `/api/contact` and `/api/scan`. Consider adding `/api/deep-scan` and `/api/verify` too.
 
-**Not built yet:** automatic weekly re-checks. They need a scheduled Worker plus storage, so the "Ongoing Monitoring" service covers that for now.
+**Not built yet:** automatic weekly re-checks. They need a scheduled Worker plus storage, Gleyde Shield (launching soon) is meant to cover this; nothing re-checks sites automatically today.
 
 ## AI chat assistant
 

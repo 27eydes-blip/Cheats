@@ -23,20 +23,20 @@ export const PLANS = [
     name: "Essentials",
     price: 200,
     who: "For one small-business website.",
-    features: ["Monitoring of your website", "Weekly security scan (20+ checks)", "Uptime and SSL certificate alerts", "Instant email alerts", "Monthly security report"],
+    features: ["Monitoring of your website", "Scheduled website checks (uptime, certificate, HTTPS, security headers, email)", "Uptime and SSL certificate alerts", "Email alerts", "Monthly security report"],
   },
   {
     id: "business",
     name: "Business",
     price: 300,
     who: "For practices that hold client or patient data.",
-    features: ["Everything in Essentials", "Daily security scans", "Email security watch (SPF, DKIM, DMARC)", "Outdated software and plugin alerts", "Alerts by email and text message", "Quarterly review call"],
+    features: ["Everything in Essentials", "Daily security scans", "Email security watch (SPF, DKIM, DMARC)", "Outdated software and plugin alerts (planned, not built yet)", "Alerts by email and text message (text alerts still in testing)", "Quarterly review call"],
   },
   {
     id: "pro",
     name: "Pro",
     price: 500,
-    who: "For firms that can’t afford downtime.",
+    who: "For firms that want hands-on help when an alert fires.",
     features: ["Everything in Business", "Owner-verified deeper checks", "Priority response when an alert fires", "Hands-on help with new issues", "Monthly review call"],
   },
 ];
@@ -54,7 +54,7 @@ export const COPY = {
   },
   "head-desc": {
     soon: '<meta name="description" content="Gleyde Shield, monthly website security monitoring, is launching soon. Join the early-access list. Early-access pricing from $200 a month.">',
-    live: '<meta name="description" content="Gleyde Shield: ongoing website security monitoring, instant alerts and a monthly report. Plans from $200 a month.">',
+    live: '<meta name="description" content="Gleyde Shield: ongoing website security monitoring, alerts and a monthly report. Plans from $200 a month.">',
   },
   "og-title": {
     soon: '<meta property="og:title" content="Gleyde Shield (Launching Soon) | Gleyde Technologies">',
@@ -62,16 +62,16 @@ export const COPY = {
   },
   "og-desc": {
     soon: '<meta property="og:description" content="Gleyde Shield, monthly website security monitoring, is launching soon. Join the early-access list. Early-access pricing from $200 a month.">',
-    live: '<meta property="og:description" content="Gleyde Shield: ongoing website security monitoring, instant alerts and a monthly report. Plans from $200 a month.">',
+    live: '<meta property="og:description" content="Gleyde Shield: ongoing website security monitoring, alerts and a monthly report. Plans from $200 a month.">',
   },
   hero: {
     soon: `<p class="eyebrow reveal">Gleyde Shield &middot; Launching soon</p>
-        <h1 class="reveal d1">Fixed once. <em>Protected every month, soon.</em></h1>
+        <h1 class="reveal d1">Fixed once. <em>Checked every month, soon.</em></h1>
         <p class="lede reveal d2">Shield is the monthly monitoring plan we&rsquo;re building for after your Full Audit &amp; Fix. It isn&rsquo;t running yet. Join the early-access list and we&rsquo;ll tell you the day it launches.</p>
         <p class="reveal d3"><a class="btn btn-gold" href="/contact">Join the early-access list ${ARROW}</a></p>`,
     live: `<p class="eyebrow reveal">Gleyde Shield</p>
-        <h1 class="reveal d1">Fixed once. <em>Protected every month.</em></h1>
-        <p class="lede reveal d2">Ongoing monitoring, instant alerts when something changes, and a monthly security report in plain English.</p>`,
+        <h1 class="reveal d1">Fixed once. <em>Checked every month.</em></h1>
+        <p class="lede reveal d2">Ongoing monitoring, alerts when a check fails or gets worse, and a monthly security report in plain English.</p>`,
   },
   how: {
     soon: `<div class="section-head reveal">
@@ -80,18 +80,18 @@ export const COPY = {
           <p class="lede">Planned for launch. None of this is running for customers yet.</p>
         </div>
         <ul class="values">
-          <li class="reveal"><h3>Scheduled checks</h3><p>We&rsquo;ll re-check your website, certificate, DNS and email security on a schedule, using the same checks as our free scan.</p></li>
-          <li class="reveal d1"><h3>Instant alerts</h3><p>If your site goes down or a new risk appears, we&rsquo;ll alert you right away, with what it means and what happens next.</p></li>
-          <li class="reveal d2"><h3>Monthly report</h3><p>One clear report each month: your grade, what changed, and what we recommend.</p></li>
+          <li class="reveal"><h3>Scheduled checks</h3><p>We&rsquo;ll re-check your website&rsquo;s uptime, certificate, HTTPS redirect, security headers and email security (SPF, DKIM, DMARC) on a schedule.</p></li>
+          <li class="reveal d1"><h3>Alerts</h3><p>If your site stops responding, its certificate nears expiry, or one of these checks gets worse, we&rsquo;ll alert you (usually within about 30 minutes for an outage), with what it means and what happens next.</p></li>
+          <li class="reveal d2"><h3>Monthly report</h3><p>One clear report each month: your status, what changed, and what we recommend.</p></li>
         </ul>`,
     live: `<div class="section-head reveal">
           <p class="eyebrow">How Shield works</p>
           <h2 id="how-shield-title">Watched, alerted, reported.</h2>
         </div>
         <ul class="values">
-          <li class="reveal"><h3>Scheduled checks</h3><p>We check your website, certificate, DNS and email security on a schedule, using the same checks as our free scan.</p></li>
-          <li class="reveal d1"><h3>Instant alerts</h3><p>If your site goes down or a new risk appears, we alert you right away, with what it means and what happens next.</p></li>
-          <li class="reveal d2"><h3>Monthly report</h3><p>One clear report each month: your grade, what changed, and what we recommend.</p></li>
+          <li class="reveal"><h3>Scheduled checks</h3><p>We check your website&rsquo;s uptime, certificate, HTTPS redirect, security headers and email security (SPF, DKIM, DMARC) on a schedule.</p></li>
+          <li class="reveal d1"><h3>Alerts</h3><p>If your site stops responding, its certificate nears expiry, or one of these checks gets worse, we alert you (usually within about 30 minutes for an outage), with what it means and what happens next.</p></li>
+          <li class="reveal d2"><h3>Monthly report</h3><p>One clear report each month: your status, what changed, and what we recommend.</p></li>
         </ul>`,
   },
   "path-lede": {
@@ -101,7 +101,7 @@ export const COPY = {
   /* Used on shield.html and services.html. */
   "flow-shield": {
     soon: '<p class="flow-name">Gleyde Shield</p><p class="flow-price">Launching soon</p><p>Monthly monitoring after your audit. Early-access pricing from $200 / month.</p>',
-    live: '<p class="flow-name">Gleyde Shield</p><p class="flow-price">from $200 / month</p><p>Shield keeps it that way and alerts you the moment something changes.</p>',
+    live: '<p class="flow-name">Gleyde Shield</p><p class="flow-price">from $200 / month</p><p>Shield keeps watching and alerts you when a check fails or gets worse.</p>',
   },
   "plans-head": {
     soon: `<p class="eyebrow">Early-access pricing</p>
@@ -122,19 +122,19 @@ export const COPY = {
         <p>Shield is launching soon. The $1,000 <a class="link" href="/services">Full Audit &amp; Fix</a> is available today and finds and fixes every risk.</p>
         <a class="btn btn-line" href="/contact">Join the early-access list ${ARROW}</a>`,
     live: `<h2>Start with your audit.</h2>
-        <p>The $1,000 Full Audit &amp; Fix finds and fixes every risk. Shield keeps it that way.</p>
+        <p>The $1,000 Full Audit &amp; Fix finds and fixes the risks in scope. Shield keeps watching after that.</p>
         <a class="btn btn-line" href="/contact">Book an audit ${ARROW}</a>`,
   },
 
   /* ---------------- index.html (home panel) ---------------- */
   "home-text": {
     soon: `<p class="eyebrow">Gleyde Shield &middot; Launching soon</p>
-          <h2 id="shield-home-title">Fixed once. <em>Protected every month, soon.</em></h2>
+          <h2 id="shield-home-title">Fixed once. <em>Checked every month, soon.</em></h2>
           <p class="lede">Shield is the monthly monitoring plan we&rsquo;re building for after your Full Audit &amp; Fix. It isn&rsquo;t running yet, so join the early-access list to hear first.</p>
           <p class="shield-home-links"><a class="link" href="/contact">Join the early-access list ${ARROW}</a> <a class="link" href="/shield">See early-access pricing ${ARROW}</a></p>`,
     live: `<p class="eyebrow">Gleyde Shield</p>
-          <h2 id="shield-home-title">Fixed once. <em>Protected every month.</em></h2>
-          <p class="lede">Every Full Audit &amp; Fix leads into Shield: ongoing monitoring, instant alerts and a monthly security report.</p>
+          <h2 id="shield-home-title">Fixed once. <em>Checked every month.</em></h2>
+          <p class="lede">Every Full Audit &amp; Fix leads into Shield: ongoing monitoring, alerts and a monthly security report.</p>
           <p class="shield-home-links"><a class="link" href="/shield">Explore Shield plans ${ARROW}</a></p>`,
   },
   "home-mini-label": {
@@ -153,7 +153,7 @@ export const COPY = {
 const priceList = PLANS.map((p) => `${p.name} $${p.price}/month`).join(", ");
 export const CHAT_SHIELD = {
   soon: `(2) Gleyde Shield, a monthly monitoring plan for after the audit, is LAUNCHING SOON and is not running yet. Never say or imply that Shield, monitoring or alerts are active for anyone. Visitors can join the early-access list on the contact page (/contact). Early-access pricing: ${priceList}, per website; details are on the /shield page.`,
-  live: `(2) Gleyde Shield, monthly monitoring that starts after the audit: ongoing monitoring, instant alerts and a monthly security report. Plans: ${priceList}, per website; details are on the /shield page.`,
+  live: `(2) Gleyde Shield, monthly monitoring that starts after the audit: ongoing monitoring, alerts and a monthly security report. Plans: ${priceList}, per website; details are on the /shield page.`,
 };
 export const CHAT_PRICES = {
   soon: "Gleyde Shield early-access pricing at $200, $300 or $500 per month (Shield is launching soon, not live yet)",
