@@ -11,12 +11,13 @@ network, update path and clean-system FP on 3 OSes, 30-min soak) and on the 2-ho
 3 OSes). On ccfd231a (shipped rule lists, this log) 22 of 23 jobs passed. The security job failed: the
 secrets gate read the rule name `FVEY_ShadowBroker_Auct_Dez16_Strings` in the shipped list as a
 high-entropy string. I checked it (its SHA-1 matches the flagged hash) and added it to the reviewed baseline
-as a false positive. The CI result for that fix is recorded at the end of this summary. Nothing is BLOCKED.
+as a false positive. On 2a9baaba (that fix) all 23 jobs are green. Nothing is BLOCKED.
 Not merged to main.
 
-**Local suite:** 12 full runs. 11 passed (995 passed, 1 skipped). One failed 1 test after 539 had passed,
-and I did not capture which. It did not happen again in 11 more full runs or in 15 runs of the likeliest
-file (`tests/test_ops_3a.py`, timing tests). It is probably a timing flake, but **the cause is unknown**.
+**Local suite:** 18 full runs, 16 passed (995 passed, 1 skipped) and **2 failed one test each**. I did not
+capture which test either time; it has not shown up in CI. 15 runs of the likeliest file
+(`tests/test_ops_3a.py`, timing tests) all passed. It is probably a timing flake, but **the cause is
+unknown** and it is not fixed. A loop that saves the full output of a failing run is going.
 
 **Item 1, real services (systemd, Task Scheduler, launchd; real installer, root/Administrator):** all three
 pass every step (heartbeats, canary alert, EICAR quarantined in ~6 s, restart after kill in 5-10 s, doctor
@@ -101,7 +102,9 @@ updates are off on the runner, as on many machines).
 
 **Also fixed on the way:** a two-factor test that flaked across a 30-second code step on a slow runner.
 
-**Final CI:** PENDING.
+**Final CI:** all 23 jobs green on 2a9baaba (run 47522813054), including services, update path, real
+network and clean-system FP on all three OSes, security, and the 30-minute soak. The only later commit
+changes this log alone.
 
 **What CI cannot prove and only a real client pilot or an outside tester can:**
 - the detection rate against real malware (the corpus is synthetic; "26 of 31" says nothing about the wild);
