@@ -442,3 +442,16 @@ def test_fleet_checkin_through_a_working_connect_proxy(fleet, db: Database, monk
     # end-to-end TLS through the tunnel: the proxy only saw the CONNECT line, never the signed body
     [row] = FS.machines(fleet["sdb"], time.time(), 45)
     assert row["machine"] == "FRONTDESK-1"
+
+
+def test_ehlo_name_needs_no_dns(monkeypatch):
+    """smtplib's default EHLO name is a reverse DNS lookup, which stalled on real macOS runners."""
+    import socket
+
+    from sentinel.alerts.transports import ehlo_name
+
+    monkeypatch.setattr(socket, "getfqdn", lambda *a: (_ for _ in ()).throw(AssertionError("DNS lookup")))
+    monkeypatch.setattr(socket, "gethostname", lambda: "Pats-MacBook.local")
+    assert ehlo_name() == "Pats-MacBook.local"
+    monkeypatch.setattr(socket, "gethostname", lambda: "bad name with spaces")
+    assert ehlo_name() == "[127.0.0.1]"

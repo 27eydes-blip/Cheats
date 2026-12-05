@@ -425,7 +425,7 @@ def test_build_transports_misconfigured(cfg: Config, monkeypatch):
 class FakeSMTP:
     instances: list["FakeSMTP"] = []
 
-    def __init__(self, host, port, timeout=None, context=None):
+    def __init__(self, host, port, timeout=None, context=None, local_hostname=None):
         self.host, self.port, self.calls = host, port, []
         FakeSMTP.instances.append(self)
 

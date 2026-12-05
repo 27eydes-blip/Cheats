@@ -151,12 +151,16 @@ class SmtpTransport:
             em.add_attachment(att.data, maintype=main, subtype=sub or "octet-stream", filename=att.filename)
         try:
             ctx = tls_context(self.a.smtp_ca_file)
+            # The EHLO name. smtplib's default is socket.getfqdn(), a reverse DNS lookup made AFTER the server's
+            # greeting: on real macOS runners it stalled for over 10 s, long enough for the server to hang up
+            # (Phase 3D, real SMTP in CI). The plain host name needs no DNS.
+            helo = {"local_hostname": ehlo_name()}
             if self.a.smtp_security == "ssl":
                 factory = self.factory or smtplib.SMTP_SSL
-                conn = factory(self.a.smtp_host, self.a.smtp_port, timeout=self.a.timeout, context=ctx)
+                conn = factory(self.a.smtp_host, self.a.smtp_port, timeout=self.a.timeout, context=ctx, **helo)
             else:
                 factory = self.factory or smtplib.SMTP
-                conn = factory(self.a.smtp_host, self.a.smtp_port, timeout=self.a.timeout)
+                conn = factory(self.a.smtp_host, self.a.smtp_port, timeout=self.a.timeout, **helo)
             with conn:
                 if self.a.smtp_security == "starttls":
                     conn.starttls(context=ctx)
@@ -165,6 +169,15 @@ class SmtpTransport:
                 conn.send_message(em)
         except (OSError, smtplib.SMTPException) as exc:
             raise DeliveryError(f"SMTP {self.a.smtp_host}:{self.a.smtp_port}: {type(exc).__name__}: {exc}") from None
+
+
+def ehlo_name() -> str:
+    """This machine's name for SMTP EHLO, without a DNS lookup. Falls back to a literal the RFC allows."""
+    import re
+    import socket
+
+    name = socket.gethostname().strip().rstrip(".")
+    return name if name and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,252}", name) else "[127.0.0.1]"
 
 
 def _http_client(timeout: float, transport: Any = None) -> Any:
