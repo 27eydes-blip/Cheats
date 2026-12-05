@@ -6,7 +6,108 @@ internet), driven by new CI jobs. Only EICAR and synthetic files; alerts to the 
 
 ## SUMMARY
 
-(written last)
+Every CI job green on dede8930 (23 jobs: tests on 3 OSes x 2 Pythons, security, builds, services, real
+network, update path and clean-system FP on 3 OSes, 30-min soak) and on the 2-hour nightly soak (c2d6781d,
+3 OSes). The commits after dede8930 (shipped rule lists, this log) are checked by the CI run on the final
+push, recorded at the end of this summary. Nothing is BLOCKED. Not merged to main.
+
+**Item 1, real services (systemd, Task Scheduler, launchd; real installer, root/Administrator):** all three
+pass every step (heartbeats, canary alert, EICAR quarantined in ~6 s, restart after kill in 5-10 s, doctor
+with no FAIL, uninstall leaves nothing). The first run failed on Linux and Windows and found real bugs:
+- services had no quarantine key (Linux), or silently made a second key the operator never saw (Windows,
+  macOS);
+- Task Scheduler never restarted a killed watcher;
+- installer upgrades did not restart services.
+
+All fixed. **Still weak:** on Windows a canary READ is not detected, only a write (NTFS last-access
+updates are off on the runner, as on many machines).
+
+**Item 2, false positives on real clean systems (final run):**
+
+| | Linux | Windows | macOS |
+|---|---:|---:|---:|
+| files scanned | 716,360 | 951,867 | 1,455,468 |
+| files with any score | 456,491 | 134,825 | 80,262 |
+| would be quarantined, before / after the full-scan gate | 2 / **0** | 1 / **0** | 2 / **0** |
+| scan time | 22 min | 58 min | 47 min |
+| rules disabled and shipped | 5 | 7 | 3 |
+
+- The first runs would have quarantined 6 (Linux) and 43 (Windows) clean system files. Fixed with general
+  logic, not per-file exceptions:
+  - behaviours must be co-located;
+  - dropper words must cluster;
+  - weak signals are capped below quarantine in admin-only install folders;
+  - `.psd1` is no longer read as a script;
+  - any YARA rule matching a clean system file is disabled with evidence.
+- A CI job fails if a clean-system quarantine ever appears.
+- Noisiest checks: `recent_executable` and `high_entropy`; they score but never quarantine alone.
+- **This cost detection, measured:** on the synthetic corpus, Linux's list drops TRAIN quarantines 26 -> 23
+  of 31. One-line PowerShell download-and-run scripts are now flagged at 55, not quarantined, because the
+  PowerShell cradle rule matched Microsoft's own PowerShell modules. Malware dropped by an admin into Program
+  Files or /usr that only trips weak heuristics is flagged, not quarantined. A dropper that pads more than
+  2 KB between download and run is no longer "download and execute".
+- The first macOS "pass" was invalid (the scan reached Sentinel's own rule files through
+  `/System/Volumes/Data` and disabled 706 rules); caught, fixed, re-run.
+
+**Item 3, real network:**
+- example.com, github.com and cloudflare.com pass on all three OSes.
+- What the real internet showed that mocks missed:
+  - a filtering DNS resolver looks like "no SPF/DMARC" (now reported as unknown);
+  - Windows DNS servers were never found;
+  - example.com answers a DKIM record for every selector (a wildcard; it was reported as ~20 keys);
+  - macOS DNS checks take 31-46 s per domain (not fixed).
+- Real SMTP with STARTTLS and real fleet TLS on localhost pass (untrusted certificate, wrong host name,
+  refusing proxy, dead proxy).
+- Found: Python 3.13 rejects certificates without key identifiers.
+- Found: **alert email stalled on macOS because smtplib's EHLO name does a reverse-DNS lookup**; it now
+  sends the plain host name.
+
+**Item 4, updates and the audit chain:**
+- An installed build on each OS checks, verifies, applies, runs (CLI, launcher, all services), rolls back,
+  refuses a tampered manifest and an untrusted server. Throwaway key and CA made in CI; nothing real signed
+  or published.
+- Real installs found three product bugs no mock could:
+  - **no Linux or macOS release could ever be applied**: the updater refused the symlinks every PyInstaller
+    bundle contains;
+  - **macOS services stayed down after an update while `update apply` reported success** (launchd
+    bootout is asynchronous);
+  - setup's closing health check showed FAIL for services it had just started.
+- Fleet check-ins carry the audit chain head. The fleet server raises a critical alert on a head that goes
+  backwards, repeats with different content, or cannot be reconciled. A fully rewritten and validly
+  re-signed local chain is caught.
+- `sentinel audit anchor` emails the head weekly when configured; tested with the dry-run transport only.
+- docs/RELEASE_PROCESS.md covers the offline key; **the real key ceremony has never been run**.
+
+**Item 5, memory:**
+- The 3C creep (117 -> 133 MB) was mostly the soak measuring itself: its placeholder check never matched,
+  so its folder grew and every round scanned more.
+- Two product causes were also fixed:
+  - audit verify loaded the whole log on every check-in and health check (now paged: 100,000 entries in
+    0.6 s at 32 MB);
+  - the dashboard rendered every scan and quarantine row ever kept (now 200 per page).
+- After: the 2-hour nightly is flat on all three OSes (max rise after warm-up 2.5-3.4 MB; bound 48 MB).
+  The final 30-minute soak went 116.0 -> 117.1 MB after warm-up; 3C's went 88 -> 140.
+- **Still weak:** check-in time grows linearly with the audit log (memory doesn't): 40 ms -> 530 ms at
+  ~40,000 entries.
+- The scheduled 02:17 nightly will only fire once the workflow is on main. Until then it runs on pushes
+  that change it or the soak.
+
+**Also fixed on the way:** a two-factor test that flaked across a 30-second code step on a slow runner.
+
+**What CI cannot prove and only a real client pilot or an outside tester can:**
+- the detection rate against real malware (the corpus is synthetic; "26 of 31" says nothing about the wild);
+- false positives on real client machines: the clean systems were GitHub runner images (developer
+  toolchains, days old, no Office, no line-of-business apps, no other security product);
+- behaviour across reboots, sleep/wake, OS updates and weeks of real time (a 2-hour accelerated soak is not
+  that);
+- whether alert email reaches a real inbox (no real email was sent);
+- whether a non-expert can install and run it;
+- whether the audit anchor and fleet alerts are noticed by a person;
+- how a capable attacker who knows these rules (padding, admin-folder drops, stopping check-ins) fares
+  against it.
+
+This is evidence that the product runs and stays quiet on three real, clean OS installs. It is not evidence
+that it protects anyone.
 
 ## Item 1: real services on real operating systems
 
@@ -114,16 +215,16 @@ Trade-offs, stated plainly:
   would catch real malware too (the LockBit rule on MRT.exe is a real rule matching Microsoft's own
   signature data).
 
-### Second run (c8ae79ea code, after the fixes above)
+### Final run (dede8930, all three OSes)
 
 | | Linux (Ubuntu) | Windows (Server 2025) | macOS (26, arm64) |
 |---|---:|---:|---:|
-| files scanned | 707,180 | 951,865 | MAC_FILES |
-| scan time | 2,172 s (326 files/s) | 3,033 s (314 files/s) | MAC_TIME |
-| files with any score | 456,490 | 134,825 | MAC_SCORED |
-| would be quarantined before the full-scan gate | 2 | 1 | MAC_BEFORE |
-| **would be quarantined after it (must be 0)** | **0** | **0** | **MAC_AFTER** |
-| rules disabled for the platform (sampled gates + full scan) | 5 | 7 | MAC_DISABLED |
+| files scanned | 716,360 | 951,867 | 1,455,468 |
+| scan time | 1,309 s (547 files/s) | 3,469 s (274 files/s) | 2,845 s (512 files/s) |
+| files with any score | 456,491 | 134,825 | 80,262 |
+| would be quarantined before the full-scan gate | 2 | 1 | 2 |
+| **would be quarantined after it (must be 0)** | **0** | **0** | **0** |
+| rules disabled for the platform (sampled gates + full scan) | 5 | 7 | 3 |
 
 - Linux, the 2 left: `_pydantic_core*.so` (aws-sam-cli and the Python toolcache) matched the community rule
   `FVEY_ShadowBroker_Auct_Dez16_Strings`; the full-scan gate disabled it with that evidence.
@@ -150,7 +251,22 @@ as evidence:
   (`C:\Windows\Panther\WaSetup.xml`), Packed_UPX_Executable (ImageMagick's `PathTool.exe`),
   SUSP_certificate_payload (an OpenSSL test certificate), the same two Log4j rules (CodeQL), and
   MAL_RANSOM_LockBit_Apr23_1 (MRT.exe).
-- macOS: MAC_LIST
+- macOS: PowerShell_Download_Cradle (starter; 10 files in Microsoft's PowerShell 7 install),
+  CobaltStrike_C2_Host_Indicator (Apple's own `Foundation.framework/.../URL.loctable` and a Tcl `Dav.xotcl`:
+  the 2 files that would have been quarantined before the gate), SUSP_Claude_Refusal_Magic_String_Jan26
+  (a Homebrew pkgconf `CONTRIBUTING.md`).
+- The macOS file count (1.46 million) is half the invalid run's 3 million: that run walked the data volume
+  twice. Noisiest on macOS: `recent_executable` 42,374, `high_entropy` 37,872, `archive:executable_member` 487,
+  `dropper_markers` 47, behaviour persistence 7, download-execute 2.
+
+**The cost of the shipped lists, measured** (`tests/test_clean_system_3d.py`, same synthetic corpus, Linux
+list): TRAIN quarantines fall **26 -> 23 of 31**. Three one-line PowerShell download-and-run samples
+(`cradle.ps1`, `run.bat`, a `.tar.gz` holding one) drop from 95 to 55 (flagged for review, not
+quarantined), because the starter rule PowerShell_Download_Cradle is switched off: it matched Microsoft's own
+PowerShell modules on all three clean OSes. Held-out: 24 of 32 either way; one held-out clean sample drops
+from 40 to 0. This is the brief's rule (a rule that hits clean system files is disabled) and it costs real
+detection of the most common PowerShell dropper shape. `[rules] clean_system_list = false` turns the list off.
+`sentinel eval` measures rules as written (the list differs per OS) and says so in its report.
 
 CI check: the `clean-system FP` job fails if any clean system file would still be quarantined after the
 gate, or if fewer than 1,000 files were scanned. It runs on every push.
@@ -336,7 +452,29 @@ all three passed the bound. RSS in MB, sampled every 10 minutes:
 The curve flattens but keeps rising slowly. That matches the growing soak folder: more files to rescan and
 more rows each round. Windows does fewer rounds per minute (slower file I/O) and so grows less.
 
-NIGHTLY_RESULTS_2
+Second nightly run (c2d6781d: all memory fixes and the fixed harness). **All three flat after warm-up.**
+
+| min | 0 | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100 | 110 | 120 | max rise after warm-up | rise in 2nd hour |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Ubuntu (11,057 rounds) | 88 | 117 | 117 | 119 | 119 | 117 | 117 | 119 | 118 | 120 | 120 | 120 | 118 | +2.8 MB | +4.0 MB |
+| Windows (6,129 rounds) | 72 | 60 | 61 | 60 | 61 | 60 | 61 | 61 | 61 | 62 | 61 | 61 | 61 | +2.5 MB | +0.8 MB |
+| macOS (9,232 rounds) | 160 | 125 | 128 | 128 | 129 | 128 | 130 | 131 | 131 | 131 | 131 | 131 | 131 | +3.4 MB | +1.3 MB |
+
+- Bound: 48 MB after warm-up, 24 MB within the second half. Actual: under 4 MB on every OS.
+- The soak folder stayed at 110 files; quarantine kept working to the end.
+- Rounds rose 59% on Ubuntu (6,957 -> 11,057) once the folder stopped growing, which confirms the "before"
+  runs were partly measuring their own growing workload.
+- The 30-minute soak in the main CI on the final code (dede8930, Ubuntu): 88 -> 116 MB in the first 6 minutes
+  (warm-up: imports, SQLite page cache, rule compilation), then 116.0 -> 117.1 MB over the next 24 minutes.
+  For comparison, 3C's soak went 88 -> 140 MB.
+
+**Not a leak, but a cost that grows: the fleet check-in verifies the whole audit chain.** Per-round fleet
+time rose with the audit log: 40 ms at 7 entries, 281 ms at 13,700, about 530 ms at 23,000-41,000. Memory is
+flat (paged), but time is linear in the log, which is never trimmed (it is the tamper evidence). At one
+check-in every 15 minutes (the default) and the local measurement of 0.6 s per 100,000 entries, a check-in
+stays under a few seconds until the log holds several hundred thousand entries. How fast a real client's log
+grows was not measured; a busy machine would see check-ins slow down over months. Not changed in 3D: the faster
+option (verify only new entries) delays detection of an edited old entry, which item 4 depends on.
 
 # Phase 3C
 
