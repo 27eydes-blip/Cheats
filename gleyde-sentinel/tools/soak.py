@@ -182,6 +182,19 @@ def main() -> int:
     next_sample = time.monotonic()
     rounds = 0
     posted = []
+    timing: dict[str, float] = {}
+    last_round = 0
+
+    from contextlib import contextmanager
+
+    @contextmanager
+    def part(name: str):
+        t0 = time.perf_counter()
+        try:
+            yield
+        finally:
+            timing[name] = timing.get(name, 0.0) + time.perf_counter() - t0
+
     while time.monotonic() < deadline:
         rounds += 1
         sim[0] += 3600
@@ -193,38 +206,52 @@ def main() -> int:
         for old in list(share.glob(f"doc-{(rounds + 3) % 7}-*.txt"))[:10]:
             old.unlink(missing_ok=True)
         for p in share.glob("invoice-*.com"):
-            if p.stat().st_size != len(EICAR):  # a placeholder left by quarantine: tidy, as a user would
+            # A placeholder left by quarantine: tidy, as a user would. Compared by content: a placeholder is
+            # 68 bytes, the same size as the EICAR string, so the size check this replaced never matched and the
+            # placeholders piled up (the folder grew, so every scan grew: most of the 3C soak's creep).
+            if p.read_bytes() != EICAR:
                 p.unlink(missing_ok=True)
-        s = run_scan(cfg, db, share) if "scan" not in skip else None
+        with part("scan"):
+            s = run_scan(cfg, db, share) if "scan" not in skip else None
         # alerts: one new, one repeat; acknowledge everything now and then
         if "alerts" not in skip:
-            engine.raise_alert(AlertInput("quarantine", f"r{rounds}", f"Round {rounds}",
-                                          [f"{len(s.flagged) if s else 0} flagged"]))
-            engine.raise_alert(AlertInput("watcher_down", "same", "Repeat", []))
+            with part("alerts"):
+                engine.raise_alert(AlertInput("quarantine", f"r{rounds}", f"Round {rounds}",
+                                              [f"{len(s.flagged) if s else 0} flagged"]))
+                engine.raise_alert(AlertInput("watcher_down", "same", "Repeat", []))
         if rounds % 5 == 0:
             ack_alerts(db, [r["id"] for r in db.query("SELECT id FROM alerts WHERE acked_at IS NULL")], "soak")
         # make history look old, so the purge (on the simulated clock) has something to remove
         db.execute("UPDATE alerts SET last_epoch = last_epoch - 3600 * ?", (rounds,))
         db.execute("UPDATE scans SET started_at = datetime(started_at, '-1 hour')")
         if "fleet" not in skip:
-            payload = fleet.build_payload(cfg, db)
-            body, headers = fleet.sign("s" * 40, "soak", "machine", payload)
-            posted.append(len(body))
-            del posted[:-10]
+            with part("fleet"):
+                payload = fleet.build_payload(cfg, db)
+                body, headers = fleet.sign("s" * 40, "soak", "machine", payload)
+                posted.append(len(body))
+                del posted[:-10]
         if "web" not in skip:
-            for url in ("/", "/alerts", "/scans", "/quarantine"):
-                web.get(url)
+            with part("web"):
+                for url in ("/", "/alerts", "/scans", "/quarantine"):
+                    web.get(url)
         if "audit" not in skip:
-            audit.record(db, "alert", "soak", round=rounds)
+            with part("audit"):
+                audit.record(db, "alert", "soak", round=rounds)
         if "purge" not in skip:
-            retention.purge(cfg, db, now=sim[0])
+            with part("purge"):
+                retention.purge(cfg, db, now=sim[0])
         if time.monotonic() >= next_sample:
             gc.collect()
             if args.trim:
                 _malloc_trim()
-            samples.append({"t": round(args.minutes * 60 - (deadline - time.monotonic()), 1), "round": rounds,
+            took = {k: round(v / max(1, rounds - last_round) * 1000, 1) for k, v in timing.items()}
+            timing.clear()
+            last_round = rounds
+            samples.append({"ms_per_round": took, "t": round(args.minutes * 60 - (deadline - time.monotonic()), 1), "round": rounds,
                             "rss_mb": round(proc.memory_info().rss / 2 ** 20, 1), "handles": handles(proc),
                             "threads": threading.active_count(), "py_blocks": sys.getallocatedblocks(), **_rss_split(), "db_mb": round(db_bytes(cfg.db_path) / 2 ** 20, 2),
+                            "share_files": sum(1 for _ in share.iterdir()),
+                            "quarantined": db.query("SELECT count(*) AS n FROM quarantine")[0]["n"],
                             "sent": len(transport.sent), "audit": audit.verify(db).entries,
                             "rows": {t: db.query(f"SELECT count(*) AS n FROM {t}")[0]["n"]  # nosec B608 - constant names
                                      for t in BOUNDED_TABLES}})
@@ -279,6 +306,12 @@ def main() -> int:
         problems.append(f"threads grew by more than {MAX_THREAD_GROWTH} after warm-up")
     if max(x["db_mb"] for x in samples) > MAX_DB_MB:
         problems.append(f"database larger than {MAX_DB_MB} MB")
+    # The harness checks itself: a soak that stopped quarantining, or whose folder keeps growing, measures
+    # something else than the service under steady load.
+    if len(samples) >= 4 and samples[-1]["quarantined"] <= samples[len(samples) // 2]["quarantined"]:
+        problems.append("quarantine stopped working during the soak")
+    if len(half) >= 4 and max(x["share_files"] for x in half) > 2 * half[0]["share_files"] + 50:
+        problems.append(f"the soak folder keeps growing ({half[0]['share_files']} -> {half[-1]['share_files']} files)")
     if len(half) >= 4:
         for t in BOUNDED_TABLES:
             a, b = half[0]["rows"][t], max(x["rows"][t] for x in half)
