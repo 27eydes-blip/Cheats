@@ -112,6 +112,35 @@ for (const [label, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
       });
     }
 
+    if (label === "desktop") {
+      for (const r of ROUTES) {
+        test(`#/${r}: no WCAG 2.2 AA violations in dark mode (axe)`, async () => {
+          const { ctx, page } = await open(BASE, viewport, r, { bypassCSP: true, colorScheme: "dark" });
+          await page.waitForTimeout(300);
+          assert.deepEqual(await axe(page), []);
+          await ctx.close();
+        });
+      }
+
+      test("the theme switch flips light and dark, and remembers the choice", async () => {
+        const { ctx, page, problems } = await open(BASE, viewport, "lobby", { colorScheme: "light" });
+        const bg = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
+        const light = await bg();
+        await page.click(".theme-btn");
+        assert.equal(await page.getAttribute("html", "data-theme"), "dark");
+        assert.notEqual(await bg(), light);
+        assert.equal(await page.getAttribute(".theme-btn", "aria-label"), "Switch to light mode");
+        await page.reload({ waitUntil: "networkidle" });
+        await page.waitForSelector("main h1");
+        assert.equal(await page.getAttribute("html", "data-theme"), "dark");
+        await page.click(".theme-btn");
+        assert.equal(await page.getAttribute("html", "data-theme"), "light");
+        assert.equal(await bg(), light);
+        assert.deepEqual(problems, []);
+        await ctx.close();
+      });
+    }
+
     test("command palette: no WCAG violations while open", async () => {
       const { ctx, page } = await open(BASE, viewport, "lobby", { bypassCSP: true });
       await page.click(".search-btn");

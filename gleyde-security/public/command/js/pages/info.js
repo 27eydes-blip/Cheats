@@ -28,6 +28,7 @@ export async function signals() {
     err ? notice("warn", "Feed unavailable.", err.message) : null,
     data && !data.githubToken ? notice("info", "GitHub without a token.", "Works for a public repo. For a private repo, set COMMAND_GITHUB_TOKEN (read-only)." ) : null,
     data && !data.cfConnected ? notice("info", "Cloudflare deploys not connected.", "Set COMMAND_CF_API_TOKEN (Pages: Read) and COMMAND_CF_ACCOUNT_ID to list deploys here.") : null,
+    h("h2", { class: "sr-only" }, "Recent changes"),
     events.length
       ? h("ol", { class: "list section", "aria-label": "Recent changes" }, events.slice(0, 40).map((e) => h("li", null,
         h("span", { class: `dot dot-${e.level || "off"}`, "aria-hidden": "true" }),

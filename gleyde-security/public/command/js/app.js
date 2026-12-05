@@ -6,6 +6,49 @@ import { initPalette, openPalette } from "./palette.js";
 import { PAGES } from "./pages/index.js";
 
 export const state = { me: null, db: false };
+
+/* Theme: follows the system (prefers-color-scheme) until someone picks one with the switch.
+   The choice is kept in this browser only. */
+const THEME_KEY = "gleyde-cc-theme";
+function storedTheme() {
+  try {
+    const t = localStorage.getItem(THEME_KEY);
+    return t === "dark" || t === "light" ? t : null;
+  } catch {
+    return null;
+  }
+}
+function effectiveTheme() {
+  return storedTheme() || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+}
+function applyTheme(t) {
+  if (t) document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+}
+applyTheme(storedTheme());
+
+function themeButton() {
+  const btn = h("button", { class: "btn btn-ghost btn-sm theme-btn", type: "button" });
+  const paint = () => {
+    const dark = effectiveTheme() === "dark";
+    btn.replaceChildren(icon(dark ? "sun" : "moon"));
+    btn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+    btn.title = dark ? "Light mode" : "Dark mode";
+  };
+  btn.addEventListener("click", () => {
+    const next = effectiveTheme() === "dark" ? "light" : "dark";
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      /* private mode: the switch still works for this visit */
+    }
+    applyTheme(next);
+    paint();
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", paint);
+  paint();
+  return btn;
+}
 let mainEl;
 let crumbEl;
 let sideEl;
@@ -46,6 +89,7 @@ function buildShell() {
     h("div", { class: "top-spacer" }),
     h("button", { class: "search-btn", type: "button", "aria-label": "Search (Control K)", onClick: openPalette },
       icon("search"), h("span", { class: "label" }, "Search everything"), h("span", { class: "kbd", "aria-hidden": "true" }, navigator.platform?.includes("Mac") ? "⌘K" : "Ctrl K")),
+    themeButton(),
     h("span", { class: "pill" }, h("span", { class: `dot ${state.db ? "dot-ok" : "dot-warn"}`, "aria-hidden": "true" }), state.db ? "Database on" : "Database off"),
     h("span", { class: "me" }, h("span", { class: "avatar", "aria-hidden": "true" }, initials(state.me.name)), h("span", { class: "me-name small" }, state.me.name)));
 

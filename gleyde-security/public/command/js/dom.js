@@ -111,6 +111,8 @@ export function lightCards(root) {
 const ICONS = {
   search: [["circle", { cx: 7, cy: 7, r: 5 }], ["path", { d: "M11 11l3.5 3.5" }]],
   menu: [["path", { d: "M2.5 4.5h11M2.5 8h11M2.5 11.5h11" }]],
+  moon: [["path", { d: "M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1z" }]],
+  sun: [["circle", { cx: 8, cy: 8, r: 3 }], ["path", { d: "M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1" }]],
 };
 export function icon(name) {
   const NS = "http://www.w3.org/2000/svg";

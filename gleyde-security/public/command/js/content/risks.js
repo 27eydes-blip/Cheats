@@ -43,9 +43,9 @@ export const RISKS = [
     fix: "Launch checklist: Access app, settings, caller database.",
   },
   {
-    id: "shield-sentinel", severity: "medium", title: "Shield and Sentinel don't exist yet",
-    detail: "Anyone saying monitoring is running would be a false claim.",
-    fix: "Keep SHIELD_STATUS = \"soon\". Build Sentinel with the honest scope on the Operations floor.",
+    id: "shield-sentinel", severity: "medium", title: "Shield isn't live, and Sentinel's briefing promises more than its code",
+    detail: "Nothing monitors client sites yet. Sentinel Phase 1.5 scans, quarantines and watches decoys, but alerts, schedules, website checks, monthly reports, two-factor login, signed updates and the fleet view are not in its code. It isn't code-signed and its real-world catch rate isn't measured.",
+    fix: "Keep SHIELD_STATUS = \"soon\". Describe Sentinel only by what the Operations floor lists as built, and always with its honest limits.",
   },
   {
     id: "kv-waf", severity: "medium", title: "No KV namespace and no firewall rate-limit rule",

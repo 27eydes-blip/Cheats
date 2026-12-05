@@ -80,6 +80,7 @@ export const VAULT = [
 /* ----------------------------------------------------------------- Library */
 export const LIBRARY = {
   training: [
+    "Lead with the free Website Security Check. Offer the $1,000 Full Audit & Fix only after the owner agrees. Gleyde Shield is not live: never promise monitoring.",
     "Say who you are and why you're calling, straight away.",
     "Ask permission before every step, and accept \"no\" the first time.",
     "Never claim or imply they've been hacked. Never use invented numbers.",
@@ -100,7 +101,7 @@ export const LIBRARY = {
   brand: [
     { name: "Public site palette", detail: "Near-black #0b0b0c, ivory text #f2ede4, gold accent #c9a86a used sparingly (hairlines, one button). Tokens: public/assets/css/site.css." },
     { name: "Public site fonts", detail: "Cormorant Garamond (headings) and Inter (text), self-hosted in public/assets/fonts/." },
-    { name: "Command Center", detail: "Deliberately different: graphite and near-black, cool white text, one silver accent, no gold. Geist and Geist Mono, self-hosted." },
+    { name: "Command Center", detail: "Frozen-glass control room: frost background (#EEF3F8), navy sidebar (#0F1F3A), ice-blue accent (#7FB4E6), grayish-blue secondaries, no gold or warm colours. Dark mode uses the same navy and ice-blue family. Geist and Geist Mono, self-hosted." },
     { name: "Logo / favicon", detail: "public/assets/img/favicon.svg." },
     { name: "Pricing one-pager", detail: "docs/services-pricing-summary.html and .pdf (has TODO-EDIT placeholders)." },
   ],

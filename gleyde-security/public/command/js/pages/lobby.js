@@ -82,7 +82,7 @@ export async function render({ state }) {
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
   return h("div", null,
-    pageHead({ eyebrow: "Floor 01 · Lobby", title: `${greet}, ${state.me.name}.`, lede: "Everything the company runs, at a glance. Green, amber and red dots are the only colour in the building: if you see one that isn't green, the floor tells you why." }),
+    pageHead({ eyebrow: "Floor 01 · Lobby", title: `${greet}, ${state.me.name}.`, lede: "Everything the company runs, at a glance. Green, amber and red appear only as small status dots: if you see one that isn't green, the floor tells you why." }),
     err ? notice("warn", "Live status unavailable.", err.message) : null,
     h("div", { class: "grid grid-4" },
       card(h("span", null, "gleyde.com"), h("div", { class: "metric" }, site ? (site.ok ? "Up" : "Down") : "—"),

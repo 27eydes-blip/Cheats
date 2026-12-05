@@ -94,3 +94,64 @@ describe("Command Center content", () => {
     }
   });
 });
+
+/* Colour contrast of the design tokens, read from the stylesheet itself (WCAG 2.2 AA).
+   axe can't always judge text on frosted glass, so the token pairs are checked here directly. */
+describe("Command Center colour tokens", () => {
+  const css = read(path.join(CMD, "cc.css"));
+  const block = (selector) => {
+    const start = css.indexOf(`${selector} {`);
+    assert.ok(start >= 0, selector);
+    const body = css.slice(start, css.indexOf("\n}", start));
+    return Object.fromEntries([...body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  };
+  const light = block(":root");
+  const dark = { ...light, ...block(':root[data-theme="dark"]') };
+  const resolve = (t, v) => {
+    let x = t[v];
+    for (let i = 0; i < 5 && /^var\(--/.test(x || ""); i++) x = t[x.slice(6, -1)];
+    assert.match(x || "", /^#[0-9a-f]{6}$/i, `--${v} must resolve to a hex colour`);
+    return x;
+  };
+  const lum = (hex) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a, b) => {
+    const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+    return (x + 0.05) / (y + 0.05);
+  };
+  const BGS = ["bg", "bg-2", "surface", "surface-2", "surface-3", "input"];
+
+  for (const [name, t] of [["light", light], ["dark", dark]]) {
+    test(`${name}: every text token reaches 4.5:1 on every background`, () => {
+      for (const fg of ["strong", "text", "muted", "dim", "link"]) {
+        for (const bg of BGS) {
+          const r = ratio(resolve(t, fg), resolve(t, bg));
+          assert.ok(r >= 4.5, `${name} --${fg} on --${bg}: ${r.toFixed(2)}:1`);
+        }
+      }
+    });
+    test(`${name}: focus ring reaches 3:1, and the primary button's text 4.5:1`, () => {
+      for (const bg of BGS) assert.ok(ratio(resolve(t, "ring"), resolve(t, bg)) >= 3, `${name} --ring on --${bg}`);
+      for (const fill of ["accent", "accent-hover"]) assert.ok(ratio(resolve(t, "accent-ink"), resolve(t, fill)) >= 4.5, `${name} button on --${fill}`);
+    });
+  }
+
+  test("the navy sidebar's text reaches 4.5:1, even on the active row", () => {
+    for (const fg of ["side-text", "side-muted", "side-dim"]) {
+      for (const bg of ["#0f1f3a", "#13264a", "#1d365c"]) assert.ok(ratio(resolve(light, fg), bg) >= 4.5, `--${fg} on ${bg}`);
+    }
+  });
+
+  test("ice blue and grayish blue are never used as text colours", () => {
+    for (const m of css.matchAll(/(?:^|[\s;{])color:\s*([^;]+);/g)) {
+      assert.ok(!/--(accent|accent-hover|ice|ice-hover|gray-blue)\)/.test(m[1]), `text colour ${m[1]}`);
+    }
+  });
+
+  test("no gold or warm colours outside the status dots", () => {
+    const warm = css.replace(/--(warn|bad|ok):[^;]+;/g, "").match(/#(?:e3a93b|e0626b|f2b33d|d4af37|c9a227|ffd700|b8860b)\b/gi);
+    assert.equal(warm, null);
+  });
+});
