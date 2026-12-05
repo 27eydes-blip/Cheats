@@ -6,8 +6,9 @@
   started with ``pythonw.exe`` so no console window ever appears.
 
 Every definition restarts the watcher if it exits, discards its output (it is
-silent anyway), and runs ``python -m sentinel [--config ...] canary watch`` from
-the directory you installed it from, so it uses the same data directory.
+silent anyway), and runs ``python -P -m sentinel [--config ...] canary watch`` with
+a fixed working directory (the data directory, or its parent). ``-P`` and the fixed folder mean code in
+the folder the installer happened to run from is never imported (security review #5).
 """
 
 from __future__ import annotations

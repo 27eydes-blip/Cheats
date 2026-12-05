@@ -23,7 +23,9 @@ matching checksum.
 4. Who gets the monthly report.
 5. A dashboard password (at least 12 characters). Store it in the client's password manager.
 6. If alerts go by email or SMS: the mail-relay or SendGrid/Twilio credentials. They are **never
-   typed into the wizard or saved in a file**. You set them as system environment variables:
+   typed into the wizard or saved in Sentinel's config**. You put them in the administrator shell for
+   that one session only, and `sentinel alerts install-credentials` stores them for the services in a
+   file only administrators can read. Names:
 
    | What | Variable |
    |---|---|
@@ -101,9 +103,16 @@ The wizard asks its questions in plain English, in nine numbered sections. Press
   **Do not** store the key with `setx /M`: a machine-wide environment variable can be read by every
   account on the PC, which defeats the vault's encryption. Put a copy in the client's password manager.
   Without the key, quarantined files cannot be restored.
-* **Alerts**: when you choose email or SMS, set the credential variables first
-  (`setx /M GLEYDE_SMTP_PASSWORD "..."` and so on) and **open a new PowerShell** so they are visible.
-  The wizard then sends a live test message. Check that it arrived.
+* **Alerts**: when you choose email or SMS, set the credentials in the same admin PowerShell first, for
+  this session only (`$env:GLEYDE_SMTP_PASSWORD = "..."` and so on), so the wizard can send a live test
+  message. Check that it arrived. Then hand them to the services and clear them from the session:
+
+  ```powershell
+  sentinel alerts install-credentials
+  Remove-Item Env:GLEYDE_SMTP_USER, Env:GLEYDE_SMTP_PASSWORD   # and any others you set
+  ```
+
+  **Do not** use `setx /M` for these either: every account on the PC could read them.
 * **Decoy files (canaries)**: the wizard places a few harmless decoy documents in the first
   protected folder. Tell the staff not to open them. If one is changed, that is an alert.
 * At the end the wizard installs three Task Scheduler tasks (canary watcher, scheduler, and optionally the
@@ -157,8 +166,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
 ```
 
 This removes the scheduled tasks, the program folder, the PATH entry and `GLEYDE_SENTINEL_CONFIG`.
-It **keeps** `C:\ProgramData\Gleyde Sentinel\` (the quarantine vault and history) and the vault key
-(`C:\ProgramData\Gleyde Sentinel Keys\quarantine.key`, plus any `GLEYDE_QUARANTINE_KEY` variable or Credential
+It **keeps** `C:\ProgramData\Gleyde Sentinel\` (the quarantine vault and history) and the vault key and
+alert credentials (`C:\ProgramData\Gleyde Sentinel Keys\quarantine.key` and `credentials.env`, plus any `GLEYDE_QUARANTINE_KEY` variable or Credential
 Manager entry). Delete them by hand once the client no longer needs the quarantined files.
 
 ## macOS and Linux
@@ -188,6 +197,12 @@ them the key through the service key file `/etc/gleyde-sentinel/quarantine.key` 
 "service key" step is not done, run `sudo env GLEYDE_QUARANTINE_KEY=... sentinel key install-service`. Do not use
 `launchctl setenv` or a world-readable systemd drop-in for the key: other accounts on the machine could read it.
 
+**Alert credentials on macOS/Linux**: the same way. Run
+`sudo env GLEYDE_SMTP_USER=... GLEYDE_SMTP_PASSWORD=... sentinel alerts install-credentials` (it writes
+`/etc/gleyde-sentinel/credentials.env`, root only, mode 0600), then restart the services. Note that `env NAME=value`
+on a command line can be seen by other users in the process list while it runs, and is saved in shell history;
+on a shared machine, `export` them in a root shell instead and close it afterwards.
+
 Then:
 
 ```sh
@@ -204,7 +219,8 @@ sudo sh /path/to/install.sh --uninstall
 ```
 
 This removes the services, `/opt/gleyde-sentinel` and the `sentinel` command. It keeps the state folder
-and `/etc/gleyde-sentinel/quarantine.key`, for the same reason as on Windows.
+and `/etc/gleyde-sentinel/` (`quarantine.key` and, if you installed alert credentials, `credentials.env`), for the
+same reason as on Windows. Delete that folder too once the vault is no longer needed: it holds the alert passwords.
 
 ## What is verified and what is not
 

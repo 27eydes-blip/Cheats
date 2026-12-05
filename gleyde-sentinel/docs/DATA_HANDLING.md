@@ -52,8 +52,9 @@ or deletes it.
   for malicious content. It does not index documents, store text from them or analyse what they are about.
 - It does not record keystrokes, screens, browsing, e-mail contents or anything about how people use the
   computer.
-- It does not store passwords for e-mail, SMS or other services in its files. Those come from environment
-  variables, and are removed from anything Sentinel writes or displays.
+- It does not store passwords for e-mail, SMS or other services in its configuration, database or reports.
+  They live in a separate file only administrators can read (`sentinel alerts install-credentials`) or in
+  environment variables, and are removed from anything Sentinel writes or displays.
 
 ## Where the data lives
 
