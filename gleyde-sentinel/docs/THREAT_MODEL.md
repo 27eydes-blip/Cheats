@@ -102,7 +102,8 @@ Each machine runs its own copy, with its own SQLite database and its own key.
   - name tricks;
   - type mismatches;
   - macros;
-  - nested archives up to a configured depth.
+  - nested archives up to a configured depth (default 5, hard cap 8 *(3C)*, with entry, byte and time limits
+    shared by all levels); anything deeper is a scoring signal of its own.
 
   Measured on a synthetic held-out set only; see `EVAL_REPORT.md`.
 - **Ransomware-style access to bait files:** canary events with process attribution where the OS allows
@@ -134,7 +135,9 @@ Each machine runs its own copy, with its own SQLite database and its own key.
 - **Threats with no pattern.** Sentinel does not emulate, sandbox or watch process behaviour at run time.
   New, custom or well-obfuscated malware will often score below the threshold. The held-out catch rate is on
   synthetic samples written by the same person who wrote the logic.
-- **Memory-only and fileless attacks** that never write a file Sentinel scans.
+- **Memory-only and fileless attacks** that never write a file Sentinel scans. The 3C in-memory signal only
+  helps when the *loader script* is on disk where Sentinel scans it. Code typed or piped straight into memory
+  is invisible to it.
 - **Network attacks against the client's other systems.** Sentinel is not a firewall, an IDS or an email
   filter.
 - **Data theft that does not touch a canary.**
@@ -144,8 +147,9 @@ Each machine runs its own copy, with its own SQLite database and its own key.
 - **Physical access or a stolen, unencrypted disk.** The database and config are plain files. Only the vault
   is encrypted. Use full-disk encryption.
 - **Supply chain:** a compromised PyPI dependency or a compromised GitHub Actions runner. These are mitigated
-  only in part: CI runs pip-audit and produces an SBOM, update manifests are signed *(3C)*, and the community
-  rule sources are pinned by commit.
+  only in part: CI runs pip-audit and produces an SBOM, and the community rule sources are pinned by commit. Update
+  manifests *can* be verified (Ed25519, *3C*), but the bundled key file is empty: no release key exists yet,
+  so updates are off and releases are not signed. Code signing is wired into CI but has no certificates.
 
 ## 6. Residual risks we accept
 
@@ -154,4 +158,6 @@ Each machine runs its own copy, with its own SQLite database and its own key.
 - The dashboard has no TLS. It is loopback-only by design. Anyone who can reach 127.0.0.1 on the machine is
   already a local user.
 - One audit key per machine. There is no external append-only store, such as a WORM bucket or a remote log
-  server, so tamper *evidence* is local unless fleet check-ins carry the chain head *(3C)*.
+  server, so tamper *evidence* is local. Fleet check-ins carry the chain head *(3C)* and the fleet server stores it,
+  but nothing yet compares successive heads or shows them on the Fleet page. A rewritten chain is only
+  visible off the machine if someone looks at the stored payloads.

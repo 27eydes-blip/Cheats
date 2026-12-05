@@ -147,7 +147,10 @@ Routing per client: `[client.routes]` overrides `[alerts.routes]` per severity;
 
 ## 7. Shield page promises vs what Sentinel does
 
-Status as of Phase 3B. Since 3A: guided setup and installers, `sentinel doctor`, script
+Status as of Phase 3C. 3C changed no row below. It added trust and upkeep around them: a tamper-evident
+audit log, per-user dashboard accounts with two-factor login, encrypted backups, data retention, a
+client data-handling page (docs/DATA_HANDLING.md: no compliance claims), and signed-update and code-signing
+plumbing that is not live yet, because no keys or certificates exist. Phase 3B status follows. Since 3A: guided setup and installers, `sentinel doctor`, script
 behaviour detection, and an optional fleet view. None of these turned a "Not real" row below into a
 real one. They make the real rows easier to deliver and to check. The fleet view lets you see machines
 that stopped reporting without visiting them. It is basic, and has not been tested over the real
