@@ -5,6 +5,7 @@ import { initAdmin, initCallerDetail, loadAdmin, loadCallerDetail } from "./admi
 import { api, setCsrf } from "./api.js";
 import { initCall, isLive, showCall } from "./call.js";
 import { initCheck } from "./check.js";
+import { parallax } from "/assets/js/glass.js";
 import { $, $$, clear, el } from "./dom.js";
 import { initEmailDialog } from "./leads-ui.js";
 import { initLock, lockNow } from "./lock.js";
@@ -30,7 +31,7 @@ let callerId = null;
 
 const STREAK_SEGMENTS = 10; // purely visual: one segment per streak day, up to two working weeks
 
-/* The gold indicator that glides to the active tab (bottom bar on phones, left rail on desktop). */
+/* The indicator that glides to the active tab (bottom bar on phones, left rail on desktop). */
 function inkTarget() {
   const tab = INK_FOR[current] || current;
   const a = $(`[data-tab="${tab}"]`);
@@ -168,6 +169,7 @@ async function boot() {
   initPalette();
   initLock({ isBusy: isLive });
   onLockRequest(() => lockNow());
+  parallax($(".welcome")); // hero glow follows the mouse a little; off for touch and reduced motion
   if (user.role === "admin") {
     initAdmin();
     initCallerDetail();

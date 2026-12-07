@@ -1,7 +1,8 @@
-/* Gleyde caller dashboard: "elite command center".
-   Same self-hosted fonts as the public site. No inline styles anywhere (CSP: style-src 'self'),
-   no blur filters on panels (solid semi-opaque layers only), and every animation is switched off
-   under prefers-reduced-motion (bottom of this file). Contrast notes are next to each colour. */
+/* Gleyde caller dashboard: cold-palette glass (tokens shared with /assets/css/glass.css).
+   Same self-hosted fonts as the public site. No inline styles anywhere (CSP: style-src 'self').
+   Frosted glass only on the overview screens (Glass layer, end of file); the working screens
+   (queue, live call, script, outcomes, log, check, admin) stay solid and still. Every animation
+   is switched off under prefers-reduced-motion. */
 
 @font-face {
   font-family: "Cormorant Garamond";
@@ -19,27 +20,53 @@
 }
 
 :root {
-  /* Surfaces, darkest to lightest. */
-  --bg: #050506;
-  --s1: #0b0b0d; /* panel base */
-  --s2: #111113; /* panel top / raised */
-  --s3: #16151a; /* inputs, inner tiles */
-  --line: rgba(212, 175, 106, 0.14);
-  --line-strong: rgba(212, 175, 106, 0.34);
-  --hair: rgba(255, 255, 255, 0.07);
-  --gold: #d4af6a; /* 9.5:1 on --s2, 10.6:1 on --bg */
-  --gold-bright: #e9cf96; /* 12.9:1 on --s2 */
-  --gold-deep: #a8823f;
-  --bronze: #9c7136;
-  --text: #ece8e1; /* 15.6:1 on --s2 */
-  --text-hi: #fbf6ea;
-  --text-muted: #a8a399; /* 7.6:1 on --s2, 7.1:1 on --s3 */
-  --text-dim: #938e85; /* 5.9:1 on --s2, 5.5:1 on --s3 */
-  --danger: #e6927f; /* 7.4:1 on --s2 */
-  --copper: #e7a184; /* low grades: distinct but not alarming, 8.6:1 on --s2 */
-  --warn: #e6c26e;
-  --ok: #b8cf9a;
-  --serif: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+  /* Cold palette (shared with /assets/css/glass.css): light frost, navy, ice blue, grayish blue.
+     Light by default; dark follows the system setting (block below). Contrast is checked by
+     tests/caller-theme.test.js. "gold" names are kept as token and class names only, so no
+     markup or script had to change; they are blues now. */
+  color-scheme: light;
+  --bg: #eef3f8;
+  --s1: #f6f9fc; /* panel base */
+  --s2: #ffffff; /* panel top / raised */
+  --s3: #eef3f9; /* inputs, inner tiles */
+  --line: rgb(var(--acc) / 0.16);
+  --line-strong: rgb(var(--acc) / 0.36);
+  --hair: rgb(15 31 58 / 0.08);
+  --gold: #1f5a96; /* accent text and links */
+  --gold-bright: #2962a2; /* focus ring, current tab */
+  --gold-deep: #0f1f3a;
+  --bronze: #5b6f89;
+  --slate: #5b6f89;
+  --gray-blue: #8da2ba;
+  --text: #23354f;
+  --text-hi: #0f1f3a;
+  --text-muted: #3f5473;
+  --text-dim: #445873;
+  --danger: #b02f3a;
+  --copper: #a3364f; /* low grades */
+  --warn: #7a5600;
+  --ok: #1d7356;
+  /* Colour channels for translucent tints: rgb(var(--acc) / 0.2). */
+  --acc: 47 99 160;
+  --acc-hi: 127 180 230;
+  --acc-lo: 27 51 88;
+  --danger-rgb: 176 47 58;
+  --copper-rgb: 163 54 79;
+  --warn-rgb: 122 86 0;
+  --bar: 248 251 254;
+  --hi: 15 31 58; /* faint tints and hairlines */
+  --sheen: 255 255 255; /* inner highlights */
+  --shade: 15 31 58; /* shadows */
+  --shade-k: 0.3; /* shadows are softer on light */
+  --btn-fill: linear-gradient(135deg, #24497a, #0f1f3a);
+  --on-acc: #ffffff;
+  --on-danger: #ffffff;
+  --danger-hi: #8f1f2a;
+  --warn-hi: #5c4100;
+  --input-focus: #ffffff;
+  --skel-hi: #dde8f3;
+  --scrim: rgba(15, 31, 58, 0.45);
+  --serif: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; /* headings */
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --radius: 18px;
   --radius-sm: 12px;
@@ -47,11 +74,79 @@
   --t: 200ms;
   --t-press: 150ms;
   --rail: 104px;
-  /* Hairline gradient edge: bright at the top-left, fading, warm again at the bottom-right. */
-  --edge: linear-gradient(160deg, rgba(233, 207, 150, 0.34), rgba(212, 175, 106, 0.07) 32%, rgba(255, 255, 255, 0.03) 62%, rgba(168, 130, 63, 0.22));
-  --edge-glow: linear-gradient(160deg, rgba(241, 220, 170, 0.6), rgba(212, 175, 106, 0.14) 34%, rgba(168, 130, 63, 0.07) 64%, rgba(156, 113, 54, 0.45));
+  /* Hairline edge: bright at the top-left, a faint blue at the bottom-right. */
+  --edge: linear-gradient(160deg, rgb(255 255 255 / 0.95), rgb(var(--acc) / 0.12) 40%, rgb(var(--acc) / 0.2));
+  --edge-glow: linear-gradient(160deg, rgb(var(--acc-hi) / 0.85), rgb(var(--acc) / 0.14) 40%, rgb(var(--acc) / 0.32));
   --panel: linear-gradient(180deg, var(--s2), var(--s1));
-  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0a1424;
+    --s1: #0e1b31;
+    --s2: #11213a;
+    --s3: #162a47;
+    --hair: rgb(220 232 245 / 0.08);
+    --gold: #9cc7ee;
+    --gold-bright: #a9cdef;
+    --gold-deep: #4f87bf;
+    --bronze: #7d93ab;
+    --text: #dce8f5;
+    --text-hi: #f2f7fc;
+    --text-muted: #b3c6dc;
+    --text-dim: #a3b8cf;
+    --danger: #f0a3a8;
+    --copper: #f1b0c0;
+    --warn: #e6c26e;
+    --ok: #8fd3b5;
+    --acc: 127 180 230;
+    --acc-hi: 169 205 239;
+    --acc-lo: 47 99 160;
+    --danger-rgb: 240 163 168;
+    --copper-rgb: 241 176 192;
+    --warn-rgb: 230 194 110;
+    --bar: 13 26 46;
+    --hi: 220 232 245;
+    --sheen: 255 255 255;
+    --shade: 0 0 0;
+    --shade-k: 1;
+    --btn-fill: linear-gradient(135deg, #c4ddf4, #a9cdef 50%, #7fb4e6);
+    --on-acc: #0a1424;
+    --on-danger: #0a1424;
+    --danger-hi: #f6c9cc;
+    --warn-hi: #f1dca6;
+    --input-focus: #162a47;
+    --skel-hi: #1f3a5f;
+    --scrim: rgba(3, 8, 16, 0.72);
+    --edge: linear-gradient(160deg, rgb(var(--acc-hi) / 0.3), rgb(var(--acc) / 0.07) 32%, rgb(255 255 255 / 0.03) 62%, rgb(var(--acc) / 0.2));
+    --edge-glow: linear-gradient(160deg, rgb(var(--acc-hi) / 0.55), rgb(var(--acc) / 0.14) 34%, rgb(var(--acc) / 0.07) 64%, rgb(var(--acc) / 0.4));
+    /* Shared glass tokens, dark (same values as glass.css's dark theme). */
+    --g-bg-1: #0a1424;
+    --g-bg-2: #0e1b31;
+    --g-bg-3: #13243f;
+    --g-blob-1: #1b3a63;
+    --g-blob-2: #22344f;
+    --g-glass: rgba(17, 33, 58, 0.66);
+    --g-glass-strong: rgba(17, 33, 58, 0.86);
+    --g-solid: #11213a;
+    --g-solid-2: #162a47;
+    --g-border: rgba(169, 205, 239, 0.16);
+    --g-line: rgba(169, 205, 239, 0.14);
+    --g-strong: #f2f7fc;
+    --g-text: #dce8f5;
+    --g-muted: #b3c6dc;
+    --g-dim: #a3b8cf;
+    --g-link: #9cc7ee;
+    --g-ring: #7fb4e6;
+    --g-primary: #a9cdef;
+    --g-primary-hover: #c4ddf4;
+    --g-primary-ink: #0a1424;
+    --g-chart: #7fb4e6;
+    --g-shimmer: rgba(169, 205, 239, 0.1);
+    --g-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -14px rgba(0, 0, 0, 0.6);
+    --g-shadow-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 22px 48px -20px rgba(0, 0, 0, 0.75);
+    --g-inner: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
 }
 
 *,
@@ -75,17 +170,6 @@ body {
   font-size: 1rem;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
-}
-/* Ambient light: two faint warm pools, fixed behind everything (no repaint on scroll). */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(90vmax 50vmax at 80% -12%, rgba(212, 175, 106, 0.075), transparent 62%),
-    radial-gradient(70vmax 40vmax at -10% 108%, rgba(156, 113, 54, 0.06), transparent 60%);
 }
 a {
   color: var(--gold);
@@ -155,7 +239,7 @@ p {
   left: 16px;
   top: -60px;
   background: var(--gold);
-  color: #111;
+  color: var(--on-acc);
   padding: 10px 16px;
   border-radius: 10px;
   z-index: 100;
@@ -211,7 +295,7 @@ p {
   color: var(--text);
 }
 .brand svg {
-  filter: drop-shadow(0 0 6px rgba(212, 175, 106, 0.35));
+  filter: drop-shadow(0 0 6px rgb(var(--acc) / 0.35));
 }
 .brand-name {
   font-family: var(--serif);
@@ -247,9 +331,9 @@ p {
   z-index: 30;
   padding: 6px;
   border-radius: 24px;
-  background: rgba(13, 12, 14, 0.95);
-  border: 1px solid rgba(212, 175, 106, 0.2);
-  box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.07), 0 18px 44px -10px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(0, 0, 0, 0.6);
+  background: rgb(var(--bar) / 0.97);
+  border: 1px solid rgb(var(--acc) / 0.2);
+  box-shadow: inset 0 1px 0 rgb(var(--acc-hi) / 0.07), 0 18px 44px -10px rgb(var(--shade) / calc(0.95 * var(--shade-k))), 0 0 0 1px rgb(var(--shade) / calc(0.6 * var(--shade-k)));
 }
 .tabs ul {
   position: relative;
@@ -297,7 +381,7 @@ p {
 }
 .tabs a[aria-current="page"] .tab-ico {
   transform: translateY(-1px);
-  filter: drop-shadow(0 0 5px rgba(212, 175, 106, 0.6));
+  filter: drop-shadow(0 0 5px rgb(var(--acc) / 0.6));
 }
 .tab-long {
   display: none;
@@ -311,8 +395,8 @@ p {
   width: 0;
   height: 0;
   border-radius: 18px;
-  background: linear-gradient(180deg, rgba(212, 175, 106, 0.17), rgba(212, 175, 106, 0.05));
-  box-shadow: inset 0 0 0 1px rgba(212, 175, 106, 0.32), 0 0 22px -6px rgba(212, 175, 106, 0.5);
+  background: linear-gradient(180deg, rgb(var(--acc) / 0.17), rgb(var(--acc) / 0.05));
+  box-shadow: inset 0 0 0 1px rgb(var(--acc) / 0.32), 0 0 22px -6px rgb(var(--acc) / 0.5);
   opacity: 0;
   pointer-events: none;
   transition: transform 240ms var(--ease), width 240ms var(--ease), height 240ms var(--ease), opacity var(--t-press);
@@ -329,7 +413,7 @@ p {
   height: 2px;
   border-radius: 2px;
   background: var(--gold-bright);
-  box-shadow: 0 0 10px rgba(233, 207, 150, 0.9);
+  box-shadow: 0 0 10px rgb(var(--acc-hi) / 0.9);
 }
 
 main {
@@ -365,7 +449,7 @@ main:focus {
 .sheet {
   border: 1px solid transparent;
   background: var(--panel) padding-box, var(--edge) border-box;
-  box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.05), 0 24px 48px -30px rgba(0, 0, 0, 0.95);
+  box-shadow: inset 0 1px 0 rgb(var(--acc-hi) / 0.05), 0 24px 48px -30px rgb(var(--shade) / calc(0.95 * var(--shade-k)));
 }
 .card {
   position: relative;
@@ -379,10 +463,10 @@ main:focus {
 .call-bar,
 .result {
   background:
-    radial-gradient(120% 70% at 50% -12%, rgba(212, 175, 106, 0.13), transparent 62%) padding-box,
-    linear-gradient(180deg, #131215, var(--s1)) padding-box,
+    radial-gradient(120% 70% at 50% -12%, rgb(var(--acc) / 0.13), transparent 62%) padding-box,
+    linear-gradient(180deg, var(--s2), var(--s1)) padding-box,
     var(--edge-glow) border-box;
-  box-shadow: inset 0 0 48px -22px rgba(212, 175, 106, 0.28), inset 0 1px 0 rgba(255, 236, 200, 0.08), 0 30px 70px -36px rgba(212, 175, 106, 0.22);
+  box-shadow: inset 0 0 48px -22px rgb(var(--acc) / 0.28), inset 0 1px 0 rgb(var(--acc-hi) / 0.08), 0 30px 70px -36px rgb(var(--acc) / 0.22);
 }
 
 /* ---------- Buttons ---------- */
@@ -413,31 +497,31 @@ main:focus {
   font-size: 1.05rem;
 }
 .btn-gold {
-  background: linear-gradient(135deg, #f1dcaa, var(--gold) 45%, var(--gold-deep));
-  color: #15120c; /* >= 7.9:1 across the gradient */
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 rgba(0, 0, 0, 0.2), 0 10px 26px -14px rgba(212, 175, 106, 0.75);
+  background: var(--btn-fill);
+  color: var(--on-acc); /* >= 7.9:1 across the gradient */
+  box-shadow: inset 0 1px 0 rgb(var(--sheen) / 0.4), inset 0 -1px 0 rgb(var(--shade) / calc(0.2 * var(--shade-k))), 0 10px 26px -14px rgb(var(--acc) / 0.75);
 }
 .btn-ghost {
-  background: rgba(255, 255, 255, 0.025);
+  background: rgb(var(--hi) / 0.025);
   color: var(--text);
   border-color: var(--line-strong);
 }
 .btn-danger {
   background: transparent;
   color: var(--danger);
-  border-color: rgba(230, 146, 127, 0.5);
+  border-color: rgb(var(--danger-rgb) / 0.5);
 }
 @media (hover: hover) {
   .btn-gold:hover {
     filter: brightness(1.06);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 14px 34px -12px rgba(212, 175, 106, 0.8);
+    box-shadow: inset 0 1px 0 rgb(var(--sheen) / 0.45), 0 14px 34px -12px rgb(var(--acc) / 0.8);
   }
   .btn-ghost:hover {
     border-color: var(--gold);
-    background: rgba(212, 175, 106, 0.07);
+    background: rgb(var(--acc) / 0.07);
   }
   .btn-danger:hover {
-    background: rgba(230, 146, 127, 0.08);
+    background: rgb(var(--danger-rgb) / 0.08);
   }
   .tabs a:not([aria-current="page"]):hover {
     color: var(--text);
@@ -445,7 +529,7 @@ main:focus {
 }
 .btn:focus-visible {
   outline-offset: 3px;
-  box-shadow: 0 0 0 6px rgba(212, 175, 106, 0.16);
+  box-shadow: 0 0 0 6px rgb(var(--acc) / 0.16);
 }
 .btn-sm {
   min-height: 44px;
@@ -460,10 +544,10 @@ main:focus {
   filter: saturate(0.6);
 }
 .btn.live {
-  background: rgba(230, 146, 127, 0.08);
+  background: rgb(var(--danger-rgb) / 0.08);
   color: var(--danger);
   border-color: var(--danger);
-  box-shadow: 0 0 24px -10px rgba(230, 146, 127, 0.6);
+  box-shadow: 0 0 24px -10px rgb(var(--danger-rgb) / 0.6);
 }
 .actions {
   display: flex;
@@ -479,7 +563,7 @@ main:focus {
   padding: 0 7px;
   border-radius: 999px;
   background: var(--gold);
-  color: #15120c;
+  color: var(--on-acc);
   font-size: 0.8rem;
   font-weight: 700;
 }
@@ -491,14 +575,14 @@ main:focus {
   border: 1px solid;
 }
 .banner-err {
-  color: #f3c3b9;
-  border-color: rgba(230, 146, 127, 0.55);
-  background: rgba(230, 146, 127, 0.08);
+  color: var(--danger-hi);
+  border-color: rgb(var(--danger-rgb) / 0.55);
+  background: rgb(var(--danger-rgb) / 0.08);
 }
 .banner-warn {
-  color: #f1dca6;
-  border-color: rgba(230, 194, 110, 0.5);
-  background: rgba(230, 194, 110, 0.07);
+  color: var(--warn-hi);
+  border-color: rgb(var(--warn-rgb) / 0.5);
+  background: rgb(var(--warn-rgb) / 0.07);
 }
 
 /* ---------- Forms ---------- */
@@ -528,11 +612,11 @@ legend {
   min-height: 48px;
   padding: 11px 14px;
   border-radius: var(--radius-sm);
-  border: 1px solid rgba(212, 175, 106, 0.24);
+  border: 1px solid rgb(var(--acc) / 0.24);
   background: var(--s3);
   color: var(--text);
   font: inherit;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+  box-shadow: inset 0 1px 2px rgb(var(--shade) / calc(0.5 * var(--shade-k)));
   transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), background-color var(--t);
 }
 .field textarea {
@@ -543,7 +627,7 @@ legend {
   .field input:hover,
   .field select:hover,
   .field textarea:hover {
-    border-color: rgba(212, 175, 106, 0.42);
+    border-color: rgb(var(--acc) / 0.42);
   }
 }
 .field input:focus,
@@ -551,8 +635,8 @@ legend {
 .field textarea:focus {
   outline: none;
   border-color: var(--gold);
-  background-color: #19181c;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 3px rgba(212, 175, 106, 0.22), 0 0 22px -8px rgba(212, 175, 106, 0.6);
+  background-color: var(--input-focus);
+  box-shadow: inset 0 1px 2px rgb(var(--shade) / calc(0.5 * var(--shade-k))), 0 0 0 3px rgb(var(--acc) / 0.22), 0 0 22px -8px rgb(var(--acc) / 0.6);
 }
 .field [aria-invalid="true"] {
   border-color: var(--danger);
@@ -602,12 +686,12 @@ legend {
   padding: 12px 14px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  background: linear-gradient(180deg, rgba(212, 175, 106, 0.05), transparent), var(--s3);
+  background: linear-gradient(180deg, rgb(var(--acc) / 0.05), transparent), var(--s3);
   transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease);
 }
 .consent:has(input:checked) {
   border-color: var(--gold);
-  box-shadow: 0 0 0 1px rgba(212, 175, 106, 0.3), 0 0 26px -12px rgba(212, 175, 106, 0.7);
+  box-shadow: 0 0 0 1px rgb(var(--acc) / 0.3), 0 0 26px -12px rgb(var(--acc) / 0.7);
 }
 .consent input {
   width: 26px;
@@ -654,7 +738,7 @@ legend {
   padding: 0 16px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
-  background: rgba(255, 255, 255, 0.02);
+  background: rgb(var(--hi) / 0.02);
   color: var(--text);
   font-size: 0.95rem;
   transition: background-color var(--t) var(--ease), border-color var(--t), color var(--t), transform var(--t-press) var(--ease), box-shadow var(--t);
@@ -663,11 +747,11 @@ legend {
   transform: scale(0.96);
 }
 .chip input:checked + span {
-  background: linear-gradient(135deg, #f1dcaa, var(--gold) 50%, var(--gold-deep));
+  background: var(--btn-fill);
   border-color: var(--gold);
-  color: #15120c;
+  color: var(--on-acc);
   font-weight: 650;
-  box-shadow: 0 6px 18px -10px rgba(212, 175, 106, 0.8);
+  box-shadow: 0 6px 18px -10px rgb(var(--acc) / 0.8);
 }
 .chip input:focus-visible + span {
   outline: 2px solid var(--gold-bright);
@@ -676,7 +760,7 @@ legend {
 .chip-dnc input:checked + span {
   background: var(--danger);
   border-color: var(--danger);
-  color: #1a0e0b;
+  color: var(--on-danger);
   box-shadow: none;
 }
 .editing {
@@ -692,13 +776,13 @@ legend {
   display: none;
 }
 .dnc-status.blocked {
-  color: #f3c3b9;
-  background: rgba(230, 146, 127, 0.12);
+  color: var(--danger-hi);
+  background: rgb(var(--danger-rgb) / 0.12);
   border: 1px solid var(--danger);
   border-radius: 10px;
   padding: 10px 12px;
   font-weight: 600;
-  box-shadow: 0 0 24px -12px rgba(230, 146, 127, 0.7);
+  box-shadow: 0 0 24px -12px rgb(var(--danger-rgb) / 0.7);
 }
 .dnc-status.clear {
   color: var(--ok);
@@ -708,7 +792,7 @@ legend {
 .skel {
   display: block;
   border-radius: 10px;
-  background: linear-gradient(100deg, #111113 30%, #1d1a16 45%, #2a241a 50%, #1d1a16 55%, #111113 70%);
+  background: linear-gradient(100deg, var(--s2) 30%, var(--s3) 45%, var(--skel-hi) 50%, var(--s3) 55%, var(--s2) 70%);
   background-size: 300% 100%;
   animation: shimmer 1.4s var(--ease) infinite;
   list-style: none;
@@ -770,19 +854,19 @@ legend {
   fill: none;
 }
 .ring-ticks {
-  stroke: rgba(212, 175, 106, 0.3);
+  stroke: rgb(var(--acc) / 0.3);
   stroke-width: 1.4;
   stroke-dasharray: 0.9 4.16; /* 72 ticks around r=58 */
 }
 .ring-track {
-  stroke: rgba(255, 255, 255, 0.065);
+  stroke: rgb(var(--hi) / 0.065);
   stroke-width: 7;
 }
 .ring-fill,
 .grade-fill {
   stroke-width: 7;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 6px rgba(212, 175, 106, 0.55));
+  filter: drop-shadow(0 0 6px rgb(var(--acc) / 0.55));
   transition: stroke-dashoffset 1400ms cubic-bezier(0.22, 0.8, 0.2, 1);
 }
 .ring-label {
@@ -798,7 +882,7 @@ legend {
   font-weight: 600;
   line-height: 0.95;
   color: var(--text-hi);
-  text-shadow: 0 0 28px rgba(212, 175, 106, 0.35);
+  text-shadow: 0 0 28px rgb(var(--acc) / 0.35);
 }
 .ring-of {
   margin-top: 6px;
@@ -852,13 +936,13 @@ legend {
 }
 .tile-gold {
   background:
-    radial-gradient(120% 90% at 100% 0%, rgba(212, 175, 106, 0.14), transparent 60%) padding-box,
+    radial-gradient(120% 90% at 100% 0%, rgb(var(--acc) / 0.14), transparent 60%) padding-box,
     var(--panel) padding-box,
     var(--edge-glow) border-box;
 }
 .tile-gold .tile-num {
   color: var(--gold-bright);
-  text-shadow: 0 0 22px rgba(212, 175, 106, 0.4);
+  text-shadow: 0 0 22px rgb(var(--acc) / 0.4);
 }
 .streak {
   font-family: var(--serif);
@@ -879,11 +963,11 @@ legend {
 .streak-bar span {
   height: 5px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--hi) / 0.08);
 }
 .streak-bar span.on {
   background: linear-gradient(90deg, var(--gold-deep), var(--gold), var(--gold-bright));
-  box-shadow: 0 0 10px -1px rgba(212, 175, 106, 0.65);
+  box-shadow: 0 0 10px -1px rgb(var(--acc) / 0.65);
   transform-origin: left;
   animation: grow 360ms var(--ease) both;
 }
@@ -928,7 +1012,7 @@ legend {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgb(var(--hi) / 0.14);
   font-family: var(--serif);
   font-size: 1.15rem;
   font-weight: 600;
@@ -937,20 +1021,20 @@ legend {
 .board .medal {
   position: relative;
   border: 0;
-  color: #17120a;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.6), inset 0 -2px 3px rgba(0, 0, 0, 0.25), 0 4px 14px -5px rgba(0, 0, 0, 0.9);
+  color: var(--g-navy);
+  box-shadow: inset 0 1px 1px rgb(var(--sheen) / 0.6), inset 0 -2px 3px rgb(var(--shade) / calc(0.25 * var(--shade-k))), 0 4px 14px -5px rgb(var(--shade) / calc(0.9 * var(--shade-k)));
 }
 .board .medal.m1 {
-  background: radial-gradient(circle at 34% 28%, #fff3cf, #e8c47f 42%, #b48740 78%, #8a6328);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.7), inset 0 -2px 3px rgba(0, 0, 0, 0.25), 0 0 0 2px rgba(212, 175, 106, 0.22), 0 0 18px -4px rgba(212, 175, 106, 0.7);
+  background: radial-gradient(circle at 34% 28%, #ffffff, #c4ddf4 42%, #7fb4e6 78%, #4f87bf);
+  box-shadow: inset 0 1px 1px rgb(var(--sheen) / 0.7), inset 0 -2px 3px rgb(var(--shade) / calc(0.25 * var(--shade-k))), 0 0 0 2px rgb(var(--acc) / 0.22), 0 0 18px -4px rgb(var(--acc) / 0.7);
 }
 .board .medal.m2 {
   background: radial-gradient(circle at 34% 28%, #ffffff, #d3d6db 42%, #9ea3ab 80%, #7b8088);
-  color: #14161a;
+  color: var(--g-navy);
 }
 .board .medal.m3 {
-  background: radial-gradient(circle at 34% 28%, #f8dcbc, #cf9764 42%, #a46a3c 80%, #7d4f2a);
-  color: #170d05;
+  background: radial-gradient(circle at 34% 28%, #eef3f8, #b9c8d8 42%, #8da2ba 80%, #6a7f98);
+  color: var(--g-navy);
 }
 .board .first .you,
 .board .first > span:nth-child(2) {
@@ -958,7 +1042,7 @@ legend {
   font-weight: 600;
 }
 .board .me {
-  background: linear-gradient(90deg, rgba(212, 175, 106, 0.1), rgba(212, 175, 106, 0.02));
+  background: linear-gradient(90deg, rgb(var(--acc) / 0.1), rgb(var(--acc) / 0.02));
   box-shadow: inset 2px 0 0 var(--gold);
 }
 .board .you {
@@ -972,7 +1056,7 @@ legend {
 }
 @media (hover: hover) {
   .board li:not(.skel):not(.empty):not(.me):hover {
-    background: rgba(255, 255, 255, 0.025);
+    background: rgb(var(--hi) / 0.025);
   }
 }
 
@@ -980,7 +1064,7 @@ legend {
 .ethics {
   border: 1px solid var(--line);
   border-left: 2px solid var(--gold);
-  background: linear-gradient(90deg, rgba(212, 175, 106, 0.08), rgba(212, 175, 106, 0.02) 60%);
+  background: linear-gradient(90deg, rgb(var(--acc) / 0.08), rgb(var(--acc) / 0.02) 60%);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   padding: 12px 16px;
   margin-bottom: 16px;
@@ -1001,8 +1085,8 @@ legend {
   margin: 0;
   padding: 6px 13px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgb(var(--hi) / 0.13);
+  background: rgb(var(--hi) / 0.025);
   color: var(--text-muted);
   font-size: 0.72rem;
   font-weight: 700;
@@ -1015,7 +1099,7 @@ legend {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #6f6b64;
+  background: var(--gray-blue);
 }
 .state-live {
   display: none;
@@ -1028,8 +1112,8 @@ legend {
 }
 .is-live .call-state {
   color: var(--gold-bright);
-  border-color: rgba(212, 175, 106, 0.55);
-  background: rgba(212, 175, 106, 0.09);
+  border-color: rgb(var(--acc) / 0.55);
+  background: rgb(var(--acc) / 0.09);
 }
 .is-live .call-state::before {
   background: var(--gold-bright);
@@ -1037,13 +1121,13 @@ legend {
 }
 @keyframes pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(233, 207, 150, 0.75);
+    box-shadow: 0 0 0 0 rgb(var(--acc-hi) / 0.75);
   }
   70% {
-    box-shadow: 0 0 0 10px rgba(233, 207, 150, 0);
+    box-shadow: 0 0 0 10px rgb(var(--acc-hi) / 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(233, 207, 150, 0);
+    box-shadow: 0 0 0 0 rgb(var(--acc-hi) / 0);
   }
 }
 .timer-row {
@@ -1065,7 +1149,7 @@ legend {
 }
 .is-live .timer {
   color: var(--gold-bright);
-  text-shadow: 0 0 30px rgba(212, 175, 106, 0.5), 0 0 2px rgba(233, 207, 150, 0.6);
+  text-shadow: 0 0 30px rgb(var(--acc) / 0.5), 0 0 2px rgb(var(--acc-hi) / 0.6);
 }
 .timer-cap {
   margin: 0 0 12px;
@@ -1114,13 +1198,13 @@ legend {
   right: 50%;
   width: 100%;
   height: 2px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--hi) / 0.1);
   transition: background-color var(--t) var(--ease), box-shadow var(--t);
 }
 .stage.done + .stage::before,
 .stage + .stage.done::before {
   background: linear-gradient(90deg, var(--gold-deep), var(--gold));
-  box-shadow: 0 0 8px -1px rgba(212, 175, 106, 0.6);
+  box-shadow: 0 0 8px -1px rgb(var(--acc) / 0.6);
 }
 .stage-dot {
   position: relative;
@@ -1131,7 +1215,7 @@ legend {
   height: 30px;
   border-radius: 50%;
   background: var(--s1);
-  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  border: 1.5px solid rgb(var(--hi) / 0.18);
   color: var(--text-muted);
   font-size: 0.8rem;
   font-weight: 700;
@@ -1141,15 +1225,15 @@ legend {
   transform: scale(0.9);
 }
 .stage.done .stage-dot {
-  background: linear-gradient(135deg, #f1dcaa, var(--gold) 50%, var(--gold-deep));
+  background: var(--btn-fill);
   border-color: transparent;
-  color: #15120c;
+  color: var(--on-acc);
 }
 .stage[aria-selected="true"] .stage-dot {
-  background: #1b170f;
+  background: var(--s3);
   border-color: var(--gold-bright);
   color: var(--gold-bright);
-  box-shadow: 0 0 0 4px rgba(212, 175, 106, 0.14), 0 0 20px rgba(212, 175, 106, 0.55);
+  box-shadow: 0 0 0 4px rgb(var(--acc) / 0.14), 0 0 20px rgb(var(--acc) / 0.55);
 }
 .stage-label {
   font-size: 0.72rem;
@@ -1211,7 +1295,7 @@ legend {
 }
 .objection:has(> button[aria-expanded="true"]) {
   background:
-    radial-gradient(120% 80% at 0% 0%, rgba(212, 175, 106, 0.1), transparent 60%) padding-box,
+    radial-gradient(120% 80% at 0% 0%, rgb(var(--acc) / 0.1), transparent 60%) padding-box,
     var(--panel) padding-box,
     var(--edge-glow) border-box;
 }
@@ -1248,11 +1332,11 @@ legend {
 }
 .objection button[aria-expanded="true"]::after {
   transform: rotate(45deg);
-  background: rgba(212, 175, 106, 0.12);
+  background: rgb(var(--acc) / 0.12);
 }
 @media (hover: hover) {
   .objection:hover {
-    box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.07), 0 18px 40px -24px rgba(212, 175, 106, 0.4);
+    box-shadow: inset 0 1px 0 rgb(var(--acc-hi) / 0.07), 0 18px 40px -24px rgb(var(--acc) / 0.4);
   }
 }
 .objection .reply {
@@ -1297,7 +1381,7 @@ legend {
 }
 .grade-ring.low .grade-fill {
   stroke: var(--copper);
-  filter: drop-shadow(0 0 6px rgba(231, 161, 132, 0.45));
+  filter: drop-shadow(0 0 6px rgb(var(--copper-rgb) / 0.45));
 }
 .grade {
   position: absolute;
@@ -1310,11 +1394,11 @@ legend {
   font-weight: 600;
   line-height: 1;
   color: var(--gold-bright);
-  text-shadow: 0 0 30px rgba(212, 175, 106, 0.45);
+  text-shadow: 0 0 30px rgb(var(--acc) / 0.45);
 }
 .grade.low {
   color: var(--copper);
-  text-shadow: 0 0 26px rgba(231, 161, 132, 0.3);
+  text-shadow: 0 0 26px rgb(var(--copper-rgb) / 0.3);
 }
 .grade.reveal {
   animation: gradeIn 640ms 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -1393,7 +1477,7 @@ legend {
   margin-top: 14px;
   padding: 12px 14px;
   border-left: 2px solid var(--gold);
-  background: linear-gradient(90deg, rgba(212, 175, 106, 0.08), rgba(212, 175, 106, 0.02));
+  background: linear-gradient(90deg, rgb(var(--acc) / 0.08), rgb(var(--acc) / 0.02));
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
@@ -1427,7 +1511,7 @@ legend {
 }
 @media (hover: hover) {
   .lead:hover {
-    box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.07), 0 18px 40px -26px rgba(212, 175, 106, 0.35);
+    box-shadow: inset 0 1px 0 rgb(var(--acc-hi) / 0.07), 0 18px 40px -26px rgb(var(--acc) / 0.35);
   }
 }
 .lead-top {
@@ -1467,22 +1551,22 @@ legend {
   display: inline-block;
   padding: 2px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgb(var(--hi) / 0.16);
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.02);
+  background: rgb(var(--hi) / 0.02);
 }
 .badge-gold {
-  border-color: rgba(212, 175, 106, 0.6);
+  border-color: rgb(var(--acc) / 0.6);
   color: var(--gold-bright);
-  background: rgba(212, 175, 106, 0.07);
+  background: rgb(var(--acc) / 0.07);
 }
 .badge-red {
-  border-color: rgba(230, 146, 127, 0.6);
+  border-color: rgb(var(--danger-rgb) / 0.6);
   color: var(--danger);
-  background: rgba(230, 146, 127, 0.06);
+  background: rgb(var(--danger-rgb) / 0.06);
 }
 .empty {
   color: var(--text-muted);
@@ -1490,7 +1574,7 @@ legend {
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius);
   text-align: center;
-  background: rgba(255, 255, 255, 0.015);
+  background: rgb(var(--hi) / 0.015);
 }
 
 /* Wins: gold diamond; your own get a warm edge; wins from the last day get a slow gold shimmer. */
@@ -1508,12 +1592,12 @@ legend {
   flex: 0 0 12px;
   height: 12px;
   transform: rotate(45deg);
-  background: linear-gradient(135deg, #f1dcaa, var(--gold) 50%, var(--gold-deep));
-  box-shadow: 0 0 12px rgba(212, 175, 106, 0.6);
+  background: var(--btn-fill);
+  box-shadow: 0 0 12px rgb(var(--acc) / 0.6);
 }
 .win.mine {
   background:
-    radial-gradient(120% 120% at 0% 50%, rgba(212, 175, 106, 0.12), transparent 60%) padding-box,
+    radial-gradient(120% 120% at 0% 50%, rgb(var(--acc) / 0.12), transparent 60%) padding-box,
     var(--panel) padding-box,
     var(--edge-glow) border-box;
 }
@@ -1522,7 +1606,7 @@ legend {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(105deg, transparent 38%, rgba(241, 220, 170, 0.13) 50%, transparent 62%);
+  background: linear-gradient(105deg, transparent 38%, rgb(var(--acc-hi) / 0.13) 50%, transparent 62%);
   transform: translateX(-100%);
   animation: sheen 5.5s ease-in-out 500ms infinite;
 }
@@ -1592,13 +1676,13 @@ legend {
   padding: 0;
   border-radius: var(--radius);
   color: var(--text);
-  box-shadow: 0 40px 100px -20px rgba(0, 0, 0, 0.95), 0 0 60px -30px rgba(212, 175, 106, 0.4);
+  box-shadow: 0 40px 100px -20px rgb(var(--shade) / calc(0.95 * var(--shade-k))), 0 0 60px -30px rgb(var(--acc) / 0.4);
 }
 .sheet[open] {
   animation: rise 220ms var(--ease);
 }
 .sheet::backdrop {
-  background: rgba(2, 2, 3, 0.78);
+  background: var(--scrim);
 }
 .sheet-in {
   padding: 22px;
@@ -1625,12 +1709,12 @@ legend {
   opacity: 0;
   pointer-events: none;
   max-width: calc(100vw - 32px);
-  background: rgba(24, 22, 26, 0.97);
+  background: rgb(var(--bar) / 0.97);
   border: 1px solid var(--line-strong);
   color: var(--text);
   border-radius: 14px;
   padding: 12px 18px;
-  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.9), 0 0 30px -16px rgba(212, 175, 106, 0.6);
+  box-shadow: 0 18px 40px -12px rgb(var(--shade) / calc(0.9 * var(--shade-k))), 0 0 30px -16px rgb(var(--acc) / 0.6);
   transition: opacity var(--t) var(--ease), transform var(--t) var(--ease);
   z-index: 50;
 }
@@ -1708,7 +1792,7 @@ legend {
   padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
-  background: rgba(255, 255, 255, 0.025);
+  background: rgb(var(--hi) / 0.025);
   color: var(--text);
   cursor: pointer;
   transition: border-color var(--t), background-color var(--t), transform var(--t-press) var(--ease);
@@ -1725,10 +1809,10 @@ legend {
 @media (hover: hover) {
   .icon-btn:hover {
     border-color: var(--gold);
-    background: rgba(212, 175, 106, 0.07);
+    background: rgb(var(--acc) / 0.07);
   }
   .avatar-btn:hover .avatar {
-    box-shadow: 0 0 0 2px var(--gold), 0 0 20px -4px rgba(212, 175, 106, 0.7);
+    box-shadow: 0 0 0 2px var(--gold), 0 0 20px -4px rgb(var(--acc) / 0.7);
   }
 }
 kbd {
@@ -1755,11 +1839,11 @@ kbd {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: radial-gradient(circle at 30% 25%, #f6e4b4, var(--gold) 48%, #7d5926);
-  color: #15120c; /* >= 7:1 on the gold */
+  background: var(--btn-fill);
+  color: var(--on-acc); /* >= 7:1 on the gold */
   font: 600 1rem/1 var(--serif);
   letter-spacing: 0.04em;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -2px 4px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(212, 175, 106, 0.5), 0 6px 18px -8px rgba(212, 175, 106, 0.6);
+  box-shadow: inset 0 1px 0 rgb(var(--sheen) / 0.45), inset 0 -2px 4px rgb(var(--shade) / calc(0.25 * var(--shade-k))), 0 0 0 1px rgb(var(--acc) / 0.5), 0 6px 18px -8px rgb(var(--acc) / 0.6);
   transition: box-shadow var(--t);
 }
 .avatar-lg {
@@ -1771,18 +1855,18 @@ kbd {
   width: 76px;
   height: 76px;
   font-size: 1.85rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -3px 6px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(212, 175, 106, 0.6), 0 0 0 6px rgba(212, 175, 106, 0.08), 0 14px 36px -12px rgba(212, 175, 106, 0.7);
+  box-shadow: inset 0 1px 0 rgb(var(--sheen) / 0.5), inset 0 -3px 6px rgb(var(--shade) / calc(0.25 * var(--shade-k))), 0 0 0 1px rgb(var(--acc) / 0.6), 0 0 0 6px rgb(var(--acc) / 0.08), 0 14px 36px -12px rgb(var(--acc) / 0.7);
 }
 
 /* ---------- Welcome ---------- */
 .welcome {
   padding: 26px 22px 24px;
   background:
-    radial-gradient(110% 80% at 0% 0%, rgba(212, 175, 106, 0.16), transparent 60%) padding-box,
-    radial-gradient(80% 60% at 100% 100%, rgba(156, 113, 54, 0.12), transparent 60%) padding-box,
-    linear-gradient(180deg, #141215, var(--s1)) padding-box,
+    radial-gradient(110% 80% at 0% 0%, rgb(var(--acc) / 0.16), transparent 60%) padding-box,
+    radial-gradient(80% 60% at 100% 100%, rgb(var(--acc-lo) / 0.12), transparent 60%) padding-box,
+    linear-gradient(180deg, var(--s2), var(--s1)) padding-box,
     var(--edge-glow) border-box;
-  box-shadow: inset 0 0 60px -26px rgba(212, 175, 106, 0.3), 0 34px 80px -40px rgba(212, 175, 106, 0.3);
+  box-shadow: inset 0 0 60px -26px rgb(var(--acc) / 0.3), 0 34px 80px -40px rgb(var(--acc) / 0.3);
 }
 .welcome-id,
 .profile-head,
@@ -1811,7 +1895,7 @@ kbd {
   gap: 2px;
   padding: 14px 12px;
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.025);
+  background: rgb(var(--hi) / 0.025);
   border: 1px solid var(--hair);
   text-align: center;
 }
@@ -1858,7 +1942,7 @@ kbd {
 }
 @media (hover: hover) {
   .recap-card:hover {
-    box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.07), 0 18px 40px -26px rgba(212, 175, 106, 0.45);
+    box-shadow: inset 0 1px 0 rgb(var(--acc-hi) / 0.07), 0 18px 40px -26px rgb(var(--acc) / 0.45);
   }
 }
 
@@ -1877,7 +1961,7 @@ kbd {
   width: 28px;
   height: 28px;
   flex: none;
-  filter: drop-shadow(0 0 6px rgba(212, 175, 106, 0.4));
+  filter: drop-shadow(0 0 6px rgb(var(--acc) / 0.4));
 }
 .lvl-chev {
   fill: none;
@@ -1905,7 +1989,7 @@ kbd {
   width: 0;
   border-radius: inherit;
   background: linear-gradient(90deg, var(--bronze), var(--gold) 60%, var(--gold-bright));
-  box-shadow: 0 0 12px rgba(212, 175, 106, 0.6);
+  box-shadow: 0 0 12px rgb(var(--acc) / 0.6);
   transition: width 700ms var(--ease);
 }
 .lvl-head {
@@ -1939,14 +2023,14 @@ kbd {
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--hair);
-  background: rgba(255, 255, 255, 0.015);
+  background: rgb(var(--hi) / 0.015);
 }
 .badge-item p {
   margin: 0;
 }
 .badge-item.earned {
   border-color: var(--line-strong);
-  background: linear-gradient(90deg, rgba(212, 175, 106, 0.08), transparent 70%);
+  background: linear-gradient(90deg, rgb(var(--acc) / 0.08), transparent 70%);
 }
 .badge-art {
   width: 52px;
@@ -1954,11 +2038,11 @@ kbd {
   flex: none;
 }
 .badge-art.on {
-  filter: drop-shadow(0 0 10px rgba(212, 175, 106, 0.45));
+  filter: drop-shadow(0 0 10px rgb(var(--acc) / 0.45));
 }
 .badge-glyph {
   fill: none;
-  stroke: #6b6760;
+  stroke: var(--gray-blue);
   stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1990,7 +2074,7 @@ kbd {
   padding: 4px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.02);
+  background: rgb(var(--hi) / 0.02);
 }
 .seg legend {
   position: absolute;
@@ -2018,8 +2102,8 @@ kbd {
   transition: background-color var(--t), color var(--t);
 }
 .seg input:checked + label {
-  background: linear-gradient(135deg, #f1dcaa, var(--gold) 50%, var(--gold-deep));
-  color: #15120c;
+  background: var(--btn-fill);
+  color: var(--on-acc);
 }
 .seg input:focus-visible + label {
   outline: 2px solid var(--gold-bright);
@@ -2062,12 +2146,12 @@ kbd {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #5d5547, #8f8572);
+  background: linear-gradient(90deg, var(--slate), var(--gray-blue));
   transition: width 600ms var(--ease);
 }
 .funnel .gold .fn-bar {
   background: linear-gradient(90deg, var(--bronze), var(--gold), var(--gold-bright));
-  box-shadow: 0 0 10px rgba(212, 175, 106, 0.5);
+  box-shadow: 0 0 10px rgb(var(--acc) / 0.5);
 }
 .funnel .gold .fn-num {
   color: var(--gold-bright);
@@ -2081,7 +2165,7 @@ kbd {
   display: block;
 }
 .ch-grid {
-  stroke: rgba(255, 255, 255, 0.07);
+  stroke: rgb(var(--hi) / 0.07);
   stroke-width: 1;
 }
 .ch-axis {
@@ -2108,7 +2192,7 @@ kbd {
   fill: var(--ok);
 }
 .ch-area {
-  fill: rgba(212, 175, 106, 0.1);
+  fill: rgb(var(--acc) / 0.1);
 }
 .legend {
   display: flex;
@@ -2164,13 +2248,13 @@ kbd {
   transition: height 600ms var(--ease);
 }
 .h-calls {
-  background: #3a362f;
+  background: var(--gray-blue);
 }
 .h-conv {
   background: linear-gradient(180deg, var(--gold-bright), var(--bronze));
 }
 .hours-list .best .h-col {
-  box-shadow: 0 0 0 1px var(--gold), 0 0 16px -4px rgba(212, 175, 106, 0.7);
+  box-shadow: 0 0 0 1px var(--gold), 0 0 16px -4px rgb(var(--acc) / 0.7);
 }
 .h-lab {
   font-size: 0.7rem;
@@ -2195,7 +2279,7 @@ kbd {
   align-content: start;
   padding: 12px 14px;
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.02);
+  background: rgb(var(--hi) / 0.02);
   border: 1px solid var(--hair);
 }
 .best-num,
@@ -2235,7 +2319,7 @@ kbd {
   padding: 14px 16px;
   border-radius: var(--radius-sm);
   border-left: 3px solid var(--gold);
-  background: rgba(212, 175, 106, 0.06);
+  background: rgb(var(--acc) / 0.06);
   margin-bottom: 12px;
 }
 .tip p:last-child {
@@ -2257,7 +2341,7 @@ kbd {
   transition: none;
 }
 .q-card.swipe-armed {
-  box-shadow: inset 0 0 0 1px var(--text-muted), 0 0 0 4px rgba(168, 163, 153, 0.12);
+  box-shadow: inset 0 0 0 1px var(--text-muted), 0 0 0 4px rgb(var(--hi) / 0.12);
   opacity: 0.8;
 }
 .reasons {
@@ -2272,7 +2356,7 @@ kbd {
   padding: 3px 10px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: rgba(212, 175, 106, 0.06);
+  background: rgb(var(--acc) / 0.06);
   color: var(--gold-bright);
   font-size: 0.78rem;
   font-weight: 600;
@@ -2290,7 +2374,7 @@ kbd {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: radial-gradient(circle, #15120c 0 3px, transparent 3.5px), rgba(21, 18, 12, 0.18);
+  background: radial-gradient(circle, var(--on-acc) 0 3px, transparent 3.5px), rgb(var(--acc-lo) / 0.18);
 }
 .q-quick {
   display: flex;
@@ -2323,8 +2407,8 @@ kbd {
 }
 .outcome-bar {
   background:
-    radial-gradient(120% 70% at 50% -12%, rgba(212, 175, 106, 0.16), transparent 62%) padding-box,
-    linear-gradient(180deg, #141215, var(--s1)) padding-box,
+    radial-gradient(120% 70% at 50% -12%, rgb(var(--acc) / 0.16), transparent 62%) padding-box,
+    linear-gradient(180deg, var(--s2), var(--s1)) padding-box,
     var(--edge-glow) border-box;
   animation: rise 240ms var(--ease);
 }
@@ -2345,7 +2429,7 @@ kbd {
   min-height: 56px;
   padding: 10px 16px;
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--hi) / 0.03);
   border-color: var(--line-strong);
   color: var(--text);
 }
@@ -2357,12 +2441,12 @@ kbd {
   border-color: var(--gold);
 }
 .ob-audit_booked {
-  background: linear-gradient(135deg, #f1dcaa, var(--gold) 45%, var(--gold-deep));
-  color: #15120c;
+  background: var(--btn-fill);
+  color: var(--on-acc);
 }
 .ob-do_not_call {
   color: var(--danger);
-  border-color: rgba(230, 146, 127, 0.5);
+  border-color: rgb(var(--danger-rgb) / 0.5);
 }
 @media (hover: hover) {
   .ob-btn:hover {
@@ -2403,7 +2487,7 @@ kbd {
   flex-direction: column;
   gap: 10px;
   border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.25);
+  background: rgb(var(--shade) / calc(0.25 * var(--shade-k)));
   border: 1px solid var(--hair);
 }
 .bubble {
@@ -2417,7 +2501,7 @@ kbd {
 .bubble.caller {
   align-self: flex-end;
   border-bottom-right-radius: 4px;
-  background: linear-gradient(135deg, rgba(212, 175, 106, 0.22), rgba(168, 130, 63, 0.16));
+  background: linear-gradient(135deg, rgb(var(--acc) / 0.22), rgb(var(--acc-lo) / 0.16));
   border: 1px solid var(--line-strong);
   color: var(--text-hi);
 }
@@ -2498,7 +2582,7 @@ kbd {
   padding: 12px 14px;
   border-radius: var(--radius-sm);
   border-left: 3px solid var(--gold);
-  background: rgba(212, 175, 106, 0.05);
+  background: rgb(var(--acc) / 0.05);
 }
 .strong-version .say {
   margin: 0;
@@ -2515,7 +2599,7 @@ kbd {
   height: 36px;
   border-radius: 50%;
   border: 1px solid var(--line-strong);
-  background: radial-gradient(circle at 50% 40%, rgba(212, 175, 106, 0.3), transparent 70%);
+  background: radial-gradient(circle at 50% 40%, rgb(var(--acc) / 0.3), transparent 70%);
   position: relative;
 }
 .win-ico::after,
@@ -2600,7 +2684,7 @@ kbd {
   width: 52px;
   height: 30px;
   border-radius: 999px;
-  background: #3a3833;
+  background: var(--s3);
   border: 1px solid var(--line-strong);
   transition: background-color var(--t);
 }
@@ -2616,11 +2700,11 @@ kbd {
   transition: transform var(--t) var(--ease), background-color var(--t);
 }
 .switch[aria-checked="true"] .switch-knob {
-  background: linear-gradient(135deg, var(--gold), var(--gold-deep));
+  background: var(--btn-fill);
 }
 .switch[aria-checked="true"] .switch-knob::after {
   transform: translateX(22px);
-  background: #fbf6ea;
+  background: var(--on-acc);
 }
 .switch[disabled] {
   opacity: 0.55;
@@ -2669,7 +2753,7 @@ kbd {
   .menu a:hover,
   .menu button:hover {
     border-color: var(--line);
-    background: rgba(212, 175, 106, 0.06);
+    background: rgb(var(--acc) / 0.06);
   }
 }
 .acct-head h2 {
@@ -2748,7 +2832,7 @@ kbd {
   color: var(--text-muted);
 }
 .pal-opt[aria-selected="true"] {
-  background: rgba(212, 175, 106, 0.12);
+  background: rgb(var(--acc) / 0.12);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .pal-opt[aria-selected="true"] .pal-label {
@@ -2779,7 +2863,7 @@ kbd {
   margin: 0;
   padding: 0;
   border: 0;
-  background: radial-gradient(70vmax 50vmax at 50% 20%, rgba(212, 175, 106, 0.12), transparent 60%), var(--bg);
+  background: radial-gradient(70vmax 50vmax at 50% 20%, rgb(var(--acc) / 0.12), transparent 60%), var(--bg);
   color: var(--text);
 }
 .lock::backdrop {
@@ -2825,9 +2909,9 @@ body.signed-out .top {
   max-width: calc(100vw - 32px);
   padding: 6px 6px 6px 18px;
   border-radius: 999px;
-  background: rgba(24, 22, 26, 0.98);
+  background: rgb(var(--bar) / 0.98);
   border: 1px solid var(--line-strong);
-  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.9);
+  box-shadow: 0 18px 40px -12px rgb(var(--shade) / calc(0.9 * var(--shade-k)));
   animation: rise 200ms var(--ease);
 }
 .undo span {
@@ -3031,7 +3115,7 @@ body.signed-out .top {
     position: sticky;
     top: 0;
     z-index: 20;
-    background: rgba(5, 5, 6, 0.93);
+    background: rgb(var(--bar) / 0.97);
   }
   .tabs {
     left: 0;
@@ -3044,8 +3128,8 @@ body.signed-out .top {
     border-radius: 0;
     border: 0;
     border-right: 1px solid var(--hair);
-    background: linear-gradient(180deg, rgba(14, 13, 15, 0.98), rgba(8, 8, 9, 0.98));
-    box-shadow: inset -1px 0 0 rgba(212, 175, 106, 0.06), 20px 0 60px -40px rgba(0, 0, 0, 0.9);
+    background: linear-gradient(180deg, rgb(var(--bar) / 0.98), rgb(var(--bar) / 0.98));
+    box-shadow: inset -1px 0 0 rgb(var(--acc) / 0.06), 20px 0 60px -40px rgb(var(--shade) / calc(0.9 * var(--shade-k)));
   }
   /* Brand mark at the top of the rail, drawn in CSS. */
   .tabs::before,
@@ -3060,7 +3144,7 @@ body.signed-out .top {
     width: 26px;
     height: 26px;
     border: 1.5px solid var(--gold);
-    box-shadow: 0 0 16px -2px rgba(212, 175, 106, 0.5);
+    box-shadow: 0 0 16px -2px rgb(var(--acc) / 0.5);
   }
   .tabs::after {
     top: 40px;
@@ -3148,7 +3232,7 @@ body.signed-out .top {
 .banner-ok {
   color: var(--text);
   border-color: var(--line-strong);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--hi) / 0.03);
 }
 .call-tools {
   display: flex;
@@ -3252,4 +3336,109 @@ body.signed-out .top {
 .fix-line {
   border-left: 3px solid var(--gold);
   padding-left: 12px;
+}
+
+/* ---------- Glass layer ----------
+   Overview screens get frosted glass (shared tokens from /assets/css/glass.css). The working
+   screens keep the solid panels above: no blur, no hover motion, nothing between a caller and
+   the call. Only transform and opacity animate here; all of it stops for reduced motion. */
+h1,
+h2,
+h3,
+h4 {
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.brand-name {
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+.brand svg {
+  color: var(--gold);
+}
+:is([data-view="welcome"], [data-view="today"], [data-view="stats"], [data-view="recap"], [data-view="wins"], [data-view="profile"]) :is(.card, .tile, .win) {
+  border: 1px solid var(--g-border);
+  background: var(--g-glass);
+  -webkit-backdrop-filter: blur(var(--g-blur)) saturate(1.3);
+  backdrop-filter: blur(var(--g-blur)) saturate(1.3);
+  box-shadow: var(--g-inner), var(--g-shadow-1);
+}
+:is([data-view="today"]) .ring-card {
+  background: radial-gradient(120% 70% at 50% -12%, rgb(var(--acc) / 0.12), transparent 62%), var(--g-glass);
+}
+:is([data-view="today"]) .tile-gold {
+  background: radial-gradient(120% 90% at 100% 0%, rgb(var(--acc-hi) / 0.3), transparent 60%), var(--g-glass);
+}
+/* The hero: the welcome card. Stronger glass, deeper shadow, and a soft glow that drifts a few
+   pixels with the mouse (glass.js parallax; mouse and trackpad only). */
+[data-view="welcome"] .welcome {
+  overflow: hidden;
+  background: var(--g-glass-strong);
+  box-shadow: var(--g-inner), var(--g-shadow-2);
+}
+.welcome::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 50% at 78% 18%, rgb(var(--acc-hi) / 0.28), transparent 70%),
+    radial-gradient(35% 45% at 12% 90%, rgb(var(--acc) / 0.1), transparent 70%);
+  transform: translate3d(var(--g-px, 0px), var(--g-py, 0px), 0);
+  transition: transform 600ms var(--ease);
+}
+.welcome > * {
+  position: relative;
+}
+[data-view="welcome"] .wl-stats li {
+  background: color-mix(in srgb, var(--g-solid) 55%, transparent);
+  border-color: var(--g-line);
+}
+.wl-num {
+  font-weight: 700;
+  color: var(--text-hi);
+}
+/* Lift on hover: overview tiles only (never forms, never the call screens). */
+:is([data-view="today"], [data-view="stats"], [data-view="welcome"]) :is(.tile, .ring-card, .streak-card),
+[data-view="welcome"] .recap-card {
+  transition: transform 320ms var(--ease);
+}
+@media (hover: hover) and (min-width: 641px) {
+  :is([data-view="today"], [data-view="stats"], [data-view="welcome"]) :is(.tile, .ring-card, .streak-card):hover,
+  [data-view="welcome"] .recap-card:hover {
+    transform: translateY(-3px);
+  }
+}
+/* Staggered entrances: the numbers and panels of the overview screens arrive one after another. */
+:is(.tiles, .wl-stats, .today-grid) > * {
+  animation: rise 320ms var(--ease) both;
+}
+:is(.tiles, .wl-stats, .today-grid) > :nth-child(2) { animation-delay: 45ms; }
+:is(.tiles, .wl-stats, .today-grid) > :nth-child(3) { animation-delay: 90ms; }
+:is(.tiles, .wl-stats, .today-grid) > :nth-child(4) { animation-delay: 135ms; }
+:is(.tiles, .wl-stats, .today-grid) > :nth-child(n + 5) { animation-delay: 180ms; }
+/* Working screens: plain, solid, still. */
+:is([data-view="call"], [data-view="followups"], [data-view="log"], [data-view="check"], [data-view="admin"], [data-view="caller"], [data-view="practice"]) :is(.card, .tile, .lead, .objection, .q-card) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (max-width: 640px) {
+  .welcome::before {
+    transform: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :is([data-view="welcome"], [data-view="today"], [data-view="stats"], [data-view="recap"], [data-view="wins"], [data-view="profile"]) :is(.card, .tile, .win) {
+    background: var(--s2);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  .welcome::before {
+    display: none;
+  }
+}
+.badge-inner[fill="#1a1917"] {
+  fill: var(--s3);
 }
