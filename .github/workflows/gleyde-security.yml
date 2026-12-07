@@ -32,16 +32,19 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Unit, attack, scanner and secret-scan tests
         run: npm test
-      - name: Live tests against a local server (headers, exposed files, browser XSS)
+      - name: Browser tests against local servers (site, chat, caller dashboard, Command Center)
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0
           npx playwright install --with-deps chromium
           cp .dev.vars.example .dev.vars
           # Cloudflare's always-FAIL test secret: proves nothing is scanned or sent without a real Turnstile pass.
           sed -i 's/^TURNSTILE_SECRET_KEY=.*/TURNSTILE_SECRET_KEY=2x0000000000000000000000000000000AA/' .dev.vars
-          npx wrangler pages dev --port 8788 > dev.log 2>&1 &
-          for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:8788/ && break; sleep 1; done
-          BASE_URL=http://localhost:8788 npm run test:e2e
+          # Every tests/e2e suite, against LOCAL servers with LOCAL D1 databases (migrations applied
+          # first): admin :8788, team :8789, locked :8790. Never touches production.
+          node scripts/e2e-all.mjs
+      - name: Server logs (on failure)
+        if: failure()
+        run: tail -n 80 .wrangler/e2e-*.log || true
 
   deploy:
     needs: test
