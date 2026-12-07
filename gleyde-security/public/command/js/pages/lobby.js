@@ -1,12 +1,13 @@
 /* Floor 1: Lobby. Company status at a glance, and the building itself. */
 import { get } from "../api.js";
-import { h, clear, countUp, dot, pageHead, status, when, notice } from "../dom.js";
+import { h, clear, countUp, dot, status, when, notice } from "../dom.js";
 import { FLOORS } from "../floors.js";
 import { SYSTEMS } from "../content/systems.js";
 import { RISKS } from "../content/risks.js";
 import { CHECKLIST, oldestOpen } from "../content/checklist.js";
 import { LIVE, VERIFIED as DEPLOY_VERIFIED } from "../content/deploy.js";
 import { OWNERS } from "../content/people.js";
+import { parallax, ring } from "/assets/js/glass.js";
 
 const WORDS = { ok: "Healthy", warn: "Needs attention", bad: "Problem", off: "No data" };
 
@@ -175,8 +176,29 @@ export async function render({ state }) {
   }
   window.addEventListener("hashchange", stop, { once: true });
 
-  return h("div", null,
-    pageHead({ eyebrow: "Floor 01 · Lobby", title: `${greet}, ${state.me.name}.`, lede: "Everything the company runs, at a glance. Green, amber and red appear only as small status dots: if one isn't green, the floor tells you why.", actions: [stamp, refreshBtn] }),
+  const followupsDue = data?.db ? (data.followups?.length ?? 0) + (data.callerFollowups ?? 0) : null;
+  const heroStat = (value, label) => h("div", { class: "g-stat" }, h("dt", null, label), h("dd", null, value === null ? "—" : countUp(value)));
+  const hero = h("section", { class: "g-hero lobby-hero", "aria-labelledby": "page-title" },
+    h("div", { class: "hero-top" },
+      h("div", null,
+        h("p", { class: "eyebrow" }, "Floor 01 · Lobby"),
+        h("h1", { tabindex: "-1", id: "page-title" }, `${greet}, ${state.me.name}.`),
+        h("p", { class: "lede" }, "Everything the company runs, at a glance. Green, amber and red appear only as small status dots: if one isn't green, the floor tells you why.")),
+      h("div", { class: "page-actions" }, stamp, refreshBtn)),
+    h("dl", { class: "g-hero-stats g-rise" },
+      heroStat(followupsDue, "Follow-ups due today"),
+      heroStat(data?.tasks ? data.tasks.open : null, data?.tasks ? `Open tasks · ${data.tasks.overdue} overdue` : "Open tasks"),
+      heroStat(highRisks, "High-severity risks")),
+    h("div", { class: "g-hero-actions" },
+      h("a", { class: "btn btn-primary", href: "#/tasks" }, "Open today's tasks"),
+      h("span", { class: "small dim" }, data?.db ? "Follow-ups include the caller dashboard's lead follow-ups." : "Follow-ups and tasks need the Command Center database.")));
+  parallax(hero);
+
+  const done = setup.total - open;
+  const ringSvg = progressRing(done / setup.total, `${done} of ${setup.total} required steps done`);
+
+  return h("div", { class: "lobby" },
+    hero,
     err ? notice("warn", "Live status unavailable.", `${err.message} The tiles below show what was last read by hand.`) : null,
     h("section", { "aria-labelledby": "live-title" }, h("h2", { id: "live-title", class: "sr-only" }, "Live status"), live,
       h("p", { class: "small dim live-note" }, "Read server-side every 2 minutes at most, with a 4-second timeout. No token ever reaches this page.")),
@@ -194,16 +216,34 @@ export async function render({ state }) {
             data?.online?.length
               ? h("ul", { class: "chips" }, data.online.map((p) => h("li", null, h("span", { class: "dot dot-ok", "aria-hidden": "true" }), " ", p.name)))
               : h("p", { class: "muted small" }, data?.db ? "Just you." : "Needs the database."),
-            h("p", { class: "small dim" }, "Anyone who opened the Command Center in the last 5 minutes.")),
-          card("Open tasks", h("div", { class: "metric" }, data?.tasks ? countUp(data.tasks.open) : "—"),
-            h("p", { class: "metric-sub" }, data?.tasks ? `${data.tasks.dueToday} due today · ${data.tasks.overdue} overdue · ${data.tasks.blocked} blocked` : "Needs the database")),
-          h("a", { class: "card", href: "#/risks" }, h("p", { class: "card-label" }, dot(highRisks ? "bad" : "ok"), "Risks"),
-            h("div", { class: "metric" }, countUp(highRisks)), h("p", { class: "metric-sub" }, "high-severity risks open"))),
-        h("a", { class: "card", href: "#/checklist" }, h("p", { class: "card-label" }, dot(open ? "warn" : "ok"), "Setup wizard"),
-          h("div", { class: "metric" }, countUp(setup.total - open), h("span", { class: "dim" }, ` / ${setup.total}`)),
-          h("div", { class: "meter", role: "img", "aria-label": `${setup.total - open} of ${setup.total} required steps done` }, meterFill((setup.total - open) / setup.total))),
+            h("p", { class: "small dim" }, "Anyone who opened the Command Center in the last 5 minutes."))),
+        h("a", { class: "card setup-card", href: "#/checklist" }, h("p", { class: "card-label" }, dot(open ? "warn" : "ok"), "Setup wizard"),
+          h("div", { class: "g-meter" }, ringSvg,
+            h("div", { class: "metric" }, countUp(done), h("span", { class: "dim" }, ` / ${setup.total}`))),
+          h("div", { class: "meter", role: "img", "aria-label": `${done} of ${setup.total} required steps done` }, meterFill(done / setup.total))),
         notice("warn", "Production is behind.", `${LIVE.behind} See the Deploy floor for the safe order.`),
         notice("info", "Shield and Sentinel are not live.", "Never tell anyone monitoring is running."))));
+}
+
+/* Progress ring (shared glass component). Decorative: the meter beside it carries the label. */
+function progressRing(frac, label) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "g-ring");
+  svg.setAttribute("viewBox", "0 0 36 36");
+  svg.setAttribute("aria-hidden", "true");
+  svg.dataset.label = label;
+  for (const cls of ["g-ring-track", "g-ring-bar"]) {
+    const c = document.createElementNS(NS, "circle");
+    c.setAttribute("class", cls);
+    c.setAttribute("cx", "18");
+    c.setAttribute("cy", "18");
+    c.setAttribute("r", "15.9");
+    if (cls === "g-ring-bar") c.setAttribute("pathLength", "100");
+    svg.append(c);
+  }
+  ring(svg, Math.round(frac * 100));
+  return svg;
 }
 
 function meterFill(frac) {

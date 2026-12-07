@@ -1,5 +1,5 @@
 /* Floor 2: Operations. The systems map, one page per system, and the runbooks. All static. */
-import { h, pageHead, section, status, notice } from "../dom.js";
+import { h, countUp, pageHead, section, status, notice } from "../dom.js";
 import { SYSTEMS, STATUS_LABEL, STATUS_KIND } from "../content/systems.js";
 import { RESULTS, VERIFIED_ON } from "../content/verification.js";
 import { RUNBOOKS, STALE_DAYS, ageDays, isStale } from "../content/runbooks.js";
@@ -36,8 +36,15 @@ export function list() {
   const notLive = SYSTEMS.filter((s) => ["built", "off"].includes(s.status));
   const planned = SYSTEMS.filter((s) => s.status === "planned");
   const stale = RUNBOOKS.filter((r) => isStale(r.lastVerified));
-  return h("div", null,
+  const stat = (n, label) => h("div", { class: "g-stat" }, h("dt", null, label), h("dd", null, countUp(n)));
+  return h("div", { class: "ops-floor" },
     pageHead({ eyebrow: "Floor 02 · Operations", title: "Systems map", lede: "Every system the company runs: what it does, how it works, where the code lives, what settings it needs (names only), how to check it, and how to fix it." }),
+    h("section", { class: "g-card ops-summary", "aria-label": "Systems at a glance" },
+      h("dl", { class: "g-hero-stats g-rise" },
+        stat(running.length, "Running in production"),
+        stat(notLive.length, "Built, not live yet"),
+        stat(planned.length, "Planned, not built"),
+        stat(RUNBOOKS.length - stale.length, `Runbooks up to date (of ${RUNBOOKS.length})`))),
     stale.length ? notice("warn", `${stale.length} runbook(s) are over ${STALE_DAYS} days old.`, "Re-check them against the real systems and update their dates.") : null,
     section("Running in production", h("div", { class: "grid grid-3" }, running.map((s) => systemCard(s)))),
     section("Built, not live yet", h("p", { class: "muted small" }, "The code exists and is tested, but it is not running for anyone yet."),

@@ -2062,3 +2062,63 @@ kbd {
     align-items: center;
   }
 }
+
+/* ---------------------------------------------------------------- Glass layer
+   Shared tokens and components from /assets/css/glass.css (loaded first): the moving gradient
+   backdrop, the Lobby hero, stats, the progress ring. Light backdrop kept paler than the
+   shared default so --dim text still reaches 4.5:1 sitting directly on it (tests/command-glass). */
+:root {
+  --g-font: var(--sans);
+  --g-bg-1: #f4f8fc;
+  --g-bg-2: #eef3f8;
+  --g-bg-3: #e3ecf5;
+  --g-blob-1: #d8e8f7;
+  --g-blob-2: #e0e8f1;
+}
+.lobby-hero {
+  margin-bottom: 22px;
+}
+.lobby-hero .hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.lobby-hero h1 {
+  font-size: var(--t-hero);
+}
+.lobby-hero .lede {
+  margin-bottom: 0;
+}
+.g-stat dt {
+  font-size: var(--t-small);
+}
+.g-stat dd {
+  font-family: var(--sans);
+  letter-spacing: -0.03em;
+}
+.ops-summary {
+  margin-bottom: 24px;
+  padding: 14px;
+}
+.ops-summary .g-hero-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+}
+.setup-card .g-meter {
+  margin-bottom: 12px;
+}
+.setup-card .g-ring {
+  width: 3.25rem;
+  height: 3.25rem;
+  flex: none;
+}
+/* Staggered entrances: cards arrive one after another (instant with reduced motion). */
+:is(.lobby, .ops-floor) .grid > * {
+  animation: enter 360ms var(--ease) both;
+}
+:is(.lobby, .ops-floor) .grid > :nth-child(2) { animation-delay: 40ms; }
+:is(.lobby, .ops-floor) .grid > :nth-child(3) { animation-delay: 80ms; }
+:is(.lobby, .ops-floor) .grid > :nth-child(4) { animation-delay: 120ms; }
+:is(.lobby, .ops-floor) .grid > :nth-child(5) { animation-delay: 160ms; }
+:is(.lobby, .ops-floor) .grid > :nth-child(n + 6) { animation-delay: 200ms; }
