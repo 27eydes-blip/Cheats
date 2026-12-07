@@ -271,7 +271,7 @@ export const SYSTEMS = [
       "Site code: 27eydes-blip/Cheats, folder gleyde-security/. A second repo, 27eydes-blip/Gleyde-Security-, also exists. Which is the source of truth is NOT settled.",
       "main does not contain gleyde-security/ at all.",
       "Workflow .github/workflows/gleyde-security.yml runs every test, then deploys to PRODUCTION with --branch=main, but only from overnight/combined (a push there, or a manual run started on it). Manual runs and pull requests from any other branch run the tests and never deploy.",
-      "claude/gleyde-cybersecurity-site-cv4rjj and main are no longer deploy triggers. Note: production commit a6fc0b97 (the CALLER_DB binding) was pushed from cv4rjj; it must be in overnight/combined before the next deploy.",
+      "claude/gleyde-cybersecurity-site-cv4rjj and main are no longer deploy triggers. Their one newer commit, a6fc0b97 (the CALLER_DB binding), is now in overnight/combined.",
     ],
     diagram: ["Push", "GitHub Actions: npm test + e2e", "Pass?", "wrangler pages deploy", "Production"],
     code: [".github/workflows/gleyde-security.yml", "gleyde-security/tests/", "gleyde-security/tests/secrets.test.js"],
