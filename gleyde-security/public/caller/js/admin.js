@@ -3,7 +3,8 @@
 import { api, ApiError } from "./api.js";
 import { badgeList, levelLine, setAvatar } from "./art.js";
 import { $, clear, el, fmtTime, fmtWhen, setStatus, showFieldErrors, toast } from "./dom.js";
-import { leadCard, renderList } from "./leads-ui.js";
+import { FIT_LABEL, leadCard, renderList } from "./leads-ui.js";
+import { initImport, loadCities } from "./import.js";
 import { leadActions } from "./log.js";
 
 let detailId = null;
@@ -12,6 +13,7 @@ const tile = (num, label, gold = false) =>
   el("li", { class: `tile ${gold ? "tile-gold" : ""}`.trim() }, el("span", { class: "tile-num", text: num }), el("span", { class: "tile-label", text: label }));
 
 export function initAdmin() {
+  initImport();
   $("#ad-add").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.currentTarget;
@@ -73,6 +75,7 @@ export function initAdmin() {
     clearTimeout(t);
     t = setTimeout(loadAllLeads, 300);
   });
+  $("#ad-flagged").addEventListener("change", loadAllLeads);
 }
 
 /* Pipeline by stage and activity by caller (dials per day, last 7 days). */
@@ -103,6 +106,7 @@ async function loadPipeline() {
 
 export async function loadAdmin() {
   loadPipeline();
+  loadCities();
   try {
     const r = await api.get("admin/stats");
     const team = clear($("#ad-team"));
@@ -138,10 +142,23 @@ export async function loadAdmin() {
 async function loadAllLeads() {
   const q = $("#ad-search").value.trim();
   try {
-    const r = await api.get(`leads?archived=1${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+    const flagged = $("#ad-flagged").checked;
+    const r = await api.get(`leads?archived=1${flagged ? "&flagged=1" : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
     renderList($("#ad-leads"), r.leads.map((l) => leadCard(l, {
       showCaller: true,
-      actions: [...leadActions(l, loadAllLeads), {
+      actions: [...leadActions(l, loadAllLeads), ...(l.fit ? [{
+        label: "Clear flag",
+        onClick: async () => {
+          if (!confirm(`Clear the "${FIT_LABEL[l.fit] || l.fit}" flag on ${l.business}? It will go into its caller's queue.`)) return;
+          try {
+            await api.post(`admin/leads/${l.id}/fit`, { fit: null });
+            toast("Flag cleared.");
+            loadAllLeads();
+          } catch (err) {
+            toast(err.message);
+          }
+        },
+      }] : []), {
         label: "Delete lead", kind: "btn-danger",
         onClick: async () => {
           if (!confirm(`Permanently delete ${l.business}? Its do-not-call entry (if any) stays. This is recorded in the audit log.`)) return;

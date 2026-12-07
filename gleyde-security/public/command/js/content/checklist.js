@@ -269,7 +269,7 @@ export const CHECKLIST_IDS = CHECKLIST.map((c) => c.id);
 /* Migrations each database should have, for Preflight. tests/command-content.test.js keeps this
    in step with the migrations-* folders. */
 export const MIGRATIONS = {
-  caller: ["0001_caller.sql", "0002_accounts.sql", "0003_call_flow.sql"],
+  caller: ["0001_caller.sql", "0002_accounts.sql", "0003_call_flow.sql", "0004_lead_import.sql"],
   command: ["0001_command.sql"],
 };
 

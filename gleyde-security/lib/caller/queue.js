@@ -113,7 +113,16 @@ export function rankQueue(leads, ctx) {
       if (["not_interested", "audit_booked"].includes(l.outcome)) continue;
     }
 
-    if (l.outcome === "check_run") {
+    if (l.fresh) {
+      // Never called (imported): nearest first, and a lead with a website before one without.
+      const miles = Number.isFinite(l.distance_mi) ? l.distance_mi : 60;
+      score += 10 - Math.min(20, Math.round(miles / 4));
+      reasons.push(l.city ? `New lead · ${l.city}, ${miles} mi` : "New lead");
+      if (!l.website) {
+        score -= 8;
+        reasons.push("No website: nothing to check before the call");
+      }
+    } else if (l.outcome === "check_run") {
       score += 30;
       reasons.push("Free check done: ready for the next step");
     } else if (l.outcome === "interested") {
@@ -131,7 +140,7 @@ export function rankQueue(leads, ctx) {
     if (l.priority === 1) {
       score += 15;
       reasons.push("High priority");
-    } else if (l.priority === 3) score -= 5;
+    } else if (l.priority === 3 && !l.fresh) score -= 5; // fresh no-website leads already sank above
 
     if (seen.convBuckets.has(bucketOf(hour))) {
       score += 10;

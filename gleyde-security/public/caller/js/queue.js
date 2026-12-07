@@ -4,7 +4,7 @@
    "Call" is a normal tel: link the caller taps. */
 import { api, ApiError } from "./api.js";
 import { $, clear, el, fmtDay, toast } from "./dom.js";
-import { openEmailDrafts, renderList } from "./leads-ui.js";
+import { openEmailDrafts, renderList, sourceLines } from "./leads-ui.js";
 import { leadToForm, prefillLog } from "./log.js";
 import { addDays, go, markStale, setActiveLead, state } from "./state.js";
 
@@ -106,7 +106,7 @@ function queueCard(lead) {
   const tags = [
     lead.overdue ? el("span", { class: "badge badge-red", text: "Overdue" }) : lead.due ? el("span", { class: "badge badge-gold", text: "Due today" }) : null,
     lead.priority === 1 ? el("span", { class: "badge badge-gold", text: "High" }) : null,
-    el("span", { class: "badge", text: state.me.outcomes[lead.outcome] || lead.outcome }),
+    el("span", { class: "badge", text: lead.fresh ? "New" : state.me.outcomes[lead.outcome] || lead.outcome }),
   ].filter(Boolean);
   const meta = [lead.contact_name, state.me.industries[lead.industry], lead.follow_up_on ? `Follow up ${fmtDay(lead.follow_up_on)}${lead.follow_up_at ? ` ${lead.follow_up_at}` : ""}` : null].filter(Boolean).join(" · ");
   const li = el("li", { class: "lead q-card" });
@@ -121,6 +121,7 @@ function queueCard(lead) {
   li.append(...[
     el("div", { class: "lead-top" }, el("span", { class: "lead-name", text: lead.business }), el("span", {}, ...tags.flatMap((t) => [t, " "]))),
     meta ? el("p", { class: "lead-meta", text: meta }) : null,
+    ...sourceLines(lead),
     lead.reasons?.length ? el("ul", { class: "reasons", "aria-label": "Why this lead now" }, ...lead.reasons.map((r) => el("li", { text: r }))) : null,
     lead.next_step ? el("p", { class: "lead-meta", text: `Next: ${lead.next_step}` }) : null,
     lead.callTime?.level === "warn" ? el("p", { class: "lead-meta call-time-warn", text: lead.callTime.message }) : null,

@@ -295,7 +295,7 @@ async function setupAge(db) {
    Migrations are read from wrangler's d1_migrations table when it exists; otherwise from the
    tables and columns each migration creates (marked "by table"). */
 const MIGRATION_MARKERS = {
-  caller: { "0001_caller.sql": { table: "callers" }, "0002_accounts.sql": { table: "practice_scores" }, "0003_call_flow.sql": { table: "leads", column: "state" } },
+  caller: { "0001_caller.sql": { table: "callers" }, "0002_accounts.sql": { table: "practice_scores" }, "0003_call_flow.sql": { table: "leads", column: "state" }, "0004_lead_import.sql": { table: "leads", column: "fresh" } },
   command: { "0001_command.sql": { table: "checklist_state" } },
 };
 async function migrationState(db, key) {

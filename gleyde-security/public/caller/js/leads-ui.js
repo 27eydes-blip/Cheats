@@ -41,11 +41,26 @@ export function watchDnc(input, status) {
 const outcomeLabel = (o) => state.me?.outcomes?.[o] || o;
 const industryLabel = (i) => state.me?.industries?.[i] || "";
 const PRIORITY = { 1: "High", 2: "Normal", 3: "Low" };
+const LIST_LABEL = { financial: "Financial", realestate: "Real estate", healthcare: "Healthcare" };
+export const FIT_LABEL = { large_firm: "Likely not a fit", review: "Held for review" };
+
+/* Imported-lead details: list and niche, city tab with miles, and the note from the list. */
+export function sourceLines(lead) {
+  const where = [lead.list_name ? LIST_LABEL[lead.list_name] : null, lead.niche,
+    lead.city ? `${lead.city}${Number.isFinite(lead.distance_mi) ? ` (${lead.distance_mi} mi)` : ""}` : null].filter(Boolean).join(" · ");
+  return [
+    where ? el("p", { class: "lead-meta", text: where }) : null,
+    lead.address ? el("p", { class: "lead-meta", text: lead.address }) : null,
+    lead.list_name && !lead.website ? el("p", { class: "lead-meta", text: "No website: nothing to check before the call" }) : null,
+    lead.site_note ? el("p", { class: "lead-notes", text: `What we saw on the site: ${lead.site_note}` }) : null,
+  ].filter(Boolean);
+}
 
 /* A lead card. `actions` is a list of { label, onClick, kind }. */
 export function leadCard(lead, { actions = [], showCaller = false, extraBadges = [] } = {}) {
   const badges = [
-    el("span", { class: `badge ${lead.outcome === "audit_booked" ? "badge-gold" : lead.outcome === "do_not_call" ? "badge-red" : ""}`, text: outcomeLabel(lead.outcome) }),
+    el("span", { class: `badge ${lead.outcome === "audit_booked" ? "badge-gold" : lead.outcome === "do_not_call" ? "badge-red" : ""}`, text: lead.fresh ? "New" : outcomeLabel(lead.outcome) }),
+    lead.fit ? el("span", { class: "badge badge-red", text: FIT_LABEL[lead.fit] || lead.fit }) : null,
     lead.grade ? el("span", { class: "badge", text: `Grade ${lead.grade}` }) : null,
     ...extraBadges,
   ];
@@ -64,6 +79,7 @@ export function leadCard(lead, { actions = [], showCaller = false, extraBadges =
       el("span", {}, ...badges.filter(Boolean).flatMap((b) => [b, " "])),
     ),
     meta ? el("p", { class: "lead-meta", text: meta }) : null,
+    ...sourceLines(lead),
     lead.outcome === "do_not_call"
       ? el("p", { class: "lead-meta", text: `${lead.phone_display} · do not call` })
       : el("a", {

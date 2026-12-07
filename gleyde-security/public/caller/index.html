@@ -675,6 +675,40 @@
         <p class="form-status" id="ad-callers-status" role="status"></p>
       </div>
 
+      <form class="card form" id="ad-import" novalidate aria-labelledby="ad-import-h">
+        <h3 id="ad-import-h">Import leads</h3>
+        <p class="muted small">CSV files from the lead lists. Either one combined file with List and City columns, or the per-tab downloads from Google Sheets (File, Download, Comma-separated values), whose file names already say the list and city. Nothing is saved until you check the preview and press Import. Existing leads are never changed.</p>
+        <div class="field">
+          <label for="ad-import-files">CSV files</label>
+          <input id="ad-import-files" name="files" type="file" accept=".csv,text/csv" multiple required aria-describedby="ad-files-err">
+          <p class="field-error" id="ad-files-err"></p>
+        </div>
+        <fieldset class="field">
+          <legend>Split the leads by city between</legend>
+          <div id="ad-import-callers" class="chips"></div>
+          <p class="field-error" id="ad-callers-err"></p>
+        </fieldset>
+        <div class="actions">
+          <button class="btn btn-gold" type="submit">Preview</button>
+          <button class="btn btn-ghost" type="button" id="ad-import-go" hidden>Import</button>
+        </div>
+        <p class="form-status" id="ad-import-status" role="status"></p>
+        <div id="ad-import-preview" hidden></div>
+      </form>
+
+      <div class="card">
+        <h3 id="ad-cities-h">Cities and callers</h3>
+        <p class="muted small">Each city belongs to one caller, so nobody calls the same business. Moving a city moves all of its live leads; call history stays with whoever made the calls.</p>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="ad-cities-cap">
+          <table class="table">
+            <caption id="ad-cities-cap" class="sr-only">Imported leads by city and caller</caption>
+            <thead><tr><th scope="col">City</th><th scope="col">Miles</th><th scope="col">Caller (leads, not called yet)</th><th scope="col">Move to</th></tr></thead>
+            <tbody id="ad-cities"></tbody>
+          </table>
+        </div>
+        <p class="form-status" id="ad-cities-status" role="status"></p>
+      </div>
+
       <div class="grid-2">
         <form class="card form" id="ad-export" novalidate>
           <h3>Export leads</h3>
@@ -727,6 +761,10 @@
           <div class="field field-inline">
             <label for="ad-search">Search</label>
             <input id="ad-search" type="search" maxlength="80" autocomplete="off">
+          </div>
+          <div class="consent">
+            <input id="ad-flagged" type="checkbox">
+            <label for="ad-flagged">Only flagged (not a fit / held)</label>
           </div>
         </div>
         <ul class="leads" id="ad-leads" aria-labelledby="h-all-leads"></ul>

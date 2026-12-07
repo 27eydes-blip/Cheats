@@ -226,9 +226,9 @@ export async function queue(env, user) {
   const { hour, minutes } = clockIn(tz, now);
   const leads = await db.prepare(
     `SELECT l.* FROM leads l
-      WHERE l.caller_id = ? AND l.archived_at IS NULL AND l.outcome <> 'do_not_call'
+      WHERE l.caller_id = ? AND l.archived_at IS NULL AND l.outcome <> 'do_not_call' AND l.fit IS NULL
         AND NOT EXISTS (SELECT 1 FROM dnc d WHERE d.phone = l.phone)
-      ORDER BY l.updated_at DESC LIMIT 500`,
+      ORDER BY l.fresh, CASE WHEN l.fresh = 1 THEN l.website IS NULL END, CASE WHEN l.fresh = 1 THEN l.distance_mi END, l.updated_at DESC LIMIT 500`,
   ).bind(user.id).all();
   const learned = learn(await recentHistory(db, tz, user.id, now));
   const ranked = rankQueue(leads.results, { today, nowMs: now, hour, minutes, learned }).slice(0, 30);
@@ -243,7 +243,9 @@ export async function queue(env, user) {
       next_step: q.lead.next_step, follow_up_on: q.lead.follow_up_on, follow_up_at: q.lead.follow_up_at, priority: q.lead.priority,
       updated_at: q.lead.updated_at, overdue: Boolean(q.lead.follow_up_on && q.lead.follow_up_on < today),
       due: Boolean(q.lead.follow_up_on && q.lead.follow_up_on <= today), reasons: q.reasons, calledRecently: q.recent,
-      state: q.lead.state ?? null, callTime: (({ level, message, ok: inHours }) => ({ level, message, ok: inHours }))(callTimeCheck(q.lead.state, now)),
+      state: q.lead.state ?? null, fresh: Boolean(q.lead.fresh), list_name: q.lead.list_name ?? null, niche: q.lead.niche ?? null,
+      city: q.lead.city ?? null, distance_mi: q.lead.distance_mi ?? null, address: q.lead.address ?? null, site_note: q.lead.site_note ?? null,
+      callTime: (({ level, message, ok: inHours }) => ({ level, message, ok: inHours }))(callTimeCheck(q.lead.state, now)),
     })),
     bestWindows: bestWindows(learned.windows).map((w) => ({ label: windowLabel(w.start), start: w.start })),
     upcoming: Number(upcoming?.n || 0),
@@ -290,7 +292,7 @@ export async function quickOutcome(env, user, id, body, visibleLead) {
     followAt = null;
   }
   const stmts = [
-    db.prepare("UPDATE leads SET outcome = ?, follow_up_on = ?, follow_up_at = ?, booked_for = ?, updated_at = ? WHERE id = ?")
+    db.prepare("UPDATE leads SET outcome = ?, follow_up_on = ?, follow_up_at = ?, booked_for = ?, fresh = 0, updated_at = ? WHERE id = ?")
       .bind(outcome, followOn, followAt, outcome === "audit_booked" ? bookedFor ?? lead.booked_for ?? null : null, now, lead.id),
     db.prepare("INSERT INTO calls (caller_id, lead_id, outcome, industry, duration_sec, day, created_at, followup_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(user.id, lead.id, outcome, lead.industry, dur, day, now, dueNow),

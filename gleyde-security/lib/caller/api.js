@@ -23,6 +23,7 @@ import { INDUSTRIES, OUTCOMES, validId, validateCaller, validateLead } from "./v
 import { CONV_SQL, NOINDEX, audit, fail, goalFor, ok, setting, settingInt, shownName, tooMany } from "./common.js";
 import * as acct from "./accounts.js";
 import { pipeline, prep } from "./prep.js";
+import { MAX_IMPORT_BODY, assignCity, assignLead, cityOwners, commitImport, previewImport, setFit } from "./import.js";
 import { STATE_NAMES } from "./calltime.js";
 
 const LIMITS = {
@@ -32,6 +33,7 @@ const LIMITS = {
   check: { max: 20, windowSec: 3600 },
   target: { max: 3, windowSec: 900 }, // fresh checks of one domain, everyone combined
   export: { max: 10, windowSec: 3600 },
+  import: { max: 30, windowSec: 3600 },
 };
 const CHECK_CACHE_MS = 15 * 60 * 1000;
 const MAX_BODY = 8 * 1024;
@@ -57,6 +59,8 @@ const leadOut = (r) => r && ({
   website: r.website, industry: r.industry, grade: r.grade, outcome: r.outcome, notes: r.notes, next_step: r.next_step,
   follow_up_on: r.follow_up_on, follow_up_at: r.follow_up_at, priority: r.priority, created_at: r.created_at,
   state: r.state ?? null, booked_for: r.booked_for ?? null,
+  list_name: r.list_name ?? null, niche: r.niche ?? null, address: r.address ?? null, email: r.email ?? null, city: r.city ?? null,
+  distance_mi: r.distance_mi ?? null, site_note: r.site_note ?? null, fit: r.fit ?? null, fresh: Boolean(r.fresh),
   updated_at: r.updated_at, archived: Boolean(r.archived_at), ...(r.caller_name !== undefined ? { caller_name: r.caller_name, caller_id: r.caller_id } : {}),
 });
 
@@ -66,7 +70,7 @@ async function visibleLead(db, user, id) {
     "SELECT l.*, c.first_name AS caller_name FROM leads l JOIN callers c ON c.id = l.caller_id WHERE l.id = ?",
   ).bind(id).first();
   if (!lead) return null;
-  if (user.role !== "admin" && (lead.caller_id !== user.id || lead.archived_at)) return null;
+  if (user.role !== "admin" && (lead.caller_id !== user.id || lead.archived_at || lead.fit)) return null;
   return lead;
 }
 
@@ -127,6 +131,9 @@ async function listLeads(env, user, url) {
     args.push(user.id);
   }
   if (user.role !== "admin" || url.searchParams.get("archived") !== "1") where.push("l.archived_at IS NULL");
+  // Callers never see a do-not-call lead again, nor a lead an admin flagged as not a fit.
+  if (user.role !== "admin") where.push("l.outcome <> 'do_not_call' AND l.fit IS NULL AND NOT EXISTS (SELECT 1 FROM dnc d WHERE d.phone = l.phone)");
+  if (user.role === "admin" && url.searchParams.get("flagged") === "1") where.push("l.fit IS NOT NULL");
   if (q) {
     const digits = q.replace(/\D/g, "");
     where.push("(l.business LIKE ? ESCAPE '\\' OR l.contact_name LIKE ? ESCAPE '\\' OR l.website LIKE ? ESCAPE '\\'" + (digits.length >= 3 ? " OR l.phone LIKE ?" : "") + ")");
@@ -189,7 +196,7 @@ async function saveLead(env, user, body) {
     if (lead.state === null && body.state === undefined) fields[12] = existing.state ?? null;
     await db.prepare(
       `UPDATE leads SET business = ?, contact_name = ?, phone = ?, website = ?, industry = ?, grade = ?, outcome = ?,
-              notes = ?, next_step = ?, follow_up_on = ?, follow_up_at = ?, priority = ?, state = ?, booked_for = ?, updated_at = ? WHERE id = ?`,
+              notes = ?, next_step = ?, follow_up_on = ?, follow_up_at = ?, priority = ?, state = ?, booked_for = ?, fresh = 0, updated_at = ? WHERE id = ?`,
     ).bind(...fields, now, leadId).run();
   } else {
     const row = await db.prepare(
@@ -541,7 +548,9 @@ export async function handleCallerApi(request, env) {
     const bad = await checkWrite(request, env, user);
     if (bad) return fail(bad.status, bad.error);
     if (method === "POST") {
-      const r = await readBody(request, { maxBytes: path.startsWith("practice/") ? MAX_PRACTICE_BODY : MAX_BODY });
+      const importing = path === "admin/import/preview" || path === "admin/import/commit";
+      if (importing && user.role !== "admin") return fail(403, "Only admins can do that."); // before reading a large body
+      const r = await readBody(request, { maxBytes: importing ? MAX_IMPORT_BODY : path.startsWith("practice/") ? MAX_PRACTICE_BODY : MAX_BODY });
       if (r.error) return bodyError(r.error);
       body = r.body;
     }
@@ -576,6 +585,14 @@ export async function handleCallerApi(request, env) {
     case "POST admin/export": return exportLeads(env, user, body);
     case "POST admin/settings": return saveSettings(env, user, body);
     case "GET admin/audit": return auditList(env);
+    case "POST admin/import/preview":
+    case "POST admin/import/commit":
+      if (await overLimit(db, `import:${user.id}`, LIMITS.import.max, LIMITS.import.windowSec)) return tooMany(LIMITS.import.windowSec);
+      return route.endsWith("commit") ? commitImport(env, user, body) : previewImport(env, user, body);
+    case "GET admin/cities": return cityOwners(env);
+    case "POST admin/cities/assign": return assignCity(env, user, body);
+    case "POST admin/leads/:id/assign": return id ? assignLead(env, user, id, body) : fail(404, "Not found.");
+    case "POST admin/leads/:id/fit": return id ? setFit(env, user, id, body) : fail(404, "Not found.");
     case "GET home": return acct.home(env, user);
     case "GET profile": return acct.getProfile(env, user);
     case "POST profile": return acct.saveProfile(env, user, body);

@@ -59,7 +59,7 @@ export async function prep(env, user, url, visibleLead) {
 
 /* Pipeline by stage (live leads by their latest outcome) and activity by caller (dials per
    day, last 7 days). Admin only: the router checks the role before calling this. */
-export const STAGE_ORDER = ["no_answer", "interested", "check_run", "audit_booked", "not_interested", "do_not_call"];
+export const STAGE_ORDER = ["new", "no_answer", "interested", "check_run", "audit_booked", "not_interested", "do_not_call"];
 
 export async function pipeline(env) {
   const db = env.CALLER_DB;
@@ -67,7 +67,8 @@ export async function pipeline(env) {
   const from = addDays(today, -6);
   const callers = await db.prepare("SELECT id, first_name, display_name, active FROM callers ORDER BY active DESC, first_name").all();
   const byStage = await db.prepare(
-    "SELECT caller_id, outcome, COUNT(*) AS n FROM leads WHERE archived_at IS NULL GROUP BY caller_id, outcome",
+    `SELECT caller_id, CASE WHEN fresh = 1 THEN 'new' ELSE outcome END AS outcome, COUNT(*) AS n
+       FROM leads WHERE archived_at IS NULL AND fit IS NULL GROUP BY 1, 2`,
   ).all();
   const due = await db.prepare(
     "SELECT caller_id, COUNT(*) AS n FROM leads WHERE archived_at IS NULL AND outcome <> 'do_not_call' AND follow_up_on IS NOT NULL AND follow_up_on <= ? GROUP BY caller_id",
@@ -104,7 +105,7 @@ export async function pipeline(env) {
   }
   return ok({
     today, days,
-    stages: STAGE_ORDER.map((k) => ({ id: k, label: OUTCOMES[k], count: stages[k] })),
+    stages: STAGE_ORDER.map((k) => ({ id: k, label: k === "new" ? "New (not called)" : OUTCOMES[k], count: stages[k] })),
     upcomingAudits: Number(upcoming?.n || 0),
     callers: [...per.values()],
   });
