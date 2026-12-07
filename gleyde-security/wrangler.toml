@@ -32,3 +32,11 @@ binding = "COMMAND_DB"
 database_name = "gleyde-command"
 database_id = "3d84b8a4-211d-444f-8a9a-847e5b62050a"
 migrations_dir = "migrations-command"
+
+# Caller dashboard (gleyde.com/caller, behind Cloudflare Access). Private: only reachable
+# through this binding. Schema: migrations-caller/. An id is not a secret.
+[[d1_databases]]
+binding = "CALLER_DB"
+database_name = "gleyde-caller"
+database_id = "5e15b894-d137-4e42-a0c0-3219ef2f1204"
+migrations_dir = "migrations-caller"
