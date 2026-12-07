@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gleyde glass: component preview</title>
+  <link rel="stylesheet" href="../../public/assets/css/glass.css">
+  <link rel="stylesheet" href="glass-preview.css">
+  <script type="module" src="glass-preview.js"></script>
+</head>
+<body class="g-page">
+  <main class="wrap">
+    <div class="bar">
+      <h1>Gleyde glass · component preview</h1>
+      <button class="g-btn" id="theme" type="button" aria-pressed="false">Dark theme</button>
+    </div>
+
+    <section class="g-hero g-enter" data-g-parallax aria-labelledby="hello">
+      <div>
+        <h2 class="g-hero-greet" id="hello">Good afternoon, Sammy</h2>
+        <p class="g-hero-sub">Here's today so far. Your next callback is at 2:30pm.</p>
+      </div>
+      <dl class="g-hero-stats g-rise">
+        <div class="g-stat"><dt>Calls made</dt><dd data-g-count="27">27</dd></div>
+        <div class="g-stat"><dt>Callbacks due</dt><dd data-g-count="4">4</dd></div>
+        <div class="g-stat"><dt>Audits booked</dt><dd data-g-count="2">2</dd></div>
+      </dl>
+      <div class="g-hero-actions">
+        <a class="g-btn g-btn-primary" href="#">Start calling</a>
+        <span class="g-chip"><span class="g-dot g-dot-ok"></span>Good time to call in TX</span>
+      </div>
+    </section>
+
+    <div class="g-grid g-rise">
+      <article class="g-card g-lift">
+        <h3 class="g-card-title">Daily goal</h3>
+        <div class="g-meter">
+          <svg class="g-ring" viewBox="0 0 36 36" data-g-progress="68" aria-hidden="true"><circle class="g-ring-track" cx="18" cy="18" r="15.9"/><circle class="g-ring-bar" cx="18" cy="18" r="15.9" pathLength="100"/></svg>
+          <div class="g-meter-text"><strong>27 of 40</strong><span>calls toward today's goal</span></div>
+        </div>
+      </article>
+      <article class="g-card g-lift">
+        <h3 class="g-card-title">Connect rate, 14 days</h3>
+        <p class="g-stat-value"><span data-g-count="22" data-g-suffix="%">22%</span></p>
+        <svg class="g-spark" viewBox="0 0 100 30" data-g-spark="12,15,14,19,17,21,18,22,20,24,21,23,25,22" aria-hidden="true"></svg>
+      </article>
+      <article class="g-card g-lift" aria-busy="true">
+        <h3 class="g-card-title">Loading</h3>
+        <span class="g-skel g-skel-lg"></span>
+        <span class="g-skel"></span>
+        <span class="g-skel g-skel-short"></span>
+        <span class="g-sr">Loading the pipeline</span>
+      </article>
+    </div>
+
+    <h2 class="sec">Tabs</h2>
+    <div class="g-card">
+      <div class="g-tabs" role="tablist" aria-label="Range">
+        <button class="g-tab" role="tab" type="button" aria-selected="true" data-k="today">Today</button>
+        <button class="g-tab" role="tab" type="button" aria-selected="false" data-k="week">This week</button>
+        <button class="g-tab" role="tab" type="button" aria-selected="false" data-k="month">This month</button>
+      </div>
+      <p id="tab-panel" class="g-enter" role="tabpanel">Today: 3 callbacks due before 4pm.</p>
+    </div>
+
+    <h2 class="sec">Working screen (solid: no blur, no motion)</h2>
+    <div class="g-card g-solid">
+      <ul class="calls">
+        <li><span><b>Harbor Dental</b><small>Austin, TX · 9:41am local</small></span><span class="g-chip"><span class="g-dot g-dot-ok"></span>OK to call</span></li>
+        <li><span><b>Pine Street Law</b><small>Tampa, FL · 10:41am local</small></span><span class="g-chip"><span class="g-dot g-dot-warn"></span>Callback 2:30</span></li>
+      </ul>
+      <div class="row">
+        <button class="g-btn g-btn-primary" type="button">Booked</button>
+        <button class="g-btn" type="button">Callback</button>
+        <button class="g-btn" type="button">No answer</button>
+        <button class="g-btn" type="button">Not interested</button>
+      </div>
+      <p class="note">Outcome buttons stay plain and instant on the call screen.</p>
+    </div>
+  </main>
+</body>
+</html>

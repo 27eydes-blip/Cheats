@@ -1,0 +1,542 @@
+/* Gleyde glass: shared design tokens and frosted-glass components for the private dashboards
+   (Caller dashboard and Command Center). One stylesheet, no fonts, no images, no @import.
+
+   Cold palette only: light blues, grayish blue, navy. Everything is prefixed g- / --g- so it
+   can sit next to caller.css and cc.css without clashing.
+
+   Speed rules (school laptops and phones):
+   - Only transform and opacity animate. No animated blur, no animated box-shadow, no layout.
+   - The moving backdrop is one fixed layer of plain gradients, moved with transform.
+   - Blur is on cards only, kept small, smaller on phones, and switched off for
+     reduced transparency or when the browser can't do it (cards turn near-solid instead).
+   - Working screens (call list, script, outcome buttons) use .g-solid: no blur, no motion.
+   - prefers-reduced-motion turns every animation and transition off.
+
+   Contrast (WCAG 2.2 AA) is checked by tests/glass.test.js from the tokens below, including
+   text on glass composited over the darkest (light theme) or lightest (dark theme) backdrop. */
+
+:root {
+  /* Palette */
+  --g-navy: #0f1f3a;
+  --g-navy-2: #1b3358;
+  --g-ice: #7fb4e6;
+  --g-ice-2: #a9cdef;
+  --g-gray-blue: #8da2ba;
+  --g-slate: #5b6f89;
+
+  /* Backdrop: a soft gradient, plus two slow blobs. Blends always fall between these colours. */
+  --g-bg-1: #f4f8fc;
+  --g-bg-2: #e2ecf6;
+  --g-bg-3: #cfdfef;
+  --g-blob-1: #b4d2f0;
+  --g-blob-2: #c3d0e0;
+
+  /* Glass and solid surfaces */
+  --g-glass: rgba(255, 255, 255, 0.62);
+  --g-glass-alpha: 0.62;
+  --g-glass-rgb: #ffffff;
+  --g-glass-strong: rgba(255, 255, 255, 0.82);
+  --g-solid: #f9fbfe;
+  --g-solid-2: #eef4fa;
+  --g-border: rgba(255, 255, 255, 0.75);
+  --g-line: rgba(15, 31, 58, 0.1);
+  --g-blur: 14px;
+
+  /* Text (never ice or grayish blue) */
+  --g-strong: #0f1f3a;
+  --g-text: #23354f;
+  --g-muted: #3f5473;
+  --g-dim: #445873;
+  --g-link: #1f5a96;
+  --g-ring: #2f6fb3;
+
+  /* Buttons */
+  --g-primary: #0f1f3a;
+  --g-primary-hover: #1b3358;
+  --g-primary-ink: #ffffff;
+  --g-accent: #7fb4e6;
+  --g-accent-soft: rgba(127, 180, 230, 0.22);
+  --g-chart: #1b3358;
+  --g-shimmer: rgba(255, 255, 255, 0.55);
+
+  /* Status dots only */
+  --g-ok: #2f9d77;
+  --g-warn: #c98a1b;
+  --g-bad: #c9454f;
+
+  /* Depth */
+  --g-shadow-1: 0 1px 2px rgba(15, 31, 58, 0.06), 0 8px 24px -14px rgba(15, 31, 58, 0.22);
+  --g-shadow-2: 0 2px 6px rgba(15, 31, 58, 0.07), 0 22px 44px -20px rgba(31, 75, 130, 0.38);
+  --g-inner: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+
+  /* Shape, type and motion */
+  --g-r-1: 10px;
+  --g-r-2: 16px;
+  --g-r-3: 22px;
+  --g-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --g-t-hero: clamp(1.7rem, 1.2rem + 2vw, 2.6rem);
+  --g-t-stat: clamp(1.6rem, 1.2rem + 1.4vw, 2.2rem);
+  --g-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --g-fast: 160ms;
+  --g-mid: 320ms;
+  --g-stagger: 45ms;
+}
+
+/* Dark: same navy and ice family. Only when the page asks (data-theme="dark"), or opts in to
+   following the system with data-g-auto on <html>. */
+:root[data-theme="dark"] {
+  --g-bg-1: #0a1424;
+  --g-bg-2: #0e1b31;
+  --g-bg-3: #13243f;
+  --g-blob-1: #1b3a63;
+  --g-blob-2: #22344f;
+  --g-glass: rgba(17, 33, 58, 0.66);
+  --g-glass-alpha: 0.66;
+  --g-glass-rgb: #11213a;
+  --g-glass-strong: rgba(17, 33, 58, 0.86);
+  --g-solid: #11213a;
+  --g-solid-2: #162a47;
+  --g-border: rgba(169, 205, 239, 0.16);
+  --g-line: rgba(169, 205, 239, 0.14);
+  --g-strong: #f2f7fc;
+  --g-text: #dce8f5;
+  --g-muted: #b3c6dc;
+  --g-dim: #a3b8cf;
+  --g-link: #9cc7ee;
+  --g-ring: #7fb4e6;
+  --g-primary: #a9cdef;
+  --g-primary-hover: #c4ddf4;
+  --g-primary-ink: #0a1424;
+  --g-chart: #7fb4e6;
+  --g-shimmer: rgba(169, 205, 239, 0.1);
+  --g-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -14px rgba(0, 0, 0, 0.6);
+  --g-shadow-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 22px 48px -20px rgba(0, 0, 0, 0.75);
+  --g-inner: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-g-auto]:not([data-theme="light"]) {
+    --g-bg-1: #0a1424;
+    --g-bg-2: #0e1b31;
+    --g-bg-3: #13243f;
+    --g-blob-1: #1b3a63;
+    --g-blob-2: #22344f;
+    --g-glass: rgba(17, 33, 58, 0.66);
+    --g-glass-strong: rgba(17, 33, 58, 0.86);
+    --g-solid: #11213a;
+    --g-solid-2: #162a47;
+    --g-border: rgba(169, 205, 239, 0.16);
+    --g-line: rgba(169, 205, 239, 0.14);
+    --g-strong: #f2f7fc;
+    --g-text: #dce8f5;
+    --g-muted: #b3c6dc;
+    --g-dim: #a3b8cf;
+    --g-link: #9cc7ee;
+    --g-ring: #7fb4e6;
+    --g-primary: #a9cdef;
+    --g-primary-hover: #c4ddf4;
+    --g-primary-ink: #0a1424;
+  --g-chart: #7fb4e6;
+  --g-shimmer: rgba(169, 205, 239, 0.1);
+    --g-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -14px rgba(0, 0, 0, 0.6);
+    --g-shadow-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 22px 48px -20px rgba(0, 0, 0, 0.75);
+    --g-inner: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+}
+
+/* ---------- Backdrop ---------- */
+
+.g-page {
+  position: relative;
+  min-height: 100vh;
+  color: var(--g-text);
+  font-family: var(--g-font);
+  /* Not background-attachment: fixed, which repaints on every scroll on phones. */
+  background: linear-gradient(160deg, var(--g-bg-1) 0%, var(--g-bg-2) 55%, var(--g-bg-3) 100%);
+  isolation: isolate;
+}
+/* One fixed layer behind everything. Its gradients never repaint: the layer only drifts with
+   transform, which the compositor handles without touching layout or paint. */
+.g-page::before {
+  content: "";
+  position: fixed;
+  inset: -20vmax;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38vmax 30vmax at 22% 18%, color-mix(in srgb, var(--g-blob-1) 70%, transparent), transparent 70%),
+    radial-gradient(34vmax 28vmax at 80% 72%, color-mix(in srgb, var(--g-blob-2) 75%, transparent), transparent 70%);
+  animation: g-drift 38s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes g-drift {
+  from { transform: translate3d(-2%, -1%, 0) scale(1); }
+  to { transform: translate3d(3%, 2%, 0) scale(1.06); }
+}
+
+/* ---------- Glass card ---------- */
+
+.g-card {
+  position: relative;
+  border-radius: var(--g-r-2);
+  border: 1px solid var(--g-border);
+  background: var(--g-glass);
+  -webkit-backdrop-filter: blur(var(--g-blur)) saturate(1.3);
+  backdrop-filter: blur(var(--g-blur)) saturate(1.3);
+  box-shadow: var(--g-inner), var(--g-shadow-1);
+  padding: 1.25rem;
+  color: var(--g-text);
+}
+/* The lifted shadow sits on a pseudo-element and fades in, so hover never animates box-shadow. */
+.g-card.g-lift {
+  transition: transform var(--g-mid) var(--g-ease);
+}
+.g-card.g-lift::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--g-shadow-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--g-mid) var(--g-ease);
+}
+@media (hover: hover) {
+  .g-card.g-lift:hover { transform: translateY(-3px); }
+  .g-card.g-lift:hover::after { opacity: 1; }
+}
+.g-card.g-lift:focus-within::after { opacity: 1; }
+
+.g-card-title {
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--g-muted);
+}
+
+/* Solid: for working screens and long lists. No blur, no motion, same look. */
+.g-solid,
+.g-card.g-solid {
+  background: var(--g-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--g-line);
+  animation: none;
+  transition: none;
+}
+
+.g-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+/* ---------- Hero card ---------- */
+
+.g-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--g-r-3);
+  border: 1px solid var(--g-border);
+  background: var(--g-glass-strong);
+  -webkit-backdrop-filter: blur(var(--g-blur)) saturate(1.3);
+  backdrop-filter: blur(var(--g-blur)) saturate(1.3);
+  box-shadow: var(--g-inner), var(--g-shadow-2);
+  padding: clamp(1.25rem, 1rem + 2vw, 2.25rem);
+  display: grid;
+  gap: 1.25rem;
+}
+/* Parallax: the soft ice glow inside the hero follows the pointer a little (set by glass.js). */
+.g-hero::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(40% 50% at 70% 20%, var(--g-accent-soft), transparent 70%);
+  transform: translate3d(var(--g-px, 0px), var(--g-py, 0px), 0);
+  transition: transform 600ms var(--g-ease);
+}
+.g-hero > * { position: relative; z-index: 1; }
+.g-hero-greet {
+  margin: 0;
+  font-size: var(--g-t-hero);
+  line-height: 1.15;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--g-strong);
+}
+.g-hero-sub { margin: 0; color: var(--g-muted); }
+.g-hero-stats {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  margin: 0;
+}
+.g-hero-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+
+/* ---------- Stat ---------- */
+
+.g-stat {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--g-r-1);
+  background: color-mix(in srgb, var(--g-solid) 55%, transparent);
+  border: 1px solid var(--g-line);
+}
+.g-stat dt, .g-stat-label {
+  order: 2;
+  font-size: 0.8125rem;
+  color: var(--g-muted);
+}
+.g-stat dd, .g-stat-value {
+  order: 1;
+  margin: 0;
+  font-size: var(--g-t-stat);
+  line-height: 1.1;
+  font-weight: 650;
+  color: var(--g-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Buttons ---------- */
+
+.g-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.6rem 1.15rem;
+  border-radius: 999px;
+  border: 1px solid var(--g-line);
+  background: var(--g-glass-strong);
+  color: var(--g-strong);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform var(--g-fast) var(--g-ease), background-color var(--g-fast) var(--g-ease);
+}
+.g-btn:hover { background: var(--g-solid); }
+.g-btn:active { transform: translateY(1px) scale(0.99); }
+.g-btn-primary {
+  background: var(--g-primary);
+  border-color: var(--g-primary);
+  color: var(--g-primary-ink);
+  box-shadow: 0 10px 24px -12px rgba(15, 31, 58, 0.55);
+}
+.g-btn-primary:hover { background: var(--g-primary-hover); }
+.g-btn[disabled], .g-btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+.g-page :focus-visible,
+.g-btn:focus-visible {
+  outline: 3px solid var(--g-ring);
+  outline-offset: 2px;
+}
+
+/* ---------- Progress ring ----------
+   <svg class="g-ring" viewBox="0 0 36 36"><circle class="g-ring-track" .../><circle class="g-ring-bar" pathLength="100" .../></svg>
+   glass.js sets --g-p (0 to 100); the bar animates to it. */
+
+.g-ring { width: 4.5rem; height: 4.5rem; transform: rotate(-90deg); }
+.g-ring circle { fill: none; stroke-width: 3.5; }
+.g-ring-track { stroke: var(--g-line); }
+.g-ring-bar {
+  stroke: var(--g-chart);
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--g-p, 0));
+  transition: stroke-dashoffset 900ms var(--g-ease);
+}
+.g-meter { display: flex; align-items: center; gap: 0.85rem; }
+.g-meter-text { display: grid; gap: 0.1rem; }
+.g-meter-text strong { font-size: 1.25rem; color: var(--g-strong); font-variant-numeric: tabular-nums; }
+.g-meter-text span { font-size: 0.8125rem; color: var(--g-muted); }
+
+/* ---------- Sparkline ----------
+   <svg class="g-spark" viewBox="0 0 100 30" data-g-spark="3,5,4,8,6,9"></svg> (glass.js draws it) */
+
+.g-spark {
+  display: block;
+  width: 100%;
+  height: 2.25rem;
+  overflow: visible;
+  animation: g-wipe 1100ms var(--g-ease) 150ms both;
+}
+.g-spark-line {
+  fill: none;
+  stroke: var(--g-chart);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.g-spark-fill { fill: var(--g-accent-soft); stroke: none; }
+/* The line is revealed left to right by a clip on this small element. */
+@keyframes g-wipe {
+  from { clip-path: inset(-10% 100% -10% 0); }
+  to { clip-path: inset(-10% 0 -10% 0); }
+}
+
+/* ---------- Skeleton shimmer ---------- */
+
+.g-skel {
+  position: relative;
+  overflow: hidden;
+  display: block;
+  min-height: 0.9rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--g-gray-blue) 22%, transparent);
+}
+.g-skel + .g-skel { margin-top: 0.55rem; }
+.g-skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--g-shimmer), transparent);
+  transform: translateX(-100%);
+  animation: g-shimmer 1.4s ease-in-out infinite;
+}
+.g-skel-lg { min-height: 2rem; }
+.g-skel-short { width: 45%; }
+@keyframes g-shimmer { to { transform: translateX(100%); } }
+
+/* ---------- Entrances: staggered fade/slide, view and tab transitions ----------
+   Content is visible without JS: the animation runs once from a small offset to rest. */
+
+.g-rise > * {
+  animation: g-rise var(--g-mid) var(--g-ease) both;
+  animation-delay: calc(min(var(--g-i, 0), 8) * var(--g-stagger));
+}
+.g-enter { animation: g-rise var(--g-mid) var(--g-ease) both; }
+.g-fade { animation: g-fade var(--g-mid) var(--g-ease) both; }
+@keyframes g-rise {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes g-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Tabs: an underline pill that slides to the selected tab (glass.js sets --g-tab-x / -w). */
+.g-tabs {
+  position: relative;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: var(--g-glass);
+  border: 1px solid var(--g-border);
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.g-tab {
+  position: relative;
+  z-index: 1;
+  min-height: 40px;
+  padding: 0.45rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--g-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.g-tab[aria-selected="true"] { color: var(--g-strong); }
+.g-tab-pill {
+  position: absolute;
+  top: 0.3rem;
+  bottom: 0.3rem;
+  left: 0;
+  width: var(--g-tab-w, 0);
+  border-radius: 999px;
+  background: var(--g-solid);
+  box-shadow: var(--g-shadow-1);
+  transform: translateX(var(--g-tab-x, 0));
+  transition: transform var(--g-mid) var(--g-ease), width var(--g-mid) var(--g-ease);
+}
+
+/* ---------- Small bits ---------- */
+
+.g-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--g-text);
+  background: var(--g-accent-soft);
+  border: 1px solid var(--g-line);
+}
+.g-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--g-gray-blue); flex: none; }
+.g-dot-ok { background: var(--g-ok); }
+.g-dot-warn { background: var(--g-warn); }
+.g-dot-bad { background: var(--g-bad); }
+.g-sr {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Fallbacks and preferences ---------- */
+
+@media (max-width: 640px) {
+  :root { --g-blur: 9px; }
+  .g-card.g-lift:hover { transform: none; }
+}
+
+/* No backdrop blur available: make glass nearly solid so text stays readable. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .g-card, .g-hero, .g-tabs { background: var(--g-solid); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .g-card, .g-hero, .g-tabs, .g-btn {
+    background: var(--g-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .g-page::before,
+  .g-rise > *,
+  .g-enter,
+  .g-fade,
+  .g-skel::after,
+  .g-spark {
+    animation: none !important;
+  }
+  .g-card.g-lift,
+  .g-card.g-lift::after,
+  .g-hero::before,
+  .g-ring-bar,
+  .g-tab-pill,
+  .g-btn {
+    transition: none !important;
+  }
+  .g-card.g-lift:hover,
+  .g-btn:active { transform: none; }
+  .g-hero::before { transform: none; }
+}
+
+@media (forced-colors: active) {
+  .g-card, .g-hero, .g-stat, .g-tabs, .g-btn { border: 1px solid CanvasText; }
+  .g-page::before, .g-hero::before, .g-skel::after { display: none; }
+  .g-ring-bar, .g-spark-line { stroke: CanvasText; }
+}
+
+@media print {
+  .g-page::before, .g-hero::before { display: none; }
+  .g-card, .g-hero { backdrop-filter: none; -webkit-backdrop-filter: none; background: #fff; box-shadow: none; }
+}
