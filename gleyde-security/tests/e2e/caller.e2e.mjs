@@ -595,10 +595,42 @@ describe("Caller accounts and tools in a browser", { skip: SKIP }, () => {
     await ctx.close();
   });
 
+  test("admin: import previews, saves only on Import, and the preview passes axe", async () => {
+    const { ctx, page, problems } = await open(DESKTOP, "admin", { bypassCSP: true });
+    await page.waitForSelector('input[name="import_caller"]');
+    const tag = `${rnd()}${rnd()}`;
+    const phones = [uniquePhone(), uniquePhone()];
+    const csv = `Business,Niche,Address,Phone,Email,Website,Owner,What I saw on the site\r\n`
+      + `Import Near ${tag},Dentist,"1 Main St, Lansing, MI 48933",${phones[0]},N/A,https://near-${tag}.example,N/A,No visible privacy policy\r\n`
+      + `Import NoPhone ${tag},Dentist,"2 Main St, Lansing, MI 48933",N/A,N/A,N/A,N/A,N/A\r\n`
+      + `Import Far ${tag},Dentist,"3 Main St, Lansing, MI 48933",${phones[1]},N/A,N/A,N/A,N/A (no website listed)\r\n`;
+    await page.setInputFiles("#ad-import-files", { name: "Gleyde Leads 3 - Healthcare (Dental) - Lansing (0 mi).csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+    await page.locator('input[name="import_caller"]').first().check();
+    await page.click('#ad-import button[type="submit"]');
+    await page.waitForSelector("#ad-import-go:not([hidden])");
+    assert.equal(await page.textContent("#ad-import-go"), "Import 2 leads");
+    assert.match(await page.textContent("#ad-import-preview"), /No phone number 1/);
+    const before = await (await fetch(`${BASE}/api/caller/leads?q=${tag}`)).json();
+    assert.equal(before.leads.length, 0); // preview saved nothing
+    await page.addScriptTag({ content: axeSrc });
+    const violations = await page.evaluate(async () =>
+      (await window.axe.run(document.querySelector("#ad-import"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"] } }))
+        .violations.map((x) => `${x.id}: ${x.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`));
+    assert.deepEqual(violations, []);
+    await page.click("#ad-import-go");
+    await page.waitForFunction(() => /^Imported/.test(document.querySelector("#ad-import-status").textContent));
+    const after = await (await fetch(`${BASE}/api/caller/leads?q=${tag}`)).json();
+    assert.equal(after.leads.length, 2);
+    assert.ok(after.leads.every((l) => l.fresh && l.city === "Lansing" && l.list_name === "healthcare"));
+    await page.waitForFunction(() => document.querySelector("#ad-cities").textContent.includes("Lansing"));
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  });
+
   test("admin: pipeline by stage and 7-day activity by caller render as tables", async () => {
     const { ctx, page, problems } = await open(DESKTOP, "admin");
     await page.waitForSelector("#ad-stages li");
-    assert.equal(await page.locator("#ad-stages li").count(), 6);
+    assert.equal(await page.locator("#ad-stages li").count(), 7); // New (not called) + the six outcomes
     assert.ok((await page.locator("#ad-act-body tr").count()) >= 1);
     assert.equal(await page.locator("#ad-act-head th").count(), 9); // caller, 7 days, week
     assert.ok(!(await page.textContent("#ad-pipe-body")).includes("@"));
