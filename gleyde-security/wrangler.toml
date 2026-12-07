@@ -22,3 +22,13 @@ binding = "CHAT_DB"
 database_name = "gleyde-chat"
 database_id = "c8172edf-38cf-4e81-8e2d-dc68c23be53b"
 migrations_dir = "migrations"
+
+# Command Center (tasks, clients, setup-wizard ticks, admin log, presence).
+# Private: only reachable through this binding. Schema: migrations-command/0001_command.sql,
+# applied with:  npx wrangler d1 migrations apply gleyde-command --remote
+# Apply it BEFORE the first deploy that carries this binding. An id is not a secret.
+[[d1_databases]]
+binding = "COMMAND_DB"
+database_name = "gleyde-command"
+database_id = "3d84b8a4-211d-444f-8a9a-847e5b62050a"
+migrations_dir = "migrations-command"

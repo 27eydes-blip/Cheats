@@ -141,7 +141,7 @@ export const CHECKLIST = [
     ],
     verify: ["npx wrangler d1 list shows gleyde-command.", "After deploy: the top bar says \"Database on\" and Preflight shows COMMAND_DB: Yes."],
     sets: ["COMMAND_DB"],
-    known: "Not done.",
+    known: "Database created; binding committed in wrangler.toml on claude/gleyde-command-center-excellent (2026-12-07). Not deployed yet.",
   },
   {
     id: "caller-migrations", phase: "migrations", since: "2026-12-04",
