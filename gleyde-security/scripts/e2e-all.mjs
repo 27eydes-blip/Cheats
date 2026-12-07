@@ -42,9 +42,6 @@ function serve(port, vars) {
   const log = openSync(`.wrangler/e2e-${port}.log`, "w");
   servers.push(spawn("npx", args, { stdio: ["ignore", log, log], detached: true }));
 }
-serve(8788, {});
-serve(8789, { COMMAND_DEV_EMAIL: "team@example.com" });
-serve(8790, { COMMAND_DEV_EMAIL: "", CALLER_DEV_EMAIL: "" });
 
 async function up(port) {
   for (let i = 0; i < 90; i++) {
@@ -59,7 +56,14 @@ async function up(port) {
 }
 let code = 1;
 try {
-  await Promise.all([8788, 8789, 8790].map(up));
+  // One at a time: on a fresh checkout, servers starting together race to create the same
+  // local SQLite files and crash with SQLITE_BUSY.
+  serve(8788, {});
+  await up(8788);
+  serve(8789, { COMMAND_DEV_EMAIL: "team@example.com" });
+  await up(8789);
+  serve(8790, { COMMAND_DEV_EMAIL: "", CALLER_DEV_EMAIL: "" });
+  await up(8790);
   code = await new Promise((resolve) => {
     const t = spawn("node", ["--test", "--test-concurrency=1", ...files], {
       stdio: "inherit",
