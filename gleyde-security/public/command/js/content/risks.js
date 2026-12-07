@@ -8,9 +8,9 @@ export const RISKS = [
     fix: "Follow the Deploy floor's merge order, then one gated deploy.",
   },
   {
-    id: "wrong-branch-deploy", severity: "high", title: "A push to the wrong branch replaces the live site",
-    detail: "The deploy workflow deploys to production on pushes to main and to claude/gleyde-cybersecurity-site-cv4rjj (an old branch without the caller dashboard, by the 2026-12-04 notes), and on any manual run from any branch.",
-    fix: "Edit .github/workflows/gleyde-security.yml to trigger only on the one branch you deploy from.",
+    id: "wrong-branch-deploy", severity: "high", title: "Until the workflow fix reaches overnight/combined, old triggers still apply",
+    detail: "The fixed workflow (deploy only from overnight/combined, manual runs elsewhere never deploy) is committed on the release branch. The copy that GitHub uses for pushes to main or claude/gleyde-cybersecurity-site-cv4rjj, and for manual runs on those branches, is the old one in those branches, which still deploys.",
+    fix: "Don't push to main or claude/gleyde-cybersecurity-site-cv4rjj, and don't start manual runs there. For a hard lock, add a GitHub environment that only overnight/combined may use.",
   },
   {
     id: "ci-secret-scan", severity: "high", title: "Fake test keys still in one branch's history",

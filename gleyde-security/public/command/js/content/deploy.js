@@ -1,12 +1,12 @@
 /* Deploy floor: what is live, the safe merge order, and branches you must never deploy from.
    Facts from git and Cloudflare (read-only) on VERIFIED. The live card on screen is refreshed
    server-side when COMMAND_CF_API_TOKEN is set; this file is the fallback. */
-export const VERIFIED = "2026-12-05";
+export const VERIFIED = "2026-12-07";
 
 export const LIVE = {
-  commit: "26f04b3",
-  branch: "claude/caller-dashboard-d1aujd",
-  at: "2026-12-04 07:22 UTC",
+  commit: "a6fc0b97",
+  branch: "claude/gleyde-cybersecurity-site-cv4rjj",
+  at: "2026-12-07 08:12 UTC",
   how: "Direct upload with wrangler (labelled \"main\" in Cloudflare, uploaded with uncommitted changes). The Pages project is not connected to Git.",
   behind: "14 site commits behind overnight/combined: no /shield page, the old 4-tier prices, and no contact-form failure logging.",
 };
@@ -27,7 +27,7 @@ export const MERGE_ORDER = [
   {
     step: "Point the deploy workflow at that one branch",
     branch: ".github/workflows/gleyde-security.yml",
-    action: "In one reviewed commit on overnight/combined: change push branches to [overnight/combined] and remove claude/gleyde-cybersecurity-site-cv4rjj and main. Until then, never push to those two.",
+    action: "Done in one commit: push branches are [overnight/combined] only, and the deploy job refuses any other branch, so manual runs elsewhere test but never deploy. Other branches keep their own old copy of the workflow, so still never push to main or claude/gleyde-cybersecurity-site-cv4rjj.",
   },
   {
     step: "Test the exact commit you will deploy",
@@ -37,7 +37,7 @@ export const MERGE_ORDER = [
   {
     step: "Deploy once",
     branch: "overnight/combined",
-    action: "GitHub → Actions → Gleyde Security → Run workflow → Branch: overnight/combined. Careful: a manual run from ANY branch publishes to production (it deploys with --branch=main).",
+    action: "Fast-forwarding overnight/combined to the release commit deploys it (a push there is the trigger). Or: GitHub → Actions → Gleyde Security → Run workflow → Branch: overnight/combined. Runs from other branches no longer deploy.",
   },
   {
     step: "Check, then set up the locked tools",
@@ -47,7 +47,7 @@ export const MERGE_ORDER = [
 ];
 
 export const NEVER_DEPLOY = [
-  { branch: "claude/gleyde-cybersecurity-site-cv4rjj", why: "15 commits behind; NO caller dashboard. It is still a push trigger for the production deploy workflow, so a push there replaces the live site with an old one." },
+  { branch: "claude/gleyde-cybersecurity-site-cv4rjj", why: "Behind; its own copy of the old workflow still deploys on a push there. Its one newer commit (a6fc0b97, the CALLER_DB binding) is what is live now." },
   { branch: "claude/cooler-design", why: "Same commit as the branch above. Removes the dashboard and Shield." },
   { branch: "claude/gleyde-shield", why: "10 commits behind; no caller dashboard isolation fixes. Already merged into overnight/combined." },
   { branch: "claude/caller-dashboard-d1aujd", why: "What's live now, but behind. Redeploying it is a rollback, not an update." },

@@ -21,6 +21,13 @@ const files = (pick.length ? pick : Object.keys(SUITES)).flatMap((k) => SUITES[k
 const run = (cmd) => execSync(cmd, { stdio: "inherit" });
 run("npm run command:db --silent");
 run("npm run caller:db --silent");
+// Start the caller suites from a clean LOCAL database (--local, local-only config): leads left by
+// an earlier run become "overdue" the next day and fill the 30-slot queue, hiding the new ones.
+execSync(
+  "npx wrangler d1 execute gleyde-caller --local -c wrangler.caller-local.toml --command " +
+    '"DELETE FROM calls; DELETE FROM checks; DELETE FROM leads; DELETE FROM rate_limits"',
+  { stdio: "ignore" },
+);
 execSync(
   "npx wrangler d1 execute gleyde-caller --local -c wrangler.caller-local.toml --command " +
     `"INSERT OR IGNORE INTO callers (email, first_name, active, created_at) VALUES ('caller1@example.com', 'Casey', 1, strftime('%s','now') * 1000)"`,

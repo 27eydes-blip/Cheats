@@ -270,8 +270,8 @@ export const SYSTEMS = [
     how: [
       "Site code: 27eydes-blip/Cheats, folder gleyde-security/. A second repo, 27eydes-blip/Gleyde-Security-, also exists. Which is the source of truth is NOT settled.",
       "main does not contain gleyde-security/ at all.",
-      "Workflow .github/workflows/gleyde-security.yml runs every test, then deploys to PRODUCTION with --branch=main on any push to main or claude/gleyde-cybersecurity-site-cv4rjj, and on a manual run from ANY branch.",
-      "claude/gleyde-cybersecurity-site-cv4rjj is 15 commits behind overnight/combined and has no caller dashboard. A push there would deploy an old site.",
+      "Workflow .github/workflows/gleyde-security.yml runs every test, then deploys to PRODUCTION with --branch=main, but only from overnight/combined (a push there, or a manual run started on it). Manual runs and pull requests from any other branch run the tests and never deploy.",
+      "claude/gleyde-cybersecurity-site-cv4rjj and main are no longer deploy triggers. Note: production commit a6fc0b97 (the CALLER_DB binding) was pushed from cv4rjj; it must be in overnight/combined before the next deploy.",
     ],
     diagram: ["Push", "GitHub Actions: npm test + e2e", "Pass?", "wrangler pages deploy", "Production"],
     code: [".github/workflows/gleyde-security.yml", "gleyde-security/tests/", "gleyde-security/tests/secrets.test.js"],
@@ -280,13 +280,14 @@ export const SYSTEMS = [
     runbooks: ["failed-ci"],
     confirm: ["Source of truth: Cheats or Gleyde-Security-.", "Whether the GitHub repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are set (production deploys so far were uploaded directly)."],
     evidence: [
-      { claim: "Deploys on push to main or claude/gleyde-cybersecurity-site-cv4rjj", file: ".github/workflows/gleyde-security.yml", match: "branches: \\[main, claude/gleyde-cybersecurity-site-cv4rjj\\]" },
-      { claim: "A manual run (workflow_dispatch) deploys too", file: ".github/workflows/gleyde-security.yml", match: "workflow_dispatch" },
+      { claim: "Deploys only on push to overnight/combined", file: ".github/workflows/gleyde-security.yml", match: "branches: \\[overnight/combined\\]" },
+      { claim: "The deploy job is skipped unless the branch is overnight/combined", file: ".github/workflows/gleyde-security.yml", match: "if: github.ref == 'refs/heads/overnight/combined'" },
+      { claim: "A manual run (workflow_dispatch) exists; it deploys only when started on overnight/combined", file: ".github/workflows/gleyde-security.yml", match: "workflow_dispatch" },
       { claim: "Always publishes as production (--branch=main)", file: ".github/workflows/gleyde-security.yml", match: "--branch=main" },
       { claim: "Tests run before the deploy job", file: ".github/workflows/gleyde-security.yml", match: "needs: test" },
       { claim: "Secret scan test exists", file: "gleyde-security/tests/secrets.test.js", match: "test\\(" },
     ],
-    lastVerified: "2026-12-05",
+    lastVerified: "2026-12-07",
   },
   {
     id: "shield",
@@ -369,4 +370,4 @@ export const STATUS_LABEL = {
 /* Dot colour per status. Only "live" is green. */
 export const STATUS_KIND = { live: "ok", partial: "warn", locked: "warn", built: "off", off: "bad", planned: "off" };
 /* When the code checks in `evidence` were last run and all passed (scripts/verify-claims.mjs). */
-export const CODE_VERIFIED = "2026-12-05";
+export const CODE_VERIFIED = "2026-12-07";

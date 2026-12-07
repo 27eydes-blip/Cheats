@@ -48,7 +48,7 @@ export async function deploy() {
   return h("div", null,
     pageHead({ eyebrow: "Floor 04 · Deploy", title: "Deploy", lede: "What's live, the safe order to merge, and the branches you must never deploy from. Read server-side only." }),
     h("p", null, verifiedTag(DEPLOY_VERIFIED)),
-    notice("bad", "Never deploy from claude/gleyde-cybersecurity-site-cv4rjj.", "It is still a push trigger for the production workflow and has no caller dashboard. A push there replaces the live site with an old one."),
+    notice("bad", "Never push to claude/gleyde-cybersecurity-site-cv4rjj or main.", "Those branches still carry the old workflow, which deploys on a push there. Deploys now come only from overnight/combined."),
     h("div", { class: "grid grid-3 section" },
       h("div", { class: "card" }, h("p", { class: "card-label" }, "Live now"), h("div", { class: "metric mono" }, live?.commit || LIVE.commit),
         h("p", { class: "metric-sub" }, live ? `${live.branch} · ${when(live.at)}` : `${LIVE.branch} · ${LIVE.at}`),
