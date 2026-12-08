@@ -509,6 +509,10 @@ export class World {
     return 3.4 + i * 2.3 + 2.4 * Math.sin(ti * 0.33 + i * 2.4) + 1.2 * Math.sin(ti * 0.71 + i);
   }
 
+  private zipX = 0;
+  private zipY = 0;
+  private zipW = 0;
+
   /** Title pose 0..1: Zip big and centred, rivals looping round her. */
   title = 0;
 
@@ -607,6 +611,9 @@ export class World {
     const cy = this.t.py + (this.H * 0.55 - this.t.py) * tt;
     const x = Math.round(cx - spr.w / 2);
     const y = Math.round(cy - spr.h / 2 + bob);
+    this.zipX = cx;
+    this.zipY = cy;
+    this.zipW = spr.w;
     if (tt > 0) this.L.glow.circle(cx, cy, spr.w * 0.9, packHex('#ffc23a'), BLEND_ADD, Math.round(30 * tt));
     // soft shadow-glow under Zip so she always pops off the background
     this.L.glow.circle(cx, cy + 2, spr.w * 0.42, packHex('#fff2b0'), BLEND_ADD, 14);
@@ -618,26 +625,59 @@ export class World {
     return Math.round((0.27 * 0.95 * Math.min(this.W, this.H)) / 1.3);
   }
 
+  /** A tapered white streak: thin at its start, `w` px wide at its end. */
+  private streak(x0: number, y0: number, x1: number, y1: number, w: number, alpha: number): void {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const l = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / l) * w * 0.5;
+    const ny = (dx / l) * w * 0.5;
+    this.xs[0] = x0;
+    this.ys[0] = y0;
+    this.xs[1] = x1 + nx;
+    this.ys[1] = y1 + ny;
+    this.xs[2] = x1 - nx;
+    this.ys[2] = y1 - ny;
+    this.L.fg.poly(this.xs, this.ys, 3, WHITE, WHITE, 0, BLEND_ALPHA, alpha);
+  }
+
   private drawFx(): void {
     const v = this.view;
     const fg = this.L.fg;
     const W = this.W;
     const H = this.H;
     if (this.reduced) return;
-    // speed lines from the vanishing point, more and longer with speed and boost
+    // speed lines from the vanishing point, more and longer with speed and boost; the near ones
+    // are 2 px wide so they read on a phone
     const vx = this.t.vpx;
     const vy = this.t.vpy;
-    const n = Math.round(4 + v.boost * 10 + Math.max(0, v.speed - 16) * 0.4);
+    const n = Math.round(8 + v.boost * 12 + Math.max(0, v.speed - 16) * 0.5);
     const tq = Math.floor(v.time * 20);
     const reach = Math.hypot(W, H) * 0.75;
     for (let i = 0; i < n; i++) {
       const h = hash01(tq, i, 77);
       const a = hash01(tq, i, 78) * Math.PI * 2;
-      const r0 = reach * (0.42 + h * 0.4);
-      const r1 = r0 + reach * (0.08 + 0.12 * v.boost + h * 0.05);
+      const r0 = reach * (0.36 + h * 0.4);
+      const r1 = r0 + reach * (0.1 + 0.16 * v.boost + h * 0.08);
       const c = Math.cos(a);
       const sn = Math.sin(a);
-      fg.line(vx + c * r0, vy + sn * r0, vx + c * r1, vy + sn * r1, WHITE, BLEND_ALPHA, Math.round(70 + 90 * v.boost));
+      const al = Math.round(90 + 110 * v.boost);
+      this.streak(vx + c * r0, vy + sn * r0, vx + c * r1, vy + sn * r1, 1 + h * 2 + v.boost, al);
+    }
+    // wind streaks whipping past Zip's sides
+    {
+      const zx = W / 2 + (this.zipX - W / 2);
+      const zy = this.zipY;
+      const zw = this.zipW;
+      const m = 3 + Math.round(v.boost * 3);
+      for (let i = 0; i < m; i++) {
+        const side = i & 1 ? 1 : -1;
+        const ph = (v.time * (2.6 + v.boost * 2) + i * 0.37) % 1;
+        const x0 = zx + side * zw * (0.55 + 0.25 * hash01(i, 1, 91));
+        const y0 = zy - zw * 0.4 + ph * zw * 1.6;
+        const len = zw * (0.35 + 0.3 * v.boost);
+        this.streak(x0, y0, x0 + side * 2, y0 + len, 1.6, Math.round(200 * Math.sin(ph * Math.PI)));
+      }
     }
     // entering an open space: a burst of light
     const seg = this.seg;

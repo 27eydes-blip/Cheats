@@ -311,3 +311,32 @@ off to the side 41 m away, lost in the haze, so she wasn't "watching" anything.
 
 Kept (royal 30 → 34). Lowest now: the breach (30). Across the board the weakest column is
 **speed** (5 in five stills): the open spaces feel like cruising. That is next.
+
+## Round 09: speed you can see in a still
+
+Round 08's CI: green on all three engines.
+
+The weakest column across the stills was **speed** (5 in the title, chamber, outside, breach
+and royal hall). The open spaces read as cruising because the only speed cue was eight
+one-pixel lines, which vanish at 195 px wide.
+- **Speed lines are tapered wedges** (thin at the vanishing-point end, 1–4 px at the outer end,
+  wider with boost), and there are more of them (8 + 12·boost + speed term, was 4 + 10·boost).
+- **Wind streaks past Zip**: 3–6 short wedges whip down past her sides, faster on boost. They
+  tie the speed to the character, not only to the frame edge.
+- Tried and dropped inside the round: two parallel 1-px lines per streak. Still too thin.
+
+![round 09](docs/art/round-09/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| title | 8 | 7 | 8 | **6** | 7 |
+| chamber | 7 | 6 | 7 | **6** | 6 |
+| corridor | 6 | 6 | 6 | 6 | 6 |
+| river | 8 | 7 | 7 | 7 | 7 |
+| drop | 8 | 7 | 6 | **8** | 7 |
+| nursery | 7 | 7 | 7 | 6 | 7 |
+| outside | 9 | 8 | 7 | **6** | 8 |
+| breach | 7 | 6 | 6 | **6** | 6 |
+| royal | 8 | 7 | 7 | **6** | 7 |
+
+Kept (+7 across the set). Lowest now: the breach (31) and the chamber (32).
