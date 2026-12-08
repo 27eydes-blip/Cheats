@@ -93,6 +93,17 @@ const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? 
 const INK = packHex('#24102a');
 const WHITE = packHex('#ffffff');
 
+/** The light each open space throws down the corridor that leads to it. */
+const EXIT_COLORS: Record<string, number> = {
+  chamber: packHex('#ffb84a'),
+  river: packHex('#ff7a1a'),
+  drop: packHex('#9a6aff'),
+  nursery: packHex('#ff7ab8'),
+  outside: packHex('#8ad8ff'),
+  breach: packHex('#ff3010'),
+  royal: packHex('#fff2c8'),
+};
+
 export class World {
   readonly t = new TunnelRenderer();
   readonly atmos = new Atmosphere();
@@ -436,6 +447,7 @@ export class World {
       if (!vs.seg.open) {
         if (vs.zs > 0.5 && vs.zs < Z_FAR) drawMouth(this, vs);
         t.build(lists, reduced, vs.z0, vs.z1, vs.ze >= Z_FAR && (vs.zs <= 0 || !bg));
+        if (vs.zs <= 0 && !reduced) this.exitLight(vs, vis[1]);
         if (vs.zs <= 0) {
           // motes and drips only while flying a corridor
           this.atmos.update(v);
@@ -450,6 +462,27 @@ export class World {
 
     this.drawZip();
     this.drawFx();
+  }
+
+  /**
+   * Flying a corridor, the space it leads to shines at the end of the tube in its own colour,
+   * growing as the mouth nears: the corridor is a run-up to somewhere, not the whole world.
+   */
+  private exitLight(vs: VisibleSegment, next: VisibleSegment | undefined): void {
+    if (!next || !next.seg.open) return;
+    const col = EXIT_COLORS[next.seg.kind];
+    if (col === undefined) return;
+    const dist = vs.ze;
+    const near = Math.max(0, Math.min(1, 1 - (dist - 6) / 60));
+    if (near <= 0) return;
+    const t = this.t;
+    t.project(0, 0, Math.min(dist, Z_FAR));
+    const g = this.L.glow;
+    const R = Math.min(this.W, this.H);
+    const pulse = 0.9 + 0.1 * Math.sin(this.view.time * 6);
+    g.circle(t.px, t.py, R * (0.18 + 0.3 * near), col, BLEND_ADD, Math.round(50 * near * pulse));
+    g.circle(t.px, t.py, R * (0.08 + 0.12 * near), col, BLEND_ADD, Math.round(90 * near * pulse));
+    g.circle(t.px, t.py, R * (0.03 + 0.05 * near), WHITE, BLEND_ADD, Math.round(120 * near * pulse));
   }
 
   // ---------------------------------------------------------------------------------------

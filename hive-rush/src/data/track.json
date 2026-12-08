@@ -64,14 +64,14 @@
     {
       "kind": "corridor",
       "len": 72,
-      "zone": "forager",
+      "zone": "meadow",
       "radius": 0.9,
       "bend": 0.8
     },
     {
       "kind": "outside",
       "len": 155,
-      "zone": "forager",
+      "zone": "meadow",
       "name": "BREAKOUT!",
       "fork": true,
       "bend": 0.2

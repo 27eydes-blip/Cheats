@@ -210,3 +210,42 @@ Zip was skimming it. Changes:
 
 Kept (river 27 → 36). Lowest now: the corridor (26). After that the nursery and royal hall
 (readability 5–6).
+
+## Round 06: every corridor points somewhere
+
+Round 05's CI: green on all three engines.
+
+The corridor was lowest (26; variety 4). It is the one space that is, correctly, a tube. The
+fix is to make each one a different run-up into what comes next:
+- **Destination-coloured fog.** Each corridor's zone now fogs into the colour of the space it
+  leads to: violet before the Drop, sky blue before Breakout, red before the Wasp Breach, pink
+  before the Nursery, plum before the Chamber, deep orange before the River, white-gold before the
+  Royal Hall. Fog was pulled in (3.5 → 13 m, was ~5.5 → 16) so the back third of the tube takes
+  the colour and the vanishing point glows with it.
+- New zone **Sunny Gate** (`meadow`): the corridor before Breakout used to share the forager zone
+  with the first corridor, so it had to fog plum. The zone-count test now expects 7.
+- **Exit light**: an additive glow of the destination colour at the far end of the tube, growing
+  over the last 60 m (`World.exitLight`). Subtle against gold; strong against the cooler fogs.
+- Tried first and **not kept as the whole fix**: the exit glow alone. The river-bound corridor
+  (the scored still) changed almost nothing, orange on gold.
+
+![round 06](docs/art/round-06/sheet.png)
+
+The four other corridors, same frame of the race (`SHOTS=… node scripts/art.mjs`):
+
+![corridors](docs/art/round-06/corridors.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| title | 8 | 7 | 8 | 5 | 7 |
+| chamber | 7 | 6 | 7 | 5 | 6 |
+| corridor | **6** | **6** | 6 | 6 | **6** |
+| river | 8 | 7 | 7 | 7 | 7 |
+| drop | 8 | 7 | 6 | 7 | 7 |
+| nursery | 8 | 6 | 5 | 6 | 6 |
+| outside | 9 | 8 | 7 | 5 | 8 |
+| breach | 7 | 6 | 6 | 5 | 6 |
+| royal | 7 | 6 | 6 | 5 | 6 |
+
+Kept (corridor 26 → 30; the other four corridors look like four different places). Lowest now:
+the nursery (readability 5, messy walls) and the royal hall.

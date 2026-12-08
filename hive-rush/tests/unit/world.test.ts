@@ -74,7 +74,7 @@ describe('track of spaces', () => {
 
 describe('zones', () => {
   it('cover the track contiguously', () => {
-    expect(ZONES).toHaveLength(6);
+    expect(ZONES).toHaveLength(7);
     expect(ZONE_RUNS[0]!.start).toBe(0);
     expect(ZONE_RUNS[ZONE_RUNS.length - 1]!.end).toBe(TRACK_LENGTH);
     for (let i = 1; i < ZONE_RUNS.length; i++) expect(ZONE_RUNS[i]!.start).toBe(ZONE_RUNS[i - 1]!.end);

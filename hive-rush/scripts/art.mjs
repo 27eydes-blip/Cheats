@@ -28,7 +28,9 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   await page.goto(`http://127.0.0.1:${PORT}/?capture&seed=7`);
   await page.waitForFunction(() => window.__hive?.ready);
-  const shots = (await page.evaluate(() => (window.__hive.shots ? window.__hive.shots() : null))) ?? FALLBACK;
+  // SHOTS="name:s,name:s" captures just those track positions (for quick checks)
+  const custom = process.env.SHOTS?.split(',').map((p) => ({ name: p.split(':')[0], s: Number(p.split(':')[1]) }));
+  const shots = custom ?? (await page.evaluate(() => (window.__hive.shots ? window.__hive.shots() : null))) ?? FALLBACK;
   for (const shot of shots) {
     const warm = shot.warm ?? 1.5;
     await page.goto(`http://127.0.0.1:${PORT}/?capture&seed=${shot.seed ?? 7}&at=${Math.max(0, shot.s - warm * 17)}${shot.title ? '' : '&notitle'}`);
