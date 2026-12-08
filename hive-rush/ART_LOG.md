@@ -281,3 +281,33 @@ and Zip's white wings lost against it. Changes:
 Kept (nursery 31 → 34; variety drops 8 → 7 because a comb box is closer to a tube, but it is
 pink, flat-floored and full of larvae, so it does not read as the same tunnel). Lowest now:
 the royal hall and the breach (30 each).
+
+## Round 08: the Royal Hall gets a ceiling and a Queen
+
+Round 07's CI: green on all three engines.
+
+The royal hall (30) was a white-out: cream fog, white sky glow, white ceiling. Queen Aura was
+off to the side 41 m away, lost in the haze, so she wasn't "watching" anything.
+- **Royal purple vault**: the ceiling is deep purple banded with banner violet; the floor is gold
+  marble; fog is warm gold and starts later (18 → 62 m). Gold columns, the red carpet and the
+  purple banners now each have their own value.
+- **Queen Aura on a balcony** at the end of the hall, centred over the racing line: the racers
+  pass beneath her. She is bigger (4.2 m), and the halo and end-wall glow were cut so she
+  isn't washed out.
+
+![round 08](docs/art/round-08/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| title | 8 | 7 | 8 | 5 | 7 |
+| chamber | 7 | 6 | 7 | 5 | 6 |
+| corridor | 6 | 6 | 6 | 6 | 6 |
+| river | 8 | 7 | 7 | 7 | 7 |
+| drop | 8 | 7 | 6 | 7 | 7 |
+| nursery | 7 | 7 | 7 | 6 | 7 |
+| outside | 9 | 8 | 7 | 5 | 8 |
+| breach | 7 | 6 | 6 | 5 | 6 |
+| royal | **8** | **7** | **7** | 5 | **7** |
+
+Kept (royal 30 → 34). Lowest now: the breach (30). Across the board the weakest column is
+**speed** (5 in five stills): the open spaces feel like cruising. That is next.

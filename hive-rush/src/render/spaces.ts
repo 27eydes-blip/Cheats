@@ -219,9 +219,9 @@ export function drawSpaceBackground(w: World, vs: VisibleSegment): void {
     }
     case 'royal': {
       const b = RP(kind, 'bg');
-      gradientWall(w, z, [-300, -3, 1, 6, 300], [b[1]!, b[2]!, b[3]!, b[1]!, b[0]!]);
+      gradientWall(w, z, [-300, -3, 1, 6, 300], [b[1]!, b[2]!, b[0]!, b[1]!, b[2]!]);
       w.P(0, 1, z);
-      g.circle(w.px, w.py, 60, b[3]!, BLEND_ADD, 60);
+      g.circle(w.px, w.py, 60, b[3]!, BLEND_ADD, 22);
       break;
     }
     default:
@@ -415,7 +415,7 @@ export function drawSpacePlanes(w: World, vs: VisibleSegment): void {
       endWall(w, vs, RP(kind, 'gold'), RP(kind, 'column')[1]!);
       const fl = RP(kind, 'floor');
       const cp = RP(kind, 'carpet');
-      w.hplane(list, 5.5, -8, 8, zA, zB, C(kind, 'ceil'), lp(C(kind, 'ceil'), WHITE, 0.3), 6);
+      w.hplane(list, 5.5, -8, 8, zA, zB, C(kind, 'ceil'), lp(C(kind, 'ceil'), RP(kind, 'banner')[1]!, 0.5), 3);
       w.hplane(list, -1.8, -8, 8, zA, zB, fl[0]!, fl[1]!, 3);
       w.hplane(list, -1.79, -1.45, 1.45, zA, zB, cp[2]!, cp[2]!, 3);
       w.hplane(list, -1.78, -1.2, 1.2, zA, zB, cp[0]!, cp[1]!, 3);
@@ -1734,28 +1734,29 @@ const drawBanner: PropFn = (w, d, o) => {
 const drawThrone: PropFn = (w, d, o) => {
   const x = d[o]!;
   const z = d[o + 1]!;
+  const yb = d[o + 2]!;
   const gold = RP('royal', 'gold');
   const cp = RP('royal', 'carpet');
   const list = w.L.main;
   const k = w.k(z);
   const g = 1.2 / k;
   // dais steps
-  w.quad(list, x - 2.2, -1.8, z + 0.6, x + 2.2, -1.8, z + 0.6, x + 2.2, -1.2, z + 0.6, x - 2.2, -1.2, z + 0.6, w.fc(gold[0]!, z), z, true);
-  w.quad(list, x - 1.8, -1.2, z + 0.6, x + 1.8, -1.2, z + 0.6, x + 1.8, -0.8, z + 0.6, x - 1.8, -0.8, z + 0.6, w.fc(gold[1]!, z), z, true);
+  w.quad(list, x - 2.2, yb - 1.8, z + 0.6, x + 2.2, yb - 1.8, z + 0.6, x + 2.2, yb - 1.2, z + 0.6, x - 2.2, yb - 1.2, z + 0.6, w.fc(gold[0]!, z), z, true);
+  w.quad(list, x - 1.8, yb - 1.2, z + 0.6, x + 1.8, yb - 1.2, z + 0.6, x + 1.8, yb - 0.8, z + 0.6, x - 1.8, yb - 0.8, z + 0.6, w.fc(gold[1]!, z), z, true);
   // tall back with a hex crest
-  w.quad(list, x - 1.3 - g, -0.8, z + 0.5, x + 1.3 + g, -0.8, z + 0.5, x + 1.0 + g, 3.6 + g, z + 0.5, x - 1.0 - g, 3.6 + g, z + 0.5, w.fc(INK, z), z, true);
-  w.quad(list, x - 1.3, -0.8, z + 0.5, x + 1.3, -0.8, z + 0.5, x + 1.0, 3.6, z + 0.5, x - 1.0, 3.6, z + 0.5, w.fc(gold[1]!, z), z, true);
-  w.quad(list, x - 0.9, -0.5, z + 0.5, x + 0.9, -0.5, z + 0.5, x + 0.7, 3.2, z + 0.5, x - 0.7, 3.2, z + 0.5, w.fc(cp[0]!, z), z, true);
-  w.hex(list, x, 4.0, z + 0.5, 0.75, INK, 1.2, false);
-  w.hex(list, x, 4.0, z + 0.5, 0.75, gold[2]!);
-  w.hex(list, x, 4.0, z + 0.5, 0.42, cp[1]!);
+  w.quad(list, x - 1.3 - g, yb - 0.8, z + 0.5, x + 1.3 + g, yb - 0.8, z + 0.5, x + 1.0 + g, yb + 3.6 + g, z + 0.5, x - 1.0 - g, yb + 3.6 + g, z + 0.5, w.fc(INK, z), z, true);
+  w.quad(list, x - 1.3, yb - 0.8, z + 0.5, x + 1.3, yb - 0.8, z + 0.5, x + 1.0, yb + 3.6, z + 0.5, x - 1.0, yb + 3.6, z + 0.5, w.fc(gold[1]!, z), z, true);
+  w.quad(list, x - 0.9, yb - 0.5, z + 0.5, x + 0.9, yb - 0.5, z + 0.5, x + 0.7, yb + 3.2, z + 0.5, x - 0.7, yb + 3.2, z + 0.5, w.fc(cp[0]!, z), z, true);
+  w.hex(list, x, yb + 4.0, z + 0.5, 0.75, INK, 1.2, false);
+  w.hex(list, x, yb + 4.0, z + 0.5, 0.75, gold[2]!);
+  w.hex(list, x, yb + 4.0, z + 0.5, 0.42, cp[1]!);
   // halo
-  w.P(x, 1.5, z + 0.5);
-  w.L.glow.circle(w.px, w.py, 3.2 * k, packHex('#fff2c0'), BLEND_ADD, 50);
+  w.P(x, yb + 1.5, z + 0.5);
+  w.L.glow.circle(w.px, w.py, 3.2 * k, packHex('#fff2c0'), BLEND_ADD, 24);
   // Queen Aura, watching you race by
-  const qpx = 2.0 * k;
+  const qpx = 4.2 * k;
   const blink = Math.sin(w.view.time * 1.3) > 0.96;
-  w.sprite(list, queen(Math.min(qpx, 96), blink), x, 0.6, z);
+  w.sprite(list, queen(Math.min(qpx, 96), blink), x, yb + 0.6, z);
 };
 
 function royalProps(w: World, vs: VisibleSegment): void {
@@ -1773,12 +1774,14 @@ function royalProps(w: World, vs: VisibleSegment): void {
     }
   });
   {
-    const tu = 96;
+    // Queen Aura's throne on a balcony over the end of the hall: the racers pass beneath her
+    const tu = 92;
     const z = vs.zs + tu;
     if (z > 0.6 && z < Z_MAX - 1 && z >= vs.z0 - 2 && z <= vs.z1 + 2) {
       const o = w.props.push(z, drawThrone);
-      w.props.d[o] = 5.6;
+      w.props.d[o] = 0;
       w.props.d[o + 1] = z;
+      w.props.d[o + 2] = 2.3;
     }
   }
   // royal guards lining the carpet, and courtiers fluttering above

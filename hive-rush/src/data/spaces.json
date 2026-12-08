@@ -206,18 +206,18 @@
     "crack": "#ff8a1a"
   },
   "royal": {
-    "fog": "#fff0c8",
-    "fogNear": 14,
-    "fogFar": 52,
+    "fog": "#ffcf80",
+    "fogNear": 18,
+    "fogFar": 62,
     "bg": [
-      "#fff8e0",
-      "#ffe6a0",
-      "#ffd060",
-      "#ffffff"
+      "#ffd880",
+      "#ffb840",
+      "#ff9a3a",
+      "#fff4d0"
     ],
     "floor": [
-      "#fff4d8",
-      "#f0d48a",
+      "#f0cc78",
+      "#c8963a",
       "#ffe9b0"
     ],
     "carpet": [
@@ -241,7 +241,7 @@
       "#8a3ad8",
       "#ffd23a"
     ],
-    "ceil": "#ffe2a0",
+    "ceil": "#4a1a7a",
     "glow": "#fff2c0"
   },
   "corridor": {
