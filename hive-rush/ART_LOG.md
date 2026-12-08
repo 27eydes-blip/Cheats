@@ -402,3 +402,23 @@ In the corridor still (30), Zip's yellow-and-black body sank into the bright amb
 | corridor | 6 | 6 | **7** | 6 | 6 |
 
 Other stills unchanged. Kept (corridor 30 → 31).
+
+## Round 13: speed hoops in the corridors
+
+The corridor (31) was still one continuous amber blur with no beat to it.
+- **Speed hoops**: a hex ring every 8 m down every corridor, inset from the walls, drawn as a
+  dark band in the zone's far-fog colour with a bright core in its vanishing-point glow. Each
+  corridor's hoops carry its destination's colours, and they stream past at speed.
+- Two misses on the way, logged for honesty:
+  - Additive-only gold rings were invisible on gold walls.
+  - Spaced 14 m apart, no ring landed in the still.
+  - Verified in a node render diff (hoops on/off) before re-capturing.
+- Cost: 24 extra polys per frame; corridor build p95 stays at 1.8–3.1 ms in `bench-spaces`.
+
+![round 13](docs/art/round-13/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| corridor | **7** | 6 | 7 | **7** | 6 |
+
+Other stills unchanged. Kept (corridor 31 → 33).

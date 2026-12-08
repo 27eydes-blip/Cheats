@@ -450,6 +450,7 @@ export class World {
         if (vs.zs > 0.5 && vs.zs < Z_FAR) drawMouth(this, vs);
         t.build(lists, reduced, vs.z0, vs.z1, vs.ze >= Z_FAR && (vs.zs <= 0 || !bg));
         if (vs.zs <= 0 && !reduced) this.exitLight(vs, vis[1]);
+        if (!reduced) this.hoops(vs);
         if (vs.zs <= 0) {
           // motes and drips only while flying a corridor
           this.atmos.update(v);
@@ -486,6 +487,57 @@ export class World {
     g.circle(t.px, t.py, R * (0.08 + 0.12 * near), col, BLEND_ADD, Math.round(90 * near * pulse));
     g.circle(t.px, t.py, R * (0.03 + 0.05 * near), WHITE, BLEND_ADD, Math.round(120 * near * pulse));
   }
+
+  /**
+   * Speed hoops: a glowing hex ring every 8 m down a corridor, in the colour of the space it
+   * leads to. They give the tube a beat to fly through, and each corridor its own colour.
+   */
+  private hoops(vs: VisibleSegment): void {
+    const t = this.t;
+    const s = this.view.s;
+    const zEnd = Math.min(vs.ze - 2, 46);
+    const pulse = 0.85 + 0.15 * Math.sin(this.view.time * 9);
+    for (let wz = Math.ceil((s + Math.max(vs.zs, 0) + 1.2) / 8) * 8; wz - s < zEnd; wz += 8) {
+      const zc = wz - s;
+      // the zone's vanishing-point glow: each corridor's hoops are its destination's colour
+      const m = zoneMixAt(wz, this.hoopMix);
+      const col = zoneColor(m, 'vpGlow');
+      const dark = zoneColor(m, 'fogFar');
+      const fade = Math.min(1, (zc - 1.2) / 3) * (1 - zc / 52);
+      const a = Math.round(235 * fade * pulse);
+      if (a < 6) continue;
+      for (let k = 0; k < 6; k++) {
+        t.project(VX[k]! * 0.8, VY[k]! * 0.8, zc);
+        this.xs[k] = t.px;
+        this.ys[k] = t.py;
+      }
+      const w = Math.max(1.5, Math.min(6, 22 / zc));
+      for (let k = 0; k < 6; k++) {
+        const j = (k + 1) % 6;
+        this.band(this.L.decal, this.xs[k]!, this.ys[k]!, this.xs[j]!, this.ys[j]!, w * 2, dark, BLEND_ALPHA, a);
+        this.band(this.L.glow, this.xs[k]!, this.ys[k]!, this.xs[j]!, this.ys[j]!, w * 0.8, col, BLEND_ADD, a);
+      }
+    }
+  }
+
+  /** A constant-width band from (x0,y0) to (x1,y1). */
+  private band(dl: DisplayList, x0: number, y0: number, x1: number, y1: number, w: number, col: number, blend: number, a: number): void {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const l = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / l) * w * 0.5;
+    const ny = (dx / l) * w * 0.5;
+    const bx = this.bx;
+    const by = this.by;
+    bx[0] = x0 + nx; by[0] = y0 + ny;
+    bx[1] = x1 + nx; by[1] = y1 + ny;
+    bx[2] = x1 - nx; by[2] = y1 - ny;
+    bx[3] = x0 - nx; by[3] = y0 - ny;
+    dl.poly(bx, by, 4, col, col, 0, blend, a);
+  }
+  private readonly hoopMix: ZoneMix = { a: 0, b: 0, w: 0 };
+  private readonly bx = new Float32Array(4);
+  private readonly by = new Float32Array(4);
 
   // ---------------------------------------------------------------------------------------
   // actors
