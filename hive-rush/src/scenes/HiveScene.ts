@@ -1,0 +1,348 @@
+/**
+ * The one scene for stages 1-2: attract-mode flythrough of the hive behind the title.
+ *
+ * Frame: fixed-step sim (60 Hz) -> interpolated View -> tunnel + atmosphere emit display lists
+ * -> backend draws them into the low-res frame texture -> Phaser renders the texture through
+ * the HivePostFX pipeline -> the canvas is CSS-upscaled by an exact integer.
+ */
+import Phaser from 'phaser';
+import { chooseResolution, type Resolution } from '../core/display';
+import { FixedStepLoop, SIM_DT } from '../core/loop';
+import { loadSettings, readDevFlags, type DevFlags, type Settings } from '../core/settings';
+import { AttractPilot } from '../sim/attract';
+import { Atmosphere } from '../render/atmosphere';
+import type { RenderBackend } from '../render/backends/backend';
+import { Canvas2DBackend } from '../render/backends/canvas2d';
+import { GraphicsBackend } from '../render/backends/graphics';
+import { SoftBackend } from '../render/backends/soft';
+import { DisplayList } from '../render/displaylist';
+import { HivePostFX } from '../render/postfx';
+import { TunnelRenderer, type View } from '../render/tunnel';
+import { APOTHEM } from '../world/geometry';
+import { paletteFor, zoneColor, zoneIndexAt, zoneMixAt, type ZoneMix } from '../world/zones';
+import { FrameStats, PerfOverlay } from '../ui/perf';
+import { TitleOverlay } from '../ui/title';
+
+const FRAME_KEY = 'hive-frame';
+
+export interface HiveDebug {
+  ready: boolean;
+  frames: number;
+  res: Resolution | null;
+  backend: string;
+  /** 'webgl' (post-FX on) or 'canvas' (fallback, no post-FX) */
+  renderer: string;
+  /** capture mode: advance the clock by dt seconds and resolve after the frame is drawn */
+  frame(dt: number): Promise<void>;
+  stats(): ReturnType<FrameStats['summary']> & { last: FrameStats['last']; phases: ReturnType<FrameStats['phaseSummary']>; cells: number; polys: number; ticks: number };
+  resetStats(): void;
+  quality(): number;
+  /** internal-resolution frame as RGBA bytes (capture mode) */
+  pixels(): Promise<{ w: number; h: number; data: number[] }>;
+  setTitle(v: boolean): void;
+  jump(s: number): void;
+  view(): View;
+}
+
+declare global {
+  interface Window {
+    __hive?: HiveDebug;
+  }
+}
+
+export class HiveScene extends Phaser.Scene {
+  private res!: Resolution;
+  private flags!: DevFlags;
+  private settings!: Settings;
+  private loop = new FixedStepLoop();
+  private pilot!: AttractPilot;
+  private tunnel = new TunnelRenderer();
+  private atmos = new Atmosphere();
+  private title = new TitleOverlay();
+  private lists = { main: new DisplayList(), decal: new DisplayList(1024, 8192), glow: new DisplayList(2048, 16384), ui: new DisplayList(64, 256) };
+  private backend!: RenderBackend;
+  private tex: Phaser.Textures.CanvasTexture | null = null;
+  private image: Phaser.GameObjects.Image | null = null;
+  private post: HivePostFX | null = null;
+  private stats = new FrameStats();
+  private perf!: PerfOverlay;
+  private showTitle = true;
+  private lastNow = 0;
+  private pendingAdvance = 0;
+  private frameWaiters: (() => void)[] = [];
+  private renderStart = 0;
+  private framesDrawn = 0;
+  private view: View = { s: 0, roll: 0, lampX: 0, lampY: 0, lampZ: 1.3, speed: 0, fov: 1, time: 0, swayX: 0, swayY: 0, boost: 0 };
+  private readonly mix: ZoneMix = { a: 0, b: 0, w: 0 };
+  private readonly palette = new Float32Array(96);
+  private lastViewTime = 0;
+  /** adaptive quality: 0 full, 1 shorter detail range, 2 reduced effects */
+  private quality = 0;
+  private qualityTimer = 0;
+  private qualityCalm = 0;
+
+  constructor() {
+    super('hive');
+  }
+
+  create(): void {
+    this.flags = readDevFlags();
+    this.settings = loadSettings();
+    this.showTitle = !this.flags.noTitle;
+    this.res = chooseResolution(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
+    this.pilot = new AttractPilot(this.flags.seed, {
+      cruise: this.flags.speed ?? 16,
+      boostSpeed: (this.flags.speed ?? 16) + 7,
+      start: this.flags.at,
+    });
+    this.perf = new PerfOverlay(this.flags.perf);
+    this.setupFrame();
+    this.applyCanvasSize();
+
+    window.addEventListener('resize', () => this.onResize());
+    this.input.keyboard?.on('keydown-P', () => this.perf.toggle());
+    this.input.keyboard?.on('keydown-SPACE', () => (this.showTitle = !this.showTitle));
+    for (let i = 1; i <= 6; i++) this.input.keyboard?.on(`keydown-${'ZERO,ONE,TWO,THREE,FOUR,FIVE,SIX'.split(',')[i]}`, () => this.jumpToZone(i - 1));
+    this.input.on('pointerdown', () => (this.showTitle = !this.showTitle));
+
+    this.game.events.on(Phaser.Core.Events.PRE_RENDER, () => (this.renderStart = performance.now()));
+    this.game.events.on(Phaser.Core.Events.POST_RENDER, () => {
+      this.stats.last.render = performance.now() - this.renderStart;
+      this.stats.last.post = this.post?.lastMs ?? 0;
+      this.framesDrawn++;
+      const w = this.frameWaiters;
+      this.frameWaiters = [];
+      for (const f of w) f();
+    });
+
+    window.__hive = {
+      ready: true,
+      frames: 0,
+      res: this.res,
+      backend: this.backend.name,
+      renderer: this.renderer.type === Phaser.WEBGL ? 'webgl' : 'canvas',
+      frame: (dt: number) =>
+        new Promise<void>((resolve) => {
+          this.pendingAdvance += dt;
+          this.frameWaiters.push(resolve);
+        }),
+      stats: () => ({
+        ...this.stats.summary(),
+        last: { ...this.stats.last },
+        phases: this.stats.phaseSummary(),
+        cells: this.tunnel.stats.cells,
+        polys: this.tunnel.stats.polys,
+        ticks: this.loop.ticks,
+      }),
+      resetStats: () => this.stats.reset(),
+      quality: () => this.quality,
+      pixels: () => this.readPixels(),
+      setTitle: (v: boolean) => (this.showTitle = v),
+      jump: (s: number) => this.jumpTo(s),
+      view: () => ({ ...this.view }),
+    };
+    document.body.dataset.ready = '1';
+  }
+
+  private setupFrame(): void {
+    const { width: W, height: H } = this.res;
+    this.scale.resize(W, H);
+    this.tunnel.resize(W, H);
+    const useGraphics = this.flags.backend === 'graphics';
+    if (!this.tex) {
+      this.tex = this.textures.createCanvas(FRAME_KEY, W, H);
+      if (!this.tex) throw new Error('could not create frame texture');
+      this.image = this.add.image(0, 0, FRAME_KEY).setOrigin(0, 0).setDepth(0);
+      if (useGraphics) {
+        this.backend = new GraphicsBackend(this, 1);
+      } else if (this.flags.backend === 'canvas') {
+        this.backend = new Canvas2DBackend(this.tex);
+      } else {
+        this.backend = new SoftBackend(this.tex);
+      }
+      if (this.renderer.type === Phaser.WEBGL && !this.flags.noPost) {
+        const r = this.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
+        if (!r.pipelines.postPipelineClasses.has(HivePostFX.KEY)) r.pipelines.addPostPipeline(HivePostFX.KEY, HivePostFX);
+        this.cameras.main.setPostPipeline(HivePostFX.KEY);
+        const p = this.cameras.main.getPostPipeline(HivePostFX.KEY);
+        this.post = (Array.isArray(p) ? p[0] : p) as HivePostFX;
+      }
+    } else {
+      this.tex.setSize(W, H);
+      this.backend.resize(W, H);
+    }
+    this.image?.setVisible(!useGraphics);
+    this.cameras.main.setSize(W, H);
+  }
+
+  private applyCanvasSize(): void {
+    const c = this.game.canvas;
+    c.style.width = `${this.res.cssWidth}px`;
+    c.style.height = `${this.res.cssHeight}px`;
+    c.setAttribute('aria-label', `Hive Rush. ${'Gleyde Technologies, LLC · Created by Sam Eyde III'}`);
+    if (window.__hive) window.__hive.res = this.res;
+  }
+
+  private onResize(): void {
+    const r = chooseResolution(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
+    if (r.width === this.res.width && r.height === this.res.height && r.scale === this.res.scale) {
+      this.res = r;
+      this.applyCanvasSize();
+      return;
+    }
+    this.res = r;
+    this.setupFrame();
+    this.applyCanvasSize();
+  }
+
+  /** Read back the presented canvas (post-FX included) at internal resolution. */
+  private readPixels(): Promise<{ w: number; h: number; data: number[] }> {
+    return new Promise((resolve) => {
+      const src = this.game.canvas;
+      const c = document.createElement('canvas');
+      c.width = src.width;
+      c.height = src.height;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(src, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height);
+      resolve({ w: c.width, h: c.height, data: Array.from(d.data) });
+    });
+  }
+
+  private jumpTo(s: number): void {
+    const p = this.pilot;
+    p.cur.s = s;
+    p.prev.s = s;
+  }
+
+  private jumpToZone(i: number): void {
+    const starts = [0, 300, 700, 1150, 1600, 2050];
+    this.jumpTo((starts[i] ?? 0) + 5);
+  }
+
+  override update(): void {
+    const now = performance.now();
+    const realDt = this.lastNow ? (now - this.lastNow) / 1000 : 1 / 60;
+    this.lastNow = now;
+    const t0 = performance.now();
+
+    let dt = realDt;
+    if (this.flags.capture) {
+      dt = this.pendingAdvance;
+      this.pendingAdvance = 0;
+    }
+    const alpha = this.loop.advance(dt, () => this.pilot.step());
+    const t1 = performance.now();
+    this.buildView(alpha);
+    const vdt = Math.max(0, this.view.time - this.lastViewTime);
+    this.lastViewTime = this.view.time;
+
+    // --- emit -------------------------------------------------------------------------------
+    const L = this.lists;
+    L.main.reset();
+    L.decal.reset();
+    L.glow.reset();
+    L.ui.reset();
+    this.adaptQuality(realDt);
+    const reduced = this.settings.reducedEffects || this.quality >= 2;
+    this.tunnel.lodNear = this.quality === 0 ? 9 : 6;
+    this.tunnel.beginFrame(this.view);
+    this.tunnel.build(L, reduced);
+    this.atmos.update(this.view);
+    this.atmos.draw(this.tunnel, this.view, L.glow, L.decal, reduced);
+    const zone = zoneIndexAt(this.view.s + 2);
+    this.title.draw(L.ui, this.res.width, this.res.height, this.view.time, this.showTitle, zone, vdt);
+    const t2 = performance.now();
+
+    // --- draw -------------------------------------------------------------------------------
+    zoneMixAt(this.view.s + 17, this.mix);
+    this.backend.draw([L.main, L.decal, L.glow, L.ui], zoneColor(this.mix, 'fogFar'));
+    const t3 = performance.now();
+    this.backend.present();
+    const t4 = performance.now();
+
+    this.updatePost();
+
+    const last = this.stats.last;
+    last.sim = t1 - t0;
+    last.build = t2 - t1;
+    last.raster = t3 - t2;
+    last.upload = t4 - t3;
+    last.cpu = t4 - t0 + last.render;
+    last.frame = realDt * 1000;
+    this.stats.push(realDt * 1000, last.cpu);
+    if (window.__hive) window.__hive.frames++;
+    this.perf.update(realDt, this.stats, `${this.res.width}x${this.res.height} x${this.res.scale}  ${this.backend.name}  q${this.quality} cells ${this.tunnel.stats.cells} polys ${this.tunnel.stats.polys}\ns ${this.view.s.toFixed(0)} m  v ${this.view.speed.toFixed(1)}`);
+  }
+
+  /**
+   * Adaptive quality: if the CPU frame cost stays high (slow phone), shorten the near-detail
+   * range, then fall back to reduced effects; step back up when there is headroom again.
+   * Off in capture mode so captures are reproducible.
+   */
+  private adaptQuality(dt: number): void {
+    if (this.flags.quality !== null) {
+      this.quality = this.flags.quality;
+      return;
+    }
+    if (this.flags.capture) return;
+    this.qualityTimer += dt;
+    if (this.qualityTimer < 1.5) return;
+    this.qualityTimer = 0;
+    const cpu = this.stats.summary().cpuP50;
+    if (cpu > 10 && this.quality < 2) {
+      this.quality++;
+      this.qualityCalm = 0;
+      this.stats.reset();
+    } else if (cpu < 4.5 && this.quality > 0) {
+      if (++this.qualityCalm >= 4) {
+        this.quality--;
+        this.qualityCalm = 0;
+        this.stats.reset();
+      }
+    } else {
+      this.qualityCalm = 0;
+    }
+  }
+
+  private buildView(alpha: number): void {
+    const a = this.pilot.prev;
+    const b = this.pilot.cur;
+    const l = (x: number, y: number): number => x + (y - x) * alpha;
+    const v = this.view;
+    v.s = l(a.s, b.s);
+    const theta = l(a.theta, b.theta);
+    const rho = l(a.rho, b.rho);
+    const roll = l(a.roll, b.roll);
+    v.time = (b.tick - 1 + alpha) * SIM_DT;
+    v.speed = l(a.speed, b.speed);
+    v.boost = l(a.boost, b.boost);
+    const reducedMotion = this.settings.reducedMotion;
+    // the bee is kept at the bottom of the screen: roll the world so its angle points down
+    v.roll = -Math.PI / 2 - roll + (reducedMotion ? 0 : Math.sin(v.time * 0.7) * 0.015);
+    v.lampX = Math.cos(theta) * rho * APOTHEM;
+    v.lampY = Math.sin(theta) * rho * APOTHEM;
+    v.lampZ = 1.3;
+    // FOV breathes with speed: boost widens the view ~10%
+    v.fov = 1 / (1 + 0.1 * v.boost + Math.max(0, v.speed - 14) * 0.003);
+    v.swayX = reducedMotion ? 0 : Math.sin(v.time * 0.9) * 0.6;
+    v.swayY = reducedMotion ? 0 : Math.sin(v.time * 1.3 + 1) * 0.5 - (this.res.height > this.res.width ? this.res.height * 0.04 : 0);
+  }
+
+  private updatePost(): void {
+    const p = this.post;
+    if (!p) return;
+    const s = this.settings;
+    const reduced = s.reducedEffects;
+    zoneMixAt(this.view.s + 6, this.mix);
+    paletteFor(this.mix, this.palette);
+    p.params.palette = this.palette;
+    p.params.time = this.view.time;
+    p.params.bloom = s.bloom && !reduced ? 0.6 + this.view.boost * 0.3 : 0;
+    p.params.chroma = s.chroma ? this.view.boost * 0.045 : 0;
+    p.params.shimmer = 0;
+    p.params.vignette = s.vignette ? 1 : 0;
+    p.params.quant = s.dither ? 1 : 0;
+    p.params.grain = s.grain && !reduced ? 0.035 : 0;
+  }
+}

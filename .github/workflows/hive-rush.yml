@@ -1,0 +1,76 @@
+# Hive Rush (hive-rush/): typecheck, unit + golden-image tests, production build, and the browser
+# suite on Chromium, Firefox and WebKit (closest to iPhone Safari). Nothing deploys unless this
+# passes on all three engines.
+name: Hive Rush
+
+on:
+  push:
+    paths: ['hive-rush/**', '.github/workflows/hive-rush.yml']
+  pull_request:
+    paths: ['hive-rush/**', '.github/workflows/hive-rush.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hive-rush-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: hive-rush
+
+jobs:
+  unit:
+    name: Typecheck, unit, determinism and golden-image tests, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: hive-rush/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Bundle size budget (app JS + Phaser, gzip < 600 KB)
+        run: |
+          total=$(cat dist/assets/*.js | gzip -9 | wc -c)
+          echo "gzip JS: $total bytes"
+          test "$total" -lt 614400
+
+  e2e:
+    name: Browser suite (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: hive-rush/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Install ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      # frame-rate floors: Chromium must hold 60 Hz-class frame pacing; Firefox and WebKit run
+      # WebGL in software on shared runners, so their floor only catches regressions.
+      - name: Browser suite
+        env:
+          FPS_MIN: ${{ matrix.browser == 'chromium' && '50' || '20' }}
+        run: npm run e2e -- --project=${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: hive-rush-${{ matrix.browser }}-results
+          path: hive-rush/test-results/
+          if-no-files-found: ignore
