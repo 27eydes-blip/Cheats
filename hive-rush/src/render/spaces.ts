@@ -977,10 +977,13 @@ function chamberProps(w: World, vs: VisibleSegment): void {
     d[o + 5] = 1;
   });
   // honey waterfalls
-  for (const [fu, fx] of [
-    [30, -9],
-    [78, 10],
-    [120, -8],
+  for (const [fu, fx, fw] of [
+    [22, -6.5, 0.9],
+    [44, 7, 1.0],
+    [68, -7.5, 1.1],
+    [92, 6.5, 0.9],
+    [104, 0, 3.2],
+    [130, -6, 1.0],
   ] as const) {
     const z = vs.zs + fu;
     if (z < 0.6 || z > Z_MAX - 1 || z < vs.z0 - 2 || z > vs.z1 + 2) continue;
@@ -988,7 +991,7 @@ function chamberProps(w: World, vs: VisibleSegment): void {
     const d = w.props.d;
     d[o] = fx;
     d[o + 1] = z;
-    d[o + 2] = 0.8;
+    d[o + 2] = fw;
     d[o + 3] = -7;
     d[o + 4] = 9;
   }

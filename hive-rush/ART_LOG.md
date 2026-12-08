@@ -369,3 +369,21 @@ discs from the ember glows at every spike base.
 
 Kept (breach 31 → 33). Its top third is still plain. Lowest now: the chamber (32), whose
 "wow" moment is not happening in the still.
+
+## Round 11: the Great Chamber gets its falls
+
+The chamber (32) is meant to be the "wow" space, but in the hero still the right-hand pillar
+was a dull brown pole. I relaid the honey falls so that they land in shot: six falls at
+varied widths, one per side every ~24 m, plus a 3.2 m-wide honey curtain dead ahead at 104 m.
+- The brown pole on the right is now a glowing amber fall with a bright core line, and it
+  catches the green rival's trail.
+- The central curtain is past the hero still's draw distance, so it is a reveal later in
+  the chamber, not part of this still.
+
+![round 11](docs/art/round-11/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| chamber | 7 | **7** | 7 | 6 | **7** |
+
+Other stills unchanged. Kept (chamber 32 → 34). Lowest now: the corridor (30).
