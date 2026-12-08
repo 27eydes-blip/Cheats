@@ -4,6 +4,7 @@
  * (vel += curvature * dz; offset += vel * dz) so the tunnel genuinely snakes, and every sprite
  * uses the same offset table.
  */
+import { trackScalar } from './track';
 import { BEND, zoneMixAt, zoneScalar, type ZoneMix } from './zones';
 
 const mix: ZoneMix = { a: 0, b: 0, w: 0 };
@@ -13,7 +14,7 @@ export function curvatureAt(s: number, out: { x: number; y: number }): void {
   let cy = 0;
   for (const o of BEND.octavesX) cx += o[1]! * Math.sin(o[0]! * Math.PI * 2 * s + o[2]!);
   for (const o of BEND.octavesY) cy += o[1]! * Math.sin(o[0]! * Math.PI * 2 * s + o[2]!);
-  const amp = zoneScalar(zoneMixAt(s, mix), 'bendAmp') * BEND.scale;
+  const amp = zoneScalar(zoneMixAt(s, mix), 'bendAmp') * trackScalar(s, 'bend') * BEND.scale;
   out.x = cx * amp;
   out.y = cy * amp;
 }
@@ -47,7 +48,7 @@ export class BendTable {
       const z = i * dz;
       this.bx[i] = ox;
       this.by[i] = oy;
-      this.rs[i] = zoneScalar(zoneMixAt(s + z, this.m), 'radiusScale');
+      this.rs[i] = zoneScalar(zoneMixAt(s + z, this.m), 'radiusScale') * trackScalar(s + z, 'radius');
       curvatureAt(s + z, this.c);
       vx += this.c.x * dz;
       vy += this.c.y * dz;

@@ -8,18 +8,20 @@ import { describe, expect, it } from 'vitest';
 import { renderOffline } from '../../src/render/offline';
 
 const dir = new URL('../golden/', import.meta.url);
+// one frame per kind of space: [name, start s, ticks flown]
 const cases: [string, number, number][] = [
-  ['forager', 20, 30],
-  ['vault', 900, 90],
-  ['wasp', 1800, 200],
-  ['royal', 2200, 400],
+  ['corridor', 10, 30],
+  ['chamber', 120, 40],
+  ['drop', 540, 40],
+  ['outside', 940, 60],
+  ['royal', 1380, 40],
 ];
 
 describe('renderer golden images (195x422, software path)', () => {
   for (const [name, start, ticks] of cases) {
     it(name, () => {
-      const { pixels, polys } = renderOffline(195, 422, start, ticks);
-      expect(polys).toBeGreaterThan(800);
+      const { pixels } = renderOffline(195, 422, start, ticks);
+      expect(new Set(pixels).size).toBeGreaterThan(60);
       const file = new URL(`${name}.rgba.gz`, dir);
       const bytes = Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength);
       if (process.env.UPDATE_GOLDEN || !existsSync(file)) {

@@ -3,6 +3,8 @@
  * `blendLength` metres around each boundary (no hard cuts). All lookups are pure functions of
  * track distance, so the world looks identical on every device for a given seed.
  */
+import { SEGMENTS, TRACK_LENGTH } from './track';
+export { TRACK_LENGTH } from './track';
 import zonesData from '../data/zones.json';
 import { expandRamp, lerpPacked, packHex } from '../render/color';
 
@@ -71,7 +73,6 @@ interface ZonesFile {
 }
 
 const file = zonesData as unknown as ZonesFile;
-export const TRACK_LENGTH = file.trackLength;
 export const BLEND_LENGTH = file.blendLength;
 export const BEND = file.bend;
 
@@ -125,26 +126,42 @@ export interface ZoneMix {
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 
-/** Zone blend at track distance s (wraps past the finish so attract mode can loop). */
+/** Runs of track with one zone (consecutive segments sharing a zone are merged). */
+interface ZoneRun {
+  start: number;
+  end: number;
+  zone: number;
+}
+export const ZONE_RUNS: ZoneRun[] = [];
+for (const seg of SEGMENTS) {
+  const zi = Math.max(0, file.zones.findIndex((z) => z.id === seg.zone));
+  const last = ZONE_RUNS[ZONE_RUNS.length - 1];
+  if (last && last.zone === zi) last.end = seg.end;
+  else ZONE_RUNS.push({ start: seg.start, end: seg.end, zone: zi });
+}
+
+/** Zone blend at track distance s (wraps past the finish so the race loops). */
 export function zoneMixAt(s: number, out: ZoneMix = { a: 0, b: 0, w: 0 }): ZoneMix {
   const L = TRACK_LENGTH;
   const sm = ((s % L) + L) % L;
   const half = BLEND_LENGTH / 2;
   let i = 0;
-  while (i < ZONES.length - 1 && sm >= ZONES[i]!.end) i++;
-  const z = ZONES[i]!;
-  const n = ZONES.length;
-  if (sm > z.end - half) {
-    out.a = i;
-    out.b = (i + 1) % n;
+  while (i < ZONE_RUNS.length - 1 && sm >= ZONE_RUNS[i]!.end) i++;
+  const z = ZONE_RUNS[i]!;
+  const n = ZONE_RUNS.length;
+  const prev = ZONE_RUNS[(i - 1 + n) % n]!;
+  const next = ZONE_RUNS[(i + 1) % n]!;
+  if (sm > z.end - half && next.zone !== z.zone) {
+    out.a = z.zone;
+    out.b = next.zone;
     out.w = smooth((sm - (z.end - half)) / BLEND_LENGTH);
-  } else if (sm < z.start + half) {
-    out.a = (i - 1 + n) % n;
-    out.b = i;
+  } else if (sm < z.start + half && prev.zone !== z.zone) {
+    out.a = prev.zone;
+    out.b = z.zone;
     out.w = smooth((sm - (z.start - half)) / BLEND_LENGTH);
   } else {
-    out.a = i;
-    out.b = i;
+    out.a = z.zone;
+    out.b = z.zone;
     out.w = 0;
   }
   if (out.w <= 0) out.b = out.a;
@@ -176,11 +193,11 @@ export function zoneColor(m: ZoneMix, key: ColorKey): number {
   return m.w === 0 ? a : lerpPacked(a, ZONES[m.b]!.packed[key], m.w);
 }
 
-/** Zone index whose name banner should show at distance s. */
+/** Zone in effect at distance s. */
 export function zoneIndexAt(s: number): number {
   const sm = ((s % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH;
-  for (let i = 0; i < ZONES.length; i++) if (sm < ZONES[i]!.end) return i;
-  return ZONES.length - 1;
+  for (const r of ZONE_RUNS) if (sm < r.end) return r.zone;
+  return ZONE_RUNS[ZONE_RUNS.length - 1]!.zone;
 }
 
 /**

@@ -23,6 +23,8 @@ export interface Sprite {
   data: Uint32Array;
   w: number;
   h: number;
+  /** opaque runs per row, built lazily by the rasteriser: [y, x0, x1+1, ...] */
+  runs?: Int32Array;
 }
 
 export class DisplayList {

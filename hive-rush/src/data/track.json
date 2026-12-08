@@ -1,0 +1,108 @@
+{
+  "comment": "The race is a loop of SPACES. Comb corridors are short connectors between the big moments. len is metres (cruise ~18 m/s, so 4-10 s each). fork: the far end of the space splits into a wide safe hole and a narrow risky shortcut.",
+  "cruise": 18,
+  "boost": 25,
+  "segments": [
+    {
+      "kind": "corridor",
+      "len": 72,
+      "zone": "forager",
+      "radius": 0.92,
+      "bend": 0.9
+    },
+    {
+      "kind": "chamber",
+      "len": 150,
+      "zone": "forager",
+      "name": "THE GREAT CHAMBER",
+      "fork": true,
+      "bend": 0.25
+    },
+    {
+      "kind": "corridor",
+      "len": 72,
+      "zone": "vault",
+      "radius": 0.88,
+      "bend": 1.0
+    },
+    {
+      "kind": "river",
+      "len": 130,
+      "zone": "vault",
+      "name": "HONEY RIVER",
+      "bend": 0.3
+    },
+    {
+      "kind": "corridor",
+      "len": 72,
+      "zone": "stores",
+      "radius": 0.88,
+      "bend": 1.0
+    },
+    {
+      "kind": "drop",
+      "len": 115,
+      "zone": "stores",
+      "name": "THE DROP",
+      "bend": 0.15
+    },
+    {
+      "kind": "corridor",
+      "len": 72,
+      "zone": "nursery",
+      "radius": 0.9,
+      "bend": 0.9
+    },
+    {
+      "kind": "nursery",
+      "len": 130,
+      "zone": "nursery",
+      "name": "NURSERY HALL",
+      "fork": true,
+      "bend": 0.25
+    },
+    {
+      "kind": "corridor",
+      "len": 72,
+      "zone": "forager",
+      "radius": 0.9,
+      "bend": 0.8
+    },
+    {
+      "kind": "outside",
+      "len": 155,
+      "zone": "forager",
+      "name": "BREAKOUT!",
+      "fork": true,
+      "bend": 0.2
+    },
+    {
+      "kind": "corridor",
+      "len": 72,
+      "zone": "wasp",
+      "radius": 0.9,
+      "bend": 1.0
+    },
+    {
+      "kind": "breach",
+      "len": 120,
+      "zone": "wasp",
+      "name": "WASP BREACH",
+      "bend": 0.3
+    },
+    {
+      "kind": "corridor",
+      "len": 72,
+      "zone": "royal",
+      "radius": 0.95,
+      "bend": 0.8
+    },
+    {
+      "kind": "royal",
+      "len": 130,
+      "zone": "royal",
+      "name": "ROYAL HALL",
+      "bend": 0.15
+    }
+  ]
+}

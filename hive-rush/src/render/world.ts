@@ -1,0 +1,540 @@
+/**
+ * The whole race world for one frame: a sequence of SPACES seen through one camera.
+ *
+ * Every space shares the tunnel renderer's projection (bend, roll, camera offset, focal length),
+ * so a corridor's far mouth genuinely opens onto the chamber behind it and the chamber's far wall
+ * genuinely has the corridor's hole in it. Draw order is painter's, far to near:
+ *   1. the background of the open space in view (sky, cavern wall, shaft glow)
+ *   2. per visible segment, farthest first: its planes / tunnel rows, then its props, depth-sorted
+ *   3. actors in front: Zip, speed lines, flashes
+ * Props (comb sheets, pillars, bees, pickups, rivals...) are collected first for every visible
+ * segment, sorted once by depth, and flushed segment by segment so a far chamber's bees never draw
+ * over the corridor walls in front of them.
+ */
+import { hash01 } from '../core/rng';
+import { flightLine, type XY } from '../world/flight';
+import { opennessAt, segmentAt, visibleSegments, wrap, type Segment, type VisibleSegment } from '../world/track';
+import { zoneColor, zoneMixAt, type ZoneMix } from '../world/zones';
+import { Atmosphere } from './atmosphere';
+import { lerpPacked, packHex } from './color';
+import { BLEND_ADD, BLEND_ALPHA, type DisplayList, type Sprite } from './displaylist';
+import { drawSpaceBackground, drawSpacePlanes, pushSpaceProps, drawMouth, pushCorridorProps, flashColor } from './spaces';
+import { bee, LOOK_ZIP, RIVAL_LOOKS, RIVAL_TRAILS, type BeeLook, type Expr } from './sprites';
+import { TunnelRenderer, Z_FAR, Z_MAX, type View } from './tunnel';
+
+export interface WorldLists {
+  main: DisplayList;
+  decal: DisplayList;
+  glow: DisplayList;
+  fg: DisplayList;
+}
+
+export type PropFn = (w: World, d: Float32Array, o: number, ref: unknown) => void;
+
+const PROP_STRIDE = 10;
+
+/** Depth-sorted prop queue (no per-frame allocation once warm). */
+export class Props {
+  n = 0;
+  z = new Float32Array(2048);
+  d = new Float32Array(2048 * PROP_STRIDE);
+  fn: PropFn[] = [];
+  ref: unknown[] = [];
+  order: number[] = [];
+  private cursor = 0;
+
+  reset(): void {
+    this.n = 0;
+    this.cursor = 0;
+  }
+
+  /** Queue a prop at depth z; returns the data offset for up to 10 floats. */
+  push(z: number, fn: PropFn, ref: unknown = null): number {
+    if (this.n >= this.z.length) {
+      const z2 = new Float32Array(this.z.length * 2);
+      z2.set(this.z);
+      this.z = z2;
+      const d2 = new Float32Array(this.d.length * 2);
+      d2.set(this.d);
+      this.d = d2;
+    }
+    const i = this.n++;
+    this.z[i] = z;
+    this.fn[i] = fn;
+    this.ref[i] = ref;
+    return i * PROP_STRIDE;
+  }
+
+  sort(): void {
+    const o = this.order;
+    o.length = this.n;
+    for (let i = 0; i < this.n; i++) o[i] = i;
+    const z = this.z;
+    o.sort((a, b) => z[b]! - z[a]!);
+    this.cursor = 0;
+  }
+
+  /** Draw queued props with depth >= zMin (they are consumed far to near). */
+  flush(w: World, zMin: number): number {
+    let k = 0;
+    while (this.cursor < this.n) {
+      const i = this.order[this.cursor]!;
+      if (this.z[i]! < zMin) break;
+      this.fn[i]!(w, this.d, i * PROP_STRIDE, this.ref[i]);
+      this.cursor++;
+      k++;
+    }
+    return k;
+  }
+}
+
+const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
+const INK = packHex('#24102a');
+const WHITE = packHex('#ffffff');
+
+export class World {
+  readonly t = new TunnelRenderer();
+  readonly atmos = new Atmosphere();
+  readonly props = new Props();
+  view!: View;
+  L!: WorldLists;
+  reduced = false;
+  expr: Expr = 'smile';
+  /** fog of the space being drawn */
+  fogCol = 0;
+  fogNear = 10;
+  fogFar = 50;
+  /** unit hexagon (pointy top) in screen space, rotated by the camera roll */
+  readonly hx = new Float32Array(6);
+  readonly hy = new Float32Array(6);
+  readonly xs = new Float32Array(64);
+  readonly ys = new Float32Array(64);
+  readonly vis: VisibleSegment[] = [];
+  stats = { props: 0, segs: 0 };
+  /** when the GPU post-FX can do the entry flash, the scene reads it here instead of a soft rect */
+  gpuFlash = false;
+  readonly flash: [number, number, number] = [0, 0, 0];
+  /** current camera segment */
+  seg!: Segment;
+  private readonly mix: ZoneMix = { a: 0, b: 0, w: 0 };
+  private readonly fl: XY = { x: 0, y: 0 };
+  private readonly rv: XY = { x: 0, y: 0 };
+  private readonly v2: View = { s: 0, roll: 0, lampX: 0, lampY: 0, lampZ: 1.3, speed: 0, fov: 1, time: 0, swayX: 0, swayY: 0, boost: 0, camX: 0, camY: 0 };
+
+  get W(): number {
+    return this.t.W;
+  }
+  get H(): number {
+    return this.t.H;
+  }
+  get F(): number {
+    return this.t.F;
+  }
+  get px(): number {
+    return this.t.px;
+  }
+  get py(): number {
+    return this.t.py;
+  }
+
+  resize(w: number, h: number): void {
+    this.t.resize(w, h);
+  }
+
+  /** Clear colour for the frame (what shows where nothing is drawn). */
+  clearColor(s: number): number {
+    return zoneColor(zoneMixAt(s + 17, this.mix), 'fogFar');
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // projection + fog helpers used by the spaces
+
+  P(x: number, y: number, z: number): void {
+    this.t.projectW(x, y, z);
+  }
+
+  setFog(col: number, near: number, far: number): void {
+    this.fogCol = col;
+    this.fogNear = near;
+    this.fogFar = far;
+  }
+
+  fogT(z: number): number {
+    return clamp((z - this.fogNear) / (this.fogFar - this.fogNear), 0, 1);
+  }
+
+  /** Colour fogged to depth z, quantised to 9 levels (flat, no dither). */
+  fc(col: number, z: number): number {
+    return lerpPacked(col, this.fogCol, Math.round(this.fogT(z) * 8) / 8);
+  }
+
+  /** Emit xs/ys[0..n) fogged at depth z, dithered between fog levels. */
+  fpoly(list: DisplayList, n: number, col: number, z: number): void {
+    const L = this.fogT(z) * 8;
+    let i = Math.floor(L);
+    let fr = Math.round((L - i) * 4) * 4;
+    if (fr >= 16) {
+      i++;
+      fr = 0;
+    }
+    if (i >= 8) {
+      list.poly(this.xs, this.ys, n, this.fogCol);
+      return;
+    }
+    list.poly(this.xs, this.ys, n, lerpPacked(col, this.fogCol, i / 8), lerpPacked(col, this.fogCol, (i + 1) / 8), fr);
+  }
+
+  /** Quad from four world points (same depth convention as P). */
+  quad(list: DisplayList, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, x3: number, y3: number, z3: number, col: number, zf: number, flat = false): void {
+    this.P(x0, y0, z0);
+    this.xs[0] = this.t.px;
+    this.ys[0] = this.t.py;
+    this.P(x1, y1, z1);
+    this.xs[1] = this.t.px;
+    this.ys[1] = this.t.py;
+    this.P(x2, y2, z2);
+    this.xs[2] = this.t.px;
+    this.ys[2] = this.t.py;
+    this.P(x3, y3, z3);
+    this.xs[3] = this.t.px;
+    this.ys[3] = this.t.py;
+    if (flat) list.poly(this.xs, this.ys, 4, col);
+    else this.fpoly(list, 4, col, zf);
+  }
+
+  /**
+   * Horizontal plane y between depths zA > zB (drawn far to near), striped across the track every
+   * `period` m of world distance (stripes move with the world: the main speed cue on floors).
+   */
+  hplane(list: DisplayList, y: number, xL: number, xR: number, zA: number, zB: number, colA: number, colB: number, period: number): void {
+    const s = this.view.s;
+    const zNear = Math.max(zB, 0.35);
+    if (zA <= zNear) return;
+    // stripe boundaries at absolute world positions multiple of period/2
+    const half = period / 2;
+    let w = Math.floor((s + zA) / half) * half;
+    let zf = zA;
+    while (zf > zNear) {
+      const zn = Math.max(zNear, w - s);
+      const k = Math.round(w / half);
+      const col = (k & 1) === 0 ? colA : colB;
+      if (zf - zn > 0.001) this.quad(list, xL, y, zf, xR, y, zf, xR, y, zn, xL, y, zn, this.fc(col, (zf + zn) * 0.5), 0, true);
+      zf = zn;
+      w -= half;
+    }
+  }
+
+  /** Vertical wall plane at x between depths zA > zB, striped like hplane. */
+  vplane(list: DisplayList, x: number, yB: number, yT: number, zA: number, zB: number, colA: number, colB: number, period: number): void {
+    const s = this.view.s;
+    const zNear = Math.max(zB, 0.35);
+    if (zA <= zNear) return;
+    const half = period / 2;
+    let w = Math.floor((s + zA) / half) * half;
+    let zf = zA;
+    while (zf > zNear) {
+      const zn = Math.max(zNear, w - s);
+      const k = Math.round(w / half);
+      const col = (k & 1) === 0 ? colA : colB;
+      if (zf - zn > 0.001) this.quad(list, x, yB, zf, x, yT, zf, x, yT, zn, x, yB, zn, this.fc(col, (zf + zn) * 0.5), 0, true);
+      zf = zn;
+      w -= half;
+    }
+  }
+
+  /** Screen-space radius (px) of r metres at depth z. */
+  k(z: number): number {
+    return this.t.F / Math.max(0.05, z);
+  }
+
+  /** Camera-facing hexagon at world (x, y, z), radius r metres (vertex), plus `grow` px. */
+  hex(list: DisplayList, x: number, y: number, z: number, r: number, col: number, grow = 0, fog = true, colB = col, frac = 0): void {
+    this.P(x, y, z);
+    const cx = this.t.px;
+    const cy = this.t.py;
+    const rp = r * this.k(z) + grow;
+    for (let i = 0; i < 6; i++) {
+      this.xs[i] = cx + this.hx[i]! * rp;
+      this.ys[i] = cy + this.hy[i]! * rp;
+    }
+    if (fog) list.poly(this.xs, this.ys, 6, this.fc(col, z), this.fc(colB, z), frac);
+    else list.poly(this.xs, this.ys, 6, col, colB, frac);
+  }
+
+  /** Camera-facing regular n-gon (circle) at world point. */
+  disc(list: DisplayList, x: number, y: number, z: number, r: number, col: number, grow = 0): void {
+    this.P(x, y, z);
+    list.circle(this.t.px, this.t.py, r * this.k(z) + grow, col);
+  }
+
+  /** Camera-facing annulus (hoop) of n segments. */
+  hoop(list: DisplayList, x: number, y: number, z: number, r0: number, r1: number, colA: number, colB: number, n = 16, grow = 0): void {
+    this.P(x, y, z);
+    const cx = this.t.px;
+    const cy = this.t.py;
+    const k = this.k(z);
+    const a0 = r0 * k - grow;
+    const a1 = r1 * k + grow;
+    const cr = this.t.cosR;
+    const sr = this.t.sinR;
+    for (let i = 0; i < n; i++) {
+      const t0 = (i / n) * Math.PI * 2;
+      const t1 = ((i + 1) / n) * Math.PI * 2;
+      const c0 = Math.cos(t0);
+      const s0 = Math.sin(t0);
+      const c1 = Math.cos(t1);
+      const s1 = Math.sin(t1);
+      // light from the upper left: the upper-left arc is the bright one
+      const lit = -(c0 + c1) * 0.3 + (s0 + s1) * 0.4 > 0;
+      const ux0 = c0 * cr - s0 * sr;
+      const uy0 = -(c0 * sr + s0 * cr);
+      const ux1 = c1 * cr - s1 * sr;
+      const uy1 = -(c1 * sr + s1 * cr);
+      this.xs[0] = cx + ux0 * a0;
+      this.ys[0] = cy + uy0 * a0;
+      this.xs[1] = cx + ux0 * a1;
+      this.ys[1] = cy + uy0 * a1;
+      this.xs[2] = cx + ux1 * a1;
+      this.ys[2] = cy + uy1 * a1;
+      this.xs[3] = cx + ux1 * a0;
+      this.ys[3] = cy + uy1 * a0;
+      list.poly(this.xs, this.ys, 4, lit ? colB : colA);
+    }
+  }
+
+  /** Sprite centred on a world point. */
+  sprite(list: DisplayList, s: Sprite, x: number, y: number, z: number, oy = 0): void {
+    this.P(x, y, z);
+    list.sprite(s, Math.round(this.t.px - s.w / 2), Math.round(this.t.py - s.h / 2 + oy));
+  }
+
+  /** A bee (any look) at a world point, `size` metres wide; tiny ones become 2-px dots. */
+  bee(list: DisplayList, look: BeeLook, x: number, y: number, z: number, size: number, phase: number, expr: Expr = 'smile'): void {
+    const px = size * this.k(z);
+    const frame = Math.floor(this.view.time * 26 + phase * 4) & 3;
+    if (px < 3.2) {
+      this.P(x, y, z);
+      const fx = Math.floor(this.t.px);
+      const fy = Math.floor(this.t.py);
+      list.rect(fx, fy, 2, 1, this.fc(packHex(look.body[1]), z));
+      list.rect(fx, fy + 1, 2, 1, this.fc(INK, z));
+      if (frame < 2) list.rect(fx, fy - 1, 1, 1, this.fc(WHITE, z));
+      return;
+    }
+    this.sprite(list, bee(look, px, frame, expr, this.view.time), x, y, z);
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // frame
+
+  frame(view: View, lists: WorldLists, reduced: boolean, expr: Expr): void {
+    this.L = lists;
+    this.reduced = reduced;
+    this.expr = expr;
+    const v = Object.assign(this.v2, view);
+    this.view = v;
+    const s = v.s;
+    this.seg = segmentAt(s);
+
+    // big moments shake the camera: the first metres of every open space
+    const u = wrap(s) - this.seg.start;
+    if (this.seg.open && u < 14 && !reduced) {
+      const a = 2.4 * Math.exp(-u / 4);
+      v.swayX += Math.sin(v.time * 61) * a;
+      v.swayY += Math.cos(v.time * 53) * a;
+    }
+
+    const t = this.t;
+    t.resetStats();
+    t.beginFrame(v);
+    // unit hexagon in screen space
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 6 + (i * Math.PI) / 3;
+      const dx = Math.cos(a);
+      const dy = Math.sin(a);
+      this.hx[i] = dx * t.cosR - dy * t.sinR;
+      this.hy[i] = -(dx * t.sinR + dy * t.cosR);
+    }
+
+    const vis = visibleSegments(s, Z_MAX, this.vis);
+    this.stats.segs = vis.length;
+    // the background belongs to the nearest open space that can be seen
+    let bg: VisibleSegment | null = null;
+    for (const vs of vis) {
+      if (vs.seg.open) {
+        // through a corridor, only what lies within the corridor's draw distance shows
+        if (vs.zs <= 0 || vs.zs < Z_FAR + 1) bg = vs;
+        break;
+      }
+      if (vs.ze > Z_FAR) break;
+    }
+
+    // collect props for every visible segment, then sort once
+    const props = this.props;
+    props.reset();
+    for (const vs of vis) {
+      if (vs.seg.open) pushSpaceProps(this, vs);
+      else pushCorridorProps(this, vs);
+    }
+    this.pushRivals();
+    props.sort();
+
+    if (bg) drawSpaceBackground(this, bg);
+    let drawn = 0;
+    for (let i = vis.length - 1; i >= 0; i--) {
+      const vs = vis[i]!;
+      if (!vs.seg.open) {
+        if (vs.zs > 0.5 && vs.zs < Z_FAR) drawMouth(this, vs);
+        t.build(lists, reduced, vs.z0, vs.z1, vs.ze >= Z_FAR && (vs.zs <= 0 || !bg));
+        if (vs.zs <= 0) {
+          // motes and drips only while flying a corridor
+          this.atmos.update(v);
+          this.atmos.draw(t, v, lists.glow, lists.decal, reduced);
+        }
+      } else {
+        drawSpacePlanes(this, vs);
+      }
+      drawn += props.flush(this, i === 0 ? -1e9 : vs.z0);
+    }
+    this.stats.props = drawn;
+
+    this.drawZip();
+    this.drawFx();
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // actors
+
+  /** Rival i's position at track distance si and time ti (pure: also used for its trail). */
+  rivalAt(i: number, si: number, ti: number, out: XY): XY {
+    const w = opennessAt(si);
+    flightLine(si, this.fl);
+    // tube: spread along the lower half of the tube
+    const a = -Math.PI / 2 + (i - 1) * 0.95 + 0.45 * Math.sin(ti * 0.8 + i * 2.1);
+    const tx = Math.cos(a) * 0.5;
+    const ty = Math.sin(a) * 0.5;
+    // open: flank the racing line
+    const ox = this.fl.x + (i - 1) * 1.5 + 0.6 * Math.sin(ti * 0.9 + i * 3.1);
+    const oy = this.fl.y + 0.5 * Math.sin(ti * 0.7 + i * 2.3) + (i === 1 ? 0.5 : 0);
+    out.x = tx + (ox - tx) * w;
+    out.y = ty + (oy - ty) * w;
+    return out;
+  }
+
+  /** How far ahead of the camera rival i is (m). */
+  rivalAhead(i: number, ti: number): number {
+    return 3.4 + i * 2.3 + 2.4 * Math.sin(ti * 0.33 + i * 2.4) + 1.2 * Math.sin(ti * 0.71 + i);
+  }
+
+  private pushRivals(): void {
+    const v = this.view;
+    for (let i = 0; i < RIVAL_LOOKS.length; i++) {
+      const dz = this.rivalAhead(i, v.time);
+      const o = this.props.push(dz, drawRival, RIVAL_LOOKS[i]);
+      this.props.d[o] = i;
+      this.props.d[o + 1] = dz;
+    }
+  }
+
+  drawRivalAt(i: number, dz: number): void {
+    const v = this.view;
+    const look = RIVAL_LOOKS[i]!;
+    const p = this.rivalAt(i, v.s + dz, v.time, this.rv);
+    const x = p.x;
+    const y = p.y;
+    // trail: the rival's own recent path, streaming back toward the camera
+    const trail = packHex(RIVAL_TRAILS[i]!);
+    const g = this.L.glow;
+    let lx = 0;
+    let ly = 0;
+    const N = this.reduced ? 5 : 9;
+    for (let k = 0; k <= N; k++) {
+      const back = k * 0.045;
+      const zk = dz - v.speed * back;
+      if (zk < 0.5) break;
+      const q = this.rivalAt(i, v.s + zk, v.time - back, this.rv);
+      this.P(q.x, q.y - 0.04, zk);
+      if (k > 0) {
+        const wpx = Math.max(1, 0.09 * this.k(zk) * (1 - k / (N + 1)));
+        const a = Math.round(190 * (1 - k / (N + 1)));
+        const dx = this.t.px - lx;
+        const dy = this.t.py - ly;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = (-dy / len) * wpx;
+        const ny = (dx / len) * wpx;
+        this.xs[0] = lx + nx;
+        this.ys[0] = ly + ny;
+        this.xs[1] = this.t.px + nx;
+        this.ys[1] = this.t.py + ny;
+        this.xs[2] = this.t.px - nx;
+        this.ys[2] = this.t.py - ny;
+        this.xs[3] = lx - nx;
+        this.ys[3] = ly - ny;
+        g.poly(this.xs, this.ys, 4, trail, trail, 0, BLEND_ADD, a);
+      }
+      lx = this.t.px;
+      ly = this.t.py;
+    }
+    this.bee(this.L.main, look, x, y, dz, 0.3, i * 0.37);
+  }
+
+  private drawZip(): void {
+    const v = this.view;
+    this.P(v.lampX, v.lampY, v.lampZ);
+    // a fixed size (not scaled by the breathing FOV) so Zip is always the same crisp sprite
+    const size = this.zipPx();
+    const frame = Math.floor(v.time * 30) & 3;
+    const spr = bee(LOOK_ZIP, size, frame, this.expr, v.time);
+    const bob = Math.sin(v.time * 5.2) * 1.2;
+    const x = Math.round(this.t.px - spr.w / 2);
+    const y = Math.round(this.t.py - spr.h / 2 + bob);
+    // soft shadow-glow under Zip so she always pops off the background
+    this.L.glow.circle(this.t.px, this.t.py + 2, spr.w * 0.62, packHex('#fff2b0'), BLEND_ADD, 26);
+    this.L.fg.sprite(spr, x, y);
+  }
+
+  /** Zip's sprite width in px for the current screen. */
+  zipPx(): number {
+    return Math.round((0.27 * 0.95 * Math.min(this.W, this.H)) / 1.3);
+  }
+
+  private drawFx(): void {
+    const v = this.view;
+    const fg = this.L.fg;
+    const W = this.W;
+    const H = this.H;
+    if (this.reduced) return;
+    // speed lines from the vanishing point, more and longer with speed and boost
+    const vx = this.t.vpx;
+    const vy = this.t.vpy;
+    const n = Math.round(4 + v.boost * 10 + Math.max(0, v.speed - 16) * 0.4);
+    const tq = Math.floor(v.time * 20);
+    const reach = Math.hypot(W, H) * 0.75;
+    for (let i = 0; i < n; i++) {
+      const h = hash01(tq, i, 77);
+      const a = hash01(tq, i, 78) * Math.PI * 2;
+      const r0 = reach * (0.42 + h * 0.4);
+      const r1 = r0 + reach * (0.08 + 0.12 * v.boost + h * 0.05);
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      fg.line(vx + c * r0, vy + sn * r0, vx + c * r1, vy + sn * r1, WHITE, BLEND_ALPHA, Math.round(70 + 90 * v.boost));
+    }
+    // entering an open space: a burst of light
+    const seg = this.seg;
+    const u = wrap(v.s) - seg.start;
+    this.flash[0] = this.flash[1] = this.flash[2] = 0;
+    if (seg.open && u < 10) {
+      const a = Math.round(150 * Math.exp(-u / 2.2));
+      const c = flashColor(seg.kind);
+      if (this.gpuFlash) {
+        this.flash[0] = ((c & 255) / 255) * (a / 255);
+        this.flash[1] = (((c >>> 8) & 255) / 255) * (a / 255);
+        this.flash[2] = (((c >>> 16) & 255) / 255) * (a / 255);
+      } else if (a > 4) fg.rect(0, 0, W, H, c, BLEND_ADD, a);
+    }
+  }
+}
+
+const drawRival: PropFn = (w, d, o) => {
+  w.drawRivalAt(d[o]!, d[o + 1]!);
+};

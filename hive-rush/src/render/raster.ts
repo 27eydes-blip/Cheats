@@ -248,23 +248,41 @@ export class SoftRaster {
     }
   }
 
-  /** Blit a sprite; fully transparent (alpha 0) pixels are skipped. */
+  /** Blit a sprite; fully transparent (alpha 0) pixels are skipped. Opaque runs are copied natively. */
   blit(s: Sprite, x: number, y: number): void {
     const ox = Math.round(x);
     const oy = Math.round(y);
     const W = this.w;
     const H = this.h;
+    if (ox >= W || oy >= H || ox + s.w <= 0 || oy + s.h <= 0) return;
+    const runs = s.runs ?? (s.runs = spriteRuns(s));
     const buf = this.buf;
-    for (let sy = 0; sy < s.h; sy++) {
-      const ty = oy + sy;
+    const data = s.data;
+    for (let i = 0; i < runs.length; i += 3) {
+      const ty = oy + runs[i]!;
       if (ty < 0 || ty >= H) continue;
-      for (let sx = 0; sx < s.w; sx++) {
-        const tx = ox + sx;
-        if (tx < 0 || tx >= W) continue;
-        const p = s.data[sy * s.w + sx]!;
-        if (p >>> 24 === 0) continue;
-        buf[ty * W + tx] = p;
-      }
+      let a = runs[i + 1]!;
+      let e = runs[i + 2]!;
+      if (ox + a < 0) a = -ox;
+      if (ox + e > W) e = W - ox;
+      if (a >= e) continue;
+      const src = runs[i]! * s.w;
+      buf.set(data.subarray(src + a, src + e), ty * W + ox + a);
     }
   }
+}
+
+/** Opaque runs of a sprite: triples (row, x0, x1 exclusive). */
+export function spriteRuns(s: Sprite): Int32Array {
+  const out: number[] = [];
+  for (let y = 0; y < s.h; y++) {
+    let x = 0;
+    while (x < s.w) {
+      while (x < s.w && s.data[y * s.w + x]! >>> 24 === 0) x++;
+      const a = x;
+      while (x < s.w && s.data[y * s.w + x]! >>> 24 !== 0) x++;
+      if (x > a) out.push(y, a, x);
+    }
+  }
+  return new Int32Array(out);
 }

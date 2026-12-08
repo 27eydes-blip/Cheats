@@ -10,16 +10,18 @@ import { availableSize, chooseResolution, type Resolution } from '../core/displa
 import { FixedStepLoop, SIM_DT } from '../core/loop';
 import { loadSettings, readDevFlags, type DevFlags, type Settings } from '../core/settings';
 import { AttractPilot } from '../sim/attract';
-import { Atmosphere } from '../render/atmosphere';
 import type { RenderBackend } from '../render/backends/backend';
 import { Canvas2DBackend } from '../render/backends/canvas2d';
 import { GraphicsBackend } from '../render/backends/graphics';
 import { SoftBackend } from '../render/backends/soft';
 import { DisplayList } from '../render/displaylist';
 import { HivePostFX } from '../render/postfx';
-import { TunnelRenderer, type View } from '../render/tunnel';
-import { APOTHEM } from '../world/geometry';
-import { paletteFor, zoneColor, zoneIndexAt, zoneMixAt, type ZoneMix } from '../world/zones';
+import { type View } from '../render/tunnel';
+import { World } from '../render/world';
+import { beginSpriteFrame, pumpWarm, warmCommonSprites } from '../render/sprites';
+import { EXPRS } from '../sim/attract';
+import { CRUISE, BOOST, heroPoint, SEGMENTS, segmentAt } from '../world/track';
+import { paletteFor, zoneMixAt, type ZoneMix } from '../world/zones';
 import { FrameStats, PerfOverlay } from '../ui/perf';
 import { TitleOverlay } from '../ui/title';
 
@@ -42,6 +44,8 @@ export interface HiveDebug {
   setTitle(v: boolean): void;
   jump(s: number): void;
   view(): View;
+  /** art-review stills: one per space kind */
+  shots(): { name: string; s: number; title?: boolean }[];
 }
 
 declare global {
@@ -56,10 +60,9 @@ export class HiveScene extends Phaser.Scene {
   private settings!: Settings;
   private loop = new FixedStepLoop();
   private pilot!: AttractPilot;
-  private tunnel = new TunnelRenderer();
-  private atmos = new Atmosphere();
+  private world = new World();
   private title = new TitleOverlay();
-  private lists = { main: new DisplayList(), decal: new DisplayList(1024, 8192), glow: new DisplayList(2048, 16384), ui: new DisplayList(64, 256) };
+  private lists = { main: new DisplayList(), decal: new DisplayList(1024, 8192), glow: new DisplayList(2048, 16384), fg: new DisplayList(256, 4096), ui: new DisplayList(64, 256) };
   private backend!: RenderBackend;
   private tex: Phaser.Textures.CanvasTexture | null = null;
   private image: Phaser.GameObjects.Image | null = null;
@@ -72,7 +75,7 @@ export class HiveScene extends Phaser.Scene {
   private frameWaiters: (() => void)[] = [];
   private renderStart = 0;
   private framesDrawn = 0;
-  private view: View = { s: 0, roll: 0, lampX: 0, lampY: 0, lampZ: 1.3, speed: 0, fov: 1, time: 0, swayX: 0, swayY: 0, boost: 0 };
+  private view: View = { s: 0, roll: 0, lampX: 0, lampY: 0, lampZ: 1.3, speed: 0, fov: 1, time: 0, swayX: 0, swayY: 0, boost: 0, camX: 0, camY: 0 };
   private readonly mix: ZoneMix = { a: 0, b: 0, w: 0 };
   private readonly palette = new Float32Array(96);
   private lastViewTime = 0;
@@ -91,18 +94,19 @@ export class HiveScene extends Phaser.Scene {
     this.showTitle = !this.flags.noTitle;
     this.res = chooseResolution(availableSize().w, availableSize().h, window.devicePixelRatio || 1);
     this.pilot = new AttractPilot(this.flags.seed, {
-      cruise: this.flags.speed ?? 16,
-      boostSpeed: (this.flags.speed ?? 16) + 7,
+      cruise: this.flags.speed ?? CRUISE,
+      boostSpeed: (this.flags.speed ?? CRUISE) + (BOOST - CRUISE),
       start: this.flags.at,
     });
     this.perf = new PerfOverlay(this.flags.perf);
     this.setupFrame();
     this.applyCanvasSize();
+    warmCommonSprites(this.world.zipPx());
 
     window.addEventListener('resize', () => this.onResize());
     this.input.keyboard?.on('keydown-P', () => this.perf.toggle());
     this.input.keyboard?.on('keydown-SPACE', () => (this.showTitle = !this.showTitle));
-    for (let i = 1; i <= 6; i++) this.input.keyboard?.on(`keydown-${'ZERO,ONE,TWO,THREE,FOUR,FIVE,SIX'.split(',')[i]}`, () => this.jumpToZone(i - 1));
+    for (let i = 1; i <= 8; i++) this.input.keyboard?.on(`keydown-${'ZERO,ONE,TWO,THREE,FOUR,FIVE,SIX,SEVEN,EIGHT'.split(',')[i]}`, () => this.jumpToZone(i - 1));
     this.input.on('pointerdown', () => (this.showTitle = !this.showTitle));
 
     this.game.events.on(Phaser.Core.Events.PRE_RENDER, () => (this.renderStart = performance.now()));
@@ -130,8 +134,8 @@ export class HiveScene extends Phaser.Scene {
         ...this.stats.summary(),
         last: { ...this.stats.last },
         phases: this.stats.phaseSummary(),
-        cells: this.tunnel.stats.cells,
-        polys: this.tunnel.stats.polys,
+        cells: this.world.t.stats.cells,
+        polys: this.world.t.stats.polys,
         ticks: this.loop.ticks,
       }),
       resetStats: () => this.stats.reset(),
@@ -140,6 +144,10 @@ export class HiveScene extends Phaser.Scene {
       setTitle: (v: boolean) => (this.showTitle = v),
       jump: (s: number) => this.jumpTo(s),
       view: () => ({ ...this.view }),
+      shots: () => [
+        { name: 'title', s: heroPoint(SEGMENTS[1]!) - 30, title: true },
+        ...SEGMENTS.filter((g) => g.open || g.index === 2).map((g) => ({ name: g.open ? g.kind : 'corridor', s: g.open ? heroPoint(g) : g.start + g.len * 0.5 })),
+      ],
     };
     document.body.dataset.ready = '1';
   }
@@ -147,7 +155,7 @@ export class HiveScene extends Phaser.Scene {
   private setupFrame(): void {
     const { width: W, height: H } = this.res;
     this.scale.resize(W, H);
-    this.tunnel.resize(W, H);
+    this.world.resize(W, H);
     const useGraphics = this.flags.backend === 'graphics';
     if (!this.tex) {
       this.tex = this.textures.createCanvas(FRAME_KEY, W, H);
@@ -166,6 +174,7 @@ export class HiveScene extends Phaser.Scene {
         this.cameras.main.setPostPipeline(HivePostFX.KEY);
         const p = this.cameras.main.getPostPipeline(HivePostFX.KEY);
         this.post = (Array.isArray(p) ? p[0] : p) as HivePostFX;
+        this.world.gpuFlash = true;
       }
     } else {
       this.tex.setSize(W, H);
@@ -216,8 +225,9 @@ export class HiveScene extends Phaser.Scene {
   }
 
   private jumpToZone(i: number): void {
-    const starts = [0, 300, 700, 1150, 1600, 2050];
-    this.jumpTo((starts[i] ?? 0) + 5);
+    const open = SEGMENTS.filter((g) => g.open);
+    const g = open[i % open.length]!;
+    this.jumpTo(g.start - 25);
   }
 
   override update(): void {
@@ -245,23 +255,23 @@ export class HiveScene extends Phaser.Scene {
     L.ui.reset();
     this.adaptQuality(realDt);
     const reduced = this.settings.reducedEffects || this.quality >= 2;
-    this.tunnel.lodNear = this.quality === 0 ? 9 : 6;
-    this.tunnel.beginFrame(this.view);
-    this.tunnel.build(L, reduced);
-    this.atmos.update(this.view);
-    this.atmos.draw(this.tunnel, this.view, L.glow, L.decal, reduced);
-    const zone = zoneIndexAt(this.view.s + 2);
-    this.title.draw(L.ui, this.res.width, this.res.height, this.view.time, this.showTitle, zone, vdt);
+    this.world.t.lodNear = this.quality === 0 ? 7.5 : 5.5;
+    if (!this.flags.capture) beginSpriteFrame(1.2);
+    L.fg.reset();
+    this.world.frame(this.view, L, reduced, EXPRS[this.pilot.cur.expr] ?? 'smile');
+    const seg = segmentAt(this.view.s + 2);
+    this.title.draw(L.ui, this.res.width, this.res.height, this.view.time, this.showTitle, seg.open ? seg.index : -1, vdt);
     const t2 = performance.now();
 
     // --- draw -------------------------------------------------------------------------------
-    zoneMixAt(this.view.s + 17, this.mix);
-    this.backend.draw([L.main, L.decal, L.glow, L.ui], zoneColor(this.mix, 'fogFar'));
+    this.backend.draw([L.main, L.decal, L.glow, L.fg, L.ui], this.world.clearColor(this.view.s));
     const t3 = performance.now();
     this.backend.present();
     const t4 = performance.now();
 
     this.updatePost();
+    // spare time on light frames pre-paints sprites the race will need
+    if (!this.flags.capture && !location.search.includes("nowarm") && performance.now() - t0 < 7) pumpWarm(this.showTitle ? 4 : 2);
 
     const last = this.stats.last;
     last.sim = t1 - t0;
@@ -272,7 +282,7 @@ export class HiveScene extends Phaser.Scene {
     last.frame = realDt * 1000;
     this.stats.push(realDt * 1000, last.cpu);
     if (window.__hive) window.__hive.frames++;
-    this.perf.update(realDt, this.stats, `${this.res.width}x${this.res.height} x${this.res.scale}  ${this.backend.name}  q${this.quality} cells ${this.tunnel.stats.cells} polys ${this.tunnel.stats.polys}\ns ${this.view.s.toFixed(0)} m  v ${this.view.speed.toFixed(1)}`);
+    this.perf.update(realDt, this.stats, `${this.res.width}x${this.res.height} x${this.res.scale}  ${this.backend.name}  q${this.quality} cells ${this.world.t.stats.cells} polys ${this.world.t.stats.polys} props ${this.world.stats.props}\n${segmentAt(this.view.s).kind} s ${this.view.s.toFixed(0)} m  v ${this.view.speed.toFixed(1)}`);
   }
 
   /**
@@ -311,20 +321,21 @@ export class HiveScene extends Phaser.Scene {
     const l = (x: number, y: number): number => x + (y - x) * alpha;
     const v = this.view;
     v.s = l(a.s, b.s);
-    const theta = l(a.theta, b.theta);
-    const rho = l(a.rho, b.rho);
-    const roll = l(a.roll, b.roll);
     v.time = (b.tick - 1 + alpha) * SIM_DT;
     v.speed = l(a.speed, b.speed);
     v.boost = l(a.boost, b.boost);
     const reducedMotion = this.settings.reducedMotion;
-    // the bee is kept at the bottom of the screen: roll the world so its angle points down
-    v.roll = -Math.PI / 2 - roll + (reducedMotion ? 0 : Math.sin(v.time * 0.7) * 0.015);
-    v.lampX = Math.cos(theta) * rho * APOTHEM;
-    v.lampY = Math.sin(theta) * rho * APOTHEM;
+    // roll is wrapped to (-pi, pi]: interpolate along the short way round
+    let dr = b.viewRoll - a.viewRoll;
+    dr -= Math.PI * 2 * Math.round(dr / (Math.PI * 2));
+    v.roll = a.viewRoll + dr * alpha + (reducedMotion ? 0 : Math.sin(v.time * 0.7) * 0.015);
+    v.lampX = l(a.x, b.x);
+    v.lampY = l(a.y, b.y);
     v.lampZ = 1.3;
+    v.camX = l(a.camX, b.camX);
+    v.camY = l(a.camY, b.camY);
     // FOV breathes with speed: boost widens the view ~10%
-    v.fov = 1 / (1 + 0.1 * v.boost + Math.max(0, v.speed - 14) * 0.003);
+    v.fov = 1 / (1 + 0.1 * v.boost + Math.max(0, v.speed - 16) * 0.003);
     v.swayX = reducedMotion ? 0 : Math.sin(v.time * 0.9) * 0.6;
     v.swayY = reducedMotion ? 0 : Math.sin(v.time * 1.3 + 1) * 0.5 - (this.res.height > this.res.width ? this.res.height * 0.04 : 0);
   }
@@ -342,7 +353,10 @@ export class HiveScene extends Phaser.Scene {
     p.params.chroma = s.chroma ? this.view.boost * 0.045 : 0;
     p.params.shimmer = 0;
     p.params.vignette = s.vignette ? 1 : 0;
-    p.params.quant = s.dither ? 1 : 0;
-    p.params.grain = s.grain && !reduced ? 0.035 : 0;
+    // palette quantisation off: the world is authored in exact colours now, and a 32-colour zone
+    // palette turned the sky and the meadow amber (ART_LOG round 01)
+    p.params.quant = 0;
+    p.params.grain = 0;
+    p.params.flash = this.world.flash;
   }
 }

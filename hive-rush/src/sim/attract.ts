@@ -1,9 +1,19 @@
 /**
- * Attract-mode pilot: a deterministic "ghost bee" that flies the hive behind the title screen.
+ * Attract-mode pilot: a deterministic "ghost Zip" that races the hive behind the title screen.
  * Pure: a function of (seed, tick count). No Phaser, no Math.random, no clocks.
+ *
+ * In corridors Zip orbits the tube (the camera rolls so she stays at the bottom of the screen);
+ * in open spaces she follows the racing line with a spring and the camera follows her, banking
+ * into turns. The two blend over the mouths (track openness), and near a mouth the tube orbit
+ * settles at the bottom so tube and open flight meet without a jump.
  */
 import { Rng } from '../core/rng';
 import { SIM_DT } from '../core/loop';
+import { flightLine, TUBE_Y, type XY } from '../world/flight';
+import { APOTHEM } from '../world/geometry';
+import { BOOST, CRUISE, opennessAt, segmentAt, trackScalar, wrap } from '../world/track';
+
+export const EXPRS = ['smile', 'grin', 'wide', 'joy'] as const;
 
 export interface PilotState {
   tick: number;
@@ -20,6 +30,21 @@ export interface PilotState {
   roll: number;
   /** 0..1 eased boost amount */
   boost: number;
+  /** open-space flight position and velocity (m) */
+  ox: number;
+  oy: number;
+  ovx: number;
+  ovy: number;
+  /** final bee position, camera offset and screen roll (blended tube/open) */
+  x: number;
+  y: number;
+  camX: number;
+  camY: number;
+  viewRoll: number;
+  /** 0 tube .. 1 open */
+  open: number;
+  /** index into EXPRS */
+  expr: number;
 }
 
 export interface PilotConfig {
@@ -28,7 +53,11 @@ export interface PilotConfig {
   start: number;
 }
 
-export const DEFAULT_PILOT: PilotConfig = { cruise: 16, boostSpeed: 23, start: 0 };
+export const DEFAULT_PILOT: PilotConfig = { cruise: CRUISE, boostSpeed: BOOST, start: 0 };
+
+const TAU = Math.PI * 2;
+const wrapPi = (a: number): number => a - TAU * Math.round(a / TAU);
+const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 export class AttractPilot {
   readonly cur: PilotState;
@@ -39,6 +68,7 @@ export class AttractPilot {
   private nextTurn = 0;
   private boostLeft = 0;
   private nextBoost = 0;
+  private readonly fl: XY = { x: 0, y: 0 };
 
   constructor(
     seed: number,
@@ -55,10 +85,27 @@ export class AttractPilot {
       rhoVel: 0,
       roll: -Math.PI / 2,
       boost: 0,
+      ox: 0,
+      oy: TUBE_Y,
+      ovx: 0,
+      ovy: 0,
+      x: 0,
+      y: TUBE_Y,
+      camX: 0,
+      camY: 0,
+      viewRoll: 0,
+      open: 0,
+      expr: 0,
     };
+    // start already on the racing line if the start is in an open space
+    flightLine(cfg.start, this.fl);
+    this.cur.ox = this.fl.x;
+    this.cur.oy = this.fl.y;
     this.prev = { ...this.cur };
     this.nextTurn = 60;
     this.nextBoost = Math.round(60 * (4 + this.rng.float() * 3));
+    this.place();
+    Object.assign(this.prev, this.cur);
   }
 
   step(): void {
@@ -81,12 +128,23 @@ export class AttractPilot {
     const boosting = this.boostLeft > 0;
     if (boosting) this.boostLeft--;
 
+    // near a mouth the orbit settles at the bottom of the tube
+    const bias = opennessAt(c.s + c.speed * 0.6, 20);
+    let tTheta = this.targetTheta;
+    let tRho = this.targetRho;
+    if (bias > 0) {
+      const bottom = -Math.PI / 2 + TAU * Math.round((c.theta + Math.PI / 2) / TAU);
+      tTheta = tTheta + (bottom - tTheta) * Math.min(1, bias * 2.5);
+      tRho = tRho + (0.55 - tRho) * Math.min(1, bias * 2.5);
+      if (bias > 0.3) this.targetTheta = bottom;
+    }
+
     // critically damped springs (cinematic omega; the player's is 18)
     const w = 4.2;
-    c.thetaVel += (w * w * (this.targetTheta - c.theta) - 2 * w * c.thetaVel) * dt;
+    c.thetaVel += (w * w * (tTheta - c.theta) - 2 * w * c.thetaVel) * dt;
     c.theta += c.thetaVel * dt;
     const wr = 3.2;
-    c.rhoVel += (wr * wr * (this.targetRho - c.rho) - 2 * wr * c.rhoVel) * dt;
+    c.rhoVel += (wr * wr * (tRho - c.rho) - 2 * wr * c.rhoVel) * dt;
     c.rho += c.rhoVel * dt;
     if (c.rho < 0.1) c.rho = 0.1;
     if (c.rho > 0.78) c.rho = 0.78;
@@ -94,10 +152,56 @@ export class AttractPilot {
     // camera roll follows the bee with a 0.12 s lag
     c.roll += (c.theta - c.roll) * (1 - Math.exp(-dt / 0.12));
 
-    // speed eases, never snaps
-    const target = boosting ? this.cfg.boostSpeed : this.cfg.cruise;
-    c.speed += (target - c.speed) * (1 - Math.exp(-dt / (boosting ? 0.25 : 0.6)));
-    c.boost += ((boosting ? 1 : 0) - c.boost) * (1 - Math.exp(-dt / (boosting ? 0.09 : 0.35)));
+    // open flight: spring toward the racing line a little ahead
+    flightLine(c.s + c.speed * 0.3, this.fl);
+    const wo = 4.6;
+    c.ovx += (wo * wo * (this.fl.x - c.ox) - 2 * wo * c.ovx) * dt;
+    c.ovy += (wo * wo * (this.fl.y - c.oy) - 2 * wo * c.ovy) * dt;
+    c.ox += c.ovx * dt;
+    c.oy += c.ovy * dt;
+
+    // speed eases, never snaps; the Drop is a dive at full speed
+    const seg = segmentAt(c.s);
+    const diving = seg.kind === 'drop';
+    const target = boosting || diving ? this.cfg.boostSpeed : this.cfg.cruise;
+    c.speed += (target - c.speed) * (1 - Math.exp(-dt / (boosting || diving ? 0.25 : 0.6)));
+    c.boost += ((boosting || diving ? 1 : 0) - c.boost) * (1 - Math.exp(-dt / (boosting ? 0.09 : 0.35)));
     c.s += c.speed * dt;
+    this.place();
+  }
+
+  /** Blend tube and open flight into the final position, camera and roll; pick a face. */
+  private place(): void {
+    const c = this.cur;
+    const w = opennessAt(c.s);
+    c.open = w;
+    const rs = trackScalar(c.s, 'radius');
+    const tx = Math.cos(c.theta) * c.rho * APOTHEM * rs;
+    const ty = Math.sin(c.theta) * c.rho * APOTHEM * rs;
+    if (w <= 0) {
+      // in a tube the open-flight state shadows the bee so the hand-over is seamless
+      c.ox = tx;
+      c.oy = ty;
+      c.ovx = 0;
+      c.ovy = 0;
+    }
+    c.x = tx + (c.ox - tx) * w;
+    c.y = ty + (c.oy - ty) * w;
+    c.camX = w * c.x;
+    c.camY = w * (c.y - TUBE_Y);
+
+    const seg = segmentAt(c.s);
+    const u = wrap(c.s) - seg.start;
+    let openRoll = Math.max(-0.35, Math.min(0.35, -c.ovx * 0.07));
+    if (seg.kind === 'drop') openRoll += (u / seg.len) * TAU * 2;
+    if (seg.kind === 'outside') openRoll += TAU * smooth((u - 5) / 22);
+    const tubeRoll = wrapPi(-Math.PI / 2 - c.roll);
+    c.viewRoll = wrapPi(tubeRoll + wrapPi(wrapPi(openRoll) - tubeRoll) * w);
+
+    let e = 0;
+    if (seg.kind === 'drop' && u > 2) e = 2;
+    else if (seg.kind === 'outside' && u < 45) e = 3;
+    else if (c.boost > 0.5) e = 1;
+    c.expr = e;
   }
 }

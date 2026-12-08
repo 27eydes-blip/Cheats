@@ -49,6 +49,7 @@ uniform float uQuant;
 uniform float uGrain;
 uniform float uDesat;
 uniform float uGold;
+uniform vec3 uFlash;
 uniform vec3 uPalette[32];
 varying vec2 outTexCoord;
 
@@ -88,6 +89,8 @@ void main() {
     col = texture2D(uMainSampler, uv).rgb;
   }
   col += texture2D(uBloom, uv).rgb * uBloomAmt;
+  // burst of light entering a big space (centre-weighted)
+  col += uFlash * (1.0 - r2 * 1.2);
   float dither = bayer4(px);
   // dithered vignette: quantised to 1/6 steps so it reads as pixel-art bands
   if (uVignette > 0.0) {
@@ -133,6 +136,8 @@ export interface PostParams {
   grain: number;
   desat: number;
   gold: number;
+  /** additive flash colour, premultiplied by its strength (0..1 rgb) */
+  flash: [number, number, number];
   palette: Float32Array;
 }
 
@@ -148,6 +153,7 @@ export class HivePostFX extends Phaser.Renderer.WebGL.Pipelines.PostFXPipeline {
     grain: 0.02,
     desat: 0,
     gold: 0,
+    flash: [0, 0, 0],
     palette: new Float32Array(96),
   };
   /** CPU time (ms) spent issuing the post passes last frame */
@@ -195,6 +201,7 @@ export class HivePostFX extends Phaser.Renderer.WebGL.Pipelines.PostFXPipeline {
     this.set1f('uGrain', p.grain, fin);
     this.set1f('uDesat', p.desat, fin);
     this.set1f('uGold', p.gold, fin);
+    this.set3f('uFlash', p.flash[0], p.flash[1], p.flash[2], fin);
     fin.set3fv('uPalette', p.palette);
     this.set1i('uBloom', 1, fin);
     gl.activeTexture(gl.TEXTURE1);

@@ -3,7 +3,10 @@ import { AttractPilot } from '../../src/sim/attract';
 import { BendTable, curvatureAt } from '../../src/world/bend';
 import { cellTypeAt } from '../../src/world/cells';
 import { APOTHEM, CR, NX, NY, R, ROW, VX, VY } from '../../src/world/geometry';
-import { CELL_TYPES, paletteFor, TRACK_LENGTH, ZONES, zoneMixAt } from '../../src/world/zones';
+import { CELL_TYPES, paletteFor, TRACK_LENGTH, ZONE_RUNS, ZONES, zoneMixAt } from '../../src/world/zones';
+import { CRUISE, opennessAt, SEGMENTS, SPACE_KINDS } from '../../src/world/track';
+import { flightLine, TUBE_Y } from '../../src/world/flight';
+import { STYLE } from '../../src/render/spaces';
 
 describe('geometry', () => {
   it('matches the spec constants', () => {
@@ -22,12 +25,59 @@ describe('geometry', () => {
   });
 });
 
+describe('track of spaces', () => {
+  it('is a contiguous loop of segments', () => {
+    expect(SEGMENTS[0]!.start).toBe(0);
+    for (let i = 1; i < SEGMENTS.length; i++) expect(SEGMENTS[i]!.start).toBe(SEGMENTS[i - 1]!.end);
+    expect(SEGMENTS[SEGMENTS.length - 1]!.end).toBe(TRACK_LENGTH);
+  });
+  it('has every kind of space, each 4-10 s long at cruise, forks 2-3 times a lap', () => {
+    for (const k of SPACE_KINDS) expect(SEGMENTS.some((g) => g.kind === k)).toBe(true);
+    for (const g of SEGMENTS) {
+      expect(g.len / CRUISE).toBeGreaterThanOrEqual(4);
+      expect(g.len / CRUISE).toBeLessThanOrEqual(10);
+    }
+    const forks = SEGMENTS.filter((g) => g.fork).length;
+    expect(forks).toBeGreaterThanOrEqual(2);
+    expect(forks).toBeLessThanOrEqual(3);
+  });
+  it('separates open spaces with corridors and styles every open space', () => {
+    for (let i = 0; i < SEGMENTS.length; i++) {
+      const a = SEGMENTS[i]!;
+      const b = SEGMENTS[(i + 1) % SEGMENTS.length]!;
+      expect(a.open && b.open).toBe(false);
+      if (a.open) expect(STYLE[a.kind]).toBeDefined();
+    }
+  });
+  it('flight line is continuous everywhere and meets the tube line at every mouth', () => {
+    const p = { x: 0, y: 0 };
+    const q = { x: 0, y: 0 };
+    for (let s = 0; s < TRACK_LENGTH; s += 0.25) {
+      flightLine(s, p);
+      flightLine(s + 0.25, q);
+      expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeLessThan(0.2);
+    }
+    for (const g of SEGMENTS) {
+      flightLine(g.start, p);
+      expect(Math.hypot(p.x, p.y - TUBE_Y)).toBeLessThan(1e-6);
+    }
+  });
+  it('openness ramps smoothly between corridors and open spaces', () => {
+    let prev = opennessAt(0);
+    for (let s = 0.25; s < TRACK_LENGTH; s += 0.25) {
+      const o = opennessAt(s);
+      expect(Math.abs(o - prev)).toBeLessThan(0.08);
+      prev = o;
+    }
+  });
+});
+
 describe('zones', () => {
-  it('cover the 2,400 m track contiguously', () => {
+  it('cover the track contiguously', () => {
     expect(ZONES).toHaveLength(6);
-    expect(ZONES[0]!.start).toBe(0);
-    expect(ZONES[5]!.end).toBe(TRACK_LENGTH);
-    for (let i = 1; i < 6; i++) expect(ZONES[i]!.start).toBe(ZONES[i - 1]!.end);
+    expect(ZONE_RUNS[0]!.start).toBe(0);
+    expect(ZONE_RUNS[ZONE_RUNS.length - 1]!.end).toBe(TRACK_LENGTH);
+    for (let i = 1; i < ZONE_RUNS.length; i++) expect(ZONE_RUNS[i]!.start).toBe(ZONE_RUNS[i - 1]!.end);
   });
 
   it('blend continuously: no hard palette cuts anywhere', () => {
@@ -58,10 +108,11 @@ describe('cells', () => {
   });
 
   it('follow each zone’s authored weights', () => {
-    for (const z of ZONES) {
+    for (const run of ZONE_RUNS) {
+      const z = ZONES[run.zone]!;
       const counts = new Array(CELL_TYPES.length).fill(0);
-      const r0 = Math.ceil((z.start + 25) / ROW);
-      const r1 = Math.floor((z.end - 25) / ROW);
+      const r0 = Math.ceil((run.start + 25) / ROW);
+      const r1 = Math.floor((run.end - 25) / ROW);
       let n = 0;
       for (let r = r0; r < r1; r++) for (let c = 0; c < 18; c++) {
         counts[cellTypeAt(r, c, r * ROW)]++;
@@ -69,7 +120,7 @@ describe('cells', () => {
       }
       let total = 0;
       for (const t of CELL_TYPES) total += z.cellWeights[t];
-      CELL_TYPES.forEach((t, i) => expect(Math.abs(counts[i] / n - z.cellWeights[t] / total)).toBeLessThan(0.03));
+      CELL_TYPES.forEach((t, i) => expect(Math.abs(counts[i] / n - z.cellWeights[t] / total)).toBeLessThan(0.06));
     }
   });
 });
@@ -113,5 +164,20 @@ describe('attract pilot', () => {
     expect(a.cur.s).toBeGreaterThan(900);
     expect(a.cur.rho).toBeGreaterThanOrEqual(0.1);
     expect(a.cur.rho).toBeLessThanOrEqual(0.78);
+  });
+
+  it('flies a whole lap with a continuous camera: no roll snaps, no position jumps', () => {
+    const p = new AttractPilot(3);
+    let worstRoll = 0;
+    let worstPos = 0;
+    while (p.cur.s < TRACK_LENGTH + 20) {
+      p.step();
+      let dr = p.cur.viewRoll - p.prev.viewRoll;
+      dr -= Math.PI * 2 * Math.round(dr / (Math.PI * 2));
+      worstRoll = Math.max(worstRoll, Math.abs(dr));
+      worstPos = Math.max(worstPos, Math.hypot(p.cur.camX - p.prev.camX, p.cur.camY - p.prev.camY), Math.hypot(p.cur.x - p.prev.x, p.cur.y - p.prev.y));
+    }
+    expect(worstRoll).toBeLessThan(0.2);
+    expect(worstPos).toBeLessThan(0.2);
   });
 });

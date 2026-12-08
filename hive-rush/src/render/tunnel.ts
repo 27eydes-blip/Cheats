@@ -38,6 +38,9 @@ export interface View {
   speed: number;
   /** focal-length multiplier (FOV breathing; <1 is wider) */
   fov: number;
+  /** camera offset in the cross-section (m): 0 in corridors, follows the bee in open spaces */
+  camX: number;
+  camY: number;
   /** deterministic animation clock (s) */
   time: number;
   /** screen-space camera sway in internal px */
@@ -60,6 +63,8 @@ export interface TunnelStats {
 
 const Z_NEAR = 0.42;
 export const Z_FAR = 17.2;
+/** draw distance of the open spaces */
+export const Z_MAX = 52;
 const LOD_NEAR = 9;
 const LOD_MID = 14;
 /** shade -> ramp step for wax rims */
@@ -85,7 +90,7 @@ export class TunnelRenderer {
   cx = 0;
   cy = 0;
   F = 0;
-  readonly bend = new BendTable(Z_FAR + 2, 0.1);
+  readonly bend = new BendTable(Z_MAX + 2, 0.2);
   readonly cache = new CellTypeCache(ROW);
   stats: TunnelStats = { cells: 0, polys: 0 };
   /** distance (m) inside which cells get full recess/bevel detail; lowered by adaptive quality */
@@ -97,8 +102,8 @@ export class TunnelRenderer {
   /** screen radius of the tunnel at Z_FAR */
   vpr = 0;
 
-  private cosR = 1;
-  private sinR = 0;
+  cosR = 1;
+  sinR = 0;
   private view!: View;
   private readonly mix: ZoneMix = { a: 0, b: 0, w: 0 };
   private readonly bs = { x: 0, y: 0, r: 1 };
@@ -134,8 +139,21 @@ export class TunnelRenderer {
   /** Project a cross-section point (unscaled x, y) at depth z; result in px/py. */
   project(x: number, y: number, z: number): void {
     this.bend.sample(z, this.bs);
-    const X = x * this.bs.r + this.bs.x;
-    const Y = y * this.bs.r + this.bs.y;
+    const X = x * this.bs.r + this.bs.x - this.view.camX;
+    const Y = y * this.bs.r + this.bs.y - this.view.camY;
+    const xr = X * this.cosR - Y * this.sinR;
+    const yr = X * this.sinR + Y * this.cosR;
+    const k = this.F / (z < 0.05 ? 0.05 : z);
+    this.px = this.cx + xr * k;
+    this.py = this.cy - yr * k;
+    this.pz = z;
+  }
+
+  /** Project a world point (m, no tunnel radius scaling) at depth z; result in px/py. */
+  projectW(x: number, y: number, z: number): void {
+    this.bend.sample(z, this.bs);
+    const X = x + this.bs.x - this.view.camX;
+    const Y = y + this.bs.y - this.view.camY;
     const xr = X * this.cosR - Y * this.sinR;
     const yr = X * this.sinR + Y * this.cosR;
     const k = this.F / (z < 0.05 ? 0.05 : z);
@@ -170,17 +188,20 @@ export class TunnelRenderer {
   }
 
   /** Emit the whole tunnel. beginFrame() first. */
-  build(lists: TunnelLists, reduced: boolean): void {
+  build(lists: TunnelLists, reduced: boolean, zMin = 0, zMax = Z_FAR, background = true): void {
     const v = this.view;
     const { main } = lists;
+
+    if (background) this.drawBackground(main, lists.glow);
+
+    const rMin = Math.ceil((v.s + Math.max(Z_NEAR + CR, zMin + CR * 0.5)) / ROW);
+    const rMax = Math.floor((v.s + Math.min(Z_FAR, zMax - CR * 0.5)) / ROW);
+    for (let r = rMax; r >= rMin; r--) this.drawRow(r, lists, reduced);
+  }
+
+  resetStats(): void {
     this.stats.cells = 0;
     this.stats.polys = 0;
-
-    this.drawBackground(main, lists.glow);
-
-    const rMin = Math.ceil((v.s + Z_NEAR + CR) / ROW);
-    const rMax = Math.floor((v.s + Z_FAR) / ROW);
-    for (let r = rMax; r >= rMin; r--) this.drawRow(r, lists, reduced);
   }
 
   private drawBackground(main: DisplayList, glow: DisplayList): void {

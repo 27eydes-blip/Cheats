@@ -4,7 +4,7 @@
  */
 import { packHex } from '../render/color';
 import { BLEND_ALPHA, type DisplayList, type Sprite } from '../render/displaylist';
-import { ZONES } from '../world/zones';
+import { SEGMENTS } from '../world/track';
 import { bakeText, textWidth } from './font';
 
 export const CREDIT = 'Gleyde Technologies, LLC · Created by Sam Eyde III';
@@ -44,7 +44,7 @@ export class TitleOverlay {
       this.creditW = W;
       this.prompt = bakeText('TAP TO FLY', { scale: 1, fill: CREAM, outline: INK });
       this.tagline = bakeText('THE FASTEST BEE IN THE HIVE', { fill: DIM, shadow: SHADOW });
-      this.zoneBanners = ZONES.map((z) => bakeText(z.name, { scale: 2, fill: HONEY_RAMP, outline: INK, shadow: SHADOW }));
+      this.zoneBanners = SEGMENTS.map((z) => bakeText(z.name ?? '', { scale: 2, fill: HONEY_RAMP, outline: INK, shadow: SHADOW }));
     }
   }
 
