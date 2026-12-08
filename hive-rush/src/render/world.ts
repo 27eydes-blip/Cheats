@@ -402,6 +402,8 @@ export class World {
     // Deep inside a corridor the tube hides everything beyond its far cross-section, so what lies
     // past it is painted only inside that hexagon's bounding box (the walls overdraw the rest).
     const near = vis[0];
+    // inside a comb tube the walls are bright amber; Zip gets a dark backing there
+    this.tube = near && !near.seg.open && near.zs <= 0 ? 1 - opennessAt(s) : 0;
     let clipped = false;
     this.cull[0] = 0;
     this.cull[1] = 0;
@@ -512,6 +514,7 @@ export class World {
   private zipX = 0;
   private zipY = 0;
   private zipW = 0;
+  private tube = 0;
 
   /** Title pose 0..1: Zip big and centred, rivals looping round her. */
   title = 0;
@@ -615,7 +618,9 @@ export class World {
     this.zipY = cy;
     this.zipW = spr.w;
     if (tt > 0) this.L.glow.circle(cx, cy, spr.w * 0.9, packHex('#ffc23a'), BLEND_ADD, Math.round(30 * tt));
-    // soft shadow-glow under Zip so she always pops off the background
+    // a dark backing disc, then a soft glow: Zip pops off bright amber comb as well as dark rooms
+    const back = Math.round(140 * this.tube * (1 - tt));
+    if (back > 4) this.L.decal.circle(cx, cy + 1, spr.w * 0.62, packHex('#2a0a1e'), BLEND_ALPHA, back);
     this.L.glow.circle(cx, cy + 2, spr.w * 0.42, packHex('#fff2b0'), BLEND_ADD, 14);
     this.L.fg.sprite(spr, x, y);
   }

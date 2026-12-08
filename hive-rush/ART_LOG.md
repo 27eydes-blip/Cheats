@@ -387,3 +387,18 @@ varied widths, one per side every ~24 m, plus a 3.2 m-wide honey curtain dead ah
 | chamber | 7 | **7** | 7 | 6 | **7** |
 
 Other stills unchanged. Kept (chamber 32 → 34). Lowest now: the corridor (30).
+
+## Round 12: Zip pops in the comb tubes
+
+In the corridor still (30), Zip's yellow-and-black body sank into the bright amber comb walls.
+- **Dark backing disc** (plum, alpha 140) behind Zip, drawn only inside closed tubes, scaled by
+  how closed the tube is. A first try drew it everywhere, and in the dark rooms it read as a
+  murky bubble, so it is now corridor-only.
+
+![round 12](docs/art/round-12/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| corridor | 6 | 6 | **7** | 6 | 6 |
+
+Other stills unchanged. Kept (corridor 30 → 31).
