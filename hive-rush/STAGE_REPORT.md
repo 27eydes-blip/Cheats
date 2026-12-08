@@ -121,6 +121,11 @@ Frame rate in the e2e suite (headless, real time, 4 s window):
 
 (Firefox and WebKit round `performance.now()` to 1 ms.)
 
+On GitHub's hosted runners (no GPU) Chromium composited the WebGL post-FX in software at
+33–40 fps, while its CPU frame work stayed at 4.9 ms p50 / 6.9 ms p95 and the sim held 60 ticks/s.
+So in CI the 60 fps gate is the game's own CPU frame time: **p95 < 12 ms on every engine**.
+The wall-clock floor is 25 fps there, and 55 fps (Chromium default) on machines with a GPU.
+
 ## Not yet verified / honest gaps
 
 - **No real-device numbers yet.** The 1× row approximates a fast phone core (iPhone 12 class);
