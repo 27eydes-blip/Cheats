@@ -443,8 +443,8 @@ export const LOOK_WORKER: BeeLook = { body: ['#c06a00', '#f5a300', '#ffd24a', '#
 export const LOOK_WORKER_SIDE: BeeLook = { body: ['#c06a00', '#f5a300', '#ffd24a', '#fff0a0'], stripe: '#2a1a1a', view: 'side' };
 export const LOOK_WORKER_FACE: BeeLook = { body: ['#c06a00', '#f5a300', '#ffd24a', '#fff0a0'], stripe: '#2a1a1a', view: 'face' };
 export const LOOK_NURSE: BeeLook = { body: ['#d0607a', '#ff9ab0', '#ffd0da', '#fff4f6'], stripe: '#4a1a2e', view: 'side', carry: '#fff3b0' };
-export const LOOK_WASP: BeeLook = { body: ['#a86a00', '#ffcc00', '#fff04a', '#ffffb0'], stripe: '#120404', view: 'face', wasp: true };
-export const LOOK_WASP_SIDE: BeeLook = { body: ['#a86a00', '#ffcc00', '#fff04a', '#ffffb0'], stripe: '#120404', view: 'side', wasp: true };
+export const LOOK_WASP: BeeLook = { body: ['#8a2000', '#e04a00', '#ff8a1a', '#ffd070'], stripe: '#120404', view: 'face', wasp: true };
+export const LOOK_WASP_SIDE: BeeLook = { body: ['#8a2000', '#e04a00', '#ff8a1a', '#ffd070'], stripe: '#120404', view: 'side', wasp: true };
 
 const INK = packHex('#24102a');
 const INK_SOFT = packHex('#3a1c1c');

@@ -21,6 +21,7 @@ import { BLEND_ADD, BLEND_ALPHA, type DisplayList, type Sprite } from './display
 import { drawSpaceBackground, drawSpacePlanes, pushSpaceProps, drawMouth, pushCorridorProps, flashColor } from './spaces';
 import { bee, LOOK_ZIP, RIVAL_LOOKS, RIVAL_TRAILS, type BeeLook, type Expr } from './sprites';
 import { TunnelRenderer, Z_FAR, Z_MAX, type View } from './tunnel';
+import { VX, VY } from '../world/geometry';
 
 export interface WorldLists {
   main: DisplayList;
@@ -110,7 +111,7 @@ export class World {
   readonly xs = new Float32Array(64);
   readonly ys = new Float32Array(64);
   readonly vis: VisibleSegment[] = [];
-  stats = { props: 0, segs: 0 };
+  stats = { props: 0, segs: 0, clipped: 0 };
   /** when the GPU post-FX can do the entry flash, the scene reads it here instead of a soft rect */
   gpuFlash = false;
   readonly flash: [number, number, number] = [0, 0, 0];
@@ -243,6 +244,9 @@ export class World {
   }
 
   /** Screen-space radius (px) of r metres at depth z. */
+  /** Screen rect props are culled against: the screen, or the active corridor clip (x0, y0, x1, y1). */
+  readonly cull = new Float32Array(4);
+
   k(z: number): number {
     return this.t.F / Math.max(0.05, z);
   }
@@ -253,6 +257,11 @@ export class World {
     const cx = this.t.px;
     const cy = this.t.py;
     const rp = r * this.k(z) + grow;
+    if (cx + rp < this.cull[0] || cx - rp > this.cull[2] || cy + rp < this.cull[1] || cy - rp > this.cull[3]) return;
+    if (rp < 0.7) {
+      list.rect(cx - 0.5, cy - 0.5, 1, 1, fog ? this.fc(col, z) : col);
+      return;
+    }
     for (let i = 0; i < 6; i++) {
       this.xs[i] = cx + this.hx[i]! * rp;
       this.ys[i] = cy + this.hy[i]! * rp;
@@ -379,10 +388,51 @@ export class World {
     this.pushRivals();
     props.sort();
 
+    // Deep inside a corridor the tube hides everything beyond its far cross-section, so what lies
+    // past it is painted only inside that hexagon's bounding box (the walls overdraw the rest).
+    const near = vis[0];
+    let clipped = false;
+    this.cull[0] = 0;
+    this.cull[1] = 0;
+    this.cull[2] = this.W;
+    this.cull[3] = this.H;
+    if (near && !near.seg.open && near.zs <= 0 && vis.length > 1 && opennessAt(s) < 0.001) {
+      const zc = Math.min(near.ze, Z_FAR);
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      for (let i = 0; i < 6; i++) {
+        t.project(VX[i]!, VY[i]!, zc);
+        if (t.px < x0) x0 = t.px;
+        if (t.px > x1) x1 = t.px;
+        if (t.py < y0) y0 = t.py;
+        if (t.py > y1) y1 = t.py;
+      }
+      lists.main.clip(x0 - 2, y0 - 2, x1 + 2, y1 + 2);
+      lists.glow.clip(x0 - 2, y0 - 2, x1 + 2, y1 + 2);
+      lists.decal.clip(x0 - 2, y0 - 2, x1 + 2, y1 + 2);
+      this.cull[0] = x0 - 2;
+      this.cull[1] = y0 - 2;
+      this.cull[2] = x1 + 2;
+      this.cull[3] = y1 + 2;
+      clipped = true;
+    }
+    this.stats.clipped = clipped ? 1 : 0;
+
     if (bg) drawSpaceBackground(this, bg);
     let drawn = 0;
     for (let i = vis.length - 1; i >= 0; i--) {
       const vs = vis[i]!;
+      if (i === 0 && clipped) {
+        lists.main.unclip();
+        lists.glow.unclip();
+        lists.decal.unclip();
+        this.cull[2] = this.W;
+        this.cull[3] = this.H;
+        this.cull[0] = 0;
+        this.cull[1] = 0;
+      }
       if (!vs.seg.open) {
         if (vs.zs > 0.5 && vs.zs < Z_FAR) drawMouth(this, vs);
         t.build(lists, reduced, vs.z0, vs.z1, vs.ze >= Z_FAR && (vs.zs <= 0 || !bg));
@@ -489,7 +539,7 @@ export class World {
     const x = Math.round(this.t.px - spr.w / 2);
     const y = Math.round(this.t.py - spr.h / 2 + bob);
     // soft shadow-glow under Zip so she always pops off the background
-    this.L.glow.circle(this.t.px, this.t.py + 2, spr.w * 0.62, packHex('#fff2b0'), BLEND_ADD, 26);
+    this.L.glow.circle(this.t.px, this.t.py + 2, spr.w * 0.42, packHex('#fff2b0'), BLEND_ADD, 14);
     this.L.fg.sprite(spr, x, y);
   }
 

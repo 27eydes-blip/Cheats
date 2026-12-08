@@ -12,6 +12,8 @@ export const OP_LINE = 2;
 export const OP_CIRCLE = 3;
 export const OP_RECT = 4;
 export const OP_SPRITE = 5;
+/** Scissor rectangle (x0, y0, x1, y1 exclusive) for the commands after it in the same list; w <= 0 clears it. */
+export const OP_CLIP = 6;
 
 export const BLEND_NORMAL = 0;
 export const BLEND_ADD = 1;
@@ -119,6 +121,24 @@ export class DisplayList {
     f[k + 2] = w;
     f[k + 3] = h;
     this.nF += 4;
+  }
+
+  /** Restrict later commands of this list to a screen rectangle (debug backends may ignore it). */
+  clip(x0: number, y0: number, x1: number, y1: number): void {
+    this.ensure(4);
+    this.head(OP_CLIP, 1, 0, 0, 0, BLEND_NORMAL, 255);
+    const f = this.f;
+    const k = this.nF;
+    f[k] = x0;
+    f[k + 1] = y0;
+    f[k + 2] = x1;
+    f[k + 3] = y1;
+    this.nF += 4;
+  }
+
+  /** Back to the full screen. */
+  unclip(): void {
+    this.clip(0, 0, -1, -1);
   }
 
   sprite(s: Sprite, x: number, y: number): void {

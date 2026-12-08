@@ -13,17 +13,40 @@ export class SoftRaster {
   w: number;
   h: number;
   buf: Uint32Array;
+  /** Scissor, inclusive pixel bounds. */
+  cx0 = 0;
+  cy0 = 0;
+  cx1 = 0;
+  cy1 = 0;
 
   constructor(w: number, h: number, buf?: Uint32Array) {
     this.w = w;
     this.h = h;
     this.buf = buf ?? new Uint32Array(w * h);
+    this.unclip();
   }
 
   bind(buf: Uint32Array, w: number, h: number): void {
     this.buf = buf;
     this.w = w;
     this.h = h;
+    this.unclip();
+  }
+
+  unclip(): void {
+    this.cx0 = 0;
+    this.cy0 = 0;
+    this.cx1 = this.w - 1;
+    this.cy1 = this.h - 1;
+  }
+
+  /** Clip to pixels [x0, x1) x [y0, y1); an empty or inverted rect means the full screen. */
+  clip(x0: number, y0: number, x1: number, y1: number): void {
+    if (x1 <= x0 || y1 <= y0) return this.unclip();
+    this.cx0 = Math.max(0, Math.floor(x0));
+    this.cy0 = Math.max(0, Math.floor(y0));
+    this.cx1 = Math.min(this.w - 1, Math.ceil(x1) - 1);
+    this.cy1 = Math.min(this.h - 1, Math.ceil(y1) - 1);
   }
 
   clear(col: number): void {
@@ -50,12 +73,13 @@ export class SoftRaster {
         bot = i;
       }
     }
-    const W = this.w;
     let y0 = Math.ceil(ymin - 0.5);
     let y1 = Math.ceil(ymax - 0.5) - 1;
-    if (y0 < 0) y0 = 0;
-    if (y1 > this.h - 1) y1 = this.h - 1;
+    if (y0 < this.cy0) y0 = this.cy0;
+    if (y1 > this.cy1) y1 = this.cy1;
     if (y0 > y1) return;
+    const X0 = this.cx0;
+    const X1 = this.cx1;
     const a = colA >>> 0;
     const b = colB >>> 0;
     // chain A walks forward from the top vertex, chain B backward
@@ -103,8 +127,8 @@ export class SoftRaster {
       const xr = xa < xb ? xb : xa;
       let x0 = Math.ceil(xl - 0.5);
       let x1 = Math.ceil(xr - 0.5) - 1;
-      if (x0 < 0) x0 = 0;
-      if (x1 > W - 1) x1 = W - 1;
+      if (x0 < X0) x0 = X0;
+      if (x1 > X1) x1 = X1;
       if (x0 > x1) continue;
       this.span(y, x0, x1, a, b, frac, blend, alpha);
     }
@@ -183,10 +207,10 @@ export class SoftRaster {
     let y0 = Math.round(y);
     let x1 = Math.round(x + w) - 1;
     let y1 = Math.round(y + h) - 1;
-    if (x0 < 0) x0 = 0;
-    if (y0 < 0) y0 = 0;
-    if (x1 > this.w - 1) x1 = this.w - 1;
-    if (y1 > this.h - 1) y1 = this.h - 1;
+    if (x0 < this.cx0) x0 = this.cx0;
+    if (y0 < this.cy0) y0 = this.cy0;
+    if (x1 > this.cx1) x1 = this.cx1;
+    if (y1 > this.cy1) y1 = this.cy1;
     const c = col >>> 0;
     for (let yy = y0; yy <= y1; yy++) this.span(yy, x0, x1, c, c, 0, blend, alpha);
   }
@@ -198,13 +222,13 @@ export class SoftRaster {
     if (r < 0.75) {
       const x = Math.floor(cx);
       const y = Math.floor(cy);
-      if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.span(y, x, x, c, c, 0, blend, alpha);
+      if (x >= this.cx0 && y >= this.cy0 && x <= this.cx1 && y <= this.cy1) this.span(y, x, x, c, c, 0, blend, alpha);
       return;
     }
     let y0 = Math.ceil(cy - r - 0.5);
     let y1 = Math.ceil(cy + r - 0.5) - 1;
-    if (y0 < 0) y0 = 0;
-    if (y1 > this.h - 1) y1 = this.h - 1;
+    if (y0 < this.cy0) y0 = this.cy0;
+    if (y1 > this.cy1) y1 = this.cy1;
     const r2 = r * r;
     for (let y = y0; y <= y1; y++) {
       const dy = y + 0.5 - cy;
@@ -213,8 +237,8 @@ export class SoftRaster {
       const hw = Math.sqrt(d);
       let x0 = Math.ceil(cx - hw - 0.5);
       let x1 = Math.ceil(cx + hw - 0.5) - 1;
-      if (x0 < 0) x0 = 0;
-      if (x1 > this.w - 1) x1 = this.w - 1;
+      if (x0 < this.cx0) x0 = this.cx0;
+      if (x1 > this.cx1) x1 = this.cx1;
       if (x0 <= x1) this.span(y, x0, x1, c, cb, frac, blend, alpha);
     }
   }
@@ -231,10 +255,12 @@ export class SoftRaster {
     const sy = ay < by ? 1 : -1;
     let err = dx + dy;
     let guard = 2048;
-    const W = this.w;
-    const H = this.h;
+    const X0 = this.cx0;
+    const Y0 = this.cy0;
+    const X1 = this.cx1;
+    const Y1 = this.cy1;
     for (;;) {
-      if (ax >= 0 && ay >= 0 && ax < W && ay < H) this.span(ay, ax, ax, c, c, 0, blend, alpha);
+      if (ax >= X0 && ay >= Y0 && ax <= X1 && ay <= Y1) this.span(ay, ax, ax, c, c, 0, blend, alpha);
       if ((ax === bx && ay === by) || --guard <= 0) break;
       const e2 = 2 * err;
       if (e2 >= dy) {
@@ -253,18 +279,21 @@ export class SoftRaster {
     const ox = Math.round(x);
     const oy = Math.round(y);
     const W = this.w;
-    const H = this.h;
-    if (ox >= W || oy >= H || ox + s.w <= 0 || oy + s.h <= 0) return;
+    const X0 = this.cx0;
+    const Y0 = this.cy0;
+    const X1 = this.cx1 + 1;
+    const Y1 = this.cy1 + 1;
+    if (ox >= X1 || oy >= Y1 || ox + s.w <= X0 || oy + s.h <= Y0) return;
     const runs = s.runs ?? (s.runs = spriteRuns(s));
     const buf = this.buf;
     const data = s.data;
     for (let i = 0; i < runs.length; i += 3) {
       const ty = oy + runs[i]!;
-      if (ty < 0 || ty >= H) continue;
+      if (ty < Y0 || ty >= Y1) continue;
       let a = runs[i + 1]!;
       let e = runs[i + 2]!;
-      if (ox + a < 0) a = -ox;
-      if (ox + e > W) e = W - ox;
+      if (ox + a < X0) a = X0 - ox;
+      if (ox + e > X1) e = X1 - ox;
       if (a >= e) continue;
       const src = runs[i]! * s.w;
       buf.set(data.subarray(src + a, src + e), ty * W + ox + a);

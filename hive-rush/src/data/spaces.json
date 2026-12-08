@@ -1,78 +1,255 @@
 {
   "comment": "Per-space palettes and fog. Colours are authored bright and saturated; fog is the only thing that darkens them with depth. Keys are read by src/render/spaces.ts.",
   "chamber": {
-    "fog": "#8a3008", "fogNear": 12, "fogFar": 52,
-    "bg": ["#3a0c10", "#9a2e0a", "#ff8a1a", "#ffd25a"],
-    "ceil": "#5a1a0a", "floor": "#b8520e", "floor2": "#d86a10",
-    "wax": ["#8a3a00", "#e07a00", "#ffb21a", "#ffe27a"],
-    "honey": ["#ff7a00", "#ffb000", "#fff07a"],
-    "cap": ["#ffe0a0", "#fff6d8"],
+    "fog": "#8a3008",
+    "fogNear": 12,
+    "fogFar": 52,
+    "bg": [
+      "#3a0c10",
+      "#9a2e0a",
+      "#ff8a1a",
+      "#ffd25a"
+    ],
+    "ceil": "#5a1a0a",
+    "floor": "#b8520e",
+    "floor2": "#d86a10",
+    "wax": [
+      "#8a3a00",
+      "#e07a00",
+      "#ffb21a",
+      "#ffe27a"
+    ],
+    "honey": [
+      "#ff7a00",
+      "#ffb000",
+      "#fff07a"
+    ],
+    "cap": [
+      "#ffe0a0",
+      "#fff6d8"
+    ],
     "empty": "#6a1e06",
-    "pillar": ["#9a4a08", "#e89a2a", "#ffd76a", "#fff4c0"],
-    "fall": ["#ff8a00", "#ffc21a", "#fff6a8"],
+    "pillar": [
+      "#9a4a08",
+      "#e89a2a",
+      "#ffd76a",
+      "#fff4c0"
+    ],
+    "fall": [
+      "#ff8a00",
+      "#ffc21a",
+      "#fff6a8"
+    ],
     "beam": "#ffd88a",
     "glow": "#ffb030"
   },
   "river": {
-    "fog": "#3a0a2a", "fogNear": 8, "fogFar": 46,
-    "bg": ["#12041a", "#3a0a2a", "#8a1e2a", "#ff6a1a"],
+    "fog": "#3a0a2a",
+    "fogNear": 8,
+    "fogFar": 46,
+    "bg": [
+      "#12041a",
+      "#3a0a2a",
+      "#8a1e2a",
+      "#ff6a1a"
+    ],
     "ceil": "#2a0820",
-    "river": ["#ff5a00", "#ff8a00", "#ffb81a", "#fff09a"],
-    "bank": ["#4a0e2a", "#8a2a3a", "#d0503a", "#ff8a4a"],
-    "honey": ["#ff7a00", "#ffc21a", "#fff4a8"],
-    "rock": ["#3a0a20", "#7a2238", "#c04a4a"],
+    "river": [
+      "#ff5a00",
+      "#ff8a00",
+      "#ffb81a",
+      "#fff09a"
+    ],
+    "bank": [
+      "#4a0e2a",
+      "#8a2a3a",
+      "#d0503a",
+      "#ff8a4a"
+    ],
+    "honey": [
+      "#ff7a00",
+      "#ffc21a",
+      "#fff4a8"
+    ],
+    "rock": [
+      "#3a0a20",
+      "#7a2238",
+      "#c04a4a"
+    ],
     "glow": "#ff8a1a"
   },
   "drop": {
-    "fog": "#1a0a4a", "fogNear": 6, "fogFar": 50,
-    "bg": ["#0a0420", "#2a1070", "#7a3aff", "#fff0ff"],
-    "ring": ["#3a1a8a", "#ffb800", "#ffe25a", "#fffbe0"],
-    "honey": ["#ff8a00", "#ffd23a", "#fff7c0"],
+    "fog": "#1a0a4a",
+    "fogNear": 6,
+    "fogFar": 50,
+    "bg": [
+      "#0a0420",
+      "#2a1070",
+      "#7a3aff",
+      "#fff0ff"
+    ],
+    "ring": [
+      "#3a1a8a",
+      "#ffb800",
+      "#ffe25a",
+      "#fffbe0"
+    ],
+    "honey": [
+      "#ff8a00",
+      "#ffd23a",
+      "#fff7c0"
+    ],
     "empty": "#24105a",
     "line": "#c8b4ff",
     "glow": "#b07aff"
   },
   "nursery": {
-    "fog": "#ff9ab8", "fogNear": 10, "fogFar": 48,
-    "bg": ["#ffd0dc", "#ffb0c8", "#ff8ab0", "#fff0f4"],
-    "floor": "#ff9ab8", "floor2": "#ffb8cc", "ceil": "#e86a9a",
-    "wax": ["#c2507a", "#ff8ab0", "#ffc0d4", "#ffeef4"],
-    "cap": ["#ffe2b8", "#fff4dc", "#ffffff"],
+    "fog": "#ff9ab8",
+    "fogNear": 10,
+    "fogFar": 48,
+    "bg": [
+      "#ffd0dc",
+      "#ffb0c8",
+      "#ff8ab0",
+      "#fff0f4"
+    ],
+    "floor": "#ff9ab8",
+    "floor2": "#ffb8cc",
+    "ceil": "#e86a9a",
+    "wax": [
+      "#c2507a",
+      "#ff8ab0",
+      "#ffc0d4",
+      "#ffeef4"
+    ],
+    "cap": [
+      "#ffe2b8",
+      "#fff4dc",
+      "#ffffff"
+    ],
     "open": "#7a2a4a",
     "glow": "#fff0c0"
   },
   "outside": {
-    "fog": "#bfe8ff", "fogNear": 18, "fogFar": 52,
-    "sky": ["#1e5aff", "#3c8cff", "#7cc4ff", "#c8f0ff"],
-    "sun": ["#fff6a0", "#ffffff"],
-    "ground": "#3ec43a", "ground2": "#5ae04a", "hill": ["#2aa040", "#4cc85a"],
-    "cloud": ["#ffffff", "#d8ecff"],
-    "petals": ["#ff4f8a", "#ff7a1a", "#ffd23a", "#b45cff", "#ffffff", "#ff3a3a"],
-    "stem": ["#1e7a2a", "#3cb04a"],
-    "hive": ["#a85a10", "#e89a2a", "#ffd25a", "#fff0b0"],
+    "fog": "#bfe8ff",
+    "fogNear": 18,
+    "fogFar": 52,
+    "sky": [
+      "#1e5aff",
+      "#3c8cff",
+      "#7cc4ff",
+      "#c8f0ff"
+    ],
+    "sun": [
+      "#fff6a0",
+      "#ffffff"
+    ],
+    "ground": "#3ec43a",
+    "ground2": "#5ae04a",
+    "hill": [
+      "#2aa040",
+      "#4cc85a"
+    ],
+    "cloud": [
+      "#ffffff",
+      "#d8ecff"
+    ],
+    "petals": [
+      "#ff4f8a",
+      "#ff7a1a",
+      "#ffd23a",
+      "#b45cff",
+      "#ffffff",
+      "#ff3a3a"
+    ],
+    "stem": [
+      "#1e7a2a",
+      "#3cb04a"
+    ],
+    "hive": [
+      "#a85a10",
+      "#e89a2a",
+      "#ffd25a",
+      "#fff0b0"
+    ],
     "glow": "#fff8c0"
   },
   "breach": {
-    "fog": "#2a0404", "fogNear": 6, "fogFar": 40,
-    "bg": ["#0a0000", "#3a0404", "#c41a04", "#ff8a1a"],
-    "floor": "#1e0404", "floor2": "#3a0806",
-    "shard": ["#140202", "#3a0a08", "#7a1a10"],
-    "fire": ["#ff2a00", "#ff8a00", "#ffe04a"],
+    "fog": "#2a0610",
+    "fogNear": 10,
+    "fogFar": 48,
+    "bg": [
+      "#12030e",
+      "#3a0818",
+      "#c41a0a",
+      "#ff6a1a",
+      "#ffc04a",
+      "#ff4a0a",
+      "#4a0a0e",
+      "#1a0408"
+    ],
+    "floor": "#1c0408",
+    "floor2": "#260810",
+    "shard": [
+      "#14040a",
+      "#4a0c16",
+      "#ff7a2a",
+      "#9a2014"
+    ],
+    "fire": [
+      "#ff3a00",
+      "#ff9a00",
+      "#fff04a"
+    ],
     "ember": "#ffb040",
-    "glow": "#ff4a10"
+    "glow": "#ff4a10",
+    "crack": "#ff8a1a"
   },
   "royal": {
-    "fog": "#fff0c8", "fogNear": 14, "fogFar": 52,
-    "bg": ["#fff8e0", "#ffe6a0", "#ffd060", "#ffffff"],
-    "floor": ["#fff4d8", "#f0d48a", "#ffe9b0"],
-    "carpet": ["#c4123a", "#ff2a5a", "#ffd23a"],
-    "column": ["#d8a020", "#ffe08a", "#fff8e0", "#ffffff"],
-    "gold": ["#c48a00", "#ffc21a", "#fff07a"],
-    "banner": ["#5a1a9a", "#8a3ad8", "#ffd23a"],
+    "fog": "#fff0c8",
+    "fogNear": 14,
+    "fogFar": 52,
+    "bg": [
+      "#fff8e0",
+      "#ffe6a0",
+      "#ffd060",
+      "#ffffff"
+    ],
+    "floor": [
+      "#fff4d8",
+      "#f0d48a",
+      "#ffe9b0"
+    ],
+    "carpet": [
+      "#c4123a",
+      "#ff2a5a",
+      "#ffd23a"
+    ],
+    "column": [
+      "#d8a020",
+      "#ffe08a",
+      "#fff8e0",
+      "#ffffff"
+    ],
+    "gold": [
+      "#c48a00",
+      "#ffc21a",
+      "#fff07a"
+    ],
+    "banner": [
+      "#5a1a9a",
+      "#8a3ad8",
+      "#ffd23a"
+    ],
     "ceil": "#ffe2a0",
     "glow": "#fff2c0"
   },
   "corridor": {
-    "fork": ["#6a2a04", "#c46a0a", "#ffb21a", "#ffe27a"]
+    "fork": [
+      "#6a2a04",
+      "#c46a0a",
+      "#ffb21a",
+      "#ffe27a"
+    ]
   }
 }

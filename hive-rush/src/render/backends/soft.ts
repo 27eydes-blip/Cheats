@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { CMD_STRIDE, OP_CIRCLE, OP_LINE, OP_POLY, OP_RECT, OP_SPRITE, type DisplayList } from '../displaylist';
+import { CMD_STRIDE, OP_CIRCLE, OP_CLIP, OP_LINE, OP_POLY, OP_RECT, OP_SPRITE, type DisplayList } from '../displaylist';
 import { SoftRaster } from '../raster';
 import type { RenderBackend } from './backend';
 
@@ -26,6 +26,7 @@ export class SoftBackend implements RenderBackend {
 
   draw(lists: readonly DisplayList[], clearCol: number): void {
     const r = this.raster;
+    r.unclip();
     r.clear(clearCol);
     for (const list of lists) drawList(r, list);
   }
@@ -65,8 +66,12 @@ export function drawList(r: SoftRaster, list: DisplayList): void {
         if (s) r.blit(s, f[off]!, f[off + 1]!);
         break;
       }
+      case OP_CLIP:
+        r.clip(f[off]!, f[off + 1]!, f[off + 2]!, f[off + 3]!);
+        break;
       default:
         break;
     }
   }
+  r.unclip();
 }

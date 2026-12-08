@@ -66,3 +66,47 @@ What changed (the big structural round):
 Key test: **passes**. Only the corridor is a tube; the rest read as different places.
 Lowest: breach readability (4: muddy red-black, shards read as blobs); chamber is still brown and
 sparse; the title still sits over a generic chamber with a small Zip.
+
+## Round 02: Wasp Breach readability (+ CI WebKit perf)
+
+**CI first.** Round 01's CI failed on WebKit only: CPU p95 12 ms against the `< 12` gate (Chromium
+and Firefox passed). An A/B of the stage-2 build vs round 01 under the same harness
+(`scripts/perf-boot.mjs`, the e2e gate's boot scenario, 3x CPU throttle in Chromium) showed round 01
+only ~10% heavier, so part of the jump was runner variance, but the gate stays as it is, so the
+fix is less work per frame:
+- **Corridor scissor.** Deep in a corridor the tube hides everything beyond its far
+  cross-section, so the next space (background, planes, props, glows) is now clipped to that
+  hexagon's bounding box. New `OP_CLIP` in the display list; the software rasteriser honours it in
+  every primitive.
+- **Off-screen culling** of hexes against the screen / clip rect; sub-pixel hexes become one pixel.
+- **Far end-wall LOD**: the plain honeycomb cells around a far mouth blur into the wall colour, so
+  only the honey-filled ones draw until they are > 2.2 px.
+- Result near the chamber mouth: 8.5k → 6.2k draw commands; boot scenario Chromium p50 5.3 ms
+  (stage 2: 5.1).
+
+**Art.** Breach readability was 4. Causes found:
+1. The shard silhouettes were *concave* six-point polygons; the rasteriser fills convex
+   polygons only, so they rendered as broken blobs. Rebuilt as two convex wedges each: an ink
+   outline, a dark body, a fire-lit face on the side toward the blaze and a hot orange rim.
+2. Wasps used bee yellow and read as more Zips. Wasps are now orange-red with black stripes.
+3. Empty black top half: the sky is now a burning horizon band (white-hot → orange → red →
+   smoke-black) with a far wall of torn comb teeth and smoke columns, and the floor has glowing
+   ember cracks.
+4. A giant tumbling chunk filled the top right: debris is smaller and never spawns closer than 7 m.
+
+![round 02](docs/art/round-02/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| title | 6 | 5 | 6 | 4 | 5 |
+| chamber | 6 | 5 | 5 | 5 | 5 |
+| corridor | 4 | 5 | 6 | 6 | 5 |
+| river | 7 | 5 | 5 | 5 | 5 |
+| drop | 8 | 7 | 6 | 7 | 7 |
+| nursery | 8 | 6 | 5 | 6 | 6 |
+| outside | 9 | 8 | 7 | 5 | 8 |
+| breach | **7** | **6** | **6** | 5 | **6** |
+| royal | 7 | 6 | 6 | 5 | 6 |
+
+Kept (breach total 25 → 30). Still weak: the top third of the breach is dark, and the near-floor
+glows make a red haze. Next lowest: the title and the chamber (both brown, both a 5 on fun and wow).

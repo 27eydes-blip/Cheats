@@ -186,9 +186,35 @@ export function drawSpaceBackground(w: World, vs: VisibleSegment): void {
     case 'breach': {
       const b = RP(kind, 'bg');
       const fl = 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3);
-      gradientWall(w, z, [-300, -6, -1, 6, 18, 300], [b[1]!, b[3]!, b[2]!, b[1]!, b[0]!, b[0]!]);
-      w.P(0, -2, z);
-      g.circle(w.px, w.py, 80, C(kind, 'glow'), BLEND_ADD, Math.round(50 * fl));
+      // the hive is burning: a white-hot band on the horizon under a smoke-black sky
+      gradientWall(w, z, [-300, -14, -5, -1.5, 1, 3.5, 7, 16, 300], [b[7]!, b[6]!, b[5]!, b[4]!, b[3]!, b[2]!, b[1]!, b[0]!, b[0]!], 3);
+      w.P(0, 0, z);
+      g.circle(w.px, w.py, 90, C(kind, 'glow'), BLEND_ADD, Math.round(46 * fl));
+      // a far wall of torn comb: jagged black teeth against the fire
+      const sh = RP(kind, 'shard');
+      for (let i = -9; i <= 9; i++) {
+        const x0 = i * 7 - 3.5;
+        const h1 = hash01(i + 20, 1, 77);
+        const h2 = hash01(i + 20, 2, 77);
+        w.quad(w.L.main, x0, -40, z - 1, x0 + 7, -40, z - 1, x0 + 7, -2 + h2 * 3, z - 1, x0, -2 + h1 * 3, z - 1, sh[0]!, z, true);
+        w.P(x0 + 2 + h1 * 3, 2.5 + h2 * 5, z - 1);
+        const tx = w.px;
+        const ty = w.py;
+        w.P(x0, -2 + h1 * 3, z - 1);
+        w.xs[0] = w.px;
+        w.ys[0] = w.py;
+        w.xs[1] = tx;
+        w.ys[1] = ty;
+        w.P(x0 + 7, -2 + h2 * 3, z - 1);
+        w.xs[2] = w.px;
+        w.ys[2] = w.py;
+        w.L.main.poly(w.xs, w.ys, 3, sh[0]!);
+        // smoke column rising from the gap
+        if (i % 3 === 0) {
+          w.P(x0 + 3.5 + Math.sin(t * 0.7 + i) * 1.5, 14, z - 1);
+          w.L.main.circle(w.px, w.py, 5 * w.k(z - 1), lp(b[0]!, b[1]!, 0.5));
+        }
+      }
       break;
     }
     case 'royal': {
@@ -252,6 +278,8 @@ function endWall(w: World, vs: VisibleSegment, wax: readonly number[], fill: num
   const cr = 0.62;
   const dxC = cr * Math.sqrt(3);
   const dyC = cr * 1.5;
+  // far away the plain cells blur into the wall colour: only the honey-filled ones are drawn
+  const plain = cr * w.k(z) > 2.2;
   for (let j = -6; j <= 6; j++) {
     for (let i = -7; i <= 7; i++) {
       const x = i * dxC + (j & 1 ? dxC / 2 : 0);
@@ -259,6 +287,7 @@ function endWall(w: World, vs: VisibleSegment, wax: readonly number[], fill: num
       const d = Math.hypot(x, y);
       if (d < 1.85 || d > 8.5) continue;
       const h = hash01(i + 40, j + 40, vs.seg.index);
+      if (!plain && h >= 0.3) continue;
       const inner = h < 0.22 ? wax[2]! : h < 0.3 ? wax[3]! : lp(fill, INK, 0.45);
       w.hex(list, x, y, z, cr * 0.72, inner);
     }
@@ -1333,84 +1362,57 @@ const drawSpike: PropFn = (w, d, o) => {
   const ht = d[o + 2]!;
   const up = d[o + 3]! > 0;
   const seed = d[o + 4]!;
+  if (z < 3.5) return;
   const sh = RP('breach', 'shard');
-  const fire = RP('breach', 'fire');
   const list = w.L.main;
   const y0 = up ? -2.6 : 8;
   const dir = up ? 1 : -1;
   const wd = 1.0 + hash01(seed, 1, 3) * 1.4;
   const tipX = x + (hash01(seed, 2, 3) - 0.5) * 1.5;
   const tipY = y0 + dir * ht;
-  // jagged silhouette: base, a notch, tip
-  const pts = [
-    [x - wd, y0],
-    [x - wd * 0.6, y0 + dir * ht * 0.45],
-    [x - wd * 0.2, y0 + dir * ht * 0.5],
-    [tipX, tipY],
-    [x + wd * 0.5, y0 + dir * ht * 0.35],
-    [x + wd, y0],
-  ];
-  const k = w.k(z);
-  for (let i = 0; i < 6; i++) {
-    w.P(pts[i]![0]!, pts[i]![1]!, z);
-    w.xs[i] = w.px;
-    w.ys[i] = w.py;
-  }
-  // outline: re-emit slightly bigger in ink
-  let cx = 0;
-  let cy = 0;
-  for (let i = 0; i < 6; i++) {
-    cx += w.xs[i]!;
-    cy += w.ys[i]!;
-  }
-  cx /= 6;
-  cy /= 6;
-  const fx = new Float32Array(6);
-  const fy = new Float32Array(6);
-  for (let i = 0; i < 6; i++) {
-    fx[i] = w.xs[i]!;
-    fy[i] = w.ys[i]!;
-    const dx = w.xs[i]! - cx;
-    const dy = w.ys[i]! - cy;
-    const l = Math.hypot(dx, dy) || 1;
-    w.xs[i] = w.xs[i]! + (dx / l) * 1.2;
-    w.ys[i] = w.ys[i]! + (dy / l) * 1.2;
-  }
-  list.poly(w.xs, w.ys, 6, w.fc(INK, z));
-  for (let i = 0; i < 6; i++) {
-    w.xs[i] = fx[i]!;
-    w.ys[i] = fy[i]!;
-  }
-  list.poly(w.xs, w.ys, 6, w.fc(sh[1]!, z));
-  // red rim light on the inner edge
-  w.xs[0] = fx[2]!;
-  w.ys[0] = fy[2]!;
-  w.xs[1] = fx[3]!;
-  w.ys[1] = fy[3]!;
-  w.xs[2] = fx[4]!;
-  w.ys[2] = fy[4]!;
-  list.poly(w.xs, w.ys, 3, w.fc(sh[2]!, z));
-  void k;
-  // fire licking at the base of the rising shards
-  if (up) {
-    const t = w.view.time;
-    for (let i = 0; i < 3; i++) {
-      const fl = 0.6 + 0.4 * Math.sin(t * 17 + seed * 3 + i * 2);
-      const fxw = x - wd * 0.6 + i * wd * 0.6;
-      w.P(fxw, -2.6, z - 0.3);
-      const bx = w.px;
-      const by = w.py;
-      w.P(fxw + Math.sin(t * 9 + i) * 0.2, -2.6 + 1.2 * fl, z - 0.3);
-      const hw = 0.3 * w.k(z);
-      w.xs[0] = bx - hw;
-      w.ys[0] = by;
-      w.xs[1] = w.px;
-      w.ys[1] = w.py;
-      w.xs[2] = bx + hw;
-      w.ys[2] = by;
-      list.poly(w.xs, w.ys, 3, w.fc(fire[i === 1 ? 1 : 0]!, z));
-      w.L.glow.circle(bx, by - hw, hw * 3, fire[1]!, BLEND_ADD, Math.round(70 * fl * (1 - w.fogT(z))));
+  // torn comb: a big wedge and a smaller broken one leaning off it (both convex)
+  const tri = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number, col: number, grow: number): void => {
+    w.P(ax, ay, z);
+    w.xs[0] = w.px;
+    w.ys[0] = w.py;
+    w.P(bx, by, z);
+    w.xs[1] = w.px;
+    w.ys[1] = w.py;
+    w.P(cx, cy, z);
+    w.xs[2] = w.px;
+    w.ys[2] = w.py;
+    if (grow) {
+      const mx = (w.xs[0]! + w.xs[1]! + w.xs[2]!) / 3;
+      const my = (w.ys[0]! + w.ys[1]! + w.ys[2]!) / 3;
+      for (let i = 0; i < 3; i++) {
+        const dx = w.xs[i]! - mx;
+        const dy = w.ys[i]! - my;
+        const l = Math.hypot(dx, dy) || 1;
+        w.xs[i] = w.xs[i]! + (dx / l) * grow;
+        w.ys[i] = w.ys[i]! + (dy / l) * grow;
+      }
     }
+    list.poly(w.xs, w.ys, 3, col);
+  };
+  const ink = w.fc(INK, z);
+  const body = w.fc(sh[1]!, z);
+  const lit = w.fc(sh[3]!, z * 0.8);
+  const rim = w.fc(sh[2]!, z * 0.6);
+  const sx = x - wd * 0.8;
+  const sTipX = sx - wd * 0.7;
+  const sTipY = y0 + dir * ht * 0.55;
+  // ink outlines first
+  tri(x - wd, y0, x + wd, y0, tipX, tipY, ink, 1.6);
+  tri(sx - wd * 0.4, y0, sx + wd * 0.4, y0, sTipX, sTipY, ink, 1.6);
+  // dark bodies, fire-lit faces on the side facing the blaze, hot rim along the lit edge
+  tri(sx - wd * 0.4, y0, sx + wd * 0.4, y0, sTipX, sTipY, body, 0);
+  tri(x - wd, y0, x + wd, y0, tipX, tipY, body, 0);
+  tri(x + wd * 0.05, y0, x + wd, y0, tipX, tipY, lit, 0);
+  tri(x + wd * 0.7, y0, x + wd, y0, tipX, tipY, rim, 0);
+  // embers glowing at the base
+  if (up) {
+    w.P(x, y0 + 0.3, z);
+    w.L.glow.circle(w.px, w.py, wd * 1.1 * w.k(z), C('breach', 'glow'), BLEND_ADD, Math.round(40 * (1 - w.fogT(z))));
   }
 };
 
@@ -1419,12 +1421,28 @@ const drawDebris: PropFn = (w, d, o) => {
   const y = d[o + 1]!;
   const z = d[o + 2]!;
   const seed = d[o + 3]!;
-  const px = (0.5 + hash01(seed, 1, 1) * 0.5) * w.k(z);
+  const px = (0.3 + hash01(seed, 1, 1) * 0.3) * w.k(z);
   const t = w.view.time;
-  const tone: [string, string, string] = hash01(seed, 2, 1) < 0.5 ? ['#3a0a08', '#7a2a1a', '#c4603a'] : ['#6a3a04', '#c47a10', '#ffb83a'];
+  const tone: [string, string, string] = hash01(seed, 2, 1) < 0.6 ? ['#3a0a08', '#7a2a1a', '#c4603a'] : ['#6a3a04', '#c47a10', '#ffb83a'];
   // tumbling: cycle through shard variants
   const spr = shard(px, Math.floor(t * 6 + seed) % 6, tone);
   w.sprite(w.L.main, spr, x, y, z);
+};
+
+const drawCrack: PropFn = (w, d, o) => {
+  const x = d[o]!;
+  const z = d[o + 1]!;
+  const len = d[o + 2]!;
+  const sk = d[o + 3]!;
+  if (z < 0.6) return;
+  w.P(x, -2.59, z);
+  const ax = w.px;
+  const ay = w.py;
+  w.P(x + sk * len, -2.59, z + len);
+  const c = C('breach', 'crack');
+  const fl = 0.7 + 0.3 * Math.sin(w.view.time * 9 + x * 3);
+  w.L.glow.line(ax, ay, w.px, w.py, c, BLEND_ADD, Math.round(220 * fl * (1 - w.fogT(z))));
+  w.L.glow.line(ax + 1, ay, w.px + 1, w.py, c, BLEND_ADD, Math.round(120 * fl * (1 - w.fogT(z))));
 };
 
 const drawEmber: PropFn = (w, d, o) => {
@@ -1439,10 +1457,10 @@ const drawWasp: PropFn = (w, d, o) => {
   const y = d[o + 1]!;
   const z = d[o + 2]!;
   const side = d[o + 3]!;
-  const px = 0.55 * w.k(z);
+  const px = 0.75 * w.k(z);
   const frame = Math.floor(w.view.time * 30 + x) & 3;
   if (px < 3) {
-    w.bee(w.L.main, LOOK_WASP, x, y, z, 0.55, 0);
+    w.bee(w.L.main, LOOK_WASP, x, y, z, 0.75, 0);
     return;
   }
   w.sprite(w.L.main, side ? bee(LOOK_WASP_SIDE, px, frame, 'smile', 0, side < 0) : bee(LOOK_WASP, px, frame, 'smile', w.view.time), x, y, z);
@@ -1468,6 +1486,7 @@ function breachProps(w: World, vs: VisibleSegment): void {
   slots(vs, 3, (k, _u, z) => {
     const h = hash01(k, 1, 91);
     const fall = (t * 0.5 + h) % 1;
+    if (z < 7) return; // close up a tumbling chunk just reads as a blob over the screen
     const o = w.props.push(z, drawDebris);
     const d = w.props.d;
     d[o] = (h - 0.5) * 9;
@@ -1484,7 +1503,17 @@ function breachProps(w: World, vs: VisibleSegment): void {
     d[o + 1] = -2.6 + rise * 9;
     d[o + 2] = z;
   });
-  slots(vs, 7, (k, u, z) => {
+  // ember cracks glowing in the floor
+  slots(vs, 1.6, (k, _u, z) => {
+    if (z > 30) return;
+    const o = w.props.push(z + 40, drawCrack);
+    const d = w.props.d;
+    d[o] = (hash01(k, 1, 101) - 0.5) * 16;
+    d[o + 1] = z;
+    d[o + 2] = 0.8 + hash01(k, 2, 101) * 1.6;
+    d[o + 3] = hash01(k, 3, 101) - 0.5;
+  });
+  slots(vs, 5, (k, u, z) => {
     const p = lineAt(seg, u);
     const crossing = k % 3 === 0;
     const dir = k & 1 ? 1 : -1;
