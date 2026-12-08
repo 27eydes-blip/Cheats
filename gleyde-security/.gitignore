@@ -4,3 +4,10 @@ node_modules/
 .env
 .env.*
 !.dev.vars.example
+
+# Lead import files: they hold business contact data. Never commit them.
+leads-import.sql
+leads-*.sql
+leads-*.csv
+gleyde-leads-*.csv
+caller-backup*.sql
