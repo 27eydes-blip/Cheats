@@ -107,6 +107,10 @@ test.describe('frame rate', () => {
     // sim always runs at 60 Hz regardless of display rate
     expect(r.tickRate).toBeGreaterThan(56);
     expect(r.tickRate).toBeLessThan(64);
+    // The game's own per-frame work must fit a 60 fps budget (16.7 ms) with headroom on every engine.
+    expect(r.cpuP95).toBeLessThan(12);
+    // Wall-clock fps also depends on the compositor. GPU-less CI runners draw WebGL in software,
+    // so CI sets a lower floor through FPS_MIN; on a machine with a GPU the default is 55.
     const min = Number(process.env.FPS_MIN ?? (browserName === 'chromium' ? 55 : 30));
     expect(r.fps).toBeGreaterThan(min);
   });
