@@ -104,18 +104,18 @@
     "glow": "#b07aff"
   },
   "nursery": {
-    "fog": "#ff9ab8",
-    "fogNear": 10,
-    "fogFar": 48,
+    "fog": "#ff70a8",
+    "fogNear": 14,
+    "fogFar": 50,
     "bg": [
-      "#ffd0dc",
-      "#ffb0c8",
-      "#ff8ab0",
+      "#ff9ac0",
+      "#ff6aa8",
+      "#e0408a",
       "#fff0f4"
     ],
-    "floor": "#ff9ab8",
-    "floor2": "#ffb8cc",
-    "ceil": "#e86a9a",
+    "floor": "#c83a78",
+    "floor2": "#d84a88",
+    "ceil": "#8a2a64",
     "wax": [
       "#c2507a",
       "#ff8ab0",

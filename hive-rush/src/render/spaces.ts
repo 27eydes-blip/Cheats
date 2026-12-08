@@ -397,6 +397,8 @@ export function drawSpacePlanes(w: World, vs: VisibleSegment): void {
       w.hplane(list, -1.8, -4.4, 4.4, zA, zB, C(kind, 'floor'), C(kind, 'floor2'), 3);
       giantCellWall(w, vs, -4.2, zA, zB);
       giantCellWall(w, vs, 4.2, zA, zB);
+      nurseryFloor(w, vs, zA, zB, -1.79, 34, false);
+      nurseryFloor(w, vs, zA, zB, 3.39, 26, true);
       break;
     }
     case 'outside': {
@@ -451,6 +453,49 @@ function riverPlane(w: World, list: DisplayList, zA: number, zB: number, rv: rea
   const g = w.L.glow;
   w.P(0, -1.4, Math.min(zA, 14));
   g.circle(w.px, w.py, 60, rv[2]!, BLEND_ADD, 22);
+}
+
+/** The nursery floor: a lane of big capped brood cells, so the floor reads as comb, not paint. */
+function nurseryFloor(w: World, vs: VisibleSegment, zA: number, zB: number, y: number, reach: number, roof: boolean): void {
+  const list = w.L.main;
+  const cap = RP('nursery', 'cap');
+  const wax = RP('nursery', 'wax');
+  const r = 0.95;
+  const dzc = r * 1.5;
+  const dx = r * Math.sqrt(3);
+  const s0 = vs.zs;
+  const kFar = Math.floor((Math.min(zA, reach) - s0) / dzc);
+  const kNear = Math.ceil((Math.max(zB, 0.8) - s0) / dzc);
+  for (let k = kFar; k >= kNear - 1; k--) {
+    const zc = s0 + k * dzc;
+    if (zc - r < 0.6 || zc > zA) continue;
+    for (let c = -2; c <= 2; c++) {
+      const x = c * dx + (k & 1 ? dx / 2 : 0);
+      if (Math.abs(x) > 4.2 - r) continue;
+      const h = hash01(k, c + 9, vs.seg.index * 3 + (roof ? 2 : 1));
+      const dy = roof ? -0.01 : 0.01;
+      if (roof) {
+        // the roof is darker comb with some cells glowing
+        floorHex(w, list, x, y, zc, r * 0.98, C('nursery', 'ceil'));
+        floorHex(w, list, x, y + dy, zc, r * 0.8, h < 0.2 ? cap[1]! : lp(C('nursery', 'ceil'), INK, 0.35));
+        continue;
+      }
+      floorHex(w, list, x, y, zc, r * 0.98, wax[0]!);
+      floorHex(w, list, x, y + dy, zc, r * 0.8, h < 0.75 ? cap[0]! : C('nursery', 'open'));
+      if (h < 0.75) floorHex(w, list, x - 0.12, y + dy * 2, zc - 0.1, r * 0.4, cap[2]!);
+    }
+  }
+}
+
+/** Hexagon lying flat on the plane y = const. */
+function floorHex(w: World, list: DisplayList, x: number, y: number, zc: number, r: number, col: number): void {
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3 + Math.PI / 6;
+    w.P(x + Math.cos(a) * r, y, zc + Math.sin(a) * r);
+    w.xs[i] = w.px;
+    w.ys[i] = w.py;
+  }
+  list.poly(w.xs, w.ys, 6, w.fc(col, zc));
 }
 
 /** A side wall of giant brood cells (hex grid on the plane x = const). */
@@ -1274,7 +1319,39 @@ function nurseryProps(w: World, vs: VisibleSegment): void {
     d[o + 4] = dir;
   });
   swarm(w, vs, 4, 3, -1, 2.8, 0.3, 9, LOOK_WORKER_FACE);
+  // glowing royal-jelly lanterns hanging from the roof on threads
+  slots(vs, 2.4, (k, _u, z) => {
+    const o = w.props.push(z, drawLantern);
+    const d = w.props.d;
+    d[o] = (k & 1 ? 1 : -1) * (1.6 + hash01(k, 1, 61) * 1.4);
+    d[o + 1] = 1.6 + hash01(k, 2, 61) * 1.0;
+    d[o + 2] = z;
+    d[o + 3] = k;
+  });
 }
+
+const drawLantern: PropFn = (w, d, o) => {
+  const x = d[o]!;
+  const y = d[o + 1]!;
+  const z = d[o + 2]!;
+  const k = d[o + 3]!;
+  const sway = Math.sin(w.view.time * 1.3 + k) * 0.08;
+  w.P(x, 3.4, z);
+  const tx = w.px;
+  const ty = w.py;
+  w.P(x + sway, y, z);
+  const r = 0.26 * w.k(z);
+  w.L.main.line(tx, ty, w.px, w.py - r, w.fc(C('nursery', 'ceil'), z));
+  if (r < 1) {
+    w.L.main.rect(w.px - 0.5, w.py - 0.5, 1, 1, w.fc(RP('nursery', 'cap')[2]!, z));
+    return;
+  }
+  const fade = 1 - w.fogT(z);
+  w.L.glow.circle(w.px, w.py, r * 3.2, C('nursery', 'glow'), BLEND_ADD, Math.round(60 * fade));
+  w.L.main.circle(w.px, w.py, r + 1, w.fc(INK, z));
+  w.L.main.circle(w.px, w.py, r, w.fc(RP('nursery', 'cap')[1]!, z));
+  w.L.main.circle(w.px - r * 0.3, w.py - r * 0.3, r * 0.35, w.fc(RP('nursery', 'cap')[2]!, z));
+};
 
 // --- outside ------------------------------------------------------------------------------------
 

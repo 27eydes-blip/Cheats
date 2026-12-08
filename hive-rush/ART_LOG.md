@@ -249,3 +249,35 @@ The four other corridors, same frame of the race (`SHOTS=… node scripts/art.mj
 
 Kept (corridor 26 → 30; the other four corridors look like four different places). Lowest now:
 the nursery (readability 5, messy walls) and the royal hall.
+
+## Round 07: the Nursery Hall reads
+
+Round 06's CI: green on all three engines.
+
+The nursery was lowest on readability (5): a pale pink haze, half the frame empty floor and roof,
+and Zip's white wings lost against it. Changes:
+- **Deeper palette**: magenta floor and plum roof instead of pastel; fog pushed back (14 → 50 m).
+  Zip and the cream cells now separate from the room.
+- **A floor of giant brood cells**: capped cream cells with highlights in a hex lane, with the odd
+  open cell. The floor reads as comb, and its perspective sells speed.
+- **A comb roof**: darker cells, about one in five glowing like a nightlight.
+- **Royal-jelly lanterns**: glowing cream orbs on threads every 2.4 m, swaying.
+- Cost: nursery raster p50 1.4 ms (node bench), cheaper than any corridor.
+
+![round 07](docs/art/round-07/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| title | 8 | 7 | 8 | 5 | 7 |
+| chamber | 7 | 6 | 7 | 5 | 6 |
+| corridor | 6 | 6 | 6 | 6 | 6 |
+| river | 8 | 7 | 7 | 7 | 7 |
+| drop | 8 | 7 | 6 | 7 | 7 |
+| nursery | 7 | **7** | **7** | 6 | **7** |
+| outside | 9 | 8 | 7 | 5 | 8 |
+| breach | 7 | 6 | 6 | 5 | 6 |
+| royal | 7 | 6 | 6 | 5 | 6 |
+
+Kept (nursery 31 → 34; variety drops 8 → 7 because a comb box is closer to a tube, but it is
+pink, flat-floored and full of larvae, so it does not read as the same tunnel). Lowest now:
+the royal hall and the breach (30 each).
