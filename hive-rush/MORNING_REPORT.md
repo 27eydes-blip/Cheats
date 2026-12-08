@@ -110,4 +110,12 @@ Breakout, Honey River, The Drop:
 
 - Everything is committed and pushed to `claude/elegant-galileo-5kbszv`. No PR was opened.
 - Unit tests pass (46) and Chromium e2e passes (7).
-- CI is watched per commit; see the last line of ART_LOG.md for its status.
+- **CI is green** on the final commit (b812b28): typecheck, unit, determinism, golden images,
+  build, and the Chromium, Firefox and WebKit browser suites all pass.
+- CI title-screen CPU p95 (gate < 12 ms):
+
+  | browser | CPU p95 | fps |
+  |---|---|---|
+  | Chromium | 4.2 ms | 60 |
+  | Firefox | 5 ms | 60 |
+  | WebKit | 7 ms | 60 |
