@@ -422,3 +422,18 @@ The corridor (31) was still one continuous amber blur with no beat to it.
 | corridor | **7** | 6 | 7 | **7** | 6 |
 
 Other stills unchanged. Kept (corridor 31 → 33).
+
+## Round 14: the Drop reads
+
+In the Drop (readability 6), Zip is yellow on a ring of bright yellow comb, right at its edge.
+- The round-12 dark backing now also shows in the Drop (scaled by openness, 0.8×), so Zip reads
+  as a clear silhouette over the ring. Other open spaces still don't get it, because in dark
+  rooms it reads as a murky bubble.
+
+![round 14](docs/art/round-14/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| drop | 8 | 7 | **7** | 8 | 7 |
+
+Other stills unchanged. Kept (drop 36 → 37).

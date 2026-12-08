@@ -404,6 +404,8 @@ export class World {
     const near = vis[0];
     // inside a comb tube the walls are bright amber; Zip gets a dark backing there
     this.tube = near && !near.seg.open && near.zs <= 0 ? 1 - opennessAt(s) : 0;
+    // the Drop's bright comb rings sit right behind Zip too
+    if (this.seg.kind === 'drop') this.tube = Math.max(this.tube, 0.8 * opennessAt(s));
     let clipped = false;
     this.cull[0] = 0;
     this.cull[1] = 0;
