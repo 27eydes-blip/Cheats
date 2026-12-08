@@ -48,3 +48,15 @@ export function chooseResolution(cssW: number, cssH: number, dpr: number): Resol
     portrait: height >= width,
   };
 }
+
+/** CSS size available to the game: the #game container (inside the safe area), else the window. */
+export function availableSize(): { w: number; h: number } {
+  const el = typeof document !== 'undefined' ? document.getElementById('game') : null;
+  if (el) {
+    const cs = getComputedStyle(el);
+    const w = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const h = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    if (w > 0 && h > 0) return { w, h };
+  }
+  return { w: window.innerWidth, h: window.innerHeight };
+}

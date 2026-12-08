@@ -7,6 +7,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Hive Rush</title>
+    <meta name="claude:search" content="Hive Rush, a pixel-art bee racing game in progress: an attract-mode flythrough of a glowing honeycomb tunnel through six hive zones, behind the title screen. Tap or press Space to hide or show the title. A pseudo-3D tunnel racer in the style of retro arcade speed games." />
     <style>
       html,
       body {
@@ -22,6 +23,8 @@
       #game {
         position: fixed;
         inset: 0;
+        box-sizing: border-box;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
         display: flex;
         align-items: center;
         justify-content: center;

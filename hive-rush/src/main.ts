@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
-import { chooseResolution } from './core/display';
+import { availableSize, chooseResolution } from './core/display';
 import { readDevFlags } from './core/settings';
 import { HiveScene } from './scenes/HiveScene';
 
 const flags = readDevFlags();
-const res = chooseResolution(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
+const res = chooseResolution(availableSize().w, availableSize().h, window.devicePixelRatio || 1);
 
 const game = new Phaser.Game({
   // WebGL for the post-FX pipeline; Canvas fallback (no post-FX) where WebGL is unavailable

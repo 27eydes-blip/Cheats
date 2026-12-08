@@ -70,7 +70,7 @@ export function readDevFlags(search: string = globalThis.location?.search ?? '')
   };
   return {
     backend: backend === 'canvas' || backend === 'graphics' ? backend : 'soft',
-    perf: q.has('perf'),
+    perf: q.has('perf') || (globalThis.location?.hash ?? '').includes('perf'),
     capture: q.has('capture'),
     at: num('at', 0),
     speed: q.has('speed') ? num('speed', 14) : null,

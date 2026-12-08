@@ -19,7 +19,7 @@ On a phone, open `http://<your-computer's-LAN-IP>:4317/?perf` to see live frame 
 
 | URL switch | what it does |
 |---|---|
-| `?perf` | performance overlay (also the `P` key) |
+| `?perf` or `#perf` | performance overlay (also the `P` key) |
 | `?notitle` | start in the flythrough without the title |
 | `?at=1150` | start at a track distance (m); keys `1`–`6` jump to each zone |
 | `?speed=22` | attract-mode cruise speed |

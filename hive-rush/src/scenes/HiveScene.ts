@@ -6,7 +6,7 @@
  * the HivePostFX pipeline -> the canvas is CSS-upscaled by an exact integer.
  */
 import Phaser from 'phaser';
-import { chooseResolution, type Resolution } from '../core/display';
+import { availableSize, chooseResolution, type Resolution } from '../core/display';
 import { FixedStepLoop, SIM_DT } from '../core/loop';
 import { loadSettings, readDevFlags, type DevFlags, type Settings } from '../core/settings';
 import { AttractPilot } from '../sim/attract';
@@ -89,7 +89,7 @@ export class HiveScene extends Phaser.Scene {
     this.flags = readDevFlags();
     this.settings = loadSettings();
     this.showTitle = !this.flags.noTitle;
-    this.res = chooseResolution(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
+    this.res = chooseResolution(availableSize().w, availableSize().h, window.devicePixelRatio || 1);
     this.pilot = new AttractPilot(this.flags.seed, {
       cruise: this.flags.speed ?? 16,
       boostSpeed: (this.flags.speed ?? 16) + 7,
@@ -184,7 +184,7 @@ export class HiveScene extends Phaser.Scene {
   }
 
   private onResize(): void {
-    const r = chooseResolution(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
+    const r = chooseResolution(availableSize().w, availableSize().h, window.devicePixelRatio || 1);
     if (r.width === this.res.width && r.height === this.res.height && r.scale === this.res.scale) {
       this.res = r;
       this.applyCanvasSize();
