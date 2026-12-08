@@ -1,18 +1,18 @@
 {
   "comment": "Per-space palettes and fog. Colours are authored bright and saturated; fog is the only thing that darkens them with depth. Keys are read by src/render/spaces.ts.",
   "chamber": {
-    "fog": "#8a3008",
+    "fog": "#4a1450",
     "fogNear": 12,
     "fogFar": 52,
     "bg": [
-      "#3a0c10",
-      "#9a2e0a",
-      "#ff8a1a",
-      "#ffd25a"
+      "#14041e",
+      "#3a0c48",
+      "#a8286a",
+      "#ffb040"
     ],
-    "ceil": "#5a1a0a",
-    "floor": "#b8520e",
-    "floor2": "#d86a10",
+    "ceil": "#240830",
+    "floor": "#5a1446",
+    "floor2": "#7a1e52",
     "wax": [
       "#8a3a00",
       "#e07a00",
@@ -28,7 +28,7 @@
       "#ffe0a0",
       "#fff6d8"
     ],
-    "empty": "#6a1e06",
+    "empty": "#3a0a30",
     "pillar": [
       "#9a4a08",
       "#e89a2a",

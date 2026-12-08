@@ -149,3 +149,30 @@ flythrough, starting in a corridor. Changes (Part 4 of the brief):
 
 Kept (title 26 → 33). Still wrong: the whole title is one hue (amber on amber), and the sunbeams
 vanish against the bright comb. That is the Chamber's palette problem, which is next.
+
+## Round 04: the Great Chamber stops being brown
+
+Lowest after round 03: the Chamber (6/5/5/5/5), and the title's single amber hue came from it.
+- **Palette**: shadows, fog, floor and far wall move from brown-orange to deep plum / violet
+  (`#14041e` → `#a8286a` sky ramp, plum fog, magenta floor bands). Gold wax, pillars, honey and
+  Zip now sit on their complementary colour and pop; nothing else changed in the props.
+- **Flight lanes**: ribbons of side-view workers stream across the upper chamber in alternate
+  directions, 12 per lane every 9 m (mirrored sprites, `World.bee(..., mirror)`), on top of
+  the wandering swarm. The chamber now holds ~130 bees at a time; most are 2–6 px.
+
+![round 04](docs/art/round-04/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| title | **8** | 7 | **8** | 5 | 7 |
+| chamber | **7** | **6** | **7** | 5 | **6** |
+| corridor | 4 | 5 | 6 | 6 | 5 |
+| river | 7 | 5 | 5 | 5 | 5 |
+| drop | 8 | 7 | 6 | 7 | 7 |
+| nursery | 8 | 6 | 5 | 6 | 6 |
+| outside | 9 | 8 | 7 | 5 | 8 |
+| breach | 7 | 6 | 6 | 5 | 6 |
+| royal | 7 | 6 | 6 | 5 | 6 |
+
+Kept (chamber 26 → 31, title 33 → 35). Lowest now: the river (27: a flat yellow sheet under a
+dark ceiling) and the corridor's variety.

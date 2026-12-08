@@ -318,7 +318,7 @@ export class World {
   }
 
   /** A bee (any look) at a world point, `size` metres wide; tiny ones become 2-px dots. */
-  bee(list: DisplayList, look: BeeLook, x: number, y: number, z: number, size: number, phase: number, expr: Expr = 'smile'): void {
+  bee(list: DisplayList, look: BeeLook, x: number, y: number, z: number, size: number, phase: number, expr: Expr = 'smile', mirror = false): void {
     const px = size * this.k(z);
     const frame = Math.floor(this.view.time * 26 + phase * 4) & 3;
     if (px < 3.2) {
@@ -330,7 +330,7 @@ export class World {
       if (frame < 2) list.rect(fx, fy - 1, 1, 1, this.fc(WHITE, z));
       return;
     }
-    this.sprite(list, bee(look, px, frame, expr, this.view.time), x, y, z);
+    this.sprite(list, bee(look, px, frame, expr, this.view.time, mirror), x, y, z);
   }
 
   // ---------------------------------------------------------------------------------------

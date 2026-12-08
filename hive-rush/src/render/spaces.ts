@@ -649,7 +649,7 @@ function pickups(w: World, vs: VisibleSegment): void {
 }
 
 const drawBeeProp: PropFn = (w, d, o, ref) => {
-  w.bee(w.L.main, ref as typeof LOOK_WORKER, d[o]!, d[o + 1]!, d[o + 2]!, d[o + 3]!, d[o + 4]!);
+  w.bee(w.L.main, ref as typeof LOOK_WORKER, d[o]!, d[o + 1]!, d[o + 2]!, d[o + 3]!, d[o + 4]!, 'smile', d[o + 5]! > 0);
 };
 
 /** Worker swarms: bees wandering around slot centres, kept clear of the racing line. */
@@ -672,6 +672,7 @@ function swarm(w: World, vs: VisibleSegment, period: number, spreadX: number, yL
     d[o + 2] = z;
     d[o + 3] = size;
     d[o + 4] = h3;
+    d[o + 5] = 0;
   }, 2);
 }
 
@@ -951,6 +952,26 @@ function chamberProps(w: World, vs: VisibleSegment): void {
     }
   }
   swarm(w, vs, 0.9, 12, -5, 7, 0.32, 3);
+  // flight lanes of the hive: ribbons of workers streaming across the chamber up high
+  const t = w.view.time;
+  slots(vs, 9, (k, _u, z0) => {
+    const dir = k & 1 ? 1 : -1;
+    const yb = 4 + hash01(k, 1, 57) * 3.5;
+    for (let j = 0; j < 12; j++) {
+      const x = (((t * 2.6 + j * 2.2 + k * 1.3) % 26.4) - 13.2) * dir;
+      const y = yb + Math.sin(x * 0.35 + k) * 0.8;
+      const z = z0 + Math.sin(j * 1.7) * 1.2;
+      if (z < 2) continue;
+      const o = w.props.push(z, drawBeeProp, LOOK_WORKER_SIDE);
+      const d = w.props.d;
+      d[o] = x;
+      d[o + 1] = y;
+      d[o + 2] = z;
+      d[o + 3] = 0.3;
+      d[o + 4] = j * 0.13;
+      d[o + 5] = dir < 0 ? 1 : 0;
+    }
+  });
 }
 
 // --- river --------------------------------------------------------------------------------------
@@ -1635,6 +1656,7 @@ function royalProps(w: World, vs: VisibleSegment): void {
       d[o + 2] = z - 1;
       d[o + 3] = 0.42;
       d[o + 4] = k * 0.3;
+      d[o + 5] = 0;
     }
   });
   swarm(w, vs, 5, 3, 1.5, 4.5, 0.3, 13, LOOK_WORKER_SIDE);
