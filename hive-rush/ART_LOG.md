@@ -340,3 +340,32 @@ one-pixel lines, which vanish at 195 px wide.
 | royal | 8 | 7 | 7 | **6** | 7 |
 
 Kept (+7 across the set). Lowest now: the breach (31) and the chamber (32).
+
+## Round 10: the Breach, second pass
+
+The breach (31) still had a black top third, a near-black floor, and big translucent red haze
+discs from the ember glows at every spike base.
+- **Crimson smoke sky** instead of black, with the burning band raised so it sits behind the
+  shards; the black shard silhouettes now read against it.
+- **Lava fissures**: the floor cracks are glowing strips with a white-hot core, twice as many,
+  out to 34 m. The floor reads as a floor, and they rush past, which adds speed.
+- **Less haze**: spike-base glows are smaller and half as bright.
+- Hanging shards lowered from 8 m to 5.6 m. Barely visible change in the still; kept because it
+  is harmless.
+
+![round 10](docs/art/round-10/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| title | 8 | 7 | 8 | 6 | 7 |
+| chamber | 7 | 6 | 7 | 6 | 6 |
+| corridor | 6 | 6 | 6 | 6 | 6 |
+| river | 8 | 7 | 7 | 7 | 7 |
+| drop | 8 | 7 | 6 | 8 | 7 |
+| nursery | 7 | 7 | 7 | 6 | 7 |
+| outside | 9 | 8 | 7 | 6 | 8 |
+| breach | 7 | **7** | **7** | 6 | 6 |
+| royal | 8 | 7 | 7 | 6 | 7 |
+
+Kept (breach 31 → 33). Its top third is still plain. Lowest now: the chamber (32), whose
+"wow" moment is not happening in the still.

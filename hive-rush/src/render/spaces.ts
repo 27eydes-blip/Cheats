@@ -187,7 +187,7 @@ export function drawSpaceBackground(w: World, vs: VisibleSegment): void {
       const b = RP(kind, 'bg');
       const fl = 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3);
       // the hive is burning: a white-hot band on the horizon under a smoke-black sky
-      gradientWall(w, z, [-300, -14, -5, -1.5, 1, 3.5, 7, 16, 300], [b[7]!, b[6]!, b[5]!, b[4]!, b[3]!, b[2]!, b[1]!, b[0]!, b[0]!], 3);
+      gradientWall(w, z, [-300, -10, -2, 1.5, 4, 7, 11, 22, 300], [b[7]!, b[6]!, b[5]!, b[4]!, b[3]!, b[2]!, b[1]!, b[0]!, b[0]!], 3);
       w.P(0, 0, z);
       g.circle(w.px, w.py, 90, C(kind, 'glow'), BLEND_ADD, Math.round(46 * fl));
       // a far wall of torn comb: jagged black teeth against the fire
@@ -1521,7 +1521,7 @@ const drawSpike: PropFn = (w, d, o) => {
   if (z < 3.5) return;
   const sh = RP('breach', 'shard');
   const list = w.L.main;
-  const y0 = up ? -2.6 : 8;
+  const y0 = up ? -2.6 : 5.6;
   const dir = up ? 1 : -1;
   const wd = 1.0 + hash01(seed, 1, 3) * 1.4;
   const tipX = x + (hash01(seed, 2, 3) - 0.5) * 1.5;
@@ -1568,7 +1568,7 @@ const drawSpike: PropFn = (w, d, o) => {
   // embers glowing at the base
   if (up) {
     w.P(x, y0 + 0.3, z);
-    w.L.glow.circle(w.px, w.py, wd * 1.1 * w.k(z), C('breach', 'glow'), BLEND_ADD, Math.round(40 * (1 - w.fogT(z))));
+    w.L.glow.circle(w.px, w.py, wd * 0.8 * w.k(z), C('breach', 'glow'), BLEND_ADD, Math.round(26 * (1 - w.fogT(z))));
   }
 };
 
@@ -1591,14 +1591,24 @@ const drawCrack: PropFn = (w, d, o) => {
   const len = d[o + 2]!;
   const sk = d[o + 3]!;
   if (z < 0.6) return;
+  // a glowing fissure in the floor: a thin lava strip, brighter in the middle
+  const hw = 0.09;
+  const x1 = x + sk * len;
+  const z1 = z + len;
+  const pts = [x - hw, z, x + hw, z, x1 + hw * 0.4, z1, x1 - hw * 0.4, z1];
+  for (let i = 0; i < 4; i++) {
+    w.P(pts[i * 2]!, -2.59, pts[i * 2 + 1]!);
+    w.xs[i] = w.px;
+    w.ys[i] = w.py;
+  }
+  const fl = 0.7 + 0.3 * Math.sin(w.view.time * 9 + x * 3);
+  const fade = 1 - w.fogT(z);
+  w.L.glow.poly(w.xs, w.ys, 4, C('breach', 'crack'), C('breach', 'crack'), 0, BLEND_ADD, Math.round(230 * fl * fade));
   w.P(x, -2.59, z);
   const ax = w.px;
   const ay = w.py;
-  w.P(x + sk * len, -2.59, z + len);
-  const c = C('breach', 'crack');
-  const fl = 0.7 + 0.3 * Math.sin(w.view.time * 9 + x * 3);
-  w.L.glow.line(ax, ay, w.px, w.py, c, BLEND_ADD, Math.round(220 * fl * (1 - w.fogT(z))));
-  w.L.glow.line(ax + 1, ay, w.px + 1, w.py, c, BLEND_ADD, Math.round(120 * fl * (1 - w.fogT(z))));
+  w.P(x1, -2.59, z1);
+  w.L.glow.line(ax, ay, w.px, w.py, packHex('#fff0a0'), BLEND_ADD, Math.round(200 * fl * fade));
 };
 
 const drawEmber: PropFn = (w, d, o) => {
@@ -1634,7 +1644,7 @@ function breachProps(w: World, vs: VisibleSegment): void {
       const d = w.props.d;
       d[o] = p.x + side * (2.6 + hash01(k, j, 82) * 4);
       d[o + 1] = z + j * 1.7;
-      d[o + 2] = up ? 3 + hash01(k, j, 83) * 5 : 4 + hash01(k, j, 83) * 5;
+      d[o + 2] = up ? 3 + hash01(k, j, 83) * 5 : 2.5 + hash01(k, j, 83) * 3.5;
       d[o + 3] = up ? 1 : 0;
       d[o + 4] = k * 2 + j;
     }
@@ -1660,8 +1670,8 @@ function breachProps(w: World, vs: VisibleSegment): void {
     d[o + 2] = z;
   });
   // ember cracks glowing in the floor
-  slots(vs, 1.6, (k, _u, z) => {
-    if (z > 30) return;
+  slots(vs, 0.9, (k, _u, z) => {
+    if (z > 34) return;
     const o = w.props.push(z + 40, drawCrack);
     const d = w.props.d;
     d[o] = (hash01(k, 1, 101) - 0.5) * 16;
