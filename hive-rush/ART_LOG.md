@@ -176,3 +176,37 @@ Lowest after round 03: the Chamber (6/5/5/5/5), and the title's single amber hue
 
 Kept (chamber 26 → 31, title 33 → 35). Lowest now: the river (27: a flat yellow sheet under a
 dark ceiling) and the corridor's variety.
+
+## Round 05: the Honey River flows
+
+Round 04's CI: green on all three engines.
+
+The river was lowest (7/5/5/5/5): a flat yellow sheet under a black void, with nothing showing
+Zip was skimming it. Changes:
+- **Flow you can read**: shorter bands (1.6 m), each ending in a dark-amber ripple trough with a
+  white-gold crest riding on some. They rush at the camera, so the river reads as fast water.
+  (The first attempt drew the troughs as a separate pass and the next band painted over them.
+  Fixed by drawing each band's trough inside the band.)
+- **Zip skims it**: a dark oval shadow on the honey right under her and spray flicking off to
+  both sides. (The shadow is placed a metre further ahead than strict perspective puts it, so on
+  screen it sits right under her.)
+- **A cave of comb**: golden honeycomb hangs from the roof every 5 m, alternating sides, so the
+  top half is gold on plum, not black. Ceiling drips stay.
+- Cost: river frames are still the cheapest open space (node bench raster p50 0.9 ms).
+
+![round 05](docs/art/round-05/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| title | 8 | 7 | 8 | 5 | 7 |
+| chamber | 7 | 6 | 7 | 5 | 6 |
+| corridor | 4 | 5 | 6 | 6 | 5 |
+| river | **8** | **7** | **7** | **7** | **7** |
+| drop | 8 | 7 | 6 | 7 | 7 |
+| nursery | 8 | 6 | 5 | 6 | 6 |
+| outside | 9 | 8 | 7 | 5 | 8 |
+| breach | 7 | 6 | 6 | 5 | 6 |
+| royal | 7 | 6 | 6 | 5 | 6 |
+
+Kept (river 27 → 36). Lowest now: the corridor (26). After that the nursery and royal hall
+(readability 5–6).

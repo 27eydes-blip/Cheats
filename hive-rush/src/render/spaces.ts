@@ -15,7 +15,7 @@ import { VX, VY } from '../world/geometry';
 import type { Segment, VisibleSegment } from '../world/track';
 import { zoneColor, zoneMixAt, type ZoneMix } from '../world/zones';
 import { lerpPacked, packHex } from './color';
-import { BLEND_ADD, type DisplayList } from './displaylist';
+import { BLEND_ADD, BLEND_ALPHA, type DisplayList } from './displaylist';
 import { flower, larva, LOOK_NURSE, LOOK_WASP, LOOK_WASP_SIDE, LOOK_WORKER, LOOK_WORKER_FACE, LOOK_WORKER_SIDE, queen, shard, sunflowerHead, bee } from './sprites';
 import { Z_MAX } from './tunnel';
 import type { PropFn, World } from './world';
@@ -428,15 +428,22 @@ export function drawSpacePlanes(w: World, vs: VisibleSegment): void {
 function riverPlane(w: World, list: DisplayList, zA: number, zB: number, rv: readonly number[], tm: number): void {
   const flow = tm * 6;
   const zNear = Math.max(zB, 0.35);
-  const period = 2.4;
+  const period = 1.6;
   const s = w.view.s;
   let k = Math.floor((s + zA + flow) / period);
   let zf = zA;
   while (zf > zNear) {
     const zn = Math.max(zNear, k * period - flow - s);
     const h = hash01(k, 3, 17);
-    const col = h < 0.45 ? rv[1]! : h < 0.8 ? rv[2]! : rv[3]!;
-    if (zf - zn > 0.001) w.quad(list, -3.4, -1.4, zf, 3.4, -1.4, zf, 3.4, -1.4, zn, -3.4, -1.4, zn, col, (zf + zn) * 0.5);
+    const col = h < 0.55 ? rv[1]! : rv[2]!;
+    // each band ends in a dark ripple trough; a bright crest rides on some: the flow reads at a glance
+    const zt = Math.min(zf, zn + 0.45);
+    if (zf - zt > 0.001) w.quad(list, -3.4, -1.4, zf, 3.4, -1.4, zf, 3.4, -1.4, zt, -3.4, -1.4, zt, col, (zf + zt) * 0.5);
+    if (zt - zn > 0.001) w.quad(list, -3.4, -1.4, zt, 3.4, -1.4, zt, 3.4, -1.4, zn, -3.4, -1.4, zn, rv[0]!, (zt + zn) * 0.5);
+    if (h > 0.4 && zn < 30 && zf - zn > 0.9) {
+      const off = (hash01(k, 5, 17) - 0.5) * 2;
+      w.quad(list, -1.6 + off, -1.4, zn + 0.85, 1.2 + off, -1.4, zn + 0.85, 1.2 + off, -1.4, zn + 0.7, -1.6 + off, -1.4, zn + 0.7, rv[3]!, zn, true);
+    }
     zf = zn;
     k--;
   }
@@ -1071,7 +1078,58 @@ function riverProps(w: World, vs: VisibleSegment): void {
     w.props.d[o + 2] = hash01(k, 3, 23);
   }, 1);
   swarm(w, vs, 3.2, 3, -0.6, 2.4, 0.3, 5, LOOK_WORKER);
+  // honeycomb hanging from the roof, so the river runs through a cave of comb, not under a void
+  slots(vs, 5, (k, _u, z) => {
+    const o = w.props.push(z + 0.5, drawSheet);
+    const d = w.props.d;
+    const side = k & 1 ? 1 : -1;
+    d[o] = side * (2 + hash01(k, 1, 29) * 5);
+    d[o + 1] = 5.6;
+    d[o + 2] = z + 0.5;
+    d[o + 3] = 2.4 + hash01(k, 2, 29) * 2.2;
+    d[o + 4] = 1.6 + hash01(k, 3, 29) * 1.8;
+    d[o + 5] = k + 300;
+  });
+  // Zip's shadow and spray on the honey: she is skimming it, not floating over it
+  const v = w.view;
+  // (a little further ahead than Zip really is, so it sits just under her on screen)
+  const zz = v.lampZ + 1.1;
+  const o = w.props.push(zz + 0.02, drawSkim);
+  w.props.d[o] = v.lampX;
+  w.props.d[o + 1] = v.lampY;
+  w.props.d[o + 2] = zz;
 }
+
+const drawSkim: PropFn = (w, d, o) => {
+  const x = d[o]!;
+  const y = d[o + 1]!;
+  const z = d[o + 2]!;
+  const hgt = y + 1.4;
+  const near = Math.max(0.35, Math.min(1, 1.3 - hgt / 4));
+  const k = w.k(z);
+  w.P(x, -1.4, z);
+  const cx = w.px;
+  const cy = w.py;
+  const rx = 0.42 * k * (0.7 + 0.3 * near);
+  const ry = rx * 0.28;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * TAU;
+    w.xs[i] = cx + Math.cos(a) * rx;
+    w.ys[i] = cy + Math.sin(a) * ry;
+  }
+  w.L.decal.poly(w.xs, w.ys, 10, RP('river', 'river')[0]!, RP('river', 'river')[0]!, 0, BLEND_ALPHA, Math.round(150 * near));
+  // spray: droplets kicked up behind and to the sides
+  const t = w.view.time;
+  const g = w.L.glow;
+  const white = RP('river', 'river')[3]!;
+  for (let i = 0; i < 10; i++) {
+    const ph = (t * 2.2 + i * 0.137) % 1;
+    const side = i & 1 ? 1 : -1;
+    const sx = cx + side * rx * (0.6 + ph * 1.6);
+    const sy = cy - Math.sin(ph * Math.PI) * rx * 0.9 * near;
+    g.circle(sx, sy, Math.max(1, rx * 0.09 * (1 - ph)), white, BLEND_ADD, Math.round(220 * near * (1 - ph)));
+  }
+};
 
 // --- drop ---------------------------------------------------------------------------------------
 
