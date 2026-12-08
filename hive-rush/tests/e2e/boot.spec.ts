@@ -114,4 +114,19 @@ test.describe('frame rate', () => {
     const min = Number(process.env.FPS_MIN ?? (browserName === 'chromium' ? 55 : 30));
     expect(r.fps).toBeGreaterThan(min);
   });
+
+  test('holds the CPU budget mid-race, through a corridor into the Great Chamber', async ({ page, browserName }) => {
+    // the title hovers in the Chamber; the race itself starts in the first corridor
+    await boot(page, '?notitle');
+    await page.waitForTimeout(1000);
+    const r = await page.evaluate(async () => {
+      const h = window.__hive!;
+      h.resetStats();
+      await new Promise((res) => setTimeout(res, 4000));
+      const s = h.stats();
+      return { cpuP50: s.cpuP50, cpuP95: s.cpuP95, phases: s.phases };
+    });
+    console.log(`[perf-race ${browserName}] ${JSON.stringify(r)}`);
+    expect(r.cpuP95).toBeLessThan(12);
+  });
 });

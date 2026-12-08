@@ -110,3 +110,42 @@ fix is less work per frame:
 
 Kept (breach total 25 → 30). Still weak: the top third of the breach is dark, and the near-floor
 glows make a red haze. Next lowest: the title and the chamber (both brown, both a 5 on fun and wow).
+
+## Round 03: the title screen
+
+Round 02's CI: **green on all three engines** (WebKit p95 7 ms, Firefox 7, Chromium 6).
+
+The title scored lowest on fun and wow (5/5; speed 4): a small Zip in a corner of a generic
+flythrough, starting in a corridor. Changes (Part 4 of the brief):
+- **Set in the Great Chamber.** With the title up the pilot starts 16 m into the Chamber and moves
+  at 22% pace, a slow hover past comb sheets and pillars, looping back before the far mouth. Tap /
+  PLAY eases the pace back to full and the race carries on from there.
+- **Zip front and centre**: 1.5x size, joy face, bigger bob, a warm halo. The pose eases in and
+  out over ~0.3 s (`World.title`).
+- **Rivals zip around her**: on the title they orbit Zip (blue, pink, green), coloured trails
+  included, and blend back into race positions when play starts.
+- **Honey drips off the logo**: seven drops on the bottom word swell, stretch and fall on a loop.
+- **Sunbeams through a crack**: a white-hot zigzag in the roof and four beams fanning down.
+- **PLAY button**: a chunky honey button with depth, ink border, a play triangle and the big
+  logo face (P, L, A, Y added to the display font), breathing glow. Replaces "TAP TO FLY".
+- The credit band is unchanged.
+- **New e2e gate.** The boot frame-rate test now measures the Chamber title, which is cheaper
+  than the race, so I added a second gate, `holds the CPU budget mid-race`: `?notitle`, through
+  the first corridor into the Chamber, the same p95 < 12 ms. Nothing was loosened.
+
+![round 03](docs/art/round-03/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| title | **7** | **7** | **7** | **5** | **7** |
+| chamber | 6 | 5 | 5 | 5 | 5 |
+| corridor | 4 | 5 | 6 | 6 | 5 |
+| river | 7 | 5 | 5 | 5 | 5 |
+| drop | 8 | 7 | 6 | 7 | 7 |
+| nursery | 8 | 6 | 5 | 6 | 6 |
+| outside | 9 | 8 | 7 | 5 | 8 |
+| breach | 7 | 6 | 6 | 5 | 6 |
+| royal | 7 | 6 | 6 | 5 | 6 |
+
+Kept (title 26 → 33). Still wrong: the whole title is one hue (amber on amber), and the sunbeams
+vanish against the bright comb. That is the Chamber's palette problem, which is next.

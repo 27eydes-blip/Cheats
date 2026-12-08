@@ -476,10 +476,42 @@ export class World {
     return 3.4 + i * 2.3 + 2.4 * Math.sin(ti * 0.33 + i * 2.4) + 1.2 * Math.sin(ti * 0.71 + i);
   }
 
-  private pushRivals(): void {
+  /** Title pose 0..1: Zip big and centred, rivals looping round her. */
+  title = 0;
+
+  /** Rival i's camera-relative position `back` seconds ago: racing ahead, or (title) orbiting Zip. */
+  rivalXYZ(i: number, back: number, out: { x: number; y: number; z: number }): void {
     const v = this.view;
+    const tt = this.title;
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    if (tt < 1) {
+      z = this.rivalAhead(i, v.time) - v.speed * back;
+      const p = this.rivalAt(i, v.s + z, v.time - back, this.rv);
+      x = p.x;
+      y = p.y;
+    }
+    if (tt > 0) {
+      const ph = (v.time - back) * 1.9 + (i * Math.PI * 2) / 3;
+      const ox = v.lampX + 1.25 * Math.sin(ph);
+      const oy = v.lampY + 0.32 + 0.3 * Math.sin(ph * 2 + i);
+      const oz = v.lampZ + 1.9 + 1.2 * Math.cos(ph);
+      x += (ox - x) * tt;
+      y += (oy - y) * tt;
+      z += (oz - z) * tt;
+    }
+    out.x = x;
+    out.y = y;
+    out.z = z;
+  }
+
+  private readonly rq = { x: 0, y: 0, z: 0 };
+
+  private pushRivals(): void {
     for (let i = 0; i < RIVAL_LOOKS.length; i++) {
-      const dz = this.rivalAhead(i, v.time);
+      this.rivalXYZ(i, 0, this.rq);
+      const dz = this.rq.z;
       const o = this.props.push(dz, drawRival, RIVAL_LOOKS[i]);
       this.props.d[o] = i;
       this.props.d[o + 1] = dz;
@@ -487,12 +519,12 @@ export class World {
   }
 
   drawRivalAt(i: number, dz: number): void {
-    const v = this.view;
     const look = RIVAL_LOOKS[i]!;
-    const p = this.rivalAt(i, v.s + dz, v.time, this.rv);
-    const x = p.x;
-    const y = p.y;
-    // trail: the rival's own recent path, streaming back toward the camera
+    const q = this.rq;
+    this.rivalXYZ(i, 0, q);
+    const x = q.x;
+    const y = q.y;
+    // trail: the rival's own recent path, streaming back behind it
     const trail = packHex(RIVAL_TRAILS[i]!);
     const g = this.L.glow;
     let lx = 0;
@@ -500,9 +532,9 @@ export class World {
     const N = this.reduced ? 5 : 9;
     for (let k = 0; k <= N; k++) {
       const back = k * 0.045;
-      const zk = dz - v.speed * back;
+      this.rivalXYZ(i, back, q);
+      const zk = q.z;
       if (zk < 0.5) break;
-      const q = this.rivalAt(i, v.s + zk, v.time - back, this.rv);
       this.P(q.x, q.y - 0.04, zk);
       if (k > 0) {
         const wpx = Math.max(1, 0.09 * this.k(zk) * (1 - k / (N + 1)));
@@ -532,14 +564,19 @@ export class World {
     const v = this.view;
     this.P(v.lampX, v.lampY, v.lampZ);
     // a fixed size (not scaled by the breathing FOV) so Zip is always the same crisp sprite
-    const size = this.zipPx();
+    const tt = this.title;
+    const size = Math.round(this.zipPx() * (1 + 0.5 * tt));
     const frame = Math.floor(v.time * 30) & 3;
-    const spr = bee(LOOK_ZIP, size, frame, this.expr, v.time);
-    const bob = Math.sin(v.time * 5.2) * 1.2;
-    const x = Math.round(this.t.px - spr.w / 2);
-    const y = Math.round(this.t.py - spr.h / 2 + bob);
+    const spr = bee(LOOK_ZIP, size, frame, tt > 0.5 ? 'joy' : this.expr, v.time);
+    const bob = Math.sin(v.time * 5.2) * (1.2 + 2 * tt);
+    // on the title Zip is the star: centre stage, just below the middle
+    const cx = this.t.px + (this.W / 2 - this.t.px) * tt;
+    const cy = this.t.py + (this.H * 0.55 - this.t.py) * tt;
+    const x = Math.round(cx - spr.w / 2);
+    const y = Math.round(cy - spr.h / 2 + bob);
+    if (tt > 0) this.L.glow.circle(cx, cy, spr.w * 0.9, packHex('#ffc23a'), BLEND_ADD, Math.round(30 * tt));
     // soft shadow-glow under Zip so she always pops off the background
-    this.L.glow.circle(this.t.px, this.t.py + 2, spr.w * 0.42, packHex('#fff2b0'), BLEND_ADD, 14);
+    this.L.glow.circle(cx, cy + 2, spr.w * 0.42, packHex('#fff2b0'), BLEND_ADD, 14);
     this.L.fg.sprite(spr, x, y);
   }
 

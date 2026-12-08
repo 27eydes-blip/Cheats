@@ -3,7 +3,7 @@
  * and the studio credit. The credit line must never be removed.
  */
 import { packHex } from '../render/color';
-import { BLEND_ALPHA, type DisplayList, type Sprite } from '../render/displaylist';
+import { BLEND_ADD, BLEND_ALPHA, type DisplayList, type Sprite } from '../render/displaylist';
 import { SEGMENTS } from '../world/track';
 import { bakeText, textWidth } from './font';
 
@@ -20,7 +20,9 @@ export class TitleOverlay {
   private logoScale = 0;
   private credit: Sprite[] = [];
   private creditW = 0;
-  private prompt: Sprite | null = null;
+  private play: Sprite | null = null;
+  /** drip anchors under the logo: x offset in the sprite and the row the honey leaves from */
+  private drips: { x: number; y: number; h: number }[] = [];
   private tagline: Sprite | null = null;
   private zoneBanners: Sprite[] = [];
   private lastZone = -1;
@@ -42,7 +44,25 @@ export class TitleOverlay {
       const lines = one + 4 <= W ? [CREDIT] : CREDIT.split(' · ').map((s, i) => (i === 0 ? s + ' ·' : s));
       this.credit = lines.map((l) => bakeText(l, { fill: CREAM, shadow: SHADOW }));
       this.creditW = W;
-      this.prompt = bakeText('TAP TO FLY', { scale: 1, fill: CREAM, outline: INK });
+      this.play = bakeText('PLAY', { big: true, scale: Math.max(2, Math.round(scale * 0.4)), spacing: 1, fill: [packHex('#ffffff'), packHex('#fff6c8'), packHex('#ffe27a')], outline: INK, shadow: packHex('#7a3000'), shadowOffset: 1 });
+      // honey drips hang from the lowest pixels of the bottom word
+      const last = this.logo[this.logo.length - 1]!;
+      this.drips = [];
+      const cols: { x: number; y: number }[] = [];
+      for (let x = 2; x < last.w - 2; x++) {
+        for (let y = last.h - 1; y > last.h / 2; y--) {
+          const c = last.data[y * last.w + x]! >>> 0;
+          if (c >>> 24 !== 0 && c !== (INK >>> 0) && c !== (SHADOW >>> 0)) {
+            cols.push({ x, y });
+            break;
+          }
+        }
+      }
+      const want = 7;
+      for (let i = 0; i < want && cols.length; i++) {
+        const c = cols[Math.floor(((i + 0.5) / want) * cols.length)]!;
+        this.drips.push({ x: c.x, y: c.y, h: ((i * 0.618) % 1) });
+      }
       this.tagline = bakeText('THE FASTEST BEE IN THE HIVE', { fill: DIM, shadow: SHADOW });
       this.zoneBanners = SEGMENTS.map((z) => bakeText(z.name ?? '', { scale: 2, fill: HONEY_RAMP, outline: INK, shadow: SHADOW }));
     }
@@ -52,19 +72,24 @@ export class TitleOverlay {
   draw(ui: DisplayList, W: number, H: number, time: number, showTitle: boolean, zone: number, dt: number): void {
     this.ensure(W, H);
     if (showTitle) {
+      this.sunbeams(ui, W, H, time);
       const bob = Math.round(Math.sin(time * 1.6) * 1.5);
-      let y = Math.round(H * (H >= W ? 0.13 : 0.1)) + bob;
+      let y = Math.round(H * (H >= W ? 0.1 : 0.08)) + bob;
+      let lx = 0;
+      let ly = 0;
       for (const s of this.logo) {
-        ui.sprite(s, Math.round((W - s.w) / 2), y);
+        lx = Math.round((W - s.w) / 2);
+        ly = y;
+        ui.sprite(s, lx, y);
         y += s.h - Math.max(1, this.logoScale >> 1);
       }
+      this.honeyDrips(ui, lx, ly, time);
       if (this.tagline) {
         const tx = Math.round((W - this.tagline.w) / 2);
         ui.rect(tx - 3, y + 2, this.tagline.w + 6, this.tagline.h + 4, SHADOW, BLEND_ALPHA, 140);
         ui.sprite(this.tagline, tx, y + 4);
       }
-      const blink = Math.sin(time * 3.2) > -0.35;
-      if (this.prompt && blink) ui.sprite(this.prompt, Math.round((W - this.prompt.w) / 2), Math.round(H * 0.74));
+      this.playButton(ui, W, H, time);
     } else {
       // zone banner when the flythrough crosses into a new zone
       if (zone !== this.lastZone) {
@@ -93,5 +118,92 @@ export class TitleOverlay {
         cy += 7;
       }
     }
+  }
+
+  /** Sunlight through a crack in the chamber roof: a bright jagged split and beams fanning down. */
+  private sunbeams(ui: DisplayList, W: number, H: number, time: number): void {
+    const cx = W * 0.74;
+    const sway = Math.sin(time * 0.4) * 0.04;
+    const xs = [0, 0, 0, 0];
+    const ys = [0, 0, 0, 0];
+    const sun = packHex('#fff2b0');
+    for (let i = 0; i < 4; i++) {
+      const a0 = 1.95 + i * 0.16 + sway;
+      const spread = 0.05 + (i & 1) * 0.03;
+      const len = H * (0.85 + 0.1 * Math.sin(time * 0.7 + i));
+      xs[0] = cx - 3 + i * 3;
+      ys[0] = 0;
+      xs[1] = cx + 3 + i * 3;
+      ys[1] = 0;
+      xs[2] = xs[1] + Math.cos(a0 - spread) * len;
+      ys[2] = Math.sin(a0 - spread) * len;
+      xs[3] = xs[0] + Math.cos(a0 + spread) * len;
+      ys[3] = Math.sin(a0 + spread) * len;
+      const flick = 0.75 + 0.25 * Math.sin(time * 1.3 + i * 2);
+      ui.poly(xs, ys, 4, sun, sun, 0, BLEND_ADD, Math.round((i & 1 ? 34 : 52) * flick));
+    }
+    // the crack itself: a white-hot zigzag along the roof
+    let px = cx - 16;
+    let py = 1;
+    for (let k = 0; k < 8; k++) {
+      const nx = px + 4 + (k % 3);
+      const ny = 1 + ((k * 7) % 3);
+      ui.line(px, py, nx, ny, packHex('#ffffff'));
+      ui.line(px, py + 1, nx, ny + 1, packHex('#ffe27a'));
+      px = nx;
+      py = ny;
+    }
+    ui.circle(cx, 0, 14, sun, BLEND_ADD, 70);
+  }
+
+  /** Honey dripping off the logo: each drop swells, stretches and falls, then the next one forms. */
+  private honeyDrips(ui: DisplayList, lx: number, ly: number, time: number): void {
+    const sc = Math.max(1, this.logoScale / 4);
+    for (const d of this.drips) {
+      const p = (time * 0.32 + d.h) % 1;
+      const x = lx + d.x;
+      const y0 = ly + d.y;
+      const grow = p < 0.75 ? p / 0.75 : 1;
+      const len = Math.round((3 + grow * 16) * sc);
+      const r = Math.max(1.8, (1.4 + grow * 1.6) * sc);
+      const fall = p > 0.75 ? (p - 0.75) / 0.25 : 0;
+      const stem = Math.round(len * (1 - fall));
+      const bulbY = y0 + len + fall * fall * 60 * sc;
+      const sw = Math.max(2, Math.round(sc * 1.6));
+      if (stem > 0) {
+        ui.rect(x - (sw >> 1) - 1, y0, sw + 2, stem + 1, INK);
+        ui.rect(x - (sw >> 1), y0, sw, stem, HONEY_RAMP[2]!);
+        ui.rect(x - (sw >> 1), y0, 1, stem, HONEY_RAMP[1]!);
+      }
+      ui.circle(x, bulbY, r + 1, INK);
+      ui.circle(x, bulbY, r, HONEY_RAMP[2]!);
+      ui.circle(x - r * 0.35, bulbY - r * 0.35, Math.max(0.8, r * 0.35), HONEY_RAMP[0]!);
+    }
+  }
+
+  /** A chunky honey PLAY button that breathes. */
+  private playButton(ui: DisplayList, W: number, H: number, time: number): void {
+    const p = this.play;
+    if (!p) return;
+    const pulse = Math.sin(time * 3.2);
+    const bw = p.w + 26;
+    const bh = p.h + 10;
+    const x = Math.round((W - bw) / 2);
+    const y = Math.round(H * 0.79 - bh / 2 + (pulse > 0 ? 0 : 1));
+    ui.circle(W / 2, y + bh / 2, bw * 0.62, packHex('#ffb020'), BLEND_ADD, Math.round(40 + 30 * pulse));
+    // ink border, dark base (the button's depth), honey face, light top edge
+    ui.rect(x - 1, y - 1, bw + 2, bh + 5, INK);
+    ui.rect(x + 1, y - 2, bw - 2, bh + 7, INK);
+    ui.rect(x, y + 3, bw, bh + 1, packHex('#a84400'));
+    ui.rect(x + 1, y + bh + 3, bw - 2, 1, packHex('#a84400'));
+    ui.rect(x, y, bw, bh, HONEY_RAMP[3]!);
+    ui.rect(x, y, bw, Math.round(bh * 0.5), HONEY_RAMP[2]!);
+    ui.rect(x + 2, y + 1, bw - 4, 1, HONEY_RAMP[0]!);
+    // play triangle
+    const tx = x + 7;
+    const ty = y + bh / 2;
+    ui.poly([tx - 1, tx + 7, tx - 1], [ty - 6, ty, ty + 6], 3, INK);
+    ui.poly([tx, tx + 5, tx], [ty - 4, ty, ty + 4], 3, packHex('#ffffff'));
+    ui.sprite(p, x + 16, Math.round(y + (bh - p.h) / 2));
   }
 }

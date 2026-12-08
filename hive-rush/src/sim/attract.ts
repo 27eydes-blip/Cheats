@@ -108,6 +108,9 @@ export class AttractPilot {
     Object.assign(this.prev, this.cur);
   }
 
+  /** Fraction of the speed that actually moves the pilot along the track (the title hovers). */
+  pace = 1;
+
   step(): void {
     Object.assign(this.prev, this.cur);
     const c = this.cur;
@@ -166,7 +169,7 @@ export class AttractPilot {
     const target = boosting || diving ? this.cfg.boostSpeed : this.cfg.cruise;
     c.speed += (target - c.speed) * (1 - Math.exp(-dt / (boosting || diving ? 0.25 : 0.6)));
     c.boost += ((boosting || diving ? 1 : 0) - c.boost) * (1 - Math.exp(-dt / (boosting ? 0.09 : 0.35)));
-    c.s += c.speed * dt;
+    c.s += c.speed * dt * this.pace;
     this.place();
   }
 

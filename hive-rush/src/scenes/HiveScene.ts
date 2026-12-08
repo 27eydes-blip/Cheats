@@ -54,6 +54,11 @@ declare global {
   }
 }
 
+const CHAMBER = SEGMENTS[1]!;
+const TITLE_FROM = CHAMBER.start + 16;
+const TITLE_TO = CHAMBER.start + CHAMBER.len - 45;
+const TITLE_PACE = 0.22;
+
 export class HiveScene extends Phaser.Scene {
   private res!: Resolution;
   private flags!: DevFlags;
@@ -96,12 +101,17 @@ export class HiveScene extends Phaser.Scene {
     this.pilot = new AttractPilot(this.flags.seed, {
       cruise: this.flags.speed ?? CRUISE,
       boostSpeed: (this.flags.speed ?? CRUISE) + (BOOST - CRUISE),
-      start: this.flags.at,
+      // the title hovers in the Great Chamber, not in a corridor
+      start: this.flags.at || (this.showTitle ? TITLE_FROM : 0),
     });
+    if (this.showTitle) {
+      this.pilot.pace = TITLE_PACE;
+      this.world.title = 1;
+    }
     this.perf = new PerfOverlay(this.flags.perf);
     this.setupFrame();
     this.applyCanvasSize();
-    warmCommonSprites(this.world.zipPx());
+    warmCommonSprites(this.world.zipPx(), this.showTitle ? Math.round(this.world.zipPx() * 1.5) : 0);
 
     window.addEventListener('resize', () => this.onResize());
     this.input.keyboard?.on('keydown-P', () => this.perf.toggle());
@@ -230,6 +240,16 @@ export class HiveScene extends Phaser.Scene {
     this.jumpTo(g.start - 25);
   }
 
+  /** Ease the title pose in or out; on the title, loop the hover through the Great Chamber. */
+  private updateTitlePose(dt: number): void {
+    const on = this.showTitle ? 1 : 0;
+    const k = 1 - Math.exp(-dt / 0.3);
+    this.world.title += (on - this.world.title) * k;
+    if (Math.abs(on - this.world.title) < 0.002) this.world.title = on;
+    this.pilot.pace += ((this.showTitle ? TITLE_PACE : 1) - this.pilot.pace) * k;
+    if (this.showTitle && this.pilot.cur.s > TITLE_TO && this.pilot.cur.s < TITLE_TO + 40) this.jumpTo(TITLE_FROM);
+  }
+
   override update(): void {
     const now = performance.now();
     const realDt = this.lastNow ? (now - this.lastNow) / 1000 : 1 / 60;
@@ -241,6 +261,7 @@ export class HiveScene extends Phaser.Scene {
       dt = this.pendingAdvance;
       this.pendingAdvance = 0;
     }
+    this.updateTitlePose(dt);
     const alpha = this.loop.advance(dt, () => this.pilot.step());
     const t1 = performance.now();
     this.buildView(alpha);

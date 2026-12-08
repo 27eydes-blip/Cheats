@@ -609,7 +609,8 @@ export function shard(px: number, seed: number, tone: [string, string, string]):
 }
 
 /** Queue every bee look at the sizes the race shows them, so painting never lands mid-race. */
-export function warmCommonSprites(zipPx: number): void {
+export function warmCommonSprites(zipPx: number, titlePx = 0): void {
+  if (titlePx) for (let f = 0; f < 4; f++) for (let tq = 0; tq < 4; tq++) queueWarm(() => bee(LOOK_ZIP, titlePx, f, 'joy', tq / 8));
   for (const e of ['smile', 'grin', 'wide', 'joy'] as const) for (let f = 0; f < 4; f++) for (let tq = 0; tq < 4; tq++) queueWarm(() => bee(LOOK_ZIP, zipPx, f, e, tq / 8));
   const looks: [BeeLook, boolean][] = [
     ...RIVAL_LOOKS.map((l) => [l, false] as [BeeLook, boolean]),
