@@ -1,0 +1,25 @@
+{
+  "name": "hive-rush",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Hive Rush: a pixel-art bee racing game. Gleyde Technologies, LLC · Created by Sam Eyde III",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "shots": "node scripts/shots.mjs"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
