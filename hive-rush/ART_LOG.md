@@ -437,3 +437,17 @@ In the Drop (readability 6), Zip is yellow on a ring of bright yellow comb, righ
 | drop | 8 | 7 | **7** | 8 | 7 |
 
 Other stills unchanged. Kept (drop 36 → 37).
+
+## Round 15: Breach alarm pulse (reverted)
+
+I tried to raise the breach's wow (6) with a pulsing red-orange "hive alarm" glow in from the
+screen edges (left, right and top, four stacked additive bands).
+- At a subtle strength it was invisible in the still: red on red.
+- At a visible strength (alpha 64) it washed the whole frame toward flat orange, lowered the
+  contrast of the shards and wasps, and showed hard stepped bands at the edges. It read worse.
+
+![round 15](docs/art/round-15/sheet.png) (the reverted attempt)
+
+**Reverted.** No score change. A better way to make the breach more dramatic is a real event,
+such as a wasp swooping across the racing line or the comb wall cracking open, not a
+screen-space tint.
