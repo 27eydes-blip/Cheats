@@ -20,6 +20,7 @@ import { fovFor, type View } from '../render/tunnel';
 import { World } from '../render/world';
 import { beginSpriteFrame, pumpWarm, warmCommonSprites } from '../render/sprites';
 import { EXPRS } from '../sim/attract';
+import { CURTAIN_U } from '../render/spaces';
 import { CRUISE, BOOST, heroPoint, SEGMENTS, segmentAt } from '../world/track';
 import { paletteFor, zoneMixAt, type ZoneMix } from '../world/zones';
 import { FrameStats, PerfOverlay } from '../ui/perf';
@@ -157,8 +158,8 @@ export class HiveScene extends Phaser.Scene {
       jump: (s: number) => this.jumpTo(s),
       view: () => ({ ...this.view }),
       shots: () => [
-        { name: 'title', s: heroPoint(SEGMENTS[1]!) - 30, title: true },
-        ...SEGMENTS.filter((g) => g.open || g.index === 2).map((g) => ({ name: g.open ? g.kind : 'corridor', s: g.open ? heroPoint(g) : g.start + g.len * 0.5 })),
+        { name: 'title', s: SEGMENTS[1]!.start + CURTAIN_U - 24, title: true },
+        ...SEGMENTS.filter((g) => g.open || g.index === 2).map((g) => ({ name: g.open ? g.kind : 'corridor', s: g.kind === 'chamber' ? g.start + CURTAIN_U - 16 : g.open ? heroPoint(g) : g.start + g.len * 0.5 })),
       ],
     };
     document.body.dataset.ready = '1';

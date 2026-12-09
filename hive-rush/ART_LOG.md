@@ -505,3 +505,14 @@ Kept. The breach is held back by its own clutter; the events come next.
 - **Readability fixes:** the first dive wasps were orange on red and you couldn't see them. They are now yellow and black (`LOOK_WASP_DIVE`) with a pale halo. Reticle glow is capped at 36 px and the "!" at 16 px so they don't flood the screen up close. I removed the red flicker discs because they only added haze. Ambient wasps now stay off the racing line.
 - **Not great:** the Breach still has a large red haze disc that flattens contrast, and the knock event is busy, so it reads as "wasp + rival tumble" rather than a clean beat. Breach speed: 7 → 7.5.
 - Perf (Chromium e2e): title cpuP95 7.0 ms, race 9.1 ms. Under the 12 ms gate.
+
+## Round 18: Readable forks + Chamber money shot
+- **Fork arches:** 20 m before each fork's far wall (about 2 s at cruise, and visible from about 40 m), each branch gets a thick hexagonal arch with a sign board on top.
+  - Main branch: the arch takes the colour of the space it leads to (river orange, outside sky blue…) and carries a pollen icon.
+  - Shortcut: red, with a skull icon and a fast pulse.
+  - The arches stand on the two pollen trails, so the trail runs through its arch.
+- **Peek:** the main hole glows in its destination colour with a white core, and the shortcut hole glows red.
+- **Fixes:**
+  - The shortcut hole now always sits on `shortcutSide()`. The old far wall used the opposite side from the gameplay item, so the pollen trail led to a blank wall.
+  - Packed colours in the Float32 prop buffer came out shifted (the first arches turned green). Props now pass a palette index.
+- **Chamber curtain:** moved from u=104 on the centre line to u=46, 3.1 m right of the line, 2.6 m wide. The title shot now starts 24 m before it, and the chamber hero still 16 m before it. The sheet now fills the right third of the frame while you fly past it, instead of appearing far down the room.

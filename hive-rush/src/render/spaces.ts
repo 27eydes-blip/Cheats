@@ -12,7 +12,8 @@ import { hash01 } from '../core/rng';
 import spacesData from '../data/spaces.json';
 import { spaceLine, lineEase, TUBE_Y, type XY } from '../world/flight';
 import { VX, VY } from '../world/geometry';
-import type { Segment, VisibleSegment } from '../world/track';
+import { SEGMENTS, type Segment, type VisibleSegment } from '../world/track';
+import { shortcutSide, SHORTCUT_X, SHORTCUT_Y } from '../world/items';
 import { zoneColor, zoneMixAt, type ZoneMix } from '../world/zones';
 import { lerpPacked, packHex } from './color';
 import { BLEND_ADD, BLEND_ALPHA, type DisplayList } from './displaylist';
@@ -296,24 +297,129 @@ function endWall(w: World, vs: VisibleSegment, wax: readonly number[], fill: num
   ring(1, 1.42, (i) => w.fc(i === 0 || i === 1 ? wax[3]! : i === 2 || i === 5 ? wax[2]! : wax[1]!, z));
   ring(1, 1.12, (i) => w.fc(i === 0 || i === 1 ? wax[1]! : wax[0]!, z));
   if (vs.seg.fork) {
-    // the other route: a narrow hole off to the side, with sparkling pollen round its rim
-    const side = vs.seg.forkSide === -1 ? 1 : -1;
-    const hxw = side * 4.3;
-    const narrow = vs.seg.forkSide === -1;
-    const r = narrow ? 0.62 : 1.0;
-    w.hex(list, hxw, 0.1, z, r * 1.5, wax[1]!);
-    w.hex(list, hxw, 0.1, z, r * 1.32, wax[3]!);
-    w.hex(list, hxw, 0.1, z, r, INK, 0, false);
-    for (let k = 1; k <= 3; k++) w.hex(list, hxw, 0.1 - k * 0.05, z + k * 2.2, r * 0.9, lp(fill, INK, 0.5 + k * 0.12), 0, false);
+    // the other route: a narrow shortcut hole off to the side, glowing red inside, sparkling pollen round its rim
+    const side = shortcutSide(vs.seg);
+    const hxw = side * SHORTCUT_X;
+    const hy = SHORTCUT_Y;
+    const r = 0.7;
+    w.hex(list, hxw, hy, z, r * 1.55, wax[1]!);
+    w.hex(list, hxw, hy, z, r * 1.32, wax[3]!);
+    w.hex(list, hxw, hy, z, r, INK, 0, false);
+    for (let k = 1; k <= 3; k++) w.hex(list, hxw, hy - k * 0.05, z + k * 2.2, r * 0.9, lp(fill, INK, 0.5 + k * 0.12), 0, false);
     const tw = w.view.time;
+    // peek: the shortcut is the Breach-red danger route, the main hole shows the colour of where it goes
+    const pulse = 0.85 + 0.15 * Math.sin(tw * 5);
+    w.P(hxw, hy, z + 3);
+    w.L.glow.circle(w.px, w.py, r * w.k(z) * 1.1, RISK, BLEND_ADD, Math.round(150 * pulse));
+    const dest = DEST[SEGMENTS[(vs.seg.index + 2) % SEGMENTS.length]!.kind] ?? GOLD;
+    w.P(0, 0, z + 3);
+    w.L.glow.circle(w.px, w.py, 1.0 * w.k(z), dest, BLEND_ADD, Math.round(130 * pulse));
+    w.L.glow.circle(w.px, w.py, 0.45 * w.k(z), WHITE, BLEND_ADD, Math.round(90 * pulse));
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * TAU + tw * 2.2 * side;
-      w.P(hxw + Math.cos(a) * r * 1.5, 0.1 + Math.sin(a) * r * 1.5, z);
+      w.P(hxw + Math.cos(a) * r * 1.55, hy + Math.sin(a) * r * 1.55, z);
       const b = (k + Math.floor(tw * 8)) % 3 === 0;
       w.L.glow.circle(w.px, w.py, b ? 4 : 2.5, packHex('#ffe45a'), BLEND_ADD, b ? 200 : 110);
     }
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// fork signs: a hex arch per branch, 2 s ahead of the split, coloured for where it goes
+
+const GOLD = packHex('#ffc21a');
+const RISK = packHex('#ff2a10');
+/** the colour of the space each fork's main branch leads to */
+const DEST: Record<string, number> = {
+  chamber: packHex('#ffb84a'),
+  river: packHex('#ff7a1a'),
+  drop: packHex('#9a6aff'),
+  nursery: packHex('#ff7ab8'),
+  outside: packHex('#8ad8ff'),
+  breach: packHex('#ff3010'),
+  royal: packHex('#fff2c8'),
+};
+const DEST_KINDS = Object.keys(DEST);
+/** distance before the far wall at which the arches stand */
+export const SIGN_U = 20;
+
+function forkSigns(w: World, vs: VisibleSegment): void {
+  const seg = vs.seg;
+  const u = seg.len - SIGN_U;
+  const z = vs.zs + u;
+  if (z < 0.8 || z > Z_MAX - 2) return;
+  const p = lineAt(seg, u);
+  const side = shortcutSide(seg);
+  const f = (u - (seg.len - 40)) / 34;
+  // main arch on the safe trail, risky arch on the shortcut trail (same paths as the pollen)
+  for (let b = 0; b < 2; b++) {
+    const o = w.props.push(z, drawSign);
+    const d = w.props.d;
+    if (b === 0) {
+      d[o] = p.x * 0.6 - side * 0.5;
+      d[o + 1] = p.y + 0.1;
+    } else {
+      d[o] = p.x + (side * SHORTCUT_X - p.x) * f;
+      d[o + 1] = p.y + (SHORTCUT_Y - p.y) * f;
+    }
+    d[o + 2] = z;
+    d[o + 3] = b;
+    // colours go by palette index: packed 32-bit colours don't survive the Float32 prop buffer
+    d[o + 4] = b === 0 ? Math.max(0, DEST_KINDS.indexOf(SEGMENTS[(seg.index + 2) % SEGMENTS.length]!.kind)) : -1;
+  }
+}
+
+const drawSign: PropFn = (w, d, o) => {
+  const x = d[o]!;
+  const y = d[o + 1]!;
+  const z = d[o + 2]!;
+  const risky = d[o + 3] === 1;
+  const ci = d[o + 4]!;
+  const col = ci < 0 ? RISK : DEST[DEST_KINDS[ci]!] ?? GOLD;
+  const t = w.view.time;
+  const k = w.k(z);
+  const R = risky ? 1.25 : 1.6;
+  const list = w.L.main;
+  // the arch: a thick hexagonal frame, dark backing then the destination colour
+  w.hoop(list, x, y, z, R * 0.84, R * 1.08, INK, INK, 6, 1);
+  w.hoop(list, x, y, z, R * 0.88, R, w.fc(col, z), w.fc(lp(col, WHITE, 0.45), z), 6, 0.5);
+  const pulse = 0.75 + 0.25 * Math.sin(t * (risky ? 9 : 4));
+  w.P(x, y, z);
+  w.L.glow.circle(w.px, w.py, Math.min(90, R * k * 1.25), col, BLEND_ADD, Math.round(70 * pulse));
+  // the sign board above the arch, with its icon
+  const by = y + R + 0.55;
+  w.P(x, by, z);
+  const cx = w.px;
+  const cy = w.py;
+  const s = Math.max(3, 0.55 * k);
+  if (s > 70) return;
+  list.circle(cx, cy, s + 2, INK);
+  list.circle(cx, cy, s, w.fc(col, z));
+  w.L.glow.circle(cx, cy, s * 2, col, BLEND_ADD, Math.round(90 * pulse));
+  if (s < 4) return;
+  if (!risky) {
+    // pollen: a bright ball with a highlight
+    list.circle(cx, cy, s * 0.62, INK);
+    list.circle(cx, cy, s * 0.5, packHex('#ffd23a'));
+    list.circle(cx - s * 0.15, cy - s * 0.15, s * 0.22, packHex('#fff6a0'));
+  } else {
+    // skull: white dome, two dark eyes, teeth
+    list.circle(cx, cy - s * 0.12, s * 0.58, WHITE);
+    list.rect(Math.round(cx - s * 0.36), Math.round(cy + s * 0.2), Math.max(2, Math.round(s * 0.72)), Math.max(2, Math.round(s * 0.36)), WHITE);
+    list.circle(cx - s * 0.22, cy - s * 0.1, s * 0.16, INK);
+    list.circle(cx + s * 0.22, cy - s * 0.1, s * 0.16, INK);
+    const tw = Math.max(1, Math.round(s * 0.08));
+    for (let i = -1; i <= 1; i++) list.rect(Math.round(cx + i * s * 0.2 - tw / 2), Math.round(cy + s * 0.3), tw, Math.max(1, Math.round(s * 0.26)), INK);
+  }
+  // chevrons under the arch, pointing the way in
+  if (k * R > 14) {
+    const a = Math.round(150 * pulse);
+    for (let i = 0; i < 3; i++) {
+      w.P(x, y - R * 0.2 + i * 0.28, z + i * 0.8);
+      w.L.glow.circle(w.px, w.py, Math.max(1.5, 0.09 * w.k(z + i * 0.8)), lp(col, WHITE, 0.5), BLEND_ADD, a);
+    }
+  }
+};
 
 /** Seen from an open space: the dark inside of the corridor's mouth before its rows draw. */
 export function drawMouth(w: World, vs: VisibleSegment): void {
@@ -587,6 +693,7 @@ function slots(vs: VisibleSegment, period: number, cb: (k: number, u: number, z:
 
 export function pushSpaceProps(w: World, vs: VisibleSegment): void {
   const seg = vs.seg;
+  if (seg.fork) forkSigns(w, vs);
   switch (seg.kind) {
     case 'chamber':
       chamberProps(w, vs);
@@ -1098,6 +1205,9 @@ const drawPaw: PropFn = (w, d, o) => {
   }
 };
 
+/** metres into the Great Chamber of its honey curtain */
+export const CURTAIN_U = 46;
+
 function chamberProps(w: World, vs: VisibleSegment): void {
   const seg = vs.seg;
   const kind = 'chamber';
@@ -1149,14 +1259,15 @@ function chamberProps(w: World, vs: VisibleSegment): void {
     [44, 7, 1.0],
     [68, -7.5, 1.1],
     [92, 6.5, 0.9],
-    [104, 0, 3.2],
+    // the money shot: a wide honey curtain right beside the racing line, framed as you enter
+    [CURTAIN_U, 99, 2.6],
     [130, -6, 1.0],
   ] as const) {
     const z = vs.zs + fu;
     if (z < 0.6 || z > Z_MAX - 1 || z < vs.z0 - 2 || z > vs.z1 + 2) continue;
     const o = w.props.push(z, drawFall);
     const d = w.props.d;
-    d[o] = fx;
+    d[o] = fx === 99 ? lineAt(seg, fu).x + 3.1 : fx;
     d[o + 1] = z;
     d[o + 2] = fw;
     d[o + 3] = -7;
