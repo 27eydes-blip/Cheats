@@ -111,6 +111,12 @@ hand-written code only; CSP unchanged. Every push is gated on the full suite
   cursor ring, the sample-report label overlap, and grade-ring score overlap.
 - `docs/design/BRAND.md` written. Hidden, clearly marked proof slots on Home and Services.
 
+### Follow-up — keep the gold silk
+- Sam asked to keep the live site's liquid-gold silk background. It's now drawn inside
+  the vault shader as the backdrop around the door (same code and colours as the old
+  `hero-gl.js`, still following the pointer). It's one WebGL canvas, not two, so it gets the same
+  pausing, adaptive quality and fallbacks. The scrims were eased so the silk shows behind the copy.
+
 ## Handoff
 See `docs/design/MORNING-SUMMARY.md`.
 

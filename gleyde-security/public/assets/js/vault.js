@@ -54,6 +54,24 @@ float H(vec2 p,out float mat){
   h-=.06*dia*hub;
   return h;
 }
+// Liquid-gold silk (the original gleyde.com hero), now the backdrop around the door.
+float fbm(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<5;i++){v+=a*n2(p);p=m*p;a*=.5;}return v;}
+float field(vec2 p,float t){
+  vec2 q=vec2(fbm(p+vec2(0.,t*.035)),fbm(p+vec2(5.2,1.3)-t*.03));
+  vec2 r=vec2(fbm(p+3.*q+vec2(1.7,9.2)+t*.045),fbm(p+3.*q+vec2(8.3,2.8)-t*.04));
+  return fbm(p+2.4*r);}
+vec3 silk(vec2 fc){
+  vec2 uv=fc/R;vec2 p=(fc-.5*R)/R.y*.85;float t=T;float e=.004;
+  float h=field(p,t),hx=field(p+vec2(e,0.),t),hy=field(p+vec2(0.,e),t);
+  vec3 n=normalize(vec3((h-hx)/e*.075,(h-hy)/e*.075,1.));
+  vec2 lu=M/R;vec3 L=normalize(vec3(lu.x*2.-1.,lu.y*2.-1.,.85));vec3 Hv=normalize(L+vec3(0,0,1));
+  float dif=max(dot(n,L),0.);float spec=pow(max(dot(n,Hv),0.),48.);float sheen=pow(1.-max(n.z,0.),2.);
+  vec3 gold=vec3(.86,.70,.43),deep=vec3(.30,.21,.09);
+  vec3 col=deep*dif*smoothstep(.25,.85,h)*.55+gold*spec*1.1+vec3(1.,.92,.74)*pow(spec,4.)*.6+gold*sheen*.18;
+  float side=mix(.12,1.,smoothstep(.30,.78,uv.x));
+  float vert=smoothstep(0.,.22,uv.y)*smoothstep(1.,.78,uv.y);
+  float vign=1.-.55*length((uv-vec2(.7,.5))*vec2(.9,1.2));
+  return col*side*vert*clamp(vign,0.,1.);}
 void main(){
   vec2 fc=gl_FragCoord.xy;vec2 c=C.xy;float s=C.z;
   vec2 p=(fc-c)/s;
@@ -104,6 +122,7 @@ void main(){
   col=mix(col,b,bg);
   vec2 uv=fc/R;col*=.55+.45*pow(16.*uv.x*uv.y*(1.-uv.x)*(1.-uv.y),.25);
   col=pow(max(col,0.),vec3(.4545));
+  if(bg>0.)col+=silk(fc)*bg;
   col+=(h21(fc+T)-.5)*.02;
   o=vec4(col,1);
 }`;

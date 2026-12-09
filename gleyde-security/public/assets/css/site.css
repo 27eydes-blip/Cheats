@@ -692,7 +692,7 @@ button:hover > .arrow,
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, var(--bg) 0%, rgba(11, 11, 12, 0.88) 32%, rgba(11, 11, 12, 0.2) 58%, transparent 75%);
+  background: linear-gradient(90deg, rgba(11, 11, 12, 0.82) 0%, rgba(11, 11, 12, 0.6) 32%, rgba(11, 11, 12, 0.12) 58%, transparent 75%);
 }
 .story-rail {
   position: absolute;
@@ -871,7 +871,7 @@ button:hover > .arrow,
 }
 @media (max-width: 899px) {
   .story-stage::after {
-    background: linear-gradient(180deg, transparent 0%, rgba(11, 11, 12, 0.15) 16%, rgba(11, 11, 12, 0.82) 34%, var(--bg) 46%);
+    background: linear-gradient(180deg, transparent 0%, rgba(11, 11, 12, 0.1) 16%, rgba(11, 11, 12, 0.62) 34%, rgba(11, 11, 12, 0.55) 100%);
   }
   .vault-fallback {
     place-items: start center;
