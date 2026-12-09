@@ -21,10 +21,32 @@ export const BLEND_ALPHA = 2;
 
 export const CMD_STRIDE = 8;
 
+/**
+ * Round 42: what a text sprite says, so a GPU layer can redraw it with a real font at the
+ * canvas's full resolution. x, y, w, h: the glyph box inside the sprite (raster px).
+ */
+export interface HdText {
+  str: string;
+  style: {
+    fill: number | Uint32Array | number[];
+    outline?: number;
+    shadow?: number;
+    shadowOffset?: number;
+    big?: boolean;
+    slant?: number;
+  };
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface Sprite {
   data: Uint32Array;
   w: number;
   h: number;
+  /** set on baked text (font.ts): the HD text layer draws it instead of the raster */
+  text?: HdText;
   /** opaque runs per row, built lazily by the rasteriser: [y, x0, x1+1, ...] */
   runs?: Int32Array;
 }

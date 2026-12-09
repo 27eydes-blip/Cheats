@@ -1,11 +1,16 @@
 import type Phaser from 'phaser';
-import { CMD_STRIDE, OP_CIRCLE, OP_CLIP, OP_LINE, OP_POLY, OP_RECT, OP_SPRITE, type DisplayList } from '../displaylist';
+import { type Sprite, CMD_STRIDE, OP_CIRCLE, OP_CLIP, OP_LINE, OP_POLY, OP_RECT, OP_SPRITE, type DisplayList } from '../displaylist';
 import { SoftRaster } from '../raster';
 import type { RenderBackend } from './backend';
 
 /** Software scanline raster into ImageData, uploaded through a Phaser CanvasTexture. */
+/** takes over a text sprite (the HD text layer): it draws on the GPU instead of the raster */
+export type HdSink = (s: Sprite, x: number, y: number) => void;
+
 export class SoftBackend implements RenderBackend {
   readonly name = 'soft';
+  /** when set, text sprites fully inside the clip go here instead of being blitted */
+  hd: HdSink | null = null;
   private image!: ImageData;
   private raster!: SoftRaster;
   private ctx: CanvasRenderingContext2D;
@@ -34,7 +39,7 @@ export class SoftBackend implements RenderBackend {
     const r = this.raster;
     r.unclip();
     r.clear(clearCol);
-    for (const list of lists) drawList(r, list);
+    for (const list of lists) drawList(r, list, this.hd);
   }
 
   present(): void {
@@ -74,7 +79,7 @@ export class SoftBackend implements RenderBackend {
   private allocated = false;
 }
 
-export function drawList(r: SoftRaster, list: DisplayList): void {
+export function drawList(r: SoftRaster, list: DisplayList, hd: HdSink | null = null): void {
   const c = list.cmd;
   const f = list.f;
   for (let i = 0; i < list.nCmd; i++) {
@@ -100,7 +105,14 @@ export function drawList(r: SoftRaster, list: DisplayList): void {
         break;
       case OP_SPRITE: {
         const s = list.sprites[n];
-        if (s) r.blit(s, f[off]!, f[off + 1]!);
+        if (!s) break;
+        const x = f[off]!;
+        const y = f[off + 1]!;
+        // unclipped, text may run off the screen edge (the canvas cuts it); under a clip it
+        // goes to the GPU only if it is fully inside, else the raster clips it
+        const full = r.cx0 === 0 && r.cy0 === 0 && r.cx1 === r.w - 1 && r.cy1 === r.h - 1;
+        if (hd && s.text && (full || (x >= r.cx0 && y >= r.cy0 && x + s.w <= r.cx1 + 1 && y + s.h <= r.cy1 + 1))) hd(s, x, y);
+        else r.blit(s, x, y);
         break;
       }
       case OP_CLIP:

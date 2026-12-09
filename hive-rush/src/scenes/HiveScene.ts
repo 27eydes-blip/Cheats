@@ -17,6 +17,7 @@ import { SoftBackend } from '../render/backends/soft';
 import { noise1 } from '../core/noise';
 import { BLEND_ALPHA, DisplayList } from '../render/displaylist';
 import { HivePostFX } from '../render/postfx';
+import { HdTextLayer } from '../render/hdtext';
 import { fovFor, type View } from '../render/tunnel';
 import { World } from '../render/world';
 import { beginSpriteFrame, pumpWarm, useLooks, warmCommonSprites } from '../render/sprites';
@@ -168,6 +169,8 @@ export class HiveScene extends Phaser.Scene {
    * vignette and grading never touch text (soft backend on WebGL only) */
   private uiTex: Phaser.Textures.CanvasTexture | null = null;
   private uiBackend: SoftBackend | null = null;
+  /** Round 42: text drawn by the GPU with a real font at the canvas's resolution */
+  private hdText: HdTextLayer | null = null;
   private post: HivePostFX | null = null;
   private stats = new FrameStats();
   private perf!: PerfOverlay;
@@ -1014,6 +1017,7 @@ export class HiveScene extends Phaser.Scene {
           if (this.uiTex) {
             this.add.image(0, 0, UI_KEY).setOrigin(0, 0).setDepth(1);
             this.uiBackend = new SoftBackend(this.uiTex, true);
+            this.hdText = new HdTextLayer(this);
           }
         }
       }
@@ -1026,6 +1030,9 @@ export class HiveScene extends Phaser.Scene {
     this.image?.setVisible(!useGraphics);
     // sampled bilinear: the post pass smooths edges and upscales from it (nearest with ?pixel)
     this.tex.setFilter(!this.flags.pixel ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
+    // the HUD's shapes (rings, panels, pips) smooth too once the text is on the HD layer, which
+    // keeps the letters sharp; nearest where the text is still bitmap (out = 1)
+    this.uiTex?.setFilter(k > 1 && !this.flags.pixel ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
     this.cameras.main.setSize(W * k, H * k).setOrigin(0, 0).setZoom(k);
   }
 
@@ -1244,7 +1251,18 @@ export class HiveScene extends Phaser.Scene {
     // --- draw -------------------------------------------------------------------------------
     if (this.uiBackend) {
       this.backend.draw(this.worldLists, this.world.clearColor(this.view.s));
+      const hd = this.hdText;
+      const useHd = !!hd && this.res.out > 1 && !this.flags.pixel;
+      if (hd && useHd) {
+        hd.setScale(this.res.out);
+        hd.begin();
+      }
+      this.uiBackend.hd = useHd ? hd!.add : null;
       this.uiBackend.draw(this.uiLists, 0);
+      if (hd) {
+        if (useHd) hd.end();
+        else if (hd.count) hd.hideAll();
+      }
     } else {
       this.backend.draw([L.main, L.decal, L.glow, L.fg, L.ui], this.world.clearColor(this.view.s));
     }
@@ -1430,6 +1448,8 @@ export class HiveScene extends Phaser.Scene {
     p.params.smooth = this.flags.pixel || !fast ? 0 : 1;
     p.params.grade = this.flags.pixel ? 0 : 1;
     p.params.grain = this.flags.pixel || reduced ? 0 : 0.022;
+    // light shafts from the far end of the tunnel, stronger on boost (fast GPUs only)
+    p.params.rays = this.flags.pixel || !fast || reduced || this.quality >= 2 ? 0 : 0.8 + this.view.boost * 0.6;
     // speed blur only in a race at speed, never on reduced effects or the low tier
     p.params.speed = this.flags.pixel || !fast || reduced || this.quality >= 2 || !this.race ? 0 : Math.min(1, Math.max(0, (this.view.speed - 16) / 14) * 0.6 + this.view.boost * 0.5);
     p.params.flash = this.world.flash;

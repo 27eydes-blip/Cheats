@@ -81,10 +81,15 @@ export function actionButton(ui: DisplayList, x: number, y: number, w: number, h
 
 /** A soft vertical fade (top or bottom) to calm a busy background behind the interface. */
 export function fade(ui: DisplayList, W: number, y0: number, y1: number, alphaAtY0: number, alphaAtY1: number, steps = 10): void {
-  const h = (y1 - y0) / steps;
-  for (let i = 0; i < steps; i++) {
-    const a = alphaAtY0 + ((alphaAtY1 - alphaAtY0) * (i + 0.5)) / steps;
-    ui.rect(0, Math.round(y0 + i * h), W, Math.ceil(h) + 1, C.void, BLEND_ALPHA, Math.round(a));
+  // bands that tile exactly: overlapping by a pixel doubled the alpha there, which showed as
+  // dark lines once the picture was smoothed (Round 42); and fine steps, no visible banding
+  const n = Math.max(steps, Math.ceil(Math.abs(y1 - y0) / 3));
+  const h = (y1 - y0) / n;
+  for (let i = 0; i < n; i++) {
+    const a = alphaAtY0 + ((alphaAtY1 - alphaAtY0) * (i + 0.5)) / n;
+    const ya = Math.round(y0 + i * h);
+    const yb = Math.round(y0 + (i + 1) * h);
+    if (yb > ya) ui.rect(0, ya, W, yb - ya, C.void, BLEND_ALPHA, Math.round(a));
   }
 }
 

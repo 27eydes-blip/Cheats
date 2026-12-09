@@ -167,5 +167,5 @@ export function bakeText(str: string, style: TextStyle): Sprite {
       for (let i = 0; i < scale - 1; i++) put(x + o + i, y + o, hc);
     }, gh);
   }
-  return { data, w, h };
+  return { data, w, h, text: { str, style, x: o, y: o, w: tw, h: th } };
 }

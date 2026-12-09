@@ -1151,3 +1151,17 @@ Feedback: "make the races look way better and ultra real, less pixel-like". The 
   - The perf gates are untouched.
 - **Not changed:** the HUD fonts are still pixel fonts, drawn crisp at the higher output size. The world is the part that now reads as a rendered picture.
 - Screenshots: `docs/real/`.
+
+## Round 42 — HD text, smooth HUD shapes, light shafts
+
+Feedback after Round 41: "we need to make this so much better". With the world smoothed, the 3×5 bitmap font scaled 3–6× was the most obviously pixelated thing left: the place, timer, pollen, banners, buttons, logo and credit.
+- **HD text** (`src/render/hdtext.ts`): `bakeText` now records what each text sprite says (`Sprite.text`: the string, the style and the glyph box). On the smooth presentation (out > 1) the HUD raster hands those sprites to a GPU layer instead of blitting them.
+  - The layer draws each one once into a canvas at the canvas's own resolution, with a heavy system font (Helvetica Neue / Arial Black and others), fitted to exactly the bitmap glyph box. Gradient ramps, outlines, drop shadows and italic slant carry over.
+  - It shows them as pooled Phaser images over the HUD. Layout is identical, because the CPU still measures every box with the bitmap font.
+  - Textures are cached per sprite with LRU eviction. Changing numbers (the clock) were already drawn glyph by glyph, so they reuse a handful of textures.
+  - Under a clip, text goes to the GPU only when it is fully inside, so clipped lists stay correct. Unclipped text can run off the screen edge (the BOOST label used to fall back to pixels there).
+  - The title logo is now a glossy italic chrome face, and the credit is in real mixed case, sharper and easier to read.
+- **Smooth HUD shapes:** with the letters on their own layer, the HUD raster texture is sampled bilinear on out > 1, so the boost ring, panels and pips lose their stair steps without blurring any text.
+- **Title fades:** the fade bands overlapped by a pixel, which doubled their alpha. Once the picture was smoothed that showed as dark horizontal lines over the title. The bands now tile exactly, in finer steps.
+- **Light shafts and lens streaks** (post, fast GPUs only): 10 steps along the bloom toward the far end of the tunnel make the glow pour out in warm rays. Four taps either side give a soft anamorphic streak on highlights. Both are stronger on boost and off in reduced effects and on the low tier.
+- **Unchanged:** slow and software GPUs (out = 1) and `?pixel` keep the bitmap text and the old blit path. Golden images, the CPU raster and the layout all match.

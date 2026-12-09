@@ -60,6 +60,8 @@ uniform float uDesat;
 uniform float uGold;
 uniform float uSpeed;
 uniform float uGrade;
+uniform float uRays;
+uniform vec2 uSun;
 uniform vec3 uFlash;
 uniform vec3 uPalette[32];
 varying vec2 outTexCoord;
@@ -139,6 +141,25 @@ void main() {
     col = texture2D(uMainSampler, uv).rgb;
   }
   col += texture2D(uBloom, uv).rgb * uBloomAmt;
+  if (uRays > 0.0) {
+    // light shafts: march the bloom (the bright parts, blurred) toward the light at the end of
+    // the tunnel, so glow pours out of it in rays; and a soft anamorphic streak on highlights
+    vec2 d = (uv - uSun) * 0.055;
+    vec2 q = uv;
+    vec3 rays = vec3(0.0);
+    float w = 1.0;
+    for (int i = 0; i < 10; i++) {
+      q -= d;
+      rays += texture2D(uBloom, q).rgb * w;
+      w *= 0.86;
+    }
+    vec3 streak = vec3(0.0);
+    for (int i = 1; i <= 4; i++) {
+      float o = float(i) * 0.035;
+      streak += (texture2D(uBloom, uv + vec2(o, 0.0)).rgb + texture2D(uBloom, uv - vec2(o, 0.0)).rgb) * (1.0 - float(i) * 0.2);
+    }
+    col += rays * 0.075 * uRays * vec3(1.0, 0.9, 0.7) + streak * 0.05 * uRays * vec3(1.0, 0.78, 0.45);
+  }
   // burst of light entering a big space (centre-weighted)
   col += uFlash * (1.0 - r2 * 1.2);
   float dither = bayer4(px);
@@ -217,6 +238,10 @@ export interface PostParams {
   speed: number;
   /** filmic grade amount (0..1) */
   grade: number;
+  /** light shafts and lens streaks (0..1), smooth look only */
+  rays: number;
+  /** where the shafts come from (uv, y down) */
+  sun: [number, number];
   /** additive flash colour, premultiplied by its strength (0..1 rgb) */
   flash: [number, number, number];
   palette: Float32Array;
@@ -237,6 +262,8 @@ export class HivePostFX extends Phaser.Renderer.WebGL.Pipelines.PostFXPipeline {
     smooth: 0,
     speed: 0,
     grade: 0,
+    rays: 0,
+    sun: [0.5, 0.45],
     flash: [0, 0, 0],
     palette: new Float32Array(96),
   };
@@ -297,6 +324,9 @@ export class HivePostFX extends Phaser.Renderer.WebGL.Pipelines.PostFXPipeline {
     this.set3f('uFlash', p.flash[0], p.flash[1], p.flash[2], fin);
     this.set1f('uSpeed', p.speed, fin);
     this.set1f('uGrade', p.grade, fin);
+    this.set1f('uRays', useBloom ? p.rays : 0, fin);
+    // render targets run bottom-up: flip the light's y
+    this.set2f('uSun', p.sun[0], 1 - p.sun[1], fin);
     // the frame texture itself, for the smoothing upscale (unit 2)
     const srcTex = p.smooth > 0 ? this.frameTexture() : null;
     this.set1f('uSmooth', srcTex ? 1 : 0, fin);
