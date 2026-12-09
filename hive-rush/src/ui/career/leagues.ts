@@ -165,7 +165,6 @@ function ceremony(ui: CareerUI, promoted: boolean, unlockSkin: (id: string) => b
   const bonus = Math.round(150 * L.purse);
   ui.host.wallet().pollen += bonus;
   ui.host.saveWallet();
-  if (crownWon) c.flags.crown = (c.flags.crown ?? 0) + 1;
   closeSeason(c, lg < 6, L.prize);
   if (lg === 6) b.record.trophies.push(L.prize);
   ui.save();
@@ -185,6 +184,7 @@ function ceremony(ui: CareerUI, promoted: boolean, unlockSkin: (id: string) => b
     h('div.bubble', {}, crownWon ? 'We did it... WE DID IT, COACH!' : b.personality === 'showoff' ? 'Did they get my good side?' : 'This is just the start!'),
     crownWon ? h('div.note', { style: 'text-align:center' }, `Bond: ${BOND_TIERS[Math.min(4, Math.floor(b.bond / 22))]!.name}. A legend can retire to the Hall of Legends whenever you choose.`) : null,
     ui.btn('CONTINUE', then, 'go'),
+    crownWon && ui.retire ? ui.btn('RETIRE TO THE HALL OF LEGENDS', () => ui.retire!(), 'alt', 'pass the legacy on') : null,
   );
   s.dataset.screen = 'ceremony';
   lightBurst(ui.root);

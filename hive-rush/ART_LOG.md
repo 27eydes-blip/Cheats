@@ -1025,3 +1025,11 @@ Leagues 4–7 were already in the ladder (step 5). This round gives each one its
   - Wasp Wars is now harder overall for a bee at league level (4.6 average place with a flat build). The balance pass sets the final difficulty curve.
 - **Royal Grand Prix (6):** WRAITH, NOVA and AURA are in the field, and rivals carry up to 4 abilities.
 - **The Queen's Crown (7):** the finale is billed "THE CROWN · WIN IT ALL". AURA speaks on the pre-race screen ("Show me what my jelly made of you."), and the announcer opens with "THE QUEEN'S CROWN! AURA HERSELF ON THE LINE!" Only a win takes the Crown: the ceremony shows the crown trophy and the Royal skin, and the Crown is counted on your bee.
+
+## Round 36 — Run 5, step 8: legacy and the Hall of Legends
+
+- **Retiring** (`retire()` in `src/career/career.ts`): after 4 races, your bee can retire from the HALL OF LEGENDS screen, and the Crown ceremony offers it too. You pick **one learned ability** to pass on. The next egg also gets a **stat head start**: 2 + the league reached, +3 for a Crown, +1 per earlier generation up to 3, capped at 12. The next bee also gets **half its parent's colour**, its parent's name, and generation +1. So each generation starts stronger and looks like its family.
+- The retirement screen shows the bee's portrait, its best stat and record, the legacy to choose, and a goodbye line in its personality's voice. Then the light burst and confetti, its **gold-framed portrait** is hung, and THE NEXT GENERATION opens the hatchery ("ZIP's legacy lives on: +4 to every stat, one ability, and a trace of colour").
+- **The Hall of Legends** is a gallery, newest first. Each legend has a framed portrait (its own colour and final stage), generation, personality, stage, weeks, record, trophies, its four equipped abilities in tier colours, and a ♛ for a Crown. The hive counts its crowns. The Hive Home wall shows the three latest portraits in their colours.
+- Story flags reset with each new bee, so every bee gets its own story; the hive's crown count carries over. Story events that happen once are once per bee.
+- Tests: legacy unit tests (inheritance, head start, colour, generation, a fresh story, and that an unlearned ability can't be passed) and an e2e test (retire, pass Honey Heart, hatch ZAP as generation 2 with it).

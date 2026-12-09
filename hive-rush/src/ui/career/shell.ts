@@ -14,6 +14,7 @@ import type { AbilityHook, RaceDay } from '../../career/raceday';
 import { showPreRace } from './raceday';
 import { installAbilities } from './abilities';
 import { installLeagues } from './leagues';
+import { installLegacy } from './legacy';
 import type { Skin } from '../../skins';
 import { HiveHome } from './home';
 import { beeOf, eggCanvas, ensureStyle, h, HexChart, lightBurst, spriteImage } from './kit';
@@ -60,6 +61,7 @@ export class CareerUI {
     this.extras.push({ id: 'week', label: 'THIS WEEK', sub: 'train · rest · feed · play', cls: 'go', run: () => showWeek(this) });
     installAbilities(this);
     installLeagues(this, (id) => this.host.unlockSkin?.(id) ?? false);
+    installLegacy(this);
     this.extras.push({ id: 'raceday', label: 'RACE DAY!', sub: 'see the field, pick a strategy', cls: 'go', run: () => showPreRace(this) });
   }
 
@@ -69,6 +71,8 @@ export class CareerUI {
   abilityHooks: (b: Bee) => AbilityHook[] = () => [];
   /** the promotion ceremony (leagues module); without it a plain screen */
   promotion: ((promoted: boolean, then: () => void) => void) | null = null;
+  /** the retirement flow (legacy module) */
+  retire: (() => void) | null = null;
 
   /** Race day is over (or skipped): the week ends, maybe an evolution, back home. */
   finishWeek(then?: () => void): void {

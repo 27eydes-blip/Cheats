@@ -148,8 +148,46 @@ export function chooseEgg(c: Career, i: number, name: string): Bee {
   c.actions = [];
   c.week = 0;
   c.rivals = {};
-  c.flags = { ...c.flags, hatchedGen: b.gen };
+  // story flags are per bee; the hall remembers how many crowns the family has
+  c.flags = { hatchedGen: b.gen, crowns: c.flags.crowns ?? 0 };
   return b;
+}
+
+/** the legacy head start a retiring bee leaves: more for a longer, better career */
+export function legacyHead(c: Career): number {
+  const b = c.bee!;
+  const crown = b.record.trophies.includes("THE QUEEN'S CROWN") ? 3 : 0;
+  return Math.min(12, 2 + c.league + crown + Math.min(3, b.gen - 1));
+}
+
+/**
+ * Retire your bee into the Hall of Legends. It passes on one ability (the coach's pick, or
+ * none), a stat head start, and a trace of its colour to the next egg. Three new eggs are rolled.
+ */
+export function retire(c: Career, ability: string | null): Legend {
+  const b = c.bee!;
+  const crown = b.record.trophies.includes("THE QUEEN'S CROWN");
+  const legend: Legend = {
+    name: b.name,
+    personality: b.personality,
+    hue: b.hue,
+    stage: b.stage,
+    gen: b.gen,
+    stats: { ...b.stats },
+    abilities: [...b.equipped],
+    record: { ...b.record, trophies: [...b.record.trophies] },
+    league: c.league,
+    weeks: b.weeks,
+    crown,
+  };
+  c.hall.push(legend);
+  c.legacy = { ability: ability && b.abilities.includes(ability) ? ability : '', head: legacyHead(c), hue: b.hue, parent: b.name, gen: b.gen };
+  if (crown) c.flags.crowns = (c.flags.crowns ?? 0) + 1;
+  c.eggs = rollEggs((c.seed ^ Math.imul(c.hall.length + 1, 0x51ed27)) >>> 0);
+  c.bee = null;
+  c.actions = [];
+  c.event = null;
+  return legend;
 }
 
 export const nectarCost = (c: Career, i: number): number => Math.round(NECTARS[i]!.cost * (1 - 0.2 * c.home.garden));

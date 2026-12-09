@@ -487,4 +487,39 @@ test.describe('race day', () => {
     expect(c.actions.length).toBe(1);
     expect(c.actions[0].kind).toBe('event');
   });
+
+  test('retire into the Hall of Legends; the next egg inherits', async ({ page }) => {
+    await boot(page, '?capture');
+    for (let i = 0; i < 5; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    await page.evaluate(() => window.__hive!.openMenu!('career'));
+    await page.getByRole('button', { name: 'HATCH!' }).click();
+    await page.evaluate(() => {
+      const c = JSON.parse(localStorage.getItem('hive-rush.career.v1')!);
+      c.bee.record.races = 8;
+      c.bee.record.wins = 3;
+      c.bee.abilities = ['last-gasp', 'honey-heart'];
+      c.bee.equipped = ['last-gasp'];
+      c.league = 2;
+      localStorage.setItem('hive-rush.career.v1', JSON.stringify(c));
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.__hive?.ready === true, null, { timeout: 30_000 });
+    for (let i = 0; i < 5; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    await page.evaluate(() => window.__hive!.openMenu!('career'));
+    await page.getByRole('button', { name: /HALL OF LEGENDS/ }).click();
+    await page.getByRole('button', { name: /^RETIRE ZIP/ }).click();
+    await expect(page.locator('#career [data-screen="retire"]')).toBeVisible();
+    await page.locator('#career [data-pass="honey-heart"]').click();
+    await page.locator('#career [data-screen="retire"]').getByRole('button', { name: /^RETIRE ZIP/ }).click();
+    await expect(page.locator('#career [data-screen="legend"]')).toContainText('Passing on: Honey Heart');
+    await page.getByRole('button', { name: 'THE NEXT GENERATION' }).click();
+    await expect(page.locator('#career')).toContainText("ZIP's legacy lives on");
+    await page.locator('#career input').fill('ZAP');
+    await page.getByRole('button', { name: 'HATCH!' }).click();
+    const c = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.career.v1')!));
+    expect(c.hall).toHaveLength(1);
+    expect(c.bee.name).toBe('ZAP');
+    expect(c.bee.gen).toBe(2);
+    expect(c.bee.abilities).toEqual(['honey-heart']);
+  });
 });

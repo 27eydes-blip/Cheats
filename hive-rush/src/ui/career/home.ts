@@ -4,6 +4,7 @@
  * it. Trophies line the shelf; upgrades show (a fluffier nest, more flowers, a training hoop).
  * Drawn at 160x150 pixels and scaled up crisp.
  */
+import { bodyShades } from '../../career/bee';
 import type { Career } from '../../career/career';
 import type { Skin } from '../../skins';
 import { beeOf, h, spriteImage } from './kit';
@@ -183,7 +184,7 @@ export class HiveHome {
       g.fillRect(112 + i * 15, 52, 12, 14);
       g.fillStyle = '#3a1604';
       g.fillRect(113 + i * 15, 53, 10, 12);
-      g.fillStyle = '#ffb300';
+      g.fillStyle = bodyShades(c.hall[c.hall.length - 1 - i]!.hue)[1];
       g.fillRect(116 + i * 15, 57, 4, 5);
     }
     // the nest: bigger and fluffier with each upgrade
