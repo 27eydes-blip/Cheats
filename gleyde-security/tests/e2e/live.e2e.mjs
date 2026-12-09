@@ -620,7 +620,7 @@ describe("Browser: Security Check page UX", () => {
     });
     assert.ok(order.alert === 0 && order.head === 1 && order.fixes === 2 && order.fixes < order.cta && order.cta < order.firstSection, JSON.stringify(order));
     assert.equal(await page.locator(".top-fixes li").count(), 3);
-    assert.match(await page.locator(".report-cta a").first().textContent(), /Book a full audit/);
+    assert.match(await page.locator(".report-cta a").first().textContent(), /Fix all of this for \$1,000/);
     const cta = await page.locator(".report-cta a").first().boundingBox();
     assert.ok(cta.height >= 44);
     await ctx.close();

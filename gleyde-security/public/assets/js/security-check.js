@@ -130,13 +130,48 @@
       el("ul", { class: "check-list" }, (section.checks || []).map(checkItem)));
   }
 
+  /* The close: the findings above become the reason to book. Real counts only. */
   function ctaBlock(report) {
+    const s = report.summary || {};
+    const open = (s.fail || 0) + (s.warn || 0);
+    const domain = String(report.domain || "your site");
+    const line = open
+      ? `${s.fail || 0} at risk and ${s.warn || 0} that need work on ${domain}. One flat price: we fix every one, re-test, and hand you a report that proves each is closed.`
+      : `Nothing open from the outside on ${domain}. The full audit also checks what this scan can't see: your site's software, plugins and logins, with your written permission.`;
     return el("div", { class: "report-cta no-print" },
       el("div", {},
-        el("h3", {}, "These risks stay open until someone closes them."),
-        el("p", {}, "Full Audit & Fix: $1,000 flat. Our team finds and fixes every issue, then re-tests to prove it's closed. The audit also checks what this outside scan can't see: your site, plugins and logins, with your written permission.")),
-      el("a", { class: "btn btn-gold", href: `/contact?website=${encodeURIComponent(report.domain || "")}&score=${Number(report.score) || 0}` },
-        "Book a full audit ", el("span", { class: "arrow", "aria-hidden": "true" }, "→")));
+        el("p", { class: "eyebrow" }, "Full Audit & Fix"),
+        el("h3", {}, open ? "Fix all of this for $1,000." : "Check the inside for $1,000."),
+        el("p", {}, line)),
+      el("a", { class: "btn btn-gold btn-lg", href: `/contact?website=${encodeURIComponent(report.domain || "")}&score=${Number(report.score) || 0}` },
+        open ? "Fix all of this for $1,000 " : "Book the full audit ", el("span", { class: "arrow", "aria-hidden": "true" }, "→")));
+  }
+
+  const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /* Score counts up while the ring fills; the letter stamps in when it lands. */
+  function countUp(ring, score) {
+    const out = ring.querySelector(".grade-score");
+    if (calm()) { ring.style.setProperty("--pct", String(score)); ring.classList.add("landed"); return; }
+    const t0 = performance.now(), dur = 1400;
+    const ease = (t) => 1 - Math.pow(1 - t, 4); /* matches --ease-seat closely */
+    const tick = (now) => {
+      const t = Math.min(1, (now - t0) / dur);
+      const v = Math.round(score * ease(t));
+      ring.style.setProperty("--pct", String(score * ease(t)));
+      out.textContent = `${v}/100`;
+      if (t < 1) requestAnimationFrame(tick);
+      else ring.classList.add("landed");
+    };
+    ring.style.setProperty("--pct", "0");
+    out.textContent = "0/100";
+    requestAnimationFrame(tick);
+  }
+  /* Findings are dealt one by one, like a report being laid on the desk. */
+  function deal(nodes, start, step) {
+    nodes.forEach((n, i) => {
+      n.classList.add("dealt");
+      n.style.setProperty("--deal", `${start + Math.min(i, 10) * step}ms`);
+    });
   }
 
   /* ---------- owner verification ---------- */
@@ -316,6 +351,20 @@
     container.append(ctaBlock(report));
 
     container.hidden = false;
+    container.classList.add("is-revealing");
+    countUp(ring, score);
+    deal([...container.querySelectorAll(".top-fixes li")], 1100, 260);
+    deal([...container.querySelectorAll(".report-cta")].slice(0, 1), 1100 + Math.min(3, report.priorities?.length || 0) * 260 + 200, 0);
+    /* The full list stays visible as plain content; each section is dealt only as it
+       scrolls into view, so print, find-in-page and no-JS readers never meet a blank. */
+    if ("IntersectionObserver" in window && !calm()) {
+      const io = new IntersectionObserver((es) => es.forEach((e) => {
+        if (!e.isIntersecting) return;
+        io.unobserve(e.target);
+        if (e.boundingClientRect.top > 0) deal([...e.target.querySelectorAll(".check")], 0, 70);
+      }), { threshold: 0.01 });
+      container.querySelectorAll(".report-section").forEach((sec) => io.observe(sec));
+    }
     const h2 = container.querySelector("h2");
     h2?.setAttribute("tabindex", "-1");
     h2?.focus();
