@@ -3,6 +3,7 @@
  * haptics and reduced effects. Every change applies at once and persists (core/settings.ts).
  */
 import { saveSettings, type Settings } from '../core/settings';
+import { ensureTheme } from './theme';
 
 export interface SettingsPanel {
   readonly open: boolean;
@@ -11,18 +12,18 @@ export interface SettingsPanel {
 }
 
 export function mountSettings(settings: Settings, apply: (s: Settings) => void, onClose: () => void): SettingsPanel {
+  ensureTheme();
   const sheet = document.createElement('div');
   sheet.id = 'settings';
   sheet.setAttribute('role', 'dialog');
   sheet.setAttribute('aria-label', 'Settings');
-  sheet.style.cssText =
-    'position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(10,3,0,.6);font:bold 15px/1.3 monospace;color:#fff2d0;touch-action:none;user-select:none';
+  sheet.className = 'hx-sheet';
+  sheet.style.cssText = 'touch-action:none;user-select:none';
   const card = document.createElement('div');
-  card.style.cssText =
-    'background:linear-gradient(#5a2400,#2a0e02);border:3px solid #1a0802;box-shadow:0 0 0 2px #ff9a0a,0 8px 0 #1a0802;border-radius:12px;padding:16px 18px;width:min(86vw,340px)';
+  card.className = 'hx-card';
   const h = document.createElement('div');
   h.textContent = 'SETTINGS';
-  h.style.cssText = 'font-size:22px;color:#ffc23a;text-shadow:2px 2px 0 #1a0802;margin-bottom:12px;letter-spacing:2px';
+  h.className = 'hx-h';
   card.append(h);
 
   const commit = (): void => {
@@ -34,7 +35,7 @@ export function mountSettings(settings: Settings, apply: (s: Settings) => void, 
     row.style.cssText = 'display:block;margin:10px 0';
     const name = document.createElement('div');
     const val = document.createElement('span');
-    val.style.cssText = 'float:right;color:#ffe27a';
+    val.style.cssText = 'float:right;color:#38e1ff;font-family:ui-monospace,monospace';
     const pct = (): string => `${Math.round(settings[key] * 100)}%`;
     val.textContent = pct();
     name.textContent = label;
@@ -46,7 +47,7 @@ export function mountSettings(settings: Settings, apply: (s: Settings) => void, 
     inp.step = '0.05';
     inp.value = String(settings[key]);
     inp.setAttribute('aria-label', label);
-    inp.style.cssText = 'width:100%;accent-color:#ff9a0a;height:28px';
+    inp.style.cssText = 'width:100%;accent-color:#38e1ff;height:28px';
     inp.oninput = () => {
       settings[key] = Number(inp.value);
       val.textContent = pct();
@@ -64,7 +65,7 @@ export function mountSettings(settings: Settings, apply: (s: Settings) => void, 
     inp.type = 'checkbox';
     inp.checked = settings[key];
     inp.setAttribute('aria-label', label);
-    inp.style.cssText = 'width:26px;height:26px;accent-color:#ff9a0a';
+    inp.style.cssText = 'width:26px;height:26px;accent-color:#38e1ff';
     inp.onchange = () => {
       settings[key] = inp.checked;
       commit();
@@ -80,8 +81,7 @@ export function mountSettings(settings: Settings, apply: (s: Settings) => void, 
 
   const done = document.createElement('button');
   done.textContent = 'DONE';
-  done.style.cssText =
-    'display:block;width:100%;margin-top:14px;padding:10px;font:bold 18px monospace;color:#fff;background:linear-gradient(#ffc23a 50%,#ff9a0a 50%);border:2px solid #1a0802;border-radius:8px;box-shadow:0 4px 0 #a84400;cursor:pointer;text-shadow:1px 1px 0 #7a3000';
+  done.className = 'hx-btn';
   card.append(done);
   sheet.append(card);
   // nothing on the sheet reaches the game underneath

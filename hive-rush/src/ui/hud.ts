@@ -19,11 +19,12 @@ import { comboMult, COMBO_WINDOW, PU_NAME } from '../sim/powerups';
 import { itemIcon } from '../render/fx';
 import { CREDIT } from './title';
 import { bakeText, type TextStyle } from './font';
+import { actionButton, C, ICE, panel } from './theme';
 
-const INK = packHex('#1a0802');
-const SHADOW = packHex('#0a0300');
+const INK = packHex('#02060f');
+const SHADOW = packHex('#000000');
 const WHITE = packHex('#ffffff');
-const CREAM = packHex('#fff2d0');
+const CREAM = packHex('#eaf6ff');
 const HONEY = [packHex('#fff6c8'), packHex('#ffe27a'), packHex('#ffc23a'), packHex('#ff9a0a')];
 const GOLD = packHex('#ffc21a');
 const AMBER = packHex('#ff9a0a');
@@ -308,12 +309,12 @@ export class RaceHud {
       const slot = only >= 0 ? 0 : i;
       const k = easeOutBack((e - 0.1 - slot * 0.32) / 0.3);
       if (k <= 0) continue;
-      const name = this.label(R.name, big, [WHITE, CREAM, packHex('#e8c48a')], 'n');
+      const name = this.label(R.name, big, ICE, 'n');
       const ph = this.txt(`"${R.phrase}"`, { fill: CREAM, shadow: SHADOW }, 'ph');
       const cw = Math.max(name.w, ph.w) + 14;
       const x = Math.round(this.safe.left + 4 - (1 - k) * (cw + 10) - gone * (cw + 20) * (1 + slot * 0.3));
       const y = y0 + slot * (ch + 3);
-      ui.rect(x, y, cw, ch, SHADOW, BLEND_ALPHA, 170);
+      panel(ui, x, y, cw, ch, C.edgeDim, 200, 2);
       ui.rect(x, y, 3, ch, TRAILS[i]!);
       ui.sprite(name, x + 7, y + 2);
       ui.sprite(ph, x + 7, y + 3 + name.h);
@@ -453,10 +454,10 @@ export class RaceHud {
 
     // --- top bar: place (left), time + pollen (right), progress with rival dots ---------------
     const top = sf.top + 3;
-    const pl = this.label(ordinal(race.place), big + 2, HONEY, 'h');
+    const pl = this.label(ordinal(race.place), big + 2, ICE, 'ice');
     const pp = this.plusPop.t;
     const pbump = pp < 0.25 ? Math.round(3 * (1 - easeOutCubic(pp / 0.25))) : 0;
-    ui.rect(sf.left + 2, top - 1, pl.w + 20, pl.h + 3, SHADOW, BLEND_ALPHA, 120);
+    panel(ui, sf.left + 1, top - 3, pl.w + 22, pl.h + 6, C.edge, 150, 3);
     ui.sprite(pl, sf.left + 4, top - pbump);
     const of = this.label(`/${RIVALS + 1}`, 1);
     ui.sprite(of, sf.left + 6 + pl.w, top + pl.h - of.h - 1);
@@ -470,7 +471,7 @@ export class RaceHud {
     // the backing is sized for the widest clock this race can show, so it never twitches
     const tmW = this.num(null, '0:00.0', 0, 0, big);
     const tmH = this.label('0', big).h;
-    ui.rect(rx - tmW - 2, top - 1, tmW + 4, tmH + 18, SHADOW, BLEND_ALPHA, 120);
+    panel(ui, rx - tmW - 4, top - 3, tmW + 8, tmH + 21, C.edge, 150, 3);
     this.num(ui, fmtTime(Math.max(0, race.t)), rx, top, big);
     // pollen counter pops when a particle lands
     const cpop = this.counterPop < 0.18 ? 1 : 0;
@@ -487,8 +488,8 @@ export class RaceHud {
     if (this.banner) {
       // training drill / race day: the drill's name and goal, and the seconds left
       const by = Math.round(H * 0.17);
-      const bl = this.label(this.banner, 1, HONEY, 'h');
-      ui.rect(Math.round((W - bl.w) / 2) - 4, by - 2, bl.w + 8, bl.h + 4, SHADOW, BLEND_ALPHA, 130);
+      const bl = this.label(this.banner, 1, C.edge, 'edge');
+      panel(ui, Math.round((W - bl.w) / 2) - 6, by - 4, bl.w + 12, bl.h + 8, C.edge, 170, 2);
       ui.sprite(bl, Math.round((W - bl.w) / 2), by);
       if (this.bannerLeft > 0) {
         const left = Math.ceil(this.bannerLeft);
@@ -510,7 +511,7 @@ export class RaceHud {
     const cp = this.countPop;
     const bt = cp.n === 0 ? 0.8 : race.beat;
     if (cp.n >= 0 && cp.t < bt) {
-      const s = cp.n === 0 ? this.label('GO!', big + 4, GREEN, 'g') : this.label(`${cp.n}`, big + 5, HONEY, 'h');
+      const s = cp.n === 0 ? this.label('GO!', big + 4, GREEN, 'g') : this.label(`${cp.n}`, big + 5, ICE, 'ice');
       const k = easeOutBack(cp.t / (0.3 * Math.min(1, bt)));
       const out = cp.t > bt - 0.3 ? easeInCubic((cp.t - (bt - 0.3)) / 0.3) : 0;
       const y = Math.round(H * 0.3 - s.h / 2 - (1 - k) * 24 - out * 18);
@@ -552,8 +553,10 @@ export class RaceHud {
     const x1 = W - this.safe.right - 6;
     const L = race.finishS - race.start;
     const at = (s: number): number => x0 + (x1 - x0) * clamp01((s - race.start) / L);
-    ui.rect(x0 - 1, y - 1, x1 - x0 + 2, 4, INK, BLEND_ALPHA, 200);
-    ui.rect(x0, y, Math.round(at(race.zipS) - x0), 2, GOLD);
+    ui.rect(x0 - 1, y - 1, x1 - x0 + 2, 4, C.glass, BLEND_ALPHA, 210);
+    ui.rect(x0 - 1, y - 1, x1 - x0 + 2, 1, C.edgeDim);
+    ui.rect(x0, y, Math.round(at(race.zipS) - x0), 2, C.edge);
+    ui.rect(x0, y, Math.round(at(race.zipS) - x0), 2, C.edge, BLEND_ADD, 60);
     // finish flag: chequers
     for (let i = 0; i < 3; i++) ui.rect(x1 - 1 + (i & 1), y - 3 + i * 2, 1, 2, i & 1 ? WHITE : INK);
     for (let i = 0; i < RIVALS; i++) {
@@ -699,14 +702,14 @@ export class RaceHud {
     const on = race.ctl.boosting;
     const m = race.meter;
     const press = held && on ? 1 : 0;
-    ui.circle(cx, cy, r + 3, INK, BLEND_ALPHA, 200);
+    ui.circle(cx, cy, r + 3, C.glass, BLEND_ALPHA, 215);
     const N = 20;
     for (let i = 0; i < N; i++) {
       const a = -Math.PI / 2 + (i / N) * Math.PI * 2;
       const lit = i / N < m;
-      ui.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2.2, lit ? (m > 0.25 ? GOLD : RED) : packHex('#4a2a10'));
+      ui.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2.2, lit ? (m > 0.25 ? GOLD : RED) : C.edgeDim);
     }
-    const face = press ? packHex('#fff07a') : m > 0.05 ? AMBER : packHex('#6a4a2a');
+    const face = press ? packHex('#fff07a') : m > 0.05 ? AMBER : packHex('#2a3a4e');
     ui.circle(cx, cy + press, r - 4, face);
     ui.circle(cx, cy - 2 + press, r - 7, press ? WHITE : packHex('#ffc23a'), BLEND_ALPHA, 120);
     if (on) ui.circle(cx, cy, r * 1.6, packHex('#ffb020'), BLEND_ADD, Math.round(60 + 30 * Math.sin(time * 20)));
@@ -728,7 +731,7 @@ export class RaceHud {
       const x = cx + Math.cos(a) * fr;
       const y = cy + Math.sin(a) * fr;
       if (lit) ui.rect(Math.round(x) - 1, Math.round(y) - 1, 2, 2, col);
-      else ui.rect(Math.round(x), Math.round(y), 1, 1, packHex('#4a2a10'));
+      else ui.rect(Math.round(x), Math.round(y), 1, 1, C.edgeDim);
     }
     if (full || surging) ui.circle(cx, cy, fr + 4 + Math.sin(time * 12) * 2, GOLD, BLEND_ADD, Math.round(50 + 40 * Math.sin(time * 12)));
     const lb = full ? this.label('SURGE!', 1, HONEY, 'h1') : surging ? this.label(`${Math.ceil(race.surgeT)}`, 1, HONEY, 'h1') : this.label('BOOST', 1);
@@ -745,8 +748,9 @@ export class RaceHud {
     ro.t += dt;
     const held = race.item;
     const spinning = ro.t < 0.55;
-    ui.circle(cx, cy, r + 3, INK, BLEND_ALPHA, 200);
-    ui.circle(cx, cy, r, held || spinning ? packHex('#5a2a08') : packHex('#2a1408'), BLEND_ALPHA, 230);
+    ui.circle(cx, cy, r + 3, C.edgeDim, BLEND_ALPHA, 200);
+    ui.circle(cx, cy, r + 1, INK, BLEND_ALPHA, 220);
+    ui.circle(cx, cy, r, held || spinning ? C.glass2 : C.glass, BLEND_ALPHA, 230);
     if (held && !spinning) ui.circle(cx, cy, r * 1.5, GOLD, BLEND_ADD, Math.round(40 + 25 * Math.sin(time * 8)));
     if (spinning) {
       // cycles through the items, slowing, and lands on the one you got
@@ -762,7 +766,7 @@ export class RaceHud {
       // empty: a dim honey cell outline
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-        ui.rect(Math.round(cx + Math.cos(a) * r * 0.5) - 1, Math.round(cy + Math.sin(a) * r * 0.5) - 1, 2, 2, packHex('#7a4a1a'));
+        ui.rect(Math.round(cx + Math.cos(a) * r * 0.5) - 1, Math.round(cy + Math.sin(a) * r * 0.5) - 1, 2, 2, C.edgeDim);
       }
     }
   }
@@ -778,12 +782,12 @@ export class RaceHud {
       const fill = m >= 5 ? HONEY : m >= 3 ? GREEN : CREAM;
       const bump = mp.t < 0.3 ? 1 : 0;
       const ml = this.label(`X${m}`, big + bump + (m >= 3 ? 1 : 0), fill, m >= 5 ? 'h' : m >= 3 ? 'g' : 'c');
-      ui.rect(x - 2, y - 1, Math.max(ml.w, 40) + 4, ml.h + 8, SHADOW, BLEND_ALPHA, 110);
+      panel(ui, x - 3, y - 3, Math.max(ml.w, 40) + 6, ml.h + 11, C.edgeDim, 150, 2);
       ui.sprite(ml, x, y);
       const left = 1 - Math.min(1, race.comboT / COMBO_WINDOW);
       const bw = Math.max(ml.w, 40);
-      ui.rect(x, y + ml.h + 2, bw, 3, INK);
-      ui.rect(x, y + ml.h + 2, Math.round(bw * left), 3, left < 0.3 ? RED : GOLD);
+      ui.rect(x, y + ml.h + 2, bw, 3, C.glass);
+      ui.rect(x, y + ml.h + 2, Math.round(bw * left), 3, left < 0.3 ? RED : C.edge);
       if (race.combo !== this.comboN) {
         this.comboN = race.combo;
         this.comboS = `${race.combo}`;
@@ -818,7 +822,7 @@ export class RaceHud {
     } else if (race.tricks === 0 && race.t > 8 && race.t % 14 < 3.5) {
       const s = this.label('FLICK SIDEWAYS TO ROLL', 1, CREAM);
       const y = Math.round(H * 0.7);
-      ui.rect(0, y - 4, W, s.h + 18, SHADOW, BLEND_ALPHA, 110);
+      panel(ui, -1, y - 5, W + 2, s.h + 20, C.edgeDim, 160, 2);
       ui.sprite(s, Math.round((W - s.w) / 2), y);
       const k = (time * 2.2) % 1;
       const fx = W * 0.3 + W * 0.4 * easeInCubic(k);
@@ -830,11 +834,11 @@ export class RaceHud {
     const a = this.label('DRAG TO STEER', 2);
     const b = this.label('HOLD TO BOOST', 1, HONEY, 'h1');
     const y = Math.round(H * 0.66);
-    ui.rect(0, y - 6, W, a.h + 34, SHADOW, BLEND_ALPHA, 120);
+    panel(ui, -1, y - 7, W + 2, a.h + 36, C.edgeDim, 170, 2);
     ui.sprite(a, Math.round((W - a.w) / 2), y);
     const fx = W / 2 + Math.sin(time * 3) * W * 0.22;
     const fy = y + a.h + 10;
-    ui.rect(Math.round(W * 0.25), Math.round(fy), Math.round(W * 0.5), 1, CREAM, BLEND_ALPHA, 90);
+    ui.rect(Math.round(W * 0.25), Math.round(fy), Math.round(W * 0.5), 1, C.edge, BLEND_ALPHA, 120);
     ui.circle(fx, fy, 5, WHITE, BLEND_ALPHA, 200);
     ui.circle(fx, fy, 8, WHITE, BLEND_ADD, 60);
     ui.sprite(b, Math.round(this.boostBtn.x - b.w - this.boostBtn.r - 2), Math.round(this.boostBtn.y - b.h / 2));
@@ -879,7 +883,7 @@ export class RaceHud {
     const bx = Math.round((W - big.w) / 2) + 6;
     pollenIcon(ui, bx - 9, y + big.h / 2, 4);
     ui.sprite(big, bx, y);
-    const wal = this.label(`${this.walletBefore + val}`, 1, packHex('#e8c48a'), 'k');
+    const wal = this.label(`${this.walletBefore + val}`, 1, C.muted, 'k');
     pollenIcon(ui, Math.round(W * 0.86) - wal.w - 6, y + big.h - 3, 2);
     ui.sprite(wal, Math.round(W * 0.86) - wal.w, y + big.h - wal.h);
     y += big.h + 4;
@@ -970,9 +974,9 @@ export class RaceHud {
       const head = this.label('RANK UP!', 3, HONEY, 'ru');
       const num = this.label(`${rk ? rk.rank : rank}`, 5, [WHITE, ...HONEY], 'rn');
       if (fade > 0.05) {
-        ui.rect(0, cy - 38, W, 80, SHADOW, BLEND_ALPHA, Math.round(228 * fade));
-        ui.rect(0, cy - 39, W, 1, GOLD, BLEND_ALPHA, Math.round(200 * fade));
-        ui.rect(0, cy + 42, W, 1, GOLD, BLEND_ALPHA, Math.round(200 * fade));
+        ui.rect(0, cy - 38, W, 80, C.glass, BLEND_ALPHA, Math.round(235 * fade));
+        ui.rect(0, cy - 39, W, 1, C.edge, BLEND_ALPHA, Math.round(220 * fade));
+        ui.rect(0, cy + 42, W, 1, C.edge, BLEND_ALPHA, Math.round(220 * fade));
         ui.sprite(head, Math.round((W - head.w) / 2), Math.round(cy - 30 - (1 - pop) * 20));
         ui.sprite(num, Math.round((W - num.w) / 2), Math.round(cy - 30 + head.h + 2 + (1 - pop) * 10));
         if (rk) {
@@ -997,10 +1001,10 @@ export class RaceHud {
   private results(ui: DisplayList, W: number, H: number, race: Race, time: number): void {
     const T = this.resultsT;
     this.H = H;
-    ui.rect(0, 0, W, H, SHADOW, BLEND_ALPHA, Math.round(150 * easeOutCubic(T / 0.4)));
+    ui.rect(0, 0, W, H, C.void, BLEND_ALPHA, Math.round(185 * easeOutCubic(T / 0.4)));
     const big = W < 260 ? 3 : 4;
     const place = race.place;
-    const fill = place === 1 ? HONEY : place <= 3 ? CYAN : [CREAM, packHex('#e8c48a')];
+    const fill = place === 1 ? HONEY : place <= 3 ? CYAN : [CREAM, C.muted];
     const head = this.label(place === 1 ? '1ST!' : ordinal(place), big + 3, fill, `r${place}`);
     const hk = easeOutBack((T - 0.15) / 0.35);
     let y = Math.round(H * 0.15 + this.safe.top - (1 - hk) * 40);
@@ -1017,7 +1021,7 @@ export class RaceHud {
     const roll = (t0: number, d = 0.7): number => easeOutCubic((T - t0) / d);
     const tk = roll(0.5);
     if (tk > 0) {
-      const ks = this.label('TIME', 1, packHex('#e8c48a'), 'k');
+      const ks = this.label('TIME', 1, C.muted, 'k');
       const vs = this.label(fmtTime(race.finishTime * tk), 2);
       const dx = Math.round((1 - tk) * 20);
       ui.sprite(ks, Math.round(W * 0.14) - dx, y + Math.round((vs.h - ks.h) / 2));
@@ -1027,8 +1031,8 @@ export class RaceHud {
     if (o && T > 1.0) {
       let line: Sprite;
       if (o.newBest && o.prevBest > 0) line = this.label('NEW BEST!', 1, HONEY, 'nb');
-      else if (o.newBest) line = this.label('FIRST TIME ON THE BOARD', 1, packHex('#e8c48a'), 'k');
-      else line = this.label(`${o.delta.toFixed(1)} S FROM YOUR BEST`, 1, packHex('#e8c48a'), 'k');
+      else if (o.newBest) line = this.label('FIRST TIME ON THE BOARD', 1, C.muted, 'k');
+      else line = this.label(`${o.delta.toFixed(1)} S FROM YOUR BEST`, 1, C.muted, 'k');
       const pulse = o.newBest && o.prevBest > 0 ? Math.round(Math.sin(time * 6) * 1.5) : 0;
       if (o.newBest && o.prevBest > 0) ui.circle(W / 2, y + line.h / 2, line.w * 0.7, packHex('#ffb020'), BLEND_ADD, Math.round(50 + 30 * Math.sin(time * 6)));
       ui.sprite(line, Math.round((W - line.w) / 2), y + pulse);
@@ -1041,36 +1045,33 @@ export class RaceHud {
     const qT = this.rewardsEnd + 0.3;
     if (T > qT && y < H * 0.72 - this.safe.bottom - 26) {
       const k = easeOutBack((T - qT) / 0.35);
-      const nm = this.label(ROSTER[q.who]!.name, 1, [WHITE, CREAM, packHex('#e8c48a')], 'n1');
+      const nm = this.label(ROSTER[q.who]!.name, 1, [WHITE, CREAM, C.muted], 'n1');
       const tx = this.txt(`"${q.text}"`, { fill: q.respect ? packHex('#a6f58a') : packHex('#ffb0a0'), shadow: SHADOW }, q.respect ? 'qr' : 'qt');
       const bw = Math.max(nm.w, tx.w) + 16;
       const bx = Math.round((W - bw) / 2);
       const by = Math.round(y + 2 + (1 - k) * 10);
-      ui.rect(bx, by, bw, nm.h + tx.h + 8, SHADOW, BLEND_ALPHA, 160);
+      panel(ui, bx, by, bw, nm.h + tx.h + 8, C.edgeDim, 190, 2);
       ui.rect(bx, by, 3, nm.h + tx.h + 8, TRAILS[q.who]!);
       ui.sprite(nm, bx + 8, by + 2);
       ui.sprite(tx, bx + 8, by + 4 + nm.h);
     }
     // REMATCH: a big honey button that rises in
-    const lb = this.label('REMATCH', 2, WHITE, 'w');
+    const lb = this.txt('REMATCH', { scale: 2, fill: INK }, 'rm');
     const bw = Math.max(lb.w + 28, Math.round(W * 0.66));
     const bh = lb.h + 14;
     const bx = Math.round((W - bw) / 2);
     const bk = easeOutBack((T - 0.3) / 0.4);
     const by = Math.round(H * 0.72 - this.safe.bottom + (1 - bk) * 60);
-    const pulse = Math.sin(time * 3.2) > 0 ? 0 : 1;
-    ui.circle(W / 2, by + bh / 2, bw * 0.6, packHex('#ffb020'), BLEND_ADD, 50);
-    ui.rect(bx - 1, by - 1 + pulse, bw + 2, bh + 5, INK);
-    ui.rect(bx, by + 3 + pulse, bw, bh + 1, packHex('#a84400'));
-    ui.rect(bx, by + pulse, bw, bh, HONEY[3]!);
-    ui.rect(bx, by + pulse, bw, Math.round(bh / 2), HONEY[2]!);
-    ui.rect(bx + 2, by + 1 + pulse, bw - 4, 1, HONEY[0]!);
-    ui.sprite(lb, Math.round(bx + (bw - lb.w) / 2), Math.round(by + (bh - lb.h) / 2) + pulse);
+    actionButton(ui, bx, by, bw, bh, 0.5 + 0.5 * Math.sin(time * 3.2));
+    ui.sprite(lb, Math.round(bx + (bw - lb.w) / 2), Math.round(by + (bh - lb.h) / 2));
     // the button works as soon as it is on screen: a rematch never waits for the animation
     this.rematchBtn = { x: bx - 4, y: Math.round(H * 0.72 - this.safe.bottom) - 4, w: bw + 8, h: bh + 10 };
     const mn = this.label('MENU', 1);
     const my = Math.round(H * 0.72 - this.safe.bottom) + bh + 14;
-    if (T > 0.6) ui.sprite(mn, Math.round((W - mn.w) / 2), my);
+    if (T > 0.6) {
+      panel(ui, Math.round(W / 2 - 24), my - 5, 48, mn.h + 10, C.edge, 190, 2);
+      ui.sprite(mn, Math.round((W - mn.w) / 2), my);
+    }
     this.menuBtn = { x: Math.round(W / 2 - 24), y: my - 6, w: 48, h: mn.h + 12 };
     const cr = this.txt(CREDIT, { fill: CREAM, shadow: SHADOW }, 'cr');
     if (cr.w <= W) ui.sprite(cr, Math.round((W - cr.w) / 2), H - 10 - this.safe.bottom);

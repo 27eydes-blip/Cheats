@@ -1093,3 +1093,23 @@ Leagues 4–7 were already in the ladder (step 5). This round gives each one its
 Seasons per league (good coach): Larva 1.4, Meadow 2.1, Comb Cup 3.3, Honey Masters 5.1, Wasp Wars 4.2, Royal GP 6.2, Crown 5.6. Cumulative hours at each promotion: 0.2, 0.7, 1.8, 3.3, 4.6, 6.7, 8.6. The bee wins 16% of its races; average place 4.05 of 8.
 
 **Not fixed, reported:** OVR is a plain average, so the top-rated bee by OVR loses 81% of races (pace leans on Speed, Smarts and Agility). The 5+ OVR upset rate is still in range. The pre-race screen should show a pace rating. The hours are a time model, not a playtest.
+
+## Round 39 — HIVE OS: a high-tech, clearer look for the whole game
+
+The brief: "way more high tech and clearer". One theme now covers every screen (`src/ui/theme.ts`):
+- **The look:** dark navy glass panels with thin neon-cyan edges and corner brackets, a faint hex grid and scan lines. Cyan marks the interface and information. Honey amber is kept for the brand, Pollen and the one main action on each screen. Green means good and red means danger. Text on the career screens is a clean sans-serif, with monospace for labels and numbers.
+- **Title:** the screenshot showed the menu row covering PLAY and the honey drips running into the tagline. The layout is now built bottom-up (credit, menu row, PLAY) and top-down (status chip, logo, tagline); the logo shrinks to fit the space left, so nothing can overlap. Other changes:
+  - The logo is chrome (white to cyan to honey), with a glint that sweeps across it.
+  - The tagline sits on a dark backing with cyan rules either side.
+  - Soft fades calm the flythrough behind the interface.
+  - A HUD frame and scan line run round the screen.
+  - PLAY is a solid honey bar with chamfered corners and breathing brackets.
+  - The menu items are four glass tiles.
+  - In landscape, PLAY is no longer stretched across the screen.
+- **Career screens** (one style sheet in `kit.ts`): cards are glass with clipped corners, and headings are cyan with a status dot. The main action (THIS WEEK, START LINE, CONTINUE) is solid cyan; everything else is a quieter glass button. The top bar is a status strip, the stat chart is a cyan hologram, the Hive Home has a cyan frame, and the tier colours on ability cards now show inside the clipped cards.
+- **Race-day broadcast:** a glass position tower with your bee lit in cyan, glass ticker and coach-call cards, a red LIVE tag and a neon Cheer button.
+- **Settings / Daily / Ranks:** shared `hx-sheet` / `hx-card` / `hx-btn` classes, with a blurred backdrop, cyan sliders and a honey DONE button.
+- **Race HUD:** glass panels for place and time, an ice-chrome place number and countdown, a cyan progress line, glass boost and item rings, and a glass combo meter and rival cards. The results screen has a deeper backdrop, the same honey REMATCH bar as PLAY, and MENU as a real button.
+- **Garage:** a dark showroom with the HUD frame, a steel pedestal with cyan seams, and outlined glass buttons.
+- The game world (the hive, the bees) is unchanged, so the golden images still match. The credit stays bright: the e2e check for light credit text caught a dimmed version, and the text was fixed rather than the test.
+- Screenshots: `docs/hiveos/`.

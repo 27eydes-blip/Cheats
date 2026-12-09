@@ -36,7 +36,7 @@ export class HiveHome {
     private readonly career: () => Career,
     private readonly skin: () => Skin | null,
   ) {
-    this.el = h('canvas.pix', { width: W, height: H, style: 'width:100%;max-width:400px;align-self:center;border:3px solid #1a0802;border-radius:10px;box-shadow:0 0 0 2px #ff9a0a;touch-action:manipulation;cursor:pointer;aspect-ratio:160/150' }) as HTMLCanvasElement;
+    this.el = h('canvas.pix', { width: W, height: H, style: 'width:100%;max-width:400px;align-self:center;border:1px solid rgba(56,225,255,.55);border-radius:3px;box-shadow:0 0 22px rgba(56,225,255,.18);touch-action:manipulation;cursor:pointer;aspect-ratio:160/150' }) as HTMLCanvasElement;
     this.el.addEventListener('pointerdown', (e) => {
       const r = this.el.getBoundingClientRect();
       const px = ((e.clientX - r.left) / r.width) * W;

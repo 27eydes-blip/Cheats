@@ -12,12 +12,13 @@ import { priceOf, RARITY_COLOR, SKINS, skinLook, unlockText, type Skin } from '.
 import type { Profile } from '../meta/progress';
 import { bakeText, type TextStyle } from './font';
 import { CREDIT } from './title';
+import { brackets, C, hudFrame, panel } from './theme';
 
-const INK = packHex('#1a0802');
-const SHADOW = packHex('#0a0300');
+const INK = packHex('#02060f');
+const SHADOW = packHex('#000000');
 const WHITE = packHex('#ffffff');
-const CREAM = packHex('#fff2d0');
-const DIM = packHex('#e8c48a');
+const CREAM = packHex('#eaf6ff');
+const DIM = packHex('#8fb0c8');
 const GOLD = packHex('#ffc21a');
 const HONEY = [packHex('#fff6c8'), packHex('#ffe27a'), packHex('#ffc23a'), packHex('#ff9a0a')];
 const GREEN = [packHex('#eaffd8'), packHex('#a6f58a'), packHex('#3fd65e')];
@@ -115,7 +116,8 @@ export class Garage {
     this.btns = [];
 
     // the showroom: dark, with a rarity-tinted floor glow
-    ui.rect(0, 0, W, H, SHADOW, BLEND_ALPHA, Math.round(215 * inK));
+    ui.rect(0, 0, W, H, C.void, BLEND_ALPHA, Math.round(225 * inK));
+    if (inK > 0.5) hudFrame(ui, W, H, this.t);
     const cx = Math.round(W / 2);
     const zy = Math.round(H * 0.36);
     const zs = Math.round(Math.min(W * 0.5, H * 0.24));
@@ -143,9 +145,9 @@ export class Garage {
     const pw = Math.round(zs * 0.78);
     const ph = Math.max(4, Math.round(pw * 0.26));
     ui.circle(cx, pedY + ph + 6, pw * 1.05, SHADOW, BLEND_ALPHA, 160);
-    ui.rect(cx - pw, pedY, pw * 2, ph + 6, packHex('#3a1a08'));
-    ui.rect(cx - pw, pedY + ph + 2, pw * 2, 4, packHex('#1a0802'));
-    for (let i = -3; i <= 3; i++) ui.rect(cx + Math.round((i * pw) / 3.5) - 1, pedY + 2, 2, ph + 2, packHex('#5a2a10'));
+    ui.rect(cx - pw, pedY, pw * 2, ph + 6, C.glass2);
+    ui.rect(cx - pw, pedY + ph + 2, pw * 2, 4, INK);
+    for (let i = -3; i <= 3; i++) ui.rect(cx + Math.round((i * pw) / 3.5), pedY + 2, 1, ph + 2, C.edgeDim);
     ui.rect(cx - pw, pedY - 2, pw * 2, 3, rc);
     ui.rect(cx - pw + 2, pedY - 2, pw * 2 - 4, 1, lerpPacked(rc, WHITE, 0.6));
     ui.circle(cx, pedY - 1, pw * 0.9, rc, BLEND_ADD, 40);
@@ -190,14 +192,14 @@ export class Garage {
     const wal = this.label(`${p.pollen}`, 1, GOLD, 'w');
     const wx = W - 8 - wal.w;
     const nope = this.nopeT < 0.4 ? Math.round(Math.sin(this.nopeT * 60) * 3 * (1 - this.nopeT / 0.4)) : 0;
-    ui.rect(wx - 12 + nope, y + 1, wal.w + 16, wal.h + 4, SHADOW, BLEND_ALPHA, 170);
+    panel(ui, wx - 12 + nope, y, wal.w + 16, wal.h + 6, C.edge, 190, 2);
     ui.circle(wx - 6 + nope, y + 3 + wal.h / 2, 3, GOLD);
     ui.circle(wx - 7 + nope, y + 2 + wal.h / 2, 1, WHITE);
     ui.sprite(wal, wx + nope, y + 3);
     // BACK (top left under the title) as a pill
     const bk = this.label('< BACK', 1, CREAM, 'b');
     const by = y + head.h + 4;
-    ui.rect(6, by - 2, bk.w + 8, bk.h + 4, SHADOW, BLEND_ALPHA, 150);
+    panel(ui, 6, by - 3, bk.w + 8, bk.h + 6, C.edge, 190, 2);
     ui.sprite(bk, 10, by);
     this.btns.push({ id: 'back', x: 0, y: by - 8, w: bk.w + 24, h: bk.h + 16 });
 
@@ -267,11 +269,11 @@ export class Garage {
     }
     const price = priceOf(s);
     let main: { text: string; fill: number[]; face: number; id: GarageAction };
-    if (owned) main = p.equipped === s.id ? { text: 'EQUIPPED', fill: GREEN, face: packHex('#1a7a3a'), id: null } : { text: 'EQUIP', fill: [WHITE, ...HONEY], face: packHex('#ff9a0a'), id: 'equip' };
-    else if (price > 0) main = { text: `BUY ${price}`, fill: [WHITE, ...HONEY], face: p.pollen >= price ? packHex('#ff9a0a') : packHex('#6a4a2a'), id: 'buy' };
-    else main = { text: 'LOCKED', fill: [CREAM, DIM], face: packHex('#4a3020'), id: null };
+    if (owned) main = p.equipped === s.id ? { text: 'EQUIPPED', fill: GREEN, face: C.ok, id: null } : { text: 'EQUIP', fill: [WHITE, ...HONEY], face: C.honey, id: 'equip' };
+    else if (price > 0) main = { text: `BUY ${price}`, fill: [WHITE, ...HONEY], face: p.pollen >= price ? C.honey : C.muted, id: 'buy' };
+    else main = { text: 'LOCKED', fill: [CREAM, DIM], face: C.muted, id: null };
     this.button(ui, bx0, yb, bw, bh, main.text, main.fill, main.face, main.id);
-    this.button(ui, bx0 + bw + gap, yb, bw, bh, 'TEST FLIGHT', [WHITE, CREAM], packHex('#2a6aa8'), 'test');
+    this.button(ui, bx0 + bw + gap, yb, bw, bh, 'TEST FLIGHT', [WHITE, CREAM], C.edge, 'test');
 
     // the credit stays on every menu screen
     const cr = this.txt(CREDIT, { fill: CREAM, shadow: SHADOW }, 'cr');
@@ -283,7 +285,7 @@ export class Garage {
       const b = this.label(this.wowText, 2, [WHITE, ...HONEY], 'wow');
       const wy = Math.round(zy - zs * 0.9 - (1 - k) * 16);
       if (out < 1) {
-        ui.rect(Math.round((W - b.w) / 2) - 6, wy - 3, b.w + 12, b.h + 6, SHADOW, BLEND_ALPHA, Math.round(190 * (1 - out)));
+        panel(ui, Math.round((W - b.w) / 2) - 7, wy - 4, b.w + 14, b.h + 8, C.edge, Math.round(200 * (1 - out)), 2);
         ui.sprite(b, Math.round((W - b.w) / 2), wy);
       }
       // a ring of sparks from the pedestal
@@ -296,11 +298,13 @@ export class Garage {
   }
 
   private button(ui: DisplayList, x: number, y: number, w: number, h: number, text: string, fill: number[], face: number, id: GarageAction): void {
-    ui.rect(x - 1, y - 1, w + 2, h + 4, INK);
-    ui.rect(x, y + 2, w, h, lerpPacked(face, INK, 0.45));
-    ui.rect(x, y, w, h, face);
-    ui.rect(x, y, w, Math.round(h / 2), lerpPacked(face, WHITE, 0.18));
-    ui.rect(x + 2, y + 1, w - 4, 1, lerpPacked(face, WHITE, 0.5));
+    ui.rect(x, y, w, h, lerpPacked(face, INK, 0.55), BLEND_ALPHA, 235);
+    ui.rect(x, y, w, Math.round(h / 2), lerpPacked(face, INK, 0.35), BLEND_ALPHA, 235);
+    ui.rect(x, y, w, 1, lerpPacked(face, WHITE, 0.5));
+    ui.rect(x, y + h - 1, w, 1, face);
+    ui.rect(x, y, 1, h, face);
+    ui.rect(x + w - 1, y, 1, h, face);
+    brackets(ui, x - 2, y - 2, w + 4, h + 4, lerpPacked(face, WHITE, 0.4), 3);
     const l = this.label(text, 1, fill, `bt${text}`);
     ui.sprite(l, Math.round(x + (w - l.w) / 2), Math.round(y + (h - l.h) / 2));
     if (id) this.btns.push({ id, x: x - 3, y: y - 4, w: w + 6, h: h + 10 });
