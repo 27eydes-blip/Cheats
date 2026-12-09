@@ -5,6 +5,7 @@
  *   npx esbuild scripts/playtest.ts --bundle --platform=node --outfile=/tmp/pt.cjs && node /tmp/pt.cjs [races] [skill 0..1]
  */
 import { Race } from '../src/sim/race';
+import { Bot } from '../src/sim/bot';
 import { DEFAULT_FEEL } from '../src/sim/feel';
 import { HAZARD_KINDS, ITEM, ITEMS, type Item } from '../src/world/items';
 import { segmentAt } from '../src/world/track';
@@ -42,55 +43,15 @@ function race(i: number, skill: number): Out {
   const hitIds: number[] = [];
   let lastEventT = 0;
   const gaps: { s: number; len: number }[] = [];
-  let aimX = 0;
-  let aimY = 0;
-  let react = 0;
-  const wantsCut = rnd() < 0.5;
+  const bot = new Bot(skill, seed);
   for (let k = 0; k < 60 * 160 && r.phase !== 'finished'; k++) {
-    const c = r.pilot.cur;
     const z = r.zipS;
-    // re-plan every ~0.2-0.35 s (reaction time), with aim noise that shrinks with skill
     if (skill < 0) {
       r.step();
       r.events.length = 0;
       continue;
     }
-    if (--react <= 0) {
-      react = Math.round(12 + rnd() * 9 * (1.2 - skill));
-      let tx = c.x;
-      let ty = c.y;
-      const ahead = ITEMS.filter((it) => it.s > z + 0.5 && it.s < z + 16 && !r.taken[it.id]);
-      const haz = ahead.find((it) => isHaz(it) && Math.hypot(it.x - c.x, it.y - c.y) < 1.7);
-      const cut = wantsCut ? ahead.find((it) => it.kind === ITEM.shortcut) : undefined;
-      const want = ahead.find((it) => it.kind === ITEM.pollen || it.kind === ITEM.ring);
-      if (haz && rnd() < skill) {
-        // sidestep away from the hazard
-        const dx = c.x - haz.x || 0.01;
-        const dy = c.y - haz.y;
-        const d = Math.hypot(dx, dy) || 1;
-        tx = haz.x + (dx / d) * 1.9;
-        ty = haz.y + (dy / d) * 1.9;
-      } else if (cut) {
-        tx = cut.x;
-        ty = cut.y;
-      } else if (want) {
-        tx = want.x;
-        ty = want.y;
-      }
-      aimX = tx + (rnd() - 0.5) * (1 - skill) * 1.2;
-      aimY = ty + (rnd() - 0.5) * (1 - skill) * 1.2;
-    }
-    if (c.open > 0.5) {
-      r.dragX += Math.max(-9, Math.min(9, (aimX - c.x) * 12));
-      r.dragY += Math.max(-9, Math.min(9, -(aimY - c.y) * 12));
-    } else {
-      let d = Math.atan2(aimY, aimX) - Math.atan2(c.y, c.x);
-      d -= Math.PI * 2 * Math.round(d / (Math.PI * 2));
-      r.dragX += Math.max(-9, Math.min(9, d * 45));
-      const rho = Math.hypot(aimX, aimY) / 0.95;
-      r.dragY += Math.max(-4, Math.min(4, (rho - c.rho) * 60));
-    }
-    r.boostHeld = r.meter > 0.35 || (r.boostHeld && r.meter > 0.05);
+    bot.drive(r);
     r.step();
     for (const e of r.events) {
       if (e.type === 'hit') {

@@ -68,6 +68,9 @@ jobs:
           # wall-clock floor is low and the hard 60 fps gate is CPU frame time (p95 < 12 ms) in the test.
           FPS_MIN: '25'
         run: npm run e2e -- --project=${{ matrix.browser }}
+      - name: Audio levels (no sound > music peak + 3 dB)
+        if: matrix.browser == 'chromium'
+        run: node scripts/audio-levels.mjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -34,6 +34,7 @@ import { mountSettings, type SettingsPanel } from '../ui/settings';
 import { Sfx } from '../audio/sfx';
 import { haptics } from '../core/haptics';
 import { SURGE_TIME } from '../sim/race';
+import { Bot } from '../sim/bot';
 
 const HINT_KEY = 'hive-rush.hinted.v1';
 const BEST_KEY = 'hive-rush.best.v1';
@@ -84,6 +85,7 @@ export interface HiveDebug {
   /** per-frame telemetry for the glitch tools: camera, Zip on screen, pacing, quality */
   tele(): { s: number; roll: number; swayX: number; swayY: number; zipX: number; zipY: number; alpha: number; ticks: number; quality: number; scale: number; fov: number };
   /** test hook: set the race's Flow (1 = a Surge is ready) */
+  autopilot?: (skill: number, seed?: number) => void;
   setFlow(v: number): void;
   race(): { phase: string; place: number; t: number; pollen: number; s: number; meter: number; flow: number; surge: number; draft: number } | null;
 }
@@ -157,6 +159,8 @@ export class HiveScene extends Phaser.Scene {
   /** frames presented so far (the canvas is revealed after the second) */
   private presented = 0;
   /** races started this session: repeats get the quick intro and countdown */
+  /** capture-mode autopilot (`__hive.autopilot(skill)`) for recorded footage */
+  private bot: Bot | null = null;
   private racesRun = 0;
   /**
    * Scene-cut cover (0..1 of a dark veil over everything): the camera never hard-cuts on screen.
@@ -246,6 +250,9 @@ export class HiveScene extends Phaser.Scene {
       startRace: () => this.startRace(),
       menu: () => this.title.menu.map((m) => ({ ...m })),
       tele: () => ({ ...this.tele }),
+      autopilot: (skill: number, seed = 1) => {
+        this.bot = skill > 0 ? new Bot(skill, seed) : null;
+      },
       setFlow: (v: number) => {
         if (this.race) this.race.flow = v;
       },
@@ -661,7 +668,11 @@ export class HiveScene extends Phaser.Scene {
       if (race.phase === 'racing' && race.toGo < 22) scale = Math.min(scale, 0.42 + 0.58 * (race.toGo / 22));
     }
     const ticks0 = this.loop.ticks;
-    const alpha = this.loop.advance(dt * scale, () => (race ? race.step() : this.pilot.step()));
+    const alpha = this.loop.advance(dt * scale, () => {
+      if (!race) return this.pilot.step();
+      if (this.bot && race.phase === 'racing') this.bot.drive(race);
+      race.step();
+    });
     this.tele.ticks = this.loop.ticks - ticks0;
     this.tele.alpha = alpha;
     this.tele.scale = scale;

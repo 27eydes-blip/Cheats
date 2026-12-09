@@ -729,3 +729,28 @@ Scenarios: title (180 frames), stationary camera at 40 m and 340 m, a fly-throug
 Zip wobbles in the full race went from 5 to 1; the one left (65.2 s) is a rival bump shove, which is intentional. The Surge's flash values are its gold-grade pulses. The largest remaining race "flash" (34.7 s) was a Nursery pillar fading past the lens in about one frame at full speed, so the pass fade now starts right behind Zip (1.2 m) and takes 2–3 frames. Strips: `docs/art/run3/glitch_*.png` (before on top, after below).
 
 The remaining flash values (3–8) are legitimate motion: a lantern or hazard passing close, the entry swell. The offline full-lap scan shows no single-frame luminance jump above 25/255 anywhere on the track (before: 9 such frames, up to 105).
+
+## Round 24: Run 3: the open issues from Run 2
+
+**Intro cards and countdown.** The first race of a session keeps the full roster cards and the 1 s countdown beats. From the second race on, only the nemesis (whoever finished just ahead of Zip last time) gets a card, with a NEMESIS tag, in a 0.6 s quick intro, and the beats drop to 0.7 s: about 2.7 s from tap to GO (under 3 s). A tap or Space during the intro or countdown skips straight to the last beat.
+
+**Bumps.** Rivals now look ahead (3 m back to 4 m ahead) and steer around Zip when he is within 1.7 m; TANK, who is unstoppable, barely bothers. A bump costs Zip 5% speed (12% against TANK) instead of 15%, the rival slows to 90%, and the same pair can't bump again for 2.5 s. Aggressive bots now average 3.4–3.6 bumps a race (was 9+).
+
+**Rival spread.** Each rival has a pace curve over the race (`paceCurve` in rivals.ts): VEX goes out hard and fades, TANK starts slow and is strongest late, JINX is flat and slow but cuts corners, RONIN is dead steady, and GLITCH surges and stalls on an 8.5 s cycle. The rubber band is capped at ±4%. Playtest, 20 races each:
+
+| Bot skill | Avg place | Wins | Bumps | Rival spread, first to last (median, range) |
+|---|---|---|---|---|
+| 0.9 | 2.1 | 4 | 3.5 | 6.2 s (3.9–8.4) |
+| 0.6 | 2.8 | 1 | 3.6 | 6.3 s (3.9–8.3) |
+| 0.3 | 3.8 | 0 | 3.5 | 6.3 s (3.6–8.8) |
+
+The bot that plays these races (`src/sim/bot.ts`) is shared by the playtest and a capture-mode autopilot (`__hive.autopilot(skill)`), so recorded footage shows a real driver.
+
+**Full-race GIF.** `BOT=0.9 node scripts/gif.mjs out.gif 3 0 75 12`. The skilled bot hits a Honey Surge at 30.7 s and finishes 4th in 54.7 s: `docs/art/run3/full-race.gif`, kept at 8 fps and 40 colours so it stays around 14 MB.
+
+**Audio safety.**
+- `scripts/audio-levels.mjs` renders every one-shot, the ambience beds, and the title, race and Surge music through the real mix graph in an OfflineAudioContext. It measures the loudest 50 ms RMS of each with both faders equal.
+- It fails if any sound is more than 3 dB above the music peak. CI runs it after the Chromium suite.
+- The loudest sound is the wasp warning at −3.4 dB under the music. The hard hit and whoomp are −5 and −6 dB under. Everything else is −9 dB or quieter.
+- New defaults are gentler: master 0.7 (was 0.8), music 0.6 (was 0.7), SFX 0.75 (was 0.9). The −4 dB limiter stays.
+- Nothing plays before the first tap. The AudioContext is created only inside `Sfx.unlock()`, which is called only from pointer and key handlers, and the music starts there. The context suspends when the page is hidden.

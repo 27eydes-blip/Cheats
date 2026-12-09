@@ -1,5 +1,5 @@
 // Records a GIF of a raced stretch: node scripts/gif.mjs <out.gif> <seed> <startSec> <seconds> [fps] [playback speed] [colours]
-// Bot input as in replay.mjs; frames at internal resolution, internal resolution, 96 colours.
+// Bot input as in replay.mjs, or BOT=0.9 for the playtest's skilled bot (src/sim/bot.ts); frames at internal resolution, internal resolution, 96 colours.
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -18,8 +18,14 @@ try {
   await page.goto(`http://127.0.0.1:${PORT}/?capture&race&seed=${SEED}`);
   await page.waitForFunction(() => window.__hive?.ready);
   const step = (k) => page.evaluate(async (k) => { for (let i = 0; i < k; i++) await window.__hive.frame(1 / 60); }, k);
-  await page.mouse.move(195, 560);
-  await page.mouse.down();
+  const BOT = Number(process.env.BOT ?? 0);
+  if (BOT) await page.evaluate(([k, s]) => window.__hive.autopilot(k, s), [BOT, Number(SEED) * 77 + 1000]);
+  else {
+    await page.mouse.move(195, 560);
+    await page.mouse.down();
+  }
+  let surges = 0;
+  let wasSurge = false;
   let x = 195;
   let y = 560;
   let ph = Number(SEED);
@@ -41,6 +47,17 @@ try {
       writeFileSync(`${dir}/${String(n++).padStart(4, '0')}.png`, Buffer.from(url.split(',')[1], 'base64'));
       continue;
     }
+    const st = await page.evaluate(() => window.__hive.race()?.surge ?? 0);
+    if (st > 0 && !wasSurge) surges++, console.log(`surge at frame ${f} (${((f * per) / 60).toFixed(1)} s)`);
+    wasSurge = st > 0;
+    if (BOT) {
+      await step(per);
+      if (f >= first) {
+        const url = await page.evaluate(() => document.querySelector('#game canvas').toDataURL('image/png'));
+        writeFileSync(`${dir}/${String(n++).padStart(4, '0')}.png`, Buffer.from(url.split(',')[1], 'base64'));
+      }
+      continue;
+    }
     ph += 0.06 * per;
     x = Math.max(40, Math.min(350, x + Math.sin(ph * 1.3) * 3 * per));
     y = Math.max(420, Math.min(700, y + Math.cos(ph) * 1.6 * per));
@@ -53,6 +70,7 @@ try {
       writeFileSync(`${dir}/${String(n++).padStart(4, '0')}.png`, Buffer.from(url.split(',')[1], 'base64'));
     }
   }
+  console.log(`surges: ${surges}`);
 } finally {
   await browser.close();
   server.kill();

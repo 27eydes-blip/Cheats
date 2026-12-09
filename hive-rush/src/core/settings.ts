@@ -29,8 +29,8 @@ export const DEFAULT_SETTINGS: Settings = {
   shimmer: true,
   reducedEffects: false,
   reducedMotion: false,
-  music: 0.7,
-  sfx: 0.9,
+  music: 0.6,
+  sfx: 0.75,
   muted: false,
   haptics: true,
 };

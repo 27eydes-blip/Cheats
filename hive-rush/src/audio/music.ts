@@ -115,7 +115,7 @@ export class Music {
   private noise: AudioBuffer;
 
   constructor(
-    private readonly ctx: AudioContext,
+    private readonly ctx: BaseAudioContext,
     readonly stems: Stems,
   ) {
     const n = Math.floor(ctx.sampleRate * 0.5);
@@ -167,9 +167,15 @@ export class Music {
     return v.root + 24 + 12 * Math.floor(i / 5) + P[i % 5]!;
   }
 
-  private schedule(): void {
+  /** Offline analysis: schedule everything up to `seconds` from now in one go. */
+  prime(seconds: number): void {
+    this.nextT = this.ctx.currentTime + 0.08;
+    this.schedule(seconds);
+  }
+
+  private schedule(ahead = 0.12): void {
     const c = this.ctx;
-    while (this.nextT < c.currentTime + 0.12) {
+    while (this.nextT < c.currentTime + ahead) {
       const st = this.step;
       if (st % 16 === 0) {
         // bar line: finish a cross-fade, start a pending one

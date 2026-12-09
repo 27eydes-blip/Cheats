@@ -14,7 +14,7 @@
 import { Music, type Stems } from './music';
 
 export class Sfx {
-  private ctx: AudioContext | null = null;
+  private ctx: BaseAudioContext | null = null;
   private master: GainNode | null = null;
   private sfxBus: GainNode | null = null;
   private musicVol: GainNode | null = null;
@@ -29,7 +29,7 @@ export class Sfx {
   private noiseBuf: AudioBuffer | null = null;
   music: Music | null = null;
   private stems: Stems | null = null;
-  private vol = { music: 0.7, sfx: 0.9, muted: false };
+  private vol = { music: 0.6, sfx: 0.75, muted: false };
 
   get muted(): boolean {
     return this.vol.muted;
@@ -40,21 +40,43 @@ export class Sfx {
     this.vol = { music, sfx, muted };
     const c = this.ctx;
     if (!c || !this.master || !this.musicVol || !this.sfxBus) return;
-    this.master.gain.setTargetAtTime(muted ? 0 : 0.8, c.currentTime, 0.03);
+    this.master.gain.setTargetAtTime(muted ? 0 : 0.7, c.currentTime, 0.03);
     this.musicVol.gain.setTargetAtTime(music * 0.55, c.currentTime, 0.03);
     this.sfxBus.gain.setTargetAtTime(sfx, c.currentTime, 0.03);
   }
 
   /** Call from a pointer/key handler. */
+  /**
+   * Call from a pointer/key handler. Nothing is created and nothing plays before this: iOS
+   * (and every browser's autoplay policy) only lets audio start from a user gesture.
+   */
   unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      const live = this.ctx as AudioContext;
+      if (live.state === 'suspended' && live.resume) void live.resume();
       return;
     }
     const AC = (globalThis as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext ?? (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
     try {
       const ctx = new AC();
+      this.build(ctx, true);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) void ctx.suspend();
+        else void ctx.resume();
+      });
+    } catch {
+      this.ctx = null;
+    }
+  }
+
+  /** Build the graph on an OfflineAudioContext (scripts/audio-levels.mjs measures the mix). */
+  attachOffline(ctx: OfflineAudioContext): void {
+    this.build(ctx, false);
+  }
+
+  private build(ctx: BaseAudioContext, live: boolean): void {
+    {
       this.ctx = ctx;
       // master limiter: nothing clips, however many voices stack up
       const lim = ctx.createDynamicsCompressor();
@@ -84,7 +106,7 @@ export class Sfx {
       };
       this.stems = { drums: mk(), bass: mk(), arp: mk(), lead: mk() };
       this.music = new Music(ctx, this.stems);
-      this.music.start();
+      if (live) this.music.start();
       this.setMix(this.vol.music, this.vol.sfx, this.vol.muted);
       this.layers(0, false, 'title');
 
@@ -143,13 +165,6 @@ export class Sfx {
       this.humGain.gain.value = 0;
       this.humOsc.connect(this.humGain).connect(this.sfxBus);
       this.humOsc.start();
-
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden) void ctx.suspend();
-        else void ctx.resume();
-      });
-    } catch {
-      this.ctx = null;
     }
   }
 
