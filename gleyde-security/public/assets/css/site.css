@@ -470,7 +470,7 @@ main {
     visibility: hidden;
     opacity: 0;
     transform: translateY(-8px);
-    transition: opacity var(--d-base) var(--ease-bolt), transform var(--d-base) var(--ease-bolt), visibility 0s linear var(--d-base);
+    transition: visibility 0s; /* shuts at once, like a bolt; opening still animates */
   }
   .nav-menu.open {
     visibility: visible;

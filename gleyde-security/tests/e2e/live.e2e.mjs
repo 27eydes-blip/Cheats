@@ -732,7 +732,7 @@ describe("Browser: site quality", () => {
     }
     assert.ok(seen.every((x) => x.outline), `focus ring missing on: ${seen.filter((x) => !x.outline).map((x) => x.text)}`);
     const texts = seen.map((x) => x.text);
-    for (const t of ["Home", "Services", "How It Works", "About", "Contact", "Free security check"]) assert.ok(texts.includes(t), `nav link ${t} reachable by keyboard`);
+    for (const t of ["Services", "Who we help", "Shield", "How It Works", "About", "Contact", "Free security check"]) assert.ok(texts.includes(t), `nav link ${t} reachable by keyboard`);
     await page.close();
   });
 
