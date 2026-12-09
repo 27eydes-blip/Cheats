@@ -498,3 +498,10 @@ rooms felt floaty. Changes:
 | royal | 8 | 7 | 7 | **8** | 7 |
 
 Kept. The breach is held back by its own clutter; the events come next.
+
+## Round 17: Breach events + track items
+- **Items as data** (`src/world/items.ts`): every pollen, ring, hazard and event is placed once, at a fixed (s, x, y). The renderer draws from the same list that gameplay collides with. Event animations converge on their item's point exactly as Zip arrives, so a dodge looks and plays the same.
+- **Breach events per pass (4):** a wasp dive across the line at u=28, a wax chunk falling and smashing at u=62, a wasp knocking a rival into the wall at u=92, and a second dive from the other side at u=104. Each is telegraphed 24–30 m ahead by a flashing red and white reticle with a "!" on the impact point.
+- **Readability fixes:** the first dive wasps were orange on red and you couldn't see them. They are now yellow and black (`LOOK_WASP_DIVE`) with a pale halo. Reticle glow is capped at 36 px and the "!" at 16 px so they don't flood the screen up close. I removed the red flicker discs because they only added haze. Ambient wasps now stay off the racing line.
+- **Not great:** the Breach still has a large red haze disc that flattens contrast, and the knock event is busy, so it reads as "wasp + rival tumble" rather than a clean beat. Breach speed: 7 → 7.5.
+- Perf (Chromium e2e): title cpuP95 7.0 ms, race 9.1 ms. Under the 12 ms gate.

@@ -437,13 +437,18 @@ export const RIVAL_LOOKS: BeeLook[] = [
   { body: ['#1f6fd1', '#3aa0ff', '#8fd3ff', '#e4f6ff'], stripe: '#14204a', view: 'back', helmet: '#ffffff', scarf: ['#ffffff', '#b8d8ff'] },
   { body: ['#b3127a', '#ff3fa8', '#ff9ad2', '#ffe4f4'], stripe: '#3a0a2a', view: 'back', helmet: '#ffe14a', scarf: ['#ffe14a', '#d89a00'] },
   { body: ['#1d9c3e', '#3fd65e', '#a6f58a', '#eaffd8'], stripe: '#0e2e1a', view: 'back', helmet: '#ff7a1a', scarf: ['#ff7a1a', '#c4400a'] },
+  { body: ['#6a2ad0', '#9a5aff', '#c8a8ff', '#f0e8ff'], stripe: '#1e0a3a', view: 'back', helmet: '#5cffd8', scarf: ['#5cffd8', '#1aa88a'] },
+  { body: ['#c43a00', '#ff6a1a', '#ffb070', '#fff0e0'], stripe: '#2a0a04', view: 'back', helmet: '#ffffff', scarf: ['#2a2a2a', '#000000'] },
 ];
-export const RIVAL_TRAILS = ['#59c2ff', '#ff5fbf', '#5cff7a'];
+export const RIVAL_TRAILS = ['#59c2ff', '#ff5fbf', '#5cff7a', '#b48aff', '#ff9a3a'];
+export const RIVAL_NAMES = ['BLUE BOLT', 'PINKY', 'FERN', 'VIOLET', 'EMBER'];
 export const LOOK_WORKER: BeeLook = { body: ['#c06a00', '#f5a300', '#ffd24a', '#fff0a0'], stripe: '#2a1a1a', view: 'back' };
 export const LOOK_WORKER_SIDE: BeeLook = { body: ['#c06a00', '#f5a300', '#ffd24a', '#fff0a0'], stripe: '#2a1a1a', view: 'side' };
 export const LOOK_WORKER_FACE: BeeLook = { body: ['#c06a00', '#f5a300', '#ffd24a', '#fff0a0'], stripe: '#2a1a1a', view: 'face' };
 export const LOOK_NURSE: BeeLook = { body: ['#d0607a', '#ff9ab0', '#ffd0da', '#fff4f6'], stripe: '#4a1a2e', view: 'side', carry: '#fff3b0' };
 export const LOOK_WASP: BeeLook = { body: ['#8a2000', '#e04a00', '#ff8a1a', '#ffd070'], stripe: '#120404', view: 'face', wasp: true };
+/** the diving wasps of the Breach events: classic yellow-and-black so they read against the fire */
+export const LOOK_WASP_DIVE: BeeLook = { body: ['#a87a00', '#ffd000', '#fff04a', '#ffffc0'], stripe: '#0a0404', view: 'side', wasp: true };
 export const LOOK_WASP_SIDE: BeeLook = { body: ['#8a2000', '#e04a00', '#ff8a1a', '#ffd070'], stripe: '#120404', view: 'side', wasp: true };
 
 const INK = packHex('#24102a');

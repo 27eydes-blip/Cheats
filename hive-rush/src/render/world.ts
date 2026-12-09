@@ -16,6 +16,7 @@ import { flightLine, type XY } from '../world/flight';
 import { opennessAt, segmentAt, visibleSegments, wrap, type Segment, type VisibleSegment } from '../world/track';
 import { zoneColor, zoneMixAt, type ZoneMix } from '../world/zones';
 import { Atmosphere } from './atmosphere';
+import { pushItems } from './items';
 import { lerpPacked, packHex } from './color';
 import { BLEND_ADD, BLEND_ALPHA, type DisplayList, type Sprite } from './displaylist';
 import { drawSpaceBackground, drawSpacePlanes, pushSpaceProps, drawMouth, pushCorridorProps, flashColor } from './spaces';
@@ -129,6 +130,8 @@ export class World {
   /** when the GPU post-FX can do the entry flash, the scene reads it here instead of a soft rect */
   gpuFlash = false;
   readonly flash: [number, number, number] = [0, 0, 0];
+  /** per item (world/items.ts): 0 there, 1 collected, 2 hit; null = attract (all there) */
+  taken: Uint8Array | null = null;
   /** current camera segment */
   seg!: Segment;
   private readonly mix: ZoneMix = { a: 0, b: 0, w: 0 };
@@ -398,6 +401,7 @@ export class World {
     for (const vs of vis) {
       if (vs.seg.open) pushSpaceProps(this, vs);
       else pushCorridorProps(this, vs);
+      pushItems(this, vs);
     }
     this.pushRivals();
     props.sort();

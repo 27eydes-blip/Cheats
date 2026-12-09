@@ -613,7 +613,6 @@ export function pushSpaceProps(w: World, vs: VisibleSegment): void {
       break;
   }
   nearProps(w, vs);
-  pickups(w, vs);
 }
 
 // --- near-camera foreground: the speed cue in open spaces ---------------------------------------
@@ -786,6 +785,20 @@ const drawNear: PropFn = (w, d, o) => {
       list.poly([w.xs[0]! - grow, w.xs[1]! + grow, w.xs[2]!], [w.ys[0]!, w.ys[1]!, w.ys[2]! + grow], 3, w.fc(INK, z));
       list.poly(w.xs, w.ys, 3, w.fc(sh[1]!, z));
       list.poly([w.xs[0]!, cx, w.xs[2]!], [w.ys[0]!, w.ys[0]!, w.ys[2]!], 3, w.fc(sh[3]!, z));
+      // a chunk of comb tumbling off it, past the camera
+      if (kk % 2 === 0 && z < 14) {
+        const ph = (t * 0.9 + h) % 1;
+        const cy = yb - ph * 5;
+        const cx = x + (h - 0.5) * 0.8 - ph * 0.6 * (x > 0 ? 1 : -1);
+        w.P(cx, cy, z - ph * 1.5);
+        const r = Math.max(2, 0.22 * w.k(z - ph * 1.5));
+        const spin = t * 7 + kk;
+        for (let i = 0; i < 4; i++) {
+          w.xs[i] = w.px + Math.cos(spin + i * 1.7) * r;
+          w.ys[i] = w.py + Math.sin(spin + i * 1.7) * r;
+        }
+        list.poly(w.xs, w.ys, 4, w.fc(sh[2]!, z));
+      }
       for (let i = 0; i < 3; i++) {
         const ph = (t * 2.2 + i / 3 + h) % 1;
         w.P(x + (hash01(kk, i, 5) - 0.5) * 0.6, yb - ph * 3, z);
@@ -811,25 +824,13 @@ const drawNear: PropFn = (w, d, o) => {
   }
 };
 
-export function pushCorridorProps(w: World, vs: VisibleSegment): void {
-  // a pollen trail down the middle of every other corridor
-  if (vs.seg.index % 4 === 0) {
-    slots(vs, 1.4, (k, u, z) => {
-      if (u < 12 || u > vs.seg.len - 12 || z < 1.25 || z > 17) return;
-      const a = u * 0.9;
-      const o = w.props.push(z, drawOrb);
-      const d = w.props.d;
-      d[o] = Math.cos(a) * 0.22;
-      d[o + 1] = TUBE_Y + 0.12 + Math.sin(a) * 0.22;
-      d[o + 2] = z;
-      d[o + 3] = k;
-    });
-  }
+export function pushCorridorProps(_w: World, _vs: VisibleSegment): void {
+  // pollen, rings and drips in corridors come from the shared item list (render/items.ts)
 }
 
 // --- shared prop drawers ------------------------------------------------------------------------
 
-const drawOrb: PropFn = (w, d, o) => {
+export const drawOrb: PropFn = (w, d, o) => {
   const x = d[o]!;
   const y = d[o + 1]!;
   const z = d[o + 2]!;
@@ -848,11 +849,11 @@ const drawOrb: PropFn = (w, d, o) => {
   w.L.main.rect(Math.floor(w.px - r * 0.45), Math.floor(w.py - r * 0.5), 1, 1, WHITE);
 };
 
-const drawRing: PropFn = (w, d, o) => {
+export const drawRing: PropFn = (w, d, o) => {
   const x = d[o]!;
   const y = d[o + 1]!;
   const z = d[o + 2]!;
-  const R = 1.05;
+  const R = d[o + 3]! || 1.05;
   const spin = w.view.time * 3;
   w.hoop(w.L.main, x, y, z, R * 0.82, R, w.fc(packHex('#ff9a00'), z), w.fc(packHex('#ffe45a'), z), 18, 1.2);
   w.hoop(w.L.main, x, y, z, R * 0.86, R * 0.96, w.fc(packHex('#ffd23a'), z), w.fc(packHex('#fff8c0'), z), 18);
@@ -865,36 +866,6 @@ const drawRing: PropFn = (w, d, o) => {
   w.P(x, y, z);
   w.L.glow.circle(w.px, w.py, R * w.k(z) * 1.3, packHex('#ffb000'), BLEND_ADD, 26);
 };
-
-/** Pollen trails and rings along the racing line. */
-function pickups(w: World, vs: VisibleSegment): void {
-  const seg = vs.seg;
-  const L = seg.len;
-  // rings at 40% and 75% of the space
-  for (const f of [0.38, 0.72]) {
-    const u = Math.round(L * f);
-    const z = vs.zs + u;
-    if (z < 1.0 || z > Z_MAX - 2 || z < vs.z0 - 1 || z > vs.z1 + 1) continue;
-    const p = lineAt(seg, u);
-    const o = w.props.push(z, drawRing);
-    w.props.d[o] = p.x;
-    w.props.d[o + 1] = p.y;
-    w.props.d[o + 2] = z;
-  }
-  // a swirling pollen trail between them
-  slots(vs, 1.25, (k, u, z) => {
-    const fa = u / L;
-    if (fa < 0.12 || fa > 0.34 || z < 1.25) return;
-    const p = lineAt(seg, u);
-    const a = u * 1.3;
-    const o = w.props.push(z, drawOrb);
-    const d = w.props.d;
-    d[o] = p.x + Math.cos(a) * 0.5;
-    d[o + 1] = p.y + Math.sin(a) * 0.5;
-    d[o + 2] = z;
-    d[o + 3] = k;
-  });
-}
 
 const drawBeeProp: PropFn = (w, d, o, ref) => {
   w.bee(w.L.main, ref as typeof LOOK_WORKER, d[o]!, d[o + 1]!, d[o + 2]!, d[o + 3]!, d[o + 4]!, 'smile', d[o + 5]! > 0);
@@ -1878,16 +1849,15 @@ function breachProps(w: World, vs: VisibleSegment): void {
     d[o + 2] = 0.8 + hash01(k, 2, 101) * 1.6;
     d[o + 3] = hash01(k, 3, 101) - 0.5;
   });
-  slots(vs, 5, (k, u, z) => {
+  // ambient wasps patrol off to the sides; the ones that cross the line are the scripted events
+  slots(vs, 11, (k, u, z) => {
     const p = lineAt(seg, u);
-    const crossing = k % 3 === 0;
-    const dir = k & 1 ? 1 : -1;
     const o = w.props.push(z, drawWasp);
     const d = w.props.d;
-    d[o] = crossing ? (((t * 2.2 + k) % 10) - 5) * dir : p.x + (k & 1 ? 2.2 : -2.2) + Math.sin(t * 2 + k) * 0.5;
+    d[o] = p.x + (k & 1 ? 3.2 : -3.2) + Math.sin(t * 2 + k) * 0.5;
     d[o + 1] = p.y + 0.8 + Math.sin(t * 3 + k) * 0.4;
     d[o + 2] = z;
-    d[o + 3] = crossing ? dir : 0;
+    d[o + 3] = 0;
   });
 }
 

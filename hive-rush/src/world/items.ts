@@ -1,0 +1,188 @@
+/**
+ * Everything on the track Zip can touch: pollen, boost rings, hazards, the Wasp Breach's scripted
+ * events and the fork shortcuts. One deterministic list (pure function of the track data), shared
+ * by the renderer (what to draw) and the race sim (what Zip collected or hit), so they can never
+ * disagree about where something is.
+ *
+ * Positions: `s` is absolute track distance; x, y are cross-section metres, the same units the
+ * pilot and the projection use (tube coordinates in corridors, world coordinates in open spaces).
+ *
+ * Scripted events (wasp dives, the falling wax chunk) are animated by the camera's distance to
+ * them, and every animation converges on the item's own (s, x, y) at the moment Zip arrives. So
+ * they telegraph well ahead, always play the same way whatever your speed, and the collision is
+ * simply "were you on that spot".
+ */
+import { lineEase, spaceLine, TUBE_Y, type XY } from './flight';
+import { APOTHEM } from './geometry';
+import { SEGMENTS, TRACK_LENGTH, type Segment } from './track';
+
+export const ITEM = {
+  pollen: 0,
+  ring: 1,
+  /** a honey drip hanging in the way (corridors, chamber, nursery) */
+  drip: 2,
+  /** a honey geyser bursting out of the river */
+  geyser: 3,
+  /** a wasp diving across the racing line (breach event) */
+  waspDive: 4,
+  /** a chunk of torn wax falling from the roof (breach event) */
+  chunk: 5,
+  /** a wasp knocking a rival into the wall (breach event, visual only) */
+  knock: 6,
+  /** the shortcut hole of a fork */
+  shortcut: 7,
+} as const;
+export type ItemKind = (typeof ITEM)[keyof typeof ITEM];
+
+export interface Item {
+  id: number;
+  kind: ItemKind;
+  s: number;
+  x: number;
+  y: number;
+  /** touch radius (m) */
+  r: number;
+  /** per-kind extra: side of a dive (-1/1), chain index of pollen, fork segment index... */
+  a: number;
+}
+
+export const HAZARD_KINDS: ReadonlySet<number> = new Set([ITEM.drip, ITEM.geyser, ITEM.waspDive, ITEM.chunk]);
+
+/** Where Zip is relative to the camera (the camera trails him by this much). */
+export const ZIP_AHEAD = 1.3;
+
+/** Side of the shortcut hole at a fork's far wall (+1 right, -1 left) and its x offset. */
+export function shortcutSide(seg: Segment): number {
+  return seg.index % 4 === 1 ? 1 : -1;
+}
+export const SHORTCUT_X = 4.3;
+export const SHORTCUT_Y = 0.1;
+/** metres a shortcut saves */
+export const SHORTCUT_GAIN = 24;
+
+const line: XY = { x: 0, y: 0 };
+function lineAtU(seg: Segment, u: number): XY {
+  spaceLine(seg, u, line);
+  const e = lineEase(seg, u);
+  line.x *= e;
+  line.y = TUBE_Y + (line.y - TUBE_Y) * e;
+  return line;
+}
+
+const tubeR = (rho: number): number => rho * APOTHEM;
+
+function build(): Item[] {
+  const out: Item[] = [];
+  const add = (kind: ItemKind, s: number, x: number, y: number, r: number, a = 0): void => {
+    out.push({ id: out.length, kind, s, x, y, r, a });
+  };
+  let chain = 0;
+  for (const seg of SEGMENTS) {
+    const L = seg.len;
+    const s0 = seg.start;
+    if (!seg.open) {
+      // a pollen spiral sweeping round the tube: follow it with the finger to collect it
+      const ph = seg.index * 1.7;
+      for (let u = 14; u <= 54; u += 2.6) {
+        const th = -Math.PI / 2 + 1.25 * Math.sin(u * 0.09 + ph);
+        add(ITEM.pollen, s0 + u, Math.cos(th) * tubeR(0.55), Math.sin(th) * tubeR(0.55), 0.42, chain++);
+      }
+      // a boost ring low in the tube in every other corridor
+      if (seg.index % 4 === 2) add(ITEM.ring, s0 + 62, 0, TUBE_Y, 0.62);
+      // a sticky honey drip off to one side, where the spiral is not
+      const th = -Math.PI / 2 - 1.1 * Math.sign(Math.sin(64 * 0.09 + ph) || 1);
+      if (seg.index > 0) add(ITEM.drip, s0 + 64, Math.cos(th) * tubeR(0.55), Math.sin(th) * tubeR(0.55), 0.45);
+      continue;
+    }
+    // boost rings on the racing line
+    for (const f of [0.38, 0.72]) {
+      const u = Math.round(L * f);
+      const p = lineAtU(seg, u);
+      add(ITEM.ring, s0 + u, p.x, p.y, 0.95);
+    }
+    // two weaving pollen trails, swinging off the line: steer to get them
+    for (const [fa, fb, amp, ph] of [
+      [0.12, 0.33, 1.3, 0],
+      [0.48, 0.66, 1.1, 2],
+    ] as const) {
+      for (let u = L * fa; u <= L * fb; u += 1.9) {
+        const p = lineAtU(seg, u);
+        const o = amp * Math.sin(u * 0.16 + ph + seg.index);
+        add(ITEM.pollen, s0 + u, p.x + o, p.y + 0.15 * Math.cos(u * 0.2), 0.45, chain++);
+      }
+    }
+    switch (seg.kind) {
+      case 'chamber':
+      case 'nursery':
+        for (const f of [0.56, 0.86]) {
+          const u = L * f;
+          const p = lineAtU(seg, u);
+          add(ITEM.drip, s0 + u, p.x + (f > 0.7 ? -0.35 : 0.35), p.y + 0.1, 0.55);
+        }
+        break;
+      case 'river':
+        for (const [f, dx] of [
+          [0.3, 0.5],
+          [0.52, -0.6],
+          [0.84, 0.4],
+        ] as const) {
+          const u = L * f;
+          const p = lineAtU(seg, u);
+          add(ITEM.geyser, s0 + u, p.x + dx, p.y, 0.6);
+        }
+        break;
+      case 'breach': {
+        // the scripted wasp breach: dive, falling chunk, rival knocked out, second dive
+        const ev = (u: number, kind: ItemKind, dx: number, a: number, r: number): void => {
+          const p = lineAtU(seg, u);
+          add(kind, s0 + u, p.x + dx, p.y + (kind === ITEM.knock ? 0.7 : 0), r, a);
+        };
+        ev(28, ITEM.waspDive, 0, 1, 0.65);
+        ev(62, ITEM.chunk, 0.45, 0, 0.7);
+        ev(92, ITEM.knock, 1.4, 0, 0);
+        ev(104, ITEM.waspDive, -0.2, -1, 0.65);
+        break;
+      }
+      default:
+        break;
+    }
+    if (seg.fork) {
+      // pollen trails into both holes over the last 40 m; the shortcut hole itself
+      const side = shortcutSide(seg);
+      for (let u = L - 40; u <= L - 6; u += 2.2) {
+        const p = lineAtU(seg, u);
+        add(ITEM.pollen, s0 + u, p.x * 0.6, p.y + 0.1, 0.45, chain++);
+        const f = (u - (L - 40)) / 34;
+        add(ITEM.pollen, s0 + u, p.x + (side * SHORTCUT_X - p.x) * f, p.y + (SHORTCUT_Y - p.y) * f, 0.45, chain++);
+      }
+      add(ITEM.shortcut, s0 + L, side * SHORTCUT_X, SHORTCUT_Y, 1.0, seg.index);
+    }
+  }
+  out.sort((a, b) => a.s - b.s);
+  out.forEach((it, i) => (it.id = i));
+  return out;
+}
+
+export const ITEMS: readonly Item[] = build();
+
+/** Index of the first item with s >= x (items are sorted by s; x in [0, TRACK_LENGTH)). */
+export function firstItemAt(x: number): number {
+  let lo = 0;
+  let hi = ITEMS.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (ITEMS[m]!.s < x) lo = m + 1;
+    else hi = m;
+  }
+  return lo;
+}
+
+/**
+ * Event animation phase from the camera's distance to an item: 1 at `lead` m before Zip reaches
+ * it, 0 at the moment he does, negative after.
+ */
+export function eventPhase(zItem: number, lead: number): number {
+  return (zItem - ZIP_AHEAD) / lead;
+}
+
+export { TRACK_LENGTH };
