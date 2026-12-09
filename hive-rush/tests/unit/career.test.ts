@@ -127,3 +127,41 @@ describe('the week', () => {
     expect(sanitizeCareer('nope')).toBeNull();
   });
 });
+
+describe('training games', () => {
+  it('every drill grades a real flight between 0 and 1, and a better flight scores higher', async () => {
+    const { Race } = await import('../../src/sim/race');
+    const { Bot } = await import('../../src/sim/bot');
+    const { DEFAULT_FEEL } = await import('../../src/sim/feel');
+    const { DRILLS, drillScore, drillStats } = await import('../../src/career/drills');
+    for (const g of ['sprint', 'endurance'] as const) {
+      const def = DRILLS[g];
+      const run = (skill: number): number => {
+        let t = 0;
+        for (let i = 0; i < 3; i++) {
+          const r = new Race(50 + i, DEFAULT_FEEL, def.start, true);
+          r.skipIntro();
+          const bot = skill ? new Bot(skill, 3 + i) : null;
+          while (r.phase !== 'finished' && r.t < def.limit) {
+            if (bot && r.phase === 'racing') bot.drive(r);
+            r.step();
+            r.events.length = 0;
+          }
+          const s = drillScore(g, drillStats(r, def));
+          expect(s).toBeGreaterThanOrEqual(0);
+          expect(s).toBeLessThanOrEqual(1);
+          t += s;
+        }
+        return t;
+      };
+      expect(run(0.9)).toBeGreaterThan(run(0));
+    }
+  });
+
+  it('rivals grow league by league', async () => {
+    const { rivalStats } = await import('../../src/career/rivals');
+    const { rating } = await import('../../src/career/bee');
+    for (let l = 1; l < 7; l++) expect(rating(rivalStats('VEX', l))).toBeGreaterThan(rating(rivalStats('VEX', l - 1)));
+    expect(rivalStats('TANK', 2)).toEqual(rivalStats('TANK', 2));
+  });
+});

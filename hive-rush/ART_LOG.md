@@ -923,3 +923,21 @@ Decisions:
 - **The Hive Home** is drawn at 160×150 and scaled up crisp. It has a comb wall, a window to the meadow, a nest that grows with upgrades, nectar pots (one per garden level), a training hoop and target (wing), trophies on the shelf and portraits of legends. The bee wanders the room. It naps in the nest when tired or injured (with Zs), eats at the garden and plays with a ball. Tap it and it hops and says something in character. Tap the room and it flies over to look.
 - **Upgrades** are paid in Pollen and share the race wallet: Nest (−10 fatigue more per Rest), Garden (−20% nectar cost per level), Wing (+5% training gain per level). Costs are 120–1,100, so an upgrade is roughly one to six races' pay. That is not pay-to-win: there is no real money anywhere.
 - **Performance:** while the shell is open and no race runs, the scene returns before building or drawing the world. The career costs the 12 ms frame budget nothing.
+
+## Round 30 — Run 5, step 2: training weeks
+
+- **A week is 3 actions plus race day.** The actions are TRAIN, REST, FEED, PLAY and SPAR. Nothing waits on the clock: every action resolves at once.
+- **The 6 training games are the real race,** started from a chosen point with a time limit and a goal on the HUD banner with a countdown (`src/career/drills.ts`):
+  - Sprint Drills: the start + Great Chamber, 25 s, distance.
+  - Dodge Course: The Drop + Nursery, 28 s, hits and near misses.
+  - Endurance Flight: Vault + Honey River, 40 s, pollen and best chain.
+  - Boost Lab: 32 s, rings, surges and tricks.
+  - Wasp Gauntlet: the Breach, 26 s, distance minus hits.
+  - Fork Maze: 42 s, the shortcuts taken at each fork.
+  Drills pay no Pollen and the results screen is skipped; the shell comes straight back with the grade.
+- **PLAY IT or SIM IT.** Simmed sessions are capped at an A (score 0.86), so S grades and breakthroughs (≥ 0.97) only come from flying it yourself. Doing it by hand is the way to do better.
+- **Calibration** (`scripts/drills.ts`, playtest bot at skill 0.35, 0.65 and 0.9, 10 seeds each): an expert bot gets roughly B–A medians with occasional S. Sprint was retuned after a browser run gave a C for 603 m: the band is now 440–740 m. The bot is a rough proxy for a human (it scores the Gauntlet *higher* at low skill, because it flies slower and so is hit less), so the bands are generous rather than exact.
+- **Grades:** C/B/A/S give +2/3.2/4.5/6 to the main stat and 40% of that to a second stat. These gains are multiplied by mood (×0.8–1.16), the favourite game (×1.15), the training wing (+5% a level) and a taper near the cap. A breakthrough is ×1.6 with a 50% chance to learn an ability (the abilities hook lands in step 4).
+- **Fatigue:** +17 per training and +12 per spar. Above 50, grades drop. Above 60, there is a (fatigue−60)/160 chance of a minor injury, which allows only Rest, Feed or Play until next week. The bee says it's tired in its own voice. Three of the same drill in a row bores it (mood −1); its favourite lifts it.
+- **Spar:** pick a rival (names from the race roster; WRAITH and NOVA appear in later leagues). The win odds are a logistic on the overall-rating gap plus mood. Small gains go to that rival's two best stats, and the rivalry moves one step.
+- **The result screen** shows a big grade letter that pops in, the hex chart growing from the old stats with a flash on every gain, the gains counting up line by line, and a light burst on a breakthrough.

@@ -44,6 +44,8 @@ import { FrameTrace } from '../core/trace';
 import { mountGlitchButton } from '../ui/debug';
 import { mountDaily, mountRanks, type Sheet } from '../ui/meta';
 import { CareerUI } from '../ui/career/shell';
+import { DRILLS, drillStats, type DrillDef, type DrillStats } from '../career/drills';
+import { GAME_INFO, type Game } from '../career/career';
 
 const HINT_KEY = 'hive-rush.hinted.v1';
 /** set once a race has used an item and landed a roll: the coach tips stop */
@@ -210,6 +212,8 @@ export class HiveScene extends Phaser.Scene {
   private racesRun = 0;
   /** the career shell (DOM), made on first use */
   career: CareerUI | null = null;
+  /** a training drill in progress */
+  private drill: { def: DrillDef; done: (s: DrillStats) => void } | null = null;
   /**
    * Scene-cut cover (0..1 of a dark veil over everything): the camera never hard-cuts on screen.
    * A dip fades out first and runs `dipAction` at full cover; then it fades back in.
@@ -355,11 +359,11 @@ export class HiveScene extends Phaser.Scene {
   // -------------------------------------------------------------------------------------------
   // race flow and input
 
-  private startRace(): void {
+  private startRace(at = 0, seed = this.flags.seed): void {
     // the last race's nemesis: whoever finished just ahead of Zip (or right behind a winner)
     const last = this.race;
     const nemesis = this.racesRun > 0 && last ? last.quip().who : -1;
-    const r = new Race(this.flags.seed, this.feel, 0, this.racesRun > 0);
+    const r = new Race(seed, this.feel, at, this.racesRun > 0);
     this.racesRun++;
     this.race = r;
     this.pilot = r.pilot;
@@ -386,7 +390,31 @@ export class HiveScene extends Phaser.Scene {
     this.veil = 0.9;
   }
 
+  /** A training game: a short flight from a point on the track with a time limit. */
+  runDrill(game: Game, seed: number, done: (s: DrillStats) => void): void {
+    const def = DRILLS[game];
+    this.career?.hide();
+    this.startRace(def.start, seed);
+    this.race!.skipIntro();
+    this.hud.intro(-1);
+    this.drill = { def, done };
+    this.hud.banner = `${GAME_INFO[game].name} · ${def.goal}`;
+    this.hud.bannerLeft = def.limit;
+  }
+
+  private endDrill(): void {
+    const d = this.drill;
+    const r = this.race;
+    if (!d || !r) return;
+    const st = drillStats(r, d.def);
+    this.drill = null;
+    this.hud.banner = null;
+    this.toMenu();
+    d.done(st);
+  }
+
   private toMenu(): void {
+    if (this.drill) return this.endDrill();
     this.race = null;
     this.world.finishGate = false;
     this.world.taken = null;
@@ -677,6 +705,7 @@ export class HiveScene extends Phaser.Scene {
       wallet: () => this.profile,
       saveWallet: () => this.profileStore.save(this.profile),
       skin: () => (this.profile.equipped === 'honey' ? null : this.world.skin),
+      runDrill: (g, seed, done) => this.runDrill(g, seed, done),
       freeRace: () => {
         this.career!.hide();
         this.startRace();
@@ -850,6 +879,7 @@ export class HiveScene extends Phaser.Scene {
           this.shake = Math.max(this.shake, 1.6);
           break;
         case 'finish': {
+          if (this.drill) break;
           this.sfx.finish(ev.a);
           if (r.itemsUsed > 0 && r.tricks > 0) store.set(COACH_KEY, '1');
           this.hud.confetti(this.res.width, this.res.height);
@@ -1054,6 +1084,14 @@ export class HiveScene extends Phaser.Scene {
     this.tele.alpha = alpha;
     this.tele.scale = scale;
     this.raceEvents();
+    const dr = this.drill;
+    if (dr && race) {
+      this.hud.bannerLeft = race.phase === 'racing' ? Math.max(0.01, dr.def.limit - race.t) : dr.def.limit;
+      if ((race.phase === 'racing' && race.t >= dr.def.limit) || race.phase === 'finished') {
+        this.endDrill();
+        return;
+      }
+    }
     this.shake = Math.max(0, this.shake - dt * 4);
     const t1 = performance.now();
     this.buildView(alpha);

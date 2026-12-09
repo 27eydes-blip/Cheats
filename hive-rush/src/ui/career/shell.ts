@@ -5,8 +5,11 @@
  */
 import { Rng } from '../../core/rng';
 import { BOND_TIERS, bondTier, greeting, MOODS, MOOD_COLOR, PERSONALITY, rating, STAGES, STAGE_CAP, statCap, STAT_LABEL, STATS, type Bee, type Stats } from '../../career/bee';
-import { chooseEgg, evolve, HOME_UPGRADES, newCareer, type Career, type HomeId } from '../../career/career';
+import { chooseEgg, endWeek, evolve, HOME_UPGRADES, newCareer, type Career, type Game, type HomeId } from '../../career/career';
+import type { Rng as RngT } from '../../core/rng';
+import { showWeek } from './week';
 import { LocalCareerStore } from '../../career/store';
+import type { DrillStats } from '../../career/drills';
 import type { Skin } from '../../skins';
 import { HiveHome } from './home';
 import { beeOf, eggCanvas, ensureStyle, h, HexChart, lightBurst, spriteImage } from './kit';
@@ -18,6 +21,8 @@ export interface CareerHost {
   /** the equipped skin, worn by your bee at every stage */
   skin(): Skin | null;
   freeRace(): void;
+  /** fly a training game by hand; `done` gets what it measured */
+  runDrill(game: Game, seed: number, done: (s: DrillStats) => void): void;
   /** back to the title */
   exit(): void;
   sfx(kind: 'tap' | 'good' | 'great' | 'bad' | 'evolve'): void;
@@ -44,6 +49,18 @@ export class CareerUI {
     this.root.addEventListener('keydown', (e) => e.stopPropagation());
     document.body.append(this.root);
     this.career = this.store.load() ?? newCareer(seedNow());
+    this.extras.push({ id: 'week', label: 'THIS WEEK', sub: 'train · rest · feed · play', cls: 'go', run: () => showWeek(this) });
+  }
+
+  /** ability hooks (the abilities module replaces these) */
+  learnable: (b: Bee, rng: RngT) => string | null = () => null;
+  abilityName: (id: string) => string = (id) => id.toUpperCase();
+
+  /** Race day is over (or skipped): the week ends, maybe an evolution, back home. */
+  finishWeek(then?: () => void): void {
+    endWeek(this.career);
+    this.save();
+    this.maybeEvolve(() => (then ? then() : this.showHome()));
   }
 
   get bee(): Bee {
@@ -54,9 +71,14 @@ export class CareerUI {
     this.store.save(this.career);
   }
 
-  show(): void {
+  /** Uncover the shell without changing screen (back from a drill or a race). */
+  reopen(): void {
     this.open = true;
     this.root.style.display = 'flex';
+  }
+
+  show(): void {
+    this.reopen();
     if (this.career.bee) this.showHome();
     else this.showHatch();
   }
@@ -198,9 +220,9 @@ export class CareerUI {
         this.meter('FATIGUE', b.fatigue, b.fatigue > 60 ? '#ff6a4a' : '#9aa8c8', b.injury ? 'INJURED' : `${Math.round(b.fatigue)}%`),
       ),
       h('div.grid', {},
-        ...this.extras.filter((x) => x.id === 'week').map((x) => this.btn(x.label, x.run, x.cls ?? 'go', x.sub)),
+        ...this.extras.filter((x) => x.id === 'week').map((x) => this.btn(x.label, x.run, x.cls ?? 'go', `${c.actions.length}/3 done · ${x.sub}`)),
         this.btn('MY BEE', () => this.showBee(), '', `${PERSONALITY[b.personality].name} · OVR ${rating(b.stats)}`),
-        ...this.extras.filter((x) => x.id !== 'week').map((x) => this.btn(x.label, x.run, x.cls ?? '', x.sub)),
+        ...this.extras.filter((x) => x.id !== 'week' && x.id !== 'raceday').map((x) => this.btn(x.label, x.run, x.cls ?? '', x.sub)),
         this.btn('UPGRADES', () => this.showUpgrades(), 'alt', 'nest · garden · wing'),
         this.btn('FREE RACE', () => this.host.freeRace(), 'alt', 'fly it yourself'),
         this.btn('MENU', () => this.host.exit(), 'alt'),

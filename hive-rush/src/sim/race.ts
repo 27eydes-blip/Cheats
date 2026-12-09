@@ -127,6 +127,9 @@ export class Race {
   chain = 0;
   private chainT = 0;
   ringT = 0;
+  /** rings flown through and the longest pollen chain (training grades) */
+  rings = 0;
+  chainBest = 0;
   /** seconds since the last hit (for HUD/shake) */
   hitT = 9;
   place = RIVALS + 1;
@@ -497,6 +500,7 @@ export class Race {
             this.taken[it.id] = 1;
             this.pollen++;
             this.chain++;
+            if (this.chain > this.chainBest) this.chainBest = this.chain;
             this.chainT = 0;
             this.meter = Math.min(1, this.meter + this.feel.pollenFill);
             this.addFlow(0.011 + Math.min(0.01, this.chain * 0.001));
@@ -507,6 +511,7 @@ export class Race {
         case ITEM.ring:
           if (d < it.r * 1.15 + 0.15) {
             this.taken[it.id] = 1;
+            this.rings++;
             this.ringT = 1.3;
             this.meter = Math.min(1, this.meter + 0.15);
             this.addFlow(0.04);

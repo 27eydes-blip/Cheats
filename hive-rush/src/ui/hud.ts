@@ -167,6 +167,10 @@ export class RaceHud {
     return this.txt(str, { scale, fill, outline: INK, shadow: SHADOW, shadowOffset: Math.max(1, scale >> 1) }, key);
   }
 
+  /** a line under the top bar (training drills, race day); `bannerLeft` > 0 shows a countdown */
+  banner: string | null = null;
+  bannerLeft = 0;
+
   reset(): void {
     this.parts.length = 0;
     this.pop.t = 9;
@@ -478,6 +482,19 @@ export class RaceHud {
     if (cpop) ui.circle(this.cx, this.cy, 9, GOLD, BLEND_ADD, 90);
     this.progress(ui, W, Math.max(top + pl.h + 4, py + 16), race);
 
+    if (this.banner) {
+      // training drill / race day: the drill's name and goal, and the seconds left
+      const by = Math.round(H * 0.17);
+      const bl = this.label(this.banner, 1, HONEY, 'h');
+      ui.rect(Math.round((W - bl.w) / 2) - 4, by - 2, bl.w + 8, bl.h + 4, SHADOW, BLEND_ALPHA, 130);
+      ui.sprite(bl, Math.round((W - bl.w) / 2), by);
+      if (this.bannerLeft > 0) {
+        const left = Math.ceil(this.bannerLeft);
+        const col = left <= 5 ? RED : CREAM;
+        const nw = this.num(null, String(left), 0, 0, big + 1);
+        this.num(ui, String(left), Math.round((W + nw) / 2), by + bl.h + 4, big + 1, col, left <= 5 ? 'r' : 'c');
+      }
+    }
     this.boostButton(ui, W, H, race, boostHeld, time);
     this.itemButton(ui, W, H, race, dt, time);
     this.comboMeter(ui, W, top + pl.h + 22, race, dt, big);

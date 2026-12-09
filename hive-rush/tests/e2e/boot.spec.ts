@@ -134,6 +134,28 @@ test.describe('frame rate', () => {
 test.describe('race', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
 
+  test('a training week: sim a drill, rest, play, end the week; the larva grows into a Young Bee', async ({ page }) => {
+    await boot(page, '?capture');
+    for (let i = 0; i < 5; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    await page.evaluate(() => window.__hive!.openMenu!('career'));
+    await page.getByRole('button', { name: 'HATCH!' }).click();
+    await page.getByRole('button', { name: 'TO THE HIVE HOME' }).click();
+    await page.getByRole('button', { name: /THIS WEEK/ }).click();
+    await page.getByRole('button', { name: /^TRAIN/ }).click();
+    await page.locator('[data-game="endurance"] button', { hasText: 'SIM IT' }).click();
+    await expect(page.locator('#career .grade')).toHaveText(/^[ABC]$/);
+    await page.getByRole('button', { name: 'NEXT' }).click();
+    await page.getByRole('button', { name: /^REST/ }).click();
+    await page.getByRole('button', { name: 'NEXT' }).click();
+    await page.getByRole('button', { name: /^PLAY/ }).click();
+    await page.getByRole('button', { name: 'NEXT' }).click();
+    await expect(page.locator('#career [data-screen="week"]')).toBeVisible();
+    await page.getByRole('button', { name: /END WEEK|RACE DAY/ }).first().click();
+    const c = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.career.v1') ?? 'null'));
+    expect(c.bee.stage).toBe(1);
+    expect(c.week).toBe(1);
+  });
+
   test('tapping the title opens the career: hatch a bee, the Hive Home, then a Free Race counts down and races', async ({ page }) => {
     await boot(page, '?capture');
     for (let i = 0; i < 10; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
