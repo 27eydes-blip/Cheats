@@ -14,7 +14,13 @@ hand-written code only; CSP unchanged. Every push is gated on the full suite
   no history rewritten; pushing this branch triggers no workflow (CI listens only to
   `overnight/combined` and pull requests).
 - A deploy of `b6a56e5` that you approved before going to sleep was already running in
-  CI when this job started. I did not touch it. Check its result in the morning.
+  CI when this job started. I did not touch it. **Result: success.** Production is
+  `96e6c9bc-de98-40eb-bd0f-509fe071e1ba` (commit `b6a56e5`); settings attached; D1
+  bindings CALLER_DB, CHAT_DB, COMMAND_DB. Rollback target: `22e4c8c1-8c2f-402d-afd9-f74075436a45`.
+- Test gate: the repo's local `.dev.vars` was stale, which silently skipped the caller
+  and Command Center browser suites (129 tests instead of 288). Every gate tonight runs
+  in a clean scratch checkout with a fresh `.dev.vars` from the example file, like CI.
+  Gate for this commit: 766 unit + 288 browser, 0 skipped.
 
 ## Log
 
