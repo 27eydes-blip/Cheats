@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept A — Vault</title>
+<style>
+@font-face{font-family:Serif;src:url(fonts/gleyde-serif-500-v2.woff2) format("woff2");font-weight:500}
+@font-face{font-family:Serif;src:url(fonts/gleyde-serif-500-italic-v2.woff2) format("woff2");font-weight:500;font-style:italic}
+@font-face{font-family:Sans;src:url(fonts/gleyde-sans-var.woff2) format("woff2");font-weight:100 900}
+:root{--ink:#0a0a0b;--steel:#1a1b1e;--brass:#c9a86a;--brass-hi:#ecd5a3;--bone:#efe9dd;--muted:#a59f93}
+*{box-sizing:border-box;margin:0}
+html,body{background:var(--ink);color:var(--bone);font-family:Sans,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.grain{position:fixed;inset:-50%;pointer-events:none;opacity:.07;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+header{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:28px clamp(20px,4vw,56px);z-index:3}
+.brand{display:flex;gap:14px;align-items:center;font-family:Serif;letter-spacing:.32em;text-transform:uppercase;font-size:20px}
+.brand small{display:block;font-family:Sans;font-size:10px;letter-spacing:.42em;color:var(--muted);margin-top:4px}
+nav{display:flex;gap:34px;font-size:13px;letter-spacing:.08em;color:var(--muted)}
+nav b{color:var(--bone);font-weight:500;border:1px solid rgba(201,168,106,.55);padding:10px 18px;border-radius:2px}
+.hero{position:relative;z-index:2;min-height:100vh;display:grid;align-items:center;padding:0 clamp(20px,4vw,56px)}
+.copy{max-width:600px}
+.eyebrow{font-size:12px;letter-spacing:.34em;text-transform:uppercase;color:var(--brass);display:flex;gap:16px;align-items:center}
+.eyebrow:before{content:"";width:44px;height:1px;background:var(--brass)}
+h1{font-family:Serif;font-weight:500;font-size:clamp(46px,6.2vw,96px);line-height:.98;letter-spacing:-.01em;margin:28px 0 26px}
+h1 em{color:var(--brass);display:block}
+.lede{font-size:clamp(17px,1.35vw,20px);line-height:1.6;color:#cfc8bb;max-width:30em}
+.check{margin-top:36px;display:flex;border:1px solid rgba(201,168,106,.35);background:rgba(10,10,11,.6);backdrop-filter:blur(8px);padding:6px;max-width:520px}
+.check span{flex:1;padding:16px 18px;color:#8d877c;font-size:16px}
+.check b{background:linear-gradient(180deg,#e2c68f,#c9a86a 55%,#a88a50);color:#16130d;font-weight:600;padding:16px 26px;font-size:15px;letter-spacing:.02em}
+.meta{margin-top:18px;font-size:13px;color:var(--muted);letter-spacing:.04em}
+.tag{position:fixed;right:clamp(20px,4vw,56px);bottom:28px;z-index:3;font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--muted)}
+.dial-read{position:fixed;z-index:3;left:clamp(20px,4vw,56px);bottom:28px;font:500 11px/1.6 Sans;letter-spacing:.28em;text-transform:uppercase;color:var(--brass);opacity:.85}
+@media (max-width:760px){
+  nav{display:none}
+  .hero{align-items:end;padding-bottom:42px}
+  h1{font-size:46px;margin:20px 0 16px}
+  .lede{font-size:16px}
+  .check{flex-direction:column}.check b{text-align:center}
+  .dial-read{display:none}.tag{display:none}.hero:before{content:'';position:fixed;inset:0;background:linear-gradient(180deg,transparent 30%,rgba(10,10,11,.85) 52%);z-index:-1}
+  .tag{bottom:auto;top:92px}
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><div class="grain"></div>
+<header><div class="brand"><svg width="34" height="34" viewBox="0 0 64 64"><path d="M32 7 57 32 32 57 7 32Z" fill="none" stroke="#c9a86a" stroke-width="2"/><path d="M32 22 42 32 32 42 22 32Z" fill="#c9a86a"/></svg><div>Gleyde<small>Cybersecurity</small></div></div>
+<nav><span>Audit &amp; Fix</span><span>Industries</span><span>Shield</span><span>About</span><b>Free security check</b></nav></header>
+<section class="hero"><div class="copy">
+<p class="eyebrow">Mid-Michigan · Website security</p>
+<h1>Lock the door <em>you didn't know was open.</em></h1>
+<p class="lede">We find what's wrong with your website and email, fix it for one flat $1,000, and prove it's fixed, in plain English.</p>
+<div class="check"><span>yourpractice.com</span><b>Check my site →</b></div>
+<p class="meta">Free · 20+ checks · Public information only</p>
+</div></section>
+<p class="dial-read">Scene 2 / 4 — Scanned<br>3 locks open · 14 secure</p>
+<p class="tag">Concept A · Vault</p>
+<script>
+const cv=document.getElementById('c'),gl=cv.getContext('webgl2',{antialias:false,preserveDrawingBuffer:true});
+const FS=`#version 300 es
+precision highp float;
+uniform vec2 R;uniform float T;uniform vec2 M;uniform float O;uniform vec3 C;
+out vec4 o;
+#define PI 3.14159265
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
+float band(float r,float a,float b,float e){return smoothstep(a-e,a+e,r)*(1.-smoothstep(b-e,b+e,r));}
+// height field of the door; mat: 0 shadow,1 dark steel,2 brushed steel,3 brass,4 open-lock red
+float H(vec2 p,out float mat){
+  float r=length(p),a=atan(p.y,p.x);float h=0.;mat=0.;float e=.006;
+  // frame
+  float fr=band(r,1.05,1.24,e);h=max(h,.55*fr);if(fr>.5)mat=1.;
+  // frame rivets
+  float ra=mod(a+PI/24.,PI/12.)-PI/24.;vec2 rq=vec2(r-1.17,ra*1.17);float rv=1.-smoothstep(.012,.02,length(rq));h=max(h,.55+.25*rv*fr);
+  // door outer ring
+  float d1=band(r,.80,1.01,e);if(d1>.5){mat=2.;}h=max(h,.5*d1);
+  // locking bolts: 8 bolts slide from door into frame; O retracts them
+  float ba=mod(a+PI/8.,PI/4.)-PI/8.;float bl=1.12-.16*O;
+  float bolt=(1.-smoothstep(.0,.012,abs(ba*r)-.035))*band(r,.95,bl,e);
+  if(bolt>.5){mat=3.;} h=max(h,.62*bolt);
+  // bolt heads on door ring
+  float hb=mod(a,PI/6.)-PI/12.;vec2 hq=vec2(r-.905,hb*.905);float head=1.-smoothstep(.022,.03,length(hq));
+  h=max(h,.5+.3*head*d1);if(head*d1>.5)mat=3.;
+  // middle rotating ring with engraved ticks
+  float a2=a+T*.04+O*1.2;
+  float d2=band(r,.53,.78,e);if(d2>.5)mat=2.;
+  float tk=mod(a2,PI/30.);float big=mod(a2,PI/6.);
+  float tick=(1.-smoothstep(.002,.006,abs(tk-PI/60.)*r))*band(r,.70,.765,.003);
+  float tickb=(1.-smoothstep(.003,.008,abs(big-PI/12.)*r))*band(r,.62,.765,.003);
+  h=max(h,(.46-.08*max(tick,tickb))*d2);
+  // inner brass dial
+  float a3=a-T*.03-O*2.4;
+  float d3=band(r,.19,.51,e);if(d3>.5)mat=3.;h=max(h,.42*d3);
+  // dial notches
+  float nt=mod(a3,PI/50.);h-=.05*d3*(1.-smoothstep(.002,.005,abs(nt-PI/100.)*r))*band(r,.45,.50,.003);
+  // three-spoke wheel handle, rotates with O
+  float aw=a+O*PI*1.5+.35;float sp=mod(aw,2.*PI/3.)-PI/3.;
+  vec2 sq=vec2(r,sp*r);float spoke=(1.-smoothstep(.026,.034,abs(sq.y)))*step(.12,r)*(1.-smoothstep(.60,.61,r));
+  vec2 kp=vec2(r-.63,sp*.63);float knob=1.-smoothstep(.045,.055,length(kp));
+  float wh=max(spoke,knob);if(wh>.5)mat=3.;h=max(h,(.95+.1*knob)*wh);
+  // hub
+  float hub=1.-smoothstep(.17,.18,r);if(hub>.5)mat=3.;h=max(h,1.05*hub);
+  // diamond inlay (Gleyde mark)
+  vec2 dq=abs(p);float dm=dq.x+dq.y;float dia=(1.-smoothstep(.088,.094,dm))*smoothstep(.074,.08,dm)+(1.-smoothstep(.044,.05,dm));
+  h-=.06*dia*hub;
+  // grooves: AO-ish shadow mats
+  return h;
+}
+void main(){
+  vec2 fc=gl_FragCoord.xy;
+  vec2 c=C.xy;float s=C.z;
+  vec2 p=(fc-c)/s;
+  float mat;float h=H(p,mat);
+  float ep=1.2/s;float m2;
+  float hx=H(p+vec2(ep,0),m2)-H(p-vec2(ep,0),m2);
+  float hy=H(p+vec2(0,ep),m2)-H(p-vec2(0,ep),m2);
+  vec3 n=normalize(vec3(-hx/(2.*ep)*.035,-hy/(2.*ep)*.035,1.));
+  vec3 lp=vec3((M-c)/s,.9);
+  vec3 L=normalize(lp-vec3(p,h*.08));vec3 V=vec3(0,0,1);vec3 Hh=normalize(L+V);
+  float r=length(p),a=atan(p.y,p.x);
+  // lathe brushing
+  float brush=n2(vec2(r*520.,a*2.))*.6+n2(vec2(r*1500.,a*5.))*.4;
+  vec3 tg=normalize(vec3(-sin(a),cos(a),0.));
+  float th=dot(tg,Hh);float aniso=pow(sqrt(max(0.,1.-th*th)),70.);
+  vec3 steel=vec3(.085,.088,.095),dark=vec3(.022,.023,.026),brass=vec3(.52,.34,.13);
+  vec3 alb=mat==3.?brass:(mat==2.?steel:(mat==1.?dark:vec3(.02)));
+  alb*=.85+.3*brush;
+  float dif=max(dot(n,L),0.);
+  float spec=pow(max(dot(n,Hh),0.),mat==3.?60.:40.);
+  vec3 col=alb*(.04+1.1*dif*dif);
+  vec3 sc=mat==3.?vec3(1.,.86,.6):vec3(.9,.92,.95);
+  col+=sc*spec*(mat==3.?.9:.45)*dif;
+  col+=sc*aniso*(mat>=2.?(mat==3.?.45:.22):.04)*(.5+.5*brush)*(.3+.7*dif);
+  // groove shadows from height
+  col*=mix(.25,1.,smoothstep(.0,.42,h));
+  // scan sweep
+  float sw=mod(a-T*.7,2.*PI);float sweep=exp(-sw*5.)*step(r,1.24)*step(.18,r);
+  col+=vec3(.9,.6,.25)*sweep*.12*smoothstep(.0,.08,sw);
+  // open-lock markers (scene 2)
+  for(int i=0;i<3;i++){float ang=float(i)*2.1+.9;vec2 q=vec2(cos(ang),sin(ang))*.905;float d=length(p-q);
+    col=mix(col,vec3(.95,.25,.18),(1.-smoothstep(.026,.032,d))*.8);col+=vec3(1.,.3,.2)*exp(-d*30.)*(.5+.5*sin(T*3.+float(i)));}
+  // background
+  float bg=step(1.245,r);
+  vec2 sp=(fc-M)/R.y;float halo=exp(-dot(sp,sp)*3.);
+  vec3 b=vec3(.006,.006,.007)+vec3(.05,.035,.015)*halo*.5+vec3(.03,.02,.008)*exp(-pow(r-1.28,2.)*30.);
+  col=mix(col,b,bg);
+  // vignette
+  vec2 uv=fc/R;col*=.55+.45*pow(16.*uv.x*uv.y*(1.-uv.x)*(1.-uv.y),.25);
+  col=pow(col,vec3(.4545));
+  col+=(h21(fc+T)-.5)*.02;
+  o=vec4(col,1);
+}`;
+const VS=`#version 300 es
+in vec2 p;void main(){gl_Position=vec4(p,0,1);}`;
+function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(x);return x}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+const U=n=>gl.getUniformLocation(pr,n);
+const q=new URLSearchParams(location.search);const still=q.has('still');
+let mx=innerWidth*.86,my=innerHeight*.12,tx=mx,ty=my;
+addEventListener('pointermove',e=>{tx=e.clientX;ty=e.clientY});
+function frame(t){
+  const d=Math.min(devicePixelRatio,2),w=innerWidth,h=innerHeight;
+  cv.width=w*d;cv.height=h*d;gl.viewport(0,0,cv.width,cv.height);
+  mx+=(tx-mx)*.08;my+=(ty-my)*.08;
+  const phone=w<760;
+  const cx=phone?w*.64:w*.74,cy=phone?h*.27:h*.53,rad=phone?w*.36:Math.min(h*.34,w*.22);
+  gl.uniform2f(U('R'),cv.width,cv.height);gl.uniform1f(U('T'),still?7.2:t/1000);
+  gl.uniform2f(U('M'),mx*d,(h-my)*d);gl.uniform1f(U('O'),still?0.:Math.min(1,scrollY/innerHeight));
+  gl.uniform3f(U('C'),cx*d,(h-cy)*d,rad*d);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  if(!still)requestAnimationFrame(frame);else document.body.dataset.ready=1;
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

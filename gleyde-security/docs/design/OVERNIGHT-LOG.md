@@ -32,6 +32,20 @@ hand-written code only; CSP unchanged. Every push is gated on the full suite
 - **Bug fixed:** the Security Check page printed `{ICON['lock']}` as literal text
   (a template placeholder leaked into the HTML). Replaced with a real lock icon.
 
+### Phase 1 — Concepts
+- Built three working concept pages (`docs/design/concepts/*.html`), each with a real,
+  hand-written animated hero: **A Vault** (WebGL machined vault door, cursor-lit),
+  **B Light Through Glass** (CSS frosted-glass panes over a WebGL light beam),
+  **C Living Shield** (Canvas particles forming your domain inside a honeycomb shield).
+- Rendered 2× stills, desktop and phone, to `docs/design/concepts/stills/` (JPEG q90 to
+  keep the repo light: 2.2 MB total instead of 17 MB of PNG).
+- **Chose A, Vault**, with concept B's paper surface for documents. Full reasoning in
+  `docs/design/CONCEPTS.md`. Short version: the metaphor needs no explaining for a
+  dentist or lawyer, C looks like the IT people the buyer distrusts, A keeps the brand
+  you already have, and the bolts-sliding-home moment is literally the offer.
+- Commit gate for this step: unit suite only. Docs-only change (nothing under
+  `public/`, `functions/` or `lib/`), so the browser suites can't be affected.
+
 ## Decisions (and why)
 - Designs build on the merged release, not the old ultra-design tip (see above).
 
