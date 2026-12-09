@@ -54,23 +54,57 @@ float H(vec2 p,out float mat){
   h-=.06*dia*hub;
   return h;
 }
-// Liquid-gold silk (the original gleyde.com hero), now the backdrop around the door.
-float fbm(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<5;i++){v+=a*n2(p);p=m*p;a*=.5;}return v;}
-float field(vec2 p,float t){
-  vec2 q=vec2(fbm(p+vec2(0.,t*.035)),fbm(p+vec2(5.2,1.3)-t*.03));
-  vec2 r=vec2(fbm(p+3.*q+vec2(1.7,9.2)+t*.045),fbm(p+3.*q+vec2(8.3,2.8)-t*.04));
-  return fbm(p+2.4*r);}
-vec3 silk(vec2 fc){
-  vec2 uv=fc/R;vec2 p=(fc-.5*R)/R.y*.85;float t=T;float e=.004;
-  float h=field(p,t),hx=field(p+vec2(e,0.),t),hy=field(p+vec2(0.,e),t);
-  vec3 n=normalize(vec3((h-hx)/e*.075,(h-hy)/e*.075,1.));
-  vec2 lu=M/R;vec3 L=normalize(vec3(lu.x*2.-1.,lu.y*2.-1.,.85));vec3 Hv=normalize(L+vec3(0,0,1));
-  float dif=max(dot(n,L),0.);float spec=pow(max(dot(n,Hv),0.),48.);float sheen=pow(1.-max(n.z,0.),2.);
-  vec3 gold=vec3(.86,.70,.43),deep=vec3(.30,.21,.09);
-  vec3 col=deep*dif*smoothstep(.25,.85,h)*.55+gold*spec*1.1+vec3(1.,.92,.74)*pow(spec,4.)*.6+gold*sheen*.18;
-  float side=mix(.12,1.,smoothstep(.30,.78,uv.x));
-  float vert=smoothstep(0.,.22,uv.y)*smoothstep(1.,.78,uv.y);
-  float vign=1.-.55*length((uv-vec2(.7,.5))*vec2(.9,1.2));
+// Molten gold: the original gleyde.com silk, rebuilt as liquid metal. A slow,
+// domain-warped height field makes thick rolling folds; a studio (warm dome, key
+// softbox nudged by the pointer, two strip lights, a warm floor bounce) is reflected
+// off it with gold Fresnel; valleys are occluded; ACES tone map like a photograph.
+// quintic-interpolated noise: smooth second derivatives, so reflections have no grid seams
+float n5(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
+float fbm(vec2 p,int oc){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<5;i++){if(i>=oc)break;v+=a*n5(p);p=m*p;a*=.5;}return v;}
+float goo(vec2 p,float t){
+  vec2 q=vec2(fbm(p+vec2(0.,t*.06),3),fbm(p+vec2(5.2,1.3)-t*.05,3));
+  vec2 r=vec2(fbm(p+3.2*q+vec2(1.7,9.2)+t*.07,3),fbm(p+3.2*q+vec2(8.3,2.8)-t*.06,3));
+  return fbm(p+2.6*r,3);}
+vec3 studio(vec3 r,vec2 lu){
+  // warm dome so the body of the gold glows amber instead of going black
+  vec3 c=mix(vec3(.16,.075,.02),vec3(.03,.022,.016),smoothstep(-.9,.9,r.y));
+  c*=.6+.4*smoothstep(-1.,1.,r.x);
+  vec2 k=r.xy-vec2(.62+.3*(lu.x-.5),.42+.22*(lu.y-.5)); // the pointer nudges the key light; it never floods the surface
+  float kd=length(max(abs(k)-vec2(.18,.1),0.));
+  float key=exp(-kd*kd*28.);
+  c+=vec3(1.,.9,.72)*key*3.4;
+  float s1=1.-smoothstep(.0,.09,abs(r.x+.62-.2*r.y));s1*=smoothstep(-.9,.3,r.y);
+  float s2=1.-smoothstep(.0,.07,abs(r.y-.62+.25*r.x));s2*=smoothstep(-.9,.4,r.x);
+  c+=vec3(1.,.86,.62)*(s1*1.3+s2*.9);
+  c+=vec3(1.,.6,.25)*pow(max(-r.y,0.),1.6)*.9;
+  return c;}
+vec3 silk(vec2 fc){ // molten gold, display-space colour
+  vec2 uv=fc/R;
+  float sc=1./R.y;
+  vec2 p=(fc-.5*R)*sc*1.15;
+  float t=T*.6;
+  float e=.006;
+  float h=goo(p,t),hx=goo(p+vec2(e,0),t),hy=goo(p+vec2(0,e),t);
+  vec3 n=normalize(vec3((h-hx)/e,(h-hy)/e,1.)*vec3(.5,.5,1.));
+  vec3 v=vec3(0,0,1);
+  vec3 rf=reflect(-v,n);
+  vec2 lu=M/R;
+  vec3 F0=vec3(1.,.74,.32);
+  float ndv=max(dot(n,v),0.);
+  vec3 F=F0+(1.-F0)*pow(1.-ndv,5.);
+  vec3 col=studio(rf,lu)*F;
+  vec3 L=normalize(vec3(lu*2.-1.,.7));vec3 Hv=normalize(L+v);
+  col+=vec3(1.,.9,.7)*pow(max(dot(n,Hv),0.),300.)*6.;
+  float ao=smoothstep(.12,.7,h);
+  col*=mix(.22,1.,ao);
+  col=clamp((col*(2.51*col+.03))/(col*(2.43*col+.59)+.14),0.,1.);
+  col=pow(col,vec3(.4545));
+  // keep the copy side calm, fade into the page at the edges
+  // wide screens: calm the copy column on the left; tall (phone) screens: let it fill
+  float tall=step(R.x,R.y);
+  float side=mix(mix(.12,1.,smoothstep(.28,.80,uv.x)),mix(.55,1.,uv.x),tall);
+  float vert=smoothstep(0.,.12,uv.y)*smoothstep(1.,.86,uv.y);
+  float vign=1.-mix(.45,.3,tall)*length((uv-vec2(.72,.5))*vec2(.9,1.2));
   return col*side*vert*clamp(vign,0.,1.);}
 void main(){
   vec2 fc=gl_FragCoord.xy;vec2 c=C.xy;float s=C.z;
@@ -122,7 +156,8 @@ void main(){
   col=mix(col,b,bg);
   vec2 uv=fc/R;col*=.55+.45*pow(16.*uv.x*uv.y*(1.-uv.x)*(1.-uv.y),.25);
   col=pow(max(col,0.),vec3(.4545));
-  if(bg>0.)col+=silk(fc)*bg;
+  vec3 sk=silk(fc);
+  col=mix(col,max(col,sk),bg);
   col+=(h21(fc+T)-.5)*.02;
   o=vec4(col,1);
 }`;
@@ -161,14 +196,14 @@ in vec2 p;void main(){gl_Position=vec4(p,0,1);}`;
     stage.prepend(canvas);
 
     const phone = () => innerWidth < 900;
-    let quality = phone() ? 0.6 : 0.8;
+    let quality = phone() ? 0.9 : 1;
     let W = 0, Hh = 0, dpr = 1;
     const resize = () => {
-      dpr = Math.min(devicePixelRatio || 1, 2) * quality;
+      dpr = Math.min(devicePixelRatio || 1, 3) * quality;
       W = stage.clientWidth;
       Hh = stage.clientHeight;
       const px = W * Hh * dpr * dpr;
-      const cap = 2.2e6;
+      const cap = phone() ? 3.2e6 : 8.3e6; /* up to 4K on desktop */
       if (px > cap) dpr *= Math.sqrt(cap / px);
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(Hh * dpr);
@@ -233,7 +268,7 @@ in vec2 p;void main(){gl_Position=vec4(p,0,1);}`;
       if (last && now - last > 24) slow++;
       else slow = Math.max(0, slow - 1);
       last = now;
-      if (slow > 20 && quality > 0.4) { quality *= 0.8; slow = 0; resize(); }
+      if (slow > 20 && quality > 0.35) { quality *= 0.8; slow = 0; resize(); }
     }
     function loop(now) {
       if (!visible || document.hidden || reduce.matches) { running = false; last = 0; return; }

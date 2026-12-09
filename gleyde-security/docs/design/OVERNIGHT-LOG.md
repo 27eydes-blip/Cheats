@@ -117,6 +117,16 @@ hand-written code only; CSP unchanged. Every push is gated on the full suite
   `hero-gl.js`, still following the pointer). It's one WebGL canvas, not two, so it gets the same
   pausing, adaptive quality and fallbacks. The scrims were eased so the silk shows behind the copy.
 
+### Follow-up — molten gold, "real, 4K, ultra gooey"
+- Rebuilt the silk as a liquid-metal shader: a slow domain-warped height field (thick
+  rolling folds), quintic noise (no grid seams in reflections), a reflected studio
+  (warm dome, key softbox nudged by the pointer, two strip lights, warm floor bounce),
+  gold Fresnel, occluded valleys and an ACES filmic tone map.
+- Resolution: native screen density up to 3×, with a budget of ~8.3 MP (4K) on desktop and
+  3.2 MP on phones. Adaptive quality still steps down if frames run long.
+- On tall (phone) screens the gold fills more of the background; phone scrim lightened.
+- Can't measure frame rate on real GPUs from here: **check it on your phone and laptop**.
+
 ## Handoff
 See `docs/design/MORNING-SUMMARY.md`.
 

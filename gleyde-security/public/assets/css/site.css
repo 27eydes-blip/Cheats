@@ -871,7 +871,7 @@ button:hover > .arrow,
 }
 @media (max-width: 899px) {
   .story-stage::after {
-    background: linear-gradient(180deg, transparent 0%, rgba(11, 11, 12, 0.1) 16%, rgba(11, 11, 12, 0.62) 34%, rgba(11, 11, 12, 0.55) 100%);
+    background: linear-gradient(180deg, transparent 0%, rgba(11, 11, 12, 0.1) 16%, rgba(11, 11, 12, 0.5) 34%, rgba(11, 11, 12, 0.4) 100%);
   }
   .vault-fallback {
     place-items: start center;
