@@ -4,7 +4,7 @@
 
 ![A full race: countdown with the rival intro cards, through every space to the results](docs/art/run2/full-race.gif)
 
-*A full race at 2× speed, driven by the crude recording bot (it sweeps side to side and pulses boost), so it finishes near the back. Captured at internal resolution, 5 fps.*
+*A full race at 2× speed, driven by the crude recording bot (it sweeps side to side and pulses boost), so it finishes near the back. Captured at internal resolution, shown at about 6 frames per second; it ends on the results with JINX's taunt.*
 
 ## What's new
 
