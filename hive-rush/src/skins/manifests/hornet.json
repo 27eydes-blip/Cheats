@@ -1,0 +1,70 @@
+{
+  "id": "hornet",
+  "name": "HORNET",
+  "rarity": "rare",
+  "blurb": "Lean, mean, red-hot. Your first win's trophy.",
+  "palette": {
+    "body": [
+      "#5a0800",
+      "#c41a00",
+      "#ff5a1a",
+      "#ffb070"
+    ],
+    "stripe": "#0a0000",
+    "accent": [
+      "#1a1a1a",
+      "#000000"
+    ],
+    "eyes": "#1b0d24"
+  },
+  "pattern": {
+    "style": "stripes",
+    "width": 0.5
+  },
+  "accessory": "visor",
+  "wasp": true,
+  "wings": {
+    "style": "swept",
+    "colors": [
+      "#ffd0b0",
+      "#ff7a4a",
+      "#ffffff"
+    ]
+  },
+  "trail": {
+    "style": "embers",
+    "colors": [
+      "#ff3a1a",
+      "#ffd070"
+    ]
+  },
+  "boost": {
+    "style": "fire",
+    "colors": [
+      "#ff3a1a",
+      "#ffe070"
+    ]
+  },
+  "hit": {
+    "style": "shards",
+    "colors": [
+      "#ff3a1a",
+      "#ffd070"
+    ]
+  },
+  "finish": {
+    "style": "fireworks",
+    "colors": [
+      "#ff3a1a",
+      "#ffd070",
+      "#ffffff"
+    ]
+  },
+  "idle": {
+    "style": "hover"
+  },
+  "unlock": {
+    "type": "firstWin",
+    "price": 1500
+  }
+}

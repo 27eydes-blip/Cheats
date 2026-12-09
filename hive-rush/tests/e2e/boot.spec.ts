@@ -153,7 +153,7 @@ test.describe('race', () => {
     expect((await page.evaluate(() => window.__hive!.race()))?.phase).toBe('countdown');
   });
 
-  test('the title menu: Settings opens a panel that saves, the others say coming soon', async ({ page }) => {
+  test('the title menu: Settings opens a panel that saves; Garage, Daily and Ranks open', async ({ page }) => {
     await boot(page, '?capture');
     for (let i = 0; i < 10; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
     // the SETTINGS pill sits under PLAY, at the left of the row
@@ -170,6 +170,18 @@ test.describe('race', () => {
     await page.mouse.click(pg.x, pg.y);
     await page.evaluate(() => window.__hive!.frame(1 / 60));
     expect(await page.evaluate(() => window.__hive!.race())).toBeNull();
+    // the Garage is open: a tap on empty space does not start a race; BACK closes it
+    await page.evaluate(() => window.__hive!.garage!('back'));
+    await page.evaluate(() => window.__hive!.frame(1 / 60));
+    for (const [i, id] of [[2, '#daily'], [3, '#ranks']] as const) {
+      const r = rects[i]!;
+      const pr = frameToCss(r.x + r.w / 2, r.y + r.h / 2);
+      await page.mouse.click(pr.x, pr.y);
+      await expect(page.locator(id)).toBeVisible();
+      await page.locator(id).getByRole('button', { name: 'DONE' }).click();
+      await expect(page.locator(id)).toBeHidden();
+    }
+    await expect(page.locator('#daily [data-mission]')).toHaveCount(3);
     const st = rects[0]!;
     const ps = frameToCss(st.x + st.w / 2, st.y + st.h / 2);
     await page.mouse.click(ps.x, ps.y);
@@ -180,6 +192,45 @@ test.describe('race', () => {
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.settings.v1') ?? '{}'));
     expect(saved.haptics).toBe(false);
     expect(await page.evaluate(() => window.__hive!.race())).toBeNull();
+  });
+
+  test('progression: a finished race pays pollen and XP and saves; the Garage buys and equips', async ({ page }) => {
+    test.setTimeout(240_000);
+    await boot(page, '?capture&race');
+    await page.evaluate(() => window.__hive!.autopilot!(0.9, 99));
+    for (let k = 0; k < 90; k++) {
+      await page.evaluate(async () => {
+        for (let i = 0; i < 60; i++) await window.__hive!.frame(1 / 60);
+      });
+      if ((await page.evaluate(() => window.__hive!.race()?.phase)) === 'finished') break;
+    }
+    expect((await page.evaluate(() => window.__hive!.race()))?.phase).toBe('finished');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.profile.v1') ?? '{}'));
+    expect(saved.races).toBe(1);
+    expect(saved.pollen).toBeGreaterThan(0);
+    expect(saved.xp).toBeGreaterThan(0);
+    expect(saved.bests['hive-2400']).toBeGreaterThan(30);
+    expect(saved.daily.missions).toHaveLength(3);
+    // give the wallet enough for Carpenter, buy and equip it in the Garage, and it sticks
+    await page.evaluate(() => {
+      const p = JSON.parse(localStorage.getItem('hive-rush.profile.v1')!);
+      p.pollen = 5000;
+      localStorage.setItem('hive-rush.profile.v1', JSON.stringify(p));
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.__hive?.ready);
+    await page.evaluate(() => {
+      const h = window.__hive!;
+      h.openMenu!('garage');
+      h.garage!('select', 2);
+      h.garage!('buy');
+      h.garage!('equip');
+    });
+    await page.evaluate(() => window.__hive!.frame(1 / 60));
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.profile.v1')!));
+    expect(after.owned).toContain('carpenter');
+    expect(after.equipped).toBe('carpenter');
+    expect(after.pollen).toBe(5000 - 900);
   });
 
   test('holds the CPU budget racing five rivals', async ({ page, browserName }) => {

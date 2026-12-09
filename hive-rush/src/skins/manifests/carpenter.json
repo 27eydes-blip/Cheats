@@ -1,0 +1,71 @@
+{
+  "id": "carpenter",
+  "name": "CARPENTER",
+  "rarity": "rare",
+  "blurb": "Glossy blue-black shell. Built, not born.",
+  "palette": {
+    "body": [
+      "#0a0a24",
+      "#1c2450",
+      "#3c5ab0",
+      "#a8c8ff"
+    ],
+    "stripe": "#06061a",
+    "accent": [
+      "#ffb84a",
+      "#a86a10"
+    ],
+    "eyes": "#ffcf5a"
+  },
+  "pattern": {
+    "style": "gloss",
+    "width": 0.0
+  },
+  "accessory": "goggles",
+  "wings": {
+    "style": "long",
+    "colors": [
+      "#7a5ac8",
+      "#3a2a8a",
+      "#d8c8ff"
+    ]
+  },
+  "trail": {
+    "style": "chips",
+    "colors": [
+      "#c88a4a",
+      "#ffe0b0"
+    ]
+  },
+  "boost": {
+    "style": "ring",
+    "colors": [
+      "#6a9aff",
+      "#e0ecff"
+    ]
+  },
+  "hit": {
+    "style": "chips",
+    "colors": [
+      "#c88a4a",
+      "#ffe0b0"
+    ]
+  },
+  "finish": {
+    "style": "confetti",
+    "colors": [
+      "#c88a4a",
+      "#6a9aff",
+      "#ffe0b0",
+      "#ffb84a"
+    ]
+  },
+  "idle": {
+    "style": "spin"
+  },
+  "unlock": {
+    "type": "shop",
+    "price": 900
+  },
+  "wasp": false
+}

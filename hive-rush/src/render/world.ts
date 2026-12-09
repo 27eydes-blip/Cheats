@@ -22,6 +22,7 @@ import { pushItems } from './items';
 import { lerpPacked, packHex } from './color';
 import { BLEND_ADD, BLEND_ALPHA, type DisplayList, type Sprite } from './displaylist';
 import { drawSpaceBackground, drawSpacePlanes, pushSpaceProps, drawMouth, pushCorridorProps, flashColor } from './spaces';
+import { skin as skinById, skinLook, type Skin } from '../skins';
 import { bee, TILT_MAX, LOOK_ZIP, RIVAL_LOOKS, RIVAL_TRAILS, RIVAL_SCALE, type BeeLook, type Expr } from './sprites';
 import { TunnelRenderer, Z_FAR, Z_MAX, type View } from './tunnel';
 import { VX, VY } from '../world/geometry';
@@ -649,6 +650,8 @@ export class World {
 
   /** Title pose 0..1: Zip big and centred, rivals looping round him. */
   title = 0;
+  /** the Garage draws its own Zip on the pedestal */
+  hideZip = false;
 
   /** Rival i's camera-relative position `back` seconds ago: racing ahead, or (title) orbiting Zip. */
   rivalXYZ(i: number, back: number, out: { x: number; y: number; z: number }): void {
@@ -745,6 +748,7 @@ export class World {
   }
 
   private drawZip(): void {
+    if (this.hideZip) return;
     const v = this.view;
     this.P(v.lampX, v.lampY, v.lampZ);
     // a fixed size (not scaled by the breathing FOV) so Zip is always the same crisp sprite
@@ -754,7 +758,8 @@ export class World {
     // banking into turns: a pre-painted tilt step (the title pose stays upright)
     const tilt = tt > 0.5 ? 0 : Math.max(-TILT_MAX, Math.min(TILT_MAX, Math.round(this.bank * TILT_MAX)));
     const ex = tilt !== 0 && this.expr !== 'smile' && this.expr !== 'grin' ? 'grin' : this.expr;
-    const spr = bee(LOOK_ZIP, size, frame, tt > 0.5 ? 'joy' : ex, v.time, false, tilt);
+    const look = this.skin.id === 'honey' ? LOOK_ZIP : skinLook(this.skin, 'face');
+    const spr = bee(look, size, frame, tt > 0.5 ? 'joy' : ex, v.time, false, tilt);
     const bob = Math.sin(v.time * 5.2) * (1.2 + 2 * tt);
     // on the title Zip is the star: centre stage, just below the middle
     const cx = this.t.px + (this.W / 2 - this.t.px) * tt;
@@ -769,8 +774,79 @@ export class World {
     const back = Math.round(140 * this.tube * (1 - tt));
     if (back > 4) this.L.decal.circle(cx, cy + 1, spr.w * 0.62, packHex('#2a0a1e'), BLEND_ALPHA, back);
     this.L.glow.circle(cx, cy + 2, spr.w * 0.42, packHex('#fff2b0'), BLEND_ADD, 14);
+    const sk = this.skinFx;
+    // emissive skins carry their own light
+    if (sk.glow) this.L.glow.circle(cx, cy + 2, spr.w * (0.6 + 0.06 * Math.sin(v.time * 3)), sk.glow, BLEND_ADD, 34);
     if (tt < 0.5) this.zipTrail(cx, cy + spr.h * 0.28, spr.w);
+    if (tt < 0.5 && this.boostFx < 0.6) this.drawBoostFx(cx, cy, spr.w);
     this.L.fg.sprite(spr, x, y);
+  }
+
+  /** The equipped skin (cosmetic only): Zip's look and his trail and boost colours. */
+  get skin(): Skin {
+    return this.skinRef;
+  }
+  set skin(s: Skin) {
+    this.skinRef = s;
+    this.skinFx = {
+      trail: s.trail.colors.map(packHex),
+      boost: s.boost.colors.map(packHex),
+      glow: s.palette.glow ? packHex(s.palette.glow) : 0,
+    };
+  }
+  private skinRef: Skin = skinById('honey');
+  private skinFx = { trail: [packHex('#ffd24a'), WHITE], boost: [packHex('#ff9a0a'), WHITE], glow: 0 };
+  /** seconds since the last boost (the scene resets it): drives the skin's boost burst */
+  boostFx = 9;
+
+  /** The skin's boost burst around Zip: flare, ring, fire or lightning, ~0.5 s. */
+  private drawBoostFx(cx: number, cy: number, w: number): void {
+    const t = this.boostFx;
+    const k = t / 0.6;
+    const fade = 1 - k;
+    const [c0, c1] = this.skinFx.boost as [number, number];
+    const g = this.L.glow;
+    switch (this.skin.boost.style) {
+      case 'ring': {
+        const r = w * (0.5 + 1.6 * (1 - (1 - k) * (1 - k)));
+        for (let i = 0; i < 20; i++) {
+          const a = (i / 20) * Math.PI * 2;
+          g.circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.8, Math.max(1, w * 0.06 * fade), i & 1 ? c1 : c0, BLEND_ADD, Math.round(220 * fade));
+        }
+        break;
+      }
+      case 'fire': {
+        for (let i = 0; i < 9; i++) {
+          const h = hash01(i, Math.floor(this.view.time * 20), 5);
+          const px = cx + (h - 0.5) * w * 0.9;
+          const py = cy + w * 0.3 + k * w * (0.8 + h);
+          g.circle(px, py, w * (0.2 + 0.15 * h) * fade, i % 3 ? c0 : c1, BLEND_ADD, Math.round(200 * fade));
+        }
+        break;
+      }
+      case 'lightning': {
+        for (let b = 0; b < 3; b++) {
+          let px = cx;
+          let py = cy;
+          const a0 = (b / 3) * Math.PI * 2 + this.view.time * 2;
+          for (let s2 = 0; s2 < 4; s2++) {
+            const h = hash01(b, s2, Math.floor(this.view.time * 24));
+            const nx = px + Math.cos(a0 + (h - 0.5) * 1.6) * w * 0.32;
+            const ny = py + Math.sin(a0 + (h - 0.5) * 1.6) * w * 0.32;
+            this.band(g, px, py, nx, ny, Math.max(1, 2 * fade), s2 & 1 ? c0 : c1, BLEND_ADD, Math.round(255 * fade));
+            px = nx;
+            py = ny;
+          }
+        }
+        break;
+      }
+      default: {
+        // flare: a hot bloom and a cross of light
+        g.circle(cx, cy, w * (0.7 + k), c0, BLEND_ADD, Math.round(90 * fade));
+        this.band(g, cx - w * (1 + k), cy, cx + w * (1 + k), cy, Math.max(1, 3 * fade), c1, BLEND_ADD, Math.round(200 * fade));
+        break;
+      }
+    }
   }
 
   /** -1..1 bank of Zip (set by the scene from his sideways velocity) */
@@ -784,6 +860,7 @@ export class World {
   private readonly tx = new Float32Array(24);
   private readonly ty = new Float32Array(24);
   private trailN = 0;
+  private trailTick = 0;
   get zipScreenX(): number {
     return this.zipX;
   }
@@ -805,12 +882,15 @@ export class World {
     }
     tx[0] = cx;
     ty[0] = cy;
+    this.trailTick++;
     this.trailN = Math.min(tx.length, this.trailN + 1);
     const fire = this.trailFire;
     const n = Math.min(this.trailN, Math.round(5 + this.trailLen * 14 + fire * 4));
     if (n < 3 || this.reduced) return;
     const g = this.L.glow;
-    const outer = fire > 0.05 ? lerpPacked(packHex('#ffb020'), packHex('#ff5a10'), Math.min(1, fire)) : packHex('#ffd24a');
+    const [tc0, tc1] = this.skinFx.trail as [number, number];
+    const style = this.skin.trail.style;
+    const outer = fire > 0.05 && style === "ribbon" ? lerpPacked(tc0, packHex("#ff5a10"), Math.min(1, fire) * 0.6) : tc0;
     const stream = 2.2 + this.view.speed * 0.12;
     let lx = cx;
     let ly = cy;
@@ -821,8 +901,29 @@ export class World {
       const py = ty[i]! + i * stream;
       const wd = w * (0.34 + 0.2 * fire) * (1 - f);
       const a = Math.round((70 + 90 * fire) * (1 - f));
-      this.band(g, lx, ly, px, py, Math.max(1, wd), outer, BLEND_ADD, a);
-      if (fire > 0.1) this.band(g, lx, ly, px, py, Math.max(1, wd * 0.4), WHITE, BLEND_ADD, Math.round(a * fire));
+      // the particle trails hash on the sample's age so each mote rides its own sample down
+      const seed = (this.trailTick - i) | 0;
+      if (style === 'twin') {
+        const off = w * 0.18 * (1 - f);
+        this.band(g, lx - off, ly, px - off, py, Math.max(1, wd * 0.45), tc0, BLEND_ADD, a);
+        this.band(g, lx + off, ly, px + off, py, Math.max(1, wd * 0.45), tc1, BLEND_ADD, a);
+      } else if (style === 'wisp') {
+        const sway = Math.sin(seed * 0.7) * w * 0.12 * f;
+        this.band(g, lx, ly, px + sway, py, Math.max(1, wd * 0.8), outer, BLEND_ADD, Math.round(a * 0.8));
+      } else {
+        this.band(g, lx, ly, px, py, Math.max(1, wd * (style === 'ribbon' || style === 'fire' ? 1 : 0.6)), outer, BLEND_ADD, style === 'ribbon' || style === 'fire' ? a : Math.round(a * 0.6));
+      }
+      if (style === 'puffs' || style === 'sparkle' || style === 'embers' || style === 'chips' || style === 'fire') {
+        if ((seed & 1) === 0) {
+          const h = hash01(seed, 7, 3);
+          const sx = px + (h - 0.5) * w * 0.7 * f;
+          const r = style === 'puffs' ? w * 0.14 * (1 - f * 0.5) : Math.max(1, w * 0.05);
+          const col = style === 'sparkle' || style === 'embers' ? tc1 : style === 'chips' ? tc0 : lerpPacked(tc0, tc1, h);
+          g.circle(sx, py, r, col, BLEND_ADD, Math.round((style === 'puffs' ? 120 : 220) * (1 - f)));
+          if (style === 'sparkle' && h > 0.5) this.band(g, sx - 3, py, sx + 3, py, 1, WHITE, BLEND_ADD, Math.round(200 * (1 - f)));
+        }
+      }
+      if (fire > 0.1) this.band(g, lx, ly, px, py, Math.max(1, wd * 0.4), lerpPacked(tc0, tc1, 0.5), BLEND_ADD, Math.round(a * fire));
       lx = px;
       ly = py;
     }

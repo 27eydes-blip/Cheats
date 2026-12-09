@@ -1,0 +1,71 @@
+{
+  "id": "bumble",
+  "name": "BUMBLE",
+  "rarity": "common",
+  "blurb": "Big fuzz, wide bands, all heart.",
+  "palette": {
+    "body": [
+      "#b06a00",
+      "#f0b000",
+      "#ffd84a",
+      "#fff0a0"
+    ],
+    "stripe": "#140a04",
+    "accent": [
+      "#ff6a1a",
+      "#b83a00"
+    ],
+    "eyes": "#1b0d24"
+  },
+  "pattern": {
+    "style": "fuzzy",
+    "width": 0.58
+  },
+  "accessory": "scarf",
+  "wings": {
+    "style": "round",
+    "colors": [
+      "#f4f0ff",
+      "#c8c0ff",
+      "#ffffff"
+    ]
+  },
+  "trail": {
+    "style": "puffs",
+    "colors": [
+      "#ffe27a",
+      "#fff6c8"
+    ]
+  },
+  "boost": {
+    "style": "ring",
+    "colors": [
+      "#ffd24a",
+      "#ffffff"
+    ]
+  },
+  "hit": {
+    "style": "splat",
+    "colors": [
+      "#ffd24a",
+      "#fff6c8"
+    ]
+  },
+  "finish": {
+    "style": "confetti",
+    "colors": [
+      "#ffd24a",
+      "#140a04",
+      "#ffffff",
+      "#ff6a1a"
+    ]
+  },
+  "idle": {
+    "style": "bounce"
+  },
+  "unlock": {
+    "type": "rank",
+    "rank": 3
+  },
+  "wasp": false
+}

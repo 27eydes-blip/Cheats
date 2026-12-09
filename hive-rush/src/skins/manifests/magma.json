@@ -1,0 +1,71 @@
+{
+  "id": "magma",
+  "name": "MAGMA",
+  "rarity": "legendary",
+  "blurb": "Cooled rock, molten core. Leaves the hive smoking.",
+  "palette": {
+    "body": [
+      "#0a0404",
+      "#2a1410",
+      "#4a2a20",
+      "#7a4a3a"
+    ],
+    "stripe": "#ff6a10",
+    "accent": [
+      "#ff3a00",
+      "#8a1a00"
+    ],
+    "eyes": "#ffd040",
+    "glow": "#ff7a10"
+  },
+  "pattern": {
+    "style": "cracks",
+    "width": 0.16
+  },
+  "accessory": "horns",
+  "wings": {
+    "style": "ember",
+    "colors": [
+      "#ffd040",
+      "#ff3a00",
+      "#fff6c0"
+    ]
+  },
+  "trail": {
+    "style": "fire",
+    "colors": [
+      "#ff5a10",
+      "#ffe070"
+    ]
+  },
+  "boost": {
+    "style": "fire",
+    "colors": [
+      "#ff3a00",
+      "#ffe070"
+    ]
+  },
+  "hit": {
+    "style": "lava",
+    "colors": [
+      "#ff5a10",
+      "#ffd040"
+    ]
+  },
+  "finish": {
+    "style": "embers",
+    "colors": [
+      "#ff5a10",
+      "#ffd040",
+      "#ff3a00"
+    ]
+  },
+  "idle": {
+    "style": "smolder"
+  },
+  "unlock": {
+    "type": "shop",
+    "price": 6000
+  },
+  "wasp": false
+}

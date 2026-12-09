@@ -1,0 +1,70 @@
+{
+  "id": "honey",
+  "name": "HONEY",
+  "rarity": "common",
+  "blurb": "The original. Warm, bright, fast.",
+  "palette": {
+    "body": [
+      "#d97a00",
+      "#ffb300",
+      "#ffd84a",
+      "#fff4a8"
+    ],
+    "stripe": "#2b1638",
+    "accent": [
+      "#ff3d6e",
+      "#c4124a"
+    ],
+    "eyes": "#1b0d24"
+  },
+  "pattern": {
+    "style": "stripes",
+    "width": 0.42
+  },
+  "accessory": "scarf",
+  "wings": {
+    "style": "round",
+    "colors": [
+      "#e8fbff",
+      "#a9e4ff",
+      "#ffffff"
+    ]
+  },
+  "trail": {
+    "style": "ribbon",
+    "colors": [
+      "#ffd24a",
+      "#ffffff"
+    ]
+  },
+  "boost": {
+    "style": "flare",
+    "colors": [
+      "#ff9a0a",
+      "#fff6c8"
+    ]
+  },
+  "hit": {
+    "style": "splat",
+    "colors": [
+      "#ffb020",
+      "#fff2b0"
+    ]
+  },
+  "finish": {
+    "style": "confetti",
+    "colors": [
+      "#ffd24a",
+      "#ff9a0a",
+      "#ffffff",
+      "#ff3d6e"
+    ]
+  },
+  "idle": {
+    "style": "bob"
+  },
+  "unlock": {
+    "type": "default"
+  },
+  "wasp": false
+}

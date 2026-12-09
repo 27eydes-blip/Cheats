@@ -106,6 +106,7 @@ export class TitleOverlay {
         ui.sprite(this.tagline, tx, y + 4);
       }
       this.playButton(ui, W, H, time);
+      this.drawBadge(ui, W);
       this.menuRow(ui, W, H);
       this.toast(ui, W, H, dt);
     } else {
@@ -201,6 +202,46 @@ export class TitleOverlay {
     }
   }
 
+  private smallCache = new Map<string, Sprite>();
+  /** a small cream label (cached) for overlays such as the test flight */
+  small(str: string): Sprite {
+    let s = this.smallCache.get(str);
+    if (!s) {
+      s = bakeText(str, { scale: 1, fill: [packHex('#ffffff'), CREAM], outline: INK, shadow: SHADOW });
+      if (this.smallCache.size > 40) this.smallCache.clear();
+      this.smallCache.set(str, s);
+    }
+    return s;
+  }
+
+  /** Hive Rank and wallet, shown as a chip at the top right of the title. */
+  badge = { rank: 1, pollen: 0, missions: 0 };
+  private badgeSprites: Sprite[] = [];
+  private badgeKey = '';
+
+  private drawBadge(ui: DisplayList, W: number): void {
+    const b = this.badge;
+    const key = `${b.rank}|${b.pollen}|${b.missions}`;
+    if (key !== this.badgeKey) {
+      this.badgeKey = key;
+      this.badgeSprites = [
+        bakeText(`RANK ${b.rank}`, { fill: [packHex('#ffffff'), packHex('#fff6c8')], shadow: SHADOW }),
+        bakeText(`${b.pollen}`, { fill: packHex('#ffc21a'), shadow: SHADOW }),
+        bakeText(`${b.missions}/3`, { fill: packHex('#a6f58a'), shadow: SHADOW }),
+      ];
+    }
+    const [r, p, m] = this.badgeSprites as [Sprite, Sprite, Sprite];
+    const w = r.w + p.w + m.w + 30;
+    const x = W - w - 4;
+    const y = 4;
+    ui.rect(x, y, w, r.h + 4, SHADOW, BLEND_ALPHA, 160);
+    ui.sprite(r, x + 3, y + 2);
+    ui.circle(x + r.w + 10, y + 2 + r.h / 2, 2.5, packHex('#ffc21a'));
+    ui.sprite(p, x + r.w + 15, y + 2);
+    ui.rect(x + r.w + p.w + 19, y + 2 + Math.round(r.h / 2) - 1, 3, 3, packHex('#3fd65e'));
+    ui.sprite(m, x + r.w + p.w + 25, y + 2);
+  }
+
   /** "Coming soon" for the menus that are not built yet. */
   comingSoon(): void {
     this.toastT = 0;
@@ -236,7 +277,7 @@ export class TitleOverlay {
     MENU.forEach(([id], i) => {
       const x = x0 + (i % cols) * (bw + gap);
       const y = y0 + Math.floor(i / cols) * (bh + gap);
-      const soon = id !== 'settings';
+      const soon = false;
       ui.rect(x - 1, y - 1, bw + 2, bh + 3, INK);
       ui.rect(x, y + 1, bw, bh, packHex('#5a2400'));
       ui.rect(x, y, bw, bh, soon ? packHex('#7a4a1a') : packHex('#c86400'));

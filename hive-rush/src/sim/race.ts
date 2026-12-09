@@ -122,6 +122,10 @@ export class Race {
   drafts = 0;
   slings = 0;
   surges = 0;
+  /** positions gained (pass events) */
+  overtakes = 0;
+  /** seconds spent in a rival's slipstream */
+  draftTime = 0;
   /** Flow 0..1: chains, near misses, drafting and clean forks build it; hits drain it */
   flow = 0;
   /** seconds of Honey Surge left */
@@ -335,7 +339,10 @@ export class Race {
       let ahead = 0;
       for (let i = 0; i < RIVALS; i++) if (this.rivalS[i]! > this.zipS) ahead++;
       const place = ahead + 1;
-      if (place < this.place) this.events.push({ type: "pass", a: place });
+      if (place < this.place) {
+        if (this.t > 0.5) this.overtakes += this.place - place;
+        this.events.push({ type: "pass", a: place });
+      }
       else if (place > this.place)
         this.events.push({ type: "passed", a: place });
       this.place = place;
@@ -722,6 +729,7 @@ export class Race {
         }
       }
       this.draftDz = bestDz;
+      if (this.phase === "racing") this.draftTime += dt;
       this.draft = Math.min(1, this.draft + dt / 1.1);
       this.addFlow(0.04 * dt);
       return;

@@ -35,9 +35,14 @@ import { Sfx } from '../audio/sfx';
 import { haptics } from '../core/haptics';
 import { SURGE_TIME } from '../sim/race';
 import { Bot } from '../sim/bot';
+import { LocalProfileStore } from '../meta/profile';
+import { applyRace, dayKey, refreshDaily, TRACK_ID, type Profile } from '../meta/progress';
+import { skin as skinById, priceOf, SKINS } from '../skins';
+import { buySkin, equipSkin, rankOf } from '../meta/progress';
+import { Garage } from '../ui/garage';
+import { mountDaily, mountRanks, type Sheet } from '../ui/meta';
 
 const HINT_KEY = 'hive-rush.hinted.v1';
-const BEST_KEY = 'hive-rush.best.v1';
 const store = {
   get(k: string): string | null {
     try {
@@ -86,6 +91,9 @@ export interface HiveDebug {
   tele(): { s: number; roll: number; swayX: number; swayY: number; zipX: number; zipY: number; alpha: number; ticks: number; quality: number; scale: number; fov: number };
   /** test hook: set the race's Flow (1 = a Surge is ready) */
   autopilot?: (skill: number, seed?: number) => void;
+  openMenu?: (id: string) => void;
+  garage?: (action: string, arg?: number) => void;
+  profile?: () => unknown;
   setFlow(v: number): void;
   race(): { phase: string; place: number; t: number; pollen: number; s: number; meter: number; flow: number; surge: number; draft: number } | null;
 }
@@ -117,6 +125,11 @@ export class HiveScene extends Phaser.Scene {
   private sfx = new Sfx();
   private feel: Feel = loadFeel();
   private settingsPanel: SettingsPanel | null = null;
+  private dailySheet: Sheet | null = null;
+  private ranksSheet: Sheet | null = null;
+  private readonly garage = new Garage();
+  /** seconds left in a Garage test flight (0 = none) */
+  private testT = 0;
   private steerId = -1;
   private boostId = -1;
   private lastPX = 0;
@@ -161,6 +174,16 @@ export class HiveScene extends Phaser.Scene {
   /** races started this session: repeats get the quick intro and countdown */
   /** capture-mode autopilot (`__hive.autopilot(skill)`) for recorded footage */
   private bot: Bot | null = null;
+  private readonly profileStore = new LocalProfileStore();
+  /** the player's progress and cosmetics (meta/progress.ts) */
+  profile: Profile = this.profileStore.load();
+
+  /** Wear a skin everywhere Zip appears: the tunnel, the title, the HUD effects. */
+  equip(id: string): void {
+    const s = skinById(id);
+    this.world.skin = s;
+    this.hud.skin = s;
+  }
   private racesRun = 0;
   /**
    * Scene-cut cover (0..1 of a dark veil over everything): the camera never hard-cuts on screen.
@@ -209,8 +232,12 @@ export class HiveScene extends Phaser.Scene {
     for (let i = 1; i <= 8; i++) this.input.keyboard?.on(`keydown-${'ZERO,ONE,TWO,THREE,FOUR,FIVE,SIX,SEVEN,EIGHT'.split(',')[i]}`, () => this.jumpToZone(i - 1));
     this.setupInput();
     if (this.flags.feel) mountFeelLab(this.feel);
-    const best = Number(store.get(BEST_KEY));
-    this.hud.best = Number.isFinite(best) ? best : 0;
+    refreshDaily(this.profile, dayKey(new Date()));
+    this.equip(this.profile.equipped);
+    this.hud.onRankUp = () => {
+      this.sfx.surge();
+      haptics.success();
+    };
 
     this.game.events.on(Phaser.Core.Events.PRE_RENDER, () => (this.renderStart = performance.now()));
     this.game.events.on(Phaser.Core.Events.POST_RENDER, () => {
@@ -250,6 +277,12 @@ export class HiveScene extends Phaser.Scene {
       startRace: () => this.startRace(),
       menu: () => this.title.menu.map((m) => ({ ...m })),
       tele: () => ({ ...this.tele }),
+      openMenu: (id: string) => this.openMenu(id),
+      garage: (action: string, arg?: number) => {
+        if (action === 'select' && arg !== undefined) this.garage.sel = arg;
+        else this.garageAction(-1, -1, action);
+      },
+      profile: () => JSON.parse(JSON.stringify(this.profile)),
       autopilot: (skill: number, seed = 1) => {
         this.bot = skill > 0 ? new Bot(skill, seed) : null;
       },
@@ -344,6 +377,14 @@ export class HiveScene extends Phaser.Scene {
     canvas.addEventListener('pointerdown', (e) => {
       this.sfx.unlock();
       const p = toFrame(e);
+      if (this.testT > 0) {
+        this.endTestFlight();
+        return;
+      }
+      if (this.garage.open) {
+        this.garageAction(p.x, p.y);
+        return;
+      }
       if (this.showTitle && !this.race) {
         this.sfx.tap();
         // the menu row; anywhere else (PLAY included) goes straight into the countdown
@@ -396,8 +437,18 @@ export class HiveScene extends Phaser.Scene {
     canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     const key = (down: boolean) => (e: KeyboardEvent): void => {
-      if (this.settingsPanel?.open) return;
+      if (this.settingsPanel?.open || this.dailySheet?.open || this.ranksSheet?.open) return;
       const k = e.key.toLowerCase();
+      if (down && (this.garage.open || this.testT > 0)) {
+        if (this.testT > 0) this.endTestFlight();
+        else if (k === 'escape' || k === 'backspace') this.closeGarage();
+        else if (k === 'arrowleft' || k === 'a') this.garageSelect(this.garage.sel - 1);
+        else if (k === 'arrowright' || k === 'd') this.garageSelect(this.garage.sel + 1);
+        else if (k === 'enter' || k === ' ') this.garageAction(-1, -1, this.profile.owned.includes(this.garage.skin.id) ? 'equip' : 'buy');
+        else if (k === 't') this.garageAction(-1, -1, 'test');
+        e.preventDefault();
+        return;
+      }
       if (down && k === 'm') {
         this.settings.muted = !this.settings.muted;
         saveSettings(this.settings);
@@ -427,7 +478,127 @@ export class HiveScene extends Phaser.Scene {
     window.addEventListener('keyup', key(false));
   }
 
+  /** Garage test flight: 10 s down the corridor in the skin, boosting every couple of seconds. */
+  private testFlight(ui: DisplayList, dt: number): void {
+    const before = this.testT;
+    this.testT = Math.max(0.0001, this.testT - dt);
+    // boost bursts at 8.5, 6, 3.5 and 1 s left so the trail and boost effect both show
+    for (const at of [8.5, 6, 3.5, 1]) if (before > at && this.testT <= at) {
+      this.world.boostFx = 0;
+      this.sfx.whoomp();
+    }
+    const W = this.res.width;
+    const s = this.world.skin;
+    const top = this.hud.safe.top + 6;
+    const lab = this.title.small(`TEST FLIGHT · ${s.name}`);
+    ui.rect(0, top - 2, W, lab.h + 4, 0xff00030a, BLEND_ALPHA, 150);
+    ui.sprite(lab, Math.round((W - lab.w) / 2), top);
+    const n = this.title.small(`${Math.ceil(this.testT)}   TAP TO EXIT`);
+    ui.sprite(n, Math.round((W - n.w) / 2), top + lab.h + 4);
+    if (this.testT < 0.02) this.endTestFlight();
+  }
+
+  private closeGarage(): void {
+    this.garage.hide();
+    this.world.hideZip = false;
+    this.sfx.tap();
+  }
+
+  private garageSelect(i: number): void {
+    const n = SKINS.length;
+    this.garage.sel = ((i % n) + n) % n;
+    this.sfx.tap();
+    haptics.tick();
+  }
+
+  private garageAction(x: number, y: number, forced?: string): void {
+    const hit = forced ? { id: forced, arg: undefined } : this.garage.hit(x, y);
+    const s = this.garage.skin;
+    switch (hit.id) {
+      case 'back':
+        this.closeGarage();
+        break;
+      case 'prev':
+        this.garageSelect(this.garage.sel - 1);
+        break;
+      case 'next':
+        this.garageSelect(this.garage.sel + 1);
+        break;
+      case 'select':
+        if (hit.arg !== undefined && hit.arg !== this.garage.sel) this.garageSelect(hit.arg);
+        break;
+      case 'equip':
+        if (equipSkin(this.profile, s.id) && this.world.skin.id !== s.id) {
+          this.profileStore.save(this.profile);
+          this.equip(s.id);
+          this.garage.wow('EQUIPPED!');
+          this.sfx.surge();
+          haptics.success();
+        }
+        break;
+      case 'buy': {
+        const price = priceOf(s);
+        if (!this.profile.owned.includes(s.id) && price > 0 && buySkin(this.profile, s.id, price)) {
+          this.profileStore.save(this.profile);
+          this.garage.wow('UNLOCKED!');
+          this.sfx.finish(1);
+          haptics.success();
+        } else if (!this.profile.owned.includes(s.id)) {
+          this.garage.nope();
+          this.sfx.hit(0.3);
+          haptics.thud();
+        }
+        break;
+      }
+      case 'test':
+        this.sfx.tap();
+        this.dip(() => {
+          this.garage.hide();
+          this.world.hideZip = false;
+          this.world.skin = s;
+          this.hud.skin = s;
+          this.showTitle = false;
+          this.pilot = new AttractPilot(this.flags.seed, { cruise: CRUISE, boostSpeed: BOOST, start: (SEGMENTS[2]?.start ?? 300) + 6 });
+          this.loop = new FixedStepLoop();
+          this.lastViewTime = 0;
+          this.testT = 10;
+        });
+        break;
+      default:
+        break;
+    }
+  }
+
+  private endTestFlight(): void {
+    if (this.dipAction) return;
+    this.dip(() => {
+      this.testT = 0;
+      this.equip(this.profile.equipped);
+      this.toMenu();
+      this.garage.show(this.profile);
+      this.garage.sel = Math.max(0, SKINS.findIndex((k) => k.id === this.world.skin.id));
+      this.world.hideZip = true;
+    });
+  }
+
   private openMenu(id: string): void {
+    const focus = (): void => this.game.canvas.focus();
+    if (id === 'garage') {
+      this.garage.show(this.profile);
+      this.world.hideZip = true;
+      return;
+    }
+    if (id === 'daily') {
+      refreshDaily(this.profile, dayKey(new Date()));
+      this.dailySheet ??= mountDaily(() => this.profile, focus);
+      this.dailySheet.show();
+      return;
+    }
+    if (id === 'ranks') {
+      this.ranksSheet ??= mountRanks(() => this.profile, focus);
+      this.ranksSheet.show();
+      return;
+    }
     if (id !== 'settings') {
       this.title.comingSoon();
       return;
@@ -475,6 +646,7 @@ export class HiveScene extends Phaser.Scene {
           haptics.tick();
           break;
         case 'boost':
+          this.world.boostFx = 0;
           this.sfx.whoomp();
           this.fovPunch = 1;
           haptics.bump();
@@ -525,12 +697,14 @@ export class HiveScene extends Phaser.Scene {
           this.sfx.finish(ev.a);
           this.hud.confetti(this.res.width, this.res.height);
           haptics.success();
-          const t = r.finishTime;
-          if (!this.hud.best || t < this.hud.best) {
-            this.hud.newBest = this.hud.best > 0;
-            this.hud.best = t;
-            store.set(BEST_KEY, t.toFixed(2));
-          }
+          // every race pays: credit it to the profile and hand the outcome to the results screen
+          const before = this.profile.pollen;
+          const o = applyRace(this.profile, { place: r.place, field: RIVALS + 1, time: r.finishTime, pollen: r.pollen, overtakes: r.overtakes, closes: r.closes, surges: r.surges, shortcuts: r.shortcuts, hits: r.hits, draftTime: r.draftTime }, dayKey(new Date()));
+          this.profileStore.save(this.profile);
+          this.hud.walletBefore = before;
+          this.hud.outcome = o;
+          this.hud.newBest = o.newBest && o.prevBest > 0;
+          this.hud.best = this.profile.bests[TRACK_ID] ?? 0;
           break;
         }
         default:
@@ -695,7 +869,13 @@ export class HiveScene extends Phaser.Scene {
     L.fg.reset();
     this.world.frame(this.view, L, reduced, EXPRS[this.pilot.cur.expr] ?? 'smile');
     const seg = segmentAt(this.view.s + 2);
-    this.title.draw(L.ui, this.res.width, this.res.height, this.view.time, this.showTitle, seg.open ? seg.index : -1, vdt);
+    if (this.garage.open) this.garage.draw(L.ui, this.res.width, this.res.height, vdt, this.profile, this.hud.safe.top, this.hud.safe.bottom);
+    else if (this.testT > 0) this.testFlight(L.ui, vdt);
+    else {
+      const r = rankOf(this.profile.xp);
+      this.title.badge = { rank: r.rank, pollen: this.profile.pollen, missions: this.profile.daily.missions.filter((m) => m.done).length };
+      this.title.draw(L.ui, this.res.width, this.res.height, this.view.time, this.showTitle, seg.open ? seg.index : -1, vdt);
+    }
     const tl = this.tele;
     tl.s = this.view.s;
     tl.roll = this.view.roll;
@@ -842,12 +1022,14 @@ export class HiveScene extends Phaser.Scene {
     this.bank += (Math.max(-1, Math.min(1, lat)) - this.bank) * (1 - Math.exp(-fdt / 0.07));
     this.world.bank = this.race ? this.bank : this.bank * 0.5;
     this.world.trailFire = v.boost;
+    this.world.boostFx += fdt;
+    if (this.testT > 0) this.world.trailFire = Math.max(v.boost, 1 - Math.min(1, this.world.boostFx / 1.2));
     // Flow lengthens Zip's trail and saturates the world; the Surge turns it gold
     const k = 1 - Math.exp(-fdt / 0.25);
     const surgeOn = race && race.surgeT > 0 ? Math.min(1, race.surgeT / 0.6, (SURGE_TIME - race.surgeT) / 0.25 + 0.2) : 0;
     this.gold += (surgeOn - this.gold) * k;
     this.flowLook += ((race?.flow ?? 0) - this.flowLook) * k;
-    this.world.trailLen = 0.3 + 0.7 * this.flowLook;
+    this.world.trailLen = this.testT > 0 ? 1 : 0.3 + 0.7 * this.flowLook;
     this.world.surge = this.gold;
     v.swayX = reducedMotion ? 0 : Math.sin(v.time * 0.9) * 0.6;
     v.swayY = reducedMotion ? 0 : Math.sin(v.time * 1.3 + 1) * 0.5 - (this.res.height > this.res.width ? this.res.height * 0.04 : 0);

@@ -1,0 +1,72 @@
+{
+  "id": "neon",
+  "name": "NEON",
+  "rarity": "epic",
+  "blurb": "Midnight body, laser stripes. Loud in the dark.",
+  "palette": {
+    "body": [
+      "#0a0420",
+      "#1a0a3a",
+      "#2e1a5a",
+      "#5a3a9a"
+    ],
+    "stripe": "#ff2ad0",
+    "accent": [
+      "#20f0ff",
+      "#0a8aa0"
+    ],
+    "eyes": "#20f0ff",
+    "glow": "#ff2ad0"
+  },
+  "pattern": {
+    "style": "neon",
+    "width": 0.2
+  },
+  "accessory": "visor",
+  "wings": {
+    "style": "crystal",
+    "colors": [
+      "#20f0ff",
+      "#0a4a8a",
+      "#e0ffff"
+    ]
+  },
+  "trail": {
+    "style": "twin",
+    "colors": [
+      "#ff2ad0",
+      "#20f0ff"
+    ]
+  },
+  "boost": {
+    "style": "lightning",
+    "colors": [
+      "#20f0ff",
+      "#ffffff"
+    ]
+  },
+  "hit": {
+    "style": "glitch",
+    "colors": [
+      "#ff2ad0",
+      "#20f0ff"
+    ]
+  },
+  "finish": {
+    "style": "fireworks",
+    "colors": [
+      "#ff2ad0",
+      "#20f0ff",
+      "#ffffff",
+      "#b45cff"
+    ]
+  },
+  "idle": {
+    "style": "pulse"
+  },
+  "unlock": {
+    "type": "shop",
+    "price": 2400
+  },
+  "wasp": false
+}

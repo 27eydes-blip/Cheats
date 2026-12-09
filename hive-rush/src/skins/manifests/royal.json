@@ -1,0 +1,71 @@
+{
+  "id": "royal",
+  "name": "ROYAL",
+  "rarity": "legendary",
+  "blurb": "Purple velvet, gold leaf, a crown he earned.",
+  "palette": {
+    "body": [
+      "#3a0a5a",
+      "#7a2ab0",
+      "#b06ae8",
+      "#ecd0ff"
+    ],
+    "stripe": "#d89a00",
+    "accent": [
+      "#ffd23a",
+      "#a86a00"
+    ],
+    "eyes": "#1b0d24",
+    "glow": "#ffd23a"
+  },
+  "pattern": {
+    "style": "stripes",
+    "width": 0.36
+  },
+  "accessory": "crown",
+  "wings": {
+    "style": "quad",
+    "colors": [
+      "#fff2b0",
+      "#ffc23a",
+      "#ffffff"
+    ]
+  },
+  "trail": {
+    "style": "sparkle",
+    "colors": [
+      "#ffd23a",
+      "#ffffff"
+    ]
+  },
+  "boost": {
+    "style": "ring",
+    "colors": [
+      "#ffd23a",
+      "#ffffff"
+    ]
+  },
+  "hit": {
+    "style": "shards",
+    "colors": [
+      "#ffd23a",
+      "#ffffff"
+    ]
+  },
+  "finish": {
+    "style": "crowns",
+    "colors": [
+      "#ffd23a",
+      "#b06ae8",
+      "#ffffff"
+    ]
+  },
+  "idle": {
+    "style": "regal"
+  },
+  "unlock": {
+    "type": "rank",
+    "rank": 25
+  },
+  "wasp": false
+}

@@ -1,0 +1,71 @@
+{
+  "id": "ghost",
+  "name": "GHOST",
+  "rarity": "epic",
+  "blurb": "Pale as moonlight. Some say he never left the hive.",
+  "palette": {
+    "body": [
+      "#6a8aa8",
+      "#b8d4ec",
+      "#e8f6ff",
+      "#ffffff"
+    ],
+    "stripe": "#5a7aa0",
+    "accent": [
+      "#c8f0ff",
+      "#7ab8e0"
+    ],
+    "eyes": "#3affe0",
+    "glow": "#9affef"
+  },
+  "pattern": {
+    "style": "stripes",
+    "width": 0.3
+  },
+  "accessory": "none",
+  "wings": {
+    "style": "crystal",
+    "colors": [
+      "#e0fff8",
+      "#7ad8d0",
+      "#ffffff"
+    ]
+  },
+  "trail": {
+    "style": "wisp",
+    "colors": [
+      "#9affef",
+      "#ffffff"
+    ]
+  },
+  "boost": {
+    "style": "ring",
+    "colors": [
+      "#9affef",
+      "#ffffff"
+    ]
+  },
+  "hit": {
+    "style": "wisp",
+    "colors": [
+      "#9affef",
+      "#e8fff8"
+    ]
+  },
+  "finish": {
+    "style": "wisps",
+    "colors": [
+      "#9affef",
+      "#ffffff",
+      "#b8d4ec"
+    ]
+  },
+  "idle": {
+    "style": "float"
+  },
+  "unlock": {
+    "type": "rank",
+    "rank": 12
+  },
+  "wasp": false
+}

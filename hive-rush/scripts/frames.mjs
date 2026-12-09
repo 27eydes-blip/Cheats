@@ -1,6 +1,8 @@
 // Frame-by-frame capture for the glitch hunt: every frame at 60 fps (no skipping), plus the
 // scene's telemetry for each one. node scripts/frames.mjs <outdir> <scenario> [frames]
 //   scenarios: title | space:<s> (attract flythrough from track metre s) | surge | race
+//              garage (browse, buy, equip) | results (skilled bot to the finish, then the results)
+//              skin:<id> (race in that skin, skilled bot) | test:<id> (Garage test flight)
 // Writes <outdir>/<scenario>/NNNNN.png and tele.json. Analyse with scripts/glitch.py.
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -20,7 +22,11 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const [kind, arg] = SCEN.split(':');
-  const q = kind === 'title' ? '' : kind === 'space' ? `&notitle&at=${arg}` : kind === 'still' ? `&notitle&at=${arg}&speed=0` : kind === 'race' || kind === 'surge' ? '&race' : '';
+  // a profile far enough along that the Garage has things to buy and the results have a rank-up
+  const all = ['honey', 'bumble', 'carpenter', 'hornet', 'neon', 'ghost', 'magma', 'royal'];
+  const prof = { v: 1, pollen: 3200, xp: 380, owned: kind === 'skin' || kind === 'test' ? all : ['honey', 'bumble', 'hornet'], equipped: kind === 'skin' ? arg : 'honey', bests: { 'hive-2400': 53 } };
+  await page.addInitScript((p) => localStorage.setItem('hive-rush.profile.v1', p), JSON.stringify(prof));
+  const q = kind === 'title' || kind === 'garage' || kind === 'test' ? '' : kind === 'results' || kind === 'skin' ? '&race' : kind === 'space' ? `&notitle&at=${arg}` : kind === 'still' ? `&notitle&at=${arg}&speed=0` : kind === 'race' || kind === 'surge' ? '&race' : '';
   await page.goto(`http://127.0.0.1:${PORT}/?capture&seed=7${q}`);
   await page.waitForFunction(() => window.__hive?.ready);
   const step = (k) => page.evaluate(async (k) => { for (let i = 0; i < k; i++) await window.__hive.frame(1 / 60); }, k);
@@ -30,6 +36,25 @@ try {
     await step(Math.round(60 * (4.4 + 12)));
     await page.evaluate(() => window.__hive.setFlow(1));
   } else await step(2);
+  if (kind === 'results' || kind === 'skin') {
+    await page.evaluate(() => window.__hive.autopilot(0.9, 4321));
+    if (kind === 'results') {
+      for (let k = 0; k < 120; k++) {
+        await step(60);
+        if ((await page.evaluate(() => window.__hive.race()?.phase)) === 'finished') break;
+      }
+    } else await step(60 * 20);
+  }
+  if (kind === 'garage') {
+    await step(60);
+    await page.evaluate(() => window.__hive.openMenu('garage'));
+  }
+  if (kind === 'test') {
+    await step(60);
+    await page.evaluate((id) => { window.__hive.openMenu('garage'); window.__hive.garage('select', ['honey', 'bumble', 'carpenter', 'hornet', 'neon', 'ghost', 'magma', 'royal'].indexOf(id)); window.__hive.garage('test'); }, arg);
+  }
+  // scripted Garage taps, by frame
+  const garageScript = { 60: ['next'], 120: ['next'], 180: ['next'], 200: ['buy'], 260: ['equip'], 330: ['prev'], 390: ['select', 7], 450: ['buy'] };
   if (bot) {
     await page.mouse.move(195, 560);
     await page.mouse.down();
@@ -55,6 +80,7 @@ try {
         }
       }
     }
+    if (kind === 'garage' && garageScript[f]) await page.evaluate(([a, b]) => window.__hive.garage(a, b), garageScript[f]);
     await step(1);
     const t = await page.evaluate(() => ({ ...window.__hive.tele(), race: window.__hive.race() }));
     tele.push(t);

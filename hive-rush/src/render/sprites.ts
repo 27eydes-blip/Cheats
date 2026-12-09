@@ -173,6 +173,20 @@ export interface BeeLook {
   /** carrying a blob of royal jelly */
   carry?: string;
   helmet?: string;
+  // --- skins (src/skins): all optional, the defaults are Zip's original look ---
+  /** cache key for a skin look */
+  id?: string;
+  /** pupil colour */
+  eyes?: string;
+  /** emissive colour (neon stripes, magma cracks) */
+  glow?: string;
+  pattern?: 'stripes' | 'fuzzy' | 'gloss' | 'neon' | 'cracks';
+  /** stripe width as a fraction of each band */
+  stripeW?: number;
+  accessory?: 'scarf' | 'goggles' | 'visor' | 'crown' | 'horns' | 'none';
+  accent?: [string, string];
+  wing?: [string, string, string];
+  wingStyle?: 'round' | 'long' | 'swept' | 'quad' | 'crystal' | 'ember';
 }
 
 export type Expr = 'smile' | 'grin' | 'wide' | 'joy';
@@ -192,6 +206,10 @@ interface BeeColors {
   scarf: number[];
   carry: number;
   helmet: number;
+  pupil: number;
+  glow: number;
+  accent: number[];
+  wing: number[];
 }
 const colorCache = new Map<BeeLook, BeeColors>();
 function colorsOf(l: BeeLook): BeeColors {
@@ -203,6 +221,10 @@ function colorsOf(l: BeeLook): BeeColors {
       scarf: (l.scarf ?? ['#ff3355', '#b0103a']).map(packHex),
       carry: packHex(l.carry ?? '#fff6c0'),
       helmet: packHex(l.helmet ?? '#ff3355'),
+      pupil: l.eyes ? packHex(l.eyes) : l.wasp ? packHex('#ff2a1a') : EYE_D,
+      glow: packHex(l.glow ?? l.stripe),
+      accent: (l.accent ?? ['#ff3355', '#b0103a']).map(packHex),
+      wing: l.wing ? l.wing.map(packHex) : [WING_A, WING_B, WING_HI],
     };
     colorCache.set(l, c);
   }
@@ -229,9 +251,37 @@ export function beePainter(look: BeeLook, frame: number, expr: Expr, t: number, 
     const hy = face && !wasp ? -0.36 : -0.42;
     const hr = wasp ? 0.3 : face ? 0.45 : 0.38;
     const eh = ell(u, v, hx, hy, hr, hr * 0.94);
+    const acc = look.accessory;
+    if (acc === 'crown' && v < hy - hr * 0.55 && v > hy - hr - 0.3 && Math.abs(u) < hr * 0.78) {
+      // a gold crown with three points and a gem
+      const base = hy - hr * 0.62;
+      const top = hy - hr - 0.26 + (1 - Math.abs(Math.cos((u / (hr * 0.78)) * Math.PI * 1.5))) * 0.16;
+      if (v > top && v < base) {
+        o.part = 8;
+        o.col = v > base - 0.07 ? C.accent[1]! : u < -hr * 0.2 ? lerpPacked(C.accent[0]!, WING_HI, 0.35) : C.accent[0]!;
+        if (ell(u, v, 0, base - 0.12, 0.06, 0.055) < 1) o.col = packHex('#ff2a6a');
+        return;
+      }
+    }
+    if (acc === 'horns') {
+      for (const sgn of [-1, 1]) {
+        const bx = sgn * hr * 0.55;
+        const by = hy - hr * 0.72;
+        const tx = sgn * hr * 1.02;
+        const ty = hy - hr - 0.3;
+        const d = segDist(u, v, bx, by, tx, ty);
+        const along = Math.max(0, Math.min(1, ((u - bx) * (tx - bx) + (v - by) * (ty - by)) / ((tx - bx) ** 2 + (ty - by) ** 2)));
+        if (d < 0.1 * (1 - along * 0.8)) {
+          o.part = 7;
+          o.col = along > 0.7 ? C.glow : along > 0.35 ? C.accent[1]! : C.body[1]!;
+          return;
+        }
+      }
+    }
     // antennae
     const bob = Math.sin(t * 9) * 0.04;
     for (const sgn of [-1, 1]) {
+      if (acc === 'horns') break;
       const tx = sgn * (wasp ? 0.34 : 0.3);
       const ty = -0.98 + bob * sgn;
       if (segDist(u, v, sgn * 0.1, hy - hr * 0.8, tx, ty) < 0.045 || ell(u, v, tx, ty, 0.085, 0.085) < 1) {
@@ -245,11 +295,32 @@ export function beePainter(look: BeeLook, frame: number, expr: Expr, t: number, 
       const nx = (u - hx) / hr;
       const ny = (v - hy) / hr;
       o.col = shade3(nx, ny, C.body[0]!, C.body[1]!, C.body[2]!, C.body[3]);
+      // bumblebee: a dark fuzzy head
+      if (look.pattern === 'fuzzy') o.col = shade3(nx, ny, C.stripe, lerpPacked(C.stripe, C.body[0]!, 0.35), lerpPacked(C.stripe, C.body[1]!, 0.45));
       if (look.helmet && v < hy - 0.02 && !face) {
         o.col = shade3(nx, ny, lerpPacked(C.helmet, EYE_D, 0.45), C.helmet, lerpPacked(C.helmet, WING_HI, 0.35));
       }
       if (face) faceAt(u - hx, v - hy, hr, expr, wasp, o, C);
-      else if (look.view === 'back') {
+      if (acc === 'goggles') {
+        // goggles pushed up on the forehead (face) or the strap round the back
+        const gy = hy - hr * 0.5;
+        if (Math.abs(v - gy) < hr * 0.09) o.col = lerpPacked(C.accent[1]!, EYE_D, 0.3);
+        if (face) {
+          for (const sgn of [-1, 1]) {
+            const e = ell(u, v, hx + sgn * hr * 0.4, gy, hr * 0.24, hr * 0.2);
+            if (e < 1) o.col = e > 0.55 ? C.accent[0]! : ell(u, v, hx + sgn * hr * 0.4 - hr * 0.07, gy - hr * 0.06, hr * 0.08, hr * 0.06) < 1 ? WING_HI : lerpPacked(C.accent[0]!, packHex('#3a8aff'), 0.6);
+          }
+        }
+      } else if (acc === 'visor') {
+        // a wraparound visor over the eyes, with a glowing slit
+        const vy = hy - hr * 0.12;
+        if (Math.abs(v - vy) < hr * 0.24 && Math.abs(u - hx) < hr * 0.95) {
+          o.col = lerpPacked(C.accent[0]!, EYE_D, 0.25);
+          if (Math.abs(v - (vy - hr * 0.02)) < hr * 0.06 && Math.abs(u - hx) < hr * 0.75) o.col = C.pupil === EYE_D ? packHex('#ff3a1a') : C.pupil;
+          if (v < vy - hr * 0.16) o.col = lerpPacked(C.accent[0]!, WING_HI, 0.4);
+        }
+      }
+      if (!face && look.view === 'back') {
         // compound eyes bulging at both sides of the head
         if (ell(u, v, hx - hr * 0.86, hy + 0.02, 0.12, 0.17) < 1 || ell(u, v, hx + hr * 0.86, hy + 0.02, 0.12, 0.17) < 1) o.col = EYE_D;
       }
@@ -287,12 +358,30 @@ export function beePainter(look: BeeLook, frame: number, expr: Expr, t: number, 
       o.part = 4;
       const nx = u / arx;
       const ny = (v - ay) / ary;
+      const pat = look.pattern ?? 'stripes';
       const band = (v - ay + 0.6) / (wasp ? 0.22 : 0.27);
-      const stripe = v > ay - ary * 0.55 && band - Math.floor(band) < (wasp ? 0.5 : 0.42);
-      if (stripe) o.col = shade3(nx, ny, lerpPacked(C.stripe, EYE_D, 0.4), C.stripe, lerpPacked(C.stripe, WING_HI, 0.18));
+      const sw = look.stripeW ?? (wasp ? 0.5 : 0.42);
+      const fr = band - Math.floor(band);
+      const stripe = v > ay - ary * 0.55 && fr < sw;
+      if (stripe && (pat === 'neon' || pat === 'cracks')) {
+        // emissive: a hot core line, glow colour around it
+        o.col = Math.abs(fr - sw / 2) < sw * 0.22 ? lerpPacked(C.glow, WING_HI, 0.55) : C.glow;
+      } else if (stripe) o.col = shade3(nx, ny, lerpPacked(C.stripe, EYE_D, 0.4), C.stripe, lerpPacked(C.stripe, WING_HI, 0.18));
       else o.col = shade3(nx, ny, C.body[0]!, C.body[1]!, C.body[2]!, C.body[3]);
-      // fuzz highlight
-      if (!stripe && ell(u, v, -arx * 0.42, ay - ary * 0.5, 0.11, 0.07) < 1) o.col = C.body[3]!;
+      if (pat === 'cracks' && !stripe) {
+        const c = Math.abs(Math.sin(u * 11 + Math.sin(v * 9) * 1.8) * Math.sin(v * 10 - u * 4));
+        if (c < 0.1) o.col = C.glow;
+        else if (c < 0.17) o.col = lerpPacked(C.glow, C.body[1]!, 0.6);
+      }
+      if (pat === 'gloss') {
+        // a hard specular streak and a rim light: polished shell
+        if (ell(u, v, -arx * 0.3, ay - ary * 0.35, arx * 0.42, ary * 0.14) < 1) o.col = C.body[3]!;
+        else if (ea > 0.78 && nx > 0.2) o.col = C.body[2]!;
+      } else if (pat === 'fuzzy') {
+        // an orange tail, and a fuzzy rim: speckled lighter hairs round the edge
+        if (ny > 0.5) o.col = shade3(nx, ny, C.accent[1]!, C.accent[0]!, lerpPacked(C.accent[0]!, WING_HI, 0.35));
+        if (ea > 0.72 && ((Math.floor(u * 40) * 7 + Math.floor(v * 40) * 13) & 3) === 0) o.col = stripe ? C.stripe : C.body[3]!;
+      } else if (!stripe && ell(u, v, -arx * 0.42, ay - ary * 0.5, 0.11, 0.07) < 1) o.col = C.body[3]!;
       return;
     }
     // thorax (under the head, fuzzy)
@@ -318,20 +407,52 @@ export function beePainter(look: BeeLook, frame: number, expr: Expr, t: number, 
       const dv = v - wy;
       const ru = du * ca + dv * sa;
       const rv = -du * sa + dv * ca;
-      const wl = wasp ? 0.42 : 0.5;
-      const ww = (wasp ? 0.17 : 0.24) * (0.75 + 0.25 * Math.abs(flap));
+      const ws = look.wingStyle ?? 'round';
+      const wl = (wasp ? 0.42 : 0.5) * (ws === 'long' ? 1.22 : ws === 'swept' ? 1.12 : 1);
+      let ww = (wasp ? 0.17 : 0.24) * (0.75 + 0.25 * Math.abs(flap)) * (ws === 'long' ? 0.72 : 1);
+      // swept wings taper to a point at the tip
+      if (ws === 'swept') ww *= Math.max(0.15, 1 - Math.max(0, ru * sgn) / wl);
       const e = sq(ru / wl) + sq(rv / ww);
+      const W0 = C.wing[0]!;
+      const W1 = C.wing[1]!;
+      const W2 = C.wing[2]!;
       if (e < 1) {
         o.part = 1;
-        o.col = e > 0.62 ? WING_B : rv < -ww * 0.35 ? WING_HI : WING_A;
-        if (Math.abs(rv + ww * 0.1) < 0.02 && Math.abs(ru) < wl * 0.7) o.col = WING_B;
+        if (ws === 'crystal') {
+          // faceted: alternating planes, bright edges
+          const f = (Math.floor(ru * 9 + rv * 5) + Math.floor(rv * 9 - ru * 3)) & 1;
+          o.col = e > 0.7 ? W2 : f ? W0 : lerpPacked(W0, W1, 0.55);
+        } else if (ws === 'ember') {
+          // hot at the root, flame-coloured at the tip
+          const k = Math.min(1, Math.abs(ru) / wl + e * 0.3);
+          o.col = k < 0.35 ? W2 : k < 0.7 ? W0 : W1;
+        } else {
+          o.col = e > 0.62 ? W1 : rv < -ww * 0.35 ? W2 : W0;
+          if (Math.abs(rv + ww * 0.1) < 0.02 && Math.abs(ru) < wl * 0.7) o.col = W1;
+        }
         return;
+      }
+      if (ws === 'quad') {
+        // a second, smaller pair below: royal, ornate
+        const a2 = a * 0.55 + sgn * 0.5;
+        const c2 = Math.cos(a2);
+        const s2 = Math.sin(a2);
+        const du2 = u - sgn * 0.5;
+        const dv2 = v - (wy + 0.3);
+        const r2u = du2 * c2 + dv2 * s2;
+        const r2v = -du2 * s2 + dv2 * c2;
+        const e2 = sq(r2u / (wl * 0.7)) + sq(r2v / (ww * 0.7));
+        if (e2 < 1) {
+          o.part = 1;
+          o.col = e2 > 0.6 ? W1 : W0;
+          return;
+        }
       }
     }
   };
 }
 
-function faceAt(du: number, dv: number, hr: number, expr: Expr, wasp: boolean, o: { col: number }, _C: BeeColors): void {
+function faceAt(du: number, dv: number, hr: number, expr: Expr, wasp: boolean, o: { col: number }, C: BeeColors): void {
   const ex = hr * 0.42;
   const ey = -hr * 0.12;
   for (const sgn of [-1, 1]) {
@@ -351,7 +472,7 @@ function faceAt(du: number, dv: number, hr: number, expr: Expr, wasp: boolean, o
     if (e < 1) {
       // big glossy eye: white ring, dark iris, two highlights
       const pupil = ell(du, dv, cx + sgn * rx * 0.08, ey + ry * 0.12, rx * (expr === 'wide' ? 0.55 : 0.78), ry * (expr === 'wide' ? 0.55 : 0.8)) < 1;
-      o.col = wasp ? (pupil ? packHex('#ff2a1a') : EYE_D) : pupil ? EYE_D : EYE_W;
+      o.col = wasp ? (pupil ? C.pupil : EYE_D) : pupil ? C.pupil : EYE_W;
       if (ell(du, dv, cx - rx * 0.28, ey - ry * 0.3, rx * 0.3, ry * 0.26) < 1) o.col = EYE_W;
       return;
     }
@@ -387,11 +508,29 @@ function faceAt(du: number, dv: number, hr: number, expr: Expr, wasp: boolean, o
 
 function sideBee(u: number, v: number, o: { part: number; col: number }, C: BeeColors, flap: number, wasp: boolean, look: BeeLook): void {
   // profile facing +u
+  const acc = look.accessory;
+  if (acc === 'crown' && v < -0.28 && v > -0.62 && Math.abs(u - 0.52) < 0.2) {
+    const top = -0.6 + (1 - Math.abs(Math.cos(((u - 0.52) / 0.2) * Math.PI * 1.5))) * 0.14;
+    if (v > top) {
+      o.part = 8;
+      o.col = v > -0.34 ? C.accent[1]! : C.accent[0]!;
+      return;
+    }
+  }
+  if (acc === 'horns' && segDist(u, v, 0.48, -0.28, 0.62, -0.62) < 0.07) {
+    o.part = 8;
+    o.col = v < -0.5 ? C.glow : C.accent[1]!;
+    return;
+  }
   if (ell(u, v, 0.55, -0.05, 0.28, 0.27) < 1) {
     o.part = 5;
     o.col = shade3((u - 0.55) / 0.28, (v + 0.05) / 0.27, C.body[0]!, C.body[1]!, C.body[2]!);
-    if (ell(u, v, 0.66, -0.1, 0.1, 0.13) < 1) o.col = wasp ? packHex('#ff2a1a') : EYE_D;
+    if (ell(u, v, 0.66, -0.1, 0.1, 0.13) < 1) o.col = look.eyes ? C.pupil : wasp ? packHex('#ff2a1a') : EYE_D;
     if (!wasp && ell(u, v, 0.64, -0.14, 0.04, 0.05) < 1) o.col = EYE_W;
+    if (acc === 'visor' && Math.abs(v + 0.1) < 0.09 && u > 0.5) o.col = Math.abs(v + 0.1) < 0.03 ? (C.pupil === EYE_D ? packHex('#ff3a1a') : C.pupil) : lerpPacked(C.accent[0]!, EYE_D, 0.25);
+    if (acc === 'goggles' && Math.abs(v + 0.2) < 0.05) o.col = lerpPacked(C.accent[1]!, EYE_D, 0.3);
+    if (acc === 'goggles' && ell(u, v, 0.68, -0.2, 0.09, 0.08) < 1) o.col = C.accent[0]!;
+    if (look.pattern === 'fuzzy') o.col = lerpPacked(o.col, C.stripe, o.col === EYE_W || o.col === C.pupil ? 0 : 0.7);
     return;
   }
   if (segDist(u, v, 0.62, -0.28, 0.85, -0.62) < 0.05) {
@@ -420,7 +559,7 @@ function sideBee(u: number, v: number, o: { part: number; col: number }, C: BeeC
   const wy = -0.42 - flap * 0.2;
   if (ell(u, v, -0.05, wy, 0.42, 0.24 * (0.6 + Math.abs(flap) * 0.4)) < 1) {
     o.part = 1;
-    o.col = v < wy - 0.08 ? WING_HI : WING_A;
+    o.col = v < wy - 0.08 ? C.wing[2]! : C.wing[0]!;
   }
 }
 
@@ -464,7 +603,7 @@ export function bee(look: BeeLook, px: number, frame: number, expr: Expr = 'smil
   // antennae bob and scarf flutter only matter for big sprites: quantise time for those
   // (a banking sprite holds still instead: fewer variants to paint)
   const tq = w >= 20 && tilt === 0 ? Math.floor(t * 8) % 4 : 0;
-  const key = `bee:${RIVAL_LOOKS.indexOf(look)}:${look.view}:${look.body[1]}:${look.carry ?? ''}:${frame & 3}:${expr}:${tq}:${mirror ? 1 : 0}:${tilt}`;
+  const key = `bee:${look.id ?? ''}${RIVAL_LOOKS.indexOf(look)}:${look.view}:${look.body[1]}:${look.carry ?? ''}:${frame & 3}:${expr}:${tq}:${mirror ? 1 : 0}:${tilt}`;
   const base = beePainter(look, frame, expr, tq / 8, mirror);
   if (tilt === 0) return paint(key, w, base, { ink: INK, aspect: look.view === 'side' ? 0.8 : 1.05 });
   // banking: the painter samples a rotated frame (tilt steps of TILT_STEP rad); a little wider
@@ -474,6 +613,27 @@ export function bee(look: BeeLook, px: number, frame: number, expr: Expr = 'smil
   const sa = Math.sin(a);
   const k = 1.12;
   return paint(key, Math.round(w * k), (u, v, o) => base((u * ca - v * sa) * k, (u * sa + v * ca) * k, o), { ink: INK, aspect: 1.05 });
+}
+
+/**
+ * A bee turning on the spot (the Garage pedestal): `angle` 0 faces the camera, PI shows his back.
+ * The view switches face / side / back by quadrant and the width squashes with the turn, in
+ * steps of 1/8, so each pose is a cached sprite.
+ */
+export function beeTurn(look: (view: BeeLook['view']) => BeeLook, px: number, frame: number, angle: number, t = 0): Sprite {
+  const w = bucket(px);
+  const c = Math.cos(angle);
+  const sn = Math.sin(angle);
+  const view: BeeLook['view'] = c > 0.22 ? 'face' : c < -0.22 ? 'back' : 'side';
+  const mirror = view === 'side' ? sn > 0 : false;
+  const raw = view === 'side' ? Math.abs(sn) : Math.abs(c);
+  const k = Math.max(0.5, Math.round(Math.min(1, 0.35 + raw * 0.75) * 8) / 8);
+  const l = look(view);
+  const tq = Math.floor(t * 8) % 4;
+  const key = `turn:${l.id ?? ''}:${view}:${mirror ? 1 : 0}:${k}:${frame & 3}:${tq}`;
+  const base = beePainter(l, frame, 'grin', tq / 8, mirror);
+  const sc = view === 'side' ? 1.05 : 1;
+  return paint(key, w, (u, v, o) => base(u / (k * sc), v, o), { ink: INK, aspect: 1.05 });
 }
 
 /** banking sprite step (rad) and the steps either way */
@@ -582,7 +742,7 @@ export function queen(px: number, blink: boolean): Sprite {
       o.part = 7;
       o.col = shade3(u / 0.3, (v - hy) / 0.27, body[0]!, body[1]!, body[2]!, body[3]);
       const f = { col: o.col };
-      faceAt(u, v - hy, 0.3, blink ? 'joy' : 'smile', false, f, { body: body, stripe, scarf: [], carry: 0, helmet: 0 });
+      faceAt(u, v - hy, 0.3, blink ? 'joy' : 'smile', false, f, { body: body, stripe, scarf: [], carry: 0, helmet: 0, pupil: EYE_D, glow: 0, accent: [], wing: [] });
       o.col = f.col;
       // lashes
       if (!blink && Math.abs(v - (hy - 0.13)) < 0.025 && (Math.abs(u - 0.18) < 0.03 || Math.abs(u + 0.18) < 0.03)) o.col = EYE_D;
