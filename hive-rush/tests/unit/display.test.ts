@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseResolution, SHORT_MAX, SHORT_MIN } from '../../src/core/display';
+import { OUT_MAX_PIXELS, chooseOut, chooseResolution, SHORT_MAX, SHORT_MIN } from '../../src/core/display';
 
 const devices: [string, number, number, number][] = [
   ['iPhone 12/13/14', 390, 844, 3],
@@ -49,5 +49,24 @@ describe('integer-scaled pixel canvas', () => {
     // landscape iPhone: 843.33 px before the fix
     const r = chooseResolution(844, 390, 3);
     expect(r.cssWidth * 3).toBe(r.width * r.scale);
+  });
+
+  it('the GPU presentation size: out divides scale, stays inside the pixel budget, 1 with ?pixel (Round 41)', () => {
+    for (const dpr of [1, 2, 3]) {
+      for (let w = 320; w <= 1600; w += 37) {
+        for (const h of [390, 700, 844, 932, 1080]) {
+          const r = chooseResolution(w, h, dpr);
+          expect(r.out).toBeGreaterThanOrEqual(1);
+          expect(r.out).toBeLessThanOrEqual(3);
+          expect(r.scale % r.out).toBe(0);
+          if (r.out > 1) expect(r.width * r.out * r.height * r.out).toBeLessThanOrEqual(OUT_MAX_PIXELS);
+          expect(chooseResolution(w, h, dpr, false).out).toBe(1);
+        }
+      }
+    }
+    // iPhone 12 portrait: a 585 x 1266 canvas, CSS covers the last 2x
+    expect(chooseResolution(390, 844, 3).out).toBe(3);
+    expect(chooseOut(6, 195, 422)).toBe(3);
+    expect(chooseOut(5, 195, 422)).toBe(1);
   });
 });

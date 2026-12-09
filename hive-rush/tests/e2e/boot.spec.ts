@@ -20,7 +20,7 @@ for (const s of sizes) {
   test.describe(s.name, () => {
     test.use({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.dpr });
 
-    test('integer-scaled pixel canvas with the credit', async ({ page }) => {
+    test('integer-scaled canvas, smooth GPU presentation, with the credit', async ({ page }) => {
       await boot(page, '?capture');
       const info = await page.evaluate(() => {
         const c = document.querySelector('#game canvas') as HTMLCanvasElement;
@@ -30,12 +30,16 @@ for (const s of sizes) {
       const short = Math.min(info.res.width, info.res.height);
       expect(short).toBeGreaterThanOrEqual(180);
       expect(short).toBeLessThanOrEqual(216);
-      expect(info.cw).toBe(info.res.width);
-      expect(info.ch).toBe(info.res.height);
+      // Round 41: the canvas is the raster x out (the GPU smooths and upscales), and CSS covers
+      // the rest of the integer scale
       expect(Number.isInteger(info.res.scale)).toBe(true);
-      expect(Math.abs(info.cssW * info.dpr - info.cw * info.res.scale)).toBeLessThan(1);
-      expect(Math.abs(info.cssH * info.dpr - info.ch * info.res.scale)).toBeLessThan(1);
-      expect(['pixelated', 'crisp-edges', 'optimizespeed']).toContain(info.rendering);
+      expect(Number.isInteger(info.res.out)).toBe(true);
+      expect(info.res.scale % info.res.out).toBe(0);
+      expect(info.cw).toBe(info.res.width * info.res.out);
+      expect(info.ch).toBe(info.res.height * info.res.out);
+      expect(Math.abs(info.cssW * info.dpr - info.res.width * info.res.scale)).toBeLessThan(1);
+      expect(Math.abs(info.cssH * info.dpr - info.res.height * info.res.scale)).toBeLessThan(1);
+      expect(info.rendering).toBe('auto');
       expect(info.label).toContain(CREDIT);
       expect(info.credit).toContain(CREDIT);
     });

@@ -1129,3 +1129,24 @@ Feedback: the week screen was a short list of buttons above a big empty space. N
   - Empty slots read "SLOT 1 · OPEN" instead of "1 ACTION".
 - The balance bots don't use the new actions, so Round 38's numbers still describe the good coach. All three actions sit well below a hand-played training session, so they add choices without shortening the climb.
 - Tests: 5 unit tests (forage, study, cross-train, the challenge rolls, paid once) and an e2e test (forage pays, study's scouting report, the log, three new action kinds, then race day).
+
+## Round 41 — races that look rendered, not pixelated
+
+Feedback: "make the races look way better and ultra real, less pixel-like". The world is drawn by the CPU raster at about 195 × 422 and was scaled up with nearest-neighbour. That hard pixel grid was most of the look. The raster already uses most of the 12 ms CPU budget (p95 about 8–9 ms in Chromium), so drawing more CPU pixels was not an option. All of the change is on the GPU, and the CPU frame cost is unchanged.
+- **Bigger GPU output** (`src/core/display.ts`): the canvas is now the raster × `out`. `out` is the largest of 3 or 2 that divides the integer scale and keeps the canvas within 800k pixels: a phone at dpr 3 gets 585 × 1266 instead of 195 × 422. CSS covers the rest of the scale with smooth filtering. The camera zoom draws the frame and the HUD `out` times larger, so the HUD stays crisp.
+- **New post pass** (`src/render/postfx.ts`, final shader):
+  - **Edge smoothing:** FXAA on the low-res frame, evaluated at each output pixel and sampled bilinear, so polygon stair-steps become smooth slopes. A light unsharp mask, held back on edges, keeps it from going soft.
+  - **Speed blur:** in a race, the screen edges streak toward the vanishing point, more with speed and boost. It is off in reduced effects and on the low quality tier.
+  - **Filmic grade:** an S-curve on luminance (hue kept), a soft film shoulder instead of clipped flat whites, a little more colour, and a faint cool-shadow / warm-light split. A first try (ACES with exposure 1.3) washed the honey to cream and turned whites lavender, so it was replaced.
+  - **Smooth vignette:** a lens falloff instead of the 1/6-step dithered bands.
+  - **Fine per-frame film grain:** it hides 8-bit banding in the sky and gradients. It stays deterministic under the manual clock.
+- `?pixel` brings back the old look (out = 1, nearest-neighbour, dithered vignette, no grade) for comparison.
+- **Unchanged:**
+  - The CPU raster and its golden images: everything new is presentation.
+  - The integer-scale and device-pixel-grid rules, including the phone test for whole device pixels.
+- **Tests:**
+  - The e2e canvas test now checks canvas = raster × out, and that CSS × dpr = raster × scale with `image-rendering: auto`.
+  - A new unit test checks that `out` divides the scale, stays within the pixel budget, and is 1 with `?pixel`.
+  - The perf gates are untouched.
+- **Not changed:** the HUD fonts are still pixel fonts, drawn crisp at the higher output size. The world is the part that now reads as a rendered picture.
+- Screenshots: `docs/real/`.

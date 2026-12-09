@@ -1,7 +1,12 @@
 /**
- * Integer-scaled pixel canvas. The game renders to a low-resolution target whose short side is
- * 180-216 px, chosen so that (internal px) x (integer scale) lands exactly on device pixels.
- * The canvas is then upscaled by CSS with nearest-neighbour sampling: never blurry.
+ * The game rasterises on the CPU into a low-resolution frame whose short side is 180-216 px,
+ * chosen so that (internal px) x (integer scale) lands exactly on device pixels.
+ *
+ * Presentation (Round 41, "less pixel"): the GPU draws that frame onto a canvas `out` times larger
+ * (an integer that divides `scale`), with edge smoothing, a smooth filtered upscale and the
+ * filmic grade in the post pass, so the race reads as a rendered picture rather than blocks. CSS
+ * then covers the remaining scale / out, also an exact integer. `?pixel` keeps the old look:
+ * out = 1 and a nearest-neighbour CSS upscale.
  */
 export interface Resolution {
   /** internal (game) pixels */
@@ -9,6 +14,8 @@ export interface Resolution {
   height: number;
   /** device pixels per internal pixel (integer) */
   scale: number;
+  /** canvas pixels per internal pixel (integer, divides scale): the GPU presentation size */
+  out: number;
   dpr: number;
   /** CSS size of the canvas */
   cssWidth: number;
@@ -19,7 +26,18 @@ export interface Resolution {
 export const SHORT_MIN = 180;
 export const SHORT_MAX = 216;
 
-export function chooseResolution(cssW: number, cssH: number, dpr: number): Resolution {
+/** canvas pixels the GPU fills per frame at most: a phone at dpr 3 gets out = 3 (585 x 1266) */
+export const OUT_MAX_PIXELS = 800_000;
+
+/** The largest divisor of `scale` up to 3 whose canvas stays inside OUT_MAX_PIXELS. */
+export function chooseOut(scale: number, width: number, height: number): number {
+  for (let k = Math.min(3, scale); k > 1; k--) {
+    if (scale % k === 0 && width * k * height * k <= OUT_MAX_PIXELS) return k;
+  }
+  return 1;
+}
+
+export function chooseResolution(cssW: number, cssH: number, dpr: number, smooth = true): Resolution {
   const devW = Math.max(1, Math.round(cssW * dpr));
   const devH = Math.max(1, Math.round(cssH * dpr));
   const shortDev = Math.min(devW, devH);
@@ -49,6 +67,7 @@ export function chooseResolution(cssW: number, cssH: number, dpr: number): Resol
     width,
     height,
     scale,
+    out: smooth ? chooseOut(scale, width, height) : 1,
     dpr,
     cssWidth: (width * scale) / dpr,
     cssHeight: (height * scale) / dpr,

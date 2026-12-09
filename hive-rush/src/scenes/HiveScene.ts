@@ -248,7 +248,7 @@ export class HiveScene extends Phaser.Scene {
     this.settings = loadSettings();
     this.applySettings();
     this.showTitle = !this.flags.noTitle;
-    this.res = chooseResolution(availableSize().w, availableSize().h, window.devicePixelRatio || 1);
+    this.res = chooseResolution(availableSize().w, availableSize().h, window.devicePixelRatio || 1, !this.flags.pixel);
     this.pilot = new AttractPilot(this.flags.seed, {
       cruise: this.flags.speed ?? CRUISE,
       boostSpeed: (this.flags.speed ?? CRUISE) + (BOOST - CRUISE),
@@ -272,7 +272,7 @@ export class HiveScene extends Phaser.Scene {
     if (box && typeof ResizeObserver !== 'undefined') {
       new ResizeObserver(() => {
         const a = availableSize();
-        const r = chooseResolution(a.w, a.h, window.devicePixelRatio || 1);
+        const r = chooseResolution(a.w, a.h, window.devicePixelRatio || 1, !this.flags.pixel);
         if (r.width === this.res.width && r.height === this.res.height && r.scale === this.res.scale && r.cssWidth === this.res.cssWidth) return;
         this.onResize();
         this.game.loop.tick();
@@ -985,8 +985,10 @@ export class HiveScene extends Phaser.Scene {
   }
 
   private setupFrame(): void {
-    const { width: W, height: H } = this.res;
-    this.scale.resize(W, H);
+    const { width: W, height: H, out: k } = this.res;
+    // the canvas is k times the raster; the camera zoom draws the frame and the HUD k times
+    // larger (Round 41): the world through the smoothing post pass, the HUD crisp
+    this.scale.resize(W * k, H * k);
     this.world.resize(W, H);
     const useGraphics = this.flags.backend === 'graphics';
     if (!this.tex) {
@@ -1022,13 +1024,17 @@ export class HiveScene extends Phaser.Scene {
       this.uiBackend?.resize(W, H);
     }
     this.image?.setVisible(!useGraphics);
-    this.cameras.main.setSize(W, H);
+    // sampled bilinear: the post pass smooths edges and upscales from it (nearest with ?pixel)
+    this.tex.setFilter(k > 1 ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
+    this.cameras.main.setSize(W * k, H * k).setOrigin(0, 0).setZoom(k);
   }
 
   private applyCanvasSize(): void {
     const c = this.game.canvas;
     c.style.width = `${this.res.cssWidth}px`;
     c.style.height = `${this.res.cssHeight}px`;
+    // the CSS part of the scale (scale / out): smooth, unless the classic pixel look is on
+    c.style.imageRendering = this.flags.pixel ? 'pixelated' : 'auto';
     // flex centring can leave the canvas on a half device pixel (an odd leftover, a fractional
     // safe area or iframe offset): every source pixel would then cover 5 or 7 device pixels in
     // turn and the picture crawls as the camera moves. Nudge the origin onto the grid.
@@ -1067,7 +1073,7 @@ export class HiveScene extends Phaser.Scene {
 
   private onResize(): void {
     this.trace.pending |= 1;
-    const r = chooseResolution(availableSize().w, availableSize().h, window.devicePixelRatio || 1);
+    const r = chooseResolution(availableSize().w, availableSize().h, window.devicePixelRatio || 1, !this.flags.pixel);
     if (r.width === this.res.width && r.height === this.res.height && r.scale === this.res.scale) {
       this.res = r;
       this.applyCanvasSize();
@@ -1416,7 +1422,12 @@ export class HiveScene extends Phaser.Scene {
     // palette quantisation off: the world is authored in exact colours now, and a 32-colour zone
     // palette turned the sky and the meadow amber (ART_LOG round 01)
     p.params.quant = 0;
-    p.params.grain = 0;
+    // Round 41: the smooth, filmic presentation (?pixel keeps the classic look)
+    p.params.smooth = this.flags.pixel ? 0 : 1;
+    p.params.grade = this.flags.pixel ? 0 : 1;
+    p.params.grain = this.flags.pixel || reduced ? 0 : 0.022;
+    // speed blur only in a race at speed, never on reduced effects or the low tier
+    p.params.speed = this.flags.pixel || reduced || this.quality >= 2 || !this.race ? 0 : Math.min(1, Math.max(0, (this.view.speed - 16) / 14) * 0.6 + this.view.boost * 0.5);
     p.params.flash = this.world.flash;
     p.params.desat = reduced ? 0 : -0.45 * this.flowLook * (1 - this.gold);
     p.params.gold = reduced ? this.gold * 0.5 : this.gold * 0.85;
