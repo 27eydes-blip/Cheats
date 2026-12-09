@@ -436,6 +436,8 @@ export class HiveScene extends Phaser.Scene {
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // iOS only lets audio start inside touchend / click: unlock (or resume) there too
+    for (const ev of ['touchend', 'click']) window.addEventListener(ev, () => this.sfx.unlock(), { passive: true });
     const key = (down: boolean) => (e: KeyboardEvent): void => {
       if (this.settingsPanel?.open || this.dailySheet?.open || this.ranksSheet?.open) return;
       const k = e.key.toLowerCase();

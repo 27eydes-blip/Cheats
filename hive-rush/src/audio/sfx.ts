@@ -53,7 +53,8 @@ export class Sfx {
   unlock(): void {
     if (this.ctx) {
       const live = this.ctx as AudioContext;
-      if (live.state === 'suspended' && live.resume) void live.resume();
+      // iOS also reports 'interrupted' (a call, Siri, another app's audio): any gesture resumes
+      if (live.state !== 'running' && live.state !== 'closed' && live.resume) void live.resume();
       return;
     }
     const AC = (globalThis as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext ?? (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -61,6 +62,13 @@ export class Sfx {
     try {
       const ctx = new AC();
       this.build(ctx, true);
+      // iOS WebKit unlocks audio on a touchend/click gesture: play one silent sample from inside it
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+      if (ctx.state !== 'running') void ctx.resume();
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) void ctx.suspend();
         else void ctx.resume();

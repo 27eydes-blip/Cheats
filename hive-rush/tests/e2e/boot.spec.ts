@@ -233,6 +233,28 @@ test.describe('race', () => {
     expect(after.pollen).toBe(5000 - 900);
   });
 
+  test('no audio before the first tap (iOS autoplay rules)', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __acs: number; AudioContext: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
+      w.__acs = 0;
+      const Real = w.AudioContext ?? w.webkitAudioContext;
+      if (!Real) return;
+      class Counted extends Real {
+        constructor(o?: AudioContextOptions) {
+          super(o);
+          w.__acs++;
+        }
+      }
+      w.AudioContext = Counted;
+      w.webkitAudioContext = Counted;
+    });
+    await boot(page, '?capture');
+    for (let i = 0; i < 30; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    expect(await page.evaluate(() => (window as unknown as { __acs: number }).__acs)).toBe(0);
+    await page.mouse.click(195, 300);
+    expect(await page.evaluate(() => (window as unknown as { __acs: number }).__acs)).toBe(1);
+  });
+
   test('holds the CPU budget racing five rivals', async ({ page, browserName }) => {
     await boot(page, '?race');
     await page.waitForTimeout(5000);
