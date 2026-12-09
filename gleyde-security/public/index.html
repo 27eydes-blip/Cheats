@@ -22,7 +22,7 @@
   <link rel="preload" href="/assets/fonts/gleyde-serif-500-italic-v2.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/gleyde-sans-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/css/tokens.css?v=67b2d33d82">
-  <link rel="stylesheet" href="/assets/css/site.css?v=377e301271">
+  <link rel="stylesheet" href="/assets/css/site.css?v=6ecfc839cc">
   <script src="/assets/js/site.js?v=6eaeae2151"></script>
   <script src="/assets/js/chat.js?v=f171e7e770" defer></script>
   <script src="/assets/js/vault.js?v=c4b0b7bc5e" defer></script>
@@ -257,7 +257,19 @@
       </div>
     </section>
 
-    <!-- proof slot: testimonials / review rating go here when Sam has real ones (see docs/design/BRAND.md "Proof slots"). Never fill with invented quotes. -->
+    <!-- PROOF SLOT (testimonials). Hidden until Sam has REAL, permissioned quotes.
+         To use: replace each placeholder with a real client's words, name, role and town,
+         then delete the `hidden` attribute. Never invent quotes, ratings, logos or counts. -->
+    <section class="section proof-slot" hidden aria-labelledby="proof-title" data-proof-slot="testimonials">
+      <div class="wrap">
+        <p class="eyebrow">In their words</p>
+        <h2 id="proof-title">What owners say after the fix</h2>
+        <div class="proof-grid">
+          <figure class="proof-quote"><blockquote><p>REAL QUOTE 1</p></blockquote><figcaption><b>NAME</b>, ROLE, BUSINESS, TOWN</figcaption></figure>
+          <figure class="proof-quote"><blockquote><p>REAL QUOTE 2</p></blockquote><figcaption><b>NAME</b>, ROLE, BUSINESS, TOWN</figcaption></figure>
+        </div>
+      </div>
+    </section>
 
     <section class="closing" aria-labelledby="closing-title">
       <div class="wrap reveal">
