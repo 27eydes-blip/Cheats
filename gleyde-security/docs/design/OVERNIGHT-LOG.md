@@ -1,0 +1,43 @@
+# Overnight log — gleyde.com design engagement
+
+Branch: `claude/ultra-design`. Rules for the night: no deploys, no merges, no workflow
+runs, no pushes to `overnight/combined` or `main`; `/caller`, `/command`, `/api`,
+databases, Cloudflare settings and secrets untouched; no fake proof; self-hosted
+hand-written code only; CSP unchanged. Every push is gated on the full suite
+(`npm test` + `node scripts/e2e-all.mjs`, the same commands CI runs).
+
+## Start state
+- `claude/ultra-design` was fast-forwarded to `b6a56e5` (the merge of the ultra design
+  into the live release, already on `overnight/combined`). **Why:** the old
+  `ultra-design` tip lacked 21 live commits (Command Center, caller upgrade, team).
+  Designing on top of it would have guaranteed painful merges later. Fast-forward only,
+  no history rewritten; pushing this branch triggers no workflow (CI listens only to
+  `overnight/combined` and pull requests).
+- A deploy of `b6a56e5` that you approved before going to sleep was already running in
+  CI when this job started. I did not touch it. Check its result in the morning.
+
+## Log
+
+### Phase 0 — Strategy
+- Wrote `docs/design/STRATEGY.md`: buyers, fears, beliefs, what makes them say yes;
+  positioning line ("finds what's wrong… fixes it for one flat price, and proves it's
+  fixed, in plain English" / short form "Found. Fixed. Proven."); three pillars;
+  conversion rules; copy audit.
+- **Bug fixed:** the Security Check page printed `{ICON['lock']}` as literal text
+  (a template placeholder leaked into the HTML). Replaced with a real lock icon.
+
+## Decisions (and why)
+- Designs build on the merged release, not the old ultra-design tip (see above).
+
+## For Sam to verify
+(Collected from every phase; also marked **VERIFY** in STRATEGY.md.)
+1. What "fixes for every issue we find" covers inside $1,000 (rebuilds, host moves,
+   paid licences?). The new copy says we quote anything bigger first.
+2. "We reply within one business day" — can you keep it?
+3. "Data we encounter is deleted when the work ends" — is it practised?
+4. HIPAA / FTC Safeguards wording — have counsel glance at it.
+5. A public phone number: none on the site today.
+6. Mid-Michigan as the stated service area (the site never said where you are).
+
+## Still to do
+Phases 1–5 (see below as they complete).
