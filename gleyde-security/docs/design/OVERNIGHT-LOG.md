@@ -101,6 +101,19 @@ hand-written code only; CSP unchanged. Every push is gated on the full suite
   **The Shield card says "Launching soon"**: re-render it when Shield goes live.
 - Gate: 808 unit + 288 browser, green.
 
+### Phase 5 — Engineering and QA
+- Lighthouse mobile, real runs on a local Cloudflare dev server: every page scores 95+ in all four
+  categories (table in MORNING-SUMMARY.md). Fixes along the way: preloaded the italic serif (the 404 CLS
+  went from 0.146 to 0), reserved the privacy tracker line, underlined breadcrumb links (link-in-text-block).
+- axe caught the scan reveal fading text mid-animation, so reveals now use clip-path wipes.
+- QA at 390 / 768 / 1440 on all 15 pages: no horizontal overflow and no JS errors. Fixed: phone hero copy
+  sitting over the door (a vertical scrim, door raised), the story rail on phones (hidden), a stray
+  cursor ring, the sample-report label overlap, and grade-ring score overlap.
+- `docs/design/BRAND.md` written. Hidden, clearly marked proof slots on Home and Services.
+
+## Handoff
+See `docs/design/MORNING-SUMMARY.md`.
+
 ## Decisions (and why)
 - Designs build on the merged release, not the old ultra-design tip (see above).
 - Removed "Home" from the nav: the logo is the home link, and the slot went to
@@ -124,4 +137,7 @@ hand-written code only; CSP unchanged. Every push is gated on the full suite
    they match what your real audit actually checks.
 
 ## Still to do
-Phases 1–5 (see below as they complete).
+- Contact form: designed loading and "stamped" success states.
+- Industry pages: a right-column visual at desktop.
+- Lighthouse on a deployed preview (Turnstile is blocked in the sandbox).
+- Real testimonials, then remove `hidden` on the proof slots.
