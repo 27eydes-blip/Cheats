@@ -46,8 +46,40 @@ hand-written code only; CSP unchanged. Every push is gated on the full suite
 - Commit gate for this step: unit suite only. Docs-only change (nothing under
   `public/`, `functions/` or `lib/`), so the browser suites can't be affected.
 
+### Phase 2 — Brand system
+- `public/assets/css/tokens.css` is the one tokens file: raw palette (vault steel,
+  bone, brass, lock-red, amber, sage), role colours, type scale, spacing, grid, radii,
+  shadows, named easings (`seat`, `bolt`, `press`, `drift`, `exit`, none linear or
+  bouncy) and durations (instant 90 / quick 160 / base 240 / settle 560 / scene 900 ms).
+  Every text/background pair was measured: all pass WCAG AA, and the comments give the
+  actual ratios. A `.paper` scope flips the roles for the light "document" surface.
+- `site.css` was rebuilt on those tokens: header/nav, brass buttons, vault story,
+  cards, paper documents with grade rings and stamps, Shield plans, FAQ, footer.
+- Mobile menu now *shuts at once* (a bolt, not a fade) and opens with the seat easing.
+
+### Phase 3 — Pages (first pass)
+- New `scripts/build-pages.mjs` (`npm run build:pages`) builds `public/*.html` from
+  `pages/*.html` so the header, footer, meta tags and fingerprints are identical
+  everywhere. **Edit `pages/`, not `public/`, then run the builder.**
+- Home: a scroll-scrubbed WebGL vault (`vault.js`): door ajar and exposed, scanned,
+  bolts slide home as each fix lands, then it seals, ending on the $1,000 offer with
+  one CTA. It loads after the headline, pauses off-screen and in hidden tabs, and falls back to an
+  SVG door with no WebGL, reduced motion or a software renderer.
+- New pages: Who we help (`/industries`), Dental, Medical, Law, Accounting, and a
+  **Sample** report for a fictional "Maple Street Dental", labelled Sample throughout.
+- About: the live security headers of this very page are shown (fetched from itself).
+- 404: "This door doesn't open."
+- Hero-gl.js (the old hero) deleted.
+- Tests: two e2e tests were updated for intentional design changes only (the nav no
+  longer has a "Home" link; the menu closes instantly). Gate: 808 unit + 288 browser, all green.
+
 ## Decisions (and why)
 - Designs build on the merged release, not the old ultra-design tip (see above).
+- Removed "Home" from the nav: the logo is the home link, and the slot went to
+  "Who we help", which is what the buyer actually looks for.
+- Structured data will be microdata, not JSON-LD: the CSP lint forbids inline scripts.
+- "Tilt" on phones is touch-driven: our Permissions-Policy blocks motion sensors,
+  and I didn't change headers.
 
 ## For Sam to verify
 (Collected from every phase; also marked **VERIFY** in STRATEGY.md.)
@@ -58,6 +90,10 @@ hand-written code only; CSP unchanged. Every push is gated on the full suite
 4. HIPAA / FTC Safeguards wording — have counsel glance at it.
 5. A public phone number: none on the site today.
 6. Mid-Michigan as the stated service area (the site never said where you are).
+7. Industry pages mention HIPAA, ABA Model Rule 1.6(c), the FTC Safeguards Rule and IRS
+   guidance for tax pros. Each says we don't certify compliance; check the wording.
+8. The sample report's findings are invented for a fictional business. Make sure
+   they match what your real audit actually checks.
 
 ## Still to do
 Phases 1–5 (see below as they complete).
