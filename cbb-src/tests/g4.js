@@ -1,7 +1,7 @@
 eval(require('fs').readFileSync(__dirname+'/head.js','utf8'));
 eval(js+`
 const R=()=>{render();const h=els.app.innerHTML;if(/undefined|NaN|\\[object/.test(h.replace(/data-[a-z]+="[^"]*"/g,""))){const m=h.match(/.{80}(undefined|NaN|\\[object).{80}/);throw new Error("bad render "+S.tab+"/"+S.phase+": "+(m?m[0]:""))}};
-R();ACT.pick({id:String(TEAMS0.findIndex(r=>r[1]===(process.env.TEAM||"GONZ")))});ACT.magDone();ACT.lockSched();R();
+R();ACT.pick({id:String(TEAMS0.findIndex(r=>r[1]===(process.env.TEAM||"GONZ")))});ACT.magDone();ACT.lockSched();S.htSim=false;R();
 let dramas=[],ceres=0,ceWon=0,fakes=0,boss=0;
 for(let y=0;y<Number(process.env.YRS||3);y++){
   console.log(S.season,"status",PTIERS[progTier()][0],progScore().toFixed(2),"jug",S.jug&&T(S.jug.id).name,"boss",S.jug&&S.jug.boss!=null&&T(S.jug.boss).abbr);

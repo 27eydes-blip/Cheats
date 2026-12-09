@@ -1,7 +1,7 @@
 eval(require('fs').readFileSync(__dirname+'/head.js','utf8'));
 eval(js+`
 const R=()=>{render();const h=els.app.innerHTML;if(/undefined|NaN|\\[object/.test(h.replace(/data-[a-z]+="[^"]*"/g,""))){const m=h.match(/.{80}(undefined|NaN|\\[object).{80}/);throw new Error("bad render "+S.tab+"/"+S.phase+": "+(m?m[0]:""))}};
-R();ACT.pick({id:String(TEAMS0.findIndex(r=>r[1]===(process.env.TEAM||"UNC")))});ACT.magDone();ACT.lockSched();R();
+R();ACT.pick({id:String(TEAMS0.findIndex(r=>r[1]===(process.env.TEAM||"UNC")))});ACT.magDone();ACT.lockSched();S.htSim=false;R();
 const ALLT=()=>TABS.map(x=>x[0]);
 for(let y=0;y<2;y++){
   const me=T(S.user);const fr=me.roster.filter(p=>p.yr===0).sort((a,b)=>a.ovr-b.ovr)[0];if(fr){ACT.rsSet({id:String(fr.id),v:"1"})}const rsId=fr&&fr.rsNow?fr.id:null;const rsYr=fr&&fr.yr;

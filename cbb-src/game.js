@@ -682,6 +682,7 @@ function setLineup(g,id,fresh){
     else{const a=c[0],b=c[1];if(!b)p=a;else{const ps=clamp(.74+(a.ovr-b.ovr)*.012+(cl?.16:0),.55,.96);p=rnd()<ps?a:(c[2]&&rnd()<.12?c[2]:b)}}
     used.add(p.id);out.push(p);
   }
+  if(typeof lineupHook==="function"){const o2=lineupHook(g,id,out,fresh);if(o2&&o2.length===5)out.splice(0,out.length,...o2)}
   creditMin(g,id);g.lu[id]=out;g.stint[id]=150+rnd()*220;
   // Cache what the possession engine needs to know about these five.
   const A=g.A,n=Math.max(1,out.length),av=k=>out.reduce((s,p)=>s+A[p.id][k],0)/n,m=out.reduce((s,p)=>s+p.ovr,0)/n;
@@ -763,7 +764,7 @@ function possession(g){
   }
   // Leading with the shot clock longer than the game clock: dribble it out.
   if(fin&&lead>0&&g.clock<=30){tick(g,g.clock);say(g,`${T(o).abbr} dribble out the clock.`);return}
-  let len=clamp(TEMPO[P.tempo][1]+OS.pace+DS.pace+qnorm()*4.5,4,30),mode="n";if(ruleOn("sc24"))len=Math.min(24,len*.84);
+  let len=clamp(TEMPO[P.tempo][1]+OS.pace+DS.pace+qnorm()*4.5,4,30),mode="n";if(ruleOn("sc24"))len=Math.min(24,len*.84);if(g.adj)len=clamp(len*adjPace(g,o),4,30);
   if(g.trans){len=3+rnd()*5;mode="trans";g.trans=false}
   if(fin&&g.clock<=35&&lead<=0&&lead>=-2){len=Math.max(1,g.clock-1-rnd()*4);mode="last"}
   else if(fin&&g.clock<=30&&lead===-3){len=Math.max(1,Math.min(len,g.clock-2));mode="three"}
@@ -802,14 +803,15 @@ function attempt(g,o,d,mode,buzzer){
     const PC=k===0&&!putback&&mode==="n"&&me&&S.pbook&&S.pbook.length?pbCall(g,o,lo):null;
     const sh=PC?PC.p:putback&&rnd()<.55?putback:wpickP(aO.use),Sa=A[sh.id];
     const sl=lo.indexOf(sh),df=ld[sl>=0&&sl<ld.length?sl:0]||ld[0];
-    const type=PC?PC.type:putback&&sh===putback?"rim":mode==="three"?"three":mode==="trans"&&rnd()<.6?"rim":wpickP(mixFor(g,sh,o,d));
+    let type=PC?PC.type:putback&&sh===putback?"rim":mode==="three"?"three":mode==="trans"&&rnd()<.6?"rim":wpickP(mixFor(g,sh,o,d));
+    if(g.adj&&!PC&&!(putback&&sh===putback))type=adjType(g,o,type,rnd);
     const dP=A[df.id].pdef*.55+aD.pdef*.45;
     let mk;
     if(type==="rim")mk=.505+((Sa.ins*.7+Sa.ath*.3)-72)*.0017-(aD.idef-72)*.0013+DS.rim+(putback?.06:0)+(mode==="trans"?.1:0);
     else if(type==="mid")mk=.36+(Sa.mid-72)*.0017-(dP-72)*.0011+DS.mid;
     else mk=.32+(Sa.thr-72)*.0019-(dP-72)*.0009+DS.three-(mode==="three"&&g.clock<8?.05:0);
     const pb=g.pb;if(pb&&me)mk+=(type==="three"?pb.three:type==="rim"?pb.rim:0)+pb.all+(g.half>=2&&g.clock<600?pb.late:0);if(pb&&d===S.user)mk-=pb.def+pb.all*.5;if(type==="three"&&d===S.user&&isDem("gamble"))mk+=.012;if(g.ssT)mk+=ssLive(g,o,sh,type);if(g.rev&&g.rev.has(sh.id))mk+=.025;
-    if(PC)mk+=PC.b;mk+=abilMk(g,o,d,type,cl);if(type==="three"&&ruleOn("three"))mk-=.015;if(type==="rim"&&ruleOn("lane"))mk-=.012;
+    if(PC)mk+=PC.b;mk+=abilMk(g,o,d,type,cl);if(g.adj)mk+=adjMk(g,o,d,sh);if(type==="three"&&ruleOn("three"))mk-=.015;if(type==="rim"&&ruleOn("lane"))mk-=.012;
     mk+=hcMod(g,sh)+(type==="three"&&hasGB(g,sh,"range")?.015:0)+(type==="rim"&&hasGB(g,sh,"finisher")?.02:0)+(cl&&hasGB(g,sh,"clutch")?.03:0)-(hasGB(g,df,"lock")?.02:0);mk=clamp(mk+edge,.08,.88);
     const fouled=rnd()<(type==="rim"?.2:type==="mid"?.07:.016)*refFoul(g,d);
     // Blocks
