@@ -195,6 +195,45 @@
       }, { passive: true });
     }
 
+    /* 3D tilt: cards lean toward the pointer, with a moving glare (fine pointers only).
+       Transform set through the CSSOM (allowed by the CSP), cleared on leave. */
+    if (!reduce && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      const TILT = ".plan, .offer, .practices li, .facts-list li, .flow > li:not(.flow-arrow), .team-card";
+      const MAX = 6;
+      document.querySelectorAll(TILT).forEach((el) => {
+        el.classList.add("tilt");
+        el.addEventListener("pointermove", (e) => {
+          const r = el.getBoundingClientRect();
+          const px = (e.clientX - r.left) / r.width - 0.5;
+          const py = (e.clientY - r.top) / r.height - 0.5;
+          el.style.transform = `perspective(1000px) rotateX(${(-py * MAX).toFixed(2)}deg) rotateY(${(px * MAX).toFixed(2)}deg) translateY(-4px)`;
+          el.style.setProperty("--gx", `${Math.round((px + 0.5) * 100)}%`);
+          el.style.setProperty("--gy", `${Math.round((py + 0.5) * 100)}%`);
+        }, { passive: true });
+        el.addEventListener("pointerleave", () => {
+          el.style.transform = "";
+        });
+      });
+    }
+
+    /* Depth on scroll: hero layers move at different speeds. */
+    const hero = document.querySelector(".hero");
+    if (!reduce && hero) {
+      let ticking = false;
+      const apply = () => {
+        ticking = false;
+        const y = Math.min(window.scrollY, window.innerHeight);
+        hero.style.setProperty("--sy", `${y}px`);
+      };
+      window.addEventListener("scroll", () => {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(apply);
+        }
+      }, { passive: true });
+      apply();
+    }
+
     const counters = document.querySelectorAll("[data-count]");
     if (!counters.length || reduce || !("IntersectionObserver" in window)) return;
     const fmt = (el, n) => {
