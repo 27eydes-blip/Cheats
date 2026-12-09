@@ -186,13 +186,21 @@ Individual stills are in `docs/art/run3/skins/`.
 
 ## Performance (CI, hosted runners, CPU frame time)
 
-See the "Hive Rush" workflow run for this commit. The perf lines are in each browser job's log. The gate is unchanged: p95 under 12 ms, on all three engines.
+Numbers are in ms from the final run. The gate is unchanged: p95 under 12 ms, on all three engines.
+
+WebKit is close to the gate. Its first attempt on the final commit measured p95 12–14 ms and failed; the rerun of the same commit passed at 10–12 ms. Before Run 3's C and D work, WebKit measured p95 8–9 ms.
+
+I benchmarked the build from before progression and skins against the final build, on the same machine:
+- Chromium: identical (attract 3.6/4.4 vs 3.6/4.6; race 4.2/5.6 vs 4.1/5.3).
+- WebKit: within its 1 ms timer resolution (8–9/10–12 both).
+
+So I can't attribute a regression to the new code. Hosted-runner noise is the likely cause, but WebKit has the least headroom.
 
 | Engine | Attract p50/p95 | Mid-race p50/p95 | Racing 5 rivals p50/p95 |
 |---|---|---|---|
-| Chromium | PERF_CH |
-| Firefox | PERF_FF |
-| WebKit | PERF_WK |
+| Chromium | 4.8 / 7.4 | 5.4 / 8.4 | 5.3 / 7.2 |
+| Firefox | 5 / 6 | 5 / 6 | 5 / 6 |
+| WebKit | 8–9 / 11–12 | 8 / 10 | 8 / 10 |
 
 ## Honest problems
 
@@ -203,6 +211,7 @@ See the "Hive Rush" workflow run for this commit. The perf lines are in each bro
 - **Device-local progress.** Progress lives only on the device. Clearing site data loses it, and a changed clock can reroll the dailies. Both are fixed by the Supabase store.
 - **iOS not run on hardware.** The shell has not been built, because this environment has no Mac or Xcode and CocoaPods was not run. Safe area, haptics and audio unlock are coded to the platform rules, and the audio gate is tested in WebKit, but not on a real iPhone.
 - **Dependencies.** Capacitor's CLI brings `tar` advisories; it is a dev-only tool that never ships in the game. The `vitest` advisory predates this run.
+- **WebKit headroom.** The hosted WebKit runner sits at p95 10–12 ms against the 12 ms gate, and one CI attempt failed on it before a clean rerun. Next step: trim the per-frame build cost (UI text caching, fewer glow circles) to win back about 2 ms.
 - **GIF size.** The full-race GIF is 14 MB at 8 fps (an earlier cut was 27 MB).
 
 ## Next
