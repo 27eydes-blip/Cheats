@@ -780,6 +780,12 @@ export class HiveScene extends Phaser.Scene {
     this.career ??= new CareerUI({
       wallet: () => this.profile,
       saveWallet: () => this.profileStore.save(this.profile),
+      unlockSkin: (id: string) => {
+        if (this.profile.owned.includes(id)) return false;
+        this.profile.owned.push(id);
+        this.profileStore.save(this.profile);
+        return true;
+      },
       skin: () => (this.profile.equipped === 'honey' ? null : this.world.skin),
       runDrill: (g, seed, done) => this.runDrill(g, seed, done),
       runCareerRace: (d, done, from) => this.runCareerRace(d, done, from),

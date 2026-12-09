@@ -998,3 +998,11 @@ Every firing makes a big green callout, an announcer line and a "moment" for the
 - **Rivals have abilities too** (`RIVAL_FX`): phase-of-race lifts (VEX's Fast Start and Last Gasp, NOVA's Supernova, AURA's Royal Presence) with a callout in the rival's colour the first time each fires. Rivals gain more abilities in the higher leagues (1 + league/2).
 - **Value check** (`scripts/abilities.ts`: each ability alone, 30 paired races at league 3): from about +0.6 places (Shortcut Sense, Royal Jelly) down to noise. None dominates. The sample is too small to rank them; the balance pass reruns it with more races.
 - The first draft had 32; Tailwind Rider (the same as Open Air in the Breakout) and Pollen Magnet (dull) were cut to keep 30.
+
+## Round 33 — Run 5, step 5: leagues, rivals and promotions
+
+- **Seven leagues** (`src/career/leagues.ts`): Larva League (4 races, half-length track), Meadow Circuit (4), Comb Cup (5, full track, Stamina matters), Honey Masters (5, rivals switch strategies), Wasp Wars (5), Royal Grand Prix (6), and the Queen's Crown (6). Purse and points scale by league. WRAITH, NOVA and AURA replace GLITCH, JINX and TANK from leagues 4, 5 and 6.
+- **Promotion ceremony** (`src/ui/career/leagues.ts`): a top-3 finale gives a pixel trophy (a cup, a shield, then the crown), a bouncing crowd of bees, confetti, a light burst, prize money (150 × the league purse), and a new skin added to the Garage: Bumble, Carpenter, Hornet, Neon, Magma, Ghost, then Royal. Skins are cosmetic only. Winning the Crown finale awards the Crown. Missing out shows a "SO CLOSE" screen in your bee's voice, and the next season starts.
+- **Growth follows promotions:** Racer after the Meadow Circuit, Champion after the Honey Masters, Legend after the Royal Grand Prix. The ceremony says when an evolution is next.
+- **Rivals remember** (`recordRace`): a rival who finishes right next to your bee sours by 3 (the relation turns from Neutral to Rivalry and then Nemesis), and every rival your bee beats trains a little harder (boost +0.25, up to 8). The LEAGUE screen shows the road to the Crown, standings, and each rival's rating and relation (Mentor, Respect, Neutral, Rivalry, Nemesis).
+- Tests: a unit test for rivalries, and an e2e test that jumps to the Larva finale, races it, and checks the ceremony, the trophy, the Bumble skin and the Meadow Circuit.

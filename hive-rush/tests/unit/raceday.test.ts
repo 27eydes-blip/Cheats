@@ -84,4 +84,15 @@ describe('race day', () => {
     expect(c3.league).toBe(1);
     expect(c3.bee!.record.trophies).toEqual(['LARVA CUP']);
   });
+
+  it('rivalries: a close finish sours the rival, beaten rivals train harder', () => {
+    const c4 = newCareer(78);
+    c4.bee = bee(20);
+    recordRace(c4, ['VEX', 'ZIP', 'TANK', 'JINX', 'RONIN', 'GLITCH'], 50, 4, POINTS);
+    expect(c4.rivals.VEX!.rel).toBe(-3);
+    expect(c4.rivals.TANK!.rel).toBe(-3);
+    expect(c4.rivals.JINX!.rel).toBe(0);
+    expect(c4.rivals.JINX!.boost).toBeGreaterThan(0);
+    expect(c4.rivals.VEX!.boost).toBe(0);
+  });
 });

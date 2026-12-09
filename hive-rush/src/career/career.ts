@@ -344,6 +344,14 @@ export function recordRace(c: Career, order: string[], purseBase: number, races:
   else if (place >= 5 && b.personality !== 'scrappy') moodShift(b, b.personality === 'hothead' ? -2 : -1);
   addBond(b, place === 1 ? 4 : 2);
   b.fatigue = Math.min(100, b.fatigue + 10);
+  // rivalries: a close finish stings the loser; a rival you keep beating trains harder
+  order.forEach((n, i) => {
+    if (n === b.name) return;
+    const r = (c.rivals[n] ??= { rel: 0, boost: 0 });
+    const gap = i + 1 - place;
+    if (Math.abs(gap) === 1) r.rel = Math.max(-100, r.rel - 3);
+    if (gap > 0) r.boost = Math.min(8, r.boost + 0.25);
+  });
   const seasonOver = c.season.race >= races;
   return { place, purse: purseBase, points: points[place - 1] ?? 0, seasonOver, promoted: seasonOver && place <= 3, order };
 }
