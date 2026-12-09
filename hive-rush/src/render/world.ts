@@ -570,7 +570,7 @@ export class World {
   private zipW = 0;
   private tube = 0;
 
-  /** Title pose 0..1: Zip big and centred, rivals looping round her. */
+  /** Title pose 0..1: Zip big and centred, rivals looping round him. */
   title = 0;
 
   /** Rival i's camera-relative position `back` seconds ago: racing ahead, or (title) orbiting Zip. */

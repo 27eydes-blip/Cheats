@@ -68,7 +68,7 @@ Breakout, Honey River, The Drop:
   - Royal Hall: ceiling and a Queen on a balcony (08)
   - Speed lines you can see in a still (09)
 - **Round 11:** honey falls in the Great Chamber's hero shot.
-- **Rounds 12 and 14:** Zip gets a dark backing in bright places (corridors and the Drop), so she
+- **Rounds 12 and 14:** Zip gets a dark backing in bright places (corridors and the Drop), so he
   never sinks into the comb.
 - **Round 13:** speed hoops every 8 m down each corridor, in the destination's colours.
 - **Round 15:** a red "alarm pulse" for the Breach. It washed the frame out, so it was

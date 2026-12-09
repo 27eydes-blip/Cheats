@@ -122,7 +122,7 @@ flythrough, starting in a corridor. Changes (Part 4 of the brief):
   PLAY eases the pace back to full and the race carries on from there.
 - **Zip front and centre**: 1.5x size, joy face, bigger bob, a warm halo. The pose eases in and
   out over ~0.3 s (`World.title`).
-- **Rivals zip around her**: on the title they orbit Zip (blue, pink, green), coloured trails
+- **Rivals zip around him**: on the title they orbit Zip (blue, pink, green), coloured trails
   included, and blend back into race positions when play starts.
 - **Honey drips off the logo**: seven drops on the bottom word swell, stretch and fall on a loop.
 - **Sunbeams through a crack**: a white-hot zigzag in the roof and four beams fanning down.
@@ -187,9 +187,9 @@ Zip was skimming it. Changes:
   white-gold crest riding on some. They rush at the camera, so the river reads as fast water.
   (The first attempt drew the troughs as a separate pass and the next band painted over them.
   Fixed by drawing each band's trough inside the band.)
-- **Zip skims it**: a dark oval shadow on the honey right under her and spray flicking off to
+- **Zip skims it**: a dark oval shadow on the honey right under him and spray flicking off to
   both sides. (The shadow is placed a metre further ahead than strict perspective puts it, so on
-  screen it sits right under her.)
+  screen it sits right under him.)
 - **A cave of comb**: golden honeycomb hangs from the roof every 5 m, alternating sides, so the
   top half is gold on plum, not black. Ceiling drips stay.
 - Cost: river frames are still the cheapest open space (node bench raster p50 0.9 ms).
@@ -321,7 +321,7 @@ and royal hall). The open spaces read as cruising because the only speed cue was
 one-pixel lines, which vanish at 195 px wide.
 - **Speed lines are tapered wedges** (thin at the vanishing-point end, 1–4 px at the outer end,
   wider with boost), and there are more of them (8 + 12·boost + speed term, was 4 + 10·boost).
-- **Wind streaks past Zip**: 3–6 short wedges whip down past her sides, faster on boost. They
+- **Wind streaks past Zip**: 3–6 short wedges whip down past his sides, faster on boost. They
   tie the speed to the character, not only to the frame edge.
 - Tried and dropped inside the round: two parallel 1-px lines per streak. Still too thin.
 

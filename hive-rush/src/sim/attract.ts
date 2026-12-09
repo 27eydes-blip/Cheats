@@ -2,8 +2,8 @@
  * Attract-mode pilot: a deterministic "ghost Zip" that races the hive behind the title screen.
  * Pure: a function of (seed, tick count). No Phaser, no Math.random, no clocks.
  *
- * In corridors Zip orbits the tube (the camera rolls so she stays at the bottom of the screen);
- * in open spaces she follows the racing line with a spring and the camera follows her, banking
+ * In corridors Zip orbits the tube (the camera rolls so he stays at the bottom of the screen);
+ * in open spaces he follows the racing line with a spring and the camera follows him, banking
  * into turns. The two blend over the mouths (track openness), and near a mouth the tube orbit
  * settles at the bottom so tube and open flight meet without a jump.
  */

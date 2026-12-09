@@ -1138,9 +1138,9 @@ function riverProps(w: World, vs: VisibleSegment): void {
     d[o + 4] = 1.6 + hash01(k, 3, 29) * 1.8;
     d[o + 5] = k + 300;
   });
-  // Zip's shadow and spray on the honey: she is skimming it, not floating over it
+  // Zip's shadow and spray on the honey: he is skimming it, not floating over it
   const v = w.view;
-  // (a little further ahead than Zip really is, so it sits just under her on screen)
+  // (a little further ahead than Zip really is, so it sits just under him on screen)
   const zz = v.lampZ + 1.1;
   const o = w.props.push(zz + 0.02, drawSkim);
   w.props.d[o] = v.lampX;
