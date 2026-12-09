@@ -25,6 +25,14 @@ interface Out {
   closes: number;
   shortcuts: number;
   hitIds: number[];
+  drafts: number;
+  slings: number;
+  surges: number;
+  bumps: number;
+  rivalHits: number[];
+  rivalCuts: number[];
+  order: number[];
+  rt: number[];
   gaps: { s: number; len: number }[];
 }
 
@@ -96,7 +104,8 @@ function race(i: number, skill: number): Out {
     }
     r.events.length = 0;
   }
-  return { time: r.finishTime, place: r.place, pollen: r.pollen, hits: r.hits, closes: r.closes, shortcuts: r.shortcuts, hitIds, gaps };
+  for (let k = 0; k < 60 * 40 && [...r.rivalFinish].some((t) => !t); k++) r.step();
+  return { time: r.finishTime, place: r.place, pollen: r.pollen, hits: r.hits, closes: r.closes, shortcuts: r.shortcuts, hitIds, drafts: r.drafts, slings: r.slings, surges: r.surges, bumps: r.bumps, rivalHits: [...r.rivalHits], rivalCuts: [...r.rivalCuts], order: r.rivalOrder(), rt: [...r.rivalFinish], gaps };
 }
 
 const outs: Out[] = [];
@@ -107,6 +116,13 @@ console.log(`time ${avg((o) => o.time)}s  place ${avg((o) => o.place)}  pollen $
 const places = [0, 0, 0, 0, 0, 0];
 for (const o of outs) places[o.place - 1]!++;
 console.log(`places 1..6: ${places.join(' ')}`);
+console.log(`drafts ${avg((o) => o.drafts)}  slings ${avg((o) => o.slings)}  surges ${avg((o) => o.surges)}  bumps ${avg((o) => o.bumps)}`);
+const NAMES = ['VEX', 'TANK', 'JINX', 'RONIN', 'GLITCH'];
+console.log('rival times', NAMES.map((n, i) => `${n} ${(outs.reduce((a, o) => a + o.rt[i]!, 0) / N).toFixed(1)}`).join(' '));
+console.log(
+  'rivals (avg rival rank, hazard hits, shortcuts):',
+  NAMES.map((n, i) => `${n} ${(outs.reduce((a, o) => a + o.order.indexOf(i) + 1, 0) / N).toFixed(1)}/${(outs.reduce((a, o) => a + o.rivalHits[i]!, 0) / N).toFixed(1)}/${(outs.reduce((a, o) => a + o.rivalCuts[i]!, 0) / N).toFixed(1)}`).join('  '),
+);
 const byId = new Map<number, number>();
 for (const o of outs) for (const id of o.hitIds) byId.set(id, (byId.get(id) ?? 0) + 1);
 console.log('hazards hit most (id kind s seg: hits/races):');

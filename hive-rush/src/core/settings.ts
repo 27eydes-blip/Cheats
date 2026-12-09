@@ -11,6 +11,11 @@ export interface Settings {
   /** reduced-effects mode for low-end devices: skips bloom, grain, rays, halves motes */
   reducedEffects: boolean;
   reducedMotion: boolean;
+  /** audio mix, 0..1 */
+  music: number;
+  sfx: number;
+  muted: boolean;
+  haptics: boolean;
 }
 
 const KEY = 'hive-rush.settings.v1';
@@ -24,6 +29,10 @@ export const DEFAULT_SETTINGS: Settings = {
   shimmer: true,
   reducedEffects: false,
   reducedMotion: false,
+  music: 0.7,
+  sfx: 0.9,
+  muted: false,
+  haptics: true,
 };
 
 export function loadSettings(): Settings {

@@ -15,6 +15,14 @@ const SHADOW = packHex('#0a0300');
 const CREAM = packHex('#fff2d0');
 const DIM = packHex('#e8c48a');
 
+export type MenuId = 'settings' | 'garage' | 'daily' | 'ranks';
+const MENU: [MenuId, string][] = [
+  ['settings', 'SETTINGS'],
+  ['garage', 'GARAGE'],
+  ['daily', 'DAILY'],
+  ['ranks', 'RANKS'],
+];
+
 export class TitleOverlay {
   private logo: Sprite[] = [];
   private logoScale = 0;
@@ -25,6 +33,12 @@ export class TitleOverlay {
   private drips: { x: number; y: number; h: number }[] = [];
   private tagline: Sprite | null = null;
   private zoneBanners: Sprite[] = [];
+  private menuLabels: Sprite[] = [];
+  private toastSprite: Sprite | null = null;
+  private toastT = 9;
+  /** hit areas, in frame pixels, refreshed each frame the title is drawn */
+  playRect = { x: -99, y: -99, w: 0, h: 0 };
+  menu: { id: MenuId; x: number; y: number; w: number; h: number }[] = [];
   private lastZone = -1;
   private bannerT = 99;
 
@@ -63,6 +77,8 @@ export class TitleOverlay {
         const c = cols[Math.floor(((i + 0.5) / want) * cols.length)]!;
         this.drips.push({ x: c.x, y: c.y, h: ((i * 0.618) % 1) });
       }
+      this.menuLabels = MENU.map(([, t]) => bakeText(t, { fill: [packHex('#ffffff'), packHex('#fff6c8')], shadow: SHADOW }));
+      this.toastSprite = bakeText('COMING SOON', { scale: 2, fill: HONEY_RAMP, outline: INK, shadow: SHADOW });
       this.tagline = bakeText('THE FASTEST BEE IN THE HIVE', { fill: DIM, shadow: SHADOW });
       this.zoneBanners = SEGMENTS.map((z) => bakeText(z.name ?? '', { scale: 2, fill: HONEY_RAMP, outline: INK, shadow: SHADOW }));
     }
@@ -90,7 +106,11 @@ export class TitleOverlay {
         ui.sprite(this.tagline, tx, y + 4);
       }
       this.playButton(ui, W, H, time);
+      this.menuRow(ui, W, H);
+      this.toast(ui, W, H, dt);
     } else {
+      this.playRect = { x: -99, y: -99, w: 0, h: 0 };
+      this.menu = [];
       // zone banner when the flythrough crosses into a new zone
       if (zone !== this.lastZone) {
         if (this.lastZone !== -1) this.bannerT = 0;
@@ -181,6 +201,52 @@ export class TitleOverlay {
     }
   }
 
+  /** "Coming soon" for the menus that are not built yet. */
+  comingSoon(): void {
+    this.toastT = 0;
+  }
+
+  private toast(ui: DisplayList, W: number, H: number, dt: number): void {
+    this.toastT += dt;
+    const s = this.toastSprite;
+    if (!s || this.toastT > 1.6) return;
+    const t = this.toastT;
+    const k = t < 0.2 ? 1 - Math.pow(1 - t / 0.2, 3) : 1;
+    const out = t > 1.3 ? (t - 1.3) / 0.3 : 0;
+    const y = Math.round(H * 0.6 - k * 8 + out * 10);
+    ui.rect(Math.round((W - s.w) / 2) - 6, y - 4, s.w + 12, s.h + 8, SHADOW, BLEND_ALPHA, Math.round(200 * (1 - out)));
+    ui.sprite(s, Math.round((W - s.w) / 2), y);
+  }
+
+  /** Settings, Garage, Daily, Ranks: a row of small honeycomb pills under PLAY. */
+  private menuRow(ui: DisplayList, W: number, H: number): void {
+    const n = MENU.length;
+    const pad = 4;
+    const gap = 3;
+    const lh = this.menuLabels[0]?.h ?? 7;
+    const need = this.menuLabels.reduce((a, l) => a + l.w + pad * 2, 0) + gap * (n - 1);
+    const cols = need <= W - 8 ? n : 2;
+    const rows = Math.ceil(n / cols);
+    const bw = Math.floor((Math.min(W - 8, cols === n ? Math.max(need, W * 0.86) : W * 0.7) - gap * (cols - 1)) / cols);
+    const bh = lh + 8;
+    const credTop = H - 4 - this.credit.length * 7 - 5;
+    const y0 = Math.min(this.playRect.y + this.playRect.h + 8, credTop - rows * (bh + gap) - 2);
+    const x0 = Math.round((W - (bw * cols + gap * (cols - 1))) / 2);
+    this.menu = [];
+    MENU.forEach(([id], i) => {
+      const x = x0 + (i % cols) * (bw + gap);
+      const y = y0 + Math.floor(i / cols) * (bh + gap);
+      const soon = id !== 'settings';
+      ui.rect(x - 1, y - 1, bw + 2, bh + 3, INK);
+      ui.rect(x, y + 1, bw, bh, packHex('#5a2400'));
+      ui.rect(x, y, bw, bh, soon ? packHex('#7a4a1a') : packHex('#c86400'));
+      ui.rect(x + 1, y, bw - 2, 1, soon ? packHex('#a8743a') : packHex('#ffc23a'));
+      const l = this.menuLabels[i]!;
+      ui.sprite(l, Math.round(x + (bw - l.w) / 2), Math.round(y + (bh - l.h) / 2));
+      this.menu.push({ id, x: x - 2, y: y - 2, w: bw + 4, h: bh + 4 });
+    });
+  }
+
   /** A chunky honey PLAY button that breathes. */
   private playButton(ui: DisplayList, W: number, H: number, time: number): void {
     const p = this.play;
@@ -190,6 +256,7 @@ export class TitleOverlay {
     const bh = p.h + 10;
     const x = Math.round((W - bw) / 2);
     const y = Math.round(H * 0.79 - bh / 2 + (pulse > 0 ? 0 : 1));
+    this.playRect = { x: x - 6, y: Math.round(H * 0.79 - bh / 2) - 4, w: bw + 12, h: bh + 10 };
     ui.circle(W / 2, y + bh / 2, bw * 0.62, packHex('#ffb020'), BLEND_ADD, Math.round(40 + 30 * pulse));
     // ink border, dark base (the button's depth), honey face, light top edge
     ui.rect(x - 1, y - 1, bw + 2, bh + 5, INK);

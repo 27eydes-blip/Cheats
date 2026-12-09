@@ -94,4 +94,87 @@ describe('race', () => {
     expect(minSpeed).toBeGreaterThan(8);
     expect(r.phase).toBe('finished');
   });
+
+  it('rivals race to their personalities: JINX takes forks, RONIN never does and rarely hits', () => {
+    let jinxCuts = 0;
+    let roninCuts = 0;
+    let roninHits = 0;
+    let tankHits = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const r = run(seed);
+      jinxCuts += r.rivalCuts[2]!;
+      roninCuts += r.rivalCuts[3]!;
+      roninHits += r.rivalHits[3]!;
+      tankHits += r.rivalHits[1]!;
+    }
+    expect(jinxCuts).toBeGreaterThan(2);
+    expect(roninCuts).toBe(0);
+    expect(roninHits).toBeLessThan(tankHits);
+  });
+
+  it('rivals move across the tube, not along one rail', () => {
+    const r = new Race(5, { ...DEFAULT_FEEL }, 0);
+    const xs: number[] = [];
+    for (let i = 0; i < 60 * 30; i++) {
+      r.step();
+      r.events.length = 0;
+      xs.push(r.rivalX[0]!);
+    }
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(1);
+  });
+
+  it('sitting in a wake drafts, and full Flow + boost fires a Honey Surge that phases hazards', () => {
+    const r = new Race(9, { ...DEFAULT_FEEL }, 0);
+    const seen = new Set<string>();
+    for (let i = 0; i < 60 * 150 && r.phase !== 'finished'; i++) {
+      // follow the nearest rival ahead, and top the Flow up halfway round
+      const c = r.pilot.cur;
+      let best = -1;
+      let bd = 99;
+      for (let k = 0; k < 5; k++) {
+        const dz = r.rivalS[k]! - r.zipS;
+        if (dz > 0.5 && dz < bd) [best, bd] = [k, dz];
+      }
+      if (best >= 0 && c.open > 0.5) {
+        r.dragX += Math.max(-8, Math.min(8, (r.rivalX[best]! - c.x) * 10));
+        r.dragY += Math.max(-8, Math.min(8, -(r.rivalY[best]! - c.y) * 10));
+      }
+      if (r.t > 20 && r.t < 21) r.flow = 1;
+      r.boostHeld = r.t > 21 && r.t < 22;
+      r.step();
+      for (const e of r.events) seen.add(e.type);
+      r.events.length = 0;
+    }
+    expect(seen.has('draft')).toBe(true);
+    expect(seen.has('surge')).toBe(true);
+    expect(seen.has('surgeEnd')).toBe(true);
+    expect(r.surges).toBe(1);
+  });
+
+  it('a hit drains Flow with an unwind; Flow holds at full until used', () => {
+    const r = new Race(4, { ...DEFAULT_FEEL }, 0);
+    while (r.phase !== 'racing') r.step();
+    r.flow = 1;
+    for (let i = 0; i < 120; i++) r.step();
+    expect(r.flow).toBe(1);
+    r.events.length = 0;
+    // hands off until the first hit
+    let unwound = false;
+    for (let i = 0; i < 60 * 60 && !unwound; i++) {
+      r.step();
+      unwound = r.events.some((e) => e.type === 'unwind');
+      r.events.length = 0;
+    }
+    expect(unwound).toBe(true);
+    expect(r.flow).toBeLessThan(0.6);
+  });
+
+  it('the post-race line comes from the roster: respect when you win, a taunt when you lose', () => {
+    const lazy = run(6);
+    const q = lazy.quip();
+    expect(lazy.place).toBeGreaterThan(1);
+    expect(q.respect).toBe(false);
+    expect(q.text.length).toBeGreaterThan(3);
+  });
 });
+

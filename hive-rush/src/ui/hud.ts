@@ -3,13 +3,16 @@
  * progress bar with rival dots, the boost button and meter, countdown, event pops, juice
  * particles (pollen flying to the counter, near-miss sparkle, honey splatter, finish confetti),
  * the first-race hint and the results screen with numbers that roll up and REMATCH.
+ * Run 2: rival intro cards over the countdown, slipstream streaks, the Flow ring round the
+ * boost button, the Honey Surge banner, wasp warnings and the rival's post-race line.
  * Every animation is eased; nothing snaps linearly. Text is baked once per string and cached.
  */
 import { packHex } from '../render/color';
 import { BLEND_ADD, BLEND_ALPHA, type DisplayList, type Sprite } from '../render/displaylist';
 import { RIVAL_TRAILS } from '../render/sprites';
 import type { Race } from '../sim/race';
-import { RIVALS } from '../sim/race';
+import { INTRO, RIVALS } from '../sim/race';
+import { ROSTER } from '../sim/rivals';
 import { CREDIT } from './title';
 import { bakeText, type TextStyle } from './font';
 
@@ -88,6 +91,8 @@ export class RaceHud {
   private shortcutFlash = 0;
   private parts: Particle[] = [];
   private resultsT = 0;
+  private warn = { t: 9, side: 1 };
+  private quip: { who: number; text: string; respect: boolean } | null = null;
   private seed = 1;
   showHint = false;
   best = 0;
@@ -124,6 +129,8 @@ export class RaceHud {
     this.chainPop.t = 9;
     this.countPop = { n: -1, t: 9 };
     this.resultsT = 0;
+    this.warn.t = 9;
+    this.quip = null;
     this.hitFlash = 0;
     this.shortcutFlash = 0;
   }
@@ -172,10 +179,98 @@ export class RaceHud {
         break;
       case 'finish':
         this.resultsT = 0;
+        this.quip = null;
+        break;
+      case 'draft':
+        this.pop = { text: `DRAFTING ${ROSTER[a]?.name ?? ''}`, t: 0.15, col: 3 };
+        break;
+      case 'sling':
+        this.pop = { text: 'SLINGSHOT!', t: 0, col: 3 };
+        break;
+      case 'flowFull':
+        this.pop = { text: 'FULL FLOW!', t: 0, col: 1 };
+        break;
+      case 'surge':
+        this.pop = { text: 'HONEY SURGE!', t: 0, col: 1 };
+        this.shortcutFlash = 0.8;
+        break;
+      case 'phase':
+        for (let i = 0; i < 8; i++) {
+          const ang = this.rnd() * Math.PI * 2;
+          const v = 40 + this.rnd() * 60;
+          this.parts.push({ kind: 1, x: this.zipX, y: this.zipY, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, t: 0, life: 0.5, sx: 0, sy: 0, col: GOLD, r: 1.5 });
+        }
+        break;
+      case 'warn':
+        this.warn = { t: 0, side: a };
         break;
       default:
         break;
     }
+  }
+
+  /** A new race: the rival intro cards play over the countdown. */
+  intro(): void {
+    this.quip = null;
+    this.warn.t = 9;
+  }
+
+  /** Rival cards: each slides in with its colour, name and catchphrase, then all fly off at GO. */
+  private cards(ui: DisplayList, W: number, H: number, race: Race): void {
+    const e = race.t + 3 + INTRO;
+    const gone = race.phase === 'racing' ? easeInCubic(race.t / 0.45) : 0;
+    if (gone >= 1) return;
+    const big = W < 260 ? 1 : 2;
+    const ch = 8 * big + 12;
+    const y0 = Math.round(H * 0.37);
+    for (let i = 0; i < RIVALS; i++) {
+      const R = ROSTER[i]!;
+      const k = easeOutBack((e - 0.1 - i * 0.32) / 0.3);
+      if (k <= 0) continue;
+      const name = this.label(R.name, big, [WHITE, CREAM, packHex('#e8c48a')], 'n');
+      const ph = this.txt(`"${R.phrase}"`, { fill: CREAM, shadow: SHADOW }, 'ph');
+      const cw = Math.max(name.w, ph.w) + 14;
+      const x = Math.round(this.safe.left + 4 - (1 - k) * (cw + 10) - gone * (cw + 20) * (1 + i * 0.3));
+      const y = y0 + i * (ch + 3);
+      ui.rect(x, y, cw, ch, SHADOW, BLEND_ALPHA, 170);
+      ui.rect(x, y, 3, ch, TRAILS[i]!);
+      ui.sprite(name, x + 7, y + 2);
+      ui.sprite(ph, x + 7, y + 3 + name.h);
+    }
+  }
+
+  /** Slipstream: white streaks rushing past toward the edges, thicker as the draft builds. */
+  private streaks(ui: DisplayList, W: number, H: number, race: Race, time: number): void {
+    const d = race.draft;
+    if (d < 0.05) return;
+    const cx = W / 2;
+    const cy = H * 0.45;
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.39996 + Math.floor(time * 3 + i * 0.37) * 1.3;
+      const ph = (time * 2.2 + i * 0.137) % 1;
+      const r0 = (0.25 + ph * 0.75) * Math.max(W, H) * 0.6;
+      const len = 10 + 26 * d * ph;
+      const al = Math.round(170 * d * Math.sin(ph * Math.PI));
+      const n = Math.ceil(len / 3);
+      for (let j = 0; j < n; j++) {
+        const rr = r0 + j * 3;
+        ui.rect(Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr), 1, 1, WHITE, BLEND_ADD, al);
+      }
+    }
+  }
+
+  /** Wasp warning: a red chevron flashing on the side the buzz comes from. */
+  private warning(ui: DisplayList, W: number, H: number, time: number): void {
+    const w = this.warn;
+    if (w.t > 1.4) return;
+    if (Math.floor(time * 10) & 1) return;
+    const x = w.side > 0 ? W - this.safe.right - 14 : this.safe.left + 14;
+    const y = Math.round(H * 0.45);
+    const d = w.side > 0 ? 1 : -1;
+    ui.circle(x, y, 13, RED, BLEND_ADD, 70);
+    ui.poly([x - 5 * d, x + 5 * d, x - 5 * d], [y - 8, y, y + 8], 3, RED);
+    const ex = this.label('!', 2, [WHITE, packHex('#ff9a8a'), RED], 'p2');
+    ui.sprite(ex, Math.round(x - 10 * d - ex.w / 2), y - Math.round(ex.h / 2));
   }
 
   /** Finish confetti: pollen-coloured scraps bursting up from the bottom of the screen. */
@@ -192,6 +287,7 @@ export class RaceHud {
     this.plusPop.t += dt;
     this.chainPop.t += dt;
     this.countPop.t += dt;
+    this.warn.t += dt;
     this.counterPop += dt;
     this.hitFlash = Math.max(0, this.hitFlash - dt * 2.5);
     this.shortcutFlash = Math.max(0, this.shortcutFlash - dt * 2);
@@ -208,6 +304,7 @@ export class RaceHud {
       ui.rect(W - e, 0, e, H, RED, BLEND_ALPHA, a);
     }
     if (this.shortcutFlash > 0) ui.rect(0, 0, W, H, WHITE, BLEND_ADD, Math.round(220 * easeInCubic(this.shortcutFlash)));
+    if (race.phase !== 'finished') this.streaks(ui, W, H, race, time);
 
     if (race.phase === 'finished') {
       this.resultsT += dt;
@@ -252,6 +349,8 @@ export class RaceHud {
 
     this.boostButton(ui, W, H, race, boostHeld, time);
     this.particles(ui, dt, W, H);
+    this.cards(ui, W, H, race);
+    this.warning(ui, W, H, time);
 
     // --- countdown: each number drops in with an overshoot -----------------------------------
     const cp = this.countPop;
@@ -285,7 +384,7 @@ export class RaceHud {
       const out = p.t > 0.65 ? easeInCubic((p.t - 0.65) / 0.25) : 0;
       ui.sprite(s, Math.round((W - s.w) / 2), Math.round(H * 0.36 + (1 - k) * 14 - out * 26));
     }
-    if (this.showHint) {
+    if (this.showHint && race.phase === 'racing') {
       if (race.t > 5) this.showHint = false;
       this.hint(ui, W, H, time);
     }
@@ -397,8 +496,24 @@ export class RaceHud {
       const y0 = cy - 4 + k * 5 - 2 + press;
       ui.poly([cx - 6, cx, cx + 6, cx + 6, cx, cx - 6], [y0 + 4, y0 - 1, y0 + 4, y0 + 6, y0 + 1, y0 + 6], 6, c);
     }
-    const lb = this.label('BOOST', 1);
-    ui.sprite(lb, Math.round(cx - lb.w / 2), Math.round(cy + r + 4));
+    // the Flow ring: an outer band that fills cyan to gold; full, it pulses and says SURGE
+    const fl = race.flow;
+    const surging = race.surgeT > 0;
+    const full = fl >= 1 && !surging;
+    const NF = 28;
+    const fr = r + 7;
+    for (let i = 0; i < NF; i++) {
+      const a = -Math.PI / 2 + (i / NF) * Math.PI * 2;
+      const lit = i / NF < fl;
+      const col = surging || full ? GOLD : i / NF < 0.6 ? BLUE : packHex('#a6f5ff');
+      const x = cx + Math.cos(a) * fr;
+      const y = cy + Math.sin(a) * fr;
+      if (lit) ui.rect(Math.round(x) - 1, Math.round(y) - 1, 2, 2, col);
+      else ui.rect(Math.round(x), Math.round(y), 1, 1, packHex('#4a2a10'));
+    }
+    if (full || surging) ui.circle(cx, cy, fr + 4 + Math.sin(time * 12) * 2, GOLD, BLEND_ADD, Math.round(50 + 40 * Math.sin(time * 12)));
+    const lb = full ? this.label('SURGE!', 1, HONEY, 'h1') : surging ? this.label(`${Math.ceil(race.surgeT)}`, 1, HONEY, 'h1') : this.label('BOOST', 1);
+    if (!full || Math.sin(time * 10) > -0.5) ui.sprite(lb, Math.round(cx - lb.w / 2), Math.round(cy + fr + 3));
   }
 
   private hint(ui: DisplayList, W: number, H: number, time: number): void {
@@ -444,7 +559,8 @@ export class RaceHud {
       ['POLLEN', `${Math.round(race.pollen * roll(2))}`, roll(2)],
       ['CLOSE CALLS', `${Math.round(race.closes * roll(3))}`, roll(3)],
     ];
-    if (race.shortcuts) rows.push(['SHORTCUTS', `${race.shortcuts}`, roll(4)]);
+    if (race.shortcuts) rows.push(['SHORTCUTS', `${race.shortcuts}`, roll(rows.length)]);
+    if (race.surges) rows.push(['SURGES', `${race.surges}`, roll(rows.length)]);
     for (const [k, v, r] of rows) {
       if (r <= 0) break;
       const ks = this.label(k, 1, packHex('#e8c48a'), 'k');
@@ -453,6 +569,22 @@ export class RaceHud {
       ui.sprite(ks, Math.round(W * 0.14) - dx, y + Math.round((vs.h - ks.h) / 2));
       ui.sprite(vs, Math.round(W * 0.86 - vs.w) + dx, y);
       y += vs.h + 6;
+    }
+    // the rival has a word: a taunt if they beat you, respect if you won
+    if (!this.quip) this.quip = race.quip();
+    const q = this.quip;
+    if (T > 1.5) {
+      const k = easeOutBack((T - 1.5) / 0.35);
+      const nm = this.label(ROSTER[q.who]!.name, 1, [WHITE, CREAM, packHex('#e8c48a')], 'n1');
+      const tx = this.txt(`"${q.text}"`, { fill: q.respect ? packHex('#a6f58a') : packHex('#ffb0a0'), shadow: SHADOW }, q.respect ? 'qr' : 'qt');
+      const bw = Math.max(nm.w, tx.w) + 16;
+      const bx = Math.round((W - bw) / 2);
+      const by = Math.round(y + 2 + (1 - k) * 10);
+      ui.rect(bx, by, bw, nm.h + tx.h + 8, SHADOW, BLEND_ALPHA, 160);
+      ui.rect(bx, by, 3, nm.h + tx.h + 8, TRAILS[q.who]!);
+      ui.sprite(nm, bx + 8, by + 2);
+      ui.sprite(tx, bx + 8, by + 4 + nm.h);
+      y += nm.h + tx.h + 12;
     }
     if (this.newBest && T > 1.8) {
       const nb = this.label('NEW BEST!', 2, HONEY, 'h');

@@ -596,3 +596,73 @@ The playtest runs 20 headless races per skill level. Its bot is human-ish: it re
    - Found: Space, the boost key, restarted the race the instant it finished, skipping the results. Key rematch now needs the results to have been up for 1.2 s, and ignores key repeat.
    - HUD and pops read fine. The pollen count was too small to read at a glance, so it is now scale 2.
 - **Perf** (Chromium e2e): title 5.8 ms, mid-race 7.3 ms, racing 5 rivals 7.0 ms p95.
+
+## Round 22: Run 2: sound, rivals, Flow + Surge, menus
+**Audio** (`src/audio/music.ts`, `src/audio/sfx.ts`): original Web Audio synthesis only, no samples.
+- **Music:** a 132 BPM chiptune with four stems (drums, bass, arp, lead).
+  - Every space kind has its own variation and key. A change crossfades over the next bar.
+  - Outside, it opens up: a bright mixolydian, four-on-the-floor, with the lead always in.
+- **Stem layering:**
+  - The title plays a chill mix. The countdown plays the arp alone.
+  - Racing has drums and bass. Flow brings in the arp, then the lead.
+  - Honey Surge plays the full mix with the lead an octave up.
+- **Mix:**
+  - The chain is stems → hit low-pass → duck → music volume → master → limiter. SFX have their own bus.
+  - Big moments (hit, Surge, finish) duck the music.
+  - Settings has music and SFX sliders and mute. M toggles mute.
+
+**Rivals** (`src/sim/rivals.ts`): the roster is VEX, TANK, JINX, RONIN and GLITCH. Each rival has a pace, acceleration, dodge chance, mistake rate, fork risk, boost habit and line stiffness.
+- **Movement:** they fly real cross-section positions, interpolated in the renderer, not fixed lanes.
+- **Choices:** each rival sees each item its own way, through a deterministic hash per (rival, item).
+  - Greedy rivals bend toward pollen; risk-takers line up for fork holes 40 m out.
+  - They mostly step around hazards. RONIN dodges 95% of the time, TANK doesn't bother.
+- **Mistakes:** a rival sometimes wobbles off its line for half a second.
+- **Personalities:**
+  - VEX cuts across into your line when you're 1–9 m behind.
+  - TANK takes 2.6 s to wind up off the grid, and a hazard costs him 6%, not 40%.
+  - GLITCH blinks sideways and boosts in short, frequent bursts.
+  - JINX takes forks.
+- **Bumps** shove both bees apart.
+  - From behind, you lose 10%, or 22% against TANK.
+  - In a Surge, the rival is the one knocked.
+- **Slipstream:** sit within about 1 m of a rival's line, 0.8–9 m behind, to draft, worth up to +7% top speed.
+  - The HUD shows streaks, and a hum rises with the draft.
+  - Pull out or pass while the draft is above 45% for a slingshot: +12% for 1.3 s.
+  - Drafting only counts from 2 s after GO, because on the grid everyone is in a wake.
+- **Intro cards** run over a countdown lengthened by 1.4 s. **Post-race line:** the winner's taunt if you lost; respect from the runner-up if you won.
+
+**Flow + Honey Surge:**
+- **Flow builds from:**
+  - pollen: +1.1%, up to +2.1% with the chain;
+  - rings: +4%;
+  - near misses: +7%;
+  - drafting: +4%/s;
+  - slingshots: +6%;
+  - shortcuts: +12%.
+- **Flow drains:** it ebbs at 1.5%/s, and a hit keeps only 45% of it, with an "unwind" sound.
+- **Full Flow waits for you.** The first build let it decay off 1.0 on the next tick, so the Surge was armed for a single frame. Caught while capturing stills.
+- **Flow on screen:**
+  - post-FX saturation, up to -0.45 desat;
+  - Zip's trail length, 0.3 → 1.0;
+  - the music layers;
+  - a ring round the boost button that reads SURGE! when full.
+- **Surge:** 6 s at 1.15× boost speed with the full mix. Hazards become twinkling star clusters you phase through.
+  - The world goes gold through a uGold post grade. The first version was a sepia wash that flattened everything, so it is now a warm multiply that keeps hue and contrast.
+
+**Retune** (`scripts/playtest.ts`, 20 races each; it now also reports drafts, slings, Surges, bumps and per-rival rank, hits and shortcuts).
+- **Before retuning:** the skilled bot won 20/20, because drafting and Surges are a big new edge.
+- **Fixes:** rival paces raised to 1.25–1.36× cruise; Flow gains halved; draft lift cut from +10% to +7%.
+
+| Bot | Avg place | 1st place finishes | Surges per race |
+|---|---|---|---|
+| Skilled (0.9) | 2.4 | 5/20 | 2.0 |
+| Middling (0.6) | 2.4 | 7/20 | 1.9 |
+| Sloppy (0.3) | 3.6 | 3/20 | 1.4 |
+| Hands-off | 6th, every race | — | — |
+
+**Title and menus:**
+- All five rivals loop round Zip on staggered orbits, with TANK flying wide.
+- Under PLAY is a row of pills: SETTINGS, GARAGE, DAILY, RANKS.
+  - GARAGE, DAILY and RANKS show a "COMING SOON" toast.
+  - SETTINGS opens a DOM sheet: music, SFX, mute, haptics, reduced effects. Changes apply at once and persist.
+- Tapping PLAY, or anywhere else, goes straight into the countdown with no fade.

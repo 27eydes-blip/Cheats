@@ -98,13 +98,16 @@ void main() {
     v = floor(v * 6.0 + dither) / 6.0;
     col *= mix(0.32, 1.0, v);
   }
-  if (uDesat > 0.0) {
+  if (uDesat != 0.0) {
+    // positive desaturates; negative pushes colour out (Flow saturates the world)
     float l = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(col, vec3(l), uDesat);
+    col = clamp(mix(col, vec3(l), uDesat), 0.0, 1.0);
   }
   if (uGold > 0.0) {
+    // a golden grade, not a sepia wash: warm the lights, keep the hues and the contrast
     float l = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(col, vec3(1.0, 0.78, 0.25) * (l * 1.4 + 0.08), uGold);
+    col = col * mix(vec3(1.0), vec3(1.16, 1.0, 0.62), uGold) + uGold * vec3(0.10, 0.06, 0.0) * l;
+    col = clamp(col, 0.0, 1.0);
   }
   // film grain, applied before quantisation: it only nudges which palette colour a pixel
   // dithers to, so the output stays palette-exact (living grain, not smeared noise)

@@ -142,7 +142,8 @@ test.describe('race', () => {
     await page.evaluate(() => window.__hive!.frame(1 / 60));
     const r0 = await page.evaluate(() => window.__hive!.race());
     expect(r0?.phase).toBe('countdown');
-    for (let i = 0; i < 260; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    // the countdown (with the rival intro cards) is 4.4 s
+    for (let i = 0; i < 330; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
     const r1 = await page.evaluate(() => window.__hive!.race());
     expect(r1?.phase).toBe('racing');
     expect(r1!.s).toBeGreaterThan(5);
@@ -150,6 +151,35 @@ test.describe('race', () => {
     await page.evaluate(() => window.__hive!.startRace());
     await page.evaluate(() => window.__hive!.frame(1 / 60));
     expect((await page.evaluate(() => window.__hive!.race()))?.phase).toBe('countdown');
+  });
+
+  test('the title menu: Settings opens a panel that saves, the others say coming soon', async ({ page }) => {
+    await boot(page, '?capture');
+    for (let i = 0; i < 10; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    // the SETTINGS pill sits under PLAY, at the left of the row
+    const btn = await page.evaluate(() => {
+      const c = document.querySelector('#game canvas')!.getBoundingClientRect();
+      return { x: c.left, y: c.top, w: c.width, h: c.height };
+    });
+    const res = await page.evaluate(() => window.__hive!.res!);
+    const frameToCss = (fx: number, fy: number) => ({ x: btn.x + (fx / res.width) * btn.w, y: btn.y + (fy / res.height) * btn.h });
+    const rects = await page.evaluate(() => window.__hive!.menu());
+    expect(rects.map((m) => m.id)).toEqual(['settings', 'garage', 'daily', 'ranks']);
+    const g = rects[1]!;
+    const pg = frameToCss(g.x + g.w / 2, g.y + g.h / 2);
+    await page.mouse.click(pg.x, pg.y);
+    await page.evaluate(() => window.__hive!.frame(1 / 60));
+    expect(await page.evaluate(() => window.__hive!.race())).toBeNull();
+    const st = rects[0]!;
+    const ps = frameToCss(st.x + st.w / 2, st.y + st.h / 2);
+    await page.mouse.click(ps.x, ps.y);
+    await expect(page.locator('#settings')).toBeVisible();
+    await page.getByLabel('HAPTICS').uncheck();
+    await page.getByRole('button', { name: 'DONE' }).click();
+    await expect(page.locator('#settings')).toBeHidden();
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.settings.v1') ?? '{}'));
+    expect(saved.haptics).toBe(false);
+    expect(await page.evaluate(() => window.__hive!.race())).toBeNull();
   });
 
   test('holds the CPU budget racing five rivals', async ({ page, browserName }) => {

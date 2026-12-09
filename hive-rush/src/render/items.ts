@@ -78,6 +78,28 @@ function pushItem(w: World, it: Item, z: number): void {
   }
 }
 
+/** Honey Surge: a hazard is harmless sparkle to phase through, a twinkling cluster of stars. */
+function sparkle(w: World, it: Item, z: number): void {
+  if (z < 0.6) return;
+  const t = w.view.time;
+  const k = w.k(z);
+  const fade = 1 - w.fogT(z);
+  w.P(it.x, it.y, z);
+  const cx = w.px;
+  const cy = w.py;
+  w.L.glow.circle(cx, cy, Math.min(40, 0.9 * k), HONEY[2]!, BLEND_ADD, Math.round(70 * fade));
+  for (let j = 0; j < 6; j++) {
+    const a = j * 1.047 + t * 1.7 + it.s;
+    const rr = (0.25 + 0.3 * ((j * 7) % 3) / 2) * k;
+    const x = cx + Math.cos(a) * rr;
+    const y = cy + Math.sin(a) * rr * 0.8;
+    const tw = 0.5 + 0.5 * Math.sin(t * 11 + j * 2.3 + it.s);
+    const sz = Math.max(1, Math.min(6, 0.08 * k * (0.6 + tw)));
+    w.L.glow.rect(x - sz * 2, y - 0.5, sz * 4, 1, WHITE, BLEND_ADD, Math.round(200 * tw * fade));
+    w.L.glow.rect(x - 0.5, y - sz * 2, 1, sz * 4, WHITE, BLEND_ADD, Math.round(200 * tw * fade));
+  }
+}
+
 /** A flashing red/white warning reticle on the spot an event will cross, with a "!" over it. */
 function reticle(w: World, x: number, y: number, z: number, r: number, amt: number): void {
   if (amt <= 0 || z < 1) return;
@@ -106,6 +128,10 @@ const drawHazard: PropFn = (w, d, o, ref) => {
   const list = w.L.main;
   const t = w.view.time;
   const hit = w.taken?.[it.id] === 2;
+  if (w.surge > 0.5 && it.kind !== ITEM.knock) {
+    sparkle(w, it, z);
+    return;
+  }
   switch (it.kind) {
     case ITEM.drip: {
       // a fat, sticky honey drip hanging on a strand, warning rim pulsing

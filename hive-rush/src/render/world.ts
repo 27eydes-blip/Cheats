@@ -20,7 +20,7 @@ import { pushItems } from './items';
 import { lerpPacked, packHex } from './color';
 import { BLEND_ADD, BLEND_ALPHA, type DisplayList, type Sprite } from './displaylist';
 import { drawSpaceBackground, drawSpacePlanes, pushSpaceProps, drawMouth, pushCorridorProps, flashColor } from './spaces';
-import { bee, TILT_MAX, LOOK_ZIP, RIVAL_LOOKS, RIVAL_TRAILS, type BeeLook, type Expr } from './sprites';
+import { bee, TILT_MAX, LOOK_ZIP, RIVAL_LOOKS, RIVAL_TRAILS, RIVAL_SCALE, type BeeLook, type Expr } from './sprites';
 import { TunnelRenderer, Z_FAR, Z_MAX, type View } from './tunnel';
 import { VX, VY } from '../world/geometry';
 
@@ -551,8 +551,17 @@ export class World {
   // ---------------------------------------------------------------------------------------
   // actors
 
+  /** In a race: each rival's cross-section position (x, y pairs), set by the scene. */
+  rivalPos: Float32Array | null = null;
+
   /** Rival i's position at track distance si and time ti (pure: also used for its trail). */
   rivalAt(i: number, si: number, ti: number, out: XY): XY {
+    const rp = this.rivalPos;
+    if (rp) {
+      out.x = rp[i * 2]!;
+      out.y = rp[i * 2 + 1]!;
+      return out;
+    }
     const w = opennessAt(si);
     flightLine(si, this.fl);
     // tube: spread along the lower half of the tube
@@ -601,10 +610,12 @@ export class World {
       y = p.y;
     }
     if (tt > 0) {
-      const ph = (v.time - back) * 1.9 + (i * Math.PI * 2) / 3;
-      const ox = v.lampX + 1.25 * Math.sin(ph);
-      const oy = v.lampY + 0.32 + 0.3 * Math.sin(ph * 2 + i);
-      const oz = v.lampZ + 1.9 + 1.2 * Math.cos(ph);
+      // the whole roster loops round him on staggered orbits (TANK, the big one, flies wide)
+      const ph = (v.time - back) * (1.9 - i * 0.12) + (i * Math.PI * 2) / 5;
+      const rr = 1.25 + (i % 2) * 0.45 + (i === 1 ? 0.4 : 0);
+      const ox = v.lampX + rr * Math.sin(ph);
+      const oy = v.lampY + 0.32 + 0.3 * Math.sin(ph * 2 + i) + (i - 2) * 0.12;
+      const oz = v.lampZ + 1.9 + (i === 1 ? 1.2 : 0) + rr * Math.cos(ph);
       x += (ox - x) * tt;
       y += (oy - y) * tt;
       z += (oz - z) * tt;
@@ -617,8 +628,8 @@ export class World {
   private readonly rq = { x: 0, y: 0, z: 0 };
 
   private pushRivals(): void {
-    // the attract flythrough shows three; the race all five
-    const n = this.rivalDz ? RIVAL_LOOKS.length : 3;
+    // the whole roster: on the title, in the attract flythrough and in the race
+    const n = RIVAL_LOOKS.length;
     for (let i = 0; i < n; i++) {
       this.rivalXYZ(i, 0, this.rq);
       const dz = this.rq.z;
@@ -668,7 +679,7 @@ export class World {
       lx = this.t.px;
       ly = this.t.py;
     }
-    this.bee(this.L.main, look, x, y, dz, 0.3, i * 0.37);
+    this.bee(this.L.main, look, x, y, dz, 0.3 * (RIVAL_SCALE[i] ?? 1), i * 0.37);
   }
 
   private drawZip(): void {
@@ -704,6 +715,8 @@ export class World {
   bank = 0;
   /** 0..1 trail length (Flow lengthens it) */
   trailLen = 0.3;
+  /** Honey Surge look 0..1: hazards draw as phase-through sparkle */
+  surge = 0;
   /** 0..1 extra fire on the trail (boost ignites it; Surge turns it gold) */
   trailFire = 0;
   private readonly tx = new Float32Array(24);

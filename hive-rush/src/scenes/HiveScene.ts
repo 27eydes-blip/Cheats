@@ -8,7 +8,7 @@
 import Phaser from 'phaser';
 import { availableSize, chooseResolution, type Resolution } from '../core/display';
 import { FixedStepLoop, SIM_DT } from '../core/loop';
-import { loadSettings, readDevFlags, type DevFlags, type Settings } from '../core/settings';
+import { loadSettings, readDevFlags, saveSettings, type DevFlags, type Settings } from '../core/settings';
 import { AttractPilot } from '../sim/attract';
 import type { RenderBackend } from '../render/backends/backend';
 import { Canvas2DBackend } from '../render/backends/canvas2d';
@@ -29,8 +29,10 @@ import { Race, RIVALS } from '../sim/race';
 import { loadFeel, type Feel } from '../sim/feel';
 import { RaceHud, inRect } from '../ui/hud';
 import { mountFeelLab } from '../ui/feellab';
+import { mountSettings, type SettingsPanel } from '../ui/settings';
 import { Sfx } from '../audio/sfx';
 import { haptics } from '../core/haptics';
+import { SURGE_TIME } from '../sim/race';
 
 const HINT_KEY = 'hive-rush.hinted.v1';
 const BEST_KEY = 'hive-rush.best.v1';
@@ -74,7 +76,11 @@ export interface HiveDebug {
   shots(): { name: string; s: number; title?: boolean }[];
   /** start a race now (as the PLAY button does) */
   startRace(): void;
-  race(): { phase: string; place: number; t: number; pollen: number; s: number; meter: number } | null;
+  /** the title's menu pills (frame pixels) */
+  menu(): { id: string; x: number; y: number; w: number; h: number }[];
+  /** test hook: set the race's Flow (1 = a Surge is ready) */
+  setFlow(v: number): void;
+  race(): { phase: string; place: number; t: number; pollen: number; s: number; meter: number; flow: number; surge: number; draft: number } | null;
 }
 
 declare global {
@@ -101,6 +107,7 @@ export class HiveScene extends Phaser.Scene {
   private hud = new RaceHud();
   private sfx = new Sfx();
   private feel: Feel = loadFeel();
+  private settingsPanel: SettingsPanel | null = null;
   private steerId = -1;
   private boostId = -1;
   private lastPX = 0;
@@ -111,6 +118,10 @@ export class HiveScene extends Phaser.Scene {
   private slowMo = 0;
   private fovPunch = 0;
   private bank = 0;
+  /** eased Honey Surge look (0..1) and Flow (0..1) for the post-FX */
+  private gold = 0;
+  private flowLook = 0;
+  private readonly rivalXY = { x: 0, y: 0 };
   private backend!: RenderBackend;
   private tex: Phaser.Textures.CanvasTexture | null = null;
   private image: Phaser.GameObjects.Image | null = null;
@@ -141,6 +152,7 @@ export class HiveScene extends Phaser.Scene {
   create(): void {
     this.flags = readDevFlags();
     this.settings = loadSettings();
+    this.applySettings();
     this.showTitle = !this.flags.noTitle;
     this.res = chooseResolution(availableSize().w, availableSize().h, window.devicePixelRatio || 1);
     this.pilot = new AttractPilot(this.flags.seed, {
@@ -202,9 +214,13 @@ export class HiveScene extends Phaser.Scene {
       jump: (s: number) => this.jumpTo(s),
       view: () => ({ ...this.view }),
       startRace: () => this.startRace(),
+      menu: () => this.title.menu.map((m) => ({ ...m })),
+      setFlow: (v: number) => {
+        if (this.race) this.race.flow = v;
+      },
       race: () => {
         const r = this.race;
-        return r ? { phase: r.phase, place: r.place, t: r.t, pollen: r.pollen, s: r.zipS, meter: r.meter } : null;
+        return r ? { phase: r.phase, place: r.place, t: r.t, pollen: r.pollen, s: r.zipS, meter: r.meter, flow: r.flow, surge: r.surgeT, draft: r.draft } : null;
       },
       shots: () => [
         { name: 'title', s: SEGMENTS[1]!.start + CURTAIN_U - 24, title: true },
@@ -226,6 +242,8 @@ export class HiveScene extends Phaser.Scene {
     this.world.finishGate = true;
     this.world.taken = r.taken;
     this.world.rivalDz = new Float32Array(RIVALS);
+    this.world.rivalPos = new Float32Array(RIVALS * 2);
+    this.hud.intro();
     this.hud.showHint = store.get(HINT_KEY) === null;
     this.hud.newBest = false;
     this.hud.reset();
@@ -244,6 +262,8 @@ export class HiveScene extends Phaser.Scene {
     this.world.finishGate = false;
     this.world.taken = null;
     this.world.rivalDz = null;
+    this.world.rivalPos = null;
+    this.world.surge = 0;
     this.pilot = new AttractPilot(this.flags.seed, { cruise: CRUISE, boostSpeed: BOOST, start: TITLE_FROM });
     this.pilot.pace = TITLE_PACE;
     this.showTitle = true;
@@ -264,7 +284,10 @@ export class HiveScene extends Phaser.Scene {
       const p = toFrame(e);
       if (this.showTitle && !this.race) {
         this.sfx.tap();
-        this.startRace();
+        // the menu row; anywhere else (PLAY included) goes straight into the countdown
+        const m = this.title.menu.find((b) => inRect(b, p.x, p.y));
+        if (m) this.openMenu(m.id);
+        else this.startRace();
         return;
       }
       const race = this.race;
@@ -309,7 +332,14 @@ export class HiveScene extends Phaser.Scene {
     canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     const key = (down: boolean) => (e: KeyboardEvent): void => {
+      if (this.settingsPanel?.open) return;
       const k = e.key.toLowerCase();
+      if (down && k === 'm') {
+        this.settings.muted = !this.settings.muted;
+        saveSettings(this.settings);
+        this.applySettings();
+        return;
+      }
       if (k === 'arrowleft' || k === 'a') this.keys.l = down;
       else if (k === 'arrowright' || k === 'd') this.keys.r = down;
       else if (k === 'arrowup' || k === 'w') this.keys.u = down;
@@ -330,6 +360,15 @@ export class HiveScene extends Phaser.Scene {
     };
     window.addEventListener('keydown', key(true));
     window.addEventListener('keyup', key(false));
+  }
+
+  private openMenu(id: string): void {
+    if (id !== 'settings') {
+      this.title.comingSoon();
+      return;
+    }
+    this.settingsPanel ??= mountSettings(this.settings, (s) => this.applySettings(s), () => this.game.canvas.focus());
+    this.settingsPanel.show();
   }
 
   /** Feed input into the race and route its events to sound, HUD and camera. */
@@ -381,6 +420,41 @@ export class HiveScene extends Phaser.Scene {
         case 'pass':
           this.sfx.overtake();
           haptics.tick();
+          break;
+        case 'passed':
+          this.sfx.pass();
+          break;
+        case 'draft':
+          haptics.tick();
+          break;
+        case 'sling':
+          this.sfx.slingshot();
+          this.fovPunch = Math.max(this.fovPunch, 0.8);
+          haptics.bump();
+          break;
+        case 'bump':
+          this.sfx.hit(0.45);
+          this.shake = Math.max(this.shake, 1.4);
+          haptics.bump();
+          break;
+        case 'warn':
+          this.sfx.warn(ev.a);
+          break;
+        case 'unwind':
+          this.sfx.unwind();
+          break;
+        case 'flowFull':
+          this.sfx.shortcut();
+          haptics.tick();
+          break;
+        case 'surge':
+          this.sfx.surge();
+          this.fovPunch = 1.4;
+          this.shake = Math.max(this.shake, 1.2);
+          haptics.success();
+          break;
+        case 'phase':
+          this.sfx.close();
           break;
         case 'finish': {
           this.sfx.finish(ev.a);
@@ -541,7 +615,7 @@ export class HiveScene extends Phaser.Scene {
     this.hud.zipX = this.world.zipScreenX;
     this.hud.zipY = this.world.zipScreenY;
     if (this.race) this.hud.draw(L.ui, this.res.width, this.res.height, this.race, vdt, this.race.boostHeld, this.view.time);
-    this.sfx.wind(this.view.speed, this.view.boost, this.pilot.cur.open);
+    this.audio(seg.kind);
     const t2 = performance.now();
 
     // --- draw -------------------------------------------------------------------------------
@@ -564,6 +638,22 @@ export class HiveScene extends Phaser.Scene {
     this.stats.push(realDt * 1000, last.cpu);
     if (window.__hive) window.__hive.frames++;
     this.perf.update(realDt, this.stats, `${this.res.width}x${this.res.height} x${this.res.scale}  ${this.backend.name}  q${this.quality} cells ${this.world.t.stats.cells} polys ${this.world.t.stats.polys} props ${this.world.stats.props}\n${segmentAt(this.view.s).kind} s ${this.view.s.toFixed(0)} m  v ${this.view.speed.toFixed(1)}`);
+  }
+
+  /** Per frame: the sound beds, the music's space variation and its Flow/Surge layers. */
+  private audio(kind: string): void {
+    const r = this.race;
+    this.sfx.beds(this.view.speed, this.view.boost, this.pilot.cur.open, r?.draft ?? 0);
+    this.sfx.space(this.showTitle && !r ? 'title' : kind);
+    const phase = !r ? 'title' : r.phase;
+    this.sfx.layers(r?.flow ?? 0, (r?.surgeT ?? 0) > 0, phase);
+  }
+
+  /** Settings that live outside the frame: the audio mix and haptics. */
+  applySettings(s: Settings = this.settings): void {
+    this.settings = s;
+    this.sfx.setMix(s.music, s.sfx, s.muted);
+    haptics.enabled = s.haptics;
   }
 
   /**
@@ -617,7 +707,14 @@ export class HiveScene extends Phaser.Scene {
     v.camY = l(a.camY, b.camY);
     const race = this.race;
     const dz = this.world.rivalDz;
-    if (race && dz) for (let i = 0; i < RIVALS; i++) dz[i] = race.rivalAhead(i, alpha, v.s);
+    const rp = this.world.rivalPos;
+    if (race && dz && rp)
+      for (let i = 0; i < RIVALS; i++) {
+        dz[i] = race.rivalAhead(i, alpha, v.s);
+        race.rivalXY(i, alpha, this.rivalXY);
+        rp[i * 2] = this.rivalXY.x;
+        rp[i * 2 + 1] = this.rivalXY.y;
+      }
     // FOV breathes with speed and boost, and widens in open spaces
     v.fov = fovFor(v.speed, v.boost, l(a.open, b.open));
     // boost kicks the FOV wide for a moment before the steady boost FOV takes over
@@ -630,6 +727,13 @@ export class HiveScene extends Phaser.Scene {
     this.bank += (Math.max(-1, Math.min(1, lat)) - this.bank) * (1 - Math.exp(-fdt / 0.07));
     this.world.bank = this.race ? this.bank : this.bank * 0.5;
     this.world.trailFire = v.boost;
+    // Flow lengthens Zip's trail and saturates the world; the Surge turns it gold
+    const k = 1 - Math.exp(-fdt / 0.25);
+    const surgeOn = race && race.surgeT > 0 ? Math.min(1, race.surgeT / 0.6, (SURGE_TIME - race.surgeT) / 0.25 + 0.2) : 0;
+    this.gold += (surgeOn - this.gold) * k;
+    this.flowLook += ((race?.flow ?? 0) - this.flowLook) * k;
+    this.world.trailLen = 0.3 + 0.7 * this.flowLook;
+    this.world.surge = this.gold;
     v.swayX = reducedMotion ? 0 : Math.sin(v.time * 0.9) * 0.6;
     v.swayY = reducedMotion ? 0 : Math.sin(v.time * 1.3 + 1) * 0.5 - (this.res.height > this.res.width ? this.res.height * 0.04 : 0);
     // a fine buzz that grows with speed: still at cruise, rattling flat out on boost
@@ -658,5 +762,7 @@ export class HiveScene extends Phaser.Scene {
     p.params.quant = 0;
     p.params.grain = 0;
     p.params.flash = this.world.flash;
+    p.params.desat = reduced ? 0 : -0.45 * this.flowLook * (1 - this.gold);
+    p.params.gold = reduced ? this.gold * 0.5 : this.gold * 0.85;
   }
 }

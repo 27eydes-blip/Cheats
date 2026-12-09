@@ -433,15 +433,20 @@ export const LOOK_ZIP: BeeLook = {
   scarf: ['#ff3d6e', '#c4124a'],
   view: 'face',
 };
+/**
+ * The rival roster (Run 2): VEX the aggressive hornet, TANK the huge bumblebee, JINX the trickster,
+ * RONIN the clean racer, GLITCH the cyber wasp. Order matches sim/rivals.ts.
+ */
 export const RIVAL_LOOKS: BeeLook[] = [
-  { body: ['#1f6fd1', '#3aa0ff', '#8fd3ff', '#e4f6ff'], stripe: '#14204a', view: 'back', helmet: '#ffffff', scarf: ['#ffffff', '#b8d8ff'] },
-  { body: ['#b3127a', '#ff3fa8', '#ff9ad2', '#ffe4f4'], stripe: '#3a0a2a', view: 'back', helmet: '#ffe14a', scarf: ['#ffe14a', '#d89a00'] },
-  { body: ['#1d9c3e', '#3fd65e', '#a6f58a', '#eaffd8'], stripe: '#0e2e1a', view: 'back', helmet: '#ff7a1a', scarf: ['#ff7a1a', '#c4400a'] },
-  { body: ['#6a2ad0', '#9a5aff', '#c8a8ff', '#f0e8ff'], stripe: '#1e0a3a', view: 'back', helmet: '#5cffd8', scarf: ['#5cffd8', '#1aa88a'] },
-  { body: ['#c43a00', '#ff6a1a', '#ffb070', '#fff0e0'], stripe: '#2a0a04', view: 'back', helmet: '#ffffff', scarf: ['#2a2a2a', '#000000'] },
+  { body: ['#5a0a0a', '#c01818', '#ff5a2a', '#ffc08a'], stripe: '#0a0000', view: 'back', wasp: true, helmet: '#1a1a1a', scarf: ['#1a1a1a', '#000000'] },
+  { body: ['#5a3a00', '#d8a000', '#ffd24a', '#fff2b0'], stripe: '#140a00', view: 'back', helmet: '#7a4a1a', scarf: ['#ff4a4a', '#b81a1a'] },
+  { body: ['#4a0a6a', '#a030e0', '#de88ff', '#f8e8ff'], stripe: '#0a2a14', view: 'back', helmet: '#5cff7a', scarf: ['#5cff7a', '#1a9a3a'] },
+  { body: ['#7a8aa0', '#e8ecf4', '#ffffff', '#ffffff'], stripe: '#101830', view: 'back', helmet: '#101830', scarf: ['#e02030', '#901018'] },
+  { body: ['#003a4a', '#00c0d8', '#7affff', '#e0ffff'], stripe: '#2a0030', view: 'back', wasp: true, helmet: '#ff2ad0', scarf: ['#ff2ad0', '#8a0a7a'] },
 ];
-export const RIVAL_TRAILS = ['#59c2ff', '#ff5fbf', '#5cff7a', '#b48aff', '#ff9a3a'];
-export const RIVAL_NAMES = ['BLUE BOLT', 'PINKY', 'FERN', 'VIOLET', 'EMBER'];
+export const RIVAL_TRAILS = ['#ff3a2a', '#ffc21a', '#c060ff', '#e8f0ff', '#20f0ff'];
+/** TANK is huge */
+export const RIVAL_SCALE = [1, 1.45, 0.95, 1, 1];
 export const LOOK_WORKER: BeeLook = { body: ['#c06a00', '#f5a300', '#ffd24a', '#fff0a0'], stripe: '#2a1a1a', view: 'back' };
 export const LOOK_WORKER_SIDE: BeeLook = { body: ['#c06a00', '#f5a300', '#ffd24a', '#fff0a0'], stripe: '#2a1a1a', view: 'side' };
 export const LOOK_WORKER_FACE: BeeLook = { body: ['#c06a00', '#f5a300', '#ffd24a', '#fff0a0'], stripe: '#2a1a1a', view: 'face' };

@@ -19,6 +19,12 @@ try {
   await page.goto(`http://127.0.0.1:${PORT}/?capture&seed=7`);
   await page.waitForFunction(() => window.__hive?.ready);
   for (let i = 0; i < 20; i++) await page.evaluate(() => window.__hive.frame(1 / 60));
+  await page.evaluate(async () => { for (let i = 0; i < 60; i++) await window.__hive.frame(1 / 60); });
+  {
+    const url = await page.evaluate(() => document.querySelector('#game canvas').toDataURL('image/png'));
+    writeFileSync(`${OUT}/title.1x.png`, Buffer.from(url.split(',')[1], 'base64'));
+    names.push('title');
+  }
   // tap PLAY like a player would
   await page.mouse.click(195, 660);
   const snap = async (name) => {
@@ -31,9 +37,9 @@ try {
   const step = async (n) => {
     for (let i = 0; i < n; i++) await page.evaluate(() => window.__hive.frame(1 / 60));
   };
-  await step(50);
-  await snap('countdown');
-  await step(140);
+  await step(110);
+  await snap('intro');
+  await step(160);
   await snap('go');
   // drag: finger down in the lower middle, sweep side to side while racing
   await page.mouse.move(195, 600);
@@ -52,6 +58,8 @@ try {
       await step(10);
     }
     if (shots[sec]) await snap(shots[sec]);
+    if (r.surge > 2 && !names.includes('surge')) await snap('surge');
+    if (r.draft > 0.6 && !names.includes('draft')) await snap('draft');
   }
   await page.mouse.up();
   await page.keyboard.up(' ');
