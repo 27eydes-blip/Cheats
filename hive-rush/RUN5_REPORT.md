@@ -4,7 +4,7 @@ Gleyde Technologies, LLC · Created by Sam Eyde III
 
 Run 5 turned Hive Rush from a racing game into a career game: you hatch a bee, train it week by week, coach it on race day, and climb seven leagues to the Queen's Crown. Then it retires into the Hall of Legends and its legacy passes to the next egg.
 
-The design log is `ART_LOG.md` (Rounds 29–38). **Play it:** https://claude.ai/artifact/eddfd673-38a6-446e-917d-f508dfdc5c3d (same artifact, republished). Tap the title to open the career; the old arcade race is still under FREE RACE.
+The design log is `ART_LOG.md` (Rounds 29–38). **Play it:** https://claude.ai/artifact/WNgGKZrxvZoTUBQZ9rx7dN (same artifact, republished). Tap the title to open the career; the old arcade race is still under FREE RACE.
 
 No real-time timers, no ads, no pay-to-win: every action resolves at once, the tournament results come with your next race day, and Pollen buys only cosmetics and hive upgrades you also earn by racing.
 
@@ -66,7 +66,7 @@ Same seed + same bee + same calls = the same race (unit test in `tests/unit/race
 - New e2e tests (all 3 browsers): a training week, hatching to Hive Home, race day with 3 coach calls and a Cheer, a promotion ceremony, a story event, retiring into the Hall, and friends + tournament.
 - The 12 ms CPU gates are unchanged.
 
-CI_SECTION
+CI on the balance commit (`02f16dc`) is **green on Chromium, WebKit and Firefox**, plus the typecheck, unit, determinism and golden-image job. On the first attempt, Firefox failed the Run 3 frame-hitch test twice: 2 frames at 19–21 ms against an 18–20 ms limit, in the title and arcade race, which this commit doesn't touch. It passed locally and on a re-run of the failed job. That test can be flaky on a busy Firefox runner.
 
 ## Honest problems
 
