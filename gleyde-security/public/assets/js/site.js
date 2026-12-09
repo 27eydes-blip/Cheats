@@ -126,6 +126,7 @@
     initContactForm();
     initMotion();
     initPolish();
+    initSeal();
   }
 
   /* ---------- Contact form ---------- */
@@ -358,6 +359,78 @@
         status.focus();
       }
     });
+  }
+
+  /* ---------- The Seal in the footer ----------
+     Built here rather than in the HTML so its 26 engraved lines cost no page weight.
+     Draws itself in when scrolled into view, then the engraving drifts slowly while visible.
+     Same geometry as scripts/seal.mjs. Decorative only (aria-hidden). */
+  function initSeal() {
+    const host = document.querySelector(".footer-seal");
+    if (!host || !("IntersectionObserver" in window)) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const D = (r) => "M60 " + (60 - r) + " " + (60 + r) + " 60 60 " + (60 + r) + " " + (60 - r) + " 60Z";
+    const wave = (r, a, m, ph, n) => {
+      let d = "";
+      for (let i = 0; i <= n; i++) {
+        const t = (i / n) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
+        const k = (r + a * Math.sin(m * t + ph) + a * 0.18 * Math.sin(4 * t - ph)) / (Math.abs(c) + Math.abs(s));
+        d += (i ? "L" : "M") + (60 + k * c).toFixed(2) + " " + (60 + k * s).toFixed(2);
+      }
+      return d + "Z";
+    };
+    const lines = (drift) => {
+      const out = [];
+      for (let i = 0; i < 13; i++) {
+        const r = 17 + i * 1.95;
+        out.push(wave(r, 2.1, 12, i * 0.24 + drift, 200), wave(r, 2.1, 12, Math.PI - i * 0.24 - drift * 1.3, 200));
+      }
+      return out;
+    };
+    const G = ["#FFF1CF", "#E2C27F", "#9C7838", "#C9A25A"];
+    const T = [60, 50.4], R = [69.6, 60], B = [60, 69.6], L = [50.4, 60], C = [60, 60];
+    const gem = [[T, L, C], [T, R, C], [R, B, C], [B, L, C]]
+      .map((p, i) => '<polygon points="' + p.map((q) => q.join(" ")).join(" ") + '" fill="' + G[i] + '"/>').join("");
+    const ink = "url(#fseal-g)";
+    host.innerHTML =
+      '<svg viewBox="0 0 120 120" focusable="false"><defs>' +
+      '<linearGradient id="fseal-g" gradientUnits="userSpaceOnUse" x1="20" y1="6" x2="100" y2="114"><stop offset="0" stop-color="#F8E9C3"/><stop offset=".3" stop-color="#E9CF96"/><stop offset=".55" stop-color="#D4AF6A"/><stop offset=".8" stop-color="#A8823F"/><stop offset="1" stop-color="#6E5326"/></linearGradient>' +
+      '<linearGradient id="fseal-s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFF6DE" stop-opacity="0"/><stop offset=".5" stop-color="#FFF6DE" stop-opacity=".75"/><stop offset="1" stop-color="#FFF6DE" stop-opacity="0"/></linearGradient>' +
+      '<mask id="fseal-m" maskUnits="userSpaceOnUse" x="-20" y="-20" width="160" height="160"><path d="' + D(51) + '" fill="#fff"/></mask></defs>' +
+      '<g class="seal-all">' +
+      '<path class="seal-fr" pathLength="1" d="' + D(50) + '" fill="none" stroke="' + ink + '" stroke-width="2.4"/>' +
+      [0, Math.PI].map((p) => '<path class="seal-rope" pathLength="1" d="' + wave(47.6, 1.15, 44, p, 400) + '" fill="none" stroke="' + ink + '" stroke-width=".6"/>').join("") +
+      '<path class="seal-fr2" pathLength="1" d="' + D(45) + '" fill="none" stroke="' + ink + '" stroke-width="1"/>' +
+      '<g class="seal-lines">' + lines(0).map((d) => '<path class="seal-ln" pathLength="1" d="' + d + '" fill="none" stroke="' + ink + '" stroke-width=".5"/>').join("") + "</g>" +
+      '<path class="seal-ring" pathLength="1" d="' + D(12.6) + '" fill="none" stroke="' + ink + '" stroke-width=".9"/>' +
+      '<g class="seal-gem">' + gem + "</g></g>" +
+      '<path class="seal-ripple" d="' + D(50) + '" fill="none" stroke="#E9CF96" stroke-width="1.4"/>' +
+      '<g mask="url(#fseal-m)"><rect class="seal-sweep" x="-40" y="-10" width="34" height="140" fill="url(#fseal-s)"/></g></svg>';
+    const svg = host.firstChild;
+    const paths = Array.from(svg.querySelectorAll(".seal-ln"));
+    paths.forEach((el, i) => { el.style.animationDelay = (0.6 + (i >> 1) * 0.09 + (i & 1) * 0.05).toFixed(2) + "s"; });
+
+    let visible = false, raf = 0, last = 0, drift = 0, start = 0;
+    const tick = (now) => {
+      raf = visible && !document.hidden ? requestAnimationFrame(tick) : 0;
+      if (now - last < 50) return;
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+      last = now;
+      if (now < start) return;
+      drift += dt * 0.16 * Math.min(1, (now - start) / 2500);
+      lines(drift).forEach((d, i) => paths[i].setAttribute("d", d));
+    };
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        visible = e.isIntersecting;
+        if (visible && !svg.classList.contains("play")) {
+          svg.classList.add("play");
+          start = performance.now() + 3200;
+        }
+        if (visible && !reduce && !raf) { last = 0; raf = requestAnimationFrame(tick); }
+      }
+    }, { threshold: 0.4 });
+    io.observe(host);
   }
 
   /* ---------- Polish: cursor ring and light, connection notice, tracker count ----------

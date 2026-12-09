@@ -1,7 +1,11 @@
 {
   "name": "Gleyde Technologies — Cybersecurity",
   "short_name": "Gleyde",
-  "icons": [{ "src": "/assets/img/favicon.svg", "sizes": "any", "type": "image/svg+xml" }],
+  "icons": [
+    { "src": "/assets/img/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/assets/img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/assets/img/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ],
   "theme_color": "#0a0a0b",
   "background_color": "#0a0a0b",
   "display": "standalone"

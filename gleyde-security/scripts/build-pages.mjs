@@ -21,6 +21,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { syncHtml } from "./shield-sync.mjs";
+import { sealSmall } from "./seal.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PAGES = path.join(ROOT, "pages");
@@ -38,7 +39,8 @@ const NAV = [
 
 const esc = (s) => String(s).replace(/&(?![a-z#0-9]+;)/gi, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
-const MARK = `<svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 58 32 32 58 6 32Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 15 49 32 32 49 15 32Z" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/><path d="M32 23 41 32 32 41 23 32Z" fill="currentColor"/></svg>`;
+/* The Seal (scripts/seal.mjs): small version, classes drive the header draw-in. */
+const MARK = `<svg class="mark seal" viewBox="0 0 120 120" aria-hidden="true" focusable="false">${sealSmall({ anim: true })}</svg>`;
 const BRAND = `<a class="brand" href="/" aria-label="Gleyde Cybersecurity, home">${MARK}<span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span></a>`;
 
 /* Structured data as microdata: the CSP lint forbids inline scripts, so no JSON-LD.
@@ -75,6 +77,7 @@ ${items}
 const FOOTER = `  <footer class="site-footer">
     <div class="wrap">
       <div class="footer-top">
+        <div class="footer-seal" aria-hidden="true"></div>
         <p class="footer-line">Found. Fixed. <em>Proven.</em></p>
         <a class="btn btn-gold" href="/contact">Book the $1,000 Audit &amp; Fix <span class="arrow" aria-hidden="true">&rarr;</span></a>
       </div>
@@ -147,6 +150,7 @@ function head(m) {
     lines.push(`  <meta name="twitter:card" content="summary_large_image">`);
   }
   lines.push(`  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">`);
+  lines.push(`  <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">`);
   lines.push(`  <link rel="manifest" href="/site.webmanifest">`);
   lines.push(`  <link rel="preload" href="/assets/fonts/gleyde-serif-500-v2.woff2" as="font" type="font/woff2" crossorigin>`);
   lines.push(`  <link rel="preload" href="/assets/fonts/gleyde-serif-500-italic-v2.woff2" as="font" type="font/woff2" crossorigin>`);

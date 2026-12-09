@@ -3772,6 +3772,121 @@ a.card:hover .arrow {
     transform: none !important;
   }
 }
+
+/* ---------- The Seal (logo) ----------
+   Header: the small mark draws itself in on first load. Footer: the full engraving,
+   built by site.js, draws in when scrolled into view and then drifts slowly. */
+.brand .mark.seal {
+  width: 34px;
+  height: 34px;
+}
+.js .site-header .brand .mark.seal {
+  animation: none;
+}
+.js .site-header .seal .seal-fr {
+  animation: seal-both 900ms cubic-bezier(0.6, 0, 0.25, 1) both;
+}
+.js .site-header .seal .seal-wv {
+  stroke-dasharray: 1 1;
+  animation: seal-draw 800ms cubic-bezier(0.35, 0, 0.2, 1) 250ms both;
+}
+.js .site-header .seal .seal-wv + .seal-wv {
+  animation-delay: 380ms;
+}
+.seal .seal-gem,
+.footer-seal .seal-gem {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.js .site-header .seal .seal-gem {
+  animation: seal-gem 700ms cubic-bezier(0.3, 1.5, 0.5, 1) 650ms both;
+}
+@keyframes seal-both {
+  from { stroke-dasharray: 0 1 0; }
+  to { stroke-dasharray: 0.5 0 0.5; }
+}
+@keyframes seal-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes seal-gem {
+  from { transform: scale(0) rotate(-135deg); }
+}
+
+.footer-top {
+  gap: var(--s5) var(--s6);
+}
+.footer-seal {
+  flex: none;
+  width: clamp(112px, 9rem + 3vw, 176px);
+  aspect-ratio: 1;
+}
+.footer-seal:empty {
+  display: none;
+}
+.footer-seal svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+@media (min-width: 720px) {
+  .footer-line {
+    margin-right: auto;
+  }
+}
+.footer-seal .seal-all,
+.footer-seal .seal-ripple {
+  transform-box: view-box;
+  transform-origin: 60px 60px;
+}
+.footer-seal .seal-ripple,
+.footer-seal .seal-sweep {
+  opacity: 0;
+}
+.footer-seal .seal-sweep {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: skewX(-18deg);
+}
+.footer-seal .seal-rope,
+.footer-seal .seal-fr2,
+.footer-seal .seal-ln,
+.footer-seal .seal-ring {
+  stroke-dasharray: 1 1;
+}
+.footer-seal svg:not(.play) .seal-fr { stroke-dasharray: 0 1 0; }
+.footer-seal svg:not(.play) :is(.seal-rope, .seal-fr2, .seal-ln, .seal-ring) { stroke-dashoffset: 1; }
+.footer-seal svg:not(.play) .seal-gem { transform: scale(0); }
+.footer-seal .play .seal-fr { animation: seal-both 1.1s cubic-bezier(0.6, 0, 0.25, 1) both; }
+.footer-seal .play .seal-fr2 { animation: seal-draw 0.9s cubic-bezier(0.6, 0, 0.25, 1) 0.25s both; }
+.footer-seal .play .seal-rope { animation: seal-draw 1.2s cubic-bezier(0.5, 0, 0.25, 1) 0.4s both; }
+.footer-seal .play .seal-ln { animation: seal-draw 1.1s cubic-bezier(0.35, 0, 0.2, 1) both; }
+.footer-seal .play .seal-ring { animation: seal-draw 0.7s ease-out 1.8s both; }
+.footer-seal .play .seal-gem { animation: seal-gem 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) 1.9s both; }
+.footer-seal .play .seal-all { animation: seal-press 0.6s cubic-bezier(0.3, 0, 0.3, 1) 2.7s both; }
+.footer-seal .play .seal-ripple { animation: seal-ripple 1.1s cubic-bezier(0.2, 0.7, 0.3, 1) 2.75s both; }
+.footer-seal .play .seal-sweep { opacity: 1; animation: seal-sweep 7s cubic-bezier(0.55, 0, 0.25, 1) 3.3s infinite both; }
+@keyframes seal-press { 40% { transform: scale(0.962); } }
+@keyframes seal-ripple {
+  from { opacity: 0.85; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.32); }
+}
+@keyframes seal-sweep {
+  0% { transform: translateX(0) skewX(-18deg); }
+  22%, 100% { transform: translateX(205px) skewX(-18deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seal *,
+  .footer-seal * {
+    animation: none !important;
+  }
+  .footer-seal svg .seal-fr { stroke-dasharray: none; }
+  .footer-seal svg :is(.seal-rope, .seal-fr2, .seal-ln, .seal-ring) { stroke-dashoffset: 0; }
+  .footer-seal svg .seal-gem { transform: none; }
+  .footer-seal .seal-sweep,
+  .footer-seal .seal-ripple { display: none; }
+}
 /* ---------- Reduced motion: no animation, everything visible ---------- */
 @media (prefers-reduced-motion: reduce) {
   html {
