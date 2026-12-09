@@ -41,6 +41,8 @@ export class FrameTrace {
   private ri = 0;
   /** median of the recent intervals (ms) */
   baseline = 16.7;
+  /** 25th percentile of the recent intervals: the display's own cadence when frames drop */
+  fast = 16.7;
 
   push(now: number, rawMs: number, pacedMs: number, cpuMs: number, ticks: number, quality: number): void {
     if (this.t0 < 0) this.t0 = now;
@@ -66,7 +68,10 @@ export class FrameTrace {
         this.sorted.sort();
         let lo = 0;
         while (lo < this.sorted.length && this.sorted[lo] === 0) lo++;
-        if (lo < this.sorted.length) this.baseline = this.sorted[(lo + this.sorted.length) >> 1]!;
+        if (lo < this.sorted.length) {
+          this.baseline = this.sorted[(lo + this.sorted.length) >> 1]!;
+          this.fast = this.sorted[lo + ((this.sorted.length - lo) >> 2)]!;
+        }
       }
     }
     this.i = (k + 1) % TRACE_N;

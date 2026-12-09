@@ -79,6 +79,7 @@ export interface HiveDebug {
   resetStats(): void;
   glitchCode?: () => string;
   hitches?: () => number;
+  input?: () => { down: number; up: number; drag: number };
   quality(): number;
   /** internal-resolution frame as RGBA bytes (capture mode) */
   pixels(): Promise<{ w: number; h: number; data: number[] }>;
@@ -163,6 +164,11 @@ export class HiveScene extends Phaser.Scene {
   private lastNow = 0;
   /** the last seconds of frames: #perf hitch counter and the #debug glitch code */
   readonly trace = new FrameTrace();
+  /** last raw frame interval (ms) and the share of recent frames that missed the cadence */
+  private lastRaw = 16.7;
+  /** touches seen and drag distance handed to the race (the phone CI test's missed-touch check) */
+  private readonly inputStats = { down: 0, up: 0, drag: 0 };
+  private dropEma = 0;
   /** the tab was hidden: the next frame is a resume, not a hitch */
   private resumed = false;
   private readonly perfText = (): string =>
@@ -305,6 +311,7 @@ export class HiveScene extends Phaser.Scene {
       resetStats: () => this.stats.reset(),
       glitchCode: () => this.glitchCode(),
       hitches: () => this.trace.hitches,
+      input: () => ({ ...this.inputStats }),
       quality: () => this.quality,
       pixels: () => this.readPixels(),
       setTitle: (v: boolean) => (this.showTitle = v),
@@ -406,12 +413,22 @@ export class HiveScene extends Phaser.Scene {
   private setupInput(): void {
     const canvas = this.game.canvas;
     canvas.style.touchAction = 'none';
+    // touches are caught on the whole-screen container, not just the canvas: a thumb that lands
+    // in the letterbox or the safe-area padding still steers (it used to be a lost touch)
+    const pad = (document.getElementById('game') ?? canvas) as HTMLElement;
+    pad.style.touchAction = 'none';
+    // no rubber-banding, scrolling or pinch-zoom of the page (or the host page round an iframe);
+    // sheets that scroll keep their own touchmove
+    const scrollable = (t: EventTarget | null): boolean => t instanceof Element && !!t.closest('#daily, #ranks, #settings, #glitch-sheet');
+    document.addEventListener('touchmove', (e) => !scrollable(e.target) && e.cancelable && e.preventDefault(), { passive: false });
+    for (const g of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(g, (e) => e.preventDefault(), { passive: false });
     const toFrame = (e: PointerEvent): { x: number; y: number } => {
       const r = canvas.getBoundingClientRect();
       return { x: ((e.clientX - r.left) / r.width) * this.res.width, y: ((e.clientY - r.top) / r.height) * this.res.height };
     };
-    canvas.addEventListener('pointerdown', (e) => {
+    pad.addEventListener('pointerdown', (e) => {
       this.trace.pending |= 2;
+      this.inputStats.down++;
       this.sfx.unlock();
       const p = toFrame(e);
       if (this.testT > 0) {
@@ -453,27 +470,30 @@ export class HiveScene extends Phaser.Scene {
         this.lastPY = e.clientY;
       }
       try {
-        canvas.setPointerCapture(e.pointerId);
+        pad.setPointerCapture(e.pointerId);
       } catch {
         /* synthetic events */
       }
       e.preventDefault();
     });
-    canvas.addEventListener('pointermove', (e) => {
+    pad.addEventListener('pointermove', (e) => {
       if (e.pointerId !== this.steerId || !this.race) return;
       this.race.dragX += e.clientX - this.lastPX;
+      this.inputStats.drag += Math.abs(e.clientX - this.lastPX);
       this.race.dragY += e.clientY - this.lastPY;
       this.lastPX = e.clientX;
       this.lastPY = e.clientY;
     });
     const up = (e: PointerEvent): void => {
+      if (e.type === 'pointerup' || e.type === 'pointercancel') this.inputStats.up++;
       this.trace.pending |= 4;
       if (e.pointerId === this.steerId) this.steerId = -1;
       if (e.pointerId === this.boostId) this.boostId = -1;
     };
-    canvas.addEventListener('pointerup', up);
-    canvas.addEventListener('pointercancel', up);
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    pad.addEventListener('pointerup', up);
+    pad.addEventListener('pointercancel', up);
+    pad.addEventListener('lostpointercapture', up);
+    pad.addEventListener('contextmenu', (e) => e.preventDefault());
     // iOS only lets audio start inside touchend / click: unlock (or resume) there too
     for (const ev of ['touchend', 'click']) window.addEventListener(ev, () => this.sfx.unlock(), { passive: true });
     const key = (down: boolean) => (e: KeyboardEvent): void => {
@@ -891,6 +911,7 @@ export class HiveScene extends Phaser.Scene {
     const now = Number.isFinite(time) && time > 0 ? time : performance.now();
     let rawDt = this.lastNow ? (now - this.lastNow) / 1000 : 1 / 60;
     this.lastNow = now;
+    this.lastRaw = rawDt * 1000;
     if (this.resumed) {
       // back from the background (or a frozen iframe): one ordinary frame, no catch-up jump
       this.resumed = false;
@@ -1039,8 +1060,13 @@ export class HiveScene extends Phaser.Scene {
     } else if (!this.flags.capture) {
       const cpu = this.stats.last.cpu;
       this.cpuEma += (cpu - this.cpuEma) * Math.min(1, dt / 0.25);
-      this.qualityOver = this.cpuEma > 10 ? this.qualityOver + dt : 0;
-      this.qualityCalm = this.cpuEma < 4.5 ? this.qualityCalm + dt : 0;
+      // dropped frames count too: a GPU-bound phone misses vsync while its CPU time looks fine.
+      // Measured against the display's fast cadence (a steady 30 Hz iframe drops nothing; an
+      // alternating 16/33 ms pattern drops half)
+      const dropped = this.trace.n > 60 && this.lastRaw > this.trace.fast * 1.5 ? 1 : 0;
+      this.dropEma += (dropped - this.dropEma) * Math.min(1, dt / 0.5);
+      this.qualityOver = this.cpuEma > 10 || this.dropEma > 0.25 ? this.qualityOver + dt : 0;
+      this.qualityCalm = this.cpuEma < 4.5 && this.dropEma < 0.05 ? this.qualityCalm + dt : 0;
       if (this.qualityOver > 1 && this.quality < 2) {
         this.quality++;
         this.qualityOver = 0;
@@ -1132,8 +1158,11 @@ export class HiveScene extends Phaser.Scene {
     paletteFor(this.mix, this.palette);
     p.params.palette = this.palette;
     p.params.time = this.view.time;
-    p.params.bloom = s.bloom && !reduced ? 0.6 + this.view.boost * 0.3 : 0;
-    p.params.chroma = s.chroma ? this.view.boost * 0.045 : 0;
+    // the low tier drops bloom (three of the four post passes)
+    p.params.bloom = s.bloom && !reduced && this.quality < 2 ? 0.6 + this.view.boost * 0.3 : 0;
+    // chromatic aberration is off for good (Run 4): sampled nearest from the low-res frame, its
+    // fringes stepped a whole source pixel (6 device pixels on an iPhone) as boost rose and fell
+    p.params.chroma = 0;
     p.params.shimmer = 0;
     p.params.vignette = s.vignette ? 1 : 0;
     // palette quantisation off: the world is authored in exact colours now, and a 32-colour zone

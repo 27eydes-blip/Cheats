@@ -33,31 +33,38 @@ const init = `(() => {
     }, ms);
   };
   if (HZ === 120) {
-    // a ProMotion display: frames on an exact 8.33 ms grid, timestamps from that grid
-    const q = [];
-    let next = performance.now();
-    const pump = () => {
-      next += 1000 / 120;
-      const now = performance.now();
-      if (next < now - 50) next = now;
-      const cbs = q.splice(0);
-      if (performance.now() >= frozenUntil) for (const cb of cbs) cb(next);
-      else q.push(...cbs);
-      setTimeout(pump, Math.max(0, next + 1000 / 120 - performance.now()));
+    // a ProMotion display: every real 60 Hz frame runs the game twice, with timestamps exactly
+    // 8.33 ms apart (the second frame's picture is never shown here, but the game's pacing,
+    // ticks and interpolation see a true 120 Hz cadence; setTimeout-driven frames jittered)
+    let q = [];
+    const tick = (t) => {
+      if (performance.now() < frozenUntil) return raf0(tick);
+      for (const half of [0, 1000 / 120]) {
+        const cbs = q;
+        q = [];
+        for (const cb of cbs) cb(t + half);
+      }
+      raf0(tick);
     };
-    setTimeout(pump, 0);
+    raf0(tick);
     window.requestAnimationFrame = (cb) => (q.push(cb), q.length);
   } else {
     window.requestAnimationFrame = (cb) => raf0((t) => (performance.now() < frozenUntil ? window.requestAnimationFrame(cb) : cb(t)));
   }
   window.__geo = [];
-  const watch = () => {
+  // geometry is read after the frame's rendering steps (a message posted from rAF arrives after
+  // resize observers and layout), so it is what was painted, not the pre-layout state
+  const mc = new MessageChannel();
+  mc.port1.onmessage = () => {
     const c = document.querySelector('#game canvas');
     if (c) {
       const r = c.getBoundingClientRect();
       const d = window.devicePixelRatio;
       window.__geo.push([performance.now(), c.width, c.height, r.width * d, r.height * d, r.left * d, r.top * d]);
     }
+  };
+  const watch = () => {
+    mc.port2.postMessage(0);
     raf0(watch);
   };
   raf0(watch);
@@ -65,7 +72,7 @@ const init = `(() => {
 
 const engine = engineName === 'chromium' ? chromium : webkit;
 const browser = await engine.launch();
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: engineName !== 'firefox', hasTouch: true });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.DPR ?? 3), isMobile: engineName !== 'firefox', hasTouch: true });
 await ctx.addInitScript(init);
 const page = await ctx.newPage();
 if (throttle !== '1' && engineName === 'chromium') {

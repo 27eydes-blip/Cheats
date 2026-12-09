@@ -832,3 +832,42 @@ The bot that plays these races (`src/sim/bot.ts`) is shared by the playtest and 
 - **The fix.** `SoftBackend.present` now hands the raster's bytes straight to the WebGL texture with `texSubImage2D`. It sets the texture's own premultiply flag and restores the previous binding. Canvas mode still uses the old path.
 - **Pixels.** The same build with the new path and the old one, compared: max channel delta 1 on Chromium and 4 on WebKit (rounding in the straight-alpha HUD). No pixel differs by more than 8.
 - **Result.** Local WebKit cpu went from 9/11 to 7/9 (p50/p95, five alternating pairs). The gate is unchanged.
+
+## Round 27: Run 4, phone glitch hunt (test like a phone, not a desktop)
+
+The Run 3 tests measured desktop frames at devicePixelRatio 1 with a mouse. The new setup is `scripts/phone.mjs` and `tests/e2e/phone.spec.ts`:
+- WebKit at iPhone size (390×844, dpr 3, touch, mobile viewport).
+- The game inside an iframe below a 57.33 px header, like the artifact viewer, with the host page scrolled.
+- Rotated to landscape and back, then backgrounded for 1.5 s and resumed.
+- A 120 Hz cadence: two game frames per real frame with exact 8.33 ms timestamps.
+- Chromium with the CPU throttled 4× (the only engine Playwright can throttle).
+
+Each frame logs its interval, CPU time, sim ticks, tier and touch/resize/resume flags (`src/core/trace.ts`). Canvas geometry is read after each frame's rendering steps, so it shows what was painted.
+
+### Glitch list (before → after)
+
+| # | Seen at | Glitch | Cause | Fix |
+|---|---|---|---|---|
+| 1 | iframe, title + race | Pixels crawl/shimmer as the camera moves | Flex centring left the canvas at half a device pixel (0,1.5 dev px); each source pixel covered 5 then 7 device pixels | Canvas origin snapped to the device-pixel grid after every size change (`applyCanvasSize`) |
+| 2 | landscape, rotate | Uneven pixel columns | CSS width 843.33 px (504×5/3); layout rounded it, so the canvas stretched by a hair | Backing sizes chosen so the CSS size is a whole CSS pixel on integer dpr (`chooseResolution`, unit test over 600 sizes) |
+| 3 | iframe resize, safe-area change | Possible one-frame blank or wrong-size canvas | Only `window.resize` was watched; a container change without it left the old size | ResizeObserver on `#game`, which redraws at once so the cleared canvas is never painted |
+| 4 | every race frame (Chromium) | Stutter every few frames | About 730 KB of garbage per frame and a GC every ~4 frames. Uint32 colours (above 2^31) were boxed at every call; there was a `subarray` view per sprite run, key strings and a closure per bee sprite even on cache hits, a closure called up to 15× per comb cell, and a HUD clock re-baked as a sprite | Colours travel as int32; plain copy loops; a numeric bee-sprite cache; a comb mask computed once per sheet; HUD numbers drawn from cached glyphs. Now **265 KB/frame, 25 GCs per 5 s (was 70)**. The rest is V8 boxing doubles in call arguments, which Safari's JavaScriptCore doesn't do |
+| 5 | back from background | World jumps forward | The first frame after resume carried the whole hidden time (clamped at 0.1 s = 6 catch-up ticks in one frame) | Resume is one ordinary frame (`visibilitychange`/`pageshow`); any stall is clamped at 1/15 s (4 ticks) |
+| 6 | 120 Hz | (checked, clean) | — | Ticks alternate 0/1 per frame and never double-step; interpolation carries the in-between frames. The hitch counter now measures against the display's real cadence (median of recent intervals), not a fixed 60 Hz |
+| 7 | GPU-bound phone | Frame drops the CPU-based quality tiers couldn't see | Quality only watched CPU time | Dropped frames (over 1.5× the display's own fast cadence) also step quality down, with the same 1 s / 5 s hysteresis. A steady 30 Hz iframe counts as nothing dropped; an alternating 16/33 ms pattern counts half |
+| 8 | boost | Colour fringes jumping at the screen edges | Chromatic aberration sampled nearest from the low-res frame, stepping a whole source pixel (6 device pixels) as boost rose and fell | Removed. The low tier also drops bloom (three of the four post passes) |
+| 9 | touch | A thumb in the letterbox or safe-area padding did nothing | Pointer listeners were on the canvas only | Listeners on the full-screen container, with pointer capture and `lostpointercapture`. The page can't rubber-band, scroll or pinch-zoom (non-passive `touchmove` outside sheets; `gesturestart` blocked) |
+| 10 | rotate (Firefox only) | One frame of the old canvas in the new layout | Firefox lays out and paints the iframe before its resize event or ResizeObserver reaches it | Out of the page's reach. On a phone the OS rotation animation covers it. The CI test still requires whole pixels on the grid for every visible frame |
+
+### Glitch catcher
+
+- `#debug` shows a "!" button. One tap packs the last 5 s of frames (interval, CPU, ticks, tier, touch/resize/resume flags) with the device, display cadence, canvas geometry, quality tier and game state into an `HR4.…` code of about 3 KB, with COPY.
+- `node scripts/glitchcode.mjs '<code>'` prints the summary and every hitch.
+- `#perf` (or `?perf`) now shows a live hitch counter: "hitches N (last X s ago)".
+
+### CI (phone setup, all three engines)
+
+`tests/e2e/phone.spec.ts`:
+- **Canvas geometry:** whole device pixels and on the grid in every visible frame, one size for a steady race, and exactly one backing change each way on rotation.
+- **No missed touches:** 12 drags, inside the canvas, on its edge and on the container, plus a real touchscreen tap; all counted and all the drag distance delivered.
+- **Frame times:** the same seeded phone-sized race twice in the iframe; any frame over 2× the median on both runs fails.
