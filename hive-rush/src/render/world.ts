@@ -20,7 +20,7 @@ import { pushItems } from './items';
 import { lerpPacked, packHex } from './color';
 import { BLEND_ADD, BLEND_ALPHA, type DisplayList, type Sprite } from './displaylist';
 import { drawSpaceBackground, drawSpacePlanes, pushSpaceProps, drawMouth, pushCorridorProps, flashColor } from './spaces';
-import { bee, LOOK_ZIP, RIVAL_LOOKS, RIVAL_TRAILS, type BeeLook, type Expr } from './sprites';
+import { bee, TILT_MAX, LOOK_ZIP, RIVAL_LOOKS, RIVAL_TRAILS, type BeeLook, type Expr } from './sprites';
 import { TunnelRenderer, Z_FAR, Z_MAX, type View } from './tunnel';
 import { VX, VY } from '../world/geometry';
 
@@ -678,7 +678,10 @@ export class World {
     const tt = this.title;
     const size = Math.round(this.zipPx() * (1 + 0.5 * tt));
     const frame = Math.floor(v.time * 30) & 3;
-    const spr = bee(LOOK_ZIP, size, frame, tt > 0.5 ? 'joy' : this.expr, v.time);
+    // banking into turns: a pre-painted tilt step (the title pose stays upright)
+    const tilt = tt > 0.5 ? 0 : Math.max(-TILT_MAX, Math.min(TILT_MAX, Math.round(this.bank * TILT_MAX)));
+    const ex = tilt !== 0 && this.expr !== 'smile' && this.expr !== 'grin' ? 'grin' : this.expr;
+    const spr = bee(LOOK_ZIP, size, frame, tt > 0.5 ? 'joy' : ex, v.time, false, tilt);
     const bob = Math.sin(v.time * 5.2) * (1.2 + 2 * tt);
     // on the title Zip is the star: centre stage, just below the middle
     const cx = this.t.px + (this.W / 2 - this.t.px) * tt;
@@ -693,7 +696,61 @@ export class World {
     const back = Math.round(140 * this.tube * (1 - tt));
     if (back > 4) this.L.decal.circle(cx, cy + 1, spr.w * 0.62, packHex('#2a0a1e'), BLEND_ALPHA, back);
     this.L.glow.circle(cx, cy + 2, spr.w * 0.42, packHex('#fff2b0'), BLEND_ADD, 14);
+    if (tt < 0.5) this.zipTrail(cx, cy + spr.h * 0.28, spr.w);
     this.L.fg.sprite(spr, x, y);
+  }
+
+  /** -1..1 bank of Zip (set by the scene from his sideways velocity) */
+  bank = 0;
+  /** 0..1 trail length (Flow lengthens it) */
+  trailLen = 0.3;
+  /** 0..1 extra fire on the trail (boost ignites it; Surge turns it gold) */
+  trailFire = 0;
+  private readonly tx = new Float32Array(24);
+  private readonly ty = new Float32Array(24);
+  private trailN = 0;
+  get zipScreenX(): number {
+    return this.zipX;
+  }
+  get zipScreenY(): number {
+    return this.zipY;
+  }
+
+  /**
+   * Zip's trail: his recent screen positions streaming down and out toward the camera, a tapered
+   * honey ribbon that grows with Flow and ignites (orange, white core, wider) on boost.
+   */
+  private zipTrail(cx: number, cy: number, w: number): void {
+    const tx = this.tx;
+    const ty = this.ty;
+    // history: newest first
+    for (let i = Math.min(this.trailN, tx.length - 1); i > 0; i--) {
+      tx[i] = tx[i - 1]!;
+      ty[i] = ty[i - 1]!;
+    }
+    tx[0] = cx;
+    ty[0] = cy;
+    this.trailN = Math.min(tx.length, this.trailN + 1);
+    const fire = this.trailFire;
+    const n = Math.min(this.trailN, Math.round(5 + this.trailLen * 14 + fire * 4));
+    if (n < 3 || this.reduced) return;
+    const g = this.L.glow;
+    const outer = fire > 0.05 ? lerpPacked(packHex('#ffb020'), packHex('#ff5a10'), Math.min(1, fire)) : packHex('#ffd24a');
+    const stream = 2.2 + this.view.speed * 0.12;
+    let lx = cx;
+    let ly = cy;
+    for (let i = 1; i < n; i++) {
+      const f = i / n;
+      // older samples drift down the screen (toward the camera) and fan with the old sway
+      const px = tx[i]! + (tx[i]! - this.W / 2) * f * 0.25;
+      const py = ty[i]! + i * stream;
+      const wd = w * (0.34 + 0.2 * fire) * (1 - f);
+      const a = Math.round((70 + 90 * fire) * (1 - f));
+      this.band(g, lx, ly, px, py, Math.max(1, wd), outer, BLEND_ADD, a);
+      if (fire > 0.1) this.band(g, lx, ly, px, py, Math.max(1, wd * 0.4), WHITE, BLEND_ADD, Math.round(a * fire));
+      lx = px;
+      ly = py;
+    }
   }
 
   /** Zip's sprite width in px for the current screen. */

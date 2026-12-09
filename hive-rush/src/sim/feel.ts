@@ -28,8 +28,8 @@ export const DEFAULT_FEEL: Feel = {
   steerTube: 0.012,
   steerRho: 0.0045,
   steerOpen: 0.028,
-  springTube: 16,
-  springOpen: 11,
+  springTube: 22,
+  springOpen: 16,
   cruise: 20,
   boost: 28,
   boostDrain: 0.38,
@@ -43,8 +43,8 @@ export const FEEL_RANGES: Record<keyof Feel, [number, number, number]> = {
   steerTube: [0.004, 0.03, 0.001],
   steerRho: [0.001, 0.012, 0.0005],
   steerOpen: [0.008, 0.07, 0.002],
-  springTube: [5, 30, 1],
-  springOpen: [4, 24, 1],
+  springTube: [5, 40, 1],
+  springOpen: [4, 32, 1],
   cruise: [14, 28, 0.5],
   boost: [20, 38, 0.5],
   boostDrain: [0.1, 1, 0.02],
@@ -53,7 +53,7 @@ export const FEEL_RANGES: Record<keyof Feel, [number, number, number]> = {
   hitRecover: [0.3, 3, 0.1],
 };
 
-const KEY = 'hive-rush.feel.v1';
+const KEY = 'hive-rush.feel.v2';
 
 export function loadFeel(): Feel {
   try {

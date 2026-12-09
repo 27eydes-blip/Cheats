@@ -13,7 +13,8 @@ import spacesData from '../data/spaces.json';
 import { spaceLine, lineEase, TUBE_Y, type XY } from '../world/flight';
 import { VX, VY } from '../world/geometry';
 import { SEGMENTS, type Segment, type VisibleSegment } from '../world/track';
-import { shortcutSide, SHORTCUT_X, SHORTCUT_Y } from '../world/items';
+import { shortcutSide, SHORTCUT_X, SHORTCUT_Y, CURTAIN_U, CURTAIN_X, CURTAIN_HALF } from '../world/items';
+export { CURTAIN_U };
 import { zoneColor, zoneMixAt, type ZoneMix } from '../world/zones';
 import { lerpPacked, packHex } from './color';
 import { BLEND_ADD, BLEND_ALPHA, type DisplayList } from './displaylist';
@@ -1205,8 +1206,6 @@ const drawPaw: PropFn = (w, d, o) => {
   }
 };
 
-/** metres into the Great Chamber of its honey curtain */
-export const CURTAIN_U = 46;
 
 function chamberProps(w: World, vs: VisibleSegment): void {
   const seg = vs.seg;
@@ -1260,14 +1259,14 @@ function chamberProps(w: World, vs: VisibleSegment): void {
     [68, -7.5, 1.1],
     [92, 6.5, 0.9],
     // the money shot: a wide honey curtain right beside the racing line, framed as you enter
-    [CURTAIN_U, 99, 2.6],
+    [CURTAIN_U, 99, CURTAIN_HALF],
     [130, -6, 1.0],
   ] as const) {
     const z = vs.zs + fu;
     if (z < 0.6 || z > Z_MAX - 1 || z < vs.z0 - 2 || z > vs.z1 + 2) continue;
     const o = w.props.push(z, drawFall);
     const d = w.props.d;
-    d[o] = fx === 99 ? lineAt(seg, fu).x + 3.1 : fx;
+    d[o] = fx === 99 ? lineAt(seg, fu).x + CURTAIN_X : fx;
     d[o + 1] = z;
     d[o + 2] = fw;
     d[o + 3] = -7;

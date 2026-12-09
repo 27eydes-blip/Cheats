@@ -10,14 +10,14 @@
 import { SIM_DT } from '../core/loop';
 import { Rng } from '../core/rng';
 import { lineEase, spaceLine, type XY } from '../world/flight';
-import { ITEM, ITEMS, ZIP_AHEAD, SHORTCUT_GAIN, shortcutSide, SHORTCUT_X } from '../world/items';
+import { ITEM, ITEMS, ZIP_AHEAD, SHORTCUT_GAIN, shortcutSide, SHORTCUT_X, CURTAIN_U, CURTAIN_X, CURTAIN_HALF } from '../world/items';
 import { segmentAt, TRACK_LENGTH, wrap } from '../world/track';
 import { AttractPilot, type PilotControl } from './attract';
 import type { Feel } from './feel';
 
 export const RIVALS = 5;
 export type RacePhase = 'countdown' | 'racing' | 'finished';
-export type RaceEventType = 'count' | 'go' | 'pollen' | 'ring' | 'hit' | 'shortcut' | 'finish' | 'pass' | 'passed';
+export type RaceEventType = 'count' | 'go' | 'pollen' | 'ring' | 'hit' | 'shortcut' | 'finish' | 'pass' | 'passed' | 'close' | 'boost';
 export interface RaceEvent {
   type: RaceEventType;
   /** count: number shown; pollen: chain length; hit: item kind; finish: place */
@@ -57,6 +57,8 @@ export class Race {
   place = RIVALS + 1;
   finishTime = 0;
   shortcuts = 0;
+  closes = 0;
+  hits = 0;
   readonly rivalS = new Float64Array(RIVALS);
   readonly rivalPrev = new Float64Array(RIVALS);
   private readonly rivalSpeed = new Float64Array(RIVALS);
@@ -103,7 +105,7 @@ export class Race {
     for (let i = 0; i < RIVALS; i++) {
       this.rivalS[i] = start + 3 + i * 2.2;
       this.rivalPrev[i] = this.rivalS[i]!;
-      this.rivalSkill[i] = 0.965 + 0.016 * i + this.rng.float() * 0.02;
+      this.rivalSkill[i] = 1.07 + 0.04 * i + this.rng.float() * 0.02;
       this.rivalSpeed[i] = 0;
       this.rivalFinish[i] = 0;
     }
@@ -151,7 +153,9 @@ export class Race {
       const burn = this.boostHeld && this.meter > 0.01;
       if (burn) this.meter = Math.max(0, this.meter - f.boostDrain * dt);
       this.meter = Math.min(1, this.meter + 0.025 * dt);
+      const was = this.ctl.boosting;
       this.ctl.boosting = burn || this.ringT > 0;
+      if (this.ctl.boosting && !was) this.events.push({ type: 'boost', a: 0 });
     } else {
       // after the line: coast on, hands off
       this.ctl.boosting = false;
@@ -163,7 +167,7 @@ export class Race {
     this.ctl.speedMul = Math.min(1, this.ctl.speedMul + ((1 - f.hitSlow) / Math.max(0.1, f.hitRecover)) * dt);
     this.hitT += dt;
     this.chainT += dt;
-    if (this.chainT > 1.4) this.chain = 0;
+    if (this.chainT > 1.5) this.chain = 0;
 
     const s0 = c.s;
     this.pilot.step();
@@ -227,6 +231,8 @@ export class Race {
       } else this.offX *= end;
       this.offY *= end;
       this.offX = Math.max(-maxX, Math.min(maxX, this.offX));
+      // the honey curtain is scenery to skim past, not a wall of yellow: a soft edge beside it
+      if (seg.kind === 'chamber' && u > CURTAIN_U - 10 && u < CURTAIN_U + 4) this.offX = Math.min(this.offX, CURTAIN_X - CURTAIN_HALF - 0.7);
       this.offY = Math.max(-1.6, Math.min(2.2, this.offY));
     }
     this.ctl.offX = this.offX;
@@ -272,16 +278,25 @@ export class Race {
             return;
           }
           break;
-        default:
-          if (d < (HIT_R[it.kind] ?? 0.6)) {
+        default: {
+          const hr = HIT_R[it.kind] ?? 0.6;
+          if (d >= hr && d < hr + 0.7) {
+            // a near miss: the thrill of a dodge
+            this.closes++;
+            this.events.push({ type: 'close', a: it.kind });
+            break;
+          }
+          if (d < hr) {
             this.taken[it.id] = 2;
             this.ctl.speedMul = this.feel.hitSlow;
             this.chain = 0;
             this.hitT = 0;
+            this.hits++;
             this.ringT = 0;
             this.events.push({ type: 'hit', a: it.kind });
           }
           break;
+        }
       }
     }
   }
@@ -295,11 +310,12 @@ export class Race {
       if (!racing) break;
       const rel = this.rivalS[i]! - me;
       let band = 1;
-      if (rel > 18) band = 1 - Math.min(0.12, (rel - 18) * 0.004);
-      else if (rel < -14) band = 1 + Math.min(0.16, (-14 - rel) * 0.006);
+      // mild, invisible rubber band: at most 8% either way
+      if (rel > 18) band = 1 - Math.min(0.08, (rel - 18) * 0.003);
+      else if (rel < -14) band = 1 + Math.min(0.08, (-14 - rel) * 0.003);
       // each rival boosts now and then
       if (this.rivalBoost[i]! > 0) this.rivalBoost[i] = this.rivalBoost[i]! - dt;
-      else if (this.rng.float() < dt * 0.09) this.rivalBoost[i] = 1.2 + this.rng.float();
+      else if (this.rng.float() < dt * 0.12) this.rivalBoost[i] = 1.2 + this.rng.float();
       const boosting = this.rivalBoost[i]! > 0;
       const seg = segmentAt(this.rivalS[i]!);
       const target = (boosting || seg.kind === 'drop' ? f.boost * 0.96 : f.cruise) * this.rivalSkill[i]! * band;

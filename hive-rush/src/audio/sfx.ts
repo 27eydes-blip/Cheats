@@ -118,6 +118,55 @@ export class Sfx {
     notes.forEach((s, i) => this.tone(523 * Math.pow(2, s / 12), 0.3, 'square', 0.09, 1, i * 0.11));
   }
 
+  /** near miss: a quick filtered-noise whoosh */
+  close(): void {
+    this.noise(0.22, 2400, 6, 0.22);
+  }
+
+  /** boost: a sub-bass whoomp with a rising hiss on top */
+  whoomp(): void {
+    this.tone(70, 0.45, 'sine', 0.35, 0.55);
+    this.tone(140, 0.25, 'triangle', 0.12, 0.6);
+    this.noise(0.35, 900, 3, 0.12, 3);
+  }
+
+  /** overtake: a fast pass-by whoosh and a bright blip */
+  overtake(): void {
+    this.noise(0.3, 1600, 4, 0.18, 0.5);
+    this.pass();
+  }
+
+  private noiseBuf: AudioBuffer | null = null;
+  private noise(dur: number, freq: number, q: number, vol: number, slide = 1): void {
+    const c = this.ctx;
+    if (!c || !this.master || this.muted) return;
+    if (!this.noiseBuf) {
+      const n = Math.floor(c.sampleRate * 0.6);
+      this.noiseBuf = c.createBuffer(1, n, c.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      let s = 777;
+      for (let i = 0; i < n; i++) {
+        s = (s * 1103515245 + 12345) & 0x7fffffff;
+        d[i] = s / 0x7fffffff - 0.5;
+      }
+    }
+    const t = c.currentTime;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = q;
+    f.frequency.setValueAtTime(freq, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(60, freq * slide), t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t);
+    src.stop(t + dur + 0.02);
+  }
+
   tap(): void {
     this.tone(880, 0.06, 'square', 0.06);
   }

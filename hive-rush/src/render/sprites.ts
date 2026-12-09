@@ -454,13 +454,26 @@ export const LOOK_WASP_SIDE: BeeLook = { body: ['#8a2000', '#e04a00', '#ff8a1a',
 const INK = packHex('#24102a');
 const INK_SOFT = packHex('#3a1c1c');
 
-export function bee(look: BeeLook, px: number, frame: number, expr: Expr = 'smile', t = 0, mirror = false): Sprite {
+export function bee(look: BeeLook, px: number, frame: number, expr: Expr = 'smile', t = 0, mirror = false, tilt = 0): Sprite {
   const w = bucket(px);
   // antennae bob and scarf flutter only matter for big sprites: quantise time for those
-  const tq = w >= 20 ? Math.floor(t * 8) % 4 : 0;
-  const key = `bee:${RIVAL_LOOKS.indexOf(look)}:${look.view}:${look.body[1]}:${look.carry ?? ''}:${frame & 3}:${expr}:${tq}:${mirror ? 1 : 0}`;
-  return paint(key, w, beePainter(look, frame, expr, tq / 8, mirror), { ink: INK, aspect: look.view === 'side' ? 0.8 : 1.05 });
+  // (a banking sprite holds still instead: fewer variants to paint)
+  const tq = w >= 20 && tilt === 0 ? Math.floor(t * 8) % 4 : 0;
+  const key = `bee:${RIVAL_LOOKS.indexOf(look)}:${look.view}:${look.body[1]}:${look.carry ?? ''}:${frame & 3}:${expr}:${tq}:${mirror ? 1 : 0}:${tilt}`;
+  const base = beePainter(look, frame, expr, tq / 8, mirror);
+  if (tilt === 0) return paint(key, w, base, { ink: INK, aspect: look.view === 'side' ? 0.8 : 1.05 });
+  // banking: the painter samples a rotated frame (tilt steps of TILT_STEP rad); a little wider
+  // canvas so the wing tips are not clipped
+  const a = tilt * TILT_STEP;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  const k = 1.12;
+  return paint(key, Math.round(w * k), (u, v, o) => base((u * ca - v * sa) * k, (u * sa + v * ca) * k, o), { ink: INK, aspect: 1.05 });
 }
+
+/** banking sprite step (rad) and the steps either way */
+export const TILT_STEP = 0.11;
+export const TILT_MAX = 3;
 
 // ---------------------------------------------------------------------------------------------
 // props
@@ -617,6 +630,8 @@ export function shard(px: number, seed: number, tone: [string, string, string]):
 export function warmCommonSprites(zipPx: number, titlePx = 0): void {
   if (titlePx) for (let f = 0; f < 4; f++) for (let tq = 0; tq < 4; tq++) queueWarm(() => bee(LOOK_ZIP, titlePx, f, 'joy', tq / 8));
   for (const e of ['smile', 'grin', 'wide', 'joy'] as const) for (let f = 0; f < 4; f++) for (let tq = 0; tq < 4; tq++) queueWarm(() => bee(LOOK_ZIP, zipPx, f, e, tq / 8));
+  // Zip banking into turns
+  for (const e of ['smile', 'grin'] as const) for (let b = 1; b <= TILT_MAX; b++) for (const sg of [-1, 1]) for (let f = 0; f < 4; f++) queueWarm(() => bee(LOOK_ZIP, zipPx, f, e, 0, false, b * sg));
   const looks: [BeeLook, boolean][] = [
     ...RIVAL_LOOKS.map((l) => [l, false] as [BeeLook, boolean]),
     [LOOK_WORKER, false],

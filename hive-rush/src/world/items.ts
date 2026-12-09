@@ -57,6 +57,11 @@ export function shortcutSide(seg: Segment): number {
 }
 export const SHORTCUT_X = 4.3;
 export const SHORTCUT_Y = 0.1;
+/** the Great Chamber's honey curtain: metres in, its centre's offset right of the line, half-width */
+export const CURTAIN_U = 46;
+export const CURTAIN_X = 3.5;
+export const CURTAIN_HALF = 1.5;
+
 /** metres a shortcut saves */
 export const SHORTCUT_GAIN = 24;
 
@@ -89,9 +94,15 @@ function build(): Item[] {
       }
       // a boost ring low in the tube in every other corridor
       if (seg.index % 4 === 2) add(ITEM.ring, s0 + 62, 0, TUBE_Y, 0.62);
-      // a sticky honey drip off to one side, where the spiral is not
-      const th = -Math.PI / 2 - 1.1 * Math.sign(Math.sin(64 * 0.09 + ph) || 1);
-      if (seg.index > 0) add(ITEM.drip, s0 + 64, Math.cos(th) * tubeR(0.55), Math.sin(th) * tubeR(0.55), 0.45);
+      // a sticky honey drip well across the tube from the spiral, early enough that you are still
+      // free to orbit (near the mouth Zip is eased to the bottom to thread the hole, so a drip
+      // there could not be dodged: playtest round 21)
+      if (seg.index > 0) {
+        const du = 33;
+        const ths = -Math.PI / 2 + 1.9 * Math.sin(du * 0.09 + ph);
+        const th = ths + Math.PI * 0.65 * (Math.sin(du * 0.09 + ph) >= 0 ? -1 : 1);
+        add(ITEM.drip, s0 + du, Math.cos(th) * tubeR(0.55), Math.sin(th) * tubeR(0.55), 0.45);
+      }
       continue;
     }
     // boost rings on the racing line
@@ -104,7 +115,9 @@ function build(): Item[] {
     for (const [fa, fb, amp, ph] of [
       [0.12, 0.33, 1.9, 0],
       [0.48, 0.66, 1.7, 2],
+      [0.78, 0.9, 1.5, 4],
     ] as const) {
+      if (seg.fork && fa > 0.7) continue;
       for (let u = L * fa; u <= L * fb; u += 1.9) {
         const p = lineAtU(seg, u);
         const o = amp * Math.sin(u * 0.16 + ph + seg.index);

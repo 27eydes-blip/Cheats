@@ -539,3 +539,60 @@ Kept. The breach is held back by its own clutter; the events come next.
   - pollen notes, ring whoosh, hit thud, shortcut arpeggio, countdown beeps, overtake blip and finish fanfare.
 - **Perf while racing 5 rivals:** cpuP95 8.2 ms Chromium, 10 Firefox, 11 WebKit. The WebKit title screen sits at 11 ms p95, with one 13 ms outlier out of 3 runs. That is the thinnest margin, so I'm watching it.
 - **Known issue:** the honey curtain at u=46 is within steering reach, and flying through it fills the screen with yellow for about half a second. I've kept it for now: it reads as "splash through the waterfall".
+
+# Run 1: playable, fast, juicy
+
+## Round 20: Game feel pass
+- **Steering:** the springs are stiffer (critically damped, stiffness 22 in tubes and 16 in the open, up from 16/11). That puts the time constant at about 45–60 ms, so Zip follows the thumb with no visible lag. The Feel Lab storage key is bumped to v2 so the new defaults apply.
+  - Zip **banks**: pre-painted tilt sprites, ±3 steps of 0.11 rad, driven by his sideways velocity (the tube orbit relative to the camera roll, or the drift in open spaces) and smoothed over 70 ms.
+  - The tilted variants are warmed at boot, so nothing is painted mid-race.
+- **Pollen:** each pickup in a chain plays the next note up a pentatonic scale, and the chain resets after 1.5 s.
+  - A gold particle flies from Zip to the counter on an eased curve with a sideways flick. When it lands, the counter pops a size up with a glow.
+- **Near miss:** a hazard passing 0–0.7 m outside its hit radius counts as a dodge. It triggers a "CLOSE!" pop by Zip, 60 ms of slow motion (×0.3), a white sparkle burst, a whoosh and a light haptic tick.
+  - Close calls are counted on the results screen.
+- **Boost:** the FOV punches 13% wider and settles over 0.22 s. A sub-bass whoomp (70 Hz sine plus a rising noise hiss) and a medium haptic play.
+  - Zip's new trail ignites: it turns orange with a white core and gets wider and longer.
+- **Zip's trail:** a ribbon behind Zip made from his recent screen positions, streaming down toward the camera. Its length is wired to a `trailLen` value that Run 2's Flow meter will drive.
+- **Hit:** 50 ms hit-stop (the sim freezes), camera shake, a red edge flash and dark honey splats that slap onto the "lens" and slide down. Speed drops to ×0.55 and recovers smoothly; there is never a dead stop. A heavy haptic plays.
+- **Overtake:** a "+1" pops by the place counter (eased back-out), with a whoosh and a blip.
+- **Finish:**
+  - the last 22 m play in slow motion, easing down to ×0.42;
+  - pollen-coloured confetti and a success haptic;
+  - results animate in: the heading drops with an overshoot, then each row slides in with its number rolling up (time, best, pollen, close calls, shortcuts), and REMATCH rises in.
+  - REMATCH is tappable from the first frame of the results.
+- **Haptics:** `core/haptics.ts` calls Capacitor Haptics when the native shell provides it, and does nothing on the web.
+- **Easing:** every HUD animation uses easeOutBack, easeOutCubic, easeInCubic or easeInOut. There are no linear snaps.
+
+## Round 20: HUD
+- **Top left:** place, big (scale 4), with "/6".
+- **Top right:** time (scale 2) and the pollen count (scale 2, popping).
+- **Progress bar** under the top row: the lap from start to finish, rivals as dots in their trail colours, Zip as a bigger gold dot, and a chequered flag at the end.
+- **Bottom right:** the boost button with its meter.
+- **Space banners** (the zone names) slam in when Zip enters each space.
+- **Safe area:** the canvas already sits inside `env(safe-area-inset-*)`, because `#game` is padded, so the HUD only adds a 2 px margin for rounded corners.
+
+## Round 21: Self-playtest (`scripts/playtest.ts`, `scripts/replay.mjs`)
+The playtest runs 20 headless races per skill level. Its bot is human-ish: it re-plans every 0.2–0.35 s, aims with noise, dodges hazards it sees and chases pollen, rings and shortcuts.
+
+**Findings and fixes:**
+1. **Unfair: every corridor's honey drip was hit 20 of 20 times, even by a perfect dodger.**
+   - The drips sat 8 m before each mouth, where Zip is eased to the bottom of the tube to thread the hole, and within hit range of that spot.
+   - Fix: they now sit 33 m in, 117° round the tube from the pollen spiral.
+   - After the fix, the worst hazard is hit in 7/20 races by a decent bot and 1/20 by a near-perfect one. Close calls per race rose from 1.8 to 7.4, because hazards are now near the line rather than on it.
+2. **Too easy: the skilled bot won 20/20.**
+   - Rival base pace is now 1.07–1.23× cruise, and they boost more often. The rubber band is mild, at ±8%.
+   - Result:
+
+     | Bot | Avg place | 1st place finishes |
+     |---|---|---|
+     | Skilled (0.9) | 2.1 | 3/20 |
+     | Middling (0.6) | 2.4 | — |
+     | Sloppy (0.3) | 3.1 | — |
+     | Hands-off | 6th, every race | — |
+3. **Boring stretches of more than 3 s:** a few of 3–4 s, late in the Breach and at the river exit. Every open space now gets a third pollen trail at 78–90% of its length, except forks, which already have their branch trails.
+4. **Honey curtain:** the bot steered into it every race. Its half-width of 2.6 m put the inner edge 0.5 m from the line, and the screen went fully yellow.
+   - Fix: the curtain is now 1.5 m half-width, centred 3.5 m right of the line. A soft steering edge beside it stops Zip 0.7 m short, so you skim it.
+5. **Watched replays:** 5 browser races with a bot on real mouse and keys, one frame per second.
+   - Found: Space, the boost key, restarted the race the instant it finished, skipping the results. Key rematch now needs the results to have been up for 1.2 s, and ignores key repeat.
+   - HUD and pops read fine. The pollen count was too small to read at a glance, so it is now scale 2.
+- **Perf** (Chromium e2e): title 5.8 ms, mid-race 7.3 ms, racing 5 rivals 7.0 ms p95.

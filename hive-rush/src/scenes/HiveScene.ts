@@ -30,6 +30,7 @@ import { loadFeel, type Feel } from '../sim/feel';
 import { RaceHud, inRect } from '../ui/hud';
 import { mountFeelLab } from '../ui/feellab';
 import { Sfx } from '../audio/sfx';
+import { haptics } from '../core/haptics';
 
 const HINT_KEY = 'hive-rush.hinted.v1';
 const BEST_KEY = 'hive-rush.best.v1';
@@ -105,6 +106,11 @@ export class HiveScene extends Phaser.Scene {
   private lastPX = 0;
   private lastPY = 0;
   private keys = { l: false, r: false, u: false, d: false, boost: false };
+  /** juice: real seconds of hit-stop (sim frozen) and of slow motion left, and the FOV punch */
+  private hitStop = 0;
+  private slowMo = 0;
+  private fovPunch = 0;
+  private bank = 0;
   private backend!: RenderBackend;
   private tex: Phaser.Textures.CanvasTexture | null = null;
   private image: Phaser.GameObjects.Image | null = null;
@@ -222,6 +228,10 @@ export class HiveScene extends Phaser.Scene {
     this.world.rivalDz = new Float32Array(RIVALS);
     this.hud.showHint = store.get(HINT_KEY) === null;
     this.hud.newBest = false;
+    this.hud.reset();
+    this.hud.safe = { top: 2, bottom: 2, left: 2, right: 2 };
+    this.hitStop = 0;
+    this.slowMo = 0;
     store.set(HINT_KEY, '1');
     this.steerId = -1;
     this.boostId = -1;
@@ -309,11 +319,11 @@ export class HiveScene extends Phaser.Scene {
         if (down) {
           this.sfx.unlock();
           if (this.showTitle && !this.race) this.startRace();
-          else if (this.race?.phase === 'finished' && k === ' ') this.startRace();
+          else if (this.race?.phase === 'finished' && k === ' ' && !e.repeat && this.race.t - this.race.finishTime > 1.2) this.startRace();
         }
       } else if (down && (k === 'enter' || k === 'r')) {
         this.sfx.unlock();
-        if (!this.race || this.race.phase === 'finished') this.startRace();
+        if (!this.race || (this.race.phase === 'finished' && this.race.t - this.race.finishTime > 1.2)) this.startRace();
       } else if (down && k === 'escape' && this.race) this.toMenu();
       else return;
       e.preventDefault();
@@ -352,15 +362,30 @@ export class HiveScene extends Phaser.Scene {
         case 'hit':
           this.sfx.hit();
           this.shake = 2.6;
+          this.hitStop = 0.05;
+          haptics.thud();
+          break;
+        case 'close':
+          this.sfx.close();
+          this.slowMo = Math.max(this.slowMo, 0.06);
+          haptics.tick();
+          break;
+        case 'boost':
+          this.sfx.whoomp();
+          this.fovPunch = 1;
+          haptics.bump();
           break;
         case 'shortcut':
           this.sfx.shortcut();
           break;
         case 'pass':
-          this.sfx.pass();
+          this.sfx.overtake();
+          haptics.tick();
           break;
         case 'finish': {
           this.sfx.finish(ev.a);
+          this.hud.confetti(this.res.width, this.res.height);
+          haptics.success();
           const t = r.finishTime;
           if (!this.hud.best || t < this.hud.best) {
             this.hud.newBest = this.hud.best > 0;
@@ -479,7 +504,19 @@ export class HiveScene extends Phaser.Scene {
     this.updateTitlePose(dt);
     this.raceInput();
     const race = this.race;
-    const alpha = this.loop.advance(dt, () => (race ? race.step() : this.pilot.step()));
+    // juice time: hit-stop freezes the sim for a beat, near misses and the last metres slow it
+    let scale = 1;
+    if (race) {
+      if (this.hitStop > 0) {
+        scale = 0;
+        this.hitStop -= realDt;
+      } else if (this.slowMo > 0) {
+        scale = 0.3;
+        this.slowMo -= realDt;
+      }
+      if (race.phase === 'racing' && race.toGo < 22) scale = Math.min(scale, 0.42 + 0.58 * (race.toGo / 22));
+    }
+    const alpha = this.loop.advance(dt * scale, () => (race ? race.step() : this.pilot.step()));
     this.raceEvents();
     this.shake = Math.max(0, this.shake - dt * 4);
     const t1 = performance.now();
@@ -501,6 +538,8 @@ export class HiveScene extends Phaser.Scene {
     this.world.frame(this.view, L, reduced, EXPRS[this.pilot.cur.expr] ?? 'smile');
     const seg = segmentAt(this.view.s + 2);
     this.title.draw(L.ui, this.res.width, this.res.height, this.view.time, this.showTitle, seg.open ? seg.index : -1, vdt);
+    this.hud.zipX = this.world.zipScreenX;
+    this.hud.zipY = this.world.zipScreenY;
     if (this.race) this.hud.draw(L.ui, this.res.width, this.res.height, this.race, vdt, this.race.boostHeld, this.view.time);
     this.sfx.wind(this.view.speed, this.view.boost, this.pilot.cur.open);
     const t2 = performance.now();
@@ -581,6 +620,16 @@ export class HiveScene extends Phaser.Scene {
     if (race && dz) for (let i = 0; i < RIVALS; i++) dz[i] = race.rivalAhead(i, alpha, v.s);
     // FOV breathes with speed and boost, and widens in open spaces
     v.fov = fovFor(v.speed, v.boost, l(a.open, b.open));
+    // boost kicks the FOV wide for a moment before the steady boost FOV takes over
+    const fdt = Math.max(0, v.time - this.lastViewTime);
+    this.fovPunch *= Math.exp(-fdt / 0.22);
+    v.fov /= 1 + 0.13 * this.fovPunch;
+    // Zip banks into his sideways motion (tube orbit or open-space drift), smoothed
+    const open = l(a.open, b.open);
+    const lat = open > 0.5 ? b.ovx * 0.11 : (b.thetaVel - (b.theta - b.roll) * 2) * 0.2;
+    this.bank += (Math.max(-1, Math.min(1, lat)) - this.bank) * (1 - Math.exp(-fdt / 0.07));
+    this.world.bank = this.race ? this.bank : this.bank * 0.5;
+    this.world.trailFire = v.boost;
     v.swayX = reducedMotion ? 0 : Math.sin(v.time * 0.9) * 0.6;
     v.swayY = reducedMotion ? 0 : Math.sin(v.time * 1.3 + 1) * 0.5 - (this.res.height > this.res.width ? this.res.height * 0.04 : 0);
     // a fine buzz that grows with speed: still at cruise, rattling flat out on boost
