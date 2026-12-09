@@ -196,7 +196,7 @@ in vec2 p;void main(){gl_Position=vec4(p,0,1);}`;
       const rad = ph ? Math.min(W * 0.4, Hh * 0.22) : Math.min(Hh * 0.3, W * 0.2);
       const wrapRight = Math.min(W, (W + 1200) / 2) - (ph ? 0 : 40);
       const cx = ph ? W * 0.5 : wrapRight - rad * 1.08;
-      const cy = ph ? 72 + rad * 1.3 : Hh * 0.53;
+      const cy = ph ? 64 + rad * 1.12 : Hh * 0.53;
       gl.uniform2f(U.R, canvas.width, canvas.height);
       gl.uniform1f(U.T, t);
       gl.uniform2f(U.M, mx * dpr, (Hh - my) * dpr);

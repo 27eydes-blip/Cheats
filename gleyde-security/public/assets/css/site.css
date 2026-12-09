@@ -727,6 +727,11 @@ button:hover > .arrow,
 .story-rail li.is-on::before {
   background: currentColor;
 }
+@media (max-width: 599px) {
+  .story-rail {
+    display: none;
+  }
+}
 .story-scenes {
   position: relative;
   margin-top: -100vh;
@@ -866,7 +871,7 @@ button:hover > .arrow,
 }
 @media (max-width: 899px) {
   .story-stage::after {
-    background: linear-gradient(180deg, transparent 18%, rgba(11, 11, 12, 0.55) 40%, rgba(11, 11, 12, 0.92) 58%, var(--bg) 100%);
+    background: linear-gradient(180deg, transparent 0%, rgba(11, 11, 12, 0.15) 16%, rgba(11, 11, 12, 0.82) 34%, var(--bg) 46%);
   }
   .vault-fallback {
     place-items: start center;
@@ -2102,6 +2107,7 @@ a.card:hover .arrow {
   position: fixed;
   left: 0;
   top: 0;
+  transform: translate3d(-100px, -100px, 0);
   z-index: 450;
   width: 34px;
   height: 34px;

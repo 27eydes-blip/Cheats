@@ -372,7 +372,7 @@
       ring.setAttribute("aria-hidden", "true");
       document.body.append(ring);
       root.classList.add("has-cursor-light");
-      let tx = 0, ty = 0, x = 0, y = 0, raf = 0;
+      let tx = -100, ty = -100, x = -100, y = -100, raf = 0;
       const HOT = "a, button, summary, label, select, [role='button'], .copy-btn";
       const TEXT = "input:not([type='checkbox']):not([type='radio']), textarea";
       const frame = () => {
