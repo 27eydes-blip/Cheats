@@ -20,6 +20,7 @@ export class SoftBackend implements RenderBackend {
   }
 
   resize(w: number, h: number): void {
+    this.allocated = false;
     this.image = this.ctx.createImageData(w, h);
     this.raster = new SoftRaster(w, h, new Uint32Array(this.image.data.buffer));
     this.raster.straight = this.straight;
@@ -37,9 +38,40 @@ export class SoftBackend implements RenderBackend {
   }
 
   present(): void {
+    if (this.uploadDirect()) return;
     this.ctx.putImageData(this.image, 0, 0);
     this.tex.refresh();
   }
+
+  /**
+   * WebGL: hand the raster's bytes straight to the frame texture with texSubImage2D. The canvas
+   * path (putImageData, then texImage2D from the canvas) copies the frame twice more and
+   * reallocates the texture every frame; WebKit pays ~1 ms+ for it.
+   */
+  private uploadDirect(): boolean {
+    const src = this.tex.source[0] as unknown as { glTexture?: { webGLTexture: WebGLTexture | null; pma: boolean; width: number; height: number } | null; renderer?: { gl?: WebGLRenderingContext } };
+    const wrap = src?.glTexture;
+    const gl = src?.renderer?.gl;
+    if (!wrap?.webGLTexture || !gl || gl.isContextLost()) return false;
+    const { width: w, height: h } = this.image;
+    gl.activeTexture(gl.TEXTURE0);
+    const prev = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
+    gl.bindTexture(gl.TEXTURE_2D, wrap.webGLTexture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, wrap.pma);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    const bytes = new Uint8Array(this.image.data.buffer, 0, w * h * 4);
+    if (wrap.width !== w || wrap.height !== h || !this.allocated) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      wrap.width = w;
+      wrap.height = h;
+      this.allocated = true;
+    } else {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, prev);
+    return true;
+  }
+  private allocated = false;
 }
 
 export function drawList(r: SoftRaster, list: DisplayList): void {
