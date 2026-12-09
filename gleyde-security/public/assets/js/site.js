@@ -125,6 +125,7 @@
     initTurnstile();
     initContactForm();
     initMotion();
+    initPolish();
   }
 
   /* ---------- Contact form ---------- */
@@ -357,6 +358,79 @@
         status.focus();
       }
     });
+  }
+
+  /* ---------- Polish: cursor ring and light, connection notice, tracker count ----------
+     All decorative or informational. Fine pointers only for the cursor; nothing runs
+     while the pointer is still, and reduced motion turns the cursor effects off. */
+  function initPolish() {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (fine && !reduce) {
+      const ring = document.createElement("div");
+      ring.className = "cursor-ring";
+      ring.setAttribute("aria-hidden", "true");
+      document.body.append(ring);
+      root.classList.add("has-cursor-light");
+      let tx = 0, ty = 0, x = 0, y = 0, raf = 0;
+      const HOT = "a, button, summary, label, select, [role='button'], .copy-btn";
+      const TEXT = "input:not([type='checkbox']):not([type='radio']), textarea";
+      const frame = () => {
+        x += (tx - x) * 0.22;
+        y += (ty - y) * 0.22;
+        ring.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+        raf = Math.abs(tx - x) + Math.abs(ty - y) > 0.3 ? requestAnimationFrame(frame) : 0;
+      };
+      document.addEventListener("pointermove", (e) => {
+        if (e.pointerType !== "mouse") return;
+        tx = e.clientX;
+        ty = e.clientY;
+        root.style.setProperty("--cx", `${tx}px`);
+        root.style.setProperty("--cy", `${ty}px`);
+        const t = e.target instanceof Element ? e.target : null;
+        ring.classList.add("on");
+        ring.classList.toggle("text", !!t?.closest(TEXT));
+        ring.classList.toggle("hot", !t?.closest(TEXT) && !!t?.closest(HOT));
+        if (!raf) raf = requestAnimationFrame(frame);
+      }, { passive: true });
+      document.documentElement.addEventListener("pointerleave", () => ring.classList.remove("on"));
+      document.addEventListener("pointerdown", () => ring.classList.add("press"));
+      document.addEventListener("pointerup", () => ring.classList.remove("press"));
+    }
+
+    /* Connection notice: say so plainly, and reassure that typed text is kept. */
+    let note = null, hideT = 0;
+    const say = (text, ok) => {
+      if (!note) {
+        note = document.createElement("p");
+        note.className = "net-note";
+        note.setAttribute("role", "status");
+        document.body.append(note);
+      }
+      clearTimeout(hideT);
+      note.textContent = text;
+      note.classList.toggle("ok", ok);
+      requestAnimationFrame(() => note.classList.add("show"));
+      if (ok) hideT = setTimeout(() => note.classList.remove("show"), 3200);
+    };
+    window.addEventListener("offline", () => say("You're offline. Anything you've typed stays on this page.", false));
+    window.addEventListener("online", () => say("Back online.", true));
+
+    /* Privacy page: count requests this page made to other sites (it should be zero). */
+    const tc = document.querySelector("[data-tracker-count]");
+    if (tc && "performance" in window) {
+      const show = () => {
+        const outside = performance.getEntriesByType("resource").filter((r) => {
+          try { return new URL(r.name).origin !== location.origin; } catch { return false; }
+        }).length;
+        tc.textContent = outside === 0
+          ? "Checked live in your browser: this page made 0 requests to other sites."
+          : `Checked live in your browser: this page made ${outside} request${outside === 1 ? "" : "s"} to other sites.`;
+        tc.hidden = false;
+      };
+      if (document.readyState === "complete") show();
+      else window.addEventListener("load", show, { once: true });
+    }
   }
 
   if (document.readyState === "loading") {

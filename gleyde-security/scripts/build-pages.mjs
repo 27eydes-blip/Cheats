@@ -41,6 +41,20 @@ const esc = (s) => String(s).replace(/&(?![a-z#0-9]+;)/gi, "&amp;").replace(/"/g
 const MARK = `<svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 58 32 32 58 6 32Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 15 49 32 32 49 15 32Z" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/><path d="M32 23 41 32 32 41 23 32Z" fill="currentColor"/></svg>`;
 const BRAND = `<a class="brand" href="/" aria-label="Gleyde Cybersecurity, home">${MARK}<span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span></a>`;
 
+/* Structured data as microdata: the CSP lint forbids inline scripts, so no JSON-LD.
+   FAQ blocks become FAQPage; the $1,000 offer becomes a Service with an Offer. */
+function microdata(html) {
+  html = html.replace(/<div class="faq([^"]*)">/g, '<div class="faq$1" itemscope itemtype="https://schema.org/FAQPage">');
+  html = html.replace(/<details><summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g, (all, q, a) =>
+    `<details itemscope itemprop="mainEntity" itemtype="https://schema.org/Question"><summary itemprop="name">${q}</summary><div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer"><div itemprop="text">${a}</div></div></details>`);
+  html = html.replace('<div class="offer reveal">', `<div class="offer reveal" itemscope itemtype="https://schema.org/Service">
+          <meta itemprop="serviceType" content="Website and email security audit and remediation">
+          <span hidden itemprop="provider" itemscope itemtype="https://schema.org/ProfessionalService"><meta itemprop="name" content="Gleyde Cybersecurity"><link itemprop="url" href="/"></span>
+          <span hidden itemprop="offers" itemscope itemtype="https://schema.org/Offer"><meta itemprop="price" content="1000"><meta itemprop="priceCurrency" content="USD"><link itemprop="url" href="/services"></span>`);
+  html = html.replace('<h2 id="offer-title">', '<h2 id="offer-title" itemprop="name">');
+  return html;
+}
+
 function header(current) {
   const items = NAV.map(([href, label]) => `        <li><a href="${href}"${href === current ? ' aria-current="page"' : ""}>${label}</a></li>`).join("\n");
   return `  <header class="site-header">
@@ -65,9 +79,12 @@ const FOOTER = `  <footer class="site-footer">
         <a class="btn btn-gold" href="/contact">Book the $1,000 Audit &amp; Fix <span class="arrow" aria-hidden="true">&rarr;</span></a>
       </div>
       <div class="footer-grid">
-        <div class="footer-brand">
+        <div class="footer-brand" itemscope itemtype="https://schema.org/ProfessionalService">
+          <meta itemprop="name" content="Gleyde Cybersecurity">
+          <link itemprop="url" href="/">
+          <link itemprop="image" href="/assets/og/home.jpg">
           ${BRAND}
-          <p>Website and email security for small practices and firms: found, fixed and proven, for one flat price. A division of Gleyde Technologies, LLC.</p>
+          <p itemprop="description">Website and email security for small practices and firms: found, fixed and proven, for one flat price. A division of Gleyde Technologies, LLC.</p>
         </div>
         <nav aria-label="Services">
           <p class="footer-h">Services</p>
@@ -124,7 +141,7 @@ function head(m) {
   }
   if (m.path) lines.push(`  <meta property="og:url" content="${SITE}${m.path}">`);
   if (m.og) {
-    lines.push(`  <meta property="og:image" content="${SITE}/assets/og/${m.og}.png">`);
+    lines.push(`  <meta property="og:image" content="${SITE}/assets/og/${m.og}.jpg">`);
     lines.push(`  <meta property="og:image:width" content="1200">`);
     lines.push(`  <meta property="og:image:height" content="630">`);
     lines.push(`  <meta name="twitter:card" content="summary_large_image">`);
@@ -174,7 +191,7 @@ ${FOOTER}
 </body>
 </html>
 `;
-    out.set(m.out, { html: syncHtml(fingerprint(html)), meta: m });
+    out.set(m.out, { html: syncHtml(fingerprint(microdata(html))), meta: m });
   }
   const urls = [...out.values()].filter((p) => p.meta.path && !p.meta.noindex).map((p) => p.meta.path);
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>

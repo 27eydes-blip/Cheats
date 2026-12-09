@@ -12,7 +12,7 @@
   <meta property="og:title" content="Full Audit &amp; Fix, $1,000 Flat | Gleyde Cybersecurity">
   <meta property="og:description" content="A hands-on security audit of your small-business website and email, the fixes, and a re-test that proves each fix. $1,000 flat per website, agreed in writing first.">
   <meta property="og:url" content="https://gleyde.com/services">
-  <meta property="og:image" content="https://gleyde.com/assets/og/services.png">
+  <meta property="og:image" content="https://gleyde.com/assets/og/services.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
@@ -21,8 +21,8 @@
   <link rel="preload" href="/assets/fonts/gleyde-serif-500-v2.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/gleyde-sans-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/css/tokens.css?v=67b2d33d82">
-  <link rel="stylesheet" href="/assets/css/site.css?v=9de8820357">
-  <script src="/assets/js/site.js?v=ea186acff6"></script>
+  <link rel="stylesheet" href="/assets/css/site.css?v=5ade2bd6ba">
+  <script src="/assets/js/site.js?v=8e3c436ccd"></script>
   <script src="/assets/js/chat.js?v=f171e7e770" defer></script>
 </head>
 <body>
@@ -58,9 +58,12 @@
 
     <section class="section section-tight" id="audit" aria-labelledby="offer-title">
       <div class="wrap cols split">
-        <div class="offer reveal">
+        <div class="offer reveal" itemscope itemtype="https://schema.org/Service">
+          <meta itemprop="serviceType" content="Website and email security audit and remediation">
+          <span hidden itemprop="provider" itemscope itemtype="https://schema.org/ProfessionalService"><meta itemprop="name" content="Gleyde Cybersecurity"><link itemprop="url" href="/"></span>
+          <span hidden itemprop="offers" itemscope itemtype="https://schema.org/Offer"><meta itemprop="price" content="1000"><meta itemprop="priceCurrency" content="USD"><link itemprop="url" href="/services"></span>
           <p class="offer-kicker">One plan &middot; One website &middot; One price</p>
-          <h2 id="offer-title">Full Audit &amp; Fix</h2>
+          <h2 id="offer-title" itemprop="name">Full Audit &amp; Fix</h2>
           <p class="offer-price"><span class="cur">$</span><span class="amt">1,000</span><span class="per">flat, per website</span></p>
           <p class="offer-sub">The audit, the fixes and a re-test of every fix, at a price agreed in writing before we start. No hourly billing, no surprise invoice.</p>
           <div class="offer-cta">
@@ -133,15 +136,15 @@
           <h2 id="faq-title">Before you ask</h2>
           <p class="lede">Anything else? <a class="link" href="/contact">Ask us directly</a>. A person replies.</p>
         </div>
-        <div class="faq reveal d1">
-          <details><summary>Will testing slow down or break my website?</summary><p>We use careful, non-destructive methods and agree the testing window with you in writing. We don&rsquo;t change anything without your OK. If we find something urgent, we tell you right away.</p></details>
-          <details><summary>Do you need my passwords?</summary><p>Not for the outside audit. For logged-in areas we ask for a separate test account through a secure channel, and remove it when we&rsquo;re done.</p></details>
-          <details><summary>Is it legal for you to test my site?</summary><p>Yes, with your written permission. Every engagement starts with a signed scope that names exactly what we may test. We never test anything without it.</p></details>
-          <details><summary>What do I get at the end?</summary><p>The issues we found, fixed and re-tested; a plain-English report with before-and-after proof; and a walkthrough call to answer your questions.</p></details>
-          <details><summary>Is $1,000 really the whole price?</summary><p>Yes, for one website: the audit, the fixes and the re-test, at the flat price we agree in writing before we start. If something needs more than that (a rebuild, a host move, a paid licence), we tell you the cost first and you decide. No hourly billing.</p></details>
-          <details><summary>We use WordPress, Wix or Squarespace. Can you help?</summary><p>Yes. Our fixes and advice are written for your platform, including what it does and doesn&rsquo;t let you change.</p></details>
-          <details><summary>Will this make us HIPAA compliant?</summary><p>No single service can promise that, and you should be wary of anyone who does. Your website and email are one part of HIPAA&rsquo;s security expectations. We secure that part and document it, which helps when you or your compliance adviser review the rest.</p></details>
-          <details><summary>How long does it take?</summary><p>It depends on the site. We agree the dates in the written scope before we start, so you know when testing happens and when to expect the report.</p></details>
+        <div class="faq reveal d1" itemscope itemtype="https://schema.org/FAQPage">
+          <details itemscope itemprop="mainEntity" itemtype="https://schema.org/Question"><summary itemprop="name">Will testing slow down or break my website?</summary><div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer"><div itemprop="text"><p>We use careful, non-destructive methods and agree the testing window with you in writing. We don&rsquo;t change anything without your OK. If we find something urgent, we tell you right away.</p></div></div></details>
+          <details itemscope itemprop="mainEntity" itemtype="https://schema.org/Question"><summary itemprop="name">Do you need my passwords?</summary><div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer"><div itemprop="text"><p>Not for the outside audit. For logged-in areas we ask for a separate test account through a secure channel, and remove it when we&rsquo;re done.</p></div></div></details>
+          <details itemscope itemprop="mainEntity" itemtype="https://schema.org/Question"><summary itemprop="name">Is it legal for you to test my site?</summary><div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer"><div itemprop="text"><p>Yes, with your written permission. Every engagement starts with a signed scope that names exactly what we may test. We never test anything without it.</p></div></div></details>
+          <details itemscope itemprop="mainEntity" itemtype="https://schema.org/Question"><summary itemprop="name">What do I get at the end?</summary><div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer"><div itemprop="text"><p>The issues we found, fixed and re-tested; a plain-English report with before-and-after proof; and a walkthrough call to answer your questions.</p></div></div></details>
+          <details itemscope itemprop="mainEntity" itemtype="https://schema.org/Question"><summary itemprop="name">Is $1,000 really the whole price?</summary><div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer"><div itemprop="text"><p>Yes, for one website: the audit, the fixes and the re-test, at the flat price we agree in writing before we start. If something needs more than that (a rebuild, a host move, a paid licence), we tell you the cost first and you decide. No hourly billing.</p></div></div></details>
+          <details itemscope itemprop="mainEntity" itemtype="https://schema.org/Question"><summary itemprop="name">We use WordPress, Wix or Squarespace. Can you help?</summary><div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer"><div itemprop="text"><p>Yes. Our fixes and advice are written for your platform, including what it does and doesn&rsquo;t let you change.</p></div></div></details>
+          <details itemscope itemprop="mainEntity" itemtype="https://schema.org/Question"><summary itemprop="name">Will this make us HIPAA compliant?</summary><div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer"><div itemprop="text"><p>No single service can promise that, and you should be wary of anyone who does. Your website and email are one part of HIPAA&rsquo;s security expectations. We secure that part and document it, which helps when you or your compliance adviser review the rest.</p></div></div></details>
+          <details itemscope itemprop="mainEntity" itemtype="https://schema.org/Question"><summary itemprop="name">How long does it take?</summary><div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer"><div itemprop="text"><p>It depends on the site. We agree the dates in the written scope before we start, so you know when testing happens and when to expect the report.</p></div></div></details>
         </div>
       </div>
     </section>
@@ -166,9 +169,12 @@
         <a class="btn btn-gold" href="/contact">Book the $1,000 Audit &amp; Fix <span class="arrow" aria-hidden="true">&rarr;</span></a>
       </div>
       <div class="footer-grid">
-        <div class="footer-brand">
+        <div class="footer-brand" itemscope itemtype="https://schema.org/ProfessionalService">
+          <meta itemprop="name" content="Gleyde Cybersecurity">
+          <link itemprop="url" href="/">
+          <link itemprop="image" href="/assets/og/home.jpg">
           <a class="brand" href="/" aria-label="Gleyde Cybersecurity, home"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 58 32 32 58 6 32Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 15 49 32 32 49 15 32Z" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/><path d="M32 23 41 32 32 41 23 32Z" fill="currentColor"/></svg><span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span></a>
-          <p>Website and email security for small practices and firms: found, fixed and proven, for one flat price. A division of Gleyde Technologies, LLC.</p>
+          <p itemprop="description">Website and email security for small practices and firms: found, fixed and proven, for one flat price. A division of Gleyde Technologies, LLC.</p>
         </div>
         <nav aria-label="Services">
           <p class="footer-h">Services</p>
