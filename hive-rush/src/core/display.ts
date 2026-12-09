@@ -34,6 +34,9 @@ let gpuFast = true;
 export function setGpuFast(v: boolean): void {
   gpuFast = v;
 }
+export function isGpuFast(): boolean {
+  return gpuFast;
+}
 
 /** canvas pixels the GPU fills per frame at most: a phone at dpr 3 gets out = 3 (585 x 1266) */
 export const OUT_MAX_PIXELS = 800_000;

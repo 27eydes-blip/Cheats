@@ -1141,6 +1141,7 @@ Feedback: "make the races look way better and ultra real, less pixel-like". The 
   - **Smooth vignette:** a lens falloff instead of the 1/6-step dithered bands.
   - **Fine per-frame film grain:** it hides 8-bit banding in the sky and gradients. It stays deterministic under the manual clock.
 - `?pixel` brings back the old look (out = 1, nearest-neighbour, dithered vignette, no grade) for comparison.
+- **GPU probe** (`src/core/gpu.ts`): the first full Chromium run dropped from 57 to 16 fps. This machine has no GPU, so WebGL ran in software (SwiftShader), and 4× the canvas meant 4× the work. At boot the game now times 4 full-screen passes on a throwaway context (SwiftShader 14.5 ms, WebKit's software path 50 ms; a real GPU well under 8 ms) and checks the renderer string for SwiftShader or llvmpipe. Slow GPUs keep out = 1 and nearest CSS (the HUD stays sharp). They keep the grade, smooth vignette and grain, but skip edge smoothing and speed blur, which read about 14 texels a pixel. `?hiout` forces the big canvas; the canvas e2e test uses it so CI still checks that path.
 - **Unchanged:**
   - The CPU raster and its golden images: everything new is presentation.
   - The integer-scale and device-pixel-grid rules, including the phone test for whole device pixels.

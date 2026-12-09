@@ -143,7 +143,7 @@ void main() {
   col += uFlash * (1.0 - r2 * 1.2);
   float dither = bayer4(px);
   if (uVignette > 0.0) {
-    if (uSmooth > 0.0) {
+    if (uGrade > 0.0) {
       // a lens falloff: smooth, a touch stronger in the corners
       float v = clamp(1.0 - r2 * 1.5 * uVignette, 0.0, 1.0);
       col *= mix(0.38, 1.0, v * v * (3.0 - 2.0 * v));
@@ -183,7 +183,7 @@ void main() {
   // film grain: on the smooth look a fine per-frame grain (it also hides 8-bit banding in the
   // sky); on the pixel look a static one, applied before quantisation
   if (uGrain > 0.0) {
-    float n = uSmooth > 0.0 ? hash(px + fract(uTime * 7.31) * 97.0) : hash(px);
+    float n = uGrade > 0.0 ? hash(px + fract(uTime * 7.31) * 97.0) : hash(px);
     col += (n - 0.5) * uGrain;
   }
   // palette quantisation with ordered dither

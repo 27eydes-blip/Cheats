@@ -6,7 +6,7 @@
  * the HivePostFX pipeline -> the canvas is CSS-upscaled by an exact integer.
  */
 import Phaser from 'phaser';
-import { availableSize, chooseResolution, type Resolution } from '../core/display';
+import { availableSize, chooseResolution, isGpuFast, type Resolution } from '../core/display';
 import { FixedStepLoop, FramePacer, SIM_DT } from '../core/loop';
 import { loadSettings, readDevFlags, saveSettings, type DevFlags, type Settings } from '../core/settings';
 import { AttractPilot } from '../sim/attract';
@@ -1424,11 +1424,14 @@ export class HiveScene extends Phaser.Scene {
     // palette turned the sky and the meadow amber (ART_LOG round 01)
     p.params.quant = 0;
     // Round 41: the smooth, filmic presentation (?pixel keeps the classic look)
-    p.params.smooth = this.flags.pixel ? 0 : 1;
+    // edge smoothing and speed blur read ~14 texels a pixel: only on a GPU that passed the
+    // probe (software WebGL keeps the cheap grade, vignette and grain)
+    const fast = isGpuFast();
+    p.params.smooth = this.flags.pixel || !fast ? 0 : 1;
     p.params.grade = this.flags.pixel ? 0 : 1;
     p.params.grain = this.flags.pixel || reduced ? 0 : 0.022;
     // speed blur only in a race at speed, never on reduced effects or the low tier
-    p.params.speed = this.flags.pixel || reduced || this.quality >= 2 || !this.race ? 0 : Math.min(1, Math.max(0, (this.view.speed - 16) / 14) * 0.6 + this.view.boost * 0.5);
+    p.params.speed = this.flags.pixel || !fast || reduced || this.quality >= 2 || !this.race ? 0 : Math.min(1, Math.max(0, (this.view.speed - 16) / 14) * 0.6 + this.view.boost * 0.5);
     p.params.flash = this.world.flash;
     p.params.desat = reduced ? 0 : -0.45 * this.flowLook * (1 - this.gold);
     p.params.gold = reduced ? this.gold * 0.5 : this.gold * 0.85;
