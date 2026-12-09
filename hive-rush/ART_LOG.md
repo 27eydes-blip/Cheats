@@ -653,12 +653,16 @@ The playtest runs 20 headless races per skill level. Its bot is human-ish: it re
 - **Before retuning:** the skilled bot won 20/20, because drafting and Surges are a big new edge.
 - **Fixes:** rival paces raised to 1.25–1.36× cruise; Flow gains halved; draft lift cut from +10% to +7%.
 
+Final numbers, after the "full Flow waits" fix:
+
 | Bot | Avg place | 1st place finishes | Surges per race |
 |---|---|---|---|
-| Skilled (0.9) | 2.4 | 5/20 | 2.0 |
-| Middling (0.6) | 2.4 | 7/20 | 1.9 |
-| Sloppy (0.3) | 3.6 | 3/20 | 1.4 |
+| Skilled (0.9) | 2.0 | 6/20 | 2.1 |
+| Middling (0.6) | 2.8 | 5/20 | 1.8 |
+| Sloppy (0.3) | 4.2 | 1/20 | 1.4 |
 | Hands-off | 6th, every race | — | — |
+
+Rival character shows in the numbers: RONIN almost never hits anything (0.1 hazards per race) and never takes a fork. TANK hits about 8 hazards per race and shrugs them off. JINX takes both forks but finishes last of the five.
 
 **Title and menus:**
 - All five rivals loop round Zip on staggered orbits, with TANK flying wide.

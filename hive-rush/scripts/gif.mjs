@@ -1,10 +1,10 @@
-// Records a GIF of a raced stretch: node scripts/gif.mjs <out.gif> <seed> <startSec> <seconds> [fps]
+// Records a GIF of a raced stretch: node scripts/gif.mjs <out.gif> <seed> <startSec> <seconds> [fps] [playback speed] [colours]
 // Bot input as in replay.mjs; frames at internal resolution, internal resolution, 96 colours.
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 
-const [OUT = 'race.gif', SEED = '3', START = '0', SECS = '8', FPS = '15'] = process.argv.slice(2);
+const [OUT = 'race.gif', SEED = '3', START = '0', SECS = '8', FPS = '15', SPEED = '1', COLS = '96'] = process.argv.slice(2);
 const PORT = 4390;
 const dir = `${OUT}.frames`;
 rmSync(dir, { recursive: true, force: true });
@@ -26,7 +26,21 @@ try {
   const per = Math.round(60 / Number(FPS));
   const total = Math.round((Number(START) + Number(SECS)) * 60 / per);
   const first = Math.round((Number(START) * 60) / per);
+  let after = -1;
   for (let f = 0; f < total; f++) {
+    // once the race is over, hands off: hold the results for 3 s and stop (Space would rematch)
+    if (after < 0 && (await page.evaluate(() => window.__hive.race()?.phase)) === 'finished') {
+      after = f;
+      await page.keyboard.up(' ');
+      await page.mouse.up();
+    }
+    if (after >= 0) {
+      if (f - after > 3 * Number(FPS)) break;
+      await step(per);
+      const url = await page.evaluate(() => document.querySelector('#game canvas').toDataURL('image/png'));
+      writeFileSync(`${dir}/${String(n++).padStart(4, '0')}.png`, Buffer.from(url.split(',')[1], 'base64'));
+      continue;
+    }
     ph += 0.06 * per;
     x = Math.max(40, Math.min(350, x + Math.sin(ph * 1.3) * 3 * per));
     y = Math.max(420, Math.min(700, y + Math.cos(ph) * 1.6 * per));
@@ -48,8 +62,8 @@ import glob
 from PIL import Image
 fs=sorted(glob.glob('${dir}/*.png'))
 ims=[Image.open(f).convert('RGB') for f in fs]
-ims=[im.quantize(colors=96,method=Image.Quantize.MEDIANCUT,dither=Image.Dither.NONE) for im in ims]
-ims[0].save('${OUT}',save_all=True,append_images=ims[1:],duration=int(1000/${FPS}),loop=0,optimize=True)
+ims=[im.quantize(colors=${COLS},method=Image.Quantize.MEDIANCUT,dither=Image.Dither.NONE) for im in ims]
+ims[0].save('${OUT}',save_all=True,append_images=ims[1:],duration=int(1000/${FPS}/${SPEED}),loop=0,optimize=True)
 print('gif',len(ims))
 `], { stdio: 'inherit' });
 rmSync(dir, { recursive: true, force: true });
