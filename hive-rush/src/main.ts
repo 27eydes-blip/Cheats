@@ -1,9 +1,14 @@
 import Phaser from 'phaser';
-import { availableSize, chooseResolution } from './core/display';
+import { availableSize, chooseResolution, setGpuFast } from './core/display';
+import { probeGpu } from './core/gpu';
 import { readDevFlags } from './core/settings';
 import { HiveScene } from './scenes/HiveScene';
 
 const flags = readDevFlags();
+// Round 41: the 2-3x smooth presentation only where the GPU can fill it (not software WebGL)
+const gpu = flags.pixel || flags.noPost ? { fast: false, ms: -1, renderer: '' } : probeGpu();
+setGpuFast(flags.hiOut || gpu.fast);
+(window as unknown as { __gpu: unknown }).__gpu = gpu;
 const res = chooseResolution(availableSize().w, availableSize().h, window.devicePixelRatio || 1, !flags.pixel);
 
 const game = new Phaser.Game({

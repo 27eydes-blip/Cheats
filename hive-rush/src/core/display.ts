@@ -26,6 +26,15 @@ export interface Resolution {
 export const SHORT_MIN = 180;
 export const SHORT_MAX = 216;
 
+/**
+ * Whether the GPU can afford out > 1 (src/core/gpu.ts probes it once at boot). Software WebGL
+ * keeps out = 1: the frame still gets the smoothing and the grade, at the raster's size.
+ */
+let gpuFast = true;
+export function setGpuFast(v: boolean): void {
+  gpuFast = v;
+}
+
 /** canvas pixels the GPU fills per frame at most: a phone at dpr 3 gets out = 3 (585 x 1266) */
 export const OUT_MAX_PIXELS = 800_000;
 
@@ -67,7 +76,7 @@ export function chooseResolution(cssW: number, cssH: number, dpr: number, smooth
     width,
     height,
     scale,
-    out: smooth ? chooseOut(scale, width, height) : 1,
+    out: smooth && gpuFast ? chooseOut(scale, width, height) : 1,
     dpr,
     cssWidth: (width * scale) / dpr,
     cssHeight: (height * scale) / dpr,

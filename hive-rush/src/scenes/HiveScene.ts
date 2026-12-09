@@ -1025,7 +1025,7 @@ export class HiveScene extends Phaser.Scene {
     }
     this.image?.setVisible(!useGraphics);
     // sampled bilinear: the post pass smooths edges and upscales from it (nearest with ?pixel)
-    this.tex.setFilter(k > 1 ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
+    this.tex.setFilter(!this.flags.pixel ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
     this.cameras.main.setSize(W * k, H * k).setOrigin(0, 0).setZoom(k);
   }
 
@@ -1033,8 +1033,9 @@ export class HiveScene extends Phaser.Scene {
     const c = this.game.canvas;
     c.style.width = `${this.res.cssWidth}px`;
     c.style.height = `${this.res.cssHeight}px`;
-    // the CSS part of the scale (scale / out): smooth, unless the classic pixel look is on
-    c.style.imageRendering = this.flags.pixel ? 'pixelated' : 'auto';
+    // the CSS part of the scale (scale / out): smooth over the GPU's 2-3x picture; on out = 1
+    // (?pixel, or a GPU too slow for the big canvas) nearest, so the HUD text stays sharp
+    c.style.imageRendering = this.res.out > 1 ? 'auto' : 'pixelated';
     // flex centring can leave the canvas on a half device pixel (an odd leftover, a fractional
     // safe area or iframe offset): every source pixel would then cover 5 or 7 device pixels in
     // turn and the picture crawls as the camera moves. Nudge the origin onto the grid.

@@ -21,7 +21,8 @@ for (const s of sizes) {
     test.use({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.dpr });
 
     test('integer-scaled canvas, smooth GPU presentation, with the credit', async ({ page }) => {
-      await boot(page, '?capture');
+      // ?hiout: the 2-3x GPU presentation even on CI's software WebGL (which keeps out = 1)
+      await boot(page, '?capture&hiout');
       const info = await page.evaluate(() => {
         const c = document.querySelector('#game canvas') as HTMLCanvasElement;
         const r = c.getBoundingClientRect();
@@ -39,6 +40,7 @@ for (const s of sizes) {
       expect(info.ch).toBe(info.res.height * info.res.out);
       expect(Math.abs(info.cssW * info.dpr - info.res.width * info.res.scale)).toBeLessThan(1);
       expect(Math.abs(info.cssH * info.dpr - info.res.height * info.res.scale)).toBeLessThan(1);
+      expect(info.res.out).toBeGreaterThan(1);
       expect(info.rendering).toBe('auto');
       expect(info.label).toContain(CREDIT);
       expect(info.credit).toContain(CREDIT);

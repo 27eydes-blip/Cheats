@@ -73,6 +73,8 @@ export interface DevFlags {
   feel: boolean;
   /** the classic pixel look: no smoothed GPU upscale, nearest-neighbour CSS scaling */
   pixel: boolean;
+  /** force the large GPU presentation (out > 1) even on a slow or software GPU */
+  hiOut: boolean;
 }
 
 export function readDevFlags(search: string = globalThis.location?.search ?? ''): DevFlags {
@@ -96,5 +98,6 @@ export function readDevFlags(search: string = globalThis.location?.search ?? '')
     race: q.has('race'),
     feel: q.has('feel'),
     pixel: q.has('pixel'),
+    hiOut: q.has('hiout'),
   };
 }
