@@ -678,14 +678,10 @@ button:hover > .arrow,
   transition: opacity 1200ms var(--ease-seat);
 }
 .vault-fallback {
-  display: grid;
-  place-items: center;
-  justify-items: end;
-  padding-right: max(var(--gutter), calc((100vw - var(--wrap)) / 2));
-}
-.vault-fallback svg {
-  width: min(64vh, 46vw);
-  height: auto;
+  /* no WebGL / no JS / software rendering: a still warm glow where the gold would flow */
+  background:
+    radial-gradient(60% 55% at 78% 42%, rgba(201, 168, 106, 0.22), transparent 70%),
+    radial-gradient(40% 35% at 90% 80%, rgba(160, 100, 40, 0.18), transparent 70%);
 }
 .story-stage::after {
   /* scrim so copy always reads over the door */
@@ -870,22 +866,12 @@ button:hover > .arrow,
   color: var(--pass);
 }
 @media (max-width: 899px) {
+  /* phones: an even veil so copy reads anywhere over the gold */
   .story-stage::after {
-    background: linear-gradient(180deg, transparent 0%, rgba(11, 11, 12, 0.1) 16%, rgba(11, 11, 12, 0.5) 34%, rgba(11, 11, 12, 0.4) 100%);
+    background: linear-gradient(90deg, rgba(11, 11, 12, 0.62), rgba(11, 11, 12, 0.34));
   }
-  .vault-fallback {
-    place-items: start center;
-    padding: calc(var(--header-h) + var(--s4)) 0 0;
-  }
-  .vault-fallback svg {
-    width: min(78vw, 46vh);
-  }
-  .scene {
-    align-items: flex-end;
-    padding-bottom: var(--s7);
-  }
-  .hero.scene {
-    padding-top: 36vh;
+  .story .scene-copy {
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.75), 0 0 2px rgba(0, 0, 0, 0.6);
   }
   .story-rail {
     left: var(--gutter);

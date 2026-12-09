@@ -127,6 +127,16 @@ hand-written code only; CSP unchanged. Every push is gated on the full suite
 - On tall (phone) screens the gold fills more of the background; phone scrim lightened.
 - Can't measure frame rate on real GPUs from here: **check it on your phone and laptop**.
 
+### Follow-up — door removed
+- Sam: "Scrap the safe." The vault door is gone; the molten gold is now the whole
+  background of the home story. The story still has an arc: the gold churns at "Exposed"
+  and settles slower and brighter by "Protected". The no-WebGL fallback is now a still warm glow.
+- Phones: copy moved back up (it no longer sits under a door) over an even veil, with
+  a soft text shadow so small text holds up over bright highlights.
+- Still vault-themed elsewhere (flag if you want these changed too): the headline "Lock the
+  door you didn't know was open", the engraved dials on inner-page heroes, the 404 dial,
+  and the door drawing in the share (OG) images.
+
 ## Handoff
 See `docs/design/MORNING-SUMMARY.md`.
 
