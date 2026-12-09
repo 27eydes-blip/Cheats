@@ -1224,7 +1224,9 @@ a.card:hover .arrow {
 }
 .crumbs a {
   color: var(--muted);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-color: var(--hairline);
+  text-underline-offset: 3px;
 }
 .crumbs a:hover {
   color: var(--gold);
@@ -2312,6 +2314,11 @@ a.card:hover .arrow {
 .policy .prose > .note:first-child + h2,
 .policy .prose > :first-child {
   margin-top: 0;
+}
+/* Reserve the line before the live count fills in, so nothing shifts. */
+.tracker-count[hidden] {
+  display: inline-flex;
+  visibility: hidden;
 }
 .tracker-count {
   display: inline-flex;

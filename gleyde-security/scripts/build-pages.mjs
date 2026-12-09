@@ -149,6 +149,7 @@ function head(m) {
   lines.push(`  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">`);
   lines.push(`  <link rel="manifest" href="/site.webmanifest">`);
   lines.push(`  <link rel="preload" href="/assets/fonts/gleyde-serif-500-v2.woff2" as="font" type="font/woff2" crossorigin>`);
+  lines.push(`  <link rel="preload" href="/assets/fonts/gleyde-serif-500-italic-v2.woff2" as="font" type="font/woff2" crossorigin>`);
   lines.push(`  <link rel="preload" href="/assets/fonts/gleyde-sans-var.woff2" as="font" type="font/woff2" crossorigin>`);
   lines.push(`  <link rel="stylesheet" href="/assets/css/tokens.css">`);
   lines.push(`  <link rel="stylesheet" href="/assets/css/site.css">`);
