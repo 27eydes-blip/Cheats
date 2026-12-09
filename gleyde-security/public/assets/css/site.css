@@ -3843,3 +3843,284 @@ a.card:hover .arrow {
     print-color-adjust: exact;
   }
 }
+
+/* ---------- Security Check: live current (scan-fx.js) ----------
+   Everything here hangs off .fx-on, which scan-fx.js sets only when motion is allowed, so with
+   reduced motion or no JavaScript the page is exactly the calm version above. */
+@property --fx-a {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --fx-g {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@keyframes fx-orbit {
+  to {
+    --fx-a: 360deg;
+  }
+}
+
+/* the dial's canvas sits exactly on the engraved dial */
+.scan-hero .fx-dial {
+  position: absolute;
+  right: -12vw;
+  top: 50%;
+  width: min(90vw, 760px);
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.fx-sparks {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 60;
+  pointer-events: none;
+}
+
+/* the title carries a current: a white-gold charge runs through "Security Check" */
+.fx-on .scan-hero h1 em {
+  padding-bottom: 0.08em;
+  background: linear-gradient(100deg, var(--gold) 0%, var(--gold) 42%, var(--brass-200) 47%, #fffaf0 50%, var(--brass-200) 53%, var(--gold) 58%, var(--gold) 100%);
+  background-size: 260% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 22px rgba(201, 168, 106, 0.22));
+  animation: fx-current 5.5s var(--ease-drift) 0.9s infinite;
+}
+@keyframes fx-current {
+  0% {
+    background-position: 100% 0;
+  }
+  38%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+/* inputs: focus brings a live current orbiting the border */
+.fx-on .scan-form .field input:focus {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--field), var(--field)) padding-box,
+    conic-gradient(from var(--fx-a), rgba(201, 168, 106, 0.4) 0deg 240deg, var(--brass-200) 300deg, #fffaf0 318deg, rgba(201, 168, 106, 0.4) 345deg) border-box;
+  box-shadow: 0 0 0 3px rgba(201, 168, 106, 0.12), 0 0 32px -8px rgba(226, 201, 147, 0.45);
+  animation: fx-orbit 2.6s linear infinite;
+}
+.fx-on .scan-form .field input[aria-invalid="true"]:focus {
+  background: var(--field);
+  border-color: var(--fail);
+  animation: none;
+}
+.fx-on .scan-form #domain.fx-valid {
+  animation: fx-lock 700ms var(--ease-seat) 1;
+}
+.fx-on .scan-form #domain.fx-valid:focus {
+  animation: fx-orbit 2.6s linear infinite, fx-lock 700ms var(--ease-seat) 1;
+}
+@keyframes fx-lock {
+  30% {
+    box-shadow: 0 0 0 3px rgba(226, 201, 147, 0.35), 0 0 46px -4px rgba(255, 243, 214, 0.6);
+  }
+}
+
+/* the button: dim until ready; once ready it hums, with a spark circling its edge */
+.fx-on .scan-submit.fx-armed {
+  overflow: hidden;
+  animation: fx-hum 2.8s var(--ease-drift) infinite;
+}
+.fx-on .scan-submit.fx-armed:not(.is-loading)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--fx-a), transparent 0deg 250deg, rgba(255, 250, 240, 0.15) 290deg, #fffaf0 336deg, transparent 350deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: fx-orbit 2.2s linear infinite;
+  pointer-events: none;
+}
+@keyframes fx-hum {
+  0%,
+  100% {
+    box-shadow: inset 0 1px 0 rgba(255, 245, 220, 0.55), inset 0 -1px 0 rgba(60, 40, 10, 0.35), 0 10px 28px -14px rgba(201, 168, 106, 0.7), 0 0 0 0 rgba(226, 201, 147, 0);
+  }
+  50% {
+    box-shadow: inset 0 1px 0 rgba(255, 245, 220, 0.6), inset 0 -1px 0 rgba(60, 40, 10, 0.35), 0 14px 40px -12px rgba(226, 201, 147, 0.9), 0 0 0 4px rgba(226, 201, 147, 0.12);
+  }
+}
+.fx-on .scan-submit.fx-charge::before {
+  /* the moment it arms, the brass sheen runs across once on its own */
+  transform: translateX(120%);
+  transition: transform 900ms var(--ease-seat);
+}
+
+/* scan progress: a conduit joins the steps; the active one is charged */
+.fx-on .progress-steps {
+  position: relative;
+}
+.fx-on .progress-steps li {
+  position: relative;
+}
+.fx-on .progress-steps li[data-state="active"] {
+  background: linear-gradient(90deg, transparent, rgba(226, 201, 147, 0.1) 45%, rgba(255, 243, 214, 0.18) 50%, rgba(226, 201, 147, 0.1) 55%, transparent) no-repeat;
+  background-size: 40% 100%;
+  animation: fx-sweep 1.6s var(--ease-drift) infinite;
+}
+@keyframes fx-sweep {
+  from {
+    background-position: -60% 0;
+  }
+  to {
+    background-position: 160% 0;
+  }
+}
+.fx-on .progress-steps li[data-state="active"] .dot {
+  box-shadow: 0 0 0 4px rgba(201, 168, 106, 0.18), 0 0 18px 2px rgba(255, 243, 214, 0.55);
+}
+.fx-on .progress-steps li[data-state="done"] .dot {
+  box-shadow: 0 0 10px 1px rgba(167, 196, 154, 0.5);
+}
+
+/* the sample report: its border carries a current, the ring fills, risks flash in turn */
+.fx-on .example-card {
+  position: relative;
+  isolation: isolate;
+}
+.fx-on .example-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(from var(--fx-a), transparent 0deg 260deg, rgba(201, 168, 106, 0.35) 300deg, var(--brass-200) 345deg, transparent 355deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  transition: opacity 1s var(--ease-seat);
+  animation: fx-orbit 7s linear infinite;
+  pointer-events: none;
+}
+.fx-on .example-card.fx-live::before {
+  opacity: 1;
+}
+.fx-on .example-card::after {
+  /* soft light under the pointer */
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, -40%), rgba(226, 201, 147, 0.09), transparent 60%);
+  pointer-events: none;
+}
+.fx-on .example-grade {
+  position: relative;
+  border-color: rgba(255, 154, 77, 0.25);
+}
+.fx-on .example-grade::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: conic-gradient(from -90deg, var(--warn) calc(var(--fx-g) * 1%), transparent 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  filter: drop-shadow(0 0 6px rgba(255, 154, 77, 0.6));
+  pointer-events: none;
+}
+.fx-on .example-card.fx-live .example-grade::before {
+  animation: fx-fill 1.4s var(--ease-seat) 0.2s both;
+}
+@keyframes fx-fill {
+  from {
+    --fx-g: 0;
+  }
+  to {
+    --fx-g: 72;
+  }
+}
+.fx-on .example-card.fx-live .example-fixes .badge {
+  animation: fx-zap 7s var(--ease-exit) infinite;
+}
+.fx-on .example-card.fx-live .example-fixes li:nth-child(1) .badge {
+  animation-delay: 1.6s;
+}
+.fx-on .example-card.fx-live .example-fixes li:nth-child(2) .badge {
+  animation-delay: 1.85s;
+}
+.fx-on .example-card.fx-live .example-fixes li:nth-child(3) .badge {
+  animation-delay: 2.1s;
+}
+@keyframes fx-zap {
+  0% {
+    box-shadow: 0 0 0 0 currentColor, 0 0 0 0 rgba(255, 90, 79, 0);
+  }
+  4% {
+    box-shadow: 0 0 0 1px currentColor, 0 0 22px 2px rgba(255, 110, 96, 0.55);
+  }
+  14%,
+  100% {
+    box-shadow: 0 0 0 10px transparent, 0 0 0 0 rgba(255, 90, 79, 0);
+  }
+}
+
+/* "What we check": a current runs along each rule as it scrolls in */
+.fx-on .checks-included li {
+  position: relative;
+}
+.fx-on .checks-included li::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(201, 168, 106, 0.6), var(--brass-200) 92%, #fffaf0);
+  box-shadow: 0 0 10px rgba(226, 201, 147, 0.55);
+  transform: scaleX(0);
+  transform-origin: left;
+  opacity: 0;
+  pointer-events: none;
+}
+.fx-on .checks-included li.fx-in::after {
+  animation: fx-run 1.3s var(--ease-seat) calc(var(--i, 0) * 120ms) both;
+}
+@keyframes fx-run {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0.25;
+  }
+}
+
+/* on narrow screens the dial sits behind the copy: keep its light well under the text */
+@media (max-width: 760px) {
+  .scan-hero .fx-dial {
+    opacity: 0.5;
+  }
+}
+@media print {
+  .fx-dial,
+  .fx-sparks {
+    display: none !important;
+  }
+}
