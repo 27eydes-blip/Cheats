@@ -22,12 +22,13 @@ export function spaceLine(seg: Segment, u: number, out: XY): XY {
   let y = TUBE_Y;
   switch (seg.kind) {
     case 'chamber':
+      // low over the floor (-7) so the stripes rush past underneath
       x = 2.6 * Math.sin((TAU * u) / 24);
-      y = 0.2 + 0.9 * Math.sin((TAU * u) / 37 + 1);
+      y = -4.4 + 0.8 * Math.sin((TAU * u) / 37 + 1);
       break;
     case 'river':
       x = 1.3 * Math.sin((TAU * u) / 18);
-      y = -0.72 + 0.12 * Math.sin((TAU * u) / 7);
+      y = -0.9 + 0.08 * Math.sin((TAU * u) / 7);
       break;
     case 'drop':
       x = 0.9 * Math.sin((TAU * u) / 30);
@@ -35,19 +36,20 @@ export function spaceLine(seg: Segment, u: number, out: XY): XY {
       break;
     case 'nursery':
       x = 1.5 * Math.sin((TAU * u) / 20);
-      y = -0.1 + 0.4 * Math.sin((TAU * u) / 15);
+      y = -0.75 + 0.3 * Math.sin((TAU * u) / 15);
       break;
     case 'outside':
+      // skimming the meadow (-3): flower heads flick past just below
       x = 3.2 * Math.sin((TAU * u) / 34);
-      y = 0.8 + 1.2 * Math.sin((TAU * u) / 26 - 0.6);
+      y = -1.5 + 0.5 * Math.sin((TAU * u) / 26 - 0.6);
       break;
     case 'breach':
       x = 1.9 * Math.sin((TAU * u) / 21);
-      y = 0.1 + 0.5 * Math.sin((TAU * u) / 11);
+      y = -1.3 + 0.35 * Math.sin((TAU * u) / 11);
       break;
     case 'royal':
       x = 1.3 * Math.sin((TAU * u) / 28);
-      y = -0.25 + 0.25 * Math.sin((TAU * u) / 13);
+      y = -0.85 + 0.2 * Math.sin((TAU * u) / 13);
       break;
     default:
       break;

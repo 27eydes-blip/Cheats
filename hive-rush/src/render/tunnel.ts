@@ -26,6 +26,14 @@ import {
 import { lerpPacked } from './color';
 import { BLEND_ADD, BLEND_NORMAL, type DisplayList } from './displaylist';
 
+/**
+ * Field of view scale for a frame: speed and boost widen it, and so does open space (a big room
+ * needs a wider lens to feel fast; ~7% at full openness).
+ */
+export function fovFor(speed: number, boost: number, open: number): number {
+  return 1 / (1 + 0.1 * boost + Math.max(0, speed - 16) * 0.003 + 0.07 * open);
+}
+
 export interface View {
   /** camera track distance (m) */
   s: number;

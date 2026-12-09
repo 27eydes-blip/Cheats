@@ -104,6 +104,9 @@ const EXIT_COLORS: Record<string, number> = {
   royal: packHex('#fff2c8'),
 };
 
+/** Floor height of each open space, for the rushing floor dashes. */
+const FLOOR_Y: Record<string, number> = { chamber: -7, river: -1.4, nursery: -1.8, outside: -3, breach: -2.6, royal: -1.78 };
+
 export class World {
   readonly t = new TunnelRenderer();
   readonly atmos = new Atmosphere();
@@ -700,12 +703,64 @@ export class World {
     this.L.fg.poly(this.xs, this.ys, 3, WHITE, WHITE, 0, BLEND_ALPHA, alpha);
   }
 
+  /**
+   * Open spaces: pollen and dust streaming past the camera, each a short streak along its motion,
+   * so even an empty stretch of a big room reads as speed.
+   */
+  private motes(): void {
+    const v = this.view;
+    const open = opennessAt(v.s);
+    if (open < 0.05) return;
+    const col = EXIT_COLORS[this.seg.kind] ?? WHITE;
+    const N = 26;
+    const depth = 14;
+    const len = Math.min(1.6, v.speed * 0.045);
+    const g = this.L.glow;
+    for (let i = 0; i < N; i++) {
+      const hx = hash01(i, 1, 404);
+      const hy = hash01(i, 2, 404);
+      const hz = hash01(i, 3, 404);
+      // each mote lives in a fixed world slab and recycles as the camera passes it
+      const wz = hz * depth;
+      const z = ((((wz - v.s) % depth) + depth) % depth) + 0.4;
+      const x = v.lampX + (hx * 2 - 1) * 3.2;
+      const y = v.lampY + (hy * 2 - 1) * 2.2;
+      this.P(x, y, z);
+      const x0 = this.t.px;
+      const y0 = this.t.py;
+      this.P(x, y, z + len);
+      const a = Math.round(open * 200 * Math.min(1, (depth - z) / 4) * Math.min(1, z / 1.2));
+      if (a < 8) continue;
+      const wpx = Math.max(1, Math.min(3, 0.05 * this.k(z)));
+      this.band(g, x0, y0, this.t.px, this.t.py, wpx, col, BLEND_ADD, a);
+    }
+    // dashes rushing along the floor right under Zip, like road markings at speed
+    const fy = FLOOR_Y[this.seg.kind];
+    if (fy === undefined) return;
+    const dl = 0.9 + v.speed * 0.05;
+    for (let i = 0; i < 16; i++) {
+      const hx = hash01(i, 5, 405);
+      const hz = hash01(i, 6, 405);
+      const z = ((((hz * 12 - v.s) % 12) + 12) % 12) + 0.3;
+      const x = v.lampX + (hx * 2 - 1) * 3.4;
+      this.P(x, fy, z);
+      const x0 = this.t.px;
+      const y0 = this.t.py;
+      this.P(x, fy, z + dl);
+      const a = Math.round(open * 120 * Math.min(1, (12 - z) / 4));
+      if (a < 8) continue;
+      const wpx = Math.max(1, Math.min(4, 0.07 * this.k(z)));
+      this.band(g, x0, y0, this.t.px, this.t.py, wpx, WHITE, BLEND_ADD, a);
+    }
+  }
+
   private drawFx(): void {
     const v = this.view;
     const fg = this.L.fg;
     const W = this.W;
     const H = this.H;
     if (this.reduced) return;
+    this.motes();
     // speed lines from the vanishing point, more and longer with speed and boost; the near ones
     // are 2 px wide so they read on a phone
     const vx = this.t.vpx;

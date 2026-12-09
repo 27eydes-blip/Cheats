@@ -451,3 +451,50 @@ screen edges (left, right and top, four stacked additive bands).
 **Reverted.** No score change. A better way to make the breach more dramatic is a real event,
 such as a wasp swooping across the racing line or the comb wall cracking open, not a
 screen-space tint.
+
+---
+
+# Next run: speed, events, forks, then make it playable
+
+## Round 16: speed in the open spaces
+
+Speed was the weakest score (6) in most open spaces: nothing passed close to the camera, so big
+rooms felt floaty. Changes:
+- **Near-camera foreground** (`nearProps`): every 4.5 m, alternating sides, something stands
+  1.25–1.85 m beside the racing line and whips past big at the screen edge:
+  - Great Chamber: hanging comb strands with honey beads and falling drops
+  - Honey River: honey streams pouring from the roof, with splash glows
+  - Nursery Hall: wax pillars with glowing windows
+  - Breakout: tall flower stems, heads drawn with primitives, so they don't thrash the sprite
+    cache this close
+  - Wasp Breach: torn comb fangs shedding sparks
+  - Royal Hall: banners, every 9 m and further out, after the first try blocked the top of the
+    screen
+- **Motion smear**: anything within 7 m draws two ghost copies further back along its motion.
+- **Streaming motes**: 26 streaks per frame in the space's colour, recycled through a 14 m slab
+  around the camera.
+- **Floor dashes**: 16 bright dashes rush along the floor under Zip, like road markings.
+- **Lower flight line**:
+  - Great Chamber: 2.6 m over the floor (was 7 m)
+  - Breakout: 1.5 m over the meadow
+  - Wasp Breach, Nursery Hall, Royal Hall: lowered too
+  - Floor stripes are finer (2.2–2.6 m), so the ground rushes past.
+- **Wider FOV in the open**: `fovFor()` is shared by the game and offline renders, and adds 7% at
+  full openness.
+- **Camera buzz**: grows above 19 m/s and with boost (off in reduced-motion mode).
+- Cost: open-space build p95 1.5–2.4 ms in `bench-spaces`. Chromium e2e cpuP95 is 5.8 ms on the
+  title and 7.8 ms mid-race.
+
+![round 16](docs/art/round-16/sheet.png)
+
+| still | variety | fun | readability | speed | wow |
+|---|---|---|---|---|---|
+| chamber | 7 | 7 | 7 | **8** | 7 |
+| river | 8 | 7 | 7 | **8** | 7 |
+| drop | 8 | 7 | 7 | 8 | 7 |
+| nursery | 7 | 7 | 7 | **8** | 7 |
+| outside | 9 | 8 | 7 | **8** | 8 |
+| breach | 7 | 7 | 7 | **7** | 6 |
+| royal | 8 | 7 | 7 | **8** | 7 |
+
+Kept. The breach is held back by its own clutter; the events come next.

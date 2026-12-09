@@ -16,7 +16,7 @@ import { GraphicsBackend } from '../render/backends/graphics';
 import { SoftBackend } from '../render/backends/soft';
 import { DisplayList } from '../render/displaylist';
 import { HivePostFX } from '../render/postfx';
-import { type View } from '../render/tunnel';
+import { fovFor, type View } from '../render/tunnel';
 import { World } from '../render/world';
 import { beginSpriteFrame, pumpWarm, warmCommonSprites } from '../render/sprites';
 import { EXPRS } from '../sim/attract';
@@ -84,6 +84,8 @@ export class HiveScene extends Phaser.Scene {
   private readonly mix: ZoneMix = { a: 0, b: 0, w: 0 };
   private readonly palette = new Float32Array(96);
   private lastViewTime = 0;
+  /** extra camera shake (px) from hits, decaying */
+  private shake = 0;
   /** adaptive quality: 0 full, 1 shorter detail range, 2 reduced effects */
   private quality = 0;
   private qualityTimer = 0;
@@ -355,10 +357,16 @@ export class HiveScene extends Phaser.Scene {
     v.lampZ = 1.3;
     v.camX = l(a.camX, b.camX);
     v.camY = l(a.camY, b.camY);
-    // FOV breathes with speed: boost widens the view ~10%
-    v.fov = 1 / (1 + 0.1 * v.boost + Math.max(0, v.speed - 16) * 0.003);
+    // FOV breathes with speed and boost, and widens in open spaces
+    v.fov = fovFor(v.speed, v.boost, l(a.open, b.open));
     v.swayX = reducedMotion ? 0 : Math.sin(v.time * 0.9) * 0.6;
     v.swayY = reducedMotion ? 0 : Math.sin(v.time * 1.3 + 1) * 0.5 - (this.res.height > this.res.width ? this.res.height * 0.04 : 0);
+    // a fine buzz that grows with speed: still at cruise, rattling flat out on boost
+    if (!reducedMotion) {
+      const amp = Math.min(1.1, Math.max(0, v.speed - 19) * 0.12) + v.boost * 0.45 + this.shake;
+      v.swayX += (Math.sin(v.time * 71) + Math.sin(v.time * 43.7)) * 0.5 * amp;
+      v.swayY += (Math.cos(v.time * 59) + Math.sin(v.time * 37.3)) * 0.5 * amp;
+    }
   }
 
   private updatePost(): void {

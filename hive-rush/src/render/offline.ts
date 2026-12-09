@@ -6,7 +6,7 @@ import { AttractPilot, EXPRS } from '../sim/attract';
 import { drawList } from './backends/soft';
 import { DisplayList } from './displaylist';
 import { SoftRaster } from './raster';
-import type { View } from './tunnel';
+import { fovFor, type View } from './tunnel';
 import { World } from './world';
 
 export function viewFromPilot(p: AttractPilot): View {
@@ -18,7 +18,7 @@ export function viewFromPilot(p: AttractPilot): View {
     lampY: c.y,
     lampZ: 1.3,
     speed: c.speed,
-    fov: 1 / (1 + 0.1 * c.boost),
+    fov: fovFor(c.speed, c.boost, c.open),
     time: c.tick / 60,
     swayX: 0,
     swayY: 0,

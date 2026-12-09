@@ -341,7 +341,7 @@ export function drawSpacePlanes(w: World, vs: VisibleSegment): void {
     case 'chamber': {
       endWall(w, vs, RP(kind, 'wax'), C(kind, 'ceil'));
       w.hplane(list, 9, -70, 70, zA, zB, C(kind, 'ceil'), lp(C(kind, 'ceil'), INK, 0.25), 7);
-      w.hplane(list, -7, -70, 70, zA, zB, C(kind, 'floor'), C(kind, 'floor2'), 6);
+      w.hplane(list, -7, -70, 70, zA, zB, C(kind, 'floor'), C(kind, 'floor2'), 2.6);
       // light beams through cracks in the ceiling
       const [ua, ub] = uRange(vs);
       for (const bu of [22, 64, 108]) {
@@ -403,12 +403,12 @@ export function drawSpacePlanes(w: World, vs: VisibleSegment): void {
     }
     case 'outside': {
       endWall(w, vs, RP(kind, 'hive'), RP(kind, 'hive')[1]!);
-      w.hplane(list, -3, -140, 140, zA, zB, C(kind, 'ground'), C(kind, 'ground2'), 5);
+      w.hplane(list, -3, -140, 140, zA, zB, C(kind, 'ground'), C(kind, 'ground2'), 2.4);
       break;
     }
     case 'breach': {
       endWall(w, vs, RP(kind, 'shard'), RP(kind, 'shard')[0]!);
-      w.hplane(list, -2.6, -60, 60, zA, zB, C(kind, 'floor'), C(kind, 'floor2'), 3);
+      w.hplane(list, -2.6, -60, 60, zA, zB, C(kind, 'floor'), C(kind, 'floor2'), 2.2);
       break;
     }
     case 'royal': {
@@ -612,8 +612,204 @@ export function pushSpaceProps(w: World, vs: VisibleSegment): void {
     default:
       break;
   }
+  nearProps(w, vs);
   pickups(w, vs);
 }
+
+// --- near-camera foreground: the speed cue in open spaces ---------------------------------------
+//
+// Big rooms felt floaty because nothing passed close to the camera. Every few metres something
+// stands just beside the racing line (strands, streams, pillars, stems, banners), so it whips past
+// big at the edge of the screen, smeared along its motion when it is close.
+
+const NEAR_PERIOD = 4.5;
+const NEAR_KINDS: Record<string, number> = { chamber: 0, river: 1, nursery: 2, outside: 3, breach: 4, royal: 5 };
+
+function nearProps(w: World, vs: VisibleSegment): void {
+  const type = NEAR_KINDS[vs.seg.kind];
+  if (type === undefined) return;
+  const seg = vs.seg;
+  slots(vs, NEAR_PERIOD, (k, u, z) => {
+    if (z > 26) return;
+    // fade in over the first and last metres so the mouths stay clear
+    if (u < 10 || u > seg.len - 10) return;
+    if (type === 5 && (k & 1) === 1) return;
+    const p = lineAt(seg, u);
+    const h = hash01(k, seg.index, 91);
+    const side = ((type === 5 ? k >> 1 : k) + seg.index) & 1 ? 1 : -1;
+    const o = w.props.push(z, drawNear);
+    const d = w.props.d;
+    d[o] = p.x + side * (type === 5 ? 1.9 + h * 0.4 : 1.25 + h * 0.6);
+    d[o + 1] = p.y;
+    d[o + 2] = z;
+    d[o + 3] = h;
+    d[o + 4] = k;
+    d[o + 5] = type;
+  }, 1);
+}
+
+/** Ghost copies of a vertical bar further back along its motion: a cheap motion smear. */
+function smearBar(w: World, x: number, r: number, y0: number, y1: number, z: number, col: number): void {
+  if (z > 7 || w.reduced) return;
+  const L = Math.min(2.4, w.view.speed * 0.07);
+  for (let i = 2; i >= 1; i--) {
+    const zz = z + (L * i) / 2;
+    w.P(x - r, y0, zz);
+    w.xs[0] = w.px;
+    w.ys[0] = w.py;
+    w.P(x + r, y0, zz);
+    w.xs[1] = w.px;
+    w.ys[1] = w.py;
+    w.P(x + r, y1, zz);
+    w.xs[2] = w.px;
+    w.ys[2] = w.py;
+    w.P(x - r, y1, zz);
+    w.xs[3] = w.px;
+    w.ys[3] = w.py;
+    w.L.main.poly(w.xs, w.ys, 4, col, col, 0, BLEND_ALPHA, i === 2 ? 50 : 90);
+  }
+}
+
+const NEAR_HONEY = [packHex('#c85a00'), packHex('#ff9a0a'), packHex('#ffd23a'), packHex('#fff4b0')];
+const NEAR_STEM = [packHex('#1e6a2a'), packHex('#3aa03a'), packHex('#7ad84a')];
+
+const drawNear: PropFn = (w, d, o) => {
+  const x = d[o]!;
+  const ly = d[o + 1]!;
+  const z = d[o + 2]!;
+  const h = d[o + 3]!;
+  const kk = d[o + 4]!;
+  const type = d[o + 5]!;
+  if (z < 0.45) return;
+  const list = w.L.main;
+  const k = w.k(z);
+  const t = w.view.time;
+  switch (type) {
+    case 0: {
+      // a hanging comb strand: wax rope from the roof ending in a fat honey bead
+      const wax = RP('chamber', 'pillar');
+      const yb = ly + 0.7 + h * 0.9;
+      smearBar(w, x, 0.2, yb, 9, z, wax[1]!);
+      pillar(w, x, yb, 9, z, 0.2, wax, true);
+      w.P(x, yb - 0.12, z);
+      const r = Math.max(1.5, 0.3 * k);
+      list.circle(w.px, w.py, r + 1.2, w.fc(INK, z));
+      list.circle(w.px, w.py, r, w.fc(NEAR_HONEY[1]!, z));
+      list.circle(w.px - r * 0.3, w.py - r * 0.3, r * 0.4, w.fc(NEAR_HONEY[3]!, z));
+      // a drop falling off it
+      const ph = (t * 1.2 + h * 3) % 1;
+      w.P(x, yb - 0.3 - ph * ph * 4, z);
+      list.circle(w.px, w.py, Math.max(1, 0.1 * k), w.fc(NEAR_HONEY[2]!, z));
+      break;
+    }
+    case 1: {
+      // a honey stream pouring from the roof into the river, with a splash ring
+      const yb = -1.4;
+      smearBar(w, x, 0.09, yb, 5.5, z, NEAR_HONEY[1]!);
+      const g = 1.2 / k;
+      w.quad(list, x - 0.09 - g, yb, z, x + 0.09 + g, yb, z, x + 0.09 + g, 5.5, z, x - 0.09 - g, 5.5, z, w.fc(INK, z), z, true);
+      w.quad(list, x - 0.09, yb, z, x + 0.09, yb, z, x + 0.09, 5.5, z, x - 0.09, 5.5, z, w.fc(NEAR_HONEY[1]!, z), z, true);
+      w.quad(list, x - 0.03, yb, z, x + 0.02, yb, z, x + 0.02, 5.5, z, x - 0.03, 5.5, z, w.fc(NEAR_HONEY[3]!, z), z, true);
+      for (let i = 0; i < 4; i++) {
+        const ph = (t * 1.6 + i * 0.25 + h) % 1;
+        const yy = 5.5 - ph * 6.9;
+        w.P(x, yy, z);
+        list.circle(w.px, w.py, Math.max(1, 0.12 * k), w.fc(NEAR_HONEY[2]!, z));
+      }
+      w.P(x, yb, z);
+      w.L.glow.circle(w.px, w.py, Math.max(2, 0.6 * k), NEAR_HONEY[2]!, BLEND_ADD, Math.round(70 * (1 - w.fogT(z))));
+      break;
+    }
+    case 2: {
+      // a wax pillar, floor to roof, with glowing brood-cell windows
+      const wax = RP('nursery', 'wax');
+      smearBar(w, x, 0.32, -1.8, 3.4, z, wax[1]!);
+      pillar(w, x, -1.8, 3.4, z, 0.32, wax, true);
+      w.P(x, 0.8 + h, z);
+      w.L.glow.circle(w.px, w.py, Math.max(2, 0.5 * k), packHex('#ff9ac8'), BLEND_ADD, Math.round(50 * (1 - w.fogT(z))));
+      break;
+    }
+    case 3: {
+      // a tall flower stem right beside the line, its head just below Zip
+      const top = ly - 0.35 - h * 0.5;
+      smearBar(w, x, 0.06, -3, top, z, NEAR_STEM[1]!);
+      const g = 1.2 / k;
+      w.quad(list, x - 0.06 - g, -3, z, x + 0.06 + g, -3, z, x + 0.06 + g, top, z, x - 0.06 - g, top, z, w.fc(INK, z), z, true);
+      w.quad(list, x - 0.06, -3, z, x + 0.06, -3, z, x + 0.06, top, z, x - 0.06, top, z, w.fc(NEAR_STEM[1]!, z), z, true);
+      // leaf
+      w.P(x, (top - 3) / 2, z);
+      const lx = w.px;
+      const lyy = w.py;
+      const ls = 0.45 * k;
+      w.xs[0] = lx;
+      w.ys[0] = lyy;
+      w.xs[1] = lx + ls * (x > 0 ? -1 : 1);
+      w.ys[1] = lyy - ls * 0.6;
+      w.xs[2] = lx + ls * 0.3 * (x > 0 ? -1 : 1);
+      w.ys[2] = lyy + ls * 0.1;
+      list.poly(w.xs, w.ys, 3, w.fc(NEAR_STEM[2]!, z));
+      // head: six petals and a centre, primitives (sprite sizes would thrash the cache this close)
+      const pet = [packHex('#ff4f8a'), packHex('#ff7a1a'), packHex('#b45cff'), packHex('#ffffff'), packHex('#ff3a3a')][Math.floor(h * 5)]!;
+      w.P(x, top, z);
+      const cx = w.px;
+      const cy = w.py;
+      const pr = 0.2 * k;
+      const spin = t * 0.5 + kk;
+      for (let i = 0; i < 6; i++) {
+        const a = spin + (i * TAU) / 6;
+        list.circle(cx + Math.cos(a) * pr * 1.2, cy + Math.sin(a) * pr * 1.2, pr * 0.85 + 1, w.fc(INK, z));
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = spin + (i * TAU) / 6;
+        list.circle(cx + Math.cos(a) * pr * 1.2, cy + Math.sin(a) * pr * 1.2, pr * 0.85, w.fc(pet, z));
+      }
+      list.circle(cx, cy, pr * 0.8, w.fc(packHex('#ffd23a'), z));
+      list.circle(cx - pr * 0.2, cy - pr * 0.2, pr * 0.35, w.fc(packHex('#fff6a0'), z));
+      break;
+    }
+    case 4: {
+      // a torn comb fang hanging from the burning roof, sparks shedding off it
+      const sh = RP('breach', 'shard');
+      const yb = ly + 0.8 + h * 0.8;
+      smearBar(w, x, 0.25, yb, 5.6, z, sh[1]!);
+      w.P(x - 0.35, 5.6, z);
+      w.xs[0] = w.px;
+      w.ys[0] = w.py;
+      w.P(x + 0.35, 5.6, z);
+      w.xs[1] = w.px;
+      w.ys[1] = w.py;
+      w.P(x + (h - 0.5) * 0.3, yb, z);
+      w.xs[2] = w.px;
+      w.ys[2] = w.py;
+      const cx = (w.xs[0]! + w.xs[1]!) / 2;
+      const grow = 1.3;
+      list.poly([w.xs[0]! - grow, w.xs[1]! + grow, w.xs[2]!], [w.ys[0]!, w.ys[1]!, w.ys[2]! + grow], 3, w.fc(INK, z));
+      list.poly(w.xs, w.ys, 3, w.fc(sh[1]!, z));
+      list.poly([w.xs[0]!, cx, w.xs[2]!], [w.ys[0]!, w.ys[0]!, w.ys[2]!], 3, w.fc(sh[3]!, z));
+      for (let i = 0; i < 3; i++) {
+        const ph = (t * 2.2 + i / 3 + h) % 1;
+        w.P(x + (hash01(kk, i, 5) - 0.5) * 0.6, yb - ph * 3, z);
+        w.L.glow.circle(w.px, w.py, Math.max(1, 0.08 * k), packHex('#ffb040'), BLEND_ADD, Math.round(220 * (1 - ph)));
+      }
+      break;
+    }
+    case 5: {
+      // a royal banner hanging right beside the carpet run
+      const b = RP('royal', 'banner');
+      const yb = ly + 2.4;
+      smearBar(w, x, 0.45, yb, 5.5, z, b[0]!);
+      const g = 1.2 / k;
+      w.quad(list, x - 0.45 - g, 5.5, z, x + 0.45 + g, 5.5, z, x + 0.45 + g, yb - g, z, x - 0.45 - g, yb - g, z, w.fc(INK, z), z, true);
+      w.quad(list, x - 0.45, 5.5, z, x + 0.45, 5.5, z, x + 0.45, yb, z, x - 0.45, yb, z, w.fc(b[0]!, z), z, true);
+      w.quad(list, x - 0.28, 5.5, z, x + 0.28, 5.5, z, x + 0.28, yb + 0.15, z, x - 0.28, yb + 0.15, z, w.fc(b[1]!, z), z, true);
+      // gold fringe
+      w.quad(list, x - 0.45, yb + 0.12, z, x + 0.45, yb + 0.12, z, x + 0.45, yb, z, x - 0.45, yb, z, w.fc(RP('royal', 'gold')[1]!, z), z, true);
+      break;
+    }
+    default:
+      break;
+  }
+};
 
 export function pushCorridorProps(w: World, vs: VisibleSegment): void {
   // a pollen trail down the middle of every other corridor
