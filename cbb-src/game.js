@@ -817,11 +817,11 @@ function attempt(g,o,d,mode,buzzer){
     // Blocks
     if(type==="rim"&&!fouled){const big=aD.big;
       if(big&&rnd()<clamp(.05+(A[big.id].idef-72)*.0025+(archName(big)==="Rim Protector"?.03:0)+(hasGB(g,big,"blocker")?.03:0),.01,.19)){
-        add(g,sh,"fga");g.tstat[o].fga++;add(g,big,"blk");if(g.txt)g.lsh=sh.id;if(g.txt)g.shots.push([...shotSpot(g,o,type),0,o]);
+        add(g,sh,"fga");g.tstat[o].fga++;add(g,big,"blk");if(g.txt)g.lsh=sh.id;if(g.txt)g.shots.push([...shotSpot(g,o,type),0,o,sh.id]);zoneAdd(g,sh,type,false);
         say(g,`${big.n} BLOCKS ${sh.n} at the rim!`,rnd()<.35);
         const rb=rebound(g,o,d,.04);if(rb.off){putback=rb.p;continue}g.poss=d;return}}
     const made=rnd()<(fouled?mk*.42:mk);if(PC)pbRes(g,PC,made);const pts=type==="three"?3:2,hct=(made||!fouled)?hcUpdate(g,sh,made):"";
-    if(made||!fouled){add(g,sh,"fga");g.tstat[o].fga++;if(type==="three"){add(g,sh,"tpa");g.tstat[o].tpa++}if(g.txt)g.lsh=sh.id;if(g.txt)g.shots.push([...shotSpot(g,o,type),made?1:0,o])}
+    if(made||!fouled){add(g,sh,"fga");g.tstat[o].fga++;if(type==="three"){add(g,sh,"tpa");g.tstat[o].tpa++}if(g.txt)g.lsh=sh.id;if(g.txt)g.shots.push([...shotSpot(g,o,type),made?1:0,o,sh.id]);zoneAdd(g,sh,type,made)}
     if(made){
       add(g,sh,"fgm");g.tstat[o].fgm++;if(type==="three"){add(g,sh,"tpm");g.tstat[o].tpm++}
       const pre=g.score[o]-g.score[d];score(g,o,pts,sh);
@@ -2437,7 +2437,7 @@ function arenaSVG(t){
   const cr=crowdOf(t),tiers=1+Math.floor((cr-1)/4),upper=cr>=10,jumbo=cr>=6,ribbon=cr>=13,R=mulberry32(t.id*7919+cr);
   const H=(S.history||[]).filter(h=>h.team===t.id),ban=[];
   H.slice().reverse().forEach(h=>{if(h.champ===h.team)ban.push(["NATIONAL","CHAMPIONS",h.season,"#ffd34d","#2a1c00"]);else if(/Final Four|National Championship/.test(h.result||""))ban.push(["FINAL","FOUR",h.season,"#d7dde8","#0b1020"]);
-    if(h.confChamp)ban.push([CONFS[t.conf].toUpperCase().slice(0,10),"CHAMPS",h.season,t.c1,t.c2]);else if(h.regChamp)ban.push(["REG. SEASON","CHAMPS",h.season,t.c1,t.c2]);});
+    if(h.pt&&/Champions/.test(h.pt))ban.push([h.pt.split(" ")[0],"CHAMPIONS",h.season,t.c1,t.c2]);if(h.confChamp)ban.push([CONFS[t.conf].toUpperCase().slice(0,10),"CHAMPS",h.season,t.c1,t.c2]);else if(h.regChamp)ban.push(["REG. SEASON","CHAMPS",h.season,t.c1,t.c2]);});
   (S.retired||[]).filter(r=>r.team===t.id).forEach(r=>ban.unshift(["NO. "+r.no,r.n.split(" ").pop().toUpperCase(),r.season,t.c2,t.c1]));
   const bans=ban.slice(0,12),bw=52,gap=10,startX=450-(bans.length*(bw+gap)-gap)/2;
   const X=S.ss&&S.ss.team===t.id?S.ss:null,fill=clamp(.55+t.pres*.07+(X?(X.energy-50)/200:0),.35,1);
@@ -4823,8 +4823,8 @@ function startHero(){
 
 // ===================== VIEWS =====================
 const app=document.getElementById("app");
-const TAB_ICON={recruit:"🎯",finance:"💵",town:"🏙️",films:"🎬",nil:"💰",conspiracy:"🕵️",mp:"⛹️",arena:"🏟️",feed:"💬",weekly:"🗞️",preseason:"📖",locker:"🤝",practice:"🏋️",uniforms:"👕",trophies:"🏆",home:"🏠",news:"📰",schedule:"📅",standings:"📊",top25:"🏅",bracket:"🏀",leaders:"⭐",roster:"👥",plan:"📋",coach:"🧢",history:"🏛️"};
-const TABS=[["home","Home"],["mp","My Player"],["preseason","Preseason"],["news","News"],["weekly","This Week"],["schedule","Schedule"],["standings","Standings"],["top25","Rankings"],["bracket","Bracket"],["leaders","POY & stats"],["roster","Roster"],["practice","Practice"],["locker","Locker room"],["plan","Game plan"],["uniforms","Uniforms"],["coach","Coach"],["arena","Arena"],["nil","NIL"],["feed","Courtside"],["conspiracy","Conspiracies"],["trophies","Trophy room"],["town","Town"],["films","Films"],["recruit","Recruiting"],["finance","Finances"],["history","Program"]];
+const TAB_ICON={records:"📜",recruit:"🎯",finance:"💵",town:"🏙️",films:"🎬",nil:"💰",conspiracy:"🕵️",mp:"⛹️",arena:"🏟️",feed:"💬",weekly:"🗞️",preseason:"📖",locker:"🤝",practice:"🏋️",uniforms:"👕",trophies:"🏆",home:"🏠",news:"📰",schedule:"📅",standings:"📊",top25:"🏅",bracket:"🏀",leaders:"⭐",roster:"👥",plan:"📋",coach:"🧢",history:"🏛️"};
+const TABS=[["home","Home"],["mp","My Player"],["preseason","Preseason"],["news","News"],["weekly","This Week"],["schedule","Schedule"],["standings","Standings"],["top25","Rankings"],["bracket","Bracket"],["leaders","POY & stats"],["roster","Roster"],["practice","Practice"],["locker","Locker room"],["plan","Game plan"],["uniforms","Uniforms"],["coach","Coach"],["arena","Arena"],["nil","NIL"],["feed","Courtside"],["conspiracy","Conspiracies"],["trophies","Trophy room"],["town","Town"],["films","Films"],["recruit","Recruiting"],["finance","Finances"],["records","Record book"],["history","Program"]];
 let lastView="",lastBase="",enterT=null,tabJump=false;
 function viewKey(){if(S&&S.phase==="h2h"&&!WATCH)return "h2h";return S?[S.tab,S.phase,S.off&&S.off.step,S.pv,!!WATCH,S.selShow&&S.selShow.done,S.selShow&&S.selShow.step,S.ybView,S.magIntro].join("|"):"select|"+TITLE.mode+"|"+H2H.tab+"|"+!!H2H.result}
 function render(){
@@ -4942,7 +4942,7 @@ function renderHub(){
   if(!tabs.some(([k])=>k===S.tab))S.tab="home";
   const jc=S.job.sec>=70?"good":S.job.sec>=45?"":"bad";
   const chip=(c,l,v)=>`<div class="chip" ${c?`data-c="${c}"`:""}><span>${l}</span><b>${v}</b></div>`;
-  const groups=[["Season",["home","preseason","news","weekly","schedule","standings","top25","bracket","feed","conspiracy"]],["Team",["mp","roster","practice","locker","plan","uniforms","coach","arena","nil","town","recruit","finance"]],["Records",["leaders","trophies","history","films"]]];
+  const groups=[["Season",["home","preseason","news","weekly","schedule","standings","top25","bracket","feed","conspiracy"]],["Team",["mp","roster","practice","locker","plan","uniforms","coach","arena","nil","town","recruit","finance"]],["Records",["leaders","records","trophies","history","films"]]];
   const side=S.tab==="home"?[gamedayCard(),gotwCard(),lastGameHTML(),arcsCard(),feedCard(),wireCard()].filter(Boolean):[];const B18=badgeTokens();
   app.innerHTML=`
   <div class="teamband" style="--t1:${me.c1};--t2:${me.c2}" data-wm="${esc(me.abbr)}">
@@ -4963,7 +4963,7 @@ function renderHub(){
   <nav class="navgroups" aria-label="Sections">${groups.map(([g,ks])=>{const items=tabs.filter(([k])=>ks.includes(k));return items.length?`<div class="navg"><span class="navl">${g}</span><div class="tabs" role="tablist">${items.map(([k,l])=>`<button class="tab ${S.tab===k?"on":""}" role="tab" aria-selected="${S.tab===k}" data-act="tab" data-t="${k}"><span class="ti" aria-hidden="true">${TAB_ICON[k]}</span>${l}${k==="feed"&&S.tab!=="feed"&&feedUnread()?`<span class="nbadge">${Math.min(99,feedUnread())}</span>`:dotHTML(S.tab!==k&&hasDot(k,B18))}</button>`).join("")}</div></div>`:""}).join("")}</nav>
   <div id="saveWarn" class="panel warn" ${saveErr?"":"hidden"}><b>Your progress isn't saving.</b><p>This browser's storage is full or turned off. Free up space or leave private browsing mode, then keep playing to save again.</p></div>
   ${S.tab==="home"?`<div class="hubgrid solo"><div class="hubmain">${isMP()?mpCard():""}${canEditSched()&&!isMP()?preSchedStep():`${mediaDayCard()}${mmCard()}${exhCard()}${bcOpen()?bcCallout():""}${(()=>{const ug=userGame();return isMP()?"":pressCard()})()}${S.phase==="ncaa"?tourneyCentral():""}${nextCard()}${dashHTML()}${(()=>{const ug=userGame();return ug?hypeCard(ug)+rivalryCard(ug)+rivalCoachCard(ug):""})()}${S.phase==="regular"&&S.day===0?coachTip():""}${ctPanel()}`}${side.length?`<details class="moreh" ${S.moreH?"open":""}><summary>More from around the game</summary><div class="moreh-in">${side.join("")}</div></details>`:""}</div></div>`
-    :`<section class="tabbody">${({nil:tabNIL,trophies:()=>trophyShelf()+tabTrophies(),bracket:()=>tourneyCentral()+tabBracket(),conspiracy:tabConspiracy,mp:tabMP,arena:()=>tabArena()+namingHTML()+courtDesigner()+studentExtras(),feed:()=>(S.phase==="regular"?debateCard():"")+tabFeed(),weekly:tabWeekly,preseason:tabPreseason,locker:lockerTab,practice:tabPractice,uniforms:tabUniforms,news:tabNews,schedule:tabSchedule,standings:tabStandings,top25:tabTop25,leaders:tabLeaders,roster:()=>dwinCard()+tabRoster()+anaHTML(),plan:()=>tabPlan()+pbookHTML(),coach:()=>tabCoach()+retireHTML(),history:()=>tabHistory()+rulesHTML(),town:townHTML,films:filmsHTML,recruit:()=>rtHTML(),finance:()=>finHTML()})[S.tab]()}</section>`}
+    :`<section class="tabbody">${({nil:tabNIL,trophies:()=>trophyShelf()+tabTrophies(),bracket:()=>tourneyCentral()+tabBracket(),conspiracy:tabConspiracy,mp:tabMP,arena:()=>tabArena()+namingHTML()+courtDesigner()+studentExtras(),feed:()=>(S.phase==="regular"?debateCard():"")+tabFeed(),weekly:tabWeekly,preseason:tabPreseason,locker:lockerTab,practice:tabPractice,uniforms:tabUniforms,news:tabNews,schedule:tabSchedule,standings:tabStandings,top25:tabTop25,leaders:tabLeaders,roster:()=>dwinCard()+tabRoster()+anaHTML(),plan:()=>tabPlan()+pbookHTML(),coach:()=>tabCoach()+retireHTML(),history:()=>tabHistory()+rulesHTML(),town:townHTML,films:filmsHTML,recruit:()=>rtHTML(),finance:()=>finHTML(),records:()=>recHTML()})[S.tab]()}</section>`}
   <div class="row"><button class="btn ${S.confirmReset?"danger":"ghost"}" data-act="reset">Save & main menu</button><button class="btn ghost" data-act="theme">🎨 Team colors: ${themeOn()?"On":"Off"}</button><button class="btn ghost" data-act="themeT">🧊 Theme: ${themeName()==="ice"?"Ice Cold":"Midnight"}</button><button class="btn ghost" data-act="logosT">🏀 Real logos: ${logosOn()?"On":"Off"}</button></div>${botbarHTML(tabs)}`;
 }
 function coachTip(){
