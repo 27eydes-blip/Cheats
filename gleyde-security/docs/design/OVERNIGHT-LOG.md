@@ -85,6 +85,22 @@ hand-written code only; CSP unchanged. Every push is gated on the full suite
 - Bug found and fixed on the way: the document grade-ring style painted over the scan
   ring's letter. Gate: 808 unit + 288 browser, green.
 
+### Phase 4/5 — Polish and SEO (first pass)
+- Desktop cursor: a brass ring that eases after the pointer, grows on anything clickable,
+  becomes a caret over text fields and fills on press. Soft cursor-following light on
+  the background. Fine pointers only, and off with reduced motion. The loop sleeps when the pointer is still.
+- Offline notice: "You're offline. Anything you've typed stays on this page." Then
+  "Back online." It's a polite status message.
+- Privacy page shows a **live** count of requests this page made to other sites
+  (measured in the visitor's browser with the Performance API; it reads 0).
+- Structured data as microdata: the business (ProfessionalService) in the footer,
+  FAQPage on every FAQ, and Service + Offer ($1,000 USD) on Services. There's no
+  `areaServed` or address until you confirm them.
+- A designed OG image for every page (`public/assets/og/*.jpg`, ~50 KB each), rendered
+  by `npm run build:og` from self-hosted fonts and a hand-drawn SVG vault door.
+  **The Shield card says "Launching soon"**: re-render it when Shield goes live.
+- Gate: 808 unit + 288 browser, green.
+
 ## Decisions (and why)
 - Designs build on the merged release, not the old ultra-design tip (see above).
 - Removed "Home" from the nav: the logo is the home link, and the slot went to
