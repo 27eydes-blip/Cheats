@@ -1,0 +1,123 @@
+<!--page
+{
+ "out": "security-check.html",
+ "path": "/security-check",
+ "nav": "/security-check",
+ "og": "security-check",
+ "title": "Free Website Security Check: Grade Your Site | Gleyde Cybersecurity",
+ "description": "Free, passive website security check: HTTPS, security headers, SPF and DMARC, and exposed files, with a grade and your biggest risks in plain English.",
+ "scripts": [
+  "security-check.js"
+ ],
+ "turnstile": true
+}
+-->
+  <main id="main">
+
+    <section class="page-hero page-hero-tight">
+      <div class="wrap">
+        <p class="eyebrow reveal">Free tool</p>
+        <h1 class="reveal d1">Website <em>Security Check</em></h1>
+        <p class="lede reveal d2">A graded report showing your biggest security risks, in plain English. Free, and public information only.</p>
+      </div>
+    </section>
+
+    <section class="section section-tight">
+      <div class="wrap">
+        <div class="scan-layout">
+          <div class="scan-main">
+            <ul class="scan-facts" aria-label="About this check">
+              <li>Free.</li>
+              <li>20+ checks.</li>
+              <li>Public information only, no login.</li>
+            </ul>
+            <form class="form scan-form" id="scan-form" action="/api/scan" method="post" novalidate>
+              <div class="field domain-row">
+                <label for="domain">Your website</label>
+                <input id="domain" name="domain" aria-describedby="domain-hint err-domain" type="text" inputmode="url" autocomplete="url" placeholder="yourbusiness.com" maxlength="300" required autocapitalize="off" autocorrect="off" spellcheck="false">
+                <p class="field-hint" id="domain-hint">Paste a full link if you like; we&rsquo;ll trim it to the domain.</p>
+                <p class="field-error" id="err-domain" data-error-for="domain" aria-live="polite"></p>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="industry">Industry <span class="opt">(optional)</span></label>
+                  <select id="industry" name="industry">
+                    <option value="">Not specified</option>
+                    <option value="realestate">Real estate</option>
+                    <option value="lending">Lending / mortgage</option>
+                    <option value="legal">Legal</option>
+                    <option value="healthcare">Healthcare</option>
+                    <option value="homeservices">Home &amp; local services</option>
+                    <option value="retail">Retail / e-commerce</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="email">Email me the report <span class="opt">(optional)</span></label>
+                  <input id="email" name="email" aria-describedby="err-email" type="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@yourbusiness.com" autocapitalize="off" spellcheck="false">
+                  <p class="field-error" id="err-email" data-error-for="email" aria-live="polite"></p>
+                </div>
+              </div>
+              <label class="consent" for="consent">
+                <input type="checkbox" id="consent" name="consent" required aria-describedby="err-consent">
+                <span>This is my website, or I&rsquo;m allowed to check it.</span>
+              </label>
+              <p class="field-error" id="err-consent" data-error-for="consent" aria-live="polite"></p>
+              <div class="turnstile-slot" id="turnstile-slot" data-action="scan"></div>
+              <noscript><p class="note">This tool needs JavaScript. You can also <a href="/contact">ask us to run the check for you</a>.</p></noscript>
+              <div class="form-status" id="scan-status" role="status" aria-live="polite" tabindex="-1"></div>
+              <button class="btn btn-gold scan-submit" type="submit" id="scan-submit" aria-disabled="true" aria-describedby="scan-status"><span class="label">Check my website</span> <span class="arrow" aria-hidden="true">&rarr;</span></button>
+              <p class="scan-trust"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span>Read-only checks. We never log in or change anything. <a href="/privacy">Privacy policy</a></span></p>
+              <p class="small">If you add your email, we send you the report and may follow up once. We never share it.</p>
+            </form>
+
+            <div class="scan-progress" id="scan-progress" hidden>
+              <h2 class="scan-progress-title">Checking <span id="scan-progress-domain"></span></h2>
+              <ol class="progress-steps" id="progress-steps">
+                <li data-step="encryption"><span class="dot" aria-hidden="true"></span><span class="step-label">Encryption &amp; certificate</span><span class="step-state">Waiting</span></li>
+                <li data-step="email"><span class="dot" aria-hidden="true"></span><span class="step-label">Email protection</span><span class="step-state">Waiting</span></li>
+                <li data-step="headers"><span class="dot" aria-hidden="true"></span><span class="step-label">Security headers &amp; software</span><span class="step-state">Waiting</span></li>
+                <li data-step="files"><span class="dot" aria-hidden="true"></span><span class="step-label">Exposed files</span><span class="step-state">Waiting</span></li>
+                <li data-step="domain"><span class="dot" aria-hidden="true"></span><span class="step-label">Domain &amp; DNS</span><span class="step-state">Waiting</span></li>
+              </ol>
+              <p class="sr-only" id="progress-live" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+
+          <aside class="scan-aside" aria-labelledby="example-title">
+            <div class="example-card">
+              <div class="example-head">
+                <span class="example-tag">Example</span>
+                <h2 id="example-title">Sample report</h2>
+              </div>
+              <div class="example-body">
+                <div class="example-grade" role="img" aria-label="Example grade C, 72 out of 100"><span>C</span><small>72/100</small></div>
+                <div class="example-meta">
+                  <p class="example-domain">example.com</p>
+                  <p>14 passed &middot; 4 need work &middot; 3 at risk</p>
+                </div>
+              </div>
+              <p class="example-sub">Top risks</p>
+              <ol class="example-fixes">
+                <li><span class="badge fail">At risk</span> Email spoofing protection (DMARC) is off</li>
+                <li><span class="badge fail">At risk</span> Plugin with known security issues</li>
+                <li><span class="badge warn">Needs work</span> Browser security headers missing</li>
+              </ol>
+              <p class="example-note">Illustration only. Your report shows your site&rsquo;s real results.</p>
+            </div>
+
+            <h2 class="aside-title">What we check</h2>
+            <ul class="checks-included">
+              <li><strong>Encryption</strong>HTTPS, redirects, HSTS and certificate expiry.</li>
+              <li><strong>Email protection</strong>SPF, DKIM and DMARC against fake emails in your name.</li>
+              <li><strong>Headers &amp; software</strong>Browser protections, outdated software, cookies and forms.</li>
+              <li><strong>Exposed files</strong>Files often left public by mistake. We never download their contents.</li>
+              <li><strong>Domain &amp; DNS</strong>Renewal date, transfer lock and DNSSEC.</li>
+            </ul>
+          </aside>
+        </div>
+
+        <div class="scan-results" id="scan-results" hidden></div>
+      </div>
+    </section>
+
+  </main>

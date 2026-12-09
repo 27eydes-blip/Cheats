@@ -1,0 +1,81 @@
+<!--page
+{
+ "out": "contact.html",
+ "path": "/contact",
+ "nav": "/contact",
+ "og": "contact",
+ "title": "Contact: Book the $1,000 Audit & Fix | Gleyde Cybersecurity",
+ "description": "Book a Full Audit & Fix or ask Gleyde a question about your website’s security.",
+ "turnstile": true
+}
+-->
+  <main id="main">
+
+    <section class="page-hero">
+      <div class="wrap">
+        <p class="eyebrow reveal">Contact</p>
+        <h1 class="reveal d1">Book your audit. <em>Or just ask.</em></h1>
+        <p class="lede reveal d2">A question, a quote or the $1,000 Full Audit &amp; Fix: tell us a little about your business and a person replies within one business day. Want a grade first? <a class="link" href="/security-check">Run the free check</a>.</p>
+      </div>
+    </section>
+
+    <section class="section section-tight">
+      <div class="wrap contact-layout">
+        <form class="form paper paper-doc letter reveal d1" id="contact-form" action="/api/contact" method="post" novalidate>
+          <div class="field">
+            <label for="name">Name</label>
+            <input id="name" name="name" aria-describedby="err-name" type="text" autocomplete="name" required minlength="2" maxlength="100">
+            <p class="field-error" id="err-name" data-error-for="name" aria-live="polite"></p>
+          </div>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" name="email" aria-describedby="err-email" type="email" autocomplete="email" inputmode="email" required maxlength="254">
+            <p class="field-error" id="err-email" data-error-for="email" aria-live="polite"></p>
+          </div>
+          <div class="field">
+            <label for="website">Website URL <span class="opt">(optional)</span></label>
+            <input id="website" name="website" aria-describedby="err-website" type="text" inputmode="url" autocomplete="url" placeholder="yourpractice.com" maxlength="200">
+            <p class="field-error" id="err-website" data-error-for="website" aria-live="polite"></p>
+          </div>
+          <div class="field">
+            <label for="message">Message</label>
+            <textarea id="message" name="message" aria-describedby="err-message" required minlength="10" maxlength="4000" placeholder="Tell us about your business and what you&rsquo;d like checked. If you&rsquo;re booking the Full Audit &amp; Fix, say so here."></textarea>
+            <p class="field-error" id="err-message" data-error-for="message" aria-live="polite"></p>
+          </div>
+
+          <!-- Spam traps: hidden from people, filled by bots -->
+          <div class="hp" aria-hidden="true">
+            <label for="company_fax">Leave this empty</label>
+            <input id="company_fax" name="company_fax" type="text" tabindex="-1" autocomplete="off">
+          </div>
+          <input type="hidden" name="started_at" value="">
+
+          <label class="consent" for="contact-consent">
+            <input type="checkbox" id="contact-consent" name="consent" required aria-describedby="err-consent">
+            <span>I agree to be contacted about my inquiry.</span>
+          </label>
+          <p class="field-error" id="err-consent" data-error-for="consent" aria-live="polite"></p>
+
+          <div class="turnstile-slot" id="turnstile-slot"></div>
+
+          <noscript><p class="note">This form uses JavaScript for spam protection. Please enable JavaScript to send this form.</p></noscript>
+
+          <div class="form-status" id="form-status" role="status" aria-live="polite" tabindex="-1"></div>
+
+          <button class="btn btn-gold" type="submit"><span class="label">Send message</span> <span class="arrow" aria-hidden="true">&rarr;</span></button>
+          <p class="small">Protected by Cloudflare Turnstile. We use your details only to reply to you. <a href="/privacy">Privacy policy</a></p>
+        </form>
+
+        <aside class="reveal d1" aria-labelledby="next-title">
+          <h2 id="next-title">What happens next</h2>
+          <ol class="next-steps">
+            <li><strong>A reply within one business day</strong>We confirm we have your note and ask any quick questions.</li>
+            <li><strong>A free consultation call</strong>20&ndash;30 minutes about your business and your website.</li>
+            <li><strong>A fixed written quote</strong>Clear scope and price before any work. Nothing is tested without your signed permission.</li>
+          </ol>
+          <p class="small">We use your details only to reply to you. We never sell or share them.</p>
+        </aside>
+      </div>
+    </section>
+
+  </main>

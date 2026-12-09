@@ -1,0 +1,106 @@
+<!--page
+{
+ "out": "sample-report.html",
+ "path": "/sample-report",
+ "nav": "/services",
+ "title": "Sample Report: What a Full Audit & Fix Delivers | Gleyde Cybersecurity",
+ "description": "A sample Full Audit & Fix report for a fictional dental practice: every finding in plain English, the fix, and before-and-after proof. Clearly labelled sample.",
+ "og": "sample-report"
+}
+-->
+  <main id="main">
+
+    <section class="page-hero">
+      <div class="wrap">
+        <p class="crumbs reveal"><a href="/services">Full Audit &amp; Fix</a> / Sample report</p>
+        <p class="eyebrow reveal">Sample report</p>
+        <h1 class="reveal d1">What you get <em>at the end.</em></h1>
+        <p class="lede reveal d2">This is a shortened sample of a Full Audit &amp; Fix report. The business is fictional and the findings are typical examples, not results from a real client.</p>
+      </div>
+    </section>
+
+    <section class="section section-tight paper" aria-labelledby="report-title">
+      <div class="wrap wrap-narrow">
+        <article class="paper-doc report-doc reveal">
+          <span class="doc-label">Sample &middot; fictional business</span>
+          <div class="doc-head">
+            <div>
+              <p class="doc-meta">Full Audit &amp; Fix report &middot; prepared by Gleyde Cybersecurity</p>
+              <h2 id="report-title">Maple Street Dental</h2>
+              <p class="doc-meta">maplestreetdental.example &middot; one website, one email domain</p>
+            </div>
+            <div class="grade-pair">
+              <div class="grade-ring g-64"><span><b>C</b><small>64/100</small></span></div>
+              <span class="arrow" aria-hidden="true">&rarr;</span>
+              <div class="grade-ring g-96"><span><b>A</b><small>96/100</small></span></div>
+            </div>
+          </div>
+
+          <h3 class="report-h">Summary for the owner</h3>
+          <p>We found two serious problems and four smaller ones. All six are fixed and re-tested. The most important: anyone could send email that looked like it came from the practice, and the online booking plugin had a known security flaw. Neither is true any more.</p>
+
+          <h3 class="report-h">Findings, fixes and proof</h3>
+          <div class="finding">
+            <span class="badge badge-fail">At risk</span>
+            <h4>Anyone could send email as the practice</h4>
+            <p>The domain had no DMARC policy and an incomplete SPF record. A fake &ldquo;please update your payment details&rdquo; email to patients would have looked genuine.</p>
+            <div class="before-after"><div class="was"><b>Before</b>No DMARC record. SPF missing the booking system&rsquo;s mail server.</div><div class="now"><b>After, re-tested</b>DMARC set to reject. SPF and DKIM pass for every real sender.</div></div>
+          </div>
+          <div class="finding">
+            <span class="badge badge-fail">At risk</span>
+            <h4>Booking plugin with a known security flaw</h4>
+            <p>Two versions behind, with a publicly documented flaw that automated tools look for.</p>
+            <div class="before-after"><div class="was"><b>Before</b>Plugin version two releases out of date.</div><div class="now"><b>After, re-tested</b>Updated; booking tested end to end; auto-updates on.</div></div>
+          </div>
+          <div class="finding">
+            <span class="badge badge-warn">Needs work</span>
+            <h4>New-patient form emailed health history in plain text</h4>
+            <p>Submissions went to a shared inbox as ordinary email, with the full health questionnaire inside.</p>
+            <div class="before-after"><div class="was"><b>Before</b>Full form contents sent by email.</div><div class="now"><b>After, re-tested</b>Email now says &ldquo;new form received&rdquo;; details stay in the protected form system.</div></div>
+          </div>
+          <div class="finding">
+            <span class="badge badge-warn">Needs work</span>
+            <h4>Browser protections missing</h4>
+            <p>Five standard security headers weren&rsquo;t set, leaving visitors easier to trick.</p>
+            <div class="before-after"><div class="was"><b>Before</b>0 of 5 headers.</div><div class="now"><b>After, re-tested</b>5 of 5, verified in three browsers.</div></div>
+          </div>
+          <div class="finding">
+            <span class="badge badge-warn">Needs work</span>
+            <h4>Old backup file left public</h4>
+            <p>A site backup from a redesign was downloadable by anyone who guessed its name. We confirmed it was there without opening it.</p>
+            <div class="before-after"><div class="was"><b>Before</b>Backup file reachable.</div><div class="now"><b>After, re-tested</b>Removed; folder no longer listable.</div></div>
+          </div>
+          <div class="finding">
+            <span class="badge badge-pass">Passed</span>
+            <h4>Encryption and certificate</h4>
+            <p>HTTPS on every page, certificate renewing automatically. Nothing to change.</p>
+          </div>
+
+          <h3 class="report-h">What to keep doing</h3>
+          <ul class="ticks">
+            <li>Keep plugin auto-updates on, and check the site works after big updates.</li>
+            <li>When you add a new service that sends email for you (a newsletter, a review tool), tell us or your web person so it&rsquo;s added to SPF and DKIM.</li>
+            <li>Run the free check every few months; it takes a minute.</li>
+          </ul>
+
+          <div class="signature">
+            <p class="doc-meta">Re-test completed and walked through with the owner on a call.</p>
+            <span class="stamp reveal" aria-hidden="true"><span><b>Sample</b>Not a real client</span></span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="wrap reveal">
+        <span class="rule" aria-hidden="true"></span>
+        <h2 id="closing-title">Want one of these for your website?</h2>
+        <p>One flat $1,000: the audit, the fixes, the re-test and this report.</p>
+        <div class="btn-row">
+          <a class="btn btn-gold btn-lg" href="/contact">Book the $1,000 Audit &amp; Fix <span class="arrow" aria-hidden="true">&rarr;</span></a>
+          <a class="link" href="/security-check">Or run the free check first <span class="arrow" aria-hidden="true">&rarr;</span></a>
+        </div>
+      </div>
+    </section>
+
+  </main>

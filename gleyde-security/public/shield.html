@@ -8,13 +8,20 @@
   <link rel="canonical" href="https://gleyde.com/shield">
   <meta name="theme-color" content="#0b0b0c">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Gleyde Cybersecurity">
   <!-- shield:og-title --><meta property="og:title" content="Gleyde Shield (Launching Soon) | Gleyde Technologies"><!-- /shield:og-title -->
   <!-- shield:og-desc --><meta property="og:description" content="Gleyde Shield, monthly website security monitoring, is launching soon. Join the early-access list. Early-access pricing from $200 a month."><!-- /shield:og-desc -->
+  <meta property="og:url" content="https://gleyde.com/shield">
+  <meta property="og:image" content="https://gleyde.com/assets/og/shield.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="preload" href="/assets/fonts/gleyde-serif-500-v2.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/gleyde-sans-var.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/css/site.css?v=10237c60e1">
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=67b2d33d82">
+  <link rel="stylesheet" href="/assets/css/site.css?v=11e3489969">
   <script src="/assets/js/site.js?v=ea186acff6"></script>
   <script src="/assets/js/chat.js?v=f171e7e770" defer></script>
 </head>
@@ -23,16 +30,13 @@
   <header class="site-header">
     <div class="scroll-progress" aria-hidden="true"></div>
     <nav class="wrap nav" aria-label="Main">
-      <a class="brand" href="/" aria-label="Gleyde Technologies home">
-        <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 7 57 32 32 57 7 32Z" fill="none" stroke="#c9a86a" stroke-width="2"/><path d="M32 22 42 32 32 42 22 32Z" fill="#c9a86a"/></svg>
-        <span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span>
-      </a>
+      <a class="brand" href="/" aria-label="Gleyde Cybersecurity, home"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 58 32 32 58 6 32Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 15 49 32 32 49 15 32Z" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/><path d="M32 23 41 32 32 41 23 32Z" fill="currentColor"/></svg><span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span></a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="Menu">
         <span></span><span></span>
       </button>
       <ul class="nav-menu" id="nav-menu">
-        <li><a href="/">Home</a></li>
         <li><a href="/services">Services</a></li>
+        <li><a href="/industries">Who we help</a></li>
         <li><a href="/shield" aria-current="page">Shield</a></li>
         <li><a href="/how-it-works">How It Works</a></li>
         <li><a href="/about">About</a></li>
@@ -42,14 +46,31 @@
     </nav>
   </header>
 
-  <main id="main">
+<main id="main">
 
-    <section class="page-hero">
-      <div class="wrap">
+    <section class="page-hero page-hero-plain">
+      <div class="wrap cols split-r">
+        <div>
         <!-- shield:hero --><p class="eyebrow reveal">Gleyde Shield &middot; Launching soon</p>
         <h1 class="reveal d1">Fixed once. <em>Protected every month, soon.</em></h1>
         <p class="lede reveal d2">Shield is the monthly monitoring plan we&rsquo;re building for after your Full Audit &amp; Fix. It isn&rsquo;t running yet. Join the early-access list and we&rsquo;ll tell you the day it launches.</p>
         <p class="reveal d3"><a class="btn btn-gold" href="/contact">Join the early-access list <span class="arrow" aria-hidden="true">&rarr;</span></a></p><!-- /shield:hero -->
+        </div>
+        <div class="shield-dial reveal d2" aria-hidden="true">
+          <svg viewBox="0 0 420 420" width="420" height="420" focusable="false">
+            <defs><radialGradient id="sd-face" cx="40%" cy="32%" r="75%"><stop offset="0" stop-color="#26262b"/><stop offset="1" stop-color="#0b0b0c"/></radialGradient>
+            <linearGradient id="sd-hand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0dfb8"/><stop offset="1" stop-color="#b08d4c"/></linearGradient></defs>
+            <circle cx="210" cy="210" r="206" fill="none" stroke="#c9a86a" stroke-opacity=".35"/>
+            <circle cx="210" cy="210" r="188" fill="url(#sd-face)" stroke="#2c2d31" stroke-width="2"/>
+            <circle cx="210" cy="210" r="172" fill="none" stroke="#c9a86a" stroke-opacity=".55" stroke-width="14" stroke-dasharray="1.2 43.8" transform="rotate(-90 210 210)"/>
+            <circle cx="210" cy="210" r="172" fill="none" stroke="#c9a86a" stroke-opacity=".25" stroke-width="6" stroke-dasharray=".8 8.2"/>
+            <circle cx="210" cy="210" r="120" fill="none" stroke="#c9a86a" stroke-opacity=".18"/>
+            <circle cx="210" cy="210" r="70" fill="none" stroke="#c9a86a" stroke-opacity=".12"/>
+            <g font-family="Inter, sans-serif" font-size="11" fill="#948d82" text-anchor="middle" letter-spacing="2"><text x="210" y="68">00:00</text><text x="358" y="214">06:00</text><text x="210" y="360">12:00</text><text x="62" y="214">18:00</text></g>
+            <g class="hand"><path d="M210 210 L210 52" stroke="url(#sd-hand)" stroke-width="2"/><path d="M210 210 L210 52 A158 158 0 0 0 150 64 Z" fill="#c9a86a" fill-opacity=".12"/><circle cx="210" cy="52" r="5" fill="#f0dfb8"/></g>
+            <circle cx="210" cy="210" r="16" fill="#c9a86a"/><path d="M210 200 220 210 210 220 200 210Z" fill="#0b0b0c"/>
+          </svg>
+        </div>
       </div>
     </section>
 
@@ -134,22 +155,39 @@
 
   <footer class="site-footer">
     <div class="wrap">
+      <div class="footer-top">
+        <p class="footer-line">Found. Fixed. <em>Proven.</em></p>
+        <a class="btn btn-gold" href="/contact">Book the $1,000 Audit &amp; Fix <span class="arrow" aria-hidden="true">&rarr;</span></a>
+      </div>
       <div class="footer-grid">
         <div class="footer-brand">
-          <a class="brand" href="/" aria-label="Gleyde Technologies home">
-            <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 7 57 32 32 57 7 32Z" fill="none" stroke="#c9a86a" stroke-width="2"/><path d="M32 22 42 32 32 42 22 32Z" fill="#c9a86a"/></svg>
-            <span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span>
-          </a>
-          <p>Website security for local businesses: every risk found and fixed. A division of Gleyde Technologies, LLC.</p>
+          <a class="brand" href="/" aria-label="Gleyde Cybersecurity, home"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 58 32 32 58 6 32Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 15 49 32 32 49 15 32Z" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/><path d="M32 23 41 32 32 41 23 32Z" fill="currentColor"/></svg><span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span></a>
+          <p>Website and email security for small practices and firms: found, fixed and proven, for one flat price. A division of Gleyde Technologies, LLC.</p>
         </div>
-        <nav aria-label="Footer">
+        <nav aria-label="Services">
+          <p class="footer-h">Services</p>
           <ul class="footer-links">
-            <li><a href="/services">Services</a></li>
+            <li><a href="/services">Full Audit &amp; Fix</a></li>
+            <li><a href="/security-check">Free Security Check</a></li>
+            <li><a href="/sample-report">Sample report</a></li>
             <li><a href="/shield">Gleyde Shield</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Who we help">
+          <p class="footer-h">Who we help</p>
+          <ul class="footer-links">
+            <li><a href="/dental">Dental practices</a></li>
+            <li><a href="/medical">Medical clinics</a></li>
+            <li><a href="/law">Law firms</a></li>
+            <li><a href="/accounting">Accounting firms</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Company">
+          <p class="footer-h">Company</p>
+          <ul class="footer-links">
             <li><a href="/how-it-works">How It Works</a></li>
             <li><a href="/about">About</a></li>
             <li><a href="/contact">Contact</a></li>
-            <li><a href="/security-check">Free Security Check</a></li>
             <li><a href="/privacy">Privacy</a></li>
             <li><a href="/.well-known/security.txt">security.txt</a></li>
           </ul>
@@ -158,6 +196,7 @@
       <div class="footer-bottom">
         <span>&copy; <span data-year>2026</span> Gleyde Technologies, LLC</span>
         <span>We only test systems we have written permission to test.</span>
+        <span>No trackers, no ads, no outside scripts.</span>
       </div>
     </div>
   </footer>

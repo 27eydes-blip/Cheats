@@ -14,7 +14,8 @@
     "command:db": "wrangler d1 migrations apply gleyde-command --local -c wrangler.command-local.toml",
     "dev:command": "npm run command:db && npm run caller:db && wrangler pages dev --d1 COMMAND_DB=command-local --d1 CALLER_DB=caller-local",
     "test:command-e2e": "node scripts/command-e2e.mjs",
-    "test:e2e-all": "node scripts/e2e-all.mjs"
+    "test:e2e-all": "node scripts/e2e-all.mjs",
+    "build:pages": "node scripts/build-pages.mjs"
   },
   "devDependencies": {
     "axe-core": "^4.10.3",

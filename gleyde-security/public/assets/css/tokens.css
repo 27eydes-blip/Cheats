@@ -1,0 +1,176 @@
+/* Gleyde design tokens — the one file every page uses.
+   Direction: "Vault" (docs/design/CONCEPTS.md). Brand rules: docs/design/BRAND.md.
+   site.css only ever reads these variables; change a value here and the whole site follows.
+
+   Contrast (WCAG 2.2 AA, 4.5:1 for text) is checked for every text token on the surface it
+   is meant for: see docs/design/BRAND.md "Colour pairs". */
+
+:root {
+  color-scheme: dark;
+
+  /* ---------- Raw palette (don't use these in components; use the roles below) ---------- */
+  --vault-950: #060607;
+  --vault-900: #0b0b0c;
+  --vault-850: #0f0f11;
+  --vault-800: #141416;
+  --vault-700: #1b1b1e;
+  --vault-600: #24242a;
+  --bone-50: #f2ede4;
+  --bone-100: #f3efe7;
+  --bone-200: #e8e1d4;
+  --bone-300: #d8cfbe;
+  --ash-300: #bdb6aa;
+  --ash-400: #948d82;
+  --ash-600: #5c574f;
+  --ash-700: #47433d;
+  --brass-200: #f0dfb8;
+  --brass-300: #e2c993;
+  --brass-500: #c9a86a;
+  --brass-600: #b08d4c;
+  --brass-800: #6e5121; /* brass for text on paper: 6.4:1 on bone-100 */
+  --lock-300: #ff8a7a;
+  --lock-400: #ff5a4f;
+  --lock-600: #c7281e;
+  --lock-800: #9e2016; /* risk text on paper: 6.9:1 */
+  --amber-400: #ff9a4d;
+  --amber-800: #8a4407; /* warning text on paper: 6.3:1 */
+  --sage-300: #a7c49a;
+  --sage-800: #2f5f3c; /* pass text on paper: 6.5:1 */
+
+  /* ---------- Roles: dark "vault" surfaces (default) ---------- */
+  --bg: var(--vault-900);
+  --bg-alt: var(--vault-850);
+  --surface: var(--vault-800);
+  --raised: var(--vault-700);
+  --field: #0e0e10;
+  --ivory: var(--bone-50); /* primary text: 16.9:1 on bg */
+  --muted: var(--ash-300); /* secondary text: 9.8:1 */
+  --dim: var(--ash-400); /* tertiary text: 6.0:1 */
+  --gold: var(--brass-500); /* accent + action: 8.7:1 */
+  --gold-soft: var(--brass-300);
+  --ink: #141109; /* text on brass */
+  --pass: var(--sage-300);
+  --warn: var(--amber-400);
+  --fail: var(--lock-400);
+  --fail-fill: var(--lock-600); /* white text on it: 5.6:1 */
+  --line: rgba(242, 237, 228, 0.09);
+  --line-strong: rgba(242, 237, 228, 0.18);
+  --hairline: rgba(201, 168, 106, 0.32);
+  --scrim: rgba(11, 11, 12, 0.72);
+
+  /* ---------- Type ---------- */
+  --serif: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Fluid scale, ratio ~1.333 at desktop, ~1.2 at phone. */
+  --t-mega: clamp(3rem, 1.4rem + 7vw, 7rem); /* scroll-story statements only */
+  --t-display: clamp(2.75rem, 1.6rem + 5.2vw, 5.5rem);
+  --t-h1: clamp(2.5rem, 1.7rem + 3.6vw, 4.5rem);
+  --t-h2: clamp(2rem, 1.5rem + 2.2vw, 3.25rem);
+  --t-h3: clamp(1.25rem, 1.15rem + 0.4vw, 1.5rem);
+  --t-lede: clamp(1.0625rem, 1rem + 0.35vw, 1.25rem);
+  --t-body: 1rem;
+  --t-small: 0.875rem;
+  --t-micro: 0.75rem;
+  --lh-tight: 1.02;
+  --lh-head: 1.1;
+  --lh-body: 1.7;
+  --track-eyebrow: 0.3em;
+  --track-caps: 0.12em;
+
+  /* ---------- Space (4px base) ---------- */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --s8: 64px;
+  --s9: 96px;
+  --s10: 128px;
+  --section-y: clamp(72px, 9vw, 144px);
+
+  /* ---------- Grid ---------- */
+  --wrap: 1200px;
+  --wrap-narrow: 760px;
+  --measure: 38rem;
+  --cols: 12;
+  --gutter: 20px; /* page side margin */
+  --gap: 20px; /* column gap */
+  --header-h: 64px;
+
+  /* ---------- Shape ---------- */
+  --radius: 4px; /* controls: precise, machined */
+  --radius-lg: 10px; /* cards */
+  --radius-paper: 6px; /* documents */
+  --radius-pill: 999px;
+
+  /* ---------- Depth ---------- */
+  --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px -18px rgba(0, 0, 0, 0.8);
+  --shadow-2: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 40px 80px -40px rgba(0, 0, 0, 0.9);
+  --shadow-paper: 0 1px 2px rgba(20, 14, 4, 0.08), 0 24px 60px -24px rgba(20, 14, 4, 0.35);
+  --glow-brass: 0 0 0 1px rgba(201, 168, 106, 0.45), 0 18px 50px -20px rgba(201, 168, 106, 0.45);
+
+  /* ---------- Motion ----------
+     Mechanical and weighted: things seat, they don't bounce. Nothing linear, nothing elastic. */
+  --ease-seat: cubic-bezier(0.16, 1, 0.3, 1); /* long settle: reveals, rotations, panels */
+  --ease-bolt: cubic-bezier(0.2, 0.8, 0.2, 1); /* quick start, soft landing: state changes */
+  --ease-press: cubic-bezier(0.3, 0.7, 0.4, 1); /* micro-interactions: hover, press */
+  --ease-drift: cubic-bezier(0.45, 0.05, 0.55, 0.95); /* ambient light, loops */
+  --ease-exit: cubic-bezier(0.7, 0, 0.84, 0); /* leaving: accelerate away */
+  --d-instant: 90ms;
+  --d-quick: 160ms;
+  --d-base: 240ms;
+  --d-settle: 560ms;
+  --d-scene: 900ms;
+  --d-ambient: 14s;
+  /* legacy aliases (older rules) */
+  --ease: var(--ease-bolt);
+  --fast: var(--d-quick);
+  --med: var(--d-base);
+
+  /* ---------- Layers ---------- */
+  --z-canvas: -2;
+  --z-texture: -1;
+  --z-raised: 2;
+  --z-sticky: 50;
+  --z-header: 100;
+  --z-chat: 200;
+  --z-skip: 300;
+}
+
+@media (min-width: 720px) {
+  :root {
+    --gutter: 40px;
+    --gap: 24px;
+    --header-h: 76px;
+  }
+}
+
+/* ---------- Paper: documents (reports, scopes, FAQ, policies) ----------
+   Put .paper on a section or card. Every component reads the same role names, so it
+   simply re-colours for a light surface. */
+.paper {
+  color-scheme: light;
+  --bg: var(--bone-100);
+  --bg-alt: var(--bone-200);
+  --surface: #fbf8f2;
+  --raised: #ffffff;
+  --field: #fffdf8;
+  --ivory: #17140f; /* 16.0:1 on bone-100 */
+  --muted: var(--ash-700); /* 8.6:1 */
+  --dim: var(--ash-600); /* 6.2:1 */
+  --gold: var(--brass-800);
+  --gold-soft: #8a6a30;
+  --ink: #fbf8f2;
+  --pass: var(--sage-800);
+  --warn: var(--amber-800);
+  --fail: var(--lock-800);
+  --fail-fill: var(--lock-600);
+  --line: rgba(23, 20, 15, 0.1);
+  --line-strong: rgba(23, 20, 15, 0.2);
+  --hairline: rgba(110, 81, 33, 0.35);
+  --scrim: rgba(243, 239, 231, 0.8);
+  background: var(--bg);
+  color: var(--ivory);
+}

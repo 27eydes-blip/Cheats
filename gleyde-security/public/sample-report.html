@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sample Report: What a Full Audit &amp; Fix Delivers | Gleyde Cybersecurity</title>
+  <meta name="description" content="A sample Full Audit &amp; Fix report for a fictional dental practice: every finding in plain English, the fix, and before-and-after proof. Clearly labelled sample.">
+  <link rel="canonical" href="https://gleyde.com/sample-report">
+  <meta name="theme-color" content="#0b0b0c">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Gleyde Cybersecurity">
+  <meta property="og:title" content="Sample Report: What a Full Audit &amp; Fix Delivers | Gleyde Cybersecurity">
+  <meta property="og:description" content="A sample Full Audit &amp; Fix report for a fictional dental practice: every finding in plain English, the fix, and before-and-after proof. Clearly labelled sample.">
+  <meta property="og:url" content="https://gleyde.com/sample-report">
+  <meta property="og:image" content="https://gleyde.com/assets/og/sample-report.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="preload" href="/assets/fonts/gleyde-serif-500-v2.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/gleyde-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=67b2d33d82">
+  <link rel="stylesheet" href="/assets/css/site.css?v=11e3489969">
+  <script src="/assets/js/site.js?v=ea186acff6"></script>
+  <script src="/assets/js/chat.js?v=f171e7e770" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="scroll-progress" aria-hidden="true"></div>
+    <nav class="wrap nav" aria-label="Main">
+      <a class="brand" href="/" aria-label="Gleyde Cybersecurity, home"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 58 32 32 58 6 32Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 15 49 32 32 49 15 32Z" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/><path d="M32 23 41 32 32 41 23 32Z" fill="currentColor"/></svg><span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span></a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="Menu">
+        <span></span><span></span>
+      </button>
+      <ul class="nav-menu" id="nav-menu">
+        <li><a href="/services" aria-current="page">Services</a></li>
+        <li><a href="/industries">Who we help</a></li>
+        <li><a href="/shield">Shield</a></li>
+        <li><a href="/how-it-works">How It Works</a></li>
+        <li><a href="/about">About</a></li>
+        <li><a href="/contact">Contact</a></li>
+        <li class="nav-cta"><a class="btn btn-line" href="/security-check">Free security check</a></li>
+      </ul>
+    </nav>
+  </header>
+
+<main id="main">
+
+    <section class="page-hero">
+      <div class="wrap">
+        <p class="crumbs reveal"><a href="/services">Full Audit &amp; Fix</a> / Sample report</p>
+        <p class="eyebrow reveal">Sample report</p>
+        <h1 class="reveal d1">What you get <em>at the end.</em></h1>
+        <p class="lede reveal d2">This is a shortened sample of a Full Audit &amp; Fix report. The business is fictional and the findings are typical examples, not results from a real client.</p>
+      </div>
+    </section>
+
+    <section class="section section-tight paper" aria-labelledby="report-title">
+      <div class="wrap wrap-narrow">
+        <article class="paper-doc report-doc reveal">
+          <span class="doc-label">Sample &middot; fictional business</span>
+          <div class="doc-head">
+            <div>
+              <p class="doc-meta">Full Audit &amp; Fix report &middot; prepared by Gleyde Cybersecurity</p>
+              <h2 id="report-title">Maple Street Dental</h2>
+              <p class="doc-meta">maplestreetdental.example &middot; one website, one email domain</p>
+            </div>
+            <div class="grade-pair">
+              <div class="grade-ring g-64"><span><b>C</b><small>64/100</small></span></div>
+              <span class="arrow" aria-hidden="true">&rarr;</span>
+              <div class="grade-ring g-96"><span><b>A</b><small>96/100</small></span></div>
+            </div>
+          </div>
+
+          <h3 class="report-h">Summary for the owner</h3>
+          <p>We found two serious problems and four smaller ones. All six are fixed and re-tested. The most important: anyone could send email that looked like it came from the practice, and the online booking plugin had a known security flaw. Neither is true any more.</p>
+
+          <h3 class="report-h">Findings, fixes and proof</h3>
+          <div class="finding">
+            <span class="badge badge-fail">At risk</span>
+            <h4>Anyone could send email as the practice</h4>
+            <p>The domain had no DMARC policy and an incomplete SPF record. A fake &ldquo;please update your payment details&rdquo; email to patients would have looked genuine.</p>
+            <div class="before-after"><div class="was"><b>Before</b>No DMARC record. SPF missing the booking system&rsquo;s mail server.</div><div class="now"><b>After, re-tested</b>DMARC set to reject. SPF and DKIM pass for every real sender.</div></div>
+          </div>
+          <div class="finding">
+            <span class="badge badge-fail">At risk</span>
+            <h4>Booking plugin with a known security flaw</h4>
+            <p>Two versions behind, with a publicly documented flaw that automated tools look for.</p>
+            <div class="before-after"><div class="was"><b>Before</b>Plugin version two releases out of date.</div><div class="now"><b>After, re-tested</b>Updated; booking tested end to end; auto-updates on.</div></div>
+          </div>
+          <div class="finding">
+            <span class="badge badge-warn">Needs work</span>
+            <h4>New-patient form emailed health history in plain text</h4>
+            <p>Submissions went to a shared inbox as ordinary email, with the full health questionnaire inside.</p>
+            <div class="before-after"><div class="was"><b>Before</b>Full form contents sent by email.</div><div class="now"><b>After, re-tested</b>Email now says &ldquo;new form received&rdquo;; details stay in the protected form system.</div></div>
+          </div>
+          <div class="finding">
+            <span class="badge badge-warn">Needs work</span>
+            <h4>Browser protections missing</h4>
+            <p>Five standard security headers weren&rsquo;t set, leaving visitors easier to trick.</p>
+            <div class="before-after"><div class="was"><b>Before</b>0 of 5 headers.</div><div class="now"><b>After, re-tested</b>5 of 5, verified in three browsers.</div></div>
+          </div>
+          <div class="finding">
+            <span class="badge badge-warn">Needs work</span>
+            <h4>Old backup file left public</h4>
+            <p>A site backup from a redesign was downloadable by anyone who guessed its name. We confirmed it was there without opening it.</p>
+            <div class="before-after"><div class="was"><b>Before</b>Backup file reachable.</div><div class="now"><b>After, re-tested</b>Removed; folder no longer listable.</div></div>
+          </div>
+          <div class="finding">
+            <span class="badge badge-pass">Passed</span>
+            <h4>Encryption and certificate</h4>
+            <p>HTTPS on every page, certificate renewing automatically. Nothing to change.</p>
+          </div>
+
+          <h3 class="report-h">What to keep doing</h3>
+          <ul class="ticks">
+            <li>Keep plugin auto-updates on, and check the site works after big updates.</li>
+            <li>When you add a new service that sends email for you (a newsletter, a review tool), tell us or your web person so it&rsquo;s added to SPF and DKIM.</li>
+            <li>Run the free check every few months; it takes a minute.</li>
+          </ul>
+
+          <div class="signature">
+            <p class="doc-meta">Re-test completed and walked through with the owner on a call.</p>
+            <span class="stamp reveal" aria-hidden="true"><span><b>Sample</b>Not a real client</span></span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="wrap reveal">
+        <span class="rule" aria-hidden="true"></span>
+        <h2 id="closing-title">Want one of these for your website?</h2>
+        <p>One flat $1,000: the audit, the fixes, the re-test and this report.</p>
+        <div class="btn-row">
+          <a class="btn btn-gold btn-lg" href="/contact">Book the $1,000 Audit &amp; Fix <span class="arrow" aria-hidden="true">&rarr;</span></a>
+          <a class="link" href="/security-check">Or run the free check first <span class="arrow" aria-hidden="true">&rarr;</span></a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-top">
+        <p class="footer-line">Found. Fixed. <em>Proven.</em></p>
+        <a class="btn btn-gold" href="/contact">Book the $1,000 Audit &amp; Fix <span class="arrow" aria-hidden="true">&rarr;</span></a>
+      </div>
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="/" aria-label="Gleyde Cybersecurity, home"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 58 32 32 58 6 32Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 15 49 32 32 49 15 32Z" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/><path d="M32 23 41 32 32 41 23 32Z" fill="currentColor"/></svg><span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span></a>
+          <p>Website and email security for small practices and firms: found, fixed and proven, for one flat price. A division of Gleyde Technologies, LLC.</p>
+        </div>
+        <nav aria-label="Services">
+          <p class="footer-h">Services</p>
+          <ul class="footer-links">
+            <li><a href="/services">Full Audit &amp; Fix</a></li>
+            <li><a href="/security-check">Free Security Check</a></li>
+            <li><a href="/sample-report">Sample report</a></li>
+            <li><a href="/shield">Gleyde Shield</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Who we help">
+          <p class="footer-h">Who we help</p>
+          <ul class="footer-links">
+            <li><a href="/dental">Dental practices</a></li>
+            <li><a href="/medical">Medical clinics</a></li>
+            <li><a href="/law">Law firms</a></li>
+            <li><a href="/accounting">Accounting firms</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Company">
+          <p class="footer-h">Company</p>
+          <ul class="footer-links">
+            <li><a href="/how-it-works">How It Works</a></li>
+            <li><a href="/about">About</a></li>
+            <li><a href="/contact">Contact</a></li>
+            <li><a href="/privacy">Privacy</a></li>
+            <li><a href="/.well-known/security.txt">security.txt</a></li>
+          </ul>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; <span data-year>2026</span> Gleyde Technologies, LLC</span>
+        <span>We only test systems we have written permission to test.</span>
+        <span>No trackers, no ads, no outside scripts.</span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

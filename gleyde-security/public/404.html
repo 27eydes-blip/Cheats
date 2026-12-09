@@ -3,17 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Page Not Found | Gleyde Technologies</title>
+  <title>Page Not Found | Gleyde Cybersecurity</title>
   <meta name="description" content="Page not found.">
   <meta name="theme-color" content="#0b0b0c">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Page Not Found | Gleyde Technologies">
+  <meta property="og:site_name" content="Gleyde Cybersecurity">
+  <meta property="og:title" content="Page Not Found | Gleyde Cybersecurity">
   <meta property="og:description" content="Page not found.">
   <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="preload" href="/assets/fonts/gleyde-serif-500-v2.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/gleyde-sans-var.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/css/site.css?v=10237c60e1">
+  <link rel="stylesheet" href="/assets/css/tokens.css?v=67b2d33d82">
+  <link rel="stylesheet" href="/assets/css/site.css?v=11e3489969">
   <script src="/assets/js/site.js?v=ea186acff6"></script>
   <script src="/assets/js/chat.js?v=f171e7e770" defer></script>
 </head>
@@ -22,16 +24,13 @@
   <header class="site-header">
     <div class="scroll-progress" aria-hidden="true"></div>
     <nav class="wrap nav" aria-label="Main">
-      <a class="brand" href="/" aria-label="Gleyde Technologies home">
-        <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 7 57 32 32 57 7 32Z" fill="none" stroke="#c9a86a" stroke-width="2"/><path d="M32 22 42 32 32 42 22 32Z" fill="#c9a86a"/></svg>
-        <span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span>
-      </a>
+      <a class="brand" href="/" aria-label="Gleyde Cybersecurity, home"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 58 32 32 58 6 32Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 15 49 32 32 49 15 32Z" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/><path d="M32 23 41 32 32 41 23 32Z" fill="currentColor"/></svg><span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span></a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="Menu">
         <span></span><span></span>
       </button>
       <ul class="nav-menu" id="nav-menu">
-        <li><a href="/">Home</a></li>
         <li><a href="/services">Services</a></li>
+        <li><a href="/industries">Who we help</a></li>
         <li><a href="/shield">Shield</a></li>
         <li><a href="/how-it-works">How It Works</a></li>
         <li><a href="/about">About</a></li>
@@ -41,37 +40,73 @@
     </nav>
   </header>
 
-  <main id="main">
-
-    <section class="center-page">
-      <div class="wrap">
-        <p class="eyebrow">404</p>
-        <h1>Page not found</h1>
-        <p class="lede">The page you are looking for does not exist or has moved.</p>
-        <a class="btn btn-gold" href="/">Back to home <span class="arrow" aria-hidden="true">&rarr;</span></a>
+<main id="main">
+    <section class="lost">
+      <div class="wrap lost-grid">
+        <div>
+          <p class="lost-code">Error 404 &middot; Page not found</p>
+          <h1>This door <em>doesn&rsquo;t open.</em></h1>
+          <p class="lede">We tried every combination. The page you asked for isn&rsquo;t here: it may have moved, or the link may be mistyped. Page not found, but nothing is broken.</p>
+          <ul class="lost-links">
+            <li><a href="/">Back to the home page <span class="arrow" aria-hidden="true">&rarr;</span></a></li>
+            <li><a href="/security-check">Run the free security check <span class="arrow" aria-hidden="true">&rarr;</span></a></li>
+            <li><a href="/services">The $1,000 Full Audit &amp; Fix <span class="arrow" aria-hidden="true">&rarr;</span></a></li>
+            <li><a href="/contact">Tell us what you were looking for <span class="arrow" aria-hidden="true">&rarr;</span></a></li>
+          </ul>
+        </div>
+        <div class="lost-dial" aria-hidden="true">
+          <svg viewBox="0 0 400 400" width="400" height="400" focusable="false">
+            <defs><radialGradient id="ld-b" cx="35%" cy="28%" r="75%"><stop offset="0" stop-color="#e8cf96"/><stop offset=".55" stop-color="#a9843f"/><stop offset="1" stop-color="#4d3612"/></radialGradient></defs>
+            <circle cx="200" cy="200" r="196" fill="#0d0d0f" stroke="#2c2d31" stroke-width="3"/>
+            <g class="ring-a"><circle cx="200" cy="200" r="160" fill="#141416" stroke="#2c2d31" stroke-width="2"/>
+              <circle cx="200" cy="200" r="148" fill="none" stroke="#c9a86a" stroke-opacity=".5" stroke-width="16" stroke-dasharray="1 14.5"/>
+              <g font-family="Inter, sans-serif" font-size="12" fill="#948d82" text-anchor="middle"><text x="200" y="74">0</text><text x="326" y="204">25</text><text x="200" y="336">50</text><text x="74" y="204">75</text></g></g>
+            <g class="ring-b"><circle cx="200" cy="200" r="96" fill="url(#ld-b)"/>
+              <circle cx="200" cy="200" r="90" fill="none" stroke="#f0dfb8" stroke-opacity=".4" stroke-width="6" stroke-dasharray=".8 5"/>
+              <path d="M200 112v28" stroke="#0b0b0c" stroke-width="4" stroke-linecap="round"/></g>
+            <path d="M200 26 210 44 190 44Z" fill="#ff5a4f"/>
+            <circle cx="200" cy="200" r="22" fill="#0b0b0c"/><path d="M200 190 210 200 200 210 190 200Z" fill="#c9a86a"/>
+          </svg>
+        </div>
       </div>
     </section>
-
   </main>
 
   <footer class="site-footer">
     <div class="wrap">
+      <div class="footer-top">
+        <p class="footer-line">Found. Fixed. <em>Proven.</em></p>
+        <a class="btn btn-gold" href="/contact">Book the $1,000 Audit &amp; Fix <span class="arrow" aria-hidden="true">&rarr;</span></a>
+      </div>
       <div class="footer-grid">
         <div class="footer-brand">
-          <a class="brand" href="/" aria-label="Gleyde Technologies home">
-            <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 7 57 32 32 57 7 32Z" fill="none" stroke="#c9a86a" stroke-width="2"/><path d="M32 22 42 32 32 42 22 32Z" fill="#c9a86a"/></svg>
-            <span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span>
-          </a>
-          <p>Website security for local businesses: every risk found and fixed. A division of Gleyde Technologies, LLC.</p>
+          <a class="brand" href="/" aria-label="Gleyde Cybersecurity, home"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 58 32 32 58 6 32Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M32 15 49 32 32 49 15 32Z" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/><path d="M32 23 41 32 32 41 23 32Z" fill="currentColor"/></svg><span class="brand-text"><span class="brand-name">Gleyde</span><span class="brand-sub">Cybersecurity</span></span></a>
+          <p>Website and email security for small practices and firms: found, fixed and proven, for one flat price. A division of Gleyde Technologies, LLC.</p>
         </div>
-        <nav aria-label="Footer">
+        <nav aria-label="Services">
+          <p class="footer-h">Services</p>
           <ul class="footer-links">
-            <li><a href="/services">Services</a></li>
+            <li><a href="/services">Full Audit &amp; Fix</a></li>
+            <li><a href="/security-check">Free Security Check</a></li>
+            <li><a href="/sample-report">Sample report</a></li>
             <li><a href="/shield">Gleyde Shield</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Who we help">
+          <p class="footer-h">Who we help</p>
+          <ul class="footer-links">
+            <li><a href="/dental">Dental practices</a></li>
+            <li><a href="/medical">Medical clinics</a></li>
+            <li><a href="/law">Law firms</a></li>
+            <li><a href="/accounting">Accounting firms</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Company">
+          <p class="footer-h">Company</p>
+          <ul class="footer-links">
             <li><a href="/how-it-works">How It Works</a></li>
             <li><a href="/about">About</a></li>
             <li><a href="/contact">Contact</a></li>
-            <li><a href="/security-check">Free Security Check</a></li>
             <li><a href="/privacy">Privacy</a></li>
             <li><a href="/.well-known/security.txt">security.txt</a></li>
           </ul>
@@ -80,6 +115,7 @@
       <div class="footer-bottom">
         <span>&copy; <span data-year>2026</span> Gleyde Technologies, LLC</span>
         <span>We only test systems we have written permission to test.</span>
+        <span>No trackers, no ads, no outside scripts.</span>
       </div>
     </div>
   </footer>
