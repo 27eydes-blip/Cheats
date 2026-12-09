@@ -823,3 +823,12 @@ The bot that plays these races (`src/sim/bot.ts`) is shared by the playtest and 
 - An e2e test proves no AudioContext exists before the first tap.
 - Capacitor 9 needs Node 24, so I pinned 7.6 to match CI's Node 22.
 - Nothing is signed or submitted. `npm run ios:sync`, then `npm run ios:open`, on a Mac.
+
+## Round 26: WebKit frame headroom
+
+- **The problem.** CI's WebKit runner sat at p95 11–12 ms against the 12 ms gate, and two of three runs failed.
+- **Not a code regression.** A same-machine A/B of the build before progression and skins against Run 3's final build measured identical (WebKit p95 11 for both).
+- **Where the time went.** Each frame, both the world frame and the HUD texture went raster → `putImageData` into a 2D canvas → `texImage2D(canvas)`. That is two extra full-frame copies and a texture reallocation every frame.
+- **The fix.** `SoftBackend.present` now hands the raster's bytes straight to the WebGL texture with `texSubImage2D`. It sets the texture's own premultiply flag and restores the previous binding. Canvas mode still uses the old path.
+- **Pixels.** The same build with the new path and the old one, compared: max channel delta 1 on Chromium and 4 on WebKit (rounding in the straight-alpha HUD). No pixel differs by more than 8.
+- **Result.** Local WebKit cpu went from 9/11 to 7/9 (p50/p95, five alternating pairs). The gate is unchanged.
