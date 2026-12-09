@@ -24,9 +24,9 @@ try {
   const [kind, arg] = SCEN.split(':');
   // a profile far enough along that the Garage has things to buy and the results have a rank-up
   const all = ['honey', 'bumble', 'carpenter', 'hornet', 'neon', 'ghost', 'magma', 'royal'];
-  const prof = { v: 1, pollen: 3200, xp: 380, owned: kind === 'skin' || kind === 'test' ? all : ['honey', 'bumble', 'hornet'], equipped: kind === 'skin' ? arg : 'honey', bests: { 'hive-2400': 53 } };
+  const prof = { v: 1, pollen: 3200, xp: 380, owned: kind === 'skin' || kind === 'test' || kind === 'titleskin' ? all : ['honey', 'bumble', 'hornet'], equipped: kind === 'skin' || kind === 'titleskin' ? arg : 'honey', bests: { 'hive-2400': 53 } };
   await page.addInitScript((p) => localStorage.setItem('hive-rush.profile.v1', p), JSON.stringify(prof));
-  const q = kind === 'title' || kind === 'garage' || kind === 'test' ? '' : kind === 'results' || kind === 'skin' ? '&race' : kind === 'space' ? `&notitle&at=${arg}` : kind === 'still' ? `&notitle&at=${arg}&speed=0` : kind === 'race' || kind === 'surge' ? '&race' : '';
+  const q = kind === 'title' || kind === 'titleskin' || kind === 'garage' || kind === 'test' ? '' : kind === 'results' || kind === 'skin' ? '&race' : kind === 'space' ? `&notitle&at=${arg}` : kind === 'still' ? `&notitle&at=${arg}&speed=0` : kind === 'race' || kind === 'surge' ? '&race' : '';
   await page.goto(`http://127.0.0.1:${PORT}/?capture&seed=7${q}`);
   await page.waitForFunction(() => window.__hive?.ready);
   const step = (k) => page.evaluate(async (k) => { for (let i = 0; i < k; i++) await window.__hive.frame(1 / 60); }, k);

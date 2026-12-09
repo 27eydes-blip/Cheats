@@ -754,3 +754,72 @@ The bot that plays these races (`src/sim/bot.ts`) is shared by the playtest and 
 - The loudest sound is the wasp warning at −3.4 dB under the music. The hard hit and whoomp are −5 and −6 dB under. Everything else is −9 dB or quieter.
 - New defaults are gentler: master 0.7 (was 0.8), music 0.6 (was 0.7), SFX 0.75 (was 0.9). The −4 dB limiter stays.
 - Nothing plays before the first tap. The AudioContext is created only inside `Sfx.unlock()`, which is called only from pointer and key handlers, and the music starts there. The context suspends when the page is hidden.
+
+## Round 25: Run 3: progression, skins, Garage, iOS shell
+
+**Progression (`src/meta/progress.ts`, pure functions; `profile.ts` stores them).**
+- **Pollen, every race.** The payout adds:
+  - placement: 60 / 45 / 35 / 26 / 20 / 15 for 1st to 6th;
+  - collected pollen ÷ 4;
+  - 4 per overtake (up to 10);
+  - 3 per close call (up to 15);
+  - 20 per Surge.
+
+  Last place with nothing collected still pays 15. A skilled bot race pays about 150–200, plus missions.
+- **XP and Hive Rank 1–50.** Rank n costs 200 + 40(n−1) XP, so about 300 races to Rank 50. A race gives 80 XP, plus 20 per place above last, plus close calls, Surges and overtakes, plus 30 for a clean race (no hits).
+- **Rank rewards.** Every rank pays Pollen (60 + 15·rank, +150 on every fifth rank, +1000 at Rank 50). Ranks 3, 12 and 25 give a skin instead, plus half the Pollen.
+- **Daily missions.** The day's three missions are picked from a hash of the date, so everyone gets the same set that day. The first is always an easy one. There are 11 templates. Missions pay out the moment the race that completes them finishes.
+- **Personal best.** One best per track id. The results screen shows NEW BEST!, "0.4 S FROM YOUR BEST" or FIRST TIME ON THE BOARD.
+- **Save.** One versioned JSON object under `hive-rush.profile.v1`. Every read and write is in a try/catch, and `sanitize()` repairs bad data. The Run 1–2 best time migrates over. `ProfileStore` is the seam where a Supabase store will go (one row, `data jsonb`).
+- **Results screen.**
+  - TIME rolls up, then the best line.
+  - The big +POLLEN number counts up as each line ticks in (place, collected, overtakes, close calls, Surges, then missions and rank rewards), with the wallet total beside it.
+  - Then the Hive Rank bar fills. Each rank gained gets RANK UP!: rays, the number slams in, the reward shows, and the Surge sound plus a success haptic play.
+  - A skin won shows as a ribbon.
+  - The rival's quip shows only when there's room.
+- **Title.** A chip at the top right shows the rank, the wallet and today's missions done.
+- **DAILY and RANKS.** Sheets in the same style as Settings. Daily shows progress bars and the time until the missions roll over. Ranks lists every reward and scrolls to the next one.
+
+**Skins (`src/skins/`).**
+- One JSON manifest per skin covers:
+  - palette (4 body shades, stripe, accent, eyes, optional emissive glow), pattern and accessory;
+  - wing style;
+  - trail, boost, hit and finish effects;
+  - Garage idle;
+  - rarity and unlock source.
+- `validateSkin()` rejects anything malformed or stat-like. The unit test runs it over every file, checks the unlock data against the progression rules, checks that nothing in `src/sim/` imports skins, and checks that every pair of skins differs in more than 25% of sprite pixels.
+- The painter got patterns (stripes, fuzzy, gloss, neon, cracks), accessories (scarf, goggles, visor, crown, horns), wing styles (round, long, swept, quad, crystal, ember) and pupil and emissive colours, in all three views.
+- Trails: ribbon, puffs, chips, embers, twin, wisp, fire, sparkle. Boost bursts: flare, ring, fire, lightning. Hits: splat, chips, shards, glitch, wisp, lava. Finishes: confetti, fireworks, wisps, embers, crowns.
+
+| Skin | Rarity | Look | Unlock |
+|---|---|---|---|
+| Honey | Common | The original: gold, pink scarf | Starter |
+| Bumble | Common | Dark fuzzy head, wide bands, orange tail | Hive Rank 3 |
+| Carpenter | Rare | Glossy blue-black shell, violet long wings, goggles; wood-chip trail | 900 Pollen |
+| Hornet | Rare | Slim red wasp, swept wings, visor; ember trail, fire boost, fireworks | First win (or 1500 Pollen) |
+| Neon | Epic | Midnight body, laser-pink stripes, crystal cyan wings; twin pink/cyan trail, lightning boost | 2400 Pollen |
+| Ghost | Epic | Pale moonlight, cyan eyes, crystal wings; wisp trail | Hive Rank 12 |
+| Magma | Legendary | Black rock with molten cracks, horns, ember wings; fire trail, lava hit, rising embers | 6000 Pollen |
+| Royal | Legendary | Purple and gold, crown, four wings; sparkle trail, crowns at the finish | Hive Rank 25 |
+
+**Garage.**
+- Zip turns on a honeycomb pedestal. The view switches face, side and back by quadrant, the width squashes with the turn, and each pose is cached.
+- A spotlight cone and floor glow in the rarity colour, with fixed-seed motes rising through it. Each skin plays its idle (bounce, hover, float, pulse, smolder, regal).
+- A carousel of all eight skins. Locked ones are darkened, with a padlock and how to unlock them.
+- EQUIP, BUY n and TEST FLIGHT. Test flight is 10 s down the first corridor in that skin, with boost bursts at 1.5, 4, 6.5 and 9 s. Tap to exit.
+- Equipping or unlocking plays its own moment: rays, a flash, a ring of sparks, a fast double spin, a banner, the Surge or fanfare sound, and a success haptic. Not enough Pollen shakes the wallet.
+- The equipped skin flies on the title and in races.
+
+**Glitch check on the new screens.** Same tools as Round 23:
+- **Garage (520 frames, scripted taps).** World flicker mean 0.09%, flash max 0.8, zip wobbles 0. The only pops are the scripted taps (carousel step and skin swap at 1, 2, 3 and 6.5 s), which are user-driven changes.
+- **Results (360 frames).** Flash max 3.3 and pop max 3.3. Flicker matches the race baseline (mean 4.4% vs 3.2%, max 12% vs 17%): it is the fast camera through repeating comb. No HUD element jitters, thanks to the tabular digits and integer layout.
+- **Test flight (680 frames).** Flash up to 10 at the boost bursts, which fade over 0.6 s and are intended. Pops are only at the dips in and out.
+- The rank-up overlay originally sat over the reward lines unreadably. It now has a near-opaque band with gold rules.
+
+**iOS (Capacitor 7).**
+- `capacitor.config.ts`: app id `com.gleyde.hiverush`, name Hive Rush, `webDir: dist`, no content inset (the page handles the safe area with `viewport-fit=cover` and `env(safe-area-inset-*)`), scrolling off.
+- `ios/` is generated, portrait-only, with the status bar hidden and full screen required. The Haptics plugin is installed, and `core/haptics.ts` already calls it through the Capacitor bridge.
+- The audio context is created only inside a gesture. iOS also unlocks on touchend and click, by playing a one-sample silent buffer inside the gesture, and resumes from 'interrupted' (calls, Siri).
+- An e2e test proves no AudioContext exists before the first tap.
+- Capacitor 9 needs Node 24, so I pinned 7.6 to match CI's Node 22.
+- Nothing is signed or submitted. `npm run ios:sync`, then `npm run ios:open`, on a Mac.
