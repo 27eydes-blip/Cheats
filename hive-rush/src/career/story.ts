@@ -8,7 +8,7 @@
  */
 import { Rng } from '../core/rng';
 import { addBond, gain, moodShift, rating, STAT_LABEL, type Bee, type Stat } from './bee';
-import type { Career } from './career';
+import { growth, type Career } from './career';
 import { rivalStats } from './rivals';
 
 export interface StoryOutcome {
@@ -49,8 +49,10 @@ function rel(c: Career, n: string, d: number): void {
   const r = (c.rivals[n] ??= { rel: 0, boost: 0 });
   r.rel = Math.max(-100, Math.min(100, r.rel + d));
 }
+/** story gains scale with the league's growth rate (set while an answer is applied) */
+let storyK = 1;
 function up(b: Bee, gains: Partial<Record<Stat, number>>, s: Stat, n: number): void {
-  const g = gain(b, s, n);
+  const g = gain(b, s, n * storyK);
   if (g) gains[s] = (gains[s] ?? 0) + g;
 }
 function learn(b: Bee, id: string): string | undefined {
@@ -401,6 +403,7 @@ export function answerEvent(c: Career, i: number): StoryOutcome | null {
   if (!e) return null;
   const ch = e.choices(c)[i];
   if (!ch) return null;
+  storyK = growth(c) * 2.5;
   const out = ch.pick(c, storyRng(c, 1 + i));
   c.flags[`story-${e.id}`] = 1;
   c.flags.lastEvent = EVENTS.indexOf(e);

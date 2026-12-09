@@ -40,7 +40,7 @@ export const LEAGUE_LEVEL = [17, 29, 41, 52, 62, 72, 84];
 /** A rival's stats this league: its shape around the league level, plus story growth. */
 export function rivalStats(name: string, league: number, boost = 0): Stats {
   const d = rivalDef(name);
-  const lv = LEAGUE_LEVEL[Math.min(league, LEAGUE_LEVEL.length - 1)]! + boost + (name === 'AURA' ? 6 : 0);
+  const lv = LEAGUE_LEVEL[Math.min(league, LEAGUE_LEVEL.length - 1)]! + boost + (name === 'AURA' ? 3 : 0);
   const rng = new Rng(`${name}:${league}`);
   const s = {} as Stats;
   for (const k of STATS) s[k] = Math.round(Math.max(5, Math.min(100, lv + (d.lean.includes(k) ? 7 : 0) - (d.weak === k ? 9 : 0) + (rng.float() - 0.5) * 6)));

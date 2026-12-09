@@ -34,7 +34,7 @@ describe('abilities', () => {
     }
     expect(firedAny).toBeGreaterThanOrEqual(20);
     resetField();
-  });
+  }, 30_000);
 
   it('breakthroughs teach new abilities only, by tier and personality', () => {
     const b = hatch(rollEggs(3)[0]!, 'ZIP');

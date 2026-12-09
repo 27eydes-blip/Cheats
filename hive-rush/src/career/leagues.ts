@@ -78,9 +78,9 @@ export function planRace(c: Career): RacePlan {
     const r = c.rivals[n];
     // rivals vary their plan in the Honey Masters and above
     const strategy: Strategy = c.league >= 3 && rng.float() < 0.4 ? (['front', 'draft', 'closer', 'brawler'] as Strategy[])[rng.int(4)]! : d.strategy;
-    const stats = rivalStats(n, c.league, (r?.boost ?? 0) + (finale ? 2 : 0) + no * 0.6);
+    const stats = rivalStats(n, c.league, (r?.boost ?? 0) + (finale && c.league < 6 ? 2 : 0) + no * 0.6);
     const abil = RIVAL_ABILITIES[n] ?? [];
-    return { name: n, stats, strategy, abilities: abil.slice(0, Math.min(abil.length, 1 + (c.league >> 1))), color: d.color };
+    return { name: n, stats, strategy, abilities: abil.slice(0, Math.min(abil.length, 3, 1 + (c.league >> 1))), color: d.color };
   });
   const wr = rng.float();
   const weather: Weather =

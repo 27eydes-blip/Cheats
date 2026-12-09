@@ -25,6 +25,10 @@ export const FAVORITE: Record<Bee['personality'], Game> = { hothead: 'sprint', c
 
 export type Grade = 'S' | 'A' | 'B' | 'C';
 export const GRADE_GAIN: Record<Grade, number> = { S: 6, A: 4.5, B: 3.2, C: 2 };
+/** the growth rate (tuned by scripts/balance.ts: a good player takes the Crown in ~8-12 hours) */
+export const BALANCE = { gainK: 0.14, league: [3.0, 2.4, 1.35, 1.0, 0.68, 0.62, 0.8] };
+/** this league's growth rate: training, sparring, nectar and story gains all scale with it */
+export const growth = (c: Career): number => BALANCE.gainK * (BALANCE.league[c.league] ?? 1);
 
 export type ActionKind = 'train' | 'rest' | 'feed' | 'play' | 'spar' | 'event';
 export interface ActionResult {
@@ -215,7 +219,7 @@ export function train(c: Career, game: Game, score: number, rng: Rng, learnable:
   const s = Math.max(0, Math.min(1, score)) * tiredK;
   const grade: Grade = s >= 0.9 ? 'S' : s >= 0.7 ? 'A' : s >= 0.45 ? 'B' : 'C';
   const fav = FAVORITE[b.personality] === game;
-  const mul = MOODK[b.mood]! * (fav ? 1.15 : 1) * (1 + 0.05 * c.home.wing) * diminish(b, info.stat);
+  const mul = growth(c) * MOODK[b.mood]! * (fav ? 1.15 : 1) * (1 + 0.05 * c.home.wing) * diminish(b, info.stat);
   const breakthrough = grade === 'S' && score >= 0.97;
   const gains: Partial<Record<Stat, number>> = {};
   gains[info.stat] = gain(b, info.stat, GRADE_GAIN[grade] * mul * (breakthrough ? 1.6 : 1));
@@ -287,7 +291,7 @@ export function feed(c: Career, i: number, wallet: { pollen: number }, rng: Rng)
   const gains: Partial<Record<Stat, number>> = {};
   if (n.stat) {
     const s = STATS[rng.int(STATS.length)]!;
-    gains[s] = gain(b, s, n.stat);
+    gains[s] = gain(b, s, n.stat * growth(c) * 2.5);
   }
   return { kind: 'feed', gains, mood: b.mood, bond: b.bond, fatigue: b.fatigue, line: '' };
 }
@@ -305,7 +309,7 @@ export function play(c: Career): ActionResult {
 export function spar(c: Career, rival: string, stats: [Stat, Stat], won: boolean): ActionResult {
   const b = c.bee!;
   const gains: Partial<Record<Stat, number>> = {};
-  const k = won ? 2.6 : 1.8;
+  const k = (won ? 2.6 : 1.8) * growth(c) * 2.5;
   gains[stats[0]] = gain(b, stats[0], k * MOODK[b.mood]!);
   gains[stats[1]] = gain(b, stats[1], k * MOODK[b.mood]!);
   const r = (c.rivals[rival] ??= { rel: 0, boost: 0 });

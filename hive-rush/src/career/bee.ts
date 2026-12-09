@@ -69,6 +69,8 @@ export interface Bee {
   /** weeks lived */
   weeks: number;
   record: Record5;
+  /** the fractions of a point earned but not shown yet (slow growth adds up) */
+  frac?: Partial<Record<Stat, number>>;
 }
 
 export interface Egg {
@@ -156,7 +158,12 @@ export function rating(s: Stats): number {
 /** Raise a stat (capped); returns the real gain. */
 export function gain(b: Bee, s: Stat, n: number): number {
   const before = b.stats[s];
-  b.stats[s] = Math.max(1, Math.min(statCap(b), Math.round(before + n)));
+  const f = (b.frac ??= {});
+  const total = before + n + (f[s] ?? 0);
+  const whole = n >= 0 ? Math.floor(total + 1e-9) : Math.ceil(total - 1e-9);
+  b.stats[s] = Math.max(1, Math.min(statCap(b), whole));
+  // keep the remainder unless the cap swallowed it
+  f[s] = b.stats[s] === whole ? total - whole : 0;
   return b.stats[s] - before;
 }
 

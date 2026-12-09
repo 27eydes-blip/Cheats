@@ -1043,3 +1043,53 @@ Leagues 4–7 were already in the ladder (step 5). This round gives each one its
 - `RaceDay.order()` / `finishNames()` now give the finishing order (moved out of the UI so duels can use it).
 - **Limitation:** in the field, a friend's bee uses only race-phase abilities (Fast Start, Last Gasp, Supernova...). Abilities that need the main racer's controls (shields, draft multipliers) only apply when that bee is the main racer, which is why tournament matches have two legs.
 - Local frame-rate check: this machine measured 50–57 fps for both this build and the step-4 build (interleaved runs; CPU p95 8–9.5 ms, gate 12 ms). That's machine noise, not a regression. CI decides.
+
+## Round 38 — Run 5: the balance pass (1,000 careers)
+
+**Tools** (all in `scripts/`, bundled with esbuild for Node):
+- `balance.ts` runs whole careers with a bot coach. `careers N offset [casual]` prints one JSON line per career.
+- `dominance.ts` runs paired races for stats, strategies, coach calls and abilities.
+- `curve.ts` measures win rate against the stat gap per league.
+- `calibrate.ts` bisects each league's rival pace.
+- `grit.ts` measures what Grit is worth.
+
+**What the first runs found, and the fixes:**
+1. **Careers were far too short** (1.7 h to the Crown). All growth now goes through one knob, `growth(c) = BALANCE.gainK × BALANCE.league[c.league]`. That covers training, sparring, feeding and story gains. Early leagues grow fast so the first hour feels quick, and the late ones slow down. Small gains also carry fractions between actions (`Bee.frac`), so a +0.4 isn't rounded away.
+2. **The Royal Grand Prix and Crown were unwinnable.** Rivals had up to 4 abilities, AURA got +6 and the Crown finale had a boost on top. Now rivals carry at most 3 abilities (1 + league/2), AURA's bonus is +3, the finale boost stops below the Crown, Royal Presence on rivals is a 1.2% lift, and `LEAGUE_PACE` is calibrated per league.
+3. **Speed dominated** (+10 Speed was worth 2–3× any other stat). Smarts, Agility and Boost now also scale Zip's pace directly, and rivals mirror it, all through one `STAT_K` factor.
+4. **Stamina could go negative.** PUSH and HOLD multiplied the fade. Call effects on fade are now additive.
+5. **Front-Runner was last in every league.** Its early lift went from +2.2% to +3% and its extra fade from 1.5× to 1.3×. It is now second-best in Wasp Wars.
+6. **Weak abilities:**
+   - Underdog: +5% → +7%.
+   - Spotlight: +3% → +4% while leading.
+   - Bully: every 6 s → 5 s, with a slightly harder knock.
+   - Earlier in the pass: Fast Start, Second Wind, Quick Recovery, Open Air, Honey Tank, Zen Flight, Supernova and Legend's Heart were tuned, and Royal Jelly was trimmed to +2%.
+7. **Choosing `gainK`:**
+
+   | gainK | Median hours to the Crown |
+   |---|---|
+   | 0.28 | 4.1 |
+   | 0.2 | 5.7 |
+   | 0.15 | 8.4 |
+   | 0.13 | 9.6 |
+
+   **0.14 was chosen.**
+8. The ability test went over the 5 s limit when the machine was loaded (it takes 2.9 s alone). It now has a 30 s timeout; nothing it checks changed.
+
+**Final results** (good coach, 1,000 careers, seeds 0–999):
+
+| Target | Result |
+|---|---|
+| Good player reaches the Crown in 8–12 h | **median 8.6 h** (p10 7.5, p90 9.8; min 5.7, max 11.8). 75% of careers land in 8–12 h, 25% a little under 8. 100% reach the Crown. Median 148 weeks. |
+| Upsets in 15–25% of races | **22.2%** of races are won by a bee rated 5+ OVR below the best bee in the field (46.7% at a 3+ gap, 66% at 2+). |
+| Good coach calls are worth +0.5–1 place | **+0.71 / +0.70 / +0.80 places** (smart vs random calls, 100 paired races, leagues 1 / 3 / 5). |
+| No single stat dominates | +10 in one stat, in places: league 1: Speed .89, Boost .71, Agility .48, Smarts .42, Grit .13, Stamina −.02. League 3: Speed .70, Agility .69, Smarts .68, Boost .61, Stamina .30, Grit .06. League 5: Speed .86, Smarts .74, Agility .67, Boost .60, Stamina .47, Grit .38. Speed leads but is never more than ~0.2 places ahead of the next stat. Stamina grows with track length and Grit with rough racing (Grit is worth 0.67 places in Wasp Wars vs 0.21 in the Comb Cup, `scripts/grit.ts`): they matter where the brief says they should. |
+| No single strategy dominates | Average place, a level bee: L1 Closer 3.31 · Brawler 3.39 · Drafter 3.73 · Front 3.89. L3 Closer 3.13 · Drafter 3.53 · Brawler 3.77 · Front 4.00. L5 Brawler 2.94 · Front 3.23 · Drafter 3.40 · Closer 3.43. The best strategy changes by league; the spread is 0.5–0.9 places. |
+| No single ability dominates | Each ability alone, 180 paired races: from +0.76 (Royal Jelly, story-only) and +0.58 (Perfect Line, Legend's Heart) down to about 0 (Royal Presence, Pressure Proof, Spotlight). The best ability is worth less than +10 Speed. |
+| Determinism | Same seed + bee + calls = the same race (unit test). |
+
+**For contrast, a casual coach** (sims every drill, random calls, random strategy, ignores fatigue and mood), 59 careers: 85% reach the Crown within the 420-week cap, with a **median of 19.8 h**. Good coaching gets there about 2.3× faster.
+
+Seasons per league (good coach): Larva 1.4, Meadow 2.1, Comb Cup 3.3, Honey Masters 5.1, Wasp Wars 4.2, Royal GP 6.2, Crown 5.6. Cumulative hours at each promotion: 0.2, 0.7, 1.8, 3.3, 4.6, 6.7, 8.6. The bee wins 16% of its races; average place 4.05 of 8.
+
+**Not fixed, reported:** OVR is a plain average, so the top-rated bee by OVR loses 81% of races (pace leans on Speed, Smarts and Agility). The 5+ OVR upset rate is still in range. The pre-race screen should show a pace rating. The hours are a time model, not a playtest.

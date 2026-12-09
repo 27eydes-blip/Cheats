@@ -57,10 +57,25 @@ export interface RacePlan {
 // ---------------------------------------------------------------------------------------------
 // stats -> physics
 
+const ENV = (globalThis as { process?: { env: Record<string, string> } }).process?.env ?? {};
+/** how much stats count against the race's own chaos (items, forks, bumps); tuned by scripts/balance.ts */
+export const STAT_K = Number(ENV.STAT_K ?? 1.6);
 /** the speed stat's pace factor: 1.0 at 50 */
-export const kSpeed = (v: number): number => 0.84 + 0.0032 * v;
+export const kSpeed = (v: number): number => 1 + 0.0018 * STAT_K * (v - 50);
+/** race craft: a smart bee wastes less (cleaner lines, better boost timing); rivals too */
+export const kCraft = (v: number): number => 1 + 0.0011 * STAT_K * (v - 50);
+/** nimbleness: tighter turns and quicker recoveries everywhere (both sides) */
+export const kNimble = (v: number): number => 1 + 0.001 * STAT_K * (v - 50);
+/** boost: more meter and harder bursts over a race (both sides) */
+export const kBoostStat = (v: number): number => 1 + 0.0009 * STAT_K * (v - 50);
 /** the rival pace that matches Zip's jockey at equal stats (calibrated with scripts/raceday.ts) */
-export const RIVAL_BASE = Number((globalThis as { process?: { env: Record<string, string> } }).process?.env.RIVAL_BASE ?? 1.28);
+export const RIVAL_BASE = Number(ENV.RIVAL_BASE ?? 1.28);
+/**
+ * Rival pace by league, calibrated (scripts/calibrate.ts) so a bee at the league's level is a
+ * mid-pack contender everywhere: the sim's own limits (jockey skill, boost drain) flatten out at
+ * high stats where rivals' do not, and rivals carry more abilities in the higher leagues.
+ */
+export const LEAGUE_PACE: number[] = ENV.LEAGUE_PACE ? ENV.LEAGUE_PACE.split(',').map(Number) : [1.045, 1.056, 1.037, 1.005, 0.933, 0.954, 0.905];
 
 export function zipFeel(s: Stats): Feel {
   const k = kSpeed(s.speed);
@@ -75,15 +90,15 @@ export function zipFeel(s: Stats): Feel {
   };
 }
 /** a rival's handling as pace: mirrors what agility gives Zip's jockey (fewer hits, cleaner lines) */
-export const handling = (agi: number): number => 0.9 + 0.0022 * agi;
+export const handling = (agi: number): number => 1.01 + 0.0022 * STAT_K * (agi - 50);
 export const jockeySkill = (s: Stats): number => Math.min(0.95, 0.3 + 0.0065 * s.agility);
 /** how much pace a bee loses by the line (0..), longer races hurt more */
-export const fadeOf = (sta: number, length: number): number => 0.16 * (1 - sta / 100) * (length / TRACK_LENGTH);
+export const fadeOf = (sta: number, length: number): number => Math.max(0, 0.4 * (1 + (STAT_K - 1) * 0.5) * (1 - sta / 100) * (length / TRACK_LENGTH));
 
 function strategyPace(st: Strategy, prog: number): number {
   switch (st) {
     case 'front':
-      return prog < 0.45 ? 1.022 : 1;
+      return prog < 0.45 ? 1.03 : 1;
     case 'draft':
       return prog < 0.65 ? 0.997 : 1.018;
     case 'closer':
@@ -92,7 +107,7 @@ function strategyPace(st: Strategy, prog: number): number {
       return 1;
   }
 }
-const strategyFade = (st: Strategy): number => (st === 'front' ? 1.5 : st === 'closer' ? 0.7 : 1);
+const strategyFade = (st: Strategy): number => (st === 'front' ? 1.3 : st === 'closer' ? 0.7 : 1);
 
 function fadeCurve(prog: number): number {
   return prog < 0.5 ? 0 : Math.pow((prog - 0.5) / 0.5, 1.2);
@@ -228,7 +243,7 @@ export class RaceDay {
     const self = this;
     const setup: RaceSetup = {
       length: plan.length,
-      rivalSkill: field.map((e) => (RIVAL_BASE * kSpeed(e.stats.speed) * handling(e.stats.agility)) / kz),
+      rivalSkill: field.map((e) => (RIVAL_BASE * (LEAGUE_PACE[plan.league] ?? 1) * kSpeed(e.stats.speed) * kCraft(e.stats.smarts) * kNimble(e.stats.agility) * kBoostStat(e.stats.boost) * handling(e.stats.agility)) / kz),
       zipPace: (r, prog) => self.zipPace(r, prog),
       rivalPace: (r, i, prog) => self.rivalPace(r, i, prog),
       draftMul: strategy === 'draft' ? 1.5 : 1,
@@ -273,7 +288,7 @@ export class RaceDay {
 
   private zipPace(r: Race, prog: number): number {
     const b = this.bee;
-    let k = strategyPace(this.strategy, prog) * (1 + (b.mood - 2) * 0.012);
+    let k = strategyPace(this.strategy, prog) * (1 + (b.mood - 2) * 0.012) * kCraft(b.stats.smarts) * kNimble(b.stats.agility) * kBoostStat(b.stats.boost);
     k *= 1 - this.fadeK * this.fadeScale * fadeCurve(prog);
     // personality
     if (b.personality === 'hothead' && prog < 0.25) k *= 1.02;
@@ -590,13 +605,13 @@ export class RaceDay {
     switch (opt.id) {
       case 'push':
         this.addMod(1 + 0.05 * k, 9);
-        this.fadeK *= 1 + 0.45 * k * (1 - sta);
+        this.fadeK += 0.05 * k * (1 - sta);
         this.holdBoost = 120;
         r.meter = Math.min(1, r.meter + 0.25 * k);
         break;
       case 'hold':
         this.addMod(0.988, 8);
-        this.fadeK *= 1 - 0.4 * k;
+        this.fadeK = Math.max(0, this.fadeK - 0.03 * k);
         r.meter = Math.min(1, r.meter + 0.3 * k);
         break;
       case 'cut':
@@ -621,13 +636,13 @@ export class RaceDay {
       }
       case 'allout':
         this.addMod(1 + 0.06 * k, 60);
-        this.fadeK *= 1 + 0.6 * (1 - sta);
+        this.fadeK += 0.07 * (1 - sta);
         this.holdBoost = 600;
         r.meter = Math.min(1, r.meter + 0.3 * k);
         break;
       case 'wait':
         this.waitAt = 0.92;
-        this.fadeK *= 1 - 0.3 * k;
+        this.fadeK = Math.max(0, this.fadeK - 0.025 * k);
         break;
     }
     // reading the race right is worth more than any single effect: a well-carried right call

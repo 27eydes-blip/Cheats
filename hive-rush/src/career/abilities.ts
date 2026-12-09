@@ -72,25 +72,25 @@ export const ABILITIES: AbilityDef[] = [
     make: () => {
       const passed = passedTrack();
       let next = 0;
-      return { repeat: true, check: (d) => passed(d) && (d.plan.finale || d.plan.league >= 3) && d.t >= next, fire: (d) => { next = d.t + 6; d.addMod(1.05, 4); } };
+      return { repeat: true, check: (d) => passed(d) && (d.plan.finale || d.plan.league >= 3) && d.t >= next, fire: (d) => { next = d.t + 5; d.addMod(1.05, 4); } };
     },
   },
   { id: 'honey-heart', name: 'Honey Heart', tier: 'common', desc: 'Surge lasts 50% longer.', make: passive((_d, s) => (s.surgeMul = (s.surgeMul ?? 1) * 1.5), (d) => d.race.surgeT > 0) },
-  { id: 'fast-start', name: 'Fast Start', tier: 'common', desc: 'Explodes off the line: +6% for 4 s.', make: burst((d) => d.race.t > 0.1, 1.06, 4) },
-  { id: 'second-wind', name: 'Second Wind', tier: 'common', desc: 'At 70%, a fresh lungful: +4% for 8 s.', make: burst((d) => d.race.progress >= 0.7, 1.04, 8) },
-  { id: 'quick-recovery', name: 'Quick Recovery', tier: 'common', desc: 'Back to speed 30% faster after a hit.', make: passive((d) => (d.feel.hitRecover *= 0.7), (d) => d.race.hits > 0) },
-  { id: 'open-air', name: 'Open Air', tier: 'common', desc: '+4% in the big open spaces.', make: repeat((d) => d.race.pilot.cur.open > 0.5, 1.04, 2, 2) },
+  { id: 'fast-start', name: 'Fast Start', tier: 'common', desc: 'Explodes off the line: +8% for 5 s.', make: burst((d) => d.race.t > 0.1, 1.08, 5) },
+  { id: 'second-wind', name: 'Second Wind', tier: 'common', desc: 'At 70%, a fresh lungful: +5% for 9 s.', make: burst((d) => d.race.progress >= 0.7, 1.05, 9) },
+  { id: 'quick-recovery', name: 'Quick Recovery', tier: 'common', desc: 'Back to speed twice as fast after a hit.', make: passive((d) => (d.feel.hitRecover *= 0.5), (d) => d.race.hits > 0) },
+  { id: 'open-air', name: 'Open Air', tier: 'common', desc: '+2.5% in the big open spaces.', make: repeat((d) => d.race.pilot.cur.open > 0.5, 1.025, 2, 2) },
   { id: 'clean-line', name: 'Clean Line', tier: 'common', desc: 'A tidier jockey: fewer hits, better lines.', make: passive((d) => (d.bonusSkill += 0.08), (d) => d.race.progress > 0.3 && d.race.hits === 0) },
   // --- rare ---------------------------------------------------------------------------------
   { id: 'overclock', name: 'Overclock', tier: 'rare', desc: 'A full boost meter overloads: +8% for 3 s.', make: repeat((d) => d.race.meter >= 0.99, 1.08, 3, 10) },
   { id: 'slingshot-pro', name: 'Slingshot Pro', tier: 'rare', desc: 'Every slingshot out of a draft adds +5% for 3 s.', make: repeat((d) => d.race.slingT > 0.5, 1.05, 3, 5) },
   { id: 'ghost-step', name: 'Ghost Step', tier: 'rare', desc: 'Slips through the first two hits.', make: passive((_d, s) => (s.shield = (s.shield ?? 0) + 2), (d) => d.race.shrugs > 0) },
-  { id: 'underdog', name: 'Underdog', tier: 'rare', desc: '4th or worse at 40%? +5% for 10 s.', make: burst((d) => d.race.progress >= 0.4 && d.race.place >= 4, 1.05, 10) },
+  { id: 'underdog', name: 'Underdog', tier: 'rare', desc: '4th or worse at 40%? +7% for 10 s.', make: burst((d) => d.race.progress >= 0.4 && d.race.place >= 4, 1.07, 10) },
   { id: 'second-surge', name: 'Second Surge', tier: 'rare', desc: 'At 60%, Flow jumps by half.', make: () => ({ check: (d) => d.race.progress >= 0.6, fire: (d) => (d.race.flow = Math.min(1, d.race.flow + 0.5)) }) },
   { id: 'pressure-proof', name: 'Pressure Proof', tier: 'rare', desc: 'Coach calls are carried out 20% more often.', make: passive((d) => (d.callBonus += 0.2), (d) => d.calls.length > 0) },
   { id: 'sprint-king', name: 'Tunnel King', tier: 'rare', desc: '+4% in the corridors.', make: repeat((d) => segmentAt(d.race.zipS).kind === 'corridor', 1.04, 2, 2) },
-  { id: 'honey-tank', name: 'Honey Tank', tier: 'rare', desc: 'Fades 40% less late in a race.', make: passive((d) => (d.fadeScale *= 0.6), (d) => d.race.progress > 0.75) },
-  { id: 'bully', name: 'Bully', tier: 'rare', desc: 'Bumps the rival just ahead aside (every 8 s).', make: () => {
+  { id: 'honey-tank', name: 'Honey Tank', tier: 'rare', desc: 'Fades 25% less late in a race.', make: passive((d) => (d.fadeScale *= 0.75), (d) => d.race.progress > 0.75) },
+  { id: 'bully', name: 'Bully', tier: 'rare', desc: 'Bumps the rival just ahead aside (every 5 s).', make: () => {
     let next = 0;
     return {
       repeat: true,
@@ -103,24 +103,24 @@ export const ABILITIES: AbilityDef[] = [
         return false;
       },
       fire: (d) => {
-        next = d.t + 8;
+        next = d.t + 5;
         for (let i = 0; i < d.plan.field.length; i++) {
           const g = d.race.rivalS[i]! - d.race.zipS;
-          if (g > -0.5 && g < 2) d.race.knockRival(i, 0.6);
+          if (g > -0.5 && g < 2) d.race.knockRival(i, 0.42);
         }
       },
     };
   } },
   // --- legendary ----------------------------------------------------------------------------
-  { id: 'royal-jelly', name: 'Royal Jelly', tier: 'legendary', desc: 'The drop of AURA\'s jelly: +3% all race, Surge twice as long.', story: true, make: () => ({ setup: (_d, s) => (s.surgeMul = (s.surgeMul ?? 1) * 2), check: (d) => d.race.t > 0.5, fire: (d) => d.addMod(1.03, 999) }) },
-  { id: 'supernova', name: 'Supernova', tier: 'legendary', desc: 'At half way, Flow fills and a Surge ignites.', make: () => ({ check: (d) => d.race.progress >= 0.5, fire: (d) => { d.race.flow = 1; d.race.boostHeld = true; } }) },
+  { id: 'royal-jelly', name: 'Royal Jelly', tier: 'legendary', desc: 'The drop of AURA\'s jelly: +2% all race, Surge twice as long.', story: true, make: () => ({ setup: (_d, s) => (s.surgeMul = (s.surgeMul ?? 1) * 2), check: (d) => d.race.t > 0.5, fire: (d) => d.addMod(1.02, 999) }) },
+  { id: 'supernova', name: 'Supernova', tier: 'legendary', desc: 'At half way, Flow fills and a Surge ignites: +5% for 6 s.', make: () => ({ check: (d) => d.race.progress >= 0.5, fire: (d) => { d.race.flow = 1; d.race.boostHeld = true; d.addMod(1.05, 6); } }) },
   { id: 'perfect-line', name: 'Perfect Line', tier: 'legendary', desc: 'A flawless jockey: +15% skill, every shortcut.', make: passive((d) => { d.bonusSkill += 0.15; d.jockey.wantsCut = true; }, (d) => d.race.progress > 0.2) },
-  { id: 'royal-presence', name: 'Royal Presence', tier: 'legendary', desc: 'Rivals close behind you lose 3% pace.', make: passive((d) => { d.rivalMul = (i) => { const g = d.race.zipS - d.race.rivalS[i]!; return g > 0 && g < 10 ? 0.97 : 1; }; }, (d) => d.race.place === 1) },
-  { id: 'legend-heart', name: 'Legend\'s Heart', tier: 'legendary', desc: 'The last 300 m behind: +10% for 6 s.', make: burst((d) => left(d) < 300 && d.race.place > 1, 1.1, 6) },
+  { id: 'royal-presence', name: 'Royal Presence', tier: 'legendary', desc: 'Rivals close behind you lose 5% pace.', make: passive((d) => { d.rivalMul = (i) => { const g = d.race.zipS - d.race.rivalS[i]!; return g > 0 && g < 14 ? 0.95 : 1; }; }, (d) => d.race.place === 1) },
+  { id: 'legend-heart', name: 'Legend\'s Heart', tier: 'legendary', desc: 'The last 400 m behind: +10% for 9 s.', make: burst((d) => left(d) < 400 && d.race.place > 1, 1.1, 9) },
   // --- personality --------------------------------------------------------------------------
   { id: 'red-mist', name: 'Red Mist', tier: 'rare', only: 'hothead', desc: 'Passed? Furious: +6% for 3 s.', make: () => { const p = passedTrack(); let n = 0; return { repeat: true, check: (d) => p(d) && d.t >= n, fire: (d) => { n = d.t + 6; d.addMod(1.06, 3); } }; } },
-  { id: 'zen-flight', name: 'Zen Flight', tier: 'rare', only: 'calm', desc: 'Never rattled: fades half as much.', make: passive((d) => (d.fadeScale *= 0.5), (d) => d.race.progress > 0.8) },
-  { id: 'spotlight', name: 'Spotlight', tier: 'rare', only: 'showoff', desc: 'Leading lights it up: +3% while in front.', make: repeat((d) => d.race.place === 1, 1.03, 2, 2) },
+  { id: 'zen-flight', name: 'Zen Flight', tier: 'rare', only: 'calm', desc: 'Never rattled: fades 30% less.', make: passive((d) => (d.fadeScale *= 0.7), (d) => d.race.progress > 0.8) },
+  { id: 'spotlight', name: 'Spotlight', tier: 'rare', only: 'showoff', desc: 'Leading lights it up: +4% while in front.', make: repeat((d) => d.race.place === 1, 1.04, 2, 2) },
   { id: 'mapmaker', name: 'Mapmaker', tier: 'rare', only: 'clever', desc: 'Knows every fork, and calls land 15% more.', make: passive((d) => { d.jockey.wantsCut = true; d.callBonus += 0.15; }, (d) => d.race.shortcuts > 0) },
   { id: 'never-quit', name: 'Never Quit', tier: 'rare', only: 'scrappy', desc: '5th or worse after half way: +8% for 6 s.', make: burst((d) => d.race.progress > 0.5 && d.race.place >= 5, 1.08, 6) },
 ];
@@ -163,5 +163,5 @@ export const RIVAL_FX: Record<string, { from: number; to: number; mul: number }>
   'shortcut-sense': { from: 0, to: 1.01, mul: 1.01 },
   'lucky-break': { from: 0.3, to: 0.4, mul: 1.05 },
   'perfect-line': { from: 0, to: 1.01, mul: 1.015 },
-  'royal-presence': { from: 0, to: 1.01, mul: 1.02 },
+  'royal-presence': { from: 0, to: 1.01, mul: 1.012 },
 };

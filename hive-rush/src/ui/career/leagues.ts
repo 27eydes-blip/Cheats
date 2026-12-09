@@ -160,8 +160,13 @@ function ceremony(ui: CareerUI, promoted: boolean, unlockSkin: (id: string) => b
     return;
   }
   // the big moment
-  const skinId = PROMO_SKIN[lg]!;
-  const gotSkin = unlockSkin(skinId);
+  // this league's skin, or the next one you don't own yet
+  let skinId = PROMO_SKIN[lg]!;
+  let gotSkin = false;
+  for (let k = 0; k < PROMO_SKIN.length && !gotSkin; k++) {
+    skinId = PROMO_SKIN[(lg + k) % PROMO_SKIN.length]!;
+    gotSkin = unlockSkin(skinId);
+  }
   const bonus = Math.round(150 * L.purse);
   ui.host.wallet().pollen += bonus;
   ui.host.saveWallet();
