@@ -338,6 +338,80 @@ export class Sfx {
     this.tone(1320, 0.12, 'triangle', 0.08, 1, 0.07);
   }
 
+  // --- Run 4: power-ups, tricks, combos -------------------------------------------------------
+
+  /** an item box: a sparkly up-arpeggio */
+  box(got: boolean): void {
+    const n = got ? 4 : 2;
+    for (let i = 0; i < n; i++) this.tone(784 * Math.pow(2, (i * 5) / 12), 0.1, 'square', 0.05, 1, i * 0.045);
+  }
+
+  /** BONK: a cartoon boing, a low knock that springs back up */
+  bonk(): void {
+    this.tone(260, 0.12, 'square', 0.12, 0.45);
+    this.tone(180, 0.32, 'triangle', 0.12, 2.2, 0.09);
+    this.noise(0.08, 900, 2, 0.12);
+  }
+
+  /** the combo multiplier climbs: a chime that rises with it */
+  combo(m: number): void {
+    const base = m >= 5 ? 1047 : m >= 3 ? 880 : 659;
+    for (let i = 0; i < 3; i++) this.tone(base * Math.pow(2, (i * 4) / 12), 0.16, 'triangle', 0.08, 1, i * 0.06);
+    if (m >= 5) this.duckMusic(0.6, 0.25);
+  }
+
+  /** an item fired (1 dash .. 6 queen) */
+  item(kind: number): void {
+    switch (kind) {
+      case 1:
+        this.noise(0.35, 700, 3, 0.34, 4);
+        this.tone(220, 0.3, 'sawtooth', 0.07, 3);
+        break;
+      case 2:
+        this.noise(0.4, 500, 1.5, 0.4, 0.5);
+        this.tone(110, 0.3, 'sine', 0.16, 0.6);
+        break;
+      case 3:
+        for (let i = 0; i < 3; i++) this.tone(1175 * Math.pow(2, i / 12), 0.35, 'sine', 0.05, 1, i * 0.04);
+        break;
+      case 4:
+        this.tone(160, 0.25, 'sine', 0.14, 0.5);
+        this.noise(0.18, 400, 2, 0.1);
+        break;
+      case 5:
+        this.warn(0);
+        this.tone(330, 0.5, 'sawtooth', 0.04, 1.5);
+        break;
+      case 6:
+        for (let i = 0; i < 4; i++) this.tone(523 * Math.pow(2, [0, 4, 7, 12][i]! / 12), 0.3, 'square', 0.06, 1, i * 0.09);
+        this.duckMusic(0.5, 0.5);
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** a rival knocked aside by you: a punchy zap */
+  zap(): void {
+    this.tone(880, 0.18, 'square', 0.08, 0.3);
+    this.noise(0.15, 2000, 3, 0.12, 0.4);
+  }
+
+  /** a hit blocked by the shield: a glassy clink */
+  block(): void {
+    this.tone(1568, 0.25, 'sine', 0.09, 1);
+    this.tone(2093, 0.2, 'triangle', 0.05, 1, 0.03);
+  }
+
+  /** a barrel roll: a corkscrew whoosh; landed clean, a bright ding */
+  roll(): void {
+    this.noise(0.45, 800, 4, 0.38, 3);
+  }
+  trick(): void {
+    this.tone(1319, 0.2, 'triangle', 0.08);
+    this.tone(1760, 0.25, 'triangle', 0.07, 1, 0.07);
+  }
+
   /** near miss: a quick filtered-noise whoosh */
   close(): void {
     this.noise(0.22, 2400, 6, 0.22);

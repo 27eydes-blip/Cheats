@@ -19,11 +19,12 @@ import { opennessAt, segmentAt, visibleSegments, wrap, type Segment, type Visibl
 import { zoneColor, zoneMixAt, type ZoneMix } from '../world/zones';
 import { Atmosphere } from './atmosphere';
 import { pushItems } from './items';
+import { itemIcon, pushDrops, type RaceFx } from './fx';
 import { lerpPacked, packHex } from './color';
 import { BLEND_ADD, BLEND_ALPHA, type DisplayList, type Sprite } from './displaylist';
 import { drawSpaceBackground, drawSpacePlanes, pushSpaceProps, drawMouth, pushCorridorProps, flashColor } from './spaces';
 import { skin as skinById, skinLook, type Skin } from '../skins';
-import { bee, TILT_MAX, LOOK_ZIP, RIVAL_LOOKS, RIVAL_TRAILS, RIVAL_SCALE, type BeeLook, type Expr } from './sprites';
+import { bee, TILT_MAX, LOOK_WORKER, LOOK_ZIP, RIVAL_LOOKS, RIVAL_TRAILS, RIVAL_SCALE, type BeeLook, type Expr } from './sprites';
 import { TunnelRenderer, Z_FAR, Z_MAX, type View } from './tunnel';
 import { VX, VY } from '../world/geometry';
 
@@ -456,6 +457,7 @@ export class World {
       pushItems(this, vs);
     }
     this.pushRivals(vis);
+    if (this.fx) pushDrops(this, vis, this.fx, v.s);
     props.sort();
 
     // Deep inside a corridor the tube hides everything beyond its far cross-section, so what lies
@@ -583,6 +585,11 @@ export class World {
         this.band(this.L.glow, this.xs[k]!, this.ys[k]!, this.xs[j]!, this.ys[j]!, w * 0.8, col, BLEND_ADD, a);
       }
     }
+  }
+
+  /** A constant-width band (public: the power-up props draw with it). */
+  bandTo(dl: DisplayList, x0: number, y0: number, x1: number, y1: number, w: number, col: number, blend: number, a: number): void {
+    this.band(dl, x0, y0, x1, y1, w, col, blend, a);
   }
 
   /** A constant-width band from (x0,y0) to (x1,y1). */
@@ -746,6 +753,80 @@ export class World {
       ly = this.t.py;
     }
     this.bee(this.L.main, look, x, y, dz, 0.3 * (RIVAL_SCALE[i] ?? 1), i * 0.37);
+    if (this.fx) this.rivalFx(i, x, y, dz);
+  }
+
+  /** Run 4: race power-up state, set by the scene (null outside a race). */
+  fx: RaceFx | null = null;
+
+  /** A rival's power-up look: its item shown over its head before use, shield, dash, dizzy stars. */
+  private rivalFx(i: number, x: number, y: number, z: number): void {
+    const fx = this.fx!;
+    const t = this.view.time;
+    const k = this.k(z);
+    const sz = 0.3 * (RIVAL_SCALE[i] ?? 1) * k;
+    if (sz < 4) return;
+    this.P(x, y, z);
+    const cx = this.t.px;
+    const cy = this.t.py;
+    const g = this.L.glow;
+    if (fx.rivalShield[i]! > 0) {
+      const blink = fx.rivalShield[i]! < 2 && (Math.floor(t * 8) & 1) === 1;
+      if (!blink) this.bubble(cx, cy, sz * 0.8, 1);
+    }
+    if (fx.rivalDash[i]! > 0) g.circle(cx, cy, sz * 0.9, packHex('#ff3a1a'), BLEND_ADD, 90);
+    if (fx.rivalSwarm[i]! > 0) this.swarmAround(cx, cy, sz, i);
+    if (fx.rivalSpin[i]! < 0.6) {
+      // dizzy: three stars round its head
+      for (let j = 0; j < 3; j++) {
+        const a = t * 9 + (j * Math.PI * 2) / 3;
+        const px = cx + Math.cos(a) * sz * 0.5;
+        const py = cy - sz * 0.55 + Math.sin(a) * sz * 0.15;
+        const r = Math.max(1, sz * 0.06);
+        this.L.fg.rect(px - r * 1.5, py - 0.5, r * 3, 1.5, WHITE);
+        this.L.fg.rect(px - 0.5, py - r * 1.5, 1.5, r * 3, WHITE);
+      }
+    }
+    const tele = fx.rivalTele[i]!;
+    const kind = fx.rivalItem[i]!;
+    if (tele > 0 && kind > 0) {
+      // the item it is about to use, bobbing over its head with a red "!" flash
+      const s = Math.max(9, Math.min(26, sz * 0.7));
+      const iy = cy - sz * 0.75 - s * 0.6 + Math.sin(t * 12) * 1.5;
+      if (Math.floor(t * 10) & 1) g.circle(cx, iy, s * 0.9, packHex('#ff2a1a'), BLEND_ADD, 110);
+      itemIcon(this.L.fg, kind, Math.round(cx), Math.round(iy), s);
+    }
+  }
+
+  /** A soft shield bubble: a cyan ring of light and a faint fill. */
+  private bubble(cx: number, cy: number, r: number, a: number): void {
+    const g = this.L.glow;
+    g.circle(cx, cy, r, packHex('#7ff0ff'), BLEND_ADD, Math.round(36 * a));
+    const n = 18;
+    const t = this.view.time;
+    for (let j = 0; j < n; j++) {
+      const ang = (j / n) * Math.PI * 2 + t * 0.8;
+      g.circle(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r, Math.max(1, r * 0.07), WHITE, BLEND_ADD, Math.round(150 * a));
+    }
+  }
+
+  /** Worker bees carrying a racer: a small cloud orbiting under it. */
+  private swarmAround(cx: number, cy: number, w: number, seed: number): void {
+    const t = this.view.time;
+    const n = 6;
+    const px = Math.max(6, Math.round(w * 0.32));
+    for (let j = 0; j < n; j++) {
+      const a = t * 4 + (j * Math.PI * 2) / n + seed;
+      const bx = cx + Math.cos(a) * w * 0.62;
+      const by = cy + w * 0.28 + Math.sin(a) * w * 0.22;
+      if (px < 8) {
+        this.L.fg.rect(Math.round(bx) - 1, Math.round(by) - 1, 3, 2, packHex('#ffd24a'));
+        this.L.fg.rect(Math.round(bx) - 1, Math.round(by) + 1, 3, 1, INK);
+        continue;
+      }
+      const spr = bee(LOOK_WORKER, px, (Math.floor(t * 26) + j) & 3, 'smile', t);
+      this.L.fg.sprite(spr, Math.round(bx - spr.w / 2), Math.round(by - spr.h / 2));
+    }
   }
 
   private drawZip(): void {
@@ -757,7 +838,10 @@ export class World {
     const size = Math.round(this.zipPx() * (1 + 0.5 * tt));
     const frame = Math.floor(v.time * 30) & 3;
     // banking into turns: a pre-painted tilt step (the title pose stays upright)
-    const tilt = tt > 0.5 ? 0 : Math.max(-TILT_MAX, Math.min(TILT_MAX, Math.round(this.bank * TILT_MAX)));
+    let tilt = tt > 0.5 ? 0 : Math.max(-TILT_MAX, Math.min(TILT_MAX, Math.round(this.bank * TILT_MAX)));
+    const fx = this.fx;
+    if (fx && fx.rollT < 0.55) tilt = Math.round(Math.sin((fx.rollT / 0.55) * Math.PI * 2) * TILT_MAX) * (fx.rollDir || 1);
+    else if (fx && fx.spinT < 0.45) tilt = (Math.floor(fx.spinT * 22) & 1 ? 1 : -1) * TILT_MAX;
     const ex = tilt !== 0 && this.expr !== 'smile' && this.expr !== 'grin' ? 'grin' : this.expr;
     const look = this.skin.id === 'honey' ? LOOK_ZIP : skinLook(this.skin, 'face');
     const spr = bee(look, size, frame, tt > 0.5 ? 'joy' : ex, v.time, false, tilt);
@@ -780,7 +864,55 @@ export class World {
     if (sk.glow) this.L.glow.circle(cx, cy + 2, spr.w * (0.6 + 0.06 * Math.sin(v.time * 3)), sk.glow, BLEND_ADD, 34);
     if (tt < 0.5) this.zipTrail(cx, cy + spr.h * 0.28, spr.w);
     if (tt < 0.5 && this.boostFx < 0.6) this.drawBoostFx(cx, cy, spr.w);
+    if (fx && tt < 0.5) this.zipFx(fx, cx, cy, spr.w);
     this.L.fg.sprite(spr, x, y);
+    if (fx && tt < 0.5 && fx.shieldT > 0 && !(fx.shieldT < 2 && Math.floor(v.time * 8) & 1)) this.bubble(cx, cy + 1, spr.w * 0.72, 1);
+    if (fx && tt < 0.5 && fx.swarmT > 0) this.swarmAround(cx, cy, spr.w, 0);
+  }
+
+  /** Zip's power-up look: the barrel-roll helix, the dash flare, the Queen's beam. */
+  private zipFx(fx: RaceFx, cx: number, cy: number, w: number): void {
+    const g = this.L.glow;
+    const t = this.view.time;
+    if (fx.rollT < 0.55) {
+      // a white helix wrapped round him as he rolls
+      const p = fx.rollT / 0.55;
+      for (let j = 0; j < 10; j++) {
+        const a = p * Math.PI * 4 * (fx.rollDir || 1) + j * 0.35;
+        const px = cx + Math.cos(a) * w * 0.62;
+        const py = cy + Math.sin(a) * w * 0.2 + (j - 5) * w * 0.04;
+        g.circle(px, py, Math.max(1, w * 0.05), WHITE, BLEND_ADD, Math.round(220 * (1 - j / 10) * (1 - p * 0.5)));
+      }
+    }
+    if (fx.dashT > 0) {
+      // the stinger charge: a red-hot flare ahead and streaks behind
+      g.circle(cx, cy - w * 0.2, w * 0.8, packHex('#ff3a1a'), BLEND_ADD, 110);
+      for (let j = 0; j < 5; j++) {
+        const ox = (j - 2) * w * 0.18;
+        this.band(g, cx + ox, cy + w * 0.3, cx + ox * 1.6, cy + w * (0.9 + 0.15 * Math.sin(t * 30 + j)), Math.max(1, w * 0.05), packHex('#ffb060'), BLEND_ADD, 160);
+      }
+    }
+    if (fx.queenT < 0.9) {
+      // Queen's Call: a golden beam from the sky onto the leader (or onto Zip)
+      let bx = cx;
+      let by = cy;
+      if (fx.queenOn >= 0) {
+        const q = this.rq;
+        this.rivalXYZ(fx.queenOn, 0, q);
+        if (q.z > 0.6) {
+          this.P(q.x, q.y, q.z);
+          bx = this.t.px;
+          by = this.t.py;
+        } else by = -1;
+      }
+      if (by >= 0) {
+        const a = Math.round(220 * (1 - fx.queenT / 0.9));
+        const bw = Math.max(6, w * 0.5) * (1 + 0.15 * Math.sin(t * 40));
+        g.rect(Math.round(bx - bw / 2), 0, Math.round(bw), Math.round(by), packHex('#ffd23a'), BLEND_ADD, a);
+        g.rect(Math.round(bx - bw / 6), 0, Math.round(bw / 3), Math.round(by), WHITE, BLEND_ADD, a);
+        g.circle(bx, by, bw * 1.2, packHex('#ffd23a'), BLEND_ADD, a);
+      }
+    }
   }
 
   /** The equipped skin (cosmetic only): Zip's look and his trail and boost colours. */

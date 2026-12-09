@@ -44,6 +44,17 @@ describe('power-ups', () => {
     expect(blocked).toBeGreaterThanOrEqual(1);
   });
 
+  it('barrel rolls can be done again and again (not just once a race)', () => {
+    const r = new Race(101, { ...DEFAULT_FEEL }, 0);
+    while (r.phase !== 'racing') r.step();
+    for (let k = 0; k < 60 * 12; k++) {
+      if (k % 90 === 0) r.rollReq = 1;
+      r.step();
+      r.events.length = 0;
+    }
+    expect(r.tricks).toBeGreaterThanOrEqual(3);
+  });
+
   it('a skilled bot race has items, tricks, combos and a shifting pack', () => {
     let pos = 0;
     let items = 0;

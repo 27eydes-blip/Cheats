@@ -871,3 +871,41 @@ Each frame logs its interval, CPU time, sim ticks, tier and touch/resize/resume 
 - **Canvas geometry:** whole device pixels and on the grid in every visible frame, one size for a steady race, and exactly one backing change each way on rotation.
 - **No missed touches:** 12 drags, inside the canvas, on its edge and on the container, plus a real touchscreen tap; all counted and all the drag distance delivered.
 - **Frame times:** the same seeded phone-sized race twice in the iframe; any frame over 2× the median on both runs fails.
+
+## Round 28: Run 4 Part 2, making it fun (gameplay, not graphics)
+
+The verdict was "boring: nothing to decide and nothing to fight". These are the design decisions, with the numbers from `npx tsx scripts/playtest.ts 40` using the skilled bot (skill 0.8).
+
+### Decisions
+
+- **Race length 60–90 s.** The old track took 51 s. I made corridors 72 → 84 m and stretched every space 1.2× (capped at the 10 s rule), so the track is 1698 m. The skilled bot finishes in ~61 s; a human with hits and less boost lands around 65–80 s. Set pieces placed at a fixed metre mark were re-aimed: the Royal Hall throne now sits at 71% of the hall. Golden frames moved to the same relative spots.
+- **Power-ups** (`src/sim/powerups.ts`). One slot. Item boxes are glowing honey cells with a "?" core: a row of three at the mouth of every other corridor, a row in every open space, and two in each fork's risky lane. Odds depend on place: the leader mostly gets Shields and Traps; the back of the pack gets Dash, Swarm and Bombs. **Queen's Call** is last place only (12%).
+  - Stinger Dash: 0.7 s at 1.32× speed; knocks aside anyone just ahead on your line.
+  - Pollen Bomb: a cloud thrown behind you that slows whoever flies through it.
+  - Wax Shield: eats one hit (10 s).
+  - Honey Trap: a sticky puddle dropped behind you.
+  - Swarm: 3 s carried at 1.28×, phasing through hazards.
+  - Queen's Call: a golden beam hits the leader.
+- **Rivals use items too.** They pick boxes up at 75% when they fly near one. Every item is **telegraphed for 0.8 s**: its icon bobs over the rival's head with a red flash before it fires. They use them on each other and on Zip, so the pack keeps reshuffling.
+- **Barrel roll:** flick sideways across a quarter of the screen inside 150 ms (keyboard R). Landing it clean pays +22% boost, a burst and 150 combo points. A hit mid-roll is a harder hit. Visually, Zip sweeps through his tilt frames with a white helix round him.
+- **Wall-ride strips:** cyan streaks up one wall of every other corridor. Riding out on the wall over them gives a burst and combo points.
+- **Combo meter:** pollen, rings, near misses, tricks, overtakes, zaps, boxes, strips and blocks all chain if each comes within 3.5 s of the last. The multiplier goes x2 at 5, x3 at 12 and x5 at 25. It's drawn as a big X-number under the place, with a draining window bar and a centre "X3 COMBO!" pop with a rising chime. A hit breaks it. The score is the top centre number and pays up to 60 pollen on the results screen.
+- **Risk vs reward:** each fork's narrow lane already had more pollen; it now also has two item boxes and two drips. A near miss fills boost faster (+0.12 meter) and adds to the combo.
+- **Getting hit:** short, clear and funny. Zip spins for 0.45 s (tilt flicking side to side), you hear "BONK!" (a knock that springs back up) and see the word. Recovery is faster: hitRecover 1.1 → 0.7 s, hitSlow 0.55 → 0.6.
+- **Coach tips** until a race has used an item and landed a roll: "TAP!" over the item slot and "FLICK SIDEWAYS TO ROLL".
+
+### Playtest (40 races, skilled bot)
+
+| | before (Run 3) | after |
+|---|---|---|
+| race time | 51 s | 61 s |
+| average place | 2.3 | 2.6 (targets 2nd–3rd) |
+| Zip's position changes | ~3 | 17.8 (target ≥ 6) |
+| items used / boxes / zaps | — | 8.4 / 15.6 / 5.3 |
+| barrel rolls landed | — | 4.9 |
+| best combo chain | — | 109 |
+| quiet stretches over 3 s | 0 | 0 |
+
+The rival pace was rebalanced (VEX 1.33 → 1.315, TANK 1.345 → 1.33, RONIN 1.325 → 1.31). Items cost the leaders time.
+
+Bug found by the playtest: the roll timer landed at exactly 0.55, and the start check was `> 0.55`, so a race allowed **one** roll. It's fixed, and a unit test covers several rolls.

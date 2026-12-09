@@ -10,6 +10,7 @@ import { eventPhase, firstItemAt, ITEM, ITEMS, ZIP_AHEAD, type Item } from '../w
 import { segmentAt, TRACK_LENGTH, wrap, type VisibleSegment } from '../world/track';
 import { packHex } from './color';
 import { BLEND_ADD, BLEND_ALPHA } from './displaylist';
+import { drawBox, drawStrip } from './fx';
 import { drawOrb, drawRing } from './spaces';
 import { bee, LOOK_WASP, LOOK_WASP_DIVE, LOOK_WASP_SIDE, RIVAL_LOOKS } from './sprites';
 import { Z_MAX } from './tunnel';
@@ -42,7 +43,7 @@ export function pushItems(w: World, vs: VisibleSegment): void {
     if (z < (it.kind === ITEM.knock || it.kind === ITEM.waspDive ? -4 : 0.5)) continue;
     if (z < vs.z0 - 3 || z > vs.z1 + 3) continue;
     if (w.taken && w.taken[it.id]) {
-      if (it.kind === ITEM.pollen || it.kind === ITEM.ring) continue;
+      if (it.kind === ITEM.pollen || it.kind === ITEM.ring || it.kind === ITEM.box) continue;
     }
     pushItem(w, it, z);
   }
@@ -69,6 +70,15 @@ function pushItem(w: World, it: Item, z: number): void {
     }
     case ITEM.shortcut:
       break;
+    case ITEM.box:
+    case ITEM.strip: {
+      const o = P.push(z, it.kind === ITEM.box ? drawBox : drawStrip);
+      P.d[o] = it.x;
+      P.d[o + 1] = it.y;
+      P.d[o + 2] = z;
+      P.d[o + 3] = it.id * 0.7;
+      break;
+    }
     default: {
       // events are drawn at their animated depth (a dive passes in front of its spot)
       const o = P.push(Math.max(0.5, z), drawHazard, it);

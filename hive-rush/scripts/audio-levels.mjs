@@ -39,6 +39,9 @@ const res = await page.evaluate(async () => {
     whoomp: (s) => s.whoomp(), overtake: (s) => s.overtake(), slingshot: (s) => s.slingshot(), warn: (s) => s.warn(0.5),
     surge: (s) => s.surge(), finish1: (s) => s.finish(1), finish5: (s) => s.finish(5), tap: (s) => s.tap(),
     beds: (s) => s.beds(30, 1, 1, 1),
+    box: (s) => s.box(true), bonk: (s) => s.bonk(), combo5: (s) => s.combo(5), dash: (s) => s.item(1), bomb: (s) => s.item(2),
+    shield: (s) => s.item(3), trap: (s) => s.item(4), swarm: (s) => s.item(5), queen: (s) => s.item(6), zap: (s) => s.zap(),
+    block: (s) => s.block(), roll: (s) => s.roll(), trick: (s) => s.trick(),
   };
   for (const [k, f] of Object.entries(shots)) r[k] = await measure(f, 4, mix);
   return r;

@@ -128,6 +128,8 @@ export interface RaceResult {
   shortcuts: number;
   hits: number;
   draftTime: number;
+  /** the race's combo score (Run 4; older callers leave it out) */
+  score?: number;
 }
 
 const PLACE_POLLEN = [60, 45, 35, 26, 20, 15];
@@ -140,6 +142,8 @@ export function racePollen(r: RaceResult): [string, number][] {
   if (r.overtakes > 0) lines.push(['OVERTAKES', Math.min(10, r.overtakes) * 4]);
   if (r.closes > 0) lines.push(['CLOSE CALLS', Math.min(15, r.closes) * 3]);
   if (r.surges > 0) lines.push(['SURGES', r.surges * 20]);
+  const combo = Math.min(60, Math.floor((r.score ?? 0) / 400));
+  if (combo > 0) lines.push(['COMBO SCORE', combo]);
   return lines;
 }
 

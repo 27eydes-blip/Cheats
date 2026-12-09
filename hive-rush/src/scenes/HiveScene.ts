@@ -45,6 +45,8 @@ import { mountGlitchButton } from '../ui/debug';
 import { mountDaily, mountRanks, type Sheet } from '../ui/meta';
 
 const HINT_KEY = 'hive-rush.hinted.v1';
+/** set once a race has used an item and landed a roll: the coach tips stop */
+const COACH_KEY = 'hive-rush.coached.v4';
 const store = {
   get(k: string): string | null {
     try {
@@ -139,6 +141,8 @@ export class HiveScene extends Phaser.Scene {
   private boostId = -1;
   private lastPX = 0;
   private lastPY = 0;
+  private swipeT = 0;
+  private swipeX = 0;
   private keys = { l: false, r: false, u: false, d: false, boost: false };
   /** juice: real seconds of hit-stop (sim frozen) and of slow motion left, and the FOV punch */
   private hitStop = 0;
@@ -359,10 +363,12 @@ export class HiveScene extends Phaser.Scene {
     this.showTitle = false;
     this.world.finishGate = true;
     this.world.taken = r.taken;
+    this.world.fx = r;
     this.world.rivalDz = new Float32Array(RIVALS);
     this.world.rivalPos = new Float32Array(RIVALS * 2);
     this.hud.intro(nemesis);
     this.hud.showHint = store.get(HINT_KEY) === null;
+    this.hud.coach = store.get(COACH_KEY) === null;
     this.hud.newBest = false;
     this.hud.reset();
     this.hud.safe = { top: 2, bottom: 2, left: 2, right: 2 };
@@ -381,6 +387,7 @@ export class HiveScene extends Phaser.Scene {
     this.race = null;
     this.world.finishGate = false;
     this.world.taken = null;
+    this.world.fx = null;
     this.world.rivalDz = null;
     this.world.rivalPos = null;
     this.world.surge = 0;
@@ -462,12 +469,18 @@ export class HiveScene extends Phaser.Scene {
       // a tap during the rival intro skips the cards straight to the countdown
       if (race.phase === 'countdown') race.skipIntro();
       const b = this.hud.boostBtn;
+      const ib = this.hud.itemBtn;
       if (Math.hypot(p.x - b.x, p.y - b.y) < b.r * 1.25) {
         this.boostId = e.pointerId;
+      } else if (race.phase === 'racing' && Math.hypot(p.x - ib.x, p.y - ib.y) < ib.r * 1.25) {
+        // the item slot: fire what you hold (a tap on an empty slot does nothing)
+        if (race.item) race.useItem = true;
       } else if (this.steerId === -1) {
         this.steerId = e.pointerId;
         this.lastPX = e.clientX;
         this.lastPY = e.clientY;
+        this.swipeT = e.timeStamp;
+        this.swipeX = e.clientX;
       }
       try {
         pad.setPointerCapture(e.pointerId);
@@ -478,6 +491,15 @@ export class HiveScene extends Phaser.Scene {
     });
     pad.addEventListener('pointermove', (e) => {
       if (e.pointerId !== this.steerId || !this.race) return;
+      // a fast sideways flick is a barrel roll: a quarter of the screen inside 150 ms
+      if (e.timeStamp - this.swipeT > 150) {
+        this.swipeT = e.timeStamp;
+        this.swipeX = e.clientX;
+      } else if (Math.abs(e.clientX - this.swipeX) > Math.max(70, window.innerWidth * 0.25)) {
+        this.race.rollReq = e.clientX > this.swipeX ? 1 : -1;
+        this.swipeT = e.timeStamp + 350;
+        this.swipeX = e.clientX;
+      }
       this.race.dragX += e.clientX - this.lastPX;
       this.inputStats.drag += Math.abs(e.clientX - this.lastPX);
       this.race.dragY += e.clientY - this.lastPY;
@@ -527,6 +549,10 @@ export class HiveScene extends Phaser.Scene {
           else if (this.race?.phase === 'countdown' && !e.repeat) this.race.skipIntro();
           else if (this.race?.phase === 'finished' && k === ' ' && !e.repeat && this.race.t - this.race.finishTime > 1.2) this.startRace();
         }
+      } else if (down && k === 'e') {
+        if (this.race?.phase === 'racing' && this.race.item) this.race.useItem = true;
+      } else if (down && k === 'r' && this.race?.phase === 'racing') {
+        if (!e.repeat) this.race.rollReq = this.keys.l ? -1 : 1;
       } else if (down && (k === 'enter' || k === 'r')) {
         this.sfx.unlock();
         if (!this.race || (this.race.phase === 'finished' && this.race.t - this.race.finishTime > 1.2)) this.startRace();
@@ -696,6 +722,7 @@ export class HiveScene extends Phaser.Scene {
           break;
         case 'hit':
           this.sfx.hit();
+          this.sfx.bonk();
           this.shake = 2.6;
           this.hitStop = 0.05;
           haptics.thud();
@@ -753,13 +780,54 @@ export class HiveScene extends Phaser.Scene {
         case 'phase':
           this.sfx.close();
           break;
+        case 'box':
+          this.sfx.box(ev.a > 0);
+          haptics.tick();
+          break;
+        case 'item':
+          this.sfx.item(ev.a);
+          haptics.bump();
+          if (ev.a === 1 || ev.a === 5) this.fovPunch = Math.max(this.fovPunch, 1);
+          break;
+        case 'zap':
+          if (ev.a >= 0) {
+            this.sfx.zap();
+            haptics.bump();
+          }
+          break;
+        case 'block':
+          if (ev.a < 0) {
+            this.sfx.block();
+            haptics.tick();
+          }
+          break;
+        case 'spin':
+          this.sfx.roll();
+          break;
+        case 'trick':
+          if (ev.a > 0) {
+            this.sfx.trick();
+            this.fovPunch = Math.max(this.fovPunch, 0.7);
+            haptics.tick();
+          }
+          break;
+        case 'strip':
+          this.sfx.slingshot();
+          break;
+        case 'combo':
+          this.sfx.combo(ev.a);
+          break;
+        case 'queen':
+          this.shake = Math.max(this.shake, 1.6);
+          break;
         case 'finish': {
           this.sfx.finish(ev.a);
+          if (r.itemsUsed > 0 && r.tricks > 0) store.set(COACH_KEY, '1');
           this.hud.confetti(this.res.width, this.res.height);
           haptics.success();
           // every race pays: credit it to the profile and hand the outcome to the results screen
           const before = this.profile.pollen;
-          const o = applyRace(this.profile, { place: r.place, field: RIVALS + 1, time: r.finishTime, pollen: r.pollen, overtakes: r.overtakes, closes: r.closes, surges: r.surges, shortcuts: r.shortcuts, hits: r.hits, draftTime: r.draftTime }, dayKey(new Date()));
+          const o = applyRace(this.profile, { place: r.place, field: RIVALS + 1, time: r.finishTime, pollen: r.pollen, overtakes: r.overtakes, closes: r.closes, surges: r.surges, shortcuts: r.shortcuts, hits: r.hits, draftTime: r.draftTime, score: r.score }, dayKey(new Date()));
           this.profileStore.save(this.profile);
           this.hud.walletBefore = before;
           this.hud.outcome = o;

@@ -15,6 +15,8 @@ import { RIVAL_TRAILS } from '../render/sprites';
 import type { Race } from '../sim/race';
 import { RIVALS } from '../sim/race';
 import { ROSTER } from '../sim/rivals';
+import { comboMult, COMBO_WINDOW, PU_NAME } from '../sim/powerups';
+import { itemIcon } from '../render/fx';
 import { CREDIT } from './title';
 import { bakeText, type TextStyle } from './font';
 
@@ -77,6 +79,15 @@ export class RaceHud {
   private cache = new Map<string, Sprite>();
   /** hit areas in internal pixels, valid after draw() */
   boostBtn: { x: number; y: number; r: number } = { x: 0, y: 0, r: 0 };
+  /** the item slot (bottom left): tap to use what you hold */
+  itemBtn: { x: number; y: number; r: number } = { x: -99, y: -99, r: 0 };
+  /** the slot's roulette after an item box, and the multiplier pop */
+  private roulette = { t: 9, k: 0 };
+  private multPop = { m: 1, t: 9 };
+  private scoreN = -1;
+  private scoreS = '0';
+  private comboN = -1;
+  private comboS = '0';
   rematchBtn: Rect = { x: -99, y: -99, w: 0, h: 0 };
   menuBtn: Rect = { x: -99, y: -99, w: 0, h: 0 };
   /** safe-area insets in internal px (notch, home bar) */
@@ -171,6 +182,8 @@ export class RaceHud {
     this.quip = null;
     this.hitFlash = 0;
     this.shortcutFlash = 0;
+    this.roulette.t = 9;
+    this.multPop.t = 9;
   }
 
   /** Feed race events in (from the scene) for the pops and particles. */
@@ -191,7 +204,7 @@ export class RaceHud {
         break;
       case 'hit': {
         this.hitFlash = 1;
-        this.pop = { text: 'OUCH!', t: 0, col: 2 };
+        this.pop = { text: 'BONK!', t: 0, col: 2 };
         this.hitFx();
         break;
       }
@@ -236,6 +249,27 @@ export class RaceHud {
         break;
       case 'warn':
         this.warn = { t: 0, side: a };
+        break;
+      case 'box':
+        if (a > 0) this.roulette = { t: 0, k: a };
+        break;
+      case 'item':
+        this.pop = { text: `${PU_NAME[a] ?? ''}!`, t: 0, col: a === 6 ? 1 : 3 };
+        break;
+      case 'zap':
+        if (a >= 0) this.pop = { text: `ZAPPED ${ROSTER[a]?.name ?? ''}!`, t: 0, col: 0 };
+        break;
+      case 'block':
+        if (a < 0) this.pop = { text: 'BLOCKED!', t: 0, col: 3 };
+        break;
+      case 'trick':
+        if (a > 0) this.pop = { text: 'BARREL ROLL!', t: 0, col: 1 };
+        break;
+      case 'strip':
+        this.pop = { text: 'WALL RIDE!', t: 0, col: 3 };
+        break;
+      case 'combo':
+        this.multPop = { m: a, t: 0 };
         break;
       default:
         break;
@@ -445,6 +479,8 @@ export class RaceHud {
     this.progress(ui, W, Math.max(top + pl.h + 4, py + 16), race);
 
     this.boostButton(ui, W, H, race, boostHeld, time);
+    this.itemButton(ui, W, H, race, dt, time);
+    this.comboMeter(ui, W, top + pl.h + 22, race, dt, big);
     this.particles(ui, dt, W, H);
     this.cards(ui, W, H, race);
     this.warning(ui, W, H, time);
@@ -486,6 +522,7 @@ export class RaceHud {
       if (race.t > 5) this.showHint = false;
       this.hint(ui, W, H, time);
     }
+    if (this.coach && race.phase === 'racing') this.coachTips(ui, W, H, race, time);
   }
 
   /** Progress strip: the lap from start to finish, rivals as coloured dots, Zip as a gold bee-dot. */
@@ -675,6 +712,97 @@ export class RaceHud {
     if (full || surging) ui.circle(cx, cy, fr + 4 + Math.sin(time * 12) * 2, GOLD, BLEND_ADD, Math.round(50 + 40 * Math.sin(time * 12)));
     const lb = full ? this.label('SURGE!', 1, HONEY, 'h1') : surging ? this.label(`${Math.ceil(race.surgeT)}`, 1, HONEY, 'h1') : this.label('BOOST', 1);
     if (!full || Math.sin(time * 10) > -0.5) ui.sprite(lb, Math.round(cx - lb.w / 2), Math.round(cy + fr + 3));
+  }
+
+  /** The item slot, bottom left: the held item's icon (a roulette spin after a box); tap to use. */
+  private itemButton(ui: DisplayList, W: number, H: number, race: Race, dt: number, time: number): void {
+    const r = Math.round(Math.min(W, H) * 0.1);
+    const cx = this.safe.left + r + 10;
+    const cy = H - this.safe.bottom - r - 18;
+    this.itemBtn = { x: cx, y: cy, r: r + 8 };
+    const ro = this.roulette;
+    ro.t += dt;
+    const held = race.item;
+    const spinning = ro.t < 0.55;
+    ui.circle(cx, cy, r + 3, INK, BLEND_ALPHA, 200);
+    ui.circle(cx, cy, r, held || spinning ? packHex('#5a2a08') : packHex('#2a1408'), BLEND_ALPHA, 230);
+    if (held && !spinning) ui.circle(cx, cy, r * 1.5, GOLD, BLEND_ADD, Math.round(40 + 25 * Math.sin(time * 8)));
+    if (spinning) {
+      // cycles through the items, slowing, and lands on the one you got
+      const k = Math.min(5, Math.floor(ro.t * 22 * (1 - ro.t)));
+      const show = ro.t > 0.45 ? ro.k : 1 + ((k + ro.k) % 5);
+      itemIcon(ui, show, cx, cy, r * 1.15);
+    } else if (held) {
+      const bump = ro.t < 0.75 ? 1 + 0.25 * Math.sin(((ro.t - 0.55) / 0.2) * Math.PI) : 1;
+      itemIcon(ui, held, cx, cy, Math.round(r * 1.2 * bump));
+      const lb = this.label(PU_NAME[held] ?? '', 1, CREAM);
+      ui.sprite(lb, Math.max(2, Math.round(cx - lb.w / 2)), Math.round(cy + r + 6));
+    } else {
+      // empty: a dim honey cell outline
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        ui.rect(Math.round(cx + Math.cos(a) * r * 0.5) - 1, Math.round(cy + Math.sin(a) * r * 0.5) - 1, 2, 2, packHex('#7a4a1a'));
+      }
+    }
+  }
+
+  /** The combo: the chain's multiplier as a big number under the place, a draining window bar
+   *  and the score; a new multiplier pops in the middle of the screen. */
+  private comboMeter(ui: DisplayList, W: number, y: number, race: Race, dt: number, big: number): void {
+    const x = this.safe.left + 4;
+    const m = comboMult(race.combo);
+    const mp = this.multPop;
+    mp.t += dt;
+    if (race.combo > 0) {
+      const fill = m >= 5 ? HONEY : m >= 3 ? GREEN : CREAM;
+      const bump = mp.t < 0.3 ? 1 : 0;
+      const ml = this.label(`X${m}`, big + bump + (m >= 3 ? 1 : 0), fill, m >= 5 ? 'h' : m >= 3 ? 'g' : 'c');
+      ui.rect(x - 2, y - 1, Math.max(ml.w, 40) + 4, ml.h + 8, SHADOW, BLEND_ALPHA, 110);
+      ui.sprite(ml, x, y);
+      const left = 1 - Math.min(1, race.comboT / COMBO_WINDOW);
+      const bw = Math.max(ml.w, 40);
+      ui.rect(x, y + ml.h + 2, bw, 3, INK);
+      ui.rect(x, y + ml.h + 2, Math.round(bw * left), 3, left < 0.3 ? RED : GOLD);
+      if (race.combo !== this.comboN) {
+        this.comboN = race.combo;
+        this.comboS = `${race.combo}`;
+      }
+      this.num(ui, this.comboS, x + bw + 2 + this.num(null, this.comboS, 0, 0, 1), y + 2, 1);
+    }
+    // the score, centred at the top (the string only rebuilt when it changes: no per-frame garbage)
+    if (race.score !== this.scoreN) {
+      this.scoreN = race.score;
+      this.scoreS = `${race.score}`;
+    }
+    const sw = this.num(null, this.scoreS, 0, 0, 2);
+    this.num(ui, this.scoreS, Math.round((W + sw) / 2), this.safe.top + 4, 2, HONEY, 'h');
+    if (mp.t < 1 && mp.m > 1) {
+      const s = this.label(`X${mp.m} COMBO!`, big + 2, mp.m >= 5 ? HONEY : GREEN, mp.m >= 5 ? 'h' : 'g');
+      const k = easeOutBack(mp.t / 0.22);
+      const out = mp.t > 0.7 ? easeInCubic((mp.t - 0.7) / 0.3) : 0;
+      ui.sprite(s, Math.round((W - s.w) / 2), Math.round(this.zipY - 70 - (1 - k) * 20 - out * 30));
+    }
+  }
+
+  /** until a race has used an item and landed a roll */
+  coach = false;
+
+  /** Coach tips: the item slot says TAP when you first hold something; a flick for a roll. */
+  private coachTips(ui: DisplayList, W: number, H: number, race: Race, time: number): void {
+    if (race.item && race.itemsUsed === 0 && this.roulette.t > 0.6) {
+      const s = this.label('TAP!', 2, HONEY, 'h');
+      const b = this.itemBtn;
+      const bob = Math.round(Math.sin(time * 8) * 2);
+      ui.sprite(s, Math.round(b.x - s.w / 2), Math.round(b.y - b.r - s.h - 4 + bob));
+    } else if (race.tricks === 0 && race.t > 8 && race.t % 14 < 3.5) {
+      const s = this.label('FLICK SIDEWAYS TO ROLL', 1, CREAM);
+      const y = Math.round(H * 0.7);
+      ui.rect(0, y - 4, W, s.h + 18, SHADOW, BLEND_ALPHA, 110);
+      ui.sprite(s, Math.round((W - s.w) / 2), y);
+      const k = (time * 2.2) % 1;
+      const fx = W * 0.3 + W * 0.4 * easeInCubic(k);
+      ui.circle(fx, y + s.h + 7, 4, WHITE, BLEND_ALPHA, Math.round(220 * (1 - k)));
+    }
   }
 
   private hint(ui: DisplayList, W: number, H: number, time: number): void {
