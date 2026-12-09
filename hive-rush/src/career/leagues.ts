@@ -100,6 +100,7 @@ export function planRace(c: Career): RacePlan {
     field,
     weather,
     finale,
+    rough: c.league >= 4 ? (c.league === 4 ? 1 : 0.6) : 0,
   };
 }
 

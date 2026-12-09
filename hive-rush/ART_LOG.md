@@ -1015,3 +1015,13 @@ Every firing makes a big green callout, an announcer line and a "moment" for the
 - **Mentors:** any rival at relation 40+ becomes a mentor once and teaches its signature move (VEX Fast Start, TANK Iron Wings, JINX Shortcut Sense, RONIN Slipstream Master, GLITCH Overclock, WRAITH Ghost Step, NOVA Supernova). Sharing, helping and sparring raise relations; close finishes and taunts lower them.
 - **The royal jelly thread** runs in order: the nurse's secret (Meadow Circuit or later), AURA's scout (Comb Cup or later), then AURA at your nest (Wasp Wars or later), who can awaken **Royal Jelly**, the story-only legendary ability.
 - Bug found while testing: opening the week again cleared an unanswered event. Fixed, with a unit test.
+
+## Round 35 — Run 5, step 7: leagues 4–7 and the AURA finale
+
+Leagues 4–7 were already in the ladder (step 5). This round gives each one its own character:
+- **Honey Masters (4):** 40% of rivals pick a different strategy each race, so the pre-race field screen is worth reading.
+- **Wasp Wars (5): rough racing.** Each race plan has a `rough` value: 1 in Wasp Wars and 0.6 above it. Every third of a second, a rival within 2.2 m may shove your bee. The odds rise with the rival's Grit over yours, and are higher for brawlers. How hard the shove lands drops with your Grit. The announcer calls it ("TANK SHOVES ZIP INTO THE WALL!", or "...ZIP BARELY FLINCHES!"), each shove is a replay moment, and Coach's Notes say "Shoved 4 times in a rough field: Grit 48 vs TANK's 66." The shove rolls use their own seeded stream, so races stay deterministic (tested).
+  - `scripts/grit.ts` measures what +12 Grit is worth at league level: **0.21 places in the Comb Cup, 0.67 in Wasp Wars**. Grit matters about three times more where it should. About 3.9 shoves a race.
+  - Wasp Wars is now harder overall for a bee at league level (4.6 average place with a flat build). The balance pass sets the final difficulty curve.
+- **Royal Grand Prix (6):** WRAITH, NOVA and AURA are in the field, and rivals carry up to 4 abilities.
+- **The Queen's Crown (7):** the finale is billed "THE CROWN · WIN IT ALL". AURA speaks on the pre-race screen ("Show me what my jelly made of you."), and the announcer opens with "THE QUEEN'S CROWN! AURA HERSELF ON THE LINE!" Only a win takes the Crown: the ceremony shows the crown trophy and the Royal skin, and the Crown is counted on your bee.

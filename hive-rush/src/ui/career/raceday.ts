@@ -42,7 +42,8 @@ export function showPreRace(ui: CareerUI): void {
     h('div.kv', { style: `padding:3px 0;border-bottom:1px solid #3a1604;${me ? 'color:#ffc23a' : ''}` }, h('span', {}, h('i', { style: `display:inline-block;width:8px;height:8px;border-radius:2px;background:${color};margin-right:5px` }), name), h('span', { style: 'text-align:right' }, `OVR ${ovr} · ${extra}`));
   const s = ui.screen(
     ui.topBar(),
-    h('div', { style: 'text-align:center' }, h('span.tag', {}, `${L.name} · RACE ${plan.no + 1}/${plan.of}`), plan.finale ? h('span.tag', { style: 'margin-left:4px;color:#ff8a7a' }, 'FINALE · TOP 3 PROMOTED') : null),
+    h('div', { style: 'text-align:center' }, h('span.tag', {}, `${L.name} · RACE ${plan.no + 1}/${plan.of}`), plan.finale ? h('span.tag', { style: 'margin-left:4px;color:#ff8a7a' }, plan.league === 6 ? 'THE CROWN · WIN IT ALL' : 'FINALE · TOP 3 PROMOTED') : null, plan.rough ? h('span.tag', { style: 'margin-left:4px;color:#ffb86a' }, 'ROUGH FIELD · GRIT') : null),
+    plan.finale && plan.league === 6 ? h('div.bubble', { style: 'border-color:#ffd84a' }, 'AURA: "Show me what my jelly made of you."') : null,
     h('h1', {}, plan.name.toUpperCase()),
     h('div.card', {},
       h('h2', {}, 'THE TRACK'),

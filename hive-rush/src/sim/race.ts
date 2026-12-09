@@ -1013,6 +1013,11 @@ export class Race {
     this.draft = 0;
   }
 
+  /** A rival shoves Zip (rough racing in the career); `hard` near 1 is a light knock. */
+  bumpZip(hard: number): void {
+    this.zipHit(100 + PU.dash, hard);
+  }
+
   /** A rival is knocked aside (a dash, a trap, a cloud, the beam). */
   knockRival(i: number, slow: number): boolean {
     if (this.rivalSwarm[i]! > 0) return false;

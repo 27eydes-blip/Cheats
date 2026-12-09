@@ -42,6 +42,28 @@ describe('race day', () => {
     resetField();
   });
 
+  it('Wasp Wars is rough: rivals shove, and the race still replays exactly', () => {
+    const c4 = newCareer(99);
+    c4.league = 4;
+    const p4 = planRace(c4);
+    expect(p4.rough).toBe(1);
+    expect(planRace(newCareer(99)).rough).toBe(0);
+    let shoves = 0;
+    for (let i = 0; i < 4; i++) {
+      c4.week = i;
+      const pl = planRace(c4);
+      const a = new RaceDay(pl, bee(62), 'draft');
+      a.runAll(smartCoach);
+      shoves += a.shoves;
+      const r = new RaceDay(pl, bee(62), 'draft', [], a.toScript());
+      r.runAll(() => 'push');
+      expect(r.race.place).toBe(a.race.place);
+      expect(r.shoves).toBe(a.shoves);
+    }
+    expect(shoves).toBeGreaterThan(0);
+    resetField();
+  });
+
   it('better stats finish higher on average', () => {
     let lo = 0;
     let hi = 0;

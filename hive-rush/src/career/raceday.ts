@@ -50,6 +50,8 @@ export interface RacePlan {
   weather: Weather;
   /** the season finale (promotion on the line) */
   finale: boolean;
+  /** rough racing (Wasp Wars and above): rivals alongside shove; Grit resists. 0..1 */
+  rough?: number;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -217,6 +219,7 @@ export class RaceDay {
     this.hooks = hooks;
     this.cheerTier = bondTier(bee.bond);
     this.rng = new Rng(plan.seed ^ 0xc0ac4);
+    this.roughRng = new Rng(plan.seed ^ 0x5a5b);
     const s = this.bee.stats;
     this.feel = zipFeel(s);
     const kz = kSpeed(s.speed);
@@ -343,6 +346,8 @@ export class RaceDay {
         this.fire(h.id, h.name);
       }
     }
+    // rough racing: a rival alongside may shove; grit decides how often and how hard
+    if (this.plan.rough && r.phase === 'racing' && this.tick % 20 === 10) this.roughHouse(r);
     // the attack call: close the gap and knock them aside
     if (this.attack >= 0 && this.t < this.attackUntil) {
       const gap = r.rivalS[this.attack]! - r.zipS;
@@ -370,6 +375,24 @@ export class RaceDay {
       this.say(r.place === 1 ? `${this.bee.name} LEADS INTO THE FINAL 200!` : `FINAL 200 M! ${this.bee.name} IN ${ord(r.place)}!`, 'drama');
     }
     if (this.nextCall < CALL_AT.length && prog >= CALL_AT[this.nextCall]!) this.openCall();
+  }
+
+  private readonly roughRng: Rng;
+  shoves = 0;
+  private roughHouse(r: Race): void {
+    const zg = this.bee.stats.grit;
+    for (let i = 0; i < this.plan.field.length; i++) {
+      const e = this.plan.field[i]!;
+      const gap = r.rivalS[i]! - r.zipS;
+      if (Math.abs(gap) > 2.2) continue;
+      const p = Math.max(0.04, Math.min(0.45, (0.2 + 0.012 * (e.stats.grit - zg) + (e.strategy === 'brawler' ? 0.1 : 0)) * this.plan.rough!));
+      if (this.roughRng.float() >= p) continue;
+      this.shoves++;
+      r.bumpZip(Math.max(0.55, Math.min(0.95, 0.62 + 0.0045 * (zg - e.stats.grit) + 0.002 * zg)));
+      this.say(zg >= e.stats.grit + 5 ? `${e.name} SHOVES... ${this.bee.name} BARELY FLINCHES!` : `${e.name} SHOVES ${this.bee.name} INTO THE WALL!`, 'drama');
+      this.moments.push({ tick: this.tick, score: 2, label: `${e.name}'s shove` });
+      return;
+    }
   }
 
   private strategyBoost(r: Race): void {
@@ -405,6 +428,8 @@ export class RaceDay {
       const ev = r.events[k]!;
       switch (ev.type) {
         case 'go':
+          if (this.plan.finale && this.plan.league === 6) this.say('THE QUEEN\'S CROWN! AURA HERSELF ON THE LINE!', 'drama');
+          if (this.plan.finale && this.plan.league === 6) this.say('THE QUEEN\'S CROWN! AURA HERSELF ON THE LINE!', 'drama');
           this.say('AND THEY\'RE OFF!', 'drama');
           break;
         case 'pass':
@@ -711,7 +736,10 @@ export function coachNotes(d: RaceDay): Note[] {
     const e = best('speed');
     notes.push({ text: `Slow early (${ord(p25)} at the quarter): Speed ${s.speed} vs ${e.name}'s ${e.stats.speed}.`, stat: 'speed' });
   }
-  if (r.hits >= 2) notes.push({ text: `Hit ${r.hits} times: Agility ${s.agility}, Grit ${s.grit} (recovery).`, stat: s.agility <= s.grit ? 'agility' : 'grit' });
+  if (d.shoves >= 2) {
+    const e = best('grit');
+    notes.push({ text: `Shoved ${d.shoves} times in a rough field: Grit ${s.grit} vs ${e.name}'s ${e.stats.grit}.`, stat: 'grit' });
+  } else if (r.hits >= 2) notes.push({ text: `Hit ${r.hits} times: Agility ${s.agility}, Grit ${s.grit} (recovery).`, stat: s.agility <= s.grit ? 'agility' : 'grit' });
   const forks = SEGMENTS.filter((g) => g.fork && g.start + g.len * 0.5 < d.plan.length).length;
   if (forks > 0 && r.shortcuts === 0) notes.push({ text: `No shortcuts in ${forks} fork${forks > 1 ? 's' : ''}: Smarts ${s.smarts}.`, stat: 'smarts' });
   if (r.surges === 0 && d.plan.length > 1000) notes.push({ text: `Never reached a Honey Surge: Boost ${s.boost}.`, stat: 'boost' });
