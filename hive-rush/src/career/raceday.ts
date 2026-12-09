@@ -697,6 +697,20 @@ export class RaceDay {
   }
 
   /** Run to the end headless; `coach` answers calls, `cheerAt` (0..1 progress) cheers. */
+  /** finishing order as slots: -1 your bee, 0.. the field (your place is the race's own) */
+  order(): number[] {
+    const r = this.race;
+    const ent = [-1, ...this.plan.field.map((_, i) => i)].sort((a, b) => (b < 0 ? r.zipS : r.rivalS[b]!) - (a < 0 ? r.zipS : r.rivalS[a]!));
+    ent.splice(ent.indexOf(-1), 1);
+    ent.splice(r.place - 1, 0, -1);
+    return ent;
+  }
+
+  /** finishing order as names */
+  finishNames(): string[] {
+    return this.order().map((i) => (i < 0 ? this.bee.name : this.plan.field[i]!.name));
+  }
+
   runAll(coach: (c: CallCard, d: RaceDay) => CallId, cheerAt = 0.9): void {
     let guard = 0;
     while (!this.done && guard++ < 60 * 400) {

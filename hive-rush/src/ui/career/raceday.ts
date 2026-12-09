@@ -9,7 +9,6 @@ import { settleDuel } from '../../career/story';
 import { LEAGUES, planRace, POINTS, PURSE } from '../../career/leagues';
 import { coachNotes, ord, RaceDay, STRATEGIES, STRATEGY_IDS, type RacePlan } from '../../career/raceday';
 import type { Strategy } from '../../career/rivals';
-import { RIVALS } from '../../sim/race';
 import { SEGMENTS } from '../../world/track';
 import { h, lightBurst } from './kit';
 import type { CareerUI } from './shell';
@@ -79,16 +78,7 @@ function startRace(ui: CareerUI, plan: RacePlan, strat: Strategy): void {
 
 /** finishing order at the line: everyone ahead of Zip finished; the rest by distance */
 function finishOrder(d: RaceDay): string[] {
-  const r = d.race;
-  const ent = [{ n: d.bee.name, s: r.zipS }];
-  for (let i = 0; i < RIVALS; i++) ent.push({ n: d.plan.field[i]!.name, s: r.rivalS[i]! });
-  ent.sort((a, b) => b.s - a.s);
-  const order = ent.map((e) => e.n);
-  // Zip's own place is the race's (ties at the line go his way only if the sim said so)
-  const me = order.indexOf(d.bee.name);
-  order.splice(me, 1);
-  order.splice(r.place - 1, 0, d.bee.name);
-  return order;
+  return d.finishNames();
 }
 
 function afterRace(ui: CareerUI, d: RaceDay): void {

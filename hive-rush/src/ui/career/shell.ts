@@ -15,6 +15,7 @@ import { showPreRace } from './raceday';
 import { installAbilities } from './abilities';
 import { installLeagues } from './leagues';
 import { installLegacy } from './legacy';
+import { installFriends } from './friends';
 import type { Skin } from '../../skins';
 import { HiveHome } from './home';
 import { beeOf, eggCanvas, ensureStyle, h, HexChart, lightBurst, spriteImage } from './kit';
@@ -62,6 +63,7 @@ export class CareerUI {
     installAbilities(this);
     installLeagues(this, (id) => this.host.unlockSkin?.(id) ?? false);
     installLegacy(this);
+    installFriends(this);
     this.extras.push({ id: 'raceday', label: 'RACE DAY!', sub: 'see the field, pick a strategy', cls: 'go', run: () => showPreRace(this) });
   }
 

@@ -522,4 +522,49 @@ test.describe('race day', () => {
     expect(c.bee.gen).toBe(2);
     expect(c.bee.abilities).toEqual(['honey-heart']);
   });
+
+  test('friends: share a code, add it, race the friend\'s bee; the Hive Tournament bracket', async ({ page }) => {
+    await boot(page, '?capture');
+    for (let i = 0; i < 5; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    await page.evaluate(() => window.__hive!.openMenu!('career'));
+    await page.getByRole('button', { name: 'HATCH!' }).click();
+    await page.getByRole('button', { name: 'TO THE HIVE HOME' }).click();
+    await page.getByRole('button', { name: /FRIENDS & CUP/ }).click();
+    const code = await page.locator('#career textarea').inputValue();
+    expect(code).toMatch(/^HIVE-/);
+    // a typo is caught
+    await page.locator('#career input').fill(code.slice(0, -1) + (code.endsWith('A') ? 'B' : 'A'));
+    await page.getByRole('button', { name: 'ADD', exact: true }).click();
+    await expect(page.locator('#career [data-msg]')).toContainText("doesn't look right");
+    await page.locator('#career input').fill(code);
+    await page.getByRole('button', { name: 'ADD', exact: true }).click();
+    await expect(page.locator('#career [data-friend]')).toHaveCount(1);
+    await page.locator('#career [data-friend]').getByRole('button', { name: 'RACE' }).click();
+    await expect(page.locator('#bcast')).toBeVisible();
+    for (let i = 0; i < 500 && !(await page.locator('#career [data-screen="friendly"]').isVisible()); i++) {
+      const card = page.locator('#bcast [data-call]').first();
+      if (await card.isVisible()) await card.click();
+      await page.evaluate(() => window.__hive!.frame(0.25));
+    }
+    await expect(page.locator('#career [data-screen="friendly"]')).toContainText('ZIP*');
+    await page.getByRole('button', { name: 'BACK' }).click();
+    // the weekly tournament: enter, then the bracket is raced after the next race day
+    await page.getByRole('button', { name: /^ENTER ZIP/ }).click();
+    await expect(page.locator('#career [data-cup="entered"]')).toBeVisible();
+    await page.evaluate(() => {
+      const c = JSON.parse(localStorage.getItem('hive-rush.career.v1')!);
+      c.week += 1;
+      localStorage.setItem('hive-rush.career.v1', JSON.stringify(c));
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.__hive?.ready === true, null, { timeout: 30_000 });
+    for (let i = 0; i < 5; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    await page.evaluate(() => window.__hive!.openMenu!('career'));
+    await page.getByRole('button', { name: /FRIENDS & CUP/ }).click();
+    await page.getByRole('button', { name: /RESULTS ARE IN/ }).click();
+    await expect(page.locator('#career [data-screen="bracket"]')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#career [data-match]')).toHaveCount(7);
+    const c = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.career.v1')!));
+    expect(c.cup.result.rounds).toHaveLength(3);
+  });
 });

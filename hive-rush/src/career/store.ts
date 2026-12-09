@@ -44,7 +44,7 @@ export function sanitizeCareer(x: unknown): Career | null {
   const c = x as Career;
   if (c.v !== 1 || typeof c.seed !== 'number') return null;
   const base = newCareer(c.seed);
-  const out: Career = { ...base, ...c, home: { ...base.home, ...(c.home ?? {}) }, stats: { ...base.stats, ...(c.stats ?? {}) }, flags: { ...(c.flags ?? {}) }, rivals: { ...(c.rivals ?? {}) }, hall: Array.isArray(c.hall) ? c.hall : [] };
+  const out: Career = { ...base, ...c, home: { ...base.home, ...(c.home ?? {}) }, stats: { ...base.stats, ...(c.stats ?? {}) }, flags: { ...(c.flags ?? {}) }, rivals: { ...(c.rivals ?? {}) }, hall: Array.isArray(c.hall) ? c.hall : [], friends: Array.isArray(c.friends) ? c.friends.slice(0, 12) : [] };
   if (out.bee) {
     const b = out.bee;
     if (!b.stats || STATS.some((s) => typeof b.stats[s] !== 'number')) return null;

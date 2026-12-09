@@ -4,6 +4,7 @@
  * drive these functions, so what the simulator measures is what the player gets.
  */
 import { Rng } from '../core/rng';
+import type { BeeCard, Bracket } from './friends';
 import { addBond, capStats, gain, hatch, moodShift, rollEggs, STATS, statCap, type Bee, type Egg, type Stat } from './bee';
 
 // ---------------------------------------------------------------------------------------------
@@ -100,6 +101,10 @@ export interface Career {
   flags: Record<string, number>;
   /** a story event waiting to be answered this week */
   event: string | null;
+  /** friends' bees (share codes) and the weekly Hive Tournament */
+  friends: BeeCard[];
+  cup: { week: string; entry: BeeCard; at: number; result: Bracket | null } | null;
+  cupWins: number;
   /** total races / time played estimate (balance) */
   stats: { races: number; trainings: number; promos: number };
 }
@@ -124,6 +129,9 @@ export function newCareer(seed: number): Career {
     hall: [],
     flags: {},
     event: null,
+    friends: [],
+    cup: null,
+    cupWins: 0,
     stats: { races: 0, trainings: 0, promos: 0 },
   };
 }

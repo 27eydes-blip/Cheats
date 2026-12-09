@@ -600,6 +600,10 @@ const EXTRA_LOOKS: Record<string, [BeeLook, string, number]> = {
   NOVA: [{ body: ['#7a2400', '#ff7a1a', '#ffc04a', '#fff4c0'], stripe: '#2a0800', view: 'back', helmet: '#ffffff', scarf: ['#ffe04a', '#ff7a00'], wingStyle: 'ember' }, '#ffa03a', 1],
   AURA: [{ body: ['#8a6a00', '#ffd23a', '#fff08a', '#ffffff'], stripe: '#3a1a40', view: 'back', accessory: 'crown', scarf: ['#c040ff', '#701890'], wingStyle: 'crystal', glow: '#fff4a0' }, '#ffe86a', 1.15],
 };
+/** A friend's bee joins the looks (by name) for a friendly. */
+export function addLook(name: string, look: BeeLook, trail: string): void {
+  EXTRA_LOOKS[name] = [look, trail, 1];
+}
 /** Dress the grid for a career field (render only; slot order). */
 export function useLooks(names: readonly string[]): void {
   for (let i = 0; i < BASE_LOOKS.length; i++) {
