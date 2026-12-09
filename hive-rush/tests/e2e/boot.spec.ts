@@ -134,11 +134,25 @@ test.describe('frame rate', () => {
 test.describe('race', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
 
-  test('tapping the title starts a race that counts down, then races; rematch restarts at once', async ({ page }) => {
+  test('tapping the title opens the career: hatch a bee, the Hive Home, then a Free Race counts down and races', async ({ page }) => {
     await boot(page, '?capture');
     for (let i = 0; i < 10; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
     expect(await page.evaluate(() => window.__hive!.race())).toBeNull();
     await page.mouse.click(195, 660);
+    await expect(page.locator('#career')).toBeVisible();
+    // three eggs, a name (ZIP by default), HATCH
+    await expect(page.locator('#career [data-egg]')).toHaveCount(3);
+    await expect(page.locator('#career input')).toHaveValue('ZIP');
+    await page.locator('#career [data-egg="1"]').click();
+    await page.getByRole('button', { name: 'HATCH!' }).click();
+    await page.getByRole('button', { name: 'TO THE HIVE HOME' }).click();
+    await expect(page.locator('#career [data-screen="home"]')).toBeVisible();
+    // the bee is saved
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.career.v1') ?? 'null'));
+    expect(saved.bee.name).toBe('ZIP');
+    expect(saved.bee.stage).toBe(0);
+    await page.getByRole('button', { name: /FREE RACE/ }).click();
+    await expect(page.locator('#career')).toBeHidden();
     await page.evaluate(() => window.__hive!.frame(1 / 60));
     const r0 = await page.evaluate(() => window.__hive!.race());
     expect(r0?.phase).toBe('countdown');

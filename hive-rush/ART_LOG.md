@@ -909,3 +909,17 @@ The verdict was "boring: nothing to decide and nothing to fight". These are the 
 The rival pace was rebalanced (VEX 1.33 → 1.315, TANK 1.345 → 1.33, RONIN 1.325 → 1.31). Items cost the leaders time.
 
 Bug found by the playtest: the roll timer landed at exactly 0.55, and the start check was `> 0.55`, so a race allowed **one** roll. It's fixed, and a unit test covers several rolls.
+
+## Round 29 — Run 5, step 1: your bee
+
+The career starts here. It's built as pure rules in `src/career/` (bee, career, store). They have no DOM, so the screens and the balance simulator drive the same functions. A DOM shell in `src/ui/career/` sits over the game.
+
+Decisions:
+- **PLAY now opens the career.** Tapping the title (or Space/Enter) opens the shell: the hatch screen the first time, the Hive Home after that. The old manual race is the **FREE RACE** button in the Hive Home. The menu pills are unchanged. The e2e test now hatches a bee and starts a Free Race from the home.
+- **Hatching:** three eggs, each a different personality, so the choice always means something. They are seeded, so the same seed gives the same eggs. Each egg carries a one-line hint ("It rattles. Impatiently.") and the stats it leans to. Egg 1 is always classic honey (hue 40), so Zip's own amber is always on offer. The name defaults to ZIP.
+- **Stats:** all six start at 8–14, plus 6 on the two lean stats. The caps by stage are Larva 30, Young Bee 50, Racer 68, Champion 84, Legend 100. Gains taper as a stat nears its cap, so the last points cost the most.
+- **Growth stages:** a larva becomes a Young Bee after its first week. After that the bee grows a stage on promotion out of leagues 2, 4 and 6, so growth is earned on race day, not by grinding. Every evolution plays a moment: the old and new sprites flicker, a light burst fires, the caps rise and every stat gets +2 on an animated hex chart. The look grows too: larva → round wings + scarf → long wings + goggles → swept wings, gloss + goggles → crystal wings, glow, crown. A skin keeps its own look on every stage (and gets a crown as a Legend).
+- **Mood** has 5 steps: training ×0.8 / 0.88 / 1 / 1.08 / 1.16, the same multiplier on race pace (step 3). **Bond** runs 0–100 in tiers: Cheer at 20, a stronger Cheer and the look back at 45, a Cheer that can fire an ability at 70, near-certain coach calls at 90.
+- **The Hive Home** is drawn at 160×150 and scaled up crisp. It has a comb wall, a window to the meadow, a nest that grows with upgrades, nectar pots (one per garden level), a training hoop and target (wing), trophies on the shelf and portraits of legends. The bee wanders the room. It naps in the nest when tired or injured (with Zs), eats at the garden and plays with a ball. Tap it and it hops and says something in character. Tap the room and it flies over to look.
+- **Upgrades** are paid in Pollen and share the race wallet: Nest (−10 fatigue more per Rest), Garden (−20% nectar cost per level), Wing (+5% training gain per level). Costs are 120–1,100, so an upgrade is roughly one to six races' pay. That is not pay-to-win: there is no real money anywhere.
+- **Performance:** while the shell is open and no race runs, the scene returns before building or drawing the world. The career costs the 12 ms frame budget nothing.

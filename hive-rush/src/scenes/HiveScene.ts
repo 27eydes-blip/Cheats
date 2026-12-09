@@ -43,6 +43,7 @@ import { Garage } from '../ui/garage';
 import { FrameTrace } from '../core/trace';
 import { mountGlitchButton } from '../ui/debug';
 import { mountDaily, mountRanks, type Sheet } from '../ui/meta';
+import { CareerUI } from '../ui/career/shell';
 
 const HINT_KEY = 'hive-rush.hinted.v1';
 /** set once a race has used an item and landed a roll: the coach tips stop */
@@ -207,6 +208,8 @@ export class HiveScene extends Phaser.Scene {
     this.hud.skin = s;
   }
   private racesRun = 0;
+  /** the career shell (DOM), made on first use */
+  career: CareerUI | null = null;
   /**
    * Scene-cut cover (0..1 of a dark veil over everything): the camera never hard-cuts on screen.
    * A dip fades out first and runs `dipAction` at full cover; then it fades back in.
@@ -324,7 +327,7 @@ export class HiveScene extends Phaser.Scene {
       startRace: () => this.startRace(),
       menu: () => this.title.menu.map((m) => ({ ...m })),
       tele: () => ({ ...this.tele }),
-      openMenu: (id: string) => this.openMenu(id),
+      openMenu: (id: string) => (id === 'career' ? this.openCareer() : this.openMenu(id)),
       garage: (action: string, arg?: number) => {
         if (action === 'select' && arg !== undefined) this.garage.sel = arg;
         else this.garageAction(-1, -1, action);
@@ -426,7 +429,7 @@ export class HiveScene extends Phaser.Scene {
     pad.style.touchAction = 'none';
     // no rubber-banding, scrolling or pinch-zoom of the page (or the host page round an iframe);
     // sheets that scroll keep their own touchmove
-    const scrollable = (t: EventTarget | null): boolean => t instanceof Element && !!t.closest('#daily, #ranks, #settings, #glitch-sheet');
+    const scrollable = (t: EventTarget | null): boolean => t instanceof Element && !!t.closest('#daily, #ranks, #settings, #glitch-sheet, #career');
     document.addEventListener('touchmove', (e) => !scrollable(e.target) && e.cancelable && e.preventDefault(), { passive: false });
     for (const g of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(g, (e) => e.preventDefault(), { passive: false });
     const toFrame = (e: PointerEvent): { x: number; y: number } => {
@@ -451,7 +454,7 @@ export class HiveScene extends Phaser.Scene {
         // the menu row; anywhere else (PLAY included) goes straight into the countdown
         const m = this.title.menu.find((b) => inRect(b, p.x, p.y));
         if (m) this.openMenu(m.id);
-        else this.startRace();
+        else this.openCareer();
         return;
       }
       const race = this.race;
@@ -519,7 +522,7 @@ export class HiveScene extends Phaser.Scene {
     // iOS only lets audio start inside touchend / click: unlock (or resume) there too
     for (const ev of ['touchend', 'click']) window.addEventListener(ev, () => this.sfx.unlock(), { passive: true });
     const key = (down: boolean) => (e: KeyboardEvent): void => {
-      if (this.settingsPanel?.open || this.dailySheet?.open || this.ranksSheet?.open) return;
+      if (this.settingsPanel?.open || this.dailySheet?.open || this.ranksSheet?.open || this.career?.open) return;
       const k = e.key.toLowerCase();
       if (down && (this.garage.open || this.testT > 0)) {
         if (this.testT > 0) this.endTestFlight();
@@ -545,7 +548,7 @@ export class HiveScene extends Phaser.Scene {
         this.keys.boost = down;
         if (down) {
           this.sfx.unlock();
-          if (this.showTitle && !this.race) this.startRace();
+          if (this.showTitle && !this.race) this.openCareer();
           else if (this.race?.phase === 'countdown' && !e.repeat) this.race.skipIntro();
           else if (this.race?.phase === 'finished' && k === ' ' && !e.repeat && this.race.t - this.race.finishTime > 1.2) this.startRace();
         }
@@ -555,7 +558,8 @@ export class HiveScene extends Phaser.Scene {
         if (!e.repeat) this.race.rollReq = this.keys.l ? -1 : 1;
       } else if (down && (k === 'enter' || k === 'r')) {
         this.sfx.unlock();
-        if (!this.race || (this.race.phase === 'finished' && this.race.t - this.race.finishTime > 1.2)) this.startRace();
+        if (!this.race) this.openCareer();
+        else if (this.race.phase === 'finished' && this.race.t - this.race.finishTime > 1.2) this.startRace();
       } else if (down && k === 'escape' && this.race) this.toMenu();
       else return;
       e.preventDefault();
@@ -665,6 +669,31 @@ export class HiveScene extends Phaser.Scene {
       this.garage.sel = Math.max(0, SKINS.findIndex((k) => k.id === this.world.skin.id));
       this.world.hideZip = true;
     });
+  }
+
+  /** The career: hatching, the Hive Home, training weeks and race day (a DOM shell). */
+  openCareer(): void {
+    this.career ??= new CareerUI({
+      wallet: () => this.profile,
+      saveWallet: () => this.profileStore.save(this.profile),
+      skin: () => (this.profile.equipped === 'honey' ? null : this.world.skin),
+      freeRace: () => {
+        this.career!.hide();
+        this.startRace();
+      },
+      exit: () => {
+        this.career!.hide();
+        this.game.canvas.focus();
+      },
+      sfx: (k) => {
+        this.sfx.unlock();
+        if (k === 'tap') this.sfx.tap();
+        else if (k === 'evolve') this.sfx.surge();
+        else if (k === 'bad') this.sfx.hit(0.5);
+        else this.sfx.finish(k === 'great' ? 1 : 3);
+      },
+    });
+    this.career.show();
   }
 
   private openMenu(id: string): void {
@@ -993,6 +1022,12 @@ export class HiveScene extends Phaser.Scene {
     if (this.flags.capture) {
       dt = this.pendingAdvance;
       this.pendingAdvance = 0;
+    }
+    if (this.career?.open && !this.race) {
+      // the career shell covers everything: the world does not need drawing
+      this.stats.last.cpu = performance.now() - t0;
+      this.perf.update(realDt, this.stats, this.perfText);
+      return;
     }
     this.updateTitlePose(dt);
     this.raceInput();
