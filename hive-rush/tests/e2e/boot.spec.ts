@@ -459,6 +459,31 @@ test.describe('race day', () => {
     await expect(page.locator('#career [data-screen="league"]')).toContainText('MEADOW CIRCUIT');
   });
 
+  test('the week has more to do: forage, study, cross-train, the next race, your bee and a log', async ({ page }) => {
+    await boot(page, '?capture');
+    for (let i = 0; i < 5; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    await page.evaluate(() => window.__hive!.openMenu!('career'));
+    await page.getByRole('button', { name: 'HATCH!' }).click();
+    await page.getByRole('button', { name: 'TO THE HIVE HOME' }).click();
+    await page.getByRole('button', { name: /THIS WEEK/ }).click();
+    await expect(page.locator('#career [data-next="race"]')).toBeVisible();
+    await expect(page.locator('#career [data-bee="stats"]')).toContainText('Train next:');
+    const p0 = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.profile.v1') ?? '{}').pollen ?? 0);
+    await page.getByRole('button', { name: /^FORAGE/ }).click();
+    await page.getByRole('button', { name: 'NEXT' }).click();
+    const p1 = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.profile.v1') ?? '{}').pollen ?? 0);
+    expect(p1).toBeGreaterThan(p0);
+    await page.getByRole('button', { name: /^STUDY/ }).click();
+    await expect(page.locator('#career')).toContainText('SCOUTING REPORT');
+    await page.getByRole('button', { name: 'NEXT' }).click();
+    await expect(page.locator('#career [data-log="week"]')).toContainText('Forage');
+    await page.getByRole('button', { name: /^CROSS-TRAIN/ }).click();
+    await page.getByRole('button', { name: 'NEXT' }).click();
+    const c = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.career.v1') ?? 'null'));
+    expect(c.actions.map((a: { kind: string }) => a.kind)).toEqual(['forage', 'study', 'cross']);
+    await expect(page.getByRole('button', { name: /RACE DAY/ })).toBeVisible();
+  });
+
   test('a story event comes before the week: a choice and its consequence', async ({ page }) => {
     await boot(page, '?capture');
     for (let i = 0; i < 5; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));

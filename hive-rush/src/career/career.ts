@@ -30,7 +30,7 @@ export const BALANCE = { gainK: 0.14, league: [3.0, 2.4, 1.35, 1.0, 0.68, 0.62, 
 /** this league's growth rate: training, sparring, nectar and story gains all scale with it */
 export const growth = (c: Career): number => BALANCE.gainK * (BALANCE.league[c.league] ?? 1);
 
-export type ActionKind = 'train' | 'rest' | 'feed' | 'play' | 'spar' | 'event';
+export type ActionKind = 'train' | 'rest' | 'feed' | 'play' | 'spar' | 'forage' | 'study' | 'cross' | 'event';
 export interface ActionResult {
   kind: ActionKind;
   game?: Game;
@@ -44,6 +44,10 @@ export interface ActionResult {
   bond: number;
   fatigue: number;
   line: string;
+  /** Pollen earned by this action (foraging) */
+  pollen?: number;
+  /** a sparring match won */
+  won?: boolean;
 }
 
 export const NECTARS = [
@@ -316,7 +320,99 @@ export function spar(c: Career, rival: string, stats: [Stat, Stat], won: boolean
   r.rel = Math.max(-100, Math.min(100, r.rel + (won ? 6 : 3)));
   b.fatigue = Math.min(100, b.fatigue + 12);
   addBond(b, 1);
-  return { kind: 'spar', gains, mood: b.mood, bond: b.bond, fatigue: b.fatigue, line: rival };
+  return { kind: 'spar', gains, mood: b.mood, bond: b.bond, fatigue: b.fatigue, line: rival, won };
+}
+
+// ---------------------------------------------------------------------------------------------
+// forage and study: two quieter ways to spend an action
+
+/** Fly the meadows for Pollen: a little tiring, and sometimes a lucky find (a stat point). */
+export function forage(c: Career, wallet: { pollen: number }, rng: Rng): ActionResult {
+  const b = c.bee!;
+  const pollen = Math.round((18 + 9 * c.league) * (0.8 + rng.float() * 0.6) * (b.personality === 'scrappy' ? 1.2 : 1));
+  wallet.pollen += pollen;
+  b.fatigue = Math.min(100, b.fatigue + 8);
+  addBond(b, 1);
+  const gains: Partial<Record<Stat, number>> = {};
+  let line = `Found ✿${pollen} in the meadow.`;
+  if (rng.float() < 0.25) {
+    const st = STATS[rng.int(STATS.length)]!;
+    gains[st] = gain(b, st, 1.4 * growth(c) * 2.5);
+    line += ' And a patch of wild royal clover!';
+  }
+  c.streak = 0;
+  return { kind: 'forage', gains, mood: b.mood, bond: b.bond, fatigue: b.fatigue, line, pollen };
+}
+
+/** Watch race tapes: Smarts, plus a little of the stat the next field is strongest in. Restful. */
+export function study(c: Career, focus: Stat): ActionResult {
+  const b = c.bee!;
+  const k = growth(c) * MOODK[b.mood]! * (b.personality === 'clever' ? 1.2 : 1);
+  const gains: Partial<Record<Stat, number>> = {};
+  gains.smarts = gain(b, 'smarts', GRADE_GAIN.B * 0.55 * k * diminish(b, 'smarts'));
+  if (focus !== 'smarts') gains[focus] = gain(b, focus, GRADE_GAIN.B * 0.2 * k * diminish(b, focus));
+  b.fatigue = Math.max(0, b.fatigue - 4);
+  if (b.personality === 'clever') moodShift(b, 1);
+  c.streak = 0;
+  return { kind: 'study', gains, mood: b.mood, bond: b.bond, fatigue: b.fatigue, line: focus };
+}
+
+/** Cross-train: a mixed session for the two weakest stats. Evens out a lopsided bee. */
+export function crossTrain(c: Career): ActionResult {
+  const b = c.bee!;
+  const weak = [...STATS].sort((x, y) => b.stats[x] - b.stats[y]).slice(0, 2);
+  const k = growth(c) * MOODK[b.mood]! * (1 + 0.05 * c.home.wing);
+  const gains: Partial<Record<Stat, number>> = {};
+  for (const s of weak) gains[s] = gain(b, s, GRADE_GAIN.B * 0.5 * k * diminish(b, s));
+  b.fatigue = Math.min(100, b.fatigue + 12);
+  addBond(b, 1);
+  c.streak = 0;
+  c.lastGame = '';
+  return { kind: 'cross', gains, mood: b.mood, bond: b.bond, fatigue: b.fatigue, line: weak.join(' + ') };
+}
+
+// ---------------------------------------------------------------------------------------------
+// the weekly challenge: one small goal a week for a Pollen bonus
+
+export type WeeklyGoal = { kind: 'grade'; game: Game; text: string; reward: number } | { kind: 'sparwin' | 'forage' | 'study' | 'any-s'; text: string; reward: number };
+
+export function weeklyGoal(c: Career): WeeklyGoal | null {
+  if (c.week === 0) return null;
+  const rng = new Rng((c.seed ^ Math.imul(c.week + 7, 0x2c1b3c6d)) >>> 0);
+  const reward = 30 + 12 * c.league;
+  const r = rng.int(10);
+  if (r < 5) {
+    const game = GAMES[rng.int(GAMES.length)]!;
+    return { kind: 'grade', game, text: `Get an A or better in ${GAME_INFO[game].name}.`, reward };
+  }
+  if (r < 7) return { kind: 'sparwin', text: 'Win a sparring match.', reward };
+  if (r < 8) return { kind: 'forage', text: 'Make a lucky find while foraging.', reward };
+  if (r < 9) return { kind: 'study', text: 'Study the race tapes.', reward: Math.round(reward * 0.6) };
+  return { kind: 'any-s', text: 'Earn an S grade in any drill.', reward: reward * 2 };
+}
+
+export function goalMet(g: WeeklyGoal, r: ActionResult): boolean {
+  switch (g.kind) {
+    case 'grade':
+      return r.kind === 'train' && r.game === g.game && (r.grade === 'A' || r.grade === 'S');
+    case 'sparwin':
+      return r.kind === 'spar' && !!r.won;
+    case 'forage':
+      return r.kind === 'forage' && Object.keys(r.gains).length > 0;
+    case 'study':
+      return r.kind === 'study';
+    case 'any-s':
+      return r.kind === 'train' && r.grade === 'S';
+  }
+}
+
+/** After an action: pays the week's challenge once. Returns the Pollen paid (0 if none). */
+export function claimGoal(c: Career, r: ActionResult, wallet: { pollen: number }): number {
+  const g = weeklyGoal(c);
+  if (!g || c.flags.goalWeek === c.week + 1 || !goalMet(g, r)) return 0;
+  c.flags.goalWeek = c.week + 1;
+  wallet.pollen += g.reward;
+  return g.reward;
 }
 
 /** Record an action taken this week. Returns true when the week's actions are done. */

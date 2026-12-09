@@ -1113,3 +1113,19 @@ The brief: "way more high tech and clearer". One theme now covers every screen (
 - **Garage:** a dark showroom with the HUD frame, a steel pedestal with cyan seams, and outlined glass buttons.
 - The game world (the hive, the bees) is unchanged, so the golden images still match. The credit stays bright: the e2e check for light credit text caught a dimmed version, and the text was fixed rather than the test.
 - Screenshots: `docs/hiveos/`.
+
+## Round 40 — more to do each week
+
+Feedback: the week screen was a short list of buttons above a big empty space. Now:
+- **Three new actions** (`src/career/career.ts`):
+  - **FORAGE:** earns ✿ Pollen (18 + 9 per league, ×1.2 for Scrappy bees), costs 8 fatigue, and a 25% chance of a lucky find (a small stat gain). It gives a way to earn Pollen for nectar and upgrades between races.
+  - **STUDY:** race tapes. Smarts (about 55% of a B grade), plus a little of the stat the next field is strongest in. Fatigue −4. Clever bees learn more and enjoy it. The result screen gives a **scouting report**: who has the field's best stat, their strategy, and what the weather means.
+  - **CROSS-TRAIN:** half a B grade in each of the bee's two weakest stats, for 12 fatigue. It evens out a lopsided bee (Run 5 found lopsided builds made "OVR favourite" a weak label).
+- **Weekly challenge** (from week 2): one seeded goal a week (an A in a named drill, win a spar, a lucky find, study, or any S), paying ✿30–100. It is paid once, at the moment it is met, with a CHALLENGE COMPLETE card on the result screen.
+- **The week screen now shows:**
+  - **Next race:** the name, race number, finale tag, length, weather, the biggest threat by OVR, your OVR, and your season position.
+  - **Your bee:** a portrait, six stat bars against the stage cap, and **Train next**: the stat where the next field is furthest ahead of you, highlighted in honey.
+  - **This week:** a log of each action and its gains.
+  - Empty slots read "SLOT 1 · OPEN" instead of "1 ACTION".
+- The balance bots don't use the new actions, so Round 38's numbers still describe the good coach. All three actions sit well below a hand-played training session, so they add choices without shortening the climb.
+- Tests: 5 unit tests (forage, study, cross-train, the challenge rolls, paid once) and an e2e test (forage pays, study's scouting report, the log, three new action kinds, then race day).
