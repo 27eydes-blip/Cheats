@@ -1,0 +1,70 @@
+/* ===== Ice Cold base (generated rules follow) ===== */
+body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
+  color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
+body.ice::before,body.ice::after{opacity:.0!important}
+body.ice .panel{background:rgba(255,255,255,.88)!important;border:1px solid #d3e3ef!important;box-shadow:0 8px 24px rgba(16,42,67,.08)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+body.ice .panel h3,body.ice h3{color:var(--ta-d)!important;text-shadow:none!important}
+body.ice .panel h3::before{background:var(--ta)!important;box-shadow:none!important}
+body.ice .panel[data-c="good"] h3::before{background:#0a8a5c!important}body.ice .panel[data-c="bad"] h3::before{background:#c0264a!important}
+body.ice .muted,body.ice .sub{color:#5d7891!important}
+body.ice .btn:not(.ghost):not(.danger),body.ice .tab.on,body.ice .navg .tab.on{background:var(--ta)!important;color:var(--ta-ink)!important;border-color:var(--ta)!important;box-shadow:0 6px 16px color-mix(in srgb,var(--ta) 30%,transparent)!important;text-shadow:none!important}
+body.ice .btn.ghost,body.ice .tab:not(.on),body.ice .small-btn{background:#fff!important;color:#0d2236!important;border:1px solid #c9dbe9!important;box-shadow:0 2px 6px rgba(16,42,67,.06)!important;text-shadow:none!important}
+body.ice .btn.danger{background:#c0264a!important;color:#fff!important}
+body.ice .linkbtn,body.ice .plink{color:var(--ta-d)!important}
+body.ice .chip{background:#fff!important;border:1px solid #d3e3ef!important;box-shadow:inset 0 3px 0 var(--ta),0 6px 16px rgba(16,42,67,.07)!important}
+body.ice .chip span{color:#5d7891!important}body.ice .chip b{color:var(--ta-d)!important;text-shadow:none!important}
+body.ice .chip[data-c="good"] b{color:#0a8a5c!important}body.ice .chip[data-c="bad"] b{color:#c0264a!important}
+body.ice .navgroups{background:rgba(255,255,255,.75)!important;border:1px solid #d3e3ef!important}
+body.ice .navl,body.ice .eyebrow{color:var(--ta-d)!important}
+body.ice .tbl th{color:#5d7891!important}body.ice .tbl td,body.ice .tbl{color:#0d2236}body.ice .tbl tr.me td{background:color-mix(in srgb,var(--ta) 12%,transparent)!important}
+body.ice .tbl tr{border-color:#e1ebf3!important}
+body.ice input,body.ice select,body.ice textarea{background:#fff!important;color:#0d2236!important;border:1px solid #c9dbe9!important}
+body.ice .tag{background:color-mix(in srgb,var(--ta) 12%,#fff)!important;color:var(--ta-d)!important;border-color:color-mix(in srgb,var(--ta) 35%,transparent)!important}
+body.ice .tag.good{background:#e3f6ee!important;color:#0a8a5c!important;border-color:#9fd9c1!important}body.ice .tag.bad{background:#fde8ec!important;color:#c0264a!important;border-color:#f3a9b8!important}
+body.ice .stars{color:#e0a400!important}
+body.ice .xpbar{background:#dbe7f1!important;border-color:#c9dbe9!important}body.ice .xpbar i{background:linear-gradient(90deg,var(--ta),color-mix(in srgb,var(--ta) 55%,#fff))!important;box-shadow:none!important}
+body.ice .dt,body.ice .bwatch,body.ice .gh-wk,body.ice .moreh,body.ice .abil,body.ice .hd-p,body.ice .pb-p,body.ice .ladder div,body.ice .ptiers span{background:#fff!important;border:1px solid #d3e3ef!important;color:#0d2236!important;box-shadow:0 4px 12px rgba(16,42,67,.06)!important}
+body.ice .dt-h,body.ice .bwatch small,body.ice .gh-wk small,body.ice .dt-s{color:#5d7891!important}
+body.ice .dt-list .me,body.ice .dt-big{color:var(--ta-d)!important}body.ice .dt-big.good{color:#0a8a5c!important}body.ice .dt-big.bad{color:#c0264a!important}
+body.ice .ladder div.me,body.ice .ptiers .on{background:color-mix(in srgb,var(--ta) 14%,#fff)!important;border-color:var(--ta)!important}
+body.ice .gh-alert{background:color-mix(in srgb,var(--ta) 12%,#fff)!important;color:var(--ta-d)!important;border-color:var(--ta)!important}
+body.ice .gh-last{color:#0a8a5c!important}body.ice .gl em{color:#5d7891!important}body.ice .gl.ok b{color:#0a8a5c!important}
+body.ice .bw-seed{background:var(--ta)!important;color:var(--ta-ink)!important}
+body.ice .news>div,body.ice .heads>div,body.ice .log>div{color:#0d2236;border-color:#e1ebf3!important}
+body.ice .log .t{color:var(--ta-d)!important}body.ice .log .hl{background:color-mix(in srgb,var(--ta) 10%,transparent)!important}
+body.ice .botbar{background:rgba(255,255,255,.95)!important;border-top:1px solid #d3e3ef!important}
+body.ice .bb{color:#5d7891!important}body.ice .bb.on{color:var(--ta-d)!important;background:color-mix(in srgb,var(--ta) 10%,transparent)!important}
+body.ice .ms-in{background:#fff!important;color:#0d2236!important}body.ice .ms-i{background:#f4f8fc!important;border-color:#d3e3ef!important;color:#0d2236!important}
+body.ice .fab{background:var(--ta)!important;color:var(--ta-ink)!important;box-shadow:0 10px 26px rgba(16,42,67,.3)!important}
+body.ice .team-card{background:#fff!important;border:1px solid #d3e3ef!important;color:#0d2236!important;box-shadow:0 4px 12px rgba(16,42,67,.07)!important}
+body.ice .team-card .name{color:#0d2236!important}body.ice .team-card .ovr{color:#0d2236!important}body.ice .team-card .ovr small{color:#5d7891!important}
+body.ice .slot,body.ice .slotcard{background:#fff!important;color:#0d2236!important}
+body.ice .gh-lvl{background:#fff!important;border-color:var(--ta)!important;color:var(--ta-d)!important;box-shadow:0 4px 12px rgba(16,42,67,.1)!important}body.ice .gh-lvl span{color:#5d7891!important}
+body.ice .feedp,body.ice .post{background:#fff!important;color:#0d2236!important}
+body.ice .teamband .eyebrow,body.ice .tb-eyebrow{color:rgba(255,255,255,.88)!important}
+body.ice .teamband .pstat{color:#fff!important;background:rgba(255,255,255,.18)!important;border-color:rgba(255,255,255,.55)!important}
+body.ice .teamband .stars{color:#ffd34d!important}
+body.ice .gameday .linkbtn,body.ice .gd-mid .linkbtn{color:#d6e8ff!important}
+body.ice .gameday .muted,body.ice .gameday .sub{color:#b8c8e8!important}
+body.ice .jt,body.ice .bossb{color:#0d2236!important}body.ice .jt b{color:#0d2236!important}
+body.ice .gh-goals>summary,body.ice .moreh>summary{color:var(--ta-d)!important}
+body.ice :is(.cere-ov,.film,.epi-top,.phead,.cere) :is(h1,h2,h3,p,.muted,.sub){color:#eef4ff!important}
+body.ice :is(.cere-ov,.film,.epi-top,.phead,.cere) .eyebrow{color:rgba(255,255,255,.82)!important}
+body.ice .cere-lines p{color:#dfe8f8!important}body.ice .cere-res.good{color:#7ff0bf!important}body.ice .cere-res.bad{color:#ffb1bd!important}
+body.ice .film-ch b{color:#fff!important}body.ice .film-ch p{color:#cfd8ee!important}
+/* Darker backdrop behind the white cards */
+body.ice{background:radial-gradient(ellipse 120% 60% at 50% -10%,color-mix(in srgb,var(--ta) 38%,#22384f),transparent 70%),linear-gradient(180deg,color-mix(in srgb,var(--ta) 16%,#1c2f44),color-mix(in srgb,var(--ta) 10%,#0e1a28)) fixed!important;background-color:#132234!important}
+body.ice #app>:is(h1,h2,h3,p,.eyebrow,.muted,.sub),body.ice #app>.row>:is(.eyebrow,.muted,.sub,span),body.ice .sel-conf,body.ice .fp-h,body.ice .tabbody>:is(h2,p.muted),body.ice .hub-head :is(h1,.eyebrow){color:#e8f1fb!important}
+body.ice #app>p.muted,body.ice #app>p .muted{color:#b4c6da!important}
+body.ice .sel-conf .tag{background:rgba(255,255,255,.14)!important;color:#e8f1fb!important;border-color:rgba(255,255,255,.3)!important}
+body.ice .navgroups{background:rgba(255,255,255,.95)!important}
+body.ice .bb-space{background:transparent}
+body.ice .hub-head{background:linear-gradient(135deg,var(--ta),color-mix(in srgb,var(--ta) 50%,#000))!important;border-color:rgba(255,255,255,.15)!important;box-shadow:0 10px 26px rgba(0,0,0,.3)!important}
+body.ice .hub-head :is(h1,.eyebrow){color:#fff!important}
+body.ice .uchip{background:#fff!important;color:#0d2236!important;border:1px solid #c9dbe9!important;text-shadow:none!important}
+body.ice .uchip.on{background:var(--ta)!important;color:var(--ta-ink)!important;border-color:var(--ta)!important}
+/* Paint the dark backdrop once on a fixed layer instead of a fixed background (iPhone repaints those on every scroll) */
+body.ice{background:transparent!important;background-color:transparent!important}
+body.ice::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:1!important;display:block!important;
+  background:radial-gradient(ellipse 120% 60% at 50% -10%,color-mix(in srgb,var(--ta) 38%,#22384f),transparent 70%),linear-gradient(180deg,color-mix(in srgb,var(--ta) 16%,#1c2f44),color-mix(in srgb,var(--ta) 10%,#0e1a28))}
+body.ice .panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(255,255,255,.97)!important}
