@@ -516,3 +516,26 @@ Kept. The breach is held back by its own clutter; the events come next.
   - The shortcut hole now always sits on `shortcutSide()`. The old far wall used the opposite side from the gameplay item, so the pollen trail led to a blank wall.
   - Packed colours in the Float32 prop buffer came out shifted (the first arches turned green). Props now pass a palette index.
 - **Chamber curtain:** moved from u=104 on the centre line to u=46, 3.1 m right of the line, 2.6 m wide. The title shot now starts 24 m before it, and the chamber hero still 16 m before it. The sheet now fills the right third of the frame while you fly past it, instead of appearing far down the room.
+
+## Round 19: PLAYABLE (stage 3 + basic stage 4)
+- **Steering (relative drag):** drag anywhere, and Zip moves by how far your finger moves, not to where it is.
+  - In tubes, horizontal drag orbits Zip round the wall and vertical drag moves him toward the centre or the edge.
+  - In open spaces, drag offsets him from the racing line (±3.4 m, -1.6..+2.2 m). The offset closes smoothly on each mouth so he always threads the hole. At forks, the shortcut side opens up to the side hole.
+  - Steering runs on a critically damped spring. Stiffness is 16 in tubes and 11 in the open, against 4.2 for the cinematic attract pilot. Keyboard: arrows/WASD, Space or Shift to boost, R/Enter to rematch, Esc for the menu.
+- **Boost:** a big button bottom right with a 20-segment meter round its rim. Hold to burn (0.38/s). Pollen refills 4.5% each, a ring gives a free 1.3 s burst plus 15%, and a slow trickle refills it.
+- **Pollen chain:** each pollen in a chain plays the next note up a pentatonic scale, and "X5"-style pops appear from 3 on. The chain breaks after 1.4 s without pollen, or on a hit.
+- **Hazards slow, never kill:** drips, geysers, wasp dives, the falling chunk and the knocked rival. A hit drops speed to ×0.55 and recovers over 1.1 s, with a red edge flash, camera shake, "OUCH!" and a thud.
+- **Race:** 3-2-1-GO countdown with beeps, then 5 rivals, which are now real racers with their own track distance.
+  - The rivals are rubber-banded so the field stays close, and they boost now and then.
+  - The lap is 1434 m through a chequered start/finish gate. The HUD shows place, time, pollen and a progress strip.
+  - Results show place, time, best (localStorage), pollen and shortcuts, with a NEW BEST flash. REMATCH restarts in 61 ms (measured in the browser). MENU returns to the title.
+- **Tuning from a headless sim test** (`tests/unit/race.test.ts`):
+  - At first, hands-off flying collected 62% of the pollen, so steering didn't matter. I widened the pollen swings (corridor spiral ±1.9 rad, open trails ±1.9/1.7 m) and tightened the pickup radius to 0.55 m. Hands-off now gets 136 and a pollen-chasing bot 225.
+  - Fork shortcuts never triggered, because at the far wall the tube blend had already pulled Zip back to the centre. The trigger now sits 6 m before the wall, and all 3 work, each saving 24 m.
+- **Feel Lab** (`?feel`): DOM sliders for 11 values (steer sensitivity ×3, springs ×2, cruise, boost, drain, pollen fill, hit slow, recovery), saved in localStorage, with a reset button.
+- **First-race hint:** "DRAG TO STEER" with a sliding finger, and "HOLD TO BOOST" with an arrow to the button. It shows through the countdown and the first 5 s, once per device.
+- **Audio** (WebAudio, procedural):
+  - wind noise whose level and band-pass frequency rise with speed, boost and openness;
+  - pollen notes, ring whoosh, hit thud, shortcut arpeggio, countdown beeps, overtake blip and finish fanfare.
+- **Perf while racing 5 rivals:** cpuP95 8.2 ms Chromium, 10 Firefox, 11 WebKit. The WebKit title screen sits at 11 ms p95, with one 13 ms outlier out of 3 runs. That is the thinnest margin, so I'm watching it.
+- **Known issue:** the honey curtain at u=46 is within steering reach, and flying through it fills the screen with yellow for about half a second. I've kept it for now: it reads as "splash through the waterfall".

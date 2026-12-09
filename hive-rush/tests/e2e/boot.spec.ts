@@ -130,3 +130,40 @@ test.describe('frame rate', () => {
     expect(r.cpuP95).toBeLessThan(12);
   });
 });
+
+test.describe('race', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+
+  test('tapping the title starts a race that counts down, then races; rematch restarts at once', async ({ page }) => {
+    await boot(page, '?capture');
+    for (let i = 0; i < 10; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    expect(await page.evaluate(() => window.__hive!.race())).toBeNull();
+    await page.mouse.click(195, 660);
+    await page.evaluate(() => window.__hive!.frame(1 / 60));
+    const r0 = await page.evaluate(() => window.__hive!.race());
+    expect(r0?.phase).toBe('countdown');
+    for (let i = 0; i < 260; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    const r1 = await page.evaluate(() => window.__hive!.race());
+    expect(r1?.phase).toBe('racing');
+    expect(r1!.s).toBeGreaterThan(5);
+    // a fresh race replaces the old one instantly
+    await page.evaluate(() => window.__hive!.startRace());
+    await page.evaluate(() => window.__hive!.frame(1 / 60));
+    expect((await page.evaluate(() => window.__hive!.race()))?.phase).toBe('countdown');
+  });
+
+  test('holds the CPU budget racing five rivals', async ({ page, browserName }) => {
+    await boot(page, '?race');
+    await page.waitForTimeout(5000);
+    const r = await page.evaluate(async () => {
+      const h = window.__hive!;
+      h.resetStats();
+      await new Promise((res) => setTimeout(res, 4000));
+      const s = h.stats();
+      return { cpuP50: s.cpuP50, cpuP95: s.cpuP95, race: h.race() };
+    });
+    console.log(`[perf-play ${browserName}] ${JSON.stringify(r)}`);
+    expect(r.race?.phase).toBe('racing');
+    expect(r.cpuP95).toBeLessThan(12);
+  });
+});

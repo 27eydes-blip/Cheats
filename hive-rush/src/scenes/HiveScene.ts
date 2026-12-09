@@ -25,6 +25,30 @@ import { CRUISE, BOOST, heroPoint, SEGMENTS, segmentAt } from '../world/track';
 import { paletteFor, zoneMixAt, type ZoneMix } from '../world/zones';
 import { FrameStats, PerfOverlay } from '../ui/perf';
 import { TitleOverlay } from '../ui/title';
+import { Race, RIVALS } from '../sim/race';
+import { loadFeel, type Feel } from '../sim/feel';
+import { RaceHud, inRect } from '../ui/hud';
+import { mountFeelLab } from '../ui/feellab';
+import { Sfx } from '../audio/sfx';
+
+const HINT_KEY = 'hive-rush.hinted.v1';
+const BEST_KEY = 'hive-rush.best.v1';
+const store = {
+  get(k: string): string | null {
+    try {
+      return globalThis.localStorage?.getItem(k) ?? null;
+    } catch {
+      return null;
+    }
+  },
+  set(k: string, v: string): void {
+    try {
+      globalThis.localStorage?.setItem(k, v);
+    } catch {
+      /* private mode */
+    }
+  },
+};
 
 const FRAME_KEY = 'hive-frame';
 
@@ -47,6 +71,9 @@ export interface HiveDebug {
   view(): View;
   /** art-review stills: one per space kind */
   shots(): { name: string; s: number; title?: boolean }[];
+  /** start a race now (as the PLAY button does) */
+  startRace(): void;
+  race(): { phase: string; place: number; t: number; pollen: number; s: number; meter: number } | null;
 }
 
 declare global {
@@ -68,7 +95,16 @@ export class HiveScene extends Phaser.Scene {
   private pilot!: AttractPilot;
   private world = new World();
   private title = new TitleOverlay();
-  private lists = { main: new DisplayList(), decal: new DisplayList(1024, 8192), glow: new DisplayList(2048, 16384), fg: new DisplayList(256, 4096), ui: new DisplayList(64, 256) };
+  private lists = { main: new DisplayList(), decal: new DisplayList(1024, 8192), glow: new DisplayList(2048, 16384), fg: new DisplayList(256, 4096), ui: new DisplayList(512, 4096) };
+  private race: Race | null = null;
+  private hud = new RaceHud();
+  private sfx = new Sfx();
+  private feel: Feel = loadFeel();
+  private steerId = -1;
+  private boostId = -1;
+  private lastPX = 0;
+  private lastPY = 0;
+  private keys = { l: false, r: false, u: false, d: false, boost: false };
   private backend!: RenderBackend;
   private tex: Phaser.Textures.CanvasTexture | null = null;
   private image: Phaser.GameObjects.Image | null = null;
@@ -118,9 +154,11 @@ export class HiveScene extends Phaser.Scene {
 
     window.addEventListener('resize', () => this.onResize());
     this.input.keyboard?.on('keydown-P', () => this.perf.toggle());
-    this.input.keyboard?.on('keydown-SPACE', () => (this.showTitle = !this.showTitle));
     for (let i = 1; i <= 8; i++) this.input.keyboard?.on(`keydown-${'ZERO,ONE,TWO,THREE,FOUR,FIVE,SIX,SEVEN,EIGHT'.split(',')[i]}`, () => this.jumpToZone(i - 1));
-    this.input.on('pointerdown', () => (this.showTitle = !this.showTitle));
+    this.setupInput();
+    if (this.flags.feel) mountFeelLab(this.feel);
+    const best = Number(store.get(BEST_KEY));
+    this.hud.best = Number.isFinite(best) ? best : 0;
 
     this.game.events.on(Phaser.Core.Events.PRE_RENDER, () => (this.renderStart = performance.now()));
     this.game.events.on(Phaser.Core.Events.POST_RENDER, () => {
@@ -157,12 +195,185 @@ export class HiveScene extends Phaser.Scene {
       setTitle: (v: boolean) => (this.showTitle = v),
       jump: (s: number) => this.jumpTo(s),
       view: () => ({ ...this.view }),
+      startRace: () => this.startRace(),
+      race: () => {
+        const r = this.race;
+        return r ? { phase: r.phase, place: r.place, t: r.t, pollen: r.pollen, s: r.zipS, meter: r.meter } : null;
+      },
       shots: () => [
         { name: 'title', s: SEGMENTS[1]!.start + CURTAIN_U - 24, title: true },
         ...SEGMENTS.filter((g) => g.open || g.index === 2).map((g) => ({ name: g.open ? g.kind : 'corridor', s: g.kind === 'chamber' ? g.start + CURTAIN_U - 16 : g.open ? heroPoint(g) : g.start + g.len * 0.5 })),
       ],
     };
     document.body.dataset.ready = '1';
+    if (this.flags.race) this.startRace();
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // race flow and input
+
+  private startRace(): void {
+    const r = new Race(this.flags.seed, this.feel, 0);
+    this.race = r;
+    this.pilot = r.pilot;
+    this.showTitle = false;
+    this.world.finishGate = true;
+    this.world.taken = r.taken;
+    this.world.rivalDz = new Float32Array(RIVALS);
+    this.hud.showHint = store.get(HINT_KEY) === null;
+    this.hud.newBest = false;
+    store.set(HINT_KEY, '1');
+    this.steerId = -1;
+    this.boostId = -1;
+    this.loop = new FixedStepLoop();
+    this.lastViewTime = 0;
+  }
+
+  private toMenu(): void {
+    this.race = null;
+    this.world.finishGate = false;
+    this.world.taken = null;
+    this.world.rivalDz = null;
+    this.pilot = new AttractPilot(this.flags.seed, { cruise: CRUISE, boostSpeed: BOOST, start: TITLE_FROM });
+    this.pilot.pace = TITLE_PACE;
+    this.showTitle = true;
+    this.loop = new FixedStepLoop();
+    this.lastViewTime = 0;
+  }
+
+  /** DOM pointer + keyboard. Drag anywhere steers (relative), the boost button is held. */
+  private setupInput(): void {
+    const canvas = this.game.canvas;
+    canvas.style.touchAction = 'none';
+    const toFrame = (e: PointerEvent): { x: number; y: number } => {
+      const r = canvas.getBoundingClientRect();
+      return { x: ((e.clientX - r.left) / r.width) * this.res.width, y: ((e.clientY - r.top) / r.height) * this.res.height };
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      this.sfx.unlock();
+      const p = toFrame(e);
+      if (this.showTitle && !this.race) {
+        this.sfx.tap();
+        this.startRace();
+        return;
+      }
+      const race = this.race;
+      if (!race) {
+        this.showTitle = true;
+        return;
+      }
+      if (race.phase === 'finished') {
+        if (inRect(this.hud.rematchBtn, p.x, p.y)) {
+          this.sfx.tap();
+          this.startRace();
+        } else if (inRect(this.hud.menuBtn, p.x, p.y)) this.toMenu();
+        return;
+      }
+      const b = this.hud.boostBtn;
+      if (Math.hypot(p.x - b.x, p.y - b.y) < b.r * 1.25) {
+        this.boostId = e.pointerId;
+      } else if (this.steerId === -1) {
+        this.steerId = e.pointerId;
+        this.lastPX = e.clientX;
+        this.lastPY = e.clientY;
+      }
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic events */
+      }
+      e.preventDefault();
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this.steerId || !this.race) return;
+      this.race.dragX += e.clientX - this.lastPX;
+      this.race.dragY += e.clientY - this.lastPY;
+      this.lastPX = e.clientX;
+      this.lastPY = e.clientY;
+    });
+    const up = (e: PointerEvent): void => {
+      if (e.pointerId === this.steerId) this.steerId = -1;
+      if (e.pointerId === this.boostId) this.boostId = -1;
+    };
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    const key = (down: boolean) => (e: KeyboardEvent): void => {
+      const k = e.key.toLowerCase();
+      if (k === 'arrowleft' || k === 'a') this.keys.l = down;
+      else if (k === 'arrowright' || k === 'd') this.keys.r = down;
+      else if (k === 'arrowup' || k === 'w') this.keys.u = down;
+      else if (k === 'arrowdown' || k === 's') this.keys.d = down;
+      else if (k === ' ' || k === 'shift') {
+        this.keys.boost = down;
+        if (down) {
+          this.sfx.unlock();
+          if (this.showTitle && !this.race) this.startRace();
+          else if (this.race?.phase === 'finished' && k === ' ') this.startRace();
+        }
+      } else if (down && (k === 'enter' || k === 'r')) {
+        this.sfx.unlock();
+        if (!this.race || this.race.phase === 'finished') this.startRace();
+      } else if (down && k === 'escape' && this.race) this.toMenu();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', key(true));
+    window.addEventListener('keyup', key(false));
+  }
+
+  /** Feed input into the race and route its events to sound, HUD and camera. */
+  private raceInput(): void {
+    const r = this.race;
+    if (!r) return;
+    r.keyX = (this.keys.r ? 1 : 0) - (this.keys.l ? 1 : 0);
+    r.keyY = (this.keys.d ? 1 : 0) - (this.keys.u ? 1 : 0);
+    r.boostHeld = this.boostId !== -1 || this.keys.boost;
+  }
+
+  private raceEvents(): void {
+    const r = this.race;
+    if (!r) return;
+    for (const ev of r.events) {
+      this.hud.event(ev.type, ev.a);
+      switch (ev.type) {
+        case 'count':
+          this.sfx.count(ev.a);
+          break;
+        case 'go':
+          this.sfx.count(0);
+          break;
+        case 'pollen':
+          this.sfx.pollen(ev.a);
+          break;
+        case 'ring':
+          this.sfx.ring();
+          break;
+        case 'hit':
+          this.sfx.hit();
+          this.shake = 2.6;
+          break;
+        case 'shortcut':
+          this.sfx.shortcut();
+          break;
+        case 'pass':
+          this.sfx.pass();
+          break;
+        case 'finish': {
+          this.sfx.finish(ev.a);
+          const t = r.finishTime;
+          if (!this.hud.best || t < this.hud.best) {
+            this.hud.newBest = this.hud.best > 0;
+            this.hud.best = t;
+            store.set(BEST_KEY, t.toFixed(2));
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    }
+    r.events.length = 0;
   }
 
   private setupFrame(): void {
@@ -249,6 +460,7 @@ export class HiveScene extends Phaser.Scene {
     const k = 1 - Math.exp(-dt / 0.3);
     this.world.title += (on - this.world.title) * k;
     if (Math.abs(on - this.world.title) < 0.002) this.world.title = on;
+    if (this.race) return;
     this.pilot.pace += ((this.showTitle ? TITLE_PACE : 1) - this.pilot.pace) * k;
     if (this.showTitle && this.pilot.cur.s > TITLE_TO && this.pilot.cur.s < TITLE_TO + 40) this.jumpTo(TITLE_FROM);
   }
@@ -265,7 +477,11 @@ export class HiveScene extends Phaser.Scene {
       this.pendingAdvance = 0;
     }
     this.updateTitlePose(dt);
-    const alpha = this.loop.advance(dt, () => this.pilot.step());
+    this.raceInput();
+    const race = this.race;
+    const alpha = this.loop.advance(dt, () => (race ? race.step() : this.pilot.step()));
+    this.raceEvents();
+    this.shake = Math.max(0, this.shake - dt * 4);
     const t1 = performance.now();
     this.buildView(alpha);
     const vdt = Math.max(0, this.view.time - this.lastViewTime);
@@ -285,6 +501,8 @@ export class HiveScene extends Phaser.Scene {
     this.world.frame(this.view, L, reduced, EXPRS[this.pilot.cur.expr] ?? 'smile');
     const seg = segmentAt(this.view.s + 2);
     this.title.draw(L.ui, this.res.width, this.res.height, this.view.time, this.showTitle, seg.open ? seg.index : -1, vdt);
+    if (this.race) this.hud.draw(L.ui, this.res.width, this.res.height, this.race, vdt, this.race.boostHeld, this.view.time);
+    this.sfx.wind(this.view.speed, this.view.boost, this.pilot.cur.open);
     const t2 = performance.now();
 
     // --- draw -------------------------------------------------------------------------------
@@ -358,6 +576,9 @@ export class HiveScene extends Phaser.Scene {
     v.lampZ = 1.3;
     v.camX = l(a.camX, b.camX);
     v.camY = l(a.camY, b.camY);
+    const race = this.race;
+    const dz = this.world.rivalDz;
+    if (race && dz) for (let i = 0; i < RIVALS; i++) dz[i] = race.rivalAhead(i, alpha, v.s);
     // FOV breathes with speed and boost, and widens in open spaces
     v.fov = fovFor(v.speed, v.boost, l(a.open, b.open));
     v.swayX = reducedMotion ? 0 : Math.sin(v.time * 0.9) * 0.6;

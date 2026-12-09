@@ -560,15 +560,22 @@ export class World {
     const tx = Math.cos(a) * 0.5;
     const ty = Math.sin(a) * 0.5;
     // open: flank the racing line
-    const ox = this.fl.x + (i - 1) * 1.5 + 0.6 * Math.sin(ti * 0.9 + i * 3.1);
+    const ox = this.fl.x + (i < 3 ? (i - 1) * 1.5 : i === 3 ? -2.7 : 2.7) + 0.6 * Math.sin(ti * 0.9 + i * 3.1);
     const oy = this.fl.y + 0.5 * Math.sin(ti * 0.7 + i * 2.3) + (i === 1 ? 0.5 : 0);
     out.x = tx + (ox - tx) * w;
     out.y = ty + (oy - ty) * w;
     return out;
   }
 
+  /** In a race: draw the chequered start/finish gate. */
+  finishGate = false;
+
+  /** In a race: each rival's distance ahead of the camera this frame (set by the scene). */
+  rivalDz: Float32Array | null = null;
+
   /** How far ahead of the camera rival i is (m). */
   rivalAhead(i: number, ti: number): number {
+    if (this.rivalDz) return this.rivalDz[i]!;
     return 3.4 + i * 2.3 + 2.4 * Math.sin(ti * 0.33 + i * 2.4) + 1.2 * Math.sin(ti * 0.71 + i);
   }
 
@@ -610,9 +617,12 @@ export class World {
   private readonly rq = { x: 0, y: 0, z: 0 };
 
   private pushRivals(): void {
-    for (let i = 0; i < RIVAL_LOOKS.length; i++) {
+    // the attract flythrough shows three; the race all five
+    const n = this.rivalDz ? RIVAL_LOOKS.length : 3;
+    for (let i = 0; i < n; i++) {
       this.rivalXYZ(i, 0, this.rq);
       const dz = this.rq.z;
+      if (this.rivalDz && (dz < 0.7 || dz > 70)) continue;
       const o = this.props.push(dz, drawRival, RIVAL_LOOKS[i]);
       this.props.d[o] = i;
       this.props.d[o + 1] = dz;

@@ -53,6 +53,27 @@ export interface PilotConfig {
   start: number;
 }
 
+/**
+ * Player control, set by the race each tick. When present it replaces the attract pilot's own
+ * random carving and boosting: the tube targets and open-space offsets come from the finger.
+ */
+export interface PilotControl {
+  /** tube target angle (rad, unwrapped) and radius (0.1 centre .. 0.78 wall) */
+  theta: number;
+  rho: number;
+  /** open-space offset from the racing line (m) */
+  offX: number;
+  offY: number;
+  boosting: boolean;
+  /** speed multiplier: hazards dip it, it recovers to 1 */
+  speedMul: number;
+  /** spring stiffness of the steering (tube, open) */
+  wTube: number;
+  wOpen: number;
+  cruise: number;
+  boostSpeed: number;
+}
+
 export const DEFAULT_PILOT: PilotConfig = { cruise: CRUISE, boostSpeed: BOOST, start: 0 };
 
 const TAU = Math.PI * 2;
@@ -111,12 +132,23 @@ export class AttractPilot {
   /** Fraction of the speed that actually moves the pilot along the track (the title hovers). */
   pace = 1;
 
+  /** set by the race: the player is flying */
+  control: PilotControl | null = null;
+
   step(): void {
     Object.assign(this.prev, this.cur);
     const c = this.cur;
     const dt = SIM_DT;
     c.tick++;
 
+    const ctl = this.control;
+    if (ctl) {
+      this.targetTheta = ctl.theta;
+      this.targetRho = ctl.rho;
+      this.nextTurn = c.tick + 60;
+      this.nextBoost = c.tick + 60;
+      this.boostLeft = ctl.boosting ? 1 : 0;
+    }
     if (c.tick >= this.nextTurn) {
       // carve to a new line: a swing of 40-160 degrees either way, sometimes hugging the wall
       const swing = (0.7 + this.rng.float() * 2.1) * (this.rng.float() < 0.5 ? -1 : 1);
@@ -143,10 +175,10 @@ export class AttractPilot {
     }
 
     // critically damped springs (cinematic omega; the player's is 18)
-    const w = 4.2;
+    const w = ctl ? ctl.wTube : 4.2;
     c.thetaVel += (w * w * (tTheta - c.theta) - 2 * w * c.thetaVel) * dt;
     c.theta += c.thetaVel * dt;
-    const wr = 3.2;
+    const wr = ctl ? ctl.wTube * 0.8 : 3.2;
     c.rhoVel += (wr * wr * (tRho - c.rho) - 2 * wr * c.rhoVel) * dt;
     c.rho += c.rhoVel * dt;
     if (c.rho < 0.1) c.rho = 0.1;
@@ -157,7 +189,11 @@ export class AttractPilot {
 
     // open flight: spring toward the racing line a little ahead
     flightLine(c.s + c.speed * 0.3, this.fl);
-    const wo = 4.6;
+    if (ctl) {
+      this.fl.x += ctl.offX;
+      this.fl.y += ctl.offY;
+    }
+    const wo = ctl ? ctl.wOpen : 4.6;
     c.ovx += (wo * wo * (this.fl.x - c.ox) - 2 * wo * c.ovx) * dt;
     c.ovy += (wo * wo * (this.fl.y - c.oy) - 2 * wo * c.ovy) * dt;
     c.ox += c.ovx * dt;
@@ -166,8 +202,12 @@ export class AttractPilot {
     // speed eases, never snaps; the Drop is a dive at full speed
     const seg = segmentAt(c.s);
     const diving = seg.kind === 'drop';
-    const target = boosting || diving ? this.cfg.boostSpeed : this.cfg.cruise;
-    c.speed += (target - c.speed) * (1 - Math.exp(-dt / (boosting || diving ? 0.25 : 0.6)));
+    const cruise = ctl ? ctl.cruise : this.cfg.cruise;
+    const boostSpeed = ctl ? ctl.boostSpeed : this.cfg.boostSpeed;
+    const target = (boosting || diving ? boostSpeed : cruise) * (ctl ? ctl.speedMul : 1);
+    // a hit bites at once; recovering and boosting ease
+    const slowing = ctl && target < c.speed - 3;
+    c.speed += (target - c.speed) * (1 - Math.exp(-dt / (slowing ? 0.06 : boosting || diving ? 0.25 : 0.6)));
     c.boost += ((boosting || diving ? 1 : 0) - c.boost) * (1 - Math.exp(-dt / (boosting ? 0.09 : 0.35)));
     c.s += c.speed * dt * this.pace;
     this.place();

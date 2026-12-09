@@ -24,6 +24,14 @@ const TAU = Math.PI * 2;
 /** Push every item inside a visible segment into the prop queue. */
 export function pushItems(w: World, vs: VisibleSegment): void {
   const seg = vs.seg;
+  // the start/finish gate of a race: a chequered ring round the tube where Zip crosses s = 0
+  if (w.finishGate && seg.index === 0) {
+    const z = vs.zs + ZIP_AHEAD;
+    if (z > 0.4 && z < Z_MAX - 1) {
+      const o = w.props.push(z, drawGate);
+      w.props.d[o] = z;
+    }
+  }
   let i = firstItemAt(seg.start);
   for (; i < ITEMS.length; i++) {
     const it = ITEMS[i]!;
@@ -313,3 +321,23 @@ export function itemZ(it: Item, camS: number): number {
 }
 
 export { segmentAt, ZIP_AHEAD };
+
+/** Chequered start/finish ring: two rows of alternating black and white round the tube wall. */
+const drawGate: PropFn = (w, d, o) => {
+  const z = d[o]!;
+  const list = w.L.main;
+  const N = 18;
+  const rows = [0.8, 0.9, 1.0];
+  for (let r = 0; r < 2; r++) {
+    for (let k = 0; k < N; k++) {
+      const a0 = (k / N) * TAU;
+      const a1 = ((k + 1) / N) * TAU;
+      const r0 = rows[r]!;
+      const r1 = rows[r + 1]!;
+      const col = (k + r) & 1 ? packHex('#ffffff') : packHex('#14080c');
+      w.quad(list, Math.cos(a0) * r0, Math.sin(a0) * r0, z, Math.cos(a1) * r0, Math.sin(a1) * r0, z, Math.cos(a1) * r1, Math.sin(a1) * r1, z, Math.cos(a0) * r1, Math.sin(a0) * r1, z, w.fc(col, z), z, true);
+    }
+  }
+  w.P(0, 0.95, z);
+  w.L.glow.circle(w.px, w.py, Math.min(60, 0.5 * w.k(z)), packHex('#ffffff'), BLEND_ADD, 60);
+};

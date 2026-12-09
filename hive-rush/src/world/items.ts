@@ -84,7 +84,7 @@ function build(): Item[] {
       // a pollen spiral sweeping round the tube: follow it with the finger to collect it
       const ph = seg.index * 1.7;
       for (let u = 14; u <= 54; u += 2.6) {
-        const th = -Math.PI / 2 + 1.25 * Math.sin(u * 0.09 + ph);
+        const th = -Math.PI / 2 + 1.9 * Math.sin(u * 0.09 + ph);
         add(ITEM.pollen, s0 + u, Math.cos(th) * tubeR(0.55), Math.sin(th) * tubeR(0.55), 0.42, chain++);
       }
       // a boost ring low in the tube in every other corridor
@@ -102,8 +102,8 @@ function build(): Item[] {
     }
     // two weaving pollen trails, swinging off the line: steer to get them
     for (const [fa, fb, amp, ph] of [
-      [0.12, 0.33, 1.3, 0],
-      [0.48, 0.66, 1.1, 2],
+      [0.12, 0.33, 1.9, 0],
+      [0.48, 0.66, 1.7, 2],
     ] as const) {
       for (let u = L * fa; u <= L * fb; u += 1.9) {
         const p = lineAtU(seg, u);
@@ -155,7 +155,8 @@ function build(): Item[] {
         const f = (u - (L - 40)) / 34;
         add(ITEM.pollen, s0 + u, p.x + (side * SHORTCUT_X - p.x) * f, p.y + (SHORTCUT_Y - p.y) * f, 0.45, chain++);
       }
-      add(ITEM.shortcut, s0 + L, side * SHORTCUT_X, SHORTCUT_Y, 1.0, seg.index);
+      // triggers a few metres before the wall, while Zip is still flying free of the tube blend
+      add(ITEM.shortcut, s0 + L - 6, side * SHORTCUT_X, SHORTCUT_Y, 1.0, seg.index);
     }
   }
   out.sort((a, b) => a.s - b.s);

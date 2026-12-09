@@ -58,6 +58,10 @@ export interface DevFlags {
   noPost: boolean;
   /** pin the adaptive quality level (0 full, 1, 2 reduced); null = adaptive */
   quality: number | null;
+  /** start straight into a race (skips the title) */
+  race: boolean;
+  /** show the Feel Lab sliders */
+  feel: boolean;
 }
 
 export function readDevFlags(search: string = globalThis.location?.search ?? ''): DevFlags {
@@ -78,5 +82,7 @@ export function readDevFlags(search: string = globalThis.location?.search ?? '')
     noTitle: q.has('notitle'),
     noPost: q.has('nopost'),
     quality: q.has('q') ? Math.max(0, Math.min(2, Math.round(num('q', 0)))) : null,
+    race: q.has('race'),
+    feel: q.has('feel'),
   };
 }
