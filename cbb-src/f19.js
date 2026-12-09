@@ -76,7 +76,7 @@ const GOAL_T={wins:n=>`Win ${n} games`,regchamp:()=>"Win the conference regular 
   ncaa:n=>n>=4?"Reach the Final Four":n===3?"Reach the Elite Eight":n===2?"Reach the Sweet 16":"Win an NCAA Tournament game",ap:n=>`Finish in the AP top ${n}`,title:()=>"Win the national title (stretch goal)",
   ct:()=>"Win a conference tournament game",beatRanked:()=>"Beat a ranked team",rival:()=>"Beat your rival"};
 const GOAL_XP={wins:250,regchamp:300,conf:200,dance:300,ncaa:400,ap:250,title:1000,ct:150,beatRanked:200,rival:200};
-function goalState(g,fin){ // [progress text, done?, failed?]
+function grindGoalState(g,fin){ // [progress text, done?, failed?]
   const u=S.user,rec=record(u),X=S.grind,N=S.ncaa,end=fin||S.phase==="offseason";const pos=()=>{const st=confStandings(T(u).conf);return st.indexOf(u)+1};
   switch(g.k){
     case "wins":return [`${rec.w}/${g.n}`,rec.w>=g.n,end&&rec.w<g.n];
@@ -95,7 +95,7 @@ function goalState(g,fin){ // [progress text, done?, failed?]
 // Pay out goals as soon as they're met; settle the rest at the end of the season.
 function goalsTick(final){
   if(!G19())return;const X=grind();if(!X.goals)return;let met=0,miss=0;
-  for(const g of X.goals.list){if(g.st)continue;const [,d,f]=goalState(g,final);
+  for(const g of X.goals.list){if(g.st)continue;const [,d,f]=grindGoalState(g,final);
     if(d){g.st=1;addXP(GOAL_XP[g.k]||200);gtoast("🎯","Goal complete",GOAL_T[g.k](g.n),"#34d399");news(`🎯 Season goal complete: ${GOAL_T[g.k](g.n)} (+${GOAL_XP[g.k]||200} XP)`);met++}
     else if(f||final){g.st=-1;miss++}}
   if(final){const all=X.goals.list,ok=all.filter(g=>g.st===1&&g.k!=="title").length,bad=all.filter(g=>g.st===-1&&g.k!=="title").length;
@@ -155,7 +155,7 @@ function levelHTML(){
 // ===================== HOME: grind HUD and bracket watch =====================
 function grindHUD(){
   if(!G19())return "";const X=grind();if(!X.wk||S.day>=X.wk.day0+7)try{wkTick()}catch(e){}const need=xpNeed(X.lvl),W=X.wk,G=X.goals,P=abilPending();
-  const goals=G?G.list.map(g=>{const [p]=goalState(g);return `<div class="gl ${g.st===1?"ok":g.st===-1?"no":""}"><span>${g.st===1?"✅":g.st===-1?"❌":"⬜"}</span><b>${esc(GOAL_T[g.k](g.n))}</b><em>${esc(p||"")}</em></div>`}).join(""):"";
+  const goals=G?G.list.map(g=>{const [p]=grindGoalState(g);return `<div class="gl ${g.st===1?"ok":g.st===-1?"no":""}"><span>${g.st===1?"✅":g.st===-1?"❌":"⬜"}</span><b>${esc(GOAL_T[g.k](g.n))}</b><em>${esc(p||"")}</em></div>`}).join(""):"";
   const wkLeft=W?Math.max(0,W.day0+7-S.day):0;
   return `<div class="panel ghud" data-c="amber">
     <div class="gh-top"><button class="gh-lvl" data-act="tab" data-t="coach"><b class="num">${X.lvl}</b><span>LVL</span></button><div class="gh-mid"><div class="row" style="justify-content:space-between"><b>${esc(lvlTitle(X.lvl))}</b><span class="muted num" style="font-size:12px">${X.lvl>=50?"MAX":`${X.xp}/${need} XP`}</span></div>

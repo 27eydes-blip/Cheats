@@ -150,7 +150,7 @@ function postOffseason25(){
     // Redshirts keep their class: they practiced and grew, but didn't burn a year.
     if(p.rsNow||p.medRS){p.yr=Math.max(0,p.yr-1);if(p.rsNow)p.rsUsed=true;if(p.medRS)p.medUsed=true;p.rsNow=false;p.medRS=false}
     p.seasons25=(p.seasons25||0)+1;rollPot(p);
-    const before=snap[p.id],g=p.ovr-before,oy=yrs[p.id]??0;let after=p.ovr;
+    const before=snap[p.id];if(sl25("dev")!==1)p.ovr=clamp(Math.round(before+(p.ovr-before)*sl25("dev")),40,99);const g=p.ovr-before,oy=yrs[p.id]??0;let after=p.ovr;
     if(p.dev==="late")after=oy===0?before+Math.round(g*.5):oy===1?p.ovr+5:p.ovr;
     else if(p.dev==="bust")after=p.ovr>p.pot?Math.max(before,Math.min(p.ovr,p.pot+1)):p.ovr;
     else if(p.ovr>p.pot+1)after=p.pot+1;
@@ -230,7 +230,7 @@ function devReportHTML(D){
 }
 function scoutPanel25(p){
   if(!G25()||!p)return "";rollPot(p);const mine=T(S.user).roster.includes(p),pv=potView(p,mine?myScout(p):1);
-  return `<div class="panel" data-c="blue"><h3>🔎 Scouting report</h3><p>Potential: <b>${pv.range}</b>${pv.tag?` · ${pv.tag}`:""} · Class: <b>${clsLabel(p)}</b> · Seasons left: <b>${eligLeft(p)}</b>${p.injT&&p.inj?` · Injury: <b>${esc(p.injT.n)}</b> (${p.inj} games)`:""}</p>
+  return `<div class="panel" data-c="blue"><h3>🔎 Scouting report</h3><p>Hometown: <b>${esc(hometown(p))}</b> · Potential: <b>${pv.range}</b>${pv.tag?` · ${pv.tag}`:""} · Class: <b>${clsLabel(p)}</b> · Seasons left: <b>${eligLeft(p)}</b>${p.injT&&p.inj?` · Injury: <b>${esc(p.injT.n)}</b> (${p.inj} games)`:""}</p>
     ${mine?`<p class="muted" style="font-size:13px">Summer focus: ${DEV_FOCUS[planOf(p)][0]}${p.promise&&p.promise.season===S.season?` · Promised: ${esc(p.promise.t)}`:""}</p>`:""}</div>`;
 }
 

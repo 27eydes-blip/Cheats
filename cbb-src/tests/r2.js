@@ -14,7 +14,7 @@ const before={};for(const p of me.roster)before[p.id]=[p.s.min,p.s.g];
 for(let i=0;i<10;i++)ACT.sim();
 console.log("target vs actual mpg:",by.slice(0,9).map(p=>PLN[p.id]+"/"+((p.s.min-before[p.id][0])/60/Math.max(1,p.s.g-before[p.id][1])).toFixed(0)).join(" "));
 // closers on the floor at the end of a watched game
-ACT.watch();WATCH.pp=null;let n=0;while(!WATCH.g.over&&n++<4000){if(WATCH.ht&&!WATCH.ht.done)ACT.wHT();wStep(1)}const fin=WATCH.g.lu[u].map(p=>p.id),cl=closers.filter(p=>!p.inj).map(p=>p.id);console.log("closers on floor at final:",cl.filter(x=>fin.includes(x)).length,"/",cl.length);ACT.wDone();
+ACT.watch();WATCH.pp=null;let n=0;while(!WATCH.g.over&&n++<4000){if(WATCH.ht&&!WATCH.ht.done)ACT.wHT();wStep(1)}const finL=WATCH.g.lu[u].map(p=>p.id),cl=closers.filter(p=>!p.inj).map(p=>p.id);console.log("closers on floor at final:",cl.filter(x=>finL.includes(x)).length,"/",cl.length);ACT.wDone();
 S.tab="plan";R();console.log("plan panel:",/Minutes plan/.test(els.app.innerHTML));
 // 3) injuries through a season
 const types={};while(S.phase==="regular"){ACT.sim();for(const t of S.teams)for(const p of t.roster)if(p.injT)types[p.injT.n]=(types[p.injT.n]||0)+1;

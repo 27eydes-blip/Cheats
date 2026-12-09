@@ -791,7 +791,7 @@ function attempt(g,o,d,mode,buzzer){
         g.poss=d;return;
       }
       // Reach-ins and off-ball fouls. In the bonus they go to the line.
-      if(rnd()<.09){
+      if(rnd()<.09*(S.sliders&&S.phase!=="h2h"?slider("foul"):1)){
         const f=pick(ld),fp=pick(lo);foulOn(g,d,f);
         if(g.fouls[d]>=7){const oo=g.fouls[d]<10,r=freeThrows(g,o,d,fp,2,oo);
           say(g,`Foul on ${f.n}. ${fp.n} goes to the line ${oo?"for a one-and-one":"in the double bonus"} and makes ${r.made}.`);
@@ -805,6 +805,7 @@ function attempt(g,o,d,mode,buzzer){
     const sl=lo.indexOf(sh),df=ld[sl>=0&&sl<ld.length?sl:0]||ld[0];
     let type=PC?PC.type:putback&&sh===putback?"rim":mode==="three"?"three":mode==="trans"&&rnd()<.6?"rim":wpickP(mixFor(g,sh,o,d));
     if(g.adj&&!PC&&!(putback&&sh===putback))type=adjType(g,o,type,rnd);
+    if(!PC&&!(putback&&sh===putback)&&S.sliders&&S.phase!=="h2h")type=slMix(type,rnd);
     const dP=A[df.id].pdef*.55+aD.pdef*.45;
     let mk;
     if(type==="rim")mk=.505+((Sa.ins*.7+Sa.ath*.3)-72)*.0017-(aD.idef-72)*.0013+DS.rim+(putback?.06:0)+(mode==="trans"?.1:0);
@@ -878,7 +879,7 @@ function finalizeGame(g){
   DCC=null;
   for(const pid in g.box){const p=PL[pid];if(!p)continue;const b=g.box[pid];if(b.min>0)p.s.g++;for(const k in b)p.s[k]=(p.s[k]||0)+Math.round(b[k])}
   for(const id of [g.home,g.away]){
-    if(rnd()<.045*(id===S.user?1-.25*fac("med"):1)){
+    if(rnd()<.045*(id===S.user?1-.25*fac("med"):1)*(S.sliders&&S.phase!=="h2h"?slider("inj"):1)){
       const t=T(id),c=t.roster.filter(p=>!p.inj&&g.box[p.id]&&g.box[p.id].min>300&&!(p.star&&!(S.history||[]).length));if(!c.length)continue;
       const p=wpickP(c.map(p=>[p,g.box[p.id].min]));if(hasB(p,"iron")&&rnd()<.5)continue;p.inj=1+Math.floor(rnd()*(id===S.user?7-fac("med")*1.5:7));
       if(id===S.user)news(`Injury: ${p.pos} ${p.n} will miss ${p.inj} game${p.inj>1?"s":""}.`);
@@ -1063,9 +1064,9 @@ function fastGame(gm){
     const t=T(id),st=starters(t),bench=rotation(t).bench.slice(0,4),L=[...st.map(p=>[p,1500+qnorm()*120]),...bench.map((p,i)=>[p,[540,420,300,160][i]+qnorm()*60])],m=L.reduce((a,[p])=>a+p.ovr,0)/Math.max(1,L.length);
     const W=L.map(([p,min])=>usageOf(p)*Math.exp(clamp(p.ovr-m,-15,11)/22)*Math.max(0,min)),sw=W.reduce((a,b)=>a+b,0)||1;const T_={fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,reb:0,to:0};let pts=0;
     L.forEach(([p,min],i)=>{min=Math.max(0,min);const b={min,pts:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,orb:0,drb:0,ast:0,stl:0,blk:0,to:0,pf:0};
-      const share=want[id]*W[i]/sw*(.8+Math.random()*.4),thr=clamp(.12+atOf(p,"thr")*.03+(p.pos==="C"?-.1:0),.02,.5);
+      const share=want[id]*W[i]/sw*(.8+Math.random()*.4),thr=clamp((.34+atOf(p,"thr")*.025+({C:-.2,PF:-.09,SF:0,SG:.05,PG:.04})[p.pos])*(S.sliders&&S.phase!=="h2h"?slider("three"):1),.02,.6);
       b.ftm=Math.round(share*.15*Math.random()*1.6);b.tpm=Math.max(0,Math.round((share-b.ftm)*thr/3));const two=Math.max(0,Math.round((share-b.ftm-3*b.tpm)/2));
-      b.fgm=two+b.tpm;b.pts=2*two+3*b.tpm+b.ftm;b.fga=Math.max(b.fgm,Math.round(b.fgm/(.40+Math.random()*.09)));b.tpa=Math.max(b.tpm,Math.round(b.tpm/(.31+Math.random()*.08)));b.fta=Math.max(b.ftm,Math.round(b.ftm/.72));
+      b.fgm=two+b.tpm;b.pts=2*two+3*b.tpm+b.ftm;b.tpa=Math.max(b.tpm,Math.round(b.tpm/(.31+Math.random()*.08)));b.fga=Math.max(b.fgm,b.tpa+Math.round(two/(.47+Math.random()*.08)));b.fta=Math.max(b.ftm,Math.round(b.ftm/.72));
       const mn=min/2400,rb=Math.max(1,attrVal(p,"reb")-35);b.drb=Math.round(mn*10.6*Math.pow(rb/30,.55)*(.7+Math.random()*.6));b.orb=Math.round(b.drb*.36*Math.random()*1.4);
       b.ast=Math.round(mn*9.6*Math.max(1,attrVal(p,"pas")-45)/30*(.6+Math.random()*.8));b.stl=Math.round(mn*2.6*Math.random()*1.4);b.blk=Math.round(mn*(p.pos==="C"||p.pos==="PF"?2.3:.55)*Math.random()*1.4);
       b.to=Math.round(mn*4.4*Math.random()*1.4);b.pf=Math.min(5,Math.round(mn*3.6*Math.random()*1.3));
@@ -4823,8 +4824,8 @@ function startHero(){
 
 // ===================== VIEWS =====================
 const app=document.getElementById("app");
-const TAB_ICON={records:"📜",recruit:"🎯",finance:"💵",town:"🏙️",films:"🎬",nil:"💰",conspiracy:"🕵️",mp:"⛹️",arena:"🏟️",feed:"💬",weekly:"🗞️",preseason:"📖",locker:"🤝",practice:"🏋️",uniforms:"👕",trophies:"🏆",home:"🏠",news:"📰",schedule:"📅",standings:"📊",top25:"🏅",bracket:"🏀",leaders:"⭐",roster:"👥",plan:"📋",coach:"🧢",history:"🏛️"};
-const TABS=[["home","Home"],["mp","My Player"],["preseason","Preseason"],["news","News"],["weekly","This Week"],["schedule","Schedule"],["standings","Standings"],["top25","Rankings"],["bracket","Bracket"],["leaders","POY & stats"],["roster","Roster"],["practice","Practice"],["locker","Locker room"],["plan","Game plan"],["uniforms","Uniforms"],["coach","Coach"],["arena","Arena"],["nil","NIL"],["feed","Courtside"],["conspiracy","Conspiracies"],["trophies","Trophy room"],["town","Town"],["films","Films"],["recruit","Recruiting"],["finance","Finances"],["records","Record book"],["history","Program"]];
+const TAB_ICON={settings:"⚙️",records:"📜",recruit:"🎯",finance:"💵",town:"🏙️",films:"🎬",nil:"💰",conspiracy:"🕵️",mp:"⛹️",arena:"🏟️",feed:"💬",weekly:"🗞️",preseason:"📖",locker:"🤝",practice:"🏋️",uniforms:"👕",trophies:"🏆",home:"🏠",news:"📰",schedule:"📅",standings:"📊",top25:"🏅",bracket:"🏀",leaders:"⭐",roster:"👥",plan:"📋",coach:"🧢",history:"🏛️"};
+const TABS=[["home","Home"],["mp","My Player"],["preseason","Preseason"],["news","News"],["weekly","This Week"],["schedule","Schedule"],["standings","Standings"],["top25","Rankings"],["bracket","Bracket"],["leaders","POY & stats"],["roster","Roster"],["practice","Practice"],["locker","Locker room"],["plan","Game plan"],["uniforms","Uniforms"],["coach","Coach"],["arena","Arena"],["nil","NIL"],["feed","Courtside"],["conspiracy","Conspiracies"],["trophies","Trophy room"],["town","Town"],["films","Films"],["recruit","Recruiting"],["finance","Finances"],["records","Record book"],["settings","Settings"],["history","Program"]];
 let lastView="",lastBase="",enterT=null,tabJump=false;
 function viewKey(){if(S&&S.phase==="h2h"&&!WATCH)return "h2h";return S?[S.tab,S.phase,S.off&&S.off.step,S.pv,!!WATCH,S.selShow&&S.selShow.done,S.selShow&&S.selShow.step,S.ybView,S.magIntro].join("|"):"select|"+TITLE.mode+"|"+H2H.tab+"|"+!!H2H.result}
 function render(){
@@ -4942,7 +4943,7 @@ function renderHub(){
   if(!tabs.some(([k])=>k===S.tab))S.tab="home";
   const jc=S.job.sec>=70?"good":S.job.sec>=45?"":"bad";
   const chip=(c,l,v)=>`<div class="chip" ${c?`data-c="${c}"`:""}><span>${l}</span><b>${v}</b></div>`;
-  const groups=[["Season",["home","preseason","news","weekly","schedule","standings","top25","bracket","feed","conspiracy"]],["Team",["mp","roster","practice","locker","plan","uniforms","coach","arena","nil","town","recruit","finance"]],["Records",["leaders","records","trophies","history","films"]]];
+  const groups=[["Season",["home","preseason","news","weekly","schedule","standings","top25","bracket","feed","conspiracy"]],["Team",["mp","roster","practice","locker","plan","uniforms","coach","arena","nil","town","recruit","finance"]],["Records",["leaders","records","trophies","history","films","settings"]]];
   const side=S.tab==="home"?[gamedayCard(),gotwCard(),lastGameHTML(),arcsCard(),feedCard(),wireCard()].filter(Boolean):[];const B18=badgeTokens();
   app.innerHTML=`
   <div class="teamband" style="--t1:${me.c1};--t2:${me.c2}" data-wm="${esc(me.abbr)}">
@@ -4963,7 +4964,7 @@ function renderHub(){
   <nav class="navgroups" aria-label="Sections">${groups.map(([g,ks])=>{const items=tabs.filter(([k])=>ks.includes(k));return items.length?`<div class="navg"><span class="navl">${g}</span><div class="tabs" role="tablist">${items.map(([k,l])=>`<button class="tab ${S.tab===k?"on":""}" role="tab" aria-selected="${S.tab===k}" data-act="tab" data-t="${k}"><span class="ti" aria-hidden="true">${TAB_ICON[k]}</span>${l}${k==="feed"&&S.tab!=="feed"&&feedUnread()?`<span class="nbadge">${Math.min(99,feedUnread())}</span>`:dotHTML(S.tab!==k&&hasDot(k,B18))}</button>`).join("")}</div></div>`:""}).join("")}</nav>
   <div id="saveWarn" class="panel warn" ${saveErr?"":"hidden"}><b>Your progress isn't saving.</b><p>This browser's storage is full or turned off. Free up space or leave private browsing mode, then keep playing to save again.</p></div>
   ${S.tab==="home"?`<div class="hubgrid solo"><div class="hubmain">${isMP()?mpCard():""}${canEditSched()&&!isMP()?preSchedStep():`${mediaDayCard()}${mmCard()}${exhCard()}${bcOpen()?bcCallout():""}${(()=>{const ug=userGame();return isMP()?"":pressCard()})()}${S.phase==="ncaa"?tourneyCentral():""}${nextCard()}${dashHTML()}${(()=>{const ug=userGame();return ug?hypeCard(ug)+rivalryCard(ug)+rivalCoachCard(ug):""})()}${S.phase==="regular"&&S.day===0?coachTip():""}${ctPanel()}`}${side.length?`<details class="moreh" ${S.moreH?"open":""}><summary>More from around the game</summary><div class="moreh-in">${side.join("")}</div></details>`:""}</div></div>`
-    :`<section class="tabbody">${({nil:tabNIL,trophies:()=>trophyShelf()+tabTrophies(),bracket:()=>tourneyCentral()+tabBracket(),conspiracy:tabConspiracy,mp:tabMP,arena:()=>tabArena()+namingHTML()+courtDesigner()+studentExtras(),feed:()=>(S.phase==="regular"?debateCard():"")+tabFeed(),weekly:tabWeekly,preseason:tabPreseason,locker:lockerTab,practice:tabPractice,uniforms:tabUniforms,news:tabNews,schedule:tabSchedule,standings:tabStandings,top25:tabTop25,leaders:tabLeaders,roster:()=>dwinCard()+tabRoster()+anaHTML(),plan:()=>tabPlan()+pbookHTML(),coach:()=>tabCoach()+retireHTML(),history:()=>tabHistory()+rulesHTML(),town:townHTML,films:filmsHTML,recruit:()=>rtHTML(),finance:()=>finHTML(),records:()=>recHTML()})[S.tab]()}</section>`}
+    :`<section class="tabbody">${({nil:tabNIL,trophies:()=>trophyShelf()+tabTrophies(),bracket:()=>tourneyCentral()+tabBracket(),conspiracy:tabConspiracy,mp:tabMP,arena:()=>tabArena()+namingHTML()+courtDesigner()+studentExtras(),feed:()=>(S.phase==="regular"?debateCard():"")+tabFeed(),weekly:tabWeekly,preseason:tabPreseason,locker:lockerTab,practice:tabPractice,uniforms:tabUniforms,news:tabNews,schedule:tabSchedule,standings:tabStandings,top25:tabTop25,leaders:tabLeaders,roster:()=>dwinCard()+tabRoster()+anaHTML(),plan:()=>tabPlan()+pbookHTML(),coach:()=>tabCoach()+retireHTML(),history:()=>tabHistory()+rulesHTML(),town:townHTML,films:filmsHTML,recruit:()=>rtHTML(),finance:()=>finHTML(),records:()=>recHTML(),settings:()=>settingsHTML()})[S.tab]()}</section>`}
   <div class="row"><button class="btn ${S.confirmReset?"danger":"ghost"}" data-act="reset">Save & main menu</button><button class="btn ghost" data-act="theme">🎨 Team colors: ${themeOn()?"On":"Off"}</button><button class="btn ghost" data-act="themeT">🧊 Theme: ${themeName()==="ice"?"Ice Cold":"Midnight"}</button><button class="btn ghost" data-act="logosT">🏀 Real logos: ${logosOn()?"On":"Off"}</button></div>${botbarHTML(tabs)}`;
 }
 function coachTip(){
