@@ -535,7 +535,7 @@ describe("Browser: Security Check page UX", () => {
   test("intro line, Example card, read-only note and privacy link are shown", async () => {
     const { page, ctx } = await open();
     const facts = (await page.locator(".scan-facts li").allTextContents()).join(" ");
-    assert.equal(facts, "Free. About 15 seconds. 20+ checks. Public information only, no login.");
+    assert.equal(facts, "Free. 20+ checks. Public information only, no login.");
     assert.equal((await page.locator(".example-tag").textContent()).trim(), "Example");
     assert.match(await page.locator(".scan-trust").textContent(), /Read-only checks\. We never log in or change anything\./);
     const href = await page.locator(".scan-trust a").getAttribute("href");

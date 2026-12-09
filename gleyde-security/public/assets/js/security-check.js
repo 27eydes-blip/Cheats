@@ -323,7 +323,7 @@
 
   /* ---------- progress while scanning ---------- */
   /* The scan runs as one request, so the list advances on a timer that matches a typical
-     scan (about 15 seconds) and completes for real when the answer arrives. */
+     scan and completes for real when the answer arrives. */
   function progressController() {
     const panel = document.getElementById("scan-progress");
     const items = [...panel.querySelectorAll(".progress-steps li")];
