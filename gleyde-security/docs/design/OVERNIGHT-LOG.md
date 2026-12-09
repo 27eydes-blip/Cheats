@@ -73,6 +73,18 @@ hand-written code only; CSP unchanged. Every push is gated on the full suite
 - Tests: two e2e tests were updated for intentional design changes only (the nav no
   longer has a "Home" link; the menu closes instantly). Gate: 808 unit + 288 browser, all green.
 
+### Phase 3 — Security Check result
+- The result screen is now a staged reveal: a brass scan line sweeps the head, the ring
+  fills while the score counts up, the grade letter stamps in, the three biggest risks
+  are dealt one at a time with a red flash, then the close lands: **"Fix all of this for
+  $1,000."** with the real counts ("11 at risk and 5 that need work on …") and a button to
+  `/contact?website=…&score=…`. If nothing is open, it says so honestly and offers the
+  inside check instead.
+- The full list is never hidden: sections animate only as they scroll into view, and
+  reduced motion and print get the final state. The e2e test's expected button text was updated.
+- Bug found and fixed on the way: the document grade-ring style painted over the scan
+  ring's letter. Gate: 808 unit + 288 browser, green.
+
 ## Decisions (and why)
 - Designs build on the merged release, not the old ultra-design tip (see above).
 - Removed "Home" from the nav: the logo is the home link, and the slot went to
