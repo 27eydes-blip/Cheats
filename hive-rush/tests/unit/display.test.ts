@@ -34,4 +34,20 @@ describe('integer-scaled pixel canvas', () => {
     const r = chooseResolution(390, 844, 3);
     expect([r.width, r.height, r.scale]).toEqual([195, 422, 6]);
   });
+
+  it('the CSS size is a whole CSS pixel on integer dpr, so layout never stretches the canvas (Run 4)', () => {
+    for (const dpr of [2, 3]) {
+      for (let w = 300; w <= 1000; w += 7) {
+        for (const h of [390, 664, 700.5, 786.67, 844, 932]) {
+          const r = chooseResolution(w, h, dpr);
+          expect(Number.isInteger(r.cssWidth) && Number.isInteger(r.cssHeight)).toBe(true);
+          expect(r.cssWidth).toBeLessThanOrEqual(w);
+          expect(r.cssHeight).toBeLessThanOrEqual(Math.ceil(h));
+        }
+      }
+    }
+    // landscape iPhone: 843.33 px before the fix
+    const r = chooseResolution(844, 390, 3);
+    expect(r.cssWidth * 3).toBe(r.width * r.scale);
+  });
 });

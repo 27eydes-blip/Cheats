@@ -256,12 +256,15 @@ const drawHazard: PropFn = (w, d, o, ref) => {
           w.xs[i] = w.px;
           w.ys[i] = w.py;
         }
+        // the ink outline first (the shape spread 1.4 px), then the shape: the outline is built
+        // in place and the shape restored, no subarray views
         const mx = (w.xs[0]! + w.xs[2]!) / 2;
         for (let i = 0; i < 5; i++) {
-          w.xs[i + 5] = w.xs[i]! + Math.sign(w.xs[i]! - mx) * 1.4;
-          w.ys[i + 5] = w.ys[i]!;
+          w.xs[i + 5] = w.xs[i]!;
+          w.xs[i] = w.xs[i]! + Math.sign(w.xs[i]! - mx) * 1.4;
         }
-        list.poly(w.xs.subarray(5), w.ys.subarray(5), 5, w.fc(INK, z));
+        list.poly(w.xs, w.ys, 5, w.fc(INK, z));
+        for (let i = 0; i < 5; i++) w.xs[i] = w.xs[i + 5]!;
         list.poly(w.xs, w.ys, 5, w.fc(sh[1]!, z));
         w.P(it.x - 0.12, yC + 0.12, z);
         list.circle(w.px, w.py, Math.max(1, 0.22 * k), w.fc(sh[2]!, z));

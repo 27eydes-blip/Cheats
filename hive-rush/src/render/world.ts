@@ -236,7 +236,8 @@ export class World {
     if (z0 < NEAR_Z || z1 < NEAR_Z || z2 < NEAR_Z || z3 < NEAR_Z) {
       n = clipNear(q, 4, this.q3b);
       if (n < 3) return;
-      q.set(this.q3b.subarray(0, n * 3));
+      const b = this.q3b;
+      for (let i = 0; i < n * 3; i++) q[i] = b[i]!;
     }
     for (let i = 0; i < n; i++) {
       this.P(q[i * 3]!, q[i * 3 + 1]!, q[i * 3 + 2]!);

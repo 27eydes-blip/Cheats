@@ -120,6 +120,38 @@ export class RaceHud {
     return s;
   }
 
+  /**
+   * A changing number (the race clock, counters) drawn glyph by glyph from cached characters,
+   * right-aligned at `right`. Baking the whole string made a new sprite every frame (the clock
+   * changes every frame): garbage and paint work. Returns the drawn width.
+   */
+  private num(ui: DisplayList | null, str: string, right: number, y: number, scale = 1, fill: number | number[] = CREAM, key = 'c'): number {
+    let w = 0;
+    for (let i = 0; i < str.length; i++) w += this.adv(str[i]!, scale, fill, key);
+    const z = this.label('0', scale, fill, key);
+    const tail = z.w - this.adv('0', scale, fill, key);
+    let x = right - w - tail;
+    if (ui) for (let i = 0; i < str.length; i++) {
+      const ch = str[i]!;
+      ui.sprite(this.label(ch, scale, fill, key), x, y);
+      x += this.adv(ch, scale, fill, key);
+    }
+    return w + tail;
+  }
+
+  private readonly advCache = new Map<string, number>();
+  /** advance of one character in a label style: digits all share the width of '0' */
+  private adv(ch: string, scale: number, fill: number | number[], key: string): number {
+    const c = /[0-9]/.test(ch) ? '0' : ch;
+    const k = `${c}|${key}|${scale}`;
+    let a = this.advCache.get(k);
+    if (a === undefined) {
+      a = this.label(`${c}0`, scale, fill, key).w - this.label('0', scale, fill, key).w;
+      this.advCache.set(k, a);
+    }
+    return a;
+  }
+
   private label(str: string, scale = 1, fill: number | number[] = CREAM, key = 'c'): Sprite {
     return this.txt(str, { scale, fill, outline: INK, shadow: SHADOW, shadowOffset: Math.max(1, scale >> 1) }, key);
   }
@@ -394,16 +426,17 @@ export class RaceHud {
       const fade = pp > 0.55 ? easeInCubic((pp - 0.55) / 0.25) : 0;
       ui.sprite(s, Math.round(sf.left + 8 + pl.w + of.w), Math.round(top + pl.h + 2 - 10 * k - 10 * fade));
     }
-    const tm = this.label(fmtTime(Math.max(0, race.t)), big);
     const rx = W - sf.right - 4;
-    ui.rect(rx - tm.w - 2, top - 1, tm.w + 4, tm.h + 18, SHADOW, BLEND_ALPHA, 120);
-    ui.sprite(tm, rx - tm.w, top);
+    // the backing is sized for the widest clock this race can show, so it never twitches
+    const tmW = this.num(null, '0:00.0', 0, 0, big);
+    const tmH = this.label('0', big).h;
+    ui.rect(rx - tmW - 2, top - 1, tmW + 4, tmH + 18, SHADOW, BLEND_ALPHA, 120);
+    this.num(ui, fmtTime(Math.max(0, race.t)), rx, top, big);
     // pollen counter pops when a particle lands
     const cpop = this.counterPop < 0.18 ? 1 : 0;
-    const pc = this.label(`${race.pollen}`, 2 + cpop, cpop ? HONEY : CREAM, cpop ? 'h' : 'c');
-    const py = top + tm.h + 2;
-    ui.sprite(pc, rx - pc.w, py - cpop * 2);
-    this.cx = rx - pc.w - 6;
+    const py = top + tmH + 2;
+    const pcW = this.num(ui, `${race.pollen}`, rx, py - cpop * 2, 2 + cpop, cpop ? HONEY : CREAM, cpop ? 'h' : 'c');
+    this.cx = rx - pcW - 6;
     this.cy = py + 5;
     const cr = 3.2 + cpop * 1.5;
     ui.circle(this.cx, this.cy, cr + 0.8, INK);

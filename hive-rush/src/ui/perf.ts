@@ -75,7 +75,7 @@ export class PerfOverlay {
     this.el = el;
   }
 
-  update(dt: number, stats: FrameStats, extra: string): void {
+  update(dt: number, stats: FrameStats, extra: () => string): void {
     if (!this.el) return;
     this.acc += dt;
     if (this.acc < 0.25) return;
@@ -87,6 +87,6 @@ export class PerfOverlay {
       `cpu p50 ${s.cpuP50.toFixed(2)} p95 ${s.cpuP95.toFixed(2)} ms\n` +
       `sim ${l.sim.toFixed(2)} build ${l.build.toFixed(2)} raster ${l.raster.toFixed(2)}\n` +
       `upload ${l.upload.toFixed(2)} render ${l.render.toFixed(2)} post ${l.post.toFixed(2)}\n` +
-      extra;
+      extra();
   }
 }

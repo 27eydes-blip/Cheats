@@ -73,7 +73,8 @@ describe('frame pacer', () => {
     for (let i = 0; i < 30; i++) p.step(1 / 120);
     expect(p.interval).toBeCloseTo(1 / 120, 3);
     expect(p.step(0.05)).toBeCloseTo(0.05, 5);
-    expect(p.step(2)).toBe(0.1);
+    // a long stall hands out at most four frames (Run 4: six catch-up ticks read as a jump)
+    expect(p.step(2)).toBeCloseTo(1 / 15, 9);
   });
 });
 

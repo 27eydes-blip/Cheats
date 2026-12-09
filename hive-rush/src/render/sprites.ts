@@ -70,8 +70,11 @@ export interface PaintOpts {
 }
 
 /** Paint (cached) sprite `key` at width w. */
+/** the last paint() handed back a nearby size instead of the one asked for */
+let lastBorrowed = false;
 export function paint(key: string, w: number, painter: Painter, o: PaintOpts): Sprite {
   const k = `${key}|${w}`;
+  lastBorrowed = false;
   let s = cache.get(k);
   if (s) return s;
   const fam = family.get(key);
@@ -79,6 +82,7 @@ export function paint(key: string, w: number, painter: Painter, o: PaintOpts): S
   if ((spentMs > budgetMs || (w > 48 && spentMs > 0 && budgetMs !== Infinity)) && fam && fam.length) {
     let best = fam[0]!;
     for (const f of fam) if (Math.abs(f - w) < Math.abs(best - w)) best = f;
+    lastBorrowed = true;
     return cache.get(`${key}|${best}`)!;
   }
   const t0 = performance.now();
@@ -603,8 +607,27 @@ export function bee(look: BeeLook, px: number, frame: number, expr: Expr = 'smil
   // antennae bob and scarf flutter only matter for big sprites: quantise time for those
   // (a banking sprite holds still instead: fewer variants to paint)
   const tq = w >= 20 && tilt === 0 ? Math.floor(t * 8) % 4 : 0;
+  // a numeric fast path first: a cache hit builds no key strings and no painter closure (dozens
+  // of bees a frame; on a phone that garbage turned into GC pauses)
+  let id = lookIds.get(look);
+  if (id === undefined) lookIds.set(look, (id = ++lookCount));
+  const fk = ((((((id * 4 + (frame & 3)) * 4 + EXPR_IDX[expr]) * 4 + tq) * 2 + (mirror ? 1 : 0)) * 64 + (tilt + 32)) * 512 + w) * 2 + (look.carry ? 1 : 0);
+  const hit = beeFast.get(fk);
+  if (hit && hit.body === look.body[1]) return hit.s;
   const key = `bee:${look.id ?? ''}${RIVAL_LOOKS.indexOf(look)}:${look.view}:${look.body[1]}:${look.carry ?? ''}:${frame & 3}:${expr}:${tq}:${mirror ? 1 : 0}:${tilt}`;
   const base = beePainter(look, frame, expr, tq / 8, mirror);
+  const s = beeSlow(key, w, base, look, tilt);
+  // only exact paints are remembered (a size borrowed on an over-budget frame is not)
+  if (!lastBorrowed) beeFast.set(fk, { s, body: look.body[1]! });
+  return s;
+}
+
+const lookIds = new WeakMap<BeeLook, number>();
+let lookCount = 0;
+const beeFast = new Map<number, { s: Sprite; body: string }>();
+const EXPR_IDX: Record<Expr, number> = { smile: 0, grin: 1, wide: 2, joy: 3 };
+
+function beeSlow(key: string, w: number, base: Painter, look: BeeLook, tilt: number): Sprite {
   if (tilt === 0) return paint(key, w, base, { ink: INK, aspect: look.view === 'side' ? 0.8 : 1.05 });
   // banking: the painter samples a rotated frame (tilt steps of TILT_STEP rad); a little wider
   // canvas so the wing tips are not clipped

@@ -41,7 +41,7 @@ export class FixedStepLoop {
  * feeding that jitter straight to the sim makes motion stutter (a 16.2 ms frame followed by a
  * 17.1 ms one). The pacer tracks the display's refresh interval and hands out exactly that,
  * repaying any real drift gradually so long-run time still matches the wall clock. Real
- * hitches pass through (clamped to 0.1 s) instead of being smoothed into slow motion.
+ * hitches pass through (clamped to 1/15 s) instead of being smoothed into slow motion.
  */
 export class FramePacer {
   /** estimated refresh interval (s) */
@@ -51,7 +51,9 @@ export class FramePacer {
 
   step(raw: number): number {
     if (!(raw > 0)) return 0;
-    if (raw > 0.1) raw = 0.1;
+    // a long stall is handed out as four frames at most: the world slows for a beat instead of
+    // teleporting (six catch-up ticks in one frame read as a jump on a phone; resuming from the background is handled by the scene: one ordinary frame)
+    if (raw > 1 / 15) raw = 1 / 15;
     // a frame within 30% of the interval is a normal frame: learn the interval from it
     const off = Math.abs(raw - this.interval);
     const near = off < this.interval * 0.3;

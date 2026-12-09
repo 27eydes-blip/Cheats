@@ -85,8 +85,8 @@ export class SoftRaster {
     if (y0 > y1) return;
     const X0 = this.cx0;
     const X1 = this.cx1;
-    const a = colA >>> 0;
-    const b = colB >>> 0;
+    const a = colA | 0;
+    const b = colB | 0;
     // chain A walks forward from the top vertex, chain B backward
     let ai = top;
     let an = top + 1 === n ? 0 : top + 1;
@@ -256,14 +256,14 @@ export class SoftRaster {
     if (y0 < this.cy0) y0 = this.cy0;
     if (x1 > this.cx1) x1 = this.cx1;
     if (y1 > this.cy1) y1 = this.cy1;
-    const c = col >>> 0;
+    const c = col | 0;
     for (let yy = y0; yy <= y1; yy++) this.span(yy, x0, x1, c, c, 0, blend, alpha);
   }
 
   circle(cx: number, cy: number, r: number, col: number, blend: number, alpha: number, colB = col, frac = 0): void {
     if (r <= 0) return;
-    const c = col >>> 0;
-    const cb = colB >>> 0;
+    const c = col | 0;
+    const cb = colB | 0;
     if (r < 0.75) {
       const x = Math.floor(cx);
       const y = Math.floor(cy);
@@ -289,7 +289,7 @@ export class SoftRaster {
   }
 
   line(x0: number, y0: number, x1: number, y1: number, col: number, blend: number, alpha: number): void {
-    const c = col >>> 0;
+    const c = col | 0;
     let ax = Math.floor(x0);
     let ay = Math.floor(y0);
     const bx = Math.floor(x1);
@@ -319,7 +319,7 @@ export class SoftRaster {
     }
   }
 
-  /** Blit a sprite; fully transparent (alpha 0) pixels are skipped. Opaque runs are copied natively. */
+  /** Blit a sprite; fully transparent (alpha 0) pixels are skipped. Opaque runs are copied as runs. */
   blit(s: Sprite, x: number, y: number): void {
     const ox = Math.round(x);
     const oy = Math.round(y);
@@ -340,8 +340,10 @@ export class SoftRaster {
       if (ox + a < X0) a = X0 - ox;
       if (ox + e > X1) e = X1 - ox;
       if (a >= e) continue;
+      // a plain copy loop: subarray() would allocate a view object per run, every frame
       const src = runs[i]! * s.w;
-      buf.set(data.subarray(src + a, src + e), ty * W + ox + a);
+      const d = ty * W + ox;
+      for (let x = a; x < e; x++) buf[d + x] = data[src + x]!;
     }
   }
 }

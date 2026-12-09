@@ -1051,6 +1051,7 @@ const drawSheet: PropFn = (w, d, o) => {
 };
 
 /** A hanging comb sheet facing the camera: a tongue of hex cells with a dark outline. */
+let SHEET_GRID = new Uint8Array(4096);
 function combSheet(w: World, kind: string, x: number, yTop: number, z: number, wd: number, ht: number, cr: number, seed: number): void {
   const list = w.L.main;
   const k = w.k(z);
@@ -1062,13 +1063,32 @@ function combSheet(w: World, kind: string, x: number, yTop: number, z: number, w
   const dyC = cr * 1.5;
   const cols = Math.ceil(wd / dxC / 2) + 1;
   const rows = Math.ceil(ht / dyC);
-  const inside = (u: number, v: number, j: number): boolean => {
-    // v from 0 at the top down to -ht; tongue-shaped with a ragged bottom
-    const rag = hash01(j, Math.round(u * 10), seed) * 0.9;
-    if (v > -ht * 0.45) return Math.abs(u) < wd / 2;
-    const e = (u / (wd / 2)) ** 2 + ((v + ht * 0.45) / (ht * 0.55 + rag)) ** 2;
-    return e < 1;
-  };
+  // which cells are in the sheet, computed once into a reused grid (was a closure called up to
+  // 15 times per cell per frame: CPU and, on V8, a heap number per call)
+  const gw = 2 * cols + 3;
+  const gh = rows + 3;
+  if (SHEET_GRID.length < gw * gh) SHEET_GRID = new Uint8Array(gw * gh * 2);
+  const grid = SHEET_GRID;
+  const halfW = wd / 2;
+  for (let j = 0; j < gh; j++) {
+    const v = -j * dyC;
+    for (let ii = 0; ii < gw; ii++) {
+      const i = ii - cols - 1;
+      const u = i * dxC + (j & 1 ? dxC / 2 : 0);
+      let inn: boolean;
+      // v from 0 at the top down to -ht; tongue-shaped with a ragged bottom
+      if (v > -ht * 0.45) inn = Math.abs(u) < halfW;
+      else {
+        const rag = hash01(j, Math.round(u * 10), seed) * 0.9;
+        const eu = u / halfW;
+        const ev = (v + ht * 0.45) / (ht * 0.55 + rag);
+        inn = eu * eu + ev * ev < 1;
+      }
+      grid[j * gw + ii] = inn ? 1 : 0;
+    }
+  }
+  // neighbour (i, j) -> grid; on odd rows the cell is offset half a cell right
+  const at = (i: number, j: number): number => (i < -cols - 1 || i > cols + 1 || j >= gh ? 0 : grid[j * gw + i + cols + 1]!);
   const px = cr * k;
   if (px < 1.3) {
     // tiny: a silhouette
@@ -1090,13 +1110,14 @@ function combSheet(w: World, kind: string, x: number, yTop: number, z: number, w
       const v = -j * dyC;
       for (let i = -cols; i <= cols; i++) {
         const u = i * dxC + (j & 1 ? dxC / 2 : 0);
-        if (!inside(u, v, j)) continue;
+        if (!at(i, j)) continue;
         const cxw = x + u;
         const cyw = yTop + v;
         if (pass === 0) {
           // outline only where the sheet ends (a neighbour cell is missing)
-          const edge =
-            !inside(u + dxC, v, j) || !inside(u - dxC, v, j) || !inside(u + dxC / 2, v - dyC, j + 1) || !inside(u - dxC / 2, v - dyC, j + 1) || j === rows;
+          // the next row is offset by half a cell: even row j -> neighbours i-1+1..i on odd j+1
+          const odd = j & 1;
+          const edge = !at(i + 1, j) || !at(i - 1, j) || !at(i + odd, j + 1) || !at(i - 1 + odd, j + 1) || j === rows;
           if (edge) w.hex(list, cxw, cyw, z, cr, ink, 1.2, false);
         }
         else if (pass === 1) w.hex(list, cxw, cyw, z, cr, j === 0 ? wax[3]! : (i + j) % 5 === 0 ? wax[2]! : wax[1]!);

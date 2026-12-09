@@ -36,8 +36,15 @@ export function chooseResolution(cssW: number, cssH: number, dpr: number): Resol
     best = { scale: s, short: Math.floor(shortDev / s), waste: shortDev % s };
   }
   const scale = best.scale;
-  const width = Math.floor(devW / scale);
-  const height = Math.floor(devH / scale);
+  let width = Math.floor(devW / scale);
+  let height = Math.floor(devH / scale);
+  // the CSS size is (size * scale) / dpr: on an integer dpr keep that a whole CSS pixel, or
+  // layout rounds it (843.33 px at dpr 3) and the browser stretches the canvas by a hair, which
+  // makes the pixel columns uneven
+  if (dpr > 1 && Number.isInteger(dpr)) {
+    while (width > 1 && (width * scale) % dpr !== 0) width--;
+    while (height > 1 && (height * scale) % dpr !== 0) height--;
+  }
   return {
     width,
     height,

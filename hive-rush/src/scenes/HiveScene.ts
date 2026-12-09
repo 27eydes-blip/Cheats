@@ -40,6 +40,8 @@ import { applyRace, dayKey, refreshDaily, TRACK_ID, type Profile } from '../meta
 import { skin as skinById, priceOf, SKINS } from '../skins';
 import { buySkin, equipSkin, rankOf } from '../meta/progress';
 import { Garage } from '../ui/garage';
+import { FrameTrace } from '../core/trace';
+import { mountGlitchButton } from '../ui/debug';
 import { mountDaily, mountRanks, type Sheet } from '../ui/meta';
 
 const HINT_KEY = 'hive-rush.hinted.v1';
@@ -75,6 +77,8 @@ export interface HiveDebug {
   frame(dt: number): Promise<void>;
   stats(): ReturnType<FrameStats['summary']> & { last: FrameStats['last']; phases: ReturnType<FrameStats['phaseSummary']>; cells: number; polys: number; ticks: number };
   resetStats(): void;
+  glitchCode?: () => string;
+  hitches?: () => number;
   quality(): number;
   /** internal-resolution frame as RGBA bytes (capture mode) */
   pixels(): Promise<{ w: number; h: number; data: number[] }>;
@@ -157,6 +161,14 @@ export class HiveScene extends Phaser.Scene {
   private perf!: PerfOverlay;
   private showTitle = true;
   private lastNow = 0;
+  /** the last seconds of frames: #perf hitch counter and the #debug glitch code */
+  readonly trace = new FrameTrace();
+  /** the tab was hidden: the next frame is a resume, not a hitch */
+  private resumed = false;
+  private readonly perfText = (): string =>
+    `${this.res.width}x${this.res.height} x${this.res.scale}  ${this.backend.name}  q${this.quality} cells ${this.world.t.stats.cells} polys ${this.world.t.stats.polys} props ${this.world.stats.props}\n` +
+    `${segmentAt(this.view.s).kind} s ${this.view.s.toFixed(0)} m  v ${this.view.speed.toFixed(1)}\n` +
+    `hitches ${this.trace.hitches}${this.trace.lastHitchAt >= 0 ? ` (last ${((performance.now() - this.trace.lastHitchAt) / 1000).toFixed(1)} s ago)` : ''}`;
   private pendingAdvance = 0;
   private frameWaiters: (() => void)[] = [];
   private renderStart = 0;
@@ -228,6 +240,28 @@ export class HiveScene extends Phaser.Scene {
     warmCommonSprites(this.world.zipPx(), this.showTitle ? Math.round(this.world.zipPx() * 1.5) : 0);
 
     window.addEventListener('resize', () => this.onResize());
+    // the container can change without a window resize (safe-area insets, the host iframe):
+    // ResizeObserver runs after this frame's rAF, so redraw right away or the resized (cleared)
+    // canvas would be painted blank for a frame
+    const box = document.getElementById('game');
+    if (box && typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => {
+        const a = availableSize();
+        const r = chooseResolution(a.w, a.h, window.devicePixelRatio || 1);
+        if (r.width === this.res.width && r.height === this.res.height && r.scale === this.res.scale && r.cssWidth === this.res.cssWidth) return;
+        this.onResize();
+        this.game.loop.tick();
+      }).observe(box);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.resumed = true;
+    });
+    window.addEventListener('pageshow', () => (this.resumed = true));
+    const debugHash = (): void => {
+      if (location.hash.includes('debug') && !document.getElementById('glitch')) mountGlitchButton(() => this.glitchCode());
+    };
+    debugHash();
+    window.addEventListener('hashchange', debugHash);
     this.input.keyboard?.on('keydown-P', () => this.perf.toggle());
     for (let i = 1; i <= 8; i++) this.input.keyboard?.on(`keydown-${'ZERO,ONE,TWO,THREE,FOUR,FIVE,SIX,SEVEN,EIGHT'.split(',')[i]}`, () => this.jumpToZone(i - 1));
     this.setupInput();
@@ -269,6 +303,8 @@ export class HiveScene extends Phaser.Scene {
         ticks: this.loop.ticks,
       }),
       resetStats: () => this.stats.reset(),
+      glitchCode: () => this.glitchCode(),
+      hitches: () => this.trace.hitches,
       quality: () => this.quality,
       pixels: () => this.readPixels(),
       setTitle: (v: boolean) => (this.showTitle = v),
@@ -375,6 +411,7 @@ export class HiveScene extends Phaser.Scene {
       return { x: ((e.clientX - r.left) / r.width) * this.res.width, y: ((e.clientY - r.top) / r.height) * this.res.height };
     };
     canvas.addEventListener('pointerdown', (e) => {
+      this.trace.pending |= 2;
       this.sfx.unlock();
       const p = toFrame(e);
       if (this.testT > 0) {
@@ -430,6 +467,7 @@ export class HiveScene extends Phaser.Scene {
       this.lastPY = e.clientY;
     });
     const up = (e: PointerEvent): void => {
+      this.trace.pending |= 4;
       if (e.pointerId === this.steerId) this.steerId = -1;
       if (e.pointerId === this.boostId) this.boostId = -1;
     };
@@ -761,11 +799,44 @@ export class HiveScene extends Phaser.Scene {
     const c = this.game.canvas;
     c.style.width = `${this.res.cssWidth}px`;
     c.style.height = `${this.res.cssHeight}px`;
+    // flex centring can leave the canvas on a half device pixel (an odd leftover, a fractional
+    // safe area or iframe offset): every source pixel would then cover 5 or 7 device pixels in
+    // turn and the picture crawls as the camera moves. Nudge the origin onto the grid.
+    c.style.transform = '';
+    const dpr = window.devicePixelRatio || 1;
+    const r = c.getBoundingClientRect();
+    const fx = Math.round(r.left * dpr) / dpr - r.left;
+    const fy = Math.round(r.top * dpr) / dpr - r.top;
+    if (Math.abs(fx) > 1e-3 || Math.abs(fy) > 1e-3) c.style.transform = `translate(${fx}px, ${fy}px)`;
     c.setAttribute('aria-label', `Hive Rush. ${'Gleyde Technologies, LLC · Created by Sam Eyde III'}`);
     if (window.__hive) window.__hive.res = this.res;
   }
 
+  /** The #debug glitch report: last 5 s of frames, device, tier and game state. */
+  glitchCode(): string {
+    const c = this.game.canvas;
+    const r = c.getBoundingClientRect();
+    const race = this.race;
+    return this.trace.code(
+      { quality: this.quality, scene: this.garage.open ? 'garage' : race ? `race:${race.phase}` : 'title', s: Math.round(this.view.s), speed: Math.round(this.view.speed * 10) / 10 },
+      {
+        ua: navigator.userAgent,
+        dpr: window.devicePixelRatio,
+        scr: `${screen.width}x${screen.height}`,
+        win: `${window.innerWidth}x${window.innerHeight}`,
+        res: `${this.res.width}x${this.res.height}x${this.res.scale}`,
+        css: `${r.width.toFixed(2)}x${r.height.toFixed(2)}@${r.left.toFixed(2)},${r.top.toFixed(2)}`,
+        iframe: window.self !== window.top,
+        hz: Math.round(1000 / this.trace.baseline),
+        cores: navigator.hardwareConcurrency ?? 0,
+        backend: this.backend.name,
+        settings: { music: this.settings.music, sfx: this.settings.sfx, reduced: this.settings.reducedEffects },
+      },
+    );
+  }
+
   private onResize(): void {
+    this.trace.pending |= 1;
     const r = chooseResolution(availableSize().w, availableSize().h, window.devicePixelRatio || 1);
     if (r.width === this.res.width && r.height === this.res.height && r.scale === this.res.scale) {
       this.res = r;
@@ -818,8 +889,14 @@ export class HiveScene extends Phaser.Scene {
   override update(time: number): void {
     // pace from the rAF timestamp (vsync-aligned), not the moment update() happens to run
     const now = Number.isFinite(time) && time > 0 ? time : performance.now();
-    const rawDt = this.lastNow ? (now - this.lastNow) / 1000 : 1 / 60;
+    let rawDt = this.lastNow ? (now - this.lastNow) / 1000 : 1 / 60;
     this.lastNow = now;
+    if (this.resumed) {
+      // back from the background (or a frozen iframe): one ordinary frame, no catch-up jump
+      this.resumed = false;
+      this.trace.pending |= 8;
+      rawDt = this.pace.interval;
+    }
     const realDt = this.pace.step(rawDt);
     const t0 = performance.now();
 
@@ -927,7 +1004,8 @@ export class HiveScene extends Phaser.Scene {
     // show the canvas once two real frames have been presented (the first can still be an
     // empty texture on some GPUs); CSS fades it in
     if (++this.presented === 2) document.getElementById('game')?.classList.add('ready');
-    this.perf.update(realDt, this.stats, `${this.res.width}x${this.res.height} x${this.res.scale}  ${this.backend.name}  q${this.quality} cells ${this.world.t.stats.cells} polys ${this.world.t.stats.polys} props ${this.world.stats.props}\n${segmentAt(this.view.s).kind} s ${this.view.s.toFixed(0)} m  v ${this.view.speed.toFixed(1)}`);
+    this.trace.push(now, rawDt * 1000, realDt * 1000, last.cpu, this.tele.ticks, this.quality);
+    this.perf.update(realDt, this.stats, this.perfText);
   }
 
   /** Per frame: the sound beds, the music's space variation and its Flow/Surge layers. */
