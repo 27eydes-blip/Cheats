@@ -40,6 +40,23 @@ export const ROSTER: RivalDef[] = [
   { name: 'GLITCH', phrase: 'BZZT. RECALCULATING.', taunt: 'ERROR: YOU LOST.', respect: 'SYSTEM... IMPRESSED.', pace: 1.22, accel: 0.25, dodge: 0.7, mistake: 0.12, risk: 0.5, boostRate: 0.35, boostLen: 0.7, blocks: false, unstoppable: false, line: 12, greedy: 0.3 },
 ];
 
+const BASE = ROSTER.slice();
+/** the royal-league newcomers (Run 5) */
+export const EXTRA_ROSTER: Record<string, RivalDef> = {
+  WRAITH: { name: 'WRAITH', phrase: 'YOU WON\'T HEAR ME.', taunt: 'BOO.', respect: 'YOU SAW ME COMING. IMPRESSIVE.', pace: 1.3, accel: 0.4, dodge: 0.95, mistake: 0.02, risk: 0.6, boostRate: 0.1, boostLen: 1.4, blocks: false, unstoppable: false, line: 11, greedy: 0.3 },
+  NOVA: { name: 'NOVA', phrase: 'TRY TO KEEP UP.', taunt: 'BLINDED BY THE LIGHT?', respect: 'YOU BURN BRIGHT TOO.', pace: 1.32, accel: 0.3, dodge: 0.7, mistake: 0.05, risk: 0.3, boostRate: 0.2, boostLen: 1.2, blocks: true, unstoppable: false, line: 8, greedy: 0.5 },
+  AURA: { name: 'AURA', phrase: 'THE CROWN IS NOT FOR YOU.', taunt: 'KNEEL.', respect: '...THE JELLY CHOSE WELL.', pace: 1.34, accel: 0.4, dodge: 0.97, mistake: 0.0, risk: 0.5, boostRate: 0.12, boostLen: 1.6, blocks: true, unstoppable: true, line: 12, greedy: 0.4 },
+};
+
+/** Put a career field on the grid (names in slot order). Race AI, pace curves and the HUD follow. */
+export function useField(names: readonly string[]): void {
+  for (let i = 0; i < BASE.length; i++) ROSTER[i] = BASE.find((b) => b.name === names[i]) ?? EXTRA_ROSTER[names[i] ?? ''] ?? BASE[i]!;
+}
+/** Back to the classic five (Free Race, training). */
+export function resetField(): void {
+  for (let i = 0; i < BASE.length; i++) ROSTER[i] = BASE[i]!;
+}
+
 /**
  * Each rival's pace through the race (multiplier on their base pace, about 1 on average), so the
  * pack strings out and passing is earned (Run 3): VEX goes out hard and fades, TANK winds up and

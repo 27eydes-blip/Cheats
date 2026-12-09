@@ -941,3 +941,45 @@ Decisions:
 - **Fatigue:** +17 per training and +12 per spar. Above 50, grades drop. Above 60, there is a (fatigue−60)/160 chance of a minor injury, which allows only Rest, Feed or Play until next week. The bee says it's tired in its own voice. Three of the same drill in a row bores it (mood −1); its favourite lifts it.
 - **Spar:** pick a rival (names from the race roster; WRAITH and NOVA appear in later leagues). The win odds are a logistic on the overall-rating gap plus mood. Small gains go to that rival's two best stats, and the rivalry moves one step.
 - **The result screen** shows a big grade letter that pops in, the hex chart growing from the old stats with a flash on every gain, the gains counting up line by line, and a light burst on a breakthrough.
+
+## Round 31 — Run 5, step 3: race day
+
+Your bee races on its own; you coach (`src/career/raceday.ts`, `src/ui/career/raceday.ts`, `src/ui/career/broadcast.ts`).
+
+**Stats become physics.** The race sim gained an optional `RaceSetup` (length, rival pace, Zip's pace curve, draft and surge multipliers, a hit shield, a per-step hook). A race without a setup is unchanged, and the golden images still match.
+- Speed: Zip's cruise and boost ×(0.84 + 0.0032·Speed), 1.0 at 50. Rivals' paces are scaled to match, so equal stats mean an equal engine.
+- Agility: the jockey's skill is 0.3 + 0.0065·Agility (aim, dodging, lines). Rivals get it as handling, 0.9 + 0.0022·Agility. Without that, a high-agility bee's jockey out-flew the rivals' fixed AI and won everything at high levels; that was the first calibration bug.
+- Stamina: a fade over the second half of 0.16·(1 − Sta/100), scaled by race length. The Comb Cup and later leagues race the full track, so stamina matters more there, as the brief asks.
+- Boost: drain ×(1.2 − 0.004·B), fill ×(0.8 + 0.006·B), and a little boost speed.
+- Grit: hit slow 0.45 + 0.0035·G, recovery 1.0 − 0.005·G, holding the line in a headwind, and winning bumps.
+- Smarts: the chance of taking shortcuts, reading fog, and carrying out coach calls.
+- Mood: ±1.2% pace a step.
+- Personality shows in the race. A hothead starts hot and surges when passed. A calm bee fades 30% less. A showoff is +2% in finales. A clever bee takes more shortcuts and gets calls right more often. A scrappy bee gets +3% from 4th or worse late on.
+
+**Strategies:**
+- Front-Runner: +2.2% early, 1.5× fade.
+- Drafter: 1.5× slipstream, saves boost, strikes after 75%.
+- Closer: −1.2% early, +5% after 70%, 0.7× fade.
+- Brawler: fires items at once, bumps, a rougher line.
+Each also has its own boost plan.
+
+**Coach calls** come at 27%, 57% and 83%, and the race freezes until you answer. A fork ahead gives SHORTCUT or SAFE. The last call gives ALL OUT, WAIT FOR THE LINE or ATTACK. Leading gives DEFEND, PUSH or HOLD. Otherwise it's ATTACK X, PUSH or HOLD. The hints show the numbers that decide the call: Stamina against the field, Agility+Smarts against the field, Grit against the target. The bee carries a call out with a chance of 45% + 0.4% per Smarts + 0.3% per bond (more if Clever, +20% at ONE MIND); a misread does 35%. The right call lifts the pace 5% for 8 s; a wrong one costs 3.5%.
+- First pass: calls were pure effects, and a random coach was only 0.16 places worse than a smart one.
+- After making the situation decide the right call: **smart coach 2.48 average place vs random 3.10 (+0.64 places)**, 40 races in each of 7 leagues at equal stats. That is inside the brief's 0.5–1.
+
+**Cheer** needs bond 20. It gives +3.5% (+1.5% per bond tier) for 5 s and Flow +0.35. At BEST BUDS it fires a random equipped ability.
+
+**Broadcast:** a LIVE bug with the race name and camera number, a position tower that redraws only when the order changes, the announcer ticker (lead changes, the risky route, the final 200, photo finishes, misread calls, bumps) and big green ability callouts. The camera hard-cuts between CHASE, WIDE (with letterbox bars), TIGHT and LOW (a dutch tilt) every 5–8 s by the race clock, so the same race cuts the same way, and it cuts to TIGHT on big moments. Your bee flies in its own colour and stage look. The HUD hides the boost and item buttons and the combo meter.
+
+**Determinism and replay:** the race snapshots the bee at the start line. Same seed + same bee + same calls = the same race (unit test). The post-race replay re-runs the race from its script (the calls plus the Cheer tick), fast-forwards headless to 200 ticks before the best moment, then shows it live under a REPLAY bug.
+
+**Coach's Notes** explain the race and say what to train next:
+- Fading late: stamina against the strongest-stamina rival.
+- A slow first quarter: speed against the fastest rival.
+- Hits: agility and grit.
+- Shortcuts missed: smarts.
+- No Surge in a long race: boost.
+- Each call: places gained or lost in the 8 s after, misreads, and ✓ when it was the right call.
+- Then: "Train next: X. Try <drill>."
+
+**Calibration** (`scripts/raceday.ts`, a bee at the league level vs that league's field): at a rival base pace of 1.25 the equal-stat average place was about 2.2–2.5. The base is set to **1.28** so a bee has to out-train the field to win. Strategy spread at equal stats is within about ±0.6 places, with Closer weakest in the Crown league; to be revisited with the 1,000-career balance run.

@@ -134,7 +134,7 @@ test.describe('frame rate', () => {
 test.describe('race', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
 
-  test('a training week: sim a drill, rest, play, end the week; the larva grows into a Young Bee', async ({ page }) => {
+  test('a training week: sim a drill, rest, play, then race day', async ({ page }) => {
     await boot(page, '?capture');
     for (let i = 0; i < 5; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
     await page.evaluate(() => window.__hive!.openMenu!('career'));
@@ -150,10 +150,10 @@ test.describe('race', () => {
     await page.getByRole('button', { name: /^PLAY/ }).click();
     await page.getByRole('button', { name: 'NEXT' }).click();
     await expect(page.locator('#career [data-screen="week"]')).toBeVisible();
-    await page.getByRole('button', { name: /END WEEK|RACE DAY/ }).first().click();
+    // three actions done: race day is next
+    await expect(page.getByRole('button', { name: /RACE DAY/ })).toBeVisible();
     const c = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.career.v1') ?? 'null'));
-    expect(c.bee.stage).toBe(1);
-    expect(c.week).toBe(1);
+    expect(c.actions.map((a: { kind: string }) => a.kind)).toEqual(['train', 'rest', 'play']);
   });
 
   test('tapping the title opens the career: hatch a bee, the Hive Home, then a Free Race counts down and races', async ({ page }) => {
@@ -369,5 +369,52 @@ test.describe('steadiness (Run 3 glitch hunt)', () => {
     const hitches = a.map((v, i) => ({ i, a: v, b: b[i]! })).filter((f) => f.a > la && f.b > lb);
     console.log(`[hitch ${browserName}] limits ${la.toFixed(2)}/${lb.toFixed(2)} ms, max ${Math.max(...a).toFixed(2)}/${Math.max(...b).toFixed(2)} ms, repeatable over: ${JSON.stringify(hitches.slice(0, 8))}`);
     expect(hitches).toEqual([]);
+  });
+});
+
+test.describe('race day', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+
+  test('the bee races itself: pre-race, three coach calls that freeze the race, a Cheer, Coach\'s Notes, a replay', async ({ page }) => {
+    await boot(page, '?capture');
+    for (let i = 0; i < 5; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    await page.evaluate(() => window.__hive!.openMenu!('career'));
+    await page.getByRole('button', { name: 'HATCH!' }).click();
+    await page.getByRole('button', { name: 'TO THE HIVE HOME' }).click();
+    await page.getByRole('button', { name: /THIS WEEK/ }).click();
+    for (let i = 0; i < 3; i++) {
+      await page.getByRole('button', { name: /^PLAY/ }).click();
+      await page.getByRole('button', { name: 'NEXT' }).click();
+    }
+    await page.getByRole('button', { name: /RACE DAY/ }).click();
+    await expect(page.locator('#career [data-strategy]')).toHaveCount(4);
+    await page.locator('#career [data-strategy="closer"]').click();
+    await page.getByRole('button', { name: /START LINE/ }).click();
+    await expect(page.locator('#bcast')).toBeVisible();
+    let calls = 0;
+    for (let i = 0; i < 400 && !(await page.locator('#career [data-screen="postrace"]').isVisible()); i++) {
+      const card = page.locator('#bcast [data-call]').first();
+      if (await card.isVisible()) {
+        // the race is frozen while the card is up
+        const t0 = await page.evaluate(() => window.__hive!.race()?.t ?? 0);
+        await page.evaluate(() => window.__hive!.frame(0.5));
+        expect(await page.evaluate(() => window.__hive!.race()?.t ?? 0)).toBe(t0);
+        await card.click();
+        calls++;
+      }
+      await page.evaluate(() => window.__hive!.frame(0.25));
+    }
+    expect(calls).toBe(3);
+    await expect(page.locator('#career [data-screen="postrace"]')).toBeVisible();
+    await expect(page.locator('#career')).toContainText("COACH'S NOTES");
+    await expect(page.locator('#career')).toContainText('Train next:');
+    const c = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.career.v1') ?? 'null'));
+    expect(c.season.race).toBe(1);
+    expect(c.bee.record.races).toBe(1);
+    // the replay re-runs the same race and comes back
+    await page.getByRole('button', { name: /REPLAY/ }).click();
+    await expect(page.locator('#bcast')).toBeVisible();
+    for (let i = 0; i < 80 && !(await page.locator('#career [data-screen="postrace"]').isVisible()); i++) await page.evaluate(() => window.__hive!.frame(0.25));
+    await expect(page.locator('#career [data-screen="postrace"]')).toBeVisible();
   });
 });

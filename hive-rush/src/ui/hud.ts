@@ -169,6 +169,8 @@ export class RaceHud {
 
   /** a line under the top bar (training drills, race day); `bannerLeft` > 0 shows a countdown */
   banner: string | null = null;
+  /** race day: the bee flies itself (no controls, no results screen; the broadcast has them) */
+  auto = false;
   bannerLeft = 0;
 
   reset(): void {
@@ -443,7 +445,7 @@ export class RaceHud {
     if (race.phase === 'finished') {
       this.resultsT += dt;
       this.particles(ui, dt, W, H);
-      this.results(ui, W, H, race, time);
+      if (!this.auto) this.results(ui, W, H, race, time);
       return;
     }
     this.rematchBtn = { x: -99, y: -99, w: 0, h: 0 };
@@ -495,9 +497,11 @@ export class RaceHud {
         this.num(ui, String(left), Math.round((W + nw) / 2), by + bl.h + 4, big + 1, col, left <= 5 ? 'r' : 'c');
       }
     }
-    this.boostButton(ui, W, H, race, boostHeld, time);
-    this.itemButton(ui, W, H, race, dt, time);
-    this.comboMeter(ui, W, top + pl.h + 22, race, dt, big);
+    if (!this.auto) {
+      this.boostButton(ui, W, H, race, boostHeld, time);
+      this.itemButton(ui, W, H, race, dt, time);
+    }
+    if (!this.auto) this.comboMeter(ui, W, top + pl.h + 22, race, dt, big);
     this.particles(ui, dt, W, H);
     this.cards(ui, W, H, race);
     this.warning(ui, W, H, time);

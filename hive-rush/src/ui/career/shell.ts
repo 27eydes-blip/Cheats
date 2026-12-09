@@ -10,6 +10,8 @@ import type { Rng as RngT } from '../../core/rng';
 import { showWeek } from './week';
 import { LocalCareerStore } from '../../career/store';
 import type { DrillStats } from '../../career/drills';
+import type { AbilityHook, RaceDay } from '../../career/raceday';
+import { showPreRace } from './raceday';
 import type { Skin } from '../../skins';
 import { HiveHome } from './home';
 import { beeOf, eggCanvas, ensureStyle, h, HexChart, lightBurst, spriteImage } from './kit';
@@ -23,6 +25,8 @@ export interface CareerHost {
   freeRace(): void;
   /** fly a training game by hand; `done` gets what it measured */
   runDrill(game: Game, seed: number, done: (s: DrillStats) => void): void;
+  /** race day: the scene runs the race (from a tick: a replay) */
+  runCareerRace(day: RaceDay, done: (d: RaceDay) => void, from?: number): void;
   /** back to the title */
   exit(): void;
   sfx(kind: 'tap' | 'good' | 'great' | 'bad' | 'evolve'): void;
@@ -50,11 +54,15 @@ export class CareerUI {
     document.body.append(this.root);
     this.career = this.store.load() ?? newCareer(seedNow());
     this.extras.push({ id: 'week', label: 'THIS WEEK', sub: 'train · rest · feed · play', cls: 'go', run: () => showWeek(this) });
+    this.extras.push({ id: 'raceday', label: 'RACE DAY!', sub: 'see the field, pick a strategy', cls: 'go', run: () => showPreRace(this) });
   }
 
   /** ability hooks (the abilities module replaces these) */
   learnable: (b: Bee, rng: RngT) => string | null = () => null;
   abilityName: (id: string) => string = (id) => id.toUpperCase();
+  abilityHooks: (b: Bee) => AbilityHook[] = () => [];
+  /** the promotion ceremony (leagues module); without it a plain screen */
+  promotion: ((promoted: boolean, then: () => void) => void) | null = null;
 
   /** Race day is over (or skipped): the week ends, maybe an evolution, back home. */
   finishWeek(then?: () => void): void {

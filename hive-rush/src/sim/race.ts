@@ -107,7 +107,33 @@ const HIT_R: Record<number, number> = {
   [ITEM.knock]: 0.9,
 };
 
+/**
+ * Race day hooks (the career): stats, strategy, abilities and coach calls shape the race through
+ * these. All optional; a race without a setup is the classic race, bit for bit.
+ */
+export interface RaceSetup {
+  /** race length in metres (default: the whole track) */
+  length?: number;
+  /** each rival's base pace (replaces the roster's) */
+  rivalSkill?: number[];
+  /** Zip's pace multiplier now (stamina, mood, abilities, coach calls) */
+  zipPace?: (r: Race, prog: number) => number;
+  /** a rival's pace multiplier now */
+  rivalPace?: (r: Race, i: number, prog: number) => number;
+  /** slipstream lift multiplier for Zip */
+  draftMul?: number;
+  /** Surge length multiplier */
+  surgeMul?: number;
+  /** hits Zip shrugs off */
+  shield?: number;
+  /** runs after every step (ability triggers, coach effects) */
+  onStep?: (r: Race) => void;
+}
+
 export class Race {
+  setup: RaceSetup | null = null;
+  /** hits shrugged off by a setup shield (Iron Wings) */
+  shrugs = 0;
   readonly pilot: AttractPilot;
   readonly ctl: PilotControl;
   phase: RacePhase = "countdown";
@@ -240,6 +266,7 @@ export class Race {
     start = 0,
     /** a repeat race this session: a short intro and a quick countdown (under 3 s in all) */
     quick = false,
+    setup?: RaceSetup,
   ) {
     if (quick) {
       this.beat = QUICK_BEAT;
@@ -248,6 +275,8 @@ export class Race {
     this.t = -COUNT_FROM * this.beat - this.intro;
     this.start = start;
     this.finishS = start + TRACK_LENGTH;
+    if (setup?.length) this.finishS = start + setup.length;
+    this.setup = setup ?? null;
     this.rng = new Rng(seed ^ 0x5eed);
     this.pilot = new AttractPilot(seed, {
       cruise: feel.cruise,
@@ -273,7 +302,7 @@ export class Race {
     for (let i = 0; i < RIVALS; i++) {
       this.rivalS[i] = start + 3 + i * 2.2;
       this.rivalPrev[i] = this.rivalS[i]!;
-      this.rivalSkill[i] = ROSTER[i]!.pace * (0.98 + this.rng.float() * 0.04);
+      this.rivalSkill[i] = (setup?.rivalSkill?.[i] ?? ROSTER[i]!.pace) * (0.98 + this.rng.float() * 0.04);
       this.rivalSpeed[i] = 0;
       this.rivalFinish[i] = 0;
       this.rivalSlow[i] = 1;
@@ -310,14 +339,16 @@ export class Race {
     this.ctl.wTube = f.springTube;
     this.ctl.wOpen = f.springOpen;
     // slipstream and slingshot lift the top speed; the surge pins it past boost
+    const su = this.setup;
     const lift =
       1 +
-      0.1 * this.draft +
+      0.1 * this.draft * (su?.draftMul ?? 1) +
       0.16 * this.slingAmt * Math.min(1, this.slingT / 0.6);
     // a Stinger Dash or the Swarm carries Zip well past boost
     const carry = this.dashT > 0 ? 1.32 : this.swarmT > 0 ? 1.28 : 1;
-    this.ctl.cruise = f.cruise * lift * carry;
-    this.ctl.boostSpeed = f.boost * (this.surgeT > 0 ? 1.15 : lift) * carry;
+    const zp = su?.zipPace && this.phase === "racing" ? su.zipPace(this, this.progress) : 1;
+    this.ctl.cruise = f.cruise * lift * carry * zp;
+    this.ctl.boostSpeed = f.boost * (this.surgeT > 0 ? 1.15 : lift) * carry * zp;
     for (let i = 0; i < RIVALS; i++) {
       this.rivalPrev[i] = this.rivalS[i]!;
       this.rivalPX[i] = this.rivalX[i]!;
@@ -351,7 +382,7 @@ export class Race {
       this.ringT = Math.max(0, this.ringT - dt);
       // full Flow + boost: HONEY SURGE
       if (this.surgeT <= 0 && this.flow >= 1 && this.boostHeld) {
-        this.surgeT = SURGE_TIME;
+        this.surgeT = SURGE_TIME * (su?.surgeMul ?? 1);
         this.surges++;
         this.draft = 0;
         this.events.push({ type: "surge", a: 0 });
@@ -366,7 +397,7 @@ export class Race {
         this.events.push({ type: "boost", a: 0 });
       if (surging) {
         this.surgeT -= dt;
-        this.flow = Math.max(0, this.surgeT / SURGE_TIME);
+        this.flow = Math.max(0, this.surgeT / (SURGE_TIME * (su?.surgeMul ?? 1)));
         if (this.surgeT <= 0) {
           this.surgeT = 0;
           this.flow = 0;
@@ -428,6 +459,12 @@ export class Race {
         this.events.push({ type: "finish", a: this.place });
       }
     }
+    su?.onStep?.(this);
+  }
+
+  /** Zip's progress through the race, 0..1 */
+  get progress(): number {
+    return Math.max(0, Math.min(1, (this.zipS - this.start) / (this.finishS - this.start)));
   }
 
   /** Relative drag: tube orbit + wall distance, or offset from the racing line in open spaces. */
@@ -737,6 +774,7 @@ export class Race {
       else if (rel < -24) band = 1 + Math.min(0.04, (-24 - rel) * 0.002);
       const prog = (this.rivalS[i]! - this.start) / (this.finishS - this.start);
       band *= paceCurve(i, prog, Math.max(0, this.t));
+      if (this.setup?.rivalPace) band *= this.setup.rivalPace(this, i, prog);
       if (this.rivalBoost[i]! > 0)
         this.rivalBoost[i] = this.rivalBoost[i]! - dt;
       else if (this.rng.float() < dt * R.boostRate)
@@ -952,6 +990,11 @@ export class Race {
       this.events.push({ type: "block", a: -1 });
       return;
     }
+    if (this.setup?.shield && this.shrugs < this.setup.shield) {
+      this.shrugs++;
+      this.events.push({ type: "block", a: -2 });
+      return;
+    }
     // short, clear and funny: a spin and a BONK, then back up to speed fast
     const rolling = this.rollT < 0.55;
     this.ctl.speedMul = Math.min(this.ctl.speedMul, this.feel.hitSlow * (rolling ? 0.8 : 1) * hard);
@@ -971,7 +1014,7 @@ export class Race {
   }
 
   /** A rival is knocked aside (a dash, a trap, a cloud, the beam). */
-  private knockRival(i: number, slow: number): boolean {
+  knockRival(i: number, slow: number): boolean {
     if (this.rivalSwarm[i]! > 0) return false;
     if (this.rivalShield[i]! > 0) {
       this.rivalShield[i] = 0;

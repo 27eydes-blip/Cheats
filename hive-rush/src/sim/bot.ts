@@ -14,7 +14,7 @@ export class Bot {
   private aimX = 0;
   private aimY = 0;
   private react = 0;
-  readonly wantsCut: boolean;
+  wantsCut: boolean;
 
   constructor(
     readonly skill: number,

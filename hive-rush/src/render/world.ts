@@ -843,7 +843,7 @@ export class World {
     if (fx && fx.rollT < 0.55) tilt = Math.round(Math.sin((fx.rollT / 0.55) * Math.PI * 2) * TILT_MAX) * (fx.rollDir || 1);
     else if (fx && fx.spinT < 0.45) tilt = (Math.floor(fx.spinT * 22) & 1 ? 1 : -1) * TILT_MAX;
     const ex = tilt !== 0 && this.expr !== 'smile' && this.expr !== 'grin' ? 'grin' : this.expr;
-    const look = this.skin.id === 'honey' ? LOOK_ZIP : skinLook(this.skin, 'face');
+    const look = this.zipLook ?? (this.skin.id === 'honey' ? LOOK_ZIP : skinLook(this.skin, 'face'));
     const spr = bee(look, size, frame, tt > 0.5 ? 'joy' : ex, v.time, false, tilt);
     const bob = Math.sin(v.time * 5.2) * (1.2 + 2 * tt);
     // on the title Zip is the star: centre stage, just below the middle
@@ -1063,6 +1063,9 @@ export class World {
   }
 
   /** Zip's sprite width in px for the current screen. */
+  /** race day: your bee's own look (colour, growth stage) instead of the skin's */
+  zipLook: BeeLook | null = null;
+
   zipPx(): number {
     return Math.round((0.27 * 0.95 * Math.min(this.W, this.H)) / 1.3);
   }

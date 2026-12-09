@@ -19,7 +19,7 @@ import { BLEND_ALPHA, DisplayList } from '../render/displaylist';
 import { HivePostFX } from '../render/postfx';
 import { fovFor, type View } from '../render/tunnel';
 import { World } from '../render/world';
-import { beginSpriteFrame, pumpWarm, warmCommonSprites } from '../render/sprites';
+import { beginSpriteFrame, pumpWarm, useLooks, warmCommonSprites } from '../render/sprites';
 import { EXPRS } from '../sim/attract';
 import { CURTAIN_U } from '../render/spaces';
 import { CRUISE, BOOST, heroPoint, SEGMENTS, segmentAt } from '../world/track';
@@ -46,6 +46,10 @@ import { mountDaily, mountRanks, type Sheet } from '../ui/meta';
 import { CareerUI } from '../ui/career/shell';
 import { DRILLS, drillStats, type DrillDef, type DrillStats } from '../career/drills';
 import { GAME_INFO, type Game } from '../career/career';
+import type { RaceDay } from '../career/raceday';
+import { Broadcast } from '../ui/career/broadcast';
+import { beeLook } from '../ui/career/kit';
+import { resetField } from '../sim/rivals';
 
 const HINT_KEY = 'hive-rush.hinted.v1';
 /** set once a race has used an item and landed a roll: the coach tips stop */
@@ -212,6 +216,10 @@ export class HiveScene extends Phaser.Scene {
   private racesRun = 0;
   /** the career shell (DOM), made on first use */
   career: CareerUI | null = null;
+  /** race day in progress: the RaceDay, the callback, a replay's last tick, the camera shot */
+  private day: { day: RaceDay; done: (d: RaceDay) => void; until: number; shot: number; shotT: number } | null = null;
+  private bcast: Broadcast | null = null;
+  private camShot = 0;
   /** a training drill in progress */
   private drill: { def: DrillDef; done: (s: DrillStats) => void } | null = null;
   /**
@@ -363,7 +371,15 @@ export class HiveScene extends Phaser.Scene {
     // the last race's nemesis: whoever finished just ahead of Zip (or right behind a winner)
     const last = this.race;
     const nemesis = this.racesRun > 0 && last ? last.quip().who : -1;
-    const r = new Race(seed, this.feel, at, this.racesRun > 0);
+    // the classic five on the grid (a career race may have dressed it differently)
+    resetField();
+    useLooks(['VEX', 'TANK', 'JINX', 'RONIN', 'GLITCH']);
+    this.hud.auto = false;
+    this.world.zipLook = null;
+    this.beginRace(new Race(seed, this.feel, at, this.racesRun > 0), nemesis);
+  }
+
+  private beginRace(r: Race, nemesis: number): void {
     this.racesRun++;
     this.race = r;
     this.pilot = r.pilot;
@@ -388,6 +404,61 @@ export class HiveScene extends Phaser.Scene {
     this.lastViewTime = 0;
     // the camera jumps to the start line: open on a dark veil that lifts, never a hard cut
     this.veil = 0.9;
+  }
+
+  /**
+   * Race day: the bee races on its own (its jockey flies), the broadcast overlay shows the race,
+   * coach calls freeze it until answered. `from` > 0 replays: fast-forward headless to that tick,
+   * then show 6 s.
+   */
+  runCareerRace(day: RaceDay, done: (d: RaceDay) => void, from = -1): void {
+    this.career?.hide();
+    useLooks(day.plan.field.map((e) => e.name));
+    if (from > 0) {
+      while (day.tick < from && !day.done) day.step();
+      day.race.events.length = 0;
+    }
+    this.beginRace(day.race, -1);
+    this.hud.auto = true;
+    this.world.zipLook = beeLook(day.bee, this.profile.equipped === 'honey' ? null : this.world.skin);
+    this.hud.showHint = false;
+    this.hud.coach = false;
+    this.day = { day, done, until: from > 0 ? from + 400 : -1, shot: 0, shotT: 0 };
+    this.bcast = new Broadcast(day, (id) => day.answer(id), () => day.cheer(), from > 0);
+    if (from > 0) this.veil = 0.6;
+  }
+
+  private endCareerRace(): void {
+    const d = this.day;
+    if (!d) return;
+    this.day = null;
+    this.bcast?.destroy();
+    this.bcast = null;
+    this.hud.auto = false;
+    this.world.zipLook = null;
+    this.camShot = 0;
+    this.race = null;
+    this.toMenu();
+    d.done(d.day);
+  }
+
+  /** broadcast camera: hard cuts between a few framings, and to the big moments */
+  private broadcastCam(dt: number): void {
+    const d = this.day;
+    if (!d) return;
+    const day = d.day;
+    const r = day.race;
+    d.shotT -= dt;
+    const last = day.lines[day.lines.length - 1];
+    const hot = last && last.t > r.t - 0.05 && (last.kind === 'ability' || last.kind === 'drama');
+    if ((d.shotT <= 0 || (hot && d.shot !== 2)) && r.phase === 'racing') {
+      // shot order comes from the race clock: the same race cuts the same way
+      const k = Math.floor(r.t * 7.3) % 4;
+      d.shot = hot ? 2 : r.progress > 0.9 ? 1 : [0, 1, 0, 3][k]!;
+      d.shotT = hot ? 3 : 5 + (k & 1) * 3;
+      this.bcast?.setShot(['CAM 1 · CHASE', 'CAM 2 · WIDE', 'CAM 3 · TIGHT', 'CAM 4 · LOW'][d.shot]!, d.shot === 1);
+    }
+    this.camShot = d.shot;
   }
 
   /** A training game: a short flight from a point on the track with a time limit. */
@@ -473,6 +544,11 @@ export class HiveScene extends Phaser.Scene {
         this.endTestFlight();
         return;
       }
+      if (this.day) {
+        // race day: a tap during the intro cards skips them; the overlay has the buttons
+        if (this.race?.phase === 'countdown') this.race.skipIntro();
+        return;
+      }
       if (this.garage.open) {
         this.garageAction(p.x, p.y);
         return;
@@ -550,7 +626,7 @@ export class HiveScene extends Phaser.Scene {
     // iOS only lets audio start inside touchend / click: unlock (or resume) there too
     for (const ev of ['touchend', 'click']) window.addEventListener(ev, () => this.sfx.unlock(), { passive: true });
     const key = (down: boolean) => (e: KeyboardEvent): void => {
-      if (this.settingsPanel?.open || this.dailySheet?.open || this.ranksSheet?.open || this.career?.open) return;
+      if (this.settingsPanel?.open || this.dailySheet?.open || this.ranksSheet?.open || this.career?.open || this.day) return;
       const k = e.key.toLowerCase();
       if (down && (this.garage.open || this.testT > 0)) {
         if (this.testT > 0) this.endTestFlight();
@@ -706,6 +782,7 @@ export class HiveScene extends Phaser.Scene {
       saveWallet: () => this.profileStore.save(this.profile),
       skin: () => (this.profile.equipped === 'honey' ? null : this.world.skin),
       runDrill: (g, seed, done) => this.runDrill(g, seed, done),
+      runCareerRace: (d, done, from) => this.runCareerRace(d, done, from),
       freeRace: () => {
         this.career!.hide();
         this.startRace();
@@ -754,7 +831,7 @@ export class HiveScene extends Phaser.Scene {
   /** Feed input into the race and route its events to sound, HUD and camera. */
   private raceInput(): void {
     const r = this.race;
-    if (!r) return;
+    if (!r || this.day) return;
     r.keyX = (this.keys.r ? 1 : 0) - (this.keys.l ? 1 : 0);
     r.keyY = (this.keys.d ? 1 : 0) - (this.keys.u ? 1 : 0);
     r.boostHeld = this.boostId !== -1 || this.keys.boost;
@@ -1073,10 +1150,13 @@ export class HiveScene extends Phaser.Scene {
         this.slowMo -= realDt;
       }
       if (race.phase === 'racing' && race.toGo < 22) scale = Math.min(scale, 0.42 + 0.58 * (race.toGo / 22));
+      // a coach's call freezes the race until it is answered
+      if (this.day?.day.pending) scale = 0;
     }
     const ticks0 = this.loop.ticks;
     const alpha = this.loop.advance(dt * scale, () => {
       if (!race) return this.pilot.step();
+      if (this.day) return this.day.day.step();
       if (this.bot && race.phase === 'racing') this.bot.drive(race);
       race.step();
     });
@@ -1084,6 +1164,16 @@ export class HiveScene extends Phaser.Scene {
     this.tele.alpha = alpha;
     this.tele.scale = scale;
     this.raceEvents();
+    const cd = this.day;
+    if (cd && race) {
+      this.broadcastCam(dt);
+      this.bcast?.update();
+      const over = race.phase === 'finished' && race.t - race.finishTime > 3.2;
+      if (over || (cd.until > 0 && (cd.day.tick >= cd.until || (race.phase === 'finished' && race.t - race.finishTime > 1.2)))) {
+        this.endCareerRace();
+        return;
+      }
+    }
     const dr = this.drill;
     if (dr && race) {
       this.hud.bannerLeft = race.phase === 'racing' ? Math.max(0.01, dr.def.limit - race.t) : dr.def.limit;
@@ -1262,6 +1352,13 @@ export class HiveScene extends Phaser.Scene {
     const fdt = Math.max(0, v.time - this.lastViewTime);
     this.fovPunch *= Math.exp(-fdt / 0.22);
     v.fov /= 1 + 0.13 * this.fovPunch;
+    // race day's broadcast framings: wide, tight, low (a dutch tilt)
+    if (this.day) {
+      const sh = this.camShot;
+      if (sh === 1) v.fov *= 0.8;
+      else if (sh === 2) v.fov *= 1.22;
+      else if (sh === 3) v.fov *= 0.92;
+    }
     // Zip banks into his sideways motion (tube orbit or open-space drift), smoothed
     const open = l(a.open, b.open);
     // tube and open-flight lean blended by openness (a hard switch at 0.5 popped Zip's tilt)
@@ -1280,6 +1377,10 @@ export class HiveScene extends Phaser.Scene {
     this.world.surge = this.gold;
     v.swayX = reducedMotion ? 0 : Math.sin(v.time * 0.9) * 0.6;
     v.swayY = reducedMotion ? 0 : Math.sin(v.time * 1.3 + 1) * 0.5 - (this.res.height > this.res.width ? this.res.height * 0.04 : 0);
+    if (this.day && this.camShot === 3) {
+      v.roll += 0.1;
+      v.swayY += this.res.height * 0.05;
+    } else if (this.day && this.camShot === 2) v.roll -= 0.05;
     // a fine buzz that grows with speed: still at cruise, rattling flat out on boost
     if (!reducedMotion) {
       this.shakeAmp += (this.shake - this.shakeAmp) * (1 - Math.exp(-fdt / 0.03));

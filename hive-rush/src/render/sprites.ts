@@ -590,6 +590,27 @@ export const RIVAL_LOOKS: BeeLook[] = [
 export const RIVAL_TRAILS = ['#ff3a2a', '#ffc21a', '#c060ff', '#e8f0ff', '#20f0ff'];
 /** TANK is huge */
 export const RIVAL_SCALE = [1, 1.45, 0.95, 1, 1];
+const BASE_LOOKS = RIVAL_LOOKS.slice();
+const BASE_TRAILS = RIVAL_TRAILS.slice();
+const BASE_SCALE = RIVAL_SCALE.slice();
+const BASE_NAMES = ['VEX', 'TANK', 'JINX', 'RONIN', 'GLITCH'];
+/** the royal newcomers: WRAITH (a shadow), NOVA (a blazing comet), AURA (the Queen's champion) */
+const EXTRA_LOOKS: Record<string, [BeeLook, string, number]> = {
+  WRAITH: [{ body: ['#141838', '#3a46a8', '#7a8aff', '#d8deff'], stripe: '#05060f', view: 'back', helmet: '#05060f', scarf: ['#7a8aff', '#2a3480'], wingStyle: 'swept' }, '#5a6aff', 1],
+  NOVA: [{ body: ['#7a2400', '#ff7a1a', '#ffc04a', '#fff4c0'], stripe: '#2a0800', view: 'back', helmet: '#ffffff', scarf: ['#ffe04a', '#ff7a00'], wingStyle: 'ember' }, '#ffa03a', 1],
+  AURA: [{ body: ['#8a6a00', '#ffd23a', '#fff08a', '#ffffff'], stripe: '#3a1a40', view: 'back', accessory: 'crown', scarf: ['#c040ff', '#701890'], wingStyle: 'crystal', glow: '#fff4a0' }, '#ffe86a', 1.15],
+};
+/** Dress the grid for a career field (render only; slot order). */
+export function useLooks(names: readonly string[]): void {
+  for (let i = 0; i < BASE_LOOKS.length; i++) {
+    const n = names[i] ?? '';
+    const j = BASE_NAMES.indexOf(n);
+    const x = EXTRA_LOOKS[n];
+    RIVAL_LOOKS[i] = j >= 0 ? BASE_LOOKS[j]! : x ? x[0] : BASE_LOOKS[i]!;
+    RIVAL_TRAILS[i] = j >= 0 ? BASE_TRAILS[j]! : x ? x[1] : BASE_TRAILS[i]!;
+    RIVAL_SCALE[i] = j >= 0 ? BASE_SCALE[j]! : x ? x[2] : BASE_SCALE[i]!;
+  }
+}
 export const LOOK_WORKER: BeeLook = { body: ['#c06a00', '#f5a300', '#ffd24a', '#fff0a0'], stripe: '#2a1a1a', view: 'back' };
 export const LOOK_WORKER_SIDE: BeeLook = { body: ['#c06a00', '#f5a300', '#ffd24a', '#fff0a0'], stripe: '#2a1a1a', view: 'side' };
 export const LOOK_WORKER_FACE: BeeLook = { body: ['#c06a00', '#f5a300', '#ffd24a', '#fff0a0'], stripe: '#2a1a1a', view: 'face' };

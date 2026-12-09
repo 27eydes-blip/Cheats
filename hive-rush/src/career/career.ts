@@ -88,7 +88,7 @@ export interface Career {
   week: number;
   league: number;
   /** this season: race index, Zip's places so far, how many seasons in this league */
-  season: { race: number; places: number[]; tries: number };
+  season: { race: number; places: number[]; tries: number; points?: Record<string, number>; strategy?: string };
   /** actions taken this week (3 then race day) */
   actions: ActionResult[];
   /** same training in a row (boredom) */
@@ -134,6 +134,8 @@ export function chooseEgg(c: Career, i: number, name: string): Bee {
   const L = c.legacy;
   if (L) egg.hue = Math.round(egg.hue * 0.5 + L.hue * 0.5);
   const b = hatch(egg, name, L ? L.head : 0, L ? L.gen + 1 : 1, L ? L.parent : '');
+  // a rival's name would mix up the standings
+  if (['VEX', 'TANK', 'JINX', 'RONIN', 'GLITCH', 'WRAITH', 'NOVA', 'AURA'].includes(b.name)) b.name = `${b.name} JR`;
   if (L && L.ability) {
     b.abilities.push(L.ability);
     b.equipped.push(L.ability);
@@ -310,4 +312,49 @@ export function endWeek(c: Career): void {
   c.actions = [];
   // mood drifts back towards NORMAL a little
   if (b.mood > 3 && (c.week & 1) === 0) moodShift(b, -1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// race day results and the season
+
+export interface RaceOutcome5 {
+  place: number;
+  purse: number;
+  points: number;
+  seasonOver: boolean;
+  promoted: boolean;
+  /** finishing order (names, Zip as his own name) */
+  order: string[];
+}
+
+/** Credit a race: record, mood, bond, fatigue, season points; returns what happened. */
+export function recordRace(c: Career, order: string[], purseBase: number, races: number, points: readonly number[]): RaceOutcome5 {
+  const b = c.bee!;
+  const place = order.indexOf(b.name) + 1;
+  const pts = (c.season.points ??= {});
+  order.forEach((n, i) => (pts[n] = (pts[n] ?? 0) + (points[i] ?? 0)));
+  c.season.places.push(place);
+  c.season.race++;
+  c.stats.races++;
+  b.record.races++;
+  if (place === 1) b.record.wins++;
+  if (place <= 3) b.record.podiums++;
+  // how it feels: wins lift, losses sting (a scrappy bee shrugs, a hothead fumes)
+  if (place === 1) moodShift(b, b.personality === 'showoff' || b.personality === 'hothead' ? 2 : 1);
+  else if (place >= 5 && b.personality !== 'scrappy') moodShift(b, b.personality === 'hothead' ? -2 : -1);
+  addBond(b, place === 1 ? 4 : 2);
+  b.fatigue = Math.min(100, b.fatigue + 10);
+  const seasonOver = c.season.race >= races;
+  return { place, purse: purseBase, points: points[place - 1] ?? 0, seasonOver, promoted: seasonOver && place <= 3, order };
+}
+
+/** End of a season: promotion (next league, trophy) or another go at this one. */
+export function closeSeason(c: Career, promoted: boolean, trophy: string): void {
+  if (promoted) {
+    c.league++;
+    c.stats.promos++;
+    c.bee!.record.trophies.push(trophy);
+    c.bee!.record.seasons++;
+    c.season = { race: 0, places: [], tries: 1, points: {}, strategy: c.season.strategy };
+  } else c.season = { race: 0, places: [], tries: c.season.tries + 1, points: {}, strategy: c.season.strategy };
 }
