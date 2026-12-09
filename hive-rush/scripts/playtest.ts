@@ -118,6 +118,8 @@ for (const o of outs) places[o.place - 1]!++;
 console.log(`places 1..6: ${places.join(' ')}`);
 console.log(`drafts ${avg((o) => o.drafts)}  slings ${avg((o) => o.slings)}  surges ${avg((o) => o.surges)}  bumps ${avg((o) => o.bumps)}`);
 const NAMES = ['VEX', 'TANK', 'JINX', 'RONIN', 'GLITCH'];
+const spreads = outs.map((o) => Math.max(...o.rt) - Math.min(...o.rt)).sort((a, b) => a - b);
+console.log(`rival finish spread (first to last rival): median ${spreads[Math.floor(N / 2)]!.toFixed(1)} s, range ${spreads[0]!.toFixed(1)}-${spreads[N - 1]!.toFixed(1)} s`);
 console.log('rival times', NAMES.map((n, i) => `${n} ${(outs.reduce((a, o) => a + o.rt[i]!, 0) / N).toFixed(1)}`).join(' '));
 console.log(
   'rivals (avg rival rank, hazard hits, shortcuts):',

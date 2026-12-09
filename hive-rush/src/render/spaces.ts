@@ -17,10 +17,11 @@ import { shortcutSide, SHORTCUT_X, SHORTCUT_Y, CURTAIN_U, CURTAIN_X, CURTAIN_HAL
 export { CURTAIN_U };
 import { zoneColor, zoneMixAt, type ZoneMix } from '../world/zones';
 import { lerpPacked, packHex } from './color';
-import { BLEND_ADD, BLEND_ALPHA, type DisplayList } from './displaylist';
+import { BLEND_ADD, BLEND_ALPHA, BLEND_NORMAL, type DisplayList } from './displaylist';
 import { flower, larva, LOOK_NURSE, LOOK_WASP, LOOK_WASP_SIDE, LOOK_WORKER, LOOK_WORKER_FACE, LOOK_WORKER_SIDE, queen, shard, sunflowerHead, bee } from './sprites';
 import { Z_MAX } from './tunnel';
 import type { PropFn, World } from './world';
+import { clipNear } from './clip';
 
 // ---------------------------------------------------------------------------------------------
 // palettes
@@ -68,9 +69,13 @@ function lineAt(seg: Segment, u: number): XY {
 // ---------------------------------------------------------------------------------------------
 // backgrounds
 
-/** A vertical gradient wall at depth z (world y stops), dithered 50% between sub-bands. */
-function gradientWall(w: World, z: number, stops: readonly number[], cols: readonly number[], sub = 4, dither = false): void {
+/**
+ * A vertical gradient wall at depth z (world y stops) in flat sub-bands. `smooth` doubles the
+ * bands; it used to dither between them, and a screen-space dither swims as the camera rolls.
+ */
+function gradientWall(w: World, z: number, stops: readonly number[], cols: readonly number[], sub = 4, smooth = false): void {
   const list = w.L.main;
+  if (smooth) sub *= 2;
   for (let i = 0; i < stops.length - 1; i++) {
     const y0 = stops[i]!;
     const y1 = stops[i + 1]!;
@@ -79,11 +84,7 @@ function gradientWall(w: World, z: number, stops: readonly number[], cols: reado
       const yb = y0 + ((y1 - y0) * (j + 1)) / sub;
       const ca = lp(cols[i]!, cols[i + 1]!, j / sub);
       const cb = lp(cols[i]!, cols[i + 1]!, (j + 1) / sub);
-      w.quad(list, -400, ya, z, 400, ya, z, 400, yb, z, -400, yb, z, ca, z, true);
-      if (dither) {
-        list.cmd[(list.nCmd - 1) * 8 + 4] = cb;
-        list.cmd[(list.nCmd - 1) * 8 + 5] = 8;
-      }
+      w.quad(list, -400, ya, z, 400, ya, z, 400, yb, z, -400, yb, z, lp(ca, cb, 0.5), z, true);
     }
   }
 }
@@ -128,7 +129,7 @@ export function drawSpaceBackground(w: World, vs: VisibleSegment): void {
         const f2 = Math.min(1, (i + 1) / (n - 1)) * 3;
         const k2 = Math.min(2, Math.floor(f2));
         const cb = lp(b[k2]!, b[k2 + 1]!, f2 - k2);
-        w.L.main.circle(cx, cy, r, ca, 0, 255, cb, 8);
+        w.L.main.circle(cx, cy, r, lp(ca, cb, 0.5));
       }
       g.circle(cx, cy, 30 + 6 * Math.sin(t * 3), b[3]!, BLEND_ADD, 70);
       break;
@@ -242,6 +243,20 @@ export function drawSpaceBackground(w: World, vs: VisibleSegment): void {
 function endWall(w: World, vs: VisibleSegment, wax: readonly number[], fill: number): void {
   const z = vs.ze;
   if (z > Z_MAX - 1 || z < 0.6) return;
+  // the far wall fades in over its first 12 m in range instead of appearing whole (round 23:
+  // the Drop's floor popped in over the shaft glow)
+  const k = Math.min(1, (Z_MAX - 1 - z) / 12);
+  // and fades out over the last metres as Zip flies through its mouth, handing over to the
+  // corridor walls behind it (it used to vanish at 0.6 m with its corners still on screen)
+  const n = Math.min(1, (z - 0.6) / 2.4);
+  const f = Math.round(255 * k * k * (3 - 2 * k) * n * n * (3 - 2 * n));
+  if (f <= 0) return;
+  w.setFade(f);
+  endWallBody(w, vs, wax, fill, z);
+  w.setFade(255);
+}
+
+function endWallBody(w: World, vs: VisibleSegment, wax: readonly number[], fill: number, z: number): void {
   const list = w.L.main;
   const t = w.t;
   // tube hexagon at the mouth (same scaling as the corridor rows behind it)
@@ -309,7 +324,10 @@ function endWall(w: World, vs: VisibleSegment, wax: readonly number[], fill: num
     for (let k = 1; k <= 3; k++) w.hex(list, hxw, hy - k * 0.05, z + k * 2.2, r * 0.9, lp(fill, INK, 0.5 + k * 0.12), 0, false);
     const tw = w.view.time;
     // peek: the shortcut is the Breach-red danger route, the main hole shows the colour of where it goes
-    const pulse = 0.85 + 0.15 * Math.sin(tw * 5);
+    // the peek glows hand over to the corridor's own exit light as Zip reaches the wall,
+    // instead of ballooning through the hole and vanishing on the next frame (round 23)
+    const near = Math.max(0, Math.min(1, (z - 0.5) / 6));
+    const pulse = (0.85 + 0.15 * Math.sin(tw * 5)) * near * near * (3 - 2 * near);
     w.P(hxw, hy, z + 3);
     w.L.glow.circle(w.px, w.py, r * w.k(z) * 1.1, RISK, BLEND_ADD, Math.round(150 * pulse));
     const dest = DEST[SEGMENTS[(vs.seg.index + 2) % SEGMENTS.length]!.kind] ?? GOLD;
@@ -320,7 +338,7 @@ function endWall(w: World, vs: VisibleSegment, wax: readonly number[], fill: num
       const a = (k / 8) * TAU + tw * 2.2 * side;
       w.P(hxw + Math.cos(a) * r * 1.55, hy + Math.sin(a) * r * 1.55, z);
       const b = (k + Math.floor(tw * 8)) % 3 === 0;
-      w.L.glow.circle(w.px, w.py, b ? 4 : 2.5, packHex('#ffe45a'), BLEND_ADD, b ? 200 : 110);
+      w.L.glow.circle(w.px, w.py, b ? 4 : 2.5, packHex('#ffe45a'), BLEND_ADD, Math.round((b ? 200 : 110) * near));
     }
   }
 }
@@ -575,7 +593,8 @@ function nurseryFloor(w: World, vs: VisibleSegment, zA: number, zB: number, y: n
   const kNear = Math.ceil((Math.max(zB, 0.8) - s0) / dzc);
   for (let k = kFar; k >= kNear - 1; k--) {
     const zc = s0 + k * dzc;
-    if (zc - r < 0.6 || zc > zA) continue;
+    // near tiles are clipped at the lens (floorHex), not dropped whole while still on screen
+    if (zc + r < 0.35 || zc > zA) continue;
     for (let c = -2; c <= 2; c++) {
       const x = c * dx + (k & 1 ? dx / 2 : 0);
       if (Math.abs(x) > 4.2 - r) continue;
@@ -595,14 +614,23 @@ function nurseryFloor(w: World, vs: VisibleSegment, zA: number, zB: number, y: n
 }
 
 /** Hexagon lying flat on the plane y = const. */
+const HEX3 = new Float64Array(18);
+const HEX3B = new Float64Array(24);
 function floorHex(w: World, list: DisplayList, x: number, y: number, zc: number, r: number, col: number): void {
   for (let i = 0; i < 6; i++) {
     const a = (i * Math.PI) / 3 + Math.PI / 6;
-    w.P(x + Math.cos(a) * r, y, zc + Math.sin(a) * r);
+    HEX3[i * 3] = x + Math.cos(a) * r;
+    HEX3[i * 3 + 1] = y;
+    HEX3[i * 3 + 2] = zc + Math.sin(a) * r;
+  }
+  const n = clipNear(HEX3, 6, HEX3B);
+  if (n < 3) return;
+  for (let i = 0; i < n; i++) {
+    w.P(HEX3B[i * 3]!, HEX3B[i * 3 + 1]!, HEX3B[i * 3 + 2]!);
     w.xs[i] = w.px;
     w.ys[i] = w.py;
   }
-  list.poly(w.xs, w.ys, 6, w.fc(col, zc));
+  list.poly(w.xs, w.ys, n, w.fc(col, Math.max(zc, 0.35)));
 }
 
 /** A side wall of giant brood cells (hex grid on the plane x = const). */
@@ -942,19 +970,23 @@ export const drawOrb: PropFn = (w, d, o) => {
   const x = d[o]!;
   const y = d[o + 1]!;
   const z = d[o + 2]!;
+  const nf = w.nearFade(z);
+  if (nf <= 0) return;
   const k = w.k(z);
   const r = Math.max(1, 0.085 * k);
   w.P(x, y, z);
   const pulse = 0.8 + 0.2 * Math.sin(w.view.time * 8 + d[o + 3]!);
-  w.L.glow.circle(w.px, w.py, r * 3.2 * pulse, packHex('#ffd23a'), BLEND_ADD, Math.round(90 * (1 - w.fogT(z))));
+  w.L.glow.circle(w.px, w.py, r * 3.2 * pulse, packHex('#ffd23a'), BLEND_ADD, Math.round(90 * (1 - w.fogT(z)) * nf));
   if (r < 1.6) {
     w.L.main.rect(Math.floor(w.px), Math.floor(w.py), 1, 1, packHex('#fff6a0'));
     return;
   }
-  w.L.main.circle(w.px, w.py, r + 1, INK);
-  w.L.main.circle(w.px, w.py, r, packHex('#ffc21a'));
-  w.L.main.circle(w.px - r * 0.25, w.py - r * 0.25, r * 0.55, packHex('#fff07a'));
-  w.L.main.rect(Math.floor(w.px - r * 0.45), Math.floor(w.py - r * 0.5), 1, 1, WHITE);
+  const bl = nf < 1 ? BLEND_ALPHA : BLEND_NORMAL;
+  const a = Math.round(255 * nf);
+  w.L.main.circle(w.px, w.py, r + 1, INK, bl, a);
+  w.L.main.circle(w.px, w.py, r, packHex('#ffc21a'), bl, a);
+  w.L.main.circle(w.px - r * 0.25, w.py - r * 0.25, r * 0.55, packHex('#fff07a'), bl, a);
+  if (nf >= 1) w.L.main.rect(Math.floor(w.px - r * 0.45), Math.floor(w.py - r * 0.5), 1, 1, WHITE);
 };
 
 export const drawRing: PropFn = (w, d, o) => {
@@ -963,16 +995,19 @@ export const drawRing: PropFn = (w, d, o) => {
   const z = d[o + 2]!;
   const R = d[o + 3]! || 1.05;
   const spin = w.view.time * 3;
-  w.hoop(w.L.main, x, y, z, R * 0.82, R, w.fc(packHex('#ff9a00'), z), w.fc(packHex('#ffe45a'), z), 18, 1.2);
-  w.hoop(w.L.main, x, y, z, R * 0.86, R * 0.96, w.fc(packHex('#ffd23a'), z), w.fc(packHex('#fff8c0'), z), 18);
+  const nf = w.nearFade(z);
+  if (nf <= 0) return;
+  const a = Math.round(255 * nf);
+  w.hoop(w.L.main, x, y, z, R * 0.82, R, w.fc(packHex('#ff9a00'), z), w.fc(packHex('#ffe45a'), z), 18, 1.2, a);
+  w.hoop(w.L.main, x, y, z, R * 0.86, R * 0.96, w.fc(packHex('#ffd23a'), z), w.fc(packHex('#fff8c0'), z), 18, 0, a);
   // twinkles running round the ring
   for (let i = 0; i < 4; i++) {
     const a = spin + (i * TAU) / 4;
     w.P(x + Math.cos(a) * R * 0.91, y + Math.sin(a) * R * 0.91, z);
-    w.L.glow.circle(w.px, w.py, Math.max(2, 0.12 * w.k(z)), WHITE, BLEND_ADD, 180);
+    w.L.glow.circle(w.px, w.py, Math.max(2, 0.12 * w.k(z)), WHITE, BLEND_ADD, Math.round(180 * nf));
   }
   w.P(x, y, z);
-  w.L.glow.circle(w.px, w.py, R * w.k(z) * 1.3, packHex('#ffb000'), BLEND_ADD, 26);
+  w.L.glow.circle(w.px, w.py, R * w.k(z) * 1.3, packHex('#ffb000'), BLEND_ADD, Math.round(26 * nf));
 };
 
 const drawBeeProp: PropFn = (w, d, o, ref) => {

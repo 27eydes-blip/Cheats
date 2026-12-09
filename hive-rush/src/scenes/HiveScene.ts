@@ -7,14 +7,15 @@
  */
 import Phaser from 'phaser';
 import { availableSize, chooseResolution, type Resolution } from '../core/display';
-import { FixedStepLoop, SIM_DT } from '../core/loop';
+import { FixedStepLoop, FramePacer, SIM_DT } from '../core/loop';
 import { loadSettings, readDevFlags, saveSettings, type DevFlags, type Settings } from '../core/settings';
 import { AttractPilot } from '../sim/attract';
 import type { RenderBackend } from '../render/backends/backend';
 import { Canvas2DBackend } from '../render/backends/canvas2d';
 import { GraphicsBackend } from '../render/backends/graphics';
 import { SoftBackend } from '../render/backends/soft';
-import { DisplayList } from '../render/displaylist';
+import { noise1 } from '../core/noise';
+import { BLEND_ALPHA, DisplayList } from '../render/displaylist';
 import { HivePostFX } from '../render/postfx';
 import { fovFor, type View } from '../render/tunnel';
 import { World } from '../render/world';
@@ -54,6 +55,8 @@ const store = {
 };
 
 const FRAME_KEY = 'hive-frame';
+const UI_KEY = 'hive-ui';
+const VEIL = 0xff0a0410;
 
 export interface HiveDebug {
   ready: boolean;
@@ -78,6 +81,8 @@ export interface HiveDebug {
   startRace(): void;
   /** the title's menu pills (frame pixels) */
   menu(): { id: string; x: number; y: number; w: number; h: number }[];
+  /** per-frame telemetry for the glitch tools: camera, Zip on screen, pacing, quality */
+  tele(): { s: number; roll: number; swayX: number; swayY: number; zipX: number; zipY: number; alpha: number; ticks: number; quality: number; scale: number; fov: number };
   /** test hook: set the race's Flow (1 = a Surge is ready) */
   setFlow(v: number): void;
   race(): { phase: string; place: number; t: number; pollen: number; s: number; meter: number; flow: number; surge: number; draft: number } | null;
@@ -103,6 +108,8 @@ export class HiveScene extends Phaser.Scene {
   private world = new World();
   private title = new TitleOverlay();
   private lists = { main: new DisplayList(), decal: new DisplayList(1024, 8192), glow: new DisplayList(2048, 16384), fg: new DisplayList(256, 4096), ui: new DisplayList(512, 4096) };
+  private worldLists = [this.lists.main, this.lists.decal, this.lists.glow, this.lists.fg];
+  private uiLists = [this.lists.ui];
   private race: Race | null = null;
   private hud = new RaceHud();
   private sfx = new Sfx();
@@ -122,9 +129,14 @@ export class HiveScene extends Phaser.Scene {
   private gold = 0;
   private flowLook = 0;
   private readonly rivalXY = { x: 0, y: 0 };
+  private readonly tele = { s: 0, roll: 0, swayX: 0, swayY: 0, zipX: 0, zipY: 0, alpha: 0, ticks: 0, quality: 0, scale: 1, fov: 1 };
   private backend!: RenderBackend;
   private tex: Phaser.Textures.CanvasTexture | null = null;
   private image: Phaser.GameObjects.Image | null = null;
+  /** HUD/title layer: its own transparent texture over the post-FX'd world, so chroma, bloom,
+   * vignette and grading never touch text (soft backend on WebGL only) */
+  private uiTex: Phaser.Textures.CanvasTexture | null = null;
+  private uiBackend: SoftBackend | null = null;
   private post: HivePostFX | null = null;
   private stats = new FrameStats();
   private perf!: PerfOverlay;
@@ -140,10 +152,28 @@ export class HiveScene extends Phaser.Scene {
   private lastViewTime = 0;
   /** extra camera shake (px) from hits, decaying */
   private shake = 0;
+  /** the shake actually applied: eased toward `shake` over ~30 ms so a hit ramps in, not pops */
+  private shakeAmp = 0;
+  /** frames presented so far (the canvas is revealed after the second) */
+  private presented = 0;
+  /** races started this session: repeats get the quick intro and countdown */
+  private racesRun = 0;
+  /**
+   * Scene-cut cover (0..1 of a dark veil over everything): the camera never hard-cuts on screen.
+   * A dip fades out first and runs `dipAction` at full cover; then it fades back in.
+   */
+  private veil = 0;
+  private dipAction: (() => void) | null = null;
   /** adaptive quality: 0 full, 1 shorter detail range, 2 reduced effects */
   private quality = 0;
-  private qualityTimer = 0;
+  /** seconds the frame cost has been over budget / comfortably under it */
+  private qualityOver = 0;
   private qualityCalm = 0;
+  /** smoothed CPU ms per frame for the quality governor */
+  private cpuEma = 0;
+  /** detail range, eased between quality levels so a change is a slow fade, not a pop */
+  private lodNear = 7.5;
+  private readonly pace = new FramePacer();
 
   constructor() {
     super('hive');
@@ -215,6 +245,7 @@ export class HiveScene extends Phaser.Scene {
       view: () => ({ ...this.view }),
       startRace: () => this.startRace(),
       menu: () => this.title.menu.map((m) => ({ ...m })),
+      tele: () => ({ ...this.tele }),
       setFlow: (v: number) => {
         if (this.race) this.race.flow = v;
       },
@@ -235,7 +266,11 @@ export class HiveScene extends Phaser.Scene {
   // race flow and input
 
   private startRace(): void {
-    const r = new Race(this.flags.seed, this.feel, 0);
+    // the last race's nemesis: whoever finished just ahead of Zip (or right behind a winner)
+    const last = this.race;
+    const nemesis = this.racesRun > 0 && last ? last.quip().who : -1;
+    const r = new Race(this.flags.seed, this.feel, 0, this.racesRun > 0);
+    this.racesRun++;
     this.race = r;
     this.pilot = r.pilot;
     this.showTitle = false;
@@ -243,7 +278,7 @@ export class HiveScene extends Phaser.Scene {
     this.world.taken = r.taken;
     this.world.rivalDz = new Float32Array(RIVALS);
     this.world.rivalPos = new Float32Array(RIVALS * 2);
-    this.hud.intro();
+    this.hud.intro(nemesis);
     this.hud.showHint = store.get(HINT_KEY) === null;
     this.hud.newBest = false;
     this.hud.reset();
@@ -255,6 +290,8 @@ export class HiveScene extends Phaser.Scene {
     this.boostId = -1;
     this.loop = new FixedStepLoop();
     this.lastViewTime = 0;
+    // the camera jumps to the start line: open on a dark veil that lifts, never a hard cut
+    this.veil = 0.9;
   }
 
   private toMenu(): void {
@@ -269,6 +306,24 @@ export class HiveScene extends Phaser.Scene {
     this.showTitle = true;
     this.loop = new FixedStepLoop();
     this.lastViewTime = 0;
+    this.veil = 0.9;
+  }
+
+  /** Fade to dark, run `action` (a camera jump) under full cover, fade back in. */
+  private dip(action: () => void): void {
+    if (this.dipAction) return;
+    this.dipAction = action;
+  }
+
+  private updateVeil(dt: number): void {
+    if (this.dipAction) {
+      this.veil = Math.min(1, this.veil + dt / 0.22);
+      if (this.veil >= 1) {
+        const a = this.dipAction;
+        this.dipAction = null;
+        a();
+      }
+    } else if (this.veil > 0) this.veil = Math.max(0, this.veil - dt / 0.35);
   }
 
   /** DOM pointer + keyboard. Drag anywhere steers (relative), the boost button is held. */
@@ -302,6 +357,8 @@ export class HiveScene extends Phaser.Scene {
         } else if (inRect(this.hud.menuBtn, p.x, p.y)) this.toMenu();
         return;
       }
+      // a tap during the rival intro skips the cards straight to the countdown
+      if (race.phase === 'countdown') race.skipIntro();
       const b = this.hud.boostBtn;
       if (Math.hypot(p.x - b.x, p.y - b.y) < b.r * 1.25) {
         this.boostId = e.pointerId;
@@ -349,6 +406,7 @@ export class HiveScene extends Phaser.Scene {
         if (down) {
           this.sfx.unlock();
           if (this.showTitle && !this.race) this.startRace();
+          else if (this.race?.phase === 'countdown' && !e.repeat) this.race.skipIntro();
           else if (this.race?.phase === 'finished' && k === ' ' && !e.repeat && this.race.t - this.race.finishTime > 1.2) this.startRace();
         }
       } else if (down && (k === 'enter' || k === 'r')) {
@@ -494,14 +552,23 @@ export class HiveScene extends Phaser.Scene {
       if (this.renderer.type === Phaser.WEBGL && !this.flags.noPost) {
         const r = this.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
         if (!r.pipelines.postPipelineClasses.has(HivePostFX.KEY)) r.pipelines.addPostPipeline(HivePostFX.KEY, HivePostFX);
-        this.cameras.main.setPostPipeline(HivePostFX.KEY);
-        const p = this.cameras.main.getPostPipeline(HivePostFX.KEY);
+        this.image.setPostPipeline(HivePostFX.KEY);
+        const p = this.image.getPostPipeline(HivePostFX.KEY);
         this.post = (Array.isArray(p) ? p[0] : p) as HivePostFX;
         this.world.gpuFlash = true;
+        if (this.backend instanceof SoftBackend) {
+          this.uiTex = this.textures.createCanvas(UI_KEY, W, H);
+          if (this.uiTex) {
+            this.add.image(0, 0, UI_KEY).setOrigin(0, 0).setDepth(1);
+            this.uiBackend = new SoftBackend(this.uiTex, true);
+          }
+        }
       }
     } else {
       this.tex.setSize(W, H);
       this.backend.resize(W, H);
+      this.uiTex?.setSize(W, H);
+      this.uiBackend?.resize(W, H);
     }
     this.image?.setVisible(!useGraphics);
     this.cameras.main.setSize(W, H);
@@ -561,13 +628,16 @@ export class HiveScene extends Phaser.Scene {
     if (Math.abs(on - this.world.title) < 0.002) this.world.title = on;
     if (this.race) return;
     this.pilot.pace += ((this.showTitle ? TITLE_PACE : 1) - this.pilot.pace) * k;
-    if (this.showTitle && this.pilot.cur.s > TITLE_TO && this.pilot.cur.s < TITLE_TO + 40) this.jumpTo(TITLE_FROM);
+    // the hover loops back through a dip to dark, not a visible jump
+    if (this.showTitle && this.pilot.cur.s > TITLE_TO - 4 && this.pilot.cur.s < TITLE_TO + 40) this.dip(() => this.jumpTo(TITLE_FROM));
   }
 
-  override update(): void {
-    const now = performance.now();
-    const realDt = this.lastNow ? (now - this.lastNow) / 1000 : 1 / 60;
+  override update(time: number): void {
+    // pace from the rAF timestamp (vsync-aligned), not the moment update() happens to run
+    const now = Number.isFinite(time) && time > 0 ? time : performance.now();
+    const rawDt = this.lastNow ? (now - this.lastNow) / 1000 : 1 / 60;
     this.lastNow = now;
+    const realDt = this.pace.step(rawDt);
     const t0 = performance.now();
 
     let dt = realDt;
@@ -590,7 +660,11 @@ export class HiveScene extends Phaser.Scene {
       }
       if (race.phase === 'racing' && race.toGo < 22) scale = Math.min(scale, 0.42 + 0.58 * (race.toGo / 22));
     }
+    const ticks0 = this.loop.ticks;
     const alpha = this.loop.advance(dt * scale, () => (race ? race.step() : this.pilot.step()));
+    this.tele.ticks = this.loop.ticks - ticks0;
+    this.tele.alpha = alpha;
+    this.tele.scale = scale;
     this.raceEvents();
     this.shake = Math.max(0, this.shake - dt * 4);
     const t1 = performance.now();
@@ -606,22 +680,42 @@ export class HiveScene extends Phaser.Scene {
     L.ui.reset();
     this.adaptQuality(realDt);
     const reduced = this.settings.reducedEffects || this.quality >= 2;
-    this.world.t.lodNear = this.quality === 0 ? 7.5 : 5.5;
     if (!this.flags.capture) beginSpriteFrame(1.2);
     L.fg.reset();
     this.world.frame(this.view, L, reduced, EXPRS[this.pilot.cur.expr] ?? 'smile');
     const seg = segmentAt(this.view.s + 2);
     this.title.draw(L.ui, this.res.width, this.res.height, this.view.time, this.showTitle, seg.open ? seg.index : -1, vdt);
+    const tl = this.tele;
+    tl.s = this.view.s;
+    tl.roll = this.view.roll;
+    tl.swayX = this.view.swayX;
+    tl.swayY = this.view.swayY;
+    tl.fov = this.view.fov;
+    tl.zipX = this.world.zipScreenX;
+    tl.zipY = this.world.zipScreenY;
+    tl.quality = this.quality;
     this.hud.zipX = this.world.zipScreenX;
     this.hud.zipY = this.world.zipScreenY;
     if (this.race) this.hud.draw(L.ui, this.res.width, this.res.height, this.race, vdt, this.race.boostHeld, this.view.time);
+    this.updateVeil(this.flags.capture ? vdt : realDt);
+    if (this.veil > 0.004) {
+      const e = this.veil * this.veil * (3 - 2 * this.veil);
+      // over the world only: the title and HUD stay put while the camera cuts behind them
+      L.fg.rect(0, 0, this.res.width, this.res.height, VEIL, BLEND_ALPHA, Math.round(255 * e));
+    }
     this.audio(seg.kind);
     const t2 = performance.now();
 
     // --- draw -------------------------------------------------------------------------------
-    this.backend.draw([L.main, L.decal, L.glow, L.fg, L.ui], this.world.clearColor(this.view.s));
+    if (this.uiBackend) {
+      this.backend.draw(this.worldLists, this.world.clearColor(this.view.s));
+      this.uiBackend.draw(this.uiLists, 0);
+    } else {
+      this.backend.draw([L.main, L.decal, L.glow, L.fg, L.ui], this.world.clearColor(this.view.s));
+    }
     const t3 = performance.now();
     this.backend.present();
+    this.uiBackend?.present();
     const t4 = performance.now();
 
     this.updatePost();
@@ -637,6 +731,9 @@ export class HiveScene extends Phaser.Scene {
     last.frame = realDt * 1000;
     this.stats.push(realDt * 1000, last.cpu);
     if (window.__hive) window.__hive.frames++;
+    // show the canvas once two real frames have been presented (the first can still be an
+    // empty texture on some GPUs); CSS fades it in
+    if (++this.presented === 2) document.getElementById('game')?.classList.add('ready');
     this.perf.update(realDt, this.stats, `${this.res.width}x${this.res.height} x${this.res.scale}  ${this.backend.name}  q${this.quality} cells ${this.world.t.stats.cells} polys ${this.world.t.stats.polys} props ${this.world.stats.props}\n${segmentAt(this.view.s).kind} s ${this.view.s.toFixed(0)} m  v ${this.view.speed.toFixed(1)}`);
   }
 
@@ -661,29 +758,35 @@ export class HiveScene extends Phaser.Scene {
    * range, then fall back to reduced effects; step back up when there is headroom again.
    * Off in capture mode so captures are reproducible.
    */
+  /**
+   * Adaptive quality with hysteresis: step down only after 1 s over budget, step up only
+   * after 5 s comfortably under, and let the detail range glide to its new value (below).
+   */
   private adaptQuality(dt: number): void {
     if (this.flags.quality !== null) {
       this.quality = this.flags.quality;
-      return;
-    }
-    if (this.flags.capture) return;
-    this.qualityTimer += dt;
-    if (this.qualityTimer < 1.5) return;
-    this.qualityTimer = 0;
-    const cpu = this.stats.summary().cpuP50;
-    if (cpu > 10 && this.quality < 2) {
-      this.quality++;
-      this.qualityCalm = 0;
-      this.stats.reset();
-    } else if (cpu < 4.5 && this.quality > 0) {
-      if (++this.qualityCalm >= 4) {
+    } else if (!this.flags.capture) {
+      const cpu = this.stats.last.cpu;
+      this.cpuEma += (cpu - this.cpuEma) * Math.min(1, dt / 0.25);
+      this.qualityOver = this.cpuEma > 10 ? this.qualityOver + dt : 0;
+      this.qualityCalm = this.cpuEma < 4.5 ? this.qualityCalm + dt : 0;
+      if (this.qualityOver > 1 && this.quality < 2) {
+        this.quality++;
+        this.qualityOver = 0;
+        this.qualityCalm = 0;
+        this.stats.reset();
+      } else if (this.qualityCalm > 5 && this.quality > 0) {
         this.quality--;
+        this.qualityOver = 0;
         this.qualityCalm = 0;
         this.stats.reset();
       }
-    } else {
-      this.qualityCalm = 0;
     }
+    const target = this.quality === 0 ? 7.5 : 5.5;
+    // capture and pinned quality jump straight there (deterministic frames)
+    if (this.flags.capture || this.flags.quality !== null) this.lodNear = target;
+    else this.lodNear += (target - this.lodNear) * Math.min(1, dt / 0.8);
+    this.world.t.lodNear = this.lodNear;
   }
 
   private buildView(alpha: number): void {
@@ -723,7 +826,8 @@ export class HiveScene extends Phaser.Scene {
     v.fov /= 1 + 0.13 * this.fovPunch;
     // Zip banks into his sideways motion (tube orbit or open-space drift), smoothed
     const open = l(a.open, b.open);
-    const lat = open > 0.5 ? b.ovx * 0.11 : (b.thetaVel - (b.theta - b.roll) * 2) * 0.2;
+    // tube and open-flight lean blended by openness (a hard switch at 0.5 popped Zip's tilt)
+    const lat = b.ovx * 0.11 * open + (b.thetaVel - (b.theta - b.roll) * 2) * 0.2 * (1 - open);
     this.bank += (Math.max(-1, Math.min(1, lat)) - this.bank) * (1 - Math.exp(-fdt / 0.07));
     this.world.bank = this.race ? this.bank : this.bank * 0.5;
     this.world.trailFire = v.boost;
@@ -738,9 +842,11 @@ export class HiveScene extends Phaser.Scene {
     v.swayY = reducedMotion ? 0 : Math.sin(v.time * 1.3 + 1) * 0.5 - (this.res.height > this.res.width ? this.res.height * 0.04 : 0);
     // a fine buzz that grows with speed: still at cruise, rattling flat out on boost
     if (!reducedMotion) {
-      const amp = Math.min(1.1, Math.max(0, v.speed - 19) * 0.12) + v.boost * 0.45 + this.shake;
-      v.swayX += (Math.sin(v.time * 71) + Math.sin(v.time * 43.7)) * 0.5 * amp;
-      v.swayY += (Math.cos(v.time * 59) + Math.sin(v.time * 37.3)) * 0.5 * amp;
+      this.shakeAmp += (this.shake - this.shakeAmp) * (1 - Math.exp(-fdt / 0.03));
+      const amp = Math.min(1.1, Math.max(0, v.speed - 19) * 0.12) + v.boost * 0.45 + this.shakeAmp;
+      // smooth noise at ~6 Hz: a rattle that glides, never a frame-to-frame jump
+      v.swayX += noise1(v.time * 6, 1) * amp;
+      v.swayY += noise1(v.time * 6, 2) * amp;
     }
   }
 

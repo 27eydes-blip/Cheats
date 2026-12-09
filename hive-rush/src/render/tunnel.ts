@@ -8,6 +8,7 @@
  * shimmer, meniscus), brood (larva wiggling), pollen (granules), torn, royal.
  */
 import { hash01 } from '../core/rng';
+import { noise1 } from '../core/noise';
 import { BendTable } from '../world/bend';
 import { CellTypeCache } from '../world/cells';
 import { APOTHEM, CELL_W, COLS, CR, NX, NY, R, ROW, TX, TY, VX, VY } from '../world/geometry';
@@ -24,7 +25,7 @@ import {
   type ZoneMix,
 } from '../world/zones';
 import { lerpPacked } from './color';
-import { BLEND_ADD, BLEND_NORMAL, type DisplayList } from './displaylist';
+import { BLEND_ADD, BLEND_ALPHA, BLEND_NORMAL, type DisplayList } from './displaylist';
 
 /**
  * Field of view scale for a frame: speed and boost widen it, and so does open space (a big room
@@ -75,6 +76,8 @@ export const Z_FAR = 17.2;
 export const Z_MAX = 52;
 const LOD_NEAR = 9;
 const LOD_MID = 14;
+/** metres over which a cell cross-fades into its next level of detail */
+const LOD_FADE = 1.5;
 /** shade -> ramp step for wax rims */
 const LV = 3.9;
 
@@ -103,6 +106,9 @@ export class TunnelRenderer {
   stats: TunnelStats = { cells: 0, polys: 0 };
   /** distance (m) inside which cells get full recess/bevel detail; lowered by adaptive quality */
   lodNear = LOD_NEAR;
+  /** blend mode / alpha for cell detail: alpha while a cell cross-fades between LODs */
+  private fb = BLEND_NORMAL;
+  private fa = 255;
 
   /** projected vanishing point of the current frame */
   vpx = 0;
@@ -217,7 +223,8 @@ export class TunnelRenderer {
     zoneMixAt(v.s + Z_FAR, this.mix);
     const fogFar = zoneColor(this.mix, 'fogFar');
     const vp = zoneColor(this.mix, 'vpGlow');
-    // the far end of the tunnel: stepped, dithered glow rings into the vanishing point
+    // the far end of the tunnel: stepped glow rings into the vanishing point. Flat colours: a
+    // screen-space dither inside a ring that moves with the camera swims (round 23)
     const rings = 6;
     const base = this.vpr * 1.2;
     for (let i = 0; i < rings; i++) {
@@ -225,7 +232,7 @@ export class TunnelRenderer {
       const r = base * (1 - t * 0.8);
       const a = lerpPacked(fogFar, vp, t * t * 0.75);
       const b = lerpPacked(fogFar, vp, Math.min(1, (t + 1 / rings) * (t + 1 / rings) * 0.75));
-      main.circle(this.vpx, this.vpy, r, a, BLEND_NORMAL, 255, b, 6);
+      main.circle(this.vpx, this.vpy, r, lerpPacked(a, b, 6 / 16));
     }
     // soft additive halo over the far cells
     glow.circle(this.vpx, this.vpy, base * 2.6, vp, BLEND_ADD, 10);
@@ -245,9 +252,9 @@ export class TunnelRenderer {
     let ambient = zoneScalar(m, 'ambient');
     const flicker = zoneScalar(m, 'flicker');
     if (flicker > 0) {
-      const tq = Math.floor(v.time * 11);
-      const f = hash01(tq, 7, 99);
-      ambient *= 1 - flicker * (f > 0.82 ? 0.9 : f * 0.25);
+      // a smooth, uneasy breathing of the light; the old 11 Hz random steps strobed (round 23)
+      const f = 0.5 + 0.5 * noise1(v.time * 3.5, 99);
+      ambient *= 1 - flicker * 0.45 * f;
     }
     const lampI = zoneScalar(m, 'lamp');
     const glowCol = zoneColor(m, 'glow');
@@ -278,14 +285,18 @@ export class TunnelRenderer {
     const h1 = hash01(r, c, 1);
     const h2 = hash01(r, c, 2);
     const fogJ = hash01(r, c, 5);
+    // LOD with cross-fade bands: across the last LOD_FADE metres before each switch the coarser
+    // level is drawn and the finer one fades in over it, so detail never pops (round 23)
     const lod = zc < this.lodNear ? 0 : zc < LOD_MID ? 1 : 2;
+    const fadeNear = lod === 0 && !reduced ? Math.min(1, (this.lodNear - zc) / LOD_FADE) : 1;
+    const fadeMid = lod === 1 ? Math.min(1, (LOD_MID - zc) / LOD_FADE) : 1;
 
-    // fog level (per-cell random rounding dithers the depth bands)
-    let fl = Math.floor(fogT * (FOG_LEVELS - 1) + fogJ);
-    if (fl > FOG_LEVELS - 1) fl = FOG_LEVELS - 1;
+    // fog level: continuous (blended between table rows), so a cell's colour glides as it nears;
+    // stepped, randomly rounded levels made cells change colour in visible jumps (round 23)
+    const fl = fogT * (FOG_LEVELS - 1);
     const emissive = type === CELL.honey || type === CELL.royal;
-    let flE = Math.floor(fogT * fogT * (FOG_LEVELS - 1) + fogJ);
-    if (flE > FOG_LEVELS - 1) flE = FOG_LEVELS - 1;
+    const flE = fogT * fogT * (FOG_LEVELS - 1);
+    void fogJ;
 
     // lighting at the cell centre (cross-section units scaled by the local radius)
     this.bend.sample(zc, this.bs);
@@ -343,7 +354,7 @@ export class TunnelRenderer {
 
       const rimRamp =
         type === CELL.royal ? RAMP.royal : type === CELL.torn ? RAMP.torn : h2 < 0.5 ? RAMP.wax : RAMP.waxAlt;
-      if (lod === 2) {
+      if (lod === 2 || fadeMid < 1) {
         // far: one flat polygon tinted by what the cell holds
         let ramp = rimRamp;
         let s = shade * 0.82;
@@ -365,9 +376,10 @@ export class TunnelRenderer {
           s = shade * 0.62;
         }
         this.emitRamp(main, this.rimX, this.rimY, n, set, ramp, f, s * LV, true);
-        continue;
+        if (lod === 2) continue;
+        this.fade(fadeMid);
       }
-      const nearDetail = lod === 0 && !reduced;
+      const nearDetail = lod === 0 && !reduced && fadeNear >= 1;
       // mid distance: the rim is one hex under the opening; near: bevelled ring segments below
       if (!nearDetail) this.emitRamp(main, this.rimX, this.rimY, n, set, rimRamp, fl, shade * LV, true);
 
@@ -393,21 +405,35 @@ export class TunnelRenderer {
         this.opY[i] = this.py;
       }
 
-      if (lod === 1 || reduced) {
+      if (lod === 1 || reduced || fadeNear < 1) {
         this.drawOpeningFlat(main, type, set, n, fl, flE, shade, h1, h2);
         this.emitLip(main, idx, n, set, rimRamp, fl, shade, spec, zc);
+        this.fade(1);
         if (emissive && !reduced) this.emitGlow(lists.glow, glowCol, fogT, h1, zc, n);
-        continue;
+        if (fadeNear >= 1 || lod !== 0 || reduced) continue;
+        this.fade(fadeNear);
       }
 
       // --- near: bevelled wax rim + recessed cell with parallax --------------------------------
       this.emitRimBevel(main, idx, n, set, rimRamp, fl, shade, spec);
       this.drawCavity(lists, type, set, idx, n, wallU, u0, zc, fl, flE, shade, h1, h2, r, c, Lx, Ly, Lz, att, ambient, corner);
       this.emitGlint(main, idx, set, rimRamp, fl, spec, zc);
-      if (emissive) this.emitGlow(lists.glow, glowCol, fogT, h1, zc, n);
+      this.fade(1);
+      if (emissive && fadeNear >= 1) this.emitGlow(lists.glow, glowCol, fogT, h1, zc, n);
     }
     if (any) this.stats.cells++;
     if (any && !corner) this.maybeWorker(lists.decal, r, c, u0, zc, set, fl, type);
+  }
+
+  /** Cell detail drawn from here on blends in at `k` (1 = opaque, the normal path). */
+  private fade(k: number): void {
+    if (k >= 1) {
+      this.fb = BLEND_NORMAL;
+      this.fa = 255;
+    } else {
+      this.fb = BLEND_ALPHA;
+      this.fa = Math.max(1, Math.round(k * k * (3 - 2 * k) * 255));
+    }
   }
 
   private offscreen(xs: Float32Array, ys: Float32Array, n: number): boolean {
@@ -438,24 +464,15 @@ export class TunnelRenderer {
     level: number,
     count: boolean,
   ): void {
-    const lv = clamp(level, 0, RAMP_STEPS - 1.001);
-    const i0 = Math.floor(lv);
-    // dither fraction quantised to 0/25/50/75%: classic ordered-dither patterns
-    let fr = Math.round((lv - i0) * 4) * 4;
-    let ia = i0;
-    if (fr >= 16) {
-      ia = i0 + 1;
-      fr = 0;
-    }
-    const ib = Math.min(RAMP_STEPS - 1, ia + 1);
-    const baseIdx = (ramp * FOG_LEVELS + fog) * RAMP_STEPS;
-    list.poly(xs, ys, n, set.fogged[baseIdx + ia]!, set.fogged[baseIdx + ib]!, fr);
+    // one flat colour, blended between ramp steps and fog levels: no screen-space dither that
+    // swims as the camera moves, no colour steps as the cell nears (round 23)
+    const col = rampBlend(set.fogged, ramp, fog, level);
+    list.poly(xs, ys, n, col, col, 0, this.fb, this.fa);
     if (count) this.stats.polys++;
   }
 
   private rampColor(set: RampSet, ramp: number, fog: number, level: number): number {
-    const i = clamp(Math.round(level), 0, RAMP_STEPS - 1);
-    return set.fogged[(ramp * FOG_LEVELS + fog) * RAMP_STEPS + i]!;
+    return rampBlend(set.fogged, ramp, fog, level);
   }
 
   private drawOpeningFlat(
@@ -527,8 +544,8 @@ export class TunnelRenderer {
     const k = idx.indexOf(0);
     if (k < 0) return;
     const g = this.rampColor(set, ramp, fl, 7);
-    main.rect(Math.floor(this.opX[k]!), Math.floor(this.opY[k]!) - 1, 1, 1, g);
-    if (spec > 0.8 && zc < 6) main.rect(Math.floor(this.opX[k]!) + 1, Math.floor(this.opY[k]!) - 1, 1, 1, g);
+    main.rect(Math.floor(this.opX[k]!), Math.floor(this.opY[k]!) - 1, 1, 1, g, this.fb, this.fa);
+    if (spec > 0.8 && zc < 6) main.rect(Math.floor(this.opX[k]!) + 1, Math.floor(this.opY[k]!) - 1, 1, 1, g, this.fb, this.fa);
   }
 
   /** Lit chevron on the near lip of the opening (the "thick lit upper lip") plus the wet glint. */
@@ -550,15 +567,15 @@ export class TunnelRenderer {
       const b = idx[(i + 1) % n]!;
       // near edges: those touching the near tip (vertex 0) of the hex
       if (!((a === 0 && b === 1) || (a === 5 && b === 0))) continue;
-      main.line(this.opX[i]!, this.opY[i]!, this.opX[(i + 1) % n]!, this.opY[(i + 1) % n]!, hi);
+      main.line(this.opX[i]!, this.opY[i]!, this.opX[(i + 1) % n]!, this.opY[(i + 1) % n]!, hi, this.fb, this.fa);
     }
     if (spec > 0.35) {
       // wet specular glint at the near tip
       const k = idx.indexOf(0);
       if (k >= 0) {
         const g = this.rampColor(set, ramp, fl, 7);
-        main.rect(Math.floor(this.opX[k]!), Math.floor(this.opY[k]!) - 1, 1, 1, g);
-        if (spec > 0.8 && zc < 6) main.rect(Math.floor(this.opX[k]!) + 1, Math.floor(this.opY[k]!) - 1, 1, 1, g);
+        main.rect(Math.floor(this.opX[k]!), Math.floor(this.opY[k]!) - 1, 1, 1, g, this.fb, this.fa);
+        if (spec > 0.8 && zc < 6) main.rect(Math.floor(this.opX[k]!) + 1, Math.floor(this.opY[k]!) - 1, 1, 1, g, this.fb, this.fa);
       }
     }
   }
@@ -779,11 +796,11 @@ export class TunnelRenderer {
     if (type === CELL.honey) {
       // meniscus: bright arc along the far edge of the honey surface
       const col = this.rampColor(set, RAMP.honey, flE, 6.5);
-      main.line(this.bkX[2]!, this.bkY[2]!, this.bkX[3]!, this.bkY[3]!, col);
-      main.line(this.bkX[3]!, this.bkY[3]!, this.bkX[4]!, this.bkY[4]!, col);
+      main.line(this.bkX[2]!, this.bkY[2]!, this.bkX[3]!, this.bkY[3]!, col, this.fb, this.fa);
+      main.line(this.bkX[3]!, this.bkY[3]!, this.bkX[4]!, this.bkY[4]!, col, this.fb, this.fa);
       if (zc < 5 && shimmer > 0.7) {
         const g = this.rampColor(set, RAMP.honey, flE, 7);
-        main.rect(Math.floor(bx + br * 0.2), Math.floor(by - br * 0.25), 1, 1, g);
+        main.rect(Math.floor(bx + br * 0.2), Math.floor(by - br * 0.25), 1, 1, g, this.fb, this.fa);
       }
     } else if (type === CELL.brood && zc < 7.5 && br > 2.2) {
       // larva: a pale C of three segments with a slow idle wiggle
@@ -795,10 +812,10 @@ export class TunnelRenderer {
         const sx = bx + Math.cos(ang) * br * 0.34;
         const sy = by + Math.sin(ang) * br * 0.34;
         const col = this.rampColor(set, RAMP.larva, fl, 2.4 + k * 0.7 + shade * 1.4);
-        main.circle(sx, sy, seg * (k === 1 ? 1.15 : 0.95), col);
+        main.circle(sx, sy, seg * (k === 1 ? 1.15 : 0.95), col, this.fb, this.fa);
       }
       const hiC = this.rampColor(set, RAMP.larva, fl, 6);
-      main.rect(Math.floor(bx + Math.cos(base + wig) * br * 0.34), Math.floor(by + Math.sin(base + wig) * br * 0.34 - seg * 0.5), 1, 1, hiC);
+      main.rect(Math.floor(bx + Math.cos(base + wig) * br * 0.34), Math.floor(by + Math.sin(base + wig) * br * 0.34 - seg * 0.5), 1, 1, hiC, this.fb, this.fa);
     } else if (type === CELL.pollen && zc < 8 && br > 1.8) {
       // packed granules
       const ramp = backRamp;
@@ -807,14 +824,14 @@ export class TunnelRenderer {
         const a = hash01(r * 13 + k, c, 61) * 6.283;
         const d = Math.sqrt(hash01(r * 13 + k, c, 67)) * br * 0.75;
         const lvl = hash01(r * 13 + k, c, 71) < 0.5 ? backLevel + 1.6 : backLevel - 1.8;
-        main.rect(Math.floor(bx + Math.cos(a) * d), Math.floor(by + Math.sin(a) * d), 1, 1, this.rampColor(set, ramp, fl, lvl));
+        main.rect(Math.floor(bx + Math.cos(a) * d), Math.floor(by + Math.sin(a) * d), 1, 1, this.rampColor(set, ramp, fl, lvl), this.fb, this.fa);
       }
     } else if (type === CELL.royal) {
       // ornate rim: bright ring around the opening
       const col = this.rampColor(set, RAMP.royal, flE, 6.4);
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
-        main.line(this.opX[i]!, this.opY[i]!, this.opX[j]!, this.opY[j]!, col);
+        main.line(this.opX[i]!, this.opY[i]!, this.opX[j]!, this.opY[j]!, col, this.fb, this.fa);
       }
     }
   }
@@ -870,3 +887,27 @@ export class TunnelRenderer {
 }
 
 export { CELL_W, CR, ROW, APOTHEM };
+
+/** Bilinear lookup in a pre-fogged ramp table: fractional ramp step and fractional fog level. */
+export function rampBlend(T: Uint32Array, ramp: number, fog: number, level: number): number {
+  const lv = level <= 0 ? 0 : level >= RAMP_STEPS - 1 ? RAMP_STEPS - 1.0001 : level;
+  const fg = fog <= 0 ? 0 : fog >= FOG_LEVELS - 1 ? FOG_LEVELS - 1.0001 : fog;
+  const i0 = lv | 0;
+  const f0 = fg | 0;
+  const fi = lv - i0;
+  const ff = fg - f0;
+  const b0 = (ramp * FOG_LEVELS + f0) * RAMP_STEPS + i0;
+  const b1 = b0 + RAMP_STEPS;
+  const a = T[b0]!;
+  const b = T[b0 + 1]!;
+  const c = T[b1]!;
+  const d = T[b1 + 1]!;
+  const w00 = (1 - fi) * (1 - ff);
+  const w01 = fi * (1 - ff);
+  const w10 = (1 - fi) * ff;
+  const w11 = fi * ff;
+  const r = (a & 255) * w00 + (b & 255) * w01 + (c & 255) * w10 + (d & 255) * w11;
+  const g = ((a >>> 8) & 255) * w00 + ((b >>> 8) & 255) * w01 + ((c >>> 8) & 255) * w10 + ((d >>> 8) & 255) * w11;
+  const bl = ((a >>> 16) & 255) * w00 + ((b >>> 16) & 255) * w01 + ((c >>> 16) & 255) * w10 + ((d >>> 16) & 255) * w11;
+  return ((0xff << 24) | (((bl + 0.5) | 0) << 16) | (((g + 0.5) | 0) << 8) | ((r + 0.5) | 0)) >>> 0;
+}

@@ -10,7 +10,11 @@ export class SoftBackend implements RenderBackend {
   private raster!: SoftRaster;
   private ctx: CanvasRenderingContext2D;
 
-  constructor(private readonly tex: Phaser.Textures.CanvasTexture) {
+  constructor(
+    private readonly tex: Phaser.Textures.CanvasTexture,
+    /** a transparent straight-alpha layer (the HUD) instead of an opaque frame */
+    private readonly straight = false,
+  ) {
     this.ctx = tex.getContext();
     this.resize(tex.width, tex.height);
   }
@@ -18,6 +22,7 @@ export class SoftBackend implements RenderBackend {
   resize(w: number, h: number): void {
     this.image = this.ctx.createImageData(w, h);
     this.raster = new SoftRaster(w, h, new Uint32Array(this.image.data.buffer));
+    this.raster.straight = this.straight;
   }
 
   get pixels(): Uint32Array {

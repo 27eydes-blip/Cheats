@@ -34,3 +34,12 @@ describe('software raster', () => {
     expect(r.buf[0]).toBe(0xffffffff);
   });
 });
+
+describe('raster: empty spans', () => {
+  it('a rect clipped away entirely off the left edge draws nothing (no TypedArray.fill wrap)', () => {
+    const r = new SoftRaster(64, 32);
+    r.clear(0xff000000);
+    r.rect(-646, -38, 1, 78, 0xffffffff, 0, 255);
+    expect(r.buf.every((p) => p === 0xff000000)).toBe(true);
+  });
+});

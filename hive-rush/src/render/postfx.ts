@@ -13,12 +13,18 @@ const BRIGHT = `
 precision mediump float;
 uniform sampler2D uMainSampler;
 uniform float uThreshold;
+uniform vec2 uTexel;
 varying vec2 outTexCoord;
-void main() {
-  vec3 c = texture2D(uMainSampler, outTexCoord).rgb;
+vec3 tap(vec2 o) {
+  vec3 c = texture2D(uMainSampler, outTexCoord + o * uTexel).rgb;
   float l = max(c.r, max(c.g, c.b));
-  float k = smoothstep(uThreshold, 1.0, l);
-  gl_FragColor = vec4(c * k, 1.0);
+  return c * smoothstep(uThreshold, 1.0, l);
+}
+void main() {
+  // a 2x2 box of thresholded taps per half-res texel: a single bright pixel always lands in
+  // exactly one box, so small sparks bloom steadily instead of blinking as they move
+  vec3 c = tap(vec2(-0.5, -0.5)) + tap(vec2(0.5, -0.5)) + tap(vec2(-0.5, 0.5)) + tap(vec2(0.5, 0.5));
+  gl_FragColor = vec4(c * 0.25, 1.0);
 }`;
 
 const BLUR = `
@@ -110,9 +116,10 @@ void main() {
     col = clamp(col, 0.0, 1.0);
   }
   // film grain, applied before quantisation: it only nudges which palette colour a pixel
-  // dithers to, so the output stays palette-exact (living grain, not smeared noise)
+  // dithers to, so the output stays palette-exact. Static: a per-frame reseed made the
+  // palette dither crawl (Run 3 glitch hunt)
   if (uGrain > 0.0) {
-    col += (hash(px + floor(uTime * 12.0) * 17.0) - 0.5) * uGrain;
+    col += (hash(px) - 0.5) * uGrain;
   }
   // palette quantisation with ordered dither
   if (uQuant > 0.0) {
@@ -188,6 +195,7 @@ export class HivePostFX extends Phaser.Renderer.WebGL.Pipelines.PostFXPipeline {
     const useBloom = p.bloom > 0;
     if (useBloom) {
       this.set1f('uThreshold', 0.72, bright);
+      this.set2f('uTexel', 1 / target.width, 1 / target.height, bright);
       this.bindAndDraw(target, h1, true, true, bright);
       this.set2f('uDir', 1 / h1.width, 0, blur);
       this.bindAndDraw(h1, h2, true, true, blur);

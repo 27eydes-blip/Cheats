@@ -178,3 +178,33 @@ describe('race', () => {
   });
 });
 
+
+describe('race intro (Run 3)', () => {
+  const ticksToGo = (r: Race): number => {
+    let n = 0;
+    while (r.phase === 'countdown' && n < 1000) {
+      r.step();
+      n++;
+    }
+    return n;
+  };
+  it('the first race keeps the full 4.4 s intro; repeat races reach GO in under 3 s', () => {
+    expect(ticksToGo(new Race(7, DEFAULT_FEEL, 0))).toBeGreaterThanOrEqual(263);
+    const quick = ticksToGo(new Race(7, DEFAULT_FEEL, 0, true));
+    expect(quick / 60).toBeLessThan(3);
+  });
+  it('a tap skips the intro cards to the countdown, once', () => {
+    const r = new Race(7, DEFAULT_FEEL, 0);
+    for (let i = 0; i < 10; i++) r.step();
+    expect(r.skipIntro()).toBe(true);
+    expect(r.skipIntro()).toBe(false);
+    // the 3-2-1 beeps still fire after a skip
+    const counts: number[] = [];
+    while (r.phase === 'countdown') {
+      r.step();
+      for (const e of r.events) if (e.type === 'count') counts.push(e.a);
+      r.events.length = 0;
+    }
+    expect(counts).toEqual([3, 2, 1]);
+  });
+});

@@ -35,7 +35,7 @@ import {
 } from "../world/track";
 import { AttractPilot, type PilotControl } from "./attract";
 import type { Feel } from "./feel";
-import { ROSTER } from "./rivals";
+import { paceCurve, ROSTER } from "./rivals";
 
 export const RIVALS = 5;
 export type RacePhase = "countdown" | "racing" | "finished";
@@ -71,6 +71,9 @@ const COUNT_FROM = 3;
 /** the countdown starts this long before "3": time for the rival intro cards */
 export const INTRO = 1.4;
 export const SURGE_TIME = 6;
+/** repeat races: 0.6 s for the nemesis card, then 3-2-1 at 0.7 s a beat (2.7 s to GO) */
+export const QUICK_INTRO = 0.6;
+export const QUICK_BEAT = 0.7;
 /** a deterministic 0..1 per (rival, item): each rival sees each item its own way */
 const hash = (a: number, b: number): number => {
   const x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
@@ -94,6 +97,10 @@ export class Race {
   phase: RacePhase = "countdown";
   /** seconds since GO (race clock); negative during the countdown */
   t = -COUNT_FROM - INTRO;
+  /** seconds per countdown number (1 on a session's first race, quicker on repeats) */
+  beat = 1;
+  /** seconds of intro cards before the countdown (cut short by skipIntro) */
+  intro = INTRO;
   readonly start: number;
   readonly finishS: number;
   /** 0 there, 1 collected, 2 hit */
@@ -163,7 +170,14 @@ export class Race {
     seed: number,
     readonly feel: Feel,
     start = 0,
+    /** a repeat race this session: a short intro and a quick countdown (under 3 s in all) */
+    quick = false,
   ) {
+    if (quick) {
+      this.beat = QUICK_BEAT;
+      this.intro = QUICK_INTRO;
+    }
+    this.t = -COUNT_FROM * this.beat - this.intro;
     this.start = start;
     this.finishS = start + TRACK_LENGTH;
     this.rng = new Rng(seed ^ 0x5eed);
@@ -191,7 +205,7 @@ export class Race {
     for (let i = 0; i < RIVALS; i++) {
       this.rivalS[i] = start + 3 + i * 2.2;
       this.rivalPrev[i] = this.rivalS[i]!;
-      this.rivalSkill[i] = ROSTER[i]!.pace * (0.99 + this.rng.float() * 0.02);
+      this.rivalSkill[i] = ROSTER[i]!.pace * (0.98 + this.rng.float() * 0.04);
       this.rivalSpeed[i] = 0;
       this.rivalFinish[i] = 0;
       this.rivalSlow[i] = 1;
@@ -206,6 +220,19 @@ export class Race {
   /** Zip's track distance (unwrapped, from the race start). */
   get zipS(): number {
     return this.pilot.cur.s + ZIP_AHEAD;
+  }
+
+  /** Tap during the intro cards: jump straight to the countdown. */
+  skipIntro(): boolean {
+    const countStart = -COUNT_FROM * this.beat;
+    if (this.phase !== "countdown" || this.t >= countStart - 0.05) return false;
+    this.t = countStart - 0.01;
+    return true;
+  }
+
+  /** Seconds into the intro (0 at the start of a race, `intro` when the countdown begins). */
+  get introT(): number {
+    return this.t + COUNT_FROM * this.beat + this.intro;
   }
 
   step(): void {
@@ -230,8 +257,8 @@ export class Race {
     this.t += dt;
 
     if (this.phase === "countdown") {
-      const n0 = Math.ceil(-prevT);
-      const n1 = Math.ceil(-this.t);
+      const n0 = Math.ceil(-prevT / this.beat);
+      const n1 = Math.ceil(-this.t / this.beat);
       if (n1 !== n0 && n1 >= 1 && n1 <= COUNT_FROM)
         this.events.push({ type: "count", a: n1 });
       if (this.t >= 0) {
@@ -536,6 +563,25 @@ export class Race {
       tg.x += (c.x - tg.x) * 0.75;
       tg.y += (c.y - tg.y) * 0.75;
     }
+    // give Zip room: near him, steer the line away from his (TANK barely bothers; VEX's
+    // block above still cuts in, but stops short of contact)
+    {
+      const c = this.pilot.cur;
+      const dzz = this.zipS - s;
+      if (this.phase === "racing" && dzz > -3 && dzz < 4) {
+        const ax = tg.x - c.x;
+        const ay = tg.y - c.y;
+        const d = Math.hypot(ax, ay);
+        const room = 1.7;
+        if (d < room) {
+          const k2 = (R.unstoppable ? 0.35 : 1.4) * (room - d);
+          const ux = d > 1e-3 ? ax / d : i % 2 ? 1 : -1;
+          const uy = d > 1e-3 ? ay / d : 0;
+          tg.x += ux * k2;
+          tg.y += uy * k2;
+        }
+      }
+    }
     // a human mistake: a moment of a bad line
     if (this.rivalWobT[i]! > 0) {
       this.rivalWobT[i] = this.rivalWobT[i]! - dt;
@@ -583,9 +629,11 @@ export class Race {
       this.aim(i, dt);
       const rel = this.rivalS[i]! - me;
       let band = 1;
-      // at most 8% either way
-      if (rel > 18) band = 1 - Math.min(0.08, (rel - 18) * 0.003);
-      else if (rel < -14) band = 1 + Math.min(0.08, (-14 - rel) * 0.003);
+      // a mild band (at most 4% either way, only when far off) so the pack still strings out
+      if (rel > 30) band = 1 - Math.min(0.04, (rel - 30) * 0.002);
+      else if (rel < -24) band = 1 + Math.min(0.04, (-24 - rel) * 0.002);
+      const prog = (this.rivalS[i]! - this.start) / (this.finishS - this.start);
+      band *= paceCurve(i, prog, Math.max(0, this.t));
       if (this.rivalBoost[i]! > 0)
         this.rivalBoost[i] = this.rivalBoost[i]! - dt;
       else if (this.rng.float() < dt * R.boostRate)
@@ -719,12 +767,13 @@ export class Race {
       this.rivalY[i] = this.rivalY[i]! - ny * them;
       if (surging) this.rivalSlow[i] = 0.55;
       else if (dz > 0)
+        // a bump costs a little, not the race (Run 3: was 0.9, and 0.78 off TANK)
         this.ctl.speedMul = Math.min(
           this.ctl.speedMul,
-          R.unstoppable ? 0.78 : 0.9,
+          R.unstoppable ? 0.88 : 0.95,
         );
-      else this.rivalSlow[i] = Math.min(this.rivalSlow[i]!, 0.85);
-      this.rivalBumpT[i] = 1.5;
+      else this.rivalSlow[i] = Math.min(this.rivalSlow[i]!, 0.9);
+      this.rivalBumpT[i] = 2.5;
       this.bumps++;
       this.events.push({ type: "bump", a: i });
     }

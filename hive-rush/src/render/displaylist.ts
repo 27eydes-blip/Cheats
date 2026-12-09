@@ -60,7 +60,19 @@ export class DisplayList {
     }
   }
 
+  /**
+   * Opacity (0..255) applied to everything emitted while it is below 255: opaque draws become
+   * alpha blends, blended ones scale. Props passing the lens fade with it (round 23).
+   */
+  fade = 255;
+
   private head(op: number, n: number, colA: number, colB: number, frac: number, blend: number, alpha: number): void {
+    if (this.fade < 255 && op !== OP_CLIP) {
+      if (blend === BLEND_NORMAL) {
+        blend = BLEND_ALPHA;
+        alpha = this.fade;
+      } else alpha = Math.round((alpha * this.fade) / 255);
+    }
     const o = this.nCmd * CMD_STRIDE;
     const c = this.cmd;
     c[o] = op;
@@ -142,6 +154,8 @@ export class DisplayList {
   }
 
   sprite(s: Sprite, x: number, y: number): void {
+    // sprites have no alpha path: a fading sprite drops out at half opacity
+    if (this.fade < 128) return;
     this.ensure(2);
     this.head(OP_SPRITE, this.sprites.length, 0, 0, 0, BLEND_NORMAL, 255);
     this.sprites.push(s);

@@ -35,3 +35,37 @@ export class FixedStepLoop {
     this.acc = 0;
   }
 }
+
+/**
+ * Frame pacing: rAF timestamps jitter by a millisecond or two even on a steady display, and
+ * feeding that jitter straight to the sim makes motion stutter (a 16.2 ms frame followed by a
+ * 17.1 ms one). The pacer tracks the display's refresh interval and hands out exactly that,
+ * repaying any real drift gradually so long-run time still matches the wall clock. Real
+ * hitches pass through (clamped to 0.1 s) instead of being smoothed into slow motion.
+ */
+export class FramePacer {
+  /** estimated refresh interval (s) */
+  interval = 1 / 60;
+  /** wall time not yet handed out (s), positive or negative */
+  private debt = 0;
+
+  step(raw: number): number {
+    if (!(raw > 0)) return 0;
+    if (raw > 0.1) raw = 0.1;
+    // a frame within 30% of the interval is a normal frame: learn the interval from it
+    const off = Math.abs(raw - this.interval);
+    const near = off < this.interval * 0.3;
+    // settle fast while far from the display's rate (a 120 Hz screen), then hold steady
+    if (near) this.interval += (raw - this.interval) * (off > this.interval * 0.15 ? 0.25 : 0.05);
+    else if (raw < this.interval * 0.7) this.interval += (raw - this.interval) * 0.25;
+    if (!near) {
+      // a real hitch (or a faster display): pass it through, drop any accumulated debt
+      this.debt = 0;
+      return raw;
+    }
+    this.debt += raw - this.interval;
+    const repay = this.debt * 0.1;
+    this.debt -= repay;
+    return this.interval + repay;
+  }
+}

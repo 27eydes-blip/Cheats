@@ -197,3 +197,68 @@ test.describe('race', () => {
     expect(r.cpuP95).toBeLessThan(12);
   });
 });
+
+test.describe('steadiness (Run 3 glitch hunt)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+
+  test('stationary camera: Zip and the camera never wobble between two positions', async ({ page }) => {
+    await boot(page, '?capture&notitle&at=40&speed=0');
+    const pts = await page.evaluate(async () => {
+      const h = window.__hive!;
+      const out: { x: number; y: number; sx: number; sy: number }[] = [];
+      for (let i = 0; i < 240; i++) {
+        await h.frame(1 / 60);
+        const t = h.tele();
+        out.push({ x: t.zipX, y: t.zipY, sx: t.swayX, sy: t.swayY });
+      }
+      return out;
+    });
+    // A-B-A on whole pixels: the sprite steps one way and straight back (the classic jitter)
+    let wobbles = 0;
+    let worstStep = 0;
+    for (let i = 2; i < pts.length; i++) {
+      for (const k of ['x', 'y', 'sx', 'sy'] as const) {
+        const a = Math.round(pts[i - 2]![k]);
+        const b = Math.round(pts[i - 1]![k]);
+        const c = Math.round(pts[i]![k]);
+        if (a === c && b !== a) wobbles++;
+        worstStep = Math.max(worstStep, Math.abs(c - b));
+      }
+    }
+    console.log(`[steady] A-B-A wobbles ${wobbles}, worst step ${worstStep}px`);
+    expect(wobbles).toBe(0);
+    // the bee carves the tube smoothly: never more than 2 px in a frame with the camera still
+    expect(worstStep).toBeLessThanOrEqual(2);
+  });
+
+  test('frame-time hitch detector: no frame costs over 2x the median through title and race', async ({ page, browserName }) => {
+    // two fresh loads of the same seeded race: a hitch our code causes (a sprite baked mid-race,
+    // a big allocation) lands on the same frame both times; GC and timer noise do not
+    const run = async (): Promise<number[]> => {
+      await boot(page, '?capture&race&seed=7');
+      return page.evaluate(async () => {
+        const h = window.__hive!;
+        const out: number[] = [];
+        for (let i = 0; i < 120; i++) await h.frame(1 / 60);
+        for (let i = 0; i < 720; i++) {
+          await h.frame(1 / 60);
+          out.push(h.stats().last.cpu);
+        }
+        return out;
+      });
+    };
+    const a = await run();
+    const b = await run();
+    const limitOf = (cpu: number[]): number => {
+      const sorted = [...cpu].sort((x, y) => x - y);
+      // timer granularity: some engines round performance.now() to 1 ms (and jitter it); a 2x
+      // test on a 1 ms median would measure the clock, so the limit never drops below 4 ms
+      return Math.max(2 * sorted[Math.floor(sorted.length / 2)]!, 4);
+    };
+    const la = limitOf(a);
+    const lb = limitOf(b);
+    const hitches = a.map((v, i) => ({ i, a: v, b: b[i]! })).filter((f) => f.a > la && f.b > lb);
+    console.log(`[hitch ${browserName}] limits ${la.toFixed(2)}/${lb.toFixed(2)} ms, max ${Math.max(...a).toFixed(2)}/${Math.max(...b).toFixed(2)} ms, repeatable over: ${JSON.stringify(hitches.slice(0, 8))}`);
+    expect(hitches).toEqual([]);
+  });
+});

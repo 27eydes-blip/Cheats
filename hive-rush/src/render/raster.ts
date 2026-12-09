@@ -18,6 +18,11 @@ export class SoftRaster {
   cy0 = 0;
   cx1 = 0;
   cy1 = 0;
+  /**
+   * Straight-alpha target (the HUD layer): blended draws accumulate coverage in the alpha
+   * byte over a transparent clear, so the layer composites cleanly over the post-FX'd world.
+   */
+  straight = false;
 
   constructor(w: number, h: number, buf?: Uint32Array) {
     this.w = w;
@@ -136,6 +141,10 @@ export class SoftRaster {
 
   /** Fill pixels x0..x1 (inclusive) on row y. */
   span(y: number, x0: number, x1: number, a: number, b: number, frac: number, blend: number, alpha: number): void {
+    // an empty span must draw nothing: TypedArray.fill reads a negative end as "from the end of
+    // the buffer", so a rect clipped away to the left (x1 < 0) used to flood most of the frame
+    // with its colour for one frame (ART_LOG round 23: the dark/white full-screen flashes)
+    if (x1 < x0) return;
     const buf = this.buf;
     const row = y * this.w;
     if (blend === 0) {
@@ -166,20 +175,24 @@ export class SoftRaster {
         }
         for (let k = 0; i <= row + x1; i++, k++) buf[i] = k === 0 ? p0 : k === 1 ? p1 : p2;
       }
+    } else if (this.straight) {
+      this.spanStraight(row, x0, x1, a, blend, alpha);
     } else if (blend === 1) {
       // additive, scaled by alpha/255
       const k = alpha / 255;
       const sr = (a & 255) * k;
       const sg = ((a >>> 8) & 255) * k;
       const sb = ((a >>> 16) & 255) * k;
-      const bo = (y & 3) << 2;
+      // rounded, not dithered: a screen-space dither under a glow that moves with the world
+      // crawled (round 23); integer bands stay put on the glow
+      const r0 = sr + 0.5;
+      const g0 = sg + 0.5;
+      const b0 = sb + 0.5;
       for (let x = x0; x <= x1; x++) {
         const d = buf[row + x]!;
-        // ordered dither on the fractional part keeps low-alpha glows from banding
-        const t = (BAYER4[bo + (x & 3)]! + 0.5) / 16;
-        let r = (d & 255) + sr + t;
-        let g = ((d >>> 8) & 255) + sg + t;
-        let bl = ((d >>> 16) & 255) + sb + t;
+        let r = (d & 255) + r0;
+        let g = ((d >>> 8) & 255) + g0;
+        let bl = ((d >>> 16) & 255) + b0;
         if (r > 255) r = 255;
         if (g > 255) g = 255;
         if (bl > 255) bl = 255;
@@ -199,6 +212,38 @@ export class SoftRaster {
         const bl = ((d >>> 16) & 255) * ik + sb;
         buf[row + x] = (0xff000000 | ((bl | 0) << 16) | ((g | 0) << 8) | (r | 0)) >>> 0;
       }
+    }
+  }
+
+  /** Blended span into a straight-alpha target: "over" for alpha, coverage-from-light for additive. */
+  private spanStraight(row: number, x0: number, x1: number, a: number, blend: number, alpha: number): void {
+    const buf = this.buf;
+    const sr = a & 255;
+    const sg = (a >>> 8) & 255;
+    const sb = (a >>> 16) & 255;
+    let k = alpha / 255;
+    // additive light on a transparent layer: coverage follows the light's brightness
+    if (blend === 1) k *= Math.max(sr, sg, sb) / 255;
+    if (k <= 0) return;
+    for (let x = x0; x <= x1; x++) {
+      const d = buf[row + x]!;
+      const da = (d >>> 24) / 255;
+      const oa = k + da * (1 - k);
+      const wd = (da * (1 - k)) / oa;
+      const ws = k / oa;
+      let r = (d & 255) * wd + sr * ws;
+      let g = ((d >>> 8) & 255) * wd + sg * ws;
+      let bl = ((d >>> 16) & 255) * wd + sb * ws;
+      if (blend === 1 && da > 0) {
+        // light over existing HUD ink adds, as on the opaque target
+        r = (d & 255) + sr * k;
+        g = ((d >>> 8) & 255) + sg * k;
+        bl = ((d >>> 16) & 255) + sb * k;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        if (bl > 255) bl = 255;
+      }
+      buf[row + x] = ((Math.round(oa * 255) << 24) | ((bl | 0) << 16) | ((g | 0) << 8) | (r | 0)) >>> 0;
     }
   }
 

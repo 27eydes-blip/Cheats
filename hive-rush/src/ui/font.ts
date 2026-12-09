@@ -56,6 +56,12 @@ function buildSet(src: Record<string, string>): GlyphSet {
         hi = Math.max(hi, i);
       }
     });
+    // digits keep their full cell (tabular figures): a trimmed "1" made counters and timers
+    // shuffle sideways as their values changed (round 23)
+    if (ch >= '0' && ch <= '9') {
+      lo = 0;
+      hi = rows[0]!.length - 1;
+    }
     map.set(ch, { w: hi - lo + 1, rows: rows.map((r) => r.slice(lo, hi + 1)) });
   }
   return { h, map };

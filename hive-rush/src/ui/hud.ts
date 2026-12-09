@@ -11,7 +11,7 @@ import { packHex } from '../render/color';
 import { BLEND_ADD, BLEND_ALPHA, type DisplayList, type Sprite } from '../render/displaylist';
 import { RIVAL_TRAILS } from '../render/sprites';
 import type { Race } from '../sim/race';
-import { INTRO, RIVALS } from '../sim/race';
+import { RIVALS } from '../sim/race';
 import { ROSTER } from '../sim/rivals';
 import { CREDIT } from './title';
 import { bakeText, type TextStyle } from './font';
@@ -210,32 +210,44 @@ export class RaceHud {
   }
 
   /** A new race: the rival intro cards play over the countdown. */
-  intro(): void {
+  intro(nemesis = -1): void {
+    this.nemesis = nemesis;
     this.quip = null;
     this.warn.t = 9;
   }
 
+  /** rival shown alone on a repeat race's intro (-1: the full roster) */
+  nemesis = -1;
+
   /** Rival cards: each slides in with its colour, name and catchphrase, then all fly off at GO. */
   private cards(ui: DisplayList, W: number, H: number, race: Race): void {
-    const e = race.t + 3 + INTRO;
+    const e = race.introT;
     const gone = race.phase === 'racing' ? easeInCubic(race.t / 0.45) : 0;
     if (gone >= 1) return;
     const big = W < 260 ? 1 : 2;
     const ch = 8 * big + 12;
     const y0 = Math.round(H * 0.37);
+    // repeat races: only the nemesis (who beat you last time) gets a card
+    const only = this.nemesis;
     for (let i = 0; i < RIVALS; i++) {
+      if (only >= 0 && i !== only) continue;
       const R = ROSTER[i]!;
-      const k = easeOutBack((e - 0.1 - i * 0.32) / 0.3);
+      const slot = only >= 0 ? 0 : i;
+      const k = easeOutBack((e - 0.1 - slot * 0.32) / 0.3);
       if (k <= 0) continue;
       const name = this.label(R.name, big, [WHITE, CREAM, packHex('#e8c48a')], 'n');
       const ph = this.txt(`"${R.phrase}"`, { fill: CREAM, shadow: SHADOW }, 'ph');
       const cw = Math.max(name.w, ph.w) + 14;
-      const x = Math.round(this.safe.left + 4 - (1 - k) * (cw + 10) - gone * (cw + 20) * (1 + i * 0.3));
-      const y = y0 + i * (ch + 3);
+      const x = Math.round(this.safe.left + 4 - (1 - k) * (cw + 10) - gone * (cw + 20) * (1 + slot * 0.3));
+      const y = y0 + slot * (ch + 3);
       ui.rect(x, y, cw, ch, SHADOW, BLEND_ALPHA, 170);
       ui.rect(x, y, 3, ch, TRAILS[i]!);
       ui.sprite(name, x + 7, y + 2);
       ui.sprite(ph, x + 7, y + 3 + name.h);
+      if (only >= 0) {
+        const tag = this.label('NEMESIS', 1, [packHex('#ff9a8a'), RED, RED], 'nm');
+        ui.sprite(tag, x + cw - tag.w - 3, y - tag.h - 1);
+      }
     }
   }
 
@@ -354,10 +366,11 @@ export class RaceHud {
 
     // --- countdown: each number drops in with an overshoot -----------------------------------
     const cp = this.countPop;
-    if (cp.n >= 0 && cp.t < (cp.n === 0 ? 0.8 : 1)) {
+    const bt = cp.n === 0 ? 0.8 : race.beat;
+    if (cp.n >= 0 && cp.t < bt) {
       const s = cp.n === 0 ? this.label('GO!', big + 4, GREEN, 'g') : this.label(`${cp.n}`, big + 5, HONEY, 'h');
-      const k = easeOutBack(cp.t / 0.3);
-      const out = cp.t > 0.7 ? easeInCubic((cp.t - 0.7) / 0.3) : 0;
+      const k = easeOutBack(cp.t / (0.3 * Math.min(1, bt)));
+      const out = cp.t > bt - 0.3 ? easeInCubic((cp.t - (bt - 0.3)) / 0.3) : 0;
       const y = Math.round(H * 0.3 - s.h / 2 - (1 - k) * 24 - out * 18);
       ui.sprite(s, Math.round((W - s.w) / 2), y);
     }

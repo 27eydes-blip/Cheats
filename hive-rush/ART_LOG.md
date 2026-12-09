@@ -670,3 +670,62 @@ Rival character shows in the numbers: RONIN almost never hits anything (0.1 haza
   - GARAGE, DAILY and RANKS show a "COMING SOON" toast.
   - SETTINGS opens a DOM sheet: music, SFX, mute, haptics, reduced effects. Changes apply at once and persist.
 - Tapping PLAY, or anywhere else, goes straight into the countdown with no fade.
+
+## Round 23: Run 3: the glitch hunt
+
+**Method.** `scripts/frames.mjs` records every frame at 60 fps in capture mode (no skipping) with per-frame telemetry: camera, Zip's screen position, sim ticks, interpolation alpha, quality. `scripts/glitch.py` then steps through each run and flags:
+- **flicker:** A-B-A pixels (a pixel changes and changes back next frame);
+- **pop:** frame difference far above its ±10-frame median;
+- **flash:** a one-frame brightness spike;
+- **zip wobble:** a second-difference spike in Zip's screen position.
+
+A Node scan (render every tick of a full lap offline, flag mean-luminance jumps and any single draw covering more than 60% of the screen) found the culprits behind each flag.
+
+Scenarios: title (180 frames), stationary camera at 40 m and 340 m, a fly-through of every space type (300 frames each: 50 corridor→Chamber, 175 Chamber fork, 285 River, 485 Drop, 675 Nursery, 875 Outside fork, 1100 Breach, 1295 Royal), a Surge (480 frames) and a full bot race (4,700 frames, 78 s). Captures are in `docs/art/run3/`.
+
+### Glitch list (before), with timestamps, and what fixed each one
+
+| # | Where / when (capture, time) | Glitch | Cause | Fix |
+|---|---|---|---|---|
+| 1 | Outside 1.83 s, 4.38 s; Breach 3.48 s, 4.85 s; race 6.8 s, 15.2 s, 30.8 s, 32.3 s, 39.7 s, 44.9 s, 48.5 s, 58.1 s | Whole frame goes dark purple or white for exactly one frame (flash metric 66–175) | A rect clipped wholly off the left edge gave `TypedArray.fill` a negative end index, which counts from the end of the buffer: one tiny off-screen rect flooded most of the frame | `span()` returns on an empty span; unit test added |
+| 2 | Corridor→Chamber 0.25 s | Chamber props (comb chunk, pole) drawn over the corridor walls for single frames | Props were flushed by a depth threshold, so a prop just short of the chamber start drew in the corridor pass, unclipped | Props carry their segment tag; stable sort by (segment, depth, push order) |
+| 3 | Every corridor | Wall cells change colour in visible steps as they approach; screen-space dither swims as the camera sways | Fog levels were stepped and randomly rounded; ramp shades dithered with a screen-anchored Bayer pattern | Continuous fog and ramp blending (bilinear in the pre-fogged tables), one flat colour per polygon |
+| 4 | Chamber 2.5 s and others | Pollen orbs and rings balloon through the lens then vanish (flash 24) | Drawn at full opacity right up to the near plane | Generic per-prop fade across 1.2→0.35 m (display-list `fade`), orbs and rings fade too |
+| 5 | Nursery, Outside, River | Near floor tiles, flowers and quads vanish whole while still on screen, or project thousands of pixels wide | Whole-tile culling at 0.6 m; no near-plane clipping | Sutherland–Hodgman near clip (`render/clip.ts`) for world quads and floor hexes |
+| 6 | Corridor→Chamber 1.20 s (f72) | A big white exit glow vanishes the frame the corridor ends; screen brightens in one frame | Exit light stayed at full strength to the mouth; entry burst started at full strength | Exit light hands over over the last 6 m; entry burst swells over ~3 m |
+| 7 | Chamber exit (s 221) | Destination-colour peek glow balloons through the exit hole, then vanishes | No fade with distance | Peek glows fade over the last 6 m before the wall |
+| 8 | Drop 560 m; Nursery exit 812 m | The far end wall pops in at draw distance; at the exit its corners vanish at 0.6 m | Hard visibility limits | End walls fade in over their first 12 m in range and out over the last 2.4 m |
+| 9 | Corridor→Chamber f72, Royal, race 42.4 s, 49.4 s | Zip jumps ±2–4 px for a frame at every open-space entry | The entry shake started at full amplitude (2.4 px) on the first open frame, and used 61/53 rad/s sines (random-looking jumps at 60 Hz) | Smooth value noise (`core/noise.ts`) with an eased attack; the speed buzz and hit shake use it too, and hit shake ramps in over 30 ms |
+| 10 | Every open-space entry | Zip's tilt pops | Lean formula switched hard at openness 0.5 | Tube and open lean blended by openness |
+| 11 | Breach approach | Light strobes | Ambient flicker was 11 Hz random steps | Smooth noise breathing |
+| 12 | Far tunnel, glows | Far-end rings and low-alpha glows crawl | Screen-space dither inside moving shapes; Bayer dither in additive blend | Flat ring colours, rounded additive |
+| 13 | Corridor cells at 7.5 m and 14 m | Cell detail pops between LOD levels | Hard LOD switch | 1.5 m cross-fade bands at both LOD boundaries |
+| 14 | Any device near budget | Quality level flip-flops, detail range jumps | 1.5 s check with no hysteresis; hard lodNear switch | Step down after 1 s over budget, up after 5 s comfortably under; detail range glides over ~0.8 s |
+| 15 | All frames | Uneven motion from rAF timestamp jitter | Raw frame deltas, timed from inside update() | `FramePacer`: vsync timestamp, snap to the learned refresh interval with drift repaid, spikes clamped at 0.1 s; 120 Hz learned within ~10 frames |
+| 16 | HUD | Chromatic aberration, bloom, vignette and gold grade applied to text | HUD in the same texture as the world | HUD and title on their own straight-alpha layer composited after post-FX |
+| 17 | Bloom | Small bright sparks blink as they move | Half-res bright pass point-sampled one pixel in four | 2×2 box of thresholded taps |
+| 18 | Post grain | Dither crawl | Grain re-seeded 12×/s | Static grain |
+| 19 | HUD numbers | Counters shuffle sideways | Proportional "1" | Tabular digits |
+| 20 | Startup | Blank or unscaled canvas for a frame | Canvas shown before the first frame | Canvas hidden until two frames are presented, then a 0.3 s fade |
+| 21 | Race start, rematch, menu, title loop | Hard camera cuts | Camera jumps on screen | A dark veil over the world: lifts after a cut; the title loop dips out and back in |
+
+**Not glitches (kept):** Zip's and the rivals' wing flap; the deliberate speed buzz at top speed; hazards and lanterns passing close (now faded).
+
+**Pixel camera note.** The view is a projected 3D tunnel, not a scrolling plane, so there is no single scroll offset to snap. The shimmer the brief describes came from screen-anchored dither (#3, #12, #18) and stepped colours, and those are gone. Sprites are snapped once after projection (`Math.round`) and HUD positions are integers.
+
+### After (same captures, same metrics)
+
+| Capture | flash max before → after | pop max before → after |
+|---|---|---|
+| River 285 | 10.3 → 5.6 | 3.04 → 1.37 |
+| Drop 485 | 23.8 → 7.6 | 1.73 → 1.83 |
+| Nursery 675 | 15.1 → 6.8 | 1.66 → 1.42 |
+| Outside 875 | 107.3 → 5.0 | 6.47 → 2.16 |
+| Breach 1100 | 175.1 → 4.9 | 13.26 → 2.10 |
+| Royal 1295 | 5.2 → 3.6 | 3.04 → 1.47 |
+| Surge (8 s) | 14.3 → 14.0 | 1.71 → 1.45 |
+| Full race (78 s) | 106.2 → 16.8 | 6.85 → 2.80 |
+
+Zip wobbles in the full race went from 5 to 1; the one left (65.2 s) is a rival bump shove, which is intentional. The Surge's flash values are its gold-grade pulses. The largest remaining race "flash" (34.7 s) was a Nursery pillar fading past the lens in about one frame at full speed, so the pass fade now starts right behind Zip (1.2 m) and takes 2–3 frames. Strips: `docs/art/run3/glitch_*.png` (before on top, after below).
+
+The remaining flash values (3–8) are legitimate motion: a lantern or hazard passing close, the entry swell. The offline full-lap scan shows no single-frame luminance jump above 25/255 anywhere on the track (before: 9 such frames, up to 105).

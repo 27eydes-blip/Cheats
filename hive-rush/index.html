@@ -33,6 +33,13 @@
         image-rendering: pixelated;
         image-rendering: crisp-edges;
         display: block;
+        /* hidden until the first real frame is on it: no flash of a blank, unscaled or black
+           canvas at startup (the scene adds .ready) */
+        opacity: 0;
+        transition: opacity 0.3s ease-out;
+      }
+      #game.ready canvas {
+        opacity: 1;
       }
       .sr-only {
         position: absolute;

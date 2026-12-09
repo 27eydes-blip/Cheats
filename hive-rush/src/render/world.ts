@@ -11,6 +11,8 @@
  * segment, sorted once by depth, and flushed segment by segment so a far chamber's bees never draw
  * over the corridor walls in front of them.
  */
+import { clipNear, NEAR_Z } from './clip';
+import { noise1 } from '../core/noise';
 import { hash01 } from '../core/rng';
 import { flightLine, type XY } from '../world/flight';
 import { opennessAt, segmentAt, visibleSegments, wrap, type Segment, type VisibleSegment } from '../world/track';
@@ -35,10 +37,19 @@ export type PropFn = (w: World, d: Float32Array, o: number, ref: unknown) => voi
 
 const PROP_STRIDE = 10;
 
-/** Depth-sorted prop queue (no per-frame allocation once warm). */
+/**
+ * Depth-sorted prop queue (no per-frame allocation once warm). Every prop carries the index of
+ * the visible segment it belongs to (`seg`, set before pushing): props draw with their own
+ * segment, farthest segment first, then far to near, ties broken by push order. A prop never
+ * leaks into another segment's pass because of its depth (that drew chamber props over the
+ * corridor walls for single frames: ART_LOG round 23).
+ */
 export class Props {
   n = 0;
+  /** segment index stamped on props pushed from now on */
+  seg = 0;
   z = new Float32Array(2048);
+  tags = new Int16Array(2048);
   d = new Float32Array(2048 * PROP_STRIDE);
   fn: PropFn[] = [];
   ref: unknown[] = [];
@@ -59,9 +70,13 @@ export class Props {
       const d2 = new Float32Array(this.d.length * 2);
       d2.set(this.d);
       this.d = d2;
+      const t2 = new Int16Array(this.tags.length * 2);
+      t2.set(this.tags);
+      this.tags = t2;
     }
     const i = this.n++;
     this.z[i] = z;
+    this.tags[i] = this.seg;
     this.fn[i] = fn;
     this.ref[i] = ref;
     return i * PROP_STRIDE;
@@ -72,23 +87,37 @@ export class Props {
     o.length = this.n;
     for (let i = 0; i < this.n; i++) o[i] = i;
     const z = this.z;
-    o.sort((a, b) => z[b]! - z[a]!);
+    const tg = this.tags;
+    o.sort((a, b) => tg[b]! - tg[a]! || z[b]! - z[a]! || a - b);
     this.cursor = 0;
   }
 
-  /** Draw queued props with depth >= zMin (they are consumed far to near). */
-  flush(w: World, zMin: number): number {
+  /** Draw the queued props of segment `seg` and any farther ones (consumed far to near). */
+  flush(w: World, seg: number): number {
     let k = 0;
     while (this.cursor < this.n) {
       const i = this.order[this.cursor]!;
-      if (this.z[i]! < zMin) break;
-      this.fn[i]!(w, this.d, i * PROP_STRIDE, this.ref[i]);
+      if (this.tags[i]! < seg) break;
+      // anything passing the lens (just behind Zip, who flies at 1.3 m) fades out instead of
+      // ballooning across the screen and vanishing (round 23)
+      const z = this.z[i]!;
+      const f = z >= PASS_FAR ? 255 : z <= PASS_NEAR ? 0 : Math.round(255 * smooth01((z - PASS_NEAR) / (PASS_FAR - PASS_NEAR)));
+      if (f > 0) {
+        if (f < 255) w.setFade(f);
+        this.fn[i]!(w, this.d, i * PROP_STRIDE, this.ref[i]);
+        if (f < 255) w.setFade(255);
+      }
       this.cursor++;
       k++;
     }
     return k;
   }
 }
+
+/** Props fade across this depth band (m) as they pass the camera. */
+const PASS_NEAR = 0.35;
+const PASS_FAR = 1.2;
+const smooth01 = (t: number): number => t * t * (3 - 2 * t);
 
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const INK = packHex('#24102a');
@@ -181,44 +210,43 @@ export class World {
     return clamp((z - this.fogNear) / (this.fogFar - this.fogNear), 0, 1);
   }
 
-  /** Colour fogged to depth z, quantised to 9 levels (flat, no dither). */
+  /** Colour fogged to depth z (continuous: a prop's colour glides into the fog, no steps). */
   fc(col: number, z: number): number {
-    return lerpPacked(col, this.fogCol, Math.round(this.fogT(z) * 8) / 8);
+    return lerpPacked(col, this.fogCol, this.fogT(z));
   }
 
-  /** Emit xs/ys[0..n) fogged at depth z, dithered between fog levels. */
+  /** Emit xs/ys[0..n) fogged at depth z, one flat colour (no screen-space dither). */
   fpoly(list: DisplayList, n: number, col: number, z: number): void {
-    const L = this.fogT(z) * 8;
-    let i = Math.floor(L);
-    let fr = Math.round((L - i) * 4) * 4;
-    if (fr >= 16) {
-      i++;
-      fr = 0;
-    }
-    if (i >= 8) {
-      list.poly(this.xs, this.ys, n, this.fogCol);
-      return;
-    }
-    list.poly(this.xs, this.ys, n, lerpPacked(col, this.fogCol, i / 8), lerpPacked(col, this.fogCol, (i + 1) / 8), fr);
+    list.poly(this.xs, this.ys, n, lerpPacked(col, this.fogCol, this.fogT(z)));
   }
 
-  /** Quad from four world points (same depth convention as P). */
+  /**
+   * Quad from four world points (same depth convention as P), clipped against the near plane
+   * NEAR_Z: a corner behind the lens used to project (clamped) thousands of pixels wide and paint
+   * the whole screen for a frame as a prop passed the camera (round 23).
+   */
   quad(list: DisplayList, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, x3: number, y3: number, z3: number, col: number, zf: number, flat = false): void {
-    this.P(x0, y0, z0);
-    this.xs[0] = this.t.px;
-    this.ys[0] = this.t.py;
-    this.P(x1, y1, z1);
-    this.xs[1] = this.t.px;
-    this.ys[1] = this.t.py;
-    this.P(x2, y2, z2);
-    this.xs[2] = this.t.px;
-    this.ys[2] = this.t.py;
-    this.P(x3, y3, z3);
-    this.xs[3] = this.t.px;
-    this.ys[3] = this.t.py;
-    if (flat) list.poly(this.xs, this.ys, 4, col);
-    else this.fpoly(list, 4, col, zf);
+    const q = this.q3;
+    q[0] = x0; q[1] = y0; q[2] = z0;
+    q[3] = x1; q[4] = y1; q[5] = z1;
+    q[6] = x2; q[7] = y2; q[8] = z2;
+    q[9] = x3; q[10] = y3; q[11] = z3;
+    let n = 4;
+    if (z0 < NEAR_Z || z1 < NEAR_Z || z2 < NEAR_Z || z3 < NEAR_Z) {
+      n = clipNear(q, 4, this.q3b);
+      if (n < 3) return;
+      q.set(this.q3b.subarray(0, n * 3));
+    }
+    for (let i = 0; i < n; i++) {
+      this.P(q[i * 3]!, q[i * 3 + 1]!, q[i * 3 + 2]!);
+      this.xs[i] = this.t.px;
+      this.ys[i] = this.t.py;
+    }
+    if (flat) list.poly(this.xs, this.ys, n, col);
+    else this.fpoly(list, n, col, zf);
   }
+  private readonly q3 = new Float64Array(24);
+  private readonly q3b = new Float64Array(24);
 
   /**
    * Horizontal plane y between depths zA > zB (drawn far to near), striped across the track every
@@ -268,8 +296,19 @@ export class World {
     return this.t.F / Math.max(0.05, z);
   }
 
+  /** Opacity for everything emitted next, on every world list (255 = normal). */
+  setFade(a: number): void {
+    const L = this.L;
+    L.main.fade = a;
+    L.decal.fade = a;
+    L.glow.fade = a;
+    L.fg.fade = a;
+  }
+
   /** Camera-facing hexagon at world (x, y, z), radius r metres (vertex), plus `grow` px. */
   hex(list: DisplayList, x: number, y: number, z: number, r: number, col: number, grow = 0, fog = true, colB = col, frac = 0): void {
+    // a camera-facing shape at the lens would fill the screen; props fade before they get here
+    if (z < PASS_NEAR) return;
     this.P(x, y, z);
     const cx = this.t.px;
     const cy = this.t.py;
@@ -289,12 +328,19 @@ export class World {
 
   /** Camera-facing regular n-gon (circle) at world point. */
   disc(list: DisplayList, x: number, y: number, z: number, r: number, col: number, grow = 0): void {
+    if (z < PASS_NEAR) return;
     this.P(x, y, z);
     list.circle(this.t.px, this.t.py, r * this.k(z) + grow, col);
   }
 
   /** Camera-facing annulus (hoop) of n segments. */
-  hoop(list: DisplayList, x: number, y: number, z: number, r0: number, r1: number, colA: number, colB: number, n = 16, grow = 0): void {
+  /** Props fade out as they pass the lens instead of ballooning and then vanishing (round 23). */
+  nearFade(z: number): number {
+    const t = (z - 0.6) / 1.1;
+    return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+  }
+
+  hoop(list: DisplayList, x: number, y: number, z: number, r0: number, r1: number, colA: number, colB: number, n = 16, grow = 0, alpha = 255): void {
     this.P(x, y, z);
     const cx = this.t.px;
     const cy = this.t.py;
@@ -324,7 +370,8 @@ export class World {
       this.ys[2] = cy + uy1 * a1;
       this.xs[3] = cx + ux1 * a0;
       this.ys[3] = cy + uy1 * a0;
-      list.poly(this.xs, this.ys, 4, lit ? colB : colA);
+      if (alpha >= 255) list.poly(this.xs, this.ys, 4, lit ? colB : colA);
+      else list.poly(this.xs, this.ys, 4, lit ? colB : colA, lit ? colB : colA, 0, BLEND_ALPHA, alpha);
     }
   }
 
@@ -365,9 +412,10 @@ export class World {
     // big moments shake the camera: the first metres of every open space
     const u = wrap(s) - this.seg.start;
     if (this.seg.open && u < 14 && !reduced) {
-      const a = 2.4 * Math.exp(-u / 4);
-      v.swayX += Math.sin(v.time * 61) * a;
-      v.swayY += Math.cos(v.time * 53) * a;
+      // eased in: full strength on the first open frame read as a 2 px camera jump (round 23)
+      const a = 3.2 * (1 - Math.exp(-u / 1.5)) * Math.exp(-u / 4);
+      v.swayX += noise1(v.time * 7, 3) * a;
+      v.swayY += noise1(v.time * 7, 4) * a;
     }
 
     const t = this.t;
@@ -398,12 +446,14 @@ export class World {
     // collect props for every visible segment, then sort once
     const props = this.props;
     props.reset();
-    for (const vs of vis) {
+    for (let i = 0; i < vis.length; i++) {
+      const vs = vis[i]!;
+      props.seg = i;
       if (vs.seg.open) pushSpaceProps(this, vs);
       else pushCorridorProps(this, vs);
       pushItems(this, vs);
     }
-    this.pushRivals();
+    this.pushRivals(vis);
     props.sort();
 
     // Deep inside a corridor the tube hides everything beyond its far cross-section, so what lies
@@ -468,7 +518,7 @@ export class World {
       } else {
         drawSpacePlanes(this, vs);
       }
-      drawn += props.flush(this, i === 0 ? -1e9 : vs.z0);
+      drawn += props.flush(this, i);
     }
     this.stats.props = drawn;
 
@@ -486,15 +536,19 @@ export class World {
     if (col === undefined) return;
     const dist = vs.ze;
     const near = Math.max(0, Math.min(1, 1 - (dist - 6) / 60));
-    if (near <= 0) return;
+    // over the last 6 m the light hands over to the space's own entry flash instead of
+    // vanishing the frame the corridor ends (round 23: a full-screen pop at every mouth)
+    const hand = Math.max(0, Math.min(1, dist / 6));
+    const fade = near * hand * hand * (3 - 2 * hand);
+    if (fade <= 0) return;
     const t = this.t;
     t.project(0, 0, Math.min(dist, Z_FAR));
     const g = this.L.glow;
     const R = Math.min(this.W, this.H);
     const pulse = 0.9 + 0.1 * Math.sin(this.view.time * 6);
-    g.circle(t.px, t.py, R * (0.18 + 0.3 * near), col, BLEND_ADD, Math.round(50 * near * pulse));
-    g.circle(t.px, t.py, R * (0.08 + 0.12 * near), col, BLEND_ADD, Math.round(90 * near * pulse));
-    g.circle(t.px, t.py, R * (0.03 + 0.05 * near), WHITE, BLEND_ADD, Math.round(120 * near * pulse));
+    g.circle(t.px, t.py, R * (0.18 + 0.3 * near), col, BLEND_ADD, Math.round(50 * fade * pulse));
+    g.circle(t.px, t.py, R * (0.08 + 0.12 * near), col, BLEND_ADD, Math.round(90 * fade * pulse));
+    g.circle(t.px, t.py, R * (0.03 + 0.05 * near), WHITE, BLEND_ADD, Math.round(120 * fade * pulse));
   }
 
   /**
@@ -627,13 +681,21 @@ export class World {
 
   private readonly rq = { x: 0, y: 0, z: 0 };
 
-  private pushRivals(): void {
+  private pushRivals(vis: VisibleSegment[]): void {
     // the whole roster: on the title, in the attract flythrough and in the race
     const n = RIVAL_LOOKS.length;
     for (let i = 0; i < n; i++) {
       this.rivalXYZ(i, 0, this.rq);
       const dz = this.rq.z;
       if (this.rivalDz && (dz < 0.7 || dz > 70)) continue;
+      // a rival draws with the segment it flies in
+      let tag = 0;
+      for (let k = vis.length - 1; k >= 0; k--)
+        if (dz >= vis[k]!.zs) {
+          tag = k;
+          break;
+        }
+      this.props.seg = tag;
       const o = this.props.push(dz, drawRival, RIVAL_LOOKS[i]);
       this.props.d[o] = i;
       this.props.d[o + 1] = dz;
@@ -882,7 +944,8 @@ export class World {
     const u = wrap(v.s) - seg.start;
     this.flash[0] = this.flash[1] = this.flash[2] = 0;
     if (seg.open && u < 10) {
-      const a = Math.round(150 * Math.exp(-u / 2.2));
+      // a soft swell over the first ~3 m (6+ frames), never full strength on frame one
+      const a = Math.round(120 * (1 - Math.exp(-u / 1.5)) * Math.exp(-u / 3));
       const c = flashColor(seg.kind);
       if (this.gpuFlash) {
         this.flash[0] = ((c & 255) / 255) * (a / 255);
