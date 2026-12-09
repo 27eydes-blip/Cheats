@@ -3653,10 +3653,10 @@ a.card:hover .arrow {
   box-shadow: inset 0 0 0 1px var(--line), inset 0 -18px 40px -20px rgba(0, 0, 0, 0.8);
 }
 .grade-ring .grade-letter {
-  transition: transform var(--d-settle) var(--ease-seat), opacity var(--d-base) var(--ease-seat);
+  transition: transform var(--d-settle) var(--ease-seat);
 }
 .is-revealing .grade-ring:not(.landed) .grade-letter {
-  opacity: 0;
+  visibility: hidden;
   transform: scale(1.35);
 }
 .grade-ring.landed {
@@ -3673,10 +3673,14 @@ a.card:hover .arrow {
 .dealt {
   animation: deal-in var(--d-settle) var(--ease-seat) var(--deal, 0ms) 1 backwards;
 }
+/* A wipe, not a fade: text is never semi-transparent, so contrast holds mid-reveal. */
 @keyframes deal-in {
   from {
-    opacity: 0;
-    transform: translateY(10px);
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-8px);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
   }
 }
 .top-fixes li.dealt {
