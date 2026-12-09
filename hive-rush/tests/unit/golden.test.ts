@@ -11,10 +11,10 @@ const dir = new URL('../golden/', import.meta.url);
 // one frame per kind of space: [name, start s, ticks flown]
 const cases: [string, number, number][] = [
   ['corridor', 10, 30],
-  ['chamber', 120, 40],
-  ['drop', 540, 40],
-  ['outside', 940, 60],
-  ['royal', 1380, 40],
+  ['chamber', 142, 40],
+  ['drop', 641, 40],
+  ['outside', 1114, 60],
+  ['royal', 1636, 40],
 ];
 
 describe('renderer golden images (195x422, software path)', () => {

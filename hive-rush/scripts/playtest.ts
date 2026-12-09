@@ -19,6 +19,14 @@ let seed = 1;
 const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
 interface Out {
+  pos: number;
+  items: number;
+  zaps: number;
+  tricks: number;
+  combo: number;
+  score: number;
+  boxes: number;
+  strips: number;
   time: number;
   place: number;
   pollen: number;
@@ -66,13 +74,14 @@ function race(i: number, skill: number): Out {
     r.events.length = 0;
   }
   for (let k = 0; k < 60 * 40 && [...r.rivalFinish].some((t) => !t); k++) r.step();
-  return { time: r.finishTime, place: r.place, pollen: r.pollen, hits: r.hits, closes: r.closes, shortcuts: r.shortcuts, hitIds, drafts: r.drafts, slings: r.slings, surges: r.surges, bumps: r.bumps, rivalHits: [...r.rivalHits], rivalCuts: [...r.rivalCuts], order: r.rivalOrder(), rt: [...r.rivalFinish], gaps };
+  return { time: r.finishTime, place: r.place, pollen: r.pollen, hits: r.hits, closes: r.closes, shortcuts: r.shortcuts, hitIds, drafts: r.drafts, slings: r.slings, surges: r.surges, bumps: r.bumps, rivalHits: [...r.rivalHits], rivalCuts: [...r.rivalCuts], pos: r.posChanges, items: r.itemsUsed, zaps: r.zaps, tricks: r.tricks, combo: r.comboBest, score: r.score, boxes: r.boxes, strips: r.stripRides, order: r.rivalOrder(), rt: [...r.rivalFinish], gaps };
 }
 
 const outs: Out[] = [];
 for (let i = 0; i < N; i++) outs.push(race(i, SKILL));
 const avg = (f: (o: Out) => number): string => (outs.reduce((a, o) => a + f(o), 0) / outs.length).toFixed(1);
 console.log(`races ${N} skill ${SKILL}`);
+console.log(`posChanges ${avg((o) => o.pos)}  items ${avg((o) => o.items)}  boxes ${avg((o) => o.boxes)}  zaps ${avg((o) => o.zaps)}  tricks ${avg((o) => o.tricks)}  strips ${avg((o) => o.strips)}  comboBest ${avg((o) => o.combo)}  score ${avg((o) => o.score)}`);
 console.log(`time ${avg((o) => o.time)}s  place ${avg((o) => o.place)}  pollen ${avg((o) => o.pollen)}  hits ${avg((o) => o.hits)}  closes ${avg((o) => o.closes)}  shortcuts ${avg((o) => o.shortcuts)}`);
 const places = [0, 0, 0, 0, 0, 0];
 for (const o of outs) places[o.place - 1]!++;

@@ -31,6 +31,10 @@ export const ITEM = {
   knock: 6,
   /** the shortcut hole of a fork */
   shortcut: 7,
+  /** an item box: a glowing honey cell with one random power-up (Run 4) */
+  box: 8,
+  /** a wall-ride boost strip on a corridor wall: ride the wall over it for a burst (Run 4) */
+  strip: 9,
 } as const;
 export type ItemKind = (typeof ITEM)[keyof typeof ITEM];
 
@@ -82,6 +86,7 @@ function build(): Item[] {
     out.push({ id: out.length, kind, s, x, y, r, a });
   };
   let chain = 0;
+  let corr = 0;
   for (const seg of SEGMENTS) {
     const L = seg.len;
     const s0 = seg.start;
@@ -94,6 +99,19 @@ function build(): Item[] {
       }
       // a boost ring low in the tube in every other corridor
       if (seg.index % 4 === 2) add(ITEM.ring, s0 + 62, 0, TUBE_Y, 0.62);
+      // Run 4: an item-box row across the tube floor at the mouth of every other corridor, and
+      // a wall-ride strip up one wall of the others (a = the wall angle)
+      corr++;
+      if (corr % 2 === 1) {
+        for (const d of [-0.85, 0, 0.85]) {
+          const th = -Math.PI / 2 + d;
+          add(ITEM.box, s0 + 7, Math.cos(th) * tubeR(0.5), Math.sin(th) * tubeR(0.5), 0.6);
+        }
+      } else {
+        const side = corr % 4 === 0 ? 1 : -1;
+        const th = -Math.PI / 2 + side * 1.3;
+        for (let u = 16; u <= 30; u += 2) add(ITEM.strip, s0 + u, Math.cos(th) * tubeR(0.8), Math.sin(th) * tubeR(0.8), 0.7, th);
+      }
       // a sticky honey drip well across the tube from the spiral, early enough that you are still
       // free to orbit (near the mouth Zip is eased to the bottom to thread the hole, so a drip
       // there could not be dodged: playtest round 21)
@@ -123,6 +141,12 @@ function build(): Item[] {
         const o = amp * Math.sin(u * 0.16 + ph + seg.index);
         add(ITEM.pollen, s0 + u, p.x + o, p.y + 0.15 * Math.cos(u * 0.2), 0.45, chain++);
       }
+    }
+    // Run 4: an item-box row across the racing line
+    {
+      const u = Math.round(L * 0.45);
+      const p = lineAtU(seg, u);
+      for (const dx of [-1.7, 0, 1.7]) add(ITEM.box, s0 + u, p.x + dx, p.y, 0.7);
     }
     switch (seg.kind) {
       case 'chamber':
@@ -170,6 +194,18 @@ function build(): Item[] {
       }
       // triggers a few metres before the wall, while Zip is still flying free of the tube blend
       add(ITEM.shortcut, s0 + L - 6, side * SHORTCUT_X, SHORTCUT_Y, 1.0, seg.index);
+      // Run 4, risk vs reward: the fast route also carries item boxes and two drips across it;
+      // the safe route along the line has neither
+      for (const [f, kind, dx] of [
+        [0.3, ITEM.box, 0],
+        [0.48, ITEM.drip, 0.3],
+        [0.66, ITEM.box, 0],
+        [0.82, ITEM.drip, -0.3],
+      ] as const) {
+        const u = L - 40 + 34 * f;
+        const p = lineAtU(seg, u);
+        add(kind, s0 + u, p.x + (side * SHORTCUT_X - p.x) * f + dx, p.y + (SHORTCUT_Y - p.y) * f + 0.1, kind === ITEM.box ? 0.7 : 0.5);
+      }
     }
   }
   out.sort((a, b) => a.s - b.s);

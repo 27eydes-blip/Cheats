@@ -40,7 +40,12 @@ export class Bot {
       const ahead = ITEMS.filter((it) => it.s > z + 0.5 && it.s < z + 16 && !r.taken[it.id]);
       const haz = ahead.find((it) => isHaz(it) && Math.hypot(it.x - c.x, it.y - c.y) < 1.7);
       const cut = this.wantsCut ? ahead.find((it) => it.kind === ITEM.shortcut) : undefined;
-      const want = ahead.find((it) => it.kind === ITEM.pollen || it.kind === ITEM.ring);
+      // item boxes when the slot is empty, a wall strip sometimes, else pollen and rings
+      const box = r.item === 0 ? ahead.find((it) => it.kind === ITEM.box && it.s > z + 3) : undefined;
+      const strip = (Math.floor(z / 300) & 1) === 0 && skill > 0.5 ? ahead.find((it) => it.kind === ITEM.strip && it.s > z + 2) : undefined;
+      const want = box ?? strip ?? ahead.find((it) => it.kind === ITEM.pollen || it.kind === ITEM.ring);
+      // a barrel roll on a clear stretch
+      if (!haz && !ahead.some((it) => isHaz(it) && it.s < z + 10) && this.rnd() < 0.03 * skill) r.rollReq = this.rnd() < 0.5 ? -1 : 1;
       if (haz && this.rnd() < skill) {
         const dx = c.x - haz.x || 0.01;
         const dy = c.y - haz.y;
@@ -68,5 +73,17 @@ export class Bot {
       r.dragY += Math.max(-4, Math.min(4, (rho - c.rho) * 60));
     }
     r.boostHeld = r.meter > 0.35 || (r.boostHeld && r.meter > 0.05);
+    // items: a dash with a rival just ahead, a drop with one close behind, the rest at once
+    if (r.item !== 0 && r.phase === 'racing') {
+      let ahead = false;
+      let behind = false;
+      for (let i = 0; i < r.rivalS.length; i++) {
+        const dz = r.rivalS[i]! - z;
+        if (dz > 1.5 && dz < 8) ahead = true;
+        if (dz < -2 && dz > -12) behind = true;
+      }
+      const k = r.item;
+      if ((k === 1 && ahead) || ((k === 2 || k === 4) && behind) || k === 3 || k === 5 || k === 6 || this.rnd() < 0.004) r.useItem = true;
+    }
   }
 }

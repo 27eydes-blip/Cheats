@@ -34,8 +34,8 @@ export const DEFAULT_FEEL: Feel = {
   boost: 28,
   boostDrain: 0.38,
   pollenFill: 0.045,
-  hitSlow: 0.55,
-  hitRecover: 1.1,
+  hitSlow: 0.6,
+  hitRecover: 0.7,
 };
 
 /** slider ranges for the Feel Lab: [min, max, step] */

@@ -2120,7 +2120,7 @@ function royalProps(w: World, vs: VisibleSegment): void {
   });
   {
     // Queen Aura's throne on a balcony over the end of the hall: the racers pass beneath her
-    const tu = 92;
+    const tu = Math.round(vs.seg.len * 0.71);
     const z = vs.zs + tu;
     if (z > 0.6 && z < Z_MAX - 1 && z >= vs.z0 - 2 && z <= vs.z1 + 2) {
       const o = w.props.push(z, drawThrone);

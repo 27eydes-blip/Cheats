@@ -37,6 +37,8 @@ import { AttractPilot, type PilotControl } from "./attract";
 import type { Feel } from "./feel";
 import { paceCurve, ROSTER } from "./rivals";
 
+import { COMBO_WINDOW, comboMult, DASH_TIME, MAX_DROPS, PU, rollPowerUp, SCORE, SHIELD_TIME, SWARM_TIME, TELEGRAPH, type Drop, type PowerUp } from './powerups';
+
 export const RIVALS = 5;
 export type RacePhase = "countdown" | "racing" | "finished";
 export type RaceEventType =
@@ -59,11 +61,25 @@ export type RaceEventType =
   | "flowFull"
   | "surge"
   | "surgeEnd"
-  | "phase";
+  | "phase"
+  // Run 4: power-ups, tricks, combos
+  | "box"
+  | "item"
+  | "rivalItem"
+  | "rivalUse"
+  | "zap"
+  | "block"
+  | "trick"
+  | "strip"
+  | "combo"
+  | "queen"
+  | "spin";
 export interface RaceEvent {
   type: RaceEventType;
   /** count: number shown; pollen: chain length; hit: item kind; finish: place;
-   *  draft/sling/bump: rival index; warn: side (-1/1); unwind: Flow lost (%) */
+   *  draft/sling/bump: rival index; warn: side (-1/1); unwind: Flow lost (%);
+   *  box/item: power-up; rivalItem/rivalUse: rival * 8 + power-up; zap: victim (-1 Zip);
+   *  block: who (-1 Zip); trick: 1 clean, 0 crashed; combo: new multiplier; queen: target */
   a: number;
 }
 
@@ -160,6 +176,51 @@ export class Race {
   private readonly tgt: XY = { x: 0, y: 0 };
   readonly events: RaceEvent[] = [];
   /** input, set by the scene: drag accumulated since last tick (CSS px), keys -1..1, boost held */
+  // --- Run 4: power-ups, tricks, combo --------------------------------------------------------
+  /** Zip's item slot */
+  item: PowerUp = PU.none;
+  /** input: fire the held item this tick */
+  useItem = false;
+  /** input: a fast swipe asks for a barrel roll (-1 left, 1 right) */
+  rollReq = 0;
+  /** barrel roll: time into it (s), direction; landing it clean pays a burst */
+  rollT = 9;
+  rollDir = 0;
+  private rollCool = 0;
+  private rollHit = false;
+  /** time since Zip was knocked into a spin (render: BONK) */
+  spinT = 9;
+  dashT = 0;
+  shieldT = 0;
+  swarmT = 0;
+  private readonly dashHit = new Uint8Array(RIVALS);
+  combo = 0;
+  comboT = 0;
+  score = 0;
+  comboBest = 0;
+  tricks = 0;
+  zaps = 0;
+  itemsUsed = 0;
+  boxes = 0;
+  /** Zip's place changed (passes + being passed) */
+  posChanges = 0;
+  /** wall-ride strips ridden */
+  stripRides = 0;
+  private stripT = 0;
+  /** dropped clouds and traps, live */
+  readonly drops: Drop[] = [];
+  readonly rivalItem = new Int32Array(RIVALS);
+  /** >0: the rival is showing its item (telegraph), counting down to use */
+  readonly rivalTele = new Float64Array(RIVALS);
+  readonly rivalDash = new Float64Array(RIVALS);
+  readonly rivalShield = new Float64Array(RIVALS);
+  readonly rivalSwarm = new Float64Array(RIVALS);
+  /** seconds a rival has been spinning after a hit (render) */
+  readonly rivalSpin = new Float64Array(RIVALS).fill(9);
+  private readonly rivalDashHit = new Uint8Array(RIVALS * (RIVALS + 1));
+  /** Queen's Call: time since the beam, and who it hit (-1 Zip) */
+  queenT = 9;
+  queenOn = 0;
   dragX = 0;
   dragY = 0;
   keyX = 0;
@@ -250,8 +311,10 @@ export class Race {
       1 +
       0.1 * this.draft +
       0.16 * this.slingAmt * Math.min(1, this.slingT / 0.6);
-    this.ctl.cruise = f.cruise * lift;
-    this.ctl.boostSpeed = f.boost * (this.surgeT > 0 ? 1.15 : lift);
+    // a Stinger Dash or the Swarm carries Zip well past boost
+    const carry = this.dashT > 0 ? 1.32 : this.swarmT > 0 ? 1.28 : 1;
+    this.ctl.cruise = f.cruise * lift * carry;
+    this.ctl.boostSpeed = f.boost * (this.surgeT > 0 ? 1.15 : lift) * carry;
     for (let i = 0; i < RIVALS; i++) {
       this.rivalPrev[i] = this.rivalS[i]!;
       this.rivalPX[i] = this.rivalX[i]!;
@@ -295,7 +358,7 @@ export class Race {
       if (burn) this.meter = Math.max(0, this.meter - f.boostDrain * dt);
       this.meter = Math.min(1, this.meter + 0.025 * dt);
       const was = this.ctl.boosting;
-      this.ctl.boosting = burn || this.ringT > 0 || surging;
+      this.ctl.boosting = burn || this.ringT > 0 || surging || this.dashT > 0 || this.swarmT > 0;
       if (this.ctl.boosting && !was && !surging)
         this.events.push({ type: "boost", a: 0 });
       if (surging) {
@@ -309,6 +372,7 @@ export class Race {
       } else if (this.flow < 1) this.flow = Math.max(0, this.flow - 0.015 * dt); // Flow ebbs when nothing feeds it; full Flow waits for you
       this.slingT = Math.max(0, this.slingT - dt);
       if (this.slingT <= 0) this.slingAmt = 0;
+      this.powerUps(dt);
     } else {
       // after the line: coast on, hands off
       this.ctl.boosting = false;
@@ -322,6 +386,9 @@ export class Race {
       this.ctl.speedMul + ((1 - f.hitSlow) / Math.max(0.1, f.hitRecover)) * dt,
     );
     this.hitT += dt;
+    this.spinT += dt;
+    this.queenT += dt;
+    for (let i = 0; i < RIVALS; i++) this.rivalSpin[i] = this.rivalSpin[i]! + dt;
     this.chainT += dt;
     if (this.chainT > 1.5) this.chain = 0;
 
@@ -340,11 +407,17 @@ export class Race {
       for (let i = 0; i < RIVALS; i++) if (this.rivalS[i]! > this.zipS) ahead++;
       const place = ahead + 1;
       if (place < this.place) {
-        if (this.t > 0.5) this.overtakes += this.place - place;
+        if (this.t > 0.5) {
+          this.overtakes += this.place - place;
+          this.posChanges++;
+          this.addCombo(SCORE.pass * (this.place - place));
+        }
         this.events.push({ type: "pass", a: place });
       }
-      else if (place > this.place)
+      else if (place > this.place) {
+        if (this.t > 0.5) this.posChanges++;
         this.events.push({ type: "passed", a: place });
+      }
       this.place = place;
       if (this.zipS >= this.finishS) {
         this.phase = "finished";
@@ -427,6 +500,7 @@ export class Race {
             this.chainT = 0;
             this.meter = Math.min(1, this.meter + this.feel.pollenFill);
             this.addFlow(0.011 + Math.min(0.01, this.chain * 0.001));
+            this.addCombo(SCORE.pollen);
             this.events.push({ type: "pollen", a: this.chain });
           }
           break;
@@ -436,6 +510,7 @@ export class Race {
             this.ringT = 1.3;
             this.meter = Math.min(1, this.meter + 0.15);
             this.addFlow(0.04);
+            this.addCombo(SCORE.ring);
             this.events.push({ type: "ring", a: 0 });
           }
           break;
@@ -443,6 +518,7 @@ export class Race {
           if (Math.abs(c.x - it.x) < 1.5 && Math.abs(c.y - it.y) < 1.6) {
             this.shortcuts++;
             this.addFlow(0.12);
+            this.addCombo(SCORE.shortcut);
             this.events.push({ type: "shortcut", a: 0 });
             c.s += SHORTCUT_GAIN;
             this.pilot.prev.s += SHORTCUT_GAIN;
@@ -450,36 +526,51 @@ export class Race {
             return;
           }
           break;
+        case ITEM.box:
+          if (d < it.r + 0.35) {
+            this.taken[it.id] = 1;
+            this.boxes++;
+            this.addCombo(SCORE.box);
+            if (this.item === PU.none) {
+              this.item = rollPowerUp(this.place, this.rng);
+              this.events.push({ type: "box", a: this.item });
+            } else this.events.push({ type: "box", a: 0 });
+          }
+          break;
+        case ITEM.strip:
+          // riding the wall: out near the wall, on the strip's side
+          if (c.open < 0.5 && c.rho > 0.66 && Math.abs(angleDiff(c.theta, it.a)) < 0.45) {
+            if (this.stripT <= 0) {
+              this.stripRides++;
+              this.addCombo(SCORE.strip);
+              this.events.push({ type: "strip", a: 0 });
+            }
+            this.stripT = 0.5;
+            this.ringT = Math.max(this.ringT, 0.7);
+            this.meter = Math.min(1, this.meter + 0.03);
+            this.addFlow(0.012);
+          }
+          break;
         default: {
           const hr = HIT_R[it.kind] ?? 0.6;
-          if (this.surgeT > 0 && d < hr + 0.7) {
+          if ((this.surgeT > 0 || this.swarmT > 0) && d < hr + 0.7) {
             // surging: hazards are sparkle you phase straight through
             this.taken[it.id] = 3;
             this.events.push({ type: "phase", a: it.kind });
             break;
           }
           if (d >= hr && d < hr + 0.7) {
-            // a near miss: the thrill of a dodge
+            // a near miss: the thrill of a dodge, and playing close to danger fills boost fast
             this.closes++;
             this.addFlow(0.07);
+            this.meter = Math.min(1, this.meter + 0.12);
+            this.addCombo(SCORE.close);
             this.events.push({ type: "close", a: it.kind });
             break;
           }
           if (d < hr) {
             this.taken[it.id] = 2;
-            this.ctl.speedMul = this.feel.hitSlow;
-            this.chain = 0;
-            this.hitT = 0;
-            this.hits++;
-            this.ringT = 0;
-            this.events.push({ type: "hit", a: it.kind });
-            if (this.flow > 0.05)
-              this.events.push({
-                type: "unwind",
-                a: Math.round(this.flow * 100),
-              });
-            this.flow *= 0.45;
-            this.draft = 0;
+            this.zipHit(it.kind);
           }
           break;
         }
@@ -649,7 +740,9 @@ export class Race {
       const seg = segmentAt(this.rivalS[i]!);
       this.rivalSlow[i] = Math.min(1, this.rivalSlow[i]! + dt / 1.6);
       const wob = this.rivalWobT[i]! > 0 ? 0.93 : 1;
+      const carried = this.rivalDash[i]! > 0 ? 1.3 : this.rivalSwarm[i]! > 0 ? 1.26 : 1;
       const target =
+        carried *
         (boosting || seg.kind === "drop" ? f.boost * 0.96 : f.cruise) *
         this.rivalSkill[i]! *
         band *
@@ -685,12 +778,22 @@ export class Race {
           }
           continue;
         }
+        if (it.kind === ITEM.box) {
+          // rivals pick up boxes on their line about half the time
+          if (this.rivalItem[i] === PU.none && this.rivalFinish[i] === 0 && Math.hypot(x - it.x, y - it.y) < 1.3 && this.rng.float() < 0.75) {
+            this.rivalItem[i] = rollPowerUp(this.placeOf(i), this.rng);
+            this.rivalTele[i] = 0;
+          }
+          continue;
+        }
         if (
           it.kind === ITEM.pollen ||
           it.kind === ITEM.ring ||
-          it.kind === ITEM.knock
+          it.kind === ITEM.knock ||
+          it.kind === ITEM.strip
         )
           continue;
+        if (this.rivalSwarm[i]! > 0) continue;
         const hr = HIT_R[it.kind] ?? 0.6;
         if (Math.hypot(x - it.x, y - it.y) < hr) {
           this.rivalHits[i] = this.rivalHits[i]! + 1;
@@ -818,6 +921,288 @@ export class Race {
     }
   }
 
+  // --- Run 4: power-ups, tricks, combo ----------------------------------------------------------
+
+  /** A combo action: the chain grows, points land times the multiplier. A hit breaks it. */
+  private addCombo(points: number): void {
+    if (this.phase !== "racing") return;
+    const before = comboMult(this.combo);
+    this.combo++;
+    this.comboT = 0;
+    this.comboBest = Math.max(this.comboBest, this.combo);
+    const m = comboMult(this.combo);
+    this.score += points * m;
+    if (m > before) this.events.push({ type: "combo", a: m });
+  }
+
+  /** Zip is hit (a hazard, a dropped trap or cloud, a rival's dash, the Queen's beam). */
+  private zipHit(kind: number, hard = 1): void {
+    if (this.surgeT > 0 || this.swarmT > 0) {
+      this.events.push({ type: "phase", a: kind });
+      return;
+    }
+    if (this.shieldT > 0) {
+      this.shieldT = 0;
+      this.addCombo(SCORE.block);
+      this.events.push({ type: "block", a: -1 });
+      return;
+    }
+    // short, clear and funny: a spin and a BONK, then back up to speed fast
+    const rolling = this.rollT < 0.55;
+    this.ctl.speedMul = Math.min(this.ctl.speedMul, this.feel.hitSlow * (rolling ? 0.8 : 1) * hard);
+    if (rolling) this.rollHit = true;
+    this.chain = 0;
+    this.combo = 0;
+    this.comboT = 0;
+    this.hitT = 0;
+    this.spinT = 0;
+    this.hits++;
+    this.ringT = 0;
+    this.dashT = 0;
+    this.events.push({ type: "hit", a: kind });
+    if (this.flow > 0.05) this.events.push({ type: "unwind", a: Math.round(this.flow * 100) });
+    this.flow *= 0.45;
+    this.draft = 0;
+  }
+
+  /** A rival is knocked aside (a dash, a trap, a cloud, the beam). */
+  private knockRival(i: number, slow: number): boolean {
+    if (this.rivalSwarm[i]! > 0) return false;
+    if (this.rivalShield[i]! > 0) {
+      this.rivalShield[i] = 0;
+      this.events.push({ type: "block", a: i });
+      return false;
+    }
+    const R = ROSTER[i]!;
+    this.rivalSlow[i] = Math.min(this.rivalSlow[i]!, R.unstoppable ? Math.max(slow, 0.75) : slow);
+    this.rivalSpin[i] = 0;
+    this.rivalWobT[i] = Math.max(this.rivalWobT[i]!, 0.8);
+    return true;
+  }
+
+  /** Rival i's place among everyone (1 = leading). */
+  private placeOf(i: number): number {
+    let p = 1;
+    const me = this.rivalS[i]!;
+    if (this.zipS > me) p++;
+    for (let j = 0; j < RIVALS; j++) if (j !== i && this.rivalS[j]! > me) p++;
+    return p;
+  }
+
+  private posOf(who: number): number {
+    return who < 0 ? this.zipS : this.rivalS[who]!;
+  }
+
+  /** Use a power-up: who = -1 for Zip, else the rival index. */
+  private fire(kind: PowerUp, who: number): void {
+    const c = this.pilot.cur;
+    const x = who < 0 ? c.x : this.rivalX[who]!;
+    const y = who < 0 ? c.y : this.rivalY[who]!;
+    const at = this.posOf(who);
+    switch (kind) {
+      case PU.dash:
+        if (who < 0) {
+          this.dashT = DASH_TIME;
+          this.dashHit.fill(0);
+        } else {
+          this.rivalDash[who] = DASH_TIME;
+          this.rivalDashHit.fill(0, who * (RIVALS + 1), (who + 1) * (RIVALS + 1));
+        }
+        break;
+      case PU.bomb:
+      case PU.trap: {
+        const cloud = kind === PU.bomb;
+        if (this.drops.length >= MAX_DROPS) this.drops.shift();
+        this.drops.push({ kind, s: at - (cloud ? 5 : 2), x, y, r: cloud ? 2.2 : 1.0, t: cloud ? 6 : 12, owner: who, age: 0 });
+        break;
+      }
+      case PU.shield:
+        if (who < 0) this.shieldT = SHIELD_TIME;
+        else this.rivalShield[who] = SHIELD_TIME;
+        break;
+      case PU.swarm:
+        if (who < 0) this.swarmT = SWARM_TIME;
+        else this.rivalSwarm[who] = SWARM_TIME;
+        break;
+      case PU.queen: {
+        // the leader, whoever it is
+        let lead = -1;
+        let best = this.zipS;
+        for (let j = 0; j < RIVALS; j++) if (this.rivalFinish[j] === 0 && this.rivalS[j]! > best) {
+          best = this.rivalS[j]!;
+          lead = j;
+        }
+        if (lead === who) break;
+        this.queenT = 0;
+        this.queenOn = lead;
+        this.events.push({ type: "queen", a: lead });
+        if (lead < 0) this.zipHit(100 + PU.queen, 0.85);
+        else if (this.knockRival(lead, 0.45) && who < 0) {
+          this.zaps++;
+          this.addCombo(SCORE.zap);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+    if (who < 0) {
+      this.itemsUsed++;
+      this.events.push({ type: "item", a: kind });
+    } else this.events.push({ type: "rivalUse", a: who * 8 + kind });
+  }
+
+  private powerUps(dt: number): void {
+    const c = this.pilot.cur;
+    const me = this.zipS;
+    // combo window
+    this.comboT += dt;
+    if (this.comboT > COMBO_WINDOW) this.combo = 0;
+    this.stripT = Math.max(0, this.stripT - dt);
+    this.shieldT = Math.max(0, this.shieldT - dt);
+    this.swarmT = Math.max(0, this.swarmT - dt);
+    // Zip's item
+    if (this.useItem && this.item !== PU.none) {
+      const k = this.item;
+      this.item = PU.none;
+      this.fire(k, -1);
+    }
+    this.useItem = false;
+    // barrel roll: a fast swipe; landing it clean pays a burst, rolling into a hazard costs more
+    this.rollCool = Math.max(0, this.rollCool - dt);
+    if (this.rollReq !== 0 && this.rollCool <= 0 && this.rollT >= 0.55) {
+      this.rollT = 0;
+      this.rollDir = this.rollReq;
+      this.rollHit = false;
+      this.rollCool = 1.1;
+      this.events.push({ type: "spin", a: this.rollDir });
+    }
+    this.rollReq = 0;
+    if (this.rollT < 0.55) {
+      this.rollT += dt;
+      if (this.rollT >= 0.55) {
+        this.rollT = 1;
+        if (!this.rollHit) {
+          this.tricks++;
+          this.meter = Math.min(1, this.meter + 0.22);
+          this.ringT = Math.max(this.ringT, 0.6);
+          this.addFlow(0.05);
+          this.addCombo(SCORE.trick);
+        }
+        this.events.push({ type: "trick", a: this.rollHit ? 0 : 1 });
+      }
+    }
+    // Zip's dash knocks rivals aside
+    if (this.dashT > 0) {
+      this.dashT = Math.max(0, this.dashT - dt);
+      for (let i = 0; i < RIVALS; i++) {
+        if (this.dashHit[i]) continue;
+        const dz = this.rivalS[i]! - me;
+        if (dz < -0.6 || dz > 3.2) continue;
+        if (Math.hypot(this.rivalX[i]! - c.x, this.rivalY[i]! - c.y) > 1.8) continue;
+        this.dashHit[i] = 1;
+        if (this.knockRival(i, 0.5)) {
+          this.zaps++;
+          this.addCombo(SCORE.zap);
+          this.events.push({ type: "zap", a: i });
+        }
+      }
+    }
+    // dropped clouds and traps
+    for (let k = this.drops.length - 1; k >= 0; k--) {
+      const d = this.drops[k]!;
+      d.t -= dt;
+      d.age += dt;
+      if (d.t <= 0) {
+        this.drops.splice(k, 1);
+        continue;
+      }
+      if (d.age < 0.25) continue;
+      const depth = d.kind === PU.bomb ? 1.6 : 0.6;
+      if (d.owner !== -1 && Math.abs(me - d.s) < depth && Math.hypot(c.x - d.x, c.y - d.y) < d.r) {
+        d.t = Math.min(d.t, 0.3);
+        d.owner = -1;
+        this.zipHit(100 + d.kind, d.kind === PU.trap ? 0.85 : 1);
+      }
+      for (let i = 0; i < RIVALS; i++) {
+        if (d.owner === i || this.rivalFinish[i] !== 0) continue;
+        if (Math.abs(this.rivalS[i]! - d.s) < depth && Math.hypot(this.rivalX[i]! - d.x, this.rivalY[i]! - d.y) < d.r) {
+          const zipDrop = d.owner === -1;
+          if (this.knockRival(i, d.kind === PU.trap ? 0.5 : 0.62)) {
+            if (zipDrop) {
+              this.zaps++;
+              this.addCombo(SCORE.zap);
+              this.events.push({ type: "zap", a: i });
+            }
+          }
+          d.owner = i; // one victim per pass of a rival; it stays for others
+        }
+      }
+    }
+    this.rivalPowerUps(dt);
+  }
+
+  /** Rivals use what they hold, telegraphed: the item shows over them before it fires. */
+  private rivalPowerUps(dt: number): void {
+    const c = this.pilot.cur;
+    const me = this.zipS;
+    for (let i = 0; i < RIVALS; i++) {
+      this.rivalShield[i] = Math.max(0, this.rivalShield[i]! - dt);
+      this.rivalSwarm[i] = Math.max(0, this.rivalSwarm[i]! - dt);
+      // a rival's dash knocks whoever is just ahead on its line, Zip included
+      if (this.rivalDash[i]! > 0) {
+        this.rivalDash[i] = Math.max(0, this.rivalDash[i]! - dt);
+        const si = this.rivalS[i]!;
+        const base = i * (RIVALS + 1);
+        if (!this.rivalDashHit[base + RIVALS]) {
+          const dz = me - si;
+          if (dz > -0.6 && dz < 3 && Math.hypot(c.x - this.rivalX[i]!, c.y - this.rivalY[i]!) < 1.7) {
+            this.rivalDashHit[base + RIVALS] = 1;
+            this.events.push({ type: "zap", a: -1 });
+            this.zipHit(100 + PU.dash, 0.9);
+          }
+        }
+        for (let j = 0; j < RIVALS; j++) {
+          if (j === i || this.rivalDashHit[base + j]) continue;
+          const dz = this.rivalS[j]! - si;
+          if (dz > -0.6 && dz < 3 && Math.hypot(this.rivalX[j]! - this.rivalX[i]!, this.rivalY[j]! - this.rivalY[i]!) < 1.7) {
+            this.rivalDashHit[base + j] = 1;
+            this.knockRival(j, 0.55);
+          }
+        }
+      }
+      const k = this.rivalItem[i]! as PowerUp;
+      if (k === PU.none || this.rivalFinish[i] !== 0) continue;
+      if (this.rivalTele[i]! > 0) {
+        this.rivalTele[i] = this.rivalTele[i]! - dt;
+        if (this.rivalTele[i]! <= 0) {
+          this.rivalTele[i] = 0;
+          this.rivalItem[i] = PU.none;
+          this.fire(k, i);
+        }
+        continue;
+      }
+      // when to use it: a dash with someone just ahead, a drop with someone close behind,
+      // the rest straight away
+      const si = this.rivalS[i]!;
+      let go = false;
+      if (k === PU.dash || k === PU.bomb || k === PU.trap) {
+        const near = (dz0: number, dz1: number): boolean => {
+          if (me - si > dz0 && me - si < dz1) return true;
+          for (let j = 0; j < RIVALS; j++) if (j !== i && this.rivalS[j]! - si > dz0 && this.rivalS[j]! - si < dz1) return true;
+          return false;
+        };
+        go = k === PU.dash ? near(1.5, 9) : near(-14, -2);
+        // never sit on it forever
+        if (!go && this.rng.float() < dt * 0.12) go = true;
+      } else go = this.rng.float() < dt * 1.5;
+      if (go) {
+        this.rivalTele[i] = TELEGRAPH;
+        this.events.push({ type: "rivalItem", a: i * 8 + k });
+      }
+    }
+  }
+
   /** Rival i's cross-section position at interpolation alpha. */
   rivalXY(i: number, alpha: number, out: XY): XY {
     out.x = this.rivalPX[i]! + (this.rivalX[i]! - this.rivalPX[i]!) * alpha;
@@ -872,4 +1257,11 @@ function firstAfter(s: number): number {
     else hi = m;
   }
   return lo;
+}
+
+/** Shortest signed difference between two angles (rad). */
+function angleDiff(a: number, b: number): number {
+  let d = a - b;
+  d -= Math.PI * 2 * Math.round(d / (Math.PI * 2));
+  return d;
 }

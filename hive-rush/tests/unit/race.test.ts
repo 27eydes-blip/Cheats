@@ -155,7 +155,8 @@ describe('race', () => {
     const r = new Race(4, { ...DEFAULT_FEEL }, 0);
     while (r.phase !== 'racing') r.step();
     r.flow = 1;
-    for (let i = 0; i < 120; i++) r.step();
+    // a second clear of hits (rivals' items can land on Zip from about 1.5 s in)
+    for (let i = 0; i < 60; i++) r.step();
     expect(r.flow).toBe(1);
     r.events.length = 0;
     // hands off until the first hit
