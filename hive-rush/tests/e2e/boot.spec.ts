@@ -458,4 +458,33 @@ test.describe('race day', () => {
     await page.getByRole('button', { name: /LEAGUE/ }).first().click();
     await expect(page.locator('#career [data-screen="league"]')).toContainText('MEADOW CIRCUIT');
   });
+
+  test('a story event comes before the week: a choice and its consequence', async ({ page }) => {
+    await boot(page, '?capture');
+    for (let i = 0; i < 5; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    await page.evaluate(() => window.__hive!.openMenu!('career'));
+    await page.getByRole('button', { name: 'HATCH!' }).click();
+    await page.evaluate(() => {
+      const c = JSON.parse(localStorage.getItem('hive-rush.career.v1')!);
+      c.week = 2;
+      c.bee.weeks = 2;
+      c.flags.rolledWeek = 2;
+      c.event = 'storm';
+      localStorage.setItem('hive-rush.career.v1', JSON.stringify(c));
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.__hive?.ready === true, null, { timeout: 30_000 });
+    for (let i = 0; i < 5; i++) await page.evaluate(() => window.__hive!.frame(1 / 60));
+    await page.evaluate(() => window.__hive!.openMenu!('career'));
+    await page.getByRole('button', { name: /THIS WEEK/ }).click();
+    await expect(page.locator('#career [data-screen="event"]')).toContainText('STORM');
+    await page.locator('#career [data-choice="0"]').click();
+    await expect(page.locator('#career [data-screen="eventresult"]')).toBeVisible();
+    await page.getByRole('button', { name: 'NEXT' }).click();
+    await expect(page.locator('#career [data-screen="week"]')).toBeVisible();
+    const c = await page.evaluate(() => JSON.parse(localStorage.getItem('hive-rush.career.v1')!));
+    expect(c.event).toBeNull();
+    expect(c.actions.length).toBe(1);
+    expect(c.actions[0].kind).toBe('event');
+  });
 });

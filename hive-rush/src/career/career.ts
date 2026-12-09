@@ -25,7 +25,7 @@ export const FAVORITE: Record<Bee['personality'], Game> = { hothead: 'sprint', c
 export type Grade = 'S' | 'A' | 'B' | 'C';
 export const GRADE_GAIN: Record<Grade, number> = { S: 6, A: 4.5, B: 3.2, C: 2 };
 
-export type ActionKind = 'train' | 'rest' | 'feed' | 'play' | 'spar';
+export type ActionKind = 'train' | 'rest' | 'feed' | 'play' | 'spar' | 'event';
 export interface ActionResult {
   kind: ActionKind;
   game?: Game;

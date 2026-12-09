@@ -1006,3 +1006,12 @@ Every firing makes a big green callout, an announcer line and a "moment" for the
 - **Growth follows promotions:** Racer after the Meadow Circuit, Champion after the Honey Masters, Legend after the Royal Grand Prix. The ceremony says when an evolution is next.
 - **Rivals remember** (`recordRace`): a rival who finishes right next to your bee sours by 3 (the relation turns from Neutral to Rivalry and then Nemesis), and every rival your bee beats trains a little harder (boost +0.25, up to 8). The LEAGUE screen shows the road to the Crown, standings, and each rival's rating and relation (Mentor, Respect, Neutral, Rivalry, Nemesis).
 - Tests: a unit test for rivalries, and an e2e test that jumps to the Larva finale, races it, and checks the ceremony, the trophy, the Bumble skin and the Meadow Circuit.
+
+## Round 34 — Run 5, step 6: story events
+
+`src/career/story.ts` holds 15 events. About 85% of weeks open with one (none in the first, tutorial, week). They are seeded by career and week, so reopening the week never re-rolls. Each event has 1–3 choices with clear hints, and the result screen shows what happened, what your bee says, stat gains, any ability learned, and whether the choice used one of the week's three actions.
+- **Rivals:** RONIN's spar-to-learn (beat him for Slipstream Master), VEX's public challenge (settled on race day: beat VEX for a big mood and bond lift, lose and he gloats; it shows at the top of Coach's Notes), JINX's shortcut map (real only if she likes you), GLITCH's mid-air crash, TANK's long flight, and RONIN secretly training WRAITH (the betrayal, from league 4).
+- **Your bee:** the storm (rest or sneak out: bigger gains and a risk of a knock that drops with Grit), the secret honey cell (feast, share or sell), a fan letter, a bad dream, and a wasp ambush (from league 3).
+- **Mentors:** any rival at relation 40+ becomes a mentor once and teaches its signature move (VEX Fast Start, TANK Iron Wings, JINX Shortcut Sense, RONIN Slipstream Master, GLITCH Overclock, WRAITH Ghost Step, NOVA Supernova). Sharing, helping and sparring raise relations; close finishes and taunts lower them.
+- **The royal jelly thread** runs in order: the nurse's secret (Meadow Circuit or later), AURA's scout (Comb Cup or later), then AURA at your nest (Wasp Wars or later), who can awaken **Royal Jelly**, the story-only legendary ability.
+- Bug found while testing: opening the week again cleared an unanswered event. Fixed, with a unit test.

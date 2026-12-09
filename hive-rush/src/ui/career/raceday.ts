@@ -5,6 +5,7 @@
  */
 import { rating, say, STAT_LABEL, STATS, type Stat } from '../../career/bee';
 import { closeSeason, recordRace } from '../../career/career';
+import { settleDuel } from '../../career/story';
 import { LEAGUES, planRace, POINTS, PURSE } from '../../career/leagues';
 import { coachNotes, ord, RaceDay, STRATEGIES, STRATEGY_IDS, type RacePlan } from '../../career/raceday';
 import type { Strategy } from '../../career/rivals';
@@ -96,17 +97,19 @@ function afterRace(ui: CareerUI, d: RaceDay): void {
   const place = order.indexOf(d.bee.name) + 1;
   const purse = Math.round(PURSE[place - 1]! * L.purse);
   const out = recordRace(c, order, purse, L.races, POINTS);
+  const duel = settleDuel(c, order);
   const w = ui.host.wallet();
   w.pollen += purse;
   ui.host.saveWallet();
   ui.save();
-  showPostRace(ui, d, out);
+  showPostRace(ui, d, out, duel);
 }
 
-function showPostRace(ui: CareerUI, d: RaceDay, out: ReturnType<typeof recordRace>): void {
+function showPostRace(ui: CareerUI, d: RaceDay, out: ReturnType<typeof recordRace>, duel: string | null = null): void {
   const c = ui.career;
   const b = ui.bee;
   const notes = coachNotes(d);
+  if (duel) notes.unshift({ text: duel, good: !duel.startsWith('VEX') });
   const pts = c.season.points ?? {};
   const table = Object.entries(pts).sort((x, y) => y[1] - x[1]);
   const L = LEAGUES[c.league]!;
@@ -117,7 +120,7 @@ function showPostRace(ui: CareerUI, d: RaceDay, out: ReturnType<typeof recordRac
     h('div.grade', { style: `color:${col}` }, out.place === 1 ? '1ST!' : ord(out.place)),
     h('div.sub', {}, `${d.plan.name} · ${out.order.slice(0, 3).join(', ')}`),
     h('div.bubble', {}, say(b, out.place <= 2 ? 'win' : 'lose', c.week)),
-    ui.btn(`▶ REPLAY: ${best.label.toUpperCase()}`, () => replay(ui, d, () => showPostRace(ui, d, out)), 'alt'),
+    ui.btn(`▶ REPLAY: ${best.label.toUpperCase()}`, () => replay(ui, d, () => showPostRace(ui, d, out, duel)), 'alt'),
     h('div.card', {},
       h('h2', {}, 'COACH\'S NOTES'),
       ...notes.map((n) => h('div.note', { style: `margin-top:5px;${n.good ? 'color:#a6f58a' : n.game ? 'color:#ffe27a' : ''}` }, `${n.good ? '✓' : n.game ? '→' : '•'} ${n.text}`)),

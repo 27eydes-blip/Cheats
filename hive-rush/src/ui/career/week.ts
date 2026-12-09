@@ -10,9 +10,11 @@ import { DRILLS, drillLine, drillScore, type DrillStats } from '../../career/dri
 import { rivalDef, rivalStats } from '../../career/rivals';
 import { h, HexChart, lightBurst } from './kit';
 import type { CareerUI } from './shell';
+import { eventById, rollEvent } from '../../career/story';
+import { showEvent } from './story';
 
 const GRADE_COL: Record<string, string> = { S: '#ffd84a', A: '#a6f58a', B: '#8fd8ff', C: '#e8c48a' };
-const ICON: Record<string, string> = { train: '🏋', rest: '💤', feed: '🍯', play: '🎾', spar: '⚔' };
+const ICON: Record<string, string> = { train: '🏋', rest: '💤', feed: '🍯', play: '🎾', spar: '⚔', event: '✦' };
 
 /** the seeded stream for this action (same career, same week, same slot = same dice) */
 export function actionRng(ui: CareerUI, salt = 0): Rng {
@@ -24,6 +26,9 @@ export function showWeek(ui: CareerUI): void {
   const c = ui.career;
   const b = ui.bee;
   const done = c.actions.length;
+  // this week's story comes first
+  if (done === 0 && rollEvent(c)) ui.save();
+  if (c.event && eventById(c.event)) return showEvent(ui, () => showWeek(ui));
   const slots = h('div.grid3', {}, ...Array.from({ length: ACTIONS_PER_WEEK }, (_, i) => {
     const a = c.actions[i];
     return h('div.card.tile', { style: a ? '' : 'opacity:.55' }, h('b', {}, a ? ICON[a.kind] ?? '' : `${i + 1}`), a ? (a.grade ? h('span', { style: `color:${GRADE_COL[a.grade]}` }, `${GAME_INFO[a.game!].name.split(' ')[0]} ${a.grade}`) : a.kind.toUpperCase()) : 'ACTION');
