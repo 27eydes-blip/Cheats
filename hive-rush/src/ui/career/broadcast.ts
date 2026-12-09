@@ -50,6 +50,7 @@ export class Broadcast {
   private order = '';
   private lineN = 0;
   private firedN = 0;
+  private rivalN = 0;
   private lineAt = 0;
 
   constructor(
@@ -123,6 +124,12 @@ export class Broadcast {
     while (d.fired.length > this.firedN) {
       const f = d.fired[this.firedN++]!;
       const c = h('div.callout', {}, `${f.name.toUpperCase()}!`);
+      this.el.append(c);
+      setTimeout(() => c.remove(), 1700);
+    }
+    while (d.rivalFired.length > this.rivalN) {
+      const f = d.rivalFired[this.rivalN++]!;
+      const c = h('div.callout', { style: `color:${d.plan.field[f.who]!.color};font-size:22px;top:26%;text-shadow:3px 3px 0 #1a0802` }, `${d.plan.field[f.who]!.name}: ${f.name.toUpperCase()}!`);
       this.el.append(c);
       setTimeout(() => c.remove(), 1700);
     }

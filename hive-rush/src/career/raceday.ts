@@ -12,6 +12,7 @@ import { useField } from '../sim/rivals';
 import { SEGMENTS, segmentAt, TRACK_LENGTH } from '../world/track';
 import { bondTier, STAT_LABEL, type Bee, type Stat, type Stats } from './bee';
 import type { Strategy } from './rivals';
+import { abilityName, RIVAL_FX } from './abilities';
 
 export const STRATEGIES: Record<Strategy, { name: string; blurb: string; good: string }> = {
   front: { name: 'FRONT-RUNNER', blurb: 'Go hard from the gun and lead. Burns stamina.', good: 'High Speed and Stamina.' },
@@ -174,8 +175,15 @@ export class RaceDay {
   /** place at 25/50/75% and at the line */
   readonly splits: number[] = [];
   readonly fired: { id: string; name: string; tick: number }[] = [];
+  readonly rivalFired: { who: number; name: string }[] = [];
   cheerUsed = false;
   cheerTick = -1;
+  /** ability knobs: extra jockey skill, call success, fade scale, extra Cheers, rival pace */
+  bonusSkill = 0;
+  callBonus = 0;
+  fadeScale = 1;
+  extraCheers = 0;
+  rivalMul: ((i: number, prog: number) => number) | null = null;
   private mods: Mod[] = [];
   private fadeK = 1;
   private nextCall = 0;
@@ -225,12 +233,12 @@ export class RaceDay {
       shield: 0,
       onStep: () => undefined,
     };
-    for (const h of hooks) h.setup?.(this, setup);
-    useField(field.map((e) => e.name));
-    this.race = new Race(plan.seed, this.feel, 0, quick, setup);
     this.jockey = new Bot(jockeySkill(s), plan.seed ^ 0x77);
     this.jockey.wantsCut = this.rng.float() < 0.25 + 0.006 * s.smarts + (bee.personality === 'clever' ? 0.25 : 0);
     this.fadeK = fadeOf(s.stamina, plan.length) * strategyFade(strategy) * (bee.personality === 'calm' ? 0.7 : 1);
+    for (const h of hooks) h.setup?.(this, setup);
+    useField(field.map((e) => e.name));
+    this.race = new Race(plan.seed, this.feel, 0, quick, setup);
   }
 
   get done(): boolean {
@@ -263,7 +271,7 @@ export class RaceDay {
   private zipPace(r: Race, prog: number): number {
     const b = this.bee;
     let k = strategyPace(this.strategy, prog) * (1 + (b.mood - 2) * 0.012);
-    k *= 1 - this.fadeK * fadeCurve(prog);
+    k *= 1 - this.fadeK * this.fadeScale * fadeCurve(prog);
     // personality
     if (b.personality === 'hothead' && prog < 0.25) k *= 1.02;
     if (b.personality === 'hothead' && this.t - this.lastPassedT < 3) k *= 1.03;
@@ -279,8 +287,22 @@ export class RaceDay {
     const e = this.plan.field[i]!;
     let k = strategyPace(e.strategy, prog) * (1 - this.rivalFade[i]! * fadeCurve(prog));
     k *= this.weatherK(r.rivalS[i]!, e.stats);
-    // rivals' own abilities: a late burst for closers, a little edge for the stars
-    if (e.abilities.includes('last-gasp') && prog > 0.88 && r.rivalS[i]! < r.zipS + 6) k *= 1.06;
+    // rivals' own abilities fire in their phase of the race, with a callout the first time
+    for (const a of e.abilities) {
+      const fx = RIVAL_FX[a];
+      if (!fx) continue;
+      const on = prog >= fx.from && prog < fx.to;
+      if (on) {
+        k *= fx.mul;
+        const key = `${i}:${a}`;
+        if (fx.to - fx.from < 0.9 && !this.once.has(key) && r.phase === 'racing') {
+          this.once.add(key);
+          this.say(`${e.name}: ${abilityName(a).toUpperCase()}!`, 'ability');
+          this.rivalFired.push({ who: i, name: abilityName(a) });
+        }
+      }
+    }
+    if (this.rivalMul) k *= this.rivalMul(i, prog);
     return k;
   }
 
@@ -303,7 +325,7 @@ export class RaceDay {
     if (r.phase === 'racing') {
       // fog in the Pollen Stores rattles a jockey without the smarts to read it
       const fog = this.plan.weather.kind === 'fog' && segmentAt(r.zipS).zone === 'stores';
-      const sk = (this.t < this.skillUntil ? this.skillMod : 0) - (this.strategy === 'brawler' ? 0.08 : 0);
+      const sk = (this.t < this.skillUntil ? this.skillMod : 0) - (this.strategy === 'brawler' ? 0.08 : 0) + this.bonusSkill;
       (this.jockey as { skill: number }).skill = Math.max(0.2, Math.min(0.97, jockeySkill(this.bee.stats) + sk - (fog ? 0.25 * (1 - this.bee.stats.smarts / 100) : 0)));
       this.jockey.drive(r);
       this.strategyBoost(r);
@@ -528,7 +550,7 @@ export class RaceDay {
   /** chance the bee carries out a call well: smarts and bond */
   callChance(): number {
     const b = this.bee;
-    return Math.min(0.97, 0.45 + 0.004 * b.stats.smarts + 0.003 * b.bond + (b.personality === 'clever' ? 0.08 : 0) + (b.bond >= 90 ? 0.2 : 0));
+    return Math.min(this.callBonus >= 1 ? 1 : 0.97, 0.45 + 0.004 * b.stats.smarts + 0.003 * b.bond + (b.personality === 'clever' ? 0.08 : 0) + (b.bond >= 90 ? 0.2 : 0) + this.callBonus);
   }
 
   /** Answer the waiting call. */
@@ -614,11 +636,12 @@ export class RaceDay {
 
   /** the Cheer: once a race, with bond 20+ */
   get canCheer(): boolean {
-    return !this.cheerUsed && this.cheerTier >= 1 && this.race.phase === 'racing';
+    return (!this.cheerUsed || this.extraCheers > 0) && this.cheerTier >= 1 && this.race.phase === 'racing';
   }
 
   cheer(): boolean {
     if (!this.canCheer) return false;
+    if (this.cheerUsed) this.extraCheers--;
     this.cheerUsed = true;
     this.cheerTick = this.tick;
     const b = this.bee;

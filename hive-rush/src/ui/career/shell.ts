@@ -12,6 +12,7 @@ import { LocalCareerStore } from '../../career/store';
 import type { DrillStats } from '../../career/drills';
 import type { AbilityHook, RaceDay } from '../../career/raceday';
 import { showPreRace } from './raceday';
+import { installAbilities } from './abilities';
 import type { Skin } from '../../skins';
 import { HiveHome } from './home';
 import { beeOf, eggCanvas, ensureStyle, h, HexChart, lightBurst, spriteImage } from './kit';
@@ -54,6 +55,7 @@ export class CareerUI {
     document.body.append(this.root);
     this.career = this.store.load() ?? newCareer(seedNow());
     this.extras.push({ id: 'week', label: 'THIS WEEK', sub: 'train · rest · feed · play', cls: 'go', run: () => showWeek(this) });
+    installAbilities(this);
     this.extras.push({ id: 'raceday', label: 'RACE DAY!', sub: 'see the field, pick a strategy', cls: 'go', run: () => showPreRace(this) });
   }
 

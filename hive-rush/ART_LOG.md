@@ -983,3 +983,18 @@ Each also has its own boost plan.
 - Then: "Train next: X. Try <drill>."
 
 **Calibration** (`scripts/raceday.ts`, a bee at the league level vs that league's field): at a rival base pace of 1.25 the equal-stat average place was about 2.2–2.5. The base is set to **1.28** so a bee has to out-train the field to win. Strategy spread at equal stats is within about ±0.6 places, with Closer weakest in the Crown league; to be revisited with the 1,000-career balance run.
+
+## Round 32 — Run 5, step 4: abilities
+
+There are **30 abilities** (`src/career/abilities.ts`): 11 common, 9 rare, 5 legendary, and 5 rare ones unique to a personality (Red Mist for Hothead, Zen Flight for Calm, Spotlight for Showoff, Mapmaker for Clever, Never Quit for Scrappy). They are built from four shapes so each is a line or two:
+- a one-shot **burst** when a condition first holds (Last Gasp: the final 200 m while behind; Fast Start; Second Wind; Underdog; Legend's Heart),
+- a **repeat** with a cooldown (Overclock on a full meter, Slingshot Pro, Open Air, Tunnel King, Red Mist, Spotlight),
+- a **passive** set up at the start and announced the first time it matters (Slipstream Master ×2 draft, Iron Wings and Ghost Step shields, Honey Heart ×1.5 Surge, Shortcut Sense, Quick Recovery, Clean Line, Honey Tank, Pressure Proof, Royal Presence),
+- **custom** (Bully knocks the rival on your nose aside, Second Surge, Supernova, Royal Jelly).
+Every firing makes a big green callout, an announcer line and a "moment" for the replay. Royal Jelly is story-only (step 6).
+
+- **Learning:** a training breakthrough has a 50% chance to teach one: 68% common, 28% rare, 4% legendary. A bee never learns another personality's unique, and its own unique is a little more likely. Story events, mentors and legacy also teach (steps 6 and 8).
+- **Four slots.** The ABILITIES screen shows the slots, what is learned with equip and unequip, and what is still out there by tier. With 30 to find, the choice of four is a real one.
+- **Rivals have abilities too** (`RIVAL_FX`): phase-of-race lifts (VEX's Fast Start and Last Gasp, NOVA's Supernova, AURA's Royal Presence) with a callout in the rival's colour the first time each fires. Rivals gain more abilities in the higher leagues (1 + league/2).
+- **Value check** (`scripts/abilities.ts`: each ability alone, 30 paired races at league 3): from about +0.6 places (Shortcut Sense, Royal Jelly) down to noise. None dominates. The sample is too small to rank them; the balance pass reruns it with more races.
+- The first draft had 32; Tailwind Rider (the same as Open Air in the Breakout) and Pollen Magnet (dull) were cut to keep 30.
