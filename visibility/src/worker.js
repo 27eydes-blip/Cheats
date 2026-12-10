@@ -27,7 +27,11 @@ export async function route(req, env, ctx, deps) {
   const rep = /^\/r\/([A-Za-z0-9_-]{20,64})(\.pdf)?$/.exec(p);
   if (rep && (req.method === 'GET' || req.method === 'HEAD')) return handleReport(req, env, rep[1], Boolean(rep[2]));
   if (!env.ASSETS) return new Response('Not found', { status: 404 });
-  const res = await env.ASSETS.fetch(req);
+  if (p === '/' && acceptsBrotli(req)) {
+    const pre = await homeBrotli(req, env, url);
+    if (pre) return pre;
+  }
+  const res = p.startsWith('/_br/') ? new Response(null, { status: 404 }) : await env.ASSETS.fetch(req);
   if (res.status === 404) {
     const nf = await env.ASSETS.fetch(new Request(new URL('/404', url), req));
     return new Response(nf.body, { status: 404, headers: nf.headers });
@@ -36,6 +40,29 @@ export async function route(req, env, ctx, deps) {
   const out = new Response(res.body, res);
   out.headers.set('cache-control', cacheControl(p));
   return out;
+}
+
+// The home page, pre-compressed by the build at maximum Brotli quality (public/_br/index.html.br).
+// Cloudflare's on-the-fly compression is lighter; the smaller file fits a phone's first network
+// round trip. Browsers that do not accept br get the plain file through the normal path.
+const HOME_BR = '/_br/index.html.br';
+function acceptsBrotli(req) {
+  return (req.headers.get('accept-encoding') || '').split(',').some((part) => {
+    const [name, ...params] = part.trim().toLowerCase().split(';');
+    if (name.trim() !== 'br') return false;
+    const q = params.map((s) => s.trim()).find((s) => s.startsWith('q='));
+    return !q || Number(q.slice(2)) > 0;
+  });
+}
+async function homeBrotli(req, env, url) {
+  const res = await env.ASSETS.fetch(new Request(new URL(HOME_BR, url), { method: req.method, headers: req.headers }));
+  if (res.status !== 200 && res.status !== 304) return null;
+  const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': cacheControl('/'), vary: 'accept-encoding' });
+  const etag = res.headers.get('etag');
+  if (etag) headers.set('etag', etag);
+  if (res.status === 304) return new Response(null, { status: 304, headers });
+  headers.set('content-encoding', 'br');
+  return new Response(req.method === 'HEAD' ? null : res.body, { status: 200, headers, encodeBody: 'manual' });
 }
 
 // Phase 2: /r/<token> (page) and /r/<token>.pdf. The token is 24 random bytes: unguessable,

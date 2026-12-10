@@ -30,7 +30,11 @@ export const SECURITY_HEADERS = {
 };
 
 export function withSecurity(res, { noindex = false, noStore = false, https = true } = {}) {
-  const r = new Response(res.body, res);
+  // A body that already carries content-encoding (the pre-compressed home page) is sent as is:
+  // with the default "automatic", the Workers runtime would compress it a second time.
+  const r = res.headers.has('content-encoding')
+    ? new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers, encodeBody: 'manual' })
+    : new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) r.headers.set(k, v);
   // local http dev only: upgrading would break same-origin requests to http://127.0.0.1
   if (!https) r.headers.set('content-security-policy', CSP.replace('; upgrade-insecure-requests', ''));

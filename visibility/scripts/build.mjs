@@ -17,6 +17,7 @@ import { build, transform } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, unlinkSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { brotliCompressSync, constants as zlib } from 'node:zlib';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const OUT = join(ROOT, 'public/build');
@@ -86,6 +87,11 @@ const page = (rel) => {
   files.set(p, html);
 };
 for (const rel of ['index.html', '404.html', 'privacy/index.html']) page(rel);
+// the home page at maximum Brotli quality, served by the Worker to browsers that accept br
+// (Cloudflare's on-the-fly compression is lighter; this keeps the page inside a phone's first round trip)
+files.set(join(ROOT, 'public/_br/index.html.br'), brotliCompressSync(Buffer.from(files.get(join(ROOT, 'public/index.html'))), {
+  params: { [zlib.BROTLI_PARAM_MODE]: zlib.BROTLI_MODE_TEXT, [zlib.BROTLI_PARAM_QUALITY]: 11 },
+}));
 
 // ---------- write, or compare ----------
 const stale = existsSync(OUT) ? readdirSync(OUT).map((f) => join(OUT, f)).filter((f) => !files.has(f)) : [];
@@ -98,6 +104,7 @@ if (CHECK) {
   console.log('build is current');
 } else {
   mkdirSync(OUT, { recursive: true });
+  mkdirSync(join(ROOT, 'public/_br'), { recursive: true });
   for (const [p, c] of changed) writeFileSync(p, c);
   for (const p of stale) unlinkSync(p);
   const size = (p) => (Buffer.byteLength(files.get(p)) / 1024).toFixed(1);
