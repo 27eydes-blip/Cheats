@@ -123,6 +123,20 @@ try {
   assert.match(await phone.textContent('#a-url-err'), /private|reserved/);
   await phone.waitForSelector('#scan', { state: 'hidden' });
 
+  log('a site we cannot check: friendly panel inside the takeover, then "Try another website"');
+  await phone.fill('#a-url', 'nowhere.example.com');
+  await phone.click('#a-submit');
+  await phone.waitForSelector('.scan-fail:not([hidden])', { timeout: 20000 });
+  assert.match(await phone.textContent('#fail-msg'), /could not look up/i);
+  assert.equal(await phone.evaluate(() => document.activeElement.id), 'fail-retry', 'focus moves to the retry button');
+  assert.equal(await phone.isHidden('#scan-skip'), true);
+  await phone.screenshot({ path: out + 'scan-fail-phone.png' });
+  await phone.click('#fail-retry');
+  await phone.waitForSelector('#scan', { state: 'hidden' });
+  assert.equal(await phone.evaluate(() => document.activeElement.id), 'a-url', 'back in the address field');
+  assert.match(await phone.textContent('#a-status'), /could not look up/i, 'the status line keeps the reason');
+  await phone.fill('#a-url', 'acmeplumbing.example.com');
+
   log('reduced motion: calm page, scan still works');
   const calm = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   watch(calm, 'calm');

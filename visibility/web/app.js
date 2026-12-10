@@ -120,7 +120,7 @@ if (form) {
     try { mod = await loadScan(); ui = mod.open({ url: data.url, name: data.name }); } catch { /* the plain status line still works */ }
     let res;
     try { res = await req; } catch {
-      ui?.close();
+      ui?.fail('We could not reach our server. Check your connection and try again.');
       status.textContent = 'We could not reach our server. Check your connection and try again.';
       status.classList.add('error');
       btn.disabled = false;
@@ -135,7 +135,9 @@ if (form) {
       return;
     }
     if (!body.ok || !mod) {
-      ui?.close();
+      // the site could not be checked (blocked, unreadable, unreachable, rate limit): explain it in
+      // the takeover, with a way to try another address; the status line keeps the same message
+      ui?.fail(body.error || 'The check could not finish. Please try again.');
       status.textContent = body.error || 'The check could not finish. Please try again.'; status.classList.add('error');
       return;
     }
