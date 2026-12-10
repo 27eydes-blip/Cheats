@@ -1061,15 +1061,15 @@ function fastGame(gm){
   const mg=expMargin(home,away,gm.neutral)+qnorm()*11,tot=clamp((146+qnorm()*13)*rulePts(),105,200);
   const want={[home]:Math.round((tot+mg)/2),[away]:Math.round((tot-mg)/2)};
   for(const id of [home,away]){
-    const t=T(id),st=starters(t),bench=rotation(t).bench.slice(0,4),L=[...st.map(p=>[p,1500+qnorm()*120]),...bench.map((p,i)=>[p,[540,420,300,160][i]+qnorm()*60])],m=L.reduce((a,[p])=>a+p.ovr,0)/Math.max(1,L.length);
+    const t=T(id),st=starters(t),bench=rotation(t).bench.slice(0,4),L=[...st.map(p=>[p,1500+qnorm()*120]),...bench.map((p,i)=>[p,[540,420,300,160][i]+qnorm()*60])];{const tm=L.reduce((s,[,x])=>s+Math.max(0,x),0)||1;L.forEach(e=>e[1]=Math.max(0,e[1])*12000/tm)}const m=L.reduce((a,[p])=>a+p.ovr,0)/Math.max(1,L.length);
     const W=L.map(([p,min])=>usageOf(p)*Math.exp(clamp(p.ovr-m,-15,11)/22)*Math.max(0,min)),sw=W.reduce((a,b)=>a+b,0)||1;const T_={fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,reb:0,to:0};let pts=0;
     L.forEach(([p,min],i)=>{min=Math.max(0,min);const b={min,pts:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,orb:0,drb:0,ast:0,stl:0,blk:0,to:0,pf:0};
       const share=want[id]*W[i]/sw*(.8+Math.random()*.4),thr=clamp((.34+atOf(p,"thr")*.025+({C:-.2,PF:-.09,SF:0,SG:.05,PG:.04})[p.pos])*(S.sliders&&S.phase!=="h2h"?slider("three"):1),.02,.6);
-      b.ftm=Math.round(share*.15*Math.random()*1.6);b.tpm=Math.max(0,Math.round((share-b.ftm)*thr/3));const two=Math.max(0,Math.round((share-b.ftm-3*b.tpm)/2));
+      b.ftm=Math.round(share*.21*Math.random()*1.6);b.tpm=Math.max(0,Math.round((share-b.ftm)*thr/3));const two=Math.max(0,Math.round((share-b.ftm-3*b.tpm)/2));
       b.fgm=two+b.tpm;b.pts=2*two+3*b.tpm+b.ftm;b.tpa=Math.max(b.tpm,Math.round(b.tpm/(.31+Math.random()*.08)));b.fga=Math.max(b.fgm,b.tpa+Math.round(two/(.47+Math.random()*.08)));b.fta=Math.max(b.ftm,Math.round(b.ftm/.72));
-      const mn=min/2400,rb=Math.max(1,attrVal(p,"reb")-35);b.drb=Math.round(mn*10.6*Math.pow(rb/30,.55)*(.7+Math.random()*.6));b.orb=Math.round(b.drb*.36*Math.random()*1.4);
-      b.ast=Math.round(mn*9.6*Math.max(1,attrVal(p,"pas")-45)/30*(.6+Math.random()*.8));b.stl=Math.round(mn*2.6*Math.random()*1.4);b.blk=Math.round(mn*(p.pos==="C"||p.pos==="PF"?2.3:.55)*Math.random()*1.4);
-      b.to=Math.round(mn*4.4*Math.random()*1.4);b.pf=Math.min(5,Math.round(mn*3.6*Math.random()*1.3));
+      const mn=min/2400,rb=Math.max(1,attrVal(p,"reb")-35);b.drb=Math.round(mn*5.8*({C:1.25,PF:1.15,SF:.95,SG:.75,PG:.65})[p.pos]*Math.pow(rb/30,.55)*(.7+Math.random()*.6));b.orb=Math.round(b.drb*.5*Math.random()*1.4);
+      b.ast=Math.round(mn*5.6*({PG:1.3,SG:1,SF:.8,PF:.6,C:.5})[p.pos]*Math.max(1,attrVal(p,"pas")-45)/30*(.6+Math.random()*.8));b.stl=Math.round(mn*2.15*Math.random()*1.4);b.blk=Math.round(mn*(p.pos==="C"||p.pos==="PF"?2.4:.6)*Math.random()*1.4);
+      b.to=Math.round(mn*3.74*Math.random()*1.4);b.pf=Math.min(5,Math.round(mn*2.95*Math.random()*1.3));
       g.box[p.id]=b;pts+=b.pts;for(const k of ["fgm","fga","tpm","tpa","ftm","fta","to"])T_[k]+=b[k];T_.reb+=b.orb+b.drb});
     g.score[id]=pts;g.tstat[id]=T_;
   }

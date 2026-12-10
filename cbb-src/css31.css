@@ -3,3 +3,8 @@
 .cmp-sel{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.cmp-sel select{min-width:0;width:100%}
 .tbl.cmp td,.tbl.cmp th{text-align:center}.tbl.cmp tbody th{font-weight:600;opacity:.75;font-size:12.5px}.tbl.cmp td.cw{color:var(--good);font-weight:800}
 .nw31{white-space:nowrap}
+.od-r{display:grid;grid-template-columns:62px 1fr 60px 40px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.od-bar{height:6px;border-radius:4px;background:rgba(127,127,127,.22);overflow:hidden}.od-bar i{display:block;height:100%;background:var(--good)}
+.x32{margin:6px 0}.cl32{margin:8px 0;padding:8px 12px;border-radius:10px;font-size:14px;background:rgba(127,127,127,.12);border-left:3px solid var(--amber)}.cl32.won,.cl32.share{border-color:var(--good)}.cl32.out{border-color:var(--bad)}
+.tbl.ff4 th{font-weight:600}.tbl.ff4{margin-bottom:8px}
+@media (max-width:600px){.od-r{grid-template-columns:54px 1fr 40px 36px;font-size:12.5px}}
