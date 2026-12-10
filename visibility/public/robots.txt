@@ -1,0 +1,8 @@
+# Gleyde AI Visibility. We practise what we preach: every search and AI crawler is welcome.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /r/
+Disallow: /cc/
+
+Sitemap: https://visibility.gleyde.com/sitemap.xml

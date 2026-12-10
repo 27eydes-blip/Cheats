@@ -1,0 +1,93 @@
+// Public API: the free AI Visibility Check and the contact form.
+
+import { runAudit } from './audit/index.js';
+import { readJson, json, err, enforce, randomToken, str, EMAIL_RE, HttpError } from './http.js';
+import { normPhone } from './audit/extract.js';
+import { sendEmail } from './email.js';
+import { BRAND, LIMITS } from './config.js';
+import { timezoneForState } from './compliance.js';
+
+// saves an audit result, returns its report token
+export async function saveAudit(env, result, { source = 'public', leadId = null, runBy = null, ipHash = null } = {}) {
+  const token = randomToken(24);
+  const i = result.input;
+  await env.DB.prepare(`INSERT INTO audits (token, created_at, source, business_name, city, state, industry, website, final_url, gbp_url, score, result_json, lead_id, run_by, ip_hash)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(token, Date.now(), source, i.name, i.city, i.state || null, i.industry, i.url, result.finalUrl, i.gbpUrl || null, result.score, JSON.stringify(result), leadId, runBy, ipHash).run();
+  return token;
+}
+
+export async function handleAudit(req, env, ctx, deps = {}) {
+  const body = await readJson(req);
+  if (str(body.company_website, 200)) return json({ ok: false, error: 'Something went wrong. Please try again.' }, 400); // honeypot
+  const consent = body.consent === true;
+  const contact = { name: str(body.contactName, 100), email: str(body.email, 200).toLowerCase(), phone: str(body.phone, 40) };
+  if (consent) {
+    const errors = {};
+    if (!contact.email && !contact.phone) errors.email = 'Add an email or phone so we can send your results, or untick the box.';
+    if (contact.email && !EMAIL_RE.test(contact.email)) errors.email = 'Check the email address.';
+    if (contact.phone && !normPhone(contact.phone)) errors.phone = 'Enter a 10-digit US phone number.';
+    if (Object.keys(errors).length) return json({ ok: false, errors }, 400);
+  }
+  const ipHash = await enforce(env, req, 'audit', [[LIMITS.auditsPerIpPer10Min, 600], [LIMITS.auditsPerIpPerDay, 86400]]);
+  const result = await runAudit(body, { env, ...deps });
+  if (!result.ok) return json(result, result.errors ? 400 : 422);
+
+  let leadId = null;
+  if (consent) leadId = await upsertWebsiteLead(env, result.input, contact);
+  const token = await saveAudit(env, result, { source: 'public', leadId, ipHash });
+  if (leadId) await env.DB.prepare('UPDATE leads SET audit_token = ?, updated_at = ? WHERE id = ?').bind(token, Date.now(), leadId).run();
+  if (consent && ctx?.waitUntil) {
+    ctx.waitUntil(sendEmail(env, {
+      to: BRAND.contactEmail,
+      subject: `New AI Visibility Check lead: ${result.input.name} (${result.score ?? 'no score'})`,
+      text: `${result.input.name}, ${result.input.city}\nIndustry: ${result.input.industry}\nWebsite: ${result.finalUrl}\nContact: ${contact.name} ${contact.email} ${contact.phone}\nScore: ${result.score ?? 'not scored'}\nReport: ${siteUrl(env, req)}/r/${token}`,
+    }));
+  }
+  return json({ ok: true, token, reportUrl: `/r/${token}`, result });
+}
+
+async function upsertWebsiteLead(env, input, contact) {
+  const now = Date.now();
+  const phoneNorm = normPhone(contact.phone);
+  const site = input.url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/.*$/, '').toLowerCase().replace(/[^a-z0-9.-]/g, '');
+  const existing = await env.DB.prepare(`SELECT id FROM leads WHERE (phone_norm IS NOT NULL AND phone_norm = ?) OR (? <> '' AND lower(website) LIKE ?) LIMIT 1`)
+    .bind(phoneNorm, site.length >= 4 ? site : '', `%${site}%`).first();
+  if (existing) {
+    await env.DB.prepare('UPDATE leads SET consent_at = ?, updated_at = ?, email = COALESCE(NULLIF(?, \'\'), email), owner = COALESCE(NULLIF(?, \'\'), owner) WHERE id = ?')
+      .bind(now, now, contact.email, contact.name, existing.id).run();
+    return existing.id;
+  }
+  const r = await env.DB.prepare(`INSERT INTO leads (created_at, updated_at, source, business, owner, phone, phone_norm, email, website, city, state, timezone, industry, status, consent_at)
+    VALUES (?, ?, 'website', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New', ?)`)
+    .bind(now, now, input.name, contact.name || null, contact.phone || null, phoneNorm, contact.email || null, input.url, input.city, input.state || null, timezoneForState(input.state), input.industry, now).run();
+  return r.meta.last_row_id;
+}
+
+export async function handleContact(req, env, ctx) {
+  const b = await readJson(req);
+  if (str(b.company_website, 200)) return json({ ok: true }); // honeypot: pretend success
+  const m = { name: str(b.name, 100), email: str(b.email, 200).toLowerCase(), phone: str(b.phone, 40), business: str(b.business, 120), website: str(b.website, 300), message: str(b.message, 4000) };
+  const errors = {};
+  if (m.name.length < 2) errors.name = 'Enter your name.';
+  if (!EMAIL_RE.test(m.email)) errors.email = 'Enter a valid email address.';
+  if (m.phone && !normPhone(m.phone)) errors.phone = 'Enter a 10-digit US phone number, or leave it empty.';
+  if (m.message.length < 10) errors.message = 'Tell us a little more (at least 10 characters).';
+  if (Object.keys(errors).length) return json({ ok: false, errors }, 400);
+  await enforce(env, req, 'contact', [[LIMITS.contactPerIpPerHour, 3600]]);
+  const r = await env.DB.prepare('INSERT INTO contact_messages (created_at, name, email, phone, business, website, message) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(Date.now(), m.name, m.email, m.phone || null, m.business || null, m.website || null, m.message).run();
+  const id = r.meta.last_row_id;
+  const send = sendEmail(env, {
+    to: BRAND.contactEmail,
+    replyTo: m.email,
+    subject: `Website message from ${m.name}${m.business ? ` (${m.business})` : ''}`,
+    text: `Name: ${m.name}\nEmail: ${m.email}\nPhone: ${m.phone || '-'}\nBusiness: ${m.business || '-'}\nWebsite: ${m.website || '-'}\n\n${m.message}\n\n(Saved as message #${id} in the Command Center.)`,
+  }).then((s) => (s.sent ? env.DB.prepare('UPDATE contact_messages SET emailed = 1 WHERE id = ?').bind(id).run() : null));
+  if (ctx?.waitUntil) ctx.waitUntil(send); else await send;
+  return json({ ok: true });
+}
+
+export const siteUrl = (env, req) => (env.SITE_URL || new URL(req.url).origin).replace(/\/$/, '');
+
+export { HttpError, err };

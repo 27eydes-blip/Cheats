@@ -1,0 +1,17 @@
+{
+  "name": "gleyde-ai-visibility",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --ip 127.0.0.1 --port 8788",
+    "db:migrate:local": "wrangler d1 migrations apply visibility-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply visibility-db --remote",
+    "create-user": "node scripts/create-user.mjs",
+    "test": "node --test --no-warnings \"test/*.test.js\"",
+    "e2e": "node --no-warnings tests/e2e.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.40.0"
+  }
+}

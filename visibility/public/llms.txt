@@ -1,0 +1,27 @@
+# Gleyde AI Visibility
+
+> Gleyde AI Visibility, a division of Gleyde Technologies, LLC, helps local businesses in the United States get found, understood and recommended by AI assistants and AI search (ChatGPT, Perplexity, Gemini and Google AI Overviews). We offer a free automated AI Visibility Check, a 15-minute online walkthrough of the results, and remote fixes on a monthly retainer.
+
+Key facts:
+
+- Company: Gleyde Technologies, LLC. Division: Gleyde AI Visibility.
+- Leadership: Sam Eyde III (CEO and Founder) and Tristan Kerr (COO and CFO). They present every audit walkthrough personally.
+- Contact: gleydetech@gmail.com
+- Serves: local businesses across the United States, entirely online (video calls, remote fixes).
+- How it works: (1) free audit of the business website, (2) 15-minute online walkthrough of the report, (3) our team fixes the problems remotely for a monthly retainer, with monthly reporting.
+- What we fix: website content (answer-first service pages, FAQ content, service-area pages, specific facts), structured data (LocalBusiness, Organization, Service, FAQPage, Review), Google Business Profile, review request routines, name/address/phone consistency across the web, and crawler access (robots.txt, sitemap, HTTPS).
+- Honesty: we do not guarantee rankings or that any AI tool will name a business. Results depend on the business and the market. Our work follows Google's published guidance; Google states that no special optimization is required to appear in AI Overviews beyond normal SEO best practices. We do not use secret techniques, fake reviews or spam.
+- Pricing: three monthly packages (Starter, Growth, Domination). Current prices appear in each audit report.
+
+## Pages
+
+- [Home and free AI Visibility Check](https://visibility.gleyde.com/): what AI visibility is, how the service works, what we fix, the free check, FAQ and contact form.
+- [Privacy notice](https://visibility.gleyde.com/privacy/): what the free check and contact form collect and why.
+
+## What the free check tests
+
+- Crawlability: robots.txt rules for GPTBot, OAI-SearchBot, ChatGPT-User, PerplexityBot, ClaudeBot, Google-Extended, Googlebot and Bingbot; firewall responses to AI crawler user agents; XML sitemap; HTTPS; indexability; mobile viewport; server response time; optional Google PageSpeed.
+- Structured data: valid JSON-LD, LocalBusiness, Organization, FAQPage, Service, Review and AggregateRating markup.
+- Content: title and description, answer-first opening, question-and-answer content, one page per service, service-area pages, specific facts versus generic claims, amount of server-rendered text.
+- Business info consistency: one phone number, markup matching page text, business name, address or service area, and (when configured) comparison with the Google Business Profile.
+- Trust signals: Google rating and review count (when configured), about page, named team, licences and insurance, contact options, links to profiles across the web.

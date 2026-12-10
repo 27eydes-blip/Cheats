@@ -1,0 +1,110 @@
+// The Worker end to end (routing, headers, validation, rate limits, D1 writes) on the node:sqlite D1 shim.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { route } from '../src/worker.js';
+import { makeD1 } from './d1shim.js';
+import { fakeInternet, GOOD_HOST } from './fixtures.js';
+
+const BASE = 'https://visibility.test';
+export function mkEnv(extra = {}) {
+  return { DB: makeD1(), SITE_URL: BASE, ASSETS: { fetch: async (r) => new Response(new URL(r.url).pathname === '/404.html' ? 'nf' : 'asset', { status: new URL(r.url).pathname.includes('missing') ? 404 : 200, headers: { 'content-type': 'text/html' } }) }, ...extra };
+}
+const ctx = { waitUntil: () => {} };
+export const post = (path, body, headers = {}) => new Request(BASE + path, { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '203.0.113.9', ...headers }, body: JSON.stringify(body) });
+
+test('security headers on static and API responses', async () => {
+  const env = mkEnv();
+  for (const path of ['/', '/api/health', '/missing']) {
+    const r = await worker.fetch(new Request(BASE + path), env, ctx);
+    assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
+    assert.match(r.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    assert.match(r.headers.get('strict-transport-security'), /max-age=63072000/);
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(r.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  }
+  const nf = await worker.fetch(new Request(BASE + '/missing'), env, ctx);
+  assert.equal(nf.status, 404);
+  const api = await worker.fetch(new Request(BASE + '/api/health'), env, ctx);
+  assert.equal(api.headers.get('x-robots-tag'), 'noindex, nofollow');
+});
+
+test('cross-site and non-JSON posts are refused', async () => {
+  const env = mkEnv();
+  const cross = await worker.fetch(post('/api/contact', { name: 'x' }, { origin: 'https://evil.example' }), env, ctx);
+  assert.equal(cross.status, 403);
+  const form = await worker.fetch(new Request(BASE + '/api/contact', { method: 'POST', headers: { origin: BASE, 'content-type': 'application/x-www-form-urlencoded' }, body: 'name=x' }), env, ctx);
+  assert.equal(form.status, 415);
+  const big = await worker.fetch(post('/api/contact', { message: 'x'.repeat(20000) }), env, ctx);
+  assert.equal(big.status, 413);
+});
+
+test('contact form validates, stores, and rate limits', async () => {
+  const env = mkEnv();
+  const bad = await worker.fetch(post('/api/contact', { name: 'A', email: 'nope', message: 'hi' }), env, ctx);
+  assert.equal(bad.status, 400);
+  assert.deepEqual(Object.keys((await bad.json()).errors).sort(), ['email', 'message', 'name']);
+  const msg = { name: 'Dana Reyes', email: 'dana@acme.example', message: 'Can you look at our site before Friday?' };
+  for (let i = 0; i < 5; i++) assert.equal((await worker.fetch(post('/api/contact', msg), env, ctx)).status, 200);
+  const limited = await worker.fetch(post('/api/contact', msg), env, ctx);
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get('retry-after')) > 0);
+  const n = await env.DB.prepare('SELECT COUNT(*) n FROM contact_messages').first('n');
+  assert.equal(n, 5);
+  const row = await env.DB.prepare('SELECT * FROM rate_limits LIMIT 1').first();
+  assert.ok(!row.k.includes('203.0.113.9'), 'IP is hashed, never stored');
+  // honeypot: looks fine, stores nothing
+  const env2 = mkEnv();
+  assert.equal((await worker.fetch(post('/api/contact', { ...msg, company_website: 'spam' }), env2, ctx)).status, 200);
+  assert.equal(await env2.DB.prepare('SELECT COUNT(*) n FROM contact_messages').first('n'), 0);
+});
+
+test('audit: saves the run, creates a lead only with consent, returns a report token', async () => {
+  const env = mkEnv();
+  const net = fakeInternet();
+  const r1 = await route(post('/api/audit', { name: 'Acme Plumbing', city: 'Tulsa', state: 'OK', industry: 'Plumbing', url: GOOD_HOST }), env, ctx, net);
+  const b1 = await r1.json();
+  assert.equal(r1.status, 200, JSON.stringify(b1));
+  assert.ok(b1.ok && b1.token.length >= 30 && b1.reportUrl === `/r/${b1.token}`);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM leads').first('n'), 0, 'no consent, no lead');
+  const a = await env.DB.prepare('SELECT * FROM audits WHERE token = ?').bind(b1.token).first();
+  assert.equal(a.business_name, 'Acme Plumbing');
+  assert.equal(a.score, b1.result.score);
+
+  const missing = await route(post('/api/audit', { name: 'Acme Plumbing', city: 'Tulsa', industry: 'Plumbing', url: GOOD_HOST, consent: true }), env, ctx, net);
+  assert.equal(missing.status, 400, 'consent needs a way to contact');
+
+  const r2 = await route(post('/api/audit', { name: 'Acme Plumbing', city: 'Tulsa', state: 'OK', industry: 'Plumbing', url: GOOD_HOST, consent: true, contactName: 'Dana', email: 'dana@acme.example', phone: '918-555-0142' }), env, ctx, net);
+  const b2 = await r2.json();
+  assert.equal(r2.status, 200);
+  const lead = await env.DB.prepare('SELECT * FROM leads').first();
+  assert.equal(lead.source, 'website');
+  assert.equal(lead.status, 'New');
+  assert.equal(lead.phone_norm, '9185550142');
+  assert.equal(lead.timezone, 'America/Chicago');
+  assert.equal(lead.audit_token, b2.token);
+  assert.ok(lead.consent_at);
+});
+
+test('audit: private targets are refused with a plain reason and nothing is fetched', async () => {
+  const env = mkEnv();
+  const net = fakeInternet();
+  for (const url of ['http://127.0.0.1/', 'http://[::1]/', 'http://169.254.169.254/latest', 'localhost:8787', 'https://private.example.com/']) {
+    const r = await route(post('/api/audit', { name: 'X Co', city: 'Tulsa', industry: 'Plumbing', url }, { 'cf-connecting-ip': '198.51.100.' + Math.floor(Math.random() * 200) }), env, ctx, net);
+    assert.ok(r.status === 400 || r.status === 422, `${url} -> ${r.status}`);
+    const b = await r.json();
+    assert.match(JSON.stringify(b), /private|local|reserved|public domain/i, url);
+  }
+  assert.ok(net.calls.every((c) => !/127\.0\.0\.1|169\.254|\[::1\]|private\.example/.test(c.url)));
+});
+
+test('audit is rate limited per IP', async () => {
+  const env = mkEnv();
+  const net = fakeInternet();
+  const body = { name: 'Acme Plumbing', city: 'Tulsa', industry: 'Plumbing', url: GOOD_HOST };
+  const codes = [];
+  for (let i = 0; i < 6; i++) {
+    try { codes.push((await route(post('/api/audit', body, { 'cf-connecting-ip': '192.0.2.50' }), env, ctx, net)).status); } catch (e) { codes.push(e.status); }
+  }
+  assert.deepEqual(codes, [200, 200, 200, 200, 200, 429]);
+});
+

@@ -1,0 +1,150 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { runAudit, validateInput, cleanInput } from '../src/audit/index.js';
+import { parseRobots, isAllowed } from '../src/audit/robots.js';
+import * as C from '../src/audit/checks.js';
+import { score, topProblems, quickWins } from '../src/audit/score.js';
+import { phonesInText, normPhone, specifics, fluff, normName, normStreet, streetsInText } from '../src/audit/extract.js';
+import { jsonLd, links, headings, visibleText, footerText } from '../src/audit/html.js';
+import { fakeInternet, GOOD_HOST, BAD_HOST } from './fixtures.js';
+
+const byId = (r) => Object.fromEntries(r.findings.map((f) => [f.id, f]));
+const goodInput = { name: 'Acme Plumbing', city: 'Tulsa', industry: 'Plumbing', url: GOOD_HOST };
+const badInput = { name: 'Bad Plumb', city: 'Tulsa', industry: 'Plumbing', url: `https://${BAD_HOST}/` };
+
+test('robots.txt: specific group beats *, longest rule wins, Allow wins ties', () => {
+  const p = parseRobots('User-agent: *\nDisallow: /\n\nUser-agent: GPTBot\nAllow: /\n\nUser-agent: X\nDisallow: /private\nAllow: /private/ok\nSitemap: https://a.example/s.xml');
+  assert.equal(isAllowed(p, 'GPTBot').allowed, true);
+  assert.equal(isAllowed(p, 'PerplexityBot').allowed, false);
+  assert.equal(isAllowed(p, 'x', '/private/no').allowed, false);
+  assert.equal(isAllowed(p, 'x', '/private/ok/1').allowed, true);
+  assert.deepEqual(p.sitemaps, ['https://a.example/s.xml']);
+  assert.equal(isAllowed(parseRobots('User-agent: *\nDisallow:'), 'GPTBot').allowed, true, 'empty Disallow allows');
+  assert.equal(isAllowed(parseRobots('User-agent: a\nUser-agent: GPTBot\nDisallow: /'), 'GPTBot').allowed, false, 'grouped agents');
+  assert.equal(isAllowed(parseRobots('User-agent: *\nDisallow: /*.pdf$'), 'GPTBot', '/a.pdf').allowed, false);
+  assert.equal(isAllowed(parseRobots('User-agent: *\nDisallow: /*.pdf$'), 'GPTBot', '/a.pdf?x').allowed, true);
+});
+
+test('extractors: phones, streets, specifics, fluff, names', () => {
+  assert.deepEqual(phonesInText('Call (918) 555-0142 or 918.555.0199, or +1 918 555 0100. Order #123456789012.'), ['9185550142', '9185550199', '9185550100']);
+  assert.equal(normPhone('tel:+1-918-555-0142'), '9185550142');
+  assert.equal(normPhone('555-0142'), null);
+  assert.equal(normStreet('1200 Main Street'), normStreet('1200 Main St.'));
+  assert.deepEqual(streetsInText('Visit us at 1200 Main St., Tulsa'), ['1200 main st']);
+  assert.ok(specifics('Since 2009, over 4,000 jobs, from $129, 1-year warranty, open 7am').length >= 4);
+  assert.deepEqual(fluff('Top-notch and world-class service, second to none'), ['top-notch', 'world-class', 'second to none']);
+  assert.equal(normName("Joe's Plumbing & Heating, LLC"), 'joes plumbing and heating');
+});
+
+test('html helpers read JSON-LD (good and broken), links, headings, text and footer', () => {
+  const html = '<head><script type="application/ld+json">{"@type":"Thing"}</script><script type=application/ld+json>{bad</script></head><body><h1>Hi &amp; bye</h1><script>var x="<h2>no</h2>"</script><a href="/a">A</a><footer>Foot 1</footer></body>';
+  const ld = jsonLd(html);
+  assert.equal(ld.length, 2);
+  assert.ok(ld[0].ok && !ld[1].ok);
+  assert.deepEqual(headings(html), [{ level: 1, text: 'Hi & bye' }]);
+  assert.equal(links(html, 'https://x.example/')[0].url.href, 'https://x.example/a');
+  assert.ok(!visibleText(html).includes('no'));
+  assert.equal(footerText(html), 'Foot 1');
+});
+
+test('input validation', () => {
+  const e = validateInput(cleanInput({ name: 'A', city: '', industry: 'x', url: 'http://127.0.0.1', gbpUrl: 'https://evil.example/' }));
+  assert.deepEqual(Object.keys(e).sort(), ['city', 'gbpUrl', 'industry', 'name', 'url']);
+  assert.deepEqual(validateInput(cleanInput({ ...goodInput, gbpUrl: 'https://maps.app.goo.gl/abc123' })), {});
+  assert.equal(cleanInput({ name: '<script>alert(1)</script>' }).name, 'script alert(1) /script');
+});
+
+test('a well-built site scores high and passes the key checks', async () => {
+  const net = fakeInternet();
+  const r = await runAudit(goodInput, net);
+  assert.ok(r.ok, r.error);
+  const f = byId(r);
+  for (const id of ['crawl-https', 'crawl-ai-bots', 'crawl-firewall', 'crawl-sitemap', 'crawl-indexable', 'crawl-mobile', 'schema-valid', 'schema-localbusiness',
+    'schema-organization', 'schema-faq', 'schema-service', 'schema-review', 'content-title', 'content-answer-first', 'content-questions', 'content-service-pages',
+    'content-service-area', 'content-specifics', 'nap-phone', 'nap-schema-match', 'nap-name', 'nap-address', 'trust-about', 'trust-team', 'trust-licenses',
+    'trust-contact', 'trust-profiles']) assert.equal(f[id].status, 'pass', `${id}: ${f[id].found}`);
+  assert.ok(r.score >= 90, `score ${r.score}`);
+  // checks that need API keys say they did not run, and never invent data
+  assert.equal(f['nap-google'].status, 'skip');
+  assert.match(f['nap-google'].found, /Could not run/);
+  assert.equal(f['trust-reviews'].status, 'skip');
+  assert.equal(f['crawl-pagespeed'].status, 'skip');
+  assert.ok(r.pagesChecked.length >= 5 && r.pagesChecked.length <= 8);
+  // only the guarded fetcher touched the network: no private or foreign hosts
+  assert.ok(net.calls.every((c) => new URL(c.url).hostname === GOOD_HOST));
+});
+
+test('a weak site gets specific, true failures', async () => {
+  const r = await runAudit(badInput, fakeInternet());
+  assert.ok(r.ok, r.error);
+  const f = byId(r);
+  assert.equal(f['crawl-ai-bots'].status, 'fail');
+  assert.match(f['crawl-ai-bots'].found, /GPTBot/);
+  assert.match(f['crawl-ai-bots'].found, /PerplexityBot/);
+  assert.equal(f['crawl-firewall'].status, 'warn');
+  assert.equal(f['crawl-sitemap'].status, 'fail');
+  assert.equal(f['crawl-mobile'].status, 'fail');
+  assert.equal(f['schema-valid'].status, 'fail', 'trailing comma JSON-LD');
+  assert.equal(f['schema-localbusiness'].status, 'fail');
+  assert.equal(f['content-answer-first'].status, 'fail');
+  assert.equal(f['content-specifics'].status, 'fail');
+  assert.match(f['content-specifics'].found, /top-notch/);
+  assert.equal(f['nap-phone'].status, 'warn');
+  assert.match(f['nap-phone'].found, /\(918\) 555-0100/);
+  assert.equal(f['trust-about'].status, 'fail');
+  assert.equal(f['nap-schema-match'].status, 'skip');
+  assert.ok(r.score < 40, `score ${r.score}`);
+  const top = topProblems(r.findings);
+  assert.equal(top.length, 5);
+  assert.ok(top.every((x) => x.status === 'fail'));
+  assert.ok(quickWins(r.findings).every((x) => x.effort === 'quick'));
+});
+
+test('unreachable or private sites return an honest error, not a score', async () => {
+  const net = fakeInternet();
+  const a = await runAudit({ ...goodInput, url: 'https://nowhere.example.com/' }, net);
+  assert.equal(a.ok, false);
+  assert.match(a.error, /could not look up/i);
+  const b = await runAudit({ ...goodInput, url: 'https://private.example.com/' }, net);
+  assert.equal(b.ok, false);
+  assert.match(b.error, /private/);
+  const c = await runAudit({ ...goodInput, url: 'http://169.254.169.254/' }, net);
+  assert.equal(c.ok, false);
+  assert.ok(c.errors.url);
+});
+
+test('Places data is compared when present, and mismatches are reported', async () => {
+  const net = fakeInternet();
+  const { gather } = await import('../src/audit/index.js');
+  const snap = await gather(cleanInput(goodInput), net);
+  snap.places = { match: { name: 'Acme Plumbing', address: '1200 Main St, Tulsa, OK 74103', phone: '(918) 555-0199', rating: 4.9, count: 87, website: `https://${GOOD_HOST}/` } };
+  delete snap._d;
+  const g = C.checkGbp(snap);
+  assert.equal(g.status, 'fail');
+  assert.match(g.found, /555-0199/);
+  assert.equal(C.checkReviews(snap).status, 'pass');
+  snap.places.match.phone = '(918) 555-0142';
+  assert.equal(C.checkGbp(snap).status, 'pass');
+  snap.places = { match: null };
+  assert.equal(C.checkGbp(snap).status, 'warn');
+});
+
+test('score ignores skipped checks and refuses to score when too little ran', () => {
+  const mk = (cat, status, weight = 2) => ({ cat, status, weight });
+  const s = score([mk('crawl', 'pass'), mk('crawl', 'fail'), mk('crawl', 'skip'), ...Array(8).fill(mk('schema', 'pass'))]);
+  assert.equal(s.categories.crawl.score, 50);
+  assert.equal(s.categories.schema.score, 100);
+  assert.equal(s.categories.nap.score, null);
+  assert.equal(s.overall, Math.round((25 * 50 + 20 * 100) / 45));
+  assert.equal(score([mk('crawl', 'pass'), mk('crawl', 'skip')]).overall, null);
+});
+
+test('every check has the fields the UI and report need', async () => {
+  const r = await runAudit(badInput, fakeInternet());
+  for (const f of r.findings) {
+    assert.ok(['pass', 'warn', 'fail', 'skip'].includes(f.status), f.id);
+    assert.ok(f.title && f.found && f.cat, f.id);
+    if (f.status !== 'skip') assert.ok(f.why && f.fix, f.id);
+  }
+  assert.equal(new Set(r.findings.map((f) => f.id)).size, r.findings.length, 'unique ids');
+});
