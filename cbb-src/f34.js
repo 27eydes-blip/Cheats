@@ -50,7 +50,7 @@ function mediaPoll(){
   for(let c=0;c<CONFS.length;c++){const ts=S.teams.filter(t=>t.conf===c).map(t=>t.id);if(ts.length<2)continue;const pts={},fpv={},V=Math.min(30,ts.length*2);
     for(let v=0;v<V;v++){const o=ts.map(id=>[id,(S.pre.exp[id]||0)+(S.pre.O[id]||ovr(T(id)))*.15+normal()*1.6]).sort((a,b)=>b[1]-a[1]);o.forEach(([id],i)=>pts[id]=(pts[id]||0)+ts.length-i);fpv[o[0][0]]=(fpv[o[0][0]]||0)+1}
     M.c[c]={order:ts.slice().sort((a,b)=>pts[b]-pts[a]),pts,fpv}}
-  S.media=M;const me=M.c[T(S.user).conf];if(me){const i=me.order.indexOf(S.user)+1;news(`🎤 ${CONFS[T(S.user).conf]} media poll: ${T(S.user).name} picked to finish ${ordinal(i)}${me.fpv[S.user]?` (${me.fpv[S.user]} first-place votes)`:""}.`)}return M;
+  S.media=M;const me=M.c[T(S.user).conf];if(me){const i=me.order.indexOf(S.user)+1;news(`🎤 ${CONFS[T(S.user).conf]} media poll: ${T(S.user).name} picked to finish ${ordinal(i)}${me.fpv[S.user]?` (${me.fpv[S.user]} first-place vote${me.fpv[S.user]>1?"s":""})`:""}.`)}return M;
 }
 function mediaHTML(){const M=mediaPoll();if(!M)return "";const c=T(S.user).conf,P=M.c[c];if(!P)return "";const st=confStandingsOrder(c);
   return `<div class="panel" data-c="blue"><h3>🎤 ${esc(CONFS[c])} preseason media poll</h3><div class="tw"><table class="tbl"><thead><tr><th class="n">Pick</th><th>Team</th><th class="n hm">Points</th>${S.results.length?'<th class="n">Now</th>':""}</tr></thead><tbody>
