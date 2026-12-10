@@ -108,3 +108,42 @@ test('audit is rate limited per IP', async () => {
   assert.deepEqual(codes, [200, 200, 200, 200, 200, 429]);
 });
 
+
+test('home page: pre-compressed Brotli for browsers that accept br, plain file otherwise', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { brotliDecompressSync } = await import('node:zlib');
+  const pub = new URL('../public/', import.meta.url);
+  const env = mkEnv({ ASSETS: { fetch: async (r) => {
+    const p = new URL(r.url).pathname;
+    if (p === '/_br/index.html.br') return r.headers.get('if-none-match') === '"e1"' ? new Response(null, { status: 304, headers: { etag: '"e1"' } }) : new Response(readFileSync(new URL('_br/index.html.br', pub)), { headers: { 'content-type': 'application/octet-stream', etag: '"e1"' } });
+    if (p === '/') return new Response(readFileSync(new URL('index.html', pub)), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    return new Response('nf', { status: 404 });
+  } } });
+  const get = (headers, path = '/') => worker.fetch(new Request(BASE + path, { headers }), env, ctx);
+
+  const br = await get({ 'accept-encoding': 'gzip, deflate, br, zstd' });
+  assert.equal(br.status, 200);
+  assert.equal(br.headers.get('content-encoding'), 'br');
+  assert.equal(br.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.match(br.headers.get('vary'), /accept-encoding/i);
+  assert.match(br.headers.get('content-security-policy'), /default-src 'self'/, 'security headers still applied');
+  assert.match(br.headers.get('cache-control'), /must-revalidate/);
+  const html = brotliDecompressSync(Buffer.from(await br.arrayBuffer())).toString();
+  assert.equal(html, readFileSync(new URL('index.html', pub), 'utf8'), 'the .br file is the current page');
+
+  const notModified = await get({ 'accept-encoding': 'br', 'if-none-match': '"e1"' });
+  assert.equal(notModified.status, 304);
+  assert.equal(notModified.headers.get('content-encoding'), null);
+
+  for (const ae of ['gzip', 'br;q=0, gzip', '']) {
+    const plain = await get(ae ? { 'accept-encoding': ae } : {});
+    assert.equal(plain.headers.get('content-encoding'), null, `no br for "${ae}"`);
+    assert.match(await plain.text(), /<!DOCTYPE html>/i);
+  }
+  assert.equal((await get({ 'accept-encoding': 'br' }, '/_br/index.html.br')).status, 404, 'the compressed file is not served on its own');
+});
+
+test('the Worker module exports only functions and handlers (workerd refuses any other export)', async () => {
+  const mod = await import('../src/worker.js');
+  for (const [name, value] of Object.entries(mod)) assert.ok(typeof value === 'function' || (value && typeof value.fetch === 'function'), `export ${name} is not a handler`);
+});
