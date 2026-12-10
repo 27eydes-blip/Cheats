@@ -1,0 +1,25 @@
+// Gleyde AI Visibility: one Cloudflare Worker serving the static site (./public) and the API.
+// Same shape as hunt/ (Worker + static assets + D1). Deploy steps: see README.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gleyde-visibility",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // the Worker runs first on every path so every response gets the security headers
+    "run_worker_first": true,
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  },
+  // Production D1 database (created Dec 2026). For a new account: npx wrangler d1 create visibility-db
+  "d1_databases": [
+    { "binding": "DB", "database_name": "visibility-db", "database_id": "7700b7c4-d771-4d67-bfab-6efd9f051005", "migrations_dir": "migrations" }
+  ],
+  "vars": {
+    // public site address, used in report links and emails (no trailing slash)
+    "SITE_URL": "https://visibility.gleyde.com"
+  },
+  "observability": { "enabled": true }
+}

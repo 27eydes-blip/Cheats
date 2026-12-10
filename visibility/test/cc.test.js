@@ -1,0 +1,226 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../src/worker.js';
+import { hashPassword } from '../src/cc/auth.js';
+import { leadsFromCsv, parseCsv } from '../src/cc/csv.js';
+import { openSlots, zonedToUtc, ics } from '../src/cc/calendar.js';
+import { splitDeal, streak, leaderboard } from '../src/cc/stats.js';
+import { callingWindow } from '../src/compliance.js';
+import { makeD1 } from './d1shim.js';
+import { fakeInternet, GOOD_HOST } from './fixtures.js';
+
+const BASE = 'https://visibility.test';
+const ctx = { waitUntil: () => {} };
+const PW = 'correct horse battery staple';
+
+async function setup() {
+  const env = { DB: makeD1(), SITE_URL: BASE };
+  const h = await hashPassword(PW);
+  const add = (email, name, role, key = null) => env.DB.prepare('INSERT INTO users (email, name, role, pass_hash, salt, payout_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(email, name, role, h.hash, h.salt, key, Date.now()).run();
+  await add('sam@gleyde.test', 'Sam Eyde III', 'admin', 'sam');
+  await add('tristan@gleyde.test', 'Tristan Kerr', 'admin', 'tristan');
+  await add('alex@gleyde.test', 'Alex Caller', 'caller');
+  await add('bo@gleyde.test', 'Bo Caller', 'caller');
+  const cookies = {};
+  for (const who of ['sam', 'alex', 'bo']) {
+    const r = await worker.fetch(new Request(BASE + '/api/cc/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '192.0.2.' + who.length }, body: JSON.stringify({ email: `${who}@gleyde.test`, password: PW }) }), env, ctx);
+    assert.equal(r.status, 200, who);
+    const sc = r.headers.get('set-cookie');
+    assert.match(sc, /HttpOnly/); assert.match(sc, /Secure/); assert.match(sc, /SameSite=Strict/); assert.match(sc, /^__Host-gcc=/);
+    cookies[who] = sc.split(';')[0];
+  }
+  const api = async (who, method, path, body, deps) => {
+    const headers = { origin: BASE, cookie: cookies[who] || '' };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const res = await worker.fetch(new Request(BASE + '/api/cc' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, ctx, deps);
+    return { status: res.status, body: await res.json() };
+  };
+  return { env, api };
+}
+
+const CSV = `Business,Owner,Phone,Website,City,State,Industry
+"Acme Plumbing, LLC",Dana,(918) 555-0142,${GOOD_HOST},Tulsa,OK,Plumber
+Bright Dental,Lee,918-555-0177,brightdental.example.com,Tulsa,OK,Dentist
+Bright Dental dup,Lee,918.555.0177,,Tulsa,OK,Dentist
+No Phone Co,,,,Tulsa,OK,Roofer
+"=HYPERLINK(""x"")",Eve,918-555-0199,,Austin,TX,Roofer
+`;
+
+test('CSV parsing: quotes, duplicates, bad rows, formula guard', () => {
+  assert.deepEqual(parseCsv('a,"b,c","d ""q"""\n1,2,3'), [['a', 'b,c', 'd "q"'], ['1', '2', '3']]);
+  const r = leadsFromCsv(CSV);
+  assert.equal(r.leads.length, 3);
+  assert.equal(r.leads[0].business, 'Acme Plumbing, LLC');
+  assert.equal(r.leads[0].timezone, 'America/Chicago');
+  assert.equal(r.leads[0].website, `https://${GOOD_HOST}`);
+  assert.ok(r.leads[2].business.startsWith("'="), 'formula escaped');
+  assert.deepEqual(r.errors.map((e) => e.line), [4, 5]);
+  assert.deepEqual(leadsFromCsv('name,city\nx,y').missingColumns, ['phone']);
+});
+
+test('auth: no cookie, wrong password, logout', async () => {
+  const { env, api } = await setup();
+  assert.equal((await api('nobody', 'GET', '/me')).status, 401);
+  const bad = await worker.fetch(new Request(BASE + '/api/cc/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE }, body: JSON.stringify({ email: 'sam@gleyde.test', password: 'nope' }) }), env, ctx);
+  assert.equal(bad.status, 401);
+  assert.equal((await api('alex', 'GET', '/me')).body.user.role, 'caller');
+  assert.equal((await api('alex', 'POST', '/logout', {})).status, 200);
+  assert.equal((await api('alex', 'GET', '/me')).status, 401, 'session deleted server-side');
+  const raw = await env.DB.prepare('SELECT token_hash FROM sessions LIMIT 1').first('token_hash');
+  assert.equal(raw.length, 64, 'only hashes stored');
+});
+
+test('callers cannot see financials or admin areas', async () => {
+  const { api } = await setup();
+  for (const [m, path] of [['GET', '/payouts'], ['POST', '/deals'], ['GET', '/messages'], ['POST', '/users'], ['PUT', '/availability']]) {
+    assert.equal((await api('alex', m, path, m === 'GET' ? undefined : {})).status, 403, path);
+  }
+  const me = await api('alex', 'GET', '/me');
+  assert.equal(me.body.config.payoutSplit, undefined);
+  const stats = await api('alex', 'GET', '/stats');
+  assert.equal(stats.body.revenueCents, undefined);
+  assert.ok(stats.body.rows.every((r) => r.revenueCents === undefined));
+  const users = await api('alex', 'GET', '/users');
+  assert.ok(users.body.users.every((u) => u.email === undefined));
+  assert.ok((await api('sam', 'GET', '/stats')).body.revenueCents !== undefined);
+});
+
+test('import, private notes, caller queue with locks, DNC blocking', async () => {
+  const { env, api } = await setup();
+  const imp = await api('sam', 'POST', '/leads/import', { csv: CSV });
+  assert.equal(imp.body.added, 3);
+  assert.equal(imp.body.skipped.length, 2);
+  assert.equal((await api('sam', 'POST', '/leads/import', { csv: CSV })).body.duplicates, 3);
+
+  // put one number on the DNC list: it must never be served
+  assert.equal((await api('bo', 'POST', '/dnc', { phone: '918-555-0199', reason: 'asked' })).status, 200);
+  const a = await api('alex', 'GET', '/caller/next');
+  const b = await api('bo', 'GET', '/caller/next');
+  assert.ok(a.body.lead && b.body.lead);
+  assert.notEqual(a.body.lead.id, b.body.lead.id, 'a lead on one caller’s screen is locked from the other');
+  assert.ok(![a.body.lead.phone_norm, b.body.lead.phone_norm].includes('9185550199'));
+  assert.ok(a.body.window.window.includes('AM'));
+  const none = await api('alex', 'GET', `/caller/next?skip=${a.body.lead.id}`);
+  assert.ok(!none.body.lead || none.body.lead.id !== a.body.lead.id, 'a skipped lead is not served again right away');
+
+  // private notes
+  const id = a.body.lead.id;
+  await api('alex', 'POST', `/leads/${id}/notes`, { body: 'Owner sounds busy, try mornings', private: true });
+  await api('alex', 'POST', `/leads/${id}/notes`, { body: 'Has a web guy named Rick' });
+  assert.equal((await api('bo', 'GET', `/leads/${id}`)).body.notes.length, 1, 'other caller sees only the team note');
+  assert.equal((await api('alex', 'GET', `/leads/${id}`)).body.notes.length, 2);
+  assert.equal((await api('sam', 'GET', `/leads/${id}`)).body.notes.length, 2, 'admins see all');
+
+  // outcomes
+  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback' })).status, 400, 'callback needs a time');
+  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback', callbackAt: Date.now() + 86400e3 })).status, 200);
+  const l = await env.DB.prepare('SELECT status, assigned_to, call_count FROM leads WHERE id = ?').bind(id).first();
+  assert.equal(l.status, 'Callback'); assert.equal(l.call_count, 1);
+  await api('bo', 'POST', `/leads/${b.body.lead.id}/outcome`, { outcome: 'dnc' });
+  assert.ok(await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(b.body.lead.phone_norm).first());
+  const again = await api('bo', 'POST', `/leads/${b.body.lead.id}/outcome`, { outcome: 'no_answer' });
+  assert.equal(again.status, 409);
+  assert.equal((await api('alex', 'DELETE', '/dnc/9185550199')).status, 403, 'only admins remove DNC numbers');
+  assert.equal((await api('sam', 'PATCH', `/leads/${id}`, { status: 'Closed Won' })).status, 200);
+  assert.equal((await api('alex', 'PATCH', `/leads/${id}`, { status: 'Closed Won' })).status, 403);
+});
+
+test('caller runs the audit on a lead and gets true talking points', async () => {
+  const { api } = await setup();
+  await api('sam', 'POST', '/leads/import', { csv: CSV });
+  const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
+  const r = await api('alex', 'POST', `/leads/${lead.id}/audit`, {}, fakeInternet());
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok(r.body.reportUrl.startsWith('/r/'));
+  assert.ok(Array.isArray(r.body.talkingPoints));
+  const d = await api('alex', 'GET', `/leads/${lead.id}`);
+  assert.equal(d.body.audit.token, r.body.token);
+});
+
+test('booking: open slots, one booking per slot, lead status, meeting held, deal and payout split', async () => {
+  const { env, api } = await setup();
+  await api('sam', 'POST', '/leads/import', { csv: CSV });
+  const all = Array.from({ length: 7 }, (_, d) => ({ weekday: d, start: 0, end: 1440 }));
+  assert.equal((await api('sam', 'PUT', '/availability', { blocks: all })).status, 200);
+  const samOnly = (await api('alex', 'GET', '/slots')).body.slots;
+  assert.ok(samOnly.length > 100 && samOnly.every((x) => x.with.join() === '1'), 'an admin with no hours entered does not block the calendar');
+  // Tristan: Mondays 9:00-12:00 only -> with the 'all' rule every slot is a Monday morning
+  await env.DB.prepare('INSERT INTO availability (user_id, weekday, start_min, end_min) VALUES (2, 1, 540, 720)').run();
+  const slots = (await api('alex', 'GET', '/slots')).body.slots;
+  assert.ok(slots.length >= 6 && slots.length <= 12, String(slots.length));
+  for (const x of slots) {
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(x.start));
+    assert.equal(p.find((q) => q.type === 'weekday').value, 'Mon');
+    const h = Number(p.find((q) => q.type === 'hour').value);
+    assert.ok(h >= 9 && h < 12);
+    assert.deepEqual(x.with, [1, 2]);
+  }
+  assert.ok(slots[0].start > Date.now() + 2 * 3600e3 - 1, 'minimum notice');
+  const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
+  const book = await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' });
+  assert.equal(book.status, 200, JSON.stringify(book.body));
+  assert.match(book.body.videoLink, /^https:\/\/meet\.jit\.si\//);
+  assert.match(book.body.confirmationText, /15-minute/);
+  assert.equal(book.body.email.sent, false, 'no email provider configured in tests');
+  const dup = await api('bo', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectEmail: 'x@y.example' });
+  assert.equal(dup.status, 409);
+  assert.ok(!(await api('alex', 'GET', '/slots')).body.slots.some((s) => s.start === slots[0].start));
+  assert.equal((await env.DB.prepare('SELECT status FROM leads WHERE id = ?').bind(lead.id).first('status')), 'Meeting Booked');
+
+  const mt = (await api('sam', 'GET', '/meetings')).body.meetings[0];
+  assert.equal((await api('alex', 'PATCH', `/meetings/${mt.id}`, { status: 'held' })).status, 403);
+  await api('sam', 'PATCH', `/meetings/${mt.id}`, { status: 'held' });
+  const deal = await api('sam', 'POST', '/deals', { leadId: lead.id, amount: 997.01, package: 'growth', auditorId: 4 });
+  assert.equal(deal.status, 200, JSON.stringify(deal.body));
+  const sum = deal.body.split.reduce((s, x) => s + x.amountCents, 0);
+  assert.equal(sum, 99701);
+  assert.deepEqual(deal.body.split.map((s) => s.pct), [30, 20, 25, 25]);
+  assert.equal(deal.body.split.find((s) => s.role === 'caller').userId, 3, 'caller = who booked the meeting');
+  assert.equal(deal.body.split.find((s) => s.role === 'sam').userId, 1);
+  const pay = await api('sam', 'GET', '/payouts');
+  assert.equal(pay.body.deals[0].payouts.length, 4);
+  assert.ok(pay.body.split.draft);
+  const stats = await api('sam', 'GET', '/stats');
+  const alex = stats.body.rows.find((r) => r.name === 'Alex Caller');
+  assert.equal(alex.meetingsBooked, 1);
+  assert.equal(stats.body.revenueCents, 99701);
+});
+
+test('calendar helpers: DST-safe zone conversion and a valid ICS', () => {
+  // 9:00 in Chicago is 15:00 UTC in winter and 14:00 UTC in summer
+  assert.equal(new Date(zonedToUtc(2026, 1, 15, 540, 'America/Chicago')).toISOString(), '2026-01-15T15:00:00.000Z');
+  assert.equal(new Date(zonedToUtc(2026, 7, 15, 540, 'America/Chicago')).toISOString(), '2026-07-15T14:00:00.000Z');
+  const s = ics({ uid: 'u1', start: Date.UTC(2026, 0, 15, 15), end: Date.UTC(2026, 0, 15, 15, 15), summary: 'Walkthrough; Acme, Inc', description: 'Line 1\nLine 2', location: 'https://meet.jit.si/x' });
+  assert.match(s, /DTSTART:20260115T150000Z/);
+  assert.match(s, /SUMMARY:Walkthrough\\; Acme\\, Inc/);
+  assert.ok(s.split('\r\n').every((l) => l.length <= 75));
+  const none = openSlots({ availability: [], admins: [1], meetings: [] });
+  assert.deepEqual(none, []);
+});
+
+test('payout split comes from config and always sums to the deal', () => {
+  for (const amt of [1, 99, 100001, 123457]) {
+    const s = splitDeal({ amountCents: amt, callerId: 3, auditorId: 4, users: [{ id: 1, payout_key: 'sam' }, { id: 2, payout_key: 'tristan' }] });
+    assert.equal(s.reduce((a, b) => a + b.amountCents, 0), amt);
+  }
+});
+
+test('streaks and calling hours', () => {
+  const day = 86400e3;
+  const now = Date.UTC(2026, 11, 10, 18); // Thursday, noon in Chicago
+  const calls = [];
+  for (let d = 1; d <= 3; d++) for (let i = 0; i < 5; i++) calls.push(now - d * day);
+  assert.equal(streak(calls, 5, now), 3);
+  assert.equal(streak(calls, 6, now), 0);
+  const lb = leaderboard({ users: [{ id: 1, name: 'A', role: 'caller' }], calls: calls.map((t) => ({ user_id: 1, created_at: t, conversation: 1 })), meetings: [], deals: [], from: now - 7 * day, to: now, includeRevenue: false, now });
+  assert.equal(lb.rows[0].calls, 15);
+  assert.equal(lb.top.name, 'A');
+
+  const noonCT = Date.UTC(2026, 11, 10, 18);
+  assert.equal(callingWindow('OK', null, noonCT).ok, true);
+  assert.equal(callingWindow('CA', null, Date.UTC(2026, 11, 10, 15)).ok, false, '7 AM in California');
+  const eightThirtyET = Date.UTC(2026, 11, 11, 1, 30);
+  assert.equal(callingWindow('NY', null, eightThirtyET).ok, true, '8:30 PM is inside the federal 8 AM-9 PM window');
+  assert.equal(callingWindow('FL', null, eightThirtyET).ok, false, 'Florida (draft rule) stops at 8 PM');
+  assert.equal(callingWindow('', null, noonCT).unknown, true, 'no state: unknown time zone, never assumed ok');
+});

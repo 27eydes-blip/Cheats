@@ -1,0 +1,214 @@
+// A small, dependency-free PDF writer for the audit report (Letter size, the 14 standard fonts,
+// WinAnsi text, word wrap, filled shapes). Enough for a clean branded document in a Worker.
+
+import { priceLine } from './report.js';
+
+// Helvetica advance widths (1/1000 em) for ASCII 32..126, from the standard AFM.
+const HW = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+  1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+  333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
+const FONT_SCALE = { F1: 1, F2: 1.07, F3: 1.07 }; // Helvetica, Helvetica-Bold, Helvetica-Bold for headings (approximate)
+
+const WIN = { '’': 0x92, '‘': 0x91, '“': 0x93, '”': 0x94, '–': 0x96, '—': 0x97, '…': 0x85, '•': 0x95, '€': 0x80, '™': 0x99 };
+// unicode -> WinAnsi byte string
+function winAnsi(s) {
+  let out = '';
+  for (const ch of String(s)) {
+    const c = ch.codePointAt(0);
+    if (WIN[ch]) out += String.fromCharCode(WIN[ch]);
+    else if (c === 0x2192) out += '->';
+    else if (c < 256 && c >= 32) out += ch;
+    else if (c === 10 || c === 9) out += ' ';
+    else out += '?';
+  }
+  return out;
+}
+
+export function textWidth(s, font, size) {
+  let w = 0;
+  for (const ch of winAnsi(s)) { const c = ch.charCodeAt(0); w += c >= 32 && c <= 126 ? HW[c - 32] : 556; }
+  return (w * size * (FONT_SCALE[font] || 1)) / 1000;
+}
+
+export function wrap(s, font, size, maxW) {
+  const lines = [];
+  for (const para of String(s).split('\n')) {
+    let line = '';
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      const t = line ? line + ' ' + word : word;
+      if (textWidth(t, font, size) <= maxW || !line) line = t;
+      else { lines.push(line); line = word; }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+const esc = (s) => winAnsi(s).replace(/[\\()]/g, (m) => '\\' + m).replace(/[\x80-\xff]/g, (m) => '\\' + m.charCodeAt(0).toString(8).padStart(3, '0'));
+const rgb = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ');
+
+export class Pdf {
+  constructor() { this.W = 612; this.H = 792; this.M = 50; this.pages = []; this.newPage(); }
+  newPage() { this.ops = []; this.pages.push(this.ops); this.y = this.H - this.M; this.pageNo = this.pages.length; }
+  ensure(h) { if (this.y - h < this.M + 20) { this.footer(); this.newPage(); } }
+  rect(x, y, w, h, fill) { this.ops.push(`${rgb(fill)} rg ${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`); }
+  line(x1, y1, x2, y2, color, w = 0.6) { this.ops.push(`${rgb(color)} RG ${w} w ${x1} ${y1} m ${x2} ${y2} l S`); }
+  diamond(cx, cy, r, color, fill = false, w = 1) {
+    const p = `${cx} ${cy + r} m ${cx + r} ${cy} l ${cx} ${cy - r} l ${cx - r} ${cy} l h`;
+    this.ops.push(fill ? `${rgb(color)} rg ${p} f` : `${rgb(color)} RG ${w} w ${p} S`);
+  }
+  text(x, y, s, { font = 'F1', size = 10, color = '#0f1e3d' } = {}) {
+    this.ops.push(`BT /${font} ${size} Tf ${rgb(color)} rg ${x.toFixed(1)} ${y.toFixed(1)} Td (${esc(s)}) Tj ET`);
+  }
+  // wrapped paragraph at the cursor
+  para(s, { font = 'F1', size = 10, color = '#0f1e3d', x = this.M, width = this.W - 2 * this.M, lead = 1.38, after = 6 } = {}) {
+    for (const ln of wrap(s, font, size, width)) {
+      this.ensure(size * lead);
+      this.y -= size * lead;
+      this.text(x, this.y, ln, { font, size, color });
+    }
+    this.y -= after;
+  }
+  heading(s) {
+    this.ensure(60);
+    this.y -= 18;
+    this.diamond(this.M + 4, this.y - 11, 4, '#2563ff', true);
+    this.text(this.M + 16, this.y - 15, s.toUpperCase(), { font: 'F3', size: 15, color: '#0a1630' });
+    this.y -= 24;
+    this.line(this.M, this.y, this.W - this.M, this.y, '#d6e2f5');
+    this.y -= 6;
+  }
+  footer() {
+    if (this.footerText) this.text(this.M, 28, this.footerText, { size: 7.5, color: '#3d4f6e' });
+    this.text(this.W - this.M - 30, 28, `Page ${this.pageNo}`, { size: 7.5, color: '#3d4f6e' });
+  }
+  bytes() {
+    this.footer();
+    const objs = [];
+    const add = (s) => { objs.push(s); return objs.length; };
+    const catalog = add(''), pagesId = add('');
+    const fonts = { F1: add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'), F2: add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'), F3: add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>') };
+    const fontRes = `<< ${Object.entries(fonts).map(([k, v]) => `/${k} ${v} 0 R`).join(' ')} >>`;
+    const kids = [];
+    for (const ops of this.pages) {
+      const stream = ops.join('\n');
+      const c = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+      kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${this.W} ${this.H}] /Resources << /Font ${fontRes} >> /Contents ${c} 0 R >>`));
+    }
+    objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+    objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
+    const info = add(`<< /Title (${esc(this.title || 'Report')}) /Producer (Gleyde AI Visibility) /Creator (Gleyde AI Visibility) >>`);
+    let out = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';
+    const offsets = [];
+    objs.forEach((o, i) => { offsets.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = out.length;
+    out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}`;
+    out += `trailer\n<< /Size ${objs.length + 1} /Root ${catalog} 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    const b = new Uint8Array(out.length);
+    for (let i = 0; i < out.length; i++) b[i] = out.charCodeAt(i) & 255;
+    return b;
+  }
+}
+
+const STATUS = { pass: ['PASS', '#0e8a5f'], warn: ['WARNING', '#a15c00'], fail: ['FAIL', '#c2264b'], skip: ['NOT RUN', '#3d4f6e'] };
+
+export function reportPdf(m, reportUrl) {
+  const d = new Pdf();
+  d.title = `AI Visibility Report: ${m.business}`;
+  d.footerText = `Gleyde AI Visibility · a division of Gleyde Technologies, LLC · ${reportUrl}`;
+  const W = d.W, M = d.M;
+  // cover band
+  d.rect(0, d.H - 230, W, 230, '#0a1630');
+  d.line(M, d.H - 40, W - M, d.H - 40, '#22d3ee', 0.6);
+  d.text(M, d.H - 62, 'GLEYDE AI VISIBILITY  ·  AI VISIBILITY REPORT', { font: 'F2', size: 8.5, color: '#22d3ee' });
+  let ty = d.H - 100;
+  for (const ln of wrap(m.business.toUpperCase(), 'F3', 24, W - 2 * M - 150)) { d.text(M, ty, ln, { font: 'F3', size: 24, color: '#eef5ff' }); ty -= 28; }
+  d.text(M, ty - 4, `${m.industry} · ${m.city}${m.state ? ', ' + m.state : ''}`, { size: 11, color: '#e1eaf8' });
+  d.text(M, ty - 22, `${m.url}  ·  ${new Date(m.checkedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`, { size: 9, color: '#a9b8d6' });
+  // score diamond
+  const cx = W - M - 62, cy = d.H - 125;
+  d.diamond(cx, cy, 58, '#22d3ee', false, 1.2);
+  d.diamond(cx, cy, 48, '#1d4fe0', false, 0.6);
+  const s = m.score === null ? '--' : String(m.score);
+  d.text(cx - textWidth(s, 'F3', 30) / 2, cy - 4, s, { font: 'F3', size: 30, color: '#7de3f4' });
+  d.text(cx - textWidth('OUT OF 100', 'F1', 6.5) / 2, cy - 18, 'OUT OF 100', { size: 6.5, color: '#a9b8d6' });
+  d.text(cx - textWidth(m.grade.label.toUpperCase(), 'F2', 8) / 2, cy - 72, m.grade.label.toUpperCase(), { font: 'F2', size: 8, color: '#22d3ee' });
+  d.line(M, d.H - 210, W - M, d.H - 210, '#22d3ee', 0.6);
+  d.y = d.H - 255;
+  // categories
+  d.para(`${m.counts.pass} passed · ${m.counts.warn} warnings · ${m.counts.fail} failed · ${m.counts.skip} could not run · ${m.pages.length} page${m.pages.length === 1 ? "" : "s"} read`, { size: 9.5, color: '#3d4f6e', after: 8 });
+  for (const c of m.categories) {
+    d.ensure(22);
+    d.y -= 16;
+    d.text(M, d.y, c.label, { font: 'F2', size: 9.5 });
+    const val = c.score === null ? 'not run' : `${c.score}/100`;
+    d.text(W - M - textWidth(val, 'F1', 9.5), d.y, val, { size: 9.5 });
+    d.rect(M, d.y - 8, W - 2 * M, 3.5, '#e1eaf8');
+    if (c.score) d.rect(M, d.y - 8, ((W - 2 * M) * c.score) / 100, 3.5, '#2563ff');
+    d.y -= 6;
+  }
+  const badge = (st, x, y) => { const [t, col] = STATUS[st] || ['', '#000']; d.text(x, y, t, { font: 'F2', size: 7.5, color: col }); };
+
+  d.heading(`Top ${m.top.length} problems`);
+  if (!m.top.length) d.para('No failing or warning checks. Your foundations are in good shape.');
+  m.top.forEach((x, i) => {
+    d.ensure(70);
+    d.y -= 14;
+    d.diamond(M + 7, d.y + 3, 7, '#2563ff', true);
+    d.text(M + 7 - textWidth(String(i + 1), 'F2', 8) / 2, d.y, String(i + 1), { font: 'F2', size: 8, color: '#ffffff' });
+    badge(x.status, M + 22, d.y);
+    d.text(M + 75, d.y, x.title, { font: 'F2', size: 11 });
+    d.y -= 2;
+    d.para(x.found, { x: M + 22, width: W - 2 * M - 22, size: 9.5, color: '#0f1e3d', after: 2 });
+    d.para(`Why it matters: ${x.why}`, { x: M + 22, width: W - 2 * M - 22, size: 9, color: '#3d4f6e', after: 2 });
+    d.para(`The fix: ${x.fix}`, { x: M + 22, width: W - 2 * M - 22, size: 9, font: 'F2', color: '#1d4fe0', after: 6 });
+  });
+
+  d.heading('Quick wins');
+  if (!m.quick.length) d.para('No quick wins left.');
+  for (const x of m.quick) { d.ensure(30); d.diamond(M + 3, d.y - 9, 3, '#2563ff', true); d.para(`${x.title}: ${x.fix}`, { x: M + 14, width: W - 2 * M - 14, size: 9.5, after: 4 }); }
+
+  d.heading('30 / 60 / 90 day fix plan');
+  for (const p of m.plan) {
+    d.ensure(40);
+    d.para(`First ${p.days} days`, { font: 'F3', size: 12.5, color: '#1d4fe0', after: 2 });
+    for (const it of p.items) { d.ensure(24); d.diamond(M + 3, d.y - 9, 2.5, '#2563ff', true); d.para(`${it.title}. ${it.fix}`, { x: M + 14, width: W - 2 * M - 14, size: 9.2, after: 3 }); }
+    d.y -= 4;
+  }
+
+  d.footer(); d.newPage();
+  d.heading('What we would do for you');
+  d.para('Our team makes these fixes remotely on a monthly retainer. We cannot promise rankings or that any AI tool will name you: results depend on your business and your market. We can promise the work, done properly, and a monthly report of what changed.', { size: 9.5, color: '#3d4f6e', after: 10 });
+  for (const p of m.packages) {
+    d.ensure(130);
+    const top = d.y;
+    d.y -= 18;
+    d.text(M + 12, d.y, p.name.toUpperCase(), { font: 'F3', size: 14 });
+    if (p.recommended) d.text(W - M - 12 - textWidth('SUGGESTED FOR THIS REPORT', 'F2', 7.5), d.y, 'SUGGESTED FOR THIS REPORT', { font: 'F2', size: 7.5, color: '#a15c00' });
+    d.y -= 4;
+    d.para(priceLine(p), { x: M + 12, font: 'F2', size: 10.5, color: '#1d4fe0', after: 2 });
+    d.para(p.summary, { x: M + 12, width: W - 2 * M - 24, size: 9.2, after: 2 });
+    for (const i of p.includes) { d.diamond(M + 16, d.y - 8.5, 2, '#2563ff', true); d.para(i, { x: M + 24, width: W - 2 * M - 36, size: 8.8, after: 0 }); }
+    d.y -= 8;
+    const h = top - d.y;
+    d.ops.push(`${rgb(p.recommended ? '#2563ff' : '#d6e2f5')} RG ${p.recommended ? 1.2 : 0.6} w ${M} ${d.y.toFixed(1)} ${W - 2 * M} ${h.toFixed(1)} re S`);
+    d.y -= 10;
+  }
+  d.para('Book a free 15-minute online walkthrough: reply to the email this report came with, or write to gleydetech@gmail.com.', { font: 'F2', size: 10, color: '#1d4fe0', after: 4 });
+  d.para(`Online version of this report: ${reportUrl}`, { size: 8.5, color: '#3d4f6e' });
+
+  d.heading('Every check');
+  for (const k of ['crawl', 'schema', 'content', 'nap', 'trust']) {
+    d.ensure(40);
+    d.para(m.categories.find((c) => c.key === k).label, { font: 'F3', size: 11.5, color: '#1d4fe0', after: 2 });
+    for (const x of m.findings.filter((f) => f.cat === k)) {
+      d.ensure(30);
+      d.y -= 12;
+      badge(x.status, M, d.y);
+      d.text(M + 55, d.y, x.title, { font: 'F2', size: 9 });
+      d.para(x.found, { x: M + 55, width: W - 2 * M - 55, size: 8.5, color: '#3d4f6e', after: 2 });
+    }
+  }
+  d.para('Checks marked NOT RUN could not run and do not count toward the score. This is an automated review of public information, not a prediction of whether any AI tool will mention your business.', { size: 8, color: '#3d4f6e' });
+  return d.bytes();
+}

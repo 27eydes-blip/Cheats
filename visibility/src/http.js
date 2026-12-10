@@ -1,0 +1,107 @@
+// HTTP helpers: security headers on every response, JSON in/out, rate limits, tokens, escaping.
+
+export const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "frame-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "object-src 'none'",
+  "manifest-src 'self'",
+  'upgrade-insecure-requests',
+].join('; ');
+
+export const SECURITY_HEADERS = {
+  'content-security-policy': CSP,
+  'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'x-frame-options': 'DENY',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+  'cross-origin-opener-policy': 'same-origin',
+  'cross-origin-resource-policy': 'same-origin',
+};
+
+export function withSecurity(res, { noindex = false, noStore = false, https = true } = {}) {
+  const r = new Response(res.body, res);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) r.headers.set(k, v);
+  // local http dev only: upgrading would break same-origin requests to http://127.0.0.1
+  if (!https) r.headers.set('content-security-policy', CSP.replace('; upgrade-insecure-requests', ''));
+  if (noindex) r.headers.set('x-robots-tag', 'noindex, nofollow');
+  if (noStore) r.headers.set('cache-control', 'no-store');
+  return r;
+}
+
+export const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
+export const html = (body, status = 200, headers = {}) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', ...headers } });
+export const err = (status, message, extra = {}) => json({ ok: false, error: message, ...extra }, status);
+
+export class HttpError extends Error {
+  constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; }
+}
+
+// JSON body with a size cap and a content-type check (a cross-site form cannot send application/json)
+export async function readJson(req, maxBytes = 16_384) {
+  if (!(req.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) throw new HttpError(415, 'Send JSON.');
+  const len = Number(req.headers.get('content-length') || 0);
+  if (len > maxBytes) throw new HttpError(413, 'Request too large.');
+  const text = await req.text();
+  if (text.length > maxBytes) throw new HttpError(413, 'Request too large.');
+  try {
+    const v = JSON.parse(text);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error();
+    return v;
+  } catch { throw new HttpError(400, 'Invalid JSON.'); }
+}
+
+// state-changing requests must come from our own pages
+export function sameOrigin(req) {
+  const origin = req.headers.get('origin');
+  if (!origin) return req.headers.get('sec-fetch-site') !== 'cross-site';
+  return origin === new URL(req.url).origin;
+}
+
+export const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const enc = new TextEncoder();
+export const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+export const sha256 = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+
+// 32 random bytes, URL-safe: unguessable report links and session tokens
+export function randomToken(bytes = 24) {
+  const b = crypto.getRandomValues(new Uint8Array(bytes));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export const clientIp = (req) => req.headers.get('cf-connecting-ip') || req.headers.get('x-real-ip') || '0.0.0.0';
+export const ipHash = async (req, env) => (await sha256((env.IP_HASH_SALT || 'gleyde-visibility') + '|' + clientIp(req))).slice(0, 32);
+
+// fixed window counter in D1. Returns { ok, retryAfter }.
+export async function rateLimit(env, key, limit, windowSec) {
+  if (!env.DB) return { ok: true };
+  const now = Math.floor(Date.now() / 1000);
+  const row = await env.DB.prepare(
+    `INSERT INTO rate_limits (k, n, reset) VALUES (?1, 1, ?2)
+     ON CONFLICT(k) DO UPDATE SET n = CASE WHEN reset <= ?3 THEN 1 ELSE n + 1 END, reset = CASE WHEN reset <= ?3 THEN ?2 ELSE reset END
+     RETURNING n, reset`,
+  ).bind(key, now + windowSec, now).first();
+  if (row && row.n > limit) return { ok: false, retryAfter: Math.max(1, row.reset - now) };
+  return { ok: true };
+}
+
+export async function enforce(env, req, purpose, rules) {
+  const h = await ipHash(req, env);
+  for (const [limit, windowSec] of rules) {
+    const r = await rateLimit(env, `${purpose}:${windowSec}:${h}`, limit, windowSec);
+    if (!r.ok) throw new HttpError(429, `Too many requests. Please try again in ${r.retryAfter > 120 ? Math.ceil(r.retryAfter / 60) + ' minutes' : r.retryAfter + ' seconds'}.`, { retryAfter: r.retryAfter });
+  }
+  return h;
+}
+
+export const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, max) : '');
+export const EMAIL_RE = /^[^\s@<>()",;:]{1,64}@[a-z0-9.-]{1,253}\.[a-z]{2,24}$/i;
