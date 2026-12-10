@@ -47,6 +47,22 @@ async function pool(items, n, fn) {
   return out;
 }
 
+// Some sites answer automated visitors with a "success" that is not their real page: an empty
+// shell, HTTP 202/204, or a bot-check page. Grading that would invent results (every content,
+// contact and trust check would fail), so the audit stops and says it could not read the site.
+// A real page almost always has a title or some text or links; a JavaScript-built page with a
+// title still gets graded (its thin HTML is a real finding).
+const BOT_CHECK = /^(robot check|just a moment\b|attention required|access denied|are you a (human|robot)|security check|verify(ing)? (you are|that you are) human|captcha|pardon our interruption|request blocked)/i;
+export function unreadablePage(status, html, url) {
+  const host = (() => { try { return new URL(url).host; } catch { return 'The site'; } })();
+  const why = `${host} did not show us its real homepage, so we could not check it. Some sites send automated visitors a blank or "are you a robot?" page instead of the page people see. If AI crawlers get that page too, they cannot read the business either.`;
+  if (status === 202 || status === 204) return why;
+  const t = H.title(html || '');
+  if (BOT_CHECK.test(t)) return why;
+  if (!t && H.words(H.visibleText(html || '')).length < 25 && H.links(html || '', url).length < 3) return why;
+  return null;
+}
+
 export async function gather(input, deps = {}) {
   const fx = { fetch: deps.fetch || fetch, resolve: deps.resolve, cache: new Map() };
   if (!fx.resolve) delete fx.resolve;
@@ -67,6 +83,9 @@ export async function gather(input, deps = {}) {
     return { error: `${new URL(homeRes.url).host} answered our check with HTTP ${homeRes.status}, so we could not read the page.${homeRes.status === 403 || homeRes.status === 429 ? ' A firewall may be blocking automated visitors, which can also block AI crawlers.' : ''}` };
   }
   if (ctype && !/html|xml/i.test(ctype)) return { error: `The address returned ${ctype.split(';')[0]}, not a web page.` };
+
+  const unreadable = unreadablePage(homeRes.status, homeRes.body, homeRes.url);
+  if (unreadable) return { error: unreadable, unreadable: true };
 
   const home = { url: homeRes.url, status: homeRes.status, ms: homeRes.ms, bytes: homeRes.bytes, html: homeRes.body, headers: lowerHeaders(homeRes.headers) };
   const origin = new URL(home.url).origin;

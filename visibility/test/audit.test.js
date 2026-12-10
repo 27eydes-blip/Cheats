@@ -6,7 +6,7 @@ import * as C from '../src/audit/checks.js';
 import { score, topProblems, quickWins, potential } from '../src/audit/score.js';
 import { phonesInText, normPhone, specifics, fluff, normName, normStreet, streetsInText } from '../src/audit/extract.js';
 import { jsonLd, links, headings, visibleText, footerText } from '../src/audit/html.js';
-import { fakeInternet, GOOD_HOST, BAD_HOST } from './fixtures.js';
+import { fakeInternet, GOOD_HOST, BAD_HOST, BAD_HOME } from './fixtures.js';
 
 const byId = (r) => Object.fromEntries(r.findings.map((f) => [f.id, f]));
 const goodInput = { name: 'Acme Plumbing', city: 'Tulsa', industry: 'Plumbing', url: GOOD_HOST };
@@ -160,4 +160,29 @@ test('potential score: same scoring with the top problems fixed, per-fix gains, 
   const ids = new Set(topProblems(r.findings).map((f) => f.id));
   assert.equal(r.potential.score, score(r.findings.map((f) => (ids.has(f.id) ? { ...f, status: 'pass' } : f))).overall);
   assert.equal(potential([{ id: 'x', cat: 'crawl', weight: 1, status: 'skip' }]), null);
+});
+
+test('a blank or bot-check homepage is not graded: honest "could not read" error, no score', async () => {
+  const { unreadablePage } = await import('../src/audit/index.js');
+  const u = 'https://www.shop.example/';
+  // what some large sites send automated visitors: a 200 with an empty shell
+  assert.ok(unreadablePage(200, '<!doctype html><html><head><script src="/a.js"></script></head><body><div id="app"></div></body></html>', u));
+  assert.ok(unreadablePage(202, '', u));
+  assert.ok(unreadablePage(200, '<html><head><title>Robot Check</title></head><body><form>Type the characters you see</form></body></html>', u));
+  assert.ok(unreadablePage(200, '<html><head><title>Just a moment...</title></head><body>Checking your browser</body></html>', u));
+  assert.match(unreadablePage(200, '', u), /www\.shop\.example did not show us its real homepage/);
+  // real pages, even thin or JavaScript-built ones, are still graded
+  assert.equal(unreadablePage(200, '<html><head><title>Acme Plumbing</title></head><body><div id="root"></div></body></html>', u), null);
+  assert.equal(unreadablePage(200, '<html><body><h1>Bob’s Bakery</h1><p>' + 'Fresh bread every morning in Tulsa. '.repeat(6) + '</p></body></html>', u), null);
+  assert.equal(unreadablePage(200, BAD_HOME, u), null, 'the poor-site fixture is still a real page');
+
+  const host = 'blank.example.com';
+  const net = {
+    resolve: async (h) => { if (h === host) return ['93.184.215.14']; throw new Error('NXDOMAIN'); },
+    fetch: async () => new Response('<html><head></head><body></body></html>', { headers: { 'content-type': 'text/html' } }),
+  };
+  const r = await runAudit({ ...goodInput, url: `https://${host}/` }, net);
+  assert.equal(r.ok, false);
+  assert.equal(r.score, undefined);
+  assert.match(r.error, /did not show us its real homepage/);
 });
