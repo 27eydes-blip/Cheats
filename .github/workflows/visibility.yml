@@ -1,0 +1,62 @@
+# Gleyde AI Visibility (visibility/): its own tests, separate from the rest of the repo's CI.
+name: Visibility
+
+on:
+  pull_request:
+    paths:
+      - "visibility/**"
+      - ".github/workflows/visibility.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "visibility/**"
+      - ".github/workflows/visibility.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visibility-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: visibility
+
+jobs:
+  test:
+    name: Unit tests, end-to-end (Chromium), deploy dry run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: visibility/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests (audit checks, SSRF guard, report, Command Center)
+        run: npm test
+
+      - name: Production config builds (no upload)
+        run: npx wrangler deploy --dry-run
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end (public site, report, Command Center)
+        run: npm run e2e
+
+      - name: Upload screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: visibility-test-results
+          path: visibility/test-results/
+          if-no-files-found: ignore
