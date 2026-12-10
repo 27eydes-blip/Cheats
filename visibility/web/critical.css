@@ -7,10 +7,12 @@
   font-family: 'Sora';
   src: url('/fonts/sora-latin.woff2') format('woff2');
   font-weight: 600 800;
-  font-display: swap;
+  font-display: optional;
 }
-/* Metric-matched fallbacks: until Sora arrives, headings use Arial (or Roboto on Android) scaled to
-   Sora's widths, so the swap does not move any text (no layout shift). Measured with fontTools. */
+/* font-display: optional: Sora is preloaded and used when it arrives in time (and on every later visit, from cache);
+   on a slow first visit the headline stays in the fallback rather than re-wrapping mid-view (no layout shift).
+   Metric-matched fallbacks: until Sora arrives, headings use Arial (or Roboto on Android) scaled to
+   Sora's widths, so the fallback looks close to Sora. Measured with fontTools. */
 @font-face { font-family: 'Sora Fallback'; src: local('Arial Bold'), local('Arial-BoldMT'), local('Helvetica Neue Bold'), local('HelveticaNeue-Bold'), local('Liberation Sans Bold'); font-weight: 600 800; size-adjust: 106.5%; ascent-override: 91%; descent-override: 27%; line-gap-override: 0%; }
 @font-face { font-family: 'Sora Fallback R'; src: local('Roboto Bold'), local('Roboto-Bold'); font-weight: 600 800; size-adjust: 113.5%; ascent-override: 85%; descent-override: 26%; line-gap-override: 0%; }
 
@@ -51,6 +53,10 @@
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 92px; }
 body { margin: 0; font: 400 1.0625rem/1.65 var(--body); color: var(--ink); background: var(--ice); overflow-x: hidden; }
+/* Clip page-wide decorations before the deferred stylesheet arrives, so phones never lay out wider than the screen. */
+.scan-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.marquee { overflow: hidden; }
+.site-footer nav { display: flex; flex-wrap: wrap; }
 img, svg, canvas { display: block; max-width: 100%; }
 a { color: var(--blue); text-underline-offset: 3px; }
 a:hover { color: var(--blue-d); }

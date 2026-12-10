@@ -135,6 +135,14 @@ try {
   assert.equal(await calm.evaluate(() => document.querySelector('.scan').classList.contains('shake')), false, 'no screen shake');
   await calm.close();
 
+  log('first paint (inline critical CSS only, before the deferred stylesheet and scripts) fits a phone screen');
+  const bare = await browser.newPage({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+  await bare.route(/\/build\/.*\.(js|css)(\?|$)/, (r) => r.abort());
+  await bare.goto(url + '/');
+  const widths = await bare.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+  assert.ok(widths[0] <= 360 && widths[1] <= 360, `page lays out at ${widths.join('/')} px wide on a 360 px phone before the full CSS loads`);
+  await bare.close();
+
   log('report page and PDF');
   await phone.goto(url + '/');
   await phone.fill('#a-name', 'Bad Plumb'); await phone.fill('#a-url', 'badplumb.example.com'); await phone.fill('#a-city', 'Tulsa'); await phone.fill('#a-industry', 'Plumber');
