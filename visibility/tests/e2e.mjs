@@ -32,6 +32,10 @@ try {
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   const ld = await phone.evaluate(() => JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent));
   assert.ok(ld['@graph'].some((n) => n['@type'] === 'FAQPage'));
+  log('unknown address: a real 404 page, not an empty response');
+  const nf = await phone.request.get(url + '/no-such-page');
+  assert.equal(nf.status(), 404);
+  assert.match(await nf.text(), /Page not found/);
   log('keyboard: first Tab lands on the skip link');
   await phone.keyboard.press('Tab');
   assert.equal(await phone.evaluate(() => document.activeElement.className), 'skip');

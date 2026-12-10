@@ -33,6 +33,8 @@ const ASSETS = {
   async fetch(req) {
     let p = decodeURIComponent(new URL(req.url).pathname);
     if (p.includes('..')) return new Response('bad', { status: 400 });
+    // like Cloudflare's html_handling "auto-trailing-slash": a direct .html address redirects, with no body
+    if (p.endsWith('.html')) return new Response(null, { status: 307, headers: { location: p.replace(/(index)?\.html$/, '') } });
     if (p.endsWith('/')) p += 'index.html';
     for (const cand of [p, p + '.html', p + '/index.html']) {
       try {
