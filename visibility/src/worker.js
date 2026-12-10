@@ -7,7 +7,7 @@
 //   everything else     static site from ./public
 // Every response, static or not, leaves with the security headers from http.js.
 
-import { withSecurity, err, HttpError, sameOrigin } from './http.js';
+import { withSecurity, err, HttpError, sameOrigin, cacheControl } from './http.js';
 import { handleAudit, handleContact, siteUrl } from './public.js';
 import { buildReport, reportHtml } from './report.js';
 import { reportPdf } from './pdf.js';
@@ -29,10 +29,13 @@ export async function route(req, env, ctx, deps) {
   if (!env.ASSETS) return new Response('Not found', { status: 404 });
   const res = await env.ASSETS.fetch(req);
   if (res.status === 404) {
-    const nf = await env.ASSETS.fetch(new Request(new URL('/404.html', url), req));
+    const nf = await env.ASSETS.fetch(new Request(new URL('/404', url), req));
     return new Response(nf.body, { status: 404, headers: nf.headers });
   }
-  return res;
+  if (res.status !== 200 && res.status !== 304) return res;
+  const out = new Response(res.body, res);
+  out.headers.set('cache-control', cacheControl(p));
+  return out;
 }
 
 // Phase 2: /r/<token> (page) and /r/<token>.pdf. The token is 24 random bytes: unguessable,
@@ -40,7 +43,7 @@ export async function route(req, env, ctx, deps) {
 async function handleReport(req, env, token, pdf) {
   const row = await env.DB.prepare('SELECT token, result_json FROM audits WHERE token = ?').bind(token).first();
   if (!row) {
-    const nf = env.ASSETS ? await env.ASSETS.fetch(new Request(new URL('/404.html', req.url))) : new Response('Not found');
+    const nf = env.ASSETS ? await env.ASSETS.fetch(new Request(new URL('/404', req.url))) : new Response('Not found');
     return new Response(nf.body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } });
   }
   const model = buildReport(row);

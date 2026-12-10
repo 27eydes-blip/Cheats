@@ -32,9 +32,42 @@ try {
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   const ld = await phone.evaluate(() => JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent));
   assert.ok(ld['@graph'].some((n) => n['@type'] === 'FAQPage'));
+  log('unknown address: a real 404 page, not an empty response');
+  const nf = await phone.request.get(url + '/no-such-page');
+  assert.equal(nf.status(), 404);
+  assert.match(await nf.text(), /Page not found/);
   log('keyboard: first Tab lands on the skip link');
   await phone.keyboard.press('Tab');
   assert.equal(await phone.evaluate(() => document.activeElement.className), 'skip');
+  log('phone menu: opens with focus inside, Escape closes it and gives focus back');
+  await phone.click('.menu-btn');
+  await phone.waitForSelector('#menu.open');
+  assert.equal(await phone.getAttribute('.menu-btn', 'aria-expanded'), 'true');
+  assert.equal(await phone.evaluate(() => document.activeElement.textContent), 'How it works');
+  assert.equal(await phone.evaluate(() => document.getElementById('main').inert), true);
+  await phone.keyboard.press('Escape');
+  await phone.waitForFunction(() => document.getElementById('menu').hidden);
+  assert.equal(await phone.evaluate(() => document.activeElement.className), 'menu-btn');
+  assert.equal(await phone.evaluate(() => document.getElementById('main').inert), false);
+  log('phone menu: a link closes the menu and scrolls to its section');
+  await phone.click('.menu-btn');
+  await phone.waitForSelector('#menu.open');
+  await phone.click('#menu a[href="#faq"]');
+  await phone.waitForFunction(() => document.getElementById('menu').hidden);
+  await phone.waitForFunction(() => Math.abs(document.getElementById('faq').getBoundingClientRect().top) < 140);
+  await phone.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+
+  log('desktop nav: links scroll to sections, the active one is marked, the bar turns to glass');
+  const desk = await browser.newPage({ viewport: { width: 1366, height: 860 } });
+  watch(desk, 'desk');
+  await desk.goto(url + '/');
+  assert.equal(await desk.isVisible('.menu-btn'), false);
+  assert.equal(await desk.evaluate(() => document.getElementById('topbar').classList.contains('scrolled')), false);
+  await desk.click('.nav-links a[href="#fix"]');
+  await desk.waitForFunction(() => document.querySelector('.nav-links a[href="#fix"]').getAttribute('aria-current') === 'true');
+  assert.equal(await desk.evaluate(() => document.getElementById('topbar').classList.contains('scrolled')), true);
+  await desk.close();
+
 
   log('free check: validation, then a full run');
   await phone.click('#a-submit');

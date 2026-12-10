@@ -1,0 +1,1 @@
+var e=new Set,n=0;function d(t){n=0;for(let i of e)i(t)===!1&&e.delete(i);e.size&&!document.hidden&&(n=requestAnimationFrame(d))}var o=()=>{!n&&e.size&&!document.hidden&&(n=requestAnimationFrame(d))};function s(t){return e.add(t),o(),()=>e.delete(t)}document.addEventListener("visibilitychange",o);export{s as a};

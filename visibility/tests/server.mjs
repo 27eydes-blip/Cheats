@@ -27,12 +27,14 @@ export async function seed(env) {
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.json': 'application/json', '.webp': 'image/webp' };
 
 const ASSETS = {
   async fetch(req) {
     let p = decodeURIComponent(new URL(req.url).pathname);
     if (p.includes('..')) return new Response('bad', { status: 400 });
+    // like Cloudflare's html_handling "auto-trailing-slash": a direct .html address redirects, with no body
+    if (p.endsWith('.html')) return new Response(null, { status: 307, headers: { location: p.replace(/(index)?\.html$/, '') } });
     if (p.endsWith('/')) p += 'index.html';
     for (const cand of [p, p + '.html', p + '/index.html']) {
       try {
