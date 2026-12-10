@@ -1,9 +1,11 @@
 import re
-g=open('game.js').read();f=open('f19.js').read()+'\n'+open('f20.js').read()+'\n'+open('f21.js').read()+'\n'+open('f22.js').read()+'\n'+open('f23.js').read()+'\n'+open('f24.js').read()+'\n'+open('f25.js').read()+'\n'+open('f26.js').read()+'\n'+open('f27.js').read()+'\n'+open('f28.js').read()+'\n'+open('f29.js').read()+'\n'+open('f30.js').read()
+import os
+MODS=[n for n in range(19,60) if os.path.exists(f'f{n}.js')]
+g=open('game.js').read();f='\n'.join(open(f'f{n}.js').read() for n in MODS)
 k="Object.assign(ACT,ACT17);patchACT18();"
 assert g.count(k)==1
-js=g.replace(k,f+"\n"+k+"patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();")
-pre=open('pre.html').read();post=open('post.html').read();css=open('css19.css').read()
+js=g.replace(k,f+"\n"+k+"".join(f"patch{n}();" for n in MODS))
+pre=open('pre.html').read();post=open('post.html').read();css=open('css19.css').read()+''.join(open(f).read() for f in sorted(os.listdir('.')) if re.match(r'css3\d\.css$',f))
 i=pre.rindex("</style>");pre2=pre[:i]+css+pre[i:]
 import subprocess
 open('_tmp_page.html','w').write(pre2)

@@ -1,0 +1,5 @@
+.up31{color:var(--good)}.dn31{color:var(--bad)}
+.chem-bar{height:10px;border-radius:6px;background:rgba(127,127,127,.2);overflow:hidden;margin:6px 0 10px}.chem-bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--bad),var(--amber),var(--good))}
+.cmp-sel{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.cmp-sel select{min-width:0;width:100%}
+.tbl.cmp td,.tbl.cmp th{text-align:center}.tbl.cmp tbody th{font-weight:600;opacity:.75;font-size:12.5px}.tbl.cmp td.cw{color:var(--good);font-weight:800}
+.nw31{white-space:nowrap}

@@ -461,9 +461,9 @@ function depthOf(t,pos){
   return ps.sort((a,b)=>b.ovr+(b.mp?mpTrust():0)-a.ovr-(a.mp?mpTrust():0));
 }
 let DCC=null;
-function healthyDepth(t,pos){const k=t.id+pos;if(DCC&&DCC.has(k))return DCC.get(k);const v=depthOf(t,pos).filter(p=>!p.inj&&!p.rsNow);if(DCC)DCC.set(k,v);return v}
+function healthyDepth(t,pos){const k=t.id+pos;if(DCC&&DCC.has(k))return DCC.get(k);const v=depthOf(t,pos).filter(p=>!p.inj&&!p.rsNow&&!p.acad);if(DCC)DCC.set(k,v);return v}
 function starters(t){return POS.map(pos=>healthyDepth(t,pos)[0]||depthOf(t,pos)[0]).filter(Boolean)}
-function rotation(t){const st=starters(t),bench=t.roster.filter(p=>!p.inj&&!p.rsNow&&!st.includes(p)).sort((a,b)=>b.ovr-a.ovr);return {st,bench}}
+function rotation(t){const st=starters(t),bench=t.roster.filter(p=>!p.inj&&!p.rsNow&&!p.acad&&!st.includes(p)).sort((a,b)=>b.ovr-a.ovr);return {st,bench}}
 function units(t){
   const o={};for(const pos of POS){const p=healthyDepth(t,pos)[0];o[pos]=p?p.ovr:50}
   const b=rotation(t).bench.slice(0,3);o.BN=b.length?Math.round(b.reduce((s,p)=>s+p.ovr,0)/b.length):50;return o;
@@ -670,7 +670,7 @@ function clutchTime(g){return g.half>=2&&g.clock<=240&&Math.abs(g.score[g.home]-
 // Pick the five on the floor. Starters play most of the game; foul trouble, injuries and blowouts change that.
 function setLineup(g,id,fresh){
   const t=T(id),gb=garbageTime(g),cl=clutchTime(g)||g.half>2,used=new Set(),out=[];
-  const avail=p=>!p.inj&&!p.rsNow&&(g.pf[p.id]||0)<5&&!used.has(p.id);
+  const avail=p=>!p.inj&&!p.rsNow&&!p.acad&&(g.pf[p.id]||0)<5&&!used.has(p.id);
   const trouble=p=>{const f=g.pf[p.id]||0;return !cl&&((g.half===1&&f>=2)||(f>=4&&g.clock>300))};
   for(const pos of POS){
     let L=healthyDepth(t,pos).filter(avail);
@@ -5077,7 +5077,7 @@ function tabLeaders(){
 function tabRoster(){
   const me=T(S.user),u=units(me),gp=gamesPlayed(S.user);
   const row=(p,i,list)=>{const st=i===0&&!p.inj;
-    return `<tr><td class="n">${p.rsNow?'<span class="tag amber">RS</span>':p.inj?`<span class="tag bad">Out ${p.inj}g</span>`:st?'<span class="tag good">Start</span>':`<span class="sub">${i+1}</span>`}</td>
+    return `<tr><td class="n">${p.acad?`<span class="tag bad">Acad ${p.acad}g</span>`:p.rsNow?'<span class="tag amber">RS</span>':p.inj?`<span class="tag bad">Out ${p.inj}g</span>`:st?'<span class="tag good">Start</span>':`<span class="sub">${i+1}</span>`}</td>
     <td>${S.editing===p.id?`<span class="row" style="gap:6px;flex-wrap:nowrap"><input id="nm-${p.id}" class="nm" value="${esc(p.n)}" maxlength="28" aria-label="New name for ${esc(p.n)}"><button class="small-btn" data-act="saveName" data-id="${p.id}">Save</button><button class="small-btn" data-act="cancelName">Cancel</button></span>`:
       `<span class="sub num">#${p.no}</span> ${plink(p.id,p.n)} ${badgeIcons(p)} <button class="edit" data-act="editName" data-id="${p.id}" aria-label="Edit ${esc(p.n)}'s name" title="Edit name">✎</button>
       <div class="sub">${esc(archName(p))} · ${htStr(p.ht)} · <span class="stars" style="font-size:12px">${"★".repeat(p.st)}</span>${recTag(p)}${p.tr?' <span class="tag">Transfer</span>':""}${p.kind?` <span class="tag">${p.flag} ${p.kind==="juco"?"JUCO":esc(p.from)}</span>`:""}</div>`}</td>
