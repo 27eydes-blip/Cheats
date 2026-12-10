@@ -74,19 +74,27 @@ Several of these are checked by `test/site.test.js`.
 
 ### Speed: Lighthouse, mobile (simulated mid-range phone on 4G)
 
+Same machine, same conditions, run alternately: the old site (commit `1488de6`) and the new one, each behind a local stand-in for Cloudflare's edge (light Brotli, or the Worker's pre-compressed page passed through). Five runs each; ranges, then the median.
+
 | | Performance | Accessibility | Best Practices | SEO | FCP | LCP | TBT | CLS |
 |---|---|---|---|---|---|---|---|---|
-| Before (live, 10 Dec 2026) | 99 | 100 | 93 | 100 | 1.6 s | 1.6 s | 0 ms | 0 |
-| After (local build, Brotli) | 100 | 100 | 100 | 100 | 1.2 s | 1.5 s | 30 ms | 0 |
+| Before | 100 | 100 | 100 | 100 | 1.1 to 1.2 s | 1.3 to 1.6 s (1.5) | 0 to 20 ms | 0 |
+| After | 100 | 100 | 100 | 100 | 1.0 to 1.1 s | 1.1 to 1.5 s (1.4) | 20 to 40 ms | 0 |
+
+The home page document is 13.3 KB on the wire with headers, against 9.3 KB before, but there is no render-blocking stylesheet any more, so the first paint comes sooner. The after page also carries the gem image and the nav (total 89 KB against 63 KB; JavaScript 16 KB against 13 KB). TBT is a little higher because of that JavaScript, and is far below the 200 ms "good" limit.
+
+Live runs (Lighthouse from the build container, 10 Dec 2026): before 99 / 100 / 93 / 100, FCP 1.6 s, LCP 1.6 s, CLS 0; after 99 / 100 / 93 / 100, FCP 1.7 s, LCP 1.7 s, TBT 0 ms, CLS 0. Those runs go through the container's intercepting proxy, which strips the site's compression and applies its own (it reports the page at 16.8 KB; Cloudflare actually sends 12.3 KB), so they overstate the new page's size and are not a fair comparison. Re-check from a normal connection with PageSpeed Insights.
 
 Best Practices 93 on the live site comes from Cloudflare Web Analytics' automatic beacon, which our CSP blocks: it is not part of this code.
+
+Fixed after the first live run: the live page showed CLS 0.015 on slow loads. The Sora headline font sometimes arrived after first paint and re-wrapped the headline (now `font-display: optional`; it is preloaded, so it shows whenever it arrives in time and always from cache). Before the deferred stylesheet loaded, a few below-the-fold elements made the phone page 490 px wide (now clipped in the critical CSS; an e2e step checks the first paint fits 360 px).
 
 Also measured:
 
 - **Smoothness.** No main-thread long tasks while scrolling the whole page and hovering the nav and hero, on a phone with 4× CPU slowdown and on desktop, with the live gem running.
 - **Interactions.** Interaction latency on the phone with 4× CPU slowdown: about 60 to 90 ms for the menu button, "Free check" and the hero buttons. Menu links come in about 120 ms after closing; scrolling starts on the next frame.
 
-Tried and reverted, because it made a metric worse: `content-visibility: auto` on the sections below the fold added a small layout shift (CLS 0.015) with no gain in LCP.
+Tried and reverted, because it made a metric worse: `content-visibility: auto` on the sections below the fold added a small layout shift (CLS 0.015) with no gain in LCP. Lazy-loading the gem image (to keep it off the phone's first requests) delayed the desktop LCP from about 0.25 s to 0.7 to 0.9 s; it now loads eagerly at low priority instead.
 
 To see Core Web Vitals in the console, run the site on `localhost` or `127.0.0.1` (`web/vitals.js`).
 
