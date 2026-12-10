@@ -3,6 +3,7 @@
 //   POST /api/contact   contact form -> D1 + email to the team
 //   GET  /api/health    liveness
 //   GET  /r/<token>     shareable report (and /r/<token>.pdf)
+//   /api/cc/*           Command Center API (login required), UI at /cc/
 //   everything else     static site from ./public
 // Every response, static or not, leaves with the security headers from http.js.
 
@@ -10,6 +11,7 @@ import { withSecurity, err, HttpError, sameOrigin } from './http.js';
 import { handleAudit, handleContact, siteUrl } from './public.js';
 import { buildReport, reportHtml } from './report.js';
 import { reportPdf } from './pdf.js';
+import { handleCc } from './cc/api.js';
 
 export async function route(req, env, ctx, deps) {
   const url = new URL(req.url);
@@ -19,6 +21,7 @@ export async function route(req, env, ctx, deps) {
     if (p === '/api/health') return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
     if (p === '/api/audit' && req.method === 'POST') return handleAudit(req, env, ctx, deps);
     if (p === '/api/contact' && req.method === 'POST') return handleContact(req, env, ctx);
+    if (p.startsWith('/api/cc/')) return handleCc(req, env, ctx, deps);
     return err(404, 'Not found.');
   }
   const rep = /^\/r\/([A-Za-z0-9_-]{20,64})(\.pdf)?$/.exec(p);

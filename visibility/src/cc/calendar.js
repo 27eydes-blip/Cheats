@@ -1,0 +1,64 @@
+// Shared admin calendar: open slots from the presenters' weekly availability, minus booked meetings.
+// All availability is in MEETINGS.timezone. Times are stored as UTC milliseconds.
+
+import { MEETINGS, BRAND } from '../config.js';
+
+// offset (ms) of a time zone at a given instant
+export function tzOffset(at, tz) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+    .formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(at / 1000) * 1000;
+}
+
+// local wall time in tz -> UTC ms (handles DST)
+export function zonedToUtc(y, mo, d, minutes, tz) {
+  const guess = Date.UTC(y, mo - 1, d, 0, minutes);
+  let t = guess - tzOffset(guess, tz);
+  t = guess - tzOffset(t, tz);
+  return t;
+}
+
+// { y, mo, d, weekday } of the local date of an instant
+export function localDate(at, tz) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' }).formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+  return { y: +p.year, mo: +p.month, d: +p.day, weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday) };
+}
+
+export const dayKey = (at, tz) => { const { y, mo, d } = localDate(at, tz); return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`; };
+
+// availability: [{ user_id, weekday, start_min, end_min }], admins: [ids], meetings: [{ starts_at, ends_at, status }]
+export function openSlots({ availability, admins, meetings, now = Date.now(), days = MEETINGS.daysAhead, tz = MEETINGS.timezone, requires = MEETINGS.requires }) {
+  const len = MEETINGS.lengthMin, step = MEETINGS.slotStepMin;
+  const people = admins.filter((id) => availability.some((a) => a.user_id === id));
+  if (!people.length) return [];
+  const booked = meetings.filter((m) => m.status === 'booked');
+  const out = [];
+  const startDay = localDate(now, tz);
+  for (let i = 0; i < days; i++) {
+    const base = new Date(Date.UTC(startDay.y, startDay.mo - 1, startDay.d + i));
+    const y = base.getUTCFullYear(), mo = base.getUTCMonth() + 1, d = base.getUTCDate(), wd = base.getUTCDay();
+    const blocks = availability.filter((a) => a.weekday === wd);
+    for (let m = 0; m + len <= 1440; m += step) {
+      const free = people.filter((id) => blocks.some((b) => b.user_id === id && b.start_min <= m && m + len <= b.end_min));
+      if (requires === 'all' ? free.length !== people.length : !free.length) continue;
+      const start = zonedToUtc(y, mo, d, m, tz);
+      if (start < now + MEETINGS.minNoticeHours * 3600e3) continue;
+      const end = start + len * 60e3;
+      if (booked.some((b) => b.starts_at < start + step * 60e3 && b.ends_at > start)) continue;
+      out.push({ start, end, with: free });
+    }
+  }
+  return out;
+}
+
+const icsDate = (t) => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+const icsText = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+// RFC 5545 lines are folded at 75 octets
+const fold = (line) => { const out = []; for (let i = 0; i < line.length; i += 73) out.push((i ? ' ' : '') + line.slice(i, i + 73)); return out.join('\r\n'); };
+
+export function ics({ uid, start, end, summary, description, location, organizerEmail = BRAND.contactEmail }) {
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Gleyde Technologies//AI Visibility//EN', 'METHOD:REQUEST', 'BEGIN:VEVENT',
+    `UID:${uid}`, `DTSTAMP:${icsDate(Date.now())}`, `DTSTART:${icsDate(start)}`, `DTEND:${icsDate(end)}`,
+    `SUMMARY:${icsText(summary)}`, `DESCRIPTION:${icsText(description)}`, `LOCATION:${icsText(location)}`, `URL:${icsText(location)}`,
+    `ORGANIZER;CN=Gleyde AI Visibility:mailto:${organizerEmail}`, 'STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+}

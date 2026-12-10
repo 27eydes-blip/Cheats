@@ -74,9 +74,12 @@ export const PAYOUT_SPLIT = {
 
 // Meetings: the 15-minute online walkthrough.
 export const MEETINGS = {
+  // the presenters' time zone: availability is entered in it, and the team's days and weeks follow it
+  timezone: 'America/Chicago',
   lengthMin: 15,
   slotStepMin: 30, // slots start every 30 minutes, leaving a buffer
   // 'all': a slot is open only when every admin is free (Sam and Tristan present together).
+  //        An admin who has not entered any weekly hours yet is left out until they do.
   // 'any': a slot is open when at least one admin is free.
   requires: 'all',
   daysAhead: 14,

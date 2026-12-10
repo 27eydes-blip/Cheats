@@ -8,7 +8,23 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from '../src/worker.js';
 import { makeD1 } from '../test/d1shim.js';
-import { fakeInternet } from '../test/fixtures.js';
+import { fakeInternet, GOOD_HOST, BAD_HOST } from '../test/fixtures.js';
+import { hashPassword } from '../src/cc/auth.js';
+
+export const SEED_PASSWORD = 'test-password-123';
+
+// two admins with full-week availability, two callers, a few leads
+export async function seed(env) {
+  const h = await hashPassword(SEED_PASSWORD);
+  const users = [['sam@gleyde.test', 'Sam Eyde III', 'admin', 'sam'], ['tristan@gleyde.test', 'Tristan Kerr', 'admin', 'tristan'], ['alex@gleyde.test', 'Alex Rivera', 'caller', null], ['bo@gleyde.test', 'Bo Chen', 'caller', null]];
+  for (const [e, n, r, k] of users) await env.DB.prepare('INSERT INTO users (email, name, role, pass_hash, salt, payout_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(e, n, r, h.hash, h.salt, k, Date.now()).run();
+  for (const uid of [1, 2]) for (let d = 0; d < 7; d++) await env.DB.prepare('INSERT INTO availability (user_id, weekday, start_min, end_min) VALUES (?, ?, 0, 1440)').bind(uid, d).run();
+  const t = Date.now();
+  const leads = [['Acme Plumbing', 'Dana Reyes', '9185550142', `https://${GOOD_HOST}`, 'Tulsa', 'OK', 'Plumber'], ['Bad Plumb', 'Rick Hall', '9185550100', `https://${BAD_HOST}`, 'Tulsa', 'OK', 'Plumber'],
+    ['Sunrise Dental', 'Lee Park', '2125550123', '', 'New York', 'NY', 'Dentist'], ['Coastline Roofing', 'Sam Ortiz', '3055550110', '', 'Miami', 'FL', 'Roofer']];
+  for (const [b, o, ph, w, c, st, ind] of leads) await env.DB.prepare(`INSERT INTO leads (created_at, updated_at, source, business, owner, phone, phone_norm, website, city, state, timezone, industry, status) VALUES (?, ?, 'import', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New')`)
+    .bind(t, t, b, o, ph, ph, w || null, c, st, { OK: 'America/Chicago', NY: 'America/New_York', FL: 'America/New_York' }[st], ind).run();
+}
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.json': 'application/json' };
@@ -50,5 +66,6 @@ export async function start(port = 8790, extraEnv = {}) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const s = await start(Number(process.argv[2]) || 8790);
+  if (process.argv.includes('--seed')) { await seed(s.env); console.log('seeded: sam@gleyde.test / alex@gleyde.test, password', SEED_PASSWORD); }
   console.log('test server on', s.url);
 }

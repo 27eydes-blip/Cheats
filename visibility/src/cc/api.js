@@ -1,0 +1,400 @@
+// Command Center API (/api/cc/*). Every route needs a signed-in user. Admin-only routes are marked.
+// Callers never receive deal amounts, revenue, payouts, or other users' private notes.
+
+import { json, readJson, HttpError, str, EMAIL_RE, randomToken } from '../http.js';
+import { requireUser, login, logout, changePassword, hashPassword, passwordProblem } from './auth.js';
+import { STATUSES, OUTCOMES, RETRY_MS } from './constants.js';
+import { leadsFromCsv } from './csv.js';
+import { openSlots, ics } from './calendar.js';
+import { leaderboard, splitDeal, weekStart } from './stats.js';
+import { callingWindow, timezoneForState } from '../compliance.js';
+import { normPhone, fmtPhone } from '../audit/extract.js';
+import { runAudit } from '../audit/index.js';
+import { saveAudit, siteUrl } from '../public.js';
+import { topProblems } from '../audit/score.js';
+import { sendEmail, emailConfigured } from '../email.js';
+import { CALLER_GOALS, MEETINGS, PAYOUT_SPLIT, PACKAGES, CALLING_HOURS, BRAND } from '../config.js';
+import { CALL_SCRIPT } from './script.js';
+
+const now = () => Date.now();
+const int = (v) => (Number.isInteger(Number(v)) ? Number(v) : NaN);
+
+export async function handleCc(req, env, ctx, deps = {}) {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^\/api\/cc/, '') || '/';
+  const m = req.method;
+  if (path === '/login' && m === 'POST') return login(req, env);
+  if (path === '/logout' && m === 'POST') return logout(req, env);
+
+  const me = await requireUser(req, env);
+  const admin = me.role === 'admin';
+  const needAdmin = () => { if (!admin) throw new HttpError(403, 'Admins only.'); };
+  let p;
+  const at = (re) => (p = re.exec(path));
+
+  if (path === '/me' && m === 'GET') {
+    return json({
+      ok: true, user: me, emailConfigured: emailConfigured(env),
+      config: { statuses: STATUSES, outcomes: OUTCOMES, goals: CALLER_GOALS, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name })), ...(admin ? { payoutSplit: PAYOUT_SPLIT } : {}) },
+    });
+  }
+  if (path === '/password' && m === 'POST') return changePassword(req, env, me);
+
+  // ---------- leads ----------
+  if (path === '/leads' && m === 'GET') {
+    const status = url.searchParams.get('status');
+    const q = str(url.searchParams.get('q') || '', 80).toLowerCase();
+    const page = Math.max(0, int(url.searchParams.get('page') || 0) || 0);
+    const where = [], args = [];
+    if (status && STATUSES.includes(status)) { where.push('l.status = ?'); args.push(status); }
+    if (q) { where.push('(lower(l.business) LIKE ? OR lower(l.city) LIKE ? OR l.phone_norm LIKE ? OR lower(l.owner) LIKE ?)'); const like = `%${q.replace(/[%_]/g, '')}%`; args.push(like, like, `%${q.replace(/\D/g, '') || '~'}%`, like); }
+    const sql = `SELECT l.id, l.business, l.owner, l.phone, l.city, l.state, l.industry, l.website, l.status, l.source, l.callback_at, l.last_called_at, l.call_count, l.audit_token, l.assigned_to,
+      (SELECT name FROM users WHERE id = l.assigned_to) AS assigned_name, (d.phone_norm IS NOT NULL) AS dnc
+      FROM leads l LEFT JOIN dnc d ON d.phone_norm = l.phone_norm ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY l.updated_at DESC LIMIT 100 OFFSET ?`;
+    const { results } = await env.DB.prepare(sql).bind(...args, page * 100).all();
+    const counts = (await env.DB.prepare('SELECT status, COUNT(*) n FROM leads GROUP BY status').all()).results;
+    return json({ ok: true, leads: results, counts });
+  }
+  if (path === '/leads/import' && m === 'POST') {
+    const b = await readJson(req, 2_500_000);
+    const { leads, errors, missingColumns } = leadsFromCsv(typeof b.csv === 'string' ? b.csv : '');
+    if (missingColumns.length) return json({ ok: false, error: `The CSV needs these columns: ${missingColumns.join(', ')}. Expected headers: business, owner, phone, website, city, state, industry.` }, 400);
+    let added = 0, dup = 0, dncCount = 0;
+    const t = now();
+    const stmts = [];
+    for (const l of leads) {
+      const exists = await env.DB.prepare('SELECT id FROM leads WHERE phone_norm = ?').bind(l.phone_norm).first();
+      if (exists) { dup++; continue; }
+      if (await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(l.phone_norm).first()) dncCount++;
+      stmts.push(env.DB.prepare(`INSERT INTO leads (created_at, updated_at, source, business, owner, phone, phone_norm, email, website, city, state, timezone, industry, status, assigned_to)
+        VALUES (?, ?, 'import', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New', ?)`).bind(t, t, l.business, l.owner || null, l.phone, l.phone_norm, l.email || null, l.website || null, l.city || null, l.state || null, l.timezone, l.industry || null, admin ? null : me.id));
+      added++;
+    }
+    for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+    return json({ ok: true, added, duplicates: dup, onDncList: dncCount, skipped: errors });
+  }
+  if (at(/^\/leads\/(\d+)$/) && m === 'GET') return json({ ok: true, ...(await leadDetail(env, me, int(p[1]))) });
+  if (at(/^\/leads\/(\d+)$/) && m === 'PATCH') {
+    const id = int(p[1]);
+    const b = await readJson(req);
+    const lead = await getLead(env, id);
+    const sets = [], args = [];
+    if (b.status !== undefined) {
+      if (!STATUSES.includes(b.status)) throw new HttpError(400, 'Unknown status.');
+      if (['Meeting Held', 'Closed Won'].includes(b.status) && !admin) throw new HttpError(403, 'Only admins mark meetings held or deals won.');
+      sets.push('status = ?'); args.push(b.status);
+    }
+    for (const [k, n] of [['owner', 120], ['email', 200], ['website', 300], ['city', 80], ['industry', 80], ['business', 160]]) if (typeof b[k] === 'string') { sets.push(`${k} = ?`); args.push(str(b[k], n) || null); }
+    if (typeof b.state === 'string') { const st = str(b.state, 2).toUpperCase(); sets.push('state = ?', 'timezone = ?'); args.push(st || null, timezoneForState(st)); }
+    if (typeof b.phone === 'string') { const pn = normPhone(b.phone); if (!pn) throw new HttpError(400, 'Enter a 10-digit phone number.'); sets.push('phone = ?', 'phone_norm = ?'); args.push(str(b.phone, 40), pn); }
+    if (b.assignedTo !== undefined) { needAdmin(); sets.push('assigned_to = ?'); args.push(b.assignedTo === null ? null : int(b.assignedTo)); }
+    if (!sets.length) throw new HttpError(400, 'Nothing to change.');
+    await env.DB.prepare(`UPDATE leads SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).bind(...args, now(), lead.id).run();
+    return json({ ok: true, ...(await leadDetail(env, me, id)) });
+  }
+  if (at(/^\/leads\/(\d+)\/notes$/) && m === 'POST') {
+    const lead = await getLead(env, int(p[1]));
+    const b = await readJson(req);
+    const body = str(b.body, 4000);
+    if (!body) throw new HttpError(400, 'Write a note first.');
+    await env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, body, b.private ? 1 : 0, now()).run();
+    return json({ ok: true, notes: await notesFor(env, me, lead.id) });
+  }
+  if (at(/^\/leads\/(\d+)\/audit$/) && m === 'POST') {
+    const lead = await getLead(env, int(p[1]));
+    if (!lead.website) throw new HttpError(400, 'This lead has no website to check.');
+    const result = await runAudit({ name: lead.business, city: lead.city || '', state: lead.state || '', industry: lead.industry || 'local business', url: lead.website }, { env, ...deps });
+    if (!result.ok) return json({ ok: false, error: result.error || Object.values(result.errors || {})[0] || 'The check could not run.' }, 422);
+    const token = await saveAudit(env, result, { source: 'caller', leadId: lead.id, runBy: me.id });
+    await env.DB.prepare('UPDATE leads SET audit_token = ?, updated_at = ? WHERE id = ?').bind(token, now(), lead.id).run();
+    return json({ ok: true, token, reportUrl: `/r/${token}`, score: result.score, talkingPoints: talkingPoints(result) });
+  }
+  if (at(/^\/leads\/(\d+)\/outcome$/) && m === 'POST') {
+    const lead = await getLead(env, int(p[1]));
+    const b = await readJson(req);
+    const o = OUTCOMES[b.outcome];
+    if (!o || o.viaBooking) throw new HttpError(400, 'Choose an outcome.');
+    const onDnc = lead.phone_norm && (await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(lead.phone_norm).first());
+    if (onDnc && b.outcome !== 'dnc') throw new HttpError(409, 'This number is on the do-not-call list. It cannot be called.');
+    let callbackAt = null;
+    if (o.needsTime) {
+      callbackAt = int(b.callbackAt);
+      if (!Number.isFinite(callbackAt) || callbackAt < now() - 60e3 || callbackAt > now() + 90 * 86400e3) throw new HttpError(400, 'Pick a callback time within the next 90 days.');
+    }
+    const t = now();
+    const stmts = [
+      env.DB.prepare('INSERT INTO calls (lead_id, user_id, outcome, conversation, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, b.outcome, o.conversation ? 1 : 0, t),
+      env.DB.prepare(`UPDATE leads SET status = ?, last_called_at = ?, call_count = call_count + 1, callback_at = ?, locked_by = NULL, locked_until = NULL, updated_at = ?,
+        assigned_to = CASE WHEN ? THEN ? ELSE assigned_to END WHERE id = ?`).bind(o.status, t, callbackAt, t, o.needsTime ? 1 : 0, me.id, lead.id),
+    ];
+    if (o.addsDnc && lead.phone_norm) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(lead.phone_norm, 'Asked not to be called (on a call)', me.id, t));
+    const note = str(b.note, 4000);
+    if (note) stmts.push(env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, b.private ? 1 : 0, t));
+    await env.DB.batch(stmts);
+    return json({ ok: true });
+  }
+
+  // ---------- caller queue ----------
+  if (path === '/caller/next' && m === 'GET') {
+    const skip = int(url.searchParams.get('skip') || 0) || 0;
+    if (skip) await env.DB.prepare('UPDATE leads SET locked_by = NULL, locked_until = NULL WHERE id = ? AND locked_by = ?').bind(skip, me.id).run();
+    const t = now();
+    const { results } = await env.DB.prepare(`SELECT l.* FROM leads l
+      WHERE l.status IN ('New', 'No Answer', 'Callback', 'Called')
+        AND l.phone_norm IS NOT NULL AND l.phone_norm NOT IN (SELECT phone_norm FROM dnc)
+        AND (l.assigned_to IS NULL OR l.assigned_to = ?1)
+        AND (l.locked_by IS NULL OR l.locked_by = ?1 OR l.locked_until < ?2)
+        AND l.id <> ?3
+        AND (l.status <> 'Callback' OR l.callback_at <= ?2 + 900000)
+        AND (l.status = 'Callback' OR l.last_called_at IS NULL
+             OR (l.status = 'No Answer' AND l.last_called_at < ?2 - ?4) OR (l.status = 'Called' AND l.last_called_at < ?2 - ?5))
+      ORDER BY CASE l.status WHEN 'Callback' THEN 0 WHEN 'New' THEN 1 ELSE 2 END, l.callback_at, l.last_called_at, l.id LIMIT 40`)
+      .bind(me.id, t, skip, RETRY_MS['No Answer'], RETRY_MS.Called).all();
+    const ranked = results.map((l) => ({ l, w: callingWindow(l.state, l.timezone, t) })).sort((a, b) => Number(b.w.ok) - Number(a.w.ok));
+    for (const { l } of ranked) {
+      const r = await env.DB.prepare('UPDATE leads SET locked_by = ?, locked_until = ? WHERE id = ? AND (locked_by IS NULL OR locked_by = ? OR locked_until < ?)')
+        .bind(me.id, t + CALLER_GOALS.leadLockMinutes * 60e3, l.id, me.id, t).run();
+      if (r.meta.changes === 1) return json({ ok: true, ...(await leadDetail(env, me, l.id)) });
+    }
+    return json({ ok: true, lead: null, message: 'No leads are ready to call right now. Import more, or check back when callbacks come due.' });
+  }
+
+  // ---------- do not call ----------
+  if (path === '/dnc' && m === 'GET') return json({ ok: true, numbers: (await env.DB.prepare('SELECT d.phone_norm, d.reason, d.created_at, u.name AS added_by FROM dnc d LEFT JOIN users u ON u.id = d.added_by ORDER BY d.created_at DESC LIMIT 1000').all()).results.map((r) => ({ ...r, phone: fmtPhone(r.phone_norm) })) });
+  if (path === '/dnc' && m === 'POST') {
+    const b = await readJson(req);
+    const pn = normPhone(b.phone);
+    if (!pn) throw new HttpError(400, 'Enter a 10-digit phone number.');
+    await env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(pn, str(b.reason, 200) || null, me.id, now()).run();
+    await env.DB.prepare("UPDATE leads SET status = 'Closed Lost', updated_at = ? WHERE phone_norm = ? AND status NOT IN ('Closed Won', 'Closed Lost')").bind(now(), pn).run();
+    return json({ ok: true });
+  }
+  if (at(/^\/dnc\/(\d{10})$/) && m === 'DELETE') { needAdmin(); await env.DB.prepare('DELETE FROM dnc WHERE phone_norm = ?').bind(p[1]).run(); return json({ ok: true }); }
+
+  // ---------- calendar ----------
+  if (path === '/availability' && m === 'GET') {
+    return json({ ok: true, timezone: MEETINGS.timezone, availability: (await env.DB.prepare('SELECT a.*, u.name FROM availability a JOIN users u ON u.id = a.user_id WHERE u.active = 1 ORDER BY a.user_id, a.weekday, a.start_min').all()).results });
+  }
+  if (path === '/availability' && m === 'PUT') {
+    needAdmin();
+    const b = await readJson(req);
+    const blocks = Array.isArray(b.blocks) ? b.blocks.slice(0, 60) : [];
+    for (const x of blocks) if (!(int(x.weekday) >= 0 && int(x.weekday) <= 6 && int(x.start) >= 0 && int(x.end) <= 1440 && int(x.start) < int(x.end))) throw new HttpError(400, 'Each block needs a weekday and a start before its end.');
+    await env.DB.batch([env.DB.prepare('DELETE FROM availability WHERE user_id = ?').bind(me.id),
+      ...blocks.map((x) => env.DB.prepare('INSERT INTO availability (user_id, weekday, start_min, end_min) VALUES (?, ?, ?, ?)').bind(me.id, int(x.weekday), int(x.start), int(x.end)))]);
+    return json({ ok: true });
+  }
+  if (path === '/slots' && m === 'GET') return json({ ok: true, timezone: MEETINGS.timezone, slots: await slots(env) });
+  if (path === '/meetings' && m === 'GET') {
+    const from = int(url.searchParams.get('from')) || now() - 7 * 86400e3;
+    const { results } = await env.DB.prepare(`SELECT mt.*, l.business, l.phone, l.city, l.state, l.audit_token, u.name AS booked_by_name FROM meetings mt JOIN leads l ON l.id = mt.lead_id
+      LEFT JOIN users u ON u.id = mt.booked_by WHERE mt.starts_at >= ? ORDER BY mt.starts_at LIMIT 300`).bind(from).all();
+    return json({ ok: true, meetings: results });
+  }
+  if (path === '/meetings' && m === 'POST') return bookMeeting(req, env, ctx, me);
+  if (at(/^\/meetings\/(\d+)$/) && m === 'PATCH') {
+    needAdmin();
+    const b = await readJson(req);
+    if (!['held', 'no_show', 'canceled', 'booked'].includes(b.status)) throw new HttpError(400, 'Unknown meeting status.');
+    const mt = await env.DB.prepare('SELECT * FROM meetings WHERE id = ?').bind(int(p[1])).first();
+    if (!mt) throw new HttpError(404, 'Meeting not found.');
+    await env.DB.prepare('UPDATE meetings SET status = ? WHERE id = ?').bind(b.status, mt.id).run();
+    const leadStatus = { held: 'Meeting Held', no_show: 'Callback', canceled: 'Callback', booked: 'Meeting Booked' }[b.status];
+    await env.DB.prepare("UPDATE leads SET status = ?, callback_at = CASE WHEN ? = 'Callback' THEN ? ELSE callback_at END, updated_at = ? WHERE id = ? AND status NOT IN ('Closed Won')")
+      .bind(leadStatus, leadStatus, now(), now(), mt.lead_id).run();
+    return json({ ok: true });
+  }
+
+  // ---------- stats ----------
+  if (path === '/stats' && m === 'GET') {
+    const weeksBack = Math.min(12, Math.max(0, int(url.searchParams.get('weeksAgo') || 0) || 0));
+    const thisWeek = weekStart(now());
+    const from = weekStart(thisWeek - weeksBack * 7 * 86400e3 + 3600e3), to = weeksBack ? weekStart(from + 8 * 86400e3) : now() + 1;
+    const since = Math.min(from, now() - 400 * 86400e3);
+    const [users, calls, meetings, deals] = await Promise.all([
+      env.DB.prepare('SELECT id, name, role, daily_goal FROM users WHERE active = 1').all(),
+      env.DB.prepare('SELECT user_id, created_at, conversation FROM calls WHERE created_at >= ?').bind(since).all(),
+      env.DB.prepare('SELECT booked_by, starts_at, status, created_at FROM meetings WHERE created_at >= ? OR starts_at >= ?').bind(since, since).all(),
+      env.DB.prepare('SELECT caller_id, amount_cents, closed_at FROM deals WHERE closed_at >= ?').bind(since).all(),
+    ]);
+    const board = leaderboard({ users: users.results, calls: calls.results, meetings: meetings.results, deals: deals.results, from, to, includeRevenue: admin });
+    const mine = board.rows.find((r) => r.userId === me.id) || null;
+    return json({ ok: true, from, to, weeksAgo: weeksBack, rows: board.rows, top: board.top, me: mine, goals: CALLER_GOALS, ...(admin ? { revenueCents: board.rows.reduce((s, r) => s + (r.revenueCents || 0), 0) } : {}) });
+  }
+
+  // ---------- admin: deals and payouts ----------
+  if (path === '/deals' && m === 'POST') {
+    needAdmin();
+    const b = await readJson(req);
+    const lead = await getLead(env, int(b.leadId));
+    const amountCents = Math.round(Number(b.amount) * 100);
+    if (!(amountCents > 0 && amountCents < 100_000_000)) throw new HttpError(400, 'Enter the deal amount in dollars.');
+    const callerId = int(b.callerId) || (await env.DB.prepare("SELECT booked_by FROM meetings WHERE lead_id = ? AND status != 'canceled' ORDER BY created_at DESC").bind(lead.id).first('booked_by')) || null;
+    const auditorId = int(b.auditorId) || null;
+    const admins = (await env.DB.prepare("SELECT id, payout_key FROM users WHERE payout_key IS NOT NULL").all()).results;
+    const split = splitDeal({ amountCents, callerId, auditorId, users: admins });
+    const t = now();
+    const r = await env.DB.prepare('INSERT INTO deals (lead_id, meeting_id, caller_id, auditor_id, package, amount_cents, closed_at, created_by, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(lead.id, int(b.meetingId) || null, callerId, auditorId, PACKAGES.some((x) => x.id === b.package) ? b.package : null, amountCents, t, me.id, str(b.note, 500) || null).run();
+    const dealId = r.meta.last_row_id;
+    await env.DB.batch([
+      ...split.map((s) => env.DB.prepare('INSERT INTO payouts (deal_id, role, user_id, label, pct, amount_cents) VALUES (?, ?, ?, ?, ?, ?)').bind(dealId, s.role, s.userId, s.label, s.pct, s.amountCents)),
+      env.DB.prepare("UPDATE leads SET status = 'Closed Won', updated_at = ? WHERE id = ?").bind(t, lead.id),
+    ]);
+    return json({ ok: true, dealId, split });
+  }
+  if (path === '/payouts' && m === 'GET') {
+    needAdmin();
+    const deals = (await env.DB.prepare(`SELECT d.*, l.business, c.name AS caller_name, a.name AS auditor_name FROM deals d JOIN leads l ON l.id = d.lead_id
+      LEFT JOIN users c ON c.id = d.caller_id LEFT JOIN users a ON a.id = d.auditor_id ORDER BY d.closed_at DESC LIMIT 500`).all()).results;
+    const payouts = (await env.DB.prepare('SELECT p.*, u.name AS user_name FROM payouts p LEFT JOIN users u ON u.id = p.user_id ORDER BY p.deal_id DESC, p.id').all()).results;
+    return json({ ok: true, split: PAYOUT_SPLIT, deals: deals.map((d) => ({ ...d, payouts: payouts.filter((x) => x.deal_id === d.id) })) });
+  }
+  if (at(/^\/payouts\/(\d+)$/) && m === 'PATCH') {
+    needAdmin();
+    const b = await readJson(req);
+    await env.DB.prepare('UPDATE payouts SET paid_at = ? WHERE id = ?').bind(b.paid ? now() : null, int(p[1])).run();
+    return json({ ok: true });
+  }
+
+  // ---------- admin: team and messages ----------
+  if (path === '/users' && m === 'GET') {
+    const { results } = await env.DB.prepare(`SELECT id, name, ${admin ? 'email, active, daily_goal, payout_key, created_at,' : ''} role FROM users ${admin ? '' : 'WHERE active = 1'} ORDER BY role, name`).all();
+    return json({ ok: true, users: results });
+  }
+  if (path === '/users' && m === 'POST') {
+    needAdmin();
+    const b = await readJson(req);
+    const email = str(b.email, 200).toLowerCase(), name = str(b.name, 100);
+    if (!EMAIL_RE.test(email) || name.length < 2) throw new HttpError(400, 'Enter a name and a valid email.');
+    if (!['admin', 'caller'].includes(b.role)) throw new HttpError(400, 'Role must be admin or caller.');
+    const pw = typeof b.password === 'string' && b.password ? b.password : randomToken(12);
+    const prob = passwordProblem(pw);
+    if (prob) throw new HttpError(400, prob);
+    const h = await hashPassword(pw);
+    try {
+      await env.DB.prepare('INSERT INTO users (email, name, role, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(email, name, b.role, h.hash, h.salt, now()).run();
+    } catch { throw new HttpError(409, 'A user with that email already exists.'); }
+    return json({ ok: true, temporaryPassword: b.password ? undefined : pw });
+  }
+  if (at(/^\/users\/(\d+)$/) && m === 'PATCH') {
+    needAdmin();
+    const id = int(p[1]);
+    const b = await readJson(req);
+    const sets = [], args = [];
+    if (typeof b.active === 'boolean') { if (id === me.id && !b.active) throw new HttpError(400, 'You cannot deactivate yourself.'); sets.push('active = ?'); args.push(b.active ? 1 : 0); }
+    if (['admin', 'caller'].includes(b.role)) { if (id === me.id) throw new HttpError(400, 'You cannot change your own role.'); sets.push('role = ?'); args.push(b.role); }
+    if (b.dailyGoal !== undefined) { const g = int(b.dailyGoal); if (!(g >= 1 && g <= 500)) throw new HttpError(400, 'Daily goal must be 1 to 500.'); sets.push('daily_goal = ?'); args.push(g); }
+    if (b.payoutKey !== undefined) { if (![null, 'sam', 'tristan'].includes(b.payoutKey)) throw new HttpError(400, 'Unknown payout share.'); sets.push('payout_key = ?'); args.push(b.payoutKey); }
+    let temp;
+    if (b.resetPassword) { temp = randomToken(12); const h = await hashPassword(temp); sets.push('pass_hash = ?', 'salt = ?'); args.push(h.hash, h.salt); }
+    if (!sets.length) throw new HttpError(400, 'Nothing to change.');
+    await env.DB.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...args, id).run();
+    if (b.resetPassword || b.active === false) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id).run();
+    return json({ ok: true, temporaryPassword: temp });
+  }
+  if (path === '/messages' && m === 'GET') { needAdmin(); return json({ ok: true, messages: (await env.DB.prepare('SELECT * FROM contact_messages ORDER BY created_at DESC LIMIT 200').all()).results }); }
+  if (at(/^\/messages\/(\d+)$/) && m === 'PATCH') { needAdmin(); const b = await readJson(req); await env.DB.prepare('UPDATE contact_messages SET handled = ? WHERE id = ?').bind(b.handled ? 1 : 0, int(p[1])).run(); return json({ ok: true }); }
+
+  throw new HttpError(404, 'Not found.');
+}
+
+async function getLead(env, id) {
+  if (!Number.isFinite(id)) throw new HttpError(400, 'Bad lead id.');
+  const l = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(id).first();
+  if (!l) throw new HttpError(404, 'Lead not found.');
+  return l;
+}
+
+async function notesFor(env, me, leadId) {
+  // private notes: only the author and admins
+  const { results } = await env.DB.prepare(`SELECT n.id, n.body, n.private, n.created_at, n.user_id, u.name AS author FROM notes n LEFT JOIN users u ON u.id = n.user_id
+    WHERE n.lead_id = ? AND (n.private = 0 OR n.user_id = ? OR ? = 1) ORDER BY n.created_at DESC`).bind(leadId, me.id, me.role === 'admin' ? 1 : 0).all();
+  return results;
+}
+
+async function leadDetail(env, me, id) {
+  const l = await getLead(env, id);
+  const dnc = l.phone_norm ? Boolean(await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(l.phone_norm).first()) : false;
+  const calls = (await env.DB.prepare('SELECT c.outcome, c.created_at, u.name FROM calls c LEFT JOIN users u ON u.id = c.user_id WHERE c.lead_id = ? ORDER BY c.created_at DESC LIMIT 50').bind(id).all()).results;
+  const meetings = (await env.DB.prepare('SELECT id, starts_at, status, prospect_email, video_link FROM meetings WHERE lead_id = ? ORDER BY starts_at DESC').bind(id).all()).results;
+  let audit = null;
+  if (l.audit_token) {
+    const a = await env.DB.prepare('SELECT token, score, created_at, result_json FROM audits WHERE token = ?').bind(l.audit_token).first();
+    if (a) audit = { token: a.token, score: a.score, created_at: a.created_at, reportUrl: `/r/${a.token}`, talkingPoints: talkingPoints(JSON.parse(a.result_json)) };
+  }
+  const { locked_by, locked_until, ...lead } = l;
+  void locked_by; void locked_until;
+  return { lead: { ...lead, phone_display: fmtPhone(l.phone_norm) || l.phone }, dnc, window: callingWindow(l.state, l.timezone), notes: await notesFor(env, me, id), calls, meetings, audit };
+}
+
+// true, specific things a caller can say, straight from the audit findings
+export function talkingPoints(result) {
+  return topProblems(result.findings, 3).map((f) => ({ title: f.title, status: f.status, said: f.found }));
+}
+
+async function slots(env) {
+  const admins = (await env.DB.prepare("SELECT id FROM users WHERE role = 'admin' AND active = 1").all()).results.map((r) => r.id);
+  const availability = (await env.DB.prepare('SELECT user_id, weekday, start_min, end_min FROM availability').all()).results;
+  const meetings = (await env.DB.prepare("SELECT starts_at, ends_at, status FROM meetings WHERE status = 'booked' AND starts_at > ?").bind(now() - 86400e3).all()).results;
+  return openSlots({ availability, admins, meetings });
+}
+
+async function bookMeeting(req, env, ctx, me) {
+  const b = await readJson(req);
+  const lead = await getLead(env, int(b.leadId));
+  const email = str(b.prospectEmail, 200).toLowerCase();
+  const name = str(b.prospectName, 100);
+  if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter the prospect’s email so we can send the video link and report.');
+  if (lead.phone_norm && (await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(lead.phone_norm).first())) throw new HttpError(409, 'This number is on the do-not-call list.');
+  const start = int(b.startsAt);
+  const slot = (await slots(env)).find((s) => s.start === start);
+  if (!slot) throw new HttpError(409, 'That time is no longer open. Pick another slot.');
+  const video = env.MEETING_VIDEO_URL || MEETINGS.jitsiBase + randomToken(9).replace(/[-_]/g, 'x');
+  const t = now();
+  let meetingId;
+  try {
+    const r = await env.DB.prepare('INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_name, prospect_email, video_link, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, \'booked\', ?)')
+      .bind(lead.id, me.id, slot.start, slot.end, name || null, email, video, t).run();
+    meetingId = r.meta.last_row_id;
+  } catch { throw new HttpError(409, 'Someone just booked that time. Pick another slot.'); }
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO calls (lead_id, user_id, outcome, conversation, created_at) VALUES (?, ?, \'booked\', 1, ?)').bind(lead.id, me.id, t),
+    env.DB.prepare("UPDATE leads SET status = 'Meeting Booked', email = COALESCE(email, ?), owner = COALESCE(owner, ?), last_called_at = ?, call_count = call_count + 1, locked_by = NULL, locked_until = NULL, updated_at = ? WHERE id = ?")
+      .bind(email, name || null, t, t, lead.id),
+  ]);
+  const base = siteUrl(env, req);
+  const tz = lead.timezone || MEETINGS.timezone;
+  const when = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(slot.start));
+  const report = lead.audit_token ? `${base}/r/${lead.audit_token}` : null;
+  const text = `Hi${name ? ' ' + name.split(' ')[0] : ''},
+
+Thanks for making time to talk. Your 15-minute AI Visibility walkthrough with ${BRAND.presenters.join(' and ')} is booked for:
+
+${when}
+
+Join the video call here (no download needed): ${video}
+
+${report ? `Your free AI Visibility Report for ${lead.business} is here, if you would like to look before we talk:\n${report}\n\n` : ''}On the call we will go through what the report found, what matters most for your business, and what fixing it would involve. There is no obligation, and we will not promise rankings or that any AI tool will name you: results depend on your business and your market.
+
+Need a different time? Just reply to this email.
+
+${BRAND.division}
+${BRAND.company}
+${BRAND.contactEmail}`;
+  const send = async () => {
+    const s = await sendEmail(env, {
+      to: email, replyTo: BRAND.contactEmail,
+      subject: `Your AI Visibility walkthrough: ${when}`,
+      text,
+      attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: ics({ uid: `meeting-${meetingId}@gleyde-visibility`, start: slot.start, end: slot.end, summary: `AI Visibility walkthrough: ${lead.business}`, description: `15-minute walkthrough with ${BRAND.presenters.join(' and ')}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`, location: video }) }],
+    });
+    if (s.sent) await env.DB.prepare('UPDATE meetings SET email_sent = 1 WHERE id = ?').bind(meetingId).run();
+    await sendEmail(env, { to: BRAND.contactEmail, subject: `Meeting booked: ${lead.business}, ${when}`, text: `Booked by ${me.name}.\nProspect: ${name || '-'} <${email}>, ${fmtPhone(lead.phone_norm)}\nVideo: ${video}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}` });
+    return s;
+  };
+  let emailResult = { sent: false, error: 'email not configured' };
+  if (emailConfigured(env)) { if (ctx?.waitUntil) { const pr = send(); ctx.waitUntil(pr); emailResult = { sent: true, pending: true }; } else emailResult = await send(); }
+  return json({ ok: true, meetingId, startsAt: slot.start, videoLink: video, when, email: emailResult, confirmationText: text });
+}
+

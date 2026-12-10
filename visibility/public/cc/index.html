@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Command Center | Gleyde Technologies</title>
+<meta name="description" content="Private Gleyde Command Center.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/cinzel-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/cc/cc.css">
+</head>
+<body class="cc">
+<a class="skip" href="#view">Skip to content</a>
+
+<div id="login-screen" class="login" hidden>
+  <main class="card login-card">
+    <div class="ornament" aria-hidden="true"><span></span></div>
+    <h1>Command Center</h1>
+    <p class="muted center">Gleyde Technologies · private</p>
+    <form id="login-form" novalidate>
+      <div class="field"><label for="l-email">Email</label><input id="l-email" name="email" type="email" autocomplete="username" required></div>
+      <div class="field mt-1"><label for="l-pw">Password</label><input id="l-pw" name="password" type="password" autocomplete="current-password" required></div>
+      <div class="actions mt-3"><button class="btn" type="submit">Sign in</button></div>
+      <p class="form-status" id="login-status" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+</div>
+
+<div id="app" hidden>
+  <header class="cc-top">
+    <a class="brand" href="#/call">Gleyde<small>Command Center</small></a>
+    <nav class="cc-nav" aria-label="Command Center" id="cc-nav"></nav>
+    <div class="cc-user"><span id="who"></span> <button class="btn small ghost" type="button" id="pw-btn">Password</button> <button class="btn small ghost" type="button" id="logout">Sign out</button></div>
+  </header>
+  <p class="compliance-bar" role="note">Follow federal and state telemarketing rules: call only between the allowed hours in the lead’s time zone, honour every do-not-call request immediately, say who you are and why you are calling, and never make claims we cannot back up.</p>
+  <main id="view" tabindex="-1"></main>
+  <p class="sr-only" id="announce" role="status" aria-live="polite"></p>
+</div>
+
+<dialog id="dlg" aria-labelledby="dlg-title"><div class="dlg-in"><div class="dlg-head"><h2 id="dlg-title"></h2><button class="btn small ghost" type="button" id="dlg-close">Close</button></div><div id="dlg-body"></div></div></dialog>
+<script src="/cc/cc.js" type="module"></script>
+</body>
+</html>

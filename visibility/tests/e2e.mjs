@@ -1,0 +1,173 @@
+// Browser end-to-end check (Chromium via Playwright) of the public site, report and Command Center,
+// on the test server (real Worker code, node:sqlite D1, fixture websites). Fails on any console
+// error, which includes Content-Security-Policy violations. Screenshots go to test-results/.
+//   npm run e2e
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { start, seed, SEED_PASSWORD } from './server.mjs';
+
+const out = new URL('../test-results/', import.meta.url).pathname;
+mkdirSync(out, { recursive: true });
+const PORT = 8791;
+const { server, env, url } = await start(PORT);
+await seed(env);
+const browser = await chromium.launch();
+const problems = [];
+let step = '';
+const watch = (page, who) => {
+  // expected refusals (400/403/409/422 the UI handles) are logged by the browser too: ignore those
+  page.on('console', (m) => { if (m.type() === 'error' && !/status of (400|401|403|409|422)\b/.test(m.text())) problems.push(`${who} @ ${step}: ${m.text()}`); });
+  page.on('pageerror', (e) => problems.push(`${who} @ ${step}: ${e.message}`));
+};
+const log = (s) => { step = s; console.log('  ·', s); };
+
+try {
+  // ---------- public site on a phone ----------
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  watch(phone, 'public');
+  log('landing page loads with the hero, schema and no horizontal scroll');
+  await phone.goto(url + '/');
+  assert.match(await phone.textContent('h1'), /does it say your name\?/);
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  const ld = await phone.evaluate(() => JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent));
+  assert.ok(ld['@graph'].some((n) => n['@type'] === 'FAQPage'));
+  log('keyboard: first Tab lands on the skip link');
+  await phone.keyboard.press('Tab');
+  assert.equal(await phone.evaluate(() => document.activeElement.className), 'skip');
+
+  log('free check: validation, then a full run');
+  await phone.click('#a-submit');
+  assert.match(await phone.textContent('#a-name-err'), /business name/);
+  await phone.fill('#a-name', 'Acme Plumbing');
+  await phone.fill('#a-url', 'acmeplumbing.example.com');
+  await phone.fill('#a-city', 'Tulsa');
+  await phone.selectOption('#a-state', 'OK');
+  await phone.fill('#a-industry', 'Plumber');
+  await phone.check('#a-consent');
+  await phone.fill('#a-cname', 'Dana Reyes');
+  await phone.fill('#a-email', 'dana@acme.example');
+  await phone.click('#a-submit');
+  await phone.waitForSelector('#a-results:not([hidden])');
+  assert.match(await phone.textContent('#a-status'), /Your score is \d+ out of 100/);
+  assert.ok(await phone.locator('.badge.st-skip').count() >= 1, 'checks that could not run are shown as such');
+  await phone.screenshot({ path: out + 'public-results-phone.png', fullPage: false });
+
+  log('private address is refused with a plain reason');
+  await phone.fill('#a-url', 'http://169.254.169.254/latest/meta-data');
+  await phone.click('#a-submit');
+  await phone.waitForFunction(() => document.querySelector('#a-url-err').textContent.length > 0);
+  assert.match(await phone.textContent('#a-url-err'), /private|reserved/);
+
+  log('report page and PDF');
+  await phone.goto(url + '/');
+  await phone.fill('#a-name', 'Bad Plumb'); await phone.fill('#a-url', 'badplumb.example.com'); await phone.fill('#a-city', 'Tulsa'); await phone.fill('#a-industry', 'Plumber');
+  await phone.click('#a-submit');
+  await phone.waitForSelector('#a-results:not([hidden])');
+  await phone.click('text=Open full report');
+  await phone.waitForSelector('#top-h');
+  assert.equal(await phone.locator('.r-list > li').count(), 5);
+  assert.equal(await phone.locator('.pkg').count(), 3);
+  assert.equal(await phone.locator('.pkg.rec').count(), 1);
+  const pdfHref = await phone.getAttribute('a[download]', 'href');
+  const pdf = await phone.request.get(url + pdfHref);
+  assert.equal(pdf.headers()['content-type'], 'application/pdf');
+  assert.ok((await pdf.body()).subarray(0, 5).toString() === '%PDF-');
+  await phone.screenshot({ path: out + 'report-phone.png' });
+
+  log('contact form');
+  await phone.goto(url + '/#contact');
+  await phone.fill('#c-name', 'Dana Reyes'); await phone.fill('#c-email', 'dana@acme.example'); await phone.fill('#c-message', 'Can we talk this week about our report?');
+  await phone.click('#contact-form button[type=submit]');
+  await phone.waitForFunction(() => /Thank you/.test(document.querySelector('#c-status').textContent));
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM contact_messages').first('n'), 1);
+  const consented = await env.DB.prepare('SELECT business, email, audit_token FROM leads WHERE consent_at IS NOT NULL').all();
+  assert.equal(consented.results.length, 1, 'the consented check marked the matching pipeline lead (no duplicate)');
+  assert.equal(consented.results[0].email, 'dana@acme.example');
+
+  // ---------- Command Center: caller ----------
+  const caller = await (await browser.newContext({ viewport: { width: 1366, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] })).newPage();
+  watch(caller, 'caller');
+  log('caller signs in and sees no admin areas');
+  await caller.goto(url + '/cc/');
+  await caller.fill('#l-email', 'alex@gleyde.test'); await caller.fill('#l-pw', SEED_PASSWORD); await caller.click('#login-form button');
+  await caller.waitForSelector('#lead-name');
+  const nav = await caller.locator('#cc-nav a').allTextContents();
+  assert.ok(!nav.includes('Payouts') && !nav.includes('Team') && nav.includes('Call'));
+  log('caller screen: copy phone, run the audit, book a meeting');
+  const leadName = await caller.textContent('#lead-name');
+  await caller.click('.phone-btn');
+  await caller.waitForFunction(() => document.querySelector('.phone-btn small').textContent === 'Copied');
+  if (await caller.locator('text=Run the free check on their website').count()) {
+    await caller.click('text=Run the free check on their website');
+    await caller.waitForSelector('text=Say this (it is true, from the check):');
+  }
+  await caller.screenshot({ path: out + 'cc-caller.png' });
+  await caller.fill('#call-note', 'Owner interested, wants Sam on the call.');
+  await caller.click('.outcomes >> text=Meeting booked');
+  await caller.waitForSelector('.slot-list input');
+  await caller.locator('.slot-list input').first().check();
+  await caller.fill('#bk-email', 'owner@example.org');
+  await caller.click('text=Book and send confirmation');
+  await caller.waitForSelector('text=Meeting booked');
+  assert.match(await caller.textContent('.ok-box'), /Email is not set up/);
+  await caller.screenshot({ path: out + 'cc-booked.png' });
+  await caller.click('text=Next lead');
+  await caller.waitForSelector('#lead-name');
+  assert.notEqual(await caller.textContent('#lead-name'), leadName);
+  log('caller marks no answer, then the leaderboard shows the calls');
+  await Promise.all([caller.waitForResponse((r) => r.url().includes('/outcome') && r.status() === 200), caller.click('.outcomes >> text=No answer')]);
+  await caller.goto(url + '/cc/#/leaderboard');
+  await caller.waitForSelector('.top-caller');
+  assert.match(await caller.textContent('.top-caller'), /Alex Rivera/);
+  assert.equal(await caller.locator('th', { hasText: 'Revenue' }).count(), 0, 'callers never see revenue');
+  log('compliance: add a number to the do-not-call list');
+  await caller.goto(url + '/cc/#/compliance');
+  await caller.fill('#dnc-phone', '(305) 555-0110'); await caller.fill('#dnc-reason', 'Asked by email');
+  await caller.click('text=Add to list');
+  await caller.waitForSelector('td:has-text("(305) 555-0110")');
+
+  // ---------- Command Center: admin ----------
+  const admin = await (await browser.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
+  watch(admin, 'admin');
+  admin.on('dialog', (d) => d.accept());
+  log('admin: pipeline import, meeting held, deal, payouts');
+  await admin.goto(url + '/cc/');
+  await admin.fill('#l-email', 'sam@gleyde.test'); await admin.fill('#l-pw', SEED_PASSWORD); await admin.click('#login-form button');
+  await admin.waitForSelector('text=Lead pipeline');
+  await admin.setInputFiles('#csv', { name: 'leads.csv', mimeType: 'text/csv', buffer: Buffer.from('business,owner,phone,website,city,state,industry\nPeak HVAC,Jo,512-555-0188,peakhvac.example.com,Austin,TX,HVAC\nNo number,,,,,,\n') });
+  await admin.waitForFunction(() => /Imported 1 lead/.test(document.querySelector('.panel .form-status').textContent));
+  await admin.screenshot({ path: out + 'cc-pipeline.png' });
+  await admin.goto(url + '/cc/#/calendar');
+  await admin.waitForSelector('text=Held');
+  await admin.click('button:has-text("Held")');
+  await admin.waitForSelector('text=Record closed deal');
+  await admin.click('text=Record closed deal');
+  await admin.fill('#dl-amt', '1997');
+  await admin.selectOption('#dl-pkg', 'growth');
+  await admin.click('dialog button[type=submit]');
+  await admin.waitForFunction(() => /Deal recorded/.test(document.querySelector('dialog .form-status').textContent));
+  await admin.click('#dlg-close');
+  await admin.goto(url + '/cc/#/payouts');
+  await admin.waitForSelector('.draft');
+  assert.match(await admin.textContent('.draft'), /DRAFT/);
+  assert.equal(await admin.locator('.panel tbody tr').count(), 4);
+  await admin.screenshot({ path: out + 'cc-payouts.png', fullPage: true });
+  await admin.goto(url + '/cc/#/leaderboard');
+  await admin.waitForSelector('th:has-text("Revenue")');
+  await admin.goto(url + '/cc/#/team');
+  await admin.waitForSelector('text=Add a team member');
+
+  log('caller cannot reach admin APIs even by URL');
+  const r = await caller.request.get(url + '/api/cc/payouts');
+  assert.equal(r.status(), 403);
+
+  assert.deepEqual(problems, [], 'console errors or CSP violations');
+  console.log('\ne2e passed');
+} catch (e) {
+  console.error('\ne2e FAILED at step:', step, '\n', e, '\nconsole problems:', problems);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+  server.close();
+}
