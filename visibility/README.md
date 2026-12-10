@@ -8,11 +8,33 @@ This folder contains:
 |---|---|---|
 | Public site | `public/`, `src/worker.js` | Landing page, a free AI Visibility Check, a contact form, a privacy page, `llms.txt` and a sitemap |
 | Audit engine | `src/audit/`, `src/ssrf.js` | 32 real checks across crawlability, structured data, content, NAP (name, address, phone) and trust, behind an SSRF guard |
-| Shareable report | `src/report.js`, `src/pdf.js` | `/r/<token>` (printable HTML) and `/r/<token>.pdf`: score, top 5 problems, quick wins, a 30/60/90 day plan and the three packages |
+| Shareable report | `src/report.js`, `src/pdf.js`, `public/report.css` | `/r/<token>` (printable HTML) and `/r/<token>.pdf`: score, top 5 problems, quick wins, a 30/60/90 day plan and the three packages |
 | Command Center | `public/cc/`, `src/cc/` | `/cc/`, private and login-required. Has a caller screen, pipeline, CSV import, shared calendar and booking, leaderboard, compliance, draft payouts and team management |
 | Training pack | `docs/` | `call-script.md`, `objections.md`, `onboarding.md`, `fulfillment-playbook.md` |
 
 Stack: one Cloudflare Worker with static assets plus D1 (SQLite), the same pattern as `hunt/` in this repo. The front end is plain HTML, CSS and ES modules, with no framework and no build step. The only runtime dependency is the Worker itself.
+
+## Public site design
+
+The landing page is built to feel like a game launch while staying honest, fast and accessible.
+
+| File | Loads | What it does |
+|---|---|---|
+| `public/app.js` | always | Forms, the click ripple, scroll reveals, and the booking prefill after a check |
+| `public/fx.js` | after `app.js`, home page only | Illustrative AI chat, count-up facts, sticky "how it works", cursor glow, magnetic buttons, tilt cards, grid ripple, sparkles, parallax, mobile bottom bar |
+| `public/crystal.js` | when the browser is idle | The CSS 3D crystal in the hero (no WebGL, no library) |
+| `public/scan.js` | when the check form is near or focused | Fullscreen scan takeover (3-2-1 countdown, levels, score reveal, confetti), the results view, fix cards and the shareable score-card image |
+| `public/report.css` | report pages only | Standalone light theme for `/r/<token>`, so landing-page effects never touch a customer's report |
+| `public/cc/base.css` | Command Center only | The Command Center's own base styles, kept separate from the landing page |
+
+Rules the design follows, several of them checked by `test/site.test.js`:
+
+- **Real proof only.** Every number in the fact strip comes from the code (checks, crawlers, categories, page limit, meeting length). The demo chat says "Illustration". There are no testimonials, logos, customer counts or countdown timers. The "potential score" is worked out on the server with the same scoring and labelled an estimate.
+- **Report grades and scan tiers use the same names and cut-offs:** Dominant (85+), Visible (65+), Barely There (40+) and Invisible.
+- **Safety.** Nothing flashes faster than 3 times a second: every looping animation lasts at least 1 second. With `prefers-reduced-motion`, the page uses simple fades and has no shake, parallax, confetti or cursor effects. Sound is off by default; the choice is saved in `localStorage` (`gv-sound`). Phones get short vibrations where supported.
+- **Speed.** Animations move only `transform` and `opacity`. Effects are fine-pointer only where it makes sense, and heavy parts load late. Mobile Lighthouse on the local build: Performance 99, Accessibility 100, Best Practices 100, SEO 100 (LCP 2.0 s, CLS 0, TBT 0 ms).
+- **CSP.** No inline styles or scripts. Per-element values are set through CSSOM, and the score card is drawn on a canvas.
+- **Font.** Sora (SIL Open Font License), self-hosted at `public/fonts/sora-latin.woff2`.
 
 ## Editable business settings
 

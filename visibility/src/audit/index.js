@@ -5,7 +5,7 @@ import { safeFetch, normalizeUrl, BlockedUrlError } from '../ssrf.js';
 import { parseRobots } from './robots.js';
 import * as H from './html.js';
 import { runChecks } from './checks.js';
-import { score } from './score.js';
+import { score, potential } from './score.js';
 import { normName } from './extract.js';
 import { LIMITS } from '../config.js';
 
@@ -198,6 +198,7 @@ export async function runAudit(rawInput, deps = {}) {
     pagesChecked: snap.pages.map((p) => p.url),
     score: s.overall,
     categories: s.categories,
+    potential: potential(findings),
     findings,
   };
 }

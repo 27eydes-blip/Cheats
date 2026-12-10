@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { runAudit, validateInput, cleanInput } from '../src/audit/index.js';
 import { parseRobots, isAllowed } from '../src/audit/robots.js';
 import * as C from '../src/audit/checks.js';
-import { score, topProblems, quickWins } from '../src/audit/score.js';
+import { score, topProblems, quickWins, potential } from '../src/audit/score.js';
 import { phonesInText, normPhone, specifics, fluff, normName, normStreet, streetsInText } from '../src/audit/extract.js';
 import { jsonLd, links, headings, visibleText, footerText } from '../src/audit/html.js';
 import { fakeInternet, GOOD_HOST, BAD_HOST } from './fixtures.js';
@@ -147,4 +147,17 @@ test('every check has the fields the UI and report need', async () => {
     if (f.status !== 'skip') assert.ok(f.why && f.fix, f.id);
   }
   assert.equal(new Set(r.findings.map((f) => f.id)).size, r.findings.length, 'unique ids');
+});
+
+test('potential score: same scoring with the top problems fixed, per-fix gains, never below today', async () => {
+  const r = await runAudit({ name: 'Bad Plumb', city: 'Tulsa', industry: 'Plumber', url: BAD_HOST }, fakeInternet());
+  assert.ok(r.ok && r.score !== null);
+  assert.ok(r.potential.score > r.score && r.potential.score <= 100);
+  assert.equal(r.potential.fixes.length, 5);
+  assert.deepEqual(r.potential.fixes.map((f) => f.id), topProblems(r.findings).map((f) => f.id));
+  for (const f of r.potential.fixes) assert.ok(f.gain >= 0);
+  // recomputing by hand gives the same number
+  const ids = new Set(topProblems(r.findings).map((f) => f.id));
+  assert.equal(r.potential.score, score(r.findings.map((f) => (ids.has(f.id) ? { ...f, status: 'pass' } : f))).overall);
+  assert.equal(potential([{ id: 'x', cat: 'crawl', weight: 1, status: 'skip' }]), null);
 });

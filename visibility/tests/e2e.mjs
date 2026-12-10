@@ -48,22 +48,67 @@ try {
   await phone.fill('#a-cname', 'Dana Reyes');
   await phone.fill('#a-email', 'dana@acme.example');
   await phone.click('#a-submit');
+  await phone.waitForSelector('#scan:not([hidden])');
+  assert.equal(await phone.getAttribute('#snd', 'aria-pressed'), 'false', 'sound is off by default');
+  assert.equal(await phone.evaluate(() => document.querySelector('main').inert), true, 'the page behind the scan is inert');
   await phone.waitForSelector('#a-results:not([hidden])');
   assert.match(await phone.textContent('#a-status'), /Your score is \d+ out of 100/);
   assert.ok(await phone.locator('.badge.st-skip').count() >= 1, 'checks that could not run are shown as such');
-  await phone.screenshot({ path: out + 'public-results-phone.png', fullPage: false });
 
-  log('private address is refused with a plain reason');
+  log('scan takeover: skip to the score reveal, real score and tier');
+  await phone.waitForSelector('.scan.scanning');
+  await phone.screenshot({ path: out + 'scan-phone.png' });
+  await phone.click('#scan-skip');
+  await phone.waitForSelector('.reveal-actions.in', { timeout: 15000 });
+  const score = Number((await phone.textContent('#a-status')).match(/score is (\d+)/)[1]);
+  assert.equal(Number(await phone.textContent('#ring-n')), score, 'the ring shows the real score');
+  assert.match(await phone.textContent('#tier'), /^(Invisible|Barely There|Visible|Dominant)$/);
+  assert.equal(await phone.isHidden('#scan-skip'), true);
+  await phone.screenshot({ path: out + 'reveal-phone.png' });
+  await phone.click('#reveal-see');
+  await phone.waitForSelector('#scan', { state: 'hidden' });
+  assert.equal(await phone.evaluate(() => document.querySelector('main').inert), false);
+
+  log('results: unlock a fix card, score card, booking prefill');
+  const unlock = phone.locator('.fcard .unlock').first();
+  if (await unlock.count()) {
+    await unlock.click();
+    assert.equal(await phone.locator('.fcard .body').first().isVisible(), true);
+    assert.equal(await unlock.isHidden(), true);
+  }
+  assert.equal(await phone.locator('.card-share canvas').count(), 1);
+  await phone.screenshot({ path: out + 'public-results-phone.png', fullPage: false });
+  await phone.locator('.result-cta .btn-mega').click();
+  await phone.waitForFunction(() => /book the free 15-minute walkthrough/.test(document.querySelector('#c-message').value));
+  assert.equal(await phone.inputValue('#c-business'), 'Acme Plumbing');
+  assert.equal(await phone.inputValue('#c-email'), 'dana@acme.example');
+
+  log('private address is refused with a plain reason, and the takeover closes');
   await phone.fill('#a-url', 'http://169.254.169.254/latest/meta-data');
   await phone.click('#a-submit');
   await phone.waitForFunction(() => document.querySelector('#a-url-err').textContent.length > 0);
   assert.match(await phone.textContent('#a-url-err'), /private|reserved/);
+  await phone.waitForSelector('#scan', { state: 'hidden' });
+
+  log('reduced motion: calm page, scan still works');
+  const calm = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  watch(calm, 'calm');
+  await calm.goto(url + '/');
+  assert.equal(await calm.locator('.how.is-sticky').count(), 0, 'no scroll-jacked story with reduced motion');
+  assert.equal(await calm.evaluate(() => document.body.classList.contains('has-cursor')), false);
+  await calm.fill('#a-name', 'Bad Plumb'); await calm.fill('#a-url', 'badplumb.example.com'); await calm.fill('#a-city', 'Tulsa'); await calm.fill('#a-industry', 'Plumber');
+  await calm.click('#a-submit');
+  await calm.waitForSelector('.reveal-actions.in', { timeout: 20000 });
+  assert.equal(await calm.evaluate(() => document.querySelector('.scan').classList.contains('shake')), false, 'no screen shake');
+  await calm.close();
 
   log('report page and PDF');
   await phone.goto(url + '/');
   await phone.fill('#a-name', 'Bad Plumb'); await phone.fill('#a-url', 'badplumb.example.com'); await phone.fill('#a-city', 'Tulsa'); await phone.fill('#a-industry', 'Plumber');
   await phone.click('#a-submit');
   await phone.waitForSelector('#a-results:not([hidden])');
+  await phone.click('#scan-close');
+  await phone.waitForSelector('#scan', { state: 'hidden' });
   await phone.click('text=Open full report');
   await phone.waitForSelector('#top-h');
   assert.equal(await phone.locator('.r-list > li').count(), 5);

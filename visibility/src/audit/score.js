@@ -30,10 +30,10 @@ export function score(findings) {
 
 export function grade(n) {
   if (n === null || n === undefined) return { label: 'Not scored', tone: 'muted' };
-  if (n >= 85) return { label: 'Strong', tone: 'pass' };
-  if (n >= 65) return { label: 'Fair', tone: 'warn' };
-  if (n >= 40) return { label: 'Weak', tone: 'fail' };
-  return { label: 'Poor', tone: 'fail' };
+  if (n >= 85) return { label: 'Dominant', tone: 'pass' };
+  if (n >= 65) return { label: 'Visible', tone: 'warn' };
+  if (n >= 40) return { label: 'Barely There', tone: 'fail' };
+  return { label: 'Invisible', tone: 'fail' };
 }
 
 // biggest problems first: fails before warns, heavier checks first
@@ -50,4 +50,18 @@ export function quickWins(findings, n = 5) {
   return findings.filter((f) => (f.status === 'fail' || f.status === 'warn') && f.effort === 'quick')
     .sort((a, b) => impact(b) - impact(a))
     .slice(0, n);
+}
+
+// "Potential score if fixed": the same score() run again with problems marked as passing. It is an
+// estimate of the audit score only (never of rankings or AI mentions), and it is computed, not
+// invented: each fix's gain is the score with just that problem fixed, minus today's score.
+export function potential(findings, n = 5) {
+  const now = score(findings).overall;
+  if (now === null) return null;
+  const top = topProblems(findings, n);
+  const fixedAs = (ids) => score(findings.map((f) => (ids.has(f.id) ? { ...f, status: 'pass' } : f))).overall;
+  return {
+    score: fixedAs(new Set(top.map((f) => f.id))),
+    fixes: top.map((f) => ({ id: f.id, gain: fixedAs(new Set([f.id])) - now })),
+  };
 }
