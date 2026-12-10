@@ -16,7 +16,7 @@ function boosterSeason(){const t=T(S.user),r=record(S.user),wf=clamp((r.w-14)/10
 function finRound(newRes){
   const F=fin();if(!F)return;const u=S.user;
   for(const r of newRes){if(r.h!==u&&r.a!==u)continue;
-    if(r.h===u&&!r.neutral&&r.type==="reg"){const att=Math.round(T(u).cap*fillAt(F.price));ledAdd("tickets",att*F.price/1e6);F.lastAtt=att}
+    if(r.h===u&&!r.neutral&&r.type==="reg"){const att=typeof attOf==="function"&&G25()?attOf(r,u):Math.round(T(u).cap*fillAt(F.price));ledAdd("tickets",att*F.price/1e6);F.lastAtt=att}
     if(r.type==="ncaa")ledAdd("tourney",1.8);if(r.type==="nit")ledAdd("tourney",.3);if(r.type==="cbi")ledAdd("tourney",.1);
     if(((r.h===u)===(r.hs>r.as))&&rankOf(r.h===u?r.a:r.h)<=15)ledAdd("boosters",.15);
   }
@@ -26,18 +26,18 @@ function finSeasonEnd(){
   ledAdd("tv",TV_MONEY[tr]);const b=boosterSeason();ledAdd("boosters",b);
   const ctc=S.ct&&S.ct.br&&S.ct.br[t.conf]&&S.ct.br[t.conf].champ===S.user;if(ctc)ledAdd("tourney",.5);
   ledAdd("ops",-OPS_COST[tr]);ledAdd("staff",-cs(STAFF_COST[F.staff]));ledAdd("travel",-cs(TRAVEL_COST[F.travel]));
-  const inc=["tickets","tv","tourney","boosters"].reduce((s,k)=>s+(F.led[k]||0),0),exp=["ops","staff","travel","upgrades"].reduce((s,k)=>s+(F.led[k]||0),0);
+  const inc=["tickets","tv","tourney","boosters","guar"].reduce((s,k)=>s+(F.led[k]||0),0),exp=["ops","staff","travel","upgrades"].reduce((s,k)=>s+(F.led[k]||0),0);
   F.hist.unshift({season:S.season,inc:Math.round(inc*10)/10,exp:Math.round(-exp*10)/10,bal:F.bal,led:{...F.led}});F.hist.length=Math.min(F.hist.length,12);
   news(`💵 Budget report: ${M$(inc)} in (${M$(F.led.tickets||0)} tickets, ${M$(F.led.tv||0)} TV, ${M$(F.led.tourney||0)} tournament money, ${M$(F.led.boosters||0)} boosters). Balance: ${M$(F.bal)}.`);
   if(F.bal<0){S.job.sec=clamp(S.job.sec-6,0,100);if(F.staff>0)F.staff--;news("💸 The athletic department is in the red. The AD cut your support staff and isn't happy.")}
 }
 function finHTML(){
   const F=fin();if(!F)return `<div class="panel"><p class="muted">Finances aren't used in this mode.</p></div>`;const t=T(S.user),tr=tierOf(t),fill=fillAt(F.price);
-  const inc=["tickets","tv","tourney","boosters"].reduce((s,k)=>s+(F.led[k]||0),0),exp=["ops","staff","travel","upgrades"].reduce((s,k)=>s+(F.led[k]||0),0);
+  const inc=["tickets","tv","tourney","boosters","guar"].reduce((s,k)=>s+(F.led[k]||0),0),exp=["ops","staff","travel","upgrades"].reduce((s,k)=>s+(F.led[k]||0),0);
   const row=(l,v)=>`<tr><td>${l}</td><td class="n ${v<0?"bad":v>0?"good":""}">${M$(v||0)}</td></tr>`;
   return `<div class="panel" data-c="amber"><div class="row" style="justify-content:space-between"><h3>💵 Athletic budget</h3><span class="tag amber">Balance ${M$(F.bal)}</span></div>
     <div class="kv"><div class="chip"><span>This season in</span><b>${M$(inc)}</b></div><div class="chip"><span>This season out</span><b>${M$(-exp)}</b></div><div class="chip"><span>TV deal (${esc(CONFS[t.conf])})</span><b>${M$(TV_MONEY[tr])}/yr</b></div></div>
-    <div class="tw"><table class="tbl"><tbody>${row("Ticket sales",F.led.tickets)}${row("TV money (paid at season's end)",F.led.tv)}${row("Tournament payouts",F.led.tourney)}${row("Booster donations",F.led.boosters)}${row("Program operations (scholarships, salaries, game days)",F.led.ops)}${row("Support staff",F.led.staff)}${row("Team travel",F.led.travel)}${row("Facility upgrades",F.led.upgrades)}</tbody></table></div>
+    <div class="tw"><table class="tbl"><tbody>${row("Ticket sales",F.led.tickets)}${row("TV money (paid at season's end)",F.led.tv)}${row("Tournament payouts",F.led.tourney)}${row("Booster donations",F.led.boosters)}${F.led.guar?row("Guarantee games (net)",F.led.guar):""}${""}${row("Program operations (scholarships, salaries, game days)",F.led.ops)}${row("Support staff",F.led.staff)}${row("Team travel",F.led.travel)}${row("Facility upgrades",F.led.upgrades)}</tbody></table></div>
     <p class="muted" style="font-size:12.5px">TV money and the yearly operations bill (${M$(OPS_COST[tr])}) settle at the end of the season. NCAA Tournament games pay about $1.8M each, so a deep March run is a big payday. Boosters give more after winning seasons and big wins.</p></div>
   <div class="panel" data-c="blue"><h3>🎟️ Ticket prices</h3><div class="row" style="align-items:center"><button class="small-btn" data-act="finPrice" data-v="-5">−$5</button><b class="num" style="font-size:24px">$${F.price}</b><button class="small-btn" data-act="finPrice" data-v="5">+$5</button></div>
     <p>At this price: about <b>${Math.round(fill*100)}%</b> full (${Math.round(t.cap*fill).toLocaleString("en-US")} of ${t.cap.toLocaleString("en-US")}), <b>${M$(gateAt(F.price))}</b> per home game.${fill<.7?" A half-empty gym takes the edge off your home-court advantage.":""}</p></div>
