@@ -1,0 +1,73 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { route } from '../src/worker.js';
+import { buildReport, reportHtml, recommendPackage } from '../src/report.js';
+import { reportPdf, wrap } from '../src/pdf.js';
+import { PACKAGES } from '../src/config.js';
+import { runAudit } from '../src/audit/index.js';
+import { fakeInternet, BAD_HOST } from './fixtures.js';
+import { mkEnv, post } from './worker.test.js';
+
+const ctx = { waitUntil: () => {} };
+const BASE = 'https://visibility.test';
+
+async function badReport() {
+  const r = await runAudit({ name: 'Bad <Plumb> & "Co"', city: 'Tulsa', industry: 'Plumbing', url: BAD_HOST }, fakeInternet());
+  return buildReport({ result_json: JSON.stringify(r) });
+}
+
+test('report model: top 5, quick wins, 30/60/90 plan and packages from config', async () => {
+  const m = await badReport();
+  assert.equal(m.top.length, 5);
+  assert.ok(m.quick.length > 0 && m.quick.every((q) => q.effort === 'quick'));
+  assert.deepEqual(m.plan.map((p) => p.days), [30, 60, 90]);
+  assert.ok(m.plan.every((p) => p.items.length >= 1));
+  assert.ok(m.plan[0].items.some((i) => i.title === 'AI crawlers allowed in robots.txt'));
+  assert.equal(m.packages.length, PACKAGES.length);
+  assert.equal(m.packages.filter((p) => p.recommended).length, 1);
+  assert.equal(recommendPackage(90), 'starter');
+  assert.equal(recommendPackage(60), 'growth');
+  assert.equal(recommendPackage(10), 'domination');
+});
+
+test('report HTML escapes site data and shows config prices (not hardcoded)', async () => {
+  const m = await badReport();
+  const html = reportHtml(m, 'tok');
+  assert.ok(!html.includes('<Plumb>'));
+  assert.ok(html.includes('Bad Plumb &amp; &quot;Co&quot;'), 'angle brackets stripped at input, quotes escaped at output');
+  for (const p of PACKAGES) assert.ok(html.includes('$' + p.monthly.toLocaleString('en-US') + '/month'), p.name);
+  assert.match(html, /noindex/);
+  assert.ok(!/style="/.test(html), 'no inline styles (CSP)');
+  assert.ok(!/<script>/.test(html), 'no inline scripts (CSP)');
+});
+
+test('PDF is a well-formed document with a correct xref table', async () => {
+  const m = await badReport();
+  const bytes = reportPdf(m, 'https://visibility.test/r/tok');
+  const s = Buffer.from(bytes).toString('latin1');
+  assert.ok(s.startsWith('%PDF-1.4'));
+  assert.ok(s.trimEnd().endsWith('%%EOF'));
+  const xref = Number(/startxref\n(\d+)/.exec(s)[1]);
+  assert.equal(s.slice(xref, xref + 4), 'xref');
+  const entries = [...s.slice(xref).matchAll(/(\d{10}) 00000 n /g)].map((x) => Number(x[1]));
+  entries.forEach((off, i) => assert.equal(s.slice(off, off + `${i + 1} 0 obj`.length), `${i + 1} 0 obj`));
+  assert.match(s, /\/Count [3-9]/);
+  assert.ok(s.includes('(STARTER) Tj'));
+  for (const w of wrap('a '.repeat(400), 'F1', 10, 200)) assert.ok(w.length < 60);
+});
+
+test('report routes: page, PDF, unknown token, and malformed paths', async () => {
+  const env = mkEnv();
+  const r = await route(post('/api/audit', { name: 'Bad Plumb', city: 'Tulsa', industry: 'Plumbing', url: BAD_HOST }), env, ctx, fakeInternet());
+  const { token } = await r.json();
+  const page = await worker.fetch(new Request(`${BASE}/r/${token}`), env, ctx);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('x-robots-tag'), 'noindex, nofollow');
+  assert.match(await page.text(), /Top 5 problems/);
+  const pdf = await worker.fetch(new Request(`${BASE}/r/${token}.pdf`), env, ctx);
+  assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+  assert.match(pdf.headers.get('content-disposition'), /AI-Visibility-Report-Bad-Plumb\.pdf/);
+  assert.equal((await worker.fetch(new Request(`${BASE}/r/${'A'.repeat(32)}`), env, ctx)).status, 404);
+  const odd = await worker.fetch(new Request(`${BASE}/r/'or'1'='1`), env, ctx);
+  assert.ok(!(await odd.text()).includes('Top 5 problems'), 'malformed tokens never reach the database');
+});
