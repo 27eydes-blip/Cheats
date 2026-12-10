@@ -13,9 +13,9 @@
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "none"
   },
-  // Replace database_id with the id printed by: npx wrangler d1 create visibility-db
+  // Production D1 database (created Dec 2026). For a new account: npx wrangler d1 create visibility-db
   "d1_databases": [
-    { "binding": "DB", "database_name": "visibility-db", "database_id": "00000000-0000-4000-8000-0000000000aa", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "visibility-db", "database_id": "7700b7c4-d771-4d67-bfab-6efd9f051005", "migrations_dir": "migrations" }
   ],
   "vars": {
     // public site address, used in report links and emails (no trailing slash)
