@@ -1,6 +1,8 @@
 // A glowing glass crystal (an octahedron) built from eight CSS 3D faces: no WebGL, no library,
 // about 2 KB. It turns slowly, leans toward the pointer and spins a little with scroll.
 // It only animates while the hero is on screen, and stands still with reduced motion.
+// Touch screens get a still pose that floats instead: re-drawing eight clipped 3D faces every frame
+// caused visible scroll stutter on phones, while moving the finished layer is nearly free.
 
 const RAD = Math.PI / 180;
 const TILT = Math.atan(Math.SQRT1_2) / RAD; // 35.26°: how far each face leans in to meet the tip
@@ -41,8 +43,9 @@ export function mount(slot, { reducedMotion = false, fine = false } = {}) {
   const set = () => { gem.style.transform = `rotateX(${ax.toFixed(2)}deg) rotateY(${ay.toFixed(2)}deg) scale3d(1, 1.32, 1)`; };
   set();
   if (reducedMotion) return;
+  if (!fine) { box.classList.add('float'); return; }
 
-  if (fine) addEventListener('pointermove', (e) => { tx = (e.clientX / innerWidth - 0.5) * 2; ty = (e.clientY / innerHeight - 0.5) * 2; }, { passive: true });
+  addEventListener('pointermove', (e) => { tx = (e.clientX / innerWidth - 0.5) * 2; ty = (e.clientY / innerHeight - 0.5) * 2; }, { passive: true });
   const hero = slot.closest('.hero') || slot;
   const kick = () => { if (!running && live && !document.hidden) { running = true; t0 = performance.now(); requestAnimationFrame(loop); } };
   new IntersectionObserver((es) => { live = es[0].isIntersecting; kick(); }).observe(hero);

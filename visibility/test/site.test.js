@@ -89,3 +89,13 @@ test('the report grades and the scan tiers use the same names and cut-offs', () 
   }
   assert.equal(grade(null).label, 'Not scored');
 });
+
+test('the contact section shows both founders with working email links and a real, sized photo', () => {
+  for (const [name, mail] of [['Sam Eyde III', 'sameyde@gleydetechnologies.com'], ['Tristan Kerr', 'tristankerr@gleydetechnologies.com']]) {
+    assert.match(html, new RegExp(`<h3>${name}</h3>`));
+    assert.match(html, new RegExp(`href="mailto:${mail.replace('.', '\\.')}"`));
+  }
+  const img = html.match(/<img class="avatar" src="\/([^"]+)" width="(\d+)" height="(\d+)" alt="([^"]+)"/);
+  assert.ok(img, 'team photo has width, height and alt (no layout shift, screen-reader name)');
+  assert.ok(readFileSync(new URL(img[1], pub)).length < 30000, 'team photo stays small');
+});
