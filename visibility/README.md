@@ -12,29 +12,82 @@ This folder contains:
 | Command Center | `public/cc/`, `src/cc/` | `/cc/`, private and login-required. Has a caller screen, pipeline, CSV import, shared calendar and booking, leaderboard, compliance, draft payouts and team management |
 | Training pack | `docs/` | `call-script.md`, `objections.md`, `onboarding.md`, `fulfillment-playbook.md` |
 
-Stack: one Cloudflare Worker with static assets plus D1 (SQLite), the same pattern as `hunt/` in this repo. The front end is plain HTML, CSS and ES modules, with no framework and no build step. The only runtime dependency is the Worker itself.
+Stack: one Cloudflare Worker with static assets plus D1 (SQLite), the same pattern as `hunt/` in this repo. The front end is plain HTML, CSS and ES modules with no framework. A small esbuild step bundles and hashes it into `public/build/` (see Public site design). Three.js is bundled into the gem's Web Worker; there are no runtime dependencies from a CDN.
 
 ## Public site design
 
-The landing page is built to feel like a game launch while staying honest, fast and accessible.
+The landing page is built to feel premium and alive while staying honest, fast and accessible.
 
-| File | Loads | What it does |
+### Front-end build
+
+The page's JavaScript and CSS live in `web/` and are built into `public/build/` by **`npm run build`** (`scripts/build.mjs`, esbuild). The build output is committed, so Cloudflare deploys it as it is, and `npm test` fails if it is out of date. Build after every change in `web/`.
+
+- Every file in `public/build/` has a content hash in its name, so the Worker serves it with `cache-control: public, max-age=31536000, immutable`. HTML is revalidated on each visit (`max-age=0, must-revalidate`, a cheap 304), so a deploy shows up at once (`cacheControl()` in `src/http.js`).
+- `web/critical.css` (tokens, nav, hero, buttons) is minified and inlined into `index.html`. Its sha256 goes into `src/csp-hashes.js`, and the CSP allows exactly that one `<style>` block and nothing else inline.
+- `web/site.css` (everything below the fold) loads without blocking the first paint (`media="print"` until `app.js` switches it on, with a `<noscript>` copy).
+- The JavaScript is split. `app.js` (nav, forms, about 5 KB compressed) loads first. Then `fx.js` (effects), `scan.js` (the check takeover), `gem/client.js` and the gem's Web Worker load only when needed. `vitals.js` loads on localhost only.
+- `npm run gem:still` (`scripts/gem-still.mjs`) renders the gem's static image with the same Three.js code in headless Chromium and saves it as WebP in `web/img/`. Run it, then `npm run build`, after changing `web/gem/core.js`.
+- Cloudflare serves everything over its CDN with Brotli and HTTP/3. Both are on for the gleyde.com zone.
+
+| Source | Loads | What it does |
 |---|---|---|
-| `public/app.js` | always | Forms, the click ripple, scroll reveals, and the booking prefill after a check |
-| `public/fx.js` | after `app.js`, home page only | Illustrative AI chat, count-up facts, sticky "how it works", cursor glow, magnetic buttons, tilt cards, grid ripple, sparkles, parallax, mobile bottom bar |
-| `public/crystal.js` | when the browser is idle | The CSS 3D crystal in the hero (no WebGL, no library) |
-| `public/scan.js` | when the check form is near or focused | Fullscreen scan takeover (3-2-1 countdown, levels, score reveal, confetti), the results view, fix cards and the shareable score-card image |
-| `public/report.css` | report pages only | Standalone light theme for `/r/<token>`, so landing-page effects never touch a customer's report |
-| `public/cc/base.css` | Command Center only | The Command Center's own base styles, kept separate from the landing page |
+| `web/app.js` | always | Nav, forms, the click ripple, scroll reveals, booking prefill, adaptive quality (`html.lite`) |
+| `web/nav.js` | with `app.js` | Floating glass nav: sliding highlight, active section, shrink and progress on scroll, hide on fast scroll down, phone menu |
+| `web/ticker.js` | with `app.js` | The one shared `requestAnimationFrame` loop. It sleeps when idle and pauses in hidden tabs. |
+| `web/fx.js` | after `app.js`, home page only | Illustrative AI chat, count-up facts, sticky "how it works", magnetic buttons, tilt cards, sparkles, parallax, mobile bottom bar; pauses hero animations off screen |
+| `web/gem/*` | when the page is idle, not in light mode or with reduced motion | The live 3D brilliant-cut gem (Three.js, about 138 KB compressed), drawn by a Web Worker on an OffscreenCanvas. It crossfades in over the static WebP. |
+| `web/scan.js` | when the check form is near or focused | Fullscreen scan takeover, results view, fix cards, score-card image |
+| `public/report.css` | report pages only | Standalone light theme for `/r/<token>` |
+| `public/cc/base.css` | Command Center only | The Command Center's own base styles |
 
-Rules the design follows, several of them checked by `test/site.test.js`:
+### The hero gem
+
+- **Shape:** a round brilliant cut built in code: table, 8 stars, 8 bezels, 16 upper girdle facets, 8 pavilion mains and 16 lower girdle facets (57 facets plus a 16-panel girdle). Every kite facet is exactly flat.
+- **Material:** `MeshPhysicalMaterial` with transmission, IOR 2.4, thickness, clearcoat and dispersion.
+- **Lighting:** a small studio generated on a canvas (no image download). A patterned backdrop is drawn only into the transmission buffer, which gives the facets their kaleidoscope look while the canvas stays transparent.
+- **Motion:** slow spin and float, a spring tilt toward the pointer (device tilt on phones that allow it without asking), a sweeping light, sparkles that each twinkle about once every 3.7 s, a glow that blooms once on load, and a faint reflection on the chat card's glass.
+- **Steady frame rate:** the pixel ratio is capped at 2 and steps down automatically when frames run slower than 50 fps.
+- **Fallback:** the 3D gem stops when it is off screen or the tab is hidden. Without OffscreenCanvas or WebGL 2, in light mode, or with reduced motion, the static image stays, with a CSS shimmer.
+
+### Rules the design follows
+
+Several of these are checked by `test/site.test.js`.
 
 - **Real proof only.** Every number in the fact strip comes from the code (checks, crawlers, categories, page limit, meeting length). The demo chat says "Illustration". There are no testimonials, logos, customer counts or countdown timers. The "potential score" is worked out on the server with the same scoring and labelled an estimate.
 - **Report grades and scan tiers use the same names and cut-offs:** Dominant (85+), Visible (65+), Barely There (40+) and Invisible.
-- **Safety.** Nothing flashes faster than 3 times a second: every looping animation lasts at least 1 second. With `prefers-reduced-motion`, the page uses simple fades and has no shake, parallax, confetti or cursor effects. Sound is off by default; the choice is saved in `localStorage` (`gv-sound`). Phones get short vibrations where supported.
-- **Speed.** Animations move only `transform` and `opacity`. Effects are fine-pointer only where it makes sense, and heavy parts load late. Mobile Lighthouse on the local build: Performance 99, Accessibility 100, Best Practices 100, SEO 100 (LCP 2.0 s, CLS 0, TBT 0 ms).
-- **CSP.** No inline styles or scripts. Per-element values are set through CSSOM, and the score card is drawn on a canvas.
-- **Font.** Sora (SIL Open Font License), self-hosted at `public/fonts/sora-latin.woff2`.
+- **Safety.**
+  - Nothing flashes faster than 3 times a second: every looping animation lasts at least 1 second.
+  - With `prefers-reduced-motion`, the gem stays still with no sparkles, the nav border and shines stop, and other animations become simple fades.
+  - `prefers-reduced-data`, Save-Data, a 2G/3G connection, under 4 GB of memory or under 4 CPU cores switch on light mode: static gem, no backdrop blur.
+  - Sound is off by default.
+- **Speed.**
+  - Animations move only `transform` and `opacity`, even the nav's sliding highlight (two caps and a stretched middle) and its travelling border (a rotating layer masked to a ring).
+  - Scroll effects use IntersectionObserver, CSS scroll timelines (the nav's progress bar) or one passive listener feeding the shared frame loop.
+  - The phone menu is solid glass rather than a full-screen backdrop blur, which was the slowest thing to paint.
+  - Metric-matched fallback fonts (Arial or Roboto scaled to Sora's widths) mean the font swap moves nothing.
+- **Accessibility.**
+  - Skip link first. The menu button has `aria-expanded`. The open menu traps focus, closes with Escape, and makes the page behind it `inert`. The active nav link has `aria-current`. Focus rings are visible.
+  - The "Free check" button is white on a gradient that never drops below 4.6:1 contrast.
+- **CSP.** No inline scripts or style attributes. The single inline `<style>` is allowed by hash.
+- **Font.** Sora (SIL Open Font License), self-hosted at `public/fonts/sora-latin.woff2`, one variable file (weights 600 to 800), preloaded, `font-display: swap`.
+
+### Speed: Lighthouse, mobile (simulated mid-range phone on 4G)
+
+| | Performance | Accessibility | Best Practices | SEO | FCP | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|---|---|
+| Before (live, 10 Dec 2026) | 99 | 100 | 93 | 100 | 1.6 s | 1.6 s | 0 ms | 0 |
+| After (local build, Brotli) | 100 | 100 | 100 | 100 | 1.2 s | 1.5 s | 30 ms | 0 |
+
+Best Practices 93 on the live site comes from Cloudflare Web Analytics' automatic beacon, which our CSP blocks: it is not part of this code.
+
+Also measured:
+
+- **Smoothness.** No main-thread long tasks while scrolling the whole page and hovering the nav and hero, on a phone with 4× CPU slowdown and on desktop, with the live gem running.
+- **Interactions.** Interaction latency on the phone with 4× CPU slowdown: about 60 to 90 ms for the menu button, "Free check" and the hero buttons. Menu links come in about 120 ms after closing; scrolling starts on the next frame.
+
+Tried and reverted, because it made a metric worse: `content-visibility: auto` on the sections below the fold added a small layout shift (CLS 0.015) with no gain in LCP.
+
+To see Core Web Vitals in the console, run the site on `localhost` or `127.0.0.1` (`web/vitals.js`).
 
 ## Editable business settings
 

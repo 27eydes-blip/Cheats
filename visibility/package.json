@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --ip 127.0.0.1 --port 8788",
+    "build": "node scripts/build.mjs",
+    "gem:still": "node scripts/gem-still.mjs",
     "db:migrate:local": "wrangler d1 migrations apply visibility-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply visibility-db --remote",
     "create-user": "node scripts/create-user.mjs",
@@ -12,7 +14,10 @@
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "playwright": "^1.63.0",
+    "three": "^0.187.0",
+    "web-vitals": "^6.2.3",
     "wrangler": "^4.40.0"
   }
 }

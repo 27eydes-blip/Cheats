@@ -7,7 +7,7 @@
 //   everything else     static site from ./public
 // Every response, static or not, leaves with the security headers from http.js.
 
-import { withSecurity, err, HttpError, sameOrigin } from './http.js';
+import { withSecurity, err, HttpError, sameOrigin, cacheControl } from './http.js';
 import { handleAudit, handleContact, siteUrl } from './public.js';
 import { buildReport, reportHtml } from './report.js';
 import { reportPdf } from './pdf.js';
@@ -32,7 +32,10 @@ export async function route(req, env, ctx, deps) {
     const nf = await env.ASSETS.fetch(new Request(new URL('/404', url), req));
     return new Response(nf.body, { status: 404, headers: nf.headers });
   }
-  return res;
+  if (res.status !== 200 && res.status !== 304) return res;
+  const out = new Response(res.body, res);
+  out.headers.set('cache-control', cacheControl(p));
+  return out;
 }
 
 // Phase 2: /r/<token> (page) and /r/<token>.pdf. The token is 24 random bytes: unguessable,

@@ -1,9 +1,11 @@
 // HTTP helpers: security headers on every response, JSON in/out, rate limits, tokens, escaping.
+import { STYLE_HASHES } from './csp-hashes.js';
 
 export const CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self'",
+  // 'self' plus the one inlined critical stylesheet on the home page (hash written by scripts/build.mjs)
+  `style-src 'self' ${STYLE_HASHES.join(' ')}`,
   "img-src 'self' data:",
   "font-src 'self'",
   "connect-src 'self'",
@@ -105,3 +107,13 @@ export async function enforce(env, req, purpose, rules) {
 
 export const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, max) : '');
 export const EMAIL_RE = /^[^\s@<>()",;:]{1,64}@[a-z0-9.-]{1,253}\.[a-z]{2,24}$/i;
+
+// Cache lifetimes for static files. /build/ names carry a content hash, so a changed file always
+// has a new name and the old one can be cached for a year. HTML is revalidated on every visit
+// (a cheap 304 when nothing changed), so a deploy shows up at once.
+export function cacheControl(path) {
+  if (path.startsWith('/build/')) return 'public, max-age=31536000, immutable';
+  if (path.startsWith('/fonts/')) return 'public, max-age=2592000';
+  if (path.endsWith('/') || path.endsWith('.html') || !/\.[a-z0-9]+$/i.test(path)) return 'public, max-age=0, must-revalidate';
+  return 'public, max-age=86400';
+}

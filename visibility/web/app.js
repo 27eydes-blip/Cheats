@@ -1,11 +1,19 @@
-// Gleyde AI Visibility: core page script (forms, buttons). Small on purpose: the scan experience
-// (scan.js) and the motion effects (fx.js, crystal.js) load on their own so the hero is usable at once.
+// Gleyde AI Visibility: core page script (nav, forms, buttons). Small on purpose: the scan experience
+// (scan.js), the motion effects (fx.js) and the 3D gem (gem/client.js, which starts a Web Worker)
+// load on their own, after the page is interactive, so the hero is usable at once.
 // All data is rendered with textContent (never innerHTML), so nothing a website or visitor sends can
-// inject markup.
+// inject markup. Built into public/build/ by scripts/build.mjs.
+import { initNav } from './nav.js';
+import { isLite } from './quality.js';
 
 const root = document.documentElement;
+// switch on the deferred stylesheet (loaded with media="print" so it never blocks the first paint)
+for (const l of document.querySelectorAll('link[data-defer]')) l.media = 'all';
 root.classList.add('fx');
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LITE = isLite();
+root.classList.toggle('lite', LITE);
+initNav({ reducedMotion: RM });
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
@@ -30,7 +38,7 @@ for (const b of document.querySelectorAll('.btn-mega')) {
   b.prepend(el('span', { class: 'sheen', 'aria-hidden': 'true' }), el('span', { class: 'ripple-box', 'aria-hidden': 'true' }));
 }
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-ripple], .btn, .btn-mega');
+  const b = e.target.closest('[data-ripple], .btn, .btn-mega, .nav-cta');
   if (!b || RM) return;
   const r = b.getBoundingClientRect();
   const host = b.querySelector(':scope > .ripple-box') || b;
@@ -204,7 +212,19 @@ if ('IntersectionObserver' in window) {
   for (const n of revealables) n.classList.add('in');
 }
 
-// ---------- motion effects: loaded after the page is interactive ----------
+// ---------- motion effects and the live gem: loaded after the page is interactive ----------
+const afterLoad = (fn) => {
+  const idle = () => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 400));
+  document.readyState === 'complete' ? idle() : addEventListener('load', idle, { once: true });
+};
 if (document.body.classList.contains('home')) {
   import('./fx.js').then((m) => m.start({ reducedMotion: RM })).catch(() => {});
+  // the still gem image is already showing; the live 3D stone replaces it only where it will run
+  // smoothly (not in light mode, and not with reduced motion, where a still stone is the point)
+  if (!RM && !LITE) afterLoad(() => import('./gem/client.js').then((m) => m.mountGem(document.querySelector('.gem-slot'))).catch(() => {}));
+}
+
+// ---------- Core Web Vitals in the console, during development only ----------
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  import('./vitals.js').then((m) => m.report()).catch(() => {});
 }

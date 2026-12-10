@@ -1,13 +1,13 @@
 // Motion effects for the landing page. Loaded after app.js, so nothing here blocks the hero.
-// Rules: animate transform and opacity only; run requestAnimationFrame loops only while something
-// is moving or in view; with prefers-reduced-motion, do only the calm parts (no parallax, no
-// cursor effects, no typing).
+// Rules: animate transform and opacity only; every per-frame job runs in the one shared frame loop
+// (ticker.js) and only while something is moving or in view; with prefers-reduced-motion, do only
+// the calm parts (no parallax, no typing).
+import { tick } from './ticker.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const onIdle = (fn) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 1200));
 const visible = (node, cb, opts = {}) => {
   const io = new IntersectionObserver((es) => { for (const e of es) cb(e.isIntersecting, e); }, opts);
   io.observe(node);
@@ -15,14 +15,16 @@ const visible = (node, cb, opts = {}) => {
 };
 
 export function start({ reducedMotion: RM = false } = {}) {
+  // pause the hero's CSS animations while it is off screen
+  const hero = $('.hero');
+  if (hero) visible(hero, (on) => hero.classList.toggle('off', !on));
   const FINE = matchMedia('(hover: hover) and (pointer: fine)').matches;
   chat(RM);
   counters(RM);
   howSteps(RM);
   mobileBar();
   if (!RM) { sparkles(); parallax(); }
-  if (FINE && !RM) { cursor(); magnetic(); tilt(); gridRipple(); }
-  onIdle(() => import('./crystal.js').then((m) => m.mount($('.crystal-slot'), { reducedMotion: RM, fine: FINE })).catch(() => {}));
+  if (FINE && !RM) { magnetic(); tilt(); }
 }
 
 // ---------- the illustrated AI chat: types the question, streams the answer ----------
@@ -89,9 +91,9 @@ function counters(RM) {
       const step = (t) => {
         const p = clamp((t - t0) / dur, 0, 1);
         n.textContent = String(Math.round(to * (1 - (1 - p) ** 3)));
-        if (p < 1) requestAnimationFrame(step);
+        return p < 1;
       };
-      requestAnimationFrame(step);
+      tick(step);
     }, { threshold: 0.6 });
   }
 }
@@ -120,7 +122,7 @@ function howSteps(RM) {
       cur = i;
     }
   };
-  const onScroll = () => { if (live && !ticking) { ticking = true; requestAnimationFrame(update); } };
+  const onScroll = () => { if (live && !ticking) { ticking = true; tick(() => { update(); return false; }); } };
   visible(track, (on) => { live = on; if (on) update(); }, { rootMargin: '100px' });
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', onScroll, { passive: true });
@@ -184,51 +186,12 @@ function parallax() {
     $$('.mesh', hero).forEach((m, i) => { m.style.translate = `0 ${(y * (0.12 + i * 0.06)).toFixed(1)}px`; });
   };
   visible(hero, (on) => { live = on; });
-  addEventListener('scroll', () => { if (live && !ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
-}
-
-// ---------- cursor: a glowing ring with a short trail, and a soft spotlight ----------
-function cursor() {
-  document.body.classList.add('has-cursor');
-  const layer = $('.fx-layer'), ring = $('.cur-ring'), spot = $('.spot');
-  const N = 7, trail = [];
-  for (let i = 0; i < N; i++) {
-    const d = document.createElement('span');
-    d.className = 'trail';
-    d.style.opacity = String((1 - i / N) * 0.5);
-    d.style.scale = String(1 - i / (N + 2));
-    layer.append(d);
-    trail.push({ el: d, x: -100, y: -100 });
-  }
-  let mx = -100, my = -100, rx = -100, ry = -100, sx = -100, sy = -100, last = 0, running = false;
-  const loop = (t) => {
-    rx += (mx - rx) * 0.28; ry += (my - ry) * 0.28;
-    sx += (mx - sx) * 0.1; sy += (my - sy) * 0.1;
-    ring.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
-    spot.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
-    let px = mx, py = my;
-    for (const p of trail) {
-      p.x += (px - p.x) * 0.45; p.y += (py - p.y) * 0.45;
-      p.el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0)`;
-      px = p.x; py = p.y;
-    }
-    if (t - last < 1200) requestAnimationFrame(loop); else running = false;
-  };
-  addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'mouse') return;
-    mx = e.clientX; my = e.clientY; last = performance.now();
-    layer.style.opacity = '1';
-    if (!running) { running = true; requestAnimationFrame(loop); }
-  }, { passive: true });
-  document.addEventListener('pointerover', (e) => {
-    ring.classList.toggle('big', !!e.target.closest?.('a, button, [data-magnetic], summary, label.check'));
-  });
-  document.documentElement.addEventListener('pointerleave', () => { layer.style.opacity = '0'; });
+  addEventListener('scroll', () => { if (live && !ticking) { ticking = true; tick(() => { update(); return false; }); } }, { passive: true });
 }
 
 // ---------- magnetic buttons: they lean toward the pointer ----------
 function magnetic() {
-  const els = $$('[data-magnetic]');
+  const els = $$('[data-magnetic]').filter((b) => !b.closest('#topbar')); // the nav button has its own
   let frame = 0, ex = 0, ey = 0;
   const apply = () => {
     frame = 0;
@@ -243,7 +206,7 @@ function magnetic() {
       b.style.translate = d < reach ? `${(dx * 0.22).toFixed(1)}px ${(dy * 0.3).toFixed(1)}px` : '';
     }
   };
-  addEventListener('pointermove', (e) => { ex = e.clientX; ey = e.clientY; if (!frame) frame = requestAnimationFrame(apply); }, { passive: true });
+  addEventListener('pointermove', (e) => { ex = e.clientX; ey = e.clientY; if (!frame) { frame = 1; tick(() => { apply(); return false; }); } }, { passive: true });
 }
 
 // ---------- tilt cards: lean toward the pointer, with a soft glare ----------
@@ -260,63 +223,4 @@ function tilt() {
     });
     c.addEventListener('pointerleave', () => { c.style.transform = ''; glare.style.transform = ''; });
   }
-}
-
-// ---------- hero grid: points near the pointer light up and ripple outward ----------
-function gridRipple() {
-  const hero = $('.hero'), cv = $('.grid-canvas');
-  if (!hero || !cv) return;
-  const ctx = cv.getContext('2d');
-  const G = 44, R = 190;
-  let w = 0, h = 0, dpr = 1, mx = -999, my = -999, last = -1e9, running = false, live = true;
-  const waves = [];
-  const size = () => {
-    dpr = Math.min(2, devicePixelRatio || 1);
-    w = cv.clientWidth; h = cv.clientHeight;
-    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  };
-  size();
-  addEventListener('resize', size, { passive: true });
-  const draw = (t) => {
-    ctx.clearRect(0, 0, w, h);
-    const fade = clamp(1 - (t - last) / 1400, 0, 1);
-    for (let i = waves.length - 1; i >= 0; i--) if (t - waves[i].t0 > 1300) waves.splice(i, 1);
-    if (fade > 0 || waves.length) {
-      const x0 = Math.max(0, Math.floor((mx - R) / G)) * G, x1 = Math.min(w, mx + R);
-      const y0 = Math.max(0, Math.floor((my - R) / G)) * G, y1 = Math.min(h, my + R);
-      for (let x = x0; x <= x1; x += G) {
-        for (let y = y0; y <= y1; y += G) {
-          const dx = x - mx, dy = y - my, d = Math.hypot(dx, dy);
-          if (d > R) continue;
-          const f = (1 - d / R) * fade;
-          const wob = Math.sin(d / 22 - t / 160) * 5 * f;
-          const ux = d ? dx / d : 0, uy = d ? dy / d : 0;
-          ctx.globalAlpha = 0.25 + f * 0.75;
-          ctx.fillStyle = f > 0.55 ? '#ffffff' : '#22D3EE';
-          ctx.beginPath(); ctx.arc(x + ux * wob, y + uy * wob, 1 + f * 2.2, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-      for (const wv of waves) {
-        const p = (t - wv.t0) / 1300;
-        ctx.globalAlpha = (1 - p) * 0.6;
-        ctx.strokeStyle = '#22D3EE'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(wv.x, wv.y, 20 + p * 260, 0, Math.PI * 2); ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      requestAnimationFrame(draw);
-    } else { running = false; }
-  };
-  const kick = () => { if (!running && live) { running = true; requestAnimationFrame(draw); } };
-  hero.addEventListener('pointermove', (e) => {
-    const r = cv.getBoundingClientRect();
-    mx = e.clientX - r.left; my = e.clientY - r.top; last = performance.now();
-    kick();
-  }, { passive: true });
-  hero.addEventListener('pointerdown', (e) => {
-    const r = cv.getBoundingClientRect();
-    waves.push({ x: e.clientX - r.left, y: e.clientY - r.top, t0: performance.now() });
-    last = performance.now(); kick();
-  });
-  visible(hero, (on) => { live = on; });
 }

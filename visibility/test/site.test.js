@@ -4,12 +4,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { ALL_CHECKS } from '../src/audit/checks.js';
 import { AI_BOTS } from '../src/audit/robots.js';
 import { CATEGORIES, grade } from '../src/audit/score.js';
 import { LIMITS, MEETINGS } from '../src/config.js';
+import { CSP } from '../src/http.js';
 
 const pub = new URL('../public/', import.meta.url);
+const web = new URL('../web/', import.meta.url);
 const html = readFileSync(new URL('index.html', pub), 'utf8');
 const text = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
@@ -43,7 +47,13 @@ test('no inline styles or scripts in any public page (the CSP forbids them)', ()
   for (const p of pages) {
     const h = readFileSync(new URL(p, pub), 'utf8');
     assert.doesNotMatch(h, /\sstyle=/, `${p} has a style attribute`);
-    assert.doesNotMatch(h, /<style[\s>]/, `${p} has a style element`);
+    // the one exception: the home page's inlined critical CSS, allowed by its exact hash in the CSP
+    for (const m of h.matchAll(/<style>([\s\S]*?)<\/style>/g)) {
+      assert.equal(p, 'index.html', `${p} has a style element`);
+      const hash = `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`;
+      assert.ok(CSP.includes(`style-src 'self' ${hash}`), 'the inline critical CSS hash is in the CSP');
+    }
+    assert.doesNotMatch(h.replace(/<style>[\s\S]*?<\/style>/g, ''), /<style[\s>]/, `${p} has a style element with attributes`);
     assert.doesNotMatch(h, /<script(?![^>]*\bsrc=)(?![^>]*application\/ld\+json)[^>]*>/, `${p} has an inline script`);
     assert.doesNotMatch(h, /\son[a-z]+=/i, `${p} has an inline event handler`);
   }
@@ -57,7 +67,7 @@ test('FAQ structured data matches the visible questions', () => {
 });
 
 test('motion safety: reduced-motion rules exist and no animation cycles faster than 3 per second', () => {
-  const css = readFileSync(new URL('styles.css', pub), 'utf8');
+  const css = ['critical.css', 'site.css'].map((f) => readFileSync(new URL(f, web), 'utf8')).join('\n');
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   // every infinite animation runs on a cycle of 1 second or longer
   for (const m of css.matchAll(/animation:\s*([^;]+);/g)) {
@@ -71,16 +81,18 @@ test('motion safety: reduced-motion rules exist and no animation cycles faster t
   }
 });
 
-test('every public script is a module with no third-party URLs', () => {
-  for (const f of readdirSync(pub).filter((x) => x.endsWith('.js'))) {
-    const js = readFileSync(new URL(f, pub), 'utf8');
+test('every page script has no third-party URLs and never writes innerHTML', () => {
+  const src = ['app.js', 'fx.js', 'nav.js', 'scan.js', 'ticker.js', 'quality.js', 'vitals.js', 'gem/client.js', 'gem/worker.js', 'gem/core.js'].map((f) => [f, new URL(f, web)]);
+  const built = readdirSync(new URL('build/', pub)).filter((x) => x.endsWith('.js') && !x.startsWith('gem-worker')).map((f) => [f, new URL(`build/${f}`, pub)]);
+  for (const [f, url] of [...src, ...built]) {
+    const js = readFileSync(url, 'utf8');
     assert.doesNotMatch(js, /https?:\/\/(?!www\.w3\.org)[a-z0-9-]+\.[a-z]/i, `${f} references an outside URL`);
     assert.doesNotMatch(js, /\.innerHTML\s*=/, `${f} writes innerHTML`);
   }
 });
 
 test('the report grades and the scan tiers use the same names and cut-offs', () => {
-  const src = readFileSync(new URL('scan.js', pub), 'utf8');
+  const src = readFileSync(new URL('scan.js', web), 'utf8');
   const tiers = [...src.matchAll(/\{ min: (\d+), name: '([^']+)'/g)].map((m) => [Number(m[1]), m[2]]);
   assert.equal(tiers.length, 4);
   for (const [min, name] of tiers) {
@@ -98,4 +110,26 @@ test('the contact section shows both founders with working email links and a rea
   const img = html.match(/<img class="avatar" src="\/([^"]+)" width="(\d+)" height="(\d+)" alt="([^"]+)"/);
   assert.ok(img, 'team photo has width, height and alt (no layout shift, screen-reader name)');
   assert.ok(readFileSync(new URL(img[1], pub)).length < 30000, 'team photo stays small');
+});
+
+test('the committed front-end build is current (node scripts/build.mjs)', () => {
+  execFileSync(process.execPath, [new URL('../scripts/build.mjs', import.meta.url).pathname, '--check'], { stdio: 'pipe' });
+});
+
+test('the hero gem: a sized still image (no layout shift) that is preloaded, with a hashed, immutable name', () => {
+  const img = html.match(/<img class="gem-still" src="(\/build\/gem-720-\w+\.webp)" srcset="[^"]+" sizes="[^"]+" width="720" height="864" alt=""/);
+  assert.ok(img, 'gem still has width, height, srcset and an empty alt (it is decorative)');
+  assert.match(html, new RegExp(`<link rel="preload" as="image" href="${img[1]}" media="\\(min-width: 980px\\)"`));
+  assert.ok(readFileSync(new URL(img[1].slice(1), pub)).length < 40000, 'gem still stays small');
+  assert.match(html, /<div class="gem-slot" aria-hidden="true">/);
+});
+
+test('the nav: real links to each section, a labelled menu button, and a skip link before it', () => {
+  for (const id of ['how', 'fix', 'faq', 'contact', 'check']) {
+    assert.match(html, new RegExp(`href="#${id}"`));
+    assert.match(html, new RegExp(`id="${id}"`), `section #${id} exists`);
+  }
+  assert.match(html, /<button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu" hidden><span class="sr-only">Menu<\/span>/);
+  assert.ok(html.indexOf('class="skip"') < html.indexOf('id="topbar"'));
+  assert.match(html, /<a class="brand" href="\/" aria-label="Gleyde AI Visibility, home">/);
 });
