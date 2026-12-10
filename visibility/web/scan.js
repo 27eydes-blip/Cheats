@@ -72,7 +72,21 @@ const sound = {
     src.connect(f).connect(g).connect(c.destination); src.start(t);
   },
   chime() { [784, 988, 1319, 1568].forEach((f, i) => this.tone(f, 0.7, { type: 'triangle', vol: 0.05, at: i * 0.09 })); },
+  // countdown: each beat a step higher (3, 2, 1), with a soft drum under it
+  beat(f) { this.thud(); this.tone(f, 0.24, { type: 'triangle', vol: 0.07 }); this.tone(f * 2, 0.12, { vol: 0.02, at: 0.01 }); },
+  go() { this.whoosh(); [880, 1109, 1319, 1760].forEach((f, i) => this.tone(f, 0.55, { type: 'triangle', vol: 0.045, at: 0.04 + i * 0.05 })); },
+  bonk() { this.tone(330, 0.2, { type: 'triangle', vol: 0.07, slide: 0.75 }); this.tone(247, 0.32, { type: 'triangle', vol: 0.07, at: 0.17, slide: 0.7 }); },
 };
+
+// true, plain facts shown while the server works (no claims about the visitor's site)
+const FACTS = [
+  'Fun fact: robots.txt is a plain text file that tells crawlers where they may go.',
+  'Fun fact: ChatGPT search reads the web with its own crawler, OAI-SearchBot.',
+  'Fun fact: ChatGPT, Perplexity and Claude each send a crawler with its own name.',
+  'Fun fact: structured data is invisible to visitors, but machines read it.',
+  'Fun fact: a sitemap is a list of your pages, written for crawlers.',
+  'Fun fact: your name, address and phone (“NAP”) should match everywhere they appear.',
+];
 const buzz = (p) => { try { if (navigator.vibrate && !RM()) navigator.vibrate(p); } catch { /* not supported */ } };
 
 // ---------- the takeover ----------
@@ -88,13 +102,14 @@ export function open({ url = '', name = '' } = {}) {
   const outside = [...document.querySelectorAll('body > header, body > main, body > footer, #mobile-bar')];
   const opener = document.activeElement;
   const timers = new Map(); // timeout id -> resolve, so Skip and Close can end every pending wait at once
-  let done = false, skipping = false, closed = false, result = null, onBook = null;
+  let done = false, skipping = false, closed = false, stopped = false, result = null, onBook = null;
   const wait = (ms) => new Promise((res) => { if (skipping) return res(); const t = setTimeout(() => { timers.delete(t); res(); }, ms); timers.set(t, res); });
   const flush = () => { for (const [t, res] of timers) { clearTimeout(t); res(); } timers.clear(); };
 
   // reset
   ov.className = 'scan';
   reveal.hidden = true;
+  $('.scan-fail', ov).hidden = true;
   $('.reveal-actions', ov).classList.remove('in');
   $('#tier').replaceChildren();
   $('#reveal-sub').textContent = '';
@@ -147,20 +162,67 @@ export function open({ url = '', name = '' } = {}) {
   $('#reveal-see').addEventListener('click', onSee);
   $('#reveal-book').addEventListener('click', onBookClick);
 
-  // phase 1: countdown, while the server works
-  const countdown = (async () => {
-    for (const s of ['3', '2', '1', 'SCAN']) {
-      if (skipping || closed) break;
-      cd.textContent = s;
-      cd.className = s === 'SCAN' ? 'word' : '';
-      void cd.offsetWidth;
-      cd.classList.add('go');
-      if (s === 'SCAN') { sound.whoosh(); buzz(30); } else { sound.thud(); buzz(12); }
-      await wait(620);
+  // phase 1: countdown, while the server works. Each beat: the number punches in (tilting left,
+  // right, then straight), a shockwave rolls out, the ring fills a third and the tone steps up;
+  // "GO!" bursts into sparks. One beat every 0.7 s, so the glow pulses well under 3 times a second.
+  const cdBox = $('.countdown', ov), cdLine = $('.cd-line', ov), orb = $('.cd-orb', ov), arc = $('.cd-arc', ov);
+  const ARC = 578; // 2πr for r = 92
+  arc.style.strokeDashoffset = String(ARC);
+  const BEATS = [
+    { t: '3', line: 'Waking up the crawlers…', f: 523, cls: 'b3' },
+    { t: '2', line: `Pointing them at ${host}…`, f: 659, cls: 'b2' },
+    { t: '1', line: 'Deep breath…', f: 784, cls: 'b1' },
+    { t: 'GO!', line: 'Here we go!', f: 0, cls: 'bgo' },
+  ];
+  const wave = (big) => {
+    const w = el('i', { class: `cd-wave${big ? ' big' : ''}` });
+    orb.append(w); w.addEventListener('animationend', () => w.remove(), { once: true });
+  };
+  const sparks = (n) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.4, d = 130 + Math.random() * 120;
+      const s = el('i', { class: `cd-spark${i % 3 ? '' : ' w'}` });
+      s.style.setProperty('--dx', `${Math.cos(a) * d}px`); s.style.setProperty('--dy', `${Math.sin(a) * d}px`);
+      orb.append(s); s.addEventListener('animationend', () => s.remove(), { once: true });
     }
-    cd.className = ''; cd.textContent = '';
-    if (!closed) { ov.classList.add('scanning'); say(`Scanning ${host}. This takes about 30 seconds.`); }
+  };
+  const countdown = (async () => {
+    cdBox.classList.add('on');
+    for (let i = 0; i < BEATS.length; i++) {
+      if (skipping || closed) break;
+      const b = BEATS[i];
+      cd.textContent = b.t;
+      cd.className = b.t.length > 1 ? 'word' : '';
+      cdBox.dataset.beat = b.cls;
+      cdLine.textContent = b.line;
+      cdBox.classList.remove('pulse'); cdLine.classList.remove('in');
+      void cd.offsetWidth;
+      cd.classList.add('go'); cdBox.classList.add('pulse'); cdLine.classList.add('in');
+      arc.style.strokeDashoffset = String(ARC * (1 - Math.min(i + 1, 3) / 3));
+      if (!RM()) { wave(i === 3); if (i === 3) sparks(18); }
+      if (i === 3) { sound.go(); buzz([20, 30, 40]); } else { sound.beat(b.f); buzz(12); }
+      await wait(i === 3 ? 640 : 700);
+    }
+    cd.className = ''; cd.textContent = ''; cdLine.textContent = '';
+    cdBox.classList.remove('on', 'pulse'); delete cdBox.dataset.beat;
+    if (!closed && !stopped) { ov.classList.add('scanning'); say(`Scanning ${host}. This takes about 30 seconds.`); startClock(); }
   })();
+
+  // while waiting: a running clock and a rotating fun fact, so the screen never sits still
+  const elapsedEl = $('.elapsed', ov), factEl = $('.fact', ov);
+  let clock = 0, t0 = 0, factN = Math.floor(Math.random() * FACTS.length);
+  elapsedEl.textContent = '0 s'; factEl.textContent = '';
+  function startClock() {
+    t0 = performance.now();
+    const showFact = () => { factEl.classList.remove('in'); void factEl.offsetWidth; factEl.textContent = FACTS[factN++ % FACTS.length]; factEl.classList.add('in'); };
+    showFact();
+    let n = 0;
+    clock = setInterval(() => {
+      elapsedEl.textContent = `${Math.round((performance.now() - t0) / 1000)} s`;
+      if (++n % 5 === 0) showFact();
+    }, 1000);
+  }
+  const stopClock = () => { clearInterval(clock); clock = 0; };
 
   // phase 2a: while waiting for the answer, say what the server is doing, level by level
   const lvs = [...levels.children];
@@ -180,13 +242,20 @@ export function open({ url = '', name = '' } = {}) {
       }
       if (!result && i < CATS.length - 1) { lv.classList.remove('active'); $('.lv-status', lv).textContent = 'Queued for scoring…'; }
     }
+    // the server is still working: say so honestly, and keep the last level alive until it answers
+    let told = false;
+    while (!result && !closed && !skipping && !stopped) {
+      if (!told && performance.now() - t0 > 14000) { told = true; $('.lv-status', lvs[lvs.length - 1]).textContent = 'Still reading… bigger sites take a little longer.'; }
+      await wait(400);
+    }
   })();
 
   // phase 2b + 3: reveal the real results, then the score
   async function play(body, opts = {}) {
     result = body.result; onBook = opts.onBook;
     await waiting;
-    if (closed) return;
+    stopClock();
+    if (closed || stopped) return;
     const r = result;
     for (const lv of lvs) lv.classList.remove('active');
     for (let i = 0; i < CATS.length; i++) {
@@ -213,7 +282,10 @@ export function open({ url = '', name = '' } = {}) {
     }
     if (closed) return;
     ov.classList.add('done');
-    await wait(500);
+    await wait(450);
+    // the scan slides away, then the score stage comes in (no hard cut)
+    ov.classList.add('leaving');
+    await wait(RM() ? 0 : 380);
     // the score
     ov.classList.add('revealing');
     skipBtn.hidden = true;
@@ -265,12 +337,38 @@ export function open({ url = '', name = '' } = {}) {
     $('#reveal-book').focus({ preventScroll: true });
   }
 
+  // the site could not be checked (blocked, unreadable, unreachable): say so inside the takeover
+  const failBox = $('.scan-fail', ov);
+  function fail(message) {
+    if (closed || stopped) return;
+    stopped = true; skipping = true; flush(); stopClock();
+    ov.classList.add('done', 'leaving');
+    skipBtn.hidden = true;
+    setTimeout(() => {
+      if (closed) return;
+      ov.classList.add('failed');
+      $('#fail-msg').textContent = message;
+      failBox.hidden = false;
+      sound.bonk(); buzz([20, 60, 20]);
+      say(`We could not check this website. ${message}`);
+      $('#fail-retry').focus({ preventScroll: true });
+    }, RM() ? 0 : 420);
+  }
+  const onRetry = () => { api.close({ quiet: true }); const u = $('#a-url'); if (u) { u.focus(); u.select?.(); } };
+  const onTalk = (e) => { e.preventDefault(); api.close({ quiet: true }); const c = $('#contact'); c?.scrollIntoView({ behavior: RM() ? 'auto' : 'smooth', block: 'start' }); };
+  $('#fail-retry').addEventListener('click', onRetry);
+  $('#fail-talk').addEventListener('click', onTalk);
+
   const api = {
     play,
+    fail,
     close({ quiet = false, to = null } = {}) {
       if (closed) return;
       closed = true;
-      flush();
+      flush(); stopClock();
+      $('#fail-retry').removeEventListener('click', onRetry);
+      $('#fail-talk').removeEventListener('click', onTalk);
+      failBox.hidden = true;
       document.removeEventListener('keydown', onKey);
       sndBtn.removeEventListener('click', onSound);
       skipBtn.removeEventListener('click', onSkip);
