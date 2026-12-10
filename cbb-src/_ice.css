@@ -289,3 +289,6 @@ body.ice .pportrait{background:linear-gradient(180deg,rgba(13,34,54,0.522),var(-
 body.ice .rt-p{background:color-mix(in srgb,var(--ta) 10%,transparent)}
 body.ice .cs-prev{background:rgba(13,34,54,0.55)}
 body.ice .gr-B{color:var(--ta-d)}
+body.ice .hc34 .nl34{stroke:color-mix(in srgb,var(--ta) 100%,transparent)}
+body.ice .hc34 .ch34{fill:var(--ta-d);stroke:#bed4e6}
+body.ice .lg34.n{color:var(--ta-d)}
