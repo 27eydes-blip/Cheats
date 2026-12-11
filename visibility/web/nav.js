@@ -85,22 +85,6 @@ export function initNav({ reducedMotion: RM = false } = {}) {
   bar.addEventListener('focusin', () => bar.classList.remove('away'));
   onFrame();
 
-  // ---- magnetic "Free check" (fine pointers only) ----
-  const cta = bar.querySelector('.nav-cta');
-  if (cta && !RM && matchMedia('(hover: hover) and (pointer: fine)').matches) {
-    let mx = 0, my = 0, q = false;
-    const pull = () => {
-      q = false;
-      const r = cta.getBoundingClientRect();
-      const dx = mx - (r.left + r.width / 2), dy = my - (r.top + r.height / 2);
-      const near = Math.hypot(dx, dy) < r.width / 2 + 50;
-      cta.style.translate = near ? `${(dx * 0.2).toFixed(1)}px ${(dy * 0.28).toFixed(1)}px` : '';
-      return false;
-    };
-    pill.addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; if (!q) { q = true; tick(pull); } }, { passive: true });
-    pill.addEventListener('pointerleave', () => { cta.style.translate = ''; });
-  }
-
   // ---- phone menu ----
   const btn = bar.querySelector('.menu-btn'), sheet = document.getElementById('menu');
   if (!btn || !sheet) return;
