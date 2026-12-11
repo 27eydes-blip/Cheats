@@ -86,7 +86,7 @@ export const MEETINGS = {
   minNoticeHours: 2,
   // Video link for confirmations. When env.MEETING_VIDEO_URL is set, it is used for every meeting.
   // Otherwise each meeting gets its own private Jitsi room (free, no account needed).
-  jitsiBase: 'https://meet.jit.si/GleydeAIVisibility-',
+  jitsiBase: 'https://meet.jit.si/GleydeMarketing-',
 };
 
 // Callers: goals and gamification.
@@ -126,6 +126,8 @@ export const LIMITS = {
   auditsPerIpPer10Min: 5,
   auditsPerIpPerDay: 25,
   contactPerIpPerHour: 5,
+  bookingsPerIpPerHour: 4,
+  slotsPerIpPer10Min: 60,
   loginPerIpPer15Min: 10,
   maxPagesPerAudit: 8,
   fetchTimeoutMs: 8000,

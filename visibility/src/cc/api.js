@@ -333,7 +333,7 @@ export function talkingPoints(result) {
   return topProblems(result.findings, 3).map((f) => ({ title: f.title, status: f.status, said: f.found }));
 }
 
-async function slots(env) {
+export async function slots(env) {
   const admins = (await env.DB.prepare("SELECT id FROM users WHERE role = 'admin' AND active = 1").all()).results.map((r) => r.id);
   const availability = (await env.DB.prepare('SELECT user_id, weekday, start_min, end_min FROM availability').all()).results;
   const meetings = (await env.DB.prepare("SELECT starts_at, ends_at, status FROM meetings WHERE status = 'booked' AND starts_at > ?").bind(now() - 86400e3).all()).results;

@@ -355,7 +355,7 @@ export function open({ url = '', name = '' } = {}) {
     }, RM() ? 0 : 420);
   }
   const onRetry = () => { api.close({ quiet: true }); const u = $('#a-url'); if (u) { u.focus(); u.select?.(); } };
-  const onTalk = (e) => { e.preventDefault(); api.close({ quiet: true }); const c = $('#contact'); c?.scrollIntoView({ behavior: RM() ? 'auto' : 'smooth', block: 'start' }); };
+  const onTalk = (e) => { e.preventDefault(); api.close({ quiet: true }); const c = $('#book'); c?.scrollIntoView({ behavior: RM() ? 'auto' : 'smooth', block: 'start' }); };
   $('#fail-retry').addEventListener('click', onRetry);
   $('#fail-talk').addEventListener('click', onTalk);
 
@@ -565,7 +565,7 @@ export function renderResults(box, body, { onBook } = {}) {
   box.append(list);
 
   // 6. the big ask
-  const bookBtn = el('a', { class: 'btn-mega pulse', href: '#contact', 'data-ripple': '' }, el('span', { class: 'sheen', 'aria-hidden': 'true' }), el('span', { class: 'ripple-box', 'aria-hidden': 'true' }), el('span', { text: 'Book my free 15-minute walkthrough' }));
+  const bookBtn = el('a', { class: 'btn-mega pulse', href: '#book', 'data-ripple': '' }, el('span', { class: 'sheen', 'aria-hidden': 'true' }), el('span', { class: 'ripple-box', 'aria-hidden': 'true' }), el('span', { text: 'Book my free 15-minute walkthrough' }));
   bookBtn.addEventListener('click', (e) => { e.preventDefault(); onBook?.(); });
   box.append(el('div', { class: 'glass-panel result-cta' },
     el('h3', { text: 'Want this fixed?' }),

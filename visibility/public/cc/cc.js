@@ -311,7 +311,7 @@ async function viewCalendar(view) {
     const st = el('p', { class: 'form-status', role: 'status' });
     const row = el('div', { class: 'panel' },
       el('div', { class: 'row' }, el('b', { class: 'grow', text: `${fmtTime(m.starts_at)} · ${m.business}` }), el('span', { class: `pill ${m.status === 'held' ? 'ok' : m.status === 'booked' ? 'maybe' : 'no'}`, text: m.status.replace('_', '-') })),
-      el('p', { class: 'small' }, `${m.prospect_name || 'Prospect'} <${m.prospect_email}> · booked by ${m.booked_by_name || '—'} · `, el('a', { href: m.video_link, target: '_blank', rel: 'noopener noreferrer', text: 'video link' }),
+      el('p', { class: 'small' }, `${m.prospect_name || 'Prospect'} <${m.prospect_email}> · booked by ${m.booked_by_name || (m.booked_by === 0 ? 'the prospect, on the website' : null) || '—'} · `, el('a', { href: m.video_link, target: '_blank', rel: 'noopener noreferrer', text: 'video link' }),
         m.audit_token ? [' · ', el('a', { href: `/r/${m.audit_token}`, target: '_blank', rel: 'noopener', text: 'report' })] : null, m.email_sent ? ' · confirmation sent' : ' · confirmation NOT emailed'));
     if (isAdmin()) {
       const set = (s) => async () => { try { await api('PATCH', `/meetings/${m.id}`, { status: s }); viewCalendar(view); } catch (e) { status(st, e.message, false); } };

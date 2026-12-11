@@ -134,7 +134,7 @@ function mobileBar() {
   const bar = $('#mobile-bar');
   if (!bar) return;
   const seen = new Set();
-  const targets = [$('.hero-cta'), $('#check .form-panel'), $('#a-results'), $('#contact')].filter(Boolean);
+  const targets = [$('.hero-cta'), $('#check .form-panel'), $('#a-results'), $('#book')].filter(Boolean);
   const io = new IntersectionObserver((es) => {
     for (const e of es) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
     bar.classList.toggle('away', seen.size > 0);
