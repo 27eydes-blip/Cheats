@@ -715,3 +715,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .book-done .book-when { font-size: 1.15rem; font-weight: 700; color: var(--blue-d); }
 .book-done .actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 .form-card [hidden] { display: none !important; }
+
+/* proof list without check icons (2026-12) */
+.proof-list li { padding-left: .9rem; }
+.proof-list li::before, .proof-list li::after { content: none; }

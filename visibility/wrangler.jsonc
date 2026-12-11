@@ -19,7 +19,7 @@
   ],
   "vars": {
     // public site address, used in report links and emails (no trailing slash)
-    "SITE_URL": "https://visibility.gleyde.com"
+    "SITE_URL": "https://marketing.gleyde.com"
   },
   "observability": { "enabled": true }
 }

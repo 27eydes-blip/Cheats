@@ -6,7 +6,7 @@ export const BRAND = {
   company: 'Gleyde Technologies, LLC',
   division: 'Gleyde Marketing',
   contactEmail: 'gleydetech@gmail.com', // G-L-E-Y-D-E-T-E-C-H
-  siteUrl: 'https://visibility.gleyde.com', // overridden by env.SITE_URL when set
+  siteUrl: 'https://marketing.gleyde.com', // overridden by env.SITE_URL when set
   presenters: ['Sam Eyde III', 'Tristan Kerr'],
 };
 
