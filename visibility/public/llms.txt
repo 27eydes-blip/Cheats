@@ -15,8 +15,8 @@ Key facts:
 
 ## Pages
 
-- [Home and free AI Visibility Check](https://visibility.gleyde.com/): what AI visibility is, how the service works, what we fix, the free check, FAQ and contact form.
-- [Privacy notice](https://visibility.gleyde.com/privacy/): what the free check and contact form collect and why.
+- [Home and free AI Visibility Check](https://marketing.gleyde.com/): what AI visibility is, how the service works, what we fix, the free check, FAQ and contact form.
+- [Privacy notice](https://marketing.gleyde.com/privacy/): what the free check and contact form collect and why.
 
 ## What the free check tests
 

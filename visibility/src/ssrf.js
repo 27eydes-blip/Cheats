@@ -11,7 +11,7 @@
 
 import { LIMITS } from './config.js';
 
-export const UA = 'Mozilla/5.0 (compatible; GleydeAIVisibilityCheck/1.0; +https://visibility.gleyde.com/llms.txt)';
+export const UA = 'Mozilla/5.0 (compatible; GleydeAIVisibilityCheck/1.0; +https://marketing.gleyde.com/llms.txt)';
 
 export class BlockedUrlError extends Error {
   constructor(message) { super(message); this.name = 'BlockedUrlError'; }

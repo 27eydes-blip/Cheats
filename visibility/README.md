@@ -146,7 +146,7 @@ Set plain variables in `wrangler.jsonc` under `vars`. Set secrets with `npx wran
 
 | Name | Kind | Required | Purpose |
 |---|---|---|---|
-| `SITE_URL` | var | yes | Public origin used in report links, emails and invites, e.g. `https://visibility.gleyde.com` |
+| `SITE_URL` | var | yes | Public origin used in report links, emails and invites, e.g. `https://marketing.gleyde.com` |
 | `RESEND_API_KEY` | secret | for email | Sends contact-form, new-lead and meeting emails through [Resend](https://resend.com). Without it, everything is still saved in D1 and shown in Command Center → Messages. |
 | `EMAIL_FROM` | var | for email | The sender, e.g. `Gleyde Marketing <hello@gleyde.com>`. The domain must be verified in Resend. |
 | `IP_HASH_SALT` | secret | recommended | A salt for hashing IPs in the rate-limit table. Use any long random string. |
@@ -171,7 +171,7 @@ npm run create-user -- --remote --email tristan@... --name "Tristan Kerr" --role
 
 Then:
 
-1. **Custom domain.** In the Cloudflare dashboard, go to Workers & Pages → gleyde-visibility → Settings → Domains & Routes and add `visibility.gleyde.com` (or your choice). Update `SITE_URL`, `public/sitemap.xml`, `public/robots.txt`, `public/llms.txt` and the JSON-LD URLs in `public/index.html` to match.
+1. **Custom domain.** In the Cloudflare dashboard, go to Workers & Pages → gleyde-visibility → Settings → Domains & Routes and add `marketing.gleyde.com` (or your choice). Update `SITE_URL`, `public/sitemap.xml`, `public/robots.txt`, `public/llms.txt` and the JSON-LD URLs in `public/index.html` to match.
 2. **Admin hours.** Each admin opens Calendar → "Your weekly availability" and saves their hours. Booking only offers times when **every** admin with hours entered is free (`MEETINGS.requires`).
 3. **Callers.** Admins add callers under Team. Each caller gets a temporary password.
 4. **Search engines.** Submit `sitemap.xml` in Google Search Console and Bing Webmaster Tools.
@@ -220,4 +220,4 @@ The Workers **Paid** plan is recommended. A full audit fetches up to 8 pages and
 - **Live audits were not run from the build sandbox** because its network blocks outside sites and DNS-over-HTTPS. Every check is tested against fixture sites. Run a few real audits after deploying.
 - **Google Places data** comes with Google's caching and display terms. Review them before you store or show Places data beyond the audit.
 - **Calling hours and the per-state overrides** are a starting point, not legal advice. Have counsel confirm them, along with DNC registry scrubbing and any state registration you need. The internal DNC list does **not** replace the National Do Not Call Registry.
-- **The domain** `visibility.gleyde.com` is an assumption. Change it in the places listed under Deploy.
+- **The domain** `marketing.gleyde.com` is an assumption. Change it in the places listed under Deploy.

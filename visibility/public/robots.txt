@@ -5,4 +5,4 @@ Disallow: /api/
 Disallow: /r/
 Disallow: /cc/
 
-Sitemap: https://visibility.gleyde.com/sitemap.xml
+Sitemap: https://marketing.gleyde.com/sitemap.xml
