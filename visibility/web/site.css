@@ -509,3 +509,68 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .plain .prose { padding-top: calc(96px + 2.5rem); }
 .plain .topbar .nav-glass::after { opacity: 1; }
 .plain .nav-cta { margin-left: auto; }
+
+/* ---------- light theme (2026-12): white and light blue everywhere ----------
+   The scan takeover (.scan) and the results card (.results) stay navy: everything inside them
+   keeps the dark styles above. */
+.lite .nav-glass::after { background: rgba(255, 255, 255, .98); }
+.brand:hover { color: var(--ink); }
+.nav-links a:hover, .nav-links a:focus-visible, .nav-links a.on { color: var(--blue-d); }
+.nav-links a::after { background: var(--blue); box-shadow: none; }
+.nav-glide i { background: linear-gradient(180deg, rgba(37, 99, 255, .12), rgba(37, 99, 255, .05)); }
+.menu-sheet { background: radial-gradient(120% 60% at 100% 0%, rgba(34, 211, 238, .14), rgba(34, 211, 238, 0) 60%), radial-gradient(90% 50% at 0% 100%, rgba(37, 99, 255, .12), rgba(37, 99, 255, 0) 70%), linear-gradient(160deg, rgba(255, 255, 255, .99), rgba(238, 245, 255, .99)); }
+.menu-sheet a:not(.btn-mega) { color: var(--ink); }
+.menu-sheet a:not(.btn-mega):hover { color: var(--blue); }
+.facts { box-shadow: 0 -18px 40px -28px rgba(29, 79, 224, .35); }
+.proof { box-shadow: 0 -18px 40px -30px rgba(29, 79, 224, .3); }
+.kicker.on-dark { color: var(--blue-d); }
+.section-intro.on-dark, .on-dark-muted { color: var(--muted); }
+.on-dark-muted a { color: var(--blue); }
+
+/* how it works: three cards side by side, no scroll-pinned stage */
+@media (min-width: 900px) { .how-steps { grid-template-columns: repeat(3, 1fr); gap: 1.4rem; } }
+.how-steps li { background: var(--white); border-color: var(--ice-2); box-shadow: 0 24px 50px -40px rgba(29, 79, 224, .6); }
+.how-steps h3 { font-size: clamp(1.4rem, 3vw, 1.75rem); }
+
+/* the check: a light section with a white form card */
+.check-sec { background: linear-gradient(180deg, var(--white), var(--ice)); color: var(--ink); box-shadow: 0 -18px 40px -30px rgba(29, 79, 224, .3); }
+.check-sec h2 { color: var(--ink); }
+.check-sec .grad, .contact .grad { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; }
+.check-glow { background: radial-gradient(closest-side, rgba(37, 99, 255, .12), rgba(37, 99, 255, 0)); }
+.check-sec a, .contact a { color: var(--blue-d); }
+.form-panel, .form-card { background: var(--white); border-color: var(--ice-2); box-shadow: 0 40px 80px -50px rgba(29, 79, 224, .55), inset 0 1px 0 #fff; }
+.form-panel label, .form-card label { color: var(--ink); }
+.form-panel label.check { color: var(--muted); }
+.form-panel :is(input, select, textarea), .form-card :is(input, select, textarea) { color: var(--ink); background-color: #FBFDFF; border-color: rgba(10, 22, 48, .18); }
+.form-panel select, .form-card select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); }
+.form-panel :is(input, textarea)::placeholder, .form-card :is(input, textarea)::placeholder { color: #7D8BA6; }
+.form-panel :is(input, select, textarea):focus, .form-card :is(input, select, textarea):focus { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(37, 99, 255, .16); }
+.form-panel [aria-invalid="true"], .form-card [aria-invalid="true"] { border-color: #D6335A; }
+.form-panel .field-error, .form-card .field-error { color: #C0284D; }
+.form-panel .hint, .form-card .hint, .check-sec > .wrap > .hint { color: var(--muted); }
+.form-panel label.check input { accent-color: var(--blue); }
+.check-sec .form-status.ok, .contact .form-status.ok { color: #047857; }
+.check-sec .form-status.error, .contact .form-status.error { color: #C0284D; }
+/* the results card keeps the dark dashboard look */
+.check-sec .results { padding: clamp(1rem, 3vw, 1.8rem); border-radius: 30px; color: #fff; background: radial-gradient(70% 40% at 80% 0%, rgba(37, 99, 255, .35), transparent 70%), linear-gradient(180deg, var(--navy), #081227); box-shadow: 0 40px 90px -50px rgba(10, 22, 48, .8); }
+.check-sec .results a { color: var(--cyan); }
+.results .btn-ghost, .scan .btn-ghost { border-color: rgba(199, 210, 232, .35); color: #fff; background: rgba(255, 255, 255, .04); }
+.results .btn-ghost:hover, .scan .btn-ghost:hover { color: #fff; border-color: var(--cyan); background: rgba(34, 211, 238, .08); }
+
+/* contact: light, with white cards */
+.contact { background: radial-gradient(70% 50% at 85% 0%, rgba(37, 99, 255, .1), transparent 70%), radial-gradient(60% 40% at 0% 60%, rgba(34, 211, 238, .08), transparent 70%), linear-gradient(180deg, var(--white), var(--ice)); color: var(--ink); box-shadow: 0 -18px 40px -30px rgba(29, 79, 224, .3); }
+.contact h2 { color: var(--ink); }
+.person { background: var(--white); border-color: var(--ice-2); box-shadow: 0 20px 44px -36px rgba(29, 79, 224, .6); }
+.person:hover { border-color: rgba(37, 99, 255, .4); }
+.person h3 { color: var(--ink); }
+.role { color: var(--blue-d); }
+.contact .p-mail { background: var(--ice); border-color: var(--ice-2); color: var(--ink); }
+.contact .p-mail:hover, .contact .p-mail:focus-visible { background: var(--ice-2); border-color: var(--blue); }
+.p-mail svg { stroke: var(--blue); }
+.contact-extra { color: var(--muted); }
+.form-title { color: var(--ink); }
+
+/* footer */
+.site-footer { background: var(--white); color: var(--muted); border-top-color: var(--line); }
+.site-footer a { color: var(--blue-d); }
+.site-footer a:hover { color: var(--ink); }
