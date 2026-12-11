@@ -4,7 +4,7 @@
 
 When people want a plumber, dentist or roofer, more of them now ask ChatGPT, Perplexity, Gemini or Google's AI answer instead of scrolling links. Those tools build their answers from what they can read about a business: its website, its Google Business Profile, its reviews and the directories that list it.
 
-Many local businesses have problems that make them hard to read: a website that blocks AI crawlers, a phone number that doesn't match across pages, no page saying what they do or where, few reviews. **Gleyde AI Visibility finds those problems and fixes them.** It is good, honest local SEO with attention to how AI tools read sites. There is no secret trick, and Google itself says no special tricks are needed for its AI answers.
+Many local businesses have problems that make them hard to read: a website that blocks AI crawlers, a phone number that doesn't match across pages, no page saying what they do or where, few reviews. **Gleyde Marketing finds those problems and fixes them.** It is good, honest local SEO with attention to how AI tools read sites. There is no secret trick, and Google itself says no special tricks are needed for its AI answers.
 
 **The process:**
 

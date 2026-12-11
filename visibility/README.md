@@ -1,4 +1,4 @@
-# Gleyde AI Visibility
+# Gleyde Marketing
 
 A division of Gleyde Technologies, LLC. It helps local businesses get recommended by ChatGPT, Perplexity, Gemini and Google AI Overviews.
 
@@ -148,7 +148,7 @@ Set plain variables in `wrangler.jsonc` under `vars`. Set secrets with `npx wran
 |---|---|---|---|
 | `SITE_URL` | var | yes | Public origin used in report links, emails and invites, e.g. `https://visibility.gleyde.com` |
 | `RESEND_API_KEY` | secret | for email | Sends contact-form, new-lead and meeting emails through [Resend](https://resend.com). Without it, everything is still saved in D1 and shown in Command Center → Messages. |
-| `EMAIL_FROM` | var | for email | The sender, e.g. `Gleyde AI Visibility <hello@gleyde.com>`. The domain must be verified in Resend. |
+| `EMAIL_FROM` | var | for email | The sender, e.g. `Gleyde Marketing <hello@gleyde.com>`. The domain must be verified in Resend. |
 | `IP_HASH_SALT` | secret | recommended | A salt for hashing IPs in the rate-limit table. Use any long random string. |
 | `GOOGLE_PLACES_API_KEY` | secret | optional | Enables the Google Business Profile checks (rating, review count, NAP match). Without it, those checks show "Not run" with a reason. |
 | `PAGESPEED_API_KEY` | secret | optional | Enables the PageSpeed Insights check. Without it, that check shows "Not run". |

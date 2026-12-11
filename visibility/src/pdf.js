@@ -97,7 +97,7 @@ export class Pdf {
     }
     objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
     objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
-    const info = add(`<< /Title (${esc(this.title || 'Report')}) /Producer (Gleyde AI Visibility) /Creator (Gleyde AI Visibility) >>`);
+    const info = add(`<< /Title (${esc(this.title || 'Report')}) /Producer (Gleyde Marketing) /Creator (Gleyde Marketing) >>`);
     let out = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';
     const offsets = [];
     objs.forEach((o, i) => { offsets.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
@@ -115,7 +115,7 @@ const STATUS = { pass: ['PASS', '#0e8a5f'], warn: ['WARNING', '#a15c00'], fail: 
 export function reportPdf(m, reportUrl) {
   const d = new Pdf();
   d.title = `AI Visibility Report: ${m.business}`;
-  d.footerText = `Gleyde AI Visibility · a division of Gleyde Technologies, LLC · ${reportUrl}`;
+  d.footerText = `Gleyde Marketing · a division of Gleyde Technologies, LLC · ${reportUrl}`;
   const W = d.W, M = d.M;
   // cover band
   d.rect(0, d.H - 230, W, 230, '#0a1630');

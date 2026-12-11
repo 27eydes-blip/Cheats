@@ -1,10 +1,10 @@
-// Gleyde AI Visibility: every business value you may want to change lives here.
+// Gleyde Marketing: every business value you may want to change lives here.
 // Prices, payout split, calling hours, meeting length, goals. Nothing in the HTML hardcodes these.
 // Edit, commit, deploy. (Secrets never go here: see README "Environment variables".)
 
 export const BRAND = {
   company: 'Gleyde Technologies, LLC',
-  division: 'Gleyde AI Visibility',
+  division: 'Gleyde Marketing',
   contactEmail: 'gleydetech@gmail.com', // G-L-E-Y-D-E-T-E-C-H
   siteUrl: 'https://visibility.gleyde.com', // overridden by env.SITE_URL when set
   presenters: ['Sam Eyde III', 'Tristan Kerr'],

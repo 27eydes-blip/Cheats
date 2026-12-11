@@ -1,6 +1,6 @@
 # Tristan: start here
 
-Hi Tristan, this is everything you need to start working on **Gleyde AI Visibility** in your own Claude Code. It takes about 15 minutes. You don't need to be a programmer: Claude Code does the typing, and you tell it what you want.
+Hi Tristan, this is everything you need to start working on **Gleyde Marketing** in your own Claude Code. It takes about 15 minutes. You don't need to be a programmer: Claude Code does the typing, and you tell it what you want.
 
 ---
 
@@ -21,7 +21,7 @@ Hi Tristan, this is everything you need to start working on **Gleyde AI Visibili
 
 Copy and paste this as your first message:
 
-> I'm Tristan Kerr, COO and CFO of Gleyde Technologies. I'm working on Gleyde AI Visibility, which is in the `visibility/` folder on the branch `claude/gleyde-visibility-phase-1-5zjen0`. Read `visibility/CLAUDE.md`, `visibility/README.md` and this file (`visibility/TRISTAN-START-HERE.md`). Then create my own working branch from that branch, called `tristan/<short-topic>`, install the dependencies, run the tests, and start the demo server so I can click around the Command Center. Tell me in plain language what you did and give me the link to open.
+> I'm Tristan Kerr, COO and CFO of Gleyde Technologies. I'm working on Gleyde Marketing, which is in the `visibility/` folder on the branch `claude/gleyde-visibility-phase-1-5zjen0`. Read `visibility/CLAUDE.md`, `visibility/README.md` and this file (`visibility/TRISTAN-START-HERE.md`). Then create my own working branch from that branch, called `tristan/<short-topic>`, install the dependencies, run the tests, and start the demo server so I can click around the Command Center. Tell me in plain language what you did and give me the link to open.
 
 Claude Code will set everything up and show you a link to the demo.
 

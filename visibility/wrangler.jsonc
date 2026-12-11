@@ -1,4 +1,4 @@
-// Gleyde AI Visibility: one Cloudflare Worker serving the static site (./public) and the API.
+// Gleyde Marketing: one Cloudflare Worker serving the static site (./public) and the API.
 // Same shape as hunt/ (Worker + static assets + D1). Deploy steps: see README.md.
 {
   "$schema": "node_modules/wrangler/config-schema.json",

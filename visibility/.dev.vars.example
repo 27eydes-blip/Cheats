@@ -3,5 +3,5 @@ SITE_URL=http://127.0.0.1:8788
 # GOOGLE_PLACES_API_KEY=
 # PAGESPEED_API_KEY=
 # RESEND_API_KEY=
-# EMAIL_FROM=Gleyde AI Visibility <hello@your-verified-domain.com>
+# EMAIL_FROM=Gleyde Marketing <hello@your-verified-domain.com>
 # IP_HASH_SALT=any-long-random-string
