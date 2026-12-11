@@ -378,7 +378,7 @@ Thanks for making time to talk. Your 15-minute AI Visibility walkthrough with ${
 
 ${when}
 
-Join the video call here (no download needed): ${video}
+Join the video call here: ${video}
 
 ${report ? `Your free AI Visibility Report for ${lead.business} is here, if you would like to look before we talk:\n${report}\n\n` : ''}On the call we will go through what the report found, what matters most for your business, and what fixing it would involve. There is no obligation, and we will not promise rankings or that any AI tool will name you: results depend on your business and your market.
 

@@ -8,6 +8,8 @@ export const BRAND = {
   contactEmail: 'gleydetech@gmail.com', // G-L-E-Y-D-E-T-E-C-H
   siteUrl: 'https://marketing.gleyde.com', // overridden by env.SITE_URL when set
   presenters: ['Sam Eyde III', 'Tristan Kerr'],
+  // both founders get the notice (and calendar invite) for every meeting booked on the website
+  presenterEmails: ['sameyde@gleydetechnologies.com', 'tristankerr@gleydetechnologies.com'],
 };
 
 // Phase 2: the three packages shown on every report. Monthly retainer plus one-time setup, in US dollars.
@@ -87,7 +89,7 @@ export const MEETINGS = {
   // (Calendar page). Weekdays: 0 = Sunday. Times are minutes after midnight in `timezone`.
   // Tristan, Dec 2026: weekdays 5 pm to 9 pm Eastern, which is 4 pm to 8 pm in `timezone` (Central).
   defaultHours: { weekdays: [1, 2, 3, 4, 5], startMin: 16 * 60, endMin: 20 * 60 },
-  minNoticeHours: 2,
+  minNoticeHours: 48, // a call must be booked at least 48 hours ahead
   // Video link for confirmations. When env.MEETING_VIDEO_URL is set, it is used for every meeting.
   // Otherwise each meeting gets its own private Jitsi room (free, no account needed).
   jitsiBase: 'https://meet.jit.si/GleydeMarketing-',

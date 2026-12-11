@@ -225,7 +225,7 @@ if (bform) {
       for (const s of body.slots) { const k = key(new Date(s.start)); if (!days.has(k)) days.set(k, []); days.get(k).push(s); }
       if (!days.size) { toRequest('No open times are showing right now. Tell us what works for you and we will confirm a time by email.'); return; }
       chosen = null;
-      note.textContent = `Calls are ${body.lengthMin} minutes, by video. Times are shown in your time zone${tz ? ` (${tz.replace(/_/g, ' ')})` : ''}.`;
+      note.textContent = `Calls are ${body.lengthMin} minutes, on Google Meet. Book at least 48 hours ahead. Times are shown in your time zone${tz ? ` (${tz.replace(/_/g, ' ')})` : ''}.`;
       $('#book-btn-label').textContent = 'Book this time';
       drawCalendar();
     } catch { toRequest('We could not load the open times. Tell us what works for you and we will confirm a time by email.'); }
@@ -244,7 +244,7 @@ if (bform) {
     box.replaceChildren(
       el('h3', { class: 'form-title', text: 'You are booked.' }),
       el('p', { class: 'book-when', text: when }),
-      el('p', {}, 'Join the video call here at that time (no download needed): ', el('a', { href: body.videoLink, target: '_blank', rel: 'noopener noreferrer', text: body.videoLink })),
+      el('p', {}, 'Join the Google Meet call here at that time: ', el('a', { href: body.videoLink, target: '_blank', rel: 'noopener noreferrer', text: body.videoLink })),
       el('p', { text: body.emailed ? `We sent the details to ${data.email}. Reply to that email if you need a different time.` : 'Please save the link above. Sam or Tristan will also email you to confirm.' }),
       el('div', { class: 'actions start' },
         el('a', { class: 'btn-ghost', href: icsUrl, download: 'gleyde-marketing-call.ics', text: 'Add to calendar' }),

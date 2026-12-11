@@ -62,7 +62,7 @@ export async function handleBook(req, env, ctx) {
   const when = fmtWhen(slot.start, tz);
   const report = lead.audit_token ? `${siteUrl(env, req)}/r/${lead.audit_token}` : null;
   const summary = `Walkthrough with ${BRAND.division}`;
-  const description = `${MEETINGS.lengthMin}-minute video call with ${BRAND.presenters.join(' and ')}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`;
+  const description = `${MEETINGS.lengthMin}-minute Google Meet call with ${BRAND.presenters.join(' and ')}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`;
   const invite = ics({ uid: `meeting-${meetingId}@gleyde-visibility`, start: slot.start, end: slot.end, summary, description, location: video });
   const text = `Hi ${m.name.split(' ')[0]},
 
@@ -70,7 +70,7 @@ Thanks for booking. Your ${MEETINGS.lengthMin}-minute call with ${BRAND.presente
 
 ${when}
 
-Join the video call here (no download needed): ${video}
+Join the Google Meet call here: ${video}
 
 ${report ? `Your free AI Visibility Report is here, if you would like to look before we talk:\n${report}\n\n` : ''}On the call we will go through what we found on your site, what matters most for your business, and what fixing it would involve. There is no obligation, and we will not promise rankings or that any AI tool will name you: results depend on your business and your market.
 
@@ -84,14 +84,14 @@ ${BRAND.contactEmail}`;
     const s = await sendEmail(env, { to: m.email, replyTo: BRAND.contactEmail, subject: `Your call with ${BRAND.division}: ${when}`, text,
       attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] });
     if (s.sent) await env.DB.prepare('UPDATE meetings SET email_sent = 1 WHERE id = ?').bind(meetingId).run();
-    await sendEmail(env, { to: BRAND.contactEmail, replyTo: m.email, subject: `Meeting booked on the website: ${business}, ${fmtWhen(slot.start, MEETINGS.timezone)}`,
+    await sendEmail(env, { to: [BRAND.contactEmail, ...BRAND.presenterEmails], replyTo: m.email, subject: `Meeting booked on the website: ${business}, ${fmtWhen(slot.start, MEETINGS.timezone)}`,
       text: `Booked by the prospect on the website.\nName: ${m.name}\nEmail: ${m.email}\nPhone: ${fmtPhone(phoneNorm) || m.phone || '-'}\nBusiness: ${m.business || '-'}\nNote: ${m.note || '-'}\nVideo: ${video}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}`,
       attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] });
   };
   if (m.note) await env.DB.prepare('INSERT INTO contact_messages (created_at, name, email, phone, business, website, message) VALUES (?, ?, ?, ?, ?, NULL, ?)')
     .bind(t, m.name, m.email, m.phone || null, m.business || null, `[Booked a meeting for ${fmtWhen(slot.start, MEETINGS.timezone)}] ${m.note}`).run();
   const stamp = (x) => new Date(x).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-  const googleCalendar = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(summary)}&dates=${stamp(slot.start)}/${stamp(slot.end)}&details=${encodeURIComponent('Video call: ' + video)}&location=${encodeURIComponent(video)}`;
+  const googleCalendar = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(summary)}&dates=${stamp(slot.start)}/${stamp(slot.end)}&details=${encodeURIComponent('Google Meet: ' + video)}&location=${encodeURIComponent(video)}`;
   const configured = emailConfigured(env);
   if (configured) { const pr = send(); if (ctx?.waitUntil) ctx.waitUntil(pr); else await pr; }
   return json({ ok: true, meetingId, startsAt: slot.start, endsAt: slot.end, videoLink: video, emailed: configured, ics: invite, googleCalendar });
