@@ -1,4 +1,4 @@
-# Gleyde AI Visibility. We practise what we preach: every search and AI crawler is welcome.
+# Gleyde Marketing. We practise what we preach: every search and AI crawler is welcome.
 User-agent: *
 Allow: /
 Disallow: /api/

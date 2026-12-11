@@ -1,4 +1,4 @@
-// Gleyde AI Visibility: core page script (nav, forms, buttons). Small on purpose: the scan experience
+// Gleyde Marketing: core page script (nav, forms, buttons). Small on purpose: the scan experience
 // (scan.js), the motion effects (fx.js) and the 3D gem (gem/client.js, which starts a Web Worker)
 // load on their own, after the page is interactive, so the hero is usable at once.
 // All data is rendered with textContent (never innerHTML), so nothing a website or visitor sends can

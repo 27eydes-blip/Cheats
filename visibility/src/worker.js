@@ -1,4 +1,4 @@
-// Gleyde AI Visibility: Cloudflare Worker entry.
+// Gleyde Marketing: Cloudflare Worker entry.
 //   POST /api/audit     free AI Visibility Check (public, rate limited, SSRF-guarded)
 //   POST /api/contact   contact form -> D1 + email to the team
 //   GET  /api/health    liveness

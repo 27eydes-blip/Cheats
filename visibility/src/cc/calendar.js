@@ -60,5 +60,5 @@ export function ics({ uid, start, end, summary, description, location, organizer
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Gleyde Technologies//AI Visibility//EN', 'METHOD:REQUEST', 'BEGIN:VEVENT',
     `UID:${uid}`, `DTSTAMP:${icsDate(Date.now())}`, `DTSTART:${icsDate(start)}`, `DTEND:${icsDate(end)}`,
     `SUMMARY:${icsText(summary)}`, `DESCRIPTION:${icsText(description)}`, `LOCATION:${icsText(location)}`, `URL:${icsText(location)}`,
-    `ORGANIZER;CN=Gleyde AI Visibility:mailto:${organizerEmail}`, 'STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+    `ORGANIZER;CN=Gleyde Marketing:mailto:${organizerEmail}`, 'STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
 }

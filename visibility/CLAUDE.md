@@ -1,6 +1,6 @@
-# Gleyde AI Visibility: notes for Claude Code
+# Gleyde Marketing: notes for Claude Code
 
-Gleyde AI Visibility is a division of Gleyde Technologies, LLC. Sam Eyde III is CEO and founder; Tristan Kerr is COO and CFO. Both are admins of the Command Center. Read `README.md` for setup, deploy and security details, and `TRISTAN-START-HERE.md` for how the team works.
+Gleyde Marketing is a division of Gleyde Technologies, LLC. Sam Eyde III is CEO and founder; Tristan Kerr is COO and CFO. Both are admins of the Command Center. Read `README.md` for setup, deploy and security details, and `TRISTAN-START-HERE.md` for how the team works.
 
 ## Stack and layout
 - One Cloudflare Worker (`src/worker.js`) with static assets (`public/`) and D1 (`migrations/`).

@@ -128,5 +128,5 @@ test('the nav: real links to each section, a labelled menu button, and a skip li
   }
   assert.match(html, /<button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu" hidden><span class="sr-only">Menu<\/span>/);
   assert.ok(html.indexOf('class="skip"') < html.indexOf('id="topbar"'));
-  assert.match(html, /<a class="brand" href="\/" aria-label="Gleyde AI Visibility, home">/);
+  assert.match(html, /<a class="brand" href="\/" aria-label="Gleyde Marketing, home">/);
 });

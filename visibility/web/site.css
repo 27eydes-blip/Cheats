@@ -101,7 +101,7 @@
   .scan.shake .scan-stage { animation: none !important; }
 }
 
-/* Gleyde AI Visibility: the rest of the public site styles, loaded after the first paint.
+/* Gleyde Marketing: the rest of the public site styles, loaded after the first paint.
    The hero and nav styles are in critical.css, which is inlined into the page. */
 
 /* ---------- fact strip, marquee ---------- */

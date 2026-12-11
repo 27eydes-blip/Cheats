@@ -68,7 +68,7 @@ export function reportHtml(m, token) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="AI Visibility Report for ${e(m.business)}: score, top problems, quick wins and a 30/60/90 day plan.">
-<title>AI Visibility Report: ${e(m.business)} | Gleyde AI Visibility</title>
+<title>AI Visibility Report: ${e(m.business)} | Gleyde Marketing</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/report.css">
