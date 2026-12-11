@@ -155,7 +155,7 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
     assert.ok(h >= 9 && h < 12);
     assert.deepEqual(x.with, [1, 2]);
   }
-  assert.ok(slots[0].start > Date.now() + 2 * 3600e3 - 1, 'minimum notice');
+  assert.ok(slots[0].start > Date.now() + 48 * 3600e3 - 1, 'minimum notice');
   const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
   const book = await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' });
   assert.equal(book.status, 200, JSON.stringify(book.body));

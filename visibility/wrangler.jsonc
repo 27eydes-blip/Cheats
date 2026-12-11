@@ -19,7 +19,9 @@
   ],
   "vars": {
     // public site address, used in report links and emails (no trailing slash)
-    "SITE_URL": "https://marketing.gleyde.com"
+    "SITE_URL": "https://marketing.gleyde.com",
+    // every booked call uses this Google Meet room (organizer: Tristan, with Sam as a guest)
+    "MEETING_VIDEO_URL": "https://meet.google.com/yqt-dhbw-izv"
   },
   "observability": { "enabled": true }
 }
