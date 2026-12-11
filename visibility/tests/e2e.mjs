@@ -221,8 +221,7 @@ try {
   assert.match(await caller.textContent('.ok-box'), /Email is not set up/);
   await caller.screenshot({ path: out + 'cc-booked.png' });
   await caller.click('text=Next lead');
-  await caller.waitForSelector('#lead-name');
-  assert.notEqual(await caller.textContent('#lead-name'), leadName);
+  await caller.waitForFunction((n) => { const h = document.querySelector('#lead-name'); return h && h.textContent !== n; }, leadName);
   log('caller marks no answer, then the leaderboard shows the calls');
   await Promise.all([caller.waitForResponse((r) => r.url().includes('/outcome') && r.status() === 200), caller.click('.outcomes >> text=No answer')]);
   await caller.goto(url + '/cc/#/leaderboard');
@@ -265,6 +264,18 @@ try {
   await admin.waitForSelector('th:has-text("Revenue")');
   await admin.goto(url + '/cc/#/team');
   await admin.waitForSelector('text=Add a team member');
+  log('admin gives Bo the HVAC niche; the imported HVAC lead goes to Bo only');
+  await admin.waitForSelector('text=Leads with no caller yet');
+  await admin.fill('input[aria-label="Niche for Bo Chen"]', 'HVAC');
+  await admin.press('input[aria-label="Niche for Bo Chen"]', 'Tab');
+  await admin.waitForFunction(() => /Niche saved\. 1 lead went to Bo Chen/.test(document.querySelector('#view .form-status').textContent));
+  await admin.screenshot({ path: out + 'cc-team.png', fullPage: true });
+  assert.equal(await env.DB.prepare("SELECT u.name FROM leads l JOIN users u ON u.id = l.assigned_to WHERE l.business = 'Peak HVAC'").first('name'), 'Bo Chen');
+  await caller.goto(url + '/cc/#/pipeline');
+  await caller.waitForSelector('h1:has-text("My leads")');
+  const mine = await caller.locator('.tbl tbody tr').allTextContents();
+  assert.ok(mine.length >= 1 && mine.every((t) => /Plumber/.test(t)), 'a caller sees only their own niche');
+  await caller.screenshot({ path: out + 'cc-my-leads.png', fullPage: true });
 
   log('caller cannot reach admin APIs even by URL');
   const r = await caller.request.get(url + '/api/cc/payouts');

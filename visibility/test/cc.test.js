@@ -92,6 +92,18 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
   assert.equal(imp.body.skipped.length, 2);
   assert.equal((await api('sam', 'POST', '/leads/import', { csv: CSV })).body.duplicates, 3);
 
+  // no niche yet: a caller gets no leads at all
+  const empty = await api('alex', 'GET', '/caller/next');
+  assert.equal(empty.body.lead, null);
+  assert.match(empty.body.message, /niche/);
+  const users = (await api('sam', 'GET', '/users')).body.users;
+  const uid = (n) => users.find((u) => u.name.startsWith(n)).id;
+  assert.equal((await api('sam', 'PATCH', `/users/${uid('Alex')}`, { niche: 'plumber ' })).body.assigned, 1, 'matching is case- and space-insensitive');
+  assert.equal((await api('sam', 'PATCH', `/users/${uid('Bo')}`, { niche: 'Dentist' })).body.assigned, 1);
+  assert.equal((await api('sam', 'PATCH', `/users/${uid('Bo')}`, { niche: 'Plumber' })).status, 409, 'one caller per niche');
+  assert.equal((await api('alex', 'PATCH', `/users/${uid('Alex')}`, { niche: 'Dentist' })).status, 403, 'callers cannot pick their own niche');
+  assert.equal((await api('alex', 'GET', '/me')).body.user.niche, 'plumber');
+
   // put one number on the DNC list: it must never be served
   assert.equal((await api('bo', 'POST', '/dnc', { phone: '918-555-0199', reason: 'asked' })).status, 200);
   const a = await api('alex', 'GET', '/caller/next');
@@ -99,6 +111,16 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
   assert.ok(a.body.lead && b.body.lead);
   assert.notEqual(a.body.lead.id, b.body.lead.id, 'a lead on one caller’s screen is locked from the other');
   assert.ok(![a.body.lead.phone_norm, b.body.lead.phone_norm].includes('9185550199'));
+  assert.equal(a.body.lead.industry, 'Plumber'); assert.equal(b.body.lead.industry, 'Dentist');
+  // each caller's list is private
+  const alexList = (await api('alex', 'GET', '/leads')).body;
+  assert.deepEqual(alexList.leads.map((l) => l.industry), ['Plumber']);
+  assert.equal(alexList.counts.reduce((n, c) => n + c.n, 0), 1, 'counts only cover the caller’s own leads');
+  assert.equal((await api('sam', 'GET', '/leads')).body.leads.length, 3, 'admins see every lead');
+  assert.equal((await api('sam', 'GET', '/leads?caller=none')).body.leads.length, 1, 'the Roofer lead has no owner');
+  for (const [m, path, body] of [['GET', `/leads/${b.body.lead.id}`], ['PATCH', `/leads/${b.body.lead.id}`, { city: 'X' }], ['POST', `/leads/${b.body.lead.id}/notes`, { body: 'hi' }], ['POST', `/leads/${b.body.lead.id}/outcome`, { outcome: 'no_answer' }], ['POST', '/meetings', { leadId: b.body.lead.id }]]) {
+    assert.equal((await api('alex', m, path, body)).status, 404, `${m} ${path}: another caller's lead is invisible`);
+  }
   assert.ok(a.body.window.window.includes('AM'));
   const none = await api('alex', 'GET', `/caller/next?skip=${a.body.lead.id}`);
   assert.ok(!none.body.lead || none.body.lead.id !== a.body.lead.id, 'a skipped lead is not served again right away');
@@ -107,7 +129,7 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
   const id = a.body.lead.id;
   await api('alex', 'POST', `/leads/${id}/notes`, { body: 'Owner sounds busy, try mornings', private: true });
   await api('alex', 'POST', `/leads/${id}/notes`, { body: 'Has a web guy named Rick' });
-  assert.equal((await api('bo', 'GET', `/leads/${id}`)).body.notes.length, 1, 'other caller sees only the team note');
+  assert.equal((await api('bo', 'GET', `/leads/${id}`)).status, 404, 'other callers cannot open the lead');
   assert.equal((await api('alex', 'GET', `/leads/${id}`)).body.notes.length, 2);
   assert.equal((await api('sam', 'GET', `/leads/${id}`)).body.notes.length, 2, 'admins see all');
 
@@ -123,11 +145,26 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
   assert.equal((await api('alex', 'DELETE', '/dnc/9185550199')).status, 403, 'only admins remove DNC numbers');
   assert.equal((await api('sam', 'PATCH', `/leads/${id}`, { status: 'Closed Won' })).status, 200);
   assert.equal((await api('alex', 'PATCH', `/leads/${id}`, { status: 'Closed Won' })).status, 403);
+
+  // niches overview, changing a niche hands open leads back, deactivating frees the niche
+  const nz = (await api('sam', 'GET', '/niches')).body;
+  assert.ok(nz.industries.includes('Roofer'));
+  assert.ok(!nz.unowned.some((x) => ['Plumber', 'Dentist'].includes(x.industry)), 'owned niches are not listed as unowned');
+  assert.equal((await api('alex', 'GET', '/niches')).status, 403);
+  await api('sam', 'PATCH', `/users/${uid('Bo')}`, { niche: 'Roofer' });
+  const dentist = await env.DB.prepare("SELECT assigned_to FROM leads WHERE industry = 'Dentist'").first('assigned_to');
+  assert.equal(dentist, uid('Bo'), 'a lead marked do-not-call is closed and stays put');
+  assert.equal((await api('sam', 'PATCH', `/users/${uid('Alex')}`, { active: false })).status, 200);
+  assert.equal((await api('sam', 'PATCH', `/users/${uid('Bo')}`, { niche: 'Plumber' })).status, 200, 'the niche is free once its caller is deactivated');
+  const plumberLead = await env.DB.prepare("SELECT assigned_to, status FROM leads WHERE industry = 'Plumber'").first();
+  assert.equal(plumberLead.status, 'Closed Won');
+  assert.equal(plumberLead.assigned_to, uid('Alex'), 'a won lead keeps the caller who worked it');
 });
 
 test('caller runs the audit on a lead and gets true talking points', async () => {
   const { api } = await setup();
   await api('sam', 'POST', '/leads/import', { csv: CSV });
+  await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
   const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
   const r = await api('alex', 'POST', `/leads/${lead.id}/audit`, {}, fakeInternet());
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -140,6 +177,7 @@ test('caller runs the audit on a lead and gets true talking points', async () =>
 test('booking: open slots, one booking per slot, lead status, meeting held, deal and payout split', async () => {
   const { env, api } = await setup();
   await api('sam', 'POST', '/leads/import', { csv: CSV });
+  await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
   const all = Array.from({ length: 7 }, (_, d) => ({ weekday: d, start: 0, end: 1440 }));
   assert.equal((await api('sam', 'PUT', '/availability', { blocks: all })).status, 200);
   const samOnly = (await api('alex', 'GET', '/slots')).body.slots;
@@ -163,7 +201,9 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
   assert.match(book.body.confirmationText, /15-minute/);
   assert.equal(book.body.email.sent, false, 'no email provider configured in tests');
   const dup = await api('bo', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectEmail: 'x@y.example' });
-  assert.equal(dup.status, 409);
+  assert.equal(dup.status, 404, 'another caller cannot book a lead that is not theirs');
+  const dup2 = await api('sam', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectEmail: 'x@y.example' });
+  assert.equal(dup2.status, 409);
   assert.ok(!(await api('alex', 'GET', '/slots')).body.slots.some((s) => s.start === slots[0].start));
   assert.equal((await env.DB.prepare('SELECT status FROM leads WHERE id = ?').bind(lead.id).first('status')), 'Meeting Booked');
 
