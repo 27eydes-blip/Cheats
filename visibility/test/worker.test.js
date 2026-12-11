@@ -147,3 +147,37 @@ test('the Worker module exports only functions and handlers (workerd refuses any
   const mod = await import('../src/worker.js');
   for (const [name, value] of Object.entries(mod)) assert.ok(typeof value === 'function' || (value && typeof value.fetch === 'function'), `export ${name} is not a handler`);
 });
+
+test('public booking: lists open times, books one, refuses a taken or made-up time', async () => {
+  const env = mkEnv();
+  const none = await (await worker.fetch(new Request(BASE + '/api/slots'), env, ctx)).json();
+  assert.deepEqual(none.slots, [], 'no availability entered yet: no open times');
+  await env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, created_at) VALUES ('sam@gleyde.test', 'Sam', 'admin', 'x', 'x', 0)").run();
+  for (let d = 0; d < 7; d++) await env.DB.prepare('INSERT INTO availability (user_id, weekday, start_min, end_min) VALUES (1, ?, 0, 1440)').bind(d).run();
+  const open = await (await worker.fetch(new Request(BASE + '/api/slots'), env, ctx)).json();
+  assert.ok(open.slots.length > 100);
+  assert.deepEqual(Object.keys(open.slots[0]).sort(), ['end', 'start'], 'no staff ids leak to the public');
+  const who = { name: 'Dana Reyes', email: 'dana@acme.example', phone: '918-555-0142', business: 'Acme Plumbing', message: 'Looking forward to it.', timezone: 'America/Chicago' };
+  const bad = await worker.fetch(post('/api/book', { name: 'D', email: 'nope' }), env, ctx);
+  assert.deepEqual(Object.keys((await bad.json()).errors).sort(), ['email', 'name', 'slot']);
+  assert.equal((await worker.fetch(post('/api/book', { ...who, startsAt: open.slots[0].start + 1 }), env, ctx)).status, 409);
+  const ok = await worker.fetch(post('/api/book', { ...who, startsAt: open.slots[3].start }), env, ctx);
+  const body = await ok.json();
+  assert.equal(ok.status, 200);
+  assert.match(body.videoLink, /^https:\/\/meet\.jit\.si\/GleydeMarketing-/);
+  assert.match(body.ics, /BEGIN:VEVENT/);
+  assert.equal(body.emailed, false, 'no email provider in this test: the booking is still saved');
+  const mt = await env.DB.prepare('SELECT m.*, l.status AS lead_status, l.source, l.business FROM meetings m JOIN leads l ON l.id = m.lead_id').first();
+  assert.equal(mt.starts_at, open.slots[3].start);
+  assert.equal(mt.booked_by, 0);
+  assert.equal(mt.lead_status, 'Meeting Booked');
+  assert.equal(mt.business, 'Acme Plumbing');
+  const again = await worker.fetch(post('/api/book', { ...who, startsAt: open.slots[3].start }), env, ctx);
+  assert.equal(again.status, 409);
+  assert.equal((await again.json()).slotGone, true);
+  const after = await (await worker.fetch(new Request(BASE + '/api/slots'), env, ctx)).json();
+  assert.ok(!after.slots.some((s) => s.start === open.slots[3].start));
+  // honeypot stores nothing
+  await worker.fetch(post('/api/book', { ...who, startsAt: open.slots[5].start, company_website: 'spam' }), env, ctx);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM meetings').first('n'), 1);
+});

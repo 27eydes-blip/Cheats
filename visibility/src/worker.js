@@ -1,6 +1,7 @@
 // Gleyde Marketing: Cloudflare Worker entry.
 //   POST /api/audit     free AI Visibility Check (public, rate limited, SSRF-guarded)
 //   POST /api/contact   contact form -> D1 + email to the team
+//   GET  /api/slots     open meeting times; POST /api/book books one (D1 + confirmation emails)
 //   GET  /api/health    liveness
 //   GET  /r/<token>     shareable report (and /r/<token>.pdf)
 //   /api/cc/*           Command Center API (login required), UI at /cc/
@@ -12,6 +13,7 @@ import { handleAudit, handleContact, siteUrl } from './public.js';
 import { buildReport, reportHtml } from './report.js';
 import { reportPdf } from './pdf.js';
 import { handleCc } from './cc/api.js';
+import { handleSlots, handleBook } from './booking.js';
 
 export async function route(req, env, ctx, deps) {
   const url = new URL(req.url);
@@ -21,6 +23,8 @@ export async function route(req, env, ctx, deps) {
     if (p === '/api/health') return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
     if (p === '/api/audit' && req.method === 'POST') return handleAudit(req, env, ctx, deps);
     if (p === '/api/contact' && req.method === 'POST') return handleContact(req, env, ctx);
+    if (p === '/api/slots' && req.method === 'GET') return handleSlots(req, env);
+    if (p === '/api/book' && req.method === 'POST') return handleBook(req, env, ctx);
     if (p.startsWith('/api/cc/')) return handleCc(req, env, ctx, deps);
     return err(404, 'Not found.');
   }

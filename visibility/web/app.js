@@ -27,8 +27,6 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 
 const STATES = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
-const INDUSTRIES = ['Plumber', 'HVAC', 'Electrician', 'Roofer', 'General contractor', 'Landscaping', 'Pest control', 'Cleaning service', 'Garage door repair', 'Pool service',
-  'Dentist', 'Chiropractor', 'Med spa', 'Physical therapy', 'Veterinarian', 'Law firm', 'Accountant', 'Insurance agency', 'Real estate agent', 'Auto repair', 'Restaurant', 'Hair salon', 'Gym', 'Moving company'];
 
 const year = $('#year');
 if (year) year.textContent = String(new Date().getFullYear());
@@ -85,8 +83,6 @@ const loadScan = () => import('./scan.js');
 if (form) {
   const st = $('#a-state');
   for (const s of STATES) st.append(el('option', { value: s, text: s }));
-  const dl = $('#industries');
-  for (const i of INDUSTRIES) dl.append(el('option', { value: i }));
   const consent = $('#a-consent'), contact = $('#a-contact');
   consent.addEventListener('change', () => { contact.hidden = !consent.checked; });
 
@@ -149,7 +145,7 @@ if (form) {
   });
 }
 
-// "Book my free walkthrough": fill in the contact form with what we know, then go there
+// "Book my free walkthrough": fill in the booking form with what we know, then go there
 function book(body) {
   const r = body.result;
   const set = (id, v) => { const f = $(id); if (f && !f.value) f.value = v; };
@@ -157,36 +153,112 @@ function book(body) {
   set('#c-name', ($('#a-cname') || {}).value || '');
   set('#c-email', ($('#a-email') || {}).value || '');
   set('#c-phone', ($('#a-phone') || {}).value || '');
-  set('#c-message', `Hi Sam and Tristan, I ran the free AI Visibility Check for ${r.input.name} in ${r.input.city}${r.score === null ? '' : ` (score ${r.score}/100)`}. I'd like to book the free 15-minute walkthrough. Report: ${location.origin}${body.reportUrl}`);
-  const c = $('#contact');
+  set('#c-message', `I ran the free AI Visibility Check for ${r.input.name} in ${r.input.city}${r.score === null ? '' : ` (score ${r.score}/100)`}. Report: ${location.origin}${body.reportUrl}`);
+  const c = $('#book');
   c.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' });
-  const first = ['#c-name', '#c-email', '#c-message'].map((s) => $(s)).find((f) => f && !f.value) || $('#c-message');
-  setTimeout(() => first.focus({ preventScroll: true }), RM ? 0 : 500);
 }
 
-// ---------- contact ----------
-const cform = $('#contact-form');
-if (cform) {
-  cform.addEventListener('submit', async (e) => {
+// ---------- book a meeting ----------
+const bform = $('#book-form');
+if (bform) {
+  const note = $('#slot-note'), daysBox = $('#slot-days'), timesBox = $('#slot-times'), status = $('#c-status');
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const dayFmt = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const timeFmt = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
+  const longFmt = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  let days = [], chosen = null, requestMode = false, loaded = false;
+
+  // no open times (or they could not be loaded): the form becomes a plain request for a time
+  const toRequest = (msg) => {
+    requestMode = true; chosen = null;
+    daysBox.hidden = timesBox.hidden = true;
+    note.textContent = msg;
+    $('#book-title').textContent = 'Request a time';
+    $('#c-message-label').textContent = 'What days and times work for you?';
+    $('#c-message-hint').textContent = '';
+    $('#book-btn-label').textContent = 'Request a meeting';
+  };
+  const pick = (btn, box) => { for (const x of box.children) x.setAttribute('aria-pressed', String(x === btn)); };
+  const showDay = (i) => {
+    pick(daysBox.children[i], daysBox);
+    timesBox.replaceChildren(...days[i].slots.map((s) => {
+      const b = el('button', { type: 'button', class: 'slot', 'aria-pressed': String(chosen === s.start), text: timeFmt.format(new Date(s.start)) });
+      b.addEventListener('click', () => { chosen = s.start; pick(b, timesBox); $('#c-slot-err').textContent = ''; $('#book-btn-label').textContent = `Book ${dayFmt.format(new Date(s.start))}, ${timeFmt.format(new Date(s.start))}`; });
+      return b;
+    }));
+    timesBox.hidden = false;
+  };
+  const loadSlots = async () => {
+    try {
+      const r = await fetch('/api/slots', { headers: { accept: 'application/json' } });
+      const body = await r.json();
+      if (!body.ok) throw new Error();
+      const by = new Map();
+      for (const s of body.slots) { const k = dayFmt.format(new Date(s.start)); if (!by.has(k)) by.set(k, []); by.get(k).push(s); }
+      days = [...by].map(([label, slots]) => ({ label, slots }));
+      if (!days.length) { toRequest('No open times are showing right now. Tell us what works for you and we will confirm a time by email.'); return; }
+      chosen = null;
+      daysBox.replaceChildren(...days.map((d, i) => { const b = el('button', { type: 'button', class: 'slot day', 'aria-pressed': 'false', text: d.label }); b.addEventListener('click', () => showDay(i)); return b; }));
+      daysBox.hidden = false;
+      note.textContent = `Calls are ${body.lengthMin} minutes, by video. Times are shown in your time zone${tz ? ` (${tz.replace(/_/g, ' ')})` : ''}.`;
+      $('#book-btn-label').textContent = 'Book this time';
+      showDay(0);
+    } catch { toRequest('We could not load the open times. Tell us what works for you and we will confirm a time by email.'); }
+  };
+  // load the open times once the section is near the screen
+  const start = () => { if (!loaded) { loaded = true; loadSlots(); } };
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); start(); } }, { rootMargin: '600px' });
+    io.observe($('#book'));
+  } else start();
+
+  const done = (body, data) => {
+    const box = $('#book-done');
+    const when = longFmt.format(new Date(body.startsAt));
+    const icsUrl = URL.createObjectURL(new Blob([body.ics], { type: 'text/calendar' }));
+    box.replaceChildren(
+      el('h3', { class: 'form-title', text: 'You are booked.' }),
+      el('p', { class: 'book-when', text: when }),
+      el('p', {}, 'Join the video call here at that time (no download needed): ', el('a', { href: body.videoLink, target: '_blank', rel: 'noopener noreferrer', text: body.videoLink })),
+      el('p', { text: body.emailed ? `We sent the details to ${data.email}. Reply to that email if you need a different time.` : 'Please save the link above. Sam or Tristan will also email you to confirm.' }),
+      el('div', { class: 'actions start' },
+        el('a', { class: 'btn-ghost', href: icsUrl, download: 'gleyde-marketing-call.ics', text: 'Add to calendar' }),
+        el('a', { class: 'btn-ghost', href: body.googleCalendar, target: '_blank', rel: 'noopener noreferrer', text: 'Add to Google Calendar' })));
+    bform.hidden = true; $('#book-title').hidden = true; box.hidden = false; box.focus({ preventScroll: true });
+  };
+
+  bform.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const status = $('#c-status');
-    const data = Object.fromEntries(new FormData(cform).entries());
-    status.className = 'form-status';
+    const data = Object.fromEntries(new FormData(bform).entries());
+    status.className = 'form-status'; status.textContent = '';
     const local = {};
     if ((data.name || '').trim().length < 2) local.name = 'Enter your name.';
     if (!/^\S+@\S+\.\S+$/.test(data.email || '')) local.email = 'Enter a valid email address.';
-    if ((data.message || '').trim().length < 10) local.message = 'Tell us a little more (at least 10 characters).';
-    showErrors('c', cform, local);
+    if (requestMode && (data.message || '').trim().length < 10) local.message = 'Tell us which days and times work (at least 10 characters).';
+    if (!requestMode && !chosen) local.slot = 'Pick a time above.';
+    showErrors('c', bform, local);
     if (Object.keys(local).length) return;
-    const btn = cform.querySelector('button');
+    const btn = bform.querySelector('button[type=submit]');
     btn.disabled = true;
     try {
-      const { body } = await postJson('/api/contact', data);
-      if (body.errors) { showErrors('c', cform, body.errors); return; }
-      if (!body.ok) { status.textContent = body.error; status.classList.add('error'); return; }
-      cform.reset();
-      status.textContent = 'Thank you. Your message is on its way, and we usually reply within one business day.';
-      status.classList.add('ok');
+      if (requestMode) {
+        const { body } = await postJson('/api/contact', { ...data, message: `Meeting request. Times that work: ${data.message}` });
+        if (body.errors) { showErrors('c', bform, body.errors); return; }
+        if (!body.ok) { status.textContent = body.error; status.classList.add('error'); return; }
+        bform.reset();
+        status.textContent = 'Thank you. We got your request and will email you to confirm a time, usually within one business day.';
+        status.classList.add('ok');
+        return;
+      }
+      const { body } = await postJson('/api/book', { ...data, startsAt: chosen, timezone: tz });
+      if (body.errors) { showErrors('c', bform, body.errors); return; }
+      if (!body.ok) {
+        status.textContent = body.error; status.classList.add('error');
+        if (body.slotGone) await loadSlots();
+        return;
+      }
+      if (body.fake) { bform.reset(); return; }
+      done(body, data);
     } catch {
       status.textContent = 'We could not reach our server. Email us at gleydetech@gmail.com instead.';
       status.classList.add('error');

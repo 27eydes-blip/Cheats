@@ -102,7 +102,7 @@ test('the report grades and the scan tiers use the same names and cut-offs', () 
   assert.equal(grade(null).label, 'Not scored');
 });
 
-test('the contact section shows both founders with working email links and a real, sized photo', () => {
+test('the book-a-meeting section shows both founders with working email links and a real, sized photo', () => {
   for (const [name, mail] of [['Sam Eyde III', 'sameyde@gleydetechnologies.com'], ['Tristan Kerr', 'tristankerr@gleydetechnologies.com']]) {
     assert.match(html, new RegExp(`<h3>${name}</h3>`));
     assert.match(html, new RegExp(`href="mailto:${mail.replace('.', '\\.')}"`));
@@ -122,7 +122,7 @@ test('calm design: no hero gem, grid, ticker, or pointer-following buttons', () 
 });
 
 test('the nav: real links to each section, a labelled menu button, and a skip link before it', () => {
-  for (const id of ['how', 'fix', 'faq', 'contact', 'check']) {
+  for (const id of ['how', 'fix', 'faq', 'book', 'check']) {
     assert.match(html, new RegExp(`href="#${id}"`));
     assert.match(html, new RegExp(`id="${id}"`), `section #${id} exists`);
   }

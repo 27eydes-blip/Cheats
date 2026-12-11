@@ -112,7 +112,7 @@ try {
   assert.equal(await phone.locator('.card-share canvas').count(), 1);
   await phone.screenshot({ path: out + 'public-results-phone.png', fullPage: false });
   await phone.locator('.result-cta .btn-mega').click();
-  await phone.waitForFunction(() => /book the free 15-minute walkthrough/.test(document.querySelector('#c-message').value));
+  await phone.waitForFunction(() => /I ran the free AI Visibility Check for Acme Plumbing/.test(document.querySelector('#c-message').value));
   assert.equal(await phone.inputValue('#c-business'), 'Acme Plumbing');
   assert.equal(await phone.inputValue('#c-email'), 'dana@acme.example');
 
@@ -175,11 +175,18 @@ try {
   assert.ok((await pdf.body()).subarray(0, 5).toString() === '%PDF-');
   await phone.screenshot({ path: out + 'report-phone.png' });
 
-  log('contact form');
-  await phone.goto(url + '/#contact');
-  await phone.fill('#c-name', 'Dana Reyes'); await phone.fill('#c-email', 'dana@acme.example'); await phone.fill('#c-message', 'Can we talk this week about our report?');
-  await phone.click('#contact-form button[type=submit]');
-  await phone.waitForFunction(() => /Thank you/.test(document.querySelector('#c-status').textContent));
+  log('book a meeting');
+  await phone.goto(url + '/#book');
+  await phone.waitForSelector('#slot-times .slot');
+  await phone.fill('#c-name', 'Dana Reyes'); await phone.fill('#c-email', 'dana@acme.example'); await phone.fill('#c-message', 'Can we talk about our report?');
+  await phone.click('#book-form button[type=submit]');
+  await phone.waitForFunction(() => /Pick a time/.test(document.querySelector('#c-slot-err').textContent));
+  await phone.click('#slot-times .slot');
+  await phone.click('#book-form button[type=submit]');
+  await phone.waitForSelector('#book-done:not([hidden])');
+  assert.match(await phone.textContent('#book-done'), /You are booked/);
+  assert.equal(await env.DB.prepare("SELECT COUNT(*) n FROM meetings WHERE prospect_email = 'dana@acme.example' AND status = 'booked' AND booked_by = 0").first('n'), 1);
+  await phone.screenshot({ path: out + 'booked-phone.png' });
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM contact_messages').first('n'), 1);
   const consented = await env.DB.prepare('SELECT business, email, audit_token FROM leads WHERE consent_at IS NOT NULL').all();
   assert.equal(consented.results.length, 1, 'the consented check marked the matching pipeline lead (no duplicate)');
