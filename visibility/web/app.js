@@ -171,6 +171,7 @@ if (bform) {
   // no open times (or they could not be loaded): the form becomes a plain request for a time
   const toRequest = (msg) => {
     requestMode = true; chosen = null;
+    $('#slot-picker').classList.add('no-cal');
     cal.hidden = calDay.hidden = timesBox.hidden = true;
     note.textContent = msg;
     $('#book-title').textContent = 'Request a time';
@@ -230,12 +231,10 @@ if (bform) {
       drawCalendar();
     } catch { toRequest('We could not load the open times. Tell us what works for you and we will confirm a time by email.'); }
   };
-  // load the open times once the section is near the screen
+  // load the open times soon after the page is usable, so the section has its full height
+  // before anyone scrolls to it or past it (no jump when the calendar appears)
   const start = () => { if (!loaded) { loaded = true; loadSlots(); } };
-  if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); start(); } }, { rootMargin: '600px' });
-    io.observe($('#book'));
-  } else start();
+  if ('requestIdleCallback' in window) requestIdleCallback(start, { timeout: 1200 }); else setTimeout(start, 400);
 
   const done = (body, data) => {
     const box = $('#book-done');
