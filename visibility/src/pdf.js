@@ -178,7 +178,7 @@ export function reportPdf(m, reportUrl) {
 
   d.footer(); d.newPage();
   d.heading('What we would do for you');
-  d.para('Our team makes these fixes remotely on a monthly retainer. We cannot promise rankings or that any AI tool will name you: results depend on your business and your market. We can promise the work, done properly, and a monthly report of what changed.', { size: 9.5, color: '#3d4f6e', after: 10 });
+  d.para('Our team makes these fixes remotely on a monthly plan. The setup fee is paid once, and every plan has a 3-month minimum. We cannot promise rankings or that any AI tool will name you: results depend on your business and your market. We can promise the work, done properly, and a monthly report of what changed.', { size: 9.5, color: '#3d4f6e', after: 10 });
   for (const p of m.packages) {
     d.ensure(130);
     const top = d.y;
