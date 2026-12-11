@@ -17,6 +17,47 @@ import { CALLER_GOALS, MEETINGS, PAYOUT_SPLIT, PACKAGES, CALLING_HOURS, BRAND } 
 import { CALL_SCRIPT } from './script.js';
 
 const now = () => Date.now();
+const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
+const nicheKey = (v) => String(v || '').trim().toLowerCase();
+
+// caller_niches is created here too, so the feature works even before migration 0003 is applied remotely
+let schemaReady = false;
+async function ensureSchema(env) {
+  if (schemaReady) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS caller_niches (user_id INTEGER PRIMARY KEY, niche TEXT NOT NULL)').run();
+  schemaReady = true;
+}
+
+// give every unassigned open lead to the active caller who owns its industry
+export async function assignByNiche(env) {
+  const owner = `SELECT n.user_id FROM caller_niches n JOIN users u ON u.id = n.user_id
+    WHERE u.active = 1 AND u.role = 'caller' AND lower(trim(n.niche)) = lower(trim(leads.industry)) LIMIT 1`;
+  const r = await env.DB.prepare(`UPDATE leads SET assigned_to = (${owner}), updated_at = ?
+    WHERE assigned_to IS NULL AND industry IS NOT NULL AND status IN ${OPEN} AND EXISTS (${owner})`).bind(now()).run();
+  return r.meta?.changes || 0;
+}
+
+// leads a caller has not booked yet go back to the pool (for a new niche owner)
+async function releaseLeads(env, userId, keepNiche) {
+  await env.DB.prepare(`UPDATE leads SET assigned_to = NULL, locked_by = NULL, locked_until = NULL, updated_at = ?
+    WHERE assigned_to = ? AND status IN ('New', 'Called', 'No Answer', 'Callback') AND lower(trim(coalesce(industry, ''))) <> ?`).bind(now(), userId, keepNiche ? nicheKey(keepNiche) : '\u0000').run();
+}
+
+async function nicheOf(env, userId) {
+  return (await env.DB.prepare('SELECT niche FROM caller_niches WHERE user_id = ?').bind(userId).first('niche')) || null;
+}
+
+async function setNiche(env, userId, raw) {
+  const niche = str(raw || '', 80).trim();
+  if (niche) {
+    const taken = await env.DB.prepare(`SELECT u.name FROM caller_niches n JOIN users u ON u.id = n.user_id
+      WHERE u.active = 1 AND n.user_id <> ? AND lower(trim(n.niche)) = ?`).bind(userId, nicheKey(niche)).first('name');
+    if (taken) throw new HttpError(409, `${taken} already owns the ${niche} niche. Each niche has one caller.`);
+    await env.DB.prepare('INSERT INTO caller_niches (user_id, niche) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET niche = excluded.niche').bind(userId, niche).run();
+  } else await env.DB.prepare('DELETE FROM caller_niches WHERE user_id = ?').bind(userId).run();
+  await releaseLeads(env, userId, niche);
+  return assignByNiche(env);
+}
 const int = (v) => (Number.isInteger(Number(v)) ? Number(v) : NaN);
 
 export async function handleCc(req, env, ctx, deps = {}) {
@@ -27,6 +68,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   if (path === '/logout' && m === 'POST') return logout(req, env);
 
   const me = await requireUser(req, env);
+  await ensureSchema(env);
   const admin = me.role === 'admin';
   const needAdmin = () => { if (!admin) throw new HttpError(403, 'Admins only.'); };
   let p;
@@ -34,7 +76,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
 
   if (path === '/me' && m === 'GET') {
     return json({
-      ok: true, user: me, emailConfigured: emailConfigured(env),
+      ok: true, user: { ...me, niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
       config: { statuses: STATUSES, outcomes: OUTCOMES, goals: CALLER_GOALS, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name })), ...(admin ? { payoutSplit: PAYOUT_SPLIT } : {}) },
     });
   }
@@ -47,15 +89,24 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const page = Math.max(0, int(url.searchParams.get('page') || 0) || 0);
     const where = [], args = [];
     if (status && STATUSES.includes(status)) { where.push('l.status = ?'); args.push(status); }
+    const cw = [], ca = [];
+    if (!admin) { cw.push('assigned_to = ?'); ca.push(me.id); }
+    else {
+      const who = url.searchParams.get('caller');
+      if (who === 'none') cw.push('assigned_to IS NULL');
+      else if (who && Number.isFinite(int(who))) { cw.push('assigned_to = ?'); ca.push(int(who)); }
+    }
+    where.push(...cw.map((w) => 'l.' + w)); args.push(...ca);
     if (q) { where.push('(lower(l.business) LIKE ? OR lower(l.city) LIKE ? OR l.phone_norm LIKE ? OR lower(l.owner) LIKE ?)'); const like = `%${q.replace(/[%_]/g, '')}%`; args.push(like, like, `%${q.replace(/\D/g, '') || '~'}%`, like); }
     const sql = `SELECT l.id, l.business, l.owner, l.phone, l.city, l.state, l.industry, l.website, l.status, l.source, l.callback_at, l.last_called_at, l.call_count, l.audit_token, l.assigned_to,
       (SELECT name FROM users WHERE id = l.assigned_to) AS assigned_name, (d.phone_norm IS NOT NULL) AS dnc
       FROM leads l LEFT JOIN dnc d ON d.phone_norm = l.phone_norm ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY l.updated_at DESC LIMIT 100 OFFSET ?`;
     const { results } = await env.DB.prepare(sql).bind(...args, page * 100).all();
-    const counts = (await env.DB.prepare('SELECT status, COUNT(*) n FROM leads GROUP BY status').all()).results;
+    const counts = (await env.DB.prepare(`SELECT status, COUNT(*) n FROM leads ${cw.length ? 'WHERE ' + cw.join(' AND ') : ''} GROUP BY status`).bind(...ca).all()).results;
     return json({ ok: true, leads: results, counts });
   }
   if (path === '/leads/import' && m === 'POST') {
+    needAdmin();
     const b = await readJson(req, 2_500_000);
     const { leads, errors, missingColumns } = leadsFromCsv(typeof b.csv === 'string' ? b.csv : '');
     if (missingColumns.length) return json({ ok: false, error: `The CSV needs these columns: ${missingColumns.join(', ')}. Expected headers: business, owner, phone, website, city, state, industry.` }, 400);
@@ -71,13 +122,14 @@ export async function handleCc(req, env, ctx, deps = {}) {
       added++;
     }
     for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
-    return json({ ok: true, added, duplicates: dup, onDncList: dncCount, skipped: errors });
+    const assigned = admin ? await assignByNiche(env) : 0;
+    return json({ ok: true, added, duplicates: dup, onDncList: dncCount, skipped: errors, assigned });
   }
   if (at(/^\/leads\/(\d+)$/) && m === 'GET') return json({ ok: true, ...(await leadDetail(env, me, int(p[1]))) });
   if (at(/^\/leads\/(\d+)$/) && m === 'PATCH') {
     const id = int(p[1]);
     const b = await readJson(req);
-    const lead = await getLead(env, id);
+    const lead = await getLeadFor(env, me, id);
     const sets = [], args = [];
     if (b.status !== undefined) {
       if (!STATUSES.includes(b.status)) throw new HttpError(400, 'Unknown status.');
@@ -93,7 +145,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     return json({ ok: true, ...(await leadDetail(env, me, id)) });
   }
   if (at(/^\/leads\/(\d+)\/notes$/) && m === 'POST') {
-    const lead = await getLead(env, int(p[1]));
+    const lead = await getLeadFor(env, me, int(p[1]));
     const b = await readJson(req);
     const body = str(b.body, 4000);
     if (!body) throw new HttpError(400, 'Write a note first.');
@@ -101,7 +153,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     return json({ ok: true, notes: await notesFor(env, me, lead.id) });
   }
   if (at(/^\/leads\/(\d+)\/audit$/) && m === 'POST') {
-    const lead = await getLead(env, int(p[1]));
+    const lead = await getLeadFor(env, me, int(p[1]));
     if (!lead.website) throw new HttpError(400, 'This lead has no website to check.');
     const result = await runAudit({ name: lead.business, city: lead.city || '', state: lead.state || '', industry: lead.industry || 'local business', url: lead.website }, { env, ...deps });
     if (!result.ok) return json({ ok: false, error: result.error || Object.values(result.errors || {})[0] || 'The check could not run.' }, 422);
@@ -110,7 +162,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     return json({ ok: true, token, reportUrl: `/r/${token}`, score: result.score, talkingPoints: talkingPoints(result) });
   }
   if (at(/^\/leads\/(\d+)\/outcome$/) && m === 'POST') {
-    const lead = await getLead(env, int(p[1]));
+    const lead = await getLeadFor(env, me, int(p[1]));
     const b = await readJson(req);
     const o = OUTCOMES[b.outcome];
     if (!o || o.viaBooking) throw new HttpError(400, 'Choose an outcome.');
@@ -142,21 +194,22 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const { results } = await env.DB.prepare(`SELECT l.* FROM leads l
       WHERE l.status IN ('New', 'No Answer', 'Callback', 'Called')
         AND l.phone_norm IS NOT NULL AND l.phone_norm NOT IN (SELECT phone_norm FROM dnc)
-        AND (l.assigned_to IS NULL OR l.assigned_to = ?1)
+        AND (l.assigned_to = ?1 OR (?6 = 1 AND l.assigned_to IS NULL))
         AND (l.locked_by IS NULL OR l.locked_by = ?1 OR l.locked_until < ?2)
         AND l.id <> ?3
         AND (l.status <> 'Callback' OR l.callback_at <= ?2 + 900000)
         AND (l.status = 'Callback' OR l.last_called_at IS NULL
              OR (l.status = 'No Answer' AND l.last_called_at < ?2 - ?4) OR (l.status = 'Called' AND l.last_called_at < ?2 - ?5))
       ORDER BY CASE l.status WHEN 'Callback' THEN 0 WHEN 'New' THEN 1 ELSE 2 END, l.callback_at, l.last_called_at, l.id LIMIT 40`)
-      .bind(me.id, t, skip, RETRY_MS['No Answer'], RETRY_MS.Called).all();
+      .bind(me.id, t, skip, RETRY_MS['No Answer'], RETRY_MS.Called, admin ? 1 : 0).all();
     const ranked = results.map((l) => ({ l, w: callingWindow(l.state, l.timezone, t) })).sort((a, b) => Number(b.w.ok) - Number(a.w.ok));
     for (const { l } of ranked) {
       const r = await env.DB.prepare('UPDATE leads SET locked_by = ?, locked_until = ? WHERE id = ? AND (locked_by IS NULL OR locked_by = ? OR locked_until < ?)')
         .bind(me.id, t + CALLER_GOALS.leadLockMinutes * 60e3, l.id, me.id, t).run();
       if (r.meta.changes === 1) return json({ ok: true, ...(await leadDetail(env, me, l.id)) });
     }
-    return json({ ok: true, lead: null, message: 'No leads are ready to call right now. Import more, or check back when callbacks come due.' });
+    if (!admin && !(await nicheOf(env, me.id))) return json({ ok: true, lead: null, message: 'You do not have a niche yet. An admin gives you one on the Team page, and its leads show up here.' });
+    return json({ ok: true, lead: null, message: admin ? 'No leads are ready to call right now. Import more, or check back when callbacks come due.' : 'No leads in your list are ready to call right now. Callbacks come back when they are due; ask an admin for more leads in your niche.' });
   }
 
   // ---------- do not call ----------
@@ -259,7 +312,9 @@ export async function handleCc(req, env, ctx, deps = {}) {
 
   // ---------- admin: team and messages ----------
   if (path === '/users' && m === 'GET') {
-    const { results } = await env.DB.prepare(`SELECT id, name, ${admin ? 'email, active, daily_goal, payout_key, created_at,' : ''} role FROM users ${admin ? '' : 'WHERE active = 1'} ORDER BY role, name`).all();
+    const { results } = await env.DB.prepare(`SELECT u.id, u.name, ${admin ? `u.email, u.active, u.daily_goal, u.payout_key, u.created_at, n.niche,
+      (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = u.id AND l.status IN ${OPEN}) AS open_leads,` : ''} u.role
+      FROM users u LEFT JOIN caller_niches n ON n.user_id = u.id ${admin ? '' : 'WHERE u.active = 1'} ORDER BY u.role, u.name`).all();
     return json({ ok: true, users: results });
   }
   if (path === '/users' && m === 'POST') {
@@ -275,7 +330,12 @@ export async function handleCc(req, env, ctx, deps = {}) {
     try {
       await env.DB.prepare('INSERT INTO users (email, name, role, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(email, name, b.role, h.hash, h.salt, now()).run();
     } catch { throw new HttpError(409, 'A user with that email already exists.'); }
-    return json({ ok: true, temporaryPassword: b.password ? undefined : pw });
+    let assigned = 0;
+    if (b.role === 'caller' && typeof b.niche === 'string' && b.niche.trim()) {
+      const id = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first('id');
+      try { assigned = await setNiche(env, id, b.niche); } catch (e) { return json({ ok: true, temporaryPassword: b.password ? undefined : pw, nicheError: e.message }); }
+    }
+    return json({ ok: true, temporaryPassword: b.password ? undefined : pw, assigned });
   }
   if (at(/^\/users\/(\d+)$/) && m === 'PATCH') {
     needAdmin();
@@ -286,12 +346,27 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (['admin', 'caller'].includes(b.role)) { if (id === me.id) throw new HttpError(400, 'You cannot change your own role.'); sets.push('role = ?'); args.push(b.role); }
     if (b.dailyGoal !== undefined) { const g = int(b.dailyGoal); if (!(g >= 1 && g <= 500)) throw new HttpError(400, 'Daily goal must be 1 to 500.'); sets.push('daily_goal = ?'); args.push(g); }
     if (b.payoutKey !== undefined) { if (![null, 'sam', 'tristan'].includes(b.payoutKey)) throw new HttpError(400, 'Unknown payout share.'); sets.push('payout_key = ?'); args.push(b.payoutKey); }
-    let temp;
+    let temp, assigned;
+    if (b.niche !== undefined) {
+      const u = await env.DB.prepare('SELECT role, active FROM users WHERE id = ?').bind(id).first();
+      if (!u) throw new HttpError(404, 'User not found.');
+      if (u.role !== 'caller' && b.niche) throw new HttpError(400, 'Only callers own a niche.');
+      assigned = await setNiche(env, id, b.niche === null ? '' : b.niche);
+      if (!sets.length && !b.resetPassword) return json({ ok: true, assigned });
+    }
     if (b.resetPassword) { temp = randomToken(12); const h = await hashPassword(temp); sets.push('pass_hash = ?', 'salt = ?'); args.push(h.hash, h.salt); }
     if (!sets.length) throw new HttpError(400, 'Nothing to change.');
     await env.DB.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...args, id).run();
     if (b.resetPassword || b.active === false) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id).run();
-    return json({ ok: true, temporaryPassword: temp });
+    if (b.active === false || b.role === 'admin') { await env.DB.prepare('DELETE FROM caller_niches WHERE user_id = ?').bind(id).run(); await releaseLeads(env, id, null); }
+    return json({ ok: true, temporaryPassword: temp, assigned });
+  }
+  if (path === '/niches' && m === 'GET') {
+    needAdmin();
+    const unowned = (await env.DB.prepare(`SELECT min(trim(industry)) AS industry, COUNT(*) AS n FROM leads
+      WHERE assigned_to IS NULL AND status IN ${OPEN} GROUP BY lower(trim(coalesce(industry, ''))) ORDER BY n DESC LIMIT 60`).all()).results;
+    const industries = (await env.DB.prepare('SELECT DISTINCT trim(industry) AS industry FROM leads WHERE industry IS NOT NULL AND trim(industry) <> \'\' ORDER BY 1 LIMIT 300').all()).results.map((r) => r.industry);
+    return json({ ok: true, unowned, industries });
   }
   if (path === '/messages' && m === 'GET') { needAdmin(); return json({ ok: true, messages: (await env.DB.prepare('SELECT * FROM contact_messages ORDER BY created_at DESC LIMIT 200').all()).results }); }
   if (at(/^\/messages\/(\d+)$/) && m === 'PATCH') { needAdmin(); const b = await readJson(req); await env.DB.prepare('UPDATE contact_messages SET handled = ? WHERE id = ?').bind(b.handled ? 1 : 0, int(p[1])).run(); return json({ ok: true }); }
@@ -306,6 +381,13 @@ async function getLead(env, id) {
   return l;
 }
 
+// callers only ever reach leads assigned to them; anything else looks like it does not exist
+async function getLeadFor(env, me, id) {
+  const l = await getLead(env, id);
+  if (me.role !== 'admin' && l.assigned_to !== me.id) throw new HttpError(404, 'Lead not found.');
+  return l;
+}
+
 async function notesFor(env, me, leadId) {
   // private notes: only the author and admins
   const { results } = await env.DB.prepare(`SELECT n.id, n.body, n.private, n.created_at, n.user_id, u.name AS author FROM notes n LEFT JOIN users u ON u.id = n.user_id
@@ -314,7 +396,7 @@ async function notesFor(env, me, leadId) {
 }
 
 async function leadDetail(env, me, id) {
-  const l = await getLead(env, id);
+  const l = await getLeadFor(env, me, id);
   const dnc = l.phone_norm ? Boolean(await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(l.phone_norm).first()) : false;
   const calls = (await env.DB.prepare('SELECT c.outcome, c.created_at, u.name FROM calls c LEFT JOIN users u ON u.id = c.user_id WHERE c.lead_id = ? ORDER BY c.created_at DESC LIMIT 50').bind(id).all()).results;
   const meetings = (await env.DB.prepare('SELECT id, starts_at, status, prospect_email, video_link FROM meetings WHERE lead_id = ? ORDER BY starts_at DESC').bind(id).all()).results;
@@ -347,7 +429,7 @@ export async function slots(env) {
 
 async function bookMeeting(req, env, ctx, me) {
   const b = await readJson(req);
-  const lead = await getLead(env, int(b.leadId));
+  const lead = await getLeadFor(env, me, int(b.leadId));
   const email = str(b.prospectEmail, 200).toLowerCase();
   const name = str(b.prospectName, 100);
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter the prospect’s email so we can send the video link and report.');

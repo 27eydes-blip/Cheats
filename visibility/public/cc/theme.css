@@ -1,0 +1,100 @@
+/* Command Center in the public site's look (marketing.gleyde.com, calm design 2026-12):
+   white and soft light-blue surfaces, navy ink, one blue accent, Sora headings, 12-16px rounded corners.
+   Loaded after base.css and cc.css and only re-colors them, so layouts stay the same. */
+
+@font-face {
+  font-family: 'Sora';
+  src: url('/fonts/sora-latin.woff2') format('woff2');
+  font-weight: 600 800;
+  font-display: swap;
+}
+
+:root {
+  --black: #FBFCFE;        /* page */
+  --ink: #FFFFFF;          /* cards */
+  --ink-2: #DFE9F6;        /* tracks, subtle fills */
+  --line: rgba(31, 45, 68, .12);
+  --ivory: #1F2D44;        /* text */
+  --ivory-2: #33435E;
+  --muted: #55647D;
+  --gold: #2F6BD6;         /* the one accent: blue */
+  --gold-bright: #2558B8;
+  --gold-deep: #2558B8;
+  --ice: #F3F7FC;
+  --ice-2: #DFE9F6;
+  --blue-l: #7FAEF0;
+  --pass: #15803D;
+  --warn: #B45309;
+  --fail: #C2334A;
+  --radius: 12px;
+  --serif: 'Sora', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color-scheme: light;
+}
+
+body.cc { background: var(--black); color: var(--ivory); line-height: 1.6; }
+h1, h2, h3 { letter-spacing: -.015em; font-weight: 700; }
+::selection { background: var(--ice-2); color: var(--ivory); }
+:focus-visible { outline-color: var(--gold); }
+a { color: var(--gold-bright); }
+a:hover { color: var(--ivory); }
+
+/* login */
+.login { background: linear-gradient(180deg, var(--ice), var(--black)); }
+.login-card { border-radius: 16px; border-color: var(--ice-2); box-shadow: 0 18px 40px -28px rgba(31, 45, 68, .35); }
+.ornament { display: none; }
+
+/* header: white bar like the site nav */
+.cc-top { background: rgba(255, 255, 255, .94); border-bottom-color: var(--line); box-shadow: 0 1px 0 var(--line); }
+.brand { color: var(--ivory); font-family: var(--serif); font-weight: 700; letter-spacing: -.01em; text-transform: none; font-size: 1.05rem; }
+.brand small { color: var(--gold-bright); letter-spacing: .04em; text-transform: none; font-weight: 600; font-family: var(--sans); font-size: .72rem; }
+.cc-nav a { border-radius: 999px; color: var(--muted); font-weight: 500; }
+.cc-nav a:hover { color: var(--ivory); background: var(--ice); }
+.cc-nav a[aria-current="page"] { border-color: transparent; background: var(--ice-2); color: var(--gold-bright); font-weight: 600; }
+.compliance-bar { background: var(--ice); color: var(--ivory-2); border-bottom-color: var(--line); }
+
+/* surfaces */
+.panel, .card, .stat { border-color: var(--ice-2); border-radius: 16px; background: var(--ink); box-shadow: 0 1px 2px rgba(31, 45, 68, .05); }
+.stat b { font-family: var(--serif); color: var(--ivory); font-weight: 700; }
+.top-caller { border-color: var(--ice-2); border-radius: 16px; background: var(--ice); }
+.top-caller b { color: var(--gold-bright); }
+.progress-bar { border-radius: 999px; overflow: hidden; }
+.progress-bar span, .bar span { background: var(--gold); border-radius: 999px; }
+
+/* buttons: same as the site's .btn and .btn-ghost */
+.btn { border-radius: 12px; background: var(--gold); border-color: var(--gold); color: #fff; font: 600 .95rem/1 var(--sans); letter-spacing: 0; text-transform: none; box-shadow: 0 1px 2px rgba(31, 45, 68, .18); }
+.btn:hover { background: var(--gold-bright); border-color: var(--gold-bright); color: #fff; }
+.btn.ghost { background: #fff; color: var(--ivory); border-color: var(--ice-2); box-shadow: none; }
+.btn.ghost:hover { background: var(--ice); border-color: var(--blue-l); color: var(--ivory); }
+.btn.small { font-size: .85rem; }
+.outcomes .btn { font-size: .9rem; }
+.phone-btn { border-radius: 16px; background: var(--gold); color: #fff; font-family: var(--serif); font-weight: 700; letter-spacing: 0; }
+.phone-btn:hover { background: var(--gold-bright); }
+
+/* forms */
+input, select, textarea { background: #fff; color: var(--ivory); border-color: #C9D6E8; border-radius: 10px; }
+input:focus, select:focus, textarea:focus { border-color: var(--gold); outline: 2px solid rgba(47, 107, 214, .35); }
+.check input { accent-color: var(--gold); }
+
+/* tables, chips, pills */
+.tbl th { font-family: var(--sans); font-weight: 600; color: var(--muted); letter-spacing: .02em; text-transform: none; }
+.tbl tr.me td { background: var(--ice); }
+.chip { border-radius: 999px; border-color: var(--ice-2); background: #fff; color: var(--ivory-2); }
+.chip[aria-pressed="true"] { background: var(--ice-2); border-color: var(--ice-2); color: var(--gold-bright); font-weight: 600; }
+.pill { border: 0; border-radius: 999px; font-weight: 600; padding: .2rem .7rem; }
+.pill.ok { background: #DCFCE7; color: var(--pass); }
+.pill.no { background: #FDE4E8; color: var(--fail); }
+.pill.maybe { background: var(--ice-2); color: var(--gold-bright); }
+.blocked { border-radius: 12px; background: #FDF2F4; }
+.draft { border-radius: 12px; background: #FFF7ED; }
+.ok-box { border-radius: 12px; background: #F0FDF4; }
+.say li { background: var(--ice); border-left-color: var(--gold); border-radius: 0 10px 10px 0; }
+.script h3 { color: var(--gold-bright); font-family: var(--sans); font-weight: 700; }
+.linkish { color: var(--gold-bright); }
+pre.wrap-pre { background: var(--ice); border-radius: 10px; }
+.slot-list { border-radius: 12px; }
+.unowned { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.unowned li { padding: .35rem .8rem; border-radius: 999px; background: var(--ice); font-size: .9rem; }
+
+dialog { border: 1px solid var(--ice-2); border-radius: 16px; background: #fff; color: var(--ivory); box-shadow: 0 30px 60px -30px rgba(31, 45, 68, .45); }
+dialog::backdrop { background: rgba(27, 42, 65, .45); }
