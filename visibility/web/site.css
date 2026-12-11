@@ -748,3 +748,26 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 /* keep room for the calendar while it loads, so the page does not jump */
 .slot-picker { min-height: 31rem; }
 .slot-picker.no-cal { min-height: 0; }
+
+/* ---------- plans (2026-12) ---------- */
+.plans-sec { padding: 3rem 0; background: var(--ice); }
+.plans-sec .section-intro { max-width: 44rem; color: var(--muted); }
+.plans { list-style: none; margin: 1.6rem 0 0; padding: 0; display: grid; gap: 1.1rem; align-items: stretch; }
+@media (min-width: 900px) { .plans { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.plan { position: relative; display: flex; flex-direction: column; padding: 1.5rem 1.35rem 1.35rem; border-radius: var(--r); background: #fff; border: 1px solid var(--ice-2); }
+.plan.rec { border: 2px solid var(--blue); }
+.plan-tag { position: absolute; top: -.8rem; left: 1.2rem; margin: 0; padding: .2rem .75rem; border-radius: 999px; background: var(--blue); color: #fff; font: 600 .78rem/1.4 var(--display); }
+.plan h3 { margin: 0 0 .25rem; font-size: 1.3rem; color: var(--ink); }
+.plan-for { margin: 0 0 1rem; color: var(--muted); font-size: .95rem; line-height: 1.5; min-height: 3em; }
+.plan-price { margin: 0; display: flex; align-items: baseline; gap: .4rem; }
+.plan-price b { font: 700 2.3rem/1 var(--display); letter-spacing: -.02em; color: var(--ink); }
+.plan-price span { color: var(--muted); font-weight: 600; }
+.plan-setup { margin: .45rem 0 0; color: var(--muted); font-size: .95rem; }
+.plan-setup b { color: var(--ink); }
+.plan-sub { margin: 1rem 0 .55rem; padding-top: .9rem; border-top: 1px solid var(--ice-2); font-weight: 600; font-size: .9rem; color: var(--blue-d); }
+.plan-list { list-style: none; margin: 0 0 1.2rem; padding: 0; display: grid; gap: .5rem; flex: 1; align-content: start; }
+.plan-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: .55rem; font-size: .95rem; line-height: 1.45; color: var(--ink); }
+.plan-list svg { width: 20px; height: 20px; margin-top: 1px; color: var(--blue); }
+.plan .btn-mega, .plan .btn-ghost { justify-content: center; width: 100%; font-size: 1rem; padding: .8em 1em; }
+.plans-note { margin: 1.1rem 0 0; color: var(--muted); font-size: .92rem; }
+@media (max-width: 899px) { .plan-for { min-height: 0; } }

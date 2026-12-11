@@ -111,11 +111,19 @@ test('calm design: no hero gem, grid, ticker, or pointer-following buttons', () 
 });
 
 test('the nav: real links to each section, a labelled menu button, and a skip link before it', () => {
-  for (const id of ['how', 'fix', 'faq', 'book', 'check']) {
+  for (const id of ['how', 'fix', 'faq', 'book', 'check', 'plans']) {
     assert.match(html, new RegExp(`href="#${id}"`));
     assert.match(html, new RegExp(`id="${id}"`), `section #${id} exists`);
   }
   assert.match(html, /<button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu" hidden><span class="sr-only">Menu<\/span>/);
   assert.ok(html.indexOf('class="skip"') < html.indexOf('id="topbar"'));
   assert.match(html, /<a class="brand" href="\/" aria-label="Gleyde Marketing, home">/);
+});
+
+test('the plans on the home page match the packages in config.js', async () => {
+  const { PACKAGES } = await import('../src/config.js');
+  const usd = (n) => '$' + n.toLocaleString('en-US');
+  const cards = [...html.matchAll(/<li class="plan[^"]*" data-plan="([a-z]+)"[\s\S]*?<h3>([^<]+)<\/h3>[\s\S]*?class="plan-price"><b>([^<]+)<\/b>[\s\S]*?class="plan-setup">plus <b>([^<]+)<\/b>/g)].map((m) => m.slice(1, 5));
+  assert.deepEqual(cards, PACKAGES.map((p) => [p.id, p.name, usd(p.monthly), usd(p.setup)]));
+  assert.match(text, /Every plan has a 3-month minimum/);
 });
