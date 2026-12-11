@@ -744,3 +744,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .faq details[open] summary::after { background: transparent; color: var(--blue-d); }
 .faq summary:hover { color: var(--blue-d); }
 .faq details > div { padding: 0 2.4rem 1.1rem 0; }
+
+/* keep room for the calendar while it loads, so the page does not jump */
+.slot-picker { min-height: 31rem; }
+.slot-picker.no-cal { min-height: 0; }

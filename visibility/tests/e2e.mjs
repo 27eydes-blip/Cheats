@@ -54,7 +54,8 @@ try {
   await phone.waitForSelector('#menu.open');
   await phone.click('#menu a[href="#faq"]');
   await phone.waitForFunction(() => document.getElementById('menu').hidden);
-  await phone.waitForFunction(() => Math.abs(document.getElementById('faq').getBoundingClientRect().top) < 140);
+  // the FAQ is the last section: on a tall screen the page ends before its top can reach the bar
+  await phone.waitForFunction(() => Math.abs(document.getElementById('faq').getBoundingClientRect().top) < 140 || innerHeight + scrollY >= document.documentElement.scrollHeight - 4);
   await phone.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
 
   log('desktop nav: links scroll to sections, the active one is marked, the bar turns to glass');
