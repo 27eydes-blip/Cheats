@@ -166,43 +166,68 @@ if (bform) {
   const dayFmt = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const timeFmt = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
   const longFmt = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-  let days = [], chosen = null, requestMode = false, loaded = false;
+  let days = new Map(), chosen = null, requestMode = false, loaded = false;
 
   // no open times (or they could not be loaded): the form becomes a plain request for a time
   const toRequest = (msg) => {
     requestMode = true; chosen = null;
-    daysBox.hidden = timesBox.hidden = true;
+    cal.hidden = calDay.hidden = timesBox.hidden = true;
     note.textContent = msg;
     $('#book-title').textContent = 'Request a time';
     $('#c-message-label').textContent = 'What days and times work for you?';
     $('#c-message-hint').textContent = '';
     $('#book-btn-label').textContent = 'Request a meeting';
   };
-  const pick = (btn, box) => { for (const x of box.children) x.setAttribute('aria-pressed', String(x === btn)); };
-  const showDay = (i) => {
-    pick(daysBox.children[i], daysBox);
-    timesBox.replaceChildren(...days[i].slots.map((s) => {
+  const cal = $('#slot-cal'), calDay = $('#cal-day');
+  const key = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const monthFmt = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
+  const fullDayFmt = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const pick = (btn, box) => { for (const x of box.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === btn)); };
+  const showDay = (k, btn) => {
+    pick(btn, daysBox);
+    const list = days.get(k);
+    calDay.textContent = `Open times on ${fullDayFmt.format(new Date(list[0].start))}`;
+    calDay.hidden = false;
+    timesBox.replaceChildren(...list.map((s) => {
       const b = el('button', { type: 'button', class: 'slot', 'aria-pressed': String(chosen === s.start), text: timeFmt.format(new Date(s.start)) });
       b.addEventListener('click', () => { chosen = s.start; pick(b, timesBox); $('#c-slot-err').textContent = ''; $('#book-btn-label').textContent = `Book ${dayFmt.format(new Date(s.start))}, ${timeFmt.format(new Date(s.start))}`; });
       return b;
     }));
     timesBox.hidden = false;
   };
+  // a real calendar: whole weeks from this week to the last open day; days with no open time are greyed out
+  const drawCalendar = () => {
+    const all = [...days.values()].flat();
+    const first = new Date(all[0].start), last = new Date(all[all.length - 1].start);
+    const today = new Date();
+    const from = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay());
+    const to = new Date(last.getFullYear(), last.getMonth(), last.getDate() + (6 - last.getDay()));
+    const cells = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => el('span', { class: 'cal-head', 'aria-hidden': 'true', text: d }));
+    let firstBtn = null, firstKey = null;
+    for (let d = new Date(from); d <= to; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+      const k = key(d), open = days.has(k);
+      const b = el('button', { type: 'button', class: `cal-cell${k === key(today) ? ' today' : ''}`, 'aria-pressed': 'false', disabled: !open, 'aria-label': `${fullDayFmt.format(d)}${open ? '' : ', no open times'}`, text: String(d.getDate()) });
+      if (open) { b.addEventListener('click', () => showDay(k, b)); if (!firstBtn) { firstBtn = b; firstKey = k; } }
+      cells.push(b);
+    }
+    daysBox.replaceChildren(...cells);
+    const m1 = monthFmt.format(first), m2 = monthFmt.format(last);
+    $('#cal-month').textContent = m1 === m2 ? m1 : `${m1} to ${m2}`;
+    cal.hidden = false;
+    showDay(firstKey, firstBtn);
+  };
   const loadSlots = async () => {
     try {
       const r = await fetch('/api/slots', { headers: { accept: 'application/json' } });
       const body = await r.json();
       if (!body.ok) throw new Error();
-      const by = new Map();
-      for (const s of body.slots) { const k = dayFmt.format(new Date(s.start)); if (!by.has(k)) by.set(k, []); by.get(k).push(s); }
-      days = [...by].map(([label, slots]) => ({ label, slots }));
-      if (!days.length) { toRequest('No open times are showing right now. Tell us what works for you and we will confirm a time by email.'); return; }
+      days = new Map();
+      for (const s of body.slots) { const k = key(new Date(s.start)); if (!days.has(k)) days.set(k, []); days.get(k).push(s); }
+      if (!days.size) { toRequest('No open times are showing right now. Tell us what works for you and we will confirm a time by email.'); return; }
       chosen = null;
-      daysBox.replaceChildren(...days.map((d, i) => { const b = el('button', { type: 'button', class: 'slot day', 'aria-pressed': 'false', text: d.label }); b.addEventListener('click', () => showDay(i)); return b; }));
-      daysBox.hidden = false;
       note.textContent = `Calls are ${body.lengthMin} minutes, by video. Times are shown in your time zone${tz ? ` (${tz.replace(/_/g, ' ')})` : ''}.`;
       $('#book-btn-label').textContent = 'Book this time';
-      showDay(0);
+      drawCalendar();
     } catch { toRequest('We could not load the open times. Tell us what works for you and we will confirm a time by email.'); }
   };
   // load the open times once the section is near the screen

@@ -719,3 +719,28 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 /* proof list without check icons (2026-12) */
 .proof-list li { padding-left: .9rem; }
 .proof-list li::before, .proof-list li::after { content: none; }
+
+/* ---------- booking calendar (2026-12) ---------- */
+.cal { margin-bottom: .9rem; }
+.cal-month { margin: 0 0 .5rem; font: 700 1.05rem/1.2 var(--display); color: var(--ink); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; }
+.cal-head { text-align: center; font-size: .74rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding-bottom: .15rem; }
+.cal-cell { min-height: 42px; border-radius: 10px; border: 1px solid rgba(31, 45, 68, .2); background: #fff; color: var(--ink); font: 600 .95rem/1 var(--body); cursor: pointer; transition: border-color .15s, background .15s; }
+.cal-cell:hover:not(:disabled) { border-color: var(--blue); background: var(--ice); }
+.cal-cell:disabled { border-color: transparent; background: transparent; color: #A9B4C6; cursor: default; }
+.cal-cell.today { box-shadow: inset 0 -3px 0 var(--ice-2); }
+.cal-cell[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+.cal-cell:focus-visible { outline: 3px solid rgba(47, 107, 214, .35); outline-offset: 1px; }
+.cal-day { margin: 0 0 .5rem; font-weight: 600; font-size: .95rem; color: var(--ink); }
+.slot-times { margin-bottom: .2rem; }
+
+/* ---------- FAQ: one clean column of plain rows (2026-12) ---------- */
+.faq-sec .narrow { width: min(100% - 2.5rem, 46rem); }
+.faq-list { display: block; margin-top: 1.2rem; border-top: 1px solid var(--ice-2); }
+@media (min-width: 900px) { .faq-list { display: block; } }
+.faq details, .faq details:hover { border: 0; border-bottom: 1px solid var(--ice-2); border-radius: 0; background: transparent; }
+.faq summary { padding: 1rem 2.4rem 1rem 0; font-size: 1.02rem; }
+.faq summary::after { right: 0; width: 24px; height: 24px; margin-top: -12px; background: transparent; color: var(--muted); font-size: 1.35rem; font-weight: 400; }
+.faq details[open] summary::after { background: transparent; color: var(--blue-d); }
+.faq summary:hover { color: var(--blue-d); }
+.faq details > div { padding: 0 2.4rem 1.1rem 0; }
