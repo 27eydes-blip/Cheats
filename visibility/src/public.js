@@ -39,7 +39,7 @@ export async function handleAudit(req, env, ctx, deps = {}) {
   if (leadId) await env.DB.prepare('UPDATE leads SET audit_token = ?, updated_at = ? WHERE id = ?').bind(token, Date.now(), leadId).run();
   if (consent && ctx?.waitUntil) {
     ctx.waitUntil(sendEmail(env, {
-      to: BRAND.contactEmail,
+      to: BRAND.teamInbox,
       subject: `New AI Visibility Check lead: ${result.input.name} (${result.score ?? 'no score'})`,
       text: `${result.input.name}, ${result.input.city}\nIndustry: ${result.input.industry}\nWebsite: ${result.finalUrl}\nContact: ${contact.name} ${contact.email} ${contact.phone}\nScore: ${result.score ?? 'not scored'}\nReport: ${siteUrl(env, req)}/r/${token}`,
     }));
@@ -79,7 +79,7 @@ export async function handleContact(req, env, ctx) {
     .bind(Date.now(), m.name, m.email, m.phone || null, m.business || null, m.website || null, m.message).run();
   const id = r.meta.last_row_id;
   const send = sendEmail(env, {
-    to: BRAND.contactEmail,
+    to: BRAND.teamInbox,
     replyTo: m.email,
     subject: `Website message from ${m.name}${m.business ? ` (${m.business})` : ''}`,
     text: `Name: ${m.name}\nEmail: ${m.email}\nPhone: ${m.phone || '-'}\nBusiness: ${m.business || '-'}\nWebsite: ${m.website || '-'}\n\n${m.message}\n\n(Saved as message #${id} in the Command Center.)`,

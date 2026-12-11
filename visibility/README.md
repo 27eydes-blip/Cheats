@@ -108,7 +108,7 @@ Everything you are likely to change is in **`src/config.js`**:
 - `CALLER_GOALS`: daily call and conversation goals, weekly meeting goal and the lead lock time.
 - `CALLING_HOURS`: the default calling window (8 a.m. to 9 p.m. local) and the per-state overrides (**draft, confirm with counsel**).
 - `LIMITS`: rate limits and fetch limits for the audit.
-- `BRAND`: names and the contact email (gleydetech@gmail.com).
+- `BRAND`: names and the contact email (info@gleydetechnologies.com).
 
 ## Run it locally
 
