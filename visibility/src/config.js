@@ -82,7 +82,10 @@ export const MEETINGS = {
   //        An admin who has not entered any weekly hours yet is left out until they do.
   // 'any': a slot is open when at least one admin is free.
   requires: 'all',
-  daysAhead: 14,
+  daysAhead: 21,
+  // Open hours used until an admin saves their own weekly availability in the Command Center
+  // (Calendar page). Weekdays: 0 = Sunday. Times are minutes after midnight in `timezone`.
+  defaultHours: { weekdays: [1, 2, 3, 4, 5], startMin: 9 * 60, endMin: 17 * 60 },
   minNoticeHours: 2,
   // Video link for confirmations. When env.MEETING_VIDEO_URL is set, it is used for every meeting.
   // Otherwise each meeting gets its own private Jitsi room (free, no account needed).

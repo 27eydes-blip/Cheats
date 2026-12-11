@@ -17,19 +17,9 @@ const web = new URL('../web/', import.meta.url);
 const html = readFileSync(new URL('index.html', pub), 'utf8');
 const text = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
-test('fact strip numbers are real: they match the code', () => {
-  const facts = [...html.matchAll(/class="count" data-to="(\d+)">\d+<\/[^>]+>(?:<\/b>)?<span>([^<]+)</g)].map((m) => [Number(m[1]), m[2]]);
-  const want = {
-    'real checks per scan': ALL_CHECKS.length,
-    'AI and search crawlers tested in robots.txt': AI_BOTS.length,
-    'scored categories': Object.keys(CATEGORIES).length,
-    'pages read, at most': LIMITS.maxPagesPerAudit,
-    'minute walkthrough, free': MEETINGS.lengthMin,
-    'for the check': 0,
-  };
-  assert.equal(facts.length, Object.keys(want).length);
-  for (const [n, label] of facts) assert.equal(n, want[label], label);
+test('the number of checks named on the page is real: it matches the code', () => {
   assert.match(html, new RegExp(`${ALL_CHECKS.length} real checks`));
+  assert.doesNotMatch(html, /fact-strip/);
 });
 
 test('the demo chat is labelled as an illustration, and there is no invented proof', () => {

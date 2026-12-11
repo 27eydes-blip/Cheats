@@ -150,8 +150,13 @@ test('the Worker module exports only functions and handlers (workerd refuses any
 
 test('public booking: lists open times, books one, refuses a taken or made-up time', async () => {
   const env = mkEnv();
-  const none = await (await worker.fetch(new Request(BASE + '/api/slots'), env, ctx)).json();
-  assert.deepEqual(none.slots, [], 'no availability entered yet: no open times');
+  const dflt = await (await worker.fetch(new Request(BASE + '/api/slots'), env, ctx)).json();
+  assert.ok(dflt.slots.length > 50, 'no availability entered yet: the default weekday hours are offered');
+  const local = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
+  for (const s of dflt.slots) {
+    const p = Object.fromEntries(local.formatToParts(new Date(s.start)).map((x) => [x.type, x.value]));
+    assert.ok(!['Sat', 'Sun'].includes(p.weekday) && +p.hour >= 9 && +p.hour < 17, 'default hours are weekdays 9 to 5 Central');
+  }
   await env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, created_at) VALUES ('sam@gleyde.test', 'Sam', 'admin', 'x', 'x', 0)").run();
   for (let d = 0; d < 7; d++) await env.DB.prepare('INSERT INTO availability (user_id, weekday, start_min, end_min) VALUES (1, ?, 0, 1440)').bind(d).run();
   const open = await (await worker.fetch(new Request(BASE + '/api/slots'), env, ctx)).json();

@@ -337,6 +337,11 @@ export async function slots(env) {
   const admins = (await env.DB.prepare("SELECT id FROM users WHERE role = 'admin' AND active = 1").all()).results.map((r) => r.id);
   const availability = (await env.DB.prepare('SELECT user_id, weekday, start_min, end_min FROM availability').all()).results;
   const meetings = (await env.DB.prepare("SELECT starts_at, ends_at, status FROM meetings WHERE status = 'booked' AND starts_at > ?").bind(now() - 86400e3).all()).results;
+  // nobody has saved weekly hours yet: offer the default hours from config.js
+  if (!availability.some((a) => admins.includes(a.user_id)) && MEETINGS.defaultHours) {
+    const h = MEETINGS.defaultHours;
+    return openSlots({ availability: h.weekdays.map((weekday) => ({ user_id: 0, weekday, start_min: h.startMin, end_min: h.endMin })), admins: [0], meetings });
+  }
   return openSlots({ availability, admins, meetings });
 }
 
