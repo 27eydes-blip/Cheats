@@ -85,7 +85,8 @@ export const MEETINGS = {
   daysAhead: 21,
   // Open hours used until an admin saves their own weekly availability in the Command Center
   // (Calendar page). Weekdays: 0 = Sunday. Times are minutes after midnight in `timezone`.
-  defaultHours: { weekdays: [1, 2, 3, 4, 5], startMin: 9 * 60, endMin: 17 * 60 },
+  // Tristan, Dec 2026: weekdays 5 pm to 9 pm Eastern, which is 4 pm to 8 pm in `timezone` (Central).
+  defaultHours: { weekdays: [1, 2, 3, 4, 5], startMin: 16 * 60, endMin: 20 * 60 },
   minNoticeHours: 2,
   // Video link for confirmations. When env.MEETING_VIDEO_URL is set, it is used for every meeting.
   // Otherwise each meeting gets its own private Jitsi room (free, no account needed).
