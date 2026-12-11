@@ -311,3 +311,71 @@ body.home { padding-bottom: 84px; }
 .nav-links a { color: var(--muted); }
 .menu-btn { border-color: var(--ice-2); background: var(--white); color: var(--ink); }
 .mobile-bar { background: rgba(255, 255, 255, .92); border-top-color: var(--line); box-shadow: 0 -10px 30px -20px rgba(10, 22, 48, .35); }
+
+/* ---------- calm design (2026-12): easier on the eyes, fewer effects ----------
+   Softer ink and blue, plain backgrounds, solid-color text, quiet buttons. No diamond, no grid,
+   no glow pulses, no word-by-word headline animation. */
+:root {
+  --navy: #1B2A41;
+  --ink: #1F2D44;
+  --muted: #55647D;
+  --blue: #2F6BD6;
+  --blue-d: #2558B8;
+  --blue-l: #7FAEF0;
+  --ice: #F3F7FC;
+  --ice-2: #DFE9F6;
+  --line: rgba(31, 45, 68, .1);
+  --grad: var(--blue);
+  --grad-text: linear-gradient(var(--blue-d), var(--blue-d));
+  --r: 16px;
+}
+body { background: #FBFCFE; line-height: 1.7; }
+h1, h2, h3, h4 { letter-spacing: -.015em; line-height: 1.15; }
+h2 { font-size: clamp(1.7rem, 4.6vw, 2.5rem); font-weight: 700; }
+:focus-visible { outline-color: var(--blue); }
+::selection { background: var(--ice-2); color: var(--ink); }
+.grad { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--blue-d); }
+
+.btn, .btn-mega { border-radius: 12px; background: var(--blue); font-weight: 600; box-shadow: 0 1px 2px rgba(31, 45, 68, .18); transition: background .2s; }
+.btn:hover, .btn-mega:hover { background: var(--blue-d); transform: none; }
+.btn:active, .btn-mega:active { transform: none; }
+.btn-mega { padding: .9em 1.5em; font-size: clamp(1.02rem, 3.2vw, 1.12rem); letter-spacing: 0; box-shadow: 0 1px 2px rgba(31, 45, 68, .18), 0 8px 20px -12px rgba(47, 107, 214, .55); }
+.btn-mega::before, .btn-mega .sheen, .btn::after { display: none; }
+.btn-mega:hover > svg { transform: none; }
+.btn-ghost { border-radius: 12px; border: 1px solid var(--ice-2); color: var(--ink); background: #fff; font-weight: 600; padding: .9em 1.3em; }
+.btn-ghost:hover { color: var(--ink); border-color: var(--blue-l); background: var(--ice); transform: none; }
+
+.hero { background: linear-gradient(180deg, #F3F7FC, #FBFCFE); padding-bottom: calc(3rem + var(--sheet)); }
+.hero-bg, .mesh { display: none; }
+.pill { animation: none; border: 0; background: var(--ice-2); color: var(--blue-d); box-shadow: none; font-weight: 600; }
+.pill .dot { display: none; }
+.hero h1 { font-size: clamp(2.1rem, 8vw, 3.4rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.12; margin: 1.1rem 0 1.1rem; }
+.slam .w, .shine .w:nth-of-type(n) { animation: none; }
+.shine .w { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--blue-d); padding-bottom: 0; }
+.hero .lead { font-size: clamp(1.05rem, 3.4vw, 1.15rem); max-width: 34rem; }
+.hero-cta { animation: none; }
+.chat { animation: none; border-radius: 16px; border: 1px solid var(--ice-2); box-shadow: 0 18px 40px -28px rgba(31, 45, 68, .35); }
+.tag { color: var(--blue-d); background: var(--ice-2); letter-spacing: .08em; }
+.msg.me { background: var(--blue); font-weight: 500; border-radius: 14px 14px 4px 14px; }
+.ai-list li.you { background: #EAF2FD; outline: 1.5px solid var(--blue-l); font-size: 1rem; }
+.ai-list li.you::before { background: var(--blue); color: #fff; }
+.ai-list li.you::after { display: none; }
+@media (min-width: 980px) {
+  .hero { min-height: 0; padding: calc(96px + 3.5rem) 0 calc(4.5rem + var(--sheet)); }
+  .hero-grid { grid-template-columns: 1.1fr .9fr; gap: 4rem; }
+  .hero h1 { font-size: clamp(2.6rem, 3.6vw, 3.3rem); }
+  .hero-stage { padding-top: 0; }
+}
+
+/* nav: a plain white bar with a hairline border */
+.nav-pill { border-radius: 14px; }
+.nav-pill::after { display: none; }
+.nav-glass { background: rgba(255, 255, 255, .92); box-shadow: 0 0 0 1px var(--line), 0 6px 18px -14px rgba(31, 45, 68, .4); }
+.nav-glass::after { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.brand-gem svg { filter: none; }
+.brand-text b { font-weight: 700; }
+.brand-text small { letter-spacing: .16em; color: var(--muted); }
+.nav-links a { font-weight: 500; }
+.nav-cta { border-radius: 10px; background: var(--blue); box-shadow: none; font-weight: 600; transition: background .2s; }
+.menu-btn { border-radius: 10px; }
+.mobile-bar .btn-mega { font-size: 1.02rem; }

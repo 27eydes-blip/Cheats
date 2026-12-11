@@ -214,16 +214,9 @@ if ('IntersectionObserver' in window) {
   for (const n of revealables) n.classList.add('in');
 }
 
-// ---------- motion effects and the live gem: loaded after the page is interactive ----------
-const afterLoad = (fn) => {
-  const idle = () => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 400));
-  document.readyState === 'complete' ? idle() : addEventListener('load', idle, { once: true });
-};
+// ---------- motion effects: loaded after the page is interactive ----------
 if (document.body.classList.contains('home')) {
   import('./fx.js').then((m) => m.start({ reducedMotion: RM })).catch(() => {});
-  // the still gem image is already showing; the live 3D stone replaces it only where it will run
-  // smoothly (not in light mode, and not with reduced motion, where a still stone is the point)
-  if (!RM && !LITE) afterLoad(() => import('./gem/client.js').then((m) => m.mountGem(document.querySelector('.gem-slot'))).catch(() => {}));
 }
 
 // ---------- Core Web Vitals in the console, during development only ----------

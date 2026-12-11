@@ -574,3 +574,70 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .site-footer { background: var(--white); color: var(--muted); border-top-color: var(--line); }
 .site-footer a { color: var(--blue-d); }
 .site-footer a:hover { color: var(--ink); }
+
+/* ---------- calm design (2026-12): easier on the eyes, fewer effects ---------- */
+.kicker { letter-spacing: .1em; font-weight: 600; color: var(--blue-d); }
+.kicker::before { display: none; }
+.section-intro { font-size: 1.08rem; }
+.btn-mega.pulse::before, .nav-cta::before { display: none; }
+.nav-cta:hover { background: var(--blue-d); }
+.nav-cta:active { transform: none; }
+.topbar.scrolled .nav-pill { transform: none; }
+.brand:hover .brand-gem, .brand:focus-visible .brand-gem { transform: none; }
+.nav-links a::after { display: none; }
+.nav-links a.on { color: var(--blue-d); }
+.nav-glide i { background: var(--ice); }
+.nav-progress { display: none; }
+.menu-sheet { background: #FBFCFE; }
+.menu-sheet a:not(.btn-mega) { font-weight: 700; font-size: clamp(1.6rem, 8vw, 2.2rem); letter-spacing: -.015em; }
+
+/* sections sit one after another on quiet backgrounds: no overlapping rounded sheets */
+.sheet, .facts, .check-sec, .proof, .contact { margin-top: 0; border-radius: 0; box-shadow: none; }
+.facts { background: #fff; border-block: 1px solid var(--line); }
+.fact-strip { padding: 2rem 0; }
+.fact-strip b { font-size: clamp(1.8rem, 6vw, 2.3rem); font-weight: 700; letter-spacing: -.02em; background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--ink); }
+.how { background: #FBFCFE; padding: 4.5rem 0 4rem; }
+.how-steps li { border-radius: var(--r); box-shadow: none; border: 1px solid var(--ice-2); }
+.step-n { letter-spacing: .08em; font-weight: 600; }
+.how-steps h3 { font-size: 1.3rem; font-weight: 700; }
+.fix { background: var(--ice); padding: 4.5rem 0; }
+.morph { animation: none; }
+.bento { perspective: none; }
+.tile { box-shadow: none; border: 1px solid var(--ice-2); background: #fff; }
+.tile::before, .tile::after, .glare { display: none; }
+.tile:hover { box-shadow: none; }
+.ico { width: 44px; height: 44px; border-radius: 12px; background: #E6EFFB; box-shadow: none; }
+.ico svg { width: 24px; height: 24px; stroke: var(--blue-d); }
+.tile:hover .ico { transform: none; }
+.tile:hover .ico svg > * { animation: none; stroke-dasharray: none; }
+.check-sec { background: #FBFCFE; padding: 4.5rem 0; }
+.check-glow { display: none; }
+.glass-panel { border-radius: var(--r); }
+.form-panel, .form-card { border: 1px solid var(--ice-2); box-shadow: 0 18px 40px -30px rgba(31, 45, 68, .35); }
+.form-panel :is(input, select, textarea), .form-card :is(input, select, textarea) { border-radius: 10px; background-color: #fff; border-width: 1px; border-color: rgba(31, 45, 68, .22); }
+.form-panel :is(input, select, textarea):focus, .form-card :is(input, select, textarea):focus { box-shadow: 0 0 0 3px rgba(47, 107, 214, .18); }
+.proof { background: var(--ice); padding: 4.5rem 0; }
+.proof-list li { background: #fff; border-color: var(--ice-2); border-radius: var(--r); }
+.proof-list li::before { background: var(--blue); }
+.faq-sec { background: #FBFCFE; padding: 4.5rem 0; }
+.faq details { border-radius: 12px; border-color: var(--ice-2); }
+.faq details:hover { transform: none; box-shadow: none; border-color: var(--blue-l); }
+.faq summary { font-weight: 600; }
+.faq summary::after { transition: none; }
+.contact { background: var(--ice); padding: 4.5rem 0 4rem; }
+.contact h2 { font-size: clamp(1.7rem, 4.6vw, 2.5rem); }
+.person { border-radius: var(--r); box-shadow: none; }
+.avatar { background: var(--ice-2); box-shadow: none; }
+.avatar.mono { background: var(--blue); outline: 0; }
+.role { letter-spacing: .08em; font-weight: 600; color: var(--muted); }
+.contact .p-mail { border-radius: 10px; }
+.contact-extra .dot { display: none; }
+.site-footer { background: #fff; }
+.sparkle { display: none; }
+
+/* things arriving on scroll: a short, small fade instead of a long slide */
+.fx [data-reveal] { transform: translateY(10px); transition: opacity .45s ease, transform .45s ease; }
+.fx .mask > span { transform: none; transition: none; }
+
+/* the results card and the scan keep their dark look, with square-ish buttons to match */
+.check-sec .results { border-radius: 20px; background: var(--navy); box-shadow: none; }

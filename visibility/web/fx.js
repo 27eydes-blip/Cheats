@@ -18,14 +18,12 @@ export function start({ reducedMotion: RM = false } = {}) {
   // pause the hero's CSS animations while it is off screen
   const hero = $('.hero');
   if (hero) visible(hero, (on) => hero.classList.toggle('off', !on));
-  const FINE = matchMedia('(hover: hover) and (pointer: fine)').matches;
   chat(RM);
   // counters(RM): the count-up is off, so the real numbers are always in the page (crawlers and
   // screen readers used to read "0" until the strip scrolled into view).
   howSteps(RM);
   mobileBar();
-  if (!RM) { sparkles(); parallax(); }
-  if (FINE && !RM) { magnetic(); tilt(); }
+  // Calm design (2026-12): no sparkles, parallax, pointer-following buttons or tilting cards.
 }
 
 // ---------- the illustrated AI chat: types the question, streams the answer ----------
@@ -75,7 +73,6 @@ function chat(RM) {
       await sleep(160);
     }
     const you = $('.ai-list .you');
-    if (you) burst(you, 14);
   })();
 }
 
@@ -122,7 +119,6 @@ function howSteps(RM) {
       steps.forEach((s, k) => { s.classList.toggle('on', k === i); s.classList.toggle('past', k < i); });
       num.textContent = String(i + 1);
       num.classList.remove('bump'); void num.offsetWidth; num.classList.add('bump');
-      if (cur !== -1 && i > cur) burst(steps[i].querySelector('h3'), 8);
       cur = i;
     }
   };
@@ -160,71 +156,5 @@ export function burst(anchor, n = 12) {
     s.style.setProperty('--dy', `${Math.sin(a) * d}px`);
     document.body.append(s);
     setTimeout(() => s.remove(), 950);
-  }
-}
-function sparkles() {
-  for (const sec of $$('.how, .fix, .proof, .faq-sec')) {
-    const end = document.createElement('div');
-    end.setAttribute('aria-hidden', 'true');
-    sec.append(end);
-    const io = visible(end, (on) => {
-      if (!on) return;
-      io.disconnect();
-      const h = sec.querySelector('h2');
-      const hr = h && h.getBoundingClientRect();
-      burst(hr && hr.bottom > 0 && hr.top < innerHeight ? h : end, 12);
-    }, { threshold: 1 });
-  }
-}
-
-// ---------- parallax depth for hero layers (transform only, only while the hero is on screen) ----------
-function parallax() {
-  const layers = $$('[data-parallax]');
-  const hero = $('.hero');
-  if (!layers.length || !hero) return;
-  let live = true, ticking = false;
-  const update = () => {
-    ticking = false;
-    const y = scrollY;
-    for (const l of layers) l.style.translate = `0 ${(y * Number(l.dataset.parallax)).toFixed(1)}px`;
-    $$('.mesh', hero).forEach((m, i) => { m.style.translate = `0 ${(y * (0.12 + i * 0.06)).toFixed(1)}px`; });
-  };
-  visible(hero, (on) => { live = on; });
-  addEventListener('scroll', () => { if (live && !ticking) { ticking = true; tick(() => { update(); return false; }); } }, { passive: true });
-}
-
-// ---------- magnetic buttons: they lean toward the pointer ----------
-function magnetic() {
-  const els = $$('[data-magnetic]').filter((b) => !b.closest('#topbar')); // the nav button has its own
-  let frame = 0, ex = 0, ey = 0;
-  const apply = () => {
-    frame = 0;
-    for (const b of els) {
-      if (b.closest('[hidden]')) continue;
-      const r = b.getBoundingClientRect();
-      if (r.bottom < -100 || r.top > innerHeight + 100) continue;
-      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      const dx = ex - cx, dy = ey - cy;
-      const reach = Math.max(r.width, r.height) / 2 + 70;
-      const d = Math.hypot(dx, dy);
-      b.style.translate = d < reach ? `${(dx * 0.22).toFixed(1)}px ${(dy * 0.3).toFixed(1)}px` : '';
-    }
-  };
-  addEventListener('pointermove', (e) => { ex = e.clientX; ey = e.clientY; if (!frame) { frame = 1; tick(() => { apply(); return false; }); } }, { passive: true });
-}
-
-// ---------- tilt cards: lean toward the pointer, with a soft glare ----------
-function tilt() {
-  for (const c of $$('[data-tilt]')) {
-    const glare = document.createElement('span');
-    glare.className = 'glare'; glare.setAttribute('aria-hidden', 'true');
-    c.append(glare);
-    c.addEventListener('pointermove', (e) => {
-      const r = c.getBoundingClientRect();
-      const px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
-      c.style.transform = `perspective(900px) rotateX(${(-py * 7).toFixed(2)}deg) rotateY(${(px * 7).toFixed(2)}deg) translateY(-4px)`;
-      glare.style.transform = `translate(${(px * 60).toFixed(1)}%, ${(py * 60).toFixed(1)}%)`;
-    });
-    c.addEventListener('pointerleave', () => { c.style.transform = ''; glare.style.transform = ''; });
   }
 }

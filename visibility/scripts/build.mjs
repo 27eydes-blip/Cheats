@@ -64,8 +64,6 @@ for (const w of [360, 720]) img[w] = put(`gem-${w}`, 'webp', readFileSync(join(R
 const blocks = {
   head: [
     `<style>${critical}</style>`,
-    // desktop only: on phones the stone sits below the fold, so it must not compete with the text
-    `<link rel="preload" as="image" href="${img[720]}" media="(min-width: 980px)" imagesrcset="${img[360]} 360w, ${img[720]} 720w" imagesizes="360px" fetchpriority="high">`,
     // the rest of the styles: fetched at once but not render-blocking (media="print" until
     // app.js switches it on); without JavaScript the <noscript> copy applies
     `<link rel="stylesheet" href="${restUrl}" media="print" data-defer>`,

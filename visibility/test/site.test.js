@@ -116,12 +116,9 @@ test('the committed front-end build is current (node scripts/build.mjs)', () => 
   execFileSync(process.execPath, [new URL('../scripts/build.mjs', import.meta.url).pathname, '--check'], { stdio: 'pipe' });
 });
 
-test('the hero gem: a sized still image (no layout shift) that is preloaded, with a hashed, immutable name', () => {
-  const img = html.match(/<img class="gem-still" src="(\/build\/gem-720-\w+\.webp)" srcset="[^"]+" sizes="[^"]+" width="720" height="864" alt=""/);
-  assert.ok(img, 'gem still has width, height, srcset and an empty alt (it is decorative)');
-  assert.match(html, new RegExp(`<link rel="preload" as="image" href="${img[1]}" media="\\(min-width: 980px\\)"`));
-  assert.ok(readFileSync(new URL(img[1].slice(1), pub)).length < 40000, 'gem still stays small');
-  assert.match(html, /<div class="gem-slot" aria-hidden="true">/);
+test('calm design: no hero gem, grid, ticker, or pointer-following buttons', () => {
+  const markup = html.replace(/<style>[\s\S]*?<\/style>/g, '');
+  assert.doesNotMatch(markup, /gem-slot|gem-still|grid-lines|class="marquee"|data-magnetic|data-tilt/);
 });
 
 test('the nav: real links to each section, a labelled menu button, and a skip link before it', () => {
