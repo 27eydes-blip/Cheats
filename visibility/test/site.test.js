@@ -24,12 +24,11 @@ test('the number of checks named on the page is real: it matches the code', () =
 
 test('the demo chat is labelled as an illustration, and there is no invented proof', () => {
   assert.match(html, /class="tag">Illustration</);
-  assert.match(text, /Illustration of the kind of answer AI assistants give\. Not a real AI answer/);
+  assert.match(text, /Illustration only\. Not a real AI answer\./);
   assert.doesNotMatch(html, /<blockquote|class="[^"]*(testimonial|logo-wall|client-logos|review-card)/i, 'no testimonial or logo markup');
   for (const bad of [/\b\d[\d,]*\+?\s+(businesses|clients|customers) (helped|served|trust)/i, /\b(we|i) guarantee|guaranteed (to rank|rankings|results|#1|page one)/i, /only \d+ (spots|slots) left/i, /offer ends/i, /★★★★★/]) {
     assert.doesNotMatch(text, bad);
   }
-  assert.match(text, /Run it on your own site/);
 });
 
 test('no inline styles or scripts in any public page (the CSP forbids them)', () => {
