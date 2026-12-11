@@ -379,3 +379,16 @@ h2 { font-size: clamp(1.7rem, 4.6vw, 2.5rem); font-weight: 700; }
 .nav-cta { border-radius: 10px; background: var(--blue); box-shadow: none; font-weight: 600; transition: background .2s; }
 .menu-btn { border-radius: 10px; }
 .mobile-bar .btn-mega { font-size: 1.02rem; }
+
+/* ---------- compact layout (2026-12): less scrolling, no logo mark ---------- */
+.hero { padding: calc(84px + .5rem) 0 2.25rem; }
+.hero-grid { gap: 1.75rem; }
+.hero h1 { margin: .9rem 0 .9rem; }
+.hero .shine { color: var(--blue-d); }
+.hero-cta { margin-top: 1.25rem; }
+.hero .note { margin-top: .9rem; }
+.brand { padding-left: .5rem; }
+@media (min-width: 980px) {
+  .hero { padding: calc(96px + 2rem) 0 3rem; }
+  .hero-grid { gap: 3.5rem; }
+}
