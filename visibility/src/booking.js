@@ -84,7 +84,7 @@ ${BRAND.contactEmail}`;
     const s = await sendEmail(env, { to: m.email, replyTo: BRAND.contactEmail, subject: `Your call with ${BRAND.division}: ${when}`, text,
       attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] });
     if (s.sent) await env.DB.prepare('UPDATE meetings SET email_sent = 1 WHERE id = ?').bind(meetingId).run();
-    await sendEmail(env, { to: [BRAND.contactEmail, ...BRAND.presenterEmails], replyTo: m.email, subject: `Meeting booked on the website: ${business}, ${fmtWhen(slot.start, MEETINGS.timezone)}`,
+    await sendEmail(env, { to: [...BRAND.teamInbox, ...BRAND.presenterEmails], replyTo: m.email, subject: `Meeting booked on the website: ${business}, ${fmtWhen(slot.start, MEETINGS.timezone)}`,
       text: `Booked by the prospect on the website.\nName: ${m.name}\nEmail: ${m.email}\nPhone: ${fmtPhone(phoneNorm) || m.phone || '-'}\nBusiness: ${m.business || '-'}\nNote: ${m.note || '-'}\nVideo: ${video}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}`,
       attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] });
   };

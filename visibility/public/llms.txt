@@ -6,7 +6,7 @@ Key facts:
 
 - Company: Gleyde Technologies, LLC. Division: Gleyde Marketing.
 - Leadership: Sam Eyde III (CEO and Founder) and Tristan Kerr (COO and CFO). They present every audit walkthrough personally.
-- Contact: gleydetech@gmail.com
+- Contact: info@gleydetechnologies.com
 - Serves: local businesses across the United States, entirely online (video calls, remote fixes).
 - How it works: (1) free audit of the business website, (2) 15-minute online walkthrough of the report, (3) our team fixes the problems remotely for a monthly retainer, with monthly reporting.
 - What we fix: website content (answer-first service pages, FAQ content, service-area pages, specific facts), structured data (LocalBusiness, Organization, Service, FAQPage, Review), Google Business Profile, review request routines, name/address/phone consistency across the web, and crawler access (robots.txt, sitemap, HTTPS).

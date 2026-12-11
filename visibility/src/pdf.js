@@ -194,7 +194,7 @@ export function reportPdf(m, reportUrl) {
     d.ops.push(`${rgb(p.recommended ? '#2563ff' : '#d6e2f5')} RG ${p.recommended ? 1.2 : 0.6} w ${M} ${d.y.toFixed(1)} ${W - 2 * M} ${h.toFixed(1)} re S`);
     d.y -= 10;
   }
-  d.para('Book a free 15-minute online walkthrough: reply to the email this report came with, or write to gleydetech@gmail.com.', { font: 'F2', size: 10, color: '#1d4fe0', after: 4 });
+  d.para('Book a free 15-minute online walkthrough: reply to the email this report came with, or write to info@gleydetechnologies.com.', { font: 'F2', size: 10, color: '#1d4fe0', after: 4 });
   d.para(`Online version of this report: ${reportUrl}`, { size: 8.5, color: '#3d4f6e' });
 
   d.heading('Every check');

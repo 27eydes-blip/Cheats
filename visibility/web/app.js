@@ -285,7 +285,7 @@ if (bform) {
       if (body.fake) { bform.reset(); return; }
       done(body, data);
     } catch {
-      status.textContent = 'We could not reach our server. Email us at gleydetech@gmail.com instead.';
+      status.textContent = 'We could not reach our server. Email us at info@gleydetechnologies.com instead.';
       status.classList.add('error');
     } finally { btn.disabled = false; }
   });
