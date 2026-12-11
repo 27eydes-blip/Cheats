@@ -20,7 +20,8 @@ export function start({ reducedMotion: RM = false } = {}) {
   if (hero) visible(hero, (on) => hero.classList.toggle('off', !on));
   const FINE = matchMedia('(hover: hover) and (pointer: fine)').matches;
   chat(RM);
-  counters(RM);
+  // counters(RM): the count-up is off, so the real numbers are always in the page (crawlers and
+  // screen readers used to read "0" until the strip scrolled into view).
   howSteps(RM);
   mobileBar();
   if (!RM) { sparkles(); parallax(); }
@@ -79,6 +80,7 @@ function chat(RM) {
 }
 
 // ---------- counters: count up the real facts when they scroll into view ----------
+// eslint-disable-next-line no-unused-vars
 function counters(RM) {
   for (const n of $$('.count[data-to]')) {
     const to = Number(n.dataset.to);
@@ -101,7 +103,9 @@ function counters(RM) {
 // ---------- how it works: a sticky stage that steps through 1, 2, 3 as you scroll ----------
 function howSteps(RM) {
   const sec = $('.how'), track = $('.how-track');
-  if (!sec || !track || RM) return;
+  // Off since the light redesign: the pinned stage left two screens of blank space on desktop.
+  // The three steps now show side by side (site.css). Kept here so it can be switched back on.
+  if (!sec || !track || RM || !sec.hasAttribute('data-sticky')) return;
   const steps = $$('.how-steps li'), num = $('.how-num'), ring = $('.how-ring .val'), bar = $('.how-bar i');
   sec.classList.add('is-sticky');
   const C = 326.7;
