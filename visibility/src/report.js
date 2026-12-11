@@ -75,7 +75,7 @@ export function reportHtml(m, token) {
 </head>
 <body class="report">
 <a class="skip" href="#main">Skip to content</a>
-<header class="r-top no-print"><div class="wrap"><a class="brand" href="/"><svg class="gem" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 12 16 30 3 12Z" fill="#2563FF"/><path d="M16 2 22 12 16 30 10 12Z" fill="#22D3EE" opacity=".75"/><path d="M3 12h26" stroke="#fff" stroke-opacity=".5"/></svg><span>Gleyde<small>AI Visibility</small></span></a>
+<header class="r-top no-print"><div class="wrap"><a class="brand" href="/"><span>Gleyde<small>AI Visibility</small></span></a>
 <div class="actions"><a class="btn" href="/r/${e(token)}.pdf" download>Download PDF</a><button class="btn ghost" type="button" id="print">Print</button></div></div></header>
 <main id="main" class="wrap r-main">
   <section class="r-cover">
