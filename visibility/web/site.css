@@ -771,3 +771,8 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .plan .btn-mega, .plan .btn-ghost { justify-content: center; width: 100%; font-size: 1rem; padding: .8em 1em; }
 .plans-note { margin: 1.1rem 0 0; color: var(--muted); font-size: .92rem; }
 @media (max-width: 899px) { .plan-for { min-height: 0; } }
+
+/* plans: setup and monthly work listed separately on each card */
+.plan-carry { margin: 1rem 0 0; padding-top: .9rem; border-top: 1px solid var(--ice-2); font-weight: 600; font-size: .95rem; color: var(--ink); }
+.plan-carry + .plan-sub { border-top: 0; padding-top: 0; margin-top: .7rem; }
+.plan-list.once { flex: none; margin-bottom: 0; }
