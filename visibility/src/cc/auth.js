@@ -89,6 +89,7 @@ export async function changePassword(req, env, user) {
   const row = await env.DB.prepare('SELECT pass_hash, salt FROM users WHERE id = ?').bind(user.id).first();
   const cur = await hashPassword(typeof b.current === 'string' ? b.current : '', row.salt);
   if (!safeEqual(cur.hash, row.pass_hash)) throw new HttpError(400, 'Your current password is incorrect.');
+  if (b.confirm !== undefined && b.confirm !== b.next) throw new HttpError(400, 'The two new passwords do not match.');
   const p = passwordProblem(b.next);
   if (p) throw new HttpError(400, p);
   const h = await hashPassword(b.next);

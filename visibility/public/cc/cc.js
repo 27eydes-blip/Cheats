@@ -50,7 +50,7 @@ $('#login-form').addEventListener('submit', async (e) => {
   } catch (err) { status(st, err.message, false); }
 });
 // show / hide password (the eye button next to each password box)
-for (const b of document.querySelectorAll('.pw-eye')) {
+function wireEye(b) {
   b.addEventListener('click', () => {
     const input = b.parentElement.querySelector('input');
     const show = input.type === 'password';
@@ -58,6 +58,23 @@ for (const b of document.querySelectorAll('.pw-eye')) {
     b.setAttribute('aria-pressed', String(show));
     b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   });
+}
+for (const b of document.querySelectorAll('.pw-eye')) wireEye(b);
+// a password input wrapped with its own eye button (same markup as the sign-in page)
+const SVGNS = 'http://www.w3.org/2000/svg';
+function svgIcon(cls, paths, circle) {
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('class', cls); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) { const p = document.createElementNS(SVGNS, 'path'); p.setAttribute('d', d); svg.append(p); }
+  if (circle) { const c = document.createElementNS(SVGNS, 'circle'); c.setAttribute('cx', '12'); c.setAttribute('cy', '12'); c.setAttribute('r', '3'); svg.append(c); }
+  return svg;
+}
+function pwBox(input) {
+  const b = el('button', { class: 'pw-eye', type: 'button', 'aria-label': 'Show password', 'aria-pressed': 'false' },
+    svgIcon('eye-open', ['M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z'], true),
+    svgIcon('eye-shut', ['M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2']));
+  wireEye(b);
+  return el('div', { class: 'pw-wrap' }, input, b);
 }
 // create account
 const authMode = (signup) => { $('#login-form').hidden = signup; $('#to-signup-wrap').hidden = signup; $('#signup-form').hidden = !signup; (signup ? $('#s-name') : $('#l-email')).focus(); };
@@ -132,11 +149,14 @@ function passwordForm() {
   const st = el('p', { class: 'form-status', role: 'status' });
   const cur = el('input', { type: 'password', id: 'pw-cur', autocomplete: 'current-password' });
   const nxt = el('input', { type: 'password', id: 'pw-new', autocomplete: 'new-password', minlength: '12' });
+  const nxt2 = el('input', { type: 'password', id: 'pw-new2', autocomplete: 'new-password', minlength: '12' });
   return el('form', { onsubmit: async (e) => {
     e.preventDefault();
-    try { await api('POST', '/password', { current: cur.value, next: nxt.value }); $('#dlg').close(); showLogin(); } catch (err) { status(st, err.message, false); }
-  } }, el('div', { class: 'field' }, el('label', { for: 'pw-cur', text: 'Current password' }), cur),
-  el('div', { class: 'field mt-1' }, el('label', { for: 'pw-new', text: 'New password (at least 12 characters)' }), nxt),
+    if (nxt.value !== nxt2.value) { status(st, 'The two new passwords do not match.', false); nxt2.focus(); return; }
+    try { await api('POST', '/password', { current: cur.value, next: nxt.value, confirm: nxt2.value }); $('#dlg').close(); showLogin(); status($('#login-status'), 'Password changed. Sign in with your new password.'); } catch (err) { status(st, err.message, false); }
+  } }, el('div', { class: 'field' }, el('label', { for: 'pw-cur', text: 'Current password' }), pwBox(cur)),
+  el('div', { class: 'field mt-1' }, el('label', { for: 'pw-new', text: 'New password (at least 12 characters)' }), pwBox(nxt)),
+  el('div', { class: 'field mt-1' }, el('label', { for: 'pw-new2', text: 'Confirm new password' }), pwBox(nxt2)),
   el('div', { class: 'actions start mt-2' }, el('button', { class: 'btn', type: 'submit', text: 'Change password' })), st);
 }
 
