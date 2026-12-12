@@ -30,7 +30,7 @@ async function api(method, path, body) {
   return data;
 }
 
-const TZ = () => CFG?.meetings?.timezone || 'America/Chicago';
+const TZ = () => CFG?.meetings?.timezone || 'America/New_York';
 const fmtTime = (t, tz = TZ()) => (t ? new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(t)) : '—');
 const fmtDay = (t, tz = TZ()) => new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(t));
 const money = (c) => (c == null ? '—' : '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -393,13 +393,14 @@ function bookingForm(lead, done) {
   const box = el('div', { class: 'panel mt-1' }, el('p', { class: 'muted', text: 'Loading open times…' }));
   api('GET', '/slots').then(({ slots }) => {
     if (!slots.length) { put(box, el('p', { text: 'No open times right now. Sam and Tristan set their hours on the Calendar page.' })); return; }
-    const tz = lead.timezone || TZ();
+    const tz = TZ();
     const dkey = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(t));
     const days = new Map();
     for (const x of slots) { const k = dkey(x.start); if (!days.has(k)) days.set(k, []); days.get(k).push(x); }
     let chosen = null;
     const times = el('div', { class: 'slot-times', role: 'group', 'aria-label': 'Open times' });
     const dayH = el('p', { class: 'cal-day' });
+    const theirs = el('p', { class: 'small muted m-0', 'aria-live': 'polite' });
     const timeFmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
     const showDay = (k, btn) => {
       for (const c of box.querySelectorAll('.cal-cell')) c.setAttribute('aria-pressed', String(c === btn));
@@ -407,6 +408,7 @@ function bookingForm(lead, done) {
       chosen = null;
       put(times, days.get(k).map((x) => el('button', { type: 'button', class: 'slot', 'aria-pressed': 'false', text: timeFmt.format(new Date(x.start)), onclick: (e) => {
         chosen = x.start; for (const b of times.querySelectorAll('.slot')) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+        theirs.textContent = lead.timezone && lead.timezone !== tz ? `That is ${new Intl.DateTimeFormat('en-US', { timeZone: lead.timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(x.start))} for the business.` : '';
       } })));
     };
     // month grid: Sunday of this week to Saturday after the last open day (dates in the lead's zone)
@@ -443,9 +445,9 @@ function bookingForm(lead, done) {
       } catch (e) { status(st, e.message, false); btn.disabled = false; }
     });
     put(box, el('h2', { text: 'Book the 15-minute call with Sam and Tristan' }),
-      el('p', { class: 'small muted', text: `Same open times as the Book a meeting calendar on the website (Google Meet, at least 48 hours ahead). Times are in the business's time zone (${tz.replace(/^.*\//, '').replace(/_/g, ' ')}).` }),
+      el('p', { class: 'small muted', text: `Same open times as the Book a meeting calendar on the website (Google Meet, at least 48 hours ahead). Times are Eastern time.${lead.timezone && lead.timezone !== tz ? ` The business is in ${lead.timezone.replace(/^.*\//, '').replace(/_/g, ' ')} time, so tell them their local time.` : ''}` }),
       el('div', { class: 'cal' }, el('p', { class: 'cal-month', text: mA === mB ? mA : `${mA} to ${mB}` }), el('div', { class: 'cal-grid' }, cells)),
-      dayH, times,
+      dayH, times, theirs,
       el('div', { class: 'grid-2 mt-1' }, el('div', { class: 'field' }, el('label', { for: 'bk-name', text: 'Prospect name' }), name), el('div', { class: 'field' }, el('label', { for: 'bk-email', text: 'Prospect email' }), email)),
       el('div', { class: 'row mt-2' }, btn), st);
     showDay(firstK, firstBtn);

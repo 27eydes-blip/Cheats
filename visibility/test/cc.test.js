@@ -191,7 +191,7 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
   const slots = (await api('alex', 'GET', '/slots')).body.slots;
   assert.ok(slots.length >= 6 && slots.length <= 24, String(slots.length));
   for (const x of slots) {
-    const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(x.start));
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(x.start));
     assert.equal(p.find((q) => q.type === 'weekday').value, 'Mon');
     const h = Number(p.find((q) => q.type === 'hour').value);
     assert.ok(h >= 9 && h < 12);
