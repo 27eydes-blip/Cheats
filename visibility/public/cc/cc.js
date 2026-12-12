@@ -108,17 +108,17 @@ async function boot() {
     ME = me.user; CFG = me.config; CFG.emailConfigured = me.emailConfigured;
   } catch { showLogin(); return; }
   $('#login-screen').hidden = true; $('#app').hidden = false;
-  $('#who').textContent = `${ME.name} · ${ME.role === 'admin' ? 'Admin' : 'Caller'}`;
+  $('#who').textContent = `${ME.name} · ${ME.role === 'admin' ? 'Owner' : 'Caller'}`;
   renderNav();
   if (!location.hash) location.hash = '#/home';
   route();
 }
 
 const VIEWS = [
-  ['home', 'Home'], ['call', 'Call'], ['pipeline', 'Pipeline'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['compliance', 'Compliance'],
+  ['home', 'Home'], ['call', 'Call'], ['leads', 'Leads'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['compliance', 'Compliance'],
   ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true],
 ];
-const viewLabel = (k, label) => (k === 'pipeline' && !isAdmin() ? 'My leads' : label);
+const viewLabel = (k, label) => label;
 function renderNav() {
   const nav = $('#cc-nav');
   put(nav, ...VIEWS.filter((v) => !v[2] || isAdmin()).map(([k, label]) => el('a', { href: `#/${k}`, 'data-view': k, text: viewLabel(k, label) })));
@@ -126,11 +126,12 @@ function renderNav() {
 window.addEventListener('hashchange', route);
 async function route() {
   if (!ME) return;
-  const name = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
+  let name = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
+  if (name === 'pipeline') name = 'leads'; // old bookmarks
   for (const a of document.querySelectorAll('#cc-nav a')) { if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   const view = $('#view');
   put(view, el('p', { class: 'muted', text: 'Loading…' }));
-  const fn = { home: viewHome, call: viewCall, pipeline: viewPipeline, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, payouts: viewPayouts, team: viewTeam, messages: viewMessages }[name] || viewHome;
+  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, payouts: viewPayouts, team: viewTeam, messages: viewMessages }[name] || viewHome;
   try { await fn(view); } catch (e) { put(view, errorBox(e)); }
   const v = VIEWS.find((x) => x[0] === name) || ['home', 'Home'];
   document.title = `${viewLabel(v[0], v[1])} | Command Center`;
@@ -158,6 +159,72 @@ function passwordForm() {
   el('div', { class: 'field mt-1' }, el('label', { for: 'pw-new', text: 'New password (at least 12 characters)' }), pwBox(nxt)),
   el('div', { class: 'field mt-1' }, el('label', { for: 'pw-new2', text: 'Confirm new password' }), pwBox(nxt2)),
   el('div', { class: 'actions start mt-2' }, el('button', { class: 'btn', type: 'submit', text: 'Change password' })), st);
+}
+
+// ---------- game: levels, XP, ranks, badges ----------
+const num = (n) => Number(n || 0).toLocaleString('en-US');
+const LEVEL_NAMES = { dials: 'Dials', conversations: 'Conversations', booked: 'Audits booked' };
+function levelMeter(key, lv) {
+  const span = Math.max(1, lv.to - lv.from);
+  const done = lv.maxed ? 100 : Math.min(100, Math.round((100 * (lv.value - lv.from)) / span));
+  const fill = el('span', { class: 'meter-fill' + (lv.maxed ? ' maxed' : '') });
+  fill.style.width = done + '%';
+  return el('div', { class: 'meter-row level' },
+    el('div', { class: 'meter-top' }, el('span', {}, el('span', { class: 'lvl-badge', text: lv.maxed ? 'MAX' : `Lv ${lv.level + 1}` }), ' ', LEVEL_NAMES[key]),
+      el('b', { text: lv.maxed ? `${num(lv.value)} · max level` : `${num(lv.value)} / ${num(lv.to)}` })),
+    el('div', { class: 'meter', role: 'progressbar', 'aria-label': `${LEVEL_NAMES[key]}, level ${lv.level + 1}`, 'aria-valuemin': String(lv.from), 'aria-valuemax': String(lv.to), 'aria-valuenow': String(Math.min(lv.value, lv.to)) }, fill),
+    lv.maxed ? null : el('p', { class: 'small muted m-0', text: `${num(lv.to - lv.value)} more to reach level ${lv.level + 2}` }));
+}
+function levelMeters(g) { return ['dials', 'conversations', 'booked'].map((k) => levelMeter(k, g.levels[k])); }
+function rankBlock(g) {
+  const r = g.rank;
+  const fill = el('span', { class: 'meter-fill xp' });
+  fill.style.width = (r.next ? Math.min(100, Math.round((100 * (r.xp - r.from)) / Math.max(1, r.to - r.from))) : 100) + '%';
+  return el('div', { class: 'rank-block' },
+    el('div', { class: 'rank-top' }, el('span', { class: 'rank-num', 'aria-hidden': 'true', text: String(r.level) }),
+      el('div', {}, el('b', { class: 'rank-name', text: r.name }), el('p', { class: 'small muted m-0', text: `Rank ${r.level} · ${num(r.xp)} XP${g.xpToday ? ` · +${num(g.xpToday)} today` : ''}` }))),
+    el('div', { class: 'meter', role: 'progressbar', 'aria-label': 'XP to next rank', 'aria-valuemin': String(r.from), 'aria-valuemax': String(r.to), 'aria-valuenow': String(r.xp) }, fill),
+    el('p', { class: 'small muted m-0', text: r.next ? `${num(r.to - r.xp)} XP to ${r.next}` : 'Top rank. Legend.' }));
+}
+function badgeGrid(list) {
+  return el('ul', { class: 'badges' }, list.map((b) => el('li', { class: b.earned ? 'earned' : 'locked', title: b.desc },
+    el('span', { class: 'badge-icon', 'aria-hidden': 'true', text: b.earned ? '★' : '☆' }), el('b', { text: b.name }), el('span', { class: 'small', text: b.desc }),
+    el('span', { class: 'sr-only', text: b.earned ? ' Earned.' : ' Not earned yet.' }))));
+}
+const XP_NOTE = () => { const x = CFG.game?.xp; return x ? `XP: ${x.dial} per dial, ${x.conversation} per conversation, ${x.booked} per audit booked, ${x.held} when it is held, ${x.closed} when it becomes a client.` : ''; };
+// remember the last levels seen today; when one goes up, celebrate
+function celebrate(g) {
+  if (!g || !ME) return;
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(new Date());
+  const key = `gcc-game-${ME.id}`;
+  let prev = null;
+  try { prev = JSON.parse(localStorage.getItem(key) || 'null'); } catch { prev = null; }
+  const cur = { day, dials: g.levels.dials.level, conversations: g.levels.conversations.level, booked: g.levels.booked.level, rank: g.rank.level, badges: g.badges.filter((b) => b.earned).map((b) => b.id) };
+  try { localStorage.setItem(key, JSON.stringify(cur)); } catch { /* private mode */ }
+  if (!prev) return;
+  const wins = [];
+  if (prev.day === day) for (const k of ['dials', 'conversations', 'booked']) if (cur[k] > prev[k]) { const lv = g.levels[k]; wins.push(lv.maxed ? `${LEVEL_NAMES[k]}: max level today!` : `${LEVEL_NAMES[k]}: level ${lv.level + 1}! Next target: ${num(lv.to)}.`); }
+  if (cur.rank > (prev.rank || 0)) wins.push(`New rank: ${g.rank.name}!`);
+  for (const b of g.badges) if (b.earned && !(prev.badges || []).includes(b.id)) wins.push(`Badge unlocked: ${b.name}`);
+  if (wins.length) levelUp(wins);
+}
+function levelUp(lines) {
+  document.querySelector('.levelup')?.remove();
+  const colors = ['#2F6BD6', '#7FAEF0', '#F5B83D', '#15803D', '#C2334A'];
+  const burst = el('div', { class: 'confetti', 'aria-hidden': 'true' });
+  for (let i = 0; i < 36; i++) {
+    const c = el('i');
+    c.style.left = `${Math.round(Math.random() * 100)}%`;
+    c.style.background = colors[i % colors.length];
+    c.style.animationDelay = `${(Math.random() * 0.4).toFixed(2)}s`;
+    c.style.transform = `rotate(${Math.round(Math.random() * 360)}deg)`;
+    burst.append(c);
+  }
+  const box = el('div', { class: 'levelup', role: 'status' }, burst,
+    el('div', { class: 'levelup-card' }, el('p', { class: 'levelup-h', text: 'Level up!' }), lines.map((t) => el('p', { class: 'm-0', text: t })),
+      el('button', { class: 'btn small mt-1', type: 'button', text: 'Keep going', onclick: () => box.remove() })));
+  document.body.append(box);
+  setTimeout(() => box.remove(), 6000);
 }
 
 // ---------- home ----------
@@ -201,9 +268,9 @@ async function viewHome(view) {
         el('p', { class: 'muted m-0', text: `${h.niche ? `Your niche: ${h.niche}` : 'No niche yet. An admin will set one.'} · ${plural(h.openLeads, 'lead')} left to call` })),
       el('a', { class: 'btn big', href: '#/call', id: 'start-calling', text: 'Start calling' })),
       el('div', { class: 'home-grid' },
-        card('Today', meter(t.dials, t.goal, 'Dials'), meter(t.conversations, t.conversationGoal, 'Conversations'),
-          el('p', { class: 'm-0 mt-1', text: `${plural(t.booked, 'audit')} booked today` }),
-          el('p', { class: 'streak m-0', text: h.streak ? `🔥 ${plural(h.streak, 'day')} in a row at your goal` : 'Hit your dial goal today to start a streak.' })),
+        card('Today\u2019s levels', levelMeters(h.game),
+          el('p', { class: 'streak m-0', text: h.streak ? `🔥 ${plural(h.streak, 'day')} in a row at your goal (${t.goal} dials)` : `Make ${t.goal} dials today to start a streak.` })),
+        card('Your rank', rankBlock(h.game), el('p', { class: 'small muted m-0 mt-1', text: XP_NOTE() })),
         card('Callbacks due today', h.callbacks.length ? el('ul', { class: 'plain-list' }, h.callbacks.map((c) => el('li', { class: c.overdue ? 'overdue' : null },
           el('b', { text: c.business }), el('span', { class: 'muted', text: ` · ${c.phone} · ${c.overdue ? 'overdue, was ' : ''}${fmtTime(c.callbackAt)}` })))) : el('p', { class: 'muted m-0', text: 'No callbacks due today.' })),
         card('Your upcoming audits', upcomingList(h.upcoming, false)),
@@ -212,21 +279,23 @@ async function viewHome(view) {
         card('Leaderboard', r ? el('div', {}, el('p', { class: 'big-num m-0', text: `#${r.place} of ${r.of}` }),
           el('p', { class: 'm-0', text: r.ahead ? `${plural(r.ahead.gap, 'more audit')} this week to pass ${r.ahead.name}.` : (r.booked ? 'You are in first place this week.' : 'Book an audit to get on the board.') }),
           el('a', { href: '#/leaderboard', class: 'small', text: 'See the leaderboard' })) : el('p', { class: 'muted m-0', text: 'Make your first call to join the leaderboard.' })),
-        teamGoal, hours));
+        teamGoal, hours,
+        el('section', { class: 'home-card wide' }, el('h2', { text: `Badges (${h.game.badges.filter((b) => b.earned).length} of ${h.game.badges.length})` }), badgeGrid(h.game.badges))));
+    celebrate(h.game);
     return;
   }
   const a = h.actions;
   const actions = [
     ...a.awaitingApproval.map((u) => ({ text: `${u.name} signed up and is waiting for approval.`, href: '#/team' })),
     ...a.noNiche.map((u) => ({ text: `${u.name} has no niche yet.`, href: '#/team' })),
-    ...a.lowOnLeads.map((u) => ({ text: `${u.name} (${u.niche}) has only ${plural(u.callable, 'lead')} left to call.`, href: '#/pipeline' })),
+    ...a.lowOnLeads.map((u) => ({ text: `${u.name} (${u.niche}) has only ${plural(u.callable, 'lead')} left to call.`, href: '#/leads' })),
     a.unownedLeads ? { text: `${plural(a.unownedLeads, 'lead')} ${a.unownedLeads === 1 ? 'has' : 'have'} no caller yet.`, href: '#/team' } : null,
     a.payoutsOwed.count ? { text: `${plural(a.payoutsOwed.count, 'payout')} owed, ${money(a.payoutsOwed.cents)} total.`, href: '#/payouts' } : null,
   ].filter(Boolean);
   const totals = (label, s) => card(label, el('div', { class: 'stats-strip tight' }, tile(s.dials, 'dials'), tile(s.conversations, 'conversations'), tile(s.booked, 'audits booked'), tile(pct(s.bookingRate), 'booking rate')));
   const p = h.pipeline;
   put(view,
-    el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Team overview' }), el('a', { class: 'btn', href: '#/pipeline', text: 'Open pipeline' })),
+    el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Team overview' }), el('a', { class: 'btn', href: '#/leads', text: 'Open leads' })),
     el('div', { class: 'home-grid' },
       totals('Today', h.today), totals('This week', h.week),
       card('This month', el('ol', { class: 'funnel' }, el('li', {}, el('b', { text: String(p.booked) }), el('span', { text: 'booked' })),
@@ -244,18 +313,10 @@ async function viewHome(view) {
 
 // ---------- caller screen ----------
 async function viewCall(view, skip) {
-  const [next, stats] = await Promise.all([api('GET', '/caller/next' + (skip ? `?skip=${skip}` : '')), api('GET', '/stats').catch(() => null)]);
-  const mine = stats?.me;
-  const goal = mine?.dailyGoal || CFG.goals.dailyCalls;
-  const today = mine?.callsToday || 0;
-  const bar = el('span');
-  const strip = el('div', { class: 'stats-strip' },
-    el('div', { class: 'stat' }, el('b', { text: `${today} / ${goal}` }), el('span', { text: 'calls today' }), el('div', { class: 'progress-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(goal), 'aria-valuenow': String(today), 'aria-label': 'Daily call goal' }, bar)),
-    el('div', { class: 'stat' }, el('b', { text: `${mine?.streak || 0} day${mine?.streak === 1 ? '' : 's'}` }), el('span', { text: 'goal streak' })),
-    el('div', { class: 'stat' }, el('b', { text: String(mine?.conversations || 0) }), el('span', { text: 'conversations this week' })),
-    el('div', { class: 'stat' }, el('b', { text: String(mine?.meetingsBooked || 0) }), el('span', { text: `meetings booked this week (goal ${CFG.goals.weeklyMeetings})` })),
-    isAdmin() ? null : el('div', { class: 'stat' }, el('b', { text: ME.niche || 'None yet' }), el('span', { text: 'your niche' })));
-  bar.style.width = `${Math.min(100, Math.round((100 * today) / goal))}%`;
+  const [next, game] = await Promise.all([api('GET', '/caller/next' + (skip ? `?skip=${skip}` : '')), api('GET', '/game').catch(() => null)]);
+  const strip = game ? el('section', { class: 'game-strip', 'aria-label': 'Your levels today' },
+    el('div', { class: 'game-levels' }, levelMeters(game)), el('div', { class: 'game-rank' }, rankBlock(game))) : null;
+  celebrate(game);
   if (!next.lead) { put(view, el('h1', { text: 'Call' }), strip, el('div', { class: 'panel' }, el('p', { text: next.message }))); return; }
   const { lead, window: win, dnc } = next;
   const fill = (s) => s.replace(/\{business\}/g, lead.business).replace(/\{owner\}/g, lead.owner || 'the owner').replace(/\{city\}/g, lead.city || 'your area')
@@ -288,7 +349,7 @@ async function viewCall(view, skip) {
     const st = el('p', { class: 'form-status', role: 'status' });
     btn.addEventListener('click', async () => { btn.disabled = true; st.textContent = 'Checking their website (about 20 seconds)…'; try { const r = await api('POST', `/leads/${lead.id}/audit`, {}); showAudit(r); } catch (e) { status(st, e.message, false); btn.disabled = false; } });
     auditBox.append(btn, st);
-  } else auditBox.append(el('p', { class: 'small muted', text: 'No website on file: add one in the Pipeline to run the check.' }));
+  } else auditBox.append(el('p', { class: 'small muted', text: 'No website on file: add one on the Leads page to run the check.' }));
   card.append(auditBox);
 
   // notes + outcomes
@@ -311,7 +372,7 @@ async function viewCall(view, skip) {
     } }));
   }
   card.append(el('h2', { text: 'Notes and outcome' }), el('div', { class: 'field' }, el('label', { for: 'call-note', text: 'Note (saved with the outcome)' }), noteIn),
-    el('label', { class: 'check mt-1' }, priv, el('span', { text: 'Private note (only you and admins can see it)' })), outcomes, extra, ost,
+    el('label', { class: 'check mt-1' }, priv, el('span', { text: 'Private note (only you and the owners can see it)' })), outcomes, extra, ost,
     el('div', { class: 'row mt-2' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Skip this lead', onclick: () => viewCall(view, lead.id) })));
   if (next.notes.length) card.append(el('h2', { text: 'Earlier notes' }), next.notes.map(noteEl));
   put(view, el('div', { class: 'split' }, el('div', {}, strip, card), script));
@@ -326,30 +387,54 @@ function callbackForm(lead, send) {
     el('button', { class: 'btn small', type: 'button', text: 'Save callback', onclick: () => { const t = new Date(input.value).getTime(); if (!t) { input.focus(); return; } send('callback', { callbackAt: t }); } })));
 }
 
+// Same open times and the same month calendar as the public "Book a meeting" section: both come
+// from slots() on the server, so callers can only book when Sam and Tristan can take the call.
 function bookingForm(lead, done) {
   const box = el('div', { class: 'panel mt-1' }, el('p', { class: 'muted', text: 'Loading open times…' }));
-  api('GET', '/slots').then(({ slots, timezone }) => {
-    if (!slots.length) { put(box, el('p', { text: 'No open times. An admin needs to add availability on the Calendar page.' })); return; }
-    const list = el('div', { class: 'slot-list', role: 'radiogroup', 'aria-label': 'Open times' });
-    let lastDay = '';
-    for (const s of slots.slice(0, 120)) {
-      const day = fmtDay(s.start, timezone);
-      if (day !== lastDay) { list.append(el('p', { class: 'small muted mt-1', text: day })); lastDay = day; }
-      const id = 'slot-' + s.start;
-      list.append(el('label', { for: id }, el('input', { type: 'radio', name: 'slot', id, value: String(s.start) }),
-        `${new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(s.start))}`,
-        lead.timezone && lead.timezone !== timezone ? el('span', { class: 'small muted', text: ` (${new Intl.DateTimeFormat('en-US', { timeZone: lead.timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(s.start))} for them)` }) : null));
+  api('GET', '/slots').then(({ slots }) => {
+    if (!slots.length) { put(box, el('p', { text: 'No open times right now. Sam and Tristan set their hours on the Calendar page.' })); return; }
+    const tz = lead.timezone || TZ();
+    const dkey = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(t));
+    const days = new Map();
+    for (const x of slots) { const k = dkey(x.start); if (!days.has(k)) days.set(k, []); days.get(k).push(x); }
+    let chosen = null;
+    const times = el('div', { class: 'slot-times', role: 'group', 'aria-label': 'Open times' });
+    const dayH = el('p', { class: 'cal-day' });
+    const timeFmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+    const showDay = (k, btn) => {
+      for (const c of box.querySelectorAll('.cal-cell')) c.setAttribute('aria-pressed', String(c === btn));
+      dayH.textContent = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(days.get(k)[0].start));
+      chosen = null;
+      put(times, days.get(k).map((x) => el('button', { type: 'button', class: 'slot', 'aria-pressed': 'false', text: timeFmt.format(new Date(x.start)), onclick: (e) => {
+        chosen = x.start; for (const b of times.querySelectorAll('.slot')) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+      } })));
+    };
+    // month grid: Sunday of this week to Saturday after the last open day (dates in the lead's zone)
+    const [y0, m0, d0] = dkey(Date.now()).split('-').map(Number);
+    const lastK = [...days.keys()].pop();
+    const [y1, m1, d1] = lastK.split('-').map(Number);
+    const start = new Date(Date.UTC(y0, m0 - 1, d0)); start.setUTCDate(start.getUTCDate() - start.getUTCDay());
+    const end = new Date(Date.UTC(y1, m1 - 1, d1)); end.setUTCDate(end.getUTCDate() + (6 - end.getUTCDay()));
+    const cells = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => el('span', { class: 'cal-head', 'aria-hidden': 'true', text: d }));
+    let firstBtn = null, firstK = null;
+    for (let d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+      const k = d.toISOString().slice(0, 10), open = days.has(k);
+      const label = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(d);
+      const b = el('button', { type: 'button', class: 'cal-cell', 'aria-pressed': 'false', disabled: !open, 'aria-label': `${label}${open ? '' : ', no open times'}`, text: String(d.getUTCDate()) });
+      if (open) { b.addEventListener('click', () => showDay(k, b)); if (!firstBtn) { firstBtn = b; firstK = k; } }
+      cells.push(b);
     }
+    const monthFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+    const mA = monthFmt.format(new Date(Date.UTC(y0, m0 - 1, 1))), mB = monthFmt.format(new Date(Date.UTC(y1, m1 - 1, 1)));
     const name = el('input', { id: 'bk-name', value: lead.owner || '', autocomplete: 'off' });
     const email = el('input', { id: 'bk-email', type: 'email', value: lead.email || '', autocomplete: 'off' });
     const st = el('p', { class: 'form-status', role: 'status' });
     const btn = el('button', { class: 'btn', type: 'button', text: 'Book and send confirmation' });
     btn.addEventListener('click', async () => {
-      const pick = list.querySelector('input:checked');
-      if (!pick) { status(st, 'Pick a time.', false); return; }
+      if (!chosen) { status(st, 'Pick a day and a time.', false); return; }
       btn.disabled = true;
       try {
-        const r = await api('POST', '/meetings', { leadId: lead.id, startsAt: Number(pick.value), prospectName: name.value, prospectEmail: email.value });
+        const r = await api('POST', '/meetings', { leadId: lead.id, startsAt: chosen, prospectName: name.value, prospectEmail: email.value });
         put(box, el('div', { class: 'ok-box', role: 'status' }, el('h2', { text: 'Meeting booked' }), el('p', { text: r.when }),
           el('p', { text: r.email.sent ? 'The confirmation email with the video link, calendar invite and report link is on its way.' : 'Email is not set up on the server: send this confirmation yourself.' }),
           r.email.sent ? null : el('pre', { class: 'wrap-pre', text: r.confirmationText }),
@@ -357,16 +442,20 @@ function bookingForm(lead, done) {
         announce('Meeting booked.');
       } catch (e) { status(st, e.message, false); btn.disabled = false; }
     });
-    put(box, el('h2', { text: 'Book the 15-minute walkthrough' }), list,
+    put(box, el('h2', { text: 'Book the 15-minute call with Sam and Tristan' }),
+      el('p', { class: 'small muted', text: `Same open times as the Book a meeting calendar on the website (Google Meet, at least 48 hours ahead). Times are in the business's time zone (${tz.replace(/^.*\//, '').replace(/_/g, ' ')}).` }),
+      el('div', { class: 'cal' }, el('p', { class: 'cal-month', text: mA === mB ? mA : `${mA} to ${mB}` }), el('div', { class: 'cal-grid' }, cells)),
+      dayH, times,
       el('div', { class: 'grid-2 mt-1' }, el('div', { class: 'field' }, el('label', { for: 'bk-name', text: 'Prospect name' }), name), el('div', { class: 'field' }, el('label', { for: 'bk-email', text: 'Prospect email' }), email)),
       el('div', { class: 'row mt-2' }, btn), st);
+    showDay(firstK, firstBtn);
   }).catch((e) => put(box, errorBox(e)));
   return box;
 }
 
 // ---------- pipeline ----------
-async function viewPipeline(view) {
-  let statusFilter = '', q = '', callerFilter = '';
+async function viewLeads(view) {
+  let statusFilter = isAdmin() ? '' : 'To call', q = '', callerFilter = '';
   const callers = isAdmin() ? (await api('GET', '/users')).users.filter((u) => u.role === 'caller' && u.active) : [];
   const callerSel = isAdmin() ? el('select', { id: 'lead-caller', class: 'inline', onchange: (e) => { callerFilter = e.target.value; load(); } },
     el('option', { value: '', text: 'All callers' }), el('option', { value: 'none', text: 'No caller yet' }),
@@ -378,15 +467,17 @@ async function viewPipeline(view) {
     const d = await api('GET', `/leads?${new URLSearchParams({ status: statusFilter, q, caller: callerFilter })}`);
     const counts = Object.fromEntries(d.counts.map((c) => [c.status, c.n]));
     const total = d.counts.reduce((s, c) => s + c.n, 0);
-    put(chips, ...[['', `All (${total})`], ...CFG.statuses.map((s) => [s, `${s} (${counts[s] || 0})`])].map(([s, label]) =>
+    put(chips, ...[['To call', `To call (${d.toCall})`], ['', `All (${total})`], ...CFG.statuses.map((s) => [s, `${s} (${counts[s] || 0})`])].map(([s, label]) =>
       el('button', { class: 'chip', type: 'button', 'aria-pressed': String(statusFilter === s), text: label, onclick: () => { statusFilter = s; load(); } })));
     put(table, d.leads.length ? el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Leads' }),
-      el('thead', {}, el('tr', {}, ['Business', 'Phone', 'City', 'Industry', 'Status', 'Last call', isAdmin() ? 'Caller' : null, 'Report'].filter(Boolean).map((h) => el('th', { scope: 'col', text: h })))),
-      el('tbody', {}, d.leads.map((l) => el('tr', {},
+      el('thead', {}, el('tr', {}, ['Business', 'Phone', 'City', 'Industry', 'Status', 'Last call', isAdmin() ? 'Caller' : null, 'Report', 'Log a call'].filter(Boolean).map((h) => el('th', { scope: 'col', text: h })))),
+      el('tbody', {}, d.leads.map((l) => el('tr', { class: l.status === 'Callback' && l.callback_at && l.callback_at <= Date.now() ? 'due' : null },
         el('td', {}, el('button', { class: 'linkish', type: 'button', text: l.business, onclick: () => leadDialog(l.id, load) })),
         el('td', { text: l.dnc ? 'DO NOT CALL' : l.phone || '' }), el('td', { text: [l.city, l.state].filter(Boolean).join(', ') }), el('td', { text: l.industry || '' }),
         el('td', { text: l.status }), el('td', { text: l.last_called_at ? fmtTime(l.last_called_at) : '—' }), isAdmin() ? el('td', { text: l.assigned_name || 'No caller yet' }) : null,
-        el('td', {}, l.audit_token ? el('a', { href: `/r/${l.audit_token}`, target: '_blank', rel: 'noopener', text: 'Report' }) : '—'))))) : el('p', { class: 'muted', text: 'No leads match.' }));
+        el('td', {}, l.audit_token ? el('a', { href: `/r/${l.audit_token}`, target: '_blank', rel: 'noopener', text: 'Report' }) : '—'),
+        el('td', {}, l.dnc ? '—' : el('button', { class: 'btn small log-call', type: 'button', text: 'Log call', 'aria-label': `Log a call to ${l.business}`, onclick: () => logCallDialog(l.id, load) })))))) 
+      : el('p', { class: 'muted', text: statusFilter === 'To call' ? 'Nobody left to call right now. New leads show up here as soon as an admin adds them to your niche.' : 'No leads match.' }));
   };
   search.addEventListener('input', () => { q = search.value; clearTimeout(search._t); search._t = setTimeout(load, 250); });
   const file = el('input', { type: 'file', id: 'csv', accept: '.csv,text/csv', class: 'inline' });
@@ -397,18 +488,47 @@ async function viewPipeline(view) {
     if (f.size > 2_000_000) { status(ist, 'That file is over 2 MB. Split it into smaller files.', false); return; }
     try {
       const r = await api('POST', '/leads/import', { csv: await f.text() });
-      status(ist, `Imported ${r.added} lead${r.added === 1 ? '' : 's'}; ${r.assigned} went to the caller who owns that niche. ${r.duplicates} already in the pipeline, ${r.onDncList} on the do-not-call list (kept, never served to callers), ${r.skipped.length} row${r.skipped.length === 1 ? '' : 's'} skipped${r.skipped.length ? ': ' + r.skipped.slice(0, 5).map((s) => `line ${s.line} (${s.reason})`).join('; ') : ''}.`);
+      status(ist, `Imported ${r.added} lead${r.added === 1 ? '' : 's'}; ${r.assigned} went to the caller who owns that niche. ${r.duplicates} already in your leads, ${r.onDncList} on the do-not-call list (kept, never served to callers), ${r.skipped.length} row${r.skipped.length === 1 ? '' : 's'} skipped${r.skipped.length ? ': ' + r.skipped.slice(0, 5).map((s) => `line ${s.line} (${s.reason})`).join('; ') : ''}.`);
       file.value = ''; load();
     } catch (e) { status(ist, e.message, false); }
   });
   const head = isAdmin()
-    ? [el('h1', { text: 'Lead pipeline' }),
+    ? [el('h1', { text: 'Leads' }),
       el('div', { class: 'panel' }, el('div', { class: 'row' }, el('label', { for: 'csv', text: 'Import leads from CSV' }), file),
         el('p', { class: 'small muted', text: 'Columns: business, owner, phone, website, city, state, industry (email optional). The first row must be the headers. Duplicates by phone number are skipped. Each lead goes to the caller who owns its industry (set niches on the Team page).' }), ist)]
-    : [el('h1', { text: 'My leads' }), el('p', { class: 'muted', text: `Only you and the admins can see these.${ME.niche ? ` Your niche: ${ME.niche}.` : ' You do not have a niche yet.'}` })];
+    : [el('h1', { text: 'Leads' }), el('p', { class: 'muted', text: `Your own list: new businesses and callbacks to call, best first. Only you and the owners can see it.${ME.niche ? ` Your niche: ${ME.niche}.` : ' You do not have a niche yet.'}` })];
   put(view, head,
     el('div', { class: 'row' }, el('label', { for: 'lead-q', class: 'sr-only', text: 'Search leads' }), search, callerSel ? [el('label', { for: 'lead-caller', class: 'sr-only', text: 'Filter by caller' }), callerSel] : null), el('div', { class: 'mt-1' }, chips), table);
   await load();
+}
+
+// log a call from the Leads list: same outcomes as the Call screen
+async function logCallDialog(id, reload) {
+  const d = await api('GET', `/leads/${id}`);
+  const lead = { ...d.lead, phone_display: d.lead.phone_display };
+  const noteIn = el('textarea', { id: 'lc-note', rows: '2', maxlength: '4000' });
+  const priv = el('input', { type: 'checkbox', id: 'lc-private' });
+  const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  const extra = el('div');
+  const finish = async () => { $('#dlg').close(); announce('Saved.'); await reload(); const g = await api('GET', '/game').catch(() => null); celebrate(g); };
+  const send = async (outcome, more = {}) => {
+    try { await api('POST', `/leads/${id}/outcome`, { outcome, note: noteIn.value, private: priv.checked, ...more }); await finish(); } catch (e) { status(st, e.message, false); }
+  };
+  const outcomes = el('div', { class: 'outcomes', role: 'group', 'aria-label': 'Call outcome' });
+  for (const [oid, o] of Object.entries(CFG.outcomes)) {
+    if (d.dnc && oid !== 'dnc') continue;
+    outcomes.append(el('button', { class: `btn ${oid === 'booked' ? '' : 'ghost'}`, type: 'button', text: o.label, onclick: () => {
+      if (oid === 'callback') return put(extra, callbackForm(lead, send));
+      if (oid === 'booked') return put(extra, bookingForm(lead, finish));
+      if (oid === 'dnc' && !confirm('Add this number to the do-not-call list?')) return;
+      send(oid);
+    } }));
+  }
+  openDialog(`Log a call: ${lead.business}`, el('div', {},
+    el('p', {}, d.dnc ? el('b', { text: 'On the do-not-call list. Do not call.' }) : [el('a', { href: `tel:+1${lead.phone_norm}`, class: 'phone-link', text: lead.phone_display || '' }), el('span', { class: 'small muted', text: ` · ${d.window.reason}` })]),
+    el('div', { class: 'field' }, el('label', { for: 'lc-note', text: 'Note (saved with the outcome)' }), noteIn),
+    el('label', { class: 'check mt-1' }, priv, el('span', { text: 'Private note (only you and the owners)' })),
+    el('p', { class: 'small muted mt-1 m-0', text: 'What happened?' }), outcomes, extra, st));
 }
 
 async function leadDialog(id, reload) {
@@ -438,7 +558,7 @@ async function leadDialog(id, reload) {
     el('div', { class: 'row mt-1' }, el('button', { class: 'btn small', type: 'button', text: 'Save', onclick: async () => {
       try { await api('PATCH', `/leads/${id}`, { status: sel.value, state: state.value, website: site.value, email: email.value, ...(owner ? { assignedTo: owner.value ? Number(owner.value) : null } : {}) }); status(st, 'Saved.'); reload && reload(); } catch (e) { status(st, e.message, false); }
     } })), st,
-    el('h2', { text: 'Notes' }), el('div', { class: 'field' }, el('label', { for: 'ld-note', text: 'Add a note' }), noteIn), el('label', { class: 'check mt-1' }, priv, el('span', { text: 'Private (only you and admins)' })),
+    el('h2', { text: 'Notes' }), el('div', { class: 'field' }, el('label', { for: 'ld-note', text: 'Add a note' }), noteIn), el('label', { class: 'check mt-1' }, priv, el('span', { text: 'Private (only you and the owners)' })),
     el('div', { class: 'row mt-1' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Add note', onclick: async () => {
       try { const r = await api('POST', `/leads/${id}/notes`, { body: noteIn.value, private: priv.checked }); noteIn.value = ''; put(notes, ...r.notes.map(noteEl)); } catch (e) { status(st, e.message, false); }
     } })), notes,
@@ -587,38 +707,60 @@ async function viewPayouts(view) {
 }
 
 // ---------- admin: team ----------
-async function viewTeam(view) {
+const roleLabel = (r) => (r === 'admin' ? 'Owner' : 'Caller');
+// Approve or deactivate in three steps: open, read what will happen, type the name, confirm.
+function accountDialog(u, done) {
+  const approve = !u.active;
+  const typed = el('input', { id: 'acct-confirm', autocomplete: 'off', spellcheck: 'false' });
+  const st = el('p', { class: 'form-status', role: 'status' });
+  const go = el('button', { class: `btn${approve ? '' : ' danger'}`, type: 'button', id: 'acct-go', disabled: true, text: approve ? `Approve ${u.name}` : `Deactivate ${u.name}` });
+  const ack = el('input', { type: 'checkbox', id: 'acct-ack' });
+  const check = () => { go.disabled = !(ack.checked && typed.value.trim().toLowerCase() === u.name.trim().toLowerCase()); };
+  typed.addEventListener('input', check); ack.addEventListener('change', check);
+  go.addEventListener('click', async () => {
+    go.disabled = true;
+    try { await api('PATCH', `/users/${u.id}`, { active: approve, confirmName: typed.value }); $('#dlg').close(); done(approve ? `${u.name} is approved. Give them a niche so they get leads.` : `${u.name} is deactivated and signed out. Their uncalled leads went back to the pool.`); }
+    catch (e) { status(st, e.message, false); check(); }
+  });
+  openDialog(approve ? 'Approve this account?' : 'Deactivate this account?', el('div', {},
+    el('dl', { class: 'kv' }, el('dt', { text: 'Name' }), el('dd', { text: u.name }), el('dt', { text: 'Email' }), el('dd', { text: u.email }), el('dt', { text: 'Signed up' }), el('dd', { text: fmtTime(u.created_at) })),
+    el('p', { text: approve ? 'They will be able to sign in, see their own leads once you give them a niche, and log calls.' : 'They will be signed out right away and cannot sign in. Their uncalled and callback leads go back to the pool. You can approve them again later.' }),
+    el('p', { class: 'small muted', text: 'Step 1 of 2: tick the box. Step 2 of 2: type their name exactly as shown above.' }),
+    el('label', { class: 'check' }, ack, el('span', { text: approve ? 'I know this person and want them on the team.' : 'I understand what deactivating does.' })),
+    el('div', { class: 'field mt-1' }, el('label', { for: 'acct-confirm', text: `Type "${u.name}" to confirm` }), typed),
+    el('div', { class: 'actions start mt-2' }, go, el('button', { class: 'btn ghost', type: 'button', text: 'Cancel', onclick: () => $('#dlg').close() })), st));
+  ack.focus();
+}
+
+async function viewTeam(view, msg) {
   const [{ users }, niches] = await Promise.all([api('GET', '/users'), api('GET', '/niches')]);
   const list = el('datalist', { id: 'niche-list' }, niches.industries.map((i) => el('option', { value: i })));
   const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
-  const f = { niche: el('input', { id: 'u-niche', list: 'niche-list', maxlength: '80' }), name: el('input', { id: 'u-name' }), email: el('input', { id: 'u-email', type: 'email' }), role: el('select', { id: 'u-role' }, el('option', { value: 'caller', text: 'Caller' }), el('option', { value: 'admin', text: 'Admin' })) };
-  const patch = (u, body, msg) => async () => { try { const r = await api('PATCH', `/users/${u.id}`, body); status(st, r.temporaryPassword ? `${msg} Temporary password for ${u.name} (shown once, send it privately): ${r.temporaryPassword}` : msg); if (!r.temporaryPassword) viewTeam(view); } catch (e) { status(st, e.message, false); } };
-  put(view, el('h1', { text: 'Team' }), st,
-    list,
-    el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Name', 'Email', 'Role', 'Niche', 'Open leads', 'Daily goal', 'Payout share', 'Status', ''].map((t) => el('th', { scope: 'col', text: t })))),
+  if (msg) status(st, msg);
+  const patch = (u, body, okMsg) => async () => { try { await api('PATCH', `/users/${u.id}`, body); status(st, okMsg); } catch (e) { status(st, e.message, false); } };
+  const pending = users.filter((u) => !u.active && u.role === 'caller');
+  put(view, el('h1', { text: 'Team' }), st, list,
+    pending.length ? el('div', { class: 'panel' }, el('h2', { text: `Waiting for approval (${pending.length})` }),
+      el('ul', { class: 'plain-list' }, pending.map((u) => el('li', { class: 'row' }, el('span', { class: 'grow' }, el('b', { text: u.name }), el('span', { class: 'muted', text: ` · ${u.email} · signed up ${fmtTime(u.created_at)}` })),
+        el('button', { class: 'btn small', type: 'button', text: 'Review…', 'data-approve': String(u.id), onclick: () => accountDialog(u, (m) => viewTeam(view, m)) }))))) : null,
+    el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Name', 'Email', 'Role', 'Niche', 'Open leads', 'Daily goal', 'Status', ''].map((t) => el('th', { scope: 'col', text: t })))),
       el('tbody', {}, users.map((u) => {
+        const owner = u.role === 'admin';
         const goal = el('input', { type: 'number', class: 'inline', min: '1', max: '500', value: String(u.daily_goal || CFG.goals.dailyCalls), 'aria-label': `Daily goal for ${u.name}` });
         goal.addEventListener('change', patch(u, { dailyGoal: Number(goal.value) }, 'Goal saved.'));
-        const share = el('select', { class: 'inline', 'aria-label': `Payout share for ${u.name}` }, [['', '—'], ['sam', 'Sam share'], ['tristan', 'Tristan share']].map(([v, t]) => el('option', { value: v, selected: (u.payout_key || '') === v, text: t })));
-        share.addEventListener('change', patch(u, { payoutKey: share.value || null }, 'Payout share saved.'));
         const niche = el('input', { class: 'inline', list: 'niche-list', maxlength: '80', value: u.niche || '', placeholder: 'e.g. Dentist', 'aria-label': `Niche for ${u.name}` });
         niche.addEventListener('change', async () => { try { const r = await api('PATCH', `/users/${u.id}`, { niche: niche.value.trim() || null }); status(st, `Niche saved. ${r.assigned || 0} lead${r.assigned === 1 ? '' : 's'} went to ${u.name}.`); setTimeout(() => viewTeam(view), 1500); } catch (e) { status(st, e.message, false); niche.value = u.niche || ''; } });
-        return el('tr', {}, el('td', { text: u.name }), el('td', { text: u.email }), el('td', { text: u.role }), el('td', {}, u.role === 'caller' && u.active ? niche : u.niche || '—'), el('td', { class: 'num', text: u.role === 'caller' ? String(u.open_leads) : '—' }), el('td', {}, goal), el('td', {}, u.role === 'admin' ? share : '—'),
-          el('td', { text: u.active ? 'Active' : 'Inactive' }),
-          el('td', {}, el('div', { class: 'row' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Reset password', onclick: patch(u, { resetPassword: true }, 'Password reset.') }),
-            u.id !== ME.id ? el('button', { class: 'btn small ghost', type: 'button', text: u.active ? 'Deactivate' : 'Activate', onclick: patch(u, { active: !u.active }, 'Saved.') }) : null)));
+        return el('tr', {}, el('td', { text: u.name }), el('td', { text: u.email }), el('td', { text: roleLabel(u.role) }),
+          el('td', {}, !owner && u.active ? niche : u.niche || '—'), el('td', { class: 'num', text: owner ? '—' : String(u.open_leads) }),
+          el('td', {}, owner ? '—' : goal), el('td', { text: u.active ? 'Active' : 'Inactive' }),
+          el('td', {}, owner ? el('span', { class: 'small muted', text: u.id === ME.id ? 'You' : 'Protected' })
+            : el('button', { class: `btn small ${u.active ? 'ghost' : ''}`, type: 'button', text: u.active ? 'Deactivate…' : 'Approve…', onclick: () => accountDialog(u, (m) => viewTeam(view, m)) })));
       })))),
-    users.some((u) => !u.active) ? el('p', { class: 'small', text: 'New account requests from the Create account button show as Inactive. Press Activate only for people you know, then give callers a niche.' }) : null,
+    el('p', { class: 'small muted', text: 'Owner accounts (Sam and Tristan) are protected: nobody can change them from here, not even the other owner. Only the person who owns an account can change its password (the Password button at the top). New callers sign up with Create account on the sign-in page; approve only people you know.' }),
     el('p', { class: 'small muted', text: 'Each caller owns one niche (an industry, spelled like the Industry column of your lead lists). Their leads are private to them. Changing or clearing a niche hands that caller’s uncalled and callback leads back to the pool.' }),
     el('div', { class: 'panel mt-2' }, el('h2', { text: 'Leads with no caller yet' }),
       niches.unowned.length ? el('ul', { class: 'unowned' }, niches.unowned.map((x) => el('li', {}, el('b', { text: x.industry || '(no industry)' }), ` · ${x.n} lead${x.n === 1 ? '' : 's'}`)))
-        : el('p', { class: 'muted', text: 'Every open lead has a caller.' })),
-    el('div', { class: 'panel mt-2' }, el('h2', { text: 'Add a team member' }),
-      el('form', { onsubmit: async (e) => { e.preventDefault(); try { const r = await api('POST', '/users', { name: f.name.value, email: f.email.value, role: f.role.value, niche: f.role.value === 'caller' ? f.niche.value : '' }); await viewTeam(view); const s2 = $('#view .form-status'); status(s2, `Added. Temporary password (shown once, send it privately): ${r.temporaryPassword}.${r.nicheError ? ' Niche not set: ' + r.nicheError : r.assigned ? ` ${r.assigned} leads went to them.` : ''}`, !r.nicheError); } catch (err) { status(st, err.message, false); } } },
-        el('div', { class: 'grid-2' }, el('div', { class: 'field' }, el('label', { for: 'u-name', text: 'Name' }), f.name), el('div', { class: 'field' }, el('label', { for: 'u-email', text: 'Email' }), f.email),
-          el('div', { class: 'field' }, el('label', { for: 'u-role', text: 'Role' }), f.role),
-          el('div', { class: 'field' }, el('label', { for: 'u-niche', text: 'Niche (callers only)' }), f.niche)),
-        el('div', { class: 'actions start mt-1' }, el('button', { class: 'btn', type: 'submit', text: 'Add' })))));
+        : el('p', { class: 'muted', text: 'Every open lead has a caller.' })));
 }
 
 // ---------- admin: messages ----------

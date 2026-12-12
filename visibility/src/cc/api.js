@@ -13,10 +13,12 @@ import { runAudit } from '../audit/index.js';
 import { saveAudit, siteUrl } from '../public.js';
 import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
-import { CALLER_GOALS, MEETINGS, PAYOUT_SPLIT, PACKAGES, CALLING_HOURS, BRAND } from '../config.js';
+import { CALLER_GOALS, CALLER_GAME, MEETINGS, PAYOUT_SPLIT, PACKAGES, CALLING_HOURS, BRAND } from '../config.js';
 import { CALL_SCRIPT } from './script.js';
 import { signup, verify } from './signup.js';
-import { homeData } from './home.js';
+import { homeData, dayBounds } from './home.js';
+import { loadGame } from './game.js';
+import { streak as goalStreak } from './stats.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -82,10 +84,16 @@ export async function handleCc(req, env, ctx, deps = {}) {
   if (path === '/me' && m === 'GET') {
     return json({
       ok: true, user: { ...me, niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, outcomes: OUTCOMES, goals: CALLER_GOALS, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name })), ...(admin ? { payoutSplit: PAYOUT_SPLIT } : {}) },
+      config: { statuses: STATUSES, outcomes: OUTCOMES, goals: CALLER_GOALS, game: CALLER_GAME, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name })), ...(admin ? { payoutSplit: PAYOUT_SPLIT } : {}) },
     });
   }
   if (path === '/password' && m === 'POST') return changePassword(req, env, me);
+  if (path === '/game' && m === 'GET') {
+    const t = now(); const { start, end } = dayBounds(t);
+    const goal = (await env.DB.prepare('SELECT daily_goal FROM users WHERE id = ?').bind(me.id).first('daily_goal')) || CALLER_GOALS.dailyCalls;
+    const times = (await env.DB.prepare('SELECT created_at FROM calls WHERE user_id = ? AND created_at >= ?').bind(me.id, t - 400 * 86400e3).all()).results.map((r) => r.created_at);
+    return json({ ok: true, ...(await loadGame(env, me.id, { todayStart: start, todayEnd: end, streak: goalStreak(times, goal, t) })) });
+  }
   if (path === '/home' && m === 'GET') return json({ ok: true, ...(await homeData(env, me)) });
 
   // ---------- leads ----------
@@ -94,7 +102,9 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const q = str(url.searchParams.get('q') || '', 80).toLowerCase();
     const page = Math.max(0, int(url.searchParams.get('page') || 0) || 0);
     const where = [], args = [];
-    if (status && STATUSES.includes(status)) { where.push('l.status = ?'); args.push(status); }
+    const toCall = status === 'To call';
+    if (toCall) where.push("l.status IN ('New', 'Called', 'No Answer', 'Callback') AND d.phone_norm IS NULL");
+    else if (status && STATUSES.includes(status)) { where.push('l.status = ?'); args.push(status); }
     const cw = [], ca = [];
     if (!admin) { cw.push('assigned_to = ?'); ca.push(me.id); }
     else {
@@ -106,10 +116,11 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (q) { where.push('(lower(l.business) LIKE ? OR lower(l.city) LIKE ? OR l.phone_norm LIKE ? OR lower(l.owner) LIKE ?)'); const like = `%${q.replace(/[%_]/g, '')}%`; args.push(like, like, `%${q.replace(/\D/g, '') || '~'}%`, like); }
     const sql = `SELECT l.id, l.business, l.owner, l.phone, l.city, l.state, l.industry, l.website, l.status, l.source, l.callback_at, l.last_called_at, l.call_count, l.audit_token, l.assigned_to,
       (SELECT name FROM users WHERE id = l.assigned_to) AS assigned_name, (d.phone_norm IS NOT NULL) AS dnc
-      FROM leads l LEFT JOIN dnc d ON d.phone_norm = l.phone_norm ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY l.updated_at DESC LIMIT 100 OFFSET ?`;
-    const { results } = await env.DB.prepare(sql).bind(...args, page * 100).all();
+      FROM leads l LEFT JOIN dnc d ON d.phone_norm = l.phone_norm ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${toCall ? "CASE WHEN l.status = 'Callback' AND l.callback_at <= ? THEN 0 WHEN l.status = 'New' THEN 1 WHEN l.status = 'Callback' THEN 3 ELSE 2 END, COALESCE(l.callback_at, l.last_called_at, 0), l.id" : 'l.updated_at DESC'} LIMIT 100 OFFSET ?`;
+    const { results } = await env.DB.prepare(sql).bind(...args, ...(toCall ? [now()] : []), page * 100).all();
+    const toCallN = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads l LEFT JOIN dnc d ON d.phone_norm = l.phone_norm WHERE l.status IN ('New', 'Called', 'No Answer', 'Callback') AND d.phone_norm IS NULL${cw.length ? ' AND ' + cw.map((w) => 'l.' + w).join(' AND ') : ''}`).bind(...ca).first('n')) || 0;
     const counts = (await env.DB.prepare(`SELECT status, COUNT(*) n FROM leads ${cw.length ? 'WHERE ' + cw.join(' AND ') : ''} GROUP BY status`).bind(...ca).all()).results;
-    return json({ ok: true, leads: results, counts });
+    return json({ ok: true, leads: results, counts, toCall: toCallN });
   }
   if (path === '/leads/import' && m === 'POST') {
     needAdmin();
@@ -325,47 +336,39 @@ export async function handleCc(req, env, ctx, deps = {}) {
   }
   if (path === '/users' && m === 'POST') {
     needAdmin();
-    const b = await readJson(req);
-    const email = str(b.email, 200).toLowerCase(), name = str(b.name, 100);
-    if (!EMAIL_RE.test(email) || name.length < 2) throw new HttpError(400, 'Enter a name and a valid email.');
-    if (!['admin', 'caller'].includes(b.role)) throw new HttpError(400, 'Role must be admin or caller.');
-    const pw = typeof b.password === 'string' && b.password ? b.password : randomToken(12);
-    const prob = passwordProblem(pw);
-    if (prob) throw new HttpError(400, prob);
-    const h = await hashPassword(pw);
-    try {
-      await env.DB.prepare('INSERT INTO users (email, name, role, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(email, name, b.role, h.hash, h.salt, now()).run();
-    } catch { throw new HttpError(409, 'A user with that email already exists.'); }
-    let assigned = 0;
-    if (b.role === 'caller' && typeof b.niche === 'string' && b.niche.trim()) {
-      const id = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first('id');
-      try { assigned = await setNiche(env, id, b.niche); } catch (e) { return json({ ok: true, temporaryPassword: b.password ? undefined : pw, nicheError: e.message }); }
-    }
-    return json({ ok: true, temporaryPassword: b.password ? undefined : pw, assigned });
+    // Only the person who owns an account sets its password: new people use Create account, an admin approves them.
+    throw new HttpError(403, 'New team members use the Create account button on the sign-in page. Approve them here once they have.');
   }
   if (at(/^\/users\/(\d+)$/) && m === 'PATCH') {
     needAdmin();
     const id = int(p[1]);
     const b = await readJson(req);
+    const target = await env.DB.prepare('SELECT id, name, role, active FROM users WHERE id = ?').bind(id).first();
+    if (!target) throw new HttpError(404, 'User not found.');
+    // Admin accounts are protected from everyone, the other admin included.
+    if (target.role === 'admin') throw new HttpError(403, 'Admin accounts cannot be changed from the Team page. Each admin manages only their own password.');
+    // Account info (password, name, email, role) belongs to the account owner alone.
+    if (b.resetPassword !== undefined || b.role !== undefined || b.payoutKey !== undefined || b.name !== undefined || b.email !== undefined) throw new HttpError(403, 'Only the person who owns this account can change its password or account details.');
     const sets = [], args = [];
-    if (typeof b.active === 'boolean') { if (id === me.id && !b.active) throw new HttpError(400, 'You cannot deactivate yourself.'); sets.push('active = ?'); args.push(b.active ? 1 : 0); }
-    if (['admin', 'caller'].includes(b.role)) { if (id === me.id) throw new HttpError(400, 'You cannot change your own role.'); sets.push('role = ?'); args.push(b.role); }
+    if (typeof b.active === 'boolean' && Boolean(target.active) !== b.active) {
+      // approve / deactivate: the admin must type the person's name to confirm
+      if (str(b.confirmName, 100).trim().toLowerCase() !== String(target.name).trim().toLowerCase()) throw new HttpError(400, `To confirm, type the name exactly as shown: ${target.name}`);
+      sets.push('active = ?'); args.push(b.active ? 1 : 0);
+    }
     if (b.dailyGoal !== undefined) { const g = int(b.dailyGoal); if (!(g >= 1 && g <= 500)) throw new HttpError(400, 'Daily goal must be 1 to 500.'); sets.push('daily_goal = ?'); args.push(g); }
-    if (b.payoutKey !== undefined) { if (![null, 'sam', 'tristan'].includes(b.payoutKey)) throw new HttpError(400, 'Unknown payout share.'); sets.push('payout_key = ?'); args.push(b.payoutKey); }
-    let temp, assigned;
+    let assigned;
     if (b.niche !== undefined) {
       const u = await env.DB.prepare('SELECT role, active FROM users WHERE id = ?').bind(id).first();
       if (!u) throw new HttpError(404, 'User not found.');
       if (u.role !== 'caller' && b.niche) throw new HttpError(400, 'Only callers own a niche.');
       assigned = await setNiche(env, id, b.niche === null ? '' : b.niche);
-      if (!sets.length && !b.resetPassword) return json({ ok: true, assigned });
+      if (!sets.length) return json({ ok: true, assigned });
     }
-    if (b.resetPassword) { temp = randomToken(12); const h = await hashPassword(temp); sets.push('pass_hash = ?', 'salt = ?'); args.push(h.hash, h.salt); }
     if (!sets.length) throw new HttpError(400, 'Nothing to change.');
     await env.DB.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...args, id).run();
-    if (b.resetPassword || b.active === false) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id).run();
-    if (b.active === false || b.role === 'admin') { await env.DB.prepare('DELETE FROM caller_niches WHERE user_id = ?').bind(id).run(); await releaseLeads(env, id, null); }
-    return json({ ok: true, temporaryPassword: temp, assigned });
+    if (b.active === false) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id).run();
+    if (b.active === false) { await env.DB.prepare('DELETE FROM caller_niches WHERE user_id = ?').bind(id).run(); await releaseLeads(env, id, null); }
+    return json({ ok: true, assigned });
   }
   if (path === '/niches' && m === 'GET') {
     needAdmin();

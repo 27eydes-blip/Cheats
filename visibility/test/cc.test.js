@@ -154,7 +154,9 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
   await api('sam', 'PATCH', `/users/${uid('Bo')}`, { niche: 'Roofer' });
   const dentist = await env.DB.prepare("SELECT assigned_to FROM leads WHERE industry = 'Dentist'").first('assigned_to');
   assert.equal(dentist, uid('Bo'), 'a lead marked do-not-call is closed and stays put');
-  assert.equal((await api('sam', 'PATCH', `/users/${uid('Alex')}`, { active: false })).status, 200);
+  assert.equal((await api('sam', 'PATCH', `/users/${uid('Alex')}`, { active: false })).status, 400, 'deactivating needs the typed name');
+  assert.equal((await api('sam', 'PATCH', `/users/${uid('Alex')}`, { active: false, confirmName: 'Alex' })).status, 400);
+  assert.equal((await api('sam', 'PATCH', `/users/${uid('Alex')}`, { active: false, confirmName: ' alex caller ' })).status, 200);
   assert.equal((await api('sam', 'PATCH', `/users/${uid('Bo')}`, { niche: 'Plumber' })).status, 200, 'the niche is free once its caller is deactivated');
   const plumberLead = await env.DB.prepare("SELECT assigned_to, status FROM leads WHERE industry = 'Plumber'").first();
   assert.equal(plumberLead.status, 'Closed Won');
@@ -285,7 +287,9 @@ test('create account: callers wait for an admin, founders confirm by email, nobo
   assert.equal((await login('alex@gleyde.test', 'someone elses password')).status, 401);
   // admin activates the request
   const cy = (await api('sam', 'GET', '/users')).body.users.find((x) => x.email === 'cy@example.org');
-  assert.equal((await api('sam', 'PATCH', `/users/${cy.id}`, { active: true })).status, 200);
+  assert.equal((await api('sam', 'PATCH', `/users/${cy.id}`, { active: true })).status, 400, 'approving needs the typed name');
+  assert.equal((await login('cy@example.org', 'a long enough password')).status, 401);
+  assert.equal((await api('sam', 'PATCH', `/users/${cy.id}`, { active: true, confirmName: cy.name })).status, 200);
   assert.equal((await login('cy@example.org', 'a long enough password')).status, 200);
 
   // founder address: needs email; with email it sends a one-time link that makes an admin
@@ -372,4 +376,50 @@ test('home: callers see their own day and money only, admins see the team', asyn
   assert.deepEqual(sam.actions.payoutsOwed, { count: 2, cents: 135000 });
   assert.equal(sam.upcoming[0].bookedBy, 'Alex Caller');
   assert.equal((await worker.fetch(new Request(BASE + '/api/cc/home', { headers: { origin: BASE } }), env, ctx)).status, 401);
+});
+
+test('game: level ladders, XP ranks, badges, /game and the To call list', async () => {
+  const { ladder, rankFor, gameState } = await import('../src/cc/game.js');
+  assert.deepEqual(ladder(0, [10, 25, 50]), { value: 0, level: 0, of: 3, from: 0, to: 10, maxed: false });
+  assert.deepEqual(ladder(12, [10, 25, 50]), { value: 12, level: 1, of: 3, from: 10, to: 25, maxed: false });
+  assert.equal(ladder(25, [10, 25, 50]).to, 50, 'hitting a target moves to the next one');
+  assert.equal(ladder(60, [10, 25, 50]).maxed, true);
+  assert.equal(rankFor(0).name, 'Rookie');
+  assert.equal(rankFor(250).name, 'Dialer');
+  assert.equal(rankFor(10 ** 7).next, null);
+  const g = gameState({ today: { dials: 12, conversations: 2, booked: 1 }, life: { dials: 12, conversations: 2, booked: 1, held: 0, closed: 0 }, best: { dials: 12, booked: 1 }, streak: 0 });
+  assert.equal(g.xpToday, 12 + 10 + 50);
+  assert.deepEqual(g.badges.filter((b) => b.earned).map((b) => b.id), ['first-dial', 'first-talk', 'first-book']);
+
+  const { env, api } = await setup();
+  await api('sam', 'POST', '/leads/import', { csv: CSV });
+  await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
+  const acme = await env.DB.prepare("SELECT id FROM leads WHERE business LIKE 'Acme%'").first('id');
+  const g0 = (await api('alex', 'GET', '/game')).body;
+  assert.equal(g0.levels.dials.level, 0);
+  assert.equal(g0.rank.name, 'Rookie');
+  const list = (await api('alex', 'GET', '/leads?status=To%20call')).body;
+  assert.equal(list.toCall, 1);
+  assert.equal(list.leads[0].id, acme);
+  assert.equal((await api('alex', 'POST', `/leads/${acme}/outcome`, { outcome: 'no_answer' })).status, 200, 'a caller can log a call from the list');
+  const g1 = (await api('alex', 'GET', '/game')).body;
+  assert.equal(g1.levels.dials.value, 1);
+  assert.equal(g1.rank.xp, 1);
+  assert.ok(g1.badges.find((b) => b.id === 'first-dial').earned);
+  assert.equal((await api('bo', 'GET', '/leads?status=To%20call')).body.toCall, 0, 'Bo does not see Alex\'s list');
+  const home = (await api('alex', 'GET', '/home')).body;
+  assert.equal(home.game.levels.dials.value, 1);
+  assert.equal((await api('sam', 'GET', '/home')).body.game, undefined);
+});
+
+test('accounts: owners are protected, only the owner of an account changes its password or details', async () => {
+  const { api } = await setup();
+  for (const body of [{ active: false, confirmName: 'Tristan Kerr' }, { dailyGoal: 10 }, { niche: 'Plumber' }, { resetPassword: true }])
+    assert.equal((await api('sam', 'PATCH', '/users/2', body)).status, 403, `Sam cannot change Tristan: ${JSON.stringify(body)}`);
+  assert.equal((await api('sam', 'PATCH', '/users/1', { dailyGoal: 10 })).status, 403, 'not even their own owner row');
+  for (const body of [{ resetPassword: true }, { role: 'admin' }, { payoutKey: 'sam' }, { name: 'X' }, { email: 'x@y.z' }])
+    assert.equal((await api('sam', 'PATCH', '/users/3', body)).status, 403, `account info is the owner's: ${JSON.stringify(body)}`);
+  assert.equal((await api('sam', 'POST', '/users', { name: 'New', email: 'n@x.test', role: 'caller' })).status, 403, 'no accounts with admin-chosen passwords');
+  assert.equal((await api('sam', 'PATCH', '/users/3', { dailyGoal: 80 })).status, 200, 'work settings still editable');
+  assert.equal((await api('alex', 'PATCH', '/users/4', { active: false, confirmName: 'Bo Caller' })).status, 403);
 });
