@@ -2641,8 +2641,14 @@ const dayKey=()=>S?S.phase+(S.phase==="regular"?S.day:S.phase==="ctourn"?S.ct.ro
 const seasonLabel=y=>`${y-1}-${String(y).slice(2)}`;
 
 // ===================== RECORDS & RANKINGS =====================
-function record(id){let w=0,l=0;for(const g of S.results){if(g.h!==id&&g.a!==id)continue;const me=g.h===id?g.hs:g.as,th=g.h===id?g.as:g.hs;me>th?w++:l++}return {w,l}}
-function confRec(id){let w=0,l=0;const c=T(id).conf;for(const g of S.results){if(g.type!=="reg"||(g.h!==id&&g.a!==id))continue;const o=g.h===id?g.a:g.h;if(T(o).conf!==c)continue;const me=g.h===id?g.hs:g.as,th=g.h===id?g.as:g.hs;me>th?w++:l++}return {w,l}}
+// Records are read thousands of times per screen; build them once per new result instead of rescanning every game each time.
+let RECX={r:null,n:-1,s:null,m:null};
+function recIdx(){const R=S.results;if(RECX.r===R&&RECX.n===R.length&&RECX.s===S.season&&RECX.m)return RECX.m;const m=new Map(),get=id=>{let e=m.get(id);if(!e){e={w:0,l:0,cw:0,cl:0,gp:0};m.set(id,e)}return e};
+  for(const g of R){const H=get(g.h),A=get(g.a),hw=g.hs>g.as;H.gp++;A.gp++;if(hw){H.w++;A.l++}else{H.l++;A.w++}
+    if(g.type==="reg"){const th=T(g.h),ta=T(g.a);if(th&&ta&&th.conf===ta.conf){if(hw){H.cw++;A.cl++}else{H.cl++;A.cw++}}}}
+  RECX={r:R,n:R.length,s:S.season,m};return m}
+function record(id){const e=recIdx().get(id);return e?{w:e.w,l:e.l}:{w:0,l:0}}
+function confRec(id){const e=recIdx().get(id);return e?{w:e.cw,l:e.cl}:{w:0,l:0}}
 const recStr=id=>{const r=record(id);return `${r.w}-${r.l}`};
 let RK={key:null};
 const QUAD=[[14,24,36],[36,48,65],[77,96,115]]; // NET-rank cutoffs for Quad 1-3 at home, neutral, away (scaled to this field)
@@ -3112,11 +3118,13 @@ function poyScore(p,tid){
   const hype=p.star&&!(S.history||[]).length?1.25:1;
   return (ppg*1.25+rpg*.55+apg*.8+(spg+bpg)*.9+(ts-.55)*30-s.to/g*.5+wp*10+[2,0,-3,-6][CONF_TIER[T(tid).conf]])*hype;
 }
-function gamesPlayed(tid){return S.results.filter(g=>g.h===tid||g.a===tid).length}
+function gamesPlayed(tid){const e=recIdx().get(tid);return e?e.gp:0}
 function perGame(p){const s=p.s,g=Math.max(1,s.g);return {ppg:s.pts/g,rpg:(s.orb+s.drb)/g,apg:s.ast/g,spg:s.stl/g,bpg:s.blk/g,mpg:s.min/60/g}}
 function statLine(p){const s=p.s;if(!s.g)return "No games yet";const x=perGame(p);return `${f1(x.ppg)} ppg, ${f1(x.rpg)} rpg, ${f1(x.apg)} apg${s.fga?`, ${pct(s.fgm,s.fga)} FG%`:""}`}
 function allPlayers(){const out=[];for(const t of S.teams)for(const p of t.roster)out.push([p,t]);return out}
-function poyWatch(n){return allPlayers().map(([p,t])=>({p,t,v:poyScore(p,t.id)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,n)}
+// The award race is ranked across every player in the country; keep the ranking until another game is played.
+let POYX={r:null,k:"",v:[]};
+function poyWatch(n){const k=S.results.length+"|"+S.season+"|"+S.phase+"|"+S.day;if(POYX.r!==S.results||POYX.k!==k)POYX={r:S.results,k,v:allPlayers().map(([p,t])=>({p,t,v:poyScore(p,t.id)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,40)};return POYX.v.slice(0,n)}
 function award(pid,txt){const p=PL[pid];if(p)(p.aw=p.aw||[]).push(txt)}
 function awardSeason(){
   const w=poyWatch(15);
@@ -3381,7 +3389,13 @@ const canGz=typeof CompressionStream!=="undefined"&&typeof DecompressionStream!=
 async function gz(str){const b=await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer(),u=new Uint8Array(b);let out="";for(let i=0;i<u.length;i+=32768)out+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(out)}
 async function gunz(b64){const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).text()}
 let saveChain=Promise.resolve(),saveErr=false,SAVED=null;
-function save(){
+// Saving serializes the whole dynasty, which is slow on phones. Taps save a moment later in one batch,
+// and anything pending is written right away when the app is hidden or closed.
+let saveT=null;
+function save(){if(saveT)return;saveT=setTimeout(()=>{saveT=null;if(S)saveNow()},650)}
+function saveFlush(){if(saveT){clearTimeout(saveT);saveT=null;if(S)saveNow()}}
+if(typeof addEventListener==="function")addEventListener("pagehide",saveFlush);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")saveFlush()});
+function saveNow(){
   const json=JSON.stringify(S);
   const key=slotKey(S.slot||1);
   saveChain=saveChain.then(async()=>{try{localStorage.setItem(key,canGz?"gz:"+await gz(json):json);saveErr=false}catch(e){saveErr=true}const el=document.getElementById("saveWarn");if(el)el.hidden=!saveErr});
@@ -7449,7 +7463,7 @@ const ACT={
   resume(d){const x=(SAVED||[]).find(z=>z.n===+d.n);if(!x||!x.s)return;S=x.s;S.slot=x.n;SAVED=null;S.confirmReset=false;loadFixups();buildPL();RK.key=null},
   slotPick(d){pickSlot=+d.n;slotConfirm=null},
   slotDel(d){const n=+d.n;if(slotConfirm!==n){slotConfirm=n;return}try{localStorage.removeItem(slotKey(n))}catch(e){}const x=(SAVED||[]).find(z=>z.n===n);if(x)x.s=null;slotConfirm=null;pickSlot=n},
-  menu(){save();S=null;SAVED=[];pickSlot=null;slotConfirm=null;saveChain.then(()=>loadSlots()).then(L=>{SAVED=L;if(!S)render()})},
+  menu(){if(saveT){clearTimeout(saveT);saveT=null}saveNow();S=null;SAVED=[];pickSlot=null;slotConfirm=null;saveChain.then(()=>loadSlots()).then(L=>{SAVED=L;if(!S)render()})},
   twPitch(d){twPitch(+d.id,d.k)},mm(){if(mmOpen())runMidnightMadness()},exh(d){if(exhOpen())playExhibition(d.kind,+d.k)},joinConf(){joinConf()},stayConf(){S.off.invite=null},
   pick(d){newDynasty(+d.id);scrollTo(0,0)},
   jump(d){jumpTo=d.id},
@@ -10217,7 +10231,11 @@ function roster40(h){
 }
 
 // Collapse the settings buttons at the bottom of every page into one tidy row.
-function fit40(){try{const n=app.querySelector(".tb-name");if(n&&n.clientWidth){const r=document.createRange();r.selectNodeContents(n);const tw=()=>r.getBoundingClientRect().width;let f=parseFloat(getComputedStyle(n).fontSize),k=0;while(tw()>n.clientWidth-2&&f>16&&k++<24){f-=1;n.style.setProperty("font-size",f+"px","important")}}}catch(e){}}
+let FIT40={k:"",f:0};
+function fit40(){try{const n=app.querySelector(".tb-name");if(!n||!n.clientWidth)return;const k=n.textContent+"|"+innerWidth+"|"+(document.fonts?document.fonts.status:"");
+  if(FIT40.k===k){if(FIT40.f)n.style.setProperty("font-size",FIT40.f+"px","important");return}
+  const r=document.createRange();r.selectNodeContents(n);const tw=()=>r.getBoundingClientRect().width;let f=parseFloat(getComputedStyle(n).fontSize),k2=0,ch=false;
+  while(tw()>n.clientWidth-2&&f>16&&k2++<24){f-=1;ch=true;n.style.setProperty("font-size",f+"px","important")}FIT40={k,f:ch?f:0}}catch(e){}}
 function foot40(){
   if(typeof app==="undefined"||!app.querySelector)return;const b=app.querySelector('[data-act="reset"]');if(!b)return;const row=b.parentElement;if(!row||row.closest(".ft40"))return;
   const d=document.createElement("details");d.className="ft40";if(S.confirmReset||S.ft40)d.open=true;d.innerHTML='<summary data-act="ft40">⚙️ Save, theme &amp; display options</summary>';row.parentNode.insertBefore(d,row);d.appendChild(row);
@@ -10260,6 +10278,6 @@ function start(data){
 }
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 </script>
-<script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
+<script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")r.update().catch(()=>{})})}).catch(()=>{}));</script>
 </body>
 </html>

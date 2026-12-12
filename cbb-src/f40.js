@@ -78,7 +78,11 @@ function roster40(h){
 }
 
 // Collapse the settings buttons at the bottom of every page into one tidy row.
-function fit40(){try{const n=app.querySelector(".tb-name");if(n&&n.clientWidth){const r=document.createRange();r.selectNodeContents(n);const tw=()=>r.getBoundingClientRect().width;let f=parseFloat(getComputedStyle(n).fontSize),k=0;while(tw()>n.clientWidth-2&&f>16&&k++<24){f-=1;n.style.setProperty("font-size",f+"px","important")}}}catch(e){}}
+let FIT40={k:"",f:0};
+function fit40(){try{const n=app.querySelector(".tb-name");if(!n||!n.clientWidth)return;const k=n.textContent+"|"+innerWidth+"|"+(document.fonts?document.fonts.status:"");
+  if(FIT40.k===k){if(FIT40.f)n.style.setProperty("font-size",FIT40.f+"px","important");return}
+  const r=document.createRange();r.selectNodeContents(n);const tw=()=>r.getBoundingClientRect().width;let f=parseFloat(getComputedStyle(n).fontSize),k2=0,ch=false;
+  while(tw()>n.clientWidth-2&&f>16&&k2++<24){f-=1;ch=true;n.style.setProperty("font-size",f+"px","important")}FIT40={k,f:ch?f:0}}catch(e){}}
 function foot40(){
   if(typeof app==="undefined"||!app.querySelector)return;const b=app.querySelector('[data-act="reset"]');if(!b)return;const row=b.parentElement;if(!row||row.closest(".ft40"))return;
   const d=document.createElement("details");d.className="ft40";if(S.confirmReset||S.ft40)d.open=true;d.innerHTML='<summary data-act="ft40">⚙️ Save, theme &amp; display options</summary>';row.parentNode.insertBefore(d,row);d.appendChild(row);
