@@ -457,20 +457,46 @@ function bookingForm(lead, done) {
 
 // ---------- pipeline ----------
 async function viewLeads(view) {
-  let statusFilter = isAdmin() ? '' : 'To call', q = '', callerFilter = '';
-  const callers = isAdmin() ? (await api('GET', '/users')).users.filter((u) => u.role === 'caller' && u.active) : [];
-  const callerSel = isAdmin() ? el('select', { id: 'lead-caller', class: 'inline', onchange: (e) => { callerFilter = e.target.value; load(); } },
+  const POOL = 'pool'; // owners only: loaded businesses no caller has been given yet
+  let statusFilter = isAdmin() ? '' : 'To call', q = '', callerFilter = '', nicheFilter = '', page = 0;
+  const [callers, niches] = isAdmin()
+    ? await Promise.all([api('GET', '/users').then((r) => r.users.filter((u) => u.role === 'caller' && u.active)), api('GET', '/niches')])
+    : [[], null];
+  const callerSel = isAdmin() ? el('select', { id: 'lead-caller', class: 'inline', onchange: (e) => { callerFilter = e.target.value; page = 0; load(); } },
     el('option', { value: '', text: 'All callers' }), el('option', { value: 'none', text: 'No caller yet' }),
     callers.map((u) => el('option', { value: String(u.id), text: `${u.name}${u.niche ? ' · ' + u.niche : ''}` }))) : null;
+  const nicheNames = niches ? [...new Set([...niches.autofill.niches.map((n) => n.name), ...niches.industries])] : [];
+  const nicheSel = isAdmin() ? el('select', { id: 'lead-niche', class: 'inline', onchange: (e) => { nicheFilter = e.target.value; page = 0; load(); } },
+    el('option', { value: '', text: 'All niches' }), nicheNames.map((n) => el('option', { value: n, text: n }))) : null;
   const chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by status' });
   const table = el('div', { class: 'tbl-wrap' });
+  const pager = el('div', { class: 'row mt-1' });
   const search = el('input', { type: 'search', id: 'lead-q', class: 'inline grow', placeholder: 'Business, city, owner or phone' });
+  const chip = (s, label) => el('button', { class: 'chip', type: 'button', 'aria-pressed': String(statusFilter === s), text: label, onclick: () => { statusFilter = s; page = 0; load(); } });
+  const loadPool = async () => {
+    const d = await api('GET', `/pool?${new URLSearchParams({ niche: nicheFilter, q, page: String(page) })}`);
+    put(table, d.businesses.length ? el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Businesses not handed out yet' }),
+      el('thead', {}, el('tr', {}, ['Business', 'Phone', 'City', 'Niche', 'Website'].map((h) => el('th', { scope: 'col', text: h })))),
+      el('tbody', {}, d.businesses.map((b) => el('tr', {}, el('td', { text: b.business }), el('td', { text: b.dnc ? 'DO NOT CALL' : b.phone }),
+        el('td', { text: [b.city, b.state].filter(Boolean).join(', ') }), el('td', { text: b.niche }),
+        el('td', {}, b.website ? el('a', { href: b.website, target: '_blank', rel: 'noopener noreferrer', text: b.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 40) }) : '—')))))
+      : el('p', { class: 'muted', text: 'No businesses waiting match.' }));
+    const last = Math.max(0, Math.ceil(d.total / 100) - 1);
+    put(pager, d.total > 100 ? [
+      el('button', { class: 'btn small ghost', type: 'button', text: 'Previous 100', disabled: page === 0, onclick: () => { page--; load(); } }),
+      el('span', { class: 'small muted', text: `${(page * 100 + 1).toLocaleString()}-${Math.min(d.total, page * 100 + 100).toLocaleString()} of ${d.total.toLocaleString()}` }),
+      el('button', { class: 'btn small ghost', type: 'button', text: 'Next 100', disabled: page >= last, onclick: () => { page++; load(); } })] : []);
+  };
   const load = async () => {
-    const d = await api('GET', `/leads?${new URLSearchParams({ status: statusFilter, q, caller: callerFilter })}`);
+    const d = await api('GET', `/leads?${new URLSearchParams({ status: statusFilter === POOL ? '' : statusFilter, q, caller: callerFilter, niche: nicheFilter })}`);
     const counts = Object.fromEntries(d.counts.map((c) => [c.status, c.n]));
     const total = d.counts.reduce((s, c) => s + c.n, 0);
-    put(chips, ...[['To call', `To call (${d.toCall})`], ['', `All (${total})`], ...CFG.statuses.map((s) => [s, `${s} (${counts[s] || 0})`])].map(([s, label]) =>
-      el('button', { class: 'chip', type: 'button', 'aria-pressed': String(statusFilter === s), text: label, onclick: () => { statusFilter = s; load(); } })));
+    // Tristan's order and wording: All, To Call, then each status after New
+    put(chips, ...[['', `All (${total})`], ['To call', `To Call (${d.toCall})`], ...CFG.statuses.filter((s) => s !== 'New').map((s) => [s, `${s} (${counts[s] || 0})`])].map(([s, label]) => chip(s, label)),
+      isAdmin() ? chip(POOL, `Not handed out yet (${(d.waiting || 0).toLocaleString()})`) : null);
+    if (callerSel) callerSel.disabled = statusFilter === POOL;
+    if (statusFilter === POOL) return loadPool();
+    put(pager);
     put(table, d.leads.length ? el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Leads' }),
       el('thead', {}, el('tr', {}, ['Business', 'Phone', 'City', 'Industry', 'Status', 'Last call', isAdmin() ? 'Caller' : null, 'Report', 'Log a call'].filter(Boolean).map((h) => el('th', { scope: 'col', text: h })))),
       el('tbody', {}, d.leads.map((l) => el('tr', { class: l.status === 'Callback' && l.callback_at && l.callback_at <= Date.now() ? 'due' : null },
@@ -481,12 +507,15 @@ async function viewLeads(view) {
         el('td', {}, l.dnc ? '—' : el('button', { class: 'btn small log-call', type: 'button', text: 'Log call', 'aria-label': `Log a call to ${l.business}`, onclick: () => logCallDialog(l.id, load) })))))) 
       : el('p', { class: 'muted', text: statusFilter === 'To call' ? 'Nobody left to call right now. New businesses in your niche are added automatically every morning; if none come, ask an admin.' : 'No leads match.' }));
   };
-  search.addEventListener('input', () => { q = search.value; clearTimeout(search._t); search._t = setTimeout(load, 250); });
+  search.addEventListener('input', () => { q = search.value; page = 0; clearTimeout(search._t); search._t = setTimeout(load, 250); });
   const head = isAdmin()
-    ? [el('h1', { text: 'Leads' }), el('p', { class: 'muted', text: 'Every lead, by caller. Leads go to the caller who owns their industry (set niches on the Team page).' })]
+    ? [el('h1', { text: 'Leads' }), el('p', { class: 'muted', text: 'Every lead, for every caller. Filter by niche, caller or status. "Not handed out yet" shows the businesses loaded for automatic leads that no caller has been given yet.' })]
     : [el('h1', { text: 'Leads' }), el('p', { class: 'muted', text: `Your own list: new businesses and callbacks to call, best first. Only you and the owners can see it.${ME.niche ? ` Your niche: ${ME.niche}.` : ' You do not have a niche yet.'}` })];
   put(view, head,
-    el('div', { class: 'row' }, el('label', { for: 'lead-q', class: 'sr-only', text: 'Search leads' }), search, callerSel ? [el('label', { for: 'lead-caller', class: 'sr-only', text: 'Filter by caller' }), callerSel] : null), el('div', { class: 'mt-1' }, chips), table);
+    el('div', { class: 'row' }, el('label', { for: 'lead-q', class: 'sr-only', text: 'Search leads' }), search,
+      nicheSel ? [el('label', { for: 'lead-niche', class: 'sr-only', text: 'Filter by niche' }), nicheSel] : null,
+      callerSel ? [el('label', { for: 'lead-caller', class: 'sr-only', text: 'Filter by caller' }), callerSel] : null),
+    el('div', { class: 'mt-1' }, chips), table, pager);
   await load();
 }
 

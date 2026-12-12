@@ -16,3 +16,12 @@ export const OUTCOMES = {
 
 // how long before a lead comes back to the caller queue
 export const RETRY_MS = { 'No Answer': 4 * 3600e3, Called: 3 * 86400e3, New: 0 };
+
+// Tristan's rule: a lead reaches a caller's To call list and Start calling queue only when it shows
+// a business name, phone number, website, city, state (for the business's local time) and niche.
+// Leads missing any of these still show for the owners under All.
+export const completeLead = (a = '') => {
+  const c = a ? `${a}.` : '';
+  return `(trim(coalesce(${c}business, '')) <> '' AND ${c}phone_norm IS NOT NULL AND trim(coalesce(${c}website, '')) <> ''
+    AND trim(coalesce(${c}city, '')) <> '' AND length(trim(coalesce(${c}state, ''))) = 2 AND trim(coalesce(${c}industry, '')) <> '')`;
+};
