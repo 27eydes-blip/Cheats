@@ -110,6 +110,28 @@ export const CALLER_GOALS = {
   leadLockMinutes: 10, // a lead on a caller's screen is hidden from other callers this long
 };
 
+// Callers: levels, XP, ranks and badges (the game on the Call and Home screens).
+// Each daily goal is a ladder: hit 10 dials and the next target becomes 25, then 50, and so on.
+// Levels reset every day. XP and ranks are lifetime and never go down.
+export const CALLER_GAME = {
+  ladders: {
+    dials: [10, 25, 50, 75, 100, 150, 200, 300],
+    conversations: [2, 5, 10, 15, 20, 30],
+    booked: [1, 2, 3, 5, 8],
+  },
+  xp: { dial: 1, conversation: 5, booked: 50, held: 25, closed: 100 },
+  ranks: [
+    { xp: 0, name: 'Rookie' },
+    { xp: 250, name: 'Dialer' },
+    { xp: 750, name: 'Connector' },
+    { xp: 1500, name: 'Opener' },
+    { xp: 3000, name: 'Booker' },
+    { xp: 6000, name: 'Closer' },
+    { xp: 12000, name: 'Rainmaker' },
+    { xp: 25000, name: 'Legend' },
+  ],
+};
+
 // Compliance. Federal rule (FTC Telemarketing Sales Rule, FCC/TCPA): no calls before 8 am or after
 // 9 pm in the called party's local time. Some states are stricter. These overrides are a DRAFT
 // starting point: confirm them with counsel before relying on them, and check again yearly.

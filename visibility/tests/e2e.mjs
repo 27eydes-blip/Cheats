@@ -231,14 +231,22 @@ try {
   await caller.screenshot({ path: out + 'cc-caller.png' });
   await caller.fill('#call-note', 'Owner interested, wants Sam on the call.');
   await caller.click('.outcomes >> text=Meeting booked');
-  await caller.waitForSelector('.slot-list input');
-  await caller.locator('.slot-list input').first().check();
+  log('booking uses the same month calendar as the website');
+  await caller.waitForSelector('.cal-grid .cal-cell[aria-pressed="true"]');
+  await caller.locator('.slot-times .slot').first().click();
   await caller.fill('#bk-email', 'owner@example.org');
   await caller.click('text=Book and send confirmation');
   await caller.waitForSelector('text=Meeting booked');
   assert.match(await caller.textContent('.ok-box'), /Email is not set up/);
   await caller.screenshot({ path: out + 'cc-booked.png' });
   await caller.click('text=Next lead');
+  log('game: first call unlocks badges with a level-up card');
+  await caller.waitForSelector('.levelup-card');
+  await caller.waitForTimeout(700);
+  assert.match(await caller.textContent('.levelup-card'), /Badge unlocked: On the board/);
+  await caller.screenshot({ path: out + 'cc-levelup.png' });
+  await caller.click('.levelup-card >> text=Keep going');
+  assert.match(await caller.textContent('.game-strip'), /Lv 2\s*Audits booked/);
   await caller.waitForFunction((n) => { const h = document.querySelector('#lead-name'); return h && h.textContent !== n; }, leadName);
   log('caller marks no answer, then the leaderboard shows the calls');
   await Promise.all([caller.waitForResponse((r) => r.url().includes('/outcome') && r.status() === 200), caller.click('.outcomes >> text=No answer')]);
@@ -260,8 +268,8 @@ try {
   await admin.goto(url + '/team/');
   await admin.fill('#l-email', 'sam@gleyde.test'); await admin.fill('#l-pw', SEED_PASSWORD); await admin.click('#login-form button[type=submit]');
   await admin.waitForSelector('text=Team overview');
-  await admin.goto(url + '/team/#/pipeline');
-  await admin.waitForSelector('text=Lead pipeline');
+  await admin.goto(url + '/team/#/leads');
+  await admin.waitForSelector('h1:has-text("Leads")');
   await admin.setInputFiles('#csv', { name: 'leads.csv', mimeType: 'text/csv', buffer: Buffer.from('business,owner,phone,website,city,state,industry\nPeak HVAC,Jo,512-555-0188,peakhvac.example.com,Austin,TX,HVAC\nNo number,,,,,,\n') });
   await admin.waitForFunction(() => /Imported 1 lead/.test(document.querySelector('.panel .form-status').textContent));
   await admin.screenshot({ path: out + 'cc-pipeline.png' });
@@ -283,7 +291,8 @@ try {
   await admin.goto(url + '/team/#/leaderboard');
   await admin.waitForSelector('th:has-text("Revenue")');
   await admin.goto(url + '/team/#/team');
-  await admin.waitForSelector('text=Add a team member');
+  await admin.waitForSelector('text=Waiting for approval (1)');
+  assert.equal(await admin.locator('tr:has-text("Tristan") button').count(), 0, 'owner rows have no buttons');
   log('admin gives Bo the HVAC niche; the imported HVAC lead goes to Bo only');
   await admin.waitForSelector('text=Leads with no caller yet');
   await admin.fill('input[aria-label="Niche for Bo Chen"]', 'HVAC');
@@ -291,11 +300,20 @@ try {
   await admin.waitForFunction(() => /Niche saved\. 1 lead went to Bo Chen/.test(document.querySelector('#view .form-status').textContent));
   await admin.screenshot({ path: out + 'cc-team.png', fullPage: true });
   assert.equal(await env.DB.prepare("SELECT u.name FROM leads l JOIN users u ON u.id = l.assigned_to WHERE l.business = 'Peak HVAC'").first('name'), 'Bo Chen');
+  log('Leads: the caller\'s own To call list, and logging a call from it');
   await caller.goto(url + '/team/#/pipeline');
-  await caller.waitForSelector('h1:has-text("My leads")');
+  await caller.waitForSelector('h1:has-text("Leads")');
+  await caller.waitForSelector('.chip[aria-pressed="true"]:has-text("To call")');
+  const nav2 = await caller.locator('#cc-nav a').allTextContents();
+  assert.ok(nav2.includes('Leads') && !nav2.includes('Pipeline'));
   const mine = await caller.locator('.tbl tbody tr').allTextContents();
   assert.ok(mine.length >= 1 && mine.every((t) => /Plumber/.test(t)), 'a caller sees only their own niche');
   await caller.screenshot({ path: out + 'cc-my-leads.png', fullPage: true });
+  const before = await caller.locator('.tbl tbody tr').count();
+  await caller.locator('.log-call').first().click();
+  await caller.waitForSelector('dialog .outcomes');
+  await caller.click('dialog .outcomes >> text=Wrong number');
+  await caller.waitForFunction((n) => !document.querySelector('#dlg').open && document.querySelectorAll('.tbl tbody tr').length < n || (n === 1 && document.querySelector('#view p.muted')?.textContent.includes('Nobody left')), before);
 
   log('change password dialog: confirmation and show-password eyes');
   await admin.click('#pw-btn');
@@ -323,6 +341,20 @@ try {
   await caller.reload(); await caller.waitForSelector('#start-calling');
   assert.ok(await caller.evaluate(() => document.documentElement.scrollWidth <= 390), 'caller home fits a phone');
   await caller.screenshot({ path: out + 'cc-home-caller-phone.png', fullPage: true });
+
+  log('approving an account takes a checkbox and the typed name');
+  await admin.goto(url + '/team/#/team');
+  await admin.click('[data-approve]');
+  await admin.waitForSelector('#acct-go');
+  assert.ok(await admin.isDisabled('#acct-go'));
+  await admin.check('#acct-ack');
+  await admin.fill('#acct-confirm', 'Casey');
+  assert.ok(await admin.isDisabled('#acct-go'), 'a partial name does not unlock it');
+  await admin.fill('#acct-confirm', 'Casey New');
+  await admin.screenshot({ path: out + 'cc-approve.png' });
+  await admin.click('#acct-go');
+  await admin.waitForFunction(() => /Casey New is approved/.test(document.querySelector('#view .form-status').textContent));
+  assert.equal(await env.DB.prepare("SELECT active FROM users WHERE email = 'casey@example.org'").first('active'), 1);
 
   log('caller cannot reach admin APIs even by URL');
   const r = await caller.request.get(url + '/api/cc/payouts');

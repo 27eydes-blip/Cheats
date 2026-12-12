@@ -34,7 +34,7 @@ The demo runs with fake test data, so nothing you do there is real.
 - **Caller logins:** `alex@gleyde.test` and `bo@gleyde.test`.
 - **Password for all four:** `test-password-123`.
 
-Things to try: sign in as Alex and work a lead; sign in as yourself and look at Pipeline, Calendar, Leaderboard and Payouts; run a free check from the homepage on `acmeplumbing.example.com` or `badplumb.example.com` (two fake test websites).
+Things to try: sign in as Alex and work a lead; sign in as yourself and look at Home, Leads, Calendar, Leaderboard and Payouts; run a free check from the homepage on `acmeplumbing.example.com` or `badplumb.example.com` (two fake test websites).
 
 ## 4. What's in the project
 

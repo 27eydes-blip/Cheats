@@ -6,13 +6,14 @@ import { CALLER_GOALS, MEETINGS, PACKAGES, PAYOUT_SPLIT } from '../config.js';
 import { localDate, zonedToUtc } from './calendar.js';
 import { leaderboard, weekStart, streak } from './stats.js';
 import { fmtPhone } from '../audit/extract.js';
+import { loadGame } from './game.js';
 
 const TZ = MEETINGS.timezone;
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
 const CALLABLE = "('New', 'Called', 'No Answer', 'Callback')";
 export const LOW_LEADS = 20; // a caller with fewer callable leads than this needs a new batch
 
-function dayBounds(now) {
+export function dayBounds(now) {
   const { y, mo, d } = localDate(now, TZ);
   const start = zonedToUtc(y, mo, d, 0, TZ);
   const next = new Date(Date.UTC(y, mo - 1, d + 1));
@@ -62,10 +63,12 @@ export async function homeData(env, me, now = Date.now()) {
     const idx = board.rows.findIndex((r) => r.userId === me.id);
     const ahead = idx > 0 ? board.rows[idx - 1] : null;
     const mine = board.rows[idx] || null;
+    const myStreak = streak(calls.filter((c) => c.user_id === me.id).map((c) => c.created_at), goal, now);
     return {
+      game: await loadGame(env, me.id, { todayStart: today, todayEnd: tomorrow, streak: myStreak }),
       role: 'caller',
       today: { dials: mineToday.length, conversations: mineToday.filter((c) => c.conversation).length, booked: mineToday.filter((c) => c.outcome === 'booked').length, goal, conversationGoal: CALLER_GOALS.dailyConversations },
-      streak: streak(calls.filter((c) => c.user_id === me.id).map((c) => c.created_at), goal, now),
+      streak: myStreak,
       openLeads, niche: active.find((u) => u.id === me.id)?.niche || null,
       callbacks, upcoming: upcoming(true),
       earnings: {
