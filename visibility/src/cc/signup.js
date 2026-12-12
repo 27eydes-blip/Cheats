@@ -24,6 +24,7 @@ export async function signup(req, env, ctx) {
   const email = str(b.email, 200).toLowerCase(), name = str(b.name, 100);
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a valid email.');
   if (name.length < 2) throw new HttpError(400, 'Enter your name.');
+  if (b.confirm !== undefined && b.confirm !== b.password) throw new HttpError(400, 'The two passwords do not match.');
   const prob = passwordProblem(b.password);
   if (prob) throw new HttpError(400, prob);
   const h = await hashPassword(b.password);

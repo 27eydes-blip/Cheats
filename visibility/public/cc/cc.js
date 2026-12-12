@@ -49,6 +49,16 @@ $('#login-form').addEventListener('submit', async (e) => {
     await boot();
   } catch (err) { status(st, err.message, false); }
 });
+// show / hide password (the eye button next to each password box)
+for (const b of document.querySelectorAll('.pw-eye')) {
+  b.addEventListener('click', () => {
+    const input = b.parentElement.querySelector('input');
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    b.setAttribute('aria-pressed', String(show));
+    b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  });
+}
 // create account
 const authMode = (signup) => { $('#login-form').hidden = signup; $('#to-signup-wrap').hidden = signup; $('#signup-form').hidden = !signup; (signup ? $('#s-name') : $('#l-email')).focus(); };
 $('#to-signup').addEventListener('click', () => authMode(true));
@@ -58,8 +68,9 @@ $('#signup-form').addEventListener('submit', async (e) => {
   const st = $('#signup-status'), btn = $('#signup-form button[type=submit]');
   btn.disabled = true;
   try {
-    const r = await api('POST', '/signup', { name: $('#s-name').value, email: $('#s-email').value, password: $('#s-pw').value });
-    $('#s-pw').value = '';
+    if ($('#s-pw').value !== $('#s-pw2').value) { status(st, 'The two passwords do not match.', false); $('#s-pw2').focus(); btn.disabled = false; return; }
+    const r = await api('POST', '/signup', { name: $('#s-name').value, email: $('#s-email').value, password: $('#s-pw').value, confirm: $('#s-pw2').value });
+    $('#s-pw').value = ''; $('#s-pw2').value = '';
     status(st, r.message);
   } catch (err) { status(st, err.message, false); }
   btn.disabled = false;
