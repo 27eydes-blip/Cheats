@@ -220,6 +220,7 @@ try {
   assert.ok(!nav.includes('Payouts') && !nav.includes('Team') && nav.includes('Call') && nav[0] === 'Home');
   await caller.click('#start-calling');
   await caller.waitForSelector('#lead-name');
+  assert.equal(await caller.getAttribute('a.brand', 'href'), '#/home', 'the logo goes to Home');
   log('caller screen: copy phone, run the audit, book a meeting');
   const leadName = await caller.textContent('#lead-name');
   await caller.click('.phone-btn');
