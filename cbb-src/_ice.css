@@ -312,3 +312,6 @@ body.ice .fs39-wl.l{background:rgba(249,237,237,0.9)}
 @media (max-width:600px){body.ice .ar41-c.on{background:var(--ta,var(--ta))}}
 body.ice .bt42-c.amber{border-left-color:color-mix(in srgb,var(--ta) 100%,transparent)}
 body.ice .cm42{background:rgba(255,255,255,0.86)}
+body.ice .pg43{background:rgba(255,255,255,0.86)}
+body.ice .ev43{background:linear-gradient(120deg,color-mix(in srgb,var(--ta) 22%,transparent),color-mix(in srgb,var(--ta) 5%,transparent));border:1px solid color-mix(in srgb,var(--ta) 50%,transparent)}
+body.ice .jn44-i{background:var(--panel,rgba(13,34,54,0.55))}

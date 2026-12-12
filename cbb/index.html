@@ -1672,6 +1672,39 @@ td.n.good{color:var(--good)}td.n.bad{color:var(--bad)}
 .cm42-fans div{padding:7px 10px;border-radius:10px;background:var(--glass,rgba(127,127,127,.07))}
 .sting42{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(224,86,86,.12);border:1px solid rgba(224,86,86,.35);font-size:13px;opacity:0;animation:hat42in .5s ease forwards 2.8s}
 @media (prefers-reduced-motion:reduce){.hat42,.cm42-res,.cm42-fans,.sting42{animation:none!important;opacity:1}}
+/* G14 broadcasts */
+.pg43{position:fixed;inset:0;z-index:87;background:rgba(4,8,18,.7);backdrop-filter:blur(4px);display:flex;justify-content:center;align-items:flex-start;overflow-y:auto;padding:24px 12px 110px;animation:fs39in .25s ease}
+.pg43-in{width:min(560px,100%);margin:0!important;padding-top:0!important;overflow:hidden}
+.pg43-net{margin:0 -16px 12px;padding:9px 16px;background:linear-gradient(90deg,#0b1426,#1b2f55);color:#fff;font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:700}
+.pg43-live{display:inline-block;background:#e33;color:#fff;padding:1px 6px;border-radius:4px;margin-right:6px;animation:pg43b 1.4s infinite}
+@keyframes pg43b{50%{opacity:.45}}
+.pg43-mu{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;text-align:center}
+.pg43-mu>div{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border-radius:14px;border-bottom:3px solid var(--tc)}
+.pg43-mu .logo{width:56px!important;height:56px!important}.pg43-mu b{font-size:15px}.pg43-mu b small{opacity:.7;font-size:11px}
+.pg43-vs{font-weight:900;font-size:20px;opacity:.55}
+.pg43-crew{text-align:center;font-size:12.5px;opacity:.75;margin:8px 0 4px}
+.pg43-s{padding:10px 0;border-top:1px solid var(--hair,rgba(127,127,127,.18));display:flex;flex-direction:column;gap:5px;font-size:13.5px}
+.mt43{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px}
+.mt43-p{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}.mt43-p svg{width:64px;height:64px;border-radius:14px}
+.mt43-v{font-weight:900;opacity:.45}
+.pg43-t{margin:0}.pg43-t td,.pg43-t th{padding:4px 6px!important}
+.pg43-wp{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:var(--glass,rgba(127,127,127,.08));font-size:13.5px;margin-top:4px}
+.pg43-act{justify-content:space-between;align-items:center;margin-top:12px}
+.ev43{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:14px;margin:10px 0;background:linear-gradient(120deg,rgba(245,185,66,.22),rgba(245,185,66,.05));border:1px solid rgba(245,185,66,.5)}
+.ev43 b{font-size:17px}.ev43.storm{animation:ev43s .6s ease 2}
+@keyframes ev43s{25%{transform:translateX(-3px) rotate(-.4deg)}75%{transform:translateX(3px) rotate(.4deg)}}
+.potg43,.hl43{display:flex;flex-direction:column;gap:5px;margin:10px 0;font-size:13.5px}
+.potg43>div{padding:9px 12px;border-radius:12px;background:var(--glass,rgba(127,127,127,.08));font-weight:600}
+.fl43{margin:10px 0}.fl43 svg{width:100%;height:70px;display:block;color:inherit}
+.fl43-k{display:flex;justify-content:space-between;font-size:10.5px;opacity:.65}
+@media (prefers-reduced-motion:reduce){.pg43-live,.ev43.storm{animation:none}}
+/* G15 player journeys */
+.jn44-l{list-style:none;margin:6px 0 0;padding:0 0 0 6px;border-left:2px solid var(--hair,rgba(127,127,127,.25));display:flex;flex-direction:column;gap:10px}
+.jn44-l li{display:flex;gap:10px;align-items:flex-start;margin-left:-15px}
+.jn44-i{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;background:var(--panel,#fff);border:1px solid var(--hair,rgba(127,127,127,.25))}
+.jn44-l li>div{display:flex;flex-direction:column;font-size:13.5px}.jn44-l small{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;opacity:.6}
+.al44{padding:9px 0;border-top:1px solid var(--hair,rgba(127,127,127,.18));display:flex;flex-direction:column;gap:2px}
+.al44-m{font-size:13px;opacity:.85}
 /* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
@@ -2055,7 +2088,10 @@ body.ice .fs39-wl.l{background:rgba(249,237,237,0.9)}
 @media (max-width:600px){body.ice .ar41-c{border:1px solid var(--hair,rgba(13,34,54,0.166));background:var(--glass,rgba(13,34,54,0.033))}}
 @media (max-width:600px){body.ice .ar41-c.on{background:var(--ta,var(--ta))}}
 body.ice .bt42-c.amber{border-left-color:color-mix(in srgb,var(--ta) 100%,transparent)}
-body.ice .cm42{background:rgba(255,255,255,0.86)}/* ===== Ice Cold base (generated rules follow) ===== */
+body.ice .cm42{background:rgba(255,255,255,0.86)}
+body.ice .pg43{background:rgba(255,255,255,0.86)}
+body.ice .ev43{background:linear-gradient(120deg,color-mix(in srgb,var(--ta) 22%,transparent),color-mix(in srgb,var(--ta) 5%,transparent));border:1px solid color-mix(in srgb,var(--ta) 50%,transparent)}
+body.ice .jn44-i{background:var(--panel,rgba(13,34,54,0.55))}/* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
 body.ice::before,body.ice::after{opacity:.0!important}
@@ -10439,7 +10475,204 @@ function patch42(){
   const rr=renderHub;renderHub=function(){rr();try{if(G25()&&S.cm42&&S.cm42.length&&!S.fs39&&typeof app!=="undefined"&&app.insertAdjacentHTML){const x=reveal42();if(x)app.insertAdjacentHTML("beforeend",x)}}catch(e){}};
 }
 
-Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();
+// ===================== BIG-GAME BROADCASTS: PREVIEW SHOW & POSTGAME RECAP =====================
+// Before a big game (rivalry, ranked opponent, Senior Night, conference or NCAA tournament, event finals)
+// Sim opens a pregame show: the TV crew, storylines, the matchup to watch, the student section and the keys.
+// After any game the final score sheet adds a broadcast recap: the moment of the night, the game flow chart,
+// headlines, and special events like court storms and Senior Night send-offs.
+
+const ANN43=[["Dan Ruffin","Jay Bilas-Kerr"],["Mike Tierney","Seth Harlow"],["Kevin Brandt","Debbie Antonelli-Shaw"],["Bob Wenzel","LaPhonso Ellis-Grant"],["Rich Waltz","Fran Fraschilla-Moore"],["Brian Anders","Doris Burke-Hall"]];
+const TV43={"ACC":"ACC Network","Big Ten":"Big Ten Network","SEC":"SEC Network","Big 12":"ESPN2","Big East":"FS1","Pac-12":"Pac-12 Network","WCC":"ESPN2","Mountain West":"CBS Sports Network","American":"ESPNU","Atlantic 10":"CBS Sports Network"};
+const THEMES43=[["White-out","Everybody in white. It looks like a snow globe in here."],["Blackout","Head-to-toe black. Lights low for intros."],["Stripe the stands","Alternating sections in your two colors."],["Pajama jam","Students rolled out of bed for this one."],["Beach night","Hawaiian shirts and leis in the student section."],["Throwback night","Retro jerseys from the '90s everywhere you look."],["Big heads","Giant cutouts of your players' faces behind the basket."]];
+const hsh43=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))|0;return Math.abs(h)};
+function gkey43(g){return `${S.season}-${S.phase}-${S.day}-${g.h}-${g.a}`}
+function bigWhy43(g){
+  if(!g||!G25())return null;const u=S.user,o=g.h===u?g.a:g.h,ro=rankOf(o),ru=rankOf(u),riv=rivalryOf(g.h,g.a),lab=g.label||"";
+  if(S.phase==="ncaa")return "ncaa";if(S.phase==="ctourn")return "ctourn";if(riv)return "rivalry";
+  try{if(isSeniorNight(g))return "senior"}catch(e){}
+  if(/final|championship/i.test(lab))return "final";if(ro<=25||(ru<=10&&ro<=60))return "ranked";return null;
+}
+function tStats43(id){const r=T(id).roster;const s=k=>r.reduce((a,p)=>a+(p.s&&p.s[k]||0),0);const gp=Math.max(1,gamesPlayed(id));
+  const pts=s("pts"),tpa=s("tpa"),fga=s("fga");return {ppg:pts/gp,rpg:(s("orb")+s("drb"))/gp,tpp:tpa?s("tpm")/tpa:0,tpr:fga?tpa/fga:0,to:s("to")/gp,fg:fga?s("fgm")/fga:0,gp:gamesPlayed(id)}}
+function oppPPG43(id){let a=0,n=0;for(const g of S.results){if(g.h===id){a+=g.as;n++}else if(g.a===id){a+=g.hs;n++}}return n?a/n:0}
+function streak43(id){let n=0,w=null;for(let i=S.results.length-1;i>=0;i--){const g=S.results[i];if(g.h!==id&&g.a!==id)continue;const won=(g.h===id?g.hs>g.as:g.as>g.hs);if(w===null)w=won;if(won!==w)break;n++}return w==null?0:w?n:-n}
+function topScorer43(id){return T(id).roster.filter(p=>!p.inj&&p.s&&p.s.g).sort((a,b)=>b.s.pts/b.s.g-a.s.pts/a.s.g)[0]||starters(T(id))[0]}
+
+function previewHTML43(){
+  const P=S.pg43;if(!P||!P.open)return "";const g=userGame();if(!g||gkey43(g)!==P.k){return ""}
+  const u=S.user,o=g.h===u?g.a:g.h,me=T(u),op=T(o),why=P.why,ru=rankOf(u),ro=rankOf(o),h=hsh43(P.k);
+  const net=why==="ncaa"?(S.ncaa&&S.ncaa.games&&S.ncaa.games.findIndex(r=>r&&r.length)>=4?"CBS":"TBS"):why==="ctourn"?"ESPN":(ro<=10||why==="rivalry")?"ESPN":TV43[CONFS[T(g.h).conf]]||TV43[CONFS[me.conf]]||"ESPN+";
+  const [pbp,ana]=ANN43[h%ANN43.length],th=THEMES43[(h>>3)%THEMES43.length],home=g.h===u&&!g.neutral;
+  const rk=(id,r)=>r<=25?`<small>No. ${r}</small> `:"";
+  const A=tStats43(u),B=tStats43(o),sm=streak43(u),so=streak43(o);
+  const st=[];
+  if(why==="rivalry")st.push(`🔥 ${rivalryOf(g.h,g.a)}. Throw out the records.`);
+  if(why==="senior"){const sn=seniorsOf(me);st.push(`🎓 Senior Night. ${sn.length?sn.map(p=>p.n).join(", ")+" play their last home game.":"The building will be emotional."}`)}
+  if(why==="ncaa")st.push(`🏀 NCAA Tournament. Lose and the season is over.`);
+  if(why==="ctourn")st.push(`🏆 Conference tournament. Win and you keep playing.`);
+  if(ru<=25&&ro<=25)st.push(`📊 A top-25 showdown: No. ${ru} vs No. ${ro}.`);else if(ro<=10)st.push(`📺 A shot at No. ${ro}. Beat them and the voters will notice.`);
+  const prev=S.results.filter(r=>(r.h===u&&r.a===o)||(r.h===o&&r.a===u)).pop();
+  if(prev){const w=(prev.h===u?prev.hs>prev.as:prev.as>prev.hs);st.push(`🔁 Rematch. ${w?"You won":"They won"} the first one, ${Math.max(prev.hs,prev.as)}-${Math.min(prev.hs,prev.as)}.`)}
+  if(Math.abs(sm)>=3)st.push(sm>0?`📈 ${me.name} have won ${sm} straight.`:`📉 ${me.name} have dropped ${-sm} in a row.`);
+  if(Math.abs(so)>=3)st.push(so>0?`⚠️ ${op.name} come in on a ${so}-game win streak.`:`👀 ${op.name} have lost ${-so} straight.`);
+  const ps=topScorer43(u),po=topScorer43(o);
+  if(ps&&po&&ps.s&&ps.s.g&&po.s&&po.s.g)st.push(`⭐ ${ps.n} (${(ps.s.pts/ps.s.g).toFixed(1)} ppg) vs ${po.n} (${(po.s.pts/po.s.g).toFixed(1)} ppg).`);
+  const keys=[];
+  if(B.tpr>.4)keys.push(`Run ${op.abbr} off the three-point line. They take ${Math.round(B.tpr*100)}% of their shots from deep.`);
+  if(A.rpg>B.rpg+3)keys.push(`Own the glass. You outrebound teams by a wide margin.`);else if(B.rpg>A.rpg+3)keys.push(`Box out. ${op.abbr} crash the offensive boards.`);
+  if(B.to>14)keys.push(`Pressure the ball. ${op.abbr} turn it over ${B.to.toFixed(1)} times a game.`);
+  if(A.to>14)keys.push(`Take care of the ball. Turnovers have hurt you.`);
+  if(home)keys.push(`Feed off the crowd early. Home teams win about two-thirds of the time in college hoops.`);else if(!g.neutral)keys.push(`Weather the first five minutes on the road and quiet the building.`);
+  const wp=Math.round(winProb(g.h,g.a,g.neutral)*100),myWp=g.h===u?wp:100-wp;
+  const tale=[["Record",recStr(u),recStr(o)],["AP rank",ru<=25?`#${ru}`:"NR",ro<=25?`#${ro}`:"NR"],["NET",`#${netOf(u)}`,`#${netOf(o)}`],["Points",A.gp?A.ppg.toFixed(1):"–",B.gp?B.ppg.toFixed(1):"–"],["Allowed",A.gp?oppPPG43(u).toFixed(1):"–",B.gp?oppPPG43(o).toFixed(1):"–"],["3PT%",A.gp?(A.tpp*100).toFixed(1):"–",B.gp?(B.tpp*100).toFixed(1):"–"]];
+  const mt=(p,t)=>p?`<div class="mt43-p">${faceSVG(p.n,t,64,{no:p.no,origin:originOf(p)})}<b>${esc(p.n)}</b><span class="sub">${p.pos} · ${esc(t.abbr)}${p.s&&p.s.g?` · ${(p.s.pts/p.s.g).toFixed(1)} ppg`:""}</span></div>`:"";
+  return `<div class="pg43" role="dialog" aria-label="Pregame show"><div class="pg43-in panel">
+    <div class="pg43-net"><span class="pg43-live">LIVE</span> ${esc(net)} · ${esc(g.label||"")}${home?` · ${esc(me.arena||"")}`:""}</div>
+    <div class="pg43-mu">${[g.a,g.h].map(id=>{const t=T(id);return `<div style="--tc:${t.c1}">${logo(t)}<b>${rk(id,rankOf(id))}${esc(t.name)}</b><span class="sub">${recStr(id)}${id===u?" · You":""}</span></div>`}).join(`<span class="pg43-vs">${g.neutral?"vs":"at"}</span>`)}</div>
+    <p class="pg43-crew">🎙️ ${esc(pbp)} and ${esc(ana)} on the call.</p>
+    <div class="pg43-s"><span class="eyebrow">Storylines</span>${st.slice(0,4).map(x=>`<div>${esc(x)}</div>`).join("")}</div>
+    <div class="pg43-s"><span class="eyebrow">Matchup to watch</span><div class="mt43">${mt(ps,me)}<span class="mt43-v">VS</span>${mt(po,op)}</div></div>
+    <div class="pg43-s"><span class="eyebrow">Tale of the tape</span><table class="tbl pg43-t"><thead><tr><th class="n">${esc(me.abbr)}</th><th></th><th class="n">${esc(op.abbr)}</th></tr></thead><tbody>${tale.map(([l,a,b])=>`<tr><td class="n">${a}</td><td class="sub" style="text-align:center">${l}</td><td class="n">${b}</td></tr>`).join("")}</tbody></table></div>
+    ${home?`<div class="pg43-s"><span class="eyebrow">Student section</span><div><b>${esc(th[0])}.</b> ${esc(th[1])}</div></div>`:""}
+    <div class="pg43-s"><span class="eyebrow">Keys to the game</span>${keys.slice(0,3).map(x=>`<div>🔑 ${esc(x)}</div>`).join("")}</div>
+    <div class="pg43-wp"><span>Line: <b>${esc(lineFor(g.h,g.a,g.neutral))}</b></span><span>Your win chance: <b>${myWp}%</b></span></div>
+    <div class="row pg43-act"><button class="linkbtn" data-act="pg43off">Don't show previews</button><button class="btn big" data-act="pg43go">🏀 Tip it off</button></div>
+  </div></div>`;
+}
+
+// ---------- Postgame recap ----------
+function flowSVG43(L,u){
+  const F=(L.flow||[]).filter(x=>x&&x.length===2);if(F.length<4)return "";const sgn=L.home===u?1:-1,end=Math.max(2400,F[F.length-1][0]);
+  const mx=Math.max(8,...F.map(x=>Math.abs(x[1])));const W=300,H=70,X=t=>(t/end*W).toFixed(1),Y=v=>(H/2-v*sgn/mx*(H/2-4)).toFixed(1);
+  const pts=[[0,0],...F].map(([t,v])=>`${X(t)},${Y(v)}`).join(" ");
+  return `<div class="fl43"><span class="eyebrow">Game flow</span><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Score margin over the game"><rect x="0" y="0" width="${W}" height="${H/2}" fill="${T(u).c1}" opacity=".08"/><line x1="0" x2="${W}" y1="${H/2}" y2="${H/2}" stroke="currentColor" stroke-opacity=".3" stroke-dasharray="3 3"/><line x1="${X(1200)}" x2="${X(1200)}" y1="0" y2="${H}" stroke="currentColor" stroke-opacity=".2"/><polyline points="${pts}" fill="none" stroke="${T(u).c1}" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg><div class="fl43-k"><span>${esc(T(u).abbr)} ahead ▲</span><span>Half</span><span>▼ ${esc(T(L.home===u?L.away:L.home).abbr)} ahead</span></div></div>`;
+}
+function recap43(L){
+  const u=S.user,o=L.home===u?L.away:L.home,me=T(u),op=T(o),won=L.score[u]>L.score[o],mg=Math.abs(L.score[u]-L.score[o]),home=L.home===u&&!L.neutral;
+  const res=S.results.slice().reverse().find(r=>(r.h===L.home&&r.a===L.away));const ro=res&&res.rk38?(res.h===u?res.rk38[1]:res.rk38[0]):rankOf(o),ru=res&&res.rk38?(res.h===u?res.rk38[0]:res.rk38[1]):rankOf(u);
+  const ev=[];
+  if(won&&home&&(ro<=10&&ru>ro+5||(ro<=25&&ru>25)))ev.push(["storm","🏃 COURT STORM!",`The students pour onto the floor after taking down No. ${ro} ${op.name}.`]);
+  else if(won&&!home&&ro<=10&&ru>15)ev.push(["upset","🚨 Road upset",`${me.name} silence the building and knock off No. ${ro}.`]);
+  if(won&&rivalryOf(L.home,L.away))ev.push(["riv","🏆 Bragging rights",`${me.name} win ${rivalryOf(L.home,L.away)}.`]);
+  if(res&&res.type==="reg"&&S.seniorDay&&S.seniorDay.d===res.day&&home){const sn=seniorsOf(me);ev.push(["sen","🎓 Senior Night",won?`A win to send off ${sn.length?sn.map(p=>p.n.split(" ").pop()).join(", "):"the seniors"}. Hugs at center court.`:`Not the ending the seniors wanted. They still got a standing ovation.`])}
+  const plays=(L.plays||[]).slice();const late=plays.filter(s=>/^(2H|OT|[0-9]OT)/.test(s)).slice(-6);const myNames=me.roster.map(p=>p.n);
+  const pick=(late.slice().reverse().find(s=>myNames.some(n=>s.includes(n)))||late[late.length-1]||plays[plays.length-1]||"");
+  const close=mg<=3,buzz=/0:0[0-5]/.test(pick)&&close;
+  const su=me.roster.filter(p=>L.box[p.id]).sort((a,b)=>gameScore(L.box[b.id])-gameScore(L.box[a.id]))[0],sb=su?L.box[su.id]:null;
+  const W=won?me:op,Lo=won?op:me,ws=Math.max(L.score[u],L.score[o]),ls=Math.min(L.score[u],L.score[o]);
+  const verb=mg>=20?"rout":mg>=10?"beat":close?"edge":"top";
+  const hl=[`${W.name} ${verb} ${Lo.name}, ${ws}-${ls}${L.ot?` in ${L.ot>1?L.ot+" overtimes":"overtime"}`:""}`];
+  if(sb&&sb.pts>=20)hl.push(`${su.n} pours in ${Math.round(sb.pts)}${sb.orb+sb.drb>=10?` with ${Math.round(sb.orb+sb.drb)} boards`:""}${won?" to lead the way":" in a losing effort"}`);
+  const today=S.results.filter(r=>res&&r.day===res.day&&r.type===res.type&&r!==res&&r.rk38);const up=today.map(r=>{const hw=r.hs>r.as,wr=hw?r.rk38[0]:r.rk38[1],lr=hw?r.rk38[1]:r.rk38[0];return {r,hw,wr,lr}}).filter(x=>x.lr<=15&&x.wr>x.lr+10).sort((a,b)=>a.lr-b.lr)[0];
+  if(up){const w=T(up.hw?up.r.h:up.r.a),l=T(up.hw?up.r.a:up.r.h);hl.push(`Around the country: ${w.name} stun No. ${up.lr} ${l.name}`)}
+  return `${ev.map(([c,t,d])=>`<div class="ev43 ${c}"><b>${t}</b><span>${esc(d)}</span></div>`).join("")}
+    ${pick?`<div class="potg43"><span class="eyebrow">${buzz?"🔔 At the buzzer":"🎬 Moment of the game"}</span><div>${esc(pick)}</div></div>`:""}
+    ${flowSVG43(L,u)}
+    <div class="hl43"><span class="eyebrow">Headlines</span>${hl.map(x=>`<div>📰 ${esc(x)}</div>`).join("")}</div>`;
+}
+
+let TAP43=0;
+function patch43(){
+  const ng=newGame;newGame=function(gm,txt){if(!txt&&gm&&G25()&&(gm.h===S.user||gm.a===S.user))txt=true;return ng(gm,txt)};
+  if(typeof document!=="undefined"&&document.addEventListener)document.addEventListener("click",e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-act="sim"],[data-act="simRound"]');if(b)TAP43=Date.now()},true);
+  const wrapSim=k=>{const f=ACT[k];ACT[k]=function(d){
+    try{if(G25()&&!S.pg43off&&!(d&&d.go43)&&Date.now()-TAP43<1500){const g=userGame(),why=bigWhy43(g);if(g&&why){const key=gkey43(g);if(!S.pg43||S.pg43.k!==key||!S.pg43.done){S.pg43={k:key,why,open:true,act:k,done:false};return}}}}catch(e){}
+    return f.call(this,d)}};
+  wrapSim("sim");wrapSim("simRound");
+  Object.assign(ACT,{
+    pg43go(){const P=S.pg43;if(!P)return;P.open=false;P.done=true;ACT[P.act]({go43:1})},
+    pg43off(){S.pg43off=true;ACT.pg43go()},
+    pg43on(){S.pg43off=!S.pg43off},
+  });
+  const fs=fsHTML39;fsHTML39=function(){const h=fs();if(!h)return h;try{const r=recap43(S.lastGame);const i=h.indexOf('<div class="fs39-stars">');if(i>0)return h.slice(0,i)+r+h.slice(i)}catch(e){}return h};
+  const rh=renderHub;renderHub=function(){rh();try{if(G25()&&S.pg43&&S.pg43.open&&typeof app!=="undefined"&&app.insertAdjacentHTML){const x=previewHTML43();if(x)app.insertAdjacentHTML("beforeend",x);else S.pg43.open=false}}catch(e){}};
+  const st=settingsHTML;settingsHTML=function(){const h=st();try{const a='<div class="dp-r"><span><b>Theme</b>';if(G25()&&h.includes(a))return h.replace(a,`<div class="dp-r"><span><b>Big-game previews</b><span class="sub"> · a pregame show before rivalry, ranked and tournament games</span></span><button class="uchip ${S.pg43off?"":"on"}" data-act="pg43on">${S.pg43off?"Off":"On"}</button></div>`+a)}catch(e){}return h};
+}
+
+// ===================== PLAYER JOURNEYS: FOUR-YEAR STORIES THAT REMEMBER =====================
+// Every player in your program gets a story that builds across seasons: where he came from, the nights
+// he'll never forget, how he reacted when you challenged him, how he grew, and how it ended.
+// The story stays after he leaves, so your alumni are people you remember, not just names.
+
+const STATE44={DUKE:"NC",UNC:"NC",LOU:"KY",CLEM:"SC",UVA:"VA",MIA:"FL",NCST:"NC",WAKE:"NC",SYR:"NY",PITT:"PA",FSU:"FL",GT:"GA",VT:"VA",BC:"MA",ND:"IN",SMU:"TX",STAN:"CA",CAL:"CA",
+  MSU:"MI",MICH:"MI",PUR:"IN",IND:"IN",ILL:"IL",WIS:"WI",IOWA:"IA",OSU:"OH",MD:"MD",RUTG:"NJ",NW:"IL",MINN:"MN",NEB:"NE",PSU:"PA",UCLA:"CA",USC:"CA",ORE:"OR",UW:"WA",
+  KU:"KS",HOU:"TX",ISU:"IA",BAY:"TX",TTU:"TX",BYU:"UT",ARIZ:"AZ",CIN:"OH",KSU:"KS",TCU:"TX",WVU:"WV",UCF:"FL",UTAH:"UT",COLO:"CO",OKST:"OK",ASU:"AZ",
+  UK:"KY",AUB:"AL",BAMA:"AL",TENN:"TN",FLA:"FL",ARK:"AR",TAMU:"TX",MISS:"MS",MSST:"MS",MIZ:"MO",TEX:"TX",OU:"OK",LSU:"LA",UGA:"GA",VAN:"TN",SC:"SC",
+  UCONN:"CT",NOVA:"PA",MARQ:"WI",CREI:"NE",SJU:"NY",XAV:"OH",PROV:"RI",BUT:"IN",HALL:"NJ",GTWN:"DC",DEP:"IL",
+  GONZ:"WA",SMC:"CA",SF:"CA",SCU:"CA",WSU:"WA",ORST:"OR",LMU:"CA",PEPP:"CA",PORT:"OR",SD:"CA",PAC:"CA",SEA:"WA",
+  SDSU:"CA",USU:"UT",UNM:"NM",BSU:"ID",CSU:"CO",UNLV:"NV",NEV:"NV",WYO:"WY",FRES:"CA",AFA:"CO",GCU:"AZ",HAW:"HI",UTEP:"TX",
+  DAY:"OH",VCU:"VA",SLU:"MO",LUC:"IL",GMU:"VA",RICH:"VA",DAV:"NC",URI:"RI",SBU:"NY",DUQ:"PA",SJOE:"PA",GW:"DC",FOR:"NY",LAS:"PA",
+  MEM:"TN",FAU:"FL",WICH:"KS",UNT:"TX",UAB:"AL",TEM:"PA",TULN:"LA",USF:"FL",CLT:"NC",TLSA:"OK",ECU:"NC",RICE:"TX",UTSA:"TX",WRST:"OH"};
+const stOf44=p=>{try{const h=hometown(p);return (h.split(",").pop()||"").trim()}catch(e){return ""}};
+const isHome44=(p,t)=>!!STATE44[t.abbr]&&stOf44(p)===STATE44[t.abbr];
+function J44(id){S.j44=S.j44||{};return S.j44[id]||(S.j44[id]=[])}
+function chap44(id,i,t,key){if(!G25())return;const L=J44(id);if(key&&L.some(c=>c.k===key))return;L.push({y:S.season,i,t,k:key||null});if(L.length>14)L.splice(1,1)}
+function seed44(){
+  if(!G25())return;const me=T(S.user);
+  for(const p of me.roster){if(S.j44&&S.j44[p.id]&&S.j44[p.id].some(c=>c.k==="arrive"))continue;
+    const town=(()=>{try{return hometown(p)}catch(e){return ""}})(),home=isHome44(p,me);
+    const how=(p.ex||[]).length?`Transferred in from ${T(p.ex[p.ex.length-1]).name}.`:p.yr===0?`Signed as a ${p.st||3}-star ${p.pos} out of ${town}.`:`Already on the roster when you arrived. ${p.pos} from ${town}.`;
+    J44(p.id).unshift({y:p.yr===0||(p.ex||[]).length?S.season:Math.max(S.season-(p.yr||0),S.season-3),i:home?"🏡":"✍️",t:how+(home?` A hometown kid — he grew up rooting for ${me.name}.`:""),k:"arrive"})}
+}
+const QUOTES44={
+  starter:["I've been waiting for this. I won't let you down.","Coach believes in me. Time to prove him right.","Just doing what I've been doing in practice."],
+  captain:["It's an honor. These guys are my brothers.","I'll lead by example. First one in, last one out.","Means a lot. I came here to be a leader."],
+  praise:["Appreciate that, Coach. Just playing my game.","Means a lot hearing that from you.","We're just getting started."],
+  challengeGood:["Heard you, Coach. Watch me.","Fair. I'll be better.","Say less."],
+  challengeBad:["I don't think that was fair.","I'm doing everything you ask.","...Okay."],
+};
+const pq44=k=>QUOTES44[k][Math.floor(Math.random()*QUOTES44[k].length)];
+function react44(p,k,txt,icon){const q=pq44(k);chap44(p.id,icon,`${txt} His reaction: "${q}"`);try{news(`💬 ${p.n}: "${q}"`)}catch(e){}}
+function afterGame44(){
+  if(!G25())return;const L=S.lastGame,u=S.user;if(!L||(L.home!==u&&L.away!==u)||L._j44)return;L._j44=1;const o=L.home===u?L.away:L.home,won=L.score[u]>L.score[o];
+  for(const p of T(u).roster){const b=L.box[p.id];if(!b)continue;const pts=Math.round(b.pts);
+    if(pts>(p.ch44||0)&&p.s.g>3&&pts>=20){p.ch44=pts;const t=`Career high: ${pts} points ${L.home===u?"vs":"at"} ${T(o).name}${won?" in a win":""}.`,J=J44(p.id),ex=J.find(c=>c.k===`ch${S.season}`);if(ex)ex.t=t;else chap44(p.id,"🔥",t,`ch${S.season}`)}else if(pts>(p.ch44||0))p.ch44=pts;
+    if(p.chal44&&p.chal44.s===S.season){const avg=p.s.g>1?(p.s.pts-pts)/(p.s.g-1):0;
+      if(pts>=avg+5){chap44(p.id,"💪",`Answered your challenge with ${pts} points against ${T(o).name}.`);news(`💪 ${p.n} answered the challenge: ${pts} points.`);p.rel=Math.min(100,(p.rel??60)+4)}
+      else if(pts<avg-4){chap44(p.id,"😶",`Struggled after you called him out: ${pts} points.`)}p.chal44=null}}
+}
+function seasonEnd44(){
+  if(!G25())return;const u=S.user,me=T(u),st=starters(me);
+  for(const p of me.roster){if(!p.s||!p.s.g)continue;const g=p.s.g,ppg=(p.s.pts/g).toFixed(1),rpg=((p.s.orb+p.s.drb)/g).toFixed(1),apg=(p.s.ast/g).toFixed(1);
+    const aw=(p.aw||[]).filter(a=>String(a).includes(String(S.season)));const grew=p.o44!=null&&p.ovr-p.o44>=4?` Grew from ${p.o44} to ${p.ovr} OVR.`:"";
+    chap44(p.id,aw.length?"🏅":"📊",`${seasonLabel(S.season)}: ${ppg} ppg, ${rpg} rpg, ${apg} apg${st.includes(p)?" as a starter":" off the bench"}.${aw.length?" "+aw.slice(0,2).join(", ")+".":""}${grew}`,`se${S.season}`);p.o44=p.ovr}
+}
+function departed44(){
+  // Write the final chapter for anyone who left the program this offseason.
+  if(!G25()||!S.alumni)return;for(const a of S.alumni.slice(-40)){if(!S.j44||!S.j44[a.id]||S.j44[a.id].some(c=>c.k==="end"))continue;
+    const why=a.left||"Moved on",car=(a.car||[]).filter(r=>r.t===S.user),gp=car.reduce((x,r)=>x+(r.s[0]||0),0),pts=car.reduce((x,r)=>x+(r.s[2]||0),0);const tail=gp?` ${car.length} season${car.length>1?"s":""} with ${T(S.user).name}: ${gp} games, ${pts} points.`:"";chap44(a.id,/Graduat/.test(why)?"🎓":/draft|Drafted/i.test(why)?"🏀":/portal|left/i.test(why)?"🚪":"👋",`${why}.${tail}`,"end")}
+}
+function journeyHTML44(id,compact){
+  const L=S.j44&&S.j44[id];if(!L||!L.length)return "";const list=compact?L.slice(-3):L;
+  return `<div class="panel jn44"><h3>📖 His story</h3><ol class="jn44-l">${list.map(c=>`<li><span class="jn44-i" aria-hidden="true">${c.i}</span><div><small>${esc(seasonLabel(c.y))}</small><span>${esc(c.t)}</span></div></li>`).join("")}</ol></div>`;
+}
+function alumniHTML44(){
+  if(!G25())return "";const A=(S.alumni||[]).filter(a=>S.j44&&S.j44[a.id]&&S.j44[a.id].length>=3).slice(-8).reverse();if(!A.length)return "";
+  return `<div class="panel jn44"><h3>👋 Where are they now</h3><p class="sub">Players who came through your program, and the moments people still talk about.</p>${A.map(a=>{const L=S.j44[a.id],best=L.filter(c=>/Career high|Answered|🏅|scholarship|BACK|beat his old team|last dance/i.test(c.i+c.t)).slice(-1)[0]||L[L.length-2];
+    return `<div class="al44"><button class="plink" data-act="player" data-id="${a.id}"><b>${esc(a.n)}</b></button><span class="sub">${a.pos} · ${esc(a.left||"")} (${a.until})</span>${best?`<div class="al44-m">${best.i} ${esc(best.t)}</div>`:""}</div>`}).join("")}</div>`;
+}
+
+function patch44(){
+  const ad=arcDone;arcDone=function(a,ok,msg){ad(a,ok,msg);try{if(G25())chap44(a.pid,ok?"📖":"💔",`${ARC_T[a.k]}: ${msg}`,`arc${a.k}${S.season}`)}catch(e){}};
+  ARC_T.hometown="Hometown hero";
+  const ar=arcs;arcs=function(){const L=ar();try{if(G25()&&!L.some(a=>a.k==="hometown")){const me=T(S.user),p=me.roster.filter(p=>isHome44(p,me)&&!L.some(a=>a.pid===p.id)).sort((a,b)=>b.ovr-a.ovr)[0];
+      if(p)L.push({k:"hometown",pid:p.id,st:"active",prog:0,goal:10,txt:`${p.n} grew up in ${hometown(p)} dreaming of playing here. Can he start 10 games for his hometown team?`})}}catch(e){}return L};
+  const aa=arcAfter;arcAfter=function(gm){aa(gm);try{if(!G25())return;const u=S.user,me=T(u);for(const a of arcs()){if(a.k!=="hometown"||a.st!=="active")continue;const p=PL[a.pid];if(!p)continue;
+      if(starters(me).includes(p)&&S.lastGame&&S.lastGame.box[p.id]){a.prog++;if(a.prog>=a.goal)arcDone(a,true,`${p.n} is a starter for his hometown team. His family hasn't missed a game.`)}}}catch(e){}};
+  const pr=playRound;playRound=function(r){const x=pr(r);try{if(G25()){seed44();afterGame44()}}catch(e){}return x};
+  const bo=beginOffseason;beginOffseason=function(){try{seed44();seasonEnd44()}catch(e){}const x=bo.apply(this,arguments);try{departed44()}catch(e){}return x};
+  const rs=renderHub;renderHub=function(){try{seed44()}catch(e){}rs()};
+  const ms=ACT.mkStart40;ACT.mkStart40=function(d){const p=PL[+d.id],was=p&&starters(T(S.user)).includes(p);ms(d);try{if(p&&!was&&starters(T(S.user)).includes(p))react44(p,"starter","You moved him into the starting lineup.","⬆️")}catch(e){}};
+  const ct=ACT.capT;ACT.capT=function(d){const before=(captains()||[]).slice();ct(d);try{const p=PL[+d.id];if(p&&!before.includes(p.id)&&captains().includes(p.id))react44(p,"captain","You named him a team captain.","©️")}catch(e){}};
+  const tk=ACT.talk;ACT.talk=function(d){const p=PL[+d.id],left=talksLeft();tk(d);try{if(!p||talksLeft()>=left)return;
+    if(d.k==="praise")react44(p,"praise","You praised him in front of the team.","👏");
+    else if(d.k==="challenge"){p.chal44={s:S.season,g:p.s.g};react44(p,(p.rel??60)>=50?"challengeGood":"challengeBad","You challenged him to be better.","🔥")}}catch(e){}};
+  const th=tabHistory;tabHistory=function(){const h=th();try{return h+alumniHTML44()}catch(e){return h}};
+  const rp=renderPlayer;renderPlayer=function(){rp();try{if(!G25()||typeof app==="undefined"||!app.querySelector)return;const x=journeyHTML44(S.pv);if(!x)return;
+    const after=app.querySelector(".phead");const nx=after&&after.nextElementSibling;(nx&&nx.classList.contains("panel")?nx:after).insertAdjacentHTML("afterend",x)}catch(e){}};
+}
+
+Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();
 window.claude?.hot?.snapshot?.(()=>({S}));
 // One-time repair for saves from before the development fix: a practice drill let your players climb to 99.
 // Ratings above 84 on teams you've coached are pulled back toward realistic levels; everyone keeps their rank order.

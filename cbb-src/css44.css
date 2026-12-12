@@ -1,0 +1,7 @@
+/* G15 player journeys */
+.jn44-l{list-style:none;margin:6px 0 0;padding:0 0 0 6px;border-left:2px solid var(--hair,rgba(127,127,127,.25));display:flex;flex-direction:column;gap:10px}
+.jn44-l li{display:flex;gap:10px;align-items:flex-start;margin-left:-15px}
+.jn44-i{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;background:var(--panel,#fff);border:1px solid var(--hair,rgba(127,127,127,.25))}
+.jn44-l li>div{display:flex;flex-direction:column;font-size:13.5px}.jn44-l small{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;opacity:.6}
+.al44{padding:9px 0;border-top:1px solid var(--hair,rgba(127,127,127,.18));display:flex;flex-direction:column;gap:2px}
+.al44-m{font-size:13px;opacity:.85}
