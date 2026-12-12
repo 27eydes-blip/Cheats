@@ -1,16 +1,24 @@
 # Gleyde Marketing automatic leads: once a month, pull Detroit metro businesses for every caller niche
 # from Overture Maps (free open map data) into the Command Center's lead pool. The Worker then tops up
-# each caller's To call list every morning. Needs the repository secret LEADS_SYNC_TOKEN, the same
-# value as the Worker secret of that name. Run it by hand from the Actions tab after changing niches.
+# each caller's To call list every morning. No secret needed: the job signs in with GitHub's own
+# OIDC token, which the Worker checks (src/cc/autofill.js). It also runs when this file or the
+# pull script changes on main, and by hand from the Actions tab (for example after changing niches).
 name: Visibility leads
 
 on:
   schedule:
     - cron: "0 9 3 * *" # the 3rd of every month, after Overture's monthly release
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/visibility-leads.yml"
+      - "visibility/scripts/overture-leads.py"
 
 permissions:
   contents: read
+  id-token: write # GitHub sign-in token for gleydemarketing.com/api/leads-sync
 
 concurrency:
   group: visibility-leads
@@ -36,6 +44,4 @@ jobs:
       - run: pip install pyarrow==26.0.1
       - run: node scripts/autofill-config.mjs > "$RUNNER_TEMP/autofill.json"
       - name: Sync
-        env:
-          LEADS_SYNC_TOKEN: ${{ secrets.LEADS_SYNC_TOKEN }}
         run: python3 scripts/overture-leads.py "$RUNNER_TEMP/autofill.json" --site https://gleydemarketing.com

@@ -6,7 +6,8 @@ the Worker's /api/leads-sync in batches. Run by .github/workflows/visibility-lea
 
   node scripts/autofill-config.mjs > /tmp/autofill.json
   python3 scripts/overture-leads.py /tmp/autofill.json --dry-run          # counts only
-  LEADS_SYNC_TOKEN=... python3 scripts/overture-leads.py /tmp/autofill.json --site https://gleydemarketing.com
+  python3 scripts/overture-leads.py   # in GitHub Actions (or with LEADS_SYNC_TOKEN set):
+  python3 scripts/overture-leads.py /tmp/autofill.json --site https://gleydemarketing.com
 """
 import json, os, re, sys, time, urllib.request
 import pyarrow.compute as pc
@@ -55,18 +56,27 @@ def pull(cfg, release):
     return out
 
 
-def post(site, token, body):
-    req = urllib.request.Request(site.rstrip('/') + '/api/leads-sync', data=json.dumps(body).encode(), method='POST',
-                                 headers={'content-type': 'application/json', 'authorization': f'Bearer {token}',
-                                          'user-agent': 'gleyde-leads-sync'})
-    for attempt in range(4):
+def bearer(cfg):
+    """In GitHub Actions: a fresh GitHub sign-in token for this workflow. Elsewhere: LEADS_SYNC_TOKEN."""
+    url, req_token = os.environ.get('ACTIONS_ID_TOKEN_REQUEST_URL'), os.environ.get('ACTIONS_ID_TOKEN_REQUEST_TOKEN')
+    if url and req_token:
+        q = urllib.request.Request(f"{url}&audience={cfg['github']['audience']}", headers={'authorization': f'bearer {req_token}'})
+        return json.loads(urllib.request.urlopen(q, timeout=30).read())['value']
+    return os.environ.get('LEADS_SYNC_TOKEN')
+
+
+def post(site, cfg, body, attempts=4):
+    for attempt in range(attempts):
+        req = urllib.request.Request(site.rstrip('/') + '/api/leads-sync', data=json.dumps(body).encode(), method='POST',
+                                     headers={'content-type': 'application/json', 'authorization': f'Bearer {bearer(cfg)}',
+                                              'user-agent': 'gleyde-leads-sync'})
         try:
             return json.loads(urllib.request.urlopen(req, timeout=120).read())
-        except Exception as e:  # retry network hiccups, then give up loudly
-            if attempt == 3:
+        except Exception as e:  # retry hiccups (and, on the first batch, a deploy still rolling out), then fail loudly
+            if attempt == attempts - 1:
                 raise
             print('retrying after', e, file=sys.stderr)
-            time.sleep(5 * (attempt + 1))
+            time.sleep(min(60, 5 * (attempt + 1)))
 
 
 def main():
@@ -83,16 +93,15 @@ def main():
         print(f'  {k}: {counts[k]}')
     if dry:
         return
-    token = os.environ.get('LEADS_SYNC_TOKEN')
-    if not site or not token:
-        sys.exit('Need --site and LEADS_SYNC_TOKEN (or --dry-run)')
+    if not site or not bearer(cfg):  # noqa: checked up front so a missing sign-in fails fast
+        sys.exit('Need --site and a GitHub Actions sign-in or LEADS_SYNC_TOKEN (or --dry-run)')
     if len(rows) < 1000:
         sys.exit('Fewer than 1,000 businesses: refusing to sync (the pull probably failed)')
     started = int(time.time() * 1000)
     saved = 0
     for i in range(0, len(rows), BATCH):
-        saved += post(site, token, {'businesses': rows[i:i + BATCH]})['saved']
-    print('saved', saved, '| finish:', post(site, token, {'done': True, 'startedAt': started}))
+        saved += post(site, cfg, {'businesses': rows[i:i + BATCH]}, attempts=15 if i == 0 else 4)['saved']
+    print('saved', saved, '| finish:', post(site, cfg, {'done': True, 'startedAt': started}))
 
 
 if __name__ == '__main__':

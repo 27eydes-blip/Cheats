@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import { hashPassword } from '../src/cc/auth.js';
-import { topUp, poolRow } from '../src/cc/autofill.js';
+import { topUp, poolRow, githubJobOk } from '../src/cc/autofill.js';
 import { LEAD_AUTOFILL } from '../src/config.js';
 import { makeD1 } from './d1shim.js';
 
@@ -51,7 +51,7 @@ test('sync needs the token; top-up fills each niche caller to perCaller, skips D
   const { env, api, sync } = await setup();
   assert.equal((await sync({ businesses: [] }, 'wrong'.repeat(10))).status, 401);
   assert.equal((await sync({ businesses: [] }, '')).status, 401);
-  assert.equal((await worker.fetch(new Request(BASE + '/api/leads-sync', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` }, body: '{}' }), { ...env, LEADS_SYNC_TOKEN: undefined }, ctx)).status, 503);
+  assert.equal((await worker.fetch(new Request(BASE + '/api/leads-sync', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` }, body: '{}' }), { ...env, LEADS_SYNC_TOKEN: undefined }, ctx)).status, 401);
 
   const startedAt = Date.now() - 1000;
   const n = LEAD_AUTOFILL.perCaller + 15;
@@ -107,4 +107,29 @@ test('the daily cron tops up callers', async () => {
   await worker.scheduled({ cron: '0 13 * * *' }, env, { waitUntil: (p) => { job = p; } });
   await job;
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM leads WHERE assigned_to = 3').first('n'), 2);
+});
+
+test('GitHub job sign-in: only this repo leads workflow on main, signed by GitHub, not expired', async () => {
+  const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', publicKey)), kid: 'k1' };
+  const fakeFetch = async (u) => { assert.equal(u, 'https://token.actions.githubusercontent.com/.well-known/jwks'); return new Response(JSON.stringify({ keys: [jwk] })); };
+  const b64 = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
+  const g = LEAD_AUTOFILL.github;
+  const now = Math.floor(Date.now() / 1000);
+  const good = { iss: 'https://token.actions.githubusercontent.com', aud: g.audience, repository: g.repository, ref: 'refs/heads/main', workflow_ref: `${g.repository}/${g.workflow}@refs/heads/main`, iat: now, nbf: now, exp: now + 300 };
+  const sign = async (claims, key = privateKey, kid = 'k1') => {
+    const body = `${b64({ alg: 'RS256', kid, typ: 'JWT' })}.${b64(claims)}`;
+    return `${body}.${Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(body))).toString('base64url')}`;
+  };
+  assert.equal(await githubJobOk(await sign(good), fakeFetch), true);
+  for (const bad of [{ repository: 'someone/else' }, { ref: 'refs/heads/feature' }, { workflow_ref: `${g.repository}/.github/workflows/other.yml@refs/heads/main` }, { aud: 'x' }, { exp: now - 1 }, { iss: 'https://evil.example' }]) {
+    assert.equal(await githubJobOk(await sign({ ...good, ...bad }), fakeFetch), false, JSON.stringify(bad));
+  }
+  const other = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  assert.equal(await githubJobOk(await sign(good, other.privateKey), fakeFetch), false, 'wrong signer');
+
+  // end to end through the Worker: no LEADS_SYNC_TOKEN needed
+  const env = { DB: makeD1(), SITE_URL: BASE };
+  const res = await worker.fetch(new Request(BASE + '/api/leads-sync', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await sign(good)}` }, body: JSON.stringify({ businesses: [biz(1)] }) }), env, ctx, { fetch: fakeFetch });
+  assert.equal(res.status, 200); assert.equal((await res.json()).saved, 1);
 });

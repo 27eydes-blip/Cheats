@@ -1,5 +1,5 @@
 // Automatic leads (see LEAD_AUTOFILL in config.js).
-//   POST /api/leads-sync   the monthly GitHub job sends businesses here (Bearer LEADS_SYNC_TOKEN)
+//   POST /api/leads-sync   the monthly GitHub job sends businesses here (GitHub OIDC sign-in, or Bearer LEADS_SYNC_TOKEN)
 //   topUp(env)             gives each caller up to perCaller new businesses from their niche's pool
 // The pool never hands out a number on the do-not-call list or one that is already a lead.
 
@@ -20,14 +20,50 @@ export async function ensurePool(env) {
 }
 
 async function sha(s) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); }
-async function tokenOk(req, env) {
-  const want = env.LEADS_SYNC_TOKEN;
-  if (!want || want.length < 32) throw new HttpError(503, 'Automatic leads are not set up: LEADS_SYNC_TOKEN is missing.');
-  const got = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+async function sameSecret(got, want) {
   const [a, b] = [await sha(got), await sha(want)];
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
   return diff === 0;
+}
+
+// GitHub Actions sign-in (OIDC): the monthly job proves it is this repo's visibility-leads workflow on
+// main, so no shared secret has to be stored anywhere. See LEAD_AUTOFILL.github in config.js.
+const GH_ISSUER = 'https://token.actions.githubusercontent.com';
+let jwks = null; // { keys, at }
+const b64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+async function githubKeys(fetchFn, refresh) {
+  if (!jwks || refresh || Date.now() - jwks.at > 3600e3) {
+    const r = await fetchFn(`${GH_ISSUER}/.well-known/jwks`);
+    if (!r.ok) throw new HttpError(502, 'Could not load GitHub sign-in keys.');
+    jwks = { keys: (await r.json()).keys || [], at: Date.now() };
+  }
+  return jwks.keys;
+}
+export async function githubJobOk(token, fetchFn = fetch, at = Date.now()) {
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  let head, claims;
+  try { head = JSON.parse(new TextDecoder().decode(b64u(parts[0]))); claims = JSON.parse(new TextDecoder().decode(b64u(parts[1]))); } catch { return false; }
+  if (head.alg !== 'RS256' || !head.kid) return false;
+  let jwk = (await githubKeys(fetchFn)).find((k) => k.kid === head.kid);
+  if (!jwk) jwk = (await githubKeys(fetchFn, true)).find((k) => k.kid === head.kid);
+  if (!jwk) return false;
+  const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64u(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+  const g = LEAD_AUTOFILL.github;
+  const now = Math.floor(at / 1000);
+  return ok && claims.iss === GH_ISSUER && claims.aud === g.audience && claims.repository === g.repository
+    && claims.ref === 'refs/heads/main' && claims.workflow_ref === `${g.repository}/${g.workflow}@refs/heads/main`
+    && Number(claims.exp) > now && Number(claims.nbf ?? claims.iat) <= now + 60;
+}
+
+// either the GitHub job's sign-in or, for a manual run, the LEADS_SYNC_TOKEN Worker secret
+async function tokenOk(req, env, deps = {}) {
+  const got = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  if (!got) return false;
+  if (got.split('.').length === 3 && got.length > 100) return githubJobOk(got, deps.fetch || fetch);
+  return Boolean(env.LEADS_SYNC_TOKEN && env.LEADS_SYNC_TOKEN.length >= 32 && (await sameSecret(got, env.LEADS_SYNC_TOKEN)));
 }
 
 // one business from the GitHub job -> a pool row, or null when it is unusable
@@ -46,9 +82,9 @@ export function poolRow(x, t) {
   };
 }
 
-export async function handleSync(req, env) {
+export async function handleSync(req, env, deps) {
   if (req.method !== 'POST') throw new HttpError(405, 'POST only.');
-  if (!(await tokenOk(req, env))) throw new HttpError(401, 'Wrong sync token.');
+  if (!(await tokenOk(req, env, deps))) throw new HttpError(401, 'Not signed in as the leads job.');
   await ensurePool(env);
   const b = await readJson(req, 4_000_000);
   const t = Date.now();
