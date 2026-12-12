@@ -1705,6 +1705,67 @@ td.n.good{color:var(--good)}td.n.bad{color:var(--bad)}
 .jn44-l li>div{display:flex;flex-direction:column;font-size:13.5px}.jn44-l small{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;opacity:.6}
 .al44{padding:9px 0;border-top:1px solid var(--hair,rgba(127,127,127,.18));display:flex;flex-direction:column;gap:2px}
 .al44-m{font-size:13px;opacity:.85}
+/* G16 March: keep the Selection Sunday broadcast readable in the light theme */
+body.ice .selstage,body.ice .selstage h1,body.ice .selstage p,body.ice .selstage .eyebrow,body.ice .selstage b,body.ice .selstage span:not(.badge):not(.logo),body.ice .selstage .sub{color:#eef4ff!important}
+body.ice .selstage .eyebrow{color:#9fd0ff!important}
+body.ice .selwait b,body.ice .selwait span,body.ice .selcall{color:#fff!important}
+/* Visual bracket */
+.bk46-t{display:flex;gap:6px;overflow-x:auto;margin:8px 0 10px;scrollbar-width:none}
+.bk46-t .tab{flex:0 0 auto}
+.bk46-s{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:6px}
+.bk46-r,.bk46-ff{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:12px;min-width:640px}
+.bk46-ff{grid-template-columns:repeat(3,minmax(170px,1fr));min-width:540px}
+.bk46-c{display:flex;flex-direction:column;justify-content:space-around;gap:8px}
+.bk46-h{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.65;margin-bottom:2px}
+.bk46-g{border:1px solid var(--line,rgba(127,140,170,.25));border-radius:10px;overflow:hidden;background:var(--card2,rgba(127,140,170,.06));position:relative}
+.bk46-g>div{display:flex;align-items:center;gap:6px;padding:5px 8px;font-size:13px;min-height:28px}
+.bk46-g>div+div{border-top:1px solid var(--line,rgba(127,140,170,.18))}
+.bk46-g>div>span:first-child{width:16px;text-align:right;font-size:11px;opacity:.6;font-weight:700}
+.bk46-g>div b{flex:1;font-weight:600}
+.bk46-g>div em{font-style:normal;font-variant-numeric:tabular-nums;font-weight:700}
+.bk46-g .w b,.bk46-g .w em{font-weight:900}
+.bk46-g .l{opacity:.5}
+.bk46-g .me{background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent)}
+.bk46-g.mine{border-color:var(--accent,#3b82f6);box-shadow:0 0 0 1px var(--accent,#3b82f6)}
+.bk46-g.live small{display:block;padding:3px 8px 0;font-size:10px;font-weight:800;color:var(--accent,#3b82f6);text-transform:uppercase}
+.bk46-g.tbd{opacity:.45}
+.bk46-champ{margin-top:6px;padding:10px 12px;border-radius:12px;font-weight:900;background:linear-gradient(120deg,var(--c1),#111);color:#fff;text-align:center}
+.bk46-rc{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:13px}
+.bk46-rc small{width:58px;opacity:.6;font-weight:700}
+/* Final Four week */
+.ff46,body.ice .panel.ff46,.panel.ff46{background:linear-gradient(135deg,var(--c1),#0b1222 75%)!important;color:#fff;border:0!important;position:relative;overflow:hidden}
+.ff46 *,body.ice .ff46 *{color:#fff}
+.ff46 .eyebrow{color:#ffd34d!important;font-weight:800}
+.ff46 h3{font-size:22px;margin:4px 0 12px}
+.ff46-field{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.ff46-field>div{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:10px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12)}
+.ff46-field>div.me{background:rgba(255,211,77,.16);border-color:#ffd34d}
+.ff46-field .sub{opacity:.75}
+.ff46-o{font-size:12px;font-weight:800;color:#ffd34d!important}
+.ff46-q{margin:12px 0 6px;font-style:italic;opacity:.92}
+.ff46-path summary{cursor:pointer;font-weight:700;opacity:.85}
+.ff46-p{display:flex;gap:8px;justify-content:space-between;padding:5px 0;border-top:1px solid rgba(255,255,255,.1);font-size:13px}
+/* One Shining Moment */
+.osm46{position:fixed;inset:0;z-index:90;background:rgba(3,6,14,.86);display:flex;align-items:center;justify-content:center;padding:16px;overflow:hidden;animation:osmIn .5s ease}
+@keyframes osmIn{from{opacity:0}to{opacity:1}}
+.osm46-in{position:relative;width:min(460px,100%);max-height:92vh;overflow:auto;text-align:center;padding:26px 20px 20px;border-radius:24px;color:#fff;background:linear-gradient(160deg,var(--c1),#0a1020 70%);box-shadow:0 20px 60px rgba(0,0,0,.5);border:1px solid rgba(255,211,77,.5)}
+.osm46-in *{color:inherit}
+.osm46-in .eyebrow{color:#ffd34d!important;font-weight:800;letter-spacing:.08em}
+.osm46-in h1{font-size:32px;margin:10px 0 2px;letter-spacing:-.01em;text-shadow:0 2px 14px rgba(0,0,0,.4)}
+.osm46-l{width:64px;height:64px;font-size:18px;margin:12px auto 0}
+.osm46-t{display:block;opacity:.85;margin-bottom:14px}
+.osm46-m{display:flex;flex-direction:column;gap:5px;margin:0 0 14px}
+.osm46-m>div{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.08);font-size:13px;opacity:0;animation:osmRow .45s ease forwards;animation-delay:calc(.35s + var(--i)*.28s)}
+.osm46-m>div span:first-child{text-align:left;opacity:.75}.osm46-m>div span:last-child{text-align:right}
+@keyframes osmRow{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.osm46-mop{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;border-radius:14px;background:rgba(255,211,77,.14);border:1px solid rgba(255,211,77,.45);margin-bottom:12px}
+.osm46-mop small{display:block;color:#ffd34d!important;font-weight:800;text-transform:uppercase;font-size:10px;letter-spacing:.08em}
+.osm46-mop b{display:block;font-size:16px}.osm46-mop span{font-size:12px;opacity:.8}
+.osm46-n{font-size:14px;line-height:1.45;opacity:.92;margin:0 0 16px}
+.osm46 .cele{pointer-events:none}
+@media (prefers-reduced-motion:reduce){.osm46,.osm46-m>div{animation:none!important;opacity:1}}
+.bk46-g>div b .badge{font-size:11px}
+body.ice .panel.ff46 h3,.panel.ff46 h3{color:#fff!important}body.ice .ff46 .eyebrow{color:#ffd34d!important}body.ice .ff46 .sub{color:rgba(255,255,255,.75)!important}body.ice .ff46-path summary{color:#fff!important}
 /* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
@@ -2091,7 +2152,11 @@ body.ice .bt42-c.amber{border-left-color:color-mix(in srgb,var(--ta) 100%,transp
 body.ice .cm42{background:rgba(255,255,255,0.86)}
 body.ice .pg43{background:rgba(255,255,255,0.86)}
 body.ice .ev43{background:linear-gradient(120deg,color-mix(in srgb,var(--ta) 22%,transparent),color-mix(in srgb,var(--ta) 5%,transparent));border:1px solid color-mix(in srgb,var(--ta) 50%,transparent)}
-body.ice .jn44-i{background:var(--panel,rgba(13,34,54,0.55))}/* ===== Ice Cold base (generated rules follow) ===== */
+body.ice .jn44-i{background:var(--panel,rgba(13,34,54,0.55))}
+body.ice .ice .selstage .eyebrow{color:var(--ta-d)!important}
+body.ice .ice .selwait b,body.ice .ice .selwait span,body.ice .ice .selcall{color:#0d2236!important}
+body.ice .bk46-g .me{background:color-mix(in srgb,var(--accent,var(--ta)) 16%,transparent)}
+body.ice .bk46-g.mine{border-color:var(--accent,color-mix(in srgb,var(--ta) 100%,transparent));box-shadow:0 0 0 1px var(--accent,color-mix(in srgb,var(--ta) 45%,transparent))}/* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
 body.ice::before,body.ice::after{opacity:.0!important}
@@ -10427,7 +10492,7 @@ function after42(R,before){
   const u=S.user;S.cm42=S.cm42||[];
   for(const c of R.pool){
     const was=before.get(c.id);if(was===c.committed||c.committed==null)continue;
-    const chased=c.offered||(c.int[u]||0)>=40;if(!chased)continue;
+    const chased=c.offered||(c.touched!=null&&(c.int[u]||0)>=45&&c.st>=4);if(!chased)continue;
     const top=rtTop(c).map(([k,v])=>[+k,v]);let three=top.slice(0,3).map(x=>x[0]);if(!three.includes(c.committed))three=[c.committed,...three.slice(0,2)];if(!three.includes(u)&&c.committed!==u)three[2]=u;
     S.cm42.push({id:c.id,n:c.n,st:c.st,pos:c.pos,rank:c.rank,ht:c.ht,to:c.committed,won:c.committed===u,flip:was!=null,from:was,three:three.sort(()=>Math.random()-.5),inv:invest42(c),wk:R.week});
   }
@@ -10472,7 +10537,7 @@ function patch42(){
   const rw=rtWeek;rtWeek=function(){const R=G25()?rt():null;if(!R)return rw();const before=new Map(R.pool.map(c=>[c.id,c.committed]));snap42(R);const x=rw();try{after42(R,before)}catch(e){}return x};
   const rh=rtHTML;rtHTML=function(){const h=rh();try{if(G25()&&S.rt)return battles42()+h}catch(e){}return h};
   Object.assign(ACT,{cm42(){if(S.cm42&&S.cm42.length)S.cm42.shift()}});
-  const rr=renderHub;renderHub=function(){rr();try{if(G25()&&S.cm42&&S.cm42.length&&!S.fs39&&typeof app!=="undefined"&&app.insertAdjacentHTML){const x=reveal42();if(x)app.insertAdjacentHTML("beforeend",x)}}catch(e){}};
+  const rr=renderHub;renderHub=function(){rr();try{if(G25()&&S.cm42&&S.cm42.length&&!S.fs39&&S.tab==="home"&&!S.pv&&S.phase!=="selection"&&!(S.pg43&&S.pg43.open)&&typeof app!=="undefined"&&app.insertAdjacentHTML){const x=reveal42();if(x)app.insertAdjacentHTML("beforeend",x)}}catch(e){}};
 }
 
 // ===================== BIG-GAME BROADCASTS: PREVIEW SHOW & POSTGAME RECAP =====================
@@ -10672,7 +10737,77 @@ function patch44(){
     const after=app.querySelector(".phead");const nx=after&&after.nextElementSibling;(nx&&nx.classList.contains("panel")?nx:after).insertAdjacentHTML("afterend",x)}catch(e){}};
 }
 
-Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();
+// ===================== MARCH: A REAL BRACKET, FINAL FOUR WEEK, ONE SHINING MOMENT =====================
+// The Bracket page opens on an actual bracket that fills in round by round. If you reach the Final Four,
+// Home becomes Final Four week. Win it all and you get the montage, the nets and the Most Outstanding Player.
+
+const RD46=["","Round of 64","Round of 32","Sweet 16","Elite Eight","Final Four","Title"];
+function gcard46(g,k){
+  const N=S.ncaa,u=S.user;if(!g)return `<div class="bk46-g tbd"><div><span>—</span><b>TBD</b></div><div><span>—</span><b>TBD</b></div></div>`;
+  const done=g.hs!=null,row=(id,sc,win)=>{const t=T(id);return `<div class="${win?"w":done?"l":""} ${id===u?"me":""}"><span>${N.seed[id]??""}</span><b>${badge(t)}</b><em>${done?sc:""}</em></div>`};
+  return `<div class="bk46-g ${done?"":"live"} ${g.h===u||g.a===u?"mine":""}">${!done?`<small>Next up</small>`:""}${row(g.h,g.hs,done&&g.winner===g.h)}${row(g.a,g.as,done&&g.winner===g.a)}</div>`;
+}
+function region46(r){
+  const cols=[];for(let k=1;k<=4;k++){const per=8>>(k-1),gs=roundGames(k)||[];const list=Array.from({length:per},(_,i)=>gs[r*per+i]||null);cols.push(`<div class="bk46-c"><span class="bk46-h">${RD46[k]}</span>${list.map(g=>gcard46(g,k)).join("")}</div>`)}
+  return `<div class="bk46-r">${cols.join("")}</div>`;
+}
+function ffHTML46(){
+  const N=S.ncaa;const semis=roundGames(5)||[],fin=(roundGames(6)||[])[0];
+  const e8=[0,1,2,3].map(r=>(N.games[4]||[])[r]);
+  const champ=N.champ!=null?T(N.champ):null;
+  return `<div class="bk46-ff"><div class="bk46-c"><span class="bk46-h">Final Four · ${esc(N.site||"")}</span>${[0,1].map(i=>gcard46(semis[i]||null,5)).join("")}</div><div class="bk46-c"><span class="bk46-h">National Championship</span>${gcard46(fin||null,6)}${champ?`<div class="bk46-champ" style="--c1:${champ.c1}">🏆 ${esc(champ.name)}</div>`:""}</div>
+    <div class="bk46-c bk46-reg"><span class="bk46-h">Region champions</span>${e8.map((g,r)=>`<div class="bk46-rc"><small>${REGIONS[r]}</small>${g&&g.hs!=null?`${badge(T(g.winner))} <b>${esc(T(g.winner).abbr)}</b> <span class="sub">(${N.seed[g.winner]})</span>`:'<span class="sub">TBD</span>'}</div>`).join("")}</div></div>`;
+}
+function bracketHTML46(){
+  const N=S.ncaa;if(!N||!G25())return "";const u=S.user,mine=N.reg[u];const sel=S.bk46!=null?S.bk46:(mine!=null?mine:0);
+  return `<div class="panel bk46"><div class="row" style="justify-content:space-between;align-items:center"><h3>🏀 ${S.season} NCAA Tournament</h3><span class="sub">${N.champ!=null?"Final":"Swipe the bracket →"}</span></div>
+    <div class="aggr pt38 bk46-t">${REGIONS.map((n,r)=>`<button class="tab ${sel===r?"on":""}" data-act="bk46" data-k="${r}">${n}${mine===r?" ★":""}</button>`).join("")}<button class="tab ${sel===4?"on":""}" data-act="bk46" data-k="4">Final Four</button></div>
+    <div class="bk46-s">${sel===4?ffHTML46():region46(sel)}</div></div>`;
+}
+
+// ---------- Final Four week ----------
+function ffWeek46(){
+  const N=S.ncaa,u=S.user;if(!N||S.phase!=="ncaa"||N.champ!=null||!G25())return "";
+  const e8=N.games[4]||[];if(e8.length<4)return "";const ff=e8.map(g=>g.winner);const title=!!(N.games[5]&&N.games[5].length===2);
+  const alive=title?N.games[5].map(g=>g.winner):ff;if(!alive.includes(u))return "";
+  const my=S.results.filter(r=>r.type==="ncaa"&&(r.h===u||r.a===u)&&!/First Four/.test(r.label||""));
+  const path=my.map(r=>{const o=r.h===u?r.a:r.h;return `<div class="ff46-p"><span class="sub">${esc((r.label||"").split(" · ")[0])}</span><span>beat (${N.seed[o]}) ${esc(T(o).name)}</span><b>${Math.max(r.hs,r.as)}-${Math.min(r.hs,r.as)}</b></div>`}).join("");
+  // Title odds from head-to-head win chances on a neutral floor.
+  const p=id=>{if(title){const o=alive.find(x=>x!==id);return winProb(id,o,true)}const semi=(N.cur||[]).find(g=>g.h===id||g.a===id);const o=semi?(semi.h===id?semi.a:semi.h):alive.find(x=>x!==id);const others=alive.filter(x=>x!==id&&x!==o);
+    const pf=others.length===2?others.reduce((s,x,i)=>s+(i===0?winProb(x,others[1],true):winProb(x,others[0],true))*winProb(id,x,true),0):.5;return winProb(id,o,true)*pf};
+  const me=T(u),q=["We're not done.","Nobody gave us a chance in November.","Forty minutes from a national title. Let's go get it.","These guys have earned every bit of this."][hsh43(S.season+"ff")%4];
+  return `<div class="panel ff46" style="--c1:${me.c1};--c2:${me.c2}"><div class="ff46-top"><span class="eyebrow">${title?"National Championship · Monday night":"Final Four week"} · ${esc(N.site||"")}</span><h3>${title?`${esc(me.name)} play for it all`:`${esc(me.name)} are in the Final Four`}</h3></div>
+    <div class="ff46-field">${alive.map(id=>`<div class="${id===u?"me":""}">${logo(T(id))}<b>(${N.seed[id]}) ${esc(T(id).abbr)}</b><span class="sub">${recStr(id)}</span><span class="ff46-o">${Math.round(p(id)*100)}% to win it all</span></div>`).join("")}</div>
+    <p class="ff46-q">🎙️ Media day — ${S.coach&&S.coach.name?"Coach "+esc(S.coach.name):"You"}: "${q}"</p>
+    <details class="ff46-path"><summary>Your road here</summary>${path}</details></div>`;
+}
+
+// ---------- One Shining Moment ----------
+function osm46(){
+  const N=S.ncaa,u=S.user;if(!N||N.champ!==u||!G25()||S.osm46===S.season)return "";
+  const me=T(u),my=S.results.filter(r=>r.type==="ncaa"&&(r.h===u||r.a===u));const mp=S.mop46&&S.mop46.s===S.season?Object.entries(S.mop46.p).sort((a,b)=>b[1]-a[1])[0]:null,mop=mp&&PL[+mp[0]];
+  const conf=Array.from({length:40},(_,i)=>`<i style="left:${(i*2.5+Math.random()*2).toFixed(1)}%;--d:${(Math.random()*1.4).toFixed(2)}s;--r:${Math.round(Math.random()*360)}deg;background:${[me.c1,me.c2,"#ffd34d","#fff"][i%4]}"></i>`).join("");
+  return `<div class="osm46" role="dialog" aria-label="National champions"><div class="cele confetti" aria-hidden="true">${conf}</div><div class="osm46-in" style="--c1:${me.c1};--c2:${me.c2}">
+    <span class="eyebrow">One Shining Moment · ${esc(N.site||"")}</span>${logo(me,"osm46-l")}<h1>National Champions</h1><b class="osm46-t">${esc(me.name)} · ${seasonLabel(S.season)}</b>
+    <div class="osm46-m">${my.map((r,i)=>{const o=r.h===u?r.a:r.h;return `<div style="--i:${i}"><span>${esc((r.label||"").split(" · ")[0])}</span><b>${Math.max(r.hs,r.as)}-${Math.min(r.hs,r.as)}</b><span>vs (${N.seed[o]}) ${esc(T(o).abbr)}</span></div>`}).join("")}</div>
+    ${mop?`<div class="osm46-mop"><span class="pface">${faceSVG(mop.n,me,44,{no:mop.no,origin:originOf(mop)})}</span><div><small>Most Outstanding Player</small><b>${esc(mop.n)}</b><span>${mp[1]} points in the tournament</span></div></div>`:""}
+    <p class="osm46-n">✂️ The ladder goes up. ${esc(starters(me).map(p=>p.n.split(" ").pop()).slice(0,3).join(", "))} and the seniors cut down the nets. ${S.coach&&S.coach.name?"Coach "+esc(S.coach.name)+" takes":"You take"} the last strand.</p>
+    <button class="btn big" data-act="osm46">Soak it in</button></div></div>`;
+}
+
+function patch45(){
+  const tb=tabBracket;tabBracket=function(){const N=S.ncaa;if(!N||!G25())return tb();try{const f4=roundGames(0)||[];
+    return `${bcPanel()}${N.champ!=null?champHero(false):""}${bracketHTML46()}${f4.length?`<div class="panel"><h3>First Four · Dayton</h3><div class="ffour">${f4.map(g=>bGame(g)).join("")}</div></div>`:""}`}catch(e){return tb()}};
+  Object.assign(ACT,{bk46(d){S.bk46=+d.k},osm46(){S.osm46=S.season}});
+  const pr=playRound;playRound=function(r){const ph=S.phase;const x=pr(r);try{if(G25()&&ph==="ncaa"){const L=S.lastGame,u=S.user;if(L&&(L.home===u||L.away===u)&&!L._mop46){L._mop46=1;if(!S.mop46||S.mop46.s!==S.season)S.mop46={s:S.season,p:{}};for(const p of T(u).roster){const b=L.box[p.id];if(b)S.mop46.p[p.id]=(S.mop46.p[p.id]||0)+Math.round(b.pts)}}}}catch(e){}return x};
+  const md=midHTML;midHTML=function(force){if(!force&&S&&S.phase!=="regular")return "";return md(force)};
+  const rh=renderHub;renderHub=function(){rh();try{if(!G25()||typeof app==="undefined"||!app.querySelector)return;
+    if(S.tab==="bracket"){const bk=app.querySelector(".bk46"),tc=app.querySelector(".tcent");if(bk&&tc&&tc.compareDocumentPosition(bk)&4)tc.before(bk)}
+    if(S.tab==="home"){const f=ffWeek46();const hm=app.querySelector(".hubmain");if(f&&hm){const fx=hm.querySelector(".fx41");(fx||hm).insertAdjacentHTML(fx?"afterend":"afterbegin",f)}
+      const o=osm46();if(o&&!S.fs39)app.insertAdjacentHTML("beforeend",o)}}catch(e){}};
+}
+
+Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();
 window.claude?.hot?.snapshot?.(()=>({S}));
 // One-time repair for saves from before the development fix: a practice drill let your players climb to 99.
 // Ratings above 84 on teams you've coached are pulled back toward realistic levels; everyone keeps their rank order.

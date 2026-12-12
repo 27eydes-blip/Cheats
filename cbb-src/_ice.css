@@ -315,3 +315,7 @@ body.ice .cm42{background:rgba(255,255,255,0.86)}
 body.ice .pg43{background:rgba(255,255,255,0.86)}
 body.ice .ev43{background:linear-gradient(120deg,color-mix(in srgb,var(--ta) 22%,transparent),color-mix(in srgb,var(--ta) 5%,transparent));border:1px solid color-mix(in srgb,var(--ta) 50%,transparent)}
 body.ice .jn44-i{background:var(--panel,rgba(13,34,54,0.55))}
+body.ice .ice .selstage .eyebrow{color:var(--ta-d)!important}
+body.ice .ice .selwait b,body.ice .ice .selwait span,body.ice .ice .selcall{color:#0d2236!important}
+body.ice .bk46-g .me{background:color-mix(in srgb,var(--accent,var(--ta)) 16%,transparent)}
+body.ice .bk46-g.mine{border-color:var(--accent,color-mix(in srgb,var(--ta) 100%,transparent));box-shadow:0 0 0 1px var(--accent,color-mix(in srgb,var(--ta) 45%,transparent))}

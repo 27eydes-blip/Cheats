@@ -11,7 +11,7 @@ function after42(R,before){
   const u=S.user;S.cm42=S.cm42||[];
   for(const c of R.pool){
     const was=before.get(c.id);if(was===c.committed||c.committed==null)continue;
-    const chased=c.offered||(c.int[u]||0)>=40;if(!chased)continue;
+    const chased=c.offered||(c.touched!=null&&(c.int[u]||0)>=45&&c.st>=4);if(!chased)continue;
     const top=rtTop(c).map(([k,v])=>[+k,v]);let three=top.slice(0,3).map(x=>x[0]);if(!three.includes(c.committed))three=[c.committed,...three.slice(0,2)];if(!three.includes(u)&&c.committed!==u)three[2]=u;
     S.cm42.push({id:c.id,n:c.n,st:c.st,pos:c.pos,rank:c.rank,ht:c.ht,to:c.committed,won:c.committed===u,flip:was!=null,from:was,three:three.sort(()=>Math.random()-.5),inv:invest42(c),wk:R.week});
   }
@@ -56,5 +56,5 @@ function patch42(){
   const rw=rtWeek;rtWeek=function(){const R=G25()?rt():null;if(!R)return rw();const before=new Map(R.pool.map(c=>[c.id,c.committed]));snap42(R);const x=rw();try{after42(R,before)}catch(e){}return x};
   const rh=rtHTML;rtHTML=function(){const h=rh();try{if(G25()&&S.rt)return battles42()+h}catch(e){}return h};
   Object.assign(ACT,{cm42(){if(S.cm42&&S.cm42.length)S.cm42.shift()}});
-  const rr=renderHub;renderHub=function(){rr();try{if(G25()&&S.cm42&&S.cm42.length&&!S.fs39&&typeof app!=="undefined"&&app.insertAdjacentHTML){const x=reveal42();if(x)app.insertAdjacentHTML("beforeend",x)}}catch(e){}};
+  const rr=renderHub;renderHub=function(){rr();try{if(G25()&&S.cm42&&S.cm42.length&&!S.fs39&&S.tab==="home"&&!S.pv&&S.phase!=="selection"&&!(S.pg43&&S.pg43.open)&&typeof app!=="undefined"&&app.insertAdjacentHTML){const x=reveal42();if(x)app.insertAdjacentHTML("beforeend",x)}}catch(e){}};
 }
