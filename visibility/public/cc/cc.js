@@ -480,22 +480,8 @@ async function viewLeads(view) {
       : el('p', { class: 'muted', text: statusFilter === 'To call' ? 'Nobody left to call right now. New leads show up here as soon as an admin adds them to your niche.' : 'No leads match.' }));
   };
   search.addEventListener('input', () => { q = search.value; clearTimeout(search._t); search._t = setTimeout(load, 250); });
-  const file = el('input', { type: 'file', id: 'csv', accept: '.csv,text/csv', class: 'inline' });
-  const ist = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
-  file.addEventListener('change', async () => {
-    const f = file.files[0];
-    if (!f) return;
-    if (f.size > 2_000_000) { status(ist, 'That file is over 2 MB. Split it into smaller files.', false); return; }
-    try {
-      const r = await api('POST', '/leads/import', { csv: await f.text() });
-      status(ist, `Imported ${r.added} lead${r.added === 1 ? '' : 's'}; ${r.assigned} went to the caller who owns that niche. ${r.duplicates} already in your leads, ${r.onDncList} on the do-not-call list (kept, never served to callers), ${r.skipped.length} row${r.skipped.length === 1 ? '' : 's'} skipped${r.skipped.length ? ': ' + r.skipped.slice(0, 5).map((s) => `line ${s.line} (${s.reason})`).join('; ') : ''}.`);
-      file.value = ''; load();
-    } catch (e) { status(ist, e.message, false); }
-  });
   const head = isAdmin()
-    ? [el('h1', { text: 'Leads' }),
-      el('div', { class: 'panel' }, el('div', { class: 'row' }, el('label', { for: 'csv', text: 'Import leads from CSV' }), file),
-        el('p', { class: 'small muted', text: 'Columns: business, owner, phone, website, city, state, industry (email optional). The first row must be the headers. Duplicates by phone number are skipped. Each lead goes to the caller who owns its industry (set niches on the Team page).' }), ist)]
+    ? [el('h1', { text: 'Leads' }), el('p', { class: 'muted', text: 'Every lead, by caller. Leads go to the caller who owns their industry (set niches on the Team page).' })]
     : [el('h1', { text: 'Leads' }), el('p', { class: 'muted', text: `Your own list: new businesses and callbacks to call, best first. Only you and the owners can see it.${ME.niche ? ` Your niche: ${ME.niche}.` : ' You do not have a niche yet.'}` })];
   put(view, head,
     el('div', { class: 'row' }, el('label', { for: 'lead-q', class: 'sr-only', text: 'Search leads' }), search, callerSel ? [el('label', { for: 'lead-caller', class: 'sr-only', text: 'Filter by caller' }), callerSel] : null), el('div', { class: 'mt-1' }, chips), table);

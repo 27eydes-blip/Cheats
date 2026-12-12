@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
+import { importLeads } from '../src/cc/api.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { leadsFromCsv, parseCsv } from '../src/cc/csv.js';
 import { openSlots, zonedToUtc, ics } from '../src/cc/calendar.js';
@@ -87,10 +88,11 @@ test('callers cannot see financials or admin areas', async () => {
 
 test('import, private notes, caller queue with locks, DNC blocking', async () => {
   const { env, api } = await setup();
-  const imp = await api('sam', 'POST', '/leads/import', { csv: CSV });
-  assert.equal(imp.body.added, 3);
-  assert.equal(imp.body.skipped.length, 2);
-  assert.equal((await api('sam', 'POST', '/leads/import', { csv: CSV })).body.duplicates, 3);
+  assert.equal((await api('sam', 'POST', '/leads/import', { csv: CSV })).status, 404, 'CSV import was removed from the website');
+  const imp = await importLeads(env, CSV);
+  assert.equal(imp.added, 3);
+  assert.equal(imp.skipped.length, 2);
+  assert.equal((await importLeads(env, CSV)).duplicates, 3);
 
   // no niche yet: a caller gets no leads at all
   const empty = await api('alex', 'GET', '/caller/next');
@@ -164,8 +166,8 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
 });
 
 test('caller runs the audit on a lead and gets true talking points', async () => {
-  const { api } = await setup();
-  await api('sam', 'POST', '/leads/import', { csv: CSV });
+  const { env, api } = await setup();
+  await importLeads(env, CSV);
   await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
   const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
   const r = await api('alex', 'POST', `/leads/${lead.id}/audit`, {}, fakeInternet());
@@ -178,7 +180,7 @@ test('caller runs the audit on a lead and gets true talking points', async () =>
 
 test('booking: open slots, one booking per slot, lead status, meeting held, deal and payout split', async () => {
   const { env, api } = await setup();
-  await api('sam', 'POST', '/leads/import', { csv: CSV });
+  await importLeads(env, CSV);
   await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
   const all = Array.from({ length: 7 }, (_, d) => ({ weekday: d, start: 0, end: 1440 }));
   assert.equal((await api('sam', 'PUT', '/availability', { blocks: all })).status, 200);
@@ -326,7 +328,7 @@ test('change password: confirmation must match, then old sessions end', async ()
 
 test('home: callers see their own day and money only, admins see the team', async () => {
   const { env, api } = await setup();
-  await api('sam', 'POST', '/leads/import', { csv: CSV });
+  await importLeads(env, CSV);
   await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
   await api('sam', 'PATCH', '/users/4', { niche: 'Dentist' });
   const now = Date.now();
@@ -392,7 +394,7 @@ test('game: level ladders, XP ranks, badges, /game and the To call list', async 
   assert.deepEqual(g.badges.filter((b) => b.earned).map((b) => b.id), ['first-dial', 'first-talk', 'first-book']);
 
   const { env, api } = await setup();
-  await api('sam', 'POST', '/leads/import', { csv: CSV });
+  await importLeads(env, CSV);
   await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
   const acme = await env.DB.prepare("SELECT id FROM leads WHERE business LIKE 'Acme%'").first('id');
   const g0 = (await api('alex', 'GET', '/game')).body;

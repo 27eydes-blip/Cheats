@@ -122,26 +122,6 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const counts = (await env.DB.prepare(`SELECT status, COUNT(*) n FROM leads ${cw.length ? 'WHERE ' + cw.join(' AND ') : ''} GROUP BY status`).bind(...ca).all()).results;
     return json({ ok: true, leads: results, counts, toCall: toCallN });
   }
-  if (path === '/leads/import' && m === 'POST') {
-    needAdmin();
-    const b = await readJson(req, 2_500_000);
-    const { leads, errors, missingColumns } = leadsFromCsv(typeof b.csv === 'string' ? b.csv : '');
-    if (missingColumns.length) return json({ ok: false, error: `The CSV needs these columns: ${missingColumns.join(', ')}. Expected headers: business, owner, phone, website, city, state, industry.` }, 400);
-    let added = 0, dup = 0, dncCount = 0;
-    const t = now();
-    const stmts = [];
-    for (const l of leads) {
-      const exists = await env.DB.prepare('SELECT id FROM leads WHERE phone_norm = ?').bind(l.phone_norm).first();
-      if (exists) { dup++; continue; }
-      if (await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(l.phone_norm).first()) dncCount++;
-      stmts.push(env.DB.prepare(`INSERT INTO leads (created_at, updated_at, source, business, owner, phone, phone_norm, email, website, city, state, timezone, industry, status, assigned_to)
-        VALUES (?, ?, 'import', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New', ?)`).bind(t, t, l.business, l.owner || null, l.phone, l.phone_norm, l.email || null, l.website || null, l.city || null, l.state || null, l.timezone, l.industry || null, admin ? null : me.id));
-      added++;
-    }
-    for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
-    const assigned = admin ? await assignByNiche(env) : 0;
-    return json({ ok: true, added, duplicates: dup, onDncList: dncCount, skipped: errors, assigned });
-  }
   if (at(/^\/leads\/(\d+)$/) && m === 'GET') return json({ ok: true, ...(await leadDetail(env, me, int(p[1]))) });
   if (at(/^\/leads\/(\d+)$/) && m === 'PATCH') {
     const id = int(p[1]);
@@ -494,3 +474,21 @@ ${BRAND.contactEmail}`;
   return json({ ok: true, meetingId, startsAt: slot.start, videoLink: video, when, email: emailResult, confirmationText: text });
 }
 
+// Bulk-add leads from CSV text. Not reachable from the website (Tristan removed CSV import on
+// 2026-12-12); kept for tests and the demo seed. New leads go to the caller who owns their niche.
+export async function importLeads(env, csv) {
+  const { leads, errors, missingColumns } = leadsFromCsv(typeof csv === 'string' ? csv : '');
+  if (missingColumns.length) return { ok: false, missingColumns };
+  let added = 0, dup = 0, dncCount = 0;
+  const t = now();
+  const stmts = [];
+  for (const l of leads) {
+    if (await env.DB.prepare('SELECT id FROM leads WHERE phone_norm = ?').bind(l.phone_norm).first()) { dup++; continue; }
+    if (await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(l.phone_norm).first()) dncCount++;
+    stmts.push(env.DB.prepare(`INSERT INTO leads (created_at, updated_at, source, business, owner, phone, phone_norm, email, website, city, state, timezone, industry, status)
+      VALUES (?, ?, 'import', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New')`).bind(t, t, l.business, l.owner || null, l.phone, l.phone_norm, l.email || null, l.website || null, l.city || null, l.state || null, l.timezone, l.industry || null));
+    added++;
+  }
+  for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+  return { ok: true, added, duplicates: dup, onDncList: dncCount, skipped: errors, assigned: await assignByNiche(env) };
+}

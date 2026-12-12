@@ -9,7 +9,7 @@ This folder contains:
 | Public site | `public/`, `src/worker.js` | Landing page, a free AI Visibility Check, a contact form, a privacy page, `llms.txt` and a sitemap |
 | Audit engine | `src/audit/`, `src/ssrf.js` | 32 real checks across crawlability, structured data, content, NAP (name, address, phone) and trust, behind an SSRF guard |
 | Shareable report | `src/report.js`, `src/pdf.js`, `public/report.css` | `/r/<token>` (printable HTML) and `/r/<token>.pdf`: score, top 5 problems, quick wins, a 30/60/90 day plan and the three packages |
-| Command Center | `public/cc/`, `src/cc/` | `/team/`, private and login-required. Has a home dashboard (caller day or team overview), a caller screen, pipeline, CSV import, shared calendar and booking, leaderboard, compliance, draft payouts and team management |
+| Command Center | `public/cc/`, `src/cc/` | `/team/`, private and login-required. Has a home dashboard (caller day or team overview), a caller screen, leads list, shared calendar and booking, leaderboard, compliance, draft payouts and team management |
 | Training pack | `docs/` | `call-script.md`, `objections.md`, `onboarding.md`, `fulfillment-playbook.md` |
 
 Stack: one Cloudflare Worker with static assets plus D1 (SQLite), the same pattern as `hunt/` in this repo. The front end is plain HTML, CSS and ES modules with no framework. A small esbuild step bundles and hashes it into `public/build/` (see Public site design). Three.js is bundled into the gem's Web Worker; there are no runtime dependencies from a CDN.
@@ -198,7 +198,7 @@ The Workers **Paid** plan is recommended. A full audit fetches up to 8 pages and
   - Request bodies must be JSON and size-capped.
   - `/api` POSTs require a same-origin check.
   - The forms carry a honeypot field.
-  - CSV imports guard against formula injection.
+  - CSV parsing (src/cc/csv.js, used by tests and the demo seed; there is no CSV upload on the site) guards against formula injection.
   - All output is escaped. The front end only uses `textContent`.
 - **Rate limits.** Audits are limited to 5 per 10 minutes and 25 per day per IP, the contact form to 5 per hour, and logins to 10 per 15 minutes. Counters are keyed on a salted hash of the IP.
 - **Auth.**

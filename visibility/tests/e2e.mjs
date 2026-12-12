@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { start, seed, SEED_PASSWORD } from './server.mjs';
+import { importLeads } from '../src/cc/api.js';
 
 const out = new URL('../test-results/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
@@ -265,14 +266,14 @@ try {
   const admin = await (await browser.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
   watch(admin, 'admin');
   admin.on('dialog', (d) => d.accept());
-  log('admin: pipeline import, meeting held, deal, payouts');
+  log('admin: leads list (no CSV import), meeting held, deal, payouts');
   await admin.goto(url + '/team/');
   await admin.fill('#l-email', 'sam@gleyde.test'); await admin.fill('#l-pw', SEED_PASSWORD); await admin.click('#login-form button[type=submit]');
   await admin.waitForSelector('text=Team overview');
   await admin.goto(url + '/team/#/leads');
   await admin.waitForSelector('h1:has-text("Leads")');
-  await admin.setInputFiles('#csv', { name: 'leads.csv', mimeType: 'text/csv', buffer: Buffer.from('business,owner,phone,website,city,state,industry\nPeak HVAC,Jo,512-555-0188,peakhvac.example.com,Austin,TX,HVAC\nNo number,,,,,,\n') });
-  await admin.waitForFunction(() => /Imported 1 lead/.test(document.querySelector('.panel .form-status').textContent));
+  assert.equal(await admin.locator('#csv').count(), 0, 'no CSV import on the website');
+  await importLeads(env, 'business,owner,phone,website,city,state,industry\nPeak HVAC,Jo,512-555-0188,peakhvac.example.com,Austin,TX,HVAC\n');
   await admin.screenshot({ path: out + 'cc-pipeline.png' });
   await admin.goto(url + '/team/#/calendar');
   await admin.waitForSelector('text=Held');
