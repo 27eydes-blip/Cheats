@@ -665,6 +665,9 @@ function periodName(h){return h===1?"1st half":h===2?"2nd half":h===3?"OT":`${h-
 function say(g,txt,big){if(!g.txt)return;g.log.unshift({txt,hl:!!big,t:`${g.half<=2?["","1H","2H"][g.half]:periodName(g.half)} ${mmss(g.clock)}`});if(g.log.length>160)g.log.pop();g.last={txt,big:!!big}}
 function bx(g,p){return g.box[p.id]||(g.box[p.id]={min:0,pts:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,orb:0,drb:0,ast:0,stl:0,blk:0,to:0,pf:0})}
 function add(g,p,k,v=1){if(p)bx(g,p)[k]+=v}
+// Real teams ease off with a big lead (walk-ons, fewer full-court pushes) and the trailing team keeps chucking.
+// That keeps mismatches looking like real box scores: 30-point routs happen, 60-point ones almost never do.
+function blowAdj(g,o,d){const L=g.score[o]-g.score[d],k=g.half>=2?1:.6;if(L>10)return Math.min(.17,(L-10)*.0085)*k;if(L<-10)return -Math.min(.06,(-L-10)*.003)*k;return 0}
 function garbageTime(g){const d=Math.abs(g.score[g.home]-g.score[g.away]);return g.half>=2&&((g.clock<240&&d>=18)||(g.clock<480&&d>=26))}
 function clutchTime(g){return g.half>=2&&g.clock<=240&&Math.abs(g.score[g.home]-g.score[g.away])<=8}
 // Pick the five on the floor. Starters play most of the game; foul trouble, injuries and blowouts change that.
@@ -813,7 +816,7 @@ function attempt(g,o,d,mode,buzzer){
     else mk=.32+(Sa.thr-72)*.0019-(dP-72)*.0009+DS.three-(mode==="three"&&g.clock<8?.05:0);
     const pb=g.pb;if(pb&&me)mk+=(type==="three"?pb.three:type==="rim"?pb.rim:0)+pb.all+(g.half>=2&&g.clock<600?pb.late:0);if(pb&&d===S.user)mk-=pb.def+pb.all*.5;if(type==="three"&&d===S.user&&isDem("gamble"))mk+=.012;if(g.ssT)mk+=ssLive(g,o,sh,type);if(g.rev&&g.rev.has(sh.id))mk+=.025;
     if(PC)mk+=PC.b;mk+=abilMk(g,o,d,type,cl);if(g.adj)mk+=adjMk(g,o,d,sh);if(type==="three"&&ruleOn("three"))mk-=.015;if(type==="rim"&&ruleOn("lane"))mk-=.012;
-    mk+=hcMod(g,sh)+(type==="three"&&hasGB(g,sh,"range")?.015:0)+(type==="rim"&&hasGB(g,sh,"finisher")?.02:0)+(cl&&hasGB(g,sh,"clutch")?.03:0)-(hasGB(g,df,"lock")?.02:0);mk=clamp(mk+edge,.08,.88);
+    mk+=hcMod(g,sh)+(type==="three"&&hasGB(g,sh,"range")?.015:0)+(type==="rim"&&hasGB(g,sh,"finisher")?.02:0)+(cl&&hasGB(g,sh,"clutch")?.03:0)-(hasGB(g,df,"lock")?.02:0);mk-=blowAdj(g,o,d);mk=clamp(mk+edge,.08,.88);
     const fouled=rnd()<(type==="rim"?.2:type==="mid"?.07:.016)*refFoul(g,d);
     // Blocks
     if(type==="rim"&&!fouled){const big=aD.big;
@@ -1058,7 +1061,7 @@ function fastOK(gm){
 }
 function fastGame(gm){
   const {h:home,a:away}=gm,g={home,away,neutral:!!gm.neutral,label:gm.label,type:gm.type,score:{},box:{},half:2,tstat:{},shots:[],lc:0,lead:{[home]:0,[away]:0},log:[],flow:[],bzw:null,ej:null};
-  const mg=expMargin(home,away,gm.neutral)+qnorm()*11,tot=clamp((146+qnorm()*13)*rulePts(),105,200);
+  const em0=expMargin(home,away,gm.neutral),em=Math.abs(em0)>18?Math.sign(em0)*(18+(Math.abs(em0)-18)*.5):em0,mg=em+qnorm()*10.5,tot=clamp((146+qnorm()*13)*rulePts(),105,200);
   const want={[home]:Math.round((tot+mg)/2),[away]:Math.round((tot-mg)/2)};
   for(const id of [home,away]){
     const t=T(id),st=starters(t),bench=rotation(t).bench.slice(0,4),L=[...st.map(p=>[p,1500+qnorm()*120]),...bench.map((p,i)=>[p,[540,420,300,160][i]+qnorm()*60])];{const tm=L.reduce((s,[,x])=>s+Math.max(0,x),0)||1;L.forEach(e=>e[1]=Math.max(0,e[1])*12000/tm)}const m=L.reduce((a,[p])=>a+p.ovr,0)/Math.max(1,L.length);

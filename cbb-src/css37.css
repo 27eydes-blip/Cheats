@@ -60,3 +60,14 @@
 .pc40-face svg{border-radius:14px;box-shadow:0 0 0 2px color-mix(in srgb,var(--c2) 80%,transparent)}
 .sh40-h .pface{width:56px;height:56px;margin:0;flex:none;vertical-align:0}
 .pc40{text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.ft40{margin:14px 0 6px;border-radius:14px;border:1px solid var(--line,rgba(127,127,127,.2));padding:0 12px}
+.ft40>summary{cursor:pointer;padding:12px 2px;font-size:13px;opacity:.8;list-style:none}
+.ft40>summary::-webkit-details-marker{display:none}
+.ft40>.row{padding:0 0 12px}
+.phead{flex-wrap:wrap}.phead>div:not(.ps40){flex:1 1 0;min-width:0}.ps40{flex:1 1 100%!important}
+.ps40{flex-basis:100%;display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:6px;padding:10px 6px 6px;border-top:1px solid rgba(255,255,255,.22);position:relative}
+.ps40 span{display:flex;flex-direction:column;align-items:center;color:#fff}
+.ps40 b{font-size:18px;font-variant-numeric:tabular-nums;line-height:1.1}
+.ps40 small{font-size:10px;letter-spacing:.1em;opacity:.8}
+.ps40 em{position:absolute;right:6px;top:-9px;font-size:10px;font-style:normal;padding:1px 7px;border-radius:999px;background:rgba(0,0,0,.35);color:#fff}
+@media (max-width:600px){.ps40 b{font-size:15px}}

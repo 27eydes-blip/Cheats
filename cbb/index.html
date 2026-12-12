@@ -1565,6 +1565,17 @@ td.n.good{color:var(--good)}td.n.bad{color:var(--bad)}
 .pc40-face svg{border-radius:14px;box-shadow:0 0 0 2px color-mix(in srgb,var(--c2) 80%,transparent)}
 .sh40-h .pface{width:56px;height:56px;margin:0;flex:none;vertical-align:0}
 .pc40{text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.ft40{margin:14px 0 6px;border-radius:14px;border:1px solid var(--line,rgba(127,127,127,.2));padding:0 12px}
+.ft40>summary{cursor:pointer;padding:12px 2px;font-size:13px;opacity:.8;list-style:none}
+.ft40>summary::-webkit-details-marker{display:none}
+.ft40>.row{padding:0 0 12px}
+.phead{flex-wrap:wrap}.phead>div:not(.ps40){flex:1 1 0;min-width:0}.ps40{flex:1 1 100%!important}
+.ps40{flex-basis:100%;display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:6px;padding:10px 6px 6px;border-top:1px solid rgba(255,255,255,.22);position:relative}
+.ps40 span{display:flex;flex-direction:column;align-items:center;color:#fff}
+.ps40 b{font-size:18px;font-variant-numeric:tabular-nums;line-height:1.1}
+.ps40 small{font-size:10px;letter-spacing:.1em;opacity:.8}
+.ps40 em{position:absolute;right:6px;top:-9px;font-size:10px;font-style:normal;padding:1px 7px;border-radius:999px;background:rgba(0,0,0,.35);color:#fff}
+@media (max-width:600px){.ps40 b{font-size:15px}}
 .aggr.pt38{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;max-width:100%;padding-bottom:2px}.aggr.pt38::-webkit-scrollbar{display:none}.aggr.pt38 .tab{flex:0 0 auto}
 .ap38-h{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}.ap38-h h3{margin:2px 0 0}
 .ap38-hi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:4px 0 12px}
@@ -2732,6 +2743,9 @@ function periodName(h){return h===1?"1st half":h===2?"2nd half":h===3?"OT":`${h-
 function say(g,txt,big){if(!g.txt)return;g.log.unshift({txt,hl:!!big,t:`${g.half<=2?["","1H","2H"][g.half]:periodName(g.half)} ${mmss(g.clock)}`});if(g.log.length>160)g.log.pop();g.last={txt,big:!!big}}
 function bx(g,p){return g.box[p.id]||(g.box[p.id]={min:0,pts:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,orb:0,drb:0,ast:0,stl:0,blk:0,to:0,pf:0})}
 function add(g,p,k,v=1){if(p)bx(g,p)[k]+=v}
+// Real teams ease off with a big lead (walk-ons, fewer full-court pushes) and the trailing team keeps chucking.
+// That keeps mismatches looking like real box scores: 30-point routs happen, 60-point ones almost never do.
+function blowAdj(g,o,d){const L=g.score[o]-g.score[d],k=g.half>=2?1:.6;if(L>10)return Math.min(.17,(L-10)*.0085)*k;if(L<-10)return -Math.min(.06,(-L-10)*.003)*k;return 0}
 function garbageTime(g){const d=Math.abs(g.score[g.home]-g.score[g.away]);return g.half>=2&&((g.clock<240&&d>=18)||(g.clock<480&&d>=26))}
 function clutchTime(g){return g.half>=2&&g.clock<=240&&Math.abs(g.score[g.home]-g.score[g.away])<=8}
 // Pick the five on the floor. Starters play most of the game; foul trouble, injuries and blowouts change that.
@@ -2880,7 +2894,7 @@ function attempt(g,o,d,mode,buzzer){
     else mk=.32+(Sa.thr-72)*.0019-(dP-72)*.0009+DS.three-(mode==="three"&&g.clock<8?.05:0);
     const pb=g.pb;if(pb&&me)mk+=(type==="three"?pb.three:type==="rim"?pb.rim:0)+pb.all+(g.half>=2&&g.clock<600?pb.late:0);if(pb&&d===S.user)mk-=pb.def+pb.all*.5;if(type==="three"&&d===S.user&&isDem("gamble"))mk+=.012;if(g.ssT)mk+=ssLive(g,o,sh,type);if(g.rev&&g.rev.has(sh.id))mk+=.025;
     if(PC)mk+=PC.b;mk+=abilMk(g,o,d,type,cl);if(g.adj)mk+=adjMk(g,o,d,sh);if(type==="three"&&ruleOn("three"))mk-=.015;if(type==="rim"&&ruleOn("lane"))mk-=.012;
-    mk+=hcMod(g,sh)+(type==="three"&&hasGB(g,sh,"range")?.015:0)+(type==="rim"&&hasGB(g,sh,"finisher")?.02:0)+(cl&&hasGB(g,sh,"clutch")?.03:0)-(hasGB(g,df,"lock")?.02:0);mk=clamp(mk+edge,.08,.88);
+    mk+=hcMod(g,sh)+(type==="three"&&hasGB(g,sh,"range")?.015:0)+(type==="rim"&&hasGB(g,sh,"finisher")?.02:0)+(cl&&hasGB(g,sh,"clutch")?.03:0)-(hasGB(g,df,"lock")?.02:0);mk-=blowAdj(g,o,d);mk=clamp(mk+edge,.08,.88);
     const fouled=rnd()<(type==="rim"?.2:type==="mid"?.07:.016)*refFoul(g,d);
     // Blocks
     if(type==="rim"&&!fouled){const big=aD.big;
@@ -3125,7 +3139,7 @@ function fastOK(gm){
 }
 function fastGame(gm){
   const {h:home,a:away}=gm,g={home,away,neutral:!!gm.neutral,label:gm.label,type:gm.type,score:{},box:{},half:2,tstat:{},shots:[],lc:0,lead:{[home]:0,[away]:0},log:[],flow:[],bzw:null,ej:null};
-  const mg=expMargin(home,away,gm.neutral)+qnorm()*11,tot=clamp((146+qnorm()*13)*rulePts(),105,200);
+  const em0=expMargin(home,away,gm.neutral),em=Math.abs(em0)>18?Math.sign(em0)*(18+(Math.abs(em0)-18)*.5):em0,mg=em+qnorm()*10.5,tot=clamp((146+qnorm()*13)*rulePts(),105,200);
   const want={[home]:Math.round((tot+mg)/2),[away]:Math.round((tot-mg)/2)};
   for(const id of [home,away]){
     const t=T(id),st=starters(t),bench=rotation(t).bench.slice(0,4),L=[...st.map(p=>[p,1500+qnorm()*120]),...bench.map((p,i)=>[p,[540,420,300,160][i]+qnorm()*60])];{const tm=L.reduce((s,[,x])=>s+Math.max(0,x),0)||1;L.forEach(e=>e[1]=Math.max(0,e[1])*12000/tm)}const m=L.reduce((a,[p])=>a+p.ovr,0)/Math.max(1,L.length);
@@ -10201,9 +10215,24 @@ function roster40(h){
   const body=by[R.v].join("");return nav+(body||`<div class="panel"><p class="muted">Nothing here right now.</p></div>`);
 }
 
+// Collapse the settings buttons at the bottom of every page into one tidy row.
+function fit40(){try{const n=app.querySelector(".tb-name");if(n&&n.clientWidth){const r=document.createRange();r.selectNodeContents(n);const tw=()=>r.getBoundingClientRect().width;let f=parseFloat(getComputedStyle(n).fontSize),k=0;while(tw()>n.clientWidth-2&&f>16&&k++<24){f-=1;n.style.setProperty("font-size",f+"px","important")}}}catch(e){}}
+function foot40(){
+  if(typeof app==="undefined"||!app.querySelector)return;const b=app.querySelector('[data-act="reset"]');if(!b)return;const row=b.parentElement;if(!row||row.closest(".ft40"))return;
+  const d=document.createElement("details");d.className="ft40";if(S.confirmReset||S.ft40)d.open=true;d.innerHTML='<summary data-act="ft40">⚙️ Save, theme &amp; display options</summary>';row.parentNode.insertBefore(d,row);d.appendChild(row);
+}
+// A broadcast-style stat strip under the player header.
+function strip40(p){
+  const s=p.s;if(!s||!s.g)return "";const g=s.g,pc=(a,b)=>b?Math.round(a/b*1000)/10+"%":"–";
+  const it=[["PPG",(s.pts/g).toFixed(1)],["RPG",((s.orb+s.drb)/g).toFixed(1)],["APG",(s.ast/g).toFixed(1)],["FG",pc(s.fgm,s.fga)],["3PT",pc(s.tpm,s.tpa)],["MIN",(s.min/60/g).toFixed(1)]];
+  return `<div class="ps40" aria-label="Season averages">${it.map(([l,v])=>`<span><b>${v}</b><small>${l}</small></span>`).join("")}<em>${g} games</em></div>`;
+}
 function patch40(){
   const tr=tabRoster;tabRoster=function(){const h=tr();try{if(G25())return roster40(h)}catch(e){}return h};
+  const rp=renderPlayer;renderPlayer=function(){rp();try{const f=findPlayer(S.pv),el=app.querySelector&&app.querySelector(".phead");if(f&&f.live&&el&&el.insertAdjacentHTML){const x=strip40(f.p);if(x)el.insertAdjacentHTML("beforeend",x)}}catch(e){}};
+  const rh=renderHub;renderHub=function(){rh();try{foot40()}catch(e){}if(typeof app!=="undefined"&&app.querySelector){fit40();if(document.fonts&&document.fonts.status!=="loaded")document.fonts.ready.then(fit40)}};
   Object.assign(ACT,{
+    ft40(){S.ft40=!S.ft40},
     rs40s(d){rs40().s=d.k},rs40f(d){rs40().f=d.k},rv40(d){rs40().v=d.k;S.rc40=null},
     rc40(d){S.rc40=S.rc40===+d.id?null:+d.id},rc40x(){S.rc40=null},
     mkStart40(d){const me=T(S.user),p=PL[+d.id];if(!p||p.inj)return;const list=depthOf(me,p.pos).map(x=>x.id).filter(x=>x!==p.id);list.unshift(p.id);me.depth=me.depth||{};me.depth[p.pos]=list;news(`📋 ${p.n} moves into the starting lineup at ${p.pos}.`)},

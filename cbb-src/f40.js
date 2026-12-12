@@ -77,9 +77,24 @@ function roster40(h){
   const body=by[R.v].join("");return nav+(body||`<div class="panel"><p class="muted">Nothing here right now.</p></div>`);
 }
 
+// Collapse the settings buttons at the bottom of every page into one tidy row.
+function fit40(){try{const n=app.querySelector(".tb-name");if(n&&n.clientWidth){const r=document.createRange();r.selectNodeContents(n);const tw=()=>r.getBoundingClientRect().width;let f=parseFloat(getComputedStyle(n).fontSize),k=0;while(tw()>n.clientWidth-2&&f>16&&k++<24){f-=1;n.style.setProperty("font-size",f+"px","important")}}}catch(e){}}
+function foot40(){
+  if(typeof app==="undefined"||!app.querySelector)return;const b=app.querySelector('[data-act="reset"]');if(!b)return;const row=b.parentElement;if(!row||row.closest(".ft40"))return;
+  const d=document.createElement("details");d.className="ft40";if(S.confirmReset||S.ft40)d.open=true;d.innerHTML='<summary data-act="ft40">⚙️ Save, theme &amp; display options</summary>';row.parentNode.insertBefore(d,row);d.appendChild(row);
+}
+// A broadcast-style stat strip under the player header.
+function strip40(p){
+  const s=p.s;if(!s||!s.g)return "";const g=s.g,pc=(a,b)=>b?Math.round(a/b*1000)/10+"%":"–";
+  const it=[["PPG",(s.pts/g).toFixed(1)],["RPG",((s.orb+s.drb)/g).toFixed(1)],["APG",(s.ast/g).toFixed(1)],["FG",pc(s.fgm,s.fga)],["3PT",pc(s.tpm,s.tpa)],["MIN",(s.min/60/g).toFixed(1)]];
+  return `<div class="ps40" aria-label="Season averages">${it.map(([l,v])=>`<span><b>${v}</b><small>${l}</small></span>`).join("")}<em>${g} games</em></div>`;
+}
 function patch40(){
   const tr=tabRoster;tabRoster=function(){const h=tr();try{if(G25())return roster40(h)}catch(e){}return h};
+  const rp=renderPlayer;renderPlayer=function(){rp();try{const f=findPlayer(S.pv),el=app.querySelector&&app.querySelector(".phead");if(f&&f.live&&el&&el.insertAdjacentHTML){const x=strip40(f.p);if(x)el.insertAdjacentHTML("beforeend",x)}}catch(e){}};
+  const rh=renderHub;renderHub=function(){rh();try{foot40()}catch(e){}if(typeof app!=="undefined"&&app.querySelector){fit40();if(document.fonts&&document.fonts.status!=="loaded")document.fonts.ready.then(fit40)}};
   Object.assign(ACT,{
+    ft40(){S.ft40=!S.ft40},
     rs40s(d){rs40().s=d.k},rs40f(d){rs40().f=d.k},rv40(d){rs40().v=d.k;S.rc40=null},
     rc40(d){S.rc40=S.rc40===+d.id?null:+d.id},rc40x(){S.rc40=null},
     mkStart40(d){const me=T(S.user),p=PL[+d.id];if(!p||p.inj)return;const list=depthOf(me,p.pos).map(x=>x.id).filter(x=>x!==p.id);list.unshift(p.id);me.depth=me.depth||{};me.depth[p.pos]=list;news(`📋 ${p.n} moves into the starting lineup at ${p.pos}.`)},
