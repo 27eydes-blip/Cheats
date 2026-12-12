@@ -315,7 +315,7 @@ async function viewHome(view) {
 async function viewCall(view, skip) {
   const [next, game] = await Promise.all([api('GET', '/caller/next' + (skip ? `?skip=${skip}` : '')), api('GET', '/game').catch(() => null)]);
   const strip = game ? el('section', { class: 'game-strip', 'aria-label': 'Your levels today' },
-    el('div', { class: 'game-levels' }, levelMeters(game)), el('div', { class: 'game-rank' }, rankBlock(game))) : null;
+    el('div', { class: 'game-levels' }, levelMeters(game))) : null;
   celebrate(game);
   if (!next.lead) { put(view, el('h1', { text: 'Call' }), strip, el('div', { class: 'panel' }, el('p', { text: next.message }))); return; }
   const { lead, window: win, dnc } = next;

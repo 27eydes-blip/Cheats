@@ -249,6 +249,7 @@ try {
   await caller.screenshot({ path: out + 'cc-levelup.png' });
   await caller.click('.levelup-card >> text=Keep going');
   assert.match(await caller.textContent('.game-strip'), /Lv 2\s*Audits booked/);
+  assert.ok(!/Rookie|XP/.test(await caller.textContent('.game-strip')), 'no XP rank on the Call screen');
   await caller.waitForFunction((n) => { const h = document.querySelector('#lead-name'); return h && h.textContent !== n; }, leadName);
   log('caller marks no answer, then the leaderboard shows the calls');
   await Promise.all([caller.waitForResponse((r) => r.url().includes('/outcome') && r.status() === 200), caller.click('.outcomes >> text=No answer')]);

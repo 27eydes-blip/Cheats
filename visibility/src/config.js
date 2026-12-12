@@ -104,7 +104,7 @@ export const MEETINGS = {
 
 // Callers: goals and gamification.
 export const CALLER_GOALS = {
-  dailyCalls: 60,
+  dailyCalls: 50, // Tristan, Dec 2026
   dailyConversations: 10,
   weeklyMeetings: 5,
   leadLockMinutes: 10, // a lead on a caller's screen is hidden from other callers this long

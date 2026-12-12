@@ -139,7 +139,7 @@ dialog::backdrop { background: rgba(27, 42, 65, .45); }
 td.warn { color: var(--warn); font-weight: 700; }
 
 /* game: levels, rank, badges, level-up */
-.game-strip { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; background: var(--ink); border: 1px solid var(--ice-2); border-radius: 16px; padding: 1rem 1.2rem; margin-bottom: 1rem; }
+.game-strip { display: grid; grid-template-columns: 1fr; gap: 1rem; background: var(--ink); border: 1px solid var(--ice-2); border-radius: 16px; padding: 1rem 1.2rem; margin-bottom: 1rem; }
 @media (max-width: 760px) { .game-strip { grid-template-columns: 1fr; } }
 .game-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .4rem 1rem; }
 .lvl-badge { display: inline-block; min-width: 2.6rem; padding: .1rem .45rem; border-radius: 999px; background: var(--gold); color: #fff; font-size: .75rem; font-weight: 700; text-align: center; }
