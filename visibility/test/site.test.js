@@ -51,7 +51,7 @@ test('no inline styles or scripts in any public page (the CSP forbids them)', ()
 test('FAQ structured data matches the visible questions', () => {
   const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
   const faq = ld['@graph'].find((n) => n['@type'] === 'FAQPage');
-  const visible = [...html.matchAll(/<details><summary>([^<]+)<\/summary>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+  const visible = [...html.matchAll(/<details[^>]*><summary>([^<]+)<\/summary>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
   assert.deepEqual(faq.mainEntity.map((q) => q.name), visible);
 });
 
@@ -67,6 +67,33 @@ test('motion safety: reduced-motion rules exist and no animation cycles faster t
       const ms = dur[2] === 'ms' ? Number(dur[1]) : Number(dur[1]) * 1000;
       assert.ok(ms >= 1000, `cycle too fast: ${part.trim()}`);
     }
+  }
+});
+
+test('gentle motion: light enough for an old laptop (opacity and transform only, plays once)', () => {
+  const site = readFileSync(new URL('site.css', web), 'utf8');
+  const crit = readFileSync(new URL('critical.css', web), 'utf8');
+  const blocks = [site.slice(site.indexOf('gentle motion (2026-12-12)')), crit.slice(crit.indexOf('gentle motion (2026-12-12)'))];
+  for (const b of blocks) {
+    assert.ok(b.length > 200 && b.startsWith('gentle motion'), 'the gentle motion rules are present');
+    assert.doesNotMatch(b, /infinite/, 'nothing loops');
+    for (const m of b.matchAll(/transition:\s*([^;]+);/g)) {
+      if (m[1].trim() === 'none !important') continue;
+      for (const part of m[1].split(/,(?![^(]*\))/)) assert.match(part.trim(), /^(opacity|transform)\b/, `only opacity and transform may move: ${part.trim()}`);
+    }
+    for (const m of b.matchAll(/@keyframes \w+ \{([\s\S]*?\})\s*\}/g)) {
+      for (const d of m[1].matchAll(/([a-z-]+)\s*:/g)) assert.ok(['opacity', 'transform'].includes(d[1]), `keyframes animate ${d[1]}`);
+    }
+  }
+  // the page still reads without JavaScript: content is hidden only under html.fx, which app.js adds
+  for (const m of site.matchAll(/^([^{}\n]*\[data-reveal\][^{}\n]*)\{[^}]*(opacity: 0|scaleX\(0\))/gm)) assert.match(m[1], /^\.fx /, m[1]);
+  // each section brings its cards in on scroll
+  for (const [name, n] of [['how-steps', 3], ['bento', 6], ['proof-list', 4], ['plans', 3], ['faq-list', 5]]) {
+    const at = html.indexOf(`class="${name}"`);
+    assert.ok(at > 0, name);
+    const end = html.indexOf(name === 'faq-list' ? '</section>' : name === 'plans' ? 'plans-note' : '</ul>', at);
+    const stop = name === 'how-steps' ? html.indexOf('</ol>', at) : end;
+    assert.ok((html.slice(at, stop).match(/data-reveal/g) || []).length >= n, `${name} cards reveal on scroll`);
   }
 });
 

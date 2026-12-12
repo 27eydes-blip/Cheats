@@ -397,3 +397,15 @@ h2 { font-size: clamp(1.7rem, 4.6vw, 2.5rem); font-weight: 700; }
 .brand-logo { display: block; height: 34px; width: auto; }
 @media (max-width: 420px) { .brand-logo { height: 30px; } }
 @media (min-width: 900px) { .brand-logo { height: 42px; } }
+
+/* ---------- gentle motion (2026-12-12): the top of the page settles in, once ----------
+   Opacity and transform only, under a second in total, nothing loops. The reduced-motion rule
+   above already turns every animation here into an instant change. */
+@keyframes settle { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.hero-copy > * { animation: settle .6s cubic-bezier(.2, .7, .2, 1) both; }
+.hero-copy > :nth-child(2) { animation-delay: .07s; }
+.hero-copy > :nth-child(3) { animation-delay: .14s; }
+.hero-copy > :nth-child(4) { animation-delay: .21s; }
+.hero-copy > :nth-child(5) { animation-delay: .28s; }
+.hero .chat { animation: settle .7s cubic-bezier(.2, .7, .2, 1) .25s both; }
+.topbar { animation: fade .5s ease both; }
