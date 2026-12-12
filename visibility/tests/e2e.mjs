@@ -291,6 +291,17 @@ try {
   assert.ok(mine.length >= 1 && mine.every((t) => /Plumber/.test(t)), 'a caller sees only their own niche');
   await caller.screenshot({ path: out + 'cc-my-leads.png', fullPage: true });
 
+  log('change password dialog: confirmation and show-password eyes');
+  await admin.click('#pw-btn');
+  await admin.fill('#pw-cur', SEED_PASSWORD); await admin.fill('#pw-new', 'brand new password 1'); await admin.fill('#pw-new2', 'brand new password 2');
+  await admin.click('dialog button[type=submit]');
+  await admin.waitForFunction(() => /do not match/.test(document.querySelector('dialog .form-status').textContent));
+  assert.equal(await admin.locator('dialog .pw-eye').count(), 3);
+  await admin.click('#pw-new2 + .pw-eye');
+  assert.equal(await admin.getAttribute('#pw-new2', 'type'), 'text');
+  await admin.screenshot({ path: out + 'cc-change-password.png' });
+  await admin.click('#dlg-close');
+
   log('caller cannot reach admin APIs even by URL');
   const r = await caller.request.get(url + '/api/cc/payouts');
   assert.equal(r.status(), 403);

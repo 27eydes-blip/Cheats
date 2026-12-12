@@ -310,3 +310,12 @@ test('create account: callers wait for an admin, founders confirm by email, nobo
   assert.match(reuse.headers.get('location'), /verify=bad/, 'a link works once');
   assert.match((await worker.fetch(new Request(BASE + '/api/cc/verify?token=nope'), env, ctx)).headers.get('location'), /verify=bad/);
 });
+
+test('change password: confirmation must match, then old sessions end', async () => {
+  const { api } = await setup();
+  assert.equal((await api('alex', 'POST', '/password', { current: PW, next: 'brand new password 1', confirm: 'brand new password 2' })).status, 400);
+  assert.equal((await api('alex', 'GET', '/me')).status, 200, 'still signed in after a mismatch');
+  const ok = await api('alex', 'POST', '/password', { current: PW, next: 'brand new password 1', confirm: 'brand new password 1' });
+  assert.equal(ok.status, 200);
+  assert.equal((await api('alex', 'GET', '/me')).status, 401, 'signed out everywhere after a change');
+});
