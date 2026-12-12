@@ -46,7 +46,7 @@ export function buildReport(row) {
 
 const money = (n) => (n === null || n === undefined ? 'Custom quote' : '$' + Number(n).toLocaleString('en-US'));
 export const priceLine = (p) => `${money(p.monthly)}${p.monthly != null ? '/month' : ''}${p.setup ? ` + ${money(p.setup)} one-time setup` : ''}`;
-const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
+const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
 const LABEL = { pass: 'Pass', warn: 'Warning', fail: 'Fail', skip: 'Not run', info: 'Ongoing' };
 
 export function reportHtml(m, token) {

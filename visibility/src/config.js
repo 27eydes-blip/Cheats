@@ -84,7 +84,7 @@ export const PAYOUT_SPLIT = {
 // Meetings: the 15-minute online walkthrough.
 export const MEETINGS = {
   // the presenters' time zone: availability is entered in it, and the team's days and weeks follow it
-  timezone: 'America/Chicago',
+  timezone: 'America/New_York', // Eastern: every time in the Command Center shows in Eastern (EST, or EDT in summer)
   lengthMin: 15,
   slotStepMin: 30, // slots start every 30 minutes, leaving a buffer
   // 'all': a slot is open only when every admin is free (Sam and Tristan present together).
@@ -94,8 +94,8 @@ export const MEETINGS = {
   daysAhead: 21,
   // Open hours used until an admin saves their own weekly availability in the Command Center
   // (Calendar page). Weekdays: 0 = Sunday. Times are minutes after midnight in `timezone`.
-  // Tristan, Dec 2026: weekdays 5 pm to 9 pm Eastern, which is 4 pm to 8 pm in `timezone` (Central).
-  defaultHours: { weekdays: [1, 2, 3, 4, 5], startMin: 16 * 60, endMin: 20 * 60 },
+  // Tristan, Dec 2026: weekdays 5 pm to 9 pm Eastern.
+  defaultHours: { weekdays: [1, 2, 3, 4, 5], startMin: 17 * 60, endMin: 21 * 60 },
   minNoticeHours: 48, // a call must be booked at least 48 hours ahead
   // Video link for confirmations. When env.MEETING_VIDEO_URL is set, it is used for every meeting.
   // Otherwise each meeting gets its own private Jitsi room (free, no account needed).

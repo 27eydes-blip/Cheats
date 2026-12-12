@@ -152,10 +152,10 @@ test('public booking: lists open times, books one, refuses a taken or made-up ti
   const env = mkEnv();
   const dflt = await (await worker.fetch(new Request(BASE + '/api/slots'), env, ctx)).json();
   assert.ok(dflt.slots.length > 50 && dflt.slots.length <= 15 * 8, 'no availability entered yet: the default weekday hours are offered');
-  const local = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
+  const local = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
   for (const s of dflt.slots) {
     const p = Object.fromEntries(local.formatToParts(new Date(s.start)).map((x) => [x.type, x.value]));
-    assert.ok(!['Sat', 'Sun'].includes(p.weekday) && +p.hour >= 16 && +p.hour < 20, 'default hours are weekdays 4 to 8 pm Central (5 to 9 pm Eastern)');
+    assert.ok(!['Sat', 'Sun'].includes(p.weekday) && +p.hour >= 17 && +p.hour < 21, 'default hours are weekdays 5 to 9 pm Eastern');
   }
   await env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, created_at) VALUES ('sam@gleyde.test', 'Sam', 'admin', 'x', 'x', 0)").run();
   for (let d = 0; d < 7; d++) await env.DB.prepare('INSERT INTO availability (user_id, weekday, start_min, end_min) VALUES (1, ?, 0, 1440)').bind(d).run();
