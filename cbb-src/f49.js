@@ -20,26 +20,28 @@ const PITCH49={
   reb:[t=>`We went ${recStr(t.id)}. It's going to take work, and we'll give you time.`,t=>`Fix this place and they'll name the court after you.`,t=>`Nobody expects much here right now. That's the opportunity.`],
   sec:[t=>`Everybody has a bad stretch. We believe in what you can do.`,t=>`Come rebuild your name with us.`,t=>`We'll give you a clean slate and a fair shot.`]};
 
-function patch49(){
+function patch49(){patch49b();
   const rc=runCarousel;
   runCarousel=function(){
     const R=rc();try{
       if(!G25()||typeof isMP==="function"&&isMP())return R;
       const u=S.user,me=T(u),r=record(u),tw=ncaaWins(u),perf=(r.w-R.exp)+tw*2,champ=S.ncaa&&S.ncaa.champ===u;
-      let n=R.fired?4+(rnd()<.5?1:0):Math.round(2+perf/3+(R.after>=60?1:0)+(R.after>=85?1:0));
-      n=clamp(n+(champ?1:0),R.fired?3:1,6);
-      if(!R.fired&&R.after<20)n=Math.min(n,2);
+      let n=R.fired?7+(rnd()<.5?1:0):Math.round(6+perf/2.5+(R.after>=60?2:0)+(R.after>=85?1:0));
+      n=clamp(n+(champ?2:0),R.fired?7:4,10);
+      if(!R.fired&&R.after<20)n=Math.min(n,5);
       const have=new Set(R.offers),open=new Set(R.moves.filter(m=>/fire their coach/.test(m.txt)).map(m=>m.tid));
-      const hi=me.pres+(champ?2.4:tw>=3?2:perf>=4?1.6:1.2),lo=me.pres-(R.fired?1.6:perf<0?1:.6);
+      const hi=me.pres+(champ?2.6:tw>=3?2.2:perf>=4?1.8:1.4),lo=me.pres-(R.fired?2:perf<0?1.2:.8);
       const fit=t=>t.id!==u&&!have.has(t.id)&&t.pres<=hi&&t.pres>=lo&&(R.fired?t.pres<=me.pres+.2:true);
       // Openings first (schools that just fired someone), then a few poaches if you're hot.
       const pool=shuffle(S.teams.filter(t=>fit(t)&&open.has(t.id)).map(t=>t.id));
-      if(!R.fired&&R.after>=55)pool.push(...shuffle(S.teams.filter(t=>fit(t)&&!open.has(t.id)&&t.pres>me.pres+.3).map(t=>t.id)).slice(0,3));
-      if(!R.fired&&R.after<55){const c=shuffle(S.teams.filter(t=>fit(t)&&!open.has(t.id)&&t.pres<=me.pres+.3).map(t=>t.id)).sort((a,b)=>(record(a).w-record(a).l)-(record(b).w-record(b).l));pool.push(...c.slice(0,2))}
+      if(!R.fired&&R.after>=55)pool.push(...shuffle(S.teams.filter(t=>fit(t)&&!open.has(t.id)&&t.pres>me.pres+.3).map(t=>t.id)).slice(0,10));
+      if(!R.fired&&R.after>=55)pool.push(...shuffle(S.teams.filter(t=>fit(t)&&!open.has(t.id)&&Math.abs(t.pres-me.pres)<=.7).map(t=>t.id)).slice(0,10));
+      if(R.fired)pool.push(...shuffle(S.teams.filter(t=>fit(t)&&!open.has(t.id)).map(t=>t.id)).slice(0,10));
+      if(!R.fired&&R.after<55){const c=shuffle(S.teams.filter(t=>fit(t)&&!open.has(t.id)&&t.pres<=me.pres+.3).map(t=>t.id)).sort((a,b)=>(record(a).w-record(a).l)-(record(b).w-record(b).l));pool.push(...c.slice(0,8))}
       // Mix the kinds so the list isn't five copies of the same job.
       const byK={};for(const id of pool){const k=(R.fired?"sec":(()=>{const d=T(id).pres-me.pres;return d>=1.2?"dream":d>.25?"up":record(id).w<record(id).l?"reb":"lat"})());(byK[k]=byK[k]||[]).push(id)}
       const order=["dream","up","lat","reb","sec"];let guard=0;
-      while(R.offers.length<n&&guard++<30){let added=false;for(const k of order){if(R.offers.length>=n)break;const id=(byK[k]||[]).shift();if(id!=null&&!have.has(id)){R.offers.push(id);have.add(id);added=true;
+      while(R.offers.length<n&&guard++<60){let added=false;for(const k of order){if(R.offers.length>=n)break;const id=(byK[k]||[]).shift();if(id!=null&&!have.has(id)){R.offers.push(id);have.add(id);added=true;
         if(!open.has(id))R.moves.push({tid:id,big:true,txt:`${T(id).name} part ways with their coach and call your agent.`})}}if(!added)break}
       R.called=R.offers.length;
     }catch(e){}
@@ -91,3 +93,5 @@ function patch49(){
   };
   Object.assign(ACT,{jx49(d){const id=+d.id;S.off.jx49=S.off.jx49===id?-1:id;S.off.jobConfirm=null}});
 }
+// With up to 10 schools calling, cap the contract-leverage effect at 5 so raises stay sane.
+function patch49b(){const cs=contractSeason;contractSeason=function(){const C=S.off&&S.off.car;if(!C||!C.offers||C.offers.length<=5)return cs();const all=C.offers;C.offers=all.slice(0,5);try{return cs()}finally{C.offers=all}}}
