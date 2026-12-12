@@ -152,14 +152,14 @@ Set plain variables in `wrangler.jsonc` under `vars`. Set secrets with `npx wran
 | `IP_HASH_SALT` | secret | recommended | A salt for hashing IPs in the rate-limit table. Use any long random string. |
 | `GOOGLE_PLACES_API_KEY` | secret | optional | Enables the Google Business Profile checks (rating, review count, NAP match). Without it, those checks show "Not run" with a reason. |
 | `PAGESPEED_API_KEY` | secret | optional | Enables the PageSpeed Insights check. Without it, that check shows "Not run". |
-| `LEADS_SYNC_TOKEN` | secret | for automatic leads | A long random string (32+ characters). The same value goes in the GitHub repository secret `LEADS_SYNC_TOKEN`, so the monthly leads job can send businesses to `/api/leads-sync`. Without it, automatic leads stay off. |
+| `LEADS_SYNC_TOKEN` | secret | optional | Only for running the leads pull by hand from your own computer (32+ random characters). The monthly GitHub job does not need it: it signs in with GitHub's OIDC token, which the Worker checks against `LEAD_AUTOFILL.github`. |
 | `MEETING_VIDEO_URL` | var | optional | A fixed video room (Zoom or Google Meet) for every meeting. Without it, each meeting gets its own Jitsi Meet link. |
 
 ## Automatic leads
 
 Callers never import lists. Each niche in `LEAD_AUTOFILL` (`src/config.js`) maps to Overture Maps categories (free open map data, [overturemaps.org](https://overturemaps.org); licenses CDLA Permissive 2.0, Apache 2.0 and CC0, which allow storing and business use with credit).
 
-1. **Monthly pull.** `.github/workflows/visibility-leads.yml` runs on the 3rd of each month (or by hand from the Actions tab). `scripts/overture-leads.py` reads the newest Overture release, keeps open businesses with a phone number inside `LEAD_AUTOFILL.area` whose category belongs to a niche, and posts them to `/api/leads-sync`. They wait in the `lead_pool` table. Businesses the new pull no longer lists (closed) are dropped from the pool unless they already became leads.
+1. **Monthly pull.** `.github/workflows/visibility-leads.yml` runs on the 3rd of each month, when the workflow or pull script changes on main, or by hand from the Actions tab. It signs in to the Worker with GitHub's own OIDC token (only this repo's workflow on `main` is accepted), so there is no secret to set. `scripts/overture-leads.py` reads the newest Overture release, keeps open businesses with a phone number inside `LEAD_AUTOFILL.area` whose category belongs to a niche, and posts them to `/api/leads-sync`. They wait in the `lead_pool` table. Businesses the new pull no longer lists (closed) are dropped from the pool unless they already became leads.
 2. **Daily top-up.** The Worker's cron (`triggers` in `wrangler.jsonc`, 8 AM Detroit) gives every active caller whose niche matches a `LEAD_AUTOFILL` name up to `perCaller` "New" leads, best listings first. It also runs when an admin sets a niche and whenever a caller opens Leads or Start calling, so a busy caller never runs dry.
 3. **Never called twice.** The top-up skips numbers on the do-not-call list and any number already in the leads table (any status, any caller), and a pool business is only ever handed out once.
 

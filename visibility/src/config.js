@@ -157,6 +157,8 @@ export const LEAD_AUTOFILL = {
   perCaller: 50,
   area: { name: 'Detroit metro', state: 'MI', bbox: { west: -83.75, south: 42.05, east: -82.70, north: 42.95 } },
   minConfidence: 0.7,
+  // the only job allowed to send businesses (GitHub Actions OIDC sign-in, checked in src/cc/autofill.js)
+  github: { repository: '27eydes-blip/Cheats', workflow: '.github/workflows/visibility-leads.yml', audience: 'gleydemarketing-leads-sync' },
   credit: 'Business listings: Overture Maps Foundation (overturemaps.org), from Meta, Microsoft, Foursquare and other sources.',
   niches: [
     { name: 'Dentists', categories: ['general_dentistry', 'dentist', 'dental_clinic', 'cosmetic_dentist', 'orthodontist', 'pediatric_dentist'] },
