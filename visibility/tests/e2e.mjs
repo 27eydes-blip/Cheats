@@ -213,9 +213,13 @@ try {
   assert.equal(await env.DB.prepare("SELECT active FROM users WHERE email = 'casey@example.org'").first('active'), 0);
   await caller.click('#to-login');
   await caller.fill('#l-email', 'alex@gleyde.test'); await caller.fill('#l-pw', SEED_PASSWORD); await caller.click('#login-form button[type=submit]');
-  await caller.waitForSelector('#lead-name');
+  log('caller lands on their home screen, then starts calling');
+  await caller.waitForSelector('#start-calling');
+  assert.match(await caller.textContent('#view'), /Your niche: Plumber/);
   const nav = await caller.locator('#cc-nav a').allTextContents();
-  assert.ok(!nav.includes('Payouts') && !nav.includes('Team') && nav.includes('Call'));
+  assert.ok(!nav.includes('Payouts') && !nav.includes('Team') && nav.includes('Call') && nav[0] === 'Home');
+  await caller.click('#start-calling');
+  await caller.waitForSelector('#lead-name');
   log('caller screen: copy phone, run the audit, book a meeting');
   const leadName = await caller.textContent('#lead-name');
   await caller.click('.phone-btn');
@@ -255,6 +259,8 @@ try {
   log('admin: pipeline import, meeting held, deal, payouts');
   await admin.goto(url + '/team/');
   await admin.fill('#l-email', 'sam@gleyde.test'); await admin.fill('#l-pw', SEED_PASSWORD); await admin.click('#login-form button[type=submit]');
+  await admin.waitForSelector('text=Team overview');
+  await admin.goto(url + '/team/#/pipeline');
   await admin.waitForSelector('text=Lead pipeline');
   await admin.setInputFiles('#csv', { name: 'leads.csv', mimeType: 'text/csv', buffer: Buffer.from('business,owner,phone,website,city,state,industry\nPeak HVAC,Jo,512-555-0188,peakhvac.example.com,Austin,TX,HVAC\nNo number,,,,,,\n') });
   await admin.waitForFunction(() => /Imported 1 lead/.test(document.querySelector('.panel .form-status').textContent));
@@ -301,6 +307,22 @@ try {
   assert.equal(await admin.getAttribute('#pw-new2', 'type'), 'text');
   await admin.screenshot({ path: out + 'cc-change-password.png' });
   await admin.click('#dlg-close');
+
+  log('home screens after a day of work: caller and admin');
+  await caller.goto(url + '/team/#/home');
+  await caller.waitForSelector('#start-calling');
+  const ch = await caller.textContent('#view');
+  assert.match(ch, /Dials/); assert.match(ch, /Your upcoming audits/); assert.match(ch, /Earnings/); assert.match(ch, /Team goal this week/);
+  await caller.screenshot({ path: out + 'cc-home-caller.png', fullPage: true });
+  await admin.goto(url + '/team/#/home');
+  await admin.waitForSelector('text=Team overview');
+  const ah = await admin.textContent('#view');
+  assert.match(ah, /Needs you/); assert.match(ah, /Casey New signed up/); assert.match(ah, /New monthly revenue/); assert.match(ah, /Alex Rivera/);
+  await admin.screenshot({ path: out + 'cc-home-admin.png', fullPage: true });
+  await caller.setViewportSize({ width: 390, height: 844 });
+  await caller.reload(); await caller.waitForSelector('#start-calling');
+  assert.ok(await caller.evaluate(() => document.documentElement.scrollWidth <= 390), 'caller home fits a phone');
+  await caller.screenshot({ path: out + 'cc-home-caller-phone.png', fullPage: true });
 
   log('caller cannot reach admin APIs even by URL');
   const r = await caller.request.get(url + '/api/cc/payouts');

@@ -16,6 +16,7 @@ import { sendEmail, emailConfigured } from '../email.js';
 import { CALLER_GOALS, MEETINGS, PAYOUT_SPLIT, PACKAGES, CALLING_HOURS, BRAND } from '../config.js';
 import { CALL_SCRIPT } from './script.js';
 import { signup, verify } from './signup.js';
+import { homeData } from './home.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -85,6 +86,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     });
   }
   if (path === '/password' && m === 'POST') return changePassword(req, env, me);
+  if (path === '/home' && m === 'GET') return json({ ok: true, ...(await homeData(env, me)) });
 
   // ---------- leads ----------
   if (path === '/leads' && m === 'GET') {

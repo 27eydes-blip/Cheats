@@ -110,12 +110,12 @@ async function boot() {
   $('#login-screen').hidden = true; $('#app').hidden = false;
   $('#who').textContent = `${ME.name} · ${ME.role === 'admin' ? 'Admin' : 'Caller'}`;
   renderNav();
-  if (!location.hash) location.hash = isAdmin() ? '#/pipeline' : '#/call';
+  if (!location.hash) location.hash = '#/home';
   route();
 }
 
 const VIEWS = [
-  ['call', 'Call'], ['pipeline', 'Pipeline'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['compliance', 'Compliance'],
+  ['home', 'Home'], ['call', 'Call'], ['pipeline', 'Pipeline'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['compliance', 'Compliance'],
   ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true],
 ];
 const viewLabel = (k, label) => (k === 'pipeline' && !isAdmin() ? 'My leads' : label);
@@ -126,13 +126,13 @@ function renderNav() {
 window.addEventListener('hashchange', route);
 async function route() {
   if (!ME) return;
-  const name = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'call';
+  const name = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
   for (const a of document.querySelectorAll('#cc-nav a')) { if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   const view = $('#view');
   put(view, el('p', { class: 'muted', text: 'Loading…' }));
-  const fn = { call: viewCall, pipeline: viewPipeline, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, payouts: viewPayouts, team: viewTeam, messages: viewMessages }[name] || viewCall;
+  const fn = { home: viewHome, call: viewCall, pipeline: viewPipeline, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, payouts: viewPayouts, team: viewTeam, messages: viewMessages }[name] || viewHome;
   try { await fn(view); } catch (e) { put(view, errorBox(e)); }
-  const v = VIEWS.find((x) => x[0] === name) || ['call', 'Call'];
+  const v = VIEWS.find((x) => x[0] === name) || ['home', 'Home'];
   document.title = `${viewLabel(v[0], v[1])} | Command Center`;
 }
 
@@ -158,6 +158,88 @@ function passwordForm() {
   el('div', { class: 'field mt-1' }, el('label', { for: 'pw-new', text: 'New password (at least 12 characters)' }), pwBox(nxt)),
   el('div', { class: 'field mt-1' }, el('label', { for: 'pw-new2', text: 'Confirm new password' }), pwBox(nxt2)),
   el('div', { class: 'actions start mt-2' }, el('button', { class: 'btn', type: 'submit', text: 'Change password' })), st);
+}
+
+// ---------- home ----------
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const hourLabel = (h) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
+function meter(value, goal, label) {
+  const pctDone = goal ? Math.min(100, Math.round((100 * value) / goal)) : 0;
+  const fill = el('span', { class: 'meter-fill' });
+  fill.style.width = pctDone + '%';
+  return el('div', { class: 'meter-row' },
+    el('div', { class: 'meter-top' }, el('span', { text: label }), el('b', { text: `${value} / ${goal}` })),
+    el('div', { class: 'meter', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': String(goal), 'aria-valuenow': String(Math.min(value, goal)) }, fill));
+}
+function tile(value, label) { return el('div', { class: 'stat' }, el('b', { text: String(value) }), el('span', { text: label })); }
+function card(title, ...kids) { return el('section', { class: 'home-card' }, el('h2', { text: title }), ...kids); }
+function hoursChart(bh) {
+  if (!bh.rows.length) return el('p', { class: 'muted m-0', text: 'Not enough calls yet. This fills in after a few days of dialing.' });
+  const max = Math.max(...bh.rows.map((r) => r.rate), 1);
+  return el('div', {},
+    bh.best != null ? el('p', { class: 'm-0', text: `Best hour lately: ${hourLabel(bh.best)} (${new Intl.DateTimeFormat('en-US', { timeZone: TZ(), timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value || ''}).` }) : null,
+    el('ul', { class: 'hours', 'aria-label': 'Conversation rate by hour, last 30 days' }, bh.rows.map((r) => {
+      const bar = el('span', { class: 'hours-bar' + (r.hour === bh.best ? ' best' : '') });
+      bar.style.height = Math.max(4, Math.round((60 * r.rate) / max)) + 'px';
+      return el('li', { title: `${hourLabel(r.hour)}: ${r.rate}% of ${plural(r.dials, 'dial')} reached someone` }, el('span', { class: 'sr-only', text: `${hourLabel(r.hour)}: ${r.rate}% reached someone, ${plural(r.dials, 'dial')}.` }), bar, el('span', { class: 'hours-lbl', 'aria-hidden': 'true', text: hourLabel(r.hour).replace(' ', '') }));
+    })));
+}
+function upcomingList(rows, showBooker) {
+  if (!rows.length) return el('p', { class: 'muted m-0', text: 'No audits booked yet.' });
+  return el('ul', { class: 'plain-list' }, rows.map((m) => el('li', {}, el('b', { text: m.business }), el('span', { class: 'muted', text: ` · ${fmtTime(m.startsAt)}${showBooker && m.bookedBy ? ` · booked by ${m.bookedBy}` : ''}` }))));
+}
+async function viewHome(view) {
+  const h = await api('GET', '/home');
+  const teamGoal = card('Team goal this week', meter(h.team.weekBooked, h.team.weekGoal, 'Audits booked by the team'));
+  const hours = card('Best hour to call', hoursChart(h.team.bestHours));
+  if (h.role !== 'admin') {
+    const t = h.today;
+    const e = h.earnings;
+    const r = h.rank;
+    put(view,
+      el('div', { class: 'home-head' }, el('div', {}, el('h1', { class: 'm-0', text: `Hi ${ME.name.split(' ')[0]}` }),
+        el('p', { class: 'muted m-0', text: `${h.niche ? `Your niche: ${h.niche}` : 'No niche yet. An admin will set one.'} · ${plural(h.openLeads, 'lead')} left to call` })),
+      el('a', { class: 'btn big', href: '#/call', id: 'start-calling', text: 'Start calling' })),
+      el('div', { class: 'home-grid' },
+        card('Today', meter(t.dials, t.goal, 'Dials'), meter(t.conversations, t.conversationGoal, 'Conversations'),
+          el('p', { class: 'm-0 mt-1', text: `${plural(t.booked, 'audit')} booked today` }),
+          el('p', { class: 'streak m-0', text: h.streak ? `🔥 ${plural(h.streak, 'day')} in a row at your goal` : 'Hit your dial goal today to start a streak.' })),
+        card('Callbacks due today', h.callbacks.length ? el('ul', { class: 'plain-list' }, h.callbacks.map((c) => el('li', { class: c.overdue ? 'overdue' : null },
+          el('b', { text: c.business }), el('span', { class: 'muted', text: ` · ${c.phone} · ${c.overdue ? 'overdue, was ' : ''}${fmtTime(c.callbackAt)}` })))) : el('p', { class: 'muted m-0', text: 'No callbacks due today.' })),
+        card('Your upcoming audits', upcomingList(h.upcoming, false)),
+        card('Earnings', el('div', { class: 'stats-strip tight' }, tile(money(e.monthCents), 'this month'), tile(money(e.pendingCents), 'pending'), tile(money(e.paidCents), 'paid')),
+          e.draft ? el('p', { class: 'small muted m-0', text: 'Pay split is still a draft and may change.' }) : null),
+        card('Leaderboard', r ? el('div', {}, el('p', { class: 'big-num m-0', text: `#${r.place} of ${r.of}` }),
+          el('p', { class: 'm-0', text: r.ahead ? `${plural(r.ahead.gap, 'more audit')} this week to pass ${r.ahead.name}.` : (r.booked ? 'You are in first place this week.' : 'Book an audit to get on the board.') }),
+          el('a', { href: '#/leaderboard', class: 'small', text: 'See the leaderboard' })) : el('p', { class: 'muted m-0', text: 'Make your first call to join the leaderboard.' })),
+        teamGoal, hours));
+    return;
+  }
+  const a = h.actions;
+  const actions = [
+    ...a.awaitingApproval.map((u) => ({ text: `${u.name} signed up and is waiting for approval.`, href: '#/team' })),
+    ...a.noNiche.map((u) => ({ text: `${u.name} has no niche yet.`, href: '#/team' })),
+    ...a.lowOnLeads.map((u) => ({ text: `${u.name} (${u.niche}) has only ${plural(u.callable, 'lead')} left to call.`, href: '#/pipeline' })),
+    a.unownedLeads ? { text: `${plural(a.unownedLeads, 'lead')} ${a.unownedLeads === 1 ? 'has' : 'have'} no caller yet.`, href: '#/team' } : null,
+    a.payoutsOwed.count ? { text: `${plural(a.payoutsOwed.count, 'payout')} owed, ${money(a.payoutsOwed.cents)} total.`, href: '#/payouts' } : null,
+  ].filter(Boolean);
+  const totals = (label, s) => card(label, el('div', { class: 'stats-strip tight' }, tile(s.dials, 'dials'), tile(s.conversations, 'conversations'), tile(s.booked, 'audits booked'), tile(pct(s.bookingRate), 'booking rate')));
+  const p = h.pipeline;
+  put(view,
+    el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Team overview' }), el('a', { class: 'btn', href: '#/pipeline', text: 'Open pipeline' })),
+    el('div', { class: 'home-grid' },
+      totals('Today', h.today), totals('This week', h.week),
+      card('This month', el('ol', { class: 'funnel' }, el('li', {}, el('b', { text: String(p.booked) }), el('span', { text: 'booked' })),
+        el('li', {}, el('b', { text: String(p.held) }), el('span', { text: 'held' })), el('li', {}, el('b', { text: String(p.closed) }), el('span', { text: 'closed' }))),
+        el('p', { class: 'm-0 mt-1', text: `New monthly revenue: $${p.newMrr.toLocaleString('en-US')}` })),
+      card('Needs you', actions.length ? el('ul', { class: 'plain-list' }, actions.map((x) => el('li', {}, el('a', { href: x.href, text: x.text })))) : el('p', { class: 'muted m-0', text: 'Nothing waiting on you.' })),
+      el('section', { class: 'home-card wide' }, el('h2', { text: 'Callers' }), h.callers.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Callers today' }),
+        el('thead', {}, el('tr', {}, ['Caller', 'Niche', 'Last active', 'Dials today', 'Booked this week', 'Leads left'].map((c, i) => el('th', { scope: 'col', class: i > 2 ? 'num' : null, text: c })))),
+        el('tbody', {}, h.callers.map((c) => el('tr', {}, el('td', { text: c.name }), el('td', { text: c.niche || 'None' }), el('td', { text: c.lastActive ? fmtTime(c.lastActive) : 'Never' }),
+          el('td', { class: 'num', text: String(c.dialsToday) }), el('td', { class: 'num', text: String(c.bookedWeek) }), el('td', { class: 'num' + (c.niche && c.callable < 20 ? ' warn' : ''), text: String(c.callable) }))))))
+        : el('p', { class: 'muted m-0', text: 'No active callers yet. Approve sign-ups on the Team page.' })),
+      card('Upcoming audits', upcomingList(h.upcoming, true)),
+      teamGoal, hours));
 }
 
 // ---------- caller screen ----------
