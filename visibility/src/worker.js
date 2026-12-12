@@ -4,6 +4,7 @@
 //   GET  /api/slots     open meeting times; POST /api/book books one (D1 + confirmation emails)
 //   GET  /api/health    liveness
 //   GET  /r/<token>     shareable report (and /r/<token>.pdf)
+//   POST /api/leads-sync  monthly automatic-leads upload from GitHub (Bearer LEADS_SYNC_TOKEN)
 //   /api/cc/*           Command Center API (login required), UI at /cc/
 //   everything else     static site from ./public
 // Every response, static or not, leaves with the security headers from http.js.
@@ -13,6 +14,7 @@ import { handleAudit, handleContact, siteUrl } from './public.js';
 import { buildReport, reportHtml } from './report.js';
 import { reportPdf } from './pdf.js';
 import { handleCc } from './cc/api.js';
+import { handleSync, topUp } from './cc/autofill.js';
 import { handleSlots, handleBook } from './booking.js';
 
 // gleydemarketing.com is the only address. www forwards to it; the old addresses
@@ -40,6 +42,8 @@ export async function route(req, env, ctx, deps) {
   if (RETIRED_PATHS.has(p)) return gone();
   if (p === '/team') return moved(`/team/${url.search}`, req);
   if (p.startsWith('/api/')) {
+    // machine-to-machine (Bearer token, no cookies), so it sits before the same-origin check
+    if (p === '/api/leads-sync') return handleSync(req, env);
     if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) return err(403, 'Cross-site request refused.');
     if (p === '/api/health') return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
     if (p === '/api/audit' && req.method === 'POST') return handleAudit(req, env, ctx, deps);
@@ -126,5 +130,10 @@ export default {
     }
     const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cc') || TEAM.has(p);
     return withSecurity(res, { noindex: privatePath, noStore: privatePath, https: u.protocol === 'https:' });
+  },
+  // daily cron (wrangler.jsonc triggers): top up every caller's To call list from their niche's pool
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(topUp(env).then((r) => console.log(JSON.stringify({ at: 'cron/topUp', added: r.added })))
+      .catch((e) => console.error(JSON.stringify({ at: 'cron/topUp', error: String(e && e.stack || e).slice(0, 600) }))));
   },
 };

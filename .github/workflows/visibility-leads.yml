@@ -1,0 +1,41 @@
+# Gleyde Marketing automatic leads: once a month, pull Detroit metro businesses for every caller niche
+# from Overture Maps (free open map data) into the Command Center's lead pool. The Worker then tops up
+# each caller's To call list every morning. Needs the repository secret LEADS_SYNC_TOKEN, the same
+# value as the Worker secret of that name. Run it by hand from the Actions tab after changing niches.
+name: Visibility leads
+
+on:
+  schedule:
+    - cron: "0 9 3 * *" # the 3rd of every month, after Overture's monthly release
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visibility-leads
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: visibility
+
+jobs:
+  sync:
+    name: Pull businesses and send them to gleydemarketing.com
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyarrow==26.0.1
+      - run: node scripts/autofill-config.mjs > "$RUNNER_TEMP/autofill.json"
+      - name: Sync
+        env:
+          LEADS_SYNC_TOKEN: ${{ secrets.LEADS_SYNC_TOKEN }}
+        run: python3 scripts/overture-leads.py "$RUNNER_TEMP/autofill.json" --site https://gleydemarketing.com

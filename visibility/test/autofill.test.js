@@ -1,0 +1,110 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../src/worker.js';
+import { hashPassword } from '../src/cc/auth.js';
+import { topUp, poolRow } from '../src/cc/autofill.js';
+import { LEAD_AUTOFILL } from '../src/config.js';
+import { makeD1 } from './d1shim.js';
+
+const BASE = 'https://visibility.test';
+const TOKEN = 'x'.repeat(40);
+const ctx = { waitUntil: (p) => p };
+const PW = 'correct horse battery staple';
+
+async function setup() {
+  const env = { DB: makeD1(), SITE_URL: BASE, LEADS_SYNC_TOKEN: TOKEN };
+  const h = await hashPassword(PW);
+  const add = (email, name, role) => env.DB.prepare('INSERT INTO users (email, name, role, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(email, name, role, h.hash, h.salt, Date.now()).run();
+  await add('sam@gleyde.test', 'Sam Eyde III', 'admin');
+  await add('alex@gleyde.test', 'Alex Caller', 'caller');
+  await add('bo@gleyde.test', 'Bo Caller', 'caller');
+  const cookies = {};
+  for (const who of ['sam', 'alex']) {
+    const r = await worker.fetch(new Request(BASE + '/api/cc/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '192.0.2.' + who.length }, body: JSON.stringify({ email: `${who}@gleyde.test`, password: PW }) }), env, ctx);
+    cookies[who] = r.headers.get('set-cookie').split(';')[0];
+  }
+  const api = async (who, method, path, body) => {
+    const headers = { origin: BASE, cookie: cookies[who] || '' };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const res = await worker.fetch(new Request(BASE + '/api/cc' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, ctx);
+    return { status: res.status, body: await res.json() };
+  };
+  const sync = async (body, token = TOKEN) => {
+    const res = await worker.fetch(new Request(BASE + '/api/leads-sync', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) }), env, ctx);
+    return { status: res.status, body: await res.json() };
+  };
+  return { env, api, sync };
+}
+
+const biz = (i, niche = 'dentists', extra = {}) => ({ id: `p${i}`, niche, business: `Smile ${i}`, phone: `+1313555${String(1000 + i).slice(-4)}`, city: 'Detroit', state: 'MI', confidence: 0.9 - i / 1000, website: 'https://smile.example', ...extra });
+
+test('pool rows: bad niche, phone or name are dropped; websites must be http(s)', () => {
+  const t = 1;
+  assert.equal(poolRow(biz(1, 'Astronauts'), t), null);
+  assert.equal(poolRow(biz(1, 'Dentists', { phone: '+44 20 7946 0000' }), t), null);
+  assert.equal(poolRow(biz(1, 'Dentists', { business: ' ' }), t), null);
+  const r = poolRow(biz(1, 'dentists', { website: 'javascript:alert(1)' }), t);
+  assert.equal(r.niche, 'Dentists'); assert.equal(r.phone_norm, '3135551001'); assert.equal(r.website, null); assert.equal(r.ext_id, 'overture:p1');
+});
+
+test('sync needs the token; top-up fills each niche caller to perCaller, skips DNC and known numbers, never repeats', async () => {
+  const { env, api, sync } = await setup();
+  assert.equal((await sync({ businesses: [] }, 'wrong'.repeat(10))).status, 401);
+  assert.equal((await sync({ businesses: [] }, '')).status, 401);
+  assert.equal((await worker.fetch(new Request(BASE + '/api/leads-sync', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` }, body: '{}' }), { ...env, LEADS_SYNC_TOKEN: undefined }, ctx)).status, 503);
+
+  const startedAt = Date.now() - 1000;
+  const n = LEAD_AUTOFILL.perCaller + 15;
+  const list = Array.from({ length: n }, (_, i) => biz(i));
+  list.push(biz(900, 'Plumbers'), { ...biz(901), phone: 'nope' });
+  const s = await sync({ businesses: list });
+  assert.equal(s.status, 200); assert.equal(s.body.saved, n + 1); assert.equal(s.body.skipped, 1);
+  // a resend updates, it does not duplicate
+  assert.equal((await sync({ businesses: list.slice(0, 3) })).status, 200);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM lead_pool').first('n'), n + 1);
+
+  // one pool number is on the DNC list, another is already a lead
+  await env.DB.prepare("INSERT INTO dnc (phone_norm, reason, created_at) VALUES ('3135551000', 'test', 1)").run();
+  await env.DB.prepare("INSERT INTO leads (created_at, updated_at, business, phone, phone_norm, status) VALUES (1, 1, 'Known', 'x', '3135551001', 'Called')").run();
+
+  // giving Alex the niche fills the list right away
+  const set = await api('sam', 'PATCH', '/users/2', { niche: 'Dentists' });
+  assert.equal(set.status, 200); assert.equal(set.body.assigned, LEAD_AUTOFILL.perCaller);
+  const mine = await env.DB.prepare("SELECT phone_norm, industry, source, timezone FROM leads WHERE assigned_to = 2 AND status = 'New'").all();
+  assert.equal(mine.results.length, LEAD_AUTOFILL.perCaller);
+  assert.ok(mine.results.every((l) => l.industry === 'Dentists' && l.source === 'auto' && l.timezone === 'America/Detroit'));
+  assert.ok(!mine.results.some((l) => l.phone_norm === '3135551000' || l.phone_norm === '3135551001'), 'DNC and known numbers skipped');
+
+  // nothing more while the list is full; after calls, the caller's next visit tops it up again
+  assert.equal((await topUp(env)).added, 0);
+  await env.DB.prepare("UPDATE leads SET status = 'Called' WHERE id IN (SELECT id FROM leads WHERE assigned_to = 2 AND status = 'New' LIMIT 5)").run();
+  assert.equal((await api('alex', 'GET', '/leads')).status, 200);
+  assert.equal(await env.DB.prepare("SELECT COUNT(*) n FROM leads WHERE assigned_to = 2 AND status = 'New'").first('n'), LEAD_AUTOFILL.perCaller);
+  const phones = (await env.DB.prepare('SELECT phone_norm FROM leads WHERE phone_norm IS NOT NULL').all()).results.map((r) => r.phone_norm);
+  assert.equal(new Set(phones).size, phones.length, 'no number is handed out twice');
+
+  // a caller with a niche outside the list gets nothing automatic; admins see the pool summary
+  await api('sam', 'PATCH', '/users/3', { niche: 'Astronauts' });
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM leads WHERE assigned_to = 3').first('n'), 0);
+  const ni = await api('sam', 'GET', '/niches');
+  assert.equal(ni.body.autofill.niches.find((x) => x.name === 'Plumbers').waiting, 1);
+  assert.equal((await api('alex', 'GET', '/niches')).status, 403);
+
+  // finishing a sync forgets unused businesses the new pull no longer lists, but keeps used ones
+  await env.DB.prepare('UPDATE lead_pool SET seen_at = ? WHERE ext_id = ?').bind(startedAt - 5000, 'overture:p900').run();
+  await env.DB.prepare('UPDATE lead_pool SET seen_at = ? WHERE used_at IS NOT NULL').bind(startedAt - 5000).run();
+  const done = await sync({ done: true, startedAt });
+  assert.equal(done.status, 200); assert.equal(done.body.removed, 1);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM lead_pool WHERE used_at IS NOT NULL').first('n') >= LEAD_AUTOFILL.perCaller, true);
+  assert.equal((await sync({ done: true, startedAt: 5 })).status, 400);
+});
+
+test('the daily cron tops up callers', async () => {
+  const { env, sync } = await setup();
+  await sync({ businesses: [biz(1, 'Plumbers'), biz(2, 'Plumbers')] });
+  await env.DB.prepare("INSERT INTO caller_niches (user_id, niche) VALUES (3, 'plumbers')").run();
+  let job;
+  await worker.scheduled({ cron: '0 13 * * *' }, env, { waitUntil: (p) => { job = p; } });
+  await job;
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM leads WHERE assigned_to = 3').first('n'), 2);
+});

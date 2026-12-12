@@ -477,7 +477,7 @@ async function viewLeads(view) {
         el('td', { text: l.status }), el('td', { text: l.last_called_at ? fmtTime(l.last_called_at) : '—' }), isAdmin() ? el('td', { text: l.assigned_name || 'No caller yet' }) : null,
         el('td', {}, l.audit_token ? el('a', { href: `/r/${l.audit_token}`, target: '_blank', rel: 'noopener', text: 'Report' }) : '—'),
         el('td', {}, l.dnc ? '—' : el('button', { class: 'btn small log-call', type: 'button', text: 'Log call', 'aria-label': `Log a call to ${l.business}`, onclick: () => logCallDialog(l.id, load) })))))) 
-      : el('p', { class: 'muted', text: statusFilter === 'To call' ? 'Nobody left to call right now. New leads show up here as soon as an admin adds them to your niche.' : 'No leads match.' }));
+      : el('p', { class: 'muted', text: statusFilter === 'To call' ? 'Nobody left to call right now. New businesses in your niche are added automatically every morning; if none come, ask an admin.' : 'No leads match.' }));
   };
   search.addEventListener('input', () => { q = search.value; clearTimeout(search._t); search._t = setTimeout(load, 250); });
   const head = isAdmin()
@@ -720,7 +720,10 @@ function accountDialog(u, done) {
 
 async function viewTeam(view, msg) {
   const [{ users }, niches] = await Promise.all([api('GET', '/users'), api('GET', '/niches')]);
-  const list = el('datalist', { id: 'niche-list' }, niches.industries.map((i) => el('option', { value: i })));
+  const auto = niches.autofill;
+  const names = [...new Set([...auto.niches.map((n) => n.name), ...niches.industries])];
+  const list = el('datalist', { id: 'niche-list' }, names.map((i) => el('option', { value: i })));
+  const ownerOf = (name) => users.find((u) => u.active && u.niche && u.niche.trim().toLowerCase() === name.toLowerCase());
   const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
   if (msg) status(st, msg);
   const patch = (u, body, okMsg) => async () => { try { await api('PATCH', `/users/${u.id}`, body); status(st, okMsg); } catch (e) { status(st, e.message, false); } };
@@ -734,7 +737,7 @@ async function viewTeam(view, msg) {
         const owner = u.role === 'admin';
         const goal = el('input', { type: 'number', class: 'inline', min: '1', max: '500', value: String(u.daily_goal || CFG.goals.dailyCalls), 'aria-label': `Daily goal for ${u.name}` });
         goal.addEventListener('change', patch(u, { dailyGoal: Number(goal.value) }, 'Goal saved.'));
-        const niche = el('input', { class: 'inline', list: 'niche-list', maxlength: '80', value: u.niche || '', placeholder: 'e.g. Dentist', 'aria-label': `Niche for ${u.name}` });
+        const niche = el('input', { class: 'inline', list: 'niche-list', maxlength: '80', value: u.niche || '', placeholder: 'e.g. Dentists', 'aria-label': `Niche for ${u.name}` });
         niche.addEventListener('change', async () => { try { const r = await api('PATCH', `/users/${u.id}`, { niche: niche.value.trim() || null }); status(st, `Niche saved. ${r.assigned || 0} lead${r.assigned === 1 ? '' : 's'} went to ${u.name}.`); setTimeout(() => viewTeam(view), 1500); } catch (e) { status(st, e.message, false); niche.value = u.niche || ''; } });
         return el('tr', {}, el('td', { text: u.name }), el('td', { text: u.email }), el('td', { text: roleLabel(u.role) }),
           el('td', {}, !owner && u.active ? niche : u.niche || '—'), el('td', { class: 'num', text: owner ? '—' : String(u.open_leads) }),
@@ -743,7 +746,12 @@ async function viewTeam(view, msg) {
             : el('button', { class: `btn small ${u.active ? 'ghost' : ''}`, type: 'button', text: u.active ? 'Deactivate…' : 'Approve…', onclick: () => accountDialog(u, (m) => viewTeam(view, m)) })));
       })))),
     el('p', { class: 'small muted', text: 'Owner accounts (Sam and Tristan) are protected: nobody can change them from here, not even the other owner. Only the person who owns an account can change its password (the Password button at the top). New callers sign up with Create account on the sign-in page; approve only people you know.' }),
-    el('p', { class: 'small muted', text: 'Each caller owns one niche (an industry, spelled like the Industry column of your lead lists). Their leads are private to them. Changing or clearing a niche hands that caller’s uncalled and callback leads back to the pool.' }),
+    el('p', { class: 'small muted', text: 'Each caller owns one niche. Pick one from the list so automatic leads can fill it. Their leads are private to them. Changing or clearing a niche hands that caller’s uncalled and callback leads back to the pool.' }),
+    el('div', { class: 'panel mt-2' }, el('h2', { text: `Automatic leads (${auto.area})` }),
+      el('p', { class: 'small muted', text: `Give a caller one of these niches and their To call list fills itself: every morning (and whenever they run low) it is topped up to ${auto.perCaller} new businesses. Numbers on the do-not-call list and numbers already in your leads are skipped. ${auto.lastSync ? `Business list last refreshed ${fmtTime(auto.lastSync)}.` : 'The business list has not been loaded yet.'}` }),
+      el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Niche', 'Businesses waiting', 'Caller'].map((t) => el('th', { scope: 'col', text: t })))),
+        el('tbody', {}, auto.niches.map((n) => el('tr', {}, el('td', { text: n.name }), el('td', { class: 'num', text: String(n.waiting) }), el('td', { text: ownerOf(n.name)?.name || 'Nobody yet' })))))),
+      el('p', { class: 'small muted', text: auto.credit })),
     el('div', { class: 'panel mt-2' }, el('h2', { text: 'Leads with no caller yet' }),
       niches.unowned.length ? el('ul', { class: 'unowned' }, niches.unowned.map((x) => el('li', {}, el('b', { text: x.industry || '(no industry)' }), ` · ${x.n} lead${x.n === 1 ? '' : 's'}`)))
         : el('p', { class: 'muted', text: 'Every open lead has a caller.' })));

@@ -23,5 +23,7 @@
     // every booked call uses this Google Meet room (organizer: Tristan, with Sam as a guest)
     "MEETING_VIDEO_URL": "https://meet.google.com/yqt-dhbw-izv"
   },
+  // 13:00 UTC = 8 AM Detroit in winter (9 AM in summer): top up callers' lists (src/cc/autofill.js)
+  "triggers": { "crons": ["0 13 * * *"] },
   "observability": { "enabled": true }
 }
