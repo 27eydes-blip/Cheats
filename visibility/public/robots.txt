@@ -4,5 +4,6 @@ Allow: /
 Disallow: /api/
 Disallow: /r/
 Disallow: /cc/
+Disallow: /team/$
 
-Sitemap: https://marketing.gleyde.com/sitemap.xml
+Sitemap: https://gleydemarketing.com/sitemap.xml

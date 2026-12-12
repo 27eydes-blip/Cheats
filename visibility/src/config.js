@@ -8,7 +8,7 @@ export const BRAND = {
   contactEmail: 'info@gleydetechnologies.com', // the public address shown on the site, reports and emails
   // where the site sends its own notices (new leads, messages, bookings). Not shown to the public.
   teamInbox: ['info@gleydetechnologies.com', 'gleydetech@gmail.com'],
-  siteUrl: 'https://marketing.gleyde.com', // overridden by env.SITE_URL when set
+  siteUrl: 'https://gleydemarketing.com', // overridden by env.SITE_URL when set
   presenters: ['Sam Eyde III', 'Tristan Kerr'],
   // both founders get the notice (and calendar invite) for every meeting booked on the website
   presenterEmails: ['sameyde@gleydetechnologies.com', 'tristankerr@gleydetechnologies.com'],

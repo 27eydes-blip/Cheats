@@ -29,7 +29,7 @@ Claude Code will set everything up and show you a link to the demo.
 
 The demo runs with fake test data, so nothing you do there is real.
 
-- **Command Center:** `/cc/` on the demo link.
+- **Command Center:** `/team/` on the demo link.
 - **Admin logins:** `sam@gleyde.test` and `tristan@gleyde.test`.
 - **Caller logins:** `alex@gleyde.test` and `bo@gleyde.test`.
 - **Password for all four:** `test-password-123`.
