@@ -294,3 +294,12 @@ body.ice .hc34 .ch34{fill:var(--ta-d);stroke:#bed4e6}
 body.ice .lg34.n{color:var(--ta-d)}
 body.ice .ch36 tr.me td,body.ice .leg36 tr.me td{background:color-mix(in srgb,var(--ta) 12%,transparent)}
 body.ice .fan36-sp{color:var(--amber,var(--ta-d))}
+body.ice .ap38-r.me{background:color-mix(in srgb,var(--ta) 13%,transparent)}
+body.ice .ap38-m.new{background:color-mix(in srgb,var(--ta) 20%,transparent);color:var(--ta-d)}
+body.ice .tp38{background:rgba(255,255,255,0.86)}
+body.ice .tp38-in{box-shadow:0 20px 60px rgba(16,42,67,0.122)}
+body.ice .tp38-head{color:#0d2236}
+body.ice .tp38-head h2{color:#0d2236}
+body.ice .tp38-head .sub,body.ice .tp38-head .eyebrow{color:rgba(13,34,54,0.85)}
+body.ice .tp38-head .sub,body.ice .tp38-head .eyebrow{color:rgba(13,34,54,0.9)!important}
+body.ice .tp38-head h2{color:#0d2236!important}
