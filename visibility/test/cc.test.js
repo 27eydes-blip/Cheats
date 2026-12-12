@@ -319,3 +319,57 @@ test('change password: confirmation must match, then old sessions end', async ()
   assert.equal(ok.status, 200);
   assert.equal((await api('alex', 'GET', '/me')).status, 401, 'signed out everywhere after a change');
 });
+
+test('home: callers see their own day and money only, admins see the team', async () => {
+  const { env, api } = await setup();
+  await api('sam', 'POST', '/leads/import', { csv: CSV });
+  await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
+  await api('sam', 'PATCH', '/users/4', { niche: 'Dentist' });
+  const now = Date.now();
+  const run = (sql, ...a) => env.DB.prepare(sql).bind(...a).run();
+  const acme = await env.DB.prepare("SELECT id FROM leads WHERE business LIKE 'Acme%'").first('id');
+  const bright = await env.DB.prepare("SELECT id FROM leads WHERE business = 'Bright Dental'").first('id');
+  for (let i = 0; i < 3; i++) await run('INSERT INTO calls (lead_id, user_id, outcome, conversation, created_at) VALUES (?, 3, ?, ?, ?)', acme, i ? 'no_answer' : 'booked', i ? 0 : 1, now - 1000 * (i + 1));
+  await run('INSERT INTO calls (lead_id, user_id, outcome, conversation, created_at) VALUES (?, 4, ?, 1, ?)', bright, 'callback', now - 500);
+  await run("UPDATE leads SET status = 'Callback', callback_at = ? WHERE id = ?", now - 60e3, bright);
+  await run("INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_email, video_link, status, created_at) VALUES (?, 3, ?, ?, 'a@b.example', 'https://x', 'booked', ?)", acme, now + 3 * 86400e3, now + 3 * 86400e3 + 900e3, now - 900);
+  await run("INSERT INTO deals (lead_id, caller_id, package, amount_cents, closed_at, created_by) VALUES (?, 4, 'growth', 300000, ?, 1)", bright, now - 100);
+  await run("INSERT INTO payouts (deal_id, role, user_id, label, pct, amount_cents) VALUES (1, 'caller', 4, 'Caller', 20, 60000)");
+  await run("INSERT INTO payouts (deal_id, role, user_id, label, pct, amount_cents) VALUES (1, 'sam', 1, 'Sam', 25, 75000)");
+  await run("INSERT INTO users (email, name, role, pass_hash, salt, active, created_at) VALUES ('new@x.test', 'New Person', 'caller', 'x', 'y', 0, ?)", now);
+
+  const alex = (await api('alex', 'GET', '/home')).body;
+  assert.equal(alex.role, 'caller');
+  assert.equal(alex.today.dials, 3);
+  assert.equal(alex.today.conversations, 1);
+  assert.equal(alex.today.booked, 1);
+  assert.equal(alex.niche, 'Plumber');
+  assert.equal(alex.upcoming.length, 1);
+  assert.equal(alex.callbacks.length, 0, 'Bo\'s callback is not on Alex\'s list');
+  assert.equal(alex.earnings.pendingCents, 0, 'Alex sees no one else\'s payout');
+  assert.equal(alex.rank.place, 1);
+  assert.equal(alex.team.weekBooked, 1);
+  const raw = JSON.stringify(alex);
+  for (const leak of ['300000', '60000', '75000', 'callers', 'pipeline', 'actions', 'bo@', 'payoutsOwed']) assert.ok(!raw.includes(leak), `caller home leaks ${leak}`);
+
+  const bo = (await api('bo', 'GET', '/home')).body;
+  assert.equal(bo.callbacks.length, 1);
+  assert.equal(bo.callbacks[0].overdue, true);
+  assert.equal(bo.earnings.pendingCents, 60000);
+  assert.equal(bo.upcoming.length, 0);
+  assert.equal(bo.rank.ahead.name, 'Alex Caller');
+  assert.equal(bo.rank.ahead.gap, 1);
+
+  const sam = (await api('sam', 'GET', '/home')).body;
+  assert.equal(sam.role, 'admin');
+  assert.equal(sam.today.dials, 4);
+  assert.equal(sam.today.bookingRate, 50);
+  assert.deepEqual([sam.pipeline.booked, sam.pipeline.closed, sam.pipeline.newMrr], [1, 1, 2000]);
+  assert.equal(sam.callers.length, 2);
+  assert.equal(sam.callers.find((c) => c.name === 'Alex Caller').dialsToday, 3);
+  assert.deepEqual(sam.actions.awaitingApproval.map((u) => u.name), ['New Person']);
+  assert.equal(sam.actions.lowOnLeads.length, 2, 'both callers have under 20 leads');
+  assert.deepEqual(sam.actions.payoutsOwed, { count: 2, cents: 135000 });
+  assert.equal(sam.upcoming[0].bookedBy, 'Alex Caller');
+  assert.equal((await worker.fetch(new Request(BASE + '/api/cc/home', { headers: { origin: BASE } }), env, ctx)).status, 401);
+});
