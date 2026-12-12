@@ -1503,6 +1503,68 @@ td.n.good{color:var(--good)}td.n.bad{color:var(--bad)}
 .fan36-sp{width:100%;height:34px;display:block;color:var(--amber,#e0a030);margin:4px 0}
 .radio36{border-left:3px solid var(--line);padding-left:10px;margin-top:6px}.radio36 p{margin:5px 0;font-size:13.5px}
 .sit36 .row{flex-wrap:wrap}
+/* G10 roster hub */
+.rv40{margin-bottom:10px}
+.rh40-h{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.rh40-h h3{margin:2px 0 0}
+.rh40-k{display:flex;gap:8px;flex-wrap:wrap}
+.rh40-k span{display:flex;flex-direction:column;align-items:center;min-width:64px;padding:6px 10px;border-radius:12px;background:var(--panel2,rgba(127,127,127,.08));border:1px solid var(--line,rgba(127,127,127,.18))}
+.rh40-k small{font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
+.rh40-k b{font-size:18px;font-variant-numeric:tabular-nums}
+.rh40-bal{display:flex;gap:6px;margin:12px 0 4px;flex-wrap:wrap}
+.rh40-bal span{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line,rgba(127,127,127,.2));opacity:.85}
+.rh40-bal span.thin{border-color:#e0a33a;color:#e0a33a;opacity:1}
+.rh40-c{display:flex;flex-direction:column;gap:6px;margin:10px 0 12px}
+.pc40-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+.pc40{position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;padding:10px 10px 9px;border-radius:16px;border:1px solid rgba(255,255,255,.14);color:#fff;overflow:hidden;cursor:pointer;min-height:250px;font:inherit;isolation:isolate;box-shadow:0 6px 18px rgba(0,0,0,.18);transition:transform .18s ease,box-shadow .18s ease}
+.pc40:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(0,0,0,.28)}
+.pc40:active{transform:scale(.98)}
+.pc40.on{outline:3px solid var(--accent,#f5b942);outline-offset:2px}
+.pc40.out{filter:saturate(.45)}
+.pc40-bg{position:absolute;inset:0;z-index:-2;background:radial-gradient(120% 70% at 50% 18%,color-mix(in srgb,var(--c1) 80%,#fff 20%) 0%,color-mix(in srgb,var(--c1) 70%,#0b1320 30%) 45%,color-mix(in srgb,var(--c1) 40%,#05080f 60%) 100%)}
+.pc40-bg::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 2px,transparent 2px 10px);mask:linear-gradient(#000,transparent 70%)}
+.pc40-shine{position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.18) 45%,transparent 60%);background-size:250% 100%;background-position:120% 0;transition:background-position .6s ease}
+.pc40:hover .pc40-shine{background-position:-20% 0}
+.pc40-top{display:flex;justify-content:space-between;align-items:flex-start}
+.pc40-ovr{display:flex;flex-direction:column;align-items:center;line-height:1;padding:5px 7px;border-radius:10px;background:rgba(0,0,0,.32);border:1px solid color-mix(in srgb,var(--c2) 70%,transparent)}
+.pc40-ovr b{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.pc40-ovr small{font-size:9px;letter-spacing:.12em;opacity:.8;margin-top:2px}
+.pc40-pos{display:flex;flex-direction:column;align-items:flex-end;font-weight:800;font-size:15px;letter-spacing:.04em}
+.pc40-pos small{font-weight:500;font-size:11px;opacity:.85;letter-spacing:0}
+.pc40-face{display:flex;justify-content:center;margin:-6px 0 0;filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+.pc40-face svg{width:92px;height:92px}
+.pc40-no{position:absolute;right:10px;top:64px;font-size:40px;font-weight:900;opacity:.16;z-index:-1;font-variant-numeric:tabular-nums}
+.pc40-nm{display:flex;flex-direction:column;align-items:center;margin-top:4px;line-height:1.1;padding:6px 0 7px;border-top:2px solid var(--c2);background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.05));margin-inline:-10px}
+.pc40-nm small{font-size:11px;opacity:.85}
+.pc40-nm b{font-size:16px;text-transform:uppercase;letter-spacing:.05em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
+.pc40-st{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:7px}
+.pc40-st span{display:flex;flex-direction:column;align-items:center;font-size:9px;letter-spacing:.08em;opacity:.85}
+.pc40-st span:nth-child(n+3):first-child{grid-column:span 1}
+.pc40-st b{font-size:14px;font-variant-numeric:tabular-nums;letter-spacing:0;opacity:1}
+.pc40-ft{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:auto;padding-top:7px;font-size:11px}
+.pc40-ft .tag{font-size:10px;padding:1px 6px;background:rgba(0,0,0,.35);color:#fff;border-color:rgba(255,255,255,.25)}
+.pc40-ft .tag.good{background:rgba(46,160,90,.55)}.pc40-ft .tag.bad{background:rgba(200,60,60,.7)}.pc40-ft .tag.amber{background:rgba(210,150,40,.6)}
+.pc40-mood{width:8px;height:8px;border-radius:50%;background:#cfd6dd;display:inline-block}
+.pc40-mood.good{background:#3ed07a}.pc40-mood.amber{background:#f0b43c}.pc40-mood.bad{background:#ef5350}
+.sh40{position:fixed;inset:0;z-index:90;background:rgba(5,10,20,.55);display:flex;align-items:flex-end;justify-content:center;animation:fs39in .2s ease}
+.sh40-in{width:min(560px,100%);max-height:86vh;overflow:auto;border-radius:20px 20px 0 0;margin:0!important;padding:16px 16px calc(16px + env(safe-area-inset-bottom));animation:sh40up .25s cubic-bezier(.2,.8,.2,1)}
+@keyframes sh40up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@media (min-width:700px){.sh40{align-items:center}.sh40-in{border-radius:20px}}
+.sh40-h{display:flex;gap:12px;align-items:center;padding-bottom:12px;border-bottom:3px solid var(--c1)}
+.sh40-h>div{flex:1;display:flex;flex-direction:column}
+.sh40-h b{font-size:18px}
+.sh40-g{padding:12px 0 4px;border-bottom:1px solid var(--line,rgba(127,127,127,.15))}
+.sh40-g:last-child{border-bottom:0}
+.sh40-g .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.sh40-min{justify-content:flex-start}.sh40-min>span{margin-right:auto}
+.small40{padding:8px 12px!important;font-size:13px!important;min-height:38px}
+@media (prefers-reduced-motion:reduce){.pc40,.pc40-shine,.sh40,.sh40-in{transition:none;animation:none}}
+@media (max-width:600px){.pc40-grid{grid-template-columns:repeat(2,1fr);gap:9px}.pc40{min-height:232px;padding:8px 8px 8px}.pc40-face svg{width:80px;height:80px}.pc40-nm{margin-inline:-8px}.pc40-nm b{font-size:14px}.rh40-k span{min-width:56px;padding:5px 8px}.rh40-k b{font-size:16px}}
+.pc40,.pc40 *{color:#fff!important}
+.pc40-nm small,.pc40-pos small,.pc40-st span{color:rgba(255,255,255,.85)!important}
+.pc40-face svg{border-radius:14px;box-shadow:0 0 0 2px color-mix(in srgb,var(--c2) 80%,transparent)}
+.sh40-h .pface{width:56px;height:56px;margin:0;flex:none;vertical-align:0}
+.pc40{text-shadow:0 1px 2px rgba(0,0,0,.55)}
 .aggr.pt38{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;max-width:100%;padding-bottom:2px}.aggr.pt38::-webkit-scrollbar{display:none}.aggr.pt38 .tab{flex:0 0 auto}
 .ap38-h{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}.ap38-h h3{margin:2px 0 0}
 .ap38-hi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:4px 0 12px}
@@ -1914,6 +1976,8 @@ body.ice .hc34 .ch34{fill:var(--ta-d);stroke:#bed4e6}
 body.ice .lg34.n{color:var(--ta-d)}
 body.ice .ch36 tr.me td,body.ice .leg36 tr.me td{background:color-mix(in srgb,var(--ta) 12%,transparent)}
 body.ice .fan36-sp{color:var(--amber,var(--ta-d))}
+body.ice .rh40-bal span.thin{border-color:color-mix(in srgb,var(--ta) 100%,transparent);color:var(--ta-d)}
+body.ice .sh40{background:rgba(255,255,255,0.86)}
 body.ice .ap38-r.me{background:color-mix(in srgb,var(--ta) 13%,transparent)}
 body.ice .ap38-m.new{background:color-mix(in srgb,var(--ta) 20%,transparent);color:var(--ta-d)}
 body.ice .tp38{background:rgba(255,255,255,0.86)}
@@ -10058,7 +10122,95 @@ function patch39(){
   const rh=renderHub;renderHub=function(){rh();try{if(S.fs39&&S.tab==="home"&&app.insertAdjacentHTML){const x=fsHTML39();if(x)app.insertAdjacentHTML("beforeend",x)}}catch(e){}};
 }
 
-Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();
+// ===================== ROSTER HUB: PLAYER CARDS, QUICK ACTIONS, SUB-TABS =====================
+// The roster opens on a card wall you can sort and filter. Tap a card for everything you can do with
+// that player. The older roster sections live under sub-tabs so the page isn't one long scroll.
+
+const RS40_SORT=[["ovr","OVR"],["pos","Position"],["yr","Class"],["ppg","Scoring"],["mood","Mood"],["pot","Potential"]];
+const POS40=["PG","SG","SF","PF","C"];
+function rs40(){if(!S.rs40)S.rs40={s:"ovr",f:"all",v:"cards"};return S.rs40}
+const ppg40=p=>p.s&&p.s.g?p.s.pts/p.s.g:0;
+const moodC40=r=>r>=65?"good":r>=45?"":r>=25?"amber":"bad";
+function tags40(p,me){
+  const T_=[],st=starters(me);
+  if(p.inj)T_.push(["bad",p.flu37===S.season?`Sick ${p.inj}g`:p.sus36===S.season?"Suspended":`Out ${p.inj}g`]);
+  if(p.acad)T_.push(["bad",`Academic ${p.acad}g`]);if(p.rsNow)T_.push(["amber","Redshirt"]);
+  if(st.includes(p))T_.push(["good","Starter"]);
+  try{if(typeof captains==="function"&&captains().includes(p.id))T_.push(["amber","Captain"])}catch(e){}
+  if(p.promise)T_.push(["amber","Promised minutes"]);
+  if(p.nt36)T_.push(["",`🌎 ${p.nt36.team.replace(" at the U19 World Cup"," U19")}`]);
+  return T_;
+}
+function card40(p,me){
+  relInit(p);const pg=perGame(p),hasS=p.s&&p.s.g>0,nm=p.n.split(" "),last=nm.pop(),first=nm.join(" ");
+  let pv="";try{pv=potView(p,myScout(p)).range}catch(e){}
+  return `<button class="pc40 ${S.rc40===p.id?"on":""} ${p.inj||p.acad?"out":""}" data-act="rc40" data-id="${p.id}" style="--c1:${me.c1};--c2:${me.c2}" aria-label="${esc(p.n)}, ${p.pos}, ${p.ovr} overall">
+    <span class="pc40-bg"></span><span class="pc40-shine"></span>
+    <span class="pc40-top"><span class="pc40-ovr"><b>${p.ovr}</b><small>OVR</small></span><span class="pc40-pos">${p.pos}<small>${esc(clsLabel(p))}</small></span></span>
+    <span class="pc40-face">${faceSVG(p.n,me,92,{no:p.no,origin:originOf(p)})}</span>
+    <span class="pc40-no">${p.no!=null?"#"+p.no:""}</span>
+    <span class="pc40-nm"><small>${esc(first)}</small><b>${esc(last)}</b></span>
+    <span class="pc40-st">${hasS?`<span><b>${pg.ppg.toFixed(1)}</b>PPG</span><span><b>${pg.rpg.toFixed(1)}</b>RPG</span><span><b>${pg.apg.toFixed(1)}</b>APG</span>`:`<span><b>${htStr(p.ht)}</b>HT</span><span><b>${esc(pv||"–")}</b>POT</span>`}</span>
+    <span class="pc40-ft"><i class="pc40-mood ${moodC40(p.rel)}" title="${esc(relLabel(p.rel))}"></i>${esc(relLabel(p.rel))}${tags40(p,me).slice(0,2).map(([c,t])=>`<span class="tag ${c}">${esc(t)}</span>`).join("")}</span>
+  </button>`;
+}
+function sheet40(p,me){
+  const st=starters(me).includes(p),capt=(typeof captains==="function"?captains():[]).includes(p.id),left=talksLeft(),tg=typeof tgtMin==="function"?tgtMin(p):null,dp=typeof planOf==="function"?planOf(p):null;
+  const pg=perGame(p),gp=p.s&&p.s.g;let gpa_="";try{gpa_=gpa(p).toFixed(2)}catch(e){}
+  const btn=(act,label,extra="",dis=false)=>`<button class="btn ghost small40" data-act="${act}" data-id="${p.id}" ${extra} ${dis?"disabled":""}>${label}</button>`;
+  return `<div class="sh40" role="dialog" aria-label="${esc(p.n)}"><div class="sh40-in panel" style="--c1:${me.c1};--c2:${me.c2}">
+    <div class="sh40-h"><span class="pface sh40-f">${faceSVG(p.n,me,56,{no:p.no,origin:originOf(p)})}</span><div style="min-width:0"><b>${esc(p.n)}</b><span class="sub">${p.pos} · ${esc(clsLabel(p))} · ${htStr(p.ht)} · ${p.ovr} OVR${gp?` · ${pg.ppg.toFixed(1)} ppg`:""}</span><span class="sub">${esc(PERS[p.per]?PERS[p.per][0]:"")} · ${esc(relLabel(p.rel))}${gpa_?` · GPA ${gpa_}`:""}</span></div><button class="btn ghost" data-act="rc40x" aria-label="Close">✕</button></div>
+    <div class="sh40-g"><span class="eyebrow">Role</span><div class="row">
+      ${btn("mkStart40",st?"Starting at "+p.pos:"Make starter","",st||!!p.inj)}${btn("capT",capt?"Remove captain":"Make captain")}${btn("player","Full profile")}${btn("cmpAdd","Compare")}</div>
+      ${tg!=null?`<div class="row sh40-min"><span>Target minutes <b>${tg}</b></span>${btn("minAdj","−4",'data-v="-4"')}${btn("minAdj","+4",'data-v="4"')}</div>`:""}</div>
+    <div class="sh40-g"><span class="eyebrow">Talk to him · ${left} talk${left===1?"":"s"} left before next game</span><div class="row">
+      ${btn("talk","👏 Praise",'data-k="praise"',left<1)}${btn("talk","🔥 Challenge",'data-k="challenge"',left<1)}${btn("talk","⏱️ Promise minutes",'data-k="promise"',left<1||!!p.promise)}</div></div>
+    <div class="sh40-g"><span class="eyebrow">Eligibility & school</span><div class="row">
+      ${canRedshirt(p)?btn("rsSet","Redshirt this season",'data-v="1"'):p.rsNow?btn("rsSet","Remove redshirt",'data-v="0"'):""}${typeof canMedRS==="function"&&canMedRS(p)?btn("medRS","Medical redshirt"):""}
+      ${gpa_&&+gpa_<2.6&&!p.sh?btn("studyHall","Study hall"):""}${p.sh?'<span class="sub">In study hall</span>':""}${!canRedshirt(p)&&!p.rsNow&&!(gpa_&&+gpa_<2.6)?'<span class="sub">Nothing to change here right now.</span>':""}</div></div>
+    ${dp!=null&&typeof DEV_FOCUS!=="undefined"?`<div class="sh40-g"><span class="eyebrow">Summer focus</span><div class="row">${Object.entries(DEV_FOCUS).map(([k,[l]])=>`<button class="uchip ${dp===k?"on":""}" data-act="devPlan" data-id="${p.id}" data-k="${k}">${esc(l)}</button>`).join("")}</div></div>`:""}
+  </div></div>`;
+}
+function hub40(){
+  const me=T(S.user),R=rs40(),u=S.user;let list=me.roster.slice();
+  if(R.f!=="all")list=list.filter(p=>p.pos===R.f);
+  const key={ovr:p=>-p.ovr,pos:p=>POS40.indexOf(p.pos)*100-p.ovr,yr:p=>-(p.yr||0)*100-p.ovr,ppg:p=>-ppg40(p),mood:p=>-(p.rel??60),pot:p=>-(p.pot||p.ovr)}[R.s]||(p=>-p.ovr);
+  list.sort((a,b)=>key(a)-key(b));
+  const ch=typeof chem==="function"?chem(u):null,hap=Math.round(me.roster.reduce((s,p)=>s+(p.rel??60),0)/Math.max(1,me.roster.length));
+  const cnt=POS40.map(q=>[q,me.roster.filter(p=>p.pos===q).length]);
+  const sel=S.rc40!=null?me.roster.find(p=>p.id===S.rc40):null;
+  return `<div class="panel rh40"><div class="rh40-h"><div><span class="eyebrow">${esc(me.name)} · ${seasonLabel(S.season)}</span><h3>Your roster</h3></div>
+      <div class="rh40-k"><span><small>Team OVR</small><b>${ovr(me)}</b></span>${ch!=null?`<span><small>Chemistry</small><b>${ch}</b></span>`:""}<span><small>Happiness</small><b>${hap}</b></span><span><small>Players</small><b>${me.roster.length}</b></span></div></div>
+    <div class="rh40-bal">${cnt.map(([q,n])=>`<span class="${n<2?"thin":""}"><b>${q}</b> ${n}</span>`).join("")}</div>
+    <div class="rh40-c"><div class="aggr pt38">${RS40_SORT.map(([k,l])=>`<button class="tab ${R.s===k?"on":""}" data-act="rs40s" data-k="${k}">${l}</button>`).join("")}</div>
+      <div class="aggr pt38">${["all",...POS40].map(k=>`<button class="tab ${R.f===k?"on":""}" data-act="rs40f" data-k="${k}">${k==="all"?"All":k}</button>`).join("")}</div></div>
+    <div class="pc40-grid">${list.map(p=>card40(p,me)).join("")}</div>
+    <p class="sub">Tap a player for quick moves: starting role, captain, minutes, talks, redshirts and summer plans.</p></div>${sel?sheet40(sel,me):""}`;
+}
+// Split the older roster page into sub-tabs by section title.
+const RV40=[["cards","Players"],["depth","Depth chart"],["dev","Development"],["elig","Eligibility"],["more","More"]];
+function sec40(title){const t=title.toLowerCase();if(/rotation|depth|minutes plan|closing/.test(t))return "depth";if(/summer|development|mentor|camp/.test(t))return "dev";if(/eligib|redshirt|academic|study/.test(t))return "elig";return "more"}
+function split40(h){const out=[];let i=0;const re=/<(div|details)\b[^>]*>/g;
+  while(i<h.length){re.lastIndex=i;const m=re.exec(h);if(!m){out.push(["",h.slice(i)]);break}if(m.index>i)out.push(["",h.slice(i,m.index)]);const e=divEnd39(h,m.index),blk=h.slice(m.index,e);const t=(blk.match(/<h3[^>]*>([\s\S]*?)<\/h3>/)||blk.match(/<summary[^>]*>([\s\S]*?)<\/summary>/)||[,""])[1].replace(/<[^>]+>/g,"");out.push([t,blk]);i=e}
+  return out}
+function roster40(h){
+  const R=rs40(),parts=split40(h),by={depth:[],dev:[],elig:[],more:[]};for(const [t,b] of parts){if(!b.trim())continue;by[t?sec40(t):"more"].push(b)}
+  if(R.v!=="cards"&&!by[R.v].length)R.v="cards";
+  const nav=`<div class="aggr pt38 rv40">${RV40.filter(([k])=>k==="cards"||by[k].length).map(([k,l])=>`<button class="tab ${R.v===k?"on":""}" data-act="rv40" data-k="${k}">${l}</button>`).join("")}</div>`;
+  if(R.v==="cards")return nav+hub40();
+  const body=by[R.v].join("");return nav+(body||`<div class="panel"><p class="muted">Nothing here right now.</p></div>`);
+}
+
+function patch40(){
+  const tr=tabRoster;tabRoster=function(){const h=tr();try{if(G25())return roster40(h)}catch(e){}return h};
+  Object.assign(ACT,{
+    rs40s(d){rs40().s=d.k},rs40f(d){rs40().f=d.k},rv40(d){rs40().v=d.k;S.rc40=null},
+    rc40(d){S.rc40=S.rc40===+d.id?null:+d.id},rc40x(){S.rc40=null},
+    mkStart40(d){const me=T(S.user),p=PL[+d.id];if(!p||p.inj)return;const list=depthOf(me,p.pos).map(x=>x.id).filter(x=>x!==p.id);list.unshift(p.id);me.depth=me.depth||{};me.depth[p.pos]=list;news(`📋 ${p.n} moves into the starting lineup at ${p.pos}.`)},
+  });
+}
+
+Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();
 window.claude?.hot?.snapshot?.(()=>({S}));
 // One-time repair for saves from before the development fix: a practice drill let your players climb to 99.
 // Ratings above 84 on teams you've coached are pulled back toward realistic levels; everyone keeps their rank order.

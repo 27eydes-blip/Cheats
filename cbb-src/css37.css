@@ -1,0 +1,62 @@
+/* G10 roster hub */
+.rv40{margin-bottom:10px}
+.rh40-h{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.rh40-h h3{margin:2px 0 0}
+.rh40-k{display:flex;gap:8px;flex-wrap:wrap}
+.rh40-k span{display:flex;flex-direction:column;align-items:center;min-width:64px;padding:6px 10px;border-radius:12px;background:var(--panel2,rgba(127,127,127,.08));border:1px solid var(--line,rgba(127,127,127,.18))}
+.rh40-k small{font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
+.rh40-k b{font-size:18px;font-variant-numeric:tabular-nums}
+.rh40-bal{display:flex;gap:6px;margin:12px 0 4px;flex-wrap:wrap}
+.rh40-bal span{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line,rgba(127,127,127,.2));opacity:.85}
+.rh40-bal span.thin{border-color:#e0a33a;color:#e0a33a;opacity:1}
+.rh40-c{display:flex;flex-direction:column;gap:6px;margin:10px 0 12px}
+.pc40-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+.pc40{position:relative;display:flex;flex-direction:column;align-items:stretch;text-align:left;padding:10px 10px 9px;border-radius:16px;border:1px solid rgba(255,255,255,.14);color:#fff;overflow:hidden;cursor:pointer;min-height:250px;font:inherit;isolation:isolate;box-shadow:0 6px 18px rgba(0,0,0,.18);transition:transform .18s ease,box-shadow .18s ease}
+.pc40:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(0,0,0,.28)}
+.pc40:active{transform:scale(.98)}
+.pc40.on{outline:3px solid var(--accent,#f5b942);outline-offset:2px}
+.pc40.out{filter:saturate(.45)}
+.pc40-bg{position:absolute;inset:0;z-index:-2;background:radial-gradient(120% 70% at 50% 18%,color-mix(in srgb,var(--c1) 80%,#fff 20%) 0%,color-mix(in srgb,var(--c1) 70%,#0b1320 30%) 45%,color-mix(in srgb,var(--c1) 40%,#05080f 60%) 100%)}
+.pc40-bg::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 2px,transparent 2px 10px);mask:linear-gradient(#000,transparent 70%)}
+.pc40-shine{position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.18) 45%,transparent 60%);background-size:250% 100%;background-position:120% 0;transition:background-position .6s ease}
+.pc40:hover .pc40-shine{background-position:-20% 0}
+.pc40-top{display:flex;justify-content:space-between;align-items:flex-start}
+.pc40-ovr{display:flex;flex-direction:column;align-items:center;line-height:1;padding:5px 7px;border-radius:10px;background:rgba(0,0,0,.32);border:1px solid color-mix(in srgb,var(--c2) 70%,transparent)}
+.pc40-ovr b{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.pc40-ovr small{font-size:9px;letter-spacing:.12em;opacity:.8;margin-top:2px}
+.pc40-pos{display:flex;flex-direction:column;align-items:flex-end;font-weight:800;font-size:15px;letter-spacing:.04em}
+.pc40-pos small{font-weight:500;font-size:11px;opacity:.85;letter-spacing:0}
+.pc40-face{display:flex;justify-content:center;margin:-6px 0 0;filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+.pc40-face svg{width:92px;height:92px}
+.pc40-no{position:absolute;right:10px;top:64px;font-size:40px;font-weight:900;opacity:.16;z-index:-1;font-variant-numeric:tabular-nums}
+.pc40-nm{display:flex;flex-direction:column;align-items:center;margin-top:4px;line-height:1.1;padding:6px 0 7px;border-top:2px solid var(--c2);background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.05));margin-inline:-10px}
+.pc40-nm small{font-size:11px;opacity:.85}
+.pc40-nm b{font-size:16px;text-transform:uppercase;letter-spacing:.05em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
+.pc40-st{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:7px}
+.pc40-st span{display:flex;flex-direction:column;align-items:center;font-size:9px;letter-spacing:.08em;opacity:.85}
+.pc40-st span:nth-child(n+3):first-child{grid-column:span 1}
+.pc40-st b{font-size:14px;font-variant-numeric:tabular-nums;letter-spacing:0;opacity:1}
+.pc40-ft{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:auto;padding-top:7px;font-size:11px}
+.pc40-ft .tag{font-size:10px;padding:1px 6px;background:rgba(0,0,0,.35);color:#fff;border-color:rgba(255,255,255,.25)}
+.pc40-ft .tag.good{background:rgba(46,160,90,.55)}.pc40-ft .tag.bad{background:rgba(200,60,60,.7)}.pc40-ft .tag.amber{background:rgba(210,150,40,.6)}
+.pc40-mood{width:8px;height:8px;border-radius:50%;background:#cfd6dd;display:inline-block}
+.pc40-mood.good{background:#3ed07a}.pc40-mood.amber{background:#f0b43c}.pc40-mood.bad{background:#ef5350}
+.sh40{position:fixed;inset:0;z-index:90;background:rgba(5,10,20,.55);display:flex;align-items:flex-end;justify-content:center;animation:fs39in .2s ease}
+.sh40-in{width:min(560px,100%);max-height:86vh;overflow:auto;border-radius:20px 20px 0 0;margin:0!important;padding:16px 16px calc(16px + env(safe-area-inset-bottom));animation:sh40up .25s cubic-bezier(.2,.8,.2,1)}
+@keyframes sh40up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@media (min-width:700px){.sh40{align-items:center}.sh40-in{border-radius:20px}}
+.sh40-h{display:flex;gap:12px;align-items:center;padding-bottom:12px;border-bottom:3px solid var(--c1)}
+.sh40-h>div{flex:1;display:flex;flex-direction:column}
+.sh40-h b{font-size:18px}
+.sh40-g{padding:12px 0 4px;border-bottom:1px solid var(--line,rgba(127,127,127,.15))}
+.sh40-g:last-child{border-bottom:0}
+.sh40-g .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.sh40-min{justify-content:flex-start}.sh40-min>span{margin-right:auto}
+.small40{padding:8px 12px!important;font-size:13px!important;min-height:38px}
+@media (prefers-reduced-motion:reduce){.pc40,.pc40-shine,.sh40,.sh40-in{transition:none;animation:none}}
+@media (max-width:600px){.pc40-grid{grid-template-columns:repeat(2,1fr);gap:9px}.pc40{min-height:232px;padding:8px 8px 8px}.pc40-face svg{width:80px;height:80px}.pc40-nm{margin-inline:-8px}.pc40-nm b{font-size:14px}.rh40-k span{min-width:56px;padding:5px 8px}.rh40-k b{font-size:16px}}
+.pc40,.pc40 *{color:#fff!important}
+.pc40-nm small,.pc40-pos small,.pc40-st span{color:rgba(255,255,255,.85)!important}
+.pc40-face svg{border-radius:14px;box-shadow:0 0 0 2px color-mix(in srgb,var(--c2) 80%,transparent)}
+.sh40-h .pface{width:56px;height:56px;margin:0;flex:none;vertical-align:0}
+.pc40{text-shadow:0 1px 2px rgba(0,0,0,.55)}

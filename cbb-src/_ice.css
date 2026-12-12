@@ -294,6 +294,8 @@ body.ice .hc34 .ch34{fill:var(--ta-d);stroke:#bed4e6}
 body.ice .lg34.n{color:var(--ta-d)}
 body.ice .ch36 tr.me td,body.ice .leg36 tr.me td{background:color-mix(in srgb,var(--ta) 12%,transparent)}
 body.ice .fan36-sp{color:var(--amber,var(--ta-d))}
+body.ice .rh40-bal span.thin{border-color:color-mix(in srgb,var(--ta) 100%,transparent);color:var(--ta-d)}
+body.ice .sh40{background:rgba(255,255,255,0.86)}
 body.ice .ap38-r.me{background:color-mix(in srgb,var(--ta) 13%,transparent)}
 body.ice .ap38-m.new{background:color-mix(in srgb,var(--ta) 20%,transparent);color:var(--ta-d)}
 body.ice .tp38{background:rgba(255,255,255,0.86)}
