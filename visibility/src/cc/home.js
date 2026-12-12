@@ -7,6 +7,7 @@ import { localDate, zonedToUtc } from './calendar.js';
 import { leaderboard, weekStart, streak } from './stats.js';
 import { fmtPhone } from '../audit/extract.js';
 import { loadGame } from './game.js';
+import { completeLead } from './constants.js';
 
 const TZ = MEETINGS.timezone;
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -90,7 +91,7 @@ export async function homeData(env, me, now = Date.now()) {
   const monthMeetings = meetings.filter((m) => m.created_at >= mon);
   const monthDeals = deals.filter((d) => d.closed_at >= mon);
   const monthly = (id) => PACKAGES.find((p) => p.id === id)?.monthly || 0;
-  const open = await all(`SELECT assigned_to, COUNT(*) n, SUM(CASE WHEN status IN ${CALLABLE} THEN 1 ELSE 0 END) callable FROM leads WHERE status IN ${OPEN} GROUP BY assigned_to`);
+  const open = await all(`SELECT assigned_to, COUNT(*) n, SUM(CASE WHEN status IN ${CALLABLE} AND ${completeLead()} THEN 1 ELSE 0 END) callable FROM leads WHERE status IN ${OPEN} GROUP BY assigned_to`);
   const lastCall = await all('SELECT user_id, MAX(created_at) t FROM calls GROUP BY user_id');
   const callers = active.filter((u) => u.role === 'caller').map((u) => {
     const c = calls.filter((x) => x.user_id === u.id);

@@ -133,3 +133,30 @@ test('GitHub job sign-in: only this repo leads workflow on main, signed by GitHu
   const res = await worker.fetch(new Request(BASE + '/api/leads-sync', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await sign(good)}` }, body: JSON.stringify({ businesses: [biz(1)] }) }), env, ctx, { fetch: fakeFetch });
   assert.equal(res.status, 200); assert.equal((await res.json()).saved, 1);
 });
+
+test('only complete leads reach callers; owners see everything, filter by niche and see the pool', async () => {
+  const { env, api, sync } = await setup();
+  await sync({ businesses: [biz(1, 'Roofers'), biz(2, 'Roofers', { website: null }), biz(3, 'Roofers', { city: '' }), biz(4, 'Plumbers')] });
+  // an older lead with no website, assigned to Alex
+  await env.DB.prepare("INSERT INTO leads (created_at, updated_at, business, phone, phone_norm, city, state, industry, status, assigned_to) VALUES (1, 1, 'No Site Roofing', 'x', '3135559999', 'Detroit', 'MI', 'Roofers', 'New', 2)").run();
+  await api('sam', 'PATCH', '/users/2', { niche: 'Roofers' });
+  const mine = (await env.DB.prepare('SELECT business FROM leads WHERE assigned_to = 2 ORDER BY id').all()).results.map((r) => r.business);
+  assert.deepEqual(mine, ['No Site Roofing', 'Smile 1'], 'pool businesses without a website or city are not handed out');
+
+  const toCall = await api('alex', 'GET', '/leads?status=To+call');
+  assert.deepEqual(toCall.body.leads.map((l) => l.business), ['Smile 1']); assert.equal(toCall.body.toCall, 1);
+  const next = await api('alex', 'GET', '/caller/next');
+  assert.equal(next.body.lead.business, 'Smile 1');
+  await api('alex', 'GET', `/caller/next?skip=${next.body.lead.id}`);
+  const again = await api('alex', 'GET', `/caller/next?skip=${next.body.lead.id}`);
+  assert.equal(again.body.lead, null, 'the incomplete lead never comes up to call');
+
+  // owners: All still shows the incomplete lead; niche filter; the pool view
+  const all = await api('sam', 'GET', '/leads?niche=roofers');
+  assert.equal(all.body.leads.length, 2); assert.equal(all.body.waiting, 2);
+  assert.equal((await api('sam', 'GET', '/leads?niche=Plumbers')).body.leads.length, 0);
+  const pool = await api('sam', 'GET', '/pool?niche=Plumbers');
+  assert.equal(pool.status, 200); assert.equal(pool.body.total, 1); assert.equal(pool.body.businesses[0].phone, '(313) 555-1004');
+  assert.equal((await api('sam', 'GET', '/pool?q=smile+2')).body.businesses[0].business, 'Smile 2');
+  assert.equal((await api('alex', 'GET', '/pool')).status, 403);
+});

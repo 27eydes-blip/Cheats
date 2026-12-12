@@ -7,6 +7,7 @@ import { json, readJson, HttpError, str } from '../http.js';
 import { normPhone, fmtPhone } from '../audit/extract.js';
 import { timezoneForState } from '../compliance.js';
 import { LEAD_AUTOFILL } from '../config.js';
+import { completeLead } from './constants.js';
 
 const MAX_BATCH = 1000;
 const nicheKey = (v) => String(v || '').trim().toLowerCase();
@@ -119,11 +120,13 @@ export async function topUp(env, userId = null) {
   for (const c of callers) {
     const niche = autofillNiche(c.niche);
     if (!niche) continue;
-    const have = (await env.DB.prepare("SELECT COUNT(*) n FROM leads WHERE assigned_to = ? AND status = 'New'").bind(c.id).first('n')) || 0;
+    const have = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to = ? AND status = 'New' AND ${completeLead()}`).bind(c.id).first('n')) || 0;
     const need = LEAD_AUTOFILL.perCaller - have;
     if (need <= 0) continue;
     // best listings first; skip do-not-call numbers and numbers already in the leads (any status, any caller)
+    // only complete businesses: website and city too (name, phone, state and niche are always set)
     const picks = (await env.DB.prepare(`SELECT p.* FROM lead_pool p WHERE p.niche = ? AND p.used_at IS NULL
+      AND trim(coalesce(p.website, '')) <> '' AND trim(coalesce(p.city, '')) <> '' AND length(trim(coalesce(p.state, ''))) = 2
       AND NOT EXISTS (SELECT 1 FROM dnc d WHERE d.phone_norm = p.phone_norm)
       AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.phone_norm = p.phone_norm)
       ORDER BY coalesce(p.confidence, 0) DESC, p.ext_id LIMIT ?`).bind(niche.name, need * 2).all()).results;
@@ -156,4 +159,28 @@ export async function poolSummary(env) {
     area: LEAD_AUTOFILL.area.name, perCaller: LEAD_AUTOFILL.perCaller, credit: LEAD_AUTOFILL.credit, lastSync: last || null,
     niches: LEAD_AUTOFILL.niches.map((n) => ({ name: n.name, waiting: counts[n.name] || 0 })),
   };
+}
+
+// owners' view of the pool: businesses loaded but not given to any caller yet (100 per page)
+function poolWhere(niche, q) {
+  const where = ['p.used_at IS NULL'], args = [];
+  const n = str(niche || '', 80).trim().toLowerCase();
+  if (n) { where.push('lower(p.niche) = ?'); args.push(n); }
+  const t = str(q || '', 80).toLowerCase().replace(/[%_]/g, '');
+  if (t) { where.push('(lower(p.business) LIKE ? OR lower(p.city) LIKE ? OR p.phone_norm LIKE ?)'); args.push(`%${t}%`, `%${t}%`, `%${t.replace(/\D/g, '') || '~'}%`); }
+  return { sql: where.join(' AND '), args };
+}
+export async function poolCount(env, niche) {
+  await ensurePool(env);
+  const w = poolWhere(niche, '');
+  return (await env.DB.prepare(`SELECT COUNT(*) n FROM lead_pool p WHERE ${w.sql}`).bind(...w.args).first('n')) || 0;
+}
+export async function poolList(env, { niche, q, page = 0 }) {
+  await ensurePool(env);
+  const w = poolWhere(niche, q);
+  const total = (await env.DB.prepare(`SELECT COUNT(*) n FROM lead_pool p WHERE ${w.sql}`).bind(...w.args).first('n')) || 0;
+  const rows = (await env.DB.prepare(`SELECT p.ext_id, p.business, p.phone_norm, p.website, p.city, p.state, p.niche, (d.phone_norm IS NOT NULL) AS dnc
+    FROM lead_pool p LEFT JOIN dnc d ON d.phone_norm = p.phone_norm WHERE ${w.sql} ORDER BY p.niche, coalesce(p.confidence, 0) DESC, p.ext_id LIMIT 100 OFFSET ?`)
+    .bind(...w.args, Math.max(0, page) * 100).all()).results;
+  return { total, page: Math.max(0, page), businesses: rows.map((r) => ({ id: r.ext_id, business: r.business, phone: fmtPhone(r.phone_norm), website: r.website, city: r.city, state: r.state, niche: r.niche, dnc: Boolean(r.dnc) })) };
 }

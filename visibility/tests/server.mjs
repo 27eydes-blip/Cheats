@@ -22,8 +22,8 @@ export async function seed(env) {
   for (const uid of [1, 2]) for (let d = 0; d < 7; d++) await env.DB.prepare('INSERT INTO availability (user_id, weekday, start_min, end_min) VALUES (?, ?, 0, 1440)').bind(uid, d).run();
   const t = Date.now();
   const leads = [['Acme Plumbing', 'Dana Reyes', '9185550142', `https://${GOOD_HOST}`, 'Tulsa', 'OK', 'Plumber'], ['Bad Plumb', 'Rick Hall', '9185550100', `https://${BAD_HOST}`, 'Tulsa', 'OK', 'Plumber'],
-    ['Sunrise Dental', 'Lee Park', '2125550123', '', 'New York', 'NY', 'Dentist'], ['Coastline Roofing', 'Sam Ortiz', '3055550110', '', 'Miami', 'FL', 'Roofer'],
-    ['Northside Plumbing', 'Jo Banks', '9185550163', '', 'Tulsa', 'OK', 'Plumber']];
+    ['Sunrise Dental', 'Lee Park', '2125550123', 'https://sunrise-dental.example', 'New York', 'NY', 'Dentist'], ['Coastline Roofing', 'Sam Ortiz', '3055550110', 'https://coastline-roofing.example', 'Miami', 'FL', 'Roofer'],
+    ['Northside Plumbing', 'Jo Banks', '9185550163', 'https://northside-plumbing.example', 'Tulsa', 'OK', 'Plumber']];
   for (const [b, o, ph, w, c, st, ind] of leads) await env.DB.prepare(`INSERT INTO leads (created_at, updated_at, source, business, owner, phone, phone_norm, website, city, state, timezone, industry, status) VALUES (?, ?, 'import', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New')`)
     .bind(t, t, b, o, ph, ph, w || null, c, st, { OK: 'America/Chicago', NY: 'America/New_York', FL: 'America/New_York' }[st], ind).run();
   // each caller owns one niche: Alex has the plumbers, Bo the dentists, roofers have no owner yet

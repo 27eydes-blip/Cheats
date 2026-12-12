@@ -3,7 +3,7 @@
 
 import { json, readJson, HttpError, str, EMAIL_RE, randomToken } from '../http.js';
 import { requireUser, login, logout, changePassword, hashPassword, passwordProblem } from './auth.js';
-import { STATUSES, OUTCOMES, RETRY_MS } from './constants.js';
+import { STATUSES, OUTCOMES, RETRY_MS, completeLead } from './constants.js';
 import { leadsFromCsv } from './csv.js';
 import { openSlots, ics } from './calendar.js';
 import { leaderboard, splitDeal, weekStart } from './stats.js';
@@ -19,7 +19,7 @@ import { signup, verify } from './signup.js';
 import { homeData, dayBounds } from './home.js';
 import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
-import { topUp, poolSummary, autofillNiche } from './autofill.js';
+import { topUp, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -107,7 +107,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const page = Math.max(0, int(url.searchParams.get('page') || 0) || 0);
     const where = [], args = [];
     const toCall = status === 'To call';
-    if (toCall) where.push("l.status IN ('New', 'Called', 'No Answer', 'Callback') AND d.phone_norm IS NULL");
+    if (toCall) where.push(`l.status IN ('New', 'Called', 'No Answer', 'Callback') AND d.phone_norm IS NULL AND ${completeLead('l')}`);
     else if (status && STATUSES.includes(status)) { where.push('l.status = ?'); args.push(status); }
     const cw = [], ca = [];
     if (!admin) { cw.push('assigned_to = ?'); ca.push(me.id); }
@@ -115,16 +115,21 @@ export async function handleCc(req, env, ctx, deps = {}) {
       const who = url.searchParams.get('caller');
       if (who === 'none') cw.push('assigned_to IS NULL');
       else if (who && Number.isFinite(int(who))) { cw.push('assigned_to = ?'); ca.push(int(who)); }
+      const niche = str(url.searchParams.get('niche') || '', 80).trim();
+      if (niche) { cw.push("industry_key = ?"); ca.push(nicheKey(niche)); } // expanded by col() below
     }
-    where.push(...cw.map((w) => 'l.' + w)); args.push(...ca);
+    // prefix a column filter with a table alias ('' or 'l.'); industry_key is the trimmed lower-case industry
+    const col = (w, a) => (w.startsWith('industry_key') ? w.replace('industry_key', `lower(trim(coalesce(${a}industry, '')))`) : a + w);
+    where.push(...cw.map((w) => col(w, 'l.'))); args.push(...ca);
     if (q) { where.push('(lower(l.business) LIKE ? OR lower(l.city) LIKE ? OR l.phone_norm LIKE ? OR lower(l.owner) LIKE ?)'); const like = `%${q.replace(/[%_]/g, '')}%`; args.push(like, like, `%${q.replace(/\D/g, '') || '~'}%`, like); }
     const sql = `SELECT l.id, l.business, l.owner, l.phone, l.city, l.state, l.industry, l.website, l.status, l.source, l.callback_at, l.last_called_at, l.call_count, l.audit_token, l.assigned_to,
       (SELECT name FROM users WHERE id = l.assigned_to) AS assigned_name, (d.phone_norm IS NOT NULL) AS dnc
       FROM leads l LEFT JOIN dnc d ON d.phone_norm = l.phone_norm ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${toCall ? "CASE WHEN l.status = 'Callback' AND l.callback_at <= ? THEN 0 WHEN l.status = 'New' THEN 1 WHEN l.status = 'Callback' THEN 3 ELSE 2 END, COALESCE(l.callback_at, l.last_called_at, 0), l.id" : 'l.updated_at DESC'} LIMIT 100 OFFSET ?`;
     const { results } = await env.DB.prepare(sql).bind(...args, ...(toCall ? [now()] : []), page * 100).all();
-    const toCallN = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads l LEFT JOIN dnc d ON d.phone_norm = l.phone_norm WHERE l.status IN ('New', 'Called', 'No Answer', 'Callback') AND d.phone_norm IS NULL${cw.length ? ' AND ' + cw.map((w) => 'l.' + w).join(' AND ') : ''}`).bind(...ca).first('n')) || 0;
-    const counts = (await env.DB.prepare(`SELECT status, COUNT(*) n FROM leads ${cw.length ? 'WHERE ' + cw.join(' AND ') : ''} GROUP BY status`).bind(...ca).all()).results;
-    return json({ ok: true, leads: results, counts, toCall: toCallN });
+    const toCallN = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads l LEFT JOIN dnc d ON d.phone_norm = l.phone_norm WHERE l.status IN ('New', 'Called', 'No Answer', 'Callback') AND d.phone_norm IS NULL AND ${completeLead('l')}${cw.length ? ' AND ' + cw.map((w) => col(w, 'l.')).join(' AND ') : ''}`).bind(...ca).first('n')) || 0;
+    const counts = (await env.DB.prepare(`SELECT status, COUNT(*) n FROM leads ${cw.length ? 'WHERE ' + cw.map((w) => col(w, '')).join(' AND ') : ''} GROUP BY status`).bind(...ca).all()).results;
+    const waiting = admin ? await poolCount(env, url.searchParams.get('niche')) : undefined;
+    return json({ ok: true, leads: results, counts, toCall: toCallN, waiting });
   }
   if (at(/^\/leads\/(\d+)$/) && m === 'GET') return json({ ok: true, ...(await leadDetail(env, me, int(p[1]))) });
   if (at(/^\/leads\/(\d+)$/) && m === 'PATCH') {
@@ -195,7 +200,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const t = now();
     const { results } = await env.DB.prepare(`SELECT l.* FROM leads l
       WHERE l.status IN ('New', 'No Answer', 'Callback', 'Called')
-        AND l.phone_norm IS NOT NULL AND l.phone_norm NOT IN (SELECT phone_norm FROM dnc)
+        AND l.phone_norm IS NOT NULL AND l.phone_norm NOT IN (SELECT phone_norm FROM dnc) AND ${completeLead('l')}
         AND (l.assigned_to = ?1 OR (?6 = 1 AND l.assigned_to IS NULL))
         AND (l.locked_by IS NULL OR l.locked_by = ?1 OR l.locked_until < ?2)
         AND l.id <> ?3
@@ -354,6 +359,11 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (b.active === false) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id).run();
     if (b.active === false) { await env.DB.prepare('DELETE FROM caller_niches WHERE user_id = ?').bind(id).run(); await releaseLeads(env, id, null); }
     return json({ ok: true, assigned });
+  }
+  // owners: the loaded businesses that no caller has been given yet
+  if (path === '/pool' && m === 'GET') {
+    needAdmin();
+    return json({ ok: true, ...(await poolList(env, { niche: url.searchParams.get('niche'), q: url.searchParams.get('q'), page: int(url.searchParams.get('page') || 0) || 0 })) });
   }
   if (path === '/niches' && m === 'GET') {
     needAdmin();
