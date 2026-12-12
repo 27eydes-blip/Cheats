@@ -70,16 +70,11 @@ export const PACKAGES = [
 
 // Phase 3: payout split per closed deal, in percent of the deal amount entered by an admin.
 // DRAFT: pending the written agreement between the partners. Must add up to 100.
-export const PAYOUT_SPLIT = {
-  draft: true,
-  note: 'DRAFT split, pending the written partner agreement. Not a promise of payment.',
-  shares: [
-    { role: 'auditor', label: 'Auditor', pct: 30 },
-    { role: 'caller', label: 'Caller', pct: 20 },
-    { role: 'sam', label: 'Sam Eyde III', pct: 25, email: 'sam' },
-    { role: 'tristan', label: 'Tristan Kerr', pct: 25, email: 'tristan' },
-  ],
-};
+// Caller commission (Tristan, Dec 2026). The caller who booked the meeting earns setupPct of the
+// setup fee and monthlyPct of each of the client's first `months` monthly payments. Each part is
+// owed once the client's matching payment comes in. Owners can set other rates for one caller on
+// the Team page; a deal keeps the rates it was recorded with.
+export const CALLER_COMMISSION = { setupPct: 25, monthlyPct: 25, months: 3 };
 
 // Meetings: the 15-minute online walkthrough.
 export const MEETINGS = {

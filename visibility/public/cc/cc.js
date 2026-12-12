@@ -274,8 +274,8 @@ async function viewHome(view) {
         card('Callbacks due today', h.callbacks.length ? el('ul', { class: 'plain-list' }, h.callbacks.map((c) => el('li', { class: c.overdue ? 'overdue' : null },
           el('b', { text: c.business }), el('span', { class: 'muted', text: ` · ${c.phone} · ${c.overdue ? 'overdue, was ' : ''}${fmtTime(c.callbackAt)}` })))) : el('p', { class: 'muted m-0', text: 'No callbacks due today.' })),
         card('Your upcoming audits', upcomingList(h.upcoming, false)),
-        card('Earnings', el('div', { class: 'stats-strip tight' }, tile(money(e.monthCents), 'this month'), tile(money(e.pendingCents), 'pending'), tile(money(e.paidCents), 'paid')),
-          e.draft ? el('p', { class: 'small muted m-0', text: 'Pay split is still a draft and may change.' }) : null),
+        card('Earnings', el('div', { class: 'stats-strip tight' }, tile(money(e.owedCents), 'owed to you'), tile(money(e.upcomingCents), 'coming as clients pay'), tile(money(e.paidCents), 'paid so far')),
+          el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays.` })),
         card('Leaderboard', r ? el('div', {}, el('p', { class: 'big-num m-0', text: `#${r.place} of ${r.of}` }),
           el('p', { class: 'm-0', text: r.ahead ? `${plural(r.ahead.gap, 'more audit')} this week to pass ${r.ahead.name}.` : (r.booked ? 'You are in first place this week.' : 'Book an audit to get on the board.') }),
           el('a', { href: '#/leaderboard', class: 'small', text: 'See the leaderboard' })) : el('p', { class: 'muted m-0', text: 'Make your first call to join the leaderboard.' })),
@@ -573,7 +573,7 @@ async function viewCalendar(view) {
       const set = (s) => async () => { try { await api('PATCH', `/meetings/${m.id}`, { status: s }); viewCalendar(view); } catch (e) { status(st, e.message, false); } };
       row.append(el('div', { class: 'row' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Held', onclick: set('held') }), el('button', { class: 'btn small ghost', type: 'button', text: 'No-show', onclick: set('no_show') }),
         el('button', { class: 'btn small ghost', type: 'button', text: 'Cancel', onclick: set('canceled') }),
-        m.status === 'held' ? el('button', { class: 'btn small', type: 'button', text: 'Record closed deal', onclick: () => openDialog(`Closed deal: ${m.business}`, dealForm(m, users)) }) : null), st);
+        m.status === 'held' ? el('button', { class: 'btn small', type: 'button', text: 'Record closed deal', onclick: () => openDialog(`Closed deal: ${m.business}`, dealForm(m)) }) : null), st);
     }
     list.append(row);
   }
@@ -608,22 +608,24 @@ async function availabilityEditor() {
     others.length ? el('p', { class: 'small muted', text: 'Others: ' + others.map((a) => `${a.name} ${DAYS[a.weekday].slice(0, 3)} ${toHHMM(a.start_min)}–${toHHMM(a.end_min)}`).join(' · ') }) : null);
 }
 
-function dealForm(m, users) {
-  const amount = el('input', { id: 'dl-amt', type: 'number', min: '1', step: '0.01', inputmode: 'decimal' });
-  const pkg = el('select', { id: 'dl-pkg' }, el('option', { value: '', text: 'Choose' }), CFG.packages.map((p) => el('option', { value: p.id, text: p.name })));
-  const auditor = el('select', { id: 'dl-aud' }, el('option', { value: '', text: 'Not assigned yet' }), users.filter((u) => u.active).map((u) => el('option', { value: String(u.id), text: u.name })));
+function dealForm(m) {
+  const pkgs = CFG.packages;
+  const pkg = el('select', { id: 'dl-pkg' }, el('option', { value: '', text: 'Choose' }), pkgs.map((p) => el('option', { value: p.id, text: p.name })));
+  const setup = el('input', { id: 'dl-setup', type: 'number', min: '0', step: '0.01', inputmode: 'decimal' });
+  const monthly = el('input', { id: 'dl-monthly', type: 'number', min: '0', step: '0.01', inputmode: 'decimal' });
+  pkg.addEventListener('change', () => { const p = pkgs.find((x) => x.id === pkg.value); if (p) { setup.value = String(p.setup); monthly.value = String(p.monthly); } });
   const st = el('p', { class: 'form-status', role: 'status' });
   return el('form', { onsubmit: async (e) => {
     e.preventDefault();
     try {
-      const r = await api('POST', '/deals', { leadId: m.lead_id, meetingId: m.id, amount: Number(amount.value), package: pkg.value, auditorId: auditor.value ? Number(auditor.value) : null });
-      status(st, 'Deal recorded. Split: ' + r.split.map((s) => `${s.label} ${money(s.amountCents)}`).join(', ') + '.');
+      const r = await api('POST', '/deals', { leadId: m.lead_id, meetingId: m.id, package: pkg.value, setup: setup.value, monthly: monthly.value });
+      status(st, r.commissions.length ? `Deal recorded. ${r.caller}'s commission (${rateText(r.rates)}): ${r.commissions.map((c) => `${c.label} ${money(c.amountCents)}`).join(', ')}. See Payouts.` : 'Deal recorded. No caller commission (no caller booked this meeting).');
     } catch (err) { status(st, err.message, false); }
   } }, el('div', { class: 'grid-2' },
-    el('div', { class: 'field' }, el('label', { for: 'dl-amt', text: 'Deal amount (USD) used for the payout split' }), amount),
     el('div', { class: 'field' }, el('label', { for: 'dl-pkg', text: 'Package' }), pkg),
-    el('div', { class: 'field' }, el('label', { for: 'dl-aud', text: 'Auditor (does the fix work)' }), auditor)),
-  el('p', { class: 'small muted', text: `The caller share goes to ${m.booked_by_name || 'the person who booked the meeting'}.` }),
+    el('div', { class: 'field' }, el('label', { for: 'dl-setup', text: 'Setup fee (USD)' }), setup),
+    el('div', { class: 'field' }, el('label', { for: 'dl-monthly', text: 'Monthly price (USD)' }), monthly)),
+  el('p', { class: 'small muted', text: `The caller commission goes to ${m.booked_by_name || 'the person who booked the meeting'}.` }),
   el('div', { class: 'actions start mt-1' }, el('button', { class: 'btn', type: 'submit', text: 'Record deal' })), st);
 }
 
@@ -678,19 +680,29 @@ async function viewCompliance(view) {
 }
 
 // ---------- admin: payouts ----------
+const rateText = (r) => `${r.setupPct}% of setup + ${r.monthlyPct}% of months 1-${r.months}`;
 async function viewPayouts(view) {
   const d = await api('GET', '/payouts');
+  const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
   const totals = {};
-  for (const deal of d.deals) for (const p of deal.payouts) { const k = p.user_name || p.label; totals[k] = totals[k] || { owed: 0, paid: 0 }; totals[k][p.paid_at ? 'paid' : 'owed'] += p.amount_cents; }
-  put(view, el('h1', { text: 'Payouts' }),
-    el('p', { class: 'draft', role: 'note', text: `${d.split.note} Current split: ${d.split.shares.map((s) => `${s.label} ${s.pct}%`).join(', ')}. Change it in src/config.js (PAYOUT_SPLIT). Deals keep the split they were recorded with.` }),
-    el('div', { class: 'stats-strip' }, ...Object.entries(totals).map(([k, t]) => el('div', { class: 'stat' }, el('b', { text: money(t.owed) }), el('span', { text: `${k}: owed (${money(t.paid)} paid)` })))),
+  for (const deal of d.deals) for (const c of deal.commissions) {
+    const t = totals[c.user_name || 'Unknown'] = totals[c.user_name || 'Unknown'] || { waiting: 0, owed: 0, paid: 0 };
+    t[c.paid_at ? 'paid' : c.client_paid_at ? 'owed' : 'waiting'] += c.amount_cents;
+  }
+  const act = (c, body) => async () => { try { await api('PATCH', `/commissions/${c.id}`, body); await viewPayouts(view); } catch (e) { status(st, e.message, false); } };
+  const stateCell = (c) => c.paid_at ? el('span', {}, el('span', { class: 'pill ok', text: 'Paid' }), ' ', el('span', { class: 'small muted', text: fmtTime(c.paid_at) }), ' ', el('button', { class: 'linkish small', type: 'button', text: 'Undo', onclick: act(c, { paid: false }) }))
+    : c.client_paid_at ? el('span', {}, el('span', { class: 'pill maybe', text: 'Owed to caller' }), ' ', el('button', { class: 'btn small', type: 'button', text: 'Mark paid to caller', onclick: act(c, { paid: true }) }), ' ', el('button', { class: 'linkish small', type: 'button', text: 'Undo client payment', onclick: act(c, { clientPaid: false }) }))
+      : el('span', {}, el('span', { class: 'pill', text: 'Waiting on client' }), ' ', el('button', { class: 'btn small ghost', type: 'button', text: 'Client paid', onclick: act(c, { clientPaid: true }) }));
+  put(view, el('h1', { text: 'Payouts' }), st,
+    el('p', { class: 'muted', text: `Caller commission: ${rateText(d.defaults)} the client pays, unless you set other rates for a caller on the Team page. Each part is owed once the client's matching payment comes in. Mark it "Client paid" for now; this will happen on its own once Stripe payments are set up.` }),
+    Object.keys(totals).length ? el('div', { class: 'stats-strip' }, ...Object.entries(totals).map(([k, t]) => el('div', { class: 'stat' }, el('b', { text: money(t.owed) }), el('span', { text: `owed to ${k} · ${money(t.paid)} paid · ${money(t.waiting)} waiting on clients` })))) : null,
     d.deals.length ? el('div', {}, d.deals.map((deal) => el('div', { class: 'panel' },
-      el('div', { class: 'row' }, el('b', { class: 'grow', text: `${deal.business} · ${money(deal.amount_cents)}${deal.package ? ' · ' + deal.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(deal.closed_at) })),
-      el('table', { class: 'tbl mt-1' }, el('thead', {}, el('tr', {}, ['Share', 'Who', '%', 'Amount', 'Paid'].map((t, i) => el('th', { scope: 'col', class: i >= 2 && i < 4 ? 'num' : null, text: t })))),
-        el('tbody', {}, deal.payouts.map((p) => el('tr', {}, el('td', { text: p.label }), el('td', { text: p.user_name || (p.role === 'auditor' ? 'not assigned' : '—') }), el('td', { class: 'num', text: `${p.pct}%` }),
-          el('td', { class: 'num', text: money(p.amount_cents) }),
-          el('td', {}, el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: Boolean(p.paid_at), 'aria-label': `Paid: ${p.label}`, onchange: async (e) => { await api('PATCH', `/payouts/${p.id}`, { paid: e.target.checked }); viewPayouts(view); } }), p.paid_at ? fmtTime(p.paid_at) : 'not paid')))))))))
+      el('div', { class: 'row' }, el('b', { class: 'grow', text: `${deal.business}${deal.package ? ' · ' + deal.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(deal.closed_at) })),
+      el('p', { class: 'small muted m-0', text: deal.setup_cents != null ? `Client pays ${money(deal.setup_cents)} setup + ${money(deal.monthly_cents)} a month. Caller: ${deal.caller_name || 'none'}.` : `Recorded before commissions (${money(deal.amount_cents)}).` }),
+      deal.commissions.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl mt-1' }, el('thead', {}, el('tr', {}, ['Payment', 'Caller', 'Rate', 'Commission', 'Status'].map((t, i) => el('th', { scope: 'col', class: i === 2 || i === 3 ? 'num' : null, text: t })))),
+        el('tbody', {}, deal.commissions.map((c) => el('tr', {}, el('td', { text: c.label }), el('td', { text: c.user_name || '—' }), el('td', { class: 'num', text: `${c.pct}% of ${money(c.base_cents)}` }),
+          el('td', { class: 'num', text: money(c.amount_cents) }), el('td', {}, stateCell(c)))))))
+        : el('p', { class: 'small muted', text: 'No caller commission on this deal.' }))))
       : el('p', { class: 'muted', text: 'No closed deals yet. Record one from a held meeting on the Calendar page.' }));
 }
 
@@ -720,6 +732,38 @@ function accountDialog(u, done) {
   ack.focus();
 }
 
+// Change one caller's commission: needs a checkbox and their typed name, like approve/deactivate.
+function commissionDialog(u, done) {
+  const d = CFG.commission;
+  const cur = u.setup_pct != null ? { setupPct: u.setup_pct, monthlyPct: u.monthly_pct, months: u.commission_months } : d;
+  const sp = el('input', { id: 'cm-setup', type: 'number', min: '0', max: '100', step: '0.5', value: String(cur.setupPct) });
+  const mp = el('input', { id: 'cm-monthly', type: 'number', min: '0', max: '100', step: '0.5', value: String(cur.monthlyPct) });
+  const mo = el('input', { id: 'cm-months', type: 'number', min: '0', max: '24', step: '1', value: String(cur.months) });
+  const typed = el('input', { id: 'cm-confirm', autocomplete: 'off', spellcheck: 'false' });
+  const ack = el('input', { type: 'checkbox', id: 'cm-ack' });
+  const st = el('p', { class: 'form-status', role: 'status' });
+  const ok = () => ack.checked && typed.value.trim().toLowerCase() === u.name.trim().toLowerCase();
+  const save = el('button', { class: 'btn', type: 'button', id: 'cm-go', disabled: true, text: 'Save commission' });
+  const reset = u.setup_pct != null ? el('button', { class: 'btn ghost', type: 'button', disabled: true, text: 'Back to default' }) : null;
+  const check = () => { save.disabled = !ok(); if (reset) reset.disabled = !ok(); };
+  typed.addEventListener('input', check); ack.addEventListener('change', check);
+  const send = (body, msg) => async () => {
+    try { await api('PUT', `/users/${u.id}/commission`, { ...body, confirmName: typed.value }); $('#dlg').close(); done(msg); } catch (e) { status(st, e.message, false); check(); }
+  };
+  save.addEventListener('click', () => send({ setupPct: Number(sp.value), monthlyPct: Number(mp.value), months: Number(mo.value) }, `${u.name}'s commission is now ${rateText({ setupPct: Number(sp.value), monthlyPct: Number(mp.value), months: Number(mo.value) })}.`)());
+  reset?.addEventListener('click', () => send({ useDefault: true }, `${u.name} is back on the default commission.`)());
+  openDialog(`Commission for ${u.name}`, el('div', {},
+    el('p', { text: `Default for everyone: ${rateText(d)}. A change applies to deals recorded from now on; deals already recorded keep their rates.` }),
+    el('div', { class: 'grid-2' }, el('div', { class: 'field' }, el('label', { for: 'cm-setup', text: '% of the setup fee' }), sp),
+      el('div', { class: 'field' }, el('label', { for: 'cm-monthly', text: '% of each monthly payment' }), mp),
+      el('div', { class: 'field' }, el('label', { for: 'cm-months', text: 'For how many months' }), mo)),
+    el('p', { class: 'small muted mt-1', text: 'Step 1 of 2: tick the box. Step 2 of 2: type their name.' }),
+    el('label', { class: 'check' }, ack, el('span', { text: `I want to change what ${u.name} earns.` })),
+    el('div', { class: 'field mt-1' }, el('label', { for: 'cm-confirm', text: `Type "${u.name}" to confirm` }), typed),
+    el('div', { class: 'actions start mt-2' }, save, reset, el('button', { class: 'btn ghost', type: 'button', text: 'Cancel', onclick: () => $('#dlg').close() })), st));
+  sp.focus();
+}
+
 async function viewTeam(view, msg) {
   const [{ users }, niches] = await Promise.all([api('GET', '/users'), api('GET', '/niches')]);
   const auto = niches.autofill;
@@ -734,7 +778,7 @@ async function viewTeam(view, msg) {
     pending.length ? el('div', { class: 'panel' }, el('h2', { text: `Waiting for approval (${pending.length})` }),
       el('ul', { class: 'plain-list' }, pending.map((u) => el('li', { class: 'row' }, el('span', { class: 'grow' }, el('b', { text: u.name }), el('span', { class: 'muted', text: ` · ${u.email} · signed up ${fmtTime(u.created_at)}` })),
         el('button', { class: 'btn small', type: 'button', text: 'Review…', 'data-approve': String(u.id), onclick: () => accountDialog(u, (m) => viewTeam(view, m)) }))))) : null,
-    el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Name', 'Email', 'Role', 'Niche', 'Open leads', 'Daily goal', 'Status', ''].map((t) => el('th', { scope: 'col', text: t })))),
+    el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Name', 'Email', 'Role', 'Niche', 'Open leads', 'Daily goal', 'Commission', 'Status', ''].map((t) => el('th', { scope: 'col', text: t })))),
       el('tbody', {}, users.map((u) => {
         const owner = u.role === 'admin';
         const goal = el('input', { type: 'number', class: 'inline', min: '1', max: '500', value: String(u.daily_goal || CFG.goals.dailyCalls), 'aria-label': `Daily goal for ${u.name}` });
@@ -743,7 +787,10 @@ async function viewTeam(view, msg) {
         niche.addEventListener('change', async () => { try { const r = await api('PATCH', `/users/${u.id}`, { niche: niche.value.trim() || null }); status(st, `Niche saved. ${r.assigned || 0} lead${r.assigned === 1 ? '' : 's'} went to ${u.name}.`); setTimeout(() => viewTeam(view), 1500); } catch (e) { status(st, e.message, false); niche.value = u.niche || ''; } });
         return el('tr', {}, el('td', { text: u.name }), el('td', { text: u.email }), el('td', { text: roleLabel(u.role) }),
           el('td', {}, !owner && u.active ? niche : u.niche || '—'), el('td', { class: 'num', text: owner ? '—' : String(u.open_leads) }),
-          el('td', {}, owner ? '—' : goal), el('td', { text: u.active ? 'Active' : 'Inactive' }),
+          el('td', {}, owner ? '—' : goal),
+          el('td', {}, owner ? '—' : el('div', { class: 'commission-cell' }, el('span', { class: 'small', text: u.setup_pct != null ? `${rateText({ setupPct: u.setup_pct, monthlyPct: u.monthly_pct, months: u.commission_months })} (custom)` : 'Default' }),
+            el('button', { class: 'linkish small', type: 'button', 'data-commission': String(u.id), text: 'Change…', onclick: () => commissionDialog(u, (m) => viewTeam(view, m)) }))),
+          el('td', { text: u.active ? 'Active' : 'Inactive' }),
           el('td', {}, owner ? el('span', { class: 'small muted', text: u.id === ME.id ? 'You' : 'Protected' })
             : el('button', { class: `btn small ${u.active ? 'ghost' : ''}`, type: 'button', text: u.active ? 'Deactivate…' : 'Approve…', onclick: () => accountDialog(u, (m) => viewTeam(view, m)) })));
       })))),

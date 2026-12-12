@@ -186,3 +186,4 @@ tr.due td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 .btn.danger { background: var(--fail); border-color: var(--fail); color: #fff; }
 .btn.danger:hover { background: #A02639; border-color: #A02639; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
+.commission-cell { display: grid; gap: .1rem; min-width: 9rem; }
