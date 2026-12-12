@@ -94,3 +94,5 @@ function patch46(){
     if(S.tab==="home"&&!S.pv&&!S.fs39){
       const g=userGame(),L=legendTonight47(g),hm=app.querySelector(".hubmain");if(L&&hm&&!hm.querySelector(".lg47c")){const at=hm.querySelector(".fx41,.ff46");const html=`<div class="panel lg47c"><span class="pface">${faceSVG(L.a.n,T(S.user),48,{no:L.a.no,origin:originOf(L.a)})}</span><div><span class="eyebrow">Next home game</span><b>${esc(L.a.n)} comes home</b><p class="sub">${esc(L.c.yrs)} · ${L.c.pts} points in your uniform. A program legend will be in the building for the next game. The students will be loud.</p></div></div>`;at?at.insertAdjacentHTML("afterend",html):hm.insertAdjacentHTML("afterbegin",html)}}}catch(e){}};
 }
+// "More from around the game" on Home is only built when it's opened, which keeps Home light.
+if(typeof document!=="undefined"&&document.addEventListener)document.addEventListener("toggle",e=>{const d=e.target;if(!d||!d.classList||!d.classList.contains("moreh")||!S)return;const o=d.open;if(!!S.moreH===o)return;S.moreH=o;if(o)render()},true);

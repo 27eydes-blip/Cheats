@@ -288,6 +288,7 @@ body.ice .pface{background:linear-gradient(180deg,var(--ta),#cfdcea);box-shadow:
 body.ice .pportrait{background:linear-gradient(180deg,rgba(13,34,54,0.522),var(--ta));box-shadow:0 10px 24px rgba(16,42,67,0.105),0 0 0 3px rgba(255,255,255,0.5)}
 body.ice .rt-p{background:color-mix(in srgb,var(--ta) 10%,transparent)}
 body.ice .cs-prev{background:rgba(13,34,54,0.55)}
+@media (max-width:600px){body.ice .ice .ar41-c.on{color:#0d2236}}
 body.ice .gr-B{color:var(--ta-d)}
 body.ice .hc34 .nl34{stroke:color-mix(in srgb,var(--ta) 100%,transparent)}
 body.ice .hc34 .ch34{fill:var(--ta-d);stroke:#bed4e6}

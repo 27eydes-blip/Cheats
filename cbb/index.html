@@ -1454,6 +1454,28 @@ td.n.good{color:var(--good)}td.n.bad{color:var(--bad)}
 .ed-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0}
 .ed-at{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;grid-column:1/-1}
 .ed-list{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.cs-prev{width:64px;height:64px;border-radius:12px;background:#fff;object-fit:contain}
+/* G18 unified look: shared fixes across older pages */
+@media (max-width:600px){
+  body.ice .ar41-c.on{color:#fff}
+  .tbl .wl{white-space:nowrap}
+  .tbl td.sub:first-child{white-space:normal;font-size:11px;line-height:1.25;width:48px;padding-right:4px}
+  .tbl td .tag{font-size:10px;padding:2px 6px}
+}
+/* One input look everywhere: search boxes match the dropdowns next to them */
+input[type=search],input[type=text]:not(.nm){background:var(--panel-2);color:var(--chalk);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;font-size:15px;min-width:0}
+.nm{border-radius:10px}
+select{border-radius:10px}
+/* Sub-view switchers scroll sideways on phones instead of stacking four rows deep */
+@media (max-width:600px){
+  .aggr.tools35,.aggr.bk46-t{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 88%,transparent);mask:linear-gradient(90deg,#000 88%,transparent);padding-bottom:4px}
+  .aggr.tools35::-webkit-scrollbar{display:none}
+  .aggr.tools35 .tab{flex:none}
+}
+/* Panel headings with a side note keep the note in normal case */
+.panel h3 .sub,.panel h3 small{text-transform:none;letter-spacing:0;font-family:inherit;font-weight:500;font-size:12px}
+/* Long pages: skip layout and paint for panels that are off screen until you scroll to them */
+.tabbody>.panel:nth-child(n+3),.tabbody .hubside>.panel,.tabbody .grid2>.panel:nth-child(n+2){content-visibility:auto;contain-intrinsic-size:auto 420px}
+.rt-list>.rt-r:nth-child(n+4){content-visibility:auto;contain-intrinsic-size:auto 256px}
 .up31{color:var(--good)}.dn31{color:var(--bad)}
 .chem-bar{height:10px;border-radius:6px;background:rgba(127,127,127,.2);overflow:hidden;margin:6px 0 10px}.chem-bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--bad),var(--amber),var(--good))}
 .cmp-sel{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.cmp-sel select{min-width:0;width:100%}
@@ -2166,6 +2188,7 @@ body.ice .pface{background:linear-gradient(180deg,var(--ta),#cfdcea);box-shadow:
 body.ice .pportrait{background:linear-gradient(180deg,rgba(13,34,54,0.522),var(--ta));box-shadow:0 10px 24px rgba(16,42,67,0.105),0 0 0 3px rgba(255,255,255,0.5)}
 body.ice .rt-p{background:color-mix(in srgb,var(--ta) 10%,transparent)}
 body.ice .cs-prev{background:rgba(13,34,54,0.55)}
+@media (max-width:600px){body.ice .ice .ar41-c.on{color:#0d2236}}
 body.ice .gr-B{color:var(--ta-d)}
 body.ice .hc34 .nl34{stroke:color-mix(in srgb,var(--ta) 100%,transparent)}
 body.ice .hc34 .ch34{fill:var(--ta-d);stroke:#bed4e6}
@@ -2826,7 +2849,9 @@ function dayDate(d){
   if(d<NC_DAYS)ms=Date.UTC(y-1,10,3)+d*4.3*864e5;else ms=Date.UTC(y-1,11,30)+(d-NC_DAYS)*3.45*864e5;
   return new Date(Math.round(ms/864e5)*864e5);
 }
-const fmtDate=dt=>dt.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:"UTC"});
+// One shared formatter, and each date string is cached (the schedule page formats dozens per render).
+const FMTD=typeof Intl!=="undefined"?new Intl.DateTimeFormat("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:"UTC"}):null,FMTC=new Map();
+const fmtDate=dt=>{const k=dt.getTime();let v=FMTC.get(k);if(v===undefined){v=FMTD?FMTD.format(dt):dt.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:"UTC"});if(FMTC.size>2000)FMTC.clear();FMTC.set(k,v)}return v};
 function phaseDate(){
   if(S.phase==="regular")return fmtDate(dayDate(S.day));
   if(S.phase==="ctourn")return fmtDate(new Date(Date.UTC(S.season,2,11+S.ct.round)));
@@ -7255,7 +7280,7 @@ function renderHub(){
   ${breakingTicker()}
   <nav class="navgroups" aria-label="Sections">${groups.map(([g,ks])=>{const items=tabs.filter(([k])=>ks.includes(k));return items.length?`<div class="navg"><span class="navl">${g}</span><div class="tabs" role="tablist">${items.map(([k,l])=>`<button class="tab ${S.tab===k?"on":""}" role="tab" aria-selected="${S.tab===k}" data-act="tab" data-t="${k}"><span class="ti" aria-hidden="true">${TAB_ICON[k]}</span>${l}${k==="feed"&&S.tab!=="feed"&&feedUnread()?`<span class="nbadge">${Math.min(99,feedUnread())}</span>`:dotHTML(S.tab!==k&&hasDot(k,B18))}</button>`).join("")}</div></div>`:""}).join("")}</nav>
   <div id="saveWarn" class="panel warn" ${saveErr?"":"hidden"}><b>Your progress isn't saving.</b><p>This browser's storage is full or turned off. Free up space or leave private browsing mode, then keep playing to save again.</p></div>
-  ${S.tab==="home"?`<div class="hubgrid solo"><div class="hubmain">${isMP()?mpCard():""}${canEditSched()&&!isMP()?preSchedStep():`${mediaDayCard()}${mmCard()}${exhCard()}${bcOpen()?bcCallout():""}${(()=>{const ug=userGame();return isMP()?"":pressCard()})()}${S.phase==="ncaa"?tourneyCentral():""}${nextCard()}${dashHTML()}${(()=>{const ug=userGame();return ug?hypeCard(ug)+rivalryCard(ug)+rivalCoachCard(ug):""})()}${S.phase==="regular"&&S.day===0?coachTip():""}${ctPanel()}`}${side.length?`<details class="moreh" ${S.moreH?"open":""}><summary>More from around the game</summary><div class="moreh-in">${side.join("")}</div></details>`:""}</div></div>`
+  ${S.tab==="home"?`<div class="hubgrid solo"><div class="hubmain">${isMP()?mpCard():""}${canEditSched()&&!isMP()?preSchedStep():`${mediaDayCard()}${mmCard()}${exhCard()}${bcOpen()?bcCallout():""}${(()=>{const ug=userGame();return isMP()?"":pressCard()})()}${S.phase==="ncaa"?tourneyCentral():""}${nextCard()}${dashHTML()}${(()=>{const ug=userGame();return ug?hypeCard(ug)+rivalryCard(ug)+rivalCoachCard(ug):""})()}${S.phase==="regular"&&S.day===0?coachTip():""}${ctPanel()}`}${side.length?`<details class="moreh" ${S.moreH?"open":""}><summary>More from around the game</summary><div class="moreh-in">${S.moreH?side.join(""):""}</div></details>`:""}</div></div>`
     :`<section class="tabbody">${({nil:tabNIL,trophies:()=>trophyShelf()+tabTrophies(),bracket:()=>tourneyCentral()+tabBracket(),conspiracy:tabConspiracy,mp:tabMP,arena:()=>tabArena()+namingHTML()+courtDesigner()+studentExtras(),feed:()=>(S.phase==="regular"?debateCard():"")+tabFeed(),weekly:tabWeekly,preseason:tabPreseason,locker:lockerTab,practice:tabPractice,uniforms:tabUniforms,news:tabNews,schedule:tabSchedule,standings:tabStandings,top25:tabTop25,leaders:tabLeaders,roster:()=>dwinCard()+tabRoster()+anaHTML(),plan:()=>tabPlan()+pbookHTML(),coach:()=>tabCoach()+retireHTML(),history:()=>tabHistory()+rulesHTML(),town:townHTML,films:filmsHTML,recruit:()=>rtHTML(),finance:()=>finHTML(),staff:()=>staffHTML(),tools:()=>toolsHTML(),records:()=>recHTML(),settings:()=>settingsHTML()})[S.tab]()}</section>`}
   ${botbarHTML(tabs)}`;
 }
@@ -10944,6 +10969,8 @@ function patch46(){
     if(S.tab==="home"&&!S.pv&&!S.fs39){
       const g=userGame(),L=legendTonight47(g),hm=app.querySelector(".hubmain");if(L&&hm&&!hm.querySelector(".lg47c")){const at=hm.querySelector(".fx41,.ff46");const html=`<div class="panel lg47c"><span class="pface">${faceSVG(L.a.n,T(S.user),48,{no:L.a.no,origin:originOf(L.a)})}</span><div><span class="eyebrow">Next home game</span><b>${esc(L.a.n)} comes home</b><p class="sub">${esc(L.c.yrs)} · ${L.c.pts} points in your uniform. A program legend will be in the building for the next game. The students will be loud.</p></div></div>`;at?at.insertAdjacentHTML("afterend",html):hm.insertAdjacentHTML("afterbegin",html)}}}catch(e){}};
 }
+// "More from around the game" on Home is only built when it's opened, which keeps Home light.
+if(typeof document!=="undefined"&&document.addEventListener)document.addEventListener("toggle",e=>{const d=e.target;if(!d||!d.classList||!d.classList.contains("moreh")||!S)return;const o=d.open;if(!!S.moreH===o)return;S.moreH=o;if(o)render()},true);
 
 Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();
 window.claude?.hot?.snapshot?.(()=>({S}));

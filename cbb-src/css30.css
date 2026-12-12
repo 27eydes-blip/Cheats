@@ -1,0 +1,22 @@
+/* G18 unified look: shared fixes across older pages */
+@media (max-width:600px){
+  body.ice .ar41-c.on{color:#fff}
+  .tbl .wl{white-space:nowrap}
+  .tbl td.sub:first-child{white-space:normal;font-size:11px;line-height:1.25;width:48px;padding-right:4px}
+  .tbl td .tag{font-size:10px;padding:2px 6px}
+}
+/* One input look everywhere: search boxes match the dropdowns next to them */
+input[type=search],input[type=text]:not(.nm){background:var(--panel-2);color:var(--chalk);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;font-size:15px;min-width:0}
+.nm{border-radius:10px}
+select{border-radius:10px}
+/* Sub-view switchers scroll sideways on phones instead of stacking four rows deep */
+@media (max-width:600px){
+  .aggr.tools35,.aggr.bk46-t{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 88%,transparent);mask:linear-gradient(90deg,#000 88%,transparent);padding-bottom:4px}
+  .aggr.tools35::-webkit-scrollbar{display:none}
+  .aggr.tools35 .tab{flex:none}
+}
+/* Panel headings with a side note keep the note in normal case */
+.panel h3 .sub,.panel h3 small{text-transform:none;letter-spacing:0;font-family:inherit;font-weight:500;font-size:12px}
+/* Long pages: skip layout and paint for panels that are off screen until you scroll to them */
+.tabbody>.panel:nth-child(n+3),.tabbody .hubside>.panel,.tabbody .grid2>.panel:nth-child(n+2){content-visibility:auto;contain-intrinsic-size:auto 420px}
+.rt-list>.rt-r:nth-child(n+4){content-visibility:auto;contain-intrinsic-size:auto 256px}
