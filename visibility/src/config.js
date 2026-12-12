@@ -142,6 +142,7 @@ export const LIMITS = {
   bookingsPerIpPerHour: 4,
   slotsPerIpPer10Min: 60,
   loginPerIpPer15Min: 10,
+  signupPerIpPerHour: 5,
   maxPagesPerAudit: 8,
   fetchTimeoutMs: 8000,
   maxBodyBytes: 1_500_000,

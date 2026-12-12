@@ -49,6 +49,28 @@ $('#login-form').addEventListener('submit', async (e) => {
     await boot();
   } catch (err) { status(st, err.message, false); }
 });
+// create account
+const authMode = (signup) => { $('#login-form').hidden = signup; $('#to-signup-wrap').hidden = signup; $('#signup-form').hidden = !signup; (signup ? $('#s-name') : $('#l-email')).focus(); };
+$('#to-signup').addEventListener('click', () => authMode(true));
+$('#to-login').addEventListener('click', () => authMode(false));
+$('#signup-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const st = $('#signup-status'), btn = $('#signup-form button[type=submit]');
+  btn.disabled = true;
+  try {
+    const r = await api('POST', '/signup', { name: $('#s-name').value, email: $('#s-email').value, password: $('#s-pw').value });
+    $('#s-pw').value = '';
+    status(st, r.message);
+  } catch (err) { status(st, err.message, false); }
+  btn.disabled = false;
+});
+{
+  const v = new URLSearchParams(location.search).get('verify');
+  if (v) {
+    history.replaceState(null, '', location.pathname + location.hash);
+    status($('#login-status'), v === 'ok' ? 'Your email is confirmed and your account is ready. Sign in below.' : 'That confirmation link has expired or was already used. Create your account again to get a new one.', v === 'ok');
+  }
+}
 $('#logout').addEventListener('click', async () => { try { await api('POST', '/logout', {}); } catch { /* ignore */ } location.hash = ''; showLogin(); });
 $('#pw-btn').addEventListener('click', () => openDialog('Change password', passwordForm()));
 
@@ -469,10 +491,11 @@ async function viewTeam(view) {
         const niche = el('input', { class: 'inline', list: 'niche-list', maxlength: '80', value: u.niche || '', placeholder: 'e.g. Dentist', 'aria-label': `Niche for ${u.name}` });
         niche.addEventListener('change', async () => { try { const r = await api('PATCH', `/users/${u.id}`, { niche: niche.value.trim() || null }); status(st, `Niche saved. ${r.assigned || 0} lead${r.assigned === 1 ? '' : 's'} went to ${u.name}.`); setTimeout(() => viewTeam(view), 1500); } catch (e) { status(st, e.message, false); niche.value = u.niche || ''; } });
         return el('tr', {}, el('td', { text: u.name }), el('td', { text: u.email }), el('td', { text: u.role }), el('td', {}, u.role === 'caller' && u.active ? niche : u.niche || '—'), el('td', { class: 'num', text: u.role === 'caller' ? String(u.open_leads) : '—' }), el('td', {}, goal), el('td', {}, u.role === 'admin' ? share : '—'),
-          el('td', { text: u.active ? 'Active' : 'Deactivated' }),
+          el('td', { text: u.active ? 'Active' : 'Inactive' }),
           el('td', {}, el('div', { class: 'row' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Reset password', onclick: patch(u, { resetPassword: true }, 'Password reset.') }),
-            u.id !== ME.id ? el('button', { class: 'btn small ghost', type: 'button', text: u.active ? 'Deactivate' : 'Reactivate', onclick: patch(u, { active: !u.active }, 'Saved.') }) : null)));
+            u.id !== ME.id ? el('button', { class: 'btn small ghost', type: 'button', text: u.active ? 'Deactivate' : 'Activate', onclick: patch(u, { active: !u.active }, 'Saved.') }) : null)));
       })))),
+    users.some((u) => !u.active) ? el('p', { class: 'small', text: 'New account requests from the Create account button show as Inactive. Press Activate only for people you know, then give callers a niche.' }) : null,
     el('p', { class: 'small muted', text: 'Each caller owns one niche (an industry, spelled like the Industry column of your lead lists). Their leads are private to them. Changing or clearing a niche hands that caller’s uncalled and callback leads back to the pool.' }),
     el('div', { class: 'panel mt-2' }, el('h2', { text: 'Leads with no caller yet' }),
       niches.unowned.length ? el('ul', { class: 'unowned' }, niches.unowned.map((x) => el('li', {}, el('b', { text: x.industry || '(no industry)' }), ` · ${x.n} lead${x.n === 1 ? '' : 's'}`)))

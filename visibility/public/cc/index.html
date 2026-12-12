@@ -26,6 +26,17 @@
       <div class="actions mt-3"><button class="btn" type="submit">Sign in</button></div>
       <p class="form-status" id="login-status" role="status" aria-live="polite"></p>
     </form>
+    <p class="center switch-auth" id="to-signup-wrap">New to the team? <button class="btn small ghost" type="button" id="to-signup">Create account</button></p>
+    <form id="signup-form" novalidate hidden>
+      <h2 class="auth-h">Create account</h2>
+      <div class="field"><label for="s-name">Your name</label><input id="s-name" name="name" autocomplete="name" required maxlength="100"></div>
+      <div class="field mt-1"><label for="s-email">Email</label><input id="s-email" name="email" type="email" autocomplete="email" required></div>
+      <div class="field mt-1"><label for="s-pw">Password (at least 12 characters)</label><input id="s-pw" name="password" type="password" autocomplete="new-password" minlength="12" required></div>
+      <p class="small muted mt-1">Callers: Sam or Tristan activates your account before you can sign in. Founders get a confirmation email.</p>
+      <div class="actions mt-2"><button class="btn" type="submit">Create account</button></div>
+      <p class="form-status" id="signup-status" role="status" aria-live="polite"></p>
+      <p class="center"><button class="btn small ghost" type="button" id="to-login">Back to sign in</button></p>
+    </form>
   </main>
 </div>
 
