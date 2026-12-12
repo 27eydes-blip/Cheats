@@ -201,12 +201,18 @@ try {
   log('create account: a new caller asks for an account');
   await caller.click('#to-signup');
   await caller.fill('#s-name', 'Casey New'); await caller.fill('#s-email', 'casey@example.org'); await caller.fill('#s-pw', 'a long enough password');
+  await caller.fill('#s-pw2', 'a long enough passw0rd');
+  await caller.click('#signup-form button[type=submit]');
+  await caller.waitForFunction(() => /do not match/.test(document.querySelector('#signup-status').textContent));
+  await caller.click('#s-pw2 + .pw-eye');
+  assert.equal(await caller.getAttribute('#s-pw2', 'type'), 'text', 'the eye shows the password');
+  await caller.fill('#s-pw2', 'a long enough password');
   await caller.click('#signup-form button[type=submit]');
   await caller.waitForFunction(() => /account request is in/.test(document.querySelector('#signup-status').textContent));
   await caller.screenshot({ path: out + 'cc-signup.png' });
   assert.equal(await env.DB.prepare("SELECT active FROM users WHERE email = 'casey@example.org'").first('active'), 0);
   await caller.click('#to-login');
-  await caller.fill('#l-email', 'alex@gleyde.test'); await caller.fill('#l-pw', SEED_PASSWORD); await caller.click('#login-form button');
+  await caller.fill('#l-email', 'alex@gleyde.test'); await caller.fill('#l-pw', SEED_PASSWORD); await caller.click('#login-form button[type=submit]');
   await caller.waitForSelector('#lead-name');
   const nav = await caller.locator('#cc-nav a').allTextContents();
   assert.ok(!nav.includes('Payouts') && !nav.includes('Team') && nav.includes('Call'));
@@ -248,7 +254,7 @@ try {
   admin.on('dialog', (d) => d.accept());
   log('admin: pipeline import, meeting held, deal, payouts');
   await admin.goto(url + '/cc/');
-  await admin.fill('#l-email', 'sam@gleyde.test'); await admin.fill('#l-pw', SEED_PASSWORD); await admin.click('#login-form button');
+  await admin.fill('#l-email', 'sam@gleyde.test'); await admin.fill('#l-pw', SEED_PASSWORD); await admin.click('#login-form button[type=submit]');
   await admin.waitForSelector('text=Lead pipeline');
   await admin.setInputFiles('#csv', { name: 'leads.csv', mimeType: 'text/csv', buffer: Buffer.from('business,owner,phone,website,city,state,industry\nPeak HVAC,Jo,512-555-0188,peakhvac.example.com,Austin,TX,HVAC\nNo number,,,,,,\n') });
   await admin.waitForFunction(() => /Imported 1 lead/.test(document.querySelector('.panel .form-status').textContent));

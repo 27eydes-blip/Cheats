@@ -271,6 +271,8 @@ test('create account: callers wait for an admin, founders confirm by email, nobo
   const login = (email, password, e = env) => worker.fetch(new Request(BASE + '/api/cc/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.8' }, body: JSON.stringify({ email, password }) }), e, ctx);
 
   assert.equal((await post({ name: 'Cy', email: 'cy@example.org', password: 'short' })).status, 400);
+  const mismatch = await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.9' }, body: JSON.stringify({ name: 'Cy', email: 'cy@example.org', password: 'a long enough password', confirm: 'a long enough passw0rd' }) }), env, ctx);
+  assert.equal(mismatch.status, 400, 'confirmation must match');
   const r = await post({ name: 'Cy New', email: 'CY@example.org', password: 'a long enough password' });
   assert.equal(r.status, 200);
   const msg = (await r.json()).message;
