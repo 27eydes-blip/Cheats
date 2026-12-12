@@ -15,26 +15,29 @@ import { reportPdf } from './pdf.js';
 import { handleCc } from './cc/api.js';
 import { handleSlots, handleBook } from './booking.js';
 
-// gleydemarketing.com is the only address. The old ones (and www) answer with a permanent
-// redirect to the same path, so every old link, report and email keeps working.
+// gleydemarketing.com is the only address. www forwards to it; the old addresses
+// (marketing.gleyde.com, visibility.gleyde.com) are retired and answer 404 if they ever reach us.
 const HOME_HOST = 'gleydemarketing.com';
-const OLD_HOSTS = new Set(['www.gleydemarketing.com', 'marketing.gleyde.com', 'visibility.gleyde.com']);
-// The Command Center (cold callers' login) lives at /team/. Its files stay in public/cc/;
-// /cc and /cc/ forward to /team/ (the browser keeps the #/page part).
+const WWW_HOST = 'www.gleydemarketing.com';
+const RETIRED_HOSTS = new Set(['marketing.gleyde.com', 'visibility.gleyde.com']);
+// The Command Center (cold callers' login) lives at /team/. Its files stay in public/cc/.
+// The old /cc page address is retired (404); only its CSS and JS files are still served from /cc/.
 const TEAM = new Set(['/team', '/team/', '/team/index.html']);
-const OLD_CC = new Set(['/cc', '/cc/', '/cc/index.html']);
+const RETIRED_PATHS = new Set(['/cc', '/cc/', '/cc/index.html']);
 
 function moved(location, req) {
-  // 301 for page loads; 308 keeps the method and body for a form or API call made to an old address
+  // 301 for page loads; 308 keeps the method and body for a form or API call
   const status = req.method === 'GET' || req.method === 'HEAD' ? 301 : 308;
   return new Response(null, { status, headers: { location, 'cache-control': 'public, max-age=86400' } });
 }
+const gone = () => new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 
 export async function route(req, env, ctx, deps) {
   const url = new URL(req.url);
   const p = url.pathname;
-  if (OLD_HOSTS.has(url.hostname)) return moved(`https://${HOME_HOST}${p}${url.search}`, req);
-  if (OLD_CC.has(p)) return moved(`/team/${url.search}`, req);
+  if (RETIRED_HOSTS.has(url.hostname)) return gone();
+  if (url.hostname === WWW_HOST) return moved(`https://${HOME_HOST}${p}${url.search}`, req);
+  if (RETIRED_PATHS.has(p)) return gone();
   if (p === '/team') return moved(`/team/${url.search}`, req);
   if (p.startsWith('/api/')) {
     if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) return err(403, 'Cross-site request refused.');

@@ -187,30 +187,37 @@ test('public booking: lists open times, books one, refuses a taken or made-up ti
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM meetings').first('n'), 1);
 });
 
-test('old addresses and www move permanently to gleydemarketing.com, same path', async () => {
+test('www moves to gleydemarketing.com; the old gleyde.com addresses are retired', async () => {
   const env = mkEnv();
-  for (const host of ['marketing.gleyde.com', 'visibility.gleyde.com', 'www.gleydemarketing.com']) {
-    const r = await worker.fetch(new Request(`https://${host}/r/abc?x=1`), env, ctx);
-    assert.equal(r.status, 301);
-    assert.equal(r.headers.get('location'), 'https://gleydemarketing.com/r/abc?x=1');
-    const p = await worker.fetch(new Request(`https://${host}/api/audit`, { method: 'POST', body: '{}' }), env, ctx);
-    assert.equal(p.status, 308);
+  const www = await worker.fetch(new Request('https://www.gleydemarketing.com/r/abc?x=1'), env, ctx);
+  assert.equal(www.status, 301);
+  assert.equal(www.headers.get('location'), 'https://gleydemarketing.com/r/abc?x=1');
+  const post = await worker.fetch(new Request('https://www.gleydemarketing.com/api/audit', { method: 'POST', body: '{}' }), env, ctx);
+  assert.equal(post.status, 308);
+  for (const host of ['marketing.gleyde.com', 'visibility.gleyde.com']) {
+    for (const path of ['/', '/r/abc', '/team/', '/api/health']) {
+      const r = await worker.fetch(new Request(`https://${host}${path}`), env, ctx);
+      assert.equal(r.status, 404, `${host}${path}`);
+      assert.equal(r.headers.get('location'), null);
+    }
   }
   const home = await worker.fetch(new Request('https://gleydemarketing.com/'), env, ctx);
   assert.equal(home.status, 200);
 });
 
-test('the Command Center lives at /team/ and /cc forwards there', async () => {
+test('the Command Center lives at /team/; the old /cc page is gone', async () => {
   const seen = [];
   const env = mkEnv({ ASSETS: { fetch: async (r) => { seen.push(new URL(r.url).pathname); return new Response('cc', { headers: { 'content-type': 'text/html' } }); } } });
   const team = await worker.fetch(new Request(BASE + '/team/'), env, ctx);
   assert.equal(team.status, 200);
   assert.deepEqual(seen, ['/cc/']);
   assert.equal(team.headers.get('x-robots-tag'), 'noindex, nofollow');
-  for (const path of ['/cc', '/cc/', '/team']) {
+  const slash = await worker.fetch(new Request(BASE + '/team'), env, ctx);
+  assert.equal(slash.status, 301);
+  assert.equal(slash.headers.get('location'), '/team/');
+  for (const path of ['/cc', '/cc/', '/cc/index.html']) {
     const r = await worker.fetch(new Request(BASE + path), env, ctx);
-    assert.equal(r.status, 301);
-    assert.equal(r.headers.get('location'), '/team/');
+    assert.equal(r.status, 404, path);
   }
   const photo = await worker.fetch(new Request(BASE + '/team/sam-eyde.webp'), env, ctx);
   assert.equal(photo.status, 200);
