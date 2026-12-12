@@ -19,6 +19,7 @@ import { signup, verify } from './signup.js';
 import { homeData, dayBounds } from './home.js';
 import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
+import { topUp, poolSummary, autofillNiche } from './autofill.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -61,7 +62,9 @@ async function setNiche(env, userId, raw) {
     await env.DB.prepare('INSERT INTO caller_niches (user_id, niche) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET niche = excluded.niche').bind(userId, niche).run();
   } else await env.DB.prepare('DELETE FROM caller_niches WHERE user_id = ?').bind(userId).run();
   await releaseLeads(env, userId, niche);
-  return assignByNiche(env);
+  const assigned = await assignByNiche(env);
+  const auto = niche && autofillNiche(niche) ? (await topUp(env, userId)).added : 0;
+  return assigned + auto;
 }
 const int = (v) => (Number.isInteger(Number(v)) ? Number(v) : NaN);
 
@@ -98,6 +101,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
 
   // ---------- leads ----------
   if (path === '/leads' && m === 'GET') {
+    if (!admin) await topUp(env, me.id); // a caller who worked through the list gets more right away
     const status = url.searchParams.get('status');
     const q = str(url.searchParams.get('q') || '', 80).toLowerCase();
     const page = Math.max(0, int(url.searchParams.get('page') || 0) || 0);
@@ -185,6 +189,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
 
   // ---------- caller queue ----------
   if (path === '/caller/next' && m === 'GET') {
+    if (!admin) await topUp(env, me.id);
     const skip = int(url.searchParams.get('skip') || 0) || 0;
     if (skip) await env.DB.prepare('UPDATE leads SET locked_by = NULL, locked_until = NULL WHERE id = ? AND locked_by = ?').bind(skip, me.id).run();
     const t = now();
@@ -355,7 +360,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const unowned = (await env.DB.prepare(`SELECT min(trim(industry)) AS industry, COUNT(*) AS n FROM leads
       WHERE assigned_to IS NULL AND status IN ${OPEN} GROUP BY lower(trim(coalesce(industry, ''))) ORDER BY n DESC LIMIT 60`).all()).results;
     const industries = (await env.DB.prepare('SELECT DISTINCT trim(industry) AS industry FROM leads WHERE industry IS NOT NULL AND trim(industry) <> \'\' ORDER BY 1 LIMIT 300').all()).results.map((r) => r.industry);
-    return json({ ok: true, unowned, industries });
+    return json({ ok: true, unowned, industries, autofill: await poolSummary(env) });
   }
   if (path === '/messages' && m === 'GET') { needAdmin(); return json({ ok: true, messages: (await env.DB.prepare('SELECT * FROM contact_messages ORDER BY created_at DESC LIMIT 200').all()).results }); }
   if (at(/^\/messages\/(\d+)$/) && m === 'PATCH') { needAdmin(); const b = await readJson(req); await env.DB.prepare('UPDATE contact_messages SET handled = ? WHERE id = ?').bind(b.handled ? 1 : 0, int(p[1])).run(); return json({ ok: true }); }

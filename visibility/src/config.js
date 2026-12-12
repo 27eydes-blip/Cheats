@@ -147,6 +147,42 @@ export const CALLING_HOURS = {
   },
 };
 
+// Automatic leads. Once a month a GitHub job (.github/workflows/visibility-leads.yml) pulls the
+// businesses in `area` for every niche below from Overture Maps (free open map data, overturemaps.org)
+// into the lead pool. Every day at 8 AM Detroit time the Worker tops up each caller's To call list
+// to `perCaller` new businesses from their niche's pool, skipping the do-not-call list and any phone
+// number already in the leads. A caller's niche must match a name below (any case) to get leads.
+// `categories` are Overture taxonomy ids (taxonomy.primary).
+export const LEAD_AUTOFILL = {
+  perCaller: 50,
+  area: { name: 'Detroit metro', state: 'MI', bbox: { west: -83.75, south: 42.05, east: -82.70, north: 42.95 } },
+  minConfidence: 0.7,
+  credit: 'Business listings: Overture Maps Foundation (overturemaps.org), from Meta, Microsoft, Foursquare and other sources.',
+  niches: [
+    { name: 'Dentists', categories: ['general_dentistry', 'dentist', 'dental_clinic', 'cosmetic_dentist', 'orthodontist', 'pediatric_dentist'] },
+    { name: 'Chiropractors', categories: ['chiropractic', 'chiropractor'] },
+    { name: 'Med spas', categories: ['medical_spa', 'med_spa', 'laser_hair_removal'] },
+    { name: 'Plumbers', categories: ['plumbing', 'plumber', 'water_heater_installation_repair'] },
+    { name: 'HVAC', categories: ['hvac_service', 'hvac_services', 'air_duct_cleaning_service'] },
+    { name: 'Roofers', categories: ['roofing', 'roofer'] },
+    { name: 'Electricians', categories: ['electrician'] },
+    { name: 'Landscaping', categories: ['landscaping', 'lawn_service', 'tree_services', 'gardener'] },
+    { name: 'Contractors', categories: ['contractor', 'general_contractor', 'home_improvement', 'remodeling', 'foundation_repair'] },
+    { name: 'Painters', categories: ['painting'] },
+    { name: 'Pest control', categories: ['pest_control_service', 'pest_control'] },
+    { name: 'Cleaning', categories: ['home_cleaning', 'cleaning_service', 'carpet_cleaning', 'office_cleaning'] },
+    { name: 'Auto repair', categories: ['automotive_repair', 'auto_body_shop', 'brake_service_and_repair', 'transmission_repair', 'tire_dealer_and_repair'] },
+    { name: 'Towing', categories: ['towing_service'] },
+    { name: 'Personal injury lawyers', categories: ['personal_injury_law'] },
+    { name: 'Veterinarians', categories: ['veterinarian'] },
+    { name: 'Gyms', categories: ['gym', 'fitness_trainer'] },
+    { name: 'Hair salons', categories: ['hair_salon', 'beauty_salon'] },
+    { name: 'Barbers', categories: ['barber'] },
+    { name: 'Insurance agents', categories: ['insurance_agency'] },
+    { name: 'Real estate agents', categories: ['real_estate_agent'] },
+  ],
+};
+
 // Audit scoring weights by category (sum 100). Each check inside a category has its own weight.
 export const CATEGORY_WEIGHTS = {
   crawl: 25,
