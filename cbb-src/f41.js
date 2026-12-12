@@ -32,7 +32,7 @@ function focus41(){
   try{
     const ug=S.phase==="regular"||S.phase==="ctourn"||S.phase==="ncaa"?userGame():null;
     if(ug){const o=ug.h===u?ug.a:ug.h,ro=rankOf(o),riv=rivalryOf(ug.h,ug.a),site=ug.neutral?"vs":ug.h===u?"vs":"at";
-      if(S.phase==="ncaa")add(100,"🏀","March Madness",`${site} ${ro<=25?`No. ${ro} `:""}${T(o).name} — win or go home.`,"tab","bracket","hot");
+      if(S.phase==="ncaa"){const inN=ug.type==="ncaa",N=S.ncaa,ev=(ug.label||"").split(" · ")[0];add(100,"🏀",inN?`March Madness · ${ev}`:ev||"Postseason",inN?`(${N.seed[u]}) vs (${N.seed[o]}) ${T(o).name}. Win or go home.`:`${site} ${T(o).name}. Still playing in March.`,"tab",inN?"bracket":"schedule","hot")}
       else if(S.phase==="ctourn")add(95,"🏆","Conference tournament",`${site} ${T(o).name}. Win and keep playing.`,"tab","schedule","hot");
       else if(riv)add(92,"🔥","Rivalry game",`${site} ${T(o).name} — ${riv}.`,"tab","plan","hot");
       else if(ro<=10)add(90,"📺","Big game",`${site} No. ${ro} ${T(o).name}. A win here gets voters' attention.`,"tab","plan","hot");
