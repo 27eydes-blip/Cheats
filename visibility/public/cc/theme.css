@@ -98,3 +98,5 @@ pre.wrap-pre { background: var(--ice); border-radius: 10px; }
 
 dialog { border: 1px solid var(--ice-2); border-radius: 16px; background: #fff; color: var(--ivory); box-shadow: 0 30px 60px -30px rgba(31, 45, 68, .45); }
 dialog::backdrop { background: rgba(27, 42, 65, .45); }
+.switch-auth { margin: 1.4rem 0 0; color: var(--muted); font-size: .95rem; }
+.auth-h { text-align: center; font-size: 1.3rem; margin: 0 0 1rem; }

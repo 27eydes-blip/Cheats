@@ -264,3 +264,47 @@ test('streaks and calling hours', () => {
   assert.equal(callingWindow('FL', null, eightThirtyET).ok, false, 'Florida (draft rule) stops at 8 PM');
   assert.equal(callingWindow('', null, noonCT).unknown, true, 'no state: unknown time zone, never assumed ok');
 });
+
+test('create account: callers wait for an admin, founders confirm by email, nobody else becomes admin', async () => {
+  const { env, api } = await setup();
+  const post = (body, e = env) => worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.7' }, body: JSON.stringify(body) }), e, ctx);
+  const login = (email, password, e = env) => worker.fetch(new Request(BASE + '/api/cc/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.8' }, body: JSON.stringify({ email, password }) }), e, ctx);
+
+  assert.equal((await post({ name: 'Cy', email: 'cy@example.org', password: 'short' })).status, 400);
+  const r = await post({ name: 'Cy New', email: 'CY@example.org', password: 'a long enough password' });
+  assert.equal(r.status, 200);
+  const msg = (await r.json()).message;
+  const u = await env.DB.prepare("SELECT role, active FROM users WHERE email = 'cy@example.org'").first();
+  assert.deepEqual({ ...u }, { role: 'caller', active: 0 });
+  assert.equal((await login('cy@example.org', 'a long enough password')).status, 401, 'inactive until an admin activates it');
+  // an existing address gets the same answer and is not changed
+  const again = await post({ name: 'Mallory', email: 'alex@gleyde.test', password: 'someone elses password' });
+  assert.equal((await again.json()).message, msg, 'does not reveal that the account exists');
+  assert.equal((await login('alex@gleyde.test', 'someone elses password')).status, 401);
+  // admin activates the request
+  const cy = (await api('sam', 'GET', '/users')).body.users.find((x) => x.email === 'cy@example.org');
+  assert.equal((await api('sam', 'PATCH', `/users/${cy.id}`, { active: true })).status, 200);
+  assert.equal((await login('cy@example.org', 'a long enough password')).status, 200);
+
+  // founder address: needs email; with email it sends a one-time link that makes an admin
+  const founder = 'tristankerr@gleydetechnologies.com';
+  assert.equal((await post({ name: 'Tristan Kerr', email: founder, password: 'founder password 123' })).status, 503, 'no email set up: cannot confirm');
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u2, init) => { sent.push(JSON.parse(init.body)); return new Response('{}', { status: 200 }); };
+  const env2 = { ...env, RESEND_API_KEY: 'test', EMAIL_FROM: 'team@example.org' };
+  try {
+    assert.equal((await post({ name: 'Tristan Kerr', email: founder, password: 'founder password 123' }, env2)).status, 200);
+  } finally { globalThis.fetch = realFetch; }
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM users WHERE email = ?').bind(founder).first('n'), 0, 'nothing is created before the link is opened');
+  const link = sent.at(-1).text.match(/https:\/\/\S+/)[0];
+  assert.deepEqual(sent.at(-1).to, [founder]);
+  const v = await worker.fetch(new Request(link.replace(BASE, BASE)), env2, ctx);
+  assert.equal(v.status, 303); assert.match(v.headers.get('location'), /verify=ok/);
+  const f = await env.DB.prepare('SELECT role, active, payout_key FROM users WHERE email = ?').bind(founder).first();
+  assert.deepEqual({ ...f }, { role: 'admin', active: 1, payout_key: 'tristan' });
+  assert.equal((await login(founder, 'founder password 123')).status, 200);
+  const reuse = await worker.fetch(new Request(link), env2, ctx);
+  assert.match(reuse.headers.get('location'), /verify=bad/, 'a link works once');
+  assert.match((await worker.fetch(new Request(BASE + '/api/cc/verify?token=nope'), env, ctx)).headers.get('location'), /verify=bad/);
+});

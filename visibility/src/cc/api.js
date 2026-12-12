@@ -15,6 +15,7 @@ import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { CALLER_GOALS, MEETINGS, PAYOUT_SPLIT, PACKAGES, CALLING_HOURS, BRAND } from '../config.js';
 import { CALL_SCRIPT } from './script.js';
+import { signup, verify } from './signup.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -25,6 +26,7 @@ let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS caller_niches (user_id INTEGER PRIMARY KEY, niche TEXT NOT NULL)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS signup_tokens (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, pass_hash TEXT NOT NULL, salt TEXT NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL)').run();
   schemaReady = true;
 }
 
@@ -66,6 +68,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
   const m = req.method;
   if (path === '/login' && m === 'POST') return login(req, env);
   if (path === '/logout' && m === 'POST') return logout(req, env);
+  if (path === '/signup' && m === 'POST') { await ensureSchema(env); return signup(req, env, ctx); }
+  if (path === '/verify' && m === 'GET') { await ensureSchema(env); return verify(req, env); }
 
   const me = await requireUser(req, env);
   await ensureSchema(env);

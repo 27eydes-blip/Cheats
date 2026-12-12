@@ -198,6 +198,14 @@ try {
   watch(caller, 'caller');
   log('caller signs in and sees no admin areas');
   await caller.goto(url + '/cc/');
+  log('create account: a new caller asks for an account');
+  await caller.click('#to-signup');
+  await caller.fill('#s-name', 'Casey New'); await caller.fill('#s-email', 'casey@example.org'); await caller.fill('#s-pw', 'a long enough password');
+  await caller.click('#signup-form button[type=submit]');
+  await caller.waitForFunction(() => /account request is in/.test(document.querySelector('#signup-status').textContent));
+  await caller.screenshot({ path: out + 'cc-signup.png' });
+  assert.equal(await env.DB.prepare("SELECT active FROM users WHERE email = 'casey@example.org'").first('active'), 0);
+  await caller.click('#to-login');
   await caller.fill('#l-email', 'alex@gleyde.test'); await caller.fill('#l-pw', SEED_PASSWORD); await caller.click('#login-form button');
   await caller.waitForSelector('#lead-name');
   const nav = await caller.locator('#cc-nav a').allTextContents();
