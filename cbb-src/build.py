@@ -5,7 +5,7 @@ g=open('game.js').read();f='\n'.join(open(f'f{n}.js').read() for n in MODS)
 k="Object.assign(ACT,ACT17);patchACT18();"
 assert g.count(k)==1
 js=g.replace(k,f+"\n"+k+"".join(f"patch{n}();" for n in MODS))
-pre=open('pre.html').read();post=open('post.html').read();css=open('css19.css').read()+''.join(open(f).read() for f in sorted(os.listdir('.')) if re.match(r'css3\d\.css$',f))
+pre=open('pre.html').read();post=open('post.html').read();css=open('css19.css').read()+''.join(open(f).read() for f in sorted(os.listdir('.')) if re.match(r'css[34]\d\.css$',f))
 i=pre.rindex("</style>");pre2=pre[:i]+css+pre[i:]
 import subprocess
 open('_tmp_page.html','w').write(pre2)

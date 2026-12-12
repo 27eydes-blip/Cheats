@@ -1621,6 +1621,26 @@ td.n.good{color:var(--good)}td.n.bad{color:var(--bad)}
 .fs39-tt td,.fs39-tt th{padding:5px 8px;font-variant-numeric:tabular-nums}
 .fs39-box>summary{cursor:pointer;font-weight:700}.fs39-box .aggr{margin:8px 0}
 .fs39-act{justify-content:center}.fs39-act .btn{min-width:200px}
+/* G12 five areas */
+.ar41{display:none}
+@media (max-width:600px){
+  .ar41{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 10px;margin:0 -2px 4px;-webkit-mask:linear-gradient(90deg,#000 88%,transparent);mask:linear-gradient(90deg,#000 88%,transparent);position:sticky;top:0;z-index:20}
+  .ar41::-webkit-scrollbar{display:none}
+  .ar41-c{flex:none;white-space:nowrap;padding:8px 13px;border-radius:999px;border:1px solid var(--hair,rgba(255,255,255,.14));background:var(--glass,rgba(255,255,255,.06));color:inherit;font:inherit;font-size:13px;font-weight:600;cursor:pointer;position:relative}
+  .ar41-c.on{background:var(--ta,#f5b942);border-color:transparent;color:#0b1220}
+  .ar41-c .nbadge{position:static;margin-left:4px}
+  .bb41 .bb{font-size:10.5px}
+}
+.fx41{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 16px;margin:0 0 14px;border-radius:18px;border:1px solid var(--hair,rgba(255,255,255,.14));background:linear-gradient(120deg,#16284a,#0b1426);color:#fff;box-shadow:0 8px 22px rgba(5,10,25,.25);font:inherit;cursor:pointer;transition:transform .15s ease}
+.fx41:active{transform:scale(.985)}
+.fx41.hot{background:linear-gradient(120deg,#3a2408,#16284a 55%,#0b1426);border-color:#f5b942}.fx41.hot .fx41-t small{color:#f5b942;opacity:1}
+.fx41.amber{border-color:rgba(240,180,60,.55)}.fx41.bad{border-color:rgba(239,83,80,.6);background:linear-gradient(120deg,#4a1414,#16284a 60%,#0b1426)}
+.fx41-i{font-size:30px;line-height:1;flex:none}
+.fx41-t{display:flex;flex-direction:column;min-width:0;flex:1}
+.fx41-t small{font-size:10px;letter-spacing:.14em;text-transform:uppercase;opacity:.7}
+.fx41-t b{font-size:17px;margin:1px 0 2px}
+.fx41-t span{font-size:13px;opacity:.85}
+.fx41-go{font-size:28px;opacity:.6;flex:none}
 /* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
@@ -2000,7 +2020,9 @@ body.ice .tp38-head .sub,body.ice .tp38-head .eyebrow{color:rgba(13,34,54,0.9)!i
 body.ice .tp38-head h2{color:#0d2236!important}
 body.ice .fs39{background:rgba(255,255,255,0.86)}
 body.ice .fs39-in{box-shadow:0 24px 70px rgba(16,42,67,0.158)}
-body.ice .fs39-wl.l{background:rgba(249,237,237,0.9)}/* ===== Ice Cold base (generated rules follow) ===== */
+body.ice .fs39-wl.l{background:rgba(249,237,237,0.9)}
+@media (max-width:600px){body.ice .ar41-c{border:1px solid var(--hair,rgba(13,34,54,0.166));background:var(--glass,rgba(13,34,54,0.033))}}
+@media (max-width:600px){body.ice .ar41-c.on{background:var(--ta,var(--ta))}}/* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
 body.ice::before,body.ice::after{opacity:.0!important}
@@ -6920,7 +6942,7 @@ function startHero(){
 // ===================== VIEWS =====================
 const app=document.getElementById("app");
 const TAB_ICON={staff:"📋",tools:"🧰",settings:"⚙️",records:"📜",recruit:"🎯",finance:"💵",town:"🏙️",films:"🎬",nil:"💰",conspiracy:"🕵️",mp:"⛹️",arena:"🏟️",feed:"💬",weekly:"🗞️",preseason:"📖",locker:"🤝",practice:"🏋️",uniforms:"👕",trophies:"🏆",home:"🏠",news:"📰",schedule:"📅",standings:"📊",top25:"🏅",bracket:"🏀",leaders:"⭐",roster:"👥",plan:"📋",coach:"🧢",history:"🏛️"};
-const TABS=[["home","Home"],["mp","My Player"],["preseason","Preseason"],["news","News"],["weekly","This Week"],["schedule","Schedule"],["standings","Standings"],["top25","Rankings"],["bracket","Bracket"],["leaders","POY & stats"],["roster","Roster"],["practice","Practice"],["locker","Locker room"],["plan","Game plan"],["uniforms","Uniforms"],["coach","Coach"],["staff","Staff"],["arena","Arena"],["nil","NIL"],["feed","Courtside"],["conspiracy","Conspiracies"],["trophies","Trophy room"],["town","Town"],["films","Films"],["recruit","Recruiting"],["finance","Finances"],["records","Record book"],["tools","Tools"],["settings","Settings"],["history","Program"]];
+const TABS=[["home","Home"],["mp","My Player"],["preseason","Preseason"],["news","News"],["weekly","This Week"],["schedule","Schedule"],["standings","Standings"],["top25","Rankings"],["bracket","Bracket"],["leaders","POY & stats"],["roster","Roster"],["practice","Practice"],["locker","Locker room"],["plan","Game plan"],["uniforms","Uniforms"],["coach","Coach"],["staff","Staff"],["arena","Arena"],["nil","NIL"],["feed","Courtside"],["conspiracy","Conspiracies"],["trophies","Trophy room"],["town","Town"],["films","Films"],["recruit","Recruiting"],["finance","Finances"],["records","Record book"],["tools","Tools"],["settings","Settings"],["history","History"]];
 let lastView="",lastBase="",enterT=null,tabJump=false;
 function viewKey(){if(S&&S.phase==="h2h"&&!WATCH)return "h2h";return S?[S.tab,S.phase,S.off&&S.off.step,S.pv,!!WATCH,S.selShow&&S.selShow.done,S.selShow&&S.selShow.step,S.ybView,S.magIntro].join("|"):"select|"+TITLE.mode+"|"+H2H.tab+"|"+!!H2H.result}
 function render(){
@@ -7038,7 +7060,7 @@ function renderHub(){
   if(!tabs.some(([k])=>k===S.tab))S.tab="home";
   const jc=S.job.sec>=70?"good":S.job.sec>=45?"":"bad";
   const chip=(c,l,v)=>`<div class="chip" ${c?`data-c="${c}"`:""}><span>${l}</span><b>${v}</b></div>`;
-  const groups=[["Season",["home","preseason","news","weekly","schedule","standings","top25","bracket","feed","conspiracy"]],["Team",["mp","roster","practice","locker","plan","uniforms","coach","staff","arena","nil","town","recruit","finance"]],["Records",["leaders","records","trophies","history","films","tools","settings"]]];
+  const groups=AREAS41.map(a=>[a[2],a[3]]);
   const side=S.tab==="home"?[gamedayCard(),gotwCard(),lastGameHTML(),arcsCard(),feedCard(),wireCard()].filter(Boolean):[];const B18=badgeTokens();
   app.innerHTML=`
   <div class="teamband" style="--t1:${me.c1};--t2:${me.c2}" data-wm="${esc(me.abbr)}">
@@ -10231,11 +10253,9 @@ function roster40(h){
 }
 
 // Collapse the settings buttons at the bottom of every page into one tidy row.
-let FIT40={k:"",f:0};
-function fit40(){try{const n=app.querySelector(".tb-name");if(!n||!n.clientWidth)return;const k=n.textContent+"|"+innerWidth+"|"+(document.fonts?document.fonts.status:"");
-  if(FIT40.k===k){if(FIT40.f)n.style.setProperty("font-size",FIT40.f+"px","important");return}
-  const r=document.createRange();r.selectNodeContents(n);const tw=()=>r.getBoundingClientRect().width;let f=parseFloat(getComputedStyle(n).fontSize),k2=0,ch=false;
-  while(tw()>n.clientWidth-2&&f>16&&k2++<24){f-=1;ch=true;n.style.setProperty("font-size",f+"px","important")}FIT40={k,f:ch?f:0}}catch(e){}}
+function fit40(){try{const n=app.querySelector(".tb-name");if(!n||!n.clientWidth)return;
+  const r=document.createRange();r.selectNodeContents(n);const w=n.clientWidth-2;let f=parseFloat(getComputedStyle(n).fontSize),tw=r.getBoundingClientRect().width;
+  if(tw<=w)return;f=Math.max(16,Math.floor(f*w/tw));n.style.setProperty("font-size",f+"px","important");let k=0;while(r.getBoundingClientRect().width>w&&f>16&&k++<6){f-=1;n.style.setProperty("font-size",f+"px","important")}}catch(e){}}
 function foot40(){
   if(typeof app==="undefined"||!app.querySelector)return;const b=app.querySelector('[data-act="reset"]');if(!b)return;const row=b.parentElement;if(!row||row.closest(".ft40"))return;
   const d=document.createElement("details");d.className="ft40";if(S.confirmReset||S.ft40)d.open=true;d.innerHTML='<summary data-act="ft40">⚙️ Save, theme &amp; display options</summary>';row.parentNode.insertBefore(d,row);d.appendChild(row);
@@ -10258,7 +10278,74 @@ function patch40(){
   });
 }
 
-Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();
+// ===================== FIVE AREAS: HOME · TEAM · RECRUITING · SEASON · PROGRAM =====================
+// Every page lives in one of five areas. The bottom bar on phones and the top bar on iPad show the
+// same five, and each area remembers the page you were last on. Home leads with the one thing that matters most.
+
+const AREAS41=[
+  ["home","🏠","Home",["home","news","weekly","feed","conspiracy","preseason","mp"]],
+  ["team","👥","Team",["roster","practice","locker","plan","staff","coach","uniforms"]],
+  ["recruit","🎯","Recruiting",["recruit","nil"]],
+  ["season","📅","Season",["schedule","standings","top25","bracket","leaders"]],
+  ["program","🏛️","Program",["history","trophies","records","arena","town","finance","films","tools","settings"]],
+];
+const SHORT41={home:"Home",news:"News",weekly:"This Week",feed:"Courtside",conspiracy:"Conspiracies",preseason:"Preseason",mp:"My Player",roster:"Roster",practice:"Practice",locker:"Locker room",plan:"Game plan",staff:"Staff",coach:"Coach",uniforms:"Uniforms",recruit:"Recruiting",nil:"NIL",schedule:"Schedule",standings:"Standings",top25:"Rankings",bracket:"Bracket",leaders:"Awards & stats",history:"History",trophies:"Trophy room",records:"Record book",arena:"Arena",town:"Town",finance:"Finances",films:"Films",tools:"Tools",settings:"Settings"};
+function areaOf41(t){const a=AREAS41.find(x=>x[3].includes(t));return a?a[0]:"home"}
+function visTabs41(){try{return TABS.filter(([k])=>(k!=="bracket"||S.ncaa)&&(k!=="preseason"||(S.phase==="regular"&&!S.results.length))&&(k!=="weekly"||(S.weekly&&S.weekly.season===S.season))&&(k!=="mp"||isMP())&&!(isMP()&&typeof MP_HIDE!=="undefined"&&MP_HIDE.has(k))).map(x=>x[0])}catch(e){return TABS.map(x=>x[0])}}
+function areaTabs41(a){const v=new Set(visTabs41());const A=AREAS41.find(x=>x[0]===a);return A?A[3].filter(k=>v.has(k)):[]}
+
+function botbar41(tabs){
+  const B=badgeTokens(),un=feedUnread(),cur=areaOf41(S.tab);
+  return `<nav class="botbar bb41" aria-label="Main">${AREAS41.map(([k,i,l,ts])=>{const vis=ts.filter(t=>tabs.some(([x])=>x===t));if(!vis.length)return "";
+    const dot=vis.some(t=>t!==S.tab&&hasDot(t,B)),badge=k==="home"&&un&&S.tab!=="feed"?`<span class="nbadge">${Math.min(99,un)}</span>`:dotHTML(dot);
+    return `<button class="bb ${cur===k?"on":""}" data-act="area41" data-k="${k}" aria-current="${cur===k?"page":"false"}"><span class="bi">${i}${badge}</span>${l}</button>`}).join("")}</nav><div class="bb-space"></div>`;
+}
+function areaChips41(){
+  const a=areaOf41(S.tab),ts=areaTabs41(a);if(ts.length<2)return "";const B=badgeTokens(),un=feedUnread();
+  return `<div class="ar41" role="tablist" aria-label="${esc(AREAS41.find(x=>x[0]===a)[2])} pages">${ts.map(k=>`<button class="ar41-c ${S.tab===k?"on":""}" role="tab" aria-selected="${S.tab===k}" data-act="tab" data-t="${k}">${TAB_ICON[k]||""} ${esc(SHORT41[k]||k)}${k==="feed"&&un&&S.tab!=="feed"?` <span class="nbadge">${Math.min(99,un)}</span>`:dotHTML(S.tab!==k&&hasDot(k,B))}</button>`).join("")}</div>`;
+}
+
+// ---------- The one thing that matters right now ----------
+function focus41(){
+  if(!G25())return null;const u=S.user,me=T(u),out=[];
+  const add=(pri,icon,title,sub,act,t,tone)=>out.push({pri,icon,title,sub,act,t,tone});
+  try{
+    const ug=S.phase==="regular"||S.phase==="ctourn"||S.phase==="ncaa"?userGame():null;
+    if(ug){const o=ug.h===u?ug.a:ug.h,ro=rankOf(o),riv=rivalryOf(ug.h,ug.a),site=ug.neutral?"vs":ug.h===u?"vs":"at";
+      if(S.phase==="ncaa")add(100,"🏀","March Madness",`${site} ${ro<=25?`No. ${ro} `:""}${T(o).name} — win or go home.`,"tab","bracket","hot");
+      else if(S.phase==="ctourn")add(95,"🏆","Conference tournament",`${site} ${T(o).name}. Win and keep playing.`,"tab","schedule","hot");
+      else if(riv)add(92,"🔥","Rivalry game",`${site} ${T(o).name} — ${riv}.`,"tab","plan","hot");
+      else if(ro<=10)add(90,"📺","Big game",`${site} No. ${ro} ${T(o).name}. A win here gets voters' attention.`,"tab","plan","hot");
+      else if(ro<=25)add(80,"⭐","Ranked opponent",`${site} No. ${ro} ${T(o).name}.`,"tab","plan","");}
+    const out_=me.roster.filter(p=>p.inj&&starters(me).includes(p));
+    if(out_.length)add(70,"🩹",`${out_[0].n} is out`,`Your starting ${out_[0].pos} misses ${out_[0].inj} more game${out_[0].inj===1?"":"s"}. Check your depth chart.`,"tab","roster","amber");
+    const sad=me.roster.filter(p=>(p.rel??60)<25).sort((a,b)=>a.rel-b.rel)[0];
+    if(sad)add(75,"😤",`${sad.n} is unhappy`,`He's thinking about the transfer portal. A talk could fix it.`,"tab","roster","amber");
+    const R=typeof rt==="function"&&S.phase==="regular"?rt():null;
+    if(R){const hot=R.pool.filter(c=>c.committed==null&&c.offered&&c.st>=4).map(c=>{const top=rtTop(c);const lead=top[0];return {c,lead,mine:c.int[u]||0}}).filter(x=>x.lead&&+x.lead[0]!==u&&x.lead[1]-x.mine<10).sort((a,b)=>b.c.st-a.c.st)[0];
+      if(hot)add(72,"🎯",`Battle for ${hot.c.n}`,`${T(+hot.lead[0]).name} leads for the ${hot.c.st}-star ${hot.c.pos}. You're close.`,"tab","recruit","");}
+    if(S.job&&S.job.sec<35)add(85,"🪑","Hot seat",`Job security is ${Math.round(S.job.sec)}. Your AD wants wins.`,"tab","coach","bad");
+    if(S.phase==="selection")add(99,"📺","Selection Sunday","Find out if you're dancing.","tab","home","hot");
+  }catch(e){}
+  const vis=new Set(visTabs41());return out.filter(x=>vis.has(x.t)).sort((a,b)=>b.pri-a.pri)[0]||null;
+}
+function focusHTML41(){
+  const f=focus41();if(!f)return "";
+  return `<button class="fx41 ${f.tone}" data-act="${f.act}" data-t="${f.t}"><span class="fx41-i" aria-hidden="true">${f.icon}</span><span class="fx41-t"><small>Right now</small><b>${esc(f.title)}</b><span>${esc(f.sub)}</span></span><span class="fx41-go" aria-hidden="true">›</span></button>`;
+}
+
+function patch41(){
+  botbarHTML=function(tabs){return botbar41(tabs)};
+  const tb=ACT.tab;ACT.tab=d=>{tb(d);S.ar41=S.ar41||{};S.ar41[areaOf41(d.t)]=d.t};
+  Object.assign(ACT,{area41(d){const ts=areaTabs41(d.k);if(!ts.length)return;S.ar41=S.ar41||{};
+    if(areaOf41(S.tab)===d.k&&S.tab!==ts[0]&&!S.pv){ACT.tab({t:ts[0]});return}   // tapping the current area goes back to its main page
+    const t=S.ar41[d.k]&&ts.includes(S.ar41[d.k])?S.ar41[d.k]:ts[0];S.pv=null;ACT.tab({t});if(typeof scrollTo==="function")scrollTo(0,0)}});
+  const rh=renderHub;renderHub=function(){rh();try{if(typeof app==="undefined"||!app.querySelector)return;
+    const nav=app.querySelector(".navgroups");const chips=areaChips41();if(nav&&chips)nav.insertAdjacentHTML("afterend",chips);
+    if(S.tab==="home"){const f=focusHTML41(),hm=app.querySelector(".hubmain");if(f&&hm)hm.insertAdjacentHTML("afterbegin",f)}}catch(e){}};
+}
+
+Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();
 window.claude?.hot?.snapshot?.(()=>({S}));
 // One-time repair for saves from before the development fix: a practice drill let your players climb to 99.
 // Ratings above 84 on teams you've coached are pulled back toward realistic levels; everyone keeps their rank order.
