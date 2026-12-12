@@ -54,7 +54,7 @@ function adjApply(W){
   const bits=[A.d!==plan(u).d?DSCH[A.d].name:null,A.focus!=="none"?FOCUS[A.focus].toLowerCase():null,A.stop&&PL[A.stop]&&star?`${PL[A.stop].n} on ${star.n}`:null].filter(Boolean);
   if(bits.length)say(g,`Halftime adjustments for ${T(u).abbr}: ${bits.join(", ")}.`,true);
 }
-const htSimOn=()=>S&&S.htSim!==false;
+const htSimOn=()=>S&&S.htSim===true;
 
 // ---------- Injuries ----------
 const INJ=[["Sprained ankle",1,3,30],["Bruised knee",1,2,14],["Illness",1,1,10],["Concussion",2,5,10],["Hamstring strain",2,6,12],["High ankle sprain",4,8,8],["Broken hand",6,10,5],["Stress fracture in foot",8,14,4],["Torn meniscus",6,12,3],["Torn ACL",0,0,2.5],["Torn Achilles",0,0,1]];

@@ -221,7 +221,7 @@ function patch36(){
     try{if(G25()){const mine=S.results.slice(n0).find(g=>g.h===S.user||g.a===S.user);if(mine&&ug)fanGame(mine,wp);sitRoll();if(leg0&&S.phase==="offseason")legAfter(leg0)}}catch(e){}return x};
   const ls=ACT.lockSched;ACT.lockSched=function(d){ls&&ls(d);try{fwBuild()}catch(e){}};
   const ts=tabSchedule;tabSchedule=function(){let h=ts();try{if(G25()){const c=chMine(),g=c&&myPair(CH_DAY)&&chOf(...myPair(CH_DAY));if(g){const ds=esc(fmtDate(dayDate(CH_DAY))),i=h.indexOf(ds),j=i<0?-1:h.indexOf('<span class="tag">Non-conf</span>',i);if(j>0&&j<h.indexOf("</tr>",i))h=h.slice(0,j)+`<span class="tag">${esc(g.name)}</span>`+h.slice(j+33)}h+=fwHTML()+chHTML()}}catch(e){}return h};
-  const nc=nextCard;nextCard=function(){const h=nc();try{if(G25())return sitCard()+fwStrip()+h+fanHTML()}catch(e){}return h};
+  const nc=nextCard;nextCard=function(){const h=nc();try{if(G25())return sitCard()+fwStrip()+h}catch(e){}return h};
   const th=tabHistory;tabHistory=function(){return (G25()?legHTML():"")+th()};
   const ta=tabArena;tabArena=function(){return (G25()?fanHTML():"")+ta()};
   const af=attFill;attFill=function(r,tid){let f=af(r,tid);try{if(G25()&&tid===S.user&&S.fan36&&S.fan36.team===S.user)f=clamp(f+(S.fan36.v-55)/400,.15,1)}catch(e){}return f};

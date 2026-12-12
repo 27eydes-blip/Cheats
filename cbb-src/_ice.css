@@ -303,3 +303,6 @@ body.ice .tp38-head h2{color:#0d2236}
 body.ice .tp38-head .sub,body.ice .tp38-head .eyebrow{color:rgba(13,34,54,0.85)}
 body.ice .tp38-head .sub,body.ice .tp38-head .eyebrow{color:rgba(13,34,54,0.9)!important}
 body.ice .tp38-head h2{color:#0d2236!important}
+body.ice .fs39{background:rgba(255,255,255,0.86)}
+body.ice .fs39-in{box-shadow:0 24px 70px rgba(16,42,67,0.158)}
+body.ice .fs39-wl.l{background:rgba(249,237,237,0.9)}
