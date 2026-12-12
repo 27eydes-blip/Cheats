@@ -776,3 +776,6 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .plan-carry { margin: 1rem 0 0; padding-top: .9rem; border-top: 1px solid var(--ice-2); font-weight: 600; font-size: .95rem; color: var(--ink); }
 .plan-carry + .plan-sub { border-top: 0; padding-top: 0; margin-top: .7rem; }
 .plan-list.once { flex: none; margin-bottom: 0; }
+
+/* Logo in the footer, 2026-12-12 */
+.footer-logo { display: block; height: 30px; width: auto; margin-bottom: 1rem; }

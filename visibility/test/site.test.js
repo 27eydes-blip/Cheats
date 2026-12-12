@@ -127,3 +127,22 @@ test('the plans on the home page match the packages in config.js', async () => {
   assert.deepEqual(cards, PACKAGES.map((p) => [p.id, p.name, usd(p.monthly), usd(p.setup)]));
   assert.match(text, /Every plan has a 3-month minimum/);
 });
+
+test('the logo (answer bubble) shows on every page, with favicons, app icons and a share image', () => {
+  const pages = ['index.html', '404.html', 'privacy/index.html', 'cc/index.html'];
+  for (const p of pages) {
+    const page = readFileSync(new URL(p, pub), 'utf8');
+    assert.match(page, /src="\/brand\/(logo|mark)\.svg"/, `${p} shows the logo`);
+    assert.match(page, /<link rel="icon" href="\/favicon\.ico"/, `${p} links favicon.ico`);
+    assert.match(page, /<link rel="icon" href="\/favicon\.svg" type="image\/svg\+xml">/, `${p} links favicon.svg`);
+  }
+  assert.match(html, /<a class="brand" href="\/" aria-label="Gleyde Marketing, home">\s*<img class="brand-logo" src="\/brand\/logo\.svg"/);
+  assert.match(html, /<meta property="og:image" content="https:\/\/marketing\.gleyde\.com\/brand\/og\.png">/);
+  assert.match(html, /"logo": "https:\/\/marketing\.gleyde\.com\/brand\/icon-512\.png"/);
+  for (const f of ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png', 'site.webmanifest', 'brand/logo.svg', 'brand/logo-dark.svg', 'brand/logo-white.svg', 'brand/mark.svg', 'brand/icon-192.png', 'brand/icon-512.png', 'brand/og.png']) {
+    assert.ok(readFileSync(new URL(f, pub)).length > 100, `${f} exists`);
+  }
+  const manifest = JSON.parse(readFileSync(new URL('site.webmanifest', pub), 'utf8'));
+  for (const i of manifest.icons) assert.ok(readFileSync(new URL('.' + i.src, pub)).length > 100, `${i.src} exists`);
+  assert.match(readFileSync(new URL('favicon.svg', pub), 'utf8'), /#1f6feb/, 'favicon is the blue bubble');
+});

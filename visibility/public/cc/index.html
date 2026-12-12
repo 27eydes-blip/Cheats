@@ -6,7 +6,9 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Command Center | Gleyde Marketing</title>
 <meta name="description" content="Private Gleyde Command Center.">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/cc/base.css">
 <link rel="stylesheet" href="/cc/cc.css">
@@ -17,7 +19,7 @@
 
 <div id="login-screen" class="login" hidden>
   <main class="card login-card">
-    <div class="ornament" aria-hidden="true"><span></span></div>
+    <img class="login-mark" src="/brand/mark.svg" width="64" height="64" alt="">
     <h1>Command Center</h1>
     <p class="muted center">Gleyde Marketing · team only</p>
     <form id="login-form" novalidate>
@@ -42,7 +44,7 @@
 
 <div id="app" hidden>
   <header class="cc-top">
-    <a class="brand" href="#/call">Gleyde<small>Command Center</small></a>
+    <a class="brand" href="#/call"><img class="brand-mark" src="/brand/mark.svg" width="64" height="64" alt=""><span>Gleyde<small>Command Center</small></span></a>
     <nav class="cc-nav" aria-label="Command Center" id="cc-nav"></nav>
     <div class="cc-user"><span id="who"></span> <button class="btn small ghost" type="button" id="pw-btn">Password</button> <button class="btn small ghost" type="button" id="logout">Sign out</button></div>
   </header>

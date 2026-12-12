@@ -69,13 +69,14 @@ export function reportHtml(m, token) {
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="AI Visibility Report for ${e(m.business)}: score, top problems, quick wins and a 30/60/90 day plan.">
 <title>AI Visibility Report: ${e(m.business)} | Gleyde Marketing</title>
+<link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/report.css">
 </head>
 <body class="report">
 <a class="skip" href="#main">Skip to content</a>
-<header class="r-top no-print"><div class="wrap"><a class="brand" href="/"><span>Gleyde<small>AI Visibility</small></span></a>
+<header class="r-top no-print"><div class="wrap"><a class="brand" href="/" aria-label="Gleyde Marketing, home"><img class="brand-logo" src="/brand/logo-dark.svg" width="341" height="64" alt=""></a>
 <div class="actions"><a class="btn" href="/r/${e(token)}.pdf" download>Download PDF</a><button class="btn ghost" type="button" id="print">Print</button></div></div></header>
 <main id="main" class="wrap r-main">
   <section class="r-cover">

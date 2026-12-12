@@ -57,6 +57,28 @@ export class Pdf {
     const p = `${cx} ${cy + r} m ${cx + r} ${cy} l ${cx} ${cy - r} l ${cx - r} ${cy} l h`;
     this.ops.push(fill ? `${rgb(color)} rg ${p} f` : `${rgb(color)} RG ${w} w ${p} S`);
   }
+  // The Gleyde Marketing logo mark (blue chat bubble with a white G), drawn from the 56-unit
+  // design in public/brand/mark.svg. (x, y) is the top-left corner, size is the width in points.
+  logoMark(x, y, size, bubble = '#1f6feb', letter = '#ffffff') {
+    const k = size / 56, X = (u) => (x + u * k).toFixed(2), Y = (v) => (y - v * k).toFixed(2), c = 0.5523 * 14;
+    const P = (u, v) => `${X(u)} ${Y(v)}`;
+    const body = [`${P(14, 0)} m`, `${P(42, 0)} l`, `${P(42 + c, 0)} ${P(56, 14 - c)} ${P(56, 14)} c`, `${P(56, 30)} l`,
+      `${P(56, 30 + c)} ${P(42 + c, 44)} ${P(42, 44)} c`, `${P(24.5, 44)} l`, `${P(11.6, 55)} l`, `${P(11, 43.6)} l`,
+      `${P(14 - c, 44)} ${P(0, 30 + c)} ${P(0, 30)} c`, `${P(0, 14)} l`, `${P(0, 14 - c)} ${P(14 - c, 0)} ${P(14, 0)} c`, 'h'].join(' ');
+    this.ops.push(`${rgb(bubble)} rg ${body} f`);
+    // G: an arc from 42 degrees round the left side to 0 degrees, then the bar back to the centre.
+    const cx = 28, cy = 22, r = 11.2, deg = Math.PI / 180;
+    const pt = (a) => [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+    let a0 = 42 * deg; const end = 360 * deg; const parts = [`${P(...pt(a0))} m`];
+    while (a0 < end - 1e-6) {
+      const a1 = Math.min(a0 + 90 * deg, end), t = (4 / 3) * Math.tan((a1 - a0) / 4);
+      const [x0, y0] = pt(a0), [x3, y3] = pt(a1);
+      parts.push(`${P(x0 - t * r * Math.sin(a0), y0 - t * r * Math.cos(a0))} ${P(x3 + t * r * Math.sin(a1), y3 + t * r * Math.cos(a1))} ${P(x3, y3)} c`);
+      a0 = a1;
+    }
+    parts.push(`${P(cx + 0.6, cy)} l`);
+    this.ops.push(`${rgb(letter)} RG ${(5.4 * k).toFixed(2)} w 1 J 1 j ${parts.join(' ')} S 0 J 0 j`);
+  }
   text(x, y, s, { font = 'F1', size = 10, color = '#0f1e3d' } = {}) {
     this.ops.push(`BT /${font} ${size} Tf ${rgb(color)} rg ${x.toFixed(1)} ${y.toFixed(1)} Td (${esc(s)}) Tj ET`);
   }
@@ -120,7 +142,8 @@ export function reportPdf(m, reportUrl) {
   // cover band
   d.rect(0, d.H - 230, W, 230, '#0a1630');
   d.line(M, d.H - 40, W - M, d.H - 40, '#22d3ee', 0.6);
-  d.text(M, d.H - 62, 'GLEYDE AI VISIBILITY  ·  AI VISIBILITY REPORT', { font: 'F2', size: 8.5, color: '#22d3ee' });
+  d.logoMark(M, d.H - 50, 20);
+  d.text(M + 28, d.H - 64, 'GLEYDE MARKETING  ·  AI VISIBILITY REPORT', { font: 'F2', size: 8.5, color: '#22d3ee' });
   let ty = d.H - 100;
   for (const ln of wrap(m.business.toUpperCase(), 'F3', 24, W - 2 * M - 150)) { d.text(M, ty, ln, { font: 'F3', size: 24, color: '#eef5ff' }); ty -= 28; }
   d.text(M, ty - 4, `${m.industry} · ${m.city}${m.state ? ', ' + m.state : ''}`, { size: 11, color: '#e1eaf8' });
