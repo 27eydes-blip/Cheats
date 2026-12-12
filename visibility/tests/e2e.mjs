@@ -342,13 +342,21 @@ try {
   const ch = await caller.textContent('#view');
   assert.match(ch, /Dials/); assert.match(ch, /Your upcoming audits/); assert.match(ch, /Earnings/); assert.match(ch, /Team goal this week/);
   await caller.screenshot({ path: out + 'cc-home-caller.png', fullPage: true });
+  log('caller sees only their own commission on My pay');
+  assert.equal(await caller.locator('#cc-nav a[data-view=payouts]').count(), 0, 'no Payouts tab for callers');
+  await caller.goto(url + '/team/#/mypay');
+  await caller.waitForSelector('text=paid so far');
+  const mp = await caller.textContent('#view');
+  assert.match(mp, /25% of setup \+ 25% of months 1-3/); assert.match(mp, /Setup fee/); assert.match(mp, /Paid/);
+  await caller.screenshot({ path: out + 'cc-mypay.png', fullPage: true });
+  assert.equal(await admin.locator('#cc-nav a[data-view=mypay]').count(), 0, 'owners use Payouts, not My pay');
   await admin.goto(url + '/team/#/home');
   await admin.waitForSelector('text=Team overview');
   const ah = await admin.textContent('#view');
   assert.match(ah, /Needs you/); assert.match(ah, /Casey New signed up/); assert.match(ah, /New monthly revenue/); assert.match(ah, /Alex Rivera/);
   await admin.screenshot({ path: out + 'cc-home-admin.png', fullPage: true });
   await caller.setViewportSize({ width: 390, height: 844 });
-  await caller.reload(); await caller.waitForSelector('#start-calling');
+  await caller.goto(url + '/team/#/home'); await caller.waitForSelector('#start-calling');
   assert.ok(await caller.evaluate(() => document.documentElement.scrollWidth <= 390), 'caller home fits a phone');
   await caller.screenshot({ path: out + 'cc-home-caller-phone.png', fullPage: true });
 
