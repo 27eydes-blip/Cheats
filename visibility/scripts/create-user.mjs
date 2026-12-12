@@ -23,4 +23,4 @@ const q = (s) => (s === null ? 'NULL' : `'${String(s).replace(/'/g, "''")}'`);
 const sql = `INSERT INTO users (email, name, role, pass_hash, salt, payout_key, created_at) VALUES (${q(email)}, ${q(name)}, ${q(role)}, ${q(h.hash)}, ${q(h.salt)}, ${q(payout)}, ${Date.now()})
 ON CONFLICT(email) DO UPDATE SET name = excluded.name, role = excluded.role, pass_hash = excluded.pass_hash, salt = excluded.salt, payout_key = excluded.payout_key, active = 1;`;
 execFileSync('npx', ['wrangler', 'd1', 'execute', 'visibility-db', args.remote ? '--remote' : '--local', '--command', sql], { stdio: 'inherit' });
-console.log(`\n${role} ${email} is ready. Password (shown once): ${password}\nSign in at /cc/ and change it under "Password".`);
+console.log(`\n${role} ${email} is ready. Password (shown once): ${password}\nSign in at /team/ and change it under "Password".`);

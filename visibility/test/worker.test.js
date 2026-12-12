@@ -186,3 +186,32 @@ test('public booking: lists open times, books one, refuses a taken or made-up ti
   await worker.fetch(post('/api/book', { ...who, startsAt: open.slots[5].start, company_website: 'spam' }), env, ctx);
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM meetings').first('n'), 1);
 });
+
+test('old addresses and www move permanently to gleydemarketing.com, same path', async () => {
+  const env = mkEnv();
+  for (const host of ['marketing.gleyde.com', 'visibility.gleyde.com', 'www.gleydemarketing.com']) {
+    const r = await worker.fetch(new Request(`https://${host}/r/abc?x=1`), env, ctx);
+    assert.equal(r.status, 301);
+    assert.equal(r.headers.get('location'), 'https://gleydemarketing.com/r/abc?x=1');
+    const p = await worker.fetch(new Request(`https://${host}/api/audit`, { method: 'POST', body: '{}' }), env, ctx);
+    assert.equal(p.status, 308);
+  }
+  const home = await worker.fetch(new Request('https://gleydemarketing.com/'), env, ctx);
+  assert.equal(home.status, 200);
+});
+
+test('the Command Center lives at /team/ and /cc forwards there', async () => {
+  const seen = [];
+  const env = mkEnv({ ASSETS: { fetch: async (r) => { seen.push(new URL(r.url).pathname); return new Response('cc', { headers: { 'content-type': 'text/html' } }); } } });
+  const team = await worker.fetch(new Request(BASE + '/team/'), env, ctx);
+  assert.equal(team.status, 200);
+  assert.deepEqual(seen, ['/cc/']);
+  assert.equal(team.headers.get('x-robots-tag'), 'noindex, nofollow');
+  for (const path of ['/cc', '/cc/', '/team']) {
+    const r = await worker.fetch(new Request(BASE + path), env, ctx);
+    assert.equal(r.status, 301);
+    assert.equal(r.headers.get('location'), '/team/');
+  }
+  const photo = await worker.fetch(new Request(BASE + '/team/sam-eyde.webp'), env, ctx);
+  assert.equal(photo.status, 200);
+});

@@ -46,7 +46,7 @@ export async function signup(req, env, ctx) {
   const exists = await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first();
   if (!exists) {
     await env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, active, created_at) VALUES (?, ?, 'caller', ?, ?, 0, ?)").bind(email, name, h.hash, h.salt, t).run();
-    const notify = sendEmail(env, { to: BRAND.presenterEmails, subject: `New caller account request: ${name}`, text: `${name} <${email}> asked for a caller account.\n\nActivate it (and give them a niche) on the Team page: ${siteUrl(env, req)}/cc/#/team\nIf you do not know this person, leave it inactive.` });
+    const notify = sendEmail(env, { to: BRAND.presenterEmails, subject: `New caller account request: ${name}`, text: `${name} <${email}> asked for a caller account.\n\nActivate it (and give them a niche) on the Team page: ${siteUrl(env, req)}/team/#/team\nIf you do not know this person, leave it inactive.` });
     if (ctx?.waitUntil) ctx.waitUntil(notify); else await notify;
   }
   return json({ ok: true, message: REQUESTED });
@@ -55,7 +55,7 @@ export async function signup(req, env, ctx) {
 export async function verify(req, env) {
   const url = new URL(req.url);
   const token = url.searchParams.get('token') || '';
-  const back = (q) => new Response(null, { status: 303, headers: { location: `/cc/?${q}` } });
+  const back = (q) => new Response(null, { status: 303, headers: { location: `/team/?${q}` } });
   if (!token || token.length > 100) return back('verify=bad');
   const row = await env.DB.prepare('SELECT * FROM signup_tokens WHERE token_hash = ? AND expires > ?').bind(await sha256(token), Date.now()).first();
   if (!row) return back('verify=bad');

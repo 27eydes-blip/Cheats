@@ -137,8 +137,8 @@ test('the logo (answer bubble) shows on every page, with favicons, app icons and
     assert.match(page, /<link rel="icon" href="\/favicon\.svg" type="image\/svg\+xml">/, `${p} links favicon.svg`);
   }
   assert.match(html, /<a class="brand" href="\/" aria-label="Gleyde Marketing, home">\s*<img class="brand-logo" src="\/brand\/logo\.svg"/);
-  assert.match(html, /<meta property="og:image" content="https:\/\/marketing\.gleyde\.com\/brand\/og\.png">/);
-  assert.match(html, /"logo": "https:\/\/marketing\.gleyde\.com\/brand\/icon-512\.png"/);
+  assert.match(html, /<meta property="og:image" content="https:\/\/gleydemarketing\.com\/brand\/og\.png">/);
+  assert.match(html, /"logo": "https:\/\/gleydemarketing\.com\/brand\/icon-512\.png"/);
   for (const f of ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png', 'site.webmanifest', 'brand/logo.svg', 'brand/logo-dark.svg', 'brand/logo-white.svg', 'brand/mark.svg', 'brand/icon-192.png', 'brand/icon-512.png', 'brand/og.png']) {
     assert.ok(readFileSync(new URL(f, pub)).length > 100, `${f} exists`);
   }

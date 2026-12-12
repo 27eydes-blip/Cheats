@@ -15,9 +15,27 @@ import { reportPdf } from './pdf.js';
 import { handleCc } from './cc/api.js';
 import { handleSlots, handleBook } from './booking.js';
 
+// gleydemarketing.com is the only address. The old ones (and www) answer with a permanent
+// redirect to the same path, so every old link, report and email keeps working.
+const HOME_HOST = 'gleydemarketing.com';
+const OLD_HOSTS = new Set(['www.gleydemarketing.com', 'marketing.gleyde.com', 'visibility.gleyde.com']);
+// The Command Center (cold callers' login) lives at /team/. Its files stay in public/cc/;
+// /cc and /cc/ forward to /team/ (the browser keeps the #/page part).
+const TEAM = new Set(['/team', '/team/', '/team/index.html']);
+const OLD_CC = new Set(['/cc', '/cc/', '/cc/index.html']);
+
+function moved(location, req) {
+  // 301 for page loads; 308 keeps the method and body for a form or API call made to an old address
+  const status = req.method === 'GET' || req.method === 'HEAD' ? 301 : 308;
+  return new Response(null, { status, headers: { location, 'cache-control': 'public, max-age=86400' } });
+}
+
 export async function route(req, env, ctx, deps) {
   const url = new URL(req.url);
   const p = url.pathname;
+  if (OLD_HOSTS.has(url.hostname)) return moved(`https://${HOME_HOST}${p}${url.search}`, req);
+  if (OLD_CC.has(p)) return moved(`/team/${url.search}`, req);
+  if (p === '/team') return moved(`/team/${url.search}`, req);
   if (p.startsWith('/api/')) {
     if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) return err(403, 'Cross-site request refused.');
     if (p === '/api/health') return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
@@ -35,6 +53,7 @@ export async function route(req, env, ctx, deps) {
     const pre = await homeBrotli(req, env, url);
     if (pre) return pre;
   }
+  if (TEAM.has(p)) req = new Request(new URL('/cc/', url), req);
   const res = p.startsWith('/_br/') ? new Response(null, { status: 404 }) : await env.ASSETS.fetch(req);
   if (res.status === 404) {
     const nf = await env.ASSETS.fetch(new Request(new URL('/404', url), req));
@@ -102,7 +121,7 @@ export default {
         res = err(500, 'Something went wrong on our side. Please try again.');
       }
     }
-    const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cc');
+    const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cc') || TEAM.has(p);
     return withSecurity(res, { noindex: privatePath, noStore: privatePath, https: u.protocol === 'https:' });
   },
 };
