@@ -1828,6 +1828,16 @@ body.ice .rj47-in h2,.rj47-in h2{color:#fff!important;margin:10px 0 6px}
 .at47-p .pface,.lg47c .pface{width:56px;height:56px;flex:none;display:inline-flex}.at47-p .pface svg,.lg47c .pface svg{width:56px!important;height:56px!important}
 .osm46-mop .pface{width:48px;height:48px;margin:0;flex:none}.osm46-mop .pface svg{width:48px!important;height:48px!important}.at47-p .pface,.lg47c .pface{margin:0;vertical-align:0}
 body.ice .tl47-ms>div::before{background:#3b82f6}body.ice .tl47-ms>div.big::before{background:#f0b400}body.ice .tl47-y.t i,body.ice .tl47-k .t::before{background:#f0b400}
+/* First-week guide */
+.g48 h3{margin:0}
+.g48-bar{height:6px;border-radius:4px;background:rgba(127,140,170,.2);overflow:hidden}.g48-bar i{display:block;height:100%;background:linear-gradient(90deg,#22a36b,#6ed2ff);transition:width .4s ease}
+.g48-l{display:flex;flex-direction:column;gap:6px}
+.g48-s{display:flex;align-items:center;gap:10px;text-align:left;padding:9px 10px;border-radius:12px;border:1px solid var(--line,rgba(127,140,170,.25));background:transparent;color:inherit;font:inherit;cursor:pointer}
+.g48-s b{display:block;font-size:14px}.g48-s small{display:block;opacity:.7;font-size:12px;margin-top:1px}
+.g48-i{width:28px;height:28px;flex:none;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(127,140,170,.15);font-size:14px}
+.g48-s.done{opacity:.55}.g48-s.done .g48-i{background:#22a36b;color:#fff;font-weight:900}
+.g48-s.cur{border-color:var(--accent,#3b82f6);box-shadow:0 0 0 1px var(--accent,#3b82f6)}
+body.ice .g48-bar i{background:linear-gradient(90deg,#22a36b,#3b82f6)}
 /* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
@@ -2220,7 +2230,11 @@ body.ice .ice .selstage .eyebrow{color:var(--ta-d)!important}
 body.ice .ice .selwait b,body.ice .ice .selwait span,body.ice .ice .selcall{color:#0d2236!important}
 body.ice .bk46-g .me{background:color-mix(in srgb,var(--accent,var(--ta)) 16%,transparent)}
 body.ice .bk46-g.mine{border-color:var(--accent,color-mix(in srgb,var(--ta) 100%,transparent));box-shadow:0 0 0 1px var(--accent,color-mix(in srgb,var(--ta) 45%,transparent))}
-body.ice .lg47c{border-color:color-mix(in srgb,var(--ta) 60%,transparent)!important}/* ===== Ice Cold base (generated rules follow) ===== */
+body.ice .lg47c{border-color:color-mix(in srgb,var(--ta) 60%,transparent)!important}
+body.ice .g48-bar i{background:linear-gradient(90deg,#22a36b,var(--ta))}
+body.ice .g48-s.done .g48-i{color:#0d2236}
+body.ice .g48-s.cur{border-color:var(--accent,color-mix(in srgb,var(--ta) 100%,transparent));box-shadow:0 0 0 1px var(--accent,color-mix(in srgb,var(--ta) 45%,transparent))}
+body.ice .ice .g48-bar i{background:linear-gradient(90deg,#22a36b,var(--ta))}/* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
 body.ice::before,body.ice::after{opacity:.0!important}
@@ -2926,7 +2940,16 @@ function confStandings(c){
 }
 // Pregame odds: expected margin from ratings and home court.
 const HFA_PTS=h=>1.6+h*.55;
-function expMargin(h,a,neutral){return (ovr(T(h))-ovr(T(a)))*.95+(neutral?0:HFA_PTS(T(h).hfa))}
+function expMargin(h,a,neutral){const m=(ovr(T(h))-ovr(T(a)))*.95+(neutral?0:HFA_PTS(T(h).hfa));return m+seedAdj(h,a,m)}
+// First round of the NCAA Tournament: games lean toward the historical point spread for that seed pairing.
+// Twelve seeds are better than their ratings say (veteran mid-major champions), and 16 seeds almost never win.
+const SEEDLINE={1:25,2:17,3:12.5,4:9,5:6,6:3.5,7:2.5,8:1};
+function seedAdj(h,a,m){try{const N=S&&S.phase==="ncaa"&&S.ncaa;if(!N||N.round<1)return 0;const sh=N.seed[h],sa=N.seed[a];if(sh==null||sa==null||sh===sa)return 0;
+  if(N.round===1&&sh+sa===17){const line=(sh<sa?1:-1)*SEEDLINE[Math.min(sh,sa)];return (line-m)*.7}
+  // Later rounds: a seed is a whole season of evidence, so the better seed gets some of that credit back.
+  const line=clamp((sa-sh)*2,-20,20);return (line-m)*.5}catch(e){return 0}}
+function seedEdge(id,h,a){const m=(ovr(T(h))-ovr(T(a)))*.95,d=seedAdj(h,a,m);return d?(id===h?1:-1)*d/SEDGE:0}
+let SEDGE=280;
 function winProb(h,a,neutral){return 1/(1+Math.exp(-expMargin(h,a,neutral)/6.2))}
 function lineFor(h,a,neutral){const m=Math.round(expMargin(h,a,neutral)*2)/2;if(Math.abs(m)<.5)return "Pick'em";return `${T(m>0?h:a).abbr} -${Math.abs(m).toFixed(1)}`}
 
@@ -2944,7 +2967,7 @@ function newGame(gm,txt){
   gameBadges(g);
   g.hfa=gm.neutral?0:.0045+T(home).hfa*.0019;
   const mo=id=>clamp((S.mo&&S.mo[id])||0,-3,3)*.0025;
-  const edge=id=>mo(id)+schemeFitEdge(id)+(me(id)?(isSeniorNight(gm)?.005:0)+dif().edge+(anaOn()?.003:0)+fac("film")*.004+(id===away&&!gm.neutral?fac("travel")*.003:0)+S.coach.off*.006:0)+((id===home||id===away)&&!me(id)&&(home===S.user||away===S.user)&&defendingChamp()?.004:0);
+  const edge=id=>mo(id)+schemeFitEdge(id)+(me(id)?(isSeniorNight(gm)?.005:0)+dif().edge+(anaOn()?.003:0)+fac("film")*.004+(id===away&&!gm.neutral?fac("travel")*.003:0)+S.coach.off*.006:0)+((id===home||id===away)&&!me(id)&&(home===S.user||away===S.user)&&defendingChamp()?.004:0)+(gm.type==="ncaa"?seedEdge(id,home,away):0);
   const dedge=id=>me(id)?S.coach.def*.006+fac("film")*.004:0;
   g.pb=home===S.user||away===S.user?pracBoost(S.user):null;
   g.edge={[home]:edge(home),[away]:edge(away)};g.dedge={[home]:dedge(home),[away]:dedge(away)};
@@ -2992,6 +3015,8 @@ function setLineup(g,id,fresh){
     used.add(p.id);out.push(p);
   }
   if(typeof lineupHook==="function"){const o2=lineupHook(g,id,out,fresh);if(o2&&o2.length===5)out.splice(0,out.length,...o2)}
+  // Safety net: anyone on the floor gets ratings even if they joined after tip-off.
+  for(const p of out)if(!g.A[p.id]){const o={};for(const k of SK)o[k]=attrVal(p,k);g.A[p.id]=o}
   creditMin(g,id);g.lu[id]=out;g.stint[id]=150+rnd()*220;
   // Cache what the possession engine needs to know about these five.
   const A=g.A,n=Math.max(1,out.length),av=k=>out.reduce((s,p)=>s+A[p.id][k],0)/n,m=out.reduce((s,p)=>s+p.ovr,0)/n;
@@ -3400,7 +3425,9 @@ function ncaaResult(id){
 }
 function secDelta(id){
   const r=record(id),N=S.ncaa,w=ncaaWins(id),inT=N&&N.seed[id]!=null;
-  return (r.w-expWins(id))*2.2+(inT?6:-3)+w*2.5+(N&&N.champ===id?10:0)+(S.ct&&S.ct.br[T(id).conf].champ===id?3:0);
+  // Athletic directors run out of patience: losing records and long tournament droughts cost you, expectations or not.
+  let dry=inT?0:1;if(!inT)for(const h of (S.history||[]).slice().reverse()){if(h.team!==id||h.season>=S.season)continue;if(h.seed)break;dry++}
+  return (r.w-expWins(id))*2.2+(inT?6:-3)+w*2.5+(N&&N.champ===id?10:0)+(S.ct&&S.ct.br[T(id).conf].champ===id?3:0)+(r.w<r.l?-4:0)-Math.max(0,dry-2)*3;
 }
 const secLabel=v=>v>=70?"Safe":v>=45?"Warm seat":v>=20?"Hot seat":"On the brink";
 function runCarousel(){
@@ -8565,7 +8592,7 @@ function rtHTML(){
   const R=rt();if(!R)return `<div class="panel"><p class="muted">Recruiting opens when your season starts.</p></div>`;
   const u=S.user,slots=rtSlots(),mine=rtMine(),f=R.filter||"all";
   let list=R.pool.filter(c=>f==="all"?c.committed==null:f==="targets"?c.offered&&c.committed==null:f==="mine"?c.committed===u:c.pos===f);
-  const per=20,pages=Math.max(1,Math.ceil(list.length/per)),pg=Math.min(R.page||0,pages-1);list=list.slice(pg*per,pg*per+per);
+  const per=10,pages=Math.max(1,Math.ceil(list.length/per)),pg=Math.min(R.page||0,pages-1);list=list.slice(pg*per,pg*per+per);
   const ovrTxt=c=>c.sc>=1?`${c.ovr}`:`${c.ovr-4}-${c.ovr+4}`;
   const row=c=>{const top=rtTop(c),mineI=c.int[u]||0,riv=top.find(([k])=>+k!==u)||[null,0],pv=potView(c,c.sc),open=R.open===c.id;
     return `<div class="rt-r ${c.committed===u?"mine":""}"><div class="rt-h"><span class="pface cf">${faceSVG(c.n,null,30)}</span><div class="rt-n"><b>${"★".repeat(c.st)} ${esc(c.n)}</b><span class="sub">No. ${c.rank} · ${c.pos} · ${htStr(c.ht)} · ${esc(ARCH[c.pos][c.ar][0])} · ${esc(REGS[c.rg][0])}</span>
@@ -8649,7 +8676,8 @@ function lineupHook(g,id,out,fresh){
   if(id!==S.user||!G25()||!S.mins||S.mins.team!==S.user)return null;const M=S.mins,t=T(id);
   const ok=p=>!p.inj&&!p.rsNow&&(g.pf[p.id]||0)<5,cand=t.roster.filter(ok);if(cand.length<5)return null;
   const closing=(g.half>=2&&g.clock<=240)||g.half>2;
-  if(closing&&M.close.length){const five=M.close.map(i=>PL[i]).filter(p=>p&&ok(p));for(const p of out)if(five.length<5&&!five.includes(p)&&ok(p))five.push(p);for(const p of cand)if(five.length<5&&!five.includes(p))five.push(p);return five.slice(0,5)}
+  M.close=M.close.filter(i=>t.roster.some(p=>p.id===i));
+  if(closing&&M.close.length){const five=M.close.map(i=>PL[i]).filter(p=>p&&ok(p)&&t.roster.includes(p));for(const p of out)if(five.length<5&&!five.includes(p)&&ok(p))five.push(p);for(const p of cand)if(five.length<5&&!five.includes(p))five.push(p);return five.slice(0,5)}
   if(!Object.keys(M.t).length||(fresh&&g.el<5))return null;
   creditMin(g,id);const frac=Math.min(1,g.el/2400);
   return cand.map(p=>[p,tgtMin(p)*60*frac-((g.box[p.id]&&g.box[p.id].min)||0)+(out.includes(p)?30:0)]).sort((a,b)=>b[1]-a[1]).slice(0,5).map(x=>x[0]);
@@ -10877,11 +10905,13 @@ function patch45(){
 // Program timeline with milestones and a dynasty level, an all-time starting five, jersey retirements that
 // go up in the rafters, and program legends who come back for one big home game each season.
 
-const LV47=[[0,"Building","The foundation is going in."],[3,"On the rise","People are starting to notice."],[8,"Contender","Expected to be in the mix every March."],[16,"Power program","A national brand. Recruits know the name."],[28,"Dynasty","The standard everybody else is chasing."],[45,"Blue-blood dynasty","One of the great runs in college basketball history."]];
+const LV47=[[0,"Building","The foundation is going in.",0],[4,"On the rise","People are starting to notice.",0],[10,"Contender","Expected to be in the mix every March.",0],[20,"Power program","A national brand. Recruits know the name.",0],[34,"Dynasty","The standard everybody else is chasing.",1],[60,"Blue-blood dynasty","One of the great runs in college basketball history.",3]];
 function myHist47(){return (S.history||[]).filter(h=>h.team===S.user)}
 function pts47(h){const r=h.result||"";let p=h.seed?1:0;if(h.champ===h.team)p+=10;else if(/Final Four|National Championship/.test(r))p+=5;else if(/Elite Eight/.test(r))p+=3;else if(/Sweet 16/.test(r))p+=2;else if(/Second Round|Round of 32/.test(r))p+=1;
   if(h.confChamp)p+=2;if(h.regChamp)p+=1;if(h.w>=30)p+=1;return p}
-function level47(){const H=myHist47(),P=H.reduce((s,h)=>s+pts47(h),0);let i=0;for(let k=0;k<LV47.length;k++)if(P>=LV47[k][0])i=k;const nx=LV47[i+1];return {i,P,n:LV47[i][1],d:LV47[i][2],nx,pct:nx?Math.round((P-LV47[i][0])/(nx[0]-LV47[i][0])*100):100}}
+function level47(){const H=myHist47(),P=H.reduce((s,h)=>s+pts47(h),0),ti=H.filter(h=>h.champ===h.team).length;let i=0;for(let k=0;k<LV47.length;k++)if(P>=LV47[k][0]&&ti>=LV47[k][3])i=k;const nx=LV47[i+1];
+  // Dynasty status has to be won in April: points alone stop at "Power program" until the banners come.
+  const need=nx&&nx[3]>ti?nx[3]-ti:0;return {i,P,n:LV47[i][1],d:LV47[i][2],nx,need,pct:nx?Math.max(0,Math.min(100,Math.round((P-LV47[i][0])/(nx[0]-LV47[i][0])*100))):100}}
 
 // Career with your program only.
 function career47(a){const car=(a.car||[]).filter(r=>r.t===S.user);const sum=i=>car.reduce((x,r)=>x+(r.s[i]||0),0);
@@ -10927,7 +10957,7 @@ function timeline47(){
   const yrs=H.map(h=>{const r=h.result||"",cls=h.champ===h.team?"t":/Final Four|National Championship/.test(r)?"f":/Elite|Sweet/.test(r)?"s":h.seed?"b":"m";
     return `<div class="tl47-y ${cls}" title="${esc(r)}"><b>${String(h.season).slice(2)}</b><i style="height:${Math.max(8,Math.round(h.w/36*56))}px"></i><span>${h.w}-${h.l}</span></div>`}).join("");
   return `<div class="panel tl47"><div class="tl47-lv"><span class="eyebrow">Program status</span><h3>${esc(L.n)}</h3><p class="sub">${esc(L.d)}</p>
-      <div class="tl47-bar"><i style="width:${L.pct}%"></i></div><small class="sub">${L.nx?`${L.nx[0]-L.P} more program points to “${L.nx[1]}”. Titles 10 · Final Four 5 · Elite Eight 3 · Sweet 16 2 · bid 1 · league titles 1–2.`:"The top of the mountain."}</small></div>
+      <div class="tl47-bar"><i style="width:${L.pct}%"></i></div><small class="sub">${L.nx?`${L.P>=L.nx[0]&&L.need?`Points are there. “${L.nx[1]}” needs ${L.need} national title${L.need>1?"s":""}${L.nx[3]>1?` (${L.nx[3]} total)`:""}.`:`${Math.max(0,L.nx[0]-L.P)} more program points to “${L.nx[1]}”${L.need?` plus ${L.need} national title${L.need>1?"s":""}`:""}.`} Titles 10 · Final Four 5 · Elite Eight 3 · Sweet 16 2 · bid 1 · league titles 1–2.`:"The top of the mountain."}</small></div>
     <div class="tl47-ys" aria-label="Season by season">${yrs}</div><div class="tl47-k"><span class="t">Title</span><span class="f">Final Four</span><span class="s">S16/E8</span><span class="b">NCAA</span><span class="m">Missed</span></div>
     ${ms.length?`<div class="tl47-ms">${ms.slice().reverse().map(m=>`<div class="${m.big?"big":""}"><span>${m.i}</span><b>${esc(m.t)}</b><small>${seasonLabel(m.y)}</small></div>`).join("")}</div>`:`<p class="sub">Milestones show up here as you hit them: first bid, first Sweet 16, first banner.</p>`}</div>`;
 }
@@ -10972,7 +11002,29 @@ function patch46(){
 // "More from around the game" on Home is only built when it's opened, which keeps Home light.
 if(typeof document!=="undefined"&&document.addEventListener)document.addEventListener("toggle",e=>{const d=e.target;if(!d||!d.classList||!d.classList.contains("moreh")||!S)return;const o=d.open;if(!!S.moreH===o)return;S.moreH=o;if(o)render()},true);
 
-Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();
+// ===================== FIRST-SEASON GUIDE =====================
+// A short checklist on Home for a brand-new dynasty. Each step ticks itself off when you do it,
+// and the whole card goes away once you're done (or whenever you dismiss it).
+const GUIDE48=[["roster","👥","Meet your team","See who you've got and who starts."],["plan","📋","Set your game plan","Pick an offense, a defense and a tempo that fit your players."],
+  ["recruit","🎯","Work the phones","Call or scout a recruit. Classes are won in the fall."],["game","🏀","Play your first game","Sim it, or watch it live and coach the timeouts."],["top25","📊","Check the rankings","See where you stand and who's next on the schedule."]];
+function guide48(){if(!G25())return null;if(!S.g48){if((S.history||[]).length||S.day>3||S.phase!=="regular")return null;S.g48={done:{},off:0}}return S.g48}
+function guideHTML48(){
+  const G=guide48();if(!G||G.off)return "";if(S.results.some(r=>r.h===S.user||r.a===S.user))G.done.game=1;
+  const n=GUIDE48.filter(s=>G.done[s[0]]).length;if(n===GUIDE48.length){G.off=1;news("✅ First week checklist done. You know your way around. Good luck this season, coach.");return ""}
+  const nx=GUIDE48.find(s=>!G.done[s[0]]);
+  return `<div class="panel g48"><div class="row" style="justify-content:space-between;align-items:center"><h3>Your first week</h3><button class="linkbtn" data-act="g48x" aria-label="Hide the first-week checklist">Hide</button></div>
+    <div class="g48-bar" aria-label="${n} of ${GUIDE48.length} done"><i style="width:${n/GUIDE48.length*100}%"></i></div>
+    <div class="g48-l">${GUIDE48.map(([k,i,t,d])=>{const on=!!G.done[k],cur=nx&&nx[0]===k;return `<button class="g48-s ${on?"done":""} ${cur?"cur":""}" data-act="g48go" data-k="${k}"><span class="g48-i">${on?"✓":i}</span><span><b>${esc(t)}</b>${cur?`<small>${esc(d)}</small>`:""}</span></button>`}).join("")}</div></div>`;
+}
+function patch47(){
+  const tb=ACT.tab;ACT.tab=function(d){const G=S&&S.g48;if(G&&!G.off&&d&&d.t&&GUIDE48.some(s=>s[0]===d.t)){G.done[d.t]=1}return tb.apply(this,arguments)};
+  for(const k of ["rtAct","rtOffer","talk"]){const f=ACT[k];if(f)ACT[k]=function(){const G=S&&S.g48;if(G&&k!=="talk")G.done.recruit=1;return f.apply(this,arguments)}}
+  Object.assign(ACT,{g48x(){const G=guide48();if(G)G.off=1},g48go(d){if(d.k==="game"){S.tab="home";return}ACT.tab({t:d.k})}});
+  const rh=renderHub;renderHub=function(){rh();try{if(!G25()||S.tab!=="home"||typeof app==="undefined"||!app.querySelector)return;const h=guideHTML48();if(!h)return;const hm=app.querySelector(".hubmain");if(!hm)return;
+    const fx=hm.querySelector(".fx41");fx?fx.insertAdjacentHTML("afterend",h):hm.insertAdjacentHTML("afterbegin",h)}catch(e){}};
+}
+
+Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();
 window.claude?.hot?.snapshot?.(()=>({S}));
 // One-time repair for saves from before the development fix: a practice drill let your players climb to 99.
 // Ratings above 84 on teams you've coached are pulled back toward realistic levels; everyone keeps their rank order.

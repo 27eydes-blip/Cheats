@@ -2,11 +2,13 @@
 // Program timeline with milestones and a dynasty level, an all-time starting five, jersey retirements that
 // go up in the rafters, and program legends who come back for one big home game each season.
 
-const LV47=[[0,"Building","The foundation is going in."],[3,"On the rise","People are starting to notice."],[8,"Contender","Expected to be in the mix every March."],[16,"Power program","A national brand. Recruits know the name."],[28,"Dynasty","The standard everybody else is chasing."],[45,"Blue-blood dynasty","One of the great runs in college basketball history."]];
+const LV47=[[0,"Building","The foundation is going in.",0],[4,"On the rise","People are starting to notice.",0],[10,"Contender","Expected to be in the mix every March.",0],[20,"Power program","A national brand. Recruits know the name.",0],[34,"Dynasty","The standard everybody else is chasing.",1],[60,"Blue-blood dynasty","One of the great runs in college basketball history.",3]];
 function myHist47(){return (S.history||[]).filter(h=>h.team===S.user)}
 function pts47(h){const r=h.result||"";let p=h.seed?1:0;if(h.champ===h.team)p+=10;else if(/Final Four|National Championship/.test(r))p+=5;else if(/Elite Eight/.test(r))p+=3;else if(/Sweet 16/.test(r))p+=2;else if(/Second Round|Round of 32/.test(r))p+=1;
   if(h.confChamp)p+=2;if(h.regChamp)p+=1;if(h.w>=30)p+=1;return p}
-function level47(){const H=myHist47(),P=H.reduce((s,h)=>s+pts47(h),0);let i=0;for(let k=0;k<LV47.length;k++)if(P>=LV47[k][0])i=k;const nx=LV47[i+1];return {i,P,n:LV47[i][1],d:LV47[i][2],nx,pct:nx?Math.round((P-LV47[i][0])/(nx[0]-LV47[i][0])*100):100}}
+function level47(){const H=myHist47(),P=H.reduce((s,h)=>s+pts47(h),0),ti=H.filter(h=>h.champ===h.team).length;let i=0;for(let k=0;k<LV47.length;k++)if(P>=LV47[k][0]&&ti>=LV47[k][3])i=k;const nx=LV47[i+1];
+  // Dynasty status has to be won in April: points alone stop at "Power program" until the banners come.
+  const need=nx&&nx[3]>ti?nx[3]-ti:0;return {i,P,n:LV47[i][1],d:LV47[i][2],nx,need,pct:nx?Math.max(0,Math.min(100,Math.round((P-LV47[i][0])/(nx[0]-LV47[i][0])*100))):100}}
 
 // Career with your program only.
 function career47(a){const car=(a.car||[]).filter(r=>r.t===S.user);const sum=i=>car.reduce((x,r)=>x+(r.s[i]||0),0);
@@ -52,7 +54,7 @@ function timeline47(){
   const yrs=H.map(h=>{const r=h.result||"",cls=h.champ===h.team?"t":/Final Four|National Championship/.test(r)?"f":/Elite|Sweet/.test(r)?"s":h.seed?"b":"m";
     return `<div class="tl47-y ${cls}" title="${esc(r)}"><b>${String(h.season).slice(2)}</b><i style="height:${Math.max(8,Math.round(h.w/36*56))}px"></i><span>${h.w}-${h.l}</span></div>`}).join("");
   return `<div class="panel tl47"><div class="tl47-lv"><span class="eyebrow">Program status</span><h3>${esc(L.n)}</h3><p class="sub">${esc(L.d)}</p>
-      <div class="tl47-bar"><i style="width:${L.pct}%"></i></div><small class="sub">${L.nx?`${L.nx[0]-L.P} more program points to “${L.nx[1]}”. Titles 10 · Final Four 5 · Elite Eight 3 · Sweet 16 2 · bid 1 · league titles 1–2.`:"The top of the mountain."}</small></div>
+      <div class="tl47-bar"><i style="width:${L.pct}%"></i></div><small class="sub">${L.nx?`${L.P>=L.nx[0]&&L.need?`Points are there. “${L.nx[1]}” needs ${L.need} national title${L.need>1?"s":""}${L.nx[3]>1?` (${L.nx[3]} total)`:""}.`:`${Math.max(0,L.nx[0]-L.P)} more program points to “${L.nx[1]}”${L.need?` plus ${L.need} national title${L.need>1?"s":""}`:""}.`} Titles 10 · Final Four 5 · Elite Eight 3 · Sweet 16 2 · bid 1 · league titles 1–2.`:"The top of the mountain."}</small></div>
     <div class="tl47-ys" aria-label="Season by season">${yrs}</div><div class="tl47-k"><span class="t">Title</span><span class="f">Final Four</span><span class="s">S16/E8</span><span class="b">NCAA</span><span class="m">Missed</span></div>
     ${ms.length?`<div class="tl47-ms">${ms.slice().reverse().map(m=>`<div class="${m.big?"big":""}"><span>${m.i}</span><b>${esc(m.t)}</b><small>${seasonLabel(m.y)}</small></div>`).join("")}</div>`:`<p class="sub">Milestones show up here as you hit them: first bid, first Sweet 16, first banner.</p>`}</div>`;
 }

@@ -321,3 +321,7 @@ body.ice .ice .selwait b,body.ice .ice .selwait span,body.ice .ice .selcall{colo
 body.ice .bk46-g .me{background:color-mix(in srgb,var(--accent,var(--ta)) 16%,transparent)}
 body.ice .bk46-g.mine{border-color:var(--accent,color-mix(in srgb,var(--ta) 100%,transparent));box-shadow:0 0 0 1px var(--accent,color-mix(in srgb,var(--ta) 45%,transparent))}
 body.ice .lg47c{border-color:color-mix(in srgb,var(--ta) 60%,transparent)!important}
+body.ice .g48-bar i{background:linear-gradient(90deg,#22a36b,var(--ta))}
+body.ice .g48-s.done .g48-i{color:#0d2236}
+body.ice .g48-s.cur{border-color:var(--accent,color-mix(in srgb,var(--ta) 100%,transparent));box-shadow:0 0 0 1px var(--accent,color-mix(in srgb,var(--ta) 45%,transparent))}
+body.ice .ice .g48-bar i{background:linear-gradient(90deg,#22a36b,var(--ta))}

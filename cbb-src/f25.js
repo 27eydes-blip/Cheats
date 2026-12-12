@@ -183,7 +183,7 @@ function rtHTML(){
   const R=rt();if(!R)return `<div class="panel"><p class="muted">Recruiting opens when your season starts.</p></div>`;
   const u=S.user,slots=rtSlots(),mine=rtMine(),f=R.filter||"all";
   let list=R.pool.filter(c=>f==="all"?c.committed==null:f==="targets"?c.offered&&c.committed==null:f==="mine"?c.committed===u:c.pos===f);
-  const per=20,pages=Math.max(1,Math.ceil(list.length/per)),pg=Math.min(R.page||0,pages-1);list=list.slice(pg*per,pg*per+per);
+  const per=10,pages=Math.max(1,Math.ceil(list.length/per)),pg=Math.min(R.page||0,pages-1);list=list.slice(pg*per,pg*per+per);
   const ovrTxt=c=>c.sc>=1?`${c.ovr}`:`${c.ovr-4}-${c.ovr+4}`;
   const row=c=>{const top=rtTop(c),mineI=c.int[u]||0,riv=top.find(([k])=>+k!==u)||[null,0],pv=potView(c,c.sc),open=R.open===c.id;
     return `<div class="rt-r ${c.committed===u?"mine":""}"><div class="rt-h"><span class="pface cf">${faceSVG(c.n,null,30)}</span><div class="rt-n"><b>${"★".repeat(c.st)} ${esc(c.n)}</b><span class="sub">No. ${c.rank} · ${c.pos} · ${htStr(c.ht)} · ${esc(ARCH[c.pos][c.ar][0])} · ${esc(REGS[c.rg][0])}</span>

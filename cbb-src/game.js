@@ -628,7 +628,16 @@ function confStandings(c){
 }
 // Pregame odds: expected margin from ratings and home court.
 const HFA_PTS=h=>1.6+h*.55;
-function expMargin(h,a,neutral){return (ovr(T(h))-ovr(T(a)))*.95+(neutral?0:HFA_PTS(T(h).hfa))}
+function expMargin(h,a,neutral){const m=(ovr(T(h))-ovr(T(a)))*.95+(neutral?0:HFA_PTS(T(h).hfa));return m+seedAdj(h,a,m)}
+// First round of the NCAA Tournament: games lean toward the historical point spread for that seed pairing.
+// Twelve seeds are better than their ratings say (veteran mid-major champions), and 16 seeds almost never win.
+const SEEDLINE={1:25,2:17,3:12.5,4:9,5:6,6:3.5,7:2.5,8:1};
+function seedAdj(h,a,m){try{const N=S&&S.phase==="ncaa"&&S.ncaa;if(!N||N.round<1)return 0;const sh=N.seed[h],sa=N.seed[a];if(sh==null||sa==null||sh===sa)return 0;
+  if(N.round===1&&sh+sa===17){const line=(sh<sa?1:-1)*SEEDLINE[Math.min(sh,sa)];return (line-m)*.7}
+  // Later rounds: a seed is a whole season of evidence, so the better seed gets some of that credit back.
+  const line=clamp((sa-sh)*2,-20,20);return (line-m)*.5}catch(e){return 0}}
+function seedEdge(id,h,a){const m=(ovr(T(h))-ovr(T(a)))*.95,d=seedAdj(h,a,m);return d?(id===h?1:-1)*d/SEDGE:0}
+let SEDGE=280;
 function winProb(h,a,neutral){return 1/(1+Math.exp(-expMargin(h,a,neutral)/6.2))}
 function lineFor(h,a,neutral){const m=Math.round(expMargin(h,a,neutral)*2)/2;if(Math.abs(m)<.5)return "Pick'em";return `${T(m>0?h:a).abbr} -${Math.abs(m).toFixed(1)}`}
 
@@ -646,7 +655,7 @@ function newGame(gm,txt){
   gameBadges(g);
   g.hfa=gm.neutral?0:.0045+T(home).hfa*.0019;
   const mo=id=>clamp((S.mo&&S.mo[id])||0,-3,3)*.0025;
-  const edge=id=>mo(id)+schemeFitEdge(id)+(me(id)?(isSeniorNight(gm)?.005:0)+dif().edge+(anaOn()?.003:0)+fac("film")*.004+(id===away&&!gm.neutral?fac("travel")*.003:0)+S.coach.off*.006:0)+((id===home||id===away)&&!me(id)&&(home===S.user||away===S.user)&&defendingChamp()?.004:0);
+  const edge=id=>mo(id)+schemeFitEdge(id)+(me(id)?(isSeniorNight(gm)?.005:0)+dif().edge+(anaOn()?.003:0)+fac("film")*.004+(id===away&&!gm.neutral?fac("travel")*.003:0)+S.coach.off*.006:0)+((id===home||id===away)&&!me(id)&&(home===S.user||away===S.user)&&defendingChamp()?.004:0)+(gm.type==="ncaa"?seedEdge(id,home,away):0);
   const dedge=id=>me(id)?S.coach.def*.006+fac("film")*.004:0;
   g.pb=home===S.user||away===S.user?pracBoost(S.user):null;
   g.edge={[home]:edge(home),[away]:edge(away)};g.dedge={[home]:dedge(home),[away]:dedge(away)};
@@ -694,6 +703,8 @@ function setLineup(g,id,fresh){
     used.add(p.id);out.push(p);
   }
   if(typeof lineupHook==="function"){const o2=lineupHook(g,id,out,fresh);if(o2&&o2.length===5)out.splice(0,out.length,...o2)}
+  // Safety net: anyone on the floor gets ratings even if they joined after tip-off.
+  for(const p of out)if(!g.A[p.id]){const o={};for(const k of SK)o[k]=attrVal(p,k);g.A[p.id]=o}
   creditMin(g,id);g.lu[id]=out;g.stint[id]=150+rnd()*220;
   // Cache what the possession engine needs to know about these five.
   const A=g.A,n=Math.max(1,out.length),av=k=>out.reduce((s,p)=>s+A[p.id][k],0)/n,m=out.reduce((s,p)=>s+p.ovr,0)/n;
@@ -1102,7 +1113,9 @@ function ncaaResult(id){
 }
 function secDelta(id){
   const r=record(id),N=S.ncaa,w=ncaaWins(id),inT=N&&N.seed[id]!=null;
-  return (r.w-expWins(id))*2.2+(inT?6:-3)+w*2.5+(N&&N.champ===id?10:0)+(S.ct&&S.ct.br[T(id).conf].champ===id?3:0);
+  // Athletic directors run out of patience: losing records and long tournament droughts cost you, expectations or not.
+  let dry=inT?0:1;if(!inT)for(const h of (S.history||[]).slice().reverse()){if(h.team!==id||h.season>=S.season)continue;if(h.seed)break;dry++}
+  return (r.w-expWins(id))*2.2+(inT?6:-3)+w*2.5+(N&&N.champ===id?10:0)+(S.ct&&S.ct.br[T(id).conf].champ===id?3:0)+(r.w<r.l?-4:0)-Math.max(0,dry-2)*3;
 }
 const secLabel=v=>v>=70?"Safe":v>=45?"Warm seat":v>=20?"Hot seat":"On the brink";
 function runCarousel(){

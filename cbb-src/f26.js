@@ -10,7 +10,8 @@ function lineupHook(g,id,out,fresh){
   if(id!==S.user||!G25()||!S.mins||S.mins.team!==S.user)return null;const M=S.mins,t=T(id);
   const ok=p=>!p.inj&&!p.rsNow&&(g.pf[p.id]||0)<5,cand=t.roster.filter(ok);if(cand.length<5)return null;
   const closing=(g.half>=2&&g.clock<=240)||g.half>2;
-  if(closing&&M.close.length){const five=M.close.map(i=>PL[i]).filter(p=>p&&ok(p));for(const p of out)if(five.length<5&&!five.includes(p)&&ok(p))five.push(p);for(const p of cand)if(five.length<5&&!five.includes(p))five.push(p);return five.slice(0,5)}
+  M.close=M.close.filter(i=>t.roster.some(p=>p.id===i));
+  if(closing&&M.close.length){const five=M.close.map(i=>PL[i]).filter(p=>p&&ok(p)&&t.roster.includes(p));for(const p of out)if(five.length<5&&!five.includes(p)&&ok(p))five.push(p);for(const p of cand)if(five.length<5&&!five.includes(p))five.push(p);return five.slice(0,5)}
   if(!Object.keys(M.t).length||(fresh&&g.el<5))return null;
   creditMin(g,id);const frac=Math.min(1,g.el/2400);
   return cand.map(p=>[p,tgtMin(p)*60*frac-((g.box[p.id]&&g.box[p.id].min)||0)+(out.includes(p)?30:0)]).sort((a,b)=>b[1]-a[1]).slice(0,5).map(x=>x[0]);
