@@ -1,0 +1,31 @@
+/* G13 recruiting battles + commitment reveal */
+.bt42-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:8px}
+.bt42-c{border-radius:14px;padding:10px 12px;border:1px solid var(--hair,rgba(127,127,127,.2));border-left:4px solid #8aa0b8;background:var(--glass,rgba(127,127,127,.05))}
+.bt42-c.good{border-left-color:#2fbf71}.bt42-c.amber{border-left-color:#e7a93a}.bt42-c.bad{border-left-color:#e05656}
+.bt42-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}.bt42-h>div{flex:1;display:flex;flex-direction:column}
+.bt42-d{border:0!important;box-shadow:none!important;font-size:12px;font-weight:700;padding:2px 7px;border-radius:999px}.bt42-d.up{color:#1f9d5c;background:rgba(47,191,113,.14)}.bt42-d.dn{color:#d04545;background:rgba(224,86,86,.14)}
+.bt42-r{display:grid;grid-template-columns:auto minmax(0,1fr) 70px 28px;align-items:center;gap:7px;margin:4px 0;font-size:13px}
+.bt42-r.me .bt42-n{font-weight:800}
+.bt42-n{font-size:12.5px;opacity:.85;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bt42-n small{opacity:.65;font-weight:500}
+.bt42-r i{height:7px;border-radius:5px;background:rgba(127,127,127,.18);overflow:hidden;display:block}.bt42-r i b{display:block;height:100%;border-radius:5px}
+.bt42-r em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.bt42-s{margin:6px 0 0;font-size:12.5px;opacity:.85}
+.cm42{position:fixed;inset:0;z-index:88;background:rgba(4,8,18,.66);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;animation:fs39in .25s ease}
+.cm42-in{width:min(520px,100%);max-height:92vh;overflow:auto;margin:0!important;border-top:5px solid var(--c1)}
+.cm42-p{display:flex;gap:12px;align-items:center;margin:10px 0}.cm42-p>div{display:flex;flex-direction:column}.cm42-p b{font-size:20px}
+.cm42-f{width:72px!important;height:72px!important;margin:0!important;flex:none}
+.cm42-q{font-style:italic;opacity:.85;margin:6px 0 14px}
+.hats42{display:flex;justify-content:center;gap:18px;margin:6px 0 14px;min-height:96px;align-items:flex-end}
+.hat42{display:flex;flex-direction:column;align-items:center;gap:4px;opacity:0;animation:hat42in .45s ease forwards;animation-delay:var(--d)}
+.hat42 .logo{width:62px!important;height:62px!important;font-size:15px}
+.hat42.pick{animation:hat42in .45s ease forwards var(--d),hat42up .7s cubic-bezier(.2,1.4,.4,1) forwards 1.6s}
+.hat42.no{animation:hat42in .45s ease forwards var(--d),hat42out .5s ease forwards 1.5s}
+@keyframes hat42in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes hat42up{to{opacity:1;transform:translateY(-14px) scale(1.25);filter:drop-shadow(0 8px 18px rgba(245,185,66,.55))}}
+@keyframes hat42out{to{opacity:.25;transform:scale(.85)}}
+.cm42-res{text-align:center;font-size:18px;padding:10px;border-radius:12px;opacity:0;animation:hat42in .5s ease forwards 2.1s}
+.cm42-res.won{background:rgba(47,191,113,.15)}.cm42-res.lost{background:rgba(127,127,127,.12)}
+.cm42-fans{margin-top:12px;display:flex;flex-direction:column;gap:5px;font-size:13px;opacity:0;animation:hat42in .5s ease forwards 2.5s}
+.cm42-fans div{padding:7px 10px;border-radius:10px;background:var(--glass,rgba(127,127,127,.07))}
+.sting42{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(224,86,86,.12);border:1px solid rgba(224,86,86,.35);font-size:13px;opacity:0;animation:hat42in .5s ease forwards 2.8s}
+@media (prefers-reduced-motion:reduce){.hat42,.cm42-res,.cm42-fans,.sting42{animation:none!important;opacity:1}}

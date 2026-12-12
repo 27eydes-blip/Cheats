@@ -310,3 +310,5 @@ body.ice .fs39-in{box-shadow:0 24px 70px rgba(16,42,67,0.158)}
 body.ice .fs39-wl.l{background:rgba(249,237,237,0.9)}
 @media (max-width:600px){body.ice .ar41-c{border:1px solid var(--hair,rgba(13,34,54,0.166));background:var(--glass,rgba(13,34,54,0.033))}}
 @media (max-width:600px){body.ice .ar41-c.on{background:var(--ta,var(--ta))}}
+body.ice .bt42-c.amber{border-left-color:color-mix(in srgb,var(--ta) 100%,transparent)}
+body.ice .cm42{background:rgba(255,255,255,0.86)}
