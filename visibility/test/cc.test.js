@@ -5,7 +5,8 @@ import { importLeads } from '../src/cc/api.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { leadsFromCsv, parseCsv } from '../src/cc/csv.js';
 import { openSlots, zonedToUtc, ics } from '../src/cc/calendar.js';
-import { splitDeal, streak, leaderboard } from '../src/cc/stats.js';
+import { streak, leaderboard } from '../src/cc/stats.js';
+import { commissionRows } from '../src/cc/commission.js';
 import { callingWindow } from '../src/compliance.js';
 import { makeD1 } from './d1shim.js';
 import { fakeInternet, GOOD_HOST } from './fixtures.js';
@@ -214,20 +215,27 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
   const mt = (await api('sam', 'GET', '/meetings')).body.meetings[0];
   assert.equal((await api('alex', 'PATCH', `/meetings/${mt.id}`, { status: 'held' })).status, 403);
   await api('sam', 'PATCH', `/meetings/${mt.id}`, { status: 'held' });
-  const deal = await api('sam', 'POST', '/deals', { leadId: lead.id, amount: 997.01, package: 'growth', auditorId: 4 });
+  assert.equal((await api('sam', 'POST', '/deals', { leadId: lead.id })).status, 400, 'package is required');
+  const deal = await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth' });
   assert.equal(deal.status, 200, JSON.stringify(deal.body));
-  const sum = deal.body.split.reduce((s, x) => s + x.amountCents, 0);
-  assert.equal(sum, 99701);
-  assert.deepEqual(deal.body.split.map((s) => s.pct), [30, 20, 25, 25]);
-  assert.equal(deal.body.split.find((s) => s.role === 'caller').userId, 3, 'caller = who booked the meeting');
-  assert.equal(deal.body.split.find((s) => s.role === 'sam').userId, 1);
+  assert.equal(deal.body.caller, 'Alex Caller', 'caller = who booked the meeting');
+  // Growth: $1,000 setup + $2,000/mo -> 25% of setup ($250) + 25% of months 1-3 ($500 each)
+  assert.deepEqual(deal.body.commissions.map((c) => [c.label, c.amountCents]), [['Setup fee', 25000], ['Month 1', 50000], ['Month 2', 50000], ['Month 3', 50000]]);
   const pay = await api('sam', 'GET', '/payouts');
-  assert.equal(pay.body.deals[0].payouts.length, 4);
-  assert.ok(pay.body.split.draft);
+  const rows = pay.body.deals[0].commissions;
+  assert.equal(rows.length, 4);
+  assert.equal(pay.body.deals[0].setup_cents, 100000);
+  assert.equal((await api('sam', 'PATCH', `/commissions/${rows[0].id}`, { paid: true })).status, 409, 'cannot pay the caller before the client pays');
+  assert.equal((await api('sam', 'PATCH', `/commissions/${rows[0].id}`, { clientPaid: true })).status, 200);
+  assert.equal((await api('alex', 'GET', '/home')).body.earnings.owedCents, 25000);
+  assert.equal((await api('alex', 'GET', '/home')).body.earnings.upcomingCents, 150000);
+  assert.equal((await api('alex', 'PATCH', `/commissions/${rows[0].id}`, { paid: true })).status, 403, 'callers cannot mark payouts');
+  assert.equal((await api('sam', 'PATCH', `/commissions/${rows[0].id}`, { paid: true })).status, 200);
+  assert.equal((await api('alex', 'GET', '/home')).body.earnings.paidCents, 25000);
   const stats = await api('sam', 'GET', '/stats');
   const alex = stats.body.rows.find((r) => r.name === 'Alex Caller');
   assert.equal(alex.meetingsBooked, 1);
-  assert.equal(stats.body.revenueCents, 99701);
+  assert.equal(stats.body.revenueCents, 100000 + 3 * 200000, 'revenue = setup + first 3 months');
 });
 
 test('calendar helpers: DST-safe zone conversion and a valid ICS', () => {
@@ -242,11 +250,22 @@ test('calendar helpers: DST-safe zone conversion and a valid ICS', () => {
   assert.deepEqual(none, []);
 });
 
-test('payout split comes from config and always sums to the deal', () => {
-  for (const amt of [1, 99, 100001, 123457]) {
-    const s = splitDeal({ amountCents: amt, callerId: 3, auditorId: 4, users: [{ id: 1, payout_key: 'sam' }, { id: 2, payout_key: 'tristan' }] });
-    assert.equal(s.reduce((a, b) => a + b.amountCents, 0), amt);
-  }
+test('commission rows: default 25% of setup + 25% of 3 months, custom rates per caller', async () => {
+  const d = commissionRows({ setupCents: 50000, monthlyCents: 100000, rates: { setupPct: 25, monthlyPct: 25, months: 3 } });
+  assert.deepEqual(d.map((r) => [r.month, r.amountCents]), [[0, 12500], [1, 25000], [2, 25000], [3, 25000]]);
+  assert.equal(commissionRows({ setupCents: 50000, monthlyCents: 0, rates: { setupPct: 25, monthlyPct: 25, months: 3 } }).length, 1);
+  const { api } = await setup();
+  assert.equal((await api('sam', 'PUT', '/users/3/commission', { setupPct: 30, monthlyPct: 10, months: 6 })).status, 400, 'needs the typed name');
+  assert.equal((await api('sam', 'PUT', '/users/3/commission', { setupPct: 130, monthlyPct: 10, months: 6, confirmName: 'Alex Caller' })).status, 400);
+  assert.equal((await api('sam', 'PUT', '/users/2/commission', { setupPct: 30, monthlyPct: 10, months: 6, confirmName: 'Tristan Kerr' })).status, 403, 'callers only');
+  assert.equal((await api('alex', 'PUT', '/users/3/commission', { setupPct: 90, monthlyPct: 90, months: 24, confirmName: 'Alex Caller' })).status, 403, 'callers cannot set their own');
+  assert.equal((await api('sam', 'PUT', '/users/3/commission', { setupPct: 30, monthlyPct: 10, months: 6, confirmName: 'Alex Caller' })).status, 200);
+  const alex = (await api('sam', 'GET', '/users')).body.users.find((u) => u.id === 3);
+  assert.deepEqual([alex.setup_pct, alex.monthly_pct, alex.commission_months], [30, 10, 6]);
+  assert.match((await api('alex', 'GET', '/home')).body.earnings.rates, /30% of setup \+ 10% of months 1-6/);
+  assert.equal((await api('alex', 'GET', '/users')).body.users[0].setup_pct, undefined, 'callers never see commission settings');
+  assert.equal((await api('sam', 'PUT', '/users/3/commission', { useDefault: true, confirmName: 'Alex Caller' })).status, 200);
+  assert.match((await api('alex', 'GET', '/home')).body.earnings.rates, /25% of setup \+ 25% of months 1-3/);
 });
 
 test('streaks and calling hours', () => {
@@ -340,8 +359,8 @@ test('home: callers see their own day and money only, admins see the team', asyn
   await run("UPDATE leads SET status = 'Callback', callback_at = ? WHERE id = ?", now - 60e3, bright);
   await run("INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_email, video_link, status, created_at) VALUES (?, 3, ?, ?, 'a@b.example', 'https://x', 'booked', ?)", acme, now + 3 * 86400e3, now + 3 * 86400e3 + 900e3, now - 900);
   await run("INSERT INTO deals (lead_id, caller_id, package, amount_cents, closed_at, created_by) VALUES (?, 4, 'growth', 300000, ?, 1)", bright, now - 100);
-  await run("INSERT INTO payouts (deal_id, role, user_id, label, pct, amount_cents) VALUES (1, 'caller', 4, 'Caller', 20, 60000)");
-  await run("INSERT INTO payouts (deal_id, role, user_id, label, pct, amount_cents) VALUES (1, 'sam', 1, 'Sam', 25, 75000)");
+  await run("INSERT INTO commissions (deal_id, user_id, month, pct, base_cents, amount_cents, client_paid_at, created_at) VALUES (1, 4, 0, 25, 240000, 60000, ?, ?)", now, now);
+  await run("INSERT INTO commissions (deal_id, user_id, month, pct, base_cents, amount_cents, client_paid_at, created_at) VALUES (1, 4, 1, 25, 300000, 75000, ?, ?)", now, now);
   await run("INSERT INTO users (email, name, role, pass_hash, salt, active, created_at) VALUES ('new@x.test', 'New Person', 'caller', 'x', 'y', 0, ?)", now);
 
   const alex = (await api('alex', 'GET', '/home')).body;
@@ -352,7 +371,7 @@ test('home: callers see their own day and money only, admins see the team', asyn
   assert.equal(alex.niche, 'Plumber');
   assert.equal(alex.upcoming.length, 1);
   assert.equal(alex.callbacks.length, 0, 'Bo\'s callback is not on Alex\'s list');
-  assert.equal(alex.earnings.pendingCents, 0, 'Alex sees no one else\'s payout');
+  assert.equal(alex.earnings.owedCents, 0, 'Alex sees no one else\'s payout');
   assert.equal(alex.rank.place, 1);
   assert.equal(alex.team.weekBooked, 1);
   const raw = JSON.stringify(alex);
@@ -361,7 +380,7 @@ test('home: callers see their own day and money only, admins see the team', asyn
   const bo = (await api('bo', 'GET', '/home')).body;
   assert.equal(bo.callbacks.length, 1);
   assert.equal(bo.callbacks[0].overdue, true);
-  assert.equal(bo.earnings.pendingCents, 60000);
+  assert.equal(bo.earnings.owedCents, 135000);
   assert.equal(bo.upcoming.length, 0);
   assert.equal(bo.rank.ahead.name, 'Alex Caller');
   assert.equal(bo.rank.ahead.gap, 1);

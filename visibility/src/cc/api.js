@@ -6,14 +6,15 @@ import { requireUser, login, logout, changePassword, hashPassword, passwordProbl
 import { STATUSES, OUTCOMES, RETRY_MS } from './constants.js';
 import { leadsFromCsv } from './csv.js';
 import { openSlots, ics } from './calendar.js';
-import { leaderboard, splitDeal, weekStart } from './stats.js';
+import { leaderboard, weekStart } from './stats.js';
+import { ensureCommissionSchema, ratesFor, checkRates, commissionRows, commissionLabel, DEFAULT_RATES } from './commission.js';
 import { callingWindow, timezoneForState } from '../compliance.js';
 import { normPhone, fmtPhone } from '../audit/extract.js';
 import { runAudit } from '../audit/index.js';
 import { saveAudit, siteUrl } from '../public.js';
 import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
-import { CALLER_GOALS, CALLER_GAME, MEETINGS, PAYOUT_SPLIT, PACKAGES, CALLING_HOURS, BRAND } from '../config.js';
+import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, CALLING_HOURS, BRAND } from '../config.js';
 import { CALL_SCRIPT } from './script.js';
 import { signup, verify } from './signup.js';
 import { homeData, dayBounds } from './home.js';
@@ -31,6 +32,7 @@ async function ensureSchema(env) {
   if (schemaReady) return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS caller_niches (user_id INTEGER PRIMARY KEY, niche TEXT NOT NULL)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS signup_tokens (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, pass_hash TEXT NOT NULL, salt TEXT NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL)').run();
+  await ensureCommissionSchema(env);
   schemaReady = true;
 }
 
@@ -87,7 +89,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   if (path === '/me' && m === 'GET') {
     return json({
       ok: true, user: { ...me, niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, outcomes: OUTCOMES, goals: CALLER_GOALS, game: CALLER_GAME, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name })), ...(admin ? { payoutSplit: PAYOUT_SPLIT } : {}) },
+      config: { statuses: STATUSES, outcomes: OUTCOMES, goals: CALLER_GOALS, game: CALLER_GAME, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}) },
     });
   }
   if (path === '/password' && m === 'POST') return changePassword(req, env, me);
@@ -282,47 +284,79 @@ export async function handleCc(req, env, ctx, deps = {}) {
     needAdmin();
     const b = await readJson(req);
     const lead = await getLead(env, int(b.leadId));
-    const amountCents = Math.round(Number(b.amount) * 100);
-    if (!(amountCents > 0 && amountCents < 100_000_000)) throw new HttpError(400, 'Enter the deal amount in dollars.');
+    const pkg = PACKAGES.find((x) => x.id === b.package);
+    if (!pkg) throw new HttpError(400, 'Choose the package the client bought.');
+    const cents = (v, dflt) => (v === undefined || v === null || v === '' ? dflt * 100 : Math.round(Number(v) * 100));
+    const setupCents = cents(b.setup, pkg.setup), monthlyCents = cents(b.monthly, pkg.monthly);
+    if (!(setupCents >= 0 && setupCents < 10_000_000) || !(monthlyCents >= 0 && monthlyCents < 10_000_000) || setupCents + monthlyCents === 0) throw new HttpError(400, 'Enter the setup fee and the monthly price in dollars.');
     const callerId = int(b.callerId) || (await env.DB.prepare("SELECT booked_by FROM meetings WHERE lead_id = ? AND status != 'canceled' ORDER BY created_at DESC").bind(lead.id).first('booked_by')) || null;
-    const auditorId = int(b.auditorId) || null;
-    const admins = (await env.DB.prepare("SELECT id, payout_key FROM users WHERE payout_key IS NOT NULL").all()).results;
-    const split = splitDeal({ amountCents, callerId, auditorId, users: admins });
+    const caller = callerId ? await env.DB.prepare("SELECT id, name, role FROM users WHERE id = ?").bind(callerId).first() : null;
+    const rates = caller && caller.role === 'caller' ? await ratesFor(env, caller.id) : null;
+    const rows = rates ? commissionRows({ setupCents, monthlyCents, rates }) : [];
+    const months = rates ? rates.months : CALLER_COMMISSION.months;
     const t = now();
-    const r = await env.DB.prepare('INSERT INTO deals (lead_id, meeting_id, caller_id, auditor_id, package, amount_cents, closed_at, created_by, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(lead.id, int(b.meetingId) || null, callerId, auditorId, PACKAGES.some((x) => x.id === b.package) ? b.package : null, amountCents, t, me.id, str(b.note, 500) || null).run();
+    // amount_cents = setup + the first months of the retainer (the contract value commission is paid on)
+    const r = await env.DB.prepare('INSERT INTO deals (lead_id, meeting_id, caller_id, auditor_id, package, amount_cents, closed_at, created_by, note) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)')
+      .bind(lead.id, int(b.meetingId) || null, caller?.id || null, pkg.id, setupCents + monthlyCents * months, t, me.id, str(b.note, 500) || null).run();
     const dealId = r.meta.last_row_id;
     await env.DB.batch([
-      ...split.map((s) => env.DB.prepare('INSERT INTO payouts (deal_id, role, user_id, label, pct, amount_cents) VALUES (?, ?, ?, ?, ?, ?)').bind(dealId, s.role, s.userId, s.label, s.pct, s.amountCents)),
+      env.DB.prepare('INSERT INTO deal_terms (deal_id, setup_cents, monthly_cents) VALUES (?, ?, ?)').bind(dealId, setupCents, monthlyCents),
+      ...rows.map((x) => env.DB.prepare('INSERT INTO commissions (deal_id, user_id, month, pct, base_cents, amount_cents, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(dealId, caller.id, x.month, x.pct, x.baseCents, x.amountCents, t)),
       env.DB.prepare("UPDATE leads SET status = 'Closed Won', updated_at = ? WHERE id = ?").bind(t, lead.id),
     ]);
-    return json({ ok: true, dealId, split });
+    return json({ ok: true, dealId, caller: caller ? caller.name : null, rates, commissions: rows.map((x) => ({ ...x, label: commissionLabel(x.month) })) });
   }
   if (path === '/payouts' && m === 'GET') {
     needAdmin();
-    const deals = (await env.DB.prepare(`SELECT d.*, l.business, c.name AS caller_name, a.name AS auditor_name FROM deals d JOIN leads l ON l.id = d.lead_id
-      LEFT JOIN users c ON c.id = d.caller_id LEFT JOIN users a ON a.id = d.auditor_id ORDER BY d.closed_at DESC LIMIT 500`).all()).results;
-    const payouts = (await env.DB.prepare('SELECT p.*, u.name AS user_name FROM payouts p LEFT JOIN users u ON u.id = p.user_id ORDER BY p.deal_id DESC, p.id').all()).results;
-    return json({ ok: true, split: PAYOUT_SPLIT, deals: deals.map((d) => ({ ...d, payouts: payouts.filter((x) => x.deal_id === d.id) })) });
+    const deals = (await env.DB.prepare(`SELECT d.id, d.package, d.amount_cents, d.closed_at, l.business, c.name AS caller_name, t.setup_cents, t.monthly_cents FROM deals d JOIN leads l ON l.id = d.lead_id
+      LEFT JOIN users c ON c.id = d.caller_id LEFT JOIN deal_terms t ON t.deal_id = d.id ORDER BY d.closed_at DESC LIMIT 500`).all()).results;
+    const rows = (await env.DB.prepare('SELECT x.*, u.name AS user_name FROM commissions x LEFT JOIN users u ON u.id = x.user_id ORDER BY x.deal_id DESC, x.month').all()).results;
+    return json({ ok: true, defaults: DEFAULT_RATES, deals: deals.map((d) => ({ ...d, commissions: rows.filter((x) => x.deal_id === d.id).map((x) => ({ ...x, label: commissionLabel(x.month) })) })) });
   }
-  if (at(/^\/payouts\/(\d+)$/) && m === 'PATCH') {
+  if (at(/^\/commissions\/(\d+)$/) && m === 'PATCH') {
     needAdmin();
     const b = await readJson(req);
-    await env.DB.prepare('UPDATE payouts SET paid_at = ? WHERE id = ?').bind(b.paid ? now() : null, int(p[1])).run();
+    const c = await env.DB.prepare('SELECT * FROM commissions WHERE id = ?').bind(int(p[1])).first();
+    if (!c) throw new HttpError(404, 'Commission not found.');
+    if (typeof b.clientPaid === 'boolean') {
+      if (!b.clientPaid && c.paid_at) throw new HttpError(409, 'This commission was already paid to the caller. Undo that first.');
+      await env.DB.prepare('UPDATE commissions SET client_paid_at = ? WHERE id = ?').bind(b.clientPaid ? now() : null, c.id).run();
+    }
+    if (typeof b.paid === 'boolean') {
+      if (b.paid && !c.client_paid_at && b.clientPaid !== true) throw new HttpError(409, 'Mark the client’s payment as received first.');
+      await env.DB.prepare('UPDATE commissions SET paid_at = ? WHERE id = ?').bind(b.paid ? now() : null, c.id).run();
+    }
     return json({ ok: true });
   }
 
   // ---------- admin: team and messages ----------
   if (path === '/users' && m === 'GET') {
     const { results } = await env.DB.prepare(`SELECT u.id, u.name, ${admin ? `u.email, u.active, u.daily_goal, u.payout_key, u.created_at, n.niche,
-      (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = u.id AND l.status IN ${OPEN}) AS open_leads,` : ''} u.role
-      FROM users u LEFT JOIN caller_niches n ON n.user_id = u.id ${admin ? '' : 'WHERE u.active = 1'} ORDER BY u.role, u.name`).all();
+      (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = u.id AND l.status IN ${OPEN}) AS open_leads, cc.setup_pct, cc.monthly_pct, cc.months AS commission_months,` : ''} u.role
+      FROM users u LEFT JOIN caller_niches n ON n.user_id = u.id ${admin ? 'LEFT JOIN caller_commission cc ON cc.user_id = u.id' : ''} ${admin ? '' : 'WHERE u.active = 1'} ORDER BY u.role, u.name`).all();
     return json({ ok: true, users: results });
   }
   if (path === '/users' && m === 'POST') {
     needAdmin();
     // Only the person who owns an account sets its password: new people use Create account, an admin approves them.
     throw new HttpError(403, 'New team members use the Create account button on the sign-in page. Approve them here once they have.');
+  }
+  if (at(/^\/users\/(\d+)\/commission$/) && m === 'PUT') {
+    needAdmin();
+    const target = await env.DB.prepare('SELECT id, name, role FROM users WHERE id = ?').bind(int(p[1])).first();
+    if (!target) throw new HttpError(404, 'User not found.');
+    if (target.role !== 'caller') throw new HttpError(403, 'Commission is set for callers only.');
+    const b = await readJson(req);
+    if (str(b.confirmName, 100).trim().toLowerCase() !== String(target.name).trim().toLowerCase()) throw new HttpError(400, `To confirm, type the name exactly as shown: ${target.name}`);
+    if (b.useDefault === true) {
+      await env.DB.prepare('DELETE FROM caller_commission WHERE user_id = ?').bind(target.id).run();
+      return json({ ok: true, rates: DEFAULT_RATES });
+    }
+    const r = checkRates(b);
+    if (r.error) throw new HttpError(400, r.error);
+    await env.DB.prepare('INSERT INTO caller_commission (user_id, setup_pct, monthly_pct, months, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET setup_pct = excluded.setup_pct, monthly_pct = excluded.monthly_pct, months = excluded.months, updated_by = excluded.updated_by, updated_at = excluded.updated_at')
+      .bind(target.id, r.setupPct, r.monthlyPct, r.months, me.id, now()).run();
+    return json({ ok: true, rates: { ...r, custom: true } });
   }
   if (at(/^\/users\/(\d+)$/) && m === 'PATCH') {
     needAdmin();

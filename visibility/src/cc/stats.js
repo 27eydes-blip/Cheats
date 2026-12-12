@@ -1,6 +1,6 @@
 // Leaderboard, streaks and the payout split. Pure functions over rows, so they are easy to test.
 
-import { PAYOUT_SPLIT, CALLER_GOALS, MEETINGS } from '../config.js';
+import { CALLER_GOALS, MEETINGS } from '../config.js';
 import { dayKey, localDate, zonedToUtc } from './calendar.js';
 
 const TZ = MEETINGS.timezone;
@@ -67,16 +67,3 @@ export function leaderboard({ users, calls, meetings, deals, from, to, includeRe
   return { rows, top };
 }
 
-// one payout row per share. users: [{id, payout_key}] for Sam and Tristan.
-export function splitDeal({ amountCents, callerId, auditorId, users }) {
-  const total = PAYOUT_SPLIT.shares.reduce((s, x) => s + x.pct, 0);
-  if (Math.abs(total - 100) > 0.001) throw new Error(`PAYOUT_SPLIT must add up to 100 (it adds up to ${total}).`);
-  const rows = PAYOUT_SPLIT.shares.map((s) => {
-    const userId = s.role === 'caller' ? callerId : s.role === 'auditor' ? auditorId : (users.find((u) => u.payout_key === s.role) || {}).id ?? null;
-    return { role: s.role, label: s.label, pct: s.pct, userId: userId ?? null, amountCents: Math.floor((amountCents * s.pct) / 100) };
-  });
-  // rounding remainder (at most a few cents) goes to the first share so the split always sums exactly
-  const diff = amountCents - rows.reduce((s, r) => s + r.amountCents, 0);
-  rows[0].amountCents += diff;
-  return rows;
-}

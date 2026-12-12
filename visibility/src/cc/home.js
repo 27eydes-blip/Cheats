@@ -2,7 +2,8 @@
 // Callers get only their own numbers and earnings, team-wide aggregates (no one else's money),
 // and the leaderboard names they already see on the Leaderboard page.
 
-import { CALLER_GOALS, MEETINGS, PACKAGES, PAYOUT_SPLIT } from '../config.js';
+import { CALLER_GOALS, MEETINGS, PACKAGES } from '../config.js';
+import { ratesFor, ratesText } from './commission.js';
 import { localDate, zonedToUtc } from './calendar.js';
 import { leaderboard, weekStart, streak } from './stats.js';
 import { fmtPhone } from '../audit/extract.js';
@@ -59,7 +60,8 @@ export async function homeData(env, me, now = Date.now()) {
     const callbacks = (await all(`SELECT id, business, phone_norm, callback_at, timezone FROM leads WHERE assigned_to = ? AND status = 'Callback' AND callback_at < ? ORDER BY callback_at LIMIT 25`, me.id, tomorrow))
       .map((l) => ({ id: l.id, business: l.business, phone: fmtPhone(l.phone_norm), callbackAt: l.callback_at, overdue: l.callback_at < now, timezone: l.timezone }));
     const openLeads = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to = ? AND status IN ${CALLABLE}`).bind(me.id).first('n')) || 0;
-    const pays = await all(`SELECT p.amount_cents, p.paid_at, d.closed_at FROM payouts p JOIN deals d ON d.id = p.deal_id WHERE p.role = 'caller' AND p.user_id = ?`, me.id);
+    const pays = await all('SELECT amount_cents, client_paid_at, paid_at FROM commissions WHERE user_id = ?', me.id);
+    const rates = await ratesFor(env, me.id);
     const idx = board.rows.findIndex((r) => r.userId === me.id);
     const ahead = idx > 0 ? board.rows[idx - 1] : null;
     const mine = board.rows[idx] || null;
@@ -72,9 +74,10 @@ export async function homeData(env, me, now = Date.now()) {
       openLeads, niche: active.find((u) => u.id === me.id)?.niche || null,
       callbacks, upcoming: upcoming(true),
       earnings: {
-        draft: PAYOUT_SPLIT.draft,
-        monthCents: pays.filter((p) => p.closed_at >= mon).reduce((s, p) => s + p.amount_cents, 0),
-        pendingCents: pays.filter((p) => !p.paid_at).reduce((s, p) => s + p.amount_cents, 0),
+        rates: ratesText(rates),
+        monthCents: pays.filter((p) => p.paid_at && p.paid_at >= mon).reduce((s, p) => s + p.amount_cents, 0),
+        owedCents: pays.filter((p) => p.client_paid_at && !p.paid_at).reduce((s, p) => s + p.amount_cents, 0),
+        upcomingCents: pays.filter((p) => !p.client_paid_at).reduce((s, p) => s + p.amount_cents, 0),
         paidCents: pays.filter((p) => p.paid_at).reduce((s, p) => s + p.amount_cents, 0),
       },
       rank: mine ? { place: idx + 1, of: board.rows.length, booked: mine.meetingsBooked, ahead: ahead ? { name: ahead.name, booked: ahead.meetingsBooked, gap: Math.max(1, ahead.meetingsBooked - mine.meetingsBooked + (ahead.meetingsBooked === mine.meetingsBooked ? 1 : 0)) } : null } : null,
@@ -103,7 +106,7 @@ export async function homeData(env, me, now = Date.now()) {
       openLeads: o?.n || 0, callable: o?.callable || 0,
     };
   }).sort((a, b) => b.dialsToday - a.dialsToday || a.name.localeCompare(b.name));
-  const owed = await env.DB.prepare('SELECT COUNT(*) n, COALESCE(SUM(amount_cents), 0) cents FROM payouts WHERE paid_at IS NULL').first();
+  const owed = await env.DB.prepare('SELECT COUNT(*) n, COALESCE(SUM(amount_cents), 0) cents FROM commissions WHERE client_paid_at IS NOT NULL AND paid_at IS NULL').first();
   const pending = users.filter((u) => !u.active && u.role === 'caller' && !calls.some((c) => c.user_id === u.id) && u.created_at >= now - 60 * 86400e3);
   const unowned = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to IS NULL AND status IN ${CALLABLE}`).first('n')) || 0;
   return {
