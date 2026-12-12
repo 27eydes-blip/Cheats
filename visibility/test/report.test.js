@@ -56,6 +56,15 @@ test('PDF is a well-formed document with a correct xref table', async () => {
   for (const w of wrap('a '.repeat(400), 'F1', 10, 200)) assert.ok(w.length < 60);
 });
 
+test('report page and PDF carry the Gleyde Marketing logo, not the old name', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../src/report.js', import.meta.url), 'utf8');
+  assert.match(src, /src="\/brand\/logo-dark\.svg"/);
+  assert.doesNotMatch(src, /<small>AI Visibility<\/small>/);
+  const pdf = (await import('node:fs')).readFileSync(new URL('../src/pdf.js', import.meta.url), 'utf8');
+  assert.match(pdf, /d\.logoMark\(/);
+  assert.match(pdf, /GLEYDE MARKETING  ·  AI VISIBILITY REPORT/);
+});
+
 test('report routes: page, PDF, unknown token, and malformed paths', async () => {
   const env = mkEnv();
   const r = await route(post('/api/audit', { name: 'Bad Plumb', city: 'Tulsa', industry: 'Plumbing', url: BAD_HOST }), env, ctx, fakeInternet());
