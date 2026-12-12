@@ -92,7 +92,7 @@ function strip40(p){
 function patch40(){
   const tr=tabRoster;tabRoster=function(){const h=tr();try{if(G25())return roster40(h)}catch(e){}return h};
   const rp=renderPlayer;renderPlayer=function(){rp();try{const f=findPlayer(S.pv),el=app.querySelector&&app.querySelector(".phead");if(f&&f.live&&el&&el.insertAdjacentHTML){const x=strip40(f.p);if(x)el.insertAdjacentHTML("beforeend",x)}}catch(e){}};
-  const rh=renderHub;renderHub=function(){rh();try{foot40()}catch(e){}if(typeof app!=="undefined"&&app.querySelector){fit40();if(document.fonts&&document.fonts.status!=="loaded")document.fonts.ready.then(fit40)}};
+  const rh=renderHub;renderHub=function(){rh();if(typeof app!=="undefined"&&app.querySelector){fit40();if(document.fonts&&document.fonts.status!=="loaded")document.fonts.ready.then(fit40)}};
   Object.assign(ACT,{
     ft40(){S.ft40=!S.ft40},
     rs40s(d){rs40().s=d.k},rs40f(d){rs40().f=d.k},rv40(d){rs40().v=d.k;S.rc40=null},

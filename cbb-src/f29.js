@@ -37,6 +37,7 @@ function settingsHTML(){
     <div class="row"><button class="small-btn" data-act="slReset">Reset all to 1.0</button></div></div>
   <div class="panel" data-c="blue"><h3>⚙️ Game options</h3>
     <div class="dp-r"><span><b>Pause simmed games at halftime</b><span class="sub"> · lets you make halftime adjustments when you tap Sim</span></span><button class="uchip ${htSimOn()?"on":""}" data-act="htSimT">${htSimOn()?"On":"Off"}</button></div>
+    <div class="dp-r"><span><b>Save &amp; main menu</b><span class="sub"> · your dynasty saves automatically</span></span><button class="uchip" data-act="reset">Main menu</button></div>
     <div class="dp-r"><span><b>Theme</b></span><button class="uchip" data-act="themeT">${themeName()==="ice"?"Ice Cold":"Midnight"}</button></div>
     <div class="dp-r"><span><b>Team colors</b></span><button class="uchip ${themeOn()?"on":""}" data-act="theme">${themeOn()?"On":"Off"}</button></div>
     <div class="dp-r"><span><b>Real school logos</b></span><button class="uchip ${logosOn()?"on":""}" data-act="logosT">${logosOn()?"On":"Off"}</button></div></div>

@@ -7046,7 +7046,7 @@ function renderHub(){
   <div id="saveWarn" class="panel warn" ${saveErr?"":"hidden"}><b>Your progress isn't saving.</b><p>This browser's storage is full or turned off. Free up space or leave private browsing mode, then keep playing to save again.</p></div>
   ${S.tab==="home"?`<div class="hubgrid solo"><div class="hubmain">${isMP()?mpCard():""}${canEditSched()&&!isMP()?preSchedStep():`${mediaDayCard()}${mmCard()}${exhCard()}${bcOpen()?bcCallout():""}${(()=>{const ug=userGame();return isMP()?"":pressCard()})()}${S.phase==="ncaa"?tourneyCentral():""}${nextCard()}${dashHTML()}${(()=>{const ug=userGame();return ug?hypeCard(ug)+rivalryCard(ug)+rivalCoachCard(ug):""})()}${S.phase==="regular"&&S.day===0?coachTip():""}${ctPanel()}`}${side.length?`<details class="moreh" ${S.moreH?"open":""}><summary>More from around the game</summary><div class="moreh-in">${side.join("")}</div></details>`:""}</div></div>`
     :`<section class="tabbody">${({nil:tabNIL,trophies:()=>trophyShelf()+tabTrophies(),bracket:()=>tourneyCentral()+tabBracket(),conspiracy:tabConspiracy,mp:tabMP,arena:()=>tabArena()+namingHTML()+courtDesigner()+studentExtras(),feed:()=>(S.phase==="regular"?debateCard():"")+tabFeed(),weekly:tabWeekly,preseason:tabPreseason,locker:lockerTab,practice:tabPractice,uniforms:tabUniforms,news:tabNews,schedule:tabSchedule,standings:tabStandings,top25:tabTop25,leaders:tabLeaders,roster:()=>dwinCard()+tabRoster()+anaHTML(),plan:()=>tabPlan()+pbookHTML(),coach:()=>tabCoach()+retireHTML(),history:()=>tabHistory()+rulesHTML(),town:townHTML,films:filmsHTML,recruit:()=>rtHTML(),finance:()=>finHTML(),staff:()=>staffHTML(),tools:()=>toolsHTML(),records:()=>recHTML(),settings:()=>settingsHTML()})[S.tab]()}</section>`}
-  <div class="row"><button class="btn ${S.confirmReset?"danger":"ghost"}" data-act="reset">Save & main menu</button><button class="btn ghost" data-act="theme">🎨 Team colors: ${themeOn()?"On":"Off"}</button><button class="btn ghost" data-act="themeT">🧊 Theme: ${themeName()==="ice"?"Ice Cold":"Midnight"}</button><button class="btn ghost" data-act="logosT">🏀 Real logos: ${logosOn()?"On":"Off"}</button></div>${botbarHTML(tabs)}`;
+  ${botbarHTML(tabs)}`;
 }
 function coachTip(){
   const me=T(S.user),f=schemeFits(me)[0][0],d=defFits(me)[0][0],P=plan(S.user);
@@ -8845,6 +8845,7 @@ function settingsHTML(){
     <div class="row"><button class="small-btn" data-act="slReset">Reset all to 1.0</button></div></div>
   <div class="panel" data-c="blue"><h3>⚙️ Game options</h3>
     <div class="dp-r"><span><b>Pause simmed games at halftime</b><span class="sub"> · lets you make halftime adjustments when you tap Sim</span></span><button class="uchip ${htSimOn()?"on":""}" data-act="htSimT">${htSimOn()?"On":"Off"}</button></div>
+    <div class="dp-r"><span><b>Save &amp; main menu</b><span class="sub"> · your dynasty saves automatically</span></span><button class="uchip" data-act="reset">Main menu</button></div>
     <div class="dp-r"><span><b>Theme</b></span><button class="uchip" data-act="themeT">${themeName()==="ice"?"Ice Cold":"Midnight"}</button></div>
     <div class="dp-r"><span><b>Team colors</b></span><button class="uchip ${themeOn()?"on":""}" data-act="theme">${themeOn()?"On":"Off"}</button></div>
     <div class="dp-r"><span><b>Real school logos</b></span><button class="uchip ${logosOn()?"on":""}" data-act="logosT">${logosOn()?"On":"Off"}</button></div></div>
@@ -10230,7 +10231,7 @@ function strip40(p){
 function patch40(){
   const tr=tabRoster;tabRoster=function(){const h=tr();try{if(G25())return roster40(h)}catch(e){}return h};
   const rp=renderPlayer;renderPlayer=function(){rp();try{const f=findPlayer(S.pv),el=app.querySelector&&app.querySelector(".phead");if(f&&f.live&&el&&el.insertAdjacentHTML){const x=strip40(f.p);if(x)el.insertAdjacentHTML("beforeend",x)}}catch(e){}};
-  const rh=renderHub;renderHub=function(){rh();try{foot40()}catch(e){}if(typeof app!=="undefined"&&app.querySelector){fit40();if(document.fonts&&document.fonts.status!=="loaded")document.fonts.ready.then(fit40)}};
+  const rh=renderHub;renderHub=function(){rh();if(typeof app!=="undefined"&&app.querySelector){fit40();if(document.fonts&&document.fonts.status!=="loaded")document.fonts.ready.then(fit40)}};
   Object.assign(ACT,{
     ft40(){S.ft40=!S.ft40},
     rs40s(d){rs40().s=d.k},rs40f(d){rs40().f=d.k},rv40(d){rs40().v=d.k;S.rc40=null},
