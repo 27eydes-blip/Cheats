@@ -72,7 +72,8 @@ function chat(RM) {
       s.shown.classList.remove('caret');
       await sleep(160);
     }
-    const you = $('.ai-list .you');
+    // one soft nudge on the "Your business?" row once the answer has finished
+    $('.ai-list .you')?.classList.add('ping');
   })();
 }
 

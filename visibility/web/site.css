@@ -779,3 +779,49 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 
 /* Logo in the footer, 2026-12-12 */
 .footer-logo { display: block; height: 30px; width: auto; margin-bottom: 1rem; }
+
+/* ---------- gentle motion (2026-12-12) ----------
+   Simple enough for an old Chromebook: only opacity and transform change, everything plays once
+   when it scrolls into view, and nothing loops or follows the mouse. app.js sets --d on cards that
+   arrive together so they come in one after another. Reduced motion: critical.css and the rule
+   near the top of this file turn all of it into plain, instant changes. */
+:root { --g-ease: cubic-bezier(.2, .7, .2, 1); }
+.fx [data-reveal] { transform: translateY(18px); transition: opacity .6s var(--g-ease) var(--d, 0ms), transform .6s var(--g-ease) var(--d, 0ms); }
+.fx [data-reveal].in { transform: none; }
+
+/* section headings: a short fade up */
+.fx .mask > span { opacity: 0; transform: translateY(.35em); transition: opacity .6s var(--g-ease), transform .6s var(--g-ease); }
+.fx .mask.in > span { opacity: 1; transform: none; }
+
+/* how it works: a blue bar fills across the top of steps 1, 2 and 3 in turn */
+.how-steps li { overflow: hidden; }
+.how-steps li::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--blue); transform-origin: 0 50%; }
+.fx .how-steps li[data-reveal]::before { transform: scaleX(0); transition: transform .7s var(--g-ease) calc(var(--d, 0ms) * 3 + .25s); }
+.fx .how-steps li[data-reveal].in::before { transform: none; }
+
+/* what we do: each icon pops in just after its card */
+.fx .tile[data-reveal] .ico { opacity: 0; transform: scale(.6); transition: opacity .3s ease calc(var(--d, 0ms) + .2s), transform .5s cubic-bezier(.3, 1.5, .5, 1) calc(var(--d, 0ms) + .2s); }
+.fx .tile[data-reveal].in .ico { opacity: 1; transform: none; }
+
+/* plans: the Recommended tag pops in after its card */
+.fx .plan[data-reveal] .plan-tag { opacity: 0; transform: scale(.7); transition: opacity .3s ease calc(var(--d, 0ms) + .45s), transform .45s cubic-bezier(.3, 1.5, .5, 1) calc(var(--d, 0ms) + .45s); }
+.fx .plan[data-reveal].in .plan-tag { opacity: 1; transform: none; }
+
+/* the chat illustration: one soft nudge on "Your business?" when the answer finishes */
+.ai-list li.you.ping { animation: ping .9s var(--g-ease) 1; }
+@keyframes ping { 0%, 100% { transform: none; } 40% { transform: scale(1.04); } }
+
+/* FAQ: the answer fades in and the plus turns into a cross */
+.faq summary::after { transition: transform .25s ease; }
+.faq details[open] > div { animation: answer .35s ease both; }
+@keyframes answer { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* main buttons: the arrow leans forward on hover */
+.btn-mega > svg { transition: transform .2s ease; }
+@media (hover: hover) { .btn-mega:hover > svg { transform: translateX(3px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx .how-steps li[data-reveal]::before, .fx .tile[data-reveal] .ico, .fx .plan[data-reveal] .plan-tag { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .ai-list li.you.ping, .faq details[open] > div { animation: none !important; }
+  .btn-mega:hover > svg { transform: none; }
+}

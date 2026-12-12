@@ -300,7 +300,8 @@ if ('IntersectionObserver' in window) {
       // stagger siblings that arrive together
       const sibs = [...n.parentElement.children].filter((c) => c.hasAttribute('data-reveal'));
       const i = Math.max(0, sibs.indexOf(n));
-      if (!RM && i) { n.style.transitionDelay = `${Math.min(i, 6) * 70}ms`; setTimeout(() => { n.style.transitionDelay = ''; }, 1400); }
+      // the delay is a CSS variable (--d) so parts inside the card (icons, bars) can follow it
+      if (!RM && i) { n.style.setProperty('--d', `${Math.min(i, 6) * 80}ms`); setTimeout(() => { n.style.removeProperty('--d'); }, 1800); }
       n.classList.add('in');
       io.unobserve(n);
     }
