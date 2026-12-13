@@ -39,7 +39,7 @@ function errorBox(e) { return el('p', { class: 'form-status error', role: 'alert
 function status(target, msg, ok = true) { target.textContent = msg; target.className = 'form-status ' + (ok ? 'ok' : 'error'); }
 
 // ---------- boot / auth ----------
-function showLogin() { $('#app').hidden = true; $('#login-screen').hidden = false; $('#l-email').focus(); }
+function showLogin() { $('#app').hidden = true; $('#login-screen').hidden = false; if (RESET_TOKEN) authMode('reset'); else $('#l-email').focus(); }
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const st = $('#login-status');
@@ -77,9 +77,39 @@ function pwBox(input) {
   return el('div', { class: 'pw-wrap' }, input, b);
 }
 // create account
-const authMode = (signup) => { $('#login-form').hidden = signup; $('#to-signup-wrap').hidden = signup; $('#signup-form').hidden = !signup; (signup ? $('#s-name') : $('#l-email')).focus(); };
-$('#to-signup').addEventListener('click', () => authMode(true));
-$('#to-login').addEventListener('click', () => authMode(false));
+// one of: login, signup, forgot, reset
+const authMode = (mode) => {
+  const m = mode === true ? 'signup' : mode || 'login';
+  $('#login-form').hidden = m !== 'login'; $('#to-signup-wrap').hidden = m !== 'login';
+  $('#signup-form').hidden = m !== 'signup'; $('#forgot-form').hidden = m !== 'forgot'; $('#reset-form').hidden = m !== 'reset';
+  ({ login: $('#l-email'), signup: $('#s-name'), forgot: $('#f-email'), reset: $('#r-pw') })[m].focus();
+};
+$('#to-signup').addEventListener('click', () => authMode('signup'));
+$('#to-forgot').addEventListener('click', () => { $('#f-email').value = $('#l-email').value; authMode('forgot'); });
+for (const b of document.querySelectorAll('[data-to-login]')) b.addEventListener('click', () => authMode('login'));
+$('#forgot-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const st = $('#forgot-status'), btn = $('#forgot-form button[type=submit]');
+  btn.disabled = true;
+  try { const r = await api('POST', '/forgot', { email: $('#f-email').value }); status(st, r.message); } catch (err) { status(st, err.message, false); }
+  btn.disabled = false;
+});
+// the emailed reset link opens /team/?reset=TOKEN: keep the token in memory only and take it out of the address bar
+let RESET_TOKEN = null;
+{
+  const q = new URLSearchParams(location.search);
+  if (q.get('reset')) { RESET_TOKEN = q.get('reset'); history.replaceState(null, '', location.pathname + location.hash); }
+}
+$('#reset-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const st = $('#reset-status');
+  if ($('#r-pw').value !== $('#r-pw2').value) { status(st, 'The two passwords do not match.', false); $('#r-pw2').focus(); return; }
+  try {
+    const r = await api('POST', '/reset', { token: RESET_TOKEN, password: $('#r-pw').value, confirm: $('#r-pw2').value });
+    RESET_TOKEN = null; $('#r-pw').value = ''; $('#r-pw2').value = '';
+    authMode('login'); status($('#login-status'), r.message);
+  } catch (err) { status(st, err.message, false); }
+});
 $('#signup-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const st = $('#signup-status'), btn = $('#signup-form button[type=submit]');
@@ -109,6 +139,14 @@ async function boot() {
   } catch { showLogin(); return; }
   $('#login-screen').hidden = true; $('#app').hidden = false;
   $('#who').textContent = `${ME.name} · ${ME.role === 'admin' ? 'Owner' : 'Caller'}`;
+  if (RESET_TOKEN) { authMode('reset'); $('#app').hidden = true; $('#login-screen').hidden = false; return; }
+  if (ME.mustChangePassword) {
+    // a temporary password: nothing else opens until they choose their own (the server enforces this too)
+    put($('#cc-nav'));
+    put($('#view'), el('div', { class: 'panel narrow' }, el('h1', { text: 'Choose your own password' }),
+      el('p', { text: 'You signed in with a temporary password. Choose a new one that only you know. After saving, sign in again with it.' }), passwordForm()));
+    return;
+  }
   renderNav();
   if (!location.hash) location.hash = '#/home';
   route();
@@ -116,7 +154,7 @@ async function boot() {
 
 const VIEWS = [
   ['home', 'Home'], ['call', 'Call'], ['leads', 'Leads'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['compliance', 'Compliance'],
-  ['mypay', 'My pay', 'caller'], ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true],
+  ['mypay', 'My pay', 'caller'], ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true], ['activity', 'Activity', true],
 ];
 const viewLabel = (k, label) => label;
 function renderNav() {
@@ -125,13 +163,13 @@ function renderNav() {
 }
 window.addEventListener('hashchange', route);
 async function route() {
-  if (!ME) return;
+  if (!ME || ME.mustChangePassword) return;
   let name = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
   if (name === 'pipeline') name = 'leads'; // old bookmarks
   for (const a of document.querySelectorAll('#cc-nav a')) { if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   const view = $('#view');
   put(view, el('p', { class: 'muted', text: 'Loading…' }));
-  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, payouts: viewPayouts, mypay: viewMyPay, team: viewTeam, messages: viewMessages }[name] || viewHome;
+  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, payouts: viewPayouts, mypay: viewMyPay, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
   try { await fn(view); } catch (e) { put(view, errorBox(e)); }
   const v = VIEWS.find((x) => x[0] === name) || ['home', 'Home'];
   document.title = `${viewLabel(v[0], v[1])} | Command Center`;
@@ -161,7 +199,7 @@ function passwordForm() {
   el('div', { class: 'actions start mt-2' }, el('button', { class: 'btn', type: 'submit', text: 'Change password' })), st);
 }
 
-// ---------- game: levels, XP, ranks, badges ----------
+// ---------- game: daily levels and the level-up pop-up (no ranks or badges on screen) ----------
 const num = (n) => Number(n || 0).toLocaleString('en-US');
 const LEVEL_NAMES = { dials: 'Dials', conversations: 'Conversations', booked: 'Audits booked' };
 function levelMeter(key, lv) {
@@ -176,22 +214,6 @@ function levelMeter(key, lv) {
     lv.maxed ? null : el('p', { class: 'small muted m-0', text: `${num(lv.to - lv.value)} more to reach level ${lv.level + 2}` }));
 }
 function levelMeters(g) { return ['dials', 'conversations', 'booked'].map((k) => levelMeter(k, g.levels[k])); }
-function rankBlock(g) {
-  const r = g.rank;
-  const fill = el('span', { class: 'meter-fill xp' });
-  fill.style.width = (r.next ? Math.min(100, Math.round((100 * (r.xp - r.from)) / Math.max(1, r.to - r.from))) : 100) + '%';
-  return el('div', { class: 'rank-block' },
-    el('div', { class: 'rank-top' }, el('span', { class: 'rank-num', 'aria-hidden': 'true', text: String(r.level) }),
-      el('div', {}, el('b', { class: 'rank-name', text: r.name }), el('p', { class: 'small muted m-0', text: `Rank ${r.level} · ${num(r.xp)} XP${g.xpToday ? ` · +${num(g.xpToday)} today` : ''}` }))),
-    el('div', { class: 'meter', role: 'progressbar', 'aria-label': 'XP to next rank', 'aria-valuemin': String(r.from), 'aria-valuemax': String(r.to), 'aria-valuenow': String(r.xp) }, fill),
-    el('p', { class: 'small muted m-0', text: r.next ? `${num(r.to - r.xp)} XP to ${r.next}` : 'Top rank. Legend.' }));
-}
-function badgeGrid(list) {
-  return el('ul', { class: 'badges' }, list.map((b) => el('li', { class: b.earned ? 'earned' : 'locked', title: b.desc },
-    el('span', { class: 'badge-icon', 'aria-hidden': 'true', text: b.earned ? '★' : '☆' }), el('b', { text: b.name }), el('span', { class: 'small', text: b.desc }),
-    el('span', { class: 'sr-only', text: b.earned ? ' Earned.' : ' Not earned yet.' }))));
-}
-const XP_NOTE = () => { const x = CFG.game?.xp; return x ? `XP: ${x.dial} per dial, ${x.conversation} per conversation, ${x.booked} per audit booked, ${x.held} when it is held, ${x.closed} when it becomes a client.` : ''; };
 // remember the last levels seen today; when one goes up, celebrate
 function celebrate(g) {
   if (!g || !ME) return;
@@ -199,13 +221,11 @@ function celebrate(g) {
   const key = `gcc-game-${ME.id}`;
   let prev = null;
   try { prev = JSON.parse(localStorage.getItem(key) || 'null'); } catch { prev = null; }
-  const cur = { day, dials: g.levels.dials.level, conversations: g.levels.conversations.level, booked: g.levels.booked.level, rank: g.rank.level, badges: g.badges.filter((b) => b.earned).map((b) => b.id) };
+  const cur = { day, dials: g.levels.dials.level, conversations: g.levels.conversations.level, booked: g.levels.booked.level };
   try { localStorage.setItem(key, JSON.stringify(cur)); } catch { /* private mode */ }
   if (!prev) return;
   const wins = [];
   if (prev.day === day) for (const k of ['dials', 'conversations', 'booked']) if (cur[k] > prev[k]) { const lv = g.levels[k]; wins.push(lv.maxed ? `${LEVEL_NAMES[k]}: max level today!` : `${LEVEL_NAMES[k]}: level ${lv.level + 1}! Next target: ${num(lv.to)}.`); }
-  if (cur.rank > (prev.rank || 0)) wins.push(`New rank: ${g.rank.name}!`);
-  for (const b of g.badges) if (b.earned && !(prev.badges || []).includes(b.id)) wins.push(`Badge unlocked: ${b.name}`);
   if (wins.length) levelUp(wins);
 }
 function levelUp(lines) {
@@ -270,7 +290,6 @@ async function viewHome(view) {
       el('div', { class: 'home-grid' },
         card('Today\u2019s levels', levelMeters(h.game),
           el('p', { class: 'streak m-0', text: h.streak ? `🔥 ${plural(h.streak, 'day')} in a row at your goal (${t.goal} dials)` : `Make ${t.goal} dials today to start a streak.` })),
-        card('Your rank', rankBlock(h.game), el('p', { class: 'small muted m-0 mt-1', text: XP_NOTE() })),
         card('Callbacks due today', h.callbacks.length ? el('ul', { class: 'plain-list' }, h.callbacks.map((c) => el('li', { class: c.overdue ? 'overdue' : null },
           el('b', { text: c.business }), el('span', { class: 'muted', text: ` · ${c.phone} · ${c.overdue ? 'overdue, was ' : ''}${fmtTime(c.callbackAt)}` })))) : el('p', { class: 'muted m-0', text: 'No callbacks due today.' })),
         card('Your upcoming audits', upcomingList(h.upcoming, false)),
@@ -279,8 +298,7 @@ async function viewHome(view) {
         card('Leaderboard', r ? el('div', {}, el('p', { class: 'big-num m-0', text: `#${r.place} of ${r.of}` }),
           el('p', { class: 'm-0', text: r.ahead ? `${plural(r.ahead.gap, 'more audit')} this week to pass ${r.ahead.name}.` : (r.booked ? 'You are in first place this week.' : 'Book an audit to get on the board.') }),
           el('a', { href: '#/leaderboard', class: 'small', text: 'See the leaderboard' })) : el('p', { class: 'muted m-0', text: 'Make your first call to join the leaderboard.' })),
-        teamGoal, hours,
-        el('section', { class: 'home-card wide' }, el('h2', { text: `Badges (${h.game.badges.filter((b) => b.earned).length} of ${h.game.badges.length})` }), badgeGrid(h.game.badges))));
+        teamGoal, hours));
     celebrate(h.game);
     return;
   }
@@ -626,7 +644,7 @@ async function viewCalendar(view) {
   const users = isAdmin() ? (await api('GET', '/users')).users : [];
   const list = el('div');
   let lastDay = '';
-  if (!meetings.length) list.append(el('p', { class: 'muted', text: 'No meetings booked yet.' }));
+  if (!meetings.length) list.append(el('p', { class: 'muted', text: isAdmin() ? 'No meetings booked yet.' : 'You have not booked any meetings yet. Book one from the Call tab.' }));
   for (const m of meetings) {
     const day = fmtDay(m.starts_at);
     if (day !== lastDay) { list.append(el('h2', { text: day })); lastDay = day; }
@@ -643,7 +661,7 @@ async function viewCalendar(view) {
     }
     list.append(row);
   }
-  put(view, el('h1', { text: 'Calendar' }), el('p', { class: 'muted', text: `Walkthroughs are ${CFG.meetings.lengthMin} minutes. Times shown in ${TZ()}.` }), isAdmin() ? await availabilityEditor() : null, list);
+  put(view, el('h1', { text: 'Calendar' }), el('p', { class: 'muted', text: `${isAdmin() ? 'Every meeting on the team.' : 'The meetings you booked.'} Walkthroughs are ${CFG.meetings.lengthMin} minutes. Times shown in ${TZ()}.` }), isAdmin() ? await availabilityEditor() : null, list);
 }
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -892,6 +910,34 @@ async function viewTeam(view, msg) {
     el('div', { class: 'panel mt-2' }, el('h2', { text: 'Leads with no caller yet' }),
       niches.unowned.length ? el('ul', { class: 'unowned' }, niches.unowned.map((x) => el('li', {}, el('b', { text: x.industry || '(no industry)' }), ` · ${x.n} lead${x.n === 1 ? '' : 's'}`)))
         : el('p', { class: 'muted', text: 'Every open lead has a caller.' })));
+}
+
+// ---------- admin: activity log ----------
+const ACTIVITY = {
+  account_approved: 'Approved account', account_deactivated: 'Deactivated account', niche_changed: 'Changed niche', goal_changed: 'Changed daily goal',
+  commission_changed: 'Changed commission', commission_default: 'Commission back to default', dnc_added: 'Added to do-not-call', dnc_removed: 'Removed from do-not-call',
+  meeting_status: 'Meeting status', deal_recorded: 'Recorded deal', client_paid: 'Client paid', client_paid_undone: 'Undid client payment',
+  commission_paid: 'Paid commission', commission_paid_undone: 'Undid commission payment', lead_reassigned: 'Moved lead', lead_status: 'Lead status',
+  availability_saved: 'Saved availability', password_changed: 'Changed own password', password_reset_requested: 'Asked for a reset link', password_reset: 'Reset password by email link',
+};
+async function viewActivity(view, before) {
+  const { activity } = await api('GET', `/activity${before ? `?before=${before}` : ''}`);
+  const filter = el('select', { id: 'act-filter', class: 'inline' }, el('option', { value: '', text: 'Everything' }),
+    Object.entries(ACTIVITY).map(([k, v]) => el('option', { value: k, text: v })));
+  const body = el('tbody');
+  const draw = () => put(body, activity.filter((a) => !filter.value || a.action === filter.value).map((a) => el('tr', {},
+    el('td', { text: fmtTime(a.created_at) }), el('td', { text: a.who || 'Someone' }), el('td', { text: ACTIVITY[a.action] || a.action }),
+    el('td', { text: a.target || '' }), el('td', { text: a.detail || '' }))));
+  filter.addEventListener('change', draw);
+  draw();
+  const last = activity[activity.length - 1];
+  put(view, el('h1', { text: 'Activity' }),
+    el('p', { class: 'muted', text: 'Who changed what, and when: approvals, niches, goals, commission, do-not-call numbers, meetings, deals and payouts. Owners only. Times are Eastern.' }),
+    el('div', { class: 'row' }, el('label', { for: 'act-filter', text: 'Show' }), filter, before ? el('a', { href: '#/activity', class: 'small', text: 'Back to newest' }) : null),
+    activity.length ? el('div', { class: 'tbl-wrap mt-1' }, el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Activity log' }),
+      el('thead', {}, el('tr', {}, ['When', 'Who', 'What', 'On', 'Details'].map((t) => el('th', { scope: 'col', text: t })))), body))
+      : el('p', { class: 'muted', text: 'Nothing logged yet. Changes show here from now on.' }),
+    activity.length === 200 ? el('div', { class: 'row mt-1' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Older', onclick: () => viewActivity(view, last.created_at) })) : null);
 }
 
 // ---------- admin: messages ----------

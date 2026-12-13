@@ -47,7 +47,7 @@ function tokenFrom(req) {
 export async function currentUser(req, env) {
   const t = tokenFrom(req);
   if (!t || t.length > 100) return null;
-  return env.DB.prepare('SELECT u.id, u.email, u.name, u.role, u.daily_goal, u.payout_key FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires > ? AND u.active = 1')
+  return env.DB.prepare('SELECT u.id, u.email, u.name, u.role, u.daily_goal, u.payout_key, u.must_change_pw FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires > ? AND u.active = 1')
     .bind(await sha256(t), Date.now()).first();
 }
 
@@ -63,10 +63,14 @@ export async function login(req, env) {
   const b = await readJson(req);
   const email = str(b.email, 200).toLowerCase();
   const password = typeof b.password === 'string' ? b.password.slice(0, 200) : '';
-  const u = await env.DB.prepare('SELECT * FROM users WHERE email = ? AND active = 1').bind(email).first();
+  const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
   // always hash, so the response time does not reveal whether the email exists
   const h = await hashPassword(password, u ? u.salt : DUMMY_SALT);
   if (!u || !safeEqual(h.hash, u.pass_hash)) throw new HttpError(401, 'Email or password is incorrect.');
+  // Only someone who knows the password learns the account's state, so this does not reveal accounts.
+  if (!u.active) throw new HttpError(403, u.deactivated_at
+    ? 'This account has been deactivated. If you think that is a mistake, ask Sam or Tristan.'
+    : 'Your account is waiting for approval. Sam or Tristan will activate it, and then you can sign in.', { state: u.deactivated_at ? 'deactivated' : 'pending' });
   const raw = crypto.getRandomValues(new Uint8Array(32));
   const token = [...raw].map((x) => x.toString(16).padStart(2, '0')).join('');
   const now = Date.now();
@@ -93,7 +97,8 @@ export async function changePassword(req, env, user) {
   const p = passwordProblem(b.next);
   if (p) throw new HttpError(400, p);
   const h = await hashPassword(b.next);
-  await env.DB.prepare('UPDATE users SET pass_hash = ?, salt = ? WHERE id = ?').bind(h.hash, h.salt, user.id).run();
+  if (safeEqual((await hashPassword(b.next, row.salt)).hash, row.pass_hash)) throw new HttpError(400, 'Choose a new password, not the one you have now.');
+  await env.DB.prepare('UPDATE users SET pass_hash = ?, salt = ?, must_change_pw = 0 WHERE id = ?').bind(h.hash, h.salt, user.id).run();
   await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run();
   return json({ ok: true, signedOut: true });
 }

@@ -221,6 +221,9 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
   assert.equal((await env.DB.prepare('SELECT status FROM leads WHERE id = ?').bind(lead.id).first('status')), 'Meeting Booked');
 
   const mt = (await api('sam', 'GET', '/meetings')).body.meetings[0];
+  // callers see only the meetings they booked themselves
+  assert.equal((await api('alex', 'GET', '/meetings')).body.meetings.length, 1);
+  assert.equal((await api('bo', 'GET', '/meetings')).body.meetings.length, 0);
   assert.equal((await api('alex', 'PATCH', `/meetings/${mt.id}`, { status: 'held' })).status, 403);
   await api('sam', 'PATCH', `/meetings/${mt.id}`, { status: 'held' });
   assert.equal((await api('sam', 'POST', '/deals', { leadId: lead.id })).status, 400, 'package is required');
@@ -315,7 +318,7 @@ test('create account: callers wait for an admin, founders confirm by email, nobo
   const msg = (await r.json()).message;
   const u = await env.DB.prepare("SELECT role, active FROM users WHERE email = 'cy@example.org'").first();
   assert.deepEqual({ ...u }, { role: 'caller', active: 0 });
-  assert.equal((await login('cy@example.org', 'a long enough password')).status, 401, 'inactive until an admin activates it');
+  assert.equal((await login('cy@example.org', 'a long enough password')).status, 403, 'inactive until an admin activates it (it says it is waiting)');
   // an existing address gets the same answer and is not changed
   const again = await post({ name: 'Mallory', email: 'alex@gleyde.test', password: 'someone elses password' });
   assert.equal((await again.json()).message, msg, 'does not reveal that the account exists');
@@ -323,7 +326,7 @@ test('create account: callers wait for an admin, founders confirm by email, nobo
   // admin activates the request
   const cy = (await api('sam', 'GET', '/users')).body.users.find((x) => x.email === 'cy@example.org');
   assert.equal((await api('sam', 'PATCH', `/users/${cy.id}`, { active: true })).status, 400, 'approving needs the typed name');
-  assert.equal((await login('cy@example.org', 'a long enough password')).status, 401);
+  assert.equal((await login('cy@example.org', 'a long enough password')).status, 403, 'still waiting');
   assert.equal((await api('sam', 'PATCH', `/users/${cy.id}`, { active: true, confirmName: cy.name })).status, 200);
   assert.equal((await login('cy@example.org', 'a long enough password')).status, 200);
 
@@ -514,4 +517,65 @@ test('owners book any 30-minute slot 24/7; callers keep the hours and 48-hour no
   assert.equal((await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: night.start, prospectEmail: 'a@b.example' })).status, 409, 'a caller cannot book an owner-only time');
   assert.equal((await api('sam', 'POST', '/meetings', { leadId: lead.id, startsAt: night.start, prospectEmail: 'a@b.example' })).status, 200, 'an owner can');
   assert.ok(!(await api('sam', 'GET', '/slots')).body.slots.some((s) => s.start === night.start), 'the booked time is gone for everyone');
+});
+
+test('accounts: waiting, deactivated, temporary passwords, reset links and the activity log', async () => {
+  const { env, api } = await setup();
+  const { sha256 } = await import('../src/http.js');
+  let ip = 10;
+  const login = async (email, password) => {
+    const r = await worker.fetch(new Request(BASE + '/api/cc/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': `198.51.100.${ip++}` }, body: JSON.stringify({ email, password }) }), env, ctx);
+    return { status: r.status, body: await r.json(), cookie: (r.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  const post = async (path, body) => {
+    const r = await worker.fetch(new Request(BASE + '/api/cc' + path, { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': `198.51.100.${ip++}` }, body: JSON.stringify(body) }), env, ctx);
+    return { status: r.status, body: await r.json() };
+  };
+  // a new sign-up waits for approval; only the right password learns that
+  assert.equal((await post('/signup', { name: 'Cy Caller', email: 'cy@x.test', password: PW, confirm: PW })).status, 200);
+  assert.equal((await login('cy@x.test', 'wrong password here')).status, 401);
+  const waiting = await login('cy@x.test', PW);
+  assert.equal(waiting.status, 403); assert.match(waiting.body.error, /waiting for approval/);
+  const cy = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind('cy@x.test').first('id');
+  assert.equal((await api('sam', 'PATCH', `/users/${cy}`, { active: true, confirmName: 'Cy Caller' })).status, 200);
+  assert.equal((await login('cy@x.test', PW)).status, 200);
+  assert.equal((await api('sam', 'PATCH', `/users/${cy}`, { active: false, confirmName: 'Cy Caller' })).status, 200);
+  const off = await login('cy@x.test', PW);
+  assert.equal(off.status, 403); assert.match(off.body.error, /deactivated/);
+  assert.equal((await login('nobody@x.test', PW)).status, 401, 'unknown emails look like a wrong password');
+
+  // a temporary password must be changed before anything else works
+  await env.DB.prepare('UPDATE users SET must_change_pw = 1 WHERE id = 3').run();
+  assert.equal((await api('alex', 'GET', '/home')).status, 403);
+  assert.equal((await api('alex', 'GET', '/me')).body.user.mustChangePassword, true);
+  assert.equal((await api('alex', 'POST', '/password', { current: PW, next: PW, confirm: PW })).status, 400, 'must be a new password');
+  const NEW = 'a brand new password 42';
+  assert.equal((await api('alex', 'POST', '/password', { current: PW, next: NEW, confirm: NEW })).status, 200);
+  assert.equal(await env.DB.prepare('SELECT must_change_pw FROM users WHERE id = 3').first('must_change_pw'), 0);
+  const back = await login('alex@gleyde.test', NEW);
+  assert.equal(back.status, 200);
+
+  // forgot password: no email set up means a clear message, never a hint about the account
+  assert.equal((await post('/forgot', { email: 'alex@gleyde.test' })).status, 503);
+  const token = 'reset-token-for-tests-123456';
+  await env.DB.prepare('INSERT INTO password_resets (token_hash, user_id, expires, created_at) VALUES (?, 3, ?, ?)').bind(await sha256(token), Date.now() + 3600e3, Date.now()).run();
+  assert.equal((await post('/reset', { token: 'nope', password: 'another good password', confirm: 'another good password' })).status, 400);
+  assert.equal((await post('/reset', { token, password: 'short', confirm: 'short' })).status, 400);
+  assert.equal((await post('/reset', { token, password: 'another good password', confirm: 'another good password' })).status, 200);
+  assert.equal((await post('/reset', { token, password: 'another good password', confirm: 'another good password' })).status, 400, 'a link works once');
+  assert.equal((await login('alex@gleyde.test', 'another good password')).status, 200);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM sessions WHERE user_id = 3').first('n'), 1, 'older sessions were signed out');
+
+  // activity log: owners only
+  await api('bo', 'POST', '/dnc', { phone: '918-555-0100', reason: 'asked' });
+  await api('sam', 'PATCH', '/users/4', { niche: 'Roofer' });
+  assert.equal((await api('bo', 'GET', '/activity')).status, 403);
+  const acts = (await api('sam', 'GET', '/activity')).body.activity;
+  const has = (action, who, target) => acts.some((a) => a.action === action && a.who === who && (!target || a.target === target));
+  assert.ok(has('account_approved', 'Sam Eyde III', 'Cy Caller'));
+  assert.ok(has('account_deactivated', 'Sam Eyde III', 'Cy Caller'));
+  assert.ok(has('dnc_added', 'Bo Caller', '9185550100'));
+  assert.ok(has('niche_changed', 'Sam Eyde III', 'Bo Caller'));
+  assert.ok(has('password_changed', 'Alex Caller'));
+  assert.ok(has('password_reset', 'Alex Caller'));
 });

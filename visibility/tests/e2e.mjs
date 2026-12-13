@@ -18,7 +18,7 @@ const problems = [];
 let step = '';
 const watch = (page, who) => {
   // expected refusals (400/403/409/422 the UI handles) are logged by the browser too: ignore those
-  page.on('console', (m) => { if (m.type() === 'error' && !/status of (400|401|403|409|422)\b/.test(m.text())) problems.push(`${who} @ ${step}: ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/status of (400|401|403|409|422|503)\b/.test(m.text())) problems.push(`${who} @ ${step}: ${m.text()}`); });
   page.on('pageerror', (e) => problems.push(`${who} @ ${step}: ${e.message}`));
 };
 const log = (s) => { step = s; console.log('  ·', s); };
@@ -212,7 +212,16 @@ try {
   await caller.waitForFunction(() => /account request is in/.test(document.querySelector('#signup-status').textContent));
   await caller.screenshot({ path: out + 'cc-signup.png' });
   assert.equal(await env.DB.prepare("SELECT active FROM users WHERE email = 'casey@example.org'").first('active'), 0);
+  log('forgot password: the link opens its own form, and a waiting account is told so at sign-in');
   await caller.click('#to-login');
+  await caller.fill('#l-email', 'casey@example.org'); await caller.fill('#l-pw', 'a long enough password');
+  await caller.click('#login-form button[type=submit]');
+  await caller.waitForFunction(() => /waiting for approval/.test(document.querySelector('#login-status').textContent));
+  await caller.click('#to-forgot');
+  assert.equal(await caller.inputValue('#f-email'), 'casey@example.org', 'the email carries over');
+  await caller.click('#forgot-form button[type=submit]');
+  await caller.waitForFunction(() => /not set up yet/.test(document.querySelector('#forgot-status').textContent));
+  await caller.click('#forgot-form [data-to-login]');
   await caller.fill('#l-email', 'alex@gleyde.test'); await caller.fill('#l-pw', SEED_PASSWORD); await caller.click('#login-form button[type=submit]');
   log('caller lands on their home screen, then starts calling');
   await caller.waitForSelector('#start-calling');
@@ -244,10 +253,11 @@ try {
   assert.match(await caller.textContent('.ok-box'), /Email is not set up/);
   await caller.screenshot({ path: out + 'cc-booked.png' });
   await caller.click('text=Next lead');
-  log('game: first call unlocks badges with a level-up card');
+  log('game: first booking levels up with a pop-up (no badges or ranks)');
   await caller.waitForSelector('.levelup-card');
   await caller.waitForTimeout(700);
-  assert.match(await caller.textContent('.levelup-card'), /Badge unlocked: On the board/);
+  assert.match(await caller.textContent('.levelup-card'), /Audits booked: level 2/);
+  assert.ok(!/Badge|rank/i.test(await caller.textContent('.levelup-card')), 'no badge or rank lines');
   await caller.screenshot({ path: out + 'cc-levelup.png' });
   await caller.click('.levelup-card >> text=Keep going');
   assert.match(await caller.textContent('.game-strip'), /Lv 2\s*Audits booked/);
@@ -410,6 +420,32 @@ try {
   log('caller cannot reach admin APIs even by URL');
   const r = await caller.request.get(url + '/api/cc/payouts');
   assert.equal(r.status(), 403);
+  assert.equal((await caller.request.get(url + '/api/cc/activity')).status(), 403);
+  assert.equal(await caller.locator('#cc-nav a[data-view="activity"]').count(), 0, 'no Activity tab for callers');
+
+  log('owners see the activity log: approvals, commission changes, do-not-call numbers');
+  await admin.goto(url + '/team/#/activity');
+  await admin.waitForSelector('text=Who changed what');
+  const actText = await admin.textContent('#view');
+  assert.match(actText, /Approved account\s*Casey New/);
+  assert.match(actText, /Changed commission/);
+  assert.match(actText, /Added to do-not-call/);
+  await admin.selectOption('#act-filter', 'account_approved');
+  assert.ok(!/Changed commission/.test(await admin.textContent('#view tbody')), 'the filter narrows the list');
+  await admin.screenshot({ path: out + 'cc-activity.png' });
+
+  log('callers see only the meetings they booked on Calendar');
+  await caller.goto(url + '/team/#/calendar');
+  await caller.waitForSelector('text=The meetings you booked');
+
+  log('a temporary password: nothing opens until they choose their own');
+  await env.DB.prepare("UPDATE users SET must_change_pw = 1 WHERE email = 'alex@gleyde.test'").run();
+  await caller.goto(url + '/team/#/leads');
+  await caller.reload();
+  await caller.waitForSelector('text=Choose your own password');
+  assert.equal(await caller.locator('#cc-nav a').count(), 0, 'no tabs until the password is changed');
+  assert.equal((await caller.request.get(url + '/api/cc/leads')).status(), 403, 'the server refuses too');
+  await caller.screenshot({ path: out + 'cc-temp-password.png' });
 
   assert.deepEqual(problems, [], 'console errors or CSP violations');
   console.log('\ne2e passed');
