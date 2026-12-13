@@ -3082,10 +3082,13 @@ function giveArch(p,ar){
 const archName=p=>p&&ARCH[p.pos]&&p.at?ARCH[p.pos][p.ar][0]:"";
 const usageOf=p=>p.usg||ARCH[p.pos][p.ar][2];
 const attrVal=(p,k)=>clamp(p.ovr+((POS_BASE[p.pos]||{})[k]||0)+(p.at?(p.at[k]||0):0),25,99);
-function freeNumber(t){const used=new Set(t.roster.map(p=>p.no));const f=NUMS.filter(n=>!used.has(n));return f.length?pick(f):pick(NUMS)}
+// Better players (compared with their own team) go for the low numbers; role players and bigs end up in the 20s-50s.
+function freeNumber(t,pl){const used=new Set(t.roster.filter(p=>p!==pl).map(p=>p.no));const f=NUMS.filter(n=>!used.has(n));if(!f.length)return pick(NUMS);if(!pl||pl.ovr==null)return pick(f);
+  const oth=t.roster.filter(p=>p!==pl&&p.ovr!=null),avg=oth.length?oth.reduce((s,p)=>s+p.ovr,0)/oth.length:62,q=clamp(.5+(pl.ovr-avg)/14+(pl.st&&!pl.yr?(pl.st-3)*.12:0),0,1),k=(q*2-1)*4.2,big=pl.pos==="C"||pl.pos==="PF"?.35:0;
+  const ws=f.map(n=>Math.exp(-(n/55)*k+big*(n>=30?1:0))*(n===0||n===1||n===2||n===3||n===23||n===24?1.25:1));let r=rnd()*ws.reduce((a,b)=>a+b,0);for(let i=0;i<f.length;i++){r-=ws[i];if(r<=0)return f[i]}return f[f.length-1]}
 function newPlayer(pos,ovr,yr,st,ar,t){
   const [a,b]=HT[pos],ht=a+Math.floor(rnd()*(b-a+1));
-  const p={id:S.nextPid++,no:t?freeNumber(t):pick(NUMS),n:genName(),pos,ht,ovr:clamp(Math.round(ovr),40,99),yr,st,inj:0,s:blank(),car:[],aw:[]};
+  const p={id:S.nextPid++,no:null,n:genName(),pos,ht,ovr:clamp(Math.round(ovr),40,99),yr,st,inj:0,s:blank(),car:[],aw:[]};p.no=t?freeNumber(t,p):pick(NUMS);
   return giveArch(p,ar);
 }
 function starsFor(pres){
@@ -3929,12 +3932,12 @@ function buildPortal(){
 function placeLeftovers(){
   for(const c of S.off.portal){if(c.status!=="open")continue;const spots=[];
     for(const t of S.teams)if(t.id!==S.user&&t.id!==c.from)t.roster.forEach((p,i)=>{if(p.pos===c.pos&&p.ovr<c.ovr-2)spots.push([t,i])});
-    if(!spots.length)continue;const [t,i]=pick(spots);c.p.no=freeNumber(t);c.p.tr=true;exMark(c.p,c.from);t.roster[i]=c.p;c.status="elsewhere";c.to=t.id}
+    if(!spots.length)continue;const [t,i]=pick(spots);c.p.no=freeNumber(t,c.p);c.p.tr=true;exMark(c.p,c.from);t.roster[i]=c.p;c.status="elsewhere";c.to=t.id}
 }
 function portalSign(i){
   const O=S.off,c=O.portal[i],me=T(S.user);
   if(c.status!=="open"||O.points<c.cost||O.portalSigned>=PORTAL_MAX+(ruleOn("portal")?1:0)||presStars(me)<c.minPres)return;
-  const open=O.board.find(b=>!b.signed&&b.pos===c.pos),np=c.p;np.no=freeNumber(me);np.tr=true;exMark(np,c.from);
+  const open=O.board.find(b=>!b.signed&&b.pos===c.pos),np=c.p;np.no=freeNumber(me,np);np.tr=true;exMark(np,c.from);
   if(open){me.roster[open.i]=np;open.signed={...c,transfer:true}}
   else{
     const same=me.roster.map((p,i)=>[p,i]).filter(([p,i])=>p.pos===c.pos&&!me.openSlots.includes(i)).sort((a,b)=>a[0].ovr-b[0].ovr)[0];
@@ -3978,7 +3981,7 @@ function buildPreseason(){
 function newDynasty(userId){
   S={v:1,nextPid:1,view:"hub",tab:"home",user:userId,season:2027,history:[],news:[],alumni:[],rivRec:{},job:{sec:70,yrs:0},firstTeam:userId,fac:{},diff:1,
     coach:{pts:2,off:0,def:0,rec:0,dev:0,sec:0,clutch:0},off:null,confirmReset:false,fix99:true};
-  S.teams=TEAMS0.map(makeTeam);addSammy();addEmmett();crowdInit();earnBadges(true);S.bdInit=true;S.slot=pickSlot||1;
+  S.teams=TEAMS0.map(makeTeam);for(const t of S.teams){const r=t.roster.slice().sort((a,b)=>b.ovr-a.ovr);for(const p of r)p.no=-1;for(const p of r)p.no=freeNumber(t,p)}addSammy();addEmmett();crowdInit();earnBadges(true);S.bdInit=true;S.slot=pickSlot||1;
   startSeason(2027);S.news=[];
   news(`You took the job at ${T(userId).name}. You have 2 coach skill points to spend.`);
 }
@@ -4012,7 +4015,7 @@ function emmettTransfer(departed){
   let j=-1;
   if(to.id===u&&(to.openSlots||[]).length){const k=to.openSlots.findIndex(x=>to.roster[x].pos==="PG");const pick_=k>=0?k:0;j=to.openSlots[pick_];to.openSlots.splice(pick_,1)}
   if(j<0){let lo=999;to.roster.forEach((q,k)=>{if(q.pos==="PG"&&!q.star&&!q.mp&&q.ovr<lo){lo=q.ovr;j=k}});if(j<0)j=to.roster.length-1}
-  p.emMoved=true;p.tr=true;p.no=to.roster.some(q=>q.no===3&&q!==to.roster[j])?freeNumber(to):3;to.roster[j]=p;
+  p.emMoved=true;p.tr=true;p.no=to.roster.some(q=>q.no===3&&q!==to.roster[j])?freeNumber(to,p):3;to.roster[j]=p;
   if(to.depth&&to.depth.PG)to.depth.PG=[p.id,...to.depth.PG.filter(id=>id!==p.id)];
   if(from.id===u)from.roster[i]=newPlayer("PG",50,0,2,null,from);
   buildPL();
@@ -6161,7 +6164,7 @@ function exMark(p,from){if(!p||from==null)return;p.ex=(p.ex||[]).concat(from).sl
 function revengeMoves(departed){
   for(const d of departed){if(!/transfer portal/i.test(d.why))continue;const p=PL[d.pid];if(!p)continue;const me=T(S.user);
     const C=S.teams.filter(t=>t.id!==S.user&&Math.abs(t.pres-me.pres)<=1.2);if(!C.length)continue;const t=pick(C);let j=-1,lo=999;t.roster.forEach((q,k)=>{if(q.pos===p.pos&&q.ovr<lo&&!q.star&&!q.emmett){lo=q.ovr;j=k}});if(j<0)continue;
-    exMark(p,S.user);p.tr=true;p.no=freeNumber(t);t.roster[j]=p;d.to=t.id;d.why=`Transferred to ${t.name}`;}
+    exMark(p,S.user);p.tr=true;p.no=freeNumber(t,p);t.roster[j]=p;d.to=t.id;d.why=`Transferred to ${t.name}`;}
 }
 function revengeSet(g){g.rev=null;for(const id of [g.home,g.away]){const o=opp(g,id);for(const p of T(id).roster)if(p.ex&&p.ex.includes(o)){(g.rev=g.rev||new Set()).add(p.id)}}}
 function revengeAfter(gm){
@@ -6506,7 +6509,7 @@ function dwinSign(pid){
   const W=dwin();if(!W||W.signed>=1)return;const x=W.list.find(y=>y.pid===pid&&y.st==="open"),p=PL[pid];if(!x||!p)return;const N=nil();if(N.fund<x.cost)return;
   const me=T(S.user),from=T(x.from),j=from.roster.indexOf(p);if(j<0)return;
   let k=-1,lo=999;me.roster.forEach((q,i)=>{if(q.pos===p.pos&&!q.star&&!q.mp&&q.ovr<lo){lo=q.ovr;k=i}});if(k<0)return;const out=me.roster[k];
-  N.fund-=x.cost;exMark(p,from.id);exMark(out,me.id);p.tr=true;out.tr=true;p.no=freeNumber(me);out.no=freeNumber(from);me.roster[k]=p;from.roster[j]=out;x.st="signed";W.signed++;buildPL();
+  N.fund-=x.cost;exMark(p,from.id);exMark(out,me.id);p.tr=true;out.tr=true;p.no=freeNumber(me,p);out.no=freeNumber(from,out);me.roster[k]=p;from.roster[j]=out;x.st="signed";W.signed++;buildPL();
   news(`${p.n} transferred in from ${from.name} (${money(x.cost)} from the collective). ${out.n} went the other way.`);
   post({h:`@${p.n.split(" ")[0]}${p.no}`,n:p.n,txt:`New home. ${me.abbr} let's work 🙏`,tag:"Portal",likes:clout(2),rep:[{h:`@${me.abbr}Nation`,n:"",txt:"Welcome to the family!!"},{h:`@${from.abbr}Nation`,n:"",txt:"Traitor 😤"}]});
 }
@@ -7405,7 +7408,7 @@ function mpTransfer(tid){
   const p=mpP();if(!p)return;mpAutoOff();
   const old=T(S.user),nw=T(tid),i=old.roster.indexOf(p);old.roster[i]=newPlayer(p.pos,recruitOvr(3,old),0,3,null,old);
   let j=-1,lo=999;nw.roster.forEach((q,k)=>{if(q.pos===p.pos&&q.ovr<lo&&!q.mp){lo=q.ovr;j=k}});if(j<0)j=nw.roster.length-1;
-  p.no=freeNumber(nw);p.tr=true;nw.roster[j]=p;S.user=tid;S.mp.schools.push(tid);S.mp.tr=2;nw.plan=aiPlan(nw);nw.depth=null;old.depth=null;
+  p.no=freeNumber(nw,p);p.tr=true;nw.roster[j]=p;S.user=tid;S.mp.schools.push(tid);S.mp.tr=2;nw.plan=aiPlan(nw);nw.depth=null;old.depth=null;
   buildPL();RK.key=null;S.rc=null;
   news(`${p.n} transferred from ${old.name} to ${nw.name}.`);post({h:`@${p.n.replace(/\W/g,"")}${p.no}`,n:p.n,txt:`New chapter. ${nw.abbr} 🙏`,tag:"Portal"});
 }
@@ -12644,7 +12647,19 @@ function genName(h){h=h||nmHer();const U=nmUsed();let n=nameOnce(h);for(let i=0;
 function firstFor(last){const h=NM_LAST.get(last)||(nmR()<.6?"b":"w");const [F]=NM_POOL[h];return h==="n"?(nmR()<.55?nmPick(NM_B_F):nmPick(NM_N_F)):nmPick(F)}
 function patch61(){NM_USED=null}
 
-Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();patch52();patch53();patch54();patch55();patch56();patch57();patch58();patch59();patch60();patch61();
+// ===================== STARS TAKE THE LOW NUMBERS =====================
+// Each new season, a team's best players sometimes switch to a low number (0-5, 10, 11) that opened up
+// when a senior left, the way real stars grab the numbers they want.
+const LOWNO62=[0,1,2,3,4,5,10,11];
+function renumber62(){
+  if(!S||S.phase==="h2h"||S.mp)return;
+  for(const t of S.teams){const top=t.roster.filter(p=>!p.star&&!p.emmett&&!p.mp).sort((a,b)=>b.ovr-a.ovr).slice(0,3);
+    for(const p of top){if(p.no!=null&&p.no<=11)continue;const used=new Set(t.roster.map(q=>q.no)),free=LOWNO62.filter(n=>!used.has(n));if(!free.length||rnd()>.45)continue;
+      const old=p.no;p.no=free[Math.floor(rnd()*free.length)];if(t.id===S.user)news(`👕 ${p.n} is switching from No. ${old} to No. ${p.no} this season.`)}}
+}
+function patch62(){const ss=startSeason;startSeason=function(y){const r=ss.apply(this,arguments);try{renumber62()}catch(e){}return r}}
+
+Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();patch52();patch53();patch54();patch55();patch56();patch57();patch58();patch59();patch60();patch61();patch62();
 window.claude?.hot?.snapshot?.(()=>({S}));
 // One-time repair for saves from before the development fix: a practice drill let your players climb to 99.
 // Ratings above 84 on teams you've coached are pulled back toward realistic levels; everyone keeps their rank order.
