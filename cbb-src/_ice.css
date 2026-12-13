@@ -333,3 +333,12 @@ body.ice .sp50w .linkbtn{color:var(--neon,var(--ta-d))}
 body.ice .fs39-in.w52{box-shadow:0 0 0 2px rgba(40,170,90,0.2),0 20px 60px rgba(16,42,67,0.158)}
 body.ice .fs39-in.l52{box-shadow:0 0 0 2px rgba(16,42,67,0.122),0 20px 60px rgba(16,42,67,0.158)}
 body.ice .stk52.l{background:color-mix(in srgb,var(--ta) 18%,transparent)}
+body.ice .pc57-sk small{color:rgba(13,34,54,0.7)}
+body.ice .pc57-sk i{background:rgba(13,34,54,0.077)}
+body.ice .pc57-sk b{background:linear-gradient(90deg,var(--c2,rgba(13,34,54,0.55)),color-mix(in srgb,var(--c2,rgba(13,34,54,0.55)) 60%,var(--ta)))}
+body.ice .pc57-sk em{color:#0d2236}
+body.ice .pc57-fm{color:rgba(13,34,54,0.85)}
+body.ice .pc57-fm small{color:rgba(13,34,54,0.6)}
+body.ice .pc57-fm.hot{color:var(--ta-d)}
+body.ice .pc57-fm.cold{color:var(--ta-d)}
+body.ice .rb57-ring::before{background:var(--panel,rgba(13,34,54,0.55))}
