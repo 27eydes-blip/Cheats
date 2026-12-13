@@ -1,4 +1,4 @@
-import type { HttpRequest, HttpResponse, Transport } from "./http.js";
+import type { HttpRequest, HttpResponse, Transport } from "./http";
 
 /**
  * HTTP cassettes: recorded request/response pairs used by tests and by the

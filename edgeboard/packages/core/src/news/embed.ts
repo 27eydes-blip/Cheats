@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { words } from "./text.js";
+import { words } from "./text";
 
 /**
  * Deterministic local embedding: feature-hashed unigrams + bigrams, signed,

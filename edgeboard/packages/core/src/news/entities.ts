@@ -1,4 +1,4 @@
-import { STOPWORDS } from "./text.js";
+import { STOPWORDS } from "./text";
 
 const LEADING_STOP = new Set(["The", "A", "An", "Will", "Would", "Could", "Should", "Is", "Are", "In", "On", "At", "By", "For", "After", "Before", "How", "Why", "What", "When", "Who", "As", "If", "But", "And"]);
 const MONTHS = /^(January|February|March|April|May|June|July|August|September|October|November|December|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/;

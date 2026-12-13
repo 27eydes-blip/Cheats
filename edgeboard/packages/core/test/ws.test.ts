@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyWsEvent, parseWsFrame, subscribeMessage } from "../src/polymarket/ws.js";
-import type { OrderBook } from "../src/types.js";
+import { applyWsEvent, parseWsFrame, subscribeMessage } from "../src/polymarket/ws";
+import type { OrderBook } from "../src/types";
 
 describe("ws market channel", () => {
   it("builds the subscribe message", () => {

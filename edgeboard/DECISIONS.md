@@ -79,3 +79,18 @@ Every outcomes run (default every 30 min) judges each non-warning type over 90 d
 
 ## D-022 Wallet stats come from our own stored trades
 `wallet_stats` is computed from public trades we stored on markets that later resolved (net shares per outcome, cost, payout), keyed by wallet hash. We don't call per-wallet endpoints with raw addresses for this, and `notes` is reserved for behavioural notes only.
+
+## D-023 Web app reads the same Store as the worker
+Next.js server components call the `Store` port directly (Postgres via a 5-connection pool; demo mode reads `data/demo-store.json` per request so `pnpm worker seed` shows up without restarting). The plan's Free delay (`visibleToPlan`) is applied server-side; the `signals` table has no public RLS policy, so the browser can never read undelayed signals directly.
+
+## D-024 Extensionless relative imports in core
+Turbopack doesn't map `./x.js` to `./x.ts` inside a transpiled workspace package, so `@edgeboard/core` uses extensionless relative imports (fine for tsc `Bundler` resolution, tsx and vitest).
+
+## D-025 Demo clock
+Fixture data is pinned to 2026-12-13 12:00Z. In demo mode, pages use "20 minutes after the newest stored signal" as now, so the 15-minute Free delay and "x ago" labels behave sensibly offline. Production always uses the wall clock. The demo banner says so.
+
+## D-026 Price-history backfill
+Markets in the snapshot set with < 3 stored points in 7 days get one `/prices-history?interval=1w&fidelity=60` call (max 50 per run). Those rows have mid only (no bid/ask), so they feed charts and "has the price moved" checks but never executable-price gaps.
+
+## D-027 Accounts, billing, API
+Magic-link auth via Supabase (`proxy.ts` refreshes the session). Stripe Checkout + Billing Portal; the webhook (signature-verified) is the only thing that changes `users.plan`, and RLS column grants stop users updating it. Elite API keys are random 192-bit `eb_…` strings shown once and stored as SHA-256. Alert channel destinations are validated (Discord webhook host, E.164 phone, Telegram numeric id) and channels outside the plan are dropped server-side. Rate limits are in-process fixed windows (login 5/15 min per IP and 3 per email, API 60/min per key); multi-instance deploys need a shared limiter (DEPLOY.md).

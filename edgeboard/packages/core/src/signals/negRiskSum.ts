@@ -1,6 +1,6 @@
-import type { EventRecord, SignalDraft } from "../types.js";
-import { bookEvidence, cents, finalize, pct, topOfBook, usd, type DetectorContext } from "./common.js";
-import { polymarketEventUrl } from "../polymarket/normalize.js";
+import type { EventRecord, SignalDraft } from "../types";
+import { bookEvidence, cents, finalize, pct, topOfBook, usd, type DetectorContext } from "./common";
+import { polymarketEventUrl } from "../polymarket/normalize";
 
 export interface NegRiskSumConfig {
   /** Minimum gap after using executable prices, to cover fees, gas and rounding. */

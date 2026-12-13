@@ -1,5 +1,5 @@
-import type { EventRecord, MarketRecord, SignalDraft } from "../types.js";
-import { bookEvidence, cents, finalize, pct, topOfBook, type DetectorContext } from "./common.js";
+import type { EventRecord, MarketRecord, SignalDraft } from "../types";
+import { bookEvidence, cents, finalize, pct, topOfBook, type DetectorContext } from "./common";
 
 /**
  * A relation "child ⊆ parent": whenever child resolves YES, parent must too,

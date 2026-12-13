@@ -307,6 +307,25 @@ ${item("[SYNTHETIC] Unrelated: festival attendance hits record", "festival", 120
 </channel></rss>`;
 }
 
+/**
+ * Deterministic hourly YES-price path for /prices-history: 7 days, a bounded
+ * random walk that ends at the market's current mid and stays flat for the
+ * last 3 hours (so it never manufactures a "price already moved" story).
+ */
+export function syntheticHistory(m: MarketSpec): { t: number; p: number }[] {
+  const end = Number(((m.bid + m.ask) / 2).toFixed(3));
+  let seed = [...m.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32) - 0.5;
+  const pts: number[] = [end, end, end];
+  let p = end;
+  while (pts.length < 168) {
+    p = Math.min(0.97, Math.max(0.03, p + rnd() * 0.02));
+    pts.push(Number(p.toFixed(3)));
+  }
+  const nowS = Math.floor(Date.parse(SYNTHETIC_NOW) / 1000);
+  return pts.reverse().map((v, i) => ({ t: nowS - (168 - i) * 3600, p: v }));
+}
+
 const res = (body: unknown) => ({ status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 /** Build the cassette the default clients will request during `ingest --once` and outcome checks. */
@@ -334,6 +353,7 @@ export function buildSyntheticCassette(): CassetteEntry[] {
   for (const ev of SYNTHETIC_EVENTS) {
     for (const m of ev.markets) {
       add("GET", `${CLOB_BASE}/book?token_id=${tok(`${m.id}:yes`)}`, book(m));
+      add("GET", `${CLOB_BASE}/prices-history?market=${tok(`${m.id}:yes`)}&interval=1w&fidelity=60`, { history: syntheticHistory(m) });
       add("GET", `${DATA_BASE}/trades?market=${cond(m.id)}&limit=200&offset=0&takerOnly=true`, trades(m, ev));
     }
   }

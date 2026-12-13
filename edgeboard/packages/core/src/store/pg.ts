@@ -10,8 +10,8 @@ import type {
   SignalType,
   TradeRecord,
   WalletStats,
-} from "../types.js";
-import type { AlertSentRecord, DeadLetter, JobRun, SignalFilter, Store, UserRecord } from "./types.js";
+} from "../types";
+import type { AlertSentRecord, DeadLetter, JobRun, SignalFilter, Store, UserRecord } from "./types";
 
 type Sql = postgres.Sql;
 type Row = Record<string, unknown>;
@@ -338,19 +338,59 @@ export class PgStore implements Store {
 
   async listUsers(): Promise<UserRecord[]> {
     const rows = await this.sql<Row[]>`select * from users`;
+    return rows.map(toUser);
+  }
+  async getUser(id: string) {
+    const rows = await this.sql<Row[]>`select * from users where id = ${id}`;
+    return rows[0] ? toUser(rows[0]) : null;
+  }
+  async upsertUser(u: UserRecord) {
+    await this.sql`insert into users (id, email, plan, timezone) values (${u.id}, ${u.email}, ${u.plan}, ${u.timezone})
+      on conflict (id) do nothing`;
+  }
+  async updateUserPrefs(id: string, p: Partial<UserRecord>) {
+    const map: Record<string, unknown> = {};
+    if (p.timezone !== undefined) map.timezone = p.timezone;
+    if (p.quietStart !== undefined) map.quiet_start = p.quietStart;
+    if (p.quietEnd !== undefined) map.quiet_end = p.quietEnd;
+    if (p.channels !== undefined) map.channels = this.sql.json(p.channels as postgres.JSONValue);
+    if (p.alertTypes !== undefined) map.alert_types = p.alertTypes;
+    if (p.minGap !== undefined) map.min_gap = p.minGap;
+    if (p.minConfidence !== undefined) map.min_confidence = p.minConfidence;
+    if (p.watchlistOnly !== undefined) map.watchlist_only = p.watchlistOnly;
+    if (!Object.keys(map).length) return;
+    await this.sql`update users set ${this.sql(map)} where id = ${id}`;
+  }
+  async setUserPlan(id: string, plan: UserRecord["plan"], stripeCustomerId?: string | null) {
+    if (stripeCustomerId !== undefined) await this.sql`update users set plan = ${plan}, stripe_customer_id = ${stripeCustomerId} where id = ${id}`;
+    else await this.sql`update users set plan = ${plan} where id = ${id}`;
+  }
+  async findUserByStripeCustomer(customerId: string) {
+    const rows = await this.sql<Row[]>`select * from users where stripe_customer_id = ${customerId}`;
+    return rows[0] ? toUser(rows[0]) : null;
+  }
+  async setApiKeyHash(id: string, hash: string) {
+    await this.sql`update users set api_key_hash = ${hash} where id = ${id}`;
+  }
+  async findUserByApiKeyHash(hash: string) {
+    const rows = await this.sql<Row[]>`select * from users where api_key_hash = ${hash}`;
+    return rows[0] ? toUser(rows[0]) : null;
+  }
+  async addWatch(userId: string, marketId: string) {
+    await this.sql`insert into watchlists (user_id, market_id) values (${userId}, ${marketId}) on conflict do nothing`;
+  }
+  async removeWatch(userId: string, marketId: string) {
+    await this.sql`delete from watchlists where user_id = ${userId} and market_id = ${marketId}`;
+  }
+  async alertsFor(userId: string, limit = 100) {
+    const rows = await this.sql<Row[]>`select * from alerts_sent where user_id = ${userId} order by sent_at desc limit ${limit}`;
     return rows.map((r) => ({
-      id: String(r.id),
-      email: String(r.email),
-      plan: r.plan as UserRecord["plan"],
-      timezone: String(r.timezone ?? "UTC"),
-      quietStart: numOrNull(r.quiet_start),
-      quietEnd: numOrNull(r.quiet_end),
-      channels: (r.channels as UserRecord["channels"]) ?? {},
-      alertTypes: ((r.alert_types as string[]) ?? []) as SignalType[],
-      minGap: Number(r.min_gap),
-      minConfidence: Number(r.min_confidence),
-      watchlistOnly: Boolean(r.watchlist_only),
-      stripeCustomerId: (r.stripe_customer_id as string | null) ?? null,
+      userId: String(r.user_id),
+      signalId: String(r.signal_id),
+      channel: r.channel as AlertChannel,
+      sentAt: iso(r.sent_at),
+      status: r.status as AlertSentRecord["status"],
+      error: (r.error as string | null) ?? null,
     }));
   }
   async watchlist(userId: string) {
@@ -539,5 +579,23 @@ function toSignal(r: Row): Signal {
     marketBrier: numOrNull(r.market_brier),
     realizedGap: numOrNull(r.realized_gap),
     expiredAt: isoOrNull(r.expired_at),
+  };
+}
+
+function toUser(r: Row): UserRecord {
+  return {
+    id: String(r.id),
+    email: String(r.email),
+    plan: r.plan as UserRecord["plan"],
+    timezone: String(r.timezone ?? "UTC"),
+    quietStart: numOrNull(r.quiet_start),
+    quietEnd: numOrNull(r.quiet_end),
+    channels: (r.channels as UserRecord["channels"]) ?? {},
+    alertTypes: ((r.alert_types as string[]) ?? []) as SignalType[],
+    minGap: Number(r.min_gap),
+    minConfidence: Number(r.min_confidence),
+    watchlistOnly: Boolean(r.watchlist_only),
+    stripeCustomerId: (r.stripe_customer_id as string | null) ?? null,
+    apiKeyHash: (r.api_key_hash as string | null) ?? null,
   };
 }

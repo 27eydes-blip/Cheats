@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseFeed, stripHtml } from "../src/news/rss.js";
-import { extractEntities } from "../src/news/entities.js";
-import { cosine, hashEmbedder } from "../src/news/embed.js";
-import { canonicalUrl, newsId } from "../src/news/text.js";
-import { matchNews, processEntries, scoreReliability } from "../src/news/pipeline.js";
-import { NEWS_SOURCES, type NewsSource } from "../src/sources.js";
-import { NOW, mk } from "./helpers.js";
+import { parseFeed, stripHtml } from "../src/news/rss";
+import { extractEntities } from "../src/news/entities";
+import { cosine, hashEmbedder } from "../src/news/embed";
+import { canonicalUrl, newsId } from "../src/news/text";
+import { matchNews, processEntries, scoreReliability } from "../src/news/pipeline";
+import { NEWS_SOURCES, type NewsSource } from "../src/sources";
+import { NOW, mk } from "./helpers";
 
 const RSS = `<?xml version="1.0"?><rss><channel><title>Wire</title>
 <item><title>Central Bank of Examplia signals January rate cut</title><link>https://wire.example/a?utm_source=x</link>

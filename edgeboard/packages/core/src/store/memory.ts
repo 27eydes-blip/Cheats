@@ -10,8 +10,8 @@ import type {
   Signal,
   TradeRecord,
   WalletStats,
-} from "../types.js";
-import type { AlertSentRecord, DeadLetter, JobRun, SignalFilter, Store, UserRecord } from "./types.js";
+} from "../types";
+import type { AlertSentRecord, DeadLetter, JobRun, SignalFilter, Store, UserRecord } from "./types";
 
 export interface MemoryData {
   events: Record<string, EventRecord>;
@@ -95,7 +95,14 @@ export class MemoryStore implements Store {
   }
 
   async insertPriceSnapshots(rows: PriceSnapshot[]) {
-    this.data.priceSnapshots.push(...rows);
+    // Same (market, ts) primary key as Postgres: first write wins.
+    const seen = new Set(this.data.priceSnapshots.map((p) => `${p.marketId}|${p.ts}`));
+    for (const r of rows) {
+      const k = `${r.marketId}|${r.ts}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      this.data.priceSnapshots.push(r);
+    }
   }
   async priceHistory(marketId: string, sinceIso?: string) {
     return this.data.priceSnapshots
@@ -205,6 +212,47 @@ export class MemoryStore implements Store {
 
   async listUsers() {
     return this.data.users;
+  }
+  async getUser(id: string) {
+    return this.data.users.find((u) => u.id === id) ?? null;
+  }
+  async upsertUser(u: UserRecord) {
+    const i = this.data.users.findIndex((x) => x.id === u.id);
+    if (i >= 0) this.data.users[i] = u;
+    else this.data.users.push(u);
+  }
+  async updateUserPrefs(id: string, prefs: Partial<UserRecord>) {
+    const u = await this.getUser(id);
+    if (!u) return;
+    const allowed = ["timezone", "quietStart", "quietEnd", "channels", "alertTypes", "minGap", "minConfidence", "watchlistOnly"] as const;
+    for (const k of allowed) if (prefs[k] !== undefined) (u as unknown as Record<string, unknown>)[k] = prefs[k];
+  }
+  async setUserPlan(id: string, plan: UserRecord["plan"], stripeCustomerId?: string | null) {
+    const u = await this.getUser(id);
+    if (!u) return;
+    u.plan = plan;
+    if (stripeCustomerId !== undefined) u.stripeCustomerId = stripeCustomerId;
+  }
+  async findUserByStripeCustomer(customerId: string) {
+    return this.data.users.find((u) => u.stripeCustomerId === customerId) ?? null;
+  }
+  async setApiKeyHash(id: string, hash: string) {
+    const u = await this.getUser(id);
+    if (u) u.apiKeyHash = hash;
+  }
+  async findUserByApiKeyHash(hash: string) {
+    return this.data.users.find((u) => u.apiKeyHash === hash) ?? null;
+  }
+  async addWatch(userId: string, marketId: string) {
+    const list = this.data.watchlists[userId] ?? [];
+    if (!list.includes(marketId)) list.push(marketId);
+    this.data.watchlists[userId] = list;
+  }
+  async removeWatch(userId: string, marketId: string) {
+    this.data.watchlists[userId] = (this.data.watchlists[userId] ?? []).filter((m) => m !== marketId);
+  }
+  async alertsFor(userId: string, limit = 100) {
+    return this.data.alertsSent.filter((a) => a.userId === userId).slice(-limit).reverse();
   }
   async watchlist(userId: string) {
     return this.data.watchlists[userId] ?? [];

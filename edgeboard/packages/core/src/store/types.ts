@@ -11,7 +11,7 @@ import type {
   SignalType,
   TradeRecord,
   WalletStats,
-} from "../types.js";
+} from "../types";
 
 export interface SignalFilter {
   types?: SignalType[];
@@ -38,6 +38,7 @@ export interface UserRecord {
   minConfidence: number;
   watchlistOnly: boolean;
   stripeCustomerId: string | null;
+  apiKeyHash?: string | null;
 }
 
 export interface AlertSentRecord {
@@ -105,6 +106,17 @@ export interface Store {
   getSignal(id: string): Promise<Signal | null>;
 
   listUsers(): Promise<UserRecord[]>;
+  getUser(id: string): Promise<UserRecord | null>;
+  upsertUser(u: UserRecord): Promise<void>;
+  /** Only the user-editable preference fields; never plan or billing ids. */
+  updateUserPrefs(id: string, prefs: Partial<Pick<UserRecord, "timezone" | "quietStart" | "quietEnd" | "channels" | "alertTypes" | "minGap" | "minConfidence" | "watchlistOnly">>): Promise<void>;
+  setUserPlan(id: string, plan: UserRecord["plan"], stripeCustomerId?: string | null): Promise<void>;
+  findUserByStripeCustomer(customerId: string): Promise<UserRecord | null>;
+  setApiKeyHash(id: string, hash: string): Promise<void>;
+  findUserByApiKeyHash(hash: string): Promise<UserRecord | null>;
+  addWatch(userId: string, marketId: string): Promise<void>;
+  removeWatch(userId: string, marketId: string): Promise<void>;
+  alertsFor(userId: string, limit?: number): Promise<AlertSentRecord[]>;
   watchlist(userId: string): Promise<string[]>;
   alertAlreadySent(userId: string, signalId: string, channel: AlertChannel): Promise<boolean>;
   recordAlert(a: AlertSentRecord): Promise<void>;

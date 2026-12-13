@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { detectNegRiskSum } from "../src/signals/negRiskSum.js";
-import { detectLogicalInconsistencies, inferRelations, parseDeadline, parseThreshold } from "../src/signals/logical.js";
-import { detectBookFragility } from "../src/signals/bookFragility.js";
-import { detectResolutionRisk, scanRules } from "../src/signals/resolutionRisk.js";
-import { detectFlowAnomaly } from "../src/signals/flow.js";
-import { buildCalibrationTable, detectLongshot, longshotEnabled } from "../src/signals/longshot.js";
-import { findBannedPhrase } from "../src/disclaimer.js";
-import { finalize } from "../src/signals/common.js";
-import type { BookSnapshot, PriceSnapshot, SignalDraft, TradeRecord, WalletStats } from "../src/types.js";
-import { NOW, book, ev, mk } from "./helpers.js";
+import { detectNegRiskSum } from "../src/signals/negRiskSum";
+import { detectLogicalInconsistencies, inferRelations, parseDeadline, parseThreshold } from "../src/signals/logical";
+import { detectBookFragility } from "../src/signals/bookFragility";
+import { detectResolutionRisk, scanRules } from "../src/signals/resolutionRisk";
+import { detectFlowAnomaly } from "../src/signals/flow";
+import { buildCalibrationTable, detectLongshot, longshotEnabled } from "../src/signals/longshot";
+import { findBannedPhrase } from "../src/disclaimer";
+import { finalize } from "../src/signals/common";
+import type { BookSnapshot, PriceSnapshot, SignalDraft, TradeRecord, WalletStats } from "../src/types";
+import { NOW, book, ev, mk } from "./helpers";
 
 const ctxOf = (markets: ReturnType<typeof mk>[], books: BookSnapshot[] = []) => ({ now: NOW, markets, books: new Map(books.map((b) => [b.marketId, b])) });
 

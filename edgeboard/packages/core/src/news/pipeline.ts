@@ -1,9 +1,9 @@
-import type { MarketRecord, NewsItem } from "../types.js";
-import type { NewsSource } from "../sources.js";
-import type { FeedEntry } from "./rss.js";
-import { cosine, hashEmbedder, type Embedder } from "./embed.js";
-import { extractEntities } from "./entities.js";
-import { canonicalUrl, jaccardSets, newsId, tokenSet } from "./text.js";
+import type { MarketRecord, NewsItem } from "../types";
+import type { NewsSource } from "../sources";
+import type { FeedEntry } from "./rss";
+import { cosine, hashEmbedder, type Embedder } from "./embed";
+import { extractEntities } from "./entities";
+import { canonicalUrl, jaccardSets, newsId, tokenSet } from "./text";
 
 /**
  * Item-level reliability: the source prior, nudged by signals we can check

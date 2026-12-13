@@ -148,6 +148,36 @@ async function watchedMarketIds(store: Store): Promise<Set<string>> {
   return ids;
 }
 
+/**
+ * Backfill hourly YES price history from CLOB /prices-history for markets
+ * that have fewer than 3 stored points in the last 7 days (new markets, or a
+ * fresh database). Mid only: history has no bid/ask, so these rows never feed
+ * executable-price gaps, only charts and "did the price move" checks.
+ */
+export async function backfillHistory(deps: IngestDeps, markets: MarketRecord[], maxMarkets = 50): Promise<number> {
+  const since = new Date(deps.now().getTime() - 7 * 86_400_000).toISOString();
+  let inserted = 0;
+  let fetched = 0;
+  for (const m of markets) {
+    if (fetched >= maxMarkets) break;
+    const tok = m.tokenIds[0];
+    if (!tok) continue;
+    if ((await deps.store.priceHistory(m.id, since)).length >= 3) continue;
+    fetched++;
+    try {
+      const hist = await deps.clob.getPriceHistory(tok, { interval: "1w", fidelity: 60 });
+      const rows: PriceSnapshot[] = hist
+        .filter((h) => h.p >= 0 && h.p <= 1)
+        .map((h) => ({ marketId: m.id, ts: new Date(h.t * 1000).toISOString(), mid: h.p, bid: null, ask: null, volume: null }));
+      await deps.store.insertPriceSnapshots(rows);
+      inserted += rows.length;
+    } catch (e) {
+      deps.log.warn("price history fetch failed", { marketId: m.id, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return inserted;
+}
+
 /** `pnpm worker ingest --once`: metadata, books for top/watched markets, trades for the top markets. */
 export async function ingestOnce(deps: IngestDeps, opts: IngestOptions): Promise<IngestCounts> {
   const meta = await ingestMetadata(deps, opts);
@@ -155,6 +185,7 @@ export async function ingestOnce(deps: IngestDeps, opts: IngestOptions): Promise
   const watched = await watchedMarketIds(deps.store);
   const snapSet = selectSnapshotMarkets(markets, watched, opts.snapshotTopN);
   const books = await snapshotBooks(deps, snapSet);
+  const history = await backfillHistory(deps, snapSet);
   const tradeSet = [...markets].sort((a, b) => b.volume24h - a.volume24h).slice(0, opts.tradesTopN);
   for (const m of markets) if (watched.has(m.id) && !tradeSet.includes(m)) tradeSet.push(m);
   const trades = await ingestTrades(deps, tradeSet);
@@ -162,7 +193,7 @@ export async function ingestOnce(deps: IngestDeps, opts: IngestOptions): Promise
     events: meta.counts.events,
     markets: meta.counts.markets,
     activeMarkets: meta.counts.activeMarkets,
-    priceSnapshots: meta.counts.priceSnapshots + books.priceSnapshots,
+    priceSnapshots: meta.counts.priceSnapshots + books.priceSnapshots + history,
     bookSnapshots: books.bookSnapshots,
     tradesFetched: trades.fetched,
     tradesInserted: trades.inserted,

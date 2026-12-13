@@ -1,6 +1,6 @@
-import { SIGNAL_TYPES, type Signal, type SignalType } from "../types.js";
-import { BRIER_TYPES, WARNING_TYPES } from "./score.js";
-import { mean, wilson } from "./stats.js";
+import { SIGNAL_TYPES, type Signal, type SignalType } from "../types";
+import { BRIER_TYPES, WARNING_TYPES } from "./score";
+import { mean, wilson } from "./stats";
 
 export const MIN_SAMPLE = 20;
 

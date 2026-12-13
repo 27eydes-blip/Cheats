@@ -7,8 +7,8 @@ import type {
   MarketStatus,
   OrderBook,
   TradeRecord,
-} from "../types.js";
-import type { ClobBook, DataTrade, GammaEvent, GammaMarket } from "./schemas.js";
+} from "../types";
+import type { ClobBook, DataTrade, GammaEvent, GammaMarket } from "./schemas";
 
 export const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 

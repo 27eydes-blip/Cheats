@@ -1,4 +1,4 @@
-import type { BookSnapshot, EventRecord, MarketRecord } from "../src/types.js";
+import type { BookSnapshot, EventRecord, MarketRecord } from "../src/types";
 
 export const NOW = new Date("2026-12-13T12:00:00Z");
 

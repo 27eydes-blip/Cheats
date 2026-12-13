@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { MarketRecord, Signal, SignalDraft, SignalType } from "../types.js";
+import type { MarketRecord, Signal, SignalDraft, SignalType } from "../types";
 
 export interface EngineConfig {
   /** After a signal expires, don't re-open the same key for this long unless the gap grows. */

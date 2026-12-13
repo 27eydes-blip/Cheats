@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { computeWalletStats, scoreSignal } from "../src/calibration/score.js";
-import { computeTrackRecord, judgeSignalTypes, MIN_SAMPLE } from "../src/calibration/trackRecord.js";
-import { runBacktest } from "../src/calibration/backtest.js";
-import { wilson } from "../src/calibration/stats.js";
-import type { PriceSnapshot, Signal, SignalType } from "../src/types.js";
-import { NOW, ev, mk } from "./helpers.js";
+import { computeWalletStats, scoreSignal } from "../src/calibration/score";
+import { computeTrackRecord, judgeSignalTypes, MIN_SAMPLE } from "../src/calibration/trackRecord";
+import { runBacktest } from "../src/calibration/backtest";
+import { wilson } from "../src/calibration/stats";
+import type { PriceSnapshot, Signal, SignalType } from "../src/types";
+import { NOW, ev, mk } from "./helpers";
 
 const sig = (over: Partial<Signal> = {}): Signal => ({
   id: Math.random().toString(36).slice(2),

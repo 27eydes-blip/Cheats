@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { planSignals, summarizeActions } from "../src/signals/engine.js";
-import type { Signal, SignalDraft } from "../src/types.js";
-import { NOW, mk } from "./helpers.js";
+import { planSignals, summarizeActions } from "../src/signals/engine";
+import type { Signal, SignalDraft } from "../src/types";
+import { NOW, mk } from "./helpers";
 
 const draft = (over: Partial<SignalDraft> = {}): SignalDraft => ({
   type: "NEG_RISK_SUM",

@@ -1,5 +1,5 @@
-import type { BookLevel, OrderBook } from "../types.js";
-import { normalizePrice } from "./normalize.js";
+import type { BookLevel, OrderBook } from "../types";
+import { normalizePrice } from "./normalize";
 
 /**
  * Pure logic for the CLOB WebSocket market channel: subscribe payload,

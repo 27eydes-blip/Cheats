@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { detectNewsLag } from "../src/signals/newsLag.js";
-import { validateEstimate, type LlmEstimator } from "../src/llm/estimate.js";
-import type { NewsItem, PriceSnapshot } from "../src/types.js";
-import { NOW, book, mk } from "./helpers.js";
+import { detectNewsLag } from "../src/signals/newsLag";
+import { validateEstimate, type LlmEstimator } from "../src/llm/estimate";
+import type { NewsItem, PriceSnapshot } from "../src/types";
+import { NOW, book, mk } from "./helpers";
 
 const news: NewsItem = {
   id: "n1",

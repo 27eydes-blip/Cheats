@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClobBookSchema, DataTradeSchema, GammaEventSchema, GammaMarketSchema, stripProfileFields } from "../src/polymarket/schemas.js";
+import { ClobBookSchema, DataTradeSchema, GammaEventSchema, GammaMarketSchema, stripProfileFields } from "../src/polymarket/schemas";
 import {
   bookMid,
   depthWithin,
@@ -11,7 +11,7 @@ import {
   normalizePrice,
   normalizeTrade,
   yesDirection,
-} from "../src/polymarket/normalize.js";
+} from "../src/polymarket/normalize";
 
 const rawMarket = {
   id: 123,

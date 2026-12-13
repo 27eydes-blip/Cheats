@@ -1,8 +1,8 @@
-import type { MarketRecord, SignalDraft, TradeRecord, WalletStats } from "../types.js";
-import { yesDirection } from "../polymarket/normalize.js";
-import { DATA_BASE } from "../polymarket/clients.js";
-import { finalize, marketEvidence, usd, type DetectorContext } from "./common.js";
-import { joinList } from "./bookFragility.js";
+import type { MarketRecord, SignalDraft, TradeRecord, WalletStats } from "../types";
+import { yesDirection } from "../polymarket/normalize";
+import { DATA_BASE } from "../polymarket/clients";
+import { finalize, marketEvidence, usd, type DetectorContext } from "./common";
+import { joinList } from "./bookFragility";
 
 export interface FlowConfig {
   recentMinutes: number;

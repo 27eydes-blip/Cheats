@@ -1,6 +1,6 @@
-import type { MarketRecord, SignalDraft } from "../types.js";
-import { finalize, marketEvidence, rulesEvidence } from "./common.js";
-import { joinList } from "./bookFragility.js";
+import type { MarketRecord, SignalDraft } from "../types";
+import { finalize, marketEvidence, rulesEvidence } from "./common";
+import { joinList } from "./bookFragility";
 
 export interface RuleFlag {
   id: string;

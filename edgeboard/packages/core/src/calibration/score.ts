@@ -1,5 +1,5 @@
-import type { MarketRecord, Signal, SignalType, TradeRecord, WalletStats } from "../types.js";
-import { brier } from "./stats.js";
+import type { MarketRecord, Signal, SignalType, TradeRecord, WalletStats } from "../types";
+import { brier } from "./stats";
 
 
 /** Types whose model_prob is a genuine probability estimate, scored with Brier. */

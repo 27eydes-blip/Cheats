@@ -1,10 +1,10 @@
-import type { EventRecord, MarketRecord, PriceSnapshot, Signal, SignalDraft, SignalType } from "../types.js";
-import { detectNegRiskSum } from "../signals/negRiskSum.js";
-import { detectLogicalInconsistencies } from "../signals/logical.js";
-import { detectLongshot, type CalibrationBucket } from "../signals/longshot.js";
-import { planSignals } from "../signals/engine.js";
-import { scoreSignal } from "./score.js";
-import { computeTrackRecord, type TrackRecord } from "./trackRecord.js";
+import type { EventRecord, MarketRecord, PriceSnapshot, Signal, SignalDraft, SignalType } from "../types";
+import { detectNegRiskSum } from "../signals/negRiskSum";
+import { detectLogicalInconsistencies } from "../signals/logical";
+import { detectLongshot, type CalibrationBucket } from "../signals/longshot";
+import { planSignals } from "../signals/engine";
+import { scoreSignal } from "./score";
+import { computeTrackRecord, type TrackRecord } from "./trackRecord";
 
 export interface BacktestInput {
   events: EventRecord[];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CassetteMissError, cassetteTransport, recordingTransport, requestKey, type CassetteEntry } from "../src/polymarket/cassette.js";
+import { CassetteMissError, cassetteTransport, recordingTransport, requestKey, type CassetteEntry } from "../src/polymarket/cassette";
 
 describe("cassettes", () => {
   it("matches regardless of query param order", () => {

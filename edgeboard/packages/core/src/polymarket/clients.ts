@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { HttpClient } from "./http.js";
+import type { HttpClient } from "./http";
 import {
   ClobBookSchema,
   DataTradeSchema,
@@ -11,7 +11,7 @@ import {
   type DataTrade,
   type GammaEvent,
   type GammaMarket,
-} from "./schemas.js";
+} from "./schemas";
 
 export const GAMMA_BASE = "https://gamma-api.polymarket.com";
 export const CLOB_BASE = "https://clob.polymarket.com";

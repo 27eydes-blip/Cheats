@@ -1,5 +1,5 @@
-import type { MarketRecord, SignalDraft } from "../types.js";
-import { bookEvidence, cents, finalize, marketEvidence, usd, type DetectorContext } from "./common.js";
+import type { MarketRecord, SignalDraft } from "../types";
+import { bookEvidence, cents, finalize, marketEvidence, usd, type DetectorContext } from "./common";
 
 export interface BookFragilityConfig {
   wideSpread: number;

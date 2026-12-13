@@ -1,6 +1,6 @@
-import type { MarketRecord, PriceSnapshot, SignalDraft } from "../types.js";
-import { wilson } from "../calibration/stats.js";
-import { bookEvidence, cents, finalize, pct, topOfBook, type DetectorContext } from "./common.js";
+import type { MarketRecord, PriceSnapshot, SignalDraft } from "../types";
+import { wilson } from "../calibration/stats";
+import { bookEvidence, cents, finalize, pct, topOfBook, type DetectorContext } from "./common";
 
 /** Price buckets used for the near-expiry calibration table. */
 export const LONGSHOT_BUCKETS: [number, number][] = [

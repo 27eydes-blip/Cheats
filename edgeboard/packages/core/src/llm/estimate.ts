@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { MarketRecord, NewsItem } from "../types.js";
+import type { MarketRecord, NewsItem } from "../types";
 
 /**
  * Contract between EdgeBoard and the LLM for NEWS_LAG. The model may only

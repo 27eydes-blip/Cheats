@@ -1,6 +1,6 @@
-import type { BookSnapshot, Evidence, MarketRecord, NewsItem, PriceSnapshot, SignalDraft } from "../types.js";
-import { buildEstimatePrompt, sourcesFor, validateEstimate, type LlmEstimator } from "../llm/estimate.js";
-import { bookEvidence, cents, finalize, pct, topOfBook } from "./common.js";
+import type { BookSnapshot, Evidence, MarketRecord, NewsItem, PriceSnapshot, SignalDraft } from "../types";
+import { buildEstimatePrompt, sourcesFor, validateEstimate, type LlmEstimator } from "../llm/estimate";
+import { bookEvidence, cents, finalize, pct, topOfBook } from "./common";
 
 export interface NewsLagConfig {
   /** Minimum executable gap between our estimate and the market. */

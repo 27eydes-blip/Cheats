@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HttpClient, HttpError, TokenBucket, type HttpRequest, type HttpResponse } from "../src/polymarket/http.js";
+import { HttpClient, HttpError, TokenBucket, type HttpRequest, type HttpResponse } from "../src/polymarket/http";
 
 function fakeClock() {
   let t = 0;

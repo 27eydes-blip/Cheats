@@ -1,7 +1,7 @@
-import type { BookSnapshot, Evidence, MarketRecord, SignalDraft } from "../types.js";
-import { polymarketEventUrl } from "../polymarket/normalize.js";
-import { CLOB_BASE, GAMMA_BASE } from "../polymarket/clients.js";
-import { assertNeutralWording } from "../disclaimer.js";
+import type { BookSnapshot, Evidence, MarketRecord, SignalDraft } from "../types";
+import { polymarketEventUrl } from "../polymarket/normalize";
+import { CLOB_BASE, GAMMA_BASE } from "../polymarket/clients";
+import { assertNeutralWording } from "../disclaimer";
 
 export const pct = (x: number, digits = 1): string => `${(x * 100).toFixed(digits)}%`;
 export const cents = (x: number): string => `${(x * 100).toFixed(1)}¢`;
