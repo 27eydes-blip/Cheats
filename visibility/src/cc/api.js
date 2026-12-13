@@ -41,7 +41,7 @@ async function ensureSchema(env) {
 // give every unassigned open lead to the active caller who owns its industry
 export async function assignByNiche(env) {
   const owner = `SELECT n.user_id FROM caller_niches n JOIN users u ON u.id = n.user_id
-    WHERE u.active = 1 AND u.role = 'caller' AND lower(trim(n.niche)) = lower(trim(leads.industry)) LIMIT 1`;
+    WHERE u.active = 1 AND u.role IN ('caller', 'admin') AND lower(trim(n.niche)) = lower(trim(leads.industry)) LIMIT 1`;
   const r = await env.DB.prepare(`UPDATE leads SET assigned_to = (${owner}), updated_at = ?
     WHERE assigned_to IS NULL AND industry IS NOT NULL AND status IN ${OPEN} AND EXISTS (${owner})`).bind(now()).run();
   return r.meta?.changes || 0;
@@ -62,7 +62,7 @@ async function setNiche(env, userId, raw) {
   if (niche) {
     const taken = await env.DB.prepare(`SELECT u.name FROM caller_niches n JOIN users u ON u.id = n.user_id
       WHERE u.active = 1 AND n.user_id <> ? AND lower(trim(n.niche)) = ?`).bind(userId, nicheKey(niche)).first('name');
-    if (taken) throw new HttpError(409, `${taken} already owns the ${niche} niche. Each niche has one caller.`);
+    if (taken) throw new HttpError(409, `${taken} already owns the ${niche} niche. Each niche has one person.`);
     await env.DB.prepare('INSERT INTO caller_niches (user_id, niche) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET niche = excluded.niche').bind(userId, niche).run();
   } else await env.DB.prepare('DELETE FROM caller_niches WHERE user_id = ?').bind(userId).run();
   await releaseLeads(env, userId, niche);
@@ -105,7 +105,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
 
   // ---------- leads ----------
   if (path === '/leads' && m === 'GET') {
-    if (!admin) await topUp(env, me.id); // a caller who worked through the list gets more right away
+    await topUp(env, me.id); // anyone with a niche who worked through the list gets more right away
     const status = url.searchParams.get('status');
     const q = str(url.searchParams.get('q') || '', 80).toLowerCase();
     const page = Math.max(0, int(url.searchParams.get('page') || 0) || 0);
@@ -387,6 +387,13 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (b.active === false) { await env.DB.prepare('DELETE FROM caller_niches WHERE user_id = ?').bind(id).run(); await releaseLeads(env, id, null); }
     return json({ ok: true, assigned });
   }
+  // Tristan's rule: each owner sets their own niche, and only their own (owner accounts stay
+  // protected from each other, so PATCH /users/:id still refuses an owner target).
+  if (path === '/me/niche' && m === 'PUT') {
+    needAdmin();
+    const b = await readJson(req);
+    return json({ ok: true, niche: str(b.niche || '', 80).trim() || null, assigned: await setNiche(env, me.id, b.niche || '') });
+  }
   // owners: the loaded businesses that no caller has been given yet
   if (path === '/pool' && m === 'GET') {
     needAdmin();
@@ -428,7 +435,9 @@ async function notesFor(env, me, leadId) {
 
 // One lead at a time, best first (see src/cc/queue.js). Skipped leads go back to the list.
 async function nextLead(env, me, admin, skip) {
-  if (!admin) await topUp(env, me.id);
+  // an owner with a niche calls their own list like a caller; without one they can pick up unassigned leads
+  const ownList = !admin || Boolean(await nicheOf(env, me.id));
+  await topUp(env, me.id);
   if (skip) await env.DB.prepare('UPDATE leads SET locked_by = NULL, locked_until = NULL WHERE id = ? AND locked_by = ?').bind(skip, me.id).run();
   const t = now();
   const { results } = await env.DB.prepare(`SELECT l.*, a.score AS audit_score FROM leads l LEFT JOIN audits a ON a.token = l.audit_token
@@ -441,7 +450,7 @@ async function nextLead(env, me, admin, skip) {
       AND (l.status = 'Callback' OR l.last_called_at IS NULL
            OR (l.status = 'No Answer' AND l.last_called_at < ?2 - ?4) OR (l.status = 'Called' AND l.last_called_at < ?2 - ?5))
     ORDER BY CASE l.status WHEN 'Callback' THEN 0 WHEN 'New' THEN 1 ELSE 2 END, l.callback_at, l.last_called_at, l.id LIMIT 300`)
-    .bind(me.id, t, skip, RETRY_MS['No Answer'], RETRY_MS.Called, admin ? 1 : 0).all();
+    .bind(me.id, t, skip, RETRY_MS['No Answer'], RETRY_MS.Called, ownList ? 0 : 1).all();
   // cities where a lead in the same niche got to a meeting or a sale
   const niches = [...new Set(results.map((l) => String(l.industry || '').trim().toLowerCase()))];
   const winCities = new Set();

@@ -114,7 +114,7 @@ export async function handleSync(req, env, deps) {
 export async function topUp(env, userId = null) {
   await ensurePool(env);
   const callers = (await env.DB.prepare(`SELECT u.id, n.niche FROM users u JOIN caller_niches n ON n.user_id = u.id
-    WHERE u.active = 1 AND u.role = 'caller'${userId ? ' AND u.id = ?' : ''}`).bind(...(userId ? [userId] : [])).all()).results;
+    WHERE u.active = 1 AND u.role IN ('caller', 'admin')${userId ? ' AND u.id = ?' : ''}`).bind(...(userId ? [userId] : [])).all()).results;
   let added = 0;
   const perCaller = {};
   for (const c of callers) {

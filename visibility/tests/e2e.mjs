@@ -320,6 +320,8 @@ try {
   await admin.goto(url + '/team/#/team');
   await admin.waitForSelector('text=Waiting for approval (1)');
   assert.equal(await admin.locator('tr:has-text("Tristan") button').count(), 0, 'owner rows have no buttons');
+  assert.equal(await admin.locator('input[aria-label="Niche for Tristan Kerr"]').count(), 0, 'Sam cannot set Tristan\'s niche');
+  assert.equal(await admin.locator('input[aria-label="Niche for Sam Eyde III"]').count(), 1, 'Sam can set his own niche');
   log('admin gives Bo the HVAC niche; the imported HVAC lead goes to Bo only');
   await admin.waitForSelector('text=Leads with no caller yet');
   await admin.fill('input[aria-label="Niche for Bo Chen"]', 'HVAC');
