@@ -20,6 +20,7 @@ import {
   type WalletStats,
 } from "@edgeboard/core";
 import type { Logger } from "../log.js";
+import { newsMatchesFor } from "./news.js";
 
 export interface SignalsDeps {
   store: Store;
@@ -49,6 +50,7 @@ export async function runSignals(deps: SignalsDeps, opts: { flowTopN?: number; b
   for (const m of active) if (m.negRisk && !bookIds.includes(m.id)) bookIds.push(m.id);
   const books = await store.latestBooks(bookIds);
   const ctx: DetectorContext = { now, markets: active, books };
+  const newsMatches = deps.newsMatches ?? (await newsMatchesFor(store, now));
 
   const drafts: SignalDraft[] = [];
   const evaluated = new Set<SignalType>();
@@ -83,7 +85,7 @@ export async function runSignals(deps: SignalsDeps, opts: { flowTopN?: number; b
     if (!trades.length) continue;
     const wallets = [...new Set(trades.map((t) => t.walletHash))];
     const stats = new Map<string, WalletStats>((await store.walletStats(wallets)).map((w) => [w.wallet, w]));
-    const recentNewsCount = (deps.newsMatches?.get(m.id) ?? []).filter((n) => now.getTime() - Date.parse(n.publishedAt) < 3 * 3_600_000).length;
+    const recentNewsCount = (newsMatches.get(m.id) ?? []).filter((n) => now.getTime() - Date.parse(n.publishedAt) < 3 * 3_600_000).length;
     flowDrafts.push(...detectFlowAnomaly({ market: m, trades, walletStats: stats, recentNewsCount }, ctx));
   }
   safely("FLOW_ANOMALY", () => flowDrafts);
@@ -92,9 +94,9 @@ export async function runSignals(deps: SignalsDeps, opts: { flowTopN?: number; b
   if (table) safely("LONGSHOT_BIAS_NEAR_EXPIRY", () => active.flatMap((m) => detectLongshot(m, table, ctx, deps.appUrl)));
   else counts.longshot_no_calibration = 1;
 
-  if (deps.llm && deps.newsMatches?.size) {
+  if (deps.llm && newsMatches.size) {
     let calls = 0;
-    for (const [marketId, news] of deps.newsMatches) {
+    for (const [marketId, news] of newsMatches) {
       const m = active.find((x) => x.id === marketId);
       if (!m || calls >= 20) continue; // cap LLM spend per run
       calls++;

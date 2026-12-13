@@ -8,6 +8,9 @@ import { SYNTHETIC_NOW } from "./fixtures/synthetic.js";
 import { ingestOnce, snapshotOnce } from "./jobs/ingest.js";
 import { runJob } from "./jobs/runner.js";
 import { runSignals } from "./jobs/signals.js";
+import { ingestNews } from "./jobs/news.js";
+import { SYNTHETIC_FEED_URL } from "./fixtures/synthetic.js";
+import { NEWS_SOURCES } from "@edgeboard/core";
 import { AnthropicEstimator } from "./llm.js";
 
 const USAGE = `edgeboard worker
@@ -15,6 +18,7 @@ const USAGE = `edgeboard worker
   ingest [--once]        Gamma metadata + order books (top/watched) + trades; prints counts
   snapshot [--once]      Order books for top-volume and watched markets only
   signals [--once]       Run all signal detectors + engine (dedupe, cooldown, expiry)
+  news [--once]          Fetch RSS/official feeds (packages/core/src/sources.ts), dedupe, enrich, store
   record-fixtures        Record a live cassette to fixtures/recorded/cassette.json (needs network)
   seed                   Offline demo: replay synthetic fixtures into data/demo-store.json
   run                    Long-running interval loop (all jobs)
@@ -57,6 +61,11 @@ export async function main(argv: string[]): Promise<number> {
         console.log(JSON.stringify({ mode: ctx.mode, ...counts }, null, 2));
         return 0;
       }
+      case "news": {
+        const counts = await ingestNews(newsDeps(ctx));
+        console.log(JSON.stringify({ mode: ctx.mode, ...counts }, null, 2));
+        return 0;
+      }
       case "signals": {
         const counts = await runSignals(signalDeps(ctx));
         console.log(JSON.stringify({ mode: ctx.mode, ...counts }, null, 2));
@@ -66,8 +75,9 @@ export async function main(argv: string[]): Promise<number> {
         if (ctx.store instanceof MemoryStore) ctx.store.data = (await import("@edgeboard/core")).emptyData();
         const counts = await ingestOnce(withLimits(ctx), opts(ctx));
         await ctx.store.recordJobRun({ job: "ingest", startedAt: SYNTHETIC_NOW, finishedAt: SYNTHETIC_NOW, ok: true, counts: { ...counts }, error: null });
+        const news = await ingestNews(newsDeps(ctx));
         const sig = await runSignals({ ...signalDeps(ctx), llm: null });
-        console.log(JSON.stringify({ mode: "demo (synthetic fixtures)", ...counts, signals: sig }, null, 2));
+        console.log(JSON.stringify({ mode: "demo (synthetic fixtures)", ...counts, news, signals: sig }, null, 2));
         return 0;
       }
       case "run":
@@ -88,6 +98,11 @@ export function signalDeps(ctx: WorkerContext) {
   const llm = ctx.config.ANTHROPIC_API_KEY ? new AnthropicEstimator(ctx.config.ANTHROPIC_MODEL, ctx.log) : null;
   return { store: ctx.store, log: ctx.log, now: ctx.now, appUrl: ctx.config.PUBLIC_APP_URL, paused: ctx.config.SIGNALS_PAUSED, llm };
 }
+function newsDeps(ctx: WorkerContext) {
+  // In fixture mode only the synthetic feed exists in the cassette.
+  const sources = ctx.mode === "fixture" ? NEWS_SOURCES.filter((s) => s.url === SYNTHETIC_FEED_URL) : undefined;
+  return { http: ctx.http, store: ctx.store, log: ctx.log, now: ctx.now, ...(sources ? { sources } : {}) };
+}
 function opts(ctx: WorkerContext) {
   return { snapshotTopN: ctx.config.SNAPSHOT_TOP_N, tradesTopN: ctx.config.TRADES_TOP_N };
 }
@@ -97,6 +112,7 @@ async function runLoop(ctx: WorkerContext): Promise<number> {
   const jobs: { name: string; everySec: number; fn: () => Promise<Record<string, number>> }[] = [
     { name: "ingest", everySec: ctx.config.INGEST_INTERVAL_SEC, fn: async () => ({ ...(await ingestOnce(deps, opts(ctx))) }) },
     { name: "snapshot", everySec: ctx.config.SNAPSHOT_INTERVAL_SEC, fn: async () => ({ ...(await snapshotOnce(deps, opts(ctx))) }) },
+    { name: "news", everySec: ctx.config.NEWS_INTERVAL_SEC, fn: () => ingestNews(newsDeps(ctx)) },
     { name: "signals", everySec: ctx.config.SIGNALS_INTERVAL_SEC, fn: () => runSignals(signalDeps(ctx)) },
   ];
   const next = new Map(jobs.map((j) => [j.name, 0]));

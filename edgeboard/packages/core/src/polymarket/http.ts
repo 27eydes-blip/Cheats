@@ -161,8 +161,13 @@ export class HttpClient {
     return this.requestJson({ method: "POST", url, body: JSON.stringify(body) }, 0);
   }
 
-  private async requestJson(req: HttpRequest, cacheTtlMs: number): Promise<unknown> {
-    const key = `${req.method} ${req.url} ${req.body ?? ""}`;
+  /** Raw text (RSS/Atom feeds). Same rate limiting, retries and cache. */
+  async getText(url: string, cacheTtlMs = this.opts.cacheTtlMs): Promise<string> {
+    return (await this.requestJson({ method: "GET", url }, cacheTtlMs, true)) as string;
+  }
+
+  private async requestJson(req: HttpRequest, cacheTtlMs: number, asText = false): Promise<unknown> {
+    const key = `${asText ? "T" : "J"} ${req.method} ${req.url} ${req.body ?? ""}`;
     if (cacheTtlMs > 0) {
       const hit = this.cache.get(key);
       if (hit && this.opts.now() - hit.at < cacheTtlMs) {
@@ -185,7 +190,7 @@ export class HttpClient {
       if (res && res.status >= 200 && res.status < 300) {
         let value: unknown;
         try {
-          value = JSON.parse(res.body);
+          value = asText ? res.body : JSON.parse(res.body);
         } catch {
           throw new HttpError(res.status, req.url, `Invalid JSON from ${req.url}`);
         }

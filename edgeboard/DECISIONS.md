@@ -52,3 +52,12 @@ The calibration table is built only from our own stored resolved markets (last m
 
 ## D-014 Logical relations are inferred conservatively
 Threshold ladders and deadline ladders are inferred within one event when questions share a template. Nomination ⊇ general election is inferred across events by matching person + year, and always carries an "edge case" caveat (independent run, replacement nominee) with lower confidence. A `curated` relation list exists for hand-checked pairs.
+
+## D-015 News sources are config, headlines only
+`packages/core/src/sources.ts` lists public RSS/Atom feeds with a reliability prior and an `enabled` flag (official primary sources ~0.9–0.95, major outlets ~0.8, niche/aggregators lower). We store headline, link, timestamp and the feed's own summary, never full article text. Undated items are skipped because NEWS_LAG needs a timestamp to compare against price history. Dedupe is by canonical URL (tracking params stripped) and by near-duplicate headline (Jaccard ≥ 0.8 within 48h, more reliable source wins).
+
+## D-016 Local hashed embeddings instead of an embeddings API
+Anthropic has no embeddings endpoint and the brief allows no other LLM vendor, so news and markets are embedded with a deterministic feature-hashed bag of unigrams+bigrams (256 dims, stored in `news_items.embedding vector(256)`). It's free, offline and reproducible, and only gates *candidates*: a match also needs a shared named entity, and the LLM does the actual reading. The `Embedder` interface allows swapping in a hosted model later.
+
+## D-017 Every LLM claim maps to stored data
+The LLM sees only stored `news_items` (by id) and market data points (`M_RULES`, `M_PRICE`). Claims citing anything else are rejected (D-012), and the signal's evidence list links every cited news item and the rules, so each claim can be checked in one click.

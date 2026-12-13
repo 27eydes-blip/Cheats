@@ -294,6 +294,19 @@ function trades(m: MarketSpec, ev: EventSpec) {
   return out.sort((a, b) => Number(b.timestamp) - Number(a.timestamp));
 }
 
+/** Synthetic RSS feed for the demo/tests. Served at the BBC world feed URL only inside the cassette. */
+export const SYNTHETIC_FEED_URL = "https://feeds.bbci.co.uk/news/world/rss.xml";
+export function syntheticFeedXml(): string {
+  const item = (title: string, path: string, minutesAgo: number, desc: string) =>
+    `<item><title>${title}</title><link>https://news.invalid/${path}</link><pubDate>${new Date(Date.parse(SYNTHETIC_NOW) - minutesAgo * 60_000).toUTCString()}</pubDate><description>${desc}</description></item>`;
+  return `<?xml version="1.0"?><rss><channel><title>[SYNTHETIC] Example Wire</title>
+${item("[SYNTHETIC] Central Bank of Examplia governor says January rate cut is likely", "cbe-cut", 40, "In a synthetic speech, Governor Dana Holt said the Central Bank of Examplia is likely to cut rates at its January meeting.")}
+${item("[SYNTHETIC] Harbor Hawks confirm starting lineup for league final", "hawks-lineup", 300, "The Harbor Hawks named their starting lineup for the league final.")}
+${item("[SYNTHETIC] Rover Zeta launch window under review", "rover-zeta", 600, "Engineers are reviewing the Rover Zeta launch window after a test.")}
+${item("[SYNTHETIC] Unrelated: festival attendance hits record", "festival", 120, "A cultural festival reported record attendance.")}
+</channel></rss>`;
+}
+
 const res = (body: unknown) => ({ status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 /** Build the cassette the default clients will request during `ingest --once` and outcome checks. */
@@ -312,6 +325,12 @@ export function buildSyntheticCassette(): CassetteEntry[] {
     `${GAMMA_BASE}/events?limit=100&offset=0&closed=true&archived=false&order=volume24hr&ascending=false`,
     SYNTHETIC_CLOSED_EVENTS.map(gammaEvent),
   );
+  entries.push({
+    request: { method: "GET", url: SYNTHETIC_FEED_URL },
+    response: { status: 200, headers: { "content-type": "application/rss+xml" }, body: syntheticFeedXml() },
+    recordedAt: SYNTHETIC_NOW,
+    origin: "synthetic",
+  });
   for (const ev of SYNTHETIC_EVENTS) {
     for (const m of ev.markets) {
       add("GET", `${CLOB_BASE}/book?token_id=${tok(`${m.id}:yes`)}`, book(m));
