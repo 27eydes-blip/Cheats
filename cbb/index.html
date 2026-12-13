@@ -2168,6 +2168,7 @@ body.ice .ar53-l{color:#0b5cad}
 .gd-name.lg{font-size:clamp(14px,3.9vw,21px)}
 .gd-name.xl{font-size:clamp(12.5px,3.4vw,19px);letter-spacing:-.01em}
 .gd-kick{max-width:78px;white-space:normal;line-height:1.15}
+.rt-n{flex:1 1 auto}.rt-n>b{order:-2}.rt-n .rt57{order:-1;align-self:flex-start;margin:1px 0 2px!important;font-size:10.5px;padding:2px 8px}.rt-n .rt-pr{align-self:flex-start;margin:3px 0 0!important}
 /* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
@@ -8958,7 +8959,7 @@ function rtHTML(){
   const ovrTxt=c=>c.sc>=1?`${c.ovr}`:`${c.ovr-4}-${c.ovr+4}`;
   const row=c=>{const top=rtTop(c),mineI=c.int[u]||0,riv=top.find(([k])=>+k!==u)||[null,0],pv=potView(c,c.sc),open=R.open===c.id;
     return `<div class="rt-r ${c.committed===u?"mine":""}"><div class="rt-h"><span class="pface cf">${faceSVG(c.n,null,30)}</span><div class="rt-n"><b>${"★".repeat(c.st)} ${esc(c.n)}</b><span class="sub">No. ${c.rank} · ${c.pos} · ${htStr(c.ht)} · ${esc(ARCH[c.pos][c.ar][0])} · ${esc(REGS[c.rg][0])}</span>
-      <span class="sub">OVR ${ovrTxt(c)} · Potential <b>${pv.range}</b>${pv.tag?` · ${pv.tag}`:""}${c.promise?` · <span class="tag amber">Promised: ${esc(c.promise.t)}</span>`:""}</span></div>
+      <span class="sub">OVR ${ovrTxt(c)} · Potential <b>${pv.range}</b>${pv.tag?` · ${pv.tag}`:""}</span>${c.promise?`<span class="tag amber rt-pr">Promised: ${esc(c.promise.t)}</span>`:""}</div>
       ${c.committed!=null?`<span class="tag ${c.committed===u?"good":""}">${c.committed===u?"Committed to you":"Committed: "+esc(T(c.committed).abbr)}</span>`:""}</div>
       <div class="rt-bars"><div class="rt-bar"><span>${esc(T(u).abbr)}</span><i><b style="width:${mineI}%;background:var(--ta,#1d5fb8)"></b></i><em>${Math.round(mineI)}</em></div>${riv[0]!=null?`<div class="rt-bar"><span>${esc(T(+riv[0]).abbr)}</span><i><b style="width:${riv[1]}%;background:${T(+riv[0]).c1}"></b></i><em>${Math.round(riv[1])}</em></div>`:""}</div>
       ${c.committed==null||c.committed===u?`<div class="rt-a">
@@ -12359,7 +12360,7 @@ function oddsRows57(h){
   const R=S.rt;if(!R)return h;
   return h.replace(/<div class="rt-r([^"]*)"><div class="rt-h">([\s\S]*?)<div class="rt-n">/g,(m,cls,mid,off)=>{
     const j=h.indexOf('data-id="',off),id=j<0?null:(h.slice(j,j+20).match(/data-id="(\d+)"/)||[])[1],c=id&&R.pool.find(x=>x.id===+id);if(!c||c.committed!=null)return m;
-    const o=odds57(c),[lb,cl]=oddsL57(o);return `<div class="rt-r${cls}"><div class="rt-h">${mid}<span class="rt57 tag ${cl}" title="Chance to sign">${o}% · ${lb}</span><div class="rt-n">`});
+    const o=odds57(c),[lb,cl]=oddsL57(o);return `<div class="rt-r${cls}"><div class="rt-h">${mid}<div class="rt-n"><span class="rt57 tag ${cl}" title="Chance to sign">${o}% · ${lb}</span>`});
 }
 
 function patch57(){
@@ -12659,7 +12660,35 @@ function renumber62(){
 }
 function patch62(){const ss=startSeason;startSeason=function(y){const r=ss.apply(this,arguments);try{renumber62()}catch(e){}return r}}
 
-Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();patch52();patch53();patch54();patch55();patch56();patch57();patch58();patch59();patch60();patch61();patch62();
+// ===================== STAY PUT WHILE YOU WORK =====================
+// The whole page re-renders after every tap, and panels above you (the recruiting board, battle cards)
+// can grow or shrink, which used to jolt the screen. Now whatever you tapped stays exactly where it was.
+let ANC63=null;
+const NAV63=new Set(["tab","area41","sub41","rtPage","rtFilter","rtF","rtWeek","sim","simRound","watch","offStep","player","pv","back"]);
+function anchorFor63(b){
+  const sel=`[data-act="${b.dataset.act}"]`+(b.dataset.id!=null?`[data-id="${b.dataset.id}"]`:"")+(b.dataset.k!=null?`[data-k="${b.dataset.k}"]`:"");
+  const reg=b.closest(".rb57")?".rb57":b.closest(".rt-r")?".rt-r":b.closest(".panel")?"panel":"";
+  const row=b.closest(".rt-r,.rb57-r");return {sel,reg,id:b.dataset.id,top:b.getBoundingClientRect().top,rowTop:row?row.getBoundingClientRect().top:null,tab:S&&S.tab,t:Date.now()};
+}
+function find63(A){
+  if(!app.querySelectorAll)return null;
+  const inReg=el=>!A.reg||A.reg==="panel"||!!el.closest(A.reg);
+  for(const el of app.querySelectorAll(A.sel))if(inReg(el))return [el,A.top];
+  // The button may be gone (offer made, visit used up): keep the same recruit's card where it was.
+  if(A.id!=null&&A.rowTop!=null){for(const el of app.querySelectorAll(`[data-id="${A.id}"]`)){const row=el.closest(".rt-r,.rb57-r");if(row&&inReg(row))return [row,A.rowTop]}}
+  return null;
+}
+function patch63(){
+  if(typeof document!=="undefined"&&document.addEventListener)document.addEventListener("click",e=>{try{const b=e.target&&e.target.closest&&e.target.closest("[data-act]");
+    if(!b||!S||NAV63.has(b.dataset.act)||!app.contains||!app.contains(b))return;ANC63=anchorFor63(b)}catch(x){ANC63=null}},true);
+  // Off-screen panels lay out lazily (content-visibility), so correct now and again once real sizes are in.
+  const fix=A=>{try{if(!S||S.tab!==A.tab)return;const f=find63(A);if(!f)return;const d=f[0].getBoundingClientRect().top-f[1];if(Math.abs(d)>1&&typeof scrollBy==="function")scrollBy(0,d)}catch(e){}};
+  const r0=render;render=function(){r0();const A=ANC63;if(!A)return;if(Date.now()-A.t>900){ANC63=null;return}
+    if(app.querySelectorAll)for(const p of app.querySelectorAll(".tabbody>.panel"))p.style.contentVisibility="visible";
+    fix(A);if(typeof requestAnimationFrame==="function")requestAnimationFrame(()=>{fix(A);requestAnimationFrame(()=>fix(A))})};
+}
+
+Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();patch52();patch53();patch54();patch55();patch56();patch57();patch58();patch59();patch60();patch61();patch62();patch63();
 window.claude?.hot?.snapshot?.(()=>({S}));
 // One-time repair for saves from before the development fix: a practice drill let your players climb to 99.
 // Ratings above 84 on teams you've coached are pulled back toward realistic levels; everyone keeps their rank order.

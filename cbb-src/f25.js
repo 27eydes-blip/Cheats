@@ -187,7 +187,7 @@ function rtHTML(){
   const ovrTxt=c=>c.sc>=1?`${c.ovr}`:`${c.ovr-4}-${c.ovr+4}`;
   const row=c=>{const top=rtTop(c),mineI=c.int[u]||0,riv=top.find(([k])=>+k!==u)||[null,0],pv=potView(c,c.sc),open=R.open===c.id;
     return `<div class="rt-r ${c.committed===u?"mine":""}"><div class="rt-h"><span class="pface cf">${faceSVG(c.n,null,30)}</span><div class="rt-n"><b>${"★".repeat(c.st)} ${esc(c.n)}</b><span class="sub">No. ${c.rank} · ${c.pos} · ${htStr(c.ht)} · ${esc(ARCH[c.pos][c.ar][0])} · ${esc(REGS[c.rg][0])}</span>
-      <span class="sub">OVR ${ovrTxt(c)} · Potential <b>${pv.range}</b>${pv.tag?` · ${pv.tag}`:""}${c.promise?` · <span class="tag amber">Promised: ${esc(c.promise.t)}</span>`:""}</span></div>
+      <span class="sub">OVR ${ovrTxt(c)} · Potential <b>${pv.range}</b>${pv.tag?` · ${pv.tag}`:""}</span>${c.promise?`<span class="tag amber rt-pr">Promised: ${esc(c.promise.t)}</span>`:""}</div>
       ${c.committed!=null?`<span class="tag ${c.committed===u?"good":""}">${c.committed===u?"Committed to you":"Committed: "+esc(T(c.committed).abbr)}</span>`:""}</div>
       <div class="rt-bars"><div class="rt-bar"><span>${esc(T(u).abbr)}</span><i><b style="width:${mineI}%;background:var(--ta,#1d5fb8)"></b></i><em>${Math.round(mineI)}</em></div>${riv[0]!=null?`<div class="rt-bar"><span>${esc(T(+riv[0]).abbr)}</span><i><b style="width:${riv[1]}%;background:${T(+riv[0]).c1}"></b></i><em>${Math.round(riv[1])}</em></div>`:""}</div>
       ${c.committed==null||c.committed===u?`<div class="rt-a">

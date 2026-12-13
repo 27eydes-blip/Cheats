@@ -68,7 +68,7 @@ function oddsRows57(h){
   const R=S.rt;if(!R)return h;
   return h.replace(/<div class="rt-r([^"]*)"><div class="rt-h">([\s\S]*?)<div class="rt-n">/g,(m,cls,mid,off)=>{
     const j=h.indexOf('data-id="',off),id=j<0?null:(h.slice(j,j+20).match(/data-id="(\d+)"/)||[])[1],c=id&&R.pool.find(x=>x.id===+id);if(!c||c.committed!=null)return m;
-    const o=odds57(c),[lb,cl]=oddsL57(o);return `<div class="rt-r${cls}"><div class="rt-h">${mid}<span class="rt57 tag ${cl}" title="Chance to sign">${o}% · ${lb}</span><div class="rt-n">`});
+    const o=odds57(c),[lb,cl]=oddsL57(o);return `<div class="rt-r${cls}"><div class="rt-h">${mid}<div class="rt-n"><span class="rt57 tag ${cl}" title="Chance to sign">${o}% · ${lb}</span>`});
 }
 
 function patch57(){
