@@ -4,7 +4,7 @@
 const ROLES={off:["Offensive coordinator","Small boost to your offense in games"],def:["Defensive coordinator","Small boost to your defense in games"],rec:["Recruiting coordinator","More hours on the recruiting trail"],dev:["Player development","Extra offseason growth for a couple of players"]};
 const ROLE_K=Object.keys(ROLES);
 const R34=()=>Math.random();
-function mkAsst(role,lo,hi){const r=lo+Math.floor(R34()*(hi-lo+1));return {id:Date.now()%1e7+Math.floor(R34()*1e6),n:`${FIRST[Math.floor(R34()*FIRST.length)]} ${LAST[Math.floor(R34()*LAST.length)]}`,role,r,age:30+Math.floor(R34()*25),amb:R34(),yrs:0,from:pickBg()}}
+function mkAsst(role,lo,hi){const r=lo+Math.floor(R34()*(hi-lo+1));return {id:Date.now()%1e7+Math.floor(R34()*1e6),n:genName(),role,r,age:30+Math.floor(R34()*25),amb:R34(),yrs:0,from:pickBg()}}
 function pickBg(){const L=["former D1 guard","longtime high school coach","ex-NBA assistant","former video coordinator","overseas pro for nine years","former mid-major head coach","grad assistant turned rising star","AAU program director"];return L[Math.floor(R34()*L.length)]}
 const salary=a=>Math.round((.12+a.r*.09)*10*COST_SCALE[tierOf(T(S.user))]*10)/100;
 function staff(){if(!G25())return null;if(!S.staff){S.staff={a:{},tree:[],pool:null};for(const k of ROLE_K)S.staff.a[k]=mkAsst(k,2,3)}return S.staff}

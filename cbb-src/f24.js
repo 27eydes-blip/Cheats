@@ -11,15 +11,23 @@ function faceSVG(seed,team,size,opts){
   if(FACE_CACHE.has(key))return FACE_CACHE.get(key);
   const R=frng(fhash(seed)),pick=a=>a[Math.floor(R()*a.length)],wpick=a=>{let t=a.reduce((s,x)=>s+x[1],0)*R();for(const x of a){t-=x[1];if(t<=0)return x[0]}return a[0][0]};
   const id="f"+(fhash(key)%1e8).toString(36);
-  const org=opts&&opts.origin;
+  const org=(opts&&opts.origin)||(typeof herOf==="function"?herOf(seed):null);
   const si=(()=>{const s=wpick(FACE_SKIN);return FACE_SKIN.findIndex(x=>x[0]===s)})();let skin=FACE_SKIN[si][0],light=si<=2;
   if(org==="eu"){skin=pick(["#f8dcc8","#f5d3bb","#f2cbb0","#f6d8c2"]);light=true}
   if(org==="af"){skin=pick(["#3a2015","#331c12","#2c170f","#3f2317"]);light=false}
+  if(org==="n"){skin=pick(["#3a2015","#462818","#331c12","#59321f"]);light=false}
+  if(org==="b"){skin=wpick([["#a96a42",10],["#8c5434",16],["#714128",20],["#59321f",18],["#462818",12],["#c68a5e",4]]);light=false}
+  if(org==="w"){skin=wpick([["#f5d6bf",6],["#f0c8a4",10],["#ebbf9a",8],["#dfa982",4]]);light=true}
+  if(org==="h"){skin=wpick([["#dfa982",6],["#d29c72",8],["#c68a5e",8],["#b47a50",4]]);light=true}
+  if(org==="a"){skin=pick(["#f0cfa6","#e8c195","#dcb187"]);light=true}
   const hi=shade(skin,1.16),sh=shade(skin,.78),sh2=shade(skin,.62),lip=shade(skin,.7),lip2=shade(skin,.84);
   let hair=pick(FACE_HAIR);if(!light&&(hair==="#a87a3c"||hair==="#6e2d14"))hair="#120d0a";
   if(org==="eu")hair=pick(["#e2c47a","#d8b465","#ebd49a","#caa152","#e2c47a","#8a6234"]);if(org==="af")hair="#0d0907";
+  if(org==="b"||org==="n")hair=pick(["#120d0a","#120d0a","#0d0907","#1f140d"]);
+  if(org==="w")hair=pick(["#120d0a","#33200f","#4e301a","#4e301a","#6b4426","#a87a3c","#d8b465","#6e2d14"]);
+  if(org==="h")hair=pick(["#120d0a","#1f140d","#33200f"]);if(org==="a")hair="#0f0b09";
   const style=pick(light?["crop","crop","sidepart","fade","curly","buzz","flow"]:["fade","fade","waves","buzz","afro","locs","braids","curly","bald","twists","crop"]);
-  const iris=org==="eu"?pick(["#3f78a8","#4f86b5","#5f7d48","#6b7c8c","#3f78a8"]):light?pick(["#4a3020","#5b3a22","#3c6e8f","#5f7a3a","#4a3020"]):pick(["#2b170c","#3a2112","#2b170c"]);
+  const iris=org==="h"||org==="a"||org==="b"||org==="n"?pick(["#2b170c","#3a2112","#4a3020"]):org==="eu"?pick(["#3f78a8","#4f86b5","#5f7d48","#6b7c8c","#3f78a8"]):light?pick(["#4a3020","#5b3a22","#3c6e8f","#5f7a3a","#4a3020"]):pick(["#2b170c","#3a2112","#2b170c"]);
   // head geometry
   const jw=20.5+R()*3,ch=67+R()*4,jaw=R(),ey=45.5+R()*1.5,es=8.6+R()*1.2,brT=1.8+R()*1.4,brA=R()*2.5;
   const beard=pick(["none","none","none","stubble","stubble","goatee","chin","full","mustache"]),mood=pick(["serious","serious","smirk","confident","smile"]);

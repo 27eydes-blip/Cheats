@@ -422,7 +422,7 @@ const attrVal=(p,k)=>clamp(p.ovr+((POS_BASE[p.pos]||{})[k]||0)+(p.at?(p.at[k]||0
 function freeNumber(t){const used=new Set(t.roster.map(p=>p.no));const f=NUMS.filter(n=>!used.has(n));return f.length?pick(f):pick(NUMS)}
 function newPlayer(pos,ovr,yr,st,ar,t){
   const [a,b]=HT[pos],ht=a+Math.floor(rnd()*(b-a+1));
-  const p={id:S.nextPid++,no:t?freeNumber(t):pick(NUMS),n:pick(FIRST)+" "+pick(LAST),pos,ht,ovr:clamp(Math.round(ovr),40,99),yr,st,inj:0,s:blank(),car:[],aw:[]};
+  const p={id:S.nextPid++,no:t?freeNumber(t):pick(NUMS),n:genName(),pos,ht,ovr:clamp(Math.round(ovr),40,99),yr,st,inj:0,s:blank(),car:[],aw:[]};
   return giveArch(p,ar);
 }
 function starsFor(pres){
@@ -1241,7 +1241,7 @@ function prospectChance(pos,st){
 }
 function makeProspect(pos,st){
   const me=T(S.user),[a,b]=HT[pos];
-  return prospectRegion(rivalTarget({pos,st,ar:Math.floor(rnd()*ARCH[pos].length),ht:a+Math.floor(rnd()*(b-a+1)),ovr:recruitOvr(st,me),n:pick(FIRST)+" "+pick(LAST),chance:prospectChance(pos,st),cost:REC_COST[st],status:"open"}));
+  return prospectRegion(rivalTarget({pos,st,ar:Math.floor(rnd()*ARCH[pos].length),ht:a+Math.floor(rnd()*(b-a+1)),ovr:recruitOvr(st,me),n:genName(),chance:prospectChance(pos,st),cost:REC_COST[st],status:"open"}));
 }
 // Only some open spots draw a five-star at all, more often at bigger programs.
 function boardStars(){const p5=clamp(.12+(T(S.user).pres-2.5)*.14,.04,.48);return rnd()<p5?[5,4,3,2]:[4,4,3,2]}
@@ -1923,7 +1923,7 @@ function makeVet(pos,kind){
   const st=rnd()<.25?4:3,ovr=STAR_BASE[st]+(jc?7:5)+Math.floor(rnd()*5)-[0,1,3,5][CONF_TIER[me.conf]];
   const chance=clamp(.55+(me.pres-st+1)*.15+S.coach.rec*.06+fac("rec")*.05,.1,.97);
   return {pos,st,kind,yr:jc?2:1,from:jc?pick(JUCOS):ctry[0],flag:jc?"🎓":ctry[1],ar:Math.floor(rnd()*ARCH[pos].length),ht:a+Math.floor(rnd()*(b-a+1))+(jc?0:1),ovr,
-    n:jc?pick(FIRST)+" "+pick(LAST):pick(INTL_FIRST)+" "+pick(INTL_LAST),chance:Math.round(chance*100)/100,cost:jc?5:4,status:"open"};
+    n:jc?genName():pick(INTL_FIRST)+" "+pick(INTL_LAST),chance:Math.round(chance*100)/100,cost:jc?5:4,status:"open"};
 }
 const vetTag=c=>c.kind?`<span class="tag ${c.kind==="juco"?"":"amber"}">${c.flag} ${c.kind==="juco"?"JUCO":"International"} · ${esc(c.from)} · arrives as ${YRS[c.yr]}</span>`:"";
 
@@ -2515,7 +2515,7 @@ const CQ={old:["We'll see who's still standing in March.","Fundamentals win. Fla
   rec:["Half their roster wanted to come here.","Ask their recruits who called them first.","We'll see where the next five-star lands."],show:["Bring the cameras. We're putting on a show.","Our fans are louder, our team is better.","I already picked out my outfit for the postgame."],tac:["We have a plan for everything they do.","Their offense is predictable. We'll take it away.","Film doesn't lie."]};
 // AI coaches only ever get the AI personalities. User-only styles (like Kiffen) can never land on them.
 const USER_ONLY=new Set(["kiff"]);
-function coachOf(t){if(!t.cn){t.cn=`${pick(FIRST)} ${pick(LAST)}`;t.cp=null}if(!t.cp||!CPERS[t.cp]||USER_ONLY.has(t.cp))t.cp=pick(Object.keys(CPERS).filter(k=>!USER_ONLY.has(k)));return {n:t.cn,p:t.cp}}
+function coachOf(t){if(!t.cn){t.cn=`${genName()}`;t.cp=null}if(!t.cp||!CPERS[t.cp]||USER_ONLY.has(t.cp))t.cp=pick(Object.keys(CPERS).filter(k=>!USER_ONLY.has(k)));return {n:t.cn,p:t.cp}}
 function rivalCoaches(){
   if(S.rc&&S.rc.season===S.season&&S.rc.u===S.user)return S.rc.ids;
   const me=T(S.user),ids=new Set();for(const [x,y] of RIVALS){if(x===me.abbr&&idOf(y)>=0)ids.add(idOf(y));if(y===me.abbr&&idOf(x)>=0)ids.add(idOf(x))}
@@ -2667,7 +2667,7 @@ const TOWNS=["Muleshoe, TX","Sweet Lips, TN","Embarrass, MN","Boring, OR","Monke
 function secretWalkOn(){
   if(!S.off||S.mp||!S.off.board.length||rnd()>=.35)return;const slot=pick(S.off.board),[a,b]=HT[slot.pos],r=rnd();
   const real=r<.15?88+Math.floor(rnd()*5):r<.5?74+Math.floor(rnd()*7):55+Math.floor(rnd()*8);
-  slot.cands.push({pos:slot.pos,st:2,ar:Math.floor(rnd()*ARCH[slot.pos].length),ht:a+Math.floor(rnd()*(b-a+1)),ovr:52,n:pick(FIRST)+" "+pick(LAST),chance:1,cost:0,status:"open",
+  slot.cands.push({pos:slot.pos,st:2,ar:Math.floor(rnd()*ARCH[slot.pos].length),ht:a+Math.floor(rnd()*(b-a+1)),ovr:52,n:genName(),chance:1,cost:0,status:"open",
     sec:{ovr:real,day:4+Math.floor(rnd()*10),town:pick(TOWNS)}});
 }
 function secretReveal(){
@@ -4305,7 +4305,7 @@ function famRecord(departed){
 function famInject(){
   const O=S.off;if(!O||!O.board||!O.board.length||S.mp)return;const due=(S.fam||[]).filter(f=>!f.used&&f.due<=S.season+1);if(!due.length)return;
   const f=due.sort((a,b)=>b.ovr-a.ovr)[0];f.used=true;const slot=O.board.find(b=>b.pos===f.pos)||O.board[0];
-  const st=f.ovr>=86?5:f.ovr>=80?4:3,c=makeProspect(slot.pos,st);c.n=`${pick(FIRST)} ${f.last}`;c.fam={rel:f.rel,dad:f.dad,yr:f.yr};c.chance=Math.min(.95,c.chance+.18);slot.cands.unshift(c);
+  const st=f.ovr>=86?5:f.ovr>=80?4:3,c=makeProspect(slot.pos,st);c.n=`${firstFor(f.last)} ${f.last}`;c.fam={rel:f.rel,dad:f.dad,yr:f.yr};c.chance=Math.min(.95,c.chance+.18);slot.cands.unshift(c);
   news(`👨‍👦 ${c.n}, the ${f.rel} of former ${T(S.user).abbr} player ${f.dad}, is on your recruiting board. He grew up wearing your jersey.`);
 }
 const famTag=c=>c&&c.fam?`<span class="tag amber" title="Family legacy">👨‍👦 ${c.fam.rel==="son"?"Son":"Brother"} of ${esc(c.fam.dad)}</span>`:"";
@@ -4465,7 +4465,7 @@ function epilogue(){
   const alum=(S.alumni||[]).slice().sort((a,b)=>b.ovr-a.ovr).slice(0,6).map(p=>({n:p.n,pos:p.pos,f:(p.draft&&p.draft.round===1?FATES[0]:FATES[1+hashN(p.n)%5])(p)}));
   const X=S.town&&S.town.team===u?S.town:null;
   const rv=Object.entries(S.rivals||{}).sort((a,b)=>(b[1].w+b[1].l)-(a[1].w+a[1].l))[0];
-  const succ=`${pick(FIRST)} ${pick(LAST)}`,so=ovr(me);
+  const succ=`${genName()}`,so=ovr(me);
   return {season:S.season,w,l,titles,ff,apps,legacy,hof,alum,town:X?X.items.map(i=>i.t):[],rival:rv?{n:rv[0],w:rv[1].w,l:rv[1].l,team:rv[1].team}:null,succ,succRec:so>=80?"went 24-9 in his first season and kept the machine rolling":so>=72?"went 17-15 and spent the year hearing your name everywhere he went":"went 11-20 and the fans started a chant for you to come back",seasons:H.length};
 }
 function renderEpilogue(){
@@ -4634,7 +4634,7 @@ function renderMPCreate(){
 }
 
 function mpStart(tid){
-  const C=MPC,name=C.name.trim()||`${pick(FIRST)} ${pick(LAST)}`;
+  const C=MPC,name=C.name.trim()||`${genName()}`;
   S=mpLeague();MPS=null;S.user=tid;S.firstTeam=tid;S.slot=pickSlot||1;startSeason(2027);const me=T(tid);
   let idx=-1,lo=999;me.roster.forEach((p,i)=>{if(p.pos===C.pos&&p.ovr<lo&&!p.star){lo=p.ovr;idx=i}});if(idx<0)idx=me.roster.length-1;
   const np=newPlayer(C.pos,STAR_BASE[C.st]+4,0,C.st,C.ar,me);np.n=name;np.ht=C.ht;giveArch(np,C.ar);np.mp=true;np.no=C.pos==="C"?pick([0,4,21,32,50]):pick([1,2,3,5,11,23]);

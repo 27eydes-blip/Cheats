@@ -16,7 +16,7 @@ function w59(){
 const exp59=t=>.38+t.pres*.07;
 function seatOf59(t){const W=w59(),c=W&&W.c[t.id];if(!c)return 0;const r=record(t.id),g=r.w+r.l,yrs=S.season-c.since;
   const now=g>=6?r.w/g-exp59(t):0;return clamp(-(c.heat*.6+now*(g>=6?.8:0))+(yrs<2?-.2:0),-.5,.6)}
-function newName59(){return `${FIRST[Math.floor(R59()*FIRST.length)]} ${LAST[Math.floor(R59()*LAST.length)]}`}
+function newName59(){return genName()}
 function setCoach59(t,c){const W=w59();W.c[t.id]=c;t.cn=c.n;t.cp=null}
 
 // Runs at the end of each season, before the offseason starts.

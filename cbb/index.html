@@ -3085,7 +3085,7 @@ const attrVal=(p,k)=>clamp(p.ovr+((POS_BASE[p.pos]||{})[k]||0)+(p.at?(p.at[k]||0
 function freeNumber(t){const used=new Set(t.roster.map(p=>p.no));const f=NUMS.filter(n=>!used.has(n));return f.length?pick(f):pick(NUMS)}
 function newPlayer(pos,ovr,yr,st,ar,t){
   const [a,b]=HT[pos],ht=a+Math.floor(rnd()*(b-a+1));
-  const p={id:S.nextPid++,no:t?freeNumber(t):pick(NUMS),n:pick(FIRST)+" "+pick(LAST),pos,ht,ovr:clamp(Math.round(ovr),40,99),yr,st,inj:0,s:blank(),car:[],aw:[]};
+  const p={id:S.nextPid++,no:t?freeNumber(t):pick(NUMS),n:genName(),pos,ht,ovr:clamp(Math.round(ovr),40,99),yr,st,inj:0,s:blank(),car:[],aw:[]};
   return giveArch(p,ar);
 }
 function starsFor(pres){
@@ -3904,7 +3904,7 @@ function prospectChance(pos,st){
 }
 function makeProspect(pos,st){
   const me=T(S.user),[a,b]=HT[pos];
-  return prospectRegion(rivalTarget({pos,st,ar:Math.floor(rnd()*ARCH[pos].length),ht:a+Math.floor(rnd()*(b-a+1)),ovr:recruitOvr(st,me),n:pick(FIRST)+" "+pick(LAST),chance:prospectChance(pos,st),cost:REC_COST[st],status:"open"}));
+  return prospectRegion(rivalTarget({pos,st,ar:Math.floor(rnd()*ARCH[pos].length),ht:a+Math.floor(rnd()*(b-a+1)),ovr:recruitOvr(st,me),n:genName(),chance:prospectChance(pos,st),cost:REC_COST[st],status:"open"}));
 }
 // Only some open spots draw a five-star at all, more often at bigger programs.
 function boardStars(){const p5=clamp(.12+(T(S.user).pres-2.5)*.14,.04,.48);return rnd()<p5?[5,4,3,2]:[4,4,3,2]}
@@ -4586,7 +4586,7 @@ function makeVet(pos,kind){
   const st=rnd()<.25?4:3,ovr=STAR_BASE[st]+(jc?7:5)+Math.floor(rnd()*5)-[0,1,3,5][CONF_TIER[me.conf]];
   const chance=clamp(.55+(me.pres-st+1)*.15+S.coach.rec*.06+fac("rec")*.05,.1,.97);
   return {pos,st,kind,yr:jc?2:1,from:jc?pick(JUCOS):ctry[0],flag:jc?"🎓":ctry[1],ar:Math.floor(rnd()*ARCH[pos].length),ht:a+Math.floor(rnd()*(b-a+1))+(jc?0:1),ovr,
-    n:jc?pick(FIRST)+" "+pick(LAST):pick(INTL_FIRST)+" "+pick(INTL_LAST),chance:Math.round(chance*100)/100,cost:jc?5:4,status:"open"};
+    n:jc?genName():pick(INTL_FIRST)+" "+pick(INTL_LAST),chance:Math.round(chance*100)/100,cost:jc?5:4,status:"open"};
 }
 const vetTag=c=>c.kind?`<span class="tag ${c.kind==="juco"?"":"amber"}">${c.flag} ${c.kind==="juco"?"JUCO":"International"} · ${esc(c.from)} · arrives as ${YRS[c.yr]}</span>`:"";
 
@@ -5178,7 +5178,7 @@ const CQ={old:["We'll see who's still standing in March.","Fundamentals win. Fla
   rec:["Half their roster wanted to come here.","Ask their recruits who called them first.","We'll see where the next five-star lands."],show:["Bring the cameras. We're putting on a show.","Our fans are louder, our team is better.","I already picked out my outfit for the postgame."],tac:["We have a plan for everything they do.","Their offense is predictable. We'll take it away.","Film doesn't lie."]};
 // AI coaches only ever get the AI personalities. User-only styles (like Kiffen) can never land on them.
 const USER_ONLY=new Set(["kiff"]);
-function coachOf(t){if(!t.cn){t.cn=`${pick(FIRST)} ${pick(LAST)}`;t.cp=null}if(!t.cp||!CPERS[t.cp]||USER_ONLY.has(t.cp))t.cp=pick(Object.keys(CPERS).filter(k=>!USER_ONLY.has(k)));return {n:t.cn,p:t.cp}}
+function coachOf(t){if(!t.cn){t.cn=`${genName()}`;t.cp=null}if(!t.cp||!CPERS[t.cp]||USER_ONLY.has(t.cp))t.cp=pick(Object.keys(CPERS).filter(k=>!USER_ONLY.has(k)));return {n:t.cn,p:t.cp}}
 function rivalCoaches(){
   if(S.rc&&S.rc.season===S.season&&S.rc.u===S.user)return S.rc.ids;
   const me=T(S.user),ids=new Set();for(const [x,y] of RIVALS){if(x===me.abbr&&idOf(y)>=0)ids.add(idOf(y));if(y===me.abbr&&idOf(x)>=0)ids.add(idOf(x))}
@@ -5330,7 +5330,7 @@ const TOWNS=["Muleshoe, TX","Sweet Lips, TN","Embarrass, MN","Boring, OR","Monke
 function secretWalkOn(){
   if(!S.off||S.mp||!S.off.board.length||rnd()>=.35)return;const slot=pick(S.off.board),[a,b]=HT[slot.pos],r=rnd();
   const real=r<.15?88+Math.floor(rnd()*5):r<.5?74+Math.floor(rnd()*7):55+Math.floor(rnd()*8);
-  slot.cands.push({pos:slot.pos,st:2,ar:Math.floor(rnd()*ARCH[slot.pos].length),ht:a+Math.floor(rnd()*(b-a+1)),ovr:52,n:pick(FIRST)+" "+pick(LAST),chance:1,cost:0,status:"open",
+  slot.cands.push({pos:slot.pos,st:2,ar:Math.floor(rnd()*ARCH[slot.pos].length),ht:a+Math.floor(rnd()*(b-a+1)),ovr:52,n:genName(),chance:1,cost:0,status:"open",
     sec:{ovr:real,day:4+Math.floor(rnd()*10),town:pick(TOWNS)}});
 }
 function secretReveal(){
@@ -6968,7 +6968,7 @@ function famRecord(departed){
 function famInject(){
   const O=S.off;if(!O||!O.board||!O.board.length||S.mp)return;const due=(S.fam||[]).filter(f=>!f.used&&f.due<=S.season+1);if(!due.length)return;
   const f=due.sort((a,b)=>b.ovr-a.ovr)[0];f.used=true;const slot=O.board.find(b=>b.pos===f.pos)||O.board[0];
-  const st=f.ovr>=86?5:f.ovr>=80?4:3,c=makeProspect(slot.pos,st);c.n=`${pick(FIRST)} ${f.last}`;c.fam={rel:f.rel,dad:f.dad,yr:f.yr};c.chance=Math.min(.95,c.chance+.18);slot.cands.unshift(c);
+  const st=f.ovr>=86?5:f.ovr>=80?4:3,c=makeProspect(slot.pos,st);c.n=`${firstFor(f.last)} ${f.last}`;c.fam={rel:f.rel,dad:f.dad,yr:f.yr};c.chance=Math.min(.95,c.chance+.18);slot.cands.unshift(c);
   news(`👨‍👦 ${c.n}, the ${f.rel} of former ${T(S.user).abbr} player ${f.dad}, is on your recruiting board. He grew up wearing your jersey.`);
 }
 const famTag=c=>c&&c.fam?`<span class="tag amber" title="Family legacy">👨‍👦 ${c.fam.rel==="son"?"Son":"Brother"} of ${esc(c.fam.dad)}</span>`:"";
@@ -7128,7 +7128,7 @@ function epilogue(){
   const alum=(S.alumni||[]).slice().sort((a,b)=>b.ovr-a.ovr).slice(0,6).map(p=>({n:p.n,pos:p.pos,f:(p.draft&&p.draft.round===1?FATES[0]:FATES[1+hashN(p.n)%5])(p)}));
   const X=S.town&&S.town.team===u?S.town:null;
   const rv=Object.entries(S.rivals||{}).sort((a,b)=>(b[1].w+b[1].l)-(a[1].w+a[1].l))[0];
-  const succ=`${pick(FIRST)} ${pick(LAST)}`,so=ovr(me);
+  const succ=`${genName()}`,so=ovr(me);
   return {season:S.season,w,l,titles,ff,apps,legacy,hof,alum,town:X?X.items.map(i=>i.t):[],rival:rv?{n:rv[0],w:rv[1].w,l:rv[1].l,team:rv[1].team}:null,succ,succRec:so>=80?"went 24-9 in his first season and kept the machine rolling":so>=72?"went 17-15 and spent the year hearing your name everywhere he went":"went 11-20 and the fans started a chant for you to come back",seasons:H.length};
 }
 function renderEpilogue(){
@@ -7297,7 +7297,7 @@ function renderMPCreate(){
 }
 
 function mpStart(tid){
-  const C=MPC,name=C.name.trim()||`${pick(FIRST)} ${pick(LAST)}`;
+  const C=MPC,name=C.name.trim()||`${genName()}`;
   S=mpLeague();MPS=null;S.user=tid;S.firstTeam=tid;S.slot=pickSlot||1;startSeason(2027);const me=T(tid);
   let idx=-1,lo=999;me.roster.forEach((p,i)=>{if(p.pos===C.pos&&p.ovr<lo&&!p.star){lo=p.ovr;idx=i}});if(idx<0)idx=me.roster.length-1;
   const np=newPlayer(C.pos,STAR_BASE[C.st]+4,0,C.st,C.ar,me);np.n=name;np.ht=C.ht;giveArch(np,C.ar);np.mp=true;np.no=C.pos==="C"?pick([0,4,21,32,50]):pick([1,2,3,5,11,23]);
@@ -8654,15 +8654,23 @@ function faceSVG(seed,team,size,opts){
   if(FACE_CACHE.has(key))return FACE_CACHE.get(key);
   const R=frng(fhash(seed)),pick=a=>a[Math.floor(R()*a.length)],wpick=a=>{let t=a.reduce((s,x)=>s+x[1],0)*R();for(const x of a){t-=x[1];if(t<=0)return x[0]}return a[0][0]};
   const id="f"+(fhash(key)%1e8).toString(36);
-  const org=opts&&opts.origin;
+  const org=(opts&&opts.origin)||(typeof herOf==="function"?herOf(seed):null);
   const si=(()=>{const s=wpick(FACE_SKIN);return FACE_SKIN.findIndex(x=>x[0]===s)})();let skin=FACE_SKIN[si][0],light=si<=2;
   if(org==="eu"){skin=pick(["#f8dcc8","#f5d3bb","#f2cbb0","#f6d8c2"]);light=true}
   if(org==="af"){skin=pick(["#3a2015","#331c12","#2c170f","#3f2317"]);light=false}
+  if(org==="n"){skin=pick(["#3a2015","#462818","#331c12","#59321f"]);light=false}
+  if(org==="b"){skin=wpick([["#a96a42",10],["#8c5434",16],["#714128",20],["#59321f",18],["#462818",12],["#c68a5e",4]]);light=false}
+  if(org==="w"){skin=wpick([["#f5d6bf",6],["#f0c8a4",10],["#ebbf9a",8],["#dfa982",4]]);light=true}
+  if(org==="h"){skin=wpick([["#dfa982",6],["#d29c72",8],["#c68a5e",8],["#b47a50",4]]);light=true}
+  if(org==="a"){skin=pick(["#f0cfa6","#e8c195","#dcb187"]);light=true}
   const hi=shade(skin,1.16),sh=shade(skin,.78),sh2=shade(skin,.62),lip=shade(skin,.7),lip2=shade(skin,.84);
   let hair=pick(FACE_HAIR);if(!light&&(hair==="#a87a3c"||hair==="#6e2d14"))hair="#120d0a";
   if(org==="eu")hair=pick(["#e2c47a","#d8b465","#ebd49a","#caa152","#e2c47a","#8a6234"]);if(org==="af")hair="#0d0907";
+  if(org==="b"||org==="n")hair=pick(["#120d0a","#120d0a","#0d0907","#1f140d"]);
+  if(org==="w")hair=pick(["#120d0a","#33200f","#4e301a","#4e301a","#6b4426","#a87a3c","#d8b465","#6e2d14"]);
+  if(org==="h")hair=pick(["#120d0a","#1f140d","#33200f"]);if(org==="a")hair="#0f0b09";
   const style=pick(light?["crop","crop","sidepart","fade","curly","buzz","flow"]:["fade","fade","waves","buzz","afro","locs","braids","curly","bald","twists","crop"]);
-  const iris=org==="eu"?pick(["#3f78a8","#4f86b5","#5f7d48","#6b7c8c","#3f78a8"]):light?pick(["#4a3020","#5b3a22","#3c6e8f","#5f7a3a","#4a3020"]):pick(["#2b170c","#3a2112","#2b170c"]);
+  const iris=org==="h"||org==="a"||org==="b"||org==="n"?pick(["#2b170c","#3a2112","#4a3020"]):org==="eu"?pick(["#3f78a8","#4f86b5","#5f7d48","#6b7c8c","#3f78a8"]):light?pick(["#4a3020","#5b3a22","#3c6e8f","#5f7a3a","#4a3020"]):pick(["#2b170c","#3a2112","#2b170c"]);
   // head geometry
   const jw=20.5+R()*3,ch=67+R()*4,jaw=R(),ey=45.5+R()*1.5,es=8.6+R()*1.2,brT=1.8+R()*1.4,brA=R()*2.5;
   const beard=pick(["none","none","none","stubble","stubble","goatee","chin","full","mustache"]),mood=pick(["serious","serious","smirk","confident","smile"]);
@@ -8810,7 +8818,7 @@ function rtSuitors(st){
 }
 function rtNew(){
   const me=T(S.user),pool=[],rep=(S.rtRep||0);let id=1;
-  const mk=st=>{const pos=pick(POS),[a,b]=HT[pos];const c={id:id++,pos,st,ar:Math.floor(r25()*ARCH[pos].length),ht:a+Math.floor(r25()*(b-a+1)),ovr:STAR_BASE[st]+Math.floor(r25()*6),n:pick(FIRST)+" "+pick(LAST),yr:0,
+  const mk=st=>{const pos=pick(POS),[a,b]=HT[pos];const c={id:id++,pos,st,ar:Math.floor(r25()*ARCH[pos].length),ht:a+Math.floor(r25()*(b-a+1)),ovr:STAR_BASE[st]+Math.floor(r25()*6),n:genName(),yr:0,
     rg:pick(Object.keys(REGS)),sc:0,calls:0,unoff:0,off:0,offered:false,promise:null,committed:null,int:{},touched:0};rollPot(c);
     const base=prospectChance(pos,st);c.int[S.user]=Math.round(clamp(8+base*55+rep*.6+(pipe(c.rg)?8:0)+r25()*10,2,70));
     for(const t of rtSuitors(st))c.int[t]=Math.round(12+T(t).pres*6+r25()*12);return c};
@@ -10079,7 +10087,7 @@ function patch33(){
 const ROLES={off:["Offensive coordinator","Small boost to your offense in games"],def:["Defensive coordinator","Small boost to your defense in games"],rec:["Recruiting coordinator","More hours on the recruiting trail"],dev:["Player development","Extra offseason growth for a couple of players"]};
 const ROLE_K=Object.keys(ROLES);
 const R34=()=>Math.random();
-function mkAsst(role,lo,hi){const r=lo+Math.floor(R34()*(hi-lo+1));return {id:Date.now()%1e7+Math.floor(R34()*1e6),n:`${FIRST[Math.floor(R34()*FIRST.length)]} ${LAST[Math.floor(R34()*LAST.length)]}`,role,r,age:30+Math.floor(R34()*25),amb:R34(),yrs:0,from:pickBg()}}
+function mkAsst(role,lo,hi){const r=lo+Math.floor(R34()*(hi-lo+1));return {id:Date.now()%1e7+Math.floor(R34()*1e6),n:genName(),role,r,age:30+Math.floor(R34()*25),amb:R34(),yrs:0,from:pickBg()}}
 function pickBg(){const L=["former D1 guard","longtime high school coach","ex-NBA assistant","former video coordinator","overseas pro for nine years","former mid-major head coach","grad assistant turned rising star","AAU program director"];return L[Math.floor(R34()*L.length)]}
 const salary=a=>Math.round((.12+a.r*.09)*10*COST_SCALE[tierOf(T(S.user))]*10)/100;
 function staff(){if(!G25())return null;if(!S.staff){S.staff={a:{},tree:[],pool:null};for(const k of ROLE_K)S.staff.a[k]=mkAsst(k,2,3)}return S.staff}
@@ -12136,6 +12144,7 @@ function look55(p){
   const R=frng(fhash(p.n)),t=FACE_SKIN.reduce((s,x)=>s+x[1],0)*R();let a=t,skin=FACE_SKIN[0][0];for(const x of FACE_SKIN){a-=x[1];if(a<=0){skin=x[0];break}}
   let hair=FACE_HAIR[Math.floor(R()*FACE_HAIR.length)];const si=FACE_SKIN.findIndex(x=>x[0]===skin);if(si>2&&(hair==="#a87a3c"||hair==="#6e2d14"))hair="#120d0a";
   const o=typeof originOf==="function"?originOf(p):null;if(o==="af"){skin="#3a2015";hair="#0d0907"}if(o==="eu"){skin="#f5d3bb"}
+  const hh=!o&&typeof herOf==="function"?herOf(p.n):null;if(hh==="b"||hh==="n"){skin=["#8c5434","#714128","#59321f","#462818"][Math.floor(R()*4)];hair="#120d0a"}if(hh==="w"){skin=["#f0c8a4","#ebbf9a","#f5d6bf"][Math.floor(R()*3)];if(hair==="#120d0a"&&R()<.4)hair="#4e301a"}if(hh==="h"){skin="#c68a5e";hair="#1f140d"}if(hh==="a"){skin="#e8c195";hair="#0f0b09"}
   L={skin,hair,skinD:shade(skin,.72),bald:R()<.08};LOOK55.set(p.n,L);return L;
 }
 function drawPlayer55(ctx,x,y,rr,ang,jersey,trim,num,lk,glow,star){
@@ -12463,7 +12472,7 @@ function w59(){
 const exp59=t=>.38+t.pres*.07;
 function seatOf59(t){const W=w59(),c=W&&W.c[t.id];if(!c)return 0;const r=record(t.id),g=r.w+r.l,yrs=S.season-c.since;
   const now=g>=6?r.w/g-exp59(t):0;return clamp(-(c.heat*.6+now*(g>=6?.8:0))+(yrs<2?-.2:0),-.5,.6)}
-function newName59(){return `${FIRST[Math.floor(R59()*FIRST.length)]} ${LAST[Math.floor(R59()*LAST.length)]}`}
+function newName59(){return genName()}
 function setCoach59(t,c){const W=w59();W.c[t.id]=c;t.cn=c.n;t.cp=null}
 
 // Runs at the end of each season, before the offseason starts.
@@ -12596,7 +12605,46 @@ function patch60(){
   const bo=beginOffseason;beginOffseason=function(){try{if(G25())snap60()}catch(e){}return bo.apply(this,arguments)};
 }
 
-Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();patch52();patch53();patch54();patch55();patch56();patch57();patch58();patch59();patch60();
+// ===================== NAMES THAT FIT THE PLAYER =====================
+// Names come from heritage-based pools (roughly the makeup of Division I men's basketball), and the
+// player's face is drawn to match his name. Hundreds of first and last names, and a new name is never
+// one that's already in use in the league.
+
+const NM_B_F=["Jaylen","Jalen","Malik","DeShawn","Jamal","Tyrese","Keyshawn","Darius","Marquis","Jamarion","Tavion","Deion","Rashad","Khalil","Jabari","Amari","Omari","Kobe","Zion","Kendrick","Andre","Dante","Reggie","Trey","Terrance","Darnell","Jermaine","Demetrius","Cedric","Lamar","Isaiah","Elijah","Xavier","Jayden","Kameron","Tremaine","Antwan","Quentin","Desmond","Javion","Jahmir","Kyrell","Damarion","Jaquez","Dajuan","Keon","Treyvon","Davion","Terrell","Marcellus","Cortez","Montez","Rodney","Kenyon","Quincy","Javonte","Tyshawn","Dashawn","Jalil","Rahim","Kareem","Hakim","Kendall","Darrion","Devonte","Ahmad","Bryson","Josiah","Jeremiah","Malachi","Nasir","Tariq","Marlon","Myles","Jordan","Marcus","Anthony","Corey","Derrick","Dwayne","Kevon","Jaylin","Ja'Kobe","Ke'Andre","Trevon","Jamir","Zaire","Kymani","Jahlil","Tyree","Makhi","Jakobe","Kahlil","Rayshawn","Dion","Lavell","Shamar","Torrance","Javian","Mekhi","Jaelen","Jayvon","Daquan","Isaac","Cam","RJ","AJ","Tre","Deandre","Terrence","Marquise","Jarvis","Kenny","Brandon"];
+const NM_W_F=["Cole","Tyler","Brady","Connor","Luke","Logan","Hunter","Garrett","Cooper","Colby","Blake","Grant","Owen","Chase","Landon","Silas","Tate","Max","Kyle","Zach","Bennett","Carson","Mason","Ethan","Jake","Cody","Wyatt","Brett","Drew","Reid","Gavin","Parker","Hayden","Tanner","Bryce","Caleb","Dalton","Austin","Trevor","Nolan","Sawyer","Ryan","Sean","Patrick","Liam","Jack","Will","Henry","Charlie","Brock","Colin","Jared","Matt","Nick","Alex","Evan","Ben","Sam","Dylan","Cade","Jace","Keegan","Quinn","Riley","Brody","Tucker","Easton","Graham","Reece","Spencer","Hudson","Mitch","Shane","Kellan","Rhett","Beau","Cash","Clay","Dawson","Holden","Wade","Jensen","Finn","Declan","Rowan","Gage","Jett","Bodie","Camden","Drake","Ty","Jonah","Aidan","Brayden","Kolby","Tristan","Hank","Grady","Pierce"];
+const NM_H_F=["Mateo","Diego","Alejandro","Carlos","Javier","Luis","Adrian","Andres","Gabriel","Santiago","Rafael","Emilio","Joaquin","Nicolas","Daniel","Miguel","Angel","Ivan","Sergio","Cristian","Eduardo","Fernando","Ricardo","Hector","Oscar","Manny","Tomas","Ruben","Enrique","Alonso","Elias","Ramon","Pablo","Julio","Marco","Esteban","Lorenzo","Victor","Felipe","Jorge"];
+const NM_A_F=["Kai","Jin","Andrew","Jeremy","Kevin","Brian","Jason","Eric","Derek","Ryo","Wei","Hiro","Kenji","Jaden","Leo","Dustin","Ken","Daniel"];
+const NM_N_F=["Chibuzo","Obinna","Emeka","Tobi","Femi","Kelechi","Uche","Ike","Chidi","Kwame","Kofi","Yaw","Moussa","Ousmane","Babacar","Seun","Dayo","Ade","Chuma","Nnamdi"];
+const NM_B_L=["Washington","Jefferson","Banks","Booker","Gaines","Mobley","Rollins","Tolliver","Pettaway","Battle","Mayfield","Dorsey","Hairston","Beasley","Whitfield","Hargrove","Ivey","Fontenot","Graves","Gilliam","Wiggins","Cunningham","Simmons","Coleman","Gaither","Lockett","Mosley","Holloway","Spearman","McKnight","Haywood","Ransom","Peoples","Freeman","Jeffries","Merriweather","Bynum","Pickett","Faison","Swinton","Dawkins","Glover","Rucker","Haynes","Ellerbe","Sutton","Bivens","Funderburk","Gholston","Hollins","Kearse","Lattimore","Mabry","Nesbitt","Quarles","Rawls","Sledge","Tillman","Vinson","Whitlow","Askew","Blount","Council","Crump","Daniels","Edmonds","Felder","Garrison","Hester","Jemison","Kirkland","Lyles","McCray","Minor","Outlaw","Purnell","Redd","Session","Spikes","Stallworth","Strickland","Tubbs","Worthy","Dupree","Mack","Moton","Grigsby","Toussaint","Batiste","Calloway","Pruitt","Fortson","Gadsden","Ingram","Jernigan","Littlejohn","McNair","Newsome","Odom","Platt","Rountree","Shipp","Truitt","Upshaw","Wynn","Abernathy","Bolden","Cureton","Demps","Eason","Frazier","Gatling","Hampton","Jiles","Lockhart","Mingo","Pratt","Rivers","Sams","Townsend","Witherspoon","Mbeki"];
+const NM_W_L=["Kowalski","Schmidt","Sullivan","O'Brien","Hansen","Larson","Novak","Becker","Mueller","Fischer","Olson","Schultz","Hoffman","Kramer","Brennan","Gallagher","McCarthy","Donnelly","Kavanagh","Fitzgerald","Doyle","Lindqvist","Nyberg","Halvorsen","Svensson","Bergstrom","Carlson","Swanson","Erickson","Lundgren","Jorgensen","Hartman","Whitlock","Yoder","Hostetler","Brenneman","Kessler","Ziegler","Wolfe","Baumann","Reinhardt","Pfeiffer","Lutz","Kraus","Engel","Vogel","Frey","Koch","Weber","Keller","Richter","Bauer","Holtz","Gentry","Whitaker","Ashby","Collier","Chandler","Prescott","Hawthorne","Langford","Ashford","McAllister","McKenzie","Gillespie","Buchanan","Callahan","Flanagan","Mahoney","Riordan","Hennessy","Costello","Rossi","Russo","Bianchi","Romano","Esposito","Marino","Ricci","Ferraro","Caruso","Conti","Lombardi","Kozlowski","Nowak","Wisniewski","Zielinski","Jablonski","Sorensen","Thorson","Haugen","Dahl","Lund","Ritter","Stark","Steele","Cobb","Briggs","Kemp","Holt","Snyder","Hendrix","Barlow","Carver","Duncan","Fleming","Garner","Hale","Huff","Kirby","Lyons","Mercer","Nash","Osborne","Ramsey","Sheridan","Stafford","Sweeney","Thornton","Vance","Walsh","Weaver","Wilkes","Yates","Kowal","Lindgren","Engstrom","Bowman","Crawford"];
+const NM_H_L=["Rodriguez","Hernandez","Garcia","Martinez","Lopez","Gonzalez","Ramirez","Torres","Flores","Rivera","Gomez","Diaz","Morales","Reyes","Cruz","Ortiz","Gutierrez","Chavez","Ramos","Vargas","Castillo","Mendoza","Ruiz","Alvarez","Jimenez","Moreno","Romero","Herrera","Medina","Aguilar","Vega","Castro","Delgado","Soto","Fuentes","Pena","Rios","Salazar","Cabrera","Escobar","Ibarra","Montoya","Serrano","Valdez","Lozano","Quintero","Arroyo","Villanueva","Castellano","Santos"];
+const NM_A_L=["Lin","Chen","Wang","Kim","Park","Nguyen","Tran","Watanabe","Tanaka","Yamamoto","Cho","Huang","Zhou","Pham","Choi","Shin","Liu","Yang","Nakamura","Hwang"];
+const NM_N_L=["Okafor","Nwosu","Okeke","Okonkwo","Adebayo","Nwachukwu","Ibekwe","Onuaku","Ezeli","Nnaji","Obi","Anigbogu","Mensah","Owusu","Asante","Boateng","Agyeman","Ojo","Balogun","Ogbu","Achebe","Eze","Uzoma","Nwankwo","Oduya","Adeleke","Diallo","Ndiaye","Sarr","Diop","Akinola","Olaniyan"];
+const NM_S_L=["Williams","Johnson","Brown","Davis","Jones","Smith","Miller","Wilson","Moore","Taylor","Anderson","Thomas","Jackson","White","Harris","Martin","Thompson","Robinson","Clark","Lewis","Walker","Allen","Young","King","Wright","Scott","Green","Baker","Adams","Hill","Campbell","Mitchell","Carter","Roberts","Turner","Phillips","Parker","Evans","Edwards","Collins","Stewart","Morris","Rogers","Reed","Cook","Morgan","Bell","Bailey","Cooper","Howard","Ward","Cox","Richardson","Watson","Brooks","Bennett","Gray","James","Hughes","Price","Sanders","Myers","Long","Ross","Foster","Powell","Jenkins","Perry","Russell","Butler","Barnes","Fisher","Henderson","Patterson","Jordan","Reynolds","Hamilton","Graham","Wallace","Griffin","West","Cole","Hayes","Bryant","Gibson","Ellis","Stevens","Murray","Ford","Marshall","Owens","Harrison","Kennedy","Wells","Alexander","Holmes","Hicks","Stone","Dixon","Mason","Lane","Burke","Fields","Moss","Shaw","Nelson","Dunn","Pierce","Monroe","Ellison","Strong","Sears","Kelley","McCoy","Peterson","Murphy","Wood","Sharp","Bishop","Little","Fox"];
+// D1 men's hoops, roughly: Black ~56%, white ~31%, Latino ~6%, African heritage ~5%, Asian ~2%.
+const NM_MIX=[["b",56],["w",31],["h",6],["n",5],["a",2]];
+const NM_POOL={b:[NM_B_F,NM_B_L,.45],w:[NM_W_F,NM_W_L,.4],h:[NM_H_F,NM_H_L,0],a:[NM_A_F,NM_A_L,0],n:[null,NM_N_L,0]};
+const NM_LAST=new Map(),NM_FIRST=new Map();
+for(const [k,[F,L]] of Object.entries(NM_POOL)){for(const n of L)if(!NM_LAST.has(n))NM_LAST.set(n,k);if(F)for(const n of F)if(!NM_FIRST.has(n))NM_FIRST.set(n,k)}
+for(const n of NM_N_F)if(!NM_FIRST.has(n))NM_FIRST.set(n,"n");
+for(const n of (typeof AF_LAST!=="undefined"?AF_LAST:[]))if(!NM_LAST.has(n))NM_LAST.set(n,"n");
+// Heritage of a name: a distinctive last name decides; with a common surname, the first name does.
+function herOf(name){if(!name)return null;const s=String(name).trim().split(/\s+/),l=s[s.length-1],f=s[0];return NM_LAST.get(l)||NM_FIRST.get(f)||null}
+let NM_USED=null,NM_S=null;
+function nmUsed(){if(NM_S!==S||!NM_USED){NM_S=S;NM_USED=new Set();try{if(S){for(const t of S.teams||[])for(const p of t.roster||[])NM_USED.add(p.n);if(S.rt&&S.rt.pool)for(const c of S.rt.pool)NM_USED.add(c.n)}}catch(e){}}return NM_USED}
+const nmR=()=>(typeof rnd==="function"?rnd():Math.random());
+const nmPick=a=>a[Math.floor(nmR()*a.length)];
+function nmHer(){let t=nmR()*100;for(const [k,w] of NM_MIX){t-=w;if(t<=0)return k}return "b"}
+function nameOnce(h){const [F,L,sh]=NM_POOL[h];let first,last;
+  if(h==="n"){first=nmR()<.55?nmPick(NM_B_F):nmPick(NM_N_F);last=nmPick(NM_N_L)}
+  else{first=nmPick(F);last=nmR()<sh?nmPick(NM_S_L):nmPick(L)}
+  return first+" "+last}
+function genName(h){h=h||nmHer();const U=nmUsed();let n=nameOnce(h);for(let i=0;i<25&&U.has(n);i++)n=nameOnce(h);U.add(n);return n}
+// A first name that fits a family's last name (legacy recruits keep their dad's surname).
+function firstFor(last){const h=NM_LAST.get(last)||(nmR()<.6?"b":"w");const [F]=NM_POOL[h];return h==="n"?(nmR()<.55?nmPick(NM_B_F):nmPick(NM_N_F)):nmPick(F)}
+function patch61(){NM_USED=null}
+
+Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();patch52();patch53();patch54();patch55();patch56();patch57();patch58();patch59();patch60();patch61();
 window.claude?.hot?.snapshot?.(()=>({S}));
 // One-time repair for saves from before the development fix: a practice drill let your players climb to 99.
 // Ratings above 84 on teams you've coached are pulled back toward realistic levels; everyone keeps their rank order.

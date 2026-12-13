@@ -50,7 +50,7 @@ function rtSuitors(st){
 }
 function rtNew(){
   const me=T(S.user),pool=[],rep=(S.rtRep||0);let id=1;
-  const mk=st=>{const pos=pick(POS),[a,b]=HT[pos];const c={id:id++,pos,st,ar:Math.floor(r25()*ARCH[pos].length),ht:a+Math.floor(r25()*(b-a+1)),ovr:STAR_BASE[st]+Math.floor(r25()*6),n:pick(FIRST)+" "+pick(LAST),yr:0,
+  const mk=st=>{const pos=pick(POS),[a,b]=HT[pos];const c={id:id++,pos,st,ar:Math.floor(r25()*ARCH[pos].length),ht:a+Math.floor(r25()*(b-a+1)),ovr:STAR_BASE[st]+Math.floor(r25()*6),n:genName(),yr:0,
     rg:pick(Object.keys(REGS)),sc:0,calls:0,unoff:0,off:0,offered:false,promise:null,committed:null,int:{},touched:0};rollPot(c);
     const base=prospectChance(pos,st);c.int[S.user]=Math.round(clamp(8+base*55+rep*.6+(pipe(c.rg)?8:0)+r25()*10,2,70));
     for(const t of rtSuitors(st))c.int[t]=Math.round(12+T(t).pres*6+r25()*12);return c};

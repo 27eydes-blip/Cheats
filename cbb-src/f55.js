@@ -10,6 +10,7 @@ function look55(p){
   const R=frng(fhash(p.n)),t=FACE_SKIN.reduce((s,x)=>s+x[1],0)*R();let a=t,skin=FACE_SKIN[0][0];for(const x of FACE_SKIN){a-=x[1];if(a<=0){skin=x[0];break}}
   let hair=FACE_HAIR[Math.floor(R()*FACE_HAIR.length)];const si=FACE_SKIN.findIndex(x=>x[0]===skin);if(si>2&&(hair==="#a87a3c"||hair==="#6e2d14"))hair="#120d0a";
   const o=typeof originOf==="function"?originOf(p):null;if(o==="af"){skin="#3a2015";hair="#0d0907"}if(o==="eu"){skin="#f5d3bb"}
+  const hh=!o&&typeof herOf==="function"?herOf(p.n):null;if(hh==="b"||hh==="n"){skin=["#8c5434","#714128","#59321f","#462818"][Math.floor(R()*4)];hair="#120d0a"}if(hh==="w"){skin=["#f0c8a4","#ebbf9a","#f5d6bf"][Math.floor(R()*3)];if(hair==="#120d0a"&&R()<.4)hair="#4e301a"}if(hh==="h"){skin="#c68a5e";hair="#1f140d"}if(hh==="a"){skin="#e8c195";hair="#0f0b09"}
   L={skin,hair,skinD:shade(skin,.72),bald:R()<.08};LOOK55.set(p.n,L);return L;
 }
 function drawPlayer55(ctx,x,y,rr,ang,jersey,trim,num,lk,glow,star){
