@@ -1474,8 +1474,8 @@ select{border-radius:10px}
 /* Panel headings with a side note keep the note in normal case */
 .panel h3 .sub,.panel h3 small{text-transform:none;letter-spacing:0;font-family:inherit;font-weight:500;font-size:12px}
 /* Long pages: skip layout and paint for panels that are off screen until you scroll to them */
-.tabbody>.panel:nth-child(n+3),.tabbody .hubside>.panel,.tabbody .grid2>.panel:nth-child(n+2){content-visibility:auto;contain-intrinsic-size:auto 420px}
-.rt-list>.rt-r:nth-child(n+4){content-visibility:auto;contain-intrinsic-size:auto 256px}
+/* panels lay out normally: lazy layout made long pages jump while scrolling and after taps */
+
 .up31{color:var(--good)}.dn31{color:var(--bad)}
 .chem-bar{height:10px;border-radius:6px;background:rgba(127,127,127,.2);overflow:hidden;margin:6px 0 10px}.chem-bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--bad),var(--amber),var(--good))}
 .cmp-sel{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.cmp-sel select{min-width:0;width:100%}
@@ -7530,10 +7530,10 @@ function viewKey(){if(S&&S.phase==="h2h"&&!WATCH)return "h2h";return S?[S.tab,S.
 function render(){
   try{if(S){const t=T(S.user);document.body.style.setProperty("--tc1",t.c1);document.body.style.setProperty("--tc2",t.c2)}else{document.body.style.removeProperty("--tc1");document.body.style.removeProperty("--tc2")}}catch(e){}
   // Sideways-scrolling strips (menu, stat chips, step tabs) keep their scroll position across redraws.
-  const KEEP=".navgroups,.navg .tabs,.chips,.hub-head+.tabs",kept=app.querySelectorAll?[...app.querySelectorAll(KEEP)].map(e=>e.scrollLeft):[];
+  const KEEP=".navgroups,.navg .tabs,.chips,.hub-head+.tabs,.ar41",kept=app.querySelectorAll?[...app.querySelectorAll(KEEP)].map(e=>e.scrollLeft):[];
   OVRC=new Map();try{renderCore()}finally{OVRC=null}
   try{teamTheme();fabUpdate()}catch(e){}
-  try{if(app.querySelectorAll)[...app.querySelectorAll(KEEP)].forEach((e,i)=>{if(kept[i])e.scrollLeft=kept[i];const on=e.querySelector(":scope>.tab.on,:scope .tab.on");if(on&&e.scrollWidth>e.clientWidth+2){const l=on.offsetLeft-e.offsetLeft,r=l+on.offsetWidth;if(l<e.scrollLeft||r>e.scrollLeft+e.clientWidth)e.scrollLeft=Math.max(0,l-24)}})}catch(e){}
+  try{if(app.querySelectorAll)[...app.querySelectorAll(KEEP)].forEach((e,i)=>{if(kept[i])e.scrollLeft=kept[i];const on=e.querySelector(":scope>.tab.on,:scope .tab.on,:scope>.ar41-c.on");if(on&&e.scrollWidth>e.clientWidth+2){const l=on.offsetLeft-e.offsetLeft,r=l+on.offsetWidth;if(l<e.scrollLeft||r>e.scrollLeft+e.clientWidth)e.scrollLeft=Math.max(0,l-24)}})}catch(e){}
   try{if(!S||S.phase==="h2h"&&!WATCH)startHero()}catch(e){}
   try{const k=viewKey(),base=k.split("|").slice(1).join("|");
     // Switching tabs only fades the content area; a new screen gets the full entrance.
@@ -12668,7 +12668,8 @@ const NAV63=new Set(["tab","area41","sub41","rtPage","rtFilter","rtF","rtWeek","
 function anchorFor63(b){
   const sel=`[data-act="${b.dataset.act}"]`+(b.dataset.id!=null?`[data-id="${b.dataset.id}"]`:"")+(b.dataset.k!=null?`[data-k="${b.dataset.k}"]`:"");
   const reg=b.closest(".rb57")?".rb57":b.closest(".rt-r")?".rt-r":b.closest(".panel")?"panel":"";
-  const row=b.closest(".rt-r,.rb57-r");return {sel,reg,id:b.dataset.id,top:b.getBoundingClientRect().top,rowTop:row?row.getBoundingClientRect().top:null,tab:S&&S.tab,t:Date.now()};
+  const row=b.closest(".rt-r,.rb57-r"),pn=b.closest(".panel"),pi=pn?[...app.querySelectorAll(".panel")].indexOf(pn):-1;
+  return {sel,reg,id:b.dataset.id,top:b.getBoundingClientRect().top,rowTop:row?row.getBoundingClientRect().top:null,pi,pTop:pn?pn.getBoundingClientRect().top:null,tab:S&&S.tab,t:Date.now()};
 }
 function find63(A){
   if(!app.querySelectorAll)return null;
@@ -12676,6 +12677,8 @@ function find63(A){
   for(const el of app.querySelectorAll(A.sel))if(inReg(el))return [el,A.top];
   // The button may be gone (offer made, visit used up): keep the same recruit's card where it was.
   if(A.id!=null&&A.rowTop!=null){for(const el of app.querySelectorAll(`[data-id="${A.id}"]`)){const row=el.closest(".rt-r,.rb57-r");if(row&&inReg(row))return [row,A.rowTop]}}
+  // Otherwise hold the panel you were working in (a fundraiser or upgrade button that went away).
+  if(A.pi>=0&&A.pTop!=null){const pn=app.querySelectorAll(".panel")[A.pi];if(pn)return [pn,A.pTop]}
   return null;
 }
 function patch63(){
@@ -12684,7 +12687,7 @@ function patch63(){
   // Off-screen panels lay out lazily (content-visibility), so correct now and again once real sizes are in.
   const fix=A=>{try{if(!S||S.tab!==A.tab)return;const f=find63(A);if(!f)return;const d=f[0].getBoundingClientRect().top-f[1];if(Math.abs(d)>1&&typeof scrollBy==="function")scrollBy(0,d)}catch(e){}};
   const r0=render;render=function(){r0();const A=ANC63;if(!A)return;if(Date.now()-A.t>900){ANC63=null;return}
-    if(app.querySelectorAll)for(const p of app.querySelectorAll(".tabbody>.panel"))p.style.contentVisibility="visible";
+    if(app.querySelectorAll)for(const p of app.querySelectorAll(".panel,.rt-r"))p.style.contentVisibility="visible";
     fix(A);if(typeof requestAnimationFrame==="function")requestAnimationFrame(()=>{fix(A);requestAnimationFrame(()=>fix(A))})};
 }
 

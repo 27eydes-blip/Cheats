@@ -18,5 +18,5 @@ select{border-radius:10px}
 /* Panel headings with a side note keep the note in normal case */
 .panel h3 .sub,.panel h3 small{text-transform:none;letter-spacing:0;font-family:inherit;font-weight:500;font-size:12px}
 /* Long pages: skip layout and paint for panels that are off screen until you scroll to them */
-.tabbody>.panel:nth-child(n+3),.tabbody .hubside>.panel,.tabbody .grid2>.panel:nth-child(n+2){content-visibility:auto;contain-intrinsic-size:auto 420px}
-.rt-list>.rt-r:nth-child(n+4){content-visibility:auto;contain-intrinsic-size:auto 256px}
+/* panels lay out normally: lazy layout made long pages jump while scrolling and after taps */
+

@@ -4866,10 +4866,10 @@ function viewKey(){if(S&&S.phase==="h2h"&&!WATCH)return "h2h";return S?[S.tab,S.
 function render(){
   try{if(S){const t=T(S.user);document.body.style.setProperty("--tc1",t.c1);document.body.style.setProperty("--tc2",t.c2)}else{document.body.style.removeProperty("--tc1");document.body.style.removeProperty("--tc2")}}catch(e){}
   // Sideways-scrolling strips (menu, stat chips, step tabs) keep their scroll position across redraws.
-  const KEEP=".navgroups,.navg .tabs,.chips,.hub-head+.tabs",kept=app.querySelectorAll?[...app.querySelectorAll(KEEP)].map(e=>e.scrollLeft):[];
+  const KEEP=".navgroups,.navg .tabs,.chips,.hub-head+.tabs,.ar41",kept=app.querySelectorAll?[...app.querySelectorAll(KEEP)].map(e=>e.scrollLeft):[];
   OVRC=new Map();try{renderCore()}finally{OVRC=null}
   try{teamTheme();fabUpdate()}catch(e){}
-  try{if(app.querySelectorAll)[...app.querySelectorAll(KEEP)].forEach((e,i)=>{if(kept[i])e.scrollLeft=kept[i];const on=e.querySelector(":scope>.tab.on,:scope .tab.on");if(on&&e.scrollWidth>e.clientWidth+2){const l=on.offsetLeft-e.offsetLeft,r=l+on.offsetWidth;if(l<e.scrollLeft||r>e.scrollLeft+e.clientWidth)e.scrollLeft=Math.max(0,l-24)}})}catch(e){}
+  try{if(app.querySelectorAll)[...app.querySelectorAll(KEEP)].forEach((e,i)=>{if(kept[i])e.scrollLeft=kept[i];const on=e.querySelector(":scope>.tab.on,:scope .tab.on,:scope>.ar41-c.on");if(on&&e.scrollWidth>e.clientWidth+2){const l=on.offsetLeft-e.offsetLeft,r=l+on.offsetWidth;if(l<e.scrollLeft||r>e.scrollLeft+e.clientWidth)e.scrollLeft=Math.max(0,l-24)}})}catch(e){}
   try{if(!S||S.phase==="h2h"&&!WATCH)startHero()}catch(e){}
   try{const k=viewKey(),base=k.split("|").slice(1).join("|");
     // Switching tabs only fades the content area; a new screen gets the full entrance.
