@@ -43,3 +43,26 @@
 .ar53-l{color:var(--neon,#6ed2ff);font-size:13px;letter-spacing:0;padding:0;background:none;border:0;cursor:pointer;text-decoration:underline}
 body.ice .ar53-l{color:#0b5cad}
 @media (max-width:600px){.ar53-f{grid-template-columns:repeat(3,1fr)}.ar53-f>div:nth-child(n+4){grid-column:span 1}}
+/* arenas on game day (f54) */
+.ar54{position:relative;margin:0 0 10px;border-radius:14px;overflow:hidden;background:#05070f;border:1px solid rgba(110,210,255,.22)}
+.ar54 .arena{margin:0;border:0;border-radius:0;box-shadow:none;aspect-ratio:900/312;object-fit:cover}
+.ar54.st .arena{aspect-ratio:900/500}
+.ar54-cap{position:absolute;left:8px;bottom:8px;padding:4px 10px;border-radius:999px;background:rgba(5,7,15,.78);color:#fff;font:700 12px/1.3 "Chakra Petch",sans-serif;letter-spacing:.04em;backdrop-filter:blur(4px)}
+.ar54-cap:empty{display:none}
+.ar54[data-h="3"] .ar53-crowd{animation:ar54b .32s ease-in-out infinite alternate}
+.ar54[data-h="2"] .ar53-crowd{animation:ar54b .6s ease-in-out infinite alternate}
+.ar54[data-h="3"] .ar53-fl{animation-duration:1.4s}
+.ar54[data-h="2"] .ar53-fl{animation-duration:3s}
+.ar54[data-h="0"] .ar53-cone{opacity:.45;animation:none}
+.ar54[data-h="0"] .ar53-crowd{filter:brightness(.7)}
+.ar54[data-h="3"] .ar54-cap{background:color-mix(in srgb,#ff3b3b 70%,#05070f);animation:ar54p .5s ease-in-out infinite alternate}
+@keyframes ar54b{from{transform:translateY(0)}to{transform:translateY(-2.5px)}}
+@keyframes ar54p{to{transform:scale(1.05)}}
+.ar54-fan{animation:ar54r 1.1s ease-out both}
+@keyframes ar54r{from{transform:translateY(-60px);opacity:0}to{transform:none;opacity:1}}
+.ar54-pv{margin:8px 0 12px}
+.ar54-pc{display:flex;flex-direction:column;gap:2px;padding:8px 12px 10px;background:linear-gradient(#0a0f20,#05070f);color:#e9edf7}
+.ar54-pc b{font-size:14px}.ar54-pc span{font-size:12px;opacity:.85}.ar54-pc small{font-size:12px;color:#ffd97a}
+.ar54-fs{margin:6px 0 10px}
+@media (prefers-reduced-motion:reduce){.ar54 *{animation:none!important}}
+@media (max-width:600px){.ar54-cap{font-size:10.5px;padding:3px 8px;left:6px;bottom:6px;right:6px;width:fit-content}}

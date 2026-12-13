@@ -2086,6 +2086,29 @@ body.ice .sp50w .linkbtn{color:#0b5cad}
 .ar53-l{color:var(--neon,#6ed2ff);font-size:13px;letter-spacing:0;padding:0;background:none;border:0;cursor:pointer;text-decoration:underline}
 body.ice .ar53-l{color:#0b5cad}
 @media (max-width:600px){.ar53-f{grid-template-columns:repeat(3,1fr)}.ar53-f>div:nth-child(n+4){grid-column:span 1}}
+/* arenas on game day (f54) */
+.ar54{position:relative;margin:0 0 10px;border-radius:14px;overflow:hidden;background:#05070f;border:1px solid rgba(110,210,255,.22)}
+.ar54 .arena{margin:0;border:0;border-radius:0;box-shadow:none;aspect-ratio:900/312;object-fit:cover}
+.ar54.st .arena{aspect-ratio:900/500}
+.ar54-cap{position:absolute;left:8px;bottom:8px;padding:4px 10px;border-radius:999px;background:rgba(5,7,15,.78);color:#fff;font:700 12px/1.3 "Chakra Petch",sans-serif;letter-spacing:.04em;backdrop-filter:blur(4px)}
+.ar54-cap:empty{display:none}
+.ar54[data-h="3"] .ar53-crowd{animation:ar54b .32s ease-in-out infinite alternate}
+.ar54[data-h="2"] .ar53-crowd{animation:ar54b .6s ease-in-out infinite alternate}
+.ar54[data-h="3"] .ar53-fl{animation-duration:1.4s}
+.ar54[data-h="2"] .ar53-fl{animation-duration:3s}
+.ar54[data-h="0"] .ar53-cone{opacity:.45;animation:none}
+.ar54[data-h="0"] .ar53-crowd{filter:brightness(.7)}
+.ar54[data-h="3"] .ar54-cap{background:color-mix(in srgb,#ff3b3b 70%,#05070f);animation:ar54p .5s ease-in-out infinite alternate}
+@keyframes ar54b{from{transform:translateY(0)}to{transform:translateY(-2.5px)}}
+@keyframes ar54p{to{transform:scale(1.05)}}
+.ar54-fan{animation:ar54r 1.1s ease-out both}
+@keyframes ar54r{from{transform:translateY(-60px);opacity:0}to{transform:none;opacity:1}}
+.ar54-pv{margin:8px 0 12px}
+.ar54-pc{display:flex;flex-direction:column;gap:2px;padding:8px 12px 10px;background:linear-gradient(#0a0f20,#05070f);color:#e9edf7}
+.ar54-pc b{font-size:14px}.ar54-pc span{font-size:12px;opacity:.85}.ar54-pc small{font-size:12px;color:#ffd97a}
+.ar54-fs{margin:6px 0 10px}
+@media (prefers-reduced-motion:reduce){.ar54 *{animation:none!important}}
+@media (max-width:600px){.ar54-cap{font-size:10.5px;padding:3px 8px;left:6px;bottom:6px;right:6px;width:fit-content}}
 /* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
@@ -3478,7 +3501,7 @@ function finalizeGame(g){
   }
   const res={h:g.home,a:g.away,hs:g.score[g.home],as:g.score[g.away],ot:Math.max(0,g.half-2),bz:g.bzw||null,ej:g.ej||null,pbk:g.pbk||null};try{advAfter(g);pbAfter(res)}catch(e){}
   if(g.home===S.user||g.away===S.user){
-    S.lastGame={home:g.home,away:g.away,neutral:g.neutral,label:g.label,score:{...g.score},box:g.box,ot:res.ot,tstat:g.tstat,shots:g.shots,lc:g.lc,lead:g.lead,
+    S.lastGame={home:g.home,away:g.away,neutral:g.neutral,label:g.label,type:g.type,score:{...g.score},box:g.box,ot:res.ot,tstat:g.tstat,shots:g.shots,lc:g.lc,lead:g.lead,
       plays:g.log.filter(l=>l.hl).map(l=>`${l.t} · ${l.txt}`).reverse().slice(-30),flow:g.flow};
   }
   let best=null;for(const pid in g.box){const b=g.box[pid],v=gameScore(b);if(!best||v>best.v)best={pid:+pid,v,line:boxLine(b),tid:T(g.home).roster.some(p=>p.id===+pid)?g.home:g.away,pts:b.pts}}
@@ -11806,21 +11829,22 @@ function patch52(){
 // hoops at both ends, and a real perspective court (your court-designer wood, paint, logo and baseline).
 // It grows with crowd level and with the Arena expansion / Video board builds, and gets a features checklist.
 
-function arenaSVG53(t){
-  const cr=crowdOf(t),R=mulberry32(t.id*7919+cr),me=t.id===S.user,c1=t.c1,c2=t.c2||"#fff";
+function arenaSVG53(t,o={}){
+  const K=o.k||"",cr=crowdOf(t),R=mulberry32(t.id*7919+cr),me=t.id===S.user&&!o.fake,c1=t.c1,c2=t.c2||"#fff";
   let exp=0,board=false;try{if(me){exp=bl50("arena");board=!!bl50("board")}}catch(e){}
   const upper=cr>=10||exp>=1,jumbo=cr>=6||board,ribbon=cr>=13||board,club=exp>=2,rafters=exp>=3||cr>=15;
-  const X=S.ss&&S.ss.team===t.id?S.ss:null,fill=clamp(.55+t.pres*.07+(X?(X.energy-50)/200:0),.35,1);
-  const blackout=X&&Object.values(X.theme||{}).includes("black");
+  const X=S.ss&&S.ss.team===t.id&&!o.fake?S.ss:null,fill=o.fill!=null?o.fill:clamp(.55+t.pres*.07+(X?(X.energy-50)/200:0),.35,1);
+  const blackout=o.theme?o.theme==="black":X&&Object.values(X.theme||{}).includes("black");
   // court settings
   let wood=WOODS.natural,paint=c1,logoTxt=t.abbr,base=t.name.toUpperCase();
-  if(me&&S.court&&S.court.team===S.user){const C=S.court;wood=WOODS[C.wood]||WOODS.natural;paint=C.paint==="c2"?c2:C.paint==="none"?null:c1;logoTxt=C.logo||t.abbr;base=C.base||base}
+  if(o.court){wood=WOODS[o.court.wood]||wood;paint=o.court.paint;logoTxt=o.court.logo;base=o.court.base}
+  else if(me&&S.court&&S.court.team===S.user){const C=S.court;wood=WOODS[C.wood]||WOODS.natural;paint=C.paint==="c2"?c2:C.paint==="none"?null:c1;logoTxt=C.logo||t.abbr;base=C.base||base}
   const wA=wood[0]||c1,wB=wood[1]||`color-mix(in srgb,${c1} 80%,#000)`;
   // banners (same rules as before)
-  const H=(S.history||[]).filter(h=>h.team===t.id),ban=[];
+  const H=o.fake?[]:(S.history||[]).filter(h=>h.team===t.id),ban=[];
   H.slice().reverse().forEach(h=>{if(h.champ===h.team)ban.push(["NATIONAL","CHAMPIONS",h.season,"#ffd34d","#2a1c00"]);else if(/Final Four|National Championship/.test(h.result||""))ban.push(["FINAL","FOUR",h.season,"#e6ebf4","#0b1020"]);
     if(h.pt&&/Champions/.test(h.pt))ban.push([h.pt.split(" ")[0],"CHAMPIONS",h.season,c1,c2]);if(h.confChamp)ban.push([CONFS[t.conf].toUpperCase().slice(0,10),"CHAMPS",h.season,c1,c2]);else if(h.regChamp)ban.push(["REG. SEASON","CHAMPS",h.season,c1,c2])});
-  (S.retired||[]).filter(r=>r.team===t.id).forEach(r=>ban.unshift(["NO. "+r.no,r.n.split(" ").pop().toUpperCase(),r.season,c2,c1]));
+  (o.fake?[]:S.retired||[]).filter(r=>r.team===t.id).forEach(r=>ban.unshift(["NO. "+r.no,r.n.split(" ").pop().toUpperCase(),r.season,c2,c1]));
   const bans=ban.slice(0,12),bw=44,gap=8,half=Math.ceil(bans.length/2);
   const banX=i=>{if(!jumbo){const sx=450-(bans.length*(bw+gap)-gap)/2;return sx+i*(bw+gap)}const L=i<half,k=L?i:i-half,n=L?half:bans.length-half;return L?330-(n-k)*(bw+gap)+gap:570+k*(bw+gap)};
   // perspective floor mapping
@@ -11836,18 +11860,24 @@ function arenaSVG53(t){
   const seat="#1c2440",bowlTop=196,bowlBot=318;
   let empty="";const nE=Math.round((1-fill)*240);for(let i=0;i<nE;i++){const x=R()*900,y=bowlTop+8+R()*(bowlBot-bowlTop-12);empty+=`<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${(6+R()*14).toFixed(0)}" height="5" fill="${seat}"/>`}
   let flash="";for(let i=0;i<14;i++){const x=20+R()*860,y=(upper&&i%2?130:bowlTop+10)+R()*(upper&&i%2?50:100);flash+=`<circle class="ar53-fl" style="animation-delay:${(R()*6).toFixed(2)}s" cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="3" fill="#fff"/>`}
-  const stud=blackout?"#0b0b0f":c1;
+  const TH54={white:["#f4f6fb"],black:["#0b0b0f","#16161c"],pajama:["#f6a5c0","#a5c8f6","#c7f6a5","#f6e3a5"],hawaii:["#ff7a59","#ffd166","#06d6a0","#ef476f"],hero:["#d62828","#1d4ed8","#facc15"],retro:[c1,c2,"#e9dfc6"],pink:["#f472b6","#fbcfe8"]};
+  const thm=o.theme&&TH54[o.theme],mix=o.mix||null;
+  const SH=thm?[...thm,...thm,...thm].slice(0,6):mix?[mix[0],mix[1],mix[0],"#e9edf7",mix[1],mix[0]]:[c1,"#e9edf7","#e9edf7",c1,c1,c1];
+  const SH2=thm?[...thm,...thm,...thm].slice(0,6):mix?[mix[1],"#cfd6e6",mix[0],mix[1],"#39405a",mix[0]]:[c1,c1,"#cfd6e6",c2,"#39405a",c1];
+  const stud=thm?thm[0]:blackout?"#0b0b0f":mix?mix[0]:c1;
+  const barn=o.barn!=null?o.barn:!o.fake&&/Fieldhouse|Cameron|Palestra|Hinkle|Gym|Pit\b|Phog|Coliseum|Pavilion|Barn/i.test(t.arena||"");
+  const NM=me&&S.naming&&S.naming.team===S.user&&S.naming.years>0?S.naming.brand:null;
   const tiers=Math.min(5,1+Math.floor((cr-1)/3));let tierLines="";for(let i=1;i<tiers;i++){const y=bowlTop+(bowlBot-bowlTop)*i/tiers;tierLines+=`<path d="M0 ${(y+6).toFixed(0)} Q450 ${(y-8).toFixed(0)} 900 ${(y+6).toFixed(0)}" stroke="#000" stroke-opacity=".35" stroke-width="2" fill="none"/>`}
   let aisles="";for(let i=1;i<9;i++){const x=i*100;aisles+=`<line x1="${x+(x-450)*.08}" y1="${bowlTop}" x2="${x}" y2="${bowlBot}" stroke="#0a0f20" stroke-width="3" opacity=".7"/>`}
   // banners svg
   const banSVG=bans.map((b,i)=>{const x=banX(i);return `<g><line x1="${x+bw/2}" y1="40" x2="${x+bw/2}" y2="46" stroke="#55607e"/><path d="M${x} 46 h${bw} v62 l-${bw/2} 11 l-${bw/2} -11 z" fill="${b[3]}" stroke="rgba(255,255,255,.4)"/><text x="${x+bw/2}" y="62" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="6.6" fill="${b[4]}">${esc(b[0])}</text><text x="${x+bw/2}" y="72" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="6.6" fill="${b[4]}">${esc(b[1])}</text><text x="${x+bw/2}" y="94" text-anchor="middle" font-family="Graduate, serif" font-size="12" fill="${b[4]}">${b[2]}</text></g>`}).join("");
-  const rec=recStr(t.id);
+  const rec=o.fake?"":recStr(t.id);
   const jumboSVG=jumbo?`<g><line x1="430" y1="40" x2="430" y2="70" stroke="#3a4568" stroke-width="2"/><line x1="470" y1="40" x2="470" y2="70" stroke="#3a4568" stroke-width="2"/>
-    <rect x="368" y="70" width="164" height="10" rx="3" fill="#0b0f1c"/><rect x="372" y="72" width="156" height="5" fill="${c1}" class="ar53-led"/>
+    ${NM?`<rect x="${450-Math.min(90,NM.length*3.6+14)}" y="52" width="${2*Math.min(90,NM.length*3.6+14)}" height="16" rx="3" fill="#f5f7fb" stroke="#0b0f1c" stroke-width="2"/><text x="450" y="63.5" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="${NM.length>22?7.5:9}" fill="#0b0f1c" letter-spacing=".5">${esc(NM.toUpperCase().slice(0,30))}</text>`:""}<rect x="368" y="70" width="164" height="10" rx="3" fill="#0b0f1c"/><rect x="372" y="72" width="156" height="5" fill="${c1}" class="ar53-led"/>
     <polygon points="352,82 368,80 368,160 352,156" fill="#070a14"/><polygon points="548,82 532,80 532,160 548,156" fill="#070a14"/>
     <rect x="368" y="80" width="164" height="80" rx="4" fill="#04060c" stroke="#2c3a62"/><rect x="374" y="86" width="152" height="52" rx="2" fill="${c1}"/>
-    <rect x="374" y="86" width="152" height="52" rx="2" fill="url(#ar53scr)"/><text x="450" y="112" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="20" fill="${c2}">${esc(t.abbr)}</text><text x="450" y="129" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-size="9.5" fill="${c2}" opacity=".9">${esc(rec)} · ${esc(t.arena.toUpperCase().slice(0,24))}</text>
-    <rect x="374" y="142" width="152" height="12" fill="#0b0f1c"/><text x="450" y="151.5" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-size="8" fill="#ffc350" letter-spacing="2" class="ar53-led">DEFENSE · DEFENSE · DEFENSE</text>
+    <rect x="374" y="86" width="152" height="52" rx="2" fill="url(#ar53${K}scr)"/><text x="450" y="112" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="${o.jumbo?17:20}" fill="${c2}" class="ar54-j1">${esc(o.jumbo?o.jumbo[0]:t.abbr)}</text><text x="450" y="129" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-size="9.5" fill="${c2}" opacity=".9" class="ar54-j2">${esc(o.jumbo?o.jumbo[1]:rec+" · "+t.arena.toUpperCase().slice(0,24))}</text>
+    <rect x="374" y="142" width="152" height="12" fill="#0b0f1c"/><text x="450" y="151.5" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-size="8" fill="#ffc350" letter-spacing="2" class="ar53-led ar54-j3">${esc(o.led||"DEFENSE · DEFENSE · DEFENSE")}</text>
     <rect x="368" y="160" width="164" height="8" rx="3" fill="#0b0f1c"/><rect x="372" y="161.5" width="156" height="4" fill="${c1}" class="ar53-led"/>
     <ellipse cx="450" cy="210" rx="120" ry="16" fill="${c1}" opacity=".18"/></g>`:"";
   const ribbonY=upper?190:192;
@@ -11858,33 +11888,33 @@ function arenaSVG53(t){
     <ellipse cx="${(rx).toFixed(0)}" cy="${top+18}" rx="11" ry="3.4" fill="none" stroke="#ff6a1a" stroke-width="2.6"/><path d="M${(rx-10).toFixed(0)} ${top+19} L${(rx-6).toFixed(0)} ${top+38} L${(rx+6).toFixed(0)} ${top+38} L${(rx+10).toFixed(0)} ${top+19} M${(rx-6).toFixed(0)} ${top+28} L${(rx+6).toFixed(0)} ${top+28}" stroke="#fff" stroke-width="1" fill="none" opacity=".85"/></g>`};
   return `<svg class="arena ar53" viewBox="0 0 900 500" role="img" aria-label="${esc(t.arena)}: crowd level ${cr} of 15">
   <defs>
-    <linearGradient id="ar53bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#02030a"/><stop offset=".45" stop-color="#0a1024"/><stop offset="1" stop-color="#111a38"/></linearGradient>
-    <radialGradient id="ar53glow" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="#fff6dc" stop-opacity=".28"/><stop offset="1" stop-color="#fff6dc" stop-opacity="0"/></radialGradient>
-    <linearGradient id="ar53cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbe8" stop-opacity=".38"/><stop offset="1" stop-color="#fffbe8" stop-opacity="0"/></linearGradient>
-    <linearGradient id="ar53wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${wB}"/><stop offset=".5" stop-color="${wA}"/><stop offset="1" stop-color="${wB}"/></linearGradient>
-    <radialGradient id="ar53gloss" cx=".5" cy=".25" r=".55"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-    <linearGradient id="ar53scr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient>
-    <linearGradient id="ar53shade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".18" stop-color="#000" stop-opacity="0"/><stop offset=".82" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
-    <pattern id="ar53cr" width="36" height="18" patternUnits="userSpaceOnUse"><rect width="36" height="18" fill="#0e1428"/><rect x="-1.3" y="8.2" width="6.4" height="5.5" rx="2.2" fill="${c1}"/><circle cx="1.9" cy="6.2" r="2.3" fill="#8d5a3b"/><rect x="4.7" y="17.0" width="6.4" height="5.5" rx="2.2" fill="#e9edf7"/><circle cx="7.9" cy="15.0" r="2.3" fill="#d9a27a"/><rect x="11.4" y="6.9" width="6.4" height="5.5" rx="2.2" fill="#e9edf7"/><circle cx="14.6" cy="4.9" r="2.3" fill="#f1c7a0"/><rect x="19.0" y="16.3" width="6.4" height="5.5" rx="2.2" fill="${c1}"/><circle cx="22.2" cy="14.3" r="2.3" fill="#f1c7a0"/><rect x="24.4" y="7.0" width="6.4" height="5.5" rx="2.2" fill="${c1}"/><circle cx="27.6" cy="5.0" r="2.3" fill="#5c3a26"/><rect x="31.1" y="17.3" width="6.4" height="5.5" rx="2.2" fill="${c1}"/><circle cx="34.3" cy="15.3" r="2.3" fill="#f1c7a0"/></pattern>
-    <pattern id="ar53cr2" width="40" height="18" patternUnits="userSpaceOnUse" patternTransform="scale(.8)"><rect width="40" height="18" fill="#0e1428"/><rect x="1.5" y="8.4" width="6.4" height="5.5" rx="2.2" fill="${c1}"/><circle cx="4.7" cy="6.4" r="2.3" fill="#f1c7a0"/><rect x="5.6" y="17.2" width="6.4" height="5.5" rx="2.2" fill="${c1}"/><circle cx="8.8" cy="15.2" r="2.3" fill="#d9a27a"/><rect x="14.5" y="7.0" width="6.4" height="5.5" rx="2.2" fill="#cfd6e6"/><circle cx="17.7" cy="5.0" r="2.3" fill="#5c3a26"/><rect x="18.7" y="16.9" width="6.4" height="5.5" rx="2.2" fill="${c2}"/><circle cx="21.9" cy="14.9" r="2.3" fill="#d9a27a"/><rect x="26.5" y="7.9" width="6.4" height="5.5" rx="2.2" fill="#39405a"/><circle cx="29.7" cy="5.9" r="2.3" fill="#8d5a3b"/><rect x="33.6" y="16.4" width="6.4" height="5.5" rx="2.2" fill="${c1}"/><circle cx="36.8" cy="14.4" r="2.3" fill="#f1c7a0"/></pattern>
-    <pattern id="ar53st" width="30" height="16" patternUnits="userSpaceOnUse"><rect width="30" height="16" fill="#0e1428"/><rect x="-1.0" y="7.6" width="6.4" height="5.5" rx="2.2" fill="${stud}"/><circle cx="2.2" cy="5.6" r="2.3" fill="#5c3a26"/><rect x="5.7" y="15.7" width="6.4" height="5.5" rx="2.2" fill="${stud}"/><circle cx="8.9" cy="13.7" r="2.3" fill="#e0ac7e"/><rect x="11.1" y="7.0" width="6.4" height="5.5" rx="2.2" fill="${stud}"/><circle cx="14.3" cy="5.0" r="2.3" fill="#5c3a26"/><rect x="18.8" y="15.5" width="6.4" height="5.5" rx="2.2" fill="${stud}"/><circle cx="22.0" cy="13.5" r="2.3" fill="#c68a5c"/><rect x="24.2" y="8.2" width="6.4" height="5.5" rx="2.2" fill="${stud}"/><circle cx="27.4" cy="6.2" r="2.3" fill="#d9a27a"/></pattern>
-    <clipPath id="ar53bowl"><path d="M0 ${bowlTop+8} Q450 ${bowlTop-10} 900 ${bowlTop+8} L900 ${bowlBot} L0 ${bowlBot} Z"/></clipPath>
+    <linearGradient id="ar53${K}bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#02030a"/><stop offset=".45" stop-color="#0a1024"/><stop offset="1" stop-color="#111a38"/></linearGradient>
+    <radialGradient id="ar53${K}glow" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="#fff6dc" stop-opacity="${barn?.38:.28}"/><stop offset="1" stop-color="#fff6dc" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ar53${K}cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbe8" stop-opacity=".38"/><stop offset="1" stop-color="#fffbe8" stop-opacity="0"/></linearGradient>
+    <linearGradient id="ar53${K}wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${wB}"/><stop offset=".5" stop-color="${wA}"/><stop offset="1" stop-color="${wB}"/></linearGradient>
+    <radialGradient id="ar53${K}gloss" cx=".5" cy=".25" r=".55"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ar53${K}scr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient>
+    <linearGradient id="ar53${K}shade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".18" stop-color="#000" stop-opacity="0"/><stop offset=".82" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
+    <pattern id="ar53${K}cr" width="36" height="18" patternUnits="userSpaceOnUse"><rect width="36" height="18" fill="#0e1428"/><rect x="-1.3" y="8.2" width="6.4" height="5.5" rx="2.2" fill="${SH[0]}"/><circle cx="1.9" cy="6.2" r="2.3" fill="#8d5a3b"/><rect x="4.7" y="17.0" width="6.4" height="5.5" rx="2.2" fill="${SH[1]}"/><circle cx="7.9" cy="15.0" r="2.3" fill="#d9a27a"/><rect x="11.4" y="6.9" width="6.4" height="5.5" rx="2.2" fill="${SH[2]}"/><circle cx="14.6" cy="4.9" r="2.3" fill="#f1c7a0"/><rect x="19.0" y="16.3" width="6.4" height="5.5" rx="2.2" fill="${SH[3]}"/><circle cx="22.2" cy="14.3" r="2.3" fill="#f1c7a0"/><rect x="24.4" y="7.0" width="6.4" height="5.5" rx="2.2" fill="${SH[4]}"/><circle cx="27.6" cy="5.0" r="2.3" fill="#5c3a26"/><rect x="31.1" y="17.3" width="6.4" height="5.5" rx="2.2" fill="${SH[5]}"/><circle cx="34.3" cy="15.3" r="2.3" fill="#f1c7a0"/></pattern>
+    <pattern id="ar53${K}cr2" width="40" height="18" patternUnits="userSpaceOnUse" patternTransform="scale(.8)"><rect width="40" height="18" fill="#0e1428"/><rect x="1.5" y="8.4" width="6.4" height="5.5" rx="2.2" fill="${SH2[0]}"/><circle cx="4.7" cy="6.4" r="2.3" fill="#f1c7a0"/><rect x="5.6" y="17.2" width="6.4" height="5.5" rx="2.2" fill="${SH2[1]}"/><circle cx="8.8" cy="15.2" r="2.3" fill="#d9a27a"/><rect x="14.5" y="7.0" width="6.4" height="5.5" rx="2.2" fill="${SH2[2]}"/><circle cx="17.7" cy="5.0" r="2.3" fill="#5c3a26"/><rect x="18.7" y="16.9" width="6.4" height="5.5" rx="2.2" fill="${SH2[3]}"/><circle cx="21.9" cy="14.9" r="2.3" fill="#d9a27a"/><rect x="26.5" y="7.9" width="6.4" height="5.5" rx="2.2" fill="${SH2[4]}"/><circle cx="29.7" cy="5.9" r="2.3" fill="#8d5a3b"/><rect x="33.6" y="16.4" width="6.4" height="5.5" rx="2.2" fill="${SH2[5]}"/><circle cx="36.8" cy="14.4" r="2.3" fill="#f1c7a0"/></pattern>
+    <pattern id="ar53${K}st" width="30" height="16" patternUnits="userSpaceOnUse"><rect width="30" height="16" fill="#0e1428"/><rect x="-1.0" y="7.6" width="6.4" height="5.5" rx="2.2" fill="${stud}"/><circle cx="2.2" cy="5.6" r="2.3" fill="#5c3a26"/><rect x="5.7" y="15.7" width="6.4" height="5.5" rx="2.2" fill="${stud}"/><circle cx="8.9" cy="13.7" r="2.3" fill="#e0ac7e"/><rect x="11.1" y="7.0" width="6.4" height="5.5" rx="2.2" fill="${stud}"/><circle cx="14.3" cy="5.0" r="2.3" fill="#5c3a26"/><rect x="18.8" y="15.5" width="6.4" height="5.5" rx="2.2" fill="${stud}"/><circle cx="22.0" cy="13.5" r="2.3" fill="#c68a5c"/><rect x="24.2" y="8.2" width="6.4" height="5.5" rx="2.2" fill="${stud}"/><circle cx="27.4" cy="6.2" r="2.3" fill="#d9a27a"/></pattern>
+    ${o.visit?`<pattern id="ar53${K}vz" width="24" height="16" patternUnits="userSpaceOnUse"><rect width="24" height="16" fill="#0e1428"/><rect x="2" y="8" width="6.4" height="5.5" rx="2.2" fill="${o.visit}"/><circle cx="5.2" cy="6" r="2.3" fill="#e0ac7e"/><rect x="14" y="15" width="6.4" height="5.5" rx="2.2" fill="${o.visit}"/><circle cx="17.2" cy="13" r="2.3" fill="#8d5a3b"/></pattern>`:""}<clipPath id="ar53${K}bowl"><path d="M0 ${bowlTop+8} Q450 ${bowlTop-10} 900 ${bowlTop+8} L900 ${bowlBot} L0 ${bowlBot} Z"/></clipPath>
   </defs>
-  <rect width="900" height="500" fill="url(#ar53bg)"/>
-  <path d="M0 40 Q450 -20 900 40" stroke="#1b2443" stroke-width="22" fill="none"/>
-  <g stroke="#2a3558" stroke-width="2">${[0,1].map(r=>`<line x1="10" y1="${34+r*8}" x2="890" y2="${34+r*8}"/>`).join("")}${[...Array(30)].map((_,i)=>`<line x1="${10+i*30}" y1="34" x2="${25+i*30}" y2="42"/>`).join("")}</g>
-  ${[150,330,570,750].map((x,i)=>`<g class="ar53-cone" style="animation-delay:${i*.8}s"><polygon points="${x-6},44 ${x+6},44 ${x+90-i*30},338 ${x-90+i*30+40},338" fill="url(#ar53cone)"/><rect x="${x-9}" y="40" width="18" height="7" rx="2" fill="#dfe6f5"/></g>`).join("")}
+  <rect width="900" height="500" fill="url(#ar53${K}bg)"/>
+  ${barn?`<rect width="900" height="200" fill="#1a0f08" opacity=".55"/>${[...Array(7)].map((_,i)=>`<path d="M${-60+i*170} 120 Q${25+i*170} -10 ${110+i*170} 120" stroke="#5a3a1e" stroke-width="7" fill="none" opacity=".85"/>`).join("")}`:""}<path d="M0 40 Q450 -20 900 40" stroke="${barn?"#4a2f18":"#1b2443"}" stroke-width="22" fill="none"/>
+  <g stroke="${barn?"#6b4423":"#2a3558"}" stroke-width="2">${[0,1].map(r=>`<line x1="10" y1="${34+r*8}" x2="890" y2="${34+r*8}"/>`).join("")}${[...Array(30)].map((_,i)=>`<line x1="${10+i*30}" y1="34" x2="${25+i*30}" y2="42"/>`).join("")}</g>
+  ${[150,330,570,750].map((x,i)=>`<g class="ar53-cone" style="animation-delay:${i*.8}s"><polygon points="${x-6},44 ${x+6},44 ${x+90-i*30},338 ${x-90+i*30+40},338" fill="url(#ar53${K}cone)"/><rect x="${x-9}" y="40" width="18" height="7" rx="2" fill="#dfe6f5"/></g>`).join("")}
   ${banSVG}
-  ${upper?`<g><path d="M0 ${rafters?118:128} Q450 ${rafters?96:108} 900 ${rafters?118:128} L900 186 L0 186 Z" fill="url(#ar53cr2)"/><path d="M0 ${rafters?118:128} Q450 ${rafters?96:108} 900 ${rafters?118:128}" stroke="#000" stroke-opacity=".5" stroke-width="3" fill="none"/><rect y="176" width="900" height="12" fill="#0a0f1e"/></g>`:""}
+  ${upper?`<g><path d="M0 ${rafters?118:128} Q450 ${rafters?96:108} 900 ${rafters?118:128} L900 186 L0 186 Z" fill="url(#ar53${K}cr2)"/><path d="M0 ${rafters?118:128} Q450 ${rafters?96:108} 900 ${rafters?118:128}" stroke="#000" stroke-opacity=".5" stroke-width="3" fill="none"/><rect y="176" width="900" height="12" fill="#0a0f1e"/></g>`:""}
   ${club?`<g><rect x="0" y="186" width="900" height="10" fill="#0d1328"/>${[...Array(22)].map((_,i)=>`<rect x="${8+i*41}" y="188" width="34" height="6" rx="1" fill="#ffd97a" opacity="${(.35+R()*.5).toFixed(2)}"/>`).join("")}</g>`:""}
-  ${ribbon?`<g><rect x="0" y="${ribbonY-2}" width="900" height="13" fill="#05070f"/><rect x="0" y="${ribbonY}" width="900" height="9" fill="${c1}"/><text x="450" y="${ribbonY+7.2}" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-size="7.5" font-weight="700" fill="${c2}" letter-spacing="2" class="ar53-led">${esc(Array(6).fill(t.abbr).join("   ★   "))}</text></g>`:""}
-  <g clip-path="url(#ar53bowl)"><rect y="${bowlTop-12}" width="900" height="${bowlBot-bowlTop+14}" fill="url(#ar53cr)"/><rect x="0" y="${bowlTop-12}" width="150" height="${bowlBot-bowlTop+14}" fill="url(#ar53st)"/>${empty}${tierLines}${aisles}</g>
-  <rect y="${bowlTop-12}" width="900" height="${bowlBot-bowlTop+14}" fill="url(#ar53shade)"/>
+  ${ribbon?`<g><rect x="0" y="${ribbonY-2}" width="900" height="13" fill="#05070f"/><rect x="0" y="${ribbonY}" width="900" height="9" fill="${c1}"/><text x="450" y="${ribbonY+7.2}" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-size="7.5" font-weight="700" fill="${c2}" letter-spacing="2" class="ar53-led">${esc(o.ribbon||(NM?Array(3).fill(t.abbr+"   ★   "+NM.toUpperCase()).join("   ★   "):Array(6).fill(t.abbr).join("   ★   ")))}</text></g>`:""}
+  <g class="ar53-crowd"><g clip-path="url(#ar53${K}bowl)"><rect y="${bowlTop-12}" width="900" height="${bowlBot-bowlTop+14}" fill="url(#ar53${K}cr)"/><rect x="0" y="${bowlTop-12}" width="150" height="${bowlBot-bowlTop+14}" fill="url(#ar53${K}st)"/>${empty}${tierLines}${aisles}</g>${o.visit?`<g clip-path="url(#ar53${K}bowl)"><rect x="770" y="${bowlTop+40}" width="130" height="${bowlBot-bowlTop-40}" fill="url(#ar53${K}vz)"/></g>`:""}</g>
+  <rect y="${bowlTop-12}" width="900" height="${bowlBot-bowlTop+14}" fill="url(#ar53${K}shade)"/>
   ${flash}${jumboSVG}
-  <rect x="0" y="318" width="900" height="22" fill="#0b0f1e"/>${ribbon||jumbo?`<rect x="0" y="320" width="900" height="7" fill="${c1}" opacity=".9"/><text x="450" y="325.6" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-size="5" font-weight="700" fill="${c2}" letter-spacing="4">${esc((t.arena.toUpperCase()+" · ").repeat(5))}</text>`:""}
+  <rect x="0" y="318" width="900" height="22" fill="#0b0f1e"/>${ribbon||jumbo?`<rect x="0" y="320" width="900" height="7" fill="${c1}" opacity=".9"/><text x="450" y="325.6" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-size="5" font-weight="700" fill="${c2}" letter-spacing="4">${esc(((o.side||t.arena).toUpperCase()+" · ").repeat(5))}</text>`:""}
   <g>${[...Array(9)].map((_,i)=>`<rect x="${60+i*14}" y="329" width="10" height="9" rx="2" fill="${c1}"/><rect x="${714+i*14}" y="329" width="10" height="9" rx="2" fill="#3a4258"/>`).join("")}</g>
   <rect x="380" y="326" width="140" height="14" rx="2" fill="#070a14"/><rect x="383" y="328" width="134" height="9" fill="${c1}"/><text x="450" y="335.2" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-size="6.5" font-weight="700" fill="${c2}" letter-spacing="2">${esc(t.name.toUpperCase().slice(0,26))}</text>
-  <polygon points="${pts([[0,0],[1,0],[1,1],[0,1]])}" fill="url(#ar53wood)"/>
+  <polygon points="${pts([[0,0],[1,0],[1,1],[0,1]])}" fill="url(#ar53${K}wood)"/>
   ${[...Array(11)].map((_,i)=>{const v=(i+1)/12,[xa,ya]=P(0,v),[xb]=P(1,v);return `<line x1="${xa.toFixed(0)}" y1="${ya.toFixed(1)}" x2="${xb.toFixed(0)}" y2="${ya.toFixed(1)}" stroke="#000" stroke-opacity="${(.05+R()*.06).toFixed(2)}" stroke-width="1"/>`}).join("")}
   ${paint?`<polygon points="${pts([[0,0],[1,0],[1,V0],[0,V0]])}" fill="${paint}"/><polygon points="${pts([[0,V1],[1,V1],[1,1],[0,1]])}" fill="${paint}"/><polygon points="${pts([[0,V0],[U0,V0],[U0,V1],[0,V1]])}" fill="${paint}"/><polygon points="${pts([[U1,V0],[1,V0],[1,V1],[U1,V1]])}" fill="${paint}"/>
     <polygon points="${pts(keyL)}" fill="${paint}" opacity=".92"/><polygon points="${pts(keyR)}" fill="${paint}" opacity=".92"/>`:""}
@@ -11895,9 +11925,11 @@ function arenaSVG53(t){
   <polygon points="${pts(cc)}" fill="${paint||c1}" opacity=".9"/>
   <text x="450" y="${(P(.5,.5)[1]+7).toFixed(1)}" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="21" fill="${paint===c2?c1:c2}">${esc(logoTxt)}</text>
   <text x="450" y="${(P(.5,.965)[1]+2).toFixed(1)}" text-anchor="middle" font-family="Chakra Petch, sans-serif" font-weight="700" font-size="11" letter-spacing="6" fill="${paint?(paint===c2?c1:c2):"#fff"}" opacity=".95">${esc(base.slice(0,24))}</text>
-  <polygon points="${pts([[0,0],[1,0],[1,1],[0,1]])}" fill="url(#ar53gloss)"/>
-  <rect width="900" height="500" fill="url(#ar53glow)"/>
+  <polygon points="${pts([[0,0],[1,0],[1,1],[0,1]])}" fill="url(#ar53${K}gloss)"/>
+  <rect width="900" height="500" fill="url(#ar53${K}glow)"/>
   ${hoop(1)}${hoop(-1)}
+  ${o.bunting?`<g>${[...Array(9)].map((_,i)=>`<path d="M${i*100} 203 q50 18 100 0" fill="${["#c8102e","#f5f7fb","#0c2d6b"][i%3]}" stroke="#0b0f1c" stroke-width="1" opacity=".95"/>`).join("")}</g>`:""}
+  ${o.storm?storm54(P,R,o.storm):""}
   </svg>`;
 }
 function arenaFeat53(t){
@@ -11907,11 +11939,107 @@ function arenaFeat53(t){
   <p class="sub" style="margin:8px 0 0">Build upgrades with budget money on <button class="linkbtn ar53-l" data-act="tab" data-t="finance">Finances → Spend it</button>.</p>`;
 }
 function patch53(){
-  arenaSVG=function(t){try{return arenaSVG53(t)}catch(e){return ""}};
+  arenaSVG=function(t){try{return arenaSVG53(t,{k:"m"})}catch(e){return ""}};
   const ta=tabArena;tabArena=function(){const h=ta();try{if(!G25()||isMP())return h;const t=T(S.user),a=h.indexOf('<svg class="arena'),i=a<0?-1:h.indexOf("</svg>",a);if(i<0)return h;return h.slice(0,i+6)+arenaFeat53(t)+h.slice(i+6)}catch(e){return h}};
 }
 
-Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();patch52();patch53();
+// ===================== ARENAS ON GAME DAY =====================
+// The arena shows up where the games happen: behind live games (the video board carries the live score and the
+// crowd gets louder on runs), at the top of the pregame show (road buildings look like their own place), and on
+// the final-score sheet (with a court storm after a big home upset). Theme nights dress the crowd, March and
+// conference-tournament sites get their own neutral-floor look, and a naming-rights deal puts the sponsor on the board.
+
+// Fans pouring onto the floor.
+function storm54(P,R,col){
+  let h="";for(let i=0;i<70;i++){const u=.06+R()*.88,v=.08+R()*.86,[x,y]=P(u,v),s=1.1+v*.7,c=R()<.75?col[0]:R()<.5?col[1]:"#e9edf7";
+    h+=`<g class="ar54-fan" style="animation-delay:${(R()*1.6).toFixed(2)}s"><rect x="${(x-3.4*s).toFixed(1)}" y="${(y-9*s).toFixed(1)}" width="${(6.8*s).toFixed(1)}" height="${(9*s).toFixed(1)}" rx="${(2.4*s).toFixed(1)}" fill="${c}"/><circle cx="${x.toFixed(1)}" cy="${(y-11.5*s).toFixed(1)}" r="${(2.6*s).toFixed(1)}" fill="${["#f1c7a0","#c68a5c","#8d5a3b","#e0ac7e","#5c3a26"][i%5]}"/>${i%4===0?`<line x1="${(x+3*s).toFixed(1)}" y1="${(y-8*s).toFixed(1)}" x2="${(x+6*s).toFixed(1)}" y2="${(y-16*s).toFixed(1)}" stroke="${c}" stroke-width="${(2*s).toFixed(1)}" stroke-linecap="round"/>`:""}</g>`}
+  return `<g class="ar54-storm">${h}</g>`;
+}
+
+// Which building a game is in, and how it should look tonight.
+function venue54(home,away,neutral,type,label,k){
+  const u=S.user,H=T(home),A=T(away);
+  if(neutral){
+    const hs=hashN(String(label||"")+home+away),N=S.ncaa,lbl=String(label||"");
+    if(type==="ncaa"){
+      const FS=N&&N.site||FF_SITES[Math.max(0,S.season-2027)%FF_SITES.length],rd=lbl.split(" · ")[0]||"NCAA Tournament",ff=/Final Four|Championship/i.test(lbl),site=ff?FS:(lbl.split(" · ")[1]||"").replace(" Region","")+" Regional";
+      const t={id:9100+hs%500,abbr:"MARCH",name:"March Madness",arena:ff?`${FS} Dome`:`${site} Site`,c1:"#0c2d6b",c2:"#ffffff",pres:5,crowd:ff?15:12,hfa:3,conf:H.conf};
+      return [t,{k,fake:true,mix:[H.c1,A.c1],court:{wood:"natural",paint:"#0c2d6b",logo:ff?"FINAL 4":"MARCH",base:rd.toUpperCase()},ribbon:Array(4).fill("MARCH MADNESS   ★   "+rd.toUpperCase()).join("   ★   "),side:ff?`${FS} · Final Four`:`${rd} · ${site}`,led:"SURVIVE · AND · ADVANCE",bunting:true,jumbo:[rd.toUpperCase().slice(0,18),`${H.abbr} vs ${A.abbr}`],fill:1}];
+    }
+    if(type==="ctourn"||/Tournament/i.test(lbl)){
+      const cn=CONFS[H.conf]||"Conference";
+      const t={id:9700+hs%200,abbr:"CONF",name:cn,arena:`${cn} Tournament`,c1:"#22304f",c2:"#ffd45c",pres:4,crowd:11,hfa:3,conf:H.conf};
+      return [t,{k,fake:true,mix:[H.c1,A.c1],court:{wood:"natural",paint:"#22304f",logo:cn.toUpperCase().slice(0,10),base:(cn+" Tournament").toUpperCase()},ribbon:Array(4).fill((cn+" Tournament").toUpperCase()).join("   ★   "),side:`${cn} Tournament`,led:"WIN · AND · ADVANCE",jumbo:[cn.toUpperCase().slice(0,16),`${H.abbr} vs ${A.abbr}`],fill:.85}];
+    }
+    const t={id:9900+hs%90,abbr:"NEUTRAL",name:"Neutral site",arena:lbl||"Neutral site",c1:"#273a5c",c2:"#e9edf7",pres:3,crowd:9,hfa:2,conf:H.conf};
+    return [t,{k,fake:true,mix:[H.c1,A.c1],court:{wood:"natural",paint:"#273a5c",logo:"⚡",base:(lbl||"NEUTRAL SITE").toUpperCase().slice(0,24)},jumbo:[`${H.abbr} vs ${A.abbr}`,lbl.toUpperCase().slice(0,26)],fill:.7}];
+  }
+  const o={k};
+  if(away===u)o.visit=A.c1;
+  if(home===u&&S.ss&&S.ss.team===u&&S.ss.theme){const th=S.ss.theme[`${home}-${away}-${label}`];if(th)o.theme=th}
+  return [H,o];
+}
+const HYPE54=["🤫 The building has gone quiet","🔉 The crowd is into it","🔊 It's getting loud in here","📣 The building is SHAKING"];
+function hype54(g){
+  if(g.neutral){const d=Math.abs(g.score[g.home]-g.score[g.away]);return g.half>=2&&g.clock<180&&d<=5&&!g.over?3:d<=8?2:1}
+  const h=g.home,a=g.away,run=g.run||{p:0},d=g.score[h]-g.score[a];
+  if(g.over)return d>0?3:0;
+  if(run.t===h&&run.p>=8)return 3;if(run.t===a&&run.p>=8)return 0;
+  if(g.half>=2&&g.clock<150&&Math.abs(d)<=5)return 3;
+  if(run.t===h&&run.p>=5)return 2;if(d<=-15)return 0;
+  return (g.mom||0)>.35?2:1;
+}
+const crop54=s=>s.replace('viewBox="0 0 900 500"','viewBox="0 28 900 312" preserveAspectRatio="xMidYMid slice"');
+
+// Live games: the arena sits above the floor, the board shows the score, the crowd reacts.
+function liveArena54(W){
+  if(!app.querySelector)return;const root=app.querySelector(".wview");if(!root)return;
+  const g=W.g,storm=!!(g.over&&W.stormed),key=W.key+"|"+W.kind+(storm?"|s":"");
+  let el=root.querySelector(".ar54");
+  if(!el||el.dataset.k!==key){
+    const [t,o]=venue54(g.home,g.away,g.neutral,g.type,g.label,"lv");
+    let svg=arenaSVG53(t,Object.assign(o,{jumbo:["",""],storm:storm?[T(g.home).c1,T(g.home).c2||"#fff"]:null}));
+    if(!storm)svg=crop54(svg);
+    if(el)el.remove();
+    const cw=root.querySelector(".courtwrap");if(!cw)return;
+    cw.insertAdjacentHTML("beforebegin",`<div class="ar54 ar54-live${storm?" st":""}" data-k="${esc(key)}"><div class="ar54-sv">${svg}</div><div class="ar54-cap"></div></div>`);
+    el=root.querySelector(".ar54");
+  }
+  const h=T(g.home),a=T(g.away),lv=hype54(g);
+  const j1=`${a.abbr} ${g.score[g.away]}  ·  ${h.abbr} ${g.score[g.home]}`,j2=g.over?"FINAL":g.clock<=0?`END ${periodName(g.half).toUpperCase()}`:`${periodName(g.half).toUpperCase()} · ${mmss(g.clock)}`;
+  const s1=el.querySelector(".ar54-j1"),s2=el.querySelector(".ar54-j2");if(s1&&s1.textContent!==j1)s1.textContent=j1;if(s2&&s2.textContent!==j2)s2.textContent=j2;
+  if(el.dataset.h!==String(lv))el.dataset.h=lv;
+  const cap=storm?"🏃 COURT STORM! The students are on the floor.":g.neutral&&g.type==="ncaa"?`🏀 ${HYPE54[lv].slice(3)} · Tournament crowd`:HYPE54[lv];
+  const c=el.querySelector(".ar54-cap");if(c&&c.textContent!==cap)c.textContent=cap;
+}
+
+// Pregame show: the building you're walking into.
+function previewArena54(g){
+  const u=S.user,[t,o]=venue54(g.h,g.a,g.neutral,g.type,g.label,"pv"),cr=crowdOf(t),road=g.a===u&&!g.neutral;
+  const rk=(()=>{if(g.neutral||o.fake)return "";const all=S.teams.slice().sort((x,y)=>crowdOf(y)-crowdOf(x)||y.hfa-x.hfa),i=all.findIndex(x=>x.id===t.id);return i>=0&&i<25?`No. ${i+1} toughest place to play`:""})();
+  const note=g.neutral?(g.type==="ncaa"?"Neutral floor. Both fan bases came to make noise.":"Neutral floor."):road?(cr>=13?"One of the loudest buildings in the country. Weather the first five minutes.":cr>=9?"A good home crowd. Quiet them early.":"A small crowd. Bring the energy yourself."):(o.theme?`${(THEMES.find(x=>x[0]===o.theme)||[0,"Theme night"])[1]} tonight. The whole building is dressed for it.`:cr>=13?"Your building will be rocking.":"Home floor. Make it count.");
+  return `<div class="ar54 ar54-pv"><div class="ar54-sv">${crop54(arenaSVG53(t,o))}</div><div class="ar54-pc"><b>🏟️ ${esc(t.arena)}</b><span>${g.neutral?"Neutral site":road?`Road · ${esc(t.name)}`:"Home"}${o.fake?"":` · Crowd ${cr}/15`}${rk?` · ${rk}`:""}</span><small>${esc(note)}</small></div></div>`;
+}
+
+// Final-score sheet.
+function finalArena54(L){
+  const u=S.user,won=L.score[u]>L.score[L.home===u?L.away:L.home],type=L.type||(/NCAA|Round of|Sweet|Elite|Final Four|Championship/.test(L.label||"")&&S.phase==="ncaa"?"ncaa":S.phase==="ctourn"?"ctourn":"");
+  const [t,o]=venue54(L.home,L.away,L.neutral,type,L.label,"fs");
+  let st=false;try{st=stormCheck({h:L.home,a:L.away,neutral:L.neutral,winner:won?u:(L.home===u?L.away:L.home),type})}catch(e){}
+  o.jumbo=[`${T(L.away).abbr} ${L.score[L.away]} · ${T(L.home).abbr} ${L.score[L.home]}`,`FINAL${L.ot?` · ${L.ot>1?L.ot:""}OT`:""}`];
+  o.led=won?"WIN · WIN · WIN":"FINAL · FINAL · FINAL";
+  if(st)o.storm=[T(u).c1,T(u).c2||"#fff"];
+  const svg=arenaSVG53(t,o);
+  return `<div class="ar54 ar54-fs${st?" st":""}" data-h="${won&&L.home===u?3:won?2:0}"><div class="ar54-sv">${st?svg:crop54(svg)}</div>${st?`<div class="ar54-cap">🏃 COURT STORM! ${esc(S.ss&&S.ss.team===u?S.ss.name:T(u).name+" students")} are on the floor.</div>`:""}</div>`;
+}
+
+function patch54(){
+  const rw=renderWatch;renderWatch=function(){rw();try{if(WATCH&&G25()&&!isMP())liveArena54(WATCH)}catch(e){}};
+  const pv=previewHTML43;previewHTML43=function(){let h=pv();try{if(h&&G25()&&!isMP()){const g=userGame(),i=h.indexOf('<div class="pg43-mu">');if(g&&i>0)h=h.slice(0,i)+previewArena54(g)+h.slice(i)}}catch(e){}return h};
+  const fs=fsHTML39;fsHTML39=function(){let h=fs();try{if(h&&G25()&&!isMP()){const L=S.lastGame,i=h.indexOf('<div class="fs39-sc">');if(L&&i>0)h=h.slice(0,i)+finalArena54(L)+h.slice(i)}}catch(e){}return h};
+}
+
+Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();patch52();patch53();patch54();
 window.claude?.hot?.snapshot?.(()=>({S}));
 // One-time repair for saves from before the development fix: a practice drill let your players climb to 99.
 // Ratings above 84 on teams you've coached are pulled back toward realistic levels; everyone keeps their rank order.

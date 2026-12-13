@@ -910,7 +910,7 @@ function finalizeGame(g){
   }
   const res={h:g.home,a:g.away,hs:g.score[g.home],as:g.score[g.away],ot:Math.max(0,g.half-2),bz:g.bzw||null,ej:g.ej||null,pbk:g.pbk||null};try{advAfter(g);pbAfter(res)}catch(e){}
   if(g.home===S.user||g.away===S.user){
-    S.lastGame={home:g.home,away:g.away,neutral:g.neutral,label:g.label,score:{...g.score},box:g.box,ot:res.ot,tstat:g.tstat,shots:g.shots,lc:g.lc,lead:g.lead,
+    S.lastGame={home:g.home,away:g.away,neutral:g.neutral,label:g.label,type:g.type,score:{...g.score},box:g.box,ot:res.ot,tstat:g.tstat,shots:g.shots,lc:g.lc,lead:g.lead,
       plays:g.log.filter(l=>l.hl).map(l=>`${l.t} · ${l.txt}`).reverse().slice(-30),flow:g.flow};
   }
   let best=null;for(const pid in g.box){const b=g.box[pid],v=gameScore(b);if(!best||v>best.v)best={pid:+pid,v,line:boxLine(b),tid:T(g.home).roster.some(p=>p.id===+pid)?g.home:g.away,pts:b.pts}}
