@@ -25,3 +25,6 @@ export * from "./news/text.js";
 export * from "./news/embed.js";
 export * from "./news/entities.js";
 export * from "./news/pipeline.js";
+export * from "./calibration/score.js";
+export * from "./calibration/trackRecord.js";
+export * from "./calibration/backtest.js";

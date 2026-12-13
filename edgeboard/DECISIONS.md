@@ -61,3 +61,21 @@ Anthropic has no embeddings endpoint and the brief allows no other LLM vendor, s
 
 ## D-017 Every LLM claim maps to stored data
 The LLM sees only stored `news_items` (by id) and market data points (`M_RULES`, `M_PRICE`). Claims citing anything else are rejected (D-012), and the signal's evidence list links every cited news item and the rules, so each claim can be checked in one click.
+
+## D-018 How signals are scored
+- Resolution = Gamma `closed` + final outcome prices unambiguous (one ≥ 0.99, rest ≤ 0.01). A closed market without that stays `closed`, not `resolved`.
+- Brier (`(p - o)²`) only for types whose `model_prob` is a real estimate: NEWS_LAG and LONGSHOT. We also store the market's own Brier on the same signal (`market_brier`), so the track record shows whether we beat the price, not just a number in isolation.
+- Realized gap, signed so positive = the market moved our way: `o - market_prob` for "up", `market_prob - o` for "down". NEG_RISK_SUM: payout of the whole set minus its cost (requires every leg resolved). Hit = realized gap > 0.
+- Warnings (BOOK_FRAGILITY, RESOLUTION_RISK, FLOW with no direction) record the outcome but get no accuracy score.
+
+## D-019 Track record honesty
+`computeTrackRecord` only reads stored signals; no numbers are hard-coded or smoothed. Below 20 scored signals a type shows "not enough data yet". Hit rates are shown with Wilson 95% intervals. Bad numbers (Brier worse than market, negative realized gap) are displayed, not filtered.
+
+## D-020 Auto-disable
+Every outcomes run (default every 30 min) judges each non-warning type over 90 days: with ≥ 30 scored signals, it's disabled if its Brier is worse than the market's, if the hit-rate CI upper bound is < 50%, or (structural types) if mean realized gap is negative. Disabled types stop producing new signals (the engine skips them) and the reason is stored in `settings.signal_type_verdicts` for the track record page. A type re-enables automatically if later data recovers.
+
+## D-021 Backtests
+`pnpm worker backtest --days N` replays stored price snapshots through NEG_RISK_SUM, LOGICAL_INCONSISTENCY and (only with an out-of-sample table) LONGSHOT, using the real engine, then scores on known resolutions. Only top of book is replayed, so size filters are off. NEWS_LAG and FLOW are not backtested; the output says so.
+
+## D-022 Wallet stats come from our own stored trades
+`wallet_stats` is computed from public trades we stored on markets that later resolved (net shares per outcome, cost, payout), keyed by wallet hash. We don't call per-wallet endpoints with raw addresses for this, and `notes` is reserved for behavioural notes only.

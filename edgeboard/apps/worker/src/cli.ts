@@ -9,6 +9,8 @@ import { ingestOnce, snapshotOnce } from "./jobs/ingest.js";
 import { runJob } from "./jobs/runner.js";
 import { runSignals } from "./jobs/signals.js";
 import { ingestNews } from "./jobs/news.js";
+import { runOutcomes } from "./jobs/outcomes.js";
+import { computeTrackRecord, runBacktest } from "@edgeboard/core";
 import { SYNTHETIC_FEED_URL } from "./fixtures/synthetic.js";
 import { NEWS_SOURCES } from "@edgeboard/core";
 import { AnthropicEstimator } from "./llm.js";
@@ -18,6 +20,9 @@ const USAGE = `edgeboard worker
   ingest [--once]        Gamma metadata + order books (top/watched) + trades; prints counts
   snapshot [--once]      Order books for top-volume and watched markets only
   signals [--once]       Run all signal detectors + engine (dedupe, cooldown, expiry)
+  outcomes [--once]      Resolve markets, score signals, wallet stats, calibration, auto-disable
+  track-record           Print the track record (all time, 30d, 90d) as JSON
+  backtest [--days N]    Replay stored snapshots through snapshot-based detectors and score them
   news [--once]          Fetch RSS/official feeds (packages/core/src/sources.ts), dedupe, enrich, store
   record-fixtures        Record a live cassette to fixtures/recorded/cassette.json (needs network)
   seed                   Offline demo: replay synthetic fixtures into data/demo-store.json
@@ -61,6 +66,32 @@ export async function main(argv: string[]): Promise<number> {
         console.log(JSON.stringify({ mode: ctx.mode, ...counts }, null, 2));
         return 0;
       }
+      case "outcomes": {
+        const counts = await runOutcomes({ gamma: ctx.gamma, store: ctx.store, log: ctx.log, now: ctx.now });
+        console.log(JSON.stringify({ mode: ctx.mode, ...counts }, null, 2));
+        return 0;
+      }
+      case "track-record": {
+        const sigs = await ctx.store.listSignals();
+        const now = ctx.now();
+        console.log(JSON.stringify({ all: computeTrackRecord(sigs, now), d30: computeTrackRecord(sigs, now, 30), d90: computeTrackRecord(sigs, now, 90) }, null, 2));
+        return 0;
+      }
+      case "backtest": {
+        const i = rest.indexOf("--days");
+        const days = i >= 0 ? Number(rest[i + 1]) : 30;
+        const to = ctx.now();
+        const from = new Date(to.getTime() - days * 86_400_000);
+        const r = runBacktest({
+          events: await ctx.store.listEvents(),
+          markets: await ctx.store.listMarkets(),
+          snapshots: await ctx.store.priceSnapshotsBetween(from.toISOString(), to.toISOString()),
+          appUrl: ctx.config.PUBLIC_APP_URL,
+        });
+        const summary = r.trackRecord.byType.filter((t) => r.evaluatedTypes.includes(t.type));
+        console.log(JSON.stringify({ window: { from, to }, steps: r.steps, signals: r.signals.length, byType: summary, notes: r.notes }, null, 2));
+        return 0;
+      }
       case "news": {
         const counts = await ingestNews(newsDeps(ctx));
         console.log(JSON.stringify({ mode: ctx.mode, ...counts }, null, 2));
@@ -77,7 +108,8 @@ export async function main(argv: string[]): Promise<number> {
         await ctx.store.recordJobRun({ job: "ingest", startedAt: SYNTHETIC_NOW, finishedAt: SYNTHETIC_NOW, ok: true, counts: { ...counts }, error: null });
         const news = await ingestNews(newsDeps(ctx));
         const sig = await runSignals({ ...signalDeps(ctx), llm: null });
-        console.log(JSON.stringify({ mode: "demo (synthetic fixtures)", ...counts, news, signals: sig }, null, 2));
+        const outcomes = await runOutcomes({ gamma: ctx.gamma, store: ctx.store, log: ctx.log, now: ctx.now }, { closedPages: 1 });
+        console.log(JSON.stringify({ mode: "demo (synthetic fixtures)", ...counts, news, signals: sig, outcomes }, null, 2));
         return 0;
       }
       case "run":
@@ -113,6 +145,7 @@ async function runLoop(ctx: WorkerContext): Promise<number> {
     { name: "ingest", everySec: ctx.config.INGEST_INTERVAL_SEC, fn: async () => ({ ...(await ingestOnce(deps, opts(ctx))) }) },
     { name: "snapshot", everySec: ctx.config.SNAPSHOT_INTERVAL_SEC, fn: async () => ({ ...(await snapshotOnce(deps, opts(ctx))) }) },
     { name: "news", everySec: ctx.config.NEWS_INTERVAL_SEC, fn: () => ingestNews(newsDeps(ctx)) },
+    { name: "outcomes", everySec: ctx.config.OUTCOMES_INTERVAL_SEC, fn: () => runOutcomes({ gamma: ctx.gamma, store: ctx.store, log: ctx.log, now: ctx.now }) },
     { name: "signals", everySec: ctx.config.SIGNALS_INTERVAL_SEC, fn: () => runSignals(signalDeps(ctx)) },
   ];
   const next = new Map(jobs.map((j) => [j.name, 0]));
