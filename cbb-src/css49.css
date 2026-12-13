@@ -116,3 +116,6 @@ body.ice .ar53-l{color:#0b5cad}
 .pv59{margin:8px 0;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,#2fbf71 14%,transparent);border:1px solid color-mix(in srgb,#2fbf71 40%,transparent);font-size:14px}
 .arc.arc-slump.active .abar i{background:linear-gradient(90deg,#6fb7ff,#b7e1ff)}.arc.arc-leap.active .abar i{background:linear-gradient(90deg,#2fbf71,#9ff0c4)}
 @media (max-width:600px){.w59-cols{grid-template-columns:1fr;gap:4px}.pc59-l{grid-template-columns:1fr}.cp58-1{display:none}.cp58-2{display:block}.rib58-t{font-size:21px}}
+.w59-t .logo,.w59-t .logo.hasimg{width:28px!important;height:28px!important;min-width:28px;flex:0 0 28px;margin:0!important;transform:none!important;border-width:1px!important}
+.w59-t .logo.hasimg{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--b1,#000) 45%,transparent),0 2px 6px -2px rgba(0,0,0,.35)!important}
+.w59-t{gap:10px}
