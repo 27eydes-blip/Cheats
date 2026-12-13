@@ -25,7 +25,7 @@ async function setup() {
   await add('alex@gleyde.test', 'Alex Caller', 'caller');
   await add('bo@gleyde.test', 'Bo Caller', 'caller');
   const cookies = {};
-  for (const who of ['sam', 'alex', 'bo']) {
+  for (const who of ['sam', 'tristan', 'alex', 'bo']) {
     const r = await worker.fetch(new Request(BASE + '/api/cc/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '192.0.2.' + who.length }, body: JSON.stringify({ email: `${who}@gleyde.test`, password: PW }) }), env, ctx);
     assert.equal(r.status, 200, who);
     const sc = r.headers.get('set-cookie');
@@ -472,4 +472,24 @@ test('call queue: best lead to close comes first', () => {
   assert.ok(s({}) > s({ status: 'No Answer', call_count: 1 }), 'fresh before no-answer');
   const r = scoreLead(L({ audit_score: 30, city: 'Detroit' }), ok, ctx);
   assert.ok(r.why.some((w) => /Weak AI visibility \(30\/100\)/.test(w)) && r.why.some((w) => /Detroit/.test(w)), 'explains why');
+});
+
+test('owners set their own niche only, then call their own list', async () => {
+  const { env, api } = await setup();
+  await importLeads(env, CSV);
+  const users = (await api('sam', 'GET', '/users')).body.users;
+  const id = (n) => users.find((u) => u.name.startsWith(n)).id;
+  assert.equal((await api('alex', 'PUT', '/me/niche', { niche: 'Dentist' })).status, 403, 'callers do not pick their own niche');
+  assert.equal((await api('sam', 'PATCH', `/users/${id('Tristan')}`, { niche: 'Dentist' })).status, 403, 'Sam cannot set Tristan\'s niche');
+  assert.equal((await api('tristan', 'PATCH', `/users/${id('Sam')}`, { niche: 'Plumber' })).status, 403, 'Tristan cannot set Sam\'s niche');
+  const r = await api('tristan', 'PUT', '/me/niche', { niche: 'Dentist' });
+  assert.equal(r.status, 200); assert.equal(r.body.niche, 'Dentist');
+  assert.equal(await env.DB.prepare('SELECT niche FROM caller_niches WHERE user_id = ?').bind(id('Tristan')).first('niche'), 'Dentist');
+  assert.equal((await api('sam', 'PUT', '/me/niche', { niche: 'dentist' })).status, 409, 'one person per niche, owners too');
+  assert.equal((await api('sam', 'PATCH', `/users/${id('Bo')}`, { niche: 'Dentist' })).status, 409, 'a caller cannot take an owner\'s niche');
+  const next = (await api('tristan', 'GET', '/caller/next')).body;
+  assert.equal(next.lead?.industry, 'Dentist', 'Tristan calls from his own niche');
+  assert.equal(next.lead.assigned_to, id('Tristan'));
+  assert.equal((await api('tristan', 'PUT', '/me/niche', { niche: '' })).status, 200, 'clearing it');
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM caller_niches WHERE user_id = ?').bind(id('Tristan')).first('n'), 0);
 });
