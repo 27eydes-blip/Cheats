@@ -1,0 +1,13 @@
+{
+  "name": "edgeboard",
+  "private": true,
+  "packageManager": "pnpm@10.17.0",
+  "scripts": {
+    "test": "pnpm -r --filter ./packages/** --filter ./apps/worker test && pnpm --filter @edgeboard/web test",
+    "typecheck": "pnpm -r typecheck",
+    "worker": "pnpm --filter @edgeboard/worker exec tsx src/cli.ts",
+    "web": "pnpm --filter @edgeboard/web dev",
+    "build": "pnpm -r build",
+    "seed:demo": "pnpm worker seed"
+  }
+}

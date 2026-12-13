@@ -8,3 +8,5 @@
 **/dsh-plugin-browserskill/src/client/bsk-ui.nomodule.css
 # Hunt (hunt/) is a separate project with its own style and its own CI (.github/workflows/hunt.yml).
 hunt/**
+# EdgeBoard (edgeboard/) is a separate project with its own pnpm workspace and tests.
+edgeboard/**

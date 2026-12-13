@@ -1,0 +1,115 @@
+#!/usr/bin/env tsx
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { MemoryStore, fetchTransport, recordingTransport, type CassetteEntry } from "@edgeboard/core";
+import { loadConfig } from "./config.js";
+import { createContext, type WorkerContext } from "./context.js";
+import { SYNTHETIC_NOW } from "./fixtures/synthetic.js";
+import { ingestOnce, snapshotOnce } from "./jobs/ingest.js";
+import { runJob } from "./jobs/runner.js";
+
+const USAGE = `edgeboard worker
+
+  ingest [--once]        Gamma metadata + order books (top/watched) + trades; prints counts
+  snapshot [--once]      Order books for top-volume and watched markets only
+  record-fixtures        Record a live cassette to fixtures/recorded/cassette.json (needs network)
+  seed                   Offline demo: replay synthetic fixtures into data/demo-store.json
+  run                    Long-running interval loop (all jobs)
+
+Env: see .env.example. DEMO_MODE=1 replays fixtures with no network.`;
+
+export async function main(argv: string[]): Promise<number> {
+  const [cmd, ...rest] = argv;
+  const once = rest.includes("--once");
+  const config = loadConfig();
+  if (!cmd || cmd === "help" || cmd === "--help") {
+    console.log(USAGE);
+    return 0;
+  }
+
+  if (cmd === "record-fixtures") {
+    const sink: CassetteEntry[] = [];
+    const ctx = await createContext({ ...config, DEMO_MODE: false }, { transport: recordingTransport(fetchTransport, sink), store: new MemoryStore() });
+    const counts = await ingestOnce(withLimits(ctx), { snapshotTopN: 20, tradesTopN: 5, maxEventPages: 1 });
+    const out = resolve("fixtures/recorded/cassette.json");
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, JSON.stringify(sink, null, 1));
+    console.log(JSON.stringify({ recorded: sink.length, file: out, counts }, null, 2));
+    return 0;
+  }
+
+  const demo = cmd === "seed" || config.DEMO_MODE;
+  const ctx = await createContext({ ...config, DEMO_MODE: demo }, demo ? { now: () => new Date(SYNTHETIC_NOW) } : {});
+  try {
+    switch (cmd) {
+      case "ingest": {
+        const counts = await ingestOnce(withLimits(ctx), opts(ctx));
+        await ctx.store.recordJobRun({ job: "ingest", startedAt: ctx.now().toISOString(), finishedAt: new Date().toISOString(), ok: true, counts: { ...counts }, error: null });
+        console.log(JSON.stringify({ mode: ctx.mode, ...counts, totals: await ctx.store.counts() }, null, 2));
+        if (!once) ctx.log.info("tip: use `run` for the interval loop");
+        return 0;
+      }
+      case "snapshot": {
+        const counts = await snapshotOnce(withLimits(ctx), opts(ctx));
+        console.log(JSON.stringify({ mode: ctx.mode, ...counts }, null, 2));
+        return 0;
+      }
+      case "seed": {
+        if (ctx.store instanceof MemoryStore) ctx.store.data = (await import("@edgeboard/core")).emptyData();
+        const counts = await ingestOnce(withLimits(ctx), opts(ctx));
+        await ctx.store.recordJobRun({ job: "ingest", startedAt: SYNTHETIC_NOW, finishedAt: SYNTHETIC_NOW, ok: true, counts: { ...counts }, error: null });
+        console.log(JSON.stringify({ mode: "demo (synthetic fixtures)", ...counts }, null, 2));
+        return 0;
+      }
+      case "run":
+        return await runLoop(ctx);
+      default:
+        console.error(`Unknown command: ${cmd}\n\n${USAGE}`);
+        return 2;
+    }
+  } finally {
+    await ctx.store.close();
+  }
+}
+
+function withLimits(ctx: WorkerContext) {
+  return { gamma: ctx.gamma, clob: ctx.clob, data: ctx.data, store: ctx.store, log: ctx.log, now: ctx.now, walletSalt: ctx.config.WALLET_HASH_SALT };
+}
+function opts(ctx: WorkerContext) {
+  return { snapshotTopN: ctx.config.SNAPSHOT_TOP_N, tradesTopN: ctx.config.TRADES_TOP_N };
+}
+
+async function runLoop(ctx: WorkerContext): Promise<number> {
+  const deps = withLimits(ctx);
+  const jobs: { name: string; everySec: number; fn: () => Promise<Record<string, number>> }[] = [
+    { name: "ingest", everySec: ctx.config.INGEST_INTERVAL_SEC, fn: async () => ({ ...(await ingestOnce(deps, opts(ctx))) }) },
+    { name: "snapshot", everySec: ctx.config.SNAPSHOT_INTERVAL_SEC, fn: async () => ({ ...(await snapshotOnce(deps, opts(ctx))) }) },
+  ];
+  const next = new Map(jobs.map((j) => [j.name, 0]));
+  let stopping = false;
+  process.on("SIGINT", () => (stopping = true));
+  process.on("SIGTERM", () => (stopping = true));
+  ctx.log.info("worker loop started", { jobs: jobs.map((j) => j.name) });
+  while (!stopping) {
+    const t = Date.now();
+    for (const j of jobs) {
+      if (stopping || t < (next.get(j.name) ?? 0)) continue;
+      await runJob(j.name, ctx.store, ctx.log, j.fn);
+      if (ctx.store instanceof MemoryStore) ctx.store.flush();
+      next.set(j.name, Date.now() + j.everySec * 1000);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return 0;
+}
+
+const isMain = process.argv[1] && resolve(process.argv[1]).endsWith("cli.ts");
+if (isMain) {
+  main(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    (e) => {
+      console.error(e);
+      process.exit(1);
+    },
+  );
+}
