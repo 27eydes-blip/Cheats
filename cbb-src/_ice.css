@@ -342,3 +342,7 @@ body.ice .pc57-fm small{color:rgba(13,34,54,0.6)}
 body.ice .pc57-fm.hot{color:var(--ta-d)}
 body.ice .pc57-fm.cold{color:var(--ta-d)}
 body.ice .rb57-ring::before{background:var(--panel,rgba(13,34,54,0.55))}
+body.ice .rib58{background:rgba(255,255,255,0.86)}
+body.ice .w59-heat i{background:linear-gradient(90deg,var(--ta),#e5484d)}
+body.ice .pc59-c:hover{border-color:var(--good,#bed4e6)}
+body.ice .arc.arc-slump.active .abar i{background:linear-gradient(90deg,var(--ta),var(--ta))}

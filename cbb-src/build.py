@@ -1,6 +1,6 @@
 import re
 import os
-MODS=[n for n in range(19,60) if os.path.exists(f'f{n}.js')]
+MODS=[n for n in range(19,70) if os.path.exists(f'f{n}.js')]
 g=open('game.js').read();f='\n'.join(open(f'f{n}.js').read() for n in MODS)
 k="Object.assign(ACT,ACT17);patchACT18();"
 assert g.count(k)==1

@@ -2135,6 +2135,30 @@ body.ice .ar53-l{color:#0b5cad}
 .rb57-go{white-space:nowrap}
 .rt57{margin-left:auto;order:3;white-space:nowrap;font-size:11px}
 @media (max-width:600px){.rb57-k{gap:6px}.rb57-k span{padding:6px 7px}.rb57-k small{font-size:8.5px;letter-spacing:.04em}.rb57-k b{font-size:15px}.rb57-r{grid-template-columns:44px 1fr;gap:8px;padding:8px}.rb57-ring{width:44px;height:44px}.rb57-ring b{font-size:12px}.rb57-go{grid-column:1/-1;justify-self:stretch;padding:6px 10px}}
+/* f58 campus */
+.cp58{display:block;width:100%;height:auto;border-radius:14px;margin-top:6px;box-shadow:0 10px 30px -14px rgba(0,0,0,.6)}
+.cp58-l{font-size:11px;font-weight:800;letter-spacing:.04em}.cp58-2{display:none}.cp58-f{max-width:340px;margin:8px auto 0}
+.cp58-b{transition:opacity .3s}.cp58-b.dim{opacity:.28}.cp58-b.foc{filter:drop-shadow(0 0 10px rgba(255,220,120,.55))}
+.skills+.cp58,.cp58+.skills{margin-top:10px}
+.rib58{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:16px;background:rgba(6,10,20,.62);backdrop-filter:blur(4px)}
+.rib58-in{position:relative;overflow:hidden;max-width:640px;width:100%;text-align:center;animation:rib58 .5s cubic-bezier(.2,1.4,.4,1)}
+.rib58-t{font-size:26px;font-weight:900;margin:4px 0 6px;letter-spacing:-.01em}.rib58-in .btn{margin-top:8px}
+@keyframes rib58{from{transform:scale(.85);opacity:0}}
+.cf58{position:absolute;top:-12px;left:var(--x);width:7px;height:12px;background:hsl(var(--h) 85% 60%);border-radius:2px;animation:cf58 2.6s var(--d) linear infinite;pointer-events:none}
+@keyframes cf58{to{transform:translateY(560px) rotate(540deg)}}
+/* f59 world */
+.w59-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.w59-r{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}.w59-r:last-child{border-bottom:0}
+.w59-t{display:inline-flex;align-items:center;gap:7px;min-width:0}.w59-t .logo{width:24px;height:24px;font-size:8px;flex:none}.w59-t b{font-size:14px}
+.w59-r>.sub{flex:1 1 0;min-width:0;font-size:13px;line-height:1.35}.w59-t b{white-space:nowrap}.w59-r svg{flex:none;margin-left:auto}
+.w59-n{width:20px;font-weight:800;color:var(--muted);text-align:right}
+.w59-heat{flex:0 0 70px;height:7px;border-radius:9px;background:color-mix(in srgb,var(--line) 80%,transparent);overflow:hidden}.w59-heat i{display:block;height:100%;background:linear-gradient(90deg,#f0b429,#e5484d)}
+.pc59-l{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.pc59-c{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);color:inherit;font:inherit;cursor:pointer}
+.pc59-c:hover{border-color:var(--good,#0a8a5c)}
+.pv59{margin:8px 0;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,#2fbf71 14%,transparent);border:1px solid color-mix(in srgb,#2fbf71 40%,transparent);font-size:14px}
+.arc.arc-slump.active .abar i{background:linear-gradient(90deg,#6fb7ff,#b7e1ff)}.arc.arc-leap.active .abar i{background:linear-gradient(90deg,#2fbf71,#9ff0c4)}
+@media (max-width:600px){.w59-cols{grid-template-columns:1fr;gap:4px}.pc59-l{grid-template-columns:1fr}.cp58-1{display:none}.cp58-2{display:block}.rib58-t{font-size:21px}}
 /* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
@@ -2548,7 +2572,11 @@ body.ice .pc57-fm{color:rgba(13,34,54,0.85)}
 body.ice .pc57-fm small{color:rgba(13,34,54,0.6)}
 body.ice .pc57-fm.hot{color:var(--ta-d)}
 body.ice .pc57-fm.cold{color:var(--ta-d)}
-body.ice .rb57-ring::before{background:var(--panel,rgba(13,34,54,0.55))}/* ===== Ice Cold base (generated rules follow) ===== */
+body.ice .rb57-ring::before{background:var(--panel,rgba(13,34,54,0.55))}
+body.ice .rib58{background:rgba(255,255,255,0.86)}
+body.ice .w59-heat i{background:linear-gradient(90deg,var(--ta),#e5484d)}
+body.ice .pc59-c:hover{border-color:var(--good,#bed4e6)}
+body.ice .arc.arc-slump.active .abar i{background:linear-gradient(90deg,var(--ta),var(--ta))}/* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
 body.ice::before,body.ice::after{opacity:.0!important}
@@ -7482,8 +7510,8 @@ function startHero(){
 
 // ===================== VIEWS =====================
 const app=document.getElementById("app");
-const TAB_ICON={staff:"📋",tools:"🧰",settings:"⚙️",records:"📜",recruit:"🎯",finance:"💵",town:"🏙️",films:"🎬",nil:"💰",conspiracy:"🕵️",mp:"⛹️",arena:"🏟️",feed:"💬",weekly:"🗞️",preseason:"📖",locker:"🤝",practice:"🏋️",uniforms:"👕",trophies:"🏆",home:"🏠",news:"📰",schedule:"📅",standings:"📊",top25:"🏅",bracket:"🏀",leaders:"⭐",roster:"👥",plan:"📋",coach:"🧢",history:"🏛️"};
-const TABS=[["home","Home"],["mp","My Player"],["preseason","Preseason"],["news","News"],["weekly","This Week"],["schedule","Schedule"],["standings","Standings"],["top25","Rankings"],["bracket","Bracket"],["leaders","POY & stats"],["roster","Roster"],["practice","Practice"],["locker","Locker room"],["plan","Game plan"],["uniforms","Uniforms"],["coach","Coach"],["staff","Staff"],["arena","Arena"],["nil","NIL"],["feed","Courtside"],["conspiracy","Conspiracies"],["trophies","Trophy room"],["town","Town"],["films","Films"],["recruit","Recruiting"],["finance","Finances"],["records","Record book"],["tools","Tools"],["settings","Settings"],["history","History"]];
+const TAB_ICON={world:"🌎",staff:"📋",tools:"🧰",settings:"⚙️",records:"📜",recruit:"🎯",finance:"💵",town:"🏙️",films:"🎬",nil:"💰",conspiracy:"🕵️",mp:"⛹️",arena:"🏟️",feed:"💬",weekly:"🗞️",preseason:"📖",locker:"🤝",practice:"🏋️",uniforms:"👕",trophies:"🏆",home:"🏠",news:"📰",schedule:"📅",standings:"📊",top25:"🏅",bracket:"🏀",leaders:"⭐",roster:"👥",plan:"📋",coach:"🧢",history:"🏛️"};
+const TABS=[["home","Home"],["mp","My Player"],["preseason","Preseason"],["news","News"],["weekly","This Week"],["schedule","Schedule"],["standings","Standings"],["world","Around CBB"],["top25","Rankings"],["bracket","Bracket"],["leaders","POY & stats"],["roster","Roster"],["practice","Practice"],["locker","Locker room"],["plan","Game plan"],["uniforms","Uniforms"],["coach","Coach"],["staff","Staff"],["arena","Arena"],["nil","NIL"],["feed","Courtside"],["conspiracy","Conspiracies"],["trophies","Trophy room"],["town","Town"],["films","Films"],["recruit","Recruiting"],["finance","Finances"],["records","Record book"],["tools","Tools"],["settings","Settings"],["history","History"]];
 let lastView="",lastBase="",enterT=null,tabJump=false;
 function viewKey(){if(S&&S.phase==="h2h"&&!WATCH)return "h2h";return S?[S.tab,S.phase,S.off&&S.off.step,S.pv,!!WATCH,S.selShow&&S.selShow.done,S.selShow&&S.selShow.step,S.ybView,S.magIntro].join("|"):"select|"+TITLE.mode+"|"+H2H.tab+"|"+!!H2H.result}
 function render(){
@@ -7622,7 +7650,7 @@ function renderHub(){
   <nav class="navgroups" aria-label="Sections">${groups.map(([g,ks])=>{const items=tabs.filter(([k])=>ks.includes(k));return items.length?`<div class="navg"><span class="navl">${g}</span><div class="tabs" role="tablist">${items.map(([k,l])=>`<button class="tab ${S.tab===k?"on":""}" role="tab" aria-selected="${S.tab===k}" data-act="tab" data-t="${k}"><span class="ti" aria-hidden="true">${TAB_ICON[k]}</span>${l}${k==="feed"&&S.tab!=="feed"&&feedUnread()?`<span class="nbadge">${Math.min(99,feedUnread())}</span>`:dotHTML(S.tab!==k&&hasDot(k,B18))}</button>`).join("")}</div></div>`:""}).join("")}</nav>
   <div id="saveWarn" class="panel warn" ${saveErr?"":"hidden"}><b>Your progress isn't saving.</b><p>This browser's storage is full or turned off. Free up space or leave private browsing mode, then keep playing to save again.</p></div>
   ${S.tab==="home"?`<div class="hubgrid solo"><div class="hubmain">${isMP()?mpCard():""}${canEditSched()&&!isMP()?preSchedStep():`${mediaDayCard()}${mmCard()}${exhCard()}${bcOpen()?bcCallout():""}${(()=>{const ug=userGame();return isMP()?"":pressCard()})()}${S.phase==="ncaa"?tourneyCentral():""}${nextCard()}${dashHTML()}${(()=>{const ug=userGame();return ug?hypeCard(ug)+rivalryCard(ug)+rivalCoachCard(ug):""})()}${S.phase==="regular"&&S.day===0?coachTip():""}${ctPanel()}`}${side.length?`<details class="moreh" ${S.moreH?"open":""}><summary>More from around the game</summary><div class="moreh-in">${S.moreH?side.join(""):""}</div></details>`:""}</div></div>`
-    :`<section class="tabbody">${({nil:tabNIL,trophies:()=>trophyShelf()+tabTrophies(),bracket:()=>tourneyCentral()+tabBracket(),conspiracy:tabConspiracy,mp:tabMP,arena:()=>tabArena()+namingHTML()+courtDesigner()+studentExtras(),feed:()=>(S.phase==="regular"?debateCard():"")+tabFeed(),weekly:tabWeekly,preseason:tabPreseason,locker:lockerTab,practice:tabPractice,uniforms:tabUniforms,news:tabNews,schedule:tabSchedule,standings:tabStandings,top25:tabTop25,leaders:tabLeaders,roster:()=>dwinCard()+tabRoster()+anaHTML(),plan:()=>tabPlan()+pbookHTML(),coach:()=>tabCoach()+retireHTML(),history:()=>tabHistory()+rulesHTML(),town:townHTML,films:filmsHTML,recruit:()=>rtHTML(),finance:()=>finHTML(),staff:()=>staffHTML(),tools:()=>toolsHTML(),records:()=>recHTML(),settings:()=>settingsHTML()})[S.tab]()}</section>`}
+    :`<section class="tabbody">${({nil:tabNIL,trophies:()=>trophyShelf()+tabTrophies(),bracket:()=>tourneyCentral()+tabBracket(),conspiracy:tabConspiracy,mp:tabMP,arena:()=>tabArena()+namingHTML()+courtDesigner()+studentExtras(),feed:()=>(S.phase==="regular"?debateCard():"")+tabFeed(),weekly:tabWeekly,preseason:tabPreseason,locker:lockerTab,practice:tabPractice,uniforms:tabUniforms,news:tabNews,schedule:tabSchedule,standings:tabStandings,top25:tabTop25,leaders:tabLeaders,roster:()=>dwinCard()+tabRoster()+anaHTML(),plan:()=>tabPlan()+pbookHTML(),coach:()=>tabCoach()+retireHTML(),history:()=>tabHistory()+rulesHTML(),town:townHTML,films:filmsHTML,recruit:()=>rtHTML(),finance:()=>finHTML(),staff:()=>staffHTML(),tools:()=>toolsHTML(),records:()=>recHTML(),world:()=>(typeof world59==="function"?world59():""),settings:()=>settingsHTML()})[S.tab]()}</section>`}
   ${botbarHTML(tabs)}`;
 }
 function coachTip(){
@@ -10828,10 +10856,10 @@ const AREAS41=[
   ["home","🏠","Home",["home","news","weekly","feed","conspiracy","preseason","mp"]],
   ["team","👥","Team",["roster","practice","locker","plan","staff","coach","uniforms"]],
   ["recruit","🎯","Recruiting",["recruit","nil"]],
-  ["season","📅","Season",["schedule","standings","top25","bracket","leaders"]],
+  ["season","📅","Season",["schedule","standings","top25","bracket","leaders","world"]],
   ["program","🏛️","Program",["history","trophies","records","arena","town","finance","films","tools","settings"]],
 ];
-const SHORT41={home:"Home",news:"News",weekly:"This Week",feed:"Courtside",conspiracy:"Conspiracies",preseason:"Preseason",mp:"My Player",roster:"Roster",practice:"Practice",locker:"Locker room",plan:"Game plan",staff:"Staff",coach:"Coach",uniforms:"Uniforms",recruit:"Recruiting",nil:"NIL",schedule:"Schedule",standings:"Standings",top25:"Rankings",bracket:"Bracket",leaders:"Awards & stats",history:"History",trophies:"Trophy room",records:"Record book",arena:"Arena",town:"Town",finance:"Finances",films:"Films",tools:"Tools",settings:"Settings"};
+const SHORT41={world:"Around CBB",home:"Home",news:"News",weekly:"This Week",feed:"Courtside",conspiracy:"Conspiracies",preseason:"Preseason",mp:"My Player",roster:"Roster",practice:"Practice",locker:"Locker room",plan:"Game plan",staff:"Staff",coach:"Coach",uniforms:"Uniforms",recruit:"Recruiting",nil:"NIL",schedule:"Schedule",standings:"Standings",top25:"Rankings",bracket:"Bracket",leaders:"Awards & stats",history:"History",trophies:"Trophy room",records:"Record book",arena:"Arena",town:"Town",finance:"Finances",films:"Films",tools:"Tools",settings:"Settings"};
 function areaOf41(t){const a=AREAS41.find(x=>x[3].includes(t));return a?a[0]:"home"}
 function visTabs41(){try{return TABS.filter(([k])=>(k!=="bracket"||S.ncaa)&&(k!=="preseason"||(S.phase==="regular"&&!S.results.length))&&(k!=="weekly"||(S.weekly&&S.weekly.season===S.season))&&(k!=="mp"||isMP())&&!(isMP()&&typeof MP_HIDE!=="undefined"&&MP_HIDE.has(k))).map(x=>x[0])}catch(e){return TABS.map(x=>x[0])}}
 function areaTabs41(a){const v=new Set(visTabs41());const A=AREAS41.find(x=>x[0]===a);return A?A[3].filter(k=>v.has(k)):[]}
@@ -12318,7 +12346,248 @@ function patch57(){
   const rh=rtHTML;rtHTML=function(){let h=rh();try{if(G25()&&S.rt&&S.rt.pool){h=oddsRows57(h);h=board57()+h}}catch(e){}return h};
 }
 
-Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();patch52();patch53();patch54();patch55();patch56();patch57();
+// ===================== FACILITIES YOU CAN SEE =====================
+// Your campus, drawn. Every facility is a building that grows with its level: an empty lot, a brick
+// building, a glass-front renovation, then a lit-up modern tower in your colors. Charter flights is a
+// jet on the apron that gets bigger. Building an upgrade opens a ribbon-cutting moment.
+
+const FAC58={train:["Practice","🏋️"],med:["Sports med","🩺"],rec:["Recruiting","🤝"],film:["Film room","🎬"],acad:["Academics","📚"],travel:["Charter","✈️"]};
+const FAC58_K=["acad","rec","train","film","med","travel"];
+function lot58(k,l,x,c1,c2,id,foc){
+  const w=128,gy=210,cx=x+w/2;let g="";
+  if(k==="travel"){
+    g+=`<rect x="${x}" y="${gy-4}" width="${w}" height="10" fill="#3a4150"/><path d="M${x+8} ${gy+1}h${w-16}" stroke="#f6d35b" stroke-width="1.4" stroke-dasharray="7 6"/>`;
+    if(!l)g+=`<rect x="${x+20}" y="${gy-42}" width="${w-40}" height="38" fill="#6c737f"/><path d="M${x+16} ${gy-42}q${(w-32)/2} -22 ${w-32} 0z" fill="#7d8592"/><rect x="${x+38}" y="${gy-28}" width="${w-76}" height="24" fill="#2a2f38"/><text x="${cx}" y="${gy-46}" text-anchor="middle" font-size="8" fill="#e8ecf3" opacity=".8">BUS GARAGE</text>`;
+    else{const s=[.62,.82,1.05][l-1],jx=cx,jy=gy-22;
+      g+=`<g transform="translate(${jx} ${jy}) scale(${s})"><ellipse cx="0" cy="22" rx="56" ry="4" fill="#000" opacity=".3"/>
+        <path d="M-58 2q4-9 18-9h70q22 0 30 7q-6 7-30 8h-74q-10 0-14-6z" fill="#f4f6fa"/>
+        <path d="M-58 2q4-9 18-9h70q22 0 30 7q-8 2-30 2h-88z" fill="${c1}" opacity=".9"/>
+        <path d="M-8 2l-26 22h12l34-21z" fill="#dfe4ec"/><path d="M-46-6l-10-18h9l16 16z" fill="${c1}"/>
+        <path d="M-6-3l-14-12h8l20 11z" fill="#cfd5df"/>${[...Array(9)].map((_,i)=>`<circle cx="${-30+i*7}" cy="-1.5" r="1.6" fill="#1b2a44"/>`).join("")}
+        <path d="M44-2q5 0 8 4h-10z" fill="#1b2a44"/>${l>=3?`<text x="-6" y="9" text-anchor="middle" font-size="6" font-weight="800" fill="${c2}" letter-spacing="1">TEAM ONE</text>`:""}</g>`;
+      if(l>=2)g+=`<rect x="${x+4}" y="${gy-60}" width="34" height="56" fill="#59606d"/><path d="M${x+4} ${gy-60}h34l-6-8h-22z" fill="#6f7785"/><rect x="${x+10}" y="${gy-50}" width="22" height="7" fill="#9fd6ff" opacity=".8"/>`}
+  }else if(!l){
+    g+=`<rect x="${x+6}" y="${gy-6}" width="${w-12}" height="8" fill="#7a5a3a"/><path d="M${x+6} ${gy-6}v-20M${x+w-6} ${gy-6}v-20M${x+6} ${gy-22}h${w-12}M${x+6} ${gy-14}h${w-12}" stroke="#b9bfc8" stroke-width="1.2"/>
+      <rect x="${cx-26}" y="${gy-52}" width="52" height="24" rx="2" fill="#f2b632"/><path d="M${cx-14} ${gy-28}v22M${cx+14} ${gy-28}v22" stroke="#6b4c1e" stroke-width="2.4"/>
+      <text x="${cx}" y="${gy-42}" text-anchor="middle" font-size="7" font-weight="800" fill="#1b1b1b">COMING</text><text x="${cx}" y="${gy-33}" text-anchor="middle" font-size="7" font-weight="800" fill="#1b1b1b">SOON</text>
+      <path d="M${x+w-30} ${gy-6}l8-14h6l8 14z" fill="#e66b1d"/><path d="M${x+w-27} ${gy-12}h12" stroke="#fff" stroke-width="1.6"/>`;
+  }else if(l===1){
+    const h=70,y=gy-h;g+=`<rect x="${x+10}" y="${y}" width="${w-20}" height="${h}" fill="url(#br58${id})"/><rect x="${x+6}" y="${y-6}" width="${w-12}" height="7" fill="#5a2e22"/>
+      ${[0,1].map(r=>[0,1,2,3,4].map(c=>`<rect x="${x+18+c*20}" y="${y+10+r*24}" width="11" height="14" fill="#2a3346"/><rect x="${x+18+c*20}" y="${y+10+r*24}" width="11" height="5" fill="#9cc3e8" opacity=".35"/>`).join("")).join("")}
+      <rect x="${cx-9}" y="${gy-20}" width="18" height="20" fill="#3b2218"/><rect x="${cx-22}" y="${y-18}" width="44" height="11" fill="${c1}"/><text x="${cx}" y="${y-10}" text-anchor="middle" font-size="7" font-weight="800" fill="${c2}">${FAC58[k][1]}</text>`;
+  }else if(l===2){
+    const h=100,y=gy-h;g+=`<rect x="${x+4}" y="${y}" width="${w-8}" height="${h}" fill="#c7ccd4"/><rect x="${x+4}" y="${y}" width="${w-8}" height="5" fill="${c1}"/>
+      <rect x="${x+14}" y="${y+12}" width="${w-28}" height="${h-12}" fill="url(#gl58${id})"/>
+      ${[1,2,3,4,5].map(i=>`<path d="M${x+14+i*(w-28)/6} ${y+12}v${h-12}" stroke="#e9edf3" stroke-width="1" opacity=".6"/>`).join("")}${[1,2,3].map(i=>`<path d="M${x+14} ${y+12+i*(h-12)/4}h${w-28}" stroke="#e9edf3" stroke-width="1" opacity=".55"/>`).join("")}
+      <rect x="${x+w-26}" y="${y+16}" width="12" height="44" fill="${c1}"/><text x="${x+w-20}" y="${y+40}" text-anchor="middle" font-size="9" fill="${c2}">${FAC58[k][1]}</text>
+      <rect x="${cx-12}" y="${gy-22}" width="24" height="22" fill="#1b2a44" opacity=".85"/>`;
+  }else{
+    const h=136,y=gy-h;g+=`<rect x="${x+2}" y="${y+30}" width="${w-4}" height="${h-30}" fill="#1c2535"/><path d="M${x+14} ${y+30}V${y}h${w-28}v${30}" fill="#1c2535"/>
+      <rect x="${x+16}" y="${y+4}" width="${w-32}" height="${h-4}" fill="url(#tw58${id})"/>
+      ${[...Array(9)].map((_,r)=>[...Array(7)].map((_,c)=>{const on=hashN(`${id}${k}${r}${c}`)%5;return on?`<rect x="${x+20+c*13.5}" y="${y+10+r*14}" width="9" height="8" fill="#ffd98a" opacity="${(.25+on*.15).toFixed(2)}"/>`:""}).join("")).join("")}
+      ${[0,1,2,3].map(i=>`<rect x="${x+16+i*(w-36)/3}" y="${y+4}" width="4" height="${h-4}" fill="${c1}"/>`).join("")}
+      <rect x="${x+2}" y="${gy-26}" width="${w-4}" height="26" fill="url(#gl58${id})"/><rect x="${x+2}" y="${gy-28}" width="${w-4}" height="3" fill="${c1}"/>
+      <rect x="${cx-24}" y="${y-14}" width="48" height="14" rx="3" fill="${c1}" filter="url(#gw58${id})"/><text x="${cx}" y="${y-4}" text-anchor="middle" font-size="9" font-weight="800" fill="${c2}">${FAC58[k][1]}</text>
+      <path d="M${x+8} ${gy}l-16 -${h+30}M${x+w-8} ${gy}l16 -${h+30}" stroke="#fff" stroke-width="10" opacity=".05"/>`;
+  }
+  const pips=[0,1,2].map(i=>`<circle cx="${cx-10+i*10}" cy="${gy+30}" r="3.2" fill="${i<l?c1:"none"}" stroke="${i<l?c1:"#8a93a3"}" stroke-width="1.2"/>`).join("");
+  return `<g class="cp58-b${foc&&foc!==k?" dim":""}${foc===k?" foc":""}">${g}<text x="${cx}" y="${gy+20}" text-anchor="middle" class="cp58-l" fill="#e8eefb">${FAC58[k][0]}</text>${pips}</g>`;
+}
+function campus58(foc,rows){
+  rows=rows||1;const t=T(S.user),c1=t.c1||"#1d5fb8",c2=t.c2||"#fff",id="c"+(foc||"")+rows,per=6/rows,RW=per*147+12,RH=252;
+  const tree=x=>`<g><rect x="${x-1.5}" y="196" width="3" height="14" fill="#5a3d24"/><circle cx="${x}" cy="190" r="9" fill="#2f6b3a"/><circle cx="${x-4}" cy="193" r="6" fill="#3c8048"/></g>`,lamp=x=>`<g><path d="M${x} 210v-30" stroke="#5d6573" stroke-width="1.6"/><circle cx="${x}" cy="179" r="2.6" fill="#ffe7a8"/><circle cx="${x}" cy="179" r="9" fill="#ffe7a8" opacity=".18"/></g>`;
+  const tot=FAC58_K.reduce((s,k)=>s+fac(k),0);
+  const row=r=>{const ks=FAC58_K.slice(r*per,r*per+per);return `<g transform="translate(0 ${r*RH})"><rect width="${RW}" height="${RH}" fill="url(#sk58${id})"/>
+    ${[...Array(Math.round(26/rows))].map((_,i)=>`<circle cx="${(hashN("s"+r+i)%RW)}" cy="${hashN("y"+r+i)%90}" r="${.6+hashN("r"+i)%10/10}" fill="#fff" opacity="${.3+hashN("o"+i)%5/10}"/>`).join("")}
+    ${r===0?`<path d="${rows>1?"M80 128q146-70 292 0v40H80z":"M300 128q150-70 300 0v40H300z"}" fill="#141d2f" opacity=".85"/><text x="${rows>1?226:450}" y="122" text-anchor="middle" font-size="10" font-weight="800" fill="#cfd8ea" opacity=".55" letter-spacing="2">${esc((t.arena||"ARENA").toUpperCase()).slice(0,30)}</text>`:""}
+    <rect y="206" width="${RW}" height="46" fill="#22402a"/><rect y="206" width="${RW}" height="3" fill="#2f5a3a"/>
+    ${ks.slice(1).map((_,i)=>tree(148+i*147)+lamp(154+i*147)).join("")}
+    ${ks.map((k,i)=>lot58(k,fac(k),10+i*147,c1,c2,id,foc)).join("")}</g>`};
+  let vb=`0 0 ${RW} ${RH*rows}`;if(foc){const i=FAC58_K.indexOf(foc);vb=`${clamp(10+i*147-36,0,RW-200)} 46 200 206`}
+  return `<svg class="cp58${rows>1?" cp58-2":foc?" cp58-f":" cp58-1"}" viewBox="${vb}" role="img" aria-label="Your campus: ${FAC58_K.map(k=>`${FAC58[k][0]} level ${fac(k)}`).join(", ")}">
+    <defs><linearGradient id="sk58${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1730"/><stop offset=".6" stop-color="#22325a"/><stop offset="1" stop-color="${c1}" stop-opacity=".55"/></linearGradient>
+      <pattern id="br58${id}" width="12" height="6" patternUnits="userSpaceOnUse"><rect width="12" height="6" fill="#8d4a36"/><path d="M0 5.5h12M6 0v3M0 3h12M2 3v3" stroke="#6e3527" stroke-width=".8"/></pattern>
+      <linearGradient id="gl58${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bfe3ff"/><stop offset=".5" stop-color="#5d8fc4"/><stop offset="1" stop-color="#26466e"/></linearGradient>
+      <linearGradient id="tw58${id}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2b4466"/><stop offset=".5" stop-color="#3f6592"/><stop offset="1" stop-color="#1f3350"/></linearGradient>
+      <filter id="gw58${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+    ${[...Array(rows)].map((_,r)=>row(r)).join("")}
+    ${foc?"":`<text x="${RW-10}" y="16" text-anchor="end" font-size="10" font-weight="800" fill="#e8eefb" opacity=".8">${tot}/18 BUILT</text>`}</svg>`;
+}
+const campusBoth58=()=>campus58(null,1)+campus58(null,2);
+function campusPanel58(note){
+  if(!G25())return "";const tot=FAC58_K.reduce((s,k)=>s+fac(k),0);
+  const tier=tot>=15?"One of the best setups in the country.":tot>=10?"Facilities recruits notice.":tot>=5?"Getting there. Recruits see the cranes.":"Bare bones. Every upgrade shows.";
+  return `<div class="panel cp58-p" data-c="blue"><div class="row" style="justify-content:space-between"><h3>🏗️ Your campus</h3><span class="tag">${tot}/18</span></div>${campusBoth58()}<p class="sub" style="margin:8px 0 0">${tier}${note?" "+note:""}</p></div>`;
+}
+function rib58HTML(){
+  const R=S.rib58;if(!R||!FAC[R.k])return "";
+  return `<div class="rib58" role="dialog" aria-label="Ribbon cutting"><div class="rib58-in panel">${[...Array(28)].map((_,i)=>`<i class="cf58" style="--x:${hashN("x"+i)%100}%;--d:${(hashN("d"+i)%20)/10}s;--h:${hashN("h"+i)%360}"></i>`).join("")}
+    <span class="eyebrow">✂️ Ribbon cutting · level ${R.l}</span><div class="rib58-t">${esc(FAC[R.k][0])}</div>${campus58(R.k)}
+    <p>${esc(FAC[R.k][1])}.</p><p class="sub">${R.l>=3?"Fully built. This is a showpiece now: recruits on visits will see it first.":"The building grows with every level. Recruits notice."}</p>
+    <button class="btn big" data-act="rib58x">✂️ Cut the ribbon</button></div></div>`;
+}
+function patch58(){
+  const ta=tabArena;tabArena=function(){const h=ta();let c="";try{if(G25())c=campusPanel58("Build upgrades on the Finances page or in the offseason.")}catch(e){}return c+h};
+  const fh=finHTML;finHTML=function(){const h=fh();try{return campusPanel58()+h}catch(e){return h}};
+  const fc=facHTML;facHTML=function(b){const h=fc(b);try{return (G25()?campusBoth58():"")+h}catch(e){return h}};
+  const wrap=n=>{const f=ACT[n];if(!f)return;ACT[n]=function(d){const l0=fac(d.k);const r=f.apply(this,arguments);try{const l=fac(d.k);if(l>l0&&G25()){S.rib58={k:d.k,l};gtoast(FAC58[d.k][1],"Ribbon cutting",`${FAC[d.k][0]} · level ${l}`,"#7fe0a6")}}catch(e){}return r}};
+  wrap("fac");wrap("finFac");
+  ACT.rib58x=()=>{S.rib58=null};
+  const r0=render;render=function(){r0();try{if(S&&S.rib58&&app.insertAdjacentHTML&&!app.querySelector(".rib58"))app.insertAdjacentHTML("beforeend",rib58HTML())}catch(e){}};
+}
+
+// ===================== LIVING WORLD + COACHING STAFF MOVES =====================
+// Every other program has a head coach with a quality rating, a tenure and a seat that heats up when the
+// team underperforms its expectations. After each season the carousel spins: coaches get fired, hot
+// mid-major coaches move up (opening their old jobs), and your former assistants run programs of their own.
+// Good coaches lift a program over the years and bad ones sink it, so blue-bloods can fade and risers can arrive.
+// When one of your assistants is hired away, the offseason staff step asks you to pick a replacement.
+
+const R59=()=>Math.random();
+function w59(){
+  if(!G25())return null;
+  if(!S.w59){S.w59={c:{},log:[],ph:{},v:1};}
+  const W=S.w59;
+  for(const t of S.teams){if(t.id===S.user)continue;if(!W.c[t.id]){const c=coachOf(t),q=clamp(Math.round(3+(R59()+R59()-1)*1.6+(t.pres-2.5)*.3),1,5);W.c[t.id]={n:c.n,q,since:S.season-Math.floor(R59()*9),w:0,l:0,nc:0,heat:0}}}
+  return W;
+}
+const exp59=t=>.38+t.pres*.07;
+function seatOf59(t){const W=w59(),c=W&&W.c[t.id];if(!c)return 0;const r=record(t.id),g=r.w+r.l,yrs=S.season-c.since;
+  const now=g>=6?r.w/g-exp59(t):0;return clamp(-(c.heat*.6+now*(g>=6?.8:0))+(yrs<2?-.2:0),-.5,.6)}
+function newName59(){return `${FIRST[Math.floor(R59()*FIRST.length)]} ${LAST[Math.floor(R59()*LAST.length)]}`}
+function setCoach59(t,c){const W=w59();W.c[t.id]=c;t.cn=c.n;t.cp=null}
+
+// Runs at the end of each season, before the offseason starts.
+function carousel59(){
+  const W=w59();if(!W)return;const N=S.ncaa||{seed:{}},yr=S.season,fired=[],hired=[];
+  for(const t of S.teams){if(t.id===S.user)continue;const c=W.c[t.id];const r=record(t.id),g=Math.max(1,r.w+r.l),wp=r.w/g,perf=wp-exp59(t)+(N.seed&&N.seed[t.id]?.06:0)+ncaaWins(t.id)*.03;
+    c.w+=r.w;c.l+=r.l;if(N.seed&&N.seed[t.id])c.nc++;if(N.champ===t.id)c.ti=(c.ti||0)+1,c.lt=yr;
+    c.heat=c.heat*.45+perf;
+    // Coach quality slowly moves the program (recruiting and development follow the coach).
+    t.pres=clamp(t.pres+(c.q-(3+(t.pres-2.5)*.3))*.045,presFloor(t),5);
+    (W.ph[t.id]=W.ph[t.id]||[]).push(Math.round(t.pres*100)/100);if(W.ph[t.id].length>14)W.ph[t.id].shift();
+  }
+  (W.ph[S.user]=W.ph[S.user]||[]).push(Math.round(T(S.user).pres*100)/100);if(W.ph[S.user].length>14)W.ph[S.user].shift();
+  // Firings and retirements
+  for(const t of S.teams){if(t.id===S.user)continue;const c=W.c[t.id],yrs=yr-c.since+1;if(c.lt&&yr-c.lt<4)continue;
+    let p=0;if(yrs>=3&&c.heat<-.12)p=.28+(-.12-c.heat)*2.5;else if(yrs>=5&&c.heat<-.07)p=.12;if(t.pres>=3.8)p*=1.2;if(c.nc>=yrs*.6)p*=.4;
+    const ret=yrs>=14&&R59()<.12;
+    if(ret||R59()<Math.min(.9,p)){fired.push({t:t.id,n:c.n,rec:`${c.w}-${c.l}`,yrs,why:ret?"retired":"fired"})}}
+  // Hiring: the best open jobs pick first. Hot coaches at smaller programs move up and open their own job.
+  const open=fired.map(f=>f.t),moved=new Set();
+  let guard=0;while(open.length&&guard++<200){open.sort((a,b)=>T(b).pres-T(a).pres);const tid=open.shift(),t=T(tid);
+    const cand=S.teams.filter(x=>x.id!==S.user&&x.id!==tid&&!open.includes(x.id)&&!moved.has(x.id)&&x.pres<=t.pres-.5&&W.c[x.id]&&W.c[x.id].heat>.06&&yr-W.c[x.id].since>=1)
+      .map(x=>[x,W.c[x.id].q+W.c[x.id].heat*4+R59()]).sort((a,b)=>b[1]-a[1]);
+    if(cand.length&&R59()<.55){const [x]=cand[0],oc=W.c[x.id];setCoach59(t,{...oc,since:yr+1,w:0,l:0,nc:0,heat:0,prev:x.id});moved.add(x.id);open.push(x.id);
+      hired.push({t:tid,n:oc.n,from:`moves up from ${x.name}`,up:true,tree:!!oc.tree});news(`🎠 ${t.name} hired ${oc.n} away from ${x.name}.`);}
+    else{const q=clamp(Math.round(2+R59()*2.4+(t.pres>=4?.6:0)),1,5),n=newName59();setCoach59(t,{n,q,since:yr+1,w:0,l:0,nc:0,heat:0});
+      hired.push({t:tid,n,from:pick(["top assistant at a power program","NBA assistant","Division II head coach","longtime associate head coach","former player, ex-assistant"])});}
+  }
+  for(const f of fired){const t=T(f.t);news(`${f.why==="retired"?"👋":"🔥"} ${f.n} ${f.why==="retired"?"retired from":"was fired by"} ${t.name} after ${f.yrs} season${f.yrs===1?"":"s"} (${f.rec}).`);
+    if(t.pres>=4&&f.why!=="retired")gtoast("🔥","Coaching carousel",`${t.abbr} fires ${f.n}`,"#ff8a5c")}
+  W.log.push({season:yr,fired,hired});if(W.log.length>12)W.log.shift();
+}
+// After f34 moves your assistant to a head-coaching job, make him that school's real head coach.
+function treeHire59(){
+  const W=w59(),s=typeof staff==="function"?staff():null;if(!W||!s)return;const yr=S.season;
+  for(const e of s.tree){if(e.hc59)continue;e.hc59=1;const t=T(e.to);if(!t)continue;const old=W.c[t.id];
+    setCoach59(t,{n:e.n,q:clamp(3+(R59()<.5?1:0),1,5),since:yr+1,w:0,l:0,nc:0,heat:0,tree:1});
+    const L=W.log.at(-1);if(L&&L.season===yr){L.hired.push({t:t.id,n:e.n,from:`your ${ROLES[e.role][0].toLowerCase()}`,tree:true});if(old)L.fired.push({t:t.id,n:old.n,rec:`${old.w}-${old.l}`,yrs:yr-old.since+1,why:"replaced"})}
+    S.poach59={role:e.role,n:e.n,to:t.id,season:yr}}
+}
+function treeLine59(t){const W=w59(),c=W&&W.c[t.id];return c&&c.tree?c:null}
+// Home card when an assistant has been hired away.
+function poachCard59(){
+  const P=S.poach59,s=typeof staff==="function"?staff():null;if(!P||!s||s.a[P.role]){if(P&&s&&s.a[P.role])S.poach59=null;return ""}
+  const pool=poolFor().c[P.role]||[];
+  return `<div class="panel pc59" data-c="good"><span class="eyebrow">🌳 Your coaching tree grows</span><h3>${esc(P.n)} is the new head coach at ${esc(T(P.to).name)}</h3>
+    <p class="sub">That leaves your ${esc(ROLES[P.role][0].toLowerCase())} job open. Pick a replacement, or a grad assistant gets promoted before the season.</p>
+    <div class="pc59-l">${pool.map((c,i)=>`<button class="pc59-c" data-act="stPick" data-k="${P.role}" data-i="${i}"><b>${esc(c.n)}</b><span class="stars">${stars5(c.r)}</span><span class="sub">${esc(c.from)} · ${M$(salary(c))}/yr</span></button>`).join("")}</div></div>`;
+}
+// ---- The World page ----
+function spark59(a,col){if(!a||a.length<2)return "";const mn=Math.min(...a)-.1,mx=Math.max(...a)+.1,w=70,h=20;const pts=a.map((v,i)=>`${(i*w/(a.length-1)).toFixed(1)},${(h-(v-mn)/(mx-mn)*h).toFixed(1)}`).join(" ");return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linejoin="round"/></svg>`}
+function tm59(id){const t=T(id);return `<span class="w59-t">${logo(t,"sm")}<b>${esc(t.name)}</b></span>`}
+function world59(){
+  const W=w59();if(!W)return `<div class="panel"><p class="muted">The college hoops world page is for your own program.</p></div>`;
+  const L=W.log.at(-1),u=S.user;
+  const car=L?`<div class="w59-cols"><div><span class="eyebrow">Out</span>${L.fired.length?L.fired.slice().sort((a,b)=>T(b.t).pres-T(a.t).pres).slice(0,8).map(f=>`<div class="w59-r">${tm59(f.t)}<span class="sub">${esc(f.n)} · ${f.rec} · ${f.why==="retired"?"retired":f.why==="replaced"?"replaced":"fired"}</span></div>`).join(""):'<p class="muted">Nobody lost a job.</p>'}</div>
+    <div><span class="eyebrow">In</span>${L.hired.length?L.hired.slice().sort((a,b)=>T(b.t).pres-T(a.t).pres).slice(0,8).map(h=>`<div class="w59-r">${tm59(h.t)}<span class="sub">${h.tree?"🌳 ":""}${esc(h.n)} · ${esc(h.from)}</span></div>`).join(""):'<p class="muted">No new hires.</p>'}</div></div>
+    <p class="sub">${L.fired.length} job${L.fired.length===1?"":"s"} changed hands after the ${seasonLabel(L.season)} season.</p>`:`<p class="muted">The coaching carousel spins after the season. Check the hot seat below to see who's in trouble.</p>`;
+  const seats=S.teams.filter(t=>t.id!==u&&W.c[t.id]&&S.season-W.c[t.id].since>=2).map(t=>[t,seatOf59(t)]).filter(([,s])=>s>.08).sort((a,b)=>b[0].pres-a[0].pres+(b[1]-a[1])*6).slice(0,8);
+  const hot=seats.length?seats.map(([t,s])=>{const c=W.c[t.id],r=record(t.id);return `<div class="w59-r">${tm59(t.id)}<span class="sub">${esc(c.n)} · year ${S.season-c.since+1} · ${r.w}-${r.l} this season</span><span class="w59-heat"><i style="width:${Math.round(clamp(s/.5,0,1)*100)}%"></i></span></div>`}).join(""):'<p class="muted">No one is in serious trouble right now.</p>';
+  const ph=W.ph,mv=S.teams.filter(t=>ph[t.id]&&ph[t.id].length>=3).map(t=>{const a=ph[t.id],b=a[Math.max(0,a.length-6)];return [t,a.at(-1)-b,a]});
+  const rise=mv.slice().sort((a,b)=>b[1]-a[1]).filter(x=>x[1]>.15).slice(0,5),fall=mv.slice().sort((a,b)=>a[1]-b[1]).filter(x=>x[1]<-.15).slice(0,5);
+  const mvRow=([t,d,a])=>`<div class="w59-r">${tm59(t.id)}${spark59(a,d>0?"var(--good,#0a8a5c)":"var(--bad,#c0264a)")}<span class="tag ${d>0?"good":"bad"}">${d>0?"▲":"▼"} ${Math.abs(d).toFixed(1)}</span></div>`;
+  const pw=S.teams.slice().sort((a,b)=>b.pres-a.pres).slice(0,8);
+  const tree=S.teams.filter(t=>W.c[t.id]&&W.c[t.id].tree);
+  return `<div class="panel w59" data-c="blue"><h3>🎠 Coaching carousel</h3>${car}</div>
+    <div class="panel w59" data-c="bad"><h3>🔥 Hot seat</h3><p class="sub">Coaches whose teams are falling short of what their schools expect.</p>${hot}</div>
+    ${tree.length?`<div class="panel w59" data-c="good"><h3>🌳 Your coaching tree, running programs</h3>${tree.map(t=>{const c=W.c[t.id],r=record(t.id);return `<div class="w59-r">${tm59(t.id)}<span class="sub">${esc(c.n)} · ${c.w+r.w}-${c.l+r.l} as head coach${c.nc?` · ${c.nc} NCAA trip${c.nc>1?"s":""}`:""}</span></div>`}).join("")}</div>`:""}
+    <div class="panel w59" data-c="amber"><h3>📈 Programs on the move</h3>${mv.length?`<div class="w59-cols"><div><span class="eyebrow">Rising</span>${rise.map(mvRow).join("")||'<p class="muted">Nobody yet.</p>'}</div><div><span class="eyebrow">Falling</span>${fall.map(mvRow).join("")||'<p class="muted">Nobody yet.</p>'}</div></div>`:'<p class="muted">After a few seasons you\'ll see which programs are climbing and which are fading.</p>'}
+      <p class="sub">Program strength moves with winning, March runs and the coach in charge. Great coaches build; bad ones sink even blue-bloods.</p></div>
+    <div class="panel w59"><h3>👑 Power programs right now</h3>${pw.map((t,i)=>{const c=W.c[t.id];return `<div class="w59-r"><span class="w59-n">${i+1}</span>${tm59(t.id)}<span class="sub">${t.id===u?"You":`${esc(c.n)} · ${"★".repeat(c.q)}`} · year ${t.id===u?"":S.season-c.since+1}</span></div>`}).join("")}</div>`;
+}
+function pvTree59(g){const u=S.user,o=g.h===u?g.a:g.h;if(o==null)return "";const c=treeLine59(T(o));if(!c)return "";
+  return `<div class="pv59"><b>🌳 Family reunion.</b> ${esc(c.n)} used to coach on your staff. Now he runs ${esc(T(o).name)}${c.w+c.l?` (${c.w}-${c.l})`:""}. He knows every one of your sets.</div>`}
+
+function patch59(){
+  const bo=beginOffseason;beginOffseason=function(){try{if(G25())carousel59()}catch(e){}const r=bo.apply(this,arguments);try{if(G25())treeHire59()}catch(e){}return r};
+  const sh=staffHTML;staffHTML=function(){let p="";try{if(G25())p=poachCard59()}catch(e){}return p+sh.apply(this,arguments)};
+  const dh=dashHTML;dashHTML=function(){let p="";try{if(G25()&&S.phase==="offseason")p=poachCard59()}catch(e){}return p+dh.apply(this,arguments)};
+  const pv=previewHTML43;previewHTML43=function(){let h=pv();try{if(h&&G25()){const g=userGame(),i=h.indexOf('<div class="pg43-mu">');if(g&&i>0)h=h.slice(0,i)+pvTree59(g)+h.slice(i)}}catch(e){}return h};
+  const sp=ACT.stPick;if(sp)ACT.stPick=function(d){const r=sp.apply(this,arguments);try{if(S.poach59&&staff().a[S.poach59.role])S.poach59=null}catch(e){}return r};
+}
+
+// ===================== PLAYER STORYLINES 2.0 =====================
+// New arcs that come out of how players actually play: a shooting slump that starts mid-season and ends
+// when he breaks out of it, and "the leap" for a returner who made a big jump over the summer. Every arc
+// now has beats along the way (halfway, closing in) instead of only a start and an ending.
+
+Object.assign(ARC_T,{slump:"Shooting slump",leap:"The leap"});
+let BEAT60=0;const ppg60=p=>p.s&&p.s.g?p.s.pts/p.s.g:0;
+function snap60(){const u=S.user;S.arc60={season:S.season,m:{}};for(const p of T(u).roster)S.arc60.m[p.id]=[p.ovr,Math.round(ppg60(p)*10)/10,p.yr]}
+function leapAdd60(L){
+  const A=S.arc60;if(!A||A.season!==S.season-1||S.arcs.l60)return;S.arcs.l60=1;
+  const c=T(S.user).roster.filter(p=>A.m[p.id]&&p.ovr-A.m[p.id][0]>=5&&!L.some(a=>a.pid===p.id)).sort((a,b)=>(b.ovr-A.m[b.id][0])-(a.ovr-A.m[a.id][0]))[0];
+  if(!c)return;const [o0,pp]=A.m[c.id],goal=Math.max(8,Math.round(pp+5)),yl=["Freshman","Sophomore","Junior","Senior","Fifth-year"][c.yr]||"";
+  L.push({k:"leap",pid:c.id,st:"active",prog:0,goal,txt:`${c.n} came back ${c.ovr-o0} points better (${o0} → ${c.ovr}). ${yl} leap? He needs ${goal} a game.`});
+  news(`📈 Summer story: ${c.n} added ${c.ovr-o0} overall points. Everybody in practice noticed.`);
+}
+function beat60(a,p){
+  if(a.st!=="active"||!p)return;const g=a.k==="breakout"||a.k==="leap"?(a.k==="breakout"?12:a.goal):a.k==="thirty"?30:0;if(!g)return;
+  const f=a.prog/g;a.bt=a.bt||0;
+  if(f>=.5&&a.bt<1&&p.s.g>=4){a.bt=1;BEAT60++;news(`📖 ${ARC_T[a.k]}: ${p.n} is halfway there (${a.k==="thirty"?`season high ${a.prog}`:`${a.prog} ppg`}).`)}
+  if(f>=.83&&a.bt<2&&p.s.g>=6){a.bt=2;BEAT60++;news(`📖 ${ARC_T[a.k]}: ${p.n} is closing in. ${a.k==="thirty"?`He just put up ${a.prog}.`:`${a.prog} a game, goal ${g}.`}`)}
+}
+function after60(gm){
+  if(isMP()||S.phase==="h2h")return;const u=S.user;if(gm.h!==u&&gm.a!==u)return;const L=S.lastGame;if(!L)return;const list=arcs();
+  for(const a of list){const p=PL[a.pid];if(!p)continue;const b=L.box&&L.box[p.id];
+    if(a.k==="leap"&&a.st==="active"){a.prog=Math.round(ppg60(p)*10)/10;if(p.s.g>=12&&a.prog>=a.goal)arcDone(a,true,`${p.n} made the leap: ${a.prog} points a game.`)}
+    if(a.k==="slump"&&a.st==="active"&&b){a.prog=b.pts;if(b.pts>=a.goal)arcDone(a,true,`${p.n} snapped out of it with ${b.pts} points against ${T(gm.h===u?gm.a:gm.h).name}.`)}
+    beat60(a,p)}
+  // Start a slump when a scorer goes cold for four straight games.
+  if(S.phase!=="regular")return;
+  for(const p of T(u).roster){const pp=ppg60(p);if(p.s.g<8||pp<9||p.inj)continue;if(list.some(a=>a.pid===p.id&&a.k==="slump"))continue;
+    const gl=(p.gl||[]).filter(x=>x.length>7).slice(-4);if(gl.length<4)continue;const avg=gl.reduce((s,x)=>s+x[4],0)/4;
+    if(avg<=pp*.55){const goal=Math.max(12,Math.round(pp*1.15));list.push({k:"slump",pid:p.id,st:"active",prog:0,goal,txt:`${p.n} is ice cold: ${avg.toFixed(1)} a game over his last 4 (he averages ${pp.toFixed(1)}). He needs a ${goal}-point night to break out.`});
+      news(`🥶 ${p.n} is in a slump: ${avg.toFixed(1)} points a game over his last four.`);break}}
+}
+function arcsCard60(){
+  const L=arcs();if(!L.length)return "";const S0=L.slice().sort((a,b)=>(a.st==="active"?0:1)-(b.st==="active"?0:1)).slice(0,6);
+  return `<div class="panel" data-c="amber"><h3>Storylines</h3><div class="arcs">${S0.map(a=>{const p=PL[a.pid];
+    const pct=a.st==="done"?100:a.k==="walkon"?a.prog/a.goal*100:a.k==="breakout"?Math.min(100,a.prog/12*100):a.k==="thirty"?Math.min(100,a.prog/30*100):a.k==="leap"?Math.min(100,a.prog/a.goal*100):a.k==="slump"?Math.min(100,a.prog/a.goal*100):a.st==="active"?35:0;
+    const sub=a.k==="breakout"||a.k==="leap"?`${a.prog} ppg${a.k==="leap"?` · goal ${a.goal}`:""}`:a.k==="thirty"?`Season high: ${a.prog}`:a.k==="walkon"?`${a.prog}/${a.goal} games`:a.k==="slump"&&a.st==="active"?`Last game: ${a.prog} · needs ${a.goal}`:"";
+    return `<div class="arc ${a.st} arc-${a.k}"><b>${a.st==="done"?"✅":a.st==="failed"?"❌":a.k==="slump"?"🥶":a.k==="leap"?"📈":"📖"} ${esc(ARC_T[a.k])}</b><span class="sub">${esc(a.txt)}</span><div class="abar"><i style="width:${pct}%"></i></div>${sub?`<span class="sub">${sub}</span>`:""}</div>`}).join("")}</div></div>`;
+}
+function patch60(){
+  const a0=arcs;arcs=function(){const L=a0.apply(this,arguments);try{if(!isMP()&&S.arcs&&S.arcs.list===L)leapAdd60(L)}catch(e){}return L};
+  const aa=arcAfter;arcAfter=function(gm){const r=aa.apply(this,arguments);try{after60(gm)}catch(e){}return r};
+  arcsCard=arcsCard60;
+  const tr=tabRoster;tabRoster=function(){const h=tr.apply(this,arguments);let a="";try{if(G25()&&!isMP()&&S.phase!=="offseason")a=arcsCard60()}catch(e){}return h+a};
+  const bo=beginOffseason;beginOffseason=function(){try{if(G25())snap60()}catch(e){}return bo.apply(this,arguments)};
+}
+
+Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();patch52();patch53();patch54();patch55();patch56();patch57();patch58();patch59();patch60();
 window.claude?.hot?.snapshot?.(()=>({S}));
 // One-time repair for saves from before the development fix: a practice drill let your players climb to 99.
 // Ratings above 84 on teams you've coached are pulled back toward realistic levels; everyone keeps their rank order.

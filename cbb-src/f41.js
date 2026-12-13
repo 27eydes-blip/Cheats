@@ -6,10 +6,10 @@ const AREAS41=[
   ["home","🏠","Home",["home","news","weekly","feed","conspiracy","preseason","mp"]],
   ["team","👥","Team",["roster","practice","locker","plan","staff","coach","uniforms"]],
   ["recruit","🎯","Recruiting",["recruit","nil"]],
-  ["season","📅","Season",["schedule","standings","top25","bracket","leaders"]],
+  ["season","📅","Season",["schedule","standings","top25","bracket","leaders","world"]],
   ["program","🏛️","Program",["history","trophies","records","arena","town","finance","films","tools","settings"]],
 ];
-const SHORT41={home:"Home",news:"News",weekly:"This Week",feed:"Courtside",conspiracy:"Conspiracies",preseason:"Preseason",mp:"My Player",roster:"Roster",practice:"Practice",locker:"Locker room",plan:"Game plan",staff:"Staff",coach:"Coach",uniforms:"Uniforms",recruit:"Recruiting",nil:"NIL",schedule:"Schedule",standings:"Standings",top25:"Rankings",bracket:"Bracket",leaders:"Awards & stats",history:"History",trophies:"Trophy room",records:"Record book",arena:"Arena",town:"Town",finance:"Finances",films:"Films",tools:"Tools",settings:"Settings"};
+const SHORT41={world:"Around CBB",home:"Home",news:"News",weekly:"This Week",feed:"Courtside",conspiracy:"Conspiracies",preseason:"Preseason",mp:"My Player",roster:"Roster",practice:"Practice",locker:"Locker room",plan:"Game plan",staff:"Staff",coach:"Coach",uniforms:"Uniforms",recruit:"Recruiting",nil:"NIL",schedule:"Schedule",standings:"Standings",top25:"Rankings",bracket:"Bracket",leaders:"Awards & stats",history:"History",trophies:"Trophy room",records:"Record book",arena:"Arena",town:"Town",finance:"Finances",films:"Films",tools:"Tools",settings:"Settings"};
 function areaOf41(t){const a=AREAS41.find(x=>x[3].includes(t));return a?a[0]:"home"}
 function visTabs41(){try{return TABS.filter(([k])=>(k!=="bracket"||S.ncaa)&&(k!=="preseason"||(S.phase==="regular"&&!S.results.length))&&(k!=="weekly"||(S.weekly&&S.weekly.season===S.season))&&(k!=="mp"||isMP())&&!(isMP()&&typeof MP_HIDE!=="undefined"&&MP_HIDE.has(k))).map(x=>x[0])}catch(e){return TABS.map(x=>x[0])}}
 function areaTabs41(a){const v=new Set(visTabs41());const A=AREAS41.find(x=>x[0]===a);return A?A[3].filter(k=>v.has(k)):[]}
