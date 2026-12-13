@@ -4,6 +4,7 @@
 import { json, readJson, HttpError, str, EMAIL_RE, randomToken } from '../http.js';
 import { requireUser, login, logout, changePassword, hashPassword, passwordProblem } from './auth.js';
 import { STATUSES, OUTCOMES, RETRY_MS, completeLead } from './constants.js';
+import { scoreLead, cityKey, REQUIRED_FOR } from './queue.js';
 import { leadsFromCsv } from './csv.js';
 import { openSlots, ics } from './calendar.js';
 import { leaderboard, weekStart } from './stats.js';
@@ -33,6 +34,7 @@ async function ensureSchema(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS caller_niches (user_id INTEGER PRIMARY KEY, niche TEXT NOT NULL)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS signup_tokens (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, pass_hash TEXT NOT NULL, salt TEXT NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL)').run();
   await ensureCommissionSchema(env);
+  try { await env.DB.prepare('ALTER TABLE leads ADD COLUMN contact_role TEXT').run(); } catch { /* already there */ }
   schemaReady = true;
 }
 
@@ -89,7 +91,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   if (path === '/me' && m === 'GET') {
     return json({
       ok: true, user: { ...me, niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, outcomes: OUTCOMES, goals: CALLER_GOALS, game: CALLER_GAME, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}) },
+      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}) },
     });
   }
   if (path === '/password' && m === 'POST') return changePassword(req, env, me);
@@ -176,6 +178,13 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (!o || o.viaBooking) throw new HttpError(400, 'Choose an outcome.');
     const onDnc = lead.phone_norm && (await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(lead.phone_norm).first());
     if (onDnc && b.outcome !== 'dnc') throw new HttpError(409, 'This number is on the do-not-call list. It cannot be called.');
+    const contactName = str(b.contactName, 100), contactRole = str(b.contactRole, 60), contactEmail = str(b.contactEmail, 200).toLowerCase();
+    const note = str(b.note, 4000);
+    for (const f of REQUIRED_FOR[b.outcome] || []) {
+      if (f === 'contactName' && !contactName) throw new HttpError(400, 'Enter the name of the person you spoke with.');
+      if (f === 'note' && !note) throw new HttpError(400, 'Add a note: why were they not interested?');
+    }
+    if (contactEmail && !EMAIL_RE.test(contactEmail)) throw new HttpError(400, 'That email does not look right.');
     let callbackAt = null;
     if (o.needsTime) {
       callbackAt = int(b.callbackAt);
@@ -185,41 +194,18 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const stmts = [
       env.DB.prepare('INSERT INTO calls (lead_id, user_id, outcome, conversation, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, b.outcome, o.conversation ? 1 : 0, t),
       env.DB.prepare(`UPDATE leads SET status = ?, last_called_at = ?, call_count = call_count + 1, callback_at = ?, locked_by = NULL, locked_until = NULL, updated_at = ?,
-        assigned_to = CASE WHEN ? THEN ? ELSE assigned_to END WHERE id = ?`).bind(o.status, t, callbackAt, t, o.needsTime ? 1 : 0, me.id, lead.id),
+        assigned_to = CASE WHEN ? THEN ? ELSE assigned_to END, owner = COALESCE(?, owner), contact_role = COALESCE(?, contact_role), email = COALESCE(?, email) WHERE id = ?`)
+        .bind(o.status, t, callbackAt, t, o.needsTime ? 1 : 0, me.id, contactName || null, contactRole || null, contactEmail || null, lead.id),
     ];
     if (o.addsDnc && lead.phone_norm) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(lead.phone_norm, 'Asked not to be called (on a call)', me.id, t));
-    const note = str(b.note, 4000);
     if (note) stmts.push(env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, b.private ? 1 : 0, t));
     await env.DB.batch(stmts);
-    return json({ ok: true });
+    // the next lead comes back with the save, so the Call tab shows it with no second wait
+    return json({ ok: true, ...(url.searchParams.get('next') ? { next: await nextLead(env, me, admin, 0) } : {}) });
   }
 
   // ---------- caller queue ----------
-  if (path === '/caller/next' && m === 'GET') {
-    if (!admin) await topUp(env, me.id);
-    const skip = int(url.searchParams.get('skip') || 0) || 0;
-    if (skip) await env.DB.prepare('UPDATE leads SET locked_by = NULL, locked_until = NULL WHERE id = ? AND locked_by = ?').bind(skip, me.id).run();
-    const t = now();
-    const { results } = await env.DB.prepare(`SELECT l.* FROM leads l
-      WHERE l.status IN ('New', 'No Answer', 'Callback', 'Called')
-        AND l.phone_norm IS NOT NULL AND l.phone_norm NOT IN (SELECT phone_norm FROM dnc) AND ${completeLead('l')}
-        AND (l.assigned_to = ?1 OR (?6 = 1 AND l.assigned_to IS NULL))
-        AND (l.locked_by IS NULL OR l.locked_by = ?1 OR l.locked_until < ?2)
-        AND l.id <> ?3
-        AND (l.status <> 'Callback' OR l.callback_at <= ?2 + 900000)
-        AND (l.status = 'Callback' OR l.last_called_at IS NULL
-             OR (l.status = 'No Answer' AND l.last_called_at < ?2 - ?4) OR (l.status = 'Called' AND l.last_called_at < ?2 - ?5))
-      ORDER BY CASE l.status WHEN 'Callback' THEN 0 WHEN 'New' THEN 1 ELSE 2 END, l.callback_at, l.last_called_at, l.id LIMIT 40`)
-      .bind(me.id, t, skip, RETRY_MS['No Answer'], RETRY_MS.Called, admin ? 1 : 0).all();
-    const ranked = results.map((l) => ({ l, w: callingWindow(l.state, l.timezone, t) })).sort((a, b) => Number(b.w.ok) - Number(a.w.ok));
-    for (const { l } of ranked) {
-      const r = await env.DB.prepare('UPDATE leads SET locked_by = ?, locked_until = ? WHERE id = ? AND (locked_by IS NULL OR locked_by = ? OR locked_until < ?)')
-        .bind(me.id, t + CALLER_GOALS.leadLockMinutes * 60e3, l.id, me.id, t).run();
-      if (r.meta.changes === 1) return json({ ok: true, ...(await leadDetail(env, me, l.id)) });
-    }
-    if (!admin && !(await nicheOf(env, me.id))) return json({ ok: true, lead: null, message: 'You do not have a niche yet. An admin gives you one on the Team page, and its leads show up here.' });
-    return json({ ok: true, lead: null, message: admin ? 'No leads are ready to call right now. Import more, or check back when callbacks come due.' : 'No leads in your list are ready to call right now. Callbacks come back when they are due; ask an admin for more leads in your niche.' });
-  }
+  if (path === '/caller/next' && m === 'GET') return json({ ok: true, ...(await nextLead(env, me, admin, int(url.searchParams.get('skip') || 0) || 0)) });
 
   // ---------- do not call ----------
   if (path === '/dnc' && m === 'GET') return json({ ok: true, numbers: (await env.DB.prepare('SELECT d.phone_norm, d.reason, d.created_at, u.name AS added_by FROM dnc d LEFT JOIN users u ON u.id = d.added_by ORDER BY d.created_at DESC LIMIT 1000').all()).results.map((r) => ({ ...r, phone: fmtPhone(r.phone_norm) })) });
@@ -440,6 +426,41 @@ async function notesFor(env, me, leadId) {
   return results;
 }
 
+// One lead at a time, best first (see src/cc/queue.js). Skipped leads go back to the list.
+async function nextLead(env, me, admin, skip) {
+  if (!admin) await topUp(env, me.id);
+  if (skip) await env.DB.prepare('UPDATE leads SET locked_by = NULL, locked_until = NULL WHERE id = ? AND locked_by = ?').bind(skip, me.id).run();
+  const t = now();
+  const { results } = await env.DB.prepare(`SELECT l.*, a.score AS audit_score FROM leads l LEFT JOIN audits a ON a.token = l.audit_token
+    WHERE l.status IN ('New', 'No Answer', 'Callback', 'Called')
+      AND l.phone_norm IS NOT NULL AND l.phone_norm NOT IN (SELECT phone_norm FROM dnc) AND ${completeLead('l')}
+      AND (l.assigned_to = ?1 OR (?6 = 1 AND l.assigned_to IS NULL))
+      AND (l.locked_by IS NULL OR l.locked_by = ?1 OR l.locked_until < ?2)
+      AND l.id <> ?3
+      AND (l.status <> 'Callback' OR l.callback_at <= ?2 + 900000)
+      AND (l.status = 'Callback' OR l.last_called_at IS NULL
+           OR (l.status = 'No Answer' AND l.last_called_at < ?2 - ?4) OR (l.status = 'Called' AND l.last_called_at < ?2 - ?5))
+    ORDER BY CASE l.status WHEN 'Callback' THEN 0 WHEN 'New' THEN 1 ELSE 2 END, l.callback_at, l.last_called_at, l.id LIMIT 300`)
+    .bind(me.id, t, skip, RETRY_MS['No Answer'], RETRY_MS.Called, admin ? 1 : 0).all();
+  // cities where a lead in the same niche got to a meeting or a sale
+  const niches = [...new Set(results.map((l) => String(l.industry || '').trim().toLowerCase()))];
+  const winCities = new Set();
+  if (niches.length) {
+    const wins = (await env.DB.prepare(`SELECT city, state FROM leads WHERE status IN ('Meeting Booked', 'Meeting Held', 'Closed Won')
+      AND lower(trim(coalesce(industry, ''))) IN (${niches.map(() => '?').join(',')})`).bind(...niches).all()).results;
+    for (const w of wins) winCities.add(cityKey(w));
+  }
+  const ranked = results.map((l) => ({ l, r: scoreLead(l, callingWindow(l.state, l.timezone, t), { now: t, winCities }) }))
+    .sort((a, b) => b.r.score - a.r.score || a.l.id - b.l.id);
+  for (const { l, r } of ranked) {
+    const u = await env.DB.prepare('UPDATE leads SET locked_by = ?, locked_until = ? WHERE id = ? AND (locked_by IS NULL OR locked_by = ? OR locked_until < ?)')
+      .bind(me.id, t + CALLER_GOALS.leadLockMinutes * 60e3, l.id, me.id, t).run();
+    if (u.meta.changes === 1) return { ...(await leadDetail(env, me, l.id)), why: r.why, left: ranked.length - 1 };
+  }
+  if (!admin && !(await nicheOf(env, me.id))) return { lead: null, message: 'You do not have a niche yet. An owner gives you one on the Team page, and its leads show up here.' };
+  return { lead: null, message: admin ? 'No leads are ready to call right now. Check back when callbacks come due.' : 'No leads in your list are ready to call right now. Callbacks come back when they are due; ask an owner for more leads in your niche.' };
+}
+
 async function leadDetail(env, me, id) {
   const l = await getLeadFor(env, me, id);
   const dnc = l.phone_norm ? Boolean(await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(l.phone_norm).first()) : false;
@@ -477,6 +498,7 @@ async function bookMeeting(req, env, ctx, me) {
   const lead = await getLeadFor(env, me, int(b.leadId));
   const email = str(b.prospectEmail, 200).toLowerCase();
   const name = str(b.prospectName, 100);
+  const role = str(b.contactRole, 60), note = str(b.note, 4000);
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter the prospect’s email so we can send the video link and report.');
   if (lead.phone_norm && (await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(lead.phone_norm).first())) throw new HttpError(409, 'This number is on the do-not-call list.');
   const start = int(b.startsAt);
@@ -494,6 +516,8 @@ async function bookMeeting(req, env, ctx, me) {
     env.DB.prepare('INSERT INTO calls (lead_id, user_id, outcome, conversation, created_at) VALUES (?, ?, \'booked\', 1, ?)').bind(lead.id, me.id, t),
     env.DB.prepare("UPDATE leads SET status = 'Meeting Booked', email = COALESCE(email, ?), owner = COALESCE(owner, ?), last_called_at = ?, call_count = call_count + 1, locked_by = NULL, locked_until = NULL, updated_at = ? WHERE id = ?")
       .bind(email, name || null, t, t, lead.id),
+    ...(role ? [env.DB.prepare('UPDATE leads SET contact_role = ? WHERE id = ?').bind(role, lead.id)] : []),
+    ...(note ? [env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, b.private ? 1 : 0, t)] : []),
   ]);
   const base = siteUrl(env, req);
   const tz = lead.timezone || MEETINGS.timezone;

@@ -23,7 +23,9 @@ export async function seed(env) {
   const t = Date.now();
   const leads = [['Acme Plumbing', 'Dana Reyes', '9185550142', `https://${GOOD_HOST}`, 'Tulsa', 'OK', 'Plumber'], ['Bad Plumb', 'Rick Hall', '9185550100', `https://${BAD_HOST}`, 'Tulsa', 'OK', 'Plumber'],
     ['Sunrise Dental', 'Lee Park', '2125550123', 'https://sunrise-dental.example', 'New York', 'NY', 'Dentist'], ['Coastline Roofing', 'Sam Ortiz', '3055550110', 'https://coastline-roofing.example', 'Miami', 'FL', 'Roofer'],
-    ['Northside Plumbing', 'Jo Banks', '9185550163', 'https://northside-plumbing.example', 'Tulsa', 'OK', 'Plumber']];
+    ['Northside Plumbing', 'Jo Banks', '9185550163', 'https://northside-plumbing.example', 'Tulsa', 'OK', 'Plumber'],
+    ['Riverbend Pipe Co', 'Ana Cruz', '9185550177', 'https://riverbend-pipe.example', 'Broken Arrow', 'OK', 'Plumber'],
+    ['Southside Drains', 'Ty Moore', '9185550188', 'https://southside-drains.example', 'Owasso', 'OK', 'Plumber']];
   for (const [b, o, ph, w, c, st, ind] of leads) await env.DB.prepare(`INSERT INTO leads (created_at, updated_at, source, business, owner, phone, phone_norm, website, city, state, timezone, industry, status) VALUES (?, ?, 'import', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New')`)
     .bind(t, t, b, o, ph, ph, w || null, c, st, { OK: 'America/Chicago', NY: 'America/New_York', FL: 'America/New_York' }[st], ind).run();
   // each caller owns one niche: Alex has the plumbers, Bo the dentists, roofers have no owner yet

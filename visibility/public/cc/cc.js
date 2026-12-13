@@ -312,8 +312,10 @@ async function viewHome(view) {
 }
 
 // ---------- caller screen ----------
-async function viewCall(view, skip) {
-  const [next, game] = await Promise.all([api('GET', '/caller/next' + (skip ? `?skip=${skip}` : '')), api('GET', '/game').catch(() => null)]);
+// One lead at a time, best to close first (the server ranks them). Saving a result returns the next
+// lead in the same request, so it shows right away. No timer: callers take as long as they need.
+async function viewCall(view, skip, preloaded) {
+  const [next, game] = await Promise.all([preloaded ? Promise.resolve(preloaded) : api('GET', '/caller/next' + (skip ? `?skip=${skip}` : '')), api('GET', '/game').catch(() => null)]);
   const strip = game ? el('section', { class: 'game-strip', 'aria-label': 'Your levels today' },
     el('div', { class: 'game-levels' }, levelMeters(game))) : null;
   celebrate(game);
@@ -326,6 +328,8 @@ async function viewCall(view, skip) {
   const card = el('section', { class: 'panel', 'aria-labelledby': 'lead-name' });
   const winPill = el('span', { class: `pill ${win.ok ? 'ok' : win.unknown ? 'maybe' : 'no'}`, text: win.ok ? `OK to call · ${win.local}` : win.unknown ? 'Time zone unknown' : 'Outside calling hours' });
   card.append(el('div', { class: 'row' }, el('h1', { id: 'lead-name', class: 'grow', text: lead.business }), el('span', { class: 'pill maybe', text: lead.status })),
+    next.why?.length ? el('p', { class: 'why-lead', 'aria-label': 'Why this lead is next' }, next.why.map((w) => el('span', { class: 'pill', text: w }))) : null,
+    Number.isFinite(next.left) ? el('p', { class: 'small muted m-0', text: next.left ? `${next.left} more ready to call after this one.` : 'This is the last lead ready to call right now.' }) : null,
     el('dl', { class: 'kv' }, el('dt', { text: 'Owner' }), el('dd', { text: lead.owner || '—' }), el('dt', { text: 'Location' }), el('dd', { text: [lead.city, lead.state].filter(Boolean).join(', ') || '—' }),
       el('dt', { text: 'Industry' }), el('dd', { text: lead.industry || '—' }), el('dt', { text: 'Website' }), el('dd', {}, lead.website ? el('a', { href: lead.website, target: '_blank', rel: 'noopener noreferrer', text: lead.website }) : '—'),
       el('dt', { text: 'Calls so far' }), el('dd', { text: String(lead.call_count) }), lead.callback_at ? [el('dt', { text: 'Callback due' }), el('dd', { text: fmtTime(lead.callback_at, lead.timezone || TZ()) })] : null),
@@ -354,26 +358,48 @@ async function viewCall(view, skip) {
 
   // notes + outcomes
   const noteIn = el('textarea', { id: 'call-note', rows: '3', maxlength: '4000' });
+  const cName = el('input', { id: 'ct-name', value: lead.owner || '', autocomplete: 'off', maxlength: '100' });
+  const cRole = el('input', { id: 'ct-role', value: lead.contact_role || '', autocomplete: 'off', maxlength: '60', placeholder: 'Owner, manager, front desk…' });
+  const cEmail = el('input', { id: 'ct-email', type: 'email', value: lead.email || '', autocomplete: 'off', maxlength: '200' });
+  const contact = () => ({ contactName: cName.value.trim(), contactRole: cRole.value.trim(), contactEmail: cEmail.value.trim() });
+  const need = CFG.required || {};
+  // the fields a result needs, checked before sending (the server checks again)
+  const missing = (outcome) => {
+    for (const f of need[outcome] || []) {
+      if (f === 'contactName' && !cName.value.trim()) return [cName, 'Enter the name of the person you spoke with.'];
+      if (f === 'note' && !noteIn.value.trim()) return [noteIn, 'Add a note: why were they not interested?'];
+    }
+    return null;
+  };
   const priv = el('input', { type: 'checkbox', id: 'call-private' });
   const ost = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
   const extra = el('div');
   const send = async (outcome, more = {}) => {
-    try { await api('POST', `/leads/${lead.id}/outcome`, { outcome, note: noteIn.value, private: priv.checked, ...more }); announce('Saved. Loading the next lead.'); await viewCall(view); }
-    catch (e) { status(ost, e.message, false); }
+    const gap = missing(outcome);
+    if (gap) { status(ost, gap[1], false); gap[0].focus(); return; }
+    for (const b of card.querySelectorAll('.outcomes button')) b.disabled = true;
+    try { const r = await api('POST', `/leads/${lead.id}/outcome?next=1`, { outcome, note: noteIn.value, private: priv.checked, ...contact(), ...more }); announce('Saved. Here is your next lead.'); await viewCall(view, 0, r.next); window.scrollTo(0, 0); }
+    catch (e) { status(ost, e.message, false); for (const b of card.querySelectorAll('.outcomes button')) b.disabled = false; }
   };
   const outcomes = el('div', { class: 'outcomes', role: 'group', 'aria-label': 'Call outcome' });
   for (const [id, o] of Object.entries(CFG.outcomes)) {
     if (dnc && id !== 'dnc') continue;
     outcomes.append(el('button', { class: `btn ${id === 'booked' ? '' : 'ghost'}`, type: 'button', text: o.label, onclick: () => {
-      if (id === 'callback') return put(extra, callbackForm(lead, send));
-      if (id === 'booked') return put(extra, bookingForm(lead, () => viewCall(view)));
+      if (id === 'callback') { const gap = missing('callback'); if (gap) { status(ost, gap[1], false); gap[0].focus(); return; } return put(extra, callbackForm(lead, send)); }
+      if (id === 'booked') return put(extra, bookingForm(lead, () => viewCall(view), () => ({ ...contact(), note: noteIn.value, private: priv.checked })));
       if (id === 'dnc' && !confirm('Add this number to the do-not-call list?')) return;
       send(id);
     } }));
   }
-  card.append(el('h2', { text: 'Notes and outcome' }), el('div', { class: 'field' }, el('label', { for: 'call-note', text: 'Note (saved with the outcome)' }), noteIn),
+  card.append(el('h2', { text: 'Log the call' }),
+    el('p', { class: 'small muted', text: `Who you spoke with is needed for Callback and Talked, not now. A note is needed for Not interested. Meeting booked needs their email.` }),
+    el('div', { class: 'grid-3' }, el('div', { class: 'field' }, el('label', { for: 'ct-name', text: 'Who you spoke with' }), cName),
+      el('div', { class: 'field' }, el('label', { for: 'ct-role', text: 'Their role' }), cRole),
+      el('div', { class: 'field' }, el('label', { for: 'ct-email', text: 'Their email' }), cEmail)),
+    el('div', { class: 'field mt-1' }, el('label', { for: 'call-note', text: 'Notes: how the call went and anything Sam and Tristan should know' }), noteIn),
     el('label', { class: 'check mt-1' }, priv, el('span', { text: 'Private note (only you and the owners can see it)' })), outcomes, extra, ost,
-    el('div', { class: 'row mt-2' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Skip this lead', onclick: () => viewCall(view, lead.id) })));
+    el('div', { class: 'row mt-2' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Skip this lead', onclick: () => viewCall(view, lead.id) }),
+      el('span', { class: 'small muted', text: 'Skipping keeps it in your list for later.' })));
   if (next.notes.length) card.append(el('h2', { text: 'Earlier notes' }), next.notes.map(noteEl));
   put(view, el('div', { class: 'split' }, el('div', {}, strip, card), script));
 }
@@ -389,7 +415,7 @@ function callbackForm(lead, send) {
 
 // Same open times and the same month calendar as the public "Book a meeting" section: both come
 // from slots() on the server, so callers can only book when Sam and Tristan can take the call.
-function bookingForm(lead, done) {
+function bookingForm(lead, done, extra = () => ({})) {
   const box = el('div', { class: 'panel mt-1' }, el('p', { class: 'muted', text: 'Loading open times…' }));
   api('GET', '/slots').then(({ slots }) => {
     if (!slots.length) { put(box, el('p', { text: 'No open times right now. Sam and Tristan set their hours on the Calendar page.' })); return; }
@@ -428,15 +454,17 @@ function bookingForm(lead, done) {
     }
     const monthFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' });
     const mA = monthFmt.format(new Date(Date.UTC(y0, m0 - 1, 1))), mB = monthFmt.format(new Date(Date.UTC(y1, m1 - 1, 1)));
-    const name = el('input', { id: 'bk-name', value: lead.owner || '', autocomplete: 'off' });
-    const email = el('input', { id: 'bk-email', type: 'email', value: lead.email || '', autocomplete: 'off' });
+    const x0 = extra();
+    const name = el('input', { id: 'bk-name', value: x0.contactName || lead.owner || '', autocomplete: 'off' });
+    const email = el('input', { id: 'bk-email', type: 'email', value: x0.contactEmail || lead.email || '', autocomplete: 'off' });
     const st = el('p', { class: 'form-status', role: 'status' });
     const btn = el('button', { class: 'btn', type: 'button', text: 'Book and send confirmation' });
     btn.addEventListener('click', async () => {
       if (!chosen) { status(st, 'Pick a day and a time.', false); return; }
       btn.disabled = true;
       try {
-        const r = await api('POST', '/meetings', { leadId: lead.id, startsAt: chosen, prospectName: name.value, prospectEmail: email.value });
+        const x = extra();
+        const r = await api('POST', '/meetings', { leadId: lead.id, startsAt: chosen, prospectName: name.value, prospectEmail: email.value, contactRole: x.contactRole, note: x.note, private: x.private });
         put(box, el('div', { class: 'ok-box', role: 'status' }, el('h2', { text: 'Meeting booked' }), el('p', { text: r.when }),
           el('p', { text: r.email.sent ? 'The confirmation email with the video link, calendar invite and report link is on its way.' : 'Email is not set up on the server: send this confirmation yourself.' }),
           r.email.sent ? null : el('pre', { class: 'wrap-pre', text: r.confirmationText }),
