@@ -330,3 +330,6 @@ body.ice .ar48-r.me{outline:1px solid var(--accent,color-mix(in srgb,var(--ta) 1
 body.ice .jb49-fill.amber{background:var(--ta)}
 body.ice .jb49{box-shadow:0 6px 18px rgba(16,42,67,0.063)}
 body.ice .sp50w .linkbtn{color:var(--neon,var(--ta-d))}
+body.ice .fs39-in.w52{box-shadow:0 0 0 2px rgba(40,170,90,0.2),0 20px 60px rgba(16,42,67,0.158)}
+body.ice .fs39-in.l52{box-shadow:0 0 0 2px rgba(16,42,67,0.122),0 20px 60px rgba(16,42,67,0.158)}
+body.ice .stk52.l{background:color-mix(in srgb,var(--ta) 18%,transparent)}
