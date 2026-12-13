@@ -9,8 +9,9 @@
     "start": "tsx src/cli.ts run"
   },
   "dependencies": {
-    "@edgeboard/core": "workspace:*",
     "@anthropic-ai/sdk": "^1.20.0",
+    "@edgeboard/core": "workspace:*",
+    "@sentry/node": "^10.78.0",
     "ws": "^8.18.0",
     "zod": "^4.3.0"
   },

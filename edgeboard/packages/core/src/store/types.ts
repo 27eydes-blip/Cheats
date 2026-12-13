@@ -68,6 +68,15 @@ export interface DeadLetter {
   createdAt: string;
 }
 
+export interface DataFreshness {
+  markets: string | null;
+  prices: string | null;
+  books: string | null;
+  trades: string | null;
+  news: string | null;
+  signals: string | null;
+}
+
 /**
  * Storage port. Implemented by PgStore (Supabase Postgres) and MemoryStore
  * (tests + offline demo, persisted to a JSON file).
@@ -131,5 +140,7 @@ export interface Store {
   setSetting(key: string, value: unknown): Promise<void>;
 
   counts(): Promise<Record<string, number>>;
+  /** Newest timestamp per data kind (null if none) for /status and health checks. */
+  freshness(): Promise<DataFreshness>;
   close(): Promise<void>;
 }

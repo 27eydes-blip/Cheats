@@ -462,6 +462,17 @@ export class PgStore implements Store {
     }
     return out;
   }
+  async freshness() {
+    const [r] = await this.sql<Row[]>`select
+      (select max(updated_at) from markets) as markets,
+      (select max(ts) from price_snapshots) as prices,
+      (select max(ts) from book_snapshots) as books,
+      (select max(ts) from trades) as trades,
+      (select max(published_at) from news_items) as news,
+      (select max(created_at) from signals) as signals`;
+    const t = (v: unknown) => (v ? iso(v) : null);
+    return { markets: t(r?.markets), prices: t(r?.prices), books: t(r?.books), trades: t(r?.trades), news: t(r?.news), signals: t(r?.signals) };
+  }
   async close() {
     await this.sql.end({ timeout: 5 });
   }

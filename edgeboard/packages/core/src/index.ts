@@ -30,3 +30,4 @@ export * from "./calibration/trackRecord";
 export * from "./calibration/backtest";
 export * from "./plans";
 export * from "./alerts/match";
+export * from "./ops/health";

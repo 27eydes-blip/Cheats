@@ -2,10 +2,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { MemoryStore, fetchTransport, recordingTransport, type CassetteEntry } from "@edgeboard/core";
-import { loadConfig } from "./config.js";
+import { loadConfig, loadRootEnv } from "./config.js";
 import { createContext, type WorkerContext } from "./context.js";
 import { SYNTHETIC_NOW } from "./fixtures/synthetic.js";
-import { ingestOnce, snapshotOnce } from "./jobs/ingest.js";
+import { ingestOnce, selectSnapshotMarkets, snapshotOnce, watchedMarketIds } from "./jobs/ingest.js";
+import { startLiveBooks } from "./jobs/liveBooks.js";
 import { runJob } from "./jobs/runner.js";
 import { runSignals } from "./jobs/signals.js";
 import { ingestNews } from "./jobs/news.js";
@@ -16,6 +17,7 @@ import { NEWS_SOURCES } from "@edgeboard/core";
 import { AnthropicEstimator } from "./llm.js";
 import { buildSenders, logSenders } from "./alerts/senders.js";
 import { dispatchAlerts } from "./jobs/alerts.js";
+import { initSentry, startHealthServer } from "./ops.js";
 
 const USAGE = `edgeboard worker
 
@@ -36,6 +38,7 @@ Env: see .env.example. DEMO_MODE=1 replays fixtures with no network.`;
 export async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
   const once = rest.includes("--once");
+  loadRootEnv();
   const config = loadConfig();
   if (!cmd || cmd === "help" || cmd === "--help") {
     console.log(USAGE);
@@ -117,6 +120,10 @@ export async function main(argv: string[]): Promise<number> {
         const news = await ingestNews(newsDeps(ctx));
         const sig = await runSignals({ ...signalDeps(ctx), llm: null });
         const outcomes = await runOutcomes({ gamma: ctx.gamma, store: ctx.store, log: ctx.log, now: ctx.now }, { closedPages: 1 });
+        const alerts = await dispatchAlerts(alertDeps(ctx, true));
+        for (const [job, c] of [["snapshot", { bookSnapshots: counts.bookSnapshots }], ["news", news], ["signals", sig], ["outcomes", outcomes], ["alerts", alerts]] as const) {
+          await ctx.store.recordJobRun({ job, startedAt: SYNTHETIC_NOW, finishedAt: SYNTHETIC_NOW, ok: true, counts: { ...(c as Record<string, number>) }, error: null });
+        }
         console.log(JSON.stringify({ mode: "demo (synthetic fixtures)", ...counts, news, signals: sig, outcomes }, null, 2));
         return 0;
       }
@@ -163,6 +170,18 @@ async function runLoop(ctx: WorkerContext): Promise<number> {
     { name: "alerts", everySec: ctx.config.ALERTS_INTERVAL_SEC, fn: () => dispatchAlerts(alertDeps(ctx)) },
   ];
   const next = new Map(jobs.map((j) => [j.name, 0]));
+  const report = await initSentry(ctx.config.SENTRY_DSN, ctx.log);
+  const health = ctx.config.HEALTH_PORT > 0 ? startHealthServer(ctx.store, ctx.config.HEALTH_PORT, ctx.log) : null;
+  if (ctx.config.SIGNALS_PAUSED) ctx.log.warn("SIGNALS_PAUSED=1: signal generation and alerts are paused; ingestion continues");
+  // Live WebSocket books for watched + top markets; re-subscribed every ingest interval so new watches are picked up.
+  const live: { current: { stop: () => void } | null } = { current: null };
+  const refreshLive = async () => {
+    if (!ctx.config.WS_ENABLED || ctx.mode === "fixture") return;
+    const markets = await ctx.store.listMarkets({ status: ["active"] });
+    const set = selectSnapshotMarkets(markets, await watchedMarketIds(ctx.store), Math.min(ctx.config.SNAPSHOT_TOP_N, 100));
+    live.current?.stop();
+    live.current = startLiveBooks({ store: ctx.store, log: ctx.log, markets: set });
+  };
   let stopping = false;
   process.on("SIGINT", () => (stopping = true));
   process.on("SIGTERM", () => (stopping = true));
@@ -171,12 +190,16 @@ async function runLoop(ctx: WorkerContext): Promise<number> {
     const t = Date.now();
     for (const j of jobs) {
       if (stopping || t < (next.get(j.name) ?? 0)) continue;
-      await runJob(j.name, ctx.store, ctx.log, j.fn);
+      const r = await runJob(j.name, ctx.store, ctx.log, j.fn);
+      if (j.name === "ingest" && r.ok) await refreshLive().catch((e) => ctx.log.warn("live books refresh failed", { error: String(e) }));
+      if (!r.ok && report) report(new Error(`job ${j.name} failed: ${r.error}`), { job: j.name });
       if (ctx.store instanceof MemoryStore) ctx.store.flush();
       next.set(j.name, Date.now() + j.everySec * 1000);
     }
     await new Promise((r) => setTimeout(r, 1000));
   }
+  health?.close();
+  live.current?.stop();
   return 0;
 }
 

@@ -142,7 +142,7 @@ export async function ingestTrades(deps: IngestDeps, markets: MarketRecord[]): P
   return { fetched, inserted, parseIssues };
 }
 
-async function watchedMarketIds(store: Store): Promise<Set<string>> {
+export async function watchedMarketIds(store: Store): Promise<Set<string>> {
   const ids = new Set<string>();
   for (const u of await store.listUsers()) for (const id of await store.watchlist(u.id)) ids.add(id);
   return ids;

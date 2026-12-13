@@ -304,6 +304,17 @@ export class MemoryStore implements Store {
       signals: Object.keys(this.data.signals).length,
     };
   }
+  async freshness() {
+    const max = (xs: string[]) => (xs.length ? xs.reduce((a, b) => (a > b ? a : b)) : null);
+    return {
+      markets: max(Object.values(this.data.markets).map((m) => m.updatedAt)),
+      prices: max(this.data.priceSnapshots.map((p) => p.ts)),
+      books: max(this.data.bookSnapshots.map((b) => b.ts)),
+      trades: max(this.data.trades.map((t) => t.ts)),
+      news: max(Object.values(this.data.news).map((n) => n.publishedAt)),
+      signals: max(Object.values(this.data.signals).map((s) => s.createdAt)),
+    };
+  }
   async close() {
     this.flush();
   }
