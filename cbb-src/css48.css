@@ -67,3 +67,18 @@ body.ice .sp50w .linkbtn{color:#0b5cad}
   .sp50-g{grid-template-columns:1fr 1fr}
   .t50-stats b{font-size:19px}
 }
+/* ---- Rebuild projects ---- */
+.jb49-div{display:flex;flex-direction:column;gap:2px;margin:10px 2px 0;padding-top:12px;border-top:1px dashed var(--line)}
+.jb49-div b{font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.jb49-div span{font-size:12.5px;color:var(--muted)}
+.rb51c{border-left:4px solid var(--c1)!important;display:flex;flex-direction:column;gap:10px}
+.rb51-h{display:flex;gap:12px;align-items:center}
+.rb51-h>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rb51-h b{font-family:var(--display);font-weight:400;font-size:22px;line-height:1.05}
+.rb51-h .sub{font-size:12.5px}
+.rb51-i{font-size:30px;flex:none}
+.rb51-ms{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rb51-ms>div{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);text-align:center;opacity:.7}
+.rb51-ms>div.on{opacity:1;border-color:color-mix(in srgb,var(--good) 55%,var(--line))}
+.rb51-ms span{font-size:20px}.rb51-ms>div.on span{color:var(--good);font-weight:900}
+.rb51-ms b{font-size:12px;line-height:1.2}.rb51-ms small{font-size:11px;color:var(--muted)}

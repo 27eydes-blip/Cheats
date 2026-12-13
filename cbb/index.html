@@ -2026,6 +2026,21 @@ body.ice .sp50w .linkbtn{color:#0b5cad}
   .sp50-g{grid-template-columns:1fr 1fr}
   .t50-stats b{font-size:19px}
 }
+/* ---- Rebuild projects ---- */
+.jb49-div{display:flex;flex-direction:column;gap:2px;margin:10px 2px 0;padding-top:12px;border-top:1px dashed var(--line)}
+.jb49-div b{font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.jb49-div span{font-size:12.5px;color:var(--muted)}
+.rb51c{border-left:4px solid var(--c1)!important;display:flex;flex-direction:column;gap:10px}
+.rb51-h{display:flex;gap:12px;align-items:center}
+.rb51-h>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rb51-h b{font-family:var(--display);font-weight:400;font-size:22px;line-height:1.05}
+.rb51-h .sub{font-size:12.5px}
+.rb51-i{font-size:30px;flex:none}
+.rb51-ms{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rb51-ms>div{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);text-align:center;opacity:.7}
+.rb51-ms>div.on{opacity:1;border-color:color-mix(in srgb,var(--good) 55%,var(--line))}
+.rb51-ms span{font-size:20px}.rb51-ms>div.on span{color:var(--good);font-weight:900}
+.rb51-ms b{font-size:12px;line-height:1.2}.rb51-ms small{font-size:11px;color:var(--muted)}
 /* ===== Ice Cold base (generated rules follow) ===== */
 body.ice{--amber:var(--ta);--night:#eaf4fb;--panel:#ffffff;--panel-2:#f3f8fc;--line:#c9dbe9;--chalk:#0d2236;--muted:#5d7891;--glass:rgba(255,255,255,.86);--hair:rgba(16,42,67,.1);--steel:#3d6d94;--good:#0a8a5c;--bad:#c0264a;--gold-soft:var(--ta-d);--neon:var(--ta);
   color:#0d2236;background:linear-gradient(180deg,color-mix(in srgb,var(--ta) 7%,#f3f9fd),color-mix(in srgb,var(--ta) 14%,#dcebf6)) fixed!important;background-color:#eaf4fb!important}
@@ -11409,15 +11424,15 @@ function patch49(){patch49b();
       const list=C.offers.slice().sort((a,b)=>KIND49[kind49(a)][2]-KIND49[kind49(b)][2]||T(b).pres-T(a).pres);
       const ex=O.jx49!=null&&list.includes(O.jx49)?O.jx49:list[0];
       main=`<div class="panel jb49-wrap"><div class="jb49-head"><h3>${C.fired?"Schools willing to give you another shot":"Your offers"}</h3><span class="sub">Tap a school to see the details</span></div>
-      <div class="jb49-list">${list.map(id=>{const t=T(id),f=offerInfo(id),K=KIND49[f.kind||kind49(id)],on=id===ex,conf=O.jobConfirm===id,dv=ovr(t)-ovr(me);
-        return `<div class="jb49 ${on?"on":""}" style="--c1:${t.c1};--c2:${t.c2}">
+      <div class="jb49-list">${(()=>{let pj=0;return list.map(id=>{const t=T(id),f=offerInfo(id),K=KIND49[f.kind||kind49(id)],on=id===ex,conf=O.jobConfirm===id,dv=ovr(t)-ovr(me);
+        return `${f.kind==="proj"&&!pj++?`<div class="jb49-div"><b>🔨 Rebuild projects</b><span>Struggling programs that want a big-name coach. Less talent, more patience.</span></div>`:""}<div class="jb49 ${on?"on":""}" style="--c1:${t.c1};--c2:${t.c2}">
           <button class="jb49-top" data-act="jx49" data-id="${id}">${logo(t)}<span class="jb49-n"><b>${esc(t.name)}</b><small>${esc(CONFS[t.conf])} · ${recStr(id)}</small></span><span class="jb49-k ${K[1]}">${K[0]}</span><span class="jb49-chev">${on?"▴":"▾"}</span></button>
           ${on?`<div class="jb49-body">
             <div class="jb49-tiles"><div><b class="stars">${starStr(presStars(t))}</b><span>Program</span></div><div><b>${ovr(t)}${dv?`<small class="${dv>0?"jb49-u":"jb49-d"}">${dv>0?"+":""}${dv}</small>`:""}</b><span>Roster OVR</span></div><div><b>$${f.sal}M</b><span>Per year</span></div><div><b>${f.yrs} yrs</b><span>Contract</span></div></div>
             <blockquote class="jb49-q">“${esc(f.pitch)}”<cite>${esc(f.ad||"")}</cite></blockquote>
             <div class="jb49-pc"><ul class="pro">${(f.go.length?f.go:["A fresh start"]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul><ul class="con">${f.stay.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
             <button class="btn ${conf?"":"ghost"} jb49-take" data-act="takeJob" data-id="${id}">${conf?`Tap again to sign with ${esc(t.abbr)}`:`Take the ${esc(t.abbr)} job`}</button></div>`:`<div class="jb49-mini"><span class="stars">${starStr(presStars(t))}</span><span>${ovr(t)} OVR</span><span>$${f.sal}M · ${f.yrs} yrs</span></div>`}
-        </div>`}).join("")}</div></div>
+        </div>`}).join("")})()}</div></div>
       ${C.fired?"":`<div class="panel jb49-stay"><div><b>Or stay at ${esc(me.name)}</b><span class="sub">Turn them all down: +10 job security, +3 recruiting points and an extension.</span></div><button class="btn" data-act="stayPut">Stay home</button></div>`}`;
     } else if(!C.stay)main=`<div class="panel jb49-quiet"><span>📵</span><div><b>Quiet phone</b><p class="sub">No schools came calling this year. Win more than people expect and bigger programs will notice.</p></div></div>`;
     const feed=mv.length?`<div class="panel"><h3>Around the carousel</h3><div class="jb49-feed">${mv.map(m=>{const t=T(m.tid),k=/fire|part ways/.test(m.txt)?["Opening","bad"]:/hire/.test(m.txt)?["Hired","good"]:["News",""];return `<div>${logo(t)}<span>${esc(m.txt)}</span><span class="tag ${k[1]}">${k[0]}</span></div>`}).join("")}</div></div>`:"";
@@ -11604,7 +11619,76 @@ function patch50(){
   });
 }
 
-Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();
+// ===================== REBUILD PROJECTS =====================
+// Coaches at good programs also hear from struggling schools that want a savior. Taking one comes with real perks
+// (a patient AD with a 4-year runway, your salary matched, extra recruiting points) and a rebuild tracker with
+// milestones: first winning season, back to the NCAA Tournament, and a Sweet 16 to finish the job.
+
+const PITCH51=[t=>`We went ${recStr(t.id)}. We need someone who knows what winning looks like.`,t=>`Fix ${t.name} and they'll name the court after you. We'll give you all the time you need.`,t=>`Everybody says this job can't be done. We think you're the one who can do it.`,t=>`You've won at the top. Come prove you can build it from the ground up.`];
+const RBMS51=[["win","📈","First winning season"],["dance","🎟️","Back in the NCAA Tournament"],["s16","🔥","Sweet 16: rebuild complete"]];
+
+function rb51(){const R=S.rb51;return R&&R.team===S.user&&!R.over?R:null}
+function rbCard51(){
+  const R=rb51();if(!R)return "";const t=T(R.team),left=Math.max(0,4-R.n);
+  return `<div class="panel rb51c" style="--c1:${t.c1}"><div class="rb51-h"><span class="rb51-i">🔨</span><div><span class="eyebrow">The rebuild${R.done?" · complete":` · year ${Math.min(4,R.n+1)} of 4`}</span><b>${esc(t.name)}</b><span class="sub">You left ${esc(R.fromName)} for a ${esc(R.rec0)} team.${R.done?"":left?` Patient AD: ${left} season${left>1?"s":""} of runway left.`:""}</span></div></div>
+    <div class="rb51-ms">${RBMS51.map(([k,i,n])=>`<div class="${R.ms[k]?"on":""}"><span>${R.ms[k]?"✓":i}</span><b>${n}</b>${R.ms[k]?`<small>${seasonLabel(R.ms[k])}</small>`:""}</div>`).join("")}</div></div>`;
+}
+
+function patch51(){
+  KIND49.proj=["Rebuild project","amber",5];PITCH49.proj=PITCH51;
+  const kd=kind49;kind49=function(id){const C=S.off&&S.off.car;if(C&&C.proj&&C.proj.includes(id))return "proj";return kd(id)};
+  const rc=runCarousel;
+  runCarousel=function(){
+    const R=rc();try{
+      if(!G25()||R.fired||(typeof isMP==="function"&&isMP()))return R;
+      const u=S.user,me=T(u);if(me.pres<2.2)return R;
+      const have=new Set(R.offers),n=me.pres>=3.5?3:me.pres>=2.8?2:1;
+      // Struggling programs well below you: losing records first.
+      const cand=shuffle(S.teams.filter(t=>t.id!==u&&!have.has(t.id)&&t.pres<=me.pres-1.4&&t.pres<=3.2).map(t=>t.id)).sort((a,b)=>(record(a).w-record(a).l)-(record(b).w-record(b).l)).slice(0,n*3);
+      R.proj=shuffle(cand).slice(0,n);
+      for(const id of R.proj){R.offers.push(id);R.moves.push({tid:id,big:true,txt:`${T(id).name} (${recStr(id)}) want a big-name coach to turn things around. They called you.`})}
+      R.called=R.offers.length;
+    }catch(e){}
+    return R;
+  };
+  const oi=offerInfo;
+  offerInfo=function(id){const f=oi(id);try{const C=S.off&&S.off.car;if(C&&C.proj&&C.proj.includes(id)){const t=T(id),me=T(S.user);
+      f.kind="proj";f.pitch=PITCH51[h49(t.name+S.season+"p")%PITCH51.length](t);
+      f.go=["Patient AD: 4-year runway, no hot seat","They'll match your salary","+15 recruiting points to start"];
+      f.stay=[`Way less talent: ${ovr(t)} OVR vs your ${ovr(me)}`,`You'd leave a ${starStr(presStars(me))} program behind`];
+      const c=S.contract&&S.contract.team===S.user?S.contract:null;if(c)f.sal=Math.max(+f.sal,c.salary).toFixed(1);f.yrs=Math.max(f.yrs,6);
+    }}catch(e){}return f};
+  const tj=takeJob;
+  takeJob=function(id){
+    const C=S.off&&S.off.car,proj=!!(C&&C.proj&&C.proj.includes(id)),old=S.user,oldSal=S.contract&&S.contract.team===old?S.contract.salary:null,rec0=recStr(id);
+    tj(id);
+    if(!proj)return;
+    try{
+      S.job.sec=95;S.rb51={team:id,from:old,fromName:T(old).name,rec0,start:S.season,n:0,ms:{},over:false,done:false};
+      if(S.off)S.off.points=(S.off.points||0)+15;
+      const c=contract();if(oldSal&&c.salary<oldSal){c.salary=oldSal;c.buyout=Math.round(oldSal*3*10)/10;c.years=Math.max(c.years,6)}
+      news(`🔨 Shock move: you left ${T(old).name} to rebuild ${T(id).name}. The AD promised patience.`);
+      try{post({h:pick(ANALYSTS)[0],n:"",v:true,txt:`Nobody saw this coming. Coach ${coachNm()} walks away from ${T(old).name} to take over ${T(id).name} (${rec0}). Bold.`,tag:"Shock hire",likes:clout(3)})}catch(e){}
+    }catch(e){}
+  };
+  const sd=secDelta;secDelta=function(id){const v=sd(id);try{const R=rb51();if(R&&id===S.user&&!R.done&&R.n<4)return Math.max(v,0)+2}catch(e){}return v};
+  const bo=beginOffseason;
+  beginOffseason=function(){
+    const R0=rb51(),tw=R0?(()=>{try{return ncaaWins(S.user)}catch(e){return 0}})():0;
+    bo();
+    try{const R=rb51();if(!R||R.done)return;const h=(S.history||[]).filter(x=>x.team===R.team).at(-1);if(!h)return;R.n++;const t=T(R.team),hit=(k,txt,tp,js)=>{if(R.ms[k])return;R.ms[k]=h.season;news(txt);town().pts+=tp;S.job.sec=clamp(S.job.sec+js,0,100);try{post({h:pick(ANALYSTS)[0],n:"",v:true,txt,tag:"Rebuild",likes:clout(2)})}catch(e){}};
+      if(h.w>h.l)hit("win",`📈 The rebuild is working: ${t.name} finished ${h.w}-${h.l}, their first winning season under you.`,5,4);
+      if(h.seed)hit("dance",`🎟️ ${t.name} are back in the NCAA Tournament. The rebuild is real.`,10,8);
+      if(tw>=2){hit("s16",`🔥 ${t.name} reached the Sweet 16. From ${R.rec0} to the second weekend: the rebuild is complete.`,14,12);R.done=true}
+      if(!R.done&&R.n<4){S.job.sec=Math.max(S.job.sec,75);const C=S.off&&S.off.car;if(C){C.after=S.job.sec;C.fired=false}}
+      if(!R.done&&R.n>=4){R.done=true;news(`⏳ Your four-year runway at ${t.name} is over. From now on you're judged like everyone else.`)}
+    }catch(e){}
+  };
+  const rh=renderHub;renderHub=function(){rh.apply(this,arguments);try{if(!G25()||typeof app==="undefined"||!app.querySelector||S.tab!=="home"||S.pv||S.fs39)return;
+    const h=rbCard51();if(!h)return;const hm=app.querySelector(".hubmain");if(!hm||hm.querySelector(".rb51c"))return;const at=hm.querySelector(".fx41,.ff46,.mm48");if(at)at.insertAdjacentHTML("afterend",h);else hm.insertAdjacentHTML("afterbegin",h)}catch(e){}};
+}
+
+Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();
 window.claude?.hot?.snapshot?.(()=>({S}));
 // One-time repair for saves from before the development fix: a practice drill let your players climb to 99.
 // Ratings above 84 on teams you've coached are pulled back toward realistic levels; everyone keeps their rank order.

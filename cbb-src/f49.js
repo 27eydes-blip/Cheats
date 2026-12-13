@@ -77,15 +77,15 @@ function patch49(){patch49b();
       const list=C.offers.slice().sort((a,b)=>KIND49[kind49(a)][2]-KIND49[kind49(b)][2]||T(b).pres-T(a).pres);
       const ex=O.jx49!=null&&list.includes(O.jx49)?O.jx49:list[0];
       main=`<div class="panel jb49-wrap"><div class="jb49-head"><h3>${C.fired?"Schools willing to give you another shot":"Your offers"}</h3><span class="sub">Tap a school to see the details</span></div>
-      <div class="jb49-list">${list.map(id=>{const t=T(id),f=offerInfo(id),K=KIND49[f.kind||kind49(id)],on=id===ex,conf=O.jobConfirm===id,dv=ovr(t)-ovr(me);
-        return `<div class="jb49 ${on?"on":""}" style="--c1:${t.c1};--c2:${t.c2}">
+      <div class="jb49-list">${(()=>{let pj=0;return list.map(id=>{const t=T(id),f=offerInfo(id),K=KIND49[f.kind||kind49(id)],on=id===ex,conf=O.jobConfirm===id,dv=ovr(t)-ovr(me);
+        return `${f.kind==="proj"&&!pj++?`<div class="jb49-div"><b>🔨 Rebuild projects</b><span>Struggling programs that want a big-name coach. Less talent, more patience.</span></div>`:""}<div class="jb49 ${on?"on":""}" style="--c1:${t.c1};--c2:${t.c2}">
           <button class="jb49-top" data-act="jx49" data-id="${id}">${logo(t)}<span class="jb49-n"><b>${esc(t.name)}</b><small>${esc(CONFS[t.conf])} · ${recStr(id)}</small></span><span class="jb49-k ${K[1]}">${K[0]}</span><span class="jb49-chev">${on?"▴":"▾"}</span></button>
           ${on?`<div class="jb49-body">
             <div class="jb49-tiles"><div><b class="stars">${starStr(presStars(t))}</b><span>Program</span></div><div><b>${ovr(t)}${dv?`<small class="${dv>0?"jb49-u":"jb49-d"}">${dv>0?"+":""}${dv}</small>`:""}</b><span>Roster OVR</span></div><div><b>$${f.sal}M</b><span>Per year</span></div><div><b>${f.yrs} yrs</b><span>Contract</span></div></div>
             <blockquote class="jb49-q">“${esc(f.pitch)}”<cite>${esc(f.ad||"")}</cite></blockquote>
             <div class="jb49-pc"><ul class="pro">${(f.go.length?f.go:["A fresh start"]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul><ul class="con">${f.stay.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
             <button class="btn ${conf?"":"ghost"} jb49-take" data-act="takeJob" data-id="${id}">${conf?`Tap again to sign with ${esc(t.abbr)}`:`Take the ${esc(t.abbr)} job`}</button></div>`:`<div class="jb49-mini"><span class="stars">${starStr(presStars(t))}</span><span>${ovr(t)} OVR</span><span>$${f.sal}M · ${f.yrs} yrs</span></div>`}
-        </div>`}).join("")}</div></div>
+        </div>`}).join("")})()}</div></div>
       ${C.fired?"":`<div class="panel jb49-stay"><div><b>Or stay at ${esc(me.name)}</b><span class="sub">Turn them all down: +10 job security, +3 recruiting points and an extension.</span></div><button class="btn" data-act="stayPut">Stay home</button></div>`}`;
     } else if(!C.stay)main=`<div class="panel jb49-quiet"><span>📵</span><div><b>Quiet phone</b><p class="sub">No schools came calling this year. Win more than people expect and bigger programs will notice.</p></div></div>`;
     const feed=mv.length?`<div class="panel"><h3>Around the carousel</h3><div class="jb49-feed">${mv.map(m=>{const t=T(m.tid),k=/fire|part ways/.test(m.txt)?["Opening","bad"]:/hire/.test(m.txt)?["Hired","good"]:["News",""];return `<div>${logo(t)}<span>${esc(m.txt)}</span><span class="tag ${k[1]}">${k[0]}</span></div>`}).join("")}</div></div>`:"";
