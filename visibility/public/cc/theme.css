@@ -192,3 +192,6 @@ tr.due td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 .why-lead { display: flex; flex-wrap: wrap; gap: .35rem; margin: .35rem 0; }
 .grid-3 { display: grid; gap: .75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 640px) { .grid-3 { grid-template-columns: 1fr; } }
+
+/* result buttons: none preselected; the tapped one shows as chosen */
+.outcomes .btn[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #fff; }

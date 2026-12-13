@@ -232,9 +232,11 @@ try {
   }
   await caller.screenshot({ path: out + 'cc-caller.png' });
   await caller.fill('#call-note', 'Owner interested, wants Sam on the call.');
+  assert.equal(await caller.locator('.outcomes button[aria-pressed="true"]').count(), 0, 'no result is preselected');
   await caller.click('.outcomes >> text=Meeting booked');
   log('booking uses the same month calendar as the website');
   await caller.waitForSelector('.cal-grid .cal-cell[aria-pressed="true"]');
+  assert.equal(await caller.getAttribute('.outcomes button[data-outcome=booked]', 'aria-pressed'), 'true', 'one tap opens the calendar and marks Meeting booked');
   await caller.locator('.slot-times .slot').first().click();
   await caller.fill('#bk-email', 'owner@example.org');
   await caller.click('text=Book and send confirmation');

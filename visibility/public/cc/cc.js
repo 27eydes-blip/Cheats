@@ -311,6 +311,13 @@ async function viewHome(view) {
       teamGoal, hours));
 }
 
+// One-tap results: all start unselected; the one tapped shows as pressed, and a form it opens
+// (callback time, booking calendar) scrolls into view so it is seen on the first tap.
+function pick(btn, box) {
+  for (const b of btn.parentElement.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === btn));
+  if (box) requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+}
+
 // ---------- caller screen ----------
 // One lead at a time, best to close first (the server ranks them). Saving a result returns the next
 // lead in the same request, so it shows right away. No timer: callers take as long as they need.
@@ -384,9 +391,10 @@ async function viewCall(view, skip, preloaded) {
   const outcomes = el('div', { class: 'outcomes', role: 'group', 'aria-label': 'Call outcome' });
   for (const [id, o] of Object.entries(CFG.outcomes)) {
     if (dnc && id !== 'dnc') continue;
-    outcomes.append(el('button', { class: `btn ${id === 'booked' ? '' : 'ghost'}`, type: 'button', text: o.label, onclick: () => {
-      if (id === 'callback') { const gap = missing('callback'); if (gap) { status(ost, gap[1], false); gap[0].focus(); return; } return put(extra, callbackForm(lead, send)); }
-      if (id === 'booked') return put(extra, bookingForm(lead, () => viewCall(view), () => ({ ...contact(), note: noteIn.value, private: priv.checked })));
+    outcomes.append(el('button', { class: 'btn ghost', type: 'button', 'aria-pressed': 'false', 'data-outcome': id, text: o.label, onclick: (e) => {
+      if (id === 'callback') { const gap = missing('callback'); if (gap) { status(ost, gap[1], false); gap[0].focus(); return; } put(extra, callbackForm(lead, send)); return pick(e.currentTarget, extra); }
+      if (id === 'booked') { put(extra, bookingForm(lead, () => viewCall(view), () => ({ ...contact(), note: noteIn.value, private: priv.checked }))); return pick(e.currentTarget, extra); }
+      pick(e.currentTarget);
       if (id === 'dnc' && !confirm('Add this number to the do-not-call list?')) return;
       send(id);
     } }));
@@ -562,9 +570,10 @@ async function logCallDialog(id, reload) {
   const outcomes = el('div', { class: 'outcomes', role: 'group', 'aria-label': 'Call outcome' });
   for (const [oid, o] of Object.entries(CFG.outcomes)) {
     if (d.dnc && oid !== 'dnc') continue;
-    outcomes.append(el('button', { class: `btn ${oid === 'booked' ? '' : 'ghost'}`, type: 'button', text: o.label, onclick: () => {
-      if (oid === 'callback') return put(extra, callbackForm(lead, send));
-      if (oid === 'booked') return put(extra, bookingForm(lead, finish));
+    outcomes.append(el('button', { class: 'btn ghost', type: 'button', 'aria-pressed': 'false', 'data-outcome': oid, text: o.label, onclick: (e) => {
+      if (oid === 'callback') { put(extra, callbackForm(lead, send)); return pick(e.currentTarget, extra); }
+      if (oid === 'booked') { put(extra, bookingForm(lead, finish)); return pick(e.currentTarget, extra); }
+      pick(e.currentTarget);
       if (oid === 'dnc' && !confirm('Add this number to the do-not-call list?')) return;
       send(oid);
     } }));
