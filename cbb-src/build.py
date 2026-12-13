@@ -13,7 +13,9 @@ subprocess.run(['python3','ice.py','_tmp_page.html','_ice.css'],check=True)
 ice=open('icebase.css').read()+open('_ice.css').read()+open('icebase.css').read()
 i=pre2.rindex("</style>");pre2=pre2[:i]+ice+pre2[i:]
 open('../ghp2/cbb/index.html','w').write(pre2+js+post)
-lines=pre2.split("\n");art="\n".join(lines[14:])+js+"</script>\n"
+import base64,json as _j
+LD={f[:-5]:"data:image/webp;base64,"+base64.b64encode(open('../logos/emb/'+f,'rb').read()).decode() for f in os.listdir('../logos/emb') if f.endswith('.webp')}
+lines=pre2.split("\n");art="\n".join(lines[14:])+"const LOGO_DATA="+_j.dumps(LD,separators=(",",":"))+";\n"+js+"</script>\n"
 open('../cbb-dynasty.html','w').write(art)
 open('test.js.txt','w').write(js)
 print("ok",len(pre2+js+post))
