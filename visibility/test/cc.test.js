@@ -493,3 +493,25 @@ test('owners set their own niche only, then call their own list', async () => {
   assert.equal((await api('tristan', 'PUT', '/me/niche', { niche: '' })).status, 200, 'clearing it');
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM caller_niches WHERE user_id = ?').bind(id('Tristan')).first('n'), 0);
 });
+
+test('owners book any 30-minute slot 24/7; callers keep the hours and 48-hour notice', async () => {
+  const { env, api } = await setup();
+  await importLeads(env, CSV);
+  await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
+  const ownerSlots = (await api('sam', 'GET', '/slots')).body;
+  const callerSlots = (await api('alex', 'GET', '/slots')).body;
+  assert.equal(ownerSlots.owner, true); assert.equal(callerSlots.owner, false);
+  const soon = Date.now() + 47 * 3600e3;
+  assert.ok(ownerSlots.slots.some((s) => s.start < soon), 'owners can book within 48 hours');
+  assert.ok(!callerSlots.slots.some((s) => s.start < Date.now() + 48 * 3600e3), 'callers keep the 48-hour notice');
+  assert.ok(ownerSlots.slots.every((s) => s.start > Date.now() && s.end - s.start === 15 * 60e3 && (s.start / 60e3) % 30 === 0), 'future, 15 minutes, every 30 minutes');
+  const hour = (t) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(t)));
+  const wd = (t) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(new Date(t));
+  const night = ownerSlots.slots.find((s) => hour(s.start) === 3 && ['Sat', 'Sun'].includes(wd(s.start)));
+  assert.ok(night, 'owners get a 3 AM weekend slot');
+  assert.ok(!callerSlots.slots.some((s) => s.start === night.start), 'callers do not');
+  const lead = (await api('sam', 'GET', '/leads?status=New')).body.leads.find((l) => l.industry === 'Plumber');
+  assert.equal((await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: night.start, prospectEmail: 'a@b.example' })).status, 409, 'a caller cannot book an owner-only time');
+  assert.equal((await api('sam', 'POST', '/meetings', { leadId: lead.id, startsAt: night.start, prospectEmail: 'a@b.example' })).status, 200, 'an owner can');
+  assert.ok(!(await api('sam', 'GET', '/slots')).body.slots.some((s) => s.start === night.start), 'the booked time is gone for everyone');
+});

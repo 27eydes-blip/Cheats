@@ -232,7 +232,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
       ...blocks.map((x) => env.DB.prepare('INSERT INTO availability (user_id, weekday, start_min, end_min) VALUES (?, ?, ?, ?)').bind(me.id, int(x.weekday), int(x.start), int(x.end)))]);
     return json({ ok: true });
   }
-  if (path === '/slots' && m === 'GET') return json({ ok: true, timezone: MEETINGS.timezone, slots: await slots(env) });
+  if (path === '/slots' && m === 'GET') return json({ ok: true, timezone: MEETINGS.timezone, owner: admin, slots: await slots(env, { owner: admin }) });
   if (path === '/meetings' && m === 'GET') {
     const from = int(url.searchParams.get('from')) || now() - 7 * 86400e3;
     const { results } = await env.DB.prepare(`SELECT mt.*, l.business, l.phone, l.city, l.state, l.audit_token, u.name AS booked_by_name FROM meetings mt JOIN leads l ON l.id = mt.lead_id
@@ -490,7 +490,14 @@ export function talkingPoints(result) {
   return topProblems(result.findings, 3).map((f) => ({ title: f.title, status: f.status, said: f.found }));
 }
 
-export async function slots(env) {
+// owner: true gives Sam and Tristan every 30-minute slot, 24/7, no notice (MEETINGS.ownerBooking).
+// Everyone else (callers, the public website) gets the saved hours and the 48-hour notice.
+export async function slots(env, { owner = false } = {}) {
+  if (owner) {
+    const meetings = (await env.DB.prepare("SELECT starts_at, ends_at, status FROM meetings WHERE status = 'booked' AND starts_at > ?").bind(now() - 86400e3).all()).results;
+    const o = MEETINGS.ownerBooking;
+    return openSlots({ availability: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ user_id: 0, weekday, start_min: 0, end_min: 1440 })), admins: [0], meetings, step: o.slotStepMin, noticeMs: o.minNoticeMinutes * 60e3 });
+  }
   const admins = (await env.DB.prepare("SELECT id FROM users WHERE role = 'admin' AND active = 1").all()).results.map((r) => r.id);
   const availability = (await env.DB.prepare('SELECT user_id, weekday, start_min, end_min FROM availability').all()).results;
   const meetings = (await env.DB.prepare("SELECT starts_at, ends_at, status FROM meetings WHERE status = 'booked' AND starts_at > ?").bind(now() - 86400e3).all()).results;
@@ -511,7 +518,7 @@ async function bookMeeting(req, env, ctx, me) {
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter the prospect’s email so we can send the video link and report.');
   if (lead.phone_norm && (await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(lead.phone_norm).first())) throw new HttpError(409, 'This number is on the do-not-call list.');
   const start = int(b.startsAt);
-  const slot = (await slots(env)).find((s) => s.start === start);
+  const slot = (await slots(env, { owner: me.role === 'admin' })).find((s) => s.start === start);
   if (!slot) throw new HttpError(409, 'That time is no longer open. Pick another slot.');
   const video = env.MEETING_VIDEO_URL || MEETINGS.jitsiBase + randomToken(9).replace(/[-_]/g, 'x');
   const t = now();

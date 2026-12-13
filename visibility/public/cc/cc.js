@@ -425,7 +425,7 @@ function callbackForm(lead, send) {
 // from slots() on the server, so callers can only book when Sam and Tristan can take the call.
 function bookingForm(lead, done, extra = () => ({})) {
   const box = el('div', { class: 'panel mt-1' }, el('p', { class: 'muted', text: 'Loading open times…' }));
-  api('GET', '/slots').then(({ slots }) => {
+  api('GET', '/slots').then(({ slots, owner }) => {
     if (!slots.length) { put(box, el('p', { text: 'No open times right now. Sam and Tristan set their hours on the Calendar page.' })); return; }
     const tz = TZ();
     const dkey = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(t));
@@ -481,7 +481,7 @@ function bookingForm(lead, done, extra = () => ({})) {
       } catch (e) { status(st, e.message, false); btn.disabled = false; }
     });
     put(box, el('h2', { text: 'Book the 15-minute call with Sam and Tristan' }),
-      el('p', { class: 'small muted', text: `Same open times as the Book a meeting calendar on the website (Google Meet, at least 48 hours ahead). Times are Eastern time.${lead.timezone && lead.timezone !== tz ? ` The business is in ${lead.timezone.replace(/^.*\//, '').replace(/_/g, ' ')} time, so tell them their local time.` : ''}` }),
+      el('p', { class: 'small muted', text: `${owner ? 'As an owner you can book any 30-minute slot, any day, any hour (Google Meet, 15 minutes). Callers and the website only see your saved hours, at least 48 hours ahead.' : 'Same open times as the Book a meeting calendar on the website (Google Meet, at least 48 hours ahead).'} Times are Eastern time.${lead.timezone && lead.timezone !== tz ? ` The business is in ${lead.timezone.replace(/^.*\//, '').replace(/_/g, ' ')} time, so tell them their local time.` : ''}` }),
       el('div', { class: 'cal' }, el('p', { class: 'cal-month', text: mA === mB ? mA : `${mA} to ${mB}` }), el('div', { class: 'cal-grid' }, cells)),
       dayH, times, theirs,
       el('div', { class: 'grid-2 mt-1' }, el('div', { class: 'field' }, el('label', { for: 'bk-name', text: 'Prospect name' }), name), el('div', { class: 'field' }, el('label', { for: 'bk-email', text: 'Prospect email' }), email)),
