@@ -119,3 +119,9 @@ body.ice .ar53-l{color:#0b5cad}
 .w59-t .logo,.w59-t .logo.hasimg{width:28px!important;height:28px!important;min-width:28px;flex:0 0 28px;margin:0!important;transform:none!important;border-width:1px!important}
 .w59-t .logo.hasimg{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--b1,#000) 45%,transparent),0 2px 6px -2px rgba(0,0,0,.35)!important}
 .w59-t{gap:10px}
+/* gameday card: long names stay in their column */
+.gd-match{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important}
+.gd-name{max-width:100%;overflow-wrap:break-word}
+.gd-name.lg{font-size:clamp(14px,3.9vw,21px)}
+.gd-name.xl{font-size:clamp(12.5px,3.4vw,19px);letter-spacing:-.01em}
+.gd-kick{max-width:78px;white-space:normal;line-height:1.15}

@@ -4946,7 +4946,7 @@ function nextCard(){
     const inj=me.roster.filter(p=>p.inj&&starters(me).length&&depthOf(me,p.pos)[0]===p);if(inj.length)chips.push(`<span class="gd-chip bad">Missing ${esc(inj.map(p=>p.n.split(" ").pop()).join(", "))}</span>`);
     const half=(t,side)=>`<div class="gd-team ${side}">
       <span class="gd-rank">${nc&&N.seed[t.id]!=null?`No. ${N.seed[t.id]} seed`:rankOf(t.id)<=25?"#"+rankOf(t.id):"&nbsp;"}</span>
-      ${logo(t)}<b class="gd-name">${esc(t.name)}</b><span class="gd-rec">${recStr(t.id)} · OVR ${ovr(t)}</span>${t.id===u?'<span class="gd-you">Your team</span>':""}</div>`;
+      ${logo(t)}<b class="gd-name${Math.max(...t.name.split(" ").map(w=>w.length))>=10?" xl":t.name.length>15?" lg":""}">${esc(t.name)}</b><span class="gd-rec">${recStr(t.id)} · OVR ${ovr(t)}</span>${t.id===u?'<span class="gd-you">Your team</span>':""}</div>`;
     const venue=ug.neutral?(ug.type==="reg"?`${esc(ug.label)} · Neutral site`:nc?esc(ug.label):`${esc(CONFS[ug.conf])} Tournament · Neutral site`):`${esc(h.arena)} · ${h.cap.toLocaleString("en-US")} fans · Crowd ${crowdOf(h)}/15${ug.h===u?" · Your home floor":""}`;
     return `<div class="gameday" style="--ta:${a.c1};--th:${h.c1}">
       <div class="gd-top"><span class="gd-label">${esc(ug.label)} · ${esc(phaseDate())}</span>${tag?`<span class="gd-tag">${esc(tag)}</span>`:""}</div>
