@@ -230,6 +230,12 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
   assert.equal((await api('alex', 'GET', '/home')).body.earnings.owedCents, 25000);
   assert.equal((await api('alex', 'GET', '/home')).body.earnings.upcomingCents, 150000);
   assert.equal((await api('alex', 'PATCH', `/commissions/${rows[0].id}`, { paid: true })).status, 403, 'callers cannot mark payouts');
+  const mine = (await api('alex', 'GET', '/my/commission')).body;
+  assert.equal(mine.commissions.length, 4, 'Alex sees his own commission rows');
+  assert.equal(mine.rates.setupPct, 25);
+  assert.ok(mine.commissions.every((c) => c.base_cents === undefined && c.user_id === undefined), 'no deal totals in the caller view');
+  assert.equal((await api('bo', 'GET', '/my/commission')).body.commissions.length, 0, 'Bo cannot see Alex\'s commission');
+  assert.equal((await api('alex', 'GET', '/payouts')).status, 403, 'callers cannot see everyone\'s payouts');
   assert.equal((await api('sam', 'PATCH', `/commissions/${rows[0].id}`, { paid: true })).status, 200);
   assert.equal((await api('alex', 'GET', '/home')).body.earnings.paidCents, 25000);
   const stats = await api('sam', 'GET', '/stats');

@@ -116,12 +116,12 @@ async function boot() {
 
 const VIEWS = [
   ['home', 'Home'], ['call', 'Call'], ['leads', 'Leads'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['compliance', 'Compliance'],
-  ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true],
+  ['mypay', 'My pay', 'caller'], ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true],
 ];
 const viewLabel = (k, label) => label;
 function renderNav() {
   const nav = $('#cc-nav');
-  put(nav, ...VIEWS.filter((v) => !v[2] || isAdmin()).map(([k, label]) => el('a', { href: `#/${k}`, 'data-view': k, text: viewLabel(k, label) })));
+  put(nav, ...VIEWS.filter((v) => !v[2] || (v[2] === 'caller' ? !isAdmin() : isAdmin())).map(([k, label]) => el('a', { href: `#/${k}`, 'data-view': k, text: viewLabel(k, label) })));
 }
 window.addEventListener('hashchange', route);
 async function route() {
@@ -131,7 +131,7 @@ async function route() {
   for (const a of document.querySelectorAll('#cc-nav a')) { if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   const view = $('#view');
   put(view, el('p', { class: 'muted', text: 'Loading…' }));
-  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, payouts: viewPayouts, team: viewTeam, messages: viewMessages }[name] || viewHome;
+  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, payouts: viewPayouts, mypay: viewMyPay, team: viewTeam, messages: viewMessages }[name] || viewHome;
   try { await fn(view); } catch (e) { put(view, errorBox(e)); }
   const v = VIEWS.find((x) => x[0] === name) || ['home', 'Home'];
   document.title = `${viewLabel(v[0], v[1])} | Command Center`;
@@ -275,7 +275,7 @@ async function viewHome(view) {
           el('b', { text: c.business }), el('span', { class: 'muted', text: ` · ${c.phone} · ${c.overdue ? 'overdue, was ' : ''}${fmtTime(c.callbackAt)}` })))) : el('p', { class: 'muted m-0', text: 'No callbacks due today.' })),
         card('Your upcoming audits', upcomingList(h.upcoming, false)),
         card('Earnings', el('div', { class: 'stats-strip tight' }, tile(money(e.owedCents), 'owed to you'), tile(money(e.upcomingCents), 'coming as clients pay'), tile(money(e.paidCents), 'paid so far')),
-          el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays.` })),
+          el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
         card('Leaderboard', r ? el('div', {}, el('p', { class: 'big-num m-0', text: `#${r.place} of ${r.of}` }),
           el('p', { class: 'm-0', text: r.ahead ? `${plural(r.ahead.gap, 'more audit')} this week to pass ${r.ahead.name}.` : (r.booked ? 'You are in first place this week.' : 'Book an audit to get on the board.') }),
           el('a', { href: '#/leaderboard', class: 'small', text: 'See the leaderboard' })) : el('p', { class: 'muted m-0', text: 'Make your first call to join the leaderboard.' })),
@@ -733,6 +733,27 @@ async function viewPayouts(view) {
           el('td', { class: 'num', text: money(c.amount_cents) }), el('td', {}, stateCell(c)))))))
         : el('p', { class: 'small muted', text: 'No caller commission on this deal.' }))))
       : el('p', { class: 'muted', text: 'No closed deals yet. Record one from a held meeting on the Calendar page.' }));
+}
+
+// ---------- caller: my pay (only their own commission) ----------
+async function viewMyPay(view) {
+  const d = await api('GET', '/my/commission');
+  const sum = (f) => d.commissions.filter(f).reduce((s, c) => s + c.amount_cents, 0);
+  const state = (c) => c.paid_at ? el('span', {}, el('span', { class: 'pill ok', text: 'Paid' }), ' ', el('span', { class: 'small muted', text: fmtTime(c.paid_at) }))
+    : c.client_paid_at ? el('span', { class: 'pill maybe', text: 'Owed to you' }) : el('span', { class: 'pill', text: 'Waiting on client' });
+  const deals = [];
+  for (const c of d.commissions) { let g = deals.find((x) => x.id === c.deal_id); if (!g) deals.push(g = { id: c.deal_id, business: c.business, package: c.package, closed_at: c.closed_at, rows: [] }); g.rows.push(c); }
+  put(view, el('h1', { text: 'My pay' }),
+    el('p', { class: 'muted', text: `You earn ${rateText(d.rates)} on every client you book who signs up${d.rates.custom ? ' (your own rate)' : ''}. Each part is owed once the client's matching payment comes in. Only you and the owners can see this.` }),
+    el('div', { class: 'stats-strip' },
+      el('div', { class: 'stat' }, el('b', { text: money(sum((c) => c.client_paid_at && !c.paid_at)) }), el('span', { text: 'owed to you' })),
+      el('div', { class: 'stat' }, el('b', { text: money(sum((c) => !c.client_paid_at)) }), el('span', { text: 'coming as clients pay' })),
+      el('div', { class: 'stat' }, el('b', { text: money(sum((c) => c.paid_at)) }), el('span', { text: 'paid so far' }))),
+    deals.length ? el('div', {}, deals.map((g) => el('div', { class: 'panel' },
+      el('div', { class: 'row' }, el('b', { class: 'grow', text: `${g.business}${g.package ? ' · ' + g.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(g.closed_at) })),
+      el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl mt-1' }, el('thead', {}, el('tr', {}, ['Payment', 'Rate', 'You earn', 'Status'].map((t, i) => el('th', { scope: 'col', class: i === 1 || i === 2 ? 'num' : null, text: t })))),
+        el('tbody', {}, g.rows.map((c) => el('tr', {}, el('td', { text: c.label }), el('td', { class: 'num', text: `${c.pct}%` }), el('td', { class: 'num', text: money(c.amount_cents) }), el('td', {}, state(c))))))))))
+      : el('p', { class: 'muted', text: 'No commission yet. Book meetings, and when a client you booked signs up, your commission shows here.' }));
 }
 
 // ---------- admin: team ----------

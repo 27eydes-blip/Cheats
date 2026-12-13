@@ -1,5 +1,5 @@
 // Command Center API (/api/cc/*). Every route needs a signed-in user. Admin-only routes are marked.
-// Callers never receive deal amounts, revenue, payouts, or other users' private notes.
+// Callers never receive deal totals, revenue, other callers' payouts, or other users' private notes. They see only their own commission (GET /my/commission).
 
 import { json, readJson, HttpError, str, EMAIL_RE, randomToken } from '../http.js';
 import { requireUser, login, logout, changePassword, hashPassword, passwordProblem } from './auth.js';
@@ -310,6 +310,13 @@ export async function handleCc(req, env, ctx, deps = {}) {
       env.DB.prepare("UPDATE leads SET status = 'Closed Won', updated_at = ? WHERE id = ?").bind(t, lead.id),
     ]);
     return json({ ok: true, dealId, caller: caller ? caller.name : null, rates, commissions: rows.map((x) => ({ ...x, label: commissionLabel(x.month) })) });
+  }
+  // A caller's own commission: rate and every commission row that is theirs. Never other callers', never deal totals.
+  if (path === '/my/commission' && m === 'GET') {
+    const rates = await ratesFor(env, me.id);
+    const rows = (await env.DB.prepare(`SELECT x.id, x.deal_id, x.month, x.pct, x.amount_cents, x.client_paid_at, x.paid_at, l.business, d.package, d.closed_at
+      FROM commissions x JOIN deals d ON d.id = x.deal_id JOIN leads l ON l.id = d.lead_id WHERE x.user_id = ? ORDER BY d.closed_at DESC, x.month`).bind(me.id).all()).results;
+    return json({ ok: true, rates, commissions: rows.map((x) => ({ ...x, label: commissionLabel(x.month) })) });
   }
   if (path === '/payouts' && m === 'GET') {
     needAdmin();
