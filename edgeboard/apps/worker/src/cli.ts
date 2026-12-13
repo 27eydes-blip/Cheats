@@ -14,6 +14,8 @@ import { computeTrackRecord, runBacktest } from "@edgeboard/core";
 import { SYNTHETIC_FEED_URL } from "./fixtures/synthetic.js";
 import { NEWS_SOURCES } from "@edgeboard/core";
 import { AnthropicEstimator } from "./llm.js";
+import { buildSenders, logSenders } from "./alerts/senders.js";
+import { dispatchAlerts } from "./jobs/alerts.js";
 
 const USAGE = `edgeboard worker
 
@@ -24,6 +26,7 @@ const USAGE = `edgeboard worker
   track-record           Print the track record (all time, 30d, 90d) as JSON
   backtest [--days N]    Replay stored snapshots through snapshot-based detectors and score them
   news [--once]          Fetch RSS/official feeds (packages/core/src/sources.ts), dedupe, enrich, store
+  alerts [--dry-run]     Match open signals to user alert prefs and send (dry-run logs instead)
   record-fixtures        Record a live cassette to fixtures/recorded/cassette.json (needs network)
   seed                   Offline demo: replay synthetic fixtures into data/demo-store.json
   run                    Long-running interval loop (all jobs)
@@ -102,6 +105,11 @@ export async function main(argv: string[]): Promise<number> {
         console.log(JSON.stringify({ mode: ctx.mode, ...counts }, null, 2));
         return 0;
       }
+      case "alerts": {
+        const counts = await dispatchAlerts(alertDeps(ctx, rest.includes("--dry-run")));
+        console.log(JSON.stringify({ mode: ctx.mode, ...counts }, null, 2));
+        return 0;
+      }
       case "seed": {
         if (ctx.store instanceof MemoryStore) ctx.store.data = (await import("@edgeboard/core")).emptyData();
         const counts = await ingestOnce(withLimits(ctx), opts(ctx));
@@ -130,6 +138,11 @@ export function signalDeps(ctx: WorkerContext) {
   const llm = ctx.config.ANTHROPIC_API_KEY ? new AnthropicEstimator(ctx.config.ANTHROPIC_MODEL, ctx.log) : null;
   return { store: ctx.store, log: ctx.log, now: ctx.now, appUrl: ctx.config.PUBLIC_APP_URL, paused: ctx.config.SIGNALS_PAUSED, llm };
 }
+function alertDeps(ctx: WorkerContext, dryRun = false) {
+  // Fixture/demo mode never sends real messages.
+  const senders = dryRun || ctx.mode === "fixture" ? logSenders((l) => ctx.log.info(l)) : buildSenders(ctx.config);
+  return { store: ctx.store, log: ctx.log, now: ctx.now, appUrl: ctx.config.PUBLIC_APP_URL, paused: ctx.config.SIGNALS_PAUSED, senders };
+}
 function newsDeps(ctx: WorkerContext) {
   // In fixture mode only the synthetic feed exists in the cassette.
   const sources = ctx.mode === "fixture" ? NEWS_SOURCES.filter((s) => s.url === SYNTHETIC_FEED_URL) : undefined;
@@ -147,6 +160,7 @@ async function runLoop(ctx: WorkerContext): Promise<number> {
     { name: "news", everySec: ctx.config.NEWS_INTERVAL_SEC, fn: () => ingestNews(newsDeps(ctx)) },
     { name: "outcomes", everySec: ctx.config.OUTCOMES_INTERVAL_SEC, fn: () => runOutcomes({ gamma: ctx.gamma, store: ctx.store, log: ctx.log, now: ctx.now }) },
     { name: "signals", everySec: ctx.config.SIGNALS_INTERVAL_SEC, fn: () => runSignals(signalDeps(ctx)) },
+    { name: "alerts", everySec: ctx.config.ALERTS_INTERVAL_SEC, fn: () => dispatchAlerts(alertDeps(ctx)) },
   ];
   const next = new Map(jobs.map((j) => [j.name, 0]));
   let stopping = false;
