@@ -6764,7 +6764,7 @@ function propOpts(W){
     {k:"tech",t:`Somebody gets a technical`,chk:()=>g.tech&&Object.keys(g.tech).length?1:g.over?-1:0},
   ].sort(()=>Math.random()-.5).slice(0,6).map(x=>({...x,st:0}));
 }
-function propStart(W){if(!userLive(W)||isMP())return;W.pp={opts:propOpts(W),pick:[],locked:false};W.paused=true}
+function propStart(W){W.pp=null} // pregame props removed
 function propCheck(W){
   const P=W.pp;if(!P||!P.locked)return;for(const i of P.pick){const x=P.opts[i];if(x.st)continue;const r=x.chk();if(r){x.st=r;if(r===1){tick17(W,"@PropBetPaul",`✅ Your prop hit: ${x.t}`);W.propPing=nowMs()}}}
   if(W.g.over&&!P.paid){P.paid=1;const hits=P.pick.filter(i=>P.opts[i].st===1).length,me=T(S.user);P.hits=hits;
