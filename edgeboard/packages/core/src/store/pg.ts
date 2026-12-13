@@ -161,6 +161,23 @@ export class PgStore implements Store {
     };
   }
 
+  async latestBooks(marketIds: string[]) {
+    const out = new Map<string, BookSnapshot>();
+    if (!marketIds.length) return out;
+    const rows = await this.sql<Row[]>`select distinct on (market_id) * from book_snapshots
+      where market_id in ${this.sql(marketIds)} and ts > now() - interval '1 day' order by market_id, ts desc`;
+    for (const r of rows)
+      out.set(String(r.market_id), {
+        marketId: String(r.market_id),
+        ts: iso(r.ts),
+        bids: r.bids as BookSnapshot["bids"],
+        asks: r.asks as BookSnapshot["asks"],
+        depth1pct: Number(r.depth_1pct),
+        depth5pct: Number(r.depth_5pct),
+      });
+    return out;
+  }
+
   async insertTrades(rows: TradeRecord[]) {
     if (!rows.length) return 0;
     const sql = this.sql;

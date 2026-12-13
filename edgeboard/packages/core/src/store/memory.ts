@@ -119,6 +119,17 @@ export class MemoryStore implements Store {
     return best;
   }
 
+  async latestBooks(marketIds: string[]) {
+    const want = new Set(marketIds);
+    const out = new Map<string, BookSnapshot>();
+    for (const b of this.data.bookSnapshots) {
+      if (!want.has(b.marketId)) continue;
+      const cur = out.get(b.marketId);
+      if (!cur || b.ts > cur.ts) out.set(b.marketId, b);
+    }
+    return out;
+  }
+
   async insertTrades(rows: TradeRecord[]) {
     const seen = new Set(this.data.trades.map(tradeKey));
     let n = 0;

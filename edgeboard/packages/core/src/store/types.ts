@@ -85,6 +85,7 @@ export interface Store {
 
   insertBookSnapshots(rows: BookSnapshot[]): Promise<void>;
   latestBook(marketId: string): Promise<BookSnapshot | null>;
+  latestBooks(marketIds: string[]): Promise<Map<string, BookSnapshot>>;
 
   insertTrades(rows: TradeRecord[]): Promise<number>;
   trades(marketId: string, sinceIso?: string): Promise<TradeRecord[]>;

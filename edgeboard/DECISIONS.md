@@ -31,3 +31,24 @@ Wallet addresses are public, but the stored `wallet_hash` is `sha256(salt:addres
 
 ## D-007 Storage port with two implementations
 `Store` interface (`packages/core/src/store/types.ts`) with `PgStore` (Supabase Postgres via `postgres`) and `MemoryStore` (tests + offline demo, persisted to `data/demo-store.json`). The web app reads through the same interface, so demo mode needs no database at all.
+
+## D-008 Signals compare against executable prices
+Every gap uses the side of the book you would actually trade against (ask when our estimate is higher, bid when lower). NEG_RISK_SUM sums best asks / best bids, never mids; LOGICAL_INCONSISTENCY only fires when a child's *bid* exceeds its parent's *ask*. A unit test checks that a set whose mids look mispriced but whose executable prices don't produces nothing.
+
+## D-009 Warning-only signal types carry no probability
+BOOK_FRAGILITY, RESOLUTION_RISK and FLOW_ANOMALY have `model_prob = null` and `gap = null`. They're excluded from Brier scoring and labelled as cautions/descriptions in the UI. FLOW_ANOMALY records a direction (net flow) so its hit rate can still be measured honestly.
+
+## D-010 Wording guard
+`finalize()` runs on every detector output and throws on advice or insinuation ("you should", "buy now", "guaranteed", "risk-free", "insider", …), on empty evidence, and on evidence without an http(s) link. Tests assert this for every detector.
+
+## D-011 Engine: dedupe, cooldown, expiry
+`planSignals` is pure (tested without I/O). Same `dedupe_key` while open → update in place. After expiry, a key is in cooldown (per-type minutes) unless the gap grows by ≥2 points. Deterministic detectors expire a signal when their type ran and the key wasn't re-detected ("gap closed"). NEWS_LAG expires on a 72h TTL or when the mid comes within 2 points of our estimate. Signals on closed markets expire, except RESOLUTION_RISK, which stays relevant until resolution. `SIGNALS_PAUSED=1` makes the engine a no-op.
+
+## D-012 NEWS_LAG guardrails
+The LLM (`claude-sonnet-5-5`, as specified) gets numbered sources only (`N1..N8` news items, `M_RULES`, `M_PRICE`) and must cite them per claim. Output is constrained by structured outputs and re-validated with zod in core: unknown source id → reject; no news citation → reject; probability outside its own range → reject; `insufficient_evidence` → nothing emitted. We also require (a) a stored price from before the earliest story, (b) |mid move since then| ≤ 3 points, (c) gap ≥ 8 points against the executable side with the market outside the model's whole range. A refusal is treated as insufficient evidence (emits nothing), so no server-side model fallback is configured. LLM calls are capped at 20 per run.
+
+## D-013 LONGSHOT_BIAS_NEAR_EXPIRY is data-gated
+The calibration table is built only from our own stored resolved markets (last mid 1–72h before close). A bucket can drive signals only with n ≥ 150 and the mean price outside the Wilson 95% interval of the observed YES rate. Until then the detector returns nothing and the track record page says so.
+
+## D-014 Logical relations are inferred conservatively
+Threshold ladders and deadline ladders are inferred within one event when questions share a template. Nomination ⊇ general election is inferred across events by matching person + year, and always carries an "edge case" caveat (independent run, replacement nominee) with lower confidence. A `curated` relation list exists for hand-checked pairs.
