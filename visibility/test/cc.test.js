@@ -6,6 +6,7 @@ import { hashPassword } from '../src/cc/auth.js';
 import { leadsFromCsv, parseCsv } from '../src/cc/csv.js';
 import { openSlots, zonedToUtc, ics } from '../src/cc/calendar.js';
 import { streak, leaderboard } from '../src/cc/stats.js';
+import { scoreLead } from '../src/cc/queue.js';
 import { commissionRows } from '../src/cc/commission.js';
 import { callingWindow } from '../src/compliance.js';
 import { makeD1 } from './d1shim.js';
@@ -138,9 +139,16 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
 
   // outcomes
   assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback' })).status, 400, 'callback needs a time');
-  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback', callbackAt: Date.now() + 86400e3 })).status, 200);
-  const l = await env.DB.prepare('SELECT status, assigned_to, call_count FROM leads WHERE id = ?').bind(id).first();
+  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback', callbackAt: Date.now() + 86400e3 })).status, 400, 'callback needs who they spoke with');
+  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'not_interested' })).status, 400, 'not interested needs a note');
+  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback', callbackAt: Date.now() + 86400e3, contactName: 'Pat', contactEmail: 'nope' })).status, 400, 'bad email');
+  const saved = await api('alex', 'POST', `/leads/${id}/outcome?next=1`, { outcome: 'callback', callbackAt: Date.now() + 86400e3, contactName: 'Pat Lee', contactRole: 'Office manager', contactEmail: 'Pat@Example.com' });
+  assert.equal(saved.status, 200);
+  assert.ok('next' in saved.body, 'the next lead comes back with the save');
+  assert.notEqual(saved.body.next.lead?.id, id, 'not the lead just saved');
+  const l = await env.DB.prepare('SELECT status, assigned_to, call_count, owner, contact_role, email FROM leads WHERE id = ?').bind(id).first();
   assert.equal(l.status, 'Callback'); assert.equal(l.call_count, 1);
+  assert.equal(l.owner, 'Pat Lee'); assert.equal(l.contact_role, 'Office manager'); assert.equal(l.email, 'pat@example.com');
   await api('bo', 'POST', `/leads/${b.body.lead.id}/outcome`, { outcome: 'dnc' });
   assert.ok(await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(b.body.lead.phone_norm).first());
   const again = await api('bo', 'POST', `/leads/${b.body.lead.id}/outcome`, { outcome: 'no_answer' });
@@ -449,4 +457,19 @@ test('accounts: owners are protected, only the owner of an account changes its p
   assert.equal((await api('sam', 'POST', '/users', { name: 'New', email: 'n@x.test', role: 'caller' })).status, 403, 'no accounts with admin-chosen passwords');
   assert.equal((await api('sam', 'PATCH', '/users/3', { dailyGoal: 80 })).status, 200, 'work settings still editable');
   assert.equal((await api('alex', 'PATCH', '/users/4', { active: false, confirmName: 'Bo Caller' })).status, 403);
+});
+
+test('call queue: best lead to close comes first', () => {
+  const now = Date.now();
+  const ok = { ok: true }, closed = { ok: false }, ctx = { now, winCities: new Set(['detroit|MI']) };
+  const L = (o) => ({ status: 'New', call_count: 0, city: 'Flint', state: 'MI', audit_score: null, ...o });
+  const s = (l, w = ok) => scoreLead(L(l), w, ctx).score;
+  assert.ok(s({ status: 'Callback', callback_at: now - 60e3, call_count: 1 }) > s({}), 'a due callback beats everything');
+  assert.ok(s({}) > s({}, closed), 'callable now beats outside calling hours');
+  assert.ok(s({ audit_score: 20 }) > s({ audit_score: 80 }), 'weaker AI visibility first');
+  assert.ok(s({ city: 'Detroit' }) > s({}), 'a city where we already won');
+  assert.ok(s({ status: 'No Answer', call_count: 1 }) > s({ status: 'No Answer', call_count: 4 }), 'repeated no-answers sink');
+  assert.ok(s({}) > s({ status: 'No Answer', call_count: 1 }), 'fresh before no-answer');
+  const r = scoreLead(L({ audit_score: 30, city: 'Detroit' }), ok, ctx);
+  assert.ok(r.why.some((w) => /Weak AI visibility \(30\/100\)/.test(w)) && r.why.some((w) => /Detroit/.test(w)), 'explains why');
 });

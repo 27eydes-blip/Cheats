@@ -187,3 +187,8 @@ tr.due td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 .btn.danger:hover { background: #A02639; border-color: #A02639; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .commission-cell { display: grid; gap: .1rem; min-width: 9rem; }
+
+/* Call tab: why this lead is next, and the who-you-spoke-with fields */
+.why-lead { display: flex; flex-wrap: wrap; gap: .35rem; margin: .35rem 0; }
+.grid-3 { display: grid; gap: .75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 640px) { .grid-3 { grid-template-columns: 1fr; } }
