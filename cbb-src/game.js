@@ -4807,7 +4807,7 @@ function startHero(){
   const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches,ctx=c.getContext("2d");if(!ctx)return;
   const parts=[...Array(46)].map(()=>({x:Math.random(),y:Math.random(),s:.3+Math.random()*1.4,v:.02+Math.random()*.05,p:Math.random()*6.28}));
   const H={c,t0:performance.now()};HERO=H;
-  const size=()=>{const r=c.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1);c.width=Math.max(1,r.width*d);c.height=Math.max(1,r.height*d);return d};
+  const size=()=>{const r=c.getBoundingClientRect(),d=Math.min(3,window.devicePixelRatio||1);c.width=Math.max(1,r.width*d);c.height=Math.max(1,r.height*d);return d};
   let dpr=size(),lastW=c.clientWidth;
   function frame(now){
     if(HERO!==H||!c.isConnected){if(HERO===H)HERO=null;return}
