@@ -26,3 +26,20 @@
 @media (max-width:600px){.dl52,.stk52{font-size:10px;padding:1px 5px;margin-left:4px}}
 .chips .chip{position:relative}
 .chips .chip .stk52{position:absolute;top:7px;right:7px;margin:0}
+/* ---- Arena 2.0 ---- */
+.arena.ar53{border-radius:16px;border:1px solid rgba(110,210,255,.25);box-shadow:0 14px 40px rgba(0,0,0,.4)}
+.ar53-cone{animation:ar53c 5s ease-in-out infinite alternate}
+@keyframes ar53c{from{opacity:.55}to{opacity:1}}
+.ar53-fl{opacity:0;animation:ar53f 6s linear infinite}
+@keyframes ar53f{0%,92%,100%{opacity:0}94%{opacity:1}96%{opacity:.2}}
+.ar53-led{animation:ar53l 1.6s steps(2,jump-none) infinite}
+@keyframes ar53l{50%{opacity:.7}}
+@media (prefers-reduced-motion:reduce){.ar53 *{animation:none!important}.ar53-fl{opacity:0}}
+.ar53-f{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:4px 0 0}
+.ar53-f>div{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;padding:10px 6px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);opacity:.65}
+.ar53-f>div.on{opacity:1;border-color:color-mix(in srgb,var(--good) 50%,var(--line))}
+.ar53-f span{font-size:20px}.ar53-f b{font-size:12.5px;line-height:1.15}.ar53-f small{font-size:10.5px;color:var(--muted);line-height:1.2}
+.ar53-f>div.on small{color:var(--good);font-weight:800}
+.ar53-l{color:var(--neon,#6ed2ff);font-size:13px;letter-spacing:0;padding:0;background:none;border:0;cursor:pointer;text-decoration:underline}
+body.ice .ar53-l{color:#0b5cad}
+@media (max-width:600px){.ar53-f{grid-template-columns:repeat(3,1fr)}.ar53-f>div:nth-child(n+4){grid-column:span 1}}
