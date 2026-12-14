@@ -59,11 +59,22 @@ try {
   await phone.waitForFunction(() => Math.abs(document.getElementById('faq').getBoundingClientRect().top) < 140 || innerHeight + scrollY >= document.documentElement.scrollHeight - 4);
   await phone.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
 
+  log('phone plans: one plan at a time, Growth first, the buttons switch plans');
+  assert.equal(await phone.locator('.plans > .plan:visible').count(), 1);
+  assert.equal(await phone.getAttribute('.plans > .plan.on', 'data-plan'), 'growth');
+  await phone.click('.plan-tab[data-plan="starter"]');
+  assert.equal(await phone.isVisible('.plan[data-plan="starter"]'), true);
+  assert.equal(await phone.isVisible('.plan[data-plan="growth"]'), false);
+  assert.equal(await phone.getAttribute('.plan-tab[data-plan="starter"]', 'aria-pressed'), 'true');
+  await phone.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+
   log('desktop nav: links scroll to sections, the active one is marked, the bar turns to glass');
   const desk = await browser.newPage({ viewport: { width: 1366, height: 860 } });
   watch(desk, 'desk');
   await desk.goto(url + '/');
   assert.equal(await desk.isVisible('.menu-btn'), false);
+  assert.equal(await desk.locator('.plans > .plan:visible').count(), 3, 'all three plans side by side on a wide screen');
+  assert.equal(await desk.isVisible('.plan-tabs'), false);
   assert.equal(await desk.evaluate(() => document.getElementById('topbar').classList.contains('scrolled')), false);
   await desk.click('.nav-links a[href="#fix"]');
   await desk.waitForFunction(() => document.querySelector('.nav-links a[href="#fix"]').getAttribute('aria-current') === 'true');
