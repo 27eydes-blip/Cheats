@@ -67,6 +67,8 @@ test('auth: no cookie, wrong password, logout', async () => {
   const bad = await worker.fetch(new Request(BASE + '/api/cc/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE }, body: JSON.stringify({ email: 'sam@gleyde.test', password: 'nope' }) }), env, ctx);
   assert.equal(bad.status, 401);
   assert.equal((await api('alex', 'GET', '/me')).body.user.role, 'caller');
+  assert.match((await api('alex', 'GET', '/me')).body.config.discordUrl, /^https:\/\/discord\.gg\//, 'signed-in users get the Discord invite');
+  assert.equal((await api('nobody', 'GET', '/me')).body.config, undefined, 'and nobody else does');
   assert.equal((await api('alex', 'POST', '/logout', {})).status, 200);
   assert.equal((await api('alex', 'GET', '/me')).status, 401, 'session deleted server-side');
   const raw = await env.DB.prepare('SELECT token_hash FROM sessions LIMIT 1').first('token_hash');

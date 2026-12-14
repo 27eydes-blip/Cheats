@@ -399,6 +399,16 @@ try {
   const ch = await caller.textContent('#view');
   assert.match(ch, /Dials/); assert.match(ch, /Your upcoming audits/); assert.match(ch, /Earnings/); assert.match(ch, /Your goal this week/); assert.match(ch, /Your week/);
   assert.ok(!/Bo Chen|Team goal|leaderboard/i.test(ch), "caller home shows nothing about anyone else");
+  // Join our Discord: on Home for signed-in users, opens in a new tab, and hides once they say they have joined
+  const dj = caller.locator('#join-discord a.btn');
+  assert.match(await dj.getAttribute('href'), /^https:\/\/discord\.gg\//); assert.equal(await dj.getAttribute('target'), '_blank'); assert.match(await dj.getAttribute('rel'), /noopener/);
+  await caller.screenshot({ path: out + 'cc-home-caller-discord.png' });
+  await caller.click('#join-discord button');
+  assert.equal(await caller.locator('#join-discord').count(), 0, 'the card goes away');
+  assert.match(await caller.getAttribute('#discord-link a', 'href'), /^https:\/\/discord\.gg\//, 'a quiet link stays');
+  await caller.reload(); await caller.waitForSelector('#start-calling');
+  assert.equal(await caller.locator('#join-discord').count(), 0, 'and stays away after a reload');
+  assert.equal(await caller.locator('#discord-link').count(), 1);
   await caller.screenshot({ path: out + 'cc-home-caller.png', fullPage: true });
   log('caller sees only their own commission on My pay');
   assert.equal(await caller.locator('#cc-nav a[data-view=payouts]').count(), 0, 'no Payouts tab for callers');

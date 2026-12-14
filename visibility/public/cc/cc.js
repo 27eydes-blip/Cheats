@@ -327,6 +327,28 @@ function meter(value, goal, label) {
     el('div', { class: 'meter', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': String(goal), 'aria-valuenow': String(Math.min(value, goal)) }, fill));
 }
 function tile(value, label) { return el('div', { class: 'stat' }, el('b', { text: String(value) }), el('span', { text: label })); }
+// The team's Discord: a card at the top of Home until the person says they have joined (remembered on this
+// device), then a quiet link at the bottom. The invite comes from /me, so only signed-in users ever get it.
+const discordUrl = () => (/^https:\/\/(discord\.gg|discord\.com)\//.test(CFG?.discordUrl || '') ? CFG.discordUrl : null);
+const discordKey = () => `cc-discord-joined-${ME.id}`;
+const discordJoined = () => { try { return localStorage.getItem(discordKey()) === '1'; } catch { return false; } };
+function discordCard() {
+  if (!discordUrl() || discordJoined()) return null;
+  const box = el('section', { class: 'join-card', id: 'join-discord', 'aria-labelledby': 'join-discord-h' },
+    el('div', { class: 'join-text' }, el('h2', { id: 'join-discord-h', text: 'Join our Discord' }),
+      el('p', { class: 'muted m-0', text: 'The team chat: questions, wins and updates from Sam and Tristan.' })),
+    el('div', { class: 'join-actions' },
+      el('a', { class: 'btn', href: discordUrl(), target: '_blank', rel: 'noopener noreferrer', text: 'Join Discord' }),
+      el('button', { class: 'btn ghost', type: 'button', text: 'I\u2019ve joined', onclick: () => {
+        try { localStorage.setItem(discordKey(), '1'); } catch { /* private mode: it just shows again next time */ }
+        box.remove(); const g = $('#view .home-grid'); if (g && !$('#discord-link')) g.after(discordLink(true)); announce('Hidden. The Discord link stays at the bottom of Home.');
+      } })));
+  return box;
+}
+function discordLink(force) {
+  if (!discordUrl() || !(force || discordJoined())) return null;
+  return el('p', { class: 'small muted', id: 'discord-link' }, 'Team chat: ', el('a', { href: discordUrl(), target: '_blank', rel: 'noopener noreferrer', text: 'open our Discord' }));
+}
 function card(title, ...kids) { return el('section', { class: 'home-card' }, el('h2', { text: title }), ...kids); }
 function hoursChart(bh) {
   if (!bh.rows.length) return el('p', { class: 'muted m-0', text: 'Not enough calls yet. This fills in after a few days of dialing.' });
@@ -356,6 +378,7 @@ async function viewHome(view) {
       el('div', { class: 'home-head' }, el('div', {}, el('h1', { class: 'm-0', text: `Hi ${ME.name.split(' ')[0]}` }),
         el('p', { class: 'muted m-0', text: `${h.niche ? `Your niche: ${h.niche}` : 'No niche yet. An admin will set one.'} · ${plural(h.openLeads, 'lead')} left to call` })),
       el('a', { class: 'btn big', href: '#/call', id: 'start-calling', text: 'Start calling' })),
+      discordCard(),
       el('div', { class: 'home-grid' },
         card('Today\u2019s levels', levelMeters(h.game),
           el('p', { class: 'streak m-0', text: h.streak ? `🔥 ${plural(h.streak, 'day')} in a row at your goal (${t.goal} dials)` : `Make ${t.goal} dials today to start a streak.` })),
@@ -366,7 +389,7 @@ async function viewHome(view) {
           el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
         card('Your week', el('div', { class: 'stats-strip tight' }, tile(w.calls, 'calls'), tile(w.conversations, 'conversations'), tile(w.booked, 'audits booked')),
           el('a', { href: '#/leaderboard', class: 'small', text: 'See your stats' })),
-        teamGoal, hours));
+        teamGoal, hours), discordLink());
     celebrate(h.game);
     return;
   }
@@ -382,6 +405,7 @@ async function viewHome(view) {
   const p = h.pipeline;
   put(view,
     el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Team overview' }), el('a', { class: 'btn', href: '#/leads', text: 'Open leads' })),
+    discordCard(),
     el('div', { class: 'home-grid' },
       totals('Today', h.today), totals('This week', h.week),
       card('This month', el('ol', { class: 'funnel' }, el('li', {}, el('b', { text: String(p.booked) }), el('span', { text: 'booked' })),
@@ -394,7 +418,7 @@ async function viewHome(view) {
           el('td', { class: 'num', text: String(c.dialsToday) }), el('td', { class: 'num', text: String(c.bookedWeek) }), el('td', { class: 'num' + (c.niche && c.callable < 20 ? ' warn' : ''), text: String(c.callable) }))))))
         : el('p', { class: 'muted m-0', text: 'No active callers yet. Approve sign-ups on the Team page.' })),
       card('Upcoming audits', upcomingList(h.upcoming, true)),
-      teamGoal, hours));
+      teamGoal, hours), discordLink());
 }
 
 // One-tap results: all start unselected; the one tapped shows as pressed, and a form it opens

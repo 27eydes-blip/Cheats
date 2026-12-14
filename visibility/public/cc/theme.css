@@ -579,3 +579,13 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
   .home-head .btn { width: 100%; }
   .home-head .row { justify-content: center; width: 100%; }
 }
+
+/* Join our Discord: a banner on Home for signed-in users, centred on phones, text left and buttons right on wide screens */
+.join-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .9rem 1.5rem; margin-bottom: 1.1rem; padding: 1.1rem 1.3rem; border: 1px solid var(--ice-2); border-radius: 18px;
+  background: linear-gradient(180deg, var(--ice), #fff); box-shadow: var(--shadow-1); text-align: center; }
+#view .join-card h2 { margin: 0 0 .15rem; font-size: 1.05rem; text-align: inherit; }
+.join-text { flex: 1 1 16rem; min-width: 0; }
+.join-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
+@media (min-width: 48rem) { .join-card { padding: 1.1rem 1.5rem; text-align: left; } }
+@media (max-width: 39.99rem) { .join-actions { width: 100%; } .join-actions .btn { flex: 1 1 8rem; } }
+#discord-link { margin-top: 1.2rem; }
