@@ -795,10 +795,30 @@ async function viewCompliance(view) {
 }
 
 // ---------- admin: payouts ----------
+// Delete a deal (a mistake or a test): read what goes, tick, type the business name, confirm.
+function deleteDealDialog(deal, done) {
+  const typed = el('input', { id: 'deal-del-confirm', autocomplete: 'off', spellcheck: 'false' });
+  const st = el('p', { class: 'form-status', role: 'status' });
+  const ack = el('input', { type: 'checkbox', id: 'deal-del-ack' });
+  const go = el('button', { class: 'btn danger', type: 'button', id: 'deal-del-go', disabled: true, text: 'Delete deal' });
+  const check = () => { go.disabled = !(ack.checked && typed.value.trim().toLowerCase() === deal.business.trim().toLowerCase()); };
+  typed.addEventListener('input', check); ack.addEventListener('change', check);
+  go.addEventListener('click', async () => {
+    go.disabled = true;
+    try { const r = await api('DELETE', `/deals/${deal.id}`, { confirmName: typed.value }); $('#dlg').close(); done(r.message); }
+    catch (e) { status(st, e.message, false); check(); }
+  });
+  openDialog('Delete this deal?', el('div', {},
+    el('p', { text: `${deal.business}${deal.package ? ' · ' + deal.package : ''}, closed ${fmtTime(deal.closed_at)}.` }),
+    el('p', { text: `This removes the deal and its caller commission rows from Payouts, My pay and the leaderboard, and puts the lead back to Meeting Held.${deal.payment ? ' Its Stripe payment link is turned off. A subscription the client already started keeps running: cancel it in Stripe.' : ''} It cannot be undone.` }),
+    el('label', { class: 'check' }, ack, el('span', { text: 'I understand this deal and its commission will be gone.' })),
+    el('label', { for: 'deal-del-confirm', text: 'Type the business name exactly as shown above' }), typed, st,
+    el('div', { class: 'row mt-1' }, go)));
+}
 const rateText = (r) => `${r.setupPct}% of setup + ${r.monthlyPct}% of months 1-${r.months}`;
 async function viewPayouts(view) {
   const d = await api('GET', '/payouts');
-  const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite', id: 'payouts-status' });
   const totals = {};
   for (const deal of d.deals) for (const c of deal.commissions) {
     const t = totals[c.user_name || 'Unknown'] = totals[c.user_name || 'Unknown'] || { waiting: 0, owed: 0, paid: 0 };
@@ -826,7 +846,8 @@ async function viewPayouts(view) {
     el('p', { class: 'muted', text: `Caller commission: ${rateText(d.defaults)} the client pays, unless you set other rates for a caller on the Team page. Each part is owed once the client's matching payment comes in. ${d.stripe ? 'Make a Stripe payment link for each deal: when the client pays, the matching commission is marked owed on its own. Use "Client paid (by hand)" only for payments outside Stripe.' : 'Stripe is not set up yet, so mark "Client paid (by hand)".'}` }),
     Object.keys(totals).length ? el('div', { class: 'stats-strip' }, ...Object.entries(totals).map(([k, t]) => el('div', { class: 'stat' }, el('b', { text: money(t.owed) }), el('span', { text: `owed to ${k} · ${money(t.paid)} paid · ${money(t.waiting)} waiting on clients` })))) : null,
     d.deals.length ? el('div', {}, d.deals.map((deal) => el('div', { class: 'panel' },
-      el('div', { class: 'row' }, el('b', { class: 'grow', text: `${deal.business}${deal.package ? ' · ' + deal.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(deal.closed_at) })),
+      el('div', { class: 'row' }, el('b', { class: 'grow', text: `${deal.business}${deal.package ? ' · ' + deal.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(deal.closed_at) }),
+        el('button', { class: 'linkish small', type: 'button', text: 'Delete deal', 'aria-label': `Delete deal: ${deal.business}`, onclick: () => deleteDealDialog(deal, async (msg) => { await viewPayouts(view); status($('#payouts-status') || st, msg); }) })),
       el('p', { class: 'small muted m-0', text: deal.setup_cents != null ? `Client pays ${money(deal.setup_cents)} setup + ${money(deal.monthly_cents)} a month. Caller: ${deal.caller_name || 'none'}.` : `Recorded before commissions (${money(deal.amount_cents)}).` }),
       payLink(deal),
       deal.commissions.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl mt-1' }, el('thead', {}, el('tr', {}, ['Payment', 'Caller', 'Rate', 'Commission', 'Status'].map((t, i) => el('th', { scope: 'col', class: i === 2 || i === 3 ? 'num' : null, text: t })))),
@@ -962,7 +983,7 @@ async function viewTeam(view, msg) {
 const ACTIVITY = {
   account_approved: 'Approved account', account_deactivated: 'Deactivated account', niche_changed: 'Changed niche', goal_changed: 'Changed daily goal',
   commission_changed: 'Changed commission', commission_default: 'Commission back to default', dnc_added: 'Added to do-not-call', dnc_removed: 'Removed from do-not-call',
-  meeting_status: 'Meeting status', deal_recorded: 'Recorded deal', client_paid: 'Client paid', client_paid_undone: 'Undid client payment',
+  meeting_status: 'Meeting status', deal_recorded: 'Recorded deal', deal_deleted: 'Deleted deal', client_paid: 'Client paid', client_paid_undone: 'Undid client payment',
   commission_paid: 'Paid commission', commission_paid_undone: 'Undid commission payment', lead_reassigned: 'Moved lead', lead_status: 'Lead status',
   availability_saved: 'Saved availability', stripe_link: 'Made Stripe payment link', stripe_signed_up: 'Client signed up on Stripe', stripe_paid: 'Stripe payment received',
   stripe_failed: 'Stripe payment failed', stripe_refund: 'Stripe refund', password_changed: 'Changed own password', password_reset_requested: 'Asked for a reset link', password_reset: 'Reset password by email link',

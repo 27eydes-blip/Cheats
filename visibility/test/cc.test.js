@@ -664,4 +664,22 @@ test('Stripe: payment link per deal, signed webhooks mark commission owed once',
   assert.ok(acts.includes('stripe_paid') && acts.includes('stripe_link') && acts.includes('stripe_signed_up'));
   const mine = (await api('alex', 'GET', '/my/commission')).body.commissions;
   assert.equal(mine.filter((c) => c.client_paid_at).length, 4, 'the caller sees it as owed to them');
+  // delete: owners only, typed name, refused once a commission was paid out, turns the Stripe link off
+  assert.equal((await api('alex', 'DELETE', `/deals/${deal.dealId}`, { confirmName: lead.business })).status, 403, 'owners only');
+  assert.equal((await api('sam', 'DELETE', `/deals/${deal.dealId}`, { confirmName: 'nope' })).status, 400, 'typed name must match');
+  const c0 = await env.DB.prepare('SELECT id FROM commissions WHERE deal_id = ? AND month = 0').bind(deal.dealId).first('id');
+  await api('sam', 'PATCH', `/commissions/${c0}`, { paid: true });
+  assert.equal((await api('sam', 'DELETE', `/deals/${deal.dealId}`, { confirmName: lead.business })).status, 409, 'paid out: undo first');
+  await api('sam', 'PATCH', `/commissions/${c0}`, { paid: false });
+  calls.length = 0;
+  const del = await api('sam', 'DELETE', `/deals/${deal.dealId}`, { confirmName: lead.business.toUpperCase() }, fakeStripe);
+  assert.equal(del.status, 200, JSON.stringify(del.body));
+  assert.match(calls[0].url, /\/payment_links\/plink_1$/); assert.equal(calls[0].body.get('active'), 'false');
+  for (const t of ['deals', 'commissions', 'deal_terms', 'deal_payments', 'stripe_invoices'])
+    assert.equal(await env.DB.prepare(`SELECT COUNT(*) n FROM ${t} WHERE ${t === 'deals' ? 'id' : 'deal_id'} = ?`).bind(deal.dealId).first('n'), 0, `${t} cleared`);
+  assert.equal(await env.DB.prepare('SELECT status FROM leads WHERE id = ?').bind(lead.id).first('status'), 'Meeting Held');
+  assert.equal((await api('alex', 'GET', '/my/commission')).body.commissions.length, 0);
+  assert.equal((await api('sam', 'GET', '/payouts')).body.deals.length, 0);
+  assert.ok((await api('sam', 'GET', '/activity')).body.activity.some((a) => a.action === 'deal_deleted'));
+  assert.equal((await api('sam', 'DELETE', `/deals/${deal.dealId}`, { confirmName: lead.business })).status, 404);
 });

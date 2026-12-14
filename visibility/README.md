@@ -168,6 +168,8 @@ Setup (once, in the Stripe dashboard):
 
 Refunds and failed payments only show in the Activity log: undo a client payment by hand on Payouts if needed.
 
+**Delete deal** (Payouts, owners only): for a deal recorded by mistake or a test deal. Tick the box and type the business name. It removes the deal, its commission rows, terms and Stripe records, turns its Stripe payment link off, and puts the lead back to Meeting Held. It is refused while any of its commission is marked paid to the caller (undo that first). A subscription the client already started keeps running: cancel it in Stripe.
+
 ## Automatic leads
 
 Callers never import lists. Each niche in `LEAD_AUTOFILL` (`src/config.js`) maps to Overture Maps categories (free open map data, [overturemaps.org](https://overturemaps.org); licenses CDLA Permissive 2.0, Apache 2.0 and CC0, which allow storing and business use with credit).
