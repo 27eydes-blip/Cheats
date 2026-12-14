@@ -321,6 +321,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const cents = (v, dflt) => (v === undefined || v === null || v === '' ? dflt * 100 : Math.round(Number(v) * 100));
     const setupCents = cents(b.setup, pkg.setup), monthlyCents = cents(b.monthly, pkg.monthly);
     if (!(setupCents >= 0 && setupCents < 10_000_000) || !(monthlyCents >= 0 && monthlyCents < 10_000_000) || setupCents + monthlyCents === 0) throw new HttpError(400, 'Enter the setup fee and the monthly price in dollars.');
+    if (int(b.meetingId) && await env.DB.prepare('SELECT id FROM deals WHERE meeting_id = ?').bind(int(b.meetingId)).first('id')) throw new HttpError(409, 'A deal is already recorded for this meeting. See Payouts.');
     const callerId = int(b.callerId) || (await env.DB.prepare("SELECT booked_by FROM meetings WHERE lead_id = ? AND status != 'canceled' ORDER BY created_at DESC").bind(lead.id).first('booked_by')) || null;
     const caller = callerId ? await env.DB.prepare("SELECT id, name, role FROM users WHERE id = ?").bind(callerId).first() : null;
     const rates = caller && caller.role === 'caller' ? await ratesFor(env, caller.id) : null;

@@ -605,7 +605,8 @@ test('Stripe: payment link per deal, signed webhooks mark commission owed once',
   const { signPayload, verifySignature } = await import('../src/stripe.js');
   await importLeads(env, CSV);
   const lead = (await api('sam', 'GET', '/leads?q=acme')).body.leads[0];
-  const deal = (await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', callerId: 3 })).body;
+  const deal = (await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', callerId: 3, meetingId: 777 })).body;
+  assert.equal((await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', callerId: 3, meetingId: 777 })).status, 409, 'one deal per meeting');
   assert.equal((await api('sam', 'GET', '/payouts')).body.stripe, false);
   assert.equal((await api('sam', 'POST', `/deals/${deal.dealId}/payment-link`, {})).status, 503, 'no keys: a clear message');
 

@@ -314,10 +314,12 @@ try {
   await admin.selectOption('#dl-pkg', 'growth');
   assert.equal(await admin.inputValue('#dl-setup'), '1000', 'package prices fill in');
   assert.equal(await admin.inputValue('#dl-monthly'), '2000');
-  await admin.click('dialog button[type=submit]');
-  await admin.waitForFunction(() => /Deal recorded/.test(document.querySelector('dialog .form-status').textContent));
-  assert.match(await admin.textContent('dialog .form-status'), /Setup fee \$250\.00, Month 1 \$500\.00, Month 2 \$500\.00, Month 3 \$500\.00/);
-  await admin.click('#dlg-close');
+  await admin.dblclick('dialog button[type=submit]');
+  await admin.waitForSelector('#deal-done');
+  assert.equal(await admin.locator('#dl-go').count(), 0, 'the form closes once the deal is recorded');
+  assert.equal(await admin.textContent('#dlg-title'), 'Deal recorded');
+  assert.match(await admin.textContent('#deal-done'), /Setup fee \$250\.00, Month 1 \$500\.00, Month 2 \$500\.00, Month 3 \$500\.00/);
+  await admin.click('#deal-done button:has-text("Close")');
   log('payouts: commission waits on the client, then is owed, then paid');
   await admin.goto(url + '/team/#/payouts');
   await admin.waitForSelector('.panel tbody tr');
