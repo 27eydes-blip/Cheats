@@ -39,10 +39,14 @@ function form(obj, prefix = '', out = new URLSearchParams()) {
 
 export async function stripeApi(env, path, params, { fetchImpl = fetch, idempotencyKey } = {}) {
   if (!env.STRIPE_SECRET_KEY) throw new HttpError(503, 'Stripe is not set up yet. Ask Tristan to add the Stripe keys.');
+  const body = form(params).toString();
+  // Stripe replays an idempotency key's first answer, even an error, for 24 hours. Adding a hash of the
+  // body means a retry with fixed parameters (after a refused request) gets a fresh key.
+  const key = idempotencyKey ? `${idempotencyKey}-${hex(await crypto.subtle.digest('SHA-256', enc.encode(body))).slice(0, 12)}` : null;
   const r = await fetchImpl(`https://api.stripe.com/v1/${path}`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'content-type': 'application/x-www-form-urlencoded', ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}) },
-    body: form(params).toString(),
+    headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'content-type': 'application/x-www-form-urlencoded', ...(key ? { 'idempotency-key': key } : {}) },
+    body,
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new HttpError(502, `Stripe said: ${data?.error?.message || `error ${r.status}`}`);

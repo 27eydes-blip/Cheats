@@ -614,7 +614,7 @@ test('Stripe: payment link per deal, signed webhooks mark commission owed once',
   const calls = [];
   const fakeStripe = { fetch: async (url, init) => {
     const body = new URLSearchParams(init.body);
-    calls.push({ url, body, auth: init.headers.authorization });
+    calls.push({ url, body, auth: init.headers.authorization, key: init.headers['idempotency-key'] });
     const id = url.endsWith('/prices') ? `price_${calls.length}` : 'plink_1';
     return new Response(JSON.stringify({ id, url: url.endsWith('/payment_links') ? 'https://buy.stripe.com/test_abc' : undefined }), { status: 200 });
   } };
@@ -628,6 +628,7 @@ test('Stripe: payment link per deal, signed webhooks mark commission owed once',
   assert.equal(calls[2].body.get('subscription_data[metadata][deal_id]'), String(deal.dealId));
   assert.equal(calls[2].body.get('managed_payments[enabled]'), 'false', 'Managed Payments off: it needs tax codes');
   assert.equal(calls[2].auth, 'Bearer rk_test_x');
+  assert.match(calls[2].key, /^deal-\d+-\d+-link-[0-9a-f]{12}$/, 'idempotency key carries a hash of the request');
   assert.equal((await api('sam', 'POST', `/deals/${deal.dealId}/payment-link`, {}, fakeStripe)).body.url, link.body.url, 'one link per deal');
   assert.equal(calls.length, 3);
   assert.equal((await api('sam', 'GET', '/payouts')).body.deals[0].payment.url, link.body.url);
