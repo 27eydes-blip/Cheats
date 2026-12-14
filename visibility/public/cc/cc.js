@@ -822,6 +822,23 @@ function deleteDealDialog(deal, done) {
     el('label', { for: 'deal-del-confirm', text: 'Type the business name exactly as shown above' }), typed, st,
     el('div', { class: 'row mt-1' }, go)));
 }
+// Start the monthly subscription once the work is delivered: charges month 1 today, then every month from today.
+function startBillingDialog(deal, done) {
+  const st = el('p', { class: 'form-status', role: 'status' });
+  const ack = el('input', { type: 'checkbox', id: 'bill-ack' });
+  const go = el('button', { class: 'btn', type: 'button', id: 'bill-go', disabled: true, text: 'Start billing' });
+  ack.addEventListener('change', () => { go.disabled = !ack.checked; });
+  go.addEventListener('click', async () => {
+    go.disabled = true; go.textContent = 'Starting...';
+    try { const r = await api('POST', `/deals/${deal.id}/start-billing`, {}); $('#dlg').close(); done(r.message); }
+    catch (e) { status(st, e.message, false); go.disabled = !ack.checked; go.textContent = 'Start billing'; }
+  });
+  openDialog('Start monthly billing?', el('div', {},
+    el('p', { text: `${deal.business}: ${money(deal.monthly_cents)} a month.` }),
+    el('p', { text: 'Stripe charges the client month 1 today, then on this date every month. Press this when their work is delivered. It cannot be undone here: to stop billing later, cancel the subscription in Stripe.' }),
+    el('label', { class: 'check' }, ack, el('span', { text: 'The work is delivered. Charge the client now.' })), st,
+    el('div', { class: 'row mt-1' }, go)));
+}
 const rateText = (r) => `${r.setupPct}% of setup + ${r.monthlyPct}% of months 1-${r.months}`;
 async function viewPayouts(view) {
   const d = await api('GET', '/payouts');
@@ -833,24 +850,33 @@ async function viewPayouts(view) {
   }
   const payLink = (deal) => {
     if (deal.payment) {
-      const copy = el('button', { class: 'btn small ghost', type: 'button', text: 'Copy link', onclick: async () => { try { await navigator.clipboard.writeText(deal.payment.url); status(st, 'Payment link copied. Send it to the client.'); } catch { status(st, deal.payment.url); } } });
+      const pay = deal.payment;
+      const copy = el('button', { class: 'btn small ghost', type: 'button', text: 'Copy link', onclick: async () => { try { await navigator.clipboard.writeText(pay.url); status(st, 'Payment link copied. Send it to the client.'); } catch { status(st, pay.url); } } });
+      const received = pay.paid_invoices ? `${pay.paid_invoices} payment${pay.paid_invoices === 1 ? '' : 's'} received${pay.customer_email ? ` from ${pay.customer_email}` : ''}. Commission is marked owed on its own. ` : '';
+      let billing = null;
+      if (pay.billing === 'on_start') {
+        if (pay.billing_started_at) billing = el('span', { class: 'pill ok', text: `Monthly billing started ${fmtTime(pay.billing_started_at)}` });
+        else if (pay.subscription_id) billing = el('span', {}, el('span', { class: 'pill maybe', text: 'Monthly billing on hold' }), ' ',
+          el('button', { class: 'btn small', type: 'button', text: 'Start billing', 'aria-label': `Start monthly billing: ${deal.business}`, onclick: () => startBillingDialog(deal, async (msg) => { await viewPayouts(view); status($('#payouts-status') || st, msg); }) }));
+        else billing = el('span', { class: 'muted', text: 'The client pays only the setup fee now. Monthly billing waits until you press Start billing. ' });
+      }
       return el('p', { class: 'small m-0 mt-1' }, el('b', { text: 'Stripe: ' }),
-        deal.payment.paid_invoices ? `${deal.payment.paid_invoices} payment${deal.payment.paid_invoices === 1 ? '' : 's'} received${deal.payment.customer_email ? ` from ${deal.payment.customer_email}` : ''}. Commission is marked owed on its own. ` : 'Waiting for the client to pay. ',
-        el('a', { href: deal.payment.url, target: '_blank', rel: 'noopener noreferrer', text: 'Payment link' }), ' ', copy);
+        received || (pay.billing === 'on_start' ? 'Waiting for the client to pay the setup fee. ' : 'Waiting for the client to pay. '),
+        el('a', { href: pay.url, target: '_blank', rel: 'noopener noreferrer', text: 'Payment link' }), ' ', copy, billing ? ' ' : null, billing);
     }
     if (deal.setup_cents == null) return null;
     if (!d.stripe) return el('p', { class: 'small muted m-0 mt-1', text: 'Stripe is not set up yet, so mark client payments by hand below.' });
     return el('p', { class: 'small m-0 mt-1' }, el('button', { class: 'btn small', type: 'button', text: 'Make Stripe payment link', onclick: async (e) => {
       e.currentTarget.disabled = true;
       try { await api('POST', `/deals/${deal.id}/payment-link`, {}); await viewPayouts(view); status(st, 'Payment link made. Copy it and send it to the client.'); } catch (err) { status(st, err.message, false); e.currentTarget.disabled = false; }
-    } }), el('span', { class: 'small muted', text: ' Setup fee once, then the monthly price every month. When the client pays, their caller\u2019s commission is marked owed on its own.' }));
+    } }), el('span', { class: 'small muted', text: ' The client pays the setup fee now. The monthly price starts only when you press Start billing (when the work is delivered). Each payment marks the caller\u2019s matching commission owed on its own.' }));
   };
   const act = (c, body) => async () => { try { await api('PATCH', `/commissions/${c.id}`, body); await viewPayouts(view); } catch (e) { status(st, e.message, false); } };
   const stateCell = (c) => c.paid_at ? el('span', {}, el('span', { class: 'pill ok', text: 'Paid' }), ' ', el('span', { class: 'small muted', text: fmtTime(c.paid_at) }), ' ', el('button', { class: 'linkish small', type: 'button', text: 'Undo', onclick: act(c, { paid: false }) }))
     : c.client_paid_at ? el('span', {}, el('span', { class: 'pill maybe', text: 'Owed to caller' }), ' ', el('button', { class: 'btn small', type: 'button', text: 'Mark paid to caller', onclick: act(c, { paid: true }) }), ' ', el('button', { class: 'linkish small', type: 'button', text: 'Undo client payment', onclick: act(c, { clientPaid: false }) }))
       : el('span', {}, el('span', { class: 'pill', text: 'Waiting on client' }), ' ', el('button', { class: 'btn small ghost', type: 'button', text: 'Client paid (by hand)', onclick: act(c, { clientPaid: true }) }));
   put(view, el('h1', { text: 'Payouts' }), st,
-    el('p', { class: 'muted', text: `Caller commission: ${rateText(d.defaults)} the client pays, unless you set other rates for a caller on the Team page. Each part is owed once the client's matching payment comes in. ${d.stripe ? 'Make a Stripe payment link for each deal: when the client pays, the matching commission is marked owed on its own. Use "Client paid (by hand)" only for payments outside Stripe.' : 'Stripe is not set up yet, so mark "Client paid (by hand)".'}` }),
+    el('p', { class: 'muted', text: `Caller commission: ${rateText(d.defaults)} the client pays, unless you set other rates for a caller on the Team page. Each part is owed once the client's matching payment comes in. ${d.stripe ? 'Make a Stripe payment link for each deal: the client pays the setup fee, and monthly billing starts when you press Start billing. Each payment marks the matching commission owed on its own. Use "Client paid (by hand)" only for payments outside Stripe.' : 'Stripe is not set up yet, so mark "Client paid (by hand)".'}` }),
     Object.keys(totals).length ? el('div', { class: 'stats-strip' }, ...Object.entries(totals).map(([k, t]) => el('div', { class: 'stat' }, el('b', { text: money(t.owed) }), el('span', { text: `owed to ${k} · ${money(t.paid)} paid · ${money(t.waiting)} waiting on clients` })))) : null,
     d.deals.length ? el('div', {}, d.deals.map((deal) => el('div', { class: 'panel' },
       el('div', { class: 'row' }, el('b', { class: 'grow', text: `${deal.business}${deal.package ? ' · ' + deal.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(deal.closed_at) }),
@@ -992,7 +1018,7 @@ const ACTIVITY = {
   commission_changed: 'Changed commission', commission_default: 'Commission back to default', dnc_added: 'Added to do-not-call', dnc_removed: 'Removed from do-not-call',
   meeting_status: 'Meeting status', deal_recorded: 'Recorded deal', deal_deleted: 'Deleted deal', client_paid: 'Client paid', client_paid_undone: 'Undid client payment',
   commission_paid: 'Paid commission', commission_paid_undone: 'Undid commission payment', lead_reassigned: 'Moved lead', lead_status: 'Lead status',
-  availability_saved: 'Saved availability', stripe_link: 'Made Stripe payment link', stripe_signed_up: 'Client signed up on Stripe', stripe_paid: 'Stripe payment received',
+  availability_saved: 'Saved availability', stripe_link: 'Made Stripe payment link', stripe_signed_up: 'Client signed up on Stripe', stripe_paid: 'Stripe payment received', billing_started: 'Started monthly billing',
   stripe_failed: 'Stripe payment failed', stripe_refund: 'Stripe refund', password_changed: 'Changed own password', password_reset_requested: 'Asked for a reset link', password_reset: 'Reset password by email link',
 };
 async function viewActivity(view, before) {

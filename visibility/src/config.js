@@ -78,7 +78,9 @@ export const CALLER_COMMISSION = { setupPct: 25, monthlyPct: 25, months: 3 };
 
 // Stripe: clients pay a payment link (setup fee once + the monthly price as a subscription).
 // thanksPath: where Stripe sends the client after paying.
-export const STRIPE = { currency: 'usd', thanksPath: '/?paid=1' };
+// holdDays: the monthly subscription waits this long (Stripe's maximum trial, 2 years) unless an owner
+// presses "Start billing" on Payouts first. Billing is meant to start by that button, never on its own.
+export const STRIPE = { currency: 'usd', thanksPath: '/?paid=1', holdDays: 730 };
 
 // Meetings: the 15-minute online walkthrough.
 export const MEETINGS = {
