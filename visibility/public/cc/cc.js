@@ -142,7 +142,7 @@ async function boot() {
   if (RESET_TOKEN) { authMode('reset'); $('#app').hidden = true; $('#login-screen').hidden = false; return; }
   if (ME.mustChangePassword) {
     // a temporary password: nothing else opens until they choose their own (the server enforces this too)
-    put($('#cc-nav'));
+    clearNav();
     put($('#view'), el('div', { class: 'panel narrow' }, el('h1', { text: 'Choose your own password' }),
       el('p', { text: 'You signed in with a temporary password. Choose a new one that only you know. After saving, sign in again with it.' }), passwordForm()));
     return;
@@ -157,12 +157,65 @@ const VIEWS = [
   ['mypay', 'My pay', 'caller'], ['money', 'Money', true], ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true], ['activity', 'Activity', true],
 ];
 const viewLabel = (k, label) => (k === 'leaderboard' && !isAdmin() ? 'My stats' : label); // callers see only their own numbers
+const myViews = () => VIEWS.filter((v) => !v[2] || (v[2] === 'caller' ? !isAdmin() : isAdmin()));
+// Looks only. One small line icon per page, drawn from fixed path data (never from server data).
+const ICONS = {
+  home: 'M3 11l9-7 9 7v8a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+  call: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z',
+  leads: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  leaderboard: 'M5 20V10M12 20V4M19 20v-7',
+  compliance: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6zM9 12l2 2 4-4',
+  mypay: 'M12 3v18M16.5 7.5C15.5 6 14 5.5 12 5.5c-2.5 0-4 1.2-4 3 0 4 8.5 2 8.5 6.5 0 1.8-1.7 3-4.5 3-2.2 0-3.8-.8-4.7-2.3',
+  money: 'M12 3v18M16.5 7.5C15.5 6 14 5.5 12 5.5c-2.5 0-4 1.2-4 3 0 4 8.5 2 8.5 6.5 0 1.8-1.7 3-4.5 3-2.2 0-3.8-.8-4.7-2.3',
+  payouts: 'M3 7h18v12H3zM3 11h18M7 15h3',
+  team: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.5-3.5 3-5.5 6.5-5.5s6 2 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.5M18 14.8c2 .7 3.2 2.5 3.5 5.2',
+  messages: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  activity: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  password: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  signout: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
+};
+function icon(name) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'ico');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', ICONS[name] || ICONS.more);
+  svg.append(path);
+  return svg;
+}
+// Phones and tablets: the four pages used most sit in a bar at the bottom, in thumb reach, and "More" opens the rest.
+const BAR = () => ['home', 'leads', 'call', isAdmin() ? 'money' : 'mypay'];
 function renderNav() {
   const nav = $('#cc-nav');
-  put(nav, ...VIEWS.filter((v) => !v[2] || (v[2] === 'caller' ? !isAdmin() : isAdmin())).map(([k, label]) => el('a', { href: `#/${k}`, 'data-view': k, text: viewLabel(k, label) })));
+  put(nav, ...myViews().map(([k, label]) => el('a', { href: `#/${k}`, 'data-view': k, text: viewLabel(k, label) })));
+  const mine = myViews(), bar = BAR().map((k) => mine.find((v) => v[0] === k)).filter(Boolean);
+  const tab = ([k, label]) => el('a', { href: `#/${k}`, 'data-view': k, class: k === 'call' ? 'main' : null }, icon(k), el('span', { text: viewLabel(k, label) }));
+  put($('#cc-tabbar'), bar.slice(0, 2).map(tab), bar.slice(2).map(tab),
+    el('button', { type: 'button', id: 'more-btn', 'aria-haspopup': 'dialog', onclick: openMore }, icon('more'), el('span', { text: 'More' })));
+  document.body.classList.add('has-tabs');
 }
-// Looks only. On a phone the tabs scroll sideways: keep the current one in sight.
-function showTab() {
+function clearNav() { put($('#cc-nav')); put($('#cc-tabbar')); document.body.classList.remove('has-tabs'); }
+function openMore() {
+  const d = $('#dlg'), bar = BAR(), now = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
+  const tile = (name, label, attrs) => el(attrs.href ? 'a' : 'button', { class: 'more-tile', ...attrs }, icon(name), el('span', { text: label }));
+  openDialog('More', el('div', { class: 'more-sheet' },
+    el('nav', { class: 'more-grid', 'aria-label': 'More pages' }, myViews().filter((v) => !bar.includes(v[0])).map(([k, label]) =>
+      tile(k, viewLabel(k, label), { href: `#/${k}`, 'data-view': k, 'aria-current': k === now ? 'page' : null, onclick: () => d.close() }))),
+    el('p', { class: 'more-who', text: $('#who').textContent }),
+    el('div', { class: 'more-grid' },
+      tile('password', 'Password', { type: 'button', onclick: () => $('#pw-btn').click() }),
+      tile('signout', 'Sign out', { type: 'button', onclick: () => { d.close(); $('#logout').click(); } }))));
+}
+// Looks only. Mark the current page in the top tabs and the bottom bar, and keep it in sight.
+function showTab(name) {
+  let inBar = false;
+  for (const a of document.querySelectorAll('#cc-nav a, #cc-tabbar a')) {
+    if (a.dataset.view === name) { a.setAttribute('aria-current', 'page'); inBar = inBar || !!a.closest('#cc-tabbar'); } else a.removeAttribute('aria-current');
+  }
+  const more = $('#more-btn');
+  if (more) more.classList.toggle('on', !inBar);
   const nav = $('#cc-nav'), a = nav.querySelector('[aria-current="page"]');
   if (a && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2;
 }
@@ -181,8 +234,7 @@ async function route() {
   if (!ME || ME.mustChangePassword) return;
   let name = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
   if (name === 'pipeline') name = 'leads'; // old bookmarks
-  for (const a of document.querySelectorAll('#cc-nav a')) { if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
-  showTab();
+  showTab(name);
   const view = $('#view');
   put(view, el('p', { class: 'muted', text: 'Loading…' }));
   const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, money: viewMoney, payouts: viewPayouts, mypay: viewMyPay, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
