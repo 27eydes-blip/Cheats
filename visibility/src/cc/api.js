@@ -18,6 +18,7 @@ import { sendEmail, emailConfigured } from '../email.js';
 import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, CALLING_HOURS, BRAND } from '../config.js';
 import { CALL_SCRIPT } from './script.js';
 import { signup, verify } from './signup.js';
+import { forgot, resetPassword } from './reset.js';
 import { homeData, dayBounds } from './home.js';
 import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
@@ -35,7 +36,28 @@ async function ensureSchema(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS signup_tokens (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, pass_hash TEXT NOT NULL, salt TEXT NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL)').run();
   await ensureCommissionSchema(env);
   try { await env.DB.prepare('ALTER TABLE leads ADD COLUMN contact_role TEXT').run(); } catch { /* already there */ }
+  // migration 0008: deactivated vs waiting accounts, forced password change, reset links, activity log
+  for (const col of ['deactivated_at INTEGER', 'must_change_pw INTEGER NOT NULL DEFAULT 0']) {
+    try { await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${col}`).run(); } catch { /* already there */ }
+  }
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS password_resets (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS activity_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, action TEXT NOT NULL, target TEXT, detail TEXT, created_at INTEGER NOT NULL)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS activity_log_time ON activity_log (created_at)').run();
   schemaReady = true;
+}
+
+const rateLine = (r) => `${r.setupPct}% of setup + ${r.monthlyPct}% of months 1-${r.months}`;
+async function commissionName(env, c) {
+  const r = await env.DB.prepare('SELECT l.business, u.name FROM deals d JOIN leads l ON l.id = d.lead_id LEFT JOIN users u ON u.id = ? WHERE d.id = ?').bind(c.user_id, c.deal_id).first();
+  return r ? `${r.business}, month ${c.month} (${r.name || 'caller'})` : `commission ${c.id}`;
+}
+
+// Owner activity log: who changed what, and when. Owners read it on the Activity tab.
+export async function logActivity(env, userId, action, target, detail) {
+  try {
+    await env.DB.prepare('INSERT INTO activity_log (user_id, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(userId || null, action, target == null ? null : String(target).slice(0, 200), detail == null ? null : String(detail).slice(0, 500), Date.now()).run();
+  } catch (e) { console.error('activity log', e); } // never block the change itself
 }
 
 // give every unassigned open lead to the active caller who owns its industry
@@ -76,25 +98,30 @@ export async function handleCc(req, env, ctx, deps = {}) {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api\/cc/, '') || '/';
   const m = req.method;
-  if (path === '/login' && m === 'POST') return login(req, env);
+  if (path === '/login' && m === 'POST') { await ensureSchema(env); return login(req, env); }
+  if (path === '/forgot' && m === 'POST') { await ensureSchema(env); return forgot(req, env, ctx, logActivity); }
+  if (path === '/reset' && m === 'POST') { await ensureSchema(env); return resetPassword(req, env, logActivity); }
   if (path === '/logout' && m === 'POST') return logout(req, env);
   if (path === '/signup' && m === 'POST') { await ensureSchema(env); return signup(req, env, ctx); }
   if (path === '/verify' && m === 'GET') { await ensureSchema(env); return verify(req, env); }
 
-  const me = await requireUser(req, env);
   await ensureSchema(env);
+  const me = await requireUser(req, env);
   const admin = me.role === 'admin';
+  const log = (action, target, detail) => logActivity(env, me.id, action, target, detail);
+  // A temporary password must be changed before anything else works (the server enforces it, not just the page).
+  if (me.must_change_pw && !(path === '/me' && m === 'GET') && !(path === '/password' && m === 'POST')) throw new HttpError(403, 'Change your temporary password first.', { mustChangePassword: true });
   const needAdmin = () => { if (!admin) throw new HttpError(403, 'Admins only.'); };
   let p;
   const at = (re) => (p = re.exec(path));
 
   if (path === '/me' && m === 'GET') {
     return json({
-      ok: true, user: { ...me, niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
+      ok: true, user: { ...me, must_change_pw: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
       config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}) },
     });
   }
-  if (path === '/password' && m === 'POST') return changePassword(req, env, me);
+  if (path === '/password' && m === 'POST') { const r = await changePassword(req, env, me); await log('password_changed', me.name, null); return r; }
   if (path === '/game' && m === 'GET') {
     const t = now(); const { start, end } = dayBounds(t);
     const goal = (await env.DB.prepare('SELECT daily_goal FROM users WHERE id = ?').bind(me.id).first('daily_goal')) || CALLER_GOALS.dailyCalls;
@@ -152,6 +179,11 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (b.assignedTo !== undefined) { needAdmin(); sets.push('assigned_to = ?'); args.push(b.assignedTo === null ? null : int(b.assignedTo)); }
     if (!sets.length) throw new HttpError(400, 'Nothing to change.');
     await env.DB.prepare(`UPDATE leads SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).bind(...args, now(), lead.id).run();
+    if (b.assignedTo !== undefined && (b.assignedTo === null ? null : int(b.assignedTo)) !== lead.assigned_to) {
+      const to = b.assignedTo === null ? null : await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(int(b.assignedTo)).first('name');
+      await log('lead_reassigned', lead.business, `to ${to || 'no caller'}`);
+    }
+    if (b.status !== undefined && b.status !== lead.status) await log('lead_status', lead.business, `${lead.status} to ${b.status}`);
     return json({ ok: true, ...(await leadDetail(env, me, id)) });
   }
   if (at(/^\/leads\/(\d+)\/notes$/) && m === 'POST') {
@@ -213,11 +245,17 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const b = await readJson(req);
     const pn = normPhone(b.phone);
     if (!pn) throw new HttpError(400, 'Enter a 10-digit phone number.');
-    await env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(pn, str(b.reason, 200) || null, me.id, now()).run();
+    const added = await env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(pn, str(b.reason, 200) || null, me.id, now()).run();
+    if (added.meta?.changes) await log('dnc_added', pn, str(b.reason, 200) || null);
     await env.DB.prepare("UPDATE leads SET status = 'Closed Lost', updated_at = ? WHERE phone_norm = ? AND status NOT IN ('Closed Won', 'Closed Lost')").bind(now(), pn).run();
     return json({ ok: true });
   }
-  if (at(/^\/dnc\/(\d{10})$/) && m === 'DELETE') { needAdmin(); await env.DB.prepare('DELETE FROM dnc WHERE phone_norm = ?').bind(p[1]).run(); return json({ ok: true }); }
+  if (at(/^\/dnc\/(\d{10})$/) && m === 'DELETE') {
+    needAdmin();
+    const gone = await env.DB.prepare('DELETE FROM dnc WHERE phone_norm = ?').bind(p[1]).run();
+    if (gone.meta?.changes) await log('dnc_removed', p[1], null);
+    return json({ ok: true });
+  }
 
   // ---------- calendar ----------
   if (path === '/availability' && m === 'GET') {
@@ -230,13 +268,14 @@ export async function handleCc(req, env, ctx, deps = {}) {
     for (const x of blocks) if (!(int(x.weekday) >= 0 && int(x.weekday) <= 6 && int(x.start) >= 0 && int(x.end) <= 1440 && int(x.start) < int(x.end))) throw new HttpError(400, 'Each block needs a weekday and a start before its end.');
     await env.DB.batch([env.DB.prepare('DELETE FROM availability WHERE user_id = ?').bind(me.id),
       ...blocks.map((x) => env.DB.prepare('INSERT INTO availability (user_id, weekday, start_min, end_min) VALUES (?, ?, ?, ?)').bind(me.id, int(x.weekday), int(x.start), int(x.end)))]);
+    await log('availability_saved', me.name, `${blocks.length} weekly time block${blocks.length === 1 ? '' : 's'}`);
     return json({ ok: true });
   }
   if (path === '/slots' && m === 'GET') return json({ ok: true, timezone: MEETINGS.timezone, owner: admin, slots: await slots(env, { owner: admin }) });
   if (path === '/meetings' && m === 'GET') {
     const from = int(url.searchParams.get('from')) || now() - 7 * 86400e3;
     const { results } = await env.DB.prepare(`SELECT mt.*, l.business, l.phone, l.city, l.state, l.audit_token, u.name AS booked_by_name FROM meetings mt JOIN leads l ON l.id = mt.lead_id
-      LEFT JOIN users u ON u.id = mt.booked_by WHERE mt.starts_at >= ? ORDER BY mt.starts_at LIMIT 300`).bind(from).all();
+      LEFT JOIN users u ON u.id = mt.booked_by WHERE mt.starts_at >= ? ${admin ? '' : 'AND mt.booked_by = ?'} ORDER BY mt.starts_at LIMIT 300`).bind(...(admin ? [from] : [from, me.id])).all();
     return json({ ok: true, meetings: results });
   }
   if (path === '/meetings' && m === 'POST') return bookMeeting(req, env, ctx, me);
@@ -247,6 +286,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const mt = await env.DB.prepare('SELECT * FROM meetings WHERE id = ?').bind(int(p[1])).first();
     if (!mt) throw new HttpError(404, 'Meeting not found.');
     await env.DB.prepare('UPDATE meetings SET status = ? WHERE id = ?').bind(b.status, mt.id).run();
+    if (b.status !== mt.status) await log('meeting_status', (await env.DB.prepare('SELECT business FROM leads WHERE id = ?').bind(mt.lead_id).first('business')) || `meeting ${mt.id}`, `${mt.status} to ${b.status}`);
     const leadStatus = { held: 'Meeting Held', no_show: 'Callback', canceled: 'Callback', booked: 'Meeting Booked' }[b.status];
     await env.DB.prepare("UPDATE leads SET status = ?, callback_at = CASE WHEN ? = 'Callback' THEN ? ELSE callback_at END, updated_at = ? WHERE id = ? AND status NOT IN ('Closed Won')")
       .bind(leadStatus, leadStatus, now(), now(), mt.lead_id).run();
@@ -295,6 +335,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
       ...rows.map((x) => env.DB.prepare('INSERT INTO commissions (deal_id, user_id, month, pct, base_cents, amount_cents, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(dealId, caller.id, x.month, x.pct, x.baseCents, x.amountCents, t)),
       env.DB.prepare("UPDATE leads SET status = 'Closed Won', updated_at = ? WHERE id = ?").bind(t, lead.id),
     ]);
+    await log('deal_recorded', lead.business, `${pkg.name}: $${setupCents / 100} setup + $${monthlyCents / 100}/mo${caller ? `, caller ${caller.name}` : ''}`);
     return json({ ok: true, dealId, caller: caller ? caller.name : null, rates, commissions: rows.map((x) => ({ ...x, label: commissionLabel(x.month) })) });
   }
   // A caller's own commission: rate and every commission row that is theirs. Never other callers', never deal totals.
@@ -319,10 +360,12 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (typeof b.clientPaid === 'boolean') {
       if (!b.clientPaid && c.paid_at) throw new HttpError(409, 'This commission was already paid to the caller. Undo that first.');
       await env.DB.prepare('UPDATE commissions SET client_paid_at = ? WHERE id = ?').bind(b.clientPaid ? now() : null, c.id).run();
+      await log(b.clientPaid ? 'client_paid' : 'client_paid_undone', await commissionName(env, c), null);
     }
     if (typeof b.paid === 'boolean') {
       if (b.paid && !c.client_paid_at && b.clientPaid !== true) throw new HttpError(409, 'Mark the client’s payment as received first.');
       await env.DB.prepare('UPDATE commissions SET paid_at = ? WHERE id = ?').bind(b.paid ? now() : null, c.id).run();
+      await log(b.paid ? 'commission_paid' : 'commission_paid_undone', await commissionName(env, c), `$${(c.amount_cents / 100).toFixed(2)}`);
     }
     return json({ ok: true });
   }
@@ -348,12 +391,14 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (str(b.confirmName, 100).trim().toLowerCase() !== String(target.name).trim().toLowerCase()) throw new HttpError(400, `To confirm, type the name exactly as shown: ${target.name}`);
     if (b.useDefault === true) {
       await env.DB.prepare('DELETE FROM caller_commission WHERE user_id = ?').bind(target.id).run();
+      await log('commission_default', target.name, rateLine(DEFAULT_RATES));
       return json({ ok: true, rates: DEFAULT_RATES });
     }
     const r = checkRates(b);
     if (r.error) throw new HttpError(400, r.error);
     await env.DB.prepare('INSERT INTO caller_commission (user_id, setup_pct, monthly_pct, months, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET setup_pct = excluded.setup_pct, monthly_pct = excluded.monthly_pct, months = excluded.months, updated_by = excluded.updated_by, updated_at = excluded.updated_at')
       .bind(target.id, r.setupPct, r.monthlyPct, r.months, me.id, now()).run();
+    await log('commission_changed', target.name, rateLine(r));
     return json({ ok: true, rates: { ...r, custom: true } });
   }
   if (at(/^\/users\/(\d+)$/) && m === 'PATCH') {
@@ -370,7 +415,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (typeof b.active === 'boolean' && Boolean(target.active) !== b.active) {
       // approve / deactivate: the admin must type the person's name to confirm
       if (str(b.confirmName, 100).trim().toLowerCase() !== String(target.name).trim().toLowerCase()) throw new HttpError(400, `To confirm, type the name exactly as shown: ${target.name}`);
-      sets.push('active = ?'); args.push(b.active ? 1 : 0);
+      sets.push('active = ?', 'deactivated_at = ?'); args.push(b.active ? 1 : 0, b.active ? null : now());
     }
     if (b.dailyGoal !== undefined) { const g = int(b.dailyGoal); if (!(g >= 1 && g <= 500)) throw new HttpError(400, 'Daily goal must be 1 to 500.'); sets.push('daily_goal = ?'); args.push(g); }
     let assigned;
@@ -378,13 +423,18 @@ export async function handleCc(req, env, ctx, deps = {}) {
       const u = await env.DB.prepare('SELECT role, active FROM users WHERE id = ?').bind(id).first();
       if (!u) throw new HttpError(404, 'User not found.');
       if (u.role !== 'caller' && b.niche) throw new HttpError(400, 'Only callers own a niche.');
+      const before = await nicheOf(env, id);
       assigned = await setNiche(env, id, b.niche === null ? '' : b.niche);
+      const after = await nicheOf(env, id);
+      if ((before || '') !== (after || '')) await log('niche_changed', target.name, `${before || 'none'} to ${after || 'none'}`);
       if (!sets.length) return json({ ok: true, assigned });
     }
     if (!sets.length) throw new HttpError(400, 'Nothing to change.');
     await env.DB.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...args, id).run();
     if (b.active === false) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id).run();
     if (b.active === false) { await env.DB.prepare('DELETE FROM caller_niches WHERE user_id = ?').bind(id).run(); await releaseLeads(env, id, null); }
+    if (typeof b.active === 'boolean' && Boolean(target.active) !== b.active) await log(b.active ? 'account_approved' : 'account_deactivated', target.name, null);
+    if (b.dailyGoal !== undefined) await log('goal_changed', target.name, `${int(b.dailyGoal)} calls a day`);
     return json({ ok: true, assigned });
   }
   // Tristan's rule: each owner sets their own niche, and only their own (owner accounts stay
@@ -392,7 +442,11 @@ export async function handleCc(req, env, ctx, deps = {}) {
   if (path === '/me/niche' && m === 'PUT') {
     needAdmin();
     const b = await readJson(req);
-    return json({ ok: true, niche: str(b.niche || '', 80).trim() || null, assigned: await setNiche(env, me.id, b.niche || '') });
+    const before = await nicheOf(env, me.id);
+    const assigned = await setNiche(env, me.id, b.niche || '');
+    const after = await nicheOf(env, me.id);
+    if ((before || '') !== (after || '')) await log('niche_changed', me.name, `${before || 'none'} to ${after || 'none'}`);
+    return json({ ok: true, niche: after || null, assigned });
   }
   // owners: the loaded businesses that no caller has been given yet
   if (path === '/pool' && m === 'GET') {
@@ -405,6 +459,13 @@ export async function handleCc(req, env, ctx, deps = {}) {
       WHERE assigned_to IS NULL AND status IN ${OPEN} GROUP BY lower(trim(coalesce(industry, ''))) ORDER BY n DESC LIMIT 60`).all()).results;
     const industries = (await env.DB.prepare('SELECT DISTINCT trim(industry) AS industry FROM leads WHERE industry IS NOT NULL AND trim(industry) <> \'\' ORDER BY 1 LIMIT 300').all()).results.map((r) => r.industry);
     return json({ ok: true, unowned, industries, autofill: await poolSummary(env) });
+  }
+  if (path === '/activity' && m === 'GET') {
+    needAdmin();
+    const before = int(url.searchParams.get('before')) || now() + 1;
+    const { results } = await env.DB.prepare(`SELECT a.id, a.action, a.target, a.detail, a.created_at, u.name AS who FROM activity_log a LEFT JOIN users u ON u.id = a.user_id
+      WHERE a.created_at < ? ORDER BY a.created_at DESC, a.id DESC LIMIT 200`).bind(before).all();
+    return json({ ok: true, activity: results });
   }
   if (path === '/messages' && m === 'GET') { needAdmin(); return json({ ok: true, messages: (await env.DB.prepare('SELECT * FROM contact_messages ORDER BY created_at DESC LIMIT 200').all()).results }); }
   if (at(/^\/messages\/(\d+)$/) && m === 'PATCH') { needAdmin(); const b = await readJson(req); await env.DB.prepare('UPDATE contact_messages SET handled = ? WHERE id = ?').bind(b.handled ? 1 : 0, int(p[1])).run(); return json({ ok: true }); }
