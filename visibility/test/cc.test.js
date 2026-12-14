@@ -893,3 +893,24 @@ test('owners money tab: revenue, monthly revenue, caller pay, fees, expenses, pr
   assert.equal(new Date(monthStart(now)).toISOString(), '2026-07-01T04:00:00.000Z');
   assert.equal(new Date(periodRange('last', now).from).toISOString(), '2026-06-01T04:00:00.000Z');
 });
+
+test('callers see only their own commission rate, with no hint of a default or of other callers\' rates', async () => {
+  const { api } = await setup();
+  // Alex gets his own rate (30%); Bo stays on the default
+  assert.equal((await api('sam', 'PUT', '/users/3/commission', { setupPct: 30, monthlyPct: 30, months: 3, confirmName: 'Alex Caller' })).status, 200);
+  for (const [who, pct] of [['alex', 30], ['bo', 25]]) {
+    const mine = (await api(who, 'GET', '/my/commission')).body;
+    assert.deepEqual(mine.rates, { setupPct: pct, monthlyPct: pct, months: 3 }, `${who} sees only the numbers of their own rate`);
+    const home = (await api(who, 'GET', '/home')).body;
+    assert.equal(home.earnings.rates, `${pct}% of setup + ${pct}% of months 1-3`);
+    const me = (await api(who, 'GET', '/me')).body;
+    assert.equal(me.config.commission, undefined, 'no default rate in the caller config');
+    // nothing a caller can load says "custom" or "default", or carries another rate
+    for (const path of ['/my/commission', '/home', '/me', '/stats', '/leads']) {
+      const body = JSON.stringify((await api(who, 'GET', path)).body);
+      assert.doesNotMatch(body, /"custom"|default_?rates|setup_pct|monthly_pct|commission_months/i, `${who} ${path}`);
+      assert.doesNotMatch(body, new RegExp(`${pct === 30 ? 25 : 30}% of setup`), `${who} ${path}: no other rate`);
+    }
+    for (const path of ['/users', '/payouts', '/money']) assert.equal((await api(who, 'GET', path)).status, 403, `${who} ${path}`);
+  }
+});

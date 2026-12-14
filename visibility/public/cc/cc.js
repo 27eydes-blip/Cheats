@@ -1192,7 +1192,7 @@ async function viewMyPay(view) {
   const deals = [];
   for (const c of d.commissions) { let g = deals.find((x) => x.id === c.deal_id); if (!g) deals.push(g = { id: c.deal_id, business: c.business, package: c.package, closed_at: c.closed_at, rows: [] }); g.rows.push(c); }
   put(view, el('h1', { text: 'My pay' }),
-    el('p', { class: 'muted', text: `You earn ${rateText(d.rates)} on every client you book who signs up${d.rates.custom ? ' (your own rate)' : ''}. Each part is owed once the client's matching payment comes in. Only you and the owners can see this.` }),
+    el('p', { class: 'muted', text: `You earn ${rateText(d.rates)} on every client you book who signs up. Each part is owed once the client's matching payment comes in. Only you and the owners can see this.` }),
     el('div', { class: 'stats-strip' },
       el('div', { class: 'stat' }, el('b', { text: money(sum((c) => c.client_paid_at && !c.paid_at)) }), el('span', { text: 'owed to you' })),
       el('div', { class: 'stat' }, el('b', { text: money(sum((c) => !c.client_paid_at)) }), el('span', { text: 'coming as clients pay' })),
@@ -1283,7 +1283,7 @@ async function viewTeam(view, msg) {
         goal.addEventListener('change', patch(u, { dailyGoal: Number(goal.value) }, 'Goal saved.'));
         const niche = el('input', { class: 'inline', list: 'niche-list', maxlength: '80', value: u.niche || '', placeholder: 'e.g. Dentists', 'aria-label': `Niche for ${u.name}` });
         const self = owner && u.id === ME.id;
-        niche.addEventListener('change', async () => { try { const r = self ? await api('PUT', '/me/niche', { niche: niche.value.trim() }) : await api('PATCH', `/users/${u.id}`, { niche: niche.value.trim() || null }); status(st, `Niche saved. ${r.assigned || 0} lead${r.assigned === 1 ? '' : 's'} went to ${u.name}.`); setTimeout(() => viewTeam(view), 1500); } catch (e) { status(st, e.message, false); niche.value = u.niche || ''; } });
+        niche.addEventListener('change', async () => { try { const r = self ? await api('PUT', '/me/niche', { niche: niche.value.trim() }) : await api('PATCH', `/users/${u.id}`, { niche: niche.value.trim() || null }); status(st, `Niche saved. ${r.assigned || 0} lead${r.assigned === 1 ? '' : 's'} went to ${u.name}.`); setTimeout(() => { if (/^#\/team\b/.test(location.hash)) viewTeam(view); /* only if still on Team, never over another tab */ }, 1500); } catch (e) { status(st, e.message, false); niche.value = u.niche || ''; } });
         return el('tr', {}, el('td', { text: u.name }), el('td', { text: u.email }), el('td', { text: roleLabel(u.role) }),
           el('td', {}, (!owner || self) && u.active ? niche : u.niche || '—'), el('td', { class: 'num', text: owner && !u.niche ? '—' : String(u.open_leads) }),
           el('td', {}, owner ? '—' : goal),
