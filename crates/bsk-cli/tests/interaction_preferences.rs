@@ -127,7 +127,10 @@ async fn start_with_protocol(protocol: &str) -> (tempfile::TempDir, Child, Ws) {
         panic!("missing handshake")
     };
     let handshake: ResponseFrame = serde_json::from_str(&text).unwrap();
-    assert!(matches!(handshake.body, ResponseBody::Ok(_)));
+    assert!(
+        matches!(handshake.body, ResponseBody::Ok(_)),
+        "handshake was not accepted: {text}"
+    );
     (temp, daemon, ws)
 }
 
