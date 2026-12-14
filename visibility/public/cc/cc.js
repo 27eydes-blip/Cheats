@@ -1283,7 +1283,7 @@ async function viewTeam(view, msg) {
         goal.addEventListener('change', patch(u, { dailyGoal: Number(goal.value) }, 'Goal saved.'));
         const niche = el('input', { class: 'inline', list: 'niche-list', maxlength: '80', value: u.niche || '', placeholder: 'e.g. Dentists', 'aria-label': `Niche for ${u.name}` });
         const self = owner && u.id === ME.id;
-        niche.addEventListener('change', async () => { try { const r = self ? await api('PUT', '/me/niche', { niche: niche.value.trim() }) : await api('PATCH', `/users/${u.id}`, { niche: niche.value.trim() || null }); status(st, `Niche saved. ${r.assigned || 0} lead${r.assigned === 1 ? '' : 's'} went to ${u.name}.`); setTimeout(() => viewTeam(view), 1500); } catch (e) { status(st, e.message, false); niche.value = u.niche || ''; } });
+        niche.addEventListener('change', async () => { try { const r = self ? await api('PUT', '/me/niche', { niche: niche.value.trim() }) : await api('PATCH', `/users/${u.id}`, { niche: niche.value.trim() || null }); status(st, `Niche saved. ${r.assigned || 0} lead${r.assigned === 1 ? '' : 's'} went to ${u.name}.`); setTimeout(() => { if (/^#\/team\b/.test(location.hash)) viewTeam(view); /* only if still on Team, never over another tab */ }, 1500); } catch (e) { status(st, e.message, false); niche.value = u.niche || ''; } });
         return el('tr', {}, el('td', { text: u.name }), el('td', { text: u.email }), el('td', { text: roleLabel(u.role) }),
           el('td', {}, (!owner || self) && u.active ? niche : u.niche || '—'), el('td', { class: 'num', text: owner && !u.niche ? '—' : String(u.open_leads) }),
           el('td', {}, owner ? '—' : goal),
