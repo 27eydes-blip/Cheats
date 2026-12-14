@@ -417,13 +417,30 @@ try {
   await caller.goto(url + '/team/#/home'); await caller.waitForSelector('#start-calling');
   assert.ok(await caller.evaluate(() => document.documentElement.scrollWidth <= 390), 'caller home fits a phone');
   await caller.screenshot({ path: out + 'cc-home-caller-phone.png', fullPage: true });
-  // phone layout: the tabs stay on one line (they scroll sideways), and table rows carry their column names
-  assert.ok(await caller.evaluate(() => { const t = [...document.querySelectorAll('#cc-nav a')].map((x) => x.getBoundingClientRect().top); return Math.max(...t) - Math.min(...t) < 2; }), 'tabs sit on one line on a phone');
-  for (const v of ['call', 'leads', 'leaderboard', 'mypay']) {
-    await caller.goto(url + '/team/#/' + v); await caller.waitForSelector(`#cc-nav a[data-view=${v}][aria-current=page]`); await caller.waitForTimeout(400);
+  // phone layout: a bar at the bottom holds the four main pages and More; the top tabs and account buttons move into it
+  assert.equal(await caller.locator('#cc-nav').isVisible(), false, 'no sideways tab strip on a phone');
+  assert.deepEqual(await caller.locator('#cc-tabbar > *').allTextContents(), ['Home', 'Leads', 'Call', 'My pay', 'More']);
+  assert.ok(await caller.evaluate(() => { const r = [...document.querySelectorAll('#cc-tabbar > *')].map((x) => x.getBoundingClientRect()); return r.every((x) => Math.abs(x.width - r[0].width) < 1 && x.height >= 44) && window.innerHeight - r[0].bottom < 12; }), 'five even buttons at the bottom of the screen');
+  for (const v of ['call', 'leads', 'mypay']) {
+    await caller.goto(url + '/team/#/' + v); await caller.waitForSelector(`#cc-tabbar a[data-view=${v}][aria-current=page]`); await caller.waitForTimeout(400);
     assert.ok(await caller.evaluate(() => document.documentElement.scrollWidth <= 390), `caller ${v} fits a phone`);
   }
+  await caller.click('#more-btn');
+  await caller.waitForSelector('#dlg[open] .more-grid');
+  assert.deepEqual(await caller.locator('#dlg nav.more-grid a').allTextContents(), ['Calendar', 'My stats', 'Compliance']);
+  assert.match(await caller.textContent('#dlg .more-sheet'), /Alex Rivera · Caller[\s\S]*Password[\s\S]*Sign out/);
+  await caller.click('#dlg a[data-view=leaderboard]');
+  await caller.waitForSelector('#my-stats');
+  assert.equal(await caller.locator('#dlg').evaluate((d) => d.open), false, 'the sheet closes when a page is picked');
+  assert.ok(await caller.locator('#more-btn.on').count(), 'More is marked while one of its pages is open');
+  assert.ok(await caller.evaluate(() => document.documentElement.scrollWidth <= 390), 'caller leaderboard fits a phone');
+  await caller.setViewportSize({ width: 820, height: 1100 });
+  await caller.goto(url + '/team/#/leads'); await caller.waitForSelector('#cc-tabbar a[data-view=leads][aria-current=page]'); await caller.waitForTimeout(400);
+  assert.ok(await caller.evaluate(() => document.documentElement.scrollWidth <= 820), 'leads fit an upright tablet');
   await caller.setViewportSize({ width: 1366, height: 900 });
+  await caller.waitForSelector('#cc-nav a[data-view=leads][aria-current=page]');
+  assert.equal(await caller.locator('#cc-tabbar').isVisible(), false, 'no bottom bar on a wide screen');
+  assert.ok(await caller.evaluate(() => { const n = document.querySelector('#cc-nav').getBoundingClientRect(), a = [...document.querySelectorAll('#cc-nav a')].map((x) => x.getBoundingClientRect()); return Math.abs((a[0].left - n.left) - (n.right - a.at(-1).right)) < 2; }), 'the tabs are centred on a wide screen');
 
   log('owners: the Money tab (revenue, monthly revenue, caller pay, expenses, profit)');
   await admin.goto(url + '/team/#/money');
@@ -448,6 +465,9 @@ try {
   await admin.setViewportSize({ width: 390, height: 844 });
   await admin.goto(url + '/team/#/home'); await admin.goto(url + '/team/#/money'); await admin.waitForSelector('#money-top'); await admin.waitForTimeout(400);
   assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= 390), 'money tab fits a phone');
+  assert.deepEqual(await admin.locator('#cc-tabbar > *').allTextContents(), ['Home', 'Leads', 'Call', 'Money', 'More']);
+  await admin.setViewportSize({ width: 820, height: 1100 }); await admin.waitForTimeout(300);
+  assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= 820), 'money tab fits an upright tablet');
   assert.equal(await admin.getAttribute('.money-months tbody tr td:nth-child(2)', 'data-label'), 'Client payments');
   await admin.screenshot({ path: out + 'cc-money-phone.png', fullPage: true });
   await admin.setViewportSize({ width: 1366, height: 900 });
@@ -508,6 +528,7 @@ try {
   await caller.reload();
   await caller.waitForSelector('text=Choose your own password');
   assert.equal(await caller.locator('#cc-nav a').count(), 0, 'no tabs until the password is changed');
+  assert.equal(await caller.locator('#cc-tabbar > *').count(), 0, 'and no bottom bar either');
   assert.equal((await caller.request.get(url + '/api/cc/leads')).status(), 403, 'the server refuses too');
   await caller.screenshot({ path: out + 'cc-temp-password.png' });
 

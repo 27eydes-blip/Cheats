@@ -320,7 +320,7 @@ select.inline, input.inline { min-height: 2.5rem; }
 /* ---------- tables ---------- */
 .tbl-wrap { margin: 1rem 0 1.2rem; border: 1px solid var(--card-line); border-radius: 16px; background: #fff; box-shadow: var(--shadow-1); }
 .panel .tbl-wrap, .home-card .tbl-wrap, dialog .tbl-wrap { margin: 0; }
-@media (min-width: 40.01rem) { .tbl td:first-child { white-space: nowrap; } }
+@media (min-width: 64rem) { .tbl td:first-child { white-space: nowrap; } }
 .panel .tbl-wrap, .home-card .tbl-wrap, dialog .tbl-wrap { border: 0; border-radius: 0; background: none; box-shadow: none; }
 .tbl th { padding: .7rem .9rem; font-size: .8rem; border-bottom-color: var(--ice-2); }
 .tbl td { padding: .75rem .9rem; border-bottom-color: var(--ice-2); vertical-align: middle; }
@@ -336,7 +336,7 @@ select.inline, input.inline { min-height: 2.5rem; }
 .tbl td a:not(.btn):hover, .tbl td .linkish:hover { text-decoration: underline; }
 .tbl td input:not([type="checkbox"]), .tbl td select { min-height: 2.5rem; padding: .4rem .65rem; }
 
-@media (max-width: 40rem) {
+@media (max-width: 63.99rem) {
   /* phones: each row becomes its own small card, with the column name beside each value
      (cc.js copies the column names into data-label) */
   .tbl-wrap { overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -448,7 +448,7 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
 .exp-form { display: grid; grid-template-columns: minmax(10rem, 2fr) minmax(7rem, 1fr) minmax(9rem, 1fr) auto auto; gap: .75rem; align-items: end; }
 .exp-form .field { margin: 0; }
 .exp-form .check { margin: 0 0 .7rem; }
-@media (max-width: 47.99rem) { .exp-form { grid-template-columns: 1fr 1fr; } .exp-form .field:first-child { grid-column: 1 / -1; } .exp-form .btn { grid-column: 1 / -1; } }
+@media (max-width: 63.99rem) { .exp-form { grid-template-columns: 1fr 1fr; } .exp-form .field:first-child { grid-column: 1 / -1; } .exp-form .btn { grid-column: 1 / -1; } }
 .home-card .client-sub { display: block; margin-top: .1rem; }
 .home-card td .pill { white-space: nowrap; }
 @media (max-width: 47.99rem) { .home-card td .pill { white-space: normal; display: inline-block; } }
@@ -459,14 +459,123 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
 .money-jump { margin: 0 0 1rem; }
 .money-jump .chip { text-decoration: none; }
 .home-card h3 { font-size: .95rem; margin: 0 0 .5rem; color: var(--ivory); }
-@media (min-width: 40.01rem) { .ledger td:nth-child(3) { min-width: 14rem; } }
+@media (min-width: 64rem) { .ledger td:nth-child(3) { min-width: 14rem; } }
 .draw-form { grid-template-columns: minmax(9rem, 1fr) minmax(7rem, 1fr) minmax(9rem, 1fr) minmax(10rem, 2fr) auto; }
 .exp-form:not(.draw-form) { grid-template-columns: minmax(10rem, 2fr) minmax(7rem, 1fr) minmax(9rem, 1.2fr) minmax(9rem, 1fr) auto auto; }
-@media (max-width: 47.99rem) { .draw-form, .exp-form:not(.draw-form) { grid-template-columns: 1fr 1fr; } .draw-form .field:last-of-type { grid-column: 1 / -1; } }
-@media (min-width: 40.01rem) {
+@media (max-width: 63.99rem) { .draw-form, .exp-form:not(.draw-form) { grid-template-columns: 1fr 1fr; } .draw-form .field:last-of-type { grid-column: 1 / -1; } }
+@media (min-width: 64rem) {
   .home-card .tbl-wrap { overflow-x: auto; }
   .tbl.dense th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
   .tbl.dense td { white-space: nowrap; }
   .tbl.dense td .client-sub { white-space: normal; }
   .tbl.dense td:first-child { white-space: normal; min-width: 12rem; }
+}
+
+/* ==========================================================================================
+   Getting around, and balance (2026-12-14). Looks and layout only, same colors.
+   Wide screens: the tabs sit centred under the logo. Phones and tablets: a bar at the bottom
+   with the four pages used most and "More" (cc.js builds it), so nothing hides off the side.
+   Page headings, filters and numbers are centred so each screen is even left to right.
+   ========================================================================================== */
+.ico { width: 1.45rem; height: 1.45rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cc-nav { justify-content: safe center; }
+.compliance-bar { text-align: center; text-wrap: balance; }
+.cc-tabbar { display: none; }
+
+@media (max-width: 63.99rem) {
+  .cc-top { position: static; grid-template-rows: var(--top-h); grid-template-areas: "brand user"; }
+  .cc-nav { display: none; }
+  body.has-tabs .cc-user .btn { display: none; }
+  body.has-tabs .cc-top .brand span { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  body.has-tabs #who { margin-right: 0; }
+  .cc-tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(5, minmax(0, 7.5rem)); justify-content: center;
+    padding: .3rem max(.4rem, env(safe-area-inset-left)) calc(.3rem + env(safe-area-inset-bottom)) max(.4rem, env(safe-area-inset-right));
+    background: rgba(255, 255, 255, .97); border-top: 1px solid var(--line); box-shadow: 0 -8px 22px -18px rgba(31, 45, 68, .4); }
+  .cc-tabbar:empty { display: none; }
+  .cc-tabbar a, .cc-tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; min-height: 3.4rem; padding: .25rem .2rem; border: 0; border-radius: 14px; background: none;
+    color: var(--muted); font: 600 .72rem/1.1 var(--sans); text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .cc-tabbar span { white-space: nowrap; }
+  .cc-tabbar a[aria-current="page"], .cc-tabbar button.on { color: var(--gold-bright); background: var(--ice); }
+  /* Call, the main job, is the filled one in the middle */
+  .cc-tabbar a.main .ico { box-sizing: content-box; padding: .45rem; margin-top: -1.15rem; border-radius: 50%; background: var(--gold); color: #fff; stroke-width: 1.9; box-shadow: 0 0 0 4px #fff, 0 8px 16px -8px rgba(37, 88, 184, .8); }
+  .cc-tabbar a.main, .cc-tabbar a.main[aria-current="page"] { background: none; }
+  .cc-tabbar a.main[aria-current="page"] .ico { background: var(--gold-bright); }
+  #view { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+  html { scroll-padding-top: 1rem; scroll-padding-bottom: 5.5rem; }
+  .split > .script { position: static; }
+}
+@media (min-width: 64rem) {
+  .cc-nav { padding-bottom: .55rem; }
+  .cc-nav a { padding-inline: .8rem; }
+}
+
+/* the More sheet, and its tiles */
+.more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.more-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.more-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; min-height: 4.6rem; padding: .8rem .5rem; border: 1px solid var(--card-line); border-radius: 14px; background: var(--ice);
+  color: var(--ivory); font: 600 .93rem/1.2 var(--sans); text-decoration: none; cursor: pointer; transition: background-color .16s, border-color .16s, color .16s; }
+.more-tile .ico { color: var(--gold); }
+.more-tile:hover, .more-tile[aria-current="page"] { background: var(--ice-2); border-color: var(--blue-l); color: var(--gold-bright); }
+.more-who { margin: 1.3rem 0 .7rem; padding-top: 1.1rem; border-top: 1px solid var(--ice-2); text-align: center; color: var(--muted); font-size: .9rem; }
+.more-sheet .more-grid:last-child .more-tile { flex-direction: row; min-height: 3.2rem; background: #fff; }
+
+/* phones: pop-ups slide up from the bottom, in thumb reach */
+@media (max-width: 39.99rem) {
+  dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-width: 1px 0 0; border-radius: 22px 22px 0 0; max-height: 88vh; }
+  .dlg-in { padding-bottom: calc(1.3rem + env(safe-area-inset-bottom)); }
+}
+@keyframes cc-sheet { from { transform: translateY(2.5rem); opacity: 0; } }
+@media (max-width: 39.99rem) and (prefers-reduced-motion: no-preference) { dialog[open] { animation: cc-sheet .28s var(--ease); } }
+
+/* ---------- page heads: centred ---------- */
+#view > h1 { text-align: center; }
+#view > p { max-width: 46rem; margin-inline: auto; text-align: center; text-wrap: balance; }
+#view > h1 + p { max-width: 46rem; }
+#view > .row, #view > .mt-1 > .row { justify-content: center; }
+.home-head { flex-direction: column; justify-content: center; text-align: center; gap: .9rem; }
+.home-head .btn.big { min-width: min(100%, 16rem); }
+.home-head .row { flex-wrap: nowrap; justify-content: center; }
+#view .home-head .row > select { flex: 0 1 auto; width: auto; }
+.panel.narrow { margin-inline: auto; }
+@media (min-width: 40rem) { .chips { justify-content: center; } .panel .chips { justify-content: flex-start; } }
+
+/* ---------- home and money cards: every row fills the width, cards in a row are the same height ---------- */
+.home-grid { display: flex; flex-wrap: wrap; align-items: stretch; }
+.home-grid > * { flex: 1 1 16.5rem; }
+.home-grid > .home-card.wide { flex-basis: 100%; }
+#view .home-card > h2 { text-align: center; }
+.home-card > p.muted { text-align: center; }
+.home-card h3:not(:first-child) { margin-top: 1.5rem; }
+
+/* numbers: evenly spread and centred */
+.stats-strip { justify-content: center; gap: 1.1rem 1.5rem; text-align: center; }
+.stat { flex: 1 1 8.5rem; }
+.stats-strip.tight { display: flex; flex-wrap: wrap; gap: .9rem 1rem; }
+.stats-strip.tight .stat { flex: 1 1 40%; min-width: 0; }
+.funnel li, .funnel li + li { padding: 0 .5rem; text-align: center; }
+.funnel li + li::before { left: -.25rem; }
+.funnel + p { text-align: center; }
+
+/* tables: fields never push a table wider than the page */
+.tbl td input.inline:not([type="checkbox"]) { width: 100%; min-width: 6.5rem; max-width: 11rem; }
+.home-grid > * { min-width: 0; }
+.home-card > a.small { display: block; text-align: center; }
+.streak { text-align: center; }
+@media (min-width: 64rem) and (max-width: 76rem) { .tbl th, .tbl td { padding-inline: .55rem; } .tbl td input.inline:not([type="checkbox"]) { min-width: 7rem; } }
+/* tablets held upright: row cards like a phone, four values across, filters wrap */
+@media (min-width: 40rem) and (max-width: 63.99rem) {
+  .tbl tbody tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .chips { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; }
+  .tbl td input.inline:not([type="checkbox"]) { max-width: none; }
+}
+/* phones and upright tablets: a row's button fills the card */
+@media (max-width: 63.99rem) {
+  .tbl thead { display: block; }
+  .tbl td:has(> .btn) { grid-column: 1 / -1; }
+  .tbl td:has(> .btn)::before { content: none; }
+  .tbl td > .btn { width: 100%; margin-top: 0; }
+}
+@media (max-width: 39.99rem) {
+  .home-head .btn { width: 100%; }
+  .home-head .row { justify-content: center; width: 100%; }
 }
