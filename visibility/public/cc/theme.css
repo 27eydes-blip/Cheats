@@ -450,5 +450,23 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
 .exp-form .check { margin: 0 0 .7rem; }
 @media (max-width: 47.99rem) { .exp-form { grid-template-columns: 1fr 1fr; } .exp-form .field:first-child { grid-column: 1 / -1; } .exp-form .btn { grid-column: 1 / -1; } }
 .home-card .client-sub { display: block; margin-top: .1rem; }
-.home-card td .pill { white-space: normal; display: inline-block; }
+.home-card td .pill { white-space: nowrap; }
+@media (max-width: 47.99rem) { .home-card td .pill { white-space: normal; display: inline-block; } }
+.tbl.dense { font-size: .9rem; }
+.tbl.dense th, .tbl.dense td { padding-left: .4rem; padding-right: .4rem; }
+.tbl.dense .money-track { max-width: 4rem; flex-basis: 3rem; }
 @media (max-width: 47.99rem) { .money-track { display: none; } .money-cell { justify-content: flex-start; } }
+.money-jump { margin: 0 0 1rem; }
+.money-jump .chip { text-decoration: none; }
+.home-card h3 { font-size: .95rem; margin: 0 0 .5rem; color: var(--ivory); }
+@media (min-width: 40.01rem) { .ledger td:nth-child(3) { min-width: 14rem; } }
+.draw-form { grid-template-columns: minmax(9rem, 1fr) minmax(7rem, 1fr) minmax(9rem, 1fr) minmax(10rem, 2fr) auto; }
+.exp-form:not(.draw-form) { grid-template-columns: minmax(10rem, 2fr) minmax(7rem, 1fr) minmax(9rem, 1.2fr) minmax(9rem, 1fr) auto auto; }
+@media (max-width: 47.99rem) { .draw-form, .exp-form:not(.draw-form) { grid-template-columns: 1fr 1fr; } .draw-form .field:last-of-type { grid-column: 1 / -1; } }
+@media (min-width: 40.01rem) {
+  .home-card .tbl-wrap { overflow-x: auto; }
+  .tbl.dense th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
+  .tbl.dense td { white-space: nowrap; }
+  .tbl.dense td .client-sub { white-space: normal; }
+  .tbl.dense td:first-child { white-space: normal; min-width: 12rem; }
+}

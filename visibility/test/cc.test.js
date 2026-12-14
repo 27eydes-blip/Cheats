@@ -820,6 +820,43 @@ test('owners money tab: revenue, monthly revenue, caller pay, fees, expenses, pr
   assert.equal(m.monthlyExpenseCents, 11450);
   assert.equal((await api('sam', 'GET', '/money?period=last')).body.revenue.cents, 0);
   assert.equal((await api('sam', 'GET', '/money?period=bogus')).body.period, 'month');
+  // owner draws: owners only, for an owner, validated; each owner's share and what is left
+  assert.equal((await api('alex', 'POST', '/draws', { ownerId: 2, amount: 100, date: today })).status, 403);
+  assert.equal((await api('sam', 'POST', '/draws', { ownerId: 3, amount: 100, date: today })).status, 400, 'callers are not owners');
+  assert.equal((await api('sam', 'POST', '/draws', { ownerId: 2, amount: 0, date: today })).status, 400);
+  assert.equal((await api('sam', 'POST', '/draws', { ownerId: 2, amount: 100, date: 'soon' })).status, 400);
+  const draw = (await api('sam', 'POST', '/draws', { ownerId: 2, amount: '100.25', date: today, note: 'December' })).body.id;
+  assert.ok(draw);
+  assert.equal((await api('sam', 'POST', '/expenses', { label: 'Odd', amount: 5, date: today, category: 'Not a category' })).status, 400);
+  const cat = (await api('sam', 'POST', '/expenses', { label: 'Ads', amount: 10, date: today, category: 'Marketing' })).body.id;
+  m = (await api('sam', 'GET', '/money')).body;
+  const profitNow = 350000 - 87500 - 8760 - 161450 - 1000;
+  assert.equal(m.profitCents, profitNow);
+  const tk = m.owners.find((o) => o.name === 'Tristan Kerr');
+  const se = m.owners.find((o) => o.name === 'Sam Eyde III');
+  assert.deepEqual([tk.pct, tk.shareCents, tk.drawnCents, tk.leftCents, tk.periodDrawnCents], [50, profitNow / 2, 10025, profitNow / 2 - 10025, 10025]);
+  assert.equal(se.drawnCents, 0);
+  assert.equal(m.draws.length, 1); assert.equal(m.draws[0].note, 'December');
+  // the ledger lists every payment, fee, payout, expense and draw in the period
+  const types = m.ledger.map((x) => x.type);
+  assert.equal(types.filter((t) => t === 'payment').length, 3);
+  assert.equal(types.filter((t) => t === 'fee').length, 2);
+  assert.equal(types.filter((t) => t === 'expense').length, 3);
+  assert.equal(types.filter((t) => t === 'draw').length, 1);
+  assert.ok(m.ledger.every((x, i) => i === 0 || m.ledger[i - 1].at >= x.at), 'newest first');
+  assert.equal(m.ledger.filter((x) => x.type === 'payment').reduce((s, x) => s + x.cents, 0), m.revenue.cents);
+  // cash and key numbers
+  assert.equal(m.cash.drawCents, 10025);
+  assert.equal(m.cash.netCents, m.cash.inCents - m.cash.callerPaidCents - m.cash.stripeFeeCents - m.cash.expenseCents - m.cash.drawCents);
+  assert.equal(m.stats.payments, 3); assert.equal(m.stats.newClients, 2);
+  assert.equal(m.stats.marginPct, Math.round((1000 * profitNow) / 350000) / 10);
+  assert.equal(m.stats.lifetimeCents, 350000);
+  assert.equal(m.expensesByCategory.find((x) => x.name === 'Marketing').cents, 1000);
+  assert.equal((await api('sam', 'DELETE', `/expenses/${cat}`)).status, 200);
+  assert.equal((await api('alex', 'DELETE', `/draws/${draw}`)).status, 403);
+  assert.equal((await api('tristan', 'DELETE', `/draws/${draw}`)).status, 200);
+  assert.equal((await api('tristan', 'DELETE', `/draws/${draw}`)).status, 404);
+  assert.equal((await api('sam', 'GET', '/money')).body.owners.find((o) => o.name === 'Tristan Kerr').drawnCents, 0);
   // stop and delete expenses; the activity log records it
   assert.equal((await api('sam', 'PATCH', `/expenses/${lawyer}`, { stop: true })).status, 400, 'one-time expenses cannot be stopped');
   assert.equal((await api('sam', 'PATCH', `/expenses/${tools}`, { stop: true })).status, 200);
@@ -828,7 +865,7 @@ test('owners money tab: revenue, monthly revenue, caller pay, fees, expenses, pr
   assert.equal((await api('sam', 'DELETE', `/expenses/${lawyer}`)).status, 404);
   assert.equal((await api('sam', 'GET', '/money')).body.costs.expenseCents, 11450, 'a stopped monthly expense keeps its past charges');
   const acts = (await api('sam', 'GET', '/activity')).body.activity.map((a) => a.action);
-  assert.ok(['expense_added', 'expense_stopped', 'expense_deleted'].every((a) => acts.includes(a)));
+  assert.ok(['expense_added', 'expense_stopped', 'expense_deleted', 'draw_added', 'draw_deleted'].every((a) => acts.includes(a)));
   // the plan ends in Stripe: monthly revenue drops
   await hook('customer.subscription.deleted', { id: 'sub_m' });
   m = (await api('sam', 'GET', '/money')).body;

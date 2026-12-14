@@ -24,6 +24,10 @@ export async function ensureMoneySchema(env) {
   if (ready) return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, amount_cents INTEGER NOT NULL, monthly INTEGER NOT NULL DEFAULT 0, spent_at INTEGER NOT NULL, ended_at INTEGER, created_by INTEGER, created_at INTEGER NOT NULL)').run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS expenses_spent ON expenses (spent_at)').run();
+  // migration 0012: owner draws and expense categories
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS owner_draws (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, amount_cents INTEGER NOT NULL, drawn_at INTEGER NOT NULL, note TEXT, created_by INTEGER, created_at INTEGER NOT NULL)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS owner_draws_time ON owner_draws (drawn_at)').run();
+  try { await env.DB.prepare('ALTER TABLE expenses ADD COLUMN category TEXT').run(); } catch { /* already there */ }
   await ensureStripeSchema(env);
   ready = true;
 }
@@ -40,6 +44,7 @@ export function periodRange(period, now = Date.now()) {
   if (period === 'all') return { from: 0, to: now + 1 };
   return { from: monthStart(now), to: now + 1 };
 }
+const monthsLabel = (months) => months.map((m) => (m === 0 ? 'setup fee' : `month ${m}`)).join(' + ');
 const monthKey = (at) => { const { y, mo } = localDate(at, TZ); return `${y}-${String(mo).padStart(2, '0')}`; };
 
 // each charge of an expense up to `until`: a one-time expense once, a monthly one on the same day each month
@@ -69,11 +74,11 @@ function clientPayments({ invoices, commissions, terms }) {
     months.forEach((m) => set.add(m));
     stripeMonths.set(i.deal_id, set);
     const setupCents = months.includes(0) ? Math.min(i.amount_cents, terms.get(i.deal_id)?.setup_cents ?? i.amount_cents) : 0;
-    out.push({ dealId: i.deal_id, at: i.paid_at, cents: i.amount_cents, setupCents, monthlyCents: i.amount_cents - setupCents, via: 'stripe' });
+    out.push({ dealId: i.deal_id, at: i.paid_at, cents: i.amount_cents, setupCents, monthlyCents: i.amount_cents - setupCents, via: 'stripe', months });
   }
   for (const c of commissions) {
     if (!c.client_paid_at || stripeMonths.get(c.deal_id)?.has(c.month)) continue;
-    out.push({ dealId: c.deal_id, at: c.client_paid_at, cents: c.base_cents, setupCents: c.month === 0 ? c.base_cents : 0, monthlyCents: c.month === 0 ? 0 : c.base_cents, via: 'hand' });
+    out.push({ dealId: c.deal_id, at: c.client_paid_at, cents: c.base_cents, setupCents: c.month === 0 ? c.base_cents : 0, monthlyCents: c.month === 0 ? 0 : c.base_cents, via: 'hand', months: [c.month] });
   }
   return out;
 }
@@ -95,13 +100,15 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
   if (!PERIODS[period]) period = 'month';
   const { from, to } = periodRange(period, now);
   const all = (sql, ...a) => env.DB.prepare(sql).bind(...a).all().then((r) => r.results);
-  const [deals, pays, invoices, commissions, expenses] = await Promise.all([
+  const [deals, pays, invoices, commissions, expenses, draws, owners] = await Promise.all([
     all(`SELECT d.id, d.package, d.closed_at, d.amount_cents, l.business, c.name AS caller_name, t.setup_cents, t.monthly_cents
       FROM deals d JOIN leads l ON l.id = d.lead_id LEFT JOIN users c ON c.id = d.caller_id LEFT JOIN deal_terms t ON t.deal_id = d.id ORDER BY d.closed_at DESC`),
     all('SELECT deal_id, subscription_id, billing, billing_started_at, canceled_at FROM deal_payments'),
     all('SELECT deal_id, months, amount_cents, paid_at FROM stripe_invoices'),
     all('SELECT x.deal_id, x.user_id, x.month, x.base_cents, x.amount_cents, x.client_paid_at, x.paid_at, u.name AS caller FROM commissions x LEFT JOIN users u ON u.id = x.user_id'),
     all('SELECT e.*, u.name AS added_by FROM expenses e LEFT JOIN users u ON u.id = e.created_by ORDER BY e.spent_at DESC, e.id DESC'),
+    all('SELECT d.*, u.name AS owner, c.name AS added_by FROM owner_draws d LEFT JOIN users u ON u.id = d.user_id LEFT JOIN users c ON c.id = d.created_by ORDER BY d.drawn_at DESC, d.id DESC'),
+    all("SELECT id, name FROM users WHERE role = 'admin' ORDER BY id"),
   ]);
   const terms = new Map(deals.map((d) => [d.id, d]));
   const payments = clientPayments({ invoices, commissions, terms });
@@ -149,7 +156,11 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
     const collected = sum(mine, (p) => p.cents);
     const commissionCents = sum(comm.filter((c) => c.client_paid_at), (c) => c.amount_cents);
     const fees = sum(mine.filter((p) => p.via === 'stripe'), (p) => stripeFeeCents(p.cents));
+    // when monthly billing started (or the first monthly payment) and when the plan ended: for monthly revenue over time
+    const firstMonthly = mine.filter((p) => p.monthlyCents > 0).map((p) => p.at).sort((a, b) => a - b)[0] ?? null;
+    const startedAt = state.key === 'billing' || state.key === 'ended' ? (pay?.billing_started_at || firstMonthly || (pay?.subscription_id ? d.closed_at : null)) : null;
     return {
+      startedAt, endedAt: pay?.canceled_at || null, payments: mine.length,
       id: d.id, business: d.business, package: PACKAGES.find((p) => p.id === d.package)?.name || d.package || null, caller: d.caller_name || null, closedAt: d.closed_at,
       setupCents: d.setup_cents ?? null, monthlyCents: d.monthly_cents ?? null, state: state.key, stateLabel: state.label, since: state.since ?? null,
       collectedCents: collected, commissionCents, keptCents: collected - commissionCents - fees,
@@ -175,8 +186,84 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
     const com = sum(commissions.filter((c) => inM(c.client_paid_at)), (c) => c.amount_cents);
     const fee = sum(payments.filter((p) => p.via === 'stripe' && inM(p.at)), (p) => stripeFeeCents(p.cents));
     const exp = sum(expenses, (e) => e.amount_cents * expenseCharges(e, now).filter(inM).length);
-    months.push({ key: monthKey(a), start: a, revenueCents: rev, commissionCents: com, stripeFeeCents: fee, expenseCents: exp, profitCents: rev - com - fee - exp });
+    months.push({
+      key: monthKey(a), start: a, revenueCents: rev, commissionCents: com, stripeFeeCents: fee, expenseCents: exp, profitCents: rev - com - fee - exp,
+      setupCents: sum(payments.filter((p) => inM(p.at)), (p) => p.setupCents),
+      callerPaidCents: sum(commissions.filter((c) => inM(c.paid_at)), (c) => c.amount_cents),
+      drawCents: sum(draws.filter((x) => inM(x.drawn_at)), (x) => x.amount_cents),
+      newClients: deals.filter((d) => inM(d.closed_at)).length,
+      ended: clients.filter((c) => inM(c.endedAt)).length,
+      // monthly revenue running at the end of the month (or now, for this month)
+      mrrCents: sum(clients.filter((c) => c.startedAt && c.startedAt < Math.min(b, now + 1) && !(c.endedAt && c.endedAt < Math.min(b, now + 1))), (c) => c.monthlyCents || 0),
+    });
   }
+
+  // ---- owners: their share of all profit so far, what each has drawn, what is left ----
+  const allRev = sum(payments, (p) => p.cents);
+  const allCom = sum(commissions.filter((c) => c.client_paid_at), (c) => c.amount_cents);
+  const allFee = sum(payments.filter((p) => p.via === 'stripe'), (p) => stripeFeeCents(p.cents));
+  const allExp = sum(expenses, (e) => e.amount_cents * expenseCharges(e, now).length);
+  const lifetimeProfit = allRev - allCom - allFee - allExp;
+  const pctFor = (name) => OWNER_MONEY.ownerSplit.find((o) => o.name.toLowerCase() === String(name || '').toLowerCase())?.pct ?? (owners.length ? 100 / owners.length : 0);
+  const ownerRows = owners.map((o) => {
+    const mine = draws.filter((x) => x.user_id === o.id);
+    const shareCents = Math.round((Math.max(0, lifetimeProfit) * pctFor(o.name)) / 100);
+    const drawnCents = sum(mine, (x) => x.amount_cents);
+    return { id: o.id, name: o.name, pct: pctFor(o.name), shareCents, drawnCents, leftCents: shareCents - drawnCents, periodDrawnCents: sum(mine.filter((x) => inP(x.drawn_at)), (x) => x.amount_cents) };
+  });
+
+  // ---- cash: what actually came in and went out (caller payouts when paid, not when earned) ----
+  const callerPaidP = sum(commissions.filter((c) => inP(c.paid_at)), (c) => c.amount_cents);
+  const drawsP = sum(draws.filter((x) => inP(x.drawn_at)), (x) => x.amount_cents);
+  const cash = {
+    inCents: revenue.cents,
+    callerPaidCents: callerPaidP, stripeFeeCents: costs.stripeFeeCents, expenseCents: costs.expenseCents, drawCents: drawsP,
+    netCents: revenue.cents - callerPaidP - costs.stripeFeeCents - costs.expenseCents - drawsP,
+    // everything ever in minus everything ever out: roughly what should be in the business account
+    balanceCents: allRev - sum(commissions.filter((c) => c.paid_at), (c) => c.amount_cents) - allFee - allExp - sum(draws, (x) => x.amount_cents),
+  };
+
+  // ---- every money event in the period, newest first ----
+  const biz = (id) => deals.find((d) => d.id === id)?.business || `deal ${id}`;
+  const ledger = [
+    ...paid.map((p) => ({ at: p.at, type: 'payment', what: `${biz(p.dealId)}: ${monthsLabel(p.months)}`, how: p.via === 'stripe' ? 'Stripe' : 'By hand', cents: p.cents })),
+    ...stripePaid.map((p) => ({ at: p.at, type: 'fee', what: `Stripe fee on ${biz(p.dealId)} (estimate)`, how: 'Stripe', cents: -stripeFeeCents(p.cents) })),
+    ...commissions.filter((c) => inP(c.paid_at)).map((c) => ({ at: c.paid_at, type: 'payout', what: `${c.caller || 'Caller'}: ${biz(c.deal_id)}, ${monthsLabel([c.month])}`, how: 'Caller commission', cents: -c.amount_cents })),
+    ...charges.flatMap(({ e, times }) => times.map((t) => ({ at: t, type: 'expense', what: e.label, how: e.category || (e.monthly ? 'Monthly' : 'Once'), cents: -e.amount_cents }))),
+    ...draws.filter((x) => inP(x.drawn_at)).map((x) => ({ at: x.drawn_at, type: 'draw', what: `${x.owner || 'Owner'}${x.note ? `: ${x.note}` : ''}`, how: 'Owner draw', cents: -x.amount_cents })),
+  ].sort((a, b) => b.at - a.at || b.cents - a.cents);
+
+  // ---- key numbers for the period ----
+  const closedP = deals.filter((d) => inP(d.closed_at));
+  const billing = clients.filter((c) => c.state === 'billing');
+  const signedSetup = sum(deals.filter((d) => d.setup_cents != null), (d) => d.setup_cents);
+  const collectedSetup = sum(payments, (p) => p.setupCents);
+  const pctOf = (a, b) => (b ? Math.round((1000 * a) / b) / 10 : null);
+  const stats = {
+    marginPct: pctOf(profitCents, revenue.cents),
+    commissionPct: pctOf(costs.commissionCents, revenue.cents),
+    expensePct: pctOf(costs.expenseCents, revenue.cents),
+    payments: revenue.payments,
+    avgPaymentCents: revenue.payments ? Math.round(revenue.cents / revenue.payments) : null,
+    newClients: closedP.length,
+    newMrrCents: sum(closedP, (d) => d.monthly_cents || 0),
+    newSetupCents: sum(closedP, (d) => d.setup_cents || 0),
+    ended: clients.filter((c) => inP(c.endedAt)).length,
+    endedMrrCents: sum(clients.filter((c) => inP(c.endedAt)), (c) => c.monthlyCents || 0),
+    avgMonthlyCents: billing.length ? Math.round(recurring.mrrCents / billing.length) : null,
+    clientsTotal: clients.length,
+    lifetimeCents: allRev,
+    lifetimeProfitCents: lifetimeProfit,
+    avgPerClientCents: clients.length ? Math.round(allRev / clients.length) : null,
+    setupCollectedPct: pctOf(collectedSetup, signedSetup),
+    churnPct: pctOf(clients.filter((c) => inP(c.endedAt)).length, clients.filter((c) => c.startedAt && c.startedAt < to).length),
+    commissionEarnedAllCents: allCom,
+    callerPaidAllCents: sum(commissions.filter((c) => c.paid_at), (c) => c.amount_cents),
+    stripeFeeAllCents: allFee, expenseAllCents: allExp,
+    drawsAllCents: sum(draws, (x) => x.amount_cents),
+  };
+  const byCategory = new Map();
+  for (const { e, times } of charges) if (times.length) byCategory.set(e.category || 'Other', (byCategory.get(e.category || 'Other') || 0) + e.amount_cents * times.length);
 
   return {
     period, periodLabel: PERIODS[period], periods: PERIODS, from, to,
@@ -186,8 +273,12 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
     stripeFee: OWNER_MONEY.stripeFee,
     callers: [...callers.values()].sort((a, b) => b.owedCents - a.owedCents || a.name.localeCompare(b.name)),
     owedToCallersCents: sum([...callers.values()], (c) => c.owedCents),
-    recurring, clients, months,
-    expenses: expenses.map((e) => ({ id: e.id, label: e.label, amountCents: e.amount_cents, monthly: Boolean(e.monthly), spentAt: e.spent_at, endedAt: e.ended_at, addedBy: e.added_by || null,
+    recurring, clients: clients.map(({ startedAt, endedAt, ...c }) => ({ ...c, startedAt, endedAt })), months,
+    cash, stats, ledger, owners: ownerRows, lifetimeProfitCents: lifetimeProfit,
+    draws: draws.map((x) => ({ id: x.id, ownerId: x.user_id, owner: x.owner || 'Owner', amountCents: x.amount_cents, drawnAt: x.drawn_at, note: x.note || null, addedBy: x.added_by || null })),
+    expenseCategories: OWNER_MONEY.expenseCategories,
+    expensesByCategory: [...byCategory.entries()].map(([name, cents]) => ({ name, cents })).sort((a, b) => b.cents - a.cents),
+    expenses: expenses.map((e) => ({ id: e.id, label: e.label, category: e.category || null, amountCents: e.amount_cents, monthly: Boolean(e.monthly), spentAt: e.spent_at, endedAt: e.ended_at, addedBy: e.added_by || null,
       periodCents: e.amount_cents * (charges.find((x) => x.e.id === e.id)?.times.length || 0) })),
     monthlyExpenseCents: sum(expenses.filter((e) => e.monthly && !e.ended_at && e.spent_at <= now), (e) => e.amount_cents),
   };

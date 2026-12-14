@@ -811,12 +811,21 @@ async function viewCompliance(view) {
 }
 
 // ---------- owners: money ----------
-// Everything about the business's money in one place. Owners only (the server refuses callers).
+// Every number about the business's money in one place. Owners only (the server refuses callers).
 const todayInput = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const monthName = (t) => new Intl.DateTimeFormat('en-US', { timeZone: TZ(), month: 'short', year: 'numeric' }).format(new Date(t));
+const shortDay = (t) => new Intl.DateTimeFormat('en-US', { timeZone: TZ(), month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(t));
 const dollars = (c) => '$' + Math.round((c || 0) / 100).toLocaleString('en-US');
 const signed = (c) => (c < 0 ? '−' + money(-c) : money(c || 0)); // c || 0 turns -0 into 0
+const LEDGER_TYPES = { payment: 'Client payment', payout: 'Caller payout', expense: 'Expense', draw: 'Owner draw', fee: 'Stripe fee' };
 let MONEY_PERIOD = 'month';
+// a spreadsheet file (CSV) built in the browser from rows already on screen
+function downloadCsv(name, head, rows) {
+  const q = (v) => { const s = String(v ?? ''); const safe = /^[=+\-@]/.test(s) ? `'${s}` : s; return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe; };
+  const blob = new Blob([[head, ...rows].map((r) => r.map(q).join(',')).join('\n')], { type: 'text/csv' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
 async function viewMoney(view, msg) {
   const d = await api('GET', `/money?period=${MONEY_PERIOD}`);
   const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite', id: 'money-status' });
@@ -824,100 +833,201 @@ async function viewMoney(view, msg) {
   const pick = el('select', { id: 'money-period', class: 'inline', onchange: (e) => { MONEY_PERIOD = e.target.value; viewMoney(view); } },
     Object.entries(d.periods).map(([k, t]) => el('option', { value: k, selected: k === d.period, text: t })));
   const per = d.periodLabel.toLowerCase();
-  const r = d.revenue, c = d.costs, rec = d.recurring;
-  const line = (label, cents, cls) => el('div', { class: 'money-line' + (cls ? ' ' + cls : '') }, el('span', { text: label }), el('b', { text: signed(cents) }));
+  const r = d.revenue, c = d.costs, rec = d.recurring, s = d.stats, cash = d.cash;
+  const line = (label, cents, cls) => el('div', { class: 'money-line' + (cls ? ' ' + cls : '') }, el('span', { text: label }), el('b', { text: typeof cents === 'number' ? signed(cents) : cents }));
+  const pctTxt = (v) => (v == null ? 'n/a' : `${v}%`);
+  const section = (id, title, ...kids) => el('section', { class: 'home-card wide', id }, el('h2', { text: title }), ...kids);
+  const reload = (m) => viewMoney(view, m);
+  const fail = (e) => status($('#money-status') || st, e.message, false);
 
-  const flow = card(`Where the money went (${per})`,
+  // ---- overview ----
+  const flow = card(`Profit (${per})`,
     line('Client payments', r.cents),
-    line('Caller commission', -c.commissionCents),
+    line('Caller commission earned', -c.commissionCents),
     line(`Stripe fees (estimate, ${d.stripeFee.pct}% + ${money(d.stripeFee.fixedCents)} each)`, -c.stripeFeeCents),
     line('Expenses', -c.expenseCents),
     line('Profit', d.profitCents, 'total'),
     el('p', { class: 'small muted m-0 mt-1', text: `${money(r.setupCents)} setup fees + ${money(r.monthlyCents)} monthly. ${money(r.stripeCents)} through Stripe, ${money(r.handCents)} marked paid by hand.` }));
-  const split = card('Profit split (draft)',
-    d.profitCents > 0 ? el('div', {}, ...d.split.owners.map((o) => line(`${o.name} (${o.pct}%)`, o.cents))) : el('p', { class: 'muted m-0', text: `No profit to split ${per}.` }),
-    el('p', { class: 'small muted m-0 mt-1', text: 'Draft until the written partner agreement is signed. Before taxes.' }));
-  const aside = card('Suggested set-aside (not decided)',
-    d.profitCents > 0 ? el('div', {}, ...d.setAside.buckets.map((b) => line(`${b.name} (${b.pct}%)`, b.cents))) : el('p', { class: 'muted m-0', text: `No profit to set aside ${per}.` }),
-    el('p', { class: 'small muted m-0 mt-1', text: 'Tristan’s suggested way to split profit. Not agreed yet: change it in config.js once you decide.' }));
+  const cashCard = card(`Cash in and out (${per})`,
+    line('Came in from clients', cash.inCents),
+    line('Paid to callers', -cash.callerPaidCents),
+    line('Stripe fees (estimate)', -cash.stripeFeeCents),
+    line('Expenses', -cash.expenseCents),
+    line('Owner draws', -cash.drawCents),
+    line('Net cash', cash.netCents, 'total'),
+    el('p', { class: 'small muted m-0 mt-1', text: `Left in the business from the start until today (estimate): ${signed(cash.balanceCents)}. This counts caller pay when it is paid, not when it is earned.` }));
   const monthly = card('Monthly revenue right now',
     el('div', { class: 'stats-strip tight' }, tile(dollars(rec.mrrCents), `a month from ${plural(rec.counts.billing, 'client')}`), tile(dollars(rec.arrCents), 'a year at this pace')),
     line(`On hold, starts when you press Start billing (${rec.counts.hold})`, rec.holdCents),
     line(`Signed, setup not paid yet (${rec.counts.waiting + rec.counts.nolink})`, rec.waitingCents),
     rec.setupWaitingCents ? line('Setup fees still to collect', rec.setupWaitingCents) : null,
     rec.counts.ended ? line(`Ended plans (${rec.counts.ended})`, rec.endedCents) : null);
-  const callerPay = el('section', { class: 'home-card wide' }, el('h2', { text: 'Caller pay' }),
+  const keys = card(`Key numbers (${per})`,
+    line('Profit margin', pctTxt(s.marginPct)),
+    line('Caller commission, share of payments', pctTxt(s.commissionPct)),
+    line('Expenses, share of payments', pctTxt(s.expensePct)),
+    line('Client payments', String(s.payments)),
+    line('Average payment', s.avgPaymentCents == null ? 'n/a' : money(s.avgPaymentCents)),
+    line('New clients', String(s.newClients)),
+    s.newClients ? line('Their monthly + setup', `${dollars(s.newMrrCents)}/mo + ${dollars(s.newSetupCents)}`) : null,
+    line('Plans ended', `${s.ended}${s.endedMrrCents ? ` (${dollars(s.endedMrrCents)}/mo)` : ''}`),
+    line('Churn (plans ended ÷ plans that billed)', pctTxt(s.churnPct)));
+  const lifetime = card('Since the start',
+    line('Clients signed', String(s.clientsTotal)),
+    line('Clients paid in total', s.lifetimeCents),
+    line('Average paid per client', s.avgPerClientCents == null ? 'n/a' : money(s.avgPerClientCents)),
+    line('Average monthly price (billing clients)', s.avgMonthlyCents == null ? 'n/a' : money(s.avgMonthlyCents)),
+    line('Setup fees collected of signed', pctTxt(s.setupCollectedPct)),
+    line('Caller commission earned', s.commissionEarnedAllCents),
+    line('Caller commission paid', s.callerPaidAllCents),
+    line('Stripe fees (estimate)', s.stripeFeeAllCents),
+    line('Expenses', s.expenseAllCents),
+    line('Owner draws', s.drawsAllCents),
+    line('Profit', s.lifetimeProfitCents, 'total'));
+  const split = card('Profit split (draft)',
+    d.profitCents > 0 ? el('div', {}, ...d.split.owners.map((o) => line(`${o.name} (${o.pct}%)`, o.cents))) : el('p', { class: 'muted m-0', text: `No profit to split ${per}.` }),
+    el('p', { class: 'small muted m-0 mt-1', text: 'Draft until the written partner agreement is signed. Before taxes.' }));
+  const aside = card('Suggested set-aside (not decided)',
+    d.profitCents > 0 ? el('div', {}, ...d.setAside.buckets.map((b) => line(`${b.name} (${b.pct}%)`, b.cents))) : el('p', { class: 'muted m-0', text: `No profit to set aside ${per}.` }),
+    el('p', { class: 'small muted m-0 mt-1', text: 'Tristan’s suggested way to split profit. Not agreed yet: change it in config.js once you decide.' }));
+
+  // ---- every transaction ----
+  let typeFilter = '', q = '';
+  const ledgerBox = el('div');
+  const chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Show only' });
+  const search = el('input', { type: 'search', id: 'ledger-q', class: 'inline grow', placeholder: 'Search: client, caller, expense, note' });
+  const shownRows = () => d.ledger.filter((x) => (!typeFilter || x.type === typeFilter) && (!q || `${x.what} ${x.how}`.toLowerCase().includes(q)));
+  const drawLedger = () => {
+    put(chips, [['', 'All'], ...Object.entries(LEDGER_TYPES)].map(([k, t]) => el('button', { class: 'chip', type: 'button', 'aria-pressed': String(typeFilter === k), text: `${t} (${d.ledger.filter((x) => !k || x.type === k).length})`, onclick: () => { typeFilter = k; drawLedger(); } })));
+    const rows = shownRows();
+    put(ledgerBox, rows.length ? [
+      el('p', { class: 'small muted m-0', id: 'ledger-total', text: `${rows.length} ${rows.length === 1 ? 'entry' : 'entries'} · in ${money(rows.filter((x) => x.cents > 0).reduce((a, x) => a + x.cents, 0))} · out ${money(-rows.filter((x) => x.cents < 0).reduce((a, x) => a + x.cents, 0))} · net ${signed(rows.reduce((a, x) => a + x.cents, 0))}` }),
+      el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl mt-1 ledger' }, el('caption', { class: 'sr-only', text: 'Every money entry' }),
+        el('thead', {}, el('tr', {}, ['Date', 'Type', 'What', 'How', 'Amount'].map((t, i) => el('th', { scope: 'col', class: i === 4 ? 'num' : null, text: t })))),
+        el('tbody', {}, rows.slice(0, 500).map((x) => el('tr', {}, el('td', { text: shortDay(x.at) }), el('td', {}, el('span', { class: `pill ${x.cents > 0 ? 'ok' : ''}`, text: LEDGER_TYPES[x.type] })),
+          el('td', { text: x.what }), el('td', { text: x.how }), el('td', { class: 'num' + (x.cents < 0 ? ' neg' : ''), text: signed(x.cents) })))))),
+      rows.length > 500 ? el('p', { class: 'small muted', text: 'Showing the newest 500. Download the spreadsheet for all of them.' }) : null,
+    ] : el('p', { class: 'muted m-0 mt-1', text: `Nothing ${typeFilter ? 'of this type ' : ''}${per}.` }));
+  };
+  search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); drawLedger(); });
+  drawLedger();
+  const ledger = section('money-ledger', `Every transaction (${per})`,
+    el('div', { class: 'row' }, search, el('button', { class: 'btn small ghost', type: 'button', id: 'ledger-csv', text: 'Download spreadsheet', onclick: () => downloadCsv(`gleyde-money-${d.period}-${todayInput()}.csv`, ['Date', 'Type', 'What', 'How', 'Amount (USD)'], shownRows().map((x) => [new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(new Date(x.at)), LEDGER_TYPES[x.type], x.what, x.how, (x.cents / 100).toFixed(2)])) })),
+    chips, ledgerBox,
+    el('p', { class: 'small muted m-0 mt-1', text: 'Client payments: every paid Stripe invoice and every payment marked paid by hand on Payouts. Caller payouts: commission marked paid to the caller. Stripe fees are estimates.' }));
+
+  // ---- owners: share, draws ----
+  const dOwner = el('select', { id: 'draw-owner' }, d.owners.map((o) => el('option', { value: String(o.id), selected: o.id === ME.id, text: o.name })));
+  const dAmount = el('input', { id: 'draw-amount', type: 'number', min: '0.01', step: '0.01', inputmode: 'decimal' });
+  const dDate = el('input', { id: 'draw-date', type: 'date', value: todayInput() });
+  const dNote = el('input', { id: 'draw-note', maxlength: '200', placeholder: 'Optional' });
+  const dSt = el('p', { class: 'form-status', role: 'status' });
+  const ownersCard = section('money-owners', 'Owners and draws',
+    el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Each owner: share of profit and draws' }),
+      el('thead', {}, el('tr', {}, ['Owner', 'Share of all profit (draft)', 'Drawn so far', 'Left to draw', `Drawn (${per})`].map((t, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: t })))),
+      el('tbody', {}, d.owners.map((o) => el('tr', {}, el('td', { text: `${o.name} (${o.pct}%)` }), el('td', { class: 'num', text: money(o.shareCents) }), el('td', { class: 'num', text: money(o.drawnCents) }),
+        el('td', { class: 'num' + (o.leftCents < 0 ? ' neg' : ''), text: signed(o.leftCents) }), el('td', { class: 'num', text: money(o.periodDrawnCents) })))))),
+    el('p', { class: 'small muted m-0 mt-1', text: `Share = the draft split of all profit since the start (${signed(d.lifetimeProfitCents)}). A negative "left" means that owner has drawn more than their share so far.` }),
+    el('h3', { class: 'mt-2', text: 'Record a draw' }),
+    el('form', { class: 'exp-form draw-form', onsubmit: async (e) => {
+      e.preventDefault();
+      try { await api('POST', '/draws', { ownerId: Number(dOwner.value), amount: dAmount.value, date: dDate.value, note: dNote.value }); await reload(`Draw recorded for ${dOwner.selectedOptions[0].textContent}.`); }
+      catch (err) { status(dSt, err.message, false); }
+    } },
+      el('div', { class: 'field' }, el('label', { for: 'draw-owner', text: 'Owner' }), dOwner),
+      el('div', { class: 'field' }, el('label', { for: 'draw-amount', text: 'Amount ($)' }), dAmount),
+      el('div', { class: 'field' }, el('label', { for: 'draw-date', text: 'Date' }), dDate),
+      el('div', { class: 'field' }, el('label', { for: 'draw-note', text: 'Note' }), dNote),
+      el('button', { class: 'btn', type: 'submit', text: 'Record draw' })), dSt,
+    d.draws.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl mt-1' }, el('caption', { class: 'sr-only', text: 'Every owner draw' }),
+      el('thead', {}, el('tr', {}, ['Date', 'Owner', 'Amount', 'Note', 'Recorded by', ''].map((t, i) => el('th', { scope: 'col', class: i === 2 ? 'num' : null, text: t })))),
+      el('tbody', {}, d.draws.map((x) => el('tr', {}, el('td', { text: shortDay(x.drawnAt) }), el('td', { text: x.owner }), el('td', { class: 'num', text: money(x.amountCents) }), el('td', { text: x.note || '' }), el('td', { text: x.addedBy || '' }),
+        el('td', {}, el('button', { class: 'linkish small', type: 'button', text: 'Delete', 'aria-label': `Delete draw: ${x.owner}, ${money(x.amountCents)}`, onclick: async () => { if (confirm(`Delete this draw (${x.owner}, ${money(x.amountCents)})? Use this only for a mistake.`)) { try { await api('DELETE', `/draws/${x.id}`); await reload('Draw deleted.'); } catch (e) { fail(e); } } } }))))))) : el('p', { class: 'muted m-0 mt-1', text: 'No draws recorded yet.' }));
+
+  // ---- callers ----
+  const callerPay = section('money-callers', 'Caller pay',
     d.callers.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Caller pay' }),
-      el('thead', {}, el('tr', {}, ['Caller', 'Owed now', 'Coming as clients pay', `Paid (${per})`].map((t, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: t })))),
-      el('tbody', {}, d.callers.map((x) => el('tr', {}, el('td', { text: x.name }), el('td', { class: 'num', text: money(x.owedCents) }), el('td', { class: 'num', text: money(x.waitingCents) }), el('td', { class: 'num', text: money(x.paidCents) }))))))
+      el('thead', {}, el('tr', {}, ['Caller', 'Owed now', 'Coming as clients pay', `Paid (${per})`, 'Paid since the start'].map((t, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: t })))),
+      el('tbody', {}, d.callers.map((x) => el('tr', {}, el('td', { text: x.name }), el('td', { class: 'num', text: money(x.owedCents) }), el('td', { class: 'num', text: money(x.waitingCents) }), el('td', { class: 'num', text: money(x.paidCents) }), el('td', { class: 'num', text: money(x.paidAllCents) }))))))
       : el('p', { class: 'muted m-0', text: 'No caller commission yet.' }),
     d.owedToCallersCents ? el('a', { href: '#/payouts', class: 'small', text: `Pay ${money(d.owedToCallersCents)} owed on Payouts` }) : null);
 
-  // last 12 months: one bar per month (collected) next to the numbers, so the table is the chart's data.
-  // Months before the first money in or out are left off.
-  const first = d.months.findIndex((m) => m.revenueCents || m.commissionCents || m.expenseCents);
+  // ---- by month: one bar per month (client payments) next to the numbers, so the table is the chart's data ----
+  const first = d.months.findIndex((m) => m.revenueCents || m.commissionCents || m.expenseCents || m.drawCents || m.newClients);
   const shown = d.months.slice(first < 0 ? d.months.length - 1 : first);
   const max = Math.max(1, ...shown.map((m) => m.revenueCents));
-  const months = el('section', { class: 'home-card wide' }, el('h2', { text: shown.length === 12 ? 'Last 12 months' : 'By month' }),
-    el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl money-months' }, el('caption', { class: 'sr-only', text: 'Money by month, last 12 months' }),
-      el('thead', {}, el('tr', {}, ['Month', 'Client payments', 'Caller pay', 'Stripe fees', 'Expenses', 'Profit'].map((t, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: t })))),
+  const monthCols = ['Month', 'Client payments', 'Setup fees', 'Caller pay earned', 'Caller pay paid', 'Stripe fees', 'Expenses', 'Profit', 'Owner draws', 'New clients', 'Plans ended', 'Monthly revenue'];
+  const monthsCard = section('money-months', shown.length === 12 ? 'Last 12 months' : 'By month',
+    el('div', { class: 'row' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Download spreadsheet', onclick: () => downloadCsv(`gleyde-money-by-month-${todayInput()}.csv`, monthCols, shown.map((m) => [m.key, ...[m.revenueCents, m.setupCents, m.commissionCents, m.callerPaidCents, m.stripeFeeCents, m.expenseCents, m.profitCents, m.drawCents].map((x) => (x / 100).toFixed(2)), m.newClients, m.ended, (m.mrrCents / 100).toFixed(2)])) })),
+    el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl dense money-months mt-1' }, el('caption', { class: 'sr-only', text: 'Money by month' }),
+      el('thead', {}, el('tr', {}, monthCols.map((t, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: t })))),
       el('tbody', {}, [...shown].reverse().map((m) => {
         const bar = el('span', { class: 'money-bar', 'aria-hidden': 'true' });
         bar.style.width = Math.round((100 * m.revenueCents) / max) + '%';
-        return el('tr', { title: `${monthName(m.start)}: ${money(m.revenueCents)} collected, ${signed(m.profitCents)} profit` },
+        return el('tr', { title: `${monthName(m.start)}: ${money(m.revenueCents)} from clients, ${signed(m.profitCents)} profit` },
           el('td', { text: monthName(m.start) }),
           el('td', { class: 'num' }, el('span', { class: 'money-cell' }, el('span', { class: 'money-track' }, bar), el('span', { text: money(m.revenueCents) }))),
-          el('td', { class: 'num', text: money(m.commissionCents) }), el('td', { class: 'num', text: money(m.stripeFeeCents) }), el('td', { class: 'num', text: money(m.expenseCents) }),
-          el('td', { class: 'num' + (m.profitCents < 0 ? ' neg' : ''), text: signed(m.profitCents) }));
-      })))));
+          [m.setupCents, m.commissionCents, m.callerPaidCents, m.stripeFeeCents, m.expenseCents].map((x) => el('td', { class: 'num', text: money(x) })),
+          el('td', { class: 'num' + (m.profitCents < 0 ? ' neg' : ''), text: signed(m.profitCents) }),
+          el('td', { class: 'num', text: money(m.drawCents) }), el('td', { class: 'num', text: String(m.newClients) }), el('td', { class: 'num', text: String(m.ended) }),
+          el('td', { class: 'num', text: money(m.mrrCents) }));
+      })))),
+    el('p', { class: 'small muted m-0 mt-1', text: 'Monthly revenue = what billing clients pay each month, as of the end of that month (today for this month).' }));
 
+  // ---- clients ----
   const pill = (k) => ({ billing: 'pill ok', hold: 'pill maybe', ended: 'pill no' }[k] || 'pill');
-  const clients = el('section', { class: 'home-card wide' }, el('h2', { text: 'Clients' }),
-    d.clients.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Clients and what each has paid' }),
-      el('thead', {}, el('tr', {}, ['Client', 'Plan', 'Status', 'Monthly', 'Paid so far', 'Commission', 'Kept'].map((t, i) => el('th', { scope: 'col', class: i > 2 ? 'num' : null, text: t })))),
+  const clients = section('money-clients', 'Clients',
+    d.clients.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl dense' }, el('caption', { class: 'sr-only', text: 'Clients and what each has paid' }),
+      el('thead', {}, el('tr', {}, ['Client', 'Plan', 'Status', 'Setup', 'Monthly', 'Payments', 'Paid so far', 'Commission', 'Kept'].map((t, i) => el('th', { scope: 'col', class: i > 2 ? 'num' : null, text: t })))),
       el('tbody', {}, d.clients.map((x) => el('tr', {},
-        el('td', {}, el('b', { text: x.business }), el('span', { class: 'small muted client-sub', text: `Closed ${fmtDay(x.closedAt)}${x.caller ? ` · ${x.caller}` : ''}` })),
-        el('td', { text: x.package || '—' }), el('td', {}, el('span', { class: pill(x.state), text: x.stateLabel })),
-        el('td', { class: 'num', text: x.monthlyCents == null ? '—' : money(x.monthlyCents) }), el('td', { class: 'num', text: money(x.collectedCents) }),
+        el('td', {}, el('b', { text: x.business }), el('span', { class: 'small muted client-sub', text: `Closed ${shortDay(x.closedAt)}${x.caller ? ` · ${x.caller}` : ''}${x.startedAt ? ` · billing since ${shortDay(x.startedAt)}` : ''}${x.endedAt ? ` · ended ${shortDay(x.endedAt)}` : ''}` })),
+        el('td', { text: x.package || 'n/a' }), el('td', {}, el('span', { class: pill(x.state), text: x.stateLabel })),
+        el('td', { class: 'num', text: x.setupCents == null ? 'n/a' : money(x.setupCents) }), el('td', { class: 'num', text: x.monthlyCents == null ? 'n/a' : money(x.monthlyCents) }),
+        el('td', { class: 'num', text: String(x.payments) }), el('td', { class: 'num', text: money(x.collectedCents) }),
         el('td', { class: 'num', text: money(x.commissionCents) }), el('td', { class: 'num', text: signed(x.keptCents) }))))))
       : el('p', { class: 'muted m-0', text: 'No clients yet. Deals you record from a held meeting show up here.' }),
     d.clients.length ? el('p', { class: 'small muted m-0 mt-1', text: 'Commission = caller commission earned on what the client paid. Kept = paid so far minus that commission and Stripe fees.' }) : null);
 
-  // expenses: add one (one-time or every month), stop a monthly one, delete a mistake
+  // ---- expenses: add (one-time or every month, with a category), stop a monthly one, delete a mistake ----
   const label = el('input', { id: 'exp-label', maxlength: '120', placeholder: 'Google Workspace' });
   const amount = el('input', { id: 'exp-amount', type: 'number', min: '0.01', step: '0.01', inputmode: 'decimal' });
+  const cat = el('select', { id: 'exp-cat' }, el('option', { value: '', text: 'Pick one' }), d.expenseCategories.map((x) => el('option', { value: x, text: x })));
   const date = el('input', { id: 'exp-date', type: 'date', value: todayInput() });
   const every = el('input', { id: 'exp-monthly', type: 'checkbox' });
   const est = el('p', { class: 'form-status', role: 'status' });
-  const expAct = (path, method, body, ok) => async () => { try { await api(method, path, body); await viewMoney(view, ok); } catch (e) { status($('#money-status') || st, e.message, false); } };
-  const expenses = el('section', { class: 'home-card wide' }, el('h2', { text: 'Expenses' }),
+  const expAct = (path, method, body, ok) => async () => { try { await api(method, path, body); await reload(ok); } catch (e) { fail(e); } };
+  const expenses = section('money-expenses', 'Expenses',
     el('form', { class: 'exp-form', onsubmit: async (e) => {
       e.preventDefault();
-      try { await api('POST', '/expenses', { label: label.value, amount: amount.value, date: date.value, monthly: every.checked }); await viewMoney(view, `${label.value.trim()} added.`); }
+      try { await api('POST', '/expenses', { label: label.value, amount: amount.value, category: cat.value, date: date.value, monthly: every.checked }); await reload(`${label.value.trim()} added.`); }
       catch (err) { status(est, err.message, false); }
     } },
       el('div', { class: 'field' }, el('label', { for: 'exp-label', text: 'What for' }), label),
       el('div', { class: 'field' }, el('label', { for: 'exp-amount', text: 'Amount ($)' }), amount),
+      el('div', { class: 'field' }, el('label', { for: 'exp-cat', text: 'Category' }), cat),
       el('div', { class: 'field' }, el('label', { for: 'exp-date', text: 'Date paid' }), date),
       el('label', { class: 'check' }, every, el('span', { text: 'Every month' })),
       el('button', { class: 'btn', type: 'submit', text: 'Add expense' })), est,
+    d.expensesByCategory.length ? el('div', { class: 'mt-1' }, el('h3', { text: `By category (${per})` }), d.expensesByCategory.map((x) => line(x.name, x.cents))) : null,
     d.expenses.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl mt-1' }, el('caption', { class: 'sr-only', text: 'Expenses' }),
-      el('thead', {}, el('tr', {}, ['What for', 'Amount', 'How often', 'From', `Counted (${per})`, ''].map((t, i) => el('th', { scope: 'col', class: i === 1 || i === 4 ? 'num' : null, text: t })))),
+      el('thead', {}, el('tr', {}, ['What for', 'Category', 'Amount', 'How often', 'From', `Counted (${per})`, ''].map((t, i) => el('th', { scope: 'col', class: i === 2 || i === 5 ? 'num' : null, text: t })))),
       el('tbody', {}, d.expenses.map((x) => el('tr', {},
-        el('td', { text: x.label }), el('td', { class: 'num', text: money(x.amountCents) }),
-        el('td', { text: x.monthly ? (x.endedAt ? `Monthly, stopped ${fmtDay(x.endedAt)}` : 'Every month') : 'Once' }),
-        el('td', { text: fmtDay(x.spentAt) }), el('td', { class: 'num', text: money(x.periodCents) }),
+        el('td', { text: x.label }), el('td', { text: x.category || 'n/a' }), el('td', { class: 'num', text: money(x.amountCents) }),
+        el('td', { text: x.monthly ? (x.endedAt ? `Monthly, stopped ${shortDay(x.endedAt)}` : 'Every month') : 'Once' }),
+        el('td', { text: shortDay(x.spentAt) }), el('td', { class: 'num', text: money(x.periodCents) }),
         el('td', {}, x.monthly && !x.endedAt ? el('button', { class: 'linkish small', type: 'button', text: 'Stop', 'aria-label': `Stop monthly expense: ${x.label}`, onclick: expAct(`/expenses/${x.id}`, 'PATCH', { stop: true }, `${x.label} stopped. Past months still count.`) }) : null, ' ',
           el('button', { class: 'linkish small', type: 'button', text: 'Delete', 'aria-label': `Delete expense: ${x.label}`, onclick: () => { if (confirm(`Delete ${x.label}? Use this only for a mistake: it disappears from every month.`)) expAct(`/expenses/${x.id}`, 'DELETE', undefined, `${x.label} deleted.`)(); } })))))))
       : el('p', { class: 'muted m-0 mt-1', text: 'No expenses yet. Add what the business pays for (tools, phone, domain, lawyer) so profit is real.' }),
     d.monthlyExpenseCents ? el('p', { class: 'small muted m-0 mt-1', text: `Running monthly expenses: ${money(d.monthlyExpenseCents)} a month.` }) : null);
 
+  const jump = el('nav', { class: 'chips money-jump', 'aria-label': 'Jump to' }, [['money-overview', 'Overview'], ['money-ledger', 'Every transaction'], ['money-owners', 'Owners and draws'], ['money-callers', 'Caller pay'], ['money-months', 'By month'], ['money-clients', 'Clients'], ['money-expenses', 'Expenses']]
+    .map(([id, t]) => el('a', { class: 'chip', href: `#/money`, text: t, onclick: (e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } })));
   put(view,
-    el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Money' }), el('div', { class: 'row' }, el('label', { for: 'money-period', text: 'Show' }), pick)), st,
+    el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Money' }), el('div', { class: 'row' }, el('label', { for: 'money-period', text: 'Show' }), pick)), st, jump,
     el('div', { class: 'stats-strip', id: 'money-top' },
       tile(money(r.cents), `clients paid (${per})`), tile(signed(d.profitCents), `profit (${per})`),
-      tile(money(rec.mrrCents), 'monthly revenue now'), tile(money(d.owedToCallersCents), 'owed to callers now')),
-    el('div', { class: 'home-grid' }, flow, monthly, split, aside, callerPay, months, clients, expenses),
+      tile(money(rec.mrrCents), 'monthly revenue now'), tile(money(d.owedToCallersCents), 'owed to callers now'), tile(signed(cash.balanceCents), 'left in the business (estimate)')),
+    el('div', { class: 'home-grid', id: 'money-overview' }, flow, cashCard, monthly, keys, lifetime, split, aside, ledger, ownersCard, callerPay, monthsCard, clients, expenses),
     el('p', { class: 'small muted mt-1', text: 'Only Sam and Tristan see this page. Client payments are every paid Stripe invoice plus payments marked “Client paid (by hand)” on Payouts (a by-hand payment on a deal with no caller is not recorded, so it is not counted). Refunds are not taken off: check Stripe. Stripe fees are an estimate at the card rate. Caller commission counts when the client’s matching payment comes in. A monthly plan cancelled in Stripe stops counting on its own. Months are Eastern time.' }));
 }
 
