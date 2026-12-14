@@ -625,6 +625,7 @@ test('Stripe: payment link per deal, signed webhooks mark commission owed once',
   assert.equal(calls[0].body.get('unit_amount'), '200000'); assert.equal(calls[0].body.get('recurring[interval]'), 'month');
   assert.equal(calls[1].body.get('unit_amount'), '100000'); assert.equal(calls[1].body.get('recurring[interval]'), null, 'setup fee is charged once');
   assert.equal(calls[2].body.get('subscription_data[metadata][deal_id]'), String(deal.dealId));
+  assert.equal(calls[2].body.get('managed_payments[enabled]'), 'false', 'Managed Payments off: it needs tax codes');
   assert.equal(calls[2].auth, 'Bearer rk_test_x');
   assert.equal((await api('sam', 'POST', `/deals/${deal.dealId}/payment-link`, {}, fakeStripe)).body.url, link.body.url, 'one link per deal');
   assert.equal(calls.length, 3);
