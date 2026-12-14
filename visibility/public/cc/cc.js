@@ -161,12 +161,28 @@ function renderNav() {
   const nav = $('#cc-nav');
   put(nav, ...VIEWS.filter((v) => !v[2] || (v[2] === 'caller' ? !isAdmin() : isAdmin())).map(([k, label]) => el('a', { href: `#/${k}`, 'data-view': k, text: viewLabel(k, label) })));
 }
+// Looks only. On a phone the tabs scroll sideways: keep the current one in sight.
+function showTab() {
+  const nav = $('#cc-nav'), a = nav.querySelector('[aria-current="page"]');
+  if (a && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2;
+}
+// Looks only. On a phone each table row is shown as a small card (theme.css), so every cell
+// needs its column name: copy it from the table's header row into data-label.
+function labelTables(root) {
+  for (const t of root.querySelectorAll('table.tbl')) {
+    const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    if (!heads.length) continue;
+    for (const tr of t.querySelectorAll('tbody tr')) [...tr.children].forEach((td, i) => { if (heads[i] && td.dataset.label !== heads[i]) td.dataset.label = heads[i]; });
+  }
+}
+for (const id of ['view', 'dlg-body']) new MutationObserver(() => labelTables(document.getElementById(id))).observe(document.getElementById(id), { childList: true, subtree: true });
 window.addEventListener('hashchange', route);
 async function route() {
   if (!ME || ME.mustChangePassword) return;
   let name = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
   if (name === 'pipeline') name = 'leads'; // old bookmarks
   for (const a of document.querySelectorAll('#cc-nav a')) { if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  showTab();
   const view = $('#view');
   put(view, el('p', { class: 'muted', text: 'Loading…' }));
   const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, payouts: viewPayouts, mypay: viewMyPay, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
@@ -788,16 +804,31 @@ async function viewPayouts(view) {
     const t = totals[c.user_name || 'Unknown'] = totals[c.user_name || 'Unknown'] || { waiting: 0, owed: 0, paid: 0 };
     t[c.paid_at ? 'paid' : c.client_paid_at ? 'owed' : 'waiting'] += c.amount_cents;
   }
+  const payLink = (deal) => {
+    if (deal.payment) {
+      const copy = el('button', { class: 'btn small ghost', type: 'button', text: 'Copy link', onclick: async () => { try { await navigator.clipboard.writeText(deal.payment.url); status(st, 'Payment link copied. Send it to the client.'); } catch { status(st, deal.payment.url); } } });
+      return el('p', { class: 'small m-0 mt-1' }, el('b', { text: 'Stripe: ' }),
+        deal.payment.paid_invoices ? `${deal.payment.paid_invoices} payment${deal.payment.paid_invoices === 1 ? '' : 's'} received${deal.payment.customer_email ? ` from ${deal.payment.customer_email}` : ''}. Commission is marked owed on its own. ` : 'Waiting for the client to pay. ',
+        el('a', { href: deal.payment.url, target: '_blank', rel: 'noopener noreferrer', text: 'Payment link' }), ' ', copy);
+    }
+    if (deal.setup_cents == null) return null;
+    if (!d.stripe) return el('p', { class: 'small muted m-0 mt-1', text: 'Stripe is not set up yet, so mark client payments by hand below.' });
+    return el('p', { class: 'small m-0 mt-1' }, el('button', { class: 'btn small', type: 'button', text: 'Make Stripe payment link', onclick: async (e) => {
+      e.currentTarget.disabled = true;
+      try { await api('POST', `/deals/${deal.id}/payment-link`, {}); await viewPayouts(view); status(st, 'Payment link made. Copy it and send it to the client.'); } catch (err) { status(st, err.message, false); e.currentTarget.disabled = false; }
+    } }), el('span', { class: 'small muted', text: ' Setup fee once, then the monthly price every month. When the client pays, their caller\u2019s commission is marked owed on its own.' }));
+  };
   const act = (c, body) => async () => { try { await api('PATCH', `/commissions/${c.id}`, body); await viewPayouts(view); } catch (e) { status(st, e.message, false); } };
   const stateCell = (c) => c.paid_at ? el('span', {}, el('span', { class: 'pill ok', text: 'Paid' }), ' ', el('span', { class: 'small muted', text: fmtTime(c.paid_at) }), ' ', el('button', { class: 'linkish small', type: 'button', text: 'Undo', onclick: act(c, { paid: false }) }))
     : c.client_paid_at ? el('span', {}, el('span', { class: 'pill maybe', text: 'Owed to caller' }), ' ', el('button', { class: 'btn small', type: 'button', text: 'Mark paid to caller', onclick: act(c, { paid: true }) }), ' ', el('button', { class: 'linkish small', type: 'button', text: 'Undo client payment', onclick: act(c, { clientPaid: false }) }))
-      : el('span', {}, el('span', { class: 'pill', text: 'Waiting on client' }), ' ', el('button', { class: 'btn small ghost', type: 'button', text: 'Client paid', onclick: act(c, { clientPaid: true }) }));
+      : el('span', {}, el('span', { class: 'pill', text: 'Waiting on client' }), ' ', el('button', { class: 'btn small ghost', type: 'button', text: 'Client paid (by hand)', onclick: act(c, { clientPaid: true }) }));
   put(view, el('h1', { text: 'Payouts' }), st,
-    el('p', { class: 'muted', text: `Caller commission: ${rateText(d.defaults)} the client pays, unless you set other rates for a caller on the Team page. Each part is owed once the client's matching payment comes in. Mark it "Client paid" for now; this will happen on its own once Stripe payments are set up.` }),
+    el('p', { class: 'muted', text: `Caller commission: ${rateText(d.defaults)} the client pays, unless you set other rates for a caller on the Team page. Each part is owed once the client's matching payment comes in. ${d.stripe ? 'Make a Stripe payment link for each deal: when the client pays, the matching commission is marked owed on its own. Use "Client paid (by hand)" only for payments outside Stripe.' : 'Stripe is not set up yet, so mark "Client paid (by hand)".'}` }),
     Object.keys(totals).length ? el('div', { class: 'stats-strip' }, ...Object.entries(totals).map(([k, t]) => el('div', { class: 'stat' }, el('b', { text: money(t.owed) }), el('span', { text: `owed to ${k} · ${money(t.paid)} paid · ${money(t.waiting)} waiting on clients` })))) : null,
     d.deals.length ? el('div', {}, d.deals.map((deal) => el('div', { class: 'panel' },
       el('div', { class: 'row' }, el('b', { class: 'grow', text: `${deal.business}${deal.package ? ' · ' + deal.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(deal.closed_at) })),
       el('p', { class: 'small muted m-0', text: deal.setup_cents != null ? `Client pays ${money(deal.setup_cents)} setup + ${money(deal.monthly_cents)} a month. Caller: ${deal.caller_name || 'none'}.` : `Recorded before commissions (${money(deal.amount_cents)}).` }),
+      payLink(deal),
       deal.commissions.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl mt-1' }, el('thead', {}, el('tr', {}, ['Payment', 'Caller', 'Rate', 'Commission', 'Status'].map((t, i) => el('th', { scope: 'col', class: i === 2 || i === 3 ? 'num' : null, text: t })))),
         el('tbody', {}, deal.commissions.map((c) => el('tr', {}, el('td', { text: c.label }), el('td', { text: c.user_name || '—' }), el('td', { class: 'num', text: `${c.pct}% of ${money(c.base_cents)}` }),
           el('td', { class: 'num', text: money(c.amount_cents) }), el('td', {}, stateCell(c)))))))
@@ -933,7 +964,8 @@ const ACTIVITY = {
   commission_changed: 'Changed commission', commission_default: 'Commission back to default', dnc_added: 'Added to do-not-call', dnc_removed: 'Removed from do-not-call',
   meeting_status: 'Meeting status', deal_recorded: 'Recorded deal', client_paid: 'Client paid', client_paid_undone: 'Undid client payment',
   commission_paid: 'Paid commission', commission_paid_undone: 'Undid commission payment', lead_reassigned: 'Moved lead', lead_status: 'Lead status',
-  availability_saved: 'Saved availability', password_changed: 'Changed own password', password_reset_requested: 'Asked for a reset link', password_reset: 'Reset password by email link',
+  availability_saved: 'Saved availability', stripe_link: 'Made Stripe payment link', stripe_signed_up: 'Client signed up on Stripe', stripe_paid: 'Stripe payment received',
+  stripe_failed: 'Stripe payment failed', stripe_refund: 'Stripe refund', password_changed: 'Changed own password', password_reset_requested: 'Asked for a reset link', password_reset: 'Reset password by email link',
 };
 async function viewActivity(view, before) {
   const { activity } = await api('GET', `/activity${before ? `?before=${before}` : ''}`);

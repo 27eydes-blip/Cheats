@@ -322,6 +322,7 @@ try {
   await admin.goto(url + '/team/#/payouts');
   await admin.waitForSelector('.panel tbody tr');
   assert.equal(await admin.locator('.panel tbody tr').count(), 4);
+  assert.match(await admin.textContent('#view'), /Stripe is not set up yet/, 'without keys, Payouts says so');
   await admin.locator('button:has-text("Client paid")').first().click();
   await admin.waitForSelector('button:has-text("Mark paid to caller")');
   await admin.click('button:has-text("Mark paid to caller")');
@@ -390,6 +391,15 @@ try {
   await caller.goto(url + '/team/#/home'); await caller.waitForSelector('#start-calling');
   assert.ok(await caller.evaluate(() => document.documentElement.scrollWidth <= 390), 'caller home fits a phone');
   await caller.screenshot({ path: out + 'cc-home-caller-phone.png', fullPage: true });
+  // phone layout: the tabs stay on one line (they scroll sideways), and table rows carry their column names
+  assert.ok(await caller.evaluate(() => { const t = [...document.querySelectorAll('#cc-nav a')].map((x) => x.getBoundingClientRect().top); return Math.max(...t) - Math.min(...t) < 2; }), 'tabs sit on one line on a phone');
+  for (const v of ['call', 'leads', 'leaderboard', 'mypay']) {
+    await caller.goto(url + '/team/#/' + v); await caller.waitForSelector(`#cc-nav a[data-view=${v}][aria-current=page]`); await caller.waitForTimeout(400);
+    assert.ok(await caller.evaluate(() => document.documentElement.scrollWidth <= 390), `caller ${v} fits a phone`);
+  }
+  await caller.goto(url + '/team/#/leaderboard'); await caller.waitForSelector('.tbl tbody td');
+  assert.equal(await caller.getAttribute('.tbl tbody tr td:nth-child(2)', 'data-label'), 'Calls');
+  await caller.setViewportSize({ width: 1366, height: 900 });
 
   log('approving an account takes a checkbox and the typed name');
   await admin.goto(url + '/team/#/team');
