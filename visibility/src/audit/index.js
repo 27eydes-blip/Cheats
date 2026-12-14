@@ -141,7 +141,8 @@ export async function gather(input, deps = {}) {
       const t = String(text || '').trim();
       const kind = (KINDS.find((k) => k.re.test(x.pathname) || (t && k.text.test(t))) || {}).kind || (ind.some((w) => x.pathname.toLowerCase().includes(w)) ? 'service' : 'other');
       const depth = x.pathname.slice(scope.length - 1).split('/').filter(Boolean).length;
-      const p = (fromHome ? 3 : 0) - depth;
+      // a single location's page (with its address and phone) beats the /locations/ list page
+      const p = (fromHome ? 3 : 0) - depth + (kind === 'location' && /\/(locations?|offices?|our-locations)\/[^/]+/i.test(x.pathname) ? 6 : 0);
       const prev = cand.get(key);
       if (!prev) cand.set(key, { url: x.href, kind, p });
       else { prev.p = Math.max(prev.p, p); if (prev.kind === 'other') prev.kind = kind; }

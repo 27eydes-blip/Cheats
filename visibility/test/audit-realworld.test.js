@@ -32,7 +32,7 @@ const ld = (o) => `<script type="application/ld+json">${typeof o === 'string' ? 
 test('a multi-location practice: reads contact and location pages, so phones and addresses are found', async () => {
   const host = 'smiles.example.com';
   const nav = `<nav>${['general-dentistry', 'cosmetic-dentistry', 'restorative-dentistry', 'dental-implants', 'teeth-whitening', 'root-canals', 'extractions', 'checkups']
-    .map((s) => `<a href="/services/${s}/">${s}</a>`).join(' ')} <a href="/about-us/">About</a> <a href="/locations/">Locations</a> <a href="/request-appointment/">Request an appointment</a></nav>`;
+    .map((s) => `<a href="/services/${s}/">${s}</a>`).join(' ')} <a href="/about-us/">About</a> <a href="/locations/">Locations</a> <a href="/request-appointment/">Request an appointment</a> <a href="/faq/">FAQ</a> <a href="/our-team/">Our team</a> <a href="/reviews/">Reviews</a></nav>`;
   const lorem = 'We care for patients of all ages with cleanings, fillings, crowns and implants. '.repeat(30);
   const pages = {
     '/': page('Dentists in Tulsa and Broken Arrow | Smiles Dental', `${nav}<main><h1>Family dentistry in Oklahoma</h1><p>${lorem}</p></main><footer>Smiles Dental</footer>`),
@@ -40,6 +40,7 @@ test('a multi-location practice: reads contact and location pages, so phones and
     '/locations/': page('Locations | Smiles Dental', `${nav}<a href="/locations/south-tulsa/">South Tulsa</a> <a href="/locations/broken-arrow/">Broken Arrow</a>`),
     '/locations/south-tulsa/': page('South Tulsa | Smiles Dental', `${nav}<h1>South Tulsa office</h1><p>8100 S Yale Ave, Tulsa, OK 74136. Call <a href="tel:9185550111">(918) 555-0111</a>.</p>`),
     '/locations/broken-arrow/': page('Broken Arrow | Smiles Dental', `${nav}<h1>Broken Arrow office</h1><p>2100 W Kenosha St, Broken Arrow, OK 74012. Call <a href="tel:9185550122">(918) 555-0122</a>.</p>`),
+    '/faq/': page('FAQ', `${nav}<h2>Do you take insurance?</h2>`), '/our-team/': page('Team', `${nav}<h1>Our team</h1>`), '/reviews/': page('Reviews', `${nav}<h1>Reviews</h1>`),
     '/request-appointment/': page('Request an appointment', `${nav}<form action="/x"><input type="email" name="e"><textarea></textarea></form>`),
   };
   for (const s of ['general-dentistry', 'cosmetic-dentistry', 'restorative-dentistry', 'dental-implants', 'teeth-whitening', 'root-canals', 'extractions', 'checkups']) pages[`/services/${s}/`] = page(s, `${nav}<h1>${s}</h1>`);
@@ -49,7 +50,7 @@ test('a multi-location practice: reads contact and location pages, so phones and
   assert.ok(r.ok, r.error);
   const read = r.pagesChecked.map((u) => new URL(u).pathname);
   for (const p of ['/request-appointment/', '/about-us/']) assert.ok(read.includes(p), `reads ${p}: ${read}`);
-  assert.ok(read.some((p) => p.startsWith('/locations/')), `reads a location page: ${read}`);
+  assert.ok(read.some((p) => /^\/locations\/[^/]+\/$/.test(p)), `reads one location's own page, not only the list: ${read}`);
   assert.ok(read.filter((p) => p.startsWith('/services/')).length <= 3, 'does not spend every page on services');
   const f = byId(r);
   assert.notEqual(f['nap-phone'].status, 'fail', f['nap-phone'].found);
