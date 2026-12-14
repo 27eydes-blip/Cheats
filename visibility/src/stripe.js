@@ -11,6 +11,7 @@
 // - invoice.paid: for links made with "Start billing" (deal_payments.billing = 'on_start') the checkout
 //   invoice is the setup fee (commission month 0) and each later paid invoice is the next month (1, 2, 3).
 //   Older links (billing = 'auto') charged setup + month 1 together: first invoice = months 0 and 1. Only unpaid-by-client commission rows change.
+// - customer.subscription.deleted: the monthly plan ended; deal_payments.canceled_at is set (Money tab).
 // - Refunds and failed payments are only logged: undo a client payment by hand on Payouts.
 // Secrets: STRIPE_SECRET_KEY (a restricted key is enough, see README) and STRIPE_WEBHOOK_SECRET.
 
@@ -28,7 +29,8 @@ export async function ensureStripeSchema(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS stripe_invoices (invoice_id TEXT PRIMARY KEY, deal_id INTEGER NOT NULL, months TEXT NOT NULL, amount_cents INTEGER NOT NULL, paid_at INTEGER NOT NULL)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS stripe_events (id TEXT PRIMARY KEY, type TEXT NOT NULL, created_at INTEGER NOT NULL)').run();
   // migration 0010: how a link bills (auto = old links, setup + month 1 at checkout; on_start = monthly waits for "Start billing")
-  for (const col of ["billing TEXT NOT NULL DEFAULT 'auto'", 'billing_started_at INTEGER', 'billing_started_by INTEGER']) {
+  // migration 0011: canceled_at = Stripe ended the subscription (customer.subscription.deleted), so it no longer counts as monthly revenue
+  for (const col of ["billing TEXT NOT NULL DEFAULT 'auto'", 'billing_started_at INTEGER', 'billing_started_by INTEGER', 'canceled_at INTEGER']) {
     try { await env.DB.prepare(`ALTER TABLE deal_payments ADD COLUMN ${col}`).run(); } catch { /* already there */ }
   }
   ready = true;
@@ -187,6 +189,14 @@ export async function handleStripeWebhook(req, env) {
   } else if (event.type === 'invoice.payment_failed') {
     const dealId = dealIdFrom(o) || (subIdFrom(o) ? await env.DB.prepare('SELECT deal_id FROM deal_payments WHERE subscription_id = ?').bind(subIdFrom(o)).first('deal_id') : null);
     if (dealId) await logEvent(env, 'stripe_failed', await business(dealId), `$${((o.amount_due || 0) / 100).toFixed(2)} payment failed`);
+  } else if (event.type === 'customer.subscription.deleted') {
+    // the client's monthly plan ended (cancelled in Stripe, or unpaid): the Money tab stops counting it
+    const sub = String(o.id || '');
+    const dealId = dealIdFrom(o) || (sub ? await env.DB.prepare('SELECT deal_id FROM deal_payments WHERE subscription_id = ?').bind(sub).first('deal_id') : null);
+    if (dealId) {
+      await env.DB.prepare('UPDATE deal_payments SET canceled_at = COALESCE(canceled_at, ?) WHERE deal_id = ?').bind(now(), dealId).run();
+      await logEvent(env, 'stripe_canceled', await business(dealId), 'monthly plan ended in Stripe');
+    }
   } else if (event.type === 'charge.refunded') {
     await logEvent(env, 'stripe_refund', o.billing_details?.email || o.receipt_email || 'a client', `$${((o.amount_refunded || 0) / 100).toFixed(2)} refunded: check Payouts and undo the client payment by hand if needed`);
   }

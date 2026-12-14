@@ -75,7 +75,7 @@ test('auth: no cookie, wrong password, logout', async () => {
 
 test('callers cannot see financials or admin areas', async () => {
   const { api } = await setup();
-  for (const [m, path] of [['GET', '/payouts'], ['POST', '/deals'], ['GET', '/messages'], ['POST', '/users'], ['PUT', '/availability']]) {
+  for (const [m, path] of [['GET', '/payouts'], ['POST', '/deals'], ['GET', '/messages'], ['POST', '/users'], ['PUT', '/availability'], ['GET', '/users'], ['GET', '/money'], ['GET', '/money?period=all'], ['POST', '/expenses'], ['PATCH', '/expenses/1'], ['DELETE', '/expenses/1'], ['GET', '/activity']]) {
     assert.equal((await api('alex', m, path, m === 'GET' ? undefined : {})).status, 403, path);
   }
   const me = await api('alex', 'GET', '/me');
@@ -83,8 +83,6 @@ test('callers cannot see financials or admin areas', async () => {
   const stats = await api('alex', 'GET', '/stats');
   assert.equal(stats.body.revenueCents, undefined);
   assert.ok(stats.body.rows.every((r) => r.revenueCents === undefined));
-  const users = await api('alex', 'GET', '/users');
-  assert.ok(users.body.users.every((u) => u.email === undefined));
   assert.ok((await api('sam', 'GET', '/stats')).body.revenueCents !== undefined);
 });
 
@@ -280,7 +278,7 @@ test('commission rows: default 25% of setup + 25% of 3 months, custom rates per 
   const alex = (await api('sam', 'GET', '/users')).body.users.find((u) => u.id === 3);
   assert.deepEqual([alex.setup_pct, alex.monthly_pct, alex.commission_months], [30, 10, 6]);
   assert.match((await api('alex', 'GET', '/home')).body.earnings.rates, /30% of setup \+ 10% of months 1-6/);
-  assert.equal((await api('alex', 'GET', '/users')).body.users[0].setup_pct, undefined, 'callers never see commission settings');
+  assert.equal((await api('alex', 'GET', '/users')).status, 403, 'callers never see the team list or commission settings');
   assert.equal((await api('sam', 'PUT', '/users/3/commission', { useDefault: true, confirmName: 'Alex Caller' })).status, 200);
   assert.match((await api('alex', 'GET', '/home')).body.earnings.rates, /25% of setup \+ 25% of months 1-3/);
 });
@@ -389,18 +387,19 @@ test('home: callers see their own day and money only, admins see the team', asyn
   assert.equal(alex.upcoming.length, 1);
   assert.equal(alex.callbacks.length, 0, 'Bo\'s callback is not on Alex\'s list');
   assert.equal(alex.earnings.owedCents, 0, 'Alex sees no one else\'s payout');
-  assert.equal(alex.rank.place, 1);
+  assert.equal(alex.rank, undefined, 'no ranks');
   assert.equal(alex.team.weekBooked, 1);
+  assert.deepEqual(alex.week, { calls: 3, conversations: 1, booked: 1 });
   const raw = JSON.stringify(alex);
-  for (const leak of ['300000', '60000', '75000', 'callers', 'pipeline', 'actions', 'bo@', 'payoutsOwed']) assert.ok(!raw.includes(leak), `caller home leaks ${leak}`);
+  for (const leak of ['300000', '60000', '75000', 'callers', 'pipeline', 'actions', 'bo@', 'payoutsOwed', 'Bo Caller', 'Bright']) assert.ok(!raw.includes(leak), `caller home leaks ${leak}`);
 
   const bo = (await api('bo', 'GET', '/home')).body;
   assert.equal(bo.callbacks.length, 1);
   assert.equal(bo.callbacks[0].overdue, true);
   assert.equal(bo.earnings.owedCents, 135000);
   assert.equal(bo.upcoming.length, 0);
-  assert.equal(bo.rank.ahead.name, 'Alex Caller');
-  assert.equal(bo.rank.ahead.gap, 1);
+  assert.equal(bo.team.weekBooked, 0, 'Bo\'s weekly goal counts only Bo\'s bookings');
+  assert.ok(!JSON.stringify(bo).includes('Alex'), 'Bo never sees Alex');
 
   const sam = (await api('sam', 'GET', '/home')).body;
   assert.equal(sam.role, 'admin');
@@ -717,4 +716,132 @@ test('Stripe: older payment links (setup + month 1 at checkout) keep their commi
   const owed = (await env.DB.prepare('SELECT month FROM commissions WHERE deal_id = ? AND client_paid_at IS NOT NULL ORDER BY month').bind(deal.dealId).all()).results.map((r) => r.month);
   assert.deepEqual(owed, [0, 1]);
   assert.equal((await api('sam', 'POST', `/deals/${deal.dealId}/start-billing`, {})).status, 409, 'old links already bill monthly');
+});
+
+test('callers see only their own stuff: stats, do-not-call list, lead history, team list', async () => {
+  const { env, api } = await setup();
+  await importLeads(env, CSV);
+  await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
+  await api('sam', 'PATCH', '/users/4', { niche: 'Dentist' });
+  const run = (sql, ...a) => env.DB.prepare(sql).bind(...a).run();
+  const t = Date.now();
+  const acme = await env.DB.prepare("SELECT id FROM leads WHERE business LIKE 'Acme%'").first('id');
+  const bright = await env.DB.prepare("SELECT id FROM leads WHERE business = 'Bright Dental'").first('id');
+  await run("INSERT INTO calls (lead_id, user_id, outcome, conversation, created_at) VALUES (?, 3, 'no_answer', 0, ?)", acme, t - 5000);
+  await run("INSERT INTO calls (lead_id, user_id, outcome, conversation, created_at) VALUES (?, 4, 'callback', 1, ?)", bright, t - 4000);
+  // a call Bo made on Acme before it moved to Alex, and a meeting Bo booked on it
+  await run("INSERT INTO calls (lead_id, user_id, outcome, conversation, created_at) VALUES (?, 4, 'no_answer', 0, ?)", acme, t - 9000);
+  await run("INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_email, video_link, status, created_at) VALUES (?, 4, ?, ?, 'old@x.example', 'https://x', 'canceled', ?)", acme, t - 86400e3, t - 86400e3 + 900e3, t - 2 * 86400e3);
+  await api('alex', 'POST', '/dnc', { phone: '305-555-0110', reason: 'Alex added' });
+  await api('bo', 'POST', '/dnc', { phone: '305-555-0111', reason: 'Bo added' });
+
+  const st = (await api('alex', 'GET', '/stats')).body;
+  assert.deepEqual(st.rows.map((r) => r.name), ['Alex Caller'], 'only their own row');
+  assert.equal(st.top, null);
+  assert.equal(st.me.calls, 1);
+  assert.ok(!JSON.stringify(st).includes('Bo Caller'));
+  assert.equal((await api('sam', 'GET', '/stats')).body.rows.length, 2, 'owners see everyone');
+
+  const dnc = (await api('alex', 'GET', '/dnc')).body;
+  assert.deepEqual(dnc.numbers.map((n) => n.reason), ['Alex added']);
+  assert.equal((await api('sam', 'GET', '/dnc')).body.numbers.length, 2);
+  assert.equal((await api('alex', 'POST', '/leads/' + bright + '/outcome', { outcome: 'no_answer' })).status, 404, 'other callers\' leads look missing');
+
+  const detail = (await api('alex', 'GET', '/leads/' + acme)).body;
+  assert.deepEqual(detail.calls.map((c) => c.name).sort(), ['Alex Caller', 'Someone else']);
+  assert.equal(detail.meetings.length, 0, 'meetings someone else booked stay hidden');
+  assert.ok(!JSON.stringify(detail).includes('Bo Caller') && !JSON.stringify(detail).includes('old@x.example'));
+  const samView = (await api('sam', 'GET', '/leads/' + acme)).body;
+  assert.ok(samView.calls.some((c) => c.name === 'Bo Caller') && samView.meetings.length === 1, 'owners see the full history');
+
+  assert.equal((await api('alex', 'GET', '/users')).status, 403);
+  assert.equal((await api('alex', 'GET', '/leads/' + bright)).status, 404);
+  const leads = (await api('alex', 'GET', '/leads')).body;
+  assert.ok(leads.leads.every((l) => l.assigned_to === 3));
+});
+
+test('owners money tab: revenue, monthly revenue, caller pay, fees, expenses, profit', async () => {
+  const { env, api } = await setup();
+  const { signPayload } = await import('../src/stripe.js');
+  const { expenseCharges, periodRange, monthStart } = await import('../src/cc/money.js');
+  await importLeads(env, CSV);
+  const acme = (await api('sam', 'GET', '/leads?q=acme')).body.leads[0];
+  const bright = (await api('sam', 'GET', '/leads?q=bright')).body.leads[0];
+  // Acme: Growth ($1,000 setup + $2,000/mo) via Stripe, caller Alex. Bright: Starter by hand, caller Bo.
+  const d1 = (await api('sam', 'POST', '/deals', { leadId: acme.id, package: 'growth', callerId: 3 })).body.dealId;
+  const d2 = (await api('sam', 'POST', '/deals', { leadId: bright.id, package: 'starter', callerId: 4 })).body.dealId;
+  env.STRIPE_SECRET_KEY = 'rk_test_x'; env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
+  const fake = { fetch: async (url) => new Response(JSON.stringify({ id: url.endsWith('/payment_links') ? 'plink_1' : 'price_1', url: 'https://buy.stripe.com/test_m' }), { status: 200 }) };
+  await api('sam', 'POST', `/deals/${d1}/payment-link`, {}, fake);
+  let n = 0;
+  const hook = async (type, object) => {
+    const raw = JSON.stringify({ id: `evt_m${++n}`, type, data: { object } });
+    const ts = Math.floor(Date.now() / 1000);
+    const r = await worker.fetch(new Request(BASE + '/api/stripe/webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': `t=${ts},v1=${await signPayload('whsec_test', ts, raw)}` }, body: raw }), env, ctx);
+    assert.equal(r.status, 200);
+  };
+  await hook('checkout.session.completed', { subscription: 'sub_m', metadata: { deal_id: String(d1) }, customer_details: { email: 'dana@acme.example' } });
+  await hook('invoice.paid', { id: 'in_m1', amount_paid: 100000, billing_reason: 'subscription_create', subscription: 'sub_m' });
+  let m = (await api('sam', 'GET', '/money')).body;
+  assert.equal(m.recurring.holdCents, 200000, 'setup paid, monthly on hold');
+  assert.equal(m.recurring.mrrCents, 0);
+  assert.equal(m.recurring.waitingCents, 100000, 'Bright has no link and has not paid');
+  await api('sam', 'POST', `/deals/${d1}/start-billing`, {}, fake);
+  await hook('invoice.paid', { id: 'in_m2', amount_paid: 200000, billing_reason: 'subscription_update', subscription: 'sub_m' });
+  // Bright paid its setup fee by hand
+  const c = await env.DB.prepare('SELECT id FROM commissions WHERE deal_id = ? AND month = 0').bind(d2).first('id');
+  await api('sam', 'PATCH', `/commissions/${c}`, { clientPaid: true });
+  // expenses: validation, a one-time, a monthly
+  assert.equal((await api('sam', 'POST', '/expenses', { label: '', amount: 5, date: '2026-12-01' })).status, 400);
+  assert.equal((await api('sam', 'POST', '/expenses', { label: 'X', amount: -5, date: '2026-12-01' })).status, 400);
+  assert.equal((await api('sam', 'POST', '/expenses', { label: 'X', amount: 5, date: 'yesterday' })).status, 400);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  const lawyer = (await api('sam', 'POST', '/expenses', { label: 'Lawyer', amount: 1500, date: today })).body.id;
+  const tools = (await api('tristan', 'POST', '/expenses', { label: 'Tools', amount: '114.50', date: today, monthly: true })).body.id;
+
+  m = (await api('sam', 'GET', '/money')).body;
+  assert.equal(m.revenue.cents, 100000 + 200000 + 50000);
+  assert.deepEqual([m.revenue.setupCents, m.revenue.monthlyCents, m.revenue.stripeCents, m.revenue.handCents], [150000, 200000, 300000, 50000]);
+  assert.equal(m.costs.commissionCents, 25000 + 50000 + 12500, 'Alex setup + month 1, Bo setup');
+  assert.equal(m.costs.stripeFeeCents, (2900 + 30) + (5800 + 30), 'estimate on Stripe payments only');
+  assert.equal(m.costs.expenseCents, 150000 + 11450);
+  assert.equal(m.profitCents, 350000 - 87500 - 8760 - 161450);
+  assert.deepEqual(m.split.owners.map((o) => o.cents), [46145, 46145]);
+  assert.equal(m.split.draft, true); assert.equal(m.setAside.suggestion, true);
+  assert.equal(m.setAside.buckets.reduce((s, b) => s + b.pct, 0), 100);
+  assert.equal(m.recurring.mrrCents, 200000); assert.equal(m.recurring.arrCents, 2400000);
+  assert.equal(m.owedToCallersCents, 87500);
+  assert.deepEqual(m.callers.map((x) => [x.name, x.owedCents, x.waitingCents]), [['Alex Caller', 75000, 100000], ['Bo Caller', 12500, 75000]]);
+  const ac = m.clients.find((x) => x.business.startsWith('Acme'));
+  assert.deepEqual([ac.state, ac.collectedCents, ac.commissionCents, ac.keptCents], ['billing', 300000, 75000, 300000 - 75000 - 8760]);
+  assert.equal(m.clients.find((x) => x.business === 'Bright Dental').state, 'nolink');
+  assert.equal(m.months.length, 12);
+  assert.equal(m.months[11].revenueCents, 350000);
+  assert.equal(m.monthlyExpenseCents, 11450);
+  assert.equal((await api('sam', 'GET', '/money?period=last')).body.revenue.cents, 0);
+  assert.equal((await api('sam', 'GET', '/money?period=bogus')).body.period, 'month');
+  // stop and delete expenses; the activity log records it
+  assert.equal((await api('sam', 'PATCH', `/expenses/${lawyer}`, { stop: true })).status, 400, 'one-time expenses cannot be stopped');
+  assert.equal((await api('sam', 'PATCH', `/expenses/${tools}`, { stop: true })).status, 200);
+  assert.equal((await api('sam', 'PATCH', `/expenses/${tools}`, { stop: true })).status, 400, 'stops once');
+  assert.equal((await api('sam', 'DELETE', `/expenses/${lawyer}`)).status, 200);
+  assert.equal((await api('sam', 'DELETE', `/expenses/${lawyer}`)).status, 404);
+  assert.equal((await api('sam', 'GET', '/money')).body.costs.expenseCents, 11450, 'a stopped monthly expense keeps its past charges');
+  const acts = (await api('sam', 'GET', '/activity')).body.activity.map((a) => a.action);
+  assert.ok(['expense_added', 'expense_stopped', 'expense_deleted'].every((a) => acts.includes(a)));
+  // the plan ends in Stripe: monthly revenue drops
+  await hook('customer.subscription.deleted', { id: 'sub_m' });
+  m = (await api('sam', 'GET', '/money')).body;
+  assert.equal(m.recurring.mrrCents, 0); assert.equal(m.recurring.endedCents, 200000);
+  assert.equal(m.clients.find((x) => x.business.startsWith('Acme')).state, 'ended');
+  // nothing about money reaches callers
+  for (const who of ['alex', 'bo']) assert.equal((await api(who, 'GET', '/money')).status, 403);
+  // helpers: monthly expenses repeat on the same day, Eastern months
+  const start = Date.UTC(2026, 0, 31, 17);
+  assert.equal(expenseCharges({ monthly: 1, spent_at: start, ended_at: null }, Date.UTC(2026, 3, 30, 17)).length, 4, 'Jan 31, then the 28th of Feb, Mar, Apr');
+  assert.equal(expenseCharges({ monthly: 0, spent_at: start }, start - 1).length, 0);
+  const now = Date.UTC(2026, 6, 4, 3); // July 3 11 pm Eastern
+  assert.equal(periodRange('month', now).from, monthStart(now));
+  assert.equal(new Date(monthStart(now)).toISOString(), '2026-07-01T04:00:00.000Z');
+  assert.equal(new Date(periodRange('last', now).from).toISOString(), '2026-06-01T04:00:00.000Z');
 });

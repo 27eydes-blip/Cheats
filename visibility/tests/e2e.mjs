@@ -283,14 +283,16 @@ try {
   await caller.waitForFunction((n) => { const h = document.querySelector('#lead-name'); return !h || h.textContent !== n; }, curLead);
   assert.equal(nextCalls, 0, 'the next lead came with the save, no second request');
   await caller.goto(url + '/team/#/leaderboard');
-  await caller.waitForSelector('.top-caller');
-  assert.match(await caller.textContent('.top-caller'), /Alex Rivera/);
-  assert.equal(await caller.locator('th', { hasText: 'Revenue' }).count(), 0, 'callers never see revenue');
+  await caller.waitForSelector('#my-stats');
+  assert.equal(await caller.textContent('#cc-nav a[data-view=leaderboard]'), 'My stats');
+  assert.equal(await caller.locator('.top-caller').count(), 0, 'no top caller for callers');
+  assert.ok(!/Bo Chen|Revenue/.test(await caller.textContent('#view')), 'callers see only their own numbers, never revenue');
   log('compliance: add a number to the do-not-call list');
   await caller.goto(url + '/team/#/compliance');
   await caller.fill('#dnc-phone', '(305) 555-0110'); await caller.fill('#dnc-reason', 'Asked by email');
   await caller.click('text=Add to list');
   await caller.waitForSelector('td:has-text("(305) 555-0110")');
+  assert.match(await caller.textContent('#view'), /you see only your own/);
 
   // ---------- Command Center: admin ----------
   const admin = await (await browser.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
@@ -374,7 +376,8 @@ try {
   await caller.goto(url + '/team/#/home');
   await caller.waitForSelector('#start-calling');
   const ch = await caller.textContent('#view');
-  assert.match(ch, /Dials/); assert.match(ch, /Your upcoming audits/); assert.match(ch, /Earnings/); assert.match(ch, /Team goal this week/);
+  assert.match(ch, /Dials/); assert.match(ch, /Your upcoming audits/); assert.match(ch, /Earnings/); assert.match(ch, /Your goal this week/); assert.match(ch, /Your week/);
+  assert.ok(!/Bo Chen|Team goal|leaderboard/i.test(ch), "caller home shows nothing about anyone else");
   await caller.screenshot({ path: out + 'cc-home-caller.png', fullPage: true });
   log('caller sees only their own commission on My pay');
   assert.equal(await caller.locator('#cc-nav a[data-view=payouts]').count(), 0, 'no Payouts tab for callers');
@@ -399,9 +402,30 @@ try {
     await caller.goto(url + '/team/#/' + v); await caller.waitForSelector(`#cc-nav a[data-view=${v}][aria-current=page]`); await caller.waitForTimeout(400);
     assert.ok(await caller.evaluate(() => document.documentElement.scrollWidth <= 390), `caller ${v} fits a phone`);
   }
-  await caller.goto(url + '/team/#/leaderboard'); await caller.waitForSelector('.tbl tbody td');
-  assert.equal(await caller.getAttribute('.tbl tbody tr td:nth-child(2)', 'data-label'), 'Calls');
   await caller.setViewportSize({ width: 1366, height: 900 });
+
+  log('owners: the Money tab (revenue, monthly revenue, caller pay, expenses, profit)');
+  await admin.goto(url + '/team/#/money');
+  await admin.waitForSelector('#money-top');
+  const mt = await admin.textContent('#view');
+  assert.match(mt, /Where the money went/); assert.match(mt, /Monthly revenue right now/); assert.match(mt, /Profit split \(draft\)/); assert.match(mt, /Suggested set-aside \(not decided\)/);
+  await admin.fill('#exp-label', 'Google Workspace'); await admin.fill('#exp-amount', '14'); await admin.check('#exp-monthly');
+  await admin.click('button:has-text("Add expense")');
+  await admin.waitForSelector('td:has-text("Google Workspace")');
+  assert.match(await admin.textContent('#money-status'), /Google Workspace added/);
+  assert.match(await admin.textContent('#view'), /Running monthly expenses: \$14\.00 a month/);
+  await admin.selectOption('#money-period', 'all');
+  await admin.waitForSelector('text=clients paid (all time)');
+  await admin.screenshot({ path: out + 'cc-money.png', fullPage: true });
+  await admin.setViewportSize({ width: 390, height: 844 });
+  await admin.goto(url + '/team/#/home'); await admin.goto(url + '/team/#/money'); await admin.waitForSelector('#money-top'); await admin.waitForTimeout(400);
+  assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= 390), 'money tab fits a phone');
+  assert.equal(await admin.getAttribute('.money-months tbody tr td:nth-child(2)', 'data-label'), 'Client payments');
+  await admin.screenshot({ path: out + 'cc-money-phone.png', fullPage: true });
+  await admin.setViewportSize({ width: 1366, height: 900 });
+  assert.equal(await caller.locator('#cc-nav a[data-view="money"]').count(), 0, 'no Money tab for callers');
+  assert.equal((await caller.request.get(url + '/api/cc/money')).status(), 403, 'and the server refuses them');
+  await caller.goto(url + '/team/#/money'); await caller.waitForSelector('text=Admins only.');
 
   log('approving an account takes a checkbox and the typed name');
   await admin.goto(url + '/team/#/team');

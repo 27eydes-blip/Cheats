@@ -1,6 +1,5 @@
 // Command Center home screens (/api/cc/home): a caller's own day, or the admins' team view.
-// Callers get only their own numbers and earnings, team-wide aggregates (no one else's money),
-// and the leaderboard names they already see on the Leaderboard page.
+// Callers get only their own numbers, earnings, weekly goal and best hours: nothing about anyone else.
 
 import { CALLER_GOALS, MEETINGS, PACKAGES } from '../config.js';
 import { ratesFor, ratesText } from './commission.js';
@@ -63,9 +62,7 @@ export async function homeData(env, me, now = Date.now()) {
     const openLeads = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to = ? AND status IN ${CALLABLE}`).bind(me.id).first('n')) || 0;
     const pays = await all('SELECT amount_cents, client_paid_at, paid_at FROM commissions WHERE user_id = ?', me.id);
     const rates = await ratesFor(env, me.id);
-    const idx = board.rows.findIndex((r) => r.userId === me.id);
-    const ahead = idx > 0 ? board.rows[idx - 1] : null;
-    const mine = board.rows[idx] || null;
+    const mine = board.rows.find((r) => r.userId === me.id) || null;
     const myStreak = streak(calls.filter((c) => c.user_id === me.id).map((c) => c.created_at), goal, now);
     return {
       game: await loadGame(env, me.id, { todayStart: today, todayEnd: tomorrow, streak: myStreak }),
@@ -81,8 +78,13 @@ export async function homeData(env, me, now = Date.now()) {
         upcomingCents: pays.filter((p) => !p.client_paid_at).reduce((s, p) => s + p.amount_cents, 0),
         paidCents: pays.filter((p) => p.paid_at).reduce((s, p) => s + p.amount_cents, 0),
       },
-      rank: mine ? { place: idx + 1, of: board.rows.length, booked: mine.meetingsBooked, ahead: ahead ? { name: ahead.name, booked: ahead.meetingsBooked, gap: Math.max(1, ahead.meetingsBooked - mine.meetingsBooked + (ahead.meetingsBooked === mine.meetingsBooked ? 1 : 0)) } : null } : null,
-      team,
+      // only their own numbers: no ranks, no other callers' names, no team totals (Tristan, 2026-12-14)
+      week: mine ? { calls: mine.calls, conversations: mine.conversations, booked: mine.meetingsBooked } : { calls: 0, conversations: 0, booked: 0 },
+      team: {
+        bestHours: bestHours(calls.filter((c) => c.user_id === me.id && c.created_at >= since30)),
+        weekBooked: meetings.filter((m) => m.created_at >= wk && m.booked_by === me.id).length,
+        weekGoal: CALLER_GOALS.weeklyMeetings,
+      },
     };
   }
 

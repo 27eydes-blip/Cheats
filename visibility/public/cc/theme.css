@@ -433,3 +433,22 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
   .hours-bar { transform-origin: center bottom; animation: cc-grow .6s var(--ease) .2s backwards; }
   .form-status:not(:empty), .blocked, .ok-box { animation: cc-fade .3s ease-out; }
 }
+
+/* Money tab (owners only) */
+.money-line { display: flex; justify-content: space-between; gap: 1rem; padding: .45rem 0; border-top: 1px solid var(--ice-2); font-size: .95rem; }
+.money-line:first-of-type { border-top: 0; padding-top: 0; }
+.money-line b { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ivory); }
+.money-line.total { border-top: 2px solid var(--ivory); margin-top: .2rem; font-weight: 700; }
+.money-line.total b { font-family: var(--serif); font-size: 1.15rem; }
+.money-cell { display: inline-flex; align-items: center; gap: .6rem; justify-content: flex-end; width: 100%; }
+.money-track { flex: 1 1 6rem; max-width: 9rem; min-width: 3rem; height: .55rem; border-radius: 999px; background: var(--ice); overflow: hidden; display: inline-block; }
+.money-bar { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--gold); }
+.money-months td, .money-months th { font-variant-numeric: tabular-nums; }
+.tbl td.neg { color: var(--fail); }
+.exp-form { display: grid; grid-template-columns: minmax(10rem, 2fr) minmax(7rem, 1fr) minmax(9rem, 1fr) auto auto; gap: .75rem; align-items: end; }
+.exp-form .field { margin: 0; }
+.exp-form .check { margin: 0 0 .7rem; }
+@media (max-width: 47.99rem) { .exp-form { grid-template-columns: 1fr 1fr; } .exp-form .field:first-child { grid-column: 1 / -1; } .exp-form .btn { grid-column: 1 / -1; } }
+.home-card .client-sub { display: block; margin-top: .1rem; }
+.home-card td .pill { white-space: normal; display: inline-block; }
+@media (max-width: 47.99rem) { .money-track { display: none; } .money-cell { justify-content: flex-start; } }
