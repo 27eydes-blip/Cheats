@@ -168,6 +168,16 @@ try {
   await bare.goto(url + '/');
   const widths = await bare.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
   assert.ok(widths[0] <= 360 && widths[1] <= 360, `page lays out at ${widths.join('/')} px wide on a 360 px phone before the full CSS loads`);
+  // CI's Linux runner falls back to DejaVu Sans, which is much wider than most fonts: check with it
+  // (and its serif) here too, so a layout that only overflows there also fails on a dev machine.
+  for (const font of ['DejaVu Sans', 'DejaVu Serif']) {
+    const w = await bare.evaluate(async (f) => {
+      for (const v of ['--body', '--display']) document.documentElement.style.setProperty(v, `'${f}', sans-serif`);
+      await document.fonts.ready;
+      return [document.documentElement.scrollWidth, innerWidth];
+    }, font);
+    assert.ok(w[0] <= 360 && w[1] <= 360, `with ${font}, page lays out at ${w.join('/')} px wide on a 360 px phone before the full CSS loads`);
+  }
   await bare.close();
 
   log('report page and PDF');

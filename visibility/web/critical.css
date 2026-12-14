@@ -433,3 +433,7 @@ h2 { font-size: clamp(1.7rem, 4.6vw, 2.5rem); font-weight: 700; }
 .hero-copy > :nth-child(5) { animation-delay: .28s; }
 .hero .chat { animation: settle .7s cubic-bezier(.2, .7, .2, 1) .25s both; }
 .topbar { animation: fade .5s ease both; }
+/* Long email addresses (contact cards) wrap before the deferred stylesheet loads, so a phone with a wide system font
+   (DejaVu Sans on many Linux and Android builds) never lays the page out wider than the screen. */
+.p-mail { max-width: 100%; }
+.p-mail span { overflow-wrap: anywhere; }
