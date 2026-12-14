@@ -98,6 +98,8 @@ export const OWNER_MONEY = {
     { name: 'Owner pay', pct: 40 },
     { name: 'Business', pct: 15 },
   ],
+  // the choices for an expense's category on the Money tab
+  expenseCategories: ['Software and tools', 'Phone and calling', 'Legal and accounting', 'Marketing', 'Leads and data', 'Fees and taxes', 'Equipment', 'Other'],
 };
 
 // Meetings: the 15-minute online walkthrough.

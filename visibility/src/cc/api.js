@@ -15,7 +15,7 @@ import { runAudit } from '../audit/index.js';
 import { saveAudit, siteUrl } from '../public.js';
 import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
-import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, CALLING_HOURS, BRAND } from '../config.js';
+import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, CALLING_HOURS, BRAND, OWNER_MONEY } from '../config.js';
 import { CALL_SCRIPT } from './script.js';
 import { signup, verify } from './signup.js';
 import { forgot, resetPassword } from './reset.js';
@@ -95,6 +95,14 @@ async function setNiche(env, userId, raw) {
   return assigned + auto;
 }
 const int = (v) => (Number.isInteger(Number(v)) ? Number(v) : NaN);
+// a YYYY-MM-DD date from a form, as noon Eastern on that day; between 2020 and a year from now
+function dayAt(v, msg) {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v).split('-').map(Number) : null;
+  if (!day) throw new HttpError(400, msg);
+  const t = zonedToUtc(day[0], day[1], day[2], 12 * 60, MEETINGS.timezone);
+  if (!(t > Date.UTC(2020, 0, 1) && t < now() + 366 * 86400e3)) throw new HttpError(400, 'Pick a date between 2020 and a year from now.');
+  return t;
+}
 
 export async function handleCc(req, env, ctx, deps = {}) {
   const url = new URL(req.url);
@@ -438,11 +446,10 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (!label) throw new HttpError(400, 'Say what the expense is for.');
     const cents = Math.round(Number(b.amount) * 100);
     if (!(cents > 0 && cents < 100_000_000)) throw new HttpError(400, 'Enter the amount in dollars.');
-    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? String(b.date).split('-').map(Number) : null;
-    if (!day) throw new HttpError(400, 'Pick the date it was paid.');
-    const spentAt = zonedToUtc(day[0], day[1], day[2], 12 * 60, MEETINGS.timezone);
-    if (!(spentAt > Date.UTC(2020, 0, 1) && spentAt < now() + 366 * 86400e3)) throw new HttpError(400, 'Pick a date between 2020 and a year from now.');
-    const r = await env.DB.prepare('INSERT INTO expenses (label, amount_cents, monthly, spent_at, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(label, cents, b.monthly ? 1 : 0, spentAt, me.id, now()).run();
+    const spentAt = dayAt(b.date, 'Pick the date it was paid.');
+    const category = b.category ? OWNER_MONEY.expenseCategories.find((c) => c === b.category) : null;
+    if (b.category && !category) throw new HttpError(400, 'Pick a category from the list.');
+    const r = await env.DB.prepare('INSERT INTO expenses (label, amount_cents, monthly, spent_at, category, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(label, cents, b.monthly ? 1 : 0, spentAt, category, me.id, now()).run();
     await log('expense_added', label, `$${(cents / 100).toFixed(2)}${b.monthly ? ' a month' : ''}`);
     return json({ ok: true, id: r.meta.last_row_id });
   }
@@ -460,6 +467,31 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (b.stop !== true || !e.monthly || e.ended_at) throw new HttpError(400, 'Only a running monthly expense can be stopped.');
     await env.DB.prepare('UPDATE expenses SET ended_at = ? WHERE id = ?').bind(now(), e.id).run();
     await log('expense_stopped', e.label, 'no more monthly charges');
+    return json({ ok: true });
+  }
+
+  // owner draws: money an owner takes out of the business. Either owner records one (Tristan keeps the books).
+  if (path === '/draws' && m === 'POST') {
+    needAdmin();
+    await ensureMoneySchema(env);
+    const b = await readJson(req);
+    const owner = await env.DB.prepare("SELECT id, name FROM users WHERE id = ? AND role = 'admin'").bind(int(b.ownerId)).first();
+    if (!owner) throw new HttpError(400, 'Pick which owner took the money.');
+    const cents = Math.round(Number(b.amount) * 100);
+    if (!(cents > 0 && cents < 100_000_000)) throw new HttpError(400, 'Enter the amount in dollars.');
+    const drawnAt = dayAt(b.date, 'Pick the date of the draw.');
+    const note = str(b.note, 200).trim() || null;
+    const r = await env.DB.prepare('INSERT INTO owner_draws (user_id, amount_cents, drawn_at, note, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(owner.id, cents, drawnAt, note, me.id, now()).run();
+    await log('draw_added', owner.name, `$${(cents / 100).toFixed(2)}${note ? `: ${note}` : ''}`);
+    return json({ ok: true, id: r.meta.last_row_id });
+  }
+  if (at(/^\/draws\/(\d+)$/) && m === 'DELETE') {
+    needAdmin();
+    await ensureMoneySchema(env);
+    const d = await env.DB.prepare('SELECT d.*, u.name FROM owner_draws d LEFT JOIN users u ON u.id = d.user_id WHERE d.id = ?').bind(int(p[1])).first();
+    if (!d) throw new HttpError(404, 'Draw not found.');
+    await env.DB.prepare('DELETE FROM owner_draws WHERE id = ?').bind(d.id).run();
+    await log('draw_deleted', d.name || 'owner', `$${(d.amount_cents / 100).toFixed(2)}`);
     return json({ ok: true });
   }
 
