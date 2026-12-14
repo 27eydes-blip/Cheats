@@ -1,5 +1,5 @@
-// The floating nav: sliding glass highlight, active-section dot, shrink on scroll, scroll progress,
-// hide on fast scroll down, and the phone menu. Scroll work runs in the shared frame loop and
+// The floating nav: sliding highlight, active-section mark, scroll progress, and the phone menu.
+// It stays on screen at all times. Scroll work runs in the shared frame loop and
 // reads one number (scrollY); everything visual moves with transform or opacity.
 import { tick } from './ticker.js';
 
@@ -59,30 +59,22 @@ export function initNav({ reducedMotion: RM = false } = {}) {
     sections.forEach((s) => io.observe(s));
   }
 
-  // ---- scroll: shrink into denser glass, progress fallback, hide on fast scroll down ----
+  // ---- scroll: denser glass once the page moves, progress fallback. The bar never hides: it stays
+  // on screen the whole way down the page, so every section is one press away ----
   const progress = bar.querySelector('.nav-progress i');
   const cssProgress = CSS.supports?.('animation-timeline: scroll()');
-  let lastY = scrollY, queued = false, hidden = false, jumpUntil = 0;
-  // a scroll the visitor started from an in-page link is not a reason to hide the bar
-  document.addEventListener('click', (e) => { if (e.target.closest?.('a[href^="#"]')) jumpUntil = performance.now() + 1600; });
+  let queued = false;
   const onFrame = () => {
     queued = false;
-    const y = scrollY, dy = y - lastY;
-    lastY = y;
+    const y = scrollY;
     bar.classList.toggle('scrolled', y > 24);
     if (!cssProgress && progress) {
       const max = document.documentElement.scrollHeight - innerHeight;
       progress.style.setProperty('--p', max > 0 ? (y / max).toFixed(4) : '0');
     }
-    const busy = document.body.classList.contains('menu-open') || bar.contains(document.activeElement);
-    // hide only on a quick move down, well past the hero; any move up brings it back
-    if (!busy && dy > 14 && y > innerHeight * 0.6 && performance.now() > jumpUntil) hidden = true;
-    else if (dy < -4 || y < 80 || busy) hidden = false;
-    bar.classList.toggle('away', hidden && !RM);
     return false;
   };
   addEventListener('scroll', () => { if (!queued) { queued = true; tick(onFrame); } }, { passive: true });
-  bar.addEventListener('focusin', () => bar.classList.remove('away'));
   onFrame();
 
   // ---- phone menu ----

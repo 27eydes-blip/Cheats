@@ -147,6 +147,22 @@ test('the nav: real links to each section, a labelled menu button, and a skip li
   assert.match(html, /<a class="brand" href="\/" aria-label="Gleyde Marketing, home">/);
 });
 
+test('getting around: the footer links to every section, and phones get two equal buttons and a plan picker', () => {
+  const footer = html.slice(html.indexOf('<footer class="site-footer">'), html.indexOf('</footer>'));
+  for (const id of ['how', 'fix', 'check', 'plans', 'book', 'faq']) assert.match(footer, new RegExp(`href="#${id}"`), `footer links to #${id}`);
+  assert.match(footer, /href="\/privacy\/"/);
+  assert.match(footer, /href="#main">Back to top</);
+  const bar = html.match(/<div class="mobile-bar away" id="mobile-bar">(.*?)<\/div>/)[1];
+  assert.match(bar, /href="#check"/);
+  assert.match(bar, /href="#book"/);
+  const site = readFileSync(new URL('site.css', web), 'utf8');
+  assert.match(site, /\.plans\.tabbed > \.plan:not\(\.on\) \{ display: none; \}/, 'one plan at a time on small screens');
+  // the plan buttons are built by app.js, so without JavaScript every plan still shows
+  assert.doesNotMatch(html, /plan-tabs/);
+  // the top bar never slides away
+  assert.doesNotMatch(readFileSync(new URL('nav.js', web), 'utf8'), /classList\.toggle\('away'/);
+});
+
 test('the plans on the home page match the packages in config.js', async () => {
   const { PACKAGES } = await import('../src/config.js');
   const usd = (n) => '$' + n.toLocaleString('en-US');

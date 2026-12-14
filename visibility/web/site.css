@@ -780,6 +780,101 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 /* Logo in the footer, 2026-12-12 */
 .footer-logo { display: block; height: 30px; width: auto; margin-bottom: 1rem; }
 
+/* ---------- polish (2026-12-14): balanced layout, easier to get around ----------
+   Every section follows one pattern: a centred label, heading and intro, then an even grid.
+   Backgrounds alternate white and light blue all the way down. */
+.how, .fix, .check-sec, .plans-sec, .contact, .faq-sec { padding: 3.5rem 0; }
+.how, .check-sec, .contact { background: #FBFCFE; }
+.fix, .plans-sec, .faq-sec { background: var(--ice); }
+.kicker { display: flex; justify-content: center; font-size: .8rem; margin-bottom: .9rem; }
+section > .wrap > .kicker, section > .wrap > h2, section > .wrap > .section-intro, .contact-head { text-align: center; }
+section > .wrap > .section-intro, .plans-sec .section-intro { max-width: 44rem; margin-inline: auto; }
+.contact-head { max-width: 44rem; margin-inline: auto; }
+.contact-head .kicker { font-size: .8rem; margin-bottom: .9rem; }
+
+/* how it works: three across as soon as there is room */
+@media (min-width: 760px) { .how-steps { grid-template-columns: repeat(3, 1fr); } }
+.how-steps { margin-top: 1.4rem; }
+
+/* the check: four equal points beside the form, the same height as the form */
+.check-grid { margin-top: 1.4rem; }
+.proof-list b { display: block; margin-bottom: .15rem; }
+.proof-list li { padding: .85rem 1rem; }
+@media (min-width: 640px) and (max-width: 979px) { .proof-list { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 980px) {
+  .check-grid { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: stretch; }
+  .check-side { display: grid; }
+  .proof-list { grid-auto-rows: 1fr; gap: .8rem; }
+  .proof-list li { display: flex; flex-direction: column; justify-content: center; padding: 1rem 1.25rem; }
+}
+/* phones: city and state share a row */
+@media (max-width: 639px) {
+  .form-grid { grid-template-columns: 1fr 1fr; }
+  .form-grid > .field:not(:nth-child(3)):not(:nth-child(4)) { grid-column: 1 / -1; }
+}
+
+/* plans: centred card heads; on phones and tablets one plan at a time, picked from three equal buttons */
+.plan h3, .plan-for, .plan-setup { text-align: center; }
+.plan-price { justify-content: center; }
+.plan-tag { left: 0; right: 0; width: fit-content; margin-inline: auto; }
+.plans-note { text-align: center; max-width: 44rem; margin-inline: auto; margin-top: 1.25rem; }
+.plan-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; max-width: 34rem; margin: 1.4rem auto 0; padding: .3rem; border-radius: 14px; background: #fff; border: 1px solid var(--ice-2); }
+.plan-tab { min-height: 44px; padding: 0 .4rem; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: 600 .95rem/1 var(--display); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.plan-tab[aria-pressed="true"] { background: var(--blue); color: #fff; }
+.plan-tab:focus-visible { outline: 3px solid rgba(47, 107, 214, .35); outline-offset: 1px; }
+@media (max-width: 899px) {
+  .plans { max-width: 34rem; margin-inline: auto; }
+  .plans.tabbed { margin-top: 1.5rem; }
+  .plans.tabbed > .plan:not(.on) { display: none; }
+}
+@media (min-width: 900px) { .plan-tabs { display: none; } }
+
+/* book a meeting: the two founders side by side, then one wide card with the calendar on the left
+   and your details on the right */
+.contact-grid { gap: 1.2rem; max-width: 62rem; margin-inline: auto; }
+@media (min-width: 900px) { .contact-grid { grid-template-columns: minmax(0, 1fr); gap: 1.2rem; } }
+@media (min-width: 640px) { .team { grid-template-columns: 1fr 1fr; gap: 1rem; } }
+.person { display: grid; grid-template-columns: auto 1fr; column-gap: 1rem; row-gap: 0; padding: 1rem; }
+.p-body { display: contents; }
+.person .avatar { grid-row: 1 / span 2; }
+.person h3 { align-self: end; }
+.role { align-self: start; margin-bottom: 0; }
+.contact .p-mail { grid-column: 1 / -1; justify-content: center; margin-top: .9rem; }
+.contact-extra { justify-items: center; text-align: center; margin-top: 1rem; }
+.form-title { text-align: center; }
+#book-form.request, .book-done { max-width: 40rem; margin-inline: auto; }
+@media (min-width: 900px) {
+  .form-card { padding: 1.75rem 2rem 2rem; }
+  #book-form:not(.request) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2.5rem; align-items: start; }
+  #book-form:not(.request) > .slot-picker { grid-column: 1; grid-row: 1 / span 3; margin-bottom: 0; }
+  #book-form:not(.request) > :not(.slot-picker):not(.hp) { grid-column: 2; }
+  #book-form:not(.request) .grid-2 { grid-template-columns: minmax(0, 1fr); }
+  #book-form:not(.request) .btn-mega { width: 100%; }
+}
+#book-form .btn-mega { width: 100%; }
+@media (max-width: 899px) { .slot-picker { min-height: 27rem; } .slot-picker.no-cal { min-height: 0; } }
+
+/* FAQ and footer: centred */
+.faq-list { margin-top: 1.4rem; }
+.site-footer { padding: 2rem 0 2.2rem; text-align: center; }
+.footer-logo { margin-inline: auto; }
+.site-footer nav { justify-content: center; gap: .2rem 1.4rem; margin-bottom: .6rem; }
+.site-footer nav a { padding: .45rem 0; font-weight: 600; text-decoration: none; }
+.site-footer nav a:hover { text-decoration: underline; }
+.footer-mail { margin-bottom: .9rem; }
+.site-footer .footer-mail, .site-footer .footer-top { margin-bottom: .9rem; }
+.site-footer .footer-top { margin: .9rem 0 0; }
+.footer-top a { font-weight: 600; }
+
+/* phone menu: a tidy centred list with two full-width buttons under it */
+.menu-sheet { align-content: start; padding: 96px 1.25rem 2rem; overflow-y: auto; }
+.menu-sheet nav { gap: 0; width: 100%; max-width: 26rem; margin-inline: auto; }
+.menu-sheet a:not(.btn-mega) { padding: 1rem .25rem; text-align: center; font-size: 1.25rem; font-weight: 600; letter-spacing: 0; border-bottom: 1px solid var(--ice-2); }
+.menu-sheet .btn-mega { margin-top: 1.4rem; justify-self: stretch; justify-content: center; }
+.menu-sheet a.btn-ghost { display: flex; justify-content: center; margin-top: .6rem; padding: .9em 1.3em; font: 600 1rem/1.2 var(--display); border: 1px solid var(--ice-2); color: var(--ink); }
+.menu-sheet.open nav > :nth-child(6) { transition-delay: .32s; }
+.menu-sheet.open nav > :nth-child(7) { transition-delay: .38s; }
+
 /* ---------- gentle motion (2026-12-12) ----------
    Simple enough for an old Chromebook: only opacity and transform change, everything plays once
    when it scrolls into view, and nothing loops or follows the mouse. app.js sets --d on cards that

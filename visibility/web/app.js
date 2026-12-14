@@ -158,6 +158,27 @@ function book(body) {
   c.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' });
 }
 
+// ---------- plans on phones and tablets: one plan at a time, picked from three equal buttons ----------
+// Built here, so without JavaScript all three plans simply show one under another. On wide screens
+// the buttons are hidden by CSS and the three cards sit side by side.
+const plansList = $('.plans');
+if (plansList) {
+  const cards = [...plansList.querySelectorAll(':scope > .plan')];
+  const tabs = el('div', { class: 'plan-tabs', role: 'group', 'aria-label': 'Choose a plan to view' });
+  const show = (card) => {
+    for (const c of cards) c.classList.toggle('on', c === card);
+    for (const b of tabs.children) b.setAttribute('aria-pressed', String(b.dataset.plan === card.dataset.plan));
+  };
+  for (const c of cards) {
+    const b = el('button', { type: 'button', class: 'plan-tab', 'data-plan': c.dataset.plan, 'aria-pressed': 'false', text: c.querySelector('h3').textContent });
+    b.addEventListener('click', () => show(c));
+    tabs.append(b);
+  }
+  plansList.before(tabs);
+  plansList.classList.add('tabbed');
+  show(cards.find((c) => c.classList.contains('rec')) || cards[0]);
+}
+
 // ---------- book a meeting ----------
 const bform = $('#book-form');
 if (bform) {
@@ -171,6 +192,7 @@ if (bform) {
   // no open times (or they could not be loaded): the form becomes a plain request for a time
   const toRequest = (msg) => {
     requestMode = true; chosen = null;
+    bform.classList.add('request');
     $('#slot-picker').classList.add('no-cal');
     cal.hidden = calDay.hidden = timesBox.hidden = true;
     note.textContent = msg;

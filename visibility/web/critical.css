@@ -398,6 +398,30 @@ h2 { font-size: clamp(1.7rem, 4.6vw, 2.5rem); font-weight: 700; }
 @media (max-width: 420px) { .brand-logo { height: 30px; } }
 @media (min-width: 900px) { .brand-logo { height: 42px; } }
 
+/* ---------- polish (2026-12-14): balanced layout, easier to get around ----------
+   Wide screens: logo left, links in the exact middle, button right. Narrow screens: the hero is
+   centred, its two buttons are the same width, and the bottom bar holds two equal buttons. */
+@media (min-width: 1100px) {
+  .nav-pill { display: grid; grid-template-columns: 1fr auto 1fr; }
+  .brand { justify-self: start; }
+  .nav-links { margin: 0; }
+  .nav-cta { justify-self: end; margin: 0; }
+}
+.hero-stage .chat { width: 100%; max-width: 34rem; }
+@media (max-width: 979px) {
+  .hero-copy { text-align: center; }
+  .hero .lead { margin-inline: auto; }
+  .hero-cta { justify-content: center; }
+}
+@media (max-width: 560px) {
+  .hero-cta { display: grid; grid-template-columns: 1fr; gap: .7rem; }
+  .hero-cta > * { justify-content: center; }
+}
+@media (max-width: 759px) {
+  .mobile-bar { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .mobile-bar .btn-mega, .mobile-bar .btn-ghost { width: 100%; min-height: 48px; justify-content: center; padding: .7em .6em; font-size: 1rem; }
+}
+
 /* ---------- gentle motion (2026-12-12): the top of the page settles in, once ----------
    Opacity and transform only, under a second in total, nothing loops. The reduced-motion rule
    above already turns every animation here into an instant change. */
