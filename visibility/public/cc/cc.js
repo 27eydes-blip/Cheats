@@ -730,18 +730,25 @@ function dealForm(m) {
   const monthly = el('input', { id: 'dl-monthly', type: 'number', min: '0', step: '0.01', inputmode: 'decimal' });
   pkg.addEventListener('change', () => { const p = pkgs.find((x) => x.id === pkg.value); if (p) { setup.value = String(p.setup); monthly.value = String(p.monthly); } });
   const st = el('p', { class: 'form-status', role: 'status' });
+  const submit = el('button', { class: 'btn', type: 'submit', id: 'dl-go', text: 'Record deal' });
   return el('form', { onsubmit: async (e) => {
     e.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true; submit.textContent = 'Recording...';
     try {
       const r = await api('POST', '/deals', { leadId: m.lead_id, meetingId: m.id, package: pkg.value, setup: setup.value, monthly: monthly.value });
-      status(st, r.commissions.length ? `Deal recorded. ${r.caller}'s commission (${rateText(r.rates)}): ${r.commissions.map((c) => `${c.label} ${money(c.amountCents)}`).join(', ')}. See Payouts.` : 'Deal recorded. No caller commission (no caller booked this meeting).');
-    } catch (err) { status(st, err.message, false); }
+      const msg = r.commissions.length ? `Deal recorded. ${r.caller}'s commission (${rateText(r.rates)}): ${r.commissions.map((c) => `${c.label} ${money(c.amountCents)}`).join(', ')}. See Payouts.` : 'Deal recorded. No caller commission (no caller booked this meeting).';
+      // the form closes and a confirmation pops up, so nobody presses twice
+      openDialog('Deal recorded', el('div', { id: 'deal-done' }, el('p', { text: `${m.business}: ${msg}` }),
+        el('div', { class: 'row mt-1' }, el('a', { class: 'btn', href: '#/payouts', text: 'Go to Payouts', onclick: () => $('#dlg').close() }),
+          el('button', { class: 'btn ghost', type: 'button', text: 'Close', onclick: () => $('#dlg').close() }))));
+    } catch (err) { status(st, err.message, false); submit.disabled = false; submit.textContent = 'Record deal'; }
   } }, el('div', { class: 'grid-2' },
     el('div', { class: 'field' }, el('label', { for: 'dl-pkg', text: 'Package' }), pkg),
     el('div', { class: 'field' }, el('label', { for: 'dl-setup', text: 'Setup fee (USD)' }), setup),
     el('div', { class: 'field' }, el('label', { for: 'dl-monthly', text: 'Monthly price (USD)' }), monthly)),
   el('p', { class: 'small muted', text: `The caller commission goes to ${m.booked_by_name || 'the person who booked the meeting'}.` }),
-  el('div', { class: 'actions start mt-1' }, el('button', { class: 'btn', type: 'submit', text: 'Record deal' })), st);
+  el('div', { class: 'actions start mt-1' }, submit), st);
 }
 
 // ---------- leaderboard ----------

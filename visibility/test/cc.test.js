@@ -605,7 +605,8 @@ test('Stripe: payment link per deal, signed webhooks mark commission owed once',
   const { signPayload, verifySignature } = await import('../src/stripe.js');
   await importLeads(env, CSV);
   const lead = (await api('sam', 'GET', '/leads?q=acme')).body.leads[0];
-  const deal = (await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', callerId: 3 })).body;
+  const deal = (await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', callerId: 3, meetingId: 777 })).body;
+  assert.equal((await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', callerId: 3, meetingId: 777 })).status, 409, 'one deal per meeting');
   assert.equal((await api('sam', 'GET', '/payouts')).body.stripe, false);
   assert.equal((await api('sam', 'POST', `/deals/${deal.dealId}/payment-link`, {})).status, 503, 'no keys: a clear message');
 
@@ -625,6 +626,7 @@ test('Stripe: payment link per deal, signed webhooks mark commission owed once',
   assert.equal(calls[0].body.get('unit_amount'), '200000'); assert.equal(calls[0].body.get('recurring[interval]'), 'month');
   assert.equal(calls[1].body.get('unit_amount'), '100000'); assert.equal(calls[1].body.get('recurring[interval]'), null, 'setup fee is charged once');
   assert.equal(calls[2].body.get('subscription_data[metadata][deal_id]'), String(deal.dealId));
+  assert.equal(calls[2].body.get('managed_payments[enabled]'), 'false', 'Managed Payments off: it needs tax codes');
   assert.equal(calls[2].auth, 'Bearer rk_test_x');
   assert.equal((await api('sam', 'POST', `/deals/${deal.dealId}/payment-link`, {}, fakeStripe)).body.url, link.body.url, 'one link per deal');
   assert.equal(calls.length, 3);

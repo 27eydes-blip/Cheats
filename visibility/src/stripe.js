@@ -68,6 +68,8 @@ export async function createPaymentLink(env, { deal, terms, siteUrl, userId }, f
     metadata: { deal_id: deal.id },
     subscription_data: { metadata: { deal_id: deal.id } },
     restrictions: { completed_sessions: { limit: 1 } },
+    // Managed Payments (Stripe's 3.5% add-on) can be on by default for the account; it needs product tax codes, so turn it off here.
+    managed_payments: { enabled: false },
     after_completion: { type: 'redirect', redirect: { url: `${siteUrl}${STRIPE.thanksPath}` } },
   }, { ...opts, idempotencyKey: `deal-${deal.id}-${deal.closed_at || 0}-link` });
   await env.DB.prepare('INSERT INTO deal_payments (deal_id, link_id, url, created_by, created_at) VALUES (?, ?, ?, ?, ?)').bind(deal.id, link.id, link.url, userId || null, now()).run();
