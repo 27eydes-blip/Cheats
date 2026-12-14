@@ -154,15 +154,15 @@ Set plain variables in `wrangler.jsonc` under `vars`. Set secrets with `npx wran
 | `PAGESPEED_API_KEY` | secret | optional | Enables the PageSpeed Insights check. Without it, that check shows "Not run". |
 | `LEADS_SYNC_TOKEN` | secret | optional | Only for running the leads pull by hand from your own computer (32+ random characters). The monthly GitHub job does not need it: it signs in with GitHub's OIDC token, which the Worker checks against `LEAD_AUTOFILL.github`. |
 | `MEETING_VIDEO_URL` | var | optional | A fixed video room (Zoom or Google Meet) for every meeting. Without it, each meeting gets its own Jitsi Meet link. |
-| `STRIPE_SECRET_KEY` | secret | for Stripe | A Stripe **restricted** key with write access to Prices and Payment Links only. Used to make one payment link per closed deal. |
+| `STRIPE_SECRET_KEY` | secret | for Stripe | A Stripe **restricted** key with write access to Prices, Payment Links and Subscriptions only. Used to make one payment link per closed deal and to start monthly billing. |
 | `STRIPE_WEBHOOK_SECRET` | secret | for Stripe | The signing secret (`whsec_...`) of the webhook endpoint `https://gleydemarketing.com/api/stripe/webhook`. |
 
 ## Stripe payments
 
-Owners make a payment link for each closed deal on **Payouts**. It charges the setup fee once and the monthly price every month (a subscription). When Stripe reports a paid invoice, the matching caller commission is marked owed on its own: the first paid invoice covers the setup fee and month 1, each later one the next month. Code: `src/stripe.js`.
+Owners make a payment link for each closed deal on **Payouts**. At checkout the client pays only the setup fee. The monthly subscription is created on hold (a Stripe trial of `STRIPE.holdDays`, 730 days, Stripe's longest) and starts only when an owner presses **Start billing** on Payouts, once the work is delivered. That charges month 1 the same day, and Stripe bills on that date every month after. When Stripe reports a paid invoice, the matching caller commission is marked owed on its own: the checkout invoice is the setup fee, each later one the next month. Links made before Start billing existed (`deal_payments.billing = 'auto'`) charged setup and month 1 together, so their first invoice covers both. Code: `src/stripe.js`.
 
 Setup (once, in the Stripe dashboard):
-1. Developers > API keys > Create restricted key. Give it **Write** on Prices and Payment Links and nothing else. Save it with `npx wrangler secret put STRIPE_SECRET_KEY`.
+1. Developers > API keys > Create restricted key. Give it **Write** on Prices, Payment Links and Subscriptions and nothing else. Save it with `npx wrangler secret put STRIPE_SECRET_KEY`.
 2. Developers > Webhooks > Add endpoint: `https://gleydemarketing.com/api/stripe/webhook`, events `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`. Save its signing secret with `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.
 3. Try it in test mode first (test keys and a test webhook), with card 4242 4242 4242 4242.
 

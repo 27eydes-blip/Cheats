@@ -1,12 +1,16 @@
 // Stripe: clients pay through a Stripe payment link, and each paid invoice marks the matching caller
 // commission as owed (it used to be marked "Client paid" by hand).
 //
-// - Owners make one payment link per closed deal (Payouts page). It charges the setup fee once and the
-//   monthly price every month, as a subscription. The deal id rides along as metadata.
+// - Owners make one payment link per closed deal (Payouts page). At checkout the client pays only the
+//   setup fee; the monthly subscription is created on hold (a Stripe trial of STRIPE.holdDays, the
+//   longest Stripe allows). Monthly billing starts only when an owner presses "Start billing" on Payouts
+//   (startBilling: trial_end=now), so month 1 is charged that day and each month counts from it.
+//   The deal id rides along as metadata.
 // - Stripe calls POST /api/stripe/webhook. The signature is checked (HMAC-SHA256 with
 //   STRIPE_WEBHOOK_SECRET, 5-minute window) and every event is handled once (stripe_events).
-// - invoice.paid: the first paid invoice covers the setup fee (commission month 0) and month 1; each
-//   later paid invoice covers the next month. Only unpaid-by-client commission rows change.
+// - invoice.paid: for links made with "Start billing" (deal_payments.billing = 'on_start') the checkout
+//   invoice is the setup fee (commission month 0) and each later paid invoice is the next month (1, 2, 3).
+//   Older links (billing = 'auto') charged setup + month 1 together: first invoice = months 0 and 1. Only unpaid-by-client commission rows change.
 // - Refunds and failed payments are only logged: undo a client payment by hand on Payouts.
 // Secrets: STRIPE_SECRET_KEY (a restricted key is enough, see README) and STRIPE_WEBHOOK_SECRET.
 
@@ -23,6 +27,10 @@ export async function ensureStripeSchema(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS deal_payments (deal_id INTEGER PRIMARY KEY, link_id TEXT NOT NULL, url TEXT NOT NULL, subscription_id TEXT, customer_email TEXT, created_by INTEGER, created_at INTEGER NOT NULL)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS stripe_invoices (invoice_id TEXT PRIMARY KEY, deal_id INTEGER NOT NULL, months TEXT NOT NULL, amount_cents INTEGER NOT NULL, paid_at INTEGER NOT NULL)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS stripe_events (id TEXT PRIMARY KEY, type TEXT NOT NULL, created_at INTEGER NOT NULL)').run();
+  // migration 0010: how a link bills (auto = old links, setup + month 1 at checkout; on_start = monthly waits for "Start billing")
+  for (const col of ["billing TEXT NOT NULL DEFAULT 'auto'", 'billing_started_at INTEGER', 'billing_started_by INTEGER']) {
+    try { await env.DB.prepare(`ALTER TABLE deal_payments ADD COLUMN ${col}`).run(); } catch { /* already there */ }
+  }
   ready = true;
 }
 
@@ -70,14 +78,29 @@ export async function createPaymentLink(env, { deal, terms, siteUrl, userId }, f
   const link = await stripeApi(env, 'payment_links', {
     line_items: Object.fromEntries(items.map((x, i) => [i, x])),
     metadata: { deal_id: deal.id },
-    subscription_data: { metadata: { deal_id: deal.id } },
+    // the monthly price waits (a trial) until an owner presses "Start billing"; only the setup fee is charged now
+    subscription_data: { metadata: { deal_id: deal.id }, trial_period_days: STRIPE.holdDays },
     restrictions: { completed_sessions: { limit: 1 } },
     // Managed Payments (Stripe's 3.5% add-on) can be on by default for the account; it needs product tax codes, so turn it off here.
     managed_payments: { enabled: false },
     after_completion: { type: 'redirect', redirect: { url: `${siteUrl}${STRIPE.thanksPath}` } },
   }, { ...opts, idempotencyKey: `deal-${deal.id}-${deal.closed_at || 0}-link` });
-  await env.DB.prepare('INSERT INTO deal_payments (deal_id, link_id, url, created_by, created_at) VALUES (?, ?, ?, ?, ?)').bind(deal.id, link.id, link.url, userId || null, now()).run();
+  await env.DB.prepare("INSERT INTO deal_payments (deal_id, link_id, url, created_by, created_at, billing) VALUES (?, ?, ?, ?, ?, 'on_start')").bind(deal.id, link.id, link.url, userId || null, now()).run();
   return env.DB.prepare('SELECT * FROM deal_payments WHERE deal_id = ?').bind(deal.id).first();
+}
+
+// "Start billing": end the hold now, so Stripe charges month 1 today and bills monthly from today.
+export async function startBilling(env, { dealId, userId }, fetchImpl = fetch) {
+  await ensureStripeSchema(env);
+  const pay = await env.DB.prepare('SELECT * FROM deal_payments WHERE deal_id = ?').bind(dealId).first();
+  if (!pay) throw new HttpError(404, 'This deal has no Stripe payment link.');
+  if (pay.billing !== 'on_start') throw new HttpError(409, 'This older payment link already bills every month on its own.');
+  if (pay.billing_started_at) throw new HttpError(409, 'Monthly billing already started for this deal.');
+  if (!pay.subscription_id) throw new HttpError(409, 'The client has not paid the setup fee yet, so there is nothing to start.');
+  await stripeApi(env, `subscriptions/${pay.subscription_id}`, { trial_end: 'now', proration_behavior: 'none' }, { fetchImpl, idempotencyKey: `deal-${dealId}-start-billing-${Math.floor(now() / 60_000)}` });
+  const t = now();
+  await env.DB.prepare('UPDATE deal_payments SET billing_started_at = ?, billing_started_by = ? WHERE deal_id = ? AND billing_started_at IS NULL').bind(t, userId || null, dealId).run();
+  return t;
 }
 
 // ---------- webhook ----------
@@ -142,9 +165,17 @@ export async function handleStripeWebhook(req, env) {
     let dealId = dealIdFrom(o);
     if (!dealId && sub) dealId = await env.DB.prepare('SELECT deal_id FROM deal_payments WHERE subscription_id = ?').bind(sub).first('deal_id');
     if (dealId && o.amount_paid > 0) {
-      const before = await env.DB.prepare('SELECT COUNT(*) n FROM stripe_invoices WHERE deal_id = ?').bind(dealId).first('n');
-      // the first paid invoice is the setup fee plus month 1; each later one is the next month
-      const months = before === 0 ? [0, 1] : [before + 1];
+      const mode = await env.DB.prepare('SELECT billing FROM deal_payments WHERE deal_id = ?').bind(dealId).first('billing');
+      let months;
+      if (mode === 'on_start') {
+        // checkout invoice = setup fee only; every later invoice = the next month
+        const monthsPaid = await env.DB.prepare("SELECT COUNT(*) n FROM stripe_invoices WHERE deal_id = ? AND months != '0'").bind(dealId).first('n');
+        months = o.billing_reason === 'subscription_create' ? [0] : [monthsPaid + 1];
+      } else {
+        // older links: the first paid invoice is the setup fee plus month 1; each later one is the next month
+        const before = await env.DB.prepare('SELECT COUNT(*) n FROM stripe_invoices WHERE deal_id = ?').bind(dealId).first('n');
+        months = before === 0 ? [0, 1] : [before + 1];
+      }
       const t = now();
       const added = await env.DB.prepare('INSERT OR IGNORE INTO stripe_invoices (invoice_id, deal_id, months, amount_cents, paid_at) VALUES (?, ?, ?, ?, ?)').bind(String(o.id), dealId, months.join(','), o.amount_paid, t).run();
       if (added.meta?.changes) {
