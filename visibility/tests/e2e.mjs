@@ -408,7 +408,7 @@ try {
   await admin.goto(url + '/team/#/money');
   await admin.waitForSelector('#money-top');
   const mt = await admin.textContent('#view');
-  assert.match(mt, /Profit \(this month\)/); assert.match(mt, /Every transaction/); assert.match(mt, /Owners and draws/); assert.match(mt, /Key numbers/); assert.match(mt, /Monthly revenue right now/); assert.match(mt, /Profit split \(draft\)/); assert.match(mt, /Suggested set-aside \(not decided\)/);
+  assert.match(mt, /Where the money went \(this month\)/); assert.match(mt, /How each payment splits/); assert.match(mt, /Every transaction/); assert.match(mt, /Owners and draws/); assert.match(mt, /Key numbers/); assert.match(mt, /Monthly revenue right now/); assert.doesNotMatch(mt, /Profit split \(draft\)|Suggested set-aside/);
   await admin.fill('#exp-label', 'Google Workspace'); await admin.fill('#exp-amount', '14'); await admin.check('#exp-monthly'); await admin.selectOption('#exp-cat', 'Software and tools');
   await admin.click('button:has-text("Add expense")');
   await admin.waitForSelector('td:has-text("Google Workspace")');

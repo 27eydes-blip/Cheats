@@ -85,19 +85,13 @@ export const STRIPE = { currency: 'usd', thanksPath: '/?paid=1', holdDays: 730 }
 // Owners' Money tab (Tristan, Dec 2026). Only Sam and Tristan see it.
 // stripeFee: an ESTIMATE of Stripe's card fee per payment (the standard US card rate). Bank (ACH)
 //   payments cost less. Check real fees in Stripe (Balances).
-// ownerSplit: what is left after caller commission, Stripe fees and expenses, split between the owners.
-//   DRAFT until the written partner agreement is signed.
-// setAside: Tristan's suggested way to split profit. A SUGGESTION, not decided: the Money tab labels it
-//   that way. Must add up to 100.
+// ownerPay: Tristan (Dec 14 2026): each owner takes this percent of EVERY client payment (setup and
+//   monthly), counted on the full amount the client paid. The caller's commission (CALLER_COMMISSION, or the
+//   caller's own rate) also comes off; whatever is left goes to the business bank account, which pays
+//   Stripe fees and expenses. Owners are matched to these names (case does not matter).
 export const OWNER_MONEY = {
   stripeFee: { pct: 2.9, fixedCents: 30 },
-  ownerSplit: [{ name: 'Sam Eyde III', pct: 50 }, { name: 'Tristan Kerr', pct: 50 }],
-  setAside: [
-    { name: 'Taxes', pct: 30 },
-    { name: 'Reserve', pct: 15 },
-    { name: 'Owner pay', pct: 40 },
-    { name: 'Business', pct: 15 },
-  ],
+  ownerPay: [{ name: 'Sam Eyde III', pct: 10 }, { name: 'Tristan Kerr', pct: 10 }],
   // the choices for an expense's category on the Money tab
   expenseCategories: ['Software and tools', 'Phone and calling', 'Legal and accounting', 'Marketing', 'Leads and data', 'Fees and taxes', 'Equipment', 'Other'],
 };

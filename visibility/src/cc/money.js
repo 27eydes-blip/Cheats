@@ -1,5 +1,10 @@
 // Owners' Money tab (GET /api/cc/money, owners only): what clients paid, what callers earned,
-// Stripe fees (estimated), expenses, profit, and the monthly revenue the business has right now.
+// Stripe fees (estimated), expenses, the owners' pay, what the business keeps, and the monthly revenue
+// the business has right now.
+//
+// The split of each client payment (Tristan, Dec 14 2026): the caller's commission, then each owner's
+// OWNER_MONEY.ownerPay percent of the full payment, and the rest to the business account. Stripe fees and
+// expenses are paid from the business share.
 // Callers never reach this file: every route that uses it checks for an owner first (api.js).
 //
 // Where each number comes from:
@@ -12,7 +17,7 @@
 // - Expenses: what the owners enter on the Money tab (one-time, or every month until stopped).
 // All months and days follow the team time zone (Eastern).
 
-import { MEETINGS, OWNER_MONEY, PACKAGES } from '../config.js';
+import { CALLER_COMMISSION, MEETINGS, OWNER_MONEY, PACKAGES } from '../config.js';
 import { localDate, zonedToUtc } from './calendar.js';
 import { ensureStripeSchema } from '../stripe.js';
 
@@ -64,6 +69,14 @@ export function expenseCharges(e, until) {
 
 export const stripeFeeCents = (cents) => (cents > 0 ? Math.round((cents * OWNER_MONEY.stripeFee.pct) / 100) + OWNER_MONEY.stripeFee.fixedCents : 0);
 
+// owner pay percent for an owner's name: the full name in OWNER_MONEY.ownerPay, else the first name
+export function ownerPct(name) {
+  const n = String(name || '').trim().toLowerCase();
+  const list = OWNER_MONEY.ownerPay;
+  const hit = list.find((o) => o.name.toLowerCase() === n) || list.find((o) => o.name.toLowerCase().split(' ')[0] === n.split(' ')[0]);
+  return hit ? hit.pct : 0;
+}
+
 // every client payment: { dealId, at, cents, setupCents, monthlyCents, via: 'stripe' | 'hand' }
 function clientPayments({ invoices, commissions, terms }) {
   const out = [];
@@ -112,6 +125,15 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
   ]);
   const terms = new Map(deals.map((d) => [d.id, d]));
   const payments = clientPayments({ invoices, commissions, terms });
+  // who gets what from each payment: caller commission earned on its months, each owner's percent, the rest to the business
+  const ownerList = owners.map((o) => ({ id: o.id, name: o.name, pct: ownerPct(o.name) }));
+  for (const p of payments) {
+    p.callerCents = commissions.filter((c) => c.deal_id === p.dealId && c.client_paid_at && p.months.includes(c.month)).reduce((s, c) => s + c.amount_cents, 0);
+    p.owners = ownerList.map((o) => ({ id: o.id, name: o.name, cents: Math.round((p.cents * o.pct) / 100) }));
+    p.ownerCents = p.owners.reduce((s, o) => s + o.cents, 0);
+    p.businessCents = p.cents - p.callerCents - p.ownerCents;
+    p.feeCents = p.via === 'stripe' ? stripeFeeCents(p.cents) : 0;
+  }
   const inP = (t) => t != null && t >= from && t < to;
   const sum = (rows, f = (r) => r) => rows.reduce((s, r) => s + f(r), 0);
 
@@ -133,8 +155,15 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
     stripeFeeCents: sum(stripePaid, (p) => stripeFeeCents(p.cents)),
     expenseCents: sum(charges, (x) => x.e.amount_cents * x.times.length),
   };
-  const profitCents = revenue.cents - costs.commissionCents - costs.stripeFeeCents - costs.expenseCents;
-  const share = (pct) => Math.round((Math.max(0, profitCents) * pct) / 100);
+  costs.ownerPayCents = sum(paid, (p) => p.ownerCents);
+  // what the business keeps: after caller commission, owner pay, Stripe fees and expenses
+  const profitCents = revenue.cents - costs.commissionCents - costs.ownerPayCents - costs.stripeFeeCents - costs.expenseCents;
+  const split = {
+    callerCents: costs.commissionCents,
+    owners: ownerList.map((o) => ({ id: o.id, name: o.name, pct: o.pct, cents: sum(paid, (p) => p.owners.find((x) => x.id === o.id)?.cents || 0) })),
+    businessCents: revenue.cents - costs.commissionCents - costs.ownerPayCents,
+    stripeFeeCents: costs.stripeFeeCents, expenseCents: costs.expenseCents, businessKeepsCents: profitCents,
+  };
 
   // ---- callers: owed now, coming, paid in the period ----
   const callers = new Map();
@@ -155,7 +184,8 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
     const comm = commissions.filter((c) => c.deal_id === d.id);
     const collected = sum(mine, (p) => p.cents);
     const commissionCents = sum(comm.filter((c) => c.client_paid_at), (c) => c.amount_cents);
-    const fees = sum(mine.filter((p) => p.via === 'stripe'), (p) => stripeFeeCents(p.cents));
+    const fees = sum(mine, (p) => p.feeCents);
+    const ownerPayCents = sum(mine, (p) => p.ownerCents);
     // when monthly billing started (or the first monthly payment) and when the plan ended: for monthly revenue over time
     const firstMonthly = mine.filter((p) => p.monthlyCents > 0).map((p) => p.at).sort((a, b) => a - b)[0] ?? null;
     const startedAt = state.key === 'billing' || state.key === 'ended' ? (pay?.billing_started_at || firstMonthly || (pay?.subscription_id ? d.closed_at : null)) : null;
@@ -163,7 +193,7 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
       startedAt, endedAt: pay?.canceled_at || null, payments: mine.length,
       id: d.id, business: d.business, package: PACKAGES.find((p) => p.id === d.package)?.name || d.package || null, caller: d.caller_name || null, closedAt: d.closed_at,
       setupCents: d.setup_cents ?? null, monthlyCents: d.monthly_cents ?? null, state: state.key, stateLabel: state.label, since: state.since ?? null,
-      collectedCents: collected, commissionCents, keptCents: collected - commissionCents - fees,
+      collectedCents: collected, commissionCents, ownerPayCents, keptCents: collected - commissionCents - ownerPayCents - fees,
     };
   });
   const mrrOf = (key) => sum(clients.filter((c) => c.state === key), (c) => c.monthlyCents || 0);
@@ -186,8 +216,9 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
     const com = sum(commissions.filter((c) => inM(c.client_paid_at)), (c) => c.amount_cents);
     const fee = sum(payments.filter((p) => p.via === 'stripe' && inM(p.at)), (p) => stripeFeeCents(p.cents));
     const exp = sum(expenses, (e) => e.amount_cents * expenseCharges(e, now).filter(inM).length);
+    const own = sum(payments.filter((p) => inM(p.at)), (p) => p.ownerCents);
     months.push({
-      key: monthKey(a), start: a, revenueCents: rev, commissionCents: com, stripeFeeCents: fee, expenseCents: exp, profitCents: rev - com - fee - exp,
+      key: monthKey(a), start: a, revenueCents: rev, commissionCents: com, ownerPayCents: own, stripeFeeCents: fee, expenseCents: exp, profitCents: rev - com - own - fee - exp,
       setupCents: sum(payments.filter((p) => inM(p.at)), (p) => p.setupCents),
       callerPaidCents: sum(commissions.filter((c) => inM(c.paid_at)), (c) => c.amount_cents),
       drawCents: sum(draws.filter((x) => inM(x.drawn_at)), (x) => x.amount_cents),
@@ -198,18 +229,19 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
     });
   }
 
-  // ---- owners: their share of all profit so far, what each has drawn, what is left ----
+  // ---- owners: their pay from every client payment so far, what each has drawn, what is left ----
   const allRev = sum(payments, (p) => p.cents);
   const allCom = sum(commissions.filter((c) => c.client_paid_at), (c) => c.amount_cents);
   const allFee = sum(payments.filter((p) => p.via === 'stripe'), (p) => stripeFeeCents(p.cents));
   const allExp = sum(expenses, (e) => e.amount_cents * expenseCharges(e, now).length);
-  const lifetimeProfit = allRev - allCom - allFee - allExp;
-  const pctFor = (name) => OWNER_MONEY.ownerSplit.find((o) => o.name.toLowerCase() === String(name || '').toLowerCase())?.pct ?? (owners.length ? 100 / owners.length : 0);
-  const ownerRows = owners.map((o) => {
+  const allOwn = sum(payments, (p) => p.ownerCents);
+  const lifetimeProfit = allRev - allCom - allOwn - allFee - allExp; // what the business kept, all time
+  const ownerRows = ownerList.map((o) => {
     const mine = draws.filter((x) => x.user_id === o.id);
-    const shareCents = Math.round((Math.max(0, lifetimeProfit) * pctFor(o.name)) / 100);
+    const payOf = (rows) => sum(rows, (p) => p.owners.find((x) => x.id === o.id)?.cents || 0);
+    const shareCents = payOf(payments);
     const drawnCents = sum(mine, (x) => x.amount_cents);
-    return { id: o.id, name: o.name, pct: pctFor(o.name), shareCents, drawnCents, leftCents: shareCents - drawnCents, periodDrawnCents: sum(mine.filter((x) => inP(x.drawn_at)), (x) => x.amount_cents) };
+    return { id: o.id, name: o.name, pct: o.pct, shareCents, periodShareCents: payOf(paid), drawnCents, leftCents: shareCents - drawnCents, periodDrawnCents: sum(mine.filter((x) => inP(x.drawn_at)), (x) => x.amount_cents) };
   });
 
   // ---- cash: what actually came in and went out (caller payouts when paid, not when earned) ----
@@ -222,11 +254,16 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
     // everything ever in minus everything ever out: roughly what should be in the business account
     balanceCents: allRev - sum(commissions.filter((c) => c.paid_at), (c) => c.amount_cents) - allFee - allExp - sum(draws, (x) => x.amount_cents),
   };
+  // of that balance: owner pay not drawn yet and commission owed to callers still belong to them
+  cash.ownersLeftCents = sum(ownerRows, (o) => Math.max(0, o.leftCents));
+  cash.callersOwedCents = sum(commissions.filter((c) => c.client_paid_at && !c.paid_at), (c) => c.amount_cents);
+  cash.businessOwnCents = cash.balanceCents - cash.ownersLeftCents - cash.callersOwedCents;
 
   // ---- every money event in the period, newest first ----
   const biz = (id) => deals.find((d) => d.id === id)?.business || `deal ${id}`;
   const ledger = [
-    ...paid.map((p) => ({ at: p.at, type: 'payment', what: `${biz(p.dealId)}: ${monthsLabel(p.months)}`, how: p.via === 'stripe' ? 'Stripe' : 'By hand', cents: p.cents })),
+    ...paid.map((p) => ({ at: p.at, type: 'payment', what: `${biz(p.dealId)}: ${monthsLabel(p.months)}`, how: p.via === 'stripe' ? 'Stripe' : 'By hand', cents: p.cents,
+      split: { callerCents: p.callerCents, owners: p.owners.map((o) => ({ name: o.name, cents: o.cents })), businessCents: p.businessCents, feeCents: p.feeCents } })),
     ...stripePaid.map((p) => ({ at: p.at, type: 'fee', what: `Stripe fee on ${biz(p.dealId)} (estimate)`, how: 'Stripe', cents: -stripeFeeCents(p.cents) })),
     ...commissions.filter((c) => inP(c.paid_at)).map((c) => ({ at: c.paid_at, type: 'payout', what: `${c.caller || 'Caller'}: ${biz(c.deal_id)}, ${monthsLabel([c.month])}`, how: 'Caller commission', cents: -c.amount_cents })),
     ...charges.flatMap(({ e, times }) => times.map((t) => ({ at: t, type: 'expense', what: e.label, how: e.category || (e.monthly ? 'Monthly' : 'Once'), cents: -e.amount_cents }))),
@@ -242,6 +279,7 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
   const stats = {
     marginPct: pctOf(profitCents, revenue.cents),
     commissionPct: pctOf(costs.commissionCents, revenue.cents),
+    ownerPayPct: pctOf(costs.ownerPayCents, revenue.cents),
     expensePct: pctOf(costs.expenseCents, revenue.cents),
     payments: revenue.payments,
     avgPaymentCents: revenue.payments ? Math.round(revenue.cents / revenue.payments) : null,
@@ -257,7 +295,7 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
     avgPerClientCents: clients.length ? Math.round(allRev / clients.length) : null,
     setupCollectedPct: pctOf(collectedSetup, signedSetup),
     churnPct: pctOf(clients.filter((c) => inP(c.endedAt)).length, clients.filter((c) => c.startedAt && c.startedAt < to).length),
-    commissionEarnedAllCents: allCom,
+    commissionEarnedAllCents: allCom, ownerPayAllCents: allOwn,
     callerPaidAllCents: sum(commissions.filter((c) => c.paid_at), (c) => c.amount_cents),
     stripeFeeAllCents: allFee, expenseAllCents: allExp,
     drawsAllCents: sum(draws, (x) => x.amount_cents),
@@ -268,9 +306,8 @@ export async function moneyData(env, { period = 'month', now = Date.now() } = {}
   return {
     period, periodLabel: PERIODS[period], periods: PERIODS, from, to,
     revenue, costs, profitCents,
-    split: { draft: true, owners: OWNER_MONEY.ownerSplit.map((o) => ({ name: o.name, pct: o.pct, cents: share(o.pct) })) },
-    setAside: { suggestion: true, buckets: OWNER_MONEY.setAside.map((b) => ({ name: b.name, pct: b.pct, cents: share(b.pct) })) },
-    stripeFee: OWNER_MONEY.stripeFee,
+    split,
+    stripeFee: OWNER_MONEY.stripeFee, callerCommission: CALLER_COMMISSION,
     callers: [...callers.values()].sort((a, b) => b.owedCents - a.owedCents || a.name.localeCompare(b.name)),
     owedToCallersCents: sum([...callers.values()], (c) => c.owedCents),
     recurring, clients: clients.map(({ startedAt, endedAt, ...c }) => ({ ...c, startedAt, endedAt })), months,
