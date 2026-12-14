@@ -11,6 +11,7 @@ import { normPhone, fmtPhone, phonesInText, phonesInTelLinks, streetsInText, nor
 const F = (id, cat, weight, effort, title) => (status, found, why, fix) => ({ id, cat, weight, effort, title, status, found, why, fix });
 const list = (a, n = 6) => (a.length > n ? a.slice(0, n).join(', ') + ` and ${a.length - n} more` : a.join(', '));
 const plural = (n, w, ws = w + 's') => `${n} ${n === 1 ? w : ws}`;
+const cap = (s) => String(s).replace(/^./, (c) => c.toUpperCase());
 const pathOf = (u) => { try { return new URL(u).pathname; } catch { return ''; } };
 
 // shared derived data, computed once per snapshot
@@ -19,16 +20,17 @@ export function derive(snap) {
   const pages = snap.pages || [];
   const home = pages[0] || { url: snap.home?.url, html: snap.home?.html || '' };
   const homeHost = (() => { try { return new URL(home.url).hostname.replace(/^www\./, ''); } catch { return ''; } })();
-  const internal = (u) => u && /^https?:$/.test(u.protocol) && u.hostname.replace(/^www\./, '') === homeHost;
+  const scope = snap.scope || '/';
+  const internal = (u) => u && /^https?:$/.test(u.protocol) && u.hostname.replace(/^www\./, '') === homeHost && u.pathname.startsWith(scope);
   const allLinks = pages.flatMap((p) => H.links(p.html, p.url));
-  const blocks = pages.flatMap((p) => H.jsonLd(p.html));
+  const blocks = pages.flatMap((p) => H.jsonLd(p.html).map((b) => ({ ...b, page: p.url })));
   const nodes = flatten(blocks);
   const texts = pages.map((p) => H.visibleText(p.html));
   const allText = texts.join(' \n ');
   const internalUrls = new Set();
-  for (const l of allLinks) if (internal(l.url)) internalUrls.add(l.url.origin + l.url.pathname.replace(/\/+$/, '/'));
-  for (const u of snap.sitemap?.urls || []) { try { const x = new URL(u); if (internal(x)) internalUrls.add(x.origin + x.pathname.replace(/\/+$/, '/')); } catch { /* skip */ } }
-  const d = { pages, home, homeHost, internal, allLinks, blocks, nodes, texts, allText, internalUrls: [...internalUrls], homeText: texts[0] || '' };
+  for (const l of allLinks) if (internal(l.url)) internalUrls.add(l.url.origin + l.url.pathname.replace(/\/*$/, '/'));
+  for (const u of snap.sitemap?.urls || []) { try { const x = new URL(u); if (internal(x)) internalUrls.add(x.origin + x.pathname.replace(/\/*$/, '/')); } catch { /* skip */ } }
+  const d = { pages, home, homeHost, scope, internal, allLinks, blocks, nodes, texts, allText, internalUrls: [...internalUrls], homeText: texts[0] || '' };
   snap._d = d;
   return d;
 }
@@ -139,14 +141,19 @@ export function checkPageSpeed(snap) {
 export function checkSchemaValid(snap) {
   const f = F('schema-valid', 'schema', 3, 'quick', 'Structured data present and readable');
   const { blocks, nodes } = derive(snap);
-  const bad = blocks.filter((b) => !b.ok);
+  const bad = blocks.filter((b) => !b.ok || b.repaired);
   if (!blocks.length) {
     const micro = derive(snap).pages.flatMap((p) => H.microdataTypes(p.html));
     if (micro.length) return f('warn', `No JSON-LD found, but the pages use older microdata markup (${list([...new Set(micro)])}).`, 'Google recommends JSON-LD; it is easier to keep correct and complete.', 'Move the markup to a JSON-LD block in the page head.');
     return f('fail', `No structured data (JSON-LD) found on the ${plural(derive(snap).pages.length, 'page')} we checked.`, 'Structured data states your business facts (name, address, phone, hours, services) in a format machines read without guessing.', 'Add a JSON-LD block with LocalBusiness markup (we do this as part of every package).');
   }
-  if (bad.length) return f('fail', `${plural(bad.length, 'structured data block')} could not be read because of a syntax error (${bad[0].error}).`, 'A block with a syntax error is ignored completely by Google and other readers.', 'Fix the JSON syntax (often a trailing comma or an unescaped quote), then test it with Google’s Rich Results Test.');
   const types = [...new Set(nodes.flatMap(typesOf))];
+  if (bad.length) {
+    const where = list([...new Set(bad.map((b) => pathOf(b.page) || '/'))], 3);
+    const good = blocks.length - bad.length;
+    const kind = bad.some((b) => b.repaired) ? 'a syntax error (for example a line break inside a text value or a trailing comma)' : 'a syntax error';
+    return f(good ? 'warn' : 'fail', `${plural(bad.length, 'structured data block')} on ${where} ${bad.length === 1 ? 'has' : 'have'} ${kind}: ${bad[0].error}.${good ? ` The other ${plural(good, 'block')} read fine${types.length ? ` (${list(types)})` : ''}.` : ''}`, 'Strict readers skip a block with a syntax error, so the facts in it may never be used.', `Fix the JSON on ${where} (often a line break inside a description, a trailing comma or an unescaped quote), then test the page with Google’s Rich Results Test.`);
+  }
   return f('pass', `Found ${plural(blocks.length, 'readable JSON-LD block')} with these types: ${list(types) || 'none'}.`, 'Readable structured data lets machines read your facts without guessing.', 'Nothing to fix.');
 }
 
@@ -154,7 +161,8 @@ export function checkLocalBusiness(snap) {
   const f = F('schema-localbusiness', 'schema', 6, 'quick', 'LocalBusiness markup');
   const { nodes } = derive(snap);
   const lb = nodes.find((n) => typesOf(n).some(isLocalType));
-  if (!lb) return f('fail', 'No LocalBusiness markup (or a type of it such as Plumber, Dentist or Restaurant) was found.', 'This is the markup that tells Google and AI tools what kind of business you are, where you are, and how to reach you.', 'Add LocalBusiness JSON-LD (use the most specific type) with name, address, telephone, url, opening hours, area served and sameAs links to your profiles.');
+  const org = nodes.find((n) => typesOf(n).some((t) => t === 'Organization' || t === 'Corporation'));
+  if (!lb) return f('fail', `No LocalBusiness markup (or a type of it such as Plumber, Dentist or Restaurant) was found on the ${plural(derive(snap).pages.length, 'page')} we read${org ? '. There is Organization markup, which names the company but not where it is or how to reach it' : ''}.`, 'This is the markup that tells Google and AI tools what kind of business you are, where you are, and how to reach you.', 'Add LocalBusiness JSON-LD (use the most specific type) with name, address, telephone, url, opening hours, area served and sameAs links to your profiles.');
   const a = addressOf(lb);
   const missing = [];
   if (!text(lb.name)) missing.push('name');
@@ -162,6 +170,8 @@ export function checkLocalBusiness(snap) {
   if (!text(lb.telephone)) missing.push('telephone');
   const nice = ['url', 'openingHoursSpecification', 'image', 'sameAs', 'geo', 'priceRange'].filter((k) => !lb[k] && !(k === 'openingHoursSpecification' && lb.openingHours));
   const type = typesOf(lb).join('/');
+  const broken = derive(snap).blocks.some((b) => b.repaired && flatten([b]).includes(lb));
+  if (broken) return f('warn', `Found ${type} markup for “${text(lb.name) || 'your business'}”, but it sits in a block with a syntax error, so strict readers skip it.${missing.length ? ` It is also missing ${list(missing)}.` : ''}`, 'This is the markup that tells Google and AI tools what kind of business you are, where you are, and how to reach you. It only helps if it can be read.', `Fix the syntax error in that block (see “Structured data present and readable”)${missing.length ? `, and add ${list(missing)}` : ''}.`);
   if (missing.length) return f('warn', `Found ${type} markup, but it is missing ${list(missing)}.`, 'Incomplete markup leaves machines guessing about the facts that matter most for local searches.', `Add ${list(missing)}${nice.length ? `, and ideally ${list(nice)}` : ''}.`);
   if (nice.length > 2) return f('warn', `Found ${type} markup with name, address and phone, but without ${list(nice)}.`, 'Hours, photos and profile links help assistants answer “are they open now?” and confirm you are the same business everywhere.', `Add ${list(nice)}.`);
   return f('pass', `Found complete ${type} markup for “${text(lb.name)}”.`, 'This tells machines exactly who you are, where, and how to reach you.', 'Nothing to fix. Keep it in sync when hours or phone numbers change.');
@@ -217,6 +227,21 @@ export function checkReviewSchema(snap) {
 
 // ---------- 3. Content ----------
 
+// "Acme Plumbing is a plumber serving Tulsa and nearby towns." (no "a dentist company", no "a HVAC")
+export function exampleLine(input = {}) {
+  const name = input.name || 'Your business';
+  const words = String(input.industry || '').trim().split(/\s+/).filter(Boolean).map((w) => (/^[A-Z]{2,}$/.test(w) ? w : w.toLowerCase()));
+  if (/^services?$/i.test(words[words.length - 1] || '')) words.pop();
+  const last = (words[words.length - 1] || '').toLowerCase();
+  const sing = (w) => (/ss$/.test(w) ? w : w.replace(/s$/, ''));
+  const noun = /^(company|business|firm|practice|shop|office|clinic|agency|salon|studio|contractor|store|center|spa|gym|restaurant|bakery|cafe|dealer|dealership)s?$/.test(last)
+    || /(er|or|ist|ian|ey|ant|ent)s?$/.test(last);
+  if (words.length && noun) words[words.length - 1] = sing(words[words.length - 1]);
+  const what = !words.length ? 'local business' : noun ? words.join(' ') : `${words.join(' ')} company`;
+  const article = /^(hvac|[aeiou]|hour|honest)/i.test(what) && !/^(uni|use|one|euro)/i.test(what) ? 'an' : 'a';
+  return `${name} is ${article} ${what} serving ${input.city || 'your city'} and nearby towns.`;
+}
+
 export function checkTitleMeta(snap) {
   const f = F('content-title', 'content', 3, 'quick', 'Page title and description');
   const html = snap.home?.html || '';
@@ -227,7 +252,7 @@ export function checkTitleMeta(snap) {
   const says = [];
   if (city && tl.includes(city)) says.push('your city');
   if (terms.some((w) => tl.includes(w))) says.push('what you do');
-  if (!t) return f('fail', 'The homepage has no title tag.', 'The title is the first line search engines and AI tools read about the page.', `Add a title like “${snap.input?.industry || 'Your service'} in ${snap.input?.city || 'Your City'} | ${snap.input?.name || 'Your Business'}”.`);
+  if (!t) return f('fail', 'The homepage has no title tag.', 'The title is the first line search engines and AI tools read about the page.', `Add a title like “${cap(snap.input?.industry || 'Your service')} in ${snap.input?.city || 'Your City'} | ${snap.input?.name || 'Your Business'}”.`);
   const found = `Title: “${t.slice(0, 90)}”. ${d ? `Description: “${d.slice(0, 120)}${d.length > 120 ? '…' : ''}”.` : 'No meta description.'}`;
   if (says.length === 2 && d.length >= 50) return f('pass', found, 'A clear title and description tell machines what you do and where, in one line.', 'Nothing to fix.');
   const fixes = [];
@@ -249,7 +274,7 @@ export function checkAnswerFirst(snap) {
   const hasWhat = terms.some((w) => opening.includes(w));
   const quote = `Main heading: “${h1 ? h1.text.slice(0, 80) : 'none'}”. First paragraph: “${(paras[0] || 'none').slice(0, 140)}${paras[0] && paras[0].length > 140 ? '…' : ''}”.`;
   const why = 'AI assistants lift short, direct statements. An opening like “We are a licensed plumber serving Tulsa since 2009” is easy to quote; a slogan is not.';
-  const fix = `Open the homepage with one plain sentence: who you are, what you do, and where. For example: “${snap.input?.name || 'Your business'} is a ${snap.input?.industry || 'local'} company serving ${snap.input?.city || 'your city'} and nearby towns.”`;
+  const fix = `Open the homepage with one plain sentence: who you are, what you do, and where. For example: “${exampleLine(snap.input)}”`;
   if (hasCity && hasWhat) return f('pass', quote, why, 'Nothing to fix.');
   if (hasCity || hasWhat) return f('warn', quote + ` It mentions ${hasCity ? 'your city' : 'your service'} but not ${hasCity ? 'your service' : 'your city'}.`, why, fix);
   return f('fail', quote + ' It does not say what you do or where.', why, fix);
@@ -269,24 +294,27 @@ export function checkQuestions(snap) {
 }
 
 const SERVICE_PATH = /\/(services?|what-we-do|our-work|treatments?|procedures?|practice-areas?|solutions|repairs?|installations?|menu)(\/|$)/i;
-const NOT_SERVICE = /\/(about|contact|blog|news|privacy|terms|careers|jobs|reviews?|testimonials?|faq|gallery|team|login|cart|shop|tag|category|author|wp-|feed)(\/|$)/i;
+const NOT_SERVICE = /\/(about|about-us|contact|contact-us|blog|news|privacy|privacy-policy|terms|careers|jobs|reviews?|testimonials?|faqs?|gallery|team|our-team|login|cart|shop|tag|category|author|wp-|feed|locations?|service-areas?|areas?-we-serve|cities|financing|coupons?|specials?|request-appointment|appointments?|schedule|book|get-a-quote|quote|estimate|sitemap|search|thank-you|accessibility)(\/|$)/i;
+// words that show up in service page addresses across trades and practices ("/drain-sewer/", "/teeth-whitening/")
+const SERVICE_WORDS = /(repair|replace|install|clean|inspect|maint|emergency|drain|sewer|leak|water-heater|furnace|boiler|heat|cool|air-cond|\bac\b|hvac|duct|roof|gutter|siding|window|door|paint|floor|remodel|kitchen|bath|basement|deck|fence|concrete|paving|landscap|lawn|tree|pest|termite|mold|restoration|plumb|electric|wiring|panel|generator|solar|lock|garage|appliance|pool|septic|well-|pump|moving|storage|towing|brake|tire|oil-change|transmission|engine|diagnostic|detail|collision|dent|implant|whitening|veneer|crown|orthodont|invisalign|braces|extraction|root-canal|cleaning|exam|cosmetic|pediatric|family|botox|filler|laser|facial|massage|chiropract|therapy|rehab|injury|divorce|custody|criminal|dui|estate|probate|bankruptcy|immigration|tax|bookkeep|account|payroll|insurance|mortgage|grooming|boarding|vaccin|haircut|color|balayage|nails?|wax|catering|wedding|residential|commercial)/i;
 
 export function servicePages(snap) {
-  const { internalUrls, allLinks, internal } = derive(snap);
+  const { internalUrls, allLinks, internal, scope } = derive(snap);
+  const rel = (p) => (scope !== '/' && p.startsWith(scope) ? '/' + p.slice(scope.length) : p);
   const terms = industryTerms(snap.input?.industry);
   const found = new Set();
-  for (const u of internalUrls) {
-    const p = pathOf(u);
-    if (p === '/' || NOT_SERVICE.test(p)) continue;
+  const consider = (u, linkText = '') => {
+    const p = rel(pathOf(u));
+    if (p === '/' || NOT_SERVICE.test(p)) return;
+    const segs = p.split('/').filter(Boolean);
+    const last = (segs[segs.length - 1] || '').toLowerCase();
     if (SERVICE_PATH.test(p) && p.replace(SERVICE_PATH, '/').replace(/\/+$/, '').length > 1) found.add(u); // /services/drain-cleaning, not /services/
     else if (terms.some((w) => p.toLowerCase().includes(w))) found.add(u);
-  }
-  for (const l of allLinks) {
-    if (!internal(l.url)) continue;
-    const p = l.url.pathname;
-    if (p === '/' || NOT_SERVICE.test(p)) continue;
-    if (terms.some((w) => l.text.toLowerCase().includes(w)) && p.length > 1) found.add(l.url.origin + p.replace(/\/+$/, '/'));
-  }
+    else if (segs.length <= 2 && !/^\d+$/.test(last) && SERVICE_WORDS.test(last)) found.add(u); // /drain-sewer/, /teeth-whitening/
+    else if (linkText && terms.some((w) => linkText.toLowerCase().includes(w))) found.add(u);
+  };
+  for (const u of internalUrls) consider(u);
+  for (const l of allLinks) if (internal(l.url)) consider(l.url.origin + l.url.pathname.replace(/\/+$/, '/'), l.text);
   return [...found];
 }
 
@@ -301,17 +329,31 @@ export function checkServicePages(snap) {
   return f('fail', 'Found no individual service pages in your links or sitemap.', why, fix);
 }
 
-export function checkServiceArea(snap) {
-  const f = F('content-service-area', 'content', 4, 'project', 'Service-area pages');
-  const { internalUrls, allLinks, internal, allText } = derive(snap);
-  const city = snap.input?.city || '';
-  const cs = slug(city);
-  const areaPages = new Set();
+const AREA_PATH = /\/(service-areas?|areas?-we-serve|areas?-served|locations?|our-locations|offices?|cities|communities|where-we-work)(\/|$)/;
+
+export function areaPagesOf(snap) {
+  const d = derive(snap);
+  if (d.area) return d.area;
+  const { internalUrls, allLinks, internal } = d;
+  const cs = slug(snap.input?.city || '');
+  const out = new Set();
   for (const u of internalUrls) {
     const p = pathOf(u).toLowerCase();
-    if (/\/(service-areas?|areas?-we-serve|areas?-served|locations?|cities|communities|where-we-work)(\/|$)/.test(p) || (cs && cs.length > 2 && p.includes(cs))) areaPages.add(u);
+    if (AREA_PATH.test(p) || (cs && cs.length > 2 && p.includes(cs))) out.add(u);
   }
-  for (const l of allLinks) if (internal(l.url) && /areas? (we )?serve|service areas?|locations/i.test(l.text) && l.url.pathname.length > 1) areaPages.add(l.url.origin + l.url.pathname);
+  for (const l of allLinks) if (internal(l.url) && /areas? (we )?serve|service areas?|locations|our offices/i.test(l.text) && l.url.pathname.length > 1) out.add(l.url.origin + l.url.pathname.replace(/\/*$/, '/'));
+  d.area = [...out];
+  return d.area;
+}
+
+// several real locations: two or more location pages below a /locations/-style folder
+const multiLocation = (snap) => areaPagesOf(snap).filter((u) => /\/(locations?|offices?|our-locations)\/[^/]+/.test(pathOf(u))).length >= 2;
+
+export function checkServiceArea(snap) {
+  const f = F('content-service-area', 'content', 4, 'project', 'Service-area pages');
+  const { allText } = derive(snap);
+  const city = snap.input?.city || '';
+  const areaPages = new Set(areaPagesOf(snap));
   const mentionsCity = city && allText.toLowerCase().includes(city.toLowerCase());
   const why = 'When someone asks for “a roofer in Broken Arrow”, assistants look for pages that clearly connect you to that town.';
   const fix = `Create a page for each town you really serve (start with ${city || 'your main city'}), with local details: neighbourhoods, typical jobs there, travel times, and a review from a customer in that town. Avoid copy-pasted pages with only the town name changed.`;
@@ -369,6 +411,7 @@ export function checkPhone(snap) {
   if (!sorted.length) return f('fail', `We found no phone number in the text of the ${plural(pageCount, 'page')} we checked.`, 'Customers asking an assistant “who can I call?” need a number it can read. Numbers inside images or only in JavaScript cannot be read.', 'Put your main phone number as text (and a tap-to-call tel: link) in the header or footer of every page.');
   const shown = sorted.slice(0, 4).map(([d, c]) => `${fmtPhone(d)} on ${plural(c, 'page')}`).join('; ');
   if (sorted.length === 1) return f('pass', `One phone number used across the site: ${shown}.`, why, 'Nothing to fix. Use this exact number on Google and every directory.');
+  if (multiLocation(snap) && sorted.length <= Math.max(2, areaPagesOf(snap).length)) return f('pass', `Found ${sorted.length} phone numbers (${shown}), which fits a business with several locations.`, why, 'Nothing to fix. Make sure each location’s number matches its own Google listing.');
   return f('warn', `Found ${sorted.length} different phone numbers: ${shown}.`, why + ' Several numbers can be fine (separate lines or locations), but tracking numbers and old numbers cause mismatches.', 'Choose one main number for the business, show it the same way on every page, and use the same one on Google and directories. Keep call-tracking numbers off the footer and markup.');
 }
 
@@ -410,9 +453,11 @@ export function checkAddress(snap) {
   const { allText } = derive(snap);
   const why = 'An address (or for businesses that travel to customers, a clear list of areas served) is how assistants decide you are local to the person asking.';
   if (streets.size === 1) return f('pass', `One street address appears on the site: ${[...streets][0]}.`, why, 'Nothing to fix. Make sure it matches Google exactly.');
+  if (streets.size > 1 && multiLocation(snap)) return f('pass', `Found ${streets.size} street addresses (${list([...streets], 3)}), and the site has a page for each location.`, why, 'Nothing to fix. Keep each location’s address identical to its Google listing.');
   if (streets.size > 1) return f('warn', `Found ${streets.size} different street addresses: ${list([...streets], 3)}.`, why + ' Several addresses are fine for several locations, but old addresses cause mismatches.', 'Remove old addresses, and give each real location its own page with its own address and phone.');
   if (schemaAddr?.street) return f('warn', `Your markup has an address (${schemaAddr.street}), but it is not shown as text on the pages we checked.`, why, 'Show the address as text in the footer or contact page, matching the markup exactly.');
-  if (/\b(serving|service area|areas we serve|we serve)\b/i.test(allText) || zips.size) return f('pass', 'No street address shown, but the site states the area you serve.', why, 'Fine for businesses that travel to customers. List the specific towns you serve.');
+  if (multiLocation(snap)) return f('warn', `The site has ${plural(areaPagesOf(snap).length, 'location page')}, but no street address appeared on the ${plural(derive(snap).pages.length, 'page')} we read.`, why, 'Show each location’s full address as text on its location page and in the footer, matching Google exactly.');
+  if (/\b(serving|serves|service areas?|areas we serve|we serve|proudly serv\w+|locations in|offices? in)\b/i.test(allText) || zips.size || areaPagesOf(snap).length) return f('pass', 'No street address shown, but the site states the area you serve.', why, 'Fine for businesses that travel to customers. List the specific towns you serve.');
   return f('fail', 'We found no street address and no stated service area.', why, 'Show your address in the footer, or if you travel to customers, list the towns you serve.');
 }
 
@@ -463,10 +508,15 @@ export function checkReviews(snap) {
 export function checkAbout(snap) {
   const f = F('trust-about', 'trust', 2, 'quick', 'About page');
   const { allLinks, internal, internalUrls } = derive(snap);
-  const hit = allLinks.find((l) => internal(l.url) && (/\/(about|about-us|our-story|who-we-are|company)(\/|$)/i.test(l.url.pathname) || /^about( us)?$|our story|who we are/i.test(l.text)))
-    || internalUrls.find((u) => /\/(about|about-us|our-story|who-we-are)(\/|$)/i.test(pathOf(u)));
+  const ABOUT = /\/(about|about-us|our-story|who-we-are|company|our-company|history|our-history|why-choose-us|why-us)(\/|$)/i;
+  const cands = [
+    ...allLinks.filter((l) => internal(l.url) && (ABOUT.test(l.url.pathname) || /^(about( us)?|our story|who we are|our history|why choose us)$/i.test(l.text.trim()))).map((l) => l.url.pathname),
+    ...internalUrls.map(pathOf).filter((p) => ABOUT.test(p)),
+  ].sort((x, y) => x.split('/').length - y.split('/').length || x.length - y.length);
   const why = 'An About page answers “who is behind this business?”, which helps people and machines judge whether you are real and established.';
-  if (hit) return f('pass', `Found an About page (${hit.url ? hit.url.pathname : pathOf(hit)}).`, why, 'Nothing to fix. Make sure it says when you started, who runs it, and where.');
+  if (cands.length) return f('pass', `Found an About page (${cands[0]}).`, why, 'Nothing to fix. Make sure it says when you started, who runs it, and where.');
+  const team = internalUrls.map(pathOf).find((p) => /\/(team|our-team|meet-|staff|our-people)/i.test(p));
+  if (team) return f('warn', `We found no About page, but there is a team page (${team}).`, why, 'Add a short About page (or expand the team page): when you started, who owns the business, licences, the areas you serve, and what makes you different.');
   return f('fail', 'We found no About page.', why, 'Add an About page: the owner’s name and photo, the year you started, licences, the areas you serve, and what makes you different, with specifics.');
 }
 
@@ -485,25 +535,28 @@ export function checkTeam(snap) {
 export function checkLicenses(snap) {
   const f = F('trust-licenses', 'trust', 2, 'quick', 'Licences, insurance and certifications');
   const { allText } = derive(snap);
-  const hits = [...new Set((allText.match(/\b(licen[cs]ed|insured|bonded|certified|accredited|board[- ]certified|license\s*(?:#|no\.?|number)|lic\.?\s*#|bbb accredited|epa certified|nate certified|member of)\b/gi) || []).map((x) => x.toLowerCase()))];
+  const hits = [...new Set((allText.match(/\b(licen[cs]ed|insured|bonded|certified|accredited|board[- ]certified|license\s*(?:#|no\.?|number)|lic\.?\s*#|bbb accredited|epa certified|nate certified|dds|dmd|esq\.?|cpa|master (?:plumber|electrician))\b/gi) || []).map((x) => x.toLowerCase()))];
   const why = 'Licences and insurance are what customers check before hiring, and stating them (with numbers) is verifiable proof assistants can repeat.';
   if (hits.length >= 2) return f('pass', `The site mentions: ${list(hits)}.`, why, 'Nothing to fix. Include licence numbers where your trade has them.');
   if (hits.length === 1) return f('warn', `The site mentions only “${hits[0]}”.`, why, 'List every licence (with number), insurance, bond and certification, on the About page and in the footer.');
   return f('fail', 'We found no mention of licences, insurance or certifications.', why, 'If your trade is licensed, show the licence number. Mention insurance, bonding and certifications on the About page and in the footer.');
 }
 
+const CONTACT_PATH = /\/(contact|contact-us|request-appointment|appointments?|book(-online|-now|-an-appointment)?|booking|schedule(-online|-service|-an-appointment)?|get-a-quote|free-quote|quote|free-estimate|estimate)(\/|$)/i;
+const CONTACT_TEXT = /^(contact( us)?|get in touch|book( now| online| an appointment)?|request an? (appointment|quote|estimate)|schedule( now| online| service| an appointment)?|get a (free )?(quote|estimate)|free (quote|estimate))$/i;
+
 export function checkContact(snap) {
   const f = F('trust-contact', 'trust', 2, 'quick', 'Easy to contact');
-  const { allLinks, internal, pages, phones } = { ...derive(snap), ...napFacts(snap) };
+  const { allLinks, internal, pages, phones, telLinks } = { ...derive(snap), ...napFacts(snap) };
   const email = allLinks.some((l) => /^mailto:/i.test(l.href));
-  const form = pages.some((p) => /<form\b/i.test(p.html));
-  const contactPage = allLinks.some((l) => internal(l.url) && (/\/contact/i.test(l.url.pathname) || /^contact( us)?$/i.test(l.text)));
-  const tel = napFacts(snap).telLinks.length > 0;
-  const have = [phones.size && 'a phone number', tel && 'tap-to-call links', email && 'an email link', form && 'a form', contactPage && 'a contact page'].filter(Boolean);
+  const form = pages.some((p) => (p.html.match(/<form\b[^>]*>/gi) || []).some((t) => !/search/i.test(t)));
+  const contactPage = allLinks.some((l) => internal(l.url) && (CONTACT_PATH.test(l.url.pathname) || CONTACT_TEXT.test(l.text.trim())));
+  const tel = telLinks.length > 0;
+  const have = [phones.size && 'a phone number', tel && 'tap-to-call links', email && 'an email link', form && 'a form', contactPage && 'a contact or booking page'].filter(Boolean);
   const why = 'If people (and assistants) cannot quickly find how to reach you, the recommendation goes to someone they can reach.';
-  if (have.length >= 4) return f('pass', `Found ${list(have)}.`, why, 'Nothing to fix.');
-  const missing = ['a visible phone number', 'tap-to-call links', 'an email or contact form', 'a contact page'].filter((x, i) => ![phones.size, tel, email || form, contactPage][i]);
-  return f(have.length >= 2 ? 'warn' : 'fail', `Found ${have.length ? list(have) : 'no contact options'}. Missing: ${list(missing)}.`, why, `Add ${list(missing)}.`);
+  const missing = ['a phone number shown as text', 'tap-to-call (tel:) links', 'a contact or booking page'].filter((x, i) => ![phones.size, tel, contactPage || form || email][i]);
+  if (!missing.length) return f('pass', `Found ${list(have)}.`, why, 'Nothing to fix.');
+  return f(have.length ? 'warn' : 'fail', `Found ${have.length ? list(have) : 'no contact options'} on the ${plural(pages.length, 'page')} we read. Missing: ${list(missing)}.`, why, `Add ${list(missing)}${missing.includes('a phone number shown as text') ? ' in the header or footer of every page' : ''}.`);
 }
 
 export function checkProfiles(snap) {

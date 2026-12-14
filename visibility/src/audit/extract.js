@@ -48,7 +48,7 @@ const SPECIFIC_RES = [
   /\b(?:since|established|est\.?|founded(?: in)?)\s+(?:19|20)\d{2}\b/gi, // founding year
   /\b\d{1,3}\+?\s+(?:years?|yrs)\b/gi, // years of experience
   /\b\d[\d,]*\+?\s+(?:reviews?|customers?|clients?|jobs?|projects?|homes?|patients?|families|installs?|installations?|cars?|vehicles?)\b/gi,
-  /\b(?:license|lic\.?|licence)\s*(?:#|no\.?|number)?\s*:?\s*[A-Z0-9-]{4,}\b/gi, // license numbers
+  /\b(?:license|lic\.|licence)\s*(?:#|no\.?|number)?\s*:?\s*(?=[A-Z-]*\d)[A-Z0-9-]{4,}\b/gi, // license numbers (must contain a digit, so "licensed" is not one)
   /\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b/gi, // hours
   /\b(?:24\/7|same[- ]day|next[- ]day|within \d+ (?:hours?|minutes?|days?))\b/gi, // response promises
   /\b\d+(?:-|\s)(?:year|month|day)\s+(?:warranty|guarantee)\b/gi,

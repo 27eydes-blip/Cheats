@@ -85,7 +85,8 @@ test('a weak site gets specific, true failures', async () => {
   assert.equal(f['crawl-sitemap'].status, 'fail');
   assert.equal(f['crawl-mobile'].status, 'fail');
   assert.equal(f['schema-valid'].status, 'fail', 'trailing comma JSON-LD');
-  assert.equal(f['schema-localbusiness'].status, 'fail');
+  assert.equal(f['schema-localbusiness'].status, 'warn', 'the markup exists but sits in a broken block');
+  assert.match(f['schema-localbusiness'].found, /syntax error/);
   assert.equal(f['content-answer-first'].status, 'fail');
   assert.equal(f['content-specifics'].status, 'fail');
   assert.match(f['content-specifics'].found, /top-notch/);
