@@ -19,7 +19,7 @@ import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, CALLI
 import { CALL_SCRIPT } from './script.js';
 import { signup, verify } from './signup.js';
 import { forgot, resetPassword } from './reset.js';
-import { createPaymentLink, ensureStripeSchema, stripeConfigured } from '../stripe.js';
+import { createPaymentLink, ensureStripeSchema, stripeApi, stripeConfigured } from '../stripe.js';
 import { homeData, dayBounds } from './home.js';
 import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
@@ -359,13 +359,41 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // owners: a Stripe payment link for one closed deal (setup fee once + monthly subscription)
   if (at(/^\/deals\/(\d+)\/payment-link$/) && m === 'POST') {
     needAdmin();
-    const deal = await env.DB.prepare('SELECT d.id, d.package, l.business FROM deals d JOIN leads l ON l.id = d.lead_id WHERE d.id = ?').bind(int(p[1])).first();
+    const deal = await env.DB.prepare('SELECT d.id, d.package, d.closed_at, l.business FROM deals d JOIN leads l ON l.id = d.lead_id WHERE d.id = ?').bind(int(p[1])).first();
     if (!deal) throw new HttpError(404, 'Deal not found.');
     const terms = await env.DB.prepare('SELECT setup_cents, monthly_cents FROM deal_terms WHERE deal_id = ?').bind(deal.id).first();
     deal.package_name = PACKAGES.find((x) => x.id === deal.package)?.name || null;
     const link = await createPaymentLink(env, { deal, terms, siteUrl: siteUrl(env, req), userId: me.id }, deps.fetch || fetch);
     await log('stripe_link', deal.business, null);
     return json({ ok: true, url: link.url });
+  }
+  // owners: delete a deal recorded by mistake (or a test deal). Removes its commission rows, terms and Stripe
+  // records, turns its Stripe payment link off, and puts the lead back to Meeting Held. Typed business name confirms.
+  if (at(/^\/deals\/(\d+)$/) && m === 'DELETE') {
+    needAdmin();
+    const deal = await env.DB.prepare('SELECT d.id, d.lead_id, l.business FROM deals d JOIN leads l ON l.id = d.lead_id WHERE d.id = ?').bind(int(p[1])).first();
+    if (!deal) throw new HttpError(404, 'Deal not found.');
+    const b = await readJson(req);
+    if (str(b.confirmName, 200).trim().toLowerCase() !== String(deal.business).trim().toLowerCase()) throw new HttpError(400, `To confirm, type the business name exactly as shown: ${deal.business}`);
+    const paidOut = await env.DB.prepare('SELECT COUNT(*) n FROM commissions WHERE deal_id = ? AND paid_at IS NOT NULL').bind(deal.id).first('n');
+    if (paidOut) throw new HttpError(409, 'A commission on this deal was already paid to the caller. Undo that payment first.');
+    await ensureStripeSchema(env);
+    const pay = await env.DB.prepare('SELECT link_id FROM deal_payments WHERE deal_id = ?').bind(deal.id).first();
+    let linkNote = '';
+    if (pay?.link_id) {
+      try { await stripeApi(env, `payment_links/${pay.link_id}`, { active: false }, { fetchImpl: deps.fetch || fetch }); linkNote = ' Its Stripe payment link was turned off.'; }
+      catch { linkNote = ' Turn its payment link off in Stripe by hand (Payment Links).'; }
+    }
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM commissions WHERE deal_id = ?').bind(deal.id),
+      env.DB.prepare('DELETE FROM deal_terms WHERE deal_id = ?').bind(deal.id),
+      env.DB.prepare('DELETE FROM deal_payments WHERE deal_id = ?').bind(deal.id),
+      env.DB.prepare('DELETE FROM stripe_invoices WHERE deal_id = ?').bind(deal.id),
+      env.DB.prepare('DELETE FROM deals WHERE id = ?').bind(deal.id),
+      env.DB.prepare("UPDATE leads SET status = 'Meeting Held', updated_at = ? WHERE id = ? AND status = 'Closed Won' AND NOT EXISTS (SELECT 1 FROM deals WHERE lead_id = ? AND id != ?)").bind(now(), deal.lead_id, deal.lead_id, deal.id),
+    ]);
+    await log('deal_deleted', deal.business, pay ? 'had a Stripe payment link' : null);
+    return json({ ok: true, message: `Deal deleted. ${deal.business} is back to Meeting Held.${linkNote}` });
   }
   if (at(/^\/commissions\/(\d+)$/) && m === 'PATCH') {
     needAdmin();

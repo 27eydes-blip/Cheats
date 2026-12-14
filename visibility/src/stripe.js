@@ -57,10 +57,10 @@ export async function createPaymentLink(env, { deal, terms, siteUrl, userId }, f
   if (!terms || !(terms.monthly_cents > 0)) throw new HttpError(400, 'This deal has no monthly price, so it cannot be paid through Stripe. Mark payments by hand.');
   const opts = { fetchImpl };
   const name = `${deal.package_name || 'Gleyde Marketing'} plan: ${deal.business}`.slice(0, 200);
-  const monthly = await stripeApi(env, 'prices', { currency: STRIPE.currency, unit_amount: terms.monthly_cents, recurring: { interval: 'month' }, product_data: { name }, metadata: { deal_id: deal.id } }, { ...opts, idempotencyKey: `deal-${deal.id}-monthly` });
+  const monthly = await stripeApi(env, 'prices', { currency: STRIPE.currency, unit_amount: terms.monthly_cents, recurring: { interval: 'month' }, product_data: { name }, metadata: { deal_id: deal.id } }, { ...opts, idempotencyKey: `deal-${deal.id}-${deal.closed_at || 0}-monthly` });
   const items = [{ price: monthly.id, quantity: 1 }];
   if (terms.setup_cents > 0) {
-    const setup = await stripeApi(env, 'prices', { currency: STRIPE.currency, unit_amount: terms.setup_cents, product_data: { name: `Setup fee: ${deal.business}`.slice(0, 200) }, metadata: { deal_id: deal.id } }, { ...opts, idempotencyKey: `deal-${deal.id}-setup` });
+    const setup = await stripeApi(env, 'prices', { currency: STRIPE.currency, unit_amount: terms.setup_cents, product_data: { name: `Setup fee: ${deal.business}`.slice(0, 200) }, metadata: { deal_id: deal.id } }, { ...opts, idempotencyKey: `deal-${deal.id}-${deal.closed_at || 0}-setup` });
     items.push({ price: setup.id, quantity: 1 });
   }
   const link = await stripeApi(env, 'payment_links', {
@@ -69,7 +69,7 @@ export async function createPaymentLink(env, { deal, terms, siteUrl, userId }, f
     subscription_data: { metadata: { deal_id: deal.id } },
     restrictions: { completed_sessions: { limit: 1 } },
     after_completion: { type: 'redirect', redirect: { url: `${siteUrl}${STRIPE.thanksPath}` } },
-  }, { ...opts, idempotencyKey: `deal-${deal.id}-link` });
+  }, { ...opts, idempotencyKey: `deal-${deal.id}-${deal.closed_at || 0}-link` });
   await env.DB.prepare('INSERT INTO deal_payments (deal_id, link_id, url, created_by, created_at) VALUES (?, ?, ?, ?, ?)').bind(deal.id, link.id, link.url, userId || null, now()).run();
   return env.DB.prepare('SELECT * FROM deal_payments WHERE deal_id = ?').bind(deal.id).first();
 }
