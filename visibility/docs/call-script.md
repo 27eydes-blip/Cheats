@@ -1,86 +1,117 @@
 # Call script
 
-The short version sits beside the caller screen in the Command Center. This is the full version, with notes on why each part exists. Read it out loud a few times until it sounds like you, not like a script.
+The Call tab in the Command Center shows this script beside each lead, filled in with the business, the owner, the city and lines for the caller's niche. The words live in `src/cc/script.js`; change them there, then run `node scripts/call-script-docs.mjs` to rewrite this page. Read it out loud a few times until it sounds like you.
 
-**Before you dial:** check the compliance pill on the lead card. If it says the lead is outside calling hours, do not call. If the number is on the Do Not Call list, the Command Center will not let you log a call at all. Run the free check first ("Run the free check on their website" on the lead card) so you have something true and specific to say.
+## Why it is built this way
 
----
+- **Say who you are and why you are calling, right away.** In Gong's study of hundreds of millions of cold calls, stating the reason for the call roughly doubled the success rate. "Did I catch you at a bad time?" was the worst opener measured (about 2% success).
+- **Own the cold call and ask for 30 seconds.** The "permission-based" opener ("this is a cold call, can I take 30 seconds to tell you why I called?") scored about 11%, five times "bad time?".
+- **Be specific.** Every call leads with one true finding from the free check, and a line written for their trade.
+- **Do not pitch the front desk.** Ask them for directions to the owner, politely and honestly, and get a name and a time.
+- **Sell the free test drive, not the plan.** The only goal is a free 15-minute walkthrough with Sam and Tristan. Ask with two specific times, then confirm the email before hanging up.
+- **Let them talk.** Successful cold calls are about twice as long as failed ones.
 
-## 1. The 30-second opener
+Sources: [Gong: best and worst cold call openers](https://www.gong.io/blog/the-best-and-worst-cold-call-openers-backed-by-data-from-300m-calls), [Gong: cold call stats](https://www.gong.io/blog/cold-call-stats), [Gong: top cold call objections](https://www.gong.io/blog/we-found-the-top-objections-across-300m-cold-calls-heres-how-to-handle-them-all), [Kixie: calling medical and dental practices past the front desk](https://www.kixie.com/sales-blog/cold-calling-medical-dental-practices/).
 
-> Hi, is this **{owner}**? This is **{your name}** with Gleyde Technologies. I'll be quick, and you can tell me to get lost.
->
-> We help **{industry}** businesses in **{city}** show up when customers ask ChatGPT or Google's AI who to call. I ran a free check on **{business}**'s website and found a couple of specific things. Do you have 30 seconds for me to tell you what they are?
+Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search}, {hook} and {question} come from the niche table at the end; {fromPrice} is the lowest monthly plan in `src/config.js`.
 
-Why it works: you say who you are and why you are calling in the first ten seconds, you give them an easy way out, and you ask permission before you pitch. People who feel trapped hang up. People who feel respected listen.
+## Before you dial (20 seconds)
 
-If they say no: "No problem. Can I email you the report so you have it?" If yes, get the email, then thank them and end the call. If no, thank them and end the call.
+- Check the pill on the lead card says OK to call.
+- Run the free check if it has not been run. Pick the ONE finding you will mention.
+- Open your calendar in your head: have two real open times ready (tap Meeting booked to see them).
+- Stand up and smile. People hear it.
 
-## 2. Say something specific and true
+## If the front desk answers
 
-Read the "Say this" lines that the free check shows on the lead card. They come straight from what the check found on their site, for example:
+> Hi, this is {caller} with Gleyde Marketing. I'm hoping you can point me in the right direction. Who looks after how {business} shows up online, like your website and Google listing? Is that the owner?
 
-- "Your website tells ChatGPT's crawler it isn't allowed in."
-- "Your phone number on the contact page doesn't match the one in your Google-readable business data."
-- "There's no page on your site that says which towns you serve."
+> Great, what's their first name? ... Are they around for a quick minute?
 
-**Only say what the check actually found.** If a check shows "Not run", it means we could not test it, not that it failed. Do not guess. If you have not run the check, skip this step and go to discovery.
+## If the front desk asks what it's about
 
-## 3. Discovery questions
+> Sure. We ran a free check on how {business} shows up when people ask ChatGPT or Google's AI for {search} in {city}. There are a couple of things worth fixing, and I'd like to share them with the owner. It takes about a minute. Is now OK, or when's the best time to catch them?
 
-Ask two or three, then listen. Write what they say in the notes.
+## If the owner is out
 
-1. "How do most new customers find you today?"
-2. "Have you ever asked ChatGPT, or Google's AI answer, who the best {industry} in {city} is?"
-3. "Who looks after your website and your Google listing right now?"
-4. "If you could get more of one kind of job, what would it be?"
-5. "Roughly how many new customers do you need a month to have a good month?"
+> No problem. When's the best time to catch them? ... And what's their first name? ... Is there an email I can send the free report to, so they have it before I call back?
 
-You are listening for: they care about new customers, they have a website, and they are open to a 15-minute look. You are **not** trying to close a sale on this call.
+> Then log Callback with that time and their name. Thank them by name: front desks remember polite callers.
 
-## 4. The "ask ChatGPT live" moment
+## Opener (the owner is on the line)
 
-Only do this if they are curious. Never pressure.
+> Hi {owner}, this is {caller} with Gleyde Marketing. I'll be honest, this is a cold call. Can I take 30 seconds to tell you why I called, and then you can tell me if it's worth talking?
 
-> Want to try it with me right now? Open ChatGPT on your phone, or Google, and ask: "Who is the best {industry} in {city}?"
+> (Wait for a yes. Most people say "go ahead".)
 
-Then be quiet and let them read.
+## Why you called (the hook)
 
-- **If they are named:** "That's great, you're in a good spot. The walkthrough would be about keeping it that way and making sure the details it gives are right."
-- **If they are not named:** "That's exactly what the walkthrough is about. Sam and Tristan will show you what the AI tools can and can't see on your site."
-- **If they're named but details are wrong** (old phone, wrong hours): point it out calmly. That is a real, fixable problem.
+> {hook}
 
-Be honest: AI answers change from one person to the next and from day to day. One answer is a snapshot, not a verdict. Say so if they ask.
+> So I ran a free check on {business}'s website to see what those AI tools can actually read about you, and found a couple of things. The biggest one: [say ONE "Say this" line from the check, word for word].
 
-## 5. The audit offer and booking
+> Did you know about that?
 
-> Sam and Tristan, who run the company, do a free 15-minute online walkthrough of the full report. No obligation, and they won't promise you rankings, because nobody honestly can. They'll just show you what we found and what it would take to fix it.
->
-> I can see their open times right here. Does **[first open time]** or **[second open time]** work better?
->
-> And what email should I send the video link and your report to?
+## Two quick questions (then listen)
 
-Then, in the Command Center:
+> {question}
 
-1. Tap **Meeting booked** on the outcome bar. The booking form opens with real open slots from the shared admin calendar.
-2. Pick the time they chose, confirm their name and email, and book.
-3. Read back the confirmation text the screen shows you: the day, the time **in their time zone**, and that the link is in their email.
+> Have you ever asked ChatGPT, or Google, who the best {pro} in {city} is?
 
-The prospect gets an email with the video link, a calendar invite and their report link. Sam and Tristan get a copy.
+> Let them talk. Write what they say in the notes. Calls that book meetings are longer, not shorter.
 
-## 6. Voicemail (under 20 seconds)
+## Try it live (only if they are curious)
 
-> Hi {owner}, this is {your name} with Gleyde Technologies. I ran a free check on how {business} shows up when people ask AI assistants for a {industry} in {city}, and found a couple of things worth fixing. I'll send the report over, or you can call me back. Thanks!
+> Want to try it with me? Open ChatGPT on your phone and ask: "Who's a good {pro} in {city}?" ... What did it say?
 
-Then tap **Left voicemail**. Only promise to email the report if we have their email and you will actually send it.
+> If they are named: "Nice, the walkthrough is about keeping it that way and making sure the details are right." If not: "That's exactly what the walkthrough covers." AI answers change from day to day, so one answer is a snapshot, not a verdict.
 
-## 7. Never say
+## Book the walkthrough (ask with two times)
 
-- That we guarantee rankings, "page one", or that ChatGPT or Google will recommend them.
-- That we work with, for, or on behalf of Google, OpenAI, or any AI company.
-- That you are calling about an existing account, a problem with their listing, or anything "urgent" or "final notice".
-- That we have a secret technique, an inside contact, or a special partnership.
-- A competitor's name as if they are our client, unless they actually are and have agreed.
-- Anything the free check did not actually find.
+> Here's the easy next step. Sam and Tristan, who own the company, do a free 15-minute video walkthrough of your report. They'll show you what we found and what's worth fixing, even if you end up fixing it yourself. No pressure, and nobody will promise you rankings.
 
-**If they say "don't call me again" or "take me off your list":** say "I'm sorry for the interruption, I'll take you off our list right now." Tap **Do not call**. End the call. No pitch, no "but".
+> I've got [first open time] or [second open time]. Which works better?
+
+> Perfect. What's the best email for the video link and your report? ... (Read it back, letter by letter.)
+
+> Can you put it in your calendar now while I'm on the line? If anything comes up, just reply to the email and they'll move it.
+
+## If it's a no
+
+> Two no's means no. "No problem at all. Can I email you the free report so you have it?" Get the email, thank them, and end the call. A friendly no today can be a yes in three months.
+
+## Voicemail (under 20 seconds, only after a few tries)
+
+> Hi {owner}, this is {caller} with Gleyde Marketing. I ran a free check on how {business} shows up when people ask AI assistants for {search} in {city}, and found a couple of things worth fixing. Call me back, or reply to my email and I'll send the report. Thanks!
+
+## Never say
+
+- Never promise rankings, page one, or that ChatGPT or Google will recommend them. Never say we work with or for Google or OpenAI. Never pretend to be a customer, to know the owner, or to be calling about their account. Never say anything the check did not find.
+- If anyone asks not to be called again: "Sorry for the interruption, I'll take you off our list right now." Tap Do not call and end the call. No pitch, no "but".
+
+## Lines for each niche
+
+| Niche | {pro} | {customers} | {search} | {hook} | {question} |
+|---|---|---|---|---|---|
+| dentists | dentist | patients | a dentist taking new patients | When people move here or crack a tooth, more of them now ask ChatGPT or Google's AI "who's a good dentist near me taking new patients?", and the answer usually names just a few offices. | Are you taking new patients right now? Which kind would you want more of: cleanings, implants, Invisalign? |
+| chiropractors | chiropractor | patients | a chiropractor | When someone's back goes out, a lot of them now ask an AI "who's a good chiropractor near me?" before they ask a friend, and it names just a few practices. | Where do most of your new patients come from today? |
+| med spas | med spa | clients | a med spa for Botox or laser | People shopping for Botox, fillers or laser now ask ChatGPT "what's the best med spa near me?" and read the answer before they read reviews. | Which treatment would you most like to book more of? |
+| plumbers | plumber | customers | an emergency plumber | When a pipe bursts, people grab their phone and ask "who's a good plumber near me that can come today?", and more of them now ask an AI, which names just one or two companies. | How do most of your jobs come in today: calls, Google, referrals, Angi? |
+| hvac | HVAC company | customers | furnace or AC repair | When the furnace dies in January, people ask "who can fix my furnace today?", and more of them now ask ChatGPT or Google's AI, which names just a couple of companies. | Is it more install jobs or service calls you'd like more of? |
+| roofers | roofer | homeowners | a roofer for a roof replacement | After a storm, homeowners ask "who's a reliable roofer near me?", and more of them now ask an AI, which names only a few companies. | Do you mostly do replacements, repairs, or insurance work? |
+| electricians | electrician | customers | a licensed electrician | When the power acts up or they need a panel upgrade, people now ask an AI "who's a good licensed electrician near me?", and it names just a few. | Is it more residential or commercial work you'd like more of? |
+| landscaping | landscaper | homeowners | a landscaping or lawn company | When spring hits, homeowners ask "who's a good landscaper near me?", and more of them now ask ChatGPT, which names just a few companies. | Is spring already booked up, or is there room for more jobs? |
+| contractors | contractor | homeowners | a contractor for a remodel | Before a big remodel, homeowners now ask an AI "who's a trustworthy contractor near me?", and it names just a few companies. | What's your favourite kind of project, the kind you'd want ten more of? |
+| painters | painter | homeowners | a house painter | People looking for a painter now ask ChatGPT "who's a good house painter near me?", and it names just a few companies. | Is it mostly interior or exterior work you'd like more of? |
+| pest control | pest control company | customers | pest control | When someone finds mice or bed bugs, they want help today, and more of them ask an AI "who's the best pest control near me?", which names just one or two. | Do you do more one-time jobs or ongoing plans? Which would you like more of? |
+| cleaning | cleaning company | clients | a house cleaning service | People looking for a cleaner now ask ChatGPT "who's a reliable house cleaning service near me?", and it names just a few companies. | Are you looking for more recurring clients or more one-time deep cleans? |
+| auto repair | auto repair shop | customers | an honest mechanic | When the check-engine light comes on, people now ask an AI "where's an honest mechanic near me?", and it names just a few shops. | Do you have open bays most weeks, or are you booked solid? |
+| towing | towing company | drivers | a tow truck | When someone's stranded on the side of the road, they ask their phone for a tow, and more of them now ask an AI, which names just one or two companies. | Do most of your calls come from drivers directly, or from motor clubs and police rotations? |
+| personal injury lawyers | personal injury lawyer | clients | a car accident lawyer | After a crash, people now ask ChatGPT "who's the best car accident lawyer near me?", and the answer names just a few firms. | What kind of cases would you like more of? |
+| veterinarians | vet | pet owners | a vet taking new patients | New pet owners and people who just moved now ask an AI "who's a good vet near me?", and it names just a few clinics. | Are you taking new clients right now? |
+| gyms | gym | members | a gym or personal trainer | People looking to get in shape now ask ChatGPT "what's the best gym near me?", and it names just a few places. | When do most of your new members sign up, and how do they find you? |
+| hair salons | hair salon | clients | a good hair salon | People looking for a new stylist now ask an AI "what's the best hair salon near me?", and it names just a few salons. | Do your stylists have open chairs during the week? |
+| barbers | barbershop | clients | a good barber | Guys new to the area now ask their phone "where's a good barber near me?", and more of them ask an AI, which names just a few shops. | Are your chairs full most days, or is there room for more walk-ins? |
+| insurance agents | insurance agent | clients | an insurance agent | When people shop for home or auto insurance, more of them now ask ChatGPT "who's a good local insurance agent?", and it names just a few. | Which lines would you most like to write more of? |
+| real estate agents | real estate agent | clients | a real estate agent | Before they sell or buy, people now ask an AI "who's the best real estate agent in this area?", and it names just a few agents. | Are you looking for more listings or more buyers right now? |
+| (any other) | business like yours | customers | a business like yours | More customers now ask ChatGPT or Google's AI "who's the best near me?" before they call anyone, and the answer usually names just a few businesses. | How do most new customers find you today? |
