@@ -59,9 +59,31 @@ export function jsonLd(html) {
     const type = (attr('<x ' + m[1] + '>', 'type') || '').toLowerCase().trim();
     if (type !== 'application/ld+json') continue;
     const raw = m[2].trim().replace(/^<!\[CDATA\[|\]\]>$/g, '');
-    try { out.push({ ok: true, data: JSON.parse(raw) }); } catch (e) { out.push({ ok: false, error: String(e.message || e).slice(0, 140) }); }
+    try { out.push({ ok: true, data: JSON.parse(raw) }); } catch (e) {
+      const error = String(e.message || e).slice(0, 140);
+      // Many site builders emit raw line breaks inside strings or a trailing comma. That is a real
+      // error (strict readers skip the block), but the facts in it are still there, so we read a
+      // repaired copy and the checks say the facts sit in a broken block, instead of saying the
+      // markup does not exist.
+      try { out.push({ ok: true, repaired: true, error, data: JSON.parse(repairJson(raw)) }); } catch { out.push({ ok: false, error }); }
+    }
   }
   return out;
+}
+
+// raw control characters inside strings -> spaces; trailing commas before } or ] removed
+export function repairJson(raw) {
+  let out = '', inStr = false, esc = false;
+  for (const ch of String(raw)) {
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      else if (ch < ' ') { out += ' '; continue; }
+    } else if (ch === '"') inStr = true;
+    out += ch;
+  }
+  return out.replace(/,(\s*[}\]])/g, '$1');
 }
 
 // microdata itemtype URLs (schema.org/LocalBusiness etc.), as a fallback signal
