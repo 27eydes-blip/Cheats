@@ -38,6 +38,11 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Run Rust tests
+        # Daemons that tests start (some auto-spawned, e.g. by `bsk doctor`) would otherwise download the
+        # latest public bsk release and replace target/debug/bsk mid-run, so later tests talk to a
+        # different protocol version. Only "off" disables auto-update.
+        env:
+          BSK_AUTO_UPDATE: "off"
         run: cargo test --workspace --locked
 
   windows-daemon:

@@ -27,7 +27,7 @@ fn command(home: &Path, args: &[&str]) -> Command {
         .env("USERPROFILE", home)
         .env("BSK_REQUEST_HELP", "off")
         .env("BSK_AUTO_START", "0")
-        .env("BSK_AUTO_UPDATE", "0")
+        .env("BSK_AUTO_UPDATE", "off")
         .env("RUST_LOG", "warn")
         .env_remove("BSK_CANCEL_ON_STDIN_CLOSE")
         .kill_on_drop(true)
@@ -127,7 +127,10 @@ async fn start_with_protocol(protocol: &str) -> (tempfile::TempDir, Child, Ws) {
         panic!("missing handshake")
     };
     let handshake: ResponseFrame = serde_json::from_str(&text).unwrap();
-    assert!(matches!(handshake.body, ResponseBody::Ok(_)));
+    assert!(
+        matches!(handshake.body, ResponseBody::Ok(_)),
+        "handshake was not accepted: {text}"
+    );
     (temp, daemon, ws)
 }
 

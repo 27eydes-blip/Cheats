@@ -44,7 +44,7 @@ fn bsk_status_json_returns_structured_payload() {
     let start = Command::new(bsk_bin())
         .args(["daemon", "start", "--port", "0", "--daemon-idle", "60s"])
         .env("BSK_HOME", &home)
-        .env("BSK_AUTO_UPDATE", "0")
+        .env("BSK_AUTO_UPDATE", "off")
         .output()
         .unwrap();
     assert!(

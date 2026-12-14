@@ -8,3 +8,7 @@
 **/dsh-plugin-browserskill/src/client/bsk-ui.nomodule.css
 # Hunt (hunt/) is a separate project with its own style and its own CI (.github/workflows/hunt.yml).
 hunt/**
+# Gleyde Marketing site (visibility/) is a separate project with its own style and its own CI (.github/workflows/visibility.yml).
+visibility/**
+# Glydaway (glydaway/) is a separate project with its own CI (.github/workflows/glydaway.yml).
+glydaway/**
