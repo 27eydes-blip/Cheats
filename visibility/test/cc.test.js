@@ -579,3 +579,69 @@ test('accounts: waiting, deactivated, temporary passwords, reset links and the a
   assert.ok(has('password_changed', 'Alex Caller'));
   assert.ok(has('password_reset', 'Alex Caller'));
 });
+
+test('Stripe: payment link per deal, signed webhooks mark commission owed once', async () => {
+  const { env, api } = await setup();
+  const { signPayload, verifySignature } = await import('../src/stripe.js');
+  await importLeads(env, CSV);
+  const lead = (await api('sam', 'GET', '/leads?q=acme')).body.leads[0];
+  const deal = (await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', callerId: 3 })).body;
+  assert.equal((await api('sam', 'GET', '/payouts')).body.stripe, false);
+  assert.equal((await api('sam', 'POST', `/deals/${deal.dealId}/payment-link`, {})).status, 503, 'no keys: a clear message');
+
+  env.STRIPE_SECRET_KEY = 'rk_test_x'; env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
+  const calls = [];
+  const fakeStripe = { fetch: async (url, init) => {
+    const body = new URLSearchParams(init.body);
+    calls.push({ url, body, auth: init.headers.authorization });
+    const id = url.endsWith('/prices') ? `price_${calls.length}` : 'plink_1';
+    return new Response(JSON.stringify({ id, url: url.endsWith('/payment_links') ? 'https://buy.stripe.com/test_abc' : undefined }), { status: 200 });
+  } };
+  assert.equal((await api('alex', 'POST', `/deals/${deal.dealId}/payment-link`, {}, fakeStripe)).status, 403, 'owners only');
+  const link = await api('sam', 'POST', `/deals/${deal.dealId}/payment-link`, {}, fakeStripe);
+  assert.equal(link.status, 200, JSON.stringify(link.body));
+  assert.equal(link.body.url, 'https://buy.stripe.com/test_abc');
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].body.get('unit_amount'), '200000'); assert.equal(calls[0].body.get('recurring[interval]'), 'month');
+  assert.equal(calls[1].body.get('unit_amount'), '100000'); assert.equal(calls[1].body.get('recurring[interval]'), null, 'setup fee is charged once');
+  assert.equal(calls[2].body.get('subscription_data[metadata][deal_id]'), String(deal.dealId));
+  assert.equal(calls[2].auth, 'Bearer rk_test_x');
+  assert.equal((await api('sam', 'POST', `/deals/${deal.dealId}/payment-link`, {}, fakeStripe)).body.url, link.body.url, 'one link per deal');
+  assert.equal(calls.length, 3);
+  assert.equal((await api('sam', 'GET', '/payouts')).body.deals[0].payment.url, link.body.url);
+
+  let n = 0;
+  const hook = async (type, object, { secret = 'whsec_test', t = Math.floor(Date.now() / 1000) } = {}) => {
+    const raw = JSON.stringify({ id: `evt_${++n}`, type, data: { object } });
+    const sig = `t=${t},v1=${await signPayload(secret, t, raw)}`;
+    const r = await worker.fetch(new Request(BASE + '/api/stripe/webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': sig }, body: raw }), env, ctx);
+    return { status: r.status, body: await r.json(), raw };
+  };
+  const owed = async () => (await env.DB.prepare('SELECT month FROM commissions WHERE deal_id = ? AND client_paid_at IS NOT NULL ORDER BY month').bind(deal.dealId).all()).results.map((r) => r.month);
+  assert.equal((await hook('invoice.paid', { id: 'in_1' }, { secret: 'wrong' })).status, 400, 'bad signature refused');
+  assert.equal((await hook('invoice.paid', { id: 'in_1' }, { t: Math.floor(Date.now() / 1000) - 600 })).status, 400, 'old signature refused');
+  assert.equal(await verifySignature('whsec_test', 't=1,v1=00', '{}'), false);
+
+  // new API shape: the deal id sits under parent.subscription_details
+  const first = await hook('invoice.paid', { id: 'in_1', amount_paid: 300000, billing_reason: 'subscription_create', parent: { subscription_details: { subscription: 'sub_1', metadata: { deal_id: String(deal.dealId) } } } });
+  assert.equal(first.status, 200);
+  assert.deepEqual(await owed(), [0, 1], 'first invoice = setup fee + month 1');
+  await hook('checkout.session.completed', { subscription: 'sub_1', metadata: { deal_id: String(deal.dealId) }, customer_details: { email: 'dana@acme.example' } });
+  // old API shape, found by subscription id only
+  await hook('invoice.paid', { id: 'in_2', amount_paid: 200000, subscription: 'sub_1' });
+  assert.deepEqual(await owed(), [0, 1, 2]);
+  await hook('invoice.paid', { id: 'in_2', amount_paid: 200000, subscription: 'sub_1' });
+  assert.deepEqual(await owed(), [0, 1, 2], 'the same invoice twice counts once');
+  await hook('invoice.paid', { id: 'in_3', amount_paid: 200000, subscription: 'sub_1' });
+  await hook('invoice.paid', { id: 'in_4', amount_paid: 200000, subscription: 'sub_1' });
+  assert.deepEqual(await owed(), [0, 1, 2, 3], 'month 4 has no commission');
+  const pay = (await api('sam', 'GET', '/payouts')).body.deals[0].payment;
+  assert.equal(pay.paid_invoices, 4); assert.equal(pay.customer_email, 'dana@acme.example');
+  // replaying the same event id does nothing
+  const again = await worker.fetch(new Request(BASE + '/api/stripe/webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': `t=${Math.floor(Date.now() / 1000)},v1=${await signPayload('whsec_test', Math.floor(Date.now() / 1000), first.raw)}` }, body: first.raw }), env, ctx);
+  assert.equal((await again.json()).duplicate, true);
+  const acts = (await api('sam', 'GET', '/activity')).body.activity.map((a) => a.action);
+  assert.ok(acts.includes('stripe_paid') && acts.includes('stripe_link') && acts.includes('stripe_signed_up'));
+  const mine = (await api('alex', 'GET', '/my/commission')).body.commissions;
+  assert.equal(mine.filter((c) => c.client_paid_at).length, 4, 'the caller sees it as owed to them');
+});

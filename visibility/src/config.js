@@ -76,6 +76,10 @@ export const PACKAGES = [
 // the Team page; a deal keeps the rates it was recorded with.
 export const CALLER_COMMISSION = { setupPct: 25, monthlyPct: 25, months: 3 };
 
+// Stripe: clients pay a payment link (setup fee once + the monthly price as a subscription).
+// thanksPath: where Stripe sends the client after paying.
+export const STRIPE = { currency: 'usd', thanksPath: '/?paid=1' };
+
 // Meetings: the 15-minute online walkthrough.
 export const MEETINGS = {
   // the presenters' time zone: availability is entered in it, and the team's days and weeks follow it
