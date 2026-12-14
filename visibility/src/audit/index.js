@@ -120,7 +120,7 @@ export async function gather(input, deps = {}) {
   const botsP = Promise.all(BOT_UAS.map((b) => safeFetch(home.url, fx, { userAgent: b.ua, maxBytes: 32_000 })
     .then((r) => ({ token: b.token, status: r.status })).catch(() => ({ token: b.token, status: 0 }))))
     .then((list) => list.filter((x) => x.status)); // a timeout is not evidence of blocking
-  const placesP = env.GOOGLE_PLACES_API_KEY ? places(input, home.url, env.GOOGLE_PLACES_API_KEY, fx.fetch) : Promise.resolve(null);
+  const placesP = env.GOOGLE_PLACES_API_KEY ? placesAllowed(env).then((ok) => (ok ? places(input, home.url, env.GOOGLE_PLACES_API_KEY, fx.fetch) : { error: 'our daily limit of Google lookups was reached; it resets within 24 hours' })) : Promise.resolve(null);
   const psiP = env.PAGESPEED_API_KEY ? pagespeed(home.url, env.PAGESPEED_API_KEY, fx.fetch) : Promise.resolve(null);
 
   const robots = await robotsP;
@@ -189,6 +189,15 @@ async function findSitemap(origin, robots, fx) {
     } catch { /* try next */ }
   }
   return { ok: false, tried, urls: [] };
+}
+
+// Every audit makes one Places lookup, so the audits saved in the last 24 hours are the count.
+export async function placesAllowed(env, now = Date.now()) {
+  if (!env.DB) return true;
+  try {
+    const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM audits WHERE created_at > ?').bind(now - 86_400_000).first();
+    return (r?.n ?? 0) < LIMITS.placesLookupsPerDay;
+  } catch { return false; } // if we cannot count, do not spend
 }
 
 // Google Places API (New) text search. Only fixed Google endpoints, so no SSRF guard needed.

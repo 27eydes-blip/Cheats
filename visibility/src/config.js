@@ -229,6 +229,9 @@ export const LIMITS = {
   forgotPerIpPerHour: 5,
   resetPerIpPerHour: 10,
   maxPagesPerAudit: 8,
+  // Google Places lookups (one per audit). 30 a day stays under Google's 1,000 free Text Search
+  // Enterprise calls a month, so the reviews and Google-listing checks never create a bill.
+  placesLookupsPerDay: 30,
   fetchTimeoutMs: 8000,
   maxBodyBytes: 1_500_000,
   maxRedirects: 5,

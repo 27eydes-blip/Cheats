@@ -103,3 +103,13 @@ test('wording: licence numbers need a digit, example sentences read naturally', 
   assert.equal(exampleLine({ name: 'Acme', city: 'Tulsa', industry: 'HVAC' }), 'Acme is an HVAC company serving Tulsa and nearby towns.');
   assert.equal(exampleLine({ name: 'Acme', city: 'Tulsa', industry: 'landscaping services' }), 'Acme is a landscaping company serving Tulsa and nearby towns.');
 });
+
+test('Google Places lookups stop at the daily limit, so the free tier is never exceeded', async () => {
+  const { placesAllowed } = await import('../src/audit/index.js');
+  const { LIMITS } = await import('../src/config.js');
+  const db = (n) => ({ prepare: () => ({ bind: () => ({ first: async () => ({ n }) }) }) });
+  assert.equal(await placesAllowed({ DB: db(LIMITS.placesLookupsPerDay - 1) }), true);
+  assert.equal(await placesAllowed({ DB: db(LIMITS.placesLookupsPerDay) }), false);
+  assert.equal(await placesAllowed({ DB: { prepare: () => { throw new Error('down'); } } }), false);
+  assert.ok(LIMITS.placesLookupsPerDay * 31 < 1000);
+});
