@@ -70,9 +70,9 @@ Rules for every objection:
 
 ### "We tried marketing before and got burned."
 
-> I'm sorry, that's frustrating, and you're right to be careful. That's why the first step is free: the report shows exactly what we found, and Sam and Tristan will tell you if it's something you can fix yourself. Nothing to sign on the call.
+> I'm sorry, that's frustrating, and you're right to be careful. That's why the first step is free: the report shows exactly what we found, and Sam and Tristan will tell you if it's something you can fix yourself. Nothing to sign on the call, and our plans have no minimum term.
 
-> Plans have a 3-month minimum. Let Sam and Tristan explain the terms; don't guess.
+> Let Sam and Tristan explain the details; don't guess.
 
 ### "Can you guarantee I'll show up in ChatGPT?"
 

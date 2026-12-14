@@ -102,7 +102,7 @@ export function reportHtml(m, token) {
     <div class="plan">${plan}</div></section>
 
   <section aria-labelledby="pk-h" class="break-before"><h2 id="pk-h">What we would do for you</h2>
-    <p class="section-intro muted">Our team makes these fixes remotely on a monthly plan. The setup fee is paid once, and every plan has a 3-month minimum. We cannot promise rankings or that any AI tool will name you: results depend on your business and your market. We can promise the work above, done properly, and a monthly report of what changed.</p>
+    <p class="section-intro muted">Our team makes these fixes remotely on a monthly plan. The setup fee is paid once, and there is no minimum term. We cannot promise rankings or that any AI tool will name you: results depend on your business and your market. We can promise the work above, done properly, and a monthly report of what changed.</p>
     <div class="pkgs">${pk}</div>
     <div class="result-cta no-print"><h3>Talk it through</h3><p class="muted">Book a free 15-minute online walkthrough with ${e(BRAND.presenters.join(' and '))}.</p><div class="actions"><a class="btn" href="/#book">Book a walkthrough</a><a class="btn ghost" href="mailto:${e(BRAND.contactEmail)}">${e(BRAND.contactEmail)}</a></div></div></section>
 
