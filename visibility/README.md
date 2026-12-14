@@ -154,6 +154,19 @@ Set plain variables in `wrangler.jsonc` under `vars`. Set secrets with `npx wran
 | `PAGESPEED_API_KEY` | secret | optional | Enables the PageSpeed Insights check. Without it, that check shows "Not run". |
 | `LEADS_SYNC_TOKEN` | secret | optional | Only for running the leads pull by hand from your own computer (32+ random characters). The monthly GitHub job does not need it: it signs in with GitHub's OIDC token, which the Worker checks against `LEAD_AUTOFILL.github`. |
 | `MEETING_VIDEO_URL` | var | optional | A fixed video room (Zoom or Google Meet) for every meeting. Without it, each meeting gets its own Jitsi Meet link. |
+| `STRIPE_SECRET_KEY` | secret | for Stripe | A Stripe **restricted** key with write access to Prices and Payment Links only. Used to make one payment link per closed deal. |
+| `STRIPE_WEBHOOK_SECRET` | secret | for Stripe | The signing secret (`whsec_...`) of the webhook endpoint `https://gleydemarketing.com/api/stripe/webhook`. |
+
+## Stripe payments
+
+Owners make a payment link for each closed deal on **Payouts**. It charges the setup fee once and the monthly price every month (a subscription). When Stripe reports a paid invoice, the matching caller commission is marked owed on its own: the first paid invoice covers the setup fee and month 1, each later one the next month. Code: `src/stripe.js`.
+
+Setup (once, in the Stripe dashboard):
+1. Developers > API keys > Create restricted key. Give it **Write** on Prices and Payment Links and nothing else. Save it with `npx wrangler secret put STRIPE_SECRET_KEY`.
+2. Developers > Webhooks > Add endpoint: `https://gleydemarketing.com/api/stripe/webhook`, events `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`. Save its signing secret with `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.
+3. Try it in test mode first (test keys and a test webhook), with card 4242 4242 4242 4242.
+
+Refunds and failed payments only show in the Activity log: undo a client payment by hand on Payouts if needed.
 
 ## Automatic leads
 

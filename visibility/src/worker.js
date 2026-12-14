@@ -5,10 +5,12 @@
 //   GET  /api/health    liveness
 //   GET  /r/<token>     shareable report (and /r/<token>.pdf)
 //   POST /api/leads-sync  monthly automatic-leads upload from GitHub (OIDC sign-in)
+//   POST /api/stripe/webhook  Stripe payment events (signed), mark caller commission owed
 //   /api/cc/*           Command Center API (login required), UI at /cc/
 //   everything else     static site from ./public
 // Every response, static or not, leaves with the security headers from http.js.
 
+import { handleStripeWebhook } from './stripe.js';
 import { withSecurity, err, HttpError, sameOrigin, cacheControl } from './http.js';
 import { handleAudit, handleContact, siteUrl } from './public.js';
 import { buildReport, reportHtml } from './report.js';
@@ -44,6 +46,8 @@ export async function route(req, env, ctx, deps) {
   if (p.startsWith('/api/')) {
     // machine-to-machine (Bearer token, no cookies), so it sits before the same-origin check
     if (p === '/api/leads-sync') return handleSync(req, env, deps);
+    // Stripe signs its calls (checked in handleStripeWebhook), so it also sits before the same-origin check
+    if (p === '/api/stripe/webhook' && req.method === 'POST') return handleStripeWebhook(req, env);
     if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) return err(403, 'Cross-site request refused.');
     if (p === '/api/health') return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
     if (p === '/api/audit' && req.method === 'POST') return handleAudit(req, env, ctx, deps);

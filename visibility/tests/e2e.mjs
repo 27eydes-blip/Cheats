@@ -322,6 +322,7 @@ try {
   await admin.goto(url + '/team/#/payouts');
   await admin.waitForSelector('.panel tbody tr');
   assert.equal(await admin.locator('.panel tbody tr').count(), 4);
+  assert.match(await admin.textContent('#view'), /Stripe is not set up yet/, 'without keys, Payouts says so');
   await admin.locator('button:has-text("Client paid")').first().click();
   await admin.waitForSelector('button:has-text("Mark paid to caller")');
   await admin.click('button:has-text("Mark paid to caller")');
