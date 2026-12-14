@@ -154,9 +154,9 @@ async function boot() {
 
 const VIEWS = [
   ['home', 'Home'], ['call', 'Call'], ['leads', 'Leads'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['compliance', 'Compliance'],
-  ['mypay', 'My pay', 'caller'], ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true], ['activity', 'Activity', true],
+  ['mypay', 'My pay', 'caller'], ['money', 'Money', true], ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true], ['activity', 'Activity', true],
 ];
-const viewLabel = (k, label) => label;
+const viewLabel = (k, label) => (k === 'leaderboard' && !isAdmin() ? 'My stats' : label); // callers see only their own numbers
 function renderNav() {
   const nav = $('#cc-nav');
   put(nav, ...VIEWS.filter((v) => !v[2] || (v[2] === 'caller' ? !isAdmin() : isAdmin())).map(([k, label]) => el('a', { href: `#/${k}`, 'data-view': k, text: viewLabel(k, label) })));
@@ -185,7 +185,7 @@ async function route() {
   showTab();
   const view = $('#view');
   put(view, el('p', { class: 'muted', text: 'Loading…' }));
-  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, payouts: viewPayouts, mypay: viewMyPay, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
+  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, money: viewMoney, payouts: viewPayouts, mypay: viewMyPay, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
   try { await fn(view); } catch (e) { put(view, errorBox(e)); }
   const v = VIEWS.find((x) => x[0] === name) || ['home', 'Home'];
   document.title = `${viewLabel(v[0], v[1])} | Command Center`;
@@ -293,12 +293,13 @@ function upcomingList(rows, showBooker) {
 }
 async function viewHome(view) {
   const h = await api('GET', '/home');
-  const teamGoal = card('Team goal this week', meter(h.team.weekBooked, h.team.weekGoal, 'Audits booked by the team'));
-  const hours = card('Best hour to call', hoursChart(h.team.bestHours));
-  if (h.role !== 'admin') {
+  const caller = h.role !== 'admin';
+  const teamGoal = card(caller ? 'Your goal this week' : 'Team goal this week', meter(h.team.weekBooked, h.team.weekGoal, caller ? 'Audits you booked' : 'Audits booked by the team'));
+  const hours = card(caller ? 'Your best hour to call' : 'Best hour to call', hoursChart(h.team.bestHours));
+  if (caller) {
     const t = h.today;
     const e = h.earnings;
-    const r = h.rank;
+    const w = h.week;
     put(view,
       el('div', { class: 'home-head' }, el('div', {}, el('h1', { class: 'm-0', text: `Hi ${ME.name.split(' ')[0]}` }),
         el('p', { class: 'muted m-0', text: `${h.niche ? `Your niche: ${h.niche}` : 'No niche yet. An admin will set one.'} · ${plural(h.openLeads, 'lead')} left to call` })),
@@ -311,9 +312,8 @@ async function viewHome(view) {
         card('Your upcoming audits', upcomingList(h.upcoming, false)),
         card('Earnings', el('div', { class: 'stats-strip tight' }, tile(money(e.owedCents), 'owed to you'), tile(money(e.upcomingCents), 'coming as clients pay'), tile(money(e.paidCents), 'paid so far')),
           el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
-        card('Leaderboard', r ? el('div', {}, el('p', { class: 'big-num m-0', text: `#${r.place} of ${r.of}` }),
-          el('p', { class: 'm-0', text: r.ahead ? `${plural(r.ahead.gap, 'more audit')} this week to pass ${r.ahead.name}.` : (r.booked ? 'You are in first place this week.' : 'Book an audit to get on the board.') }),
-          el('a', { href: '#/leaderboard', class: 'small', text: 'See the leaderboard' })) : el('p', { class: 'muted m-0', text: 'Make your first call to join the leaderboard.' })),
+        card('Your week', el('div', { class: 'stats-strip tight' }, tile(w.calls, 'calls'), tile(w.conversations, 'conversations'), tile(w.booked, 'audits booked')),
+          el('a', { href: '#/leaderboard', class: 'small', text: 'See your stats' })),
         teamGoal, hours));
     celebrate(h.game);
     return;
@@ -756,6 +756,15 @@ async function viewLeaderboard(view, weeksAgo = 0) {
   const s = await api('GET', `/stats?weeksAgo=${weeksAgo}`);
   const pick = el('select', { id: 'lb-week', class: 'inline', onchange: (e) => viewLeaderboard(view, Number(e.target.value)) },
     ['This week', 'Last week', '2 weeks ago', '3 weeks ago', '4 weeks ago'].map((t, i) => el('option', { value: String(i), selected: i === weeksAgo, text: t })));
+  if (!isAdmin()) {
+    // callers see only their own numbers (the server sends nothing about anyone else)
+    const r = s.me || { calls: 0, conversations: 0, meetingsBooked: 0, showRate: null, closeRate: null, callsToday: 0, dailyGoal: CFG.goals.dailyCalls, streak: 0 };
+    put(view, el('h1', { text: 'My stats' }), el('div', { class: 'row' }, el('label', { for: 'lb-week', text: 'Week' }), pick),
+      el('div', { class: 'stats-strip mt-1', id: 'my-stats' }, tile(r.calls, 'calls'), tile(r.conversations, 'conversations'), tile(r.meetingsBooked, 'meetings booked'),
+        tile(pct(r.showRate), 'show rate'), tile(pct(r.closeRate), 'close rate'), tile(`${r.callsToday}/${r.dailyGoal}`, 'calls today'), tile(r.streak ? plural(r.streak, 'day') : '—', 'streak')),
+      el('p', { class: 'small muted mt-1', text: `Only you and the owners see your numbers. Conversation = you spoke with someone. Show rate = meetings held ÷ meetings that have happened. Close rate = deals ÷ meetings held. Streak = days in a row at your daily call goal (weekends without calls do not break it). Daily goal: ${r.dailyGoal} calls.` }));
+    return;
+  }
   const cols = ['Caller', 'Calls', 'Conversations', 'Meetings booked', 'Show rate', 'Close rate', 'Today', 'Streak', ...(isAdmin() ? ['Revenue'] : [])];
   const top = s.top ? el('div', { class: 'top-caller' }, el('p', { class: 'eyebrow', text: weeksAgo ? 'Top caller that week' : 'Top caller this week' }), el('b', { text: s.top.name }),
     el('p', { class: 'm-0', text: `${s.top.meetingsBooked} meetings booked · ${s.top.conversations} conversations · ${s.top.calls} calls` })) : null;
@@ -795,10 +804,121 @@ async function viewCompliance(view) {
     el('div', { class: 'panel' }, el('h2', { text: 'Internal do-not-call list' }),
       el('form', { class: 'row', onsubmit: async (e) => { e.preventDefault(); try { await api('POST', '/dnc', { phone: phone.value, reason: reason.value }); viewCompliance(view); } catch (err) { status(st, err.message, false); } } },
         el('label', { for: 'dnc-phone', text: 'Phone' }), phone, el('label', { for: 'dnc-reason', text: 'Reason' }), reason, el('button', { class: 'btn small', type: 'submit', text: 'Add to list' })), st,
-      el('p', { class: 'small muted', text: `${numbers.length} number${numbers.length === 1 ? '' : 's'} blocked. Also check the National Do Not Call Registry for consumer numbers before calling them.` }),
+      el('p', { class: 'small muted', text: `${isAdmin() ? `${numbers.length} number${numbers.length === 1 ? '' : 's'} blocked.` : `You added ${numbers.length} number${numbers.length === 1 ? '' : 's'}. Numbers anyone adds are blocked for everyone; you see only your own.`} Also check the National Do Not Call Registry for consumer numbers before calling them.` }),
       numbers.length ? el('table', { class: 'tbl mt-1' }, el('thead', {}, el('tr', {}, ['Phone', 'Reason', 'Added', 'By', ''].map((t) => el('th', { scope: 'col', text: t })))),
         el('tbody', {}, numbers.map((n) => el('tr', {}, el('td', { text: n.phone }), el('td', { text: n.reason || '' }), el('td', { text: fmtTime(n.created_at) }), el('td', { text: n.added_by || '' }),
           el('td', {}, isAdmin() ? el('button', { class: 'btn small ghost', type: 'button', text: 'Remove', onclick: async () => { if (confirm(`Remove ${n.phone} from the do-not-call list?`)) { await api('DELETE', `/dnc/${n.phone_norm}`); viewCompliance(view); } } }) : null))))) : null));
+}
+
+// ---------- owners: money ----------
+// Everything about the business's money in one place. Owners only (the server refuses callers).
+const todayInput = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const monthName = (t) => new Intl.DateTimeFormat('en-US', { timeZone: TZ(), month: 'short', year: 'numeric' }).format(new Date(t));
+const dollars = (c) => '$' + Math.round((c || 0) / 100).toLocaleString('en-US');
+const signed = (c) => (c < 0 ? '−' + money(-c) : money(c || 0)); // c || 0 turns -0 into 0
+let MONEY_PERIOD = 'month';
+async function viewMoney(view, msg) {
+  const d = await api('GET', `/money?period=${MONEY_PERIOD}`);
+  const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite', id: 'money-status' });
+  if (msg) status(st, msg);
+  const pick = el('select', { id: 'money-period', class: 'inline', onchange: (e) => { MONEY_PERIOD = e.target.value; viewMoney(view); } },
+    Object.entries(d.periods).map(([k, t]) => el('option', { value: k, selected: k === d.period, text: t })));
+  const per = d.periodLabel.toLowerCase();
+  const r = d.revenue, c = d.costs, rec = d.recurring;
+  const line = (label, cents, cls) => el('div', { class: 'money-line' + (cls ? ' ' + cls : '') }, el('span', { text: label }), el('b', { text: signed(cents) }));
+
+  const flow = card(`Where the money went (${per})`,
+    line('Client payments', r.cents),
+    line('Caller commission', -c.commissionCents),
+    line(`Stripe fees (estimate, ${d.stripeFee.pct}% + ${money(d.stripeFee.fixedCents)} each)`, -c.stripeFeeCents),
+    line('Expenses', -c.expenseCents),
+    line('Profit', d.profitCents, 'total'),
+    el('p', { class: 'small muted m-0 mt-1', text: `${money(r.setupCents)} setup fees + ${money(r.monthlyCents)} monthly. ${money(r.stripeCents)} through Stripe, ${money(r.handCents)} marked paid by hand.` }));
+  const split = card('Profit split (draft)',
+    d.profitCents > 0 ? el('div', {}, ...d.split.owners.map((o) => line(`${o.name} (${o.pct}%)`, o.cents))) : el('p', { class: 'muted m-0', text: `No profit to split ${per}.` }),
+    el('p', { class: 'small muted m-0 mt-1', text: 'Draft until the written partner agreement is signed. Before taxes.' }));
+  const aside = card('Suggested set-aside (not decided)',
+    d.profitCents > 0 ? el('div', {}, ...d.setAside.buckets.map((b) => line(`${b.name} (${b.pct}%)`, b.cents))) : el('p', { class: 'muted m-0', text: `No profit to set aside ${per}.` }),
+    el('p', { class: 'small muted m-0 mt-1', text: 'Tristan’s suggested way to split profit. Not agreed yet: change it in config.js once you decide.' }));
+  const monthly = card('Monthly revenue right now',
+    el('div', { class: 'stats-strip tight' }, tile(dollars(rec.mrrCents), `a month from ${plural(rec.counts.billing, 'client')}`), tile(dollars(rec.arrCents), 'a year at this pace')),
+    line(`On hold, starts when you press Start billing (${rec.counts.hold})`, rec.holdCents),
+    line(`Signed, setup not paid yet (${rec.counts.waiting + rec.counts.nolink})`, rec.waitingCents),
+    rec.setupWaitingCents ? line('Setup fees still to collect', rec.setupWaitingCents) : null,
+    rec.counts.ended ? line(`Ended plans (${rec.counts.ended})`, rec.endedCents) : null);
+  const callerPay = el('section', { class: 'home-card wide' }, el('h2', { text: 'Caller pay' }),
+    d.callers.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Caller pay' }),
+      el('thead', {}, el('tr', {}, ['Caller', 'Owed now', 'Coming as clients pay', `Paid (${per})`].map((t, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: t })))),
+      el('tbody', {}, d.callers.map((x) => el('tr', {}, el('td', { text: x.name }), el('td', { class: 'num', text: money(x.owedCents) }), el('td', { class: 'num', text: money(x.waitingCents) }), el('td', { class: 'num', text: money(x.paidCents) }))))))
+      : el('p', { class: 'muted m-0', text: 'No caller commission yet.' }),
+    d.owedToCallersCents ? el('a', { href: '#/payouts', class: 'small', text: `Pay ${money(d.owedToCallersCents)} owed on Payouts` }) : null);
+
+  // last 12 months: one bar per month (collected) next to the numbers, so the table is the chart's data.
+  // Months before the first money in or out are left off.
+  const first = d.months.findIndex((m) => m.revenueCents || m.commissionCents || m.expenseCents);
+  const shown = d.months.slice(first < 0 ? d.months.length - 1 : first);
+  const max = Math.max(1, ...shown.map((m) => m.revenueCents));
+  const months = el('section', { class: 'home-card wide' }, el('h2', { text: shown.length === 12 ? 'Last 12 months' : 'By month' }),
+    el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl money-months' }, el('caption', { class: 'sr-only', text: 'Money by month, last 12 months' }),
+      el('thead', {}, el('tr', {}, ['Month', 'Client payments', 'Caller pay', 'Stripe fees', 'Expenses', 'Profit'].map((t, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: t })))),
+      el('tbody', {}, [...shown].reverse().map((m) => {
+        const bar = el('span', { class: 'money-bar', 'aria-hidden': 'true' });
+        bar.style.width = Math.round((100 * m.revenueCents) / max) + '%';
+        return el('tr', { title: `${monthName(m.start)}: ${money(m.revenueCents)} collected, ${signed(m.profitCents)} profit` },
+          el('td', { text: monthName(m.start) }),
+          el('td', { class: 'num' }, el('span', { class: 'money-cell' }, el('span', { class: 'money-track' }, bar), el('span', { text: money(m.revenueCents) }))),
+          el('td', { class: 'num', text: money(m.commissionCents) }), el('td', { class: 'num', text: money(m.stripeFeeCents) }), el('td', { class: 'num', text: money(m.expenseCents) }),
+          el('td', { class: 'num' + (m.profitCents < 0 ? ' neg' : ''), text: signed(m.profitCents) }));
+      })))));
+
+  const pill = (k) => ({ billing: 'pill ok', hold: 'pill maybe', ended: 'pill no' }[k] || 'pill');
+  const clients = el('section', { class: 'home-card wide' }, el('h2', { text: 'Clients' }),
+    d.clients.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Clients and what each has paid' }),
+      el('thead', {}, el('tr', {}, ['Client', 'Plan', 'Status', 'Monthly', 'Paid so far', 'Commission', 'Kept'].map((t, i) => el('th', { scope: 'col', class: i > 2 ? 'num' : null, text: t })))),
+      el('tbody', {}, d.clients.map((x) => el('tr', {},
+        el('td', {}, el('b', { text: x.business }), el('span', { class: 'small muted client-sub', text: `Closed ${fmtDay(x.closedAt)}${x.caller ? ` · ${x.caller}` : ''}` })),
+        el('td', { text: x.package || '—' }), el('td', {}, el('span', { class: pill(x.state), text: x.stateLabel })),
+        el('td', { class: 'num', text: x.monthlyCents == null ? '—' : money(x.monthlyCents) }), el('td', { class: 'num', text: money(x.collectedCents) }),
+        el('td', { class: 'num', text: money(x.commissionCents) }), el('td', { class: 'num', text: signed(x.keptCents) }))))))
+      : el('p', { class: 'muted m-0', text: 'No clients yet. Deals you record from a held meeting show up here.' }),
+    d.clients.length ? el('p', { class: 'small muted m-0 mt-1', text: 'Commission = caller commission earned on what the client paid. Kept = paid so far minus that commission and Stripe fees.' }) : null);
+
+  // expenses: add one (one-time or every month), stop a monthly one, delete a mistake
+  const label = el('input', { id: 'exp-label', maxlength: '120', placeholder: 'Google Workspace' });
+  const amount = el('input', { id: 'exp-amount', type: 'number', min: '0.01', step: '0.01', inputmode: 'decimal' });
+  const date = el('input', { id: 'exp-date', type: 'date', value: todayInput() });
+  const every = el('input', { id: 'exp-monthly', type: 'checkbox' });
+  const est = el('p', { class: 'form-status', role: 'status' });
+  const expAct = (path, method, body, ok) => async () => { try { await api(method, path, body); await viewMoney(view, ok); } catch (e) { status($('#money-status') || st, e.message, false); } };
+  const expenses = el('section', { class: 'home-card wide' }, el('h2', { text: 'Expenses' }),
+    el('form', { class: 'exp-form', onsubmit: async (e) => {
+      e.preventDefault();
+      try { await api('POST', '/expenses', { label: label.value, amount: amount.value, date: date.value, monthly: every.checked }); await viewMoney(view, `${label.value.trim()} added.`); }
+      catch (err) { status(est, err.message, false); }
+    } },
+      el('div', { class: 'field' }, el('label', { for: 'exp-label', text: 'What for' }), label),
+      el('div', { class: 'field' }, el('label', { for: 'exp-amount', text: 'Amount ($)' }), amount),
+      el('div', { class: 'field' }, el('label', { for: 'exp-date', text: 'Date paid' }), date),
+      el('label', { class: 'check' }, every, el('span', { text: 'Every month' })),
+      el('button', { class: 'btn', type: 'submit', text: 'Add expense' })), est,
+    d.expenses.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl mt-1' }, el('caption', { class: 'sr-only', text: 'Expenses' }),
+      el('thead', {}, el('tr', {}, ['What for', 'Amount', 'How often', 'From', `Counted (${per})`, ''].map((t, i) => el('th', { scope: 'col', class: i === 1 || i === 4 ? 'num' : null, text: t })))),
+      el('tbody', {}, d.expenses.map((x) => el('tr', {},
+        el('td', { text: x.label }), el('td', { class: 'num', text: money(x.amountCents) }),
+        el('td', { text: x.monthly ? (x.endedAt ? `Monthly, stopped ${fmtDay(x.endedAt)}` : 'Every month') : 'Once' }),
+        el('td', { text: fmtDay(x.spentAt) }), el('td', { class: 'num', text: money(x.periodCents) }),
+        el('td', {}, x.monthly && !x.endedAt ? el('button', { class: 'linkish small', type: 'button', text: 'Stop', 'aria-label': `Stop monthly expense: ${x.label}`, onclick: expAct(`/expenses/${x.id}`, 'PATCH', { stop: true }, `${x.label} stopped. Past months still count.`) }) : null, ' ',
+          el('button', { class: 'linkish small', type: 'button', text: 'Delete', 'aria-label': `Delete expense: ${x.label}`, onclick: () => { if (confirm(`Delete ${x.label}? Use this only for a mistake: it disappears from every month.`)) expAct(`/expenses/${x.id}`, 'DELETE', undefined, `${x.label} deleted.`)(); } })))))))
+      : el('p', { class: 'muted m-0 mt-1', text: 'No expenses yet. Add what the business pays for (tools, phone, domain, lawyer) so profit is real.' }),
+    d.monthlyExpenseCents ? el('p', { class: 'small muted m-0 mt-1', text: `Running monthly expenses: ${money(d.monthlyExpenseCents)} a month.` }) : null);
+
+  put(view,
+    el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Money' }), el('div', { class: 'row' }, el('label', { for: 'money-period', text: 'Show' }), pick)), st,
+    el('div', { class: 'stats-strip', id: 'money-top' },
+      tile(money(r.cents), `clients paid (${per})`), tile(signed(d.profitCents), `profit (${per})`),
+      tile(money(rec.mrrCents), 'monthly revenue now'), tile(money(d.owedToCallersCents), 'owed to callers now')),
+    el('div', { class: 'home-grid' }, flow, monthly, split, aside, callerPay, months, clients, expenses),
+    el('p', { class: 'small muted mt-1', text: 'Only Sam and Tristan see this page. Client payments are every paid Stripe invoice plus payments marked “Client paid (by hand)” on Payouts (a by-hand payment on a deal with no caller is not recorded, so it is not counted). Refunds are not taken off: check Stripe. Stripe fees are an estimate at the card rate. Caller commission counts when the client’s matching payment comes in. A monthly plan cancelled in Stripe stops counting on its own. Months are Eastern time.' }));
 }
 
 // ---------- admin: payouts ----------

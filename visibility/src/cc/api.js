@@ -6,7 +6,7 @@ import { requireUser, login, logout, changePassword, hashPassword, passwordProbl
 import { STATUSES, OUTCOMES, RETRY_MS, completeLead } from './constants.js';
 import { scoreLead, cityKey, REQUIRED_FOR } from './queue.js';
 import { leadsFromCsv } from './csv.js';
-import { openSlots, ics } from './calendar.js';
+import { openSlots, ics, zonedToUtc } from './calendar.js';
 import { leaderboard, weekStart } from './stats.js';
 import { ensureCommissionSchema, ratesFor, checkRates, commissionRows, commissionLabel, DEFAULT_RATES } from './commission.js';
 import { callingWindow, timezoneForState } from '../compliance.js';
@@ -24,6 +24,7 @@ import { homeData, dayBounds } from './home.js';
 import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
 import { topUp, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
+import { moneyData, ensureMoneySchema } from './money.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -241,7 +242,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
   if (path === '/caller/next' && m === 'GET') return json({ ok: true, ...(await nextLead(env, me, admin, int(url.searchParams.get('skip') || 0) || 0)) });
 
   // ---------- do not call ----------
-  if (path === '/dnc' && m === 'GET') return json({ ok: true, numbers: (await env.DB.prepare('SELECT d.phone_norm, d.reason, d.created_at, u.name AS added_by FROM dnc d LEFT JOIN users u ON u.id = d.added_by ORDER BY d.created_at DESC LIMIT 1000').all()).results.map((r) => ({ ...r, phone: fmtPhone(r.phone_norm) })) });
+  // the list blocks every number for everyone, but a caller only sees the numbers they added themselves
+  if (path === '/dnc' && m === 'GET') return json({ ok: true, mine: !admin, numbers: (await env.DB.prepare(`SELECT d.phone_norm, d.reason, d.created_at, u.name AS added_by FROM dnc d LEFT JOIN users u ON u.id = d.added_by ${admin ? '' : 'WHERE d.added_by = ?'} ORDER BY d.created_at DESC LIMIT 1000`).bind(...(admin ? [] : [me.id])).all()).results.map((r) => ({ ...r, phone: fmtPhone(r.phone_norm) })) });
   if (path === '/dnc' && m === 'POST') {
     const b = await readJson(req);
     const pn = normPhone(b.phone);
@@ -308,6 +310,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
     ]);
     const board = leaderboard({ users: users.results, calls: calls.results, meetings: meetings.results, deals: deals.results, from, to, includeRevenue: admin });
     const mine = board.rows.find((r) => r.userId === me.id) || null;
+    // callers see only their own numbers, never another caller's (Tristan, 2026-12-14)
+    if (!admin) return json({ ok: true, from, to, weeksAgo: weeksBack, rows: mine ? [mine] : [], top: null, me: mine, goals: CALLER_GOALS });
     return json({ ok: true, from, to, weeksAgo: weeksBack, rows: board.rows, top: board.top, me: mine, goals: CALLER_GOALS, ...(admin ? { revenueCents: board.rows.reduce((s, r) => s + (r.revenueCents || 0), 0) } : {}) });
   }
 
@@ -424,8 +428,44 @@ export async function handleCc(req, env, ctx, deps = {}) {
     return json({ ok: true });
   }
 
+  // ---------- owners: money (revenue, monthly revenue, caller pay, fees, expenses, profit) ----------
+  if (path === '/money' && m === 'GET') { needAdmin(); return json({ ok: true, ...(await moneyData(env, { period: url.searchParams.get('period') || 'month' })) }); }
+  if (path === '/expenses' && m === 'POST') {
+    needAdmin();
+    await ensureMoneySchema(env);
+    const b = await readJson(req);
+    const label = str(b.label, 120).trim();
+    if (!label) throw new HttpError(400, 'Say what the expense is for.');
+    const cents = Math.round(Number(b.amount) * 100);
+    if (!(cents > 0 && cents < 100_000_000)) throw new HttpError(400, 'Enter the amount in dollars.');
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? String(b.date).split('-').map(Number) : null;
+    if (!day) throw new HttpError(400, 'Pick the date it was paid.');
+    const spentAt = zonedToUtc(day[0], day[1], day[2], 12 * 60, MEETINGS.timezone);
+    if (!(spentAt > Date.UTC(2020, 0, 1) && spentAt < now() + 366 * 86400e3)) throw new HttpError(400, 'Pick a date between 2020 and a year from now.');
+    const r = await env.DB.prepare('INSERT INTO expenses (label, amount_cents, monthly, spent_at, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(label, cents, b.monthly ? 1 : 0, spentAt, me.id, now()).run();
+    await log('expense_added', label, `$${(cents / 100).toFixed(2)}${b.monthly ? ' a month' : ''}`);
+    return json({ ok: true, id: r.meta.last_row_id });
+  }
+  if (at(/^\/expenses\/(\d+)$/) && (m === 'PATCH' || m === 'DELETE')) {
+    needAdmin();
+    await ensureMoneySchema(env);
+    const e = await env.DB.prepare('SELECT * FROM expenses WHERE id = ?').bind(int(p[1])).first();
+    if (!e) throw new HttpError(404, 'Expense not found.');
+    if (m === 'DELETE') {
+      await env.DB.prepare('DELETE FROM expenses WHERE id = ?').bind(e.id).run();
+      await log('expense_deleted', e.label, `$${(e.amount_cents / 100).toFixed(2)}${e.monthly ? ' a month' : ''}`);
+      return json({ ok: true });
+    }
+    const b = await readJson(req);
+    if (b.stop !== true || !e.monthly || e.ended_at) throw new HttpError(400, 'Only a running monthly expense can be stopped.');
+    await env.DB.prepare('UPDATE expenses SET ended_at = ? WHERE id = ?').bind(now(), e.id).run();
+    await log('expense_stopped', e.label, 'no more monthly charges');
+    return json({ ok: true });
+  }
+
   // ---------- admin: team and messages ----------
   if (path === '/users' && m === 'GET') {
+    needAdmin(); // callers see no list of the team
     const { results } = await env.DB.prepare(`SELECT u.id, u.name, ${admin ? `u.email, u.active, u.daily_goal, u.payout_key, u.created_at, n.niche,
       (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = u.id AND l.status IN ${OPEN}) AS open_leads, cc.setup_pct, cc.monthly_pct, cc.months AS commission_months,` : ''} u.role
       FROM users u LEFT JOIN caller_niches n ON n.user_id = u.id ${admin ? 'LEFT JOIN caller_commission cc ON cc.user_id = u.id' : ''} ${admin ? '' : 'WHERE u.active = 1'} ORDER BY u.role, u.name`).all();
@@ -588,8 +628,9 @@ async function nextLead(env, me, admin, skip) {
 async function leadDetail(env, me, id) {
   const l = await getLeadFor(env, me, id);
   const dnc = l.phone_norm ? Boolean(await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(l.phone_norm).first()) : false;
-  const calls = (await env.DB.prepare('SELECT c.outcome, c.created_at, u.name FROM calls c LEFT JOIN users u ON u.id = c.user_id WHERE c.lead_id = ? ORDER BY c.created_at DESC LIMIT 50').bind(id).all()).results;
-  const meetings = (await env.DB.prepare('SELECT id, starts_at, status, prospect_email, video_link FROM meetings WHERE lead_id = ? ORDER BY starts_at DESC').bind(id).all()).results;
+  const calls = (await env.DB.prepare('SELECT c.outcome, c.created_at, c.user_id, u.name FROM calls c LEFT JOIN users u ON u.id = c.user_id WHERE c.lead_id = ? ORDER BY c.created_at DESC LIMIT 50').bind(id).all()).results
+    .map(({ user_id, ...c }) => (me.role === 'admin' || user_id === me.id ? c : { ...c, name: 'Someone else' })); // callers never see who else called
+  const meetings = (await env.DB.prepare(`SELECT id, starts_at, status, prospect_email, video_link FROM meetings WHERE lead_id = ? ${me.role === 'admin' ? '' : 'AND booked_by = ?'} ORDER BY starts_at DESC`).bind(id, ...(me.role === 'admin' ? [] : [me.id])).all()).results;
   let audit = null;
   if (l.audit_token) {
     const a = await env.DB.prepare('SELECT token, score, created_at, result_json FROM audits WHERE token = ?').bind(l.audit_token).first();

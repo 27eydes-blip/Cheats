@@ -163,7 +163,7 @@ Owners make a payment link for each closed deal on **Payouts**. At checkout the 
 
 Setup (once, in the Stripe dashboard):
 1. Developers > API keys > Create restricted key. Give it **Write** on Prices, Payment Links and Subscriptions and nothing else. Save it with `npx wrangler secret put STRIPE_SECRET_KEY`.
-2. Developers > Webhooks > Add endpoint: `https://gleydemarketing.com/api/stripe/webhook`, events `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`. Save its signing secret with `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.
+2. Developers > Webhooks > Add endpoint: `https://gleydemarketing.com/api/stripe/webhook`, events `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `customer.subscription.deleted` (the last one lets the Money tab stop counting a cancelled plan). Save its signing secret with `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.
 3. Try it in test mode first (test keys and a test webhook), with card 4242 4242 4242 4242.
 
 Refunds and failed payments only show in the Activity log: undo a client payment by hand on Payouts if needed.

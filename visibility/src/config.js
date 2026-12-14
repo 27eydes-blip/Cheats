@@ -82,6 +82,24 @@ export const CALLER_COMMISSION = { setupPct: 25, monthlyPct: 25, months: 3 };
 // presses "Start billing" on Payouts first. Billing is meant to start by that button, never on its own.
 export const STRIPE = { currency: 'usd', thanksPath: '/?paid=1', holdDays: 730 };
 
+// Owners' Money tab (Tristan, Dec 2026). Only Sam and Tristan see it.
+// stripeFee: an ESTIMATE of Stripe's card fee per payment (the standard US card rate). Bank (ACH)
+//   payments cost less. Check real fees in Stripe (Balances).
+// ownerSplit: what is left after caller commission, Stripe fees and expenses, split between the owners.
+//   DRAFT until the written partner agreement is signed.
+// setAside: Tristan's suggested way to split profit. A SUGGESTION, not decided: the Money tab labels it
+//   that way. Must add up to 100.
+export const OWNER_MONEY = {
+  stripeFee: { pct: 2.9, fixedCents: 30 },
+  ownerSplit: [{ name: 'Sam Eyde III', pct: 50 }, { name: 'Tristan Kerr', pct: 50 }],
+  setAside: [
+    { name: 'Taxes', pct: 30 },
+    { name: 'Reserve', pct: 15 },
+    { name: 'Owner pay', pct: 40 },
+    { name: 'Business', pct: 15 },
+  ],
+};
+
 // Meetings: the 15-minute online walkthrough.
 export const MEETINGS = {
   // the presenters' time zone: availability is entered in it, and the team's days and weeks follow it
