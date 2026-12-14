@@ -385,7 +385,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
       try { await stripeApi(env, `payment_links/${pay.link_id}`, { active: false }, { fetchImpl: deps.fetch || fetch }); linkNote = ' Its Stripe payment link was turned off.'; }
       catch { linkNote = ' Turn its payment link off in Stripe by hand (Payment Links).'; }
     }
-    await env.DB.batch([
+    const res = await env.DB.batch([
       env.DB.prepare('DELETE FROM commissions WHERE deal_id = ?').bind(deal.id),
       env.DB.prepare('DELETE FROM deal_terms WHERE deal_id = ?').bind(deal.id),
       env.DB.prepare('DELETE FROM deal_payments WHERE deal_id = ?').bind(deal.id),
@@ -394,7 +394,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
       env.DB.prepare("UPDATE leads SET status = 'Meeting Held', updated_at = ? WHERE id = ? AND status = 'Closed Won' AND NOT EXISTS (SELECT 1 FROM deals WHERE lead_id = ? AND id != ?)").bind(now(), deal.lead_id, deal.lead_id, deal.id),
     ]);
     await log('deal_deleted', deal.business, pay ? 'had a Stripe payment link' : null);
-    return json({ ok: true, message: `Deal deleted. ${deal.business} is back to Meeting Held.${linkNote}` });
+    const reset = res[res.length - 1]?.meta?.changes > 0;
+    return json({ ok: true, message: `Deal deleted.${reset ? ` ${deal.business} is back to Meeting Held.` : ''}${linkNote}` });
   }
   if (at(/^\/commissions\/(\d+)$/) && m === 'PATCH') {
     needAdmin();
