@@ -405,7 +405,7 @@ try {
   await caller.goto(url + '/team/#/mypay');
   await caller.waitForSelector('text=paid so far');
   const mp = await caller.textContent('#view');
-  assert.match(mp, /25% of setup \+ 25% of months 1-3/); assert.match(mp, /Setup fee/); assert.match(mp, /Paid/);
+  assert.match(mp, /25% of setup \+ 25% of months 1-3/); assert.doesNotMatch(mp, /default|your own rate|custom|other callers/i, 'no hint that rates differ'); assert.match(mp, /Setup fee/); assert.match(mp, /Paid/);
   await caller.screenshot({ path: out + 'cc-mypay.png', fullPage: true });
   assert.equal(await admin.locator('#cc-nav a[data-view=mypay]').count(), 0, 'owners use Payouts, not My pay');
   await admin.goto(url + '/team/#/home');

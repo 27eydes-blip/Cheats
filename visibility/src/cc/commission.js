@@ -39,4 +39,7 @@ export function commissionRows({ setupCents, monthlyCents, rates }) {
 }
 
 export const commissionLabel = (month) => (month === 0 ? 'Setup fee' : `Month ${month}`);
+// what a caller may see about their own rate: the numbers only. Never whether it differs from the default
+// (no "custom" flag), so nothing hints that other callers are paid more or less (Tristan, Dec 14 2026).
+export const ownRates = (r) => ({ setupPct: r.setupPct, monthlyPct: r.monthlyPct, months: r.months });
 export const ratesText = (r) => `${r.setupPct}% of setup + ${r.monthlyPct}% of months 1-${r.months}`;

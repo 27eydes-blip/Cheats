@@ -1192,7 +1192,7 @@ async function viewMyPay(view) {
   const deals = [];
   for (const c of d.commissions) { let g = deals.find((x) => x.id === c.deal_id); if (!g) deals.push(g = { id: c.deal_id, business: c.business, package: c.package, closed_at: c.closed_at, rows: [] }); g.rows.push(c); }
   put(view, el('h1', { text: 'My pay' }),
-    el('p', { class: 'muted', text: `You earn ${rateText(d.rates)} on every client you book who signs up${d.rates.custom ? ' (your own rate)' : ''}. Each part is owed once the client's matching payment comes in. Only you and the owners can see this.` }),
+    el('p', { class: 'muted', text: `You earn ${rateText(d.rates)} on every client you book who signs up. Each part is owed once the client's matching payment comes in. Only you and the owners can see this.` }),
     el('div', { class: 'stats-strip' },
       el('div', { class: 'stat' }, el('b', { text: money(sum((c) => c.client_paid_at && !c.paid_at)) }), el('span', { text: 'owed to you' })),
       el('div', { class: 'stat' }, el('b', { text: money(sum((c) => !c.client_paid_at)) }), el('span', { text: 'coming as clients pay' })),

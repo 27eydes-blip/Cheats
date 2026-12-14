@@ -8,7 +8,7 @@ import { scoreLead, cityKey, REQUIRED_FOR } from './queue.js';
 import { leadsFromCsv } from './csv.js';
 import { openSlots, ics, zonedToUtc } from './calendar.js';
 import { leaderboard, weekStart } from './stats.js';
-import { ensureCommissionSchema, ratesFor, checkRates, commissionRows, commissionLabel, DEFAULT_RATES } from './commission.js';
+import { ensureCommissionSchema, ratesFor, checkRates, commissionRows, commissionLabel, DEFAULT_RATES, ownRates } from './commission.js';
 import { callingWindow, timezoneForState } from '../compliance.js';
 import { normPhone, fmtPhone } from '../audit/extract.js';
 import { runAudit } from '../audit/index.js';
@@ -352,9 +352,10 @@ export async function handleCc(req, env, ctx, deps = {}) {
     await log('deal_recorded', lead.business, `${pkg.name}: $${setupCents / 100} setup + $${monthlyCents / 100}/mo${caller ? `, caller ${caller.name}` : ''}`);
     return json({ ok: true, dealId, caller: caller ? caller.name : null, rates, commissions: rows.map((x) => ({ ...x, label: commissionLabel(x.month) })) });
   }
-  // A caller's own commission: rate and every commission row that is theirs. Never other callers', never deal totals.
+  // A caller's own commission: rate and every commission row that is theirs. Never other callers', never deal totals,
+  // and never whether their rate is the default or their own (that would hint others are paid differently).
   if (path === '/my/commission' && m === 'GET') {
-    const rates = await ratesFor(env, me.id);
+    const rates = ownRates(await ratesFor(env, me.id));
     const rows = (await env.DB.prepare(`SELECT x.id, x.deal_id, x.month, x.pct, x.amount_cents, x.client_paid_at, x.paid_at, l.business, d.package, d.closed_at
       FROM commissions x JOIN deals d ON d.id = x.deal_id JOIN leads l ON l.id = d.lead_id WHERE x.user_id = ? ORDER BY d.closed_at DESC, x.month`).bind(me.id).all()).results;
     return json({ ok: true, rates, commissions: rows.map((x) => ({ ...x, label: commissionLabel(x.month) })) });
