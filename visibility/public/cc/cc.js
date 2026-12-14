@@ -161,12 +161,28 @@ function renderNav() {
   const nav = $('#cc-nav');
   put(nav, ...VIEWS.filter((v) => !v[2] || (v[2] === 'caller' ? !isAdmin() : isAdmin())).map(([k, label]) => el('a', { href: `#/${k}`, 'data-view': k, text: viewLabel(k, label) })));
 }
+// Looks only. On a phone the tabs scroll sideways: keep the current one in sight.
+function showTab() {
+  const nav = $('#cc-nav'), a = nav.querySelector('[aria-current="page"]');
+  if (a && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2;
+}
+// Looks only. On a phone each table row is shown as a small card (theme.css), so every cell
+// needs its column name: copy it from the table's header row into data-label.
+function labelTables(root) {
+  for (const t of root.querySelectorAll('table.tbl')) {
+    const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    if (!heads.length) continue;
+    for (const tr of t.querySelectorAll('tbody tr')) [...tr.children].forEach((td, i) => { if (heads[i] && td.dataset.label !== heads[i]) td.dataset.label = heads[i]; });
+  }
+}
+for (const id of ['view', 'dlg-body']) new MutationObserver(() => labelTables(document.getElementById(id))).observe(document.getElementById(id), { childList: true, subtree: true });
 window.addEventListener('hashchange', route);
 async function route() {
   if (!ME || ME.mustChangePassword) return;
   let name = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
   if (name === 'pipeline') name = 'leads'; // old bookmarks
   for (const a of document.querySelectorAll('#cc-nav a')) { if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  showTab();
   const view = $('#view');
   put(view, el('p', { class: 'muted', text: 'Loading…' }));
   const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, payouts: viewPayouts, mypay: viewMyPay, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
