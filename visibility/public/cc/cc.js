@@ -841,12 +841,15 @@ async function viewMoney(view, msg) {
   const fail = (e) => status($('#money-status') || st, e.message, false);
 
   // ---- overview ----
-  const flow = card(`Profit (${per})`,
+  const sp = d.split;
+  const flow = card(`Where the money went (${per})`,
     line('Client payments', r.cents),
-    line('Caller commission earned', -c.commissionCents),
-    line(`Stripe fees (estimate, ${d.stripeFee.pct}% + ${money(d.stripeFee.fixedCents)} each)`, -c.stripeFeeCents),
-    line('Expenses', -c.expenseCents),
-    line('Profit', d.profitCents, 'total'),
+    line('Caller commission', -sp.callerCents),
+    sp.owners.map((o) => line(`${o.name} (${o.pct}%)`, -o.cents)),
+    line('To the business account', sp.businessCents, 'total'),
+    line(`Stripe fees (estimate, ${d.stripeFee.pct}% + ${money(d.stripeFee.fixedCents)} each)`, -sp.stripeFeeCents),
+    line('Expenses', -sp.expenseCents),
+    line('Business keeps', sp.businessKeepsCents, 'total'),
     el('p', { class: 'small muted m-0 mt-1', text: `${money(r.setupCents)} setup fees + ${money(r.monthlyCents)} monthly. ${money(r.stripeCents)} through Stripe, ${money(r.handCents)} marked paid by hand.` }));
   const cashCard = card(`Cash in and out (${per})`,
     line('Came in from clients', cash.inCents),
@@ -855,7 +858,12 @@ async function viewMoney(view, msg) {
     line('Expenses', -cash.expenseCents),
     line('Owner draws', -cash.drawCents),
     line('Net cash', cash.netCents, 'total'),
-    el('p', { class: 'small muted m-0 mt-1', text: `Left in the business from the start until today (estimate): ${signed(cash.balanceCents)}. This counts caller pay when it is paid, not when it is earned.` }));
+    el('h3', { class: 'mt-2', text: 'In the business account now (estimate)' }),
+    line('Everything in minus everything out, since the start', cash.balanceCents),
+    line('Owner pay not drawn yet', -cash.ownersLeftCents),
+    line('Commission owed to callers', -cash.callersOwedCents),
+    line('The business’s own money', cash.businessOwnCents, 'total'),
+    el('p', { class: 'small muted m-0 mt-1', text: 'Cash counts caller pay and owner pay when they are paid out, not when they are earned.' }));
   const monthly = card('Monthly revenue right now',
     el('div', { class: 'stats-strip tight' }, tile(dollars(rec.mrrCents), `a month from ${plural(rec.counts.billing, 'client')}`), tile(dollars(rec.arrCents), 'a year at this pace')),
     line(`On hold, starts when you press Start billing (${rec.counts.hold})`, rec.holdCents),
@@ -863,8 +871,9 @@ async function viewMoney(view, msg) {
     rec.setupWaitingCents ? line('Setup fees still to collect', rec.setupWaitingCents) : null,
     rec.counts.ended ? line(`Ended plans (${rec.counts.ended})`, rec.endedCents) : null);
   const keys = card(`Key numbers (${per})`,
-    line('Profit margin', pctTxt(s.marginPct)),
+    line('Business keeps, share of payments', pctTxt(s.marginPct)),
     line('Caller commission, share of payments', pctTxt(s.commissionPct)),
+    line('Owner pay, share of payments', pctTxt(s.ownerPayPct)),
     line('Expenses, share of payments', pctTxt(s.expensePct)),
     line('Client payments', String(s.payments)),
     line('Average payment', s.avgPaymentCents == null ? 'n/a' : money(s.avgPaymentCents)),
@@ -880,22 +889,24 @@ async function viewMoney(view, msg) {
     line('Setup fees collected of signed', pctTxt(s.setupCollectedPct)),
     line('Caller commission earned', s.commissionEarnedAllCents),
     line('Caller commission paid', s.callerPaidAllCents),
+    line('Owner pay earned', s.ownerPayAllCents),
     line('Stripe fees (estimate)', s.stripeFeeAllCents),
     line('Expenses', s.expenseAllCents),
     line('Owner draws', s.drawsAllCents),
-    line('Profit', s.lifetimeProfitCents, 'total'));
-  const split = card('Profit split (draft)',
-    d.profitCents > 0 ? el('div', {}, ...d.split.owners.map((o) => line(`${o.name} (${o.pct}%)`, o.cents))) : el('p', { class: 'muted m-0', text: `No profit to split ${per}.` }),
-    el('p', { class: 'small muted m-0 mt-1', text: 'Draft until the written partner agreement is signed. Before taxes.' }));
-  const aside = card('Suggested set-aside (not decided)',
-    d.profitCents > 0 ? el('div', {}, ...d.setAside.buckets.map((b) => line(`${b.name} (${b.pct}%)`, b.cents))) : el('p', { class: 'muted m-0', text: `No profit to set aside ${per}.` }),
-    el('p', { class: 'small muted m-0 mt-1', text: 'Tristan’s suggested way to split profit. Not agreed yet: change it in config.js once you decide.' }));
+    line('Business kept', s.lifetimeProfitCents, 'total'));
+  const cc = d.callerCommission, ownPct = sp.owners.reduce((a, o) => a + o.pct, 0);
+  const rule = card('How each payment splits',
+    line(`Caller commission (setup and months 1-${cc.months})`, `${cc.setupPct}%`),
+    sp.owners.map((o) => line(o.name, `${o.pct}%`)),
+    line('Business account', 'the rest', 'total'),
+    el('p', { class: 'small muted m-0 mt-1', text: `So setup and months 1-${cc.months}: caller ${cc.setupPct}%, owners ${ownPct}%, business ${100 - cc.setupPct - ownPct}% (${100 - 30 - ownPct}% with a 30% caller). From month ${cc.months + 1}: business ${100 - ownPct}%. Owner pay is ${ownPct}% of what the client paid. Change one caller's rate on Team. Stripe fees and expenses come out of the business share.` }));
 
   // ---- every transaction ----
   let typeFilter = '', q = '';
   const ledgerBox = el('div');
   const chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Show only' });
   const search = el('input', { type: 'search', id: 'ledger-q', class: 'inline grow', placeholder: 'Search: client, caller, expense, note' });
+  const splitText = (p) => [p.callerCents ? `Caller ${money(p.callerCents)}` : null, ...p.owners.map((o) => `${o.name.split(' ')[0]} ${money(o.cents)}`), `Business ${money(p.businessCents)}`].filter(Boolean).join(' · ');
   const shownRows = () => d.ledger.filter((x) => (!typeFilter || x.type === typeFilter) && (!q || `${x.what} ${x.how}`.toLowerCase().includes(q)));
   const drawLedger = () => {
     put(chips, [['', 'All'], ...Object.entries(LEDGER_TYPES)].map(([k, t]) => el('button', { class: 'chip', type: 'button', 'aria-pressed': String(typeFilter === k), text: `${t} (${d.ledger.filter((x) => !k || x.type === k).length})`, onclick: () => { typeFilter = k; drawLedger(); } })));
@@ -905,16 +916,16 @@ async function viewMoney(view, msg) {
       el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl mt-1 ledger' }, el('caption', { class: 'sr-only', text: 'Every money entry' }),
         el('thead', {}, el('tr', {}, ['Date', 'Type', 'What', 'How', 'Amount'].map((t, i) => el('th', { scope: 'col', class: i === 4 ? 'num' : null, text: t })))),
         el('tbody', {}, rows.slice(0, 500).map((x) => el('tr', {}, el('td', { text: shortDay(x.at) }), el('td', {}, el('span', { class: `pill ${x.cents > 0 ? 'ok' : ''}`, text: LEDGER_TYPES[x.type] })),
-          el('td', { text: x.what }), el('td', { text: x.how }), el('td', { class: 'num' + (x.cents < 0 ? ' neg' : ''), text: signed(x.cents) })))))),
+          el('td', {}, x.what, x.split ? el('span', { class: 'small muted client-sub', text: splitText(x.split) }) : null), el('td', { text: x.how }), el('td', { class: 'num' + (x.cents < 0 ? ' neg' : ''), text: signed(x.cents) })))))),
       rows.length > 500 ? el('p', { class: 'small muted', text: 'Showing the newest 500. Download the spreadsheet for all of them.' }) : null,
     ] : el('p', { class: 'muted m-0 mt-1', text: `Nothing ${typeFilter ? 'of this type ' : ''}${per}.` }));
   };
   search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); drawLedger(); });
   drawLedger();
   const ledger = section('money-ledger', `Every transaction (${per})`,
-    el('div', { class: 'row' }, search, el('button', { class: 'btn small ghost', type: 'button', id: 'ledger-csv', text: 'Download spreadsheet', onclick: () => downloadCsv(`gleyde-money-${d.period}-${todayInput()}.csv`, ['Date', 'Type', 'What', 'How', 'Amount (USD)'], shownRows().map((x) => [new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(new Date(x.at)), LEDGER_TYPES[x.type], x.what, x.how, (x.cents / 100).toFixed(2)])) })),
+    el('div', { class: 'row' }, search, el('button', { class: 'btn small ghost', type: 'button', id: 'ledger-csv', text: 'Download spreadsheet', onclick: () => downloadCsv(`gleyde-money-${d.period}-${todayInput()}.csv`, ['Date', 'Type', 'What', 'How', 'Amount (USD)', 'Caller commission', ...sp.owners.map((o) => o.name), 'Business'], shownRows().map((x) => [new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(new Date(x.at)), LEDGER_TYPES[x.type], x.what, x.how, (x.cents / 100).toFixed(2), ...(x.split ? [x.split.callerCents, ...x.split.owners.map((o) => o.cents), x.split.businessCents].map((v) => (v / 100).toFixed(2)) : sp.owners.map(() => '').concat(['', '']))])) })),
     chips, ledgerBox,
-    el('p', { class: 'small muted m-0 mt-1', text: 'Client payments: every paid Stripe invoice and every payment marked paid by hand on Payouts. Caller payouts: commission marked paid to the caller. Stripe fees are estimates.' }));
+    el('p', { class: 'small muted m-0 mt-1', text: 'Client payments: every paid Stripe invoice and every payment marked paid by hand on Payouts, with who gets what from it. Caller payouts: commission marked paid to the caller. Stripe fees are estimates.' }));
 
   // ---- owners: share, draws ----
   const dOwner = el('select', { id: 'draw-owner' }, d.owners.map((o) => el('option', { value: String(o.id), selected: o.id === ME.id, text: o.name })));
@@ -924,10 +935,10 @@ async function viewMoney(view, msg) {
   const dSt = el('p', { class: 'form-status', role: 'status' });
   const ownersCard = section('money-owners', 'Owners and draws',
     el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Each owner: share of profit and draws' }),
-      el('thead', {}, el('tr', {}, ['Owner', 'Share of all profit (draft)', 'Drawn so far', 'Left to draw', `Drawn (${per})`].map((t, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: t })))),
-      el('tbody', {}, d.owners.map((o) => el('tr', {}, el('td', { text: `${o.name} (${o.pct}%)` }), el('td', { class: 'num', text: money(o.shareCents) }), el('td', { class: 'num', text: money(o.drawnCents) }),
+      el('thead', {}, el('tr', {}, ['Owner', 'Owner pay earned, all time', `Earned (${per})`, 'Drawn so far', 'Left to draw', `Drawn (${per})`].map((t, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: t })))),
+      el('tbody', {}, d.owners.map((o) => el('tr', {}, el('td', { text: `${o.name} (${o.pct}%)` }), el('td', { class: 'num', text: money(o.shareCents) }), el('td', { class: 'num', text: money(o.periodShareCents) }), el('td', { class: 'num', text: money(o.drawnCents) }),
         el('td', { class: 'num' + (o.leftCents < 0 ? ' neg' : ''), text: signed(o.leftCents) }), el('td', { class: 'num', text: money(o.periodDrawnCents) })))))),
-    el('p', { class: 'small muted m-0 mt-1', text: `Share = the draft split of all profit since the start (${signed(d.lifetimeProfitCents)}). A negative "left" means that owner has drawn more than their share so far.` }),
+    el('p', { class: 'small muted m-0 mt-1', text: 'Each owner earns their percent of every client payment. Record a draw when you pay yourself from the business account. "Left to draw" is pay earned but not taken yet; a negative number means that owner took more than they earned so far.' }),
     el('h3', { class: 'mt-2', text: 'Record a draw' }),
     el('form', { class: 'exp-form draw-form', onsubmit: async (e) => {
       e.preventDefault();
@@ -956,18 +967,18 @@ async function viewMoney(view, msg) {
   const first = d.months.findIndex((m) => m.revenueCents || m.commissionCents || m.expenseCents || m.drawCents || m.newClients);
   const shown = d.months.slice(first < 0 ? d.months.length - 1 : first);
   const max = Math.max(1, ...shown.map((m) => m.revenueCents));
-  const monthCols = ['Month', 'Client payments', 'Setup fees', 'Caller pay earned', 'Caller pay paid', 'Stripe fees', 'Expenses', 'Profit', 'Owner draws', 'New clients', 'Plans ended', 'Monthly revenue'];
+  const monthCols = ['Month', 'Client payments', 'Setup fees', 'Caller pay earned', 'Caller pay paid', 'Owner pay', 'Stripe fees', 'Expenses', 'Business keeps', 'Owner draws', 'New clients', 'Plans ended', 'Monthly revenue'];
   const monthsCard = section('money-months', shown.length === 12 ? 'Last 12 months' : 'By month',
-    el('div', { class: 'row' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Download spreadsheet', onclick: () => downloadCsv(`gleyde-money-by-month-${todayInput()}.csv`, monthCols, shown.map((m) => [m.key, ...[m.revenueCents, m.setupCents, m.commissionCents, m.callerPaidCents, m.stripeFeeCents, m.expenseCents, m.profitCents, m.drawCents].map((x) => (x / 100).toFixed(2)), m.newClients, m.ended, (m.mrrCents / 100).toFixed(2)])) })),
+    el('div', { class: 'row' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Download spreadsheet', onclick: () => downloadCsv(`gleyde-money-by-month-${todayInput()}.csv`, monthCols, shown.map((m) => [m.key, ...[m.revenueCents, m.setupCents, m.commissionCents, m.callerPaidCents, m.ownerPayCents, m.stripeFeeCents, m.expenseCents, m.profitCents, m.drawCents].map((x) => (x / 100).toFixed(2)), m.newClients, m.ended, (m.mrrCents / 100).toFixed(2)])) })),
     el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl dense money-months mt-1' }, el('caption', { class: 'sr-only', text: 'Money by month' }),
       el('thead', {}, el('tr', {}, monthCols.map((t, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: t })))),
       el('tbody', {}, [...shown].reverse().map((m) => {
         const bar = el('span', { class: 'money-bar', 'aria-hidden': 'true' });
         bar.style.width = Math.round((100 * m.revenueCents) / max) + '%';
-        return el('tr', { title: `${monthName(m.start)}: ${money(m.revenueCents)} from clients, ${signed(m.profitCents)} profit` },
+        return el('tr', { title: `${monthName(m.start)}: ${money(m.revenueCents)} from clients, ${signed(m.profitCents)} kept by the business` },
           el('td', { text: monthName(m.start) }),
           el('td', { class: 'num' }, el('span', { class: 'money-cell' }, el('span', { class: 'money-track' }, bar), el('span', { text: money(m.revenueCents) }))),
-          [m.setupCents, m.commissionCents, m.callerPaidCents, m.stripeFeeCents, m.expenseCents].map((x) => el('td', { class: 'num', text: money(x) })),
+          [m.setupCents, m.commissionCents, m.callerPaidCents, m.ownerPayCents, m.stripeFeeCents, m.expenseCents].map((x) => el('td', { class: 'num', text: money(x) })),
           el('td', { class: 'num' + (m.profitCents < 0 ? ' neg' : ''), text: signed(m.profitCents) }),
           el('td', { class: 'num', text: money(m.drawCents) }), el('td', { class: 'num', text: String(m.newClients) }), el('td', { class: 'num', text: String(m.ended) }),
           el('td', { class: 'num', text: money(m.mrrCents) }));
@@ -978,15 +989,15 @@ async function viewMoney(view, msg) {
   const pill = (k) => ({ billing: 'pill ok', hold: 'pill maybe', ended: 'pill no' }[k] || 'pill');
   const clients = section('money-clients', 'Clients',
     d.clients.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl dense' }, el('caption', { class: 'sr-only', text: 'Clients and what each has paid' }),
-      el('thead', {}, el('tr', {}, ['Client', 'Plan', 'Status', 'Setup', 'Monthly', 'Payments', 'Paid so far', 'Commission', 'Kept'].map((t, i) => el('th', { scope: 'col', class: i > 2 ? 'num' : null, text: t })))),
+      el('thead', {}, el('tr', {}, ['Client', 'Plan', 'Status', 'Setup', 'Monthly', 'Payments', 'Paid so far', 'Commission', 'Owner pay', 'Business'].map((t, i) => el('th', { scope: 'col', class: i > 2 ? 'num' : null, text: t })))),
       el('tbody', {}, d.clients.map((x) => el('tr', {},
         el('td', {}, el('b', { text: x.business }), el('span', { class: 'small muted client-sub', text: `Closed ${shortDay(x.closedAt)}${x.caller ? ` · ${x.caller}` : ''}${x.startedAt ? ` · billing since ${shortDay(x.startedAt)}` : ''}${x.endedAt ? ` · ended ${shortDay(x.endedAt)}` : ''}` })),
         el('td', { text: x.package || 'n/a' }), el('td', {}, el('span', { class: pill(x.state), text: x.stateLabel })),
         el('td', { class: 'num', text: x.setupCents == null ? 'n/a' : money(x.setupCents) }), el('td', { class: 'num', text: x.monthlyCents == null ? 'n/a' : money(x.monthlyCents) }),
         el('td', { class: 'num', text: String(x.payments) }), el('td', { class: 'num', text: money(x.collectedCents) }),
-        el('td', { class: 'num', text: money(x.commissionCents) }), el('td', { class: 'num', text: signed(x.keptCents) }))))))
+        el('td', { class: 'num', text: money(x.commissionCents) }), el('td', { class: 'num', text: money(x.ownerPayCents) }), el('td', { class: 'num', text: signed(x.keptCents) }))))))
       : el('p', { class: 'muted m-0', text: 'No clients yet. Deals you record from a held meeting show up here.' }),
-    d.clients.length ? el('p', { class: 'small muted m-0 mt-1', text: 'Commission = caller commission earned on what the client paid. Kept = paid so far minus that commission and Stripe fees.' }) : null);
+    d.clients.length ? el('p', { class: 'small muted m-0 mt-1', text: 'Commission = caller commission earned on what the client paid. Owner pay = both owners\u2019 percent of it. Business = paid so far minus commission, owner pay and Stripe fees.' }) : null);
 
   // ---- expenses: add (one-time or every month, with a category), stop a monthly one, delete a mistake ----
   const label = el('input', { id: 'exp-label', maxlength: '120', placeholder: 'Google Workspace' });
@@ -1025,9 +1036,9 @@ async function viewMoney(view, msg) {
   put(view,
     el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Money' }), el('div', { class: 'row' }, el('label', { for: 'money-period', text: 'Show' }), pick)), st, jump,
     el('div', { class: 'stats-strip', id: 'money-top' },
-      tile(money(r.cents), `clients paid (${per})`), tile(signed(d.profitCents), `profit (${per})`),
-      tile(money(rec.mrrCents), 'monthly revenue now'), tile(money(d.owedToCallersCents), 'owed to callers now'), tile(signed(cash.balanceCents), 'left in the business (estimate)')),
-    el('div', { class: 'home-grid', id: 'money-overview' }, flow, cashCard, monthly, keys, lifetime, split, aside, ledger, ownersCard, callerPay, monthsCard, clients, expenses),
+      tile(money(r.cents), `clients paid (${per})`), tile(signed(d.profitCents), `business keeps (${per})`),
+      tile(money(rec.mrrCents), 'monthly revenue now'), tile(money(d.owedToCallersCents), 'owed to callers now'), tile(signed(cash.businessOwnCents), 'business\u2019s own money (estimate)')),
+    el('div', { class: 'home-grid', id: 'money-overview' }, flow, rule, cashCard, monthly, keys, lifetime, ledger, ownersCard, callerPay, monthsCard, clients, expenses),
     el('p', { class: 'small muted mt-1', text: 'Only Sam and Tristan see this page. Client payments are every paid Stripe invoice plus payments marked “Client paid (by hand)” on Payouts (a by-hand payment on a deal with no caller is not recorded, so it is not counted). Refunds are not taken off: check Stripe. Stripe fees are an estimate at the card rate. Caller commission counts when the client’s matching payment comes in. A monthly plan cancelled in Stripe stops counting on its own. Months are Eastern time.' }));
 }
 

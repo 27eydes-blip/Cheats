@@ -763,7 +763,7 @@ test('callers see only their own stuff: stats, do-not-call list, lead history, t
 test('owners money tab: revenue, monthly revenue, caller pay, fees, expenses, profit', async () => {
   const { env, api } = await setup();
   const { signPayload } = await import('../src/stripe.js');
-  const { expenseCharges, periodRange, monthStart } = await import('../src/cc/money.js');
+  const { expenseCharges, periodRange, monthStart, ownerPct } = await import('../src/cc/money.js');
   await importLeads(env, CSV);
   const acme = (await api('sam', 'GET', '/leads?q=acme')).body.leads[0];
   const bright = (await api('sam', 'GET', '/leads?q=bright')).body.leads[0];
@@ -805,15 +805,23 @@ test('owners money tab: revenue, monthly revenue, caller pay, fees, expenses, pr
   assert.equal(m.costs.commissionCents, 25000 + 50000 + 12500, 'Alex setup + month 1, Bo setup');
   assert.equal(m.costs.stripeFeeCents, (2900 + 30) + (5800 + 30), 'estimate on Stripe payments only');
   assert.equal(m.costs.expenseCents, 150000 + 11450);
-  assert.equal(m.profitCents, 350000 - 87500 - 8760 - 161450);
-  assert.deepEqual(m.split.owners.map((o) => o.cents), [46145, 46145]);
-  assert.equal(m.split.draft, true); assert.equal(m.setAside.suggestion, true);
-  assert.equal(m.setAside.buckets.reduce((s, b) => s + b.pct, 0), 100);
+  // the split (Tristan, Dec 14): caller commission, Sam 10% and Tristan 10% of each payment, the rest to the business
+  assert.equal(m.costs.ownerPayCents, 70000);
+  assert.deepEqual(m.split.owners.map((o) => [o.name, o.pct, o.cents]), [['Sam Eyde III', 10, 35000], ['Tristan Kerr', 10, 35000]]);
+  assert.equal(m.split.callerCents, 87500);
+  assert.equal(m.split.businessCents, 350000 - 87500 - 70000);
+  assert.equal(m.profitCents, 350000 - 87500 - 70000 - 8760 - 161450, 'business keeps: after commission, owner pay, fees and expenses');
+  assert.equal(m.split.businessKeepsCents, m.profitCents);
+  assert.equal(m.split.setAside, undefined); assert.equal(m.setAside, undefined);
+  for (const x of m.ledger.filter((e) => e.type === 'payment')) assert.equal(x.split.callerCents + x.split.owners.reduce((a, o) => a + o.cents, 0) + x.split.businessCents, x.cents, 'each payment splits fully');
+  const setupPay = m.ledger.find((e) => e.type === 'payment' && e.cents === 100000).split;
+  assert.deepEqual([setupPay.callerCents, setupPay.owners.map((o) => o.cents), setupPay.businessCents], [25000, [10000, 10000], 55000], 'setup: caller 25%, owners 10% each, business 55%');
   assert.equal(m.recurring.mrrCents, 200000); assert.equal(m.recurring.arrCents, 2400000);
   assert.equal(m.owedToCallersCents, 87500);
   assert.deepEqual(m.callers.map((x) => [x.name, x.owedCents, x.waitingCents]), [['Alex Caller', 75000, 100000], ['Bo Caller', 12500, 75000]]);
   const ac = m.clients.find((x) => x.business.startsWith('Acme'));
-  assert.deepEqual([ac.state, ac.collectedCents, ac.commissionCents, ac.keptCents], ['billing', 300000, 75000, 300000 - 75000 - 8760]);
+  assert.deepEqual([ac.state, ac.collectedCents, ac.commissionCents, ac.keptCents], ['billing', 300000, 75000, 300000 - 75000 - 60000 - 8760]);
+  assert.equal(ac.ownerPayCents, 60000);
   assert.equal(m.clients.find((x) => x.business === 'Bright Dental').state, 'nolink');
   assert.equal(m.months.length, 12);
   assert.equal(m.months[11].revenueCents, 350000);
@@ -830,11 +838,13 @@ test('owners money tab: revenue, monthly revenue, caller pay, fees, expenses, pr
   assert.equal((await api('sam', 'POST', '/expenses', { label: 'Odd', amount: 5, date: today, category: 'Not a category' })).status, 400);
   const cat = (await api('sam', 'POST', '/expenses', { label: 'Ads', amount: 10, date: today, category: 'Marketing' })).body.id;
   m = (await api('sam', 'GET', '/money')).body;
-  const profitNow = 350000 - 87500 - 8760 - 161450 - 1000;
+  const profitNow = 350000 - 87500 - 70000 - 8760 - 161450 - 1000;
   assert.equal(m.profitCents, profitNow);
   const tk = m.owners.find((o) => o.name === 'Tristan Kerr');
   const se = m.owners.find((o) => o.name === 'Sam Eyde III');
-  assert.deepEqual([tk.pct, tk.shareCents, tk.drawnCents, tk.leftCents, tk.periodDrawnCents], [50, profitNow / 2, 10025, profitNow / 2 - 10025, 10025]);
+  assert.deepEqual([tk.pct, tk.shareCents, tk.periodShareCents, tk.drawnCents, tk.leftCents, tk.periodDrawnCents], [10, 35000, 35000, 10025, 35000 - 10025, 10025]);
+  assert.equal(m.cash.ownersLeftCents, 35000 + 35000 - 10025);
+  assert.equal(m.cash.businessOwnCents, m.cash.balanceCents - m.cash.ownersLeftCents - m.cash.callersOwedCents);
   assert.equal(se.drawnCents, 0);
   assert.equal(m.draws.length, 1); assert.equal(m.draws[0].note, 'December');
   // the ledger lists every payment, fee, payout, expense and draw in the period
@@ -873,6 +883,7 @@ test('owners money tab: revenue, monthly revenue, caller pay, fees, expenses, pr
   assert.equal(m.clients.find((x) => x.business.startsWith('Acme')).state, 'ended');
   // nothing about money reaches callers
   for (const who of ['alex', 'bo']) assert.equal((await api(who, 'GET', '/money')).status, 403);
+  assert.deepEqual([ownerPct('tristan kerr'), ownerPct('Sam Eyde'), ownerPct('Alex Caller')], [10, 10, 0], 'owner pay by name, then first name');
   // helpers: monthly expenses repeat on the same day, Eastern months
   const start = Date.UTC(2026, 0, 31, 17);
   assert.equal(expenseCharges({ monthly: 1, spent_at: start, ended_at: null }, Date.UTC(2026, 3, 30, 17)).length, 4, 'Jan 31, then the 28th of Feb, Mar, Apr');
