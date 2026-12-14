@@ -2,6 +2,12 @@
 // Prices, payout split, calling hours, meeting length, goals. Nothing in the HTML hardcodes these.
 // Edit, commit, deploy. (Secrets never go here: see README "Environment variables".)
 
+// The team's Discord. The invite is sent only to signed-in Command Center users (never in the public pages).
+// Leave discordUrl empty to hide the Join card.
+export const TEAM_CHAT = {
+  discordUrl: 'https://discord.gg/n24ZpGrdvw',
+};
+
 export const BRAND = {
   company: 'Gleyde Technologies, LLC',
   division: 'Gleyde Marketing',
