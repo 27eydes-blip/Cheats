@@ -580,6 +580,26 @@ test('accounts: waiting, deactivated, temporary passwords, reset links and the a
   assert.ok(has('password_reset', 'Alex Caller'));
 });
 
+test('call script: every niche has talk lines, placeholders are known, no prices or promises typed in', async () => {
+  const { CALL_SCRIPT } = await import('../src/cc/script.js');
+  const { LEAD_AUTOFILL, PACKAGES } = await import('../src/config.js');
+  for (const n of LEAD_AUTOFILL.niches) assert.ok(CALL_SCRIPT.niches[n.name.toLowerCase()], `script lines for ${n.name}`);
+  const known = new Set(['business', 'owner', 'city', 'caller', 'fromPrice', ...Object.keys(CALL_SCRIPT.fallback)]);
+  const all = [...CALL_SCRIPT.steps.flatMap((s) => [s.h, ...s.t]), ...CALL_SCRIPT.objections.flatMap((o) => [o.q, ...o.a]),
+    ...[CALL_SCRIPT.fallback, ...Object.values(CALL_SCRIPT.niches)].flatMap((t) => Object.values(t))];
+  for (const line of all) {
+    for (const [, k] of line.matchAll(/\{(\w+)\}/g)) assert.ok(known.has(k), `unknown placeholder {${k}} in: ${line}`);
+    assert.doesNotMatch(line, /\$\d/, `price typed into the script: ${line}`);
+    assert.doesNotMatch(line, /—/, 'no long dashes');
+    assert.doesNotMatch(line, /we guarantee|you will rank|will recommend you/i, line);
+  }
+  assert.equal(CALL_SCRIPT.fromPrice, `$${Math.min(...PACKAGES.map((p) => p.monthly)).toLocaleString('en-US')}`);
+  // the caller names the company in the front-desk line, the opener and the voicemail
+  for (const h of ['If the front desk answers', 'Opener (the owner is on the line)', 'Voicemail (under 20 seconds, only after a few tries)'])
+    assert.match(CALL_SCRIPT.steps.find((s) => s.h === h).t[0], /with Gleyde Marketing/);
+  assert.ok(CALL_SCRIPT.objections.some((o) => /Do not call/.test(o.a.join(' '))), 'do-not-call answer');
+});
+
 test('Stripe: payment link per deal, signed webhooks mark commission owed once', async () => {
   const { env, api } = await setup();
   const { signPayload, verifySignature } = await import('../src/stripe.js');

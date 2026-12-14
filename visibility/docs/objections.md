@@ -1,64 +1,88 @@
 # Objections, with honest answers
 
+These are the tap-to-open answers under "If they say…" on the Call tab (`src/cc/script.js`).
+
 Rules for every objection:
 
-1. **Agree with what's true.** Most objections are reasonable.
-2. **Answer briefly, then ask one question.** Do not lecture.
-3. **Never invent a fact to win.** If you don't know, say "I don't know, Sam and Tristan can answer that on the walkthrough."
-4. **Two "no"s means no.** Thank them, offer to email the report, end the call. If they ask not to be called, tap **Do not call**.
+1. **Agree with what's true.** About half of all objections are reflexive brush-offs ("not interested", "send me something"). Agreeing lowers the guard.
+2. **Answer in one or two sentences, then ask one question.** Do not lecture.
+3. **Offer the smallest next step:** the free 15-minute walkthrough, or the free report by email.
+4. **Never invent a fact to win.** If you don't know, say "Sam and Tristan can answer that on the walkthrough."
+5. **Two no's means no.** Thank them, offer to email the report, end the call. If they ask not to be called, tap **Do not call**.
 
----
+### "Not interested."
 
-### 1. "We're busy."
-> Totally fair, I'll be fast. One thing: I checked your site and [specific finding]. Is there a better time today or tomorrow for a 30-second call, or should I just book you 15 minutes with Sam and Tristan to walk through it?
+> Totally fair, I did call out of the blue. Can I ask, is that because you're busy enough right now, or because someone already handles your online stuff?
 
-If they're truly busy, tap **Callback** and set a time they gave you.
+> Busy enough: "Good problem to have. Most owners still want to know what AI says about them, since that's where new {customers} are starting to look. It's 15 minutes, free. [time] or [time]?" Someone handles it: use the "marketing guy" answer.
 
-### 2. "Just send me an email."
-> Happy to. What's the best email? I'll send the report link. Would it help if I also held 15 minutes on the calendar to walk through it, so you don't have to read it alone? You can cancel anytime.
+> Second no: offer to email the report and end politely.
 
-Send it if they give an email. Do not pretend an email is "on its way" if you don't have one.
+### "Just send me an email."
 
-### 3. "How much does it cost?"
-> The audit and the walkthrough are free. If you want us to fix things, there are three monthly plans, and the report shows the prices up front. Sam and Tristan will tell you which one, if any, makes sense. Honestly, some businesses just need a few fixes they can do themselves, and they'll tell you that too.
+> Happy to. What's the best email? ... (Read it back.)
 
-Prices live in the report and in `src/config.js`. Read them from the report, don't quote from memory.
+> The report has a lot in it, so most owners like Sam or Tristan to walk them through it. How about I hold [time] for 15 minutes, and if the report doesn't look useful, just reply and cancel?
 
-### 4. "I already have an SEO guy."
-> That's good, and this isn't a replacement. AI search builds on normal SEO. The report lists exactly what we found, so you could hand it to your SEO person. Would you like a copy for them, or a 15-minute walkthrough together?
+> Only say an email is coming if you have their address.
 
-Never criticise their current provider.
+### "We already have a marketing guy / an agency / SEO."
 
-### 5. "Does this really work?"
-> Honest answer: nobody can guarantee an AI tool will name you, and anyone who does is overselling. What we do is fix the things that make it hard for AI tools and Google to read and trust your business: your site, your business data, your reviews, your listings. Those are the same basics Google says matter for its AI answers. The report shows you what's broken today, so you can judge for yourself.
+> That's great, then you already know this stuff matters. Out of curiosity, has your marketing person talked with you about what ChatGPT and Google's AI answers say about {business}?
 
-### 6. "Is this a scam?" / "How did you get my number?"
-> Fair question. I'm {your name} with Gleyde Technologies, and the free check looked at your public website. Your number came from [the real source: your public listing / your website / a list of local businesses we're calling]. If you'd rather not hear from us, I'll take you off our list right now.
+> (Usually no. It's new.) "Most haven't yet. The walkthrough is a free second opinion, and you can hand the report straight to them. Want them on the call too?"
 
-Know where the lead came from before you call. If you don't know, say so.
+> Never criticise their current provider.
 
-### 7. "We get all our work from referrals."
-> That's a great place to be. More people now check a business by asking an AI or Google before they call, even after a referral. If the answer is wrong or missing, that referral can go cold. The walkthrough would just show you what they'd see.
+### "I'm busy right now." / "I'm with a customer."
 
-### 8. "AI is a fad." / "My customers don't use ChatGPT."
-> Could be, for your customers. The good news is the fixes are the same ones that help regular Google search and your Google listing, so nothing is wasted if AI tools fade. Want to see what the report found?
+> Got it, I'll let you go. When's better, later today or tomorrow morning?
 
-### 9. "I don't have time for a meeting."
-> It's 15 minutes on video, and you can do it from your phone. If it's not useful, you can drop off after five. Would early morning or end of day be easier?
+> Log Callback with that exact time, then call at that time.
 
-### 10. "Call me back later."
-> Sure. When's a good time? [Get a specific day and time.] I'll call you then.
+### "How much does it cost?"
 
-Tap **Callback** and set that exact time. Then call at that time.
+> The check and the walkthrough are free. If you want us to do the work, plans start at {fromPrice} a month plus a setup fee, and they're listed on our website. Honestly, whether you need anything at all is what the 15 minutes is for. [time] or [time]?
 
-### 11. "We tried marketing before and it didn't work."
-> That's frustrating, and I'm sorry. We don't ask you to trust us on that. The report shows exactly what we'd fix, the plans are month to month, and every month you get a report of what was done. If you want, the walkthrough can just be about what you could fix yourself.
+> Never discount or make up a deal. Sam and Tristan handle pricing.
 
-Only say "month to month" if the written terms say so. Check with Sam or Tristan if unsure.
+### "Who is this?" / "How did you get my number?"
 
-### 12. "Can you guarantee I'll show up in ChatGPT?"
-> No, and I'd be worried about anyone who says they can. AI answers change, and the AI companies decide what to show. What we can promise is the work: the fixes in your report, done and reported every month.
+> I'm {caller} with Gleyde Marketing. We help local businesses show up when people ask AI assistants who to call. Your number came from public business listings, and the free check only looked at your public website. If you'd rather not hear from us, I'll take you off our list right now.
 
----
+### "We get all our work from referrals."
 
-**After any objection:** if they agree to a walkthrough, book it on the spot. If not, ask "Can I email you the report?" and then end the call politely. A good no is better than an angry yes.
+> That's the best kind of business. These days, even a referral usually looks you up before they call, and more of them ask an AI. If the answer is wrong or names someone else, that referral can go cold. The walkthrough just shows you what they'd see. [time] or [time]?
+
+### "My customers don't use ChatGPT." / "AI is a fad."
+
+> Could be, for your {customers}. The good news is the fixes are the same things that help regular Google search and your Google listing, so nothing is wasted either way. Want to see what the check found?
+
+### "We already show up / we're number one on Google."
+
+> Love that. Then the walkthrough is about keeping it, and making sure the details AI gives out, like your hours and phone number, are right. Have you checked what it says about you lately?
+
+### "Call me in a few months."
+
+> Sure, I can do that. AI answers are changing fast, so would it hurt to see where you stand today in 15 free minutes, and then decide when to revisit?
+
+> Still no: "No problem, what month should I call?" Log Callback with that date.
+
+### "We tried marketing before and got burned."
+
+> I'm sorry, that's frustrating, and you're right to be careful. That's why the first step is free: the report shows exactly what we found, and Sam and Tristan will tell you if it's something you can fix yourself. Nothing to sign on the call, and our plans have no minimum term.
+
+> Let Sam and Tristan explain the details; don't guess.
+
+### "Can you guarantee I'll show up in ChatGPT?"
+
+> No, and I'd be careful with anyone who says they can. The AI companies decide what to show, and answers change. What we promise is the work: the fixes in your report, done and reported every month.
+
+### "I need to talk to my partner / spouse / manager."
+
+> Makes sense. Who else should be on the 15 minutes? Let's find a time that works for both of you. [time] or [time]?
+
+### "Take me off your list." / "Don't call again."
+
+> Sorry for the interruption, I'll take you off our list right now. Tap Do not call. End the call. Nothing else.
+

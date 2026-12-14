@@ -352,6 +352,23 @@ function pick(btn, box) {
   if (box) requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
 }
 
+// The call script beside the lead card: steps in call order, then tap-to-open objection answers.
+// Lines are filled in from the lead and its niche (src/cc/script.js); text only, never HTML.
+function scriptPanel(lead) {
+  const sc = CFG.script;
+  const key = String(lead.industry || '').trim().toLowerCase();
+  const talk = sc.niches[key] || sc.niches[key + 's'] || sc.fallback;
+  const vals = { business: lead.business, owner: lead.owner || 'there', city: lead.city || 'your area', caller: ME.name.split(' ')[0], fromPrice: sc.fromPrice, ...talk };
+  const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (k in vals ? fill(String(vals[k])) : m));
+  const lines = (arr, tip) => arr.map((t) => el('p', { class: tip ? 'say-tip' : null, text: fill(t) }));
+  return el('aside', { class: 'panel script', 'aria-label': 'Call script' }, el('h2', { text: 'Call script' }),
+    lead.industry && talk !== sc.fallback ? el('p', { class: 'small muted', text: `Lines are written for ${lead.industry.toLowerCase()}. Read them out loud until they sound like you.` }) : null,
+    sc.steps.map((s) => [el('h3', { text: s.h }), lines(s.t, s.tip)]),
+    el('h2', { class: 'mt-2', text: 'If they say…' }),
+    el('p', { class: 'small muted', text: 'Agree, answer in one or two sentences, ask one question. Two no’s means no.' }),
+    sc.objections.map((o) => el('details', { class: 'objection' }, el('summary', { text: fill(o.q) }), lines(o.a))));
+}
+
 // ---------- caller screen ----------
 // One lead at a time, best to close first (the server ranks them). Saving a result returns the next
 // lead in the same request, so it shows right away. No timer: callers take as long as they need.
@@ -362,9 +379,7 @@ async function viewCall(view, skip, preloaded) {
   celebrate(game);
   if (!next.lead) { put(view, el('h1', { text: 'Call' }), strip, el('div', { class: 'panel' }, el('p', { text: next.message }))); return; }
   const { lead, window: win, dnc } = next;
-  const fill = (s) => s.replace(/\{business\}/g, lead.business).replace(/\{owner\}/g, lead.owner || 'the owner').replace(/\{city\}/g, lead.city || 'your area')
-    .replace(/\{industry\}/g, (lead.industry || 'local').toLowerCase()).replace(/\{caller\}/g, ME.name.split(' ')[0]);
-  const script = el('aside', { class: 'panel script', 'aria-label': 'Call script' }, el('h2', { text: 'Call script' }), CFG.script.map((s) => [el('h3', { text: s.h }), el('p', { text: fill(s.t) })]));
+  const script = scriptPanel(lead);
 
   const card = el('section', { class: 'panel', 'aria-labelledby': 'lead-name' });
   const winPill = el('span', { class: `pill ${win.ok ? 'ok' : win.unknown ? 'maybe' : 'no'}`, text: win.ok ? `OK to call · ${win.local}` : win.unknown ? 'Time zone unknown' : 'Outside calling hours' });

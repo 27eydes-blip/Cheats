@@ -15,7 +15,7 @@ export const BRAND = {
 };
 
 // Phase 2: the three packages shown on every report. Monthly retainer plus one-time setup, in US dollars.
-// Matches the offer sheet (December 2026). Every plan has a 3-month minimum. Change the numbers here only. Set a value to null to show "Custom quote".
+// Matches the offer sheet (December 2026). Plans have no minimum term (Tristan, 2026-12-14). Change the numbers here only. Set a value to null to show "Custom quote".
 export const PACKAGES = [
   {
     id: 'starter',

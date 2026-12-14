@@ -67,3 +67,10 @@ select.inline, input.inline { width: auto; min-height: 2.5rem; padding: 0.4rem 0
 .slot-list label { display: flex; gap: 0.5rem; align-items: center; font-weight: 400; padding: 0.25rem 0; }
 .ok-box { border: 1px solid var(--pass); padding: 1rem; margin-top: 1rem; }
 pre.wrap-pre { white-space: pre-wrap; font: 0.88rem/1.5 var(--sans); color: var(--ivory-2); background: var(--black); padding: 0.8rem; border: 1px solid var(--line); }
+
+/* call script: lines to say, how-to tips, tap-to-open objection answers */
+.script p + p { margin-top: 0.45rem; }
+.script .say-tip { font-size: 0.88rem; opacity: 0.85; }
+.script .objection { border-top: 1px solid rgba(127, 127, 127, 0.25); padding: 0.15rem 0; }
+.script .objection summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.script .objection p { margin-bottom: 0.45rem; }
