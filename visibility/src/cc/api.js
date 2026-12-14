@@ -19,6 +19,7 @@ import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, CALLI
 import { CALL_SCRIPT } from './script.js';
 import { signup, verify } from './signup.js';
 import { forgot, resetPassword } from './reset.js';
+import { createPaymentLink, ensureStripeSchema, stripeConfigured } from '../stripe.js';
 import { homeData, dayBounds } from './home.js';
 import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
@@ -350,7 +351,21 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const deals = (await env.DB.prepare(`SELECT d.id, d.package, d.amount_cents, d.closed_at, l.business, c.name AS caller_name, t.setup_cents, t.monthly_cents FROM deals d JOIN leads l ON l.id = d.lead_id
       LEFT JOIN users c ON c.id = d.caller_id LEFT JOIN deal_terms t ON t.deal_id = d.id ORDER BY d.closed_at DESC LIMIT 500`).all()).results;
     const rows = (await env.DB.prepare('SELECT x.*, u.name AS user_name FROM commissions x LEFT JOIN users u ON u.id = x.user_id ORDER BY x.deal_id DESC, x.month').all()).results;
-    return json({ ok: true, defaults: DEFAULT_RATES, deals: deals.map((d) => ({ ...d, commissions: rows.filter((x) => x.deal_id === d.id).map((x) => ({ ...x, label: commissionLabel(x.month) })) })) });
+    await ensureStripeSchema(env);
+    const pays = (await env.DB.prepare('SELECT p.deal_id, p.url, p.subscription_id, p.customer_email, (SELECT COUNT(*) FROM stripe_invoices i WHERE i.deal_id = p.deal_id) AS paid_invoices FROM deal_payments p').all()).results;
+    for (const d of deals) d.payment = pays.find((x) => x.deal_id === d.id) || null;
+    return json({ ok: true, stripe: stripeConfigured(env), defaults: DEFAULT_RATES, deals: deals.map((d) => ({ ...d, commissions: rows.filter((x) => x.deal_id === d.id).map((x) => ({ ...x, label: commissionLabel(x.month) })) })) });
+  }
+  // owners: a Stripe payment link for one closed deal (setup fee once + monthly subscription)
+  if (at(/^\/deals\/(\d+)\/payment-link$/) && m === 'POST') {
+    needAdmin();
+    const deal = await env.DB.prepare('SELECT d.id, d.package, l.business FROM deals d JOIN leads l ON l.id = d.lead_id WHERE d.id = ?').bind(int(p[1])).first();
+    if (!deal) throw new HttpError(404, 'Deal not found.');
+    const terms = await env.DB.prepare('SELECT setup_cents, monthly_cents FROM deal_terms WHERE deal_id = ?').bind(deal.id).first();
+    deal.package_name = PACKAGES.find((x) => x.id === deal.package)?.name || null;
+    const link = await createPaymentLink(env, { deal, terms, siteUrl: siteUrl(env, req), userId: me.id }, deps.fetch || fetch);
+    await log('stripe_link', deal.business, null);
+    return json({ ok: true, url: link.url });
   }
   if (at(/^\/commissions\/(\d+)$/) && m === 'PATCH') {
     needAdmin();
