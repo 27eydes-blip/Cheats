@@ -11,6 +11,14 @@
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
   };
 
+  // iPhones play web video sound reliably only in their own full-screen player (in-page video can stay
+  // silent), so on iPhone "sound on" hands the video to that player.
+  const iPhone = /iP(hone|od)/.test(navigator.userAgent);
+  const nativeFull = (v) => {
+    if (!iPhone || typeof v.webkitEnterFullscreen !== "function") return false;
+    try { v.webkitEnterFullscreen(); return true; } catch { return false; }
+  };
+
   // ---- Intro video: plays full screen when the site opens (once per visit/tab), then reveals the page.
   // Browsers only allow autoplay when muted, so there's a "Tap for sound" button.
   let introPlayed = false;
@@ -43,11 +51,16 @@
     video.addEventListener("timeupdate", () => {
       if (video.duration) bar.style.transform = `scaleX(${video.currentTime / video.duration})`;
     });
-    video.addEventListener("ended", close);
+    video.addEventListener("ended", () => {
+      try { if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen(); } catch {}
+      close();
+    });
+    // Left the iPhone player early: keep playing (with sound) in the page until the end
+    video.addEventListener("webkitendfullscreen", () => { if (!video.ended) video.play()?.catch(() => {}); });
     video.addEventListener("error", close);
     // Never trap anyone on a video that can't load: give up after 6s without playback, 20s in all.
     setTimeout(() => { if (video.currentTime === 0) close(); }, 6000);
-    setTimeout(close, 20000);
+    setTimeout(close, 30000);
     const label = $("span", btn);
     let heard = false;
     // A tap anywhere on the intro (not just the button) toggles the sound
@@ -62,6 +75,7 @@
         heard = true;
         video.currentTime = 0;
         video.play()?.catch(() => {});
+        nativeFull(video);
       } else if (video.paused) video.play()?.catch(() => {}); // autoplay was blocked (e.g. iPhone Low Power Mode)
       btn.classList.toggle("on", !video.muted);
       label.textContent = video.muted ? "Tap for sound" : "Sound on";
@@ -122,12 +136,14 @@
         pv.volume = 1;
         pv.currentTime = 0;
         pv.play()?.catch(() => {});
+        nativeFull(pv);
       });
     }
     player.addEventListener("click", (e) => {
       if (e.target === player || e.target.closest(".lb-close")) player.close();
     });
     player.addEventListener("close", () => pv.pause());
+    pv.addEventListener("webkitendfullscreen", () => player.close()); // iPhone player closed: close the dialog too
   }
 
   // ---- Photo viewer
