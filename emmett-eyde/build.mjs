@@ -390,9 +390,9 @@ const html = `<!doctype html>
 </head>
 <body>
   ${hasIntro ? `<div class="intro" id="intro" role="region" aria-label="Intro video: Emmett Eyde in the ${esc(site.schoolShort)} starting lineup">
-    <video class="intro-video" src="/video/emmett-eyde-intro.mp4" poster="/video/emmett-eyde-intro-poster.jpg" autoplay muted playsinline preload="auto" aria-hidden="true"></video>
+    <video class="intro-video" src="/video/emmett-eyde-intro.mp4" poster="/video/emmett-eyde-intro-poster.jpg" playsinline preload="auto" aria-hidden="true"></video>
     <div class="intro-cap" aria-hidden="true"><p>${esc(site.schoolShort)} · Starting lineup</p><b><span>Emmett</span> <span>Eyde</span></b></div>
-    <button class="intro-sound" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span>Tap for sound</span></button>
+    <button class="intro-sound" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span>Play with sound</span></button>
     <div class="intro-bar" aria-hidden="true"><i></i></div>
   </div>` : ""}
   <a class="skip" href="#main">Skip to content</a>
