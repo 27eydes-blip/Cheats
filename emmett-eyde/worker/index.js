@@ -1,8 +1,10 @@
-// Serves the built site (dist/) from Workers KV and runs the contact form.
+// Serves the built site (dist/) from R2 and runs the contact form.
 // Used when deploying as a Worker (npm run deploy:worker) instead of Cloudflare Pages.
 // The response headers come from dist/_headers, the same file Pages would use.
 import { onRequest as contact } from "../functions/api/contact.js";
 import headersFile from "../dist/_headers";
+// Path → R2 object key for the live build, written by scripts/deploy-worker.mjs
+import manifest from "./manifest.json";
 
 const TYPES = {
   html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8",
@@ -44,14 +46,10 @@ export default {
     if (path.endsWith("/")) path += "index.html";
     if (path.includes("..") || path.startsWith("/_headers")) path = "/404.html";
 
-    // Each deploy stores its files under its own prefix (env.BUILD), so edge caching never serves an old page.
-    const key = (p) => `/${env.BUILD}${p}`;
     let status = 200;
-    let body = await env.SITE.get(key(path), { type: "arrayBuffer", cacheTtl: 3600 });
-    if (body === null) {
+    if (!manifest[path]) {
       status = 404;
       path = "/404.html";
-      body = await env.SITE.get(key(path), { type: "arrayBuffer", cacheTtl: 3600 });
     }
     const ext = path.split(".").pop();
     const h = new Headers({ "Content-Type": TYPES[ext] || "application/octet-stream" });
@@ -59,18 +57,28 @@ export default {
     applyHeaders(path, h);
     h.set("Accept-Ranges", "bytes");
     // Byte ranges: Safari won't play video without them
-    const range = status === 200 && /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") || "");
-    if (range && (range[1] || range[2])) {
-      const size = body.byteLength;
-      let start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
-      let end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    const m = status === 200 && /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") || "");
+    const key = manifest[path];
+    if (m && (m[1] || m[2])) {
+      const head = await env.SITE.head(key);
+      if (!head) return new Response("Not found", { status: 404 });
+      const size = head.size;
+      const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+      const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
       if (start >= size || start > end) {
         h.set("Content-Range", `bytes */${size}`);
         return new Response(null, { status: 416, headers: h });
       }
+      const part = await env.SITE.get(key, { range: { offset: start, length: end - start + 1 } });
+      h.set("ETag", head.httpEtag);
       h.set("Content-Range", `bytes ${start}-${end}/${size}`);
-      return new Response(request.method === "HEAD" ? null : body.slice(start, end + 1), { status: 206, headers: h });
+      h.set("Content-Length", String(end - start + 1));
+      return new Response(request.method === "HEAD" ? null : part.body, { status: 206, headers: h });
     }
-    return new Response(request.method === "HEAD" ? null : body, { status, headers: h });
+    const obj = await env.SITE.get(key);
+    if (!obj) return new Response("Not found", { status: 404 });
+    h.set("ETag", obj.httpEtag);
+    h.set("Content-Length", String(obj.size));
+    return new Response(request.method === "HEAD" ? null : obj.body, { status, headers: h });
   },
 };

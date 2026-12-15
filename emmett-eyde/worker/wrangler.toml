@@ -1,5 +1,5 @@
 # Worker deployment of the site (see README: "Deploy as a Worker").
-# The SITE namespace holds the files from dist/; scripts/deploy-worker.mjs fills it.
+# The SITE bucket holds the files from dist/; scripts/deploy-worker.mjs fills it.
 name = "emmett-eyde"
 main = "index.js"
 compatibility_date = "2026-12-01"
@@ -10,6 +10,6 @@ type = "Text"
 globs = ["**/_headers"]
 fallthrough = true
 
-[[kv_namespaces]]
+[[r2_buckets]]
 binding = "SITE"
-id = "845d177459e54a69bf7febcb52ff1c46"
+bucket_name = "emmett-eyde-site"

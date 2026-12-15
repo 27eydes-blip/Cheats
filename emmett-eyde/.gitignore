@@ -6,3 +6,4 @@ dist/
 # `npm run images` writes cleaned, resized copies to public/images/.
 photos/*
 !photos/.gitkeep
+worker/manifest.json

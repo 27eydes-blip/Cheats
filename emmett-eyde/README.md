@@ -55,15 +55,19 @@ CONTACT_FROM_EMAIL=Emmett Eyde Website <contact@emmetteyde.com>
 ## Deploy as a Worker (what is live now)
 
 The site is live at **https://emmett-eyde.27eydes.workers.dev** as a Cloudflare Worker
-(`worker/index.js`). The site files are stored in the KV namespace `emmett-eyde-site`, and the
+(`worker/index.js`). The site files are stored in the R2 bucket `emmett-eyde-site`, and the
 same Worker runs the contact form. Headers come from `public/_headers`, as they would on Pages.
 
 To publish changes:
 
 ```bash
-npx wrangler login                     # once
+export CLOUDFLARE_ACCOUNT_ID=<account id>
+export CLOUDFLARE_API_TOKEN=<token with Workers Scripts: Edit and Workers R2 Storage: Edit>
 SITE_URL=https://emmett-eyde.27eydes.workers.dev npm run deploy:worker
 ```
+
+Files are stored under a hash of their contents, so only changed files are uploaded; the
+videos go up once.
 
 Leave out `SITE_URL` once the site is on emmetteyde.com: the build then uses `url` from
 `data/site.json` for the canonical link, sitemap and Open Graph tags.
@@ -76,8 +80,9 @@ add the same secrets as in step 4 below (`TURNSTILE_SECRET_KEY`, `RESEND_API_KEY
 `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, `SITE_HOSTNAME`), and put the real Turnstile site key
 in `data/site.json`.
 
-The free KV plan allows 100,000 reads a day (about 5,000 page views). Moving to Pages (below)
-removes that limit.
+The free R2 plan covers 10 GB of storage and 10 million reads a month, with no charge for
+traffic. (The site first used Workers KV, whose free plan allows only 1,000 writes a day; a few
+redeploys used that up, so it moved to R2.)
 
 ## Deploy (Cloudflare Pages)
 
