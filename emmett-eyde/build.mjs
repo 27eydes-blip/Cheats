@@ -57,7 +57,7 @@ const ppg = season.ppg != null ? Number(season.ppg).toFixed(1) : null;
 
 const title = `Emmett Eyde | Point Guard, Class of ${site.classYear} | ${site.schoolShort} Basketball`;
 const description =
-  `Emmett Eyde is a lethal scoring ${site.height} freshman point guard (Class of ${site.classYear}) starting on varsity at ${school} in ${cityState}.` +
+  `Emmett Eyde is a ${site.height} freshman point guard (Class of ${site.classYear}) starting on varsity at ${school} in ${cityState}.` +
   (ppg ? ` ${ppg} PPG.` : "") +
   ` Stats, highlight film, schedule and contact.`;
 
@@ -244,7 +244,7 @@ const graph = [
     familyName: site.lastName,
     url: pageUrl,
     image: ogImage,
-    description: `Lethal scoring ${site.height} point guard, Class of ${site.classYear}, varsity basketball starter at ${school}.`,
+    description: `${site.height} point guard, Class of ${site.classYear}, varsity basketball starter at ${school}.`,
     height: { "@type": "QuantitativeValue", value: site.heightInches, unitCode: "INH" },
     affiliation: { "@id": schoolId },
     memberOf: { "@id": teamId },
