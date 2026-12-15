@@ -34,9 +34,31 @@ export async function ensurePool(env) {
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS lead_pool_phone ON lead_pool(phone_norm)').run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS leads_niche_city ON leads(industry, city)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS lead_pool_stats (niche TEXT PRIMARY KEY, waiting INTEGER NOT NULL, updated_at INTEGER NOT NULL)').run();
+  if (!(await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lead_sync_days'").first())) {
+    // first deploy of the daily limit: count today as used, since runs before it was counted may already have written today
+    await env.DB.batch([
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS lead_sync_days (day TEXT PRIMARY KEY, n INTEGER NOT NULL)'),
+      env.DB.prepare('INSERT OR IGNORE INTO lead_sync_days (day, n) VALUES (?, ?)').bind(utcDay(), LEAD_AUTOFILL.maxPerDay || 0),
+    ]);
+  }
   ready.add(env.DB);
   // first run after the upgrade: count the pool once, from then on the counts are kept up to date
   if (!(await env.DB.prepare('SELECT 1 FROM lead_pool_stats LIMIT 1').first()) && (await env.DB.prepare('SELECT 1 FROM lead_pool LIMIT 1').first())) await recountPool(env);
+}
+
+// Cloudflare's free plan allows 100,000 D1 row writes a day; each business costs about 4. The Worker
+// keeps today's count, so however often the job runs, it never goes past LEAD_AUTOFILL.maxPerDay.
+const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+async function quotaLeft(env) {
+  const used = (await env.DB.prepare('SELECT n FROM lead_sync_days WHERE day = ?').bind(utcDay()).first('n')) || 0;
+  return Math.max(0, (LEAD_AUTOFILL.maxPerDay || 1e9) - used);
+}
+async function useQuota(env, n) {
+  if (n > (await quotaLeft(env))) throw new HttpError(429, 'Today\'s sync limit is used up (LEAD_AUTOFILL.maxPerDay); the next run carries on.');
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO lead_sync_days (day, n) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET n = n + excluded.n').bind(utcDay(), n),
+    env.DB.prepare('DELETE FROM lead_sync_days WHERE day < ?').bind(utcDay(Date.now() - 30 * 86400e3)),
+  ]);
 }
 
 // nearest ring first, then the best listing inside the ring (lower = handed out sooner)
@@ -147,6 +169,8 @@ export async function handleSync(req, env, deps) {
   const b = await readJson(req, 4_000_000);
   const t = Date.now();
   // what the pool holds now, so the job only sends what changed (ids after `after`, in id order)
+  // how many more businesses the job may add, change or remove today (LEAD_AUTOFILL.maxPerDay, UTC day)
+  if (b.quota) return json({ ok: true, left: await quotaLeft(env) });
   if (b.list) {
     const after = str(b.after || '', 100);
     const rows = (await env.DB.prepare('SELECT ext_id, h FROM lead_pool WHERE ext_id > ? ORDER BY ext_id LIMIT ?').bind(after, LIST_PAGE).raw());
@@ -156,6 +180,7 @@ export async function handleSync(req, env, deps) {
   if (b.remove) {
     const ids = Array.isArray(b.remove) ? b.remove.map((x) => str(x, 100)).filter(Boolean) : null;
     if (!ids || ids.length > MAX_BATCH) throw new HttpError(400, `Send remove: an array of at most ${MAX_BATCH} ids.`);
+    await useQuota(env, ids.length);
     const deltas = {};
     for (const part of chunks(ids)) {
       for (const r of (await env.DB.prepare(`SELECT niche, COUNT(*) n FROM lead_pool WHERE used_at IS NULL AND ext_id IN (${marks(part)}) GROUP BY niche`).bind(...part).all()).results) deltas[r.niche] = (deltas[r.niche] || 0) - r.n;
@@ -171,6 +196,7 @@ export async function handleSync(req, env, deps) {
   }
   const list = Array.isArray(b.businesses) ? b.businesses : null;
   if (!list || list.length > MAX_BATCH) throw new HttpError(400, `Send businesses: an array of at most ${MAX_BATCH}.`);
+  await useQuota(env, list.length);
   const rows = list.map((x) => poolRow(x, t)).filter(Boolean);
   let dbBytes = null;
   if (rows.length) {

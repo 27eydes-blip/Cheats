@@ -198,6 +198,24 @@ test('only complete leads reach callers; owners see everything, filter by niche 
   assert.equal((await api('alex', 'GET', '/pool')).status, 403);
 });
 
+test('daily sync limit: the Worker counts adds, changes and removals per UTC day and refuses past maxPerDay', async () => {
+  const { env, sync } = await setup();
+  const max = LEAD_AUTOFILL.maxPerDay;
+  assert.equal((await sync({ quota: true })).body.left, max);
+  assert.equal((await sync({ businesses: [biz(1), biz(2)] })).status, 200);
+  assert.equal((await sync({ remove: ['overture:p2'] })).status, 200);
+  assert.equal((await sync({ quota: true })).body.left, max - 3);
+  await env.DB.prepare('UPDATE lead_sync_days SET n = ?').bind(max - 1).run();
+  const over = await sync({ businesses: [biz(3), biz(4)] });
+  assert.equal(over.status, 429);
+  assert.equal(await env.DB.prepare("SELECT COUNT(*) n FROM lead_pool WHERE ext_id IN ('overture:p3', 'overture:p4')").first('n'), 0, 'nothing written past the limit');
+  assert.equal((await sync({ businesses: [biz(3)] })).status, 200);
+  assert.equal((await sync({ quota: true })).body.left, 0);
+  // yesterday's count does not carry over
+  await env.DB.prepare("UPDATE lead_sync_days SET day = '2000-01-01'").run();
+  assert.equal((await sync({ quota: true })).body.left, max);
+});
+
 test('two callers in one niche never get the same business, even when both top up at the same moment', async () => {
   const { env, sync } = await setup();
   const n = LEAD_AUTOFILL.perCaller * 3;

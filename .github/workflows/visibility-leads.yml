@@ -1,7 +1,7 @@
 # Gleyde Marketing automatic leads: pull complete US businesses for every caller niche from Overture Maps
 # (free open map data) into the Command Center's lead pool, nearest to Detroit first. Each run adds or
-# changes at most LEAD_AUTOFILL.maxPerRun businesses (Cloudflare free plan limits), so it runs every day
-# until the pool is full; the run on the 3rd (after Overture's monthly release) re-reads the whole pool and
+# changes at most LEAD_AUTOFILL.maxPerDay businesses a day (Cloudflare free plan limits; the Worker counts),
+# so it runs every day until the pool is full; the run on the 3rd (after Overture's monthly release) re-reads the whole pool and
 # recounts it. The Worker tops up each caller's To call list every morning. No secret needed: the job signs in with GitHub's own
 # OIDC token, which the Worker checks (src/cc/autofill.js). It also runs when this file or the
 # pull script changes on main, and by hand from the Actions tab (for example after changing niches).
@@ -10,7 +10,12 @@ name: Visibility leads
 on:
   schedule:
     - cron: "0 9 3 * *" # the 3rd of every month, after Overture's monthly release: full check
-    - cron: "30 10 * * *" # every day: the next nearest batch while the pool is filling
+    # every day: the next nearest batch while the pool is filling. GitHub sometimes skips a scheduled run,
+    # so it is tried four times a day; once today's maxPerDay is used, later runs stop right away.
+    - cron: "30 10 * * *"
+    - cron: "40 14 * * *"
+    - cron: "50 18 * * *"
+    - cron: "10 23 * * *"
   workflow_dispatch:
     inputs:
       full:
