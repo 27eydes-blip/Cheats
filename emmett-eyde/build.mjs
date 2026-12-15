@@ -119,6 +119,9 @@ const aboutPicture = site.aboutPhoto
   ? picture("about", { alt: site.aboutPhoto.alt, sizes: "(min-width: 960px) 22rem, (min-width: 640px) 45vw, 100vw" })
   : "";
 const gallery = (site.gallery || []).filter((g) => images[g.photo]);
+// The contact form shows only once it can deliver: real Turnstile key (not Cloudflare's 1x000… test key)
+// and "contactFormLive": true in data/site.json, set after the Worker secrets are added (see README).
+const contactLive = site.contactFormLive === true && filled(site.turnstileSiteKey) && !/^[123]x0{10}/.test(site.turnstileSiteKey);
 const hasIntro = existsSync(join(root, "public/video/emmett-eyde-intro.mp4"));
 // Videos are cached for 30 days, so each video URL carries a hash of the file: an edited clip
 // gets a new URL and reaches visitors at once.
@@ -519,9 +522,9 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
       <div class="wrap two">
         <div>
           <h2 class="h rv"><span class="n">{{N}}</span>Contact</h2>
-          <p class="muted">Coaches, recruiters and media: send a message and Emmett's family will get back to you.</p>
+          <p class="muted">Coaches, recruiters and media: ${contactLive ? "send a message and Emmett's family will get back to you." : "Emmett's family will answer messages sent through the form below."}</p>
         </div>
-        <form class="contact" id="contact-form" action="/api/contact" method="post" novalidate>
+        ${contactLive ? `<form class="contact" id="contact-form" action="/api/contact" method="post" novalidate>
           <div class="row">
             <label>Your name<input name="name" autocomplete="name" required maxlength="100"></label>
             <label>Your email<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
@@ -544,7 +547,10 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
           <button class="btn" type="submit">Send message</button>
           <p class="status" role="status" aria-live="polite"></p>
           <noscript><p class="muted small">Please turn on JavaScript to send a message.</p></noscript>
-        </form>
+        </form>` : `<div class="contact soon rv">
+          <p class="soon-tag">Opening soon</p>
+          <p>The message form for coaches, recruiters and media is being set up and will be live here shortly.</p>
+        </div>`}
       </div>
     </section>
 
