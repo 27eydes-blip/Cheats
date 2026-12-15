@@ -923,30 +923,14 @@ function dealForm(m) {
 // Ranked by revenue produced, then meetings booked, then dials. Never commission, earnings or rates.
 const BOARD_TABS = [['month', 'Monthly'], ['week', 'Weekly'], ['all', 'All time']];
 let boardPeriod = null;
-async function viewBoard(view, ago = 0) {
-  const s = await api('GET', `/board?${new URLSearchParams({ ...(boardPeriod ? { period: boardPeriod } : {}), ago: String(ago) })}`);
+async function viewBoard(view) {
+  const s = await api('GET', `/board?${new URLSearchParams({ ...(boardPeriod ? { period: boardPeriod } : {}) })}`);
   boardPeriod = s.period;
   const tz = TZ();
   const fmt = (t, o) => new Date(t).toLocaleDateString('en-US', { timeZone: tz, ...o });
+  // three buttons, Weekly in the middle; the one picked is solid blue. Always the current month or week.
   const tabs = el('div', { class: 'chips board-tabs', role: 'group', 'aria-label': 'Leaderboard period' },
-    BOARD_TABS.map(([k, label]) => el('button', { class: 'chip', type: 'button', 'aria-pressed': String(s.period === k), text: label, onclick: () => { boardPeriod = k; viewBoard(view, 0); } })));
-  // which month or week (a month shows the 1st to its last day, a week Monday to Sunday)
-  let pick = null;
-  if (s.period !== 'all') {
-    const n = s.period === 'month' ? s.monthsBack : s.weeksBack;
-    const here = new Date(Date.now());
-    const label = (i) => {
-      if (s.period === 'month') {
-        const { y, m } = { y: +fmt(here, { year: 'numeric' }), m: +fmt(here, { month: 'numeric' }) - 1 - i };
-        const d = new Date(Date.UTC(y, m, 15));
-        return d.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }) + (i === 0 ? ' (this month)' : '');
-      }
-      return ['This week', 'Last week'][i] || `${i} weeks ago`;
-    };
-    pick = el('div', { class: 'row board-pick' }, el('label', { for: 'board-when', class: 'sr-only', text: s.period === 'month' ? 'Month' : 'Week' }),
-      el('select', { id: 'board-when', class: 'inline', onchange: (e) => viewBoard(view, Number(e.target.value)) },
-        Array.from({ length: n + 1 }, (_, i) => el('option', { value: String(i), selected: i === s.ago, text: label(i) }))));
-  }
+    BOARD_TABS.map(([k, label]) => el('button', { class: 'chip', type: 'button', 'aria-pressed': String(s.period === k), text: label, onclick: () => { boardPeriod = k; viewBoard(view); } })));
   const span = s.period === 'all' ? 'All time' : `${fmt(s.from, { month: 'short', day: 'numeric' })} to ${fmt(s.to - 1, { month: 'short', day: 'numeric', year: 'numeric' })}`;
   const ranked = s.rows.filter((r) => r.rank);
   const podium = ranked.filter((r) => r.rank <= 3 && (r.revenueCents || r.meetingsBooked || r.dials)).slice(0, 3);
@@ -963,7 +947,7 @@ async function viewBoard(view, ago = 0) {
       el('td', { class: 'num', text: String(r.dials) }), el('td', { class: 'num', text: String(r.meetingsBooked) }), el('td', { class: 'num', text: money(r.revenueCents) })))
       : el('tr', {}, el('td', { colspan: '5', class: 'muted', text: 'No callers yet.' })))));
   put(view, el('div', { class: 'board-page' },
-    el('h1', { text: 'Leaderboard' }), tabs, pick, el('p', { class: 'muted board-span', id: 'board-span', text: `${span} · Eastern time` }), top, table,
+    el('h1', { text: 'Leaderboard' }), tabs, el('p', { class: 'muted board-span', id: 'board-span', text: `${span} · Eastern time` }), top, table,
     el('p', { class: 'small muted mt-1', text: 'Ranked by revenue produced, then meetings booked, then dials. Revenue produced = what the clients you brought in paid during this time. Meetings booked does not count canceled meetings. Owners are not on the leaderboard.' })));
 }
 
