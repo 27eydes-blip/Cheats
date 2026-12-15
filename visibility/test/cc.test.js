@@ -574,6 +574,10 @@ test('owners book any 30-minute slot 24/7; callers keep the hours and 48-hour no
   assert.equal((await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: night.start, prospectEmail: 'a@b.example' })).status, 409, 'a caller cannot book an owner-only time');
   assert.equal((await api('sam', 'POST', '/meetings', { leadId: lead.id, startsAt: night.start, prospectEmail: 'a@b.example' })).status, 200, 'an owner can');
   assert.ok(!(await api('sam', 'GET', '/slots')).body.slots.some((s) => s.start === night.start), 'the booked time is gone for everyone');
+  const ownerAsCaller = (await api('sam', 'GET', '/slots?view=callers')).body;
+  assert.equal(ownerAsCaller.owner, false, 'the Calendar page shows owners the times callers can book');
+  assert.deepEqual(ownerAsCaller.slots.map((s) => s.start), (await api('alex', 'GET', '/slots?view=callers')).body.slots.map((s) => s.start), 'same open times as callers see');
+  assert.equal((await api('alex', 'GET', '/slots?view=owner')).body.owner, false, 'a caller cannot ask for owner times');
 });
 
 test('accounts: waiting, deactivated, temporary passwords, reset links and the activity log', async () => {
