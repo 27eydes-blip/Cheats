@@ -10,6 +10,7 @@ import { scoreLead } from '../src/cc/queue.js';
 import { commissionRows } from '../src/cc/commission.js';
 import { callingWindow } from '../src/compliance.js';
 import { makeD1 } from './d1shim.js';
+import { LEAD_AUTOFILL } from '../src/config.js';
 import { fakeInternet, GOOD_HOST } from './fixtures.js';
 
 const BASE = 'https://visibility.test';
@@ -483,7 +484,6 @@ test('owners set their own niche only, then call their own list', async () => {
   await importLeads(env, CSV);
   const users = (await api('sam', 'GET', '/users')).body.users;
   const id = (n) => users.find((u) => u.name.startsWith(n)).id;
-  assert.equal((await api('alex', 'PUT', '/me/niche', { niche: 'Dentist' })).status, 403, 'callers do not pick their own niche');
   assert.equal((await api('sam', 'PATCH', `/users/${id('Tristan')}`, { niche: 'Dentist' })).status, 403, 'Sam cannot set Tristan\'s niche');
   assert.equal((await api('tristan', 'PATCH', `/users/${id('Sam')}`, { niche: 'Plumber' })).status, 403, 'Tristan cannot set Sam\'s niche');
   const r = await api('tristan', 'PUT', '/me/niche', { niche: 'Dentist' });
@@ -496,6 +496,48 @@ test('owners set their own niche only, then call their own list', async () => {
   assert.equal(next.lead.assigned_to, id('Tristan'));
   assert.equal((await api('tristan', 'PUT', '/me/niche', { niche: '' })).status, 200, 'clearing it');
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM caller_niches WHERE user_id = ?').bind(id('Tristan')).first('n'), 0);
+});
+
+test('callers pick their own open niche, switch to any open one, and never see who has the others', async () => {
+  const { env, api } = await setup();
+  const users = (await api('sam', 'GET', '/users')).body.users;
+  const id = (n) => users.find((u) => u.name.startsWith(n)).id;
+  // the list: every automatic-lead niche, open or taken, with no names or ids of who holds one
+  let c = (await api('alex', 'GET', '/me/niches')).body;
+  assert.equal(c.niche, null);
+  assert.equal(c.niches.length, LEAD_AUTOFILL.niches.length);
+  assert.ok(c.niches.every((n) => n.open && !n.mine));
+  assert.equal((await api('alex', 'PUT', '/me/niche', { niche: 'Basket weavers' })).status, 400, 'only niches on the list');
+  assert.equal((await api('alex', 'PUT', '/me/niche', { niche: '' })).status, 400, 'a caller cannot clear their niche');
+  let r = await api('alex', 'PUT', '/me/niche', { niche: 'dentists' });
+  assert.equal(r.status, 200); assert.equal(r.body.niche, 'Dentists', 'saved with the list spelling');
+  assert.equal((await api('alex', 'GET', '/me')).body.user.niche, 'Dentists');
+  // Bo sees Dentists as taken, with no hint of who has it
+  c = (await api('bo', 'GET', '/me/niches')).body;
+  const dent = c.niches.find((n) => n.name === 'Dentists');
+  assert.deepEqual(dent, { name: 'Dentists', mine: false, open: false });
+  assert.ok(!JSON.stringify(c).includes('Alex'), 'no names in the niche list');
+  const taken = await api('bo', 'PUT', '/me/niche', { niche: 'Dentists' });
+  assert.equal(taken.status, 409);
+  assert.ok(!/Alex/.test(taken.body.error), 'the refusal does not name the holder');
+  // an owner taking a niche from the Team page still sees who holds it
+  assert.match((await api('sam', 'PATCH', `/users/${id('Bo')}`, { niche: 'Dentists' })).body.error, /Alex Caller/);
+  // switching: uncalled and callback leads go back to the pool, booked meetings stay
+  const t = Date.now();
+  const add = (biz, status) => env.DB.prepare(`INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, city, state, industry, status, assigned_to)
+    VALUES (?, ?, 'manual', ?, '918-555-0100', ?, 'Tulsa', 'OK', 'Dentists', ?, ?)`).bind(t, t, biz, String(Math.floor(Math.random() * 1e10)).padStart(10, '9'), status, id('Alex')).run();
+  await add('Uncalled Dental', 'New'); await add('Callback Dental', 'Callback'); await add('Booked Dental', 'Meeting Booked');
+  assert.equal((await api('alex', 'GET', '/me/niches')).body.releasable, 2);
+  r = await api('alex', 'PUT', '/me/niche', { niche: 'Plumbers' });
+  assert.equal(r.status, 200); assert.equal(r.body.niche, 'Plumbers'); assert.equal(r.body.released, 2);
+  const owner = async (biz) => env.DB.prepare('SELECT assigned_to FROM leads WHERE business = ?').bind(biz).first('assigned_to');
+  assert.equal(await owner('Uncalled Dental'), null); assert.equal(await owner('Callback Dental'), null);
+  assert.equal(await owner('Booked Dental'), id('Alex'), 'booked meetings stay with the caller');
+  // Dentists is open again, and whoever picks it gets the released leads
+  assert.equal((await api('bo', 'GET', '/me/niches')).body.niches.find((n) => n.name === 'Dentists').open, true);
+  assert.equal((await api('bo', 'PUT', '/me/niche', { niche: 'Dentists' })).status, 200);
+  assert.equal(await owner('Uncalled Dental'), id('Bo')); assert.equal(await owner('Callback Dental'), id('Bo'));
+  assert.ok((await env.DB.prepare('SELECT COUNT(*) n FROM activity_log WHERE action = ? AND detail = ?').bind('niche_changed', 'Dentists to Plumbers').first('n')) >= 1, 'switches show on the owners\' Activity tab');
 });
 
 test('owners book any 30-minute slot 24/7; callers keep the hours and 48-hour notice', async () => {
@@ -583,7 +625,7 @@ test('accounts: waiting, deactivated, temporary passwords, reset links and the a
 
 test('call script: every niche has talk lines, placeholders are known, no prices or promises typed in', async () => {
   const { CALL_SCRIPT } = await import('../src/cc/script.js');
-  const { LEAD_AUTOFILL, PACKAGES } = await import('../src/config.js');
+  const { PACKAGES } = await import('../src/config.js');
   for (const n of LEAD_AUTOFILL.niches) assert.ok(CALL_SCRIPT.niches[n.name.toLowerCase()], `script lines for ${n.name}`);
   const known = new Set(['business', 'owner', 'city', 'caller', 'fromPrice', ...Object.keys(CALL_SCRIPT.fallback)]);
   const all = [...CALL_SCRIPT.steps.flatMap((s) => [s.h, ...s.t]), ...CALL_SCRIPT.objections.flatMap((o) => [o.q, ...o.a]),

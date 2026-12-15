@@ -499,6 +499,33 @@ try {
   await admin.waitForFunction(() => /Casey New is approved/.test(document.querySelector('#view .form-status').textContent));
   assert.equal(await env.DB.prepare("SELECT active FROM users WHERE email = 'casey@example.org'").first('active'), 1);
 
+  log('a newly approved caller picks their own niche first, then can switch to any open one');
+  const casey = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
+  watch(casey, 'casey');
+  await casey.goto(url + '/team/');
+  await casey.fill('#l-email', 'casey@example.org'); await casey.fill('#l-pw', 'a long enough password'); await casey.click('#login-form button[type=submit]');
+  await casey.waitForSelector('text=Pick your niche');
+  assert.equal(await casey.locator('#cc-tabbar > *').count(), 0, 'no pages open until a niche is picked');
+  assert.ok(await casey.isDisabled('[data-niche="HVAC"]'), 'HVAC is taken (Bo has it)');
+  assert.match(await casey.textContent('[data-niche="HVAC"]'), /Taken/);
+  assert.ok(!/Bo/.test(await casey.textContent('#view')), 'never says who has a taken niche');
+  await casey.screenshot({ path: out + 'cc-pick-niche-phone.png', fullPage: true });
+  await casey.goto(url + '/team/#/leads'); await casey.waitForSelector('text=Pick your niche'); // no way around it by URL
+  await casey.click('[data-niche="Roofers"]');
+  await casey.waitForSelector('#start-calling');
+  assert.match(await casey.textContent('#view'), /Your niche: Roofers/);
+  assert.ok(await casey.locator('#cc-tabbar > *').count() > 0, 'pages open once the niche is picked');
+  await casey.click('#change-niche');
+  await casey.waitForSelector('[data-niche="Roofers"].mine');
+  await casey.click('[data-niche="Painters"]');
+  await casey.waitForSelector('#niche-go');
+  assert.match(await casey.textContent('#dlg-body'), /Roofers opens up for someone else/);
+  await casey.screenshot({ path: out + 'cc-switch-niche-phone.png' });
+  await casey.click('#niche-go');
+  await casey.waitForFunction(() => /Your niche: Painters/.test(document.querySelector('#view').textContent));
+  assert.equal(await env.DB.prepare("SELECT n.niche FROM caller_niches n JOIN users u ON u.id = n.user_id WHERE u.email = 'casey@example.org'").first('niche'), 'Painters');
+  await casey.context().close();
+
   log('owners change one caller\'s commission with the same confirm steps');
   await admin.click('tr:has-text("Bo Chen") [data-commission]');
   await admin.waitForSelector('#cm-go');

@@ -46,7 +46,7 @@ export async function signup(req, env, ctx) {
   const exists = await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first();
   if (!exists) {
     await env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, active, created_at) VALUES (?, ?, 'caller', ?, ?, 0, ?)").bind(email, name, h.hash, h.salt, t).run();
-    const notify = sendEmail(env, { to: BRAND.presenterEmails, subject: `New caller account request: ${name}`, text: `${name} <${email}> asked for a caller account.\n\nActivate it (and give them a niche) on the Team page: ${siteUrl(env, req)}/team/#/team\nIf you do not know this person, leave it inactive.` });
+    const notify = sendEmail(env, { to: BRAND.presenterEmails, subject: `New caller account request: ${name}`, text: `${name} <${email}> asked for a caller account.\n\nActivate it on the Team page (they pick their own niche when they sign in): ${siteUrl(env, req)}/team/#/team\nIf you do not know this person, leave it inactive.` });
     if (ctx?.waitUntil) ctx.waitUntil(notify); else await notify;
   }
   return json({ ok: true, message: REQUESTED });
