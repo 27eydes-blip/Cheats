@@ -180,6 +180,9 @@ export const CALLING_HOURS = {
 // `categories` are Overture taxonomy ids (taxonomy.primary).
 export const LEAD_AUTOFILL = {
   perCaller: 50,
+  // how many people (callers and owners) can work the same niche at once. Each still has a private
+  // list: a business goes to one person only. Tristan 2026-12-15: 5.
+  callersPerNiche: 5,
   // Tristan (Dec 2026): the whole US, about 1.2M complete businesses, so callers never run out. They are
   // handed out nearest to `home` first: Detroit metro, then Michigan, the Midwest and the East, and the
   // West Coast only after about 1M nearer ones. `states: null` means every state (and DC); a list such

@@ -62,13 +62,30 @@ export async function logActivity(env, userId, action, target, detail) {
   } catch (e) { console.error('activity log', e); } // never block the change itself
 }
 
-// give every unassigned open lead to the active caller who owns its industry
+// give every unassigned open lead to an active person who works its niche. With several people in one
+// niche, each lead goes to the one with the fewest open leads at that moment, so lists stay even and a
+// lead is never on two lists.
 export async function assignByNiche(env) {
-  const owner = `SELECT n.user_id FROM caller_niches n JOIN users u ON u.id = n.user_id
-    WHERE u.active = 1 AND u.role IN ('caller', 'admin') AND lower(trim(n.niche)) = lower(trim(leads.industry)) LIMIT 1`;
-  const r = await env.DB.prepare(`UPDATE leads SET assigned_to = (${owner}), updated_at = ?
-    WHERE assigned_to IS NULL AND industry IS NOT NULL AND status IN ${OPEN} AND EXISTS (${owner})`).bind(now()).run();
-  return r.meta?.changes || 0;
+  const holders = (await env.DB.prepare(`SELECT n.user_id, lower(trim(n.niche)) AS k,
+      (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = n.user_id AND l.status IN ${OPEN}) AS open
+    FROM caller_niches n JOIN users u ON u.id = n.user_id WHERE u.active = 1 AND u.role IN ('caller', 'admin')`).all()).results;
+  if (!holders.length) return 0;
+  const byNiche = new Map();
+  for (const h of holders) { if (!byNiche.has(h.k)) byNiche.set(h.k, []); byNiche.get(h.k).push(h); }
+  const keys = [...byNiche.keys()];
+  const leads = (await env.DB.prepare(`SELECT id, lower(trim(industry)) AS k FROM leads
+    WHERE assigned_to IS NULL AND industry IS NOT NULL AND status IN ${OPEN} AND lower(trim(industry)) IN (${keys.map(() => '?').join(',')}) ORDER BY id`).bind(...keys).all()).results;
+  if (!leads.length) return 0;
+  const t = now(), stmts = [];
+  for (const l of leads) {
+    const h = byNiche.get(l.k).reduce((a, b) => (b.open < a.open || (b.open === a.open && b.user_id < a.user_id) ? b : a));
+    h.open++;
+    // `assigned_to IS NULL` again here, so a lead taken in the meantime is never moved
+    stmts.push(env.DB.prepare('UPDATE leads SET assigned_to = ?, updated_at = ? WHERE id = ? AND assigned_to IS NULL').bind(h.user_id, t, l.id));
+  }
+  let changed = 0;
+  for (let i = 0; i < stmts.length; i += 100) changed += (await env.DB.batch(stmts.slice(i, i + 100))).reduce((n, r) => n + (r.meta?.changes || 0), 0);
+  return changed;
 }
 
 // leads a caller has not booked yet go back to the pool (for a new niche owner)
@@ -82,27 +99,32 @@ async function nicheOf(env, userId) {
   return (await env.DB.prepare('SELECT niche FROM caller_niches WHERE user_id = ?').bind(userId).first('niche')) || null;
 }
 
-// `quiet`: the person choosing is a caller, who must never learn who holds a taken niche
+// `quiet`: the person choosing is a caller, who must never learn who else works a niche.
+// Up to LEAD_AUTOFILL.callersPerNiche people can share one niche; each keeps a private list.
+const CAP = () => Math.max(1, LEAD_AUTOFILL.callersPerNiche || 1);
 async function setNiche(env, userId, raw, { quiet = false } = {}) {
   const niche = str(raw || '', 80).trim();
-  const holder = () => env.DB.prepare(`SELECT u.name FROM caller_niches n JOIN users u ON u.id = n.user_id
-      WHERE u.active = 1 AND n.user_id <> ? AND lower(trim(n.niche)) = ? LIMIT 1`).bind(userId, nicheKey(niche)).first('name');
-  const takenError = (name) => new HttpError(409, quiet ? `${niche} was just taken. Pick another open niche.` : `${name} already owns the ${niche} niche. Each niche has one person.`);
-  let released = 0;
+  const others = async () => (await env.DB.prepare(`SELECT u.name FROM caller_niches n JOIN users u ON u.id = n.user_id
+      WHERE u.active = 1 AND n.user_id <> ? AND lower(trim(n.niche)) = ? ORDER BY n.rowid`).bind(userId, nicheKey(niche)).all()).results.map((r) => r.name);
+  const fullError = (names) => new HttpError(409, quiet
+    ? `${niche} just filled up. Pick another open niche.`
+    : `${niche} is full: ${names.join(', ')} already work it, and ${CAP()} is the most one niche can have.`);
   if (niche) {
-    const taken = await holder();
-    if (taken) throw takenError(taken);
     const before = await nicheOf(env, userId);
+    if (nicheKey(before) !== nicheKey(niche)) {
+      const names = await others();
+      if (names.length >= CAP()) throw fullError(names);
+    }
     await env.DB.prepare('INSERT INTO caller_niches (user_id, niche) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET niche = excluded.niche').bind(userId, niche).run();
-    // two people picking the same open niche at the same moment: the second one backs out
-    const raced = await holder();
-    if (raced) {
+    // people joining the same niche at the same moment: whoever pushes it past the cap backs out
+    const after = await others();
+    if (nicheKey(before) !== nicheKey(niche) && after.length >= CAP()) {
       if (before) await env.DB.prepare('UPDATE caller_niches SET niche = ? WHERE user_id = ?').bind(before, userId).run();
       else await env.DB.prepare('DELETE FROM caller_niches WHERE user_id = ?').bind(userId).run();
-      throw takenError(raced);
+      throw fullError(after);
     }
   } else await env.DB.prepare('DELETE FROM caller_niches WHERE user_id = ?').bind(userId).run();
-  released = await releaseLeads(env, userId, niche);
+  const released = await releaseLeads(env, userId, niche);
   const assigned = await assignByNiche(env);
   const auto = niche && autofillNiche(niche) ? (await topUp(env, userId)).added : 0;
   return { assigned: assigned + auto, released };
@@ -111,13 +133,15 @@ async function setNiche(env, userId, raw, { quiet = false } = {}) {
 async function releasable(env, userId) {
   return (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to = ? AND status IN ('New', 'Called', 'No Answer', 'Callback')`).bind(userId).first('n')) || 0;
 }
-// The niches a caller can choose from: the automatic-lead niches, each open or taken. Never says who holds one.
+// The niches a caller can choose from: the automatic-lead niches, each open (with spots left) or full.
+// Never says who works one.
 async function nicheChoices(env, userId) {
   const held = (await env.DB.prepare(`SELECT n.user_id, lower(trim(n.niche)) AS k FROM caller_niches n JOIN users u ON u.id = n.user_id WHERE u.active = 1`).all()).results;
   const mine = nicheKey(await nicheOf(env, userId));
   return LEAD_AUTOFILL.niches.map((n) => {
     const k = nicheKey(n.name);
-    return { name: n.name, mine: k === mine, open: k !== mine && !held.some((h) => h.k === k && h.user_id !== userId) };
+    const spotsLeft = Math.max(0, CAP() - held.filter((h) => h.k === k && h.user_id !== userId).length);
+    return k === mine ? { name: n.name, mine: true, open: false, spotsLeft } : { name: n.name, mine: false, open: spotsLeft > 0, spotsLeft };
   });
 }
 const int = (v) => (Number.isInteger(Number(v)) ? Number(v) : NaN);
@@ -596,7 +620,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // Callers pick their own niche as soon as they are approved, from the open automatic-lead niches,
   // and can switch to any open one whenever they like. They never see who holds a taken niche.
   if (path === '/me/niches' && m === 'GET') {
-    return json({ ok: true, niche: await nicheOf(env, me.id), niches: await nicheChoices(env, me.id), releasable: await releasable(env, me.id), perCaller: LEAD_AUTOFILL.perCaller });
+    return json({ ok: true, niche: await nicheOf(env, me.id), niches: await nicheChoices(env, me.id), releasable: await releasable(env, me.id), perCaller: LEAD_AUTOFILL.perCaller, cap: CAP() });
   }
   if (path === '/me/niche' && m === 'PUT') {
     const b = await readJson(req);
