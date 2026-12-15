@@ -921,14 +921,14 @@ function dealForm(m) {
 
 // ---------- leaderboard (everyone sees it; only callers are on it) ----------
 // Ranked by revenue produced, then meetings booked, then dials. Never commission, earnings or rates.
-const BOARD_TABS = [['month', 'Monthly'], ['week', 'Weekly'], ['all', 'All time']];
+const BOARD_TABS = [['week', 'Weekly'], ['month', 'Monthly'], ['all', 'All time']]; // Monthly in the middle (the default)
 let boardPeriod = null;
 async function viewBoard(view) {
   const s = await api('GET', `/board?${new URLSearchParams({ ...(boardPeriod ? { period: boardPeriod } : {}) })}`);
   boardPeriod = s.period;
   const tz = TZ();
   const fmt = (t, o) => new Date(t).toLocaleDateString('en-US', { timeZone: tz, ...o });
-  // three buttons, Weekly in the middle; the one picked is solid blue. Always the current month or week.
+  // three buttons, Monthly in the middle; the one picked is solid blue. Always the current month or week.
   const tabs = el('div', { class: 'chips board-tabs', role: 'group', 'aria-label': 'Leaderboard period' },
     BOARD_TABS.map(([k, label]) => el('button', { class: 'chip', type: 'button', 'aria-pressed': String(s.period === k), text: label, onclick: () => { boardPeriod = k; viewBoard(view); } })));
   const span = s.period === 'all' ? 'All time' : `${fmt(s.from, { month: 'short', day: 'numeric' })} to ${fmt(s.to - 1, { month: 'short', day: 'numeric', year: 'numeric' })}`;

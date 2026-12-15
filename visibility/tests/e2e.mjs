@@ -322,7 +322,7 @@ try {
   await caller.waitForSelector('.board-tabs .chip[aria-pressed=true]:has-text("All time")');
   await caller.click('.board-tabs .chip:has-text("Monthly")');
   assert.equal(await caller.locator('#board-when, .board-page select').count(), 0, 'buttons only, no drop-down');
-  assert.deepEqual(await caller.locator('.board-tabs .chip').allTextContents(), ['Monthly', 'Weekly', 'All time']);
+  assert.deepEqual(await caller.locator('.board-tabs .chip').allTextContents(), ['Weekly', 'Monthly', 'All time']);
   await caller.waitForSelector('.board-tabs .chip[aria-pressed=true]:has-text("Monthly")');
   await caller.waitForFunction(() => getComputedStyle(document.querySelector('.board-tabs .chip[aria-pressed=true]')).backgroundColor === 'rgb(47, 107, 214)'); // the picked button is blue
   log('compliance: add a number to the do-not-call list');
