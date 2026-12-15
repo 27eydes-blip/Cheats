@@ -29,7 +29,7 @@ export async function forgot(req, env, ctx, logActivity) {
       env.DB.prepare('INSERT INTO password_resets (token_hash, user_id, expires, created_at) VALUES (?, ?, ?, ?)').bind(await sha256(token), u.id, t + RESET_MS, t),
     ]);
     const link = `${siteUrl(env, req)}/team/?reset=${encodeURIComponent(token)}`;
-    const send = sendEmail(env, { to: u.email, subject: 'Set a new Command Center password', text: `Hi ${u.name.split(' ')[0]},\n\nSomeone (hopefully you) asked to reset your Command Center password. Open this link within 1 hour to choose a new one:\n\n${link}\n\nIf you did not ask for this, ignore this email. Your password stays the same.` });
+    const send = sendEmail(env, { to: u.email, ownersDirect: true, subject: 'Set a new Command Center password', text: `Hi ${u.name.split(' ')[0]},\n\nSomeone (hopefully you) asked to reset your Command Center password. Open this link within 1 hour to choose a new one:\n\n${link}\n\nIf you did not ask for this, ignore this email. Your password stays the same.` });
     if (ctx?.waitUntil) ctx.waitUntil(send); else await send;
     await logActivity(env, u.id, 'password_reset_requested', u.name, null);
   }

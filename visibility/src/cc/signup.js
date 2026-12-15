@@ -38,7 +38,7 @@ export async function signup(req, env, ctx) {
       env.DB.prepare('INSERT INTO signup_tokens (token_hash, email, name, pass_hash, salt, expires, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(await sha256(token), email, name, h.hash, h.salt, t + LINK_MS, t),
     ]);
     const link = `${siteUrl(env, req)}/api/cc/verify?token=${encodeURIComponent(token)}`;
-    const s = await sendEmail(env, { to: email, subject: 'Confirm your Command Center account', text: `Hi ${name.split(' ')[0]},\n\nOpen this link within 24 hours to finish setting up your ${BRAND.division} Command Center account:\n\n${link}\n\nIf you did not ask for this, ignore this email and nothing changes.\n\n${BRAND.division}` });
+    const s = await sendEmail(env, { to: email, ownersDirect: true, subject: 'Confirm your Command Center account', text: `Hi ${name.split(' ')[0]},\n\nOpen this link within 24 hours to finish setting up your ${BRAND.division} Command Center account:\n\n${link}\n\nIf you did not ask for this, ignore this email and nothing changes.\n\n${BRAND.division}` });
     if (!s.sent) throw new HttpError(502, `We could not send the confirmation email (${s.error}). Try again in a few minutes.`);
     return json({ ok: true, message: `Check ${email} for a confirmation link. It works for 24 hours.` });
   }

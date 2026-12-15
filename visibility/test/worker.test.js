@@ -171,6 +171,10 @@ test('public booking: lists open times, books one, refuses a taken or made-up ti
   assert.equal(ok.status, 200);
   assert.match(body.videoLink, /^https:\/\/meet\.jit\.si\/GleydeMarketing-/);
   assert.match(body.ics, /BEGIN:VEVENT/);
+  const unfolded = body.ics.replace(/\r\n /g, '');
+  assert.match(unfolded, /ORGANIZER;CN=Gleyde Marketing:mailto:info@gleydetechnologies\.com/, 'info@ hosts website bookings');
+  for (const a of ['info', 'tristankerr', 'sameyde']) assert.match(unfolded, new RegExp(`ROLE=CHAIR;[^\\r\\n]*:mailto:${a}@gleydetechnologies\\.com`), a);
+  assert.match(unfolded, /CN=Dana Reyes;ROLE=REQ-PARTICIPANT;[^\r\n]*:mailto:dana@acme\.example/);
   assert.equal(body.emailed, false, 'no email provider in this test: the booking is still saved');
   const mt = await env.DB.prepare('SELECT m.*, l.status AS lead_status, l.source, l.business FROM meetings m JOIN leads l ON l.id = m.lead_id').first();
   assert.equal(mt.starts_at, open.slots[3].start);

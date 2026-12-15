@@ -982,3 +982,51 @@ test('callers see only their own commission rate, with no hint of a default or o
     for (const path of ['/users', '/payouts', '/money']) assert.equal((await api(who, 'GET', path)).status, 403, `${who} ${path}`);
   }
 });
+
+test('emails: founders’ own addresses go to the joint inbox; every booked meeting goes to all three with info@ as host', async () => {
+  const { recipients } = await import('../src/email.js');
+  const { BRAND } = await import('../src/config.js');
+  const info = 'info@gleydetechnologies.com', tk = 'tristankerr@gleydetechnologies.com', se = 'sameyde@gleydetechnologies.com';
+  assert.equal(BRAND.ownersInbox, info);
+  assert.equal(BRAND.meetingHost, info);
+  assert.deepEqual([...BRAND.meetingTeam].sort(), [info, se, tk].sort());
+  assert.deepEqual(recipients([se, 'TristanKerr@GleydeTechnologies.com']), [info], 'both founders collapse to one copy at info@');
+  assert.deepEqual(recipients([info, 'gleydetech@gmail.com', tk]), [info, 'gleydetech@gmail.com']);
+  assert.deepEqual(recipients('dana@acme.example'), ['dana@acme.example']);
+  assert.deepEqual(recipients([info, tk, se], { ownersDirect: true }), [info, tk, se]);
+
+  const inv = ics({ uid: 'u2', start: Date.UTC(2027, 0, 15, 22), end: Date.UTC(2027, 0, 15, 22, 15), summary: 'Walkthrough', description: 'x', location: 'https://meet.google.com/abc', prospect: { email: 'dana@acme.example', name: 'Dana Reyes' } });
+  const unfolded = inv.replace(/\r\n /g, '');
+  assert.match(unfolded, new RegExp(`ORGANIZER;CN=Gleyde Marketing:mailto:${info}`));
+  for (const a of [info, tk, se]) assert.match(unfolded, new RegExp(`ATTENDEE;ROLE=CHAIR;[^\\r\\n]*:mailto:${a}`), a);
+  assert.match(unfolded, /ATTENDEE;CN=Dana Reyes;ROLE=REQ-PARTICIPANT;[^\r\n]*:mailto:dana@acme\.example/);
+  assert.ok(inv.split('\r\n').every((l) => l.length <= 75));
+
+  // a caller books from /team: prospect gets the invite, info@ + both founders get the notice with the invite
+  const { env, api } = await setup();
+  await env.DB.prepare("INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, status, assigned_to) VALUES (0, 0, 'import', 'Acme Plumbing', '918-555-0142', '9185550142', 'New', 3)").run();
+  const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
+  const slot = (await api('alex', 'GET', '/slots')).body.slots[0];
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (_u, init) => { sent.push(JSON.parse(init.body)); return new Response('{}', { status: 200 }); };
+  env.RESEND_API_KEY = 'test'; env.EMAIL_FROM = 'noreply@example.org';
+  try {
+    const book = await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: slot.start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' });
+    assert.equal(book.status, 200, JSON.stringify(book.body));
+    for (let i = 0; i < 50 && sent.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
+    // a new caller signs up: the owners' notice goes to info@ only
+    await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.77' }, body: JSON.stringify({ name: 'Cy New', email: 'cy@example.org', password: 'a long enough password' }) }), env, ctx);
+    for (let i = 0; i < 50 && sent.length < 3; i++) await new Promise((r) => setTimeout(r, 10));
+  } finally { globalThis.fetch = realFetch; }
+  const toProspect = sent.find((e) => e.to.includes('dana@acme.example'));
+  const toTeam = sent.find((e) => /^Meeting booked:/.test(e.subject));
+  assert.ok(toProspect && toTeam, JSON.stringify(sent.map((e) => [e.to, e.subject])));
+  for (const a of [info, tk, se]) assert.ok(toTeam.to.includes(a), a);
+  const teamIcs = decodeURIComponent(escape(atob(toTeam.attachments[0].content))).replace(/\r\n /g, '');
+  assert.match(teamIcs, new RegExp(`ORGANIZER;CN=Gleyde Marketing:mailto:${info}`));
+  assert.match(teamIcs, /mailto:dana@acme\.example/);
+  const signupNotice = sent.find((e) => /^New caller account request/.test(e.subject));
+  assert.deepEqual(signupNotice.to, [info]);
+  assert.ok(!sent.some((e) => e !== toTeam && e.to.some((a) => a === tk || a === se)), 'no other email goes to a founder’s own address');
+});

@@ -16,8 +16,16 @@ export const BRAND = {
   teamInbox: ['info@gleydetechnologies.com', 'gleydetech@gmail.com'],
   siteUrl: 'https://gleydemarketing.com', // overridden by env.SITE_URL when set
   presenters: ['Sam Eyde III', 'Tristan Kerr'],
-  // both founders get the notice (and calendar invite) for every meeting booked on the website
+  // the founders' own addresses (their Command Center logins)
   presenterEmails: ['sameyde@gleydetechnologies.com', 'tristankerr@gleydetechnologies.com'],
+  // Tristan (2026-12-15): info@ is the founders' joint inbox. Any email the site would send to a founder's
+  // own address goes here instead (email.js does the swap), except booked-meeting invites and
+  // account-security emails (password reset), which pass ownersDirect.
+  ownersInbox: 'info@gleydetechnologies.com',
+  // every booked meeting (by an owner, a caller or a business on the website) is sent to all three, with
+  // info@ as the organizer (host) and both founders as co-host (CHAIR) attendees on the calendar invite
+  meetingHost: 'info@gleydetechnologies.com',
+  meetingTeam: ['info@gleydetechnologies.com', 'tristankerr@gleydetechnologies.com', 'sameyde@gleydetechnologies.com'],
 };
 
 // Phase 2: the three packages shown on every report. Monthly retainer plus one-time setup, in US dollars.
