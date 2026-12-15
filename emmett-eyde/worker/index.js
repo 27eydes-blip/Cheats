@@ -33,6 +33,11 @@ const applyHeaders = (path, h) => {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // One address for search engines: www and workers.dev permanently redirect to the main domain
+    const host = env.CANONICAL_HOST;
+    if (host && url.hostname !== host && (url.hostname === `www.${host}` || url.hostname.endsWith(".workers.dev"))) {
+      return Response.redirect(`https://${host}${url.pathname}${url.search}`, 301);
+    }
     if (url.pathname === "/api/contact") {
       const res = await contact({ request, env });
       const h = applyHeaders(url.pathname, new Headers(res.headers));

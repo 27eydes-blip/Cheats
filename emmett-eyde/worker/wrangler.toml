@@ -4,6 +4,14 @@ name = "emmett-eyde"
 main = "index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
+# emmetteyde.com is the real address; www and workers.dev redirect to it (see worker/index.js)
+routes = [
+  { pattern = "emmetteyde.com", custom_domain = true },
+  { pattern = "www.emmetteyde.com", custom_domain = true },
+]
+
+[vars]
+CANONICAL_HOST = "emmetteyde.com"
 
 [[rules]]
 type = "Text"
