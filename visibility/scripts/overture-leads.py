@@ -8,7 +8,7 @@ one per phone number, and syncs them into the Worker's lead pool through /api/le
      run saved (--state), so they do not read the whole pool every day,
   2. sends only new or changed ones, nearest to LEAD_AUTOFILL.area.home first,
   3. removes the ones the new pull no longer lists (closed or moved; the Worker keeps any already handed out),
-     with 2 and 3 together touching at most LEAD_AUTOFILL.maxPerRun businesses (the rest wait for the next run)
+     with 2 and 3 together touching at most LEAD_AUTOFILL.maxPerDay businesses a UTC day (the Worker counts; the rest wait for the next run)
      and stopping before the database reaches maxDbMB,
   4. says done, so the Worker tops up callers (and, with --full, recounts the pool).
 
@@ -152,6 +152,9 @@ def main():
     dry = '--dry-run' in sys.argv
     full = '--full' in sys.argv
     site, state_file = arg('--site'), arg('--state')
+    if not dry and site and bearer(cfg) and not full and post(site, cfg, {'quota': True}, attempts=15)['left'] <= 0:
+        print("today's limit (maxPerDay) is already used: nothing to do until tomorrow (UTC)")
+        return
     release = latest_release()
     t0 = time.time()
     rows = pull(cfg, release)
@@ -180,7 +183,8 @@ def main():
     if len(rows) < 0.8 * len(have) and '--allow-shrink' not in sys.argv:
         sys.exit('The new pull is over 20% smaller than the pool: refusing (rerun with --allow-shrink if the area was cut on purpose)')
 
-    budget = int(cfg.get('maxPerRun') or 10 ** 9)
+    budget = post(site, cfg, {'quota': True})['left']  # what is left of today's maxPerDay
+    print(f'today this run may touch {budget:,}')
     max_bytes = int(cfg.get('maxDbMB') or 10 ** 6) * 1_000_000
     saved = removed = 0
     # closed businesses first (they free room), then the nearest new or changed ones

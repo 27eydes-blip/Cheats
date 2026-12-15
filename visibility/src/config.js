@@ -192,9 +192,10 @@ export const LEAD_AUTOFILL = {
   ringMiles: 10,
   // Tristan (Dec 2026): stay on Cloudflare's free plan and fill slowly. D1 free allows 100,000 row writes a
   // day and each business added, changed or removed costs about 4 (the row and its indexes), so one run
-  // touches at most maxPerRun businesses, nearest first, and the job runs daily until the pool is full
+  // touches at most maxPerDay businesses a day, nearest first, and the job runs daily until the pool is full
   // (about 80 days for the whole US; Michigan in 3). On Workers Paid this can go up to 2,000,000.
-  maxPerRun: 15000,
+  // The Worker enforces it per UTC day (D1's limits reset at midnight UTC), so extra runs are safe.
+  maxPerDay: 15000,
   // stop adding once the database is this big (free plan limit: 500 MB; the full US pool is about 390 MB)
   maxDbMB: 460,
   minConfidence: 0.7,
