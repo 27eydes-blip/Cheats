@@ -156,6 +156,18 @@ Set plain variables in `wrangler.jsonc` under `vars`. Set secrets with `npx wran
 | `MEETING_VIDEO_URL` | var | optional | A fixed video room (Zoom or Google Meet) for every meeting. Without it, each meeting gets its own Jitsi Meet link. |
 | `STRIPE_SECRET_KEY` | secret | for Stripe | A Stripe **restricted** key with write access to Prices, Payment Links and Subscriptions only. Used to make one payment link per closed deal and to start monthly billing. |
 | `STRIPE_WEBHOOK_SECRET` | secret | for Stripe | The signing secret (`whsec_...`) of the webhook endpoint `https://gleydemarketing.com/api/stripe/webhook`. |
+| `GOOGLE_CLIENT_ID` | secret | for per-meeting Google Meet | OAuth client ID from Google Cloud (see "Google Meet for booked meetings"). |
+| `GOOGLE_CLIENT_SECRET` | secret | for per-meeting Google Meet | The same OAuth client's secret. Also the key that encrypts the stored Google refresh token. |
+
+## Google Meet for booked meetings
+
+Every booked meeting (website, caller or owner) gets its own Google Calendar event on the info@gleydetechnologies.com calendar (`BRAND.meetingHost`), with its own Google Meet link and the business, Tristan and Sam as guests. Google Meet lets invited guests (and anyone signed in on gleydetechnologies.com) straight in; anyone else knocks. Canceling a meeting on the Calendar page deletes its Google event. If Google is not connected or fails, the meeting uses the shared room in `MEETING_VIDEO_URL` and the team email says why. Code: `src/google.js`.
+
+Setup (once):
+1. Google Cloud console, signed in as a gleydetechnologies.com user: create a project, enable the **Google Calendar API**.
+2. Google Auth Platform > Branding: app name "Gleyde Marketing", Audience: **Internal** (only gleydetechnologies.com accounts; Internal apps need no Google review, and their sign-ins don't expire after 7 days).
+3. Clients > Create client > Web application. Authorized redirect URI: `https://gleydemarketing.com/api/cc/google/callback`. Save the client ID and secret with `npx wrangler secret put GOOGLE_CLIENT_ID` and `npx wrangler secret put GOOGLE_CLIENT_SECRET` (or Cloudflare dashboard > Worker > Settings > Variables and Secrets).
+4. Command Center > Calendar > **Connect Google**, and sign in as info@gleydetechnologies.com. Any other account is refused.
 
 ## Stripe payments
 

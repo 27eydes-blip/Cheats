@@ -1038,3 +1038,93 @@ test('emails: founders’ own addresses go to the joint inbox; every booked meet
   assert.deepEqual(signupNotice.to, [info]);
   assert.ok(!sent.some((e) => e !== toTeam && e.to.some((a) => a === tk || a === se)), 'no other email goes to a founder’s own address');
 });
+
+test('Google Meet per meeting: owners connect info@, each booking gets its own Meet with the business invited, falls back to the shared room', async () => {
+  const { env, api } = await setup();
+  const info = 'info@gleydetechnologies.com';
+  // not set up: owners see that, callers cannot see it at all, and booking keeps the shared room
+  assert.equal((await api('alex', 'GET', '/google')).status, 403);
+  const st0 = await api('sam', 'GET', '/google');
+  assert.deepEqual([st0.body.google.configured, st0.body.google.connected], [false, false]);
+  assert.equal((await api('sam', 'POST', '/google/connect', {})).status, 503);
+
+  env.GOOGLE_CLIENT_ID = 'cid.apps.googleusercontent.com'; env.GOOGLE_CLIENT_SECRET = 'client-secret';
+  const idToken = (email) => `x.${btoa(JSON.stringify({ email })).replace(/=+$/, '')}.y`;
+  const calls = [];
+  let tokenEmail = info, insertOk = true;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, init = {}) => {
+    const url = String(u), body = init.body ? String(init.body) : '';
+    calls.push({ url, method: init.method || 'GET', body });
+    if (url === 'https://oauth2.googleapis.com/token') {
+      const p = new URLSearchParams(body);
+      if (p.get('grant_type') === 'authorization_code') return Response.json({ access_token: 'at1', refresh_token: 'rt-secret', expires_in: 3599, id_token: idToken(tokenEmail) });
+      assert.equal(p.get('refresh_token'), 'rt-secret');
+      return Response.json({ access_token: 'at2', expires_in: 3599 });
+    }
+    if (url.startsWith('https://www.googleapis.com/calendar/v3/calendars/primary/events')) {
+      if ((init.method || 'GET') === 'DELETE') return new Response(null, { status: 204 });
+      if (!insertOk) return new Response('{}', { status: 500 });
+      return Response.json({ id: `ev${calls.length}`, hangoutLink: `https://meet.google.com/abc-defg-h${calls.length % 10}` });
+    }
+    return new Response('{}', { status: 200 });
+  };
+  const callback = (qs) => worker.fetch(new Request(`${BASE}/api/cc/google/callback?${qs}`), env, ctx);
+  try {
+    // caller cannot start the connection
+    assert.equal((await api('alex', 'POST', '/google/connect', {})).status, 403);
+    const { url } = (await api('sam', 'POST', '/google/connect', {})).body;
+    const auth = new URL(url);
+    assert.equal(auth.origin, 'https://accounts.google.com');
+    assert.equal(auth.searchParams.get('redirect_uri'), `${BASE}/api/cc/google/callback`);
+    assert.equal(auth.searchParams.get('access_type'), 'offline');
+    assert.match(auth.searchParams.get('scope'), /calendar\.events/);
+    const state = auth.searchParams.get('state');
+    // a made-up state is refused; the wrong Google account is refused
+    assert.match((await callback('state=nope&code=c')).headers.get('location'), /google=expired/);
+    tokenEmail = 'tristankerr@gleydetechnologies.com';
+    assert.match((await callback(`state=${state}&code=c`)).headers.get('location'), /google=wrongaccount/);
+    assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM google_auth').first('n'), 0);
+    // a state works once
+    assert.match((await callback(`state=${state}&code=c`)).headers.get('location'), /google=expired/);
+    tokenEmail = info;
+    const state2 = new URL((await api('sam', 'POST', '/google/connect', {})).body.url).searchParams.get('state');
+    const ok = await callback(`state=${state2}&code=c`);
+    assert.equal(ok.status, 303);
+    assert.match(ok.headers.get('location'), /\/team\/#\/calendar\?google=ok$/);
+    const row = await env.DB.prepare('SELECT email, token_enc FROM google_auth').first();
+    assert.equal(row.email, info);
+    assert.ok(!row.token_enc.includes('rt-secret'), 'the refresh token is stored encrypted');
+    assert.deepEqual([(await api('sam', 'GET', '/google')).body.google.connected], [true]);
+
+    // a caller books: the meeting gets its own Google event with the business, Tristan and Sam invited
+    await env.DB.prepare("INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, status, assigned_to) VALUES (0, 0, 'import', 'Acme Plumbing', '918-555-0142', '9185550142', 'New', 3)").run();
+    const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
+    const slots = (await api('alex', 'GET', '/slots')).body.slots;
+    const book = await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' });
+    assert.equal(book.status, 200, JSON.stringify(book.body));
+    assert.match(book.body.videoLink, /^https:\/\/meet\.google\.com\/abc-defg-h\d$/);
+    assert.match(book.body.confirmationText, new RegExp(book.body.videoLink.replace(/[.]/g, '\\.')));
+    const ins = calls.find((c) => c.method === 'POST' && c.url.includes('/calendars/primary/events'));
+    assert.match(ins.url, /conferenceDataVersion=1/); assert.match(ins.url, /sendUpdates=none/);
+    const ev = JSON.parse(ins.body);
+    assert.deepEqual(ev.attendees.map((a) => a.email).sort(), ['dana@acme.example', 'sameyde@gleydetechnologies.com', 'tristankerr@gleydetechnologies.com']);
+    assert.equal(ev.conferenceData.createRequest.conferenceSolutionKey.type, 'hangoutsMeet');
+    const mt = await env.DB.prepare('SELECT id, video_link, google_event_id FROM meetings WHERE lead_id = ?').bind(lead.id).first();
+    assert.equal(mt.video_link, book.body.videoLink);
+    assert.ok(mt.google_event_id);
+    // canceling removes the Google event
+    assert.equal((await api('sam', 'PATCH', `/meetings/${mt.id}`, { status: 'canceled' })).status, 200);
+    assert.ok(calls.some((c) => c.method === 'DELETE' && c.url.includes(encodeURIComponent(mt.google_event_id))));
+    assert.equal(await env.DB.prepare('SELECT google_event_id FROM meetings WHERE id = ?').bind(mt.id).first('google_event_id'), null);
+
+    // Google failing never fails a booking: it falls back to the shared room
+    insertOk = false;
+    const book2 = await api('sam', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[1].start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' });
+    assert.equal(book2.status, 200, JSON.stringify(book2.body));
+    assert.doesNotMatch(book2.body.videoLink, /abc-defg/);
+    // disconnect
+    assert.equal((await api('sam', 'DELETE', '/google')).status, 200);
+    assert.equal((await api('sam', 'GET', '/google')).body.google.connected, false);
+  } finally { globalThis.fetch = realFetch; }
+});
