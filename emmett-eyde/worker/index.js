@@ -8,7 +8,7 @@ const TYPES = {
   html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8",
   json: "application/json", webmanifest: "application/manifest+json", xml: "application/xml; charset=utf-8",
   txt: "text/plain; charset=utf-8", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", ico: "image/x-icon",
-  webp: "image/webp", avif: "image/avif", woff2: "font/woff2",
+  webp: "image/webp", avif: "image/avif", woff2: "font/woff2", mp4: "video/mp4",
 };
 
 // Parse Pages-style _headers: an unindented path pattern, then indented "Name: value" lines.
@@ -57,6 +57,20 @@ export default {
     const h = new Headers({ "Content-Type": TYPES[ext] || "application/octet-stream" });
     if (ext === "html") h.set("Cache-Control", "public, max-age=0, must-revalidate");
     applyHeaders(path, h);
+    h.set("Accept-Ranges", "bytes");
+    // Byte ranges: Safari won't play video without them
+    const range = status === 200 && /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") || "");
+    if (range && (range[1] || range[2])) {
+      const size = body.byteLength;
+      let start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+      let end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      if (start >= size || start > end) {
+        h.set("Content-Range", `bytes */${size}`);
+        return new Response(null, { status: 416, headers: h });
+      }
+      h.set("Content-Range", `bytes ${start}-${end}/${size}`);
+      return new Response(request.method === "HEAD" ? null : body.slice(start, end + 1), { status: 206, headers: h });
+    }
     return new Response(request.method === "HEAD" ? null : body, { status, headers: h });
   },
 };

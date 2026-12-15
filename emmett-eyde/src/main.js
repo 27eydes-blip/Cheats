@@ -5,6 +5,59 @@
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   document.documentElement.classList.add("js");
 
+  // ---- Intro video: plays full screen when the site opens (once per visit/tab), then reveals the page.
+  // Browsers only allow autoplay when muted, so there's a "Tap for sound" button.
+  let introPlayed = false;
+  const introDone = new Promise((done) => {
+    const intro = $("#intro");
+    if (!intro) return done();
+    const video = $("video", intro);
+    let seen = false;
+    try { seen = sessionStorage.getItem("introSeen") === "1"; } catch {}
+    if (calm || seen || !video) {
+      intro.remove();
+      return done();
+    }
+    introPlayed = true;
+    intro.style.animation = "none"; // JS is in charge now (the CSS fallback would hide it at 9s)
+    const root = document.documentElement;
+    root.classList.add("intro-on");
+    const bar = $(".intro-bar i", intro);
+    const btn = $(".intro-sound", intro);
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      try { sessionStorage.setItem("introSeen", "1"); } catch {}
+      intro.classList.add("out");
+      root.classList.remove("intro-on");
+      setTimeout(() => { video.pause(); intro.remove(); }, 950);
+      done();
+    };
+    video.addEventListener("timeupdate", () => {
+      if (video.duration) bar.style.transform = `scaleX(${video.currentTime / video.duration})`;
+    });
+    video.addEventListener("ended", close);
+    video.addEventListener("error", close);
+    // Never trap anyone on a video that can't load: give up after 6s without playback, 20s in all.
+    setTimeout(() => { if (video.currentTime === 0) close(); }, 6000);
+    setTimeout(close, 20000);
+    const label = $("span", btn);
+    let heard = false;
+    btn.addEventListener("click", () => {
+      if (video.paused) video.play(); // autoplay was blocked (e.g. iPhone Low Power Mode)
+      video.muted = !video.muted;
+      if (!video.muted && !heard) { heard = true; video.currentTime = 0; } // first time sound goes on: hear the announcer from the top
+      btn.classList.toggle("on", !video.muted);
+      label.textContent = video.muted ? "Tap for sound" : "Sound on";
+    });
+    video.play()?.catch(() => {
+      // Autoplay blocked: the button starts it, with sound
+      label.textContent = "Tap to play";
+      btn.addEventListener("click", () => { video.muted = false; btn.classList.add("on"); label.textContent = "Sound on"; }, { once: true });
+    });
+  });
+
   // ---- Top bar gets a background once you scroll past the top
   const bar = $(".topbar");
   const onScroll = () => bar?.classList.toggle("scrolled", window.scrollY > 40);
@@ -298,9 +351,9 @@
 
     const ready = (img) => (img.complete ? Promise.resolve() : new Promise((r) => { img.addEventListener("load", r, { once: true }); img.addEventListener("error", r, { once: true }); }));
     const bg = $(".hero-bg img");
-    Promise.all([ready(ball), bg ? ready(bg) : 0]).then(() => {
-      // Wait until the photo's own entrance has finished.
-      setTimeout(run, Math.max(400, 1700 - performance.now()));
+    Promise.all([ready(ball), bg ? ready(bg) : 0, introDone]).then(() => {
+      // Wait until the photo's own entrance has finished (it restarts when the intro video ends).
+      setTimeout(run, introPlayed ? 1700 : Math.max(400, 1700 - performance.now()));
     });
   }
 })();
