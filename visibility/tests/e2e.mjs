@@ -320,9 +320,11 @@ try {
   await caller.waitForSelector('.board-tabs .chip[aria-pressed=true]:has-text("Weekly")');
   await caller.click('.board-tabs .chip:has-text("All time")');
   await caller.waitForSelector('.board-tabs .chip[aria-pressed=true]:has-text("All time")');
-  assert.equal(await caller.locator('#board-when').count(), 0, 'all time has no picker');
   await caller.click('.board-tabs .chip:has-text("Monthly")');
-  await caller.waitForSelector('#board-when');
+  assert.equal(await caller.locator('#board-when, .board-page select').count(), 0, 'buttons only, no drop-down');
+  assert.deepEqual(await caller.locator('.board-tabs .chip').allTextContents(), ['Weekly', 'Monthly', 'All time']);
+  await caller.waitForSelector('.board-tabs .chip[aria-pressed=true]:has-text("Monthly")');
+  await caller.waitForFunction(() => getComputedStyle(document.querySelector('.board-tabs .chip[aria-pressed=true]')).backgroundColor === 'rgb(47, 107, 214)'); // the picked button is blue
   log('compliance: add a number to the do-not-call list');
   await caller.goto(url + '/team/#/compliance');
   await caller.fill('#dnc-phone', '(305) 555-0110'); await caller.fill('#dnc-reason', 'Asked by email');

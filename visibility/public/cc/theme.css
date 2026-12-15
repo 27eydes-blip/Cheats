@@ -609,7 +609,9 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
 .board-page { max-width: 56rem; margin-inline: auto; }
 .board-page > h1, .board-span { text-align: center; }
 .board-tabs { justify-content: center; margin-bottom: .6rem; }
-.board-pick { justify-content: center; margin-bottom: .2rem; }
+.board-tabs .chip { min-width: 6.5rem; min-height: 2.6rem; justify-content: center; }
+.board-tabs .chip[aria-pressed="true"], .board-tabs .chip[aria-pressed="true"]:hover { background: var(--gold); border-color: var(--gold); color: #fff; font-weight: 600; }
+@media (max-width: 30rem) { .board-tabs { flex-wrap: nowrap; margin-inline: 0; padding-inline: 0; } .board-tabs .chip { flex: 1 1 0; min-width: 0; } }
 .board-span { margin: .2rem 0 1rem; }
 .board-podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: .75rem; margin-bottom: 1.1rem; }
 .board-top { display: flex; flex-direction: column; align-items: center; gap: .25rem; padding: 1rem .9rem; border: 1px solid var(--ice-2); border-radius: 16px; background: #fff; box-shadow: var(--shadow-1); text-align: center; animation: board-in .35s var(--ease) both; }
