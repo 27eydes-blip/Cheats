@@ -162,6 +162,23 @@ const filmCards = film.length
       .join("\n")
   : `<p class="muted">Highlight film is coming soon. ${links.find((l) => l.key === "hudl") ? `See <a href="${esc(site.links.hudl)}" rel="noopener">Emmett Eyde on Hudl</a>.` : ""}</p>`;
 
+const monthFmt = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+const press = (site.press || []).filter((p) => filled(p.source));
+const pressItems = press
+  .map((p) => {
+    const by = `<cite><a href="${esc(p.url)}" rel="noopener" target="_blank">${esc(p.source)}</a>${p.handle ? ` <span class="muted">${esc(p.handle)}</span>` : ""}${p.date ? ` · <time datetime="${esc(p.date)}">${monthFmt.format(new Date(`${p.date}T12:00:00Z`))}</time>` : ""}</cite>`;
+    if (p.quote)
+      return `<figure class="quote">
+            <blockquote cite="${esc(p.url)}"><p>${esc(p.quote)}</p></blockquote>
+            <figcaption>${by}</figcaption>
+          </figure>`;
+    return `<figure class="feature">
+            <p class="headline">“${esc(p.headline)}”</p>
+            <figcaption>${by}${p.note ? `<span class="note">${esc(p.note)}</span>` : ""}</figcaption>
+          </figure>`;
+  })
+  .join("\n");
+
 const ac = site.academics;
 const academics = `${filled(ac.gpa) || isPlaceholder(ac.gpa) ? `<div class="gpa"><span class="kv">${esc(ac.gpa)}</span><span class="kl">GPA${ac.gpaScale ? ` (${esc(ac.gpaScale)} scale)` : ""}</span></div>` : ""}
           <ul class="checks">
@@ -292,7 +309,7 @@ const html = `<!doctype html>
   <header class="topbar">
     <a class="mark" href="#top" aria-label="Emmett Eyde, home"><span>EE</span><b>#${esc(site.jersey)}</b></a>
     <nav aria-label="Sections">
-      <a href="#about">About</a><a href="#stats">Stats</a><a href="#film">Film</a><a href="#schedule">Schedule</a><a href="#academics">Academics</a><a href="#contact">Contact</a>
+      <a href="#about">About</a>${press.length ? `<a href="#scouting">Scouting</a>` : ""}<a href="#stats">Stats</a><a href="#film">Film</a><a href="#schedule">Schedule</a><a href="#academics">Academics</a><a href="#contact">Contact</a>
     </nav>
   </header>
 
@@ -318,9 +335,9 @@ const html = `<!doctype html>
       <span class="bignum" aria-hidden="true">${esc(site.jersey)}</span>
     </section>
 
-    <section id="about" class="band">
+    <section id="about" class="band{{ALT}}">
       <div class="wrap two">
-        <h2 class="h"><span>01</span>About Emmett</h2>
+        <h2 class="h"><span>{{N}}</span>About Emmett</h2>
         <div class="prose">
 ${site.bio.map((p) => `          <p>${esc(p)}</p>`).join("\n")}
           <dl class="facts">
@@ -330,14 +347,24 @@ ${site.bio.map((p) => `          <p>${esc(p)}</p>`).join("\n")}
             <div><dt>Role</dt><dd>${esc(site.role)}</dd></div>
             <div><dt>Position</dt><dd>${esc(site.position)}</dd></div>
             <div><dt>Jersey</dt><dd>#${esc(site.jersey)}</dd></div>
+${site.club && filled(site.club.team) ? `            <div><dt>Club team</dt><dd>${esc(site.club.team)}${site.club.jersey ? ` · #${esc(site.club.jersey)}` : ""}</dd></div>` : ""}
           </dl>
         </div>
       </div>
     </section>
 
-    <section id="stats" class="band alt">
+${press.length ? `    <section id="scouting" class="band{{ALT}}">
       <div class="wrap">
-        <h2 class="h"><span>02</span>Emmett Eyde Stats</h2>
+        <h2 class="h"><span>{{N}}</span>Scouting Report</h2>
+        <div class="press">
+          ${pressItems}
+        </div>
+      </div>
+    </section>
+
+` : ""}    <section id="stats" class="band{{ALT}}">
+      <div class="wrap">
+        <h2 class="h"><span>{{N}}</span>Emmett Eyde Stats</h2>
         <div class="kstats">${keyStats}</div>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Season averages">
           <table class="stats">
@@ -352,37 +379,37 @@ ${site.bio.map((p) => `          <p>${esc(p)}</p>`).join("\n")}
       </div>
     </section>
 
-    <section id="film" class="band">
+    <section id="film" class="band{{ALT}}">
       <div class="wrap">
-        <h2 class="h"><span>03</span>Highlight Film</h2>
+        <h2 class="h"><span>{{N}}</span>Highlight Film</h2>
         <div class="film">
           ${filmCards}
         </div>
       </div>
     </section>
 
-    <section id="schedule" class="band alt">
+    <section id="schedule" class="band{{ALT}}">
       <div class="wrap">
-        <h2 class="h"><span>04</span>${esc(schedule.season)} Schedule</h2>
+        <h2 class="h"><span>{{N}}</span>${esc(schedule.season)} Schedule</h2>
         <ol class="games">
           ${scheduleRows}
         </ol>
       </div>
     </section>
 
-    <section id="academics" class="band">
+    <section id="academics" class="band{{ALT}}">
       <div class="wrap two">
-        <h2 class="h"><span>05</span>Academics</h2>
+        <h2 class="h"><span>{{N}}</span>Academics</h2>
         <div class="acad">
           ${academics}
         </div>
       </div>
     </section>
 
-    <section id="contact" class="band alt">
+    <section id="contact" class="band{{ALT}}">
       <div class="wrap two">
         <div>
-          <h2 class="h"><span>06</span>Contact</h2>
+          <h2 class="h"><span>{{N}}</span>Contact</h2>
           <p class="muted">Coaches, recruiters and media: send a message and Emmett's family will get back to you.</p>
         </div>
         <form class="contact" id="contact-form" action="/api/contact" method="post" novalidate>
@@ -412,9 +439,9 @@ ${site.bio.map((p) => `          <p>${esc(p)}</p>`).join("\n")}
       </div>
     </section>
 
-    <section id="links" class="band">
+    <section id="links" class="band{{ALT}}">
       <div class="wrap">
-        <h2 class="h"><span>07</span>Follow Emmett</h2>
+        <h2 class="h"><span>{{N}}</span>Follow Emmett</h2>
         ${links.length ? `<ul class="socials">\n${linkList}\n        </ul>` : `<p class="muted">Profiles coming soon.</p>`}
       </div>
     </section>
@@ -429,12 +456,19 @@ ${site.bio.map((p) => `          <p>${esc(p)}</p>`).join("\n")}
 </html>
 `;
 
+// Number sections 01, 02… and alternate their backgrounds in page order
+let secN = 0;
+let altN = 0;
+const page = html
+  .replace(/\{\{N\}\}/g, () => String(++secN).padStart(2, "0"))
+  .replace(/class="band\{\{ALT\}\}"/g, () => (altN++ % 2 ? 'class="band alt"' : 'class="band"'));
+
 // ---------- write ----------
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(root, "public"), out, { recursive: true });
 writeFileSync(join(out, "main.js"), read("src/main.js"));
-writeFileSync(join(out, "index.html"), html);
+writeFileSync(join(out, "index.html"), page);
 
 writeFileSync(
   join(out, "404.html"),
@@ -476,5 +510,5 @@ writeFileSync(
   ),
 );
 
-const kb = (Buffer.byteLength(html) / 1024).toFixed(1);
+const kb = (Buffer.byteLength(page) / 1024).toFixed(1);
 console.log(`✔ Built dist/ (index.html ${kb} KB) for ${pageUrl}`);

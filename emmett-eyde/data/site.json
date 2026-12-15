@@ -1,8 +1,6 @@
 {
   "_readme": "Edit this file to change the site. Anything still in square brackets is a placeholder: the build prints a warning for each one. Never put a phone number, email address, home address or daily routine in this file: it is public.",
-
   "url": "https://emmetteyde.com",
-
   "name": "Emmett Eyde",
   "firstName": "Emmett",
   "lastName": "Eyde",
@@ -14,25 +12,41 @@
   "heightInches": 73,
   "jersey": "5",
   "role": "Starting point guard, varsity",
-
+  "club": {
+    "team": "Prospectors",
+    "jersey": "2"
+  },
   "school": "[SCHOOL]",
   "schoolShort": "[SCHOOL]",
   "mascot": "[MASCOT]",
   "city": "[CITY]",
   "state": "MI",
   "stateFull": "Michigan",
-
   "colors": {
     "_readme": "Replace with the school colors. primary = main accent (buttons, numbers), secondary = supporting accent. Pick a primary that is readable on near-black.",
     "primary": "#F5B700",
     "secondary": "#1F5BFF"
   },
-
   "bio": [
     "Emmett Eyde is a 6'1\" point guard in the Class of 2030 and a freshman starter on the varsity basketball team at [SCHOOL] in [CITY], Michigan.",
     "A pass-first guard who can score at all three levels, Emmett runs the offense, pushes the pace in transition and takes on the toughest perimeter assignment on defense. He is averaging 16.2 points per game in his first varsity season."
   ],
-
+  "press": [
+    {
+      "quote": "'30 PG Emmett Eyde is one of the best PG's I've seen in the class. High IQ, Skill, creativity, three level shot making ability, elite handle. It's not many boxes this kid doesn't check. Don't let the look fool you. He will be one of them when it's all said and done.",
+      "source": "Global Grassroots",
+      "handle": "@Rick_Report",
+      "url": "https://x.com/Rick_Report",
+      "date": "2025-12-20"
+    },
+    {
+      "headline": "Add Him to your 2030 Rankings",
+      "source": "Sports in the D",
+      "handle": "@sportsinthed_",
+      "url": "https://www.instagram.com/sportsinthed_/",
+      "note": "Featured from the Mitten Recruit Spring Showcase"
+    }
+  ],
   "academics": {
     "gpa": "[X]",
     "gpaScale": "4.0",
@@ -42,14 +56,12 @@
     ],
     "ncaaId": ""
   },
-
   "photo": {
     "base": "emmett-eyde-point-guard",
     "alt": "Emmett Eyde, #5 point guard for [SCHOOL], driving to the basket in a varsity game",
     "width": 1600,
     "height": 1067
   },
-
   "film": [
     {
       "type": "youtube",
@@ -64,13 +76,11 @@
       "title": "Emmett Eyde Hudl Highlights"
     }
   ],
-
   "links": {
     "instagram": "https://www.instagram.com/[INSTAGRAM_HANDLE]/",
     "youtube": "https://www.youtube.com/@[YOUTUBE_HANDLE]",
     "hudl": "https://www.hudl.com/profile/[HUDL_ID]/Emmett-Eyde",
     "maxpreps": "https://www.maxpreps.com/mi/[CITY]/[SCHOOL]/athletes/emmett-eyde/basketball/stats.htm"
   },
-
   "turnstileSiteKey": "1x00000000000000000000AA"
 }

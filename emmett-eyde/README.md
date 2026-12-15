@@ -13,6 +13,7 @@ A one-page athlete profile for **Emmett Eyde**, Class of 2030 point guard. It's 
 | Stats | `data/stats.json` (use `null` for anything not tracked yet; also update `"updated"`) | commit/push |
 | Schedule / results | `data/schedule.json` (add `"result": "W 64-58"` after games) | commit/push |
 | Bio, school, GPA, colors, film, social links | `data/site.json` | commit/push |
+| Scouting quotes / press | `press` in `data/site.json`: `quote` (exact words) or `headline`, plus `source`, `handle`, `url`, optional `date` | commit/push |
 | Hero photo | save as `photos/hero.jpg`, run `npm install && npm run images` | commit `public/images/` |
 
 Every push to GitHub redeploys the site automatically (about a minute).
