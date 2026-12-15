@@ -173,14 +173,27 @@ export const CALLING_HOURS = {
 };
 
 // Automatic leads. Once a month a GitHub job (.github/workflows/visibility-leads.yml) pulls the
-// businesses in `area` for every niche below from Overture Maps (free open map data, overturemaps.org)
+// complete businesses (name, phone, website, city, state) in `area` for every niche below from Overture Maps (free open map data, overturemaps.org)
 // into the lead pool. Every day at 8 AM Detroit time the Worker tops up each caller's To call list
-// to `perCaller` new businesses from their niche's pool, skipping the do-not-call list and any phone
+// to `perCaller` new businesses from their niche's pool, nearest to `area.home` first, skipping the do-not-call list and any phone
 // number already in the leads. A caller's niche must match a name below (any case) to get leads.
 // `categories` are Overture taxonomy ids (taxonomy.primary).
 export const LEAD_AUTOFILL = {
   perCaller: 50,
-  area: { name: 'Detroit metro', state: 'MI', bbox: { west: -83.75, south: 42.05, east: -82.70, north: 42.95 } },
+  // Tristan (Dec 2026): the whole US, about 1.2M complete businesses, so callers never run out. They are
+  // handed out nearest to `home` first: Detroit metro, then Michigan, the Midwest and the East, and the
+  // West Coast only after about 1M nearer ones. `states: null` means every state (and DC); a list such
+  // as ['MI', 'OH'] limits the pull to those states.
+  area: { name: 'United States, nearest to Detroit first', states: null, home: { name: 'Detroit', lat: 42.3314, lon: -83.0458 } },
+  // inside each ring of this many miles from home, the best listings (Overture confidence) go first
+  ringMiles: 10,
+  // Tristan (Dec 2026): stay on Cloudflare's free plan and fill slowly. D1 free allows 100,000 row writes a
+  // day and each business added, changed or removed costs about 4 (the row and its indexes), so one run
+  // touches at most maxPerRun businesses, nearest first, and the job runs daily until the pool is full
+  // (about 80 days for the whole US; Michigan in 3). On Workers Paid this can go up to 2,000,000.
+  maxPerRun: 15000,
+  // stop adding once the database is this big (free plan limit: 500 MB; the full US pool is about 390 MB)
+  maxDbMB: 460,
   minConfidence: 0.7,
   // the only job allowed to send businesses (GitHub Actions OIDC sign-in, checked in src/cc/autofill.js)
   github: { repository: '27eydes-blip/Cheats', workflow: '.github/workflows/visibility-leads.yml', audience: 'gleydemarketing-leads-sync' },

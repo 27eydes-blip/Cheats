@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import { hashPassword } from '../src/cc/auth.js';
-import { topUp, poolRow, githubJobOk } from '../src/cc/autofill.js';
+import { topUp, poolRow, poolRank, githubJobOk } from '../src/cc/autofill.js';
 import { LEAD_AUTOFILL } from '../src/config.js';
 import { makeD1 } from './d1shim.js';
 
@@ -53,7 +53,6 @@ test('sync needs the token; top-up fills each niche caller to perCaller, skips D
   assert.equal((await sync({ businesses: [] }, '')).status, 401);
   assert.equal((await worker.fetch(new Request(BASE + '/api/leads-sync', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` }, body: '{}' }), { ...env, LEADS_SYNC_TOKEN: undefined }, ctx)).status, 401);
 
-  const startedAt = Date.now() - 1000;
   const n = LEAD_AUTOFILL.perCaller + 15;
   const list = Array.from({ length: n }, (_, i) => biz(i));
   list.push(biz(900, 'Plumbers'), { ...biz(901), phone: 'nope' });
@@ -90,13 +89,51 @@ test('sync needs the token; top-up fills each niche caller to perCaller, skips D
   assert.equal(ni.body.autofill.niches.find((x) => x.name === 'Plumbers').waiting, 1);
   assert.equal((await api('alex', 'GET', '/niches')).status, 403);
 
-  // finishing a sync forgets unused businesses the new pull no longer lists, but keeps used ones
-  await env.DB.prepare('UPDATE lead_pool SET seen_at = ? WHERE ext_id = ?').bind(startedAt - 5000, 'overture:p900').run();
-  await env.DB.prepare('UPDATE lead_pool SET seen_at = ? WHERE used_at IS NOT NULL').bind(startedAt - 5000).run();
-  const done = await sync({ done: true, startedAt });
-  assert.equal(done.status, 200); assert.equal(done.body.removed, 1);
-  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM lead_pool WHERE used_at IS NOT NULL').first('n') >= LEAD_AUTOFILL.perCaller, true);
-  assert.equal((await sync({ done: true, startedAt: 5 })).status, 400);
+  // removing businesses the new pull no longer lists forgets unused ones but keeps ones already handed out
+  const used = (await env.DB.prepare('SELECT ext_id FROM lead_pool WHERE used_at IS NOT NULL LIMIT 1').first('ext_id'));
+  const rm = await sync({ remove: ['overture:p900', used, 'overture:nope'] });
+  assert.equal(rm.status, 200); assert.equal(rm.body.removed, 1);
+  assert.ok(await env.DB.prepare('SELECT 1 FROM lead_pool WHERE ext_id = ?').bind(used).first());
+  assert.equal((await api('sam', 'GET', '/niches')).body.autofill.niches.find((x) => x.name === 'Plumbers').waiting, 0, 'counts follow removals');
+  assert.equal((await sync({ remove: 'x' })).status, 400);
+  const done = await sync({ done: true });
+  assert.equal(done.status, 200); assert.equal(done.body.added, 0);
+});
+
+test('nationwide pool: nearest to home first, then best listing; counts kept without recounting; list pages', async () => {
+  const { env, api, sync } = await setup();
+  const ring = LEAD_AUTOFILL.ringMiles;
+  assert.ok(poolRank(0, 0.95) < poolRank(0, 0.75), 'same ring: better listing first');
+  assert.ok(poolRank(ring - 1, 0.7) < poolRank(ring, 0.99), 'nearer ring wins over a better listing');
+  assert.ok(poolRank(500, 0.7) < poolRank(NaN, 1), 'no distance goes last');
+  const far = Array.from({ length: LEAD_AUTOFILL.perCaller }, (_, i) => biz(i, 'Dentists', { state: 'CA', city: 'Fresno', miles: 2000 + i, confidence: 0.99 }));
+  const near = Array.from({ length: 10 }, (_, i) => biz(100 + i, 'Dentists', { miles: 3 + i, confidence: 0.71, h: `h${i}` }));
+  const s = await sync({ businesses: [...far, ...near, biz(300, 'Dentists', { state: 'M' })] });
+  assert.equal(s.body.saved, far.length + near.length, 'a state must be two letters');
+  assert.ok('dbBytes' in s.body);
+  assert.equal((await api('sam', 'GET', '/niches')).body.autofill.niches.find((x) => x.name === 'Dentists').waiting, far.length + near.length);
+  await sync({ businesses: near.slice(0, 2) }); // a resend is not counted twice
+  assert.equal((await api('sam', 'GET', '/leads?niche=Dentists')).body.waiting, far.length + near.length);
+
+  await api('sam', 'PATCH', '/users/2', { niche: 'Dentists' });
+  const mine = (await env.DB.prepare('SELECT business, state, timezone FROM leads WHERE assigned_to = 2 ORDER BY id').all()).results;
+  assert.equal(mine.length, LEAD_AUTOFILL.perCaller);
+  assert.deepEqual(mine.slice(0, 10).map((l) => l.business), near.map((b) => b.business), 'the 10 nearby ones come first');
+  assert.equal(mine[10].timezone, 'America/Los_Angeles');
+  assert.equal((await api('sam', 'GET', '/niches')).body.autofill.niches.find((x) => x.name === 'Dentists').waiting, 10);
+  const pool = await api('sam', 'GET', '/pool?niche=dentists');
+  assert.equal(pool.body.total, 10); assert.equal(pool.body.businesses[0].miles, 2040);
+
+  // the job reads what the pool holds, with fingerprints, in id order
+  const page = await sync({ list: true, after: '' });
+  assert.equal(page.status, 200); assert.equal(page.body.rows.length, far.length + near.length); assert.equal(page.body.more, false);
+  assert.deepEqual(page.body.rows.find(([id]) => id === 'overture:p100'), ['overture:p100', 'h0']);
+  assert.deepEqual((await sync({ list: true, after: 'overture:p1' })).body.rows.map(([id]) => id).slice(0, 2), ['overture:p10', 'overture:p100']);
+
+  // a full recount agrees with the running counts
+  await env.DB.prepare('DELETE FROM lead_pool_stats').run();
+  await sync({ done: true, recount: true });
+  assert.equal(await env.DB.prepare("SELECT waiting FROM lead_pool_stats WHERE niche = 'Dentists'").first('waiting'), 10);
 });
 
 test('the daily cron tops up callers', async () => {
