@@ -6,7 +6,7 @@ import { readJson, json, enforce, randomToken, str, EMAIL_RE, HttpError } from '
 import { normPhone, fmtPhone } from './audit/extract.js';
 import { sendEmail, emailConfigured } from './email.js';
 import { ics } from './cc/calendar.js';
-import { meetingRoom, ensureGoogleSchema } from './google.js';
+import { meetingRoom } from './google.js';
 import { slots } from './cc/api.js';
 import { siteUrl } from './public.js';
 import { BRAND, LIMITS, MEETINGS } from './config.js';
@@ -64,7 +64,6 @@ export async function handleBook(req, env, ctx) {
   const when = fmtWhen(slot.start, tz);
   const report = lead.audit_token ? `${siteUrl(env, req)}/r/${lead.audit_token}` : null;
   const summary = `Walkthrough with ${BRAND.division}`;
-  await ensureGoogleSchema(env);
   const room = await meetingRoom(env, { meetingId, start: slot.start, end: slot.end, summary: `Walkthrough: ${business}`, description: `${MEETINGS.lengthMin}-minute call with ${BRAND.presenters.join(' and ')}.${report ? `\nReport: ${report}` : ''}\nBooked on the website.`, prospect: { email: m.email, name: m.name } }, shared);
   video = room.video;
   const description = `${MEETINGS.lengthMin}-minute Google Meet call with ${BRAND.presenters.join(' and ')}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`;
