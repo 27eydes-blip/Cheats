@@ -392,7 +392,7 @@ async function viewHome(view) {
           el('b', { text: c.business }), el('span', { class: 'muted', text: ` · ${c.phone} · ${c.overdue ? 'overdue, was ' : ''}${fmtTime(c.callbackAt)}` })))) : el('p', { class: 'muted m-0', text: 'No callbacks due today.' })),
         card('Your upcoming audits', upcomingList(h.upcoming, false)),
         card('Earnings', el('div', { class: 'stats-strip tight' }, tile(money(e.owedCents), 'owed to you'), tile(money(e.upcomingCents), 'coming as clients pay'), tile(money(e.paidCents), 'paid so far')),
-          el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
+          el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays. If a client cancels before month ${e.months}, you are not paid for the months they don't pay.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
         card('Your week', el('div', { class: 'stats-strip tight' }, tile(w.calls, 'calls'), tile(w.conversations, 'conversations'), tile(w.booked, 'audits booked')),
           el('a', { href: '#/leaderboard', class: 'small', text: 'See your stats' })),
         teamGoal, hours), discordLink());
@@ -752,29 +752,113 @@ async function leadDialog(id, reload) {
 }
 
 // ---------- calendar ----------
-async function viewCalendar(view) {
-  const { meetings } = await api('GET', `/meetings?from=${Date.now() - 14 * 86400e3}`);
-  const users = isAdmin() ? (await api('GET', '/users')).users : [];
+// Month view: each day shows the meetings this person can see (callers: only their own, the server
+// filters) and the open times callers and the website can book. Tap a day for its meetings and times.
+async function viewCalendar(view, keep = {}) {
+  const [{ meetings }, { slots }] = await Promise.all([api('GET', `/meetings?from=${Date.now() - 14 * 86400e3}`), api('GET', '/slots?view=callers')]);
+  const tz = TZ();
+  const dkey = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(t));
+  const timeFmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+  const byDay = new Map();
+  const day = (k) => { if (!byDay.has(k)) byDay.set(k, { meetings: [], open: [] }); return byDay.get(k); };
+  for (const m of meetings) day(dkey(m.starts_at)).meetings.push(m);
+  for (const x of slots) day(dkey(x.start)).open.push(x);
+  const todayK = dkey(Date.now());
+  const keys = [...byDay.keys()].sort();
+  const monthOf = (k) => k.slice(0, 7);
+  const months = [];
+  {
+    const first = [todayK, ...keys][0] < todayK ? keys[0] : todayK;
+    const last = keys.length && keys[keys.length - 1] > todayK ? keys[keys.length - 1] : todayK;
+    let [y, mo] = first.split('-').map(Number);
+    const end = monthOf(last);
+    for (;;) { const mk = `${y}-${String(mo).padStart(2, '0')}`; months.push(mk); if (mk >= end) break; mo++; if (mo > 12) { mo = 1; y++; } }
+  }
+  const upcoming = keys.find((k) => k >= todayK && (byDay.get(k).meetings.length || byDay.get(k).open.length));
+  let selected = keep.day && byDay.has(keep.day) ? keep.day : byDay.has(todayK) ? todayK : upcoming || todayK;
+  let monthIdx = Math.max(0, months.indexOf(monthOf(selected)));
+
   const list = el('div');
   let lastDay = '';
   if (!meetings.length) list.append(el('p', { class: 'muted', text: isAdmin() ? 'No meetings booked yet.' : 'You have not booked any meetings yet. Book one from the Call tab.' }));
   for (const m of meetings) {
-    const day = fmtDay(m.starts_at);
-    if (day !== lastDay) { list.append(el('h2', { text: day })); lastDay = day; }
+    const d = fmtDay(m.starts_at);
+    if (d !== lastDay) { list.append(el('h3', { text: d })); lastDay = d; }
     const st = el('p', { class: 'form-status', role: 'status' });
-    const row = el('div', { class: 'panel' },
+    const row = el('div', { class: 'panel', id: `mt-${m.id}` },
       el('div', { class: 'row' }, el('b', { class: 'grow', text: `${fmtTime(m.starts_at)} · ${m.business}` }), el('span', { class: `pill ${m.status === 'held' ? 'ok' : m.status === 'booked' ? 'maybe' : 'no'}`, text: m.status.replace('_', '-') })),
       el('p', { class: 'small' }, `${m.prospect_name || 'Prospect'} <${m.prospect_email}> · booked by ${m.booked_by_name || (m.booked_by === 0 ? 'the prospect, on the website' : null) || '—'} · `, el('a', { href: m.video_link, target: '_blank', rel: 'noopener noreferrer', text: 'video link' }),
         m.audit_token ? [' · ', el('a', { href: `/r/${m.audit_token}`, target: '_blank', rel: 'noopener', text: 'report' })] : null, m.email_sent ? ' · confirmation sent' : ' · confirmation NOT emailed'));
     if (isAdmin()) {
-      const set = (s) => async () => { try { await api('PATCH', `/meetings/${m.id}`, { status: s }); viewCalendar(view); } catch (e) { status(st, e.message, false); } };
+      const set = (s) => async () => { try { await api('PATCH', `/meetings/${m.id}`, { status: s }); viewCalendar(view, { day: selected }); } catch (e) { status(st, e.message, false); } };
       row.append(el('div', { class: 'row' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Held', onclick: set('held') }), el('button', { class: 'btn small ghost', type: 'button', text: 'No-show', onclick: set('no_show') }),
         el('button', { class: 'btn small ghost', type: 'button', text: 'Cancel', onclick: set('canceled') }),
         m.status === 'held' ? el('button', { class: 'btn small', type: 'button', text: 'Record closed deal', onclick: () => openDialog(`Closed deal: ${m.business}`, dealForm(m)) }) : null), st);
     }
     list.append(row);
   }
-  put(view, el('h1', { text: 'Calendar' }), el('p', { class: 'muted', text: `${isAdmin() ? 'Every meeting on the team.' : 'The meetings you booked.'} Walkthroughs are ${CFG.meetings.lengthMin} minutes. Times shown in ${TZ()}.` }), isAdmin() ? await availabilityEditor() : null, list);
+
+  const monthLabel = el('p', { class: 'mc-month', 'aria-live': 'polite' });
+  const prev = el('button', { class: 'btn small ghost mc-nav', type: 'button', 'aria-label': 'Previous month', text: '‹' });
+  const next = el('button', { class: 'btn small ghost mc-nav', type: 'button', 'aria-label': 'Next month', text: '›' });
+  const grid = el('div', { class: 'mc-grid', id: 'mc-grid' });
+  const detail = el('div', { class: 'panel mc-day', id: 'mc-day' });
+  const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+  const showDay = (k) => {
+    selected = k;
+    for (const c of grid.querySelectorAll('.mc-cell')) c.setAttribute('aria-pressed', String(c.dataset.day === k));
+    const d = byDay.get(k) || { meetings: [], open: [] };
+    const [y, mo, dd] = k.split('-').map(Number);
+    const title = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(Date.UTC(y, mo - 1, dd)));
+    put(detail, el('h2', { class: 'mt-0', text: title }),
+      el('h3', { text: isAdmin() ? 'Meetings' : 'Your meetings' }),
+      d.meetings.length ? el('ul', { class: 'mc-meetings' }, d.meetings.map((m) => el('li', {}, el('a', { href: `#mt-${m.id}`, onclick: (e) => { e.preventDefault(); const r = $(`#mt-${m.id}`); r.scrollIntoView({ block: 'center' }); r.classList.remove('mc-flash'); void r.offsetWidth; r.classList.add('mc-flash'); } },
+        el('b', { text: timeFmt.format(new Date(m.starts_at)) }), ` ${m.business}`), ' ', el('span', { class: `pill ${m.status === 'held' ? 'ok' : m.status === 'booked' ? 'maybe' : 'no'}`, text: m.status.replace('_', '-') }))))
+        : el('p', { class: 'muted small', text: 'No meetings this day.' }),
+      el('h3', { text: 'Open times to book' }),
+      d.open.length ? [el('div', { class: 'mc-open', role: 'list', 'aria-label': 'Open times' }, d.open.map((x) => el('span', { class: 'mc-time', role: 'listitem', text: timeFmt.format(new Date(x.start)) }))),
+        el('p', { class: 'small muted', text: isAdmin() ? 'These are the times callers and the website can book (your saved hours, at least 48 hours ahead). You can still book any time from the Call tab.' : 'Offer these times on your calls, then book the one they pick from the Call tab.' })]
+        : el('p', { class: 'muted small', text: k < todayK ? 'This day has passed.' : 'No open times this day.' }));
+  };
+
+  const drawMonth = () => {
+    const mk = months[monthIdx];
+    const [y, mo] = mk.split('-').map(Number);
+    monthLabel.textContent = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(Date.UTC(y, mo - 1, 1)));
+    prev.disabled = monthIdx === 0; next.disabled = monthIdx === months.length - 1;
+    const cells = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => el('span', { class: 'cal-head', 'aria-hidden': 'true', text: d }));
+    const lead = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay();
+    for (let i = 0; i < lead; i++) cells.push(el('span', { class: 'mc-blank', 'aria-hidden': 'true' }));
+    const daysIn = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    for (let n = 1; n <= daysIn; n++) {
+      const k = `${mk}-${String(n).padStart(2, '0')}`;
+      const d = byDay.get(k) || { meetings: [], open: [] };
+      const live = d.meetings.filter((m) => m.status !== 'canceled').length;
+      const label = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(Date.UTC(y, mo - 1, n)));
+      const b = el('button', { type: 'button', class: `mc-cell${k === todayK ? ' today' : ''}${k < todayK ? ' past' : ''}${d.open.length ? ' has-open' : ''}`, 'data-day': k, 'aria-pressed': String(k === selected),
+        'aria-label': `${label}${k === todayK ? ', today' : ''}: ${plural(live, 'meeting')}, ${plural(d.open.length, 'open time')}`, onclick: () => showDay(k) },
+        el('span', { class: 'mc-n', text: String(n) }),
+        live ? el('span', { class: 'mc-badge', 'aria-hidden': 'true', text: String(live) }) : null,
+        d.open.length ? el('span', { class: 'mc-free', 'aria-hidden': 'true' }, String(d.open.length), el('span', { class: 'mc-free-lbl', text: ' open' })) : null);
+      cells.push(b);
+    }
+    put(grid, cells);
+  };
+  prev.addEventListener('click', () => { monthIdx--; drawMonth(); });
+  next.addEventListener('click', () => { monthIdx++; drawMonth(); });
+  drawMonth(); showDay(selected);
+
+  const totals = { mine: meetings.filter((m) => m.status === 'booked' && m.starts_at > Date.now()).length, open: slots.length };
+  put(view, el('h1', { text: 'Calendar' }),
+    el('p', { class: 'muted', text: `${isAdmin() ? 'Every meeting on the team, and the open times callers can book.' : 'The meetings you booked, and the open times you can book.'} Walkthroughs are ${CFG.meetings.lengthMin} minutes. Times shown in ${tz}.` }),
+    el('div', { class: 'stats-strip mt-1 mc-stats' }, tile(totals.mine, isAdmin() ? 'upcoming meetings' : 'your upcoming meetings'), tile(totals.open, `open times in the next ${CFG.meetings.daysAhead} days`)),
+    el('div', { class: 'mc-wrap' },
+      el('div', { class: 'panel mc-cal' }, el('div', { class: 'mc-head' }, prev, monthLabel, next), grid,
+        el('p', { class: 'mc-legend small muted' }, el('span', { class: 'mc-badge', 'aria-hidden': 'true', text: '1' }), ' meetings', el('span', { class: 'mc-key-open', 'aria-hidden': 'true' }), ' has open times')),
+      detail),
+    isAdmin() ? await availabilityEditor() : null,
+    el('h2', { text: isAdmin() ? 'Every meeting' : 'All your meetings' }), list);
 }
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -1163,6 +1247,8 @@ function startBillingDialog(deal, done) {
     el('div', { class: 'row mt-1' }, go)));
 }
 const rateText = (r) => `${r.setupPct}% of setup + ${r.monthlyPct}% of months 1-${r.months}`;
+// The cancellation rule, said the same way everywhere a caller reads about pay (Tristan, Dec 15 2026).
+const cancelRule = (r) => `You are paid only for payments the client actually makes. If a client cancels before month ${r.months}, you are not paid for the months they don't pay.`;
 // Team table: "25%" when setup and monthly match, else both numbers.
 const shortRate = (r) => (r.setupPct === r.monthlyPct ? `${r.setupPct}%` : `${r.setupPct}% setup, ${r.monthlyPct}% monthly`);
 async function viewPayouts(view) {
@@ -1201,7 +1287,7 @@ async function viewPayouts(view) {
     : c.client_paid_at ? el('span', {}, el('span', { class: 'pill maybe', text: 'Owed to caller' }), ' ', el('button', { class: 'btn small', type: 'button', text: 'Mark paid to caller', onclick: act(c, { paid: true }) }), ' ', el('button', { class: 'linkish small', type: 'button', text: 'Undo client payment', onclick: act(c, { clientPaid: false }) }))
       : el('span', {}, el('span', { class: 'pill', text: 'Waiting on client' }), ' ', el('button', { class: 'btn small ghost', type: 'button', text: 'Client paid (by hand)', onclick: act(c, { clientPaid: true }) }));
   put(view, el('h1', { text: 'Payouts' }), st,
-    el('p', { class: 'muted', text: `Caller commission: ${rateText(d.defaults)} the client pays, unless you set other rates for a caller on the Team page. Each part is owed once the client's matching payment comes in. ${d.stripe ? 'Make a Stripe payment link for each deal: the client pays the setup fee, and monthly billing starts when you press Start billing. Each payment marks the matching commission owed on its own. Use "Client paid (by hand)" only for payments outside Stripe.' : 'Stripe is not set up yet, so mark "Client paid (by hand)".'}` }),
+    el('p', { class: 'muted', text: `Caller commission: ${rateText(d.defaults)} the client pays, unless you set other rates for a caller on the Team page. Each part is owed once the client's matching payment comes in; if a client cancels before month ${d.defaults.months}, the caller gets nothing for the months the client never pays. ${d.stripe ? 'Make a Stripe payment link for each deal: the client pays the setup fee, and monthly billing starts when you press Start billing. Each payment marks the matching commission owed on its own. Use "Client paid (by hand)" only for payments outside Stripe.' : 'Stripe is not set up yet, so mark "Client paid (by hand)".'}` }),
     Object.keys(totals).length ? el('div', { class: 'stats-strip' }, ...Object.entries(totals).map(([k, t]) => el('div', { class: 'stat' }, el('b', { text: money(t.owed) }), el('span', { text: `owed to ${k} · ${money(t.paid)} paid · ${money(t.waiting)} waiting on clients` })))) : null,
     d.deals.length ? el('div', {}, d.deals.map((deal) => el('div', { class: 'panel' },
       el('div', { class: 'row' }, el('b', { class: 'grow', text: `${deal.business}${deal.package ? ' · ' + deal.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(deal.closed_at) }),
@@ -1265,14 +1351,15 @@ async function viewMyPay(view) {
   const d = await api('GET', '/my/commission');
   const sum = (f) => d.commissions.filter(f).reduce((s, c) => s + c.amount_cents, 0);
   const state = (c) => c.paid_at ? el('span', {}, el('span', { class: 'pill ok', text: 'Paid' }), ' ', el('span', { class: 'small muted', text: fmtTime(c.paid_at) }))
-    : c.client_paid_at ? el('span', { class: 'pill maybe', text: 'Owed to you' }) : el('span', { class: 'pill', text: 'Waiting on client' });
+    : c.client_paid_at ? el('span', { class: 'pill maybe', text: 'Owed to you' })
+    : c.ended ? el('span', { class: 'pill muted', text: 'Not owed: client cancelled' }) : el('span', { class: 'pill', text: 'Waiting on client' });
   const deals = [];
   for (const c of d.commissions) { let g = deals.find((x) => x.id === c.deal_id); if (!g) deals.push(g = { id: c.deal_id, business: c.business, package: c.package, closed_at: c.closed_at, rows: [] }); g.rows.push(c); }
   put(view, el('h1', { text: 'My pay' }),
-    el('p', { class: 'muted', text: `You earn ${rateText(d.rates)} on every client you book who signs up. Each part is owed once the client's matching payment comes in. Only you and the owners can see this.` }),
+    el('p', { class: 'muted', text: `You earn ${rateText(d.rates)} on every client you book who signs up: the setup fee and their first ${d.rates.months} monthly payments. ${cancelRule(d.rates)} Each part is owed once the client's matching payment comes in. Only you and the owners can see this.` }),
     el('div', { class: 'stats-strip' },
       el('div', { class: 'stat' }, el('b', { text: money(sum((c) => c.client_paid_at && !c.paid_at)) }), el('span', { text: 'owed to you' })),
-      el('div', { class: 'stat' }, el('b', { text: money(sum((c) => !c.client_paid_at)) }), el('span', { text: 'coming as clients pay' })),
+      el('div', { class: 'stat' }, el('b', { text: money(sum((c) => !c.client_paid_at && !c.ended)) }), el('span', { text: 'coming as clients pay' })),
       el('div', { class: 'stat' }, el('b', { text: money(sum((c) => c.paid_at)) }), el('span', { text: 'paid so far' }))),
     deals.length ? el('div', {}, deals.map((g) => el('div', { class: 'panel' },
       el('div', { class: 'row' }, el('b', { class: 'grow', text: `${g.business}${g.package ? ' · ' + g.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(g.closed_at) })),

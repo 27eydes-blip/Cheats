@@ -16,7 +16,8 @@ class Stmt {
     return col ? o[col] : o;
   }
   async all() { return { results: this.db.prepare(this.sql).all(...this.args).map((r) => ({ ...r })), success: true }; }
-  async run() {
+  async run() { return this.runNow(); }
+  runNow() {
     const s = this.db.prepare(this.sql);
     if (/\breturning\b/i.test(this.sql)) return { results: s.all(...this.args).map((r) => ({ ...r })), success: true, meta: {} };
     const r = s.run(...this.args);
@@ -31,7 +32,8 @@ export function makeD1() {
   return {
     _db: db,
     prepare: (sql) => new Stmt(db, sql),
-    batch: async (stmts) => { const out = []; db.exec('BEGIN'); try { for (const s of stmts) out.push(await s.run()); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } return out; },
+    // like D1, a batch is one transaction that nothing else can run in the middle of
+    batch: async (stmts) => { const out = []; db.exec('BEGIN'); try { for (const s of stmts) out.push(s.runNow()); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } return out; },
     exec: async (sql) => { db.exec(sql); return { count: 1 }; },
   };
 }
