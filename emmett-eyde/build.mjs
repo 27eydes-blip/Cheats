@@ -76,7 +76,9 @@ const links = Object.entries(site.links)
   .filter(([, url]) => filled(url))
   .map(([key, url]) => ({ key, url, ...(linkMeta[key] || { label: key, icon: "" }) }));
 
-const film = site.film.filter((f) => (f.type === "youtube" ? filled(f.id) : filled(f.url)));
+const film = site.film.filter((f) =>
+  f.type === "video" ? filled(f.src) && existsSync(join(root, "public", f.src)) : f.type === "youtube" ? filled(f.id) : filled(f.url),
+);
 
 // Photos: responsive <picture> elements from data/images.json (written by `npm run images`)
 const images = existsSync(join(root, "data/images.json")) ? json("data/images.json") : {};
@@ -189,12 +191,21 @@ const scheduleRows = games
 const filmCards = film.length
   ? film
       .map((f) => {
+        if (f.type === "video") {
+          return `<figure class="film-card">
+            <button class="vid" type="button" data-play-video="${esc(f.src)}" data-poster="${esc(f.poster || "")}" data-ratio="${esc(f.ratio || "16/9")}" aria-label="Play video: ${esc(f.title)}">
+              ${f.poster ? `<img src="${esc(f.poster)}" alt="" width="960" height="536" loading="lazy" decoding="async">` : ""}
+              <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+            </button>
+            <figcaption>${esc(f.title)}</figcaption>
+          </figure>`;
+        }
         if (f.type === "youtube") {
           const id = encodeURIComponent(f.id);
           return `<figure class="film-card">
             <a class="yt" href="https://www.youtube.com/watch?v=${id}" data-yt="${id}" aria-label="Play video: ${esc(f.title)}">
               <img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="${esc(f.title)}" width="480" height="360" loading="lazy" decoding="async">
-              <span class="ic-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+              <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
             </a>
             <figcaption>${esc(f.title)}</figcaption>
           </figure>`;
@@ -280,6 +291,18 @@ const graph = [
     name: school,
     address: { "@type": "PostalAddress", addressLocality: site.city, addressRegion: site.state, addressCountry: "US" },
   },
+  ...film
+    .filter((f) => f.type === "video" && f.uploadDate)
+    .map((f) => ({
+      "@type": "VideoObject",
+      name: f.title,
+      description: f.description || f.title,
+      thumbnailUrl: f.poster ? `${baseUrl}${f.poster}` : ogImage,
+      uploadDate: f.uploadDate,
+      contentUrl: `${baseUrl}${f.src}`,
+      ...(f.duration ? { duration: f.duration } : {}),
+      about: { "@id": personId },
+    })),
   ...film
     .filter((f) => f.type === "youtube" && f.uploadDate)
     .map((f) => ({
@@ -383,7 +406,7 @@ const html = `<!doctype html>
           <div><dt>Class</dt><dd>${site.classYear}</dd></div>
         </dl>
         <div class="ctas">
-          ${hasIntro ? `<a class="btn" href="/video/emmett-eyde-intro.mp4" data-intro-play>Watch intro <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>` : `<a class="btn" href="${film.length ? "#film" : "#about"}">${film.length ? "Watch film" : "About Emmett"} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>`}
+          ${hasIntro ? `<a class="btn" href="/video/emmett-eyde-intro.mp4" data-play-video="/video/emmett-eyde-intro.mp4" data-poster="/video/emmett-eyde-intro-poster.jpg" data-ratio="9/16">Watch intro <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>` : `<a class="btn" href="${film.length ? "#film" : "#about"}">${film.length ? "Watch film" : "About Emmett"} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>`}
           <a class="btn ghost" href="#contact">Contact</a>
         </div>
       </div>
@@ -451,7 +474,7 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
         <h2 class="h rv"><span class="n">{{N}}</span>Highlight Film</h2>
         <div class="split">
           <div>
-            ${hasIntro ? `<button class="intro-card rv" type="button" data-intro-play>
+            ${hasIntro ? `<button class="intro-card rv" type="button" data-play-video="/video/emmett-eyde-intro.mp4" data-poster="/video/emmett-eyde-intro-poster.jpg" data-ratio="9/16">
               <img src="/video/emmett-eyde-intro-poster.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async">
               <span class="ic-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
               <span class="txt"><small>Watch with sound</small><b>Starting lineup intro</b><span>${esc(site.schoolShort)} · #${esc(site.jersey)}</span></span>
@@ -528,9 +551,9 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
     <p><strong>Emmett Eyde</strong> · #${esc(site.jersey)} · ${esc(site.position)} · Class of ${site.classYear} · ${esc(school)}, ${esc(site.city)}, ${esc(site.state)}</p>
     <p class="muted small">© ${new Date().getFullYear()} Emmett Eyde. Official athlete profile.${credits.length ? ` Photos: ${credits.map(esc).join(", ")}.` : ""}</p>
   </footer>
-  ${hasIntro ? `<dialog class="lightbox" id="introPlayer" aria-label="Starting lineup intro video">
+  ${hasIntro || film.some((f) => f.type === "video") ? `<dialog class="lightbox" id="videoPlayer" aria-label="Video">
     <button class="lb-close" type="button" aria-label="Close video">×</button>
-    <video src="/video/emmett-eyde-intro.mp4" poster="/video/emmett-eyde-intro-poster.jpg" controls playsinline preload="none"></video>
+    <video controls playsinline preload="none"></video>
   </dialog>` : ""}
   <dialog class="lightbox" id="lightbox" aria-label="Photo">
     <button class="lb-close" type="button" aria-label="Close photo">×</button>

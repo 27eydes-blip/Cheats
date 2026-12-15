@@ -151,14 +151,28 @@
     for (const el of $$(".rv")) el.classList.add("in");
   }
 
-  // ---- "Watch intro" button: the intro again, with sound and normal video controls
-  const player = $("#introPlayer");
+  // ---- Video player: intro and highlight clips, with sound and normal controls
+  // (on iPhone they open in the phone's own full-screen player, the one that reliably plays sound)
+  const player = $("#videoPlayer");
   if (player?.showModal) {
     const pv = $("video", player);
-    for (const b of $$("[data-intro-play]")) {
+    const fit = (ratio) => {
+      const [w, h] = ratio.split("/").map(Number);
+      const r = w / h || 16 / 9;
+      const width = Math.min(innerWidth * 0.94, innerHeight * 0.86 * r);
+      pv.style.width = `${Math.round(width)}px`;
+      pv.style.height = `${Math.round(width / r)}px`;
+    };
+    for (const b of $$("[data-play-video]")) {
       b.addEventListener("click", (e) => {
         e.preventDefault();
         loudAudio();
+        const src = b.dataset.playVideo;
+        if (pv.getAttribute("src") !== src) {
+          pv.src = src;
+          pv.poster = b.dataset.poster || "";
+        }
+        fit(b.dataset.ratio || "16/9");
         player.showModal();
         pv.muted = false;
         pv.volume = 1;

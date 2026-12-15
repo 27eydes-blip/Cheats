@@ -89,6 +89,26 @@
   ],
   "film": [
     {
+      "type": "video",
+      "src": "/video/emmett-eyde-highlight-1.mp4",
+      "poster": "/video/emmett-eyde-highlight-1-poster.jpg",
+      "ratio": "960/536",
+      "duration": "PT7S",
+      "title": "Emmett Eyde highlight @ Swartz Creek",
+      "uploadDate": "2026-12-15",
+      "description": "Emmett Eyde, Lansing Catholic freshman point guard (#5, Class of 2030), in varsity action at Swartz Creek."
+    },
+    {
+      "type": "video",
+      "src": "/video/emmett-eyde-highlight-2.mp4",
+      "poster": "/video/emmett-eyde-highlight-2-poster.jpg",
+      "ratio": "960/536",
+      "duration": "PT7S",
+      "title": "Emmett Eyde highlight @ Swartz Creek (2)",
+      "uploadDate": "2026-12-15",
+      "description": "Emmett Eyde, Lansing Catholic freshman point guard (#5, Class of 2030), in varsity action at Swartz Creek."
+    },
+    {
       "type": "youtube",
       "id": "[YOUTUBE_VIDEO_ID]",
       "title": "Emmett Eyde Freshman Season Highlights | PG | Class of 2030",
