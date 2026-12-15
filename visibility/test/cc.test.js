@@ -249,6 +249,12 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
   assert.equal((await api('alex', 'GET', '/payouts')).status, 403, 'callers cannot see everyone\'s payouts');
   assert.equal((await api('sam', 'PATCH', `/commissions/${rows[0].id}`, { paid: true })).status, 200);
   assert.equal((await api('alex', 'GET', '/home')).body.earnings.paidCents, 25000);
+  // client cancels after paying only the setup fee: months 1-3 are never owed (Tristan, Dec 15 2026)
+  await env.DB.prepare("INSERT INTO deal_payments (deal_id, link_id, url, created_at, canceled_at) VALUES (?, 'plink_test', 'https://example.test', ?, ?)").bind(deal.body.dealId ?? pay.body.deals[0].id, Date.now(), Date.now()).run();
+  const after = (await api('alex', 'GET', '/my/commission')).body.commissions;
+  assert.deepEqual(after.map((c) => [c.label, c.ended]), [['Setup fee', false], ['Month 1', true], ['Month 2', true], ['Month 3', true]]);
+  assert.equal((await api('alex', 'GET', '/home')).body.earnings.upcomingCents, 0, 'cancelled months are not "coming"');
+  await env.DB.prepare('DELETE FROM deal_payments').run();
   const stats = await api('sam', 'GET', '/stats');
   const alex = stats.body.rows.find((r) => r.name === 'Alex Caller');
   assert.equal(alex.meetingsBooked, 1);

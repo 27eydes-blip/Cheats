@@ -3,6 +3,7 @@
 
 import { CALLER_GOALS, MEETINGS, PACKAGES } from '../config.js';
 import { ratesFor, ratesText } from './commission.js';
+import { ensureStripeSchema } from '../stripe.js';
 import { localDate, zonedToUtc } from './calendar.js';
 import { leaderboard, weekStart, streak } from './stats.js';
 import { fmtPhone } from '../audit/extract.js';
@@ -60,7 +61,9 @@ export async function homeData(env, me, now = Date.now()) {
     const callbacks = (await all(`SELECT id, business, phone_norm, callback_at, timezone FROM leads WHERE assigned_to = ? AND status = 'Callback' AND callback_at < ? ORDER BY callback_at LIMIT 25`, me.id, tomorrow))
       .map((l) => ({ id: l.id, business: l.business, phone: fmtPhone(l.phone_norm), callbackAt: l.callback_at, overdue: l.callback_at < now, timezone: l.timezone }));
     const openLeads = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to = ? AND status IN ${CALLABLE}`).bind(me.id).first('n')) || 0;
-    const pays = await all('SELECT amount_cents, client_paid_at, paid_at FROM commissions WHERE user_id = ?', me.id);
+    await ensureStripeSchema(env);
+    // ended = the client's monthly plan was cancelled, so unpaid months will never be owed (Tristan, Dec 15 2026)
+    const pays = await all('SELECT x.amount_cents, x.client_paid_at, x.paid_at, p.canceled_at AS ended FROM commissions x LEFT JOIN deal_payments p ON p.deal_id = x.deal_id WHERE x.user_id = ?', me.id);
     const rates = await ratesFor(env, me.id);
     const mine = board.rows.find((r) => r.userId === me.id) || null;
     const myStreak = streak(calls.filter((c) => c.user_id === me.id).map((c) => c.created_at), goal, now);
@@ -73,9 +76,10 @@ export async function homeData(env, me, now = Date.now()) {
       callbacks, upcoming: upcoming(true),
       earnings: {
         rates: ratesText(rates),
+        months: rates.months,
         monthCents: pays.filter((p) => p.paid_at && p.paid_at >= mon).reduce((s, p) => s + p.amount_cents, 0),
         owedCents: pays.filter((p) => p.client_paid_at && !p.paid_at).reduce((s, p) => s + p.amount_cents, 0),
-        upcomingCents: pays.filter((p) => !p.client_paid_at).reduce((s, p) => s + p.amount_cents, 0),
+        upcomingCents: pays.filter((p) => !p.client_paid_at && !p.ended).reduce((s, p) => s + p.amount_cents, 0),
         paidCents: pays.filter((p) => p.paid_at).reduce((s, p) => s + p.amount_cents, 0),
       },
       // only their own numbers: no ranks, no other callers' names, no team totals (Tristan, 2026-12-14)
