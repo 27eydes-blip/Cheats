@@ -15,7 +15,7 @@ import { runAudit } from '../audit/index.js';
 import { saveAudit, siteUrl } from '../public.js';
 import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
-import { googleStatus, googleConnectUrl, googleCallback, googleDisconnect, meetingRoom, deleteMeetEvent, ensureGoogleSchema } from '../google.js';
+import { googleStatus, googleConnectUrl, googleCallback, googleDisconnect, meetingRoom, deleteMeetEvent } from '../google.js';
 import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL } from '../config.js';
 import { CALL_SCRIPT } from './script.js';
 import { signup, verify } from './signup.js';
@@ -817,7 +817,6 @@ async function bookMeeting(req, env, ctx, me) {
   ]);
   const base = siteUrl(env, req);
   const report0 = lead.audit_token ? `${base}/r/${lead.audit_token}` : null;
-  await ensureGoogleSchema(env);
   const room = await meetingRoom(env, { meetingId, start: slot.start, end: slot.end, summary: `AI Visibility walkthrough: ${lead.business}`, description: `15-minute walkthrough with ${BRAND.presenters.join(' and ')}.${report0 ? `\nReport: ${report0}` : ''}\nBooked by ${me.name}.`, prospect: { email, name } }, shared);
   video = room.video;
   const tz = lead.timezone || MEETINGS.timezone;

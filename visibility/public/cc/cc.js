@@ -876,7 +876,11 @@ const GOOGLE_RESULT = {
   notsetup: ['Google is not set up on the site yet.', false],
 };
 async function googlePanel() {
-  const { google: g } = await api('GET', '/google');
+  let g;
+  try { ({ google: g } = await api('GET', '/google')); } catch (e) {
+    // never let this panel take the Calendar page down with it
+    return el('div', { class: 'panel' }, el('h2', { text: 'Google Meet for booked meetings' }), el('p', { class: 'small muted', text: `Could not load the Google status: ${e.message}` }));
+  }
   const st = el('p', { class: 'form-status', role: 'status' });
   const r = (location.hash.match(/[?&]google=(\w+)/) || [])[1];
   if (r && GOOGLE_RESULT[r]) { status(st, ...GOOGLE_RESULT[r]); history.replaceState(null, '', '#/calendar'); }

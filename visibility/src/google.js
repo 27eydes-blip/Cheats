@@ -49,9 +49,11 @@ async function open(env, sealed) {
 }
 
 // ---------- owner: status, connect, callback, disconnect ----------
+// Read-only on purpose: the Calendar page must still open on days the free D1 write quota is used up
+// (making the tables is a write), so a missing table just means "not connected yet".
 export async function googleStatus(env) {
-  await ensureGoogleSchema(env);
-  const row = await env.DB.prepare('SELECT email, connected_at FROM google_auth WHERE id = 1').first();
+  let row = null;
+  try { row = await env.DB.prepare('SELECT email, connected_at FROM google_auth WHERE id = 1').first(); } catch { /* table not made yet */ }
   return { configured: googleConfigured(env), connected: Boolean(row && googleConfigured(env)), email: row?.email || null, connectedAt: row?.connected_at || null, host: BRAND.meetingHost };
 }
 
@@ -174,7 +176,9 @@ export async function deleteMeetEvent(env, eventId, fetchImpl = fetch) {
 // Used by both booking paths: make the Google event, store it on the meeting, and say which link to use.
 export async function meetingRoom(env, meeting, fallback) {
   const g = await createMeetEvent(env, meeting);
-  if (g.eventId) await env.DB.prepare('UPDATE meetings SET google_event_id = ?, video_link = COALESCE(?, video_link) WHERE id = ?').bind(g.eventId, g.link || null, meeting.meetingId).run();
+  if (g.eventId) {
+    try { await env.DB.prepare('UPDATE meetings SET google_event_id = ?, video_link = COALESCE(?, video_link) WHERE id = ?').bind(g.eventId, g.link || null, meeting.meetingId).run(); } catch { /* the emails still carry the link */ }
+  }
   return g.link ? { video: g.link, google: true } : { video: fallback, google: false, note: g.error };
 }
 

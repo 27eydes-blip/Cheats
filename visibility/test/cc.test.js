@@ -1047,6 +1047,11 @@ test('Google Meet per meeting: owners connect info@, each booking gets its own M
   const st0 = await api('sam', 'GET', '/google');
   assert.deepEqual([st0.body.google.configured, st0.body.google.connected], [false, false]);
   assert.equal((await api('sam', 'POST', '/google/connect', {})).status, 503);
+  // read-only: the Calendar page's Google status works even before the tables exist (days the D1 write quota is used up)
+  await env.DB.prepare('DROP TABLE google_auth').run();
+  const st1 = await api('sam', 'GET', '/google');
+  assert.equal(st1.status, 200);
+  assert.equal(st1.body.google.connected, false);
 
   env.GOOGLE_CLIENT_ID = 'cid.apps.googleusercontent.com'; env.GOOGLE_CLIENT_SECRET = 'client-secret';
   const idToken = (email) => `x.${btoa(JSON.stringify({ email })).replace(/=+$/, '')}.y`;
