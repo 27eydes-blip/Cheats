@@ -17,6 +17,15 @@
     "width": 962,
     "height": 2139
   },
+  "gallery-5": {
+    "base": "emmett-eyde-starting-lineup",
+    "widths": [
+      640,
+      1024
+    ],
+    "width": 1148,
+    "height": 2041
+  },
   "gallery-1": {
     "base": "emmett-eyde-dribble",
     "widths": [

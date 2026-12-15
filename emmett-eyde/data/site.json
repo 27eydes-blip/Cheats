@@ -66,6 +66,12 @@
   },
   "gallery": [
     {
+      "photo": "gallery-5",
+      "base": "emmett-eyde-starting-lineup",
+      "alt": "Emmett Eyde, #5, introduced in the Lansing Catholic varsity starting lineup",
+      "focus": "50% 58%"
+    },
+    {
       "photo": "gallery-1",
       "base": "emmett-eyde-dribble",
       "alt": "Emmett Eyde bringing the ball up the floor in front of the Lansing Catholic student section",

@@ -107,7 +107,7 @@ const gallery = (site.gallery || []).filter((g) => images[g.photo]);
 const galleryItems = gallery
   .map(
     (g) => `<figure class="shot">
-            ${picture(g.photo, { alt: g.alt, sizes: "(min-width: 960px) 33vw, (min-width: 640px) 50vw, 100vw" })}
+            ${picture(g.photo, { alt: g.alt, sizes: "(min-width: 960px) 20vw, (min-width: 640px) 50vw, 100vw", style: g.focus ? `object-position:${g.focus}` : "" })}
             ${g.credit ? `<figcaption>Photo: ${esc(g.credit)}</figcaption>` : ""}
           </figure>`,
   )
