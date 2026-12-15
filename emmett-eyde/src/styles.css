@@ -303,9 +303,6 @@ html.intro-on { overflow: hidden; }
 .game.past:not([data-final]) { background: transparent; }
 .game.past:not([data-final]) time b, .game.past:not([data-final]) .opp { color: var(--mute); }
 
-/* academics */
-.gpa { margin-bottom: 2rem; }
-.gpa .kv { font-size: clamp(5rem, 20vw, 9rem); line-height: 1; }
 .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: .8rem; }
 .checks li { padding-left: 2rem; position: relative; font-size: 1.12rem; }
 .checks li::before { content: ""; position: absolute; left: 0; top: .5em; width: .95rem; height: .5rem; border-left: 3px solid var(--c1); border-bottom: 3px solid var(--c1); transform: rotate(-45deg); }
@@ -368,10 +365,11 @@ html.intro-on { overflow: hidden; }
   .split.flip { grid-template-columns: 19rem minmax(0, 1fr); }
   .split.flip > .print { order: -1; }
   .print { width: 100%; margin-top: .5rem; }
-  .socials { grid-template-columns: repeat(4, 1fr); }
+  .socials { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .js .rv { opacity: 1; transform: none; }
 }
+

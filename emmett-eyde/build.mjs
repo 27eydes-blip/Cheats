@@ -224,13 +224,6 @@ const pressItems = press
   })
   .join("\n");
 
-const ac = site.academics;
-const academics = `${filled(ac.gpa) || isPlaceholder(ac.gpa) ? `<div class="gpa"><span class="kv">${esc(ac.gpa)}</span><span class="kl">GPA${ac.gpaScale ? ` (${esc(ac.gpaScale)} scale)` : ""}</span></div>` : ""}
-          <ul class="checks">
-            <li>Class of ${site.classYear} · ${esc(site.grade)} at ${esc(school)}</li>
-${ac.notes.map((n) => `            <li>${esc(n)}</li>`).join("\n")}
-${filled(ac.ncaaId) ? `            <li>NCAA Eligibility Center ID: ${esc(ac.ncaaId)}</li>` : ""}
-          </ul>`;
 
 const linkList = links
   .map(
@@ -362,7 +355,7 @@ const html = `<!doctype html>
   <header class="topbar">
     <a class="mark" href="#top" aria-label="${esc(site.jersey)} Emmett Eyde, home"><b>${esc(site.jersey)}</b><span>Emmett Eyde</span></a>
     <nav aria-label="Sections">
-      <a href="#about">About</a>${press.length ? `<a href="#scouting">Scouting</a>` : ""}<a href="#stats">Stats</a><a href="#film">Film</a><a href="#schedule">Schedule</a><a href="#academics">Academics</a><a href="#contact">Contact</a>
+      <a href="#about">About</a>${press.length ? `<a href="#scouting">Scouting</a>` : ""}<a href="#stats">Stats</a><a href="#film">Film</a><a href="#schedule">Schedule</a><a href="#contact">Contact</a>
     </nav>
     ${igUrl ? `<a class="ig-top" href="${esc(igUrl)}" target="_blank" rel="noopener me" aria-label="Emmett Eyde on Instagram (${esc(igHandle)})">${igIcon}</a>` : ""}
   </header>
@@ -485,18 +478,6 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
       </div>
     </section>
 
-    <section id="academics" class="band{{ALT}}">
-      <div class="wrap split">
-        <div>
-          <h2 class="h rv"><span class="n">{{N}}</span>Academics</h2>
-          <div class="acad">
-            ${academics}
-          </div>
-        </div>
-        ${print("gallery-3", "r")}
-      </div>
-    </section>
-
     <section id="contact" class="band{{ALT}}">
       <div class="wrap two">
         <div>
@@ -532,8 +513,13 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
 
     <section id="links" class="band{{ALT}}">
       <div class="wrap">
-        <h2 class="h rv"><span class="n">{{N}}</span>Follow Emmett</h2>
-        ${links.length ? `<ul class="socials">\n${linkList}\n        </ul>` : `<p class="muted">Profiles coming soon.</p>`}
+        <div class="split">
+          <div>
+            <h2 class="h rv"><span class="n">{{N}}</span>Follow Emmett</h2>
+            ${links.length ? `<ul class="socials">\n${linkList}\n        </ul>` : `<p class="muted">Profiles coming soon.</p>`}
+          </div>
+          ${print("gallery-3", "r")}
+        </div>
       </div>
     </section>
   </main>

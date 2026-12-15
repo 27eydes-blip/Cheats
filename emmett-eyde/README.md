@@ -12,7 +12,7 @@ A one-page athlete profile for **Emmett Eyde**, Class of 2030 point guard. It's 
 |---|---|---|
 | Stats | `data/stats.json` (use `null` for anything not tracked yet; also update `"updated"`) | commit/push |
 | Schedule / results | `data/schedule.json` (add `"result": "W 64-58"` after games) | commit/push |
-| Bio, school, GPA, colors, film, social links | `data/site.json` | commit/push |
+| Bio, school, colors, film, social links | `data/site.json` | commit/push |
 | Scouting quotes / press | `press` in `data/site.json`: `quote` (exact words) or `headline`, plus `source`, `handle`, `url`, optional `date` | commit/push |
 | Photos | `photos/hero.jpg` (top of page), `photos/about.jpg` (About portrait), `photos/gallery-1.jpg`, `gallery-2.jpg`… listed under `gallery` in `data/site.json` with alt text and photo credit. Run `npm install && npm run images` | commit `public/images/` and `data/images.json` |
 
@@ -27,7 +27,7 @@ Anything still in `[BRACKETS]` is a placeholder. `node build.mjs` lists the ones
 - The schedule shows only date, opponent and home/away, never times, venues or practices.
 
 ### Fill in first
-1. `data/site.json`: `school`, `schoolShort`, `mascot`, `city`, `colors.primary` / `colors.secondary` (hex codes), `academics.gpa` (or set it to `""` to hide it), `academics.notes`, `film`, `links`, `photo.alt`, and the `[SCHOOL]` / `[CITY]` text inside `bio`.
+1. `data/site.json`: `school`, `schoolShort`, `mascot`, `city`, `colors.primary` / `colors.secondary` (hex codes), `film`, `links`, `photo.alt`, and the `[SCHOOL]` / `[CITY]` text inside `bio`.
 2. `data/schedule.json`: real dates and opponents.
 3. Film: YouTube `id` is the part after `watch?v=`. For Hudl, use the **embed** URL from Hudl's Share → Embed (the `src="…"` value, e.g. `https://www.hudl.com/embed/video/3/…`).
 4. Colors: after changing `colors.primary`, run `npm run images` again so the favicon matches.
