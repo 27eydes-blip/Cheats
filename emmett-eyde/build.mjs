@@ -120,6 +120,14 @@ const aboutPicture = site.aboutPhoto
   : "";
 const gallery = (site.gallery || []).filter((g) => images[g.photo]);
 const hasIntro = existsSync(join(root, "public/video/emmett-eyde-intro.mp4"));
+// Videos are cached for 30 days, so each video URL carries a hash of the file: an edited clip
+// gets a new URL and reaches visitors at once.
+const vHash = {};
+const bust = (str) =>
+  str.replace(/\/video\/([\w-]+\.mp4)(?!\?)/g, (m, f) => {
+    if (!(f in vHash)) vHash[f] = createHash("sha256").update(readFileSync(join(root, "public/video", f))).digest("hex").slice(0, 8);
+    return `${m}?v=${vHash[f]}`;
+  });
 // Instagram handle for the hero and top bar, e.g. "@emmett_eyde2"
 const igUrl = filled(site.links?.instagram) ? site.links.instagram : "";
 const igHandle = igUrl ? `@${igUrl.replace(/\/+$/, "").split("/").pop()}` : "";
@@ -583,7 +591,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(root, "public"), out, { recursive: true });
 writeFileSync(join(out, mainJs), mainJsCode);
-writeFileSync(join(out, "index.html"), page);
+writeFileSync(join(out, "index.html"), bust(page));
 
 // ---------- highlight watch pages ----------
 const clips = [
@@ -604,7 +612,8 @@ const clips = [
 const seconds = (d) => { const m = /PT(?:(\d+)M)?(?:(\d+)S)?/.exec(d || ""); return m ? Number(m[1] || 0) * 60 + Number(m[2] || 0) : 0; };
 const highlightsUrl = `${baseUrl}/highlights/`;
 const watchUrl = (c) => `${baseUrl}/highlights/${c.slug}/`;
-const shell = ({ title: t, desc, url, image, ogType, ld, body }) => `<!doctype html>
+const shell = (o) => bust(shellRaw(o));
+const shellRaw = ({ title: t, desc, url, image, ogType, ld, body }) => `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
