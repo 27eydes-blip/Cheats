@@ -117,6 +117,18 @@ const galleryItems = gallery
           </figure>`,
   )
   .join("\n");
+// Instagram handle for the hero and top bar, e.g. "@emmett_eyde2"
+const igUrl = filled(site.links?.instagram) ? site.links.instagram : "";
+const igHandle = igUrl ? `@${igUrl.replace(/\/+$/, "").split("/").pop()}` : "";
+const igIcon = `<svg viewBox="0 0 24 24" aria-hidden="true">${linkMeta.instagram.icon}</svg>`;
+
+// Decorative strips of tilted photos scattered between sections (the gallery has the captions and lightbox)
+const scatter = (keys) => {
+  const cards = keys
+    .filter((k) => images[k])
+    .map((k) => `<div class="card">${picture(k, { alt: "", sizes: "(min-width: 960px) 16rem, 34vw", style: (site.gallery || []).find((g) => g.photo === k)?.focus ? `object-position:${site.gallery.find((g) => g.photo === k).focus}` : "" })}</div>`);
+  return cards.length > 1 ? `    <div class="scatter" aria-hidden="true">${cards.join("")}</div>\n` : "";
+};
 const credits = [...new Set([site.photo.credit, ...gallery.map((g) => g.credit)].filter(Boolean))];
 
 // ---------- sections ----------
@@ -333,7 +345,7 @@ const html = `<!doctype html>
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/big-shoulders-display-900.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" as="image" type="image/avif" imagesrcset="${srcsetFor(hero, "avif")}" imagesizes="${sizes}" fetchpriority="high">
   ${cut ? `<link rel="preload" as="image" type="image/avif" imagesrcset="${srcsetFor(cut, "avif")}" imagesizes="${sizes}">` : ""}
@@ -343,10 +355,11 @@ const html = `<!doctype html>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="topbar">
-    <a class="mark" href="#top" aria-label="Emmett Eyde, home"><b>${esc(site.jersey)}</b><span>Emmett Eyde</span></a>
+    <a class="mark" href="#top" aria-label="${esc(site.jersey)} Emmett Eyde, home"><b>${esc(site.jersey)}</b><span>Emmett Eyde</span></a>
     <nav aria-label="Sections">
       <a href="#about">About</a>${press.length ? `<a href="#scouting">Scouting</a>` : ""}<a href="#stats">Stats</a><a href="#film">Film</a>${gallery.length ? `<a href="#photos">Photos</a>` : ""}<a href="#schedule">Schedule</a><a href="#academics">Academics</a><a href="#contact">Contact</a>
     </nav>
+    ${igUrl ? `<a class="ig-top" href="${esc(igUrl)}" target="_blank" rel="noopener me" aria-label="Emmett Eyde on Instagram (${esc(igHandle)})">${igIcon}</a>` : ""}
   </header>
 
   <main id="main">
@@ -363,6 +376,7 @@ const html = `<!doctype html>
         <div class="hero-id">
           <p class="eyebrow${site.schoolLogo ? " has-logo" : ""}">${site.schoolLogo ? `<img src="/images/logos/${esc(site.schoolLogo)}" alt="${esc(site.schoolShort)} Cougars logo" width="32" height="32">` : ""}${esc(site.schoolShort)} · Varsity Basketball</p>
           <p class="tagline">${esc(tagline)}</p>
+          ${igUrl ? `<a class="ig" href="${esc(igUrl)}" target="_blank" rel="noopener me">${igIcon}<span>${esc(igHandle)}</span></a>` : ""}
         </div>
         <dl class="hero-stats">
           ${ppg ? `<div class="accent"><dt>PPG</dt><dd>${ppg}</dd></div>` : ""}
@@ -409,7 +423,7 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
       </div>
     </section>
 
-` : ""}    <section id="stats" class="band{{ALT}}">
+` : ""}${scatter(["gallery-1", "about", "gallery-2"])}    <section id="stats" class="band{{ALT}}">
       <div class="wrap">
         <h2 class="h rv"><span class="n">{{N}}</span>Emmett Eyde Stats</h2>
         <div class="kstats rv">${keyStats}</div>
@@ -463,7 +477,7 @@ ${gallery.length ? `    <section id="photos" class="band{{ALT}}">
       </div>
     </section>
 
-    <section id="contact" class="band{{ALT}}">
+${scatter(["gallery-5", "gallery-3", "gallery-4"])}    <section id="contact" class="band{{ALT}}">
       <div class="wrap two">
         <div>
           <h2 class="h rv"><span class="n">{{N}}</span>Contact</h2>

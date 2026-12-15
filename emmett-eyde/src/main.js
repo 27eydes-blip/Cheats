@@ -36,9 +36,9 @@
       },
       { rootMargin: "0px 0px -10% 0px" },
     );
-    for (const el of $$(".rv")) seen.observe(el);
+    for (const el of $$(".rv, .scatter")) seen.observe(el);
   } else {
-    for (const el of $$(".rv")) el.classList.add("in");
+    for (const el of $$(".rv, .scatter")) el.classList.add("in");
   }
 
   // ---- Photo viewer
