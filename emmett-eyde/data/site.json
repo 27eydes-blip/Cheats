@@ -12,14 +12,14 @@
   "heightInches": 73,
   "jersey": "5",
   "role": "Starting point guard, varsity",
+  "headline": "Lethal scoring guard",
   "club": {
     "team": "Prospectors",
     "jersey": "2"
   },
-  "school": "[SCHOOL]",
-  "schoolShort": "[SCHOOL]",
-  "mascot": "[MASCOT]",
-  "city": "[CITY]",
+  "school": "Lansing Catholic High School",
+  "schoolShort": "Lansing Catholic",
+  "city": "East Lansing",
   "state": "MI",
   "stateFull": "Michigan",
   "colors": {
@@ -28,8 +28,8 @@
     "secondary": "#2E7FC0"
   },
   "bio": [
-    "Emmett Eyde is a 6'1\" point guard in the Class of 2030 and a freshman starter on the varsity basketball team at [SCHOOL] in [CITY], Michigan.",
-    "A pass-first guard who can score at all three levels, Emmett runs the offense, pushes the pace in transition and takes on the toughest perimeter assignment on defense. He is averaging 16.2 points per game in his first varsity season."
+    "Emmett Eyde is a 6'1\" point guard in the Class of 2030 and a freshman starter on the varsity basketball team at Lansing Catholic High School in East Lansing, Michigan.",
+    "A lethal scoring guard, Emmett can score at all three levels: pull-up jumpers, deep threes and tough finishes at the rim. He runs the offense, pushes the pace in transition and takes on the toughest perimeter assignment on defense, and he is averaging 16.2 points per game in his first varsity season."
   ],
   "press": [
     {
@@ -58,18 +58,18 @@
   },
   "photo": {
     "base": "emmett-eyde-point-guard",
-    "alt": "Emmett Eyde, #5 point guard for [SCHOOL], rising for a jump shot over a defender",
+    "alt": "Emmett Eyde, #5 point guard for Lansing Catholic, rising for a jump shot over a defender",
     "credit": "SBA"
   },
   "aboutPhoto": {
     "base": "emmett-eyde-basketball",
-    "alt": "Emmett Eyde, #5, standing on the court in his [SCHOOL] uniform"
+    "alt": "Emmett Eyde, #5, standing on the court in his Lansing Catholic uniform"
   },
   "gallery": [
     {
       "photo": "gallery-1",
       "base": "emmett-eyde-dribble",
-      "alt": "Emmett Eyde bringing the ball up the floor in front of the [SCHOOL] student section",
+      "alt": "Emmett Eyde bringing the ball up the floor in front of the Lansing Catholic student section",
       "credit": "SBA"
     },
     {
