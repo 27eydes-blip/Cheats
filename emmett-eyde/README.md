@@ -162,3 +162,10 @@ Each profile that links to the site, and that the site links back to (`sameAs` +
 - `Emmett Eyde` appears in the title, H1, meta description, domain, image filenames/alt text, Open Graph/Twitter tags, section headings and JSON-LD.
 - **Structured data:** schema.org has no `SportsAthlete` type, and Google flags unknown types. So the page uses **ProfilePage → Person**, a type Google supports for profile pages. The Person is linked to a **SportsTeam** (`athlete`) and a **HighSchool** (`affiliation`), carries `sameAs` for each social profile, and each YouTube video gets a **VideoObject**. That's the valid way to say "athlete".
 - `dist/` and `node_modules/` are git-ignored. Cloudflare builds the site itself on every push.
+
+## Share card (link preview)
+
+The picture shown when the link is texted or posted is `public/images/emmett-eyde-share.jpg`
+(1200x630), designed in `scripts/share-card.html` with the site fonts and the EE logo. To change it,
+edit that file, open it in a browser at 1200x630 and save a screenshot as the JPG (any headless browser
+works, e.g. Playwright). The build adds a version hash to its URL so apps fetch the new card.

@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- Link-preview card (1200x630). Rendered to public/images/emmett-eyde-share.jpg; see README "Share card". -->
+<html><head><meta charset="utf-8"><style>
+@font-face{font-family:"Big Shoulders Display";src:url("../public/fonts/big-shoulders-display-900.woff2") format("woff2");font-weight:100 900}
+@font-face{font-family:"Barlow Condensed";src:url("../public/fonts/barlow-condensed-700.woff2") format("woff2");font-weight:700}
+@font-face{font-family:"Barlow Condensed";src:url("../public/fonts/barlow-condensed-600.woff2") format("woff2");font-weight:600}
+*{box-sizing:border-box;margin:0}
+body{width:1200px;height:630px;overflow:hidden;background:#070b14;color:#f4f7fb;position:relative;font-family:"Barlow Condensed",sans-serif}
+.photo{position:absolute;inset:0 0 0 auto;width:720px;background:url("../public/images/emmett-eyde-point-guard.jpg") 50% 30%/cover}
+.photo::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#070b14 0%,rgba(7,11,20,.85) 22%,rgba(7,11,20,.15) 55%,rgba(7,11,20,0) 75%),linear-gradient(0deg,rgba(7,11,20,.55),transparent 35%)}
+.side{position:absolute;left:72px;top:64px;bottom:64px;width:640px;display:flex;flex-direction:column}
+.ee{height:92px;width:auto;display:block;align-self:flex-start;margin-left:-4px}
+.eyebrow{margin-top:auto;color:#6CB8E6;font-weight:700;font-size:26px;letter-spacing:.2em;text-transform:uppercase}
+h1{margin:14px 0 0;font:900 150px/.84 "Big Shoulders Display",sans-serif;text-transform:uppercase;transform:skewX(-9deg);transform-origin:left bottom;letter-spacing:.005em}
+h1 span{display:block} h1 span+span{color:#6CB8E6}
+.tag{margin-top:26px;font-weight:700;font-size:32px;letter-spacing:.14em;text-transform:uppercase}
+.tag b{color:#6CB8E6}
+.url{position:absolute;right:56px;bottom:46px;font-weight:600;font-size:26px;letter-spacing:.12em;color:#f4f7fb;padding:10px 18px;border:1.5px solid rgba(244,247,251,.5);background:rgba(7,11,20,.55)}
+.bar{position:absolute;left:0;right:0;bottom:0;height:10px;background:#6CB8E6}
+</style></head><body>
+<div class="photo"></div>
+<div class="side">
+  <svg class="ee" viewBox="3 12 54 40" aria-hidden="true"><g transform="translate(3.2 0) skewX(-10)"><path d="M30.5,13.0h-21v8h13v7.0h-9.62v8h9.62v7.0h-13v8h21z" fill="#f4f7fb"/><path d="M33.5,13.0h21v8h-13v7.0h9.62v8h-9.62v7.0h13v8h-21z" fill="#6CB8E6"/></g></svg>
+  <p class="eyebrow">Lansing Catholic · Varsity Basketball</p>
+  <h1><span>Emmett</span><span>Eyde</span></h1>
+  <p class="tag">Point Guard <b>·</b> Class of 2030 <b>·</b> 6'1" <b>·</b> #5</p>
+</div>
+<div class="url">EMMETTEYDE.COM</div>
+<div class="bar"></div>
+</body></html>

@@ -104,8 +104,11 @@ ${formats.map(([ext, type]) => `        <source type="${type}" srcset="${srcsetF
 }
 const sizes = "(min-width: 600px) 100vw, 140vw";
 const hero = images.hero;
-const ogImage = existsSync(join(root, "public/images/emmett-eyde-og.jpg"))
-  ? `${baseUrl}/images/emmett-eyde-og.jpg`
+// Link-preview image: the designed share card (scripts/share-card.html) if present, else the photo crop.
+// The ?v= hash makes iMessage and social apps fetch a new card instead of a cached old one.
+const ogFile = ["emmett-eyde-share.jpg", "emmett-eyde-og.jpg"].find((f) => existsSync(join(root, "public/images", f)));
+const ogImage = ogFile
+  ? `${baseUrl}/images/${ogFile}?v=${createHash("sha256").update(readFileSync(join(root, "public/images", ogFile))).digest("hex").slice(0, 8)}`
   : `${baseUrl}${largest(hero)}`;
 const heroPicture = picture("hero", { alt: site.photo.alt, sizes, eager: true });
 const cut = images.heroCutout;
@@ -370,7 +373,7 @@ const html = `<!doctype html>
   <meta property="og:image" content="${ogImage}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="${esc(site.photo.alt)}">
+  <meta property="og:image:alt" content="Emmett Eyde, Lansing Catholic point guard, Class of 2030">
   <meta property="og:locale" content="en_US">
   <meta property="profile:first_name" content="${esc(site.firstName)}">
   <meta property="profile:last_name" content="${esc(site.lastName)}">
@@ -378,7 +381,7 @@ const html = `<!doctype html>
   <meta name="twitter:title" content="${esc(`Emmett Eyde | ${tagline}`)}">
   <meta name="twitter:description" content="${esc(description)}">
   <meta name="twitter:image" content="${ogImage}">
-  <meta name="twitter:image:alt" content="${esc(site.photo.alt)}">
+  <meta name="twitter:image:alt" content="Emmett Eyde, Lansing Catholic point guard, Class of 2030">
   <link rel="icon" href="/favicon.svg?v=ee1" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico?v=ee1" sizes="32x32">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=ee1">
