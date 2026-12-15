@@ -252,3 +252,42 @@ test('one business listed twice (two numbers, same name or same website in the s
   // the copies are used up, so no later top-up offers them
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM lead_pool WHERE used_at IS NULL').first('n'), 0);
 });
+
+// Cloudflare's free plan: past 100,000 row writes in a UTC day every write fails, reads still work
+function writesBlocked(db) {
+  const LIMIT = 'D1_ERROR: Your account has exceeded D1\'s free tier daily row write limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue.';
+  const writes = (sql) => /^\s*(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\b/i.test(sql);
+  const wrap = (s) => ({
+    bind: (...a) => wrap(s.bind(...a)), first: (c) => s.first(c), all: () => s.all(), raw: () => s.raw(),
+    run: async () => { if (writes(s.sql)) throw new Error(LIMIT); return s.run(); }, sql: s.sql, runNow: () => s.runNow(),
+  });
+  return { ...db, prepare: (sql) => wrap(db.prepare(sql)), batch: async (stmts) => { if (stmts.some((s) => writes(s.sql))) throw new Error(LIMIT); return db.batch(stmts); } };
+}
+
+test('out of D1 writes for the day: Leads and Call still open, a save says when saving works again', async () => {
+  const { env, api, sync } = await setup();
+  await sync({ businesses: Array.from({ length: 5 }, (_, i) => biz(i)) });
+  assert.equal((await api('sam', 'PUT', '/me/niche', { niche: 'Dentists' })).status, 200);
+  const sam = (await api('sam', 'GET', '/leads?status=To+call')).body.leads.length;
+  assert.ok(sam > 0);
+  env.DB = writesBlocked(env.DB); // a fresh database handle, like a new Worker instance after the limit is hit
+  const leads = await api('sam', 'GET', '/leads?status=To+call');
+  assert.equal(leads.status, 200); assert.equal(leads.body.leads.length, sam);
+  const next = await api('sam', 'GET', '/caller/next');
+  assert.equal(next.status, 200); assert.ok(next.body.lead, 'the best lead still shows');
+  assert.match(next.body.saveWarning, /7 PM Eastern/);
+  assert.equal((await api('sam', 'GET', '/niches')).status, 200);
+  const save = await api('sam', 'POST', `/leads/${next.body.lead.id}/notes`, { body: 'hi' });
+  assert.equal(save.status, 503); assert.match(save.body.error, /free daily saves/);
+});
+
+test('daily sync limit also counts the rows D1 really wrote (maxWritesPerDay), leaving the rest for the team', async () => {
+  const { env, sync } = await setup();
+  assert.equal((await sync({ businesses: [biz(1), biz(2)] })).status, 200);
+  const w = await env.DB.prepare('SELECT w FROM lead_sync_days').first('w');
+  assert.ok(w > 0, 'writes are counted');
+  await env.DB.prepare('UPDATE lead_sync_days SET w = ?').bind(LEAD_AUTOFILL.maxWritesPerDay - 10).run();
+  assert.equal((await sync({ quota: true })).body.left, 2);
+  assert.equal((await sync({ businesses: [biz(3), biz(4), biz(5)] })).status, 429);
+  assert.ok(LEAD_AUTOFILL.maxWritesPerDay <= 60000, 'at least 40,000 of the free 100,000 stay with the team');
+});

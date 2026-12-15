@@ -11,7 +11,7 @@
 // Every response, static or not, leaves with the security headers from http.js.
 
 import { handleStripeWebhook } from './stripe.js';
-import { withSecurity, err, HttpError, sameOrigin, cacheControl } from './http.js';
+import { withSecurity, err, HttpError, isWriteLimit, WRITE_LIMIT_MESSAGE, sameOrigin, cacheControl } from './http.js';
 import { handleAudit, handleContact, siteUrl } from './public.js';
 import { buildReport, reportHtml } from './report.js';
 import { reportPdf } from './pdf.js';
@@ -127,6 +127,9 @@ export default {
       if (e instanceof HttpError) {
         res = err(e.status, e.message, e.extra);
         if (e.extra?.retryAfter) res.headers.set('retry-after', String(e.extra.retryAfter));
+      } else if (isWriteLimit(e)) {
+        console.error(JSON.stringify({ at: p, error: 'D1 daily write limit' }));
+        res = err(503, WRITE_LIMIT_MESSAGE);
       } else {
         console.error(JSON.stringify({ at: p, error: String(e && e.stack || e).slice(0, 600) }));
         res = err(500, 'Something went wrong on our side. Please try again.');
