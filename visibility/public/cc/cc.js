@@ -651,7 +651,7 @@ async function viewLeads(view) {
     const last = Math.max(0, Math.ceil(d.total / 100) - 1);
     put(pager, d.total > 100 ? [
       el('button', { class: 'btn small ghost', type: 'button', text: 'Previous 100', disabled: page === 0, onclick: () => { page--; load(); } }),
-      el('span', { class: 'small muted', text: `${(page * 100 + 1).toLocaleString()}-${Math.min(d.total, page * 100 + 100).toLocaleString()} of ${d.total.toLocaleString()}` }),
+      el('span', { class: 'small muted', text: `${(page * 100 + 1).toLocaleString()}-${Math.min(d.total, page * 100 + 100).toLocaleString()} of ${d.total.toLocaleString()}${d.capped ? '+' : ''}` }),
       el('button', { class: 'btn small ghost', type: 'button', text: 'Next 100', disabled: page >= last, onclick: () => { page++; load(); } })] : []);
   };
   const load = async () => {
@@ -1371,9 +1371,9 @@ async function viewTeam(view, msg) {
     el('p', { class: 'small muted', text: 'Owner accounts (Sam and Tristan) are protected: nobody can change them from here, not even the other owner. Only the person who owns an account can change its password (the Password button at the top). New callers sign up with Create account on the sign-in page; approve only people you know.' }),
     el('p', { class: 'small muted', text: 'Each person owns one niche. Callers pick their own open niche when they are approved and can switch to any open one later; you can still change a caller\u2019s niche here. Owners can set their own niche (in your row) and then call from the Call tab like a caller, but not the other owner\u2019s. Pick one from the list so automatic leads can fill it. Their leads are private to them. Changing or clearing a niche hands that person\u2019s uncalled and callback leads back to the pool; booked meetings stay with them.' }),
     el('div', { class: 'panel mt-2' }, el('h2', { text: `Automatic leads (${auto.area})` }),
-      el('p', { class: 'small muted', text: `Give a caller one of these niches and their To call list fills itself: every morning (and whenever they run low) it is topped up to ${auto.perCaller} new businesses. Numbers on the do-not-call list and numbers already in your leads are skipped. ${auto.lastSync ? `Business list last refreshed ${fmtTime(auto.lastSync)}.` : 'The business list has not been loaded yet.'}` }),
+      el('p', { class: 'small muted', text: `Give a caller one of these niches and their To call list fills itself: every morning (and whenever they run low) it is topped up to ${auto.perCaller} new businesses, nearest to ${auto.home || 'home'} first. Numbers on the do-not-call list and numbers already in your leads are skipped. ${auto.lastSync ? `Business list last refreshed ${fmtTime(auto.lastSync)}.` : 'The business list has not been loaded yet.'}` }),
       el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Niche', 'Businesses waiting', 'Caller'].map((t) => el('th', { scope: 'col', text: t })))),
-        el('tbody', {}, auto.niches.map((n) => el('tr', {}, el('td', { text: n.name }), el('td', { class: 'num', text: String(n.waiting) }), el('td', { text: ownerOf(n.name)?.name || 'Nobody yet' })))))),
+        el('tbody', {}, auto.niches.map((n) => el('tr', {}, el('td', { text: n.name }), el('td', { class: 'num', text: n.waiting.toLocaleString() }), el('td', { text: ownerOf(n.name)?.name || 'Nobody yet' })))))),
       el('p', { class: 'small muted', text: auto.credit })),
     el('div', { class: 'panel mt-2' }, el('h2', { text: 'Leads with no caller yet' }),
       niches.unowned.length ? el('ul', { class: 'unowned' }, niches.unowned.map((x) => el('li', {}, el('b', { text: x.industry || '(no industry)' }), ` · ${x.n} lead${x.n === 1 ? '' : 's'}`)))

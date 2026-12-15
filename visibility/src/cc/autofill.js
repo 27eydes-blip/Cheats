@@ -1,6 +1,10 @@
 // Automatic leads (see LEAD_AUTOFILL in config.js).
-//   POST /api/leads-sync   the monthly GitHub job sends businesses here (GitHub OIDC sign-in, or Bearer LEADS_SYNC_TOKEN)
-//   topUp(env)             gives each caller up to perCaller new businesses from their niche's pool
+//   POST /api/leads-sync   the monthly GitHub job talks to the pool here (GitHub OIDC sign-in, or Bearer LEADS_SYNC_TOKEN):
+//                          { list, after }     -> the pool's ids and fingerprints, a page at a time
+//                          { businesses: [] }  -> add or update (only new or changed ones are sent)
+//                          { remove: [] }      -> forget businesses the newest pull no longer lists (unused ones only)
+//                          { done: true }      -> recount the pool and top up callers
+//   topUp(env)             gives each caller up to perCaller new businesses from their niche's pool, nearest first
 // The pool never hands out a number on the do-not-call list or one that is already a lead.
 
 import { json, readJson, HttpError, str } from '../http.js';
@@ -10,15 +14,60 @@ import { LEAD_AUTOFILL } from '../config.js';
 import { completeLead } from './constants.js';
 
 const MAX_BATCH = 1000;
+const LIST_PAGE = 10000;
+const NEVER = 999999999; // rank of a business with no distance yet: handed out last
 const nicheKey = (v) => String(v || '').trim().toLowerCase();
 export const autofillNiche = (name) => LEAD_AUTOFILL.niches.find((n) => nicheKey(n.name) === nicheKey(name)) || null;
 
+// once per database per Worker instance: the table, the nationwide columns (migration 0013) and indexes
+const ready = new WeakSet();
 export async function ensurePool(env) {
+  if (ready.has(env.DB)) return;
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS lead_pool (ext_id TEXT PRIMARY KEY, source TEXT NOT NULL, niche TEXT NOT NULL, category TEXT,
     business TEXT NOT NULL, phone_norm TEXT NOT NULL, website TEXT, city TEXT, state TEXT, confidence REAL, seen_at INTEGER NOT NULL, used_at INTEGER, lead_id INTEGER)`).run();
-  await env.DB.prepare('CREATE INDEX IF NOT EXISTS lead_pool_niche ON lead_pool(niche, used_at)').run();
+  const cols = new Set((await env.DB.prepare('PRAGMA table_info(lead_pool)').all()).results.map((c) => c.name));
+  if (!cols.has('miles')) await env.DB.prepare('ALTER TABLE lead_pool ADD COLUMN miles INTEGER').run();
+  if (!cols.has('rank')) await env.DB.prepare(`ALTER TABLE lead_pool ADD COLUMN rank INTEGER NOT NULL DEFAULT ${NEVER}`).run();
+  if (!cols.has('h')) await env.DB.prepare('ALTER TABLE lead_pool ADD COLUMN h TEXT').run();
+  await env.DB.prepare('DROP INDEX IF EXISTS lead_pool_niche').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS lead_pool_open ON lead_pool(used_at, niche, rank)').run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS lead_pool_phone ON lead_pool(phone_norm)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS lead_pool_stats (niche TEXT PRIMARY KEY, waiting INTEGER NOT NULL, updated_at INTEGER NOT NULL)').run();
+  ready.add(env.DB);
+  // first run after the upgrade: count the pool once, from then on the counts are kept up to date
+  if (!(await env.DB.prepare('SELECT 1 FROM lead_pool_stats LIMIT 1').first()) && (await env.DB.prepare('SELECT 1 FROM lead_pool LIMIT 1').first())) await recountPool(env);
 }
+
+// nearest ring first, then the best listing inside the ring (lower = handed out sooner)
+export function poolRank(miles, confidence) {
+  if (!Number.isFinite(miles) || miles < 0) return NEVER;
+  const ring = Math.floor(miles / Math.max(1, LEAD_AUTOFILL.ringMiles || 10));
+  const c = Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0;
+  return Math.min(NEVER, ring * 1000 + Math.round((1 - c) * 999));
+}
+
+// waiting businesses per niche, counted once (after a sync) and then kept current by the top-up
+export async function recountPool(env) {
+  await ensurePool(env);
+  const t = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM lead_pool_stats'),
+    env.DB.prepare('INSERT INTO lead_pool_stats (niche, waiting, updated_at) SELECT niche, COUNT(*), ? FROM lead_pool WHERE used_at IS NULL GROUP BY niche').bind(t),
+  ]);
+}
+async function waitingByNiche(env) {
+  await ensurePool(env);
+  return Object.fromEntries((await env.DB.prepare('SELECT niche, waiting FROM lead_pool_stats').all()).results.map((r) => [r.niche, r.waiting]));
+}
+// add (or, negative, take away) waiting businesses per niche: { Dentists: 12, Plumbers: -3 }
+function statsDelta(env, deltas) {
+  const t = Date.now();
+  return Object.entries(deltas).filter(([, n]) => n).map(([niche, n]) => env.DB.prepare(`INSERT INTO lead_pool_stats (niche, waiting, updated_at) VALUES (?, max(0, ?), ?)
+    ON CONFLICT(niche) DO UPDATE SET waiting = max(0, waiting + ?)`).bind(niche, n, t, n));
+}
+// ids (or phones) in chunks: D1 allows at most 100 bound values in one statement
+const chunks = (list, n = 90) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
+const marks = (list) => list.map(() => '?').join(',');
 
 async function sha(s) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); }
 async function sameSecret(got, want) {
@@ -76,10 +125,14 @@ export function poolRow(x, t) {
   if (!niche || !phone || !business || !id) return null;
   let website = str(x?.website, 300).trim() || null;
   if (website && !/^https?:\/\//i.test(website)) website = null;
+  const miles = x?.miles == null || x.miles === '' ? NaN : Number(x.miles);
+  const confidence = Number.isFinite(Number(x.confidence)) ? Number(x.confidence) : null;
+  const state = str(x.state, 2).toUpperCase();
+  if (!/^[A-Z]{2}$/.test(state)) return null;
   return {
     ext_id: `overture:${id}`, niche: niche.name, category: str(x.category, 80) || null, business, phone_norm: phone, website,
-    city: str(x.city, 80).trim() || null, state: str(x.state, 2).toUpperCase() || LEAD_AUTOFILL.area.state,
-    confidence: Number.isFinite(Number(x.confidence)) ? Number(x.confidence) : null, seen_at: t,
+    city: str(x.city, 80).trim() || null, state, confidence, seen_at: t,
+    miles: Number.isFinite(miles) && miles >= 0 ? Math.round(miles) : null, rank: poolRank(miles, confidence), h: str(x.h, 40).trim() || null,
   };
 }
 
@@ -89,25 +142,51 @@ export async function handleSync(req, env, deps) {
   await ensurePool(env);
   const b = await readJson(req, 4_000_000);
   const t = Date.now();
-  // finish: forget unused businesses the latest pull no longer lists (closed or moved), then top up
+  // what the pool holds now, so the job only sends what changed (ids after `after`, in id order)
+  if (b.list) {
+    const after = str(b.after || '', 100);
+    const rows = (await env.DB.prepare('SELECT ext_id, h FROM lead_pool WHERE ext_id > ? ORDER BY ext_id LIMIT ?').bind(after, LIST_PAGE).raw());
+    return json({ ok: true, rows, more: rows.length === LIST_PAGE });
+  }
+  // forget businesses the newest pull no longer lists (closed or moved); ones already handed out stay
+  if (b.remove) {
+    const ids = Array.isArray(b.remove) ? b.remove.map((x) => str(x, 100)).filter(Boolean) : null;
+    if (!ids || ids.length > MAX_BATCH) throw new HttpError(400, `Send remove: an array of at most ${MAX_BATCH} ids.`);
+    const deltas = {};
+    for (const part of chunks(ids)) {
+      for (const r of (await env.DB.prepare(`SELECT niche, COUNT(*) n FROM lead_pool WHERE used_at IS NULL AND ext_id IN (${marks(part)}) GROUP BY niche`).bind(...part).all()).results) deltas[r.niche] = (deltas[r.niche] || 0) - r.n;
+    }
+    const stmts = chunks(ids).map((part) => env.DB.prepare(`DELETE FROM lead_pool WHERE used_at IS NULL AND ext_id IN (${marks(part)})`).bind(...part));
+    const res = stmts.length ? await env.DB.batch([...stmts, ...statsDelta(env, deltas)]) : [];
+    return json({ ok: true, removed: res.slice(0, stmts.length).reduce((n, r) => n + (r.meta?.changes || 0), 0) });
+  }
+  // finish: top up every caller; recount: true (the monthly full run) also recounts the pool from scratch
   if (b.done) {
-    const since = Number(b.startedAt);
-    if (!Number.isFinite(since) || since > t || t - since > 86400e3) throw new HttpError(400, 'startedAt must be when this sync began.');
-    const r = await env.DB.prepare('DELETE FROM lead_pool WHERE used_at IS NULL AND seen_at < ?').bind(since).run();
-    const topped = await topUp(env);
-    return json({ ok: true, removed: r.meta?.changes || 0, ...topped });
+    if (b.recount) await recountPool(env);
+    return json({ ok: true, ...(await topUp(env)) });
   }
   const list = Array.isArray(b.businesses) ? b.businesses : null;
   if (!list || list.length > MAX_BATCH) throw new HttpError(400, `Send businesses: an array of at most ${MAX_BATCH}.`);
   const rows = list.map((x) => poolRow(x, t)).filter(Boolean);
+  let dbBytes = null;
   if (rows.length) {
-    await env.DB.batch(rows.map((r) => env.DB.prepare(`INSERT INTO lead_pool (ext_id, source, niche, category, business, phone_norm, website, city, state, confidence, seen_at)
-      VALUES (?, 'overture', ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(ext_id) DO UPDATE SET niche = excluded.niche, category = excluded.category,
+    // which ones are new, so the waiting counts can be raised without counting the whole pool
+    const known = new Set();
+    for (const part of chunks(rows.map((r) => r.ext_id))) {
+      for (const r of (await env.DB.prepare(`SELECT ext_id FROM lead_pool WHERE ext_id IN (${marks(part)})`).bind(...part).all()).results) known.add(r.ext_id);
+    }
+    const deltas = {};
+    for (const r of rows) if (!known.has(r.ext_id)) deltas[r.niche] = (deltas[r.niche] || 0) + 1;
+    const res = await env.DB.batch(rows.map((r) => env.DB.prepare(`INSERT INTO lead_pool (ext_id, source, niche, category, business, phone_norm, website, city, state, confidence, seen_at, miles, rank, h)
+      VALUES (?, 'overture', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(ext_id) DO UPDATE SET niche = excluded.niche, category = excluded.category,
       business = excluded.business, phone_norm = excluded.phone_norm, website = excluded.website, city = excluded.city, state = excluded.state,
-      confidence = excluded.confidence, seen_at = excluded.seen_at`)
-      .bind(r.ext_id, r.niche, r.category, r.business, r.phone_norm, r.website, r.city, r.state, r.confidence, r.seen_at)));
+      confidence = excluded.confidence, seen_at = excluded.seen_at, miles = excluded.miles, rank = excluded.rank, h = excluded.h`)
+      .bind(r.ext_id, r.niche, r.category, r.business, r.phone_norm, r.website, r.city, r.state, r.confidence, r.seen_at, r.miles, r.rank, r.h))
+      .concat(statsDelta(env, deltas)));
+    // D1 reports the database size after each write; the job stops before the plan's size limit
+    dbBytes = res.at(-1)?.meta?.size_after ?? null;
   }
-  return json({ ok: true, received: list.length, saved: rows.length, skipped: list.length - rows.length });
+  return json({ ok: true, received: list.length, saved: rows.length, skipped: list.length - rows.length, dbBytes });
 }
 
 // Fill each active caller's list up to perCaller "New" leads from their niche. userId: just that caller.
@@ -123,13 +202,14 @@ export async function topUp(env, userId = null) {
     const have = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to = ? AND status = 'New' AND ${completeLead()}`).bind(c.id).first('n')) || 0;
     const need = LEAD_AUTOFILL.perCaller - have;
     if (need <= 0) continue;
-    // best listings first; skip do-not-call numbers and numbers already in the leads (any status, any caller)
-    // only complete businesses: website and city too (name, phone, state and niche are always set)
-    const picks = (await env.DB.prepare(`SELECT p.* FROM lead_pool p WHERE p.niche = ? AND p.used_at IS NULL
+    // nearest to home first (rank: ring of miles, then best listing), walking the lead_pool_open index so a
+    // million-row pool costs only the rows looked at; skip do-not-call numbers and numbers already in the
+    // leads (any status, any caller); only complete businesses: website and city too
+    const picks = (await env.DB.prepare(`SELECT p.* FROM lead_pool p WHERE p.used_at IS NULL AND p.niche = ?
       AND trim(coalesce(p.website, '')) <> '' AND trim(coalesce(p.city, '')) <> '' AND length(trim(coalesce(p.state, ''))) = 2
       AND NOT EXISTS (SELECT 1 FROM dnc d WHERE d.phone_norm = p.phone_norm)
       AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.phone_norm = p.phone_norm)
-      ORDER BY coalesce(p.confidence, 0) DESC, p.ext_id LIMIT ?`).bind(niche.name, need * 2).all()).results;
+      ORDER BY p.rank LIMIT ?`).bind(niche.name, need * 2).all()).results;
     const seen = new Set();
     const chosen = [];
     for (const p of picks) { if (seen.has(p.phone_norm)) continue; seen.add(p.phone_norm); chosen.push(p); if (chosen.length >= need) break; }
@@ -141,9 +221,11 @@ export async function topUp(env, userId = null) {
         VALUES (?, ?, 'auto', ?, ?, ?, ?, ?, ?, ?, ?, 'New', ?)`).bind(t, t, p.business, fmtPhone(p.phone_norm), p.phone_norm, p.website, p.city, p.state, timezoneForState(p.state), niche.name, c.id));
       stmts.push(env.DB.prepare('UPDATE lead_pool SET used_at = ?, lead_id = (SELECT max(id) FROM leads WHERE phone_norm = ?) WHERE ext_id = ?').bind(t, p.phone_norm, p.ext_id));
     }
-    // numbers that came twice in the pool are marked used too, so they are never offered again
-    stmts.push(env.DB.prepare('UPDATE lead_pool SET used_at = ? WHERE used_at IS NULL AND phone_norm IN (SELECT phone_norm FROM leads)').bind(t));
-    await env.DB.batch(stmts);
+    // the same numbers elsewhere in the pool are marked used too, so they are never offered again
+    const dupStmts = chunks(chosen.map((p) => p.phone_norm)).map((part) => env.DB.prepare(`UPDATE lead_pool SET used_at = ? WHERE used_at IS NULL AND phone_norm IN (${marks(part)})`).bind(t, ...part));
+    const res = await env.DB.batch([...stmts, ...dupStmts]);
+    const dups = res.slice(stmts.length).reduce((n, r) => n + (r.meta?.changes || 0), 0);
+    await env.DB.batch(statsDelta(env, { [niche.name]: -(chosen.length + dups) }));
     added += chosen.length;
     perCaller[c.id] = chosen.length;
   }
@@ -152,35 +234,40 @@ export async function topUp(env, userId = null) {
 
 // admin view: niches, how many businesses wait in each pool, and who owns each
 export async function poolSummary(env) {
-  await ensurePool(env);
-  const counts = Object.fromEntries((await env.DB.prepare('SELECT niche, COUNT(*) n FROM lead_pool WHERE used_at IS NULL GROUP BY niche').all()).results.map((r) => [r.niche, r.n]));
-  const last = await env.DB.prepare('SELECT max(seen_at) t FROM lead_pool').first('t');
+  const counts = await waitingByNiche(env);
+  const last = await env.DB.prepare('SELECT min(updated_at) t FROM lead_pool_stats').first('t'); // the last full recount = the last sync
   return {
-    area: LEAD_AUTOFILL.area.name, perCaller: LEAD_AUTOFILL.perCaller, credit: LEAD_AUTOFILL.credit, lastSync: last || null,
+    area: LEAD_AUTOFILL.area.name, home: LEAD_AUTOFILL.area.home.name, perCaller: LEAD_AUTOFILL.perCaller, credit: LEAD_AUTOFILL.credit, lastSync: last || null,
     niches: LEAD_AUTOFILL.niches.map((n) => ({ name: n.name, waiting: counts[n.name] || 0 })),
   };
 }
 
-// owners' view of the pool: businesses loaded but not given to any caller yet (100 per page)
+// owners' view of the pool: businesses loaded but not given to any caller yet (100 per page). Pool
+// niches are always the LEAD_AUTOFILL names, so a niche filter matches exactly and uses the index.
+const SEARCH_COUNT_CAP = 10000; // a text search counts at most this many (it has to read the rows)
 function poolWhere(niche, q) {
   const where = ['p.used_at IS NULL'], args = [];
-  const n = str(niche || '', 80).trim().toLowerCase();
-  if (n) { where.push('lower(p.niche) = ?'); args.push(n); }
+  if (str(niche || '', 80).trim()) { where.push('p.niche = ?'); args.push(autofillNiche(niche)?.name || '~none~'); }
   const t = str(q || '', 80).toLowerCase().replace(/[%_]/g, '');
   if (t) { where.push('(lower(p.business) LIKE ? OR lower(p.city) LIKE ? OR p.phone_norm LIKE ?)'); args.push(`%${t}%`, `%${t}%`, `%${t.replace(/\D/g, '') || '~'}%`); }
-  return { sql: where.join(' AND '), args };
+  return { sql: where.join(' AND '), args, search: Boolean(t) };
 }
 export async function poolCount(env, niche) {
-  await ensurePool(env);
-  const w = poolWhere(niche, '');
-  return (await env.DB.prepare(`SELECT COUNT(*) n FROM lead_pool p WHERE ${w.sql}`).bind(...w.args).first('n')) || 0;
+  const counts = await waitingByNiche(env);
+  if (!str(niche || '', 80).trim()) return Object.values(counts).reduce((a, b) => a + b, 0);
+  return counts[autofillNiche(niche)?.name] || 0;
 }
 export async function poolList(env, { niche, q, page = 0 }) {
   await ensurePool(env);
   const w = poolWhere(niche, q);
-  const total = (await env.DB.prepare(`SELECT COUNT(*) n FROM lead_pool p WHERE ${w.sql}`).bind(...w.args).first('n')) || 0;
-  const rows = (await env.DB.prepare(`SELECT p.ext_id, p.business, p.phone_norm, p.website, p.city, p.state, p.niche, (d.phone_norm IS NOT NULL) AS dnc
-    FROM lead_pool p LEFT JOIN dnc d ON d.phone_norm = p.phone_norm WHERE ${w.sql} ORDER BY p.niche, coalesce(p.confidence, 0) DESC, p.ext_id LIMIT 100 OFFSET ?`)
+  const total = w.search
+    ? (await env.DB.prepare(`SELECT COUNT(*) n FROM (SELECT 1 FROM lead_pool p WHERE ${w.sql} LIMIT ${SEARCH_COUNT_CAP})`).bind(...w.args).first('n')) || 0
+    : await poolCount(env, niche);
+  const rows = (await env.DB.prepare(`SELECT p.ext_id, p.business, p.phone_norm, p.website, p.city, p.state, p.niche, p.miles, (d.phone_norm IS NOT NULL) AS dnc
+    FROM lead_pool p LEFT JOIN dnc d ON d.phone_norm = p.phone_norm WHERE ${w.sql} ORDER BY p.niche, p.rank LIMIT 100 OFFSET ?`)
     .bind(...w.args, Math.max(0, page) * 100).all()).results;
-  return { total, page: Math.max(0, page), businesses: rows.map((r) => ({ id: r.ext_id, business: r.business, phone: fmtPhone(r.phone_norm), website: r.website, city: r.city, state: r.state, niche: r.niche, dnc: Boolean(r.dnc) })) };
+  return {
+    total, capped: w.search && total >= SEARCH_COUNT_CAP, page: Math.max(0, page),
+    businesses: rows.map((r) => ({ id: r.ext_id, business: r.business, phone: fmtPhone(r.phone_norm), website: r.website, city: r.city, state: r.state, niche: r.niche, miles: r.miles, dnc: Boolean(r.dnc) })),
+  };
 }

@@ -1,14 +1,26 @@
-# Gleyde Marketing automatic leads: once a month, pull Detroit metro businesses for every caller niche
-# from Overture Maps (free open map data) into the Command Center's lead pool. The Worker then tops up
-# each caller's To call list every morning. No secret needed: the job signs in with GitHub's own
+# Gleyde Marketing automatic leads: pull complete US businesses for every caller niche from Overture Maps
+# (free open map data) into the Command Center's lead pool, nearest to Detroit first. Each run adds or
+# changes at most LEAD_AUTOFILL.maxPerRun businesses (Cloudflare free plan limits), so it runs every day
+# until the pool is full; the run on the 3rd (after Overture's monthly release) re-reads the whole pool and
+# recounts it. The Worker tops up each caller's To call list every morning. No secret needed: the job signs in with GitHub's own
 # OIDC token, which the Worker checks (src/cc/autofill.js). It also runs when this file or the
 # pull script changes on main, and by hand from the Actions tab (for example after changing niches).
 name: Visibility leads
 
 on:
   schedule:
-    - cron: "0 9 3 * *" # the 3rd of every month, after Overture's monthly release
+    - cron: "0 9 3 * *" # the 3rd of every month, after Overture's monthly release: full check
+    - cron: "30 10 * * *" # every day: the next nearest batch while the pool is filling
   workflow_dispatch:
+    inputs:
+      full:
+        description: Re-read the whole pool and recount it (as on the 3rd)
+        type: boolean
+        default: false
+      allow_shrink:
+        description: Allow the pool to shrink by over 20% (only after cutting the area on purpose)
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -32,7 +44,7 @@ jobs:
   sync:
     name: Pull businesses and send them to gleydemarketing.com
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,5 +55,19 @@ jobs:
           python-version: "3.12"
       - run: pip install pyarrow==26.0.1
       - run: node scripts/autofill-config.mjs > "$RUNNER_TEMP/autofill.json"
+      # what the pool held after the last run, so daily runs do not read the whole pool (D1 free: 5M reads a day)
+      - uses: actions/cache/restore@v4
+        with:
+          path: visibility/.leads-state.json
+          key: leads-state-${{ github.run_id }}
+          restore-keys: leads-state-
       - name: Sync
-        run: python3 scripts/overture-leads.py "$RUNNER_TEMP/autofill.json" --site https://gleydemarketing.com
+        env:
+          FULL: ${{ (github.event.schedule == '0 9 3 * *' || github.event_name == 'push' || inputs.full) && '--full' || '' }}
+          SHRINK: ${{ inputs.allow_shrink && '--allow-shrink' || '' }}
+        run: python3 scripts/overture-leads.py "$RUNNER_TEMP/autofill.json" --site https://gleydemarketing.com --state .leads-state.json $FULL $SHRINK
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('visibility/.leads-state.json') != ''
+        with:
+          path: visibility/.leads-state.json
+          key: leads-state-${{ github.run_id }}
