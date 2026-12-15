@@ -271,6 +271,7 @@ html.intro-on { overflow: hidden; }
 .shot figcaption { z-index: 2; pointer-events: none;  position: absolute; left: .9rem; bottom: .9rem; padding: .3rem .55rem; background: rgba(7, 11, 20, .75); font: 600 .72rem/1 var(--cond); text-transform: uppercase; letter-spacing: .12em; color: var(--ink); }
 .lightbox { border: 0; padding: 0; background: transparent; max-width: 94vw; max-height: 92vh; overflow: visible; }
 .lightbox::backdrop { background: rgba(4, 7, 13, .92); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.lightbox video { display: block; max-width: 94vw; max-height: 88vh; width: auto; height: 88vh; aspect-ratio: 9 / 16; background: #000; }
 .lightbox img { max-width: 94vw; max-height: 92vh; width: auto; height: auto; object-fit: contain; }
 .lb-close { position: fixed; top: 1rem; right: 1rem; width: 3rem; height: 3rem; border: 1px solid rgba(244, 247, 251, .4); background: rgba(7, 11, 20, .6); color: var(--ink); font-size: 1.8rem; line-height: 1; cursor: pointer; }
 

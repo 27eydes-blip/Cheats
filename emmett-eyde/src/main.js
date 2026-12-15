@@ -5,6 +5,12 @@
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   document.documentElement.classList.add("js");
 
+  // iPhone Safari: media that started muted counts as "ambient" sound, which the silent switch mutes.
+  // Marking it as "playback" (like a video app) lets the sound through once the visitor asks for it.
+  const loudAudio = () => {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+  };
+
   // ---- Intro video: plays full screen when the site opens (once per visit/tab), then reveals the page.
   // Browsers only allow autoplay when muted, so there's a "Tap for sound" button.
   let introPlayed = false;
@@ -46,16 +52,24 @@
     let heard = false;
     // A tap anywhere on the intro (not just the button) toggles the sound
     intro.addEventListener("click", () => {
-      if (video.paused) video.play(); // autoplay was blocked (e.g. iPhone Low Power Mode)
-      video.muted = !video.muted;
-      if (!video.muted && !heard) { heard = true; video.currentTime = 0; } // first time sound goes on: hear the announcer from the top
+      const soundOn = video.muted;
+      if (soundOn) loudAudio();
+      video.muted = !soundOn;
+      video.volume = 1;
+      if (soundOn && !heard) {
+        // First time sound goes on: hear the announcer from the top. Restarting playback inside the tap
+        // makes Safari treat it as the visitor's own playback, so the sound is allowed.
+        heard = true;
+        video.currentTime = 0;
+        video.play()?.catch(() => {});
+      } else if (video.paused) video.play()?.catch(() => {}); // autoplay was blocked (e.g. iPhone Low Power Mode)
       btn.classList.toggle("on", !video.muted);
       label.textContent = video.muted ? "Tap for sound" : "Sound on";
     });
     video.play()?.catch(() => {
       // Autoplay blocked: the button starts it, with sound
       label.textContent = "Tap to play";
-      intro.addEventListener("click", () => { video.muted = false; btn.classList.add("on"); label.textContent = "Sound on"; }, { once: true });
+      intro.addEventListener("click", () => { loudAudio(); video.muted = false; btn.classList.add("on"); label.textContent = "Sound on"; }, { once: true });
     });
   });
 
@@ -93,6 +107,27 @@
     for (const el of $$(".rv, .scatter")) seen.observe(el);
   } else {
     for (const el of $$(".rv, .scatter")) el.classList.add("in");
+  }
+
+  // ---- "Watch intro" button: the intro again, with sound and normal video controls
+  const player = $("#introPlayer");
+  if (player?.showModal) {
+    const pv = $("video", player);
+    for (const b of $$("[data-intro-play]")) {
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        loudAudio();
+        player.showModal();
+        pv.muted = false;
+        pv.volume = 1;
+        pv.currentTime = 0;
+        pv.play()?.catch(() => {});
+      });
+    }
+    player.addEventListener("click", (e) => {
+      if (e.target === player || e.target.closest(".lb-close")) player.close();
+    });
+    player.addEventListener("close", () => pv.pause());
   }
 
   // ---- Photo viewer

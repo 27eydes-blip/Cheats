@@ -117,6 +117,7 @@ const galleryItems = gallery
           </figure>`,
   )
   .join("\n");
+const hasIntro = existsSync(join(root, "public/video/emmett-eyde-intro.mp4"));
 // Instagram handle for the hero and top bar, e.g. "@emmett_eyde2"
 const igUrl = filled(site.links?.instagram) ? site.links.instagram : "";
 const igHandle = igUrl ? `@${igUrl.replace(/\/+$/, "").split("/").pop()}` : "";
@@ -353,7 +354,7 @@ const html = `<!doctype html>
   <script type="application/ld+json">${jsonLd}</script>
 </head>
 <body>
-  ${existsSync(join(root, "public/video/emmett-eyde-intro.mp4")) ? `<div class="intro" id="intro" role="region" aria-label="Intro video: Emmett Eyde in the ${esc(site.schoolShort)} starting lineup">
+  ${hasIntro ? `<div class="intro" id="intro" role="region" aria-label="Intro video: Emmett Eyde in the ${esc(site.schoolShort)} starting lineup">
     <video class="intro-video" src="/video/emmett-eyde-intro.mp4" poster="/video/emmett-eyde-intro-poster.jpg" autoplay muted playsinline preload="auto" aria-hidden="true"></video>
     <div class="intro-cap" aria-hidden="true"><p>${esc(site.schoolShort)} · Starting lineup</p><b><span>Emmett</span> <span>Eyde</span></b></div>
     <button class="intro-sound" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span>Tap for sound</span></button>
@@ -391,7 +392,7 @@ const html = `<!doctype html>
           <div><dt>Class</dt><dd>${site.classYear}</dd></div>
         </dl>
         <div class="ctas">
-          <a class="btn" href="${film.length ? "#film" : "#photos"}">${film.length ? "Watch film" : "See photos"} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>
+          ${hasIntro ? `<a class="btn" href="/video/emmett-eyde-intro.mp4" data-intro-play>Watch intro <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>` : `<a class="btn" href="${film.length ? "#film" : "#photos"}">${film.length ? "Watch film" : "See photos"} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>`}
           <a class="btn ghost" href="#contact">Contact</a>
         </div>
       </div>
@@ -528,6 +529,10 @@ ${scatter(["gallery-5", "gallery-3", "gallery-4"])}    <section id="contact" cla
     <p><strong>Emmett Eyde</strong> · #${esc(site.jersey)} · ${esc(site.position)} · Class of ${site.classYear} · ${esc(school)}, ${esc(site.city)}, ${esc(site.state)}</p>
     <p class="muted small">© ${new Date().getFullYear()} Emmett Eyde. Official athlete profile.${credits.length ? ` Photos: ${credits.map(esc).join(", ")}.` : ""}</p>
   </footer>
+  ${hasIntro ? `<dialog class="lightbox" id="introPlayer" aria-label="Starting lineup intro video">
+    <button class="lb-close" type="button" aria-label="Close video">×</button>
+    <video src="/video/emmett-eyde-intro.mp4" poster="/video/emmett-eyde-intro-poster.jpg" controls playsinline preload="none"></video>
+  </dialog>` : ""}
   <dialog class="lightbox" id="lightbox" aria-label="Photo">
     <button class="lb-close" type="button" aria-label="Close photo">×</button>
     <img alt="">
