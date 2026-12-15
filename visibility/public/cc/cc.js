@@ -392,7 +392,7 @@ async function viewHome(view) {
           el('b', { text: c.business }), el('span', { class: 'muted', text: ` · ${c.phone} · ${c.overdue ? 'overdue, was ' : ''}${fmtTime(c.callbackAt)}` })))) : el('p', { class: 'muted m-0', text: 'No callbacks due today.' })),
         card('Your upcoming audits', upcomingList(h.upcoming, false)),
         card('Earnings', el('div', { class: 'stats-strip tight' }, tile(money(e.owedCents), 'owed to you'), tile(money(e.upcomingCents), 'coming as clients pay'), tile(money(e.paidCents), 'paid so far')),
-          el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
+          el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays. If a client cancels before month ${e.months}, you are not paid for the months they don't pay.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
         card('Your week', el('div', { class: 'stats-strip tight' }, tile(w.calls, 'calls'), tile(w.conversations, 'conversations'), tile(w.booked, 'audits booked')),
           el('a', { href: '#/leaderboard', class: 'small', text: 'See your stats' })),
         teamGoal, hours), discordLink());
@@ -1247,6 +1247,8 @@ function startBillingDialog(deal, done) {
     el('div', { class: 'row mt-1' }, go)));
 }
 const rateText = (r) => `${r.setupPct}% of setup + ${r.monthlyPct}% of months 1-${r.months}`;
+// The cancellation rule, said the same way everywhere a caller reads about pay (Tristan, Dec 15 2026).
+const cancelRule = (r) => `You are paid only for payments the client actually makes. If a client cancels before month ${r.months}, you are not paid for the months they don't pay.`;
 // Team table: "25%" when setup and monthly match, else both numbers.
 const shortRate = (r) => (r.setupPct === r.monthlyPct ? `${r.setupPct}%` : `${r.setupPct}% setup, ${r.monthlyPct}% monthly`);
 async function viewPayouts(view) {
@@ -1285,7 +1287,7 @@ async function viewPayouts(view) {
     : c.client_paid_at ? el('span', {}, el('span', { class: 'pill maybe', text: 'Owed to caller' }), ' ', el('button', { class: 'btn small', type: 'button', text: 'Mark paid to caller', onclick: act(c, { paid: true }) }), ' ', el('button', { class: 'linkish small', type: 'button', text: 'Undo client payment', onclick: act(c, { clientPaid: false }) }))
       : el('span', {}, el('span', { class: 'pill', text: 'Waiting on client' }), ' ', el('button', { class: 'btn small ghost', type: 'button', text: 'Client paid (by hand)', onclick: act(c, { clientPaid: true }) }));
   put(view, el('h1', { text: 'Payouts' }), st,
-    el('p', { class: 'muted', text: `Caller commission: ${rateText(d.defaults)} the client pays, unless you set other rates for a caller on the Team page. Each part is owed once the client's matching payment comes in. ${d.stripe ? 'Make a Stripe payment link for each deal: the client pays the setup fee, and monthly billing starts when you press Start billing. Each payment marks the matching commission owed on its own. Use "Client paid (by hand)" only for payments outside Stripe.' : 'Stripe is not set up yet, so mark "Client paid (by hand)".'}` }),
+    el('p', { class: 'muted', text: `Caller commission: ${rateText(d.defaults)} the client pays, unless you set other rates for a caller on the Team page. Each part is owed once the client's matching payment comes in; if a client cancels before month ${d.defaults.months}, the caller gets nothing for the months the client never pays. ${d.stripe ? 'Make a Stripe payment link for each deal: the client pays the setup fee, and monthly billing starts when you press Start billing. Each payment marks the matching commission owed on its own. Use "Client paid (by hand)" only for payments outside Stripe.' : 'Stripe is not set up yet, so mark "Client paid (by hand)".'}` }),
     Object.keys(totals).length ? el('div', { class: 'stats-strip' }, ...Object.entries(totals).map(([k, t]) => el('div', { class: 'stat' }, el('b', { text: money(t.owed) }), el('span', { text: `owed to ${k} · ${money(t.paid)} paid · ${money(t.waiting)} waiting on clients` })))) : null,
     d.deals.length ? el('div', {}, d.deals.map((deal) => el('div', { class: 'panel' },
       el('div', { class: 'row' }, el('b', { class: 'grow', text: `${deal.business}${deal.package ? ' · ' + deal.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(deal.closed_at) }),
@@ -1349,14 +1351,15 @@ async function viewMyPay(view) {
   const d = await api('GET', '/my/commission');
   const sum = (f) => d.commissions.filter(f).reduce((s, c) => s + c.amount_cents, 0);
   const state = (c) => c.paid_at ? el('span', {}, el('span', { class: 'pill ok', text: 'Paid' }), ' ', el('span', { class: 'small muted', text: fmtTime(c.paid_at) }))
-    : c.client_paid_at ? el('span', { class: 'pill maybe', text: 'Owed to you' }) : el('span', { class: 'pill', text: 'Waiting on client' });
+    : c.client_paid_at ? el('span', { class: 'pill maybe', text: 'Owed to you' })
+    : c.ended ? el('span', { class: 'pill muted', text: 'Not owed: client cancelled' }) : el('span', { class: 'pill', text: 'Waiting on client' });
   const deals = [];
   for (const c of d.commissions) { let g = deals.find((x) => x.id === c.deal_id); if (!g) deals.push(g = { id: c.deal_id, business: c.business, package: c.package, closed_at: c.closed_at, rows: [] }); g.rows.push(c); }
   put(view, el('h1', { text: 'My pay' }),
-    el('p', { class: 'muted', text: `You earn ${rateText(d.rates)} on every client you book who signs up. Each part is owed once the client's matching payment comes in. Only you and the owners can see this.` }),
+    el('p', { class: 'muted', text: `You earn ${rateText(d.rates)} on every client you book who signs up: the setup fee and their first ${d.rates.months} monthly payments. ${cancelRule(d.rates)} Each part is owed once the client's matching payment comes in. Only you and the owners can see this.` }),
     el('div', { class: 'stats-strip' },
       el('div', { class: 'stat' }, el('b', { text: money(sum((c) => c.client_paid_at && !c.paid_at)) }), el('span', { text: 'owed to you' })),
-      el('div', { class: 'stat' }, el('b', { text: money(sum((c) => !c.client_paid_at)) }), el('span', { text: 'coming as clients pay' })),
+      el('div', { class: 'stat' }, el('b', { text: money(sum((c) => !c.client_paid_at && !c.ended)) }), el('span', { text: 'coming as clients pay' })),
       el('div', { class: 'stat' }, el('b', { text: money(sum((c) => c.paid_at)) }), el('span', { text: 'paid so far' }))),
     deals.length ? el('div', {}, deals.map((g) => el('div', { class: 'panel' },
       el('div', { class: 'row' }, el('b', { class: 'grow', text: `${g.business}${g.package ? ' · ' + g.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(g.closed_at) })),

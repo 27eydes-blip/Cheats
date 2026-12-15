@@ -411,9 +411,11 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // and never whether their rate is the default or their own (that would hint others are paid differently).
   if (path === '/my/commission' && m === 'GET') {
     const rates = ownRates(await ratesFor(env, me.id));
-    const rows = (await env.DB.prepare(`SELECT x.id, x.deal_id, x.month, x.pct, x.amount_cents, x.client_paid_at, x.paid_at, l.business, d.package, d.closed_at
-      FROM commissions x JOIN deals d ON d.id = x.deal_id JOIN leads l ON l.id = d.lead_id WHERE x.user_id = ? ORDER BY d.closed_at DESC, x.month`).bind(me.id).all()).results;
-    return json({ ok: true, rates, commissions: rows.map((x) => ({ ...x, label: commissionLabel(x.month) })) });
+    await ensureStripeSchema(env);
+    // ended: the client cancelled their monthly plan, so months they never pay are not owed to the caller (Tristan, Dec 15 2026)
+    const rows = (await env.DB.prepare(`SELECT x.id, x.deal_id, x.month, x.pct, x.amount_cents, x.client_paid_at, x.paid_at, l.business, d.package, d.closed_at, p.canceled_at
+      FROM commissions x JOIN deals d ON d.id = x.deal_id JOIN leads l ON l.id = d.lead_id LEFT JOIN deal_payments p ON p.deal_id = x.deal_id WHERE x.user_id = ? ORDER BY d.closed_at DESC, x.month`).bind(me.id).all()).results;
+    return json({ ok: true, rates, commissions: rows.map(({ canceled_at, ...x }) => ({ ...x, ended: !!canceled_at && !x.client_paid_at, label: commissionLabel(x.month) })) });
   }
   if (path === '/payouts' && m === 'GET') {
     needAdmin();
