@@ -1097,10 +1097,10 @@ async function viewMoney(view, msg) {
     line('Business kept', s.lifetimeProfitCents, 'total'));
   const cc = d.callerCommission, ownPct = sp.owners.reduce((a, o) => a + o.pct, 0);
   const rule = card('How each payment splits',
-    line(`Caller commission (setup and months 1-${cc.months})`, `${cc.setupPct}%`),
+    line(`Caller commission (setup and months 1-${cc.months})`, `${cc.minPct}% to ${cc.maxPct}%`),
     sp.owners.map((o) => line(o.name, `${o.pct}%`)),
     line('Business account', 'the rest', 'total'),
-    el('p', { class: 'small muted m-0 mt-1', text: `So setup and months 1-${cc.months}: caller ${cc.setupPct}%, owners ${ownPct}%, business ${100 - cc.setupPct - ownPct}% (${100 - 30 - ownPct}% with a 30% caller). From month ${cc.months + 1}: business ${100 - ownPct}%. Owner pay is ${ownPct}% of what the client paid. Change one caller's rate on Team. Stripe fees and expenses come out of the business share.` }));
+    el('p', { class: 'small muted m-0 mt-1', text: `So setup and months 1-${cc.months}: caller ${cc.minPct}% to ${cc.maxPct}%, owners ${ownPct}%, business ${100 - cc.minPct - ownPct}% to ${100 - cc.maxPct - ownPct}%. From month ${cc.months + 1}: business ${100 - ownPct}%. Owner pay is ${ownPct}% of what the client paid. Change one caller's rate on Team. Stripe fees and expenses come out of the business share.` }));
 
   // ---- every transaction ----
   let typeFilter = '', q = '';
@@ -1286,6 +1286,8 @@ const rateText = (r) => `${r.setupPct}% of setup + ${r.monthlyPct}% of months 1-
 const cancelRule = (r) => `You are paid only for payments the client actually makes. If a client cancels before month ${r.months}, you are not paid for the months they don't pay.`;
 // Team table: "25%" when setup and monthly match, else both numbers.
 const shortRate = (r) => (r.setupPct === r.monthlyPct ? `${r.setupPct}%` : `${r.setupPct}% setup, ${r.monthlyPct}% monthly`);
+// Owners only (Tristan, Dec 15 2026): commission is a range with a default. Callers never see this.
+const rangeText = (c) => `${c.minPct}% to ${c.maxPct}%`;
 async function viewPayouts(view) {
   const d = await api('GET', '/payouts');
   const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite', id: 'payouts-status' });
@@ -1322,7 +1324,7 @@ async function viewPayouts(view) {
     : c.client_paid_at ? el('span', {}, el('span', { class: 'pill maybe', text: 'Owed to caller' }), ' ', el('button', { class: 'btn small', type: 'button', text: 'Mark paid to caller', onclick: act(c, { paid: true }) }), ' ', el('button', { class: 'linkish small', type: 'button', text: 'Undo client payment', onclick: act(c, { clientPaid: false }) }))
       : el('span', {}, el('span', { class: 'pill', text: 'Waiting on client' }), ' ', el('button', { class: 'btn small ghost', type: 'button', text: 'Client paid (by hand)', onclick: act(c, { clientPaid: true }) }));
   put(view, el('h1', { text: 'Payouts' }), st,
-    el('p', { class: 'muted', text: `Caller commission: ${rateText(d.defaults)} the client pays, unless you set other rates for a caller on the Team page. Each part is owed once the client's matching payment comes in; if a client cancels before month ${d.defaults.months}, the caller gets nothing for the months the client never pays. ${d.stripe ? 'Make a Stripe payment link for each deal: the client pays the setup fee, and monthly billing starts when you press Start billing. Each payment marks the matching commission owed on its own. Use "Client paid (by hand)" only for payments outside Stripe.' : 'Stripe is not set up yet, so mark "Client paid (by hand)".'}` }),
+    el('p', { class: 'muted', text: `Caller commission is ${rangeText(CFG.commission)} of the setup fee and months 1-${d.defaults.months} the client pays. Set a caller's rate on the Team page. Each part is owed once the client's matching payment comes in; if a client cancels before month ${d.defaults.months}, the caller gets nothing for the months the client never pays. ${d.stripe ? 'Make a Stripe payment link for each deal: the client pays the setup fee, and monthly billing starts when you press Start billing. Each payment marks the matching commission owed on its own. Use "Client paid (by hand)" only for payments outside Stripe.' : 'Stripe is not set up yet, so mark "Client paid (by hand)".'}` }),
     Object.keys(totals).length ? el('div', { class: 'stats-strip' }, ...Object.entries(totals).map(([k, t]) => el('div', { class: 'stat' }, el('b', { text: money(t.owed) }), el('span', { text: `owed to ${k} · ${money(t.paid)} paid · ${money(t.waiting)} waiting on clients` })))) : null,
     d.deals.length ? el('div', {}, d.deals.map((deal) => el('div', { class: 'panel' },
       el('div', { class: 'row' }, el('b', { class: 'grow', text: `${deal.business}${deal.package ? ' · ' + deal.package : ''}` }), el('span', { class: 'small muted', text: fmtTime(deal.closed_at) }),
@@ -1433,8 +1435,8 @@ function accountDialog(u, done) {
 function commissionDialog(u, done) {
   const d = CFG.commission;
   const cur = u.setup_pct != null ? { setupPct: u.setup_pct, monthlyPct: u.monthly_pct, months: u.commission_months } : d;
-  const sp = el('input', { id: 'cm-setup', type: 'number', min: '0', max: '100', step: '0.5', value: String(cur.setupPct) });
-  const mp = el('input', { id: 'cm-monthly', type: 'number', min: '0', max: '100', step: '0.5', value: String(cur.monthlyPct) });
+  const sp = el('input', { id: 'cm-setup', type: 'number', min: String(d.minPct), max: String(d.maxPct), step: '0.5', value: String(cur.setupPct) });
+  const mp = el('input', { id: 'cm-monthly', type: 'number', min: String(d.minPct), max: String(d.maxPct), step: '0.5', value: String(cur.monthlyPct) });
   const mo = el('input', { id: 'cm-months', type: 'number', min: '0', max: '24', step: '1', value: String(cur.months) });
   const typed = el('input', { id: 'cm-confirm', autocomplete: 'off', spellcheck: 'false' });
   const ack = el('input', { type: 'checkbox', id: 'cm-ack' });
@@ -1448,11 +1450,11 @@ function commissionDialog(u, done) {
     try { await api('PUT', `/users/${u.id}/commission`, { ...body, confirmName: typed.value }); $('#dlg').close(); done(msg); } catch (e) { status(st, e.message, false); check(); }
   };
   save.addEventListener('click', () => send({ setupPct: Number(sp.value), monthlyPct: Number(mp.value), months: Number(mo.value) }, `${u.name}'s commission is now ${rateText({ setupPct: Number(sp.value), monthlyPct: Number(mp.value), months: Number(mo.value) })}.`)());
-  reset?.addEventListener('click', () => send({ useDefault: true }, `${u.name} is back on the default commission.`)());
+  reset?.addEventListener('click', () => send({ useDefault: true }, `${u.name} is back on the default commission (${shortRate(d)}).`)());
   openDialog(`Commission for ${u.name}`, el('div', {},
-    el('p', { text: `Default for everyone: ${rateText(d)}. A change applies to deals recorded from now on; deals already recorded keep their rates.` }),
-    el('div', { class: 'grid-2' }, el('div', { class: 'field' }, el('label', { for: 'cm-setup', text: '% of the setup fee' }), sp),
-      el('div', { class: 'field' }, el('label', { for: 'cm-monthly', text: '% of each monthly payment' }), mp),
+    el('p', { text: `Commission is ${d.minPct}% to ${d.maxPct}%. A change applies to deals recorded from now on; deals already recorded keep their rates.` }),
+    el('div', { class: 'grid-2' }, el('div', { class: 'field' }, el('label', { for: 'cm-setup', text: `% of the setup fee (${d.minPct}-${d.maxPct})` }), sp),
+      el('div', { class: 'field' }, el('label', { for: 'cm-monthly', text: `% of each monthly payment (${d.minPct}-${d.maxPct})` }), mp),
       el('div', { class: 'field' }, el('label', { for: 'cm-months', text: 'For how many months' }), mo)),
     el('p', { class: 'small muted mt-1', text: 'Step 1 of 2: tick the box. Step 2 of 2: type their name.' }),
     el('label', { class: 'check' }, ack, el('span', { text: `I want to change what ${u.name} earns.` })),
@@ -1492,6 +1494,7 @@ async function viewTeam(view, msg) {
           el('td', {}, owner ? el('span', { class: 'small muted', text: u.id === ME.id ? 'You' : 'Protected' })
             : el('button', { class: `btn small ${u.active ? 'ghost' : ''}`, type: 'button', text: u.active ? 'Deactivate…' : 'Approve…', onclick: () => accountDialog(u, (m) => viewTeam(view, m)) })));
       })))),
+    el('p', { class: 'small muted', text: `Caller commission is ${rangeText(CFG.commission)}, of the setup fee and months 1-${CFG.commission.months}. Press Change… to set one caller's rate. Callers see only their own rate, never the range.` }),
     el('p', { class: 'small muted', text: 'Owner accounts (Sam and Tristan) are protected: nobody can change them from here, not even the other owner. Only the person who owns an account can change its password (the Password button at the top). New callers sign up with Create account on the sign-in page; approve only people you know.' }),
     el('p', { class: 'small muted', text: `Each person works one niche, and up to ${auto.callersPerNiche} people can share a niche; every lead goes to one of them only, so lists stay private. New and handed-back leads go to whoever in that niche has the fewest open leads. Callers pick their own open niche when they are approved and can switch to any open one later; you can still change a caller\u2019s niche here. Owners can set their own niche (in your row) and then call from the Call tab like a caller, but not the other owner\u2019s. Pick one from the list so automatic leads can fill it. Their leads are private to them. Changing or clearing a niche hands that person\u2019s uncalled and callback leads back to the pool; booked meetings stay with them.` }),
     el('div', { class: 'panel mt-2' }, el('h2', { text: `Automatic leads (${auto.area})` }),

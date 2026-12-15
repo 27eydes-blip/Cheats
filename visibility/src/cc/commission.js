@@ -25,7 +25,8 @@ export async function ratesFor(env, userId) {
 // validate owner input; returns rates or an error message
 export function checkRates(b) {
   const setupPct = Number(b.setupPct), monthlyPct = Number(b.monthlyPct), months = Number(b.months);
-  if (!(setupPct >= 0 && setupPct <= 100) || !(monthlyPct >= 0 && monthlyPct <= 100)) return { error: 'Percentages must be between 0 and 100.' };
+  const { minPct, maxPct } = CALLER_COMMISSION;
+  if (!(setupPct >= minPct && setupPct <= maxPct) || !(monthlyPct >= minPct && monthlyPct <= maxPct)) return { error: `Commission must be from ${minPct}% to ${maxPct}%.` };
   if (!Number.isInteger(months) || months < 0 || months > 24) return { error: 'Months must be a whole number from 0 to 24.' };
   return { setupPct: Math.round(setupPct * 100) / 100, monthlyPct: Math.round(monthlyPct * 100) / 100, months };
 }
