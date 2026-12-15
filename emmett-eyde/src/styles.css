@@ -216,7 +216,7 @@ h1 .tagline { display: block; margin-top: .9rem; font: 700 clamp(.95rem, 3.6vw, 
   .bignum { left: 30%; right: auto; bottom: -.25em; }
   .two { display: grid; grid-template-columns: 1fr 1.6fr; gap: 3rem; align-items: start; }
   .socials { grid-template-columns: repeat(4, 1fr); }
-  .gallery { grid-template-columns: repeat(3, 1fr); }
+  .gallery { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

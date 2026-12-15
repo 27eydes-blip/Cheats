@@ -26,6 +26,15 @@
     "width": 1206,
     "height": 1571
   },
+  "gallery-4": {
+    "base": "emmett-eyde-lansing-catholic",
+    "widths": [
+      640,
+      1024
+    ],
+    "width": 1045,
+    "height": 2274
+  },
   "gallery-2": {
     "base": "emmett-eyde-prospectors-drive",
     "widths": [
