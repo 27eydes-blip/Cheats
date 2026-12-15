@@ -378,12 +378,12 @@ try {
   await admin.goto(url + '/team/#/team');
   await admin.waitForSelector('text=Waiting for approval (1)');
   assert.equal(await admin.locator('tr:has-text("Tristan") button').count(), 0, 'owner rows have no buttons');
-  assert.equal(await admin.locator('input[aria-label="Niche for Tristan Kerr"]').count(), 0, 'Sam cannot set Tristan\'s niche');
-  assert.equal(await admin.locator('input[aria-label="Niche for Sam Eyde III"]').count(), 1, 'Sam can set his own niche');
+  assert.equal(await admin.locator('select[aria-label="Niche for Tristan Kerr"]').count(), 0, 'Sam cannot set Tristan\'s niche');
+  assert.equal(await admin.locator('select[aria-label="Niche for Sam Eyde III"]').count(), 1, 'Sam can set his own niche');
   log('admin gives Bo the HVAC niche; the imported HVAC lead goes to Bo only');
   await admin.waitForSelector('text=Leads with no caller yet');
-  await admin.fill('input[aria-label="Niche for Bo Chen"]', 'HVAC');
-  await admin.press('input[aria-label="Niche for Bo Chen"]', 'Tab');
+  assert.equal(await admin.locator('datalist').count(), 0, 'the niche is a real drop-down, not a type-ahead box');
+  await admin.selectOption('select[aria-label="Niche for Bo Chen"]', 'HVAC');
   await admin.waitForFunction(() => /Niche saved\. 1 lead went to Bo Chen/.test(document.querySelector('#view .form-status').textContent));
   await admin.screenshot({ path: out + 'cc-team.png', fullPage: true });
   assert.equal(await env.DB.prepare("SELECT u.name FROM leads l JOIN users u ON u.id = l.assigned_to WHERE l.business = 'Peak HVAC'").first('name'), 'Bo Chen');

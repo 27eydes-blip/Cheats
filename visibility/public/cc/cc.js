@@ -1465,13 +1465,12 @@ async function viewTeam(view, msg) {
   const [{ users }, niches] = await Promise.all([api('GET', '/users'), api('GET', '/niches')]);
   const auto = niches.autofill;
   const names = [...new Set([...auto.niches.map((n) => n.name), ...niches.industries])];
-  const list = el('datalist', { id: 'niche-list' }, names.map((i) => el('option', { value: i })));
   const inNiche = (name) => users.filter((u) => u.active && u.niche && u.niche.trim().toLowerCase() === name.toLowerCase()).map((u) => u.name);
   const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
   if (msg) status(st, msg);
   const patch = (u, body, okMsg) => async () => { try { await api('PATCH', `/users/${u.id}`, body); status(st, okMsg); } catch (e) { status(st, e.message, false); } };
   const pending = users.filter((u) => !u.active && u.role === 'caller');
-  put(view, el('h1', { text: 'Team' }), st, list,
+  put(view, el('h1', { text: 'Team' }), st,
     pending.length ? el('div', { class: 'panel' }, el('h2', { text: `Waiting for approval (${pending.length})` }),
       el('ul', { class: 'plain-list' }, pending.map((u) => el('li', { class: 'row' }, el('span', { class: 'grow' }, el('b', { text: u.name }), el('span', { class: 'muted', text: ` · ${u.email} · signed up ${fmtTime(u.created_at)}` })),
         el('button', { class: 'btn small', type: 'button', text: 'Review…', 'data-approve': String(u.id), onclick: () => accountDialog(u, (m) => viewTeam(view, m)) }))))) : null,
@@ -1480,7 +1479,9 @@ async function viewTeam(view, msg) {
         const owner = u.role === 'admin';
         const goal = el('input', { type: 'number', class: 'inline', min: '1', max: '500', value: String(u.daily_goal || CFG.goals.dailyCalls), 'aria-label': `Daily goal for ${u.name}` });
         goal.addEventListener('change', patch(u, { dailyGoal: Number(goal.value) }, 'Goal saved.'));
-        const niche = el('input', { class: 'inline', list: 'niche-list', maxlength: '80', value: u.niche || '', placeholder: 'e.g. Dentists', 'aria-label': `Niche for ${u.name}` });
+        // a real drop-down (the type-ahead list did not open on some phones); a niche typed in the past stays pickable
+        const niche = el('select', { class: 'inline', 'aria-label': `Niche for ${u.name}` }, el('option', { value: '', text: 'No niche' }),
+          [...new Set([...names, ...(u.niche ? [u.niche] : [])])].map((n) => el('option', { value: n, selected: n === u.niche, text: n })));
         const self = owner && u.id === ME.id;
         niche.addEventListener('change', async () => { try { const r = self ? await api('PUT', '/me/niche', { niche: niche.value.trim() }) : await api('PATCH', `/users/${u.id}`, { niche: niche.value.trim() || null }); status(st, `Niche saved. ${r.assigned || 0} lead${r.assigned === 1 ? '' : 's'} went to ${u.name}.`); setTimeout(() => { if (/^#\/team\b/.test(location.hash)) viewTeam(view); /* only if still on Team, never over another tab */ }, 1500); } catch (e) { status(st, e.message, false); niche.value = u.niche || ''; } });
         return el('tr', {}, el('td', { text: u.name }), el('td', { text: u.email }), el('td', { text: roleLabel(u.role) }),

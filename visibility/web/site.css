@@ -920,3 +920,38 @@ section > .wrap > .section-intro, .plans-sec .section-intro { max-width: 44rem; 
   .ai-list li.you.ping, .faq details[open] > div { animation: none !important; }
   .btn-mega:hover > svg { transform: none; }
 }
+
+/* ---------- Drop-down menus ----------
+   Same look as the team pages. Phones keep their own built-in picker; with a mouse, browsers that
+   support it open our own list instead of the grey system one. */
+select { -webkit-appearance: none; appearance: none; padding-right: 2.6rem; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+select, .form-panel select, .form-card select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%233D4F6E' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .95rem center; background-size: .85rem .85rem; }
+.form-panel select:has(> option[value=""]:checked), .form-card select:has(> option[value=""]:checked) { color: #7D8BA6; }
+select option { color: var(--ink); background: #fff; }
+@supports (appearance: base-select) {
+  @media (hover: hover) and (pointer: fine) {
+    select, ::picker(select) { appearance: base-select; }
+    select { display: flex; align-items: center; }
+    select::picker-icon { display: none; }
+    .form-panel select:open, .form-card select:open { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(47, 107, 214, .18);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%232F6BD6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10 8 5.5 12.5 10'/%3E%3C/svg%3E"); }
+    ::picker(select) { box-sizing: border-box; min-width: max(anchor-size(width), 9rem); max-height: min(19rem, 55vh); margin: .35rem 0; padding: .35rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+      border: 1px solid rgba(10, 22, 48, .14); border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 2px 6px rgba(10, 22, 48, .06), 0 20px 44px -18px rgba(10, 22, 48, .38);
+      opacity: 0; transform: translateY(-4px); transition: opacity .14s ease, transform .14s ease; }
+    ::picker(select):popover-open { opacity: 1; transform: none; }
+    @starting-style { ::picker(select):popover-open { opacity: 0; transform: translateY(-4px); } }
+    select option { display: flex; align-items: center; justify-content: space-between; gap: .9rem; min-height: 2.4rem; padding: .45rem .7rem; border-radius: 9px; font-weight: 500; color: var(--ink); background: transparent; cursor: pointer; outline: none; }
+    select option:hover, select option:focus-visible { background: var(--ice); outline: none; }
+    select option:checked { background: var(--ice-2); color: var(--blue-d); font-weight: 600; }
+    select option::checkmark { order: 1; content: ''; flex: none; width: .9rem; height: .9rem;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%231D4FE0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5 6.5 12 13 4.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+  }
+}
+/* each check in the results opens for more: show that with a chevron that turns */
+.finding summary { grid-template-columns: auto 1fr auto; }
+.finding summary::after { content: ''; grid-column: 3; grid-row: 1 / span 2; align-self: center; width: 1rem; height: 1rem; transition: transform .2s ease;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23C7D2E8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E") center / contain no-repeat; }
+.finding[open] summary::after { transform: rotate(180deg); }
+.finding summary:focus-visible, .faq summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 10px; }
+@media (prefers-reduced-motion: reduce) { ::picker(select), .finding summary::after { transition: none !important; } }
