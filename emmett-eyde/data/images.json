@@ -1,0 +1,45 @@
+{
+  "hero": {
+    "base": "emmett-eyde-point-guard",
+    "widths": [
+      640,
+      1024
+    ],
+    "width": 1206,
+    "height": 1962
+  },
+  "about": {
+    "base": "emmett-eyde-basketball",
+    "widths": [
+      640,
+      962
+    ],
+    "width": 962,
+    "height": 2139
+  },
+  "gallery-1": {
+    "base": "emmett-eyde-dribble",
+    "widths": [
+      640,
+      1024
+    ],
+    "width": 1206,
+    "height": 1571
+  },
+  "gallery-2": {
+    "base": "emmett-eyde-prospectors-drive",
+    "widths": [
+      500
+    ],
+    "width": 500,
+    "height": 570
+  },
+  "gallery-3": {
+    "base": "emmett-eyde-prospectors",
+    "widths": [
+      440
+    ],
+    "width": 440,
+    "height": 591
+  }
+}

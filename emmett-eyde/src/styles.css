@@ -57,7 +57,7 @@ a { color: var(--c1); text-underline-offset: 3px; }
 /* ---------- hero ---------- */
 .hero { position: relative; overflow: hidden; display: grid; isolation: isolate; border-bottom: 4px solid var(--c1); }
 .hero-media { position: relative; }
-.hero-media img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 50% 30%; }
+.hero-media img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 0%; }
 .hero-media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, var(--bg) 98%); }
 .hero-copy { position: relative; z-index: 2; padding: 0 var(--pad) 2.5rem; margin-top: -4.5rem; }
 .eyebrow { margin: 0 0 .6rem; color: var(--c1); font-weight: 700; text-transform: uppercase; letter-spacing: .14em; font-size: .8rem; }
@@ -95,8 +95,8 @@ h1 .tagline { display: block; margin-top: .9rem; font: 700 clamp(.95rem, 3.6vw, 
 .h { margin: 0 0 1.5rem; font: 800 italic clamp(2.4rem, 9vw, 4rem)/.95 var(--display); text-transform: uppercase; }
 .h span { display: block; font: 700 .8rem/1 var(--body); letter-spacing: .2em; color: var(--c1); margin-bottom: .6rem; }
 .prose p { margin: 0 0 1rem; font-size: 1.075rem; max-width: 40rem; }
-.facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); margin: 1.75rem 0 0; }
-.facts div { background: var(--bg); padding: .85rem 1rem; }
+.facts { display: grid; grid-template-columns: repeat(2, 1fr); border-top: 1px solid var(--line); border-left: 1px solid var(--line); margin: 1.75rem 0 0; }
+.facts div { padding: .85rem 1rem; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .facts dt { font-size: .7rem; text-transform: uppercase; letter-spacing: .12em; color: var(--mute); }
 .facts dd { margin: .15rem 0 0; font-weight: 700; }
 
@@ -130,6 +130,15 @@ h1 .tagline { display: block; margin-top: .9rem; font: 700 clamp(.95rem, 3.6vw, 
 .feature .headline { margin: 0; font: 800 italic clamp(1.5rem, 5vw, 2rem)/1.05 var(--display); text-transform: uppercase; }
 .feature cite { margin-top: .5rem; }
 .note { display: block; margin-top: .2rem; font-weight: 400; font-size: .875rem; color: var(--mute); }
+
+/* photos */
+.portrait { margin: 0 0 1.5rem; border: 1px solid var(--line); max-width: 22rem; }
+.portrait img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: 50% 10%; }
+.gallery { display: grid; gap: 1rem; }
+.shot { margin: 0; position: relative; overflow: hidden; border: 1px solid var(--line); background: #000; }
+.shot img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 25%; transition: transform .4s; }
+.shot:hover img { transform: scale(1.03); }
+.shot figcaption { position: absolute; left: 0; bottom: 0; padding: .35rem .6rem; background: rgba(10, 11, 13, .75); font-size: .7rem; color: var(--mute); }
 
 /* film */
 .film { display: grid; gap: 1.5rem; }
@@ -195,16 +204,18 @@ h1 .tagline { display: block; margin-top: .9rem; font: 700 clamp(.95rem, 3.6vw, 
   .film { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
   .socials { grid-template-columns: repeat(2, 1fr); }
   .facts { grid-template-columns: repeat(3, 1fr); }
+  .gallery { grid-template-columns: repeat(2, 1fr); }
 }
 @media (min-width: 960px) {
   .hero { grid-template-columns: 45% 55%; min-height: min(90vh, 52rem); align-items: center; }
   .hero-media { order: 2; height: 100%; }
-  .hero-media img { height: 100%; aspect-ratio: auto; }
-  .hero-media::after { background: linear-gradient(90deg, var(--bg) 0%, transparent 35%), linear-gradient(0deg, var(--bg) 0%, transparent 25%); }
+  .hero-media img { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; object-position: 50% 40%; }
+  .hero-media::after { background: linear-gradient(90deg, var(--bg) 0%, transparent 18%), linear-gradient(0deg, var(--bg) 0%, transparent 20%); }
   .hero-copy { margin: 0; padding: 4rem 0 4rem var(--pad); margin-right: -12rem; }
   .bignum { left: 30%; right: auto; bottom: -.25em; }
   .two { display: grid; grid-template-columns: 1fr 1.6fr; gap: 3rem; align-items: start; }
   .socials { grid-template-columns: repeat(4, 1fr); }
+  .gallery { grid-template-columns: repeat(3, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

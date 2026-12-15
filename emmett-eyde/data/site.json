@@ -23,9 +23,9 @@
   "state": "MI",
   "stateFull": "Michigan",
   "colors": {
-    "_readme": "Replace with the school colors. primary = main accent (buttons, numbers), secondary = supporting accent. Pick a primary that is readable on near-black.",
-    "primary": "#F5B700",
-    "secondary": "#1F5BFF"
+    "_readme": "School colors. Set from the light blue in his #5 uniform; replace with the official hex codes if the school has them. primary = main accent (buttons, numbers), secondary = supporting accent.",
+    "primary": "#6CB8E6",
+    "secondary": "#2E7FC0"
   },
   "bio": [
     "Emmett Eyde is a 6'1\" point guard in the Class of 2030 and a freshman starter on the varsity basketball team at [SCHOOL] in [CITY], Michigan.",
@@ -58,10 +58,33 @@
   },
   "photo": {
     "base": "emmett-eyde-point-guard",
-    "alt": "Emmett Eyde, #5 point guard for [SCHOOL], driving to the basket in a varsity game",
-    "width": 1600,
-    "height": 1067
+    "alt": "Emmett Eyde, #5 point guard for [SCHOOL], rising for a jump shot over a defender",
+    "credit": "SBA"
   },
+  "aboutPhoto": {
+    "base": "emmett-eyde-basketball",
+    "alt": "Emmett Eyde, #5, standing on the court in his [SCHOOL] uniform"
+  },
+  "gallery": [
+    {
+      "photo": "gallery-1",
+      "base": "emmett-eyde-dribble",
+      "alt": "Emmett Eyde bringing the ball up the floor in front of the [SCHOOL] student section",
+      "credit": "SBA"
+    },
+    {
+      "photo": "gallery-2",
+      "base": "emmett-eyde-prospectors-drive",
+      "alt": "Emmett Eyde, #2 for the Prospectors, pushing the ball in transition at the Mitten Recruit Spring Showcase",
+      "credit": "Sports in the D"
+    },
+    {
+      "photo": "gallery-3",
+      "base": "emmett-eyde-prospectors",
+      "alt": "Emmett Eyde in his #2 Prospectors club jersey",
+      "credit": "Sports in the D"
+    }
+  ],
   "film": [
     {
       "type": "youtube",

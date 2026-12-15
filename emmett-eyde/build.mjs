@@ -73,23 +73,46 @@ const links = Object.entries(site.links)
 
 const film = site.film.filter((f) => (f.type === "youtube" ? filled(f.id) : filled(f.url)));
 
-// Photo: responsive <picture> from public/images/<base>-<width>.<ext>
-const widths = [640, 1024, 1600];
+// Photos: responsive <picture> elements from data/images.json (written by `npm run images`)
+const images = existsSync(join(root, "data/images.json")) ? json("data/images.json") : {};
 const formats = [
   ["avif", "image/avif"],
   ["webp", "image/webp"],
 ];
-const imgPath = (w, ext) => `/images/${site.photo.base}-${w}.${ext}`;
-const hasImg = (w, ext) => existsSync(join(root, "public", imgPath(w, ext)));
-const srcset = (ext) => widths.filter((w) => hasImg(w, ext)).map((w) => `${imgPath(w, ext)} ${w}w`).join(", ");
+const imgPath = (img, w, ext) => `/images/${img.base}-${w}.${ext}`;
+const srcsetFor = (img, ext) => img.widths.map((w) => `${imgPath(img, w, ext)} ${w}w`).join(", ");
+const largest = (img) => imgPath(img, img.widths.at(-1), "jpg");
+function picture(key, { alt, sizes, eager = false, style = "" }) {
+  const img = images[key];
+  if (!img) return "";
+  return `<picture>
+${formats.map(([ext, type]) => `        <source type="${type}" srcset="${srcsetFor(img, ext)}" sizes="${sizes}">`).join("\n")}
+        <img src="${largest(img)}" srcset="${srcsetFor(img, "jpg")}" sizes="${sizes}" width="${img.width}" height="${img.height}" alt="${esc(alt)}"${style ? ` style="${style}"` : ""} ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">
+      </picture>`;
+}
 const sizes = "(min-width: 960px) 55vw, 100vw";
+const hero = images.hero;
 const ogImage = existsSync(join(root, "public/images/emmett-eyde-og.jpg"))
   ? `${baseUrl}/images/emmett-eyde-og.jpg`
-  : `${baseUrl}${imgPath(1600, "jpg")}`;
-const heroPicture = `<picture>
-${formats.filter(([ext]) => srcset(ext)).map(([ext, type]) => `        <source type="${type}" srcset="${srcset(ext)}" sizes="${sizes}">`).join("\n")}
-        <img src="${imgPath(1024, "jpg")}" srcset="${srcset("jpg")}" sizes="${sizes}" width="${site.photo.width}" height="${site.photo.height}" alt="${esc(site.photo.alt)}" fetchpriority="high" decoding="async">
-      </picture>`;
+  : `${baseUrl}${largest(hero)}`;
+const heroPicture = picture("hero", {
+  alt: site.photo.alt,
+  sizes,
+  eager: true,
+});
+const aboutPicture = site.aboutPhoto
+  ? picture("about", { alt: site.aboutPhoto.alt, sizes: "(min-width: 960px) 22rem, (min-width: 640px) 45vw, 100vw" })
+  : "";
+const gallery = (site.gallery || []).filter((g) => images[g.photo]);
+const galleryItems = gallery
+  .map(
+    (g) => `<figure class="shot">
+            ${picture(g.photo, { alt: g.alt, sizes: "(min-width: 960px) 33vw, (min-width: 640px) 50vw, 100vw" })}
+            ${g.credit ? `<figcaption>Photo: ${esc(g.credit)}</figcaption>` : ""}
+          </figure>`,
+  )
+  .join("\n");
+const credits = [...new Set([site.photo.credit, ...gallery.map((g) => g.credit)].filter(Boolean))];
 
 // ---------- sections ----------
 const fmtStat = (v, pct) => (v == null || v === "" ? "—" : pct ? `${Number(v).toFixed(1)}%` : Number(v).toFixed(1));
@@ -300,7 +323,7 @@ const html = `<!doctype html>
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="preload" href="/fonts/barlow-condensed-800-italic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" as="image" type="image/avif" imagesrcset="${srcset("avif")}" imagesizes="${sizes}" fetchpriority="high">
+  <link rel="preload" as="image" type="image/avif" imagesrcset="${srcsetFor(hero, "avif")}" imagesizes="${sizes}" fetchpriority="high">
   <style>${css}</style>
   <script type="application/ld+json">${jsonLd}</script>
 </head>
@@ -309,7 +332,7 @@ const html = `<!doctype html>
   <header class="topbar">
     <a class="mark" href="#top" aria-label="Emmett Eyde, home"><span>EE</span><b>#${esc(site.jersey)}</b></a>
     <nav aria-label="Sections">
-      <a href="#about">About</a>${press.length ? `<a href="#scouting">Scouting</a>` : ""}<a href="#stats">Stats</a><a href="#film">Film</a><a href="#schedule">Schedule</a><a href="#academics">Academics</a><a href="#contact">Contact</a>
+      <a href="#about">About</a>${press.length ? `<a href="#scouting">Scouting</a>` : ""}<a href="#stats">Stats</a><a href="#film">Film</a>${gallery.length ? `<a href="#photos">Photos</a>` : ""}<a href="#schedule">Schedule</a><a href="#academics">Academics</a><a href="#contact">Contact</a>
     </nav>
   </header>
 
@@ -337,7 +360,10 @@ const html = `<!doctype html>
 
     <section id="about" class="band{{ALT}}">
       <div class="wrap two">
-        <h2 class="h"><span>{{N}}</span>About Emmett</h2>
+        <div>
+          <h2 class="h"><span>{{N}}</span>About Emmett</h2>
+${aboutPicture ? `          <figure class="portrait">${aboutPicture}</figure>` : ""}
+        </div>
         <div class="prose">
 ${site.bio.map((p) => `          <p>${esc(p)}</p>`).join("\n")}
           <dl class="facts">
@@ -388,7 +414,16 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
       </div>
     </section>
 
-    <section id="schedule" class="band{{ALT}}">
+${gallery.length ? `    <section id="photos" class="band{{ALT}}">
+      <div class="wrap">
+        <h2 class="h"><span>{{N}}</span>Emmett Eyde Photos</h2>
+        <div class="gallery">
+          ${galleryItems}
+        </div>
+      </div>
+    </section>
+
+` : ""}    <section id="schedule" class="band{{ALT}}">
       <div class="wrap">
         <h2 class="h"><span>{{N}}</span>${esc(schedule.season)} Schedule</h2>
         <ol class="games">
@@ -449,7 +484,7 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
 
   <footer class="foot">
     <p><strong>Emmett Eyde</strong> · #${esc(site.jersey)} · ${esc(site.position)} · Class of ${site.classYear} · ${esc(school)}, ${esc(site.city)}, ${esc(site.state)}</p>
-    <p class="muted small">© ${new Date().getFullYear()} Emmett Eyde. Official athlete profile.</p>
+    <p class="muted small">© ${new Date().getFullYear()} Emmett Eyde. Official athlete profile.${credits.length ? ` Photos: ${credits.map(esc).join(", ")}.` : ""}</p>
   </footer>
   <script src="/main.js" defer></script>
 </body>
@@ -482,7 +517,7 @@ writeFileSync(
   <url>
     <loc>${pageUrl}</loc>
     <lastmod>${stats.updated || today}</lastmod>
-    <image:image><image:loc>${baseUrl}${imgPath(1600, "jpg")}</image:loc></image:image>
+    ${Object.values(images).map((img) => `<image:image><image:loc>${baseUrl}${largest(img)}</image:loc></image:image>`).join("\n    ")}
   </url>
 </urlset>
 `,
