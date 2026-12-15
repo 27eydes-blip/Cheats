@@ -527,6 +527,8 @@ try {
   await casey.context().close();
 
   log('owners change one caller\'s commission with the same confirm steps');
+  assert.match(await admin.textContent('tr:has-text("Bo Chen") .commission-cell'), /^25%/, 'Team shows the rate, not the word Default');
+  assert.doesNotMatch(await admin.textContent('#view table'), /Default/);
   await admin.click('tr:has-text("Bo Chen") [data-commission]');
   await admin.waitForSelector('#cm-go');
   assert.ok(await admin.isDisabled('#cm-go'));
