@@ -54,7 +54,7 @@ CONTACT_FROM_EMAIL=Emmett Eyde Website <contact@emmetteyde.com>
 
 ## Deploy as a Worker (what is live now)
 
-The site is live at **https://emmett-eyde.27eydes.workers.dev** as a Cloudflare Worker
+The site is live at **https://emmetteyde.com** as a Cloudflare Worker
 (`worker/index.js`). The site files are stored in the R2 bucket `emmett-eyde-site`, and the
 same Worker runs the contact form. Headers come from `public/_headers`, as they would on Pages.
 
@@ -63,17 +63,15 @@ To publish changes:
 ```bash
 export CLOUDFLARE_ACCOUNT_ID=<account id>
 export CLOUDFLARE_API_TOKEN=<token with Workers Scripts: Edit and Workers R2 Storage: Edit>
-SITE_URL=https://emmett-eyde.27eydes.workers.dev npm run deploy:worker
+npm run deploy:worker
 ```
 
 Files are stored under a hash of their contents, so only changed files are uploaded; the
 videos go up once.
 
-Leave out `SITE_URL` once the site is on emmetteyde.com: the build then uses `url` from
-`data/site.json` for the canonical link, sitemap and Open Graph tags.
-
-To use your own domain: add it to Cloudflare, then open Workers & Pages → emmett-eyde →
-Settings → Domains & Routes → Add custom domain.
+The build takes the address for the canonical link, sitemap and Open Graph tags from `url` in
+`data/site.json`. emmetteyde.com and www.emmetteyde.com are attached in `worker/wrangler.toml`;
+www and the old emmett-eyde.27eydes.workers.dev address redirect to emmetteyde.com.
 
 To turn on the contact form: in Workers & Pages → emmett-eyde → Settings → Variables and Secrets,
 add the same secrets as in step 4 below (`TURNSTILE_SECRET_KEY`, `RESEND_API_KEY`,
