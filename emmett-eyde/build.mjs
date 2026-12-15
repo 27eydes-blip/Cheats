@@ -7,10 +7,14 @@
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const out = join(root, "dist");
 const read = (p) => readFileSync(join(root, p), "utf8");
+// main.js gets a content hash in its name so browsers always load the current version
+const mainJsCode = read("src/main.js");
+const mainJs = `main.${createHash("sha256").update(mainJsCode).digest("hex").slice(0, 10)}.js`;
 const json = (p) => JSON.parse(read(p));
 
 const site = json("data/site.json");
@@ -537,7 +541,7 @@ ${scatter(["gallery-5", "gallery-3", "gallery-4"])}    <section id="contact" cla
     <button class="lb-close" type="button" aria-label="Close photo">×</button>
     <img alt="">
   </dialog>
-  <script src="/main.js" defer></script>
+  <script src="/${mainJs}" defer></script>
 </body>
 </html>
 `;
@@ -553,7 +557,7 @@ const page = html
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(root, "public"), out, { recursive: true });
-writeFileSync(join(out, "main.js"), read("src/main.js"));
+writeFileSync(join(out, mainJs), mainJsCode);
 writeFileSync(join(out, "index.html"), page);
 
 writeFileSync(

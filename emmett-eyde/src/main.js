@@ -20,15 +20,17 @@
   };
 
   // ---- Intro video: plays full screen when the site opens (once per visit/tab), then reveals the page.
-  // Browsers only allow autoplay when muted, so there's a "Tap for sound" button.
+  // Browsers only allow autoplay when muted, so there's a "Tap for sound" button. Add ?intro to the
+  // address to always show it (for testing).
   let introPlayed = false;
   const introDone = new Promise((done) => {
     const intro = $("#intro");
     if (!intro) return done();
     const video = $("video", intro);
+    const forced = new URLSearchParams(location.search).has("intro");
     let seen = false;
     try { seen = sessionStorage.getItem("introSeen") === "1"; } catch {}
-    if (calm || seen || !video) {
+    if ((seen && !forced) || !video) {
       intro.remove();
       return done();
     }
@@ -38,7 +40,10 @@
     root.classList.add("intro-on");
     const bar = $(".intro-bar i", intro);
     const btn = $(".intro-sound", intro);
+    const label = $("span", btn);
     let closed = false;
+    let started = false; // playback has begun (autoplay or a tap)
+    let heard = false; // sound has been turned on once
     const close = () => {
       if (closed) return;
       closed = true;
@@ -48,6 +53,11 @@
       setTimeout(() => { video.pause(); intro.remove(); }, 950);
       done();
     };
+    video.addEventListener("playing", () => {
+      if (calm && !heard) return; // reduced motion: only the visitor's tap starts it
+      started = true;
+      intro.classList.remove("wait");
+    });
     video.addEventListener("timeupdate", () => {
       if (video.duration) bar.style.transform = `scaleX(${video.currentTime / video.duration})`;
     });
@@ -58,33 +68,51 @@
     // Left the iPhone player early: keep playing (with sound) in the page until the end
     video.addEventListener("webkitendfullscreen", () => { if (!video.ended) video.play()?.catch(() => {}); });
     video.addEventListener("error", close);
-    // Never trap anyone on a video that can't load: give up after 6s without playback, 20s in all.
-    setTimeout(() => { if (video.currentTime === 0) close(); }, 6000);
-    setTimeout(close, 30000);
-    const label = $("span", btn);
-    let heard = false;
-    // A tap anywhere on the intro (not just the button) toggles the sound
+
+    // Waiting for a tap: the phone blocked autoplay (iPhone Low Power Mode) or the visitor prefers
+    // reduced motion. Shows a big "Tap to play"; reduced-motion visitors also get a Skip button.
+    const wait = () => {
+      intro.classList.add("wait");
+      label.textContent = "Tap to play";
+      if (calm && !$(".intro-skip", intro)) {
+        const skip = document.createElement("button");
+        skip.type = "button";
+        skip.className = "intro-skip";
+        skip.textContent = "Skip";
+        skip.addEventListener("click", (e) => { e.stopPropagation(); close(); });
+        intro.appendChild(skip);
+      }
+    };
+
+    // A tap anywhere on the intro (not just the button) plays it with sound, or toggles the sound
     intro.addEventListener("click", () => {
-      const soundOn = video.muted;
+      const soundOn = video.muted || !started;
       if (soundOn) loudAudio();
       video.muted = !soundOn;
       video.volume = 1;
       if (soundOn && !heard) {
-        // First time sound goes on: hear the announcer from the top. Restarting playback inside the tap
+        // First time sound goes on: hear the announcer from the top. Starting playback inside the tap
         // makes Safari treat it as the visitor's own playback, so the sound is allowed.
         heard = true;
         video.currentTime = 0;
         video.play()?.catch(() => {});
         nativeFull(video);
-      } else if (video.paused) video.play()?.catch(() => {}); // autoplay was blocked (e.g. iPhone Low Power Mode)
+        setTimeout(close, 30000); // safety: never stuck for long after the tap
+      } else if (video.paused) video.play()?.catch(() => {});
       btn.classList.toggle("on", !video.muted);
       label.textContent = video.muted ? "Tap for sound" : "Sound on";
     });
-    video.play()?.catch(() => {
-      // Autoplay blocked: the button starts it, with sound
-      label.textContent = "Tap to play";
-      intro.addEventListener("click", () => { loudAudio(); video.muted = false; btn.classList.add("on"); label.textContent = "Sound on"; }, { once: true });
-    });
+
+    if (calm) {
+      // The autoplay attribute may already have started it: stop and wait for a tap instead
+      video.autoplay = false;
+      video.pause();
+      video.currentTime = 0;
+      return wait();
+    }
+    video.play()?.catch(wait);
+    // A video that is trying to play but never starts (bad connection): don't trap anyone on it
+    setTimeout(() => { if (!started && !intro.classList.contains("wait")) close(); }, 8000);
   });
 
   // ---- Top bar gets a background once you scroll past the top

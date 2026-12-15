@@ -51,6 +51,8 @@ a { color: var(--c1); text-underline-offset: 4px; text-decoration-thickness: 1px
 .intro-sound svg { width: 1.2rem; height: 1.2rem; fill: currentColor; }
 .intro-sound.on { animation: none; background: var(--c1); border-color: var(--c1); color: var(--bg); }
 @keyframes pulse { 50% { box-shadow: 0 0 0 .6rem rgba(108, 184, 230, .0), 0 0 0 0 rgba(108, 184, 230, .6); transform: scale(1.05); } }
+.intro.wait .intro-sound { white-space: nowrap; top: 50%; left: 50%; right: auto; translate: -50% -50%; padding: 1.1rem 1.9rem; font-size: 1.25rem; background: var(--c1); border-color: var(--c1); color: var(--bg); }
+.intro-skip { position: absolute; z-index: 2; top: calc(1rem + env(safe-area-inset-top)); left: var(--pad); padding: .6rem 1rem; border: 1px solid rgba(244, 247, 251, .45); border-radius: 999px; background: rgba(0, 0, 0, .45); color: #fff; font: 700 .9rem/1 var(--cond); text-transform: uppercase; letter-spacing: .14em; cursor: pointer; }
 .intro-bar { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255, 255, 255, .15); }
 .intro-bar i { display: block; height: 100%; background: var(--c1); transform: scaleX(0); transform-origin: left; }
 html.intro-on { overflow: hidden; }
@@ -381,5 +383,4 @@ html.intro-on { overflow: hidden; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .js .rv { opacity: 1; transform: none; }
   .js .scatter .card { opacity: 1; translate: none; }
-  .intro { display: none; }
 }
