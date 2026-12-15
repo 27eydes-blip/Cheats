@@ -74,6 +74,19 @@ a { color: var(--c1); text-underline-offset: 4px; text-decoration-thickness: 1px
     linear-gradient(180deg, rgba(7, 11, 20, .55), rgba(7, 11, 20, .25) 30%, rgba(7, 11, 20, .25) 55%, var(--bg) 96%);
 }
 .hero-cut { z-index: 2; pointer-events: none; }
+/* The ball is its own layer so it can fly to the hoop. Container units place it exactly where it
+   sits in the photo, with the same object-fit: cover crop as the photo (--py = object-position y). */
+.hero { --py: 0; }
+.hero-ball { z-index: 4; pointer-events: none; container-type: size; }
+.hero-layer .ball {
+  --s: max(100cqw / 1206, 100cqh / 1962);
+  position: absolute; width: calc(106 * var(--s)); height: auto; aspect-ratio: 1; object-fit: fill;
+  left: calc((100cqw - 1206 * var(--s)) * .5 + 849 * var(--s));
+  top: calc((100cqh - 1962 * var(--s)) * var(--py) + 305 * var(--s));
+  will-change: transform;
+}
+.hoop { position: absolute; z-index: 3; pointer-events: none; overflow: visible; }
+.hoop.front { z-index: 5; }
 .hero-cut::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 62%, rgba(7, 11, 20, .85) 88%, var(--bg)); }
 .hero-name {
   position: absolute; z-index: 1; left: 0; right: 0; top: 10.5%;
@@ -83,7 +96,7 @@ a { color: var(--c1); text-underline-offset: 4px; text-decoration-thickness: 1px
 .hero-name span { display: block; }
 .hero-name .w1 { color: var(--ink); }
 .hero-name .w2 { color: var(--c1); }
-.hero-bar { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; padding: 0 var(--pad) calc(1.5rem + env(safe-area-inset-bottom)); display: grid; gap: 1.1rem; }
+.hero-bar { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; padding: 0 var(--pad) calc(1.5rem + env(safe-area-inset-bottom)); display: grid; gap: 1.1rem; }
 .eyebrow { margin: 0 0 .45rem; display: flex; align-items: center; gap: .6rem; color: var(--c1); font: 700 clamp(.74rem, 3vw, .85rem)/1 var(--cond); text-transform: uppercase; letter-spacing: .16em; white-space: nowrap; }
 .eyebrow::before { content: ""; width: 1.6rem; height: 2px; background: var(--c1); }
 .eyebrow.has-logo::before { display: none; }
@@ -115,7 +128,7 @@ a { color: var(--c1); text-underline-offset: 4px; text-decoration-thickness: 1px
 @keyframes push-c { from { opacity: 0; transform: translateX(-50%) scale(1.06); } }
 .hero-name .w1 { animation: rise 1s var(--ease) .1s both; }
 .hero-name .w2 { animation: rise 1s var(--ease) .22s both; }
-.hero-cut { animation: push 1.3s var(--ease) both; }
+.hero-cut, .hero-ball { animation: push 1.3s var(--ease) both; }
 .hero-bar { animation: fade 1s ease .5s both; }
 
 /* ---------- ticker ---------- */
@@ -273,6 +286,7 @@ a { color: var(--c1); text-underline-offset: 4px; text-decoration-thickness: 1px
 
 /* ---------- larger screens ---------- */
 @media (min-width: 600px) {
+  .hero { --py: .23; }
   .hero-layer img { object-position: 50% 23%; }
   .hero-name { top: 34%; font-size: clamp(6rem, 15.5vw, 17rem); }
   .hero-name span { display: inline; }
@@ -286,9 +300,10 @@ a { color: var(--c1); text-underline-offset: 4px; text-decoration-thickness: 1px
 @media (min-width: 960px) {
   /* show the whole photo, full height and sharp, fading into the dark at the sides */
   .hero-layer { left: 50%; right: auto; bottom: auto; width: auto; height: 128%; aspect-ratio: 1206 / 1962; transform: translateX(-50%); }
+  .hero { --py: 0; }
   .hero-layer img { object-position: 50% 0; }
   .hero-bg { -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
-  .hero-cut { animation-name: push-c; }
+  .hero-cut, .hero-ball { animation-name: push-c; }
   .hero-name { top: 31%; font-size: clamp(8rem, 16vw, 18rem); }
   .hero-bar { grid-template-columns: 1fr auto auto; align-items: end; gap: 2rem; padding-bottom: 2.25rem; }
   .hero-stats { grid-template-columns: repeat(4, 6.5rem); }

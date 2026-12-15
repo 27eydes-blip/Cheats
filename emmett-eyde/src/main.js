@@ -182,4 +182,125 @@
       if (widgetId !== null) window.turnstile?.reset(widgetId);
     }
   });
+  // ---- The ball in the hero photo leaves his hands and swishes through a hoop, once per visit.
+  // Without JS, or with reduced motion, the ball just stays in the photo.
+  const ball = $(".hero-ball .ball");
+  const heroEl = $(".hero");
+  if (ball && heroEl && !calm && "animate" in ball) {
+    const NS = "http://www.w3.org/2000/svg";
+    const el = (tag, attrs, parent) => {
+      const n = document.createElementNS(NS, tag);
+      for (const k in attrs) n.setAttribute(k, attrs[k]);
+      parent?.appendChild(n);
+      return n;
+    };
+    // Hoop drawn in a 170 x 195 box, rim 100 units wide, rim centre at (85, 104).
+    const makeHoop = (front) => {
+      const svg = el("svg", { viewBox: "0 0 170 195", class: front ? "hoop front" : "hoop", "aria-hidden": "true" });
+      if (!front) {
+        el("rect", { x: 1, y: 1, width: 168, height: 104, rx: 5, fill: "rgba(244,247,251,.13)", stroke: "rgba(244,247,251,.85)", "stroke-width": 2.5 }, svg);
+        el("rect", { x: 57, y: 52, width: 56, height: 42, fill: "none", stroke: "rgba(244,247,251,.85)", "stroke-width": 2.5 }, svg);
+        el("rect", { x: 79, y: 94, width: 12, height: 9, fill: "#c9d2de" }, svg);
+        el("path", { d: "M35 104 A50 9 0 0 1 135 104", fill: "none", stroke: "#c2410c", "stroke-width": 4 }, svg);
+        return svg;
+      }
+      const net = el("g", { fill: "none", stroke: "rgba(244,247,251,.9)", "stroke-width": 1.6, "stroke-linecap": "round" }, svg);
+      const n = 8;
+      const top = (i) => [35 + (i * 100) / n, 104 + 8 * Math.sin((Math.PI * i) / n)];
+      const mid = (i) => [47 + (i * 76) / n, 146 + 5 * Math.sin((Math.PI * i) / n)];
+      const bot = (i) => [57 + (i * 56) / n, 186 + 3 * Math.sin((Math.PI * i) / n)];
+      let d = "";
+      for (let i = 0; i < n; i++) {
+        const [a, b, c, e] = [top(i), mid(i + 1), top(i + 1), mid(i)];
+        d += `M${a}L${b}M${c}L${e}`;
+        const [f, g, h, k] = [mid(i), bot(i + 1), mid(i + 1), bot(i)];
+        d += `M${f}L${g}M${h}L${k}`;
+      }
+      el("path", { d }, net);
+      el("path", { d: "M35 104 A50 9 0 0 0 135 104", fill: "none", stroke: "#f97316", "stroke-width": 4.5, "stroke-linecap": "round" }, svg);
+      return [svg, net];
+    };
+
+    const run = () => {
+      if (window.scrollY > heroEl.offsetHeight * 0.4) return;
+      const H = heroEl.getBoundingClientRect();
+      const B = ball.getBoundingClientRect();
+      const d = B.width;
+      if (!d) return;
+      const cx = B.left + d / 2 - H.left;
+      const cy = B.top + d / 2 - H.top;
+      const k = (d * 1.9) / 100; // rim is ~1.9 ball diameters wide
+      const half = 85 * k;
+      const margin = 10;
+      const topLimit = ($(".topbar")?.offsetHeight || 60) + 12;
+      // Put the hoop on whichever side has room, about three ball-widths away and a little higher.
+      let dir = cx + 3.2 * d + half + margin <= H.width ? 1 : -1;
+      let hx = cx + dir * 3.2 * d;
+      hx = Math.min(H.width - half - margin, Math.max(half + margin, hx));
+      if (Math.abs(hx - cx) < 1.8 * d) { dir = -dir; hx = Math.min(H.width - half - margin, Math.max(half + margin, cx + dir * 3.2 * d)); }
+      const ry = Math.max(topLimit + 104 * k, cy - 0.9 * d);
+
+      const back = makeHoop(false);
+      const [front, net] = makeHoop(true);
+      for (const svg of [back, front]) {
+        Object.assign(svg.style, { left: `${hx - half}px`, top: `${ry - 104 * k}px`, width: `${170 * k}px`, height: `${195 * k}px` });
+        heroEl.appendChild(svg);
+        svg.animate([{ opacity: 0, transform: "translateY(-12px) scale(.92)" }, { opacity: 1, transform: "none" }], { duration: 450, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both" });
+      }
+      net.style.transformOrigin = "85px 104px";
+      net.style.transformBox = "view-box";
+
+      // Flight: a quadratic curve with constant sideways speed is a true projectile arc.
+      const x0 = cx, y0 = cy, x2 = hx, y2 = ry - 0.35 * d;
+      const x1 = x0 + 0.72 * (x2 - x0);
+      const y1 = Math.max(-d, Math.min(y0, y2) - Math.max(3.2 * d, 0.55 * Math.abs(x2 - x0)));
+      const yEnd = ry + 85 * k + 0.5 * d;
+      const flight = 1050, drop = 420, spin = -dir * 600;
+      const at = (dx, dy, rot, sc = 1) => `translate(${dx}px, ${dy}px) rotate(${rot}deg) scale(${sc})`;
+
+      // A small "wind-up" pulse, then the shot.
+      ball.animate([{ transform: "none" }, { transform: "scale(1.14)" }, { transform: "none" }], { duration: 320, easing: "ease-in-out" });
+      let t0 = 0;
+      const fly = (now) => {
+        if (!t0) t0 = now;
+        const t = now - t0;
+        if (t < flight) {
+          const p = t / flight, q = 1 - p;
+          const x = q * q * x0 + 2 * q * p * x1 + p * p * x2;
+          const y = q * q * y0 + 2 * q * p * y1 + p * p * y2;
+          ball.style.transform = at(x - x0, y - y0, spin * p, 1 - 0.08 * p);
+        } else if (t < flight + drop) {
+          const p = (t - flight) / drop;
+          const y = y2 + (yEnd - y2) * p * p;
+          ball.style.transform = at(x2 - x0, y - y0, spin + -dir * 60 * p, 0.92 - 0.06 * p);
+          ball.style.opacity = String(p < 0.55 ? 1 : 1 - (p - 0.55) / 0.45);
+        } else {
+          ball.style.opacity = "0";
+          ball.style.transform = "";
+          for (const svg of [back, front]) svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, delay: 650, fill: "forwards" }).finished.then(() => svg.remove());
+          // The ball comes back to his hands so the photo looks like the photo again.
+          setTimeout(() => {
+            ball.animate([{ opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "none" }], { duration: 500, easing: "cubic-bezier(.2,.8,.2,1)" }).finished.then(() => (ball.style.opacity = ""));
+            ball.style.opacity = "1";
+          }, 1250);
+          return;
+        }
+        requestAnimationFrame(fly);
+      };
+      setTimeout(() => {
+        requestAnimationFrame(fly);
+        // Net snaps down as the ball goes through: swish.
+        setTimeout(() => net.animate(
+          [{ transform: "none" }, { transform: "scaleY(1.28) scaleX(.9)" }, { transform: "scaleY(.94)" }, { transform: "scaleY(1.05)" }, { transform: "none" }],
+          { duration: 750, easing: "ease-out" }), flight + 40);
+      }, 330);
+    };
+
+    const ready = (img) => (img.complete ? Promise.resolve() : new Promise((r) => { img.addEventListener("load", r, { once: true }); img.addEventListener("error", r, { once: true }); }));
+    const bg = $(".hero-bg img");
+    Promise.all([ready(ball), bg ? ready(bg) : 0]).then(() => {
+      // Wait until the photo's own entrance has finished.
+      setTimeout(run, Math.max(400, 1700 - performance.now()));
+    });
+  }
 })();

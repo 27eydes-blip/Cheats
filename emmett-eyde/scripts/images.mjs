@@ -46,9 +46,25 @@ async function responsive(key, file, baseName) {
 }
 
 // Remove images from an earlier run so stale sizes don't linger
-for (const f of readdirSync(outDir)) if (/\.(avif|webp|jpg)$/.test(f) && f !== "emmett-eyde-og.jpg") unlinkSync(join(outDir, f));
+for (const f of readdirSync(outDir)) if (/\.(avif|webp|jpg|png)$/.test(f) && f !== "emmett-eyde-og.jpg") unlinkSync(join(outDir, f));
 
-await responsive("hero", src, site.photo.base);
+// photos/hero-clean.jpg = the hero with the ball painted out (the page draws the ball on its own
+// layer so it can fly to the hoop). Falls back to the original photo.
+const clean = join(root, "photos/hero-clean.jpg");
+await responsive("hero", existsSync(clean) ? clean : src, site.photo.base);
+if (existsSync(clean)) {
+  // The untouched photo (ball and all) for the image sitemap / Google Images.
+  await sharp(src).rotate().jpeg({ quality: 82, mozjpeg: true, progressive: true }).toFile(join(outDir, `${site.photo.base}.jpg`));
+  manifest.hero.original = `/images/${site.photo.base}.jpg`;
+}
+
+// Ball sprite cut from the original photo (photos/ball.png), for the shot animation.
+const ball = join(root, "photos/ball.png");
+if (existsSync(ball)) {
+  await sharp(ball).webp({ quality: 90, alphaQuality: 100 }).toFile(join(outDir, "ball.webp"));
+  manifest.ball = { file: "ball", cx: 902, cy: 358, d: 106 };
+  console.log("  ball: sprite written");
+}
 
 // Optional cut-out of the players from the hero photo (same size, transparent background).
 // The page lays it exactly over the hero so his name can sit behind him.

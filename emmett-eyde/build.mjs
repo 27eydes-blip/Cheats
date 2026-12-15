@@ -357,6 +357,7 @@ const html = `<!doctype html>
       ${heroCutout ? `<div class="hero-layer hero-cut" aria-hidden="true">
         ${heroCutout}
       </div>` : ""}
+      ${images.ball ? `<div class="hero-layer hero-ball" aria-hidden="true"><img class="ball" src="/images/${images.ball.file}.webp" width="${images.ball.d}" height="${images.ball.d}" alt="" decoding="async"></div>` : ""}
       <div class="hero-bar">
         <div class="hero-id">
           <p class="eyebrow${site.schoolLogo ? " has-logo" : ""}">${site.schoolLogo ? `<img src="/images/logos/${esc(site.schoolLogo)}" alt="${esc(site.schoolShort)} Cougars logo" width="32" height="32">` : ""}${esc(site.schoolShort)} · Varsity Basketball</p>
@@ -541,7 +542,7 @@ writeFileSync(
   <url>
     <loc>${pageUrl}</loc>
     <lastmod>${stats.updated || today}</lastmod>
-    ${Object.values(images).map((img) => `<image:image><image:loc>${baseUrl}${largest(img)}</image:loc></image:image>`).join("\n    ")}
+    ${Object.values(images).filter((img) => img.widths && !img.alphaOnly).map((img) => `<image:image><image:loc>${baseUrl}${img.original || largest(img)}</image:loc></image:image>`).join("\n    ")}
   </url>
 </urlset>
 `,

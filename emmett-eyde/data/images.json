@@ -7,7 +7,14 @@
       1206
     ],
     "width": 1206,
-    "height": 1962
+    "height": 1962,
+    "original": "/images/emmett-eyde-point-guard.jpg"
+  },
+  "ball": {
+    "file": "ball",
+    "cx": 902,
+    "cy": 358,
+    "d": 106
   },
   "heroCutout": {
     "base": "emmett-eyde-point-guard-cutout",
