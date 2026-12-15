@@ -135,6 +135,19 @@ export const CALLER_GOALS = {
   leadLockMinutes: 10, // a lead on a caller's screen is hidden from other callers this long
 };
 
+// The caller leaderboard (Tristan, 2026-12-15): callers and owners see it; owners are never on it.
+// Ranked by revenue produced, then meetings booked, then dials. Never shows commission or earnings.
+export const LEADERBOARD = {
+  defaultPeriod: 'month', // 'month' (1st to last day), 'week' (Monday to Sunday) or 'all'
+  monthsBack: 12, // how many past months the picker offers
+  weeksBack: 12,
+  // Test accounts that only the owners may see. SHA-256 of the lower-case email, so the addresses
+  // are not written in this public repo. Make one with: printf '%s' 'name@example.com' | sha256sum
+  hiddenFromCallers: [
+    '4ed2b6da9f7d1c331ea2059328ac7bf89086c9c54ccad39d3d676b2fe52a8621', // Tristan's test account (2026-12-15)
+  ],
+};
+
 // Callers: levels, XP, ranks and badges (the game on the Call and Home screens).
 // Each daily goal is a ladder: hit 10 dials and the next target becomes 25, then 50, and so on.
 // Levels reset every day. XP and ranks are lifetime and never go down.

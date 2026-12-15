@@ -25,6 +25,7 @@ import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
 import { topUp, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
 import { moneyData, ensureMoneySchema } from './money.js';
+import { boardData, isHiddenFromCallers } from './board.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -355,6 +356,9 @@ export async function handleCc(req, env, ctx, deps = {}) {
     return json({ ok: true });
   }
 
+  // ---------- leaderboard (callers and owners; never commission or earnings) ----------
+  if (path === '/board' && m === 'GET') return json({ ok: true, ...(await boardData(env, me, { period: url.searchParams.get('period') || undefined, ago: url.searchParams.get('ago') })) });
+
   // ---------- stats ----------
   if (path === '/stats' && m === 'GET') {
     const weeksBack = Math.min(12, Math.max(0, int(url.searchParams.get('weeksAgo') || 0) || 0));
@@ -678,9 +682,12 @@ async function getLeadFor(env, me, id) {
 
 async function notesFor(env, me, leadId) {
   // private notes: only the author and admins
-  const { results } = await env.DB.prepare(`SELECT n.id, n.body, n.private, n.created_at, n.user_id, u.name AS author FROM notes n LEFT JOIN users u ON u.id = n.user_id
+  const { results } = await env.DB.prepare(`SELECT n.id, n.body, n.private, n.created_at, n.user_id, u.name AS author, u.email AS author_email FROM notes n LEFT JOIN users u ON u.id = n.user_id
     WHERE n.lead_id = ? AND (n.private = 0 OR n.user_id = ? OR ? = 1) ORDER BY n.created_at DESC`).bind(leadId, me.id, me.role === 'admin' ? 1 : 0).all();
-  return results;
+  // owners-only test accounts (LEADERBOARD.hiddenFromCallers) are never named to a caller
+  const out = [];
+  for (const { author_email, ...n } of results) out.push(me.role !== 'admin' && n.user_id !== me.id && await isHiddenFromCallers(author_email) ? { ...n, author: 'Someone else' } : n);
+  return out;
 }
 
 // One lead at a time, best first (see src/cc/queue.js). Skipped leads go back to the list.

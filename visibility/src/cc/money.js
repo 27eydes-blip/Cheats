@@ -78,7 +78,7 @@ export function ownerPct(name) {
 }
 
 // every client payment: { dealId, at, cents, setupCents, monthlyCents, via: 'stripe' | 'hand' }
-function clientPayments({ invoices, commissions, terms }) {
+export function clientPayments({ invoices, commissions, terms }) {
   const out = [];
   const stripeMonths = new Map(); // deal id -> months Stripe already covers
   for (const i of invoices) {
