@@ -32,6 +32,7 @@ export async function ensurePool(env) {
   await env.DB.prepare('DROP INDEX IF EXISTS lead_pool_niche').run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS lead_pool_open ON lead_pool(used_at, niche, rank)').run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS lead_pool_phone ON lead_pool(phone_norm)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS leads_niche_city ON leads(industry, city)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS lead_pool_stats (niche TEXT PRIMARY KEY, waiting INTEGER NOT NULL, updated_at INTEGER NOT NULL)').run();
   ready.add(env.DB);
   // first run after the upgrade: count the pool once, from then on the counts are kept up to date
@@ -68,6 +69,9 @@ function statsDelta(env, deltas) {
 // ids (or phones) in chunks: D1 allows at most 100 bound values in one statement
 const chunks = (list, n = 90) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 const marks = (list) => list.map(() => '?').join(',');
+// same business, written two ways: case, spacing and punctuation ignored; websites without http, www or a trailing slash
+const sameName = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const siteKey = (v) => String(v || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
 
 async function sha(s) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); }
 async function sameSecret(got, want) {
@@ -209,25 +213,61 @@ export async function topUp(env, userId = null) {
       AND trim(coalesce(p.website, '')) <> '' AND trim(coalesce(p.city, '')) <> '' AND length(trim(coalesce(p.state, ''))) = 2
       AND NOT EXISTS (SELECT 1 FROM dnc d WHERE d.phone_norm = p.phone_norm)
       AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.phone_norm = p.phone_norm)
-      ORDER BY p.rank LIMIT ?`).bind(niche.name, need * 2).all()).results;
+      ORDER BY p.rank LIMIT ?`).bind(niche.name, need * 3).all()).results;
+    // one business, one caller: the pool is phone-deduped, but a business can be listed twice with two
+    // numbers, so the same name or website in the same city and niche counts as the same business too
     const seen = new Set();
-    const chosen = [];
-    for (const p of picks) { if (seen.has(p.phone_norm)) continue; seen.add(p.phone_norm); chosen.push(p); if (chosen.length >= need) break; }
-    if (!chosen.length) continue;
+    const cities = [...new Set(picks.map((p) => p.city))];
+    for (const part of chunks(cities)) {
+      for (const l of (await env.DB.prepare(`SELECT business, website, city FROM leads WHERE industry = ? AND city IN (${marks(part)})`).bind(niche.name, ...part).all()).results) {
+        seen.add(`n:${sameName(l.business)}|${sameName(l.city)}`);
+        if (siteKey(l.website)) seen.add(`w:${siteKey(l.website)}|${sameName(l.city)}`);
+      }
+    }
+    const chosen = [], copies = [];
+    for (const p of picks) {
+      const keys = [`p:${p.phone_norm}`, `n:${sameName(p.business)}|${sameName(p.city)}`, ...(siteKey(p.website) ? [`w:${siteKey(p.website)}|${sameName(p.city)}`] : [])];
+      if (keys.some((k) => seen.has(k))) { copies.push(p); continue; }
+      keys.forEach((k) => seen.add(k));
+      chosen.push(p);
+      if (chosen.length >= need) break;
+    }
     const t = Date.now();
-    const stmts = [];
+    // a copy of a business someone already has is used up too, so it is never offered again
+    if (copies.length) {
+      const r = await env.DB.batch(chunks(copies.map((p) => p.ext_id)).map((part) => env.DB.prepare(`UPDATE lead_pool SET used_at = ? WHERE used_at IS NULL AND ext_id IN (${marks(part)})`).bind(t, ...part)));
+      const n = r.reduce((a, x) => a + (x.meta?.changes || 0), 0);
+      if (n) await env.DB.batch(statsDelta(env, { [niche.name]: -n }));
+    }
+    if (!chosen.length) continue;
+    // Every check is repeated inside the write, which D1 runs as one transaction, one batch at a time.
+    // So two callers in the same niche topping up at the same moment (or the morning job running while
+    // someone opens Start calling) can both pick the same business, but only the first write gets it;
+    // the second finds it taken and gives that caller nothing for it.
+    const inserts = [], poolMarks = [];
     for (const p of chosen) {
-      stmts.push(env.DB.prepare(`INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, website, city, state, timezone, industry, status, assigned_to)
-        VALUES (?, ?, 'auto', ?, ?, ?, ?, ?, ?, ?, ?, 'New', ?)`).bind(t, t, p.business, fmtPhone(p.phone_norm), p.phone_norm, p.website, p.city, p.state, timezoneForState(p.state), niche.name, c.id));
-      stmts.push(env.DB.prepare('UPDATE lead_pool SET used_at = ?, lead_id = (SELECT max(id) FROM leads WHERE phone_norm = ?) WHERE ext_id = ?').bind(t, p.phone_norm, p.ext_id));
+      inserts.push(env.DB.prepare(`INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, website, city, state, timezone, industry, status, assigned_to)
+        SELECT ?, ?, 'auto', ?, ?, ?, ?, ?, ?, ?, ?, 'New', ?
+        WHERE EXISTS (SELECT 1 FROM lead_pool WHERE ext_id = ? AND used_at IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM leads WHERE phone_norm = ?)
+          AND NOT EXISTS (SELECT 1 FROM dnc WHERE phone_norm = ?)
+          AND NOT EXISTS (SELECT 1 FROM leads WHERE industry = ? AND city = ? AND (lower(trim(business)) = lower(trim(?)) OR website = ?))`)
+        .bind(t, t, p.business, fmtPhone(p.phone_norm), p.phone_norm, p.website, p.city, p.state, timezoneForState(p.state), niche.name, c.id,
+          p.ext_id, p.phone_norm, p.phone_norm, niche.name, p.city, p.business, p.website));
+      // used either way: handed out now, or already someone else's, so it is never offered again
+      poolMarks.push(env.DB.prepare('UPDATE lead_pool SET used_at = ?, lead_id = (SELECT max(id) FROM leads WHERE phone_norm = ?) WHERE ext_id = ? AND used_at IS NULL').bind(t, p.phone_norm, p.ext_id));
     }
     // the same numbers elsewhere in the pool are marked used too, so they are never offered again
     const dupStmts = chunks(chosen.map((p) => p.phone_norm)).map((part) => env.DB.prepare(`UPDATE lead_pool SET used_at = ? WHERE used_at IS NULL AND phone_norm IN (${marks(part)})`).bind(t, ...part));
+    const stmts = [];
+    chosen.forEach((_, i) => stmts.push(inserts[i], poolMarks[i]));
     const res = await env.DB.batch([...stmts, ...dupStmts]);
-    const dups = res.slice(stmts.length).reduce((n, r) => n + (r.meta?.changes || 0), 0);
-    await env.DB.batch(statsDelta(env, { [niche.name]: -(chosen.length + dups) }));
-    added += chosen.length;
-    perCaller[c.id] = chosen.length;
+    const got = res.filter((_, i) => i < stmts.length && i % 2 === 0).reduce((n, r) => n + (r.meta?.changes || 0), 0);
+    const used = res.filter((_, i) => i >= stmts.length || i % 2 === 1).reduce((n, r) => n + (r.meta?.changes || 0), 0);
+    if (used) await env.DB.batch(statsDelta(env, { [niche.name]: -used }));
+    if (!got) continue;
+    added += got;
+    perCaller[c.id] = got;
   }
   return { added, perCaller };
 }
