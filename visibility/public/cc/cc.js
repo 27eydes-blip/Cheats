@@ -156,10 +156,11 @@ async function boot() {
 const needsNiche = () => ME && !isAdmin() && !ME.niche;
 
 const VIEWS = [
-  ['home', 'Home'], ['call', 'Call'], ['leads', 'Leads'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['compliance', 'Compliance'],
+  ['home', 'Home'], ['call', 'Call'], ['leads', 'Leads'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['stats', 'Stats'], ['compliance', 'Compliance'],
   ['mypay', 'My pay', 'caller'], ['money', 'Money', true], ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true], ['activity', 'Activity', true],
 ];
-const viewLabel = (k, label) => (k === 'leaderboard' && !isAdmin() ? 'My stats' : label); // callers see only their own numbers
+// Stats: callers see only their own numbers. The Leaderboard is everyone's (callers only, never owners).
+const viewLabel = (k, label) => (k === 'stats' ? (isAdmin() ? 'Team stats' : 'My stats') : label);
 const myViews = () => VIEWS.filter((v) => !v[2] || (v[2] === 'caller' ? !isAdmin() : isAdmin()));
 // Looks only. One small line icon per page, drawn from fixed path data (never from server data).
 const ICONS = {
@@ -167,7 +168,8 @@ const ICONS = {
   call: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z',
   leads: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
-  leaderboard: 'M5 20V10M12 20V4M19 20v-7',
+  leaderboard: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4v3h-4z',
+  stats: 'M5 20V10M12 20V4M19 20v-7',
   compliance: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6zM9 12l2 2 4-4',
   mypay: 'M12 3v18M16.5 7.5C15.5 6 14 5.5 12 5.5c-2.5 0-4 1.2-4 3 0 4 8.5 2 8.5 6.5 0 1.8-1.7 3-4.5 3-2.2 0-3.8-.8-4.7-2.3',
   money: 'M12 3v18M16.5 7.5C15.5 6 14 5.5 12 5.5c-2.5 0-4 1.2-4 3 0 4 8.5 2 8.5 6.5 0 1.8-1.7 3-4.5 3-2.2 0-3.8-.8-4.7-2.3',
@@ -243,7 +245,7 @@ async function route() {
   showTab(name);
   const view = $('#view');
   put(view, el('p', { class: 'muted', text: 'Loading…' }));
-  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, money: viewMoney, payouts: viewPayouts, mypay: viewMyPay, niche: viewNiche, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
+  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewBoard, stats: viewLeaderboard, compliance: viewCompliance, money: viewMoney, payouts: viewPayouts, mypay: viewMyPay, niche: viewNiche, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
   try { await fn(view); } catch (e) { put(view, errorBox(e)); }
   const v = VIEWS.find((x) => x[0] === name) || (name === 'niche' && !isAdmin() ? ['niche', 'Your niche'] : ['home', 'Home']);
   document.title = `${viewLabel(v[0], v[1])} | Command Center`;
@@ -394,7 +396,7 @@ async function viewHome(view) {
         card('Earnings', el('div', { class: 'stats-strip tight' }, tile(money(e.owedCents), 'owed to you'), tile(money(e.upcomingCents), 'coming as clients pay'), tile(money(e.paidCents), 'paid so far')),
           el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays. If a client cancels before month ${e.months}, you are not paid for the months they don't pay.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
         card('Your week', el('div', { class: 'stats-strip tight' }, tile(w.calls, 'calls'), tile(w.conversations, 'conversations'), tile(w.booked, 'audits booked')),
-          el('a', { href: '#/leaderboard', class: 'small', text: 'See your stats' })),
+          el('a', { href: '#/stats', class: 'small', text: 'See your stats' })),
         teamGoal, hours), discordLink());
     celebrate(h.game);
     return;
@@ -917,7 +919,55 @@ function dealForm(m) {
   el('div', { class: 'actions start mt-1' }, submit), st);
 }
 
-// ---------- leaderboard ----------
+// ---------- leaderboard (everyone sees it; only callers are on it) ----------
+// Ranked by revenue produced, then meetings booked, then dials. Never commission, earnings or rates.
+const BOARD_TABS = [['month', 'Monthly'], ['week', 'Weekly'], ['all', 'All time']];
+let boardPeriod = null;
+async function viewBoard(view, ago = 0) {
+  const s = await api('GET', `/board?${new URLSearchParams({ ...(boardPeriod ? { period: boardPeriod } : {}), ago: String(ago) })}`);
+  boardPeriod = s.period;
+  const tz = TZ();
+  const fmt = (t, o) => new Date(t).toLocaleDateString('en-US', { timeZone: tz, ...o });
+  const tabs = el('div', { class: 'chips board-tabs', role: 'group', 'aria-label': 'Leaderboard period' },
+    BOARD_TABS.map(([k, label]) => el('button', { class: 'chip', type: 'button', 'aria-pressed': String(s.period === k), text: label, onclick: () => { boardPeriod = k; viewBoard(view, 0); } })));
+  // which month or week (a month shows the 1st to its last day, a week Monday to Sunday)
+  let pick = null;
+  if (s.period !== 'all') {
+    const n = s.period === 'month' ? s.monthsBack : s.weeksBack;
+    const here = new Date(Date.now());
+    const label = (i) => {
+      if (s.period === 'month') {
+        const { y, m } = { y: +fmt(here, { year: 'numeric' }), m: +fmt(here, { month: 'numeric' }) - 1 - i };
+        const d = new Date(Date.UTC(y, m, 15));
+        return d.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }) + (i === 0 ? ' (this month)' : '');
+      }
+      return ['This week', 'Last week'][i] || `${i} weeks ago`;
+    };
+    pick = el('div', { class: 'row board-pick' }, el('label', { for: 'board-when', class: 'sr-only', text: s.period === 'month' ? 'Month' : 'Week' }),
+      el('select', { id: 'board-when', class: 'inline', onchange: (e) => viewBoard(view, Number(e.target.value)) },
+        Array.from({ length: n + 1 }, (_, i) => el('option', { value: String(i), selected: i === s.ago, text: label(i) }))));
+  }
+  const span = s.period === 'all' ? 'All time' : `${fmt(s.from, { month: 'short', day: 'numeric' })} to ${fmt(s.to - 1, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  const ranked = s.rows.filter((r) => r.rank);
+  const podium = ranked.filter((r) => r.rank <= 3 && (r.revenueCents || r.meetingsBooked || r.dials)).slice(0, 3);
+  const medal = (rank) => el('span', { class: `board-rank r${Math.min(rank, 4)}`, text: String(rank) });
+  const top = podium.length ? el('div', { class: 'board-podium', id: 'board-podium' }, podium.map((r) => el('div', { class: `board-top r${r.rank}${r.userId === ME.id ? ' me' : ''}` },
+    medal(r.rank), el('b', { text: r.name }), el('span', { class: 'board-rev', text: money(r.revenueCents) }),
+    el('span', { class: 'small muted', text: `${plural(r.meetingsBooked, 'meeting')} · ${plural(r.dials, 'dial')}` })))) : null;
+  const cols = ['Rank', 'Name', 'Dials', 'Meetings booked', 'Revenue produced'];
+  const table = el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl board-tbl', id: 'board-table' }, el('caption', { class: 'sr-only', text: 'Caller leaderboard' }),
+    el('thead', {}, el('tr', {}, cols.map((c, i) => el('th', { scope: 'col', class: i > 1 ? 'num' : null, text: c })))),
+    el('tbody', {}, s.rows.length ? s.rows.map((r) => el('tr', { class: r.userId === ME.id ? 'me' : r.hidden ? 'board-hidden' : null },
+      el('td', {}, r.rank ? medal(r.rank) : el('span', { class: 'muted', text: '–' })),
+      el('td', { text: r.name + (r.userId === ME.id ? ' (you)' : '') + (r.hidden && isAdmin() ? ' · test account, only owners see it' : '') }),
+      el('td', { class: 'num', text: String(r.dials) }), el('td', { class: 'num', text: String(r.meetingsBooked) }), el('td', { class: 'num', text: money(r.revenueCents) })))
+      : el('tr', {}, el('td', { colspan: '5', class: 'muted', text: 'No callers yet.' })))));
+  put(view, el('div', { class: 'board-page' },
+    el('h1', { text: 'Leaderboard' }), tabs, pick, el('p', { class: 'muted board-span', id: 'board-span', text: `${span} · Eastern time` }), top, table,
+    el('p', { class: 'small muted mt-1', text: 'Ranked by revenue produced, then meetings booked, then dials. Revenue produced = what the clients you brought in paid during this time. Meetings booked does not count canceled meetings. Owners are not on the leaderboard.' })));
+}
+
+// ---------- stats (callers: their own numbers; owners: the whole team) ----------
 async function viewLeaderboard(view, weeksAgo = 0) {
   const s = await api('GET', `/stats?weeksAgo=${weeksAgo}`);
   const pick = el('select', { id: 'lb-week', class: 'inline', onchange: (e) => viewLeaderboard(view, Number(e.target.value)) },
@@ -934,7 +984,7 @@ async function viewLeaderboard(view, weeksAgo = 0) {
   const cols = ['Caller', 'Calls', 'Conversations', 'Meetings booked', 'Show rate', 'Close rate', 'Today', 'Streak', ...(isAdmin() ? ['Revenue'] : [])];
   const top = s.top ? el('div', { class: 'top-caller' }, el('p', { class: 'eyebrow', text: weeksAgo ? 'Top caller that week' : 'Top caller this week' }), el('b', { text: s.top.name }),
     el('p', { class: 'm-0', text: `${s.top.meetingsBooked} meetings booked · ${s.top.conversations} conversations · ${s.top.calls} calls` })) : null;
-  put(view, el('h1', { text: 'Leaderboard' }), el('div', { class: 'row' }, el('label', { for: 'lb-week', text: 'Week' }), pick), el('div', { class: 'mt-1' }, top),
+  put(view, el('h1', { text: 'Team stats' }), el('div', { class: 'row' }, el('label', { for: 'lb-week', text: 'Week' }), pick), el('div', { class: 'mt-1' }, top),
     isAdmin() ? el('div', { class: 'stats-strip' }, el('div', { class: 'stat' }, el('b', { text: money(s.revenueCents) }), el('span', { text: 'revenue closed in this period' }))) : null,
     el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Caller leaderboard' }),
       el('thead', {}, el('tr', {}, cols.map((c, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: c })))),
