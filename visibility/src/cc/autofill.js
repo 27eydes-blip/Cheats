@@ -237,7 +237,7 @@ export async function poolSummary(env) {
   const counts = await waitingByNiche(env);
   const last = await env.DB.prepare('SELECT min(updated_at) t FROM lead_pool_stats').first('t'); // the last full recount = the last sync
   return {
-    area: LEAD_AUTOFILL.area.name, home: LEAD_AUTOFILL.area.home.name, perCaller: LEAD_AUTOFILL.perCaller, credit: LEAD_AUTOFILL.credit, lastSync: last || null,
+    area: LEAD_AUTOFILL.area.name, home: LEAD_AUTOFILL.area.home.name, perCaller: LEAD_AUTOFILL.perCaller, callersPerNiche: LEAD_AUTOFILL.callersPerNiche, credit: LEAD_AUTOFILL.credit, lastSync: last || null,
     niches: LEAD_AUTOFILL.niches.map((n) => ({ name: n.name, waiting: counts[n.name] || 0 })),
   };
 }

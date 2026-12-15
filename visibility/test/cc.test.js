@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
-import { importLeads } from '../src/cc/api.js';
+import { importLeads, assignByNiche } from '../src/cc/api.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { leadsFromCsv, parseCsv } from '../src/cc/csv.js';
 import { openSlots, zonedToUtc, ics } from '../src/cc/calendar.js';
@@ -105,7 +105,6 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
   const uid = (n) => users.find((u) => u.name.startsWith(n)).id;
   assert.equal((await api('sam', 'PATCH', `/users/${uid('Alex')}`, { niche: 'plumber ' })).body.assigned, 1, 'matching is case- and space-insensitive');
   assert.equal((await api('sam', 'PATCH', `/users/${uid('Bo')}`, { niche: 'Dentist' })).body.assigned, 1);
-  assert.equal((await api('sam', 'PATCH', `/users/${uid('Bo')}`, { niche: 'Plumber' })).status, 409, 'one caller per niche');
   assert.equal((await api('alex', 'PATCH', `/users/${uid('Alex')}`, { niche: 'Dentist' })).status, 403, 'callers cannot pick their own niche');
   assert.equal((await api('alex', 'GET', '/me')).body.user.niche, 'plumber');
 
@@ -489,8 +488,7 @@ test('owners set their own niche only, then call their own list', async () => {
   const r = await api('tristan', 'PUT', '/me/niche', { niche: 'Dentist' });
   assert.equal(r.status, 200); assert.equal(r.body.niche, 'Dentist');
   assert.equal(await env.DB.prepare('SELECT niche FROM caller_niches WHERE user_id = ?').bind(id('Tristan')).first('niche'), 'Dentist');
-  assert.equal((await api('sam', 'PUT', '/me/niche', { niche: 'dentist' })).status, 409, 'one person per niche, owners too');
-  assert.equal((await api('sam', 'PATCH', `/users/${id('Bo')}`, { niche: 'Dentist' })).status, 409, 'a caller cannot take an owner\'s niche');
+  assert.equal((await api('sam', 'PATCH', `/users/${id('Bo')}`, { niche: 'Dentist' })).status, 200, 'a caller can share a niche with an owner');
   const next = (await api('tristan', 'GET', '/caller/next')).body;
   assert.equal(next.lead?.industry, 'Dentist', 'Tristan calls from his own niche');
   assert.equal(next.lead.assigned_to, id('Tristan'));
@@ -498,46 +496,62 @@ test('owners set their own niche only, then call their own list', async () => {
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM caller_niches WHERE user_id = ?').bind(id('Tristan')).first('n'), 0);
 });
 
-test('callers pick their own open niche, switch to any open one, and never see who has the others', async () => {
-  const { env, api } = await setup();
-  const users = (await api('sam', 'GET', '/users')).body.users;
-  const id = (n) => users.find((u) => u.name.startsWith(n)).id;
-  // the list: every automatic-lead niche, open or taken, with no names or ids of who holds one
-  let c = (await api('alex', 'GET', '/me/niches')).body;
-  assert.equal(c.niche, null);
-  assert.equal(c.niches.length, LEAD_AUTOFILL.niches.length);
-  assert.ok(c.niches.every((n) => n.open && !n.mine));
-  assert.equal((await api('alex', 'PUT', '/me/niche', { niche: 'Basket weavers' })).status, 400, 'only niches on the list');
-  assert.equal((await api('alex', 'PUT', '/me/niche', { niche: '' })).status, 400, 'a caller cannot clear their niche');
-  let r = await api('alex', 'PUT', '/me/niche', { niche: 'dentists' });
-  assert.equal(r.status, 200); assert.equal(r.body.niche, 'Dentists', 'saved with the list spelling');
-  assert.equal((await api('alex', 'GET', '/me')).body.user.niche, 'Dentists');
-  // Bo sees Dentists as taken, with no hint of who has it
-  c = (await api('bo', 'GET', '/me/niches')).body;
-  const dent = c.niches.find((n) => n.name === 'Dentists');
-  assert.deepEqual(dent, { name: 'Dentists', mine: false, open: false });
-  assert.ok(!JSON.stringify(c).includes('Alex'), 'no names in the niche list');
-  const taken = await api('bo', 'PUT', '/me/niche', { niche: 'Dentists' });
-  assert.equal(taken.status, 409);
-  assert.ok(!/Alex/.test(taken.body.error), 'the refusal does not name the holder');
-  // an owner taking a niche from the Team page still sees who holds it
-  assert.match((await api('sam', 'PATCH', `/users/${id('Bo')}`, { niche: 'Dentists' })).body.error, /Alex Caller/);
-  // switching: uncalled and callback leads go back to the pool, booked meetings stay
-  const t = Date.now();
-  const add = (biz, status) => env.DB.prepare(`INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, city, state, industry, status, assigned_to)
-    VALUES (?, ?, 'manual', ?, '918-555-0100', ?, 'Tulsa', 'OK', 'Dentists', ?, ?)`).bind(t, t, biz, String(Math.floor(Math.random() * 1e10)).padStart(10, '9'), status, id('Alex')).run();
-  await add('Uncalled Dental', 'New'); await add('Callback Dental', 'Callback'); await add('Booked Dental', 'Meeting Booked');
-  assert.equal((await api('alex', 'GET', '/me/niches')).body.releasable, 2);
-  r = await api('alex', 'PUT', '/me/niche', { niche: 'Plumbers' });
-  assert.equal(r.status, 200); assert.equal(r.body.niche, 'Plumbers'); assert.equal(r.body.released, 2);
-  const owner = async (biz) => env.DB.prepare('SELECT assigned_to FROM leads WHERE business = ?').bind(biz).first('assigned_to');
-  assert.equal(await owner('Uncalled Dental'), null); assert.equal(await owner('Callback Dental'), null);
-  assert.equal(await owner('Booked Dental'), id('Alex'), 'booked meetings stay with the caller');
-  // Dentists is open again, and whoever picks it gets the released leads
-  assert.equal((await api('bo', 'GET', '/me/niches')).body.niches.find((n) => n.name === 'Dentists').open, true);
-  assert.equal((await api('bo', 'PUT', '/me/niche', { niche: 'Dentists' })).status, 200);
-  assert.equal(await owner('Uncalled Dental'), id('Bo')); assert.equal(await owner('Callback Dental'), id('Bo'));
-  assert.ok((await env.DB.prepare('SELECT COUNT(*) n FROM activity_log WHERE action = ? AND detail = ?').bind('niche_changed', 'Dentists to Plumbers').first('n')) >= 1, 'switches show on the owners\' Activity tab');
+test('callers pick their own open niche, share it with up to the cap, switch any time, and never see who else works it', async () => {
+  const cap = LEAD_AUTOFILL.callersPerNiche;
+  assert.equal(cap, 5, 'Tristan: 5 people per niche');
+  LEAD_AUTOFILL.callersPerNiche = 2; // a small cap so four test accounts can fill a niche
+  try {
+    const { env, api } = await setup();
+    const users = (await api('sam', 'GET', '/users')).body.users;
+    const id = (n) => users.find((u) => u.name.startsWith(n)).id;
+    // the list: every automatic-lead niche, open with spots left, and no names or ids
+    let c = (await api('alex', 'GET', '/me/niches')).body;
+    assert.equal(c.niche, null); assert.equal(c.cap, 2);
+    assert.equal(c.niches.length, LEAD_AUTOFILL.niches.length);
+    assert.ok(c.niches.every((n) => n.open && !n.mine && n.spotsLeft === 2));
+    assert.equal((await api('alex', 'PUT', '/me/niche', { niche: 'Basket weavers' })).status, 400, 'only niches on the list');
+    assert.equal((await api('alex', 'PUT', '/me/niche', { niche: '' })).status, 400, 'a caller cannot clear their niche');
+    let r = await api('alex', 'PUT', '/me/niche', { niche: 'dentists' });
+    assert.equal(r.status, 200); assert.equal(r.body.niche, 'Dentists', 'saved with the list spelling');
+    assert.equal((await api('alex', 'GET', '/me')).body.user.niche, 'Dentists');
+    assert.equal((await api('alex', 'PUT', '/me/niche', { niche: 'Dentists' })).status, 200, 'picking your own niche again is fine');
+    // one spot left, then Tristan takes it and Dentists is full
+    assert.deepEqual((await api('bo', 'GET', '/me/niches')).body.niches.find((n) => n.name === 'Dentists'), { name: 'Dentists', mine: false, open: true, spotsLeft: 1 });
+    assert.equal((await api('tristan', 'PUT', '/me/niche', { niche: 'Dentists' })).status, 200);
+    c = (await api('bo', 'GET', '/me/niches')).body;
+    assert.deepEqual(c.niches.find((n) => n.name === 'Dentists'), { name: 'Dentists', mine: false, open: false, spotsLeft: 0 });
+    assert.ok(!/Alex|Tristan/.test(JSON.stringify(c)), 'no names in the niche list');
+    const full = await api('bo', 'PUT', '/me/niche', { niche: 'Dentists' });
+    assert.equal(full.status, 409);
+    assert.ok(!/Alex|Tristan/.test(full.body.error), 'the refusal does not name who works it');
+    // owners on the Team page still see who works it
+    assert.match((await api('sam', 'PATCH', `/users/${id('Bo')}`, { niche: 'Dentists' })).body.error, /is full: (?=.*Alex Caller)(?=.*Tristan Kerr)/);
+    // new leads in a shared niche are split, each to one person only: the one with the fewest open leads
+    const t = Date.now();
+    let n = 0;
+    const add = (biz, status, who) => env.DB.prepare(`INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, city, state, industry, status, assigned_to)
+      VALUES (?, ?, 'manual', ?, '918-555-0100', ?, 'Tulsa', 'OK', 'Dentists', ?, ?)`).bind(t, t, biz, String(9180000000 + ++n), status, who).run();
+    for (let i = 0; i < 6; i++) await add(`Shared Dental ${i}`, 'New', null);
+    assert.equal(await assignByNiche(env), 6);
+    const count = async (who) => env.DB.prepare('SELECT COUNT(*) n FROM leads WHERE assigned_to = ?').bind(who).first('n');
+    assert.equal(await count(id('Alex')), 3); assert.equal(await count(id('Tristan')), 3);
+    assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM leads WHERE assigned_to IS NULL').first('n'), 0);
+    const alexLeads = (await api('alex', 'GET', '/leads?status=')).body.leads.map((l) => l.business);
+    const tristanLeads = (await env.DB.prepare('SELECT business FROM leads WHERE assigned_to = ?').bind(id('Tristan')).all()).results.map((l) => l.business);
+    assert.ok(alexLeads.length === 3 && !alexLeads.some((b) => tristanLeads.includes(b)), 'a caller sees only their own share');
+    // switching: uncalled and callback leads go to the others in the niche, booked meetings stay
+    await env.DB.prepare("UPDATE leads SET status = 'Callback' WHERE business = 'Shared Dental 1'").run();
+    await add('Booked Dental', 'Meeting Booked', id('Alex'));
+    assert.equal((await api('alex', 'GET', '/me/niches')).body.releasable, 3);
+    r = await api('alex', 'PUT', '/me/niche', { niche: 'Plumbers' });
+    assert.equal(r.status, 200); assert.equal(r.body.niche, 'Plumbers'); assert.equal(r.body.released, 3);
+    assert.equal(await count(id('Tristan')), 6, 'the released leads go to the other person in Dentists');
+    assert.equal(await env.DB.prepare('SELECT assigned_to FROM leads WHERE business = ?').bind('Booked Dental').first('assigned_to'), id('Alex'), 'booked meetings stay');
+    // a spot opened up
+    assert.equal((await api('bo', 'GET', '/me/niches')).body.niches.find((x) => x.name === 'Dentists').spotsLeft, 1);
+    assert.equal((await api('bo', 'PUT', '/me/niche', { niche: 'Dentists' })).status, 200);
+    assert.ok((await env.DB.prepare('SELECT COUNT(*) n FROM activity_log WHERE action = ? AND detail = ?').bind('niche_changed', 'Dentists to Plumbers').first('n')) >= 1, 'switches show on the owners\' Activity tab');
+  } finally { LEAD_AUTOFILL.callersPerNiche = cap; }
 });
 
 test('owners book any 30-minute slot 24/7; callers keep the hours and 48-hour notice', async () => {

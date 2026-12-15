@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { start, seed, SEED_PASSWORD } from './server.mjs';
 import { importLeads } from '../src/cc/api.js';
+import { LEAD_AUTOFILL } from '../src/config.js';
 
 const out = new URL('../test-results/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
@@ -506,9 +507,15 @@ try {
   await casey.fill('#l-email', 'casey@example.org'); await casey.fill('#l-pw', 'a long enough password'); await casey.click('#login-form button[type=submit]');
   await casey.waitForSelector('text=Pick your niche');
   assert.equal(await casey.locator('#cc-tabbar > *').count(), 0, 'no pages open until a niche is picked');
-  assert.ok(await casey.isDisabled('[data-niche="HVAC"]'), 'HVAC is taken (Bo has it)');
-  assert.match(await casey.textContent('[data-niche="HVAC"]'), /Taken/);
+  assert.match(await casey.textContent('[data-niche="HVAC"]'), /Open · 4 spots left/, 'Bo works HVAC: 4 of 5 spots left');
+  assert.match(await casey.textContent('[data-niche="Roofers"]'), /Open · 5 spots left/);
+  LEAD_AUTOFILL.callersPerNiche = 1; // a full niche looks like this
+  await casey.reload(); await casey.waitForSelector('text=Pick your niche');
+  assert.ok(await casey.isDisabled('[data-niche="HVAC"]'), 'a full niche cannot be picked');
+  assert.match(await casey.textContent('[data-niche="HVAC"]'), /Full/);
   assert.ok(!/Bo/.test(await casey.textContent('#view')), 'never says who has a taken niche');
+  LEAD_AUTOFILL.callersPerNiche = 5;
+  await casey.reload(); await casey.waitForSelector('[data-niche="HVAC"]:not([disabled])');
   await casey.screenshot({ path: out + 'cc-pick-niche-phone.png', fullPage: true });
   await casey.goto(url + '/team/#/leads'); await casey.waitForSelector('text=Pick your niche'); // no way around it by URL
   await casey.click('[data-niche="Roofers"]');

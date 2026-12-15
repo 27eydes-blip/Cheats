@@ -1238,16 +1238,16 @@ async function viewNiche(view, first = false) {
     go.addEventListener('click', () => choose(name, [go]));
     openDialog(`Switch to ${name}?`, el('div', {},
       el('p', { text: d.releasable
-        ? `Your ${d.releasable === 1 ? 'one uncalled or callback lead' : `${d.releasable} uncalled and callback leads`} in ${d.niche} go back to the pool for whoever takes ${d.niche} next. Meetings you already booked stay yours, and so does your pay for them.`
+        ? `Your ${d.releasable === 1 ? 'one uncalled or callback lead' : `${d.releasable} uncalled and callback leads`} in ${d.niche} go back to the pool and are shared out to the others working ${d.niche}. Meetings you already booked stay yours, and so does your pay for them.`
         : `Meetings you already booked stay yours, and so does your pay for them.` }),
-      el('p', { text: `Your list then fills with up to ${d.perCaller} new ${name} businesses. ${d.niche} opens up for someone else, so it may not be free if you want it back.` }),
+      el('p', { text: `Your list then fills with up to ${d.perCaller} new ${name} businesses. Your spot in ${d.niche} opens up for someone else, so it may be full if you want it back.` }),
       el('div', { class: 'actions start mt-2' }, go, el('button', { class: 'btn ghost', type: 'button', text: 'Cancel', onclick: () => $('#dlg').close() }))));
     go.focus();
   };
   const btns = [];
   const card = (n) => {
     const b = el('button', { type: 'button', class: 'niche-pick' + (n.mine ? ' mine' : n.open ? '' : ' taken'), 'data-niche': n.name, disabled: !n.open || null, 'aria-current': n.mine ? 'true' : null },
-      el('b', { text: n.name }), el('span', { text: n.mine ? 'Your niche' : n.open ? 'Open' : 'Taken' }));
+      el('b', { text: n.name }), el('span', { text: n.mine ? 'Your niche' : n.open ? `Open \u00b7 ${n.spotsLeft} ${n.spotsLeft === 1 ? 'spot' : 'spots'} left` : 'Full' }));
     if (n.open) { btns.push(b); b.addEventListener('click', () => (d.niche ? confirmSwitch(n.name) : choose(n.name, btns))); }
     return b;
   };
@@ -1255,9 +1255,9 @@ async function viewNiche(view, first = false) {
   put(view, el('div', { class: 'panel niche-page' },
     el('h1', { text: first ? 'Pick your niche' : 'Your niche' }),
     el('p', { class: 'muted', text: first
-      ? `Welcome to the team, ${ME.name.split(' ')[0]}. Pick the kind of business you want to call. Each niche has one caller, so you get every lead in it. Your list fills with up to ${d.perCaller} businesses right away and tops up every morning. You can switch to another open niche later.`
-      : `${d.niche ? `You call ${d.niche}. ` : ''}You can switch to any open niche whenever you like. Each niche has one caller.` }),
-    open ? null : el('p', { class: 'form-status error', text: 'Every niche is taken right now. Ask an owner to free one up.' }),
+      ? `Welcome to the team, ${ME.name.split(' ')[0]}. Pick the kind of business you want to call. Up to ${d.cap} people can work each niche, and every business goes to one of you only, so your list is yours alone. Your list fills with up to ${d.perCaller} businesses right away and tops up every morning. You can switch to another open niche later.`
+      : `${d.niche ? `You call ${d.niche}. ` : ''}You can switch to any open niche whenever you like. Up to ${d.cap} people work each niche, each with their own private list.` }),
+    open ? null : el('p', { class: 'form-status error', text: 'Every niche is full right now. Ask an owner to free up a spot.' }),
     el('div', { class: 'niche-grid', role: 'list' }, d.niches.map((n) => el('div', { role: 'listitem' }, card(n)))), st));
 }
 
@@ -1344,7 +1344,7 @@ async function viewTeam(view, msg) {
   const auto = niches.autofill;
   const names = [...new Set([...auto.niches.map((n) => n.name), ...niches.industries])];
   const list = el('datalist', { id: 'niche-list' }, names.map((i) => el('option', { value: i })));
-  const ownerOf = (name) => users.find((u) => u.active && u.niche && u.niche.trim().toLowerCase() === name.toLowerCase());
+  const inNiche = (name) => users.filter((u) => u.active && u.niche && u.niche.trim().toLowerCase() === name.toLowerCase()).map((u) => u.name);
   const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
   if (msg) status(st, msg);
   const patch = (u, body, okMsg) => async () => { try { await api('PATCH', `/users/${u.id}`, body); status(st, okMsg); } catch (e) { status(st, e.message, false); } };
@@ -1371,11 +1371,11 @@ async function viewTeam(view, msg) {
             : el('button', { class: `btn small ${u.active ? 'ghost' : ''}`, type: 'button', text: u.active ? 'Deactivate…' : 'Approve…', onclick: () => accountDialog(u, (m) => viewTeam(view, m)) })));
       })))),
     el('p', { class: 'small muted', text: 'Owner accounts (Sam and Tristan) are protected: nobody can change them from here, not even the other owner. Only the person who owns an account can change its password (the Password button at the top). New callers sign up with Create account on the sign-in page; approve only people you know.' }),
-    el('p', { class: 'small muted', text: 'Each person owns one niche. Callers pick their own open niche when they are approved and can switch to any open one later; you can still change a caller\u2019s niche here. Owners can set their own niche (in your row) and then call from the Call tab like a caller, but not the other owner\u2019s. Pick one from the list so automatic leads can fill it. Their leads are private to them. Changing or clearing a niche hands that person\u2019s uncalled and callback leads back to the pool; booked meetings stay with them.' }),
+    el('p', { class: 'small muted', text: `Each person works one niche, and up to ${auto.callersPerNiche} people can share a niche; every lead goes to one of them only, so lists stay private. New and handed-back leads go to whoever in that niche has the fewest open leads. Callers pick their own open niche when they are approved and can switch to any open one later; you can still change a caller\u2019s niche here. Owners can set their own niche (in your row) and then call from the Call tab like a caller, but not the other owner\u2019s. Pick one from the list so automatic leads can fill it. Their leads are private to them. Changing or clearing a niche hands that person\u2019s uncalled and callback leads back to the pool; booked meetings stay with them.` }),
     el('div', { class: 'panel mt-2' }, el('h2', { text: `Automatic leads (${auto.area})` }),
       el('p', { class: 'small muted', text: `Give a caller one of these niches and their To call list fills itself: every morning (and whenever they run low) it is topped up to ${auto.perCaller} new businesses, nearest to ${auto.home || 'home'} first. Numbers on the do-not-call list and numbers already in your leads are skipped. ${auto.lastSync ? `Business list last refreshed ${fmtTime(auto.lastSync)}.` : 'The business list has not been loaded yet.'}` }),
-      el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Niche', 'Businesses waiting', 'Caller'].map((t) => el('th', { scope: 'col', text: t })))),
-        el('tbody', {}, auto.niches.map((n) => el('tr', {}, el('td', { text: n.name }), el('td', { class: 'num', text: n.waiting.toLocaleString() }), el('td', { text: ownerOf(n.name)?.name || 'Nobody yet' })))))),
+      el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Niche', 'Businesses waiting', 'Working it'].map((t) => el('th', { scope: 'col', text: t })))),
+        el('tbody', {}, auto.niches.map((n) => el('tr', {}, el('td', { text: n.name }), el('td', { class: 'num', text: n.waiting.toLocaleString() }), el('td', { text: inNiche(n.name).length ? `${inNiche(n.name).join(', ')} (${inNiche(n.name).length} of ${auto.callersPerNiche})` : 'Nobody yet' })))))),
       el('p', { class: 'small muted', text: auto.credit })),
     el('div', { class: 'panel mt-2' }, el('h2', { text: 'Leads with no caller yet' }),
       niches.unowned.length ? el('ul', { class: 'unowned' }, niches.unowned.map((x) => el('li', {}, el('b', { text: x.industry || '(no industry)' }), ` · ${x.n} lead${x.n === 1 ? '' : 's'}`)))
