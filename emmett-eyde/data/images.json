@@ -3,10 +3,22 @@
     "base": "emmett-eyde-point-guard",
     "widths": [
       640,
-      1024
+      1024,
+      1206
     ],
     "width": 1206,
     "height": 1962
+  },
+  "heroCutout": {
+    "base": "emmett-eyde-point-guard-cutout",
+    "widths": [
+      640,
+      1024,
+      1206
+    ],
+    "width": 1206,
+    "height": 1962,
+    "alphaOnly": true
   },
   "about": {
     "base": "emmett-eyde-basketball",
@@ -21,7 +33,8 @@
     "base": "emmett-eyde-starting-lineup",
     "widths": [
       640,
-      1024
+      1024,
+      1148
     ],
     "width": 1148,
     "height": 2041
@@ -30,7 +43,8 @@
     "base": "emmett-eyde-dribble",
     "widths": [
       640,
-      1024
+      1024,
+      1206
     ],
     "width": 1206,
     "height": 1571
@@ -39,7 +53,8 @@
     "base": "emmett-eyde-lansing-catholic",
     "widths": [
       640,
-      1024
+      1024,
+      1045
     ],
     "width": 1045,
     "height": 2274

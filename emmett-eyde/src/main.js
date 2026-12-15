@@ -2,6 +2,60 @@
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.documentElement.classList.add("js");
+
+  // ---- Top bar gets a background once you scroll past the top
+  const bar = $(".topbar");
+  const onScroll = () => bar?.classList.toggle("scrolled", window.scrollY > 40);
+  onScroll();
+  window.addEventListener("scroll", onScroll, { passive: true });
+
+  // ---- Reveal sections as they scroll into view; count stats up once
+  const countUp = (el) => {
+    const target = Number.parseFloat(el.dataset.count);
+    if (!Number.isFinite(target) || calm) return;
+    const decimals = (el.dataset.count.split(".")[1] || "").length;
+    const start = performance.now();
+    const step = (t) => {
+      const p = Math.min(1, (t - start) / 1400);
+      el.textContent = (target * (1 - (1 - p) ** 3)).toFixed(decimals);
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  if ("IntersectionObserver" in window) {
+    const seen = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          e.target.classList.add("in");
+          for (const n of $$("[data-count]", e.target)) countUp(n);
+          seen.unobserve(e.target);
+        }
+      },
+      { rootMargin: "0px 0px -10% 0px" },
+    );
+    for (const el of $$(".rv")) seen.observe(el);
+  } else {
+    for (const el of $$(".rv")) el.classList.add("in");
+  }
+
+  // ---- Photo viewer
+  const box = $("#lightbox");
+  if (box?.showModal) {
+    const img = $("img", box);
+    for (const shot of $$(".shot[data-full]")) {
+      $(".shot-btn", shot)?.addEventListener("click", () => {
+        img.src = shot.dataset.full;
+        img.alt = $("img", shot)?.alt || "";
+        box.showModal();
+      });
+    }
+    box.addEventListener("click", (e) => {
+      if (e.target === box || e.target.closest(".lb-close")) box.close();
+    });
+  }
 
   // ---- Schedule: mark past games and highlight the next one (uses the visitor's date, not the build date)
   const d = new Date();
@@ -59,7 +113,7 @@
   // ---- Contact form with Cloudflare Turnstile (script loads only when the form is near the screen)
   const form = $("#contact-form");
   if (!form) return;
-  const box = $("#turnstile", form);
+  const tsBox = $("#turnstile", form);
   const status = $(".status", form);
   const button = $("button[type=submit]", form);
   let widgetId = null;
@@ -74,7 +128,7 @@
     if (loading) return;
     loading = true;
     window.onTurnstileLoad = () => {
-      widgetId = window.turnstile.render(box, { sitekey: box.dataset.sitekey, theme: "dark", action: "contact" });
+      widgetId = window.turnstile.render(tsBox, { sitekey: tsBox.dataset.sitekey, theme: "dark", action: "contact" });
     };
     const s = document.createElement("script");
     s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad";

@@ -90,24 +90,28 @@ ${formats.map(([ext, type]) => `        <source type="${type}" srcset="${srcsetF
         <img src="${largest(img)}" srcset="${srcsetFor(img, "jpg")}" sizes="${sizes}" width="${img.width}" height="${img.height}" alt="${esc(alt)}"${style ? ` style="${style}"` : ""} ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">
       </picture>`;
 }
-const sizes = "(min-width: 960px) 55vw, 100vw";
+const sizes = "(min-width: 600px) 100vw, 140vw";
 const hero = images.hero;
 const ogImage = existsSync(join(root, "public/images/emmett-eyde-og.jpg"))
   ? `${baseUrl}/images/emmett-eyde-og.jpg`
   : `${baseUrl}${largest(hero)}`;
-const heroPicture = picture("hero", {
-  alt: site.photo.alt,
-  sizes,
-  eager: true,
-});
+const heroPicture = picture("hero", { alt: site.photo.alt, sizes, eager: true });
+const cut = images.heroCutout;
+const heroCutout = cut
+  ? `<picture>
+${formats.map(([ext, type]) => `          <source type="${type}" srcset="${srcsetFor(cut, ext)}" sizes="${sizes}">`).join("\n")}
+          <img src="${imgPath(cut, cut.widths.at(-1), "webp")}" width="${cut.width}" height="${cut.height}" alt="" fetchpriority="high" decoding="async">
+        </picture>`
+  : "";
 const aboutPicture = site.aboutPhoto
   ? picture("about", { alt: site.aboutPhoto.alt, sizes: "(min-width: 960px) 22rem, (min-width: 640px) 45vw, 100vw" })
   : "";
 const gallery = (site.gallery || []).filter((g) => images[g.photo]);
 const galleryItems = gallery
   .map(
-    (g) => `<figure class="shot">
+    (g) => `<figure class="shot" data-full="${largest(images[g.photo])}">
             ${picture(g.photo, { alt: g.alt, sizes: "(min-width: 960px) 20vw, (min-width: 640px) 50vw, 100vw", style: g.focus ? `object-position:${g.focus}` : "" })}
+            <button class="shot-btn" type="button" aria-label="View larger photo: ${esc(g.alt)}"></button>
             ${g.credit ? `<figcaption>Photo: ${esc(g.credit)}</figcaption>` : ""}
           </figure>`,
   )
@@ -141,7 +145,7 @@ const keyStats = [
   ["spg", "Steals"],
 ]
   .filter(([k]) => season[k] != null)
-  .map(([k, label]) => `<div class="kstat"><span class="kv">${fmtStat(season[k])}</span><span class="kl">${label} / game</span></div>`)
+  .map(([k, label]) => `<div class="kstat"><span class="kv" data-count="${fmtStat(season[k])}">${fmtStat(season[k])}</span><span class="kl">${label} per game</span></div>`)
   .join("");
 
 const dayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
@@ -157,7 +161,7 @@ const scheduleRows = games
         ? `<span class="res">Final</span>`
         : `<span class="res up">Upcoming</span>`;
     return `<li class="game" data-date="${esc(g.date)}"${res ? ' data-final="1"' : ""}>
-            <time datetime="${esc(g.date)}">${dayFmt.format(d)}</time>
+            <time datetime="${esc(g.date)}"><b>${d.toLocaleString("en-US", { day: "numeric", timeZone: "UTC" })}</b><span>${d.toLocaleString("en-US", { month: "short", timeZone: "UTC" })}<br>${d.toLocaleString("en-US", { weekday: "short", timeZone: "UTC" })}</span></time>
             <span class="opp"><span class="ha">${g.home ? "vs" : "@"}</span> ${esc(g.opponent)}</span>
             ${status}
           </li>`;
@@ -300,7 +304,7 @@ const html = `<!doctype html>
   <link rel="canonical" href="${pageUrl}">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="author" content="Emmett Eyde">
-  <meta name="theme-color" content="#0a0b0d">
+  <meta name="theme-color" content="#070b14">
   <meta property="og:type" content="profile">
   <meta property="og:site_name" content="Emmett Eyde">
   <meta property="og:title" content="${esc(`Emmett Eyde | ${tagline}`)}">
@@ -322,15 +326,17 @@ const html = `<!doctype html>
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
-  <link rel="preload" href="/fonts/barlow-condensed-800-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/anton-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" as="image" type="image/avif" imagesrcset="${srcsetFor(hero, "avif")}" imagesizes="${sizes}" fetchpriority="high">
+  ${cut ? `<link rel="preload" as="image" type="image/avif" imagesrcset="${srcsetFor(cut, "avif")}" imagesizes="${sizes}">` : ""}
   <style>${css}</style>
   <script type="application/ld+json">${jsonLd}</script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="topbar">
-    <a class="mark" href="#top" aria-label="Emmett Eyde, home"><span>EE</span><b>#${esc(site.jersey)}</b></a>
+    <a class="mark" href="#top" aria-label="Emmett Eyde, home"><b>${esc(site.jersey)}</b><span>Emmett Eyde</span></a>
     <nav aria-label="Sections">
       <a href="#about">About</a>${press.length ? `<a href="#scouting">Scouting</a>` : ""}<a href="#stats">Stats</a><a href="#film">Film</a>${gallery.length ? `<a href="#photos">Photos</a>` : ""}<a href="#schedule">Schedule</a><a href="#academics">Academics</a><a href="#contact">Contact</a>
     </nav>
@@ -338,32 +344,38 @@ const html = `<!doctype html>
 
   <main id="main">
     <section class="hero" id="top">
-      <div class="hero-media">
+      <div class="hero-layer hero-bg">
       ${heroPicture}
       </div>
-      <div class="hero-copy">
-        <p class="eyebrow">${esc(site.schoolShort)} · Varsity Basketball</p>
-        <h1><span class="name">Emmett <em>Eyde</em></span><span class="tagline">${esc(tagline)}</span></h1>
-        ${site.headline ? `<p class="lede">${esc(site.headline)}</p>` : ""}
-        <ul class="chips" aria-label="Quick facts">
-          <li><b>${esc(site.positionShort)}</b>Position</li>
-          <li><b>${esc(site.height)}</b>Height</li>
-          <li><b>${site.classYear}</b>Class</li>
-          ${ppg ? `<li class="accent"><b>${ppg}</b>PPG</li>` : ""}
-        </ul>
+      <h1 class="hero-name"><span class="w1">Emmett</span> <span class="w2">Eyde</span></h1>
+      ${heroCutout ? `<div class="hero-layer hero-cut" aria-hidden="true">
+        ${heroCutout}
+      </div>` : ""}
+      <div class="hero-bar">
+        <div class="hero-id">
+          <p class="eyebrow">${esc(site.schoolShort)} · Varsity Basketball</p>
+          <p class="tagline">${esc(tagline)}</p>
+        </div>
+        <dl class="hero-stats">
+          ${ppg ? `<div class="accent"><dt>PPG</dt><dd>${ppg}</dd></div>` : ""}
+          <div><dt>Pos</dt><dd>${esc(site.positionShort)}</dd></div>
+          <div><dt>Height</dt><dd>${esc(site.height)}</dd></div>
+          <div><dt>Class</dt><dd>${site.classYear}</dd></div>
+        </dl>
         <div class="ctas">
-          <a class="btn" href="#film">Watch film</a>
+          <a class="btn" href="${film.length ? "#film" : "#photos"}">${film.length ? "Watch film" : "See photos"} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>
           <a class="btn ghost" href="#contact">Contact</a>
         </div>
       </div>
-      <span class="bignum" aria-hidden="true">${esc(site.jersey)}</span>
     </section>
+
+    <div class="ticker" aria-hidden="true"><div class="track">${Array(2).fill(`<span>${["Emmett Eyde", "Point Guard", `Class of ${site.classYear}`, esc(site.schoolShort), `#${esc(site.jersey)}`, ppg ? `${ppg} PPG` : ""].filter(Boolean).map((t) => `${t}<i></i>`).join("")}</span>`).join("")}</div></div>
 
     <section id="about" class="band{{ALT}}">
       <div class="wrap two">
         <div>
-          <h2 class="h"><span>{{N}}</span>About Emmett</h2>
-${aboutPicture ? `          <figure class="portrait">${aboutPicture}</figure>` : ""}
+          <h2 class="h rv"><span class="n">{{N}}</span>About Emmett</h2>
+${aboutPicture ? `          <figure class="portrait rv">${aboutPicture}</figure>` : ""}
         </div>
         <div class="prose">
 ${site.bio.map((p) => `          <p>${esc(p)}</p>`).join("\n")}
@@ -382,7 +394,7 @@ ${site.club && filled(site.club.team) ? `            <div><dt>Club team</dt><dd>
 
 ${press.length ? `    <section id="scouting" class="band{{ALT}}">
       <div class="wrap">
-        <h2 class="h"><span>{{N}}</span>Scouting Report</h2>
+        <h2 class="h rv"><span class="n">{{N}}</span>Scouting Report</h2>
         <div class="press">
           ${pressItems}
         </div>
@@ -391,8 +403,8 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
 
 ` : ""}    <section id="stats" class="band{{ALT}}">
       <div class="wrap">
-        <h2 class="h"><span>{{N}}</span>Emmett Eyde Stats</h2>
-        <div class="kstats">${keyStats}</div>
+        <h2 class="h rv"><span class="n">{{N}}</span>Emmett Eyde Stats</h2>
+        <div class="kstats rv">${keyStats}</div>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Season averages">
           <table class="stats">
             <caption>Season averages${stats.updated ? ` · updated <time datetime="${esc(stats.updated)}">${dayFmt.format(new Date(`${stats.updated}T12:00:00Z`))}</time>` : ""}</caption>
@@ -408,7 +420,7 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
 
     <section id="film" class="band{{ALT}}">
       <div class="wrap">
-        <h2 class="h"><span>{{N}}</span>Highlight Film</h2>
+        <h2 class="h rv"><span class="n">{{N}}</span>Highlight Film</h2>
         <div class="film">
           ${filmCards}
         </div>
@@ -417,7 +429,7 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
 
 ${gallery.length ? `    <section id="photos" class="band{{ALT}}">
       <div class="wrap">
-        <h2 class="h"><span>{{N}}</span>Emmett Eyde Photos</h2>
+        <h2 class="h rv"><span class="n">{{N}}</span>Emmett Eyde Photos</h2>
         <div class="gallery">
           ${galleryItems}
         </div>
@@ -426,7 +438,7 @@ ${gallery.length ? `    <section id="photos" class="band{{ALT}}">
 
 ` : ""}    <section id="schedule" class="band{{ALT}}">
       <div class="wrap">
-        <h2 class="h"><span>{{N}}</span>${esc(schedule.season)} Schedule</h2>
+        <h2 class="h rv"><span class="n">{{N}}</span>${esc(schedule.season)} Schedule</h2>
         <ol class="games">
           ${scheduleRows}
         </ol>
@@ -435,7 +447,7 @@ ${gallery.length ? `    <section id="photos" class="band{{ALT}}">
 
     <section id="academics" class="band{{ALT}}">
       <div class="wrap two">
-        <h2 class="h"><span>{{N}}</span>Academics</h2>
+        <h2 class="h rv"><span class="n">{{N}}</span>Academics</h2>
         <div class="acad">
           ${academics}
         </div>
@@ -445,7 +457,7 @@ ${gallery.length ? `    <section id="photos" class="band{{ALT}}">
     <section id="contact" class="band{{ALT}}">
       <div class="wrap two">
         <div>
-          <h2 class="h"><span>{{N}}</span>Contact</h2>
+          <h2 class="h rv"><span class="n">{{N}}</span>Contact</h2>
           <p class="muted">Coaches, recruiters and media: send a message and Emmett's family will get back to you.</p>
         </div>
         <form class="contact" id="contact-form" action="/api/contact" method="post" novalidate>
@@ -477,7 +489,7 @@ ${gallery.length ? `    <section id="photos" class="band{{ALT}}">
 
     <section id="links" class="band{{ALT}}">
       <div class="wrap">
-        <h2 class="h"><span>{{N}}</span>Follow Emmett</h2>
+        <h2 class="h rv"><span class="n">{{N}}</span>Follow Emmett</h2>
         ${links.length ? `<ul class="socials">\n${linkList}\n        </ul>` : `<p class="muted">Profiles coming soon.</p>`}
       </div>
     </section>
@@ -487,6 +499,10 @@ ${gallery.length ? `    <section id="photos" class="band{{ALT}}">
     <p><strong>Emmett Eyde</strong> · #${esc(site.jersey)} · ${esc(site.position)} · Class of ${site.classYear} · ${esc(school)}, ${esc(site.city)}, ${esc(site.state)}</p>
     <p class="muted small">© ${new Date().getFullYear()} Emmett Eyde. Official athlete profile.${credits.length ? ` Photos: ${credits.map(esc).join(", ")}.` : ""}</p>
   </footer>
+  <dialog class="lightbox" id="lightbox" aria-label="Photo">
+    <button class="lb-close" type="button" aria-label="Close photo">×</button>
+    <img alt="">
+  </dialog>
   <script src="/main.js" defer></script>
 </body>
 </html>
@@ -508,7 +524,7 @@ writeFileSync(join(out, "index.html"), page);
 
 writeFileSync(
   join(out, "404.html"),
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | Emmett Eyde</title><meta name="robots" content="noindex"><link rel="icon" href="/favicon.svg"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0b0d;color:#f3f4f6;font:600 1.1rem system-ui,sans-serif;text-align:center}a{color:${site.colors.primary}}</style></head><body><div><h1>Page not found</h1><p><a href="/">Go to Emmett Eyde's profile</a></p></div></body></html>`,
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | Emmett Eyde</title><meta name="robots" content="noindex"><link rel="icon" href="/favicon.svg"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#070b14;color:#f4f7fb;font:600 1.1rem system-ui,sans-serif;text-align:center}a{color:${site.colors.primary}}</style></head><body><div><h1>Page not found</h1><p><a href="/">Go to Emmett Eyde's profile</a></p></div></body></html>`,
 );
 
 writeFileSync(
@@ -534,8 +550,8 @@ writeFileSync(
       short_name: "Emmett Eyde",
       start_url: "/",
       display: "standalone",
-      background_color: "#0a0b0d",
-      theme_color: "#0a0b0d",
+      background_color: "#070b14",
+      theme_color: "#070b14",
       icons: [
         { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
         { src: "/icon-512.png", sizes: "512x512", type: "image/png" },

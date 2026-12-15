@@ -33,7 +33,7 @@ async function responsive(key, file, baseName) {
   const img = sharp(file).rotate(); // apply EXIF orientation; metadata is dropped on output
   const { width, height } = await img.clone().toBuffer({ resolveWithObject: true }).then((r) => r.info);
   let widths = [640, 1024, 1600].filter((w) => w <= width);
-  if (!widths.length || width - widths.at(-1) > 200) widths.push(width);
+  if (!widths.length || width > widths.at(-1)) widths.push(width);
   for (const w of widths) {
     const r = img.clone().resize({ width: w });
     const name = `${baseName}-${w}`;
@@ -46,9 +46,25 @@ async function responsive(key, file, baseName) {
 }
 
 // Remove images from an earlier run so stale sizes don't linger
-for (const f of readdirSync(outDir)) if (/\.(avif|webp|jpg)$/.test(f)) unlinkSync(join(outDir, f));
+for (const f of readdirSync(outDir)) if (/\.(avif|webp|jpg)$/.test(f) && f !== "emmett-eyde-og.jpg") unlinkSync(join(outDir, f));
 
 await responsive("hero", src, site.photo.base);
+
+// Optional cut-out of the players from the hero photo (same size, transparent background).
+// The page lays it exactly over the hero so his name can sit behind him.
+const cut = join(root, "photos/hero-cutout.png");
+if (existsSync(cut)) {
+  const img = sharp(cut);
+  const { width, height } = await img.metadata();
+  const widths = manifest.hero.widths;
+  for (const w of widths) {
+    const r = img.clone().resize({ width: w });
+    await r.clone().avif({ quality: 60, effort: 6 }).toFile(join(outDir, `${site.photo.base}-cutout-${w}.avif`));
+    await r.clone().webp({ quality: 82, alphaQuality: 90 }).toFile(join(outDir, `${site.photo.base}-cutout-${w}.webp`));
+  }
+  manifest.heroCutout = { base: `${site.photo.base}-cutout`, widths, width, height, alphaOnly: true };
+  console.log(`  heroCutout: ${widths.join(", ")}w`);
+}
 const aboutSrc = find("about");
 if (aboutSrc && site.aboutPhoto) await responsive("about", aboutSrc, site.aboutPhoto.base);
 for (const g of site.gallery || []) {
