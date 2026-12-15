@@ -90,6 +90,16 @@
   "film": [
     {
       "type": "video",
+      "src": "/video/emmett-eyde-highlight-3.mp4",
+      "poster": "/video/emmett-eyde-highlight-3-poster.jpg",
+      "ratio": "1016/720",
+      "duration": "PT5S",
+      "title": "Emmett Eyde highlight @ Eastern",
+      "uploadDate": "2026-12-15",
+      "description": "Emmett Eyde, Lansing Catholic freshman point guard (#5, Class of 2030), in varsity action at Lansing Eastern."
+    },
+    {
+      "type": "video",
       "src": "/video/emmett-eyde-highlight-1.mp4",
       "poster": "/video/emmett-eyde-highlight-1-poster.jpg",
       "ratio": "960/536",
@@ -107,6 +117,16 @@
       "title": "Emmett Eyde highlight @ Swartz Creek (2)",
       "uploadDate": "2026-12-15",
       "description": "Emmett Eyde, Lansing Catholic freshman point guard (#5, Class of 2030), in varsity action at Swartz Creek."
+    },
+    {
+      "type": "video",
+      "src": "/video/emmett-eyde-highlight-4.mp4",
+      "poster": "/video/emmett-eyde-highlight-4-poster.jpg",
+      "ratio": "1280/720",
+      "duration": "PT4S",
+      "title": "Emmett Eyde highlight vs Williamston",
+      "uploadDate": "2026-12-15",
+      "description": "Emmett Eyde, Lansing Catholic freshman point guard (#5, Class of 2030), in varsity action at home against Williamston."
     },
     {
       "type": "youtube",
