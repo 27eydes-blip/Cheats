@@ -150,6 +150,9 @@ const keyStats = [
 
 const dayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const games = [...schedule.games].sort((a, b) => a.date.localeCompare(b.date));
+const wins = games.filter((g) => /^W/i.test(g.result || "")).length;
+const losses = games.filter((g) => /^L/i.test(g.result || "")).length;
+const record = wins + losses ? `${wins}-${losses}` : "";
 const scheduleRows = games
   .map((g) => {
     const d = new Date(`${g.date}T12:00:00Z`);
@@ -160,10 +163,13 @@ const scheduleRows = games
       : g.date < today
         ? `<span class="res">Final</span>`
         : `<span class="res up">Upcoming</span>`;
+    const logo = g.logo ? `<img class="logo" src="/images/logos/${esc(g.logo)}" alt="" width="40" height="40" loading="lazy" decoding="async">` : `<span class="logo blank" aria-hidden="true"></span>`;
+    const pts = res && g.points != null ? `<span class="pts"><b>${esc(g.points)}</b> pts</span>` : "";
     return `<li class="game" data-date="${esc(g.date)}"${res ? ' data-final="1"' : ""}>
             <time datetime="${esc(g.date)}"><b>${d.toLocaleString("en-US", { day: "numeric", timeZone: "UTC" })}</b><span>${d.toLocaleString("en-US", { month: "short", timeZone: "UTC" })}<br>${d.toLocaleString("en-US", { weekday: "short", timeZone: "UTC" })}</span></time>
-            <span class="opp"><span class="ha">${g.home ? "vs" : "@"}</span> ${esc(g.opponent)}</span>
-            ${status}
+            ${logo}
+            <span class="opp"><span class="ha">${g.home ? "vs" : "@"}</span> ${esc(g.opponent)}${g.league ? ` <span class="tag">League</span>` : ""}</span>
+            <span class="out">${status}${pts}</span>
           </li>`;
   })
   .join("\n");
@@ -353,7 +359,7 @@ const html = `<!doctype html>
       </div>` : ""}
       <div class="hero-bar">
         <div class="hero-id">
-          <p class="eyebrow">${esc(site.schoolShort)} · Varsity Basketball</p>
+          <p class="eyebrow${site.schoolLogo ? " has-logo" : ""}">${site.schoolLogo ? `<img src="/images/logos/${esc(site.schoolLogo)}" alt="${esc(site.schoolShort)} Cougars logo" width="32" height="32">` : ""}${esc(site.schoolShort)} · Varsity Basketball</p>
           <p class="tagline">${esc(tagline)}</p>
         </div>
         <dl class="hero-stats">
@@ -439,6 +445,7 @@ ${gallery.length ? `    <section id="photos" class="band{{ALT}}">
 ` : ""}    <section id="schedule" class="band{{ALT}}">
       <div class="wrap">
         <h2 class="h rv"><span class="n">{{N}}</span>${esc(schedule.season)} Schedule</h2>
+        ${record ? `<p class="record rv">${site.schoolLogo ? `<img src="/images/logos/${esc(site.schoolLogo)}" alt="" width="48" height="48">` : ""}<span><b>${record}</b> ${esc(site.schoolShort)} record</span></p>` : ""}
         <ol class="games">
           ${scheduleRows}
         </ol>

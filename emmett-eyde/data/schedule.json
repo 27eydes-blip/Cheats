@@ -1,12 +1,42 @@
 {
-  "_readme": "Game schedule. Dates are YYYY-MM-DD. home: true for home games, false for away. Add result like \"W 64-58\" or \"L 51-55\" after a game. Games show as 'Upcoming' until they have a result. Only list team games that are already public on the school/MaxPreps schedule: no practices, workouts or other personal routines.",
+  "_readme": "Game schedule. Dates are YYYY-MM-DD. home: true for home games, false for away. league: true for league games (shows a League tag). After a game add result like \"W 64-58\" and Emmett's points. logo is a file in public/images/logos/ (96x96 .webp). Games show as 'Upcoming' until they have a result. Only list team games that are already public on the school/MaxPreps schedule: no practices, workouts or other personal routines.",
   "season": "2026-27",
   "games": [
-    { "date": "2026-12-05", "opponent": "[OPPONENT]", "home": true,  "result": "" },
-    { "date": "2026-12-12", "opponent": "[OPPONENT]", "home": false, "result": "" },
-    { "date": "2026-12-19", "opponent": "[OPPONENT]", "home": true,  "result": "" },
-    { "date": "2027-01-06", "opponent": "[OPPONENT]", "home": false, "result": "" },
-    { "date": "2027-01-09", "opponent": "[OPPONENT]", "home": true,  "result": "" },
-    { "date": "2027-01-13", "opponent": "[OPPONENT]", "home": false, "result": "" }
+    {
+      "date": "2026-12-01",
+      "opponent": "Williamston",
+      "logo": "williamston.webp",
+      "home": true,
+      "league": false,
+      "result": "W 56-54",
+      "points": 16
+    },
+    {
+      "date": "2026-12-04",
+      "opponent": "Swartz Creek",
+      "logo": "swartz-creek.webp",
+      "home": false,
+      "league": false,
+      "result": "L 70-67",
+      "points": 21
+    },
+    {
+      "date": "2026-12-08",
+      "opponent": "Eastern",
+      "logo": "eastern.webp",
+      "home": false,
+      "league": false,
+      "result": "W 60-52",
+      "points": 11
+    },
+    {
+      "date": "2026-12-10",
+      "opponent": "Olivet",
+      "logo": "olivet.webp",
+      "home": false,
+      "league": true,
+      "result": "W 50-46",
+      "points": 15
+    }
   ]
 }
