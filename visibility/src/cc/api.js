@@ -1,7 +1,7 @@
 // Command Center API (/api/cc/*). Every route needs a signed-in user. Admin-only routes are marked.
 // Callers never receive deal totals, revenue, other callers' payouts, or other users' private notes. They see only their own commission (GET /my/commission).
 
-import { json, readJson, HttpError, str, EMAIL_RE, randomToken } from '../http.js';
+import { json, readJson, HttpError, str, isWriteLimit, WRITE_LIMIT_MESSAGE, EMAIL_RE, randomToken } from '../http.js';
 import { requireUser, login, logout, changePassword, hashPassword, passwordProblem } from './auth.js';
 import { STATUSES, OUTCOMES, RETRY_MS, completeLead } from './constants.js';
 import { scoreLead, cityKey, REQUIRED_FOR } from './queue.js';
@@ -23,7 +23,7 @@ import { createPaymentLink, ensureStripeSchema, startBilling, stripeApi, stripeC
 import { homeData, dayBounds } from './home.js';
 import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
-import { topUp, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
+import { topUp, topUpIfPossible, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
 import { moneyData, ensureMoneySchema } from './money.js';
 import { boardData, isHiddenFromCallers } from './board.js';
 
@@ -194,7 +194,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
 
   // ---------- leads ----------
   if (path === '/leads' && m === 'GET') {
-    await topUp(env, me.id); // anyone with a niche who worked through the list gets more right away
+    await topUpIfPossible(env, me.id); // anyone with a niche who worked through the list gets more right away
     const status = url.searchParams.get('status');
     const q = str(url.searchParams.get('q') || '', 80).toLowerCase();
     const page = Math.max(0, int(url.searchParams.get('page') || 0) || 0);
@@ -696,12 +696,17 @@ async function notesFor(env, me, leadId) {
   return out;
 }
 
+// a write that may be skipped: null when today's D1 writes are used up
+async function writeIfPossible(fn) {
+  try { return await fn(); } catch (e) { if (isWriteLimit(e)) return null; throw e; }
+}
+
 // One lead at a time, best first (see src/cc/queue.js). Skipped leads go back to the list.
 async function nextLead(env, me, admin, skip) {
   // an owner with a niche calls their own list like a caller; without one they can pick up unassigned leads
   const ownList = !admin || Boolean(await nicheOf(env, me.id));
-  await topUp(env, me.id);
-  if (skip) await env.DB.prepare('UPDATE leads SET locked_by = NULL, locked_until = NULL WHERE id = ? AND locked_by = ?').bind(skip, me.id).run();
+  await topUpIfPossible(env, me.id);
+  if (skip) await writeIfPossible(() => env.DB.prepare('UPDATE leads SET locked_by = NULL, locked_until = NULL WHERE id = ? AND locked_by = ?').bind(skip, me.id).run());
   const t = now();
   const { results } = await env.DB.prepare(`SELECT l.*, a.score AS audit_score FROM leads l LEFT JOIN audits a ON a.token = l.audit_token
     WHERE l.status IN ('New', 'No Answer', 'Callback', 'Called')
@@ -725,8 +730,10 @@ async function nextLead(env, me, admin, skip) {
   const ranked = results.map((l) => ({ l, r: scoreLead(l, callingWindow(l.state, l.timezone, t), { now: t, winCities }) }))
     .sort((a, b) => b.r.score - a.r.score || a.l.id - b.l.id);
   for (const { l, r } of ranked) {
-    const u = await env.DB.prepare('UPDATE leads SET locked_by = ?, locked_until = ? WHERE id = ? AND (locked_by IS NULL OR locked_by = ? OR locked_until < ?)')
-      .bind(me.id, t + CALLER_GOALS.leadLockMinutes * 60e3, l.id, me.id, t).run();
+    const u = await writeIfPossible(() => env.DB.prepare('UPDATE leads SET locked_by = ?, locked_until = ? WHERE id = ? AND (locked_by IS NULL OR locked_by = ? OR locked_until < ?)')
+      .bind(me.id, t + CALLER_GOALS.leadLockMinutes * 60e3, l.id, me.id, t).run());
+    // out of writes for today: still show the best lead (it is on this person's own list), unlocked
+    if (!u) return { ...(await leadDetail(env, me, l.id)), why: r.why, left: ranked.length - 1, saveWarning: WRITE_LIMIT_MESSAGE };
     if (u.meta.changes === 1) return { ...(await leadDetail(env, me, l.id)), why: r.why, left: ranked.length - 1 };
   }
   if (!admin && !(await nicheOf(env, me.id))) return { lead: null, message: 'You have not picked a niche yet. Pick one on the Niche page and its leads show up here.' };

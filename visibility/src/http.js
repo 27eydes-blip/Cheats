@@ -51,6 +51,12 @@ export class HttpError extends Error {
   constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; }
 }
 
+// Cloudflare's free plan allows 100,000 D1 row writes a day (all databases together). Past that, every
+// write fails until midnight UTC (7 PM Eastern in winter, 8 PM in summer) while reads keep working.
+export const isWriteLimit = (e) => /row write limit|exceeded D1's free tier/i.test(String((e && e.message) || e || ''));
+export const WRITE_LIMIT_MESSAGE = 'The team database has used up today\'s free daily saves, so this change could not be saved. '
+  + 'Everything saved earlier is safe. Saving works again at midnight UTC (7 PM Eastern).';
+
 // JSON body with a size cap and a content-type check (a cross-site form cannot send application/json)
 export async function readJson(req, maxBytes = 16_384) {
   if (!(req.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) throw new HttpError(415, 'Send JSON.');

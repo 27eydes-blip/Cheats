@@ -474,6 +474,7 @@ async function viewCall(view, skip, preloaded) {
       el('dt', { text: 'Industry' }), el('dd', { text: lead.industry || '—' }), el('dt', { text: 'Website' }), el('dd', {}, lead.website ? el('a', { href: lead.website, target: '_blank', rel: 'noopener noreferrer', text: lead.website }) : '—'),
       el('dt', { text: 'Calls so far' }), el('dd', { text: String(lead.call_count) }), lead.callback_at ? [el('dt', { text: 'Callback due' }), el('dd', { text: fmtTime(lead.callback_at, lead.timezone || TZ()) })] : null),
     el('p', {}, winPill, ' ', win.ok || win.unknown ? el('span', { class: 'small muted', text: win.reason }) : null, win.split ? el('span', { class: 'small muted', text: ' This state spans two time zones: check the city.' }) : null));
+  if (next.saveWarning) card.append(el('p', { class: 'blocked', role: 'alert', text: next.saveWarning }));
   if (dnc) card.append(el('p', { class: 'blocked', role: 'alert', text: 'On the do-not-call list. Do not call this number.' }));
   else {
     const phone = el('button', { class: 'phone-btn', type: 'button', 'aria-describedby': 'phone-hint' }, lead.phone_display, el('small', { id: 'phone-hint', text: 'Click to copy the number' }));

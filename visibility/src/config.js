@@ -217,6 +217,10 @@ export const LEAD_AUTOFILL = {
   // (about 80 days for the whole US; Michigan in 3). On Workers Paid this can go up to 2,000,000.
   // The Worker enforces it per UTC day (D1's limits reset at midnight UTC), so extra runs are safe.
   maxPerDay: 15000,
+  // and never more than this many D1 row writes a day (counted from what D1 reports), so at least 40,000
+  // of the free plan's 100,000 are always left for the team. Dec 15 2026 two loads on one day used them
+  // all up and Leads and Call stopped working until midnight UTC.
+  maxWritesPerDay: 60000,
   // stop adding once the database is this big (free plan limit: 500 MB; the full US pool is about 390 MB)
   maxDbMB: 460,
   minConfidence: 0.7,

@@ -7,7 +7,7 @@
 //   topUp(env)             gives each caller up to perCaller new businesses from their niche's pool, nearest first
 // The pool never hands out a number on the do-not-call list or one that is already a lead.
 
-import { json, readJson, HttpError, str } from '../http.js';
+import { json, readJson, HttpError, str, isWriteLimit } from '../http.js';
 import { normPhone, fmtPhone } from '../audit/extract.js';
 import { timezoneForState } from '../compliance.js';
 import { LEAD_AUTOFILL } from '../config.js';
@@ -23,42 +23,72 @@ export const autofillNiche = (name) => LEAD_AUTOFILL.niches.find((n) => nicheKey
 const ready = new WeakSet();
 export async function ensurePool(env) {
   if (ready.has(env.DB)) return;
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS lead_pool (ext_id TEXT PRIMARY KEY, source TEXT NOT NULL, niche TEXT NOT NULL, category TEXT,
-    business TEXT NOT NULL, phone_norm TEXT NOT NULL, website TEXT, city TEXT, state TEXT, confidence REAL, seen_at INTEGER NOT NULL, used_at INTEGER, lead_id INTEGER)`).run();
-  const cols = new Set((await env.DB.prepare('PRAGMA table_info(lead_pool)').all()).results.map((c) => c.name));
-  if (!cols.has('miles')) await env.DB.prepare('ALTER TABLE lead_pool ADD COLUMN miles INTEGER').run();
-  if (!cols.has('rank')) await env.DB.prepare(`ALTER TABLE lead_pool ADD COLUMN rank INTEGER NOT NULL DEFAULT ${NEVER}`).run();
-  if (!cols.has('h')) await env.DB.prepare('ALTER TABLE lead_pool ADD COLUMN h TEXT').run();
-  await env.DB.prepare('DROP INDEX IF EXISTS lead_pool_niche').run();
-  await env.DB.prepare('CREATE INDEX IF NOT EXISTS lead_pool_open ON lead_pool(used_at, niche, rank)').run();
-  await env.DB.prepare('CREATE INDEX IF NOT EXISTS lead_pool_phone ON lead_pool(phone_norm)').run();
-  await env.DB.prepare('CREATE INDEX IF NOT EXISTS leads_niche_city ON leads(industry, city)').run();
-  await env.DB.prepare('CREATE TABLE IF NOT EXISTS lead_pool_stats (niche TEXT PRIMARY KEY, waiting INTEGER NOT NULL, updated_at INTEGER NOT NULL)').run();
-  if (!(await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lead_sync_days'").first())) {
-    // first deploy of the daily limit: count today as used, since runs before it was counted may already have written today
-    await env.DB.batch([
-      env.DB.prepare('CREATE TABLE IF NOT EXISTS lead_sync_days (day TEXT PRIMARY KEY, n INTEGER NOT NULL)'),
-      env.DB.prepare('INSERT OR IGNORE INTO lead_sync_days (day, n) VALUES (?, ?)').bind(utcDay(), LEAD_AUTOFILL.maxPerDay || 0),
-    ]);
+  // Look first (reads), and only change what is missing. Reads keep working after the free plan's daily
+  // write limit is used up, so the Leads and Call pages must not depend on a write just to open.
+  const names = new Set((await env.DB.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'index')").all()).results.map((r) => r.name));
+  const cols = names.has('lead_pool') ? new Set((await env.DB.prepare('PRAGMA table_info(lead_pool)').all()).results.map((c) => c.name)) : new Set();
+  const todo = [];
+  if (!names.has('lead_pool')) todo.push(`CREATE TABLE IF NOT EXISTS lead_pool (ext_id TEXT PRIMARY KEY, source TEXT NOT NULL, niche TEXT NOT NULL, category TEXT,
+    business TEXT NOT NULL, phone_norm TEXT NOT NULL, website TEXT, city TEXT, state TEXT, confidence REAL, seen_at INTEGER NOT NULL, used_at INTEGER, lead_id INTEGER)`);
+  const fresh = !names.has('lead_pool');
+  if (fresh || !cols.has('miles')) todo.push('ALTER TABLE lead_pool ADD COLUMN miles INTEGER');
+  if (fresh || !cols.has('rank')) todo.push(`ALTER TABLE lead_pool ADD COLUMN rank INTEGER NOT NULL DEFAULT ${NEVER}`);
+  if (fresh || !cols.has('h')) todo.push('ALTER TABLE lead_pool ADD COLUMN h TEXT');
+  if (names.has('lead_pool_niche')) todo.push('DROP INDEX IF EXISTS lead_pool_niche');
+  if (!names.has('lead_pool_open')) todo.push('CREATE INDEX IF NOT EXISTS lead_pool_open ON lead_pool(used_at, niche, rank)');
+  if (!names.has('lead_pool_phone')) todo.push('CREATE INDEX IF NOT EXISTS lead_pool_phone ON lead_pool(phone_norm)');
+  if (!names.has('leads_niche_city')) todo.push('CREATE INDEX IF NOT EXISTS leads_niche_city ON leads(industry, city)');
+  if (!names.has('lead_pool_stats')) todo.push('CREATE TABLE IF NOT EXISTS lead_pool_stats (niche TEXT PRIMARY KEY, waiting INTEGER NOT NULL, updated_at INTEGER NOT NULL)');
+  // n: businesses the job touched that UTC day; w: D1 rows it wrote doing so (LEAD_AUTOFILL.maxWritesPerDay)
+  if (!names.has('lead_sync_days')) todo.push('CREATE TABLE IF NOT EXISTS lead_sync_days (day TEXT PRIMARY KEY, n INTEGER NOT NULL, w INTEGER NOT NULL DEFAULT 0)');
+  else if (!(await env.DB.prepare('PRAGMA table_info(lead_sync_days)').all()).results.some((c) => c.name === 'w')) todo.push('ALTER TABLE lead_sync_days ADD COLUMN w INTEGER NOT NULL DEFAULT 0');
+  try {
+    for (const sql of todo) await env.DB.prepare(sql).run();
+    // first run after the upgrade: count the pool once, from then on the counts are kept up to date
+    if (!(await env.DB.prepare('SELECT 1 FROM lead_pool_stats LIMIT 1').first()) && (await env.DB.prepare('SELECT 1 FROM lead_pool LIMIT 1').first())) await recountPool(env, true);
+  } catch (e) {
+    if (!isWriteLimit(e)) throw e;
+    // out of writes for today: carry on read-only and try again on a later request
+    console.warn(JSON.stringify({ at: 'ensurePool', skipped: 'D1 daily write limit' }));
+    return;
   }
   ready.add(env.DB);
-  // first run after the upgrade: count the pool once, from then on the counts are kept up to date
-  if (!(await env.DB.prepare('SELECT 1 FROM lead_pool_stats LIMIT 1').first()) && (await env.DB.prepare('SELECT 1 FROM lead_pool LIMIT 1').first())) await recountPool(env);
 }
 
-// Cloudflare's free plan allows 100,000 D1 row writes a day; each business costs about 4. The Worker
-// keeps today's count, so however often the job runs, it never goes past LEAD_AUTOFILL.maxPerDay.
+// A top-up when someone opens Leads or Start calling is a bonus: if today's writes are used up, the page
+// still opens with the leads they already have, and the top-up happens on a later visit.
+export async function topUpIfPossible(env, userId) {
+  try { return await topUp(env, userId); } catch (e) {
+    if (!isWriteLimit(e)) throw e;
+    console.warn(JSON.stringify({ at: 'topUp', skipped: 'D1 daily write limit' }));
+    return { added: 0, perCaller: {}, skipped: true };
+  }
+}
+
+// Cloudflare's free plan allows 100,000 D1 row writes a day for the whole account; each business costs
+// about 4 (the row and its indexes). The Worker keeps today's count of businesses (maxPerDay) and of the
+// rows the job really wrote (maxWritesPerDay), so however often the job runs it leaves the rest of the
+// day's writes to the team: logging calls, booking meetings, handing out leads.
 const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+const WRITES_PER_BUSINESS = 4; // a careful guess, used only to size a run before it starts
 async function quotaLeft(env) {
-  const used = (await env.DB.prepare('SELECT n FROM lead_sync_days WHERE day = ?').bind(utcDay()).first('n')) || 0;
-  return Math.max(0, (LEAD_AUTOFILL.maxPerDay || 1e9) - used);
+  const row = (await env.DB.prepare('SELECT n, w FROM lead_sync_days WHERE day = ?').bind(utcDay()).first()) || { n: 0, w: 0 };
+  const byCount = (LEAD_AUTOFILL.maxPerDay || 1e9) - (row.n || 0);
+  const byWrites = Math.floor(((LEAD_AUTOFILL.maxWritesPerDay || 1e12) - (row.w || 0)) / WRITES_PER_BUSINESS);
+  return Math.max(0, Math.min(byCount, byWrites));
 }
 async function useQuota(env, n) {
-  if (n > (await quotaLeft(env))) throw new HttpError(429, 'Today\'s sync limit is used up (LEAD_AUTOFILL.maxPerDay); the next run carries on.');
+  if (n > (await quotaLeft(env))) throw new HttpError(429, 'Today\'s sync limit is used up (LEAD_AUTOFILL.maxPerDay / maxWritesPerDay); the next run carries on.');
   await env.DB.batch([
     env.DB.prepare('INSERT INTO lead_sync_days (day, n) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET n = n + excluded.n').bind(utcDay(), n),
     env.DB.prepare('DELETE FROM lead_sync_days WHERE day < ?').bind(utcDay(Date.now() - 30 * 86400e3)),
   ]);
+}
+// after a batch: add the rows D1 says it wrote (or the guess, if it does not say)
+async function countWrites(env, results, n) {
+  const said = results.reduce((a, r) => a + (Number(r?.meta?.rows_written) || 0), 0);
+  const w = said || n * WRITES_PER_BUSINESS;
+  await env.DB.prepare('UPDATE lead_sync_days SET w = w + ? WHERE day = ?').bind(w, utcDay()).run();
 }
 
 // nearest ring first, then the best listing inside the ring (lower = handed out sooner)
@@ -70,8 +100,8 @@ export function poolRank(miles, confidence) {
 }
 
 // waiting businesses per niche, counted once (after a sync) and then kept current by the top-up
-export async function recountPool(env) {
-  await ensurePool(env);
+export async function recountPool(env, fromEnsure = false) {
+  if (!fromEnsure) await ensurePool(env);
   const t = Date.now();
   await env.DB.batch([
     env.DB.prepare('DELETE FROM lead_pool_stats'),
@@ -187,6 +217,7 @@ export async function handleSync(req, env, deps) {
     }
     const stmts = chunks(ids).map((part) => env.DB.prepare(`DELETE FROM lead_pool WHERE used_at IS NULL AND ext_id IN (${marks(part)})`).bind(...part));
     const res = stmts.length ? await env.DB.batch([...stmts, ...statsDelta(env, deltas)]) : [];
+    if (res.length) await countWrites(env, res, ids.length);
     return json({ ok: true, removed: res.slice(0, stmts.length).reduce((n, r) => n + (r.meta?.changes || 0), 0) });
   }
   // finish: top up every caller; recount: true (the monthly full run) also recounts the pool from scratch
@@ -213,6 +244,7 @@ export async function handleSync(req, env, deps) {
       confidence = excluded.confidence, seen_at = excluded.seen_at, miles = excluded.miles, rank = excluded.rank, h = excluded.h`)
       .bind(r.ext_id, r.niche, r.category, r.business, r.phone_norm, r.website, r.city, r.state, r.confidence, r.seen_at, r.miles, r.rank, r.h))
       .concat(statsDelta(env, deltas)));
+    await countWrites(env, res, rows.length);
     // D1 reports the database size after each write; the job stops before the plan's size limit
     dbBytes = res.at(-1)?.meta?.size_after ?? null;
   }
