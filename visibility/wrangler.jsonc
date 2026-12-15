@@ -20,8 +20,9 @@
   "vars": {
     // public site address, used in report links and emails (no trailing slash)
     "SITE_URL": "https://gleydemarketing.com",
-    // every booked call uses this Google Meet room (organizer: Tristan, with Sam as a guest)
-    "MEETING_VIDEO_URL": "https://meet.google.com/yqt-dhbw-izv"
+    // every booked call uses this Google Meet room: recurring weekday event h4l3imkne9pptdf3oogdk82tf0 on the
+    // info@gleydetechnologies.com calendar (info@ hosts; Tristan and Sam are guests and co-hosts)
+    "MEETING_VIDEO_URL": "https://meet.google.com/dxo-ivmz-sjf"
   },
   // 13:00 UTC = 8 AM Detroit in winter (9 AM in summer): top up callers' lists (src/cc/autofill.js)
   "triggers": { "crons": ["0 13 * * *"] },
