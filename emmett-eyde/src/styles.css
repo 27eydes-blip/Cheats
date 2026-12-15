@@ -388,3 +388,21 @@ html.intro-on { overflow: hidden; }
 
 /* Keep hero labels readable over light parts of the photo */
 .hero-id .eyebrow, .hero-id .tagline { text-shadow: 0 1px 2px rgba(7, 11, 20, .9), 0 2px 14px rgba(7, 11, 20, .85); }
+
+/* ---- Smoother feel ---- */
+
+/* Touch: no grey flash on tap, a small press instead */
+a, button, summary { -webkit-tap-highlight-color: transparent; }
+.btn:active, .vid:active, .yt:active, .intro-card:active, .social:active, .ig:active { transform: scale(.97); transition-duration: .1s; }
+
+/* Video player and photo viewer ease open */
+.lightbox[open] { animation: lb-fade .25s ease both; }
+.lightbox[open] > video, .lightbox[open] > img { animation: lb-in .36s var(--ease) both; }
+.lightbox[open]::backdrop { animation: lb-fade .32s ease both; }
+@keyframes lb-in { from { opacity: 0; transform: translateY(14px) scale(.97); } }
+@keyframes lb-fade { from { opacity: 0; } }
+
+/* Loading spinner while a clip buffers */
+.lightbox .spin { position: absolute; left: 50%; top: 50%; width: 2.6rem; height: 2.6rem; margin: -1.3rem 0 0 -1.3rem; border: 3px solid rgba(244, 247, 251, .25); border-top-color: var(--c1); border-radius: 50%; opacity: 0; pointer-events: none; z-index: 2; transition: opacity .2s; animation: spin .8s linear infinite; }
+.lightbox.loading .spin { opacity: 1; transition-delay: .25s; }
+@keyframes spin { to { transform: rotate(360deg); } }

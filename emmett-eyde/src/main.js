@@ -184,7 +184,10 @@
     player.addEventListener("click", (e) => {
       if (e.target === player || e.target.closest(".lb-close")) player.close();
     });
-    player.addEventListener("close", () => pv.pause());
+    player.addEventListener("close", () => { pv.pause(); player.classList.remove("loading"); });
+    // Spinner while the clip loads or buffers
+    for (const ev of ["loadstart", "waiting", "seeking"]) pv.addEventListener(ev, () => player.open && player.classList.add("loading"));
+    for (const ev of ["playing", "canplay", "seeked", "pause", "error"]) pv.addEventListener(ev, () => player.classList.remove("loading"));
     pv.addEventListener("webkitendfullscreen", () => player.close()); // iPhone player closed: close the dialog too
   }
 
@@ -246,7 +249,15 @@
         for (const e of entries) {
           if (!e.isIntersecting) continue;
           for (const a of navLinks.values()) a.classList.remove("on");
-          navLinks.get(e.target.id)?.classList.add("on");
+          const on = navLinks.get(e.target.id);
+          if (!on) continue;
+          on.classList.add("on");
+          // On phones the menu scrolls sideways: keep the current section's link in view
+          const nav = on.parentElement;
+          if (nav.scrollWidth > nav.clientWidth + 2) {
+            const left = on.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - (nav.clientWidth - on.offsetWidth) / 2;
+            nav.scrollTo({ left: Math.max(0, left), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          }
         }
       },
       { rootMargin: "-45% 0px -50% 0px" },

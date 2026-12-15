@@ -125,6 +125,11 @@ const contactLive = site.contactFormLive === true && filled(site.turnstileSiteKe
 const hasIntro = existsSync(join(root, "public/video/emmett-eyde-intro.mp4"));
 // Videos are cached for 30 days, so each video URL carries a hash of the file: an edited clip
 // gets a new URL and reaches visitors at once.
+// Smaller WebP copy of a video poster for thumbnails, when one exists (public/video/<name>-<w>.webp)
+const thumb = (poster, w = 640) => {
+  const t = poster.replace(/\.jpg$/, `-${w}.webp`);
+  return existsSync(join(root, "public", t)) ? t : poster;
+};
 const vHash = {};
 const bust = (str) =>
   str.replace(/\/video\/([\w-]+\.mp4)(?!\?)/g, (m, f) => {
@@ -210,7 +215,7 @@ const filmCards = film.length
         if (f.type === "video") {
           return `<figure class="film-card">
             <a class="vid" href="/highlights/${f.slug}/" data-play-video="${esc(f.src)}" data-poster="${esc(f.poster || "")}" data-ratio="${esc(f.ratio || "16/9")}" aria-label="Play video: ${esc(f.title)}">
-              ${f.poster ? `<img src="${esc(f.poster)}" alt="" width="960" height="536" loading="lazy" decoding="async">` : ""}
+              ${f.poster ? `<img src="${esc(thumb(f.poster))}" alt="" width="640" height="360" loading="lazy" decoding="async">` : ""}
               <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
             </a>
             <figcaption>${esc(f.title)}</figcaption>
@@ -491,7 +496,7 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
         <div class="split">
           <div>
             ${hasIntro ? `<a class="intro-card rv" href="/highlights/emmett-eyde-lansing-catholic-starting-lineup-intro/" data-play-video="/video/emmett-eyde-intro.mp4" data-poster="/video/emmett-eyde-intro-poster.jpg" data-ratio="9/16">
-              <img src="/video/emmett-eyde-intro-poster.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async">
+              <img src="${thumb("/video/emmett-eyde-intro-poster.jpg", 300)}" alt="" width="300" height="533" loading="lazy" decoding="async">
               <span class="ic-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
               <span class="txt"><small>Watch with sound</small><b>Starting lineup intro</b><span>${esc(site.schoolShort)} · #${esc(site.jersey)}</span></span>
             </a>` : ""}
@@ -574,6 +579,7 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
   </footer>
   ${hasIntro || film.some((f) => f.type === "video") ? `<dialog class="lightbox" id="videoPlayer" aria-label="Video">
     <button class="lb-close" type="button" aria-label="Close video">×</button>
+    <span class="spin" aria-hidden="true"></span>
     <video controls playsinline preload="none"></video>
   </dialog>` : ""}
   <dialog class="lightbox" id="lightbox" aria-label="Photo">
@@ -652,7 +658,9 @@ h2{font:900 clamp(1.6rem,4vw,2.4rem)/1 "Big Shoulders Display",sans-serif;text-t
 .desc{max-width:44rem;color:#c9d2e0}.facts{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem;padding:0;margin:1rem 0;list-style:none;font:700 1rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.08em}.facts li{opacity:.85}.facts b{color:${site.colors.primary}}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:1.2rem;padding:0;list-style:none}.grid a{display:block;text-decoration:none}.grid img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;transition:transform .4s}.grid a:hover img{transform:scale(1.03)}.grid span{display:block;margin-top:.5rem;font:700 1.05rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.04em}.grid .tall img{object-position:50% 30%}
 .btn{display:inline-block;margin-top:2.5rem;padding:.8rem 1.4rem;background:${site.colors.primary};color:#070b14;font:700 1rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.1em;text-decoration:none}
-footer{padding:2rem;text-align:center;font-size:.9rem;opacity:.6}</style>
+footer{padding:2rem;text-align:center;font-size:.9rem;opacity:.6}
+.pn{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:2rem 0 0}.pn a{display:grid;gap:.3rem;padding:1rem 1.1rem;border:1px solid #ffffff1f;text-decoration:none;transition:border-color .2s,transform .2s}.pn a:hover{border-color:${site.colors.primary}}.pn a:active{transform:scale(.98)}.pn a[rel=next]{text-align:right}.pn small{font:700 .8rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.14em;color:${site.colors.primary}}.pn span{font:700 1rem/1.2 "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.03em}
+a,button{-webkit-tap-highlight-color:transparent}.btn{transition:transform .15s}.btn:active,.grid a:active{transform:scale(.98)}</style>
   <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": ld }).replace(/</g, "\\u003c")}</script>
 </head>
 <body>
@@ -683,7 +691,7 @@ const crumbs = (items) => ({
   "@type": "BreadcrumbList",
   itemListElement: items.map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })),
 });
-const tile = (c) => `<li${c.ratio === "720/1280" ? ' class="tall"' : ""}><a href="/highlights/${c.slug}/"><img src="${esc(c.poster)}" alt="${esc(c.title)}" loading="lazy" decoding="async" width="480" height="270"><span>${esc(c.title)}</span></a></li>`;
+const tile = (c) => `<li${c.ratio === "720/1280" ? ' class="tall"' : ""}><a href="/highlights/${c.slug}/"><img src="${esc(thumb(c.poster))}" alt="${esc(c.title)}" loading="lazy" decoding="async" width="640" height="360"><span>${esc(c.title)}</span></a></li>`;
 
 for (const c of clips) {
   const [w, h] = (c.ratio || "16/9").split("/").map(Number);
@@ -707,6 +715,8 @@ for (const c of clips) {
     </div>
     <ul class="facts"><li><b>#${esc(site.jersey)}</b> ${esc(site.positionShort)}</li><li>Class of <b>${site.classYear}</b></li><li>${esc(site.height)}</li><li>${esc(school)}</li></ul>
     <p class="desc">${esc(c.description || c.title)}</p>
+    ${clips.length > 1 ? (() => { const i = clips.indexOf(c); const prev = clips[(i - 1 + clips.length) % clips.length]; const next = clips[(i + 1) % clips.length];
+      return `<nav class="pn" aria-label="More highlights"><a href="/highlights/${prev.slug}/" rel="prev"><small>← Previous</small><span>${esc(prev.title)}</span></a><a href="/highlights/${next.slug}/" rel="next"><small>Next highlight →</small><span>${esc(next.title)}</span></a></nav>`; })() : ""}
     ${others.length ? `<h2>More Emmett Eyde highlights</h2>
     <ul class="grid">${others.map(tile).join("")}</ul>` : ""}
     <a class="btn" href="/">Emmett Eyde's full profile</a>`,
