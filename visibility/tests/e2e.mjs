@@ -584,6 +584,17 @@ try {
   log('callers see only the meetings they booked on Calendar');
   await caller.goto(url + '/team/#/calendar');
   await caller.waitForSelector('text=The meetings you booked');
+  log('the Calendar month shows their meetings and the open times to book');
+  await caller.waitForSelector('#mc-grid .mc-cell');
+  const openDay = caller.locator('#mc-grid .mc-cell.has-open').first();
+  if (!(await openDay.count())) await caller.click('button[aria-label="Next month"]');
+  await caller.locator('#mc-grid .mc-cell.has-open').first().click();
+  assert.ok(await caller.locator('#mc-day .mc-time').count() > 0, 'a day with open times lists them');
+  const callerBooked = await caller.locator('#view .panel[id^=mt-]').allTextContents();
+  assert.ok(callerBooked.length > 0 && callerBooked.every((t) => !/booked by (?!Alex Rivera)/.test(t)), 'only their own meetings, never anyone else\'s');
+  const mtDay = caller.locator('#mc-grid .mc-badge').first();
+  if (await mtDay.count()) { await mtDay.locator('xpath=..').click(); assert.ok(await caller.locator('#mc-day .mc-meetings li').count() > 0, 'their meeting is listed on its day'); }
+  await caller.screenshot({ path: out + 'cc-calendar-caller.png', fullPage: true });
 
   log('a temporary password: nothing opens until they choose their own');
   await env.DB.prepare("UPDATE users SET must_change_pw = 1 WHERE email = 'alex@gleyde.test'").run();

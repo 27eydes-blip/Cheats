@@ -36,7 +36,7 @@ async function setup() {
   return { env, api, sync };
 }
 
-const biz = (i, niche = 'dentists', extra = {}) => ({ id: `p${i}`, niche, business: `Smile ${i}`, phone: `+1313555${String(1000 + i).slice(-4)}`, city: 'Detroit', state: 'MI', confidence: 0.9 - i / 1000, website: 'https://smile.example', ...extra });
+const biz = (i, niche = 'dentists', extra = {}) => ({ id: `p${i}`, niche, business: `Smile ${i}`, phone: `+1313555${String(1000 + i).slice(-4)}`, city: 'Detroit', state: 'MI', confidence: 0.9 - i / 1000, website: `https://smile${i}.example`, ...extra });
 
 test('pool rows: bad niche, phone or name are dropped; websites must be http(s)', () => {
   const t = 1;
@@ -196,4 +196,41 @@ test('only complete leads reach callers; owners see everything, filter by niche 
   assert.equal(pool.status, 200); assert.equal(pool.body.total, 1); assert.equal(pool.body.businesses[0].phone, '(313) 555-1004');
   assert.equal((await api('sam', 'GET', '/pool?q=smile+2')).body.businesses[0].business, 'Smile 2');
   assert.equal((await api('alex', 'GET', '/pool')).status, 403);
+});
+
+test('two callers in one niche never get the same business, even when both top up at the same moment', async () => {
+  const { env, sync } = await setup();
+  const n = LEAD_AUTOFILL.perCaller * 3;
+  await sync({ businesses: Array.from({ length: n }, (_, i) => biz(i, 'Dentists')) });
+  await env.DB.prepare("INSERT INTO caller_niches (user_id, niche) VALUES (2, 'Dentists'), (3, 'dentists')").run();
+  // both open Start calling at once while the morning job runs: all three pick from the same nearest businesses
+  await Promise.all([topUp(env, 2), topUp(env, 3), topUp(env)]);
+  const rows = (await env.DB.prepare("SELECT assigned_to, phone_norm FROM leads WHERE industry = 'Dentists'").all()).results;
+  assert.equal(new Set(rows.map((r) => r.phone_norm)).size, rows.length, 'no number is on two lists');
+  // whoever lost the race gets fresh businesses on the next top-up
+  await Promise.all([topUp(env, 2), topUp(env, 3)]);
+  const after = (await env.DB.prepare("SELECT assigned_to, phone_norm FROM leads WHERE industry = 'Dentists'").all()).results;
+  assert.equal(new Set(after.map((r) => r.phone_norm)).size, after.length);
+  for (const id of [2, 3]) assert.equal(after.filter((r) => r.assigned_to === id).length, LEAD_AUTOFILL.perCaller);
+  // the pool count matches what is really left
+  assert.equal(await env.DB.prepare("SELECT waiting FROM lead_pool_stats WHERE niche = 'Dentists'").first('waiting'), n - after.length);
+});
+
+test('one business listed twice (two numbers, same name or same website in the same city) goes to one caller only', async () => {
+  const { env, sync } = await setup();
+  await sync({ businesses: [
+    biz(1, 'Dentists', { business: 'Bright Smile Dental', website: 'https://brightsmile.example' }),
+    biz(2, 'Dentists', { business: 'Bright Smile Dental, PLLC'.replace(', PLLC', '').toUpperCase(), website: 'https://other.example' }), // same name, other number
+    biz(3, 'Dentists', { business: 'Dr. Lee at Bright Smile', website: 'http://www.brightsmile.example/' }), // same website, other name and number
+    biz(4, 'Dentists', { business: 'Bright Smile Dental', city: 'Troy', website: 'https://brightsmile-troy.example' }), // same name, other city: a different office
+    biz(5, 'Dentists'),
+  ] });
+  await env.DB.prepare("INSERT INTO caller_niches (user_id, niche) VALUES (2, 'Dentists')").run();
+  await topUp(env, 2);
+  await env.DB.prepare("INSERT INTO caller_niches (user_id, niche) VALUES (3, 'Dentists')").run();
+  await topUp(env, 3);
+  const got = (await env.DB.prepare("SELECT business, city FROM leads WHERE industry = 'Dentists' ORDER BY id").all()).results.map((r) => `${r.business} / ${r.city}`);
+  assert.deepEqual(got.sort(), ['Bright Smile Dental / Detroit', 'Bright Smile Dental / Troy', 'Smile 5 / Detroit']);
+  // the copies are used up, so no later top-up offers them
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM lead_pool WHERE used_at IS NULL').first('n'), 0);
 });

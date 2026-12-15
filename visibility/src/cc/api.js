@@ -179,7 +179,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   if (path === '/me' && m === 'GET') {
     return json({
       ok: true, user: { ...me, must_change_pw: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
+      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
     });
   }
@@ -334,7 +334,11 @@ export async function handleCc(req, env, ctx, deps = {}) {
     await log('availability_saved', me.name, `${blocks.length} weekly time block${blocks.length === 1 ? '' : 's'}`);
     return json({ ok: true });
   }
-  if (path === '/slots' && m === 'GET') return json({ ok: true, timezone: MEETINGS.timezone, owner: admin, slots: await slots(env, { owner: admin }) });
+  // ?view=callers: owners see the times callers and the website can book (their saved hours, 48h notice)
+  if (path === '/slots' && m === 'GET') {
+    const asOwner = admin && url.searchParams.get('view') !== 'callers';
+    return json({ ok: true, timezone: MEETINGS.timezone, owner: asOwner, slots: await slots(env, { owner: asOwner }) });
+  }
   if (path === '/meetings' && m === 'GET') {
     const from = int(url.searchParams.get('from')) || now() - 7 * 86400e3;
     const { results } = await env.DB.prepare(`SELECT mt.*, l.business, l.phone, l.city, l.state, l.audit_token, u.name AS booked_by_name FROM meetings mt JOIN leads l ON l.id = mt.lead_id
@@ -411,9 +415,11 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // and never whether their rate is the default or their own (that would hint others are paid differently).
   if (path === '/my/commission' && m === 'GET') {
     const rates = ownRates(await ratesFor(env, me.id));
-    const rows = (await env.DB.prepare(`SELECT x.id, x.deal_id, x.month, x.pct, x.amount_cents, x.client_paid_at, x.paid_at, l.business, d.package, d.closed_at
-      FROM commissions x JOIN deals d ON d.id = x.deal_id JOIN leads l ON l.id = d.lead_id WHERE x.user_id = ? ORDER BY d.closed_at DESC, x.month`).bind(me.id).all()).results;
-    return json({ ok: true, rates, commissions: rows.map((x) => ({ ...x, label: commissionLabel(x.month) })) });
+    await ensureStripeSchema(env);
+    // ended: the client cancelled their monthly plan, so months they never pay are not owed to the caller (Tristan, Dec 15 2026)
+    const rows = (await env.DB.prepare(`SELECT x.id, x.deal_id, x.month, x.pct, x.amount_cents, x.client_paid_at, x.paid_at, l.business, d.package, d.closed_at, p.canceled_at
+      FROM commissions x JOIN deals d ON d.id = x.deal_id JOIN leads l ON l.id = d.lead_id LEFT JOIN deal_payments p ON p.deal_id = x.deal_id WHERE x.user_id = ? ORDER BY d.closed_at DESC, x.month`).bind(me.id).all()).results;
+    return json({ ok: true, rates, commissions: rows.map(({ canceled_at, ...x }) => ({ ...x, ended: !!canceled_at && !x.client_paid_at, label: commissionLabel(x.month) })) });
   }
   if (path === '/payouts' && m === 'GET') {
     needAdmin();
