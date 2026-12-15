@@ -52,6 +52,33 @@ CONTACT_FROM_EMAIL=Emmett Eyde Website <contact@emmetteyde.com>
 
 ---
 
+## Deploy as a Worker (what is live now)
+
+The site is live at **https://emmett-eyde.27eydes.workers.dev** as a Cloudflare Worker
+(`worker/index.js`). The site files are stored in the KV namespace `emmett-eyde-site`, and the
+same Worker runs the contact form. Headers come from `public/_headers`, as they would on Pages.
+
+To publish changes:
+
+```bash
+npx wrangler login                     # once
+SITE_URL=https://emmett-eyde.27eydes.workers.dev npm run deploy:worker
+```
+
+Leave out `SITE_URL` once the site is on emmetteyde.com: the build then uses `url` from
+`data/site.json` for the canonical link, sitemap and Open Graph tags.
+
+To use your own domain: add it to Cloudflare, then open Workers & Pages → emmett-eyde →
+Settings → Domains & Routes → Add custom domain.
+
+To turn on the contact form: in Workers & Pages → emmett-eyde → Settings → Variables and Secrets,
+add the same secrets as in step 4 below (`TURNSTILE_SECRET_KEY`, `RESEND_API_KEY`,
+`CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, `SITE_HOSTNAME`), and put the real Turnstile site key
+in `data/site.json`.
+
+The free KV plan allows 100,000 reads a day (about 5,000 page views). Moving to Pages (below)
+removes that limit.
+
 ## Deploy (Cloudflare Pages)
 
 ### 1. Domain

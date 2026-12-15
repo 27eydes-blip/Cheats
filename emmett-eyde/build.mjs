@@ -26,7 +26,8 @@ const esc = (s) =>
     .replace(/"/g, "&quot;");
 const isPlaceholder = (s) => typeof s === "string" && /\[[A-Z0-9_ /]+\]/.test(s);
 const filled = (s) => typeof s === "string" && s.trim() !== "" && !isPlaceholder(s);
-const baseUrl = site.url.replace(/\/+$/, "");
+// SITE_URL overrides site.json "url" (e.g. to build for a workers.dev address before the domain is set up)
+const baseUrl = (process.env.SITE_URL || site.url).replace(/\/+$/, "");
 const pageUrl = `${baseUrl}/`;
 const today = new Date().toISOString().slice(0, 10);
 
