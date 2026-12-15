@@ -15,6 +15,7 @@ import { runAudit } from '../audit/index.js';
 import { saveAudit, siteUrl } from '../public.js';
 import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
+import { googleStatus, googleConnectUrl, googleCallback, googleDisconnect, meetingRoom, deleteMeetEvent, ensureGoogleSchema } from '../google.js';
 import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL } from '../config.js';
 import { CALL_SCRIPT } from './script.js';
 import { signup, verify } from './signup.js';
@@ -165,6 +166,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   if (path === '/logout' && m === 'POST') return logout(req, env);
   if (path === '/signup' && m === 'POST') { await ensureSchema(env); return signup(req, env, ctx); }
   if (path === '/verify' && m === 'GET') { await ensureSchema(env); return verify(req, env); }
+  if (path === '/google/callback' && m === 'GET') { await ensureSchema(env); return googleCallback(req, env, siteUrl(env, req)); }
 
   await ensureSchema(env);
   const me = await requireUser(req, env);
@@ -346,6 +348,10 @@ export async function handleCc(req, env, ctx, deps = {}) {
     return json({ ok: true, meetings: results });
   }
   if (path === '/meetings' && m === 'POST') return bookMeeting(req, env, ctx, me);
+  // ---------- Google Calendar (owners): each booked meeting gets its own Google event + Meet link on info@ ----------
+  if (path === '/google' && m === 'GET') { needAdmin(); return json({ ok: true, google: await googleStatus(env), redirectUri: `${siteUrl(env, req)}/api/cc/google/callback` }); }
+  if (path === '/google/connect' && m === 'POST') { needAdmin(); return json({ ok: true, url: await googleConnectUrl(env, me, siteUrl(env, req)) }); }
+  if (path === '/google' && m === 'DELETE') { needAdmin(); await googleDisconnect(env); await log('google_disconnected', 'Google Calendar', null); return json({ ok: true }); }
   if (at(/^\/meetings\/(\d+)$/) && m === 'PATCH') {
     needAdmin();
     const b = await readJson(req);
@@ -353,6 +359,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const mt = await env.DB.prepare('SELECT * FROM meetings WHERE id = ?').bind(int(p[1])).first();
     if (!mt) throw new HttpError(404, 'Meeting not found.');
     await env.DB.prepare('UPDATE meetings SET status = ? WHERE id = ?').bind(b.status, mt.id).run();
+    // a canceled meeting's own Google event (and Meet link) is removed from the info@ calendar, quietly
+    if (b.status === 'canceled' && mt.google_event_id && (await deleteMeetEvent(env, mt.google_event_id))) await env.DB.prepare('UPDATE meetings SET google_event_id = NULL WHERE id = ?').bind(mt.id).run();
     if (b.status !== mt.status) await log('meeting_status', (await env.DB.prepare('SELECT business FROM leads WHERE id = ?').bind(mt.lead_id).first('business')) || `meeting ${mt.id}`, `${mt.status} to ${b.status}`);
     const leadStatus = { held: 'Meeting Held', no_show: 'Callback', canceled: 'Callback', booked: 'Meeting Booked' }[b.status];
     await env.DB.prepare("UPDATE leads SET status = ?, callback_at = CASE WHEN ? = 'Callback' THEN ? ELSE callback_at END, updated_at = ? WHERE id = ? AND status NOT IN ('Closed Won')")
@@ -791,7 +799,8 @@ async function bookMeeting(req, env, ctx, me) {
   const start = int(b.startsAt);
   const slot = (await slots(env, { owner: me.role === 'admin' })).find((s) => s.start === start);
   if (!slot) throw new HttpError(409, 'That time is no longer open. Pick another slot.');
-  const video = env.MEETING_VIDEO_URL || MEETINGS.jitsiBase + randomToken(9).replace(/[-_]/g, 'x');
+  const shared = env.MEETING_VIDEO_URL || MEETINGS.jitsiBase + randomToken(9).replace(/[-_]/g, 'x');
+  let video = shared;
   const t = now();
   let meetingId;
   try {
@@ -807,6 +816,10 @@ async function bookMeeting(req, env, ctx, me) {
     ...(note ? [env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, b.private ? 1 : 0, t)] : []),
   ]);
   const base = siteUrl(env, req);
+  const report0 = lead.audit_token ? `${base}/r/${lead.audit_token}` : null;
+  await ensureGoogleSchema(env);
+  const room = await meetingRoom(env, { meetingId, start: slot.start, end: slot.end, summary: `AI Visibility walkthrough: ${lead.business}`, description: `15-minute walkthrough with ${BRAND.presenters.join(' and ')}.${report0 ? `\nReport: ${report0}` : ''}\nBooked by ${me.name}.`, prospect: { email, name } }, shared);
+  video = room.video;
   const tz = lead.timezone || MEETINGS.timezone;
   const when = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(slot.start));
   const report = lead.audit_token ? `${base}/r/${lead.audit_token}` : null;
@@ -835,8 +848,9 @@ ${BRAND.contactEmail}`;
     });
     if (s.sent) await env.DB.prepare('UPDATE meetings SET email_sent = 1 WHERE id = ?').bind(meetingId).run();
     // every booked meeting goes to info@ and both founders (Tristan, 2026-12-15), with the calendar invite
-    await sendEmail(env, { to: [...BRAND.meetingTeam, ...BRAND.teamInbox], ownersDirect: true, replyTo: email, subject: `Meeting booked: ${lead.business}, ${when}`, text: `Booked by ${me.name}.\nProspect: ${name || '-'} <${email}>, ${fmtPhone(lead.phone_norm)}\nVideo: ${video}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}`,
-      attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] });
+    // with a Google event the team already has it on their calendars, so no second invite is attached
+    await sendEmail(env, { to: [...BRAND.meetingTeam, ...BRAND.teamInbox], ownersDirect: true, replyTo: email, subject: `Meeting booked: ${lead.business}, ${when}`, text: `Booked by ${me.name}.\nProspect: ${name || '-'} <${email}>, ${fmtPhone(lead.phone_norm)}\nVideo: ${video}${room.google ? ' (its own Google Meet, on the info@ calendar)' : ` (shared room${room.note ? `: ${room.note}` : ''})`}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}`,
+      ...(room.google ? {} : { attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] }) });
     return s;
   };
   let emailResult = { sent: false, error: 'email not configured' };

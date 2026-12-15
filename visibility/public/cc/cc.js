@@ -860,8 +860,38 @@ async function viewCalendar(view, keep = {}) {
       el('div', { class: 'panel mc-cal' }, el('div', { class: 'mc-head' }, prev, monthLabel, next), grid,
         el('p', { class: 'mc-legend small muted' }, el('span', { class: 'mc-badge', 'aria-hidden': 'true', text: '1' }), ' meetings', el('span', { class: 'mc-key-open', 'aria-hidden': 'true' }), ' has open times')),
       detail),
+    isAdmin() ? await googlePanel() : null,
     isAdmin() ? await availabilityEditor() : null,
     el('h2', { text: isAdmin() ? 'Every meeting' : 'All your meetings' }), list);
+}
+
+// Owners: connect the info@ Google Calendar so each booked meeting gets its own Google Meet,
+// which lets the invited business in without knocking (src/google.js).
+const GOOGLE_RESULT = {
+  ok: ['Google Calendar is connected. New meetings get their own Google Meet on the info@ calendar.', true],
+  wrongaccount: ['That was not the info@ account. Press Connect again and choose info@gleydetechnologies.com.', false],
+  expired: ['That sign-in took too long or was already used. Press Connect again.', false],
+  cancelled: ['Google sign-in was cancelled. Nothing changed.', false],
+  failed: ['Google did not give the site access. Press Connect again; if it repeats, check the Google Cloud setup.', false],
+  notsetup: ['Google is not set up on the site yet.', false],
+};
+async function googlePanel() {
+  const { google: g } = await api('GET', '/google');
+  const st = el('p', { class: 'form-status', role: 'status' });
+  const r = (location.hash.match(/[?&]google=(\w+)/) || [])[1];
+  if (r && GOOGLE_RESULT[r]) { status(st, ...GOOGLE_RESULT[r]); history.replaceState(null, '', '#/calendar'); }
+  const connect = el('button', { class: 'btn small', type: 'button', text: g.connected ? 'Reconnect' : 'Connect Google', onclick: async () => {
+    connect.disabled = true;
+    try { location.href = (await api('POST', '/google/connect', {})).url; } catch (e) { status(st, e.message, false); connect.disabled = false; }
+  } });
+  const off = g.connected ? el('button', { class: 'btn small ghost', type: 'button', text: 'Disconnect', onclick: async () => {
+    try { await api('DELETE', '/google'); viewCalendar($('#view')); } catch (e) { status(st, e.message, false); }
+  } }) : null;
+  const text = !g.configured ? 'Not set up yet. Until it is, every meeting uses the shared Google Meet room, and businesses knock to be let in.'
+    : g.connected ? `Connected as ${g.email}. Each new meeting gets its own Google Meet on that calendar: the business, Tristan and Sam are invited and go straight in; anyone else knocks.`
+      : `Ready to connect. Press Connect Google and sign in as ${g.host}. Until then, meetings use the shared room.`;
+  return el('div', { class: 'panel' }, el('h2', { text: 'Google Meet for booked meetings' }), el('p', { class: 'small', text }),
+    g.configured ? el('div', { class: 'row' }, connect, off) : null, st);
 }
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

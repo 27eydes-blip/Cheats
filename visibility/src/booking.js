@@ -6,6 +6,7 @@ import { readJson, json, enforce, randomToken, str, EMAIL_RE, HttpError } from '
 import { normPhone, fmtPhone } from './audit/extract.js';
 import { sendEmail, emailConfigured } from './email.js';
 import { ics } from './cc/calendar.js';
+import { meetingRoom, ensureGoogleSchema } from './google.js';
 import { slots } from './cc/api.js';
 import { siteUrl } from './public.js';
 import { BRAND, LIMITS, MEETINGS } from './config.js';
@@ -38,7 +39,8 @@ export async function handleBook(req, env, ctx) {
   const slot = (await slots(env)).find((s) => s.start === start);
   if (!slot) throw new HttpError(409, 'That time was just taken. Please pick another one.', { slotGone: true });
   const tz = validTz(str(b.timezone, 60)) && str(b.timezone, 60) ? str(b.timezone, 60) : MEETINGS.timezone;
-  const video = env.MEETING_VIDEO_URL || MEETINGS.jitsiBase + randomToken(9).replace(/[-_]/g, 'x');
+  const shared = env.MEETING_VIDEO_URL || MEETINGS.jitsiBase + randomToken(9).replace(/[-_]/g, 'x');
+  let video = shared;
   const t = Date.now();
   const phoneNorm = normPhone(m.phone);
   const business = m.business || m.name;
@@ -53,7 +55,7 @@ export async function handleBook(req, env, ctx) {
   let meetingId;
   try {
     const r = await env.DB.prepare("INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_name, prospect_email, video_link, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'booked', ?)")
-      .bind(lead.id, WEBSITE_BOOKER, slot.start, slot.end, m.name, m.email, video, t).run();
+      .bind(lead.id, WEBSITE_BOOKER, slot.start, slot.end, m.name, m.email, shared, t).run();
     meetingId = r.meta.last_row_id;
   } catch { throw new HttpError(409, 'That time was just taken. Please pick another one.', { slotGone: true }); }
   await env.DB.prepare("UPDATE leads SET status = 'Meeting Booked', email = COALESCE(email, ?), owner = COALESCE(owner, ?), consent_at = COALESCE(consent_at, ?), updated_at = ? WHERE id = ?")
@@ -62,6 +64,9 @@ export async function handleBook(req, env, ctx) {
   const when = fmtWhen(slot.start, tz);
   const report = lead.audit_token ? `${siteUrl(env, req)}/r/${lead.audit_token}` : null;
   const summary = `Walkthrough with ${BRAND.division}`;
+  await ensureGoogleSchema(env);
+  const room = await meetingRoom(env, { meetingId, start: slot.start, end: slot.end, summary: `Walkthrough: ${business}`, description: `${MEETINGS.lengthMin}-minute call with ${BRAND.presenters.join(' and ')}.${report ? `\nReport: ${report}` : ''}\nBooked on the website.`, prospect: { email: m.email, name: m.name } }, shared);
+  video = room.video;
   const description = `${MEETINGS.lengthMin}-minute Google Meet call with ${BRAND.presenters.join(' and ')}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`;
   const invite = ics({ uid: `meeting-${meetingId}@gleyde-visibility`, start: slot.start, end: slot.end, summary, description, location: video, prospect: { email: m.email, name: m.name } });
   const text = `Hi ${m.name.split(' ')[0]},
@@ -85,8 +90,8 @@ ${BRAND.contactEmail}`;
       attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] });
     if (s.sent) await env.DB.prepare('UPDATE meetings SET email_sent = 1 WHERE id = ?').bind(meetingId).run();
     await sendEmail(env, { to: [...BRAND.meetingTeam, ...BRAND.teamInbox], ownersDirect: true, replyTo: m.email, subject: `Meeting booked on the website: ${business}, ${fmtWhen(slot.start, MEETINGS.timezone)}`,
-      text: `Booked by the prospect on the website.\nName: ${m.name}\nEmail: ${m.email}\nPhone: ${fmtPhone(phoneNorm) || m.phone || '-'}\nBusiness: ${m.business || '-'}\nNote: ${m.note || '-'}\nVideo: ${video}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}`,
-      attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] });
+      text: `Booked by the prospect on the website.\nName: ${m.name}\nEmail: ${m.email}\nPhone: ${fmtPhone(phoneNorm) || m.phone || '-'}\nBusiness: ${m.business || '-'}\nNote: ${m.note || '-'}\nVideo: ${video}${room.google ? ' (its own Google Meet, on the info@ calendar)' : ` (shared room${room.note ? `: ${room.note}` : ''})`}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}`,
+      ...(room.google ? {} : { attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] }) });
   };
   if (m.note) await env.DB.prepare('INSERT INTO contact_messages (created_at, name, email, phone, business, website, message) VALUES (?, ?, ?, ?, ?, NULL, ?)')
     .bind(t, m.name, m.email, m.phone || null, m.business || null, `[Booked a meeting for ${fmtWhen(slot.start, MEETINGS.timezone)}] ${m.note}`).run();
