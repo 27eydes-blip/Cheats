@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+# Original photos can carry GPS location in their EXIF data. Keep them out of git;
+# `npm run images` writes cleaned, resized copies to public/images/.
+photos/*
+!photos/.gitkeep

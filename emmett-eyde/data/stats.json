@@ -1,0 +1,19 @@
+{
+  "_readme": "Season averages. Use null for anything you don't track yet (it shows as a dash). Add a new object at the TOP of seasons each year. Update 'updated' when you change numbers.",
+  "updated": "2026-12-15",
+  "seasons": [
+    {
+      "season": "2026-27",
+      "level": "Varsity",
+      "grade": "Freshman",
+      "gp": null,
+      "ppg": 16.2,
+      "rpg": null,
+      "apg": null,
+      "spg": null,
+      "fgPct": null,
+      "threePct": null,
+      "ftPct": null
+    }
+  ]
+}

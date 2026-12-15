@@ -1,0 +1,14 @@
+{
+  "name": "emmett-eyde-site",
+  "private": true,
+  "type": "module",
+  "description": "Official athlete site for Emmett Eyde. Static site + one Cloudflare Pages Function.",
+  "scripts": {
+    "build": "node build.mjs",
+    "images": "node scripts/images.mjs",
+    "dev": "node build.mjs && npx wrangler@4 pages dev dist --compatibility-date=2026-12-01"
+  },
+  "devDependencies": {
+    "sharp": "^0.34.0"
+  }
+}

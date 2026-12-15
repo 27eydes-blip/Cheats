@@ -1,0 +1,480 @@
+#!/usr/bin/env node
+// Builds the static site into dist/. No dependencies: `node build.mjs`.
+// Reads data/*.json, pre-renders every section into HTML (so Google sees the
+// stats and schedule without running JavaScript), and writes sitemap.xml,
+// robots.txt and the JSON-LD structured data.
+
+import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = dirname(fileURLToPath(import.meta.url));
+const out = join(root, "dist");
+const read = (p) => readFileSync(join(root, p), "utf8");
+const json = (p) => JSON.parse(read(p));
+
+const site = json("data/site.json");
+const stats = json("data/stats.json");
+const schedule = json("data/schedule.json");
+
+// ---------- helpers ----------
+const esc = (s) =>
+  String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+const isPlaceholder = (s) => typeof s === "string" && /\[[A-Z0-9_ /]+\]/.test(s);
+const filled = (s) => typeof s === "string" && s.trim() !== "" && !isPlaceholder(s);
+const baseUrl = site.url.replace(/\/+$/, "");
+const pageUrl = `${baseUrl}/`;
+const today = new Date().toISOString().slice(0, 10);
+
+// Safety guard: refuse to build if contact details slipped into public data.
+const publicText = read("data/site.json") + read("data/stats.json") + read("data/schedule.json");
+const leaks = [
+  [/[\w.+-]+@[\w-]+\.[\w.-]+/, "an email address"],
+  [/\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/, "a phone number"],
+  [/\b\d{2,6}\s+\w+(\s\w+)?\s+(St|Street|Ave|Avenue|Rd|Road|Dr|Drive|Ln|Lane|Ct|Court|Blvd|Way)\b/i, "a street address"],
+];
+for (const [re, what] of leaks) {
+  if (re.test(publicText)) {
+    console.error(`\n✖ Build stopped: data/*.json looks like it contains ${what}. Everything in data/ is public. Remove it.\n`);
+    process.exit(1);
+  }
+}
+
+// Warn about placeholders left to fill in.
+const todo = new Set(publicText.match(/\[[A-Z0-9_ /]+\]/g) || []);
+if (todo.size) console.warn(`⚠ Placeholders still to fill in: ${[...todo].join(", ")}`);
+
+// ---------- data ----------
+const school = site.school;
+const cityState = `${site.city}, ${site.state}`;
+const tagline = `${site.positionShort} | Class of ${site.classYear} | ${site.height} | #${site.jersey}`;
+const season = stats.seasons[0] || {};
+const ppg = season.ppg != null ? Number(season.ppg).toFixed(1) : null;
+
+const title = `Emmett Eyde | Point Guard, Class of ${site.classYear} | ${site.schoolShort} Basketball`;
+const description =
+  `Emmett Eyde is a ${site.height} freshman point guard (Class of ${site.classYear}) starting on varsity at ${school} in ${cityState}.` +
+  (ppg ? ` ${ppg} PPG.` : "") +
+  ` Stats, highlight film, schedule and contact.`;
+
+const linkMeta = {
+  instagram: { label: "Instagram", icon: '<path d="M12 7.3A4.7 4.7 0 1 0 12 16.7 4.7 4.7 0 0 0 12 7.3Zm0 7.7a3 3 0 1 1 0-6 3 3 0 0 1 0 6Zm6-7.9a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0ZM21.5 8.2c-.1-1.5-.4-2.8-1.5-3.9s-2.4-1.4-3.9-1.5c-1.5-.1-6.1-.1-7.6 0-1.5.1-2.8.4-3.9 1.5S3.2 6.7 3.1 8.2c-.1 1.5-.1 6.1 0 7.6.1 1.5.4 2.8 1.5 3.9s2.4 1.4 3.9 1.5c1.5.1 6.1.1 7.6 0 1.5-.1 2.8-.4 3.9-1.5s1.4-2.4 1.5-3.9c.1-1.5.1-6.1 0-7.6Zm-2 9.2a3 3 0 0 1-1.7 1.7c-1.2.5-4 .4-5.3.4s-4.1.1-5.3-.4a3 3 0 0 1-1.7-1.7c-.5-1.2-.4-4-.4-5.3s-.1-4.1.4-5.3a3 3 0 0 1 1.7-1.7c1.2-.5 4-.4 5.3-.4s4.1-.1 5.3.4a3 3 0 0 1 1.7 1.7c.5 1.2.4 4 .4 5.3s.1 4.1-.4 5.3Z"/>' },
+  youtube: { label: "YouTube", icon: '<path d="M22.5 7.2a2.8 2.8 0 0 0-2-2C18.8 4.8 12 4.8 12 4.8s-6.8 0-8.5.4a2.8 2.8 0 0 0-2 2C1.1 8.9 1.1 12 1.1 12s0 3.1.4 4.8a2.8 2.8 0 0 0 2 2c1.7.4 8.5.4 8.5.4s6.8 0 8.5-.4a2.8 2.8 0 0 0 2-2c.4-1.7.4-4.8.4-4.8s0-3.1-.4-4.8ZM9.8 15V9l5.7 3-5.7 3Z"/>' },
+  hudl: { label: "Hudl", icon: '<path d="M4 4h4v6h8V4h4v16h-4v-6H8v6H4z"/>' },
+  maxpreps: { label: "MaxPreps", icon: '<path d="M3 20V4h4l5 7 5-7h4v16h-4V11l-5 7-5-7v9z"/>' },
+};
+const links = Object.entries(site.links)
+  .filter(([, url]) => filled(url))
+  .map(([key, url]) => ({ key, url, ...(linkMeta[key] || { label: key, icon: "" }) }));
+
+const film = site.film.filter((f) => (f.type === "youtube" ? filled(f.id) : filled(f.url)));
+
+// Photo: responsive <picture> from public/images/<base>-<width>.<ext>
+const widths = [640, 1024, 1600];
+const formats = [
+  ["avif", "image/avif"],
+  ["webp", "image/webp"],
+];
+const imgPath = (w, ext) => `/images/${site.photo.base}-${w}.${ext}`;
+const hasImg = (w, ext) => existsSync(join(root, "public", imgPath(w, ext)));
+const srcset = (ext) => widths.filter((w) => hasImg(w, ext)).map((w) => `${imgPath(w, ext)} ${w}w`).join(", ");
+const sizes = "(min-width: 960px) 55vw, 100vw";
+const ogImage = existsSync(join(root, "public/images/emmett-eyde-og.jpg"))
+  ? `${baseUrl}/images/emmett-eyde-og.jpg`
+  : `${baseUrl}${imgPath(1600, "jpg")}`;
+const heroPicture = `<picture>
+${formats.filter(([ext]) => srcset(ext)).map(([ext, type]) => `        <source type="${type}" srcset="${srcset(ext)}" sizes="${sizes}">`).join("\n")}
+        <img src="${imgPath(1024, "jpg")}" srcset="${srcset("jpg")}" sizes="${sizes}" width="${site.photo.width}" height="${site.photo.height}" alt="${esc(site.photo.alt)}" fetchpriority="high" decoding="async">
+      </picture>`;
+
+// ---------- sections ----------
+const fmtStat = (v, pct) => (v == null || v === "" ? "—" : pct ? `${Number(v).toFixed(1)}%` : Number(v).toFixed(1));
+const statCols = [
+  ["gp", "GP", "Games played"],
+  ["ppg", "PPG", "Points per game"],
+  ["rpg", "RPG", "Rebounds per game"],
+  ["apg", "APG", "Assists per game"],
+  ["spg", "SPG", "Steals per game"],
+  ["fgPct", "FG%", "Field goal percentage", true],
+  ["threePct", "3P%", "Three-point percentage", true],
+  ["ftPct", "FT%", "Free throw percentage", true],
+];
+const statsRows = stats.seasons
+  .map(
+    (s) => `<tr>
+            <th scope="row"><span class="season">${esc(s.season)}</span><span class="level">${esc(s.level)} · ${esc(s.grade)}</span></th>
+${statCols.map(([k, , , pct]) => `            <td${k === "ppg" ? ' class="hl"' : ""}>${k === "gp" && s.gp != null ? esc(s.gp) : fmtStat(s[k], pct)}</td>`).join("\n")}
+          </tr>`,
+  )
+  .join("\n");
+const keyStats = [
+  ["ppg", "Points"],
+  ["apg", "Assists"],
+  ["rpg", "Rebounds"],
+  ["spg", "Steals"],
+]
+  .filter(([k]) => season[k] != null)
+  .map(([k, label]) => `<div class="kstat"><span class="kv">${fmtStat(season[k])}</span><span class="kl">${label} / game</span></div>`)
+  .join("");
+
+const dayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const games = [...schedule.games].sort((a, b) => a.date.localeCompare(b.date));
+const scheduleRows = games
+  .map((g) => {
+    const d = new Date(`${g.date}T12:00:00Z`);
+    const res = (g.result || "").trim();
+    const won = /^W/i.test(res);
+    const status = res
+      ? `<span class="res ${won ? "win" : "loss"}">${esc(res)}</span>`
+      : g.date < today
+        ? `<span class="res">Final</span>`
+        : `<span class="res up">Upcoming</span>`;
+    return `<li class="game" data-date="${esc(g.date)}"${res ? ' data-final="1"' : ""}>
+            <time datetime="${esc(g.date)}">${dayFmt.format(d)}</time>
+            <span class="opp"><span class="ha">${g.home ? "vs" : "@"}</span> ${esc(g.opponent)}</span>
+            ${status}
+          </li>`;
+  })
+  .join("\n");
+
+const filmCards = film.length
+  ? film
+      .map((f) => {
+        if (f.type === "youtube") {
+          const id = encodeURIComponent(f.id);
+          return `<figure class="film-card">
+            <a class="yt" href="https://www.youtube.com/watch?v=${id}" data-yt="${id}" aria-label="Play video: ${esc(f.title)}">
+              <img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="${esc(f.title)}" width="480" height="360" loading="lazy" decoding="async">
+              <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+            </a>
+            <figcaption>${esc(f.title)}</figcaption>
+          </figure>`;
+        }
+        return `<figure class="film-card">
+            <div class="frame"><iframe src="${esc(f.url)}" title="${esc(f.title)}" loading="lazy" allow="fullscreen" allowfullscreen></iframe></div>
+            <figcaption>${esc(f.title)}</figcaption>
+          </figure>`;
+      })
+      .join("\n")
+  : `<p class="muted">Highlight film is coming soon. ${links.find((l) => l.key === "hudl") ? `See <a href="${esc(site.links.hudl)}" rel="noopener">Emmett Eyde on Hudl</a>.` : ""}</p>`;
+
+const ac = site.academics;
+const academics = `${filled(ac.gpa) || isPlaceholder(ac.gpa) ? `<div class="gpa"><span class="kv">${esc(ac.gpa)}</span><span class="kl">GPA${ac.gpaScale ? ` (${esc(ac.gpaScale)} scale)` : ""}</span></div>` : ""}
+          <ul class="checks">
+            <li>Class of ${site.classYear} · ${esc(site.grade)} at ${esc(school)}</li>
+${ac.notes.map((n) => `            <li>${esc(n)}</li>`).join("\n")}
+${filled(ac.ncaaId) ? `            <li>NCAA Eligibility Center ID: ${esc(ac.ncaaId)}</li>` : ""}
+          </ul>`;
+
+const linkList = links
+  .map(
+    (l) => `<li><a class="social" href="${esc(l.url)}" rel="me noopener" target="_blank">
+            <svg viewBox="0 0 24 24" aria-hidden="true">${l.icon}</svg>
+            <span>Emmett Eyde on ${l.label}</span>
+          </a></li>`,
+  )
+  .join("\n");
+
+// ---------- structured data ----------
+const personId = `${pageUrl}#emmett-eyde`;
+const teamId = `${pageUrl}#team`;
+const schoolId = `${pageUrl}#school`;
+const graph = [
+  { "@type": "WebSite", "@id": `${pageUrl}#website`, url: pageUrl, name: "Emmett Eyde", inLanguage: "en-US" },
+  {
+    "@type": "ProfilePage",
+    "@id": `${pageUrl}#profile`,
+    url: pageUrl,
+    name: title,
+    description,
+    isPartOf: { "@id": `${pageUrl}#website` },
+    mainEntity: { "@id": personId },
+    primaryImageOfPage: { "@type": "ImageObject", url: ogImage },
+    dateModified: stats.updated || today,
+  },
+  {
+    "@type": "Person",
+    "@id": personId,
+    name: "Emmett Eyde",
+    givenName: site.firstName,
+    familyName: site.lastName,
+    url: pageUrl,
+    image: ogImage,
+    description: `${site.height} point guard, Class of ${site.classYear}, varsity basketball starter at ${school}.`,
+    height: { "@type": "QuantitativeValue", value: site.heightInches, unitCode: "INH" },
+    affiliation: { "@id": schoolId },
+    memberOf: { "@id": teamId },
+    knowsAbout: "Basketball",
+    ...(links.length ? { sameAs: links.map((l) => l.url) } : {}),
+  },
+  {
+    "@type": "SportsTeam",
+    "@id": teamId,
+    name: `${school} Varsity Boys Basketball`,
+    sport: "Basketball",
+    athlete: { "@id": personId },
+    parentOrganization: { "@id": schoolId },
+  },
+  {
+    "@type": "HighSchool",
+    "@id": schoolId,
+    name: school,
+    address: { "@type": "PostalAddress", addressLocality: site.city, addressRegion: site.state, addressCountry: "US" },
+  },
+  ...film
+    .filter((f) => f.type === "youtube" && f.uploadDate)
+    .map((f) => ({
+      "@type": "VideoObject",
+      name: f.title,
+      description: f.description || f.title,
+      thumbnailUrl: `https://i.ytimg.com/vi/${encodeURIComponent(f.id)}/hqdefault.jpg`,
+      uploadDate: f.uploadDate,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(f.id)}`,
+      contentUrl: `https://www.youtube.com/watch?v=${encodeURIComponent(f.id)}`,
+      about: { "@id": personId },
+    })),
+];
+const jsonLd = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c");
+
+// ---------- CSS (inlined for a fast first paint) ----------
+const css = read("src/styles.css")
+  .replace("/*PRIMARY*/#F5B700", site.colors.primary)
+  .replace("/*SECONDARY*/#1F5BFF", site.colors.secondary)
+  .replace(/\/\*[\s\S]*?\*\//g, "")
+  .replace(/\s*\n\s*/g, "")
+  .replace(/\s*([{}:;,>])\s*/g, "$1")
+  .replace(/;}/g, "}");
+
+// ---------- page ----------
+const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>${esc(title)}</title>
+  <meta name="description" content="${esc(description)}">
+  <link rel="canonical" href="${pageUrl}">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="Emmett Eyde">
+  <meta name="theme-color" content="#0a0b0d">
+  <meta property="og:type" content="profile">
+  <meta property="og:site_name" content="Emmett Eyde">
+  <meta property="og:title" content="${esc(`Emmett Eyde | ${tagline}`)}">
+  <meta property="og:description" content="${esc(description)}">
+  <meta property="og:url" content="${pageUrl}">
+  <meta property="og:image" content="${ogImage}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="${esc(site.photo.alt)}">
+  <meta property="og:locale" content="en_US">
+  <meta property="profile:first_name" content="${esc(site.firstName)}">
+  <meta property="profile:last_name" content="${esc(site.lastName)}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${esc(`Emmett Eyde | ${tagline}`)}">
+  <meta name="twitter:description" content="${esc(description)}">
+  <meta name="twitter:image" content="${ogImage}">
+  <meta name="twitter:image:alt" content="${esc(site.photo.alt)}">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="preload" href="/fonts/barlow-condensed-800-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" as="image" type="image/avif" imagesrcset="${srcset("avif")}" imagesizes="${sizes}" fetchpriority="high">
+  <style>${css}</style>
+  <script type="application/ld+json">${jsonLd}</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar">
+    <a class="mark" href="#top" aria-label="Emmett Eyde, home"><span>EE</span><b>#${esc(site.jersey)}</b></a>
+    <nav aria-label="Sections">
+      <a href="#about">About</a><a href="#stats">Stats</a><a href="#film">Film</a><a href="#schedule">Schedule</a><a href="#academics">Academics</a><a href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-media">
+      ${heroPicture}
+      </div>
+      <div class="hero-copy">
+        <p class="eyebrow">${esc(school)} · Varsity Basketball</p>
+        <h1><span class="name">Emmett <em>Eyde</em></span><span class="tagline">${esc(tagline)}</span></h1>
+        <ul class="chips" aria-label="Quick facts">
+          <li><b>${esc(site.positionShort)}</b>Position</li>
+          <li><b>${esc(site.height)}</b>Height</li>
+          <li><b>${site.classYear}</b>Class</li>
+          ${ppg ? `<li class="accent"><b>${ppg}</b>PPG</li>` : ""}
+        </ul>
+        <div class="ctas">
+          <a class="btn" href="#film">Watch film</a>
+          <a class="btn ghost" href="#contact">Contact</a>
+        </div>
+      </div>
+      <span class="bignum" aria-hidden="true">${esc(site.jersey)}</span>
+    </section>
+
+    <section id="about" class="band">
+      <div class="wrap two">
+        <h2 class="h"><span>01</span>About Emmett</h2>
+        <div class="prose">
+${site.bio.map((p) => `          <p>${esc(p)}</p>`).join("\n")}
+          <dl class="facts">
+            <div><dt>School</dt><dd>${esc(school)}</dd></div>
+            <div><dt>Location</dt><dd>${esc(site.city)}, ${esc(site.stateFull)}</dd></div>
+            <div><dt>Team</dt><dd>Varsity Boys Basketball</dd></div>
+            <div><dt>Role</dt><dd>${esc(site.role)}</dd></div>
+            <div><dt>Position</dt><dd>${esc(site.position)}</dd></div>
+            <div><dt>Jersey</dt><dd>#${esc(site.jersey)}</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section id="stats" class="band alt">
+      <div class="wrap">
+        <h2 class="h"><span>02</span>Emmett Eyde Stats</h2>
+        <div class="kstats">${keyStats}</div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Season averages">
+          <table class="stats">
+            <caption>Season averages${stats.updated ? ` · updated <time datetime="${esc(stats.updated)}">${dayFmt.format(new Date(`${stats.updated}T12:00:00Z`))}</time>` : ""}</caption>
+            <thead><tr><th scope="col">Season</th>${statCols.map(([, abbr, full]) => `<th scope="col"><abbr title="${full}">${abbr}</abbr></th>`).join("")}</tr></thead>
+            <tbody>
+          ${statsRows}
+            </tbody>
+          </table>
+        </div>
+        ${links.find((l) => l.key === "maxpreps") ? `<p class="muted small">Full game-by-game stats on <a href="${esc(site.links.maxpreps)}" rel="noopener" target="_blank">MaxPreps</a>.</p>` : ""}
+      </div>
+    </section>
+
+    <section id="film" class="band">
+      <div class="wrap">
+        <h2 class="h"><span>03</span>Highlight Film</h2>
+        <div class="film">
+          ${filmCards}
+        </div>
+      </div>
+    </section>
+
+    <section id="schedule" class="band alt">
+      <div class="wrap">
+        <h2 class="h"><span>04</span>${esc(schedule.season)} Schedule</h2>
+        <ol class="games">
+          ${scheduleRows}
+        </ol>
+      </div>
+    </section>
+
+    <section id="academics" class="band">
+      <div class="wrap two">
+        <h2 class="h"><span>05</span>Academics</h2>
+        <div class="acad">
+          ${academics}
+        </div>
+      </div>
+    </section>
+
+    <section id="contact" class="band alt">
+      <div class="wrap two">
+        <div>
+          <h2 class="h"><span>06</span>Contact</h2>
+          <p class="muted">Coaches, recruiters and media: send a message and Emmett's family will get back to you.</p>
+        </div>
+        <form class="contact" id="contact-form" action="/api/contact" method="post" novalidate>
+          <div class="row">
+            <label>Your name<input name="name" autocomplete="name" required maxlength="100"></label>
+            <label>Your email<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
+          </div>
+          <div class="row">
+            <label>I am a
+              <select name="role" required>
+                <option value="College coach">College coach</option>
+                <option value="High school / AAU coach">High school / AAU coach</option>
+                <option value="Recruiting service">Recruiting service</option>
+                <option value="Media">Media</option>
+                <option value="Other">Other</option>
+              </select>
+            </label>
+            <label>School / organization<input name="organization" autocomplete="organization" maxlength="150"></label>
+          </div>
+          <label>Message<textarea name="message" rows="5" required minlength="10" maxlength="3000"></textarea></label>
+          <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+          <div id="turnstile" class="ts" data-sitekey="${esc(site.turnstileSiteKey)}"></div>
+          <button class="btn" type="submit">Send message</button>
+          <p class="status" role="status" aria-live="polite"></p>
+          <noscript><p class="muted small">Please turn on JavaScript to send a message.</p></noscript>
+        </form>
+      </div>
+    </section>
+
+    <section id="links" class="band">
+      <div class="wrap">
+        <h2 class="h"><span>07</span>Follow Emmett</h2>
+        ${links.length ? `<ul class="socials">\n${linkList}\n        </ul>` : `<p class="muted">Profiles coming soon.</p>`}
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p><strong>Emmett Eyde</strong> · #${esc(site.jersey)} · ${esc(site.position)} · Class of ${site.classYear} · ${esc(school)}, ${esc(site.city)}, ${esc(site.state)}</p>
+    <p class="muted small">© ${new Date().getFullYear()} Emmett Eyde. Official athlete profile.</p>
+  </footer>
+  <script src="/main.js" defer></script>
+</body>
+</html>
+`;
+
+// ---------- write ----------
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+cpSync(join(root, "public"), out, { recursive: true });
+writeFileSync(join(out, "main.js"), read("src/main.js"));
+writeFileSync(join(out, "index.html"), html);
+
+writeFileSync(
+  join(out, "404.html"),
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | Emmett Eyde</title><meta name="robots" content="noindex"><link rel="icon" href="/favicon.svg"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0b0d;color:#f3f4f6;font:600 1.1rem system-ui,sans-serif;text-align:center}a{color:${site.colors.primary}}</style></head><body><div><h1>Page not found</h1><p><a href="/">Go to Emmett Eyde's profile</a></p></div></body></html>`,
+);
+
+writeFileSync(
+  join(out, "sitemap.xml"),
+  `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>${pageUrl}</loc>
+    <lastmod>${stats.updated || today}</lastmod>
+    <image:image><image:loc>${baseUrl}${imgPath(1600, "jpg")}</image:loc></image:image>
+  </url>
+</urlset>
+`,
+);
+
+writeFileSync(join(out, "robots.txt"), `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${baseUrl}/sitemap.xml\n`);
+
+writeFileSync(
+  join(out, "site.webmanifest"),
+  JSON.stringify(
+    {
+      name: "Emmett Eyde",
+      short_name: "Emmett Eyde",
+      start_url: "/",
+      display: "standalone",
+      background_color: "#0a0b0d",
+      theme_color: "#0a0b0d",
+      icons: [
+        { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+        { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
+    },
+    null,
+    2,
+  ),
+);
+
+const kb = (Buffer.byteLength(html) / 1024).toFixed(1);
+console.log(`✔ Built dist/ (index.html ${kb} KB) for ${pageUrl}`);
