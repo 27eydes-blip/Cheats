@@ -1163,6 +1163,8 @@ function startBillingDialog(deal, done) {
     el('div', { class: 'row mt-1' }, go)));
 }
 const rateText = (r) => `${r.setupPct}% of setup + ${r.monthlyPct}% of months 1-${r.months}`;
+// Team table: "25%" when setup and monthly match, else both numbers.
+const shortRate = (r) => (r.setupPct === r.monthlyPct ? `${r.setupPct}%` : `${r.setupPct}% setup, ${r.monthlyPct}% monthly`);
 async function viewPayouts(view) {
   const d = await api('GET', '/payouts');
   const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite', id: 'payouts-status' });
@@ -1362,7 +1364,7 @@ async function viewTeam(view, msg) {
         return el('tr', {}, el('td', { text: u.name }), el('td', { text: u.email }), el('td', { text: roleLabel(u.role) }),
           el('td', {}, (!owner || self) && u.active ? niche : u.niche || '—'), el('td', { class: 'num', text: owner && !u.niche ? '—' : String(u.open_leads) }),
           el('td', {}, owner ? '—' : goal),
-          el('td', {}, owner ? '—' : el('div', { class: 'commission-cell' }, el('span', { class: 'small', text: u.setup_pct != null ? `${rateText({ setupPct: u.setup_pct, monthlyPct: u.monthly_pct, months: u.commission_months })} (custom)` : 'Default' }),
+          el('td', {}, owner ? '—' : el('div', { class: 'commission-cell' }, el('span', { class: 'small', text: u.setup_pct != null ? `${rateText({ setupPct: u.setup_pct, monthlyPct: u.monthly_pct, months: u.commission_months })} (custom)` : shortRate(CFG.commission) }),
             el('button', { class: 'linkish small', type: 'button', 'data-commission': String(u.id), text: 'Change…', onclick: () => commissionDialog(u, (m) => viewTeam(view, m)) }))),
           el('td', { text: u.active ? 'Active' : 'Inactive' }),
           el('td', {}, owner ? el('span', { class: 'small muted', text: u.id === ME.id ? 'You' : 'Protected' })
