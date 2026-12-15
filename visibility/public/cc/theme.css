@@ -589,3 +589,18 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
 @media (min-width: 48rem) { .join-card { padding: 1.1rem 1.5rem; text-align: left; } }
 @media (max-width: 39.99rem) { .join-actions { width: 100%; } .join-actions .btn { flex: 1 1 8rem; } }
 #discord-link { margin-top: 1.2rem; }
+
+/* ---------- Niche picker (callers) ---------- */
+.niche-page { max-width: 56rem; margin-inline: auto; text-align: center; }
+.niche-page > .muted { max-width: 40rem; margin-inline: auto; }
+.niche-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .75rem; margin-top: 1.25rem; text-align: left; }
+.niche-pick { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; width: 100%; min-height: 4.25rem; padding: .85rem 1rem; border: 1px solid var(--ice-2); border-radius: 14px; background: #fff; color: var(--ivory); font: inherit; text-align: left; cursor: pointer; transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.niche-pick b { font-weight: 600; }
+.niche-pick span { font-size: .8rem; color: var(--gold); font-weight: 600; }
+.niche-pick:hover:not([disabled]), .niche-pick:focus-visible { border-color: var(--gold); box-shadow: 0 4px 14px rgba(31, 45, 68, .12); transform: translateY(-1px); }
+.niche-pick.mine { border-color: var(--gold); background: var(--ice); cursor: default; }
+.niche-pick.taken { cursor: not-allowed; opacity: .55; }
+.niche-pick.taken span { color: inherit; font-weight: 400; }
+.niche-pick[disabled]:not(.taken):not(.mine) { cursor: progress; }
+@media (max-width: 30rem) { .niche-grid { grid-template-columns: 1fr 1fr; } .niche-pick { padding: .75rem .8rem; } }
+@media (prefers-reduced-motion: reduce) { .niche-pick { transition: none; } }

@@ -147,10 +147,13 @@ async function boot() {
       el('p', { text: 'You signed in with a temporary password. Choose a new one that only you know. After saving, sign in again with it.' }), passwordForm()));
     return;
   }
+  if (needsNiche()) { clearNav(); viewNiche($('#view'), true); return; }
   renderNav();
   if (!location.hash) location.hash = '#/home';
   route();
 }
+// Callers pick their own niche right after they are approved: nothing else opens until they have one.
+const needsNiche = () => ME && !isAdmin() && !ME.niche;
 
 const VIEWS = [
   ['home', 'Home'], ['call', 'Call'], ['leads', 'Leads'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['compliance', 'Compliance'],
@@ -172,6 +175,7 @@ const ICONS = {
   team: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.5-3.5 3-5.5 6.5-5.5s6 2 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.5M18 14.8c2 .7 3.2 2.5 3.5 5.2',
   messages: 'M3 6h18v12H3zM3 7l9 6 9-6',
   activity: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2',
+  niche: 'M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   password: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   signout: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
@@ -205,6 +209,7 @@ function openMore() {
       tile(k, viewLabel(k, label), { href: `#/${k}`, 'data-view': k, 'aria-current': k === now ? 'page' : null, onclick: () => d.close() }))),
     el('p', { class: 'more-who', text: $('#who').textContent }),
     el('div', { class: 'more-grid' },
+      isAdmin() ? null : tile('niche', 'Niche', { href: '#/niche', 'aria-current': now === 'niche' ? 'page' : null, onclick: () => d.close() }),
       tile('password', 'Password', { type: 'button', onclick: () => $('#pw-btn').click() }),
       tile('signout', 'Sign out', { type: 'button', onclick: () => { d.close(); $('#logout').click(); } }))));
 }
@@ -232,14 +237,15 @@ for (const id of ['view', 'dlg-body']) new MutationObserver(() => labelTables(do
 window.addEventListener('hashchange', route);
 async function route() {
   if (!ME || ME.mustChangePassword) return;
+  if (needsNiche()) { clearNav(); viewNiche($('#view'), true); return; }
   let name = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
   if (name === 'pipeline') name = 'leads'; // old bookmarks
   showTab(name);
   const view = $('#view');
   put(view, el('p', { class: 'muted', text: 'Loading…' }));
-  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, money: viewMoney, payouts: viewPayouts, mypay: viewMyPay, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
+  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewLeaderboard, compliance: viewCompliance, money: viewMoney, payouts: viewPayouts, mypay: viewMyPay, niche: viewNiche, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
   try { await fn(view); } catch (e) { put(view, errorBox(e)); }
-  const v = VIEWS.find((x) => x[0] === name) || ['home', 'Home'];
+  const v = VIEWS.find((x) => x[0] === name) || (name === 'niche' && !isAdmin() ? ['niche', 'Your niche'] : ['home', 'Home']);
   document.title = `${viewLabel(v[0], v[1])} | Command Center`;
 }
 
@@ -376,7 +382,7 @@ async function viewHome(view) {
     const w = h.week;
     put(view,
       el('div', { class: 'home-head' }, el('div', {}, el('h1', { class: 'm-0', text: `Hi ${ME.name.split(' ')[0]}` }),
-        el('p', { class: 'muted m-0', text: `${h.niche ? `Your niche: ${h.niche}` : 'No niche yet. An admin will set one.'} · ${plural(h.openLeads, 'lead')} left to call` })),
+        el('p', { class: 'muted m-0' }, `${h.niche ? `Your niche: ${h.niche}` : 'No niche yet.'} · ${plural(h.openLeads, 'lead')} left to call · `, el('a', { href: '#/niche', id: 'change-niche', text: h.niche ? 'Change niche' : 'Pick a niche' }))),
       el('a', { class: 'btn big', href: '#/call', id: 'start-calling', text: 'Start calling' })),
       discordCard(),
       el('div', { class: 'home-grid' },
@@ -666,12 +672,12 @@ async function viewLeads(view) {
         el('td', { text: l.status }), el('td', { text: l.last_called_at ? fmtTime(l.last_called_at) : '—' }), isAdmin() ? el('td', { text: l.assigned_name || 'No caller yet' }) : null,
         el('td', {}, l.audit_token ? el('a', { href: `/r/${l.audit_token}`, target: '_blank', rel: 'noopener', text: 'Report' }) : '—'),
         el('td', {}, l.dnc ? '—' : el('button', { class: 'btn small log-call', type: 'button', text: 'Log call', 'aria-label': `Log a call to ${l.business}`, onclick: () => logCallDialog(l.id, load) })))))) 
-      : el('p', { class: 'muted', text: statusFilter === 'To call' ? 'Nobody left to call right now. New businesses in your niche are added automatically every morning; if none come, ask an admin.' : 'No leads match.' }));
+      : el('p', { class: 'muted', text: statusFilter === 'To call' ? 'Nobody left to call right now. New businesses in your niche are added automatically every morning. You can also switch to another open niche from the Niche page.' : 'No leads match.' }));
   };
   search.addEventListener('input', () => { q = search.value; page = 0; clearTimeout(search._t); search._t = setTimeout(load, 250); });
   const head = isAdmin()
     ? [el('h1', { text: 'Leads' }), el('p', { class: 'muted', text: 'Every lead, for every caller. Filter by niche, caller or status. "Not handed out yet" shows the businesses loaded for automatic leads that no caller has been given yet.' })]
-    : [el('h1', { text: 'Leads' }), el('p', { class: 'muted', text: `Your own list: new businesses and callbacks to call, best first. Only you and the owners can see it.${ME.niche ? ` Your niche: ${ME.niche}.` : ' You do not have a niche yet.'}` })];
+    : [el('h1', { text: 'Leads' }), el('p', { class: 'muted', text: `Your own list: new businesses and callbacks to call, best first. Only you and the owners can see it.${ME.niche ? ` Your niche: ${ME.niche}.` : ' You have not picked a niche yet.'}` })];
   put(view, head,
     el('div', { class: 'row' }, el('label', { for: 'lead-q', class: 'sr-only', text: 'Search leads' }), search,
       nicheSel ? [el('label', { for: 'lead-niche', class: 'sr-only', text: 'Filter by niche' }), nicheSel] : null,
@@ -1208,6 +1214,51 @@ async function viewPayouts(view) {
 }
 
 // ---------- caller: my pay (only their own commission) ----------
+// Callers: pick a niche (first sign-in after approval) or switch to another open one.
+// The list shows only whether each niche is open. It never says who has a taken one.
+async function viewNiche(view, first = false) {
+  const d = await api('GET', '/me/niches');
+  const st = el('p', { class: 'form-status', role: 'status' });
+  const choose = async (name, btns) => {
+    for (const b of btns) b.disabled = true;
+    try {
+      const r = await api('PUT', '/me/niche', { niche: name });
+      $('#dlg').open && $('#dlg').close();
+      const wasFirst = !ME.niche;
+      ME.niche = r.niche;
+      if (wasFirst) renderNav();
+      announce(`Your niche is now ${r.niche}.`);
+      if (location.hash !== '#/home') location.hash = '#/home'; else route();
+    } catch (e) { status(st, e.message, false); for (const b of btns) b.disabled = false; setTimeout(() => viewNiche(view, first), 1500); }
+  };
+  const confirmSwitch = (name) => {
+    const go = el('button', { class: 'btn', type: 'button', id: 'niche-go', text: `Switch to ${name}` });
+    go.addEventListener('click', () => choose(name, [go]));
+    openDialog(`Switch to ${name}?`, el('div', {},
+      el('p', { text: d.releasable
+        ? `Your ${d.releasable === 1 ? 'one uncalled or callback lead' : `${d.releasable} uncalled and callback leads`} in ${d.niche} go back to the pool for whoever takes ${d.niche} next. Meetings you already booked stay yours, and so does your pay for them.`
+        : `Meetings you already booked stay yours, and so does your pay for them.` }),
+      el('p', { text: `Your list then fills with up to ${d.perCaller} new ${name} businesses. ${d.niche} opens up for someone else, so it may not be free if you want it back.` }),
+      el('div', { class: 'actions start mt-2' }, go, el('button', { class: 'btn ghost', type: 'button', text: 'Cancel', onclick: () => $('#dlg').close() }))));
+    go.focus();
+  };
+  const btns = [];
+  const card = (n) => {
+    const b = el('button', { type: 'button', class: 'niche-pick' + (n.mine ? ' mine' : n.open ? '' : ' taken'), 'data-niche': n.name, disabled: !n.open || null, 'aria-current': n.mine ? 'true' : null },
+      el('b', { text: n.name }), el('span', { text: n.mine ? 'Your niche' : n.open ? 'Open' : 'Taken' }));
+    if (n.open) { btns.push(b); b.addEventListener('click', () => (d.niche ? confirmSwitch(n.name) : choose(n.name, btns))); }
+    return b;
+  };
+  const open = d.niches.filter((n) => n.open).length;
+  put(view, el('div', { class: 'panel niche-page' },
+    el('h1', { text: first ? 'Pick your niche' : 'Your niche' }),
+    el('p', { class: 'muted', text: first
+      ? `Welcome to the team, ${ME.name.split(' ')[0]}. Pick the kind of business you want to call. Each niche has one caller, so you get every lead in it. Your list fills with up to ${d.perCaller} businesses right away and tops up every morning. You can switch to another open niche later.`
+      : `${d.niche ? `You call ${d.niche}. ` : ''}You can switch to any open niche whenever you like. Each niche has one caller.` }),
+    open ? null : el('p', { class: 'form-status error', text: 'Every niche is taken right now. Ask an owner to free one up.' }),
+    el('div', { class: 'niche-grid', role: 'list' }, d.niches.map((n) => el('div', { role: 'listitem' }, card(n)))), st));
+}
+
 async function viewMyPay(view) {
   const d = await api('GET', '/my/commission');
   const sum = (f) => d.commissions.filter(f).reduce((s, c) => s + c.amount_cents, 0);
@@ -1241,12 +1292,12 @@ function accountDialog(u, done) {
   typed.addEventListener('input', check); ack.addEventListener('change', check);
   go.addEventListener('click', async () => {
     go.disabled = true;
-    try { await api('PATCH', `/users/${u.id}`, { active: approve, confirmName: typed.value }); $('#dlg').close(); done(approve ? `${u.name} is approved. Give them a niche so they get leads.` : `${u.name} is deactivated and signed out. Their uncalled leads went back to the pool.`); }
+    try { await api('PATCH', `/users/${u.id}`, { active: approve, confirmName: typed.value }); $('#dlg').close(); done(approve ? `${u.name} is approved. They pick their own niche the next time they sign in.` : `${u.name} is deactivated and signed out. Their uncalled leads went back to the pool.`); }
     catch (e) { status(st, e.message, false); check(); }
   });
   openDialog(approve ? 'Approve this account?' : 'Deactivate this account?', el('div', {},
     el('dl', { class: 'kv' }, el('dt', { text: 'Name' }), el('dd', { text: u.name }), el('dt', { text: 'Email' }), el('dd', { text: u.email }), el('dt', { text: 'Signed up' }), el('dd', { text: fmtTime(u.created_at) })),
-    el('p', { text: approve ? 'They will be able to sign in, see their own leads once you give them a niche, and log calls.' : 'They will be signed out right away and cannot sign in. Their uncalled and callback leads go back to the pool. You can approve them again later.' }),
+    el('p', { text: approve ? 'They will be able to sign in. First they pick an open niche (they only see which niches are open, never who has the others), then their own leads fill in and they can log calls.' : 'They will be signed out right away and cannot sign in. Their uncalled and callback leads go back to the pool. You can approve them again later.' }),
     el('p', { class: 'small muted', text: 'Step 1 of 2: tick the box. Step 2 of 2: type their name exactly as shown above.' }),
     el('label', { class: 'check' }, ack, el('span', { text: approve ? 'I know this person and want them on the team.' : 'I understand what deactivating does.' })),
     el('div', { class: 'field mt-1' }, el('label', { for: 'acct-confirm', text: `Type "${u.name}" to confirm` }), typed),
@@ -1318,7 +1369,7 @@ async function viewTeam(view, msg) {
             : el('button', { class: `btn small ${u.active ? 'ghost' : ''}`, type: 'button', text: u.active ? 'Deactivate…' : 'Approve…', onclick: () => accountDialog(u, (m) => viewTeam(view, m)) })));
       })))),
     el('p', { class: 'small muted', text: 'Owner accounts (Sam and Tristan) are protected: nobody can change them from here, not even the other owner. Only the person who owns an account can change its password (the Password button at the top). New callers sign up with Create account on the sign-in page; approve only people you know.' }),
-    el('p', { class: 'small muted', text: 'Each person owns one niche. Owners can set their own niche (in your row) and then call from the Call tab like a caller, but not the other owner’s. Pick one from the list so automatic leads can fill it. Their leads are private to them. Changing or clearing a niche hands that caller’s uncalled and callback leads back to the pool.' }),
+    el('p', { class: 'small muted', text: 'Each person owns one niche. Callers pick their own open niche when they are approved and can switch to any open one later; you can still change a caller\u2019s niche here. Owners can set their own niche (in your row) and then call from the Call tab like a caller, but not the other owner\u2019s. Pick one from the list so automatic leads can fill it. Their leads are private to them. Changing or clearing a niche hands that person\u2019s uncalled and callback leads back to the pool; booked meetings stay with them.' }),
     el('div', { class: 'panel mt-2' }, el('h2', { text: `Automatic leads (${auto.area})` }),
       el('p', { class: 'small muted', text: `Give a caller one of these niches and their To call list fills itself: every morning (and whenever they run low) it is topped up to ${auto.perCaller} new businesses. Numbers on the do-not-call list and numbers already in your leads are skipped. ${auto.lastSync ? `Business list last refreshed ${fmtTime(auto.lastSync)}.` : 'The business list has not been loaded yet.'}` }),
       el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Niche', 'Businesses waiting', 'Caller'].map((t) => el('th', { scope: 'col', text: t })))),
