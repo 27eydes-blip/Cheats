@@ -112,27 +112,21 @@ const aboutPicture = site.aboutPhoto
   ? picture("about", { alt: site.aboutPhoto.alt, sizes: "(min-width: 960px) 22rem, (min-width: 640px) 45vw, 100vw" })
   : "";
 const gallery = (site.gallery || []).filter((g) => images[g.photo]);
-const galleryItems = gallery
-  .map(
-    (g) => `<figure class="shot" data-full="${largest(images[g.photo])}">
-            ${picture(g.photo, { alt: g.alt, sizes: "(min-width: 960px) 20vw, (min-width: 640px) 50vw, 100vw", style: g.focus ? `object-position:${g.focus}` : "" })}
-            <button class="shot-btn" type="button" aria-label="View larger photo: ${esc(g.alt)}"></button>
-            ${g.credit ? `<figcaption>Photo: ${esc(g.credit)}</figcaption>` : ""}
-          </figure>`,
-  )
-  .join("\n");
 const hasIntro = existsSync(join(root, "public/video/emmett-eyde-intro.mp4"));
 // Instagram handle for the hero and top bar, e.g. "@emmett_eyde2"
 const igUrl = filled(site.links?.instagram) ? site.links.instagram : "";
 const igHandle = igUrl ? `@${igUrl.replace(/\/+$/, "").split("/").pop()}` : "";
 const igIcon = `<svg viewBox="0 0 24 24" aria-hidden="true">${linkMeta.instagram.icon}</svg>`;
 
-// Decorative strips of tilted photos scattered between sections (the gallery has the captions and lightbox)
-const scatter = (keys) => {
-  const cards = keys
-    .filter((k) => images[k])
-    .map((k) => `<div class="card">${picture(k, { alt: "", sizes: "(min-width: 960px) 16rem, 34vw", style: (site.gallery || []).find((g) => g.photo === k)?.focus ? `object-position:${site.gallery.find((g) => g.photo === k).focus}` : "" })}</div>`);
-  return cards.length > 1 ? `    <div class="scatter" aria-hidden="true">${cards.join("")}</div>\n` : "";
+// One photo as a framed, tilted print inside a section (opens in the photo viewer)
+const print = (key, tilt = "l") => {
+  const g = (site.gallery || []).find((x) => x.photo === key);
+  if (!g || !images[key]) return "";
+  return `<figure class="shot print tilt-${tilt} rv" data-full="${largest(images[key])}">
+            ${picture(key, { alt: g.alt, sizes: "(min-width: 960px) 20rem, 80vw", style: g.focus ? `object-position:${g.focus}` : "" })}
+            <button class="shot-btn" type="button" aria-label="View larger photo: ${esc(g.alt)}"></button>
+            ${g.credit ? `<figcaption>Photo: ${esc(g.credit)}</figcaption>` : ""}
+          </figure>`;
 };
 const credits = [...new Set([site.photo.credit, ...gallery.map((g) => g.credit)].filter(Boolean))];
 
@@ -200,7 +194,7 @@ const filmCards = film.length
           return `<figure class="film-card">
             <a class="yt" href="https://www.youtube.com/watch?v=${id}" data-yt="${id}" aria-label="Play video: ${esc(f.title)}">
               <img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="${esc(f.title)}" width="480" height="360" loading="lazy" decoding="async">
-              <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+              <span class="ic-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
             </a>
             <figcaption>${esc(f.title)}</figcaption>
           </figure>`;
@@ -368,7 +362,7 @@ const html = `<!doctype html>
   <header class="topbar">
     <a class="mark" href="#top" aria-label="${esc(site.jersey)} Emmett Eyde, home"><b>${esc(site.jersey)}</b><span>Emmett Eyde</span></a>
     <nav aria-label="Sections">
-      <a href="#about">About</a>${press.length ? `<a href="#scouting">Scouting</a>` : ""}<a href="#stats">Stats</a><a href="#film">Film</a>${gallery.length ? `<a href="#photos">Photos</a>` : ""}<a href="#schedule">Schedule</a><a href="#academics">Academics</a><a href="#contact">Contact</a>
+      <a href="#about">About</a>${press.length ? `<a href="#scouting">Scouting</a>` : ""}<a href="#stats">Stats</a><a href="#film">Film</a><a href="#schedule">Schedule</a><a href="#academics">Academics</a><a href="#contact">Contact</a>
     </nav>
     ${igUrl ? `<a class="ig-top" href="${esc(igUrl)}" target="_blank" rel="noopener me" aria-label="Emmett Eyde on Instagram (${esc(igHandle)})">${igIcon}</a>` : ""}
   </header>
@@ -396,7 +390,7 @@ const html = `<!doctype html>
           <div><dt>Class</dt><dd>${site.classYear}</dd></div>
         </dl>
         <div class="ctas">
-          ${hasIntro ? `<a class="btn" href="/video/emmett-eyde-intro.mp4" data-intro-play>Watch intro <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>` : `<a class="btn" href="${film.length ? "#film" : "#photos"}">${film.length ? "Watch film" : "See photos"} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>`}
+          ${hasIntro ? `<a class="btn" href="/video/emmett-eyde-intro.mp4" data-intro-play>Watch intro <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>` : `<a class="btn" href="${film.length ? "#film" : "#about"}">${film.length ? "Watch film" : "About Emmett"} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></a>`}
           <a class="btn ghost" href="#contact">Contact</a>
         </div>
       </div>
@@ -426,17 +420,22 @@ ${site.club && filled(site.club.team) ? `            <div><dt>Club team</dt><dd>
     </section>
 
 ${press.length ? `    <section id="scouting" class="band{{ALT}}">
-      <div class="wrap">
-        <h2 class="h rv"><span class="n">{{N}}</span>Scouting Report</h2>
-        <div class="press">
-          ${pressItems}
+      <div class="wrap split">
+        <div>
+          <h2 class="h rv"><span class="n">{{N}}</span>Scouting Report</h2>
+          <div class="press">
+            ${pressItems}
+          </div>
         </div>
+        ${print("gallery-2", "r")}
       </div>
     </section>
 
-` : ""}${scatter(["gallery-1", "about", "gallery-2"])}    <section id="stats" class="band{{ALT}}">
+` : ""}    <section id="stats" class="band{{ALT}}">
       <div class="wrap">
         <h2 class="h rv"><span class="n">{{N}}</span>Emmett Eyde Stats</h2>
+        <div class="split flip">
+        <div>
         <div class="kstats rv">${keyStats}</div>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Season averages">
           <table class="stats">
@@ -448,47 +447,57 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
           </table>
         </div>
         ${links.find((l) => l.key === "maxpreps") ? `<p class="muted small">Full game-by-game stats on <a href="${esc(site.links.maxpreps)}" rel="noopener" target="_blank">MaxPreps</a>.</p>` : ""}
+        </div>
+        ${print("gallery-1", "l")}
+        </div>
       </div>
     </section>
 
     <section id="film" class="band{{ALT}}">
       <div class="wrap">
         <h2 class="h rv"><span class="n">{{N}}</span>Highlight Film</h2>
-        <div class="film">
-          ${filmCards}
+        <div class="split">
+          <div>
+            ${hasIntro ? `<button class="intro-card rv" type="button" data-intro-play>
+              <img src="/video/emmett-eyde-intro-poster.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async">
+              <span class="ic-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+              <span class="txt"><small>Watch with sound</small><b>Starting lineup intro</b><span>${esc(site.schoolShort)} · #${esc(site.jersey)}</span></span>
+            </button>` : ""}
+            <div class="film">
+              ${filmCards}
+            </div>
+          </div>
+          ${print("gallery-5", "r")}
         </div>
       </div>
     </section>
 
-${gallery.length ? `    <section id="photos" class="band{{ALT}}">
-      <div class="wrap">
-        <h2 class="h rv"><span class="n">{{N}}</span>Emmett Eyde Photos</h2>
-        <div class="gallery">
-          ${galleryItems}
-        </div>
-      </div>
-    </section>
-
-` : ""}    <section id="schedule" class="band{{ALT}}">
+    <section id="schedule" class="band{{ALT}}">
       <div class="wrap">
         <h2 class="h rv"><span class="n">{{N}}</span>${esc(schedule.season)} Schedule</h2>
         ${record ? `<p class="record rv">${site.schoolLogo ? `<img src="/images/logos/${esc(site.schoolLogo)}" alt="" width="48" height="48">` : ""}<span><b>${record}</b> ${esc(site.schoolShort)} record</span></p>` : ""}
-        <ol class="games">
-          ${scheduleRows}
-        </ol>
+        <div class="split flip">
+          <ol class="games">
+            ${scheduleRows}
+          </ol>
+          ${print("gallery-4", "l")}
+        </div>
       </div>
     </section>
 
     <section id="academics" class="band{{ALT}}">
-      <div class="wrap two">
-        <h2 class="h rv"><span class="n">{{N}}</span>Academics</h2>
-        <div class="acad">
-          ${academics}
+      <div class="wrap split">
+        <div>
+          <h2 class="h rv"><span class="n">{{N}}</span>Academics</h2>
+          <div class="acad">
+            ${academics}
+          </div>
         </div>
+        ${print("gallery-3", "r")}
       </div>
     </section>
 
-${scatter(["gallery-5", "gallery-3", "gallery-4"])}    <section id="contact" class="band{{ALT}}">
+    <section id="contact" class="band{{ALT}}">
       <div class="wrap two">
         <div>
           <h2 class="h rv"><span class="n">{{N}}</span>Contact</h2>

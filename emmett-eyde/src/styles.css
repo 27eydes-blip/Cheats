@@ -170,16 +170,16 @@ html.intro-on { overflow: hidden; }
 .hero-cut, .hero-ball { animation: push 1.3s var(--ease) both; }
 .hero-bar { animation: fade 1s ease .5s both; }
 
-/* ---------- strips of tilted photos between sections ---------- */
-.scatter { display: flex; justify-content: center; align-items: center; padding: 2.5rem var(--pad) 3rem; overflow: hidden; pointer-events: none; }
-.scatter .card { width: clamp(7.5rem, 34vw, 15rem); margin: 0 -1.1rem; padding: .3rem; background: #f4f7fb; box-shadow: 0 22px 44px -14px rgba(0, 0, 0, .8); transform: rotate(-7deg) translateY(.6rem); }
-.scatter .card:nth-child(2) { z-index: 1; transform: rotate(3deg) translateY(-.5rem) scale(1.08); }
-.scatter .card:nth-child(3) { transform: rotate(-2deg) translateY(.9rem); }
-.scatter img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: 50% 25%; }
-.js .scatter .card { opacity: 0; translate: 0 2rem; transition: opacity .8s ease, translate .8s var(--ease); }
-.js .scatter.in .card { opacity: 1; translate: 0 0; }
-.js .scatter.in .card:nth-child(2) { transition-delay: .12s; }
-.js .scatter.in .card:nth-child(3) { transition-delay: .24s; }
+/* ---------- intro video card in the Film section ---------- */
+.intro-card { position: relative; display: grid; grid-template-columns: 7.5rem 1fr; align-items: center; gap: 1.25rem; width: 100%; margin: 0 0 1.5rem; padding: .6rem 1.2rem .6rem .6rem; border: 1px solid var(--line); background: var(--bg3); color: var(--ink); text-align: left; cursor: pointer; transition: border-color .25s, transform .25s var(--ease); }
+.intro-card:hover { border-color: var(--c1); transform: translateY(-2px); }
+.intro-card img { width: 7.5rem; aspect-ratio: 3 / 4; object-fit: cover; }
+.intro-card .ic-play { position: absolute; left: 2.85rem; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--c1); box-shadow: 0 6px 20px -6px rgba(0, 0, 0, .8); }
+.intro-card .ic-play svg { width: 1.1rem; height: 1.1rem; fill: var(--bg); margin-left: 2px; }
+.intro-card .txt { display: grid; gap: .35rem; }
+.intro-card small { color: var(--c1); font: 700 .78rem/1 var(--cond); text-transform: uppercase; letter-spacing: .18em; }
+.intro-card b { font: 400 clamp(1.6rem, 6vw, 2.3rem)/.95 var(--display); text-transform: uppercase; }
+.intro-card .txt > span { color: var(--mute); font: 600 .85rem/1 var(--cond); text-transform: uppercase; letter-spacing: .12em; }
 
 /* ---------- ticker ---------- */
 .ticker { position: relative; z-index: 4; overflow: hidden; background: var(--c1); color: var(--bg); transform: rotate(-1.4deg) scale(1.02); margin: -.9rem 0 0; box-shadow: 0 20px 40px -20px rgba(0, 0, 0, .6); }
@@ -255,19 +255,18 @@ html.intro-on { overflow: hidden; }
 .film .muted { font-size: 1.15rem; }
 
 /* photos */
-.gallery { display: flex; flex-wrap: wrap; justify-content: center; padding: 1rem 0 2rem; }
-.shot { --r: -2deg; --y: 0; width: 47%; margin: -.4rem -1.2%; position: relative; padding: .35rem; background: #f4f7fb; cursor: zoom-in; box-shadow: 0 22px 40px -14px rgba(0, 0, 0, .75); transform: rotate(var(--r)) translateY(var(--y)); transition: transform .5s var(--ease), box-shadow .5s; }
-.shot:nth-child(1) { width: 86%; --r: -2deg; z-index: 1; }
-.shot:nth-child(2) { --r: 4deg; --y: .8rem; z-index: 2; }
-.shot:nth-child(3) { --r: -5deg; --y: -.4rem; z-index: 3; }
-.shot:nth-child(4) { --r: 3deg; --y: -.2rem; z-index: 2; }
-.shot:nth-child(5) { --r: -4deg; --y: .6rem; z-index: 4; }
-.shot:nth-child(6n) { --r: 5deg; }
-.shot:hover, .shot:focus-within { z-index: 10; transform: rotate(0) scale(1.04); box-shadow: 0 30px 60px -16px rgba(0, 0, 0, .9); }
-.shot picture { display: block; height: 100%; overflow: hidden; background: #000; }
-.shot img { width: 100%; height: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: 50% 25%; transition: transform .8s var(--ease); }
-.shot:nth-child(1) img { aspect-ratio: 4 / 5; }
-.shot:hover img { transform: scale(1.05); }
+/* ---------- photos placed through the page: framed, tilted prints ---------- */
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; align-items: start; }
+.shot { position: relative; margin: 0; padding: .4rem; background: #f4f7fb; cursor: zoom-in; box-shadow: 0 24px 48px -16px rgba(0, 0, 0, .8); transition: transform .5s var(--ease), box-shadow .5s; }
+.print { width: min(80%, 22rem); justify-self: center; }
+.print.tilt-l { --r: -3deg; }
+.print.tilt-r { --r: 3deg; }
+.js .print.rv { transform: rotate(var(--r)) translateY(2.5rem); }
+.print, .js .print.rv.in { transform: rotate(var(--r)); }
+.print:hover, .print:focus-within, .js .print.rv.in:hover { transform: rotate(0) scale(1.03); box-shadow: 0 34px 64px -18px rgba(0, 0, 0, .9); }
+.shot picture { display: block; overflow: hidden; background: #000; }
+.shot img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 25%; transition: transform .8s var(--ease); }
+.shot:hover img { transform: scale(1.04); }
 .shot-btn { position: absolute; inset: 0; z-index: 1; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .shot-btn:focus-visible { outline-offset: -4px; }
 .shot figcaption { z-index: 2; pointer-events: none;  position: absolute; left: .9rem; bottom: .9rem; padding: .3rem .55rem; background: rgba(7, 11, 20, .75); font: 600 .72rem/1 var(--cond); text-transform: uppercase; letter-spacing: .12em; color: var(--ink); }
@@ -306,7 +305,7 @@ html.intro-on { overflow: hidden; }
 
 /* academics */
 .gpa { margin-bottom: 2rem; }
-.gpa .kv { font-size: clamp(5rem, 20vw, 9rem); }
+.gpa .kv { font-size: clamp(5rem, 20vw, 9rem); line-height: 1; }
 .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: .8rem; }
 .checks li { padding-left: 2rem; position: relative; font-size: 1.12rem; }
 .checks li::before { content: ""; position: absolute; left: 0; top: .5em; width: .95rem; height: .5rem; border-left: 3px solid var(--c1); border-bottom: 3px solid var(--c1); transform: rotate(-45deg); }
@@ -365,22 +364,14 @@ html.intro-on { overflow: hidden; }
   .hero-bar { grid-template-columns: 1fr auto auto; align-items: end; gap: 2rem; padding-bottom: 2.25rem; }
   .hero-stats { grid-template-columns: repeat(4, 6.5rem); }
   .two { display: grid; grid-template-columns: 1fr 1.5fr; gap: 5rem; align-items: start; }
-  .gallery { display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: 3.6rem; padding: 2rem 0 3rem; }
-  .shot { width: auto; margin: 0; }
-  .shot img, .shot:nth-child(1) img { aspect-ratio: auto; }
-  .shot:nth-child(1) { z-index: 1; grid-column: 1 / 5; grid-row: 1 / 11; --r: -3deg; }
-  .shot:nth-child(2) { z-index: 2; grid-column: 4 / 7; grid-row: 3 / 10; --r: 4deg; --y: 0; }
-  .shot:nth-child(3) { z-index: 3; grid-column: 6 / 9; grid-row: 1 / 8; --r: -4deg; --y: 0; }
-  .shot:nth-child(4) { z-index: 4; grid-column: 8 / 11; grid-row: 4 / 12; --r: 3deg; --y: 0; }
-  .shot:nth-child(5) { z-index: 5; grid-column: 10 / 13; grid-row: 1 / 8; --r: -3deg; --y: 0; }
-  .shot:nth-child(n+6) { grid-column: span 3; grid-row: span 7; }
-  .scatter { padding-block: 3.5rem 4.5rem; }
-  .scatter .card { margin: 0 -1.6rem; }
+  .split { grid-template-columns: minmax(0, 1fr) 19rem; gap: 4.5rem; }
+  .split.flip { grid-template-columns: 19rem minmax(0, 1fr); }
+  .split.flip > .print { order: -1; }
+  .print { width: 100%; margin-top: .5rem; }
   .socials { grid-template-columns: repeat(4, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .js .rv { opacity: 1; transform: none; }
-  .js .scatter .card { opacity: 1; translate: none; }
 }
