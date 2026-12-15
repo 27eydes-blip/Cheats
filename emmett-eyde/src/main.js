@@ -44,7 +44,8 @@
     setTimeout(close, 20000);
     const label = $("span", btn);
     let heard = false;
-    btn.addEventListener("click", () => {
+    // A tap anywhere on the intro (not just the button) toggles the sound
+    intro.addEventListener("click", () => {
       if (video.paused) video.play(); // autoplay was blocked (e.g. iPhone Low Power Mode)
       video.muted = !video.muted;
       if (!video.muted && !heard) { heard = true; video.currentTime = 0; } // first time sound goes on: hear the announcer from the top
@@ -54,7 +55,7 @@
     video.play()?.catch(() => {
       // Autoplay blocked: the button starts it, with sound
       label.textContent = "Tap to play";
-      btn.addEventListener("click", () => { video.muted = false; btn.classList.add("on"); label.textContent = "Sound on"; }, { once: true });
+      intro.addEventListener("click", () => { video.muted = false; btn.classList.add("on"); label.textContent = "Sound on"; }, { once: true });
     });
   });
 
