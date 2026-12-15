@@ -80,6 +80,11 @@ const film = site.film.filter((f) =>
   f.type === "video" ? filled(f.src) && existsSync(join(root, "public", f.src)) : f.type === "youtube" ? filled(f.id) : filled(f.url),
 );
 
+// Each self-hosted clip also gets its own watch page (/highlights/<slug>/): Google only shows a video
+// in its video results when the video is the main thing on a page.
+const slugify = (t) => t.toLowerCase().replace(/@/g, " at ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+for (const f of film) if (f.type === "video") f.slug = slugify(f.title);
+
 // Photos: responsive <picture> elements from data/images.json (written by `npm run images`)
 const images = existsSync(join(root, "data/images.json")) ? json("data/images.json") : {};
 const formats = [
@@ -193,10 +198,10 @@ const filmCards = film.length
       .map((f) => {
         if (f.type === "video") {
           return `<figure class="film-card">
-            <button class="vid" type="button" data-play-video="${esc(f.src)}" data-poster="${esc(f.poster || "")}" data-ratio="${esc(f.ratio || "16/9")}" aria-label="Play video: ${esc(f.title)}">
+            <a class="vid" href="/highlights/${f.slug}/" data-play-video="${esc(f.src)}" data-poster="${esc(f.poster || "")}" data-ratio="${esc(f.ratio || "16/9")}" aria-label="Play video: ${esc(f.title)}">
               ${f.poster ? `<img src="${esc(f.poster)}" alt="" width="960" height="536" loading="lazy" decoding="async">` : ""}
               <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
-            </button>
+            </a>
             <figcaption>${esc(f.title)}</figcaption>
           </figure>`;
         }
@@ -474,14 +479,15 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
         <h2 class="h rv"><span class="n">{{N}}</span>Highlight Film</h2>
         <div class="split">
           <div>
-            ${hasIntro ? `<button class="intro-card rv" type="button" data-play-video="/video/emmett-eyde-intro.mp4" data-poster="/video/emmett-eyde-intro-poster.jpg" data-ratio="9/16">
+            ${hasIntro ? `<a class="intro-card rv" href="/highlights/emmett-eyde-lansing-catholic-starting-lineup-intro/" data-play-video="/video/emmett-eyde-intro.mp4" data-poster="/video/emmett-eyde-intro-poster.jpg" data-ratio="9/16">
               <img src="/video/emmett-eyde-intro-poster.jpg" alt="" width="720" height="1280" loading="lazy" decoding="async">
               <span class="ic-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
               <span class="txt"><small>Watch with sound</small><b>Starting lineup intro</b><span>${esc(site.schoolShort)} · #${esc(site.jersey)}</span></span>
-            </button>` : ""}
+            </a>` : ""}
             <div class="film">
               ${filmCards}
             </div>
+            ${film.some((f) => f.type === "video") ? `<p class="more-film rv"><a href="/highlights/">All Emmett Eyde highlights <span aria-hidden="true">→</span></a></p>` : ""}
           </div>
           ${print("gallery-5", "r")}
         </div>
@@ -549,6 +555,7 @@ ${press.length ? `    <section id="scouting" class="band{{ALT}}">
 
   <footer class="foot">
     <p><strong>Emmett Eyde</strong> · #${esc(site.jersey)} · ${esc(site.position)} · Class of ${site.classYear} · ${esc(school)}, ${esc(site.city)}, ${esc(site.state)}</p>
+    <p class="small"><a href="/highlights/">Emmett Eyde highlights</a></p>
     <p class="muted small">© ${new Date().getFullYear()} Emmett Eyde. Official athlete profile.${credits.length ? ` Photos: ${credits.map(esc).join(", ")}.` : ""}</p>
   </footer>
   ${hasIntro || film.some((f) => f.type === "video") ? `<dialog class="lightbox" id="videoPlayer" aria-label="Video">
@@ -578,6 +585,144 @@ cpSync(join(root, "public"), out, { recursive: true });
 writeFileSync(join(out, mainJs), mainJsCode);
 writeFileSync(join(out, "index.html"), page);
 
+// ---------- highlight watch pages ----------
+const clips = [
+  ...(hasIntro
+    ? [{
+        slug: "emmett-eyde-lansing-catholic-starting-lineup-intro",
+        src: "/video/emmett-eyde-intro.mp4",
+        poster: "/video/emmett-eyde-intro-poster.jpg",
+        ratio: "720/1280",
+        duration: "PT8S",
+        uploadDate: film.find((f) => f.uploadDate)?.uploadDate || today,
+        title: `Emmett Eyde ${site.schoolShort} starting lineup intro`,
+        description: `Emmett Eyde (#${site.jersey}), ${site.height} freshman point guard, Class of ${site.classYear}, announced in the ${school} varsity starting lineup.`,
+      }]
+    : []),
+  ...film.filter((f) => f.type === "video"),
+];
+const seconds = (d) => { const m = /PT(?:(\d+)M)?(?:(\d+)S)?/.exec(d || ""); return m ? Number(m[1] || 0) * 60 + Number(m[2] || 0) : 0; };
+const highlightsUrl = `${baseUrl}/highlights/`;
+const watchUrl = (c) => `${baseUrl}/highlights/${c.slug}/`;
+const shell = ({ title: t, desc, url, image, ogType, ld, body }) => `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>${esc(t)}</title>
+  <meta name="description" content="${esc(desc)}">
+  <link rel="canonical" href="${url}">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1">
+  <meta name="theme-color" content="#070b14">
+  <meta property="og:type" content="${ogType}">
+  <meta property="og:site_name" content="Emmett Eyde">
+  <meta property="og:title" content="${esc(t)}">
+  <meta property="og:description" content="${esc(desc)}">
+  <meta property="og:url" content="${url}">
+  <meta property="og:image" content="${image}">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <style>@font-face{font-family:"Big Shoulders Display";src:url("/fonts/big-shoulders-display-900.woff2") format("woff2");font-weight:100 900;font-display:swap}@font-face{font-family:"Barlow Condensed";src:url("/fonts/barlow-condensed-700.woff2") format("woff2");font-weight:700;font-display:swap}@font-face{font-family:"Barlow";src:url("/fonts/barlow-400.woff2") format("woff2");font-weight:400;font-display:swap}
+*{box-sizing:border-box}body{margin:0;background:#070b14;color:#f4f7fb;font:400 1.05rem/1.6 Barlow,system-ui,sans-serif}a{color:inherit}
+.top{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem clamp(1rem,4vw,2.5rem);border-bottom:1px solid #ffffff14}
+.mark{display:flex;align-items:center;gap:.6rem;text-decoration:none;font:700 1.1rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.06em}.mark b{display:grid;place-items:center;width:2.2rem;height:2.2rem;background:${site.colors.primary};color:#070b14;font:900 1.2rem "Big Shoulders Display",sans-serif}
+.top nav a{font:700 .95rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.08em;text-decoration:none;opacity:.8;margin-left:1.2rem}.top nav a:hover{opacity:1;color:${site.colors.primary}}
+main{max-width:68rem;margin:0 auto;padding:clamp(1.5rem,4vw,3rem) clamp(1rem,4vw,2.5rem) 4rem}
+.eyebrow{font:700 .9rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.14em;color:${site.colors.primary};margin:0 0 .4rem}
+h1{font:900 clamp(2.4rem,7vw,4.6rem)/.95 "Big Shoulders Display",sans-serif;text-transform:uppercase;margin:0 0 1.4rem;letter-spacing:.01em}
+h2{font:900 clamp(1.6rem,4vw,2.4rem)/1 "Big Shoulders Display",sans-serif;text-transform:uppercase;margin:3rem 0 1.2rem}
+.player{background:#000;margin:0 auto;max-height:80vh;box-shadow:0 30px 80px #0009}.player video{display:block;width:100%;height:100%;background:#000}
+.desc{max-width:44rem;color:#c9d2e0}.facts{display:flex;flex-wrap:wrap;gap:.5rem 1.4rem;padding:0;margin:1rem 0;list-style:none;font:700 1rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.08em}.facts li{opacity:.85}.facts b{color:${site.colors.primary}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:1.2rem;padding:0;list-style:none}.grid a{display:block;text-decoration:none}.grid img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;transition:transform .4s}.grid a:hover img{transform:scale(1.03)}.grid span{display:block;margin-top:.5rem;font:700 1.05rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.04em}.grid .tall img{object-position:50% 30%}
+.btn{display:inline-block;margin-top:2.5rem;padding:.8rem 1.4rem;background:${site.colors.primary};color:#070b14;font:700 1rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.1em;text-decoration:none}
+footer{padding:2rem;text-align:center;font-size:.9rem;opacity:.6}</style>
+  <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": ld }).replace(/</g, "\\u003c")}</script>
+</head>
+<body>
+  <header class="top">
+    <a class="mark" href="/"><b>${esc(site.jersey)}</b><span>Emmett Eyde</span></a>
+    <nav aria-label="Site"><a href="/">Profile</a><a href="/highlights/">Highlights</a><a href="/#stats">Stats</a></nav>
+  </header>
+  <main>
+${body}
+  </main>
+  <footer>Emmett Eyde · ${esc(site.positionShort)} · Class of ${site.classYear} · ${esc(school)}</footer>
+</body>
+</html>
+`;
+const personRef = { "@type": "Person", "@id": personId, name: "Emmett Eyde", url: pageUrl };
+const videoLd = (c) => ({
+  "@type": "VideoObject",
+  "@id": `${watchUrl(c)}#video`,
+  name: c.title,
+  description: c.description || c.title,
+  thumbnailUrl: `${baseUrl}${c.poster}`,
+  uploadDate: c.uploadDate,
+  contentUrl: `${baseUrl}${c.src}`,
+  ...(c.duration ? { duration: c.duration } : {}),
+  about: { "@id": personId },
+});
+const crumbs = (items) => ({
+  "@type": "BreadcrumbList",
+  itemListElement: items.map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })),
+});
+const tile = (c) => `<li${c.ratio === "720/1280" ? ' class="tall"' : ""}><a href="/highlights/${c.slug}/"><img src="${esc(c.poster)}" alt="${esc(c.title)}" loading="lazy" decoding="async" width="480" height="270"><span>${esc(c.title)}</span></a></li>`;
+
+for (const c of clips) {
+  const [w, h] = (c.ratio || "16/9").split("/").map(Number);
+  const tall = h > w;
+  const others = clips.filter((o) => o !== c);
+  const dir = join(out, "highlights", c.slug);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "index.html"),
+    shell({
+      title: `${c.title} | ${site.schoolShort} Basketball`,
+      desc: c.description || c.title,
+      url: watchUrl(c),
+      image: `${baseUrl}${c.poster}`,
+      ogType: "video.other",
+      ld: [videoLd(c), personRef, crumbs([["Emmett Eyde", pageUrl], ["Highlights", highlightsUrl], [c.title, watchUrl(c)]])],
+      body: `    <p class="eyebrow">Emmett Eyde · Highlights</p>
+    <h1>${esc(c.title)}</h1>
+    <div class="player" style="aspect-ratio:${w}/${h};${tall ? "max-width:min(26rem,100%)" : ""}">
+      <video controls playsinline preload="metadata" poster="${esc(c.poster)}" src="${esc(c.src)}" width="${w}" height="${h}"></video>
+    </div>
+    <ul class="facts"><li><b>#${esc(site.jersey)}</b> ${esc(site.positionShort)}</li><li>Class of <b>${site.classYear}</b></li><li>${esc(site.height)}</li><li>${esc(school)}</li></ul>
+    <p class="desc">${esc(c.description || c.title)}</p>
+    ${others.length ? `<h2>More Emmett Eyde highlights</h2>
+    <ul class="grid">${others.map(tile).join("")}</ul>` : ""}
+    <a class="btn" href="/">Emmett Eyde's full profile</a>`,
+    }),
+  );
+}
+if (clips.length) {
+  mkdirSync(join(out, "highlights"), { recursive: true });
+  writeFileSync(
+    join(out, "highlights", "index.html"),
+    shell({
+      title: `Emmett Eyde Highlights | ${site.schoolShort} Basketball`,
+      desc: `Highlight videos of Emmett Eyde, ${site.height} freshman point guard (#${site.jersey}, Class of ${site.classYear}) at ${school}.`,
+      url: highlightsUrl,
+      image: ogImage,
+      ogType: "website",
+      ld: [
+        { "@type": "CollectionPage", "@id": `${highlightsUrl}#page`, url: highlightsUrl, name: "Emmett Eyde Highlights", about: { "@id": personId },
+          mainEntity: { "@type": "ItemList", itemListElement: clips.map((c, i) => ({ "@type": "ListItem", position: i + 1, url: watchUrl(c) })) } },
+        personRef,
+        crumbs([["Emmett Eyde", pageUrl], ["Highlights", highlightsUrl]]),
+      ],
+      body: `    <p class="eyebrow">${esc(school)} · Varsity Basketball</p>
+    <h1>Emmett Eyde Highlights</h1>
+    <p class="desc">Game film of Emmett Eyde, #${esc(site.jersey)}, ${esc(site.height)} freshman point guard (Class of ${site.classYear}) and varsity starter at ${esc(school)} in ${esc(cityState)}.</p>
+    <ul class="grid">${clips.map(tile).join("")}</ul>
+    <a class="btn" href="/">Emmett Eyde's full profile</a>`,
+    }),
+  );
+}
+
 writeFileSync(
   join(out, "404.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | Emmett Eyde</title><meta name="robots" content="noindex"><link rel="icon" href="/favicon.svg"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#070b14;color:#f4f7fb;font:600 1.1rem system-ui,sans-serif;text-align:center}a{color:${site.colors.primary}}</style></head><body><div><h1>Page not found</h1><p><a href="/">Go to Emmett Eyde's profile</a></p></div></body></html>`,
@@ -586,13 +731,30 @@ writeFileSync(
 writeFileSync(
   join(out, "sitemap.xml"),
   `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>${pageUrl}</loc>
     <lastmod>${stats.updated || today}</lastmod>
     ${Object.values(images).filter((img) => img.widths && !img.alphaOnly).map((img) => `<image:image><image:loc>${baseUrl}${img.original || largest(img)}</image:loc></image:image>`).join("\n    ")}
   </url>
-</urlset>
+${clips.length ? `  <url>
+    <loc>${highlightsUrl}</loc>
+    <lastmod>${today}</lastmod>
+  </url>
+` : ""}${clips.map((c) => `  <url>
+    <loc>${watchUrl(c)}</loc>
+    <lastmod>${c.uploadDate}</lastmod>
+    <video:video>
+      <video:thumbnail_loc>${baseUrl}${c.poster}</video:thumbnail_loc>
+      <video:title>${esc(c.title)}</video:title>
+      <video:description>${esc(c.description || c.title)}</video:description>
+      <video:content_loc>${baseUrl}${c.src}</video:content_loc>
+      ${seconds(c.duration) ? `<video:duration>${seconds(c.duration)}</video:duration>` : ""}
+      <video:publication_date>${c.uploadDate}</video:publication_date>
+      <video:family_friendly>yes</video:family_friendly>
+    </video:video>
+  </url>
+`).join("")}</urlset>
 `,
 );
 

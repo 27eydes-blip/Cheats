@@ -49,6 +49,7 @@ export default {
     let path = decodeURIComponent(url.pathname);
     if (path === "/index.html") return Response.redirect(`${url.origin}/`, 301);
     if (path.endsWith("/")) path += "index.html";
+    else if (manifest[`${path}/index.html`]) return Response.redirect(`${url.origin}${path}/${url.search}`, 301);
     if (path.includes("..") || path.startsWith("/_headers")) path = "/404.html";
 
     let status = 200;
