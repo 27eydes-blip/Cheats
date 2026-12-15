@@ -76,7 +76,8 @@ html.intro-on { overflow: hidden; }
 }
 .topbar.scrolled { background: rgba(7, 11, 20, .86); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); border-color: var(--line); padding-block: .6rem; }
 .mark { display: flex; align-items: center; gap: .6rem; text-decoration: none; color: var(--ink); flex: none; }
-.mark b { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; background: var(--c1); color: var(--bg); font: 400 1.3rem/1 var(--display); clip-path: polygon(0 0, 100% 0, 100% 75%, 75% 100%, 0 100%); }
+.mark .ee { display: block; height: 2.1rem; width: auto; flex: none; transition: transform .3s var(--ease); }
+.mark:hover .ee { transform: scale(1.06); }
 .mark span { font: 700 1.05rem/1 var(--cond); text-transform: uppercase; letter-spacing: .14em; }
 .topbar nav { display: flex; gap: 1.6rem; overflow-x: auto; scrollbar-width: none; margin-left: auto; }
 .topbar nav::-webkit-scrollbar { display: none; }

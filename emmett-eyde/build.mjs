@@ -122,6 +122,8 @@ const gallery = (site.gallery || []).filter((g) => images[g.photo]);
 // The contact form shows only once it can deliver: real Turnstile key (not Cloudflare's 1x000… test key)
 // and "contactFormLive": true in data/site.json, set after the Worker secrets are added (see README).
 const contactLive = site.contactFormLive === true && filled(site.turnstileSiteKey) && !/^[123]x0{10}/.test(site.turnstileSiteKey);
+// "EE" monogram (same drawing as public/favicon.svg), shown in the top bar
+const eeMark = `<svg class="ee" viewBox="3 12 54 40" aria-hidden="true"><g transform="translate(3.2 0) skewX(-10)"><path d="M30.5,13.0h-21v8h13v7.0h-9.62v8h9.62v7.0h-13v8h21z" fill="#f4f7fb"/><path d="M33.5,13.0h21v8h-13v7.0h9.62v8h-9.62v7.0h13v8h-21z" fill="#6CB8E6"/></g></svg>`;
 const hasIntro = existsSync(join(root, "public/video/emmett-eyde-intro.mp4"));
 // Videos are cached for 30 days, so each video URL carries a hash of the file: an edited clip
 // gets a new URL and reaches visitors at once.
@@ -377,9 +379,9 @@ const html = `<!doctype html>
   <meta name="twitter:description" content="${esc(description)}">
   <meta name="twitter:image" content="${ogImage}">
   <meta name="twitter:image:alt" content="${esc(site.photo.alt)}">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="icon" href="/favicon.ico" sizes="32x32">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.svg?v=ee1" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico?v=ee1" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=ee1">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="preload" href="/fonts/big-shoulders-display-900.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
@@ -397,7 +399,7 @@ const html = `<!doctype html>
   </div>` : ""}
   <a class="skip" href="#main">Skip to content</a>
   <header class="topbar">
-    <a class="mark" href="#top" aria-label="${esc(site.jersey)} Emmett Eyde, home"><b>${esc(site.jersey)}</b><span>Emmett Eyde</span></a>
+    <a class="mark" href="#top" aria-label="Emmett Eyde, home">${eeMark}<span>Emmett Eyde</span></a>
     <nav aria-label="Sections">
       <a href="#about">About</a>${press.length ? `<a href="#scouting">Scouting</a>` : ""}<a href="#stats">Stats</a><a href="#film">Film</a><a href="#schedule">Schedule</a><a href="#contact">Contact</a>
     </nav>
@@ -642,13 +644,13 @@ const shellRaw = ({ title: t, desc, url, image, ogType, ld, body }) => `<!doctyp
   <meta property="og:url" content="${url}">
   <meta property="og:image" content="${image}">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="icon" href="/favicon.ico" sizes="32x32">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="icon" href="/favicon.svg?v=ee1" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico?v=ee1" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=ee1">
   <style>@font-face{font-family:"Big Shoulders Display";src:url("/fonts/big-shoulders-display-900.woff2") format("woff2");font-weight:100 900;font-display:swap}@font-face{font-family:"Barlow Condensed";src:url("/fonts/barlow-condensed-700.woff2") format("woff2");font-weight:700;font-display:swap}@font-face{font-family:"Barlow";src:url("/fonts/barlow-400.woff2") format("woff2");font-weight:400;font-display:swap}
 *{box-sizing:border-box}body{margin:0;background:#070b14;color:#f4f7fb;font:400 1.05rem/1.6 Barlow,system-ui,sans-serif}a{color:inherit}
 .top{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem clamp(1rem,4vw,2.5rem);border-bottom:1px solid #ffffff14}
-.mark{display:flex;align-items:center;gap:.6rem;text-decoration:none;font:700 1.1rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.06em}.mark b{display:grid;place-items:center;width:2.2rem;height:2.2rem;background:${site.colors.primary};color:#070b14;font:900 1.2rem "Big Shoulders Display",sans-serif}
+.mark{display:flex;align-items:center;gap:.6rem;text-decoration:none;font:700 1.1rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.06em}.mark .ee{display:block;height:2.1rem;width:auto}.mark span{white-space:nowrap}@media (max-width:540px){.mark span{display:none}}
 .top nav a{font:700 .95rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.08em;text-decoration:none;opacity:.8;margin-left:1.2rem}.top nav a:hover{opacity:1;color:${site.colors.primary}}
 main{max-width:68rem;margin:0 auto;padding:clamp(1.5rem,4vw,3rem) clamp(1rem,4vw,2.5rem) 4rem}
 .eyebrow{font:700 .9rem "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.14em;color:${site.colors.primary};margin:0 0 .4rem}
@@ -665,7 +667,7 @@ a,button{-webkit-tap-highlight-color:transparent}.btn{transition:transform .15s}
 </head>
 <body>
   <header class="top">
-    <a class="mark" href="/"><b>${esc(site.jersey)}</b><span>Emmett Eyde</span></a>
+    <a class="mark" href="/" aria-label="Emmett Eyde, home">${eeMark}<span>Emmett Eyde</span></a>
     <nav aria-label="Site"><a href="/">Profile</a><a href="/highlights/">Highlights</a><a href="/#stats">Stats</a></nav>
   </header>
   <main>
@@ -750,7 +752,7 @@ if (clips.length) {
 
 writeFileSync(
   join(out, "404.html"),
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | Emmett Eyde</title><meta name="robots" content="noindex"><link rel="icon" href="/favicon.svg"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#070b14;color:#f4f7fb;font:600 1.1rem system-ui,sans-serif;text-align:center}a{color:${site.colors.primary}}</style></head><body><div><h1>Page not found</h1><p><a href="/">Go to Emmett Eyde's profile</a></p></div></body></html>`,
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | Emmett Eyde</title><meta name="robots" content="noindex"><link rel="icon" href="/favicon.svg?v=ee1"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#070b14;color:#f4f7fb;font:600 1.1rem system-ui,sans-serif;text-align:center}a{color:${site.colors.primary}}</style></head><body><div><h1>Page not found</h1><p><a href="/">Go to Emmett Eyde's profile</a></p></div></body></html>`,
 );
 
 writeFileSync(
@@ -796,8 +798,9 @@ writeFileSync(
       background_color: "#070b14",
       theme_color: "#070b14",
       icons: [
-        { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
-        { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+        { src: "/icon-192.png?v=ee1", sizes: "192x192", type: "image/png" },
+        { src: "/icon-512.png?v=ee1", sizes: "512x512", type: "image/png" },
+        { src: "/icon-maskable-512.png?v=ee1", sizes: "512x512", type: "image/png", purpose: "maskable" },
       ],
     },
     null,
