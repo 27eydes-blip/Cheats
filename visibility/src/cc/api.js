@@ -178,7 +178,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   if (path === '/me' && m === 'GET') {
     return json({
       ok: true, user: { ...me, must_change_pw: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
+      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
     });
   }
@@ -333,7 +333,11 @@ export async function handleCc(req, env, ctx, deps = {}) {
     await log('availability_saved', me.name, `${blocks.length} weekly time block${blocks.length === 1 ? '' : 's'}`);
     return json({ ok: true });
   }
-  if (path === '/slots' && m === 'GET') return json({ ok: true, timezone: MEETINGS.timezone, owner: admin, slots: await slots(env, { owner: admin }) });
+  // ?view=callers: owners see the times callers and the website can book (their saved hours, 48h notice)
+  if (path === '/slots' && m === 'GET') {
+    const asOwner = admin && url.searchParams.get('view') !== 'callers';
+    return json({ ok: true, timezone: MEETINGS.timezone, owner: asOwner, slots: await slots(env, { owner: asOwner }) });
+  }
   if (path === '/meetings' && m === 'GET') {
     const from = int(url.searchParams.get('from')) || now() - 7 * 86400e3;
     const { results } = await env.DB.prepare(`SELECT mt.*, l.business, l.phone, l.city, l.state, l.audit_token, u.name AS booked_by_name FROM meetings mt JOIN leads l ON l.id = mt.lead_id
