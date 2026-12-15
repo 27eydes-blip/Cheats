@@ -63,7 +63,7 @@ export async function handleBook(req, env, ctx) {
   const report = lead.audit_token ? `${siteUrl(env, req)}/r/${lead.audit_token}` : null;
   const summary = `Walkthrough with ${BRAND.division}`;
   const description = `${MEETINGS.lengthMin}-minute Google Meet call with ${BRAND.presenters.join(' and ')}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`;
-  const invite = ics({ uid: `meeting-${meetingId}@gleyde-visibility`, start: slot.start, end: slot.end, summary, description, location: video });
+  const invite = ics({ uid: `meeting-${meetingId}@gleyde-visibility`, start: slot.start, end: slot.end, summary, description, location: video, prospect: { email: m.email, name: m.name } });
   const text = `Hi ${m.name.split(' ')[0]},
 
 Thanks for booking. Your ${MEETINGS.lengthMin}-minute call with ${BRAND.presenters.join(' and ')} is set for:
@@ -84,7 +84,7 @@ ${BRAND.contactEmail}`;
     const s = await sendEmail(env, { to: m.email, replyTo: BRAND.contactEmail, subject: `Your call with ${BRAND.division}: ${when}`, text,
       attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] });
     if (s.sent) await env.DB.prepare('UPDATE meetings SET email_sent = 1 WHERE id = ?').bind(meetingId).run();
-    await sendEmail(env, { to: [...BRAND.teamInbox, ...BRAND.presenterEmails], replyTo: m.email, subject: `Meeting booked on the website: ${business}, ${fmtWhen(slot.start, MEETINGS.timezone)}`,
+    await sendEmail(env, { to: [...BRAND.meetingTeam, ...BRAND.teamInbox], ownersDirect: true, replyTo: m.email, subject: `Meeting booked on the website: ${business}, ${fmtWhen(slot.start, MEETINGS.timezone)}`,
       text: `Booked by the prospect on the website.\nName: ${m.name}\nEmail: ${m.email}\nPhone: ${fmtPhone(phoneNorm) || m.phone || '-'}\nBusiness: ${m.business || '-'}\nNote: ${m.note || '-'}\nVideo: ${video}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}`,
       attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] });
   };

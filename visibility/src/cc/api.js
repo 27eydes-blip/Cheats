@@ -811,15 +811,18 @@ Need a different time? Just reply to this email.
 ${BRAND.division}
 ${BRAND.company}
 ${BRAND.contactEmail}`;
+  const invite = ics({ uid: `meeting-${meetingId}@gleyde-visibility`, start: slot.start, end: slot.end, summary: `AI Visibility walkthrough: ${lead.business}`, description: `15-minute walkthrough with ${BRAND.presenters.join(' and ')}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`, location: video, prospect: { email, name } });
   const send = async () => {
     const s = await sendEmail(env, {
       to: email, replyTo: BRAND.contactEmail,
       subject: `Your AI Visibility walkthrough: ${when}`,
       text,
-      attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: ics({ uid: `meeting-${meetingId}@gleyde-visibility`, start: slot.start, end: slot.end, summary: `AI Visibility walkthrough: ${lead.business}`, description: `15-minute walkthrough with ${BRAND.presenters.join(' and ')}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`, location: video }) }],
+      attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }],
     });
     if (s.sent) await env.DB.prepare('UPDATE meetings SET email_sent = 1 WHERE id = ?').bind(meetingId).run();
-    await sendEmail(env, { to: BRAND.teamInbox, subject: `Meeting booked: ${lead.business}, ${when}`, text: `Booked by ${me.name}.\nProspect: ${name || '-'} <${email}>, ${fmtPhone(lead.phone_norm)}\nVideo: ${video}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}` });
+    // every booked meeting goes to info@ and both founders (Tristan, 2026-12-15), with the calendar invite
+    await sendEmail(env, { to: [...BRAND.meetingTeam, ...BRAND.teamInbox], ownersDirect: true, replyTo: email, subject: `Meeting booked: ${lead.business}, ${when}`, text: `Booked by ${me.name}.\nProspect: ${name || '-'} <${email}>, ${fmtPhone(lead.phone_norm)}\nVideo: ${video}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}`,
+      attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] });
     return s;
   };
   let emailResult = { sent: false, error: 'email not configured' };

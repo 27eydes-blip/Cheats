@@ -56,9 +56,23 @@ const icsText = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').rep
 // RFC 5545 lines are folded at 75 octets
 const fold = (line) => { const out = []; for (let i = 0; i < line.length; i += 73) out.push((i ? ' ' : '') + line.slice(i, i + 73)); return out.join('\r\n'); };
 
-export function ics({ uid, start, end, summary, description, location, organizerEmail = BRAND.contactEmail }) {
+// Organizer (host) is the joint inbox; the team (info@ and both founders) are CHAIR attendees, the
+// calendar-invite word for co-hosts; the prospect, when given, is a required participant.
+const cleanAddr = (a) => String(a).replace(/[\r\n;:,"]/g, '').trim();
+export function ics({ uid, start, end, summary, description, location, organizerEmail = BRAND.meetingHost, team = BRAND.meetingTeam, prospect }) {
+  const attendees = [];
+  const seen = new Set();
+  const add = (email, role, name) => {
+    const a = cleanAddr(email || '');
+    if (!a || seen.has(a.toLowerCase())) return;
+    seen.add(a.toLowerCase());
+    const cn = name ? `;CN=${String(name).replace(/[\r\n;:,"]/g, ' ').trim()}` : '';
+    attendees.push(`ATTENDEE${cn};ROLE=${role};PARTSTAT=${role === 'CHAIR' ? 'ACCEPTED' : 'NEEDS-ACTION'};RSVP=${role === 'CHAIR' ? 'FALSE' : 'TRUE'}:mailto:${a}`);
+  };
+  for (const t of team) add(t, 'CHAIR');
+  if (prospect?.email) add(prospect.email, 'REQ-PARTICIPANT', prospect.name);
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Gleyde Technologies//AI Visibility//EN', 'METHOD:REQUEST', 'BEGIN:VEVENT',
     `UID:${uid}`, `DTSTAMP:${icsDate(Date.now())}`, `DTSTART:${icsDate(start)}`, `DTEND:${icsDate(end)}`,
     `SUMMARY:${icsText(summary)}`, `DESCRIPTION:${icsText(description)}`, `LOCATION:${icsText(location)}`, `URL:${icsText(location)}`,
-    `ORGANIZER;CN=Gleyde Marketing:mailto:${organizerEmail}`, 'STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+    `ORGANIZER;CN=Gleyde Marketing:mailto:${cleanAddr(organizerEmail)}`, ...attendees, 'STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
 }
