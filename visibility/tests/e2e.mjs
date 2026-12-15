@@ -370,6 +370,7 @@ try {
   await admin.click('button:has-text("Mark paid to caller")');
   await admin.waitForFunction(() => document.querySelectorAll('.pill.ok').length === 1);
   await admin.screenshot({ path: out + 'cc-payouts.png', fullPage: true });
+  assert.match(await admin.textContent('#view'), /Caller commission is 25% to 40%, default 25%/, 'Payouts shows the range');
   await admin.goto(url + '/team/#/stats');
   await admin.waitForSelector('th:has-text("Revenue")');
   await admin.goto(url + '/team/#/leaderboard');
@@ -435,7 +436,7 @@ try {
   await caller.goto(url + '/team/#/mypay');
   await caller.waitForSelector('text=paid so far');
   const mp = await caller.textContent('#view');
-  assert.match(mp, /25% of setup \+ 25% of months 1-3/); assert.doesNotMatch(mp, /default|your own rate|custom|other callers/i, 'no hint that rates differ'); assert.match(mp, /Setup fee/); assert.match(mp, /Paid/);
+  assert.match(mp, /25% of setup \+ 25% of months 1-3/); assert.doesNotMatch(mp, /default|your own rate|custom|other callers|40%|25% to/i, 'no hint that rates differ, no range'); assert.match(mp, /Setup fee/); assert.match(mp, /Paid/);
   await caller.screenshot({ path: out + 'cc-mypay.png', fullPage: true });
   assert.equal(await admin.locator('#cc-nav a[data-view=mypay]').count(), 0, 'owners use Payouts, not My pay');
   await admin.goto(url + '/team/#/home');
@@ -476,7 +477,7 @@ try {
   await admin.goto(url + '/team/#/money');
   await admin.waitForSelector('#money-top');
   const mt = await admin.textContent('#view');
-  assert.match(mt, /Where the money went \(this month\)/); assert.match(mt, /How each payment splits/); assert.match(mt, /Every transaction/); assert.match(mt, /Owners and draws/); assert.match(mt, /Key numbers/); assert.match(mt, /Monthly revenue right now/); assert.doesNotMatch(mt, /Profit split \(draft\)|Suggested set-aside/);
+  assert.match(mt, /Where the money went \(this month\)/); assert.match(mt, /How each payment splits/); assert.match(mt, /25% to 40%, default 25%/, 'owners see the commission range'); assert.match(mt, /Every transaction/); assert.match(mt, /Owners and draws/); assert.match(mt, /Key numbers/); assert.match(mt, /Monthly revenue right now/); assert.doesNotMatch(mt, /Profit split \(draft\)|Suggested set-aside/);
   await admin.fill('#exp-label', 'Google Workspace'); await admin.fill('#exp-amount', '14'); await admin.check('#exp-monthly'); await admin.selectOption('#exp-cat', 'Software and tools');
   await admin.click('button:has-text("Add expense")');
   await admin.waitForSelector('td:has-text("Google Workspace")');
@@ -553,11 +554,13 @@ try {
   await casey.context().close();
 
   log('owners change one caller\'s commission with the same confirm steps');
-  assert.match(await admin.textContent('tr:has-text("Bo Chen") .commission-cell'), /^25%/, 'Team shows the rate, not the word Default');
-  assert.doesNotMatch(await admin.textContent('#view table'), /Default/);
+  assert.match(await admin.textContent('tr:has-text("Bo Chen") .commission-cell'), /^25% \(default\)/, 'Team shows the default rate');
+  assert.match(await admin.textContent('#view'), /Caller commission is 25% to 40%, default 25%/, 'owners see the range');
   await admin.click('tr:has-text("Bo Chen") [data-commission]');
   await admin.waitForSelector('#cm-go');
   assert.ok(await admin.isDisabled('#cm-go'));
+  assert.deepEqual([await admin.getAttribute('#cm-setup', 'min'), await admin.getAttribute('#cm-setup', 'max')], ['25', '40']);
+  assert.match(await admin.textContent('#dlg'), /Commission is 25% to 40%/);
   await admin.fill('#cm-setup', '30');
   await admin.check('#cm-ack');
   await admin.fill('#cm-confirm', 'Bo Chen');

@@ -88,7 +88,9 @@ export const PACKAGES = [
 // setup fee and monthlyPct of each of the client's first `months` monthly payments. Each part is
 // owed once the client's matching payment comes in. Owners can set other rates for one caller on
 // the Team page; a deal keeps the rates it was recorded with.
-export const CALLER_COMMISSION = { setupPct: 25, monthlyPct: 25, months: 3 };
+// minPct/maxPct (Tristan, Dec 15 2026): commission runs from 25% to 40%, default 25%. Owners see the
+// range; callers only ever see their own rate.
+export const CALLER_COMMISSION = { setupPct: 25, monthlyPct: 25, months: 3, minPct: 25, maxPct: 40 };
 
 // Stripe: clients pay a payment link (setup fee once + the monthly price as a subscription).
 // thanksPath: where Stripe sends the client after paying.

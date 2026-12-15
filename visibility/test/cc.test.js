@@ -278,14 +278,21 @@ test('commission rows: default 25% of setup + 25% of 3 months, custom rates per 
   assert.deepEqual(d.map((r) => [r.month, r.amountCents]), [[0, 12500], [1, 25000], [2, 25000], [3, 25000]]);
   assert.equal(commissionRows({ setupCents: 50000, monthlyCents: 0, rates: { setupPct: 25, monthlyPct: 25, months: 3 } }).length, 1);
   const { api } = await setup();
-  assert.equal((await api('sam', 'PUT', '/users/3/commission', { setupPct: 30, monthlyPct: 10, months: 6 })).status, 400, 'needs the typed name');
+  assert.equal((await api('sam', 'PUT', '/users/3/commission', { setupPct: 30, monthlyPct: 35, months: 6 })).status, 400, 'needs the typed name');
   assert.equal((await api('sam', 'PUT', '/users/3/commission', { setupPct: 130, monthlyPct: 10, months: 6, confirmName: 'Alex Caller' })).status, 400);
-  assert.equal((await api('sam', 'PUT', '/users/2/commission', { setupPct: 30, monthlyPct: 10, months: 6, confirmName: 'Tristan Kerr' })).status, 403, 'callers only');
+  // commission runs from 25% to 40% (Tristan, Dec 15 2026)
+  for (const [s, mo] of [[20, 30], [41, 30], [30, 10], [30, 45]]) {
+    const r = await api('sam', 'PUT', '/users/3/commission', { setupPct: s, monthlyPct: mo, months: 3, confirmName: 'Alex Caller' });
+    assert.equal(r.status, 400, `${s}/${mo} is outside 25-40`);
+    assert.match(r.body.error, /from 25% to 40%/);
+  }
+  for (const pct of [25, 40]) assert.equal((await api('sam', 'PUT', '/users/3/commission', { setupPct: pct, monthlyPct: pct, months: 3, confirmName: 'Alex Caller' })).status, 200, `${pct}% is allowed`);
+  assert.equal((await api('sam', 'PUT', '/users/2/commission', { setupPct: 30, monthlyPct: 35, months: 6, confirmName: 'Tristan Kerr' })).status, 403, 'callers only');
   assert.equal((await api('alex', 'PUT', '/users/3/commission', { setupPct: 90, monthlyPct: 90, months: 24, confirmName: 'Alex Caller' })).status, 403, 'callers cannot set their own');
-  assert.equal((await api('sam', 'PUT', '/users/3/commission', { setupPct: 30, monthlyPct: 10, months: 6, confirmName: 'Alex Caller' })).status, 200);
+  assert.equal((await api('sam', 'PUT', '/users/3/commission', { setupPct: 30, monthlyPct: 35, months: 6, confirmName: 'Alex Caller' })).status, 200);
   const alex = (await api('sam', 'GET', '/users')).body.users.find((u) => u.id === 3);
-  assert.deepEqual([alex.setup_pct, alex.monthly_pct, alex.commission_months], [30, 10, 6]);
-  assert.match((await api('alex', 'GET', '/home')).body.earnings.rates, /30% of setup \+ 10% of months 1-6/);
+  assert.deepEqual([alex.setup_pct, alex.monthly_pct, alex.commission_months], [30, 35, 6]);
+  assert.match((await api('alex', 'GET', '/home')).body.earnings.rates, /30% of setup \+ 35% of months 1-6/);
   assert.equal((await api('alex', 'GET', '/users')).status, 403, 'callers never see the team list or commission settings');
   assert.equal((await api('sam', 'PUT', '/users/3/commission', { useDefault: true, confirmName: 'Alex Caller' })).status, 200);
   assert.match((await api('alex', 'GET', '/home')).body.earnings.rates, /25% of setup \+ 25% of months 1-3/);
@@ -978,6 +985,7 @@ test('callers see only their own commission rate, with no hint of a default or o
       const body = JSON.stringify((await api(who, 'GET', path)).body);
       assert.doesNotMatch(body, /"custom"|default_?rates|setup_pct|monthly_pct|commission_months/i, `${who} ${path}`);
       assert.doesNotMatch(body, new RegExp(`${pct === 30 ? 25 : 30}% of setup`), `${who} ${path}: no other rate`);
+      assert.doesNotMatch(body, /40%|minPct|maxPct|"25% to/i, `${who} ${path}: no commission range`);
     }
     for (const path of ['/users', '/payouts', '/money']) assert.equal((await api(who, 'GET', path)).status, 403, `${who} ${path}`);
   }
