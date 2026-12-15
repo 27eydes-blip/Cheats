@@ -44,12 +44,14 @@ export default {
     if (path.endsWith("/")) path += "index.html";
     if (path.includes("..") || path.startsWith("/_headers")) path = "/404.html";
 
+    // Each deploy stores its files under its own prefix (env.BUILD), so edge caching never serves an old page.
+    const key = (p) => `/${env.BUILD}${p}`;
     let status = 200;
-    let body = await env.SITE.get(path, { type: "arrayBuffer", cacheTtl: 3600 });
+    let body = await env.SITE.get(key(path), { type: "arrayBuffer", cacheTtl: 3600 });
     if (body === null) {
       status = 404;
       path = "/404.html";
-      body = await env.SITE.get(path, { type: "arrayBuffer", cacheTtl: 3600 });
+      body = await env.SITE.get(key(path), { type: "arrayBuffer", cacheTtl: 3600 });
     }
     const ext = path.split(".").pop();
     const h = new Headers({ "Content-Type": TYPES[ext] || "application/octet-stream" });

@@ -14,10 +14,12 @@ const toml = readFileSync(join(root, "worker/wrangler.toml"), "utf8");
 const nsId = toml.match(/binding = "SITE"\s*\nid = "([^"]+)"/)?.[1];
 if (!nsId) throw new Error("No SITE KV namespace id in worker/wrangler.toml");
 
+// Every deploy gets its own key prefix; the Worker reads only the current one (var BUILD).
+const build = Date.now().toString(36);
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
 const entries = walk(dist)
   .filter((f) => !f.endsWith("_headers"))
-  .map((f) => ({ key: `/${relative(dist, f)}`, value: readFileSync(f).toString("base64"), base64: true }));
+  .map((f) => ({ key: `/${build}/${relative(dist, f)}`, value: readFileSync(f).toString("base64"), base64: true }));
 
 // KV bulk writes take at most 100 MB per request; split well under that.
 const tmp = mkdtempSync(join(tmpdir(), "kv-"));
@@ -31,4 +33,14 @@ for (let i = 0, n = 0; i < entries.length; n++) {
   wrangler(["kv", "bulk", "put", file, "--namespace-id", nsId, "--remote"]);
 }
 console.log(`✔ Uploaded ${entries.length} files to KV`);
-wrangler(["deploy", "-c", "worker/wrangler.toml"]);
+wrangler(["deploy", "-c", "worker/wrangler.toml", "--var", `BUILD:${build}`]);
+
+// Remove files from earlier deploys
+const list = JSON.parse(execFileSync("npx", ["-y", "wrangler@4", "kv", "key", "list", "--namespace-id", nsId, "--remote"], { cwd: root, encoding: "utf8" }));
+const stale = list.map((k) => k.name).filter((n) => !n.startsWith(`/${build}/`));
+if (stale.length) {
+  const file = join(tmp, "stale.json");
+  writeFileSync(file, JSON.stringify(stale));
+  wrangler(["kv", "bulk", "delete", file, "--namespace-id", nsId, "--remote", "--force"]);
+}
+console.log(`✔ Live: build ${build}${stale.length ? `, removed ${stale.length} old files` : ""}`);
