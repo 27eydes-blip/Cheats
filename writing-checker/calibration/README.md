@@ -39,6 +39,10 @@ The human side is all published writing from 1776-1918. It has **no**:
 
 The AI side is only Claude models. It has no ChatGPT, Gemini or Llama text, and no AI text that a
 person then edited.
+Add those in `ai_other/` (other models) and `ai_edited/` (AI text a person edited): see their READMEs.
+
+The synthetic stress paragraphs in `../tests/stress_synthetic/` are AI-written imitations of human styles,
+not calibration data. `calibrate.js` never reads them.
 
 Pasted chatbot answers that contain markdown headings are deliberately not flagged for markdown, because README and documentation text uses it, so this tool is not a way to spot pasted chatbot output.
 

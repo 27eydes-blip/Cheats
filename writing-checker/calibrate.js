@@ -7,8 +7,12 @@
      human/          public-domain Gutenberg excerpts (1776-1918)
      human_modern/   modern human writing you add (see its README)
      human_esl/      English-learner writing you add (see its README)
-     ai/             AI-written samples
+     ai/             AI-written samples (Claude Haiku, Sonnet, Opus)
+     ai_other/       AI samples from other models: ChatGPT, Gemini, Llama... (see its README)
+     ai_edited/      AI text a person then edited (see its README)
    Any group whose name starts with "human" counts as human writing.
+   NEVER calibration data: tests/stress_synthetic/ (AI-written imitations of human styles, a regression check
+   only). This script refuses to run on it, and skips any folder named "tests" or containing "synthetic".
 
    Usage: node calibrate.js [--html path/to/index.html] [--cal calibration-folder] [--out results.csv] [--tune]
      --html  core to test (default ./index.html); pass an older copy to get "before" numbers
@@ -38,10 +42,18 @@ const C = loadCore(HTML);
 const isHuman = g => g.startsWith("human");
 
 // ---------- run every sample
-const DIRS = fs.readdirSync(CAL).filter(d => fs.statSync(path.join(CAL, d)).isDirectory());
+// Synthetic stress tests are AI-written imitations of human writing, not calibration data: never read them.
+const IGNORE = name => name === "tests" || /synthetic/i.test(name);
+if (path.relative(__dirname, CAL).split(path.sep).some(IGNORE)) {
+  console.error(`Refusing to calibrate on ${CAL}: synthetic stress tests are not calibration data (see tests/stress_synthetic/README.md).`);
+  process.exit(2);
+}
+const ALL_DIRS = fs.readdirSync(CAL).filter(d => fs.statSync(path.join(CAL, d)).isDirectory());
+const IGNORED = ALL_DIRS.filter(IGNORE);
+const DIRS = ALL_DIRS.filter(d => !IGNORE(d));
 const EMPTY = DIRS.filter(d => !fs.readdirSync(path.join(CAL, d)).some(f => f.endsWith(".txt")));
 const GROUPS = DIRS.filter(d => !EMPTY.includes(d))
-  .sort((a, b) => (a === "ai") - (b === "ai") || a.localeCompare(b));
+  .sort((a, b) => a.startsWith("ai") - b.startsWith("ai") || a.localeCompare(b));   // human groups first, then ai groups
 const samples = [];
 for (const label of GROUPS) {
   for (const file of fs.readdirSync(path.join(CAL, label)).filter(f => f.endsWith(".txt")).sort()) {
@@ -96,6 +108,7 @@ function summary() {
     "sentence_len_sd", "sentence_len_cv", "ttr", "mattr", "grade", "vague_paragraphs"];
   console.log(`Core: ${path.relative(process.cwd(), HTML)}   Samples: ${GROUPS.map(g => `${of(g).length} ${g}`).join(", ")}`);
   if (EMPTY.length) console.log(`Empty groups (no .txt yet, see their README.md): ${EMPTY.join(", ")}`);
+  if (IGNORED.length) console.log(`Ignored (not calibration data): ${IGNORED.join(", ")}`);
   console.log(`Wrote ${path.relative(process.cwd(), OUT)}\n`);
   console.log("metric".padEnd(18) + GROUPS.map(l => `| ${l.slice(0, 12).padEnd(12)} mean  median     p10     p90 `).join(""));
   for (const m of METRICS)
@@ -141,5 +154,5 @@ function tune() {
   }
 }
 
-module.exports = { samples, pct, avg, C, GROUPS };
+module.exports = { samples, pct, avg, C, GROUPS, IGNORED };
 if (require.main === module) { summary(); if (TUNE) tune(); }
