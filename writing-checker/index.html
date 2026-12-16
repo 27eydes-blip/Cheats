@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing Checker</title>
+<style>
+  :root { --bg:#fafaf8; --fg:#1d1d1b; --muted:#6b6b66; --card:#fff; --line:#e4e3de;
+          --hi1:#ffe08a; --hi2:#ffc4b8; --hi3:#c8e3ff; --hi4:#d9f2c7; --accent:#2f5bd3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161615; --fg:#ecebe6; --muted:#9a9993; --card:#1f1f1d; --line:#33332f;
+            --hi1:#6b5617; --hi2:#6e3329; --hi3:#1f4466; --hi4:#30512a; --accent:#7d9cff; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.55 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:900px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:1.6rem; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 20px; }
+  textarea { width:100%; min-height:240px; padding:14px; font:inherit; border:1px solid var(--line);
+             border-radius:10px; background:var(--card); color:var(--fg); resize:vertical; }
+  button { margin-top:10px; padding:10px 18px; font:inherit; font-weight:600; border:0; border-radius:8px;
+           background:var(--accent); color:#fff; cursor:pointer; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:22px 0; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .stat b { display:block; font-size:1.4rem; }
+  .stat span { color:var(--muted); font-size:.85rem; }
+  #out { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; white-space:pre-wrap; }
+  mark { border-radius:3px; padding:0 1px; color:inherit; cursor:help; }
+  mark.c1 { background:var(--hi1); } mark.c2 { background:var(--hi2); }
+  mark.c3 { background:var(--hi3); } mark.c4 { background:var(--hi4); }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:.85rem; color:var(--muted); margin:10px 0; }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:4px; }
+  ul.notes { padding-left:20px; } ul.notes li { margin:6px 0; }
+  h2 { font-size:1.15rem; margin:28px 0 8px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Writing Checker</h1>
+  <p class="sub">Paste your draft. This page marks patterns readers often link to AI writing and explains each one. It doesn't rewrite anything, so the edits are yours to make. Nothing leaves your browser.</p>
+
+  <textarea id="in" placeholder="Paste your writing here..."></textarea>
+  <button id="go">Check it</button>
+
+  <section id="results" class="hidden">
+    <div class="grid" id="stats"></div>
+
+    <h2>What to look at</h2>
+    <ul class="notes" id="notes"></ul>
+
+    <h2>Your text, marked up</h2>
+    <div class="legend">
+      <span><i style="background:var(--hi1)"></i>Stiff or overused words</span>
+      <span><i style="background:var(--hi2)"></i>Formula phrases</span>
+      <span><i style="background:var(--hi3)"></i>Punctuation and formatting</span>
+      <span><i style="background:var(--hi4)"></i>Generic openers and closers</span>
+    </div>
+    <p class="sub" style="margin:0 0 8px">Hover over or tap a highlight to see why it was flagged.</p>
+    <div id="out"></div>
+  </section>
+</main>
+
+<script>
+const RULES = [
+  // c1: stiff / overused vocabulary
+  { c:"c1", why:"Formal transition. Most people just start the sentence, or use \"also\" or \"so.\"",
+    re:/\b(furthermore|moreover|consequently|additionally|nevertheless|subsequently|thus|hence)\b/gi },
+  { c:"c1", why:"Word that shows up far more in AI text than in everyday writing. Use a plainer word, or say the specific thing you mean.",
+    re:/\b(delve[sd]?|delving|tapestry|nuanced|landscape|navigat(e|es|ed|ing)|crucial|multifaceted|underscore[sd]?|underscoring|testament|pivotal|realm|intricate|intricacies|foster(s|ed|ing)?|leverag(e|es|ed|ing)|robust|seamless(ly)?|paramount|showcas(e|es|ed|ing)|embark(s|ed)?|vibrant|holistic|meticulous(ly)?|invaluable|ever-evolving|in essence)\b/gi },
+  // c2: formula phrases
+  { c:"c2", why:"Hedge phrase. If it's worth saying, just say it.",
+    re:/\b(it is important to note that|it's important to note that|it is worth noting( that)?|it's worth noting( that)?|that said|that being said|needless to say|it goes without saying)\b/gi },
+  { c:"c2", why:"Stock commentary phrase. Explain what the evidence actually shows instead.",
+    re:/\bthis (demonstrates|highlights|emphasizes|underscores|illustrates|shows) (that|how|the importance of)\b/gi },
+  { c:"c2", why:"\"Not X, it's Y\" setup. This is one of the most recognized AI patterns.",
+    re:/\b(is|was|are|were)n['’]?t (just|only|merely|simply) [^.!?]{1,60}?[,;—–-]\s*(it|they|this|that)['’]?(s| is| are| was| were)\b/gi },
+  { c:"c2", why:"\"Not only... but also.\" Fine once, but it gets noticed when it repeats.",
+    re:/\bnot only\b[^.!?]{1,80}\bbut also\b/gi },
+  { c:"c2", why:"Both-sides hedging. If you're making an argument, pick a side.",
+    re:/\b(on the other hand|while (there are|some argue)|both sides|valid points on both)\b/gi },
+  { c:"c2", why:"List of three. One is fine, but a lot of them in a row reads as a formula.",
+    re:/\b[\w'-]+, [\w'-]+(?: [\w'-]+)?,? and [\w'-]+\b/gi },
+  // c3: punctuation & formatting
+  { c:"c3", why:"Em dash. A lot of these is a well-known tell. Try a comma, a period, or parentheses.",
+    re:/—|\s–\s|\s--\s/g },
+  { c:"c3", why:"Colon lead-in like \"Here's the thing:\". Just say the thing.",
+    re:/\b(here['’]s the thing|the (key|bottom line|truth|reality|answer|result) is|the takeaway)\s*:/gi },
+  { c:"c3", why:"Markdown bold or a heading. Teachers notice when this gets pasted into an essay.",
+    re:/\*\*[^*]+\*\*|^#{1,6} .*$/gm },
+  { c:"c3", why:"Curly quote. These often carry over when text is pasted from a chatbot. Check that they match the rest of your document.",
+    re:/[“”‘’]/g },
+  // c4: generic openers / closers
+  { c:"c4", why:"Generic opener. Start with your actual point or a specific detail.",
+    re:/\b(throughout history|in today['’]s (society|world|fast-paced world)|since the dawn of|there are many reasons why|in the modern era)\b/gi },
+  { c:"c4", why:"Wrap-up phrase. Ending by repeating the intro is a common pattern.",
+    re:/\b(in conclusion|to sum up|in summary|ultimately|all in all|overall, )\b/gi },
+];
+
+const esc = s => s.replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+
+function sentences(t) {
+  return t.replace(/\s+/g," ").split(/(?<=[.!?])\s+(?=[A-Z"“'‘(])/).map(s=>s.trim()).filter(s=>s.split(" ").length>1);
+}
+function stdev(a) { if(a.length<2) return 0; const m=a.reduce((x,y)=>x+y,0)/a.length; return Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/a.length); }
+
+function analyze(text) {
+  // collect matches, skip overlaps (first rule wins by position)
+  const hits = [];
+  RULES.forEach(r => { r.re.lastIndex = 0; let m;
+    while ((m = r.re.exec(text))) { if (!m[0]) { r.re.lastIndex++; continue; }
+      hits.push({s:m.index, e:m.index+m[0].length, c:r.c, why:r.why}); } });
+  hits.sort((a,b)=>a.s-b.s || (b.e-b.s)-(a.e-a.s));
+  const kept=[]; let end=-1;
+  for (const h of hits) if (h.s>=end) { kept.push(h); end=h.e; }
+
+  let html="", pos=0;
+  for (const h of kept) { html+=esc(text.slice(pos,h.s)) + `<mark class="${h.c}" title="${esc(h.why)}">${esc(text.slice(h.s,h.e))}</mark>`; pos=h.e; }
+  html+=esc(text.slice(pos));
+
+  const sents = sentences(text);
+  const lens = sents.map(s=>s.split(/\s+/).length);
+  const avg = lens.length ? lens.reduce((a,b)=>a+b,0)/lens.length : 0;
+  const sd = stdev(lens);
+  const cv = avg ? sd/avg : 0;
+  const paras = text.split(/\n\s*\n/).map(p=>p.trim()).filter(Boolean);
+  const plens = paras.map(p=>p.split(/\s+/).length);
+  const pcv = plens.length>2 ? stdev(plens)/(plens.reduce((a,b)=>a+b,0)/plens.length) : null;
+  const words = text.split(/\s+/).filter(Boolean).length;
+  const dashes = (text.match(/—|\s–\s|\s--\s/g)||[]).length;
+  const starts = {}; sents.forEach(s=>{ const w=s.split(" ").slice(0,2).join(" ").toLowerCase(); starts[w]=(starts[w]||0)+1; });
+  const repeatStarts = Object.entries(starts).filter(([,n])=>n>=3);
+  const per100 = words ? (kept.length/words*100) : 0;
+
+  const notes=[];
+  if (cv < 0.35 && sents.length>=5) notes.push(`Your sentences are all about the same length (around ${avg.toFixed(0)} words each). Detectors call this low "burstiness." Mix in some short ones and a few longer ones.`);
+  if (pcv!==null && pcv < 0.25) notes.push("Your paragraphs are almost the same size. Real writing usually varies more.");
+  if (dashes>=3) notes.push(`${dashes} em dashes. Try turning most of them into commas or periods.`);
+  if (repeatStarts.length) notes.push("Several sentences start the same way: " + repeatStarts.map(([w,n])=>`"${w}..." (${n}x)`).join(", ") + ".");
+  const counts = {c1:0,c2:0,c3:0,c4:0}; kept.forEach(h=>counts[h.c]++);
+  if (counts.c1>=3) notes.push("Several stiff or overused words. Swap them for the words you'd actually say out loud.");
+  if (counts.c4) notes.push("Generic opener or closer found. Open with something specific to your topic, and end on your own point, not a recap.");
+  if (!/\b(I|my|me|we|our)\b/.test(text) && words>150) notes.push("There's no first-person voice or personal example at all. If the assignment allows it, add something from class or your own experience. Your sources say that's what teachers look for most.");
+  notes.push("Check every quote, statistic, and source against the real thing. Made-up citations are the fastest way to get caught.");
+  if (!kept.length && notes.length===1) notes.unshift("Nothing major flagged. Nice.");
+
+  return { html, notes, stats:[
+    [words,"words"], [sents.length,"sentences"], [avg.toFixed(1),"avg words / sentence"],
+    [(cv*100).toFixed(0)+"%","sentence length variety (higher is more natural)"],
+    [kept.length,"flags"], [per100.toFixed(1),"flags per 100 words"] ] };
+}
+
+document.getElementById("go").onclick = () => {
+  const t = document.getElementById("in").value;
+  if (!t.trim()) return;
+  const r = analyze(t);
+  document.getElementById("out").innerHTML = r.html;
+  document.getElementById("notes").innerHTML = r.notes.map(n=>`<li>${esc(n)}</li>`).join("");
+  document.getElementById("stats").innerHTML = r.stats.map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+  document.getElementById("results").classList.remove("hidden");
+};
+</script>
+</body>
+</html>
