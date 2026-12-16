@@ -156,10 +156,12 @@
 <div id="tip" role="tooltip" hidden></div>
 
 
-<script>
+<script id="checker-core">
 /* Writing Checker: everything runs locally. No network calls, no libraries, and the user's text is never changed.
-   Sections: RULE CONFIG -> helpers & sentence splitting -> protected zones & vague paragraphs -> findHits/density
-   -> readability, repetition & style measures -> render/analyze -> voice comparison -> fact list -> UI -> SELF-TEST (#test) */
+   This first script is the pure analysis core (also loaded by calibrate.js); the second script is the page UI.
+   Core: RULE CONFIG -> helpers & sentence splitting -> protected zones & vague paragraphs -> findHits/density
+   -> readability, repetition & style measures -> render/analyze -> voice comparison -> fact list.
+   UI script: storage opt-in, category toggles, results UI, tooltips, SELF-TEST (#test). */
 
 /* ===================== RULE CONFIG =====================
    Each rule: id, cat (category key), weight (low | medium | high),
@@ -564,6 +566,11 @@ function factItems(text) {
   return items;
 }
 
+/* ===================== END OF CORE =====================
+   Everything above is pure (no DOM, no storage, no network) and is also loaded by calibrate.js. */
+</script>
+<script>
+// ===================== UI =====================
 const pastEl=document.getElementById("past"), remEl=document.getElementById("remember");
 try { const saved=localStorage.getItem("wc-past"); if (saved) { pastEl.value=saved; remEl.checked=true; document.getElementById("pastbox").open=true; } } catch(e) {}
 function savePast() { try { remEl.checked ? localStorage.setItem("wc-past", pastEl.value) : localStorage.removeItem("wc-past"); } catch(e) {} }
@@ -581,7 +588,7 @@ document.getElementById("cats").addEventListener("change", e => {
   if (!document.getElementById("results").classList.contains("hidden")) document.getElementById("go").click();
 });
 
-// ===================== UI =====================
+
 const $ = id => document.getElementById(id);
 let last = null;   // last results, used by "Copy report"
 
