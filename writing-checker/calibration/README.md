@@ -40,7 +40,43 @@ The human side is all published writing from 1776-1918. It has **no**:
 The AI side is only Claude models. It has no ChatGPT, Gemini or Llama text, and no AI text that a
 person then edited.
 
-To add samples: modern human writing goes in `human_modern/` and English-learner writing in
-`human_esl/`. Each folder's README covers permission, privacy, naming and the 200-800 word range.
-Never add generated text to a human folder. Then run `node calibrate.js --tune`. Each folder is
-reported as its own group, with a WARNING for any rule that fires more there than on `human/`.
+## Add your own samples
+
+**1. Put the files in the right folder.** One sample per plain-text `.txt` file, 200-800 words, real writing only.
+
+| Writing | Folder | Example file name |
+|---|---|---|
+| Modern human writing (student essays, blogs, emails, docs) | `calibration/human_modern/` | `student_2024_history_essay.txt` |
+| English-learner writing | `calibration/human_esl/` | `esl_spanish_intermediate_argument.txt` |
+| AI-written text (any model, edited or not) | `calibration/ai/` | `chatgpt_01_social_media.txt` |
+
+Each folder's README covers permission, privacy and naming. **Never put generated text in a `human` folder**,
+not even text "written to sound human". It would make the calibration meaningless.
+
+**2. Run the calibration** from the `writing-checker` folder (needs Node 18 or newer; nothing to install):
+
+```
+cd writing-checker
+node calibrate.js --tune
+```
+
+This rewrites `calibration/results.csv` (one row per sample) and prints the analysis. To compare with an older
+version of the checker, save that version's HTML somewhere and add `--html path/to/old-index.html`.
+
+**3. Read the output** (top to bottom):
+
+- `Empty groups (...)`: folders with no `.txt` files yet.
+- **Summary table**: mean, median and 10th/90th percentile of each measure, one column block per group.
+- `=== Density bands per group`: share of each group in "low", "moderate", "high" (or "not enough text").
+  **Any human group outside "low" is a false-positive problem.** The target is at most 10% "moderate" and 5% "high".
+- `=== Vague paragraphs`: flag rate per group for the current rule and a few alternatives.
+- `=== Rules: share of samples where each rule fires`: one row per rule that fired anywhere.
+- `WARNING: fires more on human_esl than on Gutenberg human/: transition` means that rule flags more
+  English-learner (or modern) samples than old published writing. Each warning is a false-positive risk. Look at
+  the examples in the next section, then tighten the rule or lower its weight, and add the sentence to the
+  `CORPUS_NEGATIVES` list in `index.html`.
+- `=== Human samples with any highlight`: every human sample with a highlight, showing the rule and the exact
+  matched text, so you can judge whether it's a real pattern or a false alarm.
+
+**4. Check nothing broke:** open `index.html#test` in a browser. It should say `0 failed`.
+
