@@ -63,6 +63,7 @@ const BADGES: [number, string][] = [
 export class CityLayer {
   view: CivView | null = null;
   showRelations = false;
+  showPolitics = false;
   selected = -1;
   private readonly cache = new Map<string, Baked>();
   private readonly icons = new Map<number, HTMLCanvasElement>();
@@ -170,6 +171,124 @@ export class CityLayer {
       }
       ctx.globalAlpha = 1;
     }
+  }
+
+  /**
+   * Politics overlay: each state's colour (ruling party, junta or movement banner), lines binding a
+   * federation's districts to its capital, a legitimacy ring, and a pulsing warning on backsliding democracies.
+   */
+  drawPolitics(ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number, dpr: number, time: number) {
+    const v = this.view;
+    if (!v || !this.showPolitics) return;
+    const pos = new Map(v.cities.map((c) => [c.id, c]));
+    const P = (c: CityView) => [ox + c.x * TILE_PX * z, oy + c.y * TILE_PX * z] as const;
+    const r0 = Math.max(7 * dpr, 2.2 * TILE_PX * z);
+    ctx.save();
+    ctx.font = `${Math.round(10 * dpr)}px monospace`;
+    ctx.textAlign = "center";
+    for (const p of v.polities) {
+      const cap = pos.get(p.capital);
+      if (!cap) continue;
+      const [cx, cy] = P(cap);
+      // Federation ties.
+      ctx.strokeStyle = p.partyColor;
+      ctx.globalAlpha = 0.75;
+      ctx.lineWidth = Math.max(1, Math.round(2 * dpr));
+      for (const id of p.cities) {
+        const c = pos.get(id);
+        if (!c || id === p.capital) continue;
+        const [x, y] = P(c);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+      for (const id of p.cities) {
+        const c = pos.get(id);
+        if (!c) continue;
+        const [x, y] = P(c);
+        const r = id === p.capital ? r0 * 1.35 : r0;
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = p.partyColor;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        // Legitimacy ring: the filled arc is the share of legitimacy.
+        ctx.globalAlpha = 0.95;
+        ctx.lineWidth = Math.max(2, Math.round(3 * dpr));
+        ctx.strokeStyle = "#0d0b14";
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = p.legitimacy >= 60 ? "#5af06e" : p.legitimacy >= 35 ? "#f2c94c" : "#ff3a3a";
+        ctx.beginPath();
+        ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * p.legitimacy) / 100);
+        ctx.stroke();
+        if (p.civilWar) {
+          ctx.setLineDash([4 * dpr, 4 * dpr]);
+          ctx.lineDashOffset = -time / 60;
+          ctx.strokeStyle = "#ff3030";
+          ctx.beginPath();
+          ctx.arc(x, y, r + 4 * dpr, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+      // Label: the state type. Far out, only multi-city states are labelled (at their centre) to avoid clutter.
+      ctx.globalAlpha = 1;
+      const big = p.cities.length >= 3;
+      const danger = (p.democratic && p.backsliding >= 50) || p.stage >= 3;
+      if (big || z >= 1.6 * dpr || danger) {
+        let lx = cx;
+        let ly = cy - r0 * 1.35 - 6 * dpr;
+        if (big) {
+          let sx = 0;
+          let sy = 0;
+          let n = 0;
+          for (const id of p.cities) {
+            const c = pos.get(id);
+            if (!c) continue;
+            const [x, y] = P(c);
+            sx += x;
+            sy += y;
+            n++;
+          }
+          lx = sx / n;
+          ly = sy / n + 4 * dpr;
+          ctx.font = `bold ${Math.round(12 * dpr)}px monospace`;
+        } else ctx.font = `${Math.round(10 * dpr)}px monospace`;
+        const label = big ? `${p.name} · ${p.typeName}` : p.typeName;
+        const tw = ctx.measureText(label).width + 8 * dpr;
+        const th = big ? 16 * dpr : 13 * dpr;
+        ctx.fillStyle = "rgba(13,11,20,0.82)";
+        ctx.fillRect(lx - tw / 2, ly - th + 3 * dpr, tw, th);
+        ctx.fillStyle = p.partyColor;
+        ctx.fillRect(lx - tw / 2, ly + 3 * dpr, tw, 2 * dpr);
+        ctx.fillStyle = "#f4eedc";
+        ctx.fillText(label, lx, ly);
+        if (danger) {
+          const pulse = 0.5 + 0.5 * Math.sin(time / 180);
+          ctx.globalAlpha = 0.6 + 0.4 * pulse;
+          ctx.fillStyle = "#ff3a3a";
+          ctx.beginPath();
+          ctx.arc(lx + tw / 2 + 7 * dpr, ly - 4 * dpr, 6 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#fff";
+          ctx.fillText("!", lx + tw / 2 + 7 * dpr, ly);
+          ctx.globalAlpha = 1;
+        }
+      }
+      if (p.festival) {
+        // Election season: little gold sparks over the capital.
+        ctx.fillStyle = "#f2c94c";
+        for (let i = 0; i < 6; i++) {
+          const a = time / 400 + i * 1.05;
+          ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time / 120 + i);
+          ctx.fillRect(cx + Math.cos(a) * r0 * 1.8, cy + Math.sin(a) * r0 * 1.2 - r0, 2 * dpr, 2 * dpr);
+        }
+      }
+    }
+    ctx.restore();
   }
 
   /** Lines between cities coloured by relation (green / gray / red), wars dashed. */

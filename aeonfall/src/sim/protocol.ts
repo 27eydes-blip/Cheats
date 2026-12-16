@@ -1,6 +1,6 @@
 /** Messages exchanged between the main thread and the simulation worker. */
 
-import type { CityInfo, CivEvent, CivView, DivineAct } from "./civ/types";
+import type { CityInfo, CivEvent, CivView, DivineAct, EntityInfo } from "./civ/types";
 
 export type BrushShape = "circle" | "square" | "spray";
 
@@ -50,6 +50,7 @@ export type ToWorker =
   | { t: "cmd"; cmd: Command }
   /** Ask for the detailed inspect data of a city. */
   | { t: "cityInfo"; id: number; req: number }
+  | { t: "entityInfo"; x: number; y: number; r: number; req: number }
   | { t: "pull" };
 
 export type FromWorker =
@@ -71,6 +72,7 @@ export type FromWorker =
       civ: CivView;
     }
   | { t: "cityInfo"; req: number; info: CityInfo | null }
+  | { t: "entityInfo"; req: number; info: EntityInfo | null }
   | { t: "snapshot"; id: number; data: ArrayBuffer; tick: number }
   | {
       t: "frame";

@@ -62,4 +62,5 @@ export const ICONS: Record<string, string[]> = {
 };
 
 for (const k of ["stonekin", "tidewrights", "greenfolk", "dunewalkers", "ashborn"]) ICONS[`folk_${k}`] = CREATURE_SPRITES[k][0];
+ICONS.crown = ["........", "y..y..y.", "yy.y.yy.", "yyyyyyy.", "yrYyYry.", "yyyyyyy.", "YYYYYYY.", "........"];
 ICONS.scroll = ["........", ".ssssss.", "sSwwwwS.", ".swkkws.", ".swwwws.", ".swkkws.", "sSwwwwS.", ".ssssss."];

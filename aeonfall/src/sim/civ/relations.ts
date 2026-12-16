@@ -79,6 +79,12 @@ export function updateRelationsRow(civ: Civ, a: number): void {
     const leaderB = civ.leaderArch(b);
     F[k + Factor.Leader] = (leaderA.diplomacy - 0.5) * 16 - (leaderA.aggression - 0.4) * 12
       + (leaderB.generosity - 0.4) * 10 * (pa === People.Dunewalkers ? 2 : 1);
+    // Foreign policy of A's government (trade-minded, isolationist, hawkish) and its scapegoats.
+    const gm = civ.politics.modsFor(a);
+    if (gm) {
+      F[k + Factor.Leader] += gm.stance;
+      if (gm.scapegoat === pb) F[k + Factor.Leader] -= 15;
+    }
     // Proud peoples respect strength and despise weakness.
     if (A.values.pride >= 0.8) {
       const ratio = strength(civ, b) / (strength(civ, a) + 1);
@@ -192,6 +198,7 @@ function maybeWar(civ: Civ, a: number, b: number, tier: RelTier, ps: number): vo
   if (sa < sb * (tier === RelTier.Feud ? 0.6 : 0.9)) return;
   if (civ.pop[a] < 12) return;
   const base = tier === RelTier.Feud ? 0.04 : 0.006;
-  const p = base * (0.4 + L.aggression * 1.4) * (1 + civ.unrest[a] * 0.5) * (ps < -80 ? 1.5 : 1);
+  const gm = civ.politics.modsFor(a);
+  const p = base * (0.4 + L.aggression * 1.4) * (1 + civ.unrest[a] * 0.5) * (ps < -80 ? 1.5 : 1) * (1 + (gm ? gm.aggression : 0));
   if (civ.rng.chance(p)) declareWar(civ, a, b, mainReason(civ, a, b, true, true) || "old hatreds");
 }

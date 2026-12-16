@@ -12,6 +12,7 @@ export class SideColumn {
   private readonly undoBtn: HTMLButtonElement;
   private readonly inspectBtn: HTMLButtonElement;
   private readonly relBtn: HTMLButtonElement;
+  private readonly polBtn: HTMLButtonElement;
 
   constructor(private readonly game: Game) {
     this.pauseImg = icon("pause");
@@ -49,6 +50,15 @@ export class SideColumn {
         toast(game.renderOptions.relations ? "Relations overlay on" : "Relations overlay off");
       },
     }, icon("diplomacy"));
+    this.polBtn = h("button", {
+      class: "px-btn", title: "Politics overlay — states, federations, legitimacy and backsliding warnings", "aria-label": "Politics overlay",
+      "data-side": "politics",
+      onclick: () => {
+        synth.click();
+        game.setRenderOption("politics", !game.renderOptions.politics);
+        toast(game.renderOptions.politics ? "Politics overlay on" : "Politics overlay off");
+      },
+    }, icon("crown"));
     this.el = h(
       "div",
       { class: "side" },
@@ -70,6 +80,7 @@ export class SideColumn {
       h("div", { class: "sep" }),
       this.inspectBtn,
       this.relBtn,
+      this.polBtn,
       h("button", {
         class: "px-btn", title: "Chronicle — everything that happened", "aria-label": "Chronicle", "data-side": "chronicle",
         onclick: () => { synth.click(); showChronicle(game); },
@@ -92,5 +103,6 @@ export class SideColumn {
     this.undoBtn.disabled = s.stats.undoDepth === 0;
     this.inspectBtn.classList.toggle("active", this.game.activePower?.id === "inspect");
     this.relBtn.classList.toggle("active", !!this.game.renderOptions.relations);
+    this.polBtn.classList.toggle("active", !!this.game.renderOptions.politics);
   }
 }

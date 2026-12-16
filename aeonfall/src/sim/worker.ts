@@ -118,6 +118,10 @@ ctx.onmessage = async (ev: MessageEvent<ToWorker>) => {
         engine.applyCommands();
         post({ t: "cityInfo", req: msg.req, info: engine.civ.cityInfo(msg.id) });
         break;
+      case "entityInfo":
+        if (!engine) return;
+        post({ t: "entityInfo", req: msg.req, info: engine.civ.entityInfo(msg.x, msg.y, msg.r) });
+        break;
       case "pull": {
         if (!engine) return;
         const d = engine.world.drainDirty();

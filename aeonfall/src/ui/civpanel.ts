@@ -10,6 +10,7 @@ import {
   CityFlag, type CityInfo, type DivineAct, FACTOR_NAMES, REL_TIER_NAMES, RES_NAMES, type RelationInfo, TIER_NAMES,
 } from "../sim/civ/types";
 import { h, icon, toast } from "./dom";
+import { govSection } from "./govpanel";
 
 const FLAG_TEXT: [number, string][] = [
   [CityFlag.AtWar, "At war"], [CityFlag.Starving, "Starving"], [CityFlag.Flooded, "Flooded"], [CityFlag.Frozen, "Frozen in"],
@@ -79,7 +80,8 @@ export class CityPanel {
   private act(act: DivineAct, a: number, b?: number) {
     synth.spawn();
     this.game.send({ c: "divine", act, a, b });
-    toast({ gift: "Gifts sent", bless: "Blessed", curse: "Cursed", rumor: "A rumour is planted", marriage: "A marriage is arranged", incite: "War is incited", peace: "Peace is urged" }[act], "gold");
+    toast({ gift: "Gifts sent", bless: "Blessed", curse: "Cursed", rumor: "A rumour is planted", marriage: "A marriage is arranged", incite: "War is incited", peace: "Peace is urged",
+      inspire: "Reformers inspired", expose: "Corruption exposed", courts: "Courts strengthened", tempt: "A faction is tempted", avert: "Crisis averted", revolution: "Revolution incited" }[act], "gold");
     setTimeout(() => void this.refresh(), 250);
   }
 
@@ -117,6 +119,7 @@ export class CityPanel {
       h("h4", {}, "Leader"),
       h("div", { class: "leader" }, `${c.leader.name}, ${c.leader.title} (age ${c.leader.age})`,
         h("div", { class: "muted small" }, `aggression ${pct(c.leader.aggression)} · generosity ${pct(c.leader.generosity)} · diplomacy ${pct(c.leader.diplomacy)}`)),
+      ...(c.gov ? govSection(c.gov, c.id, (a, id) => this.act(a, id), () => void this.refresh()) : []),
       h("h4", {}, "Stores"),
       resTable,
       h("h4", {}, "Divine actions"),

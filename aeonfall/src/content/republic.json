@@ -1,0 +1,69 @@
+{
+  "name": "Republic of the Dunes",
+  "head": "Steward of the Dunes",
+  "deputy": "Vice Steward",
+  "house": "House of Wells",
+  "senate": "Senate of Oases",
+  "court": "High Court of the Sands",
+  "governor": "Governor",
+  "constitution": {
+    "articles": [
+      "I. The legislature: a House of Wells (seats by population) and a Senate of Oases (two seats per district).",
+      "II. The executive: a Steward elected every four years by an electoral college of the districts, for at most two terms.",
+      "III. The courts: a High Court of the Sands whose justices serve for life and may strike down unconstitutional acts.",
+      "IV. The districts: each city is a district with its own governor and local laws; powers not given to the Republic remain with them.",
+      "V. Amendments: two thirds of both chambers and three quarters of the districts.",
+      "VI. Emergencies: emergency powers last at most one year and are subject to review by the courts and renewal by the legislature."
+    ],
+    "rights": [
+      "Freedom of speech and of the scroll-press",
+      "Freedom of assembly and of caravan",
+      "Freedom of faith",
+      "The right to water from any public well",
+      "Trial by a jury of neighbours",
+      "No soldier quartered in a home without consent"
+    ]
+  },
+  "parties": [
+    {
+      "key": "dunesrep", "name": "Republican Party of the Dunes", "short": "Dunes Republicans", "color": "#c8462e", "color2": "#f2d16b",
+      "symbol": "a palm over a crossed staff", "base": 0.9,
+      "platform": "Pride in the Dunes, free caravans, self-reliance, low taxes and the water rights of every family.",
+      "wings": [
+        { "key": "traditionalists", "name": "Traditionalists", "policy": { "tax": 0.3, "military": 0.55, "border": 0.6, "rights": 0.65, "religion": 0.6, "trade": 0.5, "regulation": 0.4, "welfare": 0.3, "federal": 0.3 }, "stance": "isolationist", "factions": { "nobles": 0.4, "clergy": 0.25, "farmers": 0.3 } },
+        { "key": "freetraders", "name": "Free-traders", "policy": { "tax": 0.25, "military": 0.4, "border": 0.2, "rights": 0.75, "religion": 0.35, "trade": 0.95, "regulation": 0.2, "welfare": 0.25, "federal": 0.45 }, "stance": "trade", "factions": { "merchants": 0.6, "scholars": 0.2 } },
+        { "key": "populists", "name": "Populists", "policy": { "tax": 0.35, "military": 0.75, "border": 0.85, "rights": 0.5, "religion": 0.55, "trade": 0.35, "regulation": 0.5, "welfare": 0.55, "federal": 0.6 }, "stance": "hawkish", "factions": { "laborers": 0.45, "farmers": 0.3, "radicals": 0.25 } },
+        { "key": "libertarians", "name": "Libertarians", "policy": { "tax": 0.1, "military": 0.3, "border": 0.35, "rights": 0.95, "religion": 0.15, "trade": 0.85, "regulation": 0.05, "welfare": 0.1, "federal": 0.1 }, "stance": "isolationist", "factions": { "merchants": 0.3, "scholars": 0.3, "farmers": 0.15 } },
+        { "key": "religious", "name": "Religious conservatives", "policy": { "tax": 0.35, "military": 0.6, "border": 0.65, "rights": 0.55, "religion": 0.9, "trade": 0.45, "regulation": 0.45, "welfare": 0.4, "federal": 0.5 }, "stance": "hawkish", "factions": { "clergy": 0.6, "farmers": 0.25 } }
+      ]
+    },
+    {
+      "key": "oasis", "name": "Oasis Reform League", "short": "Oasis League", "color": "#1f9e8f", "color2": "#e8f4f0",
+      "symbol": "a blue pool under a rising sun", "base": 0.09,
+      "platform": "Fair shares of water, public wells and schools, open borders and clean government.",
+      "wings": [
+        { "key": "reformers", "name": "Reformers", "policy": { "tax": 0.5, "military": 0.3, "border": 0.25, "rights": 0.95, "religion": 0.2, "trade": 0.6, "regulation": 0.6, "welfare": 0.8, "federal": 0.6 }, "stance": "trade", "factions": { "laborers": 0.4, "scholars": 0.4 } }
+      ]
+    },
+    {
+      "key": "freewells", "name": "Free Wells Party", "short": "Free Wells", "color": "#7a8aa0", "color2": "#ffffff",
+      "symbol": "an open bucket", "base": 0.01,
+      "platform": "Abolish the water tax.",
+      "wings": [
+        { "key": "wells", "name": "Well-keepers", "policy": { "tax": 0.05, "military": 0.3, "border": 0.4, "rights": 0.9, "religion": 0.3, "trade": 0.7, "regulation": 0.1, "welfare": 0.2, "federal": 0.05 }, "stance": "isolationist", "factions": { "farmers": 0.6 } }
+      ]
+    }
+  ],
+  "debateLines": [
+    "{a} and {b} clashed over the water tax in a fiery debate at {city}.",
+    "In the great debate at {city}, {a} promised a well for every family; {b} called it a mirage.",
+    "{a} stumbled on caravan tariffs in the debate at {city}; {b}'s supporters cheered.",
+    "A calm, careful debate at {city}: {a} and {b} agreed on more than either side expected."
+  ],
+  "scandalLines": [
+    "Scrolls reveal that {who} diverted water rights to friends in {city}.",
+    "{who} is accused of selling caravan licences in {city}.",
+    "A ledger found in {city} shows {who} taking gifts from salt barons.",
+    "{who}'s nephew was given the keys to the {city} cistern."
+  ]
+}

@@ -6,6 +6,7 @@ import { FEATURE_NAMES, Feature, GROUND_NAMES, SEA_LEVEL } from "../sim/constant
 import { COVER_NAMES } from "../sim/seasons";
 import { CityPanel } from "./civpanel";
 import { h } from "./dom";
+import { partyLabel } from "./govpanel";
 
 const RIVER_NAMES = ["", "Stream", "River", "Great river", "Lake"];
 const ROLE_NAMES = ["", "Citizen", "Settler", "Soldier", "Raider", "Caravan", "Ship"];
@@ -57,7 +58,18 @@ export class InspectPanel {
       const sp = SPECIES[ent.species];
       if (sp.kind === "folk" && sp.people !== undefined) {
         const P = PEOPLES[sp.people];
-        parts.push(h("h3", { style: "margin-top:10px" }, P.name), row("Doing", ROLE_NAMES[ent.role] ?? ""), h("div", { class: "lore" }, P.lore));
+        const box = h("div", {});
+        parts.push(h("h3", { style: "margin-top:10px" }, P.name), row("Doing", ROLE_NAMES[ent.role] ?? ""), box, h("div", { class: "lore" }, P.lore));
+        // Home city and (in the Republic of the Dunes) party affiliation come from the simulation.
+        void this.game.entityInfo(ent.x, ent.y, 0.6).then((info) => {
+          if (!info) return;
+          if (info.homeName) box.append(row("Home", info.homeName));
+          if (info.party) {
+            const l = partyLabel(info.party.key);
+            box.append(h("div", { class: "row" }, h("span", {}, "Party"),
+              h("span", {}, h("span", { class: "chip inline", style: `background:${info.party.color}` }), ` ${l.short}${info.party.key === "dunesrep" ? ` (${info.party.wing})` : ""}`)));
+          }
+        });
       } else {
         parts.push(h("h3", { style: "margin-top:10px" }, sp.name), row("Diet", sp.diet), h("div", { class: "lore" }, sp.lore));
       }

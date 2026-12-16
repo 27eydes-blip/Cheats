@@ -73,7 +73,9 @@ export function tierWithHysteresis(score: number, current: RelTier, margin = 3):
   return shifted === current ? current : t;
 }
 
-export type DivineAct = "gift" | "bless" | "curse" | "rumor" | "marriage" | "incite" | "peace";
+export type DivineAct = "gift" | "bless" | "curse" | "rumor" | "marriage" | "incite" | "peace"
+  | "inspire" | "expose" | "courts" | "tempt" | "avert" | "revolution";
+export const GOV_ACTS: readonly DivineAct[] = ["inspire", "expose", "courts", "tempt", "avert", "revolution"];
 
 /** City flags sent to the UI. */
 export const enum CityFlag {
@@ -102,11 +104,39 @@ export interface CityView {
   flags: number;
   /** Direction of the nearest water (0 E, 1 S, 2 W, 3 N) — harbours face it. */
   dir: number;
+  /** Polity id (−1 none). */
+  pol: number;
+  /** Years since founding (for wear, gardens and ruins). */
+  age: number;
+}
+
+/** Compact government summary for the renderer and HUD. */
+export interface PolityView {
+  id: number;
+  name: string;
+  type: string;
+  typeName: string;
+  people: number;
+  cities: number[];
+  capital: number;
+  legitimacy: number;
+  stability: number;
+  backsliding: number;
+  stage: number;
+  democratic: boolean;
+  festival: boolean;
+  leader: string;
+  title: string;
+  partyColor: string;
+  movement: { name: string; banner: [string, string] } | null;
+  civilWar: boolean;
+  election: { year: number; winner: string; color: string; differs: boolean } | null;
 }
 
 export interface CivView {
   version: number;
   cities: CityView[];
+  polities: PolityView[];
   /** Pair scores (rounded, symmetric), MAX_CITIES × MAX_CITIES. */
   pairs: Int8Array;
   wars: { a: number; b: number }[];
@@ -161,4 +191,70 @@ export interface CityInfo {
   leader: { title: string; name: string; age: number; aggression: number; generosity: number; diplomacy: number };
   relations: RelationInfo[];
   wars: { with: number; name: string; attacker: boolean; siege: number; morale: number; reason: string }[];
+  gov: GovInfo | null;
+}
+
+/** Everything the government panel shows. */
+export interface GovInfo {
+  id: number;
+  name: string;
+  type: string;
+  typeName: string;
+  chosen: string;
+  succession: string;
+  power: string[];
+  law: string;
+  checks: string;
+  termYears: number;
+  termLimit: number;
+  democratic: boolean;
+  legitimacy: number;
+  stability: number;
+  legitParts: [string, number][];
+  stabParts: [string, number][];
+  instability: number;
+  backsliding: number;
+  stage: number;
+  stageName: string;
+  courts: number;
+  press: number;
+  armyLoyalty: number;
+  oppUnity: number;
+  corruption: number;
+  inequality: number;
+  polarization: number;
+  prosperity: number;
+  unemployment: number;
+  crisis: number;
+  policy: Record<string, number>;
+  factions: { key: string; name: string; wealth: number; loyalty: number; grievance: number; influence: number }[];
+  leader: { title: string; name: string; age: number; charisma: number; competence: number; terms: number; party: string; partyColor: string; wing: string };
+  movement: { name: string; symbol: string; banner: [string, string]; leader: string; support: number; militia: number; stage: number; scapegoat: string; elitePact: boolean; purged: string[] } | null;
+  civilWar: string | null;
+  reactions: Record<string, number> | null;
+  cities: { id: number; name: string; governor?: string; party?: string; partyColor?: string }[];
+  history: { tick: number; text: string }[];
+  stance: string;
+  nextElectionYear: number;
+  parties: { key: string; name: string; short: string; color: string; share: number; house: number; senate: number }[];
+  republic: {
+    head: string; house: string; senate: string; court: string;
+    vice: string; anger: number; wings: [string, number][];
+    articles: string[]; rights: string[]; amendments: string[];
+    campaign: { phase: string; candidates: { name: string; wing: string; party: string; incumbent: boolean; movement: boolean }[]; nominee: string; opp: string } | null;
+    results: { year: number; kind: string; winner: string; winnerName: string; popularWinner: string; popular: [string, number][]; electoral: [string, number][]; turnout: number; differs: boolean; byDistrict: { city: number; name: string; winner: string; share: number }[] }[];
+    scandal: string | null;
+    stats: Record<string, number>;
+  } | null;
+}
+
+/** The nearest person or animal to a tile (Divine Eye). */
+export interface EntityInfo {
+  id: number;
+  species: number;
+  role: number;
+  home: number;
+  homeName: string;
+  /** Citizens of the Republic of the Dunes: party affiliation (data keys; names are relabelled in the UI). */
+  party?: { key: string; name: string; short: string; color: string; wing: string };
 }

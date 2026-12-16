@@ -307,3 +307,76 @@ overlay toggle, settler powers in the Peoples tab.
 
 **Persistence**: snapshot v2 adds `w.road`, every civ array (`c.*`) and the JSON lists (wars,
 raids, routes, bands, history, chronicle). v1 saves still load (no peoples).
+
+## 13. Governments & the Republic of the Dunes
+
+Code: `src/sim/civ/gov.ts` (all states), `src/sim/civ/republic.ts` (the Dunewalker federation),
+`src/sim/civ/polsoak.ts` (a stand-alone driver for soaks). Content: `src/content/governments.json`
+and `src/content/republic.json`. All names are fictional; no real regimes, flags, symbols or slogans.
+
+**Polities.** Every city is its own state, except that all Dunewalker-ruled cities form one
+federal *Republic of the Dunes* (each city is a district). Conquest moves a city into the
+victor's state. Politics talks to the city simulation only through the `PolEnv` interface
+(population, happiness, food, wealth, war, plague, refugees…), so the same code runs inside the
+engine and in the fast stand-alone driver. Each state updates once a season, staggered by id;
+the cost is a few microseconds per state.
+
+**Forms of government** (data): tribal council, monarchy, elective monarchy, noble oligarchy,
+merchant republic, theocracy, military junta, assembly democracy, representative republic,
+constitutional republic (federal), autocracy, one-party state. Each defines how leaders are
+chosen, term length and limit, succession (`council | heir | nobles | priests | generals |
+deputy | struggle`), who holds power, tax and conscription, law, courts, press, checks and
+balances, base legitimacy and faction influence. Each people has weighted starting types
+(Dunewalkers: always the constitutional republic).
+
+**State variables.** Legitimacy (0..100) and stability (0..100) are separate and both come
+from named parts that the panel shows as a "why" table. Legitimacy: form of government,
+prosperity, victories, lost wars, famine, plague, economic crashes, corruption, inequality,
+polarization, the ruler's competence, faction support, propaganda (authoritarian), civil
+war. Authoritarian states multiply success and failure by 1.6 (fragile legitimacy). Stability:
+legitimacy, calm streets, army loyalty, faction grievances, secret police, street militias,
+civil war, contested elections. Both move gradually (15 % / 20 % per season toward target).
+Eight factions (nobles, merchants, army, clergy, farmers, laborers, scholars, radicals) carry
+wealth, loyalty, grievance and influence; policies (tax, military, border, rights, religion,
+trade, regulation, welfare, federal) drift toward what the powerful factions want. Corruption
+grows with years in power and shrinks with courts and a free press.
+
+**Events.** Shocks (market panics, plague), elections on fixed terms (incumbents can lose),
+successions by type (with succession crises), coups (needs a disloyal army in an unstable
+state; much rarer under strong courts), revolutions (illegitimate rule + desperate commoners),
+civil wars, reforms and constitutional change. Authoritarian states run secret police,
+censorship and propaganda, scapegoat other peoples and grow aggressive.
+
+**Democratic backsliding** (never scripted). In a weak democracy (low legitimacy or
+stability) with a deep crisis and high polarization a movement may form: a charismatic
+outsider, a name drawn from neutral word lists, a symbol, a paramilitary wing and a
+scapegoat. Stages: *fringe → rising → in office* (elites miscalculate and invite it in, or it
+wins an election) *→ emergency rule* (after an incident; courts and army can refuse)
+*→ consolidating* (purges of courts, press, then parties; each can be resisted) *→ one-party
+state*. Citizens then comply, resist, inform, flee (refugees to other states) or hide others,
+in shares set by the people's values. Counter-forces at every stage: economic recovery,
+independent courts, a loyal army, a united opposition (grows with the threat) and the player.
+The Instability gauge and the Democratic Backsliding index (courts, press, polarization,
+opposition unity, corruption and the movement's progress) warn early; the chronicle warns at 50.
+
+**The Republic of the Dunes.** Separation of powers (Steward of the Dunes, House of Wells,
+Senate of Oases, High Court of the Sands), a written constitution (articles + bill of rights +
+amendments), districts with governors, 4-year terms, two-term limit, primaries within each
+party's wings, an electoral college (winner-take-all per district, a majority wins, else the
+House decides) that can differ from the popular vote, midterms, judicial review (rights floor,
+religion ceiling, emergencies longer than a year), impeachment (House majority, two-thirds of
+the Senate to remove), governors resisting federal overreach, citizens with party
+affiliations. Parties are data: the dominant *Republican Party of the Dunes* ("Dunes
+Republicans", about 90 % identification; wings: traditionalists, free-traders, populists,
+libertarians, religious conservatives), the *Oasis Reform League* (about 10 %) and the small
+*Free Wells Party*. Display names can be renamed in Menu → Party names (display only, so saves
+stay deterministic). Voter anger at the party in power grows with bad times, corruption,
+scandals and fatigue after long rule, so the dominant party sometimes loses; foreign policy
+(trade, isolationist, hawkish) follows the winning wing. Backsliding follows exactly the same
+rules as for every other democracy.
+
+**Player tools.** City panel → Government section (legitimacy, stability, gauges, movement
+watch), the full Government panel (constitution, why tables, factions, policies, parties,
+districts, history), Election night, the Politics overlay (state colours, federation ties,
+legitimacy rings, pulsing warnings), and six divine actions: inspire reformers, expose
+corruption, strengthen courts, tempt a faction, avert crisis, incite revolution.

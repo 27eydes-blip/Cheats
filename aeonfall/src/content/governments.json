@@ -1,0 +1,662 @@
+{
+  "factions": [
+    {
+      "key": "nobles",
+      "name": "Nobles",
+      "prefs": {
+        "tax": 0.2,
+        "military": 0.6,
+        "border": 0.6,
+        "rights": 0.3,
+        "religion": 0.6
+      },
+      "weight": {
+        "tax": 1.2,
+        "rights": 0.8,
+        "military": 0.4
+      }
+    },
+    {
+      "key": "merchants",
+      "name": "Merchants",
+      "prefs": {
+        "tax": 0.25,
+        "military": 0.35,
+        "border": 0.15,
+        "rights": 0.6,
+        "religion": 0.3,
+        "trade": 0.9,
+        "regulation": 0.2
+      },
+      "weight": {
+        "tax": 1.0,
+        "border": 1.0,
+        "trade": 1.2,
+        "regulation": 0.6
+      }
+    },
+    {
+      "key": "army",
+      "name": "Army",
+      "prefs": {
+        "tax": 0.5,
+        "military": 0.9,
+        "border": 0.7,
+        "rights": 0.4,
+        "religion": 0.5
+      },
+      "weight": {
+        "military": 1.6,
+        "border": 0.5
+      }
+    },
+    {
+      "key": "clergy",
+      "name": "Clergy",
+      "prefs": {
+        "tax": 0.4,
+        "military": 0.4,
+        "border": 0.5,
+        "rights": 0.4,
+        "religion": 0.95
+      },
+      "weight": {
+        "religion": 1.6,
+        "rights": 0.4
+      }
+    },
+    {
+      "key": "farmers",
+      "name": "Farmers",
+      "prefs": {
+        "tax": 0.2,
+        "military": 0.4,
+        "border": 0.5,
+        "rights": 0.6,
+        "religion": 0.6,
+        "welfare": 0.5,
+        "federal": 0.3
+      },
+      "weight": {
+        "tax": 1.0,
+        "welfare": 0.5,
+        "federal": 0.5
+      }
+    },
+    {
+      "key": "laborers",
+      "name": "Laborers",
+      "prefs": {
+        "tax": 0.4,
+        "military": 0.3,
+        "border": 0.5,
+        "rights": 0.8,
+        "religion": 0.4,
+        "welfare": 0.9,
+        "regulation": 0.6
+      },
+      "weight": {
+        "welfare": 1.3,
+        "rights": 0.8,
+        "regulation": 0.5
+      }
+    },
+    {
+      "key": "scholars",
+      "name": "Scholars",
+      "prefs": {
+        "tax": 0.5,
+        "military": 0.2,
+        "border": 0.2,
+        "rights": 0.95,
+        "religion": 0.15
+      },
+      "weight": {
+        "rights": 1.6,
+        "religion": 0.6,
+        "border": 0.4
+      }
+    },
+    {
+      "key": "radicals",
+      "name": "Radicals",
+      "prefs": {
+        "tax": 0.6,
+        "military": 0.6,
+        "border": 0.8,
+        "rights": 0.2,
+        "religion": 0.5
+      },
+      "weight": {
+        "rights": 1.0,
+        "border": 1.0
+      }
+    }
+  ],
+  "types": [
+    {
+      "key": "tribal",
+      "name": "Tribal council",
+      "democratic": false,
+      "chosen": "the elders' council chooses among the respected",
+      "termYears": 0,
+      "termLimit": 0,
+      "succession": "council",
+      "power": [
+        "council"
+      ],
+      "tax": 0.2,
+      "conscription": 0.6,
+      "law": "custom and elders' judgement",
+      "courts": 0.4,
+      "press": 0.6,
+      "checks": "elders can unseat a chief",
+      "baseLegit": 62,
+      "influence": {
+        "nobles": 0.1,
+        "merchants": 0.05,
+        "army": 0.15,
+        "clergy": 0.2,
+        "farmers": 0.25,
+        "laborers": 0.15,
+        "scholars": 0.05,
+        "radicals": 0.05
+      }
+    },
+    {
+      "key": "monarchy",
+      "name": "Monarchy",
+      "democratic": false,
+      "chosen": "the eldest heir inherits the crown",
+      "termYears": 0,
+      "termLimit": 0,
+      "succession": "heir",
+      "power": [
+        "ruler",
+        "nobles"
+      ],
+      "tax": 0.6,
+      "conscription": 0.7,
+      "law": "royal courts",
+      "courts": 0.45,
+      "press": 0.35,
+      "checks": "the great houses must be kept content",
+      "baseLegit": 58,
+      "influence": {
+        "nobles": 0.32,
+        "merchants": 0.1,
+        "army": 0.2,
+        "clergy": 0.16,
+        "farmers": 0.08,
+        "laborers": 0.04,
+        "scholars": 0.05,
+        "radicals": 0.05
+      }
+    },
+    {
+      "key": "elective",
+      "name": "Elective monarchy",
+      "democratic": false,
+      "chosen": "the great houses elect a sovereign for life",
+      "termYears": 0,
+      "termLimit": 0,
+      "succession": "nobles",
+      "power": [
+        "ruler",
+        "nobles"
+      ],
+      "tax": 0.55,
+      "conscription": 0.6,
+      "law": "charters and royal courts",
+      "courts": 0.55,
+      "press": 0.45,
+      "checks": "an electoral diet of nobles",
+      "baseLegit": 56,
+      "influence": {
+        "nobles": 0.36,
+        "merchants": 0.14,
+        "army": 0.16,
+        "clergy": 0.12,
+        "farmers": 0.08,
+        "laborers": 0.04,
+        "scholars": 0.06,
+        "radicals": 0.04
+      }
+    },
+    {
+      "key": "oligarchy",
+      "name": "Noble oligarchy",
+      "democratic": false,
+      "chosen": "a council of great families picks one of its own",
+      "termYears": 6,
+      "termLimit": 0,
+      "succession": "nobles",
+      "power": [
+        "council",
+        "nobles"
+      ],
+      "tax": 0.5,
+      "conscription": 0.5,
+      "law": "family courts",
+      "courts": 0.4,
+      "press": 0.3,
+      "checks": "rival families watch each other",
+      "baseLegit": 46,
+      "influence": {
+        "nobles": 0.42,
+        "merchants": 0.18,
+        "army": 0.14,
+        "clergy": 0.1,
+        "farmers": 0.05,
+        "laborers": 0.03,
+        "scholars": 0.04,
+        "radicals": 0.04
+      }
+    },
+    {
+      "key": "merchant",
+      "name": "Merchant republic",
+      "democratic": true,
+      "chosen": "guild members elect a First Factor",
+      "termYears": 5,
+      "termLimit": 2,
+      "succession": "deputy",
+      "power": [
+        "council",
+        "guilds"
+      ],
+      "tax": 0.4,
+      "conscription": 0.3,
+      "law": "guild courts and written contracts",
+      "courts": 0.7,
+      "press": 0.7,
+      "checks": "a guild senate and audited books",
+      "baseLegit": 60,
+      "influence": {
+        "nobles": 0.08,
+        "merchants": 0.38,
+        "army": 0.08,
+        "clergy": 0.06,
+        "farmers": 0.1,
+        "laborers": 0.14,
+        "scholars": 0.1,
+        "radicals": 0.06
+      }
+    },
+    {
+      "key": "theocracy",
+      "name": "Theocracy",
+      "democratic": false,
+      "chosen": "the high priests read the signs and name a prophet",
+      "termYears": 0,
+      "termLimit": 0,
+      "succession": "priests",
+      "power": [
+        "priests"
+      ],
+      "tax": 0.5,
+      "conscription": 0.5,
+      "law": "temple law",
+      "courts": 0.35,
+      "press": 0.2,
+      "checks": "the synod may declare a ruler unworthy",
+      "baseLegit": 58,
+      "influence": {
+        "nobles": 0.08,
+        "merchants": 0.08,
+        "army": 0.12,
+        "clergy": 0.42,
+        "farmers": 0.14,
+        "laborers": 0.08,
+        "scholars": 0.04,
+        "radicals": 0.04
+      }
+    },
+    {
+      "key": "junta",
+      "name": "Military junta",
+      "democratic": false,
+      "chosen": "the generals appoint one of their own",
+      "termYears": 0,
+      "termLimit": 0,
+      "succession": "generals",
+      "power": [
+        "army"
+      ],
+      "tax": 0.65,
+      "conscription": 0.95,
+      "law": "military tribunals",
+      "courts": 0.15,
+      "press": 0.15,
+      "checks": "none but the officers' loyalty",
+      "baseLegit": 34,
+      "influence": {
+        "nobles": 0.12,
+        "merchants": 0.1,
+        "army": 0.5,
+        "clergy": 0.08,
+        "farmers": 0.06,
+        "laborers": 0.05,
+        "scholars": 0.03,
+        "radicals": 0.06
+      }
+    },
+    {
+      "key": "assembly",
+      "name": "Assembly democracy",
+      "democratic": true,
+      "chosen": "all citizens vote in the open assembly",
+      "termYears": 3,
+      "termLimit": 0,
+      "succession": "deputy",
+      "power": [
+        "assembly"
+      ],
+      "tax": 0.4,
+      "conscription": 0.4,
+      "law": "citizen juries",
+      "courts": 0.65,
+      "press": 0.85,
+      "checks": "the assembly can recall any officer",
+      "baseLegit": 64,
+      "influence": {
+        "nobles": 0.06,
+        "merchants": 0.12,
+        "army": 0.08,
+        "clergy": 0.12,
+        "farmers": 0.22,
+        "laborers": 0.2,
+        "scholars": 0.12,
+        "radicals": 0.08
+      }
+    },
+    {
+      "key": "republic",
+      "name": "Representative republic",
+      "democratic": true,
+      "chosen": "citizens elect a council, which names a chancellor",
+      "termYears": 4,
+      "termLimit": 2,
+      "succession": "deputy",
+      "power": [
+        "assembly",
+        "council"
+      ],
+      "tax": 0.45,
+      "conscription": 0.35,
+      "law": "independent courts",
+      "courts": 0.75,
+      "press": 0.8,
+      "checks": "courts, a free press and a two-house council",
+      "baseLegit": 62,
+      "influence": {
+        "nobles": 0.08,
+        "merchants": 0.16,
+        "army": 0.1,
+        "clergy": 0.1,
+        "farmers": 0.18,
+        "laborers": 0.18,
+        "scholars": 0.12,
+        "radicals": 0.08
+      }
+    },
+    {
+      "key": "constitutional",
+      "name": "Constitutional republic",
+      "democratic": true,
+      "federal": true,
+      "chosen": "elected every four years by an electoral college of the districts",
+      "termYears": 4,
+      "termLimit": 2,
+      "succession": "deputy",
+      "power": [
+        "executive",
+        "legislature",
+        "courts"
+      ],
+      "tax": 0.4,
+      "conscription": 0.35,
+      "law": "a written constitution, a bill of rights and independent courts",
+      "courts": 0.8,
+      "press": 0.85,
+      "checks": "separation of powers, judicial review, impeachment, governors and term limits",
+      "baseLegit": 64,
+      "influence": {
+        "nobles": 0.06,
+        "merchants": 0.2,
+        "army": 0.1,
+        "clergy": 0.1,
+        "farmers": 0.18,
+        "laborers": 0.18,
+        "scholars": 0.1,
+        "radicals": 0.08
+      }
+    },
+    {
+      "key": "autocracy",
+      "name": "Autocracy",
+      "democratic": false,
+      "chosen": "the tyrant names a successor, or the strongest takes power",
+      "termYears": 0,
+      "termLimit": 0,
+      "succession": "struggle",
+      "power": [
+        "ruler"
+      ],
+      "tax": 0.75,
+      "conscription": 0.9,
+      "law": "the ruler's word",
+      "courts": 0.1,
+      "press": 0.1,
+      "checks": "none",
+      "baseLegit": 38,
+      "influence": {
+        "nobles": 0.16,
+        "merchants": 0.1,
+        "army": 0.34,
+        "clergy": 0.12,
+        "farmers": 0.08,
+        "laborers": 0.06,
+        "scholars": 0.04,
+        "radicals": 0.1
+      }
+    },
+    {
+      "key": "oneparty",
+      "name": "One-party state",
+      "democratic": false,
+      "chosen": "the Movement's leader rules for life",
+      "termYears": 0,
+      "termLimit": 0,
+      "succession": "struggle",
+      "power": [
+        "ruler",
+        "movement"
+      ],
+      "tax": 0.75,
+      "conscription": 0.95,
+      "law": "special tribunals and decrees",
+      "courts": 0.05,
+      "press": 0.05,
+      "checks": "none",
+      "baseLegit": 40,
+      "influence": {
+        "nobles": 0.1,
+        "merchants": 0.08,
+        "army": 0.3,
+        "clergy": 0.08,
+        "farmers": 0.08,
+        "laborers": 0.08,
+        "scholars": 0.02,
+        "radicals": 0.26
+      }
+    }
+  ],
+  "peopleTypes": {
+    "stonekin": {
+      "monarchy": 0.45,
+      "elective": 0.3,
+      "oligarchy": 0.15,
+      "tribal": 0.1
+    },
+    "tidewrights": {
+      "merchant": 0.45,
+      "republic": 0.35,
+      "oligarchy": 0.2
+    },
+    "greenfolk": {
+      "assembly": 0.45,
+      "theocracy": 0.35,
+      "tribal": 0.2
+    },
+    "dunewalkers": {
+      "constitutional": 1
+    },
+    "ashborn": {
+      "autocracy": 0.35,
+      "theocracy": 0.3,
+      "oligarchy": 0.35
+    }
+  },
+  "titles": {
+    "tribal": "Chief",
+    "monarchy": "King",
+    "elective": "Elected Sovereign",
+    "oligarchy": "First of Families",
+    "merchant": "First Factor",
+    "theocracy": "Prophet",
+    "junta": "General-Protector",
+    "assembly": "Speaker of the Assembly",
+    "republic": "Chancellor",
+    "constitutional": "Steward of the Dunes",
+    "autocracy": "Tyrant",
+    "oneparty": "Supreme Guide"
+  },
+  "parties": {
+    "stonekin": [
+      {
+        "key": "hearth",
+        "name": "Hearth Party",
+        "color": "#c9a46a"
+      },
+      {
+        "key": "anvil",
+        "name": "Anvil League",
+        "color": "#7f8fa6"
+      }
+    ],
+    "tidewrights": [
+      {
+        "key": "harbor",
+        "name": "Harbor Party",
+        "color": "#4aa3df"
+      },
+      {
+        "key": "tide",
+        "name": "Open Tide League",
+        "color": "#e8d06a"
+      }
+    ],
+    "greenfolk": [
+      {
+        "key": "grove",
+        "name": "Grove Circle",
+        "color": "#5fbf5a"
+      },
+      {
+        "key": "root",
+        "name": "Deep Root Party",
+        "color": "#a8743a"
+      }
+    ],
+    "dunewalkers": [
+      {
+        "key": "dunesrep",
+        "name": "Republican Party of the Dunes",
+        "color": "#c8462e"
+      },
+      {
+        "key": "oasis",
+        "name": "Oasis Reform League",
+        "color": "#1f9e8f"
+      }
+    ],
+    "ashborn": [
+      {
+        "key": "cinder",
+        "name": "Cinder Party",
+        "color": "#e0582a"
+      },
+      {
+        "key": "obsidian",
+        "name": "Obsidian Circle",
+        "color": "#6a4f8f"
+      }
+    ]
+  },
+  "movementWords": {
+    "first": [
+      "Ashen",
+      "Thorn",
+      "Red Gale",
+      "Cold Star",
+      "Hollow",
+      "Bronze Bell",
+      "Night Lantern",
+      "Salt",
+      "Glass",
+      "Cinder",
+      "Bitter Wind",
+      "Grim Dune"
+    ],
+    "second": [
+      "Dawn",
+      "Vanguard",
+      "Covenant",
+      "Banner",
+      "Wake",
+      "Watch",
+      "Chorus",
+      "Hand",
+      "Order",
+      "Choir",
+      "Lantern Guard",
+      "Tide"
+    ],
+    "banner": [
+      [
+        "#1c1c1c",
+        "#d4b23a"
+      ],
+      [
+        "#5a1a1a",
+        "#e6e1d6"
+      ],
+      [
+        "#2b2b3a",
+        "#c0392b"
+      ],
+      [
+        "#3a3a20",
+        "#e0e0e0"
+      ],
+      [
+        "#101820",
+        "#ff6b35"
+      ],
+      [
+        "#40322a",
+        "#9ad0c2"
+      ]
+    ],
+    "symbol": [
+      "a hammer over a dune",
+      "a broken wheel",
+      "a closed gate",
+      "a burning eye",
+      "two crossed spears",
+      "a lantern in a fist",
+      "a cracked sun"
+    ]
+  }
+}

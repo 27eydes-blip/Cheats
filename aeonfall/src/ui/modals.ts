@@ -156,6 +156,7 @@ export function showMenu(actions: MenuActions) {
         localStorage.setItem("aeonfall.reduceMotion", document.body.classList.contains("reduce-motion") ? "1" : "0");
         synth.click();
       } }, "Toggle reduced motion"),
+      h("button", { class: "px-btn", "data-action": "party-names", onclick: () => { synth.click(); void import("./govpanel").then((m) => m.showPartyNames()); } }, "Party names (Republic of the Dunes)"),
     ),
     h("h2", { style: "margin-top:16px" }, "Sky & water"),
     ...actions.toggles().map((t) => {

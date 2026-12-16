@@ -6,6 +6,7 @@ import type { Game } from "../game";
 import { CITY_ICONS, cityArt } from "../render/citygen";
 import { calendar } from "../sim/calendar";
 import type { CivEvent } from "../sim/civ/types";
+import { relabel } from "./govpanel";
 import { h, icon } from "./dom";
 import { modal } from "./modals";
 
@@ -102,7 +103,7 @@ export function showCodex(game: Game, focus = 0, tab: "peoples" | "creatures" = 
 
 function eventLine(ev: CivEvent): HTMLElement {
   const c = calendar(ev.tick);
-  return h("div", { class: `ev ev-${ev.kind}` }, h("span", { class: "when" }, `Y${c.year} ${c.seasonName.slice(0, 3)}`), ev.text);
+  return h("div", { class: `ev ev-${ev.kind}` }, h("span", { class: "when" }, `Y${c.year} ${c.seasonName.slice(0, 3)}`), relabel(ev.text));
 }
 
 /** The chronicle: every line written since the world loaded. */
@@ -116,7 +117,8 @@ export function showChronicle(game: Game) {
 export class EventFeed {
   readonly el = h("div", { class: "feed", "aria-live": "polite" });
   constructor(game: Game, onClick: (ev: CivEvent) => void) {
-    const important = new Set(["war", "conquest", "peace", "rival", "friend", "raid", "found", "divine", "grievance", "marriage", "rumor", "oath", "abandon", "aid"]);
+    const important = new Set(["war", "conquest", "peace", "rival", "friend", "raid", "found", "divine", "grievance", "marriage", "rumor", "oath", "abandon", "aid",
+      "election", "coup", "revolution", "movement", "regime", "emergency", "purge", "resist", "civilwar", "warning", "impeach", "scandal", "crash", "plague", "succession", "reform"]);
     game.eventListeners.add((ev) => {
       if (!important.has(ev.kind)) return;
       const line = eventLine(ev);

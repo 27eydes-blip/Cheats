@@ -5,7 +5,7 @@ import { type RenderOptions, Renderer } from "./render/renderer";
 import { TILE_PX } from "./render/terrain";
 import { ENT_STRIDE, SPEEDS } from "./sim/constants";
 import type { BrushShape, Command, FrameStats, FromWorker } from "./sim/protocol";
-import type { CityInfo, CivEvent, CivView } from "./sim/civ/types";
+import type { CityInfo, CivEvent, CivView, EntityInfo } from "./sim/civ/types";
 import { hashSeed } from "./sim/rng";
 
 export interface GameState {
@@ -60,6 +60,7 @@ export class Game {
   readonly chronicle: CivEvent[] = [];
   private infoSeq = 0;
   private readonly pendingInfo = new Map<number, (i: CityInfo | null) => void>();
+  private readonly pendingEnt = new Map<number, (i: EntityInfo | null) => void>();
 
   activePower: PowerDef | null = null;
   /** Extra ticks added to the visual clock only (screenshots / testing the day cycle). */
@@ -143,6 +144,7 @@ export class Game {
     this.civ = ready.civ;
     this.renderer.cities.view = ready.civ;
     this.renderer.cities.showRelations = this.renderOptions.relations ?? false;
+    this.renderer.cities.showPolitics = this.renderOptions.politics ?? false;
     this.chronicle.length = 0;
     this.renderer.options = this.renderOptions;
     this.state.size = ready.w;
@@ -184,6 +186,10 @@ export class Game {
       const p = this.pendingInfo.get(m.req);
       this.pendingInfo.delete(m.req);
       p?.(m.info);
+    } else if (m.t === "entityInfo") {
+      const p = this.pendingEnt.get(m.req);
+      this.pendingEnt.delete(m.req);
+      p?.(m.info);
     } else if (m.t === "snapshot") {
       const p = this.pendingSnapshots.get(m.id);
       this.pendingSnapshots.delete(m.id);
@@ -200,6 +206,16 @@ export class Game {
     return new Promise((resolve) => {
       this.pendingInfo.set(req, resolve);
       this.worker!.postMessage({ t: "cityInfo", id, req });
+    });
+  }
+
+  /** The nearest person or animal, with home city and party (from the worker). */
+  entityInfo(x: number, y: number, r = 1.5): Promise<EntityInfo | null> {
+    if (!this.worker) return Promise.resolve(null);
+    const req = ++this.infoSeq;
+    return new Promise((resolve) => {
+      this.pendingEnt.set(req, resolve);
+      this.worker!.postMessage({ t: "entityInfo", x, y, r, req });
     });
   }
 
@@ -230,6 +246,7 @@ export class Game {
   setRenderOption<K extends keyof RenderOptions>(k: K, v: RenderOptions[K]) {
     this.renderOptions[k] = v;
     if (k === "relations" && this.renderer) this.renderer.cities.showRelations = !!v;
+    if (k === "politics" && this.renderer) this.renderer.cities.showPolitics = !!v;
     localStorage.setItem(OPTIONS_KEY, JSON.stringify(this.renderOptions));
     this.emit();
   }

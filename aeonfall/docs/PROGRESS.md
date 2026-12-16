@@ -225,6 +225,72 @@ civ array), and a 10-seed test requiring at least one cross-people alliance and 
   neighbouring labels when two cities are at minimum spacing at high tiers.
 - The chronicle keeps the last 400 events; per-pair history the last 10.
 
+## Add-on — Realistic governments & the Republic of the Dunes ✅ (2026-12-16)
+
+**Done**
+
+- `governments.json`: 12 forms of government with selection, terms, succession, power, tax,
+  conscription, law, courts, press, checks and faction influence; 8 factions; per-people
+  starting types; neutral movement word lists.
+- `gov.ts`: states, legitimacy and stability with "why" parts, factions, policies, shocks,
+  elections, successions, coups, revolutions, civil wars, reforms, authoritarian behaviour,
+  the staged democratic-backsliding pathway with counter-forces, refugees, divine actions.
+- `republic.ts`: the Republic of the Dunes (federal districts, Steward, House of Wells, Senate of
+  Oases, High Court, constitution and amendments, primaries, campaigns, polls, debates,
+  endorsements, scandals, electoral college, midterms, judicial review, impeachment, governors,
+  citizen party affiliation, foreign stance by ruling wing).
+- City relations, war and economy read the government (stance, aggression, scapegoats,
+  production, unrest, army size). Saves include politics; older saves rebuild states on load.
+- UI: Government section in the city panel, full Government panel, Election night, Politics
+  overlay (side bar, crown), citizen party in the Divine Eye, Menu → Party names, new event
+  kinds in the feed.
+- Tests (`tests/gov.test.ts`, 22): content, legitimacy math, gradual movement and clamping,
+  elections and incumbents losing, monarchy succession, term limits, primaries, electoral
+  college vs popular vote, House-decided elections, impeachment thresholds, judicial review,
+  federation districts, coup and revolution triggers, counter-forces stopping a movement in
+  office, divine miracles protecting a democracy, backsliding index, and two 100-seed soaks.
+
+**Frequencies (100 seeds × 100 years each, stand-alone driver; ×2 = twice the shocks)**
+
+| Regime | movements formed | reached office | democracy fell | restored later | still democratic at 100 y |
+|---|---|---|---|---|---|
+| Dunes republic ×1 | 9 | 5 | 1 | 1 | 100 |
+| Dunes republic ×2 | 26 | 14 | 4 | 0 | 96 |
+| Tidewright republic ×1 | 14 | 2 | 1 | 0 | 99 |
+| Tidewright republic ×2 | 32 | 13 | 7 | 2 | 94 |
+| Tidewright merchant republic ×1 | 11 | 3 | 2 | 0 | 98 |
+| Tidewright merchant republic ×2 | 30 | 17 | 11 | 3 | 91 |
+| Greenfolk assembly ×1 | 2 | 0 | 0 | 0 | 99 (1 coup) |
+| Greenfolk assembly ×2 | 20 | 3 | 1 | 1 | 100 |
+
+Collapse happens in 0–2 % of normal centuries and 1–11 % of harsh ones; most movements fizzle
+or are stopped. The Dunes republic falls at the same rate as the other democracies.
+
+Republic of the Dunes, 100 seeds × 100 years (2,500 general elections): dominant party won
+2,142 (86 %), the Oasis Reform League 358 (14 %), and the opposition won at least once in all
+100 histories. 703 peaceful transfers of power, 0 contested; 23 electoral-college/popular-vote
+splits; 34 impeachments; about 10 laws struck down per century; still a democracy after 100
+years in 100/100.
+
+In the full engine (128², 40 years, seeds 1–6): 9 general elections per seed, the opposition
+won 1–3 of them, and the Dunes stayed a democracy in every seed where they survived (in one seed
+the Dunewalker cities were conquered).
+
+**Performance**: `bench-civ.cjs` still 60.1 fps (p95 16.8 ms) with 5.1k agents and 22 cities;
+sim 0.4–0.6 ms/tick.
+
+**Screenshots**: `20-politics-overlay.png`, `20b-politics-overlay-near.png`,
+`21-government-section.png`, `22-government-panel.png`, `22b-…republic.png`,
+`22c-…factions.png`, `23-election-night.png` (`node scripts/shots-gov.cjs`).
+
+**Known issues**
+
+- With about 90 % party identification and winner-take-all seats, the opposition rarely wins
+  House seats or districts, even in years it wins the Stewardship.
+- Districts founded between midterms have no governor until the next midterm.
+- Generic democracies model parties only as "ruling vs opposition"; only the Dunes have full
+  primaries, chambers and courts.
+
 ## Next: Milestone 3 — Life
 
 Plants that grow and spread, herbivore/predator food webs, hunger and reproduction, fire and the

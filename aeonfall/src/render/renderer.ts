@@ -26,6 +26,8 @@ export interface RenderOptions {
   animateWater: boolean;
   /** Lines between cities coloured by relation. */
   relations?: boolean;
+  /** Polity colours, federations, legitimacy and backsliding warnings. */
+  politics?: boolean;
 }
 
 /** Max cached animated-water layers (each is 2 × 128² RGBA ≈ 128 KB). */
@@ -279,6 +281,7 @@ export class Renderer {
       ctx.globalCompositeOperation = "source-over";
     }
     this.cities.drawRelations(ctx, ox, oy, z, dpr, time);
+    this.cities.drawPolitics(ctx, ox, oy, z, dpr, time);
     this.cities.drawLabels(ctx, ox, oy, z, cam.zoom, dpr, W, H);
     this.drawCursor(ctx, ox, oy, z);
   }

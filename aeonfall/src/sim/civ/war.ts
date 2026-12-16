@@ -147,6 +147,7 @@ export function endWar(civ: Civ, w: War, how: "conquest" | "exhaustion" | "treat
     civ.log("peace", `Exhausted, ${civ.name(a)} and ${civ.name(b)} laid down their arms.`, a, b);
     addFactor(civ, a, b, Factor.Events, 10, 80);
     addFactor(civ, b, a, Factor.Events, 10, 80);
+    civ.politics.onWarEnd(a, b, how, -1);
   } else if (how === "treaty") {
     civ.log("peace", `${civ.name(a)} and ${civ.name(b)} signed a treaty.`, a, b);
     addFactor(civ, a, b, Factor.Events, 20, 80);
@@ -166,6 +167,7 @@ function conquer(civ: Civ, w: War): void {
     civ.res[a * NR + r] += amt;
   }
   civ.ruler[b] = victor;
+  civ.politics.onConquest(b, a);
   civ.blended[b] = civ.people[b] !== victor ? 1 : 0;
   civ.pop[b] *= 0.8;
   civ.army[b] = civ.pop[b] * 0.03;

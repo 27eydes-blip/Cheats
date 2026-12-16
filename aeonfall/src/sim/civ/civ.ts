@@ -15,11 +15,13 @@ import { areaYield, coastNear, fellsTrees, folkPassable } from "./land";
 import { PathFinder, landCost, seaCost } from "./path";
 import { pairKey, updateRelationsRow, addFactor, resetPair } from "./relations";
 import {
-  CityFlag, type CityInfo, type CityView, type CivEvent, type CivView, type DivineAct, Factor, FACTOR_NAMES,
+  CityFlag, GOV_ACTS, type CityInfo, type GovInfo, type EntityInfo, type PolityView, type CityView, type CivEvent, type CivView, type DivineAct, Factor, FACTOR_NAMES,
   MAX_CITIES, NF, NR, RES_NAMES, Res, RelTier, Role, TIER_NAMES,
 } from "./types";
 import { declareWar, endWar, stepRaids, stepWars, tryRaid, type Raid, type War, warBetween } from "./war";
 import { stepFolk } from "./folk";
+import { AUTHORITARIAN, DEMOCRATIC, FACTIONS, GOV_TYPES, Politics, STAGE_NAMES, govTitle, type PolEnv } from "./gov";
+import { REP, DOMINANT, partyDef, wingDef, houseTotals, senateTotals, citizenParty } from "./republic";
 import { staticAttitude } from "../../content/peoples";
 
 /** Each city runs its economy once per this many ticks (staggered by slot). */
@@ -123,8 +125,64 @@ export class Civ {
   private pf: PathFinder | null = null;
   private readonly tmp = new Float32Array(NR);
 
+  readonly politics: Politics;
+
   constructor(readonly world: World, readonly ents: EntityPool, readonly rng: Rng) {
     this.attitude = PEOPLES.map((_, a) => PEOPLES.map((__, b) => staticAttitude(a, b).total));
+    this.politics = new Politics(this.polEnv(), world.seed ^ 0x5eed);
+  }
+
+  /** The world as the politics system sees it. */
+  private polEnv(): PolEnv {
+    const civ = this;
+    return {
+      get tick() {
+        return civ.tick;
+      },
+      alive: (c) => !!civ.alive[c],
+      people: (c) => civ.people[c],
+      ruler: (c) => civ.ruler[c],
+      pop: (c) => civ.pop[c],
+      maxPop: (c) => civ.maxPop(c),
+      happiness: (c) => civ.happiness[c],
+      unrest: (c) => civ.unrest[c],
+      foodSecurity: (c) => Math.min(1, civ.res[c * NR + Res.Food] / (civ.pop[c] * 0.15 + 1)),
+      wealth: (c) => Math.min(1, civ.res[c * NR + Res.Goods] / (civ.pop[c] * 1.5 + 10)),
+      atWar: (c) => civ.wars.some((w) => w.a === c || w.b === c),
+      starving: (c) => (civ.flags[c] & CityFlag.Starving) !== 0,
+      blended: (c) => !!civ.blended[c],
+      cityName: (c) => civ.name(c),
+      log: (kind, text, a, b) => civ.log(kind, text, a, b),
+      newLeader: (c, warlike) => civ.newLeader(c, false, warlike),
+      leaderName: (c) => civ.leaderName(c),
+      flee: (c, n) => civ.refugees(c, n),
+      plague: (c, frac) => {
+        civ.pop[c] = Math.max(1, civ.pop[c] * (1 - frac));
+      },
+    };
+  }
+
+  /** n people flee city c for the nearest city of another state. */
+  refugees(c: number, n: number): void {
+    if (n <= 0) return;
+    const pc = this.politics.cityPol[c];
+    let best = -1;
+    let bd = Infinity;
+    for (let k = 0; k < MAX_CITIES; k++) {
+      if (!this.alive[k] || k === c || this.politics.cityPol[k] === pc) continue;
+      const d = this.dist(c, k);
+      if (d < bd) {
+        bd = d;
+        best = k;
+      }
+    }
+    const m = Math.min(n, this.pop[c] - 2);
+    if (m <= 0) return;
+    this.pop[c] -= m;
+    if (best >= 0) {
+      this.pop[best] += m * 0.8;
+      this.log("refugees", `${Math.round(m)} refugees from ${this.name(c)} reach ${this.name(best)}.`, c, best);
+    }
   }
 
   get pathfinder(): PathFinder {
@@ -287,15 +345,22 @@ export class Civ {
       if (Math.floor(key / MAX_CITIES) === c || key % MAX_CITIES === c) this.history.delete(key);
     }
     this.updateTier(c);
+    this.politics.onFound(c);
     this.log("found", from >= 0
       ? `Settlers from ${this.name(from)} founded ${this.name(c)}, a new ${PEOPLES[people].name} ${TIER_NAMES[1].toLowerCase()}.`
       : `The ${PEOPLES[people].name} founded ${this.name(c)}.`, c);
     return c;
   }
 
-  newLeader(c: number, announce = true): void {
+  newLeader(c: number, announce = true, warlike = -1): void {
     const P = PEOPLES[this.ruler[c]];
-    this.leader[c] = this.rng.int(P.leaders.length);
+    if (warlike >= 0) {
+      // Pick the archetype closest to the requested temperament (regimes shape their rulers).
+      let best = 0;
+      for (let i = 1; i < P.leaders.length; i++) if (Math.abs(P.leaders[i].aggression - warlike) < Math.abs(P.leaders[best].aggression - warlike)) best = i;
+      this.leader[c] = best;
+      this.rng.next();
+    } else this.leader[c] = this.rng.int(P.leaders.length);
     this.leaderSeed[c] = this.rng.nextU32();
     this.leaderAge[c] = 25 + this.rng.int(20);
     this.leaderLife[c] = 55 + this.rng.int(30);
@@ -459,6 +524,7 @@ export class Civ {
       stepRaids(this);
     }
     if (tick % TICKS_PER_SEASON === 0) this.seasonal();
+    this.politics.step(tick);
     if (this.pathQueue.length) this.buildRoute(this.pathQueue.shift()!);
     stepFolk(this);
   }
@@ -516,8 +582,10 @@ export class Civ {
     const labor = pop / (pop + 20);
     const mood = (this.blessT[c] > tick ? 1.3 : 1) * (this.curseT[c] > tick ? 0.6 : 1) * (0.75 + 0.5 * this.happiness[c]);
     const atWar = this.wars.some((w) => w.a === c || w.b === c);
+    const gm = this.politics.modsFor(c);
+    const pm = gm ? gm.prodMul : 1;
     for (let r = 0; r < NR; r++) {
-      this.prod[k + r] = tmp[r] * labor * mood;
+      this.prod[k + r] = tmp[r] * labor * mood * pm;
       res[k + r] += this.prod[k + r];
     }
     // Smiths turn ore into tools; Ashborn alchemists also burn mana for it.
@@ -529,7 +597,7 @@ export class Civ {
       this.prod[k + Res.Tools] += made;
       if (conv > 0.05) this.smelted(c, conv);
     }
-    res[k + Res.Goods] += 0.03 * labor * S.trade;
+    res[k + Res.Goods] += 0.03 * labor * S.trade * (gm ? Math.max(0.2, gm.goodsMul) : 1);
     // Felling: cities that need timber cut down trees around them, visibly thinning the forest.
     if (fellsTrees(p) && res[k + Res.Timber] < pop * 0.3 && this.rng.chance(0.5)) this.fellTree(c, R);
 
@@ -580,17 +648,18 @@ export class Civ {
     const target = 0.5 + (starving ? -0.3 : 0.12) + homeF * 0.15 + Math.min(0.1, res[k + Res.Goods] / (this.pop[c] * 4 + 10))
       + (this.blessT[c] > tick ? 0.2 : 0) - (this.curseT[c] > tick ? 0.25 : 0) - (atWar ? 0.12 : 0) - cold
       - (flooded && p !== People.Tidewrights ? 0.08 : 0) - (p === People.Ashborn && res[k + Res.Mana] < 1 ? 0.08 : 0)
-      - (this.blended[c] ? 0.08 : 0);
+      - (this.blended[c] ? 0.08 : 0) + (gm ? gm.happy : 0);
     this.happiness[c] += (Math.max(0, Math.min(1, target)) - this.happiness[c]) * 0.12;
-    this.unrest[c] = Math.max(0, Math.min(1, this.unrest[c] + (0.45 - this.happiness[c]) * 0.04));
+    const du = (0.45 - this.happiness[c]) * 0.04;
+    this.unrest[c] = Math.max(0, Math.min(1, this.unrest[c] + (du > 0 && gm ? du * gm.unrestMul : du)));
     // Armies follow population, warfare skill and the tools to arm them.
     const armed = 0.7 + 0.6 * Math.min(1, res[k + Res.Tools] / (this.pop[c] * 0.1 + 1));
-    const armyTarget = this.pop[c] * 0.12 * PEOPLES[this.ruler[c]].skills.warfare * armed;
+    const armyTarget = this.pop[c] * 0.12 * PEOPLES[this.ruler[c]].skills.warfare * armed * (gm ? gm.armyMul : 1);
     this.army[c] += (armyTarget - this.army[c]) * (atWar ? 0.02 : 0.05);
     if (!atWar) this.morale[c] = Math.min(1, this.morale[c] + 0.03);
     // Leaders age and die; heirs take their place.
     this.leaderAge[c] += TICKS_PER_YEAR > 0 ? CITY_PERIOD / TICKS_PER_YEAR : 0;
-    if (this.leaderAge[c] > this.leaderLife[c]) {
+    if (this.leaderAge[c] > this.leaderLife[c] && !this.politics.onLeaderDied(c)) {
       this.log("leader", `${this.leaderName(c)}, ${this.leaderArch(c).title} of ${this.name(c)}, has died.`, c);
       this.newLeader(c);
     }
@@ -634,6 +703,7 @@ export class Civ {
   }
 
   destroyCity(c: number): void {
+    this.politics.onDestroy(c);
     for (const w of [...this.wars]) if (w.a === c || w.b === c) endWar(this, w, "ruin");
     this.raids = this.raids.filter((r) => r.a !== c && r.b !== c);
     for (const r of [...this.routes]) if (r.a === c || r.b === c) this.removeRoute(r);
@@ -878,6 +948,11 @@ export class Civ {
   // ------------------------------------------------------------------ divine actions
   divine(act: DivineAct, a: number, b = -1): boolean {
     if (a < 0 || a >= MAX_CITIES || !this.alive[a]) return false;
+    if (GOV_ACTS.includes(act)) {
+      const ok = this.politics.divine(act, a) !== null;
+      this.version++;
+      return ok;
+    }
     const two = act === "rumor" || act === "marriage" || act === "incite" || act === "peace";
     if (two && (b < 0 || b >= MAX_CITIES || !this.alive[b] || b === a)) return false;
     const k = a * NR;
@@ -943,7 +1018,8 @@ export class Civ {
       cities.push({
         id: c, name: this.name(c), people: this.people[c], ruler: this.ruler[c], x: this.x[c], y: this.y[c],
         pop: Math.round(this.pop[c]), tier: this.tier[c], happiness: this.happiness[c], food: this.res[c * NR],
-        army: this.army[c], flags: this.flags[c], dir: this.dir[c],
+        army: this.army[c], flags: this.flags[c], dir: this.dir[c], pol: this.politics.cityPol[c],
+        age: (this.tick - this.founded[c]) / TICKS_PER_YEAR,
       });
     }
     const pairs = new Int8Array(MAX_CITIES * MAX_CITIES);
@@ -956,7 +1032,7 @@ export class Civ {
       }
     }
     return {
-      version: this.version, cities, pairs,
+      version: this.version + this.politics.version, cities, pairs, polities: this.polityViews(),
       wars: this.wars.map((w) => ({ a: w.a, b: w.b })),
       routes: this.routes.map((r) => ({ a: r.a, b: r.b, sea: r.sea })),
     };
@@ -1008,6 +1084,117 @@ export class Civ {
         const o = w.a === c ? w.b : w.a;
         return { with: o, name: this.name(o), attacker: w.a === c, siege: w.siege, morale: w.a === c ? w.ma : w.mb, reason: w.reason };
       }),
+      gov: this.govInfo(c),
+    };
+  }
+
+  polityViews(): PolityView[] {
+    const tick = this.tick;
+    return this.politics.polities.map((p) => {
+      const rep = p.rep;
+      const last = rep?.results[rep.results.length - 1];
+      const partyKey = rep ? rep.steward.party : p.parties[p.rulingParty]?.key;
+      const color = rep ? partyDef(partyKey ?? DOMINANT).color : p.parties[p.rulingParty]?.color ?? "#888888";
+      return {
+        id: p.id, name: p.name, type: p.type, typeName: GOV_TYPES[p.type].name, people: p.people, cities: p.cities, capital: p.capital,
+        legitimacy: p.legitimacy, stability: p.stability, backsliding: p.backsliding, stage: p.movement?.stage ?? 0,
+        democratic: DEMOCRATIC(p.type), festival: !!rep && (rep.festivalUntil > tick || !!rep.campaign), leader: p.leader.name, title: govTitle(p),
+        partyColor: DEMOCRATIC(p.type) ? color : AUTHORITARIAN(p.type) ? (p.movement?.banner[0] ?? "#3a2a2a") : "#8a7a60",
+        movement: p.movement ? { name: p.movement.name, banner: p.movement.banner } : null, civilWar: !!p.civilWar,
+        election: last && tick - last.year * TICKS_PER_YEAR < TICKS_PER_YEAR * 2 ? { year: last.year, winner: last.winnerName, color: partyDef(last.winner === "independent" ? DOMINANT : last.winner).color, differs: last.differs } : null,
+      };
+    });
+  }
+
+  /** The nearest entity to (tx, ty) within `r` tiles, with home city and, for republic citizens, party. */
+  entityInfo(tx: number, ty: number, r: number): EntityInfo | null {
+    const e = this.ents;
+    let best = -1;
+    let bd = r * r;
+    for (let i = 0; i < e.hi; i++) {
+      if (!e.alive[i]) continue;
+      const dx = e.x[i] - tx;
+      const dy = e.y[i] - ty;
+      const d = dx * dx + dy * dy;
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    if (best < 0) return null;
+    const home = e.role[best] && e.role[best] < Role.Caravan ? e.home[best] : -1;
+    const info: EntityInfo = { id: best, species: e.species[best], role: e.role[best], home, homeName: home >= 0 && this.alive[home] ? this.name(home) : "" };
+    const p = home >= 0 ? this.politics.polityOf(home) : undefined;
+    if (p?.rep && !p.rep.suspended && e.species[best] === FOLK_SPECIES_BASE + p.people) {
+      // A stable per-person hash, so the same citizen keeps the same party until the district shifts.
+      const hash = (n: number) => (((Math.imul(n | 0, 2246822519) ^ (n >>> 13)) >>> 0) % 100000) / 100000;
+      const cp = citizenParty(p.rep, home, best, hash);
+      const d = partyDef(cp.party);
+      info.party = { key: cp.party, name: d.name, short: d.short, color: d.color, wing: wingDef(cp.party, cp.wing).name };
+    }
+    return info;
+  }
+
+  govInfo(c: number): GovInfo | null {
+    const p = this.politics.polityOf(c);
+    if (!p) return null;
+    const T = GOV_TYPES[p.type];
+    const rep = p.rep;
+    const r1 = (v: number) => Math.round(v * 100) / 100;
+    const ent = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => [k, Math.round(v * 10) / 10] as [string, number]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    const house = rep ? houseTotals(rep) : {};
+    const senate = rep ? senateTotals(rep) : {};
+    const partyKey = rep ? rep.steward.party : p.parties[p.rulingParty]?.key ?? "";
+    const parties = rep
+      ? REP.parties.map((x) => ({ key: x.key, name: x.name, short: x.short, color: x.color, share: (rep.partyId[x.key] ?? 0) / Math.max(1e-6, REP.parties.reduce((t, q) => t + (rep.partyId[q.key] ?? 0), 0)), house: house[x.key] ?? 0, senate: senate[x.key] ?? 0 }))
+      : p.parties.map((x) => ({ key: x.key, name: x.name, short: x.name, color: x.color, share: x.share, house: 0, senate: 0 }));
+    const mv = p.movement;
+    return {
+      id: p.id, name: p.name, type: p.type, typeName: T.name, chosen: T.chosen, succession: T.succession, power: T.power, law: T.law, checks: T.checks,
+      termYears: T.termYears, termLimit: T.termLimit, democratic: T.democratic,
+      legitimacy: Math.round(p.legitimacy), stability: Math.round(p.stability), legitParts: ent(p.legitParts), stabParts: ent(p.stabParts),
+      instability: Math.round(p.instability), backsliding: Math.round(p.backsliding), stage: mv?.stage ?? 0, stageName: STAGE_NAMES[mv?.stage ?? 0],
+      courts: r1(p.courts), press: r1(p.press), armyLoyalty: r1(p.armyLoyalty), oppUnity: r1(p.oppUnity), corruption: r1(p.corruption),
+      inequality: r1(p.inequality), polarization: r1(p.polarization), prosperity: r1(p.prosperity), unemployment: r1(p.unemployment), crisis: r1(p.crisis),
+      policy: Object.fromEntries(Object.entries(p.policy).map(([k, v]) => [k, r1(v)])),
+      factions: p.factions.map((f, i) => ({ key: FACTIONS[i].key, name: FACTIONS[i].name, wealth: r1(f.wealth), loyalty: r1(f.loyalty), grievance: r1(f.grievance), influence: r1(f.influence) })),
+      leader: {
+        title: govTitle(p), name: p.leader.name, age: Math.floor(p.leader.age), charisma: r1(p.leader.charisma), competence: r1(p.leader.competence), terms: p.leader.terms,
+        party: rep ? partyDef(partyKey).name : p.parties.find((x) => x.key === partyKey)?.name ?? "", partyColor: rep ? partyDef(partyKey).color : p.parties.find((x) => x.key === partyKey)?.color ?? "#888",
+        wing: rep ? wingDef(rep.steward.party, rep.steward.wing).name : "",
+      },
+      movement: mv ? {
+        name: mv.name, symbol: mv.symbol, banner: mv.banner, leader: mv.leader.name, support: r1(mv.support), militia: r1(mv.militia), stage: mv.stage,
+        scapegoat: mv.scapegoat, elitePact: mv.elitePact, purged: (["courts", "press", "parties"] as const).filter((k) => mv.purged[k]),
+      } : null,
+      civilWar: p.civilWar ? p.civilWar.cause : null,
+      reactions: p.reactions,
+      cities: p.cities.map((k) => {
+        const d = rep?.districts.find((x) => x.city === k);
+        return { id: k, name: this.name(k), governor: d?.governor.name, party: d ? partyDef(d.governor.party).short : undefined, partyColor: d ? partyDef(d.governor.party).color : undefined };
+      }),
+      history: p.history.slice().reverse(),
+      stance: this.politics.modsFor(c)?.stanceName ?? "neutral",
+      nextElectionYear: Math.floor((rep ? rep.nextGeneral : p.nextElection) / TICKS_PER_YEAR) + 1,
+      parties,
+      republic: rep ? {
+        head: REP.head, house: REP.house, senate: REP.senate, court: REP.court, vice: rep.vice.name, anger: r1(rep.anger),
+        wings: Object.entries(rep.wings).map(([k, v]) => [wingDef(DOMINANT, k).name, r1(v)] as [string, number]),
+        articles: REP.constitution.articles, rights: REP.constitution.rights, amendments: rep.amendments,
+        campaign: rep.campaign ? {
+          phase: rep.campaign.nominee ? "general" : "primary",
+          candidates: rep.campaign.candidates.map((x) => ({ name: x.name, wing: wingDef(x.party, x.wing).name, party: partyDef(x.party).short, incumbent: x.incumbent, movement: x.movement })),
+          nominee: rep.campaign.nominee?.name ?? "", opp: rep.campaign.opp?.name ?? "",
+        } : null,
+        results: rep.results.slice().reverse().map((r) => ({
+          year: r.year, kind: r.kind, winner: r.winner, winnerName: r.winnerName, popularWinner: r.popularWinner, turnout: r1(r.turnout), differs: r.differs,
+          popular: Object.entries(r.popular).map(([k, v]) => [k, Math.round(v)] as [string, number]),
+          electoral: Object.entries(r.electoral) as [string, number][],
+          byDistrict: r.byDistrict.map((d) => ({ ...d, name: this.alive[d.city] ? this.name(d.city) : "(lost)" })),
+        })),
+        scandal: rep.scandal?.text ?? null,
+        stats: rep.stats,
+      } : null,
     };
   }
 
@@ -1051,6 +1238,7 @@ export class Civ {
       history: [...this.history.entries()],
       chronicle: this.chronicle,
       rng: this.rng.getState(),
+      gov: this.politics.toJSON(),
     };
   }
 
@@ -1066,6 +1254,8 @@ export class Civ {
     this.history = new Map(j.history);
     this.chronicle = j.chronicle;
     this.rng.setState(j.rng);
+    if (j.gov) this.politics.restoreJSON(j.gov);
+    else for (let c = 0; c < MAX_CITIES; c++) if (this.alive[c]) this.politics.onFound(c); // older saves
   }
 }
 
