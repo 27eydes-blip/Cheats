@@ -65,6 +65,15 @@ test('audit: saves the run, creates a lead only with consent, returns a report t
   const b1 = await r1.json();
   assert.equal(r1.status, 200, JSON.stringify(b1));
   assert.ok(b1.ok && b1.token.length >= 30 && b1.reportUrl === `/r/${b1.token}`);
+  assert.equal(b1.shortUrl, `/s/${b1.token.slice(0, 8)}`);
+  const sh = await worker.fetch(new Request(BASE + b1.shortUrl), env, ctx);
+  assert.equal(sh.status, 302);
+  assert.equal(sh.headers.get('location'), b1.reportUrl);
+  assert.equal(sh.headers.get('x-robots-tag'), 'noindex, nofollow');
+  assert.equal((await worker.fetch(new Request(BASE + '/s/zzzzzzzz'), env, ctx)).status, 404);
+  const book = await worker.fetch(new Request(BASE + '/book'), env, ctx);
+  assert.equal(book.status, 301);
+  assert.equal(book.headers.get('location'), '/#book');
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM leads').first('n'), 0, 'no consent, no lead');
   const a = await env.DB.prepare('SELECT * FROM audits WHERE token = ?').bind(b1.token).first();
   assert.equal(a.business_name, 'Acme Plumbing');
