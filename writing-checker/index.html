@@ -26,8 +26,10 @@
   .stat span { color:var(--muted); font-size:.85rem; }
   #out { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; white-space:pre-wrap; }
   mark { border-radius:3px; padding:0 1px; color:inherit; cursor:help; }
-  mark.c1 { background:var(--hi1); } mark.c2 { background:var(--hi2); }
-  mark.c3 { background:var(--hi3); } mark.c4 { background:var(--hi4); }
+  mark.cat-vocab { background:var(--hi1); } mark.cat-phrases, mark.cat-lists { background:var(--hi2); }
+  mark.cat-dashes, mark.cat-format { background:var(--hi3); } mark.cat-framing { background:var(--hi4); }
+  fieldset { border:1px solid var(--line); border-radius:10px; margin:14px 0 0; padding:8px 14px 12px; }
+  fieldset label { display:inline-block; margin:4px 16px 0 0; font-size:.92rem; cursor:pointer; }
   .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:.85rem; color:var(--muted); margin:10px 0; }
   .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:4px; }
   ul.notes { padding-left:20px; } ul.notes li { margin:6px 0; }
@@ -59,6 +61,7 @@
     <textarea id="past" placeholder="Paste your earlier writing here..." style="min-height:160px"></textarea>
     <label class="sub" style="display:block;margin-top:6px"><input type="checkbox" id="remember"> Remember this on this device (saved only in your browser)</label>
   </details>
+  <fieldset id="cats"><legend class="sub" style="margin:0">Check for (untick any you don't want flagged):</legend></fieldset>
   <button id="go">Check it</button>
 
   <section id="results" class="hidden">
@@ -88,51 +91,113 @@
     </div>
 
     <h2>Your text, marked up</h2>
-    <div class="legend">
-      <span><i style="background:var(--hi1)"></i>Stiff or overused words</span>
-      <span><i style="background:var(--hi2)"></i>Formula phrases</span>
-      <span><i style="background:var(--hi3)"></i>Punctuation and formatting</span>
-      <span><i style="background:var(--hi4)"></i>Generic openers and closers</span>
-      <span><i style="outline:2px dashed var(--muted)"></i>Vague paragraph</span>
-    </div>
+    <div class="legend" id="legend"></div>
     <p class="sub" style="margin:0 0 8px">Hover over or tap a highlight to see why it was flagged.</p>
     <div id="out"></div>
   </section>
 </main>
 
 <script>
-// min: only flag when the pattern appears at least this many times (cuts false alarms)
+/* ===================== RULE CONFIG =====================
+   Each rule: id, cat (category key), weight (low | medium | high),
+   label (short name), explain (plain-language reason),
+   and either re (a global regex) or find(text) returning [start, end] pairs.
+   Optional: min (only flag if it occurs this many times),
+             check(match) (extra filter), zonesOk (also flag inside quotes/citations). */
+const WEIGHTS = { low: 1, medium: 2, high: 3 };
+const CATEGORIES = {
+  vocab:   "Stiff or overused words",
+  phrases: "Formula phrases",
+  lists:   "Lists of three and adjective stacks",
+  dashes:  "Em dashes",
+  format:  "Formatting and quote marks",
+  framing: "Generic openers, closers and chatbot filler",
+};
+const ABSTRACT_NOUN = /(tion|sion|ity|ness|ment|ance|ence|ism|ship|dom|hood)$/i;
+const ADJECTIVE = /(ive|ous|ful|ic|ical|ent|ant|able|ible|ary|less|al)$/i;
 const RULES = [
-  { c:"c1", w:1, why:"Formal transition. Most people just start the sentence, or use \"also\" or \"so.\"",
+  // ---- vocabulary
+  { id:"transition", cat:"vocab", weight:"low", label:"Formal transition",
+    explain:"Formal transition. Most people just start the sentence, or use \"also\" or \"so.\"",
     re:/\b(furthermore|moreover|consequently|additionally|nevertheless|subsequently|hence)\b/gi },
-  { c:"c1", w:2, why:"Word that shows up far more in AI text than in everyday writing. Use a plainer word, or say the specific thing you mean.",
-    re:/\b(delve[sd]?|delving|tapestry|nuanced|landscape|navigat(e|es|ed|ing)|crucial|multifaceted|underscore[sd]?|underscoring|testament|pivotal|realm|intricate|intricacies|foster(s|ed|ing)?|leverag(e|es|ed|ing)|robust|seamless(ly)?|paramount|showcas(e|es|ed|ing)|embark(s|ed)?|vibrant|holistic|meticulous(ly)?|invaluable|ever-evolving|in essence|resonate[sd]?|profound(ly)?|commendable|noteworthy)\b/gi },
-  { c:"c2", w:2, why:"Hedge phrase. If it's worth saying, just say it.",
+  { id:"ai-words", cat:"vocab", weight:"medium", label:"Overused word",
+    explain:"A word that shows up far more in AI text than in everyday writing. Try a plainer word, or say the specific thing you mean.",
+    re:/\b(delve[sd]?|delving|tapestry|nuanced|landscape|navigat(e|es|ed|ing)|crucial|multifaceted|underscore[sd]?|underscoring|testament|pivotal|realm|intricate|intricacies|foster(s|ed|ing)?|leverag(e|es|ed|ing)|robust|seamless(ly)?|paramount|showcas(e|es|ed|ing)|embark(s|ed)?|vibrant|holistic|meticulous(ly)?|invaluable|ever-(evolving|changing|growing|present|shifting)|in essence|resonate[sd]?|profound(ly)?|commendable|noteworthy)\b/gi },
+  { id:"rich-tapestry", cat:"vocab", weight:"high", label:"\"Rich tapestry\"",
+    explain:"\"A rich tapestry\" is one of the best-known AI clichés. Describe the actual mix of things you mean.",
+    re:/\b(a )?rich tapestry( of)?\b/gi },
+  // ---- formula phrases
+  { id:"hedge", cat:"phrases", weight:"medium", label:"Hedge phrase",
+    explain:"Hedge phrase. If it's worth saying, just say it.",
     re:/\b(it is important to note that|it['’]s important to note that|it is worth noting( that)?|it['’]s worth noting( that)?|that said|that being said|needless to say|it goes without saying)\b/gi },
-  { c:"c2", w:3, why:"Stock commentary phrase. Explain what the evidence actually shows instead.",
+  { id:"stock-commentary", cat:"phrases", weight:"high", label:"Stock commentary",
+    explain:"Stock commentary phrase. Explain what the evidence actually shows instead.",
     re:/\bthis (demonstrates|highlights|emphasizes|underscores|illustrates|showcases|reflects) (that|how|the importance of|the need for)\b/gi },
-  { c:"c2", w:3, why:"\"Not X, it's Y\" setup. This is one of the most recognized AI patterns.",
+  { id:"not-x-its-y", cat:"phrases", weight:"high", label:"\"Not just X, it's Y\"",
+    explain:"\"Not just X, it's Y\" setup. This is one of the most recognized AI patterns. Just say what it is.",
     re:/\b(is|was|are|were)n['’]?t (just|only|merely|simply) [^.!?]{1,60}?[,;—–-]\s*(it|they|this|that)['’]?(s| is| are| was| were)\b/gi },
-  { c:"c2", w:1, why:"\"Not only... but also\" used more than once. It starts to read like a formula.", min:2,
+  { id:"not-about", cat:"phrases", weight:"high", label:"\"It's not about X, it's about Y\"",
+    explain:"\"It's not about X, it's about Y\" is a stock AI framing. State your point directly.",
+    re:/\b(it['’]s|it is) not (just )?about\b[^.!?]{1,60}?[,;—–-]\s*(it['’]s|it is) (all )?about\b/gi },
+  { id:"testament", cat:"phrases", weight:"high", label:"\"Serves as a testament\"",
+    explain:"\"Serves as a testament/reminder\" is a stock phrase. Say what it shows, in your own words.",
+    re:/\b(serves?|served|serving) as (a |an )?(testament|reminder|reflection|symbol|beacon)\b/gi },
+  { id:"stands-as", cat:"phrases", weight:"medium", label:"\"Stands as\"",
+    explain:"\"Stands as a...\" is a grand-sounding phrase AI uses a lot. \"Is\" usually works.",
+    re:/\b(stands?|stood|standing) as (a|an|the)\b/gi },
+  { id:"crucial-role", cat:"phrases", weight:"high", label:"\"Plays a crucial role\"",
+    explain:"\"Plays a crucial/vital role\" is vague filler. Say what it actually does.",
+    re:/\bplay(s|ed|ing)? (a|an) (crucial|vital|pivotal|key|significant|important|critical|essential) role\b/gi },
+  { id:"not-only", cat:"phrases", weight:"low", label:"\"Not only... but also\"", min:2,
+    explain:"\"Not only... but also\" used more than once. It starts to read like a formula.",
     re:/\bnot only\b[^.!?]{1,80}\bbut also\b/gi },
-  { c:"c2", w:1, why:"Both-sides hedging. If you're making an argument, pick a side.",
+  { id:"both-sides", cat:"phrases", weight:"low", label:"Both-sides hedging",
+    explain:"Both-sides hedging. If you're making an argument, pick a side.",
     re:/\b(on the other hand|while (there are|some argue)|both sides|valid points on both)\b/gi },
-  { c:"c2", w:2, why:"Repeated lists of three abstract words (like \"innovation, creativity, and growth\"). One is normal, but several reads like a formula.", min:2,
+  // ---- lists
+  { id:"abstract-triplet", cat:"lists", weight:"medium", label:"List of three abstract words", min:2,
+    explain:"Repeated lists of three abstract words (like \"innovation, creativity, and growth\"). One is normal; several reads like a formula.",
     re:/\b([A-Za-z]+), ([A-Za-z]+),? and ([A-Za-z]+)\b/gi,
-    // only count lists where at least two items are abstract nouns; "eggs, milk, and bread" passes
-    check: m => m.slice(1,4).filter(x => /(tion|sion|ity|ness|ment|ance|ence|ism|ship|dom|hood)$/i.test(x)).length >= 2 },
-  { c:"c3", w:1, why:"Em dash. A lot of these is a well-known tell. Try a comma, a period, or parentheses.", min:2,
+    check: m => m.slice(1,4).filter(x => ABSTRACT_NOUN.test(x)).length >= 2 },   // "eggs, milk, and bread" passes
+  { id:"adjective-stack", cat:"lists", weight:"medium", label:"Three-adjective stack",
+    explain:"Three stacked adjectives (like \"bold, vibrant, and dynamic\"). Pick the one that matters most.",
+    re:/(?<=\b(?:is|are|was|were|be|been|seems?|feels?|remains?|a|an|the|both)\s+)([a-z]+),\s+([a-z]+),?\s+and\s+([a-z]+)\b/gi,
+    check: m => m.slice(1,4).filter(x => x.length >= 5 && ADJECTIVE.test(x)).length >= 2 },   // "tired, hungry, and cold" passes
+  // ---- dashes
+  { id:"em-dash", cat:"dashes", weight:"low", label:"Em dash", min:2,
+    explain:"Em dash. A lot of these is a well-known AI habit. Try a comma, a period, or parentheses. (Turn this category off if you naturally write with dashes.)",
     re:/—|[ \t]–[ \t]|[ \t]--[ \t]/g },
-  { c:"c3", w:2, why:"Colon lead-in like \"Here's the thing:\". Just say the thing.",
+  // ---- formatting
+  { id:"colon-leadin", cat:"format", weight:"medium", label:"Colon lead-in",
+    explain:"Colon lead-in like \"Here's the thing:\". Just say the thing.",
     re:/\b(here['’]s the thing|the (key|bottom line|truth|reality|answer|result) is|the takeaway)\s*:/gi },
-  { c:"c3", w:3, why:"Markdown bold or a heading. Teachers notice when this gets pasted into an essay.",
+  { id:"markdown", cat:"format", weight:"high", label:"Markdown bold or heading",
+    explain:"Markdown bold (**like this**) or a # heading. These show up when text is pasted from a chatbot.",
     re:/\*\*[^*\n]+\*\*|^#{1,6} .*$/gm },
-  { c:"c4", w:3, why:"Generic opener. Start with your actual point or a specific detail.",
+  { id:"mixed-quotes", cat:"format", weight:"low", label:"Mixed quote styles", zonesOk:true,
+    explain:"Mixed quote styles. Some quotes are curly and some are straight, which often means part of the text was pasted from somewhere else.",
+    find: text => {
+      const out = [], add = re => { let m; while ((m = re.exec(text))) out.push([m.index, m.index + 1]); };
+      if (/[“”]/.test(text) && /"/.test(text)) add(/[“”]/g);
+      if (/[‘’]/.test(text) && /'/.test(text)) add(/[‘’]/g);
+      return out;
+    } },
+  // ---- framing
+  { id:"generic-opener", cat:"framing", weight:"high", label:"Generic opener",
+    explain:"Generic opener. Start with your actual point or a specific detail.",
     re:/\b(throughout history|in today['’]s (society|world|fast-paced world|digital age)|since the dawn of|there are many reasons why|in the modern era|in an era where)\b/gi },
-  { c:"c4", w:2, why:"Wrap-up phrase. Ending by repeating the intro is a common pattern.",
+  { id:"in-a-world", cat:"framing", weight:"high", label:"\"In a world where\"",
+    explain:"\"In a world where...\" is a movie-trailer opener. Start with something specific.",
+    re:/\bin a world where\b/gi },
+  { id:"wrap-up", cat:"framing", weight:"medium", label:"Wrap-up phrase",
+    explain:"Wrap-up phrase. Ending by repeating the intro is a common pattern. End on your own point instead.",
     re:/\b(in conclusion|to sum up|in summary|all in all)\b/gi },
+  { id:"chatbot-filler", cat:"framing", weight:"high", label:"Chatbot filler",
+    explain:"Chatbot-style filler (\"Certainly!\", \"Great question\"). These only make sense in a chat, not an essay.",
+    re:/\b(?:certainly|absolutely|of course|sure)!|\bgreat question\b|\bI hope this helps\b|\bas an AI\b|\blet['’]s dive in\b|\bhere['’]s (?:a|an|the) (?:breakdown|overview|summary)\b/gi },
 ];
-const CURLY = { c:"c3", w:1, zonesOk:true, why:"Mixed quote styles. Some quotes are curly and some are straight, which usually means part of the text was pasted from somewhere else." };
+const ruleById = Object.fromEntries(RULES.map(r => [r.id, r]));
+let enabledCats = new Set(Object.keys(CATEGORIES));   // toggled by the checkboxes (not saved anywhere)
 
 const esc = s => s.replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
 const mean = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
@@ -189,21 +254,25 @@ function vagueParagraphs(text) {
     .filter(p => p.total >= VAGUE_MIN_WORDS && p.ratio < VAGUE_MAX_RATIO);
 }
 
-function findHits(text) {
+// Run every enabled rule; returns non-overlapping hits {s, e, rule, cat, w}.
+function findHits(text, cats = enabledCats, rules = RULES) {
   const hits=[], zones=protectedZones(text);
-  RULES.forEach(r => {
-    r.re.lastIndex=0; const found=[]; let m;
-    while ((m=r.re.exec(text))) {
-      if (!m[0]) { r.re.lastIndex++; continue; }
-      const s=m.index, e=s+m[0].length;
-      if (r.check && !r.check(m)) continue;
-      if (inZone(zones, s, e)) continue;                 // skip quotations and citations
-      found.push({s, e, c:r.c, w:r.w, why:r.why});
+  rules.forEach(r => {
+    if (!cats.has(r.cat)) return;
+    const found=[];
+    const push = (s, e) => { if (r.zonesOk || !inZone(zones, s, e)) found.push({s, e, rule:r, cat:r.cat, w:WEIGHTS[r.weight]}); };
+    if (r.find) r.find(text).forEach(([s, e]) => push(s, e));
+    else {
+      const re = new RegExp(r.re.source, r.re.flags);   // fresh copy: no shared lastIndex state
+      let m;
+      while ((m = re.exec(text))) {
+        if (!m[0]) { re.lastIndex++; continue; }
+        if (r.check && !r.check(m)) continue;
+        push(m.index, m.index + m[0].length);
+      }
     }
     if (found.length >= (r.min||1)) hits.push(...found);
   });
-  const hasCurly=/[“”‘’]/.test(text), hasStraight=/["']/.test(text);
-  if (hasCurly && hasStraight) { const re=/[“”]/g; let m; while ((m=re.exec(text))) hits.push({s:m.index, e:m.index+1, ...CURLY}); }
   hits.sort((a,b)=>a.s-b.s || (b.e-b.s)-(a.e-a.s));
   const kept=[]; let end=-1;
   for (const h of hits) if (h.s>=end) { kept.push(h); end=h.e; }
@@ -231,7 +300,7 @@ function render(text, hits, vagueParas) {
   const ev=[];
   const paraOf = pos => vagueParas.find(p=>pos>=p.s && pos<p.e);
   hits.forEach(h => { const p1=paraOf(h.s), p2=paraOf(h.e-1); if (p1!==p2) return;
-    ev.push({pos:h.s, o:3, html:`<mark class="${h.c}" title="${esc(h.why)}">`}, {pos:h.e, o:0, html:"</mark>"}); });
+    ev.push({pos:h.s, o:3, html:`<mark class="cat-${h.cat}" title="${esc(h.rule.explain)}">`}, {pos:h.e, o:0, html:"</mark>"}); });
   vagueParas.forEach(p => ev.push({pos:p.s, o:2, html:`<span class="vague" title="Only ${p.concrete} of ${p.total} words are specific (names, numbers, dates, quotes). Add a specific example, a source, or something from class.">`}, {pos:p.e, o:1, html:"</span>"}));
   ev.sort((a,b)=>a.pos-b.pos || a.o-b.o);
   let html="", pos=0;
@@ -247,15 +316,15 @@ function analyze(text) {
   const sents=sentences(text);
   const starts={}; sents.forEach(s=>{ const k=s.split(" ").slice(0,2).join(" ").toLowerCase().replace(/[^a-z' ]/g,""); starts[k]=(starts[k]||0)+1; });
   const repeatStarts=Object.entries(starts).filter(([,n])=>n>=3);
-  const by={c1:0,c2:0,c3:0,c4:0}; hits.forEach(h=>by[h.c]++);
+  const by={}; Object.keys(CATEGORIES).forEach(k=>by[k]=0); hits.forEach(h=>by[h.cat]++);
 
   const notes=[];
   if (f.cv<0.35 && f.sents>=5) notes.push(`Your sentences are all about the same length (around ${f.avg.toFixed(0)} words each). Detectors call this low "burstiness." Mix in some short ones and a few longer ones.`);
   if (pcv!==null && pcv<0.25) notes.push("Your paragraphs are almost the same size. Real writing usually varies more.");
   if (repeatStarts.length) notes.push("Several sentences start the same way: "+repeatStarts.map(([w,n])=>`"${w}..." (${n}x)`).join(", ")+".");
-  if (by.c1>=3) notes.push(`${by.c1} stiff or overused words. One here and there is fine, but this many stands out. Swap them for words you'd actually say out loud.`);
-  if (by.c2>=2) notes.push("Several formula phrases. Cut them, or replace them with your actual reasoning.");
-  if (by.c4) notes.push("Generic opener or closer found. Open with something specific to your topic, and end on your own point, not a recap.");
+  if (by.vocab>=3) notes.push(`${by.vocab} stiff or overused words. One here and there is fine, but this many stands out. Swap them for words you'd actually say out loud.`);
+  if (by.phrases+by.lists>=2) notes.push("Several formula phrases. Cut them, or replace them with your actual reasoning.");
+  if (by.framing) notes.push("Generic opener, closer, or chatbot filler found. Open with something specific to your topic, and end on your own point, not a recap.");
   if (vague.length) notes.push(`${vague.length} paragraph${vague.length>1?"s have":" has"} very few names, numbers, dates, or quotes. Vague, general claims are one of the main things teachers notice. Add a specific example, a source, or something from class.`);
   if (f.firstPerson===0 && f.words>150) notes.push("There's no first-person voice at all. If the assignment allows it, add your own view or experience.");
   if (f.contractions===0 && f.words>200) notes.push("No contractions at all (don't, it's, can't). That's normal for formal essays, but if you usually use them, the draft will read stiffer than you.");
@@ -316,6 +385,19 @@ const pastEl=document.getElementById("past"), remEl=document.getElementById("rem
 try { const saved=localStorage.getItem("wc-past"); if (saved) { pastEl.value=saved; remEl.checked=true; document.getElementById("pastbox").open=true; } } catch(e) {}
 function savePast() { try { remEl.checked ? localStorage.setItem("wc-past", pastEl.value) : localStorage.removeItem("wc-past"); } catch(e) {} }
 remEl.onchange=savePast; pastEl.oninput=()=>{ if (remEl.checked) savePast(); };
+
+// Category checkboxes + legend, built from the config.
+const LEGEND_BG = { vocab:"--hi1", phrases:"--hi2", lists:"--hi2", dashes:"--hi3", format:"--hi3", framing:"--hi4" };
+document.getElementById("cats").insertAdjacentHTML("beforeend", Object.entries(CATEGORIES).map(([k,label]) =>
+  `<label><input type="checkbox" data-cat="${k}" checked> ${esc(label)}</label>`).join(""));
+document.getElementById("legend").innerHTML = Object.entries(CATEGORIES).map(([k,label]) =>
+  `<span><i style="background:var(${LEGEND_BG[k]})"></i>${esc(label)}</span>`).join("") +
+  `<span><i style="outline:2px dashed var(--muted)"></i>Vague paragraph</span>`;
+document.getElementById("cats").addEventListener("change", e => {
+  const k = e.target.dataset.cat; if (!k) return;
+  e.target.checked ? enabledCats.add(k) : enabledCats.delete(k);
+  if (!document.getElementById("results").classList.contains("hidden")) document.getElementById("go").click();
+});
 
 document.getElementById("go").onclick = () => {
   const t=document.getElementById("in").value; if (!t.trim()) return;
