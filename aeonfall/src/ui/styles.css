@@ -329,3 +329,19 @@ table.factions .bar { min-width: 50px; }
 .ev-coup, .ev-revolution, .ev-civilwar, .ev-regime, .ev-purge, .ev-emergency { color: #ff7a6a; font-weight: bold; }
 .ev-movement, .ev-warning { color: #ffb070; }
 .ev-resist, .ev-impeach, .ev-scandal { color: #ffd27a; }
+
+/* ---------------------------------------------------------------- animals */
+.hover-tip { position: fixed; z-index: 40; pointer-events: none; display: none; gap: 6px; align-items: center; padding: 3px 8px; font-size: 0.85em; white-space: nowrap; }
+.hover-tip img { width: 16px; height: 16px; image-rendering: pixelated; }
+.hover-tip span { color: var(--muted); }
+.cls-badge { display: inline-flex; gap: 4px; align-items: center; font-size: 0.85em; padding: 1px 6px; border: 1px solid #3b3350; background: #1a1524; }
+.cls-badge img { width: 16px; height: 16px; image-rendering: pixelated; }
+.creature-list .creature .icon.big { width: 48px; height: 48px; image-rendering: pixelated; object-fit: contain; }
+.creature .facts { font-size: 0.8em; color: var(--muted); margin: 2px 0; }
+.creature-filter { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0; }
+.creature .variants { display: flex; gap: 4px; margin: 2px 0; }
+.creature .variants img { width: 28px; height: 28px; image-rendering: pixelated; object-fit: contain; background: #1a1524; }
+.px-btn.tiny { padding: 0 5px; font-size: 0.8em; }
+.creature-filter .px-btn { display: inline-flex; gap: 4px; align-items: center; padding: 2px 6px; font-size: 0.8em; }
+.creature-filter img { width: 16px; height: 16px; image-rendering: pixelated; }
+.inspect h3 .icon { width: 24px; height: 24px; vertical-align: middle; image-rendering: pixelated; }

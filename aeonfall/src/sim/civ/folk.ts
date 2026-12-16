@@ -30,8 +30,9 @@ function steer(civ: Civ, i: number, tx: number, ty: number, people: number, spee
   const stranded = !folkPassable(world, people, x, y);
   for (const t of TURNS) {
     const a = a0 + t;
-    const nx = x + Math.cos(a) * sp;
-    const ny = y + Math.sin(a) * sp;
+    // Clamp: a stranded walker may cross bad ground, but never the edge of the world.
+    const nx = Math.min(world.w - 0.01, Math.max(0, x + Math.cos(a) * sp));
+    const ny = Math.min(world.h - 0.01, Math.max(0, y + Math.sin(a) * sp));
     if (stranded || folkPassable(world, people, nx, ny)) {
       ents.x[i] = nx;
       ents.y[i] = ny;

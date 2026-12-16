@@ -1,3 +1,4 @@
+import { variantOf } from "../content/animals";
 import { ENT_STRIDE } from "./constants";
 import type { TileDiff } from "./protocol";
 
@@ -203,7 +204,7 @@ export class EntityPool {
   }
 
   /** Pack live entities into a render buffer (ENT_STRIDE floats each). */
-  pack(): Float32Array {
+  pack(season = 0): Float32Array {
     const out = new Float32Array(this.count * ENT_STRIDE);
     let o = 0;
     for (let i = 0; i < this.hi; i++) {
@@ -213,8 +214,12 @@ export class EntityPool {
       out[o++] = this.px[i];
       out[o++] = this.py[i];
       out[o++] = this.species[i];
-      // bit 0 facing left, bit 1 idle, bits 2+ role.
-      out[o++] = (this.vx[i] < 0 ? 1 : 0) | (this.state[i] === 1 ? 2 : 0) | (this.role[i] << 2);
+      // bit 0 facing left, bit 1 still, bits 2-4 role, 5-6 colour variant, 7 asleep, 8 winter
+      // coat, 9 away (migrated: not drawn), 10 alarmed (fleeing or hunting).
+      const st = this.state[i];
+      const role = this.role[i];
+      out[o++] = (this.vx[i] < 0 ? 1 : 0) | (st === 1 || st === 4 || (this.vx[i] === 0 && this.vy[i] === 0) ? 2 : 0) | (role << 2) |
+        (role ? 0 : (variantOf(i, this.species[i]) << 5) | (st === 4 ? 128 : 0) | (season === 3 ? 256 : 0) | (st === 5 ? 512 : 0) | (st === 2 || st === 3 ? 1024 : 0));
     }
     return out;
   }

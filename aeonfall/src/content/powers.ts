@@ -1,3 +1,4 @@
+import { ANIMAL_LIST, IS_PREDATOR } from "./animals";
 import type { BrushPower } from "../sim/protocol";
 
 export type TabId = "terrain" | "peoples" | "creatures" | "nature" | "destruction" | "misc";
@@ -49,12 +50,12 @@ export const POWERS: PowerDef[] = [
   { id: "folk_dunewalkers", name: "Dunewalkers", tab: "peoples", icon: "folk_dunewalkers", desc: "Settle a band of desert riders. Their camps follow the water.", milestone: 4, kind: "settlers", people: 3 },
   { id: "folk_ashborn", name: "Ashborn", tab: "peoples", icon: "folk_ashborn", desc: "Settle a band of fire-mages. They thrive by the vents and hate the cold.", milestone: 4, kind: "settlers", people: 4 },
   // Creatures
-  { id: "sp_bleatling", name: "Bleatling", tab: "creatures", icon: "bleatling", desc: "Cloud-wooled grazers.", milestone: 1, kind: "spawn", species: 0 },
-  { id: "sp_tuskhog", name: "Tuskhog", tab: "creatures", icon: "tuskhog", desc: "Bristled rooters.", milestone: 1, kind: "spawn", species: 1 },
-  { id: "sp_emberfox", name: "Emberfox", tab: "creatures", icon: "emberfox", desc: "Dusk-glowing hunters.", milestone: 1, kind: "spawn", species: 2, discoverable: true },
-  { id: "sp_glimfin", name: "Glimfin", tab: "creatures", icon: "glimfin", desc: "Silver shoaling fish.", milestone: 1, kind: "spawn", species: 3 },
-  { id: "sp_wyrm", name: "Cinder Wyrm", tab: "creatures", icon: "wyrm", desc: "Born where magma meets old bones.", milestone: 3, kind: "soon", discoverable: true },
   { id: "sp_mystery", name: "???", tab: "creatures", icon: "mystery", desc: "Something stirs at the ley lines.", milestone: 3, kind: "soon", discoverable: true },
+  ...ANIMAL_LIST.map((a): PowerDef => ({
+    id: `sp_${a.key}`, name: a.name, tab: "creatures", icon: a.key, desc: a.lore.split(/(?<=[.!?]) /)[0], milestone: 1, kind: "spawn", species: a.id,
+    // Hunters, livestock and fantastic beasts must be witnessed first.
+    discoverable: a.cls === "predator" || a.cls === "fantasy" || a.cls === "livestock" || IS_PREDATOR[a.id] === 1,
+  })),
   // Nature
   { id: "rain", name: "Rainfall", tab: "nature", icon: "rain", desc: "Clouds that quench fires and feed rivers.", milestone: 3, kind: "soon" },
   { id: "seeds", name: "Fruit of Plenty", tab: "nature", icon: "seeds", desc: "Drop fruit and seeds.", milestone: 3, kind: "soon" },

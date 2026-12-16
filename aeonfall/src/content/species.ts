@@ -1,3 +1,4 @@
+import { ANIMAL, ANIMAL_LIST } from "./animals";
 /** Creature species. Data-driven: the sim reads movement/habitat, the UI reads names/lore. */
 export interface SpeciesDef {
   id: number;
@@ -5,12 +6,12 @@ export interface SpeciesDef {
   name: string;
   /** Tiles per tick at speed ×1. */
   speed: number;
-  habitat: "land" | "water";
+  habitat: "land" | "water" | "air";
   /** creature: wildlife. folk: a people (see peoples.json). vehicle: caravans and ships. */
   kind?: "creature" | "folk" | "vehicle";
   /** For folk: index into PEOPLES. */
   people?: number;
-  diet: "grazer" | "predator" | "omnivore" | "scavenger";
+  diet: string;
   lore: string;
 }
 
@@ -41,9 +42,18 @@ export const SPECIES: readonly SpeciesDef[] = [
   { id: 10, key: "ship", name: "Trade ship", speed: 0.08, habitat: "water", diet: "omnivore", kind: "vehicle", lore: "A single-masted trader. In war it carries spears instead of salt." },
 ];
 
-/** Wildlife species are 0..CREATURE_COUNT-1. */
+/** Wildlife beyond the first four (ids 11+) comes from animals.json. */
+for (const a of ANIMAL_LIST) {
+  if (a.id < 11) continue;
+  (SPECIES as SpeciesDef[])[a.id] = {
+    id: a.id, key: a.key, name: a.name, speed: a.speed, habitat: a.move === "air" ? "air" : a.move === "land" || a.move === "shore" ? "land" : "water", diet: a.diet, lore: a.lore,
+  };
+}
+for (let i = 0; i < SPECIES.length; i++) if (!SPECIES[i]) throw new Error(`species id ${i} missing`);
+
+/** The original four wildlife species. */
 export const CREATURE_COUNT = 4;
 export const FOLK_SPECIES_BASE = 4;
 export const CARAVAN_SPECIES = 9;
 export const SHIP_SPECIES = 10;
-export const isCreature = (sp: number) => sp < CREATURE_COUNT;
+export const isCreature = (sp: number) => ANIMAL[sp] !== undefined;

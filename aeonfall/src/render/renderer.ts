@@ -4,6 +4,8 @@ import type { Camera } from "./camera";
 import { bake } from "./pixelart";
 import { SKY_BG } from "./palette";
 import { CREATURE_DOT, CREATURE_SPRITES, armed } from "./sprites";
+import { ANIMAL } from "../content/animals";
+import { animalFrame, F_IDLE, F_SLEEP } from "./animalart";
 import { CityLayer } from "./cities";
 import { CloudLayer, lightAt, nightAmplitude } from "./sky";
 import { CHUNK_PX, CHUNK_TILES, FX_LAVA, FX_WATER, TILE_PX, TerrainPainter, paintFxTile } from "./terrain";
@@ -70,6 +72,26 @@ export class Renderer {
   darkness = 0;
   private readonly fxCache = new Map<number, HTMLCanvasElement | OffscreenCanvas>();
   private readonly clouds: CloudLayer;
+  /** Baked animal frames: key = ((sp * 4 + variant) * 8 + frame) * 4 + winter * 2 + left. */
+  private readonly animalCache = new Map<number, HTMLCanvasElement | OffscreenCanvas>();
+
+  private animalCanvas(sp: number, v: number, f: number, winter: number, left: number): HTMLCanvasElement | OffscreenCanvas {
+    const key = ((sp * 4 + v) * 8 + f) * 4 + winter * 2 + left;
+    let c = this.animalCache.get(key);
+    if (!c) {
+      const fr = animalFrame(sp, v, f, winter === 1);
+      c = makeCanvas(fr.w, fr.h);
+      const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+      const img = ctx.createImageData(fr.w, fr.h);
+      const out = new Uint32Array(img.data.buffer);
+      if (left) {
+        for (let y = 0; y < fr.h; y++) for (let x = 0; x < fr.w; x++) out[y * fr.w + x] = fr.data[y * fr.w + fr.w - 1 - x];
+      } else out.set(fr.data);
+      ctx.putImageData(img, 0, 0);
+      this.animalCache.set(key, c);
+    }
+    return c;
+  }
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -88,6 +110,11 @@ export class Renderer {
       this.chunks.push({ canvas, ctx, img, buf: new Uint32Array(img.data.buffer), dirty: true, fx: 0 });
     }
     for (const sp of SPECIES) {
+      const an = ANIMAL[sp.id];
+      if (an) {
+        this.dots[sp.id] = an.variants[0].body;
+        continue;
+      }
       const frames = CREATURE_SPRITES[sp.key];
       this.sprites[sp.id] = frames.map((f) => ({ right: bake(f), left: bake(f, 1, true) }));
       if (sp.kind === "folk") this.armedSprites[sp.id] = frames.map((f) => ({ right: bake(armed(f)), left: bake(armed(f), 1, true) }));
@@ -277,6 +304,7 @@ export class Renderer {
       ctx.globalCompositeOperation = "lighter";
       if (showFx) this.drawFx(ctx, ox, oy, z, cx0, cy0, cx1, cy1, frame, FX_LAVA, light.darkness);
       this.drawGlows(ctx, ox, oy, z, light.darkness, time);
+      if (z >= 1.6) this.drawAnimalGlows(ctx, ox, oy, z, light.darkness, time);
       this.cities.drawLights(ctx, ox, oy, z, cam.zoom, light.darkness, time);
       ctx.globalCompositeOperation = "source-over";
     }
@@ -341,7 +369,7 @@ export class Renderer {
         ctx.fillStyle = this.dots[sp];
         for (let k = 0; k < n; k++) {
           const o = k * ENT_STRIDE;
-          if (e[o + 4] !== sp) continue;
+          if (e[o + 4] !== sp || e[o + 5] & 512) continue;
           const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;
           const y = (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX;
           if (x < wx0 - margin || x > wx1 + margin || y < wy0 - margin || y > wy1 + margin) continue;
@@ -352,6 +380,7 @@ export class Renderer {
     }
     const s = Math.round(8 * z);
     const frameT = Math.floor(time / 220);
+    const walkT = Math.floor(time / 140);
     for (let k = 0; k < n; k++) {
       const o = k * ENT_STRIDE;
       const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;
@@ -360,13 +389,65 @@ export class Renderer {
       const sp = e[o + 4];
       const flags = e[o + 5];
       const moving = (flags & 2) === 0;
-      const role = flags >> 2;
+      const role = (flags >> 2) & 7;
+      const an = ANIMAL[sp];
+      if (an && !role) {
+        if (flags & 512) continue; // migrated away for the winter
+        const asleep = (flags & 128) !== 0;
+        const f = asleep ? F_SLEEP : moving ? (walkT + k) & 3 : ((frameT + k) % 7 === 0 ? 0 : F_IDLE);
+        const img = this.animalCanvas(sp, (flags >> 5) & 3, f, an.winter === "coat" && flags & 256 ? 1 : 0, flags & 1);
+        const w = img.width * z;
+        const hh = img.height * z;
+        const sx = Math.round(ox + x * z - w / 2);
+        let sy = Math.round(oy + y * z - hh + z);
+        if (an.move === "air" && moving && !asleep) {
+          // Flyers: a soft shadow on the ground, the bird a little above it.
+          ctx.fillStyle = "rgba(0,0,0,0.22)";
+          ctx.fillRect(Math.round(ox + x * z - w * 0.25), Math.round(oy + y * z), Math.round(w * 0.5), Math.max(1, Math.round(z)));
+          sy -= Math.round(6 * z);
+        }
+        ctx.drawImage(img, sx, sy, Math.round(w), Math.round(hh));
+        if (asleep && (frameT + k) % 6 < 3 && z >= 2.5) {
+          ctx.fillStyle = "#e8f0ff";
+          const zz = Math.max(1, Math.round(z * 0.75));
+          const bx = sx + Math.round(w * 0.7) + ((frameT + k) % 3) * zz;
+          const by = sy - ((frameT + k) % 3) * zz * 2;
+          ctx.fillRect(bx, by, zz * 3, zz);
+          ctx.fillRect(bx + zz * 2, by + zz, zz, zz);
+          ctx.fillRect(bx + zz, by + zz * 2, zz, zz);
+          ctx.fillRect(bx, by + zz * 3, zz * 3, zz);
+        }
+        continue;
+      }
       const frames = role === 3 || role === 4 ? this.armedSprites[sp] ?? this.sprites[sp] : this.sprites[sp];
       if (!frames) continue;
       const fr = frames[moving ? (frameT + k) & 1 : 0];
       const img = flags & 1 ? fr.left : fr.right;
       ctx.drawImage(img, Math.round(ox + x * z - s / 2), Math.round(oy + y * z - s * 0.8), s, s);
     }
+  }
+
+  /** Glowing animals (lanternwings) light up at night. */
+  private drawAnimalGlows(ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number, darkness: number, time: number) {
+    const e = this.ents;
+    const n = e.length / ENT_STRIDE;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let k = 0; k < n; k++) {
+      const o = k * ENT_STRIDE;
+      const an = ANIMAL[e[o + 4]];
+      if (!an?.glow || e[o + 5] & 512) continue;
+      const v = an.variants[(e[o + 5] >> 5) & 3];
+      const x = ox + e[o] * TILE_PX * z;
+      const y = oy + e[o + 1] * TILE_PX * z - 8 * z;
+      const r = (3 + Math.sin(time / 200 + k)) * z;
+      ctx.globalAlpha = 0.35 * darkness;
+      ctx.fillStyle = v.accent;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   private drawCursor(ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number) {

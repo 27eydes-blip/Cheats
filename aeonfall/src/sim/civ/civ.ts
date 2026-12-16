@@ -4,6 +4,8 @@
  * raids in war.ts, folk movement in folk.ts. Deterministic: all randomness from `rng`.
  */
 import { PEOPLES, People, extra, personName, placeName } from "../../content/peoples";
+import { ANIMAL, ANIMAL_LIST, variantOf } from "../../content/animals";
+import { habitatOk } from "../agents";
 import { FOLK_SPECIES_BASE, CARAVAN_SPECIES, SHIP_SPECIES } from "../../content/species";
 import { TICKS_PER_SEASON, TICKS_PER_YEAR } from "../calendar";
 import { Feature, Ground } from "../constants";
@@ -60,6 +62,9 @@ export interface HistoryEntry {
   tick: number;
   text: string;
 }
+
+/** Species each people raises (from animals.json keptBy). */
+const LIVESTOCK_BY_PEOPLE: number[][] = PEOPLES.map((p) => ANIMAL_LIST.filter((a) => a.keptBy?.includes(p.key)).map((a) => a.id));
 
 export class Civ {
   readonly cap = MAX_CITIES;
@@ -524,6 +529,7 @@ export class Civ {
       stepRaids(this);
     }
     if (tick % TICKS_PER_SEASON === 0) this.seasonal();
+    if (tick % TICKS_PER_SEASON === 150) this.tendLivestock();
     this.politics.step(tick);
     if (this.pathQueue.length) this.buildRoute(this.pathQueue.shift()!);
     stepFolk(this);
@@ -702,6 +708,34 @@ export class Civ {
     this.version++;
   }
 
+  /** Each city keeps a few animals of the kinds its people raise (they stay near the city). */
+  tendLivestock(): void {
+    const { ents, world } = this;
+    const have = new Int16Array(MAX_CITIES);
+    for (let i = 0; i < ents.hi; i++) {
+      if (!ents.alive[i] || ents.role[i]) continue;
+      const a = ANIMAL[ents.species[i]];
+      if (a?.cls === "livestock" && ents.home[i] >= 0) have[ents.home[i]]++;
+    }
+    for (let c = 0; c < MAX_CITIES; c++) {
+      if (!this.alive[c] || this.tier[c] < 1) continue;
+      const kinds = LIVESTOCK_BY_PEOPLE[this.people[c]];
+      if (!kinds.length) continue;
+      const want = Math.min(12, 1 + this.tier[c] * 2);
+      for (let k = have[c]; k < want; k++) {
+        const sp = kinds[this.rng.int(kinds.length)];
+        const sx = this.x[c] + this.rng.range(-4, 4);
+        const sy = this.y[c] + this.rng.range(-4, 4);
+        if (!habitatOk(world, sp, sx, sy)) continue;
+        const id = ents.spawn(sp, sx, sy);
+        if (id < 0) return;
+        ents.home[id] = c;
+        ents.tx[id] = this.x[c];
+        ents.ty[id] = this.y[c];
+      }
+    }
+  }
+
   destroyCity(c: number): void {
     this.politics.onDestroy(c);
     for (const w of [...this.wars]) if (w.a === c || w.b === c) endWar(this, w, "ruin");
@@ -710,6 +744,8 @@ export class Civ {
     this.alive[c] = 0;
     const { ents } = this;
     for (let i = 0; i < ents.hi; i++) {
+      // Livestock of a fallen city go feral.
+      if (ents.alive[i] && ents.home[i] === c && !ents.role[i] && ANIMAL[ents.species[i]]?.cls === "livestock") ents.home[i] = -1;
       if (ents.alive[i] && ents.home[i] === c && ents.role[i] >= Role.Citizen && ents.role[i] <= Role.Raider && ents.role[i] !== Role.Settler) ents.kill(i);
     }
     this.version++;
@@ -1122,7 +1158,8 @@ export class Civ {
       }
     }
     if (best < 0) return null;
-    const home = e.role[best] && e.role[best] < Role.Caravan ? e.home[best] : -1;
+    const an = ANIMAL[e.species[best]];
+    const home = an ? (an.cls === "livestock" ? e.home[best] : -1) : e.role[best] && e.role[best] < Role.Caravan ? e.home[best] : -1;
     const info: EntityInfo = { id: best, species: e.species[best], role: e.role[best], home, homeName: home >= 0 && this.alive[home] ? this.name(home) : "" };
     const p = home >= 0 ? this.politics.polityOf(home) : undefined;
     if (p?.rep && !p.rep.suspended && e.species[best] === FOLK_SPECIES_BASE + p.people) {
@@ -1131,6 +1168,25 @@ export class Civ {
       const cp = citizenParty(p.rep, home, best, hash);
       const d = partyDef(cp.party);
       info.party = { key: cp.party, name: d.name, short: d.short, color: d.color, wing: wingDef(cp.party, cp.wing).name };
+    }
+    if (an) {
+      const winter = Math.floor((this.tick % TICKS_PER_YEAR) / TICKS_PER_SEASON) === 3;
+      const st = e.state[best];
+      const moving = Math.abs(e.vx[best]) + Math.abs(e.vy[best]) > 0.001;
+      const state = st === 2 ? "fleeing" : st === 3 ? "hunting" : st === 4 ? (winter && an.winter === "hibernate" ? "hibernating" : "sleeping")
+        : st === 5 ? "away for the winter" : an.cls === "livestock" && home >= 0 ? (moving ? "wandering the pasture" : "grazing near town")
+        : an.move === "air" ? (moving ? "flying" : "perched") : an.move === "water" || an.move === "sea" || an.move === "deep" ? "swimming"
+        : moving ? (an.diet === "predator" ? "prowling" : "roaming") : an.diet === "predator" ? "resting" : "grazing";
+      // Group size: animals of the same species that follow the same leader.
+      const leader = best;
+      let group = 0;
+      for (let i = 0; i < e.hi; i++) {
+        if (!e.alive[i] || e.species[i] !== e.species[best]) continue;
+        const dx = e.x[i] - e.x[leader];
+        const dy = e.y[i] - e.y[leader];
+        if (dx * dx + dy * dy < 36) group++;
+      }
+      info.animal = { state, variant: variantOf(best, e.species[best]), energy: e.energy[best], age: e.age[best] / TICKS_PER_YEAR, kept: home >= 0, group };
     }
     return info;
   }

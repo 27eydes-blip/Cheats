@@ -19,6 +19,12 @@ import { Toolbar } from "./ui/toolbar";
 
 async function boot() {
   const styles = new URLSearchParams(location.search).get("styles");
+  const bestiary = new URLSearchParams(location.search).get("bestiary");
+  if (bestiary) {
+    const { showBestiary } = await import("./ui/bestiary");
+    showBestiary(bestiary === "gray");
+    return;
+  }
   if (styles) {
     const { showStyleSheet } = await import("./ui/stylesheet");
     showStyleSheet(styles === "gray");
@@ -128,7 +134,7 @@ async function boot() {
   });
 
   // Expose a tiny debug handle for tests / the console.
-  (window as unknown as { aeon: unknown }).aeon = { game, autosave: doAutosave, inspect };
+  (window as unknown as { aeon: unknown }).aeon = { game, autosave: doAutosave, inspect, codex: (tab: "peoples" | "creatures") => showCodex(game, 0, tab) };
 
   if (import.meta.env.PROD && "serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch((err) => console.warn("SW registration failed", err));

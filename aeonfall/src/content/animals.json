@@ -1,0 +1,380 @@
+{
+  "classes": {
+    "herbivore": { "name": "Herbivore", "color": "#7ccf4a" },
+    "predator": { "name": "Predator", "color": "#e8503a" },
+    "bird": { "name": "Bird", "color": "#8ab8ff" },
+    "fish": { "name": "Fish", "color": "#5fd3e8" },
+    "insect": { "name": "Insect", "color": "#f2c94c" },
+    "livestock": { "name": "Livestock", "color": "#e6c98a" },
+    "fantasy": { "name": "Fantastic beast", "color": "#c88aff" }
+  },
+  "animals": [
+    {
+      "id": 0, "key": "bleatling", "name": "Bleatling", "cls": "herbivore", "size": "small", "speed": 0.035,
+      "move": "land", "habitat": ["grass", "hills", "tundra", "savanna", "autumn"], "diet": "grazer",
+      "group": { "kind": "herd", "min": 3, "max": 8 }, "active": "day", "winter": "coat", "life": 10, "cap": 140, "density": 6,
+      "body": { "t": "quad", "len": 7, "h": 4, "leg": 2, "head": 2, "neck": 0, "ears": "round", "tail": "short", "wool": true },
+      "variants": [
+        { "name": "cloud-white", "body": "#f0ece2", "belly": "#d8d2c4", "accent": "#2a2438" },
+        { "name": "dusk-grey", "body": "#a8a2b0", "belly": "#8a8494", "accent": "#2a2438" },
+        { "name": "golden fleece", "body": "#f2d070", "belly": "#d8b050", "accent": "#5a3a20", "rare": true }
+      ],
+      "sound": { "wave": "square", "f": 330, "slide": -60, "dur": 0.22, "vol": 0.04, "vib": 18 },
+      "lore": "A round, cloud-wooled grazer that hums when content. Herds drift toward fresh meadows."
+    },
+    {
+      "id": 1, "key": "tuskhog", "name": "Tuskhog", "cls": "herbivore", "size": "small", "speed": 0.045,
+      "move": "land", "habitat": ["autumn", "taiga", "jungle", "swamp", "grass"], "diet": "omnivore",
+      "group": { "kind": "herd", "min": 2, "max": 5 }, "active": "dusk", "winter": "coat", "life": 9, "cap": 100, "density": 4,
+      "body": { "t": "quad", "len": 7, "h": 4, "leg": 2, "head": 3, "neck": 0, "ears": "point", "tail": "short", "tusks": true, "bristle": true },
+      "variants": [
+        { "name": "russet", "body": "#8a5a34", "belly": "#6a4226", "accent": "#f4f0e6" },
+        { "name": "charcoal", "body": "#4a4048", "belly": "#3a3238", "accent": "#f4f0e6" },
+        { "name": "striped piglet-coat", "body": "#a87a4a", "belly": "#6a4226", "accent": "#f4f0e6", "pattern": "stripes", "rare": true }
+      ],
+      "sound": { "wave": "sawtooth", "f": 140, "slide": -40, "dur": 0.16, "vol": 0.04, "rep": 2, "gap": 0.09 },
+      "lore": "Bristled rooters that dig up tubers and, occasionally, ancient pottery."
+    },
+    {
+      "id": 2, "key": "emberfox", "name": "Emberfox", "cls": "predator", "size": "small", "speed": 0.06,
+      "move": "land", "habitat": ["autumn", "grass", "taiga", "hills", "tundra"], "diet": "predator",
+      "prey": ["rabbit", "chicken", "duck", "beetle", "glimfin"],
+      "group": { "kind": "solitary", "min": 1, "max": 2 }, "active": "dusk", "winter": "coat", "life": 8, "cap": 40, "density": 1.2,
+      "body": { "t": "quad", "len": 7, "h": 3, "leg": 2, "head": 2, "neck": 1, "ears": "point", "tail": "bushy" },
+      "variants": [
+        { "name": "russet", "body": "#e8792e", "belly": "#f4f0e6", "accent": "#fff3a8" },
+        { "name": "smoke", "body": "#7a7480", "belly": "#d8d2c4", "accent": "#ffd23f" },
+        { "name": "ghost-white", "body": "#f0ece2", "belly": "#ffffff", "accent": "#ff8a2a", "rare": true }
+      ],
+      "sound": { "wave": "square", "f": 880, "slide": 300, "dur": 0.08, "vol": 0.035, "rep": 3, "gap": 0.07 },
+      "lore": "A russet hunter whose tail-tip glows faintly at dusk. Prefers forest edges."
+    },
+    {
+      "id": 3, "key": "glimfin", "name": "Glimfin", "cls": "fish", "size": "tiny", "speed": 0.05,
+      "move": "water", "habitat": ["shallow", "ocean", "river"], "diet": "grazer",
+      "group": { "kind": "school", "min": 4, "max": 10 }, "active": "any", "winter": "none", "life": 4, "cap": 220, "density": 8,
+      "body": { "t": "fish", "len": 6, "h": 3 },
+      "variants": [
+        { "name": "silver", "body": "#9adce8", "belly": "#f4f0e6", "accent": "#3a7bd5" },
+        { "name": "sunset", "body": "#f0a060", "belly": "#fff3a8", "accent": "#c83a3a" },
+        { "name": "moonscale", "body": "#c8b8ff", "belly": "#ffffff", "accent": "#5a2f8a", "rare": true }
+      ],
+      "sound": { "wave": "sine", "f": 900, "slide": 500, "dur": 0.06, "vol": 0.03, "rep": 2, "gap": 0.05 },
+      "lore": "Shoals of glimfin flash silver in the shallows; fishermen read omens in their turns."
+    },
+    {
+      "id": 11, "key": "deer", "name": "Deer", "cls": "herbivore", "size": "medium", "speed": 0.055,
+      "move": "land", "habitat": ["autumn", "taiga", "grass", "hills"], "diet": "browser",
+      "group": { "kind": "herd", "min": 3, "max": 7 }, "active": "dusk", "winter": "migrate", "life": 12, "cap": 120, "density": 4,
+      "body": { "t": "quad", "len": 9, "h": 4, "leg": 4, "head": 2, "neck": 3, "ears": "point", "tail": "short", "horns": "antler", "spots": true },
+      "variants": [
+        { "name": "fallow", "body": "#b07a48", "belly": "#f0dcb8", "accent": "#e8d8b0" },
+        { "name": "red", "body": "#8a4a2a", "belly": "#d8b890", "accent": "#d8c8a0" },
+        { "name": "pale hart", "body": "#f0ece2", "belly": "#ffffff", "accent": "#f2c94c", "rare": true }
+      ],
+      "sound": { "wave": "triangle", "f": 520, "slide": -220, "dur": 0.2, "vol": 0.045 },
+      "lore": "Shy browsers of the forest edge. In autumn the herds slip downhill toward warmer valleys."
+    },
+    {
+      "id": 12, "key": "rabbit", "name": "Rabbit", "cls": "herbivore", "size": "tiny", "speed": 0.06,
+      "move": "land", "habitat": ["grass", "savanna", "hills", "tundra", "autumn"], "diet": "grazer",
+      "group": { "kind": "herd", "min": 2, "max": 5 }, "active": "dusk", "winter": "coat", "life": 4, "cap": 160, "density": 6,
+      "body": { "t": "hopper", "len": 5, "h": 3, "leg": 1, "head": 2, "ears": "long", "tail": "puff" },
+      "variants": [
+        { "name": "brown", "body": "#9a7a5a", "belly": "#e8d8c0", "accent": "#f4f0e6" },
+        { "name": "grey", "body": "#8a8a90", "belly": "#d8d8dc", "accent": "#f4f0e6" },
+        { "name": "spotted", "body": "#f0ece2", "belly": "#ffffff", "accent": "#4a3a30", "pattern": "spots", "rare": true }
+      ],
+      "sound": { "wave": "sine", "f": 1400, "slide": 200, "dur": 0.04, "vol": 0.025, "rep": 2, "gap": 0.05 },
+      "lore": "Quick, twitchy, everywhere. Their burrows riddle the meadows and their numbers feed half the hunters of the world."
+    },
+    {
+      "id": 13, "key": "ibex", "name": "Crag Ibex", "cls": "herbivore", "size": "medium", "speed": 0.05,
+      "move": "land", "habitat": ["hills", "mountain", "tundra", "snow"], "diet": "grazer",
+      "group": { "kind": "herd", "min": 2, "max": 6 }, "active": "day", "winter": "coat", "life": 12, "cap": 80, "density": 3,
+      "body": { "t": "quad", "len": 8, "h": 4, "leg": 3, "head": 2, "neck": 1, "ears": "point", "tail": "short", "horns": "curl", "beard": true },
+      "variants": [
+        { "name": "slate", "body": "#8a8070", "belly": "#d8d0c0", "accent": "#5a4a3a" },
+        { "name": "tawny", "body": "#b09060", "belly": "#e8d8b0", "accent": "#4a3a2a" },
+        { "name": "frost", "body": "#e8f0f8", "belly": "#ffffff", "accent": "#8a7a6a", "rare": true }
+      ],
+      "sound": { "wave": "square", "f": 260, "slide": -40, "dur": 0.14, "vol": 0.035, "vib": 25 },
+      "lore": "Sure-footed climbers whose curled horns clack across the crags in the rutting season."
+    },
+    {
+      "id": 14, "key": "camel", "name": "Camel", "cls": "livestock", "size": "large", "speed": 0.04,
+      "move": "land", "habitat": ["desert", "sand", "savanna"], "diet": "browser",
+      "group": { "kind": "herd", "min": 2, "max": 4 }, "active": "day", "winter": "none", "life": 20, "cap": 80, "density": 0.6,
+      "keptBy": ["dunewalkers"],
+      "body": { "t": "quad", "len": 10, "h": 4, "leg": 5, "head": 2, "neck": 4, "ears": "round", "tail": "tuft", "hump": true },
+      "variants": [
+        { "name": "sand", "body": "#d8a860", "belly": "#f0d090", "accent": "#c83a3a" },
+        { "name": "dark", "body": "#8a6a4a", "belly": "#b08a60", "accent": "#3a7bd5" },
+        { "name": "white racer", "body": "#f0e8d8", "belly": "#ffffff", "accent": "#1f9e8f", "rare": true }
+      ],
+      "sound": { "wave": "sawtooth", "f": 180, "slide": -70, "dur": 0.35, "vol": 0.035, "vib": 12 },
+      "lore": "The Dunewalkers' patient partners. A camel remembers every well it has drunk from, and every insult."
+    },
+    {
+      "id": 15, "key": "wolf", "name": "Grey Wolf", "cls": "predator", "size": "medium", "speed": 0.065,
+      "move": "land", "habitat": ["taiga", "tundra", "snow", "autumn", "hills", "grass"], "diet": "predator",
+      "prey": ["deer", "bleatling", "rabbit", "tuskhog", "ibex", "goat"],
+      "group": { "kind": "pack", "min": 3, "max": 6 }, "active": "night", "winter": "coat", "life": 10, "cap": 36, "density": 0.8,
+      "body": { "t": "quad", "len": 9, "h": 4, "leg": 3, "head": 3, "neck": 1, "ears": "point", "tail": "bushy", "snout": true },
+      "variants": [
+        { "name": "grey", "body": "#8a8a94", "belly": "#d8d8dc", "accent": "#f2c94c" },
+        { "name": "timber", "body": "#7a6450", "belly": "#c8b8a0", "accent": "#f2c94c" },
+        { "name": "black", "body": "#2a2632", "belly": "#4a4450", "accent": "#ffd23f", "rare": true }
+      ],
+      "sound": { "wave": "sine", "f": 320, "slide": 260, "dur": 0.9, "vol": 0.05, "vib": 6 },
+      "lore": "Wolves hunt as one: the pack fans out, the herd breaks, and the slowest falls behind."
+    },
+    {
+      "id": 16, "key": "bear", "name": "Brown Bear", "cls": "predator", "size": "large", "speed": 0.045,
+      "move": "land", "habitat": ["taiga", "autumn", "hills", "mountain", "tundra"], "diet": "omnivore",
+      "prey": ["glimfin", "deer", "tuskhog", "bleatling", "beetle"],
+      "group": { "kind": "solitary", "min": 1, "max": 1 }, "active": "day", "winter": "hibernate", "life": 25, "cap": 16, "density": 0.35,
+      "body": { "t": "quad", "len": 11, "h": 6, "leg": 3, "head": 3, "neck": 0, "ears": "round", "tail": "none", "bulk": true, "snout": true },
+      "variants": [
+        { "name": "brown", "body": "#6a4630", "belly": "#8a6040", "accent": "#f4f0e6" },
+        { "name": "cinnamon", "body": "#a06a3a", "belly": "#c08a50", "accent": "#f4f0e6" },
+        { "name": "spirit-white", "body": "#f0ece2", "belly": "#ffffff", "accent": "#e8d8b0", "rare": true }
+      ],
+      "sound": { "wave": "sawtooth", "f": 90, "slide": -30, "dur": 0.5, "vol": 0.06, "noise": 0.4 },
+      "lore": "Bears fish the cold rivers all autumn, then vanish into dens until the snow melts."
+    },
+    {
+      "id": 17, "key": "duskmane", "name": "Duskmane Lion", "cls": "predator", "size": "large", "speed": 0.07,
+      "move": "land", "habitat": ["savanna", "desert", "sand", "grass"], "diet": "predator",
+      "prey": ["deer", "bleatling", "rabbit", "tuskhog", "ibex"],
+      "group": { "kind": "pack", "min": 2, "max": 4 }, "active": "dusk", "winter": "none", "life": 14, "cap": 20, "density": 0.4,
+      "body": { "t": "quad", "len": 11, "h": 5, "leg": 3, "head": 3, "neck": 1, "ears": "round", "tail": "tuft", "mane": true },
+      "variants": [
+        { "name": "golden", "body": "#d8a050", "belly": "#f0d090", "accent": "#7a3a1a" },
+        { "name": "pale", "body": "#e8d0a0", "belly": "#f8ecd0", "accent": "#a06030" },
+        { "name": "midnight mane", "body": "#c89048", "belly": "#e8c888", "accent": "#1a1424", "rare": true }
+      ],
+      "sound": { "wave": "sawtooth", "f": 120, "slide": -60, "dur": 0.7, "vol": 0.07, "noise": 0.5 },
+      "lore": "Great maned cats of the dry country. They doze through the noon heat and hunt when the light turns red."
+    },
+    {
+      "id": 18, "key": "eagle", "name": "Crag Eagle", "cls": "bird", "size": "medium", "speed": 0.09,
+      "move": "air", "habitat": ["mountain", "hills", "tundra", "taiga", "grass", "desert"], "diet": "predator",
+      "prey": ["rabbit", "glimfin", "duck", "chicken"],
+      "group": { "kind": "solitary", "min": 1, "max": 2 }, "active": "day", "winter": "none", "life": 20, "cap": 18, "density": 0.4,
+      "body": { "t": "bird", "len": 9, "h": 4, "wing": 6, "beak": "hook", "tail": "fan" },
+      "variants": [
+        { "name": "golden", "body": "#6a4630", "belly": "#8a6040", "accent": "#f2c94c", "head": "#c8a060" },
+        { "name": "sea", "body": "#3a3440", "belly": "#5a5460", "accent": "#f2c94c", "head": "#f4f0e6" },
+        { "name": "sun-crested", "body": "#c87a2a", "belly": "#e8a040", "accent": "#fff3a8", "head": "#ffd23f", "rare": true }
+      ],
+      "sound": { "wave": "square", "f": 1500, "slide": -700, "dur": 0.25, "vol": 0.03 },
+      "lore": "It circles the crags all morning, then drops like a stone. Kings of three peoples wear its feathers."
+    },
+    {
+      "id": 19, "key": "crow", "name": "Crow", "cls": "bird", "size": "tiny", "speed": 0.07,
+      "move": "air", "habitat": ["grass", "autumn", "taiga", "hills", "savanna", "swamp", "soil"], "diet": "scavenger",
+      "group": { "kind": "flock", "min": 4, "max": 9 }, "active": "day", "winter": "none", "life": 8, "cap": 90, "density": 2,
+      "body": { "t": "bird", "len": 6, "h": 3, "wing": 4, "beak": "straight", "tail": "short" },
+      "variants": [
+        { "name": "black", "body": "#2a2632", "belly": "#3a3444", "accent": "#5a5468", "head": "#2a2632" },
+        { "name": "hooded", "body": "#8a8494", "belly": "#a8a2b0", "accent": "#2a2438", "head": "#2a2632" },
+        { "name": "white omen", "body": "#f0ece2", "belly": "#ffffff", "accent": "#e8a040", "head": "#f0ece2", "rare": true }
+      ],
+      "sound": { "wave": "sawtooth", "f": 520, "slide": -160, "dur": 0.12, "vol": 0.03, "rep": 2, "gap": 0.12, "noise": 0.3 },
+      "lore": "Crows follow ploughs, armies and gossip. They remember faces, and they hold grudges."
+    },
+    {
+      "id": 20, "key": "duck", "name": "Reed Duck", "cls": "bird", "size": "tiny", "speed": 0.06,
+      "move": "shore", "habitat": ["shallow", "swamp", "river", "grass"], "diet": "omnivore",
+      "group": { "kind": "flock", "min": 3, "max": 7 }, "active": "day", "winter": "migrate", "life": 6, "cap": 100, "density": 2.5,
+      "body": { "t": "bird", "len": 6, "h": 3, "wing": 3, "beak": "flat", "tail": "short", "swim": true },
+      "variants": [
+        { "name": "mallard", "body": "#8a7a60", "belly": "#c8b8a0", "accent": "#f2a030", "head": "#2f7a6a" },
+        { "name": "teal", "body": "#6a6a70", "belly": "#c8c8c0", "accent": "#e8b040", "head": "#8a4a2a" },
+        { "name": "mandarin", "body": "#c86a2a", "belly": "#f4f0e6", "accent": "#c83a3a", "head": "#5a2f8a", "rare": true }
+      ],
+      "sound": { "wave": "square", "f": 380, "slide": -80, "dur": 0.1, "vol": 0.035, "rep": 3, "gap": 0.08 },
+      "lore": "Dabbling flocks of the reed beds. When the first frost comes they rise as one and fly south."
+    },
+    {
+      "id": 21, "key": "owl", "name": "Moon Owl", "cls": "bird", "size": "small", "speed": 0.07,
+      "move": "air", "habitat": ["taiga", "autumn", "jungle", "grass", "tundra"], "diet": "predator",
+      "prey": ["rabbit", "beetle"],
+      "group": { "kind": "solitary", "min": 1, "max": 2 }, "active": "night", "winter": "coat", "life": 15, "cap": 24, "density": 0.6,
+      "body": { "t": "bird", "len": 6, "h": 5, "wing": 5, "beak": "hook", "tail": "short", "round": true, "tufts": true },
+      "variants": [
+        { "name": "barred", "body": "#8a7058", "belly": "#e8d8c0", "accent": "#f2c94c", "head": "#8a7058" },
+        { "name": "ash", "body": "#7a7480", "belly": "#d8d2c4", "accent": "#ff8a2a", "head": "#7a7480" },
+        { "name": "snow", "body": "#f4f0e6", "belly": "#ffffff", "accent": "#f2c94c", "head": "#f4f0e6", "rare": true }
+      ],
+      "sound": { "wave": "sine", "f": 420, "slide": -30, "dur": 0.28, "vol": 0.05, "rep": 2, "gap": 0.18 },
+      "lore": "Silent wings, enormous eyes. Greenfolk say a moon owl on the roof means a scholar will be born."
+    },
+    {
+      "id": 22, "key": "heron", "name": "Grey Heron", "cls": "bird", "size": "medium", "speed": 0.045,
+      "move": "shore", "habitat": ["shallow", "swamp", "river", "grass"], "diet": "predator",
+      "prey": ["glimfin", "beetle"],
+      "group": { "kind": "solitary", "min": 1, "max": 1 }, "active": "day", "winter": "migrate", "life": 15, "cap": 24, "density": 0.6,
+      "body": { "t": "wader", "len": 6, "h": 4, "leg": 4, "neck": 4, "beak": "spear", "tail": "short" },
+      "variants": [
+        { "name": "grey", "body": "#9a9aa8", "belly": "#e8e8ec", "accent": "#f2c94c", "head": "#f4f0e6" },
+        { "name": "purple", "body": "#7a5a7a", "belly": "#c8a8b0", "accent": "#e8a040", "head": "#a07050" },
+        { "name": "great white", "body": "#f8f8f4", "belly": "#ffffff", "accent": "#f2c94c", "head": "#ffffff", "rare": true }
+      ],
+      "sound": { "wave": "sawtooth", "f": 300, "slide": -120, "dur": 0.2, "vol": 0.035, "noise": 0.2 },
+      "lore": "It stands in the shallows longer than any fisher, and catches more."
+    },
+    {
+      "id": 23, "key": "shark", "name": "Reef Shark", "cls": "fish", "size": "large", "speed": 0.07,
+      "move": "sea", "habitat": ["ocean", "deep", "shallow"], "diet": "predator",
+      "prey": ["glimfin"],
+      "group": { "kind": "solitary", "min": 1, "max": 2 }, "active": "any", "winter": "none", "life": 25, "cap": 16, "density": 0.25,
+      "body": { "t": "fish", "len": 12, "h": 4, "fin": true, "teeth": true },
+      "variants": [
+        { "name": "grey", "body": "#6a7a8a", "belly": "#e8f0f4", "accent": "#3a4a5a" },
+        { "name": "sand", "body": "#a89a7a", "belly": "#f0ece2", "accent": "#5a4a3a" },
+        { "name": "ghost", "body": "#d8e4ec", "belly": "#ffffff", "accent": "#7a8a9a", "rare": true }
+      ],
+      "sound": { "wave": "sine", "f": 110, "slide": -40, "dur": 0.4, "vol": 0.04, "noise": 0.6 },
+      "lore": "A fin cutting the swell sends Tidewright fishers rowing for shore. Sharks follow the glimfin shoals."
+    },
+    {
+      "id": 24, "key": "whale", "name": "Songwhale", "cls": "fish", "size": "huge", "speed": 0.035,
+      "move": "deep", "habitat": ["deep", "ocean"], "diet": "filter",
+      "group": { "kind": "school", "min": 1, "max": 3 }, "active": "any", "winter": "migrate", "life": 70, "cap": 10, "density": 0.12,
+      "body": { "t": "whale", "len": 17, "h": 6 },
+      "variants": [
+        { "name": "blue-grey", "body": "#4a6a8a", "belly": "#c8d8e4", "accent": "#2a3a5a" },
+        { "name": "humpback", "body": "#3a3a48", "belly": "#e8e8ec", "accent": "#1a1a24" },
+        { "name": "white", "body": "#eef4fa", "belly": "#ffffff", "accent": "#a8b8c8", "rare": true }
+      ],
+      "sound": { "wave": "sine", "f": 220, "slide": -110, "dur": 1.4, "vol": 0.06, "vib": 4 },
+      "lore": "Vast, slow and singing. Their songs carry for a hundred leagues; Tidewright children learn them before words."
+    },
+    {
+      "id": 25, "key": "bees", "name": "Honeybees", "cls": "insect", "size": "tiny", "speed": 0.05,
+      "move": "air", "habitat": ["grass", "savanna", "autumn", "jungle"], "diet": "nectar",
+      "group": { "kind": "swarm", "min": 3, "max": 6 }, "active": "day", "winter": "hibernate", "life": 3, "cap": 90, "density": 2,
+      "body": { "t": "bee", "len": 3, "h": 3 },
+      "variants": [
+        { "name": "honey", "body": "#f2c94c", "belly": "#2a2438", "accent": "#e8f4ff" },
+        { "name": "amber", "body": "#e8903a", "belly": "#2a2438", "accent": "#e8f4ff" },
+        { "name": "violet carpenter", "body": "#5a2f8a", "belly": "#1a1424", "accent": "#e8f4ff", "rare": true }
+      ],
+      "sound": { "wave": "sawtooth", "f": 230, "slide": 20, "dur": 0.4, "vol": 0.02, "vib": 40 },
+      "lore": "Where bees hum, the fields grow fat. They sleep the winter away in a buzzing ball."
+    },
+    {
+      "id": 26, "key": "beetle", "name": "Shell Beetle", "cls": "insect", "size": "tiny", "speed": 0.015,
+      "move": "land", "habitat": ["jungle", "swamp", "autumn", "taiga", "grass", "savanna"], "diet": "scavenger",
+      "group": { "kind": "solitary", "min": 1, "max": 3 }, "active": "night", "winter": "hibernate", "life": 3, "cap": 120, "density": 3,
+      "body": { "t": "beetle", "len": 4, "h": 3 },
+      "variants": [
+        { "name": "jade", "body": "#3f9a3a", "belly": "#1f5a32", "accent": "#9ae86a" },
+        { "name": "bronze", "body": "#a87a3a", "belly": "#5a3a1a", "accent": "#f2c94c" },
+        { "name": "jewel", "body": "#3a7bd5", "belly": "#5a2f8a", "accent": "#e07ad0", "rare": true }
+      ],
+      "sound": { "wave": "square", "f": 2400, "slide": 0, "dur": 0.03, "vol": 0.015, "rep": 4, "gap": 0.04 },
+      "lore": "They roll, dig and recycle everything that falls in the forest. Some shells shine like enamel."
+    },
+    {
+      "id": 27, "key": "cow", "name": "Cow", "cls": "livestock", "size": "large", "speed": 0.025,
+      "move": "land", "habitat": ["grass", "soil", "hills", "autumn", "savanna"], "diet": "grazer",
+      "group": { "kind": "herd", "min": 2, "max": 5 }, "active": "day", "winter": "coat", "life": 18, "cap": 120, "density": 0,
+      "keptBy": ["stonekin", "greenfolk", "tidewrights"],
+      "body": { "t": "quad", "len": 10, "h": 5, "leg": 3, "head": 3, "neck": 0, "ears": "round", "tail": "tuft", "horns": "spike", "udder": true },
+      "variants": [
+        { "name": "dun", "body": "#b08a60", "belly": "#d8c0a0", "accent": "#e8e0d0" },
+        { "name": "pied", "body": "#f0ece2", "belly": "#e0d8c8", "accent": "#2a2438", "pattern": "patches" },
+        { "name": "highland red", "body": "#a04a2a", "belly": "#c07040", "accent": "#e8e0d0", "rare": true }
+      ],
+      "sound": { "wave": "sawtooth", "f": 150, "slide": -30, "dur": 0.7, "vol": 0.05, "vib": 3 },
+      "lore": "Milk, leather and a stubborn opinion about where the fence should be."
+    },
+    {
+      "id": 28, "key": "horse", "name": "Horse", "cls": "livestock", "size": "large", "speed": 0.06,
+      "move": "land", "habitat": ["grass", "savanna", "soil", "hills", "desert", "sand"], "diet": "grazer",
+      "group": { "kind": "herd", "min": 2, "max": 4 }, "active": "day", "winter": "coat", "life": 25, "cap": 80, "density": 0,
+      "keptBy": ["dunewalkers", "greenfolk", "tidewrights", "ashborn"],
+      "body": { "t": "quad", "len": 10, "h": 4, "leg": 5, "head": 3, "neck": 3, "ears": "point", "tail": "long", "mane": true, "slim": true },
+      "variants": [
+        { "name": "bay", "body": "#8a4a2a", "belly": "#a06038", "accent": "#2a1a14" },
+        { "name": "grey", "body": "#c8c4c0", "belly": "#e0dcd8", "accent": "#5a5458" },
+        { "name": "silver dappled", "body": "#e8ecf0", "belly": "#ffffff", "accent": "#8a94a0", "pattern": "spots", "rare": true }
+      ],
+      "sound": { "wave": "square", "f": 700, "slide": -350, "dur": 0.45, "vol": 0.035, "vib": 22 },
+      "lore": "Messengers, plough-pullers and the pride of every cavalry. Dunewalker horses can smell water a day away."
+    },
+    {
+      "id": 29, "key": "chicken", "name": "Chicken", "cls": "livestock", "size": "tiny", "speed": 0.03,
+      "move": "land", "habitat": ["grass", "soil", "savanna", "autumn", "hills", "sand", "desert", "ash"], "diet": "omnivore",
+      "group": { "kind": "flock", "min": 3, "max": 6 }, "active": "day", "winter": "none", "life": 6, "cap": 160, "density": 0,
+      "keptBy": ["tidewrights", "greenfolk", "stonekin", "ashborn", "dunewalkers"],
+      "body": { "t": "bird", "len": 5, "h": 4, "wing": 2, "beak": "straight", "tail": "fan", "comb": true, "walk": true },
+      "variants": [
+        { "name": "white", "body": "#f4f0e6", "belly": "#e0dcd0", "accent": "#e8503a", "head": "#f4f0e6" },
+        { "name": "russet", "body": "#a85a2a", "belly": "#c87a40", "accent": "#e8503a", "head": "#a85a2a" },
+        { "name": "black copper", "body": "#2a2632", "belly": "#3a3444", "accent": "#e8503a", "head": "#c87a2a", "rare": true }
+      ],
+      "sound": { "wave": "square", "f": 650, "slide": 120, "dur": 0.06, "vol": 0.03, "rep": 3, "gap": 0.07 },
+      "lore": "Eggs at dawn, gossip all day, panic at the faintest shadow of an eagle."
+    },
+    {
+      "id": 30, "key": "goat", "name": "Goat", "cls": "livestock", "size": "small", "speed": 0.035,
+      "move": "land", "habitat": ["hills", "mountain", "grass", "soil", "ash", "desert", "sand"], "diet": "browser",
+      "group": { "kind": "herd", "min": 2, "max": 5 }, "active": "day", "winter": "coat", "life": 12, "cap": 120, "density": 0,
+      "keptBy": ["stonekin", "ashborn", "dunewalkers"],
+      "body": { "t": "quad", "len": 7, "h": 4, "leg": 3, "head": 2, "neck": 1, "ears": "point", "tail": "short", "horns": "spike", "beard": true },
+      "variants": [
+        { "name": "white", "body": "#ece8dc", "belly": "#d8d2c4", "accent": "#8a7a6a" },
+        { "name": "black", "body": "#3a3440", "belly": "#4a4450", "accent": "#b0a090" },
+        { "name": "golden", "body": "#d8b060", "belly": "#e8c880", "accent": "#5a4030", "rare": true }
+      ],
+      "sound": { "wave": "square", "f": 420, "slide": -90, "dur": 0.25, "vol": 0.035, "vib": 30 },
+      "lore": "Goats will eat anything, climb anything and argue with anyone. The Stonekin trust them on the high terraces."
+    },
+    {
+      "id": 31, "key": "wyrm", "name": "Cinder Wyrm", "cls": "fantasy", "size": "large", "speed": 0.05,
+      "move": "land", "habitat": ["ash", "obsidian", "mountain", "hills", "lava"], "diet": "predator",
+      "prey": ["tuskhog", "ibex", "goat", "deer", "bleatling", "cow"],
+      "group": { "kind": "solitary", "min": 1, "max": 1 }, "active": "any", "winter": "hibernate", "life": 120, "cap": 4, "density": 0.08,
+      "fireproof": true,
+      "body": { "t": "quad", "len": 12, "h": 4, "leg": 2, "head": 3, "neck": 2, "ears": "none", "tail": "dragon", "horns": "spike", "wings": true, "spikes": true },
+      "variants": [
+        { "name": "ember", "body": "#c83a3a", "belly": "#ffd23f", "accent": "#ff5a1f" },
+        { "name": "obsidian", "body": "#2a2236", "belly": "#ff8a2a", "accent": "#ff5a1f" },
+        { "name": "gold-forged", "body": "#f2c94c", "belly": "#fff3a8", "accent": "#c83a3a", "rare": true }
+      ],
+      "sound": { "wave": "sawtooth", "f": 70, "slide": 60, "dur": 0.9, "vol": 0.07, "noise": 0.7 },
+      "lore": "Born where magma meets old bones. It basks on lava and sleeps out the winter beneath the vents."
+    },
+    {
+      "id": 32, "key": "lanternwing", "name": "Lanternwing", "cls": "fantasy", "size": "tiny", "speed": 0.04,
+      "move": "air", "habitat": ["jungle", "swamp", "autumn", "taiga"], "diet": "nectar",
+      "group": { "kind": "swarm", "min": 4, "max": 8 }, "active": "night", "winter": "hibernate", "life": 2, "cap": 120, "density": 2,
+      "glow": true,
+      "body": { "t": "moth", "len": 4, "h": 4 },
+      "variants": [
+        { "name": "amber glow", "body": "#8a6a8a", "belly": "#4a3a50", "accent": "#ffe070" },
+        { "name": "sea glow", "body": "#4a6a7a", "belly": "#2a3a4a", "accent": "#7af0e0" },
+        { "name": "rose glow", "body": "#8a4a6a", "belly": "#4a2a3a", "accent": "#ff9ad8", "rare": true }
+      ],
+      "sound": { "wave": "sine", "f": 1800, "slide": 600, "dur": 0.15, "vol": 0.02, "rep": 2, "gap": 0.1 },
+      "lore": "Moths that carry their own light. On summer nights the jungle canopy drifts with them like slow sparks."
+    },
+    {
+      "id": 33, "key": "rimeback", "name": "Rimeback", "cls": "fantasy", "size": "huge", "speed": 0.028,
+      "move": "land", "habitat": ["tundra", "snow", "taiga"], "diet": "grazer",
+      "group": { "kind": "herd", "min": 2, "max": 4 }, "active": "day", "winter": "coat", "life": 60, "cap": 24, "density": 0.4,
+      "body": { "t": "quad", "len": 13, "h": 6, "leg": 3, "head": 3, "neck": 0, "ears": "none", "tail": "short", "horns": "tusk", "wool": true, "bulk": true },
+      "variants": [
+        { "name": "frost-blue", "body": "#b8cce0", "belly": "#e8f0f8", "accent": "#f4f0e6" },
+        { "name": "storm", "body": "#6a7488", "belly": "#9aa4b8", "accent": "#e8e0d0" },
+        { "name": "aurora", "body": "#c8f0e0", "belly": "#f0fff8", "accent": "#c88aff", "rare": true }
+      ],
+      "sound": { "wave": "sawtooth", "f": 80, "slide": -20, "dur": 1.0, "vol": 0.06, "vib": 3 },
+      "lore": "Woolly giants that plough through snowfields with their tusks. Frost grows on their backs like moss."
+    }
+  ]
+}

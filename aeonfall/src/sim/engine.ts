@@ -1,10 +1,11 @@
 import { PEOPLES } from "../content/peoples";
-import { CREATURE_COUNT, SPECIES } from "../content/species";
+import { CREATURE_COUNT } from "../content/species";
 import { Civ } from "./civ/civ";
-import { habitatOk, stepAgents } from "./agents";
+import { Ecology, habitatOk, spawnGroup } from "./agents";
+import { isAnimal } from "../content/animals";
 import { applyBrush } from "./brush";
 import { TICKS_PER_SEASON } from "./calendar";
-import { Feature, Ground, TICKS_PER_SECOND } from "./constants";
+import { TICKS_PER_SECOND } from "./constants";
 import { Hydrology, erodeRows } from "./hydrology";
 import { updateCoverRows } from "./seasons";
 import type { Command, FrameStats } from "./protocol";
@@ -42,6 +43,7 @@ export class Engine {
   private readonly queue: Command[] = [];
   readonly rngBrush: Rng;
   readonly rngAgents: Rng;
+  readonly eco: Ecology;
   readonly rngSpawn: Rng;
   readonly hydro: Hydrology;
   readonly rngCiv: Rng;
@@ -60,6 +62,7 @@ export class Engine {
     this.hydro = new Hydrology(world);
     this.rngCiv = root.fork("civ");
     this.civ = new Civ(world, this.ents, this.rngCiv);
+    this.eco = new Ecology(world, this.ents);
   }
 
   static create(size: number, seed: number, progress?: ProgressFn, entityCap?: number, peoples = true): Engine {
@@ -74,26 +77,7 @@ export class Engine {
 
   /** Seed the fresh world with wildlife suited to each place. Deterministic per seed. */
   populate(density = 1): void {
-    const { world } = this;
-    const r = this.rngSpawn;
-    const herds = Math.round((world.n / 900) * density);
-    for (let k = 0; k < herds; k++) {
-      const x = r.int(world.w) + 0.5;
-      const y = r.int(world.h) + 0.5;
-      const i = (y | 0) * world.w + (x | 0);
-      const g = world.ground[i];
-      let sp: number;
-      if (g === Ground.Shallow || g === Ground.Ocean) sp = 3;
-      else if (g === Ground.Deep || g === Ground.Lava || g >= Ground.Mountain) continue;
-      else if (world.feature[i] === Feature.Tree && r.chance(0.25)) sp = 2;
-      else sp = r.chance(0.6) ? 0 : 1;
-      const n = sp === 2 ? 1 + r.int(2) : 2 + r.int(4);
-      for (let j = 0; j < n; j++) {
-        const sx = x + r.range(-2, 2);
-        const sy = y + r.range(-2, 2);
-        if (habitatOk(world, sp, sx, sy)) this.ents.spawn(sp, sx, sy);
-      }
-    }
+    this.eco.populate(this.rngSpawn, density);
   }
 
   push(cmd: Command): void {
@@ -119,7 +103,7 @@ export class Engine {
     const t0 = now();
     this.applyCommands();
     this.stepWorld();
-    stepAgents(this.world, this.ents, this.rngAgents);
+    this.eco.step(this.tick, this.rngAgents);
     this.civ.step(this.tick);
     this.tick++;
     this.lastTickMs = now() - t0;
@@ -214,21 +198,13 @@ export class Engine {
   }
 
   spawn(species: number, x: number, y: number, count: number): number {
-    if (!SPECIES[species] || species >= CREATURE_COUNT) return 0;
+    if (!isAnimal(species)) return 0;
     const auto = !this.undo.isOpen;
     if (auto) this.undo.begin();
-    let made = 0;
-    for (let k = 0; k < count * 4 && made < count; k++) {
-      const sx = x + this.rngSpawn.range(-1.5, 1.5);
-      const sy = y + this.rngSpawn.range(-1.5, 1.5);
-      if (!habitatOk(this.world, species, sx, sy)) continue;
-      const id = this.ents.spawn(species, sx, sy);
-      if (id < 0) break;
-      this.undo.noteSpawn(id);
-      made++;
-    }
+    const ids = spawnGroup(this.world, this.ents, this.rngSpawn, species, x, y, count);
+    for (const id of ids) this.undo.noteSpawn(id);
     if (auto) this.undo.end();
-    return made;
+    return ids.length;
   }
 
   stats(ticksPerSec: number): FrameStats {

@@ -1,3 +1,5 @@
+import { ANIMAL, ANIMAL_CLASSES } from "../content/animals";
+import { iconURL } from "../ui/dom";
 import { synth } from "../audio/synth";
 import type { Game } from "../game";
 import { TILE_PX } from "../render/terrain";
@@ -78,6 +80,27 @@ export class Input {
     }
   }
 
+  private tip: HTMLElement | null = null;
+  private hover(cx: number, cy: number) {
+    const t = this.tileAt(cx, cy);
+    const ent = this.game.nearestEntity(t.x, t.y, 1.2);
+    const an = ent && !ent.role ? ANIMAL[ent.species] : undefined;
+    if (!this.tip) {
+      this.tip = document.createElement("div");
+      this.tip.className = "hover-tip px-panel";
+      document.body.append(this.tip);
+    }
+    if (!an) {
+      this.tip.style.display = "none";
+      return;
+    }
+    const cls = ANIMAL_CLASSES[an.cls];
+    this.tip.innerHTML = `<img src="${iconURL(`cls_${an.cls}`)}" alt=""> <b style="color:${cls.color}">${an.name}</b> <span>${cls.name}</span>`;
+    this.tip.style.display = "flex";
+    this.tip.style.left = `${cx + 14}px`;
+    this.tip.style.top = `${cy + 10}px`;
+  }
+
   private move(e: PointerEvent) {
     const pt = this.pts.get(e.pointerId);
     if (pt) {
@@ -86,6 +109,9 @@ export class Input {
     }
     const g = this.game;
     const p = g.activePower;
+    // Divine Eye: hovering an animal shows its class icon and name.
+    if (e.pointerType === "mouse" && p?.id === "inspect" && g.renderer) this.hover(e.clientX, e.clientY);
+    else if (this.tip) this.tip.style.display = "none";
     // Mouse hover cursor preview.
     if (e.pointerType === "mouse" && g.renderer && (p?.kind === "brush" || p?.kind === "spawn")) {
       const t = this.tileAt(e.clientX, e.clientY);
@@ -235,10 +261,14 @@ export class Input {
       synth.spawn();
     } else if (p.kind === "spawn") {
       const now = performance.now();
-      if (now - this.lastSpawn < 110) return;
+      const an = ANIMAL[p.species];
+      // Herd animals arrive as a group (the first one leads); loners one at a time.
+      const n = an && an.group.kind !== "solitary" ? an.group.min : 1;
+      if (now - this.lastSpawn < (n > 1 ? 400 : 110)) return;
       this.lastSpawn = now;
-      g.send({ c: "spawn", species: p.species, x: cx, y: cy, count: 1 });
-      synth.spawn();
+      g.send({ c: "spawn", species: p.species, x: cx, y: cy, count: n });
+      if (an) synth.animal(an.sound);
+      else synth.spawn();
     }
   }
 

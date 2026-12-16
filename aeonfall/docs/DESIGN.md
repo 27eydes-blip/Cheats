@@ -380,3 +380,24 @@ watch), the full Government panel (constitution, why tables, factions, policies,
 districts, history), Election night, the Politics overlay (state colours, federation ties,
 legitimacy rings, pulsing warnings), and six divine actions: inspire reformers, expose
 corruption, strengthen courts, tempt a faction, avert crisis, incite revolution.
+
+## 14. Animals
+
+Species are data (`src/content/animals.json`) and get species ids 0–3 and 11–33 (4–10 are folk
+and vehicles). `content/animals.ts` turns the data into flat lookup tables the sim reads in hot
+loops: `PRED_OF[pred*64+prey]`, `HUNTED`, `IS_PREDATOR`, and `HABITAT_PREF[sp*32+ground]`
+(slot 31 is "near a river").
+
+**Behaviour** (`sim/agents.ts`, `Ecology`) runs on the shared `EntityPool`. The `state` field
+holds Wander, Idle, Flee, Hunt, Sleep or Away. `tx/ty` holds a livestock anchor, and `home`
+holds the leader for followers or the city for livestock. Threat checks run every 6 ticks per
+animal, staggered by id, against a grid with 8-tile cells. Followers copy their leader's flee
+or hunt target and otherwise steer toward the leader, which keeps groups together. All
+randomness comes from the engine's agents stream, so runs are deterministic and saves replay.
+
+**Packing**: flags bits 5–6 hold the variant (a hash of slot and species, about 4 % rare),
+bit 7 asleep, bit 8 winter coat, bit 9 away (not drawn or discovered), bit 10 alarmed.
+
+**Rendering**: frames are baked once per (species, variant, frame, winter, facing) into a
+canvas cache. Flyers get a ground shadow and are drawn raised. Sleeping animals show a "z"
+when zoomed in, and glowing species add a light at night.

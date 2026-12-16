@@ -291,6 +291,50 @@ sim 0.4–0.6 ms/tick.
 - Generic democracies model parties only as "ruling vs opposition"; only the Dunes have full
   primaries, chambers and courts.
 
+## Add-on — Defined animals ✅ (2026-12-16)
+
+27 species in `src/content/animals.json` (data-driven: class, size, speed, movement, habitat,
+diet, prey, group, activity, winter strategy, lifespan, population cap, keeper peoples, body
+template, 3 colour variants with one rare, a WebAudio voice and Codex lore):
+
+| Class | Species |
+|---|---|
+| Herbivore | bleatling, tuskhog, deer, rabbit, crag ibex |
+| Predator | emberfox, grey wolf, brown bear, duskmane lion |
+| Bird | crag eagle, crow, reed duck, moon owl, grey heron |
+| Fish | glimfin, reef shark, songwhale |
+| Insect | honeybees, shell beetle |
+| Livestock | camel, cow, horse, chicken, goat |
+| Fantastic | cinder wyrm (fireproof), lanternwing (glows at night), rimeback |
+
+- **Art** (`render/animalart.ts`): nine procedural body templates (quad, hopper, bird, wader,
+  fish, whale, bee, beetle, moth), shaded from the top-left with a soft coloured outline,
+  4-frame walk + idle + sleep, winter coats. Predators have a forward eye and a tooth; prey
+  have a side eye with a catch-light. Class icons appear in the Codex, inspect and hover.
+- **Ecology** (`sim/agents.ts`, `Ecology`): a spatial grid rebuilt each tick. Herds, packs,
+  flocks, schools and swarms follow a leader. Prey flee together, predators hunt as a pack and
+  kill near the target. Everything keeps away from lava and vents (except fireproof animals).
+  Animals sleep outside their active hours, hibernators sleep through winter, migrants leave
+  in Frostwane and return in spring. Breeding happens in spring and summer, capped per
+  species. Cities of tier 1+ keep livestock from their people's list near town; a destroyed
+  city's livestock go feral.
+- **UI**: spawn powers are generated from the data, each with the animal's own voice. The
+  Divine Eye shows class, state (grazing, fleeing, hunting, sleeping, hibernating…), coat
+  variant, age, condition and group size. Hovering with the Divine Eye shows a tooltip. The
+  Codex creatures tab has class filters, variants, food-web lines and a "hear it" button.
+- **Tests** (`tests/animals.test.ts`, 16): data coverage, diet and prey rules, unique
+  silhouettes, variant rarity, habitat for fish and deer, herd cohesion, a herd fleeing
+  together, pack kills, tight schools, fire avoidance, day/night sleep, hibernation and
+  migration, livestock tether, breeding cap, determinism. Full suite: 122/122.
+- **Fix**: settlers could be steered off the map edge (caught by the soak). `steer` now clamps.
+
+**Performance**: `bench-civ.cjs` 60.1 fps (p95 16.7 ms), 1.5k agents (populations are now
+capped by the ecology), sim 0.7 ms/tick.
+
+**Screenshots**: `bestiary.png`, `bestiary-gray.png` (`node scripts/bestiary.cjs`),
+`24-wildlife.png`, `25-animal-inspect.png`, `26-codex-creatures.png`
+(`node scripts/shots-animals.cjs`).
+
 ## Next: Milestone 3 — Life
 
 Plants that grow and spread, herbivore/predator food webs, hunger and reproduction, fire and the

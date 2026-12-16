@@ -1,5 +1,6 @@
 /** Peoples codex, chronicle modal and the live events feed. */
 import { synth } from "../audio/synth";
+import { ANIMAL_BY_KEY, ANIMAL_CLASSES, ANIMAL_LIST, predatorsOf, type AnimalDef } from "../content/animals";
 import { PEOPLES, SKILL_KEYS, VALUE_KEYS } from "../content/peoples";
 import { SPECIES } from "../content/species";
 import type { Game } from "../game";
@@ -7,7 +8,7 @@ import { CITY_ICONS, cityArt } from "../render/citygen";
 import { calendar } from "../sim/calendar";
 import type { CivEvent } from "../sim/civ/types";
 import { relabel } from "./govpanel";
-import { h, icon } from "./dom";
+import { animalIconURL, h, icon } from "./dom";
 import { modal } from "./modals";
 
 function artImg(style: Parameters<typeof cityArt>[0], tier: number, scale = 2): HTMLCanvasElement {
@@ -81,12 +82,16 @@ export function showCodex(game: Game, focus = 0, tab: "peoples" | "creatures" = 
       ),
     );
   };
+  let clsFilter = "";
   const renderCreatures = () => {
-    body.replaceChildren(h("div", { class: "creature-list" }, ...SPECIES.filter((s) => (s.kind ?? "creature") !== "folk").map((s) => {
-      const known = game.discovered.has(s.key) || s.kind === "vehicle";
-      return h("div", { class: "creature" }, icon(known ? s.key : "mystery", "icon big", !known),
-        h("div", {}, h("b", {}, known ? s.name : "???"), h("p", { class: "muted small" }, known ? s.lore : "Not yet witnessed.")));
-    })));
+    const filter = h("div", { class: "creature-filter" }, h("button", { class: `px-btn${clsFilter ? "" : " active"}`, onclick: () => { clsFilter = ""; renderCreatures(); } }, "All"),
+      ...Object.entries(ANIMAL_CLASSES).map(([k, c]) => h("button", { class: `px-btn${clsFilter === k ? " active" : ""}`, title: c.name, onclick: () => { clsFilter = k; renderCreatures(); } },
+        icon(`cls_${k}`), c.name)));
+    const known = ANIMAL_LIST.filter((a) => game.discovered.has(a.key)).length;
+    const list = h("div", { class: "creature-list" }, ...ANIMAL_LIST.filter((a) => !clsFilter || a.cls === clsFilter).map((a) => animalCard(a, game.discovered.has(a.key))),
+      ...(clsFilter ? [] : SPECIES.filter((s) => s.kind === "vehicle").map((s) =>
+        h("div", { class: "creature" }, icon(s.key, "icon big"), h("div", {}, h("b", {}, s.name), h("p", { class: "muted small" }, s.lore))))));
+    body.replaceChildren(h("p", { class: "muted small" }, `${known} of ${ANIMAL_LIST.length} species witnessed.`), filter, list);
   };
   for (const [id, label] of [["peoples", "Peoples"], ["creatures", "Creatures"]] as const) {
     tabs.append(h("button", { class: `px-btn${id === tab ? " active" : ""}`, "data-codex": id, onclick: () => {
@@ -99,6 +104,41 @@ export function showCodex(game: Game, focus = 0, tab: "peoples" | "creatures" = 
   modal(h("h2", {}, "Codex"), tabs, body).classList.add("wide");
   if (tab === "peoples") renderPeople(focus);
   else renderCreatures();
+}
+
+const ACTIVE: Record<string, string> = { day: "Active by day", night: "Active by night", dusk: "Active at dusk and dawn", any: "Active at all hours" };
+const WINTER: Record<string, string> = { migrate: "Migrates in winter", hibernate: "Hibernates in winter", coat: "Grows a winter coat", none: "Unchanged by winter" };
+const GROUP: Record<string, string> = { herd: "Herd", pack: "Pack", flock: "Flock", school: "School", swarm: "Swarm", solitary: "Solitary" };
+
+export function animalFacts(a: AnimalDef): string[] {
+  const g = a.group.kind === "solitary" ? "Solitary" : `${GROUP[a.group.kind]} of ${a.group.min}\u2013${a.group.max}`;
+  const prey = (a.prey ?? []).map((k) => ANIMAL_BY_KEY.get(k)?.name ?? k);
+  const preds = predatorsOf(a.key).map((p) => p.name);
+  return [
+    `${a.size[0].toUpperCase()}${a.size.slice(1)} \u00b7 ${a.diet} \u00b7 ${g}`,
+    `${ACTIVE[a.active]} \u00b7 ${WINTER[a.winter]}`,
+    `Lives in: ${a.habitat.join(", ")}${a.fireproof ? " \u00b7 fireproof" : ""}`,
+    ...(prey.length ? [`Hunts: ${prey.join(", ")}`] : []),
+    ...(preds.length ? [`Hunted by: ${preds.join(", ")}`] : []),
+    ...(a.keptBy?.length ? [`Kept by: ${a.keptBy.map((k) => PEOPLES.find((p) => p.key === k)?.name ?? k).join(", ")}`] : []),
+  ];
+}
+
+export function classBadge(a: AnimalDef): HTMLElement {
+  const c = ANIMAL_CLASSES[a.cls];
+  return h("span", { class: "cls-badge", style: `color:${c.color}` }, icon(`cls_${a.cls}`), c.name);
+}
+
+function animalCard(a: AnimalDef, known: boolean): HTMLElement {
+  if (!known) return h("div", { class: "creature" }, icon(a.key, "icon big", true),
+    h("div", {}, h("b", {}, "???"), " ", classBadge(a), h("p", { class: "muted small" }, "Not yet witnessed.")));
+  const variants = h("div", { class: "variants" }, ...a.variants.map((v, i) =>
+    h("img", { class: "icon", src: animalIconURL(a.id, false, i), title: `${v.name}${v.rare ? " (rare)" : ""}`, alt: v.name })));
+  return h("div", { class: "creature" }, icon(a.key, "icon big"),
+    h("div", {}, h("b", {}, a.name), " ", classBadge(a), " ",
+      h("button", { class: "px-btn tiny", title: "Hear it", onclick: () => synth.animal(a.sound) }, "\u266a"),
+      h("div", { class: "facts" }, ...animalFacts(a).map((t) => h("div", {}, t))), variants,
+      h("p", { class: "muted small" }, a.lore)));
 }
 
 function eventLine(ev: CivEvent): HTMLElement {

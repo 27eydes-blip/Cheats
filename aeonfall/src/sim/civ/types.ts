@@ -257,4 +257,6 @@ export interface EntityInfo {
   homeName: string;
   /** Citizens of the Republic of the Dunes: party affiliation (data keys; names are relabelled in the UI). */
   party?: { key: string; name: string; short: string; color: string; wing: string };
+  /** Animals: what it is doing, its colour variant and condition. */
+  animal?: { state: string; variant: number; energy: number; age: number; kept: boolean; group: number };
 }

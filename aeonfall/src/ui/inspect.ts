@@ -5,9 +5,13 @@ import { NODE_NAMES } from "../sim/civ/land";
 import { FEATURE_NAMES, Feature, GROUND_NAMES, SEA_LEVEL } from "../sim/constants";
 import { COVER_NAMES } from "../sim/seasons";
 import { CityPanel } from "./civpanel";
-import { h } from "./dom";
+import { h, icon } from "./dom";
+import { animalFacts, classBadge } from "./peoples";
+import { ANIMAL } from "../content/animals";
+import { synth } from "../audio/synth";
 import { partyLabel } from "./govpanel";
 
+const GROUP_LABEL: Record<string, string> = { herd: "Herd", pack: "Pack", flock: "Flock", school: "School", swarm: "Swarm" };
 const RIVER_NAMES = ["", "Stream", "River", "Great river", "Lake"];
 const ROLE_NAMES = ["", "Citizen", "Settler", "Soldier", "Raider", "Caravan", "Ship"];
 
@@ -69,6 +73,21 @@ export class InspectPanel {
             box.append(h("div", { class: "row" }, h("span", {}, "Party"),
               h("span", {}, h("span", { class: "chip inline", style: `background:${info.party.color}` }), ` ${l.short}${info.party.key === "dunesrep" ? ` (${info.party.wing})` : ""}`)));
           }
+        });
+      } else if (ANIMAL[ent.species]) {
+        const a = ANIMAL[ent.species]!;
+        const box = h("div", {});
+        parts.push(h("h3", { style: "margin-top:10px" }, icon(a.key, "icon"), ` ${a.name} `), classBadge(a), box,
+          h("div", { class: "facts" }, ...animalFacts(a).map((t) => h("div", {}, t))), h("div", { class: "lore" }, a.lore));
+        synth.animal(a.sound);
+        void this.game.entityInfo(ent.x, ent.y, 0.6).then((info) => {
+          const A = info?.animal;
+          if (!A) return;
+          const v = a.variants[A.variant] ?? a.variants[0];
+          box.append(row("Doing", A.state), row("Coat", `${v.name}${v.rare ? " \u2605 rare" : ""}`),
+            row("Age", `${A.age.toFixed(1)} of ~${a.life} years`), row("Condition", A.energy > 0.66 ? "Well fed" : A.energy > 0.33 ? "Peckish" : "Starving"));
+          if (a.group.kind !== "solitary") box.append(row(GROUP_LABEL[a.group.kind] ?? "Group", `${A.group} nearby`));
+          if (info!.homeName) box.append(row("Kept by", info!.homeName));
         });
       } else {
         parts.push(h("h3", { style: "margin-top:10px" }, sp.name), row("Diet", sp.diet), h("div", { class: "lore" }, sp.lore));

@@ -334,6 +334,7 @@ export class Game {
     for (let o = 0; o < e.length; o += ENT_STRIDE) {
       const key = SPECIES[e[o + 4]]?.key;
       if (!key || this.discovered.has(key)) continue;
+      if (e[o + 5] & 512) continue; // migrated away for the winter: not visible
       const x = e[o] * TILE_PX;
       const y = e[o + 1] * TILE_PX;
       if (x >= x0 && x <= x1 && y >= y0 && y <= y1) {
@@ -360,6 +361,6 @@ export class Game {
         best = o;
       }
     }
-    return best < 0 ? null : { species: e[best + 4], x: e[best], y: e[best + 1], role: e[best + 5] >> 2 };
+    return best < 0 ? null : { species: e[best + 4], x: e[best], y: e[best + 1], role: (e[best + 5] >> 2) & 7 };
   }
 }

@@ -1,5 +1,28 @@
 import { ICONS } from "../render/icons";
 import { bakeURL } from "../render/pixelart";
+import { ANIMAL_BY_KEY } from "../content/animals";
+import { animalFrame, F_IDLE } from "../render/animalart";
+
+/** An animal's idle frame, centred in a square and scaled ×3 (×4 for small ones). */
+export function animalIconURL(sp: number, silhouette: boolean, variant = 0): string {
+  const f = animalFrame(sp, variant, F_IDLE);
+  const side = Math.max(f.w, f.h);
+  const scale = side <= 9 ? 4 : side <= 13 ? 3 : 2;
+  const c = document.createElement("canvas");
+  c.width = c.height = side * scale;
+  const ctx = c.getContext("2d")!;
+  const tmp = document.createElement("canvas");
+  tmp.width = f.w;
+  tmp.height = f.h;
+  const t = tmp.getContext("2d")!;
+  const img = t.createImageData(f.w, f.h);
+  const px = new Uint32Array(img.data.buffer);
+  for (let i = 0; i < px.length; i++) px[i] = silhouette && f.data[i] >>> 24 ? 0xff3a3350 : f.data[i];
+  t.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(tmp, Math.floor((side - f.w) / 2) * scale, (side - f.h) * scale, f.w * scale, f.h * scale);
+  return c.toDataURL();
+}
 
 type Attrs = Record<string, string | number | boolean | ((ev: Event) => void) | undefined>;
 
@@ -23,7 +46,8 @@ export function iconURL(name: string, silhouette = false): string {
   const key = `${name}:${silhouette}`;
   let url = iconCache.get(key);
   if (!url) {
-    url = bakeURL(ICONS[name] ?? ICONS.mystery, 4, silhouette);
+    const an = ANIMAL_BY_KEY.get(name);
+    url = an ? animalIconURL(an.id, silhouette) : bakeURL(ICONS[name] ?? ICONS.mystery, 4, silhouette);
     iconCache.set(key, url);
   }
   return url;

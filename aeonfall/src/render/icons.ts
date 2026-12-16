@@ -64,3 +64,12 @@ export const ICONS: Record<string, string[]> = {
 for (const k of ["stonekin", "tidewrights", "greenfolk", "dunewalkers", "ashborn"]) ICONS[`folk_${k}`] = CREATURE_SPRITES[k][0];
 ICONS.crown = ["........", "y..y..y.", "yy.y.yy.", "yyyyyyy.", "yrYyYry.", "yyyyyyy.", "YYYYYYY.", "........"];
 ICONS.scroll = ["........", ".ssssss.", "sSwwwwS.", ".swkkws.", ".swwwws.", ".swkkws.", "sSwwwwS.", ".ssssss."];
+
+// Animal class icons (shown in the Codex, the Divine Eye and on hover).
+ICONS.cls_herbivore = ["........", ".....ll.", "...llll.", "..lleel.", ".lleell.", ".leell..", ".ne.....", "n......."];
+ICONS.cls_predator = ["........", "rrrrrrr.", "rwrwrwr.", "rwrwrwr.", ".w.w.w..", "........", ".w.w.w..", "rwrwrwr."];
+ICONS.cls_bird = ["........", "b.......", "bb....b.", ".bb..bb.", "..bbbb..", "...bb...", "...b....", "........"];
+ICONS.cls_fish = ["........", "........", "c..ccc..", "cccccckc", "ccccccc.", "c..ccc..", "........", "........"];
+ICONS.cls_insect = ["........", ".t...t..", "..t.t...", ".yyyyy..", "yykykyy.", ".yyyyy..", "..k.k...", "........"];
+ICONS.cls_livestock = ["...n....", "..nNn...", ".nNNNn..", "nNsssNn.", ".NsnsN..", ".NsnsN..", ".NNNNN..", "........"];
+ICONS.cls_fantasy = ["...p....", "...p....", "..pmp...", "ppmmmpp.", ".pmmmp..", ".pp.pp..", ".p...p..", "........"];

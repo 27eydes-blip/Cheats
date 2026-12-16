@@ -49,6 +49,51 @@ class Synth {
   discover() {
     [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, "triangle", 0.06, 0, i * 0.09));
   }
+  /** A species' call, from its data (see animals.json "sound"). */
+  animal(snd: { wave: OscillatorType; f: number; slide: number; dur: number; vol: number; rep?: number; gap?: number; vib?: number; noise?: number }) {
+    if (this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const reps = snd.rep ?? 1;
+    for (let k = 0; k < reps; k++) {
+      const t = ctx.currentTime + k * (snd.dur + (snd.gap ?? 0.05));
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = snd.wave;
+      o.frequency.setValueAtTime(snd.f, t);
+      if (snd.slide) o.frequency.linearRampToValueAtTime(Math.max(20, snd.f + snd.slide), t + snd.dur);
+      if (snd.vib) {
+        const lfo = ctx.createOscillator();
+        const lg = ctx.createGain();
+        lfo.frequency.value = snd.vib;
+        lg.gain.value = snd.f * 0.04;
+        lfo.connect(lg).connect(o.frequency);
+        lfo.start(t);
+        lfo.stop(t + snd.dur + 0.02);
+      }
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(snd.vol, t + Math.min(0.03, snd.dur / 4));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + snd.dur);
+      o.connect(g).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + snd.dur + 0.02);
+      if (snd.noise) {
+        // A breathy layer for growls and roars.
+        const n = Math.floor(ctx.sampleRate * snd.dur);
+        const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const f = ctx.createBiquadFilter();
+        f.type = "lowpass";
+        f.frequency.value = snd.f * 4;
+        const ng = ctx.createGain();
+        ng.gain.value = snd.vol * snd.noise;
+        src.connect(f).connect(ng).connect(ctx.destination);
+        src.start(t);
+      }
+    }
+  }
   undo() { this.tone(500, 0.08, "triangle", 0.05, -250); }
 }
 
