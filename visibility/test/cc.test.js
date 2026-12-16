@@ -873,6 +873,7 @@ test('owners money tab: revenue, monthly revenue, caller pay, fees, expenses, pr
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
   const lawyer = (await api('sam', 'POST', '/expenses', { label: 'Lawyer', amount: 1500, date: today })).body.id;
   const tools = (await api('tristan', 'POST', '/expenses', { label: 'Tools', amount: '114.50', date: today, monthly: true })).body.id;
+  assert.ok((await env.DB.prepare('SELECT max(spent_at) t FROM expenses').first('t')) <= Date.now(), 'an expense dated today is never in the future, at any time of day');
 
   m = (await api('sam', 'GET', '/money')).body;
   assert.equal(m.revenue.cents, 100000 + 200000 + 50000);
