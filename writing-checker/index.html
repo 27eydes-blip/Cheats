@@ -471,7 +471,9 @@ function findHits(text, cats = enabledCats, rules = RULES) {
 }
 // Weighted hints per 100 words: low=1, medium=2, high=3. Rules with densityMinRatePer100 (em dashes)
 // count only when their own rate is above that value; they are still highlighted either way.
-function density(hits, words) {
+// raw = true: no free first hit and no cap (used only by the voice comparison, which compares with the writer's own
+// past writing; the score, band and "not enough text" logic use the capped version).
+function density(hits, words, raw = false) {
   if (!words) return 0;
   const perRule = {}; hits.forEach(h => (perRule[h.rule.id] ||= []).push(h));
   let total = 0;   // in hints per 100 words
@@ -479,8 +481,8 @@ function density(hits, words) {
     const r = list[0].rule, gate = r.densityMinRatePer100;
     if (gate && list.length / words * 100 <= gate()) continue;
     // densityFree: the first N hits of a rule add nothing; densityCapPer100: a rule's total is capped
-    let add = list.slice(r.densityFree || 0).reduce((a, h) => a + h.w, 0) / words * 100;
-    if (r.densityCapPer100) add = Math.min(add, r.densityCapPer100());
+    let add = list.slice(raw ? 0 : r.densityFree || 0).reduce((a, h) => a + h.w, 0) / words * 100;
+    if (r.densityCapPer100 && !raw) add = Math.min(add, r.densityCapPer100());
     total += add;
   }
   return total;
@@ -576,7 +578,7 @@ function features(text) {
     firstPerson: count(text,/\b(I|me|my|mine|we|us|our)\b/g)/n*100,
     commas: count(text,/,/g)/Math.max(sents.length,1),
     dashes: count(text,/—|[ \t]–[ \t]|[ \t]--[ \t]/g)/n*100,
-    flags: density(findHits(text), w.length),
+    flags: density(findHits(text), w.length, true),   // uncapped: compared with the writer's own past writing
     paraLen: mean(paragraphs(text).map(p => wordsOf(p.text).length)),
     questions: sents.length ? sents.filter(x => /\?["”’')]*$/.test(x)).length / sents.length * 100 : 0,
     exclaims: sents.length ? sents.filter(x => /!["”’')]*$/.test(x)).length / sents.length * 100 : 0,
@@ -931,6 +933,15 @@ function runSelfTest() {
   const heavy = "Furthermore, a. Moreover, b. Additionally, c. Consequently, d. Hence, e. Nevertheless, f. In conclusion, g. " + "word ".repeat(128);
   const hh = findHits(heavy, all), hd = density(hh, wordsOf(heavy).length);
   check("(b) heavy transitions: still highlighted and counted, transitions capped at 1.5", hh.filter(h => h.rule.id === "transition").length === 6 && hh.some(h => h.rule.id === "wrap-up") && hd > 1.5 && hd <= 1.5 + 100 / wordsOf(heavy).length + 1e-9, hd.toFixed(2));
+  // voice comparison uses uncapped density for its pattern row; score and band stay capped
+  const vRow = (past, draft) => { const r = compareVoice(past, draft); return r.table.match(/Pattern density per 100 words<\/td><td>[^<]*<\/td><td>[^<]*<\/td><td[^>]*>([^<]*)/)[1]; };
+  const plain = "We walked to the river and sat on the bank for a while. The water was cold and fast. " + "We talked about the summer and what we would do next. ".repeat(8);
+  const trDraft = ["Furthermore", "Moreover", "Additionally", "Consequently", "Hence", "Moreover", "Furthermore", "Additionally"].map(t => `${t}, we talked about the summer and the river.`).join(" ") + " " + "We sat on the bank for a while. ".repeat(4);
+  check("voice: 8 transitions vs past writing with none reads Higher", vRow(plain, trDraft) === "Higher", vRow(plain, trDraft));
+  const trPast = ["Moreover", "Furthermore", "Additionally", "Hence", "Consequently", "Moreover", "Furthermore", "Additionally"].map(t => `${t}, the town had a small market.`).join(" ") + " " + "Nothing else happened that year in the town by the river. ".repeat(4);   // 8 per 100 words
+  check("voice: 8 transitions vs past writing with 8 per 100 words reads Close", vRow(trPast, trDraft) === "Close", `${features(trPast).flags.toFixed(1)} vs ${features(trDraft).flags.toFixed(1)}`);
+  const capHits = findHits(trDraft, all), capD = density(capHits, wordsOf(trDraft).length);
+  check("voice: capped score and band for that draft are unchanged (transitions capped at 1.5)", Math.abs(capD - 1.5) < 1e-9 && features(trDraft).flags > capD && densityLabel(capD, plainWordCount(trDraft)) === NOT_ENOUGH && densityLabel(capD, 150) === "low", `${capD.toFixed(2)} / raw ${features(trDraft).flags.toFixed(2)}`);
   // (c) spelled-out numbers and everyday concrete nouns count as specific; generic prose (incl. pronoun "one") is still vague
   const blog = "But then around day nine it started bubbling and doubling and I got weirdly emotional about it, and after that I ate half of it standing at the counter with butter and nobody really told me how long it would take to get it right.";
   check("(c) 'day nine', 'counter', 'butter' count as specific", vagueParagraphs(blog).length === 0);
