@@ -85,7 +85,13 @@
 <body>
 <main>
   <h1>Writing Checker</h1>
-  <p class="sub">Paste your draft. This page marks patterns readers often link to AI writing and explains each one. It doesn't rewrite anything, so the edits are yours to make. Nothing leaves your browser.</p>
+  <p class="sub">Paste your draft to get style hints: wording and habits that can make writing sound generic or less like you. Each hint explains itself. This page never rewrites your text, so every edit is yours.</p>
+  <div class="disclaimer" role="note" aria-label="About this tool">
+    <strong>Style hints, not proof.</strong> This tool cannot tell whether AI was used, and neither can any detector with certainty.
+    Human writers use these patterns all the time, and non-native English writers are flagged more often by AI detectors.
+    Treat every highlight as a suggestion you're free to ignore.
+    <br><strong>Private:</strong> everything runs in this page. Your text is never sent anywhere.
+  </div>
 
   <label class="field" for="in">Your draft</label>
   <textarea id="in" placeholder="Paste your new draft here..."></textarea>
@@ -94,7 +100,7 @@
     <p class="sub" style="margin:8px 0">Paste things you wrote before, like old essays or assignments. 500 or more words gives the best comparison. The checker shows where this draft doesn't sound like you.</p>
     <label class="field" for="past">Your past writing</label>
     <textarea id="past" placeholder="Paste your earlier writing here..." style="min-height:160px"></textarea>
-    <label class="sub" style="display:block;margin-top:6px"><input type="checkbox" id="remember"> Remember this on this device (saved only in your browser)</label>
+    <label class="sub" style="display:block;margin-top:6px"><input type="checkbox" id="remember"> Remember my past writing on this device. It's stored only in this browser's local storage (never uploaded) and deleted when you untick this box.</label>
   </details>
   <fieldset id="cats"><legend class="sub" style="margin:0">Check for (untick any you don't want flagged):</legend></fieldset>
   <button id="go">Check it</button>
@@ -106,11 +112,11 @@
     <button class="secondary" id="copyBtn" type="button">Copy report</button>
     <span id="copyStatus" class="sub" aria-live="polite"></span>
 
-    <h2>What to look at</h2>
+    <h2>Ways to make this sound more like you</h2>
     <ul class="notes" id="notes"></ul>
 
     <div id="flagsWrap" class="hidden">
-      <h2>Each flagged spot</h2>
+      <h2>Each style hint</h2>
       <p class="sub" style="margin:0 0 8px">Click one to jump to it in your text.</p>
       <ul class="flags" id="flags"></ul>
     </div>
@@ -138,7 +144,7 @@
 
     <h2>Your text, marked up</h2>
     <div class="legend" id="legend"></div>
-    <p class="sub" style="margin:0 0 8px">Hover over, tap, or Tab to a highlight to see why it was flagged.
+    <p class="sub" style="margin:0 0 8px">Hover over, tap, or Tab to a highlight to see the hint.
       <button class="secondary" id="sideBtn" type="button" aria-pressed="false" style="margin:6px 0 0">Show original side by side</button></p>
     <div class="views" id="views">
       <div id="origWrap" class="hidden"><h3>Original (unchanged)</h3><div class="pane" id="orig" aria-label="Original text"></div></div>
@@ -174,10 +180,10 @@ const RULES = [
     explain:"Formal transition. Most people just start the sentence, or use \"also\" or \"so.\"",
     re:/\b(furthermore|moreover|consequently|additionally|nevertheless|subsequently|hence)\b/gi },
   { id:"ai-words", cat:"vocab", weight:"medium", label:"Overused word",
-    explain:"A word that shows up far more in AI text than in everyday writing. Try a plainer word, or say the specific thing you mean.",
+    explain:"A word that shows up far more in generated and corporate text than in everyday writing. A plainer word, or the specific thing you mean, usually sounds more like you.",
     re:/\b(delve[sd]?|delving|tapestry|nuanced|landscape|navigat(e|es|ed|ing)|crucial|multifaceted|underscore[sd]?|underscoring|testament|pivotal|realm|intricate|intricacies|foster(s|ed|ing)?|leverag(e|es|ed|ing)|robust|seamless(ly)?|paramount|showcas(e|es|ed|ing)|embark(s|ed)?|vibrant|holistic|meticulous(ly)?|invaluable|ever-(evolving|changing|growing|present|shifting)|in essence|resonate[sd]?|profound(ly)?|commendable|noteworthy)\b/gi },
   { id:"rich-tapestry", cat:"vocab", weight:"high", label:"\"Rich tapestry\"",
-    explain:"\"A rich tapestry\" is one of the best-known AI clichés. Describe the actual mix of things you mean.",
+    explain:"\"A rich tapestry\" is one of the best-known writing clichés. Describe the actual mix of things you mean.",
     re:/\b(a )?rich tapestry( of)?\b/gi },
   // ---- formula phrases
   { id:"hedge", cat:"phrases", weight:"medium", label:"Hedge phrase",
@@ -187,16 +193,16 @@ const RULES = [
     explain:"Stock commentary phrase. Explain what the evidence actually shows instead.",
     re:/\bthis (demonstrates|highlights|emphasizes|underscores|illustrates|showcases|reflects) (that|how|the importance of|the need for)\b/gi },
   { id:"not-x-its-y", cat:"phrases", weight:"high", label:"\"Not just X, it's Y\"",
-    explain:"\"Not just X, it's Y\" setup. This is one of the most recognized AI patterns. Just say what it is.",
+    explain:"\"Not just X, it's Y\" setup. It's one of the most recognizable stock patterns. Saying what it is directly usually sounds more like you.",
     re:/\b(is|was|are|were)n['’]?t (just|only|merely|simply) [^.!?]{1,60}?[,;—–-]\s*(it|they|this|that)['’]?(s| is| are| was| were)\b/gi },
   { id:"not-about", cat:"phrases", weight:"high", label:"\"It's not about X, it's about Y\"",
-    explain:"\"It's not about X, it's about Y\" is a stock AI framing. State your point directly.",
+    explain:"\"It's not about X, it's about Y\" is a stock framing. Stating your point directly usually lands better.",
     re:/\b(it['’]s|it is) not (just )?about\b[^.!?]{1,60}?[,;—–-]\s*(it['’]s|it is) (all )?about\b/gi },
   { id:"testament", cat:"phrases", weight:"high", label:"\"Serves as a testament\"",
     explain:"\"Serves as a testament/reminder\" is a stock phrase. Say what it shows, in your own words.",
     re:/\b(serves?|served|serving) as (a |an )?(testament|reminder|reflection|symbol|beacon)\b/gi },
   { id:"stands-as", cat:"phrases", weight:"medium", label:"\"Stands as\"",
-    explain:"\"Stands as a...\" is a grand-sounding phrase AI uses a lot. \"Is\" usually works.",
+    explain:"\"Stands as a...\" is a grand-sounding stock phrase. \"Is\" usually works.",
     re:/\b(stands?|stood|standing) as (a|an|the)\b/gi },
   { id:"crucial-role", cat:"phrases", weight:"high", label:"\"Plays a crucial role\"",
     explain:"\"Plays a crucial/vital role\" is vague filler. Say what it actually does.",
@@ -218,17 +224,17 @@ const RULES = [
     check: m => m.slice(1,4).filter(x => x.length >= 5 && ADJECTIVE.test(x)).length >= 2 },   // "tired, hungry, and cold" passes
   // ---- dashes
   { id:"em-dash", cat:"dashes", weight:"low", label:"Em dash", min:2,
-    explain:"Em dash. A lot of these is a well-known AI habit. Try a comma, a period, or parentheses. (Turn this category off if you naturally write with dashes.)",
+    explain:"Em dash. A lot of these is a well-known pattern. Try a comma, a period, or parentheses. (Turn this category off if you naturally write with dashes.)",
     re:/—|[ \t]–[ \t]|[ \t]--[ \t]/g },
   // ---- formatting
   { id:"colon-leadin", cat:"format", weight:"medium", label:"Colon lead-in",
     explain:"Colon lead-in like \"Here's the thing:\". Just say the thing.",
     re:/\b(here['’]s the thing|the (key|bottom line|truth|reality|answer|result) is|the takeaway)\s*:/gi },
   { id:"markdown", cat:"format", weight:"high", label:"Markdown bold or heading",
-    explain:"Markdown bold (**like this**) or a # heading. These show up when text is pasted from a chatbot.",
+    explain:"Markdown bold (**like this**) or a # heading. Leftover formatting like this usually comes from pasting and looks out of place in an essay.",
     re:/\*\*[^*\n]+\*\*|^#{1,6} .*$/gm },
   { id:"mixed-quotes", cat:"format", weight:"low", label:"Mixed quote styles", zonesOk:true,
-    explain:"Mixed quote styles. Some quotes are curly and some are straight, which often means part of the text was pasted from somewhere else.",
+    explain:"Mixed quote styles. Some quotes are curly and some are straight, which usually happens when text comes from different apps. Making them consistent looks tidier.",
     find: text => {
       const out = [], add = re => { let m; while ((m = re.exec(text))) out.push([m.index, m.index + 1]); };
       if (/[“”]/.test(text) && /"/.test(text)) add(/[“”]/g);
@@ -246,7 +252,7 @@ const RULES = [
     explain:"Wrap-up phrase. Ending by repeating the intro is a common pattern. End on your own point instead.",
     re:/\b(in conclusion|to sum up|in summary|all in all)\b/gi },
   { id:"chatbot-filler", cat:"framing", weight:"high", label:"Chatbot filler",
-    explain:"Chatbot-style filler (\"Certainly!\", \"Great question\"). These only make sense in a chat, not an essay.",
+    explain:"Chatbot-style filler (\"Certainly!\", \"Great question\"). These belong in a chat, not in an essay.",
     re:/\b(?:certainly|absolutely|of course|sure)!|\bgreat question\b|\bI hope this helps\b|\bas an AI\b|\blet['’]s dive in\b|\bhere['’]s (?:a|an|the) (?:breakdown|overview|summary)\b/gi },
 ];
 const ruleById = Object.fromEntries(RULES.map(r => [r.id, r]));
@@ -476,10 +482,10 @@ function analyze(text) {
   if (f.cv<0.35 && f.sents>=5) note(`Your sentences are all about the same length (around ${f.avg.toFixed(0)} words each). Detectors call this low "burstiness." Mix in some short ones and a few longer ones.`);
   if (pcv!==null && pcv<0.25) note("Your paragraphs are almost the same size. Real writing usually varies more.");
   if (repeatStarts.length) note("Several sentences start the same way: "+repeatStarts.map(([w,n])=>`"${w}..." (${n}x)`).join(", ")+".", `${repeatStarts.length} sentence opening(s) repeated 3+ times.`);
-  if (by.vocab>=3) note(`${by.vocab} stiff or overused words. One here and there is fine, but this many stands out. Swap them for words you'd actually say out loud.`);
-  if (by.phrases+by.lists>=2) note("Several formula phrases. Cut them, or replace them with your actual reasoning.");
-  if (by.framing) note("Generic opener, closer, or chatbot filler found. Open with something specific to your topic, and end on your own point, not a recap.");
-  if (vague.length) note(`${vague.length} paragraph${vague.length>1?"s have":" has"} very few names, numbers, dates, or quotes. Vague, general claims are one of the main things teachers notice. Add a specific example, a source, or something from class.`);
+  if (by.vocab>=3) note(`${by.vocab} stiff or overused words. One here and there is fine. Swapping some for words you'd actually say out loud will sound more like you.`);
+  if (by.phrases+by.lists>=2) note("Several stock phrases. Replacing them with your own reasoning will sound more like you.");
+  if (by.framing) note("There's a generic opener, closer, or chat-style phrase. Opening with something specific and ending on your own point usually sounds more like you.");
+  if (vague.length) note(`${vague.length} paragraph${vague.length>1?"s have":" has"} very few names, numbers, dates, or quotes. Specific details are what make writing sound like you. Try adding an example, a source, or something from class.`);
   if (f.firstPerson===0 && f.words>150) note("There's no first-person voice at all. If the assignment allows it, add your own view or experience.");
   if (f.contractions===0 && f.words>200) note("No contractions at all (don't, it's, can't). That's normal for formal essays, but if you usually use them, the draft will read stiffer than you.");
   const reps = repeatedPhrases(text);
@@ -487,8 +493,8 @@ function analyze(text) {
   const tr = transitionUse(text), heavy = Object.entries(tr.used).filter(([,n]) => n >= 3);
   if (heavy.length) note(`Over-used transition${heavy.length>1?"s":""}: ${heavy.map(([t,n])=>`"${t}" starts ${n} sentences`).join(", ")}.`);
   else if (tr.sents >= 6 && tr.share > 0.25) note(`${Math.round(tr.share*100)}% of sentences open with a transition word (however, also, therefore...). Try starting more of them with the actual subject.`);
-  note("Check every quote, statistic, and source against the real thing. Made-up citations are the fastest way to get caught.");
-  if (hits.length===0 && !vague.length && notes.length===1) notes.unshift({text:"Nothing major flagged. Nice.", report:"Nothing major flagged."});
+  note("Double-check every quote, statistic, and source against the original. Accurate sources make your work stronger and easier to trust.");
+  if (hits.length===0 && !vague.length && notes.length===1) notes.unshift({text:"No style hints came up. That doesn't prove anything either way; it just means none of these patterns showed up.", report:"No style hints came up."});
 
   return { html:render(text,hits,vague), hits, dens, vague, notes, f, reps, stats:[
     [f.words,"words"], [f.sents,"sentences"], [f.avg.toFixed(1),"avg words / sentence"],
@@ -579,7 +585,7 @@ function runCheck() {
   const r=analyze(t), past=$("past").value;
   const v = past.trim() ? compareVoice(past,t) : null;
   if (v && Math.abs(v.gradeGap) >= 3) {
-    const msg=`Reading level: this draft is about grade ${v.b.grade.toFixed(1)}, but your past writing is about grade ${v.a.grade.toFixed(1)}. A jump that big is easy for a reader who knows your writing to notice.`;
+    const msg=`Reading level: this draft is about grade ${v.b.grade.toFixed(1)}, but your past writing is about grade ${v.a.grade.toFixed(1)}. If you want it to sound like you, try bringing it closer to how you usually write.`;
     r.notes.unshift({text:msg, report:msg});
   }
   last = { r, v };
@@ -649,7 +655,7 @@ let syncing=false;
 // Copy report: stats, notes and counts only. The draft itself is never included.
 function buildReport() {
   const {r, v} = last, L=[];
-  L.push("WRITING CHECKER REPORT", "(Style hints only. This report cannot show whether AI was used.)", "");
+  L.push("WRITING CHECKER REPORT", "(Style hints only. This report cannot show whether AI was used. Human writers trip these patterns too.)", "");
   L.push("STATS"); r.stats.forEach(([val,l])=>L.push(`- ${l}: ${val}`));
   L.push("", "CATEGORIES CHECKED: " + [...enabledCats].map(k=>CATEGORIES[k]).join("; "));
   L.push("", "WHAT TO LOOK AT"); r.notes.forEach(n=>L.push("- "+n.report));
