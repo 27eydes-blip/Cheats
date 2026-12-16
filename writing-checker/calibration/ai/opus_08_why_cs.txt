@@ -1,0 +1,13 @@
+The first program I ever wrote was supposed to help my grandmother remember her medications. She had started mixing up her pills, and my mom had made her a paper chart taped to the fridge, which she ignored. I was fourteen and had just finished an online Python course, so I decided I could fix this.
+
+What I built was terrible. It was a script that printed reminders to a terminal window my grandmother would never open, on a laptop she didn't know how to turn on. When I proudly showed it to her, she smiled politely and asked if it could make the font bigger. I realized I had solved a problem for myself, not for her.
+
+That moment has stayed with me more than any program I've written since, because it taught me what I now think computer science is really about. It isn't just writing code that runs. It's understanding a problem well enough that the solution actually fits the person who has it.
+
+I went back and tried again. I talked to my grandmother about her routine and learned that she always looked at her old flip phone in the morning to check the weather. So I rebuilt the project around text messages: simple, large-print reminders sent at the times she took each pill, with a reply she could send back to confirm. It took me two months, a lot of documentation I barely understood at first, and help from a forum full of patient strangers. She used it for three years.
+
+Since then, I've gone deeper. I've taken AP Computer Science, competed in my school's programming club, and spent last summer building a scheduling tool for the food bank where I volunteer, which replaced a spreadsheet that three different people had been editing at once. Each project taught me something new about algorithms or databases, but each also reinforced that first lesson. The hardest part is rarely the code. It's listening.
+
+I want to study computer science because I want to understand the foundations underneath the tools I've been piecing together: why some algorithms scale and others collapse, how systems stay reliable, how to design software that people with very different needs can actually use. I'm especially interested in human-computer interaction and accessibility, fields that sit right where my grandmother's question about font size lives.
+
+I know I have a lot to learn. But I've already learned that I love the cycle of building something, watching it fail in ways I didn't expect, and figuring out why. I want to spend the next four years getting better at that, and at making things that help the people they were made for.

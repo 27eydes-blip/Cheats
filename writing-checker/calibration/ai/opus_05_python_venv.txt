@@ -1,0 +1,76 @@
+Setting Up a Python Virtual Environment
+
+A virtual environment is an isolated Python installation for a single project. Packages you install inside it don't affect your system Python or other projects, which prevents version conflicts and makes your project easier to reproduce on another machine.
+
+Prerequisites
+
+You need Python 3.3 or later, which includes the built-in venv module. Check your version with:
+
+    python3 --version
+
+On Windows, use python instead of python3 in the commands below.
+
+1. Create the environment
+
+From your project's root directory, run:
+
+    python3 -m venv .venv
+
+This creates a folder named .venv containing a copy of the Python interpreter and its own site-packages directory. The name .venv is a common convention, but you can use any name.
+
+2. Activate the environment
+
+Activation adjusts your shell so that python and pip point to the environment.
+
+macOS and Linux:
+
+    source .venv/bin/activate
+
+Windows (Command Prompt):
+
+    .venv\Scripts\activate.bat
+
+Windows (PowerShell):
+
+    .venv\Scripts\Activate.ps1
+
+Once activated, your prompt will usually show the environment name, for example (.venv).
+
+Note: If PowerShell blocks the script, run Set-ExecutionPolicy -Scope CurrentUser RemoteSigned and try again.
+
+3. Install packages
+
+With the environment active, install packages as usual:
+
+    pip install requests
+
+To confirm where packages are going, run pip --version. The path should point inside .venv.
+
+4. Save your dependencies
+
+Record the exact packages and versions so others can recreate the environment:
+
+    pip freeze > requirements.txt
+
+To install from that file later:
+
+    pip install -r requirements.txt
+
+5. Deactivate
+
+When you're done working, return to your system Python with:
+
+    deactivate
+
+Best practices
+
+- Add .venv/ to your .gitignore. Commit requirements.txt, not the environment itself.
+- Create one environment per project.
+- If an environment breaks, delete the .venv folder and recreate it. It's disposable.
+- Most editors, including VS Code and PyCharm, detect .venv automatically. If not, point the editor's interpreter setting to .venv/bin/python (or .venv\Scripts\python.exe on Windows).
+
+Troubleshooting
+
+"No module named venv": On some Linux distributions, venv is packaged separately. Install it with sudo apt install python3-venv (Debian/Ubuntu).
+
+Packages installed but not found: Make sure the environment is activated in the same terminal where you're running your code.

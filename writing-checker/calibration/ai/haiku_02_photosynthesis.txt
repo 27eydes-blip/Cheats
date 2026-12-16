@@ -1,0 +1,11 @@
+How Photosynthesis Works
+
+Photosynthesis is the process plants, algae, and some bacteria use to turn light energy into chemical energy. It is the reason almost all life on Earth can run on energy from the Sun, and it is also the source of most of the oxygen in the atmosphere. The process happens mainly in the chloroplasts, small structures inside plant cells that contain a green pigment called chlorophyll.
+
+The overall process can be summarized with a simple equation. Carbon dioxide and water, in the presence of light, produce glucose and oxygen. In symbols, 6CO2 + 6H2O + light energy becomes C6H12O6 + 6O2. The glucose stores energy in chemical bonds, and the plant uses it for growth, repair, and reproduction.
+
+Photosynthesis happens in two main stages. The first stage is called the light-dependent reactions, and it takes place in the thylakoid membranes inside the chloroplast. Chlorophyll absorbs light, mostly in the blue and red wavelengths, which is why leaves look green: green light is reflected rather than absorbed. The energy from the light is used to split water molecules, which releases oxygen as a byproduct. This stage also produces two energy-carrying molecules, ATP and NADPH.
+
+The second stage is the Calvin cycle, sometimes called the light-independent reactions because it does not directly need light. It takes place in the stroma, the fluid surrounding the thylakoids. Here, the enzyme RuBisCO fixes carbon dioxide from the air into an organic molecule. The ATP and NADPH from the first stage provide the energy and electrons needed to convert these molecules into sugars like glyceraldehyde-3-phosphate, which can later be combined into glucose.
+
+A helpful way to remember the process is to think of the light reactions as charging batteries and the Calvin cycle as using those batteries to build sugar. Students often confuse the two stages, so it helps to focus on where each one happens and what it needs. Factors such as light intensity, carbon dioxide concentration, and temperature all affect how fast photosynthesis occurs, and experiments that change one factor at a time are a common way to study them in class.

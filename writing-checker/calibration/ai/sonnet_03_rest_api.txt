@@ -1,0 +1,55 @@
+What Is a REST API? A Beginner's Guide
+
+An API (Application Programming Interface) is a way for one piece of software to talk to another. A REST API is a specific style of API that uses the same rules as the web itself. If you've ever loaded a web page, you've already used the core idea behind it.
+
+The restaurant analogy
+
+Imagine you're at a restaurant. You (the client) don't walk into the kitchen. Instead, you tell the waiter what you want, the waiter takes your request to the kitchen (the server), and then brings back your food (the response). A REST API is the waiter: it defines how you can ask for things and what you'll get back.
+
+The key ideas
+
+REST stands for Representational State Transfer, but you don't need to memorize that. What matters is a handful of simple concepts:
+
+1. Resources. Everything is treated as a "resource," such as a user, a product, or a blog post. Each resource has its own URL, like https://api.example.com/users/42.
+
+2. HTTP methods. You tell the server what to do with a resource using standard HTTP verbs:
+- GET retrieves data
+- POST creates new data
+- PUT or PATCH updates existing data
+- DELETE removes data
+
+3. Stateless requests. Each request must contain everything the server needs to understand it. The server doesn't remember your previous requests, which makes REST APIs easier to scale.
+
+4. Standard formats. Data usually travels as JSON, a lightweight text format that is easy for both humans and programs to read.
+
+A quick example
+
+Suppose you want to fetch information about a user. You'd send this request:
+
+GET https://api.example.com/users/42
+
+The server might respond with:
+
+{
+  "id": 42,
+  "name": "Ada Lovelace",
+  "email": "ada@example.com"
+}
+
+Along with the data, the server sends a status code. Some common ones are 200 (OK), 201 (Created), 404 (Not Found), and 500 (Server Error). These tell your program whether the request succeeded.
+
+Trying it yourself
+
+In JavaScript, you can call an API with just a few lines:
+
+fetch("https://api.example.com/users/42")
+  .then(response => response.json())
+  .then(data => console.log(data));
+
+You can also experiment with tools like Postman or curl, which let you send requests without writing any code.
+
+Why it matters
+
+REST APIs are everywhere. They power weather apps, payment systems, social media integrations, and nearly every modern web or mobile application. Once you understand the basic pattern of resources, methods, and responses, you can learn to use almost any REST API by reading its documentation.
+
+A good next step is to pick a free public API, such as one for weather or movie data, and practice making GET requests. From there, try building a small app that displays the results.

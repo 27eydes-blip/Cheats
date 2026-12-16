@@ -1,0 +1,170 @@
+[
+ {
+  "file": "casual_jerome_three_men_in_a_boat.txt",
+  "genre": "casual/humor",
+  "source": "Jerome K. Jerome, Three Men in a Boat (1889)",
+  "gutenberg": 308,
+  "words": 400
+ },
+ {
+  "file": "casual_twain_huckleberry_finn.txt",
+  "genre": "casual/vernacular fiction",
+  "source": "Mark Twain, Adventures of Huckleberry Finn (1884)",
+  "gutenberg": 76,
+  "words": 418
+ },
+ {
+  "file": "letters_twain_letters_vol1.txt",
+  "genre": "letters",
+  "source": "Mark Twain, Letters Vol. 1 (1853-1866)",
+  "gutenberg": 3193,
+  "words": 559
+ },
+ {
+  "file": "diary_gilman_yellow_wallpaper.txt",
+  "genre": "first-person diary fiction",
+  "source": "Charlotte Perkins Gilman, The Yellow Wallpaper (1892)",
+  "gutenberg": 1952,
+  "words": 411
+ },
+ {
+  "file": "memoir_franklin_autobiography.txt",
+  "genre": "memoir",
+  "source": "Benjamin Franklin, Autobiography (1791)",
+  "gutenberg": 20203,
+  "words": 502
+ },
+ {
+  "file": "memoir_douglass_narrative.txt",
+  "genre": "memoir",
+  "source": "Frederick Douglass, Narrative of the Life (1845)",
+  "gutenberg": 23,
+  "words": 465
+ },
+ {
+  "file": "essay_lamb_elia.txt",
+  "genre": "informal essay",
+  "source": "Charles Lamb, Essays of Elia (1823)",
+  "gutenberg": 10343,
+  "words": 568
+ },
+ {
+  "file": "essay_emerson_first_series.txt",
+  "genre": "formal essay",
+  "source": "Ralph Waldo Emerson, Essays: First Series (1841)",
+  "gutenberg": 2944,
+  "words": 552
+ },
+ {
+  "file": "essay_thoreau_walden.txt",
+  "genre": "formal essay",
+  "source": "Henry David Thoreau, Walden (1854)",
+  "gutenberg": 205,
+  "words": 589
+ },
+ {
+  "file": "essay_wollstonecraft_vindication.txt",
+  "genre": "formal argument",
+  "source": "Mary Wollstonecraft, A Vindication of the Rights of Woman (1792)",
+  "gutenberg": 3420,
+  "words": 552
+ },
+ {
+  "file": "political_paine_common_sense.txt",
+  "genre": "political argument",
+  "source": "Thomas Paine, Common Sense (1776)",
+  "gutenberg": 147,
+  "words": 424
+ },
+ {
+  "file": "political_federalist_papers.txt",
+  "genre": "political argument",
+  "source": "Hamilton/Madison/Jay, The Federalist Papers (1788)",
+  "gutenberg": 1404,
+  "words": 445
+ },
+ {
+  "file": "translation_montaigne_essays.txt",
+  "genre": "formal essay (translated)",
+  "source": "Michel de Montaigne, Essays (Cotton translation)",
+  "gutenberg": 3600,
+  "words": 522
+ },
+ {
+  "file": "technical_darwin_origin.txt",
+  "genre": "scientific",
+  "source": "Charles Darwin, On the Origin of Species (1859)",
+  "gutenberg": 1228,
+  "words": 452
+ },
+ {
+  "file": "technical_faraday_candle.txt",
+  "genre": "scientific lecture",
+  "source": "Michael Faraday, The Chemical History of a Candle (1861)",
+  "gutenberg": 14474,
+  "words": 402
+ },
+ {
+  "file": "technical_strunk_elements_of_style.txt",
+  "genre": "instructional",
+  "source": "William Strunk Jr., The Elements of Style (1918)",
+  "gutenberg": 37134,
+  "words": 416
+ },
+ {
+  "file": "nonnative_riis_other_half.txt",
+  "genre": "journalism (non-native English: Danish-born)",
+  "source": "Jacob A. Riis, How the Other Half Lives (1890)",
+  "gutenberg": 45502,
+  "words": 472
+ },
+ {
+  "file": "nonnative_conrad_heart_of_darkness.txt",
+  "genre": "fiction (non-native English: Polish-born)",
+  "source": "Joseph Conrad, Heart of Darkness (1899)",
+  "gutenberg": 526,
+  "words": 491
+ },
+ {
+  "file": "nonnative_conrad_personal_record.txt",
+  "genre": "memoir (non-native English: Polish-born)",
+  "source": "Joseph Conrad, A Personal Record (1912)",
+  "gutenberg": 687,
+  "words": 767
+ },
+ {
+  "file": "nonnative_tagore_nationalism.txt",
+  "genre": "lecture/essay (non-native English: Bengali)",
+  "source": "Rabindranath Tagore, Nationalism (1917)",
+  "gutenberg": 40766,
+  "words": 426
+ },
+ {
+  "file": "fiction_austen_pride_and_prejudice.txt",
+  "genre": "fiction",
+  "source": "Jane Austen, Pride and Prejudice (1813)",
+  "gutenberg": 1342,
+  "words": 322
+ },
+ {
+  "file": "fiction_alcott_little_women.txt",
+  "genre": "fiction",
+  "source": "Louisa May Alcott, Little Women (1868)",
+  "gutenberg": 514,
+  "words": 406
+ },
+ {
+  "file": "fiction_twain_tom_sawyer.txt",
+  "genre": "fiction",
+  "source": "Mark Twain, The Adventures of Tom Sawyer (1876)",
+  "gutenberg": 74,
+  "words": 466
+ },
+ {
+  "file": "fiction_melville_moby_dick.txt",
+  "genre": "fiction",
+  "source": "Herman Melville, Moby-Dick (1851)",
+  "gutenberg": 2701,
+  "words": 435
+ }
+]
