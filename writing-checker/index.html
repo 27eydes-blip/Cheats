@@ -40,6 +40,10 @@
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-size:.92rem; }
   th { color:var(--muted); font-weight:600; }
   .ok { color:#2e8540; } .off { color:#c0392b; font-weight:600; }
+  .bars { display:flex; align-items:flex-end; gap:3px; height:110px; padding:10px; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow-x:auto; }
+  .bars div { flex:1 0 8px; max-width:28px; background:var(--accent); border-radius:3px 3px 0 0; opacity:.8; }
+  .facts li { margin:6px 0; list-style:none; } .facts { padding-left:4px; }
+  .facts label { cursor:pointer; } .facts em { color:var(--muted); font-style:normal; font-size:.85rem; }
   .words span { display:inline-block; margin:3px 4px 0 0; padding:1px 7px; border-radius:20px; background:var(--hi1); font-size:.88rem; }
 </style>
 </head>
@@ -53,6 +57,7 @@
     <summary>Optional: compare to your past writing</summary>
     <p class="sub" style="margin:8px 0">Paste things you wrote before, like old essays or assignments. 500 or more words gives the best comparison. The checker shows where this draft doesn't sound like you.</p>
     <textarea id="past" placeholder="Paste your earlier writing here..." style="min-height:160px"></textarea>
+    <label class="sub" style="display:block;margin-top:6px"><input type="checkbox" id="remember"> Remember this on this device (saved only in your browser)</label>
   </details>
   <button id="go">Check it</button>
 
@@ -61,6 +66,16 @@
 
     <h2>What to look at</h2>
     <ul class="notes" id="notes"></ul>
+
+    <h2>Sentence rhythm</h2>
+    <p class="sub" style="margin:0 0 8px">One bar per sentence. If the bars are all about the same height, the writing reads flat. Hover over a bar to see the sentence.</p>
+    <div class="bars" id="bars"></div>
+
+    <div id="factsWrap" class="hidden">
+      <h2>Fact-check list</h2>
+      <p class="sub" style="margin:0 0 8px">Every quote, number, date and source claim in your draft. Check each one against the real book, article or class notes, then tick it off.</p>
+      <ul class="facts" id="facts"></ul>
+    </div>
 
     <div id="voice" class="hidden">
       <h2>Does it sound like you?</h2>
@@ -238,12 +253,37 @@ function compareVoice(past, draft) {
     table:`<tr><th>Measure</th><th>Your past writing</th><th>This draft</th><th></th></tr>`+rows.join(""), fresh };
 }
 
+function factItems(text) {
+  const items=[], seen=new Set();
+  const add=(kind,str)=>{ const k=kind==="Quote"?str.trim():str.replace(/^[\s"”“,;:]+/,"").trim(); if(k.length<2||[...seen].some(x=>x.includes(k)||k.includes(x)&&kind.startsWith("Number"))) return; seen.add(k); items.push([kind,k]); };
+  const R=[
+    ["Quote", /["“][^"”\n]{3,300}["”]/g],
+    ["Citation", /\([A-Z][A-Za-z.&\- ]+,?\s*(\d{4}|n\.d\.)(,\s*p+\.\s*\d+(-\d+)?)?\)|\b[A-Z][a-z]+(?: et al\.| and [A-Z][a-z]+)? \(\d{4}\)/g],
+    ["Source claim", /\b(according to|a (recent )?(study|survey|report|poll) (by|from|in)|research (shows|suggests|found)|studies (show|suggest|have shown)|experts (say|agree|believe))\b[^.!?\n]{0,90}/gi],
+    ["Link / DOI", /\bhttps?:\/\/\S+|\b10\.\d{4,9}\/\S+/g],
+    ["Page / chapter", /\b(page|p\.|pp\.|chapter|ch\.)\s*\d+(-\d+)?/gi],
+    ["Number / date", /[^.!?\n]{0,40}(\b\d[\d,.]*\d\b|\b\d+\s?%|\b\d+ percent)[^.!?\n]{0,30}/gi],
+  ];
+  R.forEach(([kind,re])=>{ (text.match(re)||[]).forEach(m=>add(kind,m)); });
+  return items;
+}
+
+const pastEl=document.getElementById("past"), remEl=document.getElementById("remember");
+try { const saved=localStorage.getItem("wc-past"); if (saved) { pastEl.value=saved; remEl.checked=true; document.getElementById("pastbox").open=true; } } catch(e) {}
+function savePast() { try { remEl.checked ? localStorage.setItem("wc-past", pastEl.value) : localStorage.removeItem("wc-past"); } catch(e) {} }
+remEl.onchange=savePast; pastEl.oninput=()=>{ if (remEl.checked) savePast(); };
+
 document.getElementById("go").onclick = () => {
   const t=document.getElementById("in").value; if (!t.trim()) return;
   const r=analyze(t);
   document.getElementById("out").innerHTML=r.html;
   document.getElementById("notes").innerHTML=r.notes.map(n=>`<li>${esc(n)}</li>`).join("");
   document.getElementById("stats").innerHTML=r.stats.map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+  const sents=sentences(t), lens=sents.map(s=>s.split(/\s+/).length), mx=Math.max(...lens,1);
+  document.getElementById("bars").innerHTML=sents.map((s,i)=>`<div style="height:${Math.max(4,lens[i]/mx*100)}%" title="${lens[i]} words: ${esc(s.slice(0,120))}"></div>`).join("");
+  const facts=factItems(t);
+  document.getElementById("facts").innerHTML=facts.map(([k,v],i)=>`<li><label><input type="checkbox"> <em>${k}:</em> ${esc(v)}</label></li>`).join("");
+  document.getElementById("factsWrap").classList.toggle("hidden", !facts.length);
   const past=document.getElementById("past").value, voice=document.getElementById("voice");
   if (past.trim()) {
     const v=compareVoice(past,t);
