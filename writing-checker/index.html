@@ -230,6 +230,8 @@ const CONFIG = {
   // Transition notes: one transition opening 3+ sentences, or transitions opening over 25% of 6+ sentences.
   transitions: { heavyCount: 3, maxShare: 0.25, minSentences: 6,
     // Shared word lists, so the highlighting rule and the transitions note can't drift apart.
+    // The transitions note counts formal transitions and everyday openers only. Wrap-up phrases ("to sum up",
+    // "in summary", "all in all") are left to the wrap-up rule on purpose, so the note measures one thing.
     // formal: highlighted by the "Formal transitions" rule AND counted by the note.
     formal: ["furthermore", "moreover", "consequently", "additionally", "nevertheless", "subsequently", "hence"],
     // openers: everyday transitions the note also counts at the start of a sentence, but the rule never highlights.
