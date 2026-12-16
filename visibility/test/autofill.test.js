@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import { hashPassword } from '../src/cc/auth.js';
-import { topUp, poolRow, poolRank, githubJobOk } from '../src/cc/autofill.js';
+import { topUp, refillAfterCalls, poolRow, poolRank, githubJobOk } from '../src/cc/autofill.js';
 import { LEAD_AUTOFILL } from '../src/config.js';
 import { makeD1 } from './d1shim.js';
 
@@ -290,4 +290,41 @@ test('daily sync limit also counts the rows D1 really wrote (maxWritesPerDay), l
   assert.equal((await sync({ quota: true })).body.left, 2);
   assert.equal((await sync({ businesses: [biz(3), biz(4), biz(5)] })).status, 429);
   assert.ok(LEAD_AUTOFILL.maxWritesPerDay <= 60000, 'at least 40,000 of the free 100,000 stay with the team');
+});
+
+test('every 50 calls logged in a day adds another 50 leads at once, with no daily cap', async () => {
+  const { env, api, sync } = await setup();
+  const every = LEAD_AUTOFILL.refillEveryCalls, per = LEAD_AUTOFILL.perCaller;
+  assert.equal(every, 50);
+  await sync({ businesses: Array.from({ length: per * 4 }, (_, i) => biz(i)) });
+  assert.equal((await api('sam', 'PATCH', '/users/2', { niche: 'Dentists' })).status, 200);
+  const fresh = () => env.DB.prepare("SELECT COUNT(*) n FROM leads WHERE assigned_to = 2 AND status = 'New'").first('n');
+  const all = () => env.DB.prepare('SELECT COUNT(*) n FROM leads WHERE assigned_to = 2').first('n');
+  assert.equal(await fresh(), per);
+  const callOne = async () => {
+    const id = await env.DB.prepare("SELECT id FROM leads WHERE assigned_to = 2 AND status = 'New' ORDER BY id LIMIT 1").first('id');
+    const r = await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'no_answer' });
+    assert.equal(r.status, 200);
+    return r.body;
+  };
+  for (let i = 1; i < every; i++) assert.equal((await callOne()).refilled, undefined);
+  assert.equal(await all(), per, 'no extra leads before the 50th call');
+  // call 50: another 50 at once, on top of what is left
+  const left = await fresh();
+  assert.equal((await callOne()).refilled, per);
+  assert.equal(await fresh(), left - 1 + per);
+  assert.equal(await all(), per * 2);
+  // call 51 adds nothing; the same batch is never given twice
+  assert.equal((await callOne()).refilled, undefined);
+  assert.equal(await all(), per * 2);
+  const { start } = await import('../src/cc/home.js').then((m) => m.dayBounds(Date.now()));
+  assert.equal(await refillAfterCalls(env, 2, every, start), 0);
+  // calls 52-100: the 100th call adds the next 50 (no cap at 50 a day)
+  for (let i = every + 2; i < every * 2; i++) await callOne();
+  assert.equal((await callOne()).refilled, per);
+  assert.equal(await all(), per * 3);
+  // an empty pool gives nothing and keeps the batch owed, so a later call tries again
+  await env.DB.prepare('UPDATE lead_pool SET used_at = 1 WHERE used_at IS NULL').run();
+  assert.equal(await refillAfterCalls(env, 2, every * 3, start), 0);
+  assert.equal(await env.DB.prepare('SELECT batches FROM caller_refills WHERE user_id = 2').first('batches'), 2);
 });
