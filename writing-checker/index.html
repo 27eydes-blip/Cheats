@@ -157,6 +157,10 @@
 
 
 <script>
+/* Writing Checker: everything runs locally. No network calls, no libraries, and the user's text is never changed.
+   Sections: RULE CONFIG -> helpers & sentence splitting -> protected zones & vague paragraphs -> findHits/density
+   -> readability, repetition & style measures -> render/analyze -> voice comparison -> fact list -> UI -> SELF-TEST (#test) */
+
 /* ===================== RULE CONFIG =====================
    Each rule: id, cat (category key), weight (low | medium | high),
    label (short name), explain (plain-language reason),
@@ -194,10 +198,10 @@ const RULES = [
     re:/\bthis (demonstrates|highlights|emphasizes|underscores|illustrates|showcases|reflects) (that|how|the importance of|the need for)\b/gi },
   { id:"not-x-its-y", cat:"phrases", weight:"high", label:"\"Not just X, it's Y\"",
     explain:"\"Not just X, it's Y\" setup. It's one of the most recognizable stock patterns. Saying what it is directly usually sounds more like you.",
-    re:/\b(is|was|are|were)n['’]?t (just|only|merely|simply) [^.!?]{1,60}?[,;—–-]\s*(it|they|this|that)['’]?(s| is| are| was| were)\b/gi },
+    re:/\b(is|was|are|were)n['’]?t (just|only|merely|simply) [^.!?\n]{1,60}?[,;—–-]\s*(it|they|this|that)['’]?(s| is| are| was| were)\b/gi },
   { id:"not-about", cat:"phrases", weight:"high", label:"\"It's not about X, it's about Y\"",
     explain:"\"It's not about X, it's about Y\" is a stock framing. Stating your point directly usually lands better.",
-    re:/\b(it['’]s|it is) not (just )?about\b[^.!?]{1,60}?[,;—–-]\s*(it['’]s|it is) (all )?about\b/gi },
+    re:/\b(it['’]s|it is) not (just )?about\b[^.!?\n]{1,60}?[,;—–-]\s*(it['’]s|it is) (all )?about\b/gi },
   { id:"testament", cat:"phrases", weight:"high", label:"\"Serves as a testament\"",
     explain:"\"Serves as a testament/reminder\" is a stock phrase. Say what it shows, in your own words.",
     re:/\b(serves?|served|serving) as (a |an )?(testament|reminder|reflection|symbol|beacon)\b/gi },
@@ -209,7 +213,7 @@ const RULES = [
     re:/\bplay(s|ed|ing)? (a|an) (crucial|vital|pivotal|key|significant|important|critical|essential) role\b/gi },
   { id:"not-only", cat:"phrases", weight:"low", label:"\"Not only... but also\"", min:2,
     explain:"\"Not only... but also\" used more than once. It starts to read like a formula.",
-    re:/\bnot only\b[^.!?]{1,80}\bbut also\b/gi },
+    re:/\bnot only\b[^.!?\n]{1,80}\bbut also\b/gi },
   { id:"both-sides", cat:"phrases", weight:"low", label:"Both-sides hedging",
     explain:"Both-sides hedging. If you're making an argument, pick a side.",
     re:/\b(on the other hand|while (there are|some argue)|both sides|valid points on both)\b/gi },
@@ -291,6 +295,7 @@ function sentenceSpans(text) {
     .filter(x => /[A-Za-z0-9]/.test(x.text));
 }
 const sentences = t => sentenceSpans(t).map(x => x.text.replace(/\s+/g, " "));
+const wordCount = s => s.split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w)).length;   // ignores lone "—", "&", etc.
 function paragraphs(t) {
   const out=[]; const re=/[^\n]+(?:\n(?!\s*\n)[^\n]*)*/g; let m;
   while ((m=re.exec(t))) if (m[0].trim()) out.push({s:m.index, e:m.index+m[0].length, text:m[0]});
@@ -305,7 +310,7 @@ const ZONE_RES = [
 ];
 function protectedZones(text) {
   const z = [];
-  ZONE_RES.forEach(re => { re.lastIndex = 0; let m; while ((m = re.exec(text))) z.push([m.index, m.index + m[0].length]); });
+  ZONE_RES.forEach(src => { const re = new RegExp(src.source, src.flags); let m; while ((m = re.exec(text))) z.push([m.index, m.index + m[0].length]); });
   return z;
 }
 const inZone = (zones, s, e) => zones.some(([a, b]) => s < b && e > a);
@@ -432,7 +437,7 @@ function transitionUse(text) {
 }
 
 function features(text) {
-  const sents=sentences(text), lens=sents.map(s=>s.split(/\s+/).length), w=wordsOf(text), n=Math.max(w.length,1);
+  const sents=sentences(text), lens=sents.map(wordCount), w=wordsOf(text), n=Math.max(w.length,1);
   return {
     words:w.length, sents:sents.length, avg:mean(lens), cv: mean(lens)? stdev(lens)/mean(lens) : 0,
     wordLen: mean(w.map(x=>x.replace(/['’-]/g,"").length)),
@@ -546,7 +551,7 @@ function compareVoice(past, draft) {
 
 function factItems(text) {
   const items=[], seen=new Set();
-  const add=(kind,str)=>{ const k=kind==="Quote"?str.trim():str.replace(/^[\s"”“,;:]+/,"").trim(); if(k.length<2||[...seen].some(x=>x.includes(k)||k.includes(x)&&kind.startsWith("Number"))) return; seen.add(k); items.push([kind,k]); };
+  const add=(kind,str)=>{ const k=kind==="Quote"?str.trim():str.replace(/^[\s"”“,;:]+/,"").trim(); if(k.length<2||[...seen].some(x => x.includes(k) || (kind.startsWith("Number") && k.includes(x)))) return; seen.add(k); items.push([kind,k]); };
   const R=[
     ["Quote", /["“][^"”\n]{3,300}["”]/g],
     ["Citation", /\([A-Z][A-Za-z.&\- ]+,?\s*(\d{4}|n\.d\.)(,\s*p+\.\s*\d+(-\d+)?)?\)|\b[A-Z][a-z]+(?: et al\.| and [A-Z][a-z]+)? \(\d{4}\)/g],
@@ -592,6 +597,7 @@ function runCheck() {
 
   $("stats").innerHTML=r.stats.map(([val,l])=>`<div class="stat"><b>${esc(String(val))}</b><span>${esc(l)}</span></div>`).join("");
   $("notes").innerHTML=r.notes.map(n=>`<li>${esc(n.text)}</li>`).join("");
+  $("out").innerHTML=r.html;         // render first so the flag list can check which highlights exist
   $("summary").textContent=`Checked ${r.f.words} words. Pattern density ${r.dens.toFixed(1)} per 100 words (${densityLabel(r.dens)}). ${r.hits.length} highlighted spot(s), ${r.vague.length} vague paragraph(s).`;
 
   // Flag list grouped by rule; each button jumps to its highlight.
@@ -599,10 +605,10 @@ function runCheck() {
   r.hits.forEach((h,i) => { if (!groups.has(h.rule.id)) groups.set(h.rule.id, []); groups.get(h.rule.id).push(i); });
   $("flags").innerHTML=[...groups].map(([id, idx]) => { const rule=ruleById[id];
     return `<li><b>${esc(rule.label)}</b> <span class="sub">(${idx.length}, ${rule.weight} weight)</span><br>` +
-      idx.map(i=>`<button class="secondary" type="button" data-jump="${i}" aria-label="Jump to: ${esc(t.slice(r.hits[i].s, r.hits[i].e))}">${esc(t.slice(r.hits[i].s, r.hits[i].e).slice(0,40))}</button>`).join("") + `</li>`; }).join("");
+      idx.filter(i=>document.getElementById("hit-"+i)).map(i=>`<button class="secondary" type="button" data-jump="${i}" aria-label="Jump to: ${esc(t.slice(r.hits[i].s, r.hits[i].e))}">${esc(t.slice(r.hits[i].s, r.hits[i].e).slice(0,40))}</button>`).join("") + `</li>`; }).join("");
   $("flagsWrap").classList.toggle("hidden", !r.hits.length);
 
-  const sents=sentences(t), lens=sents.map(s=>s.split(/\s+/).length), mx=Math.max(...lens,1);
+  const sents=sentences(t), lens=sents.map(wordCount), mx=Math.max(...lens,1);
   $("bars").innerHTML=sents.map((s,i)=>`<div style="height:${Math.max(4,lens[i]/mx*100)}%" data-tip="${lens[i]} words: ${esc(s.slice(0,120))}"></div>`).join("");
   $("bars").setAttribute("aria-label", `Sentence lengths in words: ${lens.join(", ")}`);
 
@@ -620,8 +626,7 @@ function runCheck() {
   }
   $("voice").classList.toggle("hidden", !v);
 
-  $("out").innerHTML=r.html;
-  $("orig").textContent=t;           // exact original, never modified
+  $("orig").textContent=t;           // exact original, never modified           // exact original, never modified
   $("results").classList.remove("hidden");
 }
 $("go").onclick = runCheck;
@@ -693,6 +698,73 @@ document.addEventListener("mouseout", e => { if (e.target.closest("[data-tip]") 
 document.addEventListener("focusin", e => { const el=e.target.closest?.("[data-tip]"); el ? showTip(el) : hideTip(); });
 document.addEventListener("click", e => { const el=e.target.closest("[data-tip]"); if (el) showTip(el); else if (!e.target.closest("[data-jump]")) hideTip(); });   // tap to show, tap elsewhere to hide
 document.addEventListener("keydown", e => { if (e.key==="Escape") hideTip(); });
+
+/* ===================== SELF-TEST =====================
+   Open the page with #test at the end of the URL. Every rule must match its positive example and not its negative one. */
+const RULE_TESTS = {
+  "transition":       ["Furthermore, we left.", "Further down the road, we left."],
+  "ai-words":         ["We delve into the topic.", "We dig into the topic."],
+  "rich-tapestry":    ["It is a rich tapestry of voices.", "A tapestry hung on the wall."],
+  "hedge":            ["It is important to note that rain fell.", "It is important to bring water."],
+  "stock-commentary": ["This highlights the importance of sleep.", "The highlights of the game were great."],
+  "not-x-its-y":      ["It isn't just a game, it's a lifestyle.", "It isn't just raining. We stayed in."],
+  "not-about":        ["It's not about winning, it's about trying.", "It's not about time we left."],
+  "testament":        ["The bridge serves as a reminder of the war.", "She serves as team captain."],
+  "stands-as":        ["The tower stands as a symbol of the city.", "He stands at the door."],
+  "crucial-role":     ["Sleep plays a crucial role in memory.", "She plays a role in the film."],
+  "not-only":         ["Not only fast but also cheap. Not only red but also blue.", "Not only fast but also cheap."],
+  "both-sides":       ["On the other hand, it rained.", "She raised her other hand."],
+  "abstract-triplet": ["We want freedom, justice, and equality. We need innovation, creativity, and growth.", "We bought eggs, milk, and bread. We saw dogs, cats, and birds."],
+  "adjective-stack":  ["The city is bold, vibrant, and dynamic.", "She was tired, hungry, and cold."],
+  "em-dash":          ["Wait — no — stop.", "A well-known, long-term plan — just one dash."],
+  "colon-leadin":     ["Here's the thing: it works.", "Here is the thing I bought."],
+  "markdown":         ["**Key point** is here.", "2 * 3 = 6 and a*b is fine."],
+  "mixed-quotes":     ["He said \"hi\" and “bye”.", "He said \"hi\" and \"bye\"."],
+  "generic-opener":   ["Throughout history, people have argued.", "Throughout the game, we cheered."],
+  "in-a-world":       ["In a world where nobody sleeps, coffee rules.", "The world where I grew up was small."],
+  "wrap-up":          ["In conclusion, it works.", "The conclusion of the book is sad."],
+  "chatbot-filler":   ["Certainly! Here is the essay.", "I am certainly tired."],
+};
+function runSelfTest() {
+  const out = [], all = new Set(Object.keys(CATEGORIES));
+  const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"}  ${name}${ok || !detail ? "" : "  -> " + detail}`);
+  RULES.forEach(r => {
+    const t = RULE_TESTS[r.id];
+    if (!t) return check(`rule ${r.id}: has test examples`, false, "missing");
+    const pos = findHits(t[0], all, [r]), neg = findHits(t[1], all, [r]);
+    check(`rule ${r.id}: positive`, pos.length > 0, `no match in "${t[0]}"`);
+    check(`rule ${r.id}: negative`, neg.length === 0, `matched "${neg.map(h => t[1].slice(h.s, h.e)).join(" | ")}"`);
+  });
+  // quotations and citations are skipped
+  check("skips words inside quotes and citations", findHits('He wrote "Furthermore, we delve deeper" (Crucial Press, 2019).', all).length === 0);
+  check("still flags outside quotes", findHits('He wrote "hello" and moreover left.', all).length === 1);
+  // weights and density
+  check("density uses weights (low 1 + medium 2 over 3 words = 100)", Math.round(density(findHits("Furthermore, we delve.", all), 3)) === 100);
+  // sentence splitter
+  const sp = sentences("Dr. Smith met J. K. Rowling in the U.S. last year. Prices rose 3.5 percent, e.g. bread. We need pens, paper, etc. Bring them.");
+  check("splitter handles Dr., initials, U.S., 3.5, e.g., etc.", sp.length === 4, JSON.stringify(sp));
+  // vague paragraphs
+  const generic = "People often think about many things in life and wonder what really matters to them most. It is important for everyone to consider their choices and how those choices shape the future for themselves and others around them every day.";
+  const specific = "In 1925 Fitzgerald published The Great Gatsby, and Nick Carraway tells the story from West Egg. Gatsby throws parties every Saturday, but Daisy only comes once, in chapter 6, and Tom Buchanan notices right away what is going on there.";
+  check("vague paragraph detected", vagueParagraphs(generic).length === 1);
+  check("specific paragraph not vague", vagueParagraphs(specific).length === 0);
+  // repetition, readability, escaping
+  const rp = repeatedPhrases("The green light is a symbol. Gatsby stares at the green light. In the end the green light is gone.");
+  check("repeated phrase found", rp.length === 1 && rp[0].phrase === "the green light" && rp[0].count === 3, JSON.stringify(rp));
+  check("syllable counts (cat 1, table 2, readability 5)", syllables("cat") === 1 && syllables("table") === 2 && syllables("readability") === 5);
+  check("HTML escaping", esc(`<b>"x"&'`) === "&lt;b&gt;&quot;x&quot;&amp;&#39;");
+  check("render never changes the text", (() => { const t = "a <b> & \"Moreover\" moreover—x"; const d = document.createElement("div");
+    d.innerHTML = render(t, findHits(t, all), []); d.querySelectorAll(".sr-only").forEach(x => x.remove()); return d.textContent === t; })());
+  const failed = out.filter(l => l.startsWith("FAIL")).length;
+  out.unshift(`${out.length - failed} passed, ${failed} failed`, "");
+  $("selftest").textContent = out.join("\n");
+  $("selftestWrap").classList.remove("hidden");
+  console.log(out.join("\n"));
+  return failed;
+}
+function maybeSelfTest() { if (location.hash === "#test") runSelfTest(); }
+window.addEventListener("hashchange", maybeSelfTest);
+maybeSelfTest();
 </script>
 </body>
 </html>
