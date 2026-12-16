@@ -228,7 +228,14 @@ const CONFIG = {
   // "Paragraphs all the same size" note: needs 5+ paragraphs and paragraph-length CV below this.
   evenParagraphs: { minParagraphs: 5, maxCv: 0.25 },
   // Transition notes: one transition opening 3+ sentences, or transitions opening over 25% of 6+ sentences.
-  transitions: { heavyCount: 3, maxShare: 0.25, minSentences: 6 },
+  transitions: { heavyCount: 3, maxShare: 0.25, minSentences: 6,
+    // Shared word lists, so the highlighting rule and the transitions note can't drift apart.
+    // formal: highlighted by the "Formal transitions" rule AND counted by the note.
+    formal: ["furthermore", "moreover", "consequently", "additionally", "nevertheless", "subsequently", "hence"],
+    // openers: everyday transitions the note also counts at the start of a sentence, but the rule never highlights.
+    openers: ["however", "therefore", "also", "overall", "thus", "in addition", "for example", "for instance", "as a result",
+      "ultimately", "meanwhile", "similarly", "likewise", "indeed", "in fact", "on the other hand", "in conclusion",
+      "first", "second", "finally"] },
   // Formal transitions in the score: the first one in a text is free, and all of them together add at most this
   // many hints per 100 words (half the "moderate" line), so transitions alone can't push a short essay toward it.
   // Stress test: a 153-word formal student essay (Furthermore, Moreover, In conclusion) went from 2.61 to 1.31.
@@ -251,7 +258,7 @@ const RULES = [
   { id:"transition", cat:"vocab", weight:"low", label:"Formal transitions", min:2,
     densityFree:1, densityCapPer100: () => CONFIG.transitionDensityCapPer100,
     explain:"Several formal transitions (furthermore, moreover...). One is fine; a few in a row can sound stiff. Most people just start the sentence, or use \"also\" or \"so.\"",
-    re:/\b(furthermore|moreover|consequently|additionally|nevertheless|subsequently|hence)\b/gi },
+    re:new RegExp(`\\b(${CONFIG.transitions.formal.join("|")})\\b`, "gi") },   // words come from CONFIG.transitions.formal
   { id:"ai-words", cat:"vocab", weight:"medium", label:"Overused word",
     explain:"This word often sounds stiff or overused in essays. A plainer word, or the specific thing you mean, usually sounds more like you.",
     re:/\b(delve[sd]?|delving|tapestry|nuanced|navigat(e|es|ed|ing)|crucial|multifaceted|underscore[sd]?|underscoring|testament|pivotal|realm|intricate|intricacies|foster(s|ed|ing)?|leverag(e|es|ed|ing)|robust|seamless(ly)?|paramount|showcas(e|es|ed|ing)|embark(s|ed)?|vibrant|holistic|meticulous(ly)?|invaluable|ever-(evolving|changing|growing|present|shifting)|in essence|resonate[sd]?|commendable|noteworthy)\b/gi },
@@ -554,8 +561,8 @@ function repeatedPhrases(text) {
   const tidy = kept.filter(r => !kept.some(k => k !== r && k.count > r.count && (" " + r.phrase + " ").includes(" " + k.phrase + " ")));
   return tidy.sort((a, b) => b.count - a.count || b.n - a.n).slice(0, 8);
 }
-const TRANSITIONS = ["however","therefore","additionally","furthermore","moreover","also","overall","thus","in addition","for example","for instance",
-  "as a result","consequently","ultimately","meanwhile","similarly","likewise","indeed","in fact","on the other hand","in conclusion","first","second","finally"];
+// Every formal transition the rule highlights is also counted here (was missing: hence, nevertheless, subsequently).
+const TRANSITIONS = [...CONFIG.transitions.formal, ...CONFIG.transitions.openers];
 // Transitions that open sentences: flags any used 3+ times, or when they open over a quarter of sentences.
 function transitionUse(text) {
   const sents = sentences(text), used = {};
@@ -942,6 +949,13 @@ function runSelfTest() {
   check("voice: 8 transitions vs past writing with 8 per 100 words reads Close", vRow(trPast, trDraft) === "Close", `${features(trPast).flags.toFixed(1)} vs ${features(trDraft).flags.toFixed(1)}`);
   const capHits = findHits(trDraft, all), capD = density(capHits, wordsOf(trDraft).length);
   check("voice: capped score and band for that draft are unchanged (transitions capped at 1.5)", Math.abs(capD - 1.5) < 1e-9 && features(trDraft).flags > capD && densityLabel(capD, plainWordCount(trDraft)) === NOT_ENOUGH && densityLabel(capD, 150) === "low", `${capD.toFixed(2)} / raw ${features(trDraft).flags.toFixed(2)}`);
+  // shared transitions list: every formal transition is both highlighted by the rule and counted by the note
+  const notHighlighted = CONFIG.transitions.formal.filter(w => findHits(`${w[0].toUpperCase() + w.slice(1)}, we left. Moreover, we stayed.`, all, [ruleById.transition]).filter(h => h.s === 0).length !== 1);
+  const notCounted = CONFIG.transitions.formal.filter(w => !transitionUse(`${w[0].toUpperCase() + w.slice(1)}, we left.`).used[w]);
+  check("shared transitions list: every formal word is highlighted and counted by the note", !notHighlighted.length && !notCounted.length, `highlight: ${notHighlighted} / note: ${notCounted}`);
+  const henceText = "Hence we stayed home. Hence we missed the bus. Hence we were late. We waited. We read. We slept.";
+  const henceUse = transitionUse(henceText);
+  check("note counts 'hence' at the start of a sentence", henceUse.used.hence === 3 && analyze(henceText).notes.some(n => n.text.includes('"hence" starts 3 sentences')), JSON.stringify(henceUse));
   // (c) spelled-out numbers and everyday concrete nouns count as specific; generic prose (incl. pronoun "one") is still vague
   const blog = "But then around day nine it started bubbling and doubling and I got weirdly emotional about it, and after that I ate half of it standing at the counter with butter and nobody really told me how long it would take to get it right.";
   check("(c) 'day nine', 'counter', 'butter' count as specific", vagueParagraphs(blog).length === 0);
