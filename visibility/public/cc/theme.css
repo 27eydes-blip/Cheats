@@ -735,3 +735,8 @@ details.panel[open] > summary { margin-bottom: .6rem; }
 details.panel[open] > :not(summary), .script .objection[open] > :not(summary) { animation: dd-open .22s var(--ease) both; }
 @keyframes dd-open { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { details.panel > summary::after, .script .objection > summary::after { transition: none; } details.panel[open] > :not(summary), .script .objection[open] > :not(summary) { animation: none; } }
+
+/* "Keep me signed in" on the sign-in and Create account forms: the whole row is the tap target (44px). */
+.login .keep-signed-in { align-items: center; min-height: 2.75rem; cursor: pointer; }
+.login .keep-signed-in input { margin-top: 0; }
+.login .keep-hint { margin-top: -.35rem; padding-left: 2.3rem; }

@@ -2,10 +2,12 @@
 // session tokens stored only as SHA-256 hashes, HttpOnly + Secure + SameSite=Strict cookies.
 
 import { sha256, HttpError, readJson, json, enforce, str } from '../http.js';
-import { LIMITS } from '../config.js';
+import { LIMITS, SESSIONS } from '../config.js';
 
 export const PBKDF2_ITER = 100000;
-const SESSION_MS = 12 * 3600 * 1000;
+const SESSION_MS = SESSIONS.hours * 3600e3;
+const KEEP_MS = SESSIONS.keepSignedInDays * 86400e3;
+const RENEW_AFTER_MS = 86400e3; // renew a kept sign-in at most once a day (keeps D1 writes tiny)
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -47,7 +49,7 @@ function tokenFrom(req) {
 export async function currentUser(req, env) {
   const t = tokenFrom(req);
   if (!t || t.length > 100) return null;
-  return env.DB.prepare('SELECT u.id, u.email, u.name, u.role, u.daily_goal, u.payout_key, u.must_change_pw FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires > ? AND u.active = 1')
+  return env.DB.prepare('SELECT u.id, u.email, u.name, u.role, u.daily_goal, u.payout_key, u.must_change_pw, s.remember AS session_keep, s.expires AS session_expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires > ? AND u.active = 1')
     .bind(await sha256(t), Date.now()).first();
 }
 
@@ -73,19 +75,38 @@ export async function login(req, env) {
     : 'Your account is waiting for approval. Sam or Tristan will activate it, and then you can sign in.', { state: u.deactivated_at ? 'deactivated' : 'pending' });
   const raw = crypto.getRandomValues(new Uint8Array(32));
   const token = [...raw].map((x) => x.toString(16).padStart(2, '0')).join('');
+  const keep = b.remember === true;
   const now = Date.now();
   await env.DB.prepare('DELETE FROM sessions WHERE expires < ?').bind(now).run();
-  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires, created_at) VALUES (?, ?, ?, ?)').bind(await sha256(token), u.id, now + SESSION_MS, now).run();
+  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires, created_at, remember) VALUES (?, ?, ?, ?, ?)').bind(await sha256(token), u.id, now + (keep ? KEEP_MS : SESSION_MS), now, keep ? 1 : 0).run();
+  return json({ ok: true, user: { id: u.id, name: u.name, role: u.role } }, 200, { 'set-cookie': sessionCookie(req, token, keep) });
+}
+
+// "Keep me signed in": a cookie that outlives the browser (Max-Age). Otherwise a browser-session cookie with
+// no Max-Age, which the browser drops when it closes; the server still ends it after SESSION_MS.
+function sessionCookie(req, token, keep) {
   const secure = new URL(req.url).protocol === 'https:' ? '; Secure' : '';
-  return json({ ok: true, user: { id: u.id, name: u.name, role: u.role } }, 200, {
-    'set-cookie': `${cookieName(req)}=${token}; HttpOnly${secure}; SameSite=Strict; Path=/; Max-Age=${SESSION_MS / 1000}`,
-  });
+  return `${cookieName(req)}=${token}; HttpOnly${secure}; SameSite=Strict; Path=/${keep ? `; Max-Age=${KEEP_MS / 1000}` : ''}`;
+}
+
+// Called when /team opens (GET /me). A kept sign-in gets a fresh keepSignedInDays, at most once a day, so
+// anyone who opens /team at least once a month stays signed in. Returns the headers to send, if any.
+export async function renewSession(req, env, user) {
+  if (!user?.session_keep) return {};
+  const now = Date.now();
+  if (user.session_expires - now > KEEP_MS - RENEW_AFTER_MS) return {};
+  const t = tokenFrom(req);
+  if (!t) return {};
+  await env.DB.prepare('UPDATE sessions SET expires = ? WHERE token_hash = ?').bind(now + KEEP_MS, await sha256(t)).run();
+  return { 'set-cookie': sessionCookie(req, t, true) };
 }
 
 export async function logout(req, env) {
   const t = tokenFrom(req);
   if (t) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(t)).run();
-  return json({ ok: true }, 200, { 'set-cookie': `${cookieName(req)}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0` });
+  // Secure on https too: browsers ignore a __Host- cookie without it, which would leave a kept cookie behind
+  const secure = new URL(req.url).protocol === 'https:' ? '; Secure' : '';
+  return json({ ok: true }, 200, { 'set-cookie': `${cookieName(req)}=; HttpOnly${secure}; SameSite=Strict; Path=/; Max-Age=0` });
 }
 
 export async function changePassword(req, env, user) {

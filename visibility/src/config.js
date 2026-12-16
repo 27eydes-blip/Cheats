@@ -268,6 +268,15 @@ export const CATEGORY_WEIGHTS = {
 };
 
 // Public tool limits.
+// How long a /team sign-in lasts. "Keep me signed in" (ticked by default on the sign-in form) keeps the
+// browser signed in for keepSignedInDays, renewed each day the person opens /team, so someone who uses
+// it at least once a month never has to sign in again. Unticked, the sign-in ends when the browser closes
+// (and after `hours` at most). Signing out, changing a password or deactivating an account ends it at once.
+export const SESSIONS = {
+  hours: 12,
+  keepSignedInDays: 30,
+};
+
 export const LIMITS = {
   auditsPerIpPer10Min: 5,
   auditsPerIpPerDay: 25,

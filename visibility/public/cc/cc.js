@@ -44,11 +44,22 @@ $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const st = $('#login-status');
   try {
-    await api('POST', '/login', { email: $('#l-email').value, password: $('#l-pw').value });
+    saveKeep($('#l-keep').checked);
+    await api('POST', '/login', { email: $('#l-email').value, password: $('#l-pw').value, remember: $('#l-keep').checked });
     $('#l-pw').value = '';
     await boot();
   } catch (err) { status(st, err.message, false); }
 });
+// "Keep me signed in": the box on sign-in and on Create account (which does not sign anyone in: callers wait
+// for approval). Both remember the last choice on this device, so the box is set the same way next time.
+const KEEP_KEY = 'gcc-keep-signed-in';
+function saveKeep(on) { try { localStorage.setItem(KEEP_KEY, on ? '1' : '0'); } catch { /* private mode */ } }
+{
+  let saved = null;
+  try { saved = localStorage.getItem(KEEP_KEY); } catch { /* private mode */ }
+  if (saved === '0') { $('#l-keep').checked = false; $('#s-keep').checked = false; }
+  $('#s-keep').addEventListener('change', (e) => { $('#l-keep').checked = e.target.checked; saveKeep(e.target.checked); });
+}
 // show / hide password (the eye button next to each password box)
 function wireEye(b) {
   b.addEventListener('click', () => {
@@ -118,6 +129,7 @@ $('#signup-form').addEventListener('submit', async (e) => {
     if ($('#s-pw').value !== $('#s-pw2').value) { status(st, 'The two passwords do not match.', false); $('#s-pw2').focus(); btn.disabled = false; return; }
     const r = await api('POST', '/signup', { name: $('#s-name').value, email: $('#s-email').value, password: $('#s-pw').value, confirm: $('#s-pw2').value });
     $('#s-pw').value = ''; $('#s-pw2').value = '';
+    saveKeep($('#s-keep').checked); $('#l-keep').checked = $('#s-keep').checked; $('#l-email').value = $('#s-email').value;
     status(st, r.message);
   } catch (err) { status(st, err.message, false); }
   btn.disabled = false;
