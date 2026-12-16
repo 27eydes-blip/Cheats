@@ -169,6 +169,34 @@
    and either re (a global regex) or find(text) returning [start, end] pairs.
    Optional: min (only flag if it occurs this many times),
              check(match) (extra filter), zonesOk (also flag inside quotes/citations). */
+/* ===================== CONFIG: every threshold, with the data behind it =====================
+   Calibration corpus (calibration/README.md): 24 human excerpts (Project Gutenberg, 1776-1918) and 24 AI samples
+   (8 each from Claude Haiku, Sonnet and Opus). Numbers below come from `node calibrate.js --tune`.
+   The cutoffs are set to protect human writers; they are NOT tuned to catch AI (current models trip almost no rules). */
+const CONFIG = {
+  // Density bands (weighted hints per 100 words). After this round's fixes the human samples score 0.00-0.38
+  // (max: Montaigne, one real three-adjective stack), so 3 and 8 keep 0% of human samples above "low"
+  // (target: at most 10% "moderate", 5% "high"). Unchanged from the hand-set values, now backed by data.
+  density: { moderate: 3, high: 8 },
+  // Below this many words, no density label is shown ("not enough text for a reliable read").
+  // One flagged phrase in 100 words already gives density 1-3, which is too jumpy to label.
+  minWordsForScore: 150,
+  // Em dashes count toward density only above this rate per 100 words. Human samples ranged 0-2.11
+  // (Huckleberry Finn 2.11, Douglass 1.48, Gilman 1.20); the 24 AI samples used none at all.
+  emDashMinRatePer100: 3,
+  // Vague-paragraph (specificity) hint: a paragraph of 35+ words with NO concrete tokens (names, numbers,
+  // dates, quotes). Previous rule (ratio < 0.03) flagged 49% of human and 57% of AI paragraphs; this one flags
+  // 21% human / 31% AI. It still does not separate the groups, so it is a revision hint only and never affects density.
+  vague: { minWords: 35, maxConcreteRatio: 0 },
+  // "Flat rhythm" note: sentence-length variation (CV) below this, with 5+ sentences. Human samples: lowest CV 0.49;
+  // AI samples: lowest 0.41; neither group was flagged. Kept as a mild hint. (Never used as a score input:
+  // sentence-length variation in this corpus mostly reflects 19th-century style, not authorship.)
+  flatRhythm: { maxCv: 0.35, minSentences: 5 },
+  // "Paragraphs all the same size" note: needs 5+ paragraphs and paragraph-length CV below this.
+  evenParagraphs: { minParagraphs: 5, maxCv: 0.25 },
+  // Transition notes: one transition opening 3+ sentences, or transitions opening over 25% of 6+ sentences.
+  transitions: { heavyCount: 3, maxShare: 0.25, minSentences: 6 },
+};
 const WEIGHTS = { low: 1, medium: 2, high: 3 };
 const CATEGORIES = {
   vocab:   "Stiff or overused words",
@@ -182,12 +210,18 @@ const ABSTRACT_NOUN = /(tion|sion|ity|ness|ment|ance|ence|ism|ship|dom|hood)$/i;
 const ADJECTIVE = /(ive|ous|ful|ic|ical|ent|ant|able|ible|ary|less|al)$/i;
 const RULES = [
   // ---- vocabulary
-  { id:"transition", cat:"vocab", weight:"low", label:"Formal transition",
-    explain:"Formal transition. Most people just start the sentence, or use \"also\" or \"so.\"",
+  // min 2: a single "moreover"/"hence" is normal (fired alone in Austen, Montaigne and Darwin)
+  { id:"transition", cat:"vocab", weight:"low", label:"Formal transitions", min:2,
+    explain:"Several formal transitions (furthermore, moreover...). One is fine; a few in a row can sound stiff. Most people just start the sentence, or use \"also\" or \"so.\"",
     re:/\b(furthermore|moreover|consequently|additionally|nevertheless|subsequently|hence)\b/gi },
   { id:"ai-words", cat:"vocab", weight:"medium", label:"Overused word",
     explain:"A word that shows up far more in generated and corporate text than in everyday writing. A plainer word, or the specific thing you mean, usually sounds more like you.",
-    re:/\b(delve[sd]?|delving|tapestry|nuanced|landscape|navigat(e|es|ed|ing)|crucial|multifaceted|underscore[sd]?|underscoring|testament|pivotal|realm|intricate|intricacies|foster(s|ed|ing)?|leverag(e|es|ed|ing)|robust|seamless(ly)?|paramount|showcas(e|es|ed|ing)|embark(s|ed)?|vibrant|holistic|meticulous(ly)?|invaluable|ever-(evolving|changing|growing|present|shifting)|in essence|resonate[sd]?|profound(ly)?|commendable|noteworthy)\b/gi },
+    re:/\b(delve[sd]?|delving|tapestry|nuanced|navigat(e|es|ed|ing)|crucial|multifaceted|underscore[sd]?|underscoring|testament|pivotal|realm|intricate|intricacies|foster(s|ed|ing)?|leverag(e|es|ed|ing)|robust|seamless(ly)?|paramount|showcas(e|es|ed|ing)|embark(s|ed)?|vibrant|holistic|meticulous(ly)?|invaluable|ever-(evolving|changing|growing|present|shifting)|in essence|resonate[sd]?|commendable|noteworthy)\b/gi },
+  // "landscape" and "profound" only in their abstract, cliché sense: "a lovely landscape" (Jerome) and
+  // "profound depths of the sea" (Darwin) are literal and must not match.
+  { id:"abstract-cliche", cat:"vocab", weight:"medium", label:"Abstract cliché",
+    explain:"An abstract cliché (\"the complex landscape of...\", \"a profound impact\"). Name the actual thing you mean.",
+    re:/\b(?:(?:complex|political|digital|ever-changing|evolving|shifting|changing|competitive|cultural|economic|social|educational|media|business|modern|current|global|technological)\s+landscape|landscape\s+of\s+(?!the\s+(?:hills|valley|river|country|coast|mountains))|profound(?:ly)?\s+(?:impact|influence|effect|shift|change|importance|significance|insight|sense|way|implications|transformation))\b/gi },
   { id:"rich-tapestry", cat:"vocab", weight:"high", label:"\"Rich tapestry\"",
     explain:"\"A rich tapestry\" is one of the best-known writing clichés. Describe the actual mix of things you mean.",
     re:/\b(a )?rich tapestry( of)?\b/gi },
@@ -218,7 +252,8 @@ const RULES = [
     re:/\bnot only\b[^.!?\n]{1,80}\bbut also\b/gi },
   { id:"both-sides", cat:"phrases", weight:"low", label:"Both-sides hedging",
     explain:"Both-sides hedging. If you're making an argument, pick a side.",
-    re:/\b(on the other hand|while (there are|some argue)|both sides|valid points on both)\b/gi },
+    // "on the other hand" removed: an ordinary contrast (Gilman), and it never appeared in the AI samples
+    re:/\b(while (there are|some argue)|both sides of the (argument|debate|issue)|valid points on both sides|there are (valid|good) (points|arguments) on both)\b/gi },
   // ---- lists
   { id:"abstract-triplet", cat:"lists", weight:"medium", label:"List of three abstract words", min:2,
     explain:"Repeated lists of three abstract words (like \"innovation, creativity, and growth\"). One is normal; several reads like a formula.",
@@ -227,10 +262,13 @@ const RULES = [
   { id:"adjective-stack", cat:"lists", weight:"medium", label:"Three-adjective stack",
     explain:"Three stacked adjectives (like \"bold, vibrant, and dynamic\"). Pick the one that matters most.",
     re:/(?<=\b(?:is|are|was|were|be|been|seems?|feels?|remains?|a|an|the|both)\s+)([a-z]+),\s+([a-z]+),?\s+and\s+([a-z]+)\b/gi,
-    check: m => m.slice(1,4).filter(x => x.length >= 5 && ADJECTIVE.test(x)).length >= 2 },   // "tired, hungry, and cold" passes
+    // all three must be content words: "idyllic, poetical, and it inspired me" (Jerome) is not a stack
+    check: m => m.slice(1,4).every(x => x.length >= 4 && !STOPWORDS.has(x.toLowerCase())) &&
+                m.slice(1,4).filter(x => x.length >= 5 && ADJECTIVE.test(x)).length >= 2 },   // "tired, hungry, and cold" passes
   // ---- dashes
-  { id:"em-dash", cat:"dashes", weight:"low", label:"Em dash", min:2,
-    explain:"Em dash. A lot of these is a well-known pattern. Try a comma, a period, or parentheses. (Turn this category off if you naturally write with dashes.)",
+  // Highlighted (if the category is on) but counts toward density only above CONFIG.emDashMinRatePer100.
+  { id:"em-dash", cat:"dashes", weight:"low", label:"Em dash", min:2, densityMinRatePer100: () => CONFIG.emDashMinRatePer100,
+    explain:"Em dash. Dashes are fine; only a very high rate is unusual. Try a comma, a period, or parentheses if a sentence feels choppy. (Turn this category off if you naturally write with dashes.)",
     re:/—|[ \t]–[ \t]|[ \t]--[ \t]/g },
   // ---- formatting
   { id:"colon-leadin", cat:"format", weight:"medium", label:"Colon lead-in",
@@ -338,11 +376,11 @@ function concreteRatio(p, names) {
   });
   return { total, concrete, ratio: total ? concrete / total : 0 };
 }
-const VAGUE_MIN_WORDS = 35, VAGUE_MAX_RATIO = 0.03;
+
 function vagueParagraphs(text) {
   const names = properNames(text);
   return paragraphs(text).map(p => ({ ...p, ...concreteRatio(p.text, names) }))
-    .filter(p => p.total >= VAGUE_MIN_WORDS && p.ratio < VAGUE_MAX_RATIO);
+    .filter(p => p.total >= CONFIG.vague.minWords && p.ratio <= CONFIG.vague.maxConcreteRatio);
 }
 
 // Run every enabled rule; returns non-overlapping hits {s, e, rule, cat, w}.
@@ -369,9 +407,24 @@ function findHits(text, cats = enabledCats, rules = RULES) {
   for (const h of hits) if (h.s>=end) { kept.push(h); end=h.e; }
   return kept;
 }
-// Weighted hints per 100 words: low=1, medium=2, high=3.
-function density(hits, words) { return words ? hits.reduce((a,h)=>a+h.w,0)/words*100 : 0; }
-function densityLabel(d) { return d < 3 ? "low" : d < 8 ? "moderate" : "high"; }
+// Weighted hints per 100 words: low=1, medium=2, high=3. Rules with densityMinRatePer100 (em dashes)
+// count only when their own rate is above that value; they are still highlighted either way.
+function density(hits, words) {
+  if (!words) return 0;
+  const perRule = {}; hits.forEach(h => (perRule[h.rule.id] ||= []).push(h));
+  let total = 0;
+  for (const list of Object.values(perRule)) {
+    const gate = list[0].rule.densityMinRatePer100;
+    if (gate && list.length / words * 100 <= gate()) continue;
+    total += list.reduce((a, h) => a + h.w, 0);
+  }
+  return total / words * 100;
+}
+const NOT_ENOUGH = "not enough text for a reliable read";
+function densityLabel(d, words = Infinity) {
+  if (words < CONFIG.minWordsForScore) return NOT_ENOUGH;
+  return d < CONFIG.density.moderate ? "low" : d < CONFIG.density.high ? "moderate" : "high";
+}
 
 // ---------- readability and style measures
 function syllables(word) {
@@ -478,7 +531,8 @@ function analyze(text) {
   const hits=findHits(text), f=features(text);
   const paras=paragraphs(text), vague=vagueParagraphs(text), dens=density(hits, f.words);
   const plens=paras.map(p=>wordsOf(p.text).length);
-  const pcv = plens.length>=5 ? stdev(plens)/mean(plens) : null;   // 4-paragraph essays are often even on purpose
+  const pcv = plens.length>=CONFIG.evenParagraphs.minParagraphs ? stdev(plens)/mean(plens) : null;   // 4-paragraph essays are often even on purpose
+  const enough = f.words >= CONFIG.minWordsForScore;   // rhythm/paragraph notes need enough text
   const sents=sentences(text);
   const starts={}; sents.forEach(s=>{ const k=s.split(" ").slice(0,2).join(" ").toLowerCase().replace(/[^a-z' ]/g,""); starts[k]=(starts[k]||0)+1; });
   const repeatStarts=Object.entries(starts).filter(([,n])=>n>=3);
@@ -486,8 +540,8 @@ function analyze(text) {
 
   // Each note: text (shown on screen) and report (for "Copy report": never quotes the draft).
   const notes=[], note=(text, report=text)=>notes.push({text, report});
-  if (f.cv<0.35 && f.sents>=5) note(`Your sentences are all about the same length (around ${f.avg.toFixed(0)} words each). Detectors call this low "burstiness." Mix in some short ones and a few longer ones.`);
-  if (pcv!==null && pcv<0.25) note("Your paragraphs are almost the same size. Real writing usually varies more.");
+  if (enough && f.cv<CONFIG.flatRhythm.maxCv && f.sents>=CONFIG.flatRhythm.minSentences) note(`Your sentences are all about the same length (around ${f.avg.toFixed(0)} words each). Detectors call this low "burstiness." Mix in some short ones and a few longer ones.`);
+  if (enough && pcv!==null && pcv<CONFIG.evenParagraphs.maxCv) note("Your paragraphs are almost the same size. Real writing usually varies more.");
   if (repeatStarts.length) note("Several sentences start the same way: "+repeatStarts.map(([w,n])=>`"${w}..." (${n}x)`).join(", ")+".", `${repeatStarts.length} sentence opening(s) repeated 3+ times.`);
   if (by.vocab>=3) note(`${by.vocab} stiff or overused words. One here and there is fine. Swapping some for words you'd actually say out loud will sound more like you.`);
   if (by.phrases+by.lists>=2) note("Several stock phrases. Replacing them with your own reasoning will sound more like you.");
@@ -497,9 +551,9 @@ function analyze(text) {
   if (f.contractions===0 && f.words>200) note("No contractions at all (don't, it's, can't). That's normal for formal essays, but if you usually use them, the draft will read stiffer than you.");
   const reps = repeatedPhrases(text);
   if (reps.length) note(`Repeated phrases: ${reps.slice(0,4).map(r=>`"${r.phrase}" (${r.count}x)`).join(", ")}. Repeating a key name is fine, but repeated wording can make the draft feel padded.`, `${reps.length} phrase(s) of 3+ words used 2+ times.`);
-  const tr = transitionUse(text), heavy = Object.entries(tr.used).filter(([,n]) => n >= 3);
+  const tr = transitionUse(text), heavy = Object.entries(tr.used).filter(([,n]) => n >= CONFIG.transitions.heavyCount);
   if (heavy.length) note(`Over-used transition${heavy.length>1?"s":""}: ${heavy.map(([t,n])=>`"${t}" starts ${n} sentences`).join(", ")}.`);
-  else if (tr.sents >= 6 && tr.share > 0.25) note(`${Math.round(tr.share*100)}% of sentences open with a transition word (however, also, therefore...). Try starting more of them with the actual subject.`);
+  else if (tr.sents >= CONFIG.transitions.minSentences && tr.share > CONFIG.transitions.maxShare) note(`${Math.round(tr.share*100)}% of sentences open with a transition word (however, also, therefore...). Try starting more of them with the actual subject.`);
   note("Double-check every quote, statistic, and source against the original. Accurate sources make your work stronger and easier to trust.");
   if (hits.length===0 && !vague.length && notes.length===1) notes.unshift({text:"No style hints came up. That doesn't prove anything either way; it just means none of these patterns showed up.", report:"No style hints came up."});
 
@@ -507,7 +561,7 @@ function analyze(text) {
     [f.words,"words"], [f.sents,"sentences"], [f.avg.toFixed(1),"avg words / sentence"],
     [(f.cv*100).toFixed(0)+"%","sentence length variety (higher is more natural)"],
     [f.grade.toFixed(1),"reading grade level (Flesch-Kincaid)"],
-    [dens.toFixed(1),`pattern density per 100 words (${densityLabel(dens)})`], [vague.length,"vague paragraphs"] ] };
+    [enough ? dens.toFixed(1) : "–", enough ? `pattern density per 100 words (${densityLabel(dens, f.words)})` : `pattern density: ${NOT_ENOUGH} (under ${CONFIG.minWordsForScore} words)`], [vague.length,"vague paragraphs"] ] };
 }
 
 // Voice measures. tol = max(floor, rel * past value). more/less = plain-language description of the difference.
@@ -605,7 +659,7 @@ function runCheck() {
   $("stats").innerHTML=r.stats.map(([val,l])=>`<div class="stat"><b>${esc(String(val))}</b><span>${esc(l)}</span></div>`).join("");
   $("notes").innerHTML=r.notes.map(n=>`<li>${esc(n.text)}</li>`).join("");
   $("out").innerHTML=r.html;         // render first so the flag list can check which highlights exist
-  $("summary").textContent=`Checked ${r.f.words} words. Pattern density ${r.dens.toFixed(1)} per 100 words (${densityLabel(r.dens)}). ${r.hits.length} highlighted spot(s), ${r.vague.length} vague paragraph(s).`;
+  $("summary").textContent=`Checked ${r.f.words} words. Pattern density ${r.dens.toFixed(1)} per 100 words (${densityLabel(r.dens, r.f.words)}). ${r.hits.length} highlighted spot(s), ${r.vague.length} vague paragraph(s).`;
 
   // Flag list grouped by rule; each button jumps to its highlight.
   const groups = new Map();
@@ -709,7 +763,7 @@ document.addEventListener("keydown", e => { if (e.key==="Escape") hideTip(); });
 /* ===================== SELF-TEST =====================
    Open the page with #test at the end of the URL. Every rule must match its positive example and not its negative one. */
 const RULE_TESTS = {
-  "transition":       ["Furthermore, we left.", "Further down the road, we left."],
+  "transition":       ["Furthermore, we left. Moreover, we stayed.", "Further down the road, we left."],   // changed: rule now needs 2+
   "ai-words":         ["We delve into the topic.", "We dig into the topic."],
   "rich-tapestry":    ["It is a rich tapestry of voices.", "A tapestry hung on the wall."],
   "hedge":            ["It is important to note that rain fell.", "It is important to bring water."],
@@ -720,8 +774,9 @@ const RULE_TESTS = {
   "stands-as":        ["The tower stands as a symbol of the city.", "He stands at the door."],
   "crucial-role":     ["Sleep plays a crucial role in memory.", "She plays a role in the film."],
   "not-only":         ["Not only fast but also cheap. Not only red but also blue.", "Not only fast but also cheap."],
-  "both-sides":       ["On the other hand, it rained.", "She raised her other hand."],
+  "both-sides":       ["While some argue it helps, it mostly hurts.", "She raised her other hand."],   // changed: "on the other hand" no longer counts
   "abstract-triplet": ["We want freedom, justice, and equality. We need innovation, creativity, and growth.", "We bought eggs, milk, and bread. We saw dogs, cats, and birds."],
+  "abstract-cliche":  ["Students navigate the complex landscape of college.", "It was a lovely landscape."],
   "adjective-stack":  ["The city is bold, vibrant, and dynamic.", "She was tired, hungry, and cold."],
   "em-dash":          ["Wait — no — stop.", "A well-known, long-term plan — just one dash."],
   "colon-leadin":     ["Here's the thing: it works.", "Here is the thing I bought."],
@@ -732,6 +787,18 @@ const RULE_TESTS = {
   "wrap-up":          ["In conclusion, it works.", "The conclusion of the book is sad."],
   "chatbot-filler":   ["Certainly! Here is the essay.", "I am certainly tired."],
 };
+// Real human sentences (public domain, from calibration/human) that used to be flagged. Each must stay unflagged.
+const CORPUS_NEGATIVES = [
+  ["abstract-cliche", "It was a lovely landscape. It was idyllic, poetical, and it inspired me.", "Jerome, Three Men in a Boat"],
+  ["ai-words",        "It was a lovely landscape.", "Jerome, Three Men in a Boat"],
+  ["adjective-stack", "It was idyllic, poetical, and it inspired me. I felt good and noble.", "Jerome, Three Men in a Boat"],
+  ["ai-words",        "being chiefly due to organic beings not inhabiting profound depths of the sea", "Darwin, Origin of Species"],
+  ["abstract-cliche", "being chiefly due to organic beings not inhabiting profound depths of the sea", "Darwin, Origin of Species"],
+  ["transition",      "Hence we ought not to expect at the present time to meet with numberless transitional forms.", "Darwin, Origin of Species"],
+  ["transition",      "it will be no longer possible for me to state my reasons for marrying--and, moreover, for coming into Hertfordshire", "Austen, Pride and Prejudice"],
+  ["transition",      "maintaining, moreover, to do him honour forsooth, that whatever he did", "Montaigne, Essays (Cotton tr.)"],
+  ["both-sides",      "But, on the other hand, they connect diagonally, and the sprawling outlines run off", "Gilman, The Yellow Wallpaper"],
+];
 function runSelfTest() {
   const out = [], all = new Set(Object.keys(CATEGORIES));
   const check = (name, ok, detail = "") => out.push(`${ok ? "PASS" : "FAIL"}  ${name}${ok || !detail ? "" : "  -> " + detail}`);
@@ -742,11 +809,24 @@ function runSelfTest() {
     check(`rule ${r.id}: positive`, pos.length > 0, `no match in "${t[0]}"`);
     check(`rule ${r.id}: negative`, neg.length === 0, `matched "${neg.map(h => t[1].slice(h.s, h.e)).join(" | ")}"`);
   });
+  CORPUS_NEGATIVES.forEach(([id, text, src]) => {
+    const h = findHits(text, all, [ruleById[id]]);
+    check(`corpus negative (${src}): ${id}`, h.length === 0, `matched "${h.map(x => text.slice(x.s, x.e)).join(" | ")}"`);
+  });
+  // A real three-adjective stack by a human (Montaigne) is a correct match, but one per text must keep density "low".
+  const montaigne = "I am of opinion, that the Church interdicts the promiscuous, indiscreet, and irreverent use of the holy and divine Psalms. ".repeat(1) + "word ".repeat(150);
+  check("corpus case (Montaigne): one real adjective stack stays in the low band", densityLabel(density(findHits(montaigne, all), wordsOf(montaigne).length), wordsOf(montaigne).length) === "low");
+  // Em dashes below the human maximum rate (2.11 per 100 words, Huckleberry Finn) add nothing to density.
+  const dashy = "I went home — then left — again. " + "word ".repeat(95);   // 2 dashes in 100 words = 2 per 100
+  check("em dashes at a normal human rate add 0 density", density(findHits(dashy, all), wordsOf(dashy).length) === 0);
+  check("under 150 words shows 'not enough text'", densityLabel(20, 120) === NOT_ENOUGH && densityLabel(20, 150) === "high");
   // quotations and citations are skipped
   check("skips words inside quotes and citations", findHits('He wrote "Furthermore, we delve deeper" (Crucial Press, 2019).', all).length === 0);
-  check("still flags outside quotes", findHits('He wrote "hello" and moreover left.', all).length === 1);
+  // changed: used a single "moreover", which the transition rule (now 2+) no longer flags on its own
+  check("still flags outside quotes", findHits('He wrote "hello" and we delve deeper.', all).length === 1);
   // weights and density
-  check("density uses weights (low 1 + medium 2 over 3 words = 100)", Math.round(density(findHits("Furthermore, we delve.", all), 3)) === 100);
+  // changed: the old one-transition example no longer fires (transition rule needs 2+), so the example has two
+  check("density uses weights (low 1 + medium 2 + low 1 over 8 words = 50)", Math.round(density(findHits("Furthermore, we delve. Moreover, we dig.", all), 8)) === 50);
   // sentence splitter
   const sp = sentences("Dr. Smith met J. K. Rowling in the U.S. last year. Prices rose 3.5 percent, e.g. bread. We need pens, paper, etc. Bring them.");
   check("splitter handles Dr., initials, U.S., 3.5, e.g., etc.", sp.length === 4, JSON.stringify(sp));
