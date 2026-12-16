@@ -33,6 +33,14 @@
   ul.notes { padding-left:20px; } ul.notes li { margin:6px 0; }
   h2 { font-size:1.15rem; margin:28px 0 8px; }
   .hidden { display:none; }
+  .vague { display:block; outline:2px dashed var(--muted); outline-offset:4px; border-radius:4px; margin:2px 0; }
+  .vague::before { content:"Vague paragraph: no names, numbers, or quotes"; display:block; font-size:.75rem; color:var(--muted); }
+  details { margin-top:14px; } summary { cursor:pointer; color:var(--accent); font-weight:600; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-size:.92rem; }
+  th { color:var(--muted); font-weight:600; }
+  .ok { color:#2e8540; } .off { color:#c0392b; font-weight:600; }
+  .words span { display:inline-block; margin:3px 4px 0 0; padding:1px 7px; border-radius:20px; background:var(--hi1); font-size:.88rem; }
 </style>
 </head>
 <body>
@@ -40,7 +48,12 @@
   <h1>Writing Checker</h1>
   <p class="sub">Paste your draft. This page marks patterns readers often link to AI writing and explains each one. It doesn't rewrite anything, so the edits are yours to make. Nothing leaves your browser.</p>
 
-  <textarea id="in" placeholder="Paste your writing here..."></textarea>
+  <textarea id="in" placeholder="Paste your new draft here..."></textarea>
+  <details id="pastbox">
+    <summary>Optional: compare to your past writing</summary>
+    <p class="sub" style="margin:8px 0">Paste things you wrote before, like old essays or assignments. 500 or more words gives the best comparison. The checker shows where this draft doesn't sound like you.</p>
+    <textarea id="past" placeholder="Paste your earlier writing here..." style="min-height:160px"></textarea>
+  </details>
   <button id="go">Check it</button>
 
   <section id="results" class="hidden">
@@ -49,12 +62,23 @@
     <h2>What to look at</h2>
     <ul class="notes" id="notes"></ul>
 
+    <div id="voice" class="hidden">
+      <h2>Does it sound like you?</h2>
+      <p class="sub" id="voiceScore" style="margin:0 0 10px"></p>
+      <table id="voiceTable"></table>
+      <div id="newWordsWrap" class="hidden">
+        <p class="sub" style="margin:14px 0 0">Longer words in this draft that don't appear anywhere in your past writing:</p>
+        <div class="words" id="newWords"></div>
+      </div>
+    </div>
+
     <h2>Your text, marked up</h2>
     <div class="legend">
       <span><i style="background:var(--hi1)"></i>Stiff or overused words</span>
       <span><i style="background:var(--hi2)"></i>Formula phrases</span>
       <span><i style="background:var(--hi3)"></i>Punctuation and formatting</span>
       <span><i style="background:var(--hi4)"></i>Generic openers and closers</span>
+      <span><i style="outline:2px dashed var(--muted)"></i>Vague paragraph</span>
     </div>
     <p class="sub" style="margin:0 0 8px">Hover over or tap a highlight to see why it was flagged.</p>
     <div id="out"></div>
@@ -62,101 +86,176 @@
 </main>
 
 <script>
+// min: only flag when the pattern appears at least this many times (cuts false alarms)
 const RULES = [
-  // c1: stiff / overused vocabulary
   { c:"c1", why:"Formal transition. Most people just start the sentence, or use \"also\" or \"so.\"",
-    re:/\b(furthermore|moreover|consequently|additionally|nevertheless|subsequently|thus|hence)\b/gi },
+    re:/\b(furthermore|moreover|consequently|additionally|nevertheless|subsequently|hence)\b/gi },
   { c:"c1", why:"Word that shows up far more in AI text than in everyday writing. Use a plainer word, or say the specific thing you mean.",
-    re:/\b(delve[sd]?|delving|tapestry|nuanced|landscape|navigat(e|es|ed|ing)|crucial|multifaceted|underscore[sd]?|underscoring|testament|pivotal|realm|intricate|intricacies|foster(s|ed|ing)?|leverag(e|es|ed|ing)|robust|seamless(ly)?|paramount|showcas(e|es|ed|ing)|embark(s|ed)?|vibrant|holistic|meticulous(ly)?|invaluable|ever-evolving|in essence)\b/gi },
-  // c2: formula phrases
+    re:/\b(delve[sd]?|delving|tapestry|nuanced|landscape|navigat(e|es|ed|ing)|crucial|multifaceted|underscore[sd]?|underscoring|testament|pivotal|realm|intricate|intricacies|foster(s|ed|ing)?|leverag(e|es|ed|ing)|robust|seamless(ly)?|paramount|showcas(e|es|ed|ing)|embark(s|ed)?|vibrant|holistic|meticulous(ly)?|invaluable|ever-evolving|in essence|resonate[sd]?|profound(ly)?|commendable|noteworthy)\b/gi },
   { c:"c2", why:"Hedge phrase. If it's worth saying, just say it.",
-    re:/\b(it is important to note that|it's important to note that|it is worth noting( that)?|it's worth noting( that)?|that said|that being said|needless to say|it goes without saying)\b/gi },
+    re:/\b(it is important to note that|it['’]s important to note that|it is worth noting( that)?|it['’]s worth noting( that)?|that said|that being said|needless to say|it goes without saying)\b/gi },
   { c:"c2", why:"Stock commentary phrase. Explain what the evidence actually shows instead.",
-    re:/\bthis (demonstrates|highlights|emphasizes|underscores|illustrates|shows) (that|how|the importance of)\b/gi },
+    re:/\bthis (demonstrates|highlights|emphasizes|underscores|illustrates|showcases|reflects) (that|how|the importance of|the need for)\b/gi },
   { c:"c2", why:"\"Not X, it's Y\" setup. This is one of the most recognized AI patterns.",
     re:/\b(is|was|are|were)n['’]?t (just|only|merely|simply) [^.!?]{1,60}?[,;—–-]\s*(it|they|this|that)['’]?(s| is| are| was| were)\b/gi },
-  { c:"c2", why:"\"Not only... but also.\" Fine once, but it gets noticed when it repeats.",
+  { c:"c2", why:"\"Not only... but also\" used more than once. It starts to read like a formula.", min:2,
     re:/\bnot only\b[^.!?]{1,80}\bbut also\b/gi },
   { c:"c2", why:"Both-sides hedging. If you're making an argument, pick a side.",
     re:/\b(on the other hand|while (there are|some argue)|both sides|valid points on both)\b/gi },
-  { c:"c2", why:"List of three. One is fine, but a lot of them in a row reads as a formula.",
+  { c:"c2", why:"Repeated lists of three. One is normal, but several reads like a formula.", min:2,
     re:/\b[\w'-]+, [\w'-]+(?: [\w'-]+)?,? and [\w'-]+\b/gi },
-  // c3: punctuation & formatting
-  { c:"c3", why:"Em dash. A lot of these is a well-known tell. Try a comma, a period, or parentheses.",
-    re:/—|\s–\s|\s--\s/g },
+  { c:"c3", why:"Em dash. A lot of these is a well-known tell. Try a comma, a period, or parentheses.", min:2,
+    re:/—|[ \t]–[ \t]|[ \t]--[ \t]/g },
   { c:"c3", why:"Colon lead-in like \"Here's the thing:\". Just say the thing.",
     re:/\b(here['’]s the thing|the (key|bottom line|truth|reality|answer|result) is|the takeaway)\s*:/gi },
   { c:"c3", why:"Markdown bold or a heading. Teachers notice when this gets pasted into an essay.",
-    re:/\*\*[^*]+\*\*|^#{1,6} .*$/gm },
-  { c:"c3", why:"Curly quote. These often carry over when text is pasted from a chatbot. Check that they match the rest of your document.",
-    re:/[“”‘’]/g },
-  // c4: generic openers / closers
+    re:/\*\*[^*\n]+\*\*|^#{1,6} .*$/gm },
   { c:"c4", why:"Generic opener. Start with your actual point or a specific detail.",
-    re:/\b(throughout history|in today['’]s (society|world|fast-paced world)|since the dawn of|there are many reasons why|in the modern era)\b/gi },
+    re:/\b(throughout history|in today['’]s (society|world|fast-paced world|digital age)|since the dawn of|there are many reasons why|in the modern era|in an era where)\b/gi },
   { c:"c4", why:"Wrap-up phrase. Ending by repeating the intro is a common pattern.",
-    re:/\b(in conclusion|to sum up|in summary|ultimately|all in all|overall, )\b/gi },
+    re:/\b(in conclusion|to sum up|in summary|all in all)\b/gi },
 ];
+const CURLY = { c:"c3", why:"Mixed quote styles. Some quotes are curly and some are straight, which usually means part of the text was pasted from somewhere else." };
 
 const esc = s => s.replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
-
+const mean = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
+const stdev = a => { if (a.length<2) return 0; const m=mean(a); return Math.sqrt(mean(a.map(x=>(x-m)**2))); };
+const count = (t,re) => (t.match(re)||[]).length;
+const wordsOf = t => t.match(/[A-Za-z][A-Za-z'’-]*/g) || [];
 function sentences(t) {
   return t.replace(/\s+/g," ").split(/(?<=[.!?])\s+(?=[A-Z"“'‘(])/).map(s=>s.trim()).filter(s=>s.split(" ").length>1);
 }
-function stdev(a) { if(a.length<2) return 0; const m=a.reduce((x,y)=>x+y,0)/a.length; return Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/a.length); }
+function paragraphs(t) {
+  const out=[]; const re=/[^\n]+(?:\n(?!\s*\n)[^\n]*)*/g; let m;
+  while ((m=re.exec(t))) if (m[0].trim()) out.push({s:m.index, e:m.index+m[0].length, text:m[0]});
+  return out;
+}
+// A paragraph is "specific" if it has a number, a quote, or a proper noun mid-sentence.
+function isVague(p) {
+  const w = wordsOf(p).length;
+  if (w < 40) return false;
+  if (/\d/.test(p) || /["“”]/.test(p)) return false;
+  const proper = p.match(/(?<![.!?:]\s|^)\b(?!I\b)[A-Z][a-z]+/gm) || [];
+  return proper.length === 0;
+}
 
-function analyze(text) {
-  // collect matches, skip overlaps (first rule wins by position)
-  const hits = [];
-  RULES.forEach(r => { r.re.lastIndex = 0; let m;
-    while ((m = r.re.exec(text))) { if (!m[0]) { r.re.lastIndex++; continue; }
-      hits.push({s:m.index, e:m.index+m[0].length, c:r.c, why:r.why}); } });
+function findHits(text) {
+  const hits=[];
+  RULES.forEach(r => {
+    r.re.lastIndex=0; const found=[]; let m;
+    while ((m=r.re.exec(text))) { if (!m[0]) { r.re.lastIndex++; continue; } found.push({s:m.index, e:m.index+m[0].length, c:r.c, why:r.why}); }
+    if (found.length >= (r.min||1)) hits.push(...found);
+  });
+  const hasCurly=/[“”‘’]/.test(text), hasStraight=/["']/.test(text);
+  if (hasCurly && hasStraight) { const re=/[“”]/g; let m; while ((m=re.exec(text))) hits.push({s:m.index, e:m.index+1, ...CURLY}); }
   hits.sort((a,b)=>a.s-b.s || (b.e-b.s)-(a.e-a.s));
   const kept=[]; let end=-1;
   for (const h of hits) if (h.s>=end) { kept.push(h); end=h.e; }
+  return kept;
+}
 
+function features(text) {
+  const sents=sentences(text), lens=sents.map(s=>s.split(/\s+/).length), w=wordsOf(text), n=Math.max(w.length,1);
+  return {
+    words:w.length, sents:sents.length, avg:mean(lens), cv: mean(lens)? stdev(lens)/mean(lens) : 0,
+    wordLen: mean(w.map(x=>x.replace(/['’-]/g,"").length)),
+    longPct: w.filter(x=>x.length>=9).length/n*100,
+    contractions: count(text,/\b[A-Za-z]+['’](t|s|re|ve|ll|d|m)\b/g)/n*100,
+    firstPerson: count(text,/\b(I|me|my|mine|we|us|our)\b/g)/n*100,
+    commas: count(text,/,/g)/Math.max(sents.length,1),
+    dashes: count(text,/—|[ \t]–[ \t]|[ \t]--[ \t]/g)/n*100,
+    flags: findHits(text).length/n*100,
+  };
+}
+
+function render(text, hits, vagueParas) {
+  const ev=[];
+  const paraOf = pos => vagueParas.find(p=>pos>=p.s && pos<p.e);
+  hits.forEach(h => { const p1=paraOf(h.s), p2=paraOf(h.e-1); if (p1!==p2) return;
+    ev.push({pos:h.s, o:3, html:`<mark class="${h.c}" title="${esc(h.why)}">`}, {pos:h.e, o:0, html:"</mark>"}); });
+  vagueParas.forEach(p => ev.push({pos:p.s, o:2, html:`<span class="vague" title="This paragraph has no names, numbers, dates, or quotes. Add a specific example, a source, or something from class.">`}, {pos:p.e, o:1, html:"</span>"}));
+  ev.sort((a,b)=>a.pos-b.pos || a.o-b.o);
   let html="", pos=0;
-  for (const h of kept) { html+=esc(text.slice(pos,h.s)) + `<mark class="${h.c}" title="${esc(h.why)}">${esc(text.slice(h.s,h.e))}</mark>`; pos=h.e; }
-  html+=esc(text.slice(pos));
+  for (const e of ev) { html+=esc(text.slice(pos,e.pos))+e.html; pos=e.pos; }
+  return html+esc(text.slice(pos));
+}
 
-  const sents = sentences(text);
-  const lens = sents.map(s=>s.split(/\s+/).length);
-  const avg = lens.length ? lens.reduce((a,b)=>a+b,0)/lens.length : 0;
-  const sd = stdev(lens);
-  const cv = avg ? sd/avg : 0;
-  const paras = text.split(/\n\s*\n/).map(p=>p.trim()).filter(Boolean);
-  const plens = paras.map(p=>p.split(/\s+/).length);
-  const pcv = plens.length>2 ? stdev(plens)/(plens.reduce((a,b)=>a+b,0)/plens.length) : null;
-  const words = text.split(/\s+/).filter(Boolean).length;
-  const dashes = (text.match(/—|\s–\s|\s--\s/g)||[]).length;
-  const starts = {}; sents.forEach(s=>{ const w=s.split(" ").slice(0,2).join(" ").toLowerCase(); starts[w]=(starts[w]||0)+1; });
-  const repeatStarts = Object.entries(starts).filter(([,n])=>n>=3);
-  const per100 = words ? (kept.length/words*100) : 0;
+function analyze(text) {
+  const hits=findHits(text), f=features(text);
+  const paras=paragraphs(text), vague=paras.filter(p=>isVague(p.text));
+  const plens=paras.map(p=>wordsOf(p.text).length);
+  const pcv = plens.length>3 ? stdev(plens)/mean(plens) : null;
+  const sents=sentences(text);
+  const starts={}; sents.forEach(s=>{ const k=s.split(" ").slice(0,2).join(" ").toLowerCase().replace(/[^a-z' ]/g,""); starts[k]=(starts[k]||0)+1; });
+  const repeatStarts=Object.entries(starts).filter(([,n])=>n>=3);
+  const by={c1:0,c2:0,c3:0,c4:0}; hits.forEach(h=>by[h.c]++);
 
   const notes=[];
-  if (cv < 0.35 && sents.length>=5) notes.push(`Your sentences are all about the same length (around ${avg.toFixed(0)} words each). Detectors call this low "burstiness." Mix in some short ones and a few longer ones.`);
-  if (pcv!==null && pcv < 0.25) notes.push("Your paragraphs are almost the same size. Real writing usually varies more.");
-  if (dashes>=3) notes.push(`${dashes} em dashes. Try turning most of them into commas or periods.`);
-  if (repeatStarts.length) notes.push("Several sentences start the same way: " + repeatStarts.map(([w,n])=>`"${w}..." (${n}x)`).join(", ") + ".");
-  const counts = {c1:0,c2:0,c3:0,c4:0}; kept.forEach(h=>counts[h.c]++);
-  if (counts.c1>=3) notes.push("Several stiff or overused words. Swap them for the words you'd actually say out loud.");
-  if (counts.c4) notes.push("Generic opener or closer found. Open with something specific to your topic, and end on your own point, not a recap.");
-  if (!/\b(I|my|me|we|our)\b/.test(text) && words>150) notes.push("There's no first-person voice or personal example at all. If the assignment allows it, add something from class or your own experience. Your sources say that's what teachers look for most.");
+  if (f.cv<0.35 && f.sents>=5) notes.push(`Your sentences are all about the same length (around ${f.avg.toFixed(0)} words each). Detectors call this low "burstiness." Mix in some short ones and a few longer ones.`);
+  if (pcv!==null && pcv<0.25) notes.push("Your paragraphs are almost the same size. Real writing usually varies more.");
+  if (repeatStarts.length) notes.push("Several sentences start the same way: "+repeatStarts.map(([w,n])=>`"${w}..." (${n}x)`).join(", ")+".");
+  if (by.c1>=3) notes.push(`${by.c1} stiff or overused words. One here and there is fine, but this many stands out. Swap them for words you'd actually say out loud.`);
+  if (by.c2>=2) notes.push("Several formula phrases. Cut them, or replace them with your actual reasoning.");
+  if (by.c4) notes.push("Generic opener or closer found. Open with something specific to your topic, and end on your own point, not a recap.");
+  if (vague.length) notes.push(`${vague.length} paragraph${vague.length>1?"s have":" has"} no names, numbers, dates, or quotes. Vague, general claims are one of the main things teachers notice. Add a specific example, a source, or something from class.`);
+  if (f.firstPerson===0 && f.words>150) notes.push("There's no first-person voice at all. If the assignment allows it, add your own view or experience.");
+  if (f.contractions===0 && f.words>200) notes.push("No contractions at all (don't, it's, can't). That's normal for formal essays, but if you usually use them, the draft will read stiffer than you.");
   notes.push("Check every quote, statistic, and source against the real thing. Made-up citations are the fastest way to get caught.");
-  if (!kept.length && notes.length===1) notes.unshift("Nothing major flagged. Nice.");
+  if (hits.length===0 && !vague.length && notes.length===1) notes.unshift("Nothing major flagged. Nice.");
 
-  return { html, notes, stats:[
-    [words,"words"], [sents.length,"sentences"], [avg.toFixed(1),"avg words / sentence"],
-    [(cv*100).toFixed(0)+"%","sentence length variety (higher is more natural)"],
-    [kept.length,"flags"], [per100.toFixed(1),"flags per 100 words"] ] };
+  return { html:render(text,hits,vague), notes, f, stats:[
+    [f.words,"words"], [f.sents,"sentences"], [f.avg.toFixed(1),"avg words / sentence"],
+    [(f.cv*100).toFixed(0)+"%","sentence length variety (higher is more natural)"],
+    [hits.length,"flags"], [vague.length,"vague paragraphs"] ] };
+}
+
+const VOICE = [
+  ["avg","Average sentence length", v=>v.toFixed(1)+" words", 3],
+  ["cv","Sentence length variety", v=>(v*100).toFixed(0)+"%", 0.08],
+  ["wordLen","Average word length", v=>v.toFixed(2)+" letters", 0.25],
+  ["longPct","Long words (9+ letters)", v=>v.toFixed(1)+"%", 2],
+  ["contractions","Contractions per 100 words", v=>v.toFixed(1), 0.8],
+  ["firstPerson","I / my / we per 100 words", v=>v.toFixed(1), 1],
+  ["commas","Commas per sentence", v=>v.toFixed(2), 0.4],
+  ["dashes","Em dashes per 100 words", v=>v.toFixed(2), 0.3],
+  ["flags","AI-pattern flags per 100 words", v=>v.toFixed(2), 0.4],
+];
+function compareVoice(past, draft) {
+  const a=features(past), b=features(draft);
+  let match=0;
+  const rows=VOICE.map(([k,label,fmt,floor])=>{
+    const diff=Math.abs(b[k]-a[k]), tol=Math.max(floor, Math.abs(a[k])*0.3), ok=diff<=tol;
+    if (ok) match++;
+    const dir = b[k]>a[k] ? "higher" : "lower";
+    return `<tr><td>${label}</td><td>${fmt(a[k])}</td><td>${fmt(b[k])}</td><td class="${ok?"ok":"off"}">${ok?"Close":"Much "+dir}</td></tr>`;
+  });
+  const pastSet=new Set(wordsOf(past).map(w=>w.toLowerCase().replace(/['’]s$/,"")));
+  const stem=w=>w.replace(/(ing|ed|es|s|ly)$/,"");
+  const pastStems=new Set([...pastSet].map(stem));
+  const fresh=[...new Set(wordsOf(draft).map(w=>w.toLowerCase().replace(/['’]s$/,"")))]
+    .filter(w=>w.length>=8 && !pastSet.has(w) && !pastStems.has(stem(w))).slice(0,25);
+  return { a, match, total:VOICE.length,
+    table:`<tr><th>Measure</th><th>Your past writing</th><th>This draft</th><th></th></tr>`+rows.join(""), fresh };
 }
 
 document.getElementById("go").onclick = () => {
-  const t = document.getElementById("in").value;
-  if (!t.trim()) return;
-  const r = analyze(t);
-  document.getElementById("out").innerHTML = r.html;
-  document.getElementById("notes").innerHTML = r.notes.map(n=>`<li>${esc(n)}</li>`).join("");
-  document.getElementById("stats").innerHTML = r.stats.map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+  const t=document.getElementById("in").value; if (!t.trim()) return;
+  const r=analyze(t);
+  document.getElementById("out").innerHTML=r.html;
+  document.getElementById("notes").innerHTML=r.notes.map(n=>`<li>${esc(n)}</li>`).join("");
+  document.getElementById("stats").innerHTML=r.stats.map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+  const past=document.getElementById("past").value, voice=document.getElementById("voice");
+  if (past.trim()) {
+    const v=compareVoice(past,t);
+    let msg=`${v.match} of ${v.total} measures are close to your past writing.`;
+    if (v.a.words<300) msg+=` Your past sample is only ${v.a.words} words, so treat this as rough. 500 or more words works better.`;
+    else if (v.match<=v.total-3) msg+=" The rows marked in red are where this draft sounds least like you.";
+    document.getElementById("voiceScore").textContent=msg;
+    document.getElementById("voiceTable").innerHTML=v.table;
+    document.getElementById("newWords").innerHTML=v.fresh.map(w=>`<span>${esc(w)}</span>`).join("");
+    document.getElementById("newWordsWrap").classList.toggle("hidden", !v.fresh.length);
+    voice.classList.remove("hidden");
+  } else voice.classList.add("hidden");
   document.getElementById("results").classList.remove("hidden");
 };
 </script>
