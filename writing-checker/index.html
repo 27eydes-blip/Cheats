@@ -178,7 +178,7 @@
           <li><strong>24 human samples</strong>: excerpts (322-767 words) from public-domain books on Project Gutenberg, written <strong>1776-1918</strong>: casual humor, letters and memoirs, essays, political writing, fiction, science and instruction, and four samples by three writers for whom English was a second language (Conrad, Tagore, Riis).</li>
           <li><strong>24 AI samples</strong>: 8 each from three current Claude models (Haiku, Sonnet, Opus), answering ordinary prompts (essays, explanations, blog posts, a cover letter). The models weren't told about this tool.</li>
         </ul>
-        <p><strong>What we found:</strong> human samples scored 0.00-0.38 pattern hints per 100 words, so the bands are set where none of them reach "moderate". The AI samples scored 0.00-0.63: only 1 of 24 had any highlight. These patterns come from older chatbot writing, and current models mostly don't produce them. The vague-paragraph hint flags 21% of human and 31% of AI paragraphs, so it is a revision hint only and never affects the score.</p>
+        <p><strong>What we found:</strong> human samples scored 0.00-0.38 pattern hints per 100 words, so the bands are set where none of them reach "moderate". The AI samples scored 0.00-0.63: only 1 of 24 had any highlight. These patterns come from older chatbot writing, and current models mostly don't produce them. The vague-paragraph hint flags 14% of human and 7% of AI paragraphs, so it is a revision hint only and never affects the score.</p>
         <p><strong>Known limits:</strong> a small corpus; every human sample is old, published writing (no modern student, blog or English-learner writing yet); the AI samples come from one company's models; and these numbers are not comparable to Turnitin, GPTZero or any other detector. Sentence-length variation is deliberately <em>not</em> scored, because in this corpus it mostly measures 19th-century style, not who wrote the text.</p>
       </div>
     </details>
@@ -217,8 +217,9 @@ const CONFIG = {
   // (Huckleberry Finn 2.11, Douglass 1.48, Gilman 1.20); the 24 AI samples used none at all.
   emDashMinRatePer100: 3,
   // Vague-paragraph (specificity) hint: a paragraph of 35+ words with NO concrete tokens (names, numbers,
-  // dates, quotes). Previous rule (ratio < 0.03) flagged 49% of human and 57% of AI paragraphs; this one flags
-  // 21% human / 31% AI. It still does not separate the groups, so it is a revision hint only and never affects density.
+  // dates, quotes; since round 4 also spelled-out numbers, weekdays and common concrete nouns). Previous rule
+  // (ratio < 0.03) flagged 49% of human and 57% of AI paragraphs; 0 concrete flagged 21% / 31%; with the wider
+  // concrete list 14% human / 7% AI. It does not separate the groups, so it is a revision hint only and never affects density.
   vague: { minWords: 35, maxConcreteRatio: 0 },
   // "Flat rhythm" note: sentence-length variation (CV) below this, with 5+ sentences. Human samples: lowest CV 0.49;
   // AI samples: lowest 0.41; neither group was flagged. Kept as a mild hint. (Never used as a score input:
@@ -228,6 +229,10 @@ const CONFIG = {
   evenParagraphs: { minParagraphs: 5, maxCv: 0.25 },
   // Transition notes: one transition opening 3+ sentences, or transitions opening over 25% of 6+ sentences.
   transitions: { heavyCount: 3, maxShare: 0.25, minSentences: 6 },
+  // Formal transitions in the score: the first one in a text is free, and all of them together add at most this
+  // many hints per 100 words (half the "moderate" line), so transitions alone can't push a short essay toward it.
+  // Stress test: a 153-word formal student essay (Furthermore, Moreover, In conclusion) went from 2.61 to 1.31.
+  transitionDensityCapPer100: 1.5,
 };
 const WEIGHTS = { low: 1, medium: 2, high: 3 };
 const CATEGORIES = {
@@ -244,6 +249,7 @@ const RULES = [
   // ---- vocabulary
   // min 2: a single "moreover"/"hence" is normal (fired alone in Austen, Montaigne and Darwin)
   { id:"transition", cat:"vocab", weight:"low", label:"Formal transitions", min:2,
+    densityFree:1, densityCapPer100: () => CONFIG.transitionDensityCapPer100,
     explain:"Several formal transitions (furthermore, moreover...). One is fine; a few in a row can sound stiff. Most people just start the sentence, or use \"also\" or \"so.\"",
     re:/\b(furthermore|moreover|consequently|additionally|nevertheless|subsequently|hence)\b/gi },
   { id:"ai-words", cat:"vocab", weight:"medium", label:"Overused word",
@@ -308,6 +314,7 @@ const RULES = [
     re:/\b(here['’]s the thing|the (key|bottom line|truth|reality|answer|result) is|the takeaway)\s*:/gi },
   { id:"markdown", cat:"format", weight:"high", label:"Markdown bold or heading",
     explain:"Markdown bold (**like this**) or a # heading. Fine in a README or notes. In an essay it usually shows up as stray symbols.",
+    skip: looksLikeDocs,   // READMEs and notes use markdown on purpose
     re:/\*\*[^*\n]+\*\*|^#{1,6} .*$/gm },
   { id:"mixed-quotes", cat:"format", weight:"low", label:"Mixed quote styles", zonesOk:true,
     explain:"Some quotes are curly and some are straight. Making them consistent looks tidier.",
@@ -324,7 +331,8 @@ const RULES = [
   { id:"in-a-world", cat:"framing", weight:"high", label:"\"In a world where\"",
     explain:"\"In a world where...\" is a movie-trailer opener. Start with something specific.",
     re:/\bin a world where\b/gi },
-  { id:"wrap-up", cat:"framing", weight:"medium", label:"Wrap-up phrase",
+  // low (was medium): many classes teach "In conclusion"
+  { id:"wrap-up", cat:"framing", weight:"low", label:"Wrap-up phrase",
     explain:"Wrap-up phrase. Ending by repeating the intro is a common pattern. Many classes teach \"In conclusion\"; if yours does, ignore this.",
     re:/\b(in conclusion|to sum up|in summary|all in all)\b/gi },
   { id:"chatbot-filler", cat:"framing", weight:"high", label:"Chat-style phrase",
@@ -390,6 +398,20 @@ const inZone = (zones, s, e) => zones.some(([a, b]) => s < b && e > a);
 // Vague-paragraph test: share of "concrete" tokens (proper names, numbers, dates, quoted words).
 const STOP_CAPS = new Set("The A An This That These Those It Its In On At Of For And But Or So If When While As To By With From Then There Their They He She His Her We Our You Your My Some Many Most Each Every One What Which Who How Why".split(" "));
 const MONTHS = /^(january|february|march|april|may|june|july|august|september|october|november|december)$/i;
+// Spelled-out numbers and weekdays ("day nine", "twenty", "Tuesday"). "one" is left out: it is mostly a pronoun.
+const NUMBER_WORDS = /^(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|dozen|half|twice|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i;
+// A short list of common concrete nouns (things you can see or point at). Not exhaustive on purpose:
+// the vague check can't see every kind of detail, and the UI says so.
+const CONCRETE_NOUNS = new Set(("bread loaf oven kitchen fridge stove butter coffee tea milk egg pizza dinner lunch breakfast " +
+  "car bus train bike plane truck road street highway bridge city town village farm river lake beach park garden tree " +
+  "house apartment room bedroom door window wall roof floor desk table chair bed couch counter shelf " +
+  "phone laptop computer screen keyboard camera tv radio email " +
+  "classmate homework exam quiz library notebook pen pencil book " +
+  "mom dad mother father brother sister grandma grandmother grandpa grandfather aunt uncle cousin roommate coach boss " +
+  "doctor nurse hospital office store shop shift paycheck dollar rent " +
+  "dog cat bird horse fish weekend summer winter " +
+  "math chemistry biology soccer basketball football baseball ball gym").split(" "));
+const isConcreteNoun = w => { if (!w) return false; const l = w.toLowerCase(); return CONCRETE_NOUNS.has(l) || CONCRETE_NOUNS.has(l.replace(/e?s$/, "")); };
 function properNames(text) {
   // Capitalized words that appear mid-sentence somewhere in the text count as names everywhere.
   const set = new Set(); const re = /(?<![.!?:]["”’)]?\s)(?<!^)\b([A-Z][a-zA-Z]+)/gm; let m;
@@ -404,7 +426,7 @@ function concreteRatio(p, names) {
   const rest = p.replace(/"[^"\n]+"|“[^”\n]+”/g, " ");
   (rest.match(/\S+/g) || []).forEach(tok => {
     const w = tok.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9%]+$/g, "");
-    if (/\d/.test(w) || MONTHS.test(w) || names.has(w)) concrete++;
+    if (/\d/.test(w) || MONTHS.test(w) || NUMBER_WORDS.test(w) || isConcreteNoun(w) || names.has(w)) concrete++;
   });
   return { total, concrete, ratio: total ? concrete / total : 0 };
 }
@@ -415,11 +437,19 @@ function vagueParagraphs(text) {
     .filter(p => p.total >= CONFIG.vague.minWords && p.ratio <= CONFIG.vague.maxConcreteRatio);
 }
 
+// Documentation-style text (README, notes): 2+ markdown headings, a code fence, or one heading plus 2+ bullet
+// or indented-code lines. Markdown there is intended, so the markdown rule skips it; essay-like prose is still checked.
+function looksLikeDocs(text) {
+  const headings = (text.match(/^#{1,6} \S/gm) || []).length;
+  if (headings >= 2 || /^\s*(```|~~~)/m.test(text)) return true;
+  const listOrCode = (text.match(/^(?:\s*(?:[-*+]|\d+[.)])\s+\S|(?: {4}|\t)\S)/gm) || []).length;
+  return headings === 1 && listOrCode >= 2;
+}
 // Run every enabled rule; returns non-overlapping hits {s, e, rule, cat, w}.
 function findHits(text, cats = enabledCats, rules = RULES) {
   const hits=[], zones=protectedZones(text);
   rules.forEach(r => {
-    if (!cats.has(r.cat)) return;
+    if (!cats.has(r.cat) || (r.skip && r.skip(text))) return;
     const found=[];
     const push = (s, e) => { if (r.zonesOk || !inZone(zones, s, e)) found.push({s, e, rule:r, cat:r.cat, w:WEIGHTS[r.weight]}); };
     if (r.find) r.find(text).forEach(([s, e]) => push(s, e));
@@ -444,15 +474,20 @@ function findHits(text, cats = enabledCats, rules = RULES) {
 function density(hits, words) {
   if (!words) return 0;
   const perRule = {}; hits.forEach(h => (perRule[h.rule.id] ||= []).push(h));
-  let total = 0;
+  let total = 0;   // in hints per 100 words
   for (const list of Object.values(perRule)) {
-    const gate = list[0].rule.densityMinRatePer100;
+    const r = list[0].rule, gate = r.densityMinRatePer100;
     if (gate && list.length / words * 100 <= gate()) continue;
-    total += list.reduce((a, h) => a + h.w, 0);
+    // densityFree: the first N hits of a rule add nothing; densityCapPer100: a rule's total is capped
+    let add = list.slice(r.densityFree || 0).reduce((a, h) => a + h.w, 0) / words * 100;
+    if (r.densityCapPer100) add = Math.min(add, r.densityCapPer100());
+    total += add;
   }
-  return total / words * 100;
+  return total;
 }
 const NOT_ENOUGH = "not enough text for a reliable read";
+// Ordinary whitespace word count, used only for the "enough text?" gate ("$15,000" and "2019" count as words).
+const plainWordCount = text => (text.match(/\S+/g) || []).length;
 // Plain-language range for the UI: compares with the human calibration samples, never claims authorship.
 function densityRange(d, words) {
   const b = densityLabel(d, words);
@@ -572,7 +607,7 @@ function analyze(text) {
   const paras=paragraphs(text), vague=vagueParagraphs(text), dens=density(hits, f.words);
   const plens=paras.map(p=>wordsOf(p.text).length);
   const pcv = plens.length>=CONFIG.evenParagraphs.minParagraphs ? stdev(plens)/mean(plens) : null;   // 4-paragraph essays are often even on purpose
-  const enough = f.words >= CONFIG.minWordsForScore;   // rhythm/paragraph notes need enough text
+  const plainWords = plainWordCount(text), enough = plainWords >= CONFIG.minWordsForScore;   // rhythm/paragraph notes need enough text
   const sents=sentences(text);
   const starts={}, shown={}; sents.forEach(s=>{ const w=s.split(" ").slice(0,2).join(" ").replace(/[^A-Za-z' ]/g,""), k=w.toLowerCase(); starts[k]=(starts[k]||0)+1; if(!shown[k]) shown[k]=w; });
   const repeatStarts=Object.entries(starts).filter(([,n])=>n>=3).map(([k,n])=>[shown[k],n]);   // display the opening as first written ("I am...")
@@ -597,11 +632,11 @@ function analyze(text) {
   note("Double-check every quote, statistic, and source against the original. Accurate sources make your work stronger and easier to trust.");
   if (hits.length===0 && !vague.length && notes.length===1) notes.unshift({text:"No style hints came up. That doesn't prove anything either way; it just means none of these patterns showed up.", report:"No style hints came up."});
 
-  return { html:render(text,hits,vague), hits, dens, vague, notes, f, reps, stats:[
-    [f.words,"words"], [f.sents,"sentences"], [f.avg.toFixed(1),"avg words / sentence"],
+  return { html:render(text,hits,vague), hits, dens, vague, notes, f, reps, plainWords, enough, stats:[
+    [plainWords,"words"], [f.sents,"sentences"], [f.avg.toFixed(1),"avg words / sentence"],
     [(f.cv*100).toFixed(0)+"%","sentence length variety (higher is more natural)"],
     [f.grade.toFixed(1),"reading grade level (Flesch-Kincaid)"],
-    [enough ? dens.toFixed(1) : "–", enough ? `pattern hints per 100 words: ${densityRange(dens, f.words)}` : `pattern hints: ${NOT_ENOUGH} (under ${CONFIG.minWordsForScore} words)`], [vague.length,"vague paragraphs"] ] };
+    [enough ? dens.toFixed(1) : "–", enough ? `pattern hints per 100 words: ${densityRange(dens, plainWords)}` : `pattern hints: ${NOT_ENOUGH} (under ${CONFIG.minWordsForScore} words)`], [vague.length,"vague paragraphs"] ] };
 }
 
 // Voice measures. tol = max(floor, rel * past value). more/less = plain-language description of the difference.
@@ -699,7 +734,7 @@ function runCheck() {
   $("stats").innerHTML=r.stats.map(([val,l])=>`<div class="stat"><b>${esc(String(val))}</b><span>${esc(l)}</span></div>`).join("");
   $("notes").innerHTML=r.notes.map(n=>`<li>${esc(n.text)}</li>`).join("");
   $("out").innerHTML=r.html;         // render first so the flag list can check which highlights exist
-  $("summary").textContent=`Checked ${r.f.words} words. Pattern hints: ${densityRange(r.dens, r.f.words)}. ${r.hits.length} highlighted spot(s), ${r.vague.length} vague paragraph(s).`;
+  $("summary").textContent=`Checked ${r.plainWords} words. Pattern hints: ${densityRange(r.dens, r.plainWords)}. ${r.hits.length} highlighted spot(s), ${r.vague.length} vague paragraph(s).`;
 
   // Flag list grouped by rule; each button jumps to its highlight.
   const groups = new Map();
@@ -882,8 +917,29 @@ function runSelfTest() {
   // changed: used a single "moreover", which the transition rule (now 2+) no longer flags on its own
   check("still flags outside quotes", findHits('He wrote "hello" and we delve deeper.', all).length === 1);
   // weights and density
-  // changed: the old one-transition example no longer fires (transition rule needs 2+), so the example has two
-  check("density uses weights (low 1 + medium 2 + low 1 over 8 words = 50)", Math.round(density(findHits("Furthermore, we delve. Moreover, we dig.", all), 8)) === 50);
+  // changed (twice): transitions now have a free first hit and a cap, so this uses three uncapped rules instead
+  check("density uses weights (high 3 + medium 2 + low 1 over 8 words = 75)", Math.round(density(findHits("Certainly! We delve. In conclusion, we left.", all), 8)) === 75);
+  // (a) markdown in documentation-style text is not flagged; stray markdown in essay prose still is
+  const readme = "## Installation\n\nRun the installer and wait.\n\n**Note:** you need version 18.\n\n## Usage\n\nCreate a cache and read from it.";
+  check("(a) README-style text: markdown not flagged", looksLikeDocs(readme) && findHits(readme, all, [ruleById.markdown]).length === 0);
+  const essayMd = "## My Essay\n\nThe novel shows that **fear** spreads quickly. Proctor refuses to lie, and that choice costs him everything.";
+  check("(a) essay prose: stray markdown still flagged", !looksLikeDocs(essayMd) && findHits(essayMd, all, [ruleById.markdown]).length === 2);
+  // (b) a formal 150-word student essay with two transitions and "In conclusion" stays well inside "low"
+  const formal = "Furthermore, Parris worries about his name. Moreover, the ending has a cost. In conclusion, fear spreads. " + "word ".repeat(134);
+  const fd = density(findHits(formal, all), wordsOf(formal).length);
+  check("(b) formal student essay: transitions + wrap-up stay under 1.5", fd > 0 && fd < 1.5 && densityLabel(fd, plainWordCount(formal)) === "low", fd.toFixed(2));
+  const heavy = "Furthermore, a. Moreover, b. Additionally, c. Consequently, d. Hence, e. Nevertheless, f. In conclusion, g. " + "word ".repeat(128);
+  const hh = findHits(heavy, all), hd = density(hh, wordsOf(heavy).length);
+  check("(b) heavy transitions: still highlighted and counted, transitions capped at 1.5", hh.filter(h => h.rule.id === "transition").length === 6 && hh.some(h => h.rule.id === "wrap-up") && hd > 1.5 && hd <= 1.5 + 100 / wordsOf(heavy).length + 1e-9, hd.toFixed(2));
+  // (c) spelled-out numbers and everyday concrete nouns count as specific; generic prose (incl. pronoun "one") is still vague
+  const blog = "But then around day nine it started bubbling and doubling and I got weirdly emotional about it, and after that I ate half of it standing at the counter with butter and nobody really told me how long it would take to get it right.";
+  check("(c) 'day nine', 'counter', 'butter' count as specific", vagueParagraphs(blog).length === 0);
+  const generic2 = "One should always think carefully about the choices one makes in life, because those choices matter a great deal and they can shape the future in ways that are hard to predict and even harder to change later on.";
+  check("(c) generic paragraph with pronoun 'one' is still vague", vagueParagraphs(generic2).length === 1);
+  // (d) "enough text" uses a whitespace word count, so "$15,000" counts as a word
+  const cover = "word ".repeat(149) + "$15,000";
+  check("(d) 149 words + '$15,000' = 150: enough text", plainWordCount(cover) === 150 && wordsOf(cover).length === 149 && analyze(cover).enough === true);
+  check("(d) 149 words: still not enough text", densityLabel(0, plainWordCount("word ".repeat(149))) === NOT_ENOUGH && analyze("word ".repeat(149)).enough === false);
   // sentence splitter
   const sp = sentences("Dr. Smith met J. K. Rowling in the U.S. last year. Prices rose 3.5 percent, e.g. bread. We need pens, paper, etc. Bring them.");
   check("splitter handles Dr., initials, U.S., 3.5, e.g., etc.", sp.length === 4, JSON.stringify(sp));

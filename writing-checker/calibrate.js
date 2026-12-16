@@ -30,7 +30,7 @@ function loadCore(htmlPath) {
   const ctx = vm.createContext({ console });
   const names = ["analyze", "findHits", "density", "densityLabel", "features", "sentences", "wordsOf", "wordCount",
     "paragraphs", "properNames", "concreteRatio", "vagueParagraphs", "mean", "stdev", "RULES", "CATEGORIES",
-    "WEIGHTS", "CONFIG"];
+    "WEIGHTS", "CONFIG", "plainWordCount"];
   // typeof guards let this load older cores that lack some names (e.g. CONFIG)
   return vm.runInContext(`${m[1]}\n;({${names.map(n => `${n}: typeof ${n} === "undefined" ? undefined : ${n}`).join(",")}})`, ctx);
 }
@@ -62,7 +62,8 @@ for (const label of GROUPS) {
       file, label, text, hits, byRule, paras,
       words: f.words,
       density,
-      band: C.densityLabel(density, f.words),
+      // the "enough text?" gate uses a plain whitespace count when the core has one (older cores: f.words)
+      band: C.densityLabel(density, C.plainWordCount ? C.plainWordCount(text) : f.words),
       ...Object.fromEntries(Object.entries(byCat).map(([k, v]) => ["flags_" + k, v])),
       avg_sentence_len: f.avg,
       sentence_len_sd: C.stdev(lens),

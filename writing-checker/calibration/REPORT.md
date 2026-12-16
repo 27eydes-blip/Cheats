@@ -74,3 +74,32 @@ stays in the low band; em dashes at a normal human rate add 0; texts under 150 w
    penalize non-native writers.
 3. **Modern blogs, emails, documentation** (`human_modern/`).
 4. **AI text from other models** (ChatGPT, Gemini, Llama), and **AI text a person then edited**, in `ai/`.
+
+## Round 4: false-alarm fixes from the stress tests
+
+Ten synthetic stress paragraphs (written by Claude to imitate modern human styles, and **not** part of the corpus)
+found four false-alarm sources. Each fix has a positive and a negative self-test (68 to 76 tests).
+
+| Fix | Change | Stress test before → after |
+|---|---|---|
+| a. Markdown | New `looksLikeDocs`: 2+ `#` headings, a code fence, or 1 heading plus 2+ bullet or indented-code lines. The markdown rule skips such text. Stray markdown in essay prose is still flagged. | readme_1: 3 markdown highlights, density 6.34 → none, 0.00 |
+| b. Transitions and wrap-up | Wrap-up phrase weight medium → low. The first formal transition in a text is free, and transitions together add at most 1.5 per 100 words (`CONFIG.transitionDensityCapPer100`, half the "moderate" line). All are still highlighted. | essay_1 (formal student essay): 2.61 → 1.31; esl_1: 1.36 → 0.68 |
+| c. Vague paragraph | Spelled-out numbers (two to ninety, hundred, thousand, dozen, half), weekdays and a short list of everyday concrete nouns (kitchen, phone, homework, mom...) count as specific. "one" doesn't count (mostly a pronoun). | blog_1 ("day nine", "counter", "butter") and esl_2 ("five minutes", "phone", "classmate"): flagged → not flagged |
+| d. Word count | "Enough text?" now uses a whitespace word count (`plainWordCount`), so "$15,000" and "2019" count. Density still divides by the letters-only count, so no density changed. | cover_1: 149 (not enough text) → 150 words, "low" |
+
+**Corpus effect (results.csv).** Only the `vague_paragraphs` column changed (16 of 48 rows, all decreases).
+`density`, `band` and every `flags_*` column are identical: no corpus sample used 2+ transitions or a wrap-up
+phrase, none had markdown, and all are 322+ words. **No human sample moved to a higher band.** All 48 are still "low".
+
+| Vague-paragraph rate (paragraphs with 35+ words) | Human | AI |
+|---|---|---|
+| Before (0 concrete tokens) | 16/78 (21%) | 48/154 (31%) |
+| After (wider concrete list) | 11/78 (14%) | 11/154 (7%) |
+
+The check now flags AI paragraphs *less* often than human ones. The AI samples' prompts were everyday topics, and
+their paragraphs use words the new list counts: "homework" (12 paragraphs, mostly the homework essay), spelled-out
+numbers ("two", "three", "four") and household and family words ("room", "eggs", "grandmother"). This confirms the check can't tell who wrote something. It stays a
+revision hint and never affects the score, and its tooltip says it can't see every kind of detail.
+
+**Self-test changed:** "density uses weights" used two transitions, which the free-first-hit and cap rules now
+change, so it uses one chat-style phrase, one AI word and one wrap-up phrase instead (3 + 2 + 1 over 8 words = 75).
