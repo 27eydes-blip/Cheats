@@ -10,7 +10,7 @@
      ai/             AI-written samples
    Any group whose name starts with "human" counts as human writing.
 
-   Usage: node calibrate.js [--html path/to/index.html] [--out results.csv] [--tune]
+   Usage: node calibrate.js [--html path/to/index.html] [--cal calibration-folder] [--out results.csv] [--tune]
      --html  core to test (default ./index.html); pass an older copy to get "before" numbers
      --tune  also print threshold analysis (bands, false positives by name, rule rates per group) */
 const fs = require("fs"), path = require("path"), vm = require("vm");
@@ -18,7 +18,7 @@ const fs = require("fs"), path = require("path"), vm = require("vm");
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def; };
 const HTML = path.resolve(__dirname, opt("--html", "index.html"));
-const CAL = path.join(__dirname, "calibration");
+const CAL = path.resolve(__dirname, opt("--cal", "calibration"));
 const OUT = path.resolve(CAL, opt("--out", "results.csv"));
 const TUNE = args.includes("--tune");
 
@@ -38,8 +38,9 @@ const C = loadCore(HTML);
 const isHuman = g => g.startsWith("human");
 
 // ---------- run every sample
-const GROUPS = fs.readdirSync(CAL).filter(d => fs.statSync(path.join(CAL, d)).isDirectory())
-  .filter(d => fs.readdirSync(path.join(CAL, d)).some(f => f.endsWith(".txt")))
+const DIRS = fs.readdirSync(CAL).filter(d => fs.statSync(path.join(CAL, d)).isDirectory());
+const EMPTY = DIRS.filter(d => !fs.readdirSync(path.join(CAL, d)).some(f => f.endsWith(".txt")));
+const GROUPS = DIRS.filter(d => !EMPTY.includes(d))
   .sort((a, b) => (a === "ai") - (b === "ai") || a.localeCompare(b));
 const samples = [];
 for (const label of GROUPS) {
@@ -93,6 +94,7 @@ function summary() {
   const METRICS = ["words", "density", ...Object.keys(C.CATEGORIES).map(k => "flags_" + k), "avg_sentence_len",
     "sentence_len_sd", "sentence_len_cv", "ttr", "mattr", "grade", "vague_paragraphs"];
   console.log(`Core: ${path.relative(process.cwd(), HTML)}   Samples: ${GROUPS.map(g => `${of(g).length} ${g}`).join(", ")}`);
+  if (EMPTY.length) console.log(`Empty groups (no .txt yet, see their README.md): ${EMPTY.join(", ")}`);
   console.log(`Wrote ${path.relative(process.cwd(), OUT)}\n`);
   console.log("metric".padEnd(18) + GROUPS.map(l => `| ${l.slice(0, 12).padEnd(12)} mean  median     p10     p90 `).join(""));
   for (const m of METRICS)

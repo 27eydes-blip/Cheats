@@ -40,7 +40,7 @@ The human side is all published writing from 1776-1918. It has **no**:
 The AI side is only Claude models. It has no ChatGPT, Gemini or Llama text, and no AI text that a
 person then edited.
 
-To add samples: save each one as a `.txt` file (200-800 words, plain text) in `human/` or `ai/`, using
-only text you wrote yourself, have permission to use, or that is public domain. Start the file name
-with its group, for example `student_2024_history_essay.txt` or `esl_argument_essay.txt`. Then run
-`node calibrate.js` again.
+To add samples: modern human writing goes in `human_modern/` and English-learner writing in
+`human_esl/`. Each folder's README covers permission, privacy, naming and the 200-800 word range.
+Never add generated text to a human folder. Then run `node calibrate.js --tune`. Each folder is
+reported as its own group, with a WARNING for any rule that fires more there than on `human/`.
