@@ -54,7 +54,7 @@
   @keyframes pulse { 0% { box-shadow:0 0 0 0 var(--accent); } 70% { box-shadow:0 0 0 8px transparent; } 100% { box-shadow:0 0 0 0 transparent; } }
   @media (prefers-reduced-motion: reduce) { .pulse { animation:none; outline:3px solid var(--accent); } }
   .vague { display:inline-block; width:100%; outline:2px dashed var(--muted); outline-offset:4px; border-radius:4px; margin:2px 0; }
-  .vague::before { content:"Vague paragraph: very few names, numbers, or quotes"; display:block; font-size:.75rem; color:var(--muted); }
+  .vague::before { content:"Vague paragraph: no names, numbers, dates or quotes found"; display:block; font-size:.75rem; color:var(--muted); }
   .legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:.85rem; color:var(--muted); margin:10px 0; }
   .legend mark { cursor:default; margin-right:4px; }
   .legend .vg { display:inline-block; width:14px; height:12px; outline:2px dashed var(--muted); margin-right:6px; vertical-align:-1px; }
