@@ -1141,3 +1141,63 @@ test('Google Meet per meeting: owners connect info@, each booking gets its own M
     assert.equal((await api('sam', 'GET', '/google')).body.google.connected, false);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('keep me signed in: a lasting cookie that renews when /team opens; unticked ends when the browser closes', async () => {
+  const { env } = await setup();
+  const { SESSIONS } = await import('../src/config.js');
+  const { sha256 } = await import('../src/http.js');
+  let ip = 40;
+  const login = async (remember) => {
+    const body = { email: 'alex@gleyde.test', password: PW, ...(remember === undefined ? {} : { remember }) };
+    const r = await worker.fetch(new Request(BASE + '/api/cc/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': `203.0.113.${ip++}` }, body: JSON.stringify(body) }), env, ctx);
+    assert.equal(r.status, 200);
+    return r.headers.get('set-cookie');
+  };
+  const me = (cookie) => worker.fetch(new Request(BASE + '/api/cc/me', { headers: { origin: BASE, cookie: cookie.split(';')[0] } }), env, ctx);
+  const row = async (cookie) => env.DB.prepare('SELECT expires, created_at, remember FROM sessions WHERE token_hash = ?').bind(await sha256(cookie.split(';')[0].split('=')[1])).first();
+
+  // unticked (or an old page that does not send it): browser-session cookie, server ends it after SESSIONS.hours
+  for (const plain of [await login(false), await login()]) {
+    assert.doesNotMatch(plain, /Max-Age/i, 'no Max-Age, so the browser drops it when it closes');
+    const s = await row(plain);
+    assert.equal(s.remember, 0);
+    assert.equal(s.expires - s.created_at, SESSIONS.hours * 3600e3);
+    const r = await me(plain);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('set-cookie'), null, 'nothing to renew');
+  }
+
+  // ticked: the cookie and the server session both last keepSignedInDays
+  const kept = await login(true);
+  const days = SESSIONS.keepSignedInDays;
+  assert.match(kept, new RegExp(`Max-Age=${days * 86400}(;|$)`));
+  assert.match(kept, /HttpOnly/); assert.match(kept, /Secure/); assert.match(kept, /SameSite=Strict/);
+  let s = await row(kept);
+  assert.equal(s.remember, 1);
+  assert.equal(s.expires - s.created_at, days * 86400e3);
+  const fresh = await me(kept);
+  assert.equal(fresh.headers.get('set-cookie'), null, 'not renewed again the same day (saves database writes)');
+  const user = (await fresh.json()).user;
+  assert.equal(user.session_keep, undefined); assert.equal(user.session_expires, undefined);
+
+  // two days later it renews: a full keepSignedInDays from now, same token
+  const t = await sha256(kept.split(';')[0].split('=')[1]);
+  await env.DB.prepare('UPDATE sessions SET expires = expires - ? WHERE token_hash = ?').bind(2 * 86400e3, t).run();
+  const before = Date.now();
+  const renewed = await me(kept);
+  assert.equal(renewed.status, 200);
+  const sc = renewed.headers.get('set-cookie');
+  assert.equal(sc.split(';')[0], kept.split(';')[0], 'same sign-in, longer life');
+  assert.match(sc, new RegExp(`Max-Age=${days * 86400}(;|$)`));
+  s = await row(kept);
+  assert.ok(s.expires >= before + days * 86400e3);
+
+  // an expired kept sign-in is over
+  await env.DB.prepare('UPDATE sessions SET expires = ? WHERE token_hash = ?').bind(Date.now() - 1, t).run();
+  assert.equal((await me(kept)).status, 401);
+
+  // signing out ends it at once
+  const again = await login(true);
+  await worker.fetch(new Request(BASE + '/api/cc/logout', { method: 'POST', headers: { origin: BASE, cookie: again.split(';')[0] } }), env, ctx);
+  assert.equal((await me(again)).status, 401);
+});

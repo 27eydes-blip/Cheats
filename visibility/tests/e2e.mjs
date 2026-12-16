@@ -230,12 +230,15 @@ try {
   await caller.click('#s-pw2 + .pw-eye');
   assert.equal(await caller.getAttribute('#s-pw2', 'type'), 'text', 'the eye shows the password');
   await caller.fill('#s-pw2', 'a long enough password');
+  assert.equal(await caller.isChecked('#s-keep'), true, 'keep me signed in starts ticked');
+  await caller.uncheck('#s-keep');
   await caller.click('#signup-form button[type=submit]');
   await caller.waitForFunction(() => /account request is in/.test(document.querySelector('#signup-status').textContent));
   await caller.screenshot({ path: out + 'cc-signup.png' });
   assert.equal(await env.DB.prepare("SELECT active FROM users WHERE email = 'casey@example.org'").first('active'), 0);
   log('forgot password: the link opens its own form, and a waiting account is told so at sign-in');
   await caller.click('#to-login');
+  assert.equal(await caller.isChecked('#l-keep'), false, 'the choice made at sign-up carries over to sign-in');
   await caller.fill('#l-email', 'casey@example.org'); await caller.fill('#l-pw', 'a long enough password');
   await caller.click('#login-form button[type=submit]');
   await caller.waitForFunction(() => /waiting for approval/.test(document.querySelector('#login-status').textContent));
@@ -244,9 +247,14 @@ try {
   await caller.click('#forgot-form button[type=submit]');
   await caller.waitForFunction(() => /not set up yet/.test(document.querySelector('#forgot-status').textContent));
   await caller.click('#forgot-form [data-to-login]');
+  await caller.check('#l-keep');
   await caller.fill('#l-email', 'alex@gleyde.test'); await caller.fill('#l-pw', SEED_PASSWORD); await caller.click('#login-form button[type=submit]');
   log('caller lands on their home screen, then starts calling');
   await caller.waitForSelector('#start-calling');
+  {
+    const c = (await caller.context().cookies()).find((x) => /gcc$/.test(x.name));
+    assert.ok(c && c.expires > Date.now() / 1000 + 29 * 86400, 'keep me signed in: the cookie survives closing the browser');
+  }
   assert.match(await caller.textContent('#view'), /Your niche: Plumber/);
   const nav = await caller.locator('#cc-nav a').allTextContents();
   assert.ok(!nav.includes('Payouts') && !nav.includes('Team') && nav.includes('Call') && nav[0] === 'Home');

@@ -2,7 +2,7 @@
 // Callers never receive deal totals, revenue, other callers' payouts, or other users' private notes. They see only their own commission (GET /my/commission).
 
 import { json, readJson, HttpError, str, isWriteLimit, WRITE_LIMIT_MESSAGE, EMAIL_RE, randomToken } from '../http.js';
-import { requireUser, login, logout, changePassword, hashPassword, passwordProblem } from './auth.js';
+import { requireUser, login, logout, changePassword, hashPassword, passwordProblem, renewSession } from './auth.js';
 import { STATUSES, OUTCOMES, RETRY_MS, completeLead } from './constants.js';
 import { scoreLead, cityKey, REQUIRED_FOR } from './queue.js';
 import { leadsFromCsv } from './csv.js';
@@ -44,6 +44,8 @@ async function ensureSchema(env) {
   for (const col of ['deactivated_at INTEGER', 'must_change_pw INTEGER NOT NULL DEFAULT 0']) {
     try { await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${col}`).run(); } catch { /* already there */ }
   }
+  // migration 0016: "Keep me signed in"
+  try { await env.DB.prepare('ALTER TABLE sessions ADD COLUMN remember INTEGER NOT NULL DEFAULT 0').run(); } catch { /* already there */ }
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS password_resets (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS activity_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, action TEXT NOT NULL, target TEXT, detail TEXT, created_at INTEGER NOT NULL)').run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS activity_log_time ON activity_log (created_at)').run();
@@ -179,11 +181,12 @@ export async function handleCc(req, env, ctx, deps = {}) {
   const at = (re) => (p = re.exec(path));
 
   if (path === '/me' && m === 'GET') {
+    const renewed = await renewSession(req, env, me);
     return json({
-      ok: true, user: { ...me, must_change_pw: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
+      ok: true, user: { ...me, must_change_pw: undefined, session_keep: undefined, session_expires: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
       config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller, refillEveryCalls: LEAD_AUTOFILL.refillEveryCalls || LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
-    });
+    }, 200, renewed);
   }
   if (path === '/password' && m === 'POST') { const r = await changePassword(req, env, me); await log('password_changed', me.name, null); return r; }
   if (path === '/game' && m === 'GET') {
