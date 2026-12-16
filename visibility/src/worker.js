@@ -57,6 +57,10 @@ export async function route(req, env, ctx, deps) {
     if (p.startsWith('/api/cc/')) return handleCc(req, env, ctx, deps);
     return err(404, 'Not found.');
   }
+  // short links for emails and texts: /s/<first 8 characters of the report token> and /book
+  const short = /^\/s\/([A-Za-z0-9_-]{8})$/.exec(p);
+  if (short && (req.method === 'GET' || req.method === 'HEAD')) return handleShortReport(req, env, short[1]);
+  if (p === '/book' || p === '/book/') return moved('/#book', req);
   const rep = /^\/r\/([A-Za-z0-9_-]{20,64})(\.pdf)?$/.exec(p);
   if (rep && (req.method === 'GET' || req.method === 'HEAD')) return handleReport(req, env, rep[1], Boolean(rep[2]));
   if (!env.ASSETS) return new Response('Not found', { status: 404 });
@@ -99,6 +103,17 @@ async function homeBrotli(req, env, url) {
   return new Response(req.method === 'HEAD' ? null : res.body, { status: 200, headers, encodeBody: 'manual' });
 }
 
+// /s/<code> sends the visitor on to the full report. The code is the first 8 characters of the
+// token (48 random bits), so it is still not guessable; if two tokens ever share it, neither opens.
+async function handleShortReport(req, env, code) {
+  const rows = (await env.DB.prepare('SELECT token FROM audits WHERE substr(token, 1, 8) = ? LIMIT 2').bind(code).all()).results || [];
+  if (rows.length !== 1) {
+    const nf = env.ASSETS ? await env.ASSETS.fetch(new Request(new URL('/404', req.url))) : new Response('Not found');
+    return new Response(nf.body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  }
+  return new Response(null, { status: 302, headers: { location: `/r/${rows[0].token}`, 'cache-control': 'no-store' } });
+}
+
 // Phase 2: /r/<token> (page) and /r/<token>.pdf. The token is 24 random bytes: unguessable,
 // so the link can be sent to a prospect before the meeting. Reports are noindex.
 async function handleReport(req, env, token, pdf) {
@@ -135,7 +150,7 @@ export default {
         res = err(500, 'Something went wrong on our side. Please try again.');
       }
     }
-    const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cc') || TEAM.has(p);
+    const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p);
     return withSecurity(res, { noindex: privatePath, noStore: privatePath, https: u.protocol === 'https:' });
   },
   // daily cron (wrangler.jsonc triggers): top up every caller's To call list from their niche's pool

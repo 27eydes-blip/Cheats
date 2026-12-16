@@ -44,7 +44,7 @@ export async function handleAudit(req, env, ctx, deps = {}) {
       text: `${result.input.name}, ${result.input.city}\nIndustry: ${result.input.industry}\nWebsite: ${result.finalUrl}\nContact: ${contact.name} ${contact.email} ${contact.phone}\nScore: ${result.score ?? 'not scored'}\nReport: ${siteUrl(env, req)}/r/${token}`,
     }));
   }
-  return json({ ok: true, token, reportUrl: `/r/${token}`, result });
+  return json({ ok: true, token, reportUrl: `/r/${token}`, shortUrl: `/s/${token.slice(0, 8)}`, result });
 }
 
 async function upsertWebsiteLead(env, input, contact) {
