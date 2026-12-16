@@ -35,6 +35,7 @@
   ul.notes { padding-left:20px; } ul.notes li { margin:6px 0; }
   h2 { font-size:1.15rem; margin:28px 0 8px; }
   .hidden { display:none; }
+  .warn { background:var(--hi1); border-radius:8px; padding:8px 12px; margin:0 0 10px; }
   .vague { display:block; outline:2px dashed var(--muted); outline-offset:4px; border-radius:4px; margin:2px 0; }
   .vague::before { content:"Vague paragraph: very few names, numbers, or quotes"; display:block; font-size:.75rem; color:var(--muted); }
   details { margin-top:14px; } summary { cursor:pointer; color:var(--accent); font-weight:600; }
@@ -82,7 +83,8 @@
 
     <div id="voice" class="hidden">
       <h2>Does it sound like you?</h2>
-      <p class="sub" id="voiceScore" style="margin:0 0 10px"></p>
+      <p id="voiceScore" style="margin:0 0 6px;font-weight:600"></p>
+      <p id="voiceWarn" class="warn hidden"></p>
       <table id="voiceTable"></table>
       <div id="newWordsWrap" class="hidden">
         <p class="sub" style="margin:14px 0 0">Longer words in this draft that don't appear anywhere in your past writing:</p>
@@ -204,9 +206,34 @@ const mean = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
 const stdev = a => { if (a.length<2) return 0; const m=mean(a); return Math.sqrt(mean(a.map(x=>(x-m)**2))); };
 const count = (t,re) => (t.match(re)||[]).length;
 const wordsOf = t => t.match(/[A-Za-z][A-Za-z'’-]*/g) || [];
-function sentences(t) {
-  return t.replace(/\s+/g," ").split(/(?<=[.!?])\s+(?=[A-Z"“'‘(])/).map(s=>s.trim()).filter(s=>s.split(" ").length>1);
+// Sentence splitter. Never splits after known abbreviations (Dr., U.S., e.g.) or initials (J. K.),
+// never inside decimals (3.5, since there is no space), never before a lowercase word, always at paragraph breaks.
+const ABBREV = new Set(("mr mrs ms dr prof sr jr st vs etc e.g i.e u.s u.k u.n a.m p.m no nos fig approx inc ltd co corp dept " +
+  "est gov gen rev mt ft vol ch pp p al cf ca jan feb mar apr jun jul aug sep sept oct nov dec").split(" "));
+function sentenceSpans(text) {
+  const out = [];
+  paragraphs(text).forEach(par => {
+    const t = par.text; let start = 0, m;
+    const re = /[.!?]+["”’')\]]*(?=\s|$)/g;
+    while ((m = re.exec(t))) {
+      const end = m.index + m[0].length;
+      const next = t.slice(end).match(/^\s*(\S)/);
+      if (next && /[a-z]/.test(next[1])) continue;                       // "U.S. press", "... and then"
+      if (/^\.["”’')\]]*$/.test(m[0])) {                                // a single period: check the word before it
+        const prev = (t.slice(0, m.index).match(/(\S+)$/) || ["",""])[1].replace(/^[("“'‘\[]+/, "").toLowerCase();
+        if (/^[a-z]$/.test(prev)) continue;                                // initial: "J. K. Rowling"
+        if (ABBREV.has(prev) && !(prev === "etc" && next)) continue;     // "Dr. King"; "etc." can end a sentence
+      }
+      if (t.slice(start, end).trim()) out.push({ s: par.s + start, e: par.s + end });
+      start = end;
+    }
+    if (t.slice(start).trim()) out.push({ s: par.s + start, e: par.e });
+  });
+  return out.map(x => { const raw = text.slice(x.s, x.e); const lead = raw.length - raw.trimStart().length;
+    return { s: x.s + lead, e: x.s + raw.trimEnd().length, text: raw.trim() }; })
+    .filter(x => /[A-Za-z0-9]/.test(x.text));
 }
+const sentences = t => sentenceSpans(t).map(x => x.text.replace(/\s+/g, " "));
 function paragraphs(t) {
   const out=[]; const re=/[^\n]+(?:\n(?!\s*\n)[^\n]*)*/g; let m;
   while ((m=re.exec(t))) if (m[0].trim()) out.push({s:m.index, e:m.index+m[0].length, text:m[0]});
@@ -282,6 +309,71 @@ function findHits(text, cats = enabledCats, rules = RULES) {
 function density(hits, words) { return words ? hits.reduce((a,h)=>a+h.w,0)/words*100 : 0; }
 function densityLabel(d) { return d < 3 ? "low" : d < 8 ? "moderate" : "high"; }
 
+// ---------- readability and style measures
+function syllables(word) {
+  let w = word.toLowerCase().replace(/[^a-z]/g, "");
+  if (!w) return 0; if (w.length <= 3) return 1;
+  w = w.replace(/(?:[^laeiouy]es|[^laeiouy]ed|[^laeiouy]e)$/, "").replace(/^y/, "");
+  return Math.max(1, (w.match(/[aeiouy]{1,2}/g) || []).length);
+}
+// Flesch-Kincaid grade level: 0.39 (words/sentences) + 11.8 (syllables/words) - 15.59
+function fkGrade(text) {
+  const w = wordsOf(text), n = sentenceSpans(text).length;
+  if (!w.length || !n) return 0;
+  return 0.39 * (w.length / n) + 11.8 * (w.reduce((a, x) => a + syllables(x), 0) / w.length) - 15.59;
+}
+const IRREGULAR_PP = "written given taken made done seen known shown held told found built bought brought thought caught taught sent spent left kept said paid put set read led won lost chosen broken spoken driven eaten fallen forgotten hidden stolen torn worn drawn grown thrown flown begun understood beaten bitten born felt heard meant sold".split(" ");
+const PASSIVE_RE = new RegExp(`\\b(am|is|are|was|were|be|been|being)\\s+(\\w+ly\\s+)?(\\w+ed|${IRREGULAR_PP.join("|")})\\b`, "i");
+// Rough estimate: share of sentences with "be" + past participle ("was written", "is often used").
+const passiveShare = sents => sents.length ? sents.filter(s => PASSIVE_RE.test(s)).length / sents.length * 100 : 0;
+// Vocabulary variety: moving-average type-token ratio over 50-word windows (fair across text lengths).
+function mattr(text, win = 50) {
+  const w = wordsOf(text).map(x => x.toLowerCase());
+  if (!w.length) return 0;
+  if (w.length <= win) return new Set(w).size / w.length;
+  let total = 0, n = 0;
+  for (let i = 0; i + win <= w.length; i += 5) { total += new Set(w.slice(i, i + win)).size / win; n++; }
+  return total / n;
+}
+const STOPWORDS = new Set(("a an the and or but if of to in on at by for with from as is are was were be been being it its this that these those " +
+  "he she they we you i his her their our your my me him them us not no so than then there here which who whom what when where how why " +
+  "do does did has have had will would can could should may might must also just very more most such into about over").split(" "));
+// Phrases of 3-5 words used 2+ times (quotations ignored, never across sentences). Keeps only the longest version.
+function repeatedPhrases(text) {
+  const zones = protectedZones(text), counts = new Map();
+  sentenceSpans(text).forEach(sp => {
+    const toks = []; const re = /[A-Za-z0-9'’]+/g; let m;
+    while ((m = re.exec(sp.text))) { const at = sp.s + m.index; if (!inZone(zones, at, at + m[0].length)) toks.push({ w: m[0].toLowerCase().replace(/’/g, "'"), at }); }
+    for (let n = 3; n <= 5; n++) for (let i = 0; i + n <= toks.length; i++) {
+      const g = toks.slice(i, i + n);
+      if (g.every(t => STOPWORDS.has(t.w))) continue;
+      const k = g.map(t => t.w).join(" ");
+      if (!counts.has(k)) counts.set(k, []);
+      counts.get(k).push(g[0].at);
+    }
+  });
+  const reps = [...counts].filter(([, at]) => at.length >= 2).map(([k, at]) => ({ phrase: k, count: at.length, at, n: k.split(" ").length }))
+    .sort((a, b) => b.n - a.n || b.count - a.count);
+  const kept = [];
+  for (const r of reps) if (!kept.some(k => (" " + k.phrase + " ").includes(" " + r.phrase + " ") && k.count >= r.count)) kept.push(r);
+  // drop a longer phrase when a shorter phrase inside it is already listed and used more often
+  const tidy = kept.filter(r => !kept.some(k => k !== r && k.count > r.count && (" " + r.phrase + " ").includes(" " + k.phrase + " ")));
+  return tidy.sort((a, b) => b.count - a.count || b.n - a.n).slice(0, 8);
+}
+const TRANSITIONS = ["however","therefore","additionally","furthermore","moreover","also","overall","thus","in addition","for example","for instance",
+  "as a result","consequently","ultimately","meanwhile","similarly","likewise","indeed","in fact","on the other hand","in conclusion","first","second","finally"];
+// Transitions that open sentences: flags any used 3+ times, or when they open over a quarter of sentences.
+function transitionUse(text) {
+  const sents = sentences(text), used = {};
+  let opened = 0;
+  sents.forEach(s => {
+    const low = s.toLowerCase().replace(/^["“'‘(]+/, "");
+    const t = TRANSITIONS.find(x => low.startsWith(x + ",") || low.startsWith(x + " "));
+    if (t) { used[t] = (used[t] || 0) + 1; opened++; }
+  });
+  return { used, share: sents.length ? opened / sents.length : 0, sents: sents.length };
+}
+
 function features(text) {
   const sents=sentences(text), lens=sents.map(s=>s.split(/\s+/).length), w=wordsOf(text), n=Math.max(w.length,1);
   return {
@@ -293,6 +385,12 @@ function features(text) {
     commas: count(text,/,/g)/Math.max(sents.length,1),
     dashes: count(text,/—|[ \t]–[ \t]|[ \t]--[ \t]/g)/n*100,
     flags: density(findHits(text), w.length),
+    paraLen: mean(paragraphs(text).map(p => wordsOf(p.text).length)),
+    questions: sents.length ? sents.filter(x => /\?["”’')]*$/.test(x)).length / sents.length * 100 : 0,
+    exclaims: sents.length ? sents.filter(x => /!["”’')]*$/.test(x)).length / sents.length * 100 : 0,
+    passive: passiveShare(sents),
+    variety: mattr(text),
+    grade: fkGrade(text),
   };
 }
 
@@ -328,41 +426,59 @@ function analyze(text) {
   if (vague.length) notes.push(`${vague.length} paragraph${vague.length>1?"s have":" has"} very few names, numbers, dates, or quotes. Vague, general claims are one of the main things teachers notice. Add a specific example, a source, or something from class.`);
   if (f.firstPerson===0 && f.words>150) notes.push("There's no first-person voice at all. If the assignment allows it, add your own view or experience.");
   if (f.contractions===0 && f.words>200) notes.push("No contractions at all (don't, it's, can't). That's normal for formal essays, but if you usually use them, the draft will read stiffer than you.");
+  const reps = repeatedPhrases(text);
+  if (reps.length) notes.push(`Repeated phrases: ${reps.slice(0,4).map(r=>`"${r.phrase}" (${r.count}x)`).join(", ")}. Repeating a key name is fine, but repeated wording can make the draft feel padded.`);
+  const tr = transitionUse(text), heavy = Object.entries(tr.used).filter(([,n]) => n >= 3);
+  if (heavy.length) notes.push(`Over-used transition${heavy.length>1?"s":""}: ${heavy.map(([t,n])=>`"${t}" starts ${n} sentences`).join(", ")}.`);
+  else if (tr.sents >= 6 && tr.share > 0.25) notes.push(`${Math.round(tr.share*100)}% of sentences open with a transition word (however, also, therefore...). Try starting more of them with the actual subject.`);
   notes.push("Check every quote, statistic, and source against the real thing. Made-up citations are the fastest way to get caught.");
   if (hits.length===0 && !vague.length && notes.length===1) notes.unshift("Nothing major flagged. Nice.");
 
-  return { html:render(text,hits,vague), notes, f, stats:[
+  return { html:render(text,hits,vague), notes, f, reps, stats:[
     [f.words,"words"], [f.sents,"sentences"], [f.avg.toFixed(1),"avg words / sentence"],
     [(f.cv*100).toFixed(0)+"%","sentence length variety (higher is more natural)"],
+    [f.grade.toFixed(1),"reading grade level (Flesch-Kincaid)"],
     [dens.toFixed(1),`pattern density per 100 words (${densityLabel(dens)})`], [vague.length,"vague paragraphs"] ] };
 }
 
+// Voice measures. tol = max(floor, rel * past value). more/less = plain-language description of the difference.
 const VOICE = [
-  ["avg","Average sentence length", v=>v.toFixed(1)+" words", 3],
-  ["cv","Sentence length variety", v=>(v*100).toFixed(0)+"%", 0.08],
-  ["wordLen","Average word length", v=>v.toFixed(2)+" letters", 0.25],
-  ["longPct","Long words (9+ letters)", v=>v.toFixed(1)+"%", 2],
-  ["contractions","Contractions per 100 words", v=>v.toFixed(1), 0.8],
-  ["firstPerson","I / my / we per 100 words", v=>v.toFixed(1), 1],
-  ["commas","Commas per sentence", v=>v.toFixed(2), 0.4],
-  ["dashes","Em dashes per 100 words", v=>v.toFixed(2), 0.3],
-  ["flags","Pattern density per 100 words", v=>v.toFixed(1), 1.5],
+  { k:"avg", label:"Average sentence length", fmt:v=>v.toFixed(1)+" words", floor:3, more:"longer sentences", less:"shorter sentences" },
+  { k:"cv", label:"Sentence length variety", fmt:v=>(v*100).toFixed(0)+"%", floor:0.08, more:"more varied sentence lengths", less:"more uniform sentence lengths" },
+  { k:"paraLen", label:"Average paragraph length", fmt:v=>v.toFixed(0)+" words", floor:15, rel:0.35, more:"longer paragraphs", less:"shorter paragraphs" },
+  { k:"grade", label:"Reading grade level", fmt:v=>v.toFixed(1), floor:3, rel:0, more:"a much higher reading level", less:"a much lower reading level" },
+  { k:"wordLen", label:"Average word length", fmt:v=>v.toFixed(2)+" letters", floor:0.25, more:"longer words", less:"shorter words" },
+  { k:"longPct", label:"Long words (9+ letters)", fmt:v=>v.toFixed(1)+"%", floor:2, more:"more long words", less:"fewer long words" },
+  { k:"variety", label:"Vocabulary variety", fmt:v=>(v*100).toFixed(0)+"%", floor:0.05, rel:0, more:"a wider vocabulary", less:"a narrower vocabulary" },
+  { k:"contractions", label:"Contractions per 100 words", fmt:v=>v.toFixed(1), floor:0.8, more:"more contractions", less:"fewer contractions" },
+  { k:"firstPerson", label:"I / my / we per 100 words", fmt:v=>v.toFixed(1), floor:1, more:"more first person", less:"less first person" },
+  { k:"questions", label:"Questions (% of sentences)", fmt:v=>v.toFixed(0)+"%", floor:5, more:"more questions", less:"fewer questions" },
+  { k:"exclaims", label:"Exclamations (% of sentences)", fmt:v=>v.toFixed(0)+"%", floor:5, more:"more exclamation marks", less:"fewer exclamation marks" },
+  { k:"passive", label:"Passive voice (estimate, % of sentences)", fmt:v=>v.toFixed(0)+"%", floor:8, more:"more passive voice", less:"less passive voice" },
+  { k:"commas", label:"Commas per sentence", fmt:v=>v.toFixed(2), floor:0.4, more:"more commas", less:"fewer commas" },
+  { k:"dashes", label:"Em dashes per 100 words", fmt:v=>v.toFixed(2), floor:0.3, more:"more em dashes", less:"fewer em dashes" },
+  { k:"flags", label:"Pattern density per 100 words", fmt:v=>v.toFixed(1), floor:1.5, more:"more of the flagged patterns", less:"fewer of the flagged patterns" },
 ];
+const listJoin = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 function compareVoice(past, draft) {
   const a=features(past), b=features(draft);
-  let match=0;
-  const rows=VOICE.map(([k,label,fmt,floor])=>{
-    const diff=Math.abs(b[k]-a[k]), tol=Math.max(floor, Math.abs(a[k])*0.3), ok=diff<=tol;
-    if (ok) match++;
-    const dir = b[k]>a[k] ? "higher" : "lower";
-    return `<tr><td>${label}</td><td>${fmt(a[k])}</td><td>${fmt(b[k])}</td><td class="${ok?"ok":"off"}">${ok?"Close":"Much "+dir}</td></tr>`;
+  let match=0; const diffs=[];
+  const rows=VOICE.map(v=>{
+    const diff=Math.abs(b[v.k]-a[v.k]), tol=Math.max(v.floor, Math.abs(a[v.k])*(v.rel ?? 0.3)), ok=diff<=tol;
+    if (ok) match++; else diffs.push({ v, size: diff/tol, up: b[v.k]>a[v.k] });
+    return `<tr><td>${v.label}</td><td>${v.fmt(a[v.k])}</td><td>${v.fmt(b[v.k])}</td><td class="${ok?"ok":"off"}">${ok?"Close":(b[v.k]>a[v.k]?"Higher":"Lower")}</td></tr>`;
   });
+  diffs.sort((x,y)=>y.size-x.size);
+  const top = diffs.slice(0,3).map(d => d.up ? d.v.more : d.v.less), share = match/VOICE.length;
+  const verdict = share >= 0.8 ? "This draft sounds a lot like your past writing."
+    : share >= 0.55 ? `This draft mostly sounds like you. The biggest differences: it has ${listJoin(top)}.`
+    : `This draft reads quite differently from your past writing. Compared with your usual style, it has ${listJoin(top)}.`;
   const pastSet=new Set(wordsOf(past).map(w=>w.toLowerCase().replace(/['’]s$/,"")));
   const stem=w=>w.replace(/(ing|ed|es|s|ly)$/,"");
   const pastStems=new Set([...pastSet].map(stem));
   const fresh=[...new Set(wordsOf(draft).map(w=>w.toLowerCase().replace(/['’]s$/,"")))]
     .filter(w=>w.length>=8 && !pastSet.has(w) && !pastStems.has(stem(w))).slice(0,25);
-  return { a, match, total:VOICE.length,
+  return { a, b, match, total:VOICE.length, verdict, gradeGap: b.grade - a.grade,
     table:`<tr><th>Measure</th><th>Your past writing</th><th>This draft</th><th></th></tr>`+rows.join(""), fresh };
 }
 
@@ -413,10 +529,15 @@ document.getElementById("go").onclick = () => {
   const past=document.getElementById("past").value, voice=document.getElementById("voice");
   if (past.trim()) {
     const v=compareVoice(past,t);
-    let msg=`${v.match} of ${v.total} measures are close to your past writing.`;
-    if (v.a.words<300) msg+=` Your past sample is only ${v.a.words} words, so treat this as rough. 500 or more words works better.`;
-    else if (v.match<=v.total-3) msg+=" The rows marked in red are where this draft sounds least like you.";
-    document.getElementById("voiceScore").textContent=msg;
+    document.getElementById("voiceScore").textContent=`${v.verdict} (${v.match} of ${v.total} measures are close.)`;
+    const warn=document.getElementById("voiceWarn");
+    warn.textContent = v.a.words<300 ? `Heads up: your past sample is only ${v.a.words} words. Under 300 words the comparison is unreliable; 500 or more works best.` : "";
+    warn.classList.toggle("hidden", v.a.words>=300);
+    if (Math.abs(v.gradeGap) >= 3) {
+      const li=document.createElement("li");
+      li.textContent=`Reading level: this draft is about grade ${v.b.grade.toFixed(1)}, but your past writing is about grade ${v.a.grade.toFixed(1)}. A jump that big is easy for a reader who knows your writing to notice.`;
+      document.getElementById("notes").prepend(li);
+    }
     document.getElementById("voiceTable").innerHTML=v.table;
     document.getElementById("newWords").innerHTML=v.fresh.map(w=>`<span>${esc(w)}</span>`).join("");
     document.getElementById("newWordsWrap").classList.toggle("hidden", !v.fresh.length);
