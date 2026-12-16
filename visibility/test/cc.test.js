@@ -466,7 +466,7 @@ test('game: level ladders, XP ranks, badges, /game and the To call list', async 
 
 test('accounts: owners are protected, only the owner of an account changes its password or details', async () => {
   const { api } = await setup();
-  for (const body of [{ active: false, confirmName: 'Tristan Kerr' }, { dailyGoal: 10 }, { niche: 'Plumber' }, { resetPassword: true }])
+  for (const body of [{ active: false, confirmName: 'Tristan Kerr' }, { dailyGoal: 10 }, { resetPassword: true }]) // a niche-only change is allowed (Tristan, Dec 16)
     assert.equal((await api('sam', 'PATCH', '/users/2', body)).status, 403, `Sam cannot change Tristan: ${JSON.stringify(body)}`);
   assert.equal((await api('sam', 'PATCH', '/users/1', { dailyGoal: 10 })).status, 403, 'not even their own owner row');
   for (const body of [{ resetPassword: true }, { role: 'admin' }, { payoutKey: 'sam' }, { name: 'X' }, { email: 'x@y.z' }])
@@ -491,13 +491,20 @@ test('call queue: best lead to close comes first', () => {
   assert.ok(r.why.some((w) => /Weak AI visibility \(30\/100\)/.test(w)) && r.why.some((w) => /Detroit/.test(w)), 'explains why');
 });
 
-test('owners set their own niche only, then call their own list', async () => {
+test('owners set their own niche and each other\'s (nothing else), then call their own list', async () => {
   const { env, api } = await setup();
   await importLeads(env, CSV);
   const users = (await api('sam', 'GET', '/users')).body.users;
   const id = (n) => users.find((u) => u.name.startsWith(n)).id;
-  assert.equal((await api('sam', 'PATCH', `/users/${id('Tristan')}`, { niche: 'Dentist' })).status, 403, 'Sam cannot set Tristan\'s niche');
-  assert.equal((await api('tristan', 'PATCH', `/users/${id('Sam')}`, { niche: 'Plumber' })).status, 403, 'Tristan cannot set Sam\'s niche');
+  // Tristan (Dec 16): the owners may change each other's niche, and nothing else on an owner account
+  assert.equal((await api('sam', 'PATCH', `/users/${id('Tristan')}`, { niche: 'Plumber' })).status, 200, 'Sam can set Tristan\'s niche');
+  assert.equal(await env.DB.prepare('SELECT niche FROM caller_niches WHERE user_id = ?').bind(id('Tristan')).first('niche'), 'Plumber');
+  assert.equal((await api('tristan', 'PATCH', `/users/${id('Sam')}`, { niche: 'Roofer' })).status, 200, 'Tristan can set Sam\'s niche');
+  assert.equal((await api('tristan', 'PATCH', `/users/${id('Sam')}`, { niche: null })).status, 200, 'and clear it');
+  for (const body of [{ dailyGoal: 20 }, { active: false, confirmName: 'Sam Eyde III' }, { niche: 'Dentist', dailyGoal: 20 }, { name: 'X' }, { resetPassword: true }]) {
+    assert.equal((await api('tristan', 'PATCH', `/users/${id('Sam')}`, body)).status, 403, `still locked: ${Object.keys(body).join(', ')}`);
+  }
+  assert.equal((await api('tristan', 'PUT', `/users/${id('Sam')}/commission`, { pct: 30 })).status >= 400, true, 'no commission on an owner');
   const r = await api('tristan', 'PUT', '/me/niche', { niche: 'Dentist' });
   assert.equal(r.status, 200); assert.equal(r.body.niche, 'Dentist');
   assert.equal(await env.DB.prepare('SELECT niche FROM caller_niches WHERE user_id = ?').bind(id('Tristan')).first('niche'), 'Dentist');
