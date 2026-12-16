@@ -169,6 +169,7 @@
     <!-- 3. Statistics last, with how they were calibrated -->
     <h2>Style statistics</h2>
     <div class="grid" id="stats"></div>
+    <p class="sub" id="statsNote">Pattern hints per 100 words: a style note, not a verdict.</p>
     <details id="calibration">
       <summary>How these scores were calibrated</summary>
       <div class="sub" style="margin:8px 0 0">
@@ -235,7 +236,7 @@ const CATEGORIES = {
   lists:   "Lists of three and adjective stacks",
   dashes:  "Em dashes",
   format:  "Formatting and quote marks",
-  framing: "Generic openers, closers and chatbot filler",
+  framing: "Generic openers, closers and chat-style filler",
 };
 const ABSTRACT_NOUN = /(tion|sion|ity|ness|ment|ance|ence|ism|ship|dom|hood)$/i;
 const ADJECTIVE = /(ive|ous|ful|ic|ical|ent|ant|able|ible|ary|less|al)$/i;
@@ -246,7 +247,7 @@ const RULES = [
     explain:"Several formal transitions (furthermore, moreover...). One is fine; a few in a row can sound stiff. Most people just start the sentence, or use \"also\" or \"so.\"",
     re:/\b(furthermore|moreover|consequently|additionally|nevertheless|subsequently|hence)\b/gi },
   { id:"ai-words", cat:"vocab", weight:"medium", label:"Overused word",
-    explain:"A word that shows up far more in generated and corporate text than in everyday writing. A plainer word, or the specific thing you mean, usually sounds more like you.",
+    explain:"This word often sounds stiff or overused in essays. A plainer word, or the specific thing you mean, usually sounds more like you.",
     re:/\b(delve[sd]?|delving|tapestry|nuanced|navigat(e|es|ed|ing)|crucial|multifaceted|underscore[sd]?|underscoring|testament|pivotal|realm|intricate|intricacies|foster(s|ed|ing)?|leverag(e|es|ed|ing)|robust|seamless(ly)?|paramount|showcas(e|es|ed|ing)|embark(s|ed)?|vibrant|holistic|meticulous(ly)?|invaluable|ever-(evolving|changing|growing|present|shifting)|in essence|resonate[sd]?|commendable|noteworthy)\b/gi },
   // "landscape" and "profound" only in their abstract, cliché sense: "a lovely landscape" (Jerome) and
   // "profound depths of the sea" (Darwin) are literal and must not match.
@@ -306,10 +307,10 @@ const RULES = [
     explain:"Colon lead-in like \"Here's the thing:\". Just say the thing.",
     re:/\b(here['’]s the thing|the (key|bottom line|truth|reality|answer|result) is|the takeaway)\s*:/gi },
   { id:"markdown", cat:"format", weight:"high", label:"Markdown bold or heading",
-    explain:"Markdown bold (**like this**) or a # heading. Leftover formatting like this usually comes from pasting and looks out of place in an essay.",
+    explain:"Markdown bold (**like this**) or a # heading. Fine in a README or notes. In an essay it usually shows up as stray symbols.",
     re:/\*\*[^*\n]+\*\*|^#{1,6} .*$/gm },
   { id:"mixed-quotes", cat:"format", weight:"low", label:"Mixed quote styles", zonesOk:true,
-    explain:"Mixed quote styles. Some quotes are curly and some are straight, which usually happens when text comes from different apps. Making them consistent looks tidier.",
+    explain:"Some quotes are curly and some are straight. Making them consistent looks tidier.",
     find: text => {
       const out = [], add = re => { let m; while ((m = re.exec(text))) out.push([m.index, m.index + 1]); };
       if (/[“”]/.test(text) && /"/.test(text)) add(/[“”]/g);
@@ -324,10 +325,10 @@ const RULES = [
     explain:"\"In a world where...\" is a movie-trailer opener. Start with something specific.",
     re:/\bin a world where\b/gi },
   { id:"wrap-up", cat:"framing", weight:"medium", label:"Wrap-up phrase",
-    explain:"Wrap-up phrase. Ending by repeating the intro is a common pattern. End on your own point instead.",
+    explain:"Wrap-up phrase. Ending by repeating the intro is a common pattern. Many classes teach \"In conclusion\"; if yours does, ignore this.",
     re:/\b(in conclusion|to sum up|in summary|all in all)\b/gi },
-  { id:"chatbot-filler", cat:"framing", weight:"high", label:"Chatbot filler",
-    explain:"Chatbot-style filler (\"Certainly!\", \"Great question\"). These belong in a chat, not in an essay.",
+  { id:"chatbot-filler", cat:"framing", weight:"high", label:"Chat-style phrase",
+    explain:"Chat-style phrase (\"Certainly!\", \"Great question\") reads like a conversation reply. In an essay you can usually cut it.",
     re:/\b(?:certainly|absolutely|of course|sure)!|\bgreat question\b|\bI hope this helps\b|\bas an AI\b|\blet['’]s dive in\b|\bhere['’]s (?:a|an|the) (?:breakdown|overview|summary)\b/gi },
 ];
 const ruleById = Object.fromEntries(RULES.map(r => [r.id, r]));
@@ -456,9 +457,9 @@ const NOT_ENOUGH = "not enough text for a reliable read";
 function densityRange(d, words) {
   const b = densityLabel(d, words);
   return b === NOT_ENOUGH ? b
-    : b === "low" ? "within the range of the human samples we tested"
-    : b === "moderate" ? "higher than any of the human samples we tested"
-    : "far higher than any of the human samples we tested";
+    : b === "low" ? "about the same as our human test samples"
+    : b === "moderate" ? "more of these patterns than any of our human test samples"
+    : "many more of these patterns than any of our human test samples";
 }
 function densityLabel(d, words = Infinity) {
   if (words < CONFIG.minWordsForScore) return NOT_ENOUGH;
@@ -559,7 +560,7 @@ function render(text, hits, vagueParas) {
   hits.forEach((h, i) => { const p1=paraOf(h.s), p2=paraOf(h.e-1); if (p1!==p2) return;
     ev.push({pos:h.s, o:3, html:`<mark id="hit-${i}" class="cat-${h.cat}" tabindex="0" data-tip="${esc(tipText(h.rule))}">`},
             {pos:h.e, o:0, html:`<span class="sr-only"> (style hint: ${esc(h.rule.label)})</span></mark>`}); });
-  vagueParas.forEach(p => ev.push({pos:p.s, o:2, html:`<span class="vague" tabindex="0" data-tip="Only ${p.concrete} of ${p.total} words are specific (names, numbers, dates, quotes). Add a specific example, a source, or something from class.">`}, {pos:p.e, o:1, html:"</span>"}));
+  vagueParas.forEach(p => ev.push({pos:p.s, o:2, html:`<span class="vague" tabindex="0" data-tip="No names, numbers, dates or quotes found in this paragraph. This check can't see every kind of detail.">`}, {pos:p.e, o:1, html:"</span>"}));
   ev.sort((a,b)=>a.pos-b.pos || a.o-b.o);
   let html="", pos=0;
   for (const e of ev) { html+=esc(text.slice(pos,e.pos))+e.html; pos=e.pos; }
@@ -573,20 +574,20 @@ function analyze(text) {
   const pcv = plens.length>=CONFIG.evenParagraphs.minParagraphs ? stdev(plens)/mean(plens) : null;   // 4-paragraph essays are often even on purpose
   const enough = f.words >= CONFIG.minWordsForScore;   // rhythm/paragraph notes need enough text
   const sents=sentences(text);
-  const starts={}; sents.forEach(s=>{ const k=s.split(" ").slice(0,2).join(" ").toLowerCase().replace(/[^a-z' ]/g,""); starts[k]=(starts[k]||0)+1; });
-  const repeatStarts=Object.entries(starts).filter(([,n])=>n>=3);
+  const starts={}, shown={}; sents.forEach(s=>{ const w=s.split(" ").slice(0,2).join(" ").replace(/[^A-Za-z' ]/g,""), k=w.toLowerCase(); starts[k]=(starts[k]||0)+1; if(!shown[k]) shown[k]=w; });
+  const repeatStarts=Object.entries(starts).filter(([,n])=>n>=3).map(([k,n])=>[shown[k],n]);   // display the opening as first written ("I am...")
   const by={}; Object.keys(CATEGORIES).forEach(k=>by[k]=0); hits.forEach(h=>by[h.cat]++);
 
   // Each note: text (shown on screen) and report (for "Copy report": never quotes the draft).
   const notes=[], note=(text, report=text)=>notes.push({text, report});
   if (enough && f.cv<CONFIG.flatRhythm.maxCv && f.sents>=CONFIG.flatRhythm.minSentences) note(`Your sentences are all about the same length (around ${f.avg.toFixed(0)} words each). Mixing in some short ones and a few longer ones usually reads more naturally.`);
-  if (enough && pcv!==null && pcv<CONFIG.evenParagraphs.maxCv) note("Your paragraphs are almost the same size. Real writing usually varies more.");
+  if (enough && pcv!==null && pcv<CONFIG.evenParagraphs.maxCv) note("Your paragraphs are almost the same size. Many writers vary paragraph length more. That's optional.");
   if (repeatStarts.length) note("Several sentences start the same way: "+repeatStarts.map(([w,n])=>`"${w}..." (${n}x)`).join(", ")+".", `${repeatStarts.length} sentence opening(s) repeated 3+ times.`);
   if (by.vocab>=3) note(`${by.vocab} stiff or overused words. One here and there is fine. Swapping some for words you'd actually say out loud will sound more like you.`);
   if (by.phrases+by.lists>=2) note("Several stock phrases. Replacing them with your own reasoning will sound more like you.");
   if (by.framing) note("There's a generic opener, closer, or chat-style phrase. Opening with something specific and ending on your own point usually sounds more like you.");
-  if (vague.length) note(`${vague.length} paragraph${vague.length>1?"s have":" has"} very few names, numbers, dates, or quotes. Specific details are what make writing sound like you. Try adding an example, a source, or something from class.`);
-  if (f.firstPerson===0 && f.words>150) note("There's no first-person voice at all. If the assignment allows it, add your own view or experience.");
+  if (vague.length) note(`${vague.length} paragraph${vague.length>1?"s have":" has"} no names, numbers, dates or quotes (this check can't see every kind of detail). An example, a source, or something from class can help.`);
+  if (f.firstPerson===0 && f.words>150) note("There's no first-person voice. If the assignment allows it, add your own view or experience.");
   if (f.contractions===0 && f.words>200) note("No contractions at all (don't, it's, can't). That's normal for formal essays, but if you usually use them, the draft will read stiffer than you.");
   const reps = repeatedPhrases(text);
   if (reps.length) note(`Repeated phrases: ${reps.slice(0,4).map(r=>`"${r.phrase}" (${r.count}x)`).join(", ")}. Repeating a key name is fine, but repeated wording can make the draft feel padded.`, `${reps.length} phrase(s) of 3+ words used 2+ times.`);
@@ -619,7 +620,7 @@ const VOICE = [
   { k:"passive", label:"Passive voice (estimate, % of sentences)", fmt:v=>v.toFixed(0)+"%", floor:8, more:"more passive voice", less:"less passive voice" },
   { k:"commas", label:"Commas per sentence", fmt:v=>v.toFixed(2), floor:0.4, more:"more commas", less:"fewer commas" },
   { k:"dashes", label:"Em dashes per 100 words", fmt:v=>v.toFixed(2), floor:0.3, more:"more em dashes", less:"fewer em dashes" },
-  { k:"flags", label:"Pattern density per 100 words", fmt:v=>v.toFixed(1), floor:1.5, more:"more of the flagged patterns", less:"fewer of the flagged patterns" },
+  { k:"flags", label:"Pattern density per 100 words", fmt:v=>v.toFixed(1), floor:1.5, more:"more of the highlighted patterns", less:"fewer of the highlighted patterns" },
 ];
 const listJoin = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 function compareVoice(past, draft) {
@@ -732,7 +733,7 @@ function runCheck() {
   const firstHit = pred => r.hits.findIndex(pred);
   const cards = [
     [r.reps.length, "repeated phrases (3+ words, used 2+ times)", null],
-    [r.hits.filter(h => !HEDGE.has(h.rule.id)).length, "generic filler and stock phrases", firstHit(h => !HEDGE.has(h.rule.id))],
+    [r.hits.filter(h => !HEDGE.has(h.rule.id)).length, "wording hints (stock phrases, filler, dashes, formatting)", firstHit(h => !HEDGE.has(h.rule.id))],
     [r.vague.length, "vague paragraphs (no names, numbers, dates or quotes)", r.vague.length ? "vague" : null],
     [r.hits.filter(h => HEDGE.has(h.rule.id)).length, "hedging phrases", firstHit(h => HEDGE.has(h.rule.id))],
   ];
