@@ -34,7 +34,7 @@
   h2 { font-size:1.15rem; margin:28px 0 8px; }
   .hidden { display:none; }
   .vague { display:block; outline:2px dashed var(--muted); outline-offset:4px; border-radius:4px; margin:2px 0; }
-  .vague::before { content:"Vague paragraph: no names, numbers, or quotes"; display:block; font-size:.75rem; color:var(--muted); }
+  .vague::before { content:"Vague paragraph: very few names, numbers, or quotes"; display:block; font-size:.75rem; color:var(--muted); }
   details { margin-top:14px; } summary { cursor:pointer; color:var(--accent); font-weight:600; }
   table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-size:.92rem; }
@@ -103,34 +103,36 @@
 <script>
 // min: only flag when the pattern appears at least this many times (cuts false alarms)
 const RULES = [
-  { c:"c1", why:"Formal transition. Most people just start the sentence, or use \"also\" or \"so.\"",
+  { c:"c1", w:1, why:"Formal transition. Most people just start the sentence, or use \"also\" or \"so.\"",
     re:/\b(furthermore|moreover|consequently|additionally|nevertheless|subsequently|hence)\b/gi },
-  { c:"c1", why:"Word that shows up far more in AI text than in everyday writing. Use a plainer word, or say the specific thing you mean.",
+  { c:"c1", w:2, why:"Word that shows up far more in AI text than in everyday writing. Use a plainer word, or say the specific thing you mean.",
     re:/\b(delve[sd]?|delving|tapestry|nuanced|landscape|navigat(e|es|ed|ing)|crucial|multifaceted|underscore[sd]?|underscoring|testament|pivotal|realm|intricate|intricacies|foster(s|ed|ing)?|leverag(e|es|ed|ing)|robust|seamless(ly)?|paramount|showcas(e|es|ed|ing)|embark(s|ed)?|vibrant|holistic|meticulous(ly)?|invaluable|ever-evolving|in essence|resonate[sd]?|profound(ly)?|commendable|noteworthy)\b/gi },
-  { c:"c2", why:"Hedge phrase. If it's worth saying, just say it.",
+  { c:"c2", w:2, why:"Hedge phrase. If it's worth saying, just say it.",
     re:/\b(it is important to note that|it['’]s important to note that|it is worth noting( that)?|it['’]s worth noting( that)?|that said|that being said|needless to say|it goes without saying)\b/gi },
-  { c:"c2", why:"Stock commentary phrase. Explain what the evidence actually shows instead.",
+  { c:"c2", w:3, why:"Stock commentary phrase. Explain what the evidence actually shows instead.",
     re:/\bthis (demonstrates|highlights|emphasizes|underscores|illustrates|showcases|reflects) (that|how|the importance of|the need for)\b/gi },
-  { c:"c2", why:"\"Not X, it's Y\" setup. This is one of the most recognized AI patterns.",
+  { c:"c2", w:3, why:"\"Not X, it's Y\" setup. This is one of the most recognized AI patterns.",
     re:/\b(is|was|are|were)n['’]?t (just|only|merely|simply) [^.!?]{1,60}?[,;—–-]\s*(it|they|this|that)['’]?(s| is| are| was| were)\b/gi },
-  { c:"c2", why:"\"Not only... but also\" used more than once. It starts to read like a formula.", min:2,
+  { c:"c2", w:1, why:"\"Not only... but also\" used more than once. It starts to read like a formula.", min:2,
     re:/\bnot only\b[^.!?]{1,80}\bbut also\b/gi },
-  { c:"c2", why:"Both-sides hedging. If you're making an argument, pick a side.",
+  { c:"c2", w:1, why:"Both-sides hedging. If you're making an argument, pick a side.",
     re:/\b(on the other hand|while (there are|some argue)|both sides|valid points on both)\b/gi },
-  { c:"c2", why:"Repeated lists of three. One is normal, but several reads like a formula.", min:2,
-    re:/\b[\w'-]+, [\w'-]+(?: [\w'-]+)?,? and [\w'-]+\b/gi },
-  { c:"c3", why:"Em dash. A lot of these is a well-known tell. Try a comma, a period, or parentheses.", min:2,
+  { c:"c2", w:2, why:"Repeated lists of three abstract words (like \"innovation, creativity, and growth\"). One is normal, but several reads like a formula.", min:2,
+    re:/\b([A-Za-z]+), ([A-Za-z]+),? and ([A-Za-z]+)\b/gi,
+    // only count lists where at least two items are abstract nouns; "eggs, milk, and bread" passes
+    check: m => m.slice(1,4).filter(x => /(tion|sion|ity|ness|ment|ance|ence|ism|ship|dom|hood)$/i.test(x)).length >= 2 },
+  { c:"c3", w:1, why:"Em dash. A lot of these is a well-known tell. Try a comma, a period, or parentheses.", min:2,
     re:/—|[ \t]–[ \t]|[ \t]--[ \t]/g },
-  { c:"c3", why:"Colon lead-in like \"Here's the thing:\". Just say the thing.",
+  { c:"c3", w:2, why:"Colon lead-in like \"Here's the thing:\". Just say the thing.",
     re:/\b(here['’]s the thing|the (key|bottom line|truth|reality|answer|result) is|the takeaway)\s*:/gi },
-  { c:"c3", why:"Markdown bold or a heading. Teachers notice when this gets pasted into an essay.",
+  { c:"c3", w:3, why:"Markdown bold or a heading. Teachers notice when this gets pasted into an essay.",
     re:/\*\*[^*\n]+\*\*|^#{1,6} .*$/gm },
-  { c:"c4", why:"Generic opener. Start with your actual point or a specific detail.",
+  { c:"c4", w:3, why:"Generic opener. Start with your actual point or a specific detail.",
     re:/\b(throughout history|in today['’]s (society|world|fast-paced world|digital age)|since the dawn of|there are many reasons why|in the modern era|in an era where)\b/gi },
-  { c:"c4", why:"Wrap-up phrase. Ending by repeating the intro is a common pattern.",
+  { c:"c4", w:2, why:"Wrap-up phrase. Ending by repeating the intro is a common pattern.",
     re:/\b(in conclusion|to sum up|in summary|all in all)\b/gi },
 ];
-const CURLY = { c:"c3", why:"Mixed quote styles. Some quotes are curly and some are straight, which usually means part of the text was pasted from somewhere else." };
+const CURLY = { c:"c3", w:1, zonesOk:true, why:"Mixed quote styles. Some quotes are curly and some are straight, which usually means part of the text was pasted from somewhere else." };
 
 const esc = s => s.replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
 const mean = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
@@ -145,20 +147,59 @@ function paragraphs(t) {
   while ((m=re.exec(t))) if (m[0].trim()) out.push({s:m.index, e:m.index+m[0].length, text:m[0]});
   return out;
 }
-// A paragraph is "specific" if it has a number, a quote, or a proper noun mid-sentence.
-function isVague(p) {
-  const w = wordsOf(p).length;
-  if (w < 40) return false;
-  if (/\d/.test(p) || /["“”]/.test(p)) return false;
-  const proper = p.match(/(?<![.!?:]\s|^)\b(?!I\b)[A-Z][a-z]+/gm) || [];
-  return proper.length === 0;
+// Direct quotations and citations: words inside these are never flagged (they aren't the writer's own phrasing).
+const ZONE_RES = [
+  /"[^"\n]{1,500}"/g, /“[^”\n]{1,500}”/g,                                  // quotations
+  /\([A-Z][^()\n]{0,80}?\b\d{4}[a-z]?(?:,\s*(?:p|pp)\.?\s*\d+(?:-\d+)?)?\)/g,   // (Smith, 2019) (Smith et al., 2019, p. 4)
+  /\([A-Z][A-Za-z.\- ]{1,40} \d+(?:-\d+)?\)/g,                              // MLA: (Fitzgerald 42)
+  /\b[A-Z][a-z]+(?: et al\.)? \(\d{4}\)/g,                                    // Smith (2019)
+];
+function protectedZones(text) {
+  const z = [];
+  ZONE_RES.forEach(re => { re.lastIndex = 0; let m; while ((m = re.exec(text))) z.push([m.index, m.index + m[0].length]); });
+  return z;
+}
+const inZone = (zones, s, e) => zones.some(([a, b]) => s < b && e > a);
+
+// Vague-paragraph test: share of "concrete" tokens (proper names, numbers, dates, quoted words).
+const STOP_CAPS = new Set("The A An This That These Those It Its In On At Of For And But Or So If When While As To By With From Then There Their They He She His Her We Our You Your My Some Many Most Each Every One What Which Who How Why".split(" "));
+const MONTHS = /^(january|february|march|april|may|june|july|august|september|october|november|december)$/i;
+function properNames(text) {
+  // Capitalized words that appear mid-sentence somewhere in the text count as names everywhere.
+  const set = new Set(); const re = /(?<![.!?:]["”’)]?\s)(?<!^)\b([A-Z][a-zA-Z]+)/gm; let m;
+  while ((m = re.exec(text))) if (!STOP_CAPS.has(m[1]) && m[1] !== "I") set.add(m[1]);
+  return set;
+}
+function concreteRatio(p, names) {
+  const total = (p.match(/\S+/g) || []).length;
+  let concrete = 0;
+  const quoted = p.match(/"[^"\n]+"|“[^”\n]+”/g) || [];
+  quoted.forEach(q => concrete += Math.max(2, q.split(/\s+/).length));   // a quotation always counts a little
+  const rest = p.replace(/"[^"\n]+"|“[^”\n]+”/g, " ");
+  (rest.match(/\S+/g) || []).forEach(tok => {
+    const w = tok.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9%]+$/g, "");
+    if (/\d/.test(w) || MONTHS.test(w) || names.has(w)) concrete++;
+  });
+  return { total, concrete, ratio: total ? concrete / total : 0 };
+}
+const VAGUE_MIN_WORDS = 35, VAGUE_MAX_RATIO = 0.03;
+function vagueParagraphs(text) {
+  const names = properNames(text);
+  return paragraphs(text).map(p => ({ ...p, ...concreteRatio(p.text, names) }))
+    .filter(p => p.total >= VAGUE_MIN_WORDS && p.ratio < VAGUE_MAX_RATIO);
 }
 
 function findHits(text) {
-  const hits=[];
+  const hits=[], zones=protectedZones(text);
   RULES.forEach(r => {
     r.re.lastIndex=0; const found=[]; let m;
-    while ((m=r.re.exec(text))) { if (!m[0]) { r.re.lastIndex++; continue; } found.push({s:m.index, e:m.index+m[0].length, c:r.c, why:r.why}); }
+    while ((m=r.re.exec(text))) {
+      if (!m[0]) { r.re.lastIndex++; continue; }
+      const s=m.index, e=s+m[0].length;
+      if (r.check && !r.check(m)) continue;
+      if (inZone(zones, s, e)) continue;                 // skip quotations and citations
+      found.push({s, e, c:r.c, w:r.w, why:r.why});
+    }
     if (found.length >= (r.min||1)) hits.push(...found);
   });
   const hasCurly=/[“”‘’]/.test(text), hasStraight=/["']/.test(text);
@@ -168,6 +209,9 @@ function findHits(text) {
   for (const h of hits) if (h.s>=end) { kept.push(h); end=h.e; }
   return kept;
 }
+// Weighted hints per 100 words: low=1, medium=2, high=3.
+function density(hits, words) { return words ? hits.reduce((a,h)=>a+h.w,0)/words*100 : 0; }
+function densityLabel(d) { return d < 3 ? "low" : d < 8 ? "moderate" : "high"; }
 
 function features(text) {
   const sents=sentences(text), lens=sents.map(s=>s.split(/\s+/).length), w=wordsOf(text), n=Math.max(w.length,1);
@@ -179,7 +223,7 @@ function features(text) {
     firstPerson: count(text,/\b(I|me|my|mine|we|us|our)\b/g)/n*100,
     commas: count(text,/,/g)/Math.max(sents.length,1),
     dashes: count(text,/—|[ \t]–[ \t]|[ \t]--[ \t]/g)/n*100,
-    flags: findHits(text).length/n*100,
+    flags: density(findHits(text), w.length),
   };
 }
 
@@ -188,7 +232,7 @@ function render(text, hits, vagueParas) {
   const paraOf = pos => vagueParas.find(p=>pos>=p.s && pos<p.e);
   hits.forEach(h => { const p1=paraOf(h.s), p2=paraOf(h.e-1); if (p1!==p2) return;
     ev.push({pos:h.s, o:3, html:`<mark class="${h.c}" title="${esc(h.why)}">`}, {pos:h.e, o:0, html:"</mark>"}); });
-  vagueParas.forEach(p => ev.push({pos:p.s, o:2, html:`<span class="vague" title="This paragraph has no names, numbers, dates, or quotes. Add a specific example, a source, or something from class.">`}, {pos:p.e, o:1, html:"</span>"}));
+  vagueParas.forEach(p => ev.push({pos:p.s, o:2, html:`<span class="vague" title="Only ${p.concrete} of ${p.total} words are specific (names, numbers, dates, quotes). Add a specific example, a source, or something from class.">`}, {pos:p.e, o:1, html:"</span>"}));
   ev.sort((a,b)=>a.pos-b.pos || a.o-b.o);
   let html="", pos=0;
   for (const e of ev) { html+=esc(text.slice(pos,e.pos))+e.html; pos=e.pos; }
@@ -197,9 +241,9 @@ function render(text, hits, vagueParas) {
 
 function analyze(text) {
   const hits=findHits(text), f=features(text);
-  const paras=paragraphs(text), vague=paras.filter(p=>isVague(p.text));
+  const paras=paragraphs(text), vague=vagueParagraphs(text), dens=density(hits, f.words);
   const plens=paras.map(p=>wordsOf(p.text).length);
-  const pcv = plens.length>3 ? stdev(plens)/mean(plens) : null;
+  const pcv = plens.length>=5 ? stdev(plens)/mean(plens) : null;   // 4-paragraph essays are often even on purpose
   const sents=sentences(text);
   const starts={}; sents.forEach(s=>{ const k=s.split(" ").slice(0,2).join(" ").toLowerCase().replace(/[^a-z' ]/g,""); starts[k]=(starts[k]||0)+1; });
   const repeatStarts=Object.entries(starts).filter(([,n])=>n>=3);
@@ -212,7 +256,7 @@ function analyze(text) {
   if (by.c1>=3) notes.push(`${by.c1} stiff or overused words. One here and there is fine, but this many stands out. Swap them for words you'd actually say out loud.`);
   if (by.c2>=2) notes.push("Several formula phrases. Cut them, or replace them with your actual reasoning.");
   if (by.c4) notes.push("Generic opener or closer found. Open with something specific to your topic, and end on your own point, not a recap.");
-  if (vague.length) notes.push(`${vague.length} paragraph${vague.length>1?"s have":" has"} no names, numbers, dates, or quotes. Vague, general claims are one of the main things teachers notice. Add a specific example, a source, or something from class.`);
+  if (vague.length) notes.push(`${vague.length} paragraph${vague.length>1?"s have":" has"} very few names, numbers, dates, or quotes. Vague, general claims are one of the main things teachers notice. Add a specific example, a source, or something from class.`);
   if (f.firstPerson===0 && f.words>150) notes.push("There's no first-person voice at all. If the assignment allows it, add your own view or experience.");
   if (f.contractions===0 && f.words>200) notes.push("No contractions at all (don't, it's, can't). That's normal for formal essays, but if you usually use them, the draft will read stiffer than you.");
   notes.push("Check every quote, statistic, and source against the real thing. Made-up citations are the fastest way to get caught.");
@@ -221,7 +265,7 @@ function analyze(text) {
   return { html:render(text,hits,vague), notes, f, stats:[
     [f.words,"words"], [f.sents,"sentences"], [f.avg.toFixed(1),"avg words / sentence"],
     [(f.cv*100).toFixed(0)+"%","sentence length variety (higher is more natural)"],
-    [hits.length,"flags"], [vague.length,"vague paragraphs"] ] };
+    [dens.toFixed(1),`pattern density per 100 words (${densityLabel(dens)})`], [vague.length,"vague paragraphs"] ] };
 }
 
 const VOICE = [
@@ -233,7 +277,7 @@ const VOICE = [
   ["firstPerson","I / my / we per 100 words", v=>v.toFixed(1), 1],
   ["commas","Commas per sentence", v=>v.toFixed(2), 0.4],
   ["dashes","Em dashes per 100 words", v=>v.toFixed(2), 0.3],
-  ["flags","AI-pattern flags per 100 words", v=>v.toFixed(2), 0.4],
+  ["flags","Pattern density per 100 words", v=>v.toFixed(1), 1.5],
 ];
 function compareVoice(past, draft) {
   const a=features(past), b=features(draft);
