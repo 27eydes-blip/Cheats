@@ -24,7 +24,7 @@ import { createPaymentLink, ensureStripeSchema, startBilling, stripeApi, stripeC
 import { homeData, dayBounds } from './home.js';
 import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
-import { topUp, topUpIfPossible, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
+import { topUp, topUpIfPossible, refillAfterCalls, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
 import { moneyData, ensureMoneySchema } from './money.js';
 import { boardData, isHiddenFromCallers } from './board.js';
 
@@ -181,7 +181,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   if (path === '/me' && m === 'GET') {
     return json({
       ok: true, user: { ...me, must_change_pw: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
+      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller, refillEveryCalls: LEAD_AUTOFILL.refillEveryCalls || LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
     });
   }
@@ -296,8 +296,9 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (o.addsDnc && lead.phone_norm) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(lead.phone_norm, 'Asked not to be called (on a call)', me.id, t));
     if (note) stmts.push(env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, b.private ? 1 : 0, t));
     await env.DB.batch(stmts);
+    const refilled = await refillForCalls(env, me.id, t);
     // the next lead comes back with the save, so the Call tab shows it with no second wait
-    return json({ ok: true, ...(url.searchParams.get('next') ? { next: await nextLead(env, me, admin, 0) } : {}) });
+    return json({ ok: true, ...(refilled ? { refilled } : {}), ...(url.searchParams.get('next') ? { next: await nextLead(env, me, admin, 0) } : {}) });
   }
 
   // ---------- caller queue ----------
@@ -639,7 +640,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // Callers pick their own niche as soon as they are approved, from the open automatic-lead niches,
   // and can switch to any open one whenever they like. They never see who holds a taken niche.
   if (path === '/me/niches' && m === 'GET') {
-    return json({ ok: true, niche: await nicheOf(env, me.id), niches: await nicheChoices(env, me.id), releasable: await releasable(env, me.id), perCaller: LEAD_AUTOFILL.perCaller, cap: CAP() });
+    return json({ ok: true, niche: await nicheOf(env, me.id), niches: await nicheChoices(env, me.id), releasable: await releasable(env, me.id), perCaller: LEAD_AUTOFILL.perCaller, every: LEAD_AUTOFILL.refillEveryCalls || LEAD_AUTOFILL.perCaller, cap: CAP() });
   }
   if (path === '/me/niche' && m === 'PUT') {
     const b = await readJson(req);
@@ -703,6 +704,13 @@ async function notesFor(env, me, leadId) {
   const out = [];
   for (const { author_email, ...n } of results) out.push(me.role !== 'admin' && n.user_id !== me.id && await isHiddenFromCallers(author_email) ? { ...n, author: 'Someone else' } : n);
   return out;
+}
+
+// every 50 calls logged today (LEAD_AUTOFILL.refillEveryCalls, Eastern day) adds another 50 leads
+async function refillForCalls(env, userId, t) {
+  const { start } = dayBounds(t);
+  const calls = (await env.DB.prepare('SELECT COUNT(*) n FROM calls WHERE user_id = ? AND created_at >= ?').bind(userId, start).first('n')) || 0;
+  return refillAfterCalls(env, userId, calls, start);
 }
 
 // a write that may be skipped: null when today's D1 writes are used up
@@ -816,6 +824,7 @@ async function bookMeeting(req, env, ctx, me) {
     ...(role ? [env.DB.prepare('UPDATE leads SET contact_role = ? WHERE id = ?').bind(role, lead.id)] : []),
     ...(note ? [env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, b.private ? 1 : 0, t)] : []),
   ]);
+  await refillForCalls(env, me.id, t);
   const base = siteUrl(env, req);
   const report0 = lead.audit_token ? `${base}/r/${lead.audit_token}` : null;
   const room = await meetingRoom(env, { meetingId, start: slot.start, end: slot.end, summary: `AI Visibility walkthrough: ${lead.business}`, description: `15-minute walkthrough with ${BRAND.presenters.join(' and ')}.${report0 ? `\nReport: ${report0}` : ''}\nBooked by ${me.name}.`, prospect: { email, name } }, shared);

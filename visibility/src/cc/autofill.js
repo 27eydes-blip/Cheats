@@ -5,6 +5,7 @@
 //                          { remove: [] }      -> forget businesses the newest pull no longer lists (unused ones only)
 //                          { done: true }      -> recount the pool and top up callers
 //   topUp(env)             gives each caller up to perCaller new businesses from their niche's pool, nearest first
+//   refillAfterCalls(...)  every refillEveryCalls calls a caller logs in a day adds another perCaller on top
 // The pool never hands out a number on the do-not-call list or one that is already a lead.
 
 import { json, readJson, HttpError, str, isWriteLimit } from '../http.js';
@@ -38,6 +39,8 @@ export async function ensurePool(env) {
   if (!names.has('lead_pool_open')) todo.push('CREATE INDEX IF NOT EXISTS lead_pool_open ON lead_pool(used_at, niche, rank)');
   if (!names.has('lead_pool_phone')) todo.push('CREATE INDEX IF NOT EXISTS lead_pool_phone ON lead_pool(phone_norm)');
   if (!names.has('leads_niche_city')) todo.push('CREATE INDEX IF NOT EXISTS leads_niche_city ON leads(industry, city)');
+  // batches: how many "another 50 after 50 calls" batches a caller got that day (day = Eastern midnight, ms)
+  if (!names.has('caller_refills')) todo.push('CREATE TABLE IF NOT EXISTS caller_refills (user_id INTEGER NOT NULL, day INTEGER NOT NULL, batches INTEGER NOT NULL, PRIMARY KEY (user_id, day))');
   if (!names.has('lead_pool_stats')) todo.push('CREATE TABLE IF NOT EXISTS lead_pool_stats (niche TEXT PRIMARY KEY, waiting INTEGER NOT NULL, updated_at INTEGER NOT NULL)');
   // n: businesses the job touched that UTC day; w: D1 rows it wrote doing so (LEAD_AUTOFILL.maxWritesPerDay)
   if (!names.has('lead_sync_days')) todo.push('CREATE TABLE IF NOT EXISTS lead_sync_days (day TEXT PRIMARY KEY, n INTEGER NOT NULL, w INTEGER NOT NULL DEFAULT 0)');
@@ -252,7 +255,8 @@ export async function handleSync(req, env, deps) {
 }
 
 // Fill each active caller's list up to perCaller "New" leads from their niche. userId: just that caller.
-export async function topUp(env, userId = null) {
+// extra: instead, add this many on top of what the caller already has (the after-50-calls batch).
+export async function topUp(env, userId = null, extra = 0) {
   await ensurePool(env);
   const callers = (await env.DB.prepare(`SELECT u.id, n.niche FROM users u JOIN caller_niches n ON n.user_id = u.id
     WHERE u.active = 1 AND u.role IN ('caller', 'admin')${userId ? ' AND u.id = ?' : ''}`).bind(...(userId ? [userId] : [])).all()).results;
@@ -262,7 +266,7 @@ export async function topUp(env, userId = null) {
     const niche = autofillNiche(c.niche);
     if (!niche) continue;
     const have = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to = ? AND status = 'New' AND ${completeLead()}`).bind(c.id).first('n')) || 0;
-    const need = LEAD_AUTOFILL.perCaller - have;
+    const need = extra > 0 ? extra : LEAD_AUTOFILL.perCaller - have;
     if (need <= 0) continue;
     // nearest to home first (rank: ring of miles, then best listing), walking the lead_pool_open index so a
     // million-row pool costs only the rows looked at; skip do-not-call numbers and numbers already in the
@@ -335,7 +339,7 @@ export async function poolSummary(env) {
   const counts = await waitingByNiche(env);
   const last = await env.DB.prepare('SELECT min(updated_at) t FROM lead_pool_stats').first('t'); // the last full recount = the last sync
   return {
-    area: LEAD_AUTOFILL.area.name, home: LEAD_AUTOFILL.area.home.name, perCaller: LEAD_AUTOFILL.perCaller, callersPerNiche: LEAD_AUTOFILL.callersPerNiche, credit: LEAD_AUTOFILL.credit, lastSync: last || null,
+    area: LEAD_AUTOFILL.area.name, home: LEAD_AUTOFILL.area.home.name, perCaller: LEAD_AUTOFILL.perCaller, every: LEAD_AUTOFILL.refillEveryCalls || LEAD_AUTOFILL.perCaller, callersPerNiche: LEAD_AUTOFILL.callersPerNiche, credit: LEAD_AUTOFILL.credit, lastSync: last || null,
     niches: LEAD_AUTOFILL.niches.map((n) => ({ name: n.name, waiting: counts[n.name] || 0 })),
   };
 }
@@ -368,4 +372,30 @@ export async function poolList(env, { niche, q, page = 0 }) {
     total, capped: w.search && total >= SEARCH_COUNT_CAP, page: Math.max(0, page),
     businesses: rows.map((r) => ({ id: r.ext_id, business: r.business, phone: fmtPhone(r.phone_norm), website: r.website, city: r.city, state: r.state, niche: r.niche, miles: r.miles, dnc: Boolean(r.dnc) })),
   };
+}
+
+// Tristan (Dec 2026): no cap on leads a day. Each time a caller's logged calls today reach another
+// refillEveryCalls (50, 100, 150 ...), another perCaller new businesses go on their list at once.
+// The batch is claimed in the database first, so two saves at the same moment never give it twice;
+// if nothing could be added (niche pool empty, or today's D1 writes used up) the claim is taken back
+// and the next logged call tries again.
+export async function refillAfterCalls(env, userId, callsToday, day) {
+  const every = Math.max(1, LEAD_AUTOFILL.refillEveryCalls || LEAD_AUTOFILL.perCaller);
+  const due = Math.floor(callsToday / every);
+  if (due < 1) return 0;
+  try {
+    await ensurePool(env);
+    const given = (await env.DB.prepare('SELECT batches FROM caller_refills WHERE user_id = ? AND day = ?').bind(userId, day).first('batches')) || 0;
+    if (given >= due) return 0;
+    const claim = await env.DB.prepare(`INSERT INTO caller_refills (user_id, day, batches) VALUES (?, ?, ?)
+      ON CONFLICT(user_id, day) DO UPDATE SET batches = excluded.batches WHERE caller_refills.batches = ?`).bind(userId, day, due, given).run();
+    if (!claim.meta?.changes) return 0; // another save got there first
+    const { added } = await topUp(env, userId, (due - given) * LEAD_AUTOFILL.perCaller);
+    if (!added) await env.DB.prepare('UPDATE caller_refills SET batches = ? WHERE user_id = ? AND day = ? AND batches = ?').bind(given, userId, day, due).run();
+    return added;
+  } catch (e) {
+    if (!isWriteLimit(e)) throw e;
+    console.warn(JSON.stringify({ at: 'refillAfterCalls', skipped: 'D1 daily write limit' }));
+    return 0;
+  }
 }
