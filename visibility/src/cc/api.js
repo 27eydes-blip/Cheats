@@ -603,8 +603,9 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const b = await readJson(req);
     const target = await env.DB.prepare('SELECT id, name, role, active FROM users WHERE id = ?').bind(id).first();
     if (!target) throw new HttpError(404, 'User not found.');
-    // Admin accounts are protected from everyone, the other admin included.
-    if (target.role === 'admin') throw new HttpError(403, 'Admin accounts cannot be changed from the Team page. Each admin manages only their own password.');
+    // Admin accounts are protected from everyone, the other admin included, with one exception
+    // (Tristan, Dec 16): the two owners may change each other's niche, and nothing else.
+    if (target.role === 'admin' && !(Object.keys(b).length === 1 && b.niche !== undefined)) throw new HttpError(403, 'Owner accounts cannot be changed from the Team page, except their niche. Each owner manages their own password and details.');
     // Account info (password, name, email, role) belongs to the account owner alone.
     if (b.resetPassword !== undefined || b.role !== undefined || b.payoutKey !== undefined || b.name !== undefined || b.email !== undefined) throw new HttpError(403, 'Only the person who owns this account can change its password or account details.');
     const sets = [], args = [];
@@ -618,7 +619,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (b.niche !== undefined) {
       const u = await env.DB.prepare('SELECT role, active FROM users WHERE id = ?').bind(id).first();
       if (!u) throw new HttpError(404, 'User not found.');
-      if (u.role !== 'caller' && b.niche) throw new HttpError(400, 'Only callers own a niche.');
+      if (u.role !== 'caller' && u.role !== 'admin' && b.niche) throw new HttpError(400, 'Only callers and owners work a niche.');
       const before = await nicheOf(env, id);
       ({ assigned } = await setNiche(env, id, b.niche === null ? '' : b.niche));
       const after = await nicheOf(env, id);
@@ -633,8 +634,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (b.dailyGoal !== undefined) await log('goal_changed', target.name, `${int(b.dailyGoal)} calls a day`);
     return json({ ok: true, assigned });
   }
-  // Tristan's rules: each owner sets their own niche, and only their own (owner accounts stay
-  // protected from each other, so PATCH /users/:id still refuses an owner target).
+  // Owners set their own niche here; the other owner can also change it from Team
+  // (PATCH /users/:id allows a niche-only change on an owner, nothing else).
   // Callers pick their own niche as soon as they are approved, from the open automatic-lead niches,
   // and can switch to any open one whenever they like. They never see who holds a taken niche.
   if (path === '/me/niches' && m === 'GET') {
