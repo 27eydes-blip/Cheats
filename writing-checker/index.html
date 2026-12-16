@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Writing Checker</title>
+<title>Writing Checker: revision hints</title>
 <style>
   /* Okabe-Ito colors: distinguishable with common color-vision deficiencies.
      Each category also has its own underline style, so color is never the only cue. */
@@ -50,9 +50,9 @@
   .cat-dashes  { background:var(--dashes-bg);  text-decoration:underline dotted var(--dashes); text-decoration-thickness:3px; }
   .cat-format  { background:var(--format-bg);  text-decoration:underline dashed var(--format); }
   .cat-framing { background:var(--framing-bg); text-decoration:underline solid var(--framing); text-decoration-thickness:4px; }
-  mark.pulse { animation:pulse 1.4s ease-out 2; }
+  .pulse { animation:pulse 1.4s ease-out 2; }
   @keyframes pulse { 0% { box-shadow:0 0 0 0 var(--accent); } 70% { box-shadow:0 0 0 8px transparent; } 100% { box-shadow:0 0 0 0 transparent; } }
-  @media (prefers-reduced-motion: reduce) { mark.pulse { animation:none; outline:3px solid var(--accent); } }
+  @media (prefers-reduced-motion: reduce) { .pulse { animation:none; outline:3px solid var(--accent); } }
   .vague { display:inline-block; width:100%; outline:2px dashed var(--muted); outline-offset:4px; border-radius:4px; margin:2px 0; }
   .vague::before { content:"Vague paragraph: very few names, numbers, or quotes"; display:block; font-size:.75rem; color:var(--muted); }
   .legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:.85rem; color:var(--muted); margin:10px 0; }
@@ -63,6 +63,11 @@
   .flags button { margin:2px 4px 2px 0; padding:2px 8px; font-size:.88rem; font-weight:500; border-radius:6px; }
   .hidden { display:none !important; }
   .warn { background:var(--warn); border-radius:8px; padding:8px 12px; margin:0 0 10px; }
+  .featured-card { background:var(--card); border:2px solid var(--accent); border-radius:12px; padding:4px 18px 16px; margin:18px 0 6px; }
+  details.featured { border:2px solid var(--accent); border-radius:12px; padding:10px 14px; background:var(--card); }
+  .hint-card { display:block; width:100%; text-align:left; margin:0; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:12px; font-weight:400; }
+  .hint-card b { display:block; font-size:1.4rem; } .hint-card span { color:var(--muted); font-size:.85rem; }
+  .hint-card[disabled] { cursor:default; opacity:.75; }
   .disclaimer { background:var(--card); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:10px 14px; margin:0 0 20px; font-size:.93rem; }
   details { margin-top:14px; } summary { cursor:pointer; color:var(--accent); font-weight:600; }
   fieldset { border:1px solid var(--line); border-radius:10px; margin:14px 0 0; padding:8px 14px 12px; }
@@ -84,54 +89,36 @@
 </head>
 <body>
 <main>
-  <h1>Writing Checker</h1>
-  <p class="sub">Paste your draft to get style hints: wording and habits that can make writing sound generic or less like you. Each hint explains itself. This page never rewrites your text, so every edit is yours.</p>
+  <h1>Writing Checker: revision hints</h1>
+  <p class="sub">Paste a draft to get revision hints: repeated phrases, generic filler, vague paragraphs, hedging, and, most usefully, how the draft compares with your own past writing. Each hint explains itself. This page never rewrites your text, so every edit is yours.</p>
   <div class="disclaimer" role="note" aria-label="About this tool">
-    <strong>Style hints, not proof.</strong> This tool cannot tell whether AI was used, and neither can any detector with certainty.
+    <strong>Revision hints, not a detector.</strong> This tool cannot prove or disprove that AI was used, and no detector can with certainty.
     Human writers use these patterns all the time, and non-native English writers are flagged more often by AI detectors.
     Treat every highlight as a suggestion you're free to ignore.
-    <br><strong>Private:</strong> everything runs in this page. Your text is never sent anywhere.
+    <p style="margin:8px 0 0">These patterns come from older chatbot writing. In our calibration, 24 samples from three current models (Haiku, Sonnet and Opus) triggered almost none of them, so a low score does not mean a human wrote it, and a high one does not mean AI did.</p>
+    <p style="margin:8px 0 0"><strong>Private:</strong> everything runs in this page. Your text is never sent anywhere.</p>
   </div>
 
   <label class="field" for="in">Your draft</label>
   <textarea id="in" placeholder="Paste your new draft here..."></textarea>
-  <details id="pastbox">
-    <summary>Optional: compare to your past writing</summary>
-    <p class="sub" style="margin:8px 0">Paste things you wrote before, like old essays or assignments. 500 or more words gives the best comparison. The checker shows where this draft doesn't sound like you.</p>
+  <details id="pastbox" open class="featured">
+    <summary>Recommended: compare with your own past writing</summary>
+    <p class="sub" style="margin:8px 0">Paste things you wrote before, like old essays or assignments (500+ words works best). This is the most useful check here: it shows where the draft doesn't sound like <em>you</em>, and it doesn't depend on any list of patterns.</p>
     <label class="field" for="past">Your past writing</label>
     <textarea id="past" placeholder="Paste your earlier writing here..." style="min-height:160px"></textarea>
     <label class="sub" style="display:block;margin-top:6px"><input type="checkbox" id="remember"> Remember my past writing on this device. It's stored only in this browser's local storage (never uploaded) and deleted when you untick this box.</label>
   </details>
-  <fieldset id="cats"><legend class="sub" style="margin:0">Check for (untick any you don't want flagged):</legend></fieldset>
+  <fieldset id="cats"><legend class="sub" style="margin:0">Hints to show (untick any you don't want):</legend></fieldset>
   <button id="go">Check it</button>
 
   <section id="results" class="hidden" aria-labelledby="resultsHead">
     <h2 id="resultsHead" class="sr-only">Results</h2>
     <p id="summary" class="sr-only" aria-live="polite"></p>
-    <div class="grid" id="stats"></div>
     <button class="secondary" id="copyBtn" type="button">Copy report</button>
     <span id="copyStatus" class="sub" aria-live="polite"></span>
 
-    <h2>Ways to make this sound more like you</h2>
-    <ul class="notes" id="notes"></ul>
-
-    <div id="flagsWrap" class="hidden">
-      <h2>Each style hint</h2>
-      <p class="sub" style="margin:0 0 8px">Click one to jump to it in your text.</p>
-      <ul class="flags" id="flags"></ul>
-    </div>
-
-    <h2>Sentence rhythm</h2>
-    <p class="sub" style="margin:0 0 8px">One bar per sentence. If the bars are all about the same height, the writing reads flat. Hover over or tap a bar to see the sentence.</p>
-    <div class="bars" id="bars" role="img"></div>
-
-    <div id="factsWrap" class="hidden">
-      <h2>Fact-check list</h2>
-      <p class="sub" style="margin:0 0 8px">Every quote, number, date and source claim in your draft. Check each one against the real book, article or class notes, then tick it off.</p>
-      <ul class="facts" id="facts"></ul>
-    </div>
-
-    <div id="voice" class="hidden">
+    <!-- 1. Voice comparison: the most prominent section (it doesn't depend on era or model) -->
+    <div id="voice" class="featured-card hidden">
       <h2>Does it sound like you?</h2>
       <p id="voiceScore" style="margin:0 0 6px;font-weight:600"></p>
       <p id="voiceWarn" class="warn hidden"></p>
@@ -141,6 +128,24 @@
         <div class="words" id="newWords"></div>
       </div>
     </div>
+    <div id="voicePrompt" class="featured-card hidden">
+      <h2>Does it sound like you?</h2>
+      <p style="margin:0">Add some of your past writing above to see how this draft compares with your usual style. It's the most useful check on this page.</p>
+      <button class="secondary" id="voicePromptBtn" type="button">Add past writing</button>
+    </div>
+
+    <!-- 2. Revision hints at a glance -->
+    <h2>Revision hints</h2>
+    <div class="grid" id="hintCards"></div>
+
+    <h2>Ways to make this sound more like you</h2>
+    <ul class="notes" id="notes"></ul>
+
+    <div id="flagsWrap" class="hidden">
+      <h2>Each highlighted hint</h2>
+      <p class="sub" style="margin:0 0 8px">Click one to jump to it in your text.</p>
+      <ul class="flags" id="flags"></ul>
+    </div>
 
     <h2>Your text, marked up</h2>
     <div class="legend" id="legend"></div>
@@ -148,8 +153,34 @@
       <button class="secondary" id="sideBtn" type="button" aria-pressed="false" style="margin:6px 0 0">Show original side by side</button></p>
     <div class="views" id="views">
       <div id="origWrap" class="hidden"><h3>Original (unchanged)</h3><div class="pane" id="orig" aria-label="Original text"></div></div>
-      <div><h3 id="outHead" class="hidden">Marked up</h3><div class="pane" id="out" aria-label="Your text with style hints highlighted"></div></div>
+      <div><h3 id="outHead" class="hidden">Marked up</h3><div class="pane" id="out" aria-label="Your text with revision hints highlighted"></div></div>
     </div>
+
+    <div id="factsWrap" class="hidden">
+      <h2>Fact-check list</h2>
+      <p class="sub" style="margin:0 0 8px">Every quote, number, date and source claim in your draft. Check each one against the real book, article or class notes, then tick it off.</p>
+      <ul class="facts" id="facts"></ul>
+    </div>
+
+    <h2>Sentence rhythm</h2>
+    <p class="sub" style="margin:0 0 8px">One bar per sentence. Mixing short and long sentences usually reads more naturally. Hover over or tap a bar to see the sentence.</p>
+    <div class="bars" id="bars" role="img"></div>
+
+    <!-- 3. Statistics last, with how they were calibrated -->
+    <h2>Style statistics</h2>
+    <div class="grid" id="stats"></div>
+    <details id="calibration">
+      <summary>How these scores were calibrated</summary>
+      <div class="sub" style="margin:8px 0 0">
+        <p>We ran the checker on <strong>48 samples</strong>:</p>
+        <ul>
+          <li><strong>24 human samples</strong>: excerpts (322-767 words) from public-domain books on Project Gutenberg, written <strong>1776-1918</strong>: casual humor, letters and memoirs, essays, political writing, fiction, science and instruction, and four samples by three writers for whom English was a second language (Conrad, Tagore, Riis).</li>
+          <li><strong>24 AI samples</strong>: 8 each from three current Claude models (Haiku, Sonnet, Opus), answering ordinary prompts (essays, explanations, blog posts, a cover letter). The models weren't told about this tool.</li>
+        </ul>
+        <p><strong>What we found:</strong> human samples scored 0.00-0.38 pattern hints per 100 words, so the bands are set where none of them reach "moderate". The AI samples scored 0.00-0.63: only 1 of 24 had any highlight. These patterns come from older chatbot writing, and current models mostly don't produce them. The vague-paragraph hint flags 21% of human and 31% of AI paragraphs, so it is a revision hint only and never affects the score.</p>
+        <p><strong>Known limits:</strong> a small corpus; every human sample is old, published writing (no modern student, blog or English-learner writing yet); the AI samples come from one company's models; and these numbers are not comparable to Turnitin, GPTZero or any other detector. Sentence-length variation is deliberately <em>not</em> scored, because in this corpus it mostly measures 19th-century style, not who wrote the text.</p>
+      </div>
+    </details>
   </section>
   <section id="selftestWrap" class="hidden"><h2>Self-test</h2><div class="pane" id="selftest"></div></section>
 </main>
@@ -421,6 +452,14 @@ function density(hits, words) {
   return total / words * 100;
 }
 const NOT_ENOUGH = "not enough text for a reliable read";
+// Plain-language range for the UI: compares with the human calibration samples, never claims authorship.
+function densityRange(d, words) {
+  const b = densityLabel(d, words);
+  return b === NOT_ENOUGH ? b
+    : b === "low" ? "within the range of the human samples we tested"
+    : b === "moderate" ? "higher than any of the human samples we tested"
+    : "far higher than any of the human samples we tested";
+}
 function densityLabel(d, words = Infinity) {
   if (words < CONFIG.minWordsForScore) return NOT_ENOUGH;
   return d < CONFIG.density.moderate ? "low" : d < CONFIG.density.high ? "moderate" : "high";
@@ -540,7 +579,7 @@ function analyze(text) {
 
   // Each note: text (shown on screen) and report (for "Copy report": never quotes the draft).
   const notes=[], note=(text, report=text)=>notes.push({text, report});
-  if (enough && f.cv<CONFIG.flatRhythm.maxCv && f.sents>=CONFIG.flatRhythm.minSentences) note(`Your sentences are all about the same length (around ${f.avg.toFixed(0)} words each). Detectors call this low "burstiness." Mix in some short ones and a few longer ones.`);
+  if (enough && f.cv<CONFIG.flatRhythm.maxCv && f.sents>=CONFIG.flatRhythm.minSentences) note(`Your sentences are all about the same length (around ${f.avg.toFixed(0)} words each). Mixing in some short ones and a few longer ones usually reads more naturally.`);
   if (enough && pcv!==null && pcv<CONFIG.evenParagraphs.maxCv) note("Your paragraphs are almost the same size. Real writing usually varies more.");
   if (repeatStarts.length) note("Several sentences start the same way: "+repeatStarts.map(([w,n])=>`"${w}..." (${n}x)`).join(", ")+".", `${repeatStarts.length} sentence opening(s) repeated 3+ times.`);
   if (by.vocab>=3) note(`${by.vocab} stiff or overused words. One here and there is fine. Swapping some for words you'd actually say out loud will sound more like you.`);
@@ -561,7 +600,7 @@ function analyze(text) {
     [f.words,"words"], [f.sents,"sentences"], [f.avg.toFixed(1),"avg words / sentence"],
     [(f.cv*100).toFixed(0)+"%","sentence length variety (higher is more natural)"],
     [f.grade.toFixed(1),"reading grade level (Flesch-Kincaid)"],
-    [enough ? dens.toFixed(1) : "–", enough ? `pattern density per 100 words (${densityLabel(dens, f.words)})` : `pattern density: ${NOT_ENOUGH} (under ${CONFIG.minWordsForScore} words)`], [vague.length,"vague paragraphs"] ] };
+    [enough ? dens.toFixed(1) : "–", enough ? `pattern hints per 100 words: ${densityRange(dens, f.words)}` : `pattern hints: ${NOT_ENOUGH} (under ${CONFIG.minWordsForScore} words)`], [vague.length,"vague paragraphs"] ] };
 }
 
 // Voice measures. tol = max(floor, rel * past value). more/less = plain-language description of the difference.
@@ -659,7 +698,7 @@ function runCheck() {
   $("stats").innerHTML=r.stats.map(([val,l])=>`<div class="stat"><b>${esc(String(val))}</b><span>${esc(l)}</span></div>`).join("");
   $("notes").innerHTML=r.notes.map(n=>`<li>${esc(n.text)}</li>`).join("");
   $("out").innerHTML=r.html;         // render first so the flag list can check which highlights exist
-  $("summary").textContent=`Checked ${r.f.words} words. Pattern density ${r.dens.toFixed(1)} per 100 words (${densityLabel(r.dens, r.f.words)}). ${r.hits.length} highlighted spot(s), ${r.vague.length} vague paragraph(s).`;
+  $("summary").textContent=`Checked ${r.f.words} words. Pattern hints: ${densityRange(r.dens, r.f.words)}. ${r.hits.length} highlighted spot(s), ${r.vague.length} vague paragraph(s).`;
 
   // Flag list grouped by rule; each button jumps to its highlight.
   const groups = new Map();
@@ -686,21 +725,38 @@ function runCheck() {
     $("newWordsWrap").classList.toggle("hidden", !v.fresh.length);
   }
   $("voice").classList.toggle("hidden", !v);
+  $("voicePrompt").classList.toggle("hidden", !!v);
+
+  // Revision hints at a glance. Each card jumps to its first example where there is one.
+  const HEDGE = new Set(["hedge", "both-sides"]);
+  const firstHit = pred => r.hits.findIndex(pred);
+  const cards = [
+    [r.reps.length, "repeated phrases (3+ words, used 2+ times)", null],
+    [r.hits.filter(h => !HEDGE.has(h.rule.id)).length, "generic filler and stock phrases", firstHit(h => !HEDGE.has(h.rule.id))],
+    [r.vague.length, "vague paragraphs (no names, numbers, dates or quotes)", r.vague.length ? "vague" : null],
+    [r.hits.filter(h => HEDGE.has(h.rule.id)).length, "hedging phrases", firstHit(h => HEDGE.has(h.rule.id))],
+  ];
+  $("hintCards").innerHTML = cards.map(([nb, label, target]) => {
+    const jump = target === "vague" ? `data-jumpvague="1"` : target !== null && target >= 0 ? `data-jump="${target}"` : "";
+    return `<button type="button" class="hint-card" ${jump || "disabled"}><b>${nb}</b><span>${esc(label)}</span></button>`; }).join("");
 
   $("orig").textContent=t;           // exact original, never modified           // exact original, never modified
   $("results").classList.remove("hidden");
 }
 $("go").onclick = runCheck;
 
-// Jump to a highlight and pulse it.
-$("flags").addEventListener("click", e => {
-  const b=e.target.closest("[data-jump]"); if (!b) return;
-  const m=$("hit-"+b.dataset.jump); if (!m) return;
+// Jump to a highlight (or a vague paragraph) and pulse it.
+function jumpHandler(e) {
+  const b=e.target.closest("[data-jump],[data-jumpvague]"); if (!b) return;
+  const m = b.dataset.jumpvague ? document.querySelector("#out .vague") : $("hit-"+b.dataset.jump); if (!m) return;
   const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
   m.scrollIntoView({behavior: reduce?"auto":"smooth", block:"center"});
   m.focus({preventScroll:true});
   m.classList.remove("pulse"); void m.offsetWidth; m.classList.add("pulse");
-});
+}
+$("flags").addEventListener("click", jumpHandler);
+$("hintCards").addEventListener("click", jumpHandler);
+$("voicePromptBtn").onclick = () => { $("pastbox").open = true; $("past").focus(); $("past").scrollIntoView({block:"center"}); };
 
 // Side-by-side view with proportional scroll sync.
 $("sideBtn").onclick = () => {
@@ -721,7 +777,7 @@ let syncing=false;
 // Copy report: stats, notes and counts only. The draft itself is never included.
 function buildReport() {
   const {r, v} = last, L=[];
-  L.push("WRITING CHECKER REPORT", "(Style hints only. This report cannot show whether AI was used. Human writers trip these patterns too.)", "");
+  L.push("WRITING CHECKER: REVISION HINTS", "(Revision hints only. This report cannot prove or disprove AI use. Human writers trip these patterns too, and current AI models mostly don't.)", "");
   L.push("STATS"); r.stats.forEach(([val,l])=>L.push(`- ${l}: ${val}`));
   L.push("", "CATEGORIES CHECKED: " + [...enabledCats].map(k=>CATEGORIES[k]).join("; "));
   L.push("", "WHAT TO LOOK AT"); r.notes.forEach(n=>L.push("- "+n.report));
@@ -757,7 +813,7 @@ function hideTip() { tip.hidden=true; if (tipFor) tipFor.removeAttribute("aria-d
 document.addEventListener("mouseover", e => { const el=e.target.closest("[data-tip]"); if (el) showTip(el); });
 document.addEventListener("mouseout", e => { if (e.target.closest("[data-tip]") && !e.relatedTarget?.closest?.("[data-tip]")) hideTip(); });
 document.addEventListener("focusin", e => { const el=e.target.closest?.("[data-tip]"); el ? showTip(el) : hideTip(); });
-document.addEventListener("click", e => { const el=e.target.closest("[data-tip]"); if (el) showTip(el); else if (!e.target.closest("[data-jump]")) hideTip(); });   // tap to show, tap elsewhere to hide
+document.addEventListener("click", e => { const el=e.target.closest("[data-tip]"); if (el) showTip(el); else if (!e.target.closest("[data-jump],[data-jumpvague]")) hideTip(); });   // tap to show, tap elsewhere to hide
 document.addEventListener("keydown", e => { if (e.key==="Escape") hideTip(); });
 
 /* ===================== SELF-TEST =====================
