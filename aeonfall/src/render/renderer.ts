@@ -1,10 +1,12 @@
 import { SPECIES } from "../content/species";
-import { ENT_STRIDE } from "../sim/constants";
+import { ENT_STRIDE, Ground } from "../sim/constants";
 import type { Camera } from "./camera";
 import { bake } from "./pixelart";
 import { SKY_BG } from "./palette";
 import { CREATURE_DOT, CREATURE_SPRITES } from "./sprites";
-import { CHUNK_PX, CHUNK_TILES, TILE_PX, TerrainPainter } from "./terrain";
+import { CloudLayer, lightAt, nightAmplitude } from "./sky";
+import { CHUNK_PX, CHUNK_TILES, FX_LAVA, FX_WATER, TILE_PX, TerrainPainter, paintFxTile } from "./terrain";
+import type { TileDiff } from "../sim/protocol";
 
 interface Chunk {
   canvas: HTMLCanvasElement | OffscreenCanvas;
@@ -12,7 +14,20 @@ interface Chunk {
   img: ImageData;
   buf: Uint32Array;
   dirty: boolean;
+  /** FX_* bits found when last painted (0 = nothing animated in this chunk). */
+  fx: number;
 }
+
+/** Visual options that the player can toggle. */
+export interface RenderOptions {
+  dayNight: boolean;
+  clouds: boolean;
+  animateWater: boolean;
+}
+
+/** Max cached animated-water layers (each is 2 × 128² RGBA ≈ 128 KB). */
+const FX_CACHE_MAX = 96;
+const FX_MIN_ZOOM = 1.5;
 
 export interface BrushCursor {
   tx: number;
@@ -43,13 +58,19 @@ export class Renderer {
   alpha = 1;
   cursor: BrushCursor | null = null;
   chunksRepaintedLastFrame = 0;
+  options: RenderOptions = { dayNight: true, clouds: true, animateWater: true };
+  /** Current darkness after amplitude (0 day … ~0.7 night), for UI. */
+  darkness = 0;
+  private readonly fxCache = new Map<number, HTMLCanvasElement | OffscreenCanvas>();
+  private readonly clouds: CloudLayer;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
     w: number, h: number, seed: number,
-    height: Float32Array, ground: Uint8Array, feature: Uint8Array,
+    height: Float32Array, ground: Uint8Array, feature: Uint8Array, river: Uint8Array, cover: Uint8Array,
   ) {
-    this.painter = new TerrainPainter(w, h, seed, height, ground, feature);
+    this.painter = new TerrainPainter(w, h, seed, height, ground, feature, river, cover);
+    this.clouds = new CloudLayer(seed, w * TILE_PX, h * TILE_PX);
     this.cw = Math.ceil(w / CHUNK_TILES);
     this.ch = Math.ceil(h / CHUNK_TILES);
     this.chunks = [];
@@ -57,7 +78,7 @@ export class Renderer {
       const canvas = makeCanvas(CHUNK_PX, CHUNK_PX);
       const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
       const img = ctx.createImageData(CHUNK_PX, CHUNK_PX);
-      this.chunks.push({ canvas, ctx, img, buf: new Uint32Array(img.data.buffer), dirty: true });
+      this.chunks.push({ canvas, ctx, img, buf: new Uint32Array(img.data.buffer), dirty: true, fx: 0 });
     }
     for (const sp of SPECIES) {
       const frames = CREATURE_SPRITES[sp.key];
@@ -75,13 +96,16 @@ export class Renderer {
   }
 
   /** Apply a tile diff from the worker and mark affected chunks (and neighbours for shading). */
-  applyDiff(idx: Int32Array, ground: Uint8Array, height: Float32Array, feature: Uint8Array) {
+  applyDiff(d: TileDiff) {
     const p = this.painter;
+    const { idx } = d;
     for (let k = 0; k < idx.length; k++) {
       const i = idx[k];
-      p.ground[i] = ground[k];
-      p.height[i] = height[k];
-      p.feature[i] = feature[k];
+      p.ground[i] = d.ground[k];
+      p.height[i] = d.height[k];
+      p.feature[i] = d.feature[k];
+      p.river[i] = d.river[k];
+      p.cover[i] = d.cover[k];
       const x = i % p.w;
       const y = (i / p.w) | 0;
       const cx0 = Math.max(0, ((x - 1) / CHUNK_TILES) | 0);
@@ -110,6 +134,50 @@ export class Renderer {
     }
     c.ctx.putImageData(c.img, 0, 0);
     c.dirty = false;
+    c.fx = this.scanFx(k);
+    this.fxCache.delete(k);
+  }
+
+  /** Which animated effects a chunk needs (cheap scan, no allocation). */
+  private scanFx(k: number): number {
+    const p = this.painter;
+    const cx = (k % this.cw) * CHUNK_TILES;
+    const cy = ((k / this.cw) | 0) * CHUNK_TILES;
+    let bits = 0;
+    for (let y = cy; y < Math.min(p.h, cy + CHUNK_TILES); y++)
+      for (let x = cx; x < Math.min(p.w, cx + CHUNK_TILES); x++) {
+        const i = y * p.w + x;
+        const g = p.ground[i];
+        if (g === Ground.Lava) bits |= FX_LAVA;
+        else if (g <= Ground.Shallow || p.river[i]) bits |= FX_WATER;
+        if (bits === 3) return bits;
+      }
+    return bits;
+  }
+
+  /** Two animation frames side by side for one chunk, built lazily and cached (LRU). */
+  private fxFor(k: number): HTMLCanvasElement | OffscreenCanvas {
+    const hit = this.fxCache.get(k);
+    if (hit) {
+      this.fxCache.delete(k);
+      this.fxCache.set(k, hit);
+      return hit;
+    }
+    const canvas = makeCanvas(CHUNK_PX * 2, CHUNK_PX);
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const img = ctx.createImageData(CHUNK_PX * 2, CHUNK_PX);
+    const buf = new Uint32Array(img.data.buffer);
+    const p = this.painter;
+    const tx0 = (k % this.cw) * CHUNK_TILES;
+    const ty0 = ((k / this.cw) | 0) * CHUNK_TILES;
+    for (let f = 0; f < 2; f++)
+      for (let ty = 0; ty < CHUNK_TILES && ty0 + ty < p.h; ty++)
+        for (let tx = 0; tx < CHUNK_TILES && tx0 + tx < p.w; tx++)
+          paintFxTile(p, buf, CHUNK_PX * 2, f * CHUNK_PX + tx * TILE_PX, ty * TILE_PX, tx0 + tx, ty0 + ty, f);
+    ctx.putImageData(img, 0, 0);
+    this.fxCache.set(k, canvas);
+    if (this.fxCache.size > FX_CACHE_MAX) this.fxCache.delete(this.fxCache.keys().next().value!);
+    return canvas;
   }
 
   /** Paint every chunk now (used during loading). Calls back with progress. */
@@ -120,7 +188,11 @@ export class Renderer {
     }
   }
 
-  draw(cam: Camera, dpr: number, time: number) {
+  /**
+   * @param time real time (ms) for purely cosmetic animation
+   * @param worldTicks simulation time (ticks, fractional) for clouds and the day cycle
+   */
+  draw(cam: Camera, dpr: number, time: number, worldTicks = 0, speed = 1) {
     const ctx = this.canvas.getContext("2d")!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
@@ -167,8 +239,74 @@ export class Renderer {
     }
     this.chunksRepaintedLastFrame = repainted;
 
+    const opts = this.options;
+    // Classic 2-frame pixel animation: one draw per chunk (a cross-fade would cost two).
+    const frame = opts.animateWater ? Math.floor(time / 420) & 1 : 0;
+    const showFx = cam.zoom >= FX_MIN_ZOOM;
+    if (showFx) this.drawFx(ctx, ox, oy, z, cx0, cy0, cx1, cy1, frame, 0);
+
     this.drawEntities(ctx, ox, oy, z, wx0, wy0, wx1, wy1, time);
+
+    if (opts.clouds) {
+      const fade = Math.min(1, Math.max(0, (3.2 - cam.zoom) / 1.6));
+      this.clouds.draw(ctx, ox, oy, z, worldTicks, fade, this.canvas.width, this.canvas.height);
+    }
+
+    // Day / night: multiply a tint over the world, then add glows for things that shine.
+    const light = lightAt(worldTicks, opts.dayNight ? nightAmplitude(speed) : 0);
+    this.darkness = light.darkness;
+    // A translucent source-over wash is much cheaper than a "multiply" blend on weak GPUs.
+    if (light.alpha > 0.01) {
+      ctx.fillStyle = `rgba(${light.rgb[0]},${light.rgb[1]},${light.rgb[2]},${light.alpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+    if (light.darkness > 0.15) {
+      ctx.globalCompositeOperation = "lighter";
+      if (showFx) this.drawFx(ctx, ox, oy, z, cx0, cy0, cx1, cy1, frame, FX_LAVA, light.darkness);
+      this.drawGlows(ctx, ox, oy, z, light.darkness, time);
+      ctx.globalCompositeOperation = "source-over";
+    }
     this.drawCursor(ctx, ox, oy, z);
+  }
+
+  /** Draw the current animation frame of each visible animated chunk. */
+  private drawFx(
+    ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number,
+    cx0: number, cy0: number, cx1: number, cy1: number, frame: number, only: number, strength = 1,
+  ) {
+    ctx.globalAlpha = strength;
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const k = cy * this.cw + cx;
+        const c = this.chunks[k];
+        if (!c.fx || c.dirty || (only && !(c.fx & only))) continue;
+        const fx = this.fxFor(k);
+        const sx = Math.round(ox + cx * CHUNK_PX * z);
+        const sy = Math.round(oy + cy * CHUNK_PX * z);
+        const w = Math.round(ox + (cx + 1) * CHUNK_PX * z) - sx;
+        const h = Math.round(oy + (cy + 1) * CHUNK_PX * z) - sy;
+        ctx.drawImage(fx, frame * CHUNK_PX, 0, CHUNK_PX, CHUNK_PX, sx, sy, w, h);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Night glows: Emberfox tails shine at dusk. */
+  private drawGlows(ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number, darkness: number, time: number) {
+    const e = this.ents;
+    const a = this.alpha;
+    const fox = SPECIES.findIndex((s) => s.key === "emberfox");
+    const r = Math.max(2, Math.round(z * 2.5));
+    ctx.fillStyle = `rgba(255,140,50,${(0.35 + 0.15 * Math.sin(time * 0.006)) * darkness})`;
+    for (let o = 0; o < e.length; o += ENT_STRIDE) {
+      if (e[o + 4] !== fox) continue;
+      const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;
+      const y = (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX;
+      const sx = Math.round(ox + x * z);
+      const sy = Math.round(oy + y * z - r);
+      if (sx < -r || sy < -r || sx > this.canvas.width + r || sy > this.canvas.height + r) continue;
+      ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+    }
   }
 
   private drawEntities(

@@ -1,4 +1,6 @@
 /// <reference lib="webworker" />
+import { deflate, inflate } from "../save/codec";
+import { decodeSnapshot, encodeSnapshot } from "../save/snapshot";
 import { TICKS_PER_SECOND } from "./constants";
 import { Engine } from "./engine";
 import type { FromWorker, ToWorker } from "./protocol";
@@ -11,6 +13,7 @@ let last = 0;
 let ticksThisSecond = 0;
 let ticksPerSec = 0;
 let secondStart = 0;
+let looping = false;
 const MAX_TICKS_PER_LOOP = 60;
 
 function post(msg: FromWorker, transfer: Transferable[] = []) {
@@ -45,28 +48,58 @@ function loop() {
   setTimeout(loop, 8);
 }
 
-ctx.onmessage = (ev: MessageEvent<ToWorker>) => {
+/** Send the full world to the main thread and (re)start the loop. */
+function startWorld(e: Engine) {
+  engine = e;
+  const { world } = e;
+  post({
+    t: "ready",
+    w: world.w,
+    h: world.h,
+    seed: world.seed,
+    label: e.label,
+    tick: e.tick,
+    height: world.height.slice(),
+    ground: world.ground.slice(),
+    feature: world.feature.slice(),
+    river: world.river.slice(),
+    cover: world.cover.slice(),
+  });
+  world.clearDirty();
+  acc = 0;
+  last = secondStart = performance.now();
+  if (!looping) {
+    looping = true;
+    loop();
+  }
+}
+
+ctx.onmessage = async (ev: MessageEvent<ToWorker>) => {
   const msg = ev.data;
   try {
     switch (msg.t) {
       case "init": {
-        engine = Engine.create(msg.size, msg.seed, (fraction, label) =>
-          post({ t: "progress", fraction, label }),
-        );
-        if (msg.bench) engine.scatter(msg.bench);
-        const { world } = engine;
-        post({
-          t: "ready",
-          w: world.w,
-          h: world.h,
-          seed: world.seed,
-          height: world.height.slice(),
-          ground: world.ground.slice(),
-          feature: world.feature.slice(),
-        });
-        world.clearDirty();
-        last = secondStart = performance.now();
-        loop();
+        const e = Engine.create(msg.size, msg.seed, (fraction, label) => post({ t: "progress", fraction, label }));
+        e.label = msg.label;
+        if (msg.bench) e.scatter(msg.bench);
+        startWorld(e);
+        break;
+      }
+      case "load": {
+        post({ t: "progress", fraction: 0.2, label: "Unpacking the world" });
+        const bytes = await inflate(new Uint8Array(msg.data));
+        post({ t: "progress", fraction: 0.6, label: "Remembering every grain of sand" });
+        startWorld(decodeSnapshot(bytes));
+        break;
+      }
+      case "snapshot": {
+        if (!engine) return;
+        // Commands queued so far belong to the saved state.
+        engine.applyCommands();
+        const tick = engine.tick;
+        const packed = await deflate(encodeSnapshot(engine));
+        const data = packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength) as ArrayBuffer;
+        post({ t: "snapshot", id: msg.id, data, tick }, [data]);
         break;
       }
       case "cmd":
@@ -83,14 +116,11 @@ ctx.onmessage = (ev: MessageEvent<ToWorker>) => {
             alpha: engine.paused ? 1 : Math.min(1, acc / tickMs),
             speed: engine.speed,
             paused: engine.paused,
-            diffIdx: d.idx,
-            diffGround: d.ground,
-            diffHeight: d.height,
-            diffFeature: d.feature,
+            diff: d,
             ents,
             stats: engine.stats(ticksPerSec),
           },
-          [d.idx.buffer, d.ground.buffer, d.height.buffer, d.feature.buffer, ents.buffer],
+          [d.idx.buffer, d.ground.buffer, d.height.buffer, d.feature.buffer, d.river.buffer, d.cover.buffer, ents.buffer],
         );
         break;
       }

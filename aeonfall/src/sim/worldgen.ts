@@ -1,7 +1,9 @@
 import { classify } from "./biome";
 import { Feature, Ground, SEA_LEVEL } from "./constants";
 import { fbm, ridged } from "./noise";
+import { Hydrology, RIVER_LAKE, carveRivers, thermalErode } from "./hydrology";
 import { Rng } from "./rng";
+import { updateCoverRows } from "./seasons";
 import { World } from "./world";
 
 export type ProgressFn = (fraction: number, label: string) => void;
@@ -57,7 +59,24 @@ export function generateWorld(size: number, seed: number, progress?: ProgressFn)
     }
   }
 
-  progress?.(0.8, "Painting biomes");
+  progress?.(0.7, "Weathering the mountains");
+  // Ground must be known before hydrology so the sea counts as a drainage sink.
+  world.ground.set(classifyAll(world));
+  thermalErode(world, 3);
+
+  progress?.(0.76, "Carving rivers");
+  const hydro = new Hydrology(world);
+  hydro.update();
+  carveRivers(world, 0.006);
+  world.ground.set(classifyAll(world));
+  hydro.update();
+  // River valleys are wetter: greener banks, marshes at the mouths.
+  for (let i = 0; i < world.n; i++) {
+    const d = world.riverDist[i];
+    if (d < 4) moisture[i] = clamp01(moisture[i] + (4 - d) * 0.05);
+  }
+
+  progress?.(0.85, "Painting biomes");
   world.ground.set(classifyAll(world));
 
   progress?.(0.9, "Planting the first forests");
@@ -67,9 +86,14 @@ export function generateWorld(size: number, seed: number, progress?: ProgressFn)
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
       const grove = fbm((x / 256) * 9, (y / 256) * 9, sForest, 3);
-      feature[i] = rollFeature(ground[i], grove, moisture[i], fr);
+      const f = rollFeature(ground[i], grove, moisture[i], fr);
+      const r = world.river[i];
+      // Nothing grows in a channel; reeds line the slow rivers and lake shores.
+      feature[i] = r ? (r === RIVER_LAKE || f !== Feature.Reeds ? Feature.None : f) : f;
     }
   }
+  updateCoverRows(world, 0, 0, h);
+  world.clearDirty();
   progress?.(1, "World ready");
   return world;
 }

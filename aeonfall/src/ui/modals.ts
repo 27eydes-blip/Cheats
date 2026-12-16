@@ -11,7 +11,7 @@ export function closeModal() {
   open = null;
 }
 
-function modal(...children: (Node | string)[]): HTMLElement {
+export function modal(...children: (Node | string)[]): HTMLElement {
   closeModal();
   const box = h("div", { class: "modal px-panel", role: "dialog", "aria-modal": "true" },
     h("button", { class: "px-btn x", "aria-label": "Close", onclick: () => { synth.click(); closeModal(); } }, icon("close", "icon sm")),
@@ -31,6 +31,12 @@ export interface MenuActions {
   newWorld: (seed: string, size: number) => void;
   currentSeed: () => string;
   currentSize: () => number;
+  showSaves: () => void;
+  /** Resume the autosaved world, if any (label shown on the button). */
+  continueLabel?: () => string | null;
+  continueAutosave?: () => void;
+  /** Render toggles shown in the menu. */
+  toggles: () => { key: string; label: string; on: boolean; set: (v: boolean) => void }[];
 }
 
 export function showWelcome(actions: MenuActions) {
@@ -41,10 +47,17 @@ export function showWelcome(actions: MenuActions) {
     h("ul", { class: "tips" }, ...TIPS.slice(0, 4).map((t) => h("li", {}, t))),
     h("div", { class: "buttons" },
       h("button", { class: "px-btn", onclick: () => { synth.click(); showNews(actions); } }, "News"),
-      h("button", { class: "px-btn", onclick: () => { synth.click(); showWorlds(actions); } }, "Worlds"),
+      h("button", { class: "px-btn", "data-action": "saves", onclick: () => { synth.click(); actions.showSaves(); } }, "Saves"),
       h("button", { class: "px-btn primary", "data-close": "1", onclick: () => { synth.unlock(); synth.tab(); closeModal(); } }, "Close"),
     ),
   );
+  const cont = actions.continueLabel?.();
+  if (cont && actions.continueAutosave) {
+    open?.querySelector(".buttons")?.append(
+      h("button", { class: "px-btn", "data-action": "continue", title: cont, onclick: () => { synth.tab(); closeModal(); actions.continueAutosave!(); } }, "Continue"),
+    );
+    open?.querySelector(".tips")?.after(h("p", { class: "muted small" }, `Last world: ${cont}`));
+  }
   document.body.append(comet());
 }
 
@@ -119,7 +132,7 @@ export function showWorlds(actions: MenuActions) {
         shareNote.textContent = `Link copied: ${url}`;
       } }, "Share this world"),
     ),
-    h("p", { class: "muted" }, "Saved worlds (IndexedDB) arrive with the persistence update."),
+    h("div", { class: "buttons", style: "margin-top:8px" }, h("button", { class: "px-btn", onclick: () => { synth.click(); actions.showSaves(); } }, "Saved worlds")),
   );
   const shareNote = h("p", { class: "muted", style: "word-break:break-all" });
   open?.querySelector(".modal")?.append(shareNote);
@@ -130,6 +143,7 @@ export function showMenu(actions: MenuActions) {
     h("h2", {}, "Menu"),
     h("div", { class: "buttons", style: "flex-direction:column;align-items:stretch" },
       h("button", { class: "px-btn", onclick: () => { synth.click(); showWelcome(actions); } }, "Welcome & tips"),
+      h("button", { class: "px-btn", onclick: () => { synth.click(); actions.showSaves(); } }, "Saves / load / import"),
       h("button", { class: "px-btn", onclick: () => { synth.click(); showWorlds(actions); } }, "New world / share seed"),
       h("button", { class: "px-btn", onclick: () => { synth.click(); showNews(actions); } }, "News"),
       h("button", { class: "px-btn", onclick: () => {
@@ -143,6 +157,12 @@ export function showMenu(actions: MenuActions) {
         synth.click();
       } }, "Toggle reduced motion"),
     ),
+    h("h2", { style: "margin-top:16px" }, "Sky & water"),
+    ...actions.toggles().map((t) => {
+      const box = h("input", { type: "checkbox", checked: t.on, "data-toggle": t.key, "aria-label": t.label }) as HTMLInputElement;
+      box.addEventListener("change", () => { synth.click(); t.set(box.checked); });
+      return h("label", { class: "toggle-row px-btn", style: "text-transform:none" }, h("span", {}, t.label), box);
+    }),
     h("p", { class: "muted" }, "Keys: Space pause · Ctrl+Z undo · WASD pan · +/− zoom · [ ] brush · 1–6 tabs · Esc deselect"),
   );
 }

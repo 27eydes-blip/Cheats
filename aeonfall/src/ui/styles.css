@@ -210,3 +210,20 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
   .comet, .toast { animation: none; }
 }
 body.reduce-motion .comet, body.reduce-motion .toast { animation: none; }
+
+/* ---------- saves ---------- */
+.save-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 14px; max-height: 42dvh; overflow-y: auto; text-align: left; }
+.save-row { display: flex; gap: 10px; align-items: center; padding: 6px; background: #1c1828; border: 2px solid var(--ink); }
+.save-thumb { width: 48px; height: 48px; image-rendering: pixelated; border: 2px solid var(--ink); flex: 0 0 auto; background: #0e1d4e; }
+.save-info { flex: 1; min-width: 0; }
+.save-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.small { font-size: 0.8em; }
+.save-actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.save-actions .px-btn { padding: 4px 6px; font-size: 0.8em; }
+.share-box { width: 100%; resize: vertical; font-size: 0.8em; margin-bottom: 8px; -webkit-user-select: text; user-select: text; }
+.toggle-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hud-clock .tod { color: var(--muted); }
+@media (max-width: 560px) {
+  .save-row { flex-wrap: wrap; }
+  .save-actions { width: 100%; justify-content: flex-start; }
+}

@@ -1,7 +1,10 @@
 import { SPECIES } from "../content/species";
 import { habitatOk, stepAgents } from "./agents";
 import { applyBrush } from "./brush";
+import { TICKS_PER_SEASON } from "./calendar";
 import { Feature, Ground, TICKS_PER_SECOND } from "./constants";
+import { Hydrology, erodeRows } from "./hydrology";
+import { updateCoverRows } from "./seasons";
 import type { Command, FrameStats } from "./protocol";
 import { Rng } from "./rng";
 import { UndoJournal } from "./undo";
@@ -9,6 +12,14 @@ import { EntityPool, type World } from "./world";
 import { generateWorld, type ProgressFn } from "./worldgen";
 
 export const DEFAULT_ENTITY_CAP = 32768;
+/** Ticks after the last terrain edit before rivers are re-derived (debounces brush strokes). */
+export const HYDRO_DEBOUNCE_TICKS = 20;
+/** Bigger worlds only re-derive rivers after edits: a full pass costs too much to repeat. */
+export const PERIODIC_HYDRO_MAX_TILES = 256 * 256;
+/** Every tile's seasonal cover is refreshed once per this many ticks. */
+export const COVER_SWEEP_TICKS = 30;
+/** Height a class-1 river bed loses per season (bigger rivers cut proportionally faster). */
+export const RIVER_EROSION_PER_SEASON = 0.00004;
 
 /**
  * The deterministic simulation core. No DOM, no worker APIs — tests drive it directly.
@@ -19,15 +30,20 @@ export class Engine {
   readonly ents: EntityPool;
   readonly undo: UndoJournal;
   tick = 0;
+  /** Human-readable seed text ("amber-isle-101"); the numeric seed is its hash. */
+  label = "";
   speed = 1;
   paused = false;
   lastTickMs = 0;
   /** Every applied command with the tick it was applied on (replay / share). */
   readonly log: { tick: number; cmd: Command }[] = [];
   private readonly queue: Command[] = [];
-  private readonly rngBrush: Rng;
-  private readonly rngAgents: Rng;
-  private readonly rngSpawn: Rng;
+  readonly rngBrush: Rng;
+  readonly rngAgents: Rng;
+  readonly rngSpawn: Rng;
+  readonly hydro: Hydrology;
+  /** World-system scheduling state (saved in snapshots so a loaded world continues exactly). */
+  sched = { hydroDirty: false, lastEditTick: 0, lastHydroTick: 0, coverRow: 0, erodeRow: 0 };
 
   constructor(world: World, entityCap = DEFAULT_ENTITY_CAP) {
     this.world = world;
@@ -37,6 +53,7 @@ export class Engine {
     this.rngBrush = root.fork("brush");
     this.rngAgents = root.fork("agents");
     this.rngSpawn = root.fork("spawn");
+    this.hydro = new Hydrology(world);
   }
 
   static create(size: number, seed: number, progress?: ProgressFn, entityCap?: number): Engine {
@@ -91,9 +108,39 @@ export class Engine {
   step(): void {
     const t0 = now();
     this.applyCommands();
+    this.stepWorld();
     stepAgents(this.world, this.ents, this.rngAgents);
     this.tick++;
     this.lastTickMs = now() - t0;
+  }
+
+  /** Climate & land systems: hydrology refresh, seasonal cover sweep, slow river erosion. */
+  private stepWorld(): void {
+    const { world, sched, tick } = this;
+    if (sched.hydroDirty && tick - sched.lastEditTick >= HYDRO_DEBOUNCE_TICKS) {
+      this.hydro.update();
+      sched.hydroDirty = false;
+      sched.lastHydroTick = tick;
+    } else if (world.n <= PERIODIC_HYDRO_MAX_TILES && tick - sched.lastHydroTick >= TICKS_PER_SEASON) {
+      // Erosion slowly reshapes valleys, so rivers are re-derived once a season.
+      this.hydro.update();
+      sched.lastHydroTick = tick;
+    }
+    const coverRows = Math.ceil(world.h / COVER_SWEEP_TICKS);
+    const c0 = sched.coverRow;
+    const c1 = Math.min(world.h, c0 + coverRows);
+    updateCoverRows(world, tick, c0, c1);
+    sched.coverRow = c1 >= world.h ? 0 : c1;
+    const erodeRows_ = Math.ceil(world.h / TICKS_PER_SEASON);
+    const e0 = sched.erodeRow;
+    const e1 = Math.min(world.h, e0 + erodeRows_);
+    erodeRows(world, e0, e1, RIVER_EROSION_PER_SEASON);
+    sched.erodeRow = e1 >= world.h ? 0 : e1;
+  }
+
+  private markTerrainEdit(): void {
+    this.sched.hydroDirty = true;
+    this.sched.lastEditTick = this.tick;
   }
 
   private apply(cmd: Command): void {
@@ -109,6 +156,7 @@ export class Engine {
         const auto = !this.undo.isOpen;
         if (auto) this.undo.begin();
         applyBrush(this.world, this.undo, this.rngBrush, cmd.power, cmd.x, cmd.y, cmd.radius, cmd.shape);
+        if (cmd.power !== "forest" && cmd.power !== "clear") this.markTerrainEdit();
         if (auto) this.undo.end();
         break;
       }
@@ -117,6 +165,7 @@ export class Engine {
         break;
       case "undo": {
         const spawned = this.undo.undo();
+        if (spawned) this.markTerrainEdit();
         if (spawned) for (const id of spawned) this.ents.kill(id);
         break;
       }

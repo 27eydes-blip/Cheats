@@ -5,9 +5,23 @@ fall. Runs in any modern browser, installs as a PWA on iOS/Android, and needs no
 
 ![World view](docs/screenshots/03-world.png)
 
+| Rivers & lakes | Winter | Night |
+| --- | --- | --- |
+| ![Rivers](docs/screenshots/08-rivers-close.png) | ![Winter](docs/screenshots/10-winter.png) | ![Night](docs/screenshots/09-night.png) |
+
 | Close up | Phone |
 | --- | --- |
 | ![Zoomed](docs/screenshots/04-zoomed.png) | ![Mobile](docs/screenshots/07-mobile-world.png) |
+
+## What's in it
+
+- Seeded island worlds with 21 ground types, rivers and lakes from real drainage, erosion,
+  and seasons (snow lines, autumn, floods, drought, ice).
+- A deterministic simulation in a Web Worker; creatures that wander by habitat.
+- Terrain brushes, creature spawning, undo, inspect.
+- Saves in the browser (IndexedDB) with autosave, shareable world strings and `.aeon` files.
+- Animated water, drifting clouds, a day/night cycle, synthesized sound.
+- Installable PWA that works offline, touch-first controls.
 
 ## Play locally
 

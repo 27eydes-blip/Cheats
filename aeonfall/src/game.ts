@@ -1,7 +1,7 @@
 import { POWERS, type PowerDef } from "./content/powers";
 import { SPECIES } from "./content/species";
 import { Camera } from "./render/camera";
-import { Renderer } from "./render/renderer";
+import { type RenderOptions, Renderer } from "./render/renderer";
 import { TILE_PX } from "./render/terrain";
 import { ENT_STRIDE, SPEEDS } from "./sim/constants";
 import type { BrushShape, Command, FrameStats, FromWorker } from "./sim/protocol";
@@ -17,6 +17,24 @@ export interface GameState {
 }
 
 const CODEX_KEY = "aeonfall.codex";
+const OPTIONS_KEY = "aeonfall.render";
+
+/** Where a world comes from: a seed to generate, or saved snapshot bytes to restore. */
+export interface WorldSource {
+  seed: string;
+  size: number;
+  data?: Uint8Array;
+}
+
+function loadOptions(): RenderOptions {
+  const reduce = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const base: RenderOptions = { dayNight: !reduce, clouds: true, animateWater: !reduce };
+  try {
+    return { ...base, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "{}") };
+  } catch {
+    return base;
+  }
+}
 
 /** Owns the worker, renderer, camera and the per-frame loop. UI modules observe it. */
 export class Game {
@@ -29,10 +47,15 @@ export class Game {
   private fpsAcc = 0;
   private fpsFrames = 0;
   private lastDiscoveryCheck = 0;
+  private snapshotSeq = 0;
+  private readonly pendingSnapshots = new Map<number, (r: { data: Uint8Array; tick: number }) => void>();
+  readonly renderOptions: RenderOptions = loadOptions();
   private readonly listeners = new Set<() => void>();
   readonly discoveryListeners = new Set<(speciesKey: string) => void>();
 
   activePower: PowerDef | null = null;
+  /** Extra ticks added to the visual clock only (screenshots / testing the day cycle). */
+  debugTimeOffset = 0;
   brushSize = 2;
   brushShape: BrushShape = "circle";
   readonly discovered: Set<string>;
@@ -81,11 +104,14 @@ export class Game {
     this.cam.clamp();
   }
 
-  /** Spin up a worker, generate the world, and paint it. */
-  async load(seed: string, size: number, onProgress: (f: number, label?: string) => void): Promise<void> {
+  /**
+   * Spin up a worker and either generate a world from a seed or restore a saved one,
+   * then paint it.
+   */
+  async load(source: WorldSource, onProgress: (f: number, label?: string) => void): Promise<void> {
     this.stop();
-    this.state.seed = seed;
-    this.state.size = size;
+    this.state.seed = source.seed;
+    this.state.size = source.size;
     this.worker = new Worker(new URL("./sim/worker.ts", import.meta.url), { type: "module" });
     const ready = await new Promise<Extract<FromWorker, { t: "ready" }>>((resolve, reject) => {
       this.worker!.onmessage = (ev: MessageEvent<FromWorker>) => {
@@ -95,10 +121,21 @@ export class Game {
         else if (m.t === "error") reject(new Error(m.message));
       };
       this.worker!.onerror = (e) => reject(new Error(e.message));
-      const bench = Number(new URLSearchParams(location.search).get("bench")) || undefined;
-      this.worker!.postMessage({ t: "init", size, seed: hashSeed(seed), bench });
+      if (source.data) {
+        const buf = source.data.slice().buffer;
+        this.worker!.postMessage({ t: "load", data: buf }, [buf]);
+      } else {
+        const bench = Number(new URLSearchParams(location.search).get("bench")) || undefined;
+        this.worker!.postMessage({ t: "init", size: source.size, seed: hashSeed(source.seed), label: source.seed, bench });
+      }
     });
-    this.renderer = new Renderer(this.canvas, ready.w, ready.h, ready.seed, ready.height, ready.ground, ready.feature);
+    this.renderer = new Renderer(
+      this.canvas, ready.w, ready.h, ready.seed, ready.height, ready.ground, ready.feature, ready.river, ready.cover,
+    );
+    this.renderer.options = this.renderOptions;
+    this.state.size = ready.w;
+    if (ready.label) this.state.seed = ready.label;
+    this.state.stats = { ...this.state.stats, tick: ready.tick };
     this.renderer.paintAll((f) => onProgress(0.75 + f * 0.25, "Painting the world"));
     this.cam.setWorld(this.renderer.worldPxW, this.renderer.worldPxH);
     this.cam.fit();
@@ -112,7 +149,7 @@ export class Game {
   private onMessage(m: FromWorker) {
     if (m.t === "frame" && this.renderer) {
       this.waitingFrame = false;
-      if (m.diffIdx.length) this.renderer.applyDiff(m.diffIdx, m.diffGround, m.diffHeight, m.diffFeature);
+      if (m.diff.idx.length) this.renderer.applyDiff(m.diff);
       this.renderer.ents = m.ents;
       this.renderer.alpha = m.alpha;
       const changed = m.paused !== this.state.paused || m.speed !== this.state.speed ||
@@ -122,9 +159,29 @@ export class Game {
       const tickChanged = Math.floor(m.stats.tick / 30) !== Math.floor(this.state.stats.tick / 30);
       this.state.stats = m.stats;
       if (changed || tickChanged) this.emit();
+    } else if (m.t === "snapshot") {
+      const p = this.pendingSnapshots.get(m.id);
+      this.pendingSnapshots.delete(m.id);
+      p?.({ data: new Uint8Array(m.data), tick: m.tick });
     } else if (m.t === "error") {
       console.error("[sim]", m.message);
     }
+  }
+
+  /** Ask the worker for a compressed snapshot of the world as it is right now. */
+  snapshot(): Promise<{ data: Uint8Array; tick: number }> {
+    if (!this.worker) return Promise.reject(new Error("No world loaded"));
+    const id = ++this.snapshotSeq;
+    return new Promise((resolve) => {
+      this.pendingSnapshots.set(id, resolve);
+      this.worker!.postMessage({ t: "snapshot", id });
+    });
+  }
+
+  setRenderOption<K extends keyof RenderOptions>(k: K, v: RenderOptions[K]) {
+    this.renderOptions[k] = v;
+    localStorage.setItem(OPTIONS_KEY, JSON.stringify(this.renderOptions));
+    this.emit();
   }
 
   send(cmd: Command) {
@@ -190,7 +247,10 @@ export class Game {
       this.waitingFrame = true;
       this.worker.postMessage({ t: "pull" });
     }
-    this.renderer?.draw(this.cam, this.dpr, t);
+    if (this.renderer) {
+      const ticks = this.state.stats.tick + (this.state.paused ? 0 : this.renderer.alpha) + this.debugTimeOffset;
+      this.renderer.draw(this.cam, this.dpr, t, ticks, this.state.speed);
+    }
     if (t - this.lastDiscoveryCheck > 500) {
       this.lastDiscoveryCheck = t;
       this.checkDiscoveries();

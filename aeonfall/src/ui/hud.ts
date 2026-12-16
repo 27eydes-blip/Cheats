@@ -1,6 +1,7 @@
 import { synth } from "../audio/synth";
 import type { Game } from "../game";
 import { calendar } from "../sim/calendar";
+import { DAY_TICKS, sunElevation } from "../render/sky";
 import { h, icon } from "./dom";
 
 /** Top bar: calendar, population, sound / menu buttons, and a small perf readout. */
@@ -10,6 +11,7 @@ export class Hud {
   private readonly yearEl = h("span", {}, "Year 1");
   private readonly seasonEl = h("span", { class: "season" }, "");
   private readonly popEl = h("span", { class: "pop" }, "");
+  private readonly todEl = h("span", { class: "tod" }, "");
   private readonly soundBtn: HTMLButtonElement;
 
   constructor(private readonly game: Game, onMenu: () => void) {
@@ -25,7 +27,7 @@ export class Hud {
     this.el = h(
       "div",
       { class: "hud" },
-      h("div", { class: "hud-clock px-panel" }, this.yearEl, this.seasonEl, this.popEl),
+      h("div", { class: "hud-clock px-panel" }, this.yearEl, this.seasonEl, this.todEl, this.popEl),
       h(
         "div",
         { class: "hud-right" },
@@ -49,6 +51,8 @@ export class Hud {
     const c = calendar(s.stats.tick);
     this.yearEl.textContent = `Year ${c.year}`;
     this.seasonEl.textContent = c.seasonName;
+    const e = sunElevation(s.stats.tick);
+    this.todEl.textContent = e > 0.35 ? "☀ day" : e > -0.1 ? (Math.sin((2 * Math.PI * ((s.stats.tick + DAY_TICKS * 0.3) % DAY_TICKS)) / DAY_TICKS) > 0 ? "◐ dawn" : "◑ dusk") : "☾ night";
     this.popEl.textContent = `♦ ${s.stats.entities.toLocaleString()} creatures`;
     this.soundBtn.replaceChildren(icon(synth.muted ? "sound_off" : "sound_on", "icon"));
     this.soundBtn.title = synth.muted ? "Sound off" : "Sound on";

@@ -1,7 +1,10 @@
 import { SPECIES } from "../content/species";
 import type { Game } from "../game";
 import { FEATURE_NAMES, GROUND_NAMES, SEA_LEVEL } from "../sim/constants";
+import { COVER_NAMES } from "../sim/seasons";
 import { h } from "./dom";
+
+const RIVER_NAMES = ["", "Stream", "River", "Great river", "Lake"];
 
 /** Divine Eye panel: what's on a tile, and any creature standing there. */
 export class InspectPanel {
@@ -29,6 +32,8 @@ export class InspectPanel {
       row("Tile", `${x}, ${y}`),
       row(elev >= 0 ? "Elevation" : "Depth", `${Math.abs(elev)} m`),
     ];
+    if (p.river[i]) parts.push(row("Water", RIVER_NAMES[p.river[i]]));
+    if (p.cover[i]) parts.push(row("Season", COVER_NAMES[p.cover[i]]));
     if (p.feature[i]) parts.push(row("Feature", FEATURE_NAMES[p.feature[i]]));
     if (ent) {
       const sp = SPECIES[ent.species];

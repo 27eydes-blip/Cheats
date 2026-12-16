@@ -61,11 +61,14 @@ World size `W × H` tiles (`256×256` default, `128`, `512`, `1024` options). Ti
 | --- | --- | --- |
 | `height` | `Float32Array` | Elevation, `0..1`. `SEA_LEVEL = 0.42`. Below is water. |
 | `ground` | `Uint8Array` | Surface material, `Ground` enum (deep ocean … lava). Derived by `classify()` from height/moisture/temperature, but brushes may override it. |
-| `moisture` | `Float32Array` | `0..1`, drives forest/swamp/desert. (M2) |
-| `temp` | `Float32Array` | `0..1`, latitude + altitude + season. (M2) |
-| `feature` | `Uint8Array` | Tree / rock / ore / ruin / building id on the tile. (M2+) |
+| `moisture` | `Float32Array` | `0..1`, drives forest/swamp/desert; wetter near rivers. |
+| `temp` | `Float32Array` | `0..1` base climate (latitude + altitude). Seasons add an offset at read time. |
+| `feature` | `Uint8Array` | Tree / rock / ore / … on the tile (`Feature` enum). |
+| `river` | `Uint8Array` | `0` none, `1` stream, `2` river, `3` great river, `4` lake. Derived by hydrology. |
+| `cover` | `Uint8Array` | Seasonal overlay (`Cover`: snow, autumn, bare, dry, flood, ice). Never changes `ground`. |
+| `flow` | `Float32Array` | Flow accumulation in rain units (derived, not saved). |
+| `riverDist` | `Uint8Array` | 4-neighbour distance to river/lake, capped at 15 (derived, not saved). |
 | `fertility` | `Float32Array` | Plant growth potential. (M3) |
-| `flow` | `Float32Array` | Hydrology flow accumulation → rivers. (M2) |
 | `owner` | `Uint16Array` | Settlement/kingdom id owning the tile, `0` = none. (M4) |
 | `fire` | `Uint8Array` | Fire intensity / burn timer. (M3) |
 
@@ -92,12 +95,17 @@ Spatial hashing: a uniform grid of `8×8`-tile buckets rebuilt each tick (counti
 
 ```ts
 {
-  t: "frame", tick, alpha, speed, paused,
-  diffIdx: Int32Array, diffGround: Uint8Array, diffHeight: Float32Array, diffFeature: Uint8Array,
+  t: "frame", alpha, speed, paused,
+  diff: { idx: Int32Array, ground: Uint8Array, height: Float32Array, feature: Uint8Array,
+          river: Uint8Array, cover: Uint8Array },   // parallel arrays, all transferred
   ents: Float32Array  // [x, y, px, py, species, flags] * count  (ENT_STRIDE = 6)
-  stats: { entities, tickMs, ... }
+  stats: { tick, entities, tickMs, ticksPerSec, undoDepth }
 }
 ```
+
+Other messages: `init {size, seed, label, bench?}` and `load {data}` → `ready {w, h, seed, label,
+tick, height, ground, feature, river, cover}`; `snapshot {id}` → `snapshot {id, data, tick}`
+(deflate-compressed, transferred); `progress`, `error`.
 
 ### Commands (main → worker)
 
@@ -119,14 +127,23 @@ and marks them dirty. The journal keeps the last 64 strokes.
 ## 5. Systems pipeline (per tick, in this order)
 
 1. `commands` — apply queued player commands.
-2. `climate` — seasons, temperature/moisture drift, weather fronts (M2, every N ticks).
-3. `hydrology` — flow accumulation, rivers, erosion (M2, amortized over many ticks).
-4. `ecology` — plant growth/spread, fire spread (M3).
-5. `agents` — needs, decisions, movement for creatures and people (M3–M4).
-6. `civilization` — settlements, buildings, roads, trade (M4).
-7. `society` — politics, religion, tech, diplomacy, war (M5).
-8. `divine` — faith income, domain auras, rival god AI (M6).
-9. `events` — chronicle log, discovery unlocks (M7).
+2. `hydrology` — priority-flood drainage + flow accumulation → rivers/lakes. Runs
+   `HYDRO_DEBOUNCE_TICKS` (20) after the last height-changing edit, and once a season on worlds
+   ≤ 256² (so erosion can re-route rivers). ~13 ms at 256², ~80 ms at 512², ~330 ms at 1024².
+3. `seasons` — recompute `cover` for `ceil(h / 30)` rows per tick (whole map every 30 ticks).
+   Per-tile hash jitter makes snow lines and autumn colour creep rather than flip.
+4. `erosion` — river beds deepen a band of rows per tick (whole map once a season), floored
+   just above sea level; dirty only when the change is visible.
+5. `ecology` — plant growth/spread, fire spread (M3).
+6. `agents` — needs, decisions, movement for creatures and people (M3–M4).
+7. `civilization` — settlements, buildings, roads, trade (M4).
+8. `society` — politics, religion, tech, diplomacy, war (M5).
+9. `divine` — faith income, domain auras, rival god AI (M6).
+10. `events` — chronicle log, discovery unlocks (M7).
+
+Worldgen order: heights → climate → classify → thermal erosion (3 passes) → hydrology → carve
+river channels → re-classify → hydrology again → wetter river valleys → classify → features →
+initial seasonal cover.
 
 Expensive systems are **amortized**: each tick processes a slice of the map (`rowsPerTick`), so
 cost per tick stays flat as the world grows. Offscreen regions can be stepped at lower frequency
@@ -142,7 +159,15 @@ cost per tick stays flat as the world grows. Offscreen regions can be stepped at
   `drawImage`d with smoothing off. Zoom is anchored on the cursor / pinch midpoint.
 * **Sprites**: 8×8 pixel art defined as strings in `src/render/sprites.ts` and baked once into an
   atlas canvas. Entities are interpolated between ticks. Far zoom LOD draws 1-pixel dots.
-* **Overlays** (later): heatmaps, territory borders, clouds, day/night light map, weather.
+* **Animated water**: per chunk, two RGBA effect frames (shore foam, open-water glints, river
+  shimmer, bubbling lava) are built lazily into an LRU cache (96 chunks) and swapped every 420 ms
+  — one draw per chunk, only when zoomed in (≥ 1.5). Chunks record which effects they need.
+* **Clouds**: baked pixel clouds with shadows, drifting with *simulation* time (they stop when
+  paused), fading out when zoomed close.
+* **Day/night**: 720-tick days. A translucent wash (warm at dusk, deep blue at night) is drawn
+  over the world, then additive glows (lava, Emberfox tails). Night depth shrinks at high game
+  speed so fast-forward doesn't strobe; toggles in the menu; off by default for reduced motion.
+* **Overlays** (later): heatmaps, territory borders, weather.
 * A future WebGL path can replace the chunk compositor without touching the sim.
 
 ## 7. UI
@@ -163,9 +188,19 @@ cost per tick stays flat as the world grows. Offscreen regions can be stepped at
 
 ## 8. Persistence
 
-* `src/save`: world snapshot = header (version, seed, size, tick) + each layer as bytes →
-  `CompressionStream("deflate-raw")` → IndexedDB. Share string = base64url of the same blob,
-  prefixed `AEON1:`. Small edits can also be shared as `seed + command log`.
+* `src/save/snapshot.ts`: `"AEON" | u32 version | u32 headerLen | header JSON | sections`.
+  The header holds seed, label, size, tick, entity counters, RNG states and system scheduling
+  state; sections are the raw little-endian bytes of `height, moisture, temp, ground, feature,
+  river, cover` and the entity pool arrays (up to `hi`, plus the free list so future spawn slots
+  match). Derived layers (`flow`, `riverDist`) are recomputed on load. A restored engine continues
+  bit-identically (tested).
+* Compression: `CompressionStream("deflate-raw")`, run in the worker.
+* `src/save/db.ts`: IndexedDB `aeonfall` with a `meta` store (name, seed, tick, size, thumbnail)
+  and a `blobs` store, so the list never loads world data. Autosave slot every 2 min and on
+  `visibilitychange → hidden`; the welcome modal offers **Continue**.
+* Share string: `AEON1:` + base64url of the compressed snapshot (whitespace ignored), or a
+  downloadable `.aeon` file. Sizes: ~730 KB compressed at 256², ~2.6 MB at 512², ~10 MB at 1024².
+  A compact `seed + command log` share is a later improvement.
 
 ## 9. Content & mods
 

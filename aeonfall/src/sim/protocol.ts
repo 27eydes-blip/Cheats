@@ -15,6 +15,16 @@ export type Command =
   | { c: "setSpeed"; speed: number }
   | { c: "setPaused"; paused: boolean };
 
+/** Changed tiles since the last frame, with their new values (parallel arrays). */
+export interface TileDiff {
+  idx: Int32Array;
+  ground: Uint8Array;
+  height: Float32Array;
+  feature: Uint8Array;
+  river: Uint8Array;
+  cover: Uint8Array;
+}
+
 export interface FrameStats {
   tick: number;
   entities: number;
@@ -24,7 +34,11 @@ export interface FrameStats {
 }
 
 export type ToWorker =
-  | { t: "init"; size: number; seed: number; bench?: number }
+  | { t: "init"; size: number; seed: number; label: string; bench?: number }
+  /** Replace the world with a saved one (deflate-compressed snapshot bytes). */
+  | { t: "load"; data: ArrayBuffer }
+  /** Ask for a compressed snapshot of the current world. */
+  | { t: "snapshot"; id: number }
   | { t: "cmd"; cmd: Command }
   | { t: "pull" };
 
@@ -35,19 +49,22 @@ export type FromWorker =
       w: number;
       h: number;
       seed: number;
+      /** Human-readable seed the world was made from. */
+      label: string;
+      tick: number;
       height: Float32Array;
       ground: Uint8Array;
       feature: Uint8Array;
+      river: Uint8Array;
+      cover: Uint8Array;
     }
+  | { t: "snapshot"; id: number; data: ArrayBuffer; tick: number }
   | {
       t: "frame";
       alpha: number;
       speed: number;
       paused: boolean;
-      diffIdx: Int32Array;
-      diffGround: Uint8Array;
-      diffHeight: Float32Array;
-      diffFeature: Uint8Array;
+      diff: TileDiff;
       ents: Float32Array;
       stats: FrameStats;
     }

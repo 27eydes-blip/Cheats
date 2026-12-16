@@ -56,6 +56,40 @@ const out = (n) => path.join(__dirname, "..", "shots", n);
   await page.waitForTimeout(200);
   await page.screenshot({ path: out("05-creatures-tab.png") });
 
+  // Milestone 2 scenes: close-up water, night, winter, saves.
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { const g = window.aeon.game; g.cam.fit(); g.cam.zoomAt(3.2, g.cam.viewW / 2, g.cam.viewH / 2); });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: out("08-rivers-close.png") });
+  await page.evaluate(() => { window.aeon.game.debugTimeOffset = 300; });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: out("09-night.png") });
+  await page.evaluate(() => { const g = window.aeon.game; g.debugTimeOffset = 0; g.cam.fit(); g.send({ c: "setSpeed", speed: 25 }); });
+  await page.waitForFunction(() => window.aeon.game.state.stats.tick > 1000, null, { timeout: 30000 });
+  await page.evaluate(() => { const g = window.aeon.game; g.send({ c: "setPaused", paused: true }); });
+  await page.waitForTimeout(1500);
+  const season = await page.evaluate(() => window.aeon.game.state.stats.tick);
+  await page.screenshot({ path: out("10-winter.png") });
+  console.log("winter tick", season);
+  await page.evaluate(() => window.aeon.autosave());
+  await page.click('.hud-right .px-btn[title="Menu"]');
+  await page.click("text=Saves / load / import");
+  await page.waitForSelector(".save-row", { timeout: 10000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: out("11-saves.png") });
+  await page.keyboard.press("Escape");
+
+  // Persistence: reload the page and continue the autosaved world from IndexedDB.
+  const savedTick = await page.evaluate(() => window.aeon.game.state.stats.tick);
+  await page.goto(`${base}?seed=some-other-seed`);
+  await page.waitForSelector('[data-action="continue"]', { timeout: 20000 });
+  await page.click('[data-action="continue"]');
+  await page.waitForFunction((t) => window.aeon?.game?.state.seed === "amber-isle-101" && window.aeon.game.state.stats.tick >= t, savedTick, { timeout: 20000 });
+  const restored = await page.evaluate(() => ({ seed: window.aeon.game.state.seed, tick: window.aeon.game.state.stats.tick }));
+  console.log("restored", JSON.stringify(restored), "saved tick", savedTick);
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: out("12-continued.png") });
+
   // Mobile (touch)
   const ctx = await browser.newContext({ ...devices["iPhone 13"] });
   const m = await ctx.newPage();

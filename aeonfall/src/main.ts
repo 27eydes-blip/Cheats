@@ -8,7 +8,11 @@ import { toast } from "./ui/dom";
 import { Hud } from "./ui/hud";
 import { InspectPanel } from "./ui/inspect";
 import { LoadingScreen } from "./ui/loading";
-import { type MenuActions, randomSeed, showMenu, showWelcome } from "./ui/modals";
+import { type MenuActions, randomSeed, showMenu, showWelcome, showWorlds } from "./ui/modals";
+import { autosave, latestAutosave, showSaves } from "./ui/saves";
+import { loadSaveData } from "./save/db";
+import { calendar } from "./sim/calendar";
+import type { WorldSource } from "./game";
 import { SideColumn } from "./ui/side";
 import { Toolbar } from "./ui/toolbar";
 
@@ -27,20 +31,43 @@ async function boot() {
   const game = new Game(canvas);
   const ui = document.getElementById("ui")!;
 
+  const loadWorld = async (src: WorldSource) => {
+    loading.show();
+    loading.setProgress(0);
+    try {
+      await game.load(src, (f) => loading.setProgress(f));
+    } catch (e) {
+      toast(`That world could not be loaded: ${(e as Error).message}`);
+      await game.load({ seed: randomSeed(), size }, (f) => loading.setProgress(f));
+    }
+    const url = new URL(location.href);
+    url.searchParams.set("seed", game.state.seed);
+    url.searchParams.set("size", String(game.state.size));
+    history.replaceState(null, "", url);
+    await loading.hide(900);
+    toast(src.data ? `Welcome back to ${game.state.seed}` : `A new world: ${game.state.seed}`, "gold");
+  };
+
+  const last = await latestAutosave();
   const actions: MenuActions = {
     currentSeed: () => game.state.seed,
     currentSize: () => game.state.size,
-    newWorld: async (s, sz) => {
-      loading.show();
-      loading.setProgress(0);
-      await game.load(s, sz, (f) => loading.setProgress(f));
-      const url = new URL(location.href);
-      url.searchParams.set("seed", s);
-      url.searchParams.set("size", String(sz));
-      history.replaceState(null, "", url);
-      await loading.hide(900);
-      toast(`A new world: ${s}`, "gold");
+    newWorld: (s, sz) => void loadWorld({ seed: s, size: sz }),
+    showSaves: () => void showSaves({ game, loadWorld, showWorlds: () => showWorlds(actions) }),
+    continueLabel: () => {
+      if (!last) return null;
+      const c = calendar(last.tick);
+      return `${last.seed}, Year ${c.year} ${c.seasonName}`;
     },
+    continueAutosave: async () => {
+      if (!last) return;
+      await loadWorld({ seed: last.seed, size: last.size, data: await loadSaveData(last.id) });
+    },
+    toggles: () => [
+      { key: "dayNight", label: "Day & night cycle", on: game.renderOptions.dayNight, set: (v) => game.setRenderOption("dayNight", v) },
+      { key: "clouds", label: "Drifting clouds", on: game.renderOptions.clouds, set: (v) => game.setRenderOption("clouds", v) },
+      { key: "animateWater", label: "Animated water", on: game.renderOptions.animateWater, set: (v) => game.setRenderOption("animateWater", v) },
+    ],
   };
 
   const inspect = new InspectPanel(game);
@@ -60,7 +87,7 @@ async function boot() {
   });
 
   try {
-    await game.load(seed, size, (f) => loading.setProgress(f));
+    await game.load({ seed, size }, (f) => loading.setProgress(f));
   } catch (e) {
     document.getElementById("loading-status")!.textContent = `The world failed to form: ${(e as Error).message}`;
     throw e;
@@ -68,8 +95,26 @@ async function boot() {
   await loading.hide();
   if (!params.has("nowelcome")) showWelcome(actions);
 
+  // Autosave every two minutes and whenever the app is backgrounded (phones kill PWAs).
+  let saving = false;
+  const doAutosave = async () => {
+    if (saving || !game.renderer) return;
+    saving = true;
+    try {
+      await autosave(game);
+    } catch (e) {
+      console.warn("Autosave failed", e);
+    } finally {
+      saving = false;
+    }
+  };
+  setInterval(() => void doAutosave(), 120_000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void doAutosave();
+  });
+
   // Expose a tiny debug handle for tests / the console.
-  (window as unknown as { aeon: unknown }).aeon = { game };
+  (window as unknown as { aeon: unknown }).aeon = { game, autosave: doAutosave };
 
   if (import.meta.env.PROD && "serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch((err) => console.warn("SW registration failed", err));

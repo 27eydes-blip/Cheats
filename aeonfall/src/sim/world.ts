@@ -1,4 +1,5 @@
 import { ENT_STRIDE } from "./constants";
+import type { TileDiff } from "./protocol";
 
 /** Tile layers as struct-of-arrays. See docs/DESIGN.md §4. */
 export class World {
@@ -11,6 +12,14 @@ export class World {
   readonly temp: Float32Array;
   readonly ground: Uint8Array;
   readonly feature: Uint8Array;
+  /** River class per tile: 0 none, 1–3 stream→great river, 4 lake. Derived by hydrology. */
+  readonly river: Uint8Array;
+  /** Seasonal overlay (Cover enum): snow, autumn leaves, flood, ice… Derived by seasons. */
+  readonly cover: Uint8Array;
+  /** Flow accumulation (rain units drained through the tile). */
+  readonly flow: Float32Array;
+  /** Distance (tiles, capped at 15) to the nearest river or lake tile. */
+  readonly riverDist: Uint8Array;
 
   /** Dirty tracking: flag per tile + compact list of dirty indices since last drain. */
   private readonly dirtyFlag: Uint8Array;
@@ -27,6 +36,10 @@ export class World {
     this.temp = new Float32Array(this.n);
     this.ground = new Uint8Array(this.n);
     this.feature = new Uint8Array(this.n);
+    this.river = new Uint8Array(this.n);
+    this.cover = new Uint8Array(this.n);
+    this.flow = new Float32Array(this.n);
+    this.riverDist = new Uint8Array(this.n).fill(15);
     this.dirtyFlag = new Uint8Array(this.n);
     this.dirtyList = new Int32Array(1024);
   }
@@ -55,21 +68,25 @@ export class World {
   }
 
   /** Collect and clear dirty tiles as transferable arrays. */
-  drainDirty(): { idx: Int32Array; ground: Uint8Array; height: Float32Array; feature: Uint8Array } {
+  drainDirty(): TileDiff {
     const c = this.dirtyCount;
     const idx = this.dirtyList.slice(0, c);
     const ground = new Uint8Array(c);
     const height = new Float32Array(c);
     const feature = new Uint8Array(c);
+    const river = new Uint8Array(c);
+    const cover = new Uint8Array(c);
     for (let k = 0; k < c; k++) {
       const i = idx[k];
       ground[k] = this.ground[i];
       height[k] = this.height[i];
       feature[k] = this.feature[i];
+      river[k] = this.river[i];
+      cover[k] = this.cover[i];
       this.dirtyFlag[i] = 0;
     }
     this.dirtyCount = 0;
-    return { idx, ground, height, feature };
+    return { idx, ground, height, feature, river, cover };
   }
 
   clearDirty(): void {
@@ -117,6 +134,26 @@ export class EntityPool {
     // Fill free list so that slot 0 is popped first (deterministic order).
     for (let i = 0; i < cap; i++) this.free[i] = cap - 1 - i;
     this.freeTop = cap;
+  }
+
+  /** Typed arrays that make up the pool's state (for snapshots), in a fixed order. */
+  stateArrays() {
+    return {
+      alive: this.alive, species: this.species, x: this.x, y: this.y, px: this.px, py: this.py,
+      vx: this.vx, vy: this.vy, age: this.age, energy: this.energy, state: this.state, timer: this.timer,
+      free: this.free,
+    };
+  }
+
+  get freeCount(): number {
+    return this.freeTop;
+  }
+
+  /** Restore counters after the arrays have been filled from a snapshot. */
+  restoreCounters(hi: number, count: number, freeTop: number): void {
+    this.hi = hi;
+    this.count = count;
+    this.freeTop = freeTop;
   }
 
   spawn(species: number, x: number, y: number): number {

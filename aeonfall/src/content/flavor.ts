@@ -174,9 +174,9 @@ export const NEWS: readonly { date: string; title: string; body: string }[] = [
     body: "Terrain shaping, creatures, a living simulation running in its own thread, and a sky full of good intentions.",
   },
   {
-    date: "Coming soon",
-    title: "Rivers, seasons and weather",
-    body: "Water will find its way to the sea, snow lines will march with the seasons, and storms will roll in.",
+    date: "Age I, Thaw",
+    title: "Rivers, seasons and saved worlds",
+    body: "Rain now gathers into streams, rivers and lakes that carve their valleys over the centuries. Snow lines march with the seasons, leaves turn and fall, rivers flood in spring and freeze in winter. Clouds drift, nights fall — and your worlds are saved, autosaved and shareable.",
   },
   {
     date: "On the horizon",

@@ -1,6 +1,7 @@
 import { SPECIES } from "../content/species";
 import { Ground, isWater } from "./constants";
 import type { Rng } from "./rng";
+import { Cover } from "./seasons";
 import type { EntityPool, World } from "./world";
 
 export const enum AgentState {
@@ -13,9 +14,14 @@ export function habitatOk(world: World, species: number, x: number, y: number): 
   if (!(x >= 0 && y >= 0 && x < world.w && y < world.h)) return false;
   const tx = Math.floor(x);
   const ty = Math.floor(y);
-  const g = world.ground[ty * world.w + tx];
+  const i = ty * world.w + tx;
+  const g = world.ground[i];
   if (g === Ground.Lava) return false;
-  return SPECIES[species].habitat === "water" ? isWater(g) : !isWater(g);
+  const r = world.river[i];
+  if (SPECIES[species].habitat === "water") return isWater(g) || r > 0;
+  // Land creatures ford small streams and cross frozen rivers, but not big rivers or lakes.
+  if (isWater(g)) return false;
+  return r <= 1 || world.cover[i] === Cover.Ice;
 }
 
 /** Basic wandering movement. Later milestones replace this with needs-driven behaviour. */
