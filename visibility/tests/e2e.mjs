@@ -459,7 +459,7 @@ try {
   }
   await caller.click('#more-btn');
   await caller.waitForSelector('#dlg[open] .more-grid');
-  assert.deepEqual(await caller.locator('#dlg nav.more-grid a').allTextContents(), ['Calendar', 'Leaderboard', 'My stats', 'Compliance']);
+  assert.deepEqual(await caller.locator('#dlg nav.more-grid a').allTextContents(), ['Calendar', 'Leaderboard', 'My stats', 'Compliance', 'Niche']);
   assert.match(await caller.textContent('#dlg .more-sheet'), /Alex Rivera · Caller[\s\S]*Password[\s\S]*Sign out/);
   await caller.click('#dlg a[data-view=leaderboard]');
   await caller.waitForSelector('#board-table');
@@ -545,6 +545,13 @@ try {
   assert.ok(await casey.locator('#cc-tabbar > *').count() > 0, 'pages open once the niche is picked');
   await casey.click('#change-niche');
   await casey.waitForSelector('[data-niche="Roofers"].mine');
+  assert.match(await casey.textContent('.niche-now'), /Roofers/, 'the Niche section shows the current niche on top');
+  assert.equal(await casey.locator('.niche-how li').count(), 4, 'and the same how-it-works as the sign-up picker');
+  assert.equal(await casey.title(), 'Niche | Command Center');
+  await casey.screenshot({ path: out + 'cc-niche-section-phone.png', fullPage: true });
+  await casey.click('#more-btn');
+  assert.equal(await casey.locator('#dlg .more-grid a[data-view="niche"]').count(), 1, 'Niche is a page in More, once');
+  await casey.click('#dlg-close');
   await casey.click('[data-niche="Painters"]');
   await casey.waitForSelector('#niche-go');
   assert.match(await casey.textContent('#dlg-body'), /Roofers opens up for someone else/);
