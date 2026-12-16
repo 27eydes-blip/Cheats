@@ -1,0 +1,4 @@
+node_modules/
+dist/
+shots/*.png
+!shots/README.md

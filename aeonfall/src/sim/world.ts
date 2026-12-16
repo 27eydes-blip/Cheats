@@ -1,0 +1,162 @@
+import { ENT_STRIDE } from "./constants";
+
+/** Tile layers as struct-of-arrays. See docs/DESIGN.md §4. */
+export class World {
+  readonly w: number;
+  readonly h: number;
+  readonly n: number;
+  readonly seed: number;
+  readonly height: Float32Array;
+  readonly moisture: Float32Array;
+  readonly temp: Float32Array;
+  readonly ground: Uint8Array;
+  readonly feature: Uint8Array;
+
+  /** Dirty tracking: flag per tile + compact list of dirty indices since last drain. */
+  private readonly dirtyFlag: Uint8Array;
+  private dirtyList: Int32Array;
+  private dirtyCount = 0;
+
+  constructor(w: number, h: number, seed: number) {
+    this.w = w;
+    this.h = h;
+    this.n = w * h;
+    this.seed = seed;
+    this.height = new Float32Array(this.n);
+    this.moisture = new Float32Array(this.n);
+    this.temp = new Float32Array(this.n);
+    this.ground = new Uint8Array(this.n);
+    this.feature = new Uint8Array(this.n);
+    this.dirtyFlag = new Uint8Array(this.n);
+    this.dirtyList = new Int32Array(1024);
+  }
+
+  idx(x: number, y: number): number {
+    return y * this.w + x;
+  }
+
+  inBounds(x: number, y: number): boolean {
+    return x >= 0 && y >= 0 && x < this.w && y < this.h;
+  }
+
+  markDirty(i: number): void {
+    if (this.dirtyFlag[i]) return;
+    this.dirtyFlag[i] = 1;
+    if (this.dirtyCount === this.dirtyList.length) {
+      const next = new Int32Array(this.dirtyList.length * 2);
+      next.set(this.dirtyList);
+      this.dirtyList = next;
+    }
+    this.dirtyList[this.dirtyCount++] = i;
+  }
+
+  get pendingDirty(): number {
+    return this.dirtyCount;
+  }
+
+  /** Collect and clear dirty tiles as transferable arrays. */
+  drainDirty(): { idx: Int32Array; ground: Uint8Array; height: Float32Array; feature: Uint8Array } {
+    const c = this.dirtyCount;
+    const idx = this.dirtyList.slice(0, c);
+    const ground = new Uint8Array(c);
+    const height = new Float32Array(c);
+    const feature = new Uint8Array(c);
+    for (let k = 0; k < c; k++) {
+      const i = idx[k];
+      ground[k] = this.ground[i];
+      height[k] = this.height[i];
+      feature[k] = this.feature[i];
+      this.dirtyFlag[i] = 0;
+    }
+    this.dirtyCount = 0;
+    return { idx, ground, height, feature };
+  }
+
+  clearDirty(): void {
+    for (let k = 0; k < this.dirtyCount; k++) this.dirtyFlag[this.dirtyList[k]] = 0;
+    this.dirtyCount = 0;
+  }
+}
+
+/** Fixed-capacity entity pool, struct-of-arrays with a free list. */
+export class EntityPool {
+  readonly cap: number;
+  readonly alive: Uint8Array;
+  readonly species: Uint16Array;
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  readonly px: Float32Array;
+  readonly py: Float32Array;
+  readonly vx: Float32Array;
+  readonly vy: Float32Array;
+  readonly age: Float32Array;
+  readonly energy: Float32Array;
+  readonly state: Uint8Array;
+  readonly timer: Uint16Array;
+  private readonly free: Int32Array;
+  private freeTop: number;
+  /** Highest slot index + 1 that has ever been used (iteration bound). */
+  hi = 0;
+  count = 0;
+
+  constructor(cap: number) {
+    this.cap = cap;
+    this.alive = new Uint8Array(cap);
+    this.species = new Uint16Array(cap);
+    this.x = new Float32Array(cap);
+    this.y = new Float32Array(cap);
+    this.px = new Float32Array(cap);
+    this.py = new Float32Array(cap);
+    this.vx = new Float32Array(cap);
+    this.vy = new Float32Array(cap);
+    this.age = new Float32Array(cap);
+    this.energy = new Float32Array(cap);
+    this.state = new Uint8Array(cap);
+    this.timer = new Uint16Array(cap);
+    this.free = new Int32Array(cap);
+    // Fill free list so that slot 0 is popped first (deterministic order).
+    for (let i = 0; i < cap; i++) this.free[i] = cap - 1 - i;
+    this.freeTop = cap;
+  }
+
+  spawn(species: number, x: number, y: number): number {
+    if (this.freeTop === 0) return -1;
+    const id = this.free[--this.freeTop];
+    this.alive[id] = 1;
+    this.species[id] = species;
+    this.x[id] = this.px[id] = x;
+    this.y[id] = this.py[id] = y;
+    this.vx[id] = 0;
+    this.vy[id] = 0;
+    this.age[id] = 0;
+    this.energy[id] = 1;
+    this.state[id] = 0;
+    this.timer[id] = 0;
+    if (id + 1 > this.hi) this.hi = id + 1;
+    this.count++;
+    return id;
+  }
+
+  kill(id: number): void {
+    if (!this.alive[id]) return;
+    this.alive[id] = 0;
+    this.free[this.freeTop++] = id;
+    this.count--;
+  }
+
+  /** Pack live entities into a render buffer (ENT_STRIDE floats each). */
+  pack(): Float32Array {
+    const out = new Float32Array(this.count * ENT_STRIDE);
+    let o = 0;
+    for (let i = 0; i < this.hi; i++) {
+      if (!this.alive[i]) continue;
+      out[o++] = this.x[i];
+      out[o++] = this.y[i];
+      out[o++] = this.px[i];
+      out[o++] = this.py[i];
+      out[o++] = this.species[i];
+      out[o++] = (this.vx[i] < 0 ? 1 : 0) | (this.state[i] << 1);
+    }
+    return out;
+  }
+}

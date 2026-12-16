@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1230" />
+    <meta name="description" content="AEONFALL — shape a living pixel world, seed life, and watch the ages turn." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Aeonfall" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <title>AEONFALL</title>
+  </head>
+  <body>
+    <canvas id="world" aria-label="The world"></canvas>
+    <div id="ui"></div>
+    <div id="loading" class="loading" role="status" aria-live="polite">
+      <canvas id="planet" class="planet" width="96" height="96"></canvas>
+      <div class="loading-title" id="loading-title"></div>
+      <div class="loading-status" id="loading-status">Waking up</div>
+      <div class="bar"><div class="bar-fill" id="loading-fill"></div><span id="loading-pct">0%</span></div>
+      <blockquote class="loading-quote" id="loading-quote"></blockquote>
+    </div>
+    <noscript>AEONFALL needs JavaScript to run its world.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

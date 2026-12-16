@@ -12,3 +12,5 @@ hunt/**
 visibility/**
 # Glydaway (glydaway/) is a separate project with its own CI (.github/workflows/glydaway.yml).
 glydaway/**
+# AEONFALL (aeonfall/) is a separate project with its own CI (.github/workflows/aeonfall.yml).
+aeonfall/**

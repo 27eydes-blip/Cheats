@@ -1,0 +1,55 @@
+/** Tiny WebAudio synth for UI feedback. Everything is generated — no sound files. */
+class Synth {
+  private ctx: AudioContext | null = null;
+  muted = localStorage.getItem("aeonfall.muted") === "1";
+  private lastBrush = 0;
+
+  /** Must be called from a user gesture (iOS). */
+  unlock() {
+    if (this.ctx) {
+      if (this.ctx.state === "suspended") void this.ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+  }
+
+  setMuted(m: boolean) {
+    this.muted = m;
+    localStorage.setItem("aeonfall.muted", m ? "1" : "0");
+  }
+
+  private tone(freq: number, dur: number, type: OscillatorType = "square", vol = 0.06, slide = 0, delay = 0) {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.ctx.destination);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  click() { this.tone(660, 0.05, "square", 0.04); }
+  tab() { this.tone(440, 0.06, "triangle", 0.06, 220); }
+  deny() { this.tone(180, 0.12, "sawtooth", 0.04, -60); }
+  brush(kind: string) {
+    const now = performance.now();
+    if (now - this.lastBrush < 70) return;
+    this.lastBrush = now;
+    const base: Record<string, number> = { raise: 300, lower: 160, water: 520, lava: 120, snow: 880, forest: 600 };
+    this.tone((base[kind] ?? 400) * (0.9 + Math.random() * 0.2), 0.05, "triangle", 0.03);
+  }
+  spawn() { this.tone(520, 0.08, "square", 0.04, 260); }
+  discover() {
+    [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, "triangle", 0.06, 0, i * 0.09));
+  }
+  undo() { this.tone(500, 0.08, "triangle", 0.05, -250); }
+}
+
+export const synth = new Synth();

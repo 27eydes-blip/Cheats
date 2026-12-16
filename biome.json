@@ -53,7 +53,8 @@
       "!crates/**/schema/**",
       "!hunt/**",
       "!visibility/**",
-      "!glydaway/**"
+      "!glydaway/**",
+      "!aeonfall/**"
     ]
   }
 }

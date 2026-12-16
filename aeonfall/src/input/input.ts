@@ -1,0 +1,276 @@
+import { synth } from "../audio/synth";
+import type { Game } from "../game";
+import { TILE_PX } from "../render/terrain";
+
+type Pt = { x: number; y: number; type: string };
+
+/** Powers that keep acting while the pointer is held still (vs. one-shot paints). */
+const CONTINUOUS = new Set(["raise", "lower", "water", "forest"]);
+const TOUCH_PAINT_DELAY = 70;
+
+/**
+ * Pointer + keyboard input.
+ * - No power selected: one finger / left mouse pans.
+ * - Power selected: one finger / left mouse applies it; two fingers pan + pinch zoom.
+ * - Right/middle mouse always pans; wheel zooms at the cursor.
+ */
+export class Input {
+  private readonly pts = new Map<number, Pt>();
+  private mode: "none" | "pan" | "paint" | "pinch" | "pending" = "none";
+  private last: { x: number; y: number } | null = null;
+  private lastTile: { x: number; y: number } | null = null;
+  private pinchDist = 0;
+  private pinchMid = { x: 0, y: 0 };
+  private pendingTimer = 0;
+  private holdTimer = 0;
+  private lastSpawn = 0;
+  onInspect: (tx: number, ty: number) => void = () => {};
+  onDenied: () => void = () => {};
+
+  constructor(private readonly game: Game, private readonly el: HTMLCanvasElement) {
+    el.addEventListener("pointerdown", (e) => this.down(e));
+    el.addEventListener("pointermove", (e) => this.move(e));
+    el.addEventListener("pointerup", (e) => this.up(e));
+    el.addEventListener("pointercancel", (e) => this.up(e));
+    el.addEventListener("pointerleave", (e) => {
+      if (e.pointerType === "mouse" && this.mode === "none" && this.game.renderer) this.game.renderer.cursor = null;
+    });
+    el.addEventListener("wheel", (e) => this.wheel(e), { passive: false });
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+    window.addEventListener("keydown", (e) => this.key(e));
+  }
+
+  private tileAt(sx: number, sy: number) {
+    const [wx, wy] = this.game.cam.screenToWorld(sx, sy);
+    return { x: wx / TILE_PX, y: wy / TILE_PX };
+  }
+
+  private down(e: PointerEvent) {
+    synth.unlock();
+    this.el.setPointerCapture(e.pointerId);
+    this.pts.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+    if (this.pts.size === 2) {
+      // Second finger: cancel any pending/active paint and start pinch.
+      clearTimeout(this.pendingTimer);
+      if (this.mode === "paint") this.endPaint();
+      this.startPinch();
+      return;
+    }
+    if (this.pts.size > 2) return;
+    const p = this.game.activePower;
+    const isPanButton = e.pointerType === "mouse" && (e.button === 1 || e.button === 2);
+    if (!p || isPanButton || p.kind === "soon") {
+      if (p?.kind === "soon" && !isPanButton) this.onDenied();
+      this.mode = "pan";
+      this.last = { x: e.clientX, y: e.clientY };
+      this.el.classList.add("panning");
+      return;
+    }
+    if (e.pointerType === "touch") {
+      this.mode = "pending";
+      this.last = { x: e.clientX, y: e.clientY };
+      this.pendingTimer = window.setTimeout(() => {
+        if (this.mode === "pending" && this.last) this.beginPaint(this.last.x, this.last.y);
+      }, TOUCH_PAINT_DELAY);
+    } else {
+      this.beginPaint(e.clientX, e.clientY);
+    }
+  }
+
+  private move(e: PointerEvent) {
+    const pt = this.pts.get(e.pointerId);
+    if (pt) {
+      pt.x = e.clientX;
+      pt.y = e.clientY;
+    }
+    const g = this.game;
+    const p = g.activePower;
+    // Mouse hover cursor preview.
+    if (e.pointerType === "mouse" && g.renderer && (p?.kind === "brush" || p?.kind === "spawn")) {
+      const t = this.tileAt(e.clientX, e.clientY);
+      g.renderer.cursor = this.cursorFor(t.x, t.y);
+    }
+    if (this.mode === "pinch") {
+      this.updatePinch();
+      return;
+    }
+    if (this.mode === "pending" && this.last) {
+      this.last = { x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (this.mode === "pan" && this.last && pt) {
+      g.cam.panBy(e.clientX - this.last.x, e.clientY - this.last.y);
+      this.last = { x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (this.mode === "paint") {
+      this.last = { x: e.clientX, y: e.clientY };
+      this.paintTo(e.clientX, e.clientY);
+    }
+  }
+
+  private up(e: PointerEvent) {
+    this.pts.delete(e.pointerId);
+    if (this.mode === "pending" && this.pts.size === 0 && this.last) {
+      // Quick tap: apply once.
+      clearTimeout(this.pendingTimer);
+      this.beginPaint(this.last.x, this.last.y);
+      this.endPaint();
+    } else if (this.mode === "paint" && this.pts.size === 0) {
+      this.endPaint();
+    }
+    if (this.mode === "pinch" && this.pts.size < 2) {
+      // Remaining finger continues as a pan so the camera doesn't jump.
+      const rest = [...this.pts.values()][0];
+      this.mode = rest ? "pan" : "none";
+      this.last = rest ? { x: rest.x, y: rest.y } : null;
+      return;
+    }
+    if (this.pts.size === 0) {
+      this.mode = "none";
+      this.last = null;
+      this.el.classList.remove("panning");
+      if (e.pointerType !== "mouse" && this.game.renderer) this.game.renderer.cursor = null;
+    }
+  }
+
+  private wheel(e: WheelEvent) {
+    e.preventDefault();
+    const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+    this.game.cam.zoomAt(factor, e.clientX, e.clientY);
+  }
+
+  private startPinch() {
+    const [a, b] = [...this.pts.values()];
+    this.mode = "pinch";
+    this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+    this.pinchMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+
+  private updatePinch() {
+    const [a, b] = [...this.pts.values()];
+    if (!a || !b) return;
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const cam = this.game.cam;
+    cam.panBy(mid.x - this.pinchMid.x, mid.y - this.pinchMid.y);
+    if (this.pinchDist > 0) cam.zoomAt(d / this.pinchDist, mid.x, mid.y);
+    this.pinchDist = d;
+    this.pinchMid = mid;
+  }
+
+  private cursorFor(tx: number, ty: number) {
+    const g = this.game;
+    const p = g.activePower;
+    const color = p?.kind === "brush" ? p.color : "#ffffff";
+    const spawn = p?.kind === "spawn";
+    return {
+      tx: Math.floor(tx) + 0.5,
+      ty: Math.floor(ty) + 0.5,
+      radius: spawn ? 1 : g.brushSize,
+      shape: spawn ? ("circle" as const) : g.brushShape,
+      color,
+    };
+  }
+
+  private beginPaint(sx: number, sy: number) {
+    const g = this.game;
+    const p = g.activePower;
+    if (!p) return;
+    const t = this.tileAt(sx, sy);
+    if (p.kind === "tool") {
+      this.onInspect(t.x, t.y);
+      this.mode = "none";
+      return;
+    }
+    this.mode = "paint";
+    g.send({ c: "strokeBegin" });
+    this.lastTile = null;
+    this.applyAt(t.x, t.y);
+    this.lastTile = { x: t.x, y: t.y };
+    clearInterval(this.holdTimer);
+    this.holdTimer = window.setInterval(() => {
+      if (this.mode !== "paint" || !this.last) return;
+      const pw = this.game.activePower;
+      const cont = pw?.kind === "spawn" || (pw?.kind === "brush" && (CONTINUOUS.has(pw.brush) || g.brushShape === "spray"));
+      if (cont) {
+        const tt = this.tileAt(this.last.x, this.last.y);
+        this.applyAt(tt.x, tt.y);
+      }
+    }, 70);
+  }
+
+  /** Interpolate between the previous and current tile so fast drags leave no gaps. */
+  private paintTo(sx: number, sy: number) {
+    const t = this.tileAt(sx, sy);
+    const from = this.lastTile ?? t;
+    const dist = Math.hypot(t.x - from.x, t.y - from.y);
+    const step = Math.max(0.75, this.game.brushSize * 0.6);
+    if (dist < step) return;
+    const n = Math.ceil(dist / step);
+    for (let k = 1; k <= n; k++) {
+      this.applyAt(from.x + ((t.x - from.x) * k) / n, from.y + ((t.y - from.y) * k) / n);
+    }
+    this.lastTile = { x: t.x, y: t.y };
+  }
+
+  private applyAt(tx: number, ty: number) {
+    const g = this.game;
+    const p = g.activePower;
+    if (!p) return;
+    const cx = Math.floor(tx) + 0.5;
+    const cy = Math.floor(ty) + 0.5;
+    if (g.renderer) g.renderer.cursor = this.cursorFor(tx, ty);
+    if (p.kind === "brush") {
+      g.send({ c: "brush", power: p.brush, x: cx, y: cy, radius: g.brushSize, shape: g.brushShape });
+      synth.brush(p.brush);
+      navigator.vibrate?.(4);
+    } else if (p.kind === "spawn") {
+      const now = performance.now();
+      if (now - this.lastSpawn < 110) return;
+      this.lastSpawn = now;
+      g.send({ c: "spawn", species: p.species, x: cx, y: cy, count: 1 });
+      synth.spawn();
+    }
+  }
+
+  private endPaint() {
+    clearInterval(this.holdTimer);
+    this.game.send({ c: "strokeEnd" });
+    this.mode = "none";
+    this.lastTile = null;
+  }
+
+  private key(e: KeyboardEvent) {
+    const tgt = e.target as HTMLElement | null;
+    if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "SELECT" || tgt.tagName === "TEXTAREA")) return;
+    const g = this.game;
+    const cam = g.cam;
+    const pan = 60;
+    switch (e.key) {
+      case " ":
+        e.preventDefault();
+        g.togglePause();
+        break;
+      case "z":
+      case "Z":
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          g.undo();
+          synth.undo();
+        }
+        break;
+      case "ArrowLeft": case "a": cam.panBy(pan, 0); break;
+      case "ArrowRight": case "d": cam.panBy(-pan, 0); break;
+      case "ArrowUp": case "w": cam.panBy(0, pan); break;
+      case "ArrowDown": case "s": cam.panBy(0, -pan); break;
+      case "+": case "=": cam.zoomAt(1.25, cam.viewW / 2, cam.viewH / 2); break;
+      case "-": case "_": cam.zoomAt(0.8, cam.viewW / 2, cam.viewH / 2); break;
+      case "[": g.setBrush(g.brushSize - 1); break;
+      case "]": g.setBrush(g.brushSize + 1); break;
+      case "Escape": g.selectPower(null); break;
+      case "Tab":
+        break;
+    }
+  }
+}

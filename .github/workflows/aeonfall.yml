@@ -1,0 +1,42 @@
+# AEONFALL (aeonfall/): its own typecheck, unit tests, 100k-tick soak test and production build.
+name: Aeonfall
+
+on:
+  pull_request:
+    paths:
+      - "aeonfall/**"
+      - ".github/workflows/aeonfall.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "aeonfall/**"
+      - ".github/workflows/aeonfall.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aeonfall-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: aeonfall
+
+jobs:
+  test:
+    name: Typecheck, unit + soak tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: aeonfall/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
