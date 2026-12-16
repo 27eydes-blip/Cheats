@@ -401,3 +401,30 @@ bit 7 asleep, bit 8 winter coat, bit 9 away (not drawn or discovered), bit 10 al
 **Rendering**: frames are baked once per (species, variant, frame, winter, facing) into a
 canvas cache. Flyers get a ground shadow and are drawn raised. Sleeping animals show a "z"
 when zoomed in, and glowing species add a light at night.
+
+## 15. City art
+
+- **Content**: all city art data is in `content/citystyles.json`.
+  - Per style: a 16-colour palette with fixed slots, roofs per tier, street style, house
+    sizes and specials per tier.
+  - Shared tones (water, leaf, autumn, snow, glow, fire, crop, flower, trunk, scorch, bare)
+    are the only colours allowed besides the palette, and a test enforces it.
+- **Bake** (`render/citygen.ts`): `cityArt(style, tier, variant, dir, {season, wear, lod,
+  frame})` is a pure, seeded function.
+  - It returns an RGBA sprite (4 px per tile) and a second palm frame where palms exist.
+  - It also returns anchors: lights, smoke, flags, boats, crops, palms, laundry, fountains,
+    bunting, the avenue, beasts, specials and districts.
+  - A kind mask (ground, street, wall, roof, leaf, water, detail) drives the outline,
+    snow and ruin passes.
+  - `ruinArt(style, tier, variant, burned, overgrown)` draws the ruins.
+- **Cache** (`render/cities.ts`): `CityLayer` bakes on demand into an LRU of 160 canvases.
+  - The key is style, tier, id mod 3, direction, season and wear bucket (age <25, <70,
+    older).
+  - LOD: the icon below zoom 0.85, the cluster sprite to 1.35, buildings above that, with
+    cross-fades.
+- **Live layer** (`render/citylife.ts`): per frame, it draws only the anchored details, the
+  festival effects and the dust weather.
+  - Lights are added after the night wash.
+  - The cosmetic RNG depends only on the tick and the city id, so a replay looks identical.
+- **Photo mode** (`ui/photo.ts`): pauses the world and hides the UI; `Game.renderPhoto(2)`
+  redraws at 2× into an offscreen-sized canvas.

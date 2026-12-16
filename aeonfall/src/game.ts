@@ -100,6 +100,33 @@ export class Game {
     for (const fn of this.listeners) fn();
   }
 
+  get seedLabel(): string {
+    return this.state.seed.replace(/[^a-z0-9-]+/gi, "_").slice(0, 40) || "world";
+  }
+
+  /**
+   * Render the current view at `scale`× the screen resolution and return a PNG data URL
+   * (photo mode). The canvas is resized for one frame and restored synchronously.
+   */
+  renderPhoto(scale = 2): string | null {
+    const r = this.renderer;
+    if (!r) return null;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    this.canvas.width = w * scale;
+    this.canvas.height = h * scale;
+    const hid = r.hideCursor;
+    r.hideCursor = true;
+    const ticks = this.state.stats.tick + this.debugTimeOffset;
+    r.draw(this.cam, this.dpr * scale, performance.now(), ticks, this.state.speed);
+    const url = this.canvas.toDataURL("image/png");
+    this.canvas.width = w;
+    this.canvas.height = h;
+    r.hideCursor = hid;
+    r.draw(this.cam, this.dpr, performance.now(), ticks, this.state.speed);
+    return url;
+  }
+
   get dpr() {
     return Math.min(window.devicePixelRatio || 1, 3);
   }
@@ -314,6 +341,7 @@ export class Game {
       this.waitingFrame = true;
       this.worker.postMessage({ t: "pull" });
     }
+    this.cam.update(dt);
     if (this.renderer) {
       const ticks = this.state.stats.tick + (this.state.paused ? 0 : this.renderer.alpha) + this.debugTimeOffset;
       this.renderer.draw(this.cam, this.dpr, t, ticks, this.state.speed);

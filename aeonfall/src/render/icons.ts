@@ -73,3 +73,4 @@ ICONS.cls_fish = ["........", "........", "c..ccc..", "cccccckc", "ccccccc.", "c
 ICONS.cls_insect = ["........", ".t...t..", "..t.t...", ".yyyyy..", "yykykyy.", ".yyyyy..", "..k.k...", "........"];
 ICONS.cls_livestock = ["...n....", "..nNn...", ".nNNNn..", "nNsssNn.", ".NsnsN..", ".NsnsN..", ".NNNNN..", "........"];
 ICONS.cls_fantasy = ["...p....", "...p....", "..pmp...", "ppmmmpp.", ".pmmmp..", ".pp.pp..", ".p...p..", "........"];
+ICONS.camera = ["........", ".kk.....", "kkkkkkk.", "kwwkwwk.", "kwkkkwk.", "kwwkwwk.", "kkkkkkk.", "........"];

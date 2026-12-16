@@ -25,9 +25,13 @@ async function boot() {
     showBestiary(bestiary === "gray");
     return;
   }
-  if (styles) {
-    const { showStyleSheet } = await import("./ui/stylesheet");
-    showStyleSheet(styles === "gray");
+  const dunes = new URLSearchParams(location.search).get("dunes");
+  const lod = new URLSearchParams(location.search).get("lod");
+  if (styles || dunes || lod) {
+    const sheets = await import("./ui/stylesheet");
+    if (styles) sheets.showStyleSheet(styles === "gray");
+    else if (dunes) sheets.showDunesSheet(dunes === "gray");
+    else sheets.showLodSheet();
     return;
   }
   if (localStorage.getItem("aeonfall.reduceMotion") === "1") document.body.classList.add("reduce-motion");

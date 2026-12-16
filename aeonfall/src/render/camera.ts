@@ -52,6 +52,30 @@ export class Camera {
     this.clamp();
   }
 
+  /** Pending eased zoom (wheel and keys): remaining log-factor and the screen anchor. */
+  private pendingLog = 0;
+  private anchor: [number, number] = [0, 0];
+
+  /** Zoom smoothly toward zoom×factor over a few frames, anchored at (sx, sy). */
+  zoomSmooth(factor: number, sx: number, sy: number) {
+    this.pendingLog += Math.log(factor);
+    this.anchor = [sx, sy];
+  }
+
+  /** Advance eased zoom; call once per frame. */
+  update(dtMs: number) {
+    if (Math.abs(this.pendingLog) < 1e-4) {
+      this.pendingLog = 0;
+      return;
+    }
+    const k = 1 - Math.exp(-Math.min(100, dtMs) / 70);
+    const step = this.pendingLog * k;
+    this.pendingLog -= step;
+    this.zoomAt(Math.exp(step), this.anchor[0], this.anchor[1]);
+    // Hitting a zoom limit ends the ease.
+    if (this.zoom <= this.minZoom || this.zoom >= this.maxZoom) this.pendingLog = 0;
+  }
+
   clamp() {
     this.x = Math.min(this.worldPxW, Math.max(0, this.x));
     this.y = Math.min(this.worldPxH, Math.max(0, this.y));

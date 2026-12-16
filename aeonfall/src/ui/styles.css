@@ -345,3 +345,9 @@ table.factions .bar { min-width: 50px; }
 .creature-filter .px-btn { display: inline-flex; gap: 4px; align-items: center; padding: 2px 6px; font-size: 0.8em; }
 .creature-filter img { width: 16px; height: 16px; image-rendering: pixelated; }
 .inspect h3 .icon { width: 24px; height: 24px; vertical-align: middle; image-rendering: pixelated; }
+
+/* ---------------------------------------------------------------- photo mode */
+body.photo-mode #ui > *:not(.photo-bar) { display: none !important; }
+body.photo-mode .hover-tip, body.photo-mode .toast-host { display: none !important; }
+.photo-bar { position: fixed; z-index: 60; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 6px 10px; opacity: 0.35; transition: opacity 0.2s; }
+.photo-bar:hover, .photo-bar:focus-within { opacity: 1; }

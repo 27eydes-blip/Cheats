@@ -1,3 +1,4 @@
+import { exitPhoto, photoActive, togglePhoto } from "../ui/photo";
 import { ANIMAL, ANIMAL_CLASSES } from "../content/animals";
 import { iconURL } from "../ui/dom";
 import { synth } from "../audio/synth";
@@ -164,7 +165,7 @@ export class Input {
   private wheel(e: WheelEvent) {
     e.preventDefault();
     const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
-    this.game.cam.zoomAt(factor, e.clientX, e.clientY);
+    this.game.cam.zoomSmooth(factor, e.clientX, e.clientY);
   }
 
   private startPinch() {
@@ -302,11 +303,15 @@ export class Input {
       case "ArrowRight": case "d": cam.panBy(-pan, 0); break;
       case "ArrowUp": case "w": cam.panBy(0, pan); break;
       case "ArrowDown": case "s": cam.panBy(0, -pan); break;
-      case "+": case "=": cam.zoomAt(1.25, cam.viewW / 2, cam.viewH / 2); break;
-      case "-": case "_": cam.zoomAt(0.8, cam.viewW / 2, cam.viewH / 2); break;
+      case "+": case "=": cam.zoomSmooth(1.25, cam.viewW / 2, cam.viewH / 2); break;
+      case "-": case "_": cam.zoomSmooth(0.8, cam.viewW / 2, cam.viewH / 2); break;
       case "[": g.setBrush(g.brushSize - 1); break;
       case "]": g.setBrush(g.brushSize + 1); break;
-      case "Escape": g.selectPower(null); break;
+      case "p": case "P": togglePhoto(g); break;
+      case "Escape":
+        if (photoActive()) exitPhoto(g);
+        else g.selectPower(null);
+        break;
       case "Tab":
         break;
     }

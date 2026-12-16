@@ -30,11 +30,16 @@ export interface RenderOptions {
   relations?: boolean;
   /** Polity colours, federations, legitimacy and backsliding warnings. */
   politics?: boolean;
+  /** City name banners (default on; photo mode can hide them). */
+  labels?: boolean;
 }
 
 /** Max cached animated-water layers (each is 2 × 128² RGBA ≈ 128 KB). */
 const FX_CACHE_MAX = 96;
 const FX_MIN_ZOOM = 1.5;
+/** Sprite scale of animals and folk relative to the 4-px tile grid (keeps them in scale with buildings). */
+export const ANIMAL_SCALE = 0.6;
+export const FOLK_SCALE = 0.7;
 
 export interface BrushCursor {
   tx: number;
@@ -68,6 +73,8 @@ export class Renderer {
   cursor: BrushCursor | null = null;
   chunksRepaintedLastFrame = 0;
   options: RenderOptions = { dayNight: true, clouds: true, animateWater: true };
+  /** Photo mode hides the brush cursor. */
+  hideCursor = false;
   /** Current darkness after amplitude (0 day … ~0.7 night), for UI. */
   darkness = 0;
   private readonly fxCache = new Map<number, HTMLCanvasElement | OffscreenCanvas>();
@@ -283,9 +290,12 @@ export class Renderer {
 
     const W = this.canvas.width;
     const H = this.canvas.height;
-    this.cities.drawCities(ctx, ox, oy, z, cam.zoom, dpr, W, H);
+    this.cities.season = Math.floor((((worldTicks % 1200) + 1200) % 1200) / 300);
+    this.cities.worldTicks = worldTicks;
+    this.cities.drawCities(ctx, ox, oy, z, cam.zoom, dpr, W, H, time);
     this.drawEntities(ctx, ox, oy, z, wx0, wy0, wx1, wy1, time);
     this.cities.drawSmoke(ctx, ox, oy, z, cam.zoom, time);
+    this.cities.drawWeather(ctx, ox, oy, z, cam.zoom, time);
 
     if (opts.clouds) {
       const fade = Math.min(1, Math.max(0, (3.2 - cam.zoom) / 1.6));
@@ -310,8 +320,8 @@ export class Renderer {
     }
     this.cities.drawRelations(ctx, ox, oy, z, dpr, time);
     this.cities.drawPolitics(ctx, ox, oy, z, dpr, time);
-    this.cities.drawLabels(ctx, ox, oy, z, cam.zoom, dpr, W, H);
-    this.drawCursor(ctx, ox, oy, z);
+    if (opts.labels !== false) this.cities.drawLabels(ctx, ox, oy, z, cam.zoom, dpr, W, H, time);
+    if (!this.hideCursor) this.drawCursor(ctx, ox, oy, z);
   }
 
   /** Draw the current animation frame of each visible animated chunk. */
@@ -378,7 +388,9 @@ export class Renderer {
       }
       return;
     }
-    const s = Math.round(8 * z);
+    // Entities share the cities' scale: a deer is about as big as a cottage, a person a little smaller.
+    const s = Math.round(8 * z * FOLK_SCALE);
+    const za = z * ANIMAL_SCALE;
     const frameT = Math.floor(time / 220);
     const walkT = Math.floor(time / 140);
     for (let k = 0; k < n; k++) {
@@ -396,10 +408,10 @@ export class Renderer {
         const asleep = (flags & 128) !== 0;
         const f = asleep ? F_SLEEP : moving ? (walkT + k) & 3 : ((frameT + k) % 7 === 0 ? 0 : F_IDLE);
         const img = this.animalCanvas(sp, (flags >> 5) & 3, f, an.winter === "coat" && flags & 256 ? 1 : 0, flags & 1);
-        const w = img.width * z;
-        const hh = img.height * z;
+        const w = img.width * za;
+        const hh = img.height * za;
         const sx = Math.round(ox + x * z - w / 2);
-        let sy = Math.round(oy + y * z - hh + z);
+        let sy = Math.round(oy + y * z - hh + za);
         if (an.move === "air" && moving && !asleep) {
           // Flyers: a soft shadow on the ground, the bird a little above it.
           ctx.fillStyle = "rgba(0,0,0,0.22)";

@@ -68,6 +68,8 @@ const LIVESTOCK_BY_PEOPLE: number[][] = PEOPLES.map((p) => ANIMAL_LIST.filter((a
 
 export class Civ {
   readonly cap = MAX_CITIES;
+  /** Fallen cities (drawn as ruins). */
+  ruins: { x: number; y: number; people: number; tier: number; burned: boolean; tick: number; v: number }[] = [];
   // ---- cities (SoA) ----
   readonly alive = new Uint8Array(MAX_CITIES);
   /** Culture of the inhabitants (founding people). */
@@ -351,6 +353,8 @@ export class Civ {
     }
     this.updateTier(c);
     this.politics.onFound(c);
+    // Building on a ruin clears it.
+    this.ruins = this.ruins.filter((r) => Math.hypot(r.x - x, r.y - y) > 4);
     this.log("found", from >= 0
       ? `Settlers from ${this.name(from)} founded ${this.name(c)}, a new ${PEOPLES[people].name} ${TIER_NAMES[1].toLowerCase()}.`
       : `The ${PEOPLES[people].name} founded ${this.name(c)}.`, c);
@@ -721,7 +725,7 @@ export class Civ {
       if (!this.alive[c] || this.tier[c] < 1) continue;
       const kinds = LIVESTOCK_BY_PEOPLE[this.people[c]];
       if (!kinds.length) continue;
-      const want = Math.min(12, 1 + this.tier[c] * 2);
+      const want = Math.min(6, 1 + this.tier[c]);
       for (let k = have[c]; k < want; k++) {
         const sp = kinds[this.rng.int(kinds.length)];
         const sx = this.x[c] + this.rng.range(-4, 4);
@@ -737,6 +741,9 @@ export class Civ {
   }
 
   destroyCity(c: number): void {
+    // Leave a ruin behind (scorched if it fell in war or to raids); gardens take it back over the years.
+    this.ruins.push({ x: this.x[c], y: this.y[c], people: this.people[c], tier: Math.max(1, this.tier[c]), burned: (this.flags[c] & (CityFlag.AtWar | CityFlag.Raided)) !== 0, tick: this.tick, v: c % 3 });
+    if (this.ruins.length > 24) this.ruins.shift();
     this.politics.onDestroy(c);
     for (const w of [...this.wars]) if (w.a === c || w.b === c) endWar(this, w, "ruin");
     this.raids = this.raids.filter((r) => r.a !== c && r.b !== c);
@@ -1071,6 +1078,7 @@ export class Civ {
       version: this.version + this.politics.version, cities, pairs, polities: this.polityViews(),
       wars: this.wars.map((w) => ({ a: w.a, b: w.b })),
       routes: this.routes.map((r) => ({ a: r.a, b: r.b, sea: r.sea })),
+      ruins: this.ruins.map((r) => ({ x: r.x, y: r.y, people: r.people, tier: r.tier, burned: r.burned, age: (this.tick - r.tick) / TICKS_PER_YEAR, v: r.v })),
     };
   }
 
@@ -1295,6 +1303,7 @@ export class Civ {
       chronicle: this.chronicle,
       rng: this.rng.getState(),
       gov: this.politics.toJSON(),
+      ruins: this.ruins,
     };
   }
 
@@ -1310,6 +1319,7 @@ export class Civ {
     this.history = new Map(j.history);
     this.chronicle = j.chronicle;
     this.rng.setState(j.rng);
+    this.ruins = j.ruins ?? [];
     if (j.gov) this.politics.restoreJSON(j.gov);
     else for (let c = 0; c < MAX_CITIES; c++) if (this.alive[c]) this.politics.onFound(c); // older saves
   }

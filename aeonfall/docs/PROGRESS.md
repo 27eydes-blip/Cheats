@@ -335,6 +335,69 @@ capped by the ecology), sim 0.7 ms/tick.
 `24-wildlife.png`, `25-animal-inspect.png`, `26-codex-creatures.png`
 (`node scripts/shots-animals.cjs`).
 
+## Add-on — Beautiful cities & the Dunewalker showcase ✅ (2026-12-16)
+
+- **Data** (`content/citystyles.json`): each style has a 16-colour palette (outline, ground ×2,
+  wall ramp ×3, roof ramps A/B ×3, accents ×2, trim, window) plus shared water, leaf, snow,
+  glow, fire and scorch tones. It also sets roofs per tier, streets, house sizes and which
+  special buildings unlock at which tier. Light comes from the upper left: lit left edges,
+  shaded right edges, outline last.
+- **Generator** (`render/citygen.ts`): seeded layouts per style.
+  - Streets grow from the centre, and crossings become plazas with lamps.
+  - Districts: market, docks, temple, craft and residential.
+  - Houses: more than 6 variants per tier, with mirroring, wall-tone jitter, shutters,
+    awnings and arched doors.
+  - Rare specials: temple, hall, market, library, forge, observatory, harbor and capitol.
+  - Ageing: cracks and ivy appear as a town ages. Ruins are roofless; burned ruins sit on
+    scorched ground, and old ruins grow gardens and trees.
+  - Seasons: snow on roofs in winter (frost only in the desert), autumn trees, flooded
+    streets in spring.
+  - The generator also records anchors for every live detail.
+- **Dunewalkers** (republic of the oasis): tents → mud-brick → sandstone → domes → a capital.
+  - The capital has a domed capitol with a colonnade, pavilions, a reflecting pool with a
+    fountain, a palm-lined parade avenue, obelisks and flags.
+  - Details: windcatchers, rooftop gardens, awnings, a bazaar and tethered camels.
+  - Its far icon is a dome with a banner.
+- **Live layer** (`render/citylife.ts`):
+  - Movement: chimney smoke, waving flags, rocking boats, laundry, crop ripple, swaying palms
+    (two baked frames), fountain sparkle, drifting sand and heat haze.
+  - Weather: cosmetic dust storms, deterministic from the tick.
+  - Festivals: election bunting, a parade and confetti.
+  - Night: lit windows (most go dark late at night), street lamps and torches, as a core
+    pixel with soft halos.
+- **Camera**: smooth eased zoom.
+  - Level of detail: an icon when far, a cluster sprite in between, full buildings up close,
+    with cross-fades.
+  - Name banners are ribbons with a waving flag of the polity's colours.
+- **Photo mode** (camera button or `P`): hides the UI, pauses, frees the camera, can toggle
+  labels and saves a 2× PNG.
+- **Sim**:
+  - Destroyed cities leave ruins (burned when lost to war or raids). Ruins are saved and
+    cleared when a new town is founded on top.
+  - Livestock per city was cut to 1 + tier, at most 6.
+  - Animals and folk are drawn at 0.6× and 0.7× so they sit at the scale of the houses.
+- **Tests**: `tests/cityart.test.ts` (11) and `tests/citygen.test.ts`.
+  - Palette compliance in every season and level of wear.
+  - At least 6 house variants per style and tier.
+  - Specials by tier, districts and docks, winter snow.
+  - Wear and ruins (scorch, green, no roofs, no lights).
+  - The Dunewalker tiers (tents, teal domes, capitol, pool, avenue, palm frames, camels).
+  - Lights and flags, cluster LOD, the dust-storm rhythm, determinism, and grayscale
+    readability.
+  - Full suite: 133/133.
+
+**Performance**: `bench-civ.cjs` 60.2 / 60.1 / 59.7 fps, p95 16.7–16.8 ms, about 1.45k
+agents. Baked city sprites are kept in an LRU cache (160 entries); the live details are a
+few hundred fillRects.
+
+**Screenshots** (`docs/screenshots/cities/`):
+- `node scripts/city-styles.cjs`: `showcase.png` and `showcase-gray.png` (5 styles × tiers
+  1/3/5 × day/night/winter, plus wear, ruins and icons), `dunewalkers.png` and
+  `dunewalkers-gray.png` (tiers 1–5 × day, dusk, night, dust storm, election festival),
+  `lod.png`.
+- `node scripts/shots-cities.cjs`: `world-lod-*`, `world-p{0..4}-day/night`,
+  `world-photo-mode.png`, `world-photo-2x.png`.
+
 ## Next: Milestone 3 — Life
 
 Plants that grow and spread, herbivore/predator food webs, hunger and reproduction, fire and the

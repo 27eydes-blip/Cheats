@@ -2,6 +2,7 @@ import { synth } from "../audio/synth";
 import { POWER_BY_ID } from "../content/powers";
 import type { Game } from "../game";
 import { showChronicle, showCodex } from "./peoples";
+import { togglePhoto } from "./photo";
 import { h, icon, iconURL, toast } from "./dom";
 
 /** Left column: undo, pause/play, time speed, inspect, and placeholders for later panels. */
@@ -89,6 +90,10 @@ export class SideColumn {
         class: "px-btn", title: "Codex — peoples and creatures", "aria-label": "Codex", "data-side": "codex",
         onclick: () => { synth.click(); showCodex(game); },
       }, icon("codex")),
+      h("button", {
+        class: "px-btn", title: "Photo mode (P): hide the interface, pause, frame a shot and save a 2× PNG", "aria-label": "Photo mode", "data-side": "photo",
+        onclick: () => { synth.click(); togglePhoto(game); },
+      }, icon("camera")),
       soon("stats", "World stats", 3),
       soon("atlas", "Atlas", 7),
     );

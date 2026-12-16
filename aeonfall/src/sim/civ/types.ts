@@ -141,6 +141,18 @@ export interface CivView {
   pairs: Int8Array;
   wars: { a: number; b: number }[];
   routes: { a: number; b: number; sea: boolean }[];
+  /** Fallen cities (years since they fell). */
+  ruins: RuinView[];
+}
+
+export interface RuinView {
+  x: number;
+  y: number;
+  people: number;
+  tier: number;
+  burned: boolean;
+  age: number;
+  v: number;
 }
 
 export interface CivEvent {
