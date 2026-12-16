@@ -157,7 +157,7 @@ const needsNiche = () => ME && !isAdmin() && !ME.niche;
 
 const VIEWS = [
   ['home', 'Home'], ['call', 'Call'], ['leads', 'Leads'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['stats', 'Stats'], ['compliance', 'Compliance'],
-  ['mypay', 'My pay', 'caller'], ['money', 'Money', true], ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true], ['activity', 'Activity', true],
+  ['niche', 'Niche', 'caller'], ['mypay', 'My pay', 'caller'], ['money', 'Money', true], ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true], ['activity', 'Activity', true],
 ];
 // Stats: callers see only their own numbers. The Leaderboard is everyone's (callers only, never owners).
 const viewLabel = (k, label) => (k === 'stats' ? (isAdmin() ? 'Team stats' : 'My stats') : label);
@@ -211,7 +211,6 @@ function openMore() {
       tile(k, viewLabel(k, label), { href: `#/${k}`, 'data-view': k, 'aria-current': k === now ? 'page' : null, onclick: () => d.close() }))),
     el('p', { class: 'more-who', text: $('#who').textContent }),
     el('div', { class: 'more-grid' },
-      isAdmin() ? null : tile('niche', 'Niche', { href: '#/niche', 'aria-current': now === 'niche' ? 'page' : null, onclick: () => d.close() }),
       tile('password', 'Password', { type: 'button', onclick: () => $('#pw-btn').click() }),
       tile('signout', 'Sign out', { type: 'button', onclick: () => { d.close(); $('#logout').click(); } }))));
 }
@@ -247,7 +246,7 @@ async function route() {
   put(view, el('p', { class: 'muted', text: 'Loading…' }));
   const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewBoard, stats: viewLeaderboard, compliance: viewCompliance, money: viewMoney, payouts: viewPayouts, mypay: viewMyPay, niche: viewNiche, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
   try { await fn(view); } catch (e) { put(view, errorBox(e)); }
-  const v = VIEWS.find((x) => x[0] === name) || (name === 'niche' && !isAdmin() ? ['niche', 'Your niche'] : ['home', 'Home']);
+  const v = VIEWS.find((x) => x[0] === name) || ['home', 'Home'];
   document.title = `${viewLabel(v[0], v[1])} | Command Center`;
 }
 
@@ -1409,12 +1408,24 @@ async function viewNiche(view, first = false) {
     return b;
   };
   const open = d.niches.filter((n) => n.open).length;
+  // The Niche section looks like the picker people see right after they are approved: the same
+  // welcome-style explanation and the same cards, with their own niche marked at the top.
+  const how = [
+    ['Pick a kind of business', 'Each niche is one kind of local business, like Plumbers or Roofers. You call only that kind.'],
+    [`Up to ${d.cap} people per niche`, 'Every business goes to one of you only, so your list is yours alone. Nobody sees who else is in a niche.'],
+    [`Up to ${d.perCaller} leads, topped up daily`, 'Your list fills right away and new businesses are added every morning.'],
+    ['Switch any time', 'Pick any open niche. Your uncalled leads go back to the pool; meetings you booked stay yours.'],
+  ];
   put(view, el('div', { class: 'panel niche-page' },
-    el('h1', { text: first ? 'Pick your niche' : 'Your niche' }),
+    el('h1', { text: first ? 'Pick your niche' : 'Niche' }),
     el('p', { class: 'muted', text: first
       ? `Welcome to the team, ${ME.name.split(' ')[0]}. Pick the kind of business you want to call. Up to ${d.cap} people can work each niche, and every business goes to one of you only, so your list is yours alone. Your list fills with up to ${d.perCaller} businesses right away and tops up every morning. You can switch to another open niche later.`
-      : `${d.niche ? `You call ${d.niche}. ` : ''}You can switch to any open niche whenever you like. Up to ${d.cap} people work each niche, each with their own private list.` }),
+      : 'The kind of business you call. You picked it when you joined, and you can switch to any open niche here whenever you like.' }),
+    !first && d.niche ? el('div', { class: 'niche-now', role: 'status' }, el('span', { class: 'small muted', text: 'Your niche' }), el('b', { text: d.niche }),
+      el('span', { class: 'small muted', text: `${plural(d.releasable, 'open lead')} on your list` })) : null,
+    first ? null : el('ol', { class: 'niche-how' }, how.map(([t, x]) => el('li', {}, el('b', { text: t }), el('span', { text: x })))),
     open ? null : el('p', { class: 'form-status error', text: 'Every niche is full right now. Ask an owner to free up a spot.' }),
+    first ? null : el('h2', { class: 'niche-sub', text: d.niche ? 'Switch to another niche' : 'Pick a niche' }),
     el('div', { class: 'niche-grid', role: 'list' }, d.niches.map((n) => el('div', { role: 'listitem' }, card(n)))), st));
 }
 

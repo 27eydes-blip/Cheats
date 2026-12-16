@@ -596,6 +596,15 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
 .niche-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .75rem; margin-top: 1.25rem; text-align: left; }
 .niche-pick { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; width: 100%; min-height: 4.25rem; padding: .85rem 1rem; border: 1px solid var(--ice-2); border-radius: 14px; background: #fff; color: var(--ivory); font: inherit; text-align: left; cursor: pointer; transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
 .niche-pick b { font-weight: 600; }
+.niche-now { display: inline-flex; flex-direction: column; align-items: center; gap: .2rem; margin-top: 1rem; padding: .9rem 1.75rem; border: 1px solid var(--gold); border-radius: 14px; background: var(--ice); }
+.niche-now b { font-size: 1.25rem; font-weight: 600; }
+.niche-how { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; margin: 1.25rem 0 0; padding: 0; list-style: none; counter-reset: how; text-align: left; }
+.niche-how li { counter-increment: how; display: flex; flex-direction: column; gap: .25rem; padding: .85rem 1rem; border: 1px solid var(--ice-2); border-radius: 14px; background: #fff; }
+.niche-how li::before { content: counter(how); display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--ice); color: var(--gold); font-weight: 700; font-size: .85rem; }
+.niche-how b { font-weight: 600; }
+.niche-how span { font-size: .875rem; color: var(--muted, inherit); }
+.niche-sub { margin: 1.75rem 0 0; font-size: 1.1rem; }
+@media (max-width: 30rem) { .niche-how { grid-template-columns: 1fr; } }
 .niche-pick span { font-size: .8rem; color: var(--gold); font-weight: 600; }
 .niche-pick:hover:not([disabled]), .niche-pick:focus-visible { border-color: var(--gold); box-shadow: 0 4px 14px rgba(31, 45, 68, .12); transform: translateY(-1px); }
 .niche-pick.mine { border-color: var(--gold); background: var(--ice); cursor: default; }

@@ -147,11 +147,11 @@ async function nicheChoices(env, userId) {
   });
 }
 const int = (v) => (Number.isInteger(Number(v)) ? Number(v) : NaN);
-// a YYYY-MM-DD date from a form, as noon Eastern on that day; between 2020 and a year from now
+// a YYYY-MM-DD date from a form, as the start of that day in Eastern time (so a payment dated today counts right away, even before noon); between 2020 and a year from now
 function dayAt(v, msg) {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v).split('-').map(Number) : null;
   if (!day) throw new HttpError(400, msg);
-  const t = zonedToUtc(day[0], day[1], day[2], 12 * 60, MEETINGS.timezone);
+  const t = zonedToUtc(day[0], day[1], day[2], 0, MEETINGS.timezone);
   if (!(t > Date.UTC(2020, 0, 1) && t < now() + 366 * 86400e3)) throw new HttpError(400, 'Pick a date between 2020 and a year from now.');
   return t;
 }
