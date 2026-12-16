@@ -5,49 +5,81 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Writing Checker</title>
 <style>
-  :root { --bg:#fafaf8; --fg:#1d1d1b; --muted:#6b6b66; --card:#fff; --line:#e4e3de;
-          --hi1:#ffe08a; --hi2:#ffc4b8; --hi3:#c8e3ff; --hi4:#d9f2c7; --accent:#2f5bd3; }
+  /* Okabe-Ito colors: distinguishable with common color-vision deficiencies.
+     Each category also has its own underline style, so color is never the only cue. */
+  :root { --bg:#fafaf8; --fg:#1d1d1b; --muted:#5f5f5a; --card:#fff; --line:#dcdbd5; --accent:#2f5bd3; --warn:#fff3cd;
+          --vocab:#E69F00; --vocab-bg:#fdebc8; --phrases:#D55E00; --phrases-bg:#f9d6c4;
+          --lists:#CC79A7; --lists-bg:#f4dcea; --dashes:#0072B2; --dashes-bg:#d3e6f4;
+          --format:#56B4E9; --format-bg:#dcf0fb; --framing:#009E73; --framing-bg:#cdeee2; --ok:#1b7a45; --off:#b2401a; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#161615; --fg:#ecebe6; --muted:#9a9993; --card:#1f1f1d; --line:#33332f;
-            --hi1:#6b5617; --hi2:#6e3329; --hi3:#1f4466; --hi4:#30512a; --accent:#7d9cff; }
+    :root { --bg:#161615; --fg:#ecebe6; --muted:#a3a29c; --card:#1f1f1d; --line:#3a3a35; --accent:#8aa6ff; --warn:#4a3d12;
+            --vocab:#f2b93b; --vocab-bg:#4d3a10; --phrases:#ff8a4c; --phrases-bg:#55291a;
+            --lists:#e39bc4; --lists-bg:#4b2a3d; --dashes:#5aaee8; --dashes-bg:#173a55;
+            --format:#8fd0f5; --format-bg:#1d4256; --framing:#3fd0a3; --framing-bg:#14473a; --ok:#5fd394; --off:#ff9a73; }
   }
   * { box-sizing:border-box; }
   body { margin:0; font:16px/1.55 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--fg); }
   main { max-width:900px; margin:0 auto; padding:28px 20px 60px; }
+  body.wide main { max-width:1300px; }
   h1 { font-size:1.6rem; margin:0 0 4px; }
+  h2 { font-size:1.15rem; margin:28px 0 8px; }
+  h3 { font-size:.95rem; margin:0 0 6px; color:var(--muted); }
   p.sub { color:var(--muted); margin:0 0 20px; }
+  label.field { display:block; font-weight:600; margin:0 0 6px; }
   textarea { width:100%; min-height:240px; padding:14px; font:inherit; border:1px solid var(--line);
              border-radius:10px; background:var(--card); color:var(--fg); resize:vertical; }
   button { margin-top:10px; padding:10px 18px; font:inherit; font-weight:600; border:0; border-radius:8px;
            background:var(--accent); color:#fff; cursor:pointer; }
+  @media (prefers-color-scheme: dark) { button { color:#111; } }
+  button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); padding:7px 14px; margin-right:8px; }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:22px 0; }
   .stat { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
   .stat b { display:block; font-size:1.4rem; }
   .stat span { color:var(--muted); font-size:.85rem; }
-  #out { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; white-space:pre-wrap; }
-  mark { border-radius:3px; padding:0 1px; color:inherit; cursor:help; }
-  mark.cat-vocab { background:var(--hi1); } mark.cat-phrases, mark.cat-lists { background:var(--hi2); }
-  mark.cat-dashes, mark.cat-format { background:var(--hi3); } mark.cat-framing { background:var(--hi4); }
+  .pane { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .views { display:grid; gap:14px; }
+  .views.side { grid-template-columns:1fr 1fr; }
+  .views.side .pane { max-height:70vh; overflow:auto; }
+  @media (max-width:700px) { .views.side { grid-template-columns:1fr; } }
+  /* highlights: tinted background + category-specific underline */
+  mark { color:inherit; border-radius:3px; padding:0 1px; cursor:help; text-decoration-thickness:2px; text-underline-offset:3px; }
+  .cat-vocab   { background:var(--vocab-bg);   text-decoration:underline solid var(--vocab); }
+  .cat-phrases { background:var(--phrases-bg); text-decoration:underline wavy var(--phrases); }
+  .cat-lists   { background:var(--lists-bg);   text-decoration:underline double var(--lists); }
+  .cat-dashes  { background:var(--dashes-bg);  text-decoration:underline dotted var(--dashes); text-decoration-thickness:3px; }
+  .cat-format  { background:var(--format-bg);  text-decoration:underline dashed var(--format); }
+  .cat-framing { background:var(--framing-bg); text-decoration:underline solid var(--framing); text-decoration-thickness:4px; }
+  mark.pulse { animation:pulse 1.4s ease-out 2; }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 var(--accent); } 70% { box-shadow:0 0 0 8px transparent; } 100% { box-shadow:0 0 0 0 transparent; } }
+  @media (prefers-reduced-motion: reduce) { mark.pulse { animation:none; outline:3px solid var(--accent); } }
+  .vague { display:inline-block; width:100%; outline:2px dashed var(--muted); outline-offset:4px; border-radius:4px; margin:2px 0; }
+  .vague::before { content:"Vague paragraph: very few names, numbers, or quotes"; display:block; font-size:.75rem; color:var(--muted); }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:.85rem; color:var(--muted); margin:10px 0; }
+  .legend mark { cursor:default; margin-right:4px; }
+  .legend .vg { display:inline-block; width:14px; height:12px; outline:2px dashed var(--muted); margin-right:6px; vertical-align:-1px; }
+  ul.notes { padding-left:20px; } ul.notes li { margin:6px 0; }
+  ul.flags { padding-left:20px; } ul.flags li { margin:8px 0; }
+  .flags button { margin:2px 4px 2px 0; padding:2px 8px; font-size:.88rem; font-weight:500; border-radius:6px; }
+  .hidden { display:none !important; }
+  .warn { background:var(--warn); border-radius:8px; padding:8px 12px; margin:0 0 10px; }
+  .disclaimer { background:var(--card); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:10px 14px; margin:0 0 20px; font-size:.93rem; }
+  details { margin-top:14px; } summary { cursor:pointer; color:var(--accent); font-weight:600; }
   fieldset { border:1px solid var(--line); border-radius:10px; margin:14px 0 0; padding:8px 14px 12px; }
   fieldset label { display:inline-block; margin:4px 16px 0 0; font-size:.92rem; cursor:pointer; }
-  .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:.85rem; color:var(--muted); margin:10px 0; }
-  .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:4px; }
-  ul.notes { padding-left:20px; } ul.notes li { margin:6px 0; }
-  h2 { font-size:1.15rem; margin:28px 0 8px; }
-  .hidden { display:none; }
-  .warn { background:var(--hi1); border-radius:8px; padding:8px 12px; margin:0 0 10px; }
-  .vague { display:block; outline:2px dashed var(--muted); outline-offset:4px; border-radius:4px; margin:2px 0; }
-  .vague::before { content:"Vague paragraph: very few names, numbers, or quotes"; display:block; font-size:.75rem; color:var(--muted); }
-  details { margin-top:14px; } summary { cursor:pointer; color:var(--accent); font-weight:600; }
   table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  caption { text-align:left; color:var(--muted); font-size:.85rem; padding:0 0 6px; }
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-size:.92rem; }
   th { color:var(--muted); font-weight:600; }
-  .ok { color:#2e8540; } .off { color:#c0392b; font-weight:600; }
+  .ok { color:var(--ok); } .off { color:var(--off); font-weight:600; }
   .bars { display:flex; align-items:flex-end; gap:3px; height:110px; padding:10px; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow-x:auto; }
   .bars div { flex:1 0 8px; max-width:28px; background:var(--accent); border-radius:3px 3px 0 0; opacity:.8; }
   .facts li { margin:6px 0; list-style:none; } .facts { padding-left:4px; }
   .facts label { cursor:pointer; } .facts em { color:var(--muted); font-style:normal; font-size:.85rem; }
-  .words span { display:inline-block; margin:3px 4px 0 0; padding:1px 7px; border-radius:20px; background:var(--hi1); font-size:.88rem; }
+  .words span { display:inline-block; margin:3px 4px 0 0; padding:1px 7px; border-radius:20px; background:var(--vocab-bg); font-size:.88rem; }
+  #tip { position:absolute; z-index:10; max-width:320px; background:var(--fg); color:var(--bg); padding:8px 10px; border-radius:8px; font-size:.88rem; line-height:1.4; box-shadow:0 4px 14px rgba(0,0,0,.25); }
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  #selftest { white-space:pre-wrap; font:13px/1.5 ui-monospace, monospace; }
 </style>
 </head>
 <body>
@@ -55,25 +87,37 @@
   <h1>Writing Checker</h1>
   <p class="sub">Paste your draft. This page marks patterns readers often link to AI writing and explains each one. It doesn't rewrite anything, so the edits are yours to make. Nothing leaves your browser.</p>
 
+  <label class="field" for="in">Your draft</label>
   <textarea id="in" placeholder="Paste your new draft here..."></textarea>
   <details id="pastbox">
     <summary>Optional: compare to your past writing</summary>
     <p class="sub" style="margin:8px 0">Paste things you wrote before, like old essays or assignments. 500 or more words gives the best comparison. The checker shows where this draft doesn't sound like you.</p>
+    <label class="field" for="past">Your past writing</label>
     <textarea id="past" placeholder="Paste your earlier writing here..." style="min-height:160px"></textarea>
     <label class="sub" style="display:block;margin-top:6px"><input type="checkbox" id="remember"> Remember this on this device (saved only in your browser)</label>
   </details>
   <fieldset id="cats"><legend class="sub" style="margin:0">Check for (untick any you don't want flagged):</legend></fieldset>
   <button id="go">Check it</button>
 
-  <section id="results" class="hidden">
+  <section id="results" class="hidden" aria-labelledby="resultsHead">
+    <h2 id="resultsHead" class="sr-only">Results</h2>
+    <p id="summary" class="sr-only" aria-live="polite"></p>
     <div class="grid" id="stats"></div>
+    <button class="secondary" id="copyBtn" type="button">Copy report</button>
+    <span id="copyStatus" class="sub" aria-live="polite"></span>
 
     <h2>What to look at</h2>
     <ul class="notes" id="notes"></ul>
 
+    <div id="flagsWrap" class="hidden">
+      <h2>Each flagged spot</h2>
+      <p class="sub" style="margin:0 0 8px">Click one to jump to it in your text.</p>
+      <ul class="flags" id="flags"></ul>
+    </div>
+
     <h2>Sentence rhythm</h2>
-    <p class="sub" style="margin:0 0 8px">One bar per sentence. If the bars are all about the same height, the writing reads flat. Hover over a bar to see the sentence.</p>
-    <div class="bars" id="bars"></div>
+    <p class="sub" style="margin:0 0 8px">One bar per sentence. If the bars are all about the same height, the writing reads flat. Hover over or tap a bar to see the sentence.</p>
+    <div class="bars" id="bars" role="img"></div>
 
     <div id="factsWrap" class="hidden">
       <h2>Fact-check list</h2>
@@ -94,10 +138,17 @@
 
     <h2>Your text, marked up</h2>
     <div class="legend" id="legend"></div>
-    <p class="sub" style="margin:0 0 8px">Hover over or tap a highlight to see why it was flagged.</p>
-    <div id="out"></div>
+    <p class="sub" style="margin:0 0 8px">Hover over, tap, or Tab to a highlight to see why it was flagged.
+      <button class="secondary" id="sideBtn" type="button" aria-pressed="false" style="margin:6px 0 0">Show original side by side</button></p>
+    <div class="views" id="views">
+      <div id="origWrap" class="hidden"><h3>Original (unchanged)</h3><div class="pane" id="orig" aria-label="Original text"></div></div>
+      <div><h3 id="outHead" class="hidden">Marked up</h3><div class="pane" id="out" aria-label="Your text with style hints highlighted"></div></div>
+    </div>
   </section>
+  <section id="selftestWrap" class="hidden"><h2>Self-test</h2><div class="pane" id="selftest"></div></section>
 </main>
+<div id="tip" role="tooltip" hidden></div>
+
 
 <script>
 /* ===================== RULE CONFIG =====================
@@ -201,7 +252,7 @@ const RULES = [
 const ruleById = Object.fromEntries(RULES.map(r => [r.id, r]));
 let enabledCats = new Set(Object.keys(CATEGORIES));   // toggled by the checkboxes (not saved anywhere)
 
-const esc = s => s.replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const mean = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
 const stdev = a => { if (a.length<2) return 0; const m=mean(a); return Math.sqrt(mean(a.map(x=>(x-m)**2))); };
 const count = (t,re) => (t.match(re)||[]).length;
@@ -394,12 +445,16 @@ function features(text) {
   };
 }
 
+// Tooltip text: the explanation, prefixed with the rule name unless the explanation already starts with it.
+const bare = x => x.toLowerCase().replace(/["“”]/g, "");
+const tipText = r => bare(r.explain).startsWith(bare(r.label)) ? r.explain : `${r.label}: ${r.explain}`;
 function render(text, hits, vagueParas) {
   const ev=[];
   const paraOf = pos => vagueParas.find(p=>pos>=p.s && pos<p.e);
-  hits.forEach(h => { const p1=paraOf(h.s), p2=paraOf(h.e-1); if (p1!==p2) return;
-    ev.push({pos:h.s, o:3, html:`<mark class="cat-${h.cat}" title="${esc(h.rule.explain)}">`}, {pos:h.e, o:0, html:"</mark>"}); });
-  vagueParas.forEach(p => ev.push({pos:p.s, o:2, html:`<span class="vague" title="Only ${p.concrete} of ${p.total} words are specific (names, numbers, dates, quotes). Add a specific example, a source, or something from class.">`}, {pos:p.e, o:1, html:"</span>"}));
+  hits.forEach((h, i) => { const p1=paraOf(h.s), p2=paraOf(h.e-1); if (p1!==p2) return;
+    ev.push({pos:h.s, o:3, html:`<mark id="hit-${i}" class="cat-${h.cat}" tabindex="0" data-tip="${esc(tipText(h.rule))}">`},
+            {pos:h.e, o:0, html:`<span class="sr-only"> (style hint: ${esc(h.rule.label)})</span></mark>`}); });
+  vagueParas.forEach(p => ev.push({pos:p.s, o:2, html:`<span class="vague" tabindex="0" data-tip="Only ${p.concrete} of ${p.total} words are specific (names, numbers, dates, quotes). Add a specific example, a source, or something from class.">`}, {pos:p.e, o:1, html:"</span>"}));
   ev.sort((a,b)=>a.pos-b.pos || a.o-b.o);
   let html="", pos=0;
   for (const e of ev) { html+=esc(text.slice(pos,e.pos))+e.html; pos=e.pos; }
@@ -416,25 +471,26 @@ function analyze(text) {
   const repeatStarts=Object.entries(starts).filter(([,n])=>n>=3);
   const by={}; Object.keys(CATEGORIES).forEach(k=>by[k]=0); hits.forEach(h=>by[h.cat]++);
 
-  const notes=[];
-  if (f.cv<0.35 && f.sents>=5) notes.push(`Your sentences are all about the same length (around ${f.avg.toFixed(0)} words each). Detectors call this low "burstiness." Mix in some short ones and a few longer ones.`);
-  if (pcv!==null && pcv<0.25) notes.push("Your paragraphs are almost the same size. Real writing usually varies more.");
-  if (repeatStarts.length) notes.push("Several sentences start the same way: "+repeatStarts.map(([w,n])=>`"${w}..." (${n}x)`).join(", ")+".");
-  if (by.vocab>=3) notes.push(`${by.vocab} stiff or overused words. One here and there is fine, but this many stands out. Swap them for words you'd actually say out loud.`);
-  if (by.phrases+by.lists>=2) notes.push("Several formula phrases. Cut them, or replace them with your actual reasoning.");
-  if (by.framing) notes.push("Generic opener, closer, or chatbot filler found. Open with something specific to your topic, and end on your own point, not a recap.");
-  if (vague.length) notes.push(`${vague.length} paragraph${vague.length>1?"s have":" has"} very few names, numbers, dates, or quotes. Vague, general claims are one of the main things teachers notice. Add a specific example, a source, or something from class.`);
-  if (f.firstPerson===0 && f.words>150) notes.push("There's no first-person voice at all. If the assignment allows it, add your own view or experience.");
-  if (f.contractions===0 && f.words>200) notes.push("No contractions at all (don't, it's, can't). That's normal for formal essays, but if you usually use them, the draft will read stiffer than you.");
+  // Each note: text (shown on screen) and report (for "Copy report": never quotes the draft).
+  const notes=[], note=(text, report=text)=>notes.push({text, report});
+  if (f.cv<0.35 && f.sents>=5) note(`Your sentences are all about the same length (around ${f.avg.toFixed(0)} words each). Detectors call this low "burstiness." Mix in some short ones and a few longer ones.`);
+  if (pcv!==null && pcv<0.25) note("Your paragraphs are almost the same size. Real writing usually varies more.");
+  if (repeatStarts.length) note("Several sentences start the same way: "+repeatStarts.map(([w,n])=>`"${w}..." (${n}x)`).join(", ")+".", `${repeatStarts.length} sentence opening(s) repeated 3+ times.`);
+  if (by.vocab>=3) note(`${by.vocab} stiff or overused words. One here and there is fine, but this many stands out. Swap them for words you'd actually say out loud.`);
+  if (by.phrases+by.lists>=2) note("Several formula phrases. Cut them, or replace them with your actual reasoning.");
+  if (by.framing) note("Generic opener, closer, or chatbot filler found. Open with something specific to your topic, and end on your own point, not a recap.");
+  if (vague.length) note(`${vague.length} paragraph${vague.length>1?"s have":" has"} very few names, numbers, dates, or quotes. Vague, general claims are one of the main things teachers notice. Add a specific example, a source, or something from class.`);
+  if (f.firstPerson===0 && f.words>150) note("There's no first-person voice at all. If the assignment allows it, add your own view or experience.");
+  if (f.contractions===0 && f.words>200) note("No contractions at all (don't, it's, can't). That's normal for formal essays, but if you usually use them, the draft will read stiffer than you.");
   const reps = repeatedPhrases(text);
-  if (reps.length) notes.push(`Repeated phrases: ${reps.slice(0,4).map(r=>`"${r.phrase}" (${r.count}x)`).join(", ")}. Repeating a key name is fine, but repeated wording can make the draft feel padded.`);
+  if (reps.length) note(`Repeated phrases: ${reps.slice(0,4).map(r=>`"${r.phrase}" (${r.count}x)`).join(", ")}. Repeating a key name is fine, but repeated wording can make the draft feel padded.`, `${reps.length} phrase(s) of 3+ words used 2+ times.`);
   const tr = transitionUse(text), heavy = Object.entries(tr.used).filter(([,n]) => n >= 3);
-  if (heavy.length) notes.push(`Over-used transition${heavy.length>1?"s":""}: ${heavy.map(([t,n])=>`"${t}" starts ${n} sentences`).join(", ")}.`);
-  else if (tr.sents >= 6 && tr.share > 0.25) notes.push(`${Math.round(tr.share*100)}% of sentences open with a transition word (however, also, therefore...). Try starting more of them with the actual subject.`);
-  notes.push("Check every quote, statistic, and source against the real thing. Made-up citations are the fastest way to get caught.");
-  if (hits.length===0 && !vague.length && notes.length===1) notes.unshift("Nothing major flagged. Nice.");
+  if (heavy.length) note(`Over-used transition${heavy.length>1?"s":""}: ${heavy.map(([t,n])=>`"${t}" starts ${n} sentences`).join(", ")}.`);
+  else if (tr.sents >= 6 && tr.share > 0.25) note(`${Math.round(tr.share*100)}% of sentences open with a transition word (however, also, therefore...). Try starting more of them with the actual subject.`);
+  note("Check every quote, statistic, and source against the real thing. Made-up citations are the fastest way to get caught.");
+  if (hits.length===0 && !vague.length && notes.length===1) notes.unshift({text:"Nothing major flagged. Nice.", report:"Nothing major flagged."});
 
-  return { html:render(text,hits,vague), notes, f, reps, stats:[
+  return { html:render(text,hits,vague), hits, dens, vague, notes, f, reps, stats:[
     [f.words,"words"], [f.sents,"sentences"], [f.avg.toFixed(1),"avg words / sentence"],
     [(f.cv*100).toFixed(0)+"%","sentence length variety (higher is more natural)"],
     [f.grade.toFixed(1),"reading grade level (Flesch-Kincaid)"],
@@ -503,48 +559,134 @@ function savePast() { try { remEl.checked ? localStorage.setItem("wc-past", past
 remEl.onchange=savePast; pastEl.oninput=()=>{ if (remEl.checked) savePast(); };
 
 // Category checkboxes + legend, built from the config.
-const LEGEND_BG = { vocab:"--hi1", phrases:"--hi2", lists:"--hi2", dashes:"--hi3", format:"--hi3", framing:"--hi4" };
 document.getElementById("cats").insertAdjacentHTML("beforeend", Object.entries(CATEGORIES).map(([k,label]) =>
   `<label><input type="checkbox" data-cat="${k}" checked> ${esc(label)}</label>`).join(""));
 document.getElementById("legend").innerHTML = Object.entries(CATEGORIES).map(([k,label]) =>
-  `<span><i style="background:var(${LEGEND_BG[k]})"></i>${esc(label)}</span>`).join("") +
-  `<span><i style="outline:2px dashed var(--muted)"></i>Vague paragraph</span>`;
+  `<span><mark class="cat-${k}" aria-hidden="true">Aa</mark>${esc(label)}</span>`).join("") +
+  `<span><i class="vg" aria-hidden="true"></i>Vague paragraph</span>`;
 document.getElementById("cats").addEventListener("change", e => {
   const k = e.target.dataset.cat; if (!k) return;
   e.target.checked ? enabledCats.add(k) : enabledCats.delete(k);
   if (!document.getElementById("results").classList.contains("hidden")) document.getElementById("go").click();
 });
 
-document.getElementById("go").onclick = () => {
-  const t=document.getElementById("in").value; if (!t.trim()) return;
-  const r=analyze(t);
-  document.getElementById("out").innerHTML=r.html;
-  document.getElementById("notes").innerHTML=r.notes.map(n=>`<li>${esc(n)}</li>`).join("");
-  document.getElementById("stats").innerHTML=r.stats.map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+// ===================== UI =====================
+const $ = id => document.getElementById(id);
+let last = null;   // last results, used by "Copy report"
+
+function runCheck() {
+  const t=$("in").value; if (!t.trim()) return;
+  const r=analyze(t), past=$("past").value;
+  const v = past.trim() ? compareVoice(past,t) : null;
+  if (v && Math.abs(v.gradeGap) >= 3) {
+    const msg=`Reading level: this draft is about grade ${v.b.grade.toFixed(1)}, but your past writing is about grade ${v.a.grade.toFixed(1)}. A jump that big is easy for a reader who knows your writing to notice.`;
+    r.notes.unshift({text:msg, report:msg});
+  }
+  last = { r, v };
+
+  $("stats").innerHTML=r.stats.map(([val,l])=>`<div class="stat"><b>${esc(String(val))}</b><span>${esc(l)}</span></div>`).join("");
+  $("notes").innerHTML=r.notes.map(n=>`<li>${esc(n.text)}</li>`).join("");
+  $("summary").textContent=`Checked ${r.f.words} words. Pattern density ${r.dens.toFixed(1)} per 100 words (${densityLabel(r.dens)}). ${r.hits.length} highlighted spot(s), ${r.vague.length} vague paragraph(s).`;
+
+  // Flag list grouped by rule; each button jumps to its highlight.
+  const groups = new Map();
+  r.hits.forEach((h,i) => { if (!groups.has(h.rule.id)) groups.set(h.rule.id, []); groups.get(h.rule.id).push(i); });
+  $("flags").innerHTML=[...groups].map(([id, idx]) => { const rule=ruleById[id];
+    return `<li><b>${esc(rule.label)}</b> <span class="sub">(${idx.length}, ${rule.weight} weight)</span><br>` +
+      idx.map(i=>`<button class="secondary" type="button" data-jump="${i}" aria-label="Jump to: ${esc(t.slice(r.hits[i].s, r.hits[i].e))}">${esc(t.slice(r.hits[i].s, r.hits[i].e).slice(0,40))}</button>`).join("") + `</li>`; }).join("");
+  $("flagsWrap").classList.toggle("hidden", !r.hits.length);
+
   const sents=sentences(t), lens=sents.map(s=>s.split(/\s+/).length), mx=Math.max(...lens,1);
-  document.getElementById("bars").innerHTML=sents.map((s,i)=>`<div style="height:${Math.max(4,lens[i]/mx*100)}%" title="${lens[i]} words: ${esc(s.slice(0,120))}"></div>`).join("");
+  $("bars").innerHTML=sents.map((s,i)=>`<div style="height:${Math.max(4,lens[i]/mx*100)}%" data-tip="${lens[i]} words: ${esc(s.slice(0,120))}"></div>`).join("");
+  $("bars").setAttribute("aria-label", `Sentence lengths in words: ${lens.join(", ")}`);
+
   const facts=factItems(t);
-  document.getElementById("facts").innerHTML=facts.map(([k,v],i)=>`<li><label><input type="checkbox"> <em>${k}:</em> ${esc(v)}</label></li>`).join("");
-  document.getElementById("factsWrap").classList.toggle("hidden", !facts.length);
-  const past=document.getElementById("past").value, voice=document.getElementById("voice");
-  if (past.trim()) {
-    const v=compareVoice(past,t);
-    document.getElementById("voiceScore").textContent=`${v.verdict} (${v.match} of ${v.total} measures are close.)`;
-    const warn=document.getElementById("voiceWarn");
-    warn.textContent = v.a.words<300 ? `Heads up: your past sample is only ${v.a.words} words. Under 300 words the comparison is unreliable; 500 or more works best.` : "";
-    warn.classList.toggle("hidden", v.a.words>=300);
-    if (Math.abs(v.gradeGap) >= 3) {
-      const li=document.createElement("li");
-      li.textContent=`Reading level: this draft is about grade ${v.b.grade.toFixed(1)}, but your past writing is about grade ${v.a.grade.toFixed(1)}. A jump that big is easy for a reader who knows your writing to notice.`;
-      document.getElementById("notes").prepend(li);
-    }
-    document.getElementById("voiceTable").innerHTML=v.table;
-    document.getElementById("newWords").innerHTML=v.fresh.map(w=>`<span>${esc(w)}</span>`).join("");
-    document.getElementById("newWordsWrap").classList.toggle("hidden", !v.fresh.length);
-    voice.classList.remove("hidden");
-  } else voice.classList.add("hidden");
-  document.getElementById("results").classList.remove("hidden");
+  $("facts").innerHTML=facts.map(([k,val])=>`<li><label><input type="checkbox"> <em>${esc(k)}:</em> ${esc(val)}</label></li>`).join("");
+  $("factsWrap").classList.toggle("hidden", !facts.length);
+
+  if (v) {
+    $("voiceScore").textContent=`${v.verdict} (${v.match} of ${v.total} measures are close.)`;
+    $("voiceWarn").textContent = v.a.words<300 ? `Heads up: your past sample is only ${v.a.words} words. Under 300 words the comparison is unreliable; 500 or more works best.` : "";
+    $("voiceWarn").classList.toggle("hidden", v.a.words>=300);
+    $("voiceTable").innerHTML=`<caption>Your past writing compared with this draft</caption>`+v.table;
+    $("newWords").innerHTML=v.fresh.map(w=>`<span>${esc(w)}</span>`).join("");
+    $("newWordsWrap").classList.toggle("hidden", !v.fresh.length);
+  }
+  $("voice").classList.toggle("hidden", !v);
+
+  $("out").innerHTML=r.html;
+  $("orig").textContent=t;           // exact original, never modified
+  $("results").classList.remove("hidden");
+}
+$("go").onclick = runCheck;
+
+// Jump to a highlight and pulse it.
+$("flags").addEventListener("click", e => {
+  const b=e.target.closest("[data-jump]"); if (!b) return;
+  const m=$("hit-"+b.dataset.jump); if (!m) return;
+  const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  m.scrollIntoView({behavior: reduce?"auto":"smooth", block:"center"});
+  m.focus({preventScroll:true});
+  m.classList.remove("pulse"); void m.offsetWidth; m.classList.add("pulse");
+});
+
+// Side-by-side view with proportional scroll sync.
+$("sideBtn").onclick = () => {
+  const on = !$("views").classList.contains("side");
+  $("views").classList.toggle("side", on); document.body.classList.toggle("wide", on);
+  $("origWrap").classList.toggle("hidden", !on); $("outHead").classList.toggle("hidden", !on);
+  $("sideBtn").setAttribute("aria-pressed", String(on));
+  $("sideBtn").textContent = on ? "Hide original" : "Show original side by side";
 };
+let syncing=false;
+["orig","out"].forEach((id, k) => $(id).addEventListener("scroll", () => {
+  if (syncing || !$("views").classList.contains("side")) return;
+  const a=$(id), b=$(k ? "orig" : "out"); syncing=true;
+  b.scrollTop = a.scrollTop / Math.max(1, a.scrollHeight - a.clientHeight) * (b.scrollHeight - b.clientHeight);
+  requestAnimationFrame(()=>syncing=false);
+}));
+
+// Copy report: stats, notes and counts only. The draft itself is never included.
+function buildReport() {
+  const {r, v} = last, L=[];
+  L.push("WRITING CHECKER REPORT", "(Style hints only. This report cannot show whether AI was used.)", "");
+  L.push("STATS"); r.stats.forEach(([val,l])=>L.push(`- ${l}: ${val}`));
+  L.push("", "CATEGORIES CHECKED: " + [...enabledCats].map(k=>CATEGORIES[k]).join("; "));
+  L.push("", "WHAT TO LOOK AT"); r.notes.forEach(n=>L.push("- "+n.report));
+  const counts={}; r.hits.forEach(h=>counts[h.rule.label]=(counts[h.rule.label]||0)+1);
+  if (r.hits.length) { L.push("", "FLAGGED SPOTS BY TYPE"); Object.entries(counts).forEach(([k,n])=>L.push(`- ${k}: ${n}`)); }
+  if (v) {
+    L.push("", "VOICE COMPARISON", v.verdict + ` (${v.match} of ${v.total} measures close.)`);
+    if (v.a.words<300) L.push(`Warning: past sample is only ${v.a.words} words.`);
+    VOICE.forEach(m=>L.push(`- ${m.label}: past ${m.fmt(v.a[m.k])}, draft ${m.fmt(v.b[m.k])}`));
+  }
+  return L.join("\n");
+}
+$("copyBtn").onclick = async () => {
+  if (!last) return; const text=buildReport();
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {   // fallback for file:// pages and older browsers
+    const ta=document.createElement("textarea"); ta.value=text; ta.setAttribute("readonly",""); ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+  }
+  $("copyStatus").textContent=" Report copied (stats and notes only, not your draft).";
+  setTimeout(()=>$("copyStatus").textContent="", 4000);
+};
+
+// Tooltips that work with mouse, keyboard focus and touch.
+const tip=$("tip"); let tipFor=null;
+function showTip(el) {
+  tip.textContent=el.dataset.tip; tip.hidden=false; tipFor=el; el.setAttribute("aria-describedby","tip");
+  const rc=el.getBoundingClientRect(), vw=document.documentElement.clientWidth;
+  tip.style.top=(rc.bottom+window.scrollY+6)+"px";
+  tip.style.left=Math.max(8, Math.min(rc.left+window.scrollX, window.scrollX+vw-tip.offsetWidth-8))+"px";
+}
+function hideTip() { tip.hidden=true; if (tipFor) tipFor.removeAttribute("aria-describedby"); tipFor=null; }
+document.addEventListener("mouseover", e => { const el=e.target.closest("[data-tip]"); if (el) showTip(el); });
+document.addEventListener("mouseout", e => { if (e.target.closest("[data-tip]") && !e.relatedTarget?.closest?.("[data-tip]")) hideTip(); });
+document.addEventListener("focusin", e => { const el=e.target.closest?.("[data-tip]"); el ? showTip(el) : hideTip(); });
+document.addEventListener("click", e => { const el=e.target.closest("[data-tip]"); if (el) showTip(el); else if (!e.target.closest("[data-jump]")) hideTip(); });   // tap to show, tap elsewhere to hide
+document.addEventListener("keydown", e => { if (e.key==="Escape") hideTip(); });
 </script>
 </body>
 </html>
