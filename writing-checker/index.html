@@ -5,45 +5,111 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Writing Checker: revision hints</title>
 <style>
-  /* Okabe-Ito colors: distinguishable with common color-vision deficiencies.
-     Each category also has its own underline style, so color is never the only cue. */
-  :root { --bg:#fafaf8; --fg:#1d1d1b; --muted:#5f5f5a; --card:#fff; --line:#dcdbd5; --accent:#2f5bd3; --warn:#fff3cd;
-          --vocab:#E69F00; --vocab-bg:#fdebc8; --phrases:#D55E00; --phrases-bg:#f9d6c4;
-          --lists:#CC79A7; --lists-bg:#f4dcea; --dashes:#0072B2; --dashes-bg:#d3e6f4;
-          --format:#56B4E9; --format-bg:#dcf0fb; --framing:#009E73; --framing-bg:#cdeee2; --ok:#1b7a45; --off:#b2401a; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#161615; --fg:#ecebe6; --muted:#a3a29c; --card:#1f1f1d; --line:#3a3a35; --accent:#8aa6ff; --warn:#4a3d12;
-            --vocab:#f2b93b; --vocab-bg:#4d3a10; --phrases:#ff8a4c; --phrases-bg:#55291a;
-            --lists:#e39bc4; --lists-bg:#4b2a3d; --dashes:#5aaee8; --dashes-bg:#173a55;
-            --format:#8fd0f5; --format-bg:#1d4256; --framing:#3fd0a3; --framing-bg:#14473a; --ok:#5fd394; --off:#ff9a73; }
-  }
+  /* "Editor's desk": ink-navy header, white paper, one highlighter-yellow accent for the main action and the score marker.
+     Highlight colors stay Okabe-Ito (distinguishable with common color-vision deficiencies), and each category keeps
+     its own underline style, so color is never the only cue. No external fonts: system sans for the interface,
+     a system serif stack for headings and for your own text. */
+  :root { color-scheme:light dark;
+          --bg:light-dark(#f6f7f9,#0d1422); --fg:light-dark(#18202f,#e8ecf3); --muted:light-dark(#536075,#a9b3c6);
+          --card:light-dark(#fff,#151e30); --line:light-dark(#dde2ea,#2a3550); --soft:light-dark(#eef2f8,#1c2740);
+          --accent:light-dark(#24489c,#a3bcff); --on-accent:light-dark(#fff,#0d1422);
+          --hero:light-dark(#13233f,#09101d); --ink:#13233f; --mark:#ffd23f; --mark-hover:#f5c518;
+          --pin-edge:light-dark(#13233f,#fff); --warn:light-dark(#fff3cd,#4a3d12);
+          --g1:light-dark(#e3eaf6,#1f2c47); --g2:light-dark(#c3d0ea,#2f4268); --g3:light-dark(#9db0d9,#46608f);
+          --shc:light-dark(rgb(16 24 40 / .07),rgb(0 0 0 / .35));
+          --sh:0 1px 2px var(--shc), 0 6px 18px var(--shc);
+          --r:14px;
+          --serif:Charter, "Bitstream Charter", "Iowan Old Style", "Sitka Text", Cambria, Georgia, serif;
+          --sans:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+          --vocab:light-dark(#E69F00,#f2b93b); --vocab-bg:light-dark(#fdebc8,#4d3a10);
+          --phrases:light-dark(#D55E00,#ff8a4c); --phrases-bg:light-dark(#f9d6c4,#55291a);
+          --lists:light-dark(#CC79A7,#e39bc4); --lists-bg:light-dark(#f4dcea,#4b2a3d);
+          --dashes:light-dark(#0072B2,#5aaee8); --dashes-bg:light-dark(#d3e6f4,#173a55);
+          --format:light-dark(#56B4E9,#8fd0f5); --format-bg:light-dark(#dcf0fb,#1d4256);
+          --framing:light-dark(#009E73,#3fd0a3); --framing-bg:light-dark(#cdeee2,#14473a);
+          --ok:light-dark(#1b7a45,#5fd394); --off:light-dark(#b2401a,#ff9a73); }
+  :root[data-theme=light] { color-scheme:light; }
+  :root[data-theme=dark] { color-scheme:dark; }
   * { box-sizing:border-box; }
-  body { margin:0; font:16px/1.55 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--fg); }
-  main { max-width:900px; margin:0 auto; padding:28px 20px 60px; }
-  body.wide main { max-width:1300px; }
-  h1 { font-size:1.6rem; margin:0 0 4px; }
-  h2 { font-size:1.15rem; margin:28px 0 8px; }
+  body { margin:0; font:16px/1.6 var(--sans); background:var(--bg); color:var(--fg); -webkit-font-smoothing:antialiased; }
+
+  /* header */
+  .hero { background:var(--hero); color:#fff; border-bottom:4px solid var(--mark); }
+  .hero-in { max-width:900px; margin:0 auto; padding:16px 20px 36px; display:flex; flex-direction:column; gap:22px; }
+  .hero h1 { font:700 clamp(1.9rem,4.6vw,2.7rem)/1.08 var(--serif); margin:0 0 10px; letter-spacing:-.01em; }
+  .hero h1 .hl { text-decoration:underline 6px var(--mark); text-underline-offset:8px; text-decoration-skip-ink:none; }
+  .hero .tag { margin:0; color:#cdd7ec; font-size:1.06rem; max-width:46ch; }
+  fieldset.theme { align-self:flex-end; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px 10px;
+                   border:0; margin:0; padding:0; background:none; color:#cdd7ec; font-size:.85rem; }
+  fieldset.theme legend { float:left; padding:0; margin:0; font-weight:600; }
+  .seg { display:inline-flex; gap:2px; padding:3px; border:1px solid rgb(255 255 255 / .28); border-radius:999px; }
+  .seg label { position:relative; margin:0; padding:0; border:0; background:none; cursor:pointer; }
+  .seg input { position:absolute; inset:0; opacity:0; margin:0; cursor:pointer; }
+  .seg span { display:block; padding:6px 14px; border-radius:999px; color:#e8eefa; font-weight:600; transition:background .15s, color .15s; }
+  .seg input:checked + span { background:var(--mark); color:var(--ink); }
+  .seg input:focus-visible + span { outline:3px solid var(--mark); outline-offset:2px; }
+  .theme small { flex-basis:100%; text-align:right; font-size:.78rem; }
+
+  main { max-width:900px; margin:0 auto; padding:32px 20px 80px; }
+  body.wide main, body.wide .hero-in { max-width:1300px; }
+  h2 { font:700 1.4rem/1.25 var(--serif); margin:48px 0 12px; letter-spacing:-.005em; }
   h3 { font-size:.95rem; margin:0 0 6px; color:var(--muted); }
   p.sub { color:var(--muted); margin:0 0 20px; }
-  label.field { display:block; font-weight:600; margin:0 0 6px; }
-  textarea { width:100%; min-height:240px; padding:14px; font:inherit; border:1px solid var(--line);
-             border-radius:10px; background:var(--card); color:var(--fg); resize:vertical; }
-  button { margin-top:10px; padding:10px 18px; font:inherit; font-weight:600; border:0; border-radius:8px;
-           background:var(--accent); color:#fff; cursor:pointer; }
-  @media (prefers-color-scheme: dark) { button { color:#111; } }
-  button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); padding:7px 14px; margin-right:8px; }
+  main > p.sub:first-child { font-size:1.05rem; }
+  label.field { display:block; font-weight:650; margin:0 0 8px; }
+  textarea { width:100%; min-height:240px; padding:16px 18px; font:17px/1.65 var(--serif); border:1px solid var(--line);
+             border-radius:var(--r); background:var(--card); color:var(--fg); resize:vertical; box-shadow:var(--sh); transition:border-color .15s; }
+  textarea:hover { border-color:var(--muted); }
+  textarea::placeholder { color:var(--muted); }
+  input[type=checkbox] { accent-color:var(--accent); width:17px; height:17px; vertical-align:-3px; }
+
+  button { margin-top:10px; padding:11px 20px; font:inherit; font-weight:650; border:1px solid transparent; border-radius:10px;
+           background:var(--accent); color:var(--on-accent); cursor:pointer; transition:background .15s, border-color .15s, transform .15s, box-shadow .15s; }
+  button.secondary { background:transparent; color:var(--accent); border-color:var(--accent); padding:8px 14px; margin-right:8px; }
+  button.secondary:hover { background:var(--soft); }
+  #go { background:var(--mark); color:var(--ink); font-weight:700; padding:12px 26px; box-shadow:0 1px 0 rgb(0 0 0 / .18), var(--sh); }
+  #go:hover { background:var(--mark-hover); transform:translateY(-1px); }
+  .actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px 12px; margin-top:20px; }
+  .actions button { margin:0; }
   :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:22px 0; }
-  .stat { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
-  .stat b { display:block; font-size:1.4rem; }
-  .stat span { color:var(--muted); font-size:.85rem; }
-  .pane { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; white-space:pre-wrap; overflow-wrap:anywhere; }
+
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:16px 0; }
+  #hintCards { grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:14px 16px; box-shadow:var(--sh); }
+  .stat b { display:block; font-size:1.6rem; line-height:1.2; font-variant-numeric:tabular-nums; margin-bottom:2px; }
+  .stat span { display:block; color:var(--muted); font-size:.85rem; line-height:1.4; }
+  /* score range bar: 0-10+ with the band lines at 3 and 8 (CONFIG.density), unlabelled on purpose */
+  .gauge { grid-column:1/-1; padding:20px 22px 16px; }
+  .gtop { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; }
+  .gtop b { font:700 2.4rem/1 var(--serif); margin:0; }
+  .gtop span { font-size:1rem; color:var(--fg); }
+  .track { position:relative; height:12px; margin:20px 0 4px; border-radius:999px;
+           background:linear-gradient(to right, var(--g1) 0 30%, var(--g2) 30% 80%, var(--g3) 80%); }
+  .track.off { opacity:.45; }
+  .pin { position:absolute; top:50%; width:24px; height:24px; margin:-12px 0 0 -12px; border-radius:50%;
+         background:var(--mark); border:3px solid var(--pin-edge); box-shadow:var(--sh); }
+  .ticks { position:relative; height:20px; font-size:.78rem; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .ticks span { position:absolute; transform:translateX(-50%); }
+  .ticks span:first-child { transform:none; } .ticks span:last-child { transform:translateX(-100%); }
+  .gnote { margin:8px 0 0; font-size:.88rem; color:var(--muted); }
+
+  .hint-card { display:flex; gap:12px; align-items:flex-start; width:100%; text-align:left; margin:0; background:var(--card); color:var(--fg);
+               border:1px solid var(--line); border-radius:var(--r); padding:14px; font-weight:400; box-shadow:var(--sh); }
+  .hint-card svg { flex:none; width:38px; height:38px; padding:8px; border-radius:10px; background:var(--soft); color:var(--accent); }
+  .hint-card b { display:block; font-size:1.55rem; line-height:1.1; font-variant-numeric:tabular-nums; }
+  .hint-card span span { display:block; color:var(--muted); font-size:.85rem; line-height:1.4; margin-top:2px; }
+  .hint-card:not([disabled]):hover { border-color:var(--accent); transform:translateY(-2px); }
+  .hint-card[disabled] { cursor:default; box-shadow:none; }   /* no example to jump to; the count still matters */
+
+  .pane { background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:20px 22px; box-shadow:var(--sh);
+          white-space:pre-wrap; overflow-wrap:anywhere; font:17px/1.75 var(--serif); }
+  #selftest.pane { font:13px/1.5 ui-monospace, monospace; }
   .views { display:grid; gap:14px; }
   .views.side { grid-template-columns:1fr 1fr; }
   .views.side .pane { max-height:70vh; overflow:auto; }
   @media (max-width:700px) { .views.side { grid-template-columns:1fr; } }
   /* highlights: tinted background + category-specific underline */
-  mark { color:inherit; border-radius:3px; padding:0 1px; cursor:help; text-decoration-thickness:2px; text-underline-offset:3px; }
+  mark { color:inherit; border-radius:3px; padding:0 2px; cursor:help; text-decoration-thickness:2px; text-underline-offset:3px; }
   .cat-vocab   { background:var(--vocab-bg);   text-decoration:underline solid var(--vocab); }
   .cat-phrases { background:var(--phrases-bg); text-decoration:underline wavy var(--phrases); }
   .cat-lists   { background:var(--lists-bg);   text-decoration:underline double var(--lists); }
@@ -52,44 +118,85 @@
   .cat-framing { background:var(--framing-bg); text-decoration:underline solid var(--framing); text-decoration-thickness:4px; }
   .pulse { animation:pulse 1.4s ease-out 2; }
   @keyframes pulse { 0% { box-shadow:0 0 0 0 var(--accent); } 70% { box-shadow:0 0 0 8px transparent; } 100% { box-shadow:0 0 0 0 transparent; } }
-  @media (prefers-reduced-motion: reduce) { .pulse { animation:none; outline:3px solid var(--accent); } }
-  .vague { display:inline-block; width:100%; outline:2px dashed var(--muted); outline-offset:4px; border-radius:4px; margin:2px 0; }
-  .vague::before { content:"Vague paragraph: no names, numbers, dates or quotes found"; display:block; font-size:.75rem; color:var(--muted); }
-  .legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:.85rem; color:var(--muted); margin:10px 0; }
-  .legend mark { cursor:default; margin-right:4px; }
-  .legend .vg { display:inline-block; width:14px; height:12px; outline:2px dashed var(--muted); margin-right:6px; vertical-align:-1px; }
-  ul.notes { padding-left:20px; } ul.notes li { margin:6px 0; }
-  ul.flags { padding-left:20px; } ul.flags li { margin:8px 0; }
-  .flags button { margin:2px 4px 2px 0; padding:2px 8px; font-size:.88rem; font-weight:500; border-radius:6px; }
+  .vague { display:inline-block; width:100%; outline:2px dashed var(--muted); outline-offset:5px; border-radius:6px; margin:4px 0; }
+  .vague::before { content:"Vague paragraph: no names, numbers, dates or quotes found"; display:block; font:600 .75rem/1.6 var(--sans); color:var(--muted); }
+  .legend { display:flex; flex-wrap:wrap; gap:8px; font-size:.84rem; color:var(--muted); margin:10px 0 12px; }
+  .legend > span { display:inline-flex; align-items:center; gap:7px; padding:4px 11px 4px 6px; border:1px solid var(--line); border-radius:999px; background:var(--card); }
+  .legend mark { cursor:default; }
+  .legend .vg { display:inline-block; width:16px; height:12px; outline:2px dashed var(--muted); margin:0 2px 0 4px; }
+  ul.notes { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
+  ul.notes li { background:var(--card); border:1px solid var(--line); border-left:4px solid var(--mark); border-radius:10px; padding:11px 16px; }
+  ul.flags { list-style:none; padding:0; margin:0; display:grid; gap:10px; }
+  ul.flags li { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px 12px; }
+  .flags button { margin:6px 6px 0 0; padding:3px 10px; font-size:.88rem; font-weight:500; border-radius:999px; }
   .hidden { display:none !important; }
-  .warn { background:var(--warn); border-radius:8px; padding:8px 12px; margin:0 0 10px; }
-  .featured-card { background:var(--card); border:2px solid var(--accent); border-radius:12px; padding:4px 18px 16px; margin:18px 0 6px; }
-  details.featured { border:2px solid var(--accent); border-radius:12px; padding:10px 14px; background:var(--card); }
-  .hint-card { display:block; width:100%; text-align:left; margin:0; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:12px; font-weight:400; }
-  .hint-card b { display:block; font-size:1.4rem; } .hint-card span { color:var(--muted); font-size:.85rem; }
-  .hint-card[disabled] { cursor:default; opacity:.75; }
-  .disclaimer { background:var(--card); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:10px 14px; margin:0 0 20px; font-size:.93rem; }
-  details { margin-top:14px; } summary { cursor:pointer; color:var(--accent); font-weight:600; }
-  fieldset { border:1px solid var(--line); border-radius:10px; margin:14px 0 0; padding:8px 14px 12px; }
-  fieldset label { display:inline-block; margin:4px 16px 0 0; font-size:.92rem; cursor:pointer; }
-  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .warn { background:var(--warn); border-radius:10px; padding:9px 14px; margin:0 0 12px; }
+  .featured-card { background:var(--card); border:1.5px solid var(--accent); border-radius:var(--r); padding:6px 22px 20px; margin:20px 0 6px; box-shadow:var(--sh); }
+  details.featured { border:1.5px solid var(--accent); border-radius:var(--r); padding:14px 18px; background:var(--card); box-shadow:var(--sh); }
+  .disclaimer { background:var(--card); border:1px solid var(--line); border-left:5px solid var(--accent); border-radius:var(--r);
+                padding:16px 20px; margin:0 0 30px; font-size:.95rem; box-shadow:var(--sh); }
+  details { margin-top:16px; } summary { cursor:pointer; color:var(--accent); font-weight:650; }
+  fieldset { border:1px solid var(--line); border-radius:var(--r); margin:16px 0 0; padding:10px 14px 14px; background:var(--card); }
+  fieldset#cats label { display:inline-flex; align-items:center; gap:7px; margin:8px 8px 0 0; padding:6px 12px; font-size:.9rem; cursor:pointer;
+                        border:1px solid var(--line); border-radius:999px; transition:background .15s, border-color .15s; }
+  fieldset#cats label:has(input:checked) { border-color:var(--accent); background:var(--soft); }
+  table { width:100%; border-collapse:separate; border-spacing:0; background:var(--card); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; }
   caption { text-align:left; color:var(--muted); font-size:.85rem; padding:0 0 6px; }
-  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-size:.92rem; }
-  th { color:var(--muted); font-weight:600; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); font-size:.92rem; }
+  tr:last-child td { border-bottom:0; }
+  th { color:var(--muted); font-weight:600; background:var(--soft); }
   .ok { color:var(--ok); } .off { color:var(--off); font-weight:600; }
-  .bars { display:flex; align-items:flex-end; gap:3px; height:110px; padding:10px; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow-x:auto; }
-  .bars div { flex:1 0 8px; max-width:28px; background:var(--accent); border-radius:3px 3px 0 0; opacity:.8; }
+  .bars { display:flex; align-items:flex-end; gap:5px; height:160px; padding:16px 16px 0; background:var(--card); border:1px solid var(--line);
+          border-radius:var(--r); box-shadow:var(--sh); overflow-x:auto; }
+  .bars div { flex:1 0 8px; max-width:72px; background:var(--accent); opacity:.75; border-radius:6px 6px 0 0; transition:opacity .15s, transform .15s; transform-origin:bottom; }
+  .bars div:hover { opacity:1; transform:scaleY(1.03); }
   .facts li { margin:6px 0; list-style:none; } .facts { padding-left:4px; }
   .facts label { cursor:pointer; } .facts em { color:var(--muted); font-style:normal; font-size:.85rem; }
-  .words span { display:inline-block; margin:3px 4px 0 0; padding:1px 7px; border-radius:20px; background:var(--vocab-bg); font-size:.88rem; }
-  #tip { position:absolute; z-index:10; max-width:320px; background:var(--fg); color:var(--bg); padding:8px 10px; border-radius:8px; font-size:.88rem; line-height:1.4; box-shadow:0 4px 14px rgba(0,0,0,.25); }
+  .words span { display:inline-block; margin:4px 5px 0 0; padding:2px 9px; border-radius:999px; background:var(--vocab-bg); font-size:.88rem; }
+  .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:28px; }
+  .toolbar button { margin:0; }
+  /* empty state */
+  .empty { margin:32px 0 0; padding:28px 20px 24px; text-align:center; border:1.5px dashed var(--line); border-radius:var(--r); color:var(--muted); }
+  .empty svg { display:block; width:min(230px,70%); height:auto; margin:0 auto 14px; }
+  .empty p { margin:0; }
+  .e-paper { fill:var(--card); stroke:var(--line); stroke-width:2; } .e-line { stroke:var(--line); stroke-width:6; stroke-linecap:round; }
+  .e-mark { stroke:var(--mark); stroke-width:13; stroke-linecap:round; opacity:.55; } .e-pen { fill:none; stroke:var(--accent); stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+  #tip { position:absolute; z-index:10; max-width:320px; background:var(--fg); color:var(--bg); padding:9px 12px; border-radius:10px; font-size:.88rem; line-height:1.45; box-shadow:0 6px 20px rgb(0 0 0 / .25); }
   .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   #selftest { white-space:pre-wrap; font:13px/1.5 ui-monospace, monospace; }
+  @media (max-width:600px) {
+    .hero-in { padding:14px 16px 28px; } main { padding:24px 16px 64px; } h2 { margin-top:40px; }
+    .gtop b { font-size:2rem; } textarea { font-size:16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition:none !important; animation:none !important; }
+    .pulse { outline:3px solid var(--accent); }
+    #go:hover, .hint-card:not([disabled]):hover, .bars div:hover { transform:none; }
+  }
 </style>
+<script>   /* theme choice (Light/Dark) is the only thing read here; "Auto" stores nothing */
+try { const t = localStorage.getItem("wc-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
 </head>
 <body>
+<header class="hero">
+  <div class="hero-in">
+    <fieldset class="theme">
+      <legend>Theme</legend>
+      <div class="seg" id="themeSeg">
+        <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+      </div>
+      <small>Your choice is remembered on this device.</small>
+    </fieldset>
+    <div>
+      <h1>Writing Checker: <span class="hl">revision hints</span></h1>
+      <p class="tag">Revision hints for your own writing. Private, and it never rewrites a word.</p>
+    </div>
+  </div>
+</header>
 <main>
-  <h1>Writing Checker: revision hints</h1>
   <p class="sub">Paste a draft to get revision hints: repeated phrases, generic filler, vague paragraphs, hedging, and, most usefully, how the draft compares with your own past writing. Each hint explains itself. This page never rewrites your text, so every edit is yours.</p>
   <div class="disclaimer" role="note" aria-label="About this tool">
     <strong>Revision hints, not a detector.</strong> This tool cannot prove or disprove that AI was used, and no detector can with certainty.
@@ -109,13 +216,28 @@
     <label class="sub" style="display:block;margin-top:6px"><input type="checkbox" id="remember"> Remember my past writing on this device. It's stored only in this browser's local storage (never uploaded) and deleted when you untick this box.</label>
   </details>
   <fieldset id="cats"><legend class="sub" style="margin:0">Hints to show (untick any you don't want):</legend></fieldset>
-  <button id="go">Check it</button>
+  <div class="actions">
+    <button id="go">Check it</button>
+    <button class="secondary" id="sample" type="button">Try a sample text</button>
+    <span id="sampleStatus" class="sub" aria-live="polite"></span>
+  </div>
+  <div id="empty" class="empty">
+    <svg viewBox="0 0 240 150" aria-hidden="true" focusable="false">
+      <rect class="e-paper" x="40" y="8" width="150" height="134" rx="10"/>
+      <path class="e-line" d="M62 32h106M62 52h96M62 72h106M62 92h70M62 112h88"/>
+      <path class="e-mark" d="M60 52h80"/>
+      <path class="e-pen" d="M198 60l22-22 9 9-22 22-13 4zM170 52q5-6 10 0t10 0"/>
+    </svg>
+    <p>Paste a draft and press Check it. Your hints will appear here.</p>
+  </div>
 
   <section id="results" class="hidden" aria-labelledby="resultsHead">
     <h2 id="resultsHead" class="sr-only">Results</h2>
     <p id="summary" class="sr-only" aria-live="polite"></p>
-    <button class="secondary" id="copyBtn" type="button">Copy report</button>
-    <span id="copyStatus" class="sub" aria-live="polite"></span>
+    <div class="toolbar">
+      <button class="secondary" id="copyBtn" type="button">Copy report</button>
+      <span id="copyStatus" class="sub" aria-live="polite"></span>
+    </div>
 
     <!-- 1. Voice comparison: the most prominent section (it doesn't depend on era or model) -->
     <div id="voice" class="featured-card hidden">
@@ -169,7 +291,6 @@
     <!-- 3. Statistics last, with how they were calibrated -->
     <h2>Style statistics</h2>
     <div class="grid" id="stats"></div>
-    <p class="sub" id="statsNote">Pattern hints per 100 words: a style note, not a verdict.</p>
     <details id="calibration">
       <summary>How these scores were calibrated</summary>
       <div class="sub" style="margin:8px 0 0">
@@ -742,7 +863,15 @@ function runCheck() {
   }
   last = { r, v };
 
-  $("stats").innerHTML=r.stats.map(([val,l])=>`<div class="stat"><b>${esc(String(val))}</b><span>${esc(l)}</span></div>`).join("");
+  // Score range bar for the density stat (0-10+, band lines at CONFIG.density 3 and 8); other stats as cards.
+  const di = r.stats.findIndex(([, l]) => /^pattern hints/.test(l)), [dv, dl] = r.stats[di];
+  const span = 10, at = x => x / span * 100, pct = r.enough ? at(Math.min(r.dens, span)) : null;
+  const gauge = `<div class="stat gauge"><div class="gtop"><b>${esc(String(dv))}</b><span>${esc(dl)}</span></div>` +
+    `<div class="track${pct === null ? " off" : ""}" aria-hidden="true">${pct === null ? "" : `<i class="pin" style="left:${pct}%"></i>`}</div>` +
+    `<div class="ticks" aria-hidden="true"><span style="left:0">0</span><span style="left:${at(CONFIG.density.moderate)}%">${CONFIG.density.moderate}</span>` +
+    `<span style="left:${at(CONFIG.density.high)}%">${CONFIG.density.high}</span><span style="left:100%">${span}+</span></div>` +
+    `<p class="gnote">Pattern hints per 100 words: a style note, not a verdict.</p></div>`;
+  $("stats").innerHTML = gauge + r.stats.filter((_, i) => i !== di).map(([val,l])=>`<div class="stat"><b>${esc(String(val))}</b><span>${esc(l)}</span></div>`).join("");
   $("notes").innerHTML=r.notes.map(n=>`<li>${esc(n.text)}</li>`).join("");
   $("out").innerHTML=r.html;         // render first so the flag list can check which highlights exist
   $("summary").textContent=`Checked ${r.plainWords} words. Pattern hints: ${densityRange(r.dens, r.plainWords)}. ${r.hits.length} highlighted spot(s), ${r.vague.length} vague paragraph(s).`;
@@ -778,19 +907,50 @@ function runCheck() {
   const HEDGE = new Set(["hedge", "both-sides"]);
   const firstHit = pred => r.hits.findIndex(pred);
   const cards = [
-    [r.reps.length, "repeated phrases (3+ words, used 2+ times)", null],
-    [r.hits.filter(h => !HEDGE.has(h.rule.id)).length, "wording hints (stock phrases, filler, dashes, formatting)", firstHit(h => !HEDGE.has(h.rule.id))],
-    [r.vague.length, "vague paragraphs (no names, numbers, dates or quotes)", r.vague.length ? "vague" : null],
-    [r.hits.filter(h => HEDGE.has(h.rule.id)).length, "hedging phrases", firstHit(h => HEDGE.has(h.rule.id))],
+    [r.reps.length, "repeated phrases (3+ words, used 2+ times)", null, ICONS.repeat],
+    [r.hits.filter(h => !HEDGE.has(h.rule.id)).length, "wording hints (stock phrases, filler, dashes, formatting)", firstHit(h => !HEDGE.has(h.rule.id)), ICONS.pen],
+    [r.vague.length, "vague paragraphs (no names, numbers, dates or quotes)", r.vague.length ? "vague" : null, ICONS.para],
+    [r.hits.filter(h => HEDGE.has(h.rule.id)).length, "hedging phrases", firstHit(h => HEDGE.has(h.rule.id)), ICONS.scale],
   ];
-  $("hintCards").innerHTML = cards.map(([nb, label, target]) => {
+  $("hintCards").innerHTML = cards.map(([nb, label, target, icon]) => {
     const jump = target === "vague" ? `data-jumpvague="1"` : target !== null && target >= 0 ? `data-jump="${target}"` : "";
-    return `<button type="button" class="hint-card" ${jump || "disabled"}><b>${nb}</b><span>${esc(label)}</span></button>`; }).join("");
+    return `<button type="button" class="hint-card" ${jump || "disabled"}>${svgIcon(icon)}<span><b>${nb}</b><span>${esc(label)}</span></span></button>`; }).join("");
 
-  $("orig").textContent=t;           // exact original, never modified           // exact original, never modified
+  $("orig").textContent=t;           // exact original, never modified
+  $("empty").classList.add("hidden");
   $("results").classList.remove("hidden");
 }
 $("go").onclick = runCheck;
+
+// Decorative hint-card icons (inline SVG, hidden from screen readers).
+const ICONS = {
+  repeat: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>',
+  pen:    '<path d="M4 20h16"/><path d="M14.5 4.5l5 5L10 19H5v-5z"/>',
+  para:   '<rect x="3.5" y="4" width="17" height="16" rx="2" stroke-dasharray="3 2.5"/><path d="M7.5 9h9M7.5 12.5h9M7.5 16h5"/>',
+  scale:  '<path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-2.5 5.5h5zM19 7l-2.5 5.5h5z"/>',
+};
+const svgIcon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+
+// "Try a sample text": loads a short example (written for this page) into an EMPTY draft box only, then checks it.
+const SAMPLE = "In today's fast-paced world, social media plays a crucial role in how students learn. Furthermore, it is important to note that online tools can help us delve into new topics. Moreover, they make it easier to share ideas with classmates.\n\nHowever, there are downsides. Some students spend hours scrolling instead of studying \u2014 and that habit is hard to break. My cousin once lost a whole weekend to short videos before a chemistry exam, and she only remembered when her phone died on Sunday night.\n\nTeachers also notice the change. People often think about many things in life and wonder what really matters to them most, and it is important for everyone to consider their choices and how those choices shape the future for themselves and others around them every day.\n\nIn conclusion, social media is not good or bad on its own. It depends on how we use it, when we use it, and whether we notice the moment it stops helping.";
+$("sample").onclick = () => {
+  if ($("in").value.trim()) {
+    $("sampleStatus").textContent = "The sample only loads into an empty draft box, so your text is never replaced.";
+    setTimeout(() => $("sampleStatus").textContent = "", 6000); return;
+  }
+  $("in").value = SAMPLE; runCheck();
+  $("results").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+};
+
+// Theme: Auto follows the device setting and stores nothing; Light or Dark is remembered under "wc-theme" (never any text).
+{ const root = document.documentElement, cur = root.dataset.theme || "auto";
+  document.querySelector(`#themeSeg input[value="${cur}"]`).checked = true;
+  $("themeSeg").addEventListener("change", e => {
+    const v = e.target.value;
+    if (v === "auto") delete root.dataset.theme; else root.dataset.theme = v;
+    try { v === "auto" ? localStorage.removeItem("wc-theme") : localStorage.setItem("wc-theme", v); } catch (err) {}
+  });
+}
 
 // Jump to a highlight (or a vague paragraph) and pulse it.
 function jumpHandler(e) {
