@@ -13,11 +13,20 @@ fall. Runs in any modern browser, installs as a PWA on iOS/Android, and needs no
 | --- | --- |
 | ![Zoomed](docs/screenshots/04-zoomed.png) | ![Mobile](docs/screenshots/07-mobile-world.png) |
 
+| Peoples & relations | A Tidewright capital | City panel |
+| --- | --- | --- |
+| ![Relations](docs/screenshots/13-relations.png) | ![City](docs/screenshots/14-city-close-1.png) | ![Panel](docs/screenshots/15-city-panel.png) |
+
+![City styles](docs/screenshots/city-styles/styles.png)
+
 ## What's in it
 
 - Seeded island worlds with 21 ground types, rivers and lakes from real drainage, erosion,
   and seasons (snow lines, autumn, floods, drought, ice).
 - A deterministic simulation in a Web Worker; creatures that wander by habitat.
+- Five peoples (Stonekin, Tidewrights, Greenfolk, Dunewalkers, Ashborn) who found cities in
+  their own homelands, each with its own city style, skills and values; trade roads and sea
+  lanes, alliances, feuds, raids and wars you can inspect ("why?") and meddle with.
 - Terrain brushes, creature spawning, undo, inspect.
 - Saves in the browser (IndexedDB) with autosave, shareable world strings and `.aeon` files.
 - Animated water, drifting clouds, a day/night cycle, synthesized sound.
@@ -32,7 +41,8 @@ npm run dev          # http://localhost:5173
 ```
 
 URL options: `?seed=amber-isle-101` (same seed → same world), `&size=128|192|256|512|1024`,
-`&nowelcome=1`, `&bench=20000` (scatter N creatures for profiling).
+`&nowelcome=1`, `&bench=20000` (scatter N creatures for profiling), `?styles=1` / `?styles=gray`
+(city style sheet).
 
 ### Controls
 
@@ -55,6 +65,9 @@ URL options: `?seed=amber-isle-101` (same seed → same world), `&size=128|192|2
 | `npm run soak` | Only the soak test |
 | `npm run shots` | Playwright smoke test + screenshots into `shots/` (needs a running server) |
 | `node scripts/bench.cjs` | fps / sim cost at 0, 5k and 20k creatures |
+| `node scripts/bench-civ.cjs` | fps with ~5k agents and 20+ cities |
+| `node scripts/shots-civ.cjs` | Peoples & cities screenshots into `docs/screenshots/` |
+| `node scripts/city-styles.cjs` | City style sheet (colour + grayscale) into `docs/screenshots/city-styles/` |
 
 ## Docs
 

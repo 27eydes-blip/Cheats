@@ -1,4 +1,6 @@
 /** 8×8 UI icons. Letters reference PAL (src/render/palette.ts). Original art. */
+import { CREATURE_SPRITES } from "./sprites";
+
 export const ICONS: Record<string, string[]> = {
   raise: ["...w....", "..www...", ".wwwww..", "...e....", "..eee...", ".eeeee..", "eeeeeee.", "nnnnnnnn"],
   lower: ["........", "nnnnnnnn", ".nnnnnn.", "..nnnn..", "...nn...", ".w.....w", "..w...w.", "...www.."],
@@ -10,10 +12,7 @@ export const ICONS: Record<string, string[]> = {
   forest: ["...e....", "..eEe...", ".eEeEe..", "eEeEeEe.", "..eEe.e.", ".eEeEeEe", "...n..n.", "...n..n."],
   clear: ["........", ".r....r.", "..r..r..", "...rr...", "...rr...", "..r..r..", ".r....r.", "........"],
   // Peoples
-  folk_human: ["...nn...", "..naan..", "..aaaa..", "...aa...", ".bbbbbb.", "a.bbbb.a", "..b..b..", "..N..N.."],
-  folk_sylvan: ["..e..e..", "...ee...", "..aaaa..", "..akka..", ".lleell.", "a.llll.a", "..l..l..", "..N..N.."],
-  folk_dwarf: ["...gg...", "..gggg..", "..aaaa..", ".nnnnnn.", "nnnnnnnn", "rrnnnnrr", ".rr..rr.", ".NN..NN."],
-  folk_orc: ["........", "..vvvv..", ".vkvvkv.", ".vvvvvv.", "..wvvw..", ".RRRRRR.", "v.RRRR.v", "..N..N.."],
+  // (folk_* icons are the peoples' sprites, added at the bottom of this file)
   // Creatures (silhouettes are derived)
   bleatling: ["........", "..ww....", ".wwwww..", "wwwwwwkk", "wwwwwwkG", ".wwwww..", ".k...k..", "........"],
   tuskhog: ["........", "........", ".NNnn...", "NnnnnnNk", "nnnnnnnw", ".nnnnnn.", ".N..N...", "........"],
@@ -61,3 +60,6 @@ export const ICONS: Record<string, string[]> = {
   sound_off: ["...w....", "..ww....", "wwww.r.r", "wwww..r.", "wwww..r.", "wwww.r.r", "..ww....", "...w...."],
   star: ["...y....", "...y....", "..yYy...", "yyYYYyy.", ".yYYYy..", ".yy.yy..", ".y...y..", "........"],
 };
+
+for (const k of ["stonekin", "tidewrights", "greenfolk", "dunewalkers", "ashborn"]) ICONS[`folk_${k}`] = CREATURE_SPRITES[k][0];
+ICONS.scroll = ["........", ".ssssss.", "sSwwwwS.", ".swkkws.", ".swwwws.", ".swkkws.", "sSwwwwS.", ".ssssss."];

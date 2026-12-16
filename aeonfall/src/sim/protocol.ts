@@ -1,5 +1,7 @@
 /** Messages exchanged between the main thread and the simulation worker. */
 
+import type { CityInfo, CivEvent, CivView, DivineAct } from "./civ/types";
+
 export type BrushShape = "circle" | "square" | "spray";
 
 /** Ids of powers the engine knows how to apply. Data for the UI lives in src/content/powers.ts. */
@@ -11,6 +13,9 @@ export type Command =
   | { c: "strokeEnd" }
   | { c: "brush"; power: BrushPower; x: number; y: number; radius: number; shape: BrushShape }
   | { c: "spawn"; species: number; x: number; y: number; count: number }
+  /** A settler band of a people appears and looks for a site to found a city. */
+  | { c: "settlers"; people: number; x: number; y: number }
+  | { c: "divine"; act: DivineAct; a: number; b?: number }
   | { c: "undo" }
   | { c: "setSpeed"; speed: number }
   | { c: "setPaused"; paused: boolean };
@@ -23,6 +28,7 @@ export interface TileDiff {
   feature: Uint8Array;
   river: Uint8Array;
   cover: Uint8Array;
+  road: Uint8Array;
 }
 
 export interface FrameStats {
@@ -31,6 +37,8 @@ export interface FrameStats {
   tickMs: number;
   ticksPerSec: number;
   undoDepth: number;
+  cities: number;
+  folk: number;
 }
 
 export type ToWorker =
@@ -40,6 +48,8 @@ export type ToWorker =
   /** Ask for a compressed snapshot of the current world. */
   | { t: "snapshot"; id: number }
   | { t: "cmd"; cmd: Command }
+  /** Ask for the detailed inspect data of a city. */
+  | { t: "cityInfo"; id: number; req: number }
   | { t: "pull" };
 
 export type FromWorker =
@@ -57,7 +67,10 @@ export type FromWorker =
       feature: Uint8Array;
       river: Uint8Array;
       cover: Uint8Array;
+      road: Uint8Array;
+      civ: CivView;
     }
+  | { t: "cityInfo"; req: number; info: CityInfo | null }
   | { t: "snapshot"; id: number; data: ArrayBuffer; tick: number }
   | {
       t: "frame";
@@ -67,5 +80,9 @@ export type FromWorker =
       diff: TileDiff;
       ents: Float32Array;
       stats: FrameStats;
+      /** City state, sent when it changed (at most every few frames). */
+      civ?: CivView;
+      /** New chronicle lines since the last frame. */
+      events: CivEvent[];
     }
   | { t: "error"; message: string };

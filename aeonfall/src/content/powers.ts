@@ -4,7 +4,7 @@ export type TabId = "terrain" | "peoples" | "creatures" | "nature" | "destructio
 
 export const TABS: { id: TabId; name: string; icon: string }[] = [
   { id: "terrain", name: "Terrain", icon: "raise" },
-  { id: "peoples", name: "Peoples", icon: "folk_human" },
+  { id: "peoples", name: "Peoples", icon: "folk_tidewrights" },
   { id: "creatures", name: "Creatures", icon: "bleatling" },
   { id: "nature", name: "Nature", icon: "rain" },
   { id: "destruction", name: "Ruin", icon: "bomb" },
@@ -14,6 +14,8 @@ export const TABS: { id: TabId; name: string; icon: string }[] = [
 export type PowerKind =
   | { kind: "brush"; brush: BrushPower; color: string }
   | { kind: "spawn"; species: number }
+  /** Place a settler band of a people (one band per tap). */
+  | { kind: "settlers"; people: number }
   | { kind: "tool"; tool: "inspect" }
   | { kind: "soon" };
 
@@ -41,10 +43,11 @@ export const POWERS: PowerDef[] = [
   { id: "forest", name: "Grove Seed", tab: "terrain", icon: "forest", desc: "Scatter trees fitting the land's climate.", milestone: 1, kind: "brush", brush: "forest", color: "#6ad06a" },
   { id: "clear", name: "Unmake", tab: "terrain", icon: "clear", desc: "Strip trees, rocks and growth from the land.", milestone: 1, kind: "brush", brush: "clear", color: "#ff7a7a" },
   // Peoples
-  { id: "folk_human", name: "Kinfolk", tab: "peoples", icon: "folk_human", desc: "Adaptable settlers who build anywhere.", milestone: 4, kind: "soon" },
-  { id: "folk_sylvan", name: "Sylvani", tab: "peoples", icon: "folk_sylvan", desc: "Forest-bound, long-lived, slow to anger.", milestone: 4, kind: "soon" },
-  { id: "folk_dwarf", name: "Deepdelvers", tab: "peoples", icon: "folk_dwarf", desc: "Mountain smiths who follow the ore.", milestone: 4, kind: "soon" },
-  { id: "folk_orc", name: "Ashborn", tab: "peoples", icon: "folk_orc", desc: "Hardy raiders of the burnt lands.", milestone: 4, kind: "soon" },
+  { id: "folk_stonekin", name: "Stonekin", tab: "peoples", icon: "folk_stonekin", desc: "Settle a band of mountain smiths. They seek hills, ore and a river.", milestone: 4, kind: "settlers", people: 0 },
+  { id: "folk_tidewrights", name: "Tidewrights", tab: "peoples", icon: "folk_tidewrights", desc: "Settle a band of sailors and traders. They need the sea.", milestone: 4, kind: "settlers", people: 1 },
+  { id: "folk_greenfolk", name: "Greenfolk", tab: "peoples", icon: "folk_greenfolk", desc: "Settle a band of forest healers. They guard the woods jealously.", milestone: 4, kind: "settlers", people: 2 },
+  { id: "folk_dunewalkers", name: "Dunewalkers", tab: "peoples", icon: "folk_dunewalkers", desc: "Settle a band of desert riders. Their camps follow the water.", milestone: 4, kind: "settlers", people: 3 },
+  { id: "folk_ashborn", name: "Ashborn", tab: "peoples", icon: "folk_ashborn", desc: "Settle a band of fire-mages. They thrive by the vents and hate the cold.", milestone: 4, kind: "settlers", people: 4 },
   // Creatures
   { id: "sp_bleatling", name: "Bleatling", tab: "creatures", icon: "bleatling", desc: "Cloud-wooled grazers.", milestone: 1, kind: "spawn", species: 0 },
   { id: "sp_tuskhog", name: "Tuskhog", tab: "creatures", icon: "tuskhog", desc: "Bristled rooters.", milestone: 1, kind: "spawn", species: 1 },

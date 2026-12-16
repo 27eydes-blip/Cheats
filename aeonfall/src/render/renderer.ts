@@ -3,7 +3,8 @@ import { ENT_STRIDE, Ground } from "../sim/constants";
 import type { Camera } from "./camera";
 import { bake } from "./pixelart";
 import { SKY_BG } from "./palette";
-import { CREATURE_DOT, CREATURE_SPRITES } from "./sprites";
+import { CREATURE_DOT, CREATURE_SPRITES, armed } from "./sprites";
+import { CityLayer } from "./cities";
 import { CloudLayer, lightAt, nightAmplitude } from "./sky";
 import { CHUNK_PX, CHUNK_TILES, FX_LAVA, FX_WATER, TILE_PX, TerrainPainter, paintFxTile } from "./terrain";
 import type { TileDiff } from "../sim/protocol";
@@ -23,6 +24,8 @@ export interface RenderOptions {
   dayNight: boolean;
   clouds: boolean;
   animateWater: boolean;
+  /** Lines between cities coloured by relation. */
+  relations?: boolean;
 }
 
 /** Max cached animated-water layers (each is 2 × 128² RGBA ≈ 128 KB). */
@@ -52,6 +55,8 @@ export class Renderer {
   readonly ch: number;
   private readonly chunks: Chunk[];
   private readonly sprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
+  private readonly armedSprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
+  readonly cities = new CityLayer();
   private readonly dots: string[] = [];
   /** Entity buffers: latest frame. */
   ents: Float32Array = new Float32Array(0);
@@ -67,9 +72,9 @@ export class Renderer {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     w: number, h: number, seed: number,
-    height: Float32Array, ground: Uint8Array, feature: Uint8Array, river: Uint8Array, cover: Uint8Array,
+    height: Float32Array, ground: Uint8Array, feature: Uint8Array, river: Uint8Array, cover: Uint8Array, road: Uint8Array,
   ) {
-    this.painter = new TerrainPainter(w, h, seed, height, ground, feature, river, cover);
+    this.painter = new TerrainPainter(w, h, seed, height, ground, feature, river, cover, road);
     this.clouds = new CloudLayer(seed, w * TILE_PX, h * TILE_PX);
     this.cw = Math.ceil(w / CHUNK_TILES);
     this.ch = Math.ceil(h / CHUNK_TILES);
@@ -83,6 +88,7 @@ export class Renderer {
     for (const sp of SPECIES) {
       const frames = CREATURE_SPRITES[sp.key];
       this.sprites[sp.id] = frames.map((f) => ({ right: bake(f), left: bake(f, 1, true) }));
+      if (sp.kind === "folk") this.armedSprites[sp.id] = frames.map((f) => ({ right: bake(armed(f)), left: bake(armed(f), 1, true) }));
       this.dots[sp.id] = CREATURE_DOT[sp.key];
     }
   }
@@ -106,6 +112,7 @@ export class Renderer {
       p.feature[i] = d.feature[k];
       p.river[i] = d.river[k];
       p.cover[i] = d.cover[k];
+      p.road[i] = d.road[k];
       const x = i % p.w;
       const y = (i / p.w) | 0;
       const cx0 = Math.max(0, ((x - 1) / CHUNK_TILES) | 0);
@@ -245,7 +252,11 @@ export class Renderer {
     const showFx = cam.zoom >= FX_MIN_ZOOM;
     if (showFx) this.drawFx(ctx, ox, oy, z, cx0, cy0, cx1, cy1, frame, 0);
 
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    this.cities.drawCities(ctx, ox, oy, z, cam.zoom, dpr, W, H);
     this.drawEntities(ctx, ox, oy, z, wx0, wy0, wx1, wy1, time);
+    this.cities.drawSmoke(ctx, ox, oy, z, cam.zoom, time);
 
     if (opts.clouds) {
       const fade = Math.min(1, Math.max(0, (3.2 - cam.zoom) / 1.6));
@@ -264,8 +275,11 @@ export class Renderer {
       ctx.globalCompositeOperation = "lighter";
       if (showFx) this.drawFx(ctx, ox, oy, z, cx0, cy0, cx1, cy1, frame, FX_LAVA, light.darkness);
       this.drawGlows(ctx, ox, oy, z, light.darkness, time);
+      this.cities.drawLights(ctx, ox, oy, z, cam.zoom, light.darkness, time);
       ctx.globalCompositeOperation = "source-over";
     }
+    this.cities.drawRelations(ctx, ox, oy, z, dpr, time);
+    this.cities.drawLabels(ctx, ox, oy, z, cam.zoom, dpr, W, H);
     this.drawCursor(ctx, ox, oy, z);
   }
 
@@ -342,8 +356,9 @@ export class Renderer {
       if (x < wx0 - margin || x > wx1 + margin || y < wy0 - margin || y > wy1 + margin) continue;
       const sp = e[o + 4];
       const flags = e[o + 5];
-      const moving = flags >> 1 === 0;
-      const frames = this.sprites[sp];
+      const moving = (flags & 2) === 0;
+      const role = flags >> 2;
+      const frames = role === 3 || role === 4 ? this.armedSprites[sp] ?? this.sprites[sp] : this.sprites[sp];
       if (!frames) continue;
       const fr = frames[moving ? (frameT + k) & 1 : 0];
       const img = flags & 1 ? fr.left : fr.right;

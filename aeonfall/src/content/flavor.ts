@@ -179,8 +179,13 @@ export const NEWS: readonly { date: string; title: string; body: string }[] = [
     body: "Rain now gathers into streams, rivers and lakes that carve their valleys over the centuries. Snow lines march with the seasons, leaves turn and fall, rivers flood in spring and freeze in winter. Clouds drift, nights fall — and your worlds are saved, autosaved and shareable.",
   },
   {
+    date: "Age I, Kindling",
+    title: "Peoples & Cities",
+    body: "Five peoples have woken: Stonekin, Tidewrights, Greenfolk, Dunewalkers and the Ashborn. Each builds its own kind of city, trades along roads and sea lanes, and keeps score of every slight and kindness. Tap a city to see why it loves or hates its neighbours, then gift, bless, curse, whisper rumours, arrange marriages, start wars or end them.",
+  },
+  {
     date: "On the horizon",
-    title: "Peoples, faith and the Divine Domains",
-    body: "Four peoples, living cultures and religions, and a rival god who wants your believers.",
+    title: "Faith and the Divine Domains",
+    body: "Living cultures and religions, and a rival god who wants your believers.",
   },
 ];

@@ -7,6 +7,7 @@ import { WORLD_SIZES } from "./sim/constants";
 import { toast } from "./ui/dom";
 import { Hud } from "./ui/hud";
 import { InspectPanel } from "./ui/inspect";
+import { EventFeed, showCodex } from "./ui/peoples";
 import { LoadingScreen } from "./ui/loading";
 import { type MenuActions, randomSeed, showMenu, showWelcome, showWorlds } from "./ui/modals";
 import { autosave, latestAutosave, showSaves } from "./ui/saves";
@@ -17,6 +18,12 @@ import { SideColumn } from "./ui/side";
 import { Toolbar } from "./ui/toolbar";
 
 async function boot() {
+  const styles = new URLSearchParams(location.search).get("styles");
+  if (styles) {
+    const { showStyleSheet } = await import("./ui/stylesheet");
+    showStyleSheet(styles === "gray");
+    return;
+  }
   if (localStorage.getItem("aeonfall.reduceMotion") === "1") document.body.classList.add("reduce-motion");
   const params = new URLSearchParams(location.search);
   const seed = params.get("seed") || randomSeed();
@@ -70,7 +77,7 @@ async function boot() {
     ],
   };
 
-  const inspect = new InspectPanel(game);
+  const inspect = new InspectPanel(game, (p) => showCodex(game, p));
   const input = new Input(game, canvas);
   input.onInspect = (tx, ty) => inspect.show(tx, ty);
   input.onDenied = () => {
@@ -78,12 +85,19 @@ async function boot() {
     toast("That power awakens in a later age.");
   };
   const hud = new Hud(game, () => showMenu(actions));
-  ui.append(hud.el, hud.perf, new SideColumn(game).el, new Toolbar(game).el, inspect.el);
+  const feed = new EventFeed(game, (ev) => {
+    if (ev.x === undefined || ev.y === undefined || !game.renderer) return;
+    game.cam.x = ev.x * 4;
+    game.cam.y = ev.y * 4;
+    game.cam.zoom = Math.max(game.cam.zoom, 2);
+  });
+  ui.append(hud.el, hud.perf, new SideColumn(game).el, new Toolbar(game).el, inspect.el, feed.el);
 
   game.discoveryListeners.add((key) => {
     const sp = SPECIES.find((s) => s.key === key);
     synth.discover();
-    toast(`New creature witnessed: ${sp?.name ?? key}! Added to the Codex.`, "good", 3200);
+    const what = sp?.kind === "folk" ? "New people met" : sp?.kind === "creature" || !sp ? "New creature witnessed" : "First sighting";
+    toast(`${what}: ${sp?.name ?? key}! Added to the Codex.`, "good", 3200);
   });
 
   try {
@@ -114,7 +128,7 @@ async function boot() {
   });
 
   // Expose a tiny debug handle for tests / the console.
-  (window as unknown as { aeon: unknown }).aeon = { game, autosave: doAutosave };
+  (window as unknown as { aeon: unknown }).aeon = { game, autosave: doAutosave, inspect };
 
   if (import.meta.env.PROD && "serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch((err) => console.warn("SW registration failed", err));

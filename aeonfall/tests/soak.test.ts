@@ -21,8 +21,13 @@ describe("soak", () => {
           e.push({ c: "strokeBegin" });
           e.push({ c: "brush", power: r.pick(powers), x: r.range(0, 128), y: r.range(0, 128), radius: r.int(8), shape: r.pick(["circle", "square", "spray"] as const) });
           e.push({ c: "strokeEnd" });
-        } else if (roll < 0.9) {
+        } else if (roll < 0.82) {
           e.push({ c: "spawn", species: r.int(4), x: r.range(0, 128), y: r.range(0, 128), count: 1 + r.int(5) });
+        } else if (roll < 0.86) {
+          e.push({ c: "settlers", people: r.int(5), x: r.range(0, 128), y: r.range(0, 128) });
+        } else if (roll < 0.9) {
+          const acts = ["gift", "bless", "curse", "rumor", "marriage", "incite", "peace"] as const;
+          e.push({ c: "divine", act: r.pick(acts), a: r.int(64), b: r.int(64) });
         } else {
           e.push({ c: "undo" });
         }
@@ -47,7 +52,50 @@ describe("soak", () => {
       expect(ents.y[i]).toBeLessThan(world.h);
     }
     expect(live).toBe(ents.count);
+    // Peoples & cities: every number finite, and history kept being written.
+    const civ = e.civ;
+    for (const [k, arr] of Object.entries(civ.arrays())) {
+      for (let i = 0; i < arr.length; i++) {
+        if (!Number.isFinite(arr[i])) throw new Error(`civ.${k}[${i}] = ${arr[i]}`);
+      }
+    }
+    for (let c = 0; c < 64; c++) {
+      if (!civ.alive[c]) continue;
+      expect(civ.pop[c]).toBeGreaterThan(0);
+      expect(civ.happiness[c]).toBeGreaterThanOrEqual(0);
+      expect(civ.happiness[c]).toBeLessThanOrEqual(1);
+      expect(civ.score[c * 64 + ((c + 1) % 64)]).toBeGreaterThanOrEqual(-100);
+    }
+    expect(civ.chronicle.length).toBeGreaterThan(100);
     expect(ents.count).toBeLessThanOrEqual(ents.cap);
     expect(e.tick).toBe(TICKS);
+  });
+
+  it("across 10 seeds, peoples form at least one alliance and fight at least one war", () => {
+    let alliances = 0;
+    let wars = 0;
+    const peoplesSeen = new Set<number>();
+    for (let seed = 1; seed <= 10; seed++) {
+      const e = Engine.create(128, seed * 7919);
+      const civ = e.civ;
+      let warsSeen = 0;
+      for (let t = 0; t < 18_000; t++) {
+        e.step();
+        if (t % 300 === 0) {
+          warsSeen = Math.max(warsSeen, civ.wars.length);
+          for (let a = 0; a < 64; a++) {
+            if (!civ.alive[a]) continue;
+            peoplesSeen.add(civ.people[a]);
+            for (let b = a + 1; b < 64; b++) {
+              if (civ.alive[b] && civ.people[a] !== civ.people[b] && civ.tierBetween(a, b) === 2) alliances++;
+            }
+          }
+        }
+      }
+      wars += civ.chronicle.filter((ev) => ev.kind === "war").length + warsSeen;
+    }
+    expect(peoplesSeen.size).toBe(5);
+    expect(alliances).toBeGreaterThan(0);
+    expect(wars).toBeGreaterThan(0);
   });
 });

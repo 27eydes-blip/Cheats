@@ -24,6 +24,7 @@ export class Input {
   private pendingTimer = 0;
   private holdTimer = 0;
   private lastSpawn = 0;
+  private settled = false;
   onInspect: (tx: number, ty: number) => void = () => {};
   onDenied: () => void = () => {};
 
@@ -184,6 +185,7 @@ export class Input {
       return;
     }
     this.mode = "paint";
+    this.settled = false;
     g.send({ c: "strokeBegin" });
     this.lastTile = null;
     this.applyAt(t.x, t.y);
@@ -225,6 +227,12 @@ export class Input {
       g.send({ c: "brush", power: p.brush, x: cx, y: cy, radius: g.brushSize, shape: g.brushShape });
       synth.brush(p.brush);
       navigator.vibrate?.(4);
+    } else if (p.kind === "settlers") {
+      // One band per tap, never a stream of them.
+      if (this.settled) return;
+      this.settled = true;
+      g.send({ c: "settlers", people: p.people, x: cx, y: cy });
+      synth.spawn();
     } else if (p.kind === "spawn") {
       const now = performance.now();
       if (now - this.lastSpawn < 110) return;

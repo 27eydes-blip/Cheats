@@ -45,7 +45,7 @@ describe("Engine", () => {
   });
 
   it("spawns creatures, and undo removes them", () => {
-    const e = Engine.create(128, 5);
+    const e = Engine.create(128, 5, undefined, undefined, false);
     const n0 = e.ents.count;
     const [x, y] = landTile(e);
     e.push({ c: "spawn", species: 0, x, y, count: 3 });
@@ -57,7 +57,7 @@ describe("Engine", () => {
   });
 
   it("lava kills creatures standing on it", () => {
-    const e = Engine.create(128, 5);
+    const e = Engine.create(128, 5, undefined, undefined, false);
     const [x, y] = landTile(e);
     const id = e.ents.spawn(0, x, y);
     expect(id).toBeGreaterThanOrEqual(0);

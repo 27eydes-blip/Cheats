@@ -68,6 +68,7 @@ World size `W × H` tiles (`256×256` default, `128`, `512`, `1024` options). Ti
 | `cover` | `Uint8Array` | Seasonal overlay (`Cover`: snow, autumn, bare, dry, flood, ice). Never changes `ground`. |
 | `flow` | `Float32Array` | Flow accumulation in rain units (derived, not saved). |
 | `riverDist` | `Uint8Array` | 4-neighbour distance to river/lake, capped at 15 (derived, not saved). |
+| `road` | `Uint8Array` | `0` none, `1` road, `2` bridge. Laid by trade routes (saved, sent in diffs). |
 | `fertility` | `Float32Array` | Plant growth potential. (M3) |
 | `owner` | `Uint16Array` | Settlement/kingdom id owning the tile, `0` = none. (M4) |
 | `fire` | `Uint8Array` | Fire intensity / burn timer. (M3) |
@@ -86,7 +87,9 @@ Capacity-bounded SoA pool (`EntityPool`), dense index with a free list:
 | `age, energy, hp` | `Float32Array` | life |
 | `state` | `Uint8Array` | FSM state (wander, flee, eat, …) |
 | `genome` | `Uint32Array × G` | packed genes (M3) |
-| `civ, unit` | `Int32Array` | civilization / settlement links (M4) |
+| `home` | `Int16Array` | city id the agent belongs to (`-1` = wild) |
+| `role` | `Uint8Array` | `0` creature, `1` citizen, `2` settler, `3` soldier, `4` raider, `5` caravan, `6` ship |
+| `tx, ty` | `Float32Array` | role target (settler band site, war id, route path index …) |
 
 Spatial hashing: a uniform grid of `8×8`-tile buckets rebuilt each tick (counting sort into
 `bucketStart`/`bucketItems` Int32Arrays — no allocation per tick).
@@ -99,7 +102,10 @@ Spatial hashing: a uniform grid of `8×8`-tile buckets rebuilt each tick (counti
   diff: { idx: Int32Array, ground: Uint8Array, height: Float32Array, feature: Uint8Array,
           river: Uint8Array, cover: Uint8Array },   // parallel arrays, all transferred
   ents: Float32Array  // [x, y, px, py, species, flags] * count  (ENT_STRIDE = 6)
-  stats: { tick, entities, tickMs, ticksPerSec, undoDepth }
+                      // flags: bit0 facing left, bit1 idle, bits 2+ role
+  stats: { tick, entities, cities, folk, tickMs, ticksPerSec, undoDepth },
+  civ?: CivView,      // cities + 64×64 Int8 pair tiers + wars + routes; only when changed, ≤ 1 per 6 frames
+  events: CivEvent[]  // new chronicle lines since the last frame
 }
 ```
 
@@ -115,7 +121,9 @@ type Command =
   | { c: "brush", power: PowerId, x, y, radius, shape }
   | { c: "spawn", species, x, y, count }
   | { c: "undo" } | { c: "setSpeed", speed } | { c: "setPaused", paused }
-  | { c: "newWorld", seed, size };
+  | { c: "newWorld", seed, size }
+  | { c: "settlers", people, x, y }            // a settler band (undo removes it)
+  | { c: "divine", act, a, b? };               // gift | bless | curse | rumor | marriage | incite | peace
 ```
 
 ### Undo journal
@@ -136,7 +144,8 @@ and marks them dirty. The journal keeps the last 64 strokes.
    just above sea level; dirty only when the change is visible.
 5. `ecology` — plant growth/spread, fire spread (M3).
 6. `agents` — needs, decisions, movement for creatures and people (M3–M4).
-7. `civilization` — settlements, buildings, roads, trade (M4).
+7. `civilization` — peoples & cities (`src/sim/civ/`, see §12): cities, economy, trade
+   routes and roads, relations, wars and raids, folk agents.
 8. `society` — politics, religion, tech, diplomacy, war (M5).
 9. `divine` — faith income, domain auras, rival god AI (M6).
 10. `events` — chronicle log, discovery unlocks (M7).
@@ -225,3 +234,76 @@ schemas and hot-loaded into the worker.
 | Desktop, 20k agents | 60 fps |
 
 Measured numbers are recorded in `docs/PROGRESS.md`.
+
+## 12. Peoples & Cities
+
+Everything lives in `src/sim/civ/` (pure, deterministic, worker-side) plus content in
+`src/content/peoples.json`.
+
+**Peoples** (data-driven): `id, key, name, lore, homeland` (ground names), `values` (pride,
+curiosity, piety, greed, honor, secrecy, freedom; 0..1), `skills` (8 core skills, ×0.3..2.0),
+`extraSkills` (defense, fishing, naval, raiding, alchemy …), `war {style, attack, defense}`,
+`traits` (tags such as `logging`, `smelting`, `secretive`), `likes` / `dislikes` (`{tag, weight,
+why}` matched against the other people's traits), `weaknesses`, `cityStyle`, `phonemes` (names),
+`palette`, `leaders` (archetypes with aggression / generosity / diplomacy). `validatePeoples()`
+checks ranges. `staticAttitude(a, b)` turns likes, dislikes, value distance and secrecy into a
+named list of parts.
+
+**Cities** are a struct-of-arrays (`MAX_CITIES = 64`): `alive, people, ruler, blended, x, y,
+pop, happiness, unrest, army, morale, tier, res[7], prod[7], leader…, flags` (at war, starving,
+flooded, blessed, cursed, frozen, coastal, raided). Resources: food, timber, ore, tools, herbs,
+mana, goods. Tiers: hamlet < 15 < village < 40 < town < 100 < city; the largest city ≥ 150 is
+the capital.
+
+**Founding** (`founding.ts`): `checkSite` rejects water, edges, lava/peaks, big rivers,
+mountains (except Stonekin/Ashborn), sites closer than `MIN_CITY_DIST = 16`, non-homeland land
+(< 20 % fit) and sites with no water within 4 tiles (Dunewalkers dig wells: rivers within 9).
+It scores homeland fit, rivers (×1.6 for Dunewalkers), coast (×1.9 Tidewrights, −20 when
+inland), skill-weighted resource nodes, Greenfolk forest, floodplain and winter-cold
+penalties. `searchSite` scans a grid deterministically.
+
+**Economy**: each city sums `tileYield` over its radius every 30 ticks: soil × farming × season
+(winter 0.15, snow 0.1, floods drown fields except for the Tidewrights, drought spares the
+Dunewalkers), fish (stopped by ice), timber (felled, except by the Greenfolk), ore × mining,
+herbs, fire-vent mana × magic, homeland foraging and herding. Ore → tools by smithing.
+Shortages: hunger → unrest → expansion (settler bands) or raids. Once a season each city looks
+for a partner with complementary surpluses; routes are A* paths (land: weighted heuristic, 8k
+node budget; sea: 10k), at most one built per tick, laying roads and bridges. A caravan or ship
+walks each route and calls `exchange` at each end.
+
+**Relations** (`relations.ts`): for each ordered pair a 9-factor vector — Values (static),
+Trade, Borders, Culture, History, Leader, Events, Grievance, Respect. Score = sum, clamped to
+±100; pair tier from the mean of both directions with ±3 hysteresis: feud < −60 ≤ rival < −20 ≤
+neutral ≤ 20 < friendly ≤ 60 < ally. History, Events and Grievance are memories that decay per
+rebuild (0.996 / 0.98 / 0.993). Rows rebuild every 60 ticks, staggered per city. Specific
+rules: felling near Greenfolk woods and smelting within 24 tiles add Grievance; Tidewrights
+value trade ×1.3, oath-keepers ×1.25, and fair trade builds History; Ashborn value whoever buys
+their mana and buyers warm to them; Dunewalkers resent anyone holding the water they lack,
+honour generous leaders ×2 and (being proud) respect strength. Allies send food aid, lend 30 %
+of their army in defence and trade ×1.5. Rivals/feuds may declare war (chance scales with
+leader aggression, needs a strength edge); declaring on a friend brands you an oathbreaker with
+every honourable city.
+
+**War** (`war.ts`): resolved every 30 ticks once the army arrives: attack × style (naval ×1.6
+by sea, mounted ×1.35 on open ground, ambush in forest, fire boosted by mana and burns woods to
+ash) vs defence × tier × style (walls +20 % per tier, archers ×1.6 in forest), losses reduced by
+fortifications, morale and supply (distance). Ends by conquest (siege ≥ 1: ruler changes, the
+city keeps its people and becomes *blended*, loot), exhaustion (morale < 0.2) or treaty.
+Dunewalker raids loot weak cities (strength < 60 % of theirs) but skip generous hosts.
+
+**Folk agents** (`folk.ts`): citizens wander their city, settlers walk to the band's site,
+soldiers/raiders march, caravans/ships follow route paths, warships follow sea paths. They are
+ordinary entities with `role ≠ 0`, so the creature AI skips them.
+
+**Rendering** (`src/render/citygen.ts`, `cities.ts`): `cityArt(style, tier, variant, dir)` is a
+pure pixel generator (layout, silhouettes, landmark, palette per style; tiers 1–5); below zoom
+1.35 cities draw as 11×11 outlined icons (castle, anchor, tree, tent, spire). Labels carry the
+ruler's banner, tier pips and status badges. Lights at night, forge/vent smoke, relation lines
+(green/gray/red, wars dashed). `?styles=1` / `?styles=gray` renders the style sheet.
+
+**UI**: city panel (stats, stores, leader, relations with bars and a two-way factor table,
+history, divine actions), Peoples Codex, Chronicle, event feed (click to fly there), relations
+overlay toggle, settler powers in the Peoples tab.
+
+**Persistence**: snapshot v2 adds `w.road`, every civ array (`c.*`) and the JSON lists (wars,
+raids, routes, bands, history, chronicle). v1 saves still load (no peoples).

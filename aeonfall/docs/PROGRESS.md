@@ -150,6 +150,81 @@ wash from `multiply` to a translucent fill won most of it back. Sim tick 0.2–1
 - Ice cover on the sea only forms on shallows; there is no sea-ice spread yet.
 - The day length (24 s) is a gameplay choice, deliberately unrelated to the 40 s year.
 
+## Milestone — Peoples & Cities ✅ (2026-12-16)
+
+Pulled forward ahead of more climate work. Five original peoples now settle, trade, quarrel and
+go to war on the river, cover and season layers from Milestone 2 — still 256² by default, and
+nothing new needs the river re-derivation.
+
+**What landed**
+
+- **Peoples** (`src/content/peoples.json`, validated on load): Stonekin (mountains, miners,
+  walls), Tidewrights (coasts, sailors and traders), Greenfolk (forests, healers, ambushers;
+  take only deadwood), Dunewalkers (deserts, riders and raiders, honour hospitality), Ashborn
+  (volcanic ash, fire magic, secretive). Values, skills, likes/dislikes with reasons, phonemes
+  for names, palettes, leader archetypes. Worldgen now raises fire-vent volcano fields with ash
+  and places herb nodes, so every people has a homeland and its resource.
+- **Cities**: founding rules (spacing, water, homeland, rivers/coasts preferred), names, tiers
+  hamlet → capital, leaders who age and die, banners. Growth from food, housing, safety and
+  skills. Winter, snow, floods, drought and river ice feed into food and movement, each people
+  in its own way (Tidewrights farm flooded fields and wade shallows; Dunewalkers shrug off
+  drought and move camp with the dry season; Stonekin walk snow best). Settler bands spread
+  cities and can be spawned from the Peoples tab.
+- **Economy**: resource nodes (ore, timber, fish, fertile soil, herbs, fire vents), skill-based
+  production, tools from ore, needs and surpluses, trade routes over A* roads (with bridges) and
+  sea lanes, with visible caravans and ships. Hunger leads to unrest, expansion and raids.
+- **Relations**: 9 named factors per direction, tiers with hysteresis, memories that decay,
+  per-pair history, food aid and military help between allies. The four required cases are
+  rules, not scripts: Greenfolk grievances over felling and smelting near their woods; trade
+  that warms Tidewrights and Stonekin into alliance; Dunewalker raids on the weak that spare
+  generous hosts and respect strength; distrust of the Ashborn that fades for their mana buyers.
+- **Conflict**: wars with marching soldiers and warships, morale and supply, people-specific
+  styles (walls, sea strikes, forest ambush, mounted raids, fire magic that burns woods to ash);
+  ends by conquest (the city keeps its people and is marked blended), exhaustion or treaty.
+  Oathbreakers are remembered.
+- **Visuals**: procedurally generated city art per style for tiers 1–5 plus far-zoom icons, see
+  `docs/screenshots/city-styles/` (colour and grayscale). Labels with banners, tier pips and
+  status badges; night lights, forge and vent smoke; relations overlay.
+- **UI**: city panel with "why" table, divine actions (gift, bless, curse, plant rumour, forge
+  marriage, incite war, broker peace), Peoples Codex, Chronicle, event feed, settler powers.
+- **Protocol / saves**: entities gain `home, role, tx, ty`; frames carry `civ` (when changed, at
+  most every 6th frame) and `events`; `road` is a new tile layer; new `settlers`, `divine`,
+  `cityInfo` messages. Snapshot v2 (v1 still loads).
+
+**Tests** (84 total, all passing): 27 civ tests (peoples validation; founding: spacing, water,
+wells, mountains, homeland, river and coast preference, determinism; production by skill;
+winter/snow/flood/drought/ice; movement; growth by skill; tier thresholds and hysteresis; score
+= sum of factors; decay rates; the four emergent cases; walls; conquest keeps the people;
+evenly matched wars end without conquest; oathbreakers), 5 city-style tests (art for every tier
+grows; anchor-aligned silhouette IoU < 0.7 for every pair at every tier — max measured 0.56;
+luminance-quartile distance > 25 in grayscale — min 38; icon shapes differ by ≥ 20 cells — min
+27; determinism), a save round trip with peoples that continues bit-identically for 3,000
+ticks, the 100k-tick soak with all five peoples plus settler and divine meddling (no NaN in any
+civ array), and a 10-seed test requiring at least one cross-people alliance and one war.
+
+**Measurements**
+
+- 10 seeds × 20 years at 256² (no player input): 28–35 cities, 3.1k–4.2k people, wars in
+  10/10 worlds (4–22 declared), conquests in 10/10, cross-people alliances in 6/10, feuds
+  in 6/10. Whole engine ≈ 0.15 ms per tick in Node.
+- Headless Chromium (`node scripts/bench-civ.cjs`, 1280×800): **5,109 agents (251 folk) and 21
+  cities: 60.1 fps, p95 frame 16.8 ms, worst 16.8 ms, sim 0.5–0.8 ms/tick** at fit zoom,
+  close zoom (city sprites) and with the relations overlay.
+- Founding search and A* were the only spikes (14–25 ms at first); weighted heuristics, node
+  budgets, one route per tick and a cheap homeland pre-check bring them under 4 ms.
+
+**Known issues / risks**
+
+- Wars and raids are resolved at city level; soldiers on the map are a visual of that, not
+  individual combatants.
+- Kin cities of the same people ally readily, so alliances are common within a people; cross
+  people alliances need years of trade (they happen in most worlds but not all).
+- A people can be wiped out or conquered early in some seeds (e.g. the Stonekin in
+  amber-isle-101 lose their only city within the first decade). Spawning settlers brings them back.
+- City art is anchored on the city tile; big coastal cities can overlap the water's edge and
+  neighbouring labels when two cities are at minimum spacing at high tiers.
+- The chronicle keeps the last 400 events; per-pair history the last 10.
+
 ## Next: Milestone 3 — Life
 
 Plants that grow and spread, herbivore/predator food webs, hunger and reproduction, fire and the

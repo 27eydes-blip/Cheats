@@ -1,4 +1,6 @@
-import { SPECIES } from "../content/species";
+import { PEOPLES } from "../content/peoples";
+import { CREATURE_COUNT, SPECIES } from "../content/species";
+import { Civ } from "./civ/civ";
 import { habitatOk, stepAgents } from "./agents";
 import { applyBrush } from "./brush";
 import { TICKS_PER_SEASON } from "./calendar";
@@ -42,6 +44,8 @@ export class Engine {
   readonly rngAgents: Rng;
   readonly rngSpawn: Rng;
   readonly hydro: Hydrology;
+  readonly rngCiv: Rng;
+  readonly civ: Civ;
   /** World-system scheduling state (saved in snapshots so a loaded world continues exactly). */
   sched = { hydroDirty: false, lastEditTick: 0, lastHydroTick: 0, coverRow: 0, erodeRow: 0 };
 
@@ -54,11 +58,17 @@ export class Engine {
     this.rngAgents = root.fork("agents");
     this.rngSpawn = root.fork("spawn");
     this.hydro = new Hydrology(world);
+    this.rngCiv = root.fork("civ");
+    this.civ = new Civ(world, this.ents, this.rngCiv);
   }
 
-  static create(size: number, seed: number, progress?: ProgressFn, entityCap?: number): Engine {
+  static create(size: number, seed: number, progress?: ProgressFn, entityCap?: number, peoples = true): Engine {
     const e = new Engine(generateWorld(size, seed, progress), entityCap);
     e.populate();
+    if (peoples) {
+      progress?.(0.98, "Waking the first peoples");
+      e.civ.seedPeoples();
+    }
     return e;
   }
 
@@ -110,6 +120,7 @@ export class Engine {
     this.applyCommands();
     this.stepWorld();
     stepAgents(this.world, this.ents, this.rngAgents);
+    this.civ.step(this.tick);
     this.tick++;
     this.lastTickMs = now() - t0;
   }
@@ -163,6 +174,18 @@ export class Engine {
       case "spawn":
         this.spawn(cmd.species, cmd.x, cmd.y, cmd.count);
         break;
+      case "settlers": {
+        if (!PEOPLES[cmd.people]) break;
+        const auto = !this.undo.isOpen;
+        if (auto) this.undo.begin();
+        for (const id of this.civ.spawnBand(cmd.people, cmd.x, cmd.y)) this.undo.noteSpawn(id);
+        if (auto) this.undo.end();
+        break;
+      }
+      case "divine":
+        this.civ.tick = this.tick;
+        this.civ.divine(cmd.act, cmd.a, cmd.b ?? -1);
+        break;
       case "undo": {
         const spawned = this.undo.undo();
         if (spawned) this.markTerrainEdit();
@@ -180,7 +203,7 @@ export class Engine {
     const r = this.rngSpawn;
     let made = 0;
     for (let k = 0; k < count * 20 && made < count; k++) {
-      const sp = r.int(SPECIES.length);
+      const sp = r.int(CREATURE_COUNT);
       const x = r.range(0, world.w);
       const y = r.range(0, world.h);
       if (!habitatOk(world, sp, x, y)) continue;
@@ -191,7 +214,7 @@ export class Engine {
   }
 
   spawn(species: number, x: number, y: number, count: number): number {
-    if (!SPECIES[species]) return 0;
+    if (!SPECIES[species] || species >= CREATURE_COUNT) return 0;
     const auto = !this.undo.isOpen;
     if (auto) this.undo.begin();
     let made = 0;
@@ -215,7 +238,17 @@ export class Engine {
       tickMs: this.lastTickMs,
       ticksPerSec,
       undoDepth: this.undo.stack.length,
+      cities: this.civ.cityCount(),
+      folk: this.folkCount(),
     };
+  }
+
+  /** Folk (citizens, settlers, soldiers…) among the entities. */
+  folkCount(): number {
+    const { ents } = this;
+    let n = 0;
+    for (let i = 0; i < ents.hi; i++) if (ents.alive[i] && ents.role[i] && ents.role[i] < 5) n++;
+    return n;
   }
 
   get tickMs(): number {

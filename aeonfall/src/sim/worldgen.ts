@@ -92,10 +92,68 @@ export function generateWorld(size: number, seed: number, progress?: ProgressFn)
       feature[i] = r ? (r === RIVER_LAKE || f !== Feature.Reeds ? Feature.None : f) : f;
     }
   }
+  progress?.(0.95, "Waking the fire vents");
+  raiseVolcanoes(world, rng.fork("volcano"));
   updateCoverRows(world, 0, 0, h);
   world.clearDirty();
   progress?.(1, "World ready");
   return world;
+}
+
+/**
+ * Volcanic hotspots: a magma vent ringed by obsidian inside an ashland with fire vents. Heights are
+ * untouched, so rivers stay valid. Every world gets at least one (the Ashborn homeland).
+ */
+export function raiseVolcanoes(world: World, rng: Rng): { x: number; y: number }[] {
+  const { w, h, height, ground, feature, river } = world;
+  const count = Math.max(1, Math.round((world.n / 65536) * 1.5));
+  const spots: { x: number; y: number }[] = [];
+  const margin = 10;
+  for (let v = 0; v < count; v++) {
+    let best = -1;
+    let bx = 0;
+    let by = 0;
+    for (let k = 0; k < 600; k++) {
+      const x = margin + rng.int(w - margin * 2);
+      const y = margin + rng.int(h - margin * 2);
+      const i = y * w + x;
+      if (height[i] < SEA_LEVEL + 0.06) continue;
+      if (spots.some((s) => Math.hypot(s.x - x, s.y - y) < w / 3)) continue;
+      // Prefer high, dry-ish ground away from the poles.
+      const sc = height[i] + world.temp[i] * 0.3 - (river[i] ? 1 : 0);
+      if (sc > best) {
+        best = sc;
+        bx = x;
+        by = y;
+      }
+    }
+    if (best < 0) continue;
+    spots.push({ x: bx, y: by });
+    const R = 7 + rng.int(4);
+    const seed = rng.nextU32();
+    for (let y = by - R - 2; y <= by + R + 2; y++) {
+      for (let x = bx - R - 2; x <= bx + R + 2; x++) {
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        const i = y * w + x;
+        if (ground[i] <= Ground.Shallow || river[i] === RIVER_LAKE) continue;
+        const d = Math.hypot(x - bx, y - by);
+        const edge = R * (0.75 + 0.5 * fbm(x * 0.15, y * 0.15, seed, 2));
+        if (d < 1.6) {
+          ground[i] = Ground.Lava;
+          feature[i] = Feature.None;
+          river[i] = 0;
+        } else if (d < 2.8) {
+          ground[i] = Ground.Obsidian;
+          feature[i] = Feature.None;
+        } else if (d < edge) {
+          ground[i] = Ground.Ash;
+          const p = rng.next();
+          feature[i] = p < 0.09 ? Feature.Vent : p < 0.15 ? Feature.Rock : p < 0.17 ? Feature.Ore : Feature.None;
+        }
+      }
+    }
+  }
+  return spots;
 }
 
 function clamp01(v: number) {
@@ -116,16 +174,17 @@ export function rollFeature(g: number, grove: number, m: number, rng: Rng): Feat
     case Ground.Grass:
       if (p < (forest ? 0.55 : 0.03)) return Feature.Tree;
       if (p < (forest ? 0.6 : 0.07)) return Feature.Flowers;
+      if (forest && p < 0.62) return Feature.Herbs;
       if (p < (forest ? 0.65 : 0.09)) return Feature.Bush;
       return Feature.None;
     case Ground.Jungle:
-      return p < 0.6 ? Feature.Tree : p < 0.7 ? Feature.Bush : Feature.None;
+      return p < 0.6 ? Feature.Tree : p < 0.68 ? Feature.Bush : p < 0.74 ? Feature.Herbs : Feature.None;
     case Ground.Autumn:
-      return p < (forest ? 0.6 : 0.2) ? Feature.Tree : p < 0.25 ? Feature.Bush : Feature.None;
+      return p < (forest ? 0.6 : 0.2) ? Feature.Tree : p < 0.25 ? Feature.Bush : p < 0.27 ? Feature.Herbs : Feature.None;
     case Ground.Taiga:
       return p < (forest ? 0.6 : 0.25) ? Feature.Tree : p < 0.28 ? Feature.Rock : Feature.None;
     case Ground.Swamp:
-      return p < 0.3 ? Feature.Tree : p < 0.42 ? Feature.Reeds : Feature.None;
+      return p < 0.3 ? Feature.Tree : p < 0.42 ? Feature.Reeds : p < 0.47 ? Feature.Herbs : Feature.None;
     case Ground.Savanna:
       return p < 0.04 ? Feature.Tree : p < 0.1 ? Feature.Bush : Feature.None;
     case Ground.Desert:

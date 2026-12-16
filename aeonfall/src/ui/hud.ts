@@ -53,7 +53,9 @@ export class Hud {
     this.seasonEl.textContent = c.seasonName;
     const e = sunElevation(s.stats.tick);
     this.todEl.textContent = e > 0.35 ? "☀ day" : e > -0.1 ? (Math.sin((2 * Math.PI * ((s.stats.tick + DAY_TICKS * 0.3) % DAY_TICKS)) / DAY_TICKS) > 0 ? "◐ dawn" : "◑ dusk") : "☾ night";
-    this.popEl.textContent = `♦ ${s.stats.entities.toLocaleString()} creatures`;
+    const wild = s.stats.entities - s.stats.folk;
+    this.popEl.textContent = `⌂ ${s.stats.cities} · ☺ ${(this.game.civ?.cities.reduce((a, c) => a + c.pop, 0) ?? 0).toLocaleString()} · ♦ ${wild.toLocaleString()}`;
+    this.popEl.title = "Cities · people · creatures";
     this.soundBtn.replaceChildren(icon(synth.muted ? "sound_off" : "sound_on", "icon"));
     this.soundBtn.title = synth.muted ? "Sound off" : "Sound on";
     const r = this.game.renderer;

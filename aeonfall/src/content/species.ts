@@ -6,6 +6,10 @@ export interface SpeciesDef {
   /** Tiles per tick at speed ×1. */
   speed: number;
   habitat: "land" | "water";
+  /** creature: wildlife. folk: a people (see peoples.json). vehicle: caravans and ships. */
+  kind?: "creature" | "folk" | "vehicle";
+  /** For folk: index into PEOPLES. */
+  people?: number;
   diet: "grazer" | "predator" | "omnivore" | "scavenger";
   lore: string;
 }
@@ -27,4 +31,19 @@ export const SPECIES: readonly SpeciesDef[] = [
     id: 3, key: "glimfin", name: "Glimfin", speed: 0.05, habitat: "water", diet: "grazer",
     lore: "Shoals of glimfin flash silver in the shallows; fishermen read omens in their turns.",
   },
+  // Peoples (ids FOLK_SPECIES_BASE + people id). Lore lives in peoples.json.
+  { id: 4, key: "stonekin", name: "Stonekin", speed: 0.04, habitat: "land", diet: "omnivore", kind: "folk", people: 0, lore: "" },
+  { id: 5, key: "tidewrights", name: "Tidewrights", speed: 0.045, habitat: "land", diet: "omnivore", kind: "folk", people: 1, lore: "" },
+  { id: 6, key: "greenfolk", name: "Greenfolk", speed: 0.045, habitat: "land", diet: "omnivore", kind: "folk", people: 2, lore: "" },
+  { id: 7, key: "dunewalkers", name: "Dunewalkers", speed: 0.05, habitat: "land", diet: "omnivore", kind: "folk", people: 3, lore: "" },
+  { id: 8, key: "ashborn", name: "Ashborn", speed: 0.042, habitat: "land", diet: "omnivore", kind: "folk", people: 4, lore: "" },
+  { id: 9, key: "caravan", name: "Caravan", speed: 0.05, habitat: "land", diet: "omnivore", kind: "vehicle", lore: "Pack beasts and carts carrying a city's surplus to its trading partners." },
+  { id: 10, key: "ship", name: "Trade ship", speed: 0.08, habitat: "water", diet: "omnivore", kind: "vehicle", lore: "A single-masted trader. In war it carries spears instead of salt." },
 ];
+
+/** Wildlife species are 0..CREATURE_COUNT-1. */
+export const CREATURE_COUNT = 4;
+export const FOLK_SPECIES_BASE = 4;
+export const CARAVAN_SPECIES = 9;
+export const SHIP_SPECIES = 10;
+export const isCreature = (sp: number) => sp < CREATURE_COUNT;

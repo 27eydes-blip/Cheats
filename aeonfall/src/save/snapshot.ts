@@ -7,11 +7,12 @@ import { World } from "../sim/world";
  * Each section is the raw little-endian bytes of one typed array, in header.sections order.
  * Derived data (flow, river distance) is recomputed on load instead of stored.
  */
-export const SNAPSHOT_VERSION = 1;
+/** 2: civ state (cities, relations, routes, wars, chronicle) and the road layer. 1 still loads. */
+export const SNAPSHOT_VERSION = 2;
 const MAGIC = [0x41, 0x45, 0x4f, 0x4e]; // "AEON"
 
-type TA = Float32Array | Uint8Array | Uint16Array | Int32Array;
-type Kind = "f32" | "u8" | "u16" | "i32";
+type TA = Float32Array | Uint8Array | Uint16Array | Int32Array | Int16Array | Int8Array | Uint32Array;
+type Kind = "f32" | "u8" | "u16" | "i32" | "i16" | "i8" | "u32";
 
 interface Section {
   name: string;
@@ -28,7 +29,8 @@ export interface SnapshotHeader {
   tick: number;
   entityCap: number;
   ents: { hi: number; count: number; freeTop: number };
-  rng: { brush: number[]; agents: number[]; spawn: number[] };
+  rng: { brush: number[]; agents: number[]; spawn: number[]; civ?: number[] };
+  civ?: ReturnType<Engine["civ"]["toJSON"]>;
   sched: Engine["sched"];
   sections: Section[];
 }
@@ -37,6 +39,9 @@ function kindOf(a: TA): Kind {
   if (a instanceof Float32Array) return "f32";
   if (a instanceof Uint16Array) return "u16";
   if (a instanceof Int32Array) return "i32";
+  if (a instanceof Int16Array) return "i16";
+  if (a instanceof Int8Array) return "i8";
+  if (a instanceof Uint32Array) return "u32";
   return "u8";
 }
 
@@ -45,7 +50,7 @@ function bytesOf(a: TA): Uint8Array {
 }
 
 function worldLayers(w: World) {
-  return { height: w.height, moisture: w.moisture, temp: w.temp, ground: w.ground, feature: w.feature, river: w.river, cover: w.cover };
+  return { height: w.height, moisture: w.moisture, temp: w.temp, ground: w.ground, feature: w.feature, river: w.river, cover: w.cover, road: w.road };
 }
 
 /** Serialize the whole engine state. */
@@ -58,6 +63,7 @@ export function encodeSnapshot(e: Engine): Uint8Array {
     const len = k === "free" ? ents.freeCount : ents.hi;
     arrays.push([`e.${k}`, v.subarray(0, len)]);
   }
+  for (const [k, v] of Object.entries(e.civ.arrays())) arrays.push([`c.${k}`, v]);
   const header: SnapshotHeader = {
     v: SNAPSHOT_VERSION,
     seed: world.seed,
@@ -67,8 +73,9 @@ export function encodeSnapshot(e: Engine): Uint8Array {
     tick: e.tick,
     entityCap: ents.cap,
     ents: { hi: ents.hi, count: ents.count, freeTop: ents.freeCount },
-    rng: { brush: e.rngBrush.getState(), agents: e.rngAgents.getState(), spawn: e.rngSpawn.getState() },
+    rng: { brush: e.rngBrush.getState(), agents: e.rngAgents.getState(), spawn: e.rngSpawn.getState(), civ: e.rngCiv.getState() },
     sched: { ...e.sched },
+    civ: e.civ.toJSON(),
     sections: arrays.map(([name, a]) => ({ name, kind: kindOf(a), length: a.length })),
   };
   const hb = new TextEncoder().encode(JSON.stringify(header));
@@ -110,7 +117,8 @@ export function decodeSnapshot(bytes: Uint8Array): Engine {
   const targets: Record<string, TA> = {};
   for (const [k, v] of Object.entries(worldLayers(world))) targets[`w.${k}`] = v;
   for (const [k, v] of Object.entries(e.ents.stateArrays())) targets[`e.${k}`] = v;
-  const size: Record<Kind, number> = { f32: 4, u8: 1, u16: 2, i32: 4 };
+  for (const [k, v] of Object.entries(e.civ.arrays())) targets[`c.${k}`] = v;
+  const size: Record<Kind, number> = { f32: 4, u8: 1, u16: 2, i32: 4, i16: 2, i8: 1, u32: 4 };
   for (const s of header.sections) {
     const nbytes = s.length * size[s.kind];
     const dst = targets[s.name];
@@ -123,6 +131,8 @@ export function decodeSnapshot(bytes: Uint8Array): Engine {
   e.rngBrush.setState(header.rng.brush);
   e.rngAgents.setState(header.rng.agents);
   e.rngSpawn.setState(header.rng.spawn);
+  if (header.civ) e.civ.restoreJSON(header.civ);
+  if (header.rng.civ) e.rngCiv.setState(header.rng.civ);
   e.tick = header.tick;
   e.label = header.label ?? "";
   Object.assign(e.sched, header.sched);

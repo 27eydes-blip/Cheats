@@ -61,6 +61,28 @@ describe("snapshots", () => {
     expect(b.ents.count).toBe(a.ents.count);
   });
 
+  it("peoples, cities, relations and roads survive a save and continue identically", () => {
+    const a = Engine.create(128, 2024);
+    for (let t = 0; t < 4000; t++) a.step();
+    expect(a.civ.cityCount()).toBeGreaterThan(0);
+    const b = decodeSnapshot(encodeSnapshot(a));
+    expect(b.civ.cityCount()).toBe(a.civ.cityCount());
+    expect(eq(a.civ.factors, b.civ.factors)).toBe(true);
+    expect(eq(a.world.road, b.world.road)).toBe(true);
+    expect(b.civ.routes.length).toBe(a.civ.routes.length);
+    expect(b.civ.chronicle.length).toBe(a.civ.chronicle.length);
+    for (let t = 0; t < 3000; t++) {
+      a.step();
+      b.step();
+    }
+    expect(eq(a.civ.pop, b.civ.pop)).toBe(true);
+    expect(eq(a.civ.score, b.civ.score)).toBe(true);
+    expect(eq(a.civ.res, b.civ.res)).toBe(true);
+    expect(eq(a.world.road, b.world.road)).toBe(true);
+    expect(eq(a.ents.x, b.ents.x)).toBe(true);
+    expect(b.civ.chronicle.map((e) => e.text)).toEqual(a.civ.chronicle.map((e) => e.text));
+  });
+
   it("compresses and survives a share string round trip", async () => {
     const a = Engine.create(128, 3);
     const raw = encodeSnapshot(a);

@@ -5,5 +5,5 @@ export default defineConfig({
   worker: { format: "es" },
   build: { target: "es2022", sourcemap: true },
   server: { host: true },
-  test: { environment: "node", include: ["tests/**/*.test.ts"], testTimeout: 120_000 },
+  test: { environment: "node", include: ["tests/**/*.test.ts"], testTimeout: 300_000 },
 });

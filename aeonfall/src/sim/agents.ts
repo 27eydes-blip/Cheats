@@ -28,7 +28,7 @@ export function habitatOk(world: World, species: number, x: number, y: number): 
 export function stepAgents(world: World, ents: EntityPool, rng: Rng): void {
   const { x, y, px, py, vx, vy, alive, species, timer, state, age, energy } = ents;
   for (let i = 0; i < ents.hi; i++) {
-    if (!alive[i]) continue;
+    if (!alive[i] || ents.role[i]) continue; // folk and vehicles are moved by the civ systems
     px[i] = x[i];
     py[i] = y[i];
     age[i] += 1;

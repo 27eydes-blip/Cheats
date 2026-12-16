@@ -51,10 +51,14 @@ export const enum Feature {
   Cactus = 5,
   Flowers = 6,
   Reeds = 7,
+  /** Medicinal herbs (resource node). */
+  Herbs = 8,
+  /** Fire vent: volcanic fumarole, source of mana (resource node). */
+  Vent = 9,
 }
 
 export const FEATURE_NAMES: readonly string[] = [
-  "", "Tree", "Shrub", "Boulder", "Ore vein", "Cactus", "Wildflowers", "Reeds",
+  "", "Tree", "Shrub", "Boulder", "Ore vein", "Cactus", "Wildflowers", "Reeds", "Herbs", "Fire vent",
 ];
 
 export type WorldSize = 128 | 192 | 256 | 512 | 1024;

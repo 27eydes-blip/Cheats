@@ -14,6 +14,10 @@ let ticksThisSecond = 0;
 let ticksPerSec = 0;
 let secondStart = 0;
 let looping = false;
+let lastCivVersion = -1;
+let civFrames = 0;
+/** City views go out at most every this many frames (they change a few times per second). */
+const CIV_FRAME_EVERY = 6;
 const MAX_TICKS_PER_LOOP = 60;
 
 function post(msg: FromWorker, transfer: Transferable[] = []) {
@@ -64,7 +68,11 @@ function startWorld(e: Engine) {
     feature: world.feature.slice(),
     river: world.river.slice(),
     cover: world.cover.slice(),
+    road: world.road.slice(),
+    civ: e.civ.view(),
   });
+  lastCivVersion = e.civ.version;
+  civFrames = 0;
   world.clearDirty();
   acc = 0;
   last = secondStart = performance.now();
@@ -105,11 +113,22 @@ ctx.onmessage = async (ev: MessageEvent<ToWorker>) => {
       case "cmd":
         engine?.push(msg.cmd);
         break;
+      case "cityInfo":
+        if (!engine) return;
+        engine.applyCommands();
+        post({ t: "cityInfo", req: msg.req, info: engine.civ.cityInfo(msg.id) });
+        break;
       case "pull": {
         if (!engine) return;
         const d = engine.world.drainDirty();
         const ents = engine.ents.pack();
         const tickMs = 1000 / TICKS_PER_SECOND;
+        let civ;
+        if (++civFrames >= CIV_FRAME_EVERY && engine.civ.version !== lastCivVersion) {
+          civ = engine.civ.view();
+          lastCivVersion = engine.civ.version;
+          civFrames = 0;
+        }
         post(
           {
             t: "frame",
@@ -119,8 +138,10 @@ ctx.onmessage = async (ev: MessageEvent<ToWorker>) => {
             diff: d,
             ents,
             stats: engine.stats(ticksPerSec),
+            civ,
+            events: engine.civ.drainEvents(),
           },
-          [d.idx.buffer, d.ground.buffer, d.height.buffer, d.feature.buffer, d.river.buffer, d.cover.buffer, ents.buffer],
+          [d.idx.buffer, d.ground.buffer, d.height.buffer, d.feature.buffer, d.river.buffer, d.cover.buffer, d.road.buffer, ents.buffer],
         );
         break;
       }

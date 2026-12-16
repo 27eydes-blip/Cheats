@@ -20,6 +20,8 @@ export class World {
   readonly flow: Float32Array;
   /** Distance (tiles, capped at 15) to the nearest river or lake tile. */
   readonly riverDist: Uint8Array;
+  /** 0 none, 1 road, 2 bridge. Built by trade routes. */
+  readonly road: Uint8Array;
 
   /** Dirty tracking: flag per tile + compact list of dirty indices since last drain. */
   private readonly dirtyFlag: Uint8Array;
@@ -40,6 +42,7 @@ export class World {
     this.cover = new Uint8Array(this.n);
     this.flow = new Float32Array(this.n);
     this.riverDist = new Uint8Array(this.n).fill(15);
+    this.road = new Uint8Array(this.n);
     this.dirtyFlag = new Uint8Array(this.n);
     this.dirtyList = new Int32Array(1024);
   }
@@ -76,6 +79,7 @@ export class World {
     const feature = new Uint8Array(c);
     const river = new Uint8Array(c);
     const cover = new Uint8Array(c);
+    const road = new Uint8Array(c);
     for (let k = 0; k < c; k++) {
       const i = idx[k];
       ground[k] = this.ground[i];
@@ -83,10 +87,11 @@ export class World {
       feature[k] = this.feature[i];
       river[k] = this.river[i];
       cover[k] = this.cover[i];
+      road[k] = this.road[i];
       this.dirtyFlag[i] = 0;
     }
     this.dirtyCount = 0;
-    return { idx, ground, height, feature, river, cover };
+    return { idx, ground, height, feature, river, cover, road };
   }
 
   clearDirty(): void {
@@ -110,6 +115,13 @@ export class EntityPool {
   readonly energy: Float32Array;
   readonly state: Uint8Array;
   readonly timer: Uint16Array;
+  /** Folk: home city slot (-1 none). Caravans and ships: trade route slot. */
+  readonly home: Int16Array;
+  /** Role (civ Role enum); 0 = wildlife. */
+  readonly role: Uint8Array;
+  /** Travel target (tile coordinates). */
+  readonly tx: Float32Array;
+  readonly ty: Float32Array;
   private readonly free: Int32Array;
   private freeTop: number;
   /** Highest slot index + 1 that has ever been used (iteration bound). */
@@ -130,6 +142,10 @@ export class EntityPool {
     this.energy = new Float32Array(cap);
     this.state = new Uint8Array(cap);
     this.timer = new Uint16Array(cap);
+    this.home = new Int16Array(cap).fill(-1);
+    this.role = new Uint8Array(cap);
+    this.tx = new Float32Array(cap);
+    this.ty = new Float32Array(cap);
     this.free = new Int32Array(cap);
     // Fill free list so that slot 0 is popped first (deterministic order).
     for (let i = 0; i < cap; i++) this.free[i] = cap - 1 - i;
@@ -141,6 +157,7 @@ export class EntityPool {
     return {
       alive: this.alive, species: this.species, x: this.x, y: this.y, px: this.px, py: this.py,
       vx: this.vx, vy: this.vy, age: this.age, energy: this.energy, state: this.state, timer: this.timer,
+      home: this.home, role: this.role, tx: this.tx, ty: this.ty,
       free: this.free,
     };
   }
@@ -169,6 +186,10 @@ export class EntityPool {
     this.energy[id] = 1;
     this.state[id] = 0;
     this.timer[id] = 0;
+    this.home[id] = -1;
+    this.role[id] = 0;
+    this.tx[id] = x;
+    this.ty[id] = y;
     if (id + 1 > this.hi) this.hi = id + 1;
     this.count++;
     return id;
@@ -192,7 +213,8 @@ export class EntityPool {
       out[o++] = this.px[i];
       out[o++] = this.py[i];
       out[o++] = this.species[i];
-      out[o++] = (this.vx[i] < 0 ? 1 : 0) | (this.state[i] << 1);
+      // bit 0 facing left, bit 1 idle, bits 2+ role.
+      out[o++] = (this.vx[i] < 0 ? 1 : 0) | (this.state[i] === 1 ? 2 : 0) | (this.role[i] << 2);
     }
     return out;
   }

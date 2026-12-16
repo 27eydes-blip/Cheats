@@ -23,6 +23,12 @@ const M_CACTUS: Mask = [".X..", "XX.X", ".XXX", ".X.."];
 const M_REEDS: Mask = ["X..X", "X.X.", "XXX.", "...."];
 const M_BARE: Mask = ["T.T.", ".T.T", ".TT.", ".T.."];
 
+const ROAD = u32(176, 140, 92);
+const ROAD2 = u32(166, 130, 84);
+const ROAD_DK = u32(128, 98, 62);
+const ROAD_SNOW = u32(200, 190, 176);
+const ROAD_BRIDGE = u32(150, 104, 58);
+const ROAD_BRIDGE_DK = u32(96, 64, 36);
 const RIVER_RGB: readonly RGB[] = [hex("#3c8fd0"), hex("#4a9ad8"), hex("#3a88cc"), hex("#2f78bf"), hex("#3a82c6")];
 const ICE_RGB = GROUND_RGB[Ground.Ice];
 const STRAW = hex("#c9b46a");
@@ -90,7 +96,41 @@ export class TerrainPainter {
     readonly feature: Uint8Array,
     readonly river: Uint8Array,
     readonly cover: Uint8Array,
+    readonly road: Uint8Array = new Uint8Array(w * h),
   ) {}
+
+  private roadAt(x: number, y: number): boolean {
+    return x >= 0 && y >= 0 && x < this.w && y < this.h && this.road[y * this.w + x] !== 0;
+  }
+
+  /** Dirt road (or plank bridge) linking to neighbouring road tiles. */
+  private paintRoad(buf: Uint32Array, stride: number, ox: number, oy: number, x: number, y: number, bridge: boolean, snowy: boolean) {
+    const n = hash2(x, y, this.seed ^ 0x40ad);
+    const c0 = bridge ? ROAD_BRIDGE : snowy ? ROAD_SNOW : n < 0.5 ? ROAD : ROAD2;
+    const c1 = bridge ? ROAD_BRIDGE_DK : ROAD_DK;
+    const put = (px: number, py: number, c: number) => {
+      buf[(oy + py) * stride + ox + px] = c;
+    };
+    put(1, 1, c0);
+    put(2, 1, c0);
+    put(1, 2, c0);
+    put(2, 2, c1);
+    let any = false;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((!dx && !dy) || !this.roadAt(x + dx, y + dy)) continue;
+        // Diagonals only when no orthogonal link already covers the corner.
+        if (dx && dy && (this.roadAt(x + dx, y) || this.roadAt(x, y + dy))) continue;
+        any = true;
+        const px = dx < 0 ? 0 : dx > 0 ? 3 : 1;
+        const py = dy < 0 ? 0 : dy > 0 ? 3 : 1;
+        put(px, py, c0);
+        if (!dx) put(px + 1, py, c1);
+        if (!dy) put(px, py + 1, c1);
+      }
+    }
+    if (!any) put(1, 1, c1);
+  }
 
   /** Sea / lake / river: anything that isn't shore for foam purposes. */
   isWaterAt(x: number, y: number): boolean {
@@ -118,11 +158,17 @@ export class TerrainPainter {
       return;
     }
     this.paintLand(buf, stride, ox, oy, x, y, c === Cover.Snow ? Ground.Snow : g, c);
+    const rd = this.road[i];
     if (r >= 2) {
       this.paintRiverFull(buf, stride, ox, oy, x, y, r, c === Cover.Ice);
+      if (rd) this.paintRoad(buf, stride, ox, oy, x, y, true, false);
       return;
     }
     if (r === 1) this.paintStream(buf, stride, ox, oy, x, y, c === Cover.Ice);
+    if (rd) {
+      this.paintRoad(buf, stride, ox, oy, x, y, false, c === Cover.Snow);
+      return;
+    }
     const f = feature[i];
     if (f !== Feature.None && r === 0) this.paintFeature(buf, stride, ox, oy, x, y, f, g, c);
   }
@@ -271,6 +317,23 @@ export class TerrainPainter {
         mask = M_REEDS;
         cols = C_REEDS;
         break;
+      case Feature.Herbs: {
+        const leaf = u32(110, 200, 120);
+        const bloom = u32(200, 240, 160);
+        buf[(oy + 1) * stride + ox + 1] = leaf;
+        buf[(oy + 2) * stride + ox + 1] = leaf;
+        buf[(oy + 2) * stride + ox + 2] = u32(60, 150, 80);
+        buf[(oy + 1) * stride + ox + 2] = bloom;
+        return;
+      }
+      case Feature.Vent: {
+        buf[(oy + 1) * stride + ox + 1] = u32(40, 32, 44);
+        buf[(oy + 1) * stride + ox + 2] = u32(255, 120, 40);
+        buf[(oy + 2) * stride + ox + 1] = u32(255, 210, 63);
+        buf[(oy + 2) * stride + ox + 2] = u32(40, 32, 44);
+        buf[oy * stride + ox + 2] = u32(150, 140, 150);
+        return;
+      }
       case Feature.Flowers: {
         const c = FLOWER_COLORS[(r * FLOWER_COLORS.length) | 0];
         const n = 2 + ((r * 97) | 0) % 2;

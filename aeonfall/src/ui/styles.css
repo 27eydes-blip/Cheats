@@ -227,3 +227,57 @@ body.reduce-motion .comet, body.reduce-motion .toast { animation: none; }
   .save-row { flex-wrap: wrap; }
   .save-actions { width: 100%; justify-content: flex-start; }
 }
+
+/* ---- Peoples & cities ---- */
+.inspect.city { width: min(380px, 92vw); max-height: calc(100vh - 220px - var(--sat)); overflow-y: auto; }
+.inspect h4 { margin: 10px 0 4px; color: var(--gold); font-size: 0.85em; text-transform: uppercase; letter-spacing: 1px; }
+.inspect .city-head { display: flex; gap: 8px; align-items: center; }
+.inspect .city-head .icon { width: 32px; height: 32px; }
+.inspect .city-head h3 { margin: 0; }
+.inspect .flags { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.inspect .flag { background: #3a2438; color: #ffd0b0; padding: 1px 6px; font-size: 0.8em; }
+.bar { position: relative; flex: 1; width: auto; min-width: 70px; height: 8px; background: #241c30; border: 1px solid #3b3350; align-self: center; }
+.bar .fill { position: absolute; top: 0; bottom: 0; left: 0; }
+.bar .mid { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: #8a84a0; }
+.inspect .row .bar { max-width: 150px; }
+.inspect table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+.inspect th { text-align: left; color: var(--muted); font-weight: normal; }
+.inspect td, .inspect th { padding: 1px 4px; }
+.inspect .divine { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.px-btn.small { padding: 3px 8px; font-size: 0.8em; min-height: 0; }
+.rel { border-top: 1px solid #2a2438; }
+.rel-head { all: unset; cursor: pointer; display: flex; gap: 6px; align-items: center; width: 100%; padding: 4px 0; font-size: 0.9em; }
+.rel-head:focus-visible { outline: 2px solid var(--gold); }
+.rel-name { width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel-tier { width: 92px; text-align: right; font-size: 0.85em; }
+.chip { width: 10px; height: 10px; border: 2px solid; flex: none; }
+.rel.open { background: #1c1626; padding: 0 4px 6px; }
+.rel .reason { font-size: 0.8em; color: var(--muted); }
+.rel .hist { font-size: 0.8em; margin: 4px 0; max-height: 120px; overflow-y: auto; }
+.inspect .war { color: #ff8a7a; }
+.modal.wide { width: min(860px, 96vw); max-height: 88vh; overflow-y: auto; text-align: left; }
+.modal.wide > h2 { text-align: center; }
+.codex-tabs, .people-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.people-tabs .icon { width: 16px; height: 16px; vertical-align: middle; margin-right: 4px; }
+.people-head { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.people-head h2 { margin: 0; }
+.icon.big { width: 48px; height: 48px; }
+canvas.city-art, canvas.city-icon { image-rendering: pixelated; }
+.codex .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.codex .cols > * { min-width: 0; }
+.codex h3 { margin: 10px 0 4px; font-size: 0.95em; color: var(--accent); }
+@media (max-width: 640px) { .codex .cols { grid-template-columns: 1fr; } }
+.meter { display: grid; grid-template-columns: 104px minmax(0, 1fr) 40px; gap: 6px; align-items: center; font-size: 0.85em; }
+.meter .num { text-align: right; color: var(--muted); }
+.codex ul { margin: 2px 0; padding-left: 18px; font-size: 0.85em; }
+.creature-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.creature { display: flex; gap: 8px; }
+.chronicle { display: flex; flex-direction: column; gap: 4px; font-size: 0.9em; }
+.ev .when { color: var(--muted); margin-right: 8px; font-size: 0.85em; }
+.ev-war, .ev-conquest, .ev-raid { color: #ff9a8a; }
+.ev-peace, .ev-friend, .ev-aid, .ev-marriage { color: #a8e8a0; }
+.ev-divine { color: var(--gold); }
+.feed { position: fixed; left: calc(64px + var(--sal)); bottom: calc(150px + var(--sab)); width: min(420px, 70vw); display: flex; flex-direction: column; gap: 4px; z-index: 11; pointer-events: none; }
+.feed .ev { pointer-events: auto; cursor: pointer; background: rgba(16, 12, 24, 0.82); border: 2px solid #3b3350; padding: 4px 8px; font-size: 0.82em; transition: opacity 0.6s; }
+.feed .ev.out { opacity: 0; }
+@media (max-width: 640px) { .feed { bottom: calc(170px + var(--sab)); left: 8px; font-size: 0.9em; } }

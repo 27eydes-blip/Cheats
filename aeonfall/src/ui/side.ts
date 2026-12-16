@@ -1,6 +1,7 @@
 import { synth } from "../audio/synth";
 import { POWER_BY_ID } from "../content/powers";
 import type { Game } from "../game";
+import { showChronicle, showCodex } from "./peoples";
 import { h, icon, iconURL, toast } from "./dom";
 
 /** Left column: undo, pause/play, time speed, inspect, and placeholders for later panels. */
@@ -10,6 +11,7 @@ export class SideColumn {
   private readonly speedLabel: HTMLElement;
   private readonly undoBtn: HTMLButtonElement;
   private readonly inspectBtn: HTMLButtonElement;
+  private readonly relBtn: HTMLButtonElement;
 
   constructor(private readonly game: Game) {
     this.pauseImg = icon("pause");
@@ -38,6 +40,15 @@ export class SideColumn {
         },
       }, h("img", { class: "icon", src: iconURL(name), alt: "", style: "opacity:.45" }));
 
+    this.relBtn = h("button", {
+      class: "px-btn", title: "Relations overlay — lines between cities (green friends, red foes)", "aria-label": "Relations overlay",
+      "data-side": "relations",
+      onclick: () => {
+        synth.click();
+        game.setRenderOption("relations", !game.renderOptions.relations);
+        toast(game.renderOptions.relations ? "Relations overlay on" : "Relations overlay off");
+      },
+    }, icon("diplomacy"));
     this.el = h(
       "div",
       { class: "side" },
@@ -58,9 +69,16 @@ export class SideColumn {
       }, icon("speed"), this.speedLabel),
       h("div", { class: "sep" }),
       this.inspectBtn,
+      this.relBtn,
+      h("button", {
+        class: "px-btn", title: "Chronicle — everything that happened", "aria-label": "Chronicle", "data-side": "chronicle",
+        onclick: () => { synth.click(); showChronicle(game); },
+      }, icon("scroll")),
+      h("button", {
+        class: "px-btn", title: "Codex — peoples and creatures", "aria-label": "Codex", "data-side": "codex",
+        onclick: () => { synth.click(); showCodex(game); },
+      }, icon("codex")),
       soon("stats", "World stats", 3),
-      soon("diplomacy", "Diplomacy", 5),
-      soon("war", "Wars", 5),
       soon("atlas", "Atlas", 7),
     );
     game.onChange(() => this.sync());
@@ -73,5 +91,6 @@ export class SideColumn {
     this.speedLabel.textContent = `×${s.speed}`;
     this.undoBtn.disabled = s.stats.undoDepth === 0;
     this.inspectBtn.classList.toggle("active", this.game.activePower?.id === "inspect");
+    this.relBtn.classList.toggle("active", !!this.game.renderOptions.relations);
   }
 }

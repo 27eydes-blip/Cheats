@@ -1,0 +1,1077 @@
+/**
+ * Civilization core: cities (struct-of-arrays), economy, settler bands, trade routes, the
+ * chronicle, divine actions, and the views sent to the UI. Relations live in relations.ts, war and
+ * raids in war.ts, folk movement in folk.ts. Deterministic: all randomness from `rng`.
+ */
+import { PEOPLES, People, extra, personName, placeName } from "../../content/peoples";
+import { FOLK_SPECIES_BASE, CARAVAN_SPECIES, SHIP_SPECIES } from "../../content/species";
+import { TICKS_PER_SEASON, TICKS_PER_YEAR } from "../calendar";
+import { Feature, Ground } from "../constants";
+import type { Rng } from "../rng";
+import { Cover } from "../seasons";
+import type { EntityPool, World } from "../world";
+import { checkSite, searchSite, type CityPos } from "./founding";
+import { areaYield, coastNear, fellsTrees, folkPassable } from "./land";
+import { PathFinder, landCost, seaCost } from "./path";
+import { pairKey, updateRelationsRow, addFactor, resetPair } from "./relations";
+import {
+  CityFlag, type CityInfo, type CityView, type CivEvent, type CivView, type DivineAct, Factor, FACTOR_NAMES,
+  MAX_CITIES, NF, NR, RES_NAMES, Res, RelTier, Role, TIER_NAMES,
+} from "./types";
+import { declareWar, endWar, stepRaids, stepWars, tryRaid, type Raid, type War, warBetween } from "./war";
+import { stepFolk } from "./folk";
+import { staticAttitude } from "../../content/peoples";
+
+/** Each city runs its economy once per this many ticks (staggered by slot). */
+export const CITY_PERIOD = 30;
+/** Each city's attitudes are rebuilt once per this many ticks. */
+export const RELATION_PERIOD = 60;
+export const MAX_ROUTES = 96;
+export const MAX_ROUTES_PER_CITY = 3;
+/** Food eaten per person per city update. */
+export const FOOD_PER_POP = 0.012;
+export const BASE_MAX_POP = 260;
+const LAND_TRADE_RANGE = 60;
+const SEA_TRADE_RANGE = 140;
+
+export interface Route {
+  id: number;
+  a: number;
+  b: number;
+  sea: boolean;
+  path: Int32Array;
+  carrier: number;
+  trips: number;
+}
+
+export interface Band {
+  id: number;
+  people: number;
+  from: number;
+  x: number;
+  y: number;
+  start: number;
+  members: number;
+}
+
+export interface HistoryEntry {
+  tick: number;
+  text: string;
+}
+
+export class Civ {
+  readonly cap = MAX_CITIES;
+  // ---- cities (SoA) ----
+  readonly alive = new Uint8Array(MAX_CITIES);
+  /** Culture of the inhabitants (founding people). */
+  readonly people = new Uint8Array(MAX_CITIES);
+  /** People that rules the city (differs after conquest). */
+  readonly ruler = new Uint8Array(MAX_CITIES);
+  readonly blended = new Uint8Array(MAX_CITIES);
+  readonly x = new Float32Array(MAX_CITIES);
+  readonly y = new Float32Array(MAX_CITIES);
+  /** Dunewalker camps: [home camp, seasonal camp] positions. */
+  readonly campX = new Float32Array(MAX_CITIES * 2);
+  readonly campY = new Float32Array(MAX_CITIES * 2);
+  readonly pop = new Float32Array(MAX_CITIES);
+  readonly happiness = new Float32Array(MAX_CITIES);
+  readonly unrest = new Float32Array(MAX_CITIES);
+  readonly army = new Float32Array(MAX_CITIES);
+  readonly morale = new Float32Array(MAX_CITIES);
+  readonly tier = new Uint8Array(MAX_CITIES);
+  readonly res = new Float32Array(MAX_CITIES * NR);
+  readonly prod = new Float32Array(MAX_CITIES * NR);
+  readonly leader = new Uint8Array(MAX_CITIES);
+  readonly leaderAge = new Float32Array(MAX_CITIES);
+  readonly leaderLife = new Float32Array(MAX_CITIES);
+  readonly leaderSeed = new Uint32Array(MAX_CITIES);
+  readonly nameSeed = new Uint32Array(MAX_CITIES);
+  readonly founded = new Int32Array(MAX_CITIES);
+  readonly blessT = new Int32Array(MAX_CITIES);
+  readonly curseT = new Int32Array(MAX_CITIES);
+  readonly raidedT = new Int32Array(MAX_CITIES).fill(-1e9);
+  readonly expandT = new Int32Array(MAX_CITIES);
+  readonly raidT = new Int32Array(MAX_CITIES);
+  readonly harbor = new Int32Array(MAX_CITIES).fill(-1);
+  readonly dir = new Uint8Array(MAX_CITIES);
+  readonly flags = new Uint8Array(MAX_CITIES);
+  readonly citizens = new Uint16Array(MAX_CITIES);
+  // ---- relations (directional a→b) ----
+  readonly factors = new Float32Array(MAX_CITIES * MAX_CITIES * NF);
+  readonly score = new Float32Array(MAX_CITIES * MAX_CITIES);
+  readonly pairTier = new Int8Array(MAX_CITIES * MAX_CITIES);
+  /** Recent trade value between a and b (symmetric, decays each season). */
+  readonly tradeVol = new Float32Array(MAX_CITIES * MAX_CITIES);
+  /** Mana bought by b from Ashborn seller a. */
+  readonly magicBought = new Float32Array(MAX_CITIES * MAX_CITIES);
+  /** Trees felled by b near a's woods. */
+  readonly felled = new Float32Array(MAX_CITIES * MAX_CITIES);
+  // ---- lists ----
+  wars: War[] = [];
+  raids: Raid[] = [];
+  routes: Route[] = [];
+  bands: Band[] = [];
+  history = new Map<number, HistoryEntry[]>();
+  chronicle: CivEvent[] = [];
+  private fresh: CivEvent[] = [];
+  pathQueue: { a: number; b: number; sea: boolean }[] = [];
+  nextId = 1;
+  version = 0;
+  tick = 0;
+  /** Static attitudes between peoples (cached). */
+  readonly attitude: number[][];
+  private pf: PathFinder | null = null;
+  private readonly tmp = new Float32Array(NR);
+
+  constructor(readonly world: World, readonly ents: EntityPool, readonly rng: Rng) {
+    this.attitude = PEOPLES.map((_, a) => PEOPLES.map((__, b) => staticAttitude(a, b).total));
+  }
+
+  get pathfinder(): PathFinder {
+    this.pf ??= new PathFinder(this.world);
+    return this.pf;
+  }
+
+  // ------------------------------------------------------------------ helpers
+  name(c: number): string {
+    return placeName(this.people[c], this.nameSeed[c]);
+  }
+
+  /** "the Greenfolk of Elmwick" */
+  label(c: number): string {
+    return `the ${PEOPLES[this.ruler[c]].name} of ${this.name(c)}`;
+  }
+
+  leaderName(c: number): string {
+    return personName(this.ruler[c], this.leaderSeed[c]);
+  }
+
+  leaderArch(c: number) {
+    const L = PEOPLES[this.ruler[c]].leaders;
+    return L[this.leader[c] % L.length];
+  }
+
+  radius(c: number): number {
+    return 3 + this.tier[c];
+  }
+
+  maxPop(c: number): number {
+    return BASE_MAX_POP * extra(PEOPLES[this.people[c]], "settlement");
+  }
+
+  dist(a: number, b: number): number {
+    return Math.hypot(this.x[a] - this.x[b], this.y[a] - this.y[b]);
+  }
+
+  cityCount(): number {
+    let n = 0;
+    for (let c = 0; c < MAX_CITIES; c++) n += this.alive[c];
+    return n;
+  }
+
+  positions(except = -1): CityPos[] {
+    const out: CityPos[] = [];
+    for (let c = 0; c < MAX_CITIES; c++) if (this.alive[c] && c !== except) out.push({ x: this.x[c], y: this.y[c] });
+    for (const b of this.bands) out.push({ x: b.x, y: b.y });
+    return out;
+  }
+
+  pairScore(a: number, b: number): number {
+    return (this.score[a * MAX_CITIES + b] + this.score[b * MAX_CITIES + a]) / 2;
+  }
+
+  tierBetween(a: number, b: number): RelTier {
+    return this.pairTier[a * MAX_CITIES + b] as RelTier;
+  }
+
+  cityAt(x: number, y: number, maxD: number): number {
+    let best = -1;
+    let bd = maxD;
+    for (let c = 0; c < MAX_CITIES; c++) {
+      if (!this.alive[c]) continue;
+      const d = Math.hypot(this.x[c] - x, this.y[c] - y);
+      if (d < bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /** Record an event in the chronicle, the UI feed and (for pairs) the pair history. */
+  log(kind: string, text: string, a?: number, b?: number): void {
+    const ev: CivEvent = { tick: this.tick, kind, text, a, b };
+    if (a !== undefined) {
+      ev.x = this.x[a];
+      ev.y = this.y[a];
+    }
+    this.chronicle.push(ev);
+    if (this.chronicle.length > 400) this.chronicle.splice(0, this.chronicle.length - 400);
+    this.fresh.push(ev);
+    if (this.fresh.length > 60) this.fresh.shift();
+    if (a !== undefined && b !== undefined) this.addHistory(a, b, text);
+    this.version++;
+  }
+
+  addHistory(a: number, b: number, text: string): void {
+    const k = pairKey(a, b);
+    let h = this.history.get(k);
+    if (!h) {
+      h = [];
+      this.history.set(k, h);
+    }
+    h.push({ tick: this.tick, text });
+    if (h.length > 10) h.shift();
+  }
+
+  drainEvents(): CivEvent[] {
+    const f = this.fresh;
+    this.fresh = [];
+    return f;
+  }
+
+  // ------------------------------------------------------------------ founding
+  /** Found a city now. Returns its slot or -1. */
+  foundCity(people: number, x: number, y: number, pop: number, from = -1): number {
+    let c = -1;
+    for (let k = 0; k < MAX_CITIES; k++) {
+      if (!this.alive[k]) {
+        c = k;
+        break;
+      }
+    }
+    if (c < 0) return -1;
+    const { world } = this;
+    this.alive[c] = 1;
+    this.people[c] = people;
+    this.ruler[c] = people;
+    this.blended[c] = 0;
+    this.x[c] = Math.floor(x) + 0.5;
+    this.y[c] = Math.floor(y) + 0.5;
+    this.pop[c] = pop;
+    this.happiness[c] = 0.6;
+    this.unrest[c] = 0;
+    this.army[c] = pop * 0.1;
+    this.morale[c] = 1;
+    this.tier[c] = 1;
+    this.res.fill(0, c * NR, c * NR + NR);
+    this.prod.fill(0, c * NR, c * NR + NR);
+    this.res[c * NR + Res.Food] = pop * 0.3 + 6;
+    this.res[c * NR + Res.Timber] = 4;
+    this.nameSeed[c] = this.rng.nextU32();
+    this.newLeader(c, false);
+    this.founded[c] = this.tick;
+    this.blessT[c] = 0;
+    this.curseT[c] = 0;
+    this.raidedT[c] = -1e9;
+    this.expandT[c] = this.tick + TICKS_PER_YEAR * 2;
+    this.raidT[c] = this.tick + TICKS_PER_YEAR;
+    this.citizens[c] = 0;
+    const coast = coastNear(world, Math.floor(x), Math.floor(y), 6);
+    this.harbor[c] = coast.d <= 6 ? coast.idx : -1;
+    this.dir[c] = coast.d <= 6 ? coast.dir : 0;
+    this.campX[c * 2] = this.x[c];
+    this.campY[c * 2] = this.y[c];
+    this.campX[c * 2 + 1] = this.x[c];
+    this.campY[c * 2 + 1] = this.y[c];
+    if (people === People.Dunewalkers) {
+      // A second, seasonal camp a short ride away (by the nearest good water).
+      const alt = searchSite(world, [], people, x, y, 4, 9, true, 1);
+      if (alt) {
+        this.campX[c * 2 + 1] = alt.x;
+        this.campY[c * 2 + 1] = alt.y;
+      }
+    }
+    for (let k = 0; k < MAX_CITIES; k++) resetPair(this, c, k);
+    for (const key of [...this.history.keys()]) {
+      if (Math.floor(key / MAX_CITIES) === c || key % MAX_CITIES === c) this.history.delete(key);
+    }
+    this.updateTier(c);
+    this.log("found", from >= 0
+      ? `Settlers from ${this.name(from)} founded ${this.name(c)}, a new ${PEOPLES[people].name} ${TIER_NAMES[1].toLowerCase()}.`
+      : `The ${PEOPLES[people].name} founded ${this.name(c)}.`, c);
+    return c;
+  }
+
+  newLeader(c: number, announce = true): void {
+    const P = PEOPLES[this.ruler[c]];
+    this.leader[c] = this.rng.int(P.leaders.length);
+    this.leaderSeed[c] = this.rng.nextU32();
+    this.leaderAge[c] = 25 + this.rng.int(20);
+    this.leaderLife[c] = 55 + this.rng.int(30);
+    if (announce) this.log("leader", `${this.leaderName(c)} became ${this.leaderArch(c).title} of ${this.name(c)}.`, c);
+  }
+
+  /** Place one band per people at its best site on a fresh world. */
+  seedPeoples(bandPop = 14): void {
+    const { world } = this;
+    const step = Math.max(2, Math.round(world.w / 64));
+    for (let p = 0; p < PEOPLES.length; p++) {
+      const all = this.positions();
+      let site = searchSite(world, all, p, world.w / 2, world.h / 2, 0, world.w, false, step);
+      site ??= searchSite(world, all, p, world.w / 2, world.h / 2, 0, world.w, true, step);
+      if (!site) continue;
+      const c = this.foundCity(p, site.x, site.y, bandPop);
+      if (c >= 0) for (let k = 0; k < 4; k++) this.spawnCitizen(c);
+    }
+  }
+
+  /** A settler band of `people` appears at (x, y) and looks for a home. */
+  spawnBand(people: number, x: number, y: number, members = 5, from = -1): number[] {
+    const { world } = this;
+    let site = searchSite(world, this.positions(), people, x, y, 0, 26, false);
+    site ??= searchSite(world, this.positions(), people, x, y, 0, 40, false, 3);
+    site ??= searchSite(world, this.positions(), people, x, y, 0, 18, true);
+    const band: Band = {
+      id: this.nextId++, people, from, x: site ? site.x : x, y: site ? site.y : y, start: this.tick, members,
+    };
+    this.bands.push(band);
+    const ids: number[] = [];
+    for (let k = 0; k < members * 4 && ids.length < members; k++) {
+      const sx = x + this.rng.range(-1.2, 1.2);
+      const sy = y + this.rng.range(-1.2, 1.2);
+      if (!folkPassable(world, people, sx, sy)) continue;
+      const id = this.ents.spawn(FOLK_SPECIES_BASE + people, sx, sy);
+      if (id < 0) break;
+      this.ents.role[id] = Role.Settler;
+      this.ents.home[id] = band.id;
+      this.ents.tx[id] = band.x;
+      this.ents.ty[id] = band.y;
+      ids.push(id);
+    }
+    band.members = ids.length;
+    if (!ids.length) this.bands.pop();
+    this.version++;
+    return ids;
+  }
+
+  bandById(id: number): Band | undefined {
+    return this.bands.find((b) => b.id === id);
+  }
+
+  /** A band member reached the target: found the city if the site still holds, else look again. */
+  arriveBand(band: Band, ex: number, ey: number): void {
+    const desperate = this.tick - band.start > TICKS_PER_YEAR * 2;
+    const others = this.positions().filter((p) => p.x !== band.x || p.y !== band.y);
+    const check = checkSite(this.world, others, band.people, band.x, band.y, desperate);
+    if (!check.ok) {
+      const site = searchSite(this.world, others, band.people, ex, ey, 0, 24, desperate);
+      if (site) {
+        band.x = site.x;
+        band.y = site.y;
+      } else {
+        band.x = ex + this.rng.range(-15, 15);
+        band.y = ey + this.rng.range(-15, 15);
+      }
+      this.retargetBand(band);
+      return;
+    }
+    this.bands.splice(this.bands.indexOf(band), 1);
+    const c = this.foundCity(band.people, band.x, band.y, band.members * 2 + 4, band.from);
+    if (c < 0) return;
+    const { ents } = this;
+    for (let i = 0; i < ents.hi; i++) {
+      if (ents.alive[i] && ents.role[i] === Role.Settler && ents.home[i] === band.id) {
+        ents.role[i] = Role.Citizen;
+        ents.home[i] = c;
+        ents.timer[i] = 0;
+      }
+    }
+  }
+
+  retargetBand(band: Band): void {
+    const { ents } = this;
+    for (let i = 0; i < ents.hi; i++) {
+      if (ents.alive[i] && ents.role[i] === Role.Settler && ents.home[i] === band.id) {
+        ents.tx[i] = band.x;
+        ents.ty[i] = band.y;
+      }
+    }
+  }
+
+  spawnCitizen(c: number): number {
+    const { world } = this;
+    for (let k = 0; k < 8; k++) {
+      const sx = this.x[c] + this.rng.range(-2.5, 2.5);
+      const sy = this.y[c] + this.rng.range(-2.5, 2.5);
+      if (!folkPassable(world, this.people[c], sx, sy)) continue;
+      const id = this.ents.spawn(FOLK_SPECIES_BASE + this.people[c], sx, sy);
+      if (id < 0) return -1;
+      this.ents.role[id] = Role.Citizen;
+      this.ents.home[id] = c;
+      this.citizens[c]++;
+      return id;
+    }
+    return -1;
+  }
+
+  /** Spawn soldiers or raiders from city a heading to (tx, ty). */
+  spawnTroops(a: number, role: Role, tx: number, ty: number, n: number, warId = 0, ship = false): void {
+    for (let k = 0; k < n * 4 && n > 0; k++) {
+      const sx = this.x[a] + this.rng.range(-2, 2);
+      const sy = this.y[a] + this.rng.range(-2, 2);
+      const sp = ship ? SHIP_SPECIES : FOLK_SPECIES_BASE + this.people[a];
+      if (!ship && !folkPassable(this.world, this.people[a], sx, sy)) continue;
+      const id = this.ents.spawn(sp, ship ? this.harborX(a) : sx, ship ? this.harborY(a) : sy);
+      if (id < 0) return;
+      this.ents.role[id] = role;
+      this.ents.home[id] = a;
+      this.ents.tx[id] = ship ? warId : tx + this.rng.range(-2, 2);
+      this.ents.ty[id] = ship ? -1 : ty + this.rng.range(-2, 2);
+      n--;
+    }
+  }
+
+  harborX(c: number): number {
+    return this.harbor[c] >= 0 ? (this.harbor[c] % this.world.w) + 0.5 : this.x[c];
+  }
+
+  harborY(c: number): number {
+    return this.harbor[c] >= 0 ? Math.floor(this.harbor[c] / this.world.w) + 0.5 : this.y[c];
+  }
+
+  /** Send all troops of city `a` with `role` home (they despawn on arrival). */
+  recallTroops(a: number, role: Role, warId = -1): void {
+    const { ents } = this;
+    for (let i = 0; i < ents.hi; i++) {
+      if (!ents.alive[i] || ents.role[i] !== role || ents.home[i] !== a) continue;
+      if (warId >= 0 && ents.species[i] === SHIP_SPECIES && ents.tx[i] !== warId) continue;
+      ents.state[i] = 2; // returning
+      if (ents.species[i] !== SHIP_SPECIES) {
+        ents.tx[i] = this.x[a];
+        ents.ty[i] = this.y[a];
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ main step
+  step(tick: number): void {
+    this.tick = tick;
+    if (tick % CITY_PERIOD === 0) this.recount();
+    for (let c = 0; c < MAX_CITIES; c++) {
+      if (!this.alive[c]) continue;
+      if ((tick + c) % CITY_PERIOD === 0) this.updateCity(c);
+      if ((tick + c * 3) % RELATION_PERIOD === 0) updateRelationsRow(this, c);
+      if ((tick + c * 13) % TICKS_PER_SEASON === 0) this.seekTrade(c);
+    }
+    if (tick % CITY_PERIOD === 15) {
+      stepWars(this);
+      stepRaids(this);
+    }
+    if (tick % TICKS_PER_SEASON === 0) this.seasonal();
+    if (this.pathQueue.length) this.buildRoute(this.pathQueue.shift()!);
+    stepFolk(this);
+  }
+
+  /** Count citizens per city and members per band; drop empty bands. */
+  private recount(): void {
+    const { ents } = this;
+    this.citizens.fill(0);
+    for (const b of this.bands) b.members = 0;
+    for (let i = 0; i < ents.hi; i++) {
+      if (!ents.alive[i]) continue;
+      const r = ents.role[i];
+      if (r === Role.Citizen) {
+        const c = ents.home[i];
+        if (c >= 0 && this.alive[c]) this.citizens[c]++;
+        else ents.kill(i);
+      } else if (r === Role.Settler) {
+        const b = this.bandById(ents.home[i]);
+        if (b) b.members++;
+        else ents.kill(i);
+      }
+    }
+    this.bands = this.bands.filter((b) => b.members > 0);
+  }
+
+  updateTier(c: number): void {
+    const p = this.pop[c];
+    let t = p < 15 ? 1 : p < 40 ? 2 : p < 100 ? 3 : 4;
+    if (t === 4 && p >= 150) {
+      // The largest city of a people with 150+ souls is its capital.
+      let largest = true;
+      for (let k = 0; k < MAX_CITIES; k++) {
+        if (k !== c && this.alive[k] && this.ruler[k] === this.ruler[c] && this.pop[k] > p) largest = false;
+      }
+      if (largest) t = 5;
+    }
+    if (t !== this.tier[c] && this.tier[c] !== 0 && t > this.tier[c] && t >= 3) {
+      this.log("grow", `${this.name(c)} has grown into a ${TIER_NAMES[t].toLowerCase()}.`, c);
+    }
+    this.tier[c] = t;
+  }
+
+  /** One economic step for city c: produce, consume, grow or starve, raise armies, expand. */
+  updateCity(c: number): void {
+    const { world, tmp } = this;
+    const k = c * NR;
+    const res = this.res;
+    const p = this.people[c];
+    const P = PEOPLES[p];
+    const S = P.skills;
+    const pop = this.pop[c];
+    const tick = this.tick;
+    const R = this.radius(c);
+    const area = areaYield(world, p, this.x[c], this.y[c], R, tick, tmp);
+    const labor = pop / (pop + 20);
+    const mood = (this.blessT[c] > tick ? 1.3 : 1) * (this.curseT[c] > tick ? 0.6 : 1) * (0.75 + 0.5 * this.happiness[c]);
+    const atWar = this.wars.some((w) => w.a === c || w.b === c);
+    for (let r = 0; r < NR; r++) {
+      this.prod[k + r] = tmp[r] * labor * mood;
+      res[k + r] += this.prod[k + r];
+    }
+    // Smiths turn ore into tools; Ashborn alchemists also burn mana for it.
+    const conv = Math.min(res[k + Res.Ore], 0.25 * labor * S.smithing);
+    if (conv > 0) {
+      res[k + Res.Ore] -= conv;
+      const made = conv * 0.8 * S.smithing * (p === People.Ashborn ? 1 + 0.2 * Math.min(1, res[k + Res.Mana] / 10) : 1);
+      res[k + Res.Tools] += made;
+      this.prod[k + Res.Tools] += made;
+      if (conv > 0.05) this.smelted(c, conv);
+    }
+    res[k + Res.Goods] += 0.03 * labor * S.trade;
+    // Felling: cities that need timber cut down trees around them, visibly thinning the forest.
+    if (fellsTrees(p) && res[k + Res.Timber] < pop * 0.3 && this.rng.chance(0.5)) this.fellTree(c, R);
+
+    // Consumption.
+    const need = pop * FOOD_PER_POP;
+    const foodProd = this.prod[k + Res.Food];
+    res[k + Res.Food] -= need;
+    let starving = false;
+    if (res[k + Res.Food] < 0) {
+      // Out of food: people die and unrest grows. Allies may send grain (relations.ts).
+      const lack = -res[k + Res.Food];
+      res[k + Res.Food] = 0;
+      this.pop[c] = Math.max(0, pop - (lack / FOOD_PER_POP) * 0.04 - 0.05);
+      this.unrest[c] = Math.min(1, this.unrest[c] + 0.04);
+      starving = true;
+    }
+    res[k + Res.Tools] = Math.max(0, res[k + Res.Tools] - pop * 0.0004);
+    res[k + Res.Herbs] = Math.max(0, res[k + Res.Herbs] - pop * 0.0002);
+    if (p === People.Ashborn) res[k + Res.Mana] = Math.max(0, res[k + Res.Mana] - pop * 0.0008);
+    // Growth: food surplus, housing room and safety.
+    const surplus = foodProd - need;
+    const room = Math.max(0, 1 - this.pop[c] / this.maxPop(c));
+    const safety = atWar ? 0.3 : tick - this.raidedT[c] < TICKS_PER_YEAR ? 0.6 : 1;
+    if (!starving && surplus > 0 && res[k + Res.Food] > need * 2) {
+      let g = (Math.min(1, surplus / Math.max(0.05, need)) * 0.012 * this.pop[c] + 0.04) * room * safety;
+      const healing = extra(P, "healing");
+      if (res[k + Res.Herbs] > 1) g *= 1 + 0.1 * healing;
+      if (res[k + Res.Timber] < g * 0.3) g *= 0.5;
+      else res[k + Res.Timber] -= g * 0.3;
+      this.pop[c] += g;
+    }
+    // Storage limits.
+    const cap = 20 + this.pop[c];
+    res[k + Res.Food] = Math.min(res[k + Res.Food], this.pop[c] * 0.25 + 12);
+    for (let r = 1; r < NR; r++) res[k + r] = Math.min(res[k + r], r === Res.Goods ? cap * 3 : cap);
+
+    // Seasonal hardship around the city, felt differently by each people.
+    const snowF = area.snow / Math.max(1, area.tiles);
+    const floodF = area.flood / Math.max(1, area.tiles);
+    const homeF = area.homeland / Math.max(1, area.tiles);
+    let cold = 0;
+    if (snowF > 0.2) cold = snowF * (p === People.Ashborn ? 0.45 : p === People.Dunewalkers ? 0.35 : p === People.Stonekin ? 0.05 : 0.15);
+    const cityTile = Math.floor(this.y[c]) * world.w + Math.floor(this.x[c]);
+    const flooded = world.cover[cityTile] === Cover.Flood || floodF > 0.25;
+    if (flooded && p !== People.Tidewrights) res[k + Res.Food] *= 0.9; // stores spoil in the flood
+    const frozen = this.harbor[c] >= 0 && world.cover[this.harbor[c]] === Cover.Ice;
+    // Happiness and unrest.
+    const target = 0.5 + (starving ? -0.3 : 0.12) + homeF * 0.15 + Math.min(0.1, res[k + Res.Goods] / (this.pop[c] * 4 + 10))
+      + (this.blessT[c] > tick ? 0.2 : 0) - (this.curseT[c] > tick ? 0.25 : 0) - (atWar ? 0.12 : 0) - cold
+      - (flooded && p !== People.Tidewrights ? 0.08 : 0) - (p === People.Ashborn && res[k + Res.Mana] < 1 ? 0.08 : 0)
+      - (this.blended[c] ? 0.08 : 0);
+    this.happiness[c] += (Math.max(0, Math.min(1, target)) - this.happiness[c]) * 0.12;
+    this.unrest[c] = Math.max(0, Math.min(1, this.unrest[c] + (0.45 - this.happiness[c]) * 0.04));
+    // Armies follow population, warfare skill and the tools to arm them.
+    const armed = 0.7 + 0.6 * Math.min(1, res[k + Res.Tools] / (this.pop[c] * 0.1 + 1));
+    const armyTarget = this.pop[c] * 0.12 * PEOPLES[this.ruler[c]].skills.warfare * armed;
+    this.army[c] += (armyTarget - this.army[c]) * (atWar ? 0.02 : 0.05);
+    if (!atWar) this.morale[c] = Math.min(1, this.morale[c] + 0.03);
+    // Leaders age and die; heirs take their place.
+    this.leaderAge[c] += TICKS_PER_YEAR > 0 ? CITY_PERIOD / TICKS_PER_YEAR : 0;
+    if (this.leaderAge[c] > this.leaderLife[c]) {
+      this.log("leader", `${this.leaderName(c)}, ${this.leaderArch(c).title} of ${this.name(c)}, has died.`, c);
+      this.newLeader(c);
+    }
+    let fl = 0;
+    if (atWar) fl |= CityFlag.AtWar;
+    if (starving) fl |= CityFlag.Starving;
+    if (flooded) fl |= CityFlag.Flooded;
+    if (this.blessT[c] > tick) fl |= CityFlag.Blessed;
+    if (this.curseT[c] > tick) fl |= CityFlag.Cursed;
+    if (frozen || snowF > 0.4) fl |= CityFlag.Frozen;
+    if (this.harbor[c] >= 0) fl |= CityFlag.Coastal;
+    if (tick - this.raidedT[c] < TICKS_PER_SEASON) fl |= CityFlag.Raided;
+    this.flags[c] = fl;
+    this.updateTier(c);
+
+    // Abandonment.
+    if (this.pop[c] < 1) {
+      this.log("abandon", `${this.name(c)} has been abandoned.`, c);
+      this.destroyCity(c);
+      return;
+    }
+    // Visible citizens follow population.
+    const want = Math.max(1, Math.min(4 + this.tier[c] * 3, Math.round(this.pop[c] / 5)));
+    if (this.citizens[c] < want) this.spawnCitizen(c);
+    // Pressure: crowded or unhappy cities send settlers; hungry warlike ones raid.
+    const crowded = this.pop[c] > this.maxPop(c) * 0.55;
+    if ((crowded || (this.unrest[c] > 0.55 && this.pop[c] > 25)) && tick >= this.expandT[c] && res[k + Res.Food] > need * 3) {
+      this.expandT[c] = tick + TICKS_PER_YEAR * 2;
+      if (this.cityCount() + this.bands.length < MAX_CITIES) {
+        const site = searchSite(world, this.positions(), p, this.x[c], this.y[c], 17, 40, false, 3);
+        if (site) {
+          this.pop[c] -= 8;
+          res[k + Res.Food] -= need * 2;
+          const ids = this.spawnBand(p, this.x[c], this.y[c], 4, c);
+          if (ids.length) this.log("expand", `Settlers set out from ${this.name(c)}${crowded ? " to find room" : ", fleeing unrest"}.`, c);
+        }
+      }
+    }
+    tryRaid(this, c, starving);
+    this.version++;
+  }
+
+  destroyCity(c: number): void {
+    for (const w of [...this.wars]) if (w.a === c || w.b === c) endWar(this, w, "ruin");
+    this.raids = this.raids.filter((r) => r.a !== c && r.b !== c);
+    for (const r of [...this.routes]) if (r.a === c || r.b === c) this.removeRoute(r);
+    this.alive[c] = 0;
+    const { ents } = this;
+    for (let i = 0; i < ents.hi; i++) {
+      if (ents.alive[i] && ents.home[i] === c && ents.role[i] >= Role.Citizen && ents.role[i] <= Role.Raider && ents.role[i] !== Role.Settler) ents.kill(i);
+    }
+    this.version++;
+  }
+
+  /** Smelting near the woods offends the Greenfolk. */
+  private smelted(c: number, amount: number): void {
+    for (let g = 0; g < MAX_CITIES; g++) {
+      if (!this.alive[g] || g === c || this.ruler[g] !== People.Greenfolk || this.ruler[c] === People.Greenfolk) continue;
+      if (this.dist(g, c) > 24) continue;
+      addFactor(this, g, c, Factor.Grievance, -Math.min(1.2, amount * 2), -45);
+    }
+  }
+
+  /** Cut one tree near city c; Greenfolk nearby take it badly. */
+  private fellTree(c: number, R: number): void {
+    const { world } = this;
+    for (let k = 0; k < 8; k++) {
+      const tx = Math.floor(this.x[c] + this.rng.range(-R, R));
+      const ty = Math.floor(this.y[c] + this.rng.range(-R, R));
+      if (tx < 0 || ty < 0 || tx >= world.w || ty >= world.h) continue;
+      const i = ty * world.w + tx;
+      if (world.feature[i] !== Feature.Tree) continue;
+      world.feature[i] = Feature.None;
+      world.markDirty(i);
+      this.res[c * NR + Res.Timber] += 3;
+      this.feltNear(c, tx, ty);
+      return;
+    }
+  }
+
+  /** Report a felled tree (by city c at tile x, y) to nearby Greenfolk cities. */
+  feltNear(c: number, x: number, y: number, weight = 1): void {
+    for (let g = 0; g < MAX_CITIES; g++) {
+      if (!this.alive[g] || g === c || this.ruler[g] !== People.Greenfolk || this.ruler[c] === People.Greenfolk) continue;
+      if (Math.hypot(this.x[g] - x, this.y[g] - y) > this.radius(g) + 14) continue;
+      const before = this.factors[(g * MAX_CITIES + c) * NF + Factor.Grievance];
+      addFactor(this, g, c, Factor.Grievance, -3 * weight, -50);
+      this.felled[g * MAX_CITIES + c] += weight;
+      if (before > -15 && before - 3 * weight <= -15) {
+        this.log("grievance", `The Greenfolk of ${this.name(g)} are angered by trees felled by ${this.name(c)} near their woods.`, g, c);
+      }
+    }
+  }
+
+  /** Dunewalker camps move with the seasons; trade memories fade. */
+  private seasonal(): void {
+    const season = Math.floor((this.tick % TICKS_PER_YEAR) / TICKS_PER_SEASON);
+    for (let c = 0; c < MAX_CITIES; c++) {
+      if (!this.alive[c] || this.people[c] !== People.Dunewalkers) continue;
+      // Dry seasons (summer, autumn) at the water camp; wet seasons at home.
+      const k = season === 1 || season === 2 ? 1 : 0;
+      const nx = this.campX[c * 2 + k];
+      const ny = this.campY[c * 2 + k];
+      if (nx !== this.x[c] || ny !== this.y[c]) {
+        const others = this.positions(c);
+        if (others.every((o) => Math.hypot(o.x - nx, o.y - ny) >= 8)) {
+          this.x[c] = nx;
+          this.y[c] = ny;
+          const coast = coastNear(this.world, Math.floor(nx), Math.floor(ny), 6);
+          this.harbor[c] = coast.d <= 6 ? coast.idx : -1;
+          this.dir[c] = coast.d <= 6 ? coast.dir : 0;
+          this.version++;
+        }
+      }
+    }
+    for (let i = 0; i < this.tradeVol.length; i++) {
+      this.tradeVol[i] *= 0.8;
+      this.magicBought[i] *= 0.9;
+    }
+  }
+
+  // ------------------------------------------------------------------ trade
+  surplus(c: number, r: number): number {
+    return Math.max(0, this.res[c * NR + r] - this.desired(c, r) * 1.5);
+  }
+
+  deficit(c: number, r: number): number {
+    return Math.max(0, this.desired(c, r) - this.res[c * NR + r]);
+  }
+
+  desired(c: number, r: number): number {
+    const pop = this.pop[c];
+    const p = this.people[c];
+    switch (r) {
+      case Res.Food: return pop * 0.12;
+      case Res.Timber: return pop * 0.15;
+      case Res.Ore: return PEOPLES[p].skills.smithing > 1.2 ? pop * 0.1 : 0;
+      case Res.Tools: return pop * 0.12;
+      case Res.Herbs: return pop * 0.05;
+      case Res.Mana: return p === People.Ashborn ? pop * 0.15 : pop * 0.04;
+      default: return 0;
+    }
+  }
+
+  complement(a: number, b: number): number {
+    let s = 0;
+    for (let r = 0; r < Res.Goods; r++) s += Math.min(this.surplus(a, r), this.deficit(b, r)) + Math.min(this.surplus(b, r), this.deficit(a, r));
+    return s;
+  }
+
+  routesOf(c: number): number {
+    let n = 0;
+    for (const r of this.routes) if (r.a === c || r.b === c) n++;
+    return n;
+  }
+
+  routeBetween(a: number, b: number): Route | undefined {
+    return this.routes.find((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a));
+  }
+
+  canSail(a: number, b: number): boolean {
+    if (this.harbor[a] < 0 || this.harbor[b] < 0) return false;
+    const s = Math.max(PEOPLES[this.people[a]].skills.sailing, PEOPLES[this.people[b]].skills.sailing);
+    return s >= 1.5;
+  }
+
+  /** Once a season each city looks for a new trading partner. */
+  private seekTrade(a: number): void {
+    if (this.routesOf(a) >= MAX_ROUTES_PER_CITY || this.routes.length >= MAX_ROUTES) return;
+    if (this.pathQueue.some((q) => q.a === a || q.b === a)) return;
+    let best = -1;
+    let bestS = 0.4;
+    let bestSea = false;
+    for (let b = 0; b < MAX_CITIES; b++) {
+      if (b === a || !this.alive[b] || this.routeBetween(a, b)) continue;
+      if (this.routesOf(b) >= MAX_ROUTES_PER_CITY + 1) continue;
+      if (this.pairScore(a, b) < -15 || warBetween(this, a, b)) continue;
+      const d = this.dist(a, b);
+      const sea = this.canSail(a, b) && d <= SEA_TRADE_RANGE;
+      if (d > LAND_TRADE_RANGE && !sea) continue;
+      const appetite = 0.5 + PEOPLES[this.ruler[a]].values.greed + PEOPLES[this.ruler[a]].values.curiosity * 0.5;
+      const s = ((this.complement(a, b) + 0.6) * appetite * (1 + Math.max(0, this.pairScore(a, b)) / 50)) / (1 + d / 30);
+      if (s > bestS) {
+        bestS = s;
+        best = b;
+        bestSea = sea && (d > LAND_TRADE_RANGE * 0.6 || this.people[a] === People.Tidewrights || this.people[b] === People.Tidewrights);
+      }
+    }
+    if (best >= 0) this.pathQueue.push({ a, b: best, sea: bestSea });
+  }
+
+  /** Pathfind a queued route (one per tick) and lay its road. */
+  private buildRoute(q: { a: number; b: number; sea: boolean }): void {
+    const { a, b } = q;
+    if (!this.alive[a] || !this.alive[b] || this.routeBetween(a, b)) return;
+    const { world } = this;
+    const w = world.w;
+    let path: Int32Array | null = null;
+    let sea = q.sea;
+    if (sea) path = this.pathfinder.find(this.harbor[a], this.harbor[b], (i) => seaCost(world, i), 1.8, 10000);
+    if (!path) {
+      sea = false;
+      if (this.dist(a, b) > LAND_TRADE_RANGE) return;
+      const from = Math.floor(this.y[a]) * w + Math.floor(this.x[a]);
+      const to = Math.floor(this.y[b]) * w + Math.floor(this.x[b]);
+      // Weighted heuristic (1.0 per tile while roads cost 0.35): near-optimal roads, far fewer nodes.
+      path = this.pathfinder.find(from, to, (i) => landCost(world, i), 2, 8000);
+    }
+    if (!path) return;
+    const route: Route = { id: this.nextId++, a, b, sea, path, carrier: -1, trips: 0 };
+    this.routes.push(route);
+    if (!sea) {
+      for (let k = 0; k < path.length; k++) {
+        const i = path[k];
+        const want = world.river[i] >= 2 ? 2 : 1;
+        if (world.road[i] !== want && world.ground[i] > Ground.Shallow) {
+          world.road[i] = want;
+          world.markDirty(i);
+        }
+      }
+    }
+    this.log("route", sea
+      ? `A sea lane now links ${this.name(a)} and ${this.name(b)}.`
+      : `A road now joins ${this.name(a)} and ${this.name(b)}.`, a, b);
+  }
+
+  removeRoute(r: Route): void {
+    const i = this.routes.indexOf(r);
+    if (i >= 0) this.routes.splice(i, 1);
+    if (r.carrier >= 0 && this.ents.alive[r.carrier] && this.ents.home[r.carrier] === r.id) this.ents.kill(r.carrier);
+    this.version++;
+  }
+
+  /** Spawn the caravan or ship that plies a route. */
+  spawnCarrier(r: Route): void {
+    const { world } = this;
+    const i = r.path[0];
+    const id = this.ents.spawn(r.sea ? SHIP_SPECIES : CARAVAN_SPECIES, (i % world.w) + 0.5, Math.floor(i / world.w) + 0.5);
+    if (id < 0) return;
+    this.ents.role[id] = r.sea ? Role.Ship : Role.Caravan;
+    this.ents.home[id] = r.id;
+    this.ents.timer[id] = 0;
+    this.ents.state[id] = 0;
+    r.carrier = id;
+  }
+
+  routeById(id: number): Route | undefined {
+    return this.routes.find((r) => r.id === id);
+  }
+
+  /** A carrier reached one end of its route: goods change hands both ways. */
+  exchange(r: Route): void {
+    const { a, b } = r;
+    if (!this.alive[a] || !this.alive[b]) return;
+    r.trips++;
+    const ally = this.tierBetween(a, b) === RelTier.Ally ? 1.5 : 1;
+    let value = 0;
+    const move = (from: number, to: number) => {
+      for (let res = 0; res < Res.Goods; res++) {
+        const amt = Math.min(this.surplus(from, res), this.deficit(to, res), 12) * ally;
+        if (amt <= 0.01) continue;
+        this.res[from * NR + res] -= amt;
+        this.res[to * NR + res] += amt;
+        const v = amt * (res === Res.Mana || res === Res.Tools ? 2 : 1);
+        value += v;
+        this.res[from * NR + Res.Goods] += v * 0.5 * PEOPLES[this.people[from]].skills.trade;
+        if (res === Res.Mana && this.ruler[from] === People.Ashborn) this.magicBought[from * MAX_CITIES + to] += amt;
+      }
+    };
+    move(a, b);
+    move(b, a);
+    // Even with nothing to swap, traders bring curiosities and news.
+    value += 0.5;
+    this.res[a * NR + Res.Goods] += 0.3 * PEOPLES[this.people[a]].skills.trade;
+    this.res[b * NR + Res.Goods] += 0.3 * PEOPLES[this.people[b]].skills.trade;
+    this.tradeVol[a * MAX_CITIES + b] += value;
+    this.tradeVol[b * MAX_CITIES + a] += value;
+    // Years of fair dealing are remembered long after the caravans stop.
+    if (value > 2) {
+      addFactor(this, a, b, Factor.History, 0.35, 30);
+      addFactor(this, b, a, Factor.History, 0.35, 30);
+    }
+  }
+
+  // ------------------------------------------------------------------ divine actions
+  divine(act: DivineAct, a: number, b = -1): boolean {
+    if (a < 0 || a >= MAX_CITIES || !this.alive[a]) return false;
+    const two = act === "rumor" || act === "marriage" || act === "incite" || act === "peace";
+    if (two && (b < 0 || b >= MAX_CITIES || !this.alive[b] || b === a)) return false;
+    const k = a * NR;
+    switch (act) {
+      case "gift":
+        this.res[k + Res.Food] += 30;
+        this.res[k + Res.Goods] += 20;
+        this.happiness[a] = Math.min(1, this.happiness[a] + 0.15);
+        this.log("divine", `Gifts rained from the heavens on ${this.name(a)}.`, a);
+        break;
+      case "bless":
+        this.blessT[a] = this.tick + TICKS_PER_YEAR;
+        this.curseT[a] = 0;
+        this.log("divine", `${this.name(a)} has been blessed: fields swell and hearts lift.`, a);
+        break;
+      case "curse":
+        this.curseT[a] = this.tick + TICKS_PER_YEAR;
+        this.blessT[a] = 0;
+        this.unrest[a] = Math.min(1, this.unrest[a] + 0.2);
+        this.log("divine", `A curse has fallen on ${this.name(a)}.`, a);
+        break;
+      case "rumor":
+        addFactor(this, a, b, Factor.Events, -30, -80);
+        addFactor(this, b, a, Factor.Events, -30, -80);
+        this.log("rumor", `Whispers spread in ${this.name(a)} that ${this.name(b)} plots against them.`, a, b);
+        break;
+      case "marriage":
+        addFactor(this, a, b, Factor.Events, 35, 80);
+        addFactor(this, b, a, Factor.Events, 35, 80);
+        addFactor(this, a, b, Factor.History, 10, 60);
+        addFactor(this, b, a, Factor.History, 10, 60);
+        this.log("marriage", `A marriage binds the houses of ${this.name(a)} and ${this.name(b)}.`, a, b);
+        for (const w of [...this.wars]) if ((w.a === a && w.b === b) || (w.a === b && w.b === a)) endWar(this, w, "treaty");
+        break;
+      case "incite":
+        addFactor(this, a, b, Factor.Events, -40, -80);
+        addFactor(this, b, a, Factor.Events, -25, -80);
+        if (!warBetween(this, a, b)) declareWar(this, a, b, "a dark omen", true);
+        break;
+      case "peace": {
+        let ended = false;
+        for (const w of [...this.wars]) {
+          if ((w.a === a && w.b === b) || (w.a === b && w.b === a)) {
+            endWar(this, w, "treaty");
+            ended = true;
+          }
+        }
+        addFactor(this, a, b, Factor.Events, 20, 80);
+        addFactor(this, b, a, Factor.Events, 20, 80);
+        if (!ended) this.log("divine", `A sign in the sky urges ${this.name(a)} and ${this.name(b)} toward friendship.`, a, b);
+        break;
+      }
+    }
+    this.version++;
+    return true;
+  }
+
+  // ------------------------------------------------------------------ views
+  view(): CivView {
+    const cities: CityView[] = [];
+    for (let c = 0; c < MAX_CITIES; c++) {
+      if (!this.alive[c]) continue;
+      cities.push({
+        id: c, name: this.name(c), people: this.people[c], ruler: this.ruler[c], x: this.x[c], y: this.y[c],
+        pop: Math.round(this.pop[c]), tier: this.tier[c], happiness: this.happiness[c], food: this.res[c * NR],
+        army: this.army[c], flags: this.flags[c], dir: this.dir[c],
+      });
+    }
+    const pairs = new Int8Array(MAX_CITIES * MAX_CITIES);
+    for (let a = 0; a < MAX_CITIES; a++) {
+      if (!this.alive[a]) continue;
+      for (let b = a + 1; b < MAX_CITIES; b++) {
+        if (!this.alive[b]) continue;
+        const s = Math.round(this.pairScore(a, b));
+        pairs[a * MAX_CITIES + b] = pairs[b * MAX_CITIES + a] = Math.max(-100, Math.min(100, s));
+      }
+    }
+    return {
+      version: this.version, cities, pairs,
+      wars: this.wars.map((w) => ({ a: w.a, b: w.b })),
+      routes: this.routes.map((r) => ({ a: r.a, b: r.b, sea: r.sea })),
+    };
+  }
+
+  cityInfo(c: number): CityInfo | null {
+    if (c < 0 || c >= MAX_CITIES || !this.alive[c]) return null;
+    const L = this.leaderArch(c);
+    const k = c * NR;
+    const res = Array.from(this.res.subarray(k, k + NR), (v) => Math.round(v * 10) / 10);
+    const prod = Array.from(this.prod.subarray(k, k + NR), (v) => Math.round(v * 100) / 100);
+    let spec = 1;
+    for (let r = 1; r < Res.Goods; r++) if (this.prod[k + r] * worth(r) > this.prod[k + spec] * worth(spec)) spec = r;
+    const needs: string[] = [];
+    for (let r = 0; r < Res.Goods; r++) if (this.deficit(c, r) > 1) needs.push(RES_NAMES[r]);
+    const relations = [];
+    for (let b = 0; b < MAX_CITIES; b++) {
+      if (!this.alive[b] || b === c) continue;
+      const to = Array.from(this.factors.subarray((c * MAX_CITIES + b) * NF, (c * MAX_CITIES + b) * NF + NF), (v) => Math.round(v));
+      const from = Array.from(this.factors.subarray((b * MAX_CITIES + c) * NF, (b * MAX_CITIES + c) * NF + NF), (v) => Math.round(v));
+      const reasons = [
+        ...staticAttitude(this.ruler[c], this.ruler[b]).parts.map((p) => `${this.name(c)}: ${p.why} (${p.v > 0 ? "+" : ""}${p.v})`),
+        ...staticAttitude(this.ruler[b], this.ruler[c]).parts.map((p) => `${this.name(b)}: ${p.why} (${p.v > 0 ? "+" : ""}${p.v})`),
+      ];
+      const felled = this.felled[c * MAX_CITIES + b];
+      if (felled >= 1) reasons.push(`${this.name(b)} felled ${Math.round(felled)} trees near ${this.name(c)}'s woods`);
+      const felled2 = this.felled[b * MAX_CITIES + c];
+      if (felled2 >= 1) reasons.push(`${this.name(c)} felled ${Math.round(felled2)} trees near ${this.name(b)}'s woods`);
+      const magic = this.magicBought[c * MAX_CITIES + b] + this.magicBought[b * MAX_CITIES + c];
+      if (magic >= 1) reasons.push(`Magic sold between them: ${Math.round(magic)}`);
+      relations.push({
+        id: b, name: this.name(b), people: this.ruler[b], score: Math.round(this.pairScore(c, b)),
+        tier: this.tierBetween(c, b), atWar: warBetween(this, c, b), toThem: to, fromThem: from, reasons,
+        history: this.history.get(pairKey(c, b)) ?? [],
+      });
+    }
+    relations.sort((p, q) => q.score - p.score);
+    return {
+      id: c, name: this.name(c), people: this.people[c], ruler: this.ruler[c], blended: !!this.blended[c],
+      tier: this.tier[c], pop: Math.round(this.pop[c]), maxPop: Math.round(this.maxPop(c)),
+      happiness: this.happiness[c], unrest: this.unrest[c], res, prod, army: Math.round(this.army[c]),
+      morale: this.morale[c], specialty: RES_NAMES[spec], founded: this.founded[c], flags: this.flags[c], needs,
+      leader: {
+        title: L.title, name: this.leaderName(c), age: Math.floor(this.leaderAge[c]),
+        aggression: L.aggression, generosity: L.generosity, diplomacy: L.diplomacy,
+      },
+      relations,
+      wars: this.wars.filter((w) => w.a === c || w.b === c).map((w) => {
+        const o = w.a === c ? w.b : w.a;
+        return { with: o, name: this.name(o), attacker: w.a === c, siege: w.siege, morale: w.a === c ? w.ma : w.mb, reason: w.reason };
+      }),
+    };
+  }
+
+  /** Counts used by stats and tests. */
+  summary() {
+    let pop = 0;
+    let allies = 0;
+    let feuds = 0;
+    for (let c = 0; c < MAX_CITIES; c++) if (this.alive[c]) pop += this.pop[c];
+    for (let a = 0; a < MAX_CITIES; a++) {
+      for (let b = a + 1; b < MAX_CITIES; b++) {
+        if (!this.alive[a] || !this.alive[b]) continue;
+        const t = this.tierBetween(a, b);
+        if (t === RelTier.Ally) allies++;
+        if (t === RelTier.Feud) feuds++;
+      }
+    }
+    return { cities: this.cityCount(), pop: Math.round(pop), wars: this.wars.length, allies, feuds, routes: this.routes.length };
+  }
+
+  // ------------------------------------------------------------------ persistence
+  arrays(): Record<string, Float32Array | Uint8Array | Int8Array | Int32Array | Uint32Array | Uint16Array> {
+    return {
+      alive: this.alive, people: this.people, ruler: this.ruler, blended: this.blended, x: this.x, y: this.y,
+      campX: this.campX, campY: this.campY, pop: this.pop, happiness: this.happiness, unrest: this.unrest,
+      army: this.army, morale: this.morale, tier: this.tier, res: this.res, prod: this.prod, leader: this.leader,
+      leaderAge: this.leaderAge, leaderLife: this.leaderLife, leaderSeed: this.leaderSeed, nameSeed: this.nameSeed,
+      founded: this.founded, blessT: this.blessT, curseT: this.curseT, raidedT: this.raidedT, expandT: this.expandT,
+      raidT: this.raidT, harbor: this.harbor, dir: this.dir, flags: this.flags, citizens: this.citizens,
+      factors: this.factors, score: this.score, pairTier: this.pairTier, tradeVol: this.tradeVol,
+      magicBought: this.magicBought, felled: this.felled,
+    };
+  }
+
+  /** Non-array state as JSON-safe data. */
+  toJSON() {
+    return {
+      wars: this.wars, raids: this.raids, bands: this.bands, pathQueue: this.pathQueue, nextId: this.nextId,
+      version: this.version, tick: this.tick,
+      routes: this.routes.map((r) => ({ ...r, path: Array.from(r.path) })),
+      history: [...this.history.entries()],
+      chronicle: this.chronicle,
+      rng: this.rng.getState(),
+    };
+  }
+
+  restoreJSON(j: ReturnType<Civ["toJSON"]>): void {
+    this.wars = j.wars;
+    this.raids = j.raids;
+    this.bands = j.bands;
+    this.pathQueue = j.pathQueue;
+    this.nextId = j.nextId;
+    this.version = j.version;
+    this.tick = j.tick;
+    this.routes = j.routes.map((r) => ({ ...r, path: Int32Array.from(r.path) }));
+    this.history = new Map(j.history);
+    this.chronicle = j.chronicle;
+    this.rng.setState(j.rng);
+  }
+}
+
+/** Rough value weights for picking a city's specialty. */
+function worth(r: number): number {
+  return r === Res.Mana || r === Res.Tools ? 2 : r === Res.Herbs ? 1.5 : 1;
+}
+
+export { FACTOR_NAMES };

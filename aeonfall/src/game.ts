@@ -5,6 +5,7 @@ import { type RenderOptions, Renderer } from "./render/renderer";
 import { TILE_PX } from "./render/terrain";
 import { ENT_STRIDE, SPEEDS } from "./sim/constants";
 import type { BrushShape, Command, FrameStats, FromWorker } from "./sim/protocol";
+import type { CityInfo, CivEvent, CivView } from "./sim/civ/types";
 import { hashSeed } from "./sim/rng";
 
 export interface GameState {
@@ -52,6 +53,13 @@ export class Game {
   readonly renderOptions: RenderOptions = loadOptions();
   private readonly listeners = new Set<() => void>();
   readonly discoveryListeners = new Set<(speciesKey: string) => void>();
+  readonly eventListeners = new Set<(ev: CivEvent) => void>();
+  /** Latest city state from the worker. */
+  civ: CivView | null = null;
+  /** Everything the chronicle has said since the world loaded (newest last). */
+  readonly chronicle: CivEvent[] = [];
+  private infoSeq = 0;
+  private readonly pendingInfo = new Map<number, (i: CityInfo | null) => void>();
 
   activePower: PowerDef | null = null;
   /** Extra ticks added to the visual clock only (screenshots / testing the day cycle). */
@@ -65,7 +73,7 @@ export class Game {
     fps: 0,
     seed: "",
     size: 256,
-    stats: { tick: 0, entities: 0, tickMs: 0, ticksPerSec: 0, undoDepth: 0 },
+    stats: { tick: 0, entities: 0, tickMs: 0, ticksPerSec: 0, undoDepth: 0, cities: 0, folk: 0 },
   };
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -130,8 +138,12 @@ export class Game {
       }
     });
     this.renderer = new Renderer(
-      this.canvas, ready.w, ready.h, ready.seed, ready.height, ready.ground, ready.feature, ready.river, ready.cover,
+      this.canvas, ready.w, ready.h, ready.seed, ready.height, ready.ground, ready.feature, ready.river, ready.cover, ready.road,
     );
+    this.civ = ready.civ;
+    this.renderer.cities.view = ready.civ;
+    this.renderer.cities.showRelations = this.renderOptions.relations ?? false;
+    this.chronicle.length = 0;
     this.renderer.options = this.renderOptions;
     this.state.size = ready.w;
     if (ready.label) this.state.seed = ready.label;
@@ -151,14 +163,27 @@ export class Game {
       this.waitingFrame = false;
       if (m.diff.idx.length) this.renderer.applyDiff(m.diff);
       this.renderer.ents = m.ents;
+      if (m.civ) {
+        this.civ = m.civ;
+        this.renderer.cities.view = m.civ;
+      }
+      for (const ev of m.events) {
+        this.chronicle.push(ev);
+        for (const fn of this.eventListeners) fn(ev);
+      }
+      if (this.chronicle.length > 600) this.chronicle.splice(0, this.chronicle.length - 600);
       this.renderer.alpha = m.alpha;
       const changed = m.paused !== this.state.paused || m.speed !== this.state.speed ||
-        m.stats.entities !== this.state.stats.entities || m.stats.undoDepth !== this.state.stats.undoDepth;
+        m.stats.entities !== this.state.stats.entities || m.stats.undoDepth !== this.state.stats.undoDepth || !!m.civ;
       this.state.paused = m.paused;
       this.state.speed = m.speed;
       const tickChanged = Math.floor(m.stats.tick / 30) !== Math.floor(this.state.stats.tick / 30);
       this.state.stats = m.stats;
       if (changed || tickChanged) this.emit();
+    } else if (m.t === "cityInfo") {
+      const p = this.pendingInfo.get(m.req);
+      this.pendingInfo.delete(m.req);
+      p?.(m.info);
     } else if (m.t === "snapshot") {
       const p = this.pendingSnapshots.get(m.id);
       this.pendingSnapshots.delete(m.id);
@@ -166,6 +191,30 @@ export class Game {
     } else if (m.t === "error") {
       console.error("[sim]", m.message);
     }
+  }
+
+  /** Detailed data for one city (relations, factors, history). */
+  cityInfo(id: number): Promise<CityInfo | null> {
+    if (!this.worker) return Promise.resolve(null);
+    const req = ++this.infoSeq;
+    return new Promise((resolve) => {
+      this.pendingInfo.set(req, resolve);
+      this.worker!.postMessage({ t: "cityInfo", id, req });
+    });
+  }
+
+  /** Nearest city to a tile position within `maxDist` tiles. */
+  cityNear(tx: number, ty: number, maxDist = 6): number {
+    let best = -1;
+    let bd = maxDist;
+    for (const c of this.civ?.cities ?? []) {
+      const d = Math.hypot(c.x - tx, c.y - ty);
+      if (d < bd) {
+        bd = d;
+        best = c.id;
+      }
+    }
+    return best;
   }
 
   /** Ask the worker for a compressed snapshot of the world as it is right now. */
@@ -180,6 +229,7 @@ export class Game {
 
   setRenderOption<K extends keyof RenderOptions>(k: K, v: RenderOptions[K]) {
     this.renderOptions[k] = v;
+    if (k === "relations" && this.renderer) this.renderer.cities.showRelations = !!v;
     localStorage.setItem(OPTIONS_KEY, JSON.stringify(this.renderOptions));
     this.emit();
   }
@@ -279,7 +329,7 @@ export class Game {
   }
 
   /** Nearest creature to a tile position within `maxDist` tiles, from the latest frame. */
-  nearestEntity(tx: number, ty: number, maxDist = 2): { species: number; x: number; y: number } | null {
+  nearestEntity(tx: number, ty: number, maxDist = 2): { species: number; x: number; y: number; role: number } | null {
     const e = this.renderer?.ents;
     if (!e) return null;
     let best = -1;
@@ -293,6 +343,6 @@ export class Game {
         best = o;
       }
     }
-    return best < 0 ? null : { species: e[best + 4], x: e[best], y: e[best + 1] };
+    return best < 0 ? null : { species: e[best + 4], x: e[best], y: e[best + 1], role: e[best + 5] >> 2 };
   }
 }
