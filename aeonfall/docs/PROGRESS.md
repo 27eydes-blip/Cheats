@@ -398,6 +398,35 @@ few hundred fillRects.
 - `node scripts/shots-cities.cjs`: `world-lod-*`, `world-p{0..4}-day/night`,
   `world-photo-mode.png`, `world-photo-2x.png`.
 
+## Known issues (end of the add-ons)
+
+- Wildlife and livestock still crowd some city edges at high zoom; the ecology caps the
+  numbers per species but not per area around towns.
+- The event feed and the open panels cover part of the world on small screens.
+- Ashborn ruins sometimes grow ordinary green trees; they should get burnt scrub instead.
+- At high sim speed the night is faint on purpose (`nightAmplitude`), so screenshots of
+  night views need speed 1.
+- In the 100-seed runs the Dunes' dominant party wins 86% of elections, which is realistic
+  but makes for slow-changing politics.
+- Vite warns that `govpanel.ts` is both statically and dynamically imported; this is
+  harmless.
+
+## Next 10 ideas
+
+1. Each building in a city can be clicked to inspect it (who lives there, which special,
+   history).
+2. Cities that grow over time: rebaking per new building, so you can watch a town grow
+   instead of jumping a tier.
+3. Caravans and ships moving along trade routes between allied cities.
+4. Weather systems that move: rain fronts, blizzards and real sandstorms that hurt crops.
+5. Monuments built from the chronicle: statues of famous rulers and war memorials.
+6. A Dunewalker campaign of scenarios, such as saving the republic from a populist
+   strongman.
+7. A replay timeline that scrubs the world through its whole history, using determinism.
+8. A mod loader for new styles, species and governments from JSON packs.
+9. An adaptive soundscape per city style: bazaar chatter, harbor bells, forge hammers.
+10. Online sharing of photo-mode shots with their seed, so anyone can open the same world.
+
 ## Next: Milestone 3 — Life
 
 Plants that grow and spread, herbivore/predator food webs, hunger and reproduction, fire and the
