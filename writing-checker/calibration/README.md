@@ -40,6 +40,8 @@ The human side is all published writing from 1776-1918. It has **no**:
 The AI side is only Claude models. It has no ChatGPT, Gemini or Llama text, and no AI text that a
 person then edited.
 
+Pasted chatbot answers that contain markdown headings are deliberately not flagged for markdown, because README and documentation text uses it, so this tool is not a way to spot pasted chatbot output.
+
 ## Add your own samples
 
 **1. Put the files in the right folder.** One sample per plain-text `.txt` file, 200-800 words, real writing only.
