@@ -605,7 +605,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     needAdmin();
     const id = int(p[1]);
     const b = await readJson(req);
-    const target = await env.DB.prepare('SELECT id, name, role, active FROM users WHERE id = ?').bind(id).first();
+    const target = await env.DB.prepare('SELECT id, name, email, role, active FROM users WHERE id = ?').bind(id).first();
     if (!target) throw new HttpError(404, 'User not found.');
     // Admin accounts are protected from everyone, the other admin included, with one exception
     // (Tristan, Dec 16): the two owners may change each other's niche, and nothing else.
@@ -635,6 +635,11 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (b.active === false) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id).run();
     if (b.active === false) { await env.DB.prepare('DELETE FROM caller_niches WHERE user_id = ?').bind(id).run(); await releaseLeads(env, id, null); }
     if (typeof b.active === 'boolean' && Boolean(target.active) !== b.active) await log(b.active ? 'account_approved' : 'account_deactivated', target.name, null);
+    if (b.active === true && !target.active && target.email) {
+      // tell the caller they can start
+      const hi = sendEmail(env, { to: target.email, ownersDirect: true, replyTo: BRAND.contactEmail, subject: `Your ${BRAND.division} caller account is ready`, text: `Hi ${String(target.name).split(' ')[0]},\n\nGood news: your caller account is approved. Sign in with the email and password you chose, pick your niche, and you are ready to start calling:\n\n${siteUrl(env, req)}/team/\n\nQuestions? Just reply to this email.\n\n${BRAND.division}\n${BRAND.company}` });
+      if (ctx?.waitUntil) ctx.waitUntil(hi); else await hi;
+    }
     if (b.dailyGoal !== undefined) await log('goal_changed', target.name, `${int(b.dailyGoal)} calls a day`);
     return json({ ok: true, assigned });
   }

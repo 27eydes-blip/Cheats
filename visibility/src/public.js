@@ -37,6 +37,11 @@ export async function handleAudit(req, env, ctx, deps = {}) {
   if (consent) leadId = await upsertWebsiteLead(env, result.input, contact);
   const token = await saveAudit(env, result, { source: 'public', leadId, ipHash });
   if (leadId) await env.DB.prepare('UPDATE leads SET audit_token = ?, updated_at = ? WHERE id = ?').bind(token, Date.now(), leadId).run();
+  if (consent && contact.email) {
+    // the business asked for its results ("Send me my results"), so email them the report link
+    const results = sendEmail(env, resultsEmail(env, req, result, contact, token));
+    if (ctx?.waitUntil) ctx.waitUntil(results); else await results;
+  }
   if (consent && ctx?.waitUntil) {
     ctx.waitUntil(sendEmail(env, {
       to: BRAND.teamInbox,
@@ -45,6 +50,30 @@ export async function handleAudit(req, env, ctx, deps = {}) {
     }));
   }
   return json({ ok: true, token, reportUrl: `/r/${token}`, shortUrl: `/s/${token.slice(0, 8)}`, result });
+}
+
+// The results email a business gets after a free check when it ticked "Send me my results".
+export function resultsEmail(env, req, result, contact, token) {
+  const site = siteUrl(env, req);
+  const report = `${site}/s/${token.slice(0, 8)}`;
+  const fails = (result.findings || []).filter((x) => x.status === 'fail');
+  const top = fails.slice(0, 3).map((x) => `- ${x.title}`).join('\n');
+  const first = (contact.name || '').split(' ')[0];
+  const text = `${first ? `Hi ${first},` : 'Hi,'}
+
+Here is your free AI Visibility Check for ${result.input.name}${result.score != null ? `. Your score: ${result.score} out of 100` : ''}.
+
+Your full report, with what we found and how to fix each item:
+${report}
+${top ? `\nThe biggest things holding you back:\n${top}\n` : ''}
+Want us to walk you through it? Book a free 15-minute call: ${site}/book
+
+Questions? Just reply to this email.
+
+${BRAND.division}
+${BRAND.company}, 2501 Coolidge Road, Suite 501, East Lansing, MI 48823
+You got this email because you asked for your results on ${site.replace(/^https?:\/\//, '')}.`;
+  return { to: contact.email, ownersDirect: true, replyTo: BRAND.contactEmail, subject: `Your AI Visibility Check: ${result.input.name}`, text };
 }
 
 async function upsertWebsiteLead(env, input, contact) {
