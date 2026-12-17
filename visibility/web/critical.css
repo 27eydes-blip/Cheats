@@ -398,6 +398,7 @@ h2 { font-size: clamp(1.7rem, 4.6vw, 2.5rem); font-weight: 700; }
 @media (max-width: 420px) { .brand-logo { height: 30px; } }
 @media (min-width: 900px) { .brand-logo { height: 42px; } }
 
+.nobr { white-space: nowrap; }
 /* ---------- polish (2026-12-14): balanced layout, easier to get around ----------
    Wide screens: logo left, links in the exact middle, button right. Narrow screens: the hero is
    centred, its two buttons are the same width, and the bottom bar holds two equal buttons. */
