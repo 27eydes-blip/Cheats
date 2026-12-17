@@ -36,7 +36,8 @@ export async function sendEmail(env, { to, subject, text, html, replyTo, attachm
         subject: String(subject).replace(/[\r\n]+/g, ' ').slice(0, 200),
         text,
         html,
-        reply_to: replyTo || undefined,
+        // Tristan (2026-12-17): noreply@ has no inbox, so replies go to the founders' shared info@ unless a caller of this sets another
+        reply_to: replyTo || BRAND.contactEmail,
         attachments: attachments?.map((a) => ({ filename: a.filename, content: btoa(unescape(encodeURIComponent(a.content))), content_type: a.contentType })),
       }),
       signal: AbortSignal.timeout(10000),

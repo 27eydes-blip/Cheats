@@ -1055,6 +1055,9 @@ test('emails: founders’ own addresses go to the joint inbox; every booked meet
   const signupNotice = sent.find((e) => /^New caller account request/.test(e.subject));
   assert.deepEqual(signupNotice.to, [info]);
   assert.ok(!sent.some((e) => e !== toTeam && e.to.some((a) => a === tk || a === se)), 'no other email goes to a founder’s own address');
+  assert.ok(sent.every((e) => e.reply_to), 'every email has a reply-to (noreply@ has no inbox)');
+  assert.equal(signupNotice.reply_to, info, 'replies default to info@');
+  assert.equal(toTeam.reply_to, 'dana@acme.example', 'a set reply-to is kept');
 });
 
 test('Google Meet per meeting: owners connect info@, each booking gets its own Meet with the business invited, falls back to the shared room', async () => {
