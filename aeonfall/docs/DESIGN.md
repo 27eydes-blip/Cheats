@@ -54,7 +54,7 @@ This document is the contract the code is written against. It is updated as mile
 
 ## 4. World data schema (struct-of-arrays)
 
-World size `W × H` tiles (`256×256` default, `128`, `512`, `1024` options). Tile index
+World size `W × H` tiles (`512×512` default, `256`, `128`, `512`, `1024` options). Tile index
 `i = y * W + x`. Every layer is one typed array of length `W*H`:
 
 | Layer | Type | Meaning |
@@ -256,7 +256,7 @@ mana, goods. Tiers: hamlet < 15 < village < 40 < town < 100 < city; the largest 
 the capital.
 
 **Founding** (`founding.ts`): `checkSite` rejects water, edges, lava/peaks, big rivers,
-mountains (except Stonekin/Ashborn), sites closer than `MIN_CITY_DIST = 16`, non-homeland land
+mountains (except Stonekin/Ashborn), sites closer than `MIN_CITY_DIST = 40`, non-homeland land
 (< 20 % fit) and sites with no water within 4 tiles (Dunewalkers dig wells: rivers within 9).
 It scores homeland fit, rivers (×1.6 for Dunewalkers), coast (×1.9 Tidewrights, −20 when
 inland), skill-weighted resource nodes, Greenfolk forest, floodplain and winter-cold
@@ -510,11 +510,12 @@ when zoomed in, and glowing species add a light at night.
   darkness > 0.15, so only at dusk and night.
   - Windows are single sparkles.
   - There are no circles: the far-zoom city glow is a few window sparkles.
-- **Spacing.** Cities and seasonal Dunewalker camps keep `MIN_CITY_DIST` (22 tiles), so the
-  bigger towns never draw over each other. War borders reach `MIN_CITY_DIST − 6` beyond both
-  radii (the old +10 margin on 16-tile spacing), so neighbours still meet. Over 30 seeds ×
-  18k ticks: 235 wars before the rescale, 167 with the old reach, 185 now; every seed has a
-  war.
+- **Spacing.** Cities and seasonal Dunewalker camps keep `MIN_CITY_DIST` (40 tiles) on the
+  512×512 default world, so each town has room for its fields and wild land between it and the
+  next. Borders rub at both radii + 10. Settler and expansion searches scale with
+  `SITE_SCALE = MIN_CITY_DIST / 16`; trade, raid and war reach scale with `DIST_SCALE = 1.6`.
+  A caravan's haul and the goodwill it leaves scale with the road length (`path / 24`, 1–6),
+  so far partners are not starved of trade by rarer trips.
 - **Ashborn houses** are towers: a flat basalt roof band, a straight 5-px shaft with a glowing
   slit, a small 3-row cap, a needle and an ember (within the 16-px house height). Ashborn
   landmarks keep their spires.

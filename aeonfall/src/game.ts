@@ -73,7 +73,7 @@ export class Game {
     speed: 1,
     fps: 0,
     seed: "",
-    size: 256,
+    size: 512,
     stats: { tick: 0, entities: 0, tickMs: 0, ticksPerSec: 0, undoDepth: 0, cities: 0, folk: 0 },
   };
 

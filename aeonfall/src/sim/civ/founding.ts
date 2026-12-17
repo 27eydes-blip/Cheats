@@ -8,7 +8,14 @@ import type { World } from "../world";
 import { Node, coastNear, isFloodplain, nodeAt } from "./land";
 
 /** No two cities closer than this (tiles). */
-export const MIN_CITY_DIST = 22;
+export const MIN_CITY_DIST = 40;
+/** Settler search distances were tuned for 16-tile spacing; they scale with it. */
+export const SITE_SCALE = MIN_CITY_DIST / 16;
+/**
+ * Reach of trade, raids and war (tuned for 16–22-tile spacing) grows with the spacing, but more
+ * gently: neighbours 40–60 tiles apart still trade and fight, far corners of the map don't.
+ */
+export const DIST_SCALE = 1.6;
 /** Fraction of homeland tiles needed around a site (unless the band is desperate). */
 export const FIT_MIN = 0.2;
 /** Water must be this close: a river/lake or the sea. */

@@ -5,8 +5,8 @@
  * events and decay slowly (history, recent events, grievances).
  */
 import { PEOPLES, People } from "../../content/peoples";
+import { DIST_SCALE } from "./founding";
 import type { Civ } from "./civ";
-import { MIN_CITY_DIST } from "./founding";
 import { declareWar, warBetween } from "./war";
 import { Factor, MAX_CITIES, NF, NR, RelTier, Res, tierWithHysteresis } from "./types";
 
@@ -62,10 +62,10 @@ export function updateRelationsRow(civ: Civ, a: number): void {
     F[k + Factor.Trade] = Math.min(40, trade);
     // Borders: overlapping lands breed friction; desert folk resent anyone sitting on scarce water.
     const d = civ.dist(a, b);
-    // Cities stand at least MIN_CITY_DIST apart, so borders reach that far plus both radii.
-    const reach = civ.radius(a) + civ.radius(b) + MIN_CITY_DIST - 6;
+    // Borders rub where the cities' lands (radius plus a 10-tile hinterland each way) meet.
+    const reach = civ.radius(a) + civ.radius(b) + 10;
     let border = d < reach ? -Math.min(25, (reach - d) * 1.6) : 0;
-    if (pa === People.Dunewalkers && pb !== People.Dunewalkers && d < 30) {
+    if (pa === People.Dunewalkers && pb !== People.Dunewalkers && d < 30 * DIST_SCALE) {
       const w = civ.world;
       const ia = Math.floor(civ.y[a]) * w.w + Math.floor(civ.x[a]);
       const ib = Math.floor(civ.y[b]) * w.w + Math.floor(civ.x[b]);
@@ -194,7 +194,7 @@ function maybeWar(civ: Civ, a: number, b: number, tier: RelTier, ps: number): vo
   if (warsA >= 2 || civ.wars.length >= 16) return;
   const d = civ.dist(a, b);
   const naval = civ.ruler[a] === People.Tidewrights && civ.canSail(a, b);
-  if (d > (naval ? 110 : 70)) return;
+  if (d > (naval ? 110 : 70) * DIST_SCALE) return;
   const sa = strength(civ, a);
   const sb = strength(civ, b);
   if (sa < sb * (tier === RelTier.Feud ? 0.6 : 0.9)) return;

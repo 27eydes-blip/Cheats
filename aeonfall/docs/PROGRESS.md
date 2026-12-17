@@ -515,6 +515,20 @@ are in `compare-ashborn-tiers.png`.
 - **Tests:** 150 pass (5 new: parade, no-festival crowd, busy plaza, nudging, footprints;
   plus the contrast test).
 
+## Bigger world ✅ (2026-12-17)
+
+Phase 1 of the "people like the reference" request: a 512×512 default map, cities 40 tiles
+apart.
+
+- `MIN_CITY_DIST` 40; settler and expansion searches scale with it (`SITE_SCALE`); trade, raid,
+  war, aid and supply reach scale by `DIST_SCALE` 1.6.
+- Caravan hauls and trade goodwill scale with road length, so distant partners can still become
+  allies.
+- The alliance/war soak test runs on 512-tile worlds (thresholds unchanged).
+- Benchmark at 512²: 60 fps at fit, close zoom and with the relations overlay (21 cities,
+  tick 1–1.7 ms); 60 fps with 21k agents.
+- Shots: `docs/screenshots/world512/`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

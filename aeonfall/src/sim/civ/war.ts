@@ -5,6 +5,7 @@
  * Dunewalker riders on open ground, Ashborn fire magic (which burns the land).
  */
 import { PEOPLES, People, extra } from "../../content/peoples";
+import { DIST_SCALE } from "./founding";
 import { TICKS_PER_YEAR } from "../calendar";
 import { Feature, Ground } from "../constants";
 import type { Civ } from "./civ";
@@ -95,7 +96,7 @@ function allyAid(civ: Civ, b: number, attacker: number): number {
   let aid = 0;
   for (let c = 0; c < MAX_CITIES; c++) {
     if (c === b || c === attacker || !civ.alive[c]) continue;
-    if (civ.tierBetween(c, b) !== RelTier.Ally || civ.dist(c, b) > 60) continue;
+    if (civ.tierBetween(c, b) !== RelTier.Ally || civ.dist(c, b) > 60 * DIST_SCALE) continue;
     aid += civ.army[c] * 0.3;
   }
   return aid;
@@ -198,7 +199,7 @@ export function stepWars(civ: Civ): void {
       continue;
     }
     const d = civ.dist(a, b);
-    const supply = Math.max(0.5, Math.min(1.1, 1.2 - d / 100));
+    const supply = Math.max(0.5, Math.min(1.1, 1.2 - d / (100 * DIST_SCALE)));
     const atk = civ.army[a] * attackMul(civ, a, b, w.naval) * Math.max(0.1, w.ma) * supply;
     const dm = defenseMul(civ, b);
     const def = (civ.army[b] + allyAid(civ, b, a)) * dm * Math.max(0.1, w.mb) + 1;
@@ -208,7 +209,7 @@ export function stepWars(civ: Civ): void {
     civ.army[b] = Math.max(0, civ.army[b] - lossB);
     civ.pop[a] = Math.max(0.5, civ.pop[a] - lossA * 0.4);
     civ.pop[b] = Math.max(0.5, civ.pop[b] - lossB * 0.6);
-    w.ma -= 0.012 + (lossA / (civ.army[a] + 5)) * 0.4 + (d > 50 ? 0.008 : 0);
+    w.ma -= 0.012 + (lossA / (civ.army[a] + 5)) * 0.4 + (d > 50 * DIST_SCALE ? 0.008 : 0);
     w.mb -= 0.008 + (lossB / (civ.army[b] + 5)) * 0.4;
     w.siege += Math.max(0, (atk - def) / def) * 0.1;
     civ.morale[a] = Math.max(0, w.ma);
@@ -256,7 +257,7 @@ export function tryRaid(civ: Civ, a: number, starving: boolean): void {
   let bestS = Infinity;
   for (let b = 0; b < MAX_CITIES; b++) {
     if (b === a || !civ.alive[b] || civ.ruler[b] === civ.ruler[a]) continue;
-    if (civ.dist(a, b) > 50 || civ.tierBetween(a, b) >= RelTier.Friendly || warBetween(civ, a, b)) continue;
+    if (civ.dist(a, b) > 50 * DIST_SCALE || civ.tierBetween(a, b) >= RelTier.Friendly || warBetween(civ, a, b)) continue;
     const sb = strength(civ, b);
     if (sb > sa * 0.6) continue; // only the weak
     if (civ.ruler[a] === People.Dunewalkers) {

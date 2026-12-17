@@ -1,21 +1,23 @@
-// Peoples & Cities benchmark: grow a 256² world to ≥ 20 cities, top it up to ~5k agents,
+// Peoples & Cities benchmark: grow a SIZE² world (default 512, the game's own) to ≥ 20 cities, top it up to ~5k agents,
 // then measure frame times (rAF) and sim tick cost at fit and close zoom.
 // Usage: node scripts/bench-civ.cjs [baseUrl]
 const { chromium } = require("playwright");
 const base = process.argv[2] || "http://localhost:5173/";
+const size = +(process.env.SIZE || 512);
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
-  await page.goto(`${base}?seed=bench-world-1&size=256&nowelcome=1&bench=4700`);
+  await page.goto(`${base}?seed=bench-world-1&size=${size}&nowelcome=1&bench=4700`);
   await page.waitForFunction(() => window.aeon?.game?.civ?.cities?.length > 0, null, { timeout: 60000 });
   // Fast-forward (with a few extra settler bands) until there are 20 cities.
-  await page.evaluate(() => {
+  await page.evaluate((size) => {
     const g = window.aeon.game;
     g.send({ c: "setSpeed", speed: 25 });
+    const f = size / 256;
     const spots = [[60, 60], [190, 70], [70, 190], [190, 190], [128, 40], [40, 128], [215, 128], [128, 215]];
-    spots.forEach(([x, y], k) => g.send({ c: "settlers", people: k % 5, x, y }));
-  });
+    spots.forEach(([x, y], k) => g.send({ c: "settlers", people: k % 5, x: Math.round(x * f), y: Math.round(y * f) }));
+  }, size);
   const t0 = Date.now();
   await page.waitForFunction(() => window.aeon.game.civ.cities.length >= 20, null, { timeout: 600000, polling: 1000 });
   const grow = (Date.now() - t0) / 1000;

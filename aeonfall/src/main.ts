@@ -44,7 +44,7 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const seed = params.get("seed") || randomSeed();
   const sizeParam = Number(params.get("size"));
-  const defaultSize = window.innerWidth < 700 ? 192 : 256;
+  const defaultSize = 512;
   const size = (WORLD_SIZES as readonly number[]).includes(sizeParam) ? sizeParam : defaultSize;
 
   const loading = new LoadingScreen();

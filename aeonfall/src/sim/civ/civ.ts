@@ -12,7 +12,7 @@ import { Feature, Ground } from "../constants";
 import type { Rng } from "../rng";
 import { Cover } from "../seasons";
 import type { EntityPool, World } from "../world";
-import { checkSite, MIN_CITY_DIST, searchSite, type CityPos } from "./founding";
+import { checkSite, DIST_SCALE, MIN_CITY_DIST, SITE_SCALE, searchSite, type CityPos } from "./founding";
 import { areaYield, coastNear, fellsTrees, folkPassable, nearestLand, walkable } from "./land";
 import { PathFinder, landCost, seaCost } from "./path";
 import { pairKey, updateRelationsRow, addFactor, resetPair } from "./relations";
@@ -35,8 +35,8 @@ export const MAX_ROUTES_PER_CITY = 3;
 /** Food eaten per person per city update. */
 export const FOOD_PER_POP = 0.012;
 export const BASE_MAX_POP = 260;
-const LAND_TRADE_RANGE = 60;
-const SEA_TRADE_RANGE = 140;
+const LAND_TRADE_RANGE = 60 * DIST_SCALE;
+const SEA_TRADE_RANGE = 140 * DIST_SCALE;
 
 export interface Route {
   id: number;
@@ -393,9 +393,9 @@ export class Civ {
   /** A settler band of `people` appears at (x, y) and looks for a home. */
   spawnBand(people: number, x: number, y: number, members = 5, from = -1): number[] {
     const { world } = this;
-    let site = searchSite(world, this.positions(), people, x, y, 0, 26, false);
-    site ??= searchSite(world, this.positions(), people, x, y, 0, 40, false, 3);
-    site ??= searchSite(world, this.positions(), people, x, y, 0, 18, true);
+    let site = searchSite(world, this.positions(), people, x, y, 0, 26 * SITE_SCALE, false, 3);
+    site ??= searchSite(world, this.positions(), people, x, y, 0, 40 * SITE_SCALE, false, 4);
+    site ??= searchSite(world, this.positions(), people, x, y, 0, 18 * SITE_SCALE, true, 3);
     const band: Band = {
       id: this.nextId++, people, from, x: site ? site.x : x, y: site ? site.y : y, start: this.tick, members,
     };
@@ -429,13 +429,13 @@ export class Civ {
     const others = this.positions().filter((p) => p.x !== band.x || p.y !== band.y);
     const check = checkSite(this.world, others, band.people, band.x, band.y, desperate);
     if (!check.ok) {
-      const site = searchSite(this.world, others, band.people, ex, ey, 0, 24, desperate);
+      const site = searchSite(this.world, others, band.people, ex, ey, 0, 24 * SITE_SCALE, desperate, 3);
       if (site) {
         band.x = site.x;
         band.y = site.y;
       } else {
-        band.x = ex + this.rng.range(-15, 15);
-        band.y = ey + this.rng.range(-15, 15);
+        band.x = Math.max(2, Math.min(this.world.w - 3, ex + this.rng.range(-15, 15) * SITE_SCALE));
+        band.y = Math.max(2, Math.min(this.world.h - 3, ey + this.rng.range(-15, 15) * SITE_SCALE));
       }
       this.retargetBand(band);
       return;
@@ -699,7 +699,7 @@ export class Civ {
     if ((crowded || (this.unrest[c] > 0.55 && this.pop[c] > 25)) && tick >= this.expandT[c] && res[k + Res.Food] > need * 3) {
       this.expandT[c] = tick + TICKS_PER_YEAR * 2;
       if (this.cityCount() + this.bands.length < MAX_CITIES) {
-        const site = searchSite(world, this.positions(), p, this.x[c], this.y[c], 17, 40, false, 3);
+        const site = searchSite(world, this.positions(), p, this.x[c], this.y[c], MIN_CITY_DIST + 1, 40 * SITE_SCALE, false, 4);
         if (site) {
           this.pop[c] -= 8;
           res[k + Res.Food] -= need * 2;
@@ -886,7 +886,7 @@ export class Civ {
       const sea = this.canSail(a, b) && d <= SEA_TRADE_RANGE;
       if (d > LAND_TRADE_RANGE && !sea) continue;
       const appetite = 0.5 + PEOPLES[this.ruler[a]].values.greed + PEOPLES[this.ruler[a]].values.curiosity * 0.5;
-      const s = ((this.complement(a, b) + 0.6) * appetite * (1 + Math.max(0, this.pairScore(a, b)) / 50)) / (1 + d / 30);
+      const s = ((this.complement(a, b) + 0.6) * appetite * (1 + Math.max(0, this.pairScore(a, b)) / 50)) / (1 + d / (30 * DIST_SCALE));
       if (s > bestS) {
         bestS = s;
         best = b;
@@ -970,10 +970,13 @@ export class Civ {
     if (!this.alive[a] || !this.alive[b]) return;
     r.trips++;
     const ally = this.tierBetween(a, b) === RelTier.Ally ? 1.5 : 1;
+    // A long road means fewer, bigger caravans: each trip carries (and earns goodwill) in
+    // proportion to its length, so distant partners are not starved of trade.
+    const haul = Math.max(1, Math.min(6, r.path.length / 24));
     let value = 0;
     const move = (from: number, to: number) => {
       for (let res = 0; res < Res.Goods; res++) {
-        const amt = Math.min(this.surplus(from, res), this.deficit(to, res), 12) * ally;
+        const amt = Math.min(this.surplus(from, res), this.deficit(to, res), 12 * haul) * ally;
         if (amt <= 0.01) continue;
         this.res[from * NR + res] -= amt;
         this.res[to * NR + res] += amt;
@@ -986,15 +989,16 @@ export class Civ {
     move(a, b);
     move(b, a);
     // Even with nothing to swap, traders bring curiosities and news.
-    value += 0.5;
-    this.res[a * NR + Res.Goods] += 0.3 * PEOPLES[this.people[a]].skills.trade;
-    this.res[b * NR + Res.Goods] += 0.3 * PEOPLES[this.people[b]].skills.trade;
+    value += 0.5 * haul;
+    this.res[a * NR + Res.Goods] += 0.3 * haul * PEOPLES[this.people[a]].skills.trade;
+    this.res[b * NR + Res.Goods] += 0.3 * haul * PEOPLES[this.people[b]].skills.trade;
     this.tradeVol[a * MAX_CITIES + b] += value;
     this.tradeVol[b * MAX_CITIES + a] += value;
-    // Years of fair dealing are remembered long after the caravans stop.
+    // Years of fair dealing are remembered long after the caravans stop. A long
+    // road is travelled less often, so each arrival is remembered for longer.
     if (value > 2) {
-      addFactor(this, a, b, Factor.History, 0.35, 30);
-      addFactor(this, b, a, Factor.History, 0.35, 30);
+      addFactor(this, a, b, Factor.History, 0.35 * haul, 30);
+      addFactor(this, b, a, Factor.History, 0.35 * haul, 30);
     }
   }
 
