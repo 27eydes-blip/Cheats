@@ -64,13 +64,13 @@ export async function handleBook(req, env, ctx) {
   const when = fmtWhen(slot.start, tz);
   const report = lead.audit_token ? `${siteUrl(env, req)}/r/${lead.audit_token}` : null;
   const summary = `Walkthrough with ${BRAND.division}`;
-  const room = await meetingRoom(env, { meetingId, start: slot.start, end: slot.end, summary: `Walkthrough: ${business}`, description: `${MEETINGS.lengthMin}-minute call with ${BRAND.presenters.join(' and ')}.${report ? `\nReport: ${report}` : ''}\nBooked on the website.`, prospect: { email: m.email, name: m.name } }, shared);
+  const room = await meetingRoom(env, { meetingId, start: slot.start, end: slot.end, summary: `Walkthrough: ${business}`, description: `${MEETINGS.lengthMin}-minute call with ${BRAND.meetingWith}.${report ? `\nReport: ${report}` : ''}\nBooked on the website.`, prospect: { email: m.email, name: m.name } }, shared);
   video = room.video;
-  const description = `${MEETINGS.lengthMin}-minute Google Meet call with ${BRAND.presenters.join(' and ')}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`;
+  const description = `${MEETINGS.lengthMin}-minute Google Meet call with ${BRAND.meetingWith}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`;
   const invite = ics({ uid: `meeting-${meetingId}@gleyde-visibility`, start: slot.start, end: slot.end, summary, description, location: video, prospect: { email: m.email, name: m.name } });
   const text = `Hi ${m.name.split(' ')[0]},
 
-Thanks for booking. Your ${MEETINGS.lengthMin}-minute call with ${BRAND.presenters.join(' and ')} is set for:
+Thanks for booking. Your ${MEETINGS.lengthMin}-minute call with ${BRAND.meetingWith} is set for:
 
 ${when}
 

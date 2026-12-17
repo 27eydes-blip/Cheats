@@ -118,14 +118,14 @@ test('the report grades and the scan tiers use the same names and cut-offs', () 
   assert.equal(grade(null).label, 'Not scored');
 });
 
-test('the book-a-meeting section shows both founders with working email links and a real, sized photo', () => {
-  for (const [name, mail] of [['Sam Eyde III', 'sameyde@gleydetechnologies.com'], ['Tristan Kerr', 'tristankerr@gleydetechnologies.com']]) {
-    assert.match(html, new RegExp(`<h3>${name}</h3>`));
-    assert.match(html, new RegExp(`href="mailto:${mail.replace('.', '\\.')}"`));
-  }
-  const img = html.match(/<img class="avatar" src="\/([^"]+)" width="(\d+)" height="(\d+)" alt="([^"]+)"/);
-  assert.ok(img, 'team photo has width, height and alt (no layout shift, screen-reader name)');
-  assert.ok(readFileSync(new URL(img[1], pub)).length < 30000, 'team photo stays small');
+test('founders are kept off the public page for now: no photos, no personal emails, "our team" copy', () => {
+  // Tristan and Sam (2026-12-17): no "call with the founders" framing and no founder photos for now
+  assert.doesNotMatch(html, /class="avatar|\/team\/sam-eyde|<li class="person"/);
+  assert.doesNotMatch(html, /mailto:(sameyde|tristankerr)@/);
+  assert.doesNotMatch(html, /Sam and Tristan|Sam Eyde III and Tristan Kerr/);
+  assert.match(html, /<h1 id="hero-title">When AI picks the best, <span class="shine">does it say your name\?<\/span><\/h1>/);
+  assert.match(html, /Our team of trained professionals will go through your report with you/);
+  assert.match(html, /href="mailto:info@gleydetechnologies\.com"/);
 });
 
 test('the committed front-end build is current (node scripts/build.mjs)', () => {

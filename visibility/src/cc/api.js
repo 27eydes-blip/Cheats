@@ -830,14 +830,14 @@ async function bookMeeting(req, env, ctx, me) {
   await refillForCalls(env, me.id, t);
   const base = siteUrl(env, req);
   const report0 = lead.audit_token ? `${base}/r/${lead.audit_token}` : null;
-  const room = await meetingRoom(env, { meetingId, start: slot.start, end: slot.end, summary: `AI Visibility walkthrough: ${lead.business}`, description: `15-minute walkthrough with ${BRAND.presenters.join(' and ')}.${report0 ? `\nReport: ${report0}` : ''}\nBooked by ${me.name}.`, prospect: { email, name } }, shared);
+  const room = await meetingRoom(env, { meetingId, start: slot.start, end: slot.end, summary: `AI Visibility walkthrough: ${lead.business}`, description: `15-minute walkthrough with ${BRAND.meetingWith}.${report0 ? `\nReport: ${report0}` : ''}\nBooked by ${me.name}.`, prospect: { email, name } }, shared);
   video = room.video;
   const tz = lead.timezone || MEETINGS.timezone;
   const when = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(slot.start));
   const report = lead.audit_token ? `${base}/r/${lead.audit_token}` : null;
   const text = `Hi${name ? ' ' + name.split(' ')[0] : ''},
 
-Thanks for making time to talk. Your 15-minute AI Visibility walkthrough with ${BRAND.presenters.join(' and ')} is booked for:
+Thanks for making time to talk. Your 15-minute AI Visibility walkthrough with ${BRAND.meetingWith} is booked for:
 
 ${when}
 
@@ -850,7 +850,7 @@ Need a different time? Just reply to this email.
 ${BRAND.division}
 ${BRAND.company}
 ${BRAND.contactEmail}`;
-  const invite = ics({ uid: `meeting-${meetingId}@gleyde-visibility`, start: slot.start, end: slot.end, summary: `AI Visibility walkthrough: ${lead.business}`, description: `15-minute walkthrough with ${BRAND.presenters.join(' and ')}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`, location: video, prospect: { email, name } });
+  const invite = ics({ uid: `meeting-${meetingId}@gleyde-visibility`, start: slot.start, end: slot.end, summary: `AI Visibility walkthrough: ${lead.business}`, description: `15-minute walkthrough with ${BRAND.meetingWith}.\nVideo: ${video}${report ? `\nReport: ${report}` : ''}`, location: video, prospect: { email, name } });
   const send = async () => {
     const s = await sendEmail(env, {
       to: email, replyTo: BRAND.contactEmail,
