@@ -70,6 +70,13 @@ export interface CityArt {
    * apart so no two citizens overlap. At most CROWD_MAX.
    */
   crowd: { x: number; y: number }[];
+  /**
+   * Festival parade line on the plaza: feet y and the x range of feet points where a whole figure
+   * (7 px wide, 7 rows tall) stands on paving, or null when the plaza has no such run.
+   */
+  parade: { x0: number; x1: number; y: number } | null;
+  /** Ground each building stands on (front wall and roof depth rows), for draw-time occlusion. */
+  footprints: { x: number; y: number; w: number; h: number }[];
 }
 
 /** Most citizens drawn in one town (tier 5), and per tier. */
@@ -77,6 +84,8 @@ export const CROWD_MAX = 16;
 export const CROWD_CAP = [0, 4, 6, 9, 12, 16];
 /** Spacing between drawn citizens (px): a 6-px figure plus a 2-px stroll each way. */
 export const CROWD_GAP = 11;
+/** Distance between marchers in a parade (px): a 6-px figure and a 1-px gap. */
+export const PARADE_STEP = 7;
 
 export interface ArtOpts {
   /** 0 Bloomtide (spring), 1 Highsun, 2 Emberfall (autumn), 3 Frostwane (winter). */
@@ -183,6 +192,14 @@ function domeR(w: number): number {
   return w >= 36 ? Math.min(9, Math.round(w / 4)) : w >= 26 ? 6 : Math.max(3, Math.round((w - 1) / 2) - 3);
 }
 
+/**
+ * Ashborn spire houses are towers, not pyramids: a flat roof band, then a straight 5-px shaft
+ * ASH_SHAFT rows tall, a small ASH_CAP-row cap, a needle and an ember (landmarks keep the spire).
+ */
+const ASH_SHAFT = 5;
+const ASH_CAP = 3;
+const ASH_TOWER_MAX_W = 26;
+
 /** How many rows a pointed roof rises from its eave. */
 function roofRise(roof: Roof, w: number, d: number): number {
   if (roof === "spire") return Math.min(10, Math.ceil(w * 0.6));
@@ -199,7 +216,7 @@ function roofExtra(roof: Roof, w: number, d: number, style: CityStyle): number {
       return Math.max(0, Math.ceil(Math.max(2, rx * 0.95)) + 2 - Math.floor(d / 2)) + (w >= 36 ? 4 : 0);
     }
     case "cone": return roofRise(roof, w, d) + 1 - d;
-    case "spire": return roofRise(roof, w, d) - d + (style === "ashborn" ? 3 : 1);
+    case "spire": return style === "ashborn" && w < ASH_TOWER_MAX_W ? ASH_SHAFT + ASH_CAP + 2 : roofRise(roof, w, d) - d + (style === "ashborn" ? 3 : 1);
     case "tower": return style === "stonekin" ? 1 : roofRise(roof, w, d) - d + 1;
     case "tent": return 2;
     default: return 1;
@@ -253,6 +270,8 @@ class Gen {
   readonly season: number;
   readonly wear: number;
   readonly lod: boolean;
+  /** The town plan's central plaza (set by Town). */
+  plazaBox: { x0: number; y0: number; x1: number; y1: number } | null = null;
   readonly blds: Bld[] = [];
   readonly trees: { x: number; y: number; s: number }[] = [];
   coastal = false;
@@ -272,7 +291,7 @@ class Gen {
     this.lod = !!o.lod;
     this.art = {
       w, h, px: this.r.px, ax, ay, lights: [], smoke: [], flags: [], boats: [], crops: [], palms: [], laundry: [],
-      fountains: [], bunting: [], avenue: null, streets: [], beasts: [], specials: [], districts: {}, px2: null, crowd: [],
+      fountains: [], bunting: [], avenue: null, streets: [], beasts: [], specials: [], districts: {}, px2: null, crowd: [], parade: null, footprints: [],
     };
     this.frame = o.frame ?? 0;
   }
@@ -517,6 +536,28 @@ class Gen {
           r.rect(x, ry0, w, d, P[WL], K.Roof);
           r.rect(x + 1, ry0 + 1, w - 2, d - 2, P[WM], K.Roof);
           for (let xx = x; xx < x + w; xx += 2) r.set(xx, ry0 - 1, P[WL], K.Roof);
+          break;
+        }
+        if (this.style === "ashborn" && b.roof === "spire" && w < ASH_TOWER_MAX_W) {
+          // Flat basalt roof band with a lit rim.
+          for (let yy = ry0; yy <= ry1; yy++)
+            for (let xx = x; xx < x + w; xx++) r.set(xx, yy, yy === ry1 ? rd : yy === ry0 || xx === x ? rl : rm, K.Roof);
+          // The shaft: 5 px, straight, lit from the left, with a glowing slit.
+          const sx = Math.round(cx) - 2;
+          const st = ry0 - ASH_SHAFT;
+          for (let yy = st; yy < ry0; yy++)
+            for (let i = 0; i < 5; i++) r.set(sx + i, yy, i === 0 ? wl : i === 4 ? wd : wm, K.Wall);
+          r.set(sx + 2, st + 1, P[AC], K.Detail);
+          r.set(sx + 2, st + 2, P[AC], K.Detail);
+          // A small cap: a 7-px overhang, then 5 and 3 px.
+          for (let i = -1; i <= 5; i++) r.set(sx + i, st - 1, i <= 0 ? rl : i >= 4 ? rd : rm, K.Roof);
+          for (let i = 0; i <= 4; i++) r.set(sx + i, st - 2, i === 0 ? rl : i === 4 ? rd : rm, K.Roof);
+          for (let i = 1; i <= 3; i++) r.set(sx + i, st - 3, i === 1 ? rl : i === 3 ? rd : rm, K.Roof);
+          // Needle and ember.
+          r.set(sx + 2, st - 4, P[RD], K.Roof);
+          r.set(sx + 2, st - 5, P[AC], K.Detail);
+          this.art.lights.push({ x: sx + 2, y: st - 5, c: "#ff5a1f", r: 2 });
+          this.art.lights.push({ x: sx + 2, y: st + 1, c: "#ff7a2a", r: 1.5 });
           break;
         }
         const hh = roofRise(b.roof, w, d);
@@ -809,14 +850,59 @@ class Gen {
     for (let y = 0; y < h; y++) px.set(r.px.subarray((y + y0) * r.w + x0, (y + y0) * r.w + x0 + w), y * w);
     const mv = <T extends { x: number; y: number }>(a: T[]) => a.map((p) => ({ ...p, x: p.x - x0, y: p.y - y0 }));
     art.crowd = this.lod ? [] : this.crowdSpots();
+    const pl = this.lod ? null : this.paradeLine();
     return {
       ...art, w, h, px, ax: art.ax - x0, ay: art.ay - y0,
       lights: mv(art.lights), smoke: mv(art.smoke), flags: mv(art.flags), boats: mv(art.boats), crops: mv(art.crops), palms: mv(art.palms),
       fountains: mv(art.fountains), beasts: mv(art.beasts), streets: mv(art.streets), crowd: mv(art.crowd),
+      parade: pl && { x0: pl.x0 - x0, x1: pl.x1 - x0, y: pl.y - y0 },
+      footprints: this.blds.map((b) => ({ x: b.x - x0, y: b.y - b.h - b.d + 1 - y0, w: b.w, h: b.h + b.d })),
       laundry: art.laundry.map((l) => ({ x0: l.x0 - x0, x1: l.x1 - x0, y: l.y - y0 })),
       bunting: art.bunting.map((b) => ({ x0: b.x0 - x0, y0: b.y0 - y0, x1: b.x1 - x0, y1: b.y1 - y0 })),
       avenue: art.avenue && { x0: art.avenue.x0 - x0, y0: art.avenue.y0 - y0, x1: art.avenue.x1 - x0, y1: art.avenue.y1 - y0 },
     };
+  }
+
+  /** The plaza's parade line (see CityArt.parade), in raster coordinates. */
+  paradeLine(): { x0: number; x1: number; y: number } | null {
+    const p = this.plazaBox;
+    if (!p) return null;
+    const { r } = this;
+    // Feet on two paved rows; the body may pass in front of ground, paving and small props
+    // (lamps, flag poles), never in front of a building, stall, tree or water.
+    const ok = (x: number, y: number) => {
+      for (let i = -3; i <= 3; i++) {
+        if (r.k(x + i, y) !== K.Street || r.k(x + i, y - 1) !== K.Street) return false;
+        for (let yy = y - 6; yy <= y - 2; yy++) {
+          const k = r.k(x + i, yy);
+          if (k === K.Wall || k === K.Roof || k === K.Leaf || k === K.Water) return false;
+        }
+      }
+      return true;
+    };
+    // Rows on the plaza first; a plaza filled by a pool or a bazaar (the oasis) uses the paving
+    // just above or below it, the edge of the same square.
+    let best: { x0: number; x1: number; y: number } | null = null;
+    let bestScore = -1;
+    for (let y = p.y1 + 4; y >= p.y0 - 6; y--) {
+      const on = y >= p.y0 + 1 && y <= p.y1;
+      let run = -1;
+      for (let x = p.x0 - 3; x <= p.x1 + 4; x++) {
+        if (x <= p.x1 + 3 && ok(x, y)) {
+          if (run < 0) run = x;
+          continue;
+        }
+        if (run >= 0) {
+          // A run that holds two marchers (8 px) on the plaza itself beats a longer one beside it.
+          const len = x - run;
+          const score = Math.min(len, 34) + (on && len >= 8 ? 8 : 0);
+          if (score > bestScore) { bestScore = score; best = { x0: run, x1: x - 1, y }; }
+          run = -1;
+        }
+      }
+    }
+    // Two marchers or none: a lone figure is just a passer-by.
+    return best && best.x1 - best.x0 + 1 >= PARADE_STEP + 1 ? best : null;
   }
 
   /** Standing spots for townsfolk (see CityArt.crowd), in raster coordinates. */
@@ -913,6 +999,7 @@ class Town {
     }
     const pw = o.plazaW;
     this.plaza = { x0: ax - (pw >> 1), y0: this.y0 - 2 - o.plazaH, x1: ax - (pw >> 1) + pw - 1, y1: this.y0 - 2 };
+    g.plazaBox = this.plaza;
   }
 
   halfW(y: number): number {
@@ -1401,18 +1488,20 @@ function layoutGreenfolk(g: Gen) {
   g.avenueW = 3;
   t.streets();
   const sy = t.plaza.y1 - 1;
+  // The standing stone stands at the clearing's west end, so the green stays open for gatherings.
+  const sx = t.plaza.x0 + 4;
   g.post.push(() => {
     if (g.lod) return;
     // A standing stone with a glowing rune, on a mossy base.
-    g.r.rect(ax - 2, sy - 9, 5, 10, g.P[AC2], K.Wall);
-    g.r.rect(ax - 2, sy - 9, 1, 10, g.P[WL], K.Wall);
-    g.r.rect(ax - 1, sy - 11, 3, 2, g.P[AC2], K.Wall);
-    g.r.set(ax, sy - 12, g.P[AC2], K.Wall);
-    g.r.set(ax, sy - 6, g.P[TRIM], K.Detail);
-    g.r.set(ax, sy - 5, g.P[TRIM], K.Detail);
-    g.r.rect(ax - 4, sy + 1, 9, 1, S.leaf[1], K.Leaf);
+    g.r.rect(sx - 2, sy - 9, 5, 10, g.P[AC2], K.Wall);
+    g.r.rect(sx - 2, sy - 9, 1, 10, g.P[WL], K.Wall);
+    g.r.rect(sx - 1, sy - 11, 3, 2, g.P[AC2], K.Wall);
+    g.r.set(sx, sy - 12, g.P[AC2], K.Wall);
+    g.r.set(sx, sy - 6, g.P[TRIM], K.Detail);
+    g.r.set(sx, sy - 5, g.P[TRIM], K.Detail);
+    g.r.rect(sx - 4, sy + 1, 9, 1, S.leaf[1], K.Leaf);
   });
-  if (!g.lod) g.art.lights.push({ x: ax, y: sy - 5, c: "#7affc8", r: 2 });
+  if (!g.lod) g.art.lights.push({ x: sx, y: sy - 5, c: "#7affc8", r: 2 });
   // A leaf banner on the clearing's edge.
   g.flag(t.plaza.x1 - 3, t.plaza.y1, 9, tier >= 3);
   placeLandmarks(g, t);
@@ -1657,7 +1746,7 @@ export function ruinArt(style: CityStyle, tier: number, variant = 0, burned = fa
   g.outline();
   const art = g.crop();
   // Ruins keep no life: no lights, flags, boats or crops; fresh ashes still smoke.
-  return { ...art, lights: [], smoke: burned && overgrown < 0.15 ? art.smoke.slice(0, 2) : [], crops: [], laundry: [], bunting: [], avenue: null, crowd: [] };
+  return { ...art, lights: [], smoke: burned && overgrown < 0.15 ? art.smoke.slice(0, 2) : [], crops: [], laundry: [], bunting: [], avenue: null, crowd: [], parade: null, footprints: [] };
 }
 
 /**

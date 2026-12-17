@@ -474,16 +474,63 @@ to match. Before and after phone shots (390 px, default zoom 3) are in
 - **Performance.** Cover-only diffs repaint gradually, and tree anchors are cached:
   `bench-civ.cjs` gives 60.1 / 59.5–60.2 / 59.5–60.1 fps (fit / close / relations), p95 16.8 ms.
 
+## Small citizens follow-up ✅ (2026-12-17)
+
+Five fixes on top of the 4×6 pass. The single-scale rule holds: every world figure is the 4×6
+citizen sprite. Before and after phone shots (day, night, coast, dunes, winter, plus two
+festivals) are in `docs/screenshots/citizens2/` (`before-*`, `after-*`, `compare-*`). The
+before set comes from the previous commit (render-only festival switch added). Ashborn tiers
+are in `compare-ashborn-tiers.png`.
+
+1. **Parade.**
+   - The 1-px parade dots are gone. A festival now marches a column of citizen sprites (the
+     town's people, 2 walk frames) back and forth on the plaza's parade line.
+   - Marchers count against the crowd cap and overlap no one.
+   - The Greenfolk standing stone moved to the clearing's west end, which leaves room on the
+     green.
+2. **Soldiers and raiders.**
+   - At draw time they are nudged apart by at most 2 px, and any still overlapping a figure in
+     front is not drawn. Sim positions are unchanged.
+   - Crowd spots keep clear of them.
+   - `tests/townfolk.test.ts` piles walkers onto busy plazas (5 styles × 2 tiers × festival
+     on/off × 12 seeds) and checks that no two drawn figures overlap by more than 1 px.
+3. **Greenfolk.**
+   - Lighter, yellower shirt (#9ae83c) and a golden straw hat (#f0c84a).
+   - On grass, the shirt's colour difference (ΔE) rose from 33 to 45 and the hat's from 23
+     to 50.
+   - A new test checks every people on grass, sand and snow.
+4. **Ashborn houses.** Towers instead of pyramids: a flat roof band, a straight 5-px shaft and
+   a small cap. Width stays 14–15 px and height ≤ 16 px.
+5. **Animals.**
+   - An animal on a building's footprint is drawn behind it, which means not at all, since the
+   town is one sprite.
+   - This is render-only: no sim code changed, so paths to water and food are unaffected.
+
+- **War check** (30 seeds × 18k ticks, 128² world): 235 wars before the rescale (b7cf18a),
+  185 now, 167 with the old border reach. Every seed has a war. The fewer wars come from fewer
+  cities (22-tile spacing: 8.6 vs 13.4 on average), and the widened reach brings the count back
+  toward the old one, so it stays.
+- **Performance:** `bench-civ.cjs` 60.1–60.2 / 60.2 / 59.3–59.5 fps (fit / close /
+  relations), p95 16.7–16.8 ms.
+- **Tests:** 150 pass (5 new: parade, no-festival crowd, busy plaza, nudging, footprints;
+  plus the contrast test).
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is
   the sim's population, not the art); a later pass could thin crowds inside towns.
 - Art pass: in Emberfall, autumn trees still read as orange/red speckle on grassland at far
   zoom.
-- Soldiers and raiders inside a town walk at their sim positions, so in a busy plaza they can
-  still overlap one another (the crowd keeps clear of them).
-- Greenfolk's green shirt is the lowest-contrast figure on grass; the outline keeps it readable.
-- Parade figures in the town square are still 1-px dots.
+- An armed walker hidden to avoid an overlap can blink in and out as a crowded column
+  passes through a plaza.
+- Parades fit on most squares from tier 2 to 5, but not every tier and variant. A
+  Dunewalker tier-1 camp and some small Greenfolk and Ashborn plazas have no 8-px run of open
+  paving, so they show bunting and confetti only.
+- On the oasis and bazaar plazas the parade marches along the square's paved edge in front of
+  the stalls, not across the middle.
+- Animals hide while behind a building's footprint. One walking along a house's side wall can
+  still overlap its edge by a pixel or two.
+- Caravans and ships aren't occluded by buildings.
 - Wildlife and livestock still crowd some city edges at high zoom; the ecology caps the
   numbers per species but not per area around towns.
 - Ashborn ruins sometimes grow ordinary green trees; they should get burnt scrub instead.

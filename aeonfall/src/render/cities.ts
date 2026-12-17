@@ -2,6 +2,8 @@
  * Draws cities: generated sprites when zoomed in, distinct icon shapes + labels when zoomed out,
  * chimney/vent smoke, night lights, and the optional relation overlay.
  */
+import type { TownSpec } from "./townfolk";
+import { FOLK_SPECIES_BASE } from "../content/species";
 import { pixelHalo } from "./halo";
 import { PEOPLES } from "../content/peoples";
 import { CityFlag, type CityView, type CivView, MAX_CITIES, type RuinView } from "../sim/civ/types";
@@ -119,9 +121,12 @@ export class CityLayer {
   }
 
   /** Festival colours for a city whose state is celebrating (party colour, banner, gold). */
+  /** Debug/screenshot hook: every town celebrates (render only; the sim is unchanged). */
+  debugFestival = false;
+
   private festival(c: CityView): string[] | null {
     const p = this.view?.polities.find((q) => q.id === c.pol);
-    if (!p?.festival) return null;
+    if (!p?.festival && !(this.debugFestival && p)) return null;
     const [b1, b2] = PEOPLES[c.ruler].palette.banner;
     return [p.partyColor, b1, "#f2c94c", b2];
   }
@@ -199,7 +204,7 @@ export class CityLayer {
    * Towns drawn up close, for the crowd: the sprite's world-pixel origin, its standing spots, how
    * many citizens it may show (by tier), and the box inside which sim citizens belong to it.
    */
-  towns(zoom: number): { id: number; ox: number; oy: number; cx: number; cy: number; hw: number; hh: number; cap: number; spots: { x: number; y: number }[] }[] {
+  towns(zoom: number): (TownSpec & { cx: number; cy: number; hw: number; hh: number })[] {
     const v = this.view;
     if (!v || zoom < CITY_SPRITE_ZOOM + 0.1) return [];
     const out = [];
@@ -211,6 +216,7 @@ export class CityLayer {
       out.push({
         id: c.id, ox: Math.round(wx - art.ax), oy: Math.round(wy - art.ay), cx: wx, cy: wy, hw: R * 1.1 + 6, hh: R + 8,
         cap: CROWD_CAP[Math.max(1, Math.min(5, c.tier))], spots: art.crowd,
+        parade: art.parade, festival: !!this.festival(c), sp: FOLK_SPECIES_BASE + c.people, footprints: art.footprints,
       });
     }
     return out;

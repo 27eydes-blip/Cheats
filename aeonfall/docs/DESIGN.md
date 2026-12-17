@@ -457,16 +457,31 @@ when zoomed in, and glowing species add a light at night.
     rows 3–4 a 4-px saturated shirt with a hand or a spear, rows 5–6 dark legs. The 2 walk
     frames swap one leg pixel.
   - A 4-neighbour dark outline (a tint of the shirt) and a 1-px soft shadow. No night halo.
-  - Shirts: Stonekin yellow, Tidewrights blue, Greenfolk green, Dunewalkers orange, Ashborn
-    crimson. A test keeps them ≥ 80 apart in RGB, and Stonekin vs Ashborn ≥ 150.
+  - Shirts: Stonekin yellow, Tidewrights blue, Greenfolk chartreuse (with a straw hat),
+    Dunewalkers orange, Ashborn crimson. Tests keep them ≥ 80 apart in RGB, Stonekin vs Ashborn
+    ≥ 150, and every shirt ≥ 40 CIE ΔE from the grass, sand and snow tiles (shirt or hat ≥ 44).
+  - Single scale: every world figure (townsfolk, parade, soldiers, raiders) is this sprite.
   - The 8×12 sprite (`render/citizenArt.ts`) is only a portrait: Codex, inspect panel, toolbar.
-- **Crowds.** At sprite zooms, townsfolk inside a town are drawn by the town, not one by one:
+- **Town figures** (`render/townfolk.ts`, pure layout, tested in `tests/townfolk.test.ts`). At sprite
+  zooms, townsfolk inside a town are drawn by the town, not one by one:
   - `CityArt.crowd` lists standing spots on streets and plazas (two paved rows under the whole
     figure, spots ≥ 11 px apart across or 9 px down), with open ground as a fallback for tent
     camps.
-  - At most `CROWD_CAP[tier]` = 4 / 6 / 9 / 12 / 16 figures; soldiers and raiders still walk
-    and take a place in the cap.
-  - Each figure strolls ±2 px with walk frames.
+  - At most `CROWD_CAP[tier]` = 4 / 6 / 9 / 12 / 16 figures. Soldiers and raiders still walk at
+    their sim positions and take a place in the cap; at draw time they are nudged apart by at
+    most 2 px (`NUDGE_MAX`), and one that still overlaps a figure in front of it is not drawn.
+    The sim positions never change.
+  - Each crowd figure strolls ±2 px with walk frames, on a spot clear of armed walkers.
+  - Festival parade: a column of citizen sprites (the town's people, 7 px apart, both walk
+    frames) marching back and forth on `CityArt.parade`. That line is the longest row on the
+    plaza where feet stand on paving and the body crosses no wall, roof, tree or water; for a
+    filled plaza (the oasis pool, a bazaar) it is the paving at the square's edge. Two
+    marchers or none. Marchers count against the cap, and crowd spots on the line are skipped.
+  - No two drawn figures overlap by more than 1 px (tested on piled-up plazas).
+- **Animals and buildings.** A town sprite is one layer, so an animal whose feet (± half its
+  width) fall on a building's ground footprint (`CityArt.footprints`: walls plus roof depth)
+  is behind the building and not drawn. Render-only: the sim's paths to water and food are
+  unchanged.
 - **Water.** Walkers step only onto land (`walkable` in `sim/civ/land.ts`: not sea, lava or a
   wide river; ice and bridges are fine). The target tile is checked before every step. Anyone
   found on water is moved to `nearestLand` (only ships sail). `tests/water.test.ts` runs
@@ -497,7 +512,12 @@ when zoomed in, and glowing species add a light at night.
   - There are no circles: the far-zoom city glow is a few window sparkles.
 - **Spacing.** Cities and seasonal Dunewalker camps keep `MIN_CITY_DIST` (22 tiles), so the
   bigger towns never draw over each other. War borders reach `MIN_CITY_DIST − 6` beyond both
-  radii, so neighbours still meet.
+  radii (the old +10 margin on 16-tile spacing), so neighbours still meet. Over 30 seeds ×
+  18k ticks: 235 wars before the rescale, 167 with the old reach, 185 now; every seed has a
+  war.
+- **Ashborn houses** are towers: a flat basalt roof band, a straight 5-px shaft with a glowing
+  slit, a small 3-row cap, a needle and an ember (within the 16-px house height). Ashborn
+  landmarks keep their spires.
 - **Chunk repaints.** Diffs that change nothing are skipped, and only tree tiles mark the wider
   area a whole tree covers. Cover-only (seasonal) changes repaint one chunk per ~60 ms in frames
   with no other repaint, so 60 fps holds.

@@ -10,6 +10,7 @@ import { ANIMAL } from "../content/animals";
 import { F_IDLE, F_SLEEP } from "./animalart";
 import { microFrame } from "./microart";
 import { CityLayer } from "./cities";
+import { type TownWalker, behindBuilding, layoutTown } from "./townfolk";
 import { CloudLayer, lightAt, nightAmplitude } from "./sky";
 import { CHUNK_PX, CHUNK_TILES, FX_LAVA, FX_WATER, TILE_PX, TerrainPainter, paintFxTile } from "./terrain";
 import type { TileDiff } from "../sim/protocol";
@@ -485,7 +486,7 @@ export class Renderer {
     // Townsfolk are drawn by their town (a capped crowd on its streets), not one by one.
     const towns = this.cities.towns(zoom);
     const crowd: number[][] = towns.map(() => []);
-    const armedIn: number[][] = towns.map(() => []);
+    const armedIn: TownWalker[][] = towns.map(() => []);
     for (let k = 0; k < n; k++) {
       const o = k * ENT_STRIDE;
       const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;
@@ -498,11 +499,9 @@ export class Renderer {
         for (let q = 0; q < towns.length; q++) if (Math.abs(x - towns[q].cx) < towns[q].hw && Math.abs(y - towns[q].cy) < towns[q].hh) { t = q; break; }
         if (t >= 0) {
           // Citizens and settlers join the crowd; soldiers and raiders keep walking but take a place in it.
-          if (role <= 2) {
-            crowd[t].push(sp);
-            continue;
-          }
-          armedIn[t].push(x, y);
+          if (role <= 2) crowd[t].push(sp);
+          else armedIn[t].push({ x, y, sp, left: (flags & 1) !== 0, moving: (flags & 2) === 0, ent: k });
+          continue;
         }
       }
       if (x < wx0 - margin || x > wx1 + margin || y < wy0 - margin || y > wy1 + margin) continue;
@@ -516,6 +515,15 @@ export class Renderer {
         const asleep = (flags & 128) !== 0;
         const f = asleep ? F_SLEEP : moving ? (walkT + k) & 3 : ((frameT + k) % 7 === 0 ? 0 : F_IDLE);
         const img = this.animalCanvas(sp, (flags >> 5) & 3, f, an.winter === "coat" && flags & 256 ? 1 : 0, flags & 1);
+        // Behind a town building: not drawn (the sim still has it there, on its way to water or food).
+        if (an.move !== "air" || !moving || asleep) {
+          let hidden = false;
+          for (let q = 0; q < towns.length && !hidden; q++) {
+            const T = towns[q];
+            if (Math.abs(x - T.cx) < T.hw && Math.abs(y - T.cy) < T.hh) hidden = behindBuilding(T, x, y, img.width >> 1);
+          }
+          if (hidden) continue;
+        }
         const w = img.width * z;
         const hh = img.height * z;
         const sx = fx - Math.round(img.width / 2) * z;
@@ -544,28 +552,18 @@ export class Renderer {
       const fr = frames[moving ? (frameT + k) & 1 : 0];
       this.drawFolk(ctx, flags & 1 ? fr.left : fr.right, (flags & 1) !== 0, fx, fy, z);
     }
-    // The crowds: at most the town's cap, on its standing spots, strolling a couple of pixels.
+    // Each town's figures: armed walkers nudged apart, the festival parade, the standing crowd.
     for (let t = 0; t < towns.length; t++) {
       const T = towns[t];
-      const live = armedIn[t];
-      const m = Math.min(crowd[t].length, T.cap - (live.length >> 1));
-      for (let j = 0, si = 0; j < m && si < T.spots.length; j++, si++) {
-        const s = T.spots[si];
-        const wx = T.ox + s.x;
-        const wy = T.oy + s.y;
-        let clash = false;
-        for (let q = 0; q < live.length; q += 2) if (Math.abs(live[q] - wx) < 7 && Math.abs(live[q + 1] - wy) < 8) { clash = true; break; }
-        if (clash) { j--; continue; }
-        if (wx < wx0 - margin || wx > wx1 + margin || wy < wy0 - margin || wy > wy1 + margin) continue;
-        const ph = time * 0.0009 + j * 1.7 + T.id * 0.37;
-        const idle = (j + T.id) % 3 === 0;
-        const dx = idle ? 0 : Math.round(Math.sin(ph) * 2);
-        const moving = !idle && Math.abs(Math.cos(ph)) > 0.25;
-        const left = idle ? (j & 1) === 1 : Math.cos(ph) < 0;
-        const frames = this.sprites[crowd[t][j]];
+      if (T.cx + T.hw < wx0 - margin || T.cx - T.hw > wx1 + margin || T.cy + T.hh < wy0 - margin || T.cy - T.hh > wy1 + margin) continue;
+      const figs = layoutTown(T, crowd[t], armedIn[t], time, frameT);
+      // Back to front.
+      figs.sort((p, q) => p.y - q.y);
+      for (const f of figs) {
+        const frames = f.armed ? this.armedSprites[f.sp] ?? this.sprites[f.sp] : this.sprites[f.sp];
         if (!frames) continue;
-        const fr = frames[moving ? (frameT + j) & 1 : 0];
-        this.drawFolk(ctx, left ? fr.left : fr.right, left, ox + (wx + dx) * z, oy + wy * z, z);
+        const fr = frames[f.frame];
+        this.drawFolk(ctx, f.left ? fr.left : fr.right, f.left, Math.round(ox + f.x * z), Math.round(oy + f.y * z), z);
       }
     }
   }

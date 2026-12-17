@@ -1,7 +1,7 @@
 /**
  * Live city details drawn over a baked city sprite: waving flags in the ruler's colours, swaying
  * palms and crops, rocking boats, laundry, tethered camels and horses, fountain sparkle, festival
- * bunting and parades, flooded streets, drifting sand, heat haze and dust storms, and night lights.
+ * bunting and confetti, flooded streets, drifting sand, heat haze and dust storms, and night lights.
  *
  * Everything is a handful of fillRects per city at sprite-pixel resolution (scaled by z), so a
  * city on screen costs well under 0.1 ms. Positions come from the anchors CityArt records.
@@ -175,30 +175,7 @@ export function drawLife(ctx: CanvasRenderingContext2D, art: CityArt, bx: number
         }
       }
     }
-    const a = art.avenue;
-    if (a) {
-      const len = Math.hypot(a.x1 - a.x0, a.y1 - a.y0);
-      const n = Math.max(4, Math.floor(len / 3));
-      for (let i = 0; i < n; i++) {
-        const f = ((t * 0.05 + i / n) % 1 + 1) % 1;
-        const x = a.x0 + (a.x1 - a.x0) * f;
-        const y = a.y0 + (a.y1 - a.y0) * f;
-        const step = Math.floor(t * 6 + i) & 1;
-        ctx.fillStyle = "#2a1a22";
-        px(ctx, bx, by, z, x, y + 1);
-        ctx.fillStyle = cols[i % cols.length];
-        px(ctx, bx, by, z, x, y - step);
-        if (i % 3 === 0) {
-          // Standard-bearer.
-          ctx.fillStyle = "#3a2a1a";
-          px(ctx, bx, by, z, x + 1, y - 3, 1, 3);
-          ctx.fillStyle = o.banner[0];
-          px(ctx, bx, by, z, x + 2, y - 3, 2, 1);
-          ctx.fillStyle = o.banner[1];
-          px(ctx, bx, by, z, x + 2, y - 2, 2, 1);
-        }
-      }
-    }
+    // (The parade itself is drawn with the townsfolk: render/townfolk.ts.)
     // Confetti.
     for (let i = 0; i < 10; i++) {
       const ph = (t * 0.4 + i * 0.137) % 1;

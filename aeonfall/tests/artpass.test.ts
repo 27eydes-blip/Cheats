@@ -48,6 +48,31 @@ describe("art pass: one pixel grid, consistent scale", () => {
     expect(d(shirts[si], shirts[ai])).toBeGreaterThan(150);
   });
 
+  it("every people's citizen stands out on grass, sand and snow (CIE ΔE of shirt and hat)", () => {
+    const lab = (c: number) => {
+      const f = (v: number) => { v /= 255; return v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92; };
+      const [r, g, b] = [f(c & 255), f((c >> 8) & 255), f((c >> 16) & 255)];
+      const t = (v: number) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116);
+      const X = t((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047), Y = t(r * 0.2126 + g * 0.7152 + b * 0.0722), Z = t((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+      return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+    };
+    const dE = (a: number, b: number) => { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+    const tile = (hex: string) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) & 255) | (n & 0xff00) | ((n & 255) << 16); };
+    // Mid tones of the grass, sand and snow tiles (render/palette.ts GROUND_RGB).
+    const grounds = { grass: tile("#6a9f4e"), sand: tile("#e0c990"), snow: tile("#e4ecf4") };
+    for (let p = 0; p < PEOPLES.length; p++) {
+      const f = folkFrame(p, 0);
+      const at = (x: number, y: number) => f[(y + 1) * FOLK_W + x + 1];
+      const shirt = at(2, 2);
+      const hat = at(1, 0);
+      for (const [g, c] of Object.entries(grounds)) {
+        expect(dE(shirt, c), `${PEOPLES[p].key} shirt on ${g}`).toBeGreaterThanOrEqual(40);
+        // Shirt or hat clearly stands out (the weakest pair before this check was Greenfolk on grass, 33).
+        expect(Math.max(dE(shirt, c), dE(hat, c)), `${PEOPLES[p].key} on ${g}`).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
   it("close-zoom detail citizens are 8×12 figures (plus outline) with a head, a body and one shirt colour per people", () => {
     const shirts = new Set<string>();
     for (const p of PEOPLES) {

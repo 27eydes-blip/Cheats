@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const label = process.argv[2] || "after";
 const base = process.argv[3] || "http://localhost:5173/";
 const seed = process.argv[4] || "amber-isle-101";
-const dir = path.join(__dirname, "..", "docs", "screenshots", "citizens");
+const dir = path.join(__dirname, "..", "docs", "screenshots", process.env.SHOT_DIR || "citizens");
 fs.mkdirSync(dir, { recursive: true });
 const ZOOM = 3;
 
@@ -50,6 +50,11 @@ async function runTo(page, tick) {
   await look(inland); await shoot("town-day");
   await look(coast); await shoot("coast-day");
   await look(dune); await shoot("dunes-day");
+  // Festival: the parade on the plaza (render-only debug switch).
+  await page.evaluate(() => { window.aeon.game.renderer.cities.debugFestival = true; });
+  await look(inland); await shoot("town-festival");
+  await look(dune); await shoot("dunes-festival");
+  await page.evaluate(() => { window.aeon.game.renderer.cities.debugFestival = false; });
   await tod(560);
   await look(inland); await shoot("town-night");
   await runTo(page, 37000); // Frostwane, year 31
