@@ -1,3 +1,4 @@
+import { ERA_NAMES } from "../content/eras";
 import { synth } from "../audio/synth";
 import { PEOPLES } from "../content/peoples";
 import type { Game } from "../game";
@@ -12,6 +13,9 @@ function short(n: number): string {
 }
 
 /** "Republic of the Dunes" → "Dunes": the part that tells countries apart in a narrow column. */
+/** Era badges: steam, engines, jets. */
+const ERA_MARK = ["", "⚙", "✈", "★"];
+
 function shortName(name: string): string {
   const m = name.match(/ of (?:the )?(.+)$/);
   return m ? m[1] : name;
@@ -64,7 +68,7 @@ export class RankingsPanel {
   private sync(): void {
     const rows: RankRow[] = this.game.civ?.rankings ?? [];
     const show = rows.slice(0, this.open ? 8 : 3);
-    const sig = `${this.open}|${show.map((r) => `${r.key}:${r.name}:${r.gdp}:${r.pop}:${r.army}`).join("|")}`;
+    const sig = `${this.open}|${show.map((r) => `${r.key}:${r.name}:${r.gdp}:${r.pop}:${r.army}:${r.era ?? 0}`).join("|")}`;
     if (sig === this.sig) return;
     this.sig = sig;
     const colorOf = this.game.renderer?.territory.colorOf;
@@ -87,14 +91,14 @@ export class RankingsPanel {
       if (i < 3) num.style.color = MEDALS[i];
       const row = h("button", {
         class: `ranks-row${i < 3 ? " top" : ""}`,
-        title: `${r.name} (${PEOPLES[r.people]?.name ?? ""}) — GDP ${r.gdp}/yr, ${r.pop} people, army ${r.army}, ${r.cities.length} ${r.cities.length === 1 ? "town" : "towns"}${i < 3 ? ` · +${BONUS[i]} births every 3 min` : ""}`,
+        title: `${r.name} (${PEOPLES[r.people]?.name ?? ""}) — GDP ${r.gdp}/yr, ${r.pop} people, military ${r.army} (soldiers ${r.soldiers ?? 0}, navy ${r.navy ?? 0}, air force ${r.air ?? 0}, armour ${r.armor ?? 0}) in the ${ERA_NAMES[r.era ?? 0]}, ${r.cities.length} ${r.cities.length === 1 ? "town" : "towns"}${i < 3 ? ` · +${BONUS[i]} births every 3 min` : ""}`,
         onclick: () => {
           const c = this.game.civ?.cities.find((q) => q.id === r.cities[0]);
           if (!c) return;
           synth.click();
           this.goTo(c.x, c.y);
         },
-      }, num, chip, h("span", { class: "nm" }, shortName(r.name)),
+      }, num, chip, h("span", { class: "nm" }, shortName(r.name), (r.era ?? 0) > 0 ? h("span", { class: "era", title: ERA_NAMES[r.era] }, ERA_MARK[r.era]) : null),
         h("span", {}, short(r.gdp)), h("span", {}, short(r.pop)), h("span", {}, short(r.army)));
       this.body.append(row);
     }

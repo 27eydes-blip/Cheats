@@ -114,6 +114,9 @@ export class Engine {
     const s = this.civ.shots;
     for (let k = 0; k + 3 < s.length; k += 4) this.forces.bolt(s[k], s[k + 1], s[k + 2], s[k + 3]);
     s.length = 0;
+    const b = this.civ.booms;
+    for (let k = 0; k + 4 < b.length; k += 5) this.forces.warBlast(b[k], b[k + 1], b[k + 2], b[k + 3], b[k + 4]);
+    b.length = 0;
     this.forces.step(this.tick, this.rngForces);
     if (this.forces.terrainEdited) {
       this.forces.terrainEdited = false;

@@ -39,6 +39,18 @@ export interface SiteCheck {
 export interface CityPos {
   x: number;
   y: number;
+  /** Set for a military base: its footprint (tiles), which a new town keeps BASE_CLEAR from. */
+  rect?: readonly [number, number, number, number];
+}
+
+/** How far a new town's centre stays from a military base (its buildings must not cover it). */
+export const BASE_CLEAR = 18;
+
+/** Whether a town centred at (x, y) keeps its distance from a town or military base. */
+export function clearOf(o: CityPos, x: number, y: number): boolean {
+  if (!o.rect) return Math.hypot(o.x - x, o.y - y) >= MIN_CITY_DIST;
+  const [x0, y0, x1, y1] = o.rect;
+  return Math.hypot(Math.max(x0, Math.min(x1, x)) - x, Math.max(y0, Math.min(y1, y)) - y) >= BASE_CLEAR;
 }
 
 /** Gloamkin towns only stand this far out (fraction of the half-width from the world's centre). */
@@ -59,7 +71,7 @@ export function checkSite(
   if (world.river[i] >= 2) return bad("in the middle of a river");
   if (g === Ground.Mountain && people !== People.Stonekin && people !== People.Ashborn) return bad("too steep for this people");
   for (const c of cities) {
-    if (Math.hypot(c.x - x - 0.5, c.y - y - 0.5) < MIN_CITY_DIST) return bad("too close to another city");
+    if (!clearOf(c, x + 0.5, y + 0.5)) return bad(c.rect ? "too close to a military base" : "too close to another city");
   }
   const P = PEOPLES[people];
   if (!desperate) {

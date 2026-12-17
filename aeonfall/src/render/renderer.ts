@@ -1,8 +1,10 @@
+import { BaseArt } from "./bases";
 import { drawEffects, drawFires, shakeOf } from "./forcefx";
 import { Territory } from "./territory";
 import { pixelHalo } from "./halo";
 import { SPECIES } from "../content/species";
 import { ENT_STRIDE, Feature, Ground } from "../sim/constants";
+import { seasonOf } from "../sim/calendar";
 import type { Camera } from "./camera";
 import { bake } from "./pixelart";
 import { SKY_BG } from "./palette";
@@ -13,6 +15,9 @@ import { ANIMAL } from "../content/animals";
 import { F_IDLE, F_SLEEP } from "./animalart";
 import { microFrame } from "./microart";
 import { CityLayer } from "./cities";
+import { WarLayer } from "./warunits";
+import { WARSHIP_SPECIES } from "../content/species";
+import type { UnitKind } from "./warart";
 import { behindBuilding } from "./townfolk";
 import { CloudLayer, lightAt, nightAmplitude } from "./sky";
 import { CHUNK_PX, CHUNK_TILES, FX_LAVA, FX_WATER, TILE_PX, TerrainPainter, paintFxTile } from "./terrain";
@@ -117,6 +122,14 @@ export class Renderer {
   }
   readonly cities = new CityLayer();
   private readonly dots: string[] = [];
+  private readonly war = new WarLayer();
+  private readonly bases = new BaseArt();
+  /** Machines of war seen this frame (entity slots in this.ents), drawn at full resolution. */
+  private forceKs: number[] = [];
+  private forceCanvas: HTMLCanvasElement | OffscreenCanvas | null = null;
+  private forceBox: [number, number, number, number] | null = null;
+  /** The day/night wash of the last frame, reapplied to the full-resolution machines. */
+  private tint: { rgb: number[]; alpha: number } = { rgb: [0, 0, 0], alpha: 0 };
   /** Entity buffers: latest frame. */
   ents: Float32Array = new Float32Array(0);
   alpha = 1;
@@ -177,6 +190,8 @@ export class Renderer {
       }
       if (sp.kind === "folk" && sp.people !== undefined) {
         this.folkPeople[sp.id] = sp.people;
+      } else if (sp.id >= WARSHIP_SPECIES && sp.id < WARSHIP_SPECIES + 3) {
+        // Warships, aircraft and war machines: render/warunits.ts.
       } else {
         const frames = CREATURE_SPRITES[sp.key];
         this.sprites[sp.id] = frames.map((f) => ({ right: bake(f), left: bake(f, 1, true) }));
@@ -351,7 +366,9 @@ export class Renderer {
       this.drawWorld(bctx, -tx0, -ty0, 1, zoom, 1, bw, bh, tx0, ty0, tx0 + bw, ty0 + bh, time, worldTicks, speed);
       const shake = shakeOf(this.fx, time) * k;
       ctx.drawImage(this.pix, 0, 0, bw, bh, Math.round(ox + tx0 * k) + shake, Math.round(oy + ty0 * k), bw * k, bh * k);
+      this.drawForces(ctx, ox, oy, k, time, W, H);
     } else {
+      this.forceKs = [];
       this.drawWorld(ctx, ox, oy, k, zoom, dpr, W, H, wx0, wy0, wx1, wy1, time, worldTicks, speed);
     }
     this.cities.drawRelations(ctx, ox, oy, k, dpr, time);
@@ -431,8 +448,14 @@ export class Renderer {
       this.territory.update(this.cities.view);
       this.territory.draw(ctx, ox, oy, z, W, H, zoom < 2.5 ? 1 : Math.max(0.35, 1 - (zoom - 2.5) * 0.4));
     }
-    this.cities.season = Math.floor((((worldTicks % 1200) + 1200) % 1200) / 300);
+    this.cities.season = seasonOf(Math.floor(worldTicks));
+    this.cities.beginFrame();
+    this.war.beginFrame(this.cities.view, this.territory.colorOf);
     this.cities.worldTicks = worldTicks;
+    if (this.cities.view) {
+      const colorOf = this.territory.colorOf;
+      this.bases.draw(ctx, this.cities.view.cities, this.painter.w, ox, oy, z, W, H, time, (c) => colorOf.get(c.pol >= 0 ? 1000 + c.pol : c.id) ?? "#c83232");
+    }
     this.cities.drawCities(ctx, ox, oy, z, zoom, dpr, W, H, time);
     this.drawEntities(ctx, ox, oy, z, zoom, wx0, wy0, wx1, wy1, time);
     drawFires(ctx, this.fires, this.painter.w, ox, oy, z, wx0 / TILE_PX, wy0 / TILE_PX, wx1 / TILE_PX, wy1 / TILE_PX, time, zoom);
@@ -448,6 +471,7 @@ export class Renderer {
     // Day / night: a tint over the world, then additive light for things that shine.
     const light = lightAt(worldTicks + this.lightOffset, opts.dayNight ? nightAmplitude(speed) : 0);
     this.darkness = light.darkness;
+    this.tint = light;
     // A translucent source-over wash is much cheaper than a "multiply" blend on weak GPUs.
     if (light.alpha > 0.01) {
       ctx.fillStyle = `rgba(${light.rgb[0]},${light.rgb[1]},${light.rgb[2]},${light.alpha.toFixed(3)})`;
@@ -510,7 +534,8 @@ export class Renderer {
     const e = this.ents;
     const a = this.alpha;
     const n = e.length / ENT_STRIDE;
-    const margin = 16;
+    const margin = 28;
+    this.forceKs = [];
     if (zoom < 1.6) {
       // Far LOD: one logical pixel per creature, batched by colour.
       const size = Math.max(1, Math.round(z));
@@ -534,6 +559,7 @@ export class Renderer {
     // whose feet are on a building's footprint has gone indoors.
     const towns = this.cities.towns(zoom);
     const folk: number[] = [];
+    const forces: number[] = [];
     this.bakedThisFrame = 0;
     for (let k = 0; k < n; k++) {
       const o = k * ENT_STRIDE;
@@ -544,6 +570,10 @@ export class Renderer {
       const flags = e[o + 5];
       const role = (flags >> 2) & 7;
       const moving = (flags & 2) === 0;
+      if (role === 7) {
+        forces.push(k);
+        continue;
+      }
       const an = ANIMAL[sp];
       // Feet on the logical pixel under the creature.
       const fx = Math.round(ox + x * z);
@@ -594,6 +624,61 @@ export class Renderer {
       const y = (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX;
       this.drawFolk(ctx, left ? fr.left : fr.right, left, Math.round(ox + x * z), Math.round(oy + y * z), z);
     }
+    this.forceKs = forces;
+  }
+
+  /**
+   * Warships, aircraft and war machines are detailed models finer than the world's pixel grid,
+   * so they are drawn after the world is scaled up, at full device resolution, into an overlay
+   * that gets the same day/night wash as the world before it goes on screen. Navies and armour
+   * first, then aircraft shadows, then the aircraft above everything.
+   */
+  private drawForces(ctx: CanvasRenderingContext2D, ox: number, oy: number, k: number, time: number, W: number, H: number) {
+    const ks = this.forceKs;
+    if (!ks.length && !this.forceBox) return;
+    if (!this.forceCanvas || this.forceCanvas.width !== W || this.forceCanvas.height !== H) {
+      this.forceCanvas = makeCanvas(W, H);
+      this.forceBox = null;
+    }
+    const fc = this.forceCanvas.getContext("2d") as CanvasRenderingContext2D;
+    if (this.forceBox) {
+      const [x0, y0, x1, y1] = this.forceBox;
+      fc.clearRect(x0, y0, x1 - x0, y1 - y0);
+      this.forceBox = null;
+    }
+    if (!ks.length) return;
+    const e = this.ents;
+    const a = this.alpha;
+    let bx0 = W, by0 = H, bx1 = 0, by1 = 0;
+    const pad = 30 * k;
+    for (let layer = 0; layer < 3; layer++) {
+      for (const q of ks) {
+        const o = q * ENT_STRIDE;
+        const x = ox + (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX * k;
+        const y = oy + (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX * k;
+        this.war.draw(fc, (e[o + 4] - WARSHIP_SPECIES) as UnitKind, e[o + 5], q, x, y, k, time, layer);
+        if (layer === 0) {
+          bx0 = Math.min(bx0, x - pad);
+          by0 = Math.min(by0, y - pad);
+          bx1 = Math.max(bx1, x + pad);
+          by1 = Math.max(by1, y + pad);
+        }
+      }
+    }
+    bx0 = Math.max(0, Math.floor(bx0));
+    by0 = Math.max(0, Math.floor(by0));
+    bx1 = Math.min(W, Math.ceil(bx1));
+    by1 = Math.min(H, Math.ceil(by1));
+    if (bx1 <= bx0 || by1 <= by0) return;
+    this.forceBox = [bx0, by0, bx1, by1];
+    const t = this.tint;
+    if (t.alpha > 0.01) {
+      fc.globalCompositeOperation = "source-atop";
+      fc.fillStyle = `rgba(${t.rgb[0]},${t.rgb[1]},${t.rgb[2]},${t.alpha.toFixed(3)})`;
+      fc.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
+      fc.globalCompositeOperation = "source-over";
+    }
+    ctx.drawImage(this.forceCanvas, bx0, by0, bx1 - bx0, by1 - by0, bx0, by0, bx1 - bx0, by1 - by0);
   }
 
   /** Whether a ground point is behind a town building (inside it, as far as the eye can tell). */

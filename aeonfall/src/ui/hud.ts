@@ -1,6 +1,6 @@
 import { synth } from "../audio/synth";
 import type { Game } from "../game";
-import { calendar } from "../sim/calendar";
+import { SEASONS, calendar } from "../sim/calendar";
 import { DAY_TICKS, sunElevation } from "../render/sky";
 import { h, icon } from "./dom";
 
@@ -9,9 +9,11 @@ export class Hud {
   readonly el: HTMLElement;
   readonly perf: HTMLElement;
   private readonly yearEl = h("span", {}, "Year 1");
-  private readonly seasonEl = h("span", { class: "season" }, "");
+  private readonly seasonEl = h("span", {}, "");
   private readonly popEl = h("span", { class: "pop" }, "");
-  private readonly todEl = h("span", { class: "tod" }, "");
+  private readonly todEl = h("span", {}, "");
+  /** Widest pop readout seen so far: the clock only ever grows, so it never jitters or rewraps. */
+  private popW = 0;
   private readonly soundBtn: HTMLButtonElement;
 
   constructor(private readonly game: Game, onMenu: () => void) {
@@ -27,7 +29,14 @@ export class Hud {
     this.el = h(
       "div",
       { class: "hud" },
-      h("div", { class: "hud-clock px-panel" }, this.yearEl, this.seasonEl, this.todEl, this.popEl),
+      h(
+        "div",
+        { class: "hud-clock px-panel" },
+        this.yearEl,
+        fixedWidth("season", this.seasonEl, SEASONS),
+        fixedWidth("tod", this.todEl, ["☀ day", "◐ dawn", "◑ dusk", "☾ night"]),
+        this.popEl,
+      ),
       h(
         "div",
         { class: "hud-right" },
@@ -58,6 +67,11 @@ export class Hud {
     const wild = s.stats.entities - s.stats.folk;
     this.popEl.textContent = `⌂ ${s.stats.cities} · ☺ ${(this.game.civ?.cities.reduce((a, c) => a + c.pop, 0) ?? 0).toLocaleString()} · ♦ ${wild.toLocaleString()}`;
     this.popEl.title = "Cities · people · creatures";
+    const pw = this.popEl.offsetWidth;
+    if (pw > this.popW) {
+      this.popW = pw;
+      this.popEl.style.minWidth = `${pw}px`;
+    }
     this.soundBtn.replaceChildren(icon(synth.muted ? "sound_off" : "sound_on", "icon"));
     this.soundBtn.title = synth.muted ? "Sound off" : "Sound on";
     const r = this.game.renderer;
@@ -65,4 +79,13 @@ export class Hud {
       `${s.fps} fps · sim ${s.stats.tickMs.toFixed(2)} ms · ${s.stats.ticksPerSec} t/s\n` +
       `seed ${s.seed} · ${s.size}² · chunks ${r?.chunksRepaintedLastFrame ?? 0}`;
   }
+}
+
+/**
+ * A label that always takes the width of its widest possible text: every candidate sits
+ * invisibly in the same grid cell, so a season or time-of-day change never resizes the HUD.
+ */
+function fixedWidth(cls: string, live: HTMLElement, options: readonly string[]): HTMLElement {
+  live.className = "fw-live";
+  return h("span", { class: `fw ${cls}` }, ...options.map((o) => h("span", { class: "fw-ghost", "aria-hidden": "true" }, o)), live);
 }

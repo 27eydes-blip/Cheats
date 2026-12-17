@@ -110,7 +110,10 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 .hud-clock > * { white-space: nowrap; }
 .hud > .hud-clock { flex: 0 1 auto; }
 .hud-clock .season { color: var(--gold); }
-.hud-clock .pop { color: var(--muted); }
+.hud-clock .pop { color: var(--muted); font-variant-numeric: tabular-nums; }
+.hud-clock .fw { display: inline-grid; }
+.hud-clock .fw > * { grid-area: 1 / 1; }
+.hud-clock .fw-ghost { visibility: hidden; }
 .hud-right { display: flex; gap: 6px; }
 .hud-right .px-btn { padding: 4px; }
 .perf { position: fixed; top: calc(52px + var(--sat)); right: calc(8px + var(--sar)); font-size: 0.75em; color: var(--muted); text-align: right; pointer-events: none; text-shadow: 1px 1px 0 var(--ink); z-index: 10; white-space: pre; }
@@ -501,3 +504,4 @@ body.photo-mode .hover-tip, body.photo-mode .toasts, body.photo-mode .feed { dis
 .ranks-empty { color: var(--muted); }
 @media (max-width: 560px) { .ranks { left: calc(56px + var(--sal)); } }
 body.photo-mode .ranks { display: none !important; }
+.ranks .era { margin-left: 4px; color: var(--gold); font-size: 0.85em; }

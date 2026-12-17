@@ -1,0 +1,196 @@
+/**
+ * Draws warships, aircraft and war machines (render/warart.ts models) with their live details:
+ * ship wakes, funnel smoke, spinning propellers, jet afterburners, muzzle flashes and aircraft
+ * shadows on the ground. Sprites are baked lazily per (kind, era, heading, frame, colour) with a
+ * small per-frame budget so a fleet coming into view never stalls a frame.
+ */
+import type { CivView } from "../sim/civ/types";
+import { WAR_SCALE, framesOf, headingOf, hexRgb, rasterUnit, rotate, unitModel, type UnitKind, type UnitModel } from "./warart";
+
+interface Baked {
+  img: HTMLCanvasElement | OffscreenCanvas;
+  shadow: HTMLCanvasElement | OffscreenCanvas | null;
+  w: number;
+  h: number;
+}
+
+const BAKES_PER_FRAME = 3;
+/** World px per model unit: a battleship is ~17 px long, a jet ~8 px across, beside 8 px people. */
+export const UNIT_PX = 0.9;
+const CACHE_MAX = 700;
+
+function toCanvas(px: Uint32Array, w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
+  const c = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+  const img = ctx.createImageData(w, h);
+  new Uint32Array(img.data.buffer).set(px);
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+export class WarLayer {
+  private readonly cache = new Map<string, Baked>();
+  private readonly models = new Map<string, UnitModel>();
+  private budget = BAKES_PER_FRAME;
+  /** Country colour of each city (by id), refreshed when the civ view changes. */
+  private colour: string[] = [];
+  private viewSeen: CivView | null = null;
+
+  beginFrame(view: CivView | null, colorOf: Map<number, string>) {
+    this.budget = BAKES_PER_FRAME;
+    if (view && view !== this.viewSeen) {
+      this.viewSeen = view;
+      this.colour = [];
+      for (const c of view.cities) this.colour[c.id] = colorOf.get(c.pol >= 0 ? 1000 + c.pol : c.id) ?? "#c83232";
+    }
+  }
+
+  private model(kind: UnitKind, era: number, frame: number, team: string): UnitModel {
+    const key = `${kind}|${era}|${frame}|${team}`;
+    let m = this.models.get(key);
+    if (!m) {
+      m = unitModel(kind, era, frame, hexRgb(team));
+      this.models.set(key, m);
+    }
+    return m;
+  }
+
+  private sprite(kind: UnitKind, era: number, hd: number, frame: number, team: string): Baked | null {
+    const key = `${kind}|${era}|${hd}|${frame}|${team}`;
+    let b = this.cache.get(key);
+    if (b) return b;
+    if (this.budget <= 0) return null;
+    this.budget--;
+    const art = rasterUnit(this.model(kind, era, frame, team), headingOf(hd), frame);
+    b = { img: toCanvas(art.px, art.w, art.h), shadow: art.shadow ? toCanvas(art.shadow, art.w, art.h) : null, w: art.w, h: art.h };
+    this.cache.set(key, b);
+    if (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value!);
+    return b;
+  }
+
+  /** Look for any baked heading of this unit (used while its exact heading is still baking). */
+  private anySprite(kind: UnitKind, era: number, hd: number, frame: number, team: string): Baked | null {
+    for (let d = 1; d <= 8; d++) {
+      for (const s of [hd + d, hd - d]) {
+        const b = this.cache.get(`${kind}|${era}|${(s + 16) & 15}|${frame}|${team}`);
+        if (b) return b;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Draw one unit. (fx, fy): its position in screen px; z: screen px per world px; flags from
+   * the entity pack (role 7: heading, era, firing, home city). `layer` 0 draws ground and sea
+   * units, 1 aircraft shadows, 2 aircraft.
+   */
+  draw(ctx: CanvasRenderingContext2D, kind: UnitKind, flags: number, k: number, fx: number, fy: number, z: number, time: number, layer: number): void {
+    if ((kind === 1) !== (layer > 0)) return;
+    const hd = (flags >> 5) & 15;
+    const era = (flags >> 9) & 3;
+    const firing = (flags & 2048) !== 0;
+    const moving = (flags & 2) === 0;
+    const home = (flags >> 12) & 1023;
+    // Aircraft altitude: 0 on the ground (parked, taxiing) … 3 cruising.
+    const alt = kind === 1 ? ((flags >> 22) & 3) / 3 : 0;
+    const team = this.colour[home] ?? "#c83232";
+    const nf = framesOf(kind, era);
+    const frame = nf > 1 && moving ? Math.floor(time / 160 + k) % nf : 0;
+    const b = this.sprite(kind, era, hd, frame, team) ?? this.anySprite(kind, era, hd, frame, team);
+    if (!b) return;
+    const m = this.model(kind, era, frame, team);
+    const h = headingOf(hd);
+    const s = (z * UNIT_PX) / WAR_SCALE;
+    // From here on z means screen px per model unit.
+    z *= UNIT_PX;
+    const w = b.w * s;
+    const hh = b.h * s;
+    const lift = m.altitude * alt * z;
+    const at = (x: number, y: number): [number, number] => {
+      const [rx, ry] = rotate(x, y, h);
+      return [fx + rx * z, fy - lift + ry * z];
+    };
+    // The models are supersampled art drawn near 1:1: smooth scaling keeps them clean.
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    if (layer === 1) {
+      if (b.shadow) ctx.drawImage(b.shadow, Math.round(fx - w / 2 + lift * 0.45), Math.round(fy - hh / 2 + lift * 0.25), w, hh);
+      ctx.imageSmoothingEnabled = false;
+      return;
+    }
+    // Under the hull: a ship's wake.
+    if (kind === 0 && moving) this.wake(ctx, m, h, fx, fy, z, time, k);
+    ctx.drawImage(b.img, Math.round(fx - w / 2), Math.round(fy - lift - hh / 2), w, hh);
+    ctx.imageSmoothingEnabled = false;
+    // Smoke from funnels and stacks.
+    for (const [ax, ay] of m.funnels) {
+      const [px, py] = at(ax, ay);
+      for (let q = 0; q < 5; q++) {
+        const u = ((time / 900 + q / 5 + k * 0.13) % 1);
+        const r = (0.8 + u * 2.2) * z;
+        ctx.fillStyle = `rgba(${70 + q * 8},${70 + q * 8},${74 + q * 8},${(0.45 * (1 - u)).toFixed(3)})`;
+        ctx.fillRect(Math.round(px - r / 2 + u * 3 * z), Math.round(py - r / 2 - u * 7 * z), Math.round(r), Math.round(r));
+      }
+    }
+    // Propellers: a blurred spinning disc. Jets: an afterburner flicker.
+    if ((m.prop || m.jet) && (moving || alt > 0)) {
+      const [dx, dy] = rotate(1, 0, h);
+      for (const [ax, ay] of m.engines) {
+        const [px, py] = at(ax, ay);
+        if (m.prop) {
+          const spin = (time / 30 + k) % 2 < 1;
+          ctx.fillStyle = "rgba(30,30,34,0.35)";
+          const L = 2.2 * z;
+          for (let q = -2; q <= 2; q++) {
+            const ox = spin ? -dy * q * L * 0.5 : (dx - dy) * q * L * 0.35;
+            const oy = spin ? dx * q * L * 0.5 : (dy + dx) * q * L * 0.35;
+            ctx.fillRect(Math.round(px + ox - z * 0.3), Math.round(py + oy - z * 0.3), Math.max(1, Math.round(z * 0.6)), Math.max(1, Math.round(z * 0.6)));
+          }
+        } else {
+          const f = 1.6 + ((time / 40 + k) % 3) * 0.6;
+          for (let q = 0; q < 4; q++) {
+            const u = q / 3;
+            ctx.fillStyle = q === 0 ? "#ffffff" : q === 1 ? "#ffe680" : q === 2 ? "#ff9a30" : "rgba(255,80,30,0.5)";
+            const sz = Math.max(1, Math.round(z * (0.9 - u * 0.4)));
+            ctx.fillRect(Math.round(px - dx * u * f * z - sz / 2), Math.round(py - dy * u * f * z - sz / 2), sz, sz);
+          }
+        }
+      }
+    }
+    if (firing) {
+      const [px, py] = at(m.muzzle[0], m.muzzle[1]);
+      const r = (1.2 + ((time / 50) % 2) * 0.6) * z;
+      ctx.fillStyle = "rgba(255,190,70,0.85)";
+      ctx.fillRect(Math.round(px - r), Math.round(py - r), Math.round(r * 2), Math.round(r * 2));
+      ctx.fillStyle = "#fffbe0";
+      ctx.fillRect(Math.round(px - r / 2), Math.round(py - r / 2), Math.round(r), Math.round(r));
+    }
+  }
+
+  private wake(ctx: CanvasRenderingContext2D, m: UnitModel, h: number, fx: number, fy: number, z: number, time: number, k: number) {
+    const [dx, dy] = rotate(1, 0, h);
+    const sx = fx - dx * (m.length / 2) * z;
+    const sy = fy - dy * (m.length / 2) * z;
+    const sz = Math.max(1, Math.round(z * 0.7));
+    const shimmer = (time / 120 + k) % 2;
+    for (let q = 0; q < 14; q++) {
+      const d = q * 1.2 * z;
+      const spread = (0.6 + q * 0.42) * z;
+      const a = 0.7 * (1 - q / 14);
+      ctx.fillStyle = `rgba(232,244,255,${a.toFixed(3)})`;
+      for (const side of [-1, 1]) {
+        const jitter = ((q + shimmer) & 1) * 0.4 * z;
+        ctx.fillRect(Math.round(sx - dx * d - dy * side * (spread + jitter)), Math.round(sy - dy * d + dx * side * (spread + jitter)), sz, sz);
+      }
+      if (q < 8 && (q + Math.floor(shimmer)) % 2 === 0) {
+        ctx.fillStyle = `rgba(210,232,250,${(a * 0.6).toFixed(3)})`;
+        ctx.fillRect(Math.round(sx - dx * d), Math.round(sy - dy * d), sz, sz);
+      }
+    }
+    // Bow wave.
+    const bx = fx + dx * (m.length / 2) * z;
+    const by = fy + dy * (m.length / 2) * z;
+    ctx.fillStyle = "rgba(240,248,255,0.65)";
+    for (const side of [-1, 1]) ctx.fillRect(Math.round(bx - dx * z - dy * side * 1.4 * z), Math.round(by - dy * z + dx * side * 1.4 * z), sz, sz);
+  }
+}

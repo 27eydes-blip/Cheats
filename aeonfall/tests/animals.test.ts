@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ANIMAL, ANIMAL_BY_KEY, ANIMAL_CLASSES, ANIMAL_LIST, IS_PREDATOR, MAX_SPECIES, PRED_OF, variantOf } from "../src/content/animals";
 import { SPECIES } from "../src/content/species";
 import { AgentState, DAY_TICKS, Ecology, habitatOk, spawnGroup } from "../src/sim/agents";
-import { TICKS_PER_SEASON } from "../src/sim/calendar";
+import { TICKS_PER_SEASON, seasonOf } from "../src/sim/calendar";
 import { Feature, Ground } from "../src/sim/constants";
 import { Rng } from "../src/sim/rng";
 import { EntityPool, World } from "../src/sim/world";
@@ -21,6 +21,12 @@ function testWorld(fill = Ground.Grass) {
 }
 /** Ticks within the day (see sunAt, which starts the world 0.3 into the day): noon and deep night. */
 const DAY_NOON = Math.round(DAY_TICKS * 0.2);
+/** First noon that falls in the given weather season. */
+const noonIn = (season: number, from = 0) => {
+  let t = DAY_NOON + DAY_TICKS * Math.ceil(Math.max(0, from - DAY_NOON) / DAY_TICKS);
+  while (seasonOf(t) !== season) t += DAY_TICKS;
+  return t;
+};
 const NIGHT = Math.round(DAY_TICKS * 0.694);
 const dist = (e: EntityPool, a: number, b: number) => Math.hypot(e.x[a] - e.x[b], e.y[a] - e.y[b]);
 
@@ -206,11 +212,11 @@ describe("days and seasons", () => {
     const { w, ents, eco, rng } = testWorld();
     const bear = spawnGroup(w, ents, rng, id("bear"), 20, 20, 1)[0];
     const duck = spawnGroup(w, ents, rng, id("duck"), 47, 20, 1)[0];
-    const winter = DAY_NOON + 2 * DAY_TICKS; // Frostwane at noon (7128 % 1200 = 1128, a noon two days in)
+    const winter = noonIn(3); // Frostwane at noon
     eco.step(winter, rng);
     expect(ents.state[bear]).toBe(AgentState.Sleep);
     expect(ents.state[duck]).toBe(AgentState.Away);
-    const spring = 3744; // Bloomtide at noon
+    const spring = noonIn(0, winter); // the next Bloomtide, at noon
     eco.step(spring, rng);
     eco.step(spring + 1, rng);
     expect(ents.state[bear]).not.toBe(AgentState.Sleep);

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { TICKS_PER_YEAR } from "../src/sim/calendar";
+import { CLIMATE_TICKS, SEASON_TICKS } from "../src/sim/calendar";
 import { Ground, isWater } from "../src/sim/constants";
 import { Engine } from "../src/sim/engine";
 import { Cover, seasonalTempOffset, updateCoverRows, yearFraction } from "../src/sim/seasons";
 import type { World } from "../src/sim/world";
 import { generateWorld } from "../src/sim/worldgen";
 
-const at = (f: number) => Math.round(f * TICKS_PER_YEAR);
+const at = (f: number) => Math.round(f * CLIMATE_TICKS);
 
 function census(w: World, tick: number) {
   updateCoverRows(w, tick, 0, w.h);
@@ -23,7 +23,7 @@ describe("seasons", () => {
       expect(seasonalTempOffset(f)).toBeLessThanOrEqual(0.1 + 1e-9);
       expect(seasonalTempOffset(f)).toBeGreaterThanOrEqual(-0.15 - 1e-9);
     }
-    expect(yearFraction(TICKS_PER_YEAR + 300)).toBeCloseTo(0.25);
+    expect(yearFraction(CLIMATE_TICKS + SEASON_TICKS)).toBeCloseTo(0.25);
   });
 
   const w = generateWorld(192, 7);
@@ -64,11 +64,14 @@ describe("seasons", () => {
     const e = Engine.create(128, 99);
     const ground0 = e.world.ground.slice();
     const seen = new Set<number>();
-    for (let t = 0; t < TICKS_PER_YEAR; t++) {
+    for (let t = 0; t < CLIMATE_TICKS; t++) {
       e.step();
       if (t % 100 === 0) for (let i = 0; i < e.world.n; i += 7) seen.add(e.world.cover[i]);
     }
-    expect(Buffer.from(e.world.ground).equals(Buffer.from(ground0))).toBe(true);
+    // A climate cycle is long enough for the odd wildfire; ash is fire, not the seasons.
+    let changed = 0;
+    for (let i = 0; i < e.world.n; i++) if (e.world.ground[i] !== ground0[i] && e.world.ground[i] !== Ground.Ash) changed++;
+    expect(changed).toBe(0);
     expect(seen.has(Cover.Snow)).toBe(true);
     expect(seen.has(Cover.Autumn) || seen.has(Cover.Bare)).toBe(true);
   });

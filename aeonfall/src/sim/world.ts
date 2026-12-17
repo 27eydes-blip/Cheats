@@ -260,6 +260,16 @@ export class EntityPool {
       // Folk: 5-10 look, 11-13 tool, 14 swing (content/folklook.ts).
       const st = this.state[i];
       const role = this.role[i];
+      if (role === 7) {
+        // Machines of war: bits 5-8 heading (16 points, 0 = east, clockwise), 9-10 era, 11 firing,
+        // 12-21 home city (its country's colours), 22-23 altitude (aircraft: 0 on the ground … 3 cruising).
+        const hd = Math.round((Math.atan2(this.vy[i], this.vx[i]) / (Math.PI * 2)) * 16) & 15;
+        const still = this.x[i] === this.px[i] && this.y[i] === this.py[i];
+        out[flagsAt] = (this.vx[i] < 0 ? 1 : 0) | (still ? 2 : 0) | (7 << 2) | (hd << 5) | ((this.carry[i] & 3) << 9) |
+          (this.energy[i] > 0 ? 2048 : 0) | ((Math.max(0, this.home[i]) & 1023) << 12) | ((this.kills[i] & 3) << 22);
+        out[o++] = i;
+        continue;
+      }
       const look = role ? this.lookOf(i) : 0;
       out[flagsAt] = (this.vx[i] < 0 ? 1 : 0) | (st === 1 || st === 4 || (this.vx[i] === 0 && this.vy[i] === 0) ? 2 : 0) | (role << 2) |
         (role ? folkBits(look, this.toolOf(i, role, look) as Tool, this.swingOf(i), role === 1 ? (this.carry[i] as Load) : 0) :

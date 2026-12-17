@@ -20,6 +20,10 @@ export type ForceId =
 export const enum Fx {
   Flash = 1, Explosion = 2, Meteor = 3, Tornado = 4, Rain = 5, Acid = 6, Blizzard = 7,
   Quake = 8, Ufo = 9, Plague = 10, Sparkle = 11, Gloom = 12, Eruption = 13, Smoke = 14, Bloom = 15, Bolt = 16,
+  /** A shell from a warship or war machine (sx, sy) bursting at (x, y). */
+  Shell = 17,
+  /** A bomb from an aircraft at (sx, sy) falling onto (x, y). */
+  Bomb = 18,
 }
 /** kind, x, y, age, ttl, radius, sx, sy (bolt source) */
 export const FX_STRIDE = 8;
@@ -128,6 +132,12 @@ export class Forces {
   /** A turret bolt from (sx, sy) to (x, y), with a small burst where it lands. */
   bolt(sx: number, sy: number, x: number, y: number): void {
     this.effects.push({ k: Fx.Bolt, x, y, vx: 0, vy: 0, age: 0, ttl: 9, r: 1, sx, sy });
+    if (this.effects.length > 200) this.effects.shift();
+  }
+
+  /** A shell (kind 0) or bomb (kind 1) from (sx, sy) onto (x, y): visual only, the war round decides the damage. */
+  warBlast(kind: number, sx: number, sy: number, x: number, y: number): void {
+    this.effects.push({ k: kind ? Fx.Bomb : Fx.Shell, x, y, vx: 0, vy: 0, age: 0, ttl: kind ? 20 : 16, r: kind ? 1.6 : 1.1, sx, sy });
     if (this.effects.length > 200) this.effects.shift();
   }
 

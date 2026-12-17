@@ -1,4 +1,4 @@
-import { TICKS_PER_YEAR } from "./calendar";
+import { CLIMATE_TICKS } from "./calendar";
 import { Feature, Ground, SEA_LEVEL, isWater } from "./constants";
 import { hash2 } from "./rng";
 import type { World } from "./world";
@@ -18,9 +18,9 @@ export const COVER_NAMES: readonly string[] = [
   "", "Snow-covered", "Autumn leaves", "Bare branches", "Parched", "Flooded", "Frozen over",
 ];
 
-/** Fraction of the year in [0, 1). 0 = first day of Bloomtide (spring). */
+/** Fraction of the climate cycle in [0, 1). 0 = first day of Bloomtide (spring). */
 export function yearFraction(tick: number): number {
-  return (tick % TICKS_PER_YEAR) / TICKS_PER_YEAR;
+  return (tick % CLIMATE_TICKS) / CLIMATE_TICKS;
 }
 
 /**

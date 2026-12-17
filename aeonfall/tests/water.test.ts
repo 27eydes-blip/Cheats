@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CARAVAN_SPECIES, SHIP_SPECIES } from "../src/content/species";
+import { CARAVAN_SPECIES, SHIP_SPECIES, WARPLANE_SPECIES, WARSHIP_SPECIES } from "../src/content/species";
 import { Ground } from "../src/sim/constants";
 import { Engine } from "../src/sim/engine";
 import { Rng } from "../src/sim/rng";
@@ -13,13 +13,13 @@ function onWater(e: Engine, x: number, y: number): boolean {
   return w.river[i] >= 2 && w.cover[i] !== Cover.Ice && w.road[i] !== 2;
 }
 
-/** Every walker (citizens, settlers, soldiers, raiders, caravans) on water; ships are excepted. */
+/** Every walker (citizens, settlers, soldiers, raiders, caravans, war machines) on water; ships, warships and aircraft are excepted. */
 function walkersOnWater(e: Engine): number {
   const { ents } = e;
   let n = 0;
   for (let i = 0; i < ents.hi; i++) {
     if (!ents.alive[i] || !ents.role[i]) continue;
-    if (ents.species[i] === SHIP_SPECIES) continue;
+    if (ents.species[i] === SHIP_SPECIES || ents.species[i] === WARSHIP_SPECIES || ents.species[i] === WARPLANE_SPECIES) continue;
     if (onWater(e, ents.x[i], ents.y[i])) {
       n++;
       if (process.env.WDEBUG) {

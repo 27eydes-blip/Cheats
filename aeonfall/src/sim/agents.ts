@@ -16,7 +16,7 @@ import {
   ANIMAL, type AnimalDef, HABITAT_PREF, HUNTED, IS_PREDATOR, MAX_SPECIES, PRED_OF,
 } from "../content/animals";
 import { SPECIES } from "../content/species";
-import { TICKS_PER_SEASON, TICKS_PER_YEAR } from "./calendar";
+import { TICKS_PER_SEASON, TICKS_PER_YEAR, seasonOf } from "./calendar";
 import { Feature, Ground, isWater } from "./constants";
 import type { Rng } from "./rng";
 import { Cover } from "./seasons";
@@ -164,7 +164,7 @@ export class Ecology {
     this.rebuild();
     const { world, ents } = this;
     const { x, y, px, py, vx, vy, alive, species, timer, state, age, energy, home } = ents;
-    const season = Math.floor((tick % TICKS_PER_YEAR) / TICKS_PER_SEASON);
+    const season = seasonOf(tick);
     const sun = sunAt(tick);
     const night = sun < -0.15;
     const noon = sun > 0.75;

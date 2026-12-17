@@ -235,4 +235,7 @@ export const CREATURE_DOT: Record<string, string> = {
   gloamkin: "#e8203a",
   caravan: "#e0c080",
   ship: "#ffffff",
+  warship: "#c8d0d8",
+  warplane: "#f4f8ff",
+  warmachine: "#3a402c",
 };

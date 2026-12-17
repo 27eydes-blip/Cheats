@@ -2,6 +2,7 @@
 import { deflate, inflate } from "../save/codec";
 import { decodeSnapshot, encodeSnapshot } from "../save/snapshot";
 import { TICKS_PER_SECOND } from "./constants";
+import { seasonOf } from "./calendar";
 import { Engine } from "./engine";
 import type { FromWorker, ToWorker } from "./protocol";
 
@@ -127,7 +128,7 @@ ctx.onmessage = async (ev: MessageEvent<ToWorker>) => {
       case "pull": {
         if (!engine) return;
         const d = engine.world.drainDirty();
-        const ents = engine.ents.pack(Math.floor((engine.tick % 1200) / 300));
+        const ents = engine.ents.pack(seasonOf(engine.tick));
         const tickMs = 1000 / TICKS_PER_SECOND;
         let civ;
         if (++civFrames >= CIV_FRAME_EVERY && engine.civ.version !== lastCivVersion) {

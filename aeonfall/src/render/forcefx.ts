@@ -121,6 +121,49 @@ export function drawEffects(
         }
         break;
       }
+      case Fx.Shell:
+      case Fx.Bomb: {
+        // A shell arcing from the gun (or a bomb dropping from the aircraft), then the burst.
+        const bomb = kind === Fx.Bomb;
+        const fly = bomb ? 7 : 6;
+        const bx = ox + fx[o + 6] * T;
+        const by = oy + fx[o + 7] * T - (bomb ? 14 * p : 0);
+        if (age < fly) {
+          const u = (age + 1) / fly;
+          const hx = bx + (sx - bx) * (bomb ? 0.15 + u * 0.85 : u);
+          const hy = by + (sy - by) * (bomb ? u * u : u) - (bomb ? 0 : Math.sin(Math.PI * u) * Math.min(18, Math.hypot(sx - bx, sy - by) * 0.25));
+          ctx.fillStyle = bomb ? "#2a2c30" : "#fff6c0";
+          ctx.fillRect(Math.round(hx - p), Math.round(hy - p), 2 * p, 2 * p);
+          if (!bomb) {
+            ctx.fillStyle = "rgba(255,200,90,0.5)";
+            ctx.fillRect(Math.round(hx - (sx - bx) / fly * 0.6 - p / 2), Math.round(hy - (sy - by) / fly * 0.6 - p / 2), p, p);
+          }
+          break;
+        }
+        const tt = (age - fly) / Math.max(1, ttl - fly);
+        const R = (r * TILE_PX) * Math.min(1, tt * 3) * (bomb ? 1.3 : 1);
+        // Shock ring, fireball, then dark smoke rising.
+        if (tt < 0.35) {
+          ctx.strokeStyle = `rgba(255,240,200,${(0.7 * (1 - tt / 0.35)).toFixed(3)})`;
+          ctx.lineWidth = p;
+          ctx.beginPath();
+          ctx.arc(sx, sy, R * 1.6 * p, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = tt < 0.2 ? "#fffbe0" : tt < 0.45 ? "#ffc040" : tt < 0.7 ? "rgba(232,90,30,0.85)" : "rgba(60,54,58,0.6)";
+        disc(ctx, sx, sy - tt * 4 * p, R * (tt < 0.7 ? 1 : 1.2), p);
+        if (tt < 0.5) {
+          ctx.fillStyle = "#fff3a8";
+          disc(ctx, sx, sy, Math.max(1, R * 0.45), p);
+        }
+        for (let q = 0; q < (bomb ? 14 : 8); q++) {
+          const a = hash(seed, q) * Math.PI * 2;
+          const d = R * (0.8 + hash(q, seed) * 1.1) * Math.min(1, tt * 2.5);
+          ctx.fillStyle = q & 1 ? "#ffd23f" : "#4a3e34";
+          ctx.fillRect(Math.round(sx + Math.cos(a) * d * p), Math.round(sy + Math.sin(a) * d * p - (1 - tt) * 3 * p), p, p);
+        }
+        break;
+      }
       case Fx.Flash: {
         // A jagged bolt from the sky, bright for a few frames.
         if (age > 10) break;

@@ -602,3 +602,63 @@ Render:
 - **Civic buildings** (`CIVIC_KINDS`, `placeCivic`): up to three per town (tier − 1, one
   fewer for Dunewalkers), drawn from 12 kinds and seeded by the city. Each is 20–44 px in
   its larger dimension, like the other landmarks.
+
+## 19. Armed forces and military bases
+
+- **Clocks.** Weather has its own clock, `SEASON_TICKS` = 3000 and `CLIMATE_TICKS` = 12000, read
+  through `seasonOf(tick)`. The history year (`TICKS_PER_YEAR` 1200) still drives dates and
+  harvests.
+- **Branches** (`military.ts`). Each city has per-city `tech`, `era`, `navy`, `air` and
+  `armor` (Float32/Uint8, saved).
+  - `growForces` moves each branch toward a target set by population, era and the people's
+    skills: 3% a city period, 1.5% at war.
+  - `updateEras` runs from `rank()` and logs era changes.
+  - War uses `forceAttack` and `forceDefense`, scaled by `eraMul` = 1 + 0.35 × era.
+    `takeLosses` splits losses across soldiers and branches.
+- **Units.** Species `WARSHIP_SPECIES`, `WARPLANE_SPECIES` and `WARMACHINE_SPECIES` have role 7
+  (`Role.Force`). `muster` runs every 150 ticks and spawns or retires units to match branch
+  strength: 1 unit per 2–2.5 strength, capped per kind per city, `MAX_FORCES` 160 in the
+  world.
+- **Entity field use for units:**
+
+  | Field | Meaning |
+  |---|---|
+  | `carry` | era |
+  | `energy` | muzzle flash |
+  | `job` | plane ammo, or patrol counter |
+  | `foe` | target city |
+  | `born` | base slot |
+  | `kills` | altitude 0–3 |
+  | `tx`, `ty` | waypoint |
+  | `state` | `St`: Patrol, Sortie, Home, Parked, Taxi, Takeoff, Approach, Landing |
+- **Pack flags (role 7):**
+
+  | Bits | Meaning |
+  |---|---|
+  | 5–8 | heading (16 points) |
+  | 9–10 | era |
+  | 11 | firing |
+  | 12–21 | home city |
+  | 22–23 | altitude |
+- **Bases** (`bases.ts`, pure geometry shared with the renderer). Each city stores
+  `airBase`, `armyBase` and `navyBase` as anchor tiles (−1 when none). `baseDir` bit 0 is the
+  runway axis; bits 1–2 are the pier direction (E, S, W, N).
+  - Layouts are in local tiles: u runs along the base, v across it.
+    - Airfield: runway v 0–3, apron v 3–6, stands at u = 2.6 + 3.8s.
+    - Fort: motor-pool bays at u = 2.4 + 3.6s.
+    - Naval base: quay at u −4..0, pier out to u 9, moorings alternating sides of the pier.
+  - `landSite` and `navySite` search rings of 17–36 tiles. A land base must be dry, not too
+    steep and not on a river. It must stay `townReach` from every town (18 tiles; Outer Rim
+    `ringR(5)` + 5) and must not overlap another base.
+  - A naval base needs land under most of its quay, water along the pier and moorings, and
+    open sea at the pier head.
+  - Towns founded or moved later keep `BASE_CLEAR` (18) from bases (`clearOf`). Bases are
+    re-cleared of trees whenever `buildBases` runs.
+- **Rendering.**
+  - `render/bases.ts` paints each base on the world pixel grid (4 px a tile), turned into
+    place with an affine transform, before the towns.
+  - `render/warart.ts` and `render/warunits.ts` bake unit sprites from 3D models
+    (`WAR_SCALE` 3 px a unit, 2×2 supersampling). They are drawn at `UNIT_PX` 0.9 world px a
+    unit in a full-resolution overlay. The day/night tint is reapplied there with
+    `source-atop`.
+  - Aircraft lift and shadow offset scale with packed altitude.

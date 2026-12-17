@@ -68,6 +68,8 @@ const BADGES: [number, string][] = [
   [CityFlag.Cursed, "#9a5ad6"],
 ];
 
+const BAKES_PER_FRAME = 2;
+
 export class CityLayer {
   view: CivView | null = null;
   showRelations = false;
@@ -78,19 +80,40 @@ export class CityLayer {
   worldTicks = 0;
   private readonly cache = new Map<string, Baked>();
   private readonly icons = new Map<number, HTMLCanvasElement>();
+  /** Last art drawn for each city (and LOD), shown until its new look has been baked. */
+  private readonly shown = new Map<string, Baked>();
+  /** Bakes left this frame. A season change re-dresses every town; spreading the work over a
+   *  few frames keeps the frame time flat instead of a visible hitch. */
+  private budget = BAKES_PER_FRAME;
 
-  /** Baked art, LRU-capped (seasons and wear make many combinations, only visible ones are baked). */
-  private bake(key: string, make: () => CityArt): Baked {
+  /** Called once per frame by the renderer. */
+  beginFrame() {
+    this.budget = BAKES_PER_FRAME;
+  }
+
+  /** Baked art, LRU-capped (seasons and wear make many combinations, only visible ones are baked).
+   *  With `slot`, a miss over this frame's budget returns the slot's previous art instead. */
+  private bake(key: string, make: () => CityArt, slot?: string): Baked {
     let b = this.cache.get(key);
     if (b) {
       this.cache.delete(key);
       this.cache.set(key, b);
+      if (slot) this.shown.set(slot, b);
       return b;
     }
+    if (slot) {
+      const old = this.shown.get(slot);
+      if (old && this.budget <= 0) return old;
+    }
+    this.budget--;
     const art = make();
     b = { art, canvas: bakeArt(art.px, art.w, art.h), canvas2: art.px2 ? bakeArt(art.px2, art.w, art.h) : null };
     this.cache.set(key, b);
     if (this.cache.size > 160) this.cache.delete(this.cache.keys().next().value!);
+    if (slot) {
+      this.shown.set(slot, b);
+      if (this.shown.size > 400) this.shown.delete(this.shown.keys().next().value!);
+    }
     return b;
   }
 
@@ -100,7 +123,7 @@ export class CityLayer {
     const season = this.season;
     // Every city has its own layout (variant = its id), and its lots fill in as it grows.
     const fill = townFill(c.tier, c.pop);
-    return this.bake(`${style}|${c.tier}|${c.id}|${c.dir}|${fill}|${lod ? "lod" : `${season}|${wear}`}`, () => cityArt(style, c.tier, c.id, c.dir, { season, wear, lod, fill }));
+    return this.bake(`${style}|${c.tier}|${c.id}|${c.dir}|${fill}|${lod ? "lod" : `${season}|${wear}`}`, () => cityArt(style, c.tier, c.id, c.dir, { season, wear, lod, fill }), `${c.id}|${lod ? 1 : 0}`);
   }
 
   private ruin(r: RuinView): Baked {

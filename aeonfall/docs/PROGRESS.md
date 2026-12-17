@@ -663,6 +663,75 @@ Phase 3: behaviour.
   `rankings-desk.png`, `town-variety-phone.png`, `town-variety-0-phone.png` and
   `town-variety-1-phone.png`.
 
+## Armed forces, military bases and slow seasons ✅ (2026-12-17)
+
+- **Three branches.** Every town now builds a navy, an air force and an army of war machines
+  on top of its foot soldiers (`src/sim/civ/military.ts`). Research (`tech`) grows with
+  population, town tier and the people's smithing and magic. It moves a town through four eras
+  (`src/content/eras.ts`): Age of Sail and Siege, Age of Steam (700), Age of Engines (2000)
+  and Modern Age (4500). Each era multiplies the branches' strength by 1.35.
+  - Navies need a harbour on open sea (500+ connected water tiles; oasis ponds don't count).
+  - Air forces start with the Age of Steam.
+  - Armour grows with the people's warfare skill.
+  - Building slows to half speed while a town is at war.
+- **They fight.** War attack and defence add the branches (`forceAttack`, `forceDefense`).
+  Losses come out of soldiers and machines alike (`takeLosses`). A conquered town keeps 30%
+  of its fleet, planes and tanks.
+- **Units you can see (role 7).** Units by era:
+
+  | Unit | Sail and Siege | Steam | Engines | Modern |
+  |---|---|---|---|---|
+  | Warship | galley | ship of the line | ironclad | battleship |
+  | Warplane | scout balloon | airship | propeller fighter | jet |
+  | War machine | siege engine | field cannon | steam tank | battle tank |
+
+  - Each is a small top-down 3D model (`src/render/warart.ts`). It is supersampled, lit from
+    the upper left, outlined and tinted with its country's colour, then cached per heading and
+    frame.
+  - Units are drawn in a full-resolution overlay after the world blit (`drawForces`), so
+    they stay crisp at any zoom.
+  - Effects: wakes, funnel smoke, propeller blur, afterburners and muzzle flashes.
+  - In war, battleships and tanks shell enemy towns and planes bomb them. Shells arc, bombs
+    fall, and both end in a shock ring, fireball and debris (`Fx.Shell`, `Fx.Bomb`).
+- **Bigger, and living on bases** (`src/sim/civ/bases.ts`, `src/render/bases.ts`). Units are
+  about twice the old size: 0.9 world px per model unit, sprites at 3 px per unit.
+  - Each branch has a base outside its town, at least 18 tiles from any town centre (Outer
+    Rim walls and camps get more room). Trees never grow back on a base, and new or moving
+    towns keep 18 tiles from bases.
+  - **Airfield** (18×6 tiles). Early eras get a grass strip, windsock, wooden shed and airship
+    mooring masts. Later eras get an asphalt runway with edge lines, centre dashes and
+    threshold bars, plus an apron with yellow stands, a hangar and a control tower with a
+    beacon.
+    - Planes wait on their stands, taxi out and take off. Altitude is packed into the entity
+      flags, so the plane climbs and its shadow slides away. After the patrol or bombing run
+      they line up 9 tiles out, land, taxi back and rearm.
+  - **Army fort** (13×9 tiles). The early fort has a palisade and tents. Later it gets stone,
+    then concrete, walls with towers, barracks and a motor pool with bays. Tanks park in the
+    bays and go out on patrol rings.
+  - **Naval base.** A quay on the shore with a pier and finger jetties out to open water. Early
+    eras have wooden planks and barrels; later eras add warehouses, containers and a gantry
+    crane, plus a harbour light. Warships moor beside the pier and sail out on patrol.
+  - Every base flies its country's flag and changes look with the era.
+- **Rankings** show an era badge (⚙ ✈ ★). The tooltip splits military into soldiers, navy,
+  air and armour.
+- **Seasons ten times slower, with no glitch at the change.**
+  - Weather now runs on its own clock: one season is `SEASON_TICKS` = 3000 (100 s at ×1, was
+    10 s). The history year (`TICKS_PER_YEAR`) is unchanged.
+  - The HUD season and time-of-day labels have fixed widths (invisible ghost text), and the
+    population counter only grows wider, so nothing reflows.
+  - Town re-dressing at a season change is spread over frames (2 bakes a frame, old art shown
+    until the new is ready).
+  - Measured on a phone viewport: frames at the season change are 35–38 ms, with no layout
+    change (was a ~50 ms hitch and the clock box changing from 24 to 37 px).
+- Tests: `tests/military.test.ts` (8): season clock, eras, all three branches fielded,
+  warships never on land, planes climb and land, branch strength in war, base placement (dry,
+  outside towns, no overlaps, pier on water), parked units on their own base, and save
+  round-trip of bases. Spec tests updated for the slower seasons:
+  - seasons: uses `CLIMATE_TICKS`; wildfire ash is ignored in the biome check.
+  - animals: finds winter with `seasonOf`.
+- Screenshots: `docs/screenshots/bases-airfield-phone.png`, `bases-fort-phone.png`,
+  `bases-navy-phone.png` and `bases-desk.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

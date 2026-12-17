@@ -133,7 +133,7 @@ function stepToward(civ: Civ, i: number, tx: number, ty: number, people: number,
  * A walker that stops getting closer (a lake or cliff in the way, a dead-end pocket) searches for
  * a way around and follows it; if there is none, a citizen gives up and picks something else to do.
  */
-function steer(civ: Civ, i: number, tx: number, ty: number, people: number, speedBase: number): number {
+export function steer(civ: Civ, i: number, tx: number, ty: number, people: number, speedBase: number): number {
   const { ents } = civ;
   const x0 = ents.x[i];
   const y0 = ents.y[i];
@@ -261,6 +261,7 @@ export function stepFolk(civ: Civ): void {
     ents.px[i] = ents.x[i];
     ents.py[i] = ents.y[i];
     ents.age[i] += 1;
+    if (role === Role.Force) continue; // warships, aircraft and war machines: sim/civ/military.ts
     const sp = ents.species[i];
     const base = SPECIES[sp].speed;
     const tile = Math.floor(ents.y[i]) * world.w + Math.floor(ents.x[i]);

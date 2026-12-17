@@ -12,6 +12,7 @@ import type { Civ } from "./civ";
 import { seaCost } from "./path";
 import { answerStrike, turretSiegeLoss, watchRaidMul } from "./gloam";
 import { addFactor, strength } from "./relations";
+import { forceAttack, forceDefense, takeLosses } from "./military";
 import { Factor, MAX_CITIES, NF, NR, RelTier, Res, Role } from "./types";
 
 export interface War {
@@ -176,6 +177,9 @@ function conquer(civ: Civ, w: War): void {
   civ.blended[b] = civ.people[b] !== victor ? 1 : 0;
   civ.pop[b] *= 0.8;
   civ.army[b] = civ.pop[b] * 0.03;
+  civ.navy[b] *= 0.3;
+  civ.air[b] *= 0.3;
+  civ.armor[b] *= 0.3;
   civ.morale[b] = 0.5;
   civ.unrest[b] = Math.min(1, civ.unrest[b] + 0.3);
   civ.newLeader(b);
@@ -204,17 +208,18 @@ export function stepWars(civ: Civ): void {
     }
     const d = civ.dist(a, b);
     const supply = Math.max(0.5, Math.min(1.1, 1.2 - d / (100 * DIST_SCALE)));
-    const atk = civ.army[a] * attackMul(civ, a, b, w.naval) * Math.max(0.1, w.ma) * supply;
+    // Foot soldiers plus the navy, air force and armour (sim/civ/military.ts).
+    const atk = (civ.army[a] * attackMul(civ, a, b, w.naval) + forceAttack(civ, a, b)) * Math.max(0.1, w.ma) * supply;
     const dm = defenseMul(civ, b);
-    const def = (civ.army[b] + allyAid(civ, b, a)) * dm * Math.max(0.1, w.mb) + 1;
+    const def = (civ.army[b] + forceDefense(civ, b) + allyAid(civ, b, a)) * dm * Math.max(0.1, w.mb) + 1;
     const lossA = def * 0.05 + turretSiegeLoss(civ, b);
     const lossB = (atk * 0.05) / Math.max(1, dm * 0.6); // walls and woods shelter the defenders
-    civ.army[a] = Math.max(0, civ.army[a] - lossA);
-    civ.army[b] = Math.max(0, civ.army[b] - lossB);
+    takeLosses(civ, a, lossA);
+    takeLosses(civ, b, lossB);
     civ.pop[a] = Math.max(0.5, civ.pop[a] - lossA * 0.4);
     civ.pop[b] = Math.max(0.5, civ.pop[b] - lossB * 0.6);
-    w.ma -= 0.012 + (lossA / (civ.army[a] + 5)) * 0.4 + (d > 50 * DIST_SCALE ? 0.008 : 0);
-    w.mb -= 0.008 + (lossB / (civ.army[b] + 5)) * 0.4;
+    w.ma -= 0.012 + (lossA / (civ.army[a] + forceDefense(civ, a) + 5)) * 0.4 + (d > 50 * DIST_SCALE ? 0.008 : 0);
+    w.mb -= 0.008 + (lossB / (civ.army[b] + forceDefense(civ, b) + 5)) * 0.4;
     w.siege += Math.max(0, (atk - def) / def) * 0.1;
     civ.morale[a] = Math.max(0, w.ma);
     civ.morale[b] = Math.max(0, w.mb);

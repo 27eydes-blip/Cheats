@@ -7,13 +7,13 @@ import { PEOPLES, People, extra, personName, placeName } from "../../content/peo
 import { ANIMAL, ANIMAL_LIST, variantOf } from "../../content/animals";
 import { habitatOk } from "../agents";
 import { folkSpecies, CARAVAN_SPECIES, SHIP_SPECIES } from "../../content/species";
-import { TICKS_PER_SEASON, TICKS_PER_YEAR } from "../calendar";
+import { TICKS_PER_SEASON, TICKS_PER_YEAR, seasonOf } from "../calendar";
 import { Feature, Ground } from "../constants";
 import type { Rng } from "../rng";
 import { Cover } from "../seasons";
 import type { EntityPool, World } from "../world";
 import { newPerson, personInfo } from "./people";
-import { checkSite, DIST_SCALE, MIN_CITY_DIST, SITE_SCALE, TOWN_R, searchSite, type CityPos } from "./founding";
+import { checkSite, clearOf, DIST_SCALE, MIN_CITY_DIST, SITE_SCALE, TOWN_R, searchSite, type CityPos } from "./founding";
 import { areaYield, coastNear, fellsTrees, folkPassable, nearestLand, walkable } from "./land";
 import { PathFinder, landCost, seaCost } from "./path";
 import { pairKey, updateRelationsRow, addFactor, resetPair } from "./relations";
@@ -23,6 +23,7 @@ import {
 } from "./types";
 import { declareWar, endWar, stepRaids, stepWars, tryRaid, type Raid, type War, warBetween } from "./war";
 import { stepFolk } from "./folk";
+import { MUSTER_PERIOD, baseRects, growForces, militaryOf, muster, stepForces, updateEras } from "./military";
 import { GLOAM_POP_MUL, citizenSpecies, gloamSeason, isGloam, stepTurrets, turretCount } from "./gloam";
 import { AUTHORITARIAN, DEMOCRATIC, FACTIONS, GOV_TYPES, Politics, STAGE_NAMES, govTitle, type PolEnv } from "./gov";
 import { REP, DOMINANT, partyDef, wingDef, houseTotals, senateTotals, citizenParty } from "./republic";
@@ -132,6 +133,23 @@ export class Civ {
   readonly turretKills = new Int32Array(MAX_CITIES);
   /** Turret bolts fired this tick (sx, sy, tx, ty)…, drained by the engine into effects. */
   shots: number[] = [];
+  /** Shells and bombs this tick (kind, sx, sy, tx, ty)…, drained by the engine into effects. */
+  booms: number[] = [];
+  /** Navy, air force and armour strength, research and military era (sim/civ/military.ts). */
+  readonly navy = new Float32Array(MAX_CITIES);
+  readonly air = new Float32Array(MAX_CITIES);
+  readonly armor = new Float32Array(MAX_CITIES);
+  readonly tech = new Float32Array(MAX_CITIES);
+  readonly era = new Uint8Array(MAX_CITIES);
+  /** Military bases (anchor tile or -1; sim/civ/bases.ts). baseDir: bit 0 runway along y, bits 1-2 pier direction. */
+  readonly airBase = new Int32Array(MAX_CITIES).fill(-1);
+  readonly armyBase = new Int32Array(MAX_CITIES).fill(-1);
+  readonly navyBase = new Int32Array(MAX_CITIES).fill(-1);
+  readonly baseDir = new Uint8Array(MAX_CITIES);
+  /** Sea lanes between harbours for warships (rebuilt on demand; not saved). */
+  readonly lanes = new Map<number, number[]>();
+  /** Whether a harbour tile opens onto real sea (sim/civ/military.ts openSea; not saved). */
+  readonly seaOk = new Map<number, boolean>();
   readonly harbor = new Int32Array(MAX_CITIES).fill(-1);
   readonly dir = new Uint8Array(MAX_CITIES);
   readonly flags = new Uint8Array(MAX_CITIES);
@@ -280,6 +298,7 @@ export class Civ {
     const out: CityPos[] = [];
     for (let c = 0; c < MAX_CITIES; c++) if (this.alive[c] && c !== except) out.push({ x: this.x[c], y: this.y[c] });
     for (const b of this.bands) out.push({ x: b.x, y: b.y });
+    for (const r of baseRects(this)) out.push({ x: (r[0] + r[2]) / 2, y: (r[1] + r[3]) / 2, rect: r });
     return out;
   }
 
@@ -359,6 +378,10 @@ export class Civ {
     this.happiness[c] = 0.6;
     this.unrest[c] = 0;
     this.army[c] = pop * 0.1;
+    this.navy[c] = this.air[c] = this.armor[c] = this.tech[c] = 0;
+    this.era[c] = 0;
+    this.airBase[c] = this.armyBase[c] = this.navyBase[c] = -1;
+    this.baseDir[c] = 0;
     this.morale[c] = 1;
     this.tier[c] = 1;
     this.res.fill(0, c * NR, c * NR + NR);
@@ -544,6 +567,15 @@ export class Civ {
     }
   }
 
+  /** Whether someone of city c's people can stand at (x, y). */
+  passable(c: number, x: number, y: number): boolean {
+    return folkPassable(this.world, this.people[c], x, y);
+  }
+
+  atWar(c: number): boolean {
+    return this.wars.some((w) => w.a === c || w.b === c);
+  }
+
   harborX(c: number): number {
     return this.harbor[c] >= 0 ? (this.harbor[c] % this.world.w) + 0.5 : this.x[c];
   }
@@ -594,6 +626,8 @@ export class Civ {
     this.politics.step(tick);
     if (this.pathQueue.length) this.buildRoute(this.pathQueue.shift()!);
     stepFolk(this);
+    stepForces(this);
+    if (tick % MUSTER_PERIOD === 75) muster(this);
   }
 
   /** The world's births for one city period, shared among growing cities. */
@@ -620,17 +654,23 @@ export class Civ {
       let row = by.get(key);
       if (!row) {
         const p = pol >= 0 ? this.politics.polities.find((q) => q.id === pol) : undefined;
-        row = { key, name: p ? p.name : this.name(c), people: this.ruler[c], cities: [], pop: 0, gdp: 0, army: 0, score: 0, rank: 0 };
+        row = { key, name: p ? p.name : this.name(c), people: this.ruler[c], cities: [], pop: 0, gdp: 0, army: 0, soldiers: 0, navy: 0, air: 0, armor: 0, era: 0, score: 0, rank: 0 };
         by.set(key, row);
       }
       row.cities.push(c);
       row.pop += this.pop[c];
-      row.army += this.army[c] + (isGloam(this, c) ? turretCount(this.tier[c]) * 4 : 0);
+      row.army += militaryOf(this, c) + (isGloam(this, c) ? turretCount(this.tier[c]) * 4 : 0);
+      row.soldiers += this.army[c];
+      row.navy += this.navy[c];
+      row.air += this.air[c];
+      row.armor += this.armor[c];
       let v = 0;
       for (let r = 0; r < NR; r++) v += this.prod[c * NR + r] * worth(r);
       row.gdp += (v * TICKS_PER_YEAR) / CITY_PERIOD;
     }
     const rows = [...by.values()];
+    updateEras(this, rows);
+    for (const r of rows) r.era = Math.max(...r.cities.map((c) => this.era[c]));
     const mx = (f: (r: RankRow) => number) => Math.max(1e-6, ...rows.map(f));
     const mg = mx((r) => r.gdp);
     const mp = mx((r) => r.pop);
@@ -640,6 +680,10 @@ export class Civ {
       r.gdp = Math.round(r.gdp);
       r.pop = Math.round(r.pop);
       r.army = Math.round(r.army);
+      r.soldiers = Math.round(r.soldiers);
+      r.navy = Math.round(r.navy);
+      r.air = Math.round(r.air);
+      r.armor = Math.round(r.armor);
     }
     rows.sort((a, b) => b.score - a.score || b.pop - a.pop || a.key - b.key);
     rows.forEach((r, i) => (r.rank = i + 1));
@@ -791,6 +835,7 @@ export class Civ {
     const armed = 0.7 + 0.6 * Math.min(1, res[k + Res.Tools] / (this.pop[c] * 0.1 + 1));
     const armyTarget = this.pop[c] * 0.12 * PEOPLES[this.ruler[c]].skills.warfare * armed * (gm ? gm.armyMul : 1);
     this.army[c] += (armyTarget - this.army[c]) * (atWar ? 0.02 : 0.05);
+    growForces(this, c, atWar);
     if (!atWar) this.morale[c] = Math.min(1, this.morale[c] + 0.03);
     // Leaders age and die; heirs take their place.
     this.leaderAge[c] += TICKS_PER_YEAR > 0 ? CITY_PERIOD / TICKS_PER_YEAR : 0;
@@ -931,7 +976,7 @@ export class Civ {
 
   /** Dunewalker camps move with the seasons; trade memories fade. */
   private seasonal(): void {
-    const season = Math.floor((this.tick % TICKS_PER_YEAR) / TICKS_PER_SEASON);
+    const season = seasonOf(this.tick);
     for (let c = 0; c < MAX_CITIES; c++) {
       if (!this.alive[c] || this.people[c] !== People.Dunewalkers) continue;
       // Dry seasons (summer, autumn) at the water camp; wet seasons at home.
@@ -941,7 +986,7 @@ export class Civ {
       if (nx !== this.x[c] || ny !== this.y[c]) {
         const others = this.positions(c);
         // Keep the full city spacing at the camp too, so towns never draw over each other.
-        if (others.every((o) => Math.hypot(o.x - nx, o.y - ny) >= MIN_CITY_DIST)) {
+        if (others.every((o) => clearOf(o, nx, ny))) {
           this.x[c] = nx;
           this.y[c] = ny;
           const coast = coastNear(this.world, Math.floor(nx), Math.floor(ny), 6);
@@ -1208,6 +1253,7 @@ export class Civ {
         pop: Math.round(this.pop[c]), tier: this.tier[c], happiness: this.happiness[c], food: this.res[c * NR],
         army: this.army[c], flags: this.flags[c], dir: this.dir[c], pol: this.politics.cityPol[c],
         age: (this.tick - this.founded[c]) / TICKS_PER_YEAR,
+        era: this.era[c], airBase: this.airBase[c], armyBase: this.armyBase[c], navyBase: this.navyBase[c], baseDir: this.baseDir[c],
       });
     }
     const pairs = new Int8Array(MAX_CITIES * MAX_CITIES);
@@ -1326,7 +1372,7 @@ export class Civ {
     }
     if (!an && e.role[best] >= Role.Citizen && e.role[best] <= Role.Raider && e.species[best] !== SHIP_SPECIES) info.person = personInfo(this, best);
     if (an) {
-      const winter = Math.floor((this.tick % TICKS_PER_YEAR) / TICKS_PER_SEASON) === 3;
+      const winter = seasonOf(this.tick) === 3;
       const st = e.state[best];
       const moving = Math.abs(e.vx[best]) + Math.abs(e.vy[best]) > 0.001;
       const state = st === 2 ? "fleeing" : st === 3 ? "hunting" : st === 4 ? (winter && an.winter === "hibernate" ? "hibernating" : "sleeping")
@@ -1438,6 +1484,8 @@ export class Civ {
       raidT: this.raidT, castaways: this.castaways, turretKills: this.turretKills, harbor: this.harbor, dir: this.dir, flags: this.flags, citizens: this.citizens,
       factors: this.factors, score: this.score, pairTier: this.pairTier, tradeVol: this.tradeVol,
       magicBought: this.magicBought, felled: this.felled, birthW: this.birthW,
+      navy: this.navy, air: this.air, armor: this.armor, tech: this.tech, era: this.era,
+      airBase: this.airBase, armyBase: this.armyBase, navyBase: this.navyBase, baseDir: this.baseDir,
       navStuck: this.navStuck, navBest: this.navBest, navTx: this.navTx, navTy: this.navTy, navDx: this.navDx, navDy: this.navDy, navOn: this.navOn, navIdle: this.navIdle,
     };
   }

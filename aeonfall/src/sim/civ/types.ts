@@ -24,6 +24,8 @@ export const enum Role {
   Raider = 4,
   Caravan = 5,
   Ship = 6,
+  /** A warship, warplane or war machine (sim/civ/military.ts). */
+  Force = 7,
 }
 
 export const TIER_NAMES = ["", "Hamlet", "Village", "Town", "City", "Capital"] as const;
@@ -105,6 +107,12 @@ export interface CityView {
   /** Direction of the nearest water (0 E, 1 S, 2 W, 3 N) — harbours face it. */
   dir: number;
   /** Polity id (−1 none). */
+  /** Military era and bases (anchor tiles, -1 if none; sim/civ/bases.ts). */
+  era: number;
+  airBase: number;
+  armyBase: number;
+  navyBase: number;
+  baseDir: number;
   pol: number;
   /** Years since founding (for wear, gardens and ruins). */
   age: number;
@@ -159,7 +167,15 @@ export interface RankRow {
   pop: number;
   /** Yearly output, valued (food 1, herbs 1.5, tools and mana 2). */
   gdp: number;
+  /** Military strength: foot soldiers plus the weighted navy, air force and armour. */
   army: number;
+  /** Strength of each branch (already counted in army). */
+  soldiers: number;
+  navy: number;
+  air: number;
+  armor: number;
+  /** Military era 0–3 (sim/civ/military.ts ERA_NAMES). */
+  era: number;
   /** 0–100: average of GDP, population and army against the leader in each. */
   score: number;
   rank: number;

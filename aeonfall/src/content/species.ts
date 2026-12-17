@@ -58,6 +58,29 @@ const lateBase = SPECIES.length;
 LATE_FOLK.forEach((f, k) => {
   (SPECIES as SpeciesDef[])[lateBase + k] = { id: lateBase + k, key: f.key, name: f.name, speed: f.speed, habitat: "land", diet: "omnivore", kind: "folk", people: f.people, lore: "" };
 });
+/** Military machines, appended after the late peoples (ids are saved; never renumber). Their
+ *  look changes with the owning country's era (sim/civ/military.ts, render/warart.ts). */
+export const FORCE_UNITS: readonly SpeciesDef[] = [
+  {
+    id: 0, key: "warship", name: "Warship", speed: 0.06, habitat: "water", diet: "omnivore", kind: "vehicle",
+    lore: "A nation's navy: oared war galleys, then towering ships of the line, iron-clad steamers and at last grey battleships whose turrets can reach a city from the bay.",
+  },
+  {
+    id: 0, key: "warplane", name: "Warplane", speed: 0.16, habitat: "air", diet: "omnivore", kind: "vehicle",
+    lore: "An air force: first gas-bag airships, then propeller fighters and finally swept-wing jets that cross a kingdom in a breath. In war they bomb the enemy's streets.",
+  },
+  {
+    id: 0, key: "warmachine", name: "War machine", speed: 0.03, habitat: "land", diet: "omnivore", kind: "vehicle",
+    lore: "The army's heavy arm: siege engines, horse-drawn cannon, steam tanks and finally main battle tanks that shell a city from the hills.",
+  },
+];
+const forceBase = SPECIES.length;
+FORCE_UNITS.forEach((f, k) => {
+  (SPECIES as SpeciesDef[])[forceBase + k] = { ...f, id: forceBase + k };
+});
+export const WARSHIP_SPECIES = forceBase;
+export const WARPLANE_SPECIES = forceBase + 1;
+export const WARMACHINE_SPECIES = forceBase + 2;
 for (let i = 0; i < SPECIES.length; i++) if (!SPECIES[i]) throw new Error(`species id ${i} missing`);
 
 /** Folk species id of each people (0–4 are 4–8; later peoples come after the animals). */
