@@ -204,11 +204,13 @@ export const CALLING_HOURS = {
 // number already in the leads. A caller's niche must match a name below (any case) to get leads.
 // `categories` are Overture taxonomy ids (taxonomy.primary).
 export const LEAD_AUTOFILL = {
+  // Tristan (2026-12-17): 50 at a time. Each person's list holds at most perCaller businesses nobody has
+  // called yet. It is topped back up to perCaller after every call they log (and every morning, and when
+  // they open Leads or Call), so there is still no daily limit, but never more than perCaller at once.
+  // Called, no-answer and callback leads stay on the list as follow-ups on top of these.
+  // Uncalled leads someone gives up (switching niche, deactivated) go back to the pool, not to a
+  // "no caller" pile.
   perCaller: 50,
-  // Tristan (Dec 2026): no daily cap. Every time a caller has logged this many calls in a day (50, 100,
-  // 150 ... Eastern time) they get another perCaller new businesses on top of their list, right away.
-  // The normal top-up still refills the list to perCaller as leads are called.
-  refillEveryCalls: 50,
   // how many people (callers and owners) can work the same niche at once. Each still has a private
   // list: a business goes to one person only. Tristan 2026-12-15: 5.
   callersPerNiche: 5,
