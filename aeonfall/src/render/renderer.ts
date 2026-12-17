@@ -8,7 +8,7 @@ import { bake } from "./pixelart";
 import { SKY_BG } from "./palette";
 import { CREATURE_DOT, CREATURE_SPRITES } from "./sprites";
 import { FOLK_CX, FOLK_FEET, FOLK_H, FOLK_W, F_SWING, folkFrame } from "./folkart";
-import { flagLook, flagSwing, flagTool } from "../content/folklook";
+import { type Load, flagLoad, flagLook, flagSwing, flagTool } from "../content/folklook";
 import { ANIMAL } from "../content/animals";
 import { F_IDLE, F_SLEEP } from "./animalart";
 import { microFrame } from "./microart";
@@ -97,20 +97,20 @@ export class Renderer {
   private readonly sprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
   /** Species id → people index, for folk species. */
   private readonly folkPeople: number[] = [];
-  /** Baked people: key = ((((sp * 64 + look) * 8 + tool) * 4 + frame) * 2 + helm). */
+  /** Baked people: key = (((((sp * 64 + look) * 8 + tool) * 4 + frame) * 2 + helm) * 8 + load). */
   private readonly folkCache = new Map<number, { right: HTMLCanvasElement; left: HTMLCanvasElement }>();
 
   /** New people sprites baked this frame (capped, so zooming into a big town never stalls). */
   private bakedThisFrame = 0;
 
-  private folkCanvas(sp: number, look: number, tool: number, frame: number, helm: number): { right: HTMLCanvasElement; left: HTMLCanvasElement } {
-    const key = (((sp * 64 + look) * 8 + tool) * 4 + frame) * 2 + helm;
+  private folkCanvas(sp: number, look: number, tool: number, frame: number, helm: number, load = 0): { right: HTMLCanvasElement; left: HTMLCanvasElement } {
+    const key = ((((sp * 64 + look) * 8 + tool) * 4 + frame) * 2 + helm) * 8 + load;
     let c = this.folkCache.get(key);
     if (!c) {
       // Over budget: this frame shows the plain look (always baked first) and bakes next frame.
-      if (this.bakedThisFrame >= 12 && look !== 0) return this.folkCanvas(sp, 0, tool, frame, helm);
+      if (this.bakedThisFrame >= 12 && look !== 0) return this.folkCanvas(sp, 0, tool, frame, helm, load);
       this.bakedThisFrame++;
-      c = folkCanvases(folkFrame(this.folkPeople[sp], frame, { look, tool, helm: helm === 1 }));
+      c = folkCanvases(folkFrame(this.folkPeople[sp], frame, { look, tool, helm: helm === 1, load: load as Load }));
       this.folkCache.set(key, c);
     }
     return c;
@@ -568,15 +568,6 @@ export class Renderer {
           sy -= 5 * z;
         }
         ctx.drawImage(img, sx, sy, w, hh);
-        if (asleep && (frameT + k) % 6 < 3) {
-          // A tiny "z" drifting up.
-          ctx.fillStyle = "#e8f0ff";
-          const bx = sx + w + ((frameT + k) % 3) * z;
-          const by = sy - ((frameT + k) % 3) * z;
-          ctx.fillRect(bx, by, 2 * z, z);
-          ctx.fillRect(bx + z, by + z, z, z);
-          ctx.fillRect(bx, by + 2 * z, 2 * z, z);
-        }
         continue;
       }
       if (this.folkPeople[sp] !== undefined) {
@@ -598,7 +589,7 @@ export class Renderer {
       const role = (flags >> 2) & 7;
       const left = (flags & 1) !== 0;
       const frame = flagSwing(flags) ? ((frameT + k) & 1 ? F_SWING : 0) : (flags & 2) === 0 ? 1 + ((walkT + k) & 1) : 0;
-      const fr = this.folkCanvas(e[o + 4], flagLook(flags), flagTool(flags), frame, role === 3 || role === 4 ? 1 : 0);
+      const fr = this.folkCanvas(e[o + 4], flagLook(flags), flagTool(flags), frame, role === 3 || role === 4 ? 1 : 0, flagLoad(flags));
       const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;
       const y = (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX;
       this.drawFolk(ctx, left ? fr.left : fr.right, left, Math.round(ox + x * z), Math.round(oy + y * z), z);

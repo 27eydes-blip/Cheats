@@ -6,6 +6,7 @@
  * Citizen states (EntityPool.state): 0 strolling in town, 1 resting, 6 going to work, 7 working,
  * 8 carrying goods home, 9 out wandering or travelling. Anyone with a `foe` is fighting.
  */
+import { LOAD_NAMES, Load } from "../../content/folklook";
 import { PEOPLES, personName } from "../../content/peoples";
 import { peopleOfSpecies } from "../../content/species";
 import { DAY_TICKS } from "../agents";
@@ -25,9 +26,13 @@ export const enum Job {
   Farm = 3,
   Fish = 4,
   Wander = 5,
+  /** Cuts stone from rocks and hills (the miner digs ore). */
+  Quarry = 6,
 }
-export const JOB_NAMES = ["Townsfolk", "Woodcutter", "Miner", "Farmer", "Fisher", "Wanderer"] as const;
-const JOB_RES = [-1, Res.Timber, Res.Ore, Res.Food, Res.Food, -1];
+export const JOB_NAMES = ["Townsfolk", "Woodcutter", "Miner", "Farmer", "Fisher", "Wanderer", "Quarrier"] as const;
+/** The load each job carries home (content/folklook Load), and what it adds to the stores. */
+const JOB_LOAD = [Load.None, Load.Log, Load.Ore, Load.Sheaf, Load.Fish, Load.None, Load.Stone];
+const LOAD_RES = [-1, Res.Timber, Res.Food, Res.Goods, Res.Ore, Res.Food];
 
 export const ST_STROLL = 0, ST_REST = 1, ST_TO_WORK = 6, ST_WORK = 7, ST_HOME = 8, ST_ROAM = 9;
 
@@ -83,19 +88,24 @@ export function newPerson(civ: Civ, i: number, role: Role, c: number): void {
   }
 }
 
-/** What the town needs most, weighted by what its land offers; some stay in town, some wander. */
-function pickJob(civ: Civ, c: number, i: number): Job {
+/**
+ * Most townsfolk work: what the town needs most, weighted by what its land offers (fishers only
+ * where there is water, miners where there is ore). A few stay in town and a few wander.
+ */
+export function pickJob(civ: Civ, c: number, i: number): Job {
   const { rng } = civ;
   const roll = rng.next();
-  if (roll < (hasTrait(civ, i, "curious") ? 0.3 : 0.14)) return Job.Wander;
-  if (roll < 0.36) return Job.Town;
+  if (roll < (hasTrait(civ, i, "curious") ? 0.15 : 0.06)) return Job.Wander;
+  if (roll < 0.13) return Job.Town;
   const k = c * NR;
   const need = (r: Res) => 1 / (1 + Math.max(0, civ.res[k + r]) / 20);
+  const land = landOf(civ, c);
   const opts: [Job, number][] = [
-    [Job.Farm, need(Res.Food) * 1.4],
-    [Job.Wood, need(Res.Timber)],
-    [Job.Mine, need(Res.Ore) * 0.8],
-    [Job.Fish, need(Res.Food) * (civ.harbor[c] >= 0 ? 1.2 : 0.5)],
+    [Job.Farm, need(Res.Food) * 1.1],
+    [Job.Wood, (need(Res.Timber) + 0.3) * (land.trees.length ? 1 : 0)],
+    [Job.Mine, (need(Res.Ore) + 0.3) * (land.ore.length ? 1 : 0)],
+    [Job.Quarry, (need(Res.Goods) * 0.6 + 0.25) * (land.rock.length ? 1 : 0)],
+    [Job.Fish, (need(Res.Food) + 0.3) * (land.water.length ? 1.2 : 0)],
   ];
   let sum = 0;
   for (const [, w] of opts) sum += w;
@@ -104,39 +114,90 @@ function pickJob(civ: Civ, c: number, i: number): Job {
   return Job.Farm;
 }
 
-/** A tile that suits a job near city c: where the worker stands, or null. */
+/** Work spots around a town: tiles with trees, ore, rock and shoreline (indices), in scan order. */
+type LandAround = { trees: number[]; ore: number[]; rock: number[]; water: number[] };
+/** Cached per world, town, tier and year (the land changes slowly; a year-old list is fine). */
+const landCaches = new WeakMap<Civ, Map<string, LandAround>>();
+function landOf(civ: Civ, c: number): LandAround {
+  let landCache = landCaches.get(civ);
+  if (!landCache) landCaches.set(civ, (landCache = new Map()));
+  const key = `${c}:${civ.x[c]}:${civ.y[c]}:${civ.tier[c]}:${Math.floor(civ.tick / TICKS_PER_YEAR)}`;
+  let v = landCache.get(key);
+  if (v) return v;
+  const { world } = civ;
+  const w = world.w;
+  const R0 = TOWN_R[Math.max(1, Math.min(5, civ.tier[c]))] + 1;
+  const R = R0 + WORK_REACH - 1;
+  v = { trees: [], ore: [], rock: [], water: [] };
+  for (let y = Math.max(2, Math.floor(civ.y[c] - R)); y <= Math.min(world.h - 3, civ.y[c] + R); y++) {
+    for (let x = Math.max(2, Math.floor(civ.x[c] - R)); x <= Math.min(w - 3, civ.x[c] + R); x++) {
+      const d2 = (x + 0.5 - civ.x[c]) ** 2 + (y + 0.5 - civ.y[c]) ** 2;
+      if (d2 > R * R || d2 < R0 * R0) continue;
+      const i = y * w + x;
+      const f = world.feature[i];
+      const g = world.ground[i];
+      if (f === Feature.Tree) v.trees.push(i);
+      else if (f === Feature.Ore || (g === Ground.Mountain && f === Feature.Rock)) v.ore.push(i);
+      else if (f === Feature.Rock || ((g === Ground.Hills || g === Ground.Mountain) && f === Feature.None)) v.rock.push(i);
+      if (g > Ground.Shallow && world.river[i] < 2 && f === Feature.None) {
+        for (const j of [i + 1, i - 1, i + w, i - w]) {
+          if (world.ground[j] <= Ground.Shallow || world.river[j] >= 2) {
+            v.water.push(i);
+            break;
+          }
+        }
+      }
+    }
+  }
+  if (landCache.size > 512) landCache.clear();
+  landCache.set(key, v);
+  return v;
+}
+
+/** How far past the town's edge workers go for wood, stone, ore and fish (tiles). */
+const WORK_REACH = 18;
+
+/** A spot that suits a job near city c: where the worker stands, or null. */
 function findSite(civ: Civ, c: number, job: Job): { x: number; y: number } | null {
   const { world, rng } = civ;
   const w = world.w;
-  const R = TOWN_R[Math.max(1, Math.min(5, civ.tier[c]))];
-  for (let k = 0; k < 14; k++) {
-    const a = rng.next() * Math.PI * 2;
-    const d = job === Job.Farm ? R * 0.7 + rng.next() * 7 : R + 1 + rng.next() * (job === Job.Fish ? 16 : 13);
-    const x = Math.floor(civ.x[c] + Math.cos(a) * d);
-    const y = Math.floor(civ.y[c] + Math.sin(a) * d);
-    if (x < 2 || y < 2 || x >= w - 2 || y >= world.h - 2) continue;
-    const i = y * w + x;
-    const g = world.ground[i];
-    const f = world.feature[i];
-    let ok = false;
-    if (job === Job.Wood) ok = f === Feature.Tree;
-    else if (job === Job.Mine) ok = f === Feature.Ore || f === Feature.Rock || g === Ground.Hills || g === Ground.Mountain;
-    else if (job === Job.Farm) ok = (g === Ground.Grass || g === Ground.Soil || g === Ground.Savanna || g === Ground.Autumn) && f !== Feature.Tree;
-    else if (job === Job.Fish) {
-      // On the bank, beside water.
+  if (job === Job.Farm) {
+    const R = TOWN_R[Math.max(1, Math.min(5, civ.tier[c]))];
+    for (let k = 0; k < 16; k++) {
+      const a = rng.next() * Math.PI * 2;
+      const d = R * 0.7 + rng.next() * 7;
+      const x = Math.floor(civ.x[c] + Math.cos(a) * d);
+      const y = Math.floor(civ.y[c] + Math.sin(a) * d);
+      if (x < 2 || y < 2 || x >= w - 2 || y >= world.h - 2) continue;
+      const i = y * w + x;
+      const g = world.ground[i];
+      if ((g === Ground.Grass || g === Ground.Soil || g === Ground.Savanna || g === Ground.Autumn) && world.feature[i] !== Feature.Tree && walkable(world, x + 0.5, y + 0.5)) {
+        return { x: x + 0.5, y: y + 0.5 };
+      }
+    }
+    return null;
+  }
+  const L = landOf(civ, c);
+  const list = job === Job.Wood ? L.trees : job === Job.Mine ? L.ore : job === Job.Quarry ? L.rock : job === Job.Fish ? L.water : [];
+  for (let k = 0; k < 6 && list.length; k++) {
+    const i = list[rng.int(list.length)];
+    const x = i % w;
+    const y = Math.floor(i / w);
+    if (job === Job.Fish) {
+      // On the bank, a little back from the edge, facing the water.
       if (!walkable(world, x + 0.5, y + 0.5)) continue;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const j = i + dy * w + dx;
-        if (world.ground[j] <= Ground.Shallow || world.river[j] >= 2) {
-          // Stand on the bank, a little back from the edge.
-          return { x: x + 0.5 - dx * 0.3, y: y + 0.5 - dy * 0.3 };
-        }
+        if (world.ground[j] <= Ground.Shallow || world.river[j] >= 2) return { x: x + 0.5 - dx * 0.3, y: y + 0.5 - dy * 0.3 };
       }
       continue;
     }
-    if (!ok) continue;
-    // Stand beside a tree or a rock face, on the tile itself for fields.
-    if (job === Job.Farm) {
+    // Still there? (felled, built over or burned since the list was made.)
+    const f = world.feature[i];
+    if (job === Job.Wood && f !== Feature.Tree) continue;
+    if (job === Job.Mine && f !== Feature.Ore && f !== Feature.Rock) continue;
+    // Quarries on bare hills stand on the tile; others stand beside the tree or rock face.
+    if (job === Job.Quarry && f === Feature.None) {
       if (walkable(world, x + 0.5, y + 0.5)) return { x: x + 0.5, y: y + 0.5 };
       continue;
     }
@@ -196,7 +257,7 @@ export function stepCitizen(civ: Civ, i: number, c: number, base: number, steer:
         ents.timer[i] = 1100;
         return;
       }
-      if (job >= Job.Wood && job <= Job.Fish && !night && rng.chance(0.75)) {
+      if (((job >= Job.Wood && job <= Job.Fish) || job === Job.Quarry) && !night && rng.chance(0.9)) {
         const s = findSite(civ, c, job);
         if (s) {
           ents.tx[i] = s.x;
@@ -205,6 +266,8 @@ export function stepCitizen(civ: Civ, i: number, c: number, base: number, steer:
           ents.timer[i] = 1500;
           return;
         }
+        // Nothing of the kind nearby any more (felled, flooded, built over): find other work.
+        ents.job[i] = pickJob(civ, c, i);
       }
       // Somewhere else in town: a random point, inward when they have strayed.
       const far = Math.hypot(ents.x[i] - civ.x[c], ents.y[i] - civ.y[c]) > R;
@@ -240,10 +303,11 @@ export function stepCitizen(civ: Civ, i: number, c: number, base: number, steer:
     case ST_WORK: {
       // Face the tree, rock or water while working (a tiny velocity keeps the facing).
       if (ents.timer[i] > 0) return;
-      ents.carry[i] = JOB_RES[job] + 1;
+      ents.carry[i] = JOB_LOAD[job];
       ents.state[i] = ST_HOME;
-      ents.tx[i] = civ.x[c] + rng.range(-2, 2);
-      ents.ty[i] = civ.y[c] + rng.range(-1.5, 1.5);
+      // Each carrier has their own door: anywhere in the inner town, not all on the plaza.
+      ents.tx[i] = civ.x[c] + rng.range(-R, R) * 0.55;
+      ents.ty[i] = civ.y[c] + rng.range(-R, R) * 0.45;
       ents.timer[i] = 1800;
       return;
     }
@@ -252,7 +316,8 @@ export function stepCitizen(civ: Civ, i: number, c: number, base: number, steer:
         if (ents.carry[i] && ents.timer[i] > 0) {
           // Goods into the town's stores: a small, visible part of what the town makes.
           const amt = hasTrait(civ, i, "strong") ? 1.2 : 0.8;
-          civ.res[c * NR + ents.carry[i] - 1] += amt;
+          const r = LOAD_RES[ents.carry[i]];
+          if (r >= 0) civ.res[c * NR + r] += amt;
         }
         ents.carry[i] = 0;
         ents.state[i] = ST_REST;
@@ -385,9 +450,9 @@ export function personInfo(civ: Civ, i: number): NonNullable<import("./types").E
   else if (role === Role.Soldier) doing = ents.state[i] === 2 ? "marching home" : "marching to war";
   else if (role === Role.Raider) doing = ents.state[i] === 2 ? "riding home with the loot" : "out raiding";
   else if (role === Role.Settler) doing = "looking for a place to settle";
-  else if (st === ST_WORK) doing = ["", "chopping wood", "mining", "tending the fields", "fishing"][job] ?? "working";
-  else if (st === ST_TO_WORK) doing = ["", "off to the woods", "off to the quarry", "off to the fields", "off to fish"][job] ?? "off to work";
-  else if (st === ST_HOME) doing = "carrying goods home";
+  else if (st === ST_WORK) doing = ["", "chopping wood", "digging ore", "tending the fields", "fishing", "", "cutting stone"][job] ?? "working";
+  else if (st === ST_TO_WORK) doing = ["", "off to the woods", "off to the mine", "off to the fields", "off to fish", "", "off to the quarry"][job] ?? "off to work";
+  else if (st === ST_HOME) doing = `carrying ${LOAD_NAMES[ents.carry[i]] || "goods"} home`;
   else if (st === ST_ROAM) doing = "out wandering";
   else if (st === ST_REST) doing = "resting";
   else doing = "strolling through town";
@@ -400,6 +465,6 @@ export function personInfo(civ: Civ, i: number): NonNullable<import("./types").E
     doing,
     kills: ents.kills[i],
     health: ents.hp[i],
-    carrying: carry ? ["Food", "Timber", "Ore", "Tools", "Herbs", "Mana", "Goods"][carry - 1] : "",
+    carrying: carry ? LOAD_NAMES[carry] : "",
   };
 }

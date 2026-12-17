@@ -88,6 +88,8 @@ export class Ecology {
   /** Statistics for tests and the UI. */
   stats = { kills: 0, births: 0, deaths: 0, fled: 0 };
   private readonly capScale: number;
+  /** Fraction of the per-area seed density used (falls on maps past 256²). */
+  private readonly seedScale: number;
 
   constructor(readonly world: World, readonly ents: EntityPool) {
     this.cols = Math.ceil(world.w / CELL);
@@ -95,7 +97,11 @@ export class Ecology {
     this.head = new Int32Array(this.cols * this.rows);
     this.next = new Int32Array(ents.cap);
     this.group = new Int16Array(ents.cap);
-    this.capScale = Math.max(0.25, (world.w * world.h) / 65536);
+    // Caps grow with the map up to a 256² world, then stay put: a big world is not a zoo, and
+    // thousands of animals crowded towns and fields (players asked for far fewer).
+    const area = (world.w * world.h) / 65536;
+    this.capScale = Math.max(0.25, Math.min(area, 1));
+    this.seedScale = this.capScale / Math.max(0.25, area);
   }
 
   cap(a: AnimalDef): number {
@@ -436,7 +442,7 @@ export class Ecology {
       // Suitable tiles for this species.
       let tiles = 0;
       for (let i = 0; i < world.n; i++) if (HABITAT_PREF[sp * 32 + world.ground[i]] || (world.river[i] > 0 && HABITAT_PREF[sp * 32 + 31])) tiles++;
-      const groups = Math.round((a.density * tiles * density) / 10000);
+      const groups = Math.round((a.density * tiles * density * this.seedScale) / 10000);
       for (let k = 0, tries = 0; k < groups && tries < groups * 40; tries++) {
         const i = rng.int(world.n);
         if (!(HABITAT_PREF[sp * 32 + world.ground[i]] || (world.river[i] > 0 && HABITAT_PREF[sp * 32 + 31]))) continue;

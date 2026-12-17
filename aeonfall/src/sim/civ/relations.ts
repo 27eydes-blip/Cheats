@@ -40,6 +40,21 @@ export function strength(civ: Civ, c: number): number {
   return civ.army[c] * PEOPLES[civ.ruler[c]].war.attack * (0.5 + civ.morale[c] * 0.5) + civ.tier[c] * 2;
 }
 
+/** Goodwill between a and b from shared enemies: a common war counts most, a common rival a little. */
+export function commonCause(civ: Civ, a: number, b: number): number {
+  if (warBetween(civ, a, b)) return 0;
+  for (const w of civ.wars) {
+    const foe = w.a === a ? w.b : w.b === a ? w.a : -1;
+    if (foe >= 0 && foe !== b && warBetween(civ, b, foe)) return 24;
+  }
+  let rivals = 0;
+  for (let c = 0; c < MAX_CITIES; c++) {
+    if (c === a || c === b || !civ.alive[c]) continue;
+    if (civ.tierBetween(a, c) <= RelTier.Rival && civ.tierBetween(b, c) <= RelTier.Rival) rivals++;
+  }
+  return Math.min(12, rivals * 4);
+}
+
 /** Recompute a's attitude toward every other city, update pair tiers, and maybe go to war. */
 export function updateRelationsRow(civ: Civ, a: number): void {
   const A = PEOPLES[civ.ruler[a]];
@@ -82,6 +97,8 @@ export function updateRelationsRow(civ: Civ, a: number): void {
     F[k + Factor.Leader] = (leaderA.diplomacy - 0.5) * 16 - (leaderA.aggression - 0.4) * 12
       + (leaderB.generosity - 0.4) * 10 * (pa === People.Dunewalkers ? 2 : 1);
     // Foreign policy of A's government (trade-minded, isolationist, hawkish) and its scapegoats.
+    // The enemy of my enemy: towns fighting the same foe make common cause (less so mere rivals).
+    F[k + Factor.Leader] += commonCause(civ, a, b);
     const gm = civ.politics.modsFor(a);
     if (gm) {
       F[k + Factor.Leader] += gm.stance;

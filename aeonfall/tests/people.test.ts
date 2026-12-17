@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { People } from "../src/content/peoples";
-import { Tool, flagSwing, flagTool } from "../src/content/folklook";
+import { Load, Tool, flagLoad, flagSwing, flagTool } from "../src/content/folklook";
 import { Civ } from "../src/sim/civ/civ";
-import { Job, ST_HOME, ST_ROAM, ST_WORK, TRAITS, ageOf, nameOf, traitsOf, personSeed } from "../src/sim/civ/people";
+import { Job, ST_HOME, ST_ROAM, ST_TO_WORK, ST_WORK, TRAITS, ageOf, nameOf, traitsOf, personSeed } from "../src/sim/civ/people";
 import { NR, Res, Role } from "../src/sim/civ/types";
 import { declareWar } from "../src/sim/civ/war";
 import { ENT_STRIDE, Feature, Ground, SEA_LEVEL } from "../src/sim/constants";
@@ -75,9 +75,54 @@ describe("people at work, on the road and in a fight", () => {
       if (ents.role[i] !== Role.Citizen) continue;
       const f = out[o + 5];
       if (ents.state[i] === ST_WORK) expect(flagSwing(f)).toBe(true);
-      if (ents.state[i] === ST_HOME) expect(flagTool(f)).toBe(Tool.Sack);
+      if (ents.state[i] === ST_HOME && ents.carry[i]) {
+        // Hands full: the load they carry home shows instead of a tool.
+        expect(flagTool(f)).toBe(Tool.None);
+        expect(flagLoad(f)).toBe(ents.carry[i]);
+      }
       if (ents.job[i] === Job.Wood && ents.state[i] !== ST_HOME) expect(flagTool(f)).toBe(Tool.Axe);
     }
+  });
+
+  it("most townsfolk work, and each trade fetches its own goods: logs, fish, stone, ore and grain", () => {
+    const w = world();
+    // Stone and ore within reach of the town.
+    for (let y = 30; y < 40; y++) for (let x = 50; x < 60; x++) w.feature[y * 160 + x] = (x + y) % 2 ? Feature.Rock : Feature.None;
+    for (let y = 82; y < 90; y++) for (let x = 55; x < 65; x++) if ((x * 3 + y) % 4 === 0) w.feature[y * 160 + x] = Feature.Ore;
+    const civ = new Civ(w, new EntityPool(4096), new Rng(5));
+    const c = civ.foundCity(People.Stonekin, 62, 60, 160);
+    const { ents } = civ;
+    const loads = new Set<number>();
+    const jobs = new Set<number>();
+    let busy = 0;
+    let total = 0;
+    for (let t = 1; t <= 12000; t++) {
+      civ.step(t);
+      for (let i = 0; i < ents.hi; i++) {
+        if (!ents.alive[i] || ents.role[i] !== Role.Citizen) continue;
+        const st = ents.state[i];
+        if (st === ST_WORK) jobs.add(ents.job[i]);
+        if (st === ST_HOME && ents.carry[i]) loads.add(ents.carry[i]);
+        if (t % 300 === 0) {
+          total++;
+          if (ents.job[i] !== Job.Town && ents.job[i] !== Job.Wander) busy++;
+        }
+        // A worker at a rock face or ore vein stands beside it.
+        if (st === ST_WORK && (ents.job[i] === Job.Mine || ents.job[i] === Job.Quarry)) {
+          const want = ents.job[i] === Job.Mine ? Feature.Ore : Feature.Rock;
+          const x = Math.floor(ents.x[i]);
+          const y = Math.floor(ents.y[i]);
+          let near = false;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (civ.world.feature[(y + dy) * 160 + x + dx] === want) near = true;
+          expect(near).toBe(true);
+        }
+      }
+    }
+    expect(busy / total, "share of townsfolk with a trade").toBeGreaterThan(0.65);
+    for (const j of [Job.Wood, Job.Fish, Job.Mine, Job.Quarry]) expect(jobs.has(j), `job ${j} seen at work`).toBe(true);
+    for (const l of [Load.Log, Load.Fish, Load.Stone, Load.Ore]) expect(loads.has(l), `load ${l} carried home`).toBe(true);
+    expect(civ.alive[c]).toBe(1);
+    void ST_TO_WORK;
   });
 
   it("everyone is someone: a name, an age and two different traits, stable over time", () => {

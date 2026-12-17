@@ -745,17 +745,22 @@ export class Civ {
       if (!this.alive[c] || this.tier[c] < 1) continue;
       const kinds = LIVESTOCK_BY_PEOPLE[this.people[c]];
       if (!kinds.length) continue;
-      const want = Math.min(6, 1 + this.tier[c]);
+      const want = Math.min(4, this.tier[c]);
+      // The herd grazes a pasture just outside the town (never among the houses).
+      const R = TOWN_R[Math.max(1, Math.min(5, this.tier[c]))] + 4;
+      const pa = ((c * 2.399) % (Math.PI * 2));
+      const px = this.x[c] + Math.cos(pa) * R;
+      const py = this.y[c] + Math.sin(pa) * R * 0.8;
       for (let k = have[c]; k < want; k++) {
         const sp = kinds[this.rng.int(kinds.length)];
-        const sx = this.x[c] + this.rng.range(-4, 4);
-        const sy = this.y[c] + this.rng.range(-4, 4);
+        const sx = px + this.rng.range(-2, 2);
+        const sy = py + this.rng.range(-2, 2);
         if (!habitatOk(world, sp, sx, sy)) continue;
         const id = ents.spawn(sp, sx, sy);
         if (id < 0) return;
         ents.home[id] = c;
-        ents.tx[id] = this.x[c];
-        ents.ty[id] = this.y[c];
+        ents.tx[id] = px;
+        ents.ty[id] = py;
       }
     }
   }

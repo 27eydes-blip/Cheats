@@ -52,7 +52,7 @@
     {
       "id": 3, "key": "glimfin", "name": "Glimfin", "cls": "fish", "size": "tiny", "speed": 0.05,
       "move": "water", "habitat": ["shallow", "ocean", "river"], "diet": "grazer",
-      "group": { "kind": "school", "min": 4, "max": 10 }, "active": "any", "winter": "none", "life": 4, "cap": 220, "density": 8,
+      "group": { "kind": "school", "min": 4, "max": 10 }, "active": "any", "winter": "none", "life": 4, "cap": 120, "density": 8,
       "body": { "t": "fish", "len": 6, "h": 3 },
       "variants": [
         { "name": "silver", "body": "#9adce8", "belly": "#f4f0e6", "accent": "#3a7bd5" },
@@ -78,7 +78,7 @@
     {
       "id": 12, "key": "rabbit", "name": "Rabbit", "cls": "herbivore", "size": "tiny", "speed": 0.06,
       "move": "land", "habitat": ["grass", "savanna", "hills", "tundra", "autumn"], "diet": "grazer",
-      "group": { "kind": "herd", "min": 2, "max": 5 }, "active": "dusk", "winter": "coat", "life": 4, "cap": 160, "density": 6,
+      "group": { "kind": "herd", "min": 2, "max": 5 }, "active": "dusk", "winter": "coat", "life": 4, "cap": 80, "density": 6,
       "body": { "t": "hopper", "len": 5, "h": 3, "leg": 1, "head": 2, "ears": "long", "tail": "puff" },
       "variants": [
         { "name": "brown", "body": "#9a7a5a", "belly": "#e8d8c0", "accent": "#f4f0e6" },
@@ -174,7 +174,7 @@
     {
       "id": 19, "key": "crow", "name": "Crow", "cls": "bird", "size": "tiny", "speed": 0.07,
       "move": "air", "habitat": ["grass", "autumn", "taiga", "hills", "savanna", "swamp", "soil"], "diet": "scavenger",
-      "group": { "kind": "flock", "min": 4, "max": 9 }, "active": "day", "winter": "none", "life": 8, "cap": 90, "density": 2,
+      "group": { "kind": "flock", "min": 4, "max": 9 }, "active": "day", "winter": "none", "life": 8, "cap": 40, "density": 2,
       "body": { "t": "bird", "len": 6, "h": 3, "wing": 4, "beak": "straight", "tail": "short" },
       "variants": [
         { "name": "black", "body": "#2a2632", "belly": "#3a3444", "accent": "#5a5468", "head": "#2a2632" },
@@ -187,7 +187,7 @@
     {
       "id": 20, "key": "duck", "name": "Reed Duck", "cls": "bird", "size": "tiny", "speed": 0.06,
       "move": "shore", "habitat": ["shallow", "swamp", "river", "grass"], "diet": "omnivore",
-      "group": { "kind": "flock", "min": 3, "max": 7 }, "active": "day", "winter": "migrate", "life": 6, "cap": 100, "density": 2.5,
+      "group": { "kind": "flock", "min": 3, "max": 7 }, "active": "day", "winter": "migrate", "life": 6, "cap": 50, "density": 2.5,
       "body": { "t": "bird", "len": 6, "h": 3, "wing": 3, "beak": "flat", "tail": "short", "swim": true },
       "variants": [
         { "name": "mallard", "body": "#8a7a60", "belly": "#c8b8a0", "accent": "#f2a030", "head": "#2f7a6a" },
@@ -255,7 +255,7 @@
     {
       "id": 25, "key": "bees", "name": "Honeybees", "cls": "insect", "size": "tiny", "speed": 0.05,
       "move": "air", "habitat": ["grass", "savanna", "autumn", "jungle"], "diet": "nectar",
-      "group": { "kind": "swarm", "min": 3, "max": 6 }, "active": "day", "winter": "hibernate", "life": 3, "cap": 90, "density": 2,
+      "group": { "kind": "swarm", "min": 3, "max": 6 }, "active": "day", "winter": "hibernate", "life": 3, "cap": 30, "density": 2,
       "body": { "t": "bee", "len": 3, "h": 3 },
       "variants": [
         { "name": "honey", "body": "#f2c94c", "belly": "#2a2438", "accent": "#e8f4ff" },
@@ -268,7 +268,7 @@
     {
       "id": 26, "key": "beetle", "name": "Shell Beetle", "cls": "insect", "size": "tiny", "speed": 0.015,
       "move": "land", "habitat": ["jungle", "swamp", "autumn", "taiga", "grass", "savanna"], "diet": "scavenger",
-      "group": { "kind": "solitary", "min": 1, "max": 3 }, "active": "night", "winter": "hibernate", "life": 3, "cap": 120, "density": 3,
+      "group": { "kind": "solitary", "min": 1, "max": 3 }, "active": "night", "winter": "hibernate", "life": 3, "cap": 40, "density": 3,
       "body": { "t": "beetle", "len": 4, "h": 3 },
       "variants": [
         { "name": "jade", "body": "#3f9a3a", "belly": "#1f5a32", "accent": "#9ae86a" },
@@ -352,7 +352,7 @@
     {
       "id": 32, "key": "lanternwing", "name": "Lanternwing", "cls": "fantasy", "size": "tiny", "speed": 0.04,
       "move": "air", "habitat": ["jungle", "swamp", "autumn", "taiga"], "diet": "nectar",
-      "group": { "kind": "swarm", "min": 4, "max": 8 }, "active": "night", "winter": "hibernate", "life": 2, "cap": 120, "density": 2,
+      "group": { "kind": "swarm", "min": 4, "max": 8 }, "active": "night", "winter": "hibernate", "life": 2, "cap": 40, "density": 2,
       "glow": true,
       "body": { "t": "moth", "len": 4, "h": 4 },
       "variants": [

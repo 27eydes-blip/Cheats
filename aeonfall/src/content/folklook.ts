@@ -3,8 +3,19 @@
  * Shared by the sim (which packs it) and the renderer (which draws it).
  *
  * Folk flag bits (role > 0): 0 facing left, 1 still, 2–4 role, 5–10 look, 11–13 tool,
- * 14 swing frame (the tool is mid-stroke).
+ * 14 swing frame (the tool is mid-stroke), 15–17 the load carried home.
  */
+
+/** What a worker carries home in their arms: shows their job at a glance. */
+export const enum Load {
+  None = 0,
+  Log = 1,
+  Fish = 2,
+  Stone = 3,
+  Ore = 4,
+  Sheaf = 5,
+}
+export const LOAD_NAMES = ["", "a log", "a fish", "a block of stone", "a lump of ore", "a sheaf of grain"] as const;
 export const enum Tool {
   None = 0,
   Axe = 1,
@@ -44,10 +55,11 @@ export function toolFor(role: number, look: number): Tool {
 }
 
 /** Folk flag bits 5–14 for a person. */
-export function folkBits(look: number, tool: Tool, swing: boolean): number {
-  return ((look & 63) << 5) | ((tool & 7) << 11) | (swing ? 1 << 14 : 0);
+export function folkBits(look: number, tool: Tool, swing: boolean, load: Load = Load.None): number {
+  return ((look & 63) << 5) | ((tool & 7) << 11) | (swing ? 1 << 14 : 0) | ((load & 7) << 15);
 }
 
 export const flagLook = (flags: number) => (flags >> 5) & 63;
 export const flagTool = (flags: number) => ((flags >> 11) & 7) as Tool;
 export const flagSwing = (flags: number) => (flags & (1 << 14)) !== 0;
+export const flagLoad = (flags: number) => ((flags >> 15) & 7) as Load;

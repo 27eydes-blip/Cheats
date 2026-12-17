@@ -592,6 +592,32 @@ Phase 3: behaviour.
   - Screenshots: `gloamkin-city.png`, `gloamkin-rim.png`, `gloamkin-turrets.png`.
   - Tests: `tests/gloamkin.test.ts`.
 
+## Smaller people, real trades, fewer animals ✅ (2026-12-17)
+
+- **Smaller people.** World figures are now 5×7 (from 8×10), about a third of a house tall.
+  They keep each people's hat and colours and the tool in hand.
+- **Trades you can watch.** About 85% of townsfolk now have a trade (before, half idled or
+  wandered):
+  - Woodcutters chop trees and carry a log home.
+  - Fishers stand on the shore with a rod and bring home a fish.
+  - Miners dig ore veins and bring back a glinting lump of ore.
+  - Quarriers (new) cut rock on hills and carry a stone block.
+  - Farmers bring home a sheaf of grain.
+  - Work spots come from a scan of the real trees, ore, rock and shoreline around each
+    town, so miners find the ore.
+  - Each load is drawn in their arms.
+  - Carriers walk to their own spot in town instead of all to the plaza.
+  - People standing close step apart, which halved overlapping figures.
+- **Fewer animals.** Animal caps no longer grow past a 256² map, and swarming species have
+  lower caps. A 512 world now holds about 870 animals after 10 years (from about 3,400).
+  Farm animals graze a pasture outside each town instead of walking among the houses.
+- **Glitch fixes.** The white "z" drawn over every sleeping animal is gone (at night it
+  covered the map in stray glyphs). The separate Gloamkin turret sprites are gone too
+  (they cluttered the wall); bolts now fire from the wall's watchtowers.
+- **Diplomacy.** Towns at war with the same foe make common cause. Before, only 1 of the 10
+  soak seeds ever formed an alliance; now 3 do.
+- Screenshots: `jobs-town-phone.png`, `jobs-closeup-phone.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

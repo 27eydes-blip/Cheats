@@ -196,8 +196,70 @@ export function stepFolk(civ: Civ): void {
       }
     }
   }
+  if (civ.tick % 3 === 0) spreadOut(civ);
   // Every route has one carrier on it.
   for (const r of civ.routes) {
     if (r.carrier < 0 || !ents.alive[r.carrier] || ents.home[r.carrier] !== r.id || ents.role[r.carrier] < Role.Caravan) civ.spawnCarrier(r);
+  }
+}
+
+/** Closest two standing people may be (tiles) before they step apart. */
+const PERSONAL_SPACE = 1.1;
+
+/**
+ * People step apart so a crowd never piles onto one spot: those standing still (resting,
+ * working) a little more, walkers a little less. Only citizens and settlers, only onto land.
+ */
+function spreadOut(civ: Civ): void {
+  const { ents, world } = civ;
+  // Bucket by 4-tile cells so each person only checks their neighbours.
+  const cells = new Map<number, number[]>();
+  for (let i = 0; i < ents.hi; i++) {
+    if (!ents.alive[i] || (ents.role[i] !== Role.Citizen && ents.role[i] !== Role.Settler) || ents.foe[i] >= 0) continue;
+    const key = (Math.floor(ents.y[i] / 4) << 12) | Math.floor(ents.x[i] / 4);
+    let b = cells.get(key);
+    if (!b) cells.set(key, (b = []));
+    b.push(i);
+  }
+  const R2 = PERSONAL_SPACE * PERSONAL_SPACE;
+  for (const [key, b] of cells) {
+    const cx = key & 4095;
+    const cy = key >> 12;
+    for (const i of b) {
+      // Walkers are nudged aside more gently than those standing still.
+      const walking = ents.x[i] !== ents.px[i] || ents.y[i] !== ents.py[i];
+      let fx = 0;
+      let fy = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const o = cells.get(((cy + dy) << 12) | (cx + dx));
+          if (!o) continue;
+          for (const j of o) {
+            if (j === i) continue;
+            const ex = ents.x[i] - ents.x[j];
+            const ey = ents.y[i] - ents.y[j];
+            const d2 = ex * ex + ey * ey;
+            if (d2 >= R2) continue;
+            // Exactly on top of each other: part by slot order.
+            if (d2 < 1e-6) {
+              fx += i < j ? 0.5 : -0.5;
+              continue;
+            }
+            const d = Math.sqrt(d2);
+            fx += (ex / d) * (PERSONAL_SPACE - d);
+            fy += (ey / d) * (PERSONAL_SPACE - d);
+          }
+        }
+      }
+      if (!fx && !fy) continue;
+      const m = Math.hypot(fx, fy);
+      const step = Math.min(walking ? 0.05 : 0.08, m * 0.5);
+      const nx = Math.fround(ents.x[i] + (fx / m) * step);
+      const ny = Math.fround(ents.y[i] + (fy / m) * step);
+      if (walkable(world, nx, ny)) {
+        ents.x[i] = nx;
+        ents.y[i] = ny;
+      }
+    }
   }
 }

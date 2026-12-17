@@ -1,6 +1,6 @@
 import { variantOf } from "../content/animals";
 import { ENT_STRIDE } from "./constants";
-import { type Tool, folkBits, lookOf, toolFor } from "../content/folklook";
+import { type Load, type Tool, folkBits, lookOf, toolFor } from "../content/folklook";
 import type { TileDiff } from "./protocol";
 
 /** Tile layers as struct-of-arrays. See docs/DESIGN.md §4. */
@@ -232,7 +232,8 @@ export class EntityPool {
 
   /** The tool a person holds: their job's tool (or a sack of goods) for citizens. */
   toolOf(i: number, role: number, look: number): number {
-    if (role === 1) return this.carry[i] ? 7 : this.job[i] <= 4 ? this.job[i] : 0;
+    // Citizens: hands full with the load on the way home, else the job's tool (quarriers use a pick).
+    if (role === 1) return this.carry[i] ? 0 : this.job[i] <= 4 ? this.job[i] : this.job[i] === 6 ? 2 : 0;
     return toolFor(role, look);
   }
 
@@ -261,7 +262,7 @@ export class EntityPool {
       const role = this.role[i];
       const look = role ? this.lookOf(i) : 0;
       out[flagsAt] = (this.vx[i] < 0 ? 1 : 0) | (st === 1 || st === 4 || (this.vx[i] === 0 && this.vy[i] === 0) ? 2 : 0) | (role << 2) |
-        (role ? folkBits(look, this.toolOf(i, role, look) as Tool, this.swingOf(i)) :
+        (role ? folkBits(look, this.toolOf(i, role, look) as Tool, this.swingOf(i), role === 1 ? (this.carry[i] as Load) : 0) :
           (variantOf(i, this.species[i]) << 5) | (st === 4 ? 128 : 0) | (season === 3 ? 256 : 0) | (st === 5 ? 512 : 0) | (st === 2 || st === 3 ? 1024 : 0));
       out[o++] = i;
     }

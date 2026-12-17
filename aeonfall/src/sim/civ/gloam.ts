@@ -15,9 +15,9 @@ import { warBetween } from "./war";
 export const TURRET_PERIOD = 10;
 /** Turrets reach this many tiles past their ring. */
 export const TURRET_REACH = 7;
-/** Radius (tiles) of the turret ring: just outside the town's drawn curtain wall. */
+/** Radius (tiles) of the turret ring: on the town's drawn curtain wall (its watchtowers). */
 export function ringR(tier: number): number {
-  return 11 + tier * 1.6;
+  return 8.1 + tier * 1.6;
 }
 /** Max population multiplier: the castaway camps outside the walls. */
 export const GLOAM_POP_MUL = 2.5;

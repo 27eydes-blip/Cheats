@@ -1,32 +1,32 @@
 /**
- * World-scale people: an 8 × 10 figure (2 tiles wide, 2½ tall) on the same logical pixel grid as
- * the terrain and the cities, with a 1-px dark outline, a soft shadow and a tool in the hand.
- * Original art: a round head with its own skin and hair, a shirt in the people's colour, a belt
- * in their accent, dark trousers and boots. Rows of the figure, top to bottom:
- *   0–1  hair, or the people's headwear (cap, turban, hood, straw hat, helmet for the armed)
- *   2–4  the face: skin, an eye on the front side, a chin (Stonekin may wear a beard)
- *   5–7  shirt with a lit top row, a shaded back arm, the front hand, then the belt
- *   8–9  trousers and boots; walk frames swing the legs
+ * World-scale people: a small 5 × 7 figure on the same logical pixel grid as the terrain and
+ * the cities (about a third of a house tall), with a 1-px dark outline, a soft shadow and a
+ * tool in the hand. Original art. Rows of the figure, top to bottom:
+ *   0    hair, or the people's headwear (cap, turban, hood, straw hat, helmet for the armed)
+ *   1    the face: hair or a shaded cheek at the back, skin in front
+ *   2–3  shirt (a lit top row), a shaded back arm and the front hand (col 4)
+ *   4    the belt in the people's accent
+ *   5–6  legs and boots; walk frames swing the legs
  * The canvas is wider and taller than the figure so a raised spear or a swung axe still fits.
  * Pure: returns RGBA pixels.
  */
 import { PEOPLES } from "../content/peoples";
-import { Tool } from "../content/folklook";
+import { Load, Tool } from "../content/folklook";
 import { hex, u32 } from "./palette";
 
 /** Figure size. */
-export const FIG_W = 8;
-export const FIG_H = 10;
+export const FIG_W = 5;
+export const FIG_H = 7;
 /** Where the figure's top-left cell sits on the canvas. */
 export const FIG_X = 2;
-export const FIG_Y = 2;
+export const FIG_Y = 3;
 /** Canvas size: room for the tool in front and above, the outline and a shadow row. */
-export const FOLK_W = 14;
-export const FOLK_H = 13;
+export const FOLK_W = 12;
+export const FOLK_H = 11;
 /** Canvas row of the feet (draw with this row on the ground pixel). */
 export const FOLK_FEET = FIG_Y + FIG_H - 1;
-/** Canvas column over the ground point (the figure's centre, rounded left). */
-export const FOLK_CX = FIG_X + 3;
+/** Canvas column over the ground point (the figure's centre). */
+export const FOLK_CX = FIG_X + 2;
 /** Frames: standing, two walk steps, a tool stroke. */
 export const FOLK_FRAMES = 4;
 export const F_STAND = 0;
@@ -51,40 +51,56 @@ const SKIN_T = [0.16, 0, -0.14, -0.28];
 
 // Cell codes.
 const H = 1, HL = 2, S = 3, SD = 4, E = 5, B = 6, BL = 7, BD = 8, T = 9, P = 10, K = 11, W = 12, I = 13, G = 14, SK = 15, HT = 16, HTD = 17;
+const LG = 18, LGE = 19, FI = 20, FID = 21, ST = 22, STL = 23, ORE = 24, SH = 25, SHD = 26;
 
-/** Headwear shapes (rows 0–3 of the figure, facing right): 'X' hat, 'x' hat shade, 'h' hair. */
+/** Loads carried home in both arms, in front of the chest (figure coords). */
+const LOADS: Record<number, [number, number, number][]> = {
+  [Load.None]: [],
+  // A log over the shoulder: bark with a pale cut end.
+  [Load.Log]: [[0, 2, LG], [1, 2, LG], [2, 2, LG], [3, 2, LG], [4, 2, LG], [5, 2, LGE], [-1, 2, LGE]],
+  // A fish held up by the tail: silver body, darker back, tail fins.
+  [Load.Fish]: [[4, 2, FI], [5, 2, FI], [6, 2, FID], [4, 3, FID], [5, 3, FI], [6, 3, FI], [7, 1, FI], [7, 4, FI], [7, 2, FID], [7, 3, FID]],
+  // A block of cut stone.
+  [Load.Stone]: [[4, 2, STL], [5, 2, STL], [6, 2, STL], [4, 3, ST], [5, 3, ST], [6, 3, ST]],
+  // A lump of ore: dark rock with bright metal in it.
+  [Load.Ore]: [[4, 2, ST], [5, 2, ORE], [6, 2, ST], [4, 3, ORE], [5, 3, ST], [6, 3, ORE]],
+  // A sheaf of grain, ears up.
+  [Load.Sheaf]: [[5, 0, SH], [4, 1, SH], [5, 1, SH], [6, 1, SH], [5, 2, SHD], [5, 3, SHD], [4, 4, SH], [6, 4, SH]],
+};
+
+/** Headwear shapes (figure rows -1, 0, 1; facing right): 'X' hat, 'x' hat shade, 'h' hair. */
 const HEAD: Record<string, string[]> = {
-  hair: ["..hhhh..", ".hhhhhh.", ".h......", ".h......"],
-  long: ["..hhhh..", ".hhhhhh.", "hh......", "hh......"],
-  cap: ["..XXXX..", ".xXXXXXX", ".h......", "........"],
-  turban: [".XXXXX..", "XxXXXXX.", ".h......", "........"],
-  hood: ["..XXXX..", ".XXXXXX.", "xX......", "xX......"],
-  straw: ["...XX...", "xXXXXXXX", ".h......", "........"],
-  helm: ["..XXXX..", ".XXXXXX.", ".X......", ".X......"],
+  hair: [".....", ".hhh.", ".h..."],
+  long: [".....", ".hhh.", "hh..."],
+  cap: [".....", ".XXXX", ".h..."],
+  turban: [".XX..", "XXXX.", ".h..."],
+  hood: [".....", ".XXX.", "XX..."],
+  straw: ["..X..", "XXXXX", ".h..."],
+  helm: [".....", ".XXX.", ".X..."],
 };
 /** Each people's headwear when worn (looks with style 0–1 wear it; 2 short hair, 3 long hair). */
 const HAT_OF: Record<string, string> = {
   stonekin: "cap", tidewrights: "cap", greenfolk: "straw", dunewalkers: "turban", ashborn: "hood", gloamkin: "hood",
 };
 
-/** Tool pixels relative to the figure (facing right; the front hand is at (7, 6)). */
+/** Tool pixels relative to the figure (facing right; the front hand is at (4, 3)). */
 const TOOLS: Record<number, [number, number, number][]> = {
   [Tool.None]: [],
-  [Tool.Axe]: [[8, 3, W], [8, 4, W], [8, 5, W], [8, 6, W], [8, 7, W], [9, 3, I], [9, 4, I]],
-  [Tool.Pick]: [[8, 4, W], [8, 5, W], [8, 6, W], [8, 7, W], [7, 3, I], [8, 3, I], [9, 3, I], [9, 4, I]],
-  [Tool.Hoe]: [[8, 2, W], [8, 3, W], [8, 4, W], [8, 5, W], [8, 6, W], [8, 7, W], [9, 2, I], [9, 3, I]],
-  [Tool.Rod]: [[8, 7, W], [8, 6, W], [8, 5, W], [9, 4, W], [9, 3, W], [10, 2, W], [10, 1, W], [11, 2, I], [11, 3, I]],
-  [Tool.Spear]: [[8, 8, W], [8, 7, W], [8, 6, W], [8, 5, W], [8, 4, W], [8, 3, W], [8, 2, W], [8, 1, W], [8, 0, W], [8, -1, I], [8, -2, I]],
-  [Tool.Sword]: [[8, 6, W], [8, 5, G], [9, 5, G], [8, 4, I], [8, 3, I], [8, 2, I], [8, 1, I]],
-  [Tool.Sack]: [[0, 4, SK], [-1, 5, SK], [0, 5, SK], [-1, 6, SK], [0, 6, SK], [-1, 7, SK], [0, 7, SK], [1, 4, W]],
+  [Tool.Axe]: [[5, 0, W], [5, 1, W], [5, 2, W], [5, 3, W], [6, 0, I], [6, 1, I]],
+  [Tool.Pick]: [[5, 1, W], [5, 2, W], [5, 3, W], [4, 0, I], [5, 0, I], [6, 0, I], [6, 1, I]],
+  [Tool.Hoe]: [[5, -1, W], [5, 0, W], [5, 1, W], [5, 2, W], [5, 3, W], [6, -1, I], [6, 0, I]],
+  [Tool.Rod]: [[5, 3, W], [5, 2, W], [6, 1, W], [6, 0, W], [7, -1, W], [8, 0, I], [8, 1, I]],
+  [Tool.Spear]: [[5, 4, W], [5, 3, W], [5, 2, W], [5, 1, W], [5, 0, W], [5, -1, I], [5, -2, I]],
+  [Tool.Sword]: [[5, 3, W], [5, 2, G], [6, 2, G], [5, 1, I], [5, 0, I], [5, -1, I]],
+  [Tool.Sack]: [[-1, 1, SK], [0, 1, SK], [-1, 2, SK], [0, 2, SK], [-1, 3, SK]],
 };
 
 /** The stroke: the tool brought down in front (a quarter turn about the hand); spears thrust. */
 function swung(tool: Tool, px: [number, number, number][]): [number, number, number][] {
-  if (tool === Tool.Spear) return [[5, 6, W], [6, 6, W], [7, 6, W], [8, 6, W], [9, 6, W], [10, 6, I], [11, 6, I]];
+  if (tool === Tool.Spear) return [[3, 3, W], [4, 3, W], [5, 3, W], [6, 3, W], [7, 3, I], [8, 3, I]];
   if (tool === Tool.Sack || tool === Tool.None) return px;
-  // (dx, dy) about the hand at (8, 6) turns to (-dy, dx).
-  return px.map(([x, y, c]) => [8 - (y - 6), 6 + (x - 8), c]);
+  // (dx, dy) about the grip at (5, 3) turns to (-dy, dx).
+  return px.map(([x, y, c]) => [5 - (y - 3), 3 + (x - 5), c]);
 }
 
 export interface FolkOpts {
@@ -93,6 +109,8 @@ export interface FolkOpts {
   look?: number;
   /** Soldiers and raiders wear an iron helmet. */
   helm?: boolean;
+  /** A load carried home (hands full: no tool). */
+  load?: Load;
 }
 
 /** Figure cell (x, y) → canvas index. */
@@ -116,32 +134,35 @@ export function folkFrame(people: number, frame: number, o: FolkOpts = {}): Uint
     if (cx < 0 || cy < 0 || cx >= FOLK_W || cy >= FOLK_H - 1) return;
     k[cy * FOLK_W + cx] = v;
   };
-  // Face: rows 2–4 (row 4 is the chin), the eye on the front side, a shaded back cheek.
-  for (let x = 2; x <= 6; x++) set(x, 2, S);
-  for (let x = 2; x <= 6; x++) set(x, 3, x === 5 ? E : S);
-  for (let x = 2; x <= 5; x++) set(x, 4, S);
-  set(2, 3, SD);
+  // Face (row 1): a shaded back cheek, then skin (too small for an eye; the outline does it).
+  set(1, 1, SD);
+  set(2, 1, S);
+  set(3, 1, S);
   // Hair or headwear over the top (the Dunewalkers keep the turban on).
   const head = o.helm ? "helm" : style < 2 || key === "dunewalkers" ? HAT_OF[key] ?? "hair" : style === 2 ? "hair" : "long";
-  HEAD[head].forEach((row, y) => [...row].forEach((ch, x) => {
+  HEAD[head].forEach((row, r) => [...row].forEach((ch, x) => {
+    const y = r - 1;
     if (ch === "X") set(x, y, HT);
     else if (ch === "x") set(x, y, HTD);
-    else if (ch === "h") set(x, y, y === 0 ? HL : H);
+    else if (ch === "h") set(x, y, y <= 0 ? HL : H);
   }));
-  // Stonekin men wear their beards long: the chin in hair colour.
-  if (key === "stonekin" && !(look & 32)) for (let x = 2; x <= 5; x++) set(x, 4, H);
+  // Stonekin men wear their beards long: a beard under the face.
+  const beard = key === "stonekin" && !(look & 32);
   // Shirt: a lit top row, a shaded back arm, the front hand, the belt.
-  for (let x = 1; x <= 6; x++) set(x, 5, x === 1 ? B : BL);
-  for (let x = 1; x <= 6; x++) set(x, 6, x === 1 ? BD : B);
-  set(7, 6, S);
-  for (let x = 1; x <= 6; x++) set(x, 7, T);
+  for (let x = 1; x <= 3; x++) set(x, 2, BL);
+  if (beard) set(3, 2, H);
+  set(0, 3, BD);
+  for (let x = 1; x <= 3; x++) set(x, 3, B);
+  set(4, 3, S);
+  for (let x = 1; x <= 3; x++) set(x, 4, T);
   // Legs: standing, then two steps.
-  const legs = frame === 1 ? [".PP..PP.", "KK....KK"] : frame === 2 ? ["..PPPP..", "..KKKK.."] : [".PP..PP.", ".KK..KK."];
-  legs.forEach((row, y) => [...row].forEach((ch, x) => ch !== "." && set(x, 8 + y, ch === "P" ? P : K)));
+  const legs = frame === 1 ? [".P.P.", "K...K"] : frame === 2 ? ["..P..", "..K.."] : [".P.P.", ".K.K."];
+  legs.forEach((row, y) => [...row].forEach((ch, x) => ch !== "." && set(x, 5 + y, ch === "P" ? P : K)));
   // The tool in the hand (or the sack on the back), brought down on the stroke frame.
   let tp = TOOLS[tool] ?? [];
   if (frame === F_SWING) tp = swung(tool, tp);
   for (const [x, y, c] of tp) set(x, y, c);
+  for (const [x, y, c] of LOADS[o.load ?? Load.None] ?? []) set(x, y, c);
   // Colours.
   const sk = hex(skin);
   const t = SKIN_T[look & 3];
@@ -168,6 +189,15 @@ export function folkFrame(people: number, frame: number, o: FolkOpts = {}): Uint
   col[SK] = u32(...BURLAP);
   col[HT] = u32(...hat);
   col[HTD] = u32(...mix(hat, INK, 0.28));
+  col[LG] = u32(118, 76, 42);
+  col[LGE] = u32(226, 196, 140);
+  col[FI] = u32(188, 214, 230);
+  col[FID] = u32(86, 122, 156);
+  col[ST] = u32(128, 128, 136);
+  col[STL] = u32(186, 186, 192);
+  col[ORE] = u32(240, 168, 48);
+  col[SH] = u32(238, 200, 84);
+  col[SHD] = u32(176, 132, 44);
   const out = new Uint32Array(FOLK_W * FOLK_H);
   for (let i = 0; i < k.length; i++) if (k[i]) out[i] = col[k[i]];
   // A soft shadow row under the feet (the outline crosses it under the boots).

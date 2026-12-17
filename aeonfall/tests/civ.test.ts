@@ -4,7 +4,7 @@ import { Feature, Ground, SEA_LEVEL } from "../src/sim/constants";
 import { Civ } from "../src/sim/civ/civ";
 import { MIN_CITY_DIST, checkSite, searchSite } from "../src/sim/civ/founding";
 import { farmSeason, moveMul, tileYield } from "../src/sim/civ/land";
-import { DECAY, addFactor, mainReason, updateRelationsRow } from "../src/sim/civ/relations";
+import { DECAY, addFactor, commonCause, mainReason, updateRelationsRow } from "../src/sim/civ/relations";
 import { Factor, MAX_CITIES, NF, NR, RelTier, Res, tierOf, tierWithHysteresis } from "../src/sim/civ/types";
 import { declareWar, defenseMul, stepWars, tryRaid, warBetween } from "../src/sim/civ/war";
 import { Rng } from "../src/sim/rng";
@@ -461,5 +461,19 @@ describe("war", () => {
     declareWar(civ, a, b, "a test");
     expect(factor(civ, s, a, Factor.History)).toBeLessThan(-10);
     expect(civ.chronicle.some((e) => e.kind === "oath")).toBe(true);
+  });
+});
+
+describe("common cause", () => {
+  it("towns at war with the same foe warm to each other (the enemy of my enemy)", () => {
+    const civ = makeCiv();
+    const a = civ.foundCity(People.Stonekin, 100, 20, 60);
+    const b = civ.foundCity(People.Tidewrights, 14, 30, 60);
+    const c = civ.foundCity(People.Dunewalkers, 70, 100, 60);
+    expect(commonCause(civ, a, b)).toBe(0);
+    declareWar(civ, a, c, "a test");
+    declareWar(civ, b, c, "a test");
+    expect(commonCause(civ, a, b)).toBe(24);
+    expect(commonCause(civ, a, c)).toBe(0);
   });
 });
