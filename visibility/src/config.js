@@ -280,7 +280,8 @@ export const SESSIONS = {
 };
 
 export const LIMITS = {
-  auditsPerIpPer10Min: 5,
+  // No short (per 10 minutes) audit limit: Tristan removed it 2026-12-17 so owners can run checks
+  // back to back. The daily per-IP cap stays so one person can't run the site out of D1 writes.
   auditsPerIpPerDay: 25,
   contactPerIpPerHour: 5,
   bookingsPerIpPerHour: 4,

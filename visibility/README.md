@@ -240,7 +240,7 @@ The Workers **Paid** plan is recommended. A full audit fetches up to 8 pages and
   - The forms carry a honeypot field.
   - CSV parsing (src/cc/csv.js, used by tests and the demo seed; there is no CSV upload on the site) guards against formula injection.
   - All output is escaped. The front end only uses `textContent`.
-- **Rate limits.** Audits are limited to 5 per 10 minutes and 25 per day per IP, the contact form to 5 per hour, and logins to 10 per 15 minutes. Counters are keyed on a salted hash of the IP.
+- **Rate limits.** Audits are limited to 25 per day per IP (no short-window limit), the contact form to 5 per hour, and logins to 10 per 15 minutes. Counters are keyed on a salted hash of the IP.
 - **Auth.**
   - Passwords use PBKDF2-SHA256 with 100,000 iterations and must be at least 12 characters.
   - Session tokens are random. Only their SHA-256 hash is stored, and they expire after 12 hours.

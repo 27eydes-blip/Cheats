@@ -106,15 +106,17 @@ test('audit: private targets are refused with a plain reason and nothing is fetc
   assert.ok(net.calls.every((c) => !/127\.0\.0\.1|169\.254|\[::1\]|private\.example/.test(c.url)));
 });
 
-test('audit is rate limited per IP', async () => {
+test('audit has no short-window limit, only the daily per-IP cap', async () => {
+  const { LIMITS } = await import('../src/config.js');
+  assert.equal(LIMITS.auditsPerIpPer10Min, undefined, 'the 10-minute audit limit was removed on purpose');
   const env = mkEnv();
   const net = fakeInternet();
   const body = { name: 'Acme Plumbing', city: 'Tulsa', industry: 'Plumbing', url: GOOD_HOST };
   const codes = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < LIMITS.auditsPerIpPerDay + 1; i++) {
     try { codes.push((await route(post('/api/audit', body, { 'cf-connecting-ip': '192.0.2.50' }), env, ctx, net)).status); } catch (e) { codes.push(e.status); }
   }
-  assert.deepEqual(codes, [200, 200, 200, 200, 200, 429]);
+  assert.deepEqual(codes, [...Array(LIMITS.auditsPerIpPerDay).fill(200), 429]);
 });
 
 
