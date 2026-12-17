@@ -296,7 +296,7 @@
       "id": 28, "key": "horse", "name": "Horse", "cls": "livestock", "size": "large", "speed": 0.06,
       "move": "land", "habitat": ["grass", "savanna", "soil", "hills", "desert", "sand"], "diet": "grazer",
       "group": { "kind": "herd", "min": 2, "max": 4 }, "active": "day", "winter": "coat", "life": 25, "cap": 80, "density": 0,
-      "keptBy": ["dunewalkers", "greenfolk", "tidewrights", "ashborn"],
+      "keptBy": ["dunewalkers", "greenfolk", "tidewrights", "ashborn", "mirefolk"],
       "body": { "t": "quad", "len": 10, "h": 4, "leg": 5, "head": 3, "neck": 3, "ears": "point", "tail": "long", "mane": true, "slim": true },
       "variants": [
         { "name": "bay", "body": "#8a4a2a", "belly": "#a06038", "accent": "#2a1a14" },
@@ -310,7 +310,7 @@
       "id": 29, "key": "chicken", "name": "Chicken", "cls": "livestock", "size": "tiny", "speed": 0.03,
       "move": "land", "habitat": ["grass", "soil", "savanna", "autumn", "hills", "sand", "desert", "ash"], "diet": "omnivore",
       "group": { "kind": "flock", "min": 3, "max": 6 }, "active": "day", "winter": "none", "life": 6, "cap": 160, "density": 0,
-      "keptBy": ["tidewrights", "greenfolk", "stonekin", "ashborn", "dunewalkers"],
+      "keptBy": ["tidewrights", "greenfolk", "stonekin", "ashborn", "dunewalkers", "gildborn", "mirefolk"],
       "body": { "t": "bird", "len": 5, "h": 4, "wing": 2, "beak": "straight", "tail": "fan", "comb": true, "walk": true },
       "variants": [
         { "name": "white", "body": "#f4f0e6", "belly": "#e0dcd0", "accent": "#e8503a", "head": "#f4f0e6" },

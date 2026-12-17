@@ -519,6 +519,168 @@
      14
     ]
    }
+  },
+  "mirefolk": {
+   "palette": [
+    "#1a140c",
+    "#4a5a30",
+    "#6a7a44",
+    "#6a4a2a",
+    "#8a6a3c",
+    "#a8885a",
+    "#8a7030",
+    "#b89a48",
+    "#d8c27a",
+    "#5a6a3a",
+    "#7a8a4a",
+    "#9aaa5a",
+    "#c8d86a",
+    "#e8a040",
+    "#5a3a22",
+    "#2a1a10"
+   ],
+   "roofs": [
+    [
+     "thatch"
+    ],
+    [
+     "thatch"
+    ],
+    [
+     "thatch"
+    ],
+    [
+     "thatch",
+     "cone"
+    ],
+    [
+     "thatch",
+     "cone"
+    ]
+   ],
+   "streets": "paths",
+   "specials": [
+    [
+     "market"
+    ],
+    [
+     "market"
+    ],
+    [
+     "market",
+     "temple"
+    ],
+    [
+     "market",
+     "temple",
+     "hall"
+    ],
+    [
+     "market",
+     "temple",
+     "hall"
+    ]
+   ],
+   "house": {
+    "w": [
+     20,
+     21
+    ],
+    "d": [
+     5,
+     6
+    ],
+    "h": [
+     6,
+     8
+    ]
+   }
+  },
+  "gildborn": {
+   "palette": [
+    "#2a1a22",
+    "#c8b890",
+    "#e8dcb8",
+    "#c8c0b0",
+    "#e8e2d4",
+    "#fbf8f0",
+    "#9a5a22",
+    "#c8802e",
+    "#e8a852",
+    "#b8862a",
+    "#e8b830",
+    "#ffe27a",
+    "#ffd54a",
+    "#6a1e8a",
+    "#d8a830",
+    "#3a2450"
+   ],
+   "roofs": [
+    [
+     "hip"
+    ],
+    [
+     "hip",
+     "dome"
+    ],
+    [
+     "dome",
+     "hip",
+     "flat"
+    ],
+    [
+     "dome",
+     "hip",
+     "flat"
+    ],
+    [
+     "dome",
+     "hip",
+     "flat"
+    ]
+   ],
+   "streets": "grid",
+   "specials": [
+    [
+     "market"
+    ],
+    [
+     "market",
+     "hall"
+    ],
+    [
+     "market",
+     "hall",
+     "temple"
+    ],
+    [
+     "market",
+     "hall",
+     "temple",
+     "library"
+    ],
+    [
+     "market",
+     "hall",
+     "temple",
+     "library",
+     "observatory"
+    ]
+   ],
+   "house": {
+    "w": [
+     22,
+     26
+    ],
+    "d": [
+     7,
+     8
+    ],
+    "h": [
+     10,
+     13
+    ]
+   }
   }
  }
 }

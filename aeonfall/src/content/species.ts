@@ -78,6 +78,15 @@ const forceBase = SPECIES.length;
 FORCE_UNITS.forEach((f, k) => {
   (SPECIES as SpeciesDef[])[forceBase + k] = { ...f, id: forceBase + k };
 });
+/** Peoples added after the military machines (ids are saved; never renumber). */
+export const LATER_FOLK: readonly { key: string; name: string; people: number; speed: number }[] = [
+  { key: "mirefolk", name: "Mirefolk", people: 6, speed: 0.044 },
+  { key: "gildborn", name: "Gildborn", people: 7, speed: 0.042 },
+];
+const laterBase = SPECIES.length;
+LATER_FOLK.forEach((f, k) => {
+  (SPECIES as SpeciesDef[])[laterBase + k] = { id: laterBase + k, key: f.key, name: f.name, speed: f.speed, habitat: "land", diet: "omnivore", kind: "folk", people: f.people, lore: "" };
+});
 export const WARSHIP_SPECIES = forceBase;
 export const WARPLANE_SPECIES = forceBase + 1;
 export const WARMACHINE_SPECIES = forceBase + 2;

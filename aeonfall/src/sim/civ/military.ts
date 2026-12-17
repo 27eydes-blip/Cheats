@@ -29,9 +29,12 @@ import { ERA_NAMES, ERA_TECH } from "../../content/eras";
 /** How often unit counts are reconciled with branch strength (ticks). */
 export const MUSTER_PERIOD = 150;
 /** Most war machines alive at once (keeps the render and step cheap). */
-export const MAX_FORCES = 160;
-/** Visible units per city per branch at most. */
+export const MAX_FORCES = 360;
+/** Visible units per city per branch at most (a great power adds up to GREAT more). */
 const CAP = { ship: 4, plane: 3, tank: 3 };
+const GREAT = { ship: 10, plane: 9, tank: 3 };
+/** Stands on a base; units beyond them live at sea or in the air. */
+const STANDS = { ship: 4, plane: 4, tank: 3 };
 /** Strength one visible unit stands for. */
 const PER = { ship: 2.5, plane: 2, tank: 2.5 };
 
@@ -53,8 +56,9 @@ export function growForces(civ: Civ, c: number, atWar: boolean): void {
   const em = eraMul(era);
   civ.tech[c] += pop * 0.01 * (1 + civ.tier[c] * 0.15) * (0.6 + 0.2 * (P.skills.smithing + P.skills.magic));
   const war = P.skills.warfare;
-  const navyT = openSea(civ, c) ? pop * 0.05 * (0.5 + 0.5 * P.skills.sailing) * em : 0;
-  const airT = era >= 1 ? pop * 0.022 * era * (0.7 + 0.3 * war) : era === 0 && civ.tier[c] >= 4 ? pop * 0.008 : 0;
+  const g = 1 + 2.5 * civ.power[c];
+  const navyT = openSea(civ, c) ? pop * 0.05 * (0.5 + 0.5 * P.skills.sailing) * em * g : 0;
+  const airT = (era >= 1 ? pop * 0.022 * era * (0.7 + 0.3 * war) : era === 0 && civ.tier[c] >= 4 ? pop * 0.008 : 0) * g;
   const armorT = pop * 0.03 * (0.5 + 0.5 * era) * war;
   const k = atWar ? 0.015 : 0.03;
   civ.navy[c] += (navyT - civ.navy[c]) * k;
@@ -303,6 +307,7 @@ function buildBases(civ: Civ, c: number): void {
 
 /** Where unit i (kind k, slot s) of city c parks, and which way it faces; null without a base. */
 function standOf(civ: Civ, c: number, k: number, s: number): [number, number, number] | null {
+  if (s >= [STANDS.ship, STANDS.plane, STANDS.tank][k]) return null;
   const W = civ.world.w;
   if (k === 1 && civ.airBase[c] >= 0) {
     const d = civ.baseDir[c] & 1;
@@ -373,7 +378,9 @@ export function muster(civ: Civ): void {
       if (n >= wanted(civ, c, k)) continue;
       const sp = WARSHIP_SPECIES + k;
       // New machines roll out of their base; until it is built, the strength stays on paper.
-      const stand = standOf(civ, c, k, n);
+      const own = standOf(civ, c, k, n);
+      // A great power's extra machines roll out of the same base and live at sea or in the air.
+      const stand = own ?? standOf(civ, c, k, 0);
       if (!stand) continue;
       const at = { x: stand[0], y: stand[1] };
       const id = ents.spawn(sp, at.x, at.y);
@@ -382,9 +389,9 @@ export function muster(civ: Civ): void {
       ents.home[id] = c;
       ents.carry[id] = civ.era[c];
       ents.energy[id] = 0;
-      ents.state[id] = stand ? St.Parked : St.Patrol;
+      ents.state[id] = own ? St.Parked : St.Patrol;
       ents.timer[id] = 60 + ((id * 97) % 400);
-      ents.kills[id] = stand || k !== 1 ? 0 : 3;
+      ents.kills[id] = own || k !== 1 ? 0 : 3;
       ents.job[id] = 4;
       ents.foe[id] = -1;
       ents.hp[id] = 0;
@@ -398,10 +405,11 @@ export function muster(civ: Civ): void {
   }
 }
 
-function wanted(civ: Civ, c: number, k: number): number {
-  if (k === 0) return openSea(civ, c) ? Math.min(CAP.ship, Math.round(civ.navy[c] / PER.ship)) : 0;
-  if (k === 1) return Math.min(CAP.plane, Math.round(civ.air[c] / PER.plane));
-  return Math.min(CAP.tank, Math.round(civ.armor[c] / PER.tank));
+export function wanted(civ: Civ, c: number, k: number): number {
+  const g = civ.power[c];
+  if (k === 0) return openSea(civ, c) ? Math.min(CAP.ship + Math.round(GREAT.ship * g), Math.round(civ.navy[c] / PER.ship)) : 0;
+  if (k === 1) return Math.min(CAP.plane + Math.round(GREAT.plane * g), Math.round(civ.air[c] / PER.plane));
+  return Math.min(CAP.tank + Math.round(GREAT.tank * g), Math.round(civ.armor[c] / PER.tank));
 }
 
 /** Move every unit one tick. */
@@ -784,17 +792,20 @@ function stepShip(civ: Civ, i: number, c: number, e: number): void {
   }
   // Patrol the home waters (off the naval base's pier head, or the harbour).
   ents.state[i] = St.Patrol;
-  const base = stand ? berth(civ, c, stand) : null;
-  const [hx, hy] = base ? base.at(PIER + 9, 0) : stand ? [stand[0], stand[1]] : [civ.harborX(c), civ.harborY(c)];
+  // A great power's ships beyond the moorings keep the sea off their own naval base.
+  const home = stand ?? standOf(civ, c, 0, 0);
+  const extra = !stand && !!home;
+  const base = home ? berth(civ, c, home) : null;
+  const [hx, hy] = base ? base.at(PIER + 9, 0) : home ? [home[0], home[1]] : [civ.harborX(c), civ.harborY(c)];
   const tx = ents.tx[i];
   const ty = ents.ty[i];
   // A target behind the pier head (set before the base was built) would cross the berths.
-  const far = Math.hypot(tx - hx, ty - hy) > 18 || (base !== null && base.uv(tx, ty)[0] <= PIER + 2);
+  const far = Math.hypot(tx - hx, ty - hy) > (extra ? 24 : 18) || (base !== null && base.uv(tx, ty)[0] <= PIER + 2);
   if (far || ++ents.timer[i] > 900 || Math.hypot(tx - ents.x[i], ty - ents.y[i]) < 0.6 || !sail(civ, i, tx, ty, speed * 0.7)) {
     ents.timer[i] = 0;
     for (let k = 0; k < 16; k++) {
       const a = civ.rng.range(0, Math.PI * 2);
-      const r = civ.rng.range(base ? 3 : 5, base ? 9 : 16);
+      const r = civ.rng.range(base ? 3 : 5, extra ? 16 : base ? 9 : 16);
       const x = hx + Math.cos(a) * r;
       const y = hy + Math.sin(a) * r;
       // Never through the berths: patrol points lie beyond the pier head.

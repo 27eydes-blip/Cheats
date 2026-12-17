@@ -112,6 +112,10 @@ export const STYLES: Record<string, PeopleStyle> = {
   greenfolk:   { body: [92,176,64],  trim: [122,84,46],   hair: [47,110,52],   hat: 'cap',    tool: 'fork' },
   // The sixth people: violet-black robe, blood-red trim, pale hair under a deep cowl.
   gloamkin:    { body: [58,42,82],   trim: [232,32,58],   hair: [207,202,216], hat: 'cowl',   tool: 'staff' },
+  // Marsh folk: river-blue smock, reed-yellow trim, wide reed hat, eel fork.
+  mirefolk:    { body: [32,192,228], trim: [216,194,122], hair: [70,50,32],    hat: 'wide',   tool: 'fork' },
+  // Merchant princes: violet silk, gold trim and a gold circlet.
+  gildborn:    { body: [106,30,138], trim: [255,213,74],  hair: [230,196,120], hat: 'cap',    tool: 'none' },
 };
 
 /** The style of a people by key; armed citizens (soldiers, guards) carry the iron-tipped staff. */

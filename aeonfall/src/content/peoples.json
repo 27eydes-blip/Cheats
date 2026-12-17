@@ -1137,6 +1137,375 @@
      "diplomacy": 0.15
     }
    ]
+  },
+  {
+   "id": 6,
+   "key": "mirefolk",
+   "name": "Mirefolk",
+   "lore": "Reed-cutters and eel-fishers of the marshes. They own almost nothing, raise enormous families in stilt huts, and are the happiest people under the sky.",
+   "homeland": [
+    "Swamp",
+    "Jungle",
+    "Grass",
+    "Shallow"
+   ],
+   "values": {
+    "pride": 0.2,
+    "curiosity": 0.5,
+    "piety": 0.6,
+    "greed": 0.05,
+    "honor": 0.7,
+    "secrecy": 0.2,
+    "freedom": 0.8
+   },
+   "skills": {
+    "mining": 0.4,
+    "smithing": 0.4,
+    "farming": 1.5,
+    "sailing": 0.8,
+    "trade": 0.4,
+    "herbalism": 1.4,
+    "warfare": 0.8,
+    "magic": 0.6
+   },
+   "extraSkills": {
+    "fishing": 1.7,
+    "settlement": 1.4,
+    "fertility": 1.6,
+    "wealth": 0.3,
+    "content": 1.35,
+    "industry": 0.4
+   },
+   "war": {
+    "style": "ambush",
+    "attack": 0.9,
+    "defense": 1.2
+   },
+   "traits": [
+    "humble",
+    "host",
+    "fishers",
+    "pious"
+   ],
+   "likes": [
+    {
+     "tag": "host",
+     "weight": 12,
+     "why": "shares its table"
+    },
+    {
+     "tag": "humble",
+     "weight": 10,
+     "why": "lives simply"
+    },
+    {
+     "tag": "healer",
+     "weight": 6,
+     "why": "heals the sick"
+    }
+   ],
+   "dislikes": [
+    {
+     "tag": "greedy",
+     "weight": 8,
+     "why": "hoards gold while others go hungry"
+    },
+    {
+     "tag": "taxes",
+     "weight": 10,
+     "why": "bleeds the poor with taxes"
+    },
+    {
+     "tag": "logging",
+     "weight": 6,
+     "why": "drains and fells the wetlands"
+    }
+   ],
+   "weaknesses": [
+    "Very little wealth (0.3)",
+    "Poor smiths (0.4)"
+   ],
+   "cityStyle": "mirefolk",
+   "phonemes": {
+    "start": [
+     "Reed",
+     "Bog",
+     "Sedge",
+     "Tull",
+     "Marsh",
+     "Pud",
+     "Wade",
+     "Rush",
+     "Fen",
+     "Mud"
+    ],
+    "mid": [
+     "a",
+     "le",
+     "i",
+     "o",
+     ""
+    ],
+    "end": [
+     "wallow",
+     "bank",
+     "ford",
+     "mere",
+     "sump",
+     "bottom",
+     "flats",
+     "pool",
+     "slough",
+     "wick"
+    ],
+    "words": [
+     "Reed",
+     "Sedge",
+     "Cattail",
+     "Mud",
+     "Puddle",
+     "Rush",
+     "Heron",
+     "Frog",
+     "Eel",
+     "Bulrush",
+     "Peat",
+     "Willet",
+     "Lily",
+     "Minnow"
+    ],
+    "suffix": [
+     "wallow",
+     "bank",
+     "ford",
+     "mere",
+     "sump",
+     "bottom",
+     "flats",
+     "pool",
+     "slough",
+     "stilts",
+     "raft",
+     "reach"
+    ]
+   },
+   "palette": {
+    "folk": {
+     "hat": "#f4e08a",
+     "body": "#20c0e4"
+    },
+    "skin": "#b88a5e",
+    "cloth": "#7a6a44",
+    "accent": "#c8d86a",
+    "banner": [
+     "#4a5a2a",
+     "#d8c27a"
+    ]
+   },
+   "leaders": [
+    {
+     "title": "Reed Elder",
+     "aggression": 0.15,
+     "generosity": 0.9,
+     "diplomacy": 0.7
+    },
+    {
+     "title": "Mother of Many",
+     "aggression": 0.1,
+     "generosity": 0.95,
+     "diplomacy": 0.8
+    },
+    {
+     "title": "Ferry Chief",
+     "aggression": 0.35,
+     "generosity": 0.6,
+     "diplomacy": 0.5
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "key": "gildborn",
+   "name": "Gildborn",
+   "lore": "Merchant princes of the golden hills. Every roof is gilded, every street is paved with marble, and every family counts its fortune twice a day. They have few children and fewer friends.",
+   "homeland": [
+    "Hills",
+    "Savanna",
+    "Grass",
+    "Sand"
+   ],
+   "values": {
+    "pride": 0.9,
+    "curiosity": 0.6,
+    "piety": 0.3,
+    "greed": 0.95,
+    "honor": 0.4,
+    "secrecy": 0.5,
+    "freedom": 0.4
+   },
+   "skills": {
+    "mining": 1.6,
+    "smithing": 1.5,
+    "farming": 0.6,
+    "sailing": 1.2,
+    "trade": 2,
+    "herbalism": 0.6,
+    "warfare": 0.9,
+    "magic": 0.8
+   },
+   "extraSkills": {
+    "wealth": 2,
+    "fertility": 0.7,
+    "settlement": 0.8,
+    "research": 1.4,
+    "diplomacy": 1.2
+   },
+   "war": {
+    "style": "walls",
+    "attack": 0.9,
+    "defense": 1.4
+   },
+   "traits": [
+    "greedy",
+    "trader",
+    "metalwork",
+    "knowledge"
+   ],
+   "likes": [
+    {
+     "tag": "trader",
+     "weight": 14,
+     "why": "pays in good coin"
+    },
+    {
+     "tag": "metalwork",
+     "weight": 8,
+     "why": "works fine metal"
+    },
+    {
+     "tag": "knowledge",
+     "weight": 6,
+     "why": "prizes learning"
+    }
+   ],
+   "dislikes": [
+    {
+     "tag": "raider",
+     "weight": 16,
+     "why": "robs caravans"
+    },
+    {
+     "tag": "embargo",
+     "weight": 12,
+     "why": "blocks trade"
+    },
+    {
+     "tag": "humble",
+     "weight": 6,
+     "why": "has nothing worth buying"
+    }
+   ],
+   "weaknesses": [
+    "Few children (0.7)",
+    "Poor farmers (0.6)"
+   ],
+   "cityStyle": "gildborn",
+   "phonemes": {
+    "start": [
+     "Aur",
+     "Gild",
+     "Sol",
+     "Ducat",
+     "Mar",
+     "Crown",
+     "Velm",
+     "Orin",
+     "Sterl",
+     "Bul"
+    ],
+    "mid": [
+     "a",
+     "e",
+     "io",
+     "i",
+     ""
+    ],
+    "end": [
+     "haven",
+     "spire",
+     "gate",
+     "crest",
+     "hall",
+     "mont",
+     "court",
+     "vale",
+     "port",
+     "burg"
+    ],
+    "words": [
+     "Gold",
+     "Gilt",
+     "Crown",
+     "Ducat",
+     "Marble",
+     "Sovereign",
+     "Florin",
+     "Sterling",
+     "Ivory",
+     "Amber",
+     "Laurel",
+     "Coffer",
+     "Bullion",
+     "Saffron"
+    ],
+    "suffix": [
+     "haven",
+     "spire",
+     "gate",
+     "crest",
+     "hall",
+     "mont",
+     "court",
+     "vale",
+     "port",
+     "burg",
+     "dome",
+     "purse"
+    ]
+   },
+   "palette": {
+    "folk": {
+     "hat": "#ffd54a",
+     "body": "#7a2a9a"
+    },
+    "skin": "#e0b490",
+    "cloth": "#6a1e8a",
+    "accent": "#ffd54a",
+    "banner": [
+     "#5a1a7a",
+     "#ffd54a"
+    ]
+   },
+   "leaders": [
+    {
+     "title": "Merchant Prince",
+     "aggression": 0.3,
+     "generosity": 0.3,
+     "diplomacy": 0.8
+    },
+    {
+     "title": "Golden Doge",
+     "aggression": 0.25,
+     "generosity": 0.35,
+     "diplomacy": 0.9
+    },
+    {
+     "title": "Lord of Coffers",
+     "aggression": 0.5,
+     "generosity": 0.15,
+     "diplomacy": 0.5
+    }
+   ]
   }
  ]
 }

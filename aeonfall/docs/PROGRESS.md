@@ -763,6 +763,67 @@ Phase 3: behaviour.
 - Test: `tests/military.test.ts` "war machines on exercise keep out of towns, and towns keep a
   few fishers, not a crowd".
 
+## Decisive wars, great powers, the Mirefolk and the Gildborn ✅ (2026-12-17)
+
+- **Every war has a winner, and the loser's nation is destroyed** (`sim/civ/war.ts`
+  `decide`).
+  - A war ends when the siege breaks the town, when one side's morale falls below 0.2, or after
+    two years, when the side with the stronger hand wins. Exhaustion and treaty endings are
+    gone. Only the player's own Peace and Marriage powers can still end a war without a
+    winner.
+  - The town that lost is razed into a burned ruin. 60% of its stores and 15% of its people go
+    to the winner. Every other town of the beaten nation is annexed: the winner's people rule
+    it, its leader changes, its forces are halved, and it joins the winning state. The losing
+    state disappears from the rankings. The log reads, for example, "Merchant Republic of
+    Amberpurse won the war. Reedslough lies in ashes and Assembly of Reedslough is no more."
+  - Because a war is now a fight to the death, towns are careful to start one. The attacker
+    must be stronger: 1.3× its rival's strength, or 1× in a feud. It must have 25 people or
+    more. Neither town may be under three years old. Attacker and defender lose morale at the
+    same base rate (0.010 each round; it was 0.012 against 0.008).
+  - World check (seed 7, 125 years): the world keeps growing to 37 towns while wars destroy
+    nations along the way.
+- **Great powers** (`Civ.doctrine`, `civ.power`, saved).
+  - Each country is scored on wealth (GDP per person against the world mean), order (low
+    unrest), research (era), size (towns, or population for a single great city) and peace.
+  - A country past the Age of Sail scoring high enough becomes a great power, and gets a log
+    entry. It has a ★ in the rankings, before its name.
+  - A great power builds up to 3.5× the navy and air force. It fields up to 14 ships, 12
+    planes and 6 war machines per town (4, 3 and 3 before). The world cap is 360 machines
+    (was 160).
+  - Machines beyond a base's stands live at sea, or in the air over the capital. Ships
+    patrol up to 16 tiles off the pier head.
+  - Seed 11 at year 100: Farrimkeep (Outer Rim) has navy 91 and air force 85. Ordinary
+    nations have about 5. Two rich Gildborn republics are rising to join it.
+- **Two new peoples** (ids 6 and 7; their folk species take ids after the war machines, so
+  saved ids never move).
+  - **Mirefolk: dirt poor and thriving.** Reed-cutters and eel-fishers of the marshes.
+    - Births ×1.6; town room ×1.4; +0.14 happiness ("content"). Their output fetches
+      0.3^1.6 ≈ 15% of its worth in GDP. Fine farmers and fishers.
+    - Crowded thatched stilt villages: reed beds in every gap, marsh pools all round.
+    - Figure: river-blue smock and a wide reed hat.
+    - Towns like Sedgewallow, Cattailraft and Eelpool.
+  - **Gildborn: fabulously rich.** Merchant princes of the golden hills.
+    - GDP ×3 (2^1.6); trade 2.0; they import over half their bread with gold.
+    - Births ×0.7; their gold hires 50% more soldiers and buys 60% stronger walls.
+    - Marble houses with gilded roofs and gold domes; a golden obelisk and fountain on the
+      plaza.
+    - Figure: violet silk with a gold circlet.
+    - Towns like Goldvale, Saffronhall and Bullionhaven.
+  - Both have settler powers, icons, governments and parties, leaders (Reed Elder, Mother of
+    Many; Merchant Prince, Golden Doge) and likes and dislikes. The Mirefolk resent greed; the
+    Gildborn look down on the humble.
+- Tests:
+  - `tests/nations.test.ts`: great powers outbuild ordinary countries; the rankings name
+    them; Mirefolk are poor but thriving; Gildborn are rich.
+  - `tests/civ.test.ts`: a beaten nation is razed and its other towns annexed; every war has
+    a winner.
+  - Updated for the new rules: walls test, eight peoples, the two merchant peoples share a top
+    skill (trade), soak test sees every people.
+  - `tests/voyagers.test.ts`: a band on the road for 1.5 years joins the nearest town
+    (`BAND_GIVE_UP`).
+- Screenshots: `nations-mirefolk-phone.png`, `nations-gildborn-phone.png`,
+  `nations-great-power-phone.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

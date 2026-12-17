@@ -73,10 +73,10 @@ function factor(civ: Civ, a: number, b: number, f: Factor): number {
 }
 
 describe("peoples content", () => {
-  it("validates, and has six peoples with distinct styles and skills in range", () => {
+  it("validates, and has eight peoples with distinct styles and skills in range", () => {
     expect(validatePeoples()).toEqual([]);
-    expect(PEOPLES.length).toBe(6);
-    expect(new Set(PEOPLES.map((p) => p.cityStyle)).size).toBe(6);
+    expect(PEOPLES.length).toBe(8);
+    expect(new Set(PEOPLES.map((p) => p.cityStyle)).size).toBe(8);
     for (const p of PEOPLES) {
       for (const v of Object.values(p.skills)) {
         expect(v).toBeGreaterThanOrEqual(0.3);
@@ -91,7 +91,10 @@ describe("peoples content", () => {
 
   it("each people excels at something different", () => {
     const best = PEOPLES.map((p) => Object.entries(p.skills).sort((a, b) => b[1] - a[1])[0][0]);
-    expect(new Set(best).size).toBe(6);
+    // Eight peoples, eight skills: only the two merchant peoples (Dunewalkers, Gildborn) share theirs.
+    expect(new Set(best).size).toBe(7);
+    expect(best.filter((s) => s === "trade").length).toBe(2);
+    expect(best.filter((s) => s !== "trade").length).toBe(new Set(best.filter((s) => s !== "trade")).size);
   });
 
   it("static attitudes are explained by named parts", () => {
@@ -426,24 +429,47 @@ describe("war", () => {
     expect(defenseMul(civ, s)).toBeGreaterThan(defenseMul(civ, d) * 1.5);
   });
 
-  it("a much stronger attacker conquers, and the city keeps its people", () => {
+  it("a much stronger attacker wins: the town is razed and its nation is gone", () => {
     const { civ, a, b } = warCiv(People.Dunewalkers, People.Greenfolk, 80, 4);
+    const pol = civ.politics.polityOf(b)!.id;
     expect(warBetween(civ, a, b)).toBe(true);
     runWar(civ);
     expect(civ.wars.length).toBe(0);
-    expect(civ.ruler[b]).toBe(People.Dunewalkers);
-    expect(civ.people[b]).toBe(People.Greenfolk);
-    expect(civ.blended[b]).toBe(1);
-    expect(civ.chronicle.some((e) => e.kind === "conquest")).toBe(true);
+    expect(civ.alive[a]).toBe(1);
+    expect(civ.alive[b]).toBe(0);
+    expect(civ.politics.byId(pol)).toBeUndefined();
+    expect(civ.ruins.some((r) => r.burned)).toBe(true);
+    expect(civ.chronicle.some((e) => e.kind === "conquest" && /no more/.test(e.text))).toBe(true);
   });
 
-  it("evenly matched wars end in exhaustion or treaty, not conquest", () => {
-    const { civ, b } = warCiv(People.Stonekin, People.Stonekin, 20, 20);
+  it("the beaten nation's other towns are annexed by the winner", () => {
+    const civ = makeCiv();
+    const a = civ.foundCity(People.Dunewalkers, 31, 20, 100);
+    const b = civ.foundCity(People.Greenfolk, 31, 50, 100);
+    const c = civ.foundCity(People.Greenfolk, 11, 60, 100);
+    civ.politics.join(civ.politics.polityOf(b)!, c);
+    const pol = civ.politics.polityOf(b)!.id;
+    civ.army[a] = 80;
+    civ.army[b] = 4;
+    declareWar(civ, a, b, "a test");
     runWar(civ);
-    expect(civ.wars.length).toBe(0);
-    expect(civ.ruler[b]).toBe(People.Stonekin);
-    expect(civ.chronicle.some((e) => e.kind === "peace")).toBe(true);
-    expect(civ.chronicle.some((e) => e.kind === "conquest")).toBe(false);
+    expect(civ.alive[b]).toBe(0);
+    expect(civ.alive[c]).toBe(1);
+    expect(civ.politics.byId(pol)).toBeUndefined();
+    expect(civ.politics.polityOf(c)).toBe(civ.politics.polityOf(a));
+    expect(civ.ruler[c]).toBe(People.Dunewalkers);
+    expect(civ.people[c]).toBe(People.Greenfolk);
+  });
+
+  it("every war has a winner: even a stalemate ends with one nation destroyed", () => {
+    for (const [x, y] of [[20, 20], [30, 25], [12, 18]]) {
+      const { civ, a, b } = warCiv(People.Stonekin, People.Stonekin, x, y);
+      runWar(civ, 1200 * 4);
+      expect(civ.wars.length).toBe(0);
+      expect(civ.alive[a] + civ.alive[b]).toBe(1);
+      expect(civ.chronicle.some((e) => e.kind === "peace")).toBe(false);
+      expect(civ.chronicle.some((e) => e.kind === "conquest")).toBe(true);
+    }
   });
 
   it("walls hold where open camps fall", () => {
@@ -453,8 +479,9 @@ describe("war", () => {
     const vsCamp = warCiv(People.Ashborn, People.Dunewalkers, 24, 12);
     vsCamp.civ.tier[vsCamp.b] = 4;
     runWar(vsCamp.civ);
+    expect(vsWalls.civ.alive[vsWalls.b]).toBe(1);
     expect(vsWalls.civ.ruler[vsWalls.b]).toBe(People.Stonekin);
-    expect(vsCamp.civ.ruler[vsCamp.b]).toBe(People.Ashborn);
+    expect(vsCamp.civ.alive[vsCamp.b]).toBe(0);
   });
 
   it("breaking an alliance brands the attacker an oathbreaker", () => {

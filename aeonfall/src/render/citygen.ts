@@ -1299,7 +1299,8 @@ function houseSpec(g: Gen, district: string, maxW: number, maxH: number): Omit<B
   if (tall(roof) > maxH) return null;
   const dunes = style === "dunewalkers";
   const pitched = roof === "gable" || roof === "hip" || roof === "thatch";
-  const plain = style === "ashborn" || style === "gloamkin";
+  const plain = style === "ashborn" || style === "gloamkin" || style === "mirefolk";
+  const gild = style === "gildborn";
   const trade = district === "craft" || district === "market" || district === "docks";
   return {
     w, d, h, roof, ramp: rnd() < 0.3 ? 1 : 0, mirror: rnd() < 0.5, district,
@@ -1310,14 +1311,14 @@ function houseSpec(g: Gen, district: string, maxW: number, maxH: number): Omit<B
     pile: rnd() < (district === "craft" ? 0.45 : 0.15),
     dormer: tier >= 2 && pitched && roof !== "thatch" && d >= 4 && rnd() < 0.3,
     dovecote: tier >= 3 && pitched && tall(roof) + 4 <= maxH && rnd() < 0.1,
-    light: dunes ? tier >= 3 && rnd() < 0.8 : rnd() < 0.2,
+    light: dunes || gild ? tier >= 2 && rnd() < 0.8 : rnd() < 0.2,
     chimney: (district === "craft" || rnd() < 0.25) && (roof === "gable" || roof === "hip") && tall(roof) + 3 <= maxH,
     windcatcher: dunes && roof === "flat" && tier >= 2 && rnd() < 0.4 && tall(roof) + 6 <= maxH,
-    garden: dunes && tier >= 3 && rnd() < 0.5,
+    garden: (dunes || gild) && tier >= 2 && rnd() < 0.5,
     arch: dunes,
     wallTone: dunes && tier >= 2 && roof !== "tent" ? (rnd() < 0.2 ? 1 : rnd() < 0.2 ? 2 : 0) : style === "tidewrights" ? (rnd() < 0.5 ? 2 : 0) : 0,
-    awning: (dunes || style === "tidewrights") && tier >= 2 && (district === "market" || rnd() < 0.25),
-    shutters: (dunes && tier >= 3) || style === "tidewrights",
+    awning: (dunes || gild || style === "tidewrights") && tier >= 2 && (district === "market" || rnd() < 0.25),
+    shutters: (dunes && tier >= 3) || style === "tidewrights" || gild,
   };
 }
 
@@ -1326,7 +1327,13 @@ function landmarkSpec(g: Gen, kind: string): Omit<Bld, "x" | "y"> | null {
   const { style, tier } = g;
   const dunes = style === "dunewalkers";
   const ash = style === "ashborn";
+  const gild = style === "gildborn";
   const big = tier >= 5 ? 4 : 0;
+  if (gild && kind !== "forge" && kind !== "observatory") {
+    // Gildborn civic buildings: wide marble halls under golden domes.
+    const w = (kind === "hall" ? 34 : 30) + big;
+    return { w, d: 7, h: kind === "library" ? 11 : 10, roof: "dome", ramp: 1, mirror: false, district: kind === "hall" ? "market" : "temple", columns: true, light: true };
+  }
   switch (kind) {
     case "temple": return { w: 28 + big, d: 7, h: 9, roof: dunes ? "dome" : ash ? "spire" : style === "greenfolk" ? "cone" : "hip", ramp: 1, mirror: false, district: "temple", columns: !ash, light: true };
     case "hall": return { w: 32 + big, d: 7, h: 9, roof: dunes ? "dome" : ash ? "flat" : "gable", ramp: dunes ? 1 : 0, mirror: false, district: "market", columns: true, light: true };
@@ -2052,8 +2059,98 @@ function layoutGloamkin(g: Gen) {
   g.art.avenue = { x0: ax, y0: t.y0, x1: ax, y1: t.lines[t.lines.length - 1] };
 }
 
+/**
+ * Mirefolk: a crowded marsh village. Small thatched huts packed tight along boardwalks, reed beds
+ * in every gap, and still pools all round where the eel traps are set.
+ */
+function layoutMirefolk(g: Gen) {
+  const { ax, ay, R, tier, rnd } = g;
+  g.ground(1.0);
+  const t = new Town(g, { rowH: 24, plazaW: 10 + tier * 4, plazaH: 10 + Math.min(3, tier), gap: [1, 3], sideEvery: 0, avenue: 2 });
+  g.avenueW = 2;
+  t.streets();
+  g.flag(t.plaza.x0 + 3, t.plaza.y1 - 1, 7, false);
+  placeLandmarks(g, t);
+  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier + 1);
+  t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
+  t.o.filler = reeds(g);
+  t.fill();
+  // Marsh pools ringing the village, each with reeds on its rim.
+  const n = 3 + tier;
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2 + 0.4 + rnd() * 0.3;
+    const px = Math.round(ax + Math.cos(a) * (R * 1.05 + 7));
+    const py = Math.round(ay + Math.sin(a) * (R * 0.85 + 6));
+    const rx = 4 + rnd() * 3;
+    g.pool(px, py, rx, 1.8 + rnd(), false);
+    if (!g.lod) {
+      g.post.push(() => {
+        for (let j = -1; j <= 1; j += 2) {
+          const x = Math.round(px + j * (rx + 1));
+          for (let h = 0; h < 4; h++) g.r.set(x, py - h, h === 3 ? g.P[AC2] : g.P[AC], K.Leaf);
+        }
+      });
+    }
+  }
+  g.art.avenue = null;
+}
+
+/** Reeds and cattails filling a gap between huts. */
+function reeds(g: Gen) {
+  return (x: number, y: number, w: number) => {
+    if (w < 3 || g.lod) return;
+    g.take(x, y - 6, x + w - 1, y);
+    g.post.push(() => {
+      for (let xx = x + 1; xx < x + w - 1; xx += 2) {
+        const h = 3 + ((xx * 7 + y) % 3);
+        for (let k = 0; k < h; k++) g.r.set(xx, y - k, k === h - 1 && (xx & 2) ? g.P[AC2] : g.P[k < 2 ? BD : AC], K.Leaf);
+      }
+    });
+  };
+}
+
+/**
+ * Gildborn: a city of merchant princes. Marble houses with gilded roofs on a wide grid, a
+ * colonnaded plaza with a golden obelisk and fountain, lamps on every avenue.
+ */
+function layoutGildborn(g: Gen) {
+  const { ax, tier } = g;
+  g.ground(1.04);
+  const t = new Town(g, { rowH: 30, plazaW: 16 + tier * 6, plazaH: 13 + Math.min(3, tier), gap: [4, 7], sideEvery: tier >= 3 ? 70 : 0, avenue: 4 });
+  g.avenueW = 4;
+  t.streets();
+  const p = t.plaza;
+  const cx = Math.round((p.x0 + p.x1) / 2);
+  const cy = Math.round((p.y0 + p.y1) / 2);
+  if (tier >= 2) g.pool(cx + 6, cy + 1, 4, 1.6);
+  const ox = cx - 5;
+  const oy = p.y1 - 2;
+  const tall = 10 + tier * 2;
+  g.post.push(() => {
+    if (g.lod) return;
+    // A golden obelisk on a marble plinth.
+    g.r.rect(ox - 2, oy - 1, 5, 2, g.P[WM], K.Wall);
+    for (let y = 1; y < tall; y++) {
+      const half = y < tall - 3 ? 1 : 0;
+      for (let x = -half; x <= half; x++) g.r.set(ox + x, oy - y, x > 0 ? g.P[RD] : x < 0 ? g.P[RL] : g.P[RM], K.Wall);
+    }
+    g.r.set(ox, oy - tall, g.P[AC], K.Detail);
+  });
+  if (!g.lod) g.art.lights.push({ x: ox, y: oy - tall, c: "#ffe27a", r: 2 });
+  g.flag(p.x1 - 3, p.y1, 11, true);
+  g.flag(p.x0 + 2, p.y1, 11, true);
+  placeLandmarks(g, t);
+  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
+  t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
+  t.o.filler = (x, y, w) => { if (g.rnd() < 0.6) gapTree(g)(x, y, w); };
+  t.fill();
+  lamps(g, t);
+  g.art.avenue = { x0: ax, y0: t.y0, x1: ax, y1: t.lines[t.lines.length - 1] };
+}
+
 const LAYOUT: Record<CityStyle, (g: Gen) => void> = {
   stonekin: layoutStonekin, tidewrights: layoutTidewrights, greenfolk: layoutGreenfolk, dunewalkers: layoutDunewalkers, ashborn: layoutAshborn, gloamkin: layoutGloamkin,
+  mirefolk: layoutMirefolk, gildborn: layoutGildborn,
 };
 
 function makeGen(style: CityStyle, tier: number, variant: number, dir: number, opts: ArtOpts): Gen {
@@ -2248,6 +2345,32 @@ export const CITY_ICONS: Record<CityStyle, string[]> = {
     "....BbB....",
     "....BBB....",
     "...BBBBB...",
+    "...........",
+  ],
+  mirefolk: [ // a stilt hut over reeds
+    ".....B.....",
+    "....BBB....",
+    "...BBbBB...",
+    "..BBBBBBB..",
+    ".BBBBBBBBB.",
+    "...bBBBb...",
+    "...bBkBb...",
+    "...b...b...",
+    ".B.b.B.b.B.",
+    "BBBBBBBBBBB",
+    "...........",
+  ],
+  gildborn: [ // a golden dome between two towers
+    ".....b.....",
+    ".....B.....",
+    "....BBB....",
+    "...BBBBB...",
+    ".B.BBBBB.B.",
+    "BbB.....BbB",
+    "BBBbBbBbBBB",
+    "BBBbBbBbBBB",
+    "BBBbBbBbBBB",
+    "BBBBBBBBBBB",
     "...........",
   ],
 };

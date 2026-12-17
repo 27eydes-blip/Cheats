@@ -152,6 +152,26 @@ const FOLK: Record<string, string[]> = {
     "..PPPP..",
     "..x..x..",
   ],
+  mirefolk: [ // wide reed hat, river-blue smock, bare feet
+    "..ssss..",
+    ".SsssssS",
+    "..AkAk..",
+    "..AAAA..",
+    ".ccSccc.",
+    ".cccccc.",
+    "..cccc..",
+    "..A..A..",
+  ],
+  gildborn: [ // golden circlet, violet silk robe trimmed with gold
+    "..H.H.H.",
+    "..HHHH..",
+    "..akak..",
+    "..aaaa..",
+    ".PPHHPP.",
+    ".PPpHPP.",
+    "..PHHP..",
+    "..H..H..",
+  ],
 };
 
 function walk(rows: string[]): [string[], string[]] {
@@ -233,6 +253,8 @@ export const CREATURE_DOT: Record<string, string> = {
   dunewalkers: "#ffb060",
   ashborn: "#ff6a3a",
   gloamkin: "#e8203a",
+  mirefolk: "#5fd3e8",
+  gildborn: "#ffd23f",
   caravan: "#e0c080",
   ship: "#ffffff",
   warship: "#c8d0d8",

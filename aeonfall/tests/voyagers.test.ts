@@ -3,12 +3,7 @@ import { People } from "../src/content/peoples";
 import { isWater } from "../src/sim/constants";
 import { MAX_CITIES, Role } from "../src/sim/civ/types";
 import { Engine } from "../src/sim/engine";
-
-function settlers(e: Engine): number {
-  let n = 0;
-  for (let i = 0; i < e.ents.hi; i++) if (e.ents.alive[i] && e.ents.role[i] === Role.Settler) n++;
-  return n;
-}
+import { BAND_GIVE_UP } from "../src/sim/civ/civ";
 
 describe("voyagers", () => {
   it("set down in a nation, they join its nearest town and take up a trade", () => {
@@ -40,16 +35,25 @@ describe("voyagers", () => {
     const civ = e.civ;
     const W = e.world.w;
     let placed = 0;
+    const ids: number[] = [];
     // Bands far from any town (where the map has filled up), one of every people.
     for (let k = 0; k < 4000 && placed < 6; k++) {
       const x = 20 + ((k * 197) % (W - 40));
       const y = 20 + ((k * 331) % (W - 40));
       if (isWater(e.world.ground[y * W + x]) || civ.nearestCity(x, y, 30) >= 0) continue;
-      if (civ.spawnBand(placed % 6, x + 0.5, y + 0.5).length) placed++;
+      const band = civ.spawnBand(placed % 6, x + 0.5, y + 0.5);
+      if (band.length) placed++;
+      ids.push(...band);
     }
     expect(placed).toBeGreaterThan(0);
+    const placedAt = civ.tick;
     for (let t = 0; t < 4800; t++) e.step();
-    expect(settlers(e)).toBe(0);
-    expect(civ.bands.length).toBe(0);
+    // Every placed band has settled; a voyager seen on the road again has since left with a new
+    // band of emigrants from its adopted town.
+    for (const i of ids) {
+      if (!e.ents.alive[i] || e.ents.role[i] !== Role.Settler) continue;
+      expect(civ.bandById(e.ents.home[i])!.start).toBeGreaterThan(placedAt);
+    }
+    expect(civ.bands.every((b) => civ.tick - b.start <= BAND_GIVE_UP + 30)).toBe(true);
   });
 });

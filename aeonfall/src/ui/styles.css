@@ -505,3 +505,4 @@ body.photo-mode .hover-tip, body.photo-mode .toasts, body.photo-mode .feed { dis
 @media (max-width: 560px) { .ranks { left: calc(56px + var(--sal)); } }
 body.photo-mode .ranks { display: none !important; }
 .ranks .era { margin-left: 4px; color: var(--gold); font-size: 0.85em; }
+.ranks .great { margin-right: 3px; color: #ffd75e; text-shadow: 0 0 4px rgba(255, 200, 60, 0.7); font-size: 0.85em; }

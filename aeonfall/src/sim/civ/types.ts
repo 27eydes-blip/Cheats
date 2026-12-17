@@ -178,6 +178,9 @@ export interface RankRow {
   era: number;
   /** 0–100: average of GDP, population and army against the leader in each. */
   score: number;
+  /** 0–100: how well run for war it is (civ.power); great powers build huge fleets and air forces. */
+  power: number;
+  great: boolean;
   rank: number;
 }
 

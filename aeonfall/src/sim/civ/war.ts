@@ -13,7 +13,7 @@ import { seaCost } from "./path";
 import { answerStrike, turretSiegeLoss, watchRaidMul } from "./gloam";
 import { addFactor, strength } from "./relations";
 import { forceAttack, forceDefense, takeLosses } from "./military";
-import { Factor, MAX_CITIES, NF, NR, RelTier, Res, Role } from "./types";
+import { CityFlag, Factor, MAX_CITIES, NF, NR, RelTier, Res, Role } from "./types";
 
 export interface War {
   id: number;
@@ -90,6 +90,7 @@ export function defenseMul(civ: Civ, b: number): number {
   let m = P.war.defense * (1 + civ.tier[b] * 0.06);
   if (P.war.style === "walls") m *= 1 + 0.2 * civ.tier[b]; // terraced walls and gatehouses
   if (P.war.style === "ambush" && forestAround(civ, b, 5) > 0.2) m *= 1.6; // archers in the trees
+  m *= 1 + 0.6 * Math.max(0, extra(P, "wealth") - 1); // gold buys bastions and mercenary garrisons
   return m;
 }
 
@@ -194,6 +195,66 @@ function conquer(civ: Civ, w: War): void {
   civ.recallTroops(b, Role.Soldier);
 }
 
+/**
+ * The war is decided. The town that lost is razed, the rest of its nation is annexed by the winner,
+ * and the losing state ceases to exist.
+ */
+export function decide(civ: Civ, w: War, winner: number, loser: number): void {
+  endWar(civ, w, "ruin");
+  const pol = civ.politics.polityOf(loser);
+  const wpol = civ.politics.polityOf(winner);
+  if (pol && pol === wpol) {
+    conquer(civ, { ...w, a: winner, b: loser });
+    return;
+  }
+  const nation = pol ? pol.name : civ.name(loser);
+  const fallen = civ.name(loser);
+  const lands = pol ? pol.cities.filter((c) => c !== loser && civ.alive[c]) : [];
+  const victor = cap(wpol ? wpol.name : civ.name(winner));
+  // Spoils, and the survivors who flee to the victor's streets.
+  for (const r of [Res.Food, Res.Timber, Res.Ore, Res.Tools, Res.Goods]) {
+    civ.res[winner * NR + r] += civ.res[loser * NR + r] * 0.6;
+  }
+  civ.pop[winner] += civ.pop[loser] * 0.15;
+  civ.flags[loser] |= CityFlag.AtWar;
+  const oldRuler = civ.ruler[loser];
+  civ.destroyCity(loser);
+  for (const c of lands) annex(civ, c, winner);
+  for (let c = 0; c < MAX_CITIES; c++) {
+    if (!civ.alive[c] || civ.ruler[c] !== oldRuler || lands.includes(c)) continue;
+    addFactor(civ, c, winner, Factor.History, -20, -80);
+  }
+  civ.morale[winner] = Math.min(1, civ.morale[winner] + 0.3);
+  if (wpol) wpol.victoryT = civ.tick;
+  civ.log(
+    "conquest",
+    lands.length
+      ? `${victor} won the war. ${fallen} lies in ashes, ${lands.length} more town${lands.length > 1 ? "s" : ""} bow to the victors, and ${nation} is no more.`
+      : `${victor} won the war. ${fallen} lies in ashes and ${nation} is no more.`,
+    winner,
+    loser,
+  );
+}
+
+/** A town of a beaten nation passes to the winner. */
+function annex(civ: Civ, c: number, winner: number): void {
+  const victor = civ.ruler[winner];
+  civ.ruler[c] = victor;
+  civ.politics.onConquest(c, winner);
+  if (civ.politics.polityOf(c) !== civ.politics.polityOf(winner)) civ.politics.leave(c);
+  civ.blended[c] = civ.people[c] !== victor ? 1 : 0;
+  civ.pop[c] *= 0.9;
+  civ.army[c] = civ.pop[c] * 0.03;
+  civ.navy[c] *= 0.5;
+  civ.air[c] *= 0.5;
+  civ.armor[c] *= 0.5;
+  civ.morale[c] = 0.5;
+  civ.unrest[c] = Math.min(1, civ.unrest[c] + 0.2);
+  civ.newLeader(c);
+  for (const o of [...civ.wars]) if (o.a === c || o.b === c) endWar(civ, o, "ruin");
+  civ.recallTroops(c, Role.Soldier);
+}
+
 /** Resolve one round of every war whose armies have arrived. */
 export function stepWars(civ: Civ): void {
   for (const w of [...civ.wars]) {
@@ -218,19 +279,23 @@ export function stepWars(civ: Civ): void {
     takeLosses(civ, b, lossB);
     civ.pop[a] = Math.max(0.5, civ.pop[a] - lossA * 0.4);
     civ.pop[b] = Math.max(0.5, civ.pop[b] - lossB * 0.6);
-    w.ma -= 0.012 + (lossA / (civ.army[a] + forceDefense(civ, a) + 5)) * 0.4 + (d > 50 * DIST_SCALE ? 0.008 : 0);
-    w.mb -= 0.008 + (lossB / (civ.army[b] + forceDefense(civ, b) + 5)) * 0.4;
+    w.ma -= 0.01 + (lossA / (civ.army[a] + forceDefense(civ, a) + 5)) * 0.4 + (d > 50 * DIST_SCALE ? 0.008 : 0);
+    w.mb -= 0.01 + (lossB / (civ.army[b] + forceDefense(civ, b) + 5)) * 0.4;
     w.siege += Math.max(0, (atk - def) / def) * 0.1;
     civ.morale[a] = Math.max(0, w.ma);
     civ.morale[b] = Math.max(0, w.mb);
     if (PEOPLES[civ.ruler[a]].war.style === "fire") burn(civ, a, b);
-    if (w.siege >= 1) {
-      endWar(civ, w, "ruin");
-      conquer(civ, w);
-    } else if (w.ma < 0.2 || w.mb < 0.2) {
-      endWar(civ, w, "exhaustion");
-    } else if (civ.tick - w.start > TICKS_PER_YEAR * 2 && (civ.pairScore(a, b) > -20 || civ.rng.chance(0.04))) {
-      endWar(civ, w, "treaty");
+    // Every war ends with a winner, and the losing nation is destroyed.
+    const old = civ.tick - w.start > TICKS_PER_YEAR * 2;
+    if (w.siege >= 1) decide(civ, w, a, b);
+    else if (w.mb < 0.2 && w.mb <= w.ma) decide(civ, w, a, b);
+    else if (w.ma < 0.2) decide(civ, w, b, a);
+    else if (old) {
+      // A long war is settled by whoever still has the stronger hand.
+      const sa = (civ.army[a] + forceDefense(civ, a) + 1) * w.ma * (1 + w.siege);
+      const sb = (civ.army[b] + forceDefense(civ, b) + 1) * w.mb * dm;
+      if (sa > sb) decide(civ, w, a, b);
+      else decide(civ, w, b, a);
     }
   }
 }

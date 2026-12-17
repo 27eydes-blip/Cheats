@@ -61,6 +61,8 @@ export interface Route {
 
 /** Voyagers set down within this many tiles of a town join it rather than found their own. */
 export const JOIN_R = 26;
+/** Ticks after which a wandering band joins the nearest town. */
+export const BAND_GIVE_UP = TICKS_PER_YEAR * 1.5;
 
 export interface Band {
   id: number;
@@ -144,6 +146,8 @@ export class Civ {
   readonly armor = new Float32Array(MAX_CITIES);
   readonly tech = new Float32Array(MAX_CITIES);
   readonly era = new Uint8Array(MAX_CITIES);
+  /** 0–1: how well the city's country is run for war (wealth, order, research, size, peace); great powers ≥ 0.5. */
+  readonly power = new Float32Array(MAX_CITIES);
   /** Military bases (anchor tile or -1; sim/civ/bases.ts). baseDir: bit 0 runway along y, bits 1-2 pier direction. */
   readonly airBase = new Int32Array(MAX_CITIES).fill(-1);
   readonly armyBase = new Int32Array(MAX_CITIES).fill(-1);
@@ -383,6 +387,7 @@ export class Civ {
     this.army[c] = pop * 0.1;
     this.navy[c] = this.air[c] = this.armor[c] = this.tech[c] = 0;
     this.era[c] = 0;
+    this.power[c] = 0;
     this.airBase[c] = this.armyBase[c] = this.navyBase[c] = -1;
     this.baseDir[c] = 0;
     this.morale[c] = 1;
@@ -712,7 +717,7 @@ export class Civ {
       let row = by.get(key);
       if (!row) {
         const p = pol >= 0 ? this.politics.polities.find((q) => q.id === pol) : undefined;
-        row = { key, name: p ? p.name : this.name(c), people: this.ruler[c], cities: [], pop: 0, gdp: 0, army: 0, soldiers: 0, navy: 0, air: 0, armor: 0, era: 0, score: 0, rank: 0 };
+        row = { key, name: p ? p.name : this.name(c), people: this.ruler[c], cities: [], pop: 0, gdp: 0, army: 0, soldiers: 0, navy: 0, air: 0, armor: 0, era: 0, score: 0, rank: 0, power: 0, great: false };
         by.set(key, row);
       }
       row.cities.push(c);
@@ -724,11 +729,13 @@ export class Civ {
       row.armor += this.armor[c];
       let v = 0;
       for (let r = 0; r < NR; r++) v += this.prod[c * NR + r] * worth(r);
-      row.gdp += (v * TICKS_PER_YEAR) / CITY_PERIOD;
+      // What its output fetches: the Gildborn sell everything dear, the Mirefolk barter for little.
+      row.gdp += ((v * TICKS_PER_YEAR) / CITY_PERIOD) * extra(PEOPLES[this.people[c]], "wealth") ** 1.6;
     }
     const rows = [...by.values()];
     updateEras(this, rows);
     for (const r of rows) r.era = Math.max(...r.cities.map((c) => this.era[c]));
+    this.doctrine(rows);
     const mx = (f: (r: RankRow) => number) => Math.max(1e-6, ...rows.map(f));
     const mg = mx((r) => r.gdp);
     const mp = mx((r) => r.pop);
@@ -747,6 +754,41 @@ export class Civ {
     rows.forEach((r, i) => (r.rank = i + 1));
     this.rankings = rows;
     this.version++;
+  }
+
+  /**
+   * Great powers: a rich, orderly, advanced and large country at peace builds a huge navy and air
+   * force (military.ts growForces and wanted read civ.power).
+   */
+  private doctrine(rows: RankRow[]): void {
+    let gdp = 0;
+    let pop = 0;
+    for (const r of rows) {
+      gdp += r.gdp;
+      pop += r.pop;
+    }
+    const meanPc = gdp / Math.max(1, pop);
+    const clamp = (v: number) => Math.max(0, Math.min(1, v));
+    for (const r of rows) {
+      const n = r.cities.length;
+      let unrest = 0;
+      let war = 0;
+      for (const c of r.cities) {
+        unrest += this.unrest[c];
+        if (this.atWar(c)) war++;
+      }
+      const prosper = clamp(r.gdp / Math.max(1, r.pop) / Math.max(1e-6, meanPc * 1.5));
+      const size = Math.min(1, Math.max(n / 4, r.pop / 240));
+      const d = 0.3 * prosper + 0.2 * (1 - unrest / n) + 0.2 * (r.era / 3) + 0.2 * size + 0.1 * (1 - war / n);
+      // Only a country past the age of sail, of several towns or one great city, can become one.
+      const g = r.era >= 1 && (n >= 2 || r.pop >= 100) ? clamp((d - 0.62) / 0.25) : 0;
+      const was = r.cities.some((c) => this.power[c] >= 0.5);
+      for (const c of r.cities) this.power[c] += (g - this.power[c]) * 0.5;
+      const now = r.cities.some((c) => this.power[c] >= 0.5);
+      r.power = Math.round(100 * Math.max(...r.cities.map((c) => this.power[c])));
+      r.great = now;
+      if (now && !was) this.log("era", `${r.name} rises as a great power: its shipyards and airfields work day and night.`, r.cities[0]);
+    }
   }
 
   /** Every birth window the three leading countries get extra children (15, 10, 9). */
@@ -785,6 +827,13 @@ export class Civ {
       }
     }
     this.bands = this.bands.filter((b) => b.members > 0);
+    // A band still on the road after a year and a half (lost, or walled in by terrain) gives up
+    // and joins the nearest town.
+    for (const b of [...this.bands]) {
+      if (this.tick - b.start <= BAND_GIVE_UP) continue;
+      const c = this.nearestCity(b.x, b.y, Infinity);
+      if (c >= 0) this.joinBand(b, c);
+    }
   }
 
   updateTier(c: number): void {
@@ -840,6 +889,13 @@ export class Civ {
 
     // Consumption.
     const need = pop * FOOD_PER_POP;
+    // The rich buy grain abroad with their gold: the Gildborn import over half their bread.
+    const rich = extra(P, "wealth") - 1;
+    if (rich > 0) {
+      const bought = need * 0.6 * rich;
+      res[k + Res.Food] += bought;
+      this.prod[k + Res.Food] += bought;
+    }
     const foodProd = this.prod[k + Res.Food];
     res[k + Res.Food] -= need;
     let starving = false;
@@ -864,6 +920,8 @@ export class Civ {
       bw = room * safety * (Math.sqrt(this.pop[c]) + 2) * (0.5 + 0.5 * Math.min(1, surplus / Math.max(0.05, need)));
       if (res[k + Res.Herbs] > 1) bw *= 1 + 0.1 * extra(P, "healing");
       if (res[k + Res.Timber] < 1) bw *= 0.5;
+      // Mirefolk raise huge families; the Gildborn have few children.
+      bw *= extra(P, "fertility");
     }
     this.birthW[c] = bw;
     // Storage limits.
@@ -885,13 +943,17 @@ export class Civ {
     const target = 0.5 + (starving ? -0.3 : 0.12) + homeF * 0.15 + Math.min(0.1, res[k + Res.Goods] / (this.pop[c] * 4 + 10))
       + (this.blessT[c] > tick ? 0.2 : 0) - (this.curseT[c] > tick ? 0.25 : 0) - (atWar ? 0.12 : 0) - cold
       - (flooded && p !== People.Tidewrights ? 0.08 : 0) - (p === People.Ashborn && res[k + Res.Mana] < 1 ? 0.08 : 0)
-      - (this.blended[c] ? 0.08 : 0) + (gm ? gm.happy : 0);
+      - (this.blended[c] ? 0.08 : 0) + (gm ? gm.happy : 0)
+      // Contentment: the Mirefolk are cheerful with almost nothing.
+      + (extra(P, "content") - 1) * 0.4;
     this.happiness[c] += (Math.max(0, Math.min(1, target)) - this.happiness[c]) * 0.12;
     const du = (0.45 - this.happiness[c]) * 0.04;
     this.unrest[c] = Math.max(0, Math.min(1, this.unrest[c] + (du > 0 && gm ? du * gm.unrestMul : du)));
     // Armies follow population, warfare skill and the tools to arm them.
     const armed = 0.7 + 0.6 * Math.min(1, res[k + Res.Tools] / (this.pop[c] * 0.1 + 1));
-    const armyTarget = this.pop[c] * 0.12 * PEOPLES[this.ruler[c]].skills.warfare * armed * (gm ? gm.armyMul : 1);
+    // Rich peoples hire soldiers with their gold (the Gildborn field half again as many).
+    const hired = 1 + 0.5 * Math.max(0, extra(PEOPLES[this.ruler[c]], "wealth") - 1);
+    const armyTarget = this.pop[c] * 0.12 * PEOPLES[this.ruler[c]].skills.warfare * armed * hired * (gm ? gm.armyMul : 1);
     this.army[c] += (armyTarget - this.army[c]) * (atWar ? 0.02 : 0.05);
     growForces(this, c, atWar);
     if (!atWar) this.morale[c] = Math.min(1, this.morale[c] + 0.03);
@@ -1542,7 +1604,7 @@ export class Civ {
       raidT: this.raidT, castaways: this.castaways, turretKills: this.turretKills, harbor: this.harbor, dir: this.dir, flags: this.flags, citizens: this.citizens,
       factors: this.factors, score: this.score, pairTier: this.pairTier, tradeVol: this.tradeVol,
       magicBought: this.magicBought, felled: this.felled, birthW: this.birthW,
-      navy: this.navy, air: this.air, armor: this.armor, tech: this.tech, era: this.era,
+      navy: this.navy, air: this.air, armor: this.armor, tech: this.tech, era: this.era, power: this.power,
       airBase: this.airBase, armyBase: this.armyBase, navyBase: this.navyBase, baseDir: this.baseDir,
       navStuck: this.navStuck, navBest: this.navBest, navTx: this.navTx, navTy: this.navTy, navDx: this.navDx, navDy: this.navDy, navOn: this.navOn, navIdle: this.navIdle,
     };

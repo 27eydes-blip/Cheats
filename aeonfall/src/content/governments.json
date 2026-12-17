@@ -520,6 +520,16 @@
     "gloamkin": {
       "autocracy": 0.65,
       "theocracy": 0.35
+    },
+    "mirefolk": {
+      "tribal": 0.4,
+      "assembly": 0.4,
+      "elective": 0.2
+    },
+    "gildborn": {
+      "merchant": 0.5,
+      "oligarchy": 0.35,
+      "monarchy": 0.15
     }
   },
   "titles": {
@@ -608,6 +618,30 @@
         "name": "Keepers of the Veil",
         "color": "#4a3a6a"
       }
+    ],
+    "mirefolk": [
+      {
+        "key": "reed",
+        "name": "Reed Commons",
+        "color": "#b89a48"
+      },
+      {
+        "key": "ferry",
+        "name": "Ferrymen's League",
+        "color": "#4a7a6a"
+      }
+    ],
+    "gildborn": [
+      {
+        "key": "ducat",
+        "name": "Ducat Party",
+        "color": "#e8b830"
+      },
+      {
+        "key": "silk",
+        "name": "Silk Guilds",
+        "color": "#6a2a8a"
+      }
     ]
   },
   "movementWords": {
@@ -679,6 +713,13 @@
     "gloamkin": {
       "autocracy": "Hierophant of the Unblinking Eye",
       "theocracy": "Voice of the Watch"
+    },
+    "gildborn": {
+      "merchant": "Golden Doge",
+      "oligarchy": "First of the Coffers"
+    },
+    "mirefolk": {
+      "tribal": "Reed Elder"
     }
   }
 }

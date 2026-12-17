@@ -662,3 +662,40 @@ Render:
     unit in a full-resolution overlay. The day/night tint is reapplied there with
     `source-atop`.
   - Aircraft lift and shadow offset scale with packed altitude.
+
+## 20. Decisive wars, great powers and the two new peoples
+
+- **Wars** (`sim/civ/war.ts`).
+  - `stepWars` always ends in `decide(winner, loser)`:
+    - siege ≥ 1, or the defender's morale < 0.2 (and not above the attacker's): the attacker
+      wins;
+    - the attacker's morale < 0.2: the defender wins;
+    - after two years, the side with the larger (army + forces) × morale wins. The
+      defender's side also counts its defence multiplier, the attacker's its siege progress.
+  - `decide` razes the losing town (`destroyCity`, a burned ruin) and gives the winner 60% of
+    its stores and 15% of its people. It `annex`es every other town of the losing polity:
+    ruler change, `politics.onConquest`, forces halved, new leader. The polity is then empty
+    and drops out.
+  - `maybeWar` (relations.ts) needs the attacker at 1.3× strength (1× in a feud), 25 or more
+    people, and both towns three or more years old.
+  - The `treaty` ending is kept only for the player's Peace and Marriage powers.
+- **Great powers** (`Civ.doctrine`, run inside `rank()`).
+  - The score d = 0.3·prosperity + 0.2·order + 0.2·era/3 + 0.2·size + 0.1·peace.
+    - prosperity: GDP per person over 1.5× the world mean, clamped to 0–1;
+    - size: the larger of towns/4 and population/240.
+  - g = clamp((d − 0.62) / 0.25), only from era 1 on, and only for two or more towns or 100
+    or more people. `civ.power` eases halfway to g at each ranking. A country is a great power
+    at ≥ 0.5.
+  - `growForces` scales the navy and air targets by 1 + 2.5·power.
+  - `wanted` raises the visible caps by GREAT {ship 10, plane 9, tank 3} × power.
+  - `standOf` gives stands only to the first STANDS {4, 4, 3}. Later units roll out of
+    stand 0 and live on patrol: planes circle the capital, ships patrol off the naval base.
+- **Peoples 6 and 7** (data-driven through `extraSkills`).
+  - `fertility` multiplies the birth weight. `wealth` scales GDP (wealth^1.6), grain imports
+    (0.6·(wealth−1) of need), hired soldiers (1 + 0.5·(wealth−1)) and defence
+    (1 + 0.6·(wealth−1)). `content` adds (content − 1)·0.4 happiness.
+  - Mirefolk: fertility 1.6, settlement 1.4, wealth 0.3, content 1.35.
+  - Gildborn: wealth 2, fertility 0.7, settlement 0.8.
+  - City styles `mirefolk` (`layoutMirefolk`, `reeds`) and `gildborn` (`layoutGildborn`; civic
+    buildings are domed and colonnaded).
+  - Folk species are in `LATER_FOLK` after `FORCE_UNITS`.

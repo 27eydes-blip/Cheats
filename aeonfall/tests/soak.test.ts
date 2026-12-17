@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PEOPLES } from "../src/content/peoples";
 import { Engine } from "../src/sim/engine";
 import type { BrushPower } from "../src/sim/protocol";
 import { Rng } from "../src/sim/rng";
@@ -98,7 +99,7 @@ describe("soak", () => {
       }
       wars += civ.chronicle.filter((ev) => ev.kind === "war").length + warsSeen;
     }
-    expect(peoplesSeen.size).toBe(6);
+    expect(peoplesSeen.size).toBe(PEOPLES.length);
     expect(alliances).toBeGreaterThan(0);
     expect(wars).toBeGreaterThan(0);
   });

@@ -4,6 +4,7 @@
  * (values, trade, borders, culture, leaders, respect); others are memories that accumulate from
  * events and decay slowly (history, recent events, grievances).
  */
+import { TICKS_PER_YEAR } from "../calendar";
 import { PEOPLES, People } from "../../content/peoples";
 import { DIST_SCALE } from "./founding";
 import type { Civ } from "./civ";
@@ -215,8 +216,11 @@ function maybeWar(civ: Civ, a: number, b: number, tier: RelTier, ps: number): vo
   if (d > (naval ? 110 : 70) * DIST_SCALE) return;
   const sa = strength(civ, a);
   const sb = strength(civ, b);
-  if (sa < sb * (tier === RelTier.Feud ? 0.6 : 0.9)) return;
-  if (civ.pop[a] < 12) return;
+  // Every war ends with one nation destroyed: only start one you expect to win.
+  if (sa < sb * (tier === RelTier.Feud ? 1.0 : 1.3)) return;
+  if (civ.pop[a] < 25) return;
+  // Fledgling towns are left to find their feet.
+  if (civ.tick - civ.founded[a] < TICKS_PER_YEAR * 3 || civ.tick - civ.founded[b] < TICKS_PER_YEAR * 3) return;
   const base = tier === RelTier.Feud ? 0.04 : 0.006;
   const gm = civ.politics.modsFor(a);
   const p = base * (0.4 + L.aggression * 1.4) * (1 + civ.unrest[a] * 0.5) * (ps < -80 ? 1.5 : 1) * (1 + (gm ? gm.aggression : 0));

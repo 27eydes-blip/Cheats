@@ -10,7 +10,7 @@ export const SKILL_KEYS = ["mining", "smithing", "farming", "sailing", "trade", 
 export type ValueKey = (typeof VALUE_KEYS)[number];
 export type SkillKey = (typeof SKILL_KEYS)[number];
 export type WarStyle = "walls" | "naval" | "ambush" | "mounted" | "fire";
-export type CityStyle = "stonekin" | "tidewrights" | "greenfolk" | "dunewalkers" | "ashborn" | "gloamkin";
+export type CityStyle = "stonekin" | "tidewrights" | "greenfolk" | "dunewalkers" | "ashborn" | "gloamkin" | "mirefolk" | "gildborn";
 
 export interface Opinion {
   tag: string;
@@ -63,6 +63,8 @@ export const enum People {
   Dunewalkers = 3,
   Ashborn = 4,
   Gloamkin = 5,
+  Mirefolk = 6,
+  Gildborn = 7,
 }
 
 export function extra(p: PeopleDef, key: string): number {
