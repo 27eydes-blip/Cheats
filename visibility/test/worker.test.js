@@ -130,6 +130,29 @@ test('audit has no short-window limit, only the daily per-IP cap', async () => {
 });
 
 
+test('owners signed in to /team have no free check limit on the website', async () => {
+  const { LIMITS } = await import('../src/config.js');
+  const { hashPassword } = await import('../src/cc/auth.js');
+  const env = mkEnv();
+  const net = fakeInternet();
+  const h = await hashPassword('correct horse battery staple');
+  await env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, created_at, active) VALUES ('owner@example.com', 'Owner', 'admin', ?, ?, ?, 1)").bind(h.hash, h.salt, Date.now()).run();
+  await env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, created_at, active) VALUES ('caller@example.com', 'Caller', 'caller', ?, ?, ?, 1)").bind(h.hash, h.salt, Date.now()).run();
+  const signIn = async (email) => {
+    const r = await route(post('/api/cc/login', { email, password: 'correct horse battery staple' }, { 'cf-connecting-ip': '192.0.2.77' }), env, ctx, net);
+    assert.equal(r.status, 200);
+    return r.headers.get('set-cookie').split(';')[0];
+  };
+  const body = { name: 'Acme Plumbing', city: 'Tulsa', industry: 'Plumbing', url: GOOD_HOST };
+  const run = async (headers) => { try { return (await route(post('/api/audit', body, { 'cf-connecting-ip': '192.0.2.60', ...headers }), env, ctx, net)).status; } catch (e) { return e.status; } };
+  const owner = await signIn('owner@example.com');
+  for (let i = 0; i < LIMITS.auditsPerIpPerDay + 2; i++) assert.equal(await run({ cookie: owner }), 200, `owner check ${i + 1}`);
+  const caller = await signIn('caller@example.com');
+  const codes = [];
+  for (let i = 0; i < LIMITS.auditsPerIpPerDay + 1; i++) codes.push(await run({ cookie: caller, 'cf-connecting-ip': '192.0.2.61' }));
+  assert.deepEqual(codes, [...Array(LIMITS.auditsPerIpPerDay).fill(200), 429], 'callers get the visitor limit');
+});
+
 test('home page: pre-compressed Brotli for browsers that accept br, plain file otherwise', async () => {
   const { readFileSync } = await import('node:fs');
   const { brotliDecompressSync } = await import('node:zlib');

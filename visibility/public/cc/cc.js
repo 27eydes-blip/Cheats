@@ -500,12 +500,8 @@ async function viewCall(view, skip, preloaded) {
     a.talkingPoints?.length ? [el('p', { class: 'small muted', text: 'Say this (it is true, from the check):' }), el('ul', { class: 'say' }, a.talkingPoints.map((t) => el('li', { text: t.said })))] : el('p', { text: 'No problems found.' }),
     el('p', { class: 'small' }, el('a', { href: a.reportUrl, target: '_blank', rel: 'noopener', text: 'Open the report (the link you can send)' })));
   if (next.audit) showAudit(next.audit);
-  else if (lead.website) {
-    const btn = el('button', { class: 'btn ghost small', type: 'button', text: 'Run the free check on their website' });
-    const st = el('p', { class: 'form-status', role: 'status' });
-    btn.addEventListener('click', async () => { btn.disabled = true; st.textContent = 'Checking their website (about 20 seconds)…'; try { const r = await api('POST', `/leads/${lead.id}/audit`, {}); showAudit(r); } catch (e) { status(st, e.message, false); btn.disabled = false; } });
-    auditBox.append(btn, st);
-  } else auditBox.append(el('p', { class: 'small muted', text: 'No website on file: add one on the Leads page to run the check.' }));
+  else if (lead.website) checkButton(auditBox, lead.id, next.check, showAudit);
+  else auditBox.append(el('p', { class: 'small muted', text: 'No website on file: add one on the Leads page to run the check.' }));
   card.append(auditBox);
 
   // notes + outcomes
@@ -730,6 +726,16 @@ async function logCallDialog(id, reload) {
     el('p', { class: 'small muted mt-1 m-0', text: 'What happened?' }), outcomes, extra, st));
 }
 
+// The free check button, or why it isn't there. check: { ok, reason } from the server
+// (CALLER_CHECKS in config.js: owners only on /team).
+function checkButton(box, leadId, check, onDone) {
+  if (check && !check.ok) { box.append(el('p', { class: 'small muted', text: check.reason })); return; }
+  const btn = el('button', { class: 'btn ghost small', type: 'button', text: 'Run the free check on their website' });
+  const st = el('p', { class: 'form-status', role: 'status' });
+  btn.addEventListener('click', async () => { btn.disabled = true; st.textContent = 'Checking their website (about 20 seconds)…'; try { const r = await api('POST', `/leads/${leadId}/audit`, {}); onDone(r); } catch (e) { status(st, e.message, false); btn.disabled = false; } });
+  box.append(btn, st);
+}
+
 async function leadDialog(id, reload) {
   const d = await api('GET', `/leads/${id}`);
   const l = d.lead;
@@ -748,6 +754,7 @@ async function leadDialog(id, reload) {
       el('dt', { text: 'Location' }), el('dd', { text: [l.city, l.state].filter(Boolean).join(', ') }), el('dt', { text: 'Local time' }), el('dd', { text: d.window.reason }),
       el('dt', { text: 'Source' }), el('dd', { text: l.source + (l.consent_at ? ' (asked to be contacted)' : '') }),
       d.audit ? [el('dt', { text: 'Free check' }), el('dd', {}, `${d.audit.score ?? '—'}/100 · `, el('a', { href: d.audit.reportUrl, target: '_blank', rel: 'noopener', text: 'report link' }))] : null),
+    !d.audit && l.website ? (() => { const box = el('div', { class: 'mt-1' }); checkButton(box, id, d.check, (r) => put(box, el('p', {}, `Free check: ${r.score ?? 'not scored'}/100 · `, el('a', { href: r.reportUrl, target: '_blank', rel: 'noopener', text: 'report link' })))); return box; })() : null,
     el('div', { class: 'grid-2' },
       el('div', { class: 'field' }, el('label', { for: 'ld-status', text: 'Status' }), sel),
       el('div', { class: 'field' }, el('label', { for: 'ld-state', text: 'State (sets the time zone)' }), state),

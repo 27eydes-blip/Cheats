@@ -1,7 +1,8 @@
 // Public API: the free AI Visibility Check and the contact form.
 
 import { runAudit } from './audit/index.js';
-import { readJson, json, err, enforce, randomToken, str, EMAIL_RE, HttpError } from './http.js';
+import { readJson, json, err, enforce, randomToken, str, EMAIL_RE, HttpError, ipHash as hashIp } from './http.js';
+import { currentUser } from './cc/auth.js';
 import { normPhone } from './audit/extract.js';
 import { sendEmail } from './email.js';
 import { BRAND, LIMITS } from './config.js';
@@ -29,7 +30,9 @@ export async function handleAudit(req, env, ctx, deps = {}) {
     if (contact.phone && !normPhone(contact.phone)) errors.phone = 'Enter a 10-digit US phone number.';
     if (Object.keys(errors).length) return json({ ok: false, errors }, 400);
   }
-  const ipHash = await enforce(env, req, 'audit', [[LIMITS.auditsPerIpPerDay, 86400]]);
+  // Tristan (2026-12-17): the owners (signed in to /team on this browser) have no limit here either
+  const me = await currentUser(req, env).catch(() => null);
+  const ipHash = me?.role === 'admin' ? await hashIp(req, env) : await enforce(env, req, 'audit', [[LIMITS.auditsPerIpPerDay, 86400]]);
   const result = await runAudit(body, { env, ...deps });
   if (!result.ok) return json(result, result.errors ? 400 : 422);
 

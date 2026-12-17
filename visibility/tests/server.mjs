@@ -11,6 +11,11 @@ import { makeD1 } from '../test/d1shim.js';
 import { fakeInternet, GOOD_HOST, BAD_HOST } from '../test/fixtures.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { assignByNiche } from '../src/cc/api.js';
+import { LIMITS } from '../src/config.js';
+
+// the browser tests run many public free checks from one address (127.0.0.1); the real visitor
+// limit (LIMITS.auditsPerIpPerDay) is covered by the unit tests in test/worker.test.js
+LIMITS.auditsPerIpPerDay = 1000;
 
 export const SEED_PASSWORD = 'test-password-123';
 

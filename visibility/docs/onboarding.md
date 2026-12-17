@@ -17,7 +17,7 @@ Many local businesses have problems that make them hard to read: a website that 
 
 - Sign in at `/team/`. Tap **Next lead**. One lead at a time.
 - Check the compliance pill. Don't call outside calling hours. The DNC list blocks numbers for you.
-- Run the free check, read the script, dial, log the outcome with one tap, add a note.
+- Read the free check if the owners ran one, read the script, dial, log the outcome with one tap, add a note.
 - Goals: **60 calls a day, 10 conversations a day, 5 meetings booked a week** (set in config, admins can change yours).
 - Your stats, streak and the weekly leaderboard are on the **Leaderboard** tab.
 
