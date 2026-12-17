@@ -73,10 +73,10 @@ function factor(civ: Civ, a: number, b: number, f: Factor): number {
 }
 
 describe("peoples content", () => {
-  it("validates, and has eight peoples with distinct styles and skills in range", () => {
+  it("validates, and has eleven peoples with distinct styles and skills in range", () => {
     expect(validatePeoples()).toEqual([]);
-    expect(PEOPLES.length).toBe(8);
-    expect(new Set(PEOPLES.map((p) => p.cityStyle)).size).toBe(8);
+    expect(PEOPLES.length).toBe(11);
+    expect(new Set(PEOPLES.map((p) => p.cityStyle)).size).toBe(11);
     for (const p of PEOPLES) {
       for (const v of Object.values(p.skills)) {
         expect(v).toBeGreaterThanOrEqual(0.3);
@@ -90,11 +90,18 @@ describe("peoples content", () => {
   });
 
   it("each people excels at something different", () => {
-    const best = PEOPLES.map((p) => Object.entries(p.skills).sort((a, b) => b[1] - a[1])[0][0]);
-    // Eight peoples, eight skills: only the two merchant peoples (Dunewalkers, Gildborn) share theirs.
-    expect(new Set(best).size).toBe(7);
-    expect(best.filter((s) => s === "trade").length).toBe(2);
-    expect(best.filter((s) => s !== "trade").length).toBe(new Set(best.filter((s) => s !== "trade")).size);
+    // Eleven peoples share eight skills, so no two may have the same overall profile: every pair
+    // differs clearly across their skills (the closest pair, Greenfolk and Mirefolk, is 0.99 apart).
+    const keys = Object.keys(PEOPLES[0].skills) as (keyof (typeof PEOPLES)[0]["skills"])[];
+    for (let i = 0; i < PEOPLES.length; i++) {
+      for (let j = i + 1; j < PEOPLES.length; j++) {
+        const d = Math.hypot(...keys.map((k) => PEOPLES[i].skills[k] - PEOPLES[j].skills[k]));
+        expect(d, `${PEOPLES[i].key} vs ${PEOPLES[j].key}`).toBeGreaterThan(0.9);
+      }
+    }
+    // Every skill is someone's best.
+    const best = new Set(PEOPLES.map((p) => Object.entries(p.skills).sort((a, b) => b[1] - a[1])[0][0]));
+    expect(best.size).toBe(keys.length);
   });
 
   it("static attitudes are explained by named parts", () => {
@@ -442,28 +449,41 @@ describe("war", () => {
     expect(civ.chronicle.some((e) => e.kind === "conquest" && /no more/.test(e.text))).toBe(true);
   });
 
-  it("the beaten nation's other towns are annexed by the winner", () => {
+  it("a beaten nation loses the town but lives on in its other towns", () => {
     const civ = makeCiv();
     const a = civ.foundCity(People.Dunewalkers, 31, 20, 100);
     const b = civ.foundCity(People.Greenfolk, 31, 50, 100);
     const c = civ.foundCity(People.Greenfolk, 11, 60, 100);
-    civ.politics.join(civ.politics.polityOf(b)!, c);
     const pol = civ.politics.polityOf(b)!.id;
+    expect(civ.politics.polityOf(c)!.id).toBe(pol); // one Greenfolk nation
     civ.army[a] = 80;
     civ.army[b] = 4;
+    civ.army[c] = 0;
     declareWar(civ, a, b, "a test");
     runWar(civ);
     expect(civ.alive[b]).toBe(0);
     expect(civ.alive[c]).toBe(1);
-    expect(civ.politics.byId(pol)).toBeUndefined();
-    expect(civ.politics.polityOf(c)).toBe(civ.politics.polityOf(a));
-    expect(civ.ruler[c]).toBe(People.Dunewalkers);
-    expect(civ.people[c]).toBe(People.Greenfolk);
+    expect(civ.politics.byId(pol)).toBeDefined();
+    expect(civ.ruler[c]).toBe(People.Greenfolk);
+    expect(civ.chronicle.some((e) => e.kind === "conquest" && /fights on with 1 town/.test(e.text))).toBe(true);
   });
 
-  it("every war has a winner: even a stalemate ends with one nation destroyed", () => {
+  it("every people is one nation with one name, and never wars on itself", () => {
+    const civ = makeCiv();
+    const a = civ.foundCity(People.Stonekin, 31, 20, 60);
+    const b = civ.foundCity(People.Stonekin, 31, 70, 60);
+    const g = civ.foundCity(People.Greenfolk, 100, 40, 60);
+    expect(civ.politics.polityOf(a)).toBe(civ.politics.polityOf(b));
+    expect(civ.politics.polityOf(a)!.name).toMatch(/the Stonekin$/);
+    expect(civ.politics.polityOf(g)).not.toBe(civ.politics.polityOf(a));
+    expect(declareWar(civ, a, b, "a test")).toBeNull();
+    civ.rank();
+    expect(civ.rankings.filter((r) => r.people === People.Stonekin).length).toBe(1);
+  });
+
+  it("every war has a winner: even a stalemate ends with one side's town destroyed", () => {
     for (const [x, y] of [[20, 20], [30, 25], [12, 18]]) {
-      const { civ, a, b } = warCiv(People.Stonekin, People.Stonekin, x, y);
+      const { civ, a, b } = warCiv(People.Stonekin, People.Ashborn, x, y);
       runWar(civ, 1200 * 4);
       expect(civ.wars.length).toBe(0);
       expect(civ.alive[a] + civ.alive[b]).toBe(1);

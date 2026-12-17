@@ -530,6 +530,20 @@
       "merchant": 0.5,
       "oligarchy": 0.35,
       "monarchy": 0.15
+    },
+    "lumenari": {
+      "republic": 0.45,
+      "constitutional": 0.3,
+      "assembly": 0.25
+    },
+    "saltreavers": {
+      "elective": 0.45,
+      "junta": 0.3,
+      "tribal": 0.25
+    },
+    "cloudsworn": {
+      "theocracy": 0.7,
+      "assembly": 0.3
     }
   },
   "titles": {
@@ -642,6 +656,42 @@
         "name": "Silk Guilds",
         "color": "#6a2a8a"
       }
+    ],
+    "lumenari": [
+      {
+        "key": "lens",
+        "name": "Lens Society",
+        "color": "#7ad8ff"
+      },
+      {
+        "key": "cog",
+        "name": "Cogwrights",
+        "color": "#c8a050"
+      }
+    ],
+    "saltreavers": [
+      {
+        "key": "oar",
+        "name": "Oar Brotherhood",
+        "color": "#c83a3a"
+      },
+      {
+        "key": "keel",
+        "name": "Keel Council",
+        "color": "#8a8a8a"
+      }
+    ],
+    "cloudsworn": [
+      {
+        "key": "bell",
+        "name": "Order of the Bell",
+        "color": "#f0b030"
+      },
+      {
+        "key": "mist",
+        "name": "Mist Walkers",
+        "color": "#8a8ae8"
+      }
     ]
   },
   "movementWords": {
@@ -720,6 +770,17 @@
     },
     "mirefolk": {
       "tribal": "Reed Elder"
+    },
+    "lumenari": {
+      "republic": "First Scholar",
+      "constitutional": "Chancellor of the Lyceum"
+    },
+    "saltreavers": {
+      "elective": "Sea King",
+      "junta": "Admiral of the Storm"
+    },
+    "cloudsworn": {
+      "theocracy": "High Abbot"
     }
   }
 }

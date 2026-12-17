@@ -116,6 +116,12 @@ export const STYLES: Record<string, PeopleStyle> = {
   mirefolk:    { body: [32,192,228], trim: [216,194,122], hair: [70,50,32],    hat: 'wide',   tool: 'fork' },
   // Merchant princes: violet silk, gold trim and a gold circlet.
   gildborn:    { body: [106,30,138], trim: [255,213,74],  hair: [230,196,120], hat: 'cap',    tool: 'none' },
+  // Scholars: rose robe, ink-blue trim and cap.
+  lumenari:    { body: [240,112,192], trim: [42,42,106],  hair: [90,60,40],    hat: 'cap',    tool: 'none' },
+  // Sea raiders: blood-red jerkin, bone-white bandana, axe.
+  saltreavers: { body: [128,16,16],  trim: [232,224,208], hair: [200,160,90],  hat: 'cap',    tool: 'axe' },
+  // Sky monks: periwinkle robe, saffron hood, staff.
+  cloudsworn:  { body: [160,160,240], trim: [240,176,48],  hair: [40,30,30],    hat: 'cowl',   tool: 'staff' },
 };
 
 /** The style of a people by key; armed citizens (soldiers, guards) carry the iron-tipped staff. */

@@ -318,19 +318,37 @@ export class Politics {
     return Object.keys(w)[0];
   }
 
-  /** A new city: joins the Dunes federation or becomes a state of its own. */
+  /** A new city joins its people's nation; the first city of a people founds that nation. */
   onFound(c: number, type?: string): Polity {
-    const { env } = this;
-    const ruler = env.ruler(c);
-    if (ruler === People.Dunewalkers && (!type || GOV_TYPES[type]?.federal)) {
-      const fed = this.polities.find((p) => p.rep && p.people === People.Dunewalkers);
-      if (fed) {
-        this.join(fed, c);
-        return fed;
-      }
+    const ruler = this.env.ruler(c);
+    const home = this.nationOf(ruler);
+    if (home) {
+      this.join(home, c);
+      return home;
     }
-    const p = this.create(type ?? this.pickType(ruler), ruler, c);
-    return p;
+    return this.create(type ?? this.pickType(ruler), ruler, c);
+  }
+
+  /** The one nation of a people (the largest state it rules, if several were ever made). */
+  nationOf(people: number): Polity | undefined {
+    let best: Polity | undefined;
+    for (const p of this.polities) if (p.people === people && (!best || p.cities.length > best.cities.length)) best = p;
+    return best;
+  }
+
+  /**
+   * Every people is one nation under one name: towns of a people sit in its nation, and a
+   * conquered town joins the nation of the people that now rules it. Mends older saves too.
+   */
+  unite(): void {
+    for (let c = 0; c < this.cityPol.length; c++) {
+      if (!this.env.alive(c)) continue;
+      const ruler = this.env.ruler(c);
+      const home = this.nationOf(ruler);
+      if (!home) this.create(this.pickType(ruler), ruler, c);
+      else if (this.cityPol[c] !== home.id) this.join(home, c);
+    }
+    for (const p of this.polities) p.name = this.stateName(p);
   }
 
   create(type: string, people: number, capital: number): Polity {
@@ -375,8 +393,9 @@ export class Politics {
   }
 
   stateName(p: Polity): string {
-    if (p.rep) return "Republic of the Dunes";
-    const city = this.env.cityName(p.capital);
+    if (p.rep && p.people === People.Dunewalkers) return "Republic of the Dunes";
+    // One name per people: the form of government, then the people.
+    const city = `the ${PEOPLES[p.people]?.name ?? this.env.cityName(p.capital)}`;
     switch (p.type) {
       case "monarchy": return `Kingdom of ${city}`;
       case "elective": return `Elective Crown of ${city}`;
@@ -389,7 +408,8 @@ export class Politics {
       case "autocracy": return `Dominion of ${city}`;
       case "oneparty": return `${p.movement?.name ?? "Movement"} State of ${city}`;
       case "constitutional": return `Constitutional Republic of ${city}`;
-      default: return `${city} Council`;
+      case "tribal": return `Tribes of ${city}`;
+      default: return `Council of ${city}`;
     }
   }
 
@@ -460,6 +480,7 @@ export class Politics {
 
   // -------------------------------------------------------------- main loop
   step(tick: number): void {
+    if (tick % TICKS_PER_SEASON === 0) this.unite();
     for (const p of [...this.polities]) {
       if ((tick + p.id * 37) % TICKS_PER_SEASON !== 0) continue;
       this.season(p);

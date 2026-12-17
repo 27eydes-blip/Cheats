@@ -82,6 +82,9 @@ FORCE_UNITS.forEach((f, k) => {
 export const LATER_FOLK: readonly { key: string; name: string; people: number; speed: number }[] = [
   { key: "mirefolk", name: "Mirefolk", people: 6, speed: 0.044 },
   { key: "gildborn", name: "Gildborn", people: 7, speed: 0.042 },
+  { key: "lumenari", name: "Lumenari", people: 8, speed: 0.044 },
+  { key: "saltreavers", name: "Saltreavers", people: 9, speed: 0.05 },
+  { key: "cloudsworn", name: "Cloudsworn", people: 10, speed: 0.043 },
 ];
 const laterBase = SPECIES.length;
 LATER_FOLK.forEach((f, k) => {

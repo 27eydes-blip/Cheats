@@ -1506,6 +1506,544 @@
      "diplomacy": 0.5
     }
    ]
+  },
+  {
+   "id": 8,
+   "key": "lumenari",
+   "name": "Lumenari",
+   "lore": "Lamp-lit scholars who grind lenses, chart the stars and tinker with engines. They out-think and out-invent everyone, and are first to every new age.",
+   "homeland": [
+    "Grass",
+    "Autumn",
+    "Hills",
+    "Taiga"
+   ],
+   "values": {
+    "pride": 0.6,
+    "curiosity": 1,
+    "piety": 0.2,
+    "greed": 0.4,
+    "honor": 0.6,
+    "secrecy": 0.3,
+    "freedom": 0.7
+   },
+   "skills": {
+    "mining": 0.9,
+    "smithing": 1.9,
+    "farming": 0.8,
+    "sailing": 1,
+    "trade": 1.2,
+    "herbalism": 1,
+    "warfare": 0.7,
+    "magic": 1.3
+   },
+   "extraSkills": {
+    "research": 2,
+    "industry": 1.6,
+    "settlement": 1
+   },
+   "war": {
+    "style": "engines",
+    "attack": 1,
+    "defense": 1.1
+   },
+   "traits": [
+    "knowledge",
+    "inventor",
+    "metalwork",
+    "curious"
+   ],
+   "likes": [
+    {
+     "tag": "knowledge",
+     "weight": 14,
+     "why": "prizes learning"
+    },
+    {
+     "tag": "inventor",
+     "weight": 10,
+     "why": "builds clever machines"
+    },
+    {
+     "tag": "trader",
+     "weight": 6,
+     "why": "brings books from afar"
+    }
+   ],
+   "dislikes": [
+    {
+     "tag": "cult",
+     "weight": 10,
+     "why": "bows to a dark cult"
+    },
+    {
+     "tag": "raider",
+     "weight": 10,
+     "why": "burns libraries"
+    },
+    {
+     "tag": "fire",
+     "weight": 6,
+     "why": "plays with wild fire"
+    }
+   ],
+   "weaknesses": [
+    "Weak soldiers early on (0.7)",
+    "Poor farmers (0.8)"
+   ],
+   "cityStyle": "lumenari",
+   "phonemes": {
+    "start": [
+     "Lum",
+     "Quill",
+     "Lens",
+     "Astr",
+     "Cog",
+     "Vell",
+     "Orr",
+     "Brass",
+     "Sext",
+     "Ink"
+    ],
+    "mid": [
+     "a",
+     "e",
+     "i",
+     "o",
+     ""
+    ],
+    "end": [
+     "wick",
+     "hold",
+     "spire",
+     "gate",
+     "bury",
+     "lume",
+     "mark",
+     "stead"
+    ],
+    "words": [
+     "Lens",
+     "Quill",
+     "Lantern",
+     "Compass",
+     "Brass",
+     "Cog",
+     "Prism",
+     "Orrery",
+     "Sextant",
+     "Ink",
+     "Gear",
+     "Beacon",
+     "Abacus",
+     "Astrolabe"
+    ],
+    "suffix": [
+     "hold",
+     "spire",
+     "lume",
+     "gate",
+     "stead",
+     "mark",
+     "hall",
+     "bury",
+     "works",
+     "lyceum",
+     "tower",
+     "reach"
+    ]
+   },
+   "palette": {
+    "folk": {
+     "hat": "#2a2a6a",
+     "body": "#f070c0"
+    },
+    "skin": "#e0b48a",
+    "cloth": "#c04a90",
+    "accent": "#7ad8ff",
+    "banner": [
+     "#2a2a6a",
+     "#f070c0"
+    ]
+   },
+   "leaders": [
+    {
+     "title": "First Scholar",
+     "aggression": 0.2,
+     "generosity": 0.6,
+     "diplomacy": 0.8
+    },
+    {
+     "title": "Lord Inventor",
+     "aggression": 0.4,
+     "generosity": 0.4,
+     "diplomacy": 0.6
+    },
+    {
+     "title": "Keeper of Lenses",
+     "aggression": 0.15,
+     "generosity": 0.5,
+     "diplomacy": 0.7
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "key": "saltreavers",
+   "name": "Saltreavers",
+   "lore": "Sea raiders of the storm coasts. Their longships are the fastest on any sea, and every shore within a week's sailing pays them tribute or burns.",
+   "homeland": [
+    "Sand",
+    "Shallow",
+    "Tundra",
+    "Taiga"
+   ],
+   "values": {
+    "pride": 0.8,
+    "curiosity": 0.6,
+    "piety": 0.3,
+    "greed": 0.8,
+    "honor": 0.3,
+    "secrecy": 0.4,
+    "freedom": 0.9
+   },
+   "skills": {
+    "mining": 0.6,
+    "smithing": 1,
+    "farming": 0.5,
+    "sailing": 2,
+    "trade": 0.8,
+    "herbalism": 0.5,
+    "warfare": 1.8,
+    "magic": 0.3
+   },
+   "extraSkills": {
+    "raiding": 2,
+    "naval": 2,
+    "fishing": 1.6,
+    "coldSurvival": 1.3,
+    "settlement": 0.9
+   },
+   "war": {
+    "style": "naval",
+    "attack": 1.5,
+    "defense": 0.8
+   },
+   "traits": [
+    "raider",
+    "searaider",
+    "sailor",
+    "free"
+   ],
+   "likes": [
+    {
+     "tag": "raider",
+     "weight": 10,
+     "why": "knows the joy of plunder"
+    },
+    {
+     "tag": "free",
+     "weight": 8,
+     "why": "bends the knee to no one"
+    },
+    {
+     "tag": "sailor",
+     "weight": 6,
+     "why": "loves the sea"
+    }
+   ],
+   "dislikes": [
+    {
+     "tag": "walls",
+     "weight": 8,
+     "why": "hides behind walls"
+    },
+    {
+     "tag": "pious",
+     "weight": 6,
+     "why": "prays instead of fighting"
+    },
+    {
+     "tag": "embargo",
+     "weight": 10,
+     "why": "closes its harbours"
+    }
+   ],
+   "weaknesses": [
+    "Poor farmers (0.5)",
+    "Weak defenders (0.8)"
+   ],
+   "cityStyle": "saltreavers",
+   "phonemes": {
+    "start": [
+     "Skar",
+     "Brin",
+     "Hald",
+     "Grim",
+     "Wrack",
+     "Tor",
+     "Eld",
+     "Skell",
+     "Rav",
+     "Storm"
+    ],
+    "mid": [
+     "a",
+     "e",
+     "i",
+     ""
+    ],
+    "end": [
+     "vik",
+     "strand",
+     "holm",
+     "ness",
+     "fjord",
+     "wick",
+     "skerry",
+     "haven"
+    ],
+    "words": [
+     "Brine",
+     "Gull",
+     "Wrack",
+     "Storm",
+     "Keel",
+     "Oar",
+     "Gale",
+     "Skerry",
+     "Tide",
+     "Salt",
+     "Raven",
+     "Kraken",
+     "Shingle",
+     "Driftwood"
+    ],
+    "suffix": [
+     "vik",
+     "strand",
+     "holm",
+     "ness",
+     "fjord",
+     "skerry",
+     "haven",
+     "landing",
+     "reach",
+     "stack"
+    ]
+   },
+   "palette": {
+    "folk": {
+     "hat": "#e8e0d0",
+     "body": "#801010"
+    },
+    "skin": "#d9a77e",
+    "cloth": "#5a1a1a",
+    "accent": "#e8e0d0",
+    "banner": [
+     "#1a1a1a",
+     "#c83a3a"
+    ]
+   },
+   "leaders": [
+    {
+     "title": "Sea King",
+     "aggression": 0.8,
+     "generosity": 0.3,
+     "diplomacy": 0.3
+    },
+    {
+     "title": "Reaver Queen",
+     "aggression": 0.7,
+     "generosity": 0.4,
+     "diplomacy": 0.4
+    },
+    {
+     "title": "Admiral of the Storm",
+     "aggression": 0.6,
+     "generosity": 0.3,
+     "diplomacy": 0.5
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "key": "cloudsworn",
+   "name": "Cloudsworn",
+   "lore": "Monks of the sky temples, who live above the clouds on the highest peaks. They do not start wars, but their wards and old magic make them nearly impossible to beat.",
+   "homeland": [
+    "Mountain",
+    "Hills",
+    "Snow",
+    "Tundra"
+   ],
+   "values": {
+    "pride": 0.3,
+    "curiosity": 0.7,
+    "piety": 1,
+    "greed": 0.05,
+    "honor": 0.95,
+    "secrecy": 0.5,
+    "freedom": 0.5
+   },
+   "skills": {
+    "mining": 0.8,
+    "smithing": 0.7,
+    "farming": 0.9,
+    "sailing": 0.3,
+    "trade": 0.6,
+    "herbalism": 1.6,
+    "warfare": 0.9,
+    "magic": 2
+   },
+   "extraSkills": {
+    "ward": 2,
+    "coldSurvival": 1.8,
+    "healing": 1.5,
+    "settlement": 0.9,
+    "content": 1.15
+   },
+   "war": {
+    "style": "ward",
+    "attack": 0.8,
+    "defense": 2
+   },
+   "traits": [
+    "pious",
+    "peaceful",
+    "healer",
+    "oathkeeper"
+   ],
+   "likes": [
+    {
+     "tag": "peaceful",
+     "weight": 12,
+     "why": "keeps the peace"
+    },
+    {
+     "tag": "pious",
+     "weight": 10,
+     "why": "keeps faith"
+    },
+    {
+     "tag": "healer",
+     "weight": 8,
+     "why": "heals the sick"
+    }
+   ],
+   "dislikes": [
+    {
+     "tag": "raider",
+     "weight": 14,
+     "why": "raids and plunders"
+    },
+    {
+     "tag": "oathbreaker",
+     "weight": 12,
+     "why": "breaks its word"
+    },
+    {
+     "tag": "cult",
+     "weight": 8,
+     "why": "bows to a dark cult"
+    }
+   ],
+   "weaknesses": [
+    "Few sailors (0.3)",
+    "Slow to grow (0.9)"
+   ],
+   "cityStyle": "cloudsworn",
+   "phonemes": {
+    "start": [
+     "Sky",
+     "Cloud",
+     "Hal",
+     "Zen",
+     "Mist",
+     "Ar",
+     "Sor",
+     "Lum",
+     "Vey",
+     "Ond"
+    ],
+    "mid": [
+     "a",
+     "e",
+     "o",
+     ""
+    ],
+    "end": [
+     "peak",
+     "sanctum",
+     "rest",
+     "height",
+     "vault",
+     "cloister",
+     "summit",
+     "spire"
+    ],
+    "words": [
+     "Cloud",
+     "Mist",
+     "Sky",
+     "Bell",
+     "Lotus",
+     "Lantern",
+     "Crane",
+     "Silence",
+     "Dawn",
+     "Snowpeak",
+     "Prayer",
+     "Incense",
+     "Stillwater",
+     "Wind"
+    ],
+    "suffix": [
+     "peak",
+     "sanctum",
+     "rest",
+     "height",
+     "vault",
+     "cloister",
+     "summit",
+     "temple",
+     "steps",
+     "gate"
+    ]
+   },
+   "palette": {
+    "folk": {
+     "hat": "#f0b030",
+     "body": "#a0a0f0"
+    },
+    "skin": "#e0b48a",
+    "cloth": "#8a8ae0",
+    "accent": "#f0b030",
+    "banner": [
+     "#4a4aa0",
+     "#f0b030"
+    ]
+   },
+   "leaders": [
+    {
+     "title": "High Abbot",
+     "aggression": 0.05,
+     "generosity": 0.8,
+     "diplomacy": 0.9
+    },
+    {
+     "title": "Keeper of the Bell",
+     "aggression": 0.1,
+     "generosity": 0.7,
+     "diplomacy": 0.8
+    },
+    {
+     "title": "Warden of the Wards",
+     "aggression": 0.25,
+     "generosity": 0.5,
+     "diplomacy": 0.6
+    }
+   ]
   }
  ]
 }

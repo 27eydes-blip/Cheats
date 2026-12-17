@@ -824,6 +824,31 @@ Phase 3: behaviour.
 - Screenshots: `nations-mirefolk-phone.png`, `nations-gildborn-phone.png`,
   `nations-great-power-phone.png`.
 
+## One nation per people, and three new peoples ✅ (2026-12-17)
+
+- Every people is one nation with one name: "Assembly of the Greenfolk", "Kingdom of the
+  Saltreavers", and so on. New towns join it, and it never wars on itself.
+- Losing a war costs the town, not the nation. The town burns and the nation fights on in
+  its other towns; it is gone only when its last town falls.
+- Three new peoples:
+  - **Lumenari**: scholars and inventors. Fastest research, early jets and battleships.
+  - **Saltreavers**: sea raiders. Fast navy, coastal raids for loot.
+  - **Cloudsworn**: sky-temple monks. Peaceful, never start wars, and temple wards make
+    them very hard to beat.
+- Balance:
+  - Friendly towns at peace slowly grow into allies.
+  - A nation down to its last town fights one war at a time.
+- Tests: 194/194 pass. Some test specs changed to match the new rules:
+  - the war tests: a town is lost, not the nation;
+  - there are 11 peoples;
+  - the skill test now checks that every people's profile is distinct.
+  New tests cover:
+  - Lumenari research;
+  - Saltreaver raids;
+  - Cloudsworn defence, with a control that raiders in a feud do declare war.
+- Bench: 512 world, 20 towns, 1.1 ms/tick at 30 ticks/s.
+- Screenshots: `lumenari-town.png`, `saltreavers-harbour.png`, `cloudsworn-temple.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

@@ -3,7 +3,7 @@
  * chronicle, divine actions, and the views sent to the UI. Relations live in relations.ts, war and
  * raids in war.ts, folk movement in folk.ts. Deterministic: all randomness from `rng`.
  */
-import { PEOPLES, People, extra, personName, placeName } from "../../content/peoples";
+import { PEOPLES, People, extra, personName, placeName, seafaring } from "../../content/peoples";
 import { ANIMAL, ANIMAL_LIST, variantOf } from "../../content/animals";
 import { habitatOk } from "../agents";
 import { folkSpecies, CARAVAN_SPECIES, SHIP_SPECIES } from "../../content/species";
@@ -937,12 +937,12 @@ export class Civ {
     if (snowF > 0.2) cold = snowF * (p === People.Ashborn ? 0.45 : p === People.Dunewalkers ? 0.35 : p === People.Stonekin ? 0.05 : 0.15);
     const cityTile = Math.floor(this.y[c]) * world.w + Math.floor(this.x[c]);
     const flooded = world.cover[cityTile] === Cover.Flood || floodF > 0.25;
-    if (flooded && p !== People.Tidewrights) res[k + Res.Food] *= 0.9; // stores spoil in the flood
+    if (flooded && !seafaring(p)) res[k + Res.Food] *= 0.9; // stores spoil in the flood
     const frozen = this.harbor[c] >= 0 && world.cover[this.harbor[c]] === Cover.Ice;
     // Happiness and unrest.
     const target = 0.5 + (starving ? -0.3 : 0.12) + homeF * 0.15 + Math.min(0.1, res[k + Res.Goods] / (this.pop[c] * 4 + 10))
       + (this.blessT[c] > tick ? 0.2 : 0) - (this.curseT[c] > tick ? 0.25 : 0) - (atWar ? 0.12 : 0) - cold
-      - (flooded && p !== People.Tidewrights ? 0.08 : 0) - (p === People.Ashborn && res[k + Res.Mana] < 1 ? 0.08 : 0)
+      - (flooded && !seafaring(p) ? 0.08 : 0) - (p === People.Ashborn && res[k + Res.Mana] < 1 ? 0.08 : 0)
       - (this.blended[c] ? 0.08 : 0) + (gm ? gm.happy : 0)
       // Contentment: the Mirefolk are cheerful with almost nothing.
       + (extra(P, "content") - 1) * 0.4;
@@ -1186,7 +1186,7 @@ export class Civ {
       if (s > bestS) {
         bestS = s;
         best = b;
-        bestSea = sea && (d > LAND_TRADE_RANGE * 0.6 || this.people[a] === People.Tidewrights || this.people[b] === People.Tidewrights);
+        bestSea = sea && (d > LAND_TRADE_RANGE * 0.6 || seafaring(this.people[a]) || seafaring(this.people[b]));
       }
     }
     if (best >= 0) this.pathQueue.push({ a, b: best, sea: bestSea });
@@ -1643,6 +1643,7 @@ export class Civ {
     this.rankings = j.rankings ?? [];
     if (j.gov) this.politics.restoreJSON(j.gov);
     else for (let c = 0; c < MAX_CITIES; c++) if (this.alive[c]) this.politics.onFound(c); // older saves
+    this.politics.unite(); // one nation per people, for saves from before that rule
   }
 }
 

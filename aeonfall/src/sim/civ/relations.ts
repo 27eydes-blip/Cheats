@@ -5,7 +5,7 @@
  * events and decay slowly (history, recent events, grievances).
  */
 import { TICKS_PER_YEAR } from "../calendar";
-import { PEOPLES, People } from "../../content/peoples";
+import { PEOPLES, People, extra, seafaring } from "../../content/peoples";
 import { DIST_SCALE } from "./founding";
 import type { Civ } from "./civ";
 import { declareWar, warBetween } from "./war";
@@ -38,7 +38,13 @@ export function resetPair(civ: Civ, a: number, b: number): void {
 
 /** Total military weight of a city (used for respect and war decisions). */
 export function strength(civ: Civ, c: number): number {
-  return civ.army[c] * PEOPLES[civ.ruler[c]].war.attack * (0.5 + civ.morale[c] * 0.5) + civ.tier[c] * 2;
+  return civ.army[c] * PEOPLES[civ.ruler[c]].war.attack * (0.5 + civ.morale[c] * 0.5) + civ.tier[c] * 2 + wardGuard(civ, c);
+}
+
+/** Sky-monk temple wards: every monk at prayer holds the gate, soldiers or not. */
+export function wardGuard(civ: Civ, c: number): number {
+  const P = PEOPLES[civ.ruler[c]];
+  return P.war.style === "ward" ? civ.pop[c] * 0.3 * extra(P, "ward") : 0;
 }
 
 /** Goodwill between a and b from shared enemies: a common war counts most, a common rival a little. */
@@ -90,6 +96,8 @@ export function updateRelationsRow(civ: Civ, a: number): void {
     F[k + Factor.Borders] = border;
     F[k + Factor.Culture] = civ.people[a] === civ.people[b] ? 25 : pa === pb ? 15 : civ.people[b] === pa ? 6 : 0;
     F[k + Factor.History] *= DECAY.history;
+    // Old friends grow closer: years of peace between friendly towns slowly ripen into alliance.
+    if (civ.pairTier[ab] >= RelTier.Friendly && !warBetween(civ, a, b)) F[k + Factor.History] += 0.2;
     F[k + Factor.Events] *= DECAY.events;
     F[k + Factor.Grievance] *= DECAY.grievance;
     // Leaders: diplomats smooth things over, warlords don't; generous neighbours are welcome
@@ -205,14 +213,17 @@ function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function maybeWar(civ: Civ, a: number, b: number, tier: RelTier, ps: number): void {
+export function maybeWar(civ: Civ, a: number, b: number, tier: RelTier, ps: number): void {
   if (civ.ruler[a] === People.Gloamkin) return; // the rim never strikes first
+  if (PEOPLES[civ.ruler[a]].war.style === "ward") return; // nor do the sky monks
   const L = civ.leaderArch(a);
   let warsA = 0;
   for (const w of civ.wars) if (w.a === a || w.b === a) warsA++;
   if (warsA >= 2 || civ.wars.length >= 16) return;
+  // A nation down to one town fights one war at a time.
+  if (warsA >= 1 && (civ.politics.byId(civ.politics.cityPol[a])?.cities.length ?? 1) <= 1) return;
   const d = civ.dist(a, b);
-  const naval = civ.ruler[a] === People.Tidewrights && civ.canSail(a, b);
+  const naval = seafaring(civ.ruler[a]) && civ.canSail(a, b);
   if (d > (naval ? 110 : 70) * DIST_SCALE) return;
   const sa = strength(civ, a);
   const sb = strength(civ, b);

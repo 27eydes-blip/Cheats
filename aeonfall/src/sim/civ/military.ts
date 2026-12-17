@@ -12,7 +12,7 @@
  * enemy's streets, war machines patrol and shell besieged towns. Shots and bombs are queued on
  * civ.booms and drawn by the forces layer.
  */
-import { PEOPLES } from "../../content/peoples";
+import { PEOPLES, extra } from "../../content/peoples";
 import { WARMACHINE_SPECIES, WARPLANE_SPECIES, WARSHIP_SPECIES } from "../../content/species";
 import { Feature, Ground, isWater } from "../constants";
 import { Cover } from "../seasons";
@@ -54,7 +54,7 @@ export function growForces(civ: Civ, c: number, atWar: boolean): void {
   const pop = civ.pop[c];
   const era = civ.era[c];
   const em = eraMul(era);
-  civ.tech[c] += pop * 0.01 * (1 + civ.tier[c] * 0.15) * (0.6 + 0.2 * (P.skills.smithing + P.skills.magic));
+  civ.tech[c] += pop * 0.01 * (1 + civ.tier[c] * 0.15) * (0.6 + 0.2 * (P.skills.smithing + P.skills.magic)) * extra(P, "research");
   const war = P.skills.warfare;
   const g = 1 + 2.5 * civ.power[c];
   const navyT = openSea(civ, c) ? pop * 0.05 * (0.5 + 0.5 * P.skills.sailing) * em * g : 0;

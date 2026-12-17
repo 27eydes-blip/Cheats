@@ -699,3 +699,37 @@ Render:
   - City styles `mirefolk` (`layoutMirefolk`, `reeds`) and `gildborn` (`layoutGildborn`; civic
     buildings are domed and colonnaded).
   - Folk species are in `LATER_FOLK` after `FORCE_UNITS`.
+
+## 21. One nation per people, losing towns, and three more peoples
+
+- **One nation per people** (`Politics.nationOf`, `Politics.unite` in `sim/civ/gov.ts`).
+  - Every town of a people belongs to that people's single nation. `onFound` joins it, and
+    `unite()` runs each season and after a load, so stray states are folded back in.
+  - The name is "<Type> of the <People>", e.g. "Assembly of the Greenfolk". The Dunewalkers'
+    federal republic stays "Republic of the Dunes".
+  - Towns of one nation never war on each other (`sameNation`). They march to each other's
+    aid within 90 tiles, sending 0.4 of their army.
+- **Losing a war** (`decide` in `war.ts`).
+  - The fought-over town is razed and looted; the losing nation keeps its other towns, with
+    −0.2 morale. It is destroyed only when its last town falls.
+  - A nation down to one town fights only one war at a time (`maybeWar`).
+- **Alliances** come from long friendships. While two towns are Friendly and at peace, "Past
+  wars & aid" grows by 0.2 per relations update and decays by 0.996. Conquest no longer
+  makes mixed-culture towns, so this is now where alliances come from.
+- **Peoples 8–10.**
+  - Lumenari, the scholars and inventors. They have `research` 2, which multiplies tech growth
+    in `growForces` (Ashborn 1.6 and Dunewalkers 0.6 use the same key), and `industry` 1.6.
+    War style "engines": attack × (1 + 0.2·era). City style `lumenari` (`layoutLumenari`) is
+    a grid town with a brass lens tower and its light.
+  - Saltreavers, the sea raiders. They have `raiding` 2, `naval` 2 and `fishing` 1.6, on
+    coasts, islands and shores. `seafaring(people)` (naval style) gives them what the
+    Tidewrights have: sea routes, flood-tolerant sites and naval war. City style `saltreavers`
+    (`layoutSaltreavers`) is a harbour with a stake palisade on the landward side.
+  - Cloudsworn, the sky-temple monks. They have `ward` 2, `coldSurvival` 1.8, `healing` 1.5
+    and `content` 1.15, and live on mountains, hills and snow. War style "ward":
+    - they never declare war;
+    - defence × (1 + 0.08·tier + 0.15·(ward − 1));
+    - `wardGuard` (0.3·pop·ward) defends with the soldiers and counts in `strength`, so
+      would-be attackers are deterred.
+    City style `cloudsworn` (`layoutCloudsworn`) has a tiered pagoda with a golden finial,
+    plus prayer flags.

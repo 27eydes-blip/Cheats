@@ -19,6 +19,9 @@ const BG: Record<string, [string, string, string]> = {
   gloamkin: ["#2e2a38", "#24202c", "#3a3446"],
   mirefolk: ["#5a6a3a", "#4a7a6a", "#6a7a44"],
   gildborn: ["#e8d8b0", "#d8c490", "#f4e8c8"],
+  lumenari: ["#6a7a5a", "#5a6a4a", "#7a8a6a"],
+  saltreavers: ["#8a8a7a", "#3c6f9a", "#9a9a88"],
+  cloudsworn: ["#c8ccd8", "#b8bcc8", "#dcdee8"],
 };
 const WINTER_BG: [string, string, string] = ["#e8eef8", "#cdd8ec", "#f4f8ff"];
 

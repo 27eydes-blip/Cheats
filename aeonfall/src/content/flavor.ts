@@ -181,7 +181,7 @@ export const NEWS: readonly { date: string; title: string; body: string }[] = [
   {
     date: "Age I, Kindling",
     title: "Peoples & Cities",
-    body: "Eight peoples have woken: Stonekin, Tidewrights, Greenfolk, Dunewalkers, the Ashborn, the Outer Rim, the dirt-poor but thriving Mirefolk and the fabulously rich Gildborn. Each builds its own kind of city, trades along roads and sea lanes, and keeps score of every slight and kindness. Tap a city to see why it loves or hates its neighbours, then gift, bless, curse, whisper rumours, arrange marriages, start wars or end them.",
+    body: "Eleven peoples have woken: Stonekin, Tidewrights, Greenfolk, Dunewalkers, the Ashborn, the Outer Rim, the dirt-poor but thriving Mirefolk, the fabulously rich Gildborn, the inventive Lumenari, the Saltreaver sea raiders and the Cloudsworn monks of the sky temples. Each people is one nation. Each builds its own kind of city, trades along roads and sea lanes, and keeps score of every slight and kindness. Tap a city to see why it loves or hates its neighbours, then gift, bless, curse, whisper rumours, arrange marriages, start wars or end them.",
   },
   {
     date: "On the horizon",

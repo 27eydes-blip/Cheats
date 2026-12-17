@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { PEOPLES, People } from "../src/content/peoples";
+import { PEOPLES, People, seafaring } from "../src/content/peoples";
 import { Civ } from "../src/sim/civ/civ";
 import { growForces, wanted } from "../src/sim/civ/military";
-import { Res } from "../src/sim/civ/types";
+import { RelTier, Res } from "../src/sim/civ/types";
+import { defenseMul, tryRaid } from "../src/sim/civ/war";
+import { maybeWar } from "../src/sim/civ/relations";
 import { Ground } from "../src/sim/constants";
 import { Rng } from "../src/sim/rng";
 import { EntityPool, World } from "../src/sim/world";
@@ -82,5 +84,53 @@ describe("the poor and the rich", () => {
     expect(gdp(a)).toBeGreaterThan(gdp(b) * 2);
     expect(civ.birthW[a]).toBeLessThan(civ.birthW[b]);
     expect(civ.res[a * 7 + Res.Goods]).toBeGreaterThan(civ.res[b * 7 + Res.Goods]);
+  });
+});
+
+describe("scholars, sea raiders and sky monks", () => {
+  it("Lumenari research more than twice as fast as Stonekin smiths", () => {
+    const civ = new Civ(flatWorld(), new EntityPool(4096), new Rng(6));
+    const l = civ.foundCity(People.Lumenari, 30, 30, 80);
+    const s = civ.foundCity(People.Stonekin, 95, 95, 80);
+    for (let k = 0; k < 50; k++) {
+      growForces(civ, l, false);
+      growForces(civ, s, false);
+    }
+    expect(civ.tech[l]).toBeGreaterThan(civ.tech[s] * 2);
+  });
+
+  it("Saltreavers are seafarers and raid weak neighbours", () => {
+    expect(seafaring(People.Saltreavers)).toBe(true);
+    expect(seafaring(People.Tidewrights)).toBe(true);
+    expect(seafaring(People.Lumenari)).toBe(false);
+    const civ = new Civ(flatWorld(), new EntityPool(4096), new Rng(7));
+    const r = civ.foundCity(People.Saltreavers, 30, 60, 80);
+    const v = civ.foundCity(People.Mirefolk, 70, 60, 20);
+    civ.army[r] = 20;
+    civ.army[v] = 1;
+    civ.tick = 10_000;
+    tryRaid(civ, r, false);
+    expect(civ.raids.some((x) => x.a === r && x.b === v)).toBe(true);
+  });
+
+  it("Cloudsworn wards hold where others fall, and the monks never start a war", () => {
+    const civ = new Civ(flatWorld(), new EntityPool(4096), new Rng(8));
+    const m = civ.foundCity(People.Cloudsworn, 30, 30, 80);
+    const s = civ.foundCity(People.Stonekin, 95, 95, 80);
+    civ.tier[m] = civ.tier[s] = 3;
+    expect(defenseMul(civ, m)).toBeGreaterThan(defenseMul(civ, s));
+    // A blood feud with a far weaker neighbour, for years: raiders strike, the monks never do.
+    const feud = (p: number) => {
+      const c2 = new Civ(flatWorld(), new EntityPool(4096), new Rng(9));
+      const a = c2.foundCity(p, 30, 60, 80);
+      const b = c2.foundCity(People.Stonekin, 75, 60, 80);
+      c2.army[a] = 60;
+      c2.army[b] = 1;
+      c2.tick = 20 * 1200;
+      for (let k = 0; k < 600 && !c2.wars.length; k++) maybeWar(c2, a, b, RelTier.Feud, -100);
+      return c2.wars.length;
+    };
+    expect(feud(People.Saltreavers)).toBe(1);
+    expect(feud(People.Cloudsworn)).toBe(0);
   });
 });

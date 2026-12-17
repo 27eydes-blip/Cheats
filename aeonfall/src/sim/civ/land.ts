@@ -2,7 +2,7 @@
  * How peoples read the land: resource nodes, seasonal yields, where folk can walk and how fast.
  * This is where rivers, coasts, snow, floods, ice and droughts change what a people can do.
  */
-import { HOMELAND, PEOPLES, People, extra } from "../../content/peoples";
+import { HOMELAND, PEOPLES, People, extra, seafaring } from "../../content/peoples";
 import { Feature, Ground, SEA_LEVEL, isWater } from "../constants";
 import { Cover, yearFraction } from "../seasons";
 import type { World } from "../world";
@@ -40,7 +40,7 @@ export function nodeAt(world: World, i: number): Node {
 export function farmSeason(f: number, cover: number, people: number): number {
   let s = f < 0.25 ? 1 : f < 0.5 ? 1.1 : f < 0.75 ? 1.4 : 0.15; // spring, summer, harvest, winter
   if (cover === Cover.Snow) s *= 0.1;
-  else if (cover === Cover.Flood) s *= people === People.Tidewrights ? 0.6 : 0;
+  else if (cover === Cover.Flood) s *= seafaring(people) ? 0.6 : 0;
   else if (cover === Cover.Dry) s *= people === People.Dunewalkers ? 0.9 : 0.4;
   return s;
 }
@@ -187,16 +187,16 @@ export function moveMul(world: World, people: number, x: number, y: number): num
   let m = 1;
   switch (g) {
     case Ground.Hills:
-      m = people === People.Stonekin ? 1 : 0.8;
+      m = people === People.Stonekin || people === People.Cloudsworn ? 1 : 0.8;
       break;
     case Ground.Mountain:
-      m = people === People.Stonekin || people === People.Ashborn ? 0.85 : 0.5;
+      m = people === People.Stonekin || people === People.Ashborn || people === People.Cloudsworn ? 0.85 : 0.5;
       break;
     case Ground.Jungle:
       m = people === People.Greenfolk ? 1 : 0.7;
       break;
     case Ground.Swamp:
-      m = people === People.Tidewrights ? 0.95 : 0.6;
+      m = seafaring(people) ? 0.95 : 0.6;
       break;
     case Ground.Desert:
     case Ground.Sand:
@@ -212,7 +212,7 @@ export function moveMul(world: World, people: number, x: number, y: number): num
   if (c === Cover.Snow) {
     m *= people === People.Dunewalkers ? 0.4 : people === People.Ashborn ? 0.45 : people === People.Stonekin ? 0.8 : 0.6;
   } else if (c === Cover.Flood) {
-    m *= people === People.Tidewrights ? 1 : 0.4;
+    m *= seafaring(people) ? 1 : 0.4;
   } else if (c === Cover.Ice) {
     m *= 0.7;
   }

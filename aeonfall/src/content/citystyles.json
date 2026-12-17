@@ -681,6 +681,258 @@
      13
     ]
    }
+  },
+  "lumenari": {
+   "palette": [
+    "#1a1424",
+    "#5a6a4a",
+    "#7a8a6a",
+    "#7a6a7a",
+    "#a89aa8",
+    "#d8ccd8",
+    "#2a2a6a",
+    "#3a4a9a",
+    "#5a6ac8",
+    "#6a2a5a",
+    "#a04a8a",
+    "#d070b0",
+    "#7ad8ff",
+    "#ffd27a",
+    "#c8a050",
+    "#ffe9a0"
+   ],
+   "roofs": [
+    [
+     "gable"
+    ],
+    [
+     "gable",
+     "dome"
+    ],
+    [
+     "gable",
+     "dome",
+     "spire"
+    ],
+    [
+     "gable",
+     "dome",
+     "spire"
+    ],
+    [
+     "gable",
+     "dome",
+     "spire"
+    ]
+   ],
+   "streets": "grid",
+   "specials": [
+    [
+     "library"
+    ],
+    [
+     "library",
+     "market"
+    ],
+    [
+     "library",
+     "market",
+     "observatory"
+    ],
+    [
+     "library",
+     "market",
+     "observatory",
+     "hall"
+    ],
+    [
+     "library",
+     "market",
+     "observatory",
+     "hall",
+     "temple"
+    ]
+   ],
+   "house": {
+    "w": [
+     20,
+     24
+    ],
+    "d": [
+     6,
+     7
+    ],
+    "h": [
+     10,
+     13
+    ]
+   }
+  },
+  "saltreavers": {
+   "palette": [
+    "#0e0a08",
+    "#6a6a5a",
+    "#9a9a88",
+    "#3a2a1e",
+    "#5a3e2a",
+    "#7a5a3a",
+    "#2a1a12",
+    "#4a2e1e",
+    "#6a4228",
+    "#5a1010",
+    "#8a1a1a",
+    "#c83a3a",
+    "#e8e0d0",
+    "#c8a050",
+    "#8a8a8a",
+    "#ffcf70"
+   ],
+   "roofs": [
+    [
+     "gable"
+    ],
+    [
+     "gable"
+    ],
+    [
+     "gable",
+     "thatch"
+    ],
+    [
+     "gable",
+     "thatch"
+    ],
+    [
+     "gable",
+     "thatch"
+    ]
+   ],
+   "streets": "shore",
+   "specials": [
+    [
+     "harbor"
+    ],
+    [
+     "harbor",
+     "market"
+    ],
+    [
+     "harbor",
+     "market",
+     "hall"
+    ],
+    [
+     "harbor",
+     "market",
+     "hall",
+     "forge"
+    ],
+    [
+     "harbor",
+     "market",
+     "hall",
+     "forge"
+    ]
+   ],
+   "house": {
+    "w": [
+     22,
+     26
+    ],
+    "d": [
+     6,
+     7
+    ],
+    "h": [
+     8,
+     10
+    ]
+   }
+  },
+  "cloudsworn": {
+   "palette": [
+    "#1a1428",
+    "#a8acb8",
+    "#d0d4e0",
+    "#b8b0a0",
+    "#d8d0c0",
+    "#f4eee0",
+    "#7a1a2a",
+    "#a8283a",
+    "#d04a50",
+    "#3a3a8a",
+    "#5a5ac0",
+    "#8a8ae8",
+    "#f0b030",
+    "#ffe27a",
+    "#c8a050",
+    "#2a2040"
+   ],
+   "roofs": [
+    [
+     "cone"
+    ],
+    [
+     "cone",
+     "spire"
+    ],
+    [
+     "cone",
+     "spire",
+     "hip"
+    ],
+    [
+     "cone",
+     "spire",
+     "hip"
+    ],
+    [
+     "cone",
+     "spire",
+     "hip"
+    ]
+   ],
+   "streets": "paths",
+   "specials": [
+    [
+     "temple"
+    ],
+    [
+     "temple",
+     "library"
+    ],
+    [
+     "temple",
+     "library",
+     "hall"
+    ],
+    [
+     "temple",
+     "library",
+     "hall",
+     "observatory"
+    ],
+    [
+     "temple",
+     "library",
+     "hall",
+     "observatory"
+    ]
+   ],
+   "house": {
+    "w": [
+     20,
+     22
+    ],
+    "d": [
+     6,
+     7
+    ],
+    "h": [
+     9,
+     12
+    ]
+   }
   }
  }
 }

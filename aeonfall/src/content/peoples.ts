@@ -9,8 +9,8 @@ export const VALUE_KEYS = ["pride", "curiosity", "piety", "greed", "honor", "sec
 export const SKILL_KEYS = ["mining", "smithing", "farming", "sailing", "trade", "herbalism", "warfare", "magic"] as const;
 export type ValueKey = (typeof VALUE_KEYS)[number];
 export type SkillKey = (typeof SKILL_KEYS)[number];
-export type WarStyle = "walls" | "naval" | "ambush" | "mounted" | "fire";
-export type CityStyle = "stonekin" | "tidewrights" | "greenfolk" | "dunewalkers" | "ashborn" | "gloamkin" | "mirefolk" | "gildborn";
+export type WarStyle = "walls" | "naval" | "ambush" | "mounted" | "fire" | "engines" | "ward";
+export type CityStyle = "stonekin" | "tidewrights" | "greenfolk" | "dunewalkers" | "ashborn" | "gloamkin" | "mirefolk" | "gildborn" | "lumenari" | "saltreavers" | "cloudsworn";
 
 export interface Opinion {
   tag: string;
@@ -65,6 +65,14 @@ export const enum People {
   Gloamkin = 5,
   Mirefolk = 6,
   Gildborn = 7,
+  Lumenari = 8,
+  Saltreavers = 9,
+  Cloudsworn = 10,
+}
+
+/** Seafaring peoples (Tidewrights, Saltreavers): harbour towns, sea-borne wars. */
+export function seafaring(people: number): boolean {
+  return PEOPLES[people]?.war.style === "naval";
 }
 
 export function extra(p: PeopleDef, key: string): number {

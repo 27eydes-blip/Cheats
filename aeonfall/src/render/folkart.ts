@@ -80,7 +80,7 @@ const HEAD: Record<string, string[]> = {
 };
 /** Each people's headwear when worn (looks with style 0–1 wear it; 2 short hair, 3 long hair). */
 const HAT_OF: Record<string, string> = {
-  stonekin: "cap", tidewrights: "cap", greenfolk: "straw", dunewalkers: "turban", ashborn: "hood", gloamkin: "hood", mirefolk: "straw", gildborn: "cap",
+  stonekin: "cap", tidewrights: "cap", greenfolk: "straw", dunewalkers: "turban", ashborn: "hood", gloamkin: "hood", mirefolk: "straw", gildborn: "cap", lumenari: "cap", saltreavers: "turban", cloudsworn: "hood",
 };
 
 /** Tool pixels relative to the figure (facing right; the front hand is at (4, 3)). */

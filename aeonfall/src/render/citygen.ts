@@ -2148,15 +2148,129 @@ function layoutGildborn(g: Gen) {
   g.art.avenue = { x0: ax, y0: t.y0, x1: ax, y1: t.lines[t.lines.length - 1] };
 }
 
+/**
+ * Lumenari: a college town on a neat grid. Libraries under domes, gabled workshops, lamps on
+ * every street, and at the heart a tall brass lens tower whose lamp shines across the land.
+ */
+function layoutLumenari(g: Gen) {
+  const { ax, tier } = g;
+  g.ground(1.04);
+  const t = new Town(g, { rowH: 28, plazaW: 16 + tier * 3, plazaH: 13, gap: [3, 6], sideEvery: tier >= 4 ? 64 : 0, avenue: 3 });
+  g.avenueW = 3;
+  t.streets();
+  const p = t.plaza;
+  const ox = Math.round((p.x0 + p.x1) / 2) - 4;
+  const oy = p.y1 - 2;
+  const tall = 16 + tier * 3;
+  g.post.push(() => {
+    if (g.lod) return;
+    // The lens tower: a stone shaft banded with brass, a lamp room and a glowing lens.
+    g.r.rect(ox - 3, oy - 2, 7, 3, g.P[WD], K.Wall);
+    for (let y = 2; y < tall; y++) {
+      const brass = y % 6 === 0;
+      for (let x = -1; x <= 1; x++) g.r.set(ox + x, oy - y, brass ? g.P[TRIM] : x > 0 ? g.P[WD] : x < 0 ? g.P[WL] : g.P[WM], K.Wall);
+    }
+    g.r.rect(ox - 2, oy - tall - 2, 5, 3, g.P[RM], K.Wall);
+    g.r.rect(ox - 1, oy - tall - 1, 3, 1, g.P[AC], K.Detail);
+    g.r.set(ox, oy - tall - 3, g.P[TRIM], K.Detail);
+  });
+  if (!g.lod) g.art.lights.push({ x: ox, y: oy - tall - 1, c: "#7ad8ff", r: 4 });
+  g.flag(p.x1 - 3, p.y1, 10, true);
+  placeLandmarks(g, t);
+  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
+  t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
+  t.o.filler = (x, y, w) => { if (g.rnd() < 0.4) gapTree(g)(x, y, w); };
+  t.fill();
+  lamps(g, t);
+  g.art.avenue = { x0: ax, y0: t.y0, x1: ax, y1: t.lines[t.lines.length - 1] };
+}
+
+/**
+ * Saltreavers: a raiders' harbour. Tarred longhouses by the water, a pier crowded with
+ * longships, a beacon at its end, and a stake palisade on the landward side.
+ */
+function layoutSaltreavers(g: Gen) {
+  layoutTidewrights(g);
+  const { ax, ay, R, vx, vy } = g;
+  if (g.lod) return;
+  // Palisade: sharpened stakes round the town, open toward the sea.
+  g.post.push(() => {
+    const n = 40;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      const dx = Math.cos(a);
+      const dy = Math.sin(a);
+      if (dx * vx + dy * vy > 0.35) continue; // the harbour side stays open
+      const x = Math.round(ax + dx * (R * 1.08 + 4));
+      const y = Math.round(ay + dy * (R * 0.92 + 4));
+      for (let h = 0; h < 5; h++) g.r.set(x, y - h, h === 4 ? g.P[WL] : h > 2 ? g.P[WM] : g.P[WD], K.Wall);
+    }
+  });
+}
+
+/**
+ * Cloudsworn: a temple town high on the mountain. Steep conical roofs on white walls, prayer
+ * flags strung across the paths, and a many-tiered pagoda with a golden bell at its heart.
+ */
+function layoutCloudsworn(g: Gen) {
+  const { tier } = g;
+  g.ground(1.0);
+  const t = new Town(g, { rowH: 26, plazaW: 14 + tier * 4, plazaH: 12 + Math.min(3, tier), gap: [4, 8], sideEvery: 0, avenue: 2 });
+  g.avenueW = 2;
+  t.streets();
+  const p = t.plaza;
+  const cx = Math.round((p.x0 + p.x1) / 2);
+  const cy = p.y1 - 2;
+  const levels = 2 + Math.min(3, tier);
+  g.post.push(() => {
+    if (g.lod) return;
+    // The pagoda: white walls under red eaves, narrowing as it rises, a golden finial on top.
+    let y = cy;
+    for (let k = 0; k < levels; k++) {
+      const w = 15 - k * 3;
+      g.r.rect(cx - (w >> 1), y - 4, w, 4, g.P[WL], K.Wall);
+      g.r.rect(cx - (w >> 1), y - 4, 1, 4, g.P[WM], K.Wall);
+      g.r.set(cx, y - 2, g.P[WIN], K.Detail);
+      g.r.rect(cx - (w >> 1) - 2, y - 6, w + 4, 2, g.P[RM], K.Roof);
+      g.r.rect(cx - (w >> 1) - 2, y - 5, w + 4, 1, g.P[RD], K.Roof);
+      g.r.set(cx - (w >> 1) - 3, y - 7, g.P[RL], K.Roof);
+      g.r.set(cx + (w >> 1) + 3, y - 7, g.P[RL], K.Roof);
+      y -= 6;
+    }
+    g.r.rect(cx, y - 4, 1, 4, g.P[AC], K.Detail);
+    g.r.rect(cx - 1, y - 2, 3, 1, g.P[AC], K.Detail);
+    // Prayer flags strung from the pagoda to the corners of the square.
+    const cols = [g.P[AC], g.P[BM], g.P[RM], g.P[WL], g.P[AC2]];
+    for (const [ex, ey] of [[p.x0 + 1, p.y0 + 1], [p.x1 - 1, p.y0 + 1]]) {
+      const sx = cx;
+      const sy = cy - 10;
+      const n = Math.max(4, Math.round(Math.hypot(ex - sx, ey - sy)));
+      for (let k = 1; k < n; k++) {
+        const f = k / n;
+        const x = Math.round(sx + (ex - sx) * f);
+        const yy = Math.round(sy + (ey - sy) * f + Math.sin(f * Math.PI) * 3);
+        g.r.set(x, yy, k % 2 ? cols[(k >> 1) % cols.length] : g.P[OUT], K.Detail);
+      }
+    }
+  });
+  if (!g.lod) g.art.lights.push({ x: cx, y: cy - levels * 6 - 2, c: "#ffd27a", r: 3 });
+  placeLandmarks(g, t);
+  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
+  t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
+  t.o.filler = () => {};
+  t.fill();
+  g.art.avenue = null;
+}
+
 const LAYOUT: Record<CityStyle, (g: Gen) => void> = {
   stonekin: layoutStonekin, tidewrights: layoutTidewrights, greenfolk: layoutGreenfolk, dunewalkers: layoutDunewalkers, ashborn: layoutAshborn, gloamkin: layoutGloamkin,
-  mirefolk: layoutMirefolk, gildborn: layoutGildborn,
+  mirefolk: layoutMirefolk, gildborn: layoutGildborn, lumenari: layoutLumenari, saltreavers: layoutSaltreavers, cloudsworn: layoutCloudsworn,
 };
 
 function makeGen(style: CityStyle, tier: number, variant: number, dir: number, opts: ArtOpts): Gen {
   const R = TIER_R[tier];
   const top = style === "ashborn" || style === "gloamkin" ? 40 + tier * 6 : 44;
-  const side = style === "tidewrights" ? R * 2 + 20 : style === "gloamkin" ? 40 : 30;
+  const side = style === "tidewrights" || style === "saltreavers" ? R * 2 + 20 : style === "gloamkin" ? 40 : 30;
   const w = R * 2 + side * 2;
   const h = R * 2 + side * 2 + top;
   return new Gen(style, tier, R, rand(variant * 7919 + tier * 104729 + style.length * 31 + 1), dir, w, h, Math.floor(w / 2), top + side + R, opts);
@@ -2345,6 +2459,45 @@ export const CITY_ICONS: Record<CityStyle, string[]> = {
     "....BbB....",
     "....BBB....",
     "...BBBBB...",
+    "...........",
+  ],
+  lumenari: [ // a lens tower with its beam
+    "B....b....B",
+    ".B..bbb..B.",
+    "....bBb....",
+    ".....B.....",
+    "....BBB....",
+    ".....B.....",
+    ".....b.....",
+    ".....B.....",
+    "....BBB....",
+    "...BBBBB...",
+    "...........",
+  ],
+  saltreavers: [ // a longship under a square sail
+    ".....B.....",
+    "...bbbbb...",
+    "...bBbBb...",
+    "...bbbbb...",
+    ".....B.....",
+    "B....B....B",
+    "BB.......BB",
+    ".BBBBBBBBB.",
+    "..BbBbBbB..",
+    "...BBBBB...",
+    "...........",
+  ],
+  cloudsworn: [ // a tiered pagoda
+    ".....b.....",
+    "....BBB....",
+    "...BBBBB...",
+    "....bbb....",
+    "..BBBBBBB..",
+    "...bbbbb...",
+    ".BBBBBBBBB.",
+    "..bbbbbbb..",
+    "BBBBBBBBBBB",
+    "..bbbBbbb..",
     "...........",
   ],
   mirefolk: [ // a stilt hut over reeds

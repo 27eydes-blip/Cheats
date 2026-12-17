@@ -2,7 +2,7 @@
  * Where a people may found a city, and how much they like a site. Pure functions over the world
  * and the list of existing city positions — unit-tested directly.
  */
-import { HOMELAND, PEOPLES, People, extra } from "../../content/peoples";
+import { HOMELAND, PEOPLES, People, extra, seafaring } from "../../content/peoples";
 import { Feature, Ground } from "../constants";
 import type { World } from "../world";
 import { Node, coastNear, isFloodplain, nodeAt } from "./land";
@@ -69,7 +69,7 @@ export function checkSite(
   if (g <= Ground.Shallow || g === Ground.Ice) return bad("cannot build on water");
   if (g === Ground.Lava || g === Ground.Peak) return bad("nothing can be built here");
   if (world.river[i] >= 2) return bad("in the middle of a river");
-  if (g === Ground.Mountain && people !== People.Stonekin && people !== People.Ashborn) return bad("too steep for this people");
+  if (g === Ground.Mountain && people !== People.Stonekin && people !== People.Ashborn && people !== People.Cloudsworn) return bad("too steep for this people");
   for (const c of cities) {
     if (!clearOf(c, x + 0.5, y + 0.5)) return bad(c.rect ? "too close to a military base" : "too close to another city");
   }
@@ -123,12 +123,12 @@ export function checkSite(
   const riverBonus = river <= 1 ? 22 : river <= 3 ? 18 : river <= 6 ? 8 : 0;
   parts.river = riverBonus * (wellDigger ? 1.6 : 1);
   const coastBonus = coast <= 2 ? 18 : coast <= 4 ? 12 : 0;
-  parts.coast = coastBonus * (people === People.Tidewrights ? 1.9 : people === People.Stonekin ? 0.6 : 1);
-  if (people === People.Tidewrights && coast > 4) parts.coast = -20; // harbour folk need the sea
+  parts.coast = coastBonus * (seafaring(people) ? 1.9 : people === People.Stonekin ? 0.6 : 1);
+  if (seafaring(people) && coast > 4) parts.coast = -20; // harbour folk need the sea
   parts.resources = Math.min(30, nodes * 1.1);
   if (people === People.Greenfolk) parts.forest = Math.min(15, forest * 0.4);
   // Spring floods: only the Tidewrights don't mind wet feet.
-  if (isFloodplain(world, i)) parts.flood = people === People.Tidewrights ? -3 : -15;
+  if (isFloodplain(world, i)) parts.flood = seafaring(people) ? -3 : -15;
   // Winter cold: the Ashborn and Dunewalkers suffer most.
   const winterT = world.temp[i] - WINTER_DROP;
   if (winterT < 0.22) {
@@ -141,7 +141,7 @@ export function checkSite(
     if (rr < RIM_MIN && !desperate) return bad("too near the heart of the world");
     parts.rim = Math.min(25, (rr - RIM_MIN) * 60);
   }
-  if (g === Ground.Mountain || g === Ground.Hills) parts.slope = people === People.Stonekin ? 6 : -4;
+  if (g === Ground.Mountain || g === Ground.Hills) parts.slope = people === People.Stonekin || people === People.Cloudsworn ? 6 : -4;
   const score = Object.values(parts).reduce((a, b) => a + b, 0);
   return { ok: true, reason: "", score, fit, river, coast, parts };
 }
