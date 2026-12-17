@@ -348,6 +348,8 @@ body.reduce-motion .comet, body.reduce-motion .toast { animation: none; }
 .bar .fill { position: absolute; top: 0; bottom: 0; left: 0; }
 .bar .mid { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: #8a84a0; }
 .inspect .row .bar { max-width: 150px; }
+.inspect .buildings .row span:first-child { color: #f4e7c4; white-space: nowrap; }
+.inspect .buildings .row span:last-child { text-align: right; }
 .inspect table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
 .inspect th { text-align: left; color: var(--muted); font-weight: normal; }
 .inspect td, .inspect th { padding: 1px 4px; }

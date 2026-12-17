@@ -28,7 +28,7 @@ export const enum Role {
   Force = 7,
 }
 
-export const TIER_NAMES = ["", "Hamlet", "Village", "Town", "City", "Capital"] as const;
+export const TIER_NAMES = ["", "Hamlet", "Village", "Town", "City", "Capital", "Great City", "Metropolis"] as const;
 
 /** Named factors of one city's attitude toward another. */
 export const enum Factor {
@@ -94,6 +94,8 @@ export const enum CityFlag {
 export interface CityView {
   id: number;
   name: string;
+  /** Finished buildings (bitmask over sim/civ/buildings.ts BUILDINGS). */
+  built: number;
   people: number;
   ruler: number;
   x: number;
@@ -246,6 +248,8 @@ export interface CityInfo {
   relations: RelationInfo[];
   wars: { with: number; name: string; attacker: boolean; siege: number; morale: number; reason: string }[];
   gov: GovInfo | null;
+  /** Finished buildings, the project under way, and how many the town has room for. */
+  buildings: { built: { key: string; name: string; does: string }[]; building: { key: string; name: string; done: number } | null; room: number };
 }
 
 /** Everything the government panel shows. */

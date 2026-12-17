@@ -158,7 +158,7 @@ function landOf(civ: Civ, c: number): LandAround {
   if (v) return v;
   const { world } = civ;
   const w = world.w;
-  const R0 = TOWN_R[Math.max(1, Math.min(5, civ.tier[c]))] + 1;
+  const R0 = TOWN_R[Math.max(1, Math.min(7, civ.tier[c]))] + 1;
   const R = R0 + WORK_REACH - 1;
   v = { trees: [], ore: [], rock: [], water: [] };
   for (let y = Math.max(2, Math.floor(civ.y[c] - R)); y <= Math.min(world.h - 3, civ.y[c] + R); y++) {
@@ -194,7 +194,7 @@ function findSite(civ: Civ, c: number, job: Job, who = -1): { x: number; y: numb
   const { world, rng } = civ;
   const w = world.w;
   if (job === Job.Farm) {
-    const R = TOWN_R[Math.max(1, Math.min(5, civ.tier[c]))];
+    const R = TOWN_R[Math.max(1, Math.min(7, civ.tier[c]))];
     for (let k = 0; k < 16; k++) {
       const a = rng.next() * Math.PI * 2;
       const d = R * 0.7 + rng.next() * 7;
@@ -277,7 +277,7 @@ type Steer = (i: number, tx: number, ty: number, speed: number) => number;
 /** One tick of a citizen's day. */
 export function stepCitizen(civ: Civ, i: number, c: number, base: number, steer: Steer): void {
   const { ents, rng } = civ;
-  const R = TOWN_R[Math.max(1, Math.min(5, civ.tier[c]))];
+  const R = TOWN_R[Math.max(1, Math.min(7, civ.tier[c]))];
   const job = ents.job[i] as Job;
   const speed = base * 0.6 * (hasTrait(civ, i, "quick") ? 1.2 : 1);
   const st = ents.state[i];

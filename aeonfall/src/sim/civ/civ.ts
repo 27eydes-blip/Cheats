@@ -29,6 +29,7 @@ import { GLOAM_POP_MUL, citizenSpecies, gloamSeason, isGloam, stepTurrets, turre
 import { AUTHORITARIAN, DEMOCRATIC, FACTIONS, GOV_TYPES, Politics, STAGE_NAMES, govTitle, type PolEnv } from "./gov";
 import { REP, DOMINANT, partyDef, wingDef, houseTotals, senateTotals, citizenParty } from "./republic";
 import { staticAttitude } from "../../content/peoples";
+import { buildingInfo, clearBuildings, effects, stepBuild } from "./buildings";
 
 /** Each city runs its economy once per this many ticks (staggered by slot). */
 export const CITY_PERIOD = 30;
@@ -39,7 +40,10 @@ export const MAX_ROUTES_PER_CITY = 3;
 /** Food eaten per person per city update. */
 export const FOOD_PER_POP = 0.012;
 // Room to keep growing for a long time: births are a slow world-wide budget, so caps are rarely reached.
-export const BASE_MAX_POP = 420;
+export const BASE_MAX_POP = 1260;
+/** Size tiers past the capital: a great city (6) and a metropolis (7). */
+export const GREAT_CITY_POP = 450;
+export const METROPOLIS_POP = 850;
 /** Births across the whole world: this many people per window (3 minutes at normal speed). */
 export const BIRTHS_PER_WINDOW = 75;
 export const BIRTH_WINDOW = 5400;
@@ -105,6 +109,10 @@ export class Civ {
   readonly army = new Float32Array(MAX_CITIES);
   readonly morale = new Float32Array(MAX_CITIES);
   readonly tier = new Uint8Array(MAX_CITIES);
+  /** Finished buildings (one bit per BUILDINGS entry), the project under way (+1; 0 none) and its progress. */
+  readonly built = new Uint32Array(MAX_CITIES);
+  readonly buildKind = new Uint8Array(MAX_CITIES);
+  readonly buildDone = new Float32Array(MAX_CITIES);
   readonly res = new Float32Array(MAX_CITIES * NR);
   readonly prod = new Float32Array(MAX_CITIES * NR);
   readonly leader = new Uint8Array(MAX_CITIES);
@@ -393,6 +401,7 @@ export class Civ {
     this.baseDir[c] = 0;
     this.morale[c] = 1;
     this.tier[c] = 1;
+    clearBuildings(this, c);
     this.res.fill(0, c * NR, c * NR + NR);
     this.prod.fill(0, c * NR, c * NR + NR);
     this.res[c * NR + Res.Food] = pop * 0.3 + 6;
@@ -597,7 +606,7 @@ export class Civ {
 
   spawnCitizen(c: number): number {
     const { world } = this;
-    const R = TOWN_R[Math.max(1, Math.min(5, this.tier[c]))] * 0.7;
+    const R = TOWN_R[Math.max(1, Math.min(7, this.tier[c]))] * 0.7;
     for (let k = 0; k < 8; k++) {
       const sx = this.x[c] + this.rng.range(-R, R);
       const sy = this.y[c] + this.rng.range(-R, R) * 0.8;
@@ -848,7 +857,9 @@ export class Civ {
 
   updateTier(c: number): void {
     const p = this.pop[c];
-    let t = p < 15 ? 1 : p < 40 ? 2 : p < 100 ? 3 : 4;
+    // Hamlet, village, town, city; the largest city of a people is its capital; past 450 souls a
+    // town is a great city and past 850 a metropolis, whoever rules there.
+    let t = p < 15 ? 1 : p < 40 ? 2 : p < 100 ? 3 : p < GREAT_CITY_POP ? 4 : p < METROPOLIS_POP ? 6 : 7;
     if (t === 4 && p >= 150) {
       // The largest city of a people with 150+ souls is its capital.
       let largest = true;
@@ -880,8 +891,9 @@ export class Civ {
     const atWar = !!warOf(this, c);
     const gm = this.politics.modsFor(c);
     const pm = gm ? gm.prodMul : 1;
+    const bx = effects(this, c);
     for (let r = 0; r < NR; r++) {
-      this.prod[k + r] = tmp[r] * labor * mood * pm;
+      this.prod[k + r] = tmp[r] * labor * mood * pm * (1 + bx.prod + (r === Res.Food ? bx.food : 0));
       res[k + r] += this.prod[k + r];
     }
     // Smiths turn ore into tools; Ashborn alchemists also burn mana for it.
@@ -893,7 +905,7 @@ export class Civ {
       this.prod[k + Res.Tools] += made;
       if (conv > 0.05) this.smelted(c, conv);
     }
-    res[k + Res.Goods] += 0.03 * labor * S.trade * (gm ? Math.max(0.2, gm.goodsMul) : 1);
+    res[k + Res.Goods] += 0.03 * labor * S.trade * (gm ? Math.max(0.2, gm.goodsMul) : 1) * (1 + bx.goods);
     // Felling: cities that need timber cut down trees around them, visibly thinning the forest.
     if (fellsTrees(p) && res[k + Res.Timber] < pop * 0.3 && this.rng.chance(0.5)) this.fellTree(c, R);
 
@@ -932,11 +944,12 @@ export class Civ {
       if (res[k + Res.Timber] < 1) bw *= 0.5;
       // Mirefolk raise huge families; the Gildborn have few children.
       bw *= extra(P, "fertility");
+      bw *= 1 + bx.growth;
     }
     this.birthW[c] = bw;
     // Storage limits.
-    const cap = 20 + this.pop[c];
-    res[k + Res.Food] = Math.min(res[k + Res.Food], this.pop[c] * 0.25 + 12);
+    const cap = (20 + this.pop[c]) * (1 + bx.store);
+    res[k + Res.Food] = Math.min(res[k + Res.Food], (this.pop[c] * 0.25 + 12) * (1 + bx.store));
     for (let r = 1; r < NR; r++) res[k + r] = Math.min(res[k + r], r === Res.Goods ? cap * 3 : cap);
 
     // Seasonal hardship around the city, felt differently by each people.
@@ -955,7 +968,8 @@ export class Civ {
       - (flooded && !seafaring(p) ? 0.08 : 0) - (p === People.Ashborn && res[k + Res.Mana] < 1 ? 0.08 : 0)
       - (this.blended[c] ? 0.08 : 0) + (gm ? gm.happy : 0)
       // Contentment: the Mirefolk are cheerful with almost nothing.
-      + (extra(P, "content") - 1) * 0.4;
+      + (extra(P, "content") - 1) * 0.4
+      + bx.happy;
     this.happiness[c] += (Math.max(0, Math.min(1, target)) - this.happiness[c]) * 0.12;
     const du = (0.45 - this.happiness[c]) * 0.04;
     this.unrest[c] = Math.max(0, Math.min(1, this.unrest[c] + (du > 0 && gm ? du * gm.unrestMul : du)));
@@ -963,9 +977,10 @@ export class Civ {
     const armed = 0.7 + 0.6 * Math.min(1, res[k + Res.Tools] / (this.pop[c] * 0.1 + 1));
     // Rich peoples hire soldiers with their gold (the Gildborn field half again as many).
     const hired = 1 + 0.5 * Math.max(0, extra(PEOPLES[this.ruler[c]], "wealth") - 1);
-    const armyTarget = this.pop[c] * 0.12 * PEOPLES[this.ruler[c]].skills.warfare * armed * hired * (gm ? gm.armyMul : 1);
+    const armyTarget = this.pop[c] * 0.12 * PEOPLES[this.ruler[c]].skills.warfare * armed * hired * (gm ? gm.armyMul : 1) * (1 + bx.army);
     this.army[c] += (armyTarget - this.army[c]) * (atWar ? 0.02 : 0.05);
     growForces(this, c, atWar);
+    stepBuild(this, c, atWar);
     if (!atWar) this.morale[c] = Math.min(1, this.morale[c] + 0.03);
     // Leaders age and die; heirs take their place.
     this.leaderAge[c] += TICKS_PER_YEAR > 0 ? CITY_PERIOD / TICKS_PER_YEAR : 0;
@@ -1028,7 +1043,7 @@ export class Civ {
       if (!kinds.length) continue;
       const want = Math.min(4, this.tier[c]);
       // The herd grazes a pasture just outside the town (never among the houses).
-      const R = TOWN_R[Math.max(1, Math.min(5, this.tier[c]))] + 4;
+      const R = TOWN_R[Math.max(1, Math.min(7, this.tier[c]))] + 4;
       const pa = ((c * 2.399) % (Math.PI * 2));
       const px = this.x[c] + Math.cos(pa) * R;
       const py = this.y[c] + Math.sin(pa) * R * 0.8;
@@ -1380,7 +1395,7 @@ export class Civ {
       if (!this.alive[c]) continue;
       cities.push({
         id: c, name: this.name(c), people: this.people[c], ruler: this.ruler[c], x: this.x[c], y: this.y[c],
-        pop: Math.round(this.pop[c]), tier: this.tier[c], happiness: this.happiness[c], food: this.res[c * NR],
+        pop: Math.round(this.pop[c]), tier: this.tier[c], built: this.built[c], happiness: this.happiness[c], food: this.res[c * NR],
         army: this.army[c], flags: this.flags[c], dir: this.dir[c], pol: this.politics.cityPol[c],
         age: (this.tick - this.founded[c]) / TICKS_PER_YEAR,
         era: this.era[c], airBase: this.airBase[c], armyBase: this.armyBase[c], navyBase: this.navyBase[c], baseDir: this.baseDir[c],
@@ -1458,6 +1473,7 @@ export class Civ {
         return { with: o, name: sideName(this, w, (3 - mine) as 1 | 2), attacker: mine === 1, siege: w.siege, morale: mine === 1 ? w.ma : w.mb, reason: w.reason };
       }),
       gov: this.govInfo(c),
+      buildings: buildingInfo(this, c),
     };
   }
 
@@ -1614,7 +1630,7 @@ export class Civ {
     return {
       alive: this.alive, people: this.people, ruler: this.ruler, blended: this.blended, x: this.x, y: this.y,
       campX: this.campX, campY: this.campY, pop: this.pop, happiness: this.happiness, unrest: this.unrest,
-      army: this.army, morale: this.morale, tier: this.tier, res: this.res, prod: this.prod, leader: this.leader,
+      army: this.army, morale: this.morale, tier: this.tier, built: this.built, buildKind: this.buildKind, buildDone: this.buildDone, res: this.res, prod: this.prod, leader: this.leader,
       leaderAge: this.leaderAge, leaderLife: this.leaderLife, leaderSeed: this.leaderSeed, nameSeed: this.nameSeed,
       founded: this.founded, blessT: this.blessT, curseT: this.curseT, raidedT: this.raidedT, expandT: this.expandT,
       raidT: this.raidT, castaways: this.castaways, turretKills: this.turretKills, harbor: this.harbor, dir: this.dir, flags: this.flags, citizens: this.citizens,

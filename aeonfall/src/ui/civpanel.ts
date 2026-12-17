@@ -122,6 +122,14 @@ export class CityPanel {
       h("div", { class: "leader" }, `${c.leader.name}, ${c.leader.title} (age ${c.leader.age})`,
         h("div", { class: "muted small" }, `aggression ${pct(c.leader.aggression)} · generosity ${pct(c.leader.generosity)} · diplomacy ${pct(c.leader.diplomacy)}`)),
       ...(c.gov ? govSection(c.gov, c.id, (a, id) => this.act(a, id), () => void this.refresh()) : []),
+      h("h4", {}, `Buildings ${c.buildings.built.length} / ${c.buildings.room}`),
+      c.buildings.building
+        ? row(`Building: ${c.buildings.building.name}`, bar(c.buildings.building.done, 0, 1, "#f2c94c"))
+        : null,
+      c.buildings.built.length
+        ? h("div", { class: "buildings" }, ...c.buildings.built.map((b) => h("div", { class: "row small" }, h("span", {}, b.name), h("span", { class: "muted" }, b.does))))
+        : h("div", { class: "muted small" }, "Nothing built yet: it saves timber and trade goods for its first project."),
+      c.buildings.built.length >= c.buildings.room && c.tier < 7 ? h("div", { class: "muted small" }, "Out of room: it must grow to build more.") : null,
       h("h4", {}, "Stores"),
       resTable,
       h("h4", {}, "Divine actions"),

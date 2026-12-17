@@ -304,7 +304,7 @@ export function stepSoldierAtWar(civ: Civ, i: number, w: War, side: 1 | 2, base:
     } else {
       ents.timer[i] = 0;
       const b = w.b;
-      const R = TOWN_R[Math.max(1, Math.min(5, civ.tier[b]))];
+      const R = TOWN_R[Math.max(1, Math.min(7, civ.tier[b]))];
       const inField = Math.hypot(x - w.fx, y - w.fy) < 10 || Math.hypot(x - civ.x[b], y - civ.y[b]) < R + 2;
       const tInTown = Math.hypot(ents.tx[i] - civ.x[b], ents.ty[i] - civ.y[b]) < R * 0.7;
       if (side === 1 && inField && civ.tick >= w.arrive) {

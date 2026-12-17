@@ -9,6 +9,7 @@ import { PEOPLES, People, extra, seafaring } from "../../content/peoples";
 import { DIST_SCALE } from "./founding";
 import type { Civ } from "./civ";
 import { declareWar, sideOf, sideTowns, warBetween, warOf } from "./war";
+import { effects } from "./buildings";
 import { Factor, MAX_CITIES, NF, NR, RelTier, Res, tierWithHysteresis } from "./types";
 
 /** Per rebuild: memories fade. History (wars, aid) fades slowest. */
@@ -38,7 +39,7 @@ export function resetPair(civ: Civ, a: number, b: number): void {
 
 /** Total military weight of a city (used for respect and war decisions). */
 export function strength(civ: Civ, c: number): number {
-  return civ.army[c] * PEOPLES[civ.ruler[c]].war.attack * (0.5 + civ.morale[c] * 0.5) + civ.tier[c] * 2 + wardGuard(civ, c);
+  return civ.army[c] * PEOPLES[civ.ruler[c]].war.attack * (0.5 + civ.morale[c] * 0.5) + civ.tier[c] * 2 + wardGuard(civ, c) + effects(civ, c).defense;
 }
 
 /** Sky-monk temple wards: every monk at prayer holds the gate, soldiers or not. */

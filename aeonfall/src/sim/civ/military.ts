@@ -21,6 +21,7 @@ import { steer } from "./folk";
 import { seaCost } from "./path";
 import { MAX_CITIES, Role } from "./types";
 import { sideOf } from "./war";
+import { effects } from "./buildings";
 import type { War } from "./war";
 import { enemiesOf, nearestOf, strike, strikePoint } from "./battle";
 import { isGloam, ringR } from "./gloam";
@@ -57,7 +58,7 @@ export function growForces(civ: Civ, c: number, atWar: boolean): void {
   const pop = civ.pop[c];
   const era = civ.era[c];
   const em = eraMul(era);
-  civ.tech[c] += pop * 0.01 * (1 + civ.tier[c] * 0.15) * (0.6 + 0.2 * (P.skills.smithing + P.skills.magic)) * extra(P, "research");
+  civ.tech[c] += pop * 0.01 * (1 + civ.tier[c] * 0.15) * (0.6 + 0.2 * (P.skills.smithing + P.skills.magic)) * extra(P, "research") * (1 + effects(civ, c).research);
   const war = P.skills.warfare;
   const g = 1 + 2.5 * civ.power[c];
   const navyT = openSea(civ, c) ? pop * 0.05 * (0.5 + 0.5 * P.skills.sailing) * em * g : 0;

@@ -101,12 +101,19 @@ export interface ArtOpts {
    * building sites (timber frames) and fill in as the population grows.
    */
   fill?: number;
+  /**
+   * The buildings this town has finished (sim/civ/buildings.ts keys, in build order). When given,
+   * the town draws these instead of a seeded handful.
+   */
+  built?: string[];
+  /** Size tier when it is past the capital (6 great city, 7 metropolis): a wider footprint. */
+  size?: number;
 }
 
 /** Fill share for a town of `pop` people at `tier`: 0.7 when it has just reached the tier, 1 near the next. */
 export function townFill(tier: number, pop: number): number {
-  const lo = [0, 0, 15, 40, 100, 150][Math.max(1, Math.min(5, tier))];
-  const hi = [0, 15, 40, 100, 150, 400][Math.max(1, Math.min(5, tier))];
+  const lo = [0, 0, 15, 40, 100, 150, 450, 850][Math.max(1, Math.min(7, tier))];
+  const hi = [0, 15, 40, 100, 150, 450, 850, 1260][Math.max(1, Math.min(7, tier))];
   const stage = Math.max(0, Math.min(3, Math.floor(((pop - lo) / Math.max(1, hi - lo)) * 4)));
   return 0.7 + stage * 0.1;
 }
@@ -194,7 +201,7 @@ function rand(seed: number) {
 }
 
 /** Footprint radius (sprite px, 4 px per tile) per tier. */
-export const TIER_R = [0, 32, 38, 44, 50, 56];
+export const TIER_R = [0, 32, 38, 44, 50, 56, 64, 72];
 
 /** Ordinary houses: 20–27 px wide, up to 24 px tall in all (an 8×10 person reaches the eaves). */
 export const HOUSE_W: [number, number] = [20, 27];
@@ -305,6 +312,8 @@ class Gen {
   avenueW = 2;
   /** Built-up share of ordinary lots (ArtOpts.fill). */
   readonly fill: number;
+  /** The town's finished buildings (ArtOpts.built), or null for a seeded handful. */
+  readonly built: string[] | null;
 
   /** A building site: corner posts, a beam and a ladder, where a house will stand once the town grows. */
   site(x: number, y: number, w: number, hgt: number) {
@@ -328,6 +337,7 @@ class Gen {
     this.wear = o.wear ?? 0;
     this.lod = !!o.lod;
     this.fill = o.fill ?? 1;
+    this.built = o.built ?? null;
     this.art = {
       w, h, px: this.r.px, ax, ay, lights: [], smoke: [], flags: [], boats: [], crops: [], palms: [], laundry: [],
       fountains: [], bunting: [], avenue: null, streets: [], beasts: [], specials: [], districts: {}, px2: null, crowd: [], parade: null, footprints: [],
@@ -1426,6 +1436,23 @@ function civicSpec(g: Gen, kind: string): Omit<Bld, "x" | "y"> | null {
     case "guildhall": return { w: 24, d: 7, h: 10, roof: hip, ramp: 1, mirror: false, district: "market", columns: true, light: true };
     case "bakery": return { w: 20, d: 5, h: 7, roof: gable, ramp: 1, mirror: g.rnd() < 0.5, district: "market", chimney: gable === "gable" || gable === "hip", sign: true, flowers: true };
     case "shrine": return { w: 12, d: 4, h: 11, roof: "cone", ramp: 1, mirror: false, district: "temple", light: true };
+    // Buildings towns raise as they grow (sim/civ/buildings.ts).
+    case "well": return { w: 6, d: 3, h: 4, roof: "cone", ramp: 0, mirror: false, district: "market", light: true };
+    case "workshop": return { w: 18, d: 5, h: 7, roof: gable, ramp: 1, mirror: g.rnd() < 0.5, district: "craft", chimney: gable === "gable" || gable === "hip", pile: true };
+    case "stable": return { w: 22, d: 5, h: 6, roof: gable, ramp: 0, mirror: false, district: "craft", timber: !dunes && g.style !== "ashborn" };
+    case "brewery": return { w: 18, d: 5, h: 8, roof: hip, ramp: 1, mirror: false, district: "market", chimney: hip === "gable" || hip === "hip", sign: true };
+    case "lighthouse": return { w: 8, d: 3, h: 22, roof: "tower", ramp: 0, mirror: false, district: "docks", light: true };
+    case "hospital": return { w: 24, d: 6, h: 9, roof: hip, ramp: 0, mirror: false, district: "temple", light: true, shutters: true, flowers: true };
+    case "theater": return { w: 24, d: 7, h: 10, roof: "dome", ramp: 0, mirror: false, district: "market", columns: true, light: true };
+    case "courthouse": return { w: 22, d: 6, h: 10, roof: hip, ramp: 1, mirror: false, district: "temple", columns: true, light: true };
+    case "cistern": return { w: 14, d: 5, h: 5, roof: "dome", ramp: 0, mirror: false, district: "craft", light: true };
+    case "arena": return { w: 30, d: 8, h: 8, roof: "flat", ramp: 0, mirror: false, district: "craft", arch: true, light: true };
+    case "bank": return { w: 20, d: 6, h: 11, roof: "flat", ramp: 0, mirror: false, district: "market", columns: true, light: true };
+    case "university": return { w: 28, d: 7, h: 11, roof: hip, ramp: 1, mirror: false, district: "temple", columns: true, dovecote: hip === "gable" || hip === "hip", light: true };
+    case "citadel": return { w: 30, d: 7, h: 14, roof: "tower", ramp: 0, mirror: false, district: "craft", shutters: true };
+    case "monument": return { w: 10, d: 4, h: 20, roof: "spire", ramp: 1, mirror: false, district: "temple", light: true };
+    case "aqueduct": return { w: 34, d: 3, h: 10, roof: "flat", ramp: 0, mirror: false, district: "craft", arch: true, light: true };
+    case "palace": return { w: 34, d: 8, h: 14, roof: "dome", ramp: 1, mirror: false, district: "temple", columns: true, light: true };
   }
   return null;
 }
@@ -1530,11 +1557,148 @@ function dressCivic(g: Gen, kind: string, b: Bld) {
         g.r.set(cx + 3, b.y + 1, S.flower[1 % S.flower.length], K.Detail);
       });
       break;
+    case "well":
+      g.post.push(() => {
+        // Stone rim, water inside, a rope down.
+        g.r.rect(b.x - 1, b.y, b.w + 2, 2, P[WL], K.Detail);
+        g.r.rect(b.x + 1, b.y, b.w - 2, 1, S.water[0], K.Detail);
+        g.r.set(cx, top + 1, P[RD], K.Detail);
+      });
+      break;
+    case "workshop":
+      g.art.smoke.push({ x: b.x + 3, y: roofTop - 2 });
+      g.art.lights.push({ x: cx, y: b.y - 2, c: "#ff8a3a", r: 2 });
+      g.post.push(() => {
+        // An anvil by the door with a spark above it.
+        g.r.rect(b.x + b.w + 1, b.y - 1, 3, 1, P[OUT], K.Detail);
+        g.r.set(b.x + b.w + 2, b.y, P[OUT], K.Detail);
+        g.r.set(b.x + b.w + 2, b.y - 3, S.fire[1], K.Detail);
+      });
+      break;
+    case "stable":
+      g.art.beasts.push({ x: b.x + b.w + 5, y: b.y + 2, key: g.style === "dunewalkers" ? "camel" : "horse" });
+      g.post.push(() => {
+        // Stall doors and a paddock rail.
+        for (let xx = b.x + 3; xx < b.x + b.w - 3; xx += 6) g.r.rect(xx, b.y - 3, 3, 4, P[WIN], K.Detail);
+        for (let xx = b.x; xx < b.x + b.w; xx++) g.r.set(xx, b.y + 2, P[RD], K.Detail);
+      });
+      break;
+    case "brewery":
+      g.post.push(() => {
+        // Barrels stacked outside.
+        for (const [xx, yy] of [[b.x + b.w + 1, b.y], [b.x + b.w + 4, b.y], [b.x + b.w + 2, b.y - 3]]) {
+          g.r.rect(xx, yy - 2, 3, 3, P[RM], K.Detail);
+          g.r.set(xx + 1, yy - 1, P[RD], K.Detail);
+        }
+      });
+      break;
+    case "lighthouse":
+      g.art.lights.push({ x: cx, y: roofTop - 2, c: "#fff6c0", r: 4 });
+      g.post.push(() => {
+        // Painted bands up the tower and a lamp room.
+        for (let yy = top + 3; yy < b.y - 1; yy += 6) for (let xx = b.x; xx < b.x + b.w; xx++) g.r.set(xx, yy, P[AC], K.Detail);
+        g.r.rect(cx - 1, top, 2, 2, S.fire[1], K.Detail);
+      });
+      break;
+    case "hospital":
+      g.flag(b.x + b.w - 2, roofTop - 1, 6, false);
+      g.post.push(() => {
+        // A herb garden along the front.
+        for (let xx = b.x + 2; xx < b.x + b.w - 2; xx += 3) g.r.set(xx, b.y + 1, S.leaf[0], K.Detail);
+      });
+      break;
+    case "theater":
+      g.art.lights.push({ x: cx, y: b.y - 3, c: "#ffcf6a", r: 3 });
+      g.flag(b.x + 1, roofTop, 6, false);
+      g.flag(b.x + b.w - 2, roofTop, 6, false);
+      g.post.push(() => {
+        // Banners between the columns.
+        for (const xx of [b.x + 5, b.x + b.w - 7]) g.r.rect(xx, top + 2, 2, 5, P[AC2], K.Detail);
+      });
+      break;
+    case "courthouse":
+      g.post.push(() => {
+        // Wide steps across the front.
+        for (let k = 0; k < 2; k++) for (let xx = b.x + 2 - k; xx < b.x + b.w - 2 + k; xx++) g.r.set(xx, b.y + 1 + k, P[WL], K.Detail);
+      });
+      break;
+    case "cistern":
+      g.post.push(() => {
+        // A channel of water leading away.
+        for (let xx = b.x + b.w; xx < b.x + b.w + 6; xx++) g.r.set(xx, b.y, S.water[1 % S.water.length], K.Detail);
+      });
+      break;
+    case "arena":
+      g.flag(b.x + 2, roofTop, 8, true);
+      g.flag(b.x + b.w - 3, roofTop, 8, true);
+      g.post.push(() => {
+        // A ring of arches on two levels and sand inside.
+        for (let xx = b.x + 2; xx < b.x + b.w - 2; xx += 4) {
+          g.r.rect(xx, b.y - 3, 2, 3, P[OUT], K.Detail);
+          g.r.rect(xx, top + 1, 2, 2, P[WIN], K.Detail);
+        }
+        for (let xx = b.x + 3; xx < b.x + b.w - 3; xx++) g.r.set(xx, roofTop + 1, P[GL], K.Detail);
+      });
+      break;
+    case "bank":
+      g.post.push(() => {
+        // A gilded frieze and a coin sign.
+        for (let xx = b.x; xx < b.x + b.w; xx++) g.r.set(xx, top, P[TRIM], K.Detail);
+        g.r.rect(cx - 1, top + 2, 3, 3, P[AC], K.Detail);
+        g.r.set(cx, top + 3, P[TRIM], K.Detail);
+      });
+      break;
+    case "university":
+      g.flag(cx, roofTop - 3, 8, true);
+      g.post.push(() => {
+        // Tall windows lit for late study.
+        for (let xx = b.x + 3; xx < b.x + b.w - 3; xx += 5) g.r.rect(xx, top + 2, 2, 4, P[WIN], K.Detail);
+      });
+      g.art.lights.push({ x: cx, y: top + 4, c: "#ffe6a0", r: 3 });
+      break;
+    case "citadel":
+      g.flag(b.x + 2, roofTop - 2, 10, true);
+      g.flag(b.x + b.w - 3, roofTop - 2, 10, true);
+      g.post.push(() => {
+        // Battlements and a great gate.
+        for (let xx = b.x; xx < b.x + b.w; xx += 3) g.r.rect(xx, top - 2, 2, 2, P[WD], K.Detail);
+        g.r.rect(cx - 3, b.y - 6, 6, 7, P[OUT], K.Detail);
+        g.r.rect(cx - 2, b.y - 5, 4, 6, P[RD], K.Detail);
+      });
+      g.art.lights.push({ x: cx, y: b.y - 3, c: "#ffb050", r: 2.5 });
+      break;
+    case "monument":
+      g.art.lights.push({ x: cx, y: roofTop - 3, c: "#fff2a0", r: 3 });
+      g.post.push(() => {
+        // A gold cap and a plinth.
+        g.r.rect(cx - 1, roofTop - 3, 2, 2, P[TRIM], K.Detail);
+        g.r.rect(b.x - 2, b.y, b.w + 4, 2, P[WL], K.Detail);
+      });
+      break;
+    case "aqueduct":
+      g.post.push(() => {
+        // Arches below, a water channel on top.
+        for (let xx = b.x + 2; xx < b.x + b.w - 2; xx += 5) g.r.rect(xx, b.y - 5, 3, 6, P[OUT], K.Detail);
+        for (let xx = b.x; xx < b.x + b.w; xx++) g.r.set(xx, top, S.water[0], K.Detail);
+      });
+      break;
+    case "palace":
+      g.flag(b.x + 2, roofTop - 2, 12, true);
+      g.flag(b.x + b.w - 3, roofTop - 2, 12, true);
+      g.art.lights.push({ x: cx, y: b.y - 4, c: "#ffd27a", r: 4 });
+      g.post.push(() => {
+        // A gold frieze, tall doors and a forecourt.
+        for (let xx = b.x; xx < b.x + b.w; xx++) g.r.set(xx, top, P[TRIM], K.Detail);
+        g.r.rect(cx - 2, b.y - 7, 4, 8, P[AC], K.Detail);
+        for (let xx = b.x + 4; xx < b.x + b.w - 4; xx++) g.r.set(xx, b.y + 2, P[WL], K.Detail);
+      });
+      break;
   }
 }
 
 /** This town's own civic buildings: more of them as it grows, drawn from CIVIC_KINDS. */
 function placeCivic(g: Gen, t: Town) {
+  if (g.built) return placeBuilt(g, t, g.built);
   // Up to three, so homes still make up most of the town (the desert towns pack in fewer).
   const n = Math.max(0, Math.min(3, g.tier - 1) - (g.style === "dunewalkers" ? 1 : 0));
   if (!n) return;
@@ -1548,6 +1712,34 @@ function placeCivic(g: Gen, t: Town) {
     if (!s) continue;
     const b = t.landmark(s.bi, s.x, spec);
     if (b) dressCivic(g, kind, b);
+  }
+}
+
+/** Most buildings drawn per footprint radius (sprite px): homes still fill most of the town. */
+function builtRoom(R: number): number {
+  return R <= 32 ? 1 : R <= 38 ? 2 : R <= 44 ? 4 : R <= 50 ? 5 : R <= 56 ? 7 : R <= 64 ? 10 : 13;
+}
+
+/**
+ * The town's own finished buildings (sim/civ/buildings.ts), grandest first so the great ones
+ * always find room; small ones fill in where there is space left.
+ */
+function placeBuilt(g: Gen, t: Town, built: string[]) {
+  const list = [...built].reverse();
+  let placed = 0;
+  const room = builtRoom(g.R);
+  for (const kind of list) {
+    if (placed >= room) break;
+    if ((kind === "warehouse" || kind === "lighthouse") && !g.coastal) continue;
+    const spec = civicSpec(g, kind);
+    if (!spec) continue;
+    const tall = spec.h >= 14 || kind === "clocktower" || kind === "watchtower";
+    const s = t.spot(g.rnd() < 0.5 ? -1 : 1, spec.w, tall, bldHeight(spec, g.style));
+    if (!s) continue;
+    const b = t.landmark(s.bi, s.x, spec);
+    if (!b) continue;
+    dressCivic(g, kind, b);
+    placed++;
   }
 }
 
@@ -2268,7 +2460,8 @@ const LAYOUT: Record<CityStyle, (g: Gen) => void> = {
 };
 
 function makeGen(style: CityStyle, tier: number, variant: number, dir: number, opts: ArtOpts): Gen {
-  const R = TIER_R[tier];
+  // Great cities and metropolises keep their capital's look on a wider footprint.
+  const R = TIER_R[Math.max(tier, Math.min(7, opts.size ?? tier))];
   const top = style === "ashborn" || style === "gloamkin" ? 40 + tier * 6 : 44;
   const side = style === "tidewrights" || style === "saltreavers" ? R * 2 + 20 : style === "gloamkin" ? 40 : 30;
   const w = R * 2 + side * 2;
@@ -2281,6 +2474,7 @@ function makeGen(style: CityStyle, tier: number, variant: number, dir: number, o
  * `dir` is the direction of the nearest water (0 E, 1 S, 2 W, 3 N).
  */
 export function cityArt(style: CityStyle, tier: number, variant = 0, dir = 0, opts: ArtOpts = {}): CityArt {
+  if (tier > 5) opts = { ...opts, size: Math.min(7, tier) };
   tier = Math.max(1, Math.min(5, tier));
   const g = makeGen(style, tier, variant, dir, opts);
   LAYOUT[style](g);

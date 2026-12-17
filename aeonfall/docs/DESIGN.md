@@ -825,3 +825,10 @@ Render:
     town at launch, `carry` its cargo (up to `TROOPS_PER_SHIP = 8`) and `timer` its step on
     the lane. On arrival it lands the soldiers (`spawnTroops(..., from)`) and sails back.
 
+## 24. Town buildings and bigger towns
+
+- Towns raise buildings from a list of 28 (`sim/civ/buildings.ts`): one project at a time, paid up front in timber (or goods at 2:1), built over 0.5–3 years, slowed by war. The choice is deterministic (no RNG): the cheapest suitable building first, favoured by the people's skills.
+- Room per tier: 2, 5, 9, 14, 19, 24, 28 (hamlet → metropolis).
+- Effects are small and stack: food, production, goods, research, army size, flat war strength, happiness, birth share, storage.
+- Population cap ×3 (1,260 base). Tiers 6 (Great City, 450+) and 7 (Metropolis, 850+) keep the capital's look on wider footprints (TOWN_R 16/18, TIER_R 64/72).
+

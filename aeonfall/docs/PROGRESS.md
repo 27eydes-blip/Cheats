@@ -990,6 +990,16 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - Bench: 512 world, 0.6 ms/tick at 30 ticks/s.
 - Screenshot: `battle-air-armour.png`.
 
+## Town buildings and bigger towns ✅ (2026-12-17)
+
+- **28 buildings towns build themselves** (`src/sim/civ/buildings.ts`): granary, well, mill, shrine, tavern, watchtower, bakery, workshop, warehouse, barracks, school, bathhouse, stables, brewery, clock tower, lighthouse, guild hall, hospital, theatre, courthouse, cistern, arena, bank, university, citadel, grand monument, aqueduct, grand palace.
+- A town works on one project at a time. It pays in timber (goods count at two for one), builds over months or years (war slows the work) and picks what its people favour. Small towns run out of room (2 buildings for a hamlet, up to 28 for a metropolis), so they must grow to build more.
+- Each building does something: more food, trade, research or soldiers, walls (war strength), happiness, bigger stores or more children. Grand buildings (tier 5+) are headline events in the ticker.
+- Finished buildings are drawn in the town (16 new building sprites). The town panel lists them with what each does, plus the project under way.
+- **Towns can grow 3× bigger:** the base population cap went from 420 to 1,260. Two new tiers sit above the capital: **Great City** (450+) and **Metropolis** (850+), with wider streets (18-tile reach, a 72 px sprite radius).
+- Tests: `tests/buildings.test.ts` (7). 211/211 pass. Sim 0.8–0.9 ms per tick at 30 ticks/s.
+- Screenshot: `docs/screenshots/town-buildings.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is
