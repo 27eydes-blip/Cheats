@@ -1,5 +1,4 @@
 import { Feature, Ground, SEA_LEVEL } from "../sim/constants";
-import { RIVER_LAKE } from "../sim/hydrology";
 import { Cover } from "../sim/seasons";
 import { hash2 } from "../sim/rng";
 import { GROUND_RGB, type RGB, hex, u32 } from "./palette";
@@ -8,19 +7,31 @@ export const TILE_PX = 4;
 export const CHUNK_TILES = 32;
 export const CHUNK_PX = CHUNK_TILES * TILE_PX;
 
-const WATER_SHALLOW = hex("#4fa8e0");
-const WATER_DEEP = hex("#0e1d4e");
-const FOAM = u32(214, 240, 255);
-const FOAM2 = u32(150, 210, 245);
+/** Sea ramp, shallow → abyss (dithered between neighbours by depth). */
+const SEA: readonly number[] = ["#4c97d2", "#3d84c2", "#2f6aaa", "#244f8c", "#1c3a71", "#172e5f"].map((c) => {
+  const [r, g, b] = hex(c);
+  return u32(r, g, b);
+});
+const FOAM = u32(214, 236, 246);
+const LAKE: readonly number[] = ["#4c97d2", "#3d84c2", "#3577b6"].map((c) => {
+  const [r, g, b] = hex(c);
+  return u32(r, g, b);
+});
+const BEACH = GROUND_RGB[Ground.Sand];
+
+/** 4×4 ordered-dither thresholds in (0, 1). */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+export const bayer = (tx: number, ty: number) => BAYER[((ty & 3) << 2) | (tx & 3)];
+const smooth = (t: number) => t * t * (3 - 2 * t);
 
 type Mask = readonly string[];
-const M_TREE: Mask = [".XX.", "XHXX", "XXXX", ".T.."];
-const M_PINE: Mask = [".X..", ".HX.", "XXXX", ".T.."];
-const M_ACACIA: Mask = ["XHXX", ".XX.", ".T..", ".T.."];
-const M_BUSH: Mask = ["....", ".HX.", "XXXX", "...."];
-const M_ROCK: Mask = ["....", ".HX.", "XXXD", "...."];
-const M_CACTUS: Mask = [".X..", "XX.X", ".XXX", ".X.."];
-const M_REEDS: Mask = ["X..X", "X.X.", "XXX.", "...."];
+const M_TREE: Mask = [".HH.", "HXXD", "XXDD", ".T.."];
+const M_PINE: Mask = [".H..", ".XD.", "HXDD", ".T.."];
+const M_ACACIA: Mask = ["HHXD", ".XD.", ".T..", ".T.."];
+const M_BUSH: Mask = ["....", ".HX.", ".XD.", "...."];
+const M_ROCK: Mask = ["....", ".HX.", ".XD.", "...."];
+const M_CACTUS: Mask = [".H..", "HX.X", ".XD.", ".X.."];
+const M_REEDS: Mask = ["....", "H.X.", "XX..", "...."];
 const M_BARE: Mask = ["T.T.", ".T.T", ".TT.", ".T.."];
 
 const ROAD = u32(176, 140, 92);
@@ -29,31 +40,30 @@ const ROAD_DK = u32(128, 98, 62);
 const ROAD_SNOW = u32(200, 190, 176);
 const ROAD_BRIDGE = u32(150, 104, 58);
 const ROAD_BRIDGE_DK = u32(96, 64, 36);
-const RIVER_RGB: readonly RGB[] = [hex("#3c8fd0"), hex("#4a9ad8"), hex("#3a88cc"), hex("#2f78bf"), hex("#3a82c6")];
 const ICE_RGB = GROUND_RGB[Ground.Ice];
 const STRAW = hex("#c9b46a");
 const FLOOD = hex("#4f8ccc");
 
 interface FeatureColors { main: RGB; hi: RGB; trunk: RGB; dark?: RGB }
 const C_TREE: Record<string, FeatureColors> = {
-  green: { main: hex("#2b7a2e"), hi: hex("#58b84a"), trunk: hex("#5a3a20") },
-  jungle: { main: hex("#17602a"), hi: hex("#2f9a3e"), trunk: hex("#4a2f1a") },
-  amber: { main: hex("#d0702a"), hi: hex("#f0a040"), trunk: hex("#5a3a20") },
-  crimson: { main: hex("#b8402e"), hi: hex("#e06a40"), trunk: hex("#5a3a20") },
-  gold: { main: hex("#d8a832"), hi: hex("#f4d060"), trunk: hex("#5a3a20") },
-  pine: { main: hex("#1d5444"), hi: hex("#2f7a5e"), trunk: hex("#3a2a1a") },
-  snowpine: { main: hex("#2a5a4a"), hi: hex("#f0f6ff"), trunk: hex("#3a2a1a") },
-  mire: { main: hex("#6a3a9a"), hi: hex("#9a6ad0"), trunk: hex("#3a2440") },
-  acacia: { main: hex("#7a8a2a"), hi: hex("#a8b440"), trunk: hex("#5a3a20") },
+  green: { main: hex("#3d7a39"), hi: hex("#559146"), trunk: hex("#5a4030"), dark: hex("#2e6131") },
+  jungle: { main: hex("#25693a"), hi: hex("#357d44"), trunk: hex("#4a3524"), dark: hex("#1b5530") },
+  amber: { main: hex("#c0783a"), hi: hex("#d8964a"), trunk: hex("#5a4030"), dark: hex("#985c2e") },
+  crimson: { main: hex("#ad4a36"), hi: hex("#c86446"), trunk: hex("#5a4030"), dark: hex("#86372c") },
+  gold: { main: hex("#c89a3a"), hi: hex("#deb452"), trunk: hex("#5a4030"), dark: hex("#a07a30") },
+  pine: { main: hex("#2e5e4c"), hi: hex("#3f725a"), trunk: hex("#3e3024"), dark: hex("#234c3e") },
+  snowpine: { main: hex("#33604f"), hi: hex("#eef4fa"), trunk: hex("#3e3024"), dark: hex("#264c40") },
+  mire: { main: hex("#5e4a7a"), hi: hex("#78608f"), trunk: hex("#3a2c40"), dark: hex("#4a3a62") },
+  acacia: { main: hex("#7a8636"), hi: hex("#96a04a"), trunk: hex("#5a4030"), dark: hex("#5f6a2c") },
 };
-const C_ROCK: FeatureColors = { main: hex("#7a7480"), hi: hex("#aaa4b0"), trunk: hex("#000000"), dark: hex("#4a4450") };
-const C_ORE: FeatureColors = { main: hex("#6a6470"), hi: hex("#f2c94c"), trunk: hex("#000000"), dark: hex("#5fd3e8") };
-const C_BUSH: FeatureColors = { main: hex("#3a8a32"), hi: hex("#6cc446"), trunk: hex("#000000") };
-const C_CACTUS: FeatureColors = { main: hex("#3f8a4a"), hi: hex("#6ab86a"), trunk: hex("#000000") };
-const C_REEDS: FeatureColors = { main: hex("#8aa04a"), hi: hex("#b8c86a"), trunk: hex("#000000") };
-const SNOW_HI = hex("#f6fbff");
-const C_BARE: FeatureColors = { main: hex("#6a4a2e"), hi: hex("#8a6a48"), trunk: hex("#5a3a20") };
-const FLOWER_COLORS = [hex("#f4f0e6"), hex("#f2c94c"), hex("#e07ad0"), hex("#e85a5a"), hex("#9ac8ff")];
+const C_ROCK: FeatureColors = { main: hex("#7f7884"), hi: hex("#a29ca8"), trunk: hex("#000000"), dark: hex("#5c5662") };
+const C_ORE: FeatureColors = { main: hex("#6f6976"), hi: hex("#e8c25a"), trunk: hex("#000000"), dark: hex("#4fb8cc") };
+const C_BUSH: FeatureColors = { main: hex("#4d8a3e"), hi: hex("#62a04c"), trunk: hex("#000000"), dark: hex("#3d7434") };
+const C_CACTUS: FeatureColors = { main: hex("#4a8a4e"), hi: hex("#66a466"), trunk: hex("#000000"), dark: hex("#386e3c") };
+const C_REEDS: FeatureColors = { main: hex("#8a9a4e"), hi: hex("#a8b466"), trunk: hex("#000000"), dark: hex("#6e7c3e") };
+const SNOW_HI = hex("#f2f6fb");
+const C_BARE: FeatureColors = { main: hex("#6a4e36"), hi: hex("#82664a"), trunk: hex("#5a4030"), dark: hex("#56402c") };
+const FLOWER_COLORS = [hex("#f0ece0"), hex("#eec85a"), hex("#d888c8"), hex("#de6a5e"), hex("#a0c8f0")];
 
 const AUTUMN_TREES: readonly FeatureColors[] = [C_TREE.amber, C_TREE.crimson, C_TREE.gold];
 
@@ -80,7 +90,6 @@ function treeMask(g: number): Mask {
   }
 }
 
-const clamp255 = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v | 0);
 
 /**
  * Paints tiles into chunk pixel buffers. Holds the main-thread mirror of tile layers that the
@@ -145,89 +154,184 @@ export class TerrainPainter {
     return this.river[i] !== 0 || this.ground[i] <= Ground.Shallow;
   }
 
+  /** Water for shoreline purposes: sea, ice, lakes and wide rivers (out of map = sea). */
+  waterClass(x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return true;
+    const i = y * this.w + x;
+    const g = this.ground[i];
+    return g <= Ground.Shallow || g === Ground.Ice || this.river[i] >= 2;
+  }
+
+  /** Hill light for a tile: light comes from the north-west. */
+  private tileShade(x: number, y: number): number {
+    const { w, h, height, ground } = this;
+    const xc = Math.min(w - 1, Math.max(0, x));
+    const yc = Math.min(h - 1, Math.max(0, y));
+    const i = yc * w + xc;
+    const hg = height[i];
+    const hl = xc > 0 ? height[i - 1] : hg;
+    const hu = yc > 0 ? height[i - w] : hg;
+    const hr = xc < w - 1 ? height[i + 1] : hg;
+    const hd = yc < h - 1 ? height[i + w] : hg;
+    const g = ground[i];
+    const k = g === Ground.Mountain || g === Ground.Peak || g === Ground.Hills ? 14 : 8;
+    return Math.max(-1.2, Math.min(1.2, (hl + hu - hr - hd) * k));
+  }
+
+  /** Smooth value noise over logical pixels (soft tone patches, no speckle). */
+  private vnoise(tx: number, ty: number): number {
+    const S = 14;
+    const gx = Math.floor(tx / S);
+    const gy = Math.floor(ty / S);
+    const fx = smooth(tx / S - gx);
+    const fy = smooth(ty / S - gy);
+    const sd = this.seed ^ 0x6e01;
+    const a = hash2(gx, gy, sd);
+    const b = hash2(gx + 1, gy, sd);
+    const c = hash2(gx, gy + 1, sd);
+    const d = hash2(gx + 1, gy + 1, sd);
+    return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy - 0.5;
+  }
+
+  /**
+   * Sub-tile sample for logical pixel (px, py) of tile (x, y): the four nearest tile centres and
+   * their bilinear weights. Shorelines and biome edges are cut at pixel resolution from these, so
+   * coasts curve instead of stepping in 4-px blocks.
+   */
+  private corners(x: number, y: number, px: number, py: number, out: Float64Array) {
+    const u = (px + 0.5) / TILE_PX - 0.5;
+    const v = (py + 0.5) / TILE_PX - 0.5;
+    const x0 = u < 0 ? x - 1 : x;
+    const y0 = v < 0 ? y - 1 : y;
+    const a = u < 0 ? u + 1 : u;
+    const b = v < 0 ? v + 1 : v;
+    out[0] = x0; out[1] = y0; out[2] = a; out[3] = b;
+  }
+
+  /** Land weight (0 = open water, 1 = solid land) at a logical pixel. */
+  landWeight(x: number, y: number, px: number, py: number): number {
+    const c = this.cw4;
+    this.corners(x, y, px, py, c);
+    const x0 = c[0], y0 = c[1], a = c[2], b = c[3];
+    const l00 = this.waterClass(x0, y0) ? 0 : 1;
+    const l10 = this.waterClass(x0 + 1, y0) ? 0 : 1;
+    const l01 = this.waterClass(x0, y0 + 1) ? 0 : 1;
+    const l11 = this.waterClass(x0 + 1, y0 + 1) ? 0 : 1;
+    return (l00 * (1 - a) + l10 * a) * (1 - b) + (l01 * (1 - a) + l11 * a) * b;
+  }
+  private readonly cw4 = new Float64Array(4);
+
   /** Paint one tile into `buf` (row stride `stride` px) at pixel offset (ox, oy). */
   paintTile(buf: Uint32Array, stride: number, ox: number, oy: number, x: number, y: number): void {
-    const { w, height, ground, feature, river, cover } = this;
+    const { w, ground, feature, river, cover, height } = this;
     const i = y * w + x;
+    const selfWater = this.waterClass(x, y);
+    // Uniform neighbourhood: no shoreline crosses this tile.
+    let uniform = true;
+    for (let dy = -1; dy <= 1 && uniform; dy++) for (let dx = -1; dx <= 1; dx++) if (this.waterClass(x + dx, y + dy) !== selfWater) { uniform = false; break; }
+    const c = this.cw4;
+    const sh = [this.tileShade(x - 1, y - 1), this.tileShade(x, y - 1), this.tileShade(x + 1, y - 1), this.tileShade(x - 1, y), this.tileShade(x, y), this.tileShade(x + 1, y), this.tileShade(x - 1, y + 1), this.tileShade(x, y + 1), this.tileShade(x + 1, y + 1)];
+    const wts = [0, 0, 0, 0];
+    const cx = [0, 0, 0, 0];
+    const cy = [0, 0, 0, 0];
+    for (let py = 0; py < TILE_PX; py++) {
+      for (let px = 0; px < TILE_PX; px++) {
+        const tx = x * TILE_PX + px;
+        const ty = y * TILE_PX + py;
+        const th = bayer(tx, ty);
+        this.corners(x, y, px, py, c);
+        const x0 = c[0], y0 = c[1], a = c[2], b = c[3];
+        cx[0] = x0; cy[0] = y0; wts[0] = (1 - a) * (1 - b);
+        cx[1] = x0 + 1; cy[1] = y0; wts[1] = a * (1 - b);
+        cx[2] = x0; cy[2] = y0 + 1; wts[2] = (1 - a) * b;
+        cx[3] = x0 + 1; cy[3] = y0 + 1; wts[3] = a * b;
+        let L = 0;
+        for (let k = 0; k < 4; k++) if (!this.waterClass(cx[k], cy[k])) L += wts[k];
+        const land = uniform ? !selfWater : L >= 0.5;
+        // Pick the source tile among the corners of the same class, dithered by weight: biome
+        // borders blend over a couple of pixels instead of a hard tile edge.
+        let tot = 0;
+        for (let k = 0; k < 4; k++) if (this.waterClass(cx[k], cy[k]) !== land) tot += wts[k];
+        let pick = -1;
+        let acc = 0;
+        for (let k = 0; k < 4; k++) {
+          if (this.waterClass(cx[k], cy[k]) === land) continue;
+          acc += wts[k] / tot;
+          if (th <= acc) { pick = k; break; }
+        }
+        let sx = x, sy = y;
+        if (pick >= 0) {
+          sx = Math.min(this.w - 1, Math.max(0, cx[pick]));
+          sy = Math.min(this.h - 1, Math.max(0, cy[pick]));
+          if (this.waterClass(sx, sy) === land) { sx = x; sy = y; }
+        }
+        const si = sy * w + sx;
+        let col: number;
+        if (land) {
+          // Shading: bilinear hill light + soft patches, quantised to three tones by dither.
+          const gx = px < 2 ? 0 : 1;
+          const gy = py < 2 ? 0 : 1;
+          const s00 = sh[gy * 3 + gx], s10 = sh[gy * 3 + gx + 1], s01 = sh[(gy + 1) * 3 + gx], s11 = sh[(gy + 1) * 3 + gx + 1];
+          const s = (s00 * (1 - a) + s10 * a) * (1 - b) + (s01 * (1 - a) + s11 * a) * b;
+          const t = s + this.vnoise(tx, ty) * 1.1 + (th - 0.5) * 0.7;
+          const tone = t > 0.42 ? 1 : t < -0.42 ? 2 : 0;
+          const cv = cover[si];
+          let g = cv === Cover.Snow ? Ground.Snow : ground[si];
+          if (g <= Ground.Shallow || g === Ground.Ice) g = Ground.Sand;
+          let rgb = GROUND_RGB[g][tone];
+          // A sand rim where land meets water (not on snow, rock or lava).
+          if (!uniform && L < 0.68 && g !== Ground.Snow && g !== Ground.Peak && g !== Ground.Mountain && g !== Ground.Lava && g !== Ground.Obsidian && g !== Ground.Ash)
+            rgb = BEACH[L < 0.58 ? 1 : 0];
+          let r = rgb[0], gg = rgb[1], bb = rgb[2];
+          if (cv === Cover.Dry) {
+            r += (STRAW[0] - r) * 0.45; gg += (STRAW[1] - gg) * 0.45; bb += (STRAW[2] - bb) * 0.45;
+          } else if (cv === Cover.Flood && th < 0.55) {
+            r = FLOOD[0]; gg = FLOOD[1]; bb = FLOOD[2];
+          }
+          col = u32(r | 0, gg | 0, bb | 0);
+        } else {
+          const g = ground[si];
+          const iced = g === Ground.Ice || cover[si] === Cover.Ice;
+          if (iced) {
+            const ic = GROUND_RGB[Ground.Ice][th < 0.2 ? 2 : th > 0.85 ? 1 : 0];
+            col = u32(ic[0], ic[1], ic[2]);
+          } else if (river[si] >= 2 && g > Ground.Shallow) {
+            col = LAKE[!uniform && L > 0.25 ? 0 : th < 0.3 ? 2 : 1];
+          } else {
+            const depth = Math.min(1, Math.max(0, (SEA_LEVEL - height[si]) / 0.32));
+            const d = Math.sqrt(depth) * 4.6 + (th - 0.5) * 0.9;
+            col = SEA[Math.max(0, Math.min(5, Math.round(d)))];
+          }
+          // Foam: one clean line hugging the coast, then a lighter shallow band.
+          if (!uniform && !iced) {
+            if (L >= 0.38) col = FOAM;
+            else if (L >= 0.22) col = river[si] >= 2 && g > Ground.Shallow ? LAKE[0] : SEA[0];
+          }
+        }
+        buf[(oy + py) * stride + ox + px] = col;
+      }
+    }
+    if (selfWater) return;
     const g = ground[i];
-    const hgt = height[i];
-    const c = cover[i];
+    const cv = cover[i];
     const r = river[i];
-    if (g <= Ground.Shallow || g === Ground.Ice) {
-      this.paintWater(buf, stride, ox, oy, x, y, c === Cover.Ice ? Ground.Ice : g, hgt);
-      return;
-    }
-    this.paintLand(buf, stride, ox, oy, x, y, c === Cover.Snow ? Ground.Snow : g, c);
     const rd = this.road[i];
-    if (r >= 2) {
-      this.paintRiverFull(buf, stride, ox, oy, x, y, r, c === Cover.Ice);
-      if (rd) this.paintRoad(buf, stride, ox, oy, x, y, true, false);
-      return;
-    }
-    if (r === 1) this.paintStream(buf, stride, ox, oy, x, y, c === Cover.Ice);
+    if (r === 1) this.paintStream(buf, stride, ox, oy, x, y, cv === Cover.Ice);
     if (rd) {
-      this.paintRoad(buf, stride, ox, oy, x, y, false, c === Cover.Snow);
+      this.paintRoad(buf, stride, ox, oy, x, y, r >= 1, cv === Cover.Snow);
       return;
     }
     const f = feature[i];
-    if (f !== Feature.None && r === 0) this.paintFeature(buf, stride, ox, oy, x, y, f, g, c);
-  }
-
-  private paintLand(buf: Uint32Array, stride: number, ox: number, oy: number, x: number, y: number, g: number, c: number) {
-    const { w, height, seed } = this;
-    const i = y * w + x;
-    const hgt = height[i];
-    // Hill shading: light from the north-west.
-    const hl = x > 0 ? height[i - 1] : hgt;
-    const hu = y > 0 ? height[i - w] : hgt;
-    const hr = x < w - 1 ? height[i + 1] : hgt;
-    const hd = y < this.h - 1 ? height[i + w] : hgt;
-    let shade = 1 + ((hl + hu) - (hr + hd)) * 4.5;
-    shade = Math.max(0.72, Math.min(1.25, shade));
-    const s = shade * (1 + Math.max(0, hgt - SEA_LEVEL) * 0.25);
-    const cols = GROUND_RGB[g];
-    const blend = c === Cover.Dry ? STRAW : c === Cover.Flood ? FLOOD : null;
-    const k = c === Cover.Dry ? 0.5 : 0.8;
-    for (let py = 0; py < 4; py++) {
-      for (let px = 0; px < 4; px++) {
-        const rr = hash2(x * 4 + px, y * 4 + py, seed);
-        const col = rr < 0.14 ? cols[1] : rr > 0.86 ? cols[2] : cols[0];
-        let cr = col[0];
-        let cg = col[1];
-        let cb = col[2];
-        if (blend) {
-          const kk = c === Cover.Flood && rr > 0.9 ? 0.45 : k;
-          cr += (blend[0] - cr) * kk;
-          cg += (blend[1] - cg) * kk;
-          cb += (blend[2] - cb) * kk;
-        }
-        buf[(oy + py) * stride + ox + px] = u32(clamp255(cr * s), clamp255(cg * s), clamp255(cb * s));
-      }
-    }
-  }
-
-  private waterPixel(x: number, y: number, px: number, py: number, base: RGB, iced: boolean): number {
-    const rr = hash2(x * 4 + px, y * 4 + py, this.seed ^ 0x51);
-    if (iced) {
-      const c = rr < 0.2 ? ICE_RGB[1] : rr > 0.85 ? ICE_RGB[2] : ICE_RGB[0];
-      return u32(c[0], c[1], c[2]);
-    }
-    const d = (rr - 0.5) * 12;
-    return u32(clamp255(base[0] + d), clamp255(base[1] + d), clamp255(base[2] + d * 1.2));
-  }
-
-  /** Wide rivers and lakes fill the whole tile. */
-  private paintRiverFull(buf: Uint32Array, stride: number, ox: number, oy: number, x: number, y: number, r: number, iced: boolean) {
-    const base = RIVER_RGB[r === RIVER_LAKE ? 4 : r];
-    for (let py = 0; py < 4; py++)
-      for (let px = 0; px < 4; px++) buf[(oy + py) * stride + ox + px] = this.waterPixel(x, y, px, py, base, iced);
+    // Features stay off tiles the coastline cuts into.
+    if (f !== Feature.None && r === 0 && uniform) this.paintFeature(buf, stride, ox, oy, x, y, f, cv === Cover.Snow ? Ground.Snow : g, cv);
+    else if (f === Feature.Tree && r === 0) this.paintFeature(buf, stride, ox, oy, x, y, f, g, cv);
   }
 
   /** Small streams: a 2-px channel that reaches toward connected water tiles. */
   private paintStream(buf: Uint32Array, stride: number, ox: number, oy: number, x: number, y: number, iced: boolean) {
-    const base = RIVER_RGB[1];
     const set = (px: number, py: number) => {
-      buf[(oy + py) * stride + ox + px] = this.waterPixel(x, y, px, py, base, iced);
+      const th = bayer(x * 4 + px, y * 4 + py);
+      buf[(oy + py) * stride + ox + px] = iced ? u32(ICE_RGB[0][0], ICE_RGB[0][1], ICE_RGB[0][2]) : LAKE[th < 0.25 ? 2 : 1];
     };
     for (let py = 1; py <= 2; py++) for (let px = 1; px <= 2; px++) set(px, py);
     const n = this.riverAt(x, y - 1);
@@ -243,46 +347,6 @@ export class TerrainPainter {
     if (!n && !est && this.riverAt(x + 1, y - 1)) { set(3, 0); set(2, 0); set(3, 1); }
     if (!sth && !wst && this.riverAt(x - 1, y + 1)) { set(0, 3); set(1, 3); set(0, 2); }
     if (!sth && !est && this.riverAt(x + 1, y + 1)) { set(3, 3); set(2, 3); set(3, 2); }
-  }
-
-  private paintWater(
-    buf: Uint32Array, stride: number, ox: number, oy: number, x: number, y: number, g: number, hgt: number,
-  ) {
-    const { seed } = this;
-    if (g === Ground.Ice) {
-      const cols = GROUND_RGB[Ground.Ice];
-      for (let py = 0; py < 4; py++)
-        for (let px = 0; px < 4; px++) {
-          const r = hash2(x * 4 + px, y * 4 + py, seed);
-          const c = r < 0.2 ? cols[1] : r > 0.85 ? cols[2] : cols[0];
-          buf[(oy + py) * stride + ox + px] = u32(c[0], c[1], c[2]);
-        }
-      return;
-    }
-    const depth = Math.min(1, Math.max(0, (SEA_LEVEL - hgt) / 0.32));
-    const t = Math.sqrt(depth);
-    const br = WATER_SHALLOW[0] + (WATER_DEEP[0] - WATER_SHALLOW[0]) * t;
-    const bg = WATER_SHALLOW[1] + (WATER_DEEP[1] - WATER_SHALLOW[1]) * t;
-    const bb = WATER_SHALLOW[2] + (WATER_DEEP[2] - WATER_SHALLOW[2]) * t;
-    const landN = !this.isWaterAt(x, y - 1);
-    const landS = !this.isWaterAt(x, y + 1);
-    const landW = !this.isWaterAt(x - 1, y);
-    const landE = !this.isWaterAt(x + 1, y);
-    for (let py = 0; py < 4; py++) {
-      for (let px = 0; px < 4; px++) {
-        const r = hash2(x * 4 + px, y * 4 + py, seed ^ 0x5bd1);
-        // Ordered dither between depth bands gives a soft pixel gradient.
-        const d = (r - 0.5) * 10;
-        let col = u32(clamp255(br + d), clamp255(bg + d), clamp255(bb + d * 1.2));
-        if (r > 0.985 && depth < 0.7) col = u32(clamp255(br + 40), clamp255(bg + 45), clamp255(bb + 40));
-        if ((landN && py === 0) || (landS && py === 3) || (landW && px === 0) || (landE && px === 3)) {
-          col = r < 0.6 ? FOAM : FOAM2;
-        } else if ((landN && py === 1) || (landS && py === 2) || (landW && px === 1) || (landE && px === 2)) {
-          if (r < 0.3) col = FOAM2;
-        }
-        buf[(oy + py) * stride + ox + px] = col;
-      }
-    }
   }
 
   private paintFeature(
@@ -318,12 +382,8 @@ export class TerrainPainter {
         cols = C_REEDS;
         break;
       case Feature.Herbs: {
-        const leaf = u32(110, 200, 120);
-        const bloom = u32(200, 240, 160);
-        buf[(oy + 1) * stride + ox + 1] = leaf;
-        buf[(oy + 2) * stride + ox + 1] = leaf;
-        buf[(oy + 2) * stride + ox + 2] = u32(60, 150, 80);
-        buf[(oy + 1) * stride + ox + 2] = bloom;
+        buf[(oy + 2) * stride + ox + 1] = u32(96, 160, 84);
+        buf[(oy + 1) * stride + ox + 1] = u32(150, 196, 120);
         return;
       }
       case Feature.Vent: {
@@ -335,14 +395,12 @@ export class TerrainPainter {
         return;
       }
       case Feature.Flowers: {
-        const c = FLOWER_COLORS[(r * FLOWER_COLORS.length) | 0];
-        const n = 2 + ((r * 97) | 0) % 2;
-        for (let k = 0; k < n; k++) {
-          const p = hash2(x * 7 + k, y * 13 - k, this.seed);
-          const px = (p * 4) | 0;
-          const py = ((p * 37) | 0) % 4;
-          buf[(oy + py) * stride + ox + px] = u32(c[0], c[1], c[2]);
-        }
+        // A single bloom per tile, placed by hash: a soft sprinkle, not noise.
+        if (c === Cover.Snow || c === Cover.Bare) return;
+        const fc = FLOWER_COLORS[(r * FLOWER_COLORS.length) | 0];
+        const px = 1 + (((r * 97) | 0) % 2);
+        const py = 1 + (((r * 389) | 0) % 2);
+        buf[(oy + py) * stride + ox + px] = u32(fc[0], fc[1], fc[2]);
         return;
       }
       default:
@@ -371,16 +429,14 @@ export class TerrainPainter {
 export const FX_WATER = 1;
 export const FX_LAVA = 2;
 
-const FOAM_A = u32(230, 246, 255, 235);
-const FOAM_B = u32(190, 225, 250, 170);
-const GLINT = u32(235, 245, 255, 200);
-const GLINT_RIVER = u32(200, 235, 255, 170);
+const FOAM_A = u32(232, 246, 252, 235);
+const GLINT = u32(214, 236, 250, 190);
 const LAVA_HOT = u32(255, 226, 90, 255);
 const LAVA_WARM = u32(255, 150, 40, 230);
 
 /**
  * Paint one tile's animation frame `k` (0/1) into an RGBA buffer of transparent pixels.
- * Frames are cross-faded by the renderer: foam laps the shore, glints twinkle, lava bubbles.
+ * Foam laps the shoreline (one pixel out, then one pixel further), glints twinkle, lava bubbles.
  */
 export function paintFxTile(p: TerrainPainter, buf: Uint32Array, stride: number, ox: number, oy: number, x: number, y: number, k: number): number {
   const i = y * p.w + x;
@@ -392,40 +448,42 @@ export function paintFxTile(p: TerrainPainter, buf: Uint32Array, stride: number,
     for (let py = 0; py < 4; py++)
       for (let px = 0; px < 4; px++) {
         const r = hash2(x * 4 + px, y * 4 + py, seed);
-        if (r < 0.1) buf[(oy + py) * stride + ox + px] = LAVA_HOT;
-        else if (r < 0.28) buf[(oy + py) * stride + ox + px] = LAVA_WARM;
+        if (r < 0.08) buf[(oy + py) * stride + ox + px] = LAVA_HOT;
+        else if (r < 0.22) buf[(oy + py) * stride + ox + px] = LAVA_WARM;
       }
     return FX_LAVA;
   }
+  const water = p.waterClass(x, y);
   const river = p.river[i];
-  if (river && g > Ground.Shallow) {
-    const r = hash2(x, y, seed);
-    if (r < 0.22) buf[(oy + 1 + ((r * 20) | 0) % 2) * stride + ox + 1 + ((r * 50) | 0) % 2] = GLINT_RIVER;
-    return FX_WATER;
+  if (!water && !river) {
+    // Land tiles on the coast still carry the outer foam band.
+    let coast = false;
+    for (let dy = -1; dy <= 1 && !coast; dy++) for (let dx = -1; dx <= 1; dx++) if (p.waterClass(x + dx, y + dy)) { coast = true; break; }
+    if (!coast) return 0;
   }
-  if (g > Ground.Shallow) return 0;
-  const landN = !p.isWaterAt(x, y - 1);
-  const landS = !p.isWaterAt(x, y + 1);
-  const landW = !p.isWaterAt(x - 1, y);
-  const landE = !p.isWaterAt(x + 1, y);
-  if (landN || landS || landW || landE) {
-    // Frame 0: foam hugs the shore. Frame 1: the wave pulls back a pixel.
-    const band = k === 0 ? 0 : 1;
+  let any = false;
+  let shore = false;
+  for (let dy = -1; dy <= 1 && !shore; dy++) for (let dx = -1; dx <= 1; dx++) if (p.waterClass(x + dx, y + dy) !== water) { shore = true; break; }
+  if (shore) {
     for (let py = 0; py < 4; py++)
       for (let px = 0; px < 4; px++) {
-        const edge = (landN && py === band) || (landS && py === 3 - band) || (landW && px === band) || (landE && px === 3 - band);
-        if (!edge) continue;
-        const r = hash2(x * 4 + px, y * 4 + py, seed);
-        if (r < 0.8) buf[(oy + py) * stride + ox + px] = r < 0.45 ? FOAM_A : FOAM_B;
+        const L = p.landWeight(x, y, px, py);
+        // Frame 0: foam one pixel out from the beach. Frame 1: the wave pulls back.
+        const band = k === 0 ? L >= 0.26 && L < 0.38 : L >= 0.14 && L < 0.26;
+        if (band && bayer(x * 4 + px + k, y * 4 + py) < 0.75) {
+          buf[(oy + py) * stride + ox + px] = FOAM_A;
+          any = true;
+        }
       }
-    return FX_WATER;
+    return any ? FX_WATER : 0;
   }
+  if (!water) return 0;
   const r = hash2(x, y, seed);
-  if (r < 0.05) {
+  if (r < 0.035) {
     const px = ((r * 997) | 0) % 3;
     const py = ((r * 7919) | 0) % 4;
     buf[(oy + py) * stride + ox + px] = GLINT;
-    buf[(oy + py) * stride + ox + px + 1] = GLINT;
+    if (r < 0.015) buf[(oy + py) * stride + ox + px + 1] = GLINT;
   }
   return FX_WATER;
 }

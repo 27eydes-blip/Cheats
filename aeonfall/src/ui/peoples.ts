@@ -153,22 +153,49 @@ export function showChronicle(game: Game) {
   modal(h("h2", {}, "Chronicle"), list).classList.add("wide");
 }
 
-/** Live feed of the latest chronicle lines (fade out after a while). */
+/**
+ * Events: a one-line ticker above the toolbar with the latest important line, and a slide-up
+ * panel with the recent ones. The panel opens from the ticker and closes with its button.
+ * Both sit right of the left column and above the toolbar, so they never cover either.
+ */
 export class EventFeed {
-  readonly el = h("div", { class: "feed", "aria-live": "polite" });
+  readonly el = h("div", { class: "feed" });
+  private readonly ticker = h("button", { class: "ticker px-panel", "aria-expanded": "false", title: "Recent events" });
+  private readonly list = h("div", { class: "feed-list", "aria-live": "polite" });
+  private readonly panel = h("div", { class: "feed-panel px-panel", role: "dialog", "aria-label": "Recent events" });
+  private count = 0;
   constructor(game: Game, onClick: (ev: CivEvent) => void) {
     const important = new Set(["war", "conquest", "peace", "rival", "friend", "raid", "found", "divine", "grievance", "marriage", "rumor", "oath", "abandon", "aid",
       "election", "coup", "revolution", "movement", "regime", "emergency", "purge", "resist", "civilwar", "warning", "impeach", "scandal", "crash", "plague", "succession", "reform"]);
+    const close = h("button", { class: "px-btn tiny", "aria-label": "Close events", onclick: () => this.toggle(false) }, "\u2715");
+    const all = h("button", { class: "px-btn tiny", onclick: () => { this.toggle(false); showChronicle(game); } }, "Chronicle");
+    this.panel.append(h("div", { class: "feed-head" }, h("b", {}, "Recent events"), h("span", { class: "grow" }), all, close), this.list);
+    this.ticker.append(h("span", { class: "tick-badge" }, "0"), h("span", { class: "tick-text" }, "No news yet"));
+    this.ticker.addEventListener("click", () => this.toggle());
+    this.el.append(this.panel, this.ticker);
     game.eventListeners.add((ev) => {
       if (!important.has(ev.kind)) return;
       const line = eventLine(ev);
       line.addEventListener("click", () => onClick(ev));
-      this.el.append(line);
-      while (this.el.children.length > 4) this.el.firstElementChild?.remove();
-      setTimeout(() => {
-        line.classList.add("out");
-        setTimeout(() => line.remove(), 600);
-      }, 14000);
+      this.list.prepend(line);
+      while (this.list.children.length > 30) this.list.lastElementChild?.remove();
+      this.count++;
+      const text = this.ticker.querySelector(".tick-text")!;
+      text.textContent = relabel(ev.text);
+      text.className = `tick-text ev-${ev.kind}`;
+      this.ticker.querySelector(".tick-badge")!.textContent = String(Math.min(99, this.count));
+      this.ticker.classList.remove("flash");
+      void this.ticker.offsetWidth;
+      this.ticker.classList.add("flash");
     });
+  }
+
+  toggle(open = !this.el.classList.contains("open")) {
+    this.el.classList.toggle("open", open);
+    this.ticker.setAttribute("aria-expanded", String(open));
+    if (open) {
+      this.count = 0;
+      this.ticker.querySelector(".tick-badge")!.textContent = "0";
+    }
   }
 }

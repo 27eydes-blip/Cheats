@@ -6,6 +6,7 @@
  * Everything is a handful of fillRects per city at sprite-pixel resolution (scaled by z), so a
  * city on screen costs well under 0.1 ms. Positions come from the anchors CityArt records.
  */
+import { pixelHalo } from "./halo";
 import { ANIMAL_BY_KEY } from "../content/animals";
 import { animalFrame, F_IDLE } from "./animalart";
 import type { CityArt } from "./citygen";
@@ -252,20 +253,8 @@ export function drawCityLights(ctx: CanvasRenderingContext2D, art: CityArt, bx: 
     const isWindow = l.r <= 1.5;
     if (isWindow && darkness > 0.85 && ((k * 7 + seed) % 5) === 0) continue;
     const flick = 0.8 + 0.2 * Math.sin(time * 0.004 + k * 1.7 + seed);
-    const cx = bx + (l.x + 0.5) * z;
-    const cy = by + (l.y + 0.5) * z;
-    ctx.fillStyle = l.c;
-    // Core: the lit pixel itself; then two soft halos.
-    ctx.globalAlpha = Math.min(1, darkness * 1.1 * flick);
-    ctx.fillRect(Math.round(cx - z / 2), Math.round(cy - z / 2), Math.ceil(z), Math.ceil(z));
-    ctx.globalAlpha = darkness * 0.28 * flick;
-    ctx.beginPath();
-    ctx.arc(cx, cy, l.r * z * 0.9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = darkness * 0.1 * flick;
-    ctx.beginPath();
-    ctx.arc(cx, cy, l.r * z * 1.9, 0, Math.PI * 2);
-    ctx.fill();
+    // The lit pixel (a window sparkle) plus a small pixel halo for lamps and fires.
+    pixelHalo(ctx, bx + l.x * z, by + l.y * z, z, l.c, darkness * 1.05 * flick, l.r);
   }
   if (festival && festival.length) {
     for (const b of art.bunting) {

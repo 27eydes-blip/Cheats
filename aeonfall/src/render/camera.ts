@@ -9,6 +9,22 @@ export class Camera {
   viewH = 1;
   worldPxW = 1;
   worldPxH = 1;
+  /** Device pixels per CSS pixel (set by the game on resize). */
+  dpr = 1;
+
+  /**
+   * Device pixels per logical pixel, snapped to a whole number once a logical pixel is at least
+   * one device pixel: every sprite and the terrain then share one crisp pixel grid.
+   */
+  get scale(): number {
+    const k = this.zoom * this.dpr;
+    return k >= 1 ? Math.round(k) : k;
+  }
+
+  /** CSS pixels per logical pixel after snapping (use this, not `zoom`, for positions). */
+  get z(): number {
+    return this.scale / this.dpr;
+  }
 
   setView(w: number, h: number) {
     this.viewW = w;
@@ -30,16 +46,16 @@ export class Camera {
   }
 
   screenToWorld(sx: number, sy: number): [number, number] {
-    return [this.x + (sx - this.viewW / 2) / this.zoom, this.y + (sy - this.viewH / 2) / this.zoom];
+    return [this.x + (sx - this.viewW / 2) / this.z, this.y + (sy - this.viewH / 2) / this.z];
   }
 
   worldToScreen(wx: number, wy: number): [number, number] {
-    return [(wx - this.x) * this.zoom + this.viewW / 2, (wy - this.y) * this.zoom + this.viewH / 2];
+    return [(wx - this.x) * this.z + this.viewW / 2, (wy - this.y) * this.z + this.viewH / 2];
   }
 
   panBy(dxScreen: number, dyScreen: number) {
-    this.x -= dxScreen / this.zoom;
-    this.y -= dyScreen / this.zoom;
+    this.x -= dxScreen / this.z;
+    this.y -= dyScreen / this.z;
     this.clamp();
   }
 
@@ -47,8 +63,8 @@ export class Camera {
   zoomAt(factor: number, sx: number, sy: number) {
     const [wx, wy] = this.screenToWorld(sx, sy);
     this.zoom = Math.min(this.maxZoom, Math.max(this.minZoom, this.zoom * factor));
-    this.x = wx - (sx - this.viewW / 2) / this.zoom;
-    this.y = wy - (sy - this.viewH / 2) / this.zoom;
+    this.x = wx - (sx - this.viewW / 2) / this.z;
+    this.y = wy - (sy - this.viewH / 2) / this.z;
     this.clamp();
   }
 

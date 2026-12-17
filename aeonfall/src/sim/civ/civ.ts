@@ -12,7 +12,7 @@ import { Feature, Ground } from "../constants";
 import type { Rng } from "../rng";
 import { Cover } from "../seasons";
 import type { EntityPool, World } from "../world";
-import { checkSite, searchSite, type CityPos } from "./founding";
+import { checkSite, MIN_CITY_DIST, searchSite, type CityPos } from "./founding";
 import { areaYield, coastNear, fellsTrees, folkPassable } from "./land";
 import { PathFinder, landCost, seaCost } from "./path";
 import { pairKey, updateRelationsRow, addFactor, resetPair } from "./relations";
@@ -809,7 +809,8 @@ export class Civ {
       const ny = this.campY[c * 2 + k];
       if (nx !== this.x[c] || ny !== this.y[c]) {
         const others = this.positions(c);
-        if (others.every((o) => Math.hypot(o.x - nx, o.y - ny) >= 8)) {
+        // Keep the full city spacing at the camp too, so towns never draw over each other.
+        if (others.every((o) => Math.hypot(o.x - nx, o.y - ny) >= MIN_CITY_DIST)) {
           this.x[c] = nx;
           this.y[c] = ny;
           const coast = coastNear(this.world, Math.floor(nx), Math.floor(ny), 6);

@@ -1,11 +1,14 @@
+import { pixelHalo } from "./halo";
 import { SPECIES } from "../content/species";
 import { ENT_STRIDE, Ground } from "../sim/constants";
 import type { Camera } from "./camera";
 import { bake } from "./pixelart";
 import { SKY_BG } from "./palette";
-import { CREATURE_DOT, CREATURE_SPRITES, armed } from "./sprites";
+import { CREATURE_DOT, CREATURE_SPRITES } from "./sprites";
+import { FOLK_H, FOLK_W, folkFrame } from "./folkart";
 import { ANIMAL } from "../content/animals";
-import { animalFrame, F_IDLE, F_SLEEP } from "./animalart";
+import { F_IDLE, F_SLEEP } from "./animalart";
+import { microFrame } from "./microart";
 import { CityLayer } from "./cities";
 import { CloudLayer, lightAt, nightAmplitude } from "./sky";
 import { CHUNK_PX, CHUNK_TILES, FX_LAVA, FX_WATER, TILE_PX, TerrainPainter, paintFxTile } from "./terrain";
@@ -37,9 +40,6 @@ export interface RenderOptions {
 /** Max cached animated-water layers (each is 2 × 128² RGBA ≈ 128 KB). */
 const FX_CACHE_MAX = 96;
 const FX_MIN_ZOOM = 1.5;
-/** Sprite scale of animals and folk relative to the 4-px tile grid (keeps them in scale with buildings). */
-export const ANIMAL_SCALE = 0.6;
-export const FOLK_SCALE = 0.7;
 
 export interface BrushCursor {
   tx: number;
@@ -47,6 +47,22 @@ export interface BrushCursor {
   radius: number;
   shape: "circle" | "square" | "spray";
   color: string;
+}
+
+/** Right- and left-facing canvases for one citizen frame. */
+function folkCanvases(px: Uint32Array): { right: HTMLCanvasElement; left: HTMLCanvasElement } {
+  const mk = (flip: boolean) => {
+    const c = document.createElement("canvas");
+    c.width = FOLK_W;
+    c.height = FOLK_H;
+    const ctx = c.getContext("2d")!;
+    const img = ctx.createImageData(FOLK_W, FOLK_H);
+    const out = new Uint32Array(img.data.buffer);
+    for (let y = 0; y < FOLK_H; y++) for (let x = 0; x < FOLK_W; x++) out[y * FOLK_W + x] = px[y * FOLK_W + (flip ? FOLK_W - 1 - x : x)];
+    ctx.putImageData(img, 0, 0);
+    return c;
+  };
+  return { right: mk(false), left: mk(true) };
 }
 
 function makeCanvas(w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
@@ -77,6 +93,8 @@ export class Renderer {
   hideCursor = false;
   /** Current darkness after amplitude (0 day … ~0.7 night), for UI. */
   darkness = 0;
+  /** Debug/screenshot hook: shifts only the time of day, not the season. */
+  lightOffset = 0;
   private readonly fxCache = new Map<number, HTMLCanvasElement | OffscreenCanvas>();
   private readonly clouds: CloudLayer;
   /** Baked animal frames: key = ((sp * 4 + variant) * 8 + frame) * 4 + winter * 2 + left. */
@@ -86,7 +104,7 @@ export class Renderer {
     const key = ((sp * 4 + v) * 8 + f) * 4 + winter * 2 + left;
     let c = this.animalCache.get(key);
     if (!c) {
-      const fr = animalFrame(sp, v, f, winter === 1);
+      const fr = microFrame(sp, v, f, winter === 1);
       c = makeCanvas(fr.w, fr.h);
       const ctx = c.getContext("2d") as CanvasRenderingContext2D;
       const img = ctx.createImageData(fr.w, fr.h);
@@ -122,9 +140,14 @@ export class Renderer {
         this.dots[sp.id] = an.variants[0].body;
         continue;
       }
-      const frames = CREATURE_SPRITES[sp.key];
-      this.sprites[sp.id] = frames.map((f) => ({ right: bake(f), left: bake(f, 1, true) }));
-      if (sp.kind === "folk") this.armedSprites[sp.id] = frames.map((f) => ({ right: bake(armed(f)), left: bake(armed(f), 1, true) }));
+      if (sp.kind === "folk" && sp.people !== undefined) {
+        const pp = sp.people;
+        this.sprites[sp.id] = [0, 1].map((f) => folkCanvases(folkFrame(pp, f)));
+        this.armedSprites[sp.id] = [0, 1].map((f) => folkCanvases(folkFrame(pp, f, true)));
+      } else {
+        const frames = CREATURE_SPRITES[sp.key];
+        this.sprites[sp.id] = frames.map((f) => ({ right: bake(f), left: bake(f, 1, true) }));
+      }
       this.dots[sp.id] = CREATURE_DOT[sp.key];
     }
   }
@@ -235,6 +258,19 @@ export class Renderer {
    * @param time real time (ms) for purely cosmetic animation
    * @param worldTicks simulation time (ticks, fractional) for clouds and the day cycle
    */
+  /** Low-res world buffer: one buffer pixel = one logical (texture) pixel. */
+  private pix: HTMLCanvasElement | OffscreenCanvas | null = null;
+
+  /**
+   * Draw a frame. When a logical pixel covers at least one device pixel, the whole world
+   * (terrain, cities, creatures, weather, night and lights) is drawn into a low-res buffer at
+   * one buffer pixel per logical pixel, then scaled up by a whole number of device pixels.
+   * That puts every sprite on the terrain's pixel grid; nothing can be finer or misaligned.
+   * Text and UI overlays (labels, relation lines, brush cursor) are drawn at full resolution.
+   *
+   * @param time real time (ms) for purely cosmetic animation
+   * @param worldTicks simulation time (ticks, fractional) for clouds and the day cycle
+   */
   draw(cam: Camera, dpr: number, time: number, worldTicks = 0, speed = 1) {
     const ctx = this.canvas.getContext("2d")!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -242,12 +278,48 @@ export class Renderer {
     // Beyond the map edge is open abyssal sea, the same tone as the world's deepest water.
     ctx.fillStyle = SKY_BG;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    const z = cam.zoom * dpr;
-    const ox = (cam.viewW / 2) * dpr - cam.x * z;
-    const oy = (cam.viewH / 2) * dpr - cam.y * z;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const raw = cam.zoom * dpr;
+    // Device px per logical px: whole numbers from 1 up (the camera snaps the same way).
+    const k = raw >= 1 ? Math.round(raw) : raw;
+    const zoom = k / dpr;
+    // Screen mapping (device px) shared by the world blit and the overlays.
+    const ox = W / 2 - cam.x * k;
+    const oy = H / 2 - cam.y * k;
+    const wx0 = cam.x - W / 2 / k;
+    const wy0 = cam.y - H / 2 / k;
+    const wx1 = cam.x + W / 2 / k;
+    const wy1 = cam.y + H / 2 / k;
+    if (k >= 1) {
+      const tx0 = Math.floor(wx0);
+      const ty0 = Math.floor(wy0);
+      const bw = Math.ceil(W / k) + 2;
+      const bh = Math.ceil(H / k) + 2;
+      if (!this.pix || this.pix.width < bw || this.pix.height < bh) {
+        this.pix = makeCanvas(Math.max(bw, this.pix?.width ?? 0), Math.max(bh, this.pix?.height ?? 0));
+      }
+      const bctx = this.pix.getContext("2d") as CanvasRenderingContext2D;
+      bctx.setTransform(1, 0, 0, 1, 0, 0);
+      bctx.imageSmoothingEnabled = false;
+      bctx.fillStyle = SKY_BG;
+      bctx.fillRect(0, 0, bw, bh);
+      this.drawWorld(bctx, -tx0, -ty0, 1, zoom, 1, bw, bh, tx0, ty0, tx0 + bw, ty0 + bh, time, worldTicks, speed);
+      ctx.drawImage(this.pix, 0, 0, bw, bh, Math.round(ox + tx0 * k), Math.round(oy + ty0 * k), bw * k, bh * k);
+    } else {
+      this.drawWorld(ctx, ox, oy, k, zoom, dpr, W, H, wx0, wy0, wx1, wy1, time, worldTicks, speed);
+    }
+    this.cities.drawRelations(ctx, ox, oy, k, dpr, time);
+    this.cities.drawPolitics(ctx, ox, oy, k, dpr, time);
+    if (this.options.labels !== false) this.cities.drawLabels(ctx, ox, oy, k, zoom, dpr, W, H, time);
+    if (!this.hideCursor) this.drawCursor(ctx, ox, oy, k);
+  }
 
-    const [wx0, wy0] = cam.screenToWorld(0, 0);
-    const [wx1, wy1] = cam.screenToWorld(cam.viewW, cam.viewH);
+  /** Everything that lives in the world, in draw order (into the pixel buffer when zoomed in). */
+  private drawWorld(
+    ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number, zoom: number, dpr: number, W: number, H: number,
+    wx0: number, wy0: number, wx1: number, wy1: number, time: number, worldTicks: number, speed: number,
+  ) {
     const cx0 = Math.max(0, Math.floor(wx0 / CHUNK_PX));
     const cy0 = Math.max(0, Math.floor(wy0 / CHUNK_PX));
     const cx1 = Math.min(this.cw - 1, Math.floor(wx1 / CHUNK_PX));
@@ -285,43 +357,37 @@ export class Renderer {
     const opts = this.options;
     // Classic 2-frame pixel animation: one draw per chunk (a cross-fade would cost two).
     const frame = opts.animateWater ? Math.floor(time / 420) & 1 : 0;
-    const showFx = cam.zoom >= FX_MIN_ZOOM;
+    const showFx = zoom >= FX_MIN_ZOOM;
     if (showFx) this.drawFx(ctx, ox, oy, z, cx0, cy0, cx1, cy1, frame, 0);
 
-    const W = this.canvas.width;
-    const H = this.canvas.height;
     this.cities.season = Math.floor((((worldTicks % 1200) + 1200) % 1200) / 300);
     this.cities.worldTicks = worldTicks;
-    this.cities.drawCities(ctx, ox, oy, z, cam.zoom, dpr, W, H, time);
-    this.drawEntities(ctx, ox, oy, z, wx0, wy0, wx1, wy1, time);
-    this.cities.drawSmoke(ctx, ox, oy, z, cam.zoom, time);
-    this.cities.drawWeather(ctx, ox, oy, z, cam.zoom, time);
+    this.cities.drawCities(ctx, ox, oy, z, zoom, dpr, W, H, time);
+    this.drawEntities(ctx, ox, oy, z, zoom, wx0, wy0, wx1, wy1, time);
+    this.cities.drawSmoke(ctx, ox, oy, z, zoom, time);
+    this.cities.drawWeather(ctx, ox, oy, z, zoom, time);
 
     if (opts.clouds) {
-      const fade = Math.min(1, Math.max(0, (3.2 - cam.zoom) / 1.6));
-      this.clouds.draw(ctx, ox, oy, z, worldTicks, fade, this.canvas.width, this.canvas.height);
+      const fade = Math.min(1, Math.max(0, (3.2 - zoom) / 1.6));
+      this.clouds.draw(ctx, ox, oy, z, worldTicks, fade, W, H);
     }
 
-    // Day / night: multiply a tint over the world, then add glows for things that shine.
-    const light = lightAt(worldTicks, opts.dayNight ? nightAmplitude(speed) : 0);
+    // Day / night: a tint over the world, then additive light for things that shine.
+    const light = lightAt(worldTicks + this.lightOffset, opts.dayNight ? nightAmplitude(speed) : 0);
     this.darkness = light.darkness;
     // A translucent source-over wash is much cheaper than a "multiply" blend on weak GPUs.
     if (light.alpha > 0.01) {
       ctx.fillStyle = `rgba(${light.rgb[0]},${light.rgb[1]},${light.rgb[2]},${light.alpha.toFixed(3)})`;
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx.fillRect(0, 0, W, H);
     }
     if (light.darkness > 0.15) {
       ctx.globalCompositeOperation = "lighter";
       if (showFx) this.drawFx(ctx, ox, oy, z, cx0, cy0, cx1, cy1, frame, FX_LAVA, light.darkness);
-      this.drawGlows(ctx, ox, oy, z, light.darkness, time);
-      if (z >= 1.6) this.drawAnimalGlows(ctx, ox, oy, z, light.darkness, time);
-      this.cities.drawLights(ctx, ox, oy, z, cam.zoom, light.darkness, time);
+      this.drawGlows(ctx, ox, oy, z, light.darkness, time, W, H);
+      if (zoom >= 1.6) this.drawAnimalGlows(ctx, ox, oy, z, light.darkness, time);
+      this.cities.drawLights(ctx, ox, oy, z, zoom, light.darkness, time);
       ctx.globalCompositeOperation = "source-over";
     }
-    this.cities.drawRelations(ctx, ox, oy, z, dpr, time);
-    this.cities.drawPolitics(ctx, ox, oy, z, dpr, time);
-    if (opts.labels !== false) this.cities.drawLabels(ctx, ox, oy, z, cam.zoom, dpr, W, H, time);
-    if (!this.hideCursor) this.drawCursor(ctx, ox, oy, z);
   }
 
   /** Draw the current animation frame of each visible animated chunk. */
@@ -347,34 +413,34 @@ export class Renderer {
   }
 
   /** Night glows: Emberfox tails shine at dusk. */
-  private drawGlows(ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number, darkness: number, time: number) {
+  private drawGlows(ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number, darkness: number, time: number, W: number, H: number) {
     const e = this.ents;
     const a = this.alpha;
     const fox = SPECIES.findIndex((s) => s.key === "emberfox");
-    const r = Math.max(2, Math.round(z * 2.5));
-    ctx.fillStyle = `rgba(255,140,50,${(0.35 + 0.15 * Math.sin(time * 0.006)) * darkness})`;
+    const al = (0.75 + 0.25 * Math.sin(time * 0.006)) * darkness;
     for (let o = 0; o < e.length; o += ENT_STRIDE) {
       if (e[o + 4] !== fox) continue;
       const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;
       const y = (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX;
-      const sx = Math.round(ox + x * z);
-      const sy = Math.round(oy + y * z - r);
-      if (sx < -r || sy < -r || sx > this.canvas.width + r || sy > this.canvas.height + r) continue;
-      ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+      // The tail tip, one pixel behind and above the feet.
+      const sx = Math.round(ox + Math.round(x + ((e[o + 5] & 1) ? 3 : -3)) * z);
+      const sy = Math.round(oy + Math.round(y - 2) * z);
+      if (sx < -8 || sy < -8 || sx > W + 8 || sy > H + 8) continue;
+      pixelHalo(ctx, sx, sy, z, "#ff8c32", al, 2);
     }
   }
 
   private drawEntities(
-    ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number,
+    ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number, zoom: number,
     wx0: number, wy0: number, wx1: number, wy1: number, time: number,
   ) {
     const e = this.ents;
     const a = this.alpha;
     const n = e.length / ENT_STRIDE;
-    const margin = 8;
-    if (z < 1.6) {
-      // Far LOD: tinted dots, batched by colour.
-      const size = Math.max(1, Math.round(z * 3));
+    const margin = 16;
+    if (zoom < 1.6) {
+      // Far LOD: one logical pixel per creature, batched by colour.
+      const size = Math.max(1, Math.round(z));
       for (let sp = 0; sp < this.dots.length; sp++) {
         ctx.fillStyle = this.dots[sp];
         for (let k = 0; k < n; k++) {
@@ -388,9 +454,7 @@ export class Renderer {
       }
       return;
     }
-    // Entities share the cities' scale: a deer is about as big as a cottage, a person a little smaller.
-    const s = Math.round(8 * z * FOLK_SCALE);
-    const za = z * ANIMAL_SCALE;
+    // Near: sprites at native size on the logical pixel grid (z is a whole number here).
     const frameT = Math.floor(time / 220);
     const walkT = Math.floor(time / 140);
     for (let k = 0; k < n; k++) {
@@ -403,31 +467,33 @@ export class Renderer {
       const moving = (flags & 2) === 0;
       const role = (flags >> 2) & 7;
       const an = ANIMAL[sp];
+      // Feet on the logical pixel under the creature.
+      const fx = Math.round(ox + x * z);
+      const fy = Math.round(oy + y * z);
       if (an && !role) {
         if (flags & 512) continue; // migrated away for the winter
         const asleep = (flags & 128) !== 0;
         const f = asleep ? F_SLEEP : moving ? (walkT + k) & 3 : ((frameT + k) % 7 === 0 ? 0 : F_IDLE);
         const img = this.animalCanvas(sp, (flags >> 5) & 3, f, an.winter === "coat" && flags & 256 ? 1 : 0, flags & 1);
-        const w = img.width * za;
-        const hh = img.height * za;
-        const sx = Math.round(ox + x * z - w / 2);
-        let sy = Math.round(oy + y * z - hh + za);
+        const w = img.width * z;
+        const hh = img.height * z;
+        const sx = fx - Math.round(img.width / 2) * z;
+        let sy = fy - hh + z;
         if (an.move === "air" && moving && !asleep) {
-          // Flyers: a soft shadow on the ground, the bird a little above it.
-          ctx.fillStyle = "rgba(0,0,0,0.22)";
-          ctx.fillRect(Math.round(ox + x * z - w * 0.25), Math.round(oy + y * z), Math.round(w * 0.5), Math.max(1, Math.round(z)));
-          sy -= Math.round(6 * z);
+          // Flyers: a small shadow on the ground, the bird a little above it.
+          ctx.fillStyle = "rgba(20,16,30,0.25)";
+          ctx.fillRect(fx - z, fy, 3 * z, z);
+          sy -= 5 * z;
         }
-        ctx.drawImage(img, sx, sy, Math.round(w), Math.round(hh));
-        if (asleep && (frameT + k) % 6 < 3 && z >= 2.5) {
+        ctx.drawImage(img, sx, sy, w, hh);
+        if (asleep && (frameT + k) % 6 < 3) {
+          // A tiny "z" drifting up.
           ctx.fillStyle = "#e8f0ff";
-          const zz = Math.max(1, Math.round(z * 0.75));
-          const bx = sx + Math.round(w * 0.7) + ((frameT + k) % 3) * zz;
-          const by = sy - ((frameT + k) % 3) * zz * 2;
-          ctx.fillRect(bx, by, zz * 3, zz);
-          ctx.fillRect(bx + zz * 2, by + zz, zz, zz);
-          ctx.fillRect(bx + zz, by + zz * 2, zz, zz);
-          ctx.fillRect(bx, by + zz * 3, zz * 3, zz);
+          const bx = sx + w + ((frameT + k) % 3) * z;
+          const by = sy - ((frameT + k) % 3) * z;
+          ctx.fillRect(bx, by, 2 * z, z);
+          ctx.fillRect(bx + z, by + z, z, z);
+          ctx.fillRect(bx, by + 2 * z, 2 * z, z);
         }
         continue;
       }
@@ -435,7 +501,7 @@ export class Renderer {
       if (!frames) continue;
       const fr = frames[moving ? (frameT + k) & 1 : 0];
       const img = flags & 1 ? fr.left : fr.right;
-      ctx.drawImage(img, Math.round(ox + x * z - s / 2), Math.round(oy + y * z - s * 0.8), s, s);
+      ctx.drawImage(img, fx - Math.floor(img.width / 2) * z, fy - (img.height - 1) * z, img.width * z, img.height * z);
     }
   }
 
@@ -450,14 +516,9 @@ export class Renderer {
       const an = ANIMAL[e[o + 4]];
       if (!an?.glow || e[o + 5] & 512) continue;
       const v = an.variants[(e[o + 5] >> 5) & 3];
-      const x = ox + e[o] * TILE_PX * z;
-      const y = oy + e[o + 1] * TILE_PX * z - 8 * z;
-      const r = (3 + Math.sin(time / 200 + k)) * z;
-      ctx.globalAlpha = 0.35 * darkness;
-      ctx.fillStyle = v.accent;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
+      const x = ox + Math.round(e[o] * TILE_PX) * z;
+      const y = oy + (Math.round(e[o + 1] * TILE_PX) - 7) * z;
+      pixelHalo(ctx, x, y, z, v.accent, darkness * (0.8 + 0.2 * Math.sin(time / 200 + k)), 2.5);
     }
     ctx.restore();
   }

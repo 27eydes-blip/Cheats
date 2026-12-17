@@ -35,7 +35,7 @@ export class SideColumn {
     }, icon("inspect"));
     const soon = (name: string, label: string, m: number) =>
       h("button", {
-        class: "px-btn", title: `${label} (coming in milestone ${m})`, "aria-label": label,
+        class: "px-btn soon", title: `${label} (coming in milestone ${m})`, "aria-label": label,
         onclick: () => {
           synth.deny();
           toast(`${label} opens in a later age (milestone ${m}).`);

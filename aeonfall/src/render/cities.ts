@@ -2,9 +2,10 @@
  * Draws cities: generated sprites when zoomed in, distinct icon shapes + labels when zoomed out,
  * chimney/vent smoke, night lights, and the optional relation overlay.
  */
+import { pixelHalo } from "./halo";
 import { PEOPLES } from "../content/peoples";
 import { CityFlag, type CityView, type CivView, MAX_CITIES, type RuinView } from "../sim/civ/types";
-import { CITY_ICONS, type CityArt, cityArt, ruinArt } from "./citygen";
+import { CITY_ICONS, type CityArt, cityArt, ruinArt, TIER_R } from "./citygen";
 import { drawCityLights, drawDust, drawLife, dustAt } from "./citylife";
 import { PAL } from "./palette";
 import { TILE_PX } from "./terrain";
@@ -242,9 +243,16 @@ export class CityLayer {
     for (const c of v.cities) {
       if (!near) {
         // A single warm glow per city when zoomed out.
-        const r = (2 + c.tier) * z * 1.5;
-        ctx.fillStyle = `rgba(255,190,100,${(0.25 * darkness).toFixed(3)})`;
-        ctx.fillRect(ox + c.x * TILE_PX * z - r, oy + c.y * TILE_PX * z - r * 1.4, r * 2, r * 2);
+        // A few warm window sparkles per city when zoomed out (no blobs).
+        const s = Math.max(1, Math.round(z * 2));
+        const cxs = Math.round(ox + c.x * TILE_PX * z);
+        const cys = Math.round(oy + c.y * TILE_PX * z);
+        const n = 1 + c.tier;
+        for (let i = 0; i < n; i++) {
+          const dx = (((c.id * 7 + i * 13) % 9) - 4) * s;
+          const dy = (((c.id * 5 + i * 11) % 7) - 4) * s;
+          pixelHalo(ctx, cxs + dx, cys + dy, s, "#ffc870", darkness * (0.7 + 0.3 * Math.sin(time * 0.003 + i)), 1);
+        }
         continue;
       }
       const { art } = this.art(c);
@@ -425,7 +433,8 @@ export class CityLayer {
       const sx = ox + c.x * TILE_PX * z;
       let sy = oy + c.y * TILE_PX * z;
       if (sx < -100 || sy < -100 || sx > vw + 100 || sy > vh + 100) continue;
-      sy += near ? (3 + c.tier) * TILE_PX * z * 0.75 + 2 * dpr : 4 * dpr;
+      // Just below the town's southern edge (the plan's vertical radius), or under the icon.
+      sy += near ? (TIER_R[Math.max(1, Math.min(5, c.tier))] * 0.9 + 6) * z : 4 * dpr;
       const text = c.name;
       const tw = ctx.measureText(text).width;
       const [b1, b2] = PEOPLES[c.ruler].palette.banner;

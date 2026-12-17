@@ -51,8 +51,10 @@ export class Hud {
     const c = calendar(s.stats.tick);
     this.yearEl.textContent = `Year ${c.year}`;
     this.seasonEl.textContent = c.seasonName;
-    const e = sunElevation(s.stats.tick);
-    this.todEl.textContent = e > 0.35 ? "☀ day" : e > -0.1 ? (Math.sin((2 * Math.PI * ((s.stats.tick + DAY_TICKS * 0.3) % DAY_TICKS)) / DAY_TICKS) > 0 ? "◐ dawn" : "◑ dusk") : "☾ night";
+    // Time of day as drawn (the renderer may shift the light for photos and screenshots).
+    const lt = s.stats.tick + (this.game.renderer?.lightOffset ?? 0);
+    const e = sunElevation(lt);
+    this.todEl.textContent = e > 0.35 ? "☀ day" : e > -0.1 ? (Math.sin((2 * Math.PI * ((lt + DAY_TICKS * 0.3) % DAY_TICKS)) / DAY_TICKS) > 0 ? "◐ dawn" : "◑ dusk") : "☾ night";
     const wild = s.stats.entities - s.stats.folk;
     this.popEl.textContent = `⌂ ${s.stats.cities} · ☺ ${(this.game.civ?.cities.reduce((a, c) => a + c.pop, 0) ?? 0).toLocaleString()} · ♦ ${wild.toLocaleString()}`;
     this.popEl.title = "Cities · people · creatures";

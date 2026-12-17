@@ -1,0 +1,75 @@
+/**
+ * Scale sheet (debug, ?sprites=1|gray): every world sprite on one logical pixel grid, magnified
+ * by a whole number, next to the tile grid and houses for scale. Citizens per people (walk,
+ * armed), then every animal (walk, idle, asleep).
+ */
+import { ANIMAL } from "../content/animals";
+import { PEOPLES } from "../content/peoples";
+import { houseArt } from "../render/citygen";
+import { FOLK_H, FOLK_W, folkFrame } from "../render/folkart";
+import { microFrame } from "../render/microart";
+
+export function showSpriteSheet(gray = false) {
+  const S = 6; // device px per logical px
+  const W = 300;
+  const H = 150;
+  const c = document.createElement("canvas");
+  c.width = W * S;
+  c.height = H * S;
+  c.style.width = `${W * S}px`;
+  document.body.innerHTML = "";
+  document.body.style.background = "#222";
+  document.body.style.margin = "0";
+  document.body.appendChild(c);
+  const big = c.getContext("2d")!;
+  // Draw at 1:1 into a small buffer, then scale up by a whole number (exactly as the game does).
+  const buf = document.createElement("canvas");
+  buf.width = W;
+  buf.height = H;
+  const ctx = buf.getContext("2d")!;
+  ctx.fillStyle = "#6a9f4e";
+  ctx.fillRect(0, 0, W, H);
+  // Tile grid (4 px) as faint dots.
+  ctx.fillStyle = "rgba(0,0,0,0.12)";
+  for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) ctx.fillRect(x, y, 1, 1);
+  const put = (px: Uint32Array, w: number, h: number, x: number, y: number) => {
+    const img = ctx.createImageData(w, h);
+    new Uint32Array(img.data.buffer).set(px);
+    const t = document.createElement("canvas");
+    t.width = w;
+    t.height = h;
+    t.getContext("2d")!.putImageData(img, 0, 0);
+    ctx.drawImage(t, x, y);
+  };
+  // Row 1: citizens and houses for scale.
+  let x = 4;
+  PEOPLES.forEach((p, i) => {
+    for (const [f, armed] of [[0, false], [1, false], [0, true]] as const) {
+      put(folkFrame(i, f, armed), FOLK_W, FOLK_H, x, 6);
+      x += FOLK_W + 1;
+    }
+    const hs = houseArt(p.cityStyle, 2, i + 1);
+    put(hs.px, hs.w, hs.h, x, 15 - hs.h);
+    x += hs.w + 4;
+  });
+  // Animals: walk 0, walk 1, idle, asleep.
+  x = 4;
+  let y = 24;
+  let rowH = 0;
+  ANIMAL.forEach((a, sp) => {
+    if (!a) return;
+    const frames = [0, 1, 4, 5].map((f) => microFrame(sp, 0, f));
+    const w = frames.reduce((s, f) => s + f.w + 1, 0) + 4;
+    if (x + w > W) { x = 4; y += rowH + 3; rowH = 0; }
+    for (const f of frames) {
+      put(f.data, f.w, f.h, x, y);
+      x += f.w + 1;
+      rowH = Math.max(rowH, f.h);
+    }
+    x += 5;
+  });
+  big.imageSmoothingEnabled = false;
+  if (gray) big.filter = "grayscale(1)";
+  big.drawImage(buf, 0, 0, W * S, H * S);
+  document.title = "sprites ready";
+}

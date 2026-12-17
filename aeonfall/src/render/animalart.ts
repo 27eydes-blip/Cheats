@@ -15,22 +15,22 @@ export const F_IDLE = 4;
 export const F_SLEEP = 5;
 
 // Palette indices.
-const T = 0; // transparent
-const OUT = 1;
-const DARK = 2;
-const BASE = 3;
-const LIGHT = 4;
-const BELLY = 5;
-const ACC = 6;
-const ACCD = 7;
-const EYE = 8;
-const WHITE = 9;
-const HEAD = 10;
-const GLOW = 11;
-const LEG = 12; // near legs: body colour, unshaded
-const PINK = 13;
+export const T = 0; // transparent
+export const OUT = 1;
+export const DARK = 2;
+export const BASE = 3;
+export const LIGHT = 4;
+export const BELLY = 5;
+export const ACC = 6;
+export const ACCD = 7;
+export const EYE = 8;
+export const WHITE = 9;
+export const HEAD = 10;
+export const GLOW = 11;
+export const LEG = 12; // near legs: body colour, unshaded
+export const PINK = 13;
 
-class Grid {
+export class Grid {
   readonly px: Uint8Array;
   constructor(readonly w: number, readonly h: number) {
     this.px = new Uint8Array(w * h);
@@ -61,12 +61,12 @@ class Grid {
   }
 }
 
-const num = (b: AnimalDef["body"], k: string, d: number) => (typeof b[k] === "number" ? (b[k] as number) : d);
-const str = (b: AnimalDef["body"], k: string, d: string) => (typeof b[k] === "string" ? (b[k] as string) : d);
-const flag = (b: AnimalDef["body"], k: string) => b[k] === true;
+export const num = (b: AnimalDef["body"], k: string, d: number) => (typeof b[k] === "number" ? (b[k] as number) : d);
+export const str = (b: AnimalDef["body"], k: string, d: string) => (typeof b[k] === "string" ? (b[k] as string) : d);
+export const flag = (b: AnimalDef["body"], k: string) => b[k] === true;
 
 /** Light from the top-left: lit top edges, shaded bottom edges, on the body only. */
-function shade(g: Grid) {
+export function shade(g: Grid) {
   const src = g.px.slice();
   for (let y = 0; y < g.h; y++) {
     for (let x = 0; x < g.w; x++) {
@@ -82,7 +82,7 @@ function shade(g: Grid) {
 }
 
 /** Soft outline: a dark tint of the body colour around every opaque pixel. */
-function outline(g: Grid) {
+export function outline(g: Grid) {
   const src = g.px.slice();
   for (let y = 0; y < g.h; y++) {
     for (let x = 0; x < g.w; x++) {
@@ -93,7 +93,7 @@ function outline(g: Grid) {
   }
 }
 
-function pattern(g: Grid, kind: string | undefined, x0: number, x1: number, seed: number) {
+export function pattern(g: Grid, kind: string | undefined, x0: number, x1: number, seed: number) {
   if (!kind) return;
   for (let y = 0; y < g.h; y++) {
     for (let x = x0; x <= x1; x++) {
@@ -518,7 +518,7 @@ function mix(a: string, b: string, t: number): [number, number, number] {
   return [0, 1, 2].map((i) => Math.round(A[i] + (B[i] - A[i]) * t)) as [number, number, number];
 }
 
-function paletteFor(v: AnimalVariant, winter: boolean): number[] {
+export function paletteFor(v: AnimalVariant, winter: boolean): number[] {
   const toWhite = (c: string) => (winter ? `#${mix(c, "#f4f6fa", 0.45).map((n) => n.toString(16).padStart(2, "0")).join("")}` : c);
   const body = toWhite(v.body);
   const belly = toWhite(v.belly);
@@ -526,7 +526,7 @@ function paletteFor(v: AnimalVariant, winter: boolean): number[] {
   const c = (rgb: [number, number, number]) => u32(rgb[0], rgb[1], rgb[2]);
   const p: number[] = [];
   p[T] = 0;
-  p[OUT] = c(mix(body, "#0d0b14", 0.68));
+  p[OUT] = c(mix(body, "#1a1424", 0.6));
   p[DARK] = c(mix(body, "#1a1424", 0.3));
   p[BASE] = c(hex(body));
   p[LIGHT] = c(mix(body, "#fffbe8", 0.28));

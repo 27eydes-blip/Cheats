@@ -25,6 +25,12 @@ async function boot() {
     showBestiary(bestiary === "gray");
     return;
   }
+  const sprites = new URLSearchParams(location.search).get("sprites");
+  if (sprites) {
+    const { showSpriteSheet } = await import("./ui/spritesheet");
+    showSpriteSheet(sprites === "gray");
+    return;
+  }
   const dunes = new URLSearchParams(location.search).get("dunes");
   const lod = new URLSearchParams(location.search).get("lod");
   if (styles || dunes || lod) {
@@ -101,13 +107,18 @@ async function boot() {
     game.cam.y = ev.y * 4;
     game.cam.zoom = Math.max(game.cam.zoom, 2);
   });
-  ui.append(hud.el, hud.perf, new SideColumn(game).el, new Toolbar(game).el, inspect.el, feed.el);
+  const toolbar = new Toolbar(game);
+  ui.append(hud.el, hud.perf, new SideColumn(game).el, toolbar.el, inspect.el, feed.el);
+  // The ticker, events panel and left column keep clear of the toolbar, whatever its height.
+  const setBar = () => document.documentElement.style.setProperty("--toolbar-h", `${Math.ceil(toolbar.el.getBoundingClientRect().height)}px`);
+  new ResizeObserver(setBar).observe(toolbar.el);
+  setBar();
 
   game.discoveryListeners.add((key) => {
     const sp = SPECIES.find((s) => s.key === key);
     synth.discover();
     const what = sp?.kind === "folk" ? "New people met" : sp?.kind === "creature" || !sp ? "New creature witnessed" : "First sighting";
-    toast(`${what}: ${sp?.name ?? key}! Added to the Codex.`, "good", 3200);
+    toast(`${what}: ${sp?.name ?? key} \u2014 added to the Codex`, "good", 2600);
   });
 
   try {

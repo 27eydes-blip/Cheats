@@ -45,7 +45,7 @@ export interface PeopleDef {
   weaknesses: string[];
   cityStyle: CityStyle;
   phonemes: { start: string[]; mid: string[]; end: string[] };
-  palette: { skin: string; cloth: string; accent: string; banner: [string, string] };
+  palette: { skin: string; cloth: string; accent: string; banner: [string, string]; folk: { hat: string; body: string } };
   leaders: LeaderArchetype[];
 }
 

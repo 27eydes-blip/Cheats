@@ -428,3 +428,58 @@ when zoomed in, and glowing species add a light at night.
   - The cosmetic RNG depends only on the tick and the city id, so a replay looks identical.
 - **Photo mode** (`ui/photo.ts`): pauses the world and hides the UI; `Game.renderPhoto(2)`
   redraws at 2× into an offscreen-sized canvas.
+
+## 16. Art rules (art & UI fix pass)
+
+- **One pixel grid.** The logical pixel is one texture pixel; a tile is `TILE_PX = 4` of them.
+  - At zoom × dpr ≥ 1 the whole world (terrain, cities, citizens, animals, props, lights) is drawn
+    into a low-resolution buffer at 1 buffer pixel per logical pixel. It is then blitted at the
+    integer scale `k = round(zoom × dpr)`, so no sprite can use finer pixels than the terrain.
+  - `Camera.scale` and `Camera.z` snap the zoom to that integer scale. Labels, overlays and the
+    cursor are drawn afterwards at full resolution.
+  - Whole tiles as pixels were rejected: a citizen would then be one pixel.
+- **Scale** (in logical pixels):
+
+  | Thing | Size |
+  |---|---|
+  | Citizen | 5-row figure, about 1 tile (`render/folkart.ts`) |
+  | Animal | ≤ 16 × 12 (`render/microart.ts`; deer with antlers about 3 tiles) |
+  | House | 6–10 wide, 2–3 tiles tall |
+  | Landmark | 9–23 wide (temple, hall, capitol) |
+  | Lighthouse, Ashborn spire | ≤ 24 tall (6 tiles) |
+
+  `tests/artpass.test.ts` checks these sizes.
+- **Calm terrain.** Each biome has 3 close tones (mid, light, dark), picked by hill shade, value
+  noise and a 4×4 Bayer dither.
+  - Coasts are smooth: a sub-tile land weight bilinear in the 4 nearest tile centres, a sand
+    rim, a 1-px foam line and a shallow band.
+  - Features (rocks, flowers) are drawn only on uniform tiles.
+- **Town plan** (`Town` in `render/citygen.ts`), shared by all styles:
+  - East–west streets every `rowH` px (12, or 16 for Ashborn towers), clipped to the town
+    ellipse, plus a north–south avenue.
+  - A paved plaza just north of the main street.
+  - Lots in the band above each street. A building fronts its street and stays inside its lot,
+    with a gap of at least 2 px to its neighbours (gardens, trees or palms in the gaps).
+  - Landmarks reserve their span, plus the band above when they are tall.
+  - Districts come from the position: market by the plaza, docks toward the water, temple north
+    of the plaza, craft to the east, residential elsewhere.
+  - `cityPlan()` exposes the footprints, and a test checks that no two buildings overlap at any
+    tier or variant.
+- **Palette.** Each people has 16 colours plus the shared tones. The outline (slot 0) is a
+  mid-dark tint of the style's walls, never near-black. Each surface has 3 tones, lit from the
+  top-left.
+- **Lights.** Lights are additive pixel halos (`render/halo.ts`): the lit pixel and its 4
+  neighbours, plus diagonals and a second ring for lamps and fires. They are drawn only once
+  darkness > 0.15, so only at dusk and night.
+  - Windows are single sparkles.
+  - There are no circles: the far-zoom city glow is a few window sparkles.
+- **Spacing.** Seasonal Dunewalker camps keep `MIN_CITY_DIST` (16 tiles), like new cities, so
+  towns never draw over each other.
+- **UI.**
+  - The event feed is a one-line ticker (latest event, unread badge) above the toolbar. It opens a
+    slide-up panel of the last 30 events (click an event to fly there; "Chronicle" opens the
+    full log).
+  - Ticker, panel, toasts and the left column use `--toolbar-h` (measured with a
+    ResizeObserver), so they never cover the toolbar or each other.
+  - Toasts are compact and wrap, with at most 3 visible; older ones dim, then fade.
+  - The HUD clock wraps instead of clipping.

@@ -136,6 +136,7 @@ export class Game {
     const h = window.innerHeight;
     this.canvas.width = Math.round(w * this.dpr);
     this.canvas.height = Math.round(h * this.dpr);
+    this.cam.dpr = this.dpr;
     this.cam.setView(w, h);
     this.cam.clamp();
   }

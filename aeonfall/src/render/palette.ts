@@ -21,29 +21,32 @@ export function u32(r: number, g: number, b: number, a = 255): number {
   return ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
 }
 
-/** Per-ground [base, light, dark] colors, indexed by Ground enum. */
+/**
+ * Shared terrain palette: per ground [mid, light, dark], three close tones so the land reads
+ * calm under the buildings (which use brighter walls, saturated roofs and tinted outlines).
+ */
 export const GROUND_RGB: readonly (readonly [RGB, RGB, RGB])[] = [
-  [hex("#14275e"), hex("#172c66"), hex("#112256")], // Deep
-  [hex("#1d4a9a"), hex("#2152a6"), hex("#1a438e")], // Ocean
-  [hex("#3c8fd0"), hex("#4a9cd8"), hex("#3584c4")], // Shallow
-  [hex("#e9d39a"), hex("#f2dea8"), hex("#d9c086")], // Sand
-  [hex("#5cb43c"), hex("#6cc446"), hex("#4ea333")], // Grass
-  [hex("#2f8a3a"), hex("#379a42"), hex("#267a32")], // Jungle
-  [hex("#b9b452"), hex("#c8c25e"), hex("#a6a046")], // Savanna
-  [hex("#e3b86a"), hex("#ecc47a"), hex("#d4a85c")], // Desert
-  [hex("#4f6b4a"), hex("#5a7a52"), hex("#445e40")], // Swamp
-  [hex("#c98a3a"), hex("#d89a44"), hex("#b97a32")], // Autumn
-  [hex("#3f7a5a"), hex("#4a8866"), hex("#356c4e")], // Taiga
-  [hex("#a8b8a8"), hex("#b8c6b6"), hex("#98a898")], // Tundra
-  [hex("#e8f0f8"), hex("#f6fbff"), hex("#d4e0ec")], // Snow
-  [hex("#8a7a5a"), hex("#9a8a66"), hex("#7a6a4e")], // Hills
-  [hex("#6a6470"), hex("#7a747e"), hex("#5a5462")], // Mountain
-  [hex("#eef4fa"), hex("#ffffff"), hex("#d8e2ee")], // Peak
+  [hex("#1b3166"), hex("#1f3870"), hex("#172a5a")], // Deep
+  [hex("#24518f"), hex("#295a99"), hex("#204882")], // Ocean
+  [hex("#3a7fbf"), hex("#4589c6"), hex("#3374b2")], // Shallow
+  [hex("#e0c990"), hex("#e9d5a0"), hex("#d0b780")], // Sand
+  [hex("#6a9f4e"), hex("#78ab57"), hex("#5d9045")], // Grass
+  [hex("#3f8547"), hex("#4a9150"), hex("#36773e")], // Jungle
+  [hex("#aea55a"), hex("#bab166"), hex("#9e964e")], // Savanna
+  [hex("#d9b77a"), hex("#e2c389"), hex("#c9a76c")], // Desert
+  [hex("#5c7254"), hex("#667d5d"), hex("#52664b")], // Swamp
+  [hex("#b98c4e"), hex("#c49859"), hex("#a97e45")], // Autumn
+  [hex("#4c7a5f"), hex("#56866a"), hex("#436d54")], // Taiga
+  [hex("#a7b5a6"), hex("#b4c1b2"), hex("#98a697")], // Tundra
+  [hex("#e4ecf4"), hex("#f2f6fb"), hex("#d2dce8")], // Snow
+  [hex("#8f8162"), hex("#9b8d6d"), hex("#807356")], // Hills
+  [hex("#77707c"), hex("#88818c"), hex("#655f6b")], // Mountain
+  [hex("#e9eff6"), hex("#f8fbfe"), hex("#d6dfea")], // Peak
   [hex("#e8501e"), hex("#ff8a2a"), hex("#c03a14")], // Lava
-  [hex("#7a5232"), hex("#8a5e3a"), hex("#6a462a")], // Soil
-  [hex("#4a4448"), hex("#58525a"), hex("#3c3840")], // Ash
-  [hex("#cfe8f4"), hex("#e2f2fa"), hex("#b8d8ea")], // Ice
-  [hex("#2a2236"), hex("#3a3048"), hex("#1e1828")], // Obsidian
+  [hex("#7f5b3b"), hex("#8b6644"), hex("#704f33")], // Soil
+  [hex("#4d474c"), hex("#57515a"), hex("#433e44")], // Ash
+  [hex("#cfe6f2"), hex("#def0f8"), hex("#bcd8e8")], // Ice
+  [hex("#2c2438"), hex("#3a3048"), hex("#221c2c")], // Obsidian
 ];
 
-export const SKY_BG = "#0e1d4e";
+export const SKY_BG = "#1a3468";

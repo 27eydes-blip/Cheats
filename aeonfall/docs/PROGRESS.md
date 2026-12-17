@@ -398,11 +398,60 @@ few hundred fillRects.
 - `node scripts/shots-cities.cjs`: `world-lod-*`, `world-p{0..4}-day/night`,
   `world-photo-mode.png`, `world-photo-2x.png`.
 
+## Art & UI fix pass ✅ (2026-12-17)
+
+A visual pass for phones, with no new features. Before and after images at the same zoom
+(day, night, winter) are in `docs/screenshots/art-pass/` (`before-*`, `after-*`, `compare-*`).
+They come from `node scripts/shots-artpass.cjs <label>`.
+
+- **One pixel grid.**
+  - The world is rendered into a buffer at 1 px per logical pixel and scaled by an integer, so
+    every sprite shares the terrain's pixel grid.
+  - The camera zoom snaps to that integer scale.
+- **Calm terrain.** 2–3 close tones per biome with Bayer dithering replace the per-tile speckle.
+  Coasts are curved, with a sand rim, a foam line and a shallow band.
+- **City layout.**
+  - A shared grid planner: streets, an avenue, a central plaza, lots with gaps, and districts.
+  - Landmarks are capped at about 6 tiles: the lighthouse is ≤ 22 px, the Ashborn spire
+    ≤ 24 px, and spire and tower roofs are capped too.
+  - Tier radius is now 12–26 px (it was 9–27). Each tier has fewer landmarks: the market plus
+    about 3 at tier 5.
+- **Scale.**
+  - New world-scale sprites for every animal (`microart.ts`) and for citizens (`folkart.ts`).
+  - A citizen is about 1 tile, with one body colour and headwear per people.
+  - The `?sprites=1` sheet shows them all.
+- **Palette.** Outlines are mid-dark tints of each style's walls. Lights are small additive
+  pixel halos and window sparkles, shown at dusk and night only.
+- **Dunewalkers.** Each tier is a step up:
+  - Tier 1: a camp of tents in two rows around a pool, with palms.
+  - Tier 2: mud brick.
+  - Tier 3: sandstone, a domed temple, a bazaar of striped stalls on the oasis plaza.
+  - Tier 4: domes, palm-lined avenue.
+  - Tier 5: a domed capitol with a colonnade and flags facing the oasis, bunting and obelisks.
+  - Camels and horses wait in a caravan yard.
+- **UI.**
+  - The event feed is a ticker plus a slide-up panel.
+  - Toasts are compact and wrap, with at most 3 visible, fading out.
+  - The left column scrolls instead of reaching the toolbar, and "coming soon" buttons are
+    hidden on phones.
+  - The HUD clock wraps.
+- **Sim.** Seasonal Dunewalker camps now keep the full 16-tile city spacing (it was 8), so towns
+  never overlap.
+- **Tests.** `tests/artpass.test.ts` checks:
+  - citizen size and colours;
+  - animal sizes and distinct silhouettes;
+  - no overlapping buildings in any plan;
+  - compact cities;
+  - house and landmark heights.
+
 ## Known issues (end of the add-ons)
 
+- Art pass: big towns are still busy with walking citizens and animals at close zoom (that is
+  the sim's population, not the art); a later pass could thin crowds inside towns.
+- Art pass: in Emberfall, autumn trees still read as orange/red speckle on grassland at far
+  zoom.
 - Wildlife and livestock still crowd some city edges at high zoom; the ecology caps the
   numbers per species but not per area around towns.
-- The event feed and the open panels cover part of the world on small screens.
 - Ashborn ruins sometimes grow ordinary green trees; they should get burnt scrub instead.
 - At high sim speed the night is faint on purpose (`nightAmplitude`), so screenshots of
   night views need speed 1.

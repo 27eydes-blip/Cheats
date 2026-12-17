@@ -15,39 +15,39 @@
   },
   "styles": {
     "stonekin": {
-      "palette": ["#1e1a24", "#5e5850", "#8a8272", "#4a4540", "#6e675c", "#9a917e", "#202840", "#33415e", "#4f6084", "#6a2a22", "#9a3c2c", "#c45a40", "#c8a040", "#e8dcc0", "#e0b040", "#241e26"],
+      "palette": ["#363448", "#5e5850", "#8a8272", "#4a4540", "#6e675c", "#9a917e", "#202840", "#33415e", "#4f6084", "#6a2a22", "#9a3c2c", "#c45a40", "#c8a040", "#e8dcc0", "#e0b040", "#241e26"],
       "roofs": [["gable"], ["gable", "hip"], ["gable", "hip"], ["gable", "hip", "tower"], ["gable", "hip", "tower"]],
       "streets": "grid",
-      "specials": [[], ["market"], ["market", "forge", "temple"], ["market", "forge", "temple", "hall", "library"], ["market", "forge", "temple", "hall", "library", "observatory"]],
-      "house": { "w": [4, 7], "d": [3, 4], "h": [2, 3] }
+      "specials": [[], ["market"], ["market", "forge"], ["market", "forge", "temple"], ["market", "forge", "temple", "observatory"]],
+      "house": { "w": [7, 10], "d": [3, 4], "h": [3, 4] }
     },
     "tidewrights": {
-      "palette": ["#16202c", "#7a6a50", "#c8b48a", "#a89c88", "#d8d0bc", "#f4f0e4", "#1c4a8a", "#2e66c4", "#5a94e0", "#8a2a2a", "#c83a3a", "#e86a5a", "#f2c94c", "#f4f0e6", "#9a6a3a", "#1e2a36"],
+      "palette": ["#2c3a52", "#7a6a50", "#c8b48a", "#a89c88", "#d8d0bc", "#f4f0e4", "#1c4a8a", "#2e66c4", "#5a94e0", "#8a2a2a", "#c83a3a", "#e86a5a", "#f2c94c", "#f4f0e6", "#9a6a3a", "#1e2a36"],
       "roofs": [["gable"], ["gable"], ["gable", "hip"], ["gable", "hip"], ["gable", "hip", "tower"]],
       "streets": "shore",
-      "specials": [["harbor"], ["harbor", "market"], ["harbor", "market", "temple"], ["harbor", "market", "temple", "hall", "library"], ["harbor", "market", "temple", "hall", "library", "observatory"]],
-      "house": { "w": [4, 6], "d": [2, 3], "h": [2, 3] }
+      "specials": [["harbor"], ["harbor", "market"], ["harbor", "market", "temple"], ["harbor", "market", "temple", "hall"], ["harbor", "market", "temple", "hall", "observatory"]],
+      "house": { "w": [7, 9], "d": [3, 3], "h": [3, 4] }
     },
     "greenfolk": {
-      "palette": ["#14201a", "#5a4a2e", "#a8905a", "#6a4424", "#9a6a3a", "#c8a070", "#2a4a1e", "#4a7a2a", "#7cbf4a", "#5a3a22", "#8a5a30", "#b88a50", "#f2c94c", "#e8f0e0", "#5fe8b0", "#1e1a14"],
+      "palette": ["#33402a", "#5a4a2e", "#a8905a", "#6a4424", "#9a6a3a", "#c8a070", "#2a4a1e", "#4a7a2a", "#7cbf4a", "#5a3a22", "#8a5a30", "#b88a50", "#f2c94c", "#e8f0e0", "#5fe8b0", "#1e1a14"],
       "roofs": [["thatch"], ["thatch", "cone"], ["thatch", "cone"], ["thatch", "cone"], ["thatch", "cone"]],
       "streets": "paths",
-      "specials": [[], ["market"], ["market", "temple"], ["market", "temple", "hall", "library"], ["market", "temple", "hall", "library", "observatory"]],
-      "house": { "w": [4, 6], "d": [2, 3], "h": [2, 3] }
+      "specials": [[], ["market"], ["market", "temple"], ["market", "temple", "hall"], ["market", "temple", "hall", "library"]],
+      "house": { "w": [6, 8], "d": [3, 3], "h": [2, 3] }
     },
     "dunewalkers": {
-      "palette": ["#3a2218", "#c08a50", "#e8c890", "#a8683a", "#d89a5a", "#f2cc90", "#8a4a2a", "#c0683a", "#e48c54", "#174e52", "#24807e", "#52b8aa", "#e8b830", "#f4ecd8", "#ffd86a", "#2a1a22"],
+      "palette": ["#7a4630", "#c08a50", "#e8c890", "#a8683a", "#d89a5a", "#f2cc90", "#8a4a2a", "#c0683a", "#e48c54", "#174e52", "#24807e", "#52b8aa", "#e8b830", "#f4ecd8", "#ffd86a", "#2a1a22"],
       "roofs": [["tent"], ["flat", "tent"], ["flat"], ["flat", "dome"], ["flat", "dome"]],
       "streets": "radial",
-      "specials": [["market"], ["market"], ["market", "temple", "forge"], ["market", "temple", "forge", "hall", "library"], ["market", "temple", "forge", "hall", "library", "observatory"]],
-      "house": { "w": [4, 7], "d": [3, 4], "h": [2, 3] }
+      "specials": [["market"], ["market"], ["market", "temple"], ["market", "temple", "forge"], ["market", "temple", "forge", "library"]],
+      "house": { "w": [7, 10], "d": [3, 4], "h": [3, 4] }
     },
     "ashborn": {
-      "palette": ["#0c0a12", "#3a3438", "#5a5058", "#1e1a2a", "#2e2840", "#4a4260", "#140f1c", "#3a1e5a", "#5a2f8a", "#4a1a12", "#8a2a14", "#c84a1a", "#ff5a1f", "#ffb040", "#ffd23f", "#08060c"],
+      "palette": ["#2c1a22", "#3a3438", "#5a5058", "#1e1a2a", "#2e2840", "#4a4260", "#140f1c", "#3a1e5a", "#5a2f8a", "#4a1a12", "#8a2a14", "#c84a1a", "#ff5a1f", "#ffb040", "#ffd23f", "#08060c"],
       "roofs": [["spire"], ["spire", "flat"], ["spire", "flat", "tower"], ["spire", "flat", "tower"], ["spire", "flat", "tower"]],
       "streets": "cluster",
-      "specials": [["forge"], ["forge"], ["forge", "temple"], ["forge", "temple", "hall", "library"], ["forge", "temple", "hall", "library", "observatory"]],
-      "house": { "w": [3, 5], "d": [2, 3], "h": [7, 14] }
+      "specials": [["forge"], ["forge"], ["forge", "temple"], ["forge", "temple", "library"], ["forge", "temple", "library", "observatory"]],
+      "house": { "w": [5, 7], "d": [2, 3], "h": [5, 8] }
     }
   }
 }
