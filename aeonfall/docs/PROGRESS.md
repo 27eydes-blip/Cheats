@@ -889,6 +889,14 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - Bench: 512 world, 20 towns, 0.7 ms/tick at 30 ticks/s.
 - Screenshots: `smooth-town-phone.png`, `smooth-night-phone.png`.
 
+## Slightly smaller people ✅ (2026-12-17)
+
+- World people are now 5×6 pixels instead of 5×7: the two shirt rows became one. Head,
+  hats, tools, loads and walking are unchanged; tools and loads moved up with the hand.
+- Tests: the art-pass spec now expects 5×6 figures, with the shirt on row 2 and the legs on
+  rows 4–5. All art tests pass.
+- Screenshot: `people-5x6.png` (before and after, every people).
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

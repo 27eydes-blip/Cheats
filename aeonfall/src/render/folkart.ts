@@ -1,12 +1,12 @@
 /**
- * World-scale people: a small 5 × 7 figure on the same logical pixel grid as the terrain and
+ * World-scale people: a small 5 × 6 figure on the same logical pixel grid as the terrain and
  * the cities (about a third of a house tall), with a 1-px dark outline, a soft shadow and a
  * tool in the hand. Original art. Rows of the figure, top to bottom:
  *   0    hair, or the people's headwear (cap, turban, hood, straw hat, helmet for the armed)
  *   1    the face: hair or a shaded cheek at the back, skin in front
- *   2–3  shirt (a lit top row), a shaded back arm and the front hand (col 4)
- *   4    the belt in the people's accent
- *   5–6  legs and boots; walk frames swing the legs
+ *   2    shirt, a shaded back arm and the front hand (col 4)
+ *   3    the belt in the people's accent
+ *   4–5  legs and boots; walk frames swing the legs
  * The canvas is wider and taller than the figure so a raised spear or a swung axe still fits.
  * Pure: returns RGBA pixels.
  */
@@ -16,13 +16,13 @@ import { hex, u32 } from "./palette";
 
 /** Figure size. */
 export const FIG_W = 5;
-export const FIG_H = 7;
+export const FIG_H = 6;
 /** Where the figure's top-left cell sits on the canvas. */
 export const FIG_X = 2;
 export const FIG_Y = 3;
 /** Canvas size: room for the tool in front and above, the outline and a shadow row. */
 export const FOLK_W = 12;
-export const FOLK_H = 11;
+export const FOLK_H = 10;
 /** Canvas row of the feet (draw with this row on the ground pixel). */
 export const FOLK_FEET = FIG_Y + FIG_H - 1;
 /** Canvas column over the ground point (the figure's centre). */
@@ -57,15 +57,15 @@ const LG = 18, LGE = 19, FI = 20, FID = 21, ST = 22, STL = 23, ORE = 24, SH = 25
 const LOADS: Record<number, [number, number, number][]> = {
   [Load.None]: [],
   // A log over the shoulder: bark with a pale cut end.
-  [Load.Log]: [[0, 2, LG], [1, 2, LG], [2, 2, LG], [3, 2, LG], [4, 2, LG], [5, 2, LGE], [-1, 2, LGE]],
+  [Load.Log]: [[0, 1, LG], [1, 1, LG], [2, 1, LG], [3, 1, LG], [4, 1, LG], [5, 1, LGE], [-1, 1, LGE]],
   // A fish held up by the tail: silver body, darker back, tail fins.
-  [Load.Fish]: [[4, 2, FI], [5, 2, FI], [6, 2, FID], [4, 3, FID], [5, 3, FI], [6, 3, FI], [7, 1, FI], [7, 4, FI], [7, 2, FID], [7, 3, FID]],
+  [Load.Fish]: [[4, 1, FI], [5, 1, FI], [6, 1, FID], [4, 2, FID], [5, 2, FI], [6, 2, FI], [7, 0, FI], [7, 3, FI], [7, 1, FID], [7, 2, FID]],
   // A block of cut stone.
-  [Load.Stone]: [[4, 2, STL], [5, 2, STL], [6, 2, STL], [4, 3, ST], [5, 3, ST], [6, 3, ST]],
+  [Load.Stone]: [[4, 1, STL], [5, 1, STL], [6, 1, STL], [4, 2, ST], [5, 2, ST], [6, 2, ST]],
   // A lump of ore: dark rock with bright metal in it.
-  [Load.Ore]: [[4, 2, ST], [5, 2, ORE], [6, 2, ST], [4, 3, ORE], [5, 3, ST], [6, 3, ORE]],
+  [Load.Ore]: [[4, 1, ST], [5, 1, ORE], [6, 1, ST], [4, 2, ORE], [5, 2, ST], [6, 2, ORE]],
   // A sheaf of grain, ears up.
-  [Load.Sheaf]: [[5, 0, SH], [4, 1, SH], [5, 1, SH], [6, 1, SH], [5, 2, SHD], [5, 3, SHD], [4, 4, SH], [6, 4, SH]],
+  [Load.Sheaf]: [[5, -1, SH], [4, 0, SH], [5, 0, SH], [6, 0, SH], [5, 1, SHD], [5, 2, SHD], [4, 3, SH], [6, 3, SH]],
 };
 
 /** Headwear shapes (figure rows -1, 0, 1; facing right): 'X' hat, 'x' hat shade, 'h' hair. */
@@ -83,24 +83,24 @@ const HAT_OF: Record<string, string> = {
   stonekin: "cap", tidewrights: "cap", greenfolk: "straw", dunewalkers: "turban", ashborn: "hood", gloamkin: "hood", mirefolk: "straw", gildborn: "cap", lumenari: "cap", saltreavers: "turban", cloudsworn: "hood",
 };
 
-/** Tool pixels relative to the figure (facing right; the front hand is at (4, 3)). */
+/** Tool pixels relative to the figure (facing right; the front hand is at (4, 2)). */
 const TOOLS: Record<number, [number, number, number][]> = {
   [Tool.None]: [],
-  [Tool.Axe]: [[5, 0, W], [5, 1, W], [5, 2, W], [5, 3, W], [6, 0, I], [6, 1, I]],
-  [Tool.Pick]: [[5, 1, W], [5, 2, W], [5, 3, W], [4, 0, I], [5, 0, I], [6, 0, I], [6, 1, I]],
-  [Tool.Hoe]: [[5, -1, W], [5, 0, W], [5, 1, W], [5, 2, W], [5, 3, W], [6, -1, I], [6, 0, I]],
-  [Tool.Rod]: [[5, 3, W], [5, 2, W], [6, 1, W], [6, 0, W], [7, -1, W], [8, 0, I], [8, 1, I]],
-  [Tool.Spear]: [[5, 4, W], [5, 3, W], [5, 2, W], [5, 1, W], [5, 0, W], [5, -1, I], [5, -2, I]],
-  [Tool.Sword]: [[5, 3, W], [5, 2, G], [6, 2, G], [5, 1, I], [5, 0, I], [5, -1, I]],
-  [Tool.Sack]: [[-1, 1, SK], [0, 1, SK], [-1, 2, SK], [0, 2, SK], [-1, 3, SK]],
+  [Tool.Axe]: [[5, -1, W], [5, 0, W], [5, 1, W], [5, 2, W], [6, -1, I], [6, 0, I]],
+  [Tool.Pick]: [[5, 0, W], [5, 1, W], [5, 2, W], [4, -1, I], [5, -1, I], [6, -1, I], [6, 0, I]],
+  [Tool.Hoe]: [[5, -2, W], [5, -1, W], [5, 0, W], [5, 1, W], [5, 2, W], [6, -2, I], [6, -1, I]],
+  [Tool.Rod]: [[5, 2, W], [5, 1, W], [6, 0, W], [6, -1, W], [7, -2, W], [8, -1, I], [8, 0, I]],
+  [Tool.Spear]: [[5, 3, W], [5, 2, W], [5, 1, W], [5, 0, W], [5, -1, W], [5, -2, I], [5, -3, I]],
+  [Tool.Sword]: [[5, 2, W], [5, 1, G], [6, 1, G], [5, 0, I], [5, -1, I], [5, -2, I]],
+  [Tool.Sack]: [[-1, 0, SK], [0, 0, SK], [-1, 1, SK], [0, 1, SK], [-1, 2, SK]],
 };
 
 /** The stroke: the tool brought down in front (a quarter turn about the hand); spears thrust. */
 function swung(tool: Tool, px: [number, number, number][]): [number, number, number][] {
-  if (tool === Tool.Spear) return [[3, 3, W], [4, 3, W], [5, 3, W], [6, 3, W], [7, 3, I], [8, 3, I]];
+  if (tool === Tool.Spear) return [[3, 2, W], [4, 2, W], [5, 2, W], [6, 2, W], [7, 2, I], [8, 2, I]];
   if (tool === Tool.Sack || tool === Tool.None) return px;
-  // (dx, dy) about the grip at (5, 3) turns to (-dy, dx).
-  return px.map(([x, y, c]) => [5 - (y - 3), 3 + (x - 5), c]);
+  // (dx, dy) about the grip at (5, 2) turns to (-dy, dx).
+  return px.map(([x, y, c]) => [5 - (y - 2), 2 + (x - 5), c]);
 }
 
 export interface FolkOpts {
@@ -148,16 +148,15 @@ export function folkFrame(people: number, frame: number, o: FolkOpts = {}): Uint
   }));
   // Stonekin men wear their beards long: a beard under the face.
   const beard = key === "stonekin" && !(look & 32);
-  // Shirt: a lit top row, a shaded back arm, the front hand, the belt.
-  for (let x = 1; x <= 3; x++) set(x, 2, BL);
+  // Shirt: one row with a shaded back arm and the front hand, then the belt.
+  set(0, 2, BD);
+  for (let x = 1; x <= 3; x++) set(x, 2, B);
   if (beard) set(3, 2, H);
-  set(0, 3, BD);
-  for (let x = 1; x <= 3; x++) set(x, 3, B);
-  set(4, 3, S);
-  for (let x = 1; x <= 3; x++) set(x, 4, T);
+  set(4, 2, S);
+  for (let x = 1; x <= 3; x++) set(x, 3, T);
   // Legs: standing, then two steps.
   const legs = frame === 1 ? [".P.P.", "K...K"] : frame === 2 ? ["..P..", "..K.."] : [".P.P.", ".K.K."];
-  legs.forEach((row, y) => [...row].forEach((ch, x) => ch !== "." && set(x, 5 + y, ch === "P" ? P : K)));
+  legs.forEach((row, y) => [...row].forEach((ch, x) => ch !== "." && set(x, 4 + y, ch === "P" ? P : K)));
   // The tool in the hand (or the sack on the back), brought down on the stroke frame.
   let tp = TOOLS[tool] ?? [];
   if (frame === F_SWING) tp = swung(tool, tp);

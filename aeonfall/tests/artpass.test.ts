@@ -11,11 +11,11 @@ import { MIN_CITY_DIST } from "../src/sim/civ/founding";
 const STYLES = ["stonekin", "tidewrights", "greenfolk", "dunewalkers", "ashborn"] as const;
 
 describe("art pass: one pixel grid, consistent scale", () => {
-  it("world people are small 5×7 figures: a head with skin and hair, a shirt per people, dark legs, a tool, outline and shadow", () => {
+  it("world people are small 5×6 figures: a head with skin and hair, a shirt per people, dark legs, a tool, outline and shadow", () => {
     const shirts: [number, number, number][] = [];
     const rgb = (c: number): [number, number, number] => [c & 255, (c >> 8) & 255, (c >> 16) & 255];
     const lum = (c: number) => { const [r, g, b] = rgb(c); return 0.299 * r + 0.587 * g + 0.114 * b; };
-    expect([FIG_W, FIG_H]).toEqual([5, 7]);
+    expect([FIG_W, FIG_H]).toEqual([5, 6]);
     expect(FOLK_FEET).toBe(FIG_Y + FIG_H - 1);
     for (let p = 0; p < PEOPLES.length; p++) {
       const f = folkFrame(p, 0);
@@ -25,22 +25,22 @@ describe("art pass: one pixel grid, consistent scale", () => {
       const top = [0, 1, 2, 3, 4].filter((x) => at(x, 0) >>> 24).length;
       expect(top, PEOPLES[p].key).toBeGreaterThanOrEqual(3);
       expect(lum(at(3, 1)), PEOPLES[p].key).toBeGreaterThan(90);
-      // Shirt rows 2–3, three px wide, then a belt row; a hand in front.
+      // Shirt row 2, three px wide, then a belt row; a hand in front.
       for (const y of [2, 3]) expect([1, 2, 3].filter((x) => at(x, y) >>> 24).length).toBe(3);
-      expect(at(4, 3) >>> 24).toBe(255);
-      shirts.push(rgb(at(2, 3)));
-      // Rows 5–6: dark legs and boots.
-      for (const y of [5, 6]) for (let x = 0; x < 5; x++) if (at(x, y) >>> 24) expect(lum(at(x, y))).toBeLessThan(90);
+      expect(at(4, 2) >>> 24).toBe(255);
+      shirts.push(rgb(at(2, 2)));
+      // Rows 4–5: dark legs and boots.
+      for (const y of [4, 5]) for (let x = 0; x < 5; x++) if (at(x, y) >>> 24) expect(lum(at(x, y))).toBeLessThan(90);
       // Walk frames move the legs; the stroke frame moves the tool.
       for (const fr of [1, 2]) {
         const g = folkFrame(p, fr);
         let diff = 0;
-        for (let y = 5; y <= 6; y++) for (let x = 0; x < 5; x++) if (g[figAt(x, y)] !== f[figAt(x, y)]) diff++;
+        for (let y = 4; y <= 5; y++) for (let x = 0; x < 5; x++) if (g[figAt(x, y)] !== f[figAt(x, y)]) diff++;
         expect(diff).toBeGreaterThan(0);
       }
       const axe = folkFrame(p, 0, { tool: Tool.Axe });
       const chop = folkFrame(p, F_SWING, { tool: Tool.Axe });
-      expect(axe[figAt(6, 0)] >>> 24).toBe(255);
+      expect(axe[figAt(6, -1)] >>> 24).toBe(255);
       let moved = 0;
       for (let i = 0; i < axe.length; i++) if (axe[i] !== chop[i]) moved++;
       expect(moved).toBeGreaterThan(4);
@@ -84,7 +84,7 @@ describe("art pass: one pixel grid, consistent scale", () => {
     const grounds = { grass: tile("#6a9f4e"), sand: tile("#e0c990"), snow: tile("#e4ecf4") };
     for (let p = 0; p < PEOPLES.length; p++) {
       const f = folkFrame(p, 0);
-      const shirt = f[figAt(2, 3)];
+      const shirt = f[figAt(2, 2)];
       const hat = f[figAt(2, 0)];
       for (const [g, c] of Object.entries(grounds)) {
         expect(dE(shirt, c), `${PEOPLES[p].key} shirt on ${g}`).toBeGreaterThanOrEqual(40);
