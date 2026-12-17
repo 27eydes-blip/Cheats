@@ -33,7 +33,7 @@ export const enum AgentState {
 }
 
 /** Ticks per day (matches the sky's day length). */
-export const DAY_TICKS = 720;
+export const DAY_TICKS = 3240;
 /** Sun elevation in [-1, 1] (same curve as the renderer's sky). */
 export function sunAt(tick: number): number {
   const f = ((tick + DAY_TICKS * 0.3) % DAY_TICKS) / DAY_TICKS;
@@ -333,7 +333,7 @@ export class Ecology {
       if (!livestock && (season === 0 || season === 1) && (tick + i * 7) % TICKS_PER_SEASON === 0) {
         const fed = !IS_PREDATOR[sp] || energy[i] > 0.5;
         const room = this.count[sp] < this.cap(a) && this.group[i] + 1 < a.group.max;
-        if (fed && room && rng.chance(IS_PREDATOR[sp] ? 0.4 : 0.7)) {
+        if (fed && room && rng.chance(IS_PREDATOR[sp] ? 0.15 : 0.3)) {
           const id = ents.spawn(sp, x[i] + rng.range(-0.8, 0.8), y[i] + rng.range(-0.8, 0.8));
           if (id >= 0) {
             if (!habitatOk(world, sp, x[id], y[id])) {

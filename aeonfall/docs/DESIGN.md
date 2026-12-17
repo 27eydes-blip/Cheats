@@ -173,7 +173,7 @@ cost per tick stays flat as the world grows. Offscreen regions can be stepped at
   — one draw per chunk, only when zoomed in (≥ 1.5). Chunks record which effects they need.
 * **Clouds**: baked pixel clouds with shadows, drifting with *simulation* time (they stop when
   paused), fading out when zoomed close.
-* **Day/night**: 720-tick days. A translucent wash (warm at dusk, deep blue at night) is drawn
+* **Day/night**: 3240-tick days (108 s at ×1, 2.7 years, so every season sees day and night). A translucent wash (warm at dusk, deep blue at night) is drawn
   over the world, then additive glows (lava, Emberfox tails). Night depth shrinks at high game
   speed so fast-forward doesn't strobe; toggles in the menu; off by default for reduced motion.
 * **Overlays** (later): heatmaps, territory borders, weather.
@@ -549,7 +549,7 @@ when zoomed in, and glowing species add a light at night.
   - Toasts are compact and wrap, with at most 3 visible; older ones dim, then fade.
   - The HUD clock wraps instead of clipping.
 
-## 17. The Gloamkin (rim nation)
+## 17. The Outer Rim (rim nation; internal key `gloamkin`)
 
 `src/sim/civ/gloam.ts` holds their rules. Founding: `checkSite` rejects Gloamkin sites
 closer than `RIM_MIN` (0.58 of the half-width) to the world centre, and adds a rim bonus.
@@ -578,3 +578,27 @@ Render:
 - `layoutGloamkin` (citygen): the curtain wall, watchtowers, the Eye Spire and the castaway camps.
 - `drawTurrets` (cities.ts).
 - A shadow veil over their territory (territory.ts).
+
+## 18. Births, rankings and navigation
+
+- **Births** (`Civ.births`, every `CITY_PERIOD`): the world gets `BIRTHS_PER_WINDOW` (75)
+  people per `BIRTH_WINDOW` (5400 ticks = 3 min at ×1). They are shared among cities by
+  `birthW`, set in `updateCity` as room × safety × (√pop + 2) × food factor (× herbs,
+  ÷ 2 without timber). A starving town or one with no food surplus gets none.
+- **Rankings** (`Civ.rank`, every `RANK_PERIOD` = 300 ticks): countries are keyed like
+  territory.ts (1000 + polity id, or the city id). Score = 100 × mean(GDP / best GDP,
+  pop / best pop, army / best army). `rankBonus` runs every `BIRTH_WINDOW` and adds
+  `RANK_BONUS` (15, 10, 9) births to the top three, spread by room.
+- **Navigation** (`folk.ts` `steer`): per-entity `navBest` (closest distance so far),
+  `navStuck` (ticks without progress), and a detour waypoint (`navDx/navDy/navOn`). After
+  `STUCK_TICKS` (30) without progress, `detour()` runs a BFS over walkable tiles in an
+  81 × 81 window and returns the furthest of the next 12 path tiles reachable in a straight
+  line. Waypoints chain until `clearLine` to the target is dry. If no reachable tile is more
+  than 3 tiles closer, a citizen on an errand gives up (rest, or deliver if carrying).
+  `navIdle` is a 3 s backstop. All nav arrays are saved with the civ.
+- **Town growth** (`townFill`): within a tier, the share of ordinary lots built rises
+  0.7 → 1 with population. Unbuilt lots are building sites. A lot hash, not the layout RNG,
+  decides which lots wait, so the layout is identical at every stage.
+- **Civic buildings** (`CIVIC_KINDS`, `placeCivic`): up to three per town (tier − 1, one
+  fewer for Dunewalkers), drawn from 12 kinds and seeded by the city. Each is 20–44 px in
+  its larger dimension, like the other landmarks.

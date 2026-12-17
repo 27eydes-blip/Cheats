@@ -9,7 +9,8 @@ import { Cover } from "../seasons";
 import type { Civ } from "./civ";
 import { moveMul, nearestLand, walkable } from "./land";
 import { Role } from "./types";
-import { ageOf, personSeed, seekFights, stepCitizen, stepFight } from "./people";
+import { ST_HOME, ST_REST, ST_ROAM, ST_STROLL, ST_TO_WORK, ageOf, personSeed, seekFights, stepCitizen, stepFight } from "./people";
+import type { World } from "../world";
 
 const TURNS = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1];
 
@@ -17,8 +18,88 @@ function peopleOf(sp: number): number {
   return peopleOfSpecies(sp);
 }
 
-/** Step toward (tx, ty), steering around obstacles. Returns remaining distance. */
-function steer(civ: Civ, i: number, tx: number, ty: number, people: number, speedBase: number): number {
+/** Ticks without getting any closer before a walker looks for a way around. */
+export const STUCK_TICKS = 30;
+/** How far (tiles) a walker searches for a way around an obstacle. */
+const DETOUR_R = 40;
+const DW = DETOUR_R * 2 + 1;
+const bfsPrev = new Int32Array(DW * DW);
+const bfsQ = new Int32Array(DW * DW);
+
+/**
+ * Breadth-first search over walkable tiles around (x, y) toward (tx, ty). Returns a waypoint a few
+ * tiles along the way (toward the target, or toward the reachable tile nearest it), or null when
+ * no reachable tile is closer to the target than where the walker stands.
+ */
+export function detour(world: World, x: number, y: number, tx: number, ty: number): { x: number; y: number; reach: boolean; gx: number; gy: number } | null {
+  const x0 = Math.floor(x) - DETOUR_R;
+  const y0 = Math.floor(y) - DETOUR_R;
+  bfsPrev.fill(-2);
+  const s = DETOUR_R * DW + DETOUR_R;
+  bfsPrev[s] = -1;
+  let head = 0;
+  let tail = 0;
+  bfsQ[tail++] = s;
+  const gx = Math.floor(tx);
+  const gy = Math.floor(ty);
+  let best = s;
+  let bestD = Math.hypot(gx - Math.floor(x), gy - Math.floor(y));
+  while (head < tail) {
+    const k = bfsQ[head++];
+    const kx = k % DW;
+    const ky = (k / DW) | 0;
+    const d = Math.hypot(x0 + kx - gx, y0 + ky - gy);
+    if (d < bestD - 0.01) {
+      bestD = d;
+      best = k;
+      if (d < 0.5) break;
+    }
+    for (let dir = 0; dir < 4; dir++) {
+      const nx = kx + (dir === 0 ? 1 : dir === 1 ? -1 : 0);
+      const ny = ky + (dir === 2 ? 1 : dir === 3 ? -1 : 0);
+      if (nx < 0 || ny < 0 || nx >= DW || ny >= DW) continue;
+      const n = ny * DW + nx;
+      if (bfsPrev[n] !== -2) continue;
+      if (!walkable(world, x0 + nx + 0.5, y0 + ny + 0.5)) continue;
+      bfsPrev[n] = k;
+      bfsQ[tail++] = n;
+    }
+  }
+  if (best === s) return null;
+  // Walk back from the goal to list the path, walker end last.
+  const path: number[] = [];
+  for (let k = best; k !== -1 && k !== s; k = bfsPrev[k]) path.push(k);
+  // The furthest of the next 12 path tiles the walker can walk to in a straight line.
+  let w = path[path.length - 1];
+  for (let k = path.length - 2; k >= Math.max(0, path.length - 12); k--) {
+    const c = path[k];
+    if (!clearLine(world, x, y, x0 + (c % DW) + 0.5, y0 + ((c / DW) | 0) + 0.5, 20)) break;
+    w = c;
+  }
+  return { x: x0 + (w % DW) + 0.5, y: y0 + ((w / DW) | 0) + 0.5, reach: bestD < 0.5, gx: x0 + (best % DW) + 0.5, gy: y0 + ((best / DW) | 0) + 0.5 };
+}
+
+/** Is the straight way from (x, y) toward (tx, ty) dry land for the next `max` tiles? */
+function clearLine(world: World, x: number, y: number, tx: number, ty: number, max: number): boolean {
+  const d = Math.hypot(tx - x, ty - y);
+  const n = Math.ceil(Math.min(d, max) / 0.5);
+  for (let k = 1; k <= n; k++) {
+    const f = (k * 0.5) / Math.max(d, 1e-6);
+    if (!walkable(world, x + (tx - x) * f, y + (ty - y) * f)) return false;
+  }
+  return true;
+}
+
+function setDetour(civ: Civ, i: number, x: number, y: number): void {
+  civ.navDx[i] = x;
+  civ.navDy[i] = y;
+  civ.navOn[i] = 1;
+  civ.navStuck[i] = 0;
+  civ.navBest[i] = Math.hypot(x - civ.ents.x[i], y - civ.ents.y[i]);
+}
+
+/** One step toward (tx, ty) by greedy steering; returns the remaining distance. */
+function stepToward(civ: Civ, i: number, tx: number, ty: number, people: number, speedBase: number): number {
   const { ents, world } = civ;
   const x = ents.x[i];
   const y = ents.y[i];
@@ -45,6 +126,92 @@ function steer(civ: Civ, i: number, tx: number, ty: number, people: number, spee
     }
   }
   return d;
+}
+
+/**
+ * Step toward (tx, ty), steering around obstacles. Returns remaining distance.
+ * A walker that stops getting closer (a lake or cliff in the way, a dead-end pocket) searches for
+ * a way around and follows it; if there is none, a citizen gives up and picks something else to do.
+ */
+function steer(civ: Civ, i: number, tx: number, ty: number, people: number, speedBase: number): number {
+  const { ents } = civ;
+  const x0 = ents.x[i];
+  const y0 = ents.y[i];
+  const d = navigate(civ, i, tx, ty, people, speedBase);
+  // Backstop: a citizen on the move who has not stirred for three seconds gives up on this errand.
+  if (ents.x[i] !== x0 || ents.y[i] !== y0 || d < 0.3) civ.navIdle[i] = 0;
+  else if (++civ.navIdle[i] > STUCK_TICKS * 3) {
+    civ.navIdle[i] = 0;
+    civ.navOn[i] = 0;
+    const st = ents.state[i];
+    if (ents.role[i] === Role.Citizen && (st === ST_STROLL || st === ST_ROAM || st === ST_TO_WORK || st === ST_HOME)) {
+      if (st === ST_HOME) return 0;
+      ents.state[i] = ST_REST;
+      ents.timer[i] = 20;
+      return 1e9;
+    }
+  }
+  return d;
+}
+
+function navigate(civ: Civ, i: number, tx: number, ty: number, people: number, speedBase: number): number {
+  const { ents } = civ;
+  const d = Math.hypot(tx - ents.x[i], ty - ents.y[i]);
+  if (civ.navTx[i] !== Math.fround(tx) || civ.navTy[i] !== Math.fround(ty)) {
+    // A new target: start afresh.
+    civ.navTx[i] = tx;
+    civ.navTy[i] = ty;
+    civ.navBest[i] = d;
+    civ.navStuck[i] = 0;
+    civ.navOn[i] = 0;
+  }
+  if (civ.navOn[i]) {
+    const left = stepToward(civ, i, civ.navDx[i], civ.navDy[i], people, speedBase);
+    const toTarget = Math.hypot(tx - ents.x[i], ty - ents.y[i]);
+    if (left < 0.4) {
+      // At the waypoint: carry on round the obstacle until the way ahead is clear.
+      civ.navStuck[i] = 0;
+      civ.navOn[i] = 0;
+      civ.navBest[i] = toTarget;
+      if (!clearLine(civ.world, ents.x[i], ents.y[i], tx, ty, DETOUR_R * 1.5)) {
+        const w = detour(civ.world, ents.x[i], ents.y[i], tx, ty);
+        if (w && (w.reach || Math.hypot(w.gx - ents.x[i], w.gy - ents.y[i]) > 3)) setDetour(civ, i, w.x, w.y);
+      }
+    } else if (left < civ.navBest[i] - 0.02) {
+      civ.navBest[i] = left;
+      civ.navStuck[i] = 0;
+    } else if (++civ.navStuck[i] > STUCK_TICKS) {
+      civ.navOn[i] = 0;
+      civ.navStuck[i] = 0;
+      civ.navBest[i] = toTarget;
+    }
+    // Never reads as arrived while still on the way round (callers test < 0.25 … < 1.5).
+    return Math.max(1.6, toTarget);
+  }
+  const left = stepToward(civ, i, tx, ty, people, speedBase);
+  if (left < civ.navBest[i] - 0.02) {
+    civ.navBest[i] = left;
+    civ.navStuck[i] = 0;
+    return left;
+  }
+  if (left < 0.05 || ++civ.navStuck[i] < STUCK_TICKS) return left;
+  civ.navStuck[i] = 0;
+  const w = detour(civ.world, ents.x[i], ents.y[i], tx, ty);
+  // Only a shore or a cliff edge a few steps on and the target still out of reach: not worth it.
+  if (w && (w.reach || Math.hypot(w.gx - ents.x[i], w.gy - ents.y[i]) > 3)) {
+    setDetour(civ, i, w.x, w.y);
+    return left;
+  }
+  // No way closer from here.
+  const st = ents.state[i];
+  if (ents.role[i] === Role.Citizen && (st === ST_STROLL || st === ST_ROAM || st === ST_TO_WORK || st === ST_HOME)) {
+    if (st === ST_HOME) return 0; // close enough: drop the load here
+    ents.state[i] = ST_REST;
+    ents.timer[i] = 20;
+    return 1e9;
+  }
+  civ.navBest[i] = left;
+  return left;
 }
 
 /** Advance along a path of tile indices; returns true at the end. `fwd` = direction. */

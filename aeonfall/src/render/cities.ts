@@ -6,7 +6,7 @@ import type { TownSpec } from "./townfolk";
 import { pixelHalo } from "./halo";
 import { PEOPLES } from "../content/peoples";
 import { CityFlag, type CityView, type CivView, MAX_CITIES, type RuinView } from "../sim/civ/types";
-import { CITY_ICONS, type CityArt, cityArt, ruinArt, TIER_R } from "./citygen";
+import { CITY_ICONS, type CityArt, cityArt, ruinArt, TIER_R, townFill } from "./citygen";
 import { drawCityLights, drawDust, drawLife, dustAt } from "./citylife";
 import { PAL } from "./palette";
 import { TILE_PX } from "./terrain";
@@ -98,7 +98,9 @@ export class CityLayer {
     const style = PEOPLES[c.people].cityStyle;
     const wear = c.age < 25 ? 0 : c.age < 70 ? 1 : 2;
     const season = this.season;
-    return this.bake(`${style}|${c.tier}|${c.id % 3}|${c.dir}|${lod ? "lod" : `${season}|${wear}`}`, () => cityArt(style, c.tier, c.id % 3, c.dir, { season, wear, lod }));
+    // Every city has its own layout (variant = its id), and its lots fill in as it grows.
+    const fill = townFill(c.tier, c.pop);
+    return this.bake(`${style}|${c.tier}|${c.id}|${c.dir}|${fill}|${lod ? "lod" : `${season}|${wear}`}`, () => cityArt(style, c.tier, c.id, c.dir, { season, wear, lod, fill }));
   }
 
   private ruin(r: RuinView): Baked {

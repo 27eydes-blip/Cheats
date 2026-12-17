@@ -71,17 +71,19 @@ describe("soak", () => {
     expect(e.tick).toBe(TICKS);
   });
 
-  it("across 10 seeds, peoples form at least one alliance and fight at least one war", { timeout: 1_200_000 }, () => {
+  it("across 10 seeds, peoples form at least one alliance and fight at least one war", { timeout: 2_400_000 }, () => {
     let alliances = 0;
     let wars = 0;
     const peoplesSeen = new Set<number>();
     for (let seed = 1; seed <= 10; seed++) {
       // The game's own 512-tile worlds: cities stand 40 tiles apart, so smaller maps hold
       // too few of them for alliances between peoples to be a fair expectation.
+      // Births are a slow world-wide budget (75 people per 3 minutes), so peoples need about
+      // half an hour of game time to spread out and meet.
       const e = Engine.create(512, seed * 7919);
       const civ = e.civ;
       let warsSeen = 0;
-      for (let t = 0; t < 18_000; t++) {
+      for (let t = 0; t < 36_000; t++) {
         e.step();
         if (t % 300 === 0) {
           warsSeen = Math.max(warsSeen, civ.wars.length);

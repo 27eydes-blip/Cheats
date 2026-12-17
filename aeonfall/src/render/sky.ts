@@ -1,7 +1,7 @@
 import { Rng } from "../sim/rng";
 
-/** Ticks in one day. 720 ticks = 24 s at ×1 (a year is 1200 ticks; days are poetic, not literal). */
-export const DAY_TICKS = 720;
+/** Ticks in one day: 3240 ticks = 108 s at ×1 (a year is 1200 ticks; days are poetic, not literal). 2.7 years a day, so every season sees day and night. */
+export const DAY_TICKS = 3240;
 
 export interface Light {
   /** 0 = full daylight, 1 = deepest night (before amplitude scaling). */

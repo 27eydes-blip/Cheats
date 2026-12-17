@@ -44,7 +44,7 @@ export const SPECIES: readonly SpeciesDef[] = [
 
 /** Peoples added after the wildlife take ids after the last animal (ids are saved; never renumber). */
 export const LATE_FOLK: readonly { key: string; name: string; people: number; speed: number }[] = [
-  { key: "gloamkin", name: "Gloamkin", people: 5, speed: 0.046 },
+  { key: "gloamkin", name: "Outer Rim", people: 5, speed: 0.046 },
 ];
 
 /** Wildlife beyond the first four (ids 11+) comes from animals.json. */

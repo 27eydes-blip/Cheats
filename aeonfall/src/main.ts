@@ -15,6 +15,7 @@ import { loadSaveData } from "./save/db";
 import { calendar } from "./sim/calendar";
 import type { WorldSource } from "./game";
 import { SideColumn } from "./ui/side";
+import { RankingsPanel } from "./ui/rankings";
 import { Toolbar } from "./ui/toolbar";
 
 async function boot() {
@@ -109,8 +110,14 @@ async function boot() {
     game.cam.y = ev.y * 4;
     game.cam.zoom = Math.max(game.cam.zoom, 2);
   });
+  const ranks = new RankingsPanel(game, (x, y) => {
+    game.cam.following = -1;
+    game.cam.x = x * 4;
+    game.cam.y = y * 4;
+    game.cam.zoom = Math.max(game.cam.zoom, 2);
+  });
   const toolbar = new Toolbar(game);
-  ui.append(hud.el, hud.perf, new SideColumn(game).el, toolbar.el, inspect.el, feed.el);
+  ui.append(hud.el, hud.perf, new SideColumn(game).el, ranks.el, toolbar.el, inspect.el, feed.el);
   // The ticker, events panel and left column keep clear of the toolbar, whatever its height.
   const setBar = () => document.documentElement.style.setProperty("--toolbar-h", `${Math.ceil(toolbar.el.getBoundingClientRect().height)}px`);
   new ResizeObserver(setBar).observe(toolbar.el);

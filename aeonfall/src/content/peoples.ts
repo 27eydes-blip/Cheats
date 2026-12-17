@@ -48,7 +48,7 @@ export interface PeopleDef {
    * Name parts. `start`/`mid`/`end` make names in the people's tongue; `words` and `suffix`
    * make plain compounds from what they care about (Anvilgard, Saltharbor, Mossglade…).
    */
-  phonemes: { start: string[]; mid: string[]; end: string[]; words?: string[]; suffix?: string[] };
+  phonemes: { start: string[]; mid: string[]; end: string[]; words?: string[]; suffix?: string[]; themed?: number };
   palette: { skin: string; cloth: string; accent: string; banner: [string, string]; folk: { hat: string; body: string } };
   leaders: LeaderArchetype[];
 }
@@ -139,7 +139,7 @@ export function placeName(people: number, seed: number): string {
   };
   // Most towns are named for what their people live by; the rest in their own tongue.
   pick([0]);
-  const themed = ph.words?.length && ph.suffix?.length && (s >>> 7) % 100 < 70;
+  const themed = ph.words?.length && ph.suffix?.length && (s >>> 7) % 100 < (ph.themed ?? 70);
   const name = themed ? pick(ph.words!) + pick(ph.suffix!) : pick(ph.start) + pick(ph.mid) + pick(ph.end);
   return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
 }

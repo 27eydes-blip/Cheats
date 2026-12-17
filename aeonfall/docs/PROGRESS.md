@@ -618,6 +618,51 @@ Phase 3: behaviour.
   soak seeds ever formed an alliance; now 3 do.
 - Screenshots: `jobs-town-phone.png`, `jobs-closeup-phone.png`.
 
+## Growing towns, rankings, the Outer Rim, people who never stall ✅ (2026-12-17)
+
+- **Births are a world-wide budget.** About 75 people are born across the whole world every
+  3 minutes at normal speed (`BIRTHS_PER_WINDOW` per `BIRTH_WINDOW` = 5400 ticks). Each city
+  period the budget is shared among towns by their growth weight (`birthW`: room, food surplus,
+  safety, herbs). The old per-city compound growth is gone. Towns send settlers from 55 people
+  (or 55% full) so the map still fills up at the slower pace.
+- **Ranking bonus.** Every 3 minutes the top three countries get +15, +10 and +9 extra births,
+  spread over their towns by room. The chronicle says who won them.
+- **Rankings panel** (`src/ui/rankings.ts`) on the left beside the side column. Countries (a
+  state with its towns, or a free town) are ranked by the average of GDP, population and
+  military, each against the leader. GDP is yearly output valued by resource; military is the
+  army plus watchtowers for the Outer Rim. Tap a row to fly there; tap the header to fold it
+  (folded by default on phones: top three by GDP). Toasts drop below it.
+- **Longer days.** `DAY_TICKS` is 3240 (108 s at ×1, was 24 s). That is 2.7 years per day, so
+  every season still sees both day and night. Animals breed at less than half the old rate.
+- **The Outer Rim.** The Gloamkin are now just called the Outer Rim. All their towns have
+  Rim names (Rimhold, Outerwatch, Farrimgate, Highrimreach…) via `phonemes.themed = 100`.
+- **People never stall.** Walkers track progress toward their target. After 1 s without
+  getting closer they search (BFS, 40-tile window) for a way round lakes, cliffs and dead-end
+  bays, and follow straight-line waypoints until the way ahead is clear. If the target can't be
+  reached, a citizen gives up and picks something else to do; a carrier drops the load there.
+  A backstop ends any errand after 3 s without moving. Stall episodes (60+ ticks without
+  moving while on an errand) went from 18 per 4 minutes on seed 7 to 0 on seeds 3, 7 and 11;
+  the longest pause is now about 1 s.
+- **Towns keep growing.** `BASE_MAX_POP` is 420 (was 260). Within a tier, a town's lots fill in
+  as its population grows (70/80/90/100%, `townFill`). Lots not yet built show building sites
+  (timber frames and a ladder), and the same lots fill first, so nothing jumps around.
+- **Many more building types.** Every city has its own layout (variant = city id, not id % 3).
+  There are 12 civic buildings: granary, barracks, tavern, bathhouse, watchtower, warehouse,
+  clock tower, school, windmill, guildhall, bakery and shrine. Each town draws up to three from
+  the pool, seeded by the city. Houses vary too: long halls and small cottages, two-storey town
+  houses, half-timbering, trade signs, flower boxes, woodpiles and crates, dormers and
+  dovecotes.
+- Tests: `tests/growth.test.ts` (9 new) covers the birth budget for 2 and 5 towns, the
+  15/10/9 bonus, ranking order, long days, the lake-bay detour, giving up on an island target,
+  Rim names, the fill stages and civic variety. Spec tests updated for the new rules:
+  - animals: day constants come from `DAY_TICKS`;
+  - civ: "skilled farmers grow faster" now compares birth weight;
+  - soak: alliances are checked over 30 minutes of game time instead of 10, because peoples
+    spread more slowly. 6 of 10 seeds form alliances by then.
+- Screenshots: `docs/screenshots/rankings-phone.png`, `rankings-phone-folded.png`,
+  `rankings-desk.png`, `town-variety-phone.png`, `town-variety-0-phone.png` and
+  `town-variety-1-phone.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is
@@ -643,13 +688,16 @@ Phase 3: behaviour.
   but makes for slow-changing politics.
 - Vite warns that `govpanel.ts` is both statically and dynamically imported; this is
   harmless.
+- Detours search a 40-tile window. A walker whose way round is longer than that (a huge
+  inland sea) gives up instead of finding it.
+- With many Outer Rim states, their red border colour makes several rankings chips the same
+  colour.
 
 ## Next 10 ideas
 
 1. Each building in a city can be clicked to inspect it (who lives there, which special,
    history).
-2. Cities that grow over time: rebaking per new building, so you can watch a town grow
-   instead of jumping a tier.
+2. Tiers beyond Capital (great cities and metropolises) with wider town radii.
 3. Caravans and ships moving along trade routes between allied cities.
 4. Weather systems that move: rain fronts, blizzards and real sandstorms that hurt crops.
 5. Monuments built from the chronicle: statues of famous rulers and war memorials.

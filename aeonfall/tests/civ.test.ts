@@ -215,13 +215,18 @@ describe("skill-based production and seasons", () => {
       const civ = makeCiv();
       const c = civ.foundCity(p, 31, 40, 20);
       civ.people[c] = p;
+      // Births are shared out world-wide by each city's growth weight (room, food, safety).
+      let w = 0;
       for (let t = 0; t < 1200 * 3; t++) {
         civ.tick = t;
-        if (t % 30 === 0) civ.updateCity(c);
+        if (t % 30 === 0) {
+          civ.updateCity(c);
+          w += civ.birthW[c];
+        }
       }
-      return civ.pop[c];
+      return w;
     };
-    // Same grassland plot by the river: the Greenfolk (homeland, farming 1.2+) out-grow Dunewalkers.
+    // Same grassland plot by the river: the Greenfolk (homeland, farming 1.2+) earn a bigger share of births than Dunewalkers.
     expect(grow(People.Greenfolk)).toBeGreaterThan(grow(People.Dunewalkers));
   });
 });

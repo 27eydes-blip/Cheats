@@ -18,12 +18,12 @@ import { areaYield, coastNear, fellsTrees, folkPassable, nearestLand, walkable }
 import { PathFinder, landCost, seaCost } from "./path";
 import { pairKey, updateRelationsRow, addFactor, resetPair } from "./relations";
 import {
-  CityFlag, GOV_ACTS, type CityInfo, type GovInfo, type EntityInfo, type PolityView, type CityView, type CivEvent, type CivView, type DivineAct, Factor, FACTOR_NAMES,
+  CityFlag, GOV_ACTS, type CityInfo, type GovInfo, type EntityInfo, type PolityView, type CityView, type CivEvent, type CivView, type RankRow, type DivineAct, Factor, FACTOR_NAMES,
   MAX_CITIES, NF, NR, RES_NAMES, Res, RelTier, Role, TIER_NAMES,
 } from "./types";
 import { declareWar, endWar, stepRaids, stepWars, tryRaid, type Raid, type War, warBetween } from "./war";
 import { stepFolk } from "./folk";
-import { GLOAM_POP_MUL, citizenSpecies, gloamSeason, isGloam, stepTurrets } from "./gloam";
+import { GLOAM_POP_MUL, citizenSpecies, gloamSeason, isGloam, stepTurrets, turretCount } from "./gloam";
 import { AUTHORITARIAN, DEMOCRATIC, FACTIONS, GOV_TYPES, Politics, STAGE_NAMES, govTitle, type PolEnv } from "./gov";
 import { REP, DOMINANT, partyDef, wingDef, houseTotals, senateTotals, citizenParty } from "./republic";
 import { staticAttitude } from "../../content/peoples";
@@ -36,7 +36,15 @@ export const MAX_ROUTES = 96;
 export const MAX_ROUTES_PER_CITY = 3;
 /** Food eaten per person per city update. */
 export const FOOD_PER_POP = 0.012;
-export const BASE_MAX_POP = 260;
+// Room to keep growing for a long time: births are a slow world-wide budget, so caps are rarely reached.
+export const BASE_MAX_POP = 420;
+/** Births across the whole world: this many people per window (3 minutes at normal speed). */
+export const BIRTHS_PER_WINDOW = 75;
+export const BIRTH_WINDOW = 5400;
+/** Extra births each window for the three best-ranked countries. */
+export const RANK_BONUS = [15, 10, 9];
+/** Country rankings are refreshed this often. */
+export const RANK_PERIOD = 300;
 const LAND_TRADE_RANGE = 60 * DIST_SCALE;
 const SEA_TRADE_RANGE = 140 * DIST_SCALE;
 
@@ -105,6 +113,21 @@ export class Civ {
   readonly raidT = new Int32Array(MAX_CITIES);
   /** Castaways taken in (Gloamkin towns). */
   readonly castaways = new Float32Array(MAX_CITIES);
+  /** How strongly each city is growing (room, food, safety); shares out the world's births. */
+  readonly birthW = new Float32Array(MAX_CITIES);
+  /** Countries ranked by GDP, population and military (refreshed every RANK_PERIOD ticks). */
+  rankings: RankRow[] = [];
+  /** People born since the world began (births only, not migrants). */
+  born = 0;
+  /** Walker navigation (folk.ts): progress toward the current target and a detour around obstacles. */
+  readonly navStuck: Uint16Array;
+  readonly navBest: Float32Array;
+  readonly navTx: Float32Array;
+  readonly navTy: Float32Array;
+  readonly navDx: Float32Array;
+  readonly navDy: Float32Array;
+  readonly navOn: Uint8Array;
+  readonly navIdle: Uint16Array;
   /** Hostile marchers shot by a town's turrets. */
   readonly turretKills = new Int32Array(MAX_CITIES);
   /** Turret bolts fired this tick (sx, sy, tx, ty)…, drained by the engine into effects. */
@@ -143,6 +166,15 @@ export class Civ {
   readonly politics: Politics;
 
   constructor(readonly world: World, readonly ents: EntityPool, readonly rng: Rng) {
+    const n = ents.x.length;
+    this.navStuck = new Uint16Array(n);
+    this.navBest = new Float32Array(n);
+    this.navTx = new Float32Array(n);
+    this.navTy = new Float32Array(n);
+    this.navDx = new Float32Array(n);
+    this.navDy = new Float32Array(n);
+    this.navOn = new Uint8Array(n);
+    this.navIdle = new Uint16Array(n);
     this.attitude = PEOPLES.map((_, a) => PEOPLES.map((__, b) => staticAttitude(a, b).total));
     this.politics = new Politics(this.polEnv(), world.seed ^ 0x5eed);
   }
@@ -537,7 +569,12 @@ export class Civ {
   // ------------------------------------------------------------------ main step
   step(tick: number): void {
     this.tick = tick;
-    if (tick % CITY_PERIOD === 0) this.recount();
+    if (tick % CITY_PERIOD === 0) {
+      this.recount();
+      this.births();
+    }
+    if (tick % RANK_PERIOD === 45) this.rank();
+    if (tick > 0 && tick % BIRTH_WINDOW === 0) this.rankBonus();
     for (let c = 0; c < MAX_CITIES; c++) {
       if (!this.alive[c]) continue;
       if ((tick + c) % CITY_PERIOD === 0) this.updateCity(c);
@@ -557,6 +594,74 @@ export class Civ {
     this.politics.step(tick);
     if (this.pathQueue.length) this.buildRoute(this.pathQueue.shift()!);
     stepFolk(this);
+  }
+
+  /** The world's births for one city period, shared among growing cities. */
+  births(): void {
+    const q = (BIRTHS_PER_WINDOW * CITY_PERIOD) / BIRTH_WINDOW;
+    let sum = 0;
+    for (let c = 0; c < MAX_CITIES; c++) if (this.alive[c]) sum += this.birthW[c];
+    if (sum <= 0) return;
+    for (let c = 0; c < MAX_CITIES; c++) {
+      if (!this.alive[c] || this.birthW[c] <= 0) continue;
+      const n = (q * this.birthW[c]) / sum;
+      this.pop[c] = Math.min(this.maxPop(c), this.pop[c] + n);
+      this.born += n;
+    }
+  }
+
+  /** Rank countries (a state with its cities, or a free city) by GDP, population and army. */
+  rank(): void {
+    const by = new Map<number, RankRow>();
+    for (let c = 0; c < MAX_CITIES; c++) {
+      if (!this.alive[c]) continue;
+      const pol = this.politics.cityPol[c];
+      const key = pol >= 0 ? 1000 + pol : c;
+      let row = by.get(key);
+      if (!row) {
+        const p = pol >= 0 ? this.politics.polities.find((q) => q.id === pol) : undefined;
+        row = { key, name: p ? p.name : this.name(c), people: this.ruler[c], cities: [], pop: 0, gdp: 0, army: 0, score: 0, rank: 0 };
+        by.set(key, row);
+      }
+      row.cities.push(c);
+      row.pop += this.pop[c];
+      row.army += this.army[c] + (isGloam(this, c) ? turretCount(this.tier[c]) * 4 : 0);
+      let v = 0;
+      for (let r = 0; r < NR; r++) v += this.prod[c * NR + r] * worth(r);
+      row.gdp += (v * TICKS_PER_YEAR) / CITY_PERIOD;
+    }
+    const rows = [...by.values()];
+    const mx = (f: (r: RankRow) => number) => Math.max(1e-6, ...rows.map(f));
+    const mg = mx((r) => r.gdp);
+    const mp = mx((r) => r.pop);
+    const ma = mx((r) => r.army);
+    for (const r of rows) {
+      r.score = Math.round((100 * (r.gdp / mg + r.pop / mp + r.army / ma)) / 3);
+      r.gdp = Math.round(r.gdp);
+      r.pop = Math.round(r.pop);
+      r.army = Math.round(r.army);
+    }
+    rows.sort((a, b) => b.score - a.score || b.pop - a.pop || a.key - b.key);
+    rows.forEach((r, i) => (r.rank = i + 1));
+    this.rankings = rows;
+    this.version++;
+  }
+
+  /** Every birth window the three leading countries get extra children (15, 10, 9). */
+  rankBonus(): void {
+    this.rank();
+    for (let i = 0; i < RANK_BONUS.length && i < this.rankings.length; i++) {
+      const row = this.rankings[i];
+      const n = RANK_BONUS[i];
+      let sum = 0;
+      for (const c of row.cities) sum += Math.max(0.05, 1 - this.pop[c] / this.maxPop(c));
+      for (const c of row.cities) {
+        const add = (n * Math.max(0.05, 1 - this.pop[c] / this.maxPop(c))) / sum;
+        this.pop[c] = Math.min(this.maxPop(c) * 1.1, this.pop[c] + add);
+        this.born += add;
+      }
+      this.log("rank", `${row.name} stands ${["first", "second", "third"][i]} among the nations: ${n} extra children are born.`, row.cities[0]);
+    }
   }
 
   /** Count citizens per city and members per band; drop empty bands. */
@@ -651,14 +756,14 @@ export class Civ {
     const surplus = foodProd - need;
     const room = Math.max(0, 1 - this.pop[c] / this.maxPop(c));
     const safety = atWar ? 0.3 : tick - this.raidedT[c] < TICKS_PER_YEAR ? 0.6 : 1;
-    if (!starving && surplus > 0 && res[k + Res.Food] > need * 2) {
-      let g = (Math.min(1, surplus / Math.max(0.05, need)) * 0.012 * this.pop[c] + 0.04) * room * safety;
-      const healing = extra(P, "healing");
-      if (res[k + Res.Herbs] > 1) g *= 1 + 0.1 * healing;
-      if (res[k + Res.Timber] < g * 0.3) g *= 0.5;
-      else res[k + Res.Timber] -= g * 0.3;
-      this.pop[c] += g;
+    // Births are shared out world-wide (births()); this city's share follows its room, food and safety.
+    let bw = 0;
+    if (!starving && surplus > 0 && res[k + Res.Food] > need * 2 && room > 0) {
+      bw = room * safety * (Math.sqrt(this.pop[c]) + 2) * (0.5 + 0.5 * Math.min(1, surplus / Math.max(0.05, need)));
+      if (res[k + Res.Herbs] > 1) bw *= 1 + 0.1 * extra(P, "healing");
+      if (res[k + Res.Timber] < 1) bw *= 0.5;
     }
+    this.birthW[c] = bw;
     // Storage limits.
     const cap = 20 + this.pop[c];
     res[k + Res.Food] = Math.min(res[k + Res.Food], this.pop[c] * 0.25 + 12);
@@ -715,7 +820,8 @@ export class Civ {
     const want = Math.max(1, Math.min(4 + this.tier[c] * 3, Math.round(this.pop[c] / 5)));
     if (this.citizens[c] < want) this.spawnCitizen(c);
     // Pressure: crowded or unhappy cities send settlers; hungry warlike ones raid.
-    const crowded = this.pop[c] > this.maxPop(c) * 0.55;
+    // Births are slow (a world-wide budget), so towns send settlers once they are a sizeable town, not near-full.
+    const crowded = this.pop[c] > Math.min(this.maxPop(c) * 0.55, 55);
     if ((crowded || (this.unrest[c] > 0.55 && this.pop[c] > 25)) && tick >= this.expandT[c] && res[k + Res.Food] > need * 3) {
       this.expandT[c] = tick + TICKS_PER_YEAR * 2;
       if (this.cityCount() + this.bands.length < MAX_CITIES) {
@@ -1118,6 +1224,7 @@ export class Civ {
       wars: this.wars.map((w) => ({ a: w.a, b: w.b })),
       routes: this.routes.map((r) => ({ a: r.a, b: r.b, sea: r.sea })),
       ruins: this.ruins.map((r) => ({ x: r.x, y: r.y, people: r.people, tier: r.tier, burned: r.burned, age: (this.tick - r.tick) / TICKS_PER_YEAR, v: r.v })),
+      rankings: this.rankings.map((r) => ({ ...r, cities: r.cities.slice() })), born: Math.round(this.born),
     };
   }
 
@@ -1330,7 +1437,8 @@ export class Civ {
       founded: this.founded, blessT: this.blessT, curseT: this.curseT, raidedT: this.raidedT, expandT: this.expandT,
       raidT: this.raidT, castaways: this.castaways, turretKills: this.turretKills, harbor: this.harbor, dir: this.dir, flags: this.flags, citizens: this.citizens,
       factors: this.factors, score: this.score, pairTier: this.pairTier, tradeVol: this.tradeVol,
-      magicBought: this.magicBought, felled: this.felled,
+      magicBought: this.magicBought, felled: this.felled, birthW: this.birthW,
+      navStuck: this.navStuck, navBest: this.navBest, navTx: this.navTx, navTy: this.navTy, navDx: this.navDx, navDy: this.navDy, navOn: this.navOn, navIdle: this.navIdle,
     };
   }
 
@@ -1345,6 +1453,8 @@ export class Civ {
       rng: this.rng.getState(),
       gov: this.politics.toJSON(),
       ruins: this.ruins,
+      born: this.born,
+      rankings: this.rankings,
     };
   }
 
@@ -1361,6 +1471,8 @@ export class Civ {
     this.chronicle = j.chronicle;
     this.rng.setState(j.rng);
     this.ruins = j.ruins ?? [];
+    this.born = j.born ?? 0;
+    this.rankings = j.rankings ?? [];
     if (j.gov) this.politics.restoreJSON(j.gov);
     else for (let c = 0; c < MAX_CITIES; c++) if (this.alive[c]) this.politics.onFound(c); // older saves
   }

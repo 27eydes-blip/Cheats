@@ -143,6 +143,26 @@ export interface CivView {
   routes: { a: number; b: number; sea: boolean }[];
   /** Fallen cities (years since they fell). */
   ruins: RuinView[];
+  /** Countries ranked by GDP, population and military, best first. */
+  rankings: RankRow[];
+  /** People born since the world began. */
+  born: number;
+}
+
+/** One country in the world rankings: a state (key 1000 + polity id) or a free city (key = city id). */
+export interface RankRow {
+  key: number;
+  name: string;
+  /** Ruling people of its first city. */
+  people: number;
+  cities: number[];
+  pop: number;
+  /** Yearly output, valued (food 1, herbs 1.5, tools and mana 2). */
+  gdp: number;
+  army: number;
+  /** 0–100: average of GDP, population and army against the leader in each. */
+  score: number;
+  rank: number;
 }
 
 export interface RuinView {
