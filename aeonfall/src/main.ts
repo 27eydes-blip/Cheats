@@ -89,6 +89,7 @@ async function boot() {
     toggles: () => [
       { key: "dayNight", label: "Day & night cycle", on: game.renderOptions.dayNight, set: (v) => game.setRenderOption("dayNight", v) },
       { key: "clouds", label: "Drifting clouds", on: game.renderOptions.clouds, set: (v) => game.setRenderOption("clouds", v) },
+      { key: "borders", label: "Country borders", on: game.renderOptions.borders !== false, set: (v) => game.setRenderOption("borders", v) },
       { key: "animateWater", label: "Animated water", on: game.renderOptions.animateWater, set: (v) => game.setRenderOption("animateWater", v) },
     ],
   };

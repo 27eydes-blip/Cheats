@@ -1,4 +1,5 @@
 import { drawEffects, drawFires, shakeOf } from "./forcefx";
+import { Territory } from "./territory";
 import { pixelHalo } from "./halo";
 import { SPECIES } from "../content/species";
 import { ENT_STRIDE, Feature, Ground } from "../sim/constants";
@@ -41,6 +42,8 @@ export interface RenderOptions {
   politics?: boolean;
   /** City name banners (default on; photo mode can hide them). */
   labels?: boolean;
+  /** Country borders (default on). */
+  borders?: boolean;
 }
 
 /** Max cached animated-water layers (each is 2 × 128² RGBA ≈ 128 KB). */
@@ -85,6 +88,7 @@ export class Renderer {
   readonly cw: number;
   readonly ch: number;
   private readonly chunks: Chunk[];
+  readonly territory: Territory;
   /** Burning tiles and active god-made effects, from the latest frame. */
   fires: Int32Array<ArrayBufferLike> = new Int32Array(0);
   fx: Float32Array<ArrayBufferLike> = new Float32Array(0);
@@ -154,6 +158,7 @@ export class Renderer {
     height: Float32Array, ground: Uint8Array, feature: Uint8Array, river: Uint8Array, cover: Uint8Array, road: Uint8Array,
   ) {
     this.painter = new TerrainPainter(w, h, seed, height, ground, feature, river, cover, road);
+    this.territory = new Territory(w, h, (tx, ty) => ground[ty * w + tx] > Ground.Shallow);
     this.clouds = new CloudLayer(seed, w * TILE_PX, h * TILE_PX);
     this.cw = Math.ceil(w / CHUNK_TILES);
     this.ch = Math.ceil(h / CHUNK_TILES);
@@ -422,6 +427,10 @@ export class Renderer {
     const showFx = zoom >= FX_MIN_ZOOM;
     if (showFx) this.drawFx(ctx, ox, oy, z, cx0, cy0, cx1, cy1, frame, 0);
 
+    if (opts.borders !== false) {
+      this.territory.update(this.cities.view);
+      this.territory.draw(ctx, ox, oy, z, W, H, zoom < 2.5 ? 1 : Math.max(0.35, 1 - (zoom - 2.5) * 0.4));
+    }
     this.cities.season = Math.floor((((worldTicks % 1200) + 1200) % 1200) / 300);
     this.cities.worldTicks = worldTicks;
     this.cities.drawCities(ctx, ox, oy, z, zoom, dpr, W, H, time);
