@@ -29,7 +29,7 @@ export async function handleAudit(req, env, ctx, deps = {}) {
     if (contact.phone && !normPhone(contact.phone)) errors.phone = 'Enter a 10-digit US phone number.';
     if (Object.keys(errors).length) return json({ ok: false, errors }, 400);
   }
-  const ipHash = await enforce(env, req, 'audit', [[LIMITS.auditsPerIpPer10Min, 600], [LIMITS.auditsPerIpPerDay, 86400]]);
+  const ipHash = await enforce(env, req, 'audit', [[LIMITS.auditsPerIpPerDay, 86400]]);
   const result = await runAudit(body, { env, ...deps });
   if (!result.ok) return json(result, result.errors ? 400 : 422);
 
