@@ -11,6 +11,8 @@ import { moveMul, nearestLand, walkable } from "./land";
 import { Role } from "./types";
 import { Job, ST_HOME, ST_REST, ST_ROAM, ST_STROLL, ST_TO_WORK, ST_WORK, ageOf, personSeed, seekFights, stepCitizen, stepFight } from "./people";
 import { stepGuard, stepRuler } from "./court";
+import { seaLane, stepSoldierAtWar } from "./battle";
+import { warOf } from "./war";
 import type { World } from "../world";
 
 const TURNS = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1];
@@ -279,6 +281,32 @@ function followPath(civ: Civ, i: number, path: ArrayLike<number>, speed: number,
   return false;
 }
 
+/**
+ * A troop ship (a Soldier with the ship species): carries ents.carry soldiers of town c from
+ * its shore to the beach by the front (battle.ts seaLane), lands them there, and sails home.
+ * ents.tx is the war's id, ents.ty the front town at launch; ents.timer is the step on the way.
+ */
+function stepTroopShip(civ: Civ, i: number, c: number, base: number): void {
+  const { ents } = civ;
+  const war = civ.wars.find((w) => w.id === ents.tx[i]);
+  const lane = war && c >= 0 && civ.alive[c] ? seaLane(civ, war, c, ents.ty[i]) : null;
+  if (!lane) {
+    ents.kill(i); // the war is over (or the way is gone): the ship sails out of sight
+    return;
+  }
+  if (ents.state[i] === 2) {
+    if (followPath(civ, i, lane, base, false)) ents.kill(i); // home again
+    return;
+  }
+  if (!followPath(civ, i, lane, base, true)) return;
+  // At the beach: the soldiers wade ashore and march on the enemy.
+  const land = nearestLand(civ.world, ents.x[i], ents.y[i], 3);
+  if (land && ents.carry[i] > 0) civ.spawnTroops(c, Role.Soldier, war!.fx, war!.fy, ents.carry[i], 0, false, land);
+  ents.carry[i] = 0;
+  ents.state[i] = 2;
+  ents.timer[i] = 0;
+}
+
 export function stepFolk(civ: Civ): void {
   const { ents, world, rng } = civ;
   // People on foot (not ships) pair off for fights.
@@ -368,18 +396,22 @@ export function stepFolk(civ: Civ): void {
         const c = ents.home[i];
         if (sp !== SHIP_SPECIES && stepFight(civ, i, base, steerFn)) break;
         if (sp === SHIP_SPECIES) {
-          const war = civ.wars.find((w) => w.id === ents.tx[i]);
-          if (!war || ents.state[i] === 2) {
-            ents.kill(i); // warships sail out of sight when the war ends
-            break;
-          }
-          followPath(civ, i, war.path, base, true);
+          stepTroopShip(civ, i, c, base);
           break;
         }
         if (ents.state[i] === 2) {
           // Home (or no way home from here): the march is over.
           if (c < 0 || !civ.alive[c] || steer(civ, i, ents.tx[i], ents.ty[i], people, base) < 1.5 || civ.navOn[i] === NAV_HOLD) ents.kill(i);
           break;
+        }
+        // At war: hunt the enemy, storm the town, or hold the field (sim/civ/battle.ts).
+        if (role === Role.Soldier && civ.wars.length) {
+          const war = warOf(civ, c);
+          if (war) {
+            stepSoldierAtWar(civ, i, war.w, war.side, base, (tx, ty, speed) => steer(civ, i, tx, ty, people, speed));
+            if (ents.age[i] > 9000) ents.kill(i);
+            break;
+          }
         }
         const d = steer(civ, i, ents.tx[i], ents.ty[i], people, base * (role === Role.Raider ? 1.4 : 1));
         if (d < 1 || civ.navOn[i] === NAV_HOLD) {

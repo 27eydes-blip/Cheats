@@ -953,6 +953,43 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - Old saves are renamed when they load.
 - Tests: the one-nation test now expects the name "Stonekin".
 
+## Real battles: armies fight, air force and armour strike, troop ships cross the sea ✅ (2026-12-17)
+
+- **Soldiers fight each other** (`src/sim/civ/battle.ts`). Before, they gathered at a point
+  and only paired off if an enemy came within 3 tiles, so the armies often stood a few tiles
+  apart.
+  - Attackers now charge the nearest enemy soldier they can walk to.
+  - Defenders hold the field before the town under attack and charge whoever comes within 6
+    tiles of it, so the clash happens at the front marker (and in reach of Outer Rim turrets).
+  - When no defenders are left, the attackers storm into the town's streets.
+- **Air force, armour and navy kill.** Bombs and shells used to be for show.
+  - Planes fly bombing runs over the enemy's soldiers nearest the front, else over the
+    enemy town.
+  - Tanks roll out to the enemy's soldiers and shell them from range.
+  - Warships off the coast shell enemy soldiers within 16 tiles.
+  - A hit can kill an enemy soldier (never one of your own). They count among the war's
+    fallen, as do soldiers killed by Outer Rim turrets.
+- **Troop ships.** A town that can't walk to the front (an island, or across a strait) loads
+  up to 8 soldiers onto a troop ship. The ship sails from the town's nearest coast to a beach
+  by the front, lands them, and sails home. Soldiers stranded on the wrong shore go home so
+  the next ship can carry them.
+  - The front is now chosen between towns the armies can walk between when there is such a
+    pair, and the battlefield is always on the target town's land.
+  - Land areas come from a cached flood fill of walkable tiles.
+- **Measured** in the same incited war (Greenfolk vs Lumenari):
+  - before: 0 soldiers in hand-to-hand fighting at the front;
+  - after: steady fighting from the armies' meeting at about 40 s, with 13 killed hand to
+    hand and 8 by bombs and shells in the first 70 s.
+  - In the island test, ships ferried 6–8 soldiers a trip across a 30-tile strait, wave after
+    wave.
+- **Fix:** the pathfinder could hang and crash the game on a trade route whose harbor index
+  was off the map (a town on the map's edge). It now answers "no path".
+- Tests: 204/204 pass. New in `nationwar.test.ts`: armies close and fight hand to hand, a
+  strike kills only enemies and counts them, troop ships carry soldiers across the sea and
+  land them, and the pathfinder guard.
+- Bench: 512 world, 0.6 ms/tick at 30 ticks/s.
+- Screenshot: `battle-air-armour.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

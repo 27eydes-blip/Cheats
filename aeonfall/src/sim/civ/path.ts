@@ -119,6 +119,8 @@ export class PathFinder {
   find(from: number, to: number, cost: (i: number) => number, minCost: number, budget = 60000): Int32Array | null {
     const { world } = this;
     const w = world.w;
+    // A missing end (a harbor index of -1 after a town lost its harbor) has no path.
+    if (!(from >= 0 && from < world.n && to >= 0 && to < world.n)) return null;
     if (++this.gen === 0xffffffff) {
       this.stamp.fill(0);
       this.closed.fill(0);
@@ -176,7 +178,10 @@ export class PathFinder {
     this.lastExpanded = expanded;
     if (this.closed[to] !== gen) return null;
     const out: number[] = [];
-    for (let i = to; i !== -1; i = this.came[i]) out.push(i);
+    for (let i = to; i !== -1; i = this.came[i]) {
+      out.push(i);
+      if (out.length > world.n) return null; // a broken chain: no path rather than a hang
+    }
     out.reverse();
     return Int32Array.from(out);
   }

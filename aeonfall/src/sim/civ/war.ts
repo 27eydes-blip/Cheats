@@ -16,6 +16,7 @@ import { forceAttack, forceDefense, takeLosses } from "./military";
 import { CityFlag, Factor, MAX_CITIES, NF, NR, RelTier, Res, Role } from "./types";
 import { TOWN_R } from "./founding";
 import { SHIP_SPECIES } from "../../content/species";
+import { landAt, seaLane, townLand } from "./battle";
 
 export interface War {
   id: number;
@@ -62,6 +63,8 @@ export interface Raid {
 
 /** Most visible soldiers one town keeps in the field during a war. */
 export const FIELD_MAX = 14;
+/** Soldiers a troop ship carries. */
+export const TROOPS_PER_SHIP = 8;
 /** A nation war is settled by strength after this long. */
 const WAR_YEARS = 4;
 
@@ -190,19 +193,24 @@ function pickFront(civ: Civ, w: War): boolean {
   const A = sideTowns(civ, w, 1);
   const B = sideTowns(civ, w, 2);
   if (!A.length || !B.length) return false;
+  // The nearest pair the armies can walk between; failing that, the nearest by sea.
   let best = Infinity;
-  for (const b of B) for (const a of A) {
-    const d = civ.dist(a, b);
-    if (d < best) {
-      best = d;
-      w.a = a;
-      w.b = b;
+  for (let pass = 0; pass < 2 && best === Infinity; pass++) {
+    for (const b of B) for (const a of A) {
+      if (pass === 0 && townLand(civ, a) !== townLand(civ, b)) continue;
+      const d = civ.dist(a, b);
+      if (d < best) {
+        best = d;
+        w.a = a;
+        w.b = b;
+      }
     }
   }
   const { a, b } = w;
   w.naval = false;
   w.path = [];
-  if (seafaring(civ.ruler[a]) && civ.canSail(a, b)) {
+  const overSea = townLand(civ, a) !== townLand(civ, b);
+  if ((overSea || seafaring(civ.ruler[a])) && civ.harbor[a] >= 0 && civ.harbor[b] >= 0) {
     const p = civ.pathfinder.find(civ.harbor[a], civ.harbor[b], (i) => seaCost(civ.world, i), 1.8, 10000);
     if (p) {
       w.naval = true;
@@ -223,7 +231,7 @@ function pickFront(civ: Civ, w: War): boolean {
     for (const t of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) {
       const x = civ.x[b] + Math.cos(base + t) * r;
       const y = civ.y[b] + Math.sin(base + t) * r;
-      if (civ.passable(b, x, y) && civ.passable(a, x, y)) {
+      if (civ.passable(b, x, y) && civ.passable(a, x, y) && landAt(civ, x, y) === townLand(civ, b)) {
         w.fx = x;
         w.fy = y;
         break found;
@@ -295,9 +303,13 @@ function muster(civ: Civ, w: War, perRound = 3): void {
     if (!ents.alive[i] || ents.role[i] !== Role.Soldier || ents.state[i] === 2) continue;
     const h = ents.home[i];
     if (h < 0 || h >= MAX_CITIES) continue;
-    if (ents.species[i] === SHIP_SPECIES) ships[h] = 1;
-    else if (have[h] < 255) have[h]++;
+    if (ents.species[i] === SHIP_SPECIES) {
+      // A troop ship under way: its soldiers are already on their way.
+      ships[h] = 1;
+      have[h] = Math.min(255, have[h] + ents.carry[i]);
+    } else if (have[h] < 255) have[h]++;
   }
+  const front = landAt(civ, w.fx, w.fy, 3);
   for (let c = 0; c < MAX_CITIES; c++) {
     const side = sideOf(civ, w, c);
     if (!side) continue;
@@ -305,12 +317,22 @@ function muster(civ: Civ, w: War, perRound = 3): void {
     const want = civ.army[c] < 0.5 ? 0 : Math.min(FIELD_MAX, Math.round(3 + civ.army[c] * 1.2));
     const n = Math.min(perRound, want - have[c]);
     if (n <= 0) continue;
-    // Attackers by sea sail from the staging town; everyone else marches.
-    if (side === 1 && c === w.a && w.naval) {
-      if (!ships[c]) civ.spawnTroops(c, Role.Soldier, 0, 0, Math.min(3, n), w.id, true);
+    // A town on the front's land marches; one across the water sends a troop ship.
+    if (townLand(civ, c) === front) {
+      civ.spawnTroops(c, Role.Soldier, w.fx, w.fy, n, w.id);
       continue;
     }
-    civ.spawnTroops(c, Role.Soldier, w.fx, w.fy, n, w.id);
+    if (ships[c]) continue;
+    const lane = seaLane(civ, w, c);
+    if (!lane) continue;
+    const W = civ.world.w;
+    const id = ents.spawn(SHIP_SPECIES, (lane[0] % W) + 0.5, Math.floor(lane[0] / W) + 0.5);
+    if (id < 0) continue;
+    ents.role[id] = Role.Soldier;
+    ents.home[id] = c;
+    ents.tx[id] = w.id;
+    ents.ty[id] = w.b;
+    ents.carry[id] = Math.min(TROOPS_PER_SHIP, want - have[c]);
   }
 }
 

@@ -8,6 +8,8 @@ import { declareWar, sideOf, sideTowns, stepWars, warOf } from "../src/sim/civ/w
 import { ENT_STRIDE, Ground, SEA_LEVEL } from "../src/sim/constants";
 import { Rng } from "../src/sim/rng";
 import { EntityPool, World } from "../src/sim/world";
+import { landAt, strike, strikeKills, townLand } from "../src/sim/civ/battle";
+import { SHIP_SPECIES } from "../src/content/species";
 
 /** 200² open grassland. */
 function world(): World {
@@ -167,5 +169,86 @@ describe("the ruler and the royal guard", () => {
     }
     expect(rallied).toBe(true);
     void MAX_CITIES;
+  });
+});
+
+/** Two islands with open sea between them (x 85..115). */
+function islands(): World {
+  const w = world();
+  for (let y = 0; y < 200; y++)
+    for (let x = 85; x <= 115; x++) {
+      const i = y * 200 + x;
+      w.height[i] = SEA_LEVEL - 0.2;
+      w.ground[i] = x < 90 || x > 110 ? Ground.Shallow : Ground.Ocean;
+    }
+  return w;
+}
+
+describe("the battle", () => {
+  it("the armies close on each other and fight hand to hand", () => {
+    const { civ, a1, b1 } = twoNations();
+    const w = declareWar(civ, a1, b1, "a test")!;
+    const strikesBefore = strikeKills;
+    let melee = 0;
+    for (let t = 1; t <= 4500 && civ.wars.includes(w); t++) {
+      civ.step(t);
+      const { ents } = civ;
+      if (t % 30 === 0) for (let i = 0; i < ents.hi; i++) if (ents.alive[i] && ents.role[i] === Role.Soldier && ents.foe[i] >= 0) melee++;
+    }
+    expect(melee, "soldier-ticks spent in a fight").toBeGreaterThan(5);
+    expect(w.deadA + w.deadB - (strikeKills - strikesBefore), "fallen in hand-to-hand fighting").toBeGreaterThan(0);
+  });
+
+  it("a bomb or shell that lands among enemy soldiers can kill them, and they count as fallen", () => {
+    const { civ, a1, b1 } = twoNations();
+    const w = declareWar(civ, a1, b1, "a test")!;
+    civ.tick = 1;
+    const { ents } = civ;
+    const foes = [];
+    for (let i = 0; i < ents.hi; i++) if (ents.alive[i] && ents.role[i] === Role.Soldier && sideOf(civ, w, ents.home[i]) === 2) foes.push(i);
+    expect(foes.length).toBeGreaterThan(0);
+    const j = foes[0];
+    const before = w.deadB;
+    expect(strike(civ, w, 1, ents.x[j], ents.y[j], 1, 1, 1)).toBe(1);
+    expect(w.deadB).toBe(before + 1);
+    // Never one's own side.
+    expect(strike(civ, w, 2, ents.x[foes[1] ?? j], ents.y[foes[1] ?? j], 1, 1, 5)).toBe(0);
+  });
+
+  it("across the sea, troop ships carry the soldiers over and land them by the front", () => {
+    const civ = new Civ(islands(), new EntityPool(8192), new Rng(5));
+    const a = civ.foundCity(People.Stonekin, 45, 100, 120);
+    const b = civ.foundCity(People.Ashborn, 155, 100, 120);
+    civ.army[a] = 6;
+    civ.army[b] = 6;
+    expect(townLand(civ, a)).not.toBe(townLand(civ, b));
+    const w = declareWar(civ, a, b, "a test")!;
+    const { ents } = civ;
+    let shipped = 0;
+    let landed = false;
+    for (let t = 1; t <= 4000 && !landed && civ.wars.includes(w); t++) {
+      civ.step(t);
+      for (let i = 0; i < ents.hi; i++) {
+        if (!ents.alive[i] || ents.role[i] !== Role.Soldier || ents.home[i] !== a) continue;
+        if (ents.species[i] === SHIP_SPECIES) shipped = Math.max(shipped, ents.carry[i]);
+        else if (landAt(civ, ents.x[i], ents.y[i], 2) === townLand(civ, b)) landed = true;
+      }
+    }
+    expect(shipped, "soldiers aboard a troop ship").toBeGreaterThan(0);
+    expect(landed, "Stonekin soldiers ashore on the Ashborn island").toBe(true);
+    // Nobody stands stranded on the near shore.
+    let stranded = 0;
+    for (let i = 0; i < ents.hi; i++) if (ents.alive[i] && ents.role[i] === Role.Soldier && ents.home[i] === a && ents.species[i] !== SHIP_SPECIES && ents.state[i] !== 2 && landAt(civ, ents.x[i], ents.y[i], 2) === townLand(civ, a)) stranded++;
+    expect(stranded).toBe(0);
+  });
+});
+
+describe("the pathfinder", () => {
+  it("answers 'no path' for an end off the map (a lost harbor, a town on the map's edge) instead of hanging", () => {
+    const civ = new Civ(world(), new EntityPool(64), new Rng(1));
+    const n = 200 * 200;
+    expect(civ.pathfinder.find(-1, 500, () => 1, 1)).toBeNull();
+    expect(civ.pathfinder.find(500, n + 30, () => 1, 1)).toBeNull();
+    expect(civ.pathfinder.find(500, 900, () => 1, 1)?.length).toBeGreaterThan(1);
   });
 });

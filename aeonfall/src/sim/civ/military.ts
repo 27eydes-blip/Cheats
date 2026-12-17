@@ -21,6 +21,8 @@ import { steer } from "./folk";
 import { seaCost } from "./path";
 import { MAX_CITIES, Role } from "./types";
 import { sideOf } from "./war";
+import type { War } from "./war";
+import { enemiesOf, nearestOf, strike, strikePoint } from "./battle";
 import { isGloam, ringR } from "./gloam";
 import { AIR_LEN, AIR_WID, FORT_LEN, FORT_WID, PIER, QUAY, airSlot, isResource, navyUV, fortSlot, landClear, landHeading, landRect, moorSlot, navyFits, navyHeading, navyLocal, runwayEnds } from "./bases";
 
@@ -413,6 +415,21 @@ export function wanted(civ: Civ, c: number, k: number): number {
   return Math.min(CAP.tank + Math.round(GREAT.tank * g), Math.round(civ.armor[c] / PER.tank));
 }
 
+/** Where each city's planes and guns aim in its war this tick, and for which war and side. */
+interface Aim {
+  x: number;
+  y: number;
+  w: War;
+  side: 1 | 2;
+}
+let aims: (Aim | null)[] = [];
+
+/** A bomb or shell lands at (x, y): it may kill enemy soldiers there (sim/civ/battle.ts). */
+function hit(civ: Civ, c: number, x: number, y: number, r: number, p: number): void {
+  const a = aims[c];
+  if (a) strike(civ, a.w, a.side, x, y, r, p, 1);
+}
+
 /** Move every unit one tick. */
 export function stepForces(civ: Civ): void {
   const { ents } = civ;
@@ -421,13 +438,17 @@ export function stepForces(civ: Civ): void {
   const marching = new Uint8Array(MAX_CITIES);
   // Whole nations: every town of the attackers strikes the front town; every town of the
   // defenders strikes back at the attackers' staging town. All armour rolls out.
+  aims = new Array(MAX_CITIES).fill(null);
   for (const w of civ.wars) {
     if (!civ.alive[w.a] || !civ.alive[w.b]) continue;
+    // Planes and guns go for the enemy soldiers nearest the front, else the enemy town.
+    const pt = [strikePoint(civ, w, 1), strikePoint(civ, w, 2)];
     for (let c = 0; c < MAX_CITIES; c++) {
       const s = sideOf(civ, w, c);
       if (!s) continue;
       foe[c] = s === 1 ? w.b : w.a;
       marching[c] = 1;
+      aims[c] = { x: pt[s - 1].x, y: pt[s - 1].y, w, side: s };
     }
   }
   for (let i = 0; i < ents.hi; i++) {
@@ -551,14 +572,17 @@ function stepPlane(civ: Civ, i: number, c: number, e: number): void {
   }
   ents.kills[i] = 3;
   if (e >= 0 && ents.job[i] > 0) {
-    // Bombing run: circle the enemy town, dropping a bomb every so often.
+    // Bombing run: circle over the enemy's soldiers (or town), dropping a bomb every so often.
+    const tx = aims[c]?.x ?? civ.x[e];
+    const ty = aims[c]?.y ?? civ.y[e];
     const a = (civ.tick * 0.03 + i) % (Math.PI * 2);
-    const d = fly(civ, i, civ.x[e] + Math.cos(a) * 3, civ.y[e] + Math.sin(a) * 3, speed, turn);
+    const d = fly(civ, i, tx + Math.cos(a) * 3, ty + Math.sin(a) * 3, speed, turn);
     ents.state[i] = St.Sortie;
     if (d < 5 && (civ.tick + i) % 24 === 0) {
-      const bx = civ.x[e] + civ.rng.range(-3, 3);
-      const by = civ.y[e] + civ.rng.range(-3, 3);
+      const bx = tx + civ.rng.range(-1.5, 1.5);
+      const by = ty + civ.rng.range(-1.5, 1.5);
       boom(civ, 1, ents.x[i], ents.y[i], bx, by);
+      hit(civ, c, bx, by, 1.8, 0.3);
       ents.energy[i] = 4;
       ents.job[i]--;
       if (!ents.job[i] && stand) {
@@ -756,9 +780,14 @@ function stepShip(civ: Civ, i: number, c: number, e: number): void {
       ents.state[i] = St.Sortie;
       const dist = Math.hypot(civ.x[target] - ents.x[i], civ.y[target] - ents.y[i]);
       if (dist < 8 + (i % 4) * 1.6) {
-        // On station: hold off the coast and shell the town.
+        // On station: hold off the coast and shell the enemy's soldiers in range, else the town.
         if ((civ.tick + i * 7) % (50 - era * 6) === 0) {
-          boom(civ, 0, ents.x[i], ents.y[i], civ.x[target] + civ.rng.range(-3, 3), civ.y[target] + civ.rng.range(-3, 3));
+          const a = aims[c];
+          const j = a ? nearestOf(civ, enemiesOf(civ, a.w, a.side), ents.x[i], ents.y[i], 16) : -1;
+          const bx = (j >= 0 ? ents.x[j] : civ.x[target]) + civ.rng.range(-1.5, 1.5);
+          const by = (j >= 0 ? ents.y[j] : civ.y[target]) + civ.rng.range(-1.5, 1.5);
+          boom(civ, 0, ents.x[i], ents.y[i], bx, by);
+          if (j >= 0) hit(civ, c, bx, by, 1.6, 0.35);
           ents.energy[i] = 5;
         }
         return;
@@ -868,19 +897,22 @@ function stepTank(civ: Civ, i: number, c: number, e: number): void {
   const y0 = ents.y[i];
   if (e >= 0) {
     ents.state[i] = St.Sortie;
-    const d = Math.hypot(civ.x[e] - ents.x[i], civ.y[e] - ents.y[i]);
+    // Roll out to the enemy's soldiers (or town) and shell them from range.
+    const tx = aims[c]?.x ?? civ.x[e];
+    const ty = aims[c]?.y ?? civ.y[e];
+    const d = Math.hypot(tx - ents.x[i], ty - ents.y[i]);
     if (d < 8) {
-      // In range: stop and shell the town.
       if ((civ.tick + i * 5) % (60 - era * 8) === 0) {
-        const bx = civ.x[e] + civ.rng.range(-3, 3);
-        const by = civ.y[e] + civ.rng.range(-3, 3);
+        const bx = tx + civ.rng.range(-1.5, 1.5);
+        const by = ty + civ.rng.range(-1.5, 1.5);
         boom(civ, 0, ents.x[i], ents.y[i], bx, by);
+        hit(civ, c, bx, by, 1.6, 0.35);
         ents.energy[i] = 5;
         aim(ents, i, bx, by);
       }
       return;
     }
-    steer(civ, i, civ.x[e], civ.y[e], people, speed);
+    steer(civ, i, tx, ty, people, speed);
     ents.state[i] = St.Sortie; // steering resets it for non-citizens
   } else if (stand && ents.state[i] === St.Parked) {
     // In the motor pool; out on exercise now and then.

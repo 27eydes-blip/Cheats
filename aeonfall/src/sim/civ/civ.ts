@@ -614,10 +614,11 @@ export class Civ {
   }
 
   /** Spawn soldiers or raiders from city a heading to (tx, ty). */
-  spawnTroops(a: number, role: Role, tx: number, ty: number, n: number, warId = 0, ship = false): void {
+  spawnTroops(a: number, role: Role, tx: number, ty: number, n: number, warId = 0, ship = false, from?: { x: number; y: number }): void {
     for (let k = 0; k < n * 4 && n > 0; k++) {
-      const sx = this.x[a] + this.rng.range(-2, 2);
-      const sy = this.y[a] + this.rng.range(-2, 2);
+      // From the town (or, landing from a troop ship, from the beach).
+      const sx = (from ? from.x : this.x[a]) + this.rng.range(-2, 2);
+      const sy = (from ? from.y : this.y[a]) + this.rng.range(-2, 2);
       const sp = ship ? SHIP_SPECIES : folkSpecies(this.people[a]);
       if (!ship && !folkPassable(this.world, this.people[a], sx, sy)) continue;
       const id = this.ents.spawn(sp, ship ? this.harborX(a) : sx, ship ? this.harborY(a) : sy);

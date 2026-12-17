@@ -808,4 +808,20 @@ Render:
 - **Render flags.** Bit 18 marks the ruler, bit 19 a guard and bit 20 a ruler rallying.
   `folkCanvas` caches by court kind. The art is in `render/folkart.ts`: `REGALIA` per
   people, the ruler's body cells, and the guard's plume and tabard.
+- **Battle** (`sim/civ/battle.ts`).
+  - `rosters` lists each war's soldiers on foot by side, once a tick.
+  - `stepSoldierAtWar` retargets every 8 ticks. Attackers go for the nearest enemy on their
+    own land area, within 45 tiles. Defenders only take on enemies within `HOLD_R = 6` of
+    the field. With no one to fight, attackers storm the besieged town and defenders hold
+    the field. A soldier on other land with no way closer goes home.
+  - `strikePoint` is where a side's planes and guns aim: the enemy soldier nearest the
+    front, else a town. `strike` kills enemy soldiers within r with chance p (at most 1 per
+    blast) and counts them in `deadA`/`deadB`. Planes hit at radius 1.8 with p 0.3; tanks
+    and warships at 1.6 with p 0.35.
+  - `landLabels` labels connected walkable land (4-neighbour flood fill), cached 600 ticks.
+  - `seaLane(w, c)` is the water path from c's harbor (or its nearest shore within 60
+    tiles) to the shore nearest the field, cached per war, town and front.
+  - A troop ship is a Soldier with `SHIP_SPECIES`: `tx` holds the war id, `ty` the front
+    town at launch, `carry` its cargo (up to `TROOPS_PER_SHIP = 8`) and `timer` its step on
+    the lane. On arrival it lands the soldiers (`spawnTroops(..., from)`) and sails back.
 

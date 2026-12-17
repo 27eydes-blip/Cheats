@@ -9,7 +9,7 @@ import { folkSpecies } from "../../content/species";
 import { TICKS_PER_YEAR } from "../calendar";
 import type { Civ } from "./civ";
 import { MAX_CITIES, Role } from "./types";
-import { warBetween } from "./war";
+import { countFallen, warBetween } from "./war";
 
 /** Turrets fire every this many ticks. */
 export const TURRET_PERIOD = 10;
@@ -93,8 +93,10 @@ export function stepTurrets(civ: Civ): void {
       shots--;
       const hp = ents.hp[i];
       if (hp <= 7) {
+        const home = ents.home[i];
         ents.kill(i);
         civ.turretKills[g]++;
+        if (role === Role.Soldier) countFallen(civ, home);
       } else ents.hp[i] = hp - 7;
     }
   }
