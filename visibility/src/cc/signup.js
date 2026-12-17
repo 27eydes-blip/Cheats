@@ -47,7 +47,10 @@ export async function signup(req, env, ctx) {
   if (!exists) {
     await env.DB.prepare("INSERT INTO users (email, name, role, pass_hash, salt, active, created_at) VALUES (?, ?, 'caller', ?, ?, 0, ?)").bind(email, name, h.hash, h.salt, t).run();
     const notify = sendEmail(env, { to: BRAND.presenterEmails, subject: `New caller account request: ${name}`, text: `${name} <${email}> asked for a caller account.\n\nActivate it on the Team page (they pick their own niche when they sign in): ${siteUrl(env, req)}/team/#/team\nIf you do not know this person, leave it inactive.` });
-    if (ctx?.waitUntil) ctx.waitUntil(notify); else await notify;
+    // and tell the person we got it, so they are not left wondering
+    const ack = sendEmail(env, { to: email, ownersDirect: true, replyTo: BRAND.contactEmail, subject: `We got your ${BRAND.division} caller request`, text: `Hi ${name.split(' ')[0]},\n\nThanks for signing up to call for ${BRAND.division}. Your account is waiting for an owner to approve it. We will email you as soon as it is ready, and then you can sign in here:\n\n${siteUrl(env, req)}/team/\n\nQuestions? Just reply to this email.\n\n${BRAND.division}\n${BRAND.company}` });
+    const both = Promise.all([notify, ack]);
+    if (ctx?.waitUntil) ctx.waitUntil(both); else await both;
   }
   return json({ ok: true, message: REQUESTED });
 }

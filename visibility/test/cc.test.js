@@ -1033,8 +1033,18 @@ test('emails: founders’ own addresses go to the joint inbox; every booked meet
     for (let i = 0; i < 50 && sent.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
     // a new caller signs up: the owners' notice goes to info@ only
     await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.77' }, body: JSON.stringify({ name: 'Cy New', email: 'cy@example.org', password: 'a long enough password' }) }), env, ctx);
-    for (let i = 0; i < 50 && sent.length < 3; i++) await new Promise((r) => setTimeout(r, 10));
+    for (let i = 0; i < 50 && sent.length < 4; i++) await new Promise((r) => setTimeout(r, 10));
+    // an owner approves them: they get a "your account is ready" email
+    const cy = await env.DB.prepare("SELECT id FROM users WHERE email = 'cy@example.org'").first();
+    const ok = await api('sam', 'PATCH', `/users/${cy.id}`, { active: true, confirmName: 'Cy New' });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    for (let i = 0; i < 50 && sent.length < 5; i++) await new Promise((r) => setTimeout(r, 10));
   } finally { globalThis.fetch = realFetch; }
+  const ack = sent.find((e) => /^We got your/.test(e.subject));
+  assert.deepEqual(ack?.to, ['cy@example.org'], 'the new caller hears we got the request');
+  const ready = sent.find((e) => /caller account is ready$/.test(e.subject));
+  assert.deepEqual(ready?.to, ['cy@example.org'], 'and again when approved');
+  assert.match(ready.text, /\/team\//);
   const toProspect = sent.find((e) => e.to.includes('dana@acme.example'));
   const toTeam = sent.find((e) => /^Meeting booked:/.test(e.subject));
   assert.ok(toProspect && toTeam, JSON.stringify(sent.map((e) => [e.to, e.subject])));
@@ -1045,6 +1055,9 @@ test('emails: founders’ own addresses go to the joint inbox; every booked meet
   const signupNotice = sent.find((e) => /^New caller account request/.test(e.subject));
   assert.deepEqual(signupNotice.to, [info]);
   assert.ok(!sent.some((e) => e !== toTeam && e.to.some((a) => a === tk || a === se)), 'no other email goes to a founder’s own address');
+  assert.ok(sent.every((e) => e.reply_to), 'every email has a reply-to (noreply@ has no inbox)');
+  assert.equal(signupNotice.reply_to, info, 'replies default to info@');
+  assert.equal(toTeam.reply_to, 'dana@acme.example', 'a set reply-to is kept');
 });
 
 test('Google Meet per meeting: owners connect info@, each booking gets its own Meet with the business invited, falls back to the shared room', async () => {

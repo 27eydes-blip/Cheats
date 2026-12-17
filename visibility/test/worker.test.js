@@ -92,6 +92,16 @@ test('audit: saves the run, creates a lead only with consent, returns a report t
   assert.equal(lead.timezone, 'America/Chicago');
   assert.equal(lead.audit_token, b2.token);
   assert.ok(lead.consent_at);
+
+  // with consent and an email, the business gets its results by email (report short link + booking link)
+  const { resultsEmail } = await import('../src/public.js');
+  const e = resultsEmail({ SITE_URL: 'https://gleydemarketing.com' }, new Request(BASE + '/api/audit'), b2.result, { name: 'Dana Reyes', email: 'dana@acme.example' }, b2.token);
+  assert.equal(e.to, 'dana@acme.example');
+  assert.match(e.subject, /^Your AI Visibility Check: Acme Plumbing$/);
+  assert.ok(e.text.includes(`https://gleydemarketing.com/s/${b2.token.slice(0, 8)}`));
+  assert.ok(e.text.includes('https://gleydemarketing.com/book'));
+  assert.match(e.text, /^Hi Dana,/);
+  assert.ok(e.text.includes('Gleyde Technologies, LLC'));
 });
 
 test('audit: private targets are refused with a plain reason and nothing is fetched', async () => {
