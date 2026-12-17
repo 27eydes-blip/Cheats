@@ -91,10 +91,16 @@ export class Renderer {
   /** Baked people: key = ((((sp * 64 + look) * 8 + tool) * 4 + frame) * 2 + helm). */
   private readonly folkCache = new Map<number, { right: HTMLCanvasElement; left: HTMLCanvasElement }>();
 
-  private folkCanvas(sp: number, look: number, tool: number, frame: number, helm: number) {
+  /** New people sprites baked this frame (capped, so zooming into a big town never stalls). */
+  private bakedThisFrame = 0;
+
+  private folkCanvas(sp: number, look: number, tool: number, frame: number, helm: number): { right: HTMLCanvasElement; left: HTMLCanvasElement } {
     const key = (((sp * 64 + look) * 8 + tool) * 4 + frame) * 2 + helm;
     let c = this.folkCache.get(key);
     if (!c) {
+      // Over budget: this frame shows the plain look (always baked first) and bakes next frame.
+      if (this.bakedThisFrame >= 12 && look !== 0) return this.folkCanvas(sp, 0, tool, frame, helm);
+      this.bakedThisFrame++;
       c = folkCanvases(folkFrame(this.folkPeople[sp], frame, { look, tool, helm: helm === 1 }));
       this.folkCache.set(key, c);
     }
@@ -499,6 +505,7 @@ export class Renderer {
     // whose feet are on a building's footprint has gone indoors.
     const towns = this.cities.towns(zoom);
     const folk: number[] = [];
+    this.bakedThisFrame = 0;
     for (let k = 0; k < n; k++) {
       const o = k * ENT_STRIDE;
       const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;

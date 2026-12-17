@@ -1,3 +1,4 @@
+import { ENT_STRIDE } from "../src/sim/constants";
 import { describe, expect, it } from "vitest";
 import { Engine } from "../src/sim/engine";
 import { Ground, isWater } from "../src/sim/constants";
@@ -91,6 +92,9 @@ describe("Engine", () => {
   it("packs entities for rendering", () => {
     const e = Engine.create(64, 9);
     e.step();
-    expect(e.ents.pack().length).toBe(e.ents.count * 6);
+    const out = e.ents.pack();
+    expect(out.length).toBe(e.ents.count * ENT_STRIDE);
+    // The last field is the slot id, so the UI can follow one creature or person.
+    for (let o = 0; o < out.length; o += ENT_STRIDE) expect(e.ents.alive[out[o + ENT_STRIDE - 1]]).toBe(1);
   });
 });

@@ -546,6 +546,24 @@ Phase 2: original 8×10 people, each one a real sim person.
 - Bench at 512²: 60 / 59.4 / 60 fps (fit / close / relations), 58 fps with 21k agents.
 - Shots: `docs/screenshots/people/`, city sheets in `docs/screenshots/cities/`.
 
+## People's lives ✅ (2026-12-17)
+
+Phase 3: behaviour.
+
+- Jobs you can watch: woodcutters, miners, farmers and fishers walk out to a matching tile, work
+  with their tool swinging, then carry a sack home and add to the town's stores.
+- Roaming: wanderers head into the wild or to a friendly neighbouring town and back. Nobody sets
+  out at night.
+- Visible fights: soldiers and raiders pair off one on one with enemies, stand facing each other
+  and swing until one falls (kills counted; five reach the chronicle).
+- Individuals: a name, an age, two traits that change behaviour, death of old age. Tap a person
+  (no power needed) for their panel; Follow keeps the camera on them.
+- Tests: `tests/people.test.ts` (work, carrying, roaming, names/ages/traits, mutual one-on-one
+  fights with a fallen soldier, no fights at peace). 151 tests pass.
+- Bench at 512²: 60 / 59 / 60 fps (fit / close / relations). There is one ~100 ms frame on the
+  first jump to close zoom, from generating the bigger town sprites (p95 16.7 ms).
+- Shots: `docs/screenshots/behaviour/` (work, carry, person panel, following, fight).
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

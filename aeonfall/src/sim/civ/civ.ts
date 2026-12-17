@@ -12,6 +12,7 @@ import { Feature, Ground } from "../constants";
 import type { Rng } from "../rng";
 import { Cover } from "../seasons";
 import type { EntityPool, World } from "../world";
+import { newPerson, personInfo } from "./people";
 import { checkSite, DIST_SCALE, MIN_CITY_DIST, SITE_SCALE, TOWN_R, searchSite, type CityPos } from "./founding";
 import { areaYield, coastNear, fellsTrees, folkPassable, nearestLand, walkable } from "./land";
 import { PathFinder, landCost, seaCost } from "./path";
@@ -408,6 +409,7 @@ export class Civ {
       const id = this.ents.spawn(FOLK_SPECIES_BASE + people, sx, sy);
       if (id < 0) break;
       this.ents.role[id] = Role.Settler;
+      newPerson(this, id, Role.Settler, -1);
       this.ents.home[id] = band.id;
       this.ents.tx[id] = band.x;
       this.ents.ty[id] = band.y;
@@ -474,6 +476,7 @@ export class Civ {
       if (id < 0) return -1;
       this.ents.role[id] = Role.Citizen;
       this.ents.home[id] = c;
+      newPerson(this, id, Role.Citizen, c);
       this.citizens[c]++;
       return id;
     }
@@ -491,6 +494,7 @@ export class Civ {
       if (id < 0) return;
       this.ents.role[id] = role;
       this.ents.home[id] = a;
+      if (!ship) newPerson(this, id, role, a);
       this.ents.tx[id] = ship ? warId : tx + this.rng.range(-2, 2);
       this.ents.ty[id] = ship ? -1 : ty + this.rng.range(-2, 2);
       n--;
@@ -1192,6 +1196,7 @@ export class Civ {
       const d = partyDef(cp.party);
       info.party = { key: cp.party, name: d.name, short: d.short, color: d.color, wing: wingDef(cp.party, cp.wing).name };
     }
+    if (!an && e.role[best] >= Role.Citizen && e.role[best] <= Role.Raider && e.species[best] !== SHIP_SPECIES) info.person = personInfo(this, best);
     if (an) {
       const winter = Math.floor((this.tick % TICKS_PER_YEAR) / TICKS_PER_SEASON) === 3;
       const st = e.state[best];

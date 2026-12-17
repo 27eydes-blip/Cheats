@@ -389,3 +389,8 @@ body.photo-mode #ui > *:not(.photo-bar) { display: none !important; }
 body.photo-mode .hover-tip, body.photo-mode .toasts, body.photo-mode .feed { display: none !important; }
 .photo-bar { position: fixed; z-index: 60; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 6px 10px; opacity: 0.35; transition: opacity 0.2s; }
 .photo-bar:hover, .photo-bar:focus-within { opacity: 1; }
+
+/* Person panel: trait tags and the Follow button. */
+.inspect .trait { display: inline-block; width: auto; height: auto; padding: 0 4px; margin-left: 4px; border: 1px solid var(--ink); background: #3b3350; color: #f4f0e6; font-size: 0.85em; }
+.inspect .px-btn.wide { display: block; width: 100%; margin: 8px 0 4px; padding: 4px 8px; height: auto; }
+.inspect .px-btn.close { float: right; width: 24px; height: 24px; padding: 0; margin: -4px -4px 0 4px; }

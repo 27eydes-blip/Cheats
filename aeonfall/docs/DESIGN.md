@@ -468,10 +468,33 @@ when zoomed in, and glowing species add a light at night.
     Tidewrights blue, Greenfolk chartreuse, Dunewalkers orange, Ashborn crimson (tests keep the
     RGB and CIE ΔE distances).
   - The 8×12 sprite (`render/citizenArt.ts`) is only a portrait: Codex, inspect panel, toolbar.
-- **People in town.** Citizens walk anywhere in their town (`TOWN_R` = 8–14 tiles, the sprite's
-  radius), walk until they arrive, then stop a while. Someone whose feet are on a building's
-  footprint has gone indoors and is not drawn (`render/townfolk.ts`). Everyone is drawn back to
-  front by feet row. The old decorative crowd and parade layout is gone.
+- **People in town.** Someone whose feet are on a building's footprint has gone indoors and is
+  not drawn (`render/townfolk.ts`). Everyone is drawn back to front by feet row.
+- **Lives** (`sim/civ/people.ts`, tested in `tests/people.test.ts`). Every person is someone:
+  - A name (`personName` from the people's phonemes), an age (birth tick; citizens die of old
+    age in their 60s–80s and a younger one takes their place) and two traits (brave, strong,
+    quick, lazy, kind, greedy, curious, stubborn, clever, cheerful, timid, tough), all from the
+    slot and birth tick.
+  - Traits matter: quick walk faster, lazy rest longer, strong carry more and hit harder, tough
+    have more health, brave hit more often, curious wander more, timid run when hurt.
+  - Jobs: woodcutter (axe, beside a tree), miner (pickaxe, by ore, rock or hills), farmer (hoe,
+    on open fields by town), fisher (rod, on a bank), townsfolk, wanderer. A job is picked by
+    what the town is short of and what its land offers.
+  - A worker's day: rest, walk out to a site, work there swinging the tool (4–18 s), walk home
+    with a sack, add 0.8 (strong 1.2) of the good to the town's stores, rest. Nobody sets out at
+    night.
+  - Wanderers walk 16–38 tiles into the wild, or to the nearest friendly town, rest, and come
+    home.
+  - Fights: soldiers and raiders look (every 6 ticks) for an enemy within 3.2 tiles: anyone of
+    a town at war with theirs, or (raiders) anyone not friendly. They pair off one on one, stand
+    1.6 tiles apart east–west, and swing every 12–19 ticks; a hit takes 1–3 health. The loser
+    is gone; the winner's kill count goes up (five kills reach the chronicle). A citizen who
+    falls costs their town one pop. The abstract war (armies, morale, siege) is unchanged.
+  - Per-person state lives in the entity pool (job, carry, foe, hp, born, kills; saved).
+- **Inspect and follow.** A tap on a person (no power selected, or the Divine Eye) opens their
+  panel: name, people, age, work, what they are doing, traits, health, what they carry, foes
+  felled, home, and a Follow button. Following keeps the camera on them (zoomed to at least 3)
+  until the player pans. The render buffer carries each entity's slot id (`ENT_STRIDE` 7).
 - **Animals and buildings.** A town sprite is one layer, so an animal whose feet (± half its
   width) fall on a building's ground footprint (`CityArt.footprints`: walls plus roof depth)
   is behind the building and not drawn. Render-only: the sim's paths to water and food are

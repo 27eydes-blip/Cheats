@@ -343,6 +343,7 @@ export class Game {
       this.worker.postMessage({ t: "pull" });
     }
     this.cam.update(dt);
+    if (this.cam.following >= 0) this.trackFollowed();
     if (this.renderer) {
       const ticks = this.state.stats.tick + (this.state.paused ? 0 : this.renderer.alpha) + this.debugTimeOffset;
       this.renderer.draw(this.cam, this.dpr, t, ticks, this.state.speed);
@@ -351,6 +352,36 @@ export class Game {
       this.lastDiscoveryCheck = t;
       this.checkDiscoveries();
     }
+  }
+
+  /** Keep the followed creature or person centred; stop when they are gone. */
+  private trackFollowed() {
+    const e = this.renderer?.ents;
+    if (!e) return;
+    const id = this.cam.following;
+    const a = this.renderer!.alpha;
+    for (let o = 0; o < e.length; o += ENT_STRIDE) {
+      if (e[o + ENT_STRIDE - 1] !== id) continue;
+      if (e[o + 4] !== this.followSpecies) break;
+      // Centre on the figure (feet minus half its height), smoothly.
+      const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;
+      const y = (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX - 5;
+      this.cam.x += (x - this.cam.x) * 0.25;
+      this.cam.y += (y - this.cam.y) * 0.25;
+      return;
+    }
+    this.cam.following = -1;
+    this.emit();
+  }
+
+  private followSpecies = -1;
+
+  /** Follow a creature or person by slot id (the camera zooms in to watch them). */
+  follow(id: number, species: number) {
+    this.cam.following = id;
+    this.followSpecies = species;
+    if (this.cam.zoom < 3) this.cam.zoom = 3;
+    this.emit();
   }
 
   /** Witnessing a creature on screen adds it to the codex and unlocks its spawn power. */
@@ -376,20 +407,24 @@ export class Game {
   }
 
   /** Nearest creature to a tile position within `maxDist` tiles, from the latest frame. */
-  nearestEntity(tx: number, ty: number, maxDist = 2): { species: number; x: number; y: number; role: number } | null {
+  nearestEntity(tx: number, ty: number, maxDist = 2, folkOnly = false): { species: number; x: number; y: number; role: number; id: number } | null {
     const e = this.renderer?.ents;
     if (!e) return null;
     let best = -1;
     let bd = maxDist * maxDist;
     for (let o = 0; o < e.length; o += ENT_STRIDE) {
+      const role = (e[o + 5] >> 2) & 7;
+      if (folkOnly && (role < 1 || role > 4)) continue;
+      // People are tall: a tap on the body (up to 2 tiles above the feet) counts.
       const dx = e[o] - tx;
-      const dy = e[o + 1] - ty;
+      const fy = e[o + 1];
+      const dy = !folkOnly ? fy - ty : ty > fy ? ty - fy : ty < fy - 2.5 ? fy - 2.5 - ty : 0;
       const d = dx * dx + dy * dy;
       if (d < bd) {
         bd = d;
         best = o;
       }
     }
-    return best < 0 ? null : { species: e[best + 4], x: e[best], y: e[best + 1], role: (e[best + 5] >> 2) & 7 };
+    return best < 0 ? null : { species: e[best + 4], x: e[best], y: e[best + 1], role: (e[best + 5] >> 2) & 7, id: e[best + ENT_STRIDE - 1] };
   }
 }

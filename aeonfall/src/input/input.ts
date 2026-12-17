@@ -29,6 +29,9 @@ export class Input {
   private lastSpawn = 0;
   private settled = false;
   onInspect: (tx: number, ty: number) => void = () => {};
+  /** A tap (no drag) with no power selected: inspect a person under it, if any. */
+  onTap: (tx: number, ty: number) => void = () => {};
+  private downAt: { x: number; y: number; t: number } | null = null;
   onDenied: () => void = () => {};
 
   constructor(private readonly game: Game, private readonly el: HTMLCanvasElement) {
@@ -67,6 +70,7 @@ export class Input {
       if (p?.kind === "soon" && !isPanButton) this.onDenied();
       this.mode = "pan";
       this.last = { x: e.clientX, y: e.clientY };
+      this.downAt = !p && !isPanButton ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
       this.el.classList.add("panning");
       return;
     }
@@ -139,6 +143,12 @@ export class Input {
 
   private up(e: PointerEvent) {
     this.pts.delete(e.pointerId);
+    const d = this.downAt;
+    this.downAt = null;
+    if (d && this.mode === "pan" && this.pts.size === 0 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6 && performance.now() - d.t < 400) {
+      const t = this.tileAt(e.clientX, e.clientY);
+      this.onTap(t.x, t.y);
+    }
     if (this.mode === "pending" && this.pts.size === 0 && this.last) {
       // Quick tap: apply once.
       clearTimeout(this.pendingTimer);

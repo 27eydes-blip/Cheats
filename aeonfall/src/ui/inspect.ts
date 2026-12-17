@@ -4,6 +4,7 @@ import type { Game } from "../game";
 import { NODE_NAMES } from "../sim/civ/land";
 import { FEATURE_NAMES, Feature, GROUND_NAMES, SEA_LEVEL } from "../sim/constants";
 import { COVER_NAMES } from "../sim/seasons";
+import { ENT_STRIDE } from "../sim/constants";
 import { CityPanel } from "./civpanel";
 import { h, icon } from "./dom";
 import { animalFacts, classBadge } from "./peoples";
@@ -23,16 +24,85 @@ export class InspectPanel {
   constructor(private readonly game: Game, onPeople: (p: number) => void) {
     this.city = new CityPanel(game, this.el, onPeople);
     game.onChange(() => {
-      if (game.activePower?.id !== "inspect" && this.el.style.display !== "none") {
+      if (game.activePower?.id !== "inspect" && this.el.style.display !== "none" && !this.personOpen) {
         this.el.style.display = "none";
         this.city.hide();
       }
     });
   }
 
+  private personTimer = 0;
+  /** A person panel stays open (it was opened by a tap, with no power) until closed. */
+  private personOpen = false;
+
+  /** A person: name, age, traits, job and what they are doing, with a Follow button. */
+  private showPerson(ent: { species: number; x: number; y: number; id: number }) {
+    const sp = SPECIES[ent.species];
+    const P = PEOPLES[sp.people ?? 0];
+    const row = (k: string, v: string) => h("div", { class: "row" }, h("span", {}, k), h("span", {}, v));
+    const body = h("div", {});
+    const follow = h("button", { class: "px-btn wide", onclick: () => {
+      this.game.follow(ent.id, ent.species);
+      follow.textContent = "Following…";
+    } }, this.game.cam.following === ent.id ? "Following…" : "Follow");
+    const title = h("h3", {}, icon(`folk_${P.key}`, "icon big"), " …");
+    const close = h("button", { class: "px-btn close", "aria-label": "Close", onclick: () => {
+      this.personOpen = false;
+      this.el.style.display = "none";
+      clearInterval(this.personTimer);
+    } }, "×");
+    this.personOpen = true;
+    this.el.replaceChildren(close, title, body, follow, h("div", { class: "lore" }, P.lore));
+    this.el.style.display = "block";
+    clearInterval(this.personTimer);
+    const refresh = () => {
+      // Ask the sim about the person where they stand now (the camera may be following them).
+      const e = this.game.renderer?.ents;
+      let x = ent.x, y = ent.y;
+      if (e) for (let o = 0; o < e.length; o += ENT_STRIDE) if (e[o + ENT_STRIDE - 1] === ent.id) { x = e[o]; y = e[o + 1]; break; }
+      void this.game.entityInfo(x, y, 0.8).then((info) => {
+        if (!info || info.id !== ent.id || !info.person) return;
+        const p = info.person;
+        title.replaceChildren(icon(`folk_${P.key}`, "icon big"), ` ${p.name}`);
+        body.replaceChildren(
+          row("People", P.name), row("Age", `${p.age}`), row("Work", p.job), row("Doing", p.doing),
+          h("div", { class: "row" }, h("span", {}, "Traits"), h("span", {}, ...p.traits.map((t) => h("span", { class: "chip trait" }, t)))),
+          row("Health", "♥".repeat(Math.max(1, Math.ceil(p.health / 3)))),
+          ...(p.carrying ? [row("Carrying", p.carrying)] : []),
+          ...(p.kills ? [row("Foes felled", `${p.kills}`)] : []),
+          ...(info.homeName ? [row("Home", info.homeName)] : []),
+        );
+      });
+    };
+    refresh();
+    this.personTimer = window.setInterval(() => {
+      if (this.el.style.display === "none" || !this.el.contains(follow)) {
+        clearInterval(this.personTimer);
+        return;
+      }
+      refresh();
+    }, 1000);
+  }
+
+  /** A plain tap: show the person under it (if any). */
+  tap(tx: number, ty: number) {
+    const person = this.game.cam.zoom >= 1.6 ? this.game.nearestEntity(tx, ty, 1.4, true) : null;
+    if (!person) return;
+    this.city.hide();
+    this.showPerson(person);
+  }
+
   show(tx: number, ty: number) {
     const r = this.game.renderer;
     if (!r) return;
+    // A person under the finger comes first, even in town.
+    const person = this.game.cam.zoom >= 1.6 ? this.game.nearestEntity(tx, ty, 1.4, true) : null;
+    if (person) {
+      this.city.hide();
+      this.showPerson(person);
+      return;
+    }
+    this.personOpen = false;
     const cityId = this.game.cityNear(tx, ty, 5);
     if (cityId >= 0) {
       void this.city.show(cityId);

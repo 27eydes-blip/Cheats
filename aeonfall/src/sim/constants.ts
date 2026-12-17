@@ -4,7 +4,7 @@ export const TICKS_PER_SECOND = 30;
 export const SEA_LEVEL = 0.42;
 export const SPEEDS = [1, 2, 5, 10, 25] as const;
 export const UNDO_LIMIT = 64;
-export const ENT_STRIDE = 6; // x, y, px, py, species, flags
+export const ENT_STRIDE = 7; // x, y, px, py, species, flags, slot id
 
 /** Surface material of a tile. Order matters: values <= SHALLOW are water. */
 export const enum Ground {

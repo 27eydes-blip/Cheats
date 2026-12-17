@@ -96,6 +96,7 @@ async function boot() {
   const inspect = new InspectPanel(game, (p) => showCodex(game, p));
   const input = new Input(game, canvas);
   input.onInspect = (tx, ty) => inspect.show(tx, ty);
+  input.onTap = (tx, ty) => inspect.tap(tx, ty);
   input.onDenied = () => {
     synth.deny();
     toast("That power awakens in a later age.");

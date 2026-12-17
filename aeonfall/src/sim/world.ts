@@ -124,6 +124,14 @@ export class EntityPool {
   /** Travel target (tile coordinates). */
   readonly tx: Float32Array;
   readonly ty: Float32Array;
+  /** People: job (Job enum), goods carried (resource + 1, 0 none), fight opponent slot (-1 none),
+   * health, birth tick (for age), enemies felled. */
+  readonly job: Uint8Array;
+  readonly carry: Uint8Array;
+  readonly foe: Int32Array;
+  readonly hp: Uint8Array;
+  readonly born: Float32Array;
+  readonly kills: Uint8Array;
   private readonly free: Int32Array;
   private freeTop: number;
   /** Highest slot index + 1 that has ever been used (iteration bound). */
@@ -148,6 +156,12 @@ export class EntityPool {
     this.role = new Uint8Array(cap);
     this.tx = new Float32Array(cap);
     this.ty = new Float32Array(cap);
+    this.job = new Uint8Array(cap);
+    this.carry = new Uint8Array(cap);
+    this.foe = new Int32Array(cap).fill(-1);
+    this.hp = new Uint8Array(cap);
+    this.born = new Float32Array(cap);
+    this.kills = new Uint8Array(cap);
     this.free = new Int32Array(cap);
     // Fill free list so that slot 0 is popped first (deterministic order).
     for (let i = 0; i < cap; i++) this.free[i] = cap - 1 - i;
@@ -160,6 +174,7 @@ export class EntityPool {
       alive: this.alive, species: this.species, x: this.x, y: this.y, px: this.px, py: this.py,
       vx: this.vx, vy: this.vy, age: this.age, energy: this.energy, state: this.state, timer: this.timer,
       home: this.home, role: this.role, tx: this.tx, ty: this.ty,
+      job: this.job, carry: this.carry, foe: this.foe, hp: this.hp, born: this.born, kills: this.kills,
       free: this.free,
     };
   }
@@ -192,6 +207,12 @@ export class EntityPool {
     this.role[id] = 0;
     this.tx[id] = x;
     this.ty[id] = y;
+    this.job[id] = 0;
+    this.carry[id] = 0;
+    this.foe[id] = -1;
+    this.hp[id] = 10;
+    this.born[id] = 0;
+    this.kills[id] = 0;
     if (id + 1 > this.hi) this.hi = id + 1;
     this.count++;
     return id;
@@ -209,14 +230,16 @@ export class EntityPool {
     return lookOf(i);
   }
 
-  /** The tool a person holds; the civ sim may override this (jobs). */
-  toolOf(_i: number, role: number, look: number): number {
+  /** The tool a person holds: their job's tool (or a sack of goods) for citizens. */
+  toolOf(i: number, role: number, look: number): number {
+    if (role === 1) return this.carry[i] ? 7 : this.job[i] <= 4 ? this.job[i] : 0;
     return toolFor(role, look);
   }
 
-  /** Whether a person's tool is mid-stroke this frame. */
-  swingOf(_i: number): boolean {
-    return false;
+  /** Whether a person's tool is in use: working (citizen state 7) or fighting. */
+  swingOf(i: number): boolean {
+    return (this.role[i] === 1 && this.state[i] === 7) || (this.foe[i] >= 0 && this.alive[this.foe[i]] === 1 &&
+      Math.abs(this.x[this.foe[i]] - this.x[i]) + Math.abs(this.y[this.foe[i]] - this.y[i]) < 2.4);
   }
 
   /** Pack live entities into a render buffer (ENT_STRIDE floats each). */
@@ -230,15 +253,17 @@ export class EntityPool {
       out[o++] = this.px[i];
       out[o++] = this.py[i];
       out[o++] = this.species[i];
+      const flagsAt = o++;
       // bit 0 facing left, bit 1 still, bits 2-4 role. Animals: 5-6 colour variant, 7 asleep,
       // 8 winter coat, 9 away (migrated: not drawn), 10 alarmed (fleeing or hunting).
       // Folk: 5-10 look, 11-13 tool, 14 swing (content/folklook.ts).
       const st = this.state[i];
       const role = this.role[i];
       const look = role ? this.lookOf(i) : 0;
-      out[o++] = (this.vx[i] < 0 ? 1 : 0) | (st === 1 || st === 4 || (this.vx[i] === 0 && this.vy[i] === 0) ? 2 : 0) | (role << 2) |
+      out[flagsAt] = (this.vx[i] < 0 ? 1 : 0) | (st === 1 || st === 4 || (this.vx[i] === 0 && this.vy[i] === 0) ? 2 : 0) | (role << 2) |
         (role ? folkBits(look, this.toolOf(i, role, look) as Tool, this.swingOf(i)) :
           (variantOf(i, this.species[i]) << 5) | (st === 4 ? 128 : 0) | (season === 3 ? 256 : 0) | (st === 5 ? 512 : 0) | (st === 2 || st === 3 ? 1024 : 0));
+      out[o++] = i;
     }
     return out;
   }

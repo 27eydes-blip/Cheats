@@ -9,7 +9,7 @@ import { Cover } from "../seasons";
 import type { Civ } from "./civ";
 import { moveMul, nearestLand, walkable } from "./land";
 import { Role } from "./types";
-import { TOWN_R } from "./founding";
+import { ageOf, personSeed, seekFights, stepCitizen, stepFight } from "./people";
 
 const TURNS = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1];
 
@@ -39,7 +39,8 @@ function steer(civ: Civ, i: number, tx: number, ty: number, people: number, spee
       ents.y[i] = ny;
       ents.vx[i] = Math.cos(a);
       ents.vy[i] = Math.sin(a);
-      ents.state[i] = ents.state[i] === 2 ? 2 : 0;
+      // Citizens keep their own day plan (people.ts); others are simply on the move.
+      if (ents.role[i] !== Role.Citizen) ents.state[i] = ents.state[i] === 2 ? 2 : 0;
       return d - sp;
     }
   }
@@ -81,6 +82,11 @@ function followPath(civ: Civ, i: number, path: ArrayLike<number>, speed: number,
 
 export function stepFolk(civ: Civ): void {
   const { ents, world, rng } = civ;
+  // People on foot (not ships) pair off for fights.
+  const folk: number[] = [];
+  for (let i = 0; i < ents.hi; i++) if (ents.alive[i] && ents.role[i] >= Role.Citizen && ents.role[i] <= Role.Raider && ents.species[i] !== SHIP_SPECIES) folk.push(i);
+  seekFights(civ, folk);
+  const steerFn = (i: number, tx: number, ty: number, speed: number) => steer(civ, i, tx, ty, peopleOf(ents.species[i]), speed);
   for (let i = 0; i < ents.hi; i++) {
     if (!ents.alive[i]) continue;
     const role = ents.role[i];
@@ -120,27 +126,14 @@ export function stepFolk(civ: Civ): void {
           ents.kill(i);
           break;
         }
-        // Citizens walk the whole town (its streets reach TOWN_R tiles out), not just the square:
-        // they walk until they get where they were going (or give up), then stop a while.
-        const R = TOWN_R[Math.max(1, Math.min(5, civ.tier[c]))];
-        if (ents.state[i] === 1) {
-          if (ents.timer[i] > 0) {
-            ents.timer[i]--;
-            break;
-          }
-          const far = Math.hypot(ents.x[i] - civ.x[c], ents.y[i] - civ.y[c]) > R;
-          // Somewhere else in town: a random point, inward when they have strayed.
-          const k = far ? 0.5 : 0.95;
-          ents.tx[i] = civ.x[c] + rng.range(-R, R) * k;
-          ents.ty[i] = civ.y[c] + rng.range(-R, R) * k * 0.8;
-          ents.state[i] = 0;
-          ents.timer[i] = 600; // walking budget
+        // Old age: the walker is gone and a younger one will take their place.
+        if (ents.age[i] % 97 === 0 && ageOf(civ, i) > 62 + (personSeed(civ, i) % 24)) {
+          civ.citizens[c]--;
+          ents.kill(i);
+          break;
         }
-        if (ents.timer[i] > 0) ents.timer[i]--;
-        if (steer(civ, i, ents.tx[i], ents.ty[i], people, base * 0.6) < 0.2 || ents.timer[i] === 0) {
-          ents.state[i] = 1;
-          ents.timer[i] = 40 + rng.int(200);
-        }
+        if (stepFight(civ, i, base, steerFn)) break;
+        stepCitizen(civ, i, c, base, steerFn);
         break;
       }
       case Role.Settler: {
@@ -162,6 +155,7 @@ export function stepFolk(civ: Civ): void {
       case Role.Soldier:
       case Role.Raider: {
         const c = ents.home[i];
+        if (sp !== SHIP_SPECIES && stepFight(civ, i, base, steerFn)) break;
         if (sp === SHIP_SPECIES) {
           const war = civ.wars.find((w) => w.id === ents.tx[i]);
           if (!war || ents.state[i] === 2) {

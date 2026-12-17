@@ -53,7 +53,11 @@ export class Camera {
     return [(wx - this.x) * this.z + this.viewW / 2, (wy - this.y) * this.z + this.viewH / 2];
   }
 
+  /** Slot id of the creature or person the camera follows (-1 none); any pan lets go. */
+  following = -1;
+
   panBy(dxScreen: number, dyScreen: number) {
+    this.following = -1;
     this.x -= dxScreen / this.z;
     this.y -= dyScreen / this.z;
     this.clamp();
