@@ -26,6 +26,7 @@ import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
 import { topUp, topUpIfPossible, returnToPool, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
 import { moneyData, ensureMoneySchema } from './money.js';
+import { weeklyData, weeklyEmail, weekFrom } from './weekly.js';
 import { boardData, isHiddenFromCallers } from './board.js';
 import { checkAccess, recentAuditFor } from './checks.js';
 
@@ -529,6 +530,13 @@ export async function handleCc(req, env, ctx, deps = {}) {
   }
 
   // ---------- owners: money (revenue, monthly revenue, caller pay, fees, expenses, profit) ----------
+  // owners only: preview the weekly numbers email for last week (?week=this for the week so far)
+  if (path === '/weekly-report' && m === 'GET') {
+    needAdmin();
+    const now = url.searchParams.get('week') === 'this' ? weekFrom(Date.now(), 1) : Date.now();
+    const d = await weeklyData(env, now);
+    return json({ ok: true, ...weeklyEmail(d, siteUrl(env, req)), data: d });
+  }
   if (path === '/money' && m === 'GET') { needAdmin(); return json({ ok: true, ...(await moneyData(env, { period: url.searchParams.get('period') || 'month' })) }); }
   if (path === '/expenses' && m === 'POST') {
     needAdmin();
