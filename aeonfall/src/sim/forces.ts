@@ -19,10 +19,10 @@ export type ForceId =
 /** Visual effect kinds sent to the renderer (index into Float32 stride FX_STRIDE). */
 export const enum Fx {
   Flash = 1, Explosion = 2, Meteor = 3, Tornado = 4, Rain = 5, Acid = 6, Blizzard = 7,
-  Quake = 8, Ufo = 9, Plague = 10, Sparkle = 11, Gloom = 12, Eruption = 13, Smoke = 14, Bloom = 15,
+  Quake = 8, Ufo = 9, Plague = 10, Sparkle = 11, Gloom = 12, Eruption = 13, Smoke = 14, Bloom = 15, Bolt = 16,
 }
-/** kind, x, y, age, ttl, radius */
-export const FX_STRIDE = 6;
+/** kind, x, y, age, ttl, radius, sx, sy (bolt source) */
+export const FX_STRIDE = 8;
 
 interface Effect {
   k: Fx;
@@ -33,6 +33,9 @@ interface Effect {
   age: number;
   ttl: number;
   r: number;
+  /** Bolt source. */
+  sx?: number;
+  sy?: number;
 }
 
 /** Most tiles that may burn at once (keeps a forest fire from eating the tick budget). */
@@ -120,6 +123,12 @@ export class Forces {
         return true;
     }
     return false;
+  }
+
+  /** A turret bolt from (sx, sy) to (x, y), with a small burst where it lands. */
+  bolt(sx: number, sy: number, x: number, y: number): void {
+    this.effects.push({ k: Fx.Bolt, x, y, vx: 0, vy: 0, age: 0, ttl: 9, r: 1, sx, sy });
+    if (this.effects.length > 200) this.effects.shift();
   }
 
   private fx(k: Fx, x: number, y: number, ttl: number, r: number) {
@@ -662,6 +671,8 @@ export class Forces {
       out[k++] = f.age;
       out[k++] = f.ttl;
       out[k++] = f.r;
+      out[k++] = f.sx ?? 0;
+      out[k++] = f.sy ?? 0;
     }
     return out;
   }

@@ -548,3 +548,33 @@ when zoomed in, and glowing species add a light at night.
     ResizeObserver), so they never cover the toolbar or each other.
   - Toasts are compact and wrap, with at most 3 visible; older ones dim, then fade.
   - The HUD clock wraps instead of clipping.
+
+## 17. The Gloamkin (rim nation)
+
+`src/sim/civ/gloam.ts` holds their rules. Founding: `checkSite` rejects Gloamkin sites
+closer than `RIM_MIN` (0.58 of the half-width) to the world centre, and adds a rim bonus.
+
+They never start fights:
+- `maybeWar` and `tryRaid` return early for a Gloamkin ruler.
+- `answerStrike` declares war back on any raider.
+
+Turrets:
+- Turrets stand on a ring (`ringR(tier)`, `turretXY`); the sim and the renderer share them.
+- Every 10 ticks, and only while a Gloamkin town is at war or being raided, each town fires
+  up to 1 + tier shots at hostile soldiers and raiders within reach.
+- A shot takes 7 hp. Each shot goes into `civ.shots`, and the engine drains it into a
+  `Fx.Bolt` effect (FX_STRIDE is now 8, with the bolt's source).
+- Sieges against them lose `turretSiegeLoss` extra each round, and raids face 1.8× defence.
+
+Seasonal (`gloamSeason`):
+- Unrest is capped at 0.2.
+- Castaways come in from the two most miserable towns.
+- Refugees weight Gloamkin gates at 0.4× distance.
+- The town holds 2.5× max population.
+- 40% of new citizens are of other peoples.
+- Chronicle lines cover the tyrant cult.
+
+Render:
+- `layoutGloamkin` (citygen): the curtain wall, watchtowers, the Eye Spire and the castaway camps.
+- `drawTurrets` (cities.ts).
+- A shadow veil over their territory (territory.ts).

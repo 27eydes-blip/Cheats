@@ -102,6 +102,25 @@ export function drawEffects(
     const t = age / Math.max(1, ttl);
     const seed = (x * 13 + y * 7) | 0;
     switch (kind) {
+      case Fx.Bolt: {
+        // A red turret bolt from a tower's lens to its target, then a spark where it hits.
+        const bx = ox + fx[o + 6] * T;
+        const by = oy + fx[o + 7] * T - 9 * p;
+        if (age < 5) {
+          const n = Math.max(1, Math.round(Math.hypot(sx - bx, sy - by) / p));
+          const head = Math.min(1, (age + 1) / 3);
+          for (let q = 0; q <= n * head; q++) {
+            const u = q / n;
+            ctx.fillStyle = q % 3 === 0 ? "#ffd0d8" : "#ff2040";
+            ctx.fillRect(Math.round(bx + (sx - bx) * u), Math.round(by + (sy - by) * u), p, p);
+          }
+        }
+        if (age >= 2) {
+          ctx.fillStyle = age < 5 ? "#fff3a8" : "rgba(255,32,64,0.7)";
+          disc(ctx, sx, sy - 2 * p, Math.max(1, 3 - (age - 2) * 0.4), p);
+        }
+        break;
+      }
       case Fx.Flash: {
         // A jagged bolt from the sky, bright for a few frames.
         if (age > 10) break;

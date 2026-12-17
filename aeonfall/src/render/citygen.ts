@@ -1651,14 +1651,153 @@ function layoutAshborn(g: Gen) {
   g.art.avenue = { x0: ax - g.R * 0.8, y0: t.y0, x1: ax + g.R * 0.8, y1: t.y0 };
 }
 
+/**
+ * Gloamkin: a black-walled watch-city on the world's rim. A curtain wall ringed with
+ * watchtowers (each with a red lens), the Eye Spire north of the plaza, and a camp of
+ * castaways' shacks crowding the walls outside.
+ */
+function layoutGloamkin(g: Gen) {
+  const { ax, ay, R, tier, rnd } = g;
+  g.ground(1.04, GD);
+  const t = new Town(g, { rowH: 26, plazaW: 12 + tier * 5, plazaH: 13, gap: [2, 4], sideEvery: tier >= 4 ? 56 : 0, avenue: 3 });
+  g.avenueW = 3;
+  t.streets();
+  const r = g.r;
+  // The Eye Spire: a stepped obsidian needle with a glowing red eye near the top.
+  const nb = t.bandAt(t.y0) - 1;
+  const sh = Math.min(44, 20 + tier * 5);
+  if (nb >= 0) {
+    const sp = t.landmark(nb, ax, { w: 12, d: 3, h: 7, roof: "flat", ramp: 0, mirror: false, district: "temple", light: true }, sh + 6);
+    if (sp) {
+      const cx = sp.x + 6;
+      const base = sp.y - sp.h - 1;
+      const eyeY = base - sh + 5;
+      g.post.push(() => {
+        for (let y = 0; y < sh; y++) {
+          const half = y < sh * 0.35 ? 3 : y < sh * 0.65 ? 2 : y < sh * 0.92 ? 1 : 0;
+          for (let x = -half; x <= half; x++) r.set(cx + x, base - y, x < 0 ? g.P[WM] : x > 0 ? g.P[OUT] : g.P[WD], K.Wall);
+          if (y % 7 === 4 && half >= 1) r.set(cx, base - y, g.P[RL], K.Wall);
+        }
+        // The eye: a violet almond with a red iris.
+        if (g.lod) { r.set(cx, eyeY, g.P[AC], K.Detail); return; }
+        for (let x = -3; x <= 3; x++) {
+          const hh = Math.abs(x) <= 1 ? 1 : 0;
+          for (let y = -hh; y <= hh; y++) r.set(cx + x, eyeY + y, g.P[AC2], K.Detail);
+        }
+        r.set(cx, eyeY, g.P[AC], K.Detail);
+        r.set(cx - 1, eyeY, g.P[WIN], K.Detail);
+        r.set(cx + 1, eyeY, g.P[WIN], K.Detail);
+        r.set(cx, eyeY - 2, g.P[RL], K.Detail);
+      });
+      if (!g.lod) {
+        g.art.lights.push({ x: cx, y: eyeY, c: "#ff1a3a", r: 4 });
+        g.art.lights.push({ x: cx, y: eyeY - 3, c: "#a070ff", r: 2.5 });
+      }
+    }
+  }
+  placeLandmarks(g, t);
+  t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
+  t.fill();
+  lamps(g, t);
+  // Curtain wall all round (even hamlets get a palisade), watchtowers every ~14 px.
+  const hw = Math.round(R * 1.05) + 5;
+  const top = t.bands.length ? t.bands[0].top - 4 : ay - R;
+  const bot = t.lines[t.lines.length - 1] + 4;
+  const wall = g.P[WM], wl = g.P[WL], wd = g.P[WD], dark = g.P[OUT];
+  const towers: [number, number][] = [];
+  const step = tier >= 3 ? 12 : 16;
+  for (let x = -hw; x <= hw; x += step) { towers.push([ax + x, top + 1]); if (Math.abs(x) > 6) towers.push([ax + x, bot + 1]); }
+  for (let y = top + step; y < bot - 4; y += step) { towers.push([ax - hw, y]); towers.push([ax + hw, y]); }
+  towers.push([ax + hw, top + 1], [ax + hw, bot + 1]);
+  g.take(ax - hw - 1, top - 2, ax + hw + 1, top + 1);
+  g.post.push(() => {
+    for (let x = -hw; x <= hw; x++) {
+      r.set(ax + x, top, wall, K.Wall);
+      r.set(ax + x, top + 1, dark, K.Wall);
+      if (((x + hw) & 1) === 0) r.set(ax + x, top - 1, wd, K.Wall);
+      if (Math.abs(x) <= 3) continue; // the gate
+      r.set(ax + x, bot - 1, wl, K.Wall);
+      r.set(ax + x, bot, wall, K.Wall);
+      r.set(ax + x, bot + 1, dark, K.Wall);
+      if (((x + hw) & 1) === 0) r.set(ax + x, bot - 2, wd, K.Wall);
+    }
+    for (let y = top; y <= bot + 1; y++) {
+      r.set(ax - hw, y, wd, K.Wall);
+      r.set(ax - hw + 1, y, wall, K.Wall);
+      r.set(ax + hw - 1, y, wall, K.Wall);
+      r.set(ax + hw, y, dark, K.Wall);
+    }
+    const th = tier >= 4 ? 11 : 8;
+    for (const [tx, ty] of towers) {
+      // Slim tower: a dark shaft, a wider lantern room, a pointed cap and a red lens.
+      r.rect(tx - 1, ty - th, 3, th + 1, wall, K.Wall);
+      r.rect(tx + 1, ty - th, 1, th + 1, dark, K.Wall);
+      r.rect(tx - 2, ty - th - 3, 5, 3, wd, K.Wall);
+      r.set(tx, ty - th - 2, g.P[AC], K.Detail);
+      r.set(tx - 2, ty - th - 4, g.P[RM], K.Roof);
+      r.rect(tx - 1, ty - th - 5, 3, 2, g.P[RM], K.Roof);
+      r.set(tx, ty - th - 6, g.P[RL], K.Roof);
+    }
+    // Gate: two dark pylons and a lintel with an eye sigil.
+    for (const gx of [ax - 6, ax + 4]) {
+      r.rect(gx, bot - 10, 3, 12, wall, K.Wall);
+      r.rect(gx + 2, bot - 10, 1, 12, dark, K.Wall);
+    }
+    r.rect(ax - 6, bot - 11, 13, 2, wd, K.Wall);
+    r.set(ax, bot - 10, g.P[AC], K.Detail);
+  });
+  if (!g.lod) {
+    const th = tier >= 4 ? 11 : 8;
+    for (const [tx, ty] of towers) g.art.lights.push({ x: tx, y: ty - th - 2, c: "#ff2040", r: 1.5 });
+  }
+  // The castaways' camp: patched shacks and lean-tos crowding outside the walls.
+  const camp = (x0: number, x1: number, y0: number, y1: number, n: number) => {
+    for (let k = 0; k < n; k++) {
+      const x = Math.round(x0 + rnd() * (x1 - x0));
+      const y = Math.round(y0 + rnd() * (y1 - y0));
+      const w = 4 + Math.floor(rnd() * 3);
+      // Patched, faded cloth and boards (lighter than the black town, so the camp reads).
+      const walls = [g.P[WL], g.P[TRIM], g.P[RL]];
+      const roofs = [g.P[BL], g.P[RM], g.P[TRIM], g.P[AC2]];
+      const a = walls[Math.floor(rnd() * walls.length)];
+      const b = roofs[Math.floor(rnd() * roofs.length)];
+      const lean = rnd() < 0.5;
+      g.post.push(() => {
+        if (lean) {
+          // Lean-to: a sloped sheet over a pole.
+          for (let j = 0; j < w; j++) r.rect(x + j, y - Math.floor((w - j) * 0.7), 1, Math.floor((w - j) * 0.7) + 1, (j & 1) ? a : b, K.Roof);
+          r.set(x, y - Math.floor(w * 0.7) - 1, dark, K.Detail);
+        } else {
+          // Shack: patched walls, a slanted roof, a dark doorway.
+          r.rect(x, y - 3, w, 4, a, K.Wall);
+          r.rect(x + w - 1, y - 3, 1, 4, dark, K.Wall);
+          r.rect(x - 1, y - 5, w + 1, 2, b, K.Roof);
+          r.set(x + 1, y - 1, dark, K.Wall);
+          r.set(x + 1, y, dark, K.Wall);
+        }
+      });
+      if (!g.lod && rnd() < 0.35) {
+        g.art.lights.push({ x: x + 2, y: y + 1, c: "#ff9a40", r: 1.5 });
+        if (rnd() < 0.5) g.art.smoke.push({ x: x + 2, y: y - 4 });
+      }
+    }
+  };
+  const n = 3 + tier * 3;
+  camp(ax - hw - 26, ax - hw - 7, top + 6, bot + 2, n >> 1);
+  camp(ax + hw + 6, ax + hw + 22, top + 6, bot + 2, n >> 1);
+  camp(ax - hw + 2, ax + hw - 8, bot + 9, bot + 20, n);
+  g.flag(t.plaza.x1 - 3, t.plaza.y1, 10, true);
+  g.art.avenue = { x0: ax, y0: t.y0, x1: ax, y1: t.lines[t.lines.length - 1] };
+}
+
 const LAYOUT: Record<CityStyle, (g: Gen) => void> = {
-  stonekin: layoutStonekin, tidewrights: layoutTidewrights, greenfolk: layoutGreenfolk, dunewalkers: layoutDunewalkers, ashborn: layoutAshborn,
+  stonekin: layoutStonekin, tidewrights: layoutTidewrights, greenfolk: layoutGreenfolk, dunewalkers: layoutDunewalkers, ashborn: layoutAshborn, gloamkin: layoutGloamkin,
 };
 
 function makeGen(style: CityStyle, tier: number, variant: number, dir: number, opts: ArtOpts): Gen {
   const R = TIER_R[tier];
-  const top = style === "ashborn" ? 40 + tier * 6 : 44;
-  const side = style === "tidewrights" ? R * 2 + 20 : 30;
+  const top = style === "ashborn" || style === "gloamkin" ? 40 + tier * 6 : 44;
+  const side = style === "tidewrights" ? R * 2 + 20 : style === "gloamkin" ? 40 : 30;
   const w = R * 2 + side * 2;
   const h = R * 2 + side * 2 + top;
   return new Gen(style, tier, R, rand(variant * 7919 + tier * 104729 + style.length * 31 + 1), dir, w, h, Math.floor(w / 2), top + side + R, opts);
@@ -1834,6 +1973,19 @@ export const CITY_ICONS: Record<CityStyle, string[]> = {
     "BbB.BBB.BbB",
     "BBB.BbB.BBB",
     "BBBBBBBBBBB",
+    "...........",
+  ],
+  gloamkin: [ // the watching eye above a black tower
+    "...........",
+    "..BBBBBBB..",
+    ".BBbbbbbBB.",
+    "BBbbBBBbbBB",
+    ".BBbbbbbBB.",
+    "..BBBBBBB..",
+    "....BBB....",
+    "....BbB....",
+    "....BBB....",
+    "...BBBBB...",
     "...........",
   ],
 };

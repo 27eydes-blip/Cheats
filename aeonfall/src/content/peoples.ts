@@ -1,5 +1,5 @@
 /**
- * The five peoples, loaded from peoples.json. Pure data + small derived tables; safe to import from
+ * The six peoples, loaded from peoples.json. Pure data + small derived tables; safe to import from
  * the worker, the main thread and tests.
  */
 import { GROUND_NAMES } from "../sim/constants";
@@ -10,7 +10,7 @@ export const SKILL_KEYS = ["mining", "smithing", "farming", "sailing", "trade", 
 export type ValueKey = (typeof VALUE_KEYS)[number];
 export type SkillKey = (typeof SKILL_KEYS)[number];
 export type WarStyle = "walls" | "naval" | "ambush" | "mounted" | "fire";
-export type CityStyle = "stonekin" | "tidewrights" | "greenfolk" | "dunewalkers" | "ashborn";
+export type CityStyle = "stonekin" | "tidewrights" | "greenfolk" | "dunewalkers" | "ashborn" | "gloamkin";
 
 export interface Opinion {
   tag: string;
@@ -62,6 +62,7 @@ export const enum People {
   Greenfolk = 2,
   Dunewalkers = 3,
   Ashborn = 4,
+  Gloamkin = 5,
 }
 
 export function extra(p: PeopleDef, key: string): number {

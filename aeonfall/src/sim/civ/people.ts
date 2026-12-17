@@ -7,7 +7,7 @@
  * 8 carrying goods home, 9 out wandering or travelling. Anyone with a `foe` is fighting.
  */
 import { PEOPLES, personName } from "../../content/peoples";
-import { FOLK_SPECIES_BASE } from "../../content/species";
+import { peopleOfSpecies } from "../../content/species";
 import { DAY_TICKS } from "../agents";
 import { TICKS_PER_YEAR } from "../calendar";
 import { Feature, Ground } from "../constants";
@@ -65,7 +65,7 @@ export function ageOf(civ: Civ, i: number): number {
 }
 
 export function nameOf(civ: Civ, i: number): string {
-  const people = civ.ents.species[i] - FOLK_SPECIES_BASE;
+  const people = peopleOfSpecies(civ.ents.species[i]);
   return personName(Math.max(0, Math.min(PEOPLES.length - 1, people)), personSeed(civ, i));
 }
 
@@ -349,7 +349,7 @@ export function stepFight(civ: Civ, i: number, base: number, steer: Steer): bool
   ents.vx[i] = dx >= 0 ? 0.001 : -0.001;
   ents.vy[i] = 0;
   if ((civ.tick + i * 7) % (12 + (i % 8)) !== 0) return true;
-  const people = Math.max(0, ents.species[i] - FOLK_SPECIES_BASE);
+  const people = Math.max(0, peopleOfSpecies(ents.species[i]));
   const atk = PEOPLES[people]?.war.attack ?? 1;
   const armed = ents.role[i] === Role.Soldier || ents.role[i] === Role.Raider;
   let hit = (armed ? 0.55 : 0.3) * Math.min(1.5, atk);

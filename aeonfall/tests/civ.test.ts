@@ -73,10 +73,10 @@ function factor(civ: Civ, a: number, b: number, f: Factor): number {
 }
 
 describe("peoples content", () => {
-  it("validates, and has five peoples with distinct styles and skills in range", () => {
+  it("validates, and has six peoples with distinct styles and skills in range", () => {
     expect(validatePeoples()).toEqual([]);
-    expect(PEOPLES.length).toBe(5);
-    expect(new Set(PEOPLES.map((p) => p.cityStyle)).size).toBe(5);
+    expect(PEOPLES.length).toBe(6);
+    expect(new Set(PEOPLES.map((p) => p.cityStyle)).size).toBe(6);
     for (const p of PEOPLES) {
       for (const v of Object.values(p.skills)) {
         expect(v).toBeGreaterThanOrEqual(0.3);
@@ -91,7 +91,7 @@ describe("peoples content", () => {
 
   it("each people excels at something different", () => {
     const best = PEOPLES.map((p) => Object.entries(p.skills).sort((a, b) => b[1] - a[1])[0][0]);
-    expect(new Set(best).size).toBe(5);
+    expect(new Set(best).size).toBe(6);
   });
 
   it("static attitudes are explained by named parts", () => {

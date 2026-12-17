@@ -10,6 +10,7 @@ import { TICKS_PER_YEAR } from "../calendar";
 import { Feature, Ground } from "../constants";
 import type { Civ } from "./civ";
 import { seaCost } from "./path";
+import { answerStrike, turretSiegeLoss, watchRaidMul } from "./gloam";
 import { addFactor, strength } from "./relations";
 import { Factor, MAX_CITIES, NF, NR, RelTier, Res, Role } from "./types";
 
@@ -124,6 +125,9 @@ export function declareWar(civ: Civ, a: number, b: number, reason: string, incit
   addFactor(civ, b, a, Factor.History, -12, -80);
   addFactor(civ, a, b, Factor.History, -5, -80);
   civ.log("war", `${cap(civ.label(a))} declared war on ${civ.label(b)}${reason ? ` over ${reason}` : ""}.`, a, b);
+  if (civ.ruler[b] === People.Gloamkin && civ.ruler[a] !== People.Gloamkin) {
+    civ.log("gloam", `The red lenses of ${civ.name(b)} turned toward ${civ.name(a)}. The towers are awake.`, b, a);
+  }
   // Breaking faith with a friend: the honourable remember.
   if (wasFriend) {
     for (let c = 0; c < MAX_CITIES; c++) {
@@ -203,7 +207,7 @@ export function stepWars(civ: Civ): void {
     const atk = civ.army[a] * attackMul(civ, a, b, w.naval) * Math.max(0.1, w.ma) * supply;
     const dm = defenseMul(civ, b);
     const def = (civ.army[b] + allyAid(civ, b, a)) * dm * Math.max(0.1, w.mb) + 1;
-    const lossA = def * 0.05;
+    const lossA = def * 0.05 + turretSiegeLoss(civ, b);
     const lossB = (atk * 0.05) / Math.max(1, dm * 0.6); // walls and woods shelter the defenders
     civ.army[a] = Math.max(0, civ.army[a] - lossA);
     civ.army[b] = Math.max(0, civ.army[b] - lossB);
@@ -247,7 +251,7 @@ function burn(civ: Civ, a: number, b: number): void {
 
 /** Hungry warlike cities (and Dunewalker riders) raid weak neighbours. */
 export function tryRaid(civ: Civ, a: number, starving: boolean): void {
-  if (civ.tick < civ.raidT[a] || civ.pop[a] < 15) return;
+  if (civ.tick < civ.raidT[a] || civ.pop[a] < 15 || civ.ruler[a] === People.Gloamkin) return;
   const R = PEOPLES[civ.ruler[a]];
   const raiders = extra(R, "raiding") > 1;
   if (!raiders && !(starving && R.skills.warfare >= 1.1)) return;
@@ -288,7 +292,7 @@ export function stepRaids(civ: Civ): void {
     if (civ.tick < r.arrive) continue;
     civ.raids.splice(civ.raids.indexOf(r), 1);
     const atk = r.size * attackMul(civ, a, b, false) * (PEOPLES[civ.ruler[a]].war.style === "mounted" ? 1.3 : 1);
-    const def = civ.army[b] * defenseMul(civ, b) * 0.8 + 1;
+    const def = civ.army[b] * defenseMul(civ, b) * 0.8 * watchRaidMul(civ, b) + 1;
     if (atk > def) {
       let loot = 0;
       for (const res of [Res.Food, Res.Goods]) {
@@ -308,6 +312,7 @@ export function stepRaids(civ: Civ): void {
       civ.log("raid", `Raiders from ${civ.name(a)} were driven off by ${civ.name(b)}.`, a, b);
     }
     civ.recallTroops(a, Role.Raider);
+    answerStrike(civ, b, a, (x, y, why) => declareWar(civ, x, y, why));
   }
 }
 

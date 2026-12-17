@@ -142,6 +142,16 @@ const FOLK: Record<string, string[]> = {
     "..KKKK..",
     "..K..K..",
   ],
+  gloamkin: [ // deep black hood, red eyes, violet robe
+    "..xxxx..",
+    ".xxxxxx.",
+    ".xrkkrx.",
+    ".xxkkxx.",
+    "xPPxPPPx",
+    ".PPPPPP.",
+    "..PPPP..",
+    "..x..x..",
+  ],
 };
 
 function walk(rows: string[]): [string[], string[]] {
@@ -222,6 +232,7 @@ export const CREATURE_DOT: Record<string, string> = {
   greenfolk: "#8ae86a",
   dunewalkers: "#ffb060",
   ashborn: "#ff6a3a",
+  gloamkin: "#e8203a",
   caravan: "#e0c080",
   ship: "#ffffff",
 };

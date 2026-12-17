@@ -214,7 +214,8 @@ export const DEMOCRATIC = (type: string) => GOV_TYPES[type]?.democratic === true
 export const AUTHORITARIAN = (type: string) => type === "autocracy" || type === "oneparty" || type === "junta";
 
 export function govTitle(p: Polity): string {
-  return GOV.titles[p.type] ?? "Ruler";
+  const own = (GOV as { peopleTitles?: Record<string, Record<string, string>> }).peopleTitles?.[PEOPLES[p.people]?.key]?.[p.type];
+  return own ?? GOV.titles[p.type] ?? "Ruler";
 }
 
 // ---------------------------------------------------------------- legitimacy & stability math

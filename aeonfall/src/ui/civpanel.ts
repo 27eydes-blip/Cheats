@@ -110,6 +110,8 @@ export class CityPanel {
       head,
       flags.length ? h("div", { class: "flags" }, ...flags.map((f) => h("span", { class: "flag" }, f))) : null,
       row("Population", `${c.pop} / ${c.maxPop}`),
+      c.ruler === 5 ? row("Castaways", `${c.castaways} sheltered behind the walls`) : null,
+      c.ruler === 5 ? row("The Watch", `${c.turretKills} intruders shot by the towers`) : null,
       row("Happiness", bar(c.happiness, 0, 1, c.happiness > 0.6 ? "#5af06e" : c.happiness > 0.4 ? "#f2c94c" : "#f05a3a")),
       row("Unrest", bar(c.unrest, 0, 1, "#f05a3a")),
       row("Army", `${c.army} · morale ${Math.round(c.morale * 100)}%`),

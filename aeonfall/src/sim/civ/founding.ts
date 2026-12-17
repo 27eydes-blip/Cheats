@@ -41,6 +41,9 @@ export interface CityPos {
   y: number;
 }
 
+/** Gloamkin towns only stand this far out (fraction of the half-width from the world's centre). */
+export const RIM_MIN = 0.58;
+
 /** Evaluate founding a city of `people` at tile (x, y). */
 export function checkSite(
   world: World, cities: readonly CityPos[], people: number, x: number, y: number, desperate = false,
@@ -119,6 +122,12 @@ export function checkSite(
   if (winterT < 0.22) {
     const cold = extra(P, "coldSurvival");
     parts.cold = -12 / cold - (people === People.Dunewalkers ? 8 : 0);
+  }
+  if (people === People.Gloamkin) {
+    // The rim folk live far from the world's heart.
+    const rr = Math.hypot(x - world.w / 2, y - world.h / 2) / (Math.min(world.w, world.h) / 2);
+    if (rr < RIM_MIN && !desperate) return bad("too near the heart of the world");
+    parts.rim = Math.min(25, (rr - RIM_MIN) * 60);
   }
   if (g === Ground.Mountain || g === Ground.Hills) parts.slope = people === People.Stonekin ? 6 : -4;
   const score = Object.values(parts).reduce((a, b) => a + b, 0);

@@ -188,6 +188,7 @@ function cap(s: string): string {
 }
 
 function maybeWar(civ: Civ, a: number, b: number, tier: RelTier, ps: number): void {
+  if (civ.ruler[a] === People.Gloamkin) return; // the rim never strikes first
   const L = civ.leaderArch(a);
   let warsA = 0;
   for (const w of civ.wars) if (w.a === a || w.b === a) warsA++;

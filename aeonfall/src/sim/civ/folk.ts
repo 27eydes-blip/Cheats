@@ -3,7 +3,7 @@
  * soldiers and raiders march, caravans follow roads and ships follow sea lanes. Terrain, roads,
  * snow and floods change their speed (land.ts moveMul).
  */
-import { SPECIES, SHIP_SPECIES, FOLK_SPECIES_BASE } from "../../content/species";
+import { SPECIES, SHIP_SPECIES, peopleOfSpecies } from "../../content/species";
 import { Ground } from "../constants";
 import { Cover } from "../seasons";
 import type { Civ } from "./civ";
@@ -14,7 +14,7 @@ import { ageOf, personSeed, seekFights, stepCitizen, stepFight } from "./people"
 const TURNS = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1];
 
 function peopleOf(sp: number): number {
-  return sp - FOLK_SPECIES_BASE;
+  return peopleOfSpecies(sp);
 }
 
 /** Step toward (tx, ty), steering around obstacles. Returns remaining distance. */

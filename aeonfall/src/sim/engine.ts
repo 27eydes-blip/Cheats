@@ -111,6 +111,9 @@ export class Engine {
     this.stepWorld();
     this.eco.step(this.tick, this.rngAgents);
     this.civ.step(this.tick);
+    const s = this.civ.shots;
+    for (let k = 0; k + 3 < s.length; k += 4) this.forces.bolt(s[k], s[k + 1], s[k + 2], s[k + 3]);
+    s.length = 0;
     this.forces.step(this.tick, this.rngForces);
     if (this.forces.terrainEdited) {
       this.forces.terrainEdited = false;

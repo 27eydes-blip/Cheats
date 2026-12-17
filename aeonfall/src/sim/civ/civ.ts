@@ -6,7 +6,7 @@
 import { PEOPLES, People, extra, personName, placeName } from "../../content/peoples";
 import { ANIMAL, ANIMAL_LIST, variantOf } from "../../content/animals";
 import { habitatOk } from "../agents";
-import { FOLK_SPECIES_BASE, CARAVAN_SPECIES, SHIP_SPECIES } from "../../content/species";
+import { folkSpecies, CARAVAN_SPECIES, SHIP_SPECIES } from "../../content/species";
 import { TICKS_PER_SEASON, TICKS_PER_YEAR } from "../calendar";
 import { Feature, Ground } from "../constants";
 import type { Rng } from "../rng";
@@ -23,6 +23,7 @@ import {
 } from "./types";
 import { declareWar, endWar, stepRaids, stepWars, tryRaid, type Raid, type War, warBetween } from "./war";
 import { stepFolk } from "./folk";
+import { GLOAM_POP_MUL, citizenSpecies, gloamSeason, isGloam, stepTurrets } from "./gloam";
 import { AUTHORITARIAN, DEMOCRATIC, FACTIONS, GOV_TYPES, Politics, STAGE_NAMES, govTitle, type PolEnv } from "./gov";
 import { REP, DOMINANT, partyDef, wingDef, houseTotals, senateTotals, citizenParty } from "./republic";
 import { staticAttitude } from "../../content/peoples";
@@ -102,6 +103,12 @@ export class Civ {
   readonly raidedT = new Int32Array(MAX_CITIES).fill(-1e9);
   readonly expandT = new Int32Array(MAX_CITIES);
   readonly raidT = new Int32Array(MAX_CITIES);
+  /** Castaways taken in (Gloamkin towns). */
+  readonly castaways = new Float32Array(MAX_CITIES);
+  /** Hostile marchers shot by a town's turrets. */
+  readonly turretKills = new Int32Array(MAX_CITIES);
+  /** Turret bolts fired this tick (sx, sy, tx, ty)…, drained by the engine into effects. */
+  shots: number[] = [];
   readonly harbor = new Int32Array(MAX_CITIES).fill(-1);
   readonly dir = new Uint8Array(MAX_CITIES);
   readonly flags = new Uint8Array(MAX_CITIES);
@@ -178,7 +185,8 @@ export class Civ {
     let bd = Infinity;
     for (let k = 0; k < MAX_CITIES; k++) {
       if (!this.alive[k] || k === c || this.politics.cityPol[k] === pc) continue;
-      const d = this.dist(c, k);
+      // The rim takes in anyone: refugees head for Gloamkin gates first.
+      const d = this.dist(c, k) * (isGloam(this, k) ? 0.4 : 1);
       if (d < bd) {
         bd = d;
         best = k;
@@ -189,6 +197,7 @@ export class Civ {
     this.pop[c] -= m;
     if (best >= 0) {
       this.pop[best] += m * 0.8;
+      if (isGloam(this, best)) this.castaways[best] += m * 0.8;
       this.log("refugees", `${Math.round(m)} refugees from ${this.name(c)} reach ${this.name(best)}.`, c, best);
     }
   }
@@ -222,7 +231,7 @@ export class Civ {
   }
 
   maxPop(c: number): number {
-    return BASE_MAX_POP * extra(PEOPLES[this.people[c]], "settlement");
+    return BASE_MAX_POP * extra(PEOPLES[this.people[c]], "settlement") * (isGloam(this, c) ? GLOAM_POP_MUL : 1);
   }
 
   dist(a: number, b: number): number {
@@ -330,6 +339,8 @@ export class Civ {
     this.blessT[c] = 0;
     this.curseT[c] = 0;
     this.raidedT[c] = -1e9;
+    this.castaways[c] = 0;
+    this.turretKills[c] = 0;
     this.expandT[c] = this.tick + TICKS_PER_YEAR * 2;
     this.raidT[c] = this.tick + TICKS_PER_YEAR;
     this.citizens[c] = 0;
@@ -406,7 +417,7 @@ export class Civ {
       const sx = x + this.rng.range(-1.2, 1.2);
       const sy = y + this.rng.range(-1.2, 1.2);
       if (!folkPassable(world, people, sx, sy)) continue;
-      const id = this.ents.spawn(FOLK_SPECIES_BASE + people, sx, sy);
+      const id = this.ents.spawn(folkSpecies(people), sx, sy);
       if (id < 0) break;
       this.ents.role[id] = Role.Settler;
       newPerson(this, id, Role.Settler, -1);
@@ -472,7 +483,7 @@ export class Civ {
       const sx = this.x[c] + this.rng.range(-R, R);
       const sy = this.y[c] + this.rng.range(-R, R) * 0.8;
       if (!folkPassable(world, this.people[c], sx, sy)) continue;
-      const id = this.ents.spawn(FOLK_SPECIES_BASE + this.people[c], sx, sy);
+      const id = this.ents.spawn(citizenSpecies(this, c), sx, sy);
       if (id < 0) return -1;
       this.ents.role[id] = Role.Citizen;
       this.ents.home[id] = c;
@@ -488,7 +499,7 @@ export class Civ {
     for (let k = 0; k < n * 4 && n > 0; k++) {
       const sx = this.x[a] + this.rng.range(-2, 2);
       const sy = this.y[a] + this.rng.range(-2, 2);
-      const sp = ship ? SHIP_SPECIES : FOLK_SPECIES_BASE + this.people[a];
+      const sp = ship ? SHIP_SPECIES : folkSpecies(this.people[a]);
       if (!ship && !folkPassable(this.world, this.people[a], sx, sy)) continue;
       const id = this.ents.spawn(sp, ship ? this.harborX(a) : sx, ship ? this.harborY(a) : sy);
       if (id < 0) return;
@@ -537,7 +548,11 @@ export class Civ {
       stepWars(this);
       stepRaids(this);
     }
-    if (tick % TICKS_PER_SEASON === 0) this.seasonal();
+    stepTurrets(this);
+    if (tick % TICKS_PER_SEASON === 0) {
+      this.seasonal();
+      gloamSeason(this);
+    }
     if (tick % TICKS_PER_SEASON === 150) this.tendLivestock();
     this.politics.step(tick);
     if (this.pathQueue.length) this.buildRoute(this.pathQueue.shift()!);
@@ -1136,6 +1151,7 @@ export class Civ {
     return {
       id: c, name: this.name(c), people: this.people[c], ruler: this.ruler[c], blended: !!this.blended[c],
       tier: this.tier[c], pop: Math.round(this.pop[c]), maxPop: Math.round(this.maxPop(c)),
+      castaways: Math.round(this.castaways[c]), turretKills: this.turretKills[c],
       happiness: this.happiness[c], unrest: this.unrest[c], res, prod, army: Math.round(this.army[c]),
       morale: this.morale[c], specialty: RES_NAMES[spec], founded: this.founded[c], flags: this.flags[c], needs,
       leader: {
@@ -1189,7 +1205,7 @@ export class Civ {
     const home = an ? (an.cls === "livestock" ? e.home[best] : -1) : e.role[best] && e.role[best] < Role.Caravan ? e.home[best] : -1;
     const info: EntityInfo = { id: best, species: e.species[best], role: e.role[best], home, homeName: home >= 0 && this.alive[home] ? this.name(home) : "" };
     const p = home >= 0 ? this.politics.polityOf(home) : undefined;
-    if (p?.rep && !p.rep.suspended && e.species[best] === FOLK_SPECIES_BASE + p.people) {
+    if (p?.rep && !p.rep.suspended && e.species[best] === folkSpecies(p.people)) {
       // A stable per-person hash, so the same citizen keeps the same party until the district shifts.
       const hash = (n: number) => (((Math.imul(n | 0, 2246822519) ^ (n >>> 13)) >>> 0) % 100000) / 100000;
       const cp = citizenParty(p.rep, home, best, hash);
@@ -1307,7 +1323,7 @@ export class Civ {
       army: this.army, morale: this.morale, tier: this.tier, res: this.res, prod: this.prod, leader: this.leader,
       leaderAge: this.leaderAge, leaderLife: this.leaderLife, leaderSeed: this.leaderSeed, nameSeed: this.nameSeed,
       founded: this.founded, blessT: this.blessT, curseT: this.curseT, raidedT: this.raidedT, expandT: this.expandT,
-      raidT: this.raidT, harbor: this.harbor, dir: this.dir, flags: this.flags, citizens: this.citizens,
+      raidT: this.raidT, castaways: this.castaways, turretKills: this.turretKills, harbor: this.harbor, dir: this.dir, flags: this.flags, citizens: this.citizens,
       factors: this.factors, score: this.score, pairTier: this.pairTier, tradeVol: this.tradeVol,
       magicBought: this.magicBought, felled: this.felled,
     };

@@ -60,6 +60,7 @@ export const POWERS: PowerDef[] = [
   { id: "folk_greenfolk", name: "Greenfolk", tab: "peoples", icon: "folk_greenfolk", desc: "Settle a band of forest healers. They guard the woods jealously.", milestone: 4, kind: "settlers", people: 2 },
   { id: "folk_dunewalkers", name: "Dunewalkers", tab: "peoples", icon: "folk_dunewalkers", desc: "Settle a band of desert riders. Their camps follow the water.", milestone: 4, kind: "settlers", people: 3 },
   { id: "folk_ashborn", name: "Ashborn", tab: "peoples", icon: "folk_ashborn", desc: "Settle a band of fire-mages. They thrive by the vents and hate the cold.", milestone: 4, kind: "settlers", people: 4 },
+  { id: "folk_gloamkin", name: "Gloamkin", tab: "peoples", icon: "folk_gloamkin", desc: "Settle a band of hooded watchers. They keep to the rim, never strike first, and destroy whoever does.", milestone: 4, kind: "settlers", people: 5 },
   // Creatures
   { id: "sp_mystery", name: "???", tab: "creatures", icon: "mystery", desc: "Something stirs at the ley lines.", milestone: 3, kind: "soon", discoverable: true },
   ...ANIMAL_LIST.map((a): PowerDef => ({

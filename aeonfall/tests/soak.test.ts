@@ -96,7 +96,7 @@ describe("soak", () => {
       }
       wars += civ.chronicle.filter((ev) => ev.kind === "war").length + warsSeen;
     }
-    expect(peoplesSeen.size).toBe(5);
+    expect(peoplesSeen.size).toBe(6);
     expect(alliances).toBeGreaterThan(0);
     expect(wars).toBeGreaterThan(0);
   });

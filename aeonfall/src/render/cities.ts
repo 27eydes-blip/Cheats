@@ -4,7 +4,8 @@
  */
 import type { TownSpec } from "./townfolk";
 import { pixelHalo } from "./halo";
-import { PEOPLES } from "../content/peoples";
+import { PEOPLES, People } from "../content/peoples";
+import { turretCount, turretXY } from "../sim/civ/gloam";
 import { CityFlag, type CityView, type CivView, MAX_CITIES, type RuinView } from "../sim/civ/types";
 import { CITY_ICONS, type CityArt, cityArt, ruinArt, TIER_R } from "./citygen";
 import { drawCityLights, drawDust, drawLife, dustAt } from "./citylife";
@@ -188,6 +189,7 @@ export class CityLayer {
         ctx.drawImage(ic, Math.round(sx - (ic.width * s) / 2), Math.round(sy - ic.height * s + s), ic.width * s, ic.height * s);
         ctx.globalAlpha = 1;
       }
+      if (mid > 0 && c.ruler === People.Gloamkin) drawTurrets(ctx, c, ox, oy, z, time);
       if (c.id === this.selected) {
         ctx.strokeStyle = "#fff3a8";
         ctx.lineWidth = Math.max(1, dpr);
@@ -516,6 +518,49 @@ export class CityLayer {
         ctx.fillRect(Math.round(bx + bw + 3 * dpr + k * (fs * 0.7 + dpr)), Math.round(sy + dpr), Math.round(fs * 0.7 - dpr), Math.round(fs * 0.7 - dpr));
         k++;
       }
+    }
+  }
+}
+
+/**
+ * The Gloamkin watchtower turrets on the ring around their towns (same spots the sim shoots
+ * from): a slim black tower, a lantern room with a red lens that blinks, and a slowly sweeping
+ * searchlight.
+ */
+function drawTurrets(ctx: CanvasRenderingContext2D, c: { id: number; x: number; y: number; tier: number }, ox: number, oy: number, z: number, time: number) {
+  const n = turretCount(c.tier);
+  const p = z;
+  for (let k = 0; k < n; k++) {
+    const [tx, ty] = turretXY(c.x, c.y, c.tier, c.id, k);
+    const bx = Math.round(ox + tx * TILE_PX * z);
+    const by = Math.round(oy + ty * TILE_PX * z);
+    // Searchlight: a faint red wedge that sweeps.
+    const a = time / 1400 + k * 1.7 + c.id;
+    ctx.fillStyle = "rgba(255,40,64,0.10)";
+    ctx.beginPath();
+    ctx.moveTo(bx, by - 9 * p);
+    ctx.lineTo(bx + Math.cos(a - 0.22) * 26 * p, by - 9 * p + Math.sin(a - 0.22) * 18 * p + 9 * p);
+    ctx.lineTo(bx + Math.cos(a + 0.22) * 26 * p, by - 9 * p + Math.sin(a + 0.22) * 18 * p + 9 * p);
+    ctx.closePath();
+    ctx.fill();
+    // Shadow, shaft, lantern room, cap.
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.fillRect(bx - 2 * p, by, 5 * p, p);
+    ctx.fillStyle = "#0d0b14";
+    ctx.fillRect(bx - 2 * p, by - 8 * p, 5 * p, 9 * p);
+    ctx.fillStyle = "#2c2a38";
+    ctx.fillRect(bx - p, by - 7 * p, 2 * p, 7 * p);
+    ctx.fillStyle = "#46425a";
+    ctx.fillRect(bx - 3 * p, by - 11 * p, 7 * p, 3 * p);
+    ctx.fillStyle = "#3a2458";
+    ctx.fillRect(bx - 2 * p, by - 13 * p, 5 * p, 2 * p);
+    ctx.fillRect(bx, by - 14 * p, p, p);
+    const on = ((time / 400 + k * 0.6) % 3) < 2.4;
+    ctx.fillStyle = on ? "#ff2040" : "#7a1f2b";
+    ctx.fillRect(bx, by - 10 * p, p, p);
+    if (on) {
+      ctx.fillStyle = "rgba(255,32,64,0.35)";
+      ctx.fillRect(bx - p, by - 11 * p, 3 * p, 3 * p);
     }
   }
 }

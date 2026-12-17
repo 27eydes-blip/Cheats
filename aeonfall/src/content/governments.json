@@ -516,6 +516,10 @@
       "autocracy": 0.35,
       "theocracy": 0.3,
       "oligarchy": 0.35
+    },
+    "gloamkin": {
+      "autocracy": 0.65,
+      "theocracy": 0.35
     }
   },
   "titles": {
@@ -592,6 +596,18 @@
         "name": "Obsidian Circle",
         "color": "#6a4f8f"
       }
+    ],
+    "gloamkin": [
+      {
+        "key": "eye",
+        "name": "Order of the Unblinking Eye",
+        "color": "#b01a3a"
+      },
+      {
+        "key": "veil",
+        "name": "Keepers of the Veil",
+        "color": "#4a3a6a"
+      }
     ]
   },
   "movementWords": {
@@ -658,5 +674,11 @@
       "a lantern in a fist",
       "a cracked sun"
     ]
+  },
+  "peopleTitles": {
+    "gloamkin": {
+      "autocracy": "Hierophant of the Unblinking Eye",
+      "theocracy": "Voice of the Watch"
+    }
   }
 }

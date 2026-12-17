@@ -110,6 +110,8 @@ export const STYLES: Record<string, PeopleStyle> = {
   stonekin:    { body: [120,130,150], trim: [230,190,70], hair: [150,100,60],   hat: 'wide',   tool: 'axe' },
   // Added for the fifth people (not in the pasted examples): leaf-green shirt, bark belt, hood.
   greenfolk:   { body: [92,176,64],  trim: [122,84,46],   hair: [47,110,52],   hat: 'cap',    tool: 'fork' },
+  // The sixth people: violet-black robe, blood-red trim, pale hair under a deep cowl.
+  gloamkin:    { body: [58,42,82],   trim: [232,32,58],   hair: [207,202,216], hat: 'cowl',   tool: 'staff' },
 };
 
 /** The style of a people by key; armed citizens (soldiers, guards) carry the iron-tipped staff. */

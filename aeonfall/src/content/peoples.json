@@ -272,6 +272,11 @@
      "tag": "secretive",
      "weight": 8,
      "why": "keeps its borders closed"
+    },
+    {
+     "tag": "watchers",
+     "weight": 10,
+     "why": "watches every ship from its towers"
     }
    ],
    "weaknesses": [
@@ -457,6 +462,11 @@
      "tag": "fire",
      "weight": 16,
      "why": "plays with fire"
+    },
+    {
+     "tag": "cult",
+     "weight": 6,
+     "why": "bows to a dark cult"
     }
    ],
    "weaknesses": [
@@ -643,6 +653,11 @@
      "tag": "waterhoard",
      "weight": 14,
      "why": "hoards the water"
+    },
+    {
+     "tag": "watchers",
+     "weight": 12,
+     "why": "counts and watches everyone"
     }
    ],
    "weaknesses": [
@@ -931,6 +946,192 @@
      "aggression": 0.3,
      "generosity": 0.4,
      "diplomacy": 0.6
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "key": "gloamkin",
+   "name": "Gloamkin",
+   "lore": "Pale, hooded folk of the world's dark rim. They are seldom seen and never surprised: every road into the Gloam is watched by towers that do not sleep. Leave them be and they leave you be. Strike them once and they do not stop. Their walls shelter hundreds of castaways, every one of them counted.",
+   "homeland": [
+    "Taiga",
+    "Tundra",
+    "Swamp",
+    "Hills",
+    "Autumn",
+    "Grass",
+    "Snow",
+    "Sand",
+    "Soil"
+   ],
+   "values": {
+    "pride": 0.7,
+    "curiosity": 0.6,
+    "piety": 0.9,
+    "greed": 0.3,
+    "honor": 0.35,
+    "secrecy": 1.0,
+    "freedom": 0.05
+   },
+   "skills": {
+    "mining": 1.0,
+    "smithing": 1.4,
+    "farming": 0.9,
+    "sailing": 0.8,
+    "trade": 0.4,
+    "herbalism": 1.0,
+    "warfare": 2.0,
+    "magic": 1.3
+   },
+   "extraSkills": {
+    "defense": 2.0,
+    "diplomacy": 0.3,
+    "settlement": 1.0,
+    "coldSurvival": 1.6,
+    "research": 1.2
+   },
+   "war": {
+    "style": "ambush",
+    "attack": 2.0,
+    "defense": 2.0
+   },
+   "traits": [
+    "secretive",
+    "watchers",
+    "shadow",
+    "cult",
+    "isolationist",
+    "walls"
+   ],
+   "likes": [
+    {
+     "tag": "secretive",
+     "weight": 8,
+     "why": "keeps its secrets"
+    },
+    {
+     "tag": "pious",
+     "weight": 6,
+     "why": "knows how to kneel"
+    }
+   ],
+   "dislikes": [
+    {
+     "tag": "trader",
+     "weight": 6,
+     "why": "wants roads into the Gloam"
+    },
+    {
+     "tag": "free",
+     "weight": 10,
+     "why": "will not be watched"
+    },
+    {
+     "tag": "openborders",
+     "weight": 8,
+     "why": "leaves its gates open"
+    }
+   ],
+   "weaknesses": [
+    "Hopeless traders (0.4)",
+    "Poor diplomats (0.3)",
+    "Never start a war"
+   ],
+   "cityStyle": "gloamkin",
+   "phonemes": {
+    "start": [
+     "Vey",
+     "Mor",
+     "Nyx",
+     "Sil",
+     "Umb",
+     "Gal",
+     "Hush",
+     "Ves",
+     "Ker",
+     "Ol"
+    ],
+    "mid": [
+     "a",
+     "e",
+     "o",
+     "ae",
+     "yr",
+     ""
+    ],
+    "end": [
+     "veil",
+     "mark",
+     "wake",
+     "hold",
+     "deep",
+     "moor",
+     "gate",
+     "fen",
+     "watch",
+     "keep"
+    ],
+    "words": [
+     "Gloam",
+     "Hollow",
+     "Grey",
+     "Still",
+     "Hush",
+     "Night",
+     "Shade",
+     "Mist",
+     "Raven",
+     "Lantern",
+     "Iron",
+     "Black"
+    ],
+    "suffix": [
+     "watch",
+     "veil",
+     "keep",
+     "gate",
+     "mark",
+     "fen",
+     "moor",
+     "ward",
+     "spire",
+     "hold",
+     "reach",
+     "tower"
+    ]
+   },
+   "palette": {
+    "folk": {
+     "hat": "#1a1424",
+     "body": "#3a2a52"
+    },
+    "skin": "#cfcad8",
+    "cloth": "#1e1a2a",
+    "accent": "#e8203a",
+    "banner": [
+     "#0d0b14",
+     "#e8203a"
+    ]
+   },
+   "leaders": [
+    {
+     "title": "Hierophant of the Unblinking Eye",
+     "aggression": 0.08,
+     "generosity": 0.1,
+     "diplomacy": 0.05
+    },
+    {
+     "title": "Grand Warden of the Veil",
+     "aggression": 0.12,
+     "generosity": 0.15,
+     "diplomacy": 0.1
+    },
+    {
+     "title": "Voice of the Watch",
+     "aggression": 0.05,
+     "generosity": 0.2,
+     "diplomacy": 0.15
     }
    ]
   }

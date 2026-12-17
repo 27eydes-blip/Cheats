@@ -564,6 +564,34 @@ Phase 3: behaviour.
   first jump to close zoom, from generating the bigger town sprites (p95 16.7 ms).
 - Shots: `docs/screenshots/behaviour/` (work, carry, person panel, following, fight).
 
+## Overnight pass: bugs, power board, borders, names, the Gloamkin ✅ (2026-12-17)
+
+- **Bug hunt.** Fixed towns ghosting at mid zoom (hard level-of-detail cuts), beaded
+  rivers (diagonal river bridges), snow patches stuck in the wrong season (a chunk repaint
+  budget), and roamers stuck far from home (shorter roam timeout). Browser fuzz and sim
+  invariant scripts ran clean afterwards.
+- **Power board.** Redesigned: coloured tabs with counts, a detail card, a recent row and a
+  slot grid. 26 working god powers in a new forces system (fire that spreads and burns out,
+  lightning, bombs, meteors, acid rain, tornadoes, quakes, volcanoes, plague, a UFO and
+  more), plus divine acts on towns. All are deterministic and saved.
+- **Country borders.** Each polity gets a tinted territory and a bright border line, with a
+  toggle in settings.
+- **Names.** Town names are built from each people's own word list (Stonekin forges and
+  holds, Tidewright harbours, Dunewalker sands, …).
+- **The Gloamkin** (sixth people). Pale hooded folk of the world's rim:
+  - They only settle beyond 58% of the way out from the world's centre.
+  - They never declare war or raid. Anyone who strikes them gets war back.
+  - Turrets ring every town and shoot hostile soldiers and raiders, drawn as red bolts.
+  - The Watch caps unrest, and raiders against them face 1.8× defence.
+  - Their towns hold 2.5× the people and take in castaways from the unhappiest towns each
+    season, about 500 across the nation in 40 years. 40% of their street folk are
+    castaways of other peoples.
+  - Their ruler is the Hierophant of the Unblinking Eye, an original tyrant cult.
+  - Their city is a black curtain wall bristling with red-lensed watchtowers, the Eye
+    Spire, and shack camps outside the walls. A shadow veil covers their land.
+  - Screenshots: `gloamkin-city.png`, `gloamkin-rim.png`, `gloamkin-turrets.png`.
+  - Tests: `tests/gloamkin.test.ts`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

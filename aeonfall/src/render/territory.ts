@@ -5,6 +5,7 @@
  * per tile: a faint tint inside, and a bright line along every border (each side draws its
  * own colour, so a shared border reads as two coloured lines, like a printed atlas).
  */
+import { People } from "../content/peoples";
 import type { CivView } from "../sim/civ/types";
 import { TILE_PX } from "./terrain";
 
@@ -50,6 +51,8 @@ export class Territory {
   readonly H: number;
   /** Country colours by id, for the legend and labels. */
   readonly colorOf = new Map<number, string>();
+  /** Countries under the Gloamkin: a shadow veil over their land and blood-red borders. */
+  private readonly veiled = new Set<number>();
 
   constructor(w: number, h: number, private readonly isLand: (tx: number, ty: number) => boolean) {
     this.W = w * SUB;
@@ -98,9 +101,15 @@ export class Territory {
     }
     // Colours: stable per country, nudged so neighbouring countries of the same people differ.
     this.colorOf.clear();
+    this.veiled.clear();
     for (const c of view.cities) {
       const id = countryOf(c);
       if (this.colorOf.has(id)) continue;
+      if (c.ruler === People.Gloamkin) {
+        this.veiled.add(id);
+        this.colorOf.set(id, "#e8203a");
+        continue;
+      }
       this.colorOf.set(id, COLORS[((id % 997) * 7 + c.ruler * 3) % COLORS.length]);
     }
     this.paint();
@@ -131,6 +140,16 @@ export class Territory {
         }
         let a = 52;
         let r = c[0], g = c[1], b = c[2];
+        if (this.veiled.has(o) && ring > 2) {
+          // The shadow veil: dark violet, mottled, deeper inside.
+          const n = hash(x >> 1, y >> 1) & 15;
+          r = 22 + (n >> 2);
+          g = 12;
+          b = 40 + n;
+          a = ring === 3 ? 150 : 96 + (n & 7);
+          px[k] = (a << 24) | (b << 16) | (g << 8) | r;
+          continue;
+        }
         if (ring <= 2) {
           // The border line itself, light on its outer cell, full colour inside it.
           a = 240;

@@ -42,6 +42,11 @@ export const SPECIES: readonly SpeciesDef[] = [
   { id: 10, key: "ship", name: "Trade ship", speed: 0.08, habitat: "water", diet: "omnivore", kind: "vehicle", lore: "A single-masted trader. In war it carries spears instead of salt." },
 ];
 
+/** Peoples added after the wildlife take ids after the last animal (ids are saved; never renumber). */
+export const LATE_FOLK: readonly { key: string; name: string; people: number; speed: number }[] = [
+  { key: "gloamkin", name: "Gloamkin", people: 5, speed: 0.046 },
+];
+
 /** Wildlife beyond the first four (ids 11+) comes from animals.json. */
 for (const a of ANIMAL_LIST) {
   if (a.id < 11) continue;
@@ -49,7 +54,21 @@ for (const a of ANIMAL_LIST) {
     id: a.id, key: a.key, name: a.name, speed: a.speed, habitat: a.move === "air" ? "air" : a.move === "land" || a.move === "shore" ? "land" : "water", diet: a.diet, lore: a.lore,
   };
 }
+const lateBase = SPECIES.length;
+LATE_FOLK.forEach((f, k) => {
+  (SPECIES as SpeciesDef[])[lateBase + k] = { id: lateBase + k, key: f.key, name: f.name, speed: f.speed, habitat: "land", diet: "omnivore", kind: "folk", people: f.people, lore: "" };
+});
 for (let i = 0; i < SPECIES.length; i++) if (!SPECIES[i]) throw new Error(`species id ${i} missing`);
+
+/** Folk species id of each people (0–4 are 4–8; later peoples come after the animals). */
+export const FOLK_SPECIES: readonly number[] = (() => {
+  const out: number[] = [];
+  for (const s of SPECIES) if (s.kind === "folk" && s.people !== undefined) out[s.people] = s.id;
+  return out;
+})();
+export const folkSpecies = (people: number): number => FOLK_SPECIES[people] ?? 4;
+/** People of a folk species (-1 if not folk). */
+export const peopleOfSpecies = (sp: number): number => SPECIES[sp]?.people ?? -1;
 
 /** The original four wildlife species. */
 export const CREATURE_COUNT = 4;

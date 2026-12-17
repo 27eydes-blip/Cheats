@@ -190,6 +190,9 @@ export interface CityInfo {
   tier: number;
   pop: number;
   maxPop: number;
+  /** Castaways taken in and turret kills (Gloamkin towns; 0 elsewhere). */
+  castaways: number;
+  turretKills: number;
   happiness: number;
   unrest: number;
   res: number[];
