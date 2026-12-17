@@ -126,10 +126,43 @@
      "berg",
      "kar",
      "stead"
+    ],
+    "words": [
+     "Iron",
+     "Anvil",
+     "Granite",
+     "Deep",
+     "Hammer",
+     "Stone",
+     "Copper",
+     "Flint",
+     "Basalt",
+     "Tin",
+     "Ore",
+     "Coal",
+     "Bronze",
+     "Grey"
+    ],
+    "suffix": [
+     "hold",
+     "forge",
+     "delve",
+     "gard",
+     "deep",
+     "hall",
+     "peak",
+     "mund",
+     "berg",
+     "helm",
+     "rock",
+     "vault"
     ]
    },
    "palette": {
-    "folk": { "hat": "#a8a8bc", "body": "#f2c42a" },
+    "folk": {
+     "hat": "#a8a8bc",
+     "body": "#f2c42a"
+    },
     "skin": "#d9a77e",
     "cloth": "#6a6470",
     "accent": "#c8763a",
@@ -278,10 +311,43 @@
      "strand",
      "bay",
      "holm"
+    ],
+    "words": [
+     "Salt",
+     "Gull",
+     "Tide",
+     "Coral",
+     "Anchor",
+     "Brine",
+     "Pearl",
+     "Drift",
+     "Kelp",
+     "Shell",
+     "Wave",
+     "Sail",
+     "Harbor",
+     "Foam"
+    ],
+    "suffix": [
+     "haven",
+     "mouth",
+     "port",
+     "quay",
+     "mere",
+     "strand",
+     "bay",
+     "holm",
+     "wick",
+     "sound",
+     "reach",
+     "cove"
     ]
    },
    "palette": {
-    "folk": { "hat": "#f4f0e6", "body": "#2f6ee8" },
+    "folk": {
+     "hat": "#f4f0e6",
+     "body": "#2f6ee8"
+    },
     "skin": "#c98e64",
     "cloth": "#3a7bd5",
     "accent": "#f4f0e6",
@@ -430,10 +496,43 @@
      "wood",
      "fall",
      "ley"
+    ],
+    "words": [
+     "Moss",
+     "Willow",
+     "Fern",
+     "Thorn",
+     "Oak",
+     "Bramble",
+     "Elder",
+     "Hazel",
+     "Rowan",
+     "Ivy",
+     "Briar",
+     "Mistle",
+     "Sorrel",
+     "Birch"
+    ],
+    "suffix": [
+     "glade",
+     "dell",
+     "hollow",
+     "leaf",
+     "shaw",
+     "brook",
+     "wood",
+     "fall",
+     "ley",
+     "root",
+     "bough",
+     "grove"
     ]
    },
    "palette": {
-    "folk": { "hat": "#f0c84a", "body": "#9ae83c" },
+    "folk": {
+     "hat": "#f0c84a",
+     "body": "#9ae83c"
+    },
     "skin": "#e0b48a",
     "cloth": "#3f9a3a",
     "accent": "#f2c94c",
@@ -584,10 +683,41 @@
      "ab",
      "ra",
      "an"
+    ],
+    "words": [
+     "Sun",
+     "Mirage",
+     "Dune",
+     "Sand",
+     "Amber",
+     "Viper",
+     "Dust",
+     "Saffron",
+     "Ochre",
+     "Camel",
+     "Star",
+     "Ember"
+    ],
+    "suffix": [
+     "well",
+     "reach",
+     "rest",
+     "spring",
+     "gate",
+     "rock",
+     "fire",
+     "wind",
+     "stride",
+     "cairn",
+     "sand",
+     "mark"
     ]
    },
    "palette": {
-    "folk": { "hat": "#f4f0e6", "body": "#f26a24" },
+    "folk": {
+     "hat": "#f4f0e6",
+     "body": "#f26a24"
+    },
     "skin": "#a8714a",
     "cloth": "#e8792e",
     "accent": "#f4f0e6",
@@ -740,10 +870,41 @@
      "rax",
      "core",
      "pyre"
+    ],
+    "words": [
+     "Ember",
+     "Cinder",
+     "Soot",
+     "Blaze",
+     "Magma",
+     "Flame",
+     "Smolder",
+     "Char",
+     "Brimstone",
+     "Slag",
+     "Pyre",
+     "Kiln"
+    ],
+    "suffix": [
+     "spire",
+     "vent",
+     "coil",
+     "forge",
+     "maw",
+     "crag",
+     "core",
+     "pyre",
+     "crown",
+     "pit",
+     "throne",
+     "reach"
     ]
    },
    "palette": {
-    "folk": { "hat": "#7a4aa8", "body": "#d8284a" },
+    "folk": {
+     "hat": "#7a4aa8",
+     "body": "#d8284a"
+    },
     "skin": "#7a7480",
     "cloth": "#2a2438",
     "accent": "#ff5a1f",
