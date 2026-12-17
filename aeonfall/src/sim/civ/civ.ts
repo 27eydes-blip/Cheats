@@ -12,7 +12,7 @@ import { Feature, Ground } from "../constants";
 import type { Rng } from "../rng";
 import { Cover } from "../seasons";
 import type { EntityPool, World } from "../world";
-import { newPerson, personInfo } from "./people";
+import { newPerson, personInfo, pickJob, ST_REST } from "./people";
 import { checkSite, clearOf, DIST_SCALE, MIN_CITY_DIST, SITE_SCALE, TOWN_R, searchSite, type CityPos } from "./founding";
 import { areaYield, coastNear, fellsTrees, folkPassable, nearestLand, walkable } from "./land";
 import { PathFinder, landCost, seaCost } from "./path";
@@ -58,6 +58,9 @@ export interface Route {
   carrier: number;
   trips: number;
 }
+
+/** Voyagers set down within this many tiles of a town join it rather than found their own. */
+export const JOIN_R = 26;
 
 export interface Band {
   id: number;
@@ -457,9 +460,13 @@ export class Civ {
     }
   }
 
-  /** A settler band of `people` appears at (x, y) and looks for a home. */
+  /**
+   * A settler band of `people` appears at (x, y) and looks for a home. Voyagers set down inside
+   * an established nation (near one of its towns) join that town at once and take up a trade.
+   */
   spawnBand(people: number, x: number, y: number, members = 5, from = -1): number[] {
     const { world } = this;
+    const host = from < 0 ? this.nearestCity(x, y, JOIN_R) : -1;
     let site = searchSite(world, this.positions(), people, x, y, 0, 26 * SITE_SCALE, false, 3);
     site ??= searchSite(world, this.positions(), people, x, y, 0, 40 * SITE_SCALE, false, 4);
     site ??= searchSite(world, this.positions(), people, x, y, 0, 18 * SITE_SCALE, true, 3);
@@ -483,8 +490,52 @@ export class Civ {
     }
     band.members = ids.length;
     if (!ids.length) this.bands.pop();
+    else if (host >= 0 || !site) {
+      // In a nation's lands, or nowhere left to found a town: join the nearest town instead.
+      const c = host >= 0 ? host : this.nearestCity(x, y, Infinity);
+      if (c >= 0) this.joinBand(band, c);
+    }
     this.version++;
     return ids;
+  }
+
+  /** The living city nearest (x, y) within `r` tiles, or -1. */
+  nearestCity(x: number, y: number, r: number): number {
+    let best = -1;
+    let bd = r;
+    for (let c = 0; c < MAX_CITIES; c++) {
+      if (!this.alive[c]) continue;
+      const d = Math.hypot(this.x[c] - x, this.y[c] - y);
+      if (d < bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /** A band gives up founding its own town and joins city c: every member becomes a townsperson with a trade. */
+  joinBand(band: Band, c: number): void {
+    const k = this.bands.indexOf(band);
+    if (k >= 0) this.bands.splice(k, 1);
+    const { ents } = this;
+    let n = 0;
+    for (let i = 0; i < ents.hi; i++) {
+      if (!ents.alive[i] || ents.role[i] !== Role.Settler || ents.home[i] !== band.id) continue;
+      ents.role[i] = Role.Citizen;
+      ents.home[i] = c;
+      ents.foe[i] = -1;
+      ents.job[i] = pickJob(this, c, i);
+      ents.state[i] = ST_REST;
+      ents.timer[i] = 0;
+      n++;
+    }
+    if (n) {
+      this.pop[c] += n;
+      const who = PEOPLES[band.people].name;
+      this.log("migrate", band.people === this.people[c] ? `${n} ${who} settlers join ${this.name(c)}.` : `${n} ${who} voyagers settle in ${this.name(c)} and take up its trades.`, c);
+    }
+    this.version++;
   }
 
   bandById(id: number): Band | undefined {
@@ -501,6 +552,13 @@ export class Civ {
       if (site) {
         band.x = site.x;
         band.y = site.y;
+      } else if (this.tick - band.start > TICKS_PER_YEAR / 2) {
+        // No free land left within reach: rather than wander for ever, join the nearest town.
+        const c = this.nearestCity(ex, ey, Infinity);
+        if (c >= 0) {
+          this.joinBand(band, c);
+          return;
+        }
       } else {
         band.x = Math.max(2, Math.min(this.world.w - 3, ex + this.rng.range(-15, 15) * SITE_SCALE));
         band.y = Math.max(2, Math.min(this.world.h - 3, ey + this.rng.range(-15, 15) * SITE_SCALE));

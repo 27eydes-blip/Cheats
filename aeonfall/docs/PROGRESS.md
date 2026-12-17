@@ -732,6 +732,20 @@ Phase 3: behaviour.
 - Screenshots: `docs/screenshots/bases-airfield-phone.png`, `bases-fort-phone.png`,
   `bases-navy-phone.png` and `bases-desk.png`.
 
+## Voyagers find a home ✅ (2026-12-17)
+
+- **Placed inside a nation, voyagers join it.** A people set down within `JOIN_R` (26 tiles)
+  of a town joins that town at once. Every member becomes a citizen of the town (and so of its
+  nation) and picks a trade with `pickJob`. The chronicle notes it: "5 Tidewrights voyagers
+  settle in Tinhold and take up its trades."
+- **No band wanders for ever.** When the map is full and a band finds no free site within reach
+  after half a year (600 ticks, 20 s at ×1), it joins the nearest town instead of picking another
+  random spot. A band placed where no town could ever be founded joins the nearest town at once.
+- Tests: `tests/voyagers.test.ts` (2).
+  - A band set down beside a town becomes its working citizens and stays.
+  - Six bands placed far from towns in a full world (seed 7, 30000 ticks) are all settled
+    after 4800 ticks. Without the fix, 4 settlers were still wandering.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is
