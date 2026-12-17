@@ -705,8 +705,8 @@ Render:
 - **One nation per people** (`Politics.nationOf`, `Politics.unite` in `sim/civ/gov.ts`).
   - Every town of a people belongs to that people's single nation. `onFound` joins it, and
     `unite()` runs each season and after a load, so stray states are folded back in.
-  - The name is "<Type> of the <People>", e.g. "Assembly of the Greenfolk". The Dunewalkers'
-    federal republic stays "Republic of the Dunes".
+  - The name is the people's: "Greenfolk", "Outer Rim", "Dunewalkers" (`stateName`). The
+    form of government is shown beside it (`typeName`, the leader's title), not in the name.
   - Towns of one nation never war on each other (`sameNation`). They march to each other's
     aid within 90 tiles, sending 0.4 of their army.
 - **Losing a war** (`decide` in `war.ts`).

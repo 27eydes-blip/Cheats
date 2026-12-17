@@ -10,7 +10,7 @@
  * (civ.ts implements the env) and in a fast stand-alone driver for long statistical soaks.
  */
 import govData from "../../content/governments.json";
-import { PEOPLES, People, personName } from "../../content/peoples";
+import { PEOPLES, personName } from "../../content/peoples";
 import { TICKS_PER_SEASON, TICKS_PER_YEAR } from "../calendar";
 import { Rng } from "../rng";
 import { republicSeason, newRepublic, type RepState, republicDivine, onRepublicConquest } from "./republic";
@@ -392,25 +392,12 @@ export class Politics {
     };
   }
 
+  /**
+   * A nation is named for its people: "Greenfolk", "Outer Rim", "Dunewalkers". The form of
+   * government is shown beside it (govTitle, typeName), not in the name.
+   */
   stateName(p: Polity): string {
-    if (p.rep && p.people === People.Dunewalkers) return "Republic of the Dunes";
-    // One name per people: the form of government, then the people.
-    const city = `the ${PEOPLES[p.people]?.name ?? this.env.cityName(p.capital)}`;
-    switch (p.type) {
-      case "monarchy": return `Kingdom of ${city}`;
-      case "elective": return `Elective Crown of ${city}`;
-      case "oligarchy": return `Families of ${city}`;
-      case "merchant": return `Merchant Republic of ${city}`;
-      case "theocracy": return `Holy See of ${city}`;
-      case "junta": return `Protectorate of ${city}`;
-      case "assembly": return `Assembly of ${city}`;
-      case "republic": return `Republic of ${city}`;
-      case "autocracy": return `Dominion of ${city}`;
-      case "oneparty": return `${p.movement?.name ?? "Movement"} State of ${city}`;
-      case "constitutional": return `Constitutional Republic of ${city}`;
-      case "tribal": return `Tribes of ${city}`;
-      default: return `Council of ${city}`;
-    }
+    return PEOPLES[p.people]?.name ?? this.env.cityName(p.capital);
   }
 
   join(p: Polity, c: number): void {

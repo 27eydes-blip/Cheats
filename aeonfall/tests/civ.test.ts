@@ -474,7 +474,7 @@ describe("war", () => {
     const b = civ.foundCity(People.Stonekin, 31, 70, 60);
     const g = civ.foundCity(People.Greenfolk, 100, 40, 60);
     expect(civ.politics.polityOf(a)).toBe(civ.politics.polityOf(b));
-    expect(civ.politics.polityOf(a)!.name).toMatch(/the Stonekin$/);
+    expect(civ.politics.polityOf(a)!.name).toBe("Stonekin");
     expect(civ.politics.polityOf(g)).not.toBe(civ.politics.polityOf(a));
     expect(declareWar(civ, a, b, "a test")).toBeNull();
     civ.rank();

@@ -943,6 +943,16 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - Tests: 200/200 pass. Bench: 512 world, 21 towns, 0.8 ms/tick at 30 ticks/s (was 0.7).
 - Screenshots: `war-banner.png`, `war-battle.png`, `leaders.png`, `rulers-live.png`.
 
+## Nations named by their people ✅ (2026-12-17)
+
+- A nation's name is now its people's: "Greenfolk", "Outer Rim", "Dunewalkers",
+  "Saltreavers" and so on, instead of names like "Assembly of the Greenfolk" or "Republic of
+  the Dunes". It is the same everywhere: rankings, war banners and tracker, chronicle,
+  inspector and the government panel. The form of government is still shown beside the name
+  in the government panel and in the leader's title.
+- Old saves are renamed when they load.
+- Tests: the one-nation test now expects the name "Stonekin".
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is
