@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import { hashPassword } from '../src/cc/auth.js';
-import { topUp, refillAfterCalls, poolRow, poolRank, githubJobOk } from '../src/cc/autofill.js';
+import { topUp, returnToPool, poolRow, poolRank, githubJobOk } from '../src/cc/autofill.js';
 import { LEAD_AUTOFILL } from '../src/config.js';
 import { makeD1 } from './d1shim.js';
 
@@ -292,39 +292,52 @@ test('daily sync limit also counts the rows D1 really wrote (maxWritesPerDay), l
   assert.ok(LEAD_AUTOFILL.maxWritesPerDay <= 60000, 'at least 40,000 of the free 100,000 stay with the team');
 });
 
-test('every 50 calls logged in a day adds another 50 leads at once, with no daily cap', async () => {
+test('50 at a time: each logged call puts a fresh lead in its place, never more than perCaller uncalled', async () => {
   const { env, api, sync } = await setup();
-  const every = LEAD_AUTOFILL.refillEveryCalls, per = LEAD_AUTOFILL.perCaller;
-  assert.equal(every, 50);
-  await sync({ businesses: Array.from({ length: per * 4 }, (_, i) => biz(i)) });
+  const per = LEAD_AUTOFILL.perCaller;
+  assert.equal(per, 50);
+  await sync({ businesses: Array.from({ length: per * 3 }, (_, i) => biz(i)) });
   assert.equal((await api('sam', 'PATCH', '/users/2', { niche: 'Dentists' })).status, 200);
   const fresh = () => env.DB.prepare("SELECT COUNT(*) n FROM leads WHERE assigned_to = 2 AND status = 'New'").first('n');
-  const all = () => env.DB.prepare('SELECT COUNT(*) n FROM leads WHERE assigned_to = 2').first('n');
   assert.equal(await fresh(), per);
-  const callOne = async () => {
+  for (let i = 0; i < per + 5; i++) {
     const id = await env.DB.prepare("SELECT id FROM leads WHERE assigned_to = 2 AND status = 'New' ORDER BY id LIMIT 1").first('id');
     const r = await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'no_answer' });
     assert.equal(r.status, 200);
-    return r.body;
-  };
-  for (let i = 1; i < every; i++) assert.equal((await callOne()).refilled, undefined);
-  assert.equal(await all(), per, 'no extra leads before the 50th call');
-  // call 50: another 50 at once, on top of what is left
-  const left = await fresh();
-  assert.equal((await callOne()).refilled, per);
-  assert.equal(await fresh(), left - 1 + per);
-  assert.equal(await all(), per * 2);
-  // call 51 adds nothing; the same batch is never given twice
-  assert.equal((await callOne()).refilled, undefined);
-  assert.equal(await all(), per * 2);
-  const { start } = await import('../src/cc/home.js').then((m) => m.dayBounds(Date.now()));
-  assert.equal(await refillAfterCalls(env, 2, every, start), 0);
-  // calls 52-100: the 100th call adds the next 50 (no cap at 50 a day)
-  for (let i = every + 2; i < every * 2; i++) await callOne();
-  assert.equal((await callOne()).refilled, per);
-  assert.equal(await all(), per * 3);
-  // an empty pool gives nothing and keeps the batch owed, so a later call tries again
-  await env.DB.prepare('UPDATE lead_pool SET used_at = 1 WHERE used_at IS NULL').run();
-  assert.equal(await refillAfterCalls(env, 2, every * 3, start), 0);
-  assert.equal(await env.DB.prepare('SELECT batches FROM caller_refills WHERE user_id = 2').first('batches'), 2);
+    assert.equal(r.body.refilled, undefined, 'no "new leads" pop-up any more');
+    assert.equal(await fresh(), per, 'always exactly 50 uncalled, never more');
+  }
+  // no extra batch on the 50th call, and topping up again adds nothing
+  assert.equal((await topUp(env, 2)).added, 0);
+  assert.equal(await env.DB.prepare("SELECT COUNT(*) n FROM leads WHERE assigned_to = 2 AND status = 'No Answer'").first('n'), per + 5, 'follow-ups stay on the list');
+});
+
+test('leaving a niche: uncalled automatic leads go back to the pool, not to a "no caller" pile; worked ones stay', async () => {
+  const { env, api, sync } = await setup();
+  const per = LEAD_AUTOFILL.perCaller;
+  await sync({ businesses: [...Array.from({ length: per }, (_, i) => biz(i)), ...Array.from({ length: per }, (_, i) => biz(500 + i, 'Roofers'))] });
+  const waiting = async (n) => (await api('sam', 'GET', '/niches')).body.autofill.niches.find((x) => x.name === n).waiting;
+  assert.equal((await api('sam', 'PATCH', '/users/2', { niche: 'Dentists' })).status, 200);
+  assert.equal(await waiting('Dentists'), 0);
+  // one lead called, one with a note: both stay real leads
+  const [a, b] = (await env.DB.prepare("SELECT id FROM leads WHERE assigned_to = 2 ORDER BY id LIMIT 2").all()).results.map((r) => r.id);
+  assert.equal((await api('alex', 'POST', `/leads/${a}/outcome`, { outcome: 'no_answer' })).status, 200);
+  await env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, 2, ?, 0, ?)').bind(b, 'call back Tuesday', Date.now()).run();
+  // switch to Roofers: the untouched dentists go back to the pool
+  const r = await api('sam', 'PATCH', '/users/2', { niche: 'Roofers' });
+  assert.equal(r.status, 200);
+  const dentLeads = (await env.DB.prepare("SELECT id, assigned_to FROM leads WHERE industry = 'Dentists'").all()).results;
+  assert.deepEqual(dentLeads.map((l) => l.id).sort((x, y) => x - y), [a, b].sort((x, y) => x - y), 'only the worked ones are still leads');
+  assert.ok(dentLeads.every((l) => l.assigned_to === null));
+  assert.equal(await waiting('Dentists'), per - 2, 'the rest wait in the pool again');
+  assert.equal(await env.DB.prepare("SELECT COUNT(*) n FROM lead_pool WHERE niche = 'Dentists' AND used_at IS NULL").first('n'), per - 2);
+  const home = (await api('sam', 'GET', '/home')).body;
+  assert.equal(home.actions.unownedLeads, 2, 'only the two worked leads count as "no caller yet"');
+  // the next dentist gets those businesses back from the pool
+  assert.equal((await api('sam', 'PATCH', '/users/3', { niche: 'Dentists' })).status, 200);
+  assert.equal(await env.DB.prepare("SELECT COUNT(*) n FROM leads WHERE assigned_to = 3 AND status = 'New'").first('n'), per - 1, 'the uncalled one with a note plus all 48 back in the pool');
+  // a leftover "no caller" pile from before is cleared the same way
+  await env.DB.prepare("UPDATE leads SET assigned_to = NULL WHERE assigned_to = 3 AND status = 'New' AND id NOT IN (?)").bind(b).run();
+  assert.ok((await returnToPool(env, null)) > 0);
+  assert.equal(await env.DB.prepare("SELECT COUNT(*) n FROM leads WHERE assigned_to IS NULL AND status = 'New'").first('n'), 0);
 });

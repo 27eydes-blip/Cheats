@@ -530,7 +530,7 @@ async function viewCall(view, skip, preloaded) {
     const gap = missing(outcome);
     if (gap) { status(ost, gap[1], false); gap[0].focus(); return; }
     for (const b of card.querySelectorAll('.outcomes button')) b.disabled = true;
-    try { const r = await api('POST', `/leads/${lead.id}/outcome?next=1`, { outcome, note: noteIn.value, private: priv.checked, ...contact(), ...more }); announce('Saved. Here is your next lead.'); await viewCall(view, 0, r.next); window.scrollTo(0, 0); if (r.refilled) levelUp([`${num(r.refilled)} new leads just went on your list. Keep going!`], `${num(CFG.leads?.refillEveryCalls || 50)} calls logged!`); }
+    try { const r = await api('POST', `/leads/${lead.id}/outcome?next=1`, { outcome, note: noteIn.value, private: priv.checked, ...contact(), ...more }); announce('Saved. Here is your next lead.'); await viewCall(view, 0, r.next); window.scrollTo(0, 0); }
     catch (e) { status(ost, e.message, false); for (const b of card.querySelectorAll('.outcomes button')) b.disabled = false; }
   };
   const outcomes = el('div', { class: 'outcomes', role: 'group', 'aria-label': 'Call outcome' });
@@ -1425,13 +1425,13 @@ async function viewNiche(view, first = false) {
   const how = [
     ['Pick a kind of business', 'Each niche is one kind of local business, like Plumbers or Roofers. You call only that kind.'],
     [`Up to ${d.cap} people per niche`, 'Every business goes to one of you only, so your list is yours alone. Nobody sees who else is in a niche.'],
-    [`${d.perCaller} leads, and ${d.perCaller} more every ${d.every} calls`, `Your list fills right away. Every ${d.every} calls you log in a day adds ${d.perCaller} more, with no daily limit.`],
+    [`${d.perCaller} new leads at a time`, `Your list always holds ${d.perCaller} businesses you have not called yet. Each call you log puts a fresh one in its place, so you never run out.`],
     ['Switch any time', 'Pick any open niche. Your uncalled leads go back to the pool; meetings you booked stay yours.'],
   ];
   put(view, el('div', { class: 'panel niche-page' },
     el('h1', { text: first ? 'Pick your niche' : 'Niche' }),
     el('p', { class: 'muted', text: first
-      ? `Welcome to the team, ${ME.name.split(' ')[0]}. Pick the kind of business you want to call. Up to ${d.cap} people can work each niche, and every business goes to one of you only, so your list is yours alone. Your list fills with ${d.perCaller} businesses right away, and every ${d.every} calls you log adds ${d.perCaller} more, with no daily limit. You can switch to another open niche later.`
+      ? `Welcome to the team, ${ME.name.split(' ')[0]}. Pick the kind of business you want to call. Up to ${d.cap} people can work each niche, and every business goes to one of you only, so your list is yours alone. Your list holds ${d.perCaller} new businesses at a time, and each call you log puts a fresh one in its place. You can switch to another open niche later.`
       : 'The kind of business you call. You picked it when you joined, and you can switch to any open niche here whenever you like.' }),
     !first && d.niche ? el('div', { class: 'niche-now', role: 'status' }, el('span', { class: 'small muted', text: 'Your niche' }), el('b', { text: d.niche }),
       el('span', { class: 'small muted', text: `${plural(d.releasable, 'open lead')} on your list` })) : null,
@@ -1556,7 +1556,7 @@ async function viewTeam(view, msg) {
     el('p', { class: 'small muted', text: 'Owner accounts (Sam and Tristan) are protected: nobody can change them from here, not even the other owner. Only the person who owns an account can change its password (the Password button at the top). New callers sign up with Create account on the sign-in page; approve only people you know.' }),
     el('p', { class: 'small muted', text: `Each person works one niche, and up to ${auto.callersPerNiche} people can share a niche; every lead goes to one of them only, so lists stay private. New and handed-back leads go to whoever in that niche has the fewest open leads. Callers pick their own open niche when they are approved and can switch to any open one later; you can still change a caller\u2019s niche here. Owners can set their own niche and each other\u2019s, then call from the Call tab like a caller; everything else on an owner account stays locked. Pick one from the list so automatic leads can fill it. Their leads are private to them. Changing or clearing a niche hands that person\u2019s uncalled and callback leads back to the pool; booked meetings stay with them.` }),
     el('div', { class: 'panel mt-2' }, el('h2', { text: `Automatic leads (${auto.area})` }),
-      el('p', { class: 'small muted', text: `Give a caller one of these niches and their To call list fills itself: every morning (and whenever they run low) it is topped up to ${auto.perCaller} new businesses, nearest to ${auto.home || 'home'} first, and every ${auto.every || 50} calls a caller logs in a day adds ${auto.perCaller} more (no daily limit). Numbers on the do-not-call list and numbers already in your leads are skipped. ${auto.lastSync ? `Business list last refreshed ${fmtTime(auto.lastSync)}.` : 'The business list has not been loaded yet.'}` }),
+      el('p', { class: 'small muted', text: `Give a caller one of these niches and their To call list fills itself: every morning (and whenever they run low) each person has ${auto.perCaller} new businesses at a time, nearest to ${auto.home || 'home'} first, and every call they log puts a fresh one in its place. When someone leaves a niche, their uncalled businesses go back to the pool for the next person. Numbers on the do-not-call list and numbers already in your leads are skipped. ${auto.lastSync ? `Business list last refreshed ${fmtTime(auto.lastSync)}.` : 'The business list has not been loaded yet.'}` }),
       el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Niche', 'Businesses waiting', 'Working it'].map((t) => el('th', { scope: 'col', text: t })))),
         el('tbody', {}, auto.niches.map((n) => el('tr', {}, el('td', { text: n.name }), el('td', { class: 'num', text: n.waiting.toLocaleString() }), el('td', { text: inNiche(n.name).length ? `${inNiche(n.name).join(', ')} (${inNiche(n.name).length} of ${auto.callersPerNiche})` : 'Nobody yet' })))))),
       el('p', { class: 'small muted', text: auto.credit })),

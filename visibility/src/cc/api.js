@@ -24,7 +24,7 @@ import { createPaymentLink, ensureStripeSchema, startBilling, stripeApi, stripeC
 import { homeData, dayBounds } from './home.js';
 import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
-import { topUp, topUpIfPossible, refillAfterCalls, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
+import { topUp, topUpIfPossible, returnToPool, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
 import { moneyData, ensureMoneySchema } from './money.js';
 import { boardData, isHiddenFromCallers } from './board.js';
 
@@ -71,19 +71,26 @@ export async function logActivity(env, userId, action, target, detail) {
 // lead is never on two lists.
 export async function assignByNiche(env) {
   const holders = (await env.DB.prepare(`SELECT n.user_id, lower(trim(n.niche)) AS k,
-      (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = n.user_id AND l.status IN ${OPEN}) AS open
+      (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = n.user_id AND l.status IN ${OPEN}) AS open,
+      (SELECT COUNT(*) FROM leads l WHERE l.assigned_to = n.user_id AND l.status = 'New') AS fresh
     FROM caller_niches n JOIN users u ON u.id = n.user_id WHERE u.active = 1 AND u.role IN ('caller', 'admin')`).all()).results;
   if (!holders.length) return 0;
   const byNiche = new Map();
   for (const h of holders) { if (!byNiche.has(h.k)) byNiche.set(h.k, []); byNiche.get(h.k).push(h); }
   const keys = [...byNiche.keys()];
-  const leads = (await env.DB.prepare(`SELECT id, lower(trim(industry)) AS k FROM leads
+  const leads = (await env.DB.prepare(`SELECT id, status, lower(trim(industry)) AS k FROM leads
     WHERE assigned_to IS NULL AND industry IS NOT NULL AND status IN ${OPEN} AND lower(trim(industry)) IN (${keys.map(() => '?').join(',')}) ORDER BY id`).bind(...keys).all()).results;
   if (!leads.length) return 0;
   const t = now(), stmts = [];
   for (const l of leads) {
-    const h = byNiche.get(l.k).reduce((a, b) => (b.open < a.open || (b.open === a.open && b.user_id < a.user_id) ? b : a));
+    // Tristan: 50 at a time. An uncalled lead only goes to someone with room under perCaller; if nobody in
+    // the niche has room it waits for the next one who does. Follow-ups (called, no answer, callback) always go.
+    const fresh = l.status === 'New';
+    const room = byNiche.get(l.k).filter((h) => !fresh || h.fresh < LEAD_AUTOFILL.perCaller);
+    if (!room.length) continue;
+    const h = room.reduce((a, b) => (b.open < a.open || (b.open === a.open && b.user_id < a.user_id) ? b : a));
     h.open++;
+    if (fresh) h.fresh++;
     // `assigned_to IS NULL` again here, so a lead taken in the meantime is never moved
     stmts.push(env.DB.prepare('UPDATE leads SET assigned_to = ?, updated_at = ? WHERE id = ? AND assigned_to IS NULL').bind(h.user_id, t, l.id));
   }
@@ -92,11 +99,13 @@ export async function assignByNiche(env) {
   return changed;
 }
 
-// leads a caller has not booked yet go back to the pool (for a new niche owner)
+// leads a caller has not booked yet are given up: uncalled automatic ones go back into the business pool
+// (handed out again nearest first), the rest (follow-ups, by-hand leads) go to others in the niche
 async function releaseLeads(env, userId, keepNiche) {
+  const pooled = await returnToPool(env, userId, keepNiche);
   const r = await env.DB.prepare(`UPDATE leads SET assigned_to = NULL, locked_by = NULL, locked_until = NULL, updated_at = ?
     WHERE assigned_to = ? AND status IN ('New', 'Called', 'No Answer', 'Callback') AND lower(trim(coalesce(industry, ''))) <> ?`).bind(now(), userId, keepNiche ? nicheKey(keepNiche) : '\u0000').run();
-  return r.meta?.changes || 0;
+  return pooled + (r.meta?.changes || 0);
 }
 
 async function nicheOf(env, userId) {
@@ -184,7 +193,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const renewed = await renewSession(req, env, me);
     return json({
       ok: true, user: { ...me, must_change_pw: undefined, session_keep: undefined, session_expires: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller, refillEveryCalls: LEAD_AUTOFILL.refillEveryCalls || LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
+      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
     }, 200, renewed);
   }
@@ -299,9 +308,9 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (o.addsDnc && lead.phone_norm) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(lead.phone_norm, 'Asked not to be called (on a call)', me.id, t));
     if (note) stmts.push(env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, b.private ? 1 : 0, t));
     await env.DB.batch(stmts);
-    const refilled = await refillForCalls(env, me.id, t);
+    await refillForCalls(env, me.id);
     // the next lead comes back with the save, so the Call tab shows it with no second wait
-    return json({ ok: true, ...(refilled ? { refilled } : {}), ...(url.searchParams.get('next') ? { next: await nextLead(env, me, admin, 0) } : {}) });
+    return json({ ok: true, ...(url.searchParams.get('next') ? { next: await nextLead(env, me, admin, 0) } : {}) });
   }
 
   // ---------- caller queue ----------
@@ -648,7 +657,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // Callers pick their own niche as soon as they are approved, from the open automatic-lead niches,
   // and can switch to any open one whenever they like. They never see who holds a taken niche.
   if (path === '/me/niches' && m === 'GET') {
-    return json({ ok: true, niche: await nicheOf(env, me.id), niches: await nicheChoices(env, me.id), releasable: await releasable(env, me.id), perCaller: LEAD_AUTOFILL.perCaller, every: LEAD_AUTOFILL.refillEveryCalls || LEAD_AUTOFILL.perCaller, cap: CAP() });
+    return json({ ok: true, niche: await nicheOf(env, me.id), niches: await nicheChoices(env, me.id), releasable: await releasable(env, me.id), perCaller: LEAD_AUTOFILL.perCaller, cap: CAP() });
   }
   if (path === '/me/niche' && m === 'PUT') {
     const b = await readJson(req);
@@ -714,11 +723,10 @@ async function notesFor(env, me, leadId) {
   return out;
 }
 
-// every 50 calls logged today (LEAD_AUTOFILL.refillEveryCalls, Eastern day) adds another 50 leads
-async function refillForCalls(env, userId, t) {
-  const { start } = dayBounds(t);
-  const calls = (await env.DB.prepare('SELECT COUNT(*) n FROM calls WHERE user_id = ? AND created_at >= ?').bind(userId, start).first('n')) || 0;
-  return refillAfterCalls(env, userId, calls, start);
+// Tristan: 50 at a time. After each logged call the list is topped back up to LEAD_AUTOFILL.perCaller
+// uncalled businesses, so it never runs dry and never holds more. Skipped if today's D1 writes are used up.
+async function refillForCalls(env, userId) {
+  return (await topUpIfPossible(env, userId)).added || 0;
 }
 
 // a write that may be skipped: null when today's D1 writes are used up
@@ -832,7 +840,7 @@ async function bookMeeting(req, env, ctx, me) {
     ...(role ? [env.DB.prepare('UPDATE leads SET contact_role = ? WHERE id = ?').bind(role, lead.id)] : []),
     ...(note ? [env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, b.private ? 1 : 0, t)] : []),
   ]);
-  await refillForCalls(env, me.id, t);
+  await refillForCalls(env, me.id);
   const base = siteUrl(env, req);
   const report0 = lead.audit_token ? `${base}/r/${lead.audit_token}` : null;
   const room = await meetingRoom(env, { meetingId, start: slot.start, end: slot.end, summary: `AI Visibility walkthrough: ${lead.business}`, description: `15-minute walkthrough with ${BRAND.meetingWith}.${report0 ? `\nReport: ${report0}` : ''}\nBooked by ${me.name}.`, prospect: { email, name } }, shared);
