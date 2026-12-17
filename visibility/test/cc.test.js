@@ -11,6 +11,7 @@ import { commissionRows } from '../src/cc/commission.js';
 import { callingWindow } from '../src/compliance.js';
 import { makeD1 } from './d1shim.js';
 import { LEAD_AUTOFILL } from '../src/config.js';
+import { siteKey } from '../src/cc/checks.js';
 import { fakeInternet, GOOD_HOST } from './fixtures.js';
 
 const BASE = 'https://visibility.test';
@@ -174,17 +175,53 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
   assert.equal(plumberLead.assigned_to, uid('Alex'), 'a won lead keeps the caller who worked it');
 });
 
-test('caller runs the audit on a lead and gets true talking points', async () => {
+test('owners run the free check on a lead; the caller sees the report and talking points', async () => {
   const { env, api } = await setup();
   await importLeads(env, CSV);
   await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
   const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
-  const r = await api('alex', 'POST', `/leads/${lead.id}/audit`, {}, fakeInternet());
+  const r = await api('sam', 'POST', `/leads/${lead.id}/audit`, {}, fakeInternet());
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.ok(r.body.reportUrl.startsWith('/r/'));
   assert.ok(Array.isArray(r.body.talkingPoints));
   const d = await api('alex', 'GET', `/leads/${lead.id}`);
   assert.equal(d.body.audit.token, r.body.token);
+  assert.ok(Array.isArray(d.body.audit.talkingPoints));
+});
+
+test('callers cannot run the free check on /team (Tristan: owners only); recent reports are reused', async () => {
+  const { env, api } = await setup();
+  await importLeads(env, CSV);
+  await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
+  const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
+  await env.DB.prepare("INSERT INTO calls (lead_id, user_id, outcome, conversation, created_at) VALUES (?, 3, 'callback', 1, ?)").bind(lead.id, Date.now()).run();
+  const before = await api('alex', 'GET', `/leads/${lead.id}`);
+  assert.equal(before.body.check.ok, false, 'not even after a conversation');
+  assert.match(before.body.check.reason, /Only the owners/);
+  const no = await api('alex', 'POST', `/leads/${lead.id}/audit`, {}, fakeInternet());
+  assert.equal(no.status, 403);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM audits').first('n'), 0, 'no check ran, no Google lookup used');
+  assert.equal((await api('sam', 'GET', `/leads/${lead.id}`)).body.check.ok, true, 'owners can');
+  const own = await api('sam', 'POST', `/leads/${lead.id}/audit`, {}, fakeInternet());
+  assert.equal(own.status, 200, JSON.stringify(own.body));
+  // the same website written differently, on a lead with no report yet: the recent report shows, and
+  // running the check again reuses it (no new Google lookup)
+  await env.DB.prepare('UPDATE leads SET audit_token = NULL, website = ? WHERE id = ?').bind(`https://www.${GOOD_HOST}/`, lead.id).run();
+  const shown = await api('alex', 'GET', `/leads/${lead.id}`);
+  assert.equal(shown.body.audit.token, own.body.token, 'the caller sees the recent report');
+  assert.equal(shown.body.check, null);
+  const again = await api('sam', 'POST', `/leads/${lead.id}/audit`, {}, fakeInternet());
+  assert.equal(again.status, 200);
+  assert.equal(again.body.reused, true);
+  assert.equal(again.body.token, own.body.token);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM audits').first('n'), 1, 'reusing saves no new check');
+});
+
+test('siteKey treats the same website written differently as one', () => {
+  assert.equal(siteKey('https://www.Acme.com/'), 'acme.com');
+  assert.equal(siteKey('http://acme.com/index.html'), 'acme.com');
+  assert.equal(siteKey('acme.com/detroit/?utm=x'), 'acme.com/detroit');
+  assert.notEqual(siteKey('acme.com/detroit'), siteKey('acme.com'));
 });
 
 test('booking: open slots, one booking per slot, lead status, meeting held, deal and payout split', async () => {

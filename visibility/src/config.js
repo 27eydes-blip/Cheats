@@ -281,10 +281,21 @@ export const SESSIONS = {
   keepSignedInDays: 30,
 };
 
+// The free check from /team. Every check that runs uses one of the site's Google lookups
+// (LIMITS.placesLookupsPerDay), which website visitors need too. Tristan (2026-12-17): owners only, so
+// callers don't use it on every lead. Callers still see a report an owner (or the website) already
+// made for that business. The public website check is not affected.
+export const CALLER_CHECKS = {
+  callersCanRun: false,
+  // a report for the same website from the last reuseDays days is shown and reused instead of a new check
+  reuseDays: 30,
+};
+
 export const LIMITS = {
-  // No short (per 10 minutes) audit limit: Tristan removed it 2026-12-17 so owners can run checks
-  // back to back. The daily per-IP cap stays so one person can't run the site out of D1 writes.
-  auditsPerIpPerDay: 25,
+  // Free checks on the public website per connection (IP) per day. Tristan (2026-12-17): limit it for
+  // visitors; the owners (signed in to /team on that browser) have no limit. No short (per 10 minutes)
+  // limit. Every check, owners' too, still counts toward placesLookupsPerDay below.
+  auditsPerIpPerDay: 3,
   contactPerIpPerHour: 5,
   bookingsPerIpPerHour: 4,
   slotsPerIpPer10Min: 60,

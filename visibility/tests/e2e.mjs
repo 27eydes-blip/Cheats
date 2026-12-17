@@ -265,10 +265,9 @@ try {
   const leadName = await caller.textContent('#lead-name');
   await caller.click('.phone-btn');
   await caller.waitForFunction(() => document.querySelector('.phone-btn small').textContent === 'Copied');
-  if (await caller.locator('text=Run the free check on their website').count()) {
-    await caller.click('text=Run the free check on their website');
-    await caller.waitForSelector('text=Say this (it is true, from the check):');
-  }
+  // Tristan: only owners run the free check on /team, so callers don't use it on every lead
+  assert.equal(await caller.locator('text=Run the free check on their website').count(), 0, 'callers have no free check button');
+  if (!(await caller.locator('text=Say this (it is true, from the check):').count())) await caller.waitForSelector('text=Only the owners run the free check');
   await caller.screenshot({ path: out + 'cc-caller.png' });
   await caller.fill('#call-note', 'Owner interested, wants Sam on the call.');
   assert.equal(await caller.locator('.outcomes button[aria-pressed="true"]').count(), 0, 'no result is preselected');
