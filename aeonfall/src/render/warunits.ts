@@ -71,7 +71,7 @@ export class WarLayer {
   /** Night tint over the units (the world below has the same tint), quantised for caching. */
   private tintKey = "";
   private tintRgb = "";
-  private tints = new WeakMap<Baked, { key: string; img: HTMLCanvasElement | OffscreenCanvas }>();
+  private tints = new WeakMap<object, { key: string; img: HTMLCanvasElement | OffscreenCanvas }>();
   private tintBudget = 0;
 
   setTint(rgb: number[], alpha: number) {
@@ -80,23 +80,36 @@ export class WarLayer {
     this.tintRgb = a < 0.01 ? "" : `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
   }
 
-  /** The sprite as the night sees it: tinted once per tint level, not once per frame. */
-  private tinted(b: Baked): HTMLCanvasElement | OffscreenCanvas {
-    if (!this.tintKey) return b.img;
-    const hit = this.tints.get(b);
-    if (hit && hit.key === this.tintKey) return hit.img;
-    if (this.tintBudget <= 0) return hit?.img ?? b.img;
+  /**
+   * A sprite (or its shadow) at its on-screen size and, for hulls, the night's tint: made once
+   * per zoom and tint level with high-quality smoothing, then copied 1:1 every frame.
+   * (Downscaling the supersampled art with high-quality smoothing every frame cost ~35 ms a
+   * frame on a phone at mid zoom.) Over the per-frame budget, the old picture is stretched.
+   */
+  private fitted(src: HTMLCanvasElement | OffscreenCanvas, w: number, h: number, tint: boolean): [HTMLCanvasElement | OffscreenCanvas, boolean] {
+    const tk = tint ? this.tintKey : "";
+    const key = `${w}x${h}|${tk}`;
+    const hit = this.tints.get(src);
+    if (hit && hit.key === key) return [hit.img, true];
+    if (this.tintBudget <= 0 || w > 2048 || h > 2048) return [hit && hit.key.endsWith(`|${tk}`) ? hit.img : src, false];
     this.tintBudget--;
-    const img = hit?.img ?? (typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(b.w, b.h) : Object.assign(document.createElement("canvas"), { width: b.w, height: b.h }));
+    let img = hit?.img;
+    if (!img || img.width !== w || img.height !== h) {
+      img = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+    }
     const c = img.getContext("2d") as CanvasRenderingContext2D;
     c.globalCompositeOperation = "copy";
-    c.drawImage(b.img, 0, 0);
-    c.globalCompositeOperation = "source-atop";
-    c.fillStyle = this.tintRgb;
-    c.fillRect(0, 0, b.w, b.h);
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = "high";
+    c.drawImage(src, 0, 0, w, h);
+    if (tk) {
+      c.globalCompositeOperation = "source-atop";
+      c.fillStyle = this.tintRgb;
+      c.fillRect(0, 0, w, h);
+    }
     c.globalCompositeOperation = "source-over";
-    this.tints.set(b, { key: this.tintKey, img });
-    return img;
+    this.tints.set(src, { key, img });
+    return [img, true];
   }
 
   beginFrame(view: CivView | null, colorOf: Map<number, string>) {
@@ -190,18 +203,26 @@ export class WarLayer {
       const [rx, ry] = rotate(x, y, h);
       return [fx + rx * z, fy - lift + ry * z];
     };
-    // The models are supersampled art drawn near 1:1: smooth scaling keeps them clean.
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
+    // The models are supersampled art: scaled once per zoom (smoothly), then copied 1:1.
+    const pw = Math.max(1, Math.round(w));
+    const ph = Math.max(1, Math.round(hh));
+    const put = (src: HTMLCanvasElement | OffscreenCanvas, x: number, y: number, tint: boolean) => {
+      const [img, exact] = this.fitted(src, pw, ph, tint);
+      if (exact) {
+        ctx.drawImage(img, Math.round(x), Math.round(y));
+      } else {
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(img, Math.round(x), Math.round(y), pw, ph);
+        ctx.imageSmoothingEnabled = false;
+      }
+    };
     if (layer === 1) {
-      if (b.shadow) ctx.drawImage(b.shadow, Math.round(fx - w / 2 + lift * 0.45), Math.round(fy - hh / 2 + lift * 0.25), w, hh);
-      ctx.imageSmoothingEnabled = false;
+      if (b.shadow) put(b.shadow, fx - w / 2 + lift * 0.45, fy - hh / 2 + lift * 0.25, false);
       return reach;
     }
     // Under the hull: a ship's wake.
     if (kind === 0 && moving) this.wake(ctx, m, h, fx, fy, z, time, k);
-    ctx.drawImage(this.tinted(b), Math.round(fx - w / 2), Math.round(fy - lift - hh / 2), w, hh);
-    ctx.imageSmoothingEnabled = false;
+    put(b.img, fx - w / 2, fy - lift - hh / 2, true);
     // Smoke from funnels and stacks.
     for (const [ax, ay] of m.funnels) {
       const [px, py] = at(ax, ay);

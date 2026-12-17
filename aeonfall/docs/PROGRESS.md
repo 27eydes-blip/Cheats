@@ -855,9 +855,10 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 
 | | Before | After |
 |---|---|---|
-| Town view, normal speed | 11.9 fps, 23 hitches over 100 ms | 32 fps, 1 hitch |
-| Town view, ×5 speed | 14.3 fps | 38 fps |
-| Mid zoom | 12 fps | 39.5 fps |
+| Town view, normal speed | 11.9 fps, 23 hitches over 100 ms | 32 fps, 0–1 hitches |
+| Town view, ×5 speed | 14.3 fps | 37 fps |
+| Mid zoom (over a base with 27 planes, ships and tanks) | 12 fps | 21 fps |
+| Far zoom | — | 41 fps |
 | Frame draw time (median, town) | 41 ms | 5 ms |
 | Longest main-thread stall | 148 ms | under 50 ms |
 
@@ -867,7 +868,8 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
   - changed tiles repaint alone instead of whole 32×32 chunks;
   - stale chunks repaint a few rows a frame;
   - water shapes are cached;
-  - planes, ships and tanks are drawn straight to the screen, with a cached night tint;
+  - planes, ships and tanks are drawn straight to the screen, from art pre-scaled once per
+    zoom and night tint (it was re-filtered every frame: 35 ms → 7 ms at mid zoom);
   - their art is baked off the main thread.
 - **No more back-and-forth shuffling:**
   - walkers no longer flip direction to step around each other, and wait instead of

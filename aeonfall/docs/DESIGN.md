@@ -756,8 +756,9 @@ Render:
     the whole picture.
 - **Units.**
   - `WarUnits` draws to the main canvas directly, with no off-screen force canvas.
-  - The night tint is cached per sprite (alpha quantised to 1/32, at most 48 re-tints a
-    frame).
+  - `fitted()` caches each sprite and shadow at its on-screen size and night tint (alpha
+    quantised to 1/32). Frames copy it 1:1; at most 48 re-fits a frame, and the old picture
+    is stretched meanwhile.
   - New headings are baked in `bake.worker.ts`, at most 24 in flight. Meanwhile the
     nearest baked heading is shown.
 - **Movement anti-jitter.**
