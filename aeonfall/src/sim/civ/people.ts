@@ -193,7 +193,7 @@ export function stepCitizen(civ: Civ, i: number, c: number, base: number, steer:
         ents.tx[i] = t.x;
         ents.ty[i] = t.y;
         ents.state[i] = ST_ROAM;
-        ents.timer[i] = 2400;
+        ents.timer[i] = 1100;
         return;
       }
       if (job >= Job.Wood && job <= Job.Fish && !night && rng.chance(0.75)) {

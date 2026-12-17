@@ -131,15 +131,15 @@ export class CityLayer {
   }
 
   /**
-   * Level of detail: far = icon, mid = cluster (blocks only), near = full buildings. Levels
-   * cross-fade over a short zoom band so a smooth zoom never pops.
+   * Level of detail: far = icon, mid = cluster (blocks only), near = full buildings, with
+   * hard cuts between levels.
    */
   drawCities(ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number, zoom: number, dpr: number, vw: number, vh: number, time = 0) {
     const v = this.view;
     if (!v) return;
-    const fade = (a: number, b: number) => Math.min(1, Math.max(0, (zoom - a) / (b - a)));
-    const near = fade(CITY_SPRITE_ZOOM - 0.15, CITY_SPRITE_ZOOM + 0.1);
-    const mid = fade(CITY_CLUSTER_ZOOM - 0.1, CITY_CLUSTER_ZOOM + 0.1);
+    // Hard cuts between levels: a half-transparent town over the terrain read as a glitch.
+    const near = zoom >= CITY_SPRITE_ZOOM ? 1 : 0;
+    const mid = zoom >= CITY_CLUSTER_ZOOM ? 1 : 0;
     // Ruins (only up close).
     if (near > 0) {
       ctx.globalAlpha = near;
@@ -205,7 +205,7 @@ export class CityLayer {
    */
   towns(zoom: number): (TownSpec & { cx: number; cy: number; hw: number; hh: number })[] {
     const v = this.view;
-    if (!v || zoom < CITY_SPRITE_ZOOM + 0.1) return [];
+    if (!v || zoom < CITY_SPRITE_ZOOM) return [];
     const out = [];
     for (const c of v.cities) {
       const { art } = this.art(c);

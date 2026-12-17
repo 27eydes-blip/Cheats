@@ -175,7 +175,29 @@ export class TerrainPainter {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return true;
     const i = y * this.w + x;
     const g = this.ground[i];
-    return g <= Ground.Shallow || g === Ground.Ice || this.river[i] >= 2;
+    return g <= Ground.Shallow || g === Ground.Ice || this.river[i] >= 2 || this.riverBridge(x, y);
+  }
+
+  private wide(x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return false;
+    return this.river[y * this.w + x] >= 2;
+  }
+
+  /**
+   * Drainage is 8-connected, so a wide river can step diagonally between two tiles that only
+   * touch at a corner; drawn as is, that reads as a string of beads. One corner tile of each
+   * such step is drawn as water to join them.
+   */
+  riverBridge(x: number, y: number): boolean {
+    if (!this.wide(x, y + 1)) return false;
+    if (this.wide(x - 1, y) && !this.wide(x - 1, y + 1)) return true;
+    return this.wide(x + 1, y) && !this.wide(x + 1, y + 1);
+  }
+
+  /** Inland river water (wide river or a bridge between steps), drawn in lake colours. */
+  private inlandRiver(x: number, y: number): boolean {
+    const i = y * this.w + x;
+    return this.ground[i] > Ground.Shallow && (this.river[i] >= 2 || this.riverBridge(x, y));
   }
 
   /** Hill light for a tile: light comes from the north-west. */
@@ -311,7 +333,7 @@ export class TerrainPainter {
           if (iced) {
             const ic = GROUND_RGB[Ground.Ice][th < 0.2 ? 2 : th > 0.85 ? 1 : 0];
             col = u32(ic[0], ic[1], ic[2]);
-          } else if (river[si] >= 2 && g > Ground.Shallow) {
+          } else if (this.inlandRiver(sx, sy)) {
             col = LAKE[!uniform && L > 0.25 ? 0 : th < 0.3 ? 2 : 1];
           } else {
             const depth = Math.min(1, Math.max(0, (SEA_LEVEL - height[si]) / 0.32));
@@ -321,7 +343,7 @@ export class TerrainPainter {
           // Foam: one clean line hugging the coast, then a lighter shallow band.
           if (!uniform && !iced) {
             if (L >= 0.38) col = FOAM;
-            else if (L >= 0.22) col = river[si] >= 2 && g > Ground.Shallow ? LAKE[0] : SEA[0];
+            else if (L >= 0.22) col = this.inlandRiver(sx, sy) ? LAKE[0] : SEA[0];
           }
         }
         buf[(oy + py) * stride + ox + px] = col;
