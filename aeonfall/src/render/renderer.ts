@@ -1,3 +1,4 @@
+import { PEOPLES } from "../content/peoples";
 import { Cover } from "../sim/seasons";
 import { BaseArt } from "./bases";
 import { drawEffects, drawFires, shakeOf } from "./forcefx";
@@ -114,20 +115,23 @@ export class Renderer {
   private readonly sprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
   /** Species id → people index, for folk species. */
   private readonly folkPeople: number[] = [];
-  /** Baked people: key = (((((sp * 64 + look) * 8 + tool) * 4 + frame) * 2 + helm) * 8 + load). */
+  /** Baked people: key = ((((((sp * 64 + look) * 8 + tool) * 4 + frame) * 2 + helm) * 8 + load) * 4 + court). */
   private readonly folkCache = new Map<number, { right: HTMLCanvasElement; left: HTMLCanvasElement }>();
 
   /** New people sprites baked this frame (capped, so zooming into a big town never stalls). */
   private bakedThisFrame = 0;
 
-  private folkCanvas(sp: number, look: number, tool: number, frame: number, helm: number, load = 0): { right: HTMLCanvasElement; left: HTMLCanvasElement } {
-    const key = ((((sp * 64 + look) * 8 + tool) * 4 + frame) * 2 + helm) * 8 + load;
+  /** court: 0 anyone, 1 the ruler, 2 the ruler rallying troops (war banner), 3 a royal guard. */
+  private folkCanvas(sp: number, look: number, tool: number, frame: number, helm: number, load = 0, court = 0): { right: HTMLCanvasElement; left: HTMLCanvasElement } {
+    const key = (((((sp * 64 + look) * 8 + tool) * 4 + frame) * 2 + helm) * 8 + load) * 4 + court;
     let c = this.folkCache.get(key);
     if (!c) {
       // Over budget: this frame shows the plain look (always baked first) and bakes next frame.
-      if (this.bakedThisFrame >= 12 && look !== 0) return this.folkCanvas(sp, 0, tool, frame, helm, load);
+      if (this.bakedThisFrame >= 12 && look !== 0 && !court) return this.folkCanvas(sp, 0, tool, frame, helm, load);
       this.bakedThisFrame++;
-      c = folkCanvases(folkFrame(this.folkPeople[sp], frame, { look, tool, helm: helm === 1, load: load as Load }));
+      c = folkCanvases(folkFrame(this.folkPeople[sp], frame, {
+        look, tool, helm: helm === 1 || court === 3, load: load as Load, ruler: court === 1 || court === 2, rally: court === 2, guard: court === 3,
+      }));
       this.folkCache.set(key, c);
     }
     return c;
@@ -511,6 +515,10 @@ export class Renderer {
       this.drawWorld(ctx, ox, oy, k, zoom, dpr, W, H, wx0, wy0, wx1, wy1, time, worldTicks, speed);
     }
     this.cities.drawRelations(ctx, ox, oy, k, dpr, time);
+    this.cities.drawWars(ctx, ox, oy, k, dpr, time, (id) => {
+      const c = this.cities.view?.cities.find((q) => q.id === id);
+      return (c && this.territory.colorOf.get(c.pol >= 0 ? 1000 + c.pol : c.id)) ?? (c ? PEOPLES[c.ruler].palette.banner[0] : "#c83232");
+    });
     this.cities.drawPolitics(ctx, ox, oy, k, dpr, time);
     if (this.options.labels !== false) this.cities.drawLabels(ctx, ox, oy, k, zoom, dpr, W, H, time);
     if (!this.hideCursor) this.drawCursor(ctx, ox, oy, k);
@@ -774,7 +782,8 @@ export class Renderer {
       const role = (flags >> 2) & 7;
       const left = (flags & 1) !== 0;
       const frame = flagSwing(flags) ? ((frameT + k) & 1 ? F_SWING : 0) : (flags & 2) === 0 ? 1 + ((walkT + k) & 1) : 0;
-      const fr = this.folkCanvas(e[o + 4], flagLook(flags), flagTool(flags), frame, role === 3 || role === 4 ? 1 : 0, flagLoad(flags));
+      const court = flags & (1 << 18) ? (flags & (1 << 20) ? 2 : 1) : flags & (1 << 19) ? 3 : 0;
+      const fr = this.folkCanvas(e[o + 4], flagLook(flags), flagTool(flags), frame, role === 3 || role === 4 ? 1 : 0, flagLoad(flags), court);
       const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;
       const y = (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX;
       this.drawFolk(ctx, left ? fr.left : fr.right, left, Math.round(ox + x * z), Math.round(oy + y * z), z);

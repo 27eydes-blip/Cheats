@@ -147,7 +147,7 @@ export interface CivView {
   polities: PolityView[];
   /** Pair scores (rounded, symmetric), MAX_CITIES × MAX_CITIES. */
   pairs: Int8Array;
-  wars: { a: number; b: number }[];
+  wars: WarView[];
   routes: { a: number; b: number; sea: boolean }[];
   /** Fallen cities (years since they fell). */
   ruins: RuinView[];
@@ -312,7 +312,34 @@ export interface EntityInfo {
   /** Citizens of the Republic of the Dunes: party affiliation (data keys; names are relabelled in the UI). */
   party?: { key: string; name: string; short: string; color: string; wing: string };
   /** People: who they are and what they are doing. */
-  person?: { name: string; age: number; traits: string[]; job: string; doing: string; kills: number; health: number; carrying: string };
+  person?: { name: string; age: number; traits: string[]; job: string; doing: string; kills: number; health: number; carrying: string; ruler?: boolean };
   /** Animals: what it is doing, its colour variant and condition. */
   animal?: { state: string; variant: number; energy: number; age: number; kept: boolean; group: number };
+}
+
+/** A nation-against-nation war as the UI and renderer see it. */
+export interface WarView {
+  /** The front: the attackers' staging town and the town under attack. */
+  a: number;
+  b: number;
+  id: number;
+  /** Where the armies meet (tiles). */
+  fx: number;
+  fy: number;
+  naval: boolean;
+  started: number;
+  arrive: number;
+  nameA: string;
+  nameB: string;
+  /** War will (0..1) of each side, and siege progress on the front town. */
+  ma: number;
+  mb: number;
+  siege: number;
+  lostA: number;
+  lostB: number;
+  deadA: number;
+  deadB: number;
+  reason: string;
+  townsA: number[];
+  townsB: number[];
 }

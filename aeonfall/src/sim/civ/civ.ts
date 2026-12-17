@@ -12,7 +12,7 @@ import { Feature, Ground } from "../constants";
 import type { Rng } from "../rng";
 import { Cover } from "../seasons";
 import type { EntityPool, World } from "../world";
-import { newPerson, personInfo, pickJob, ST_REST } from "./people";
+import { Job, newPerson, personInfo, pickJob, ST_REST } from "./people";
 import { checkSite, clearOf, DIST_SCALE, MIN_CITY_DIST, SITE_SCALE, TOWN_R, searchSite, type CityPos } from "./founding";
 import { areaYield, coastNear, fellsTrees, folkPassable, nearestLand, walkable } from "./land";
 import { PathFinder, landCost, seaCost } from "./path";
@@ -21,7 +21,8 @@ import {
   CityFlag, GOV_ACTS, type CityInfo, type GovInfo, type EntityInfo, type PolityView, type CityView, type CivEvent, type CivView, type RankRow, type DivineAct, Factor, FACTOR_NAMES,
   MAX_CITIES, NF, NR, RES_NAMES, Res, RelTier, Role, TIER_NAMES,
 } from "./types";
-import { declareWar, endWar, stepRaids, stepWars, tryRaid, type Raid, type War, warBetween } from "./war";
+import { COURT_PERIOD, tendCourts } from "./court";
+import { declareWar, endWar, sideName, sideOf, stepRaids, stepWars, tryRaid, type Raid, type War, warBetween, warOf } from "./war";
 import { stepFolk } from "./folk";
 import { MUSTER_PERIOD, baseRects, growForces, militaryOf, muster, stepForces, updateEras } from "./military";
 import { GLOAM_POP_MUL, citizenSpecies, gloamSeason, isGloam, stepTurrets, turretCount } from "./gloam";
@@ -220,7 +221,7 @@ export class Civ {
       unrest: (c) => civ.unrest[c],
       foodSecurity: (c) => Math.min(1, civ.res[c * NR + Res.Food] / (civ.pop[c] * 0.15 + 1)),
       wealth: (c) => Math.min(1, civ.res[c * NR + Res.Goods] / (civ.pop[c] * 1.5 + 10)),
-      atWar: (c) => civ.wars.some((w) => w.a === c || w.b === c),
+      atWar: (c) => !!warOf(civ, c),
       starving: (c) => (civ.flags[c] & CityFlag.Starving) !== 0,
       blended: (c) => !!civ.blended[c],
       cityName: (c) => civ.name(c),
@@ -635,8 +636,15 @@ export class Civ {
     return folkPassable(this.world, this.people[c], x, y);
   }
 
+  /** Living towns on one side of a war (for the view). */
+  sideList(w: War, side: 1 | 2): number[] {
+    const out: number[] = [];
+    for (let c = 0; c < MAX_CITIES; c++) if (this.alive[c] && sideOf(this, w, c) === side) out.push(c);
+    return out;
+  }
+
   atWar(c: number): boolean {
-    return this.wars.some((w) => w.a === c || w.b === c);
+    return !!warOf(this, c);
   }
 
   harborX(c: number): number {
@@ -686,6 +694,7 @@ export class Civ {
       gloamSeason(this);
     }
     if (tick % TICKS_PER_SEASON === 150) this.tendLivestock();
+    if (tick % COURT_PERIOD === 100) tendCourts(this);
     this.politics.step(tick);
     if (this.pathQueue.length) this.buildRoute(this.pathQueue.shift()!);
     stepFolk(this);
@@ -818,8 +827,8 @@ export class Civ {
       const r = ents.role[i];
       if (r === Role.Citizen) {
         const c = ents.home[i];
-        if (c >= 0 && this.alive[c]) this.citizens[c]++;
-        else ents.kill(i);
+        if (c < 0 || !this.alive[c]) ents.kill(i);
+        else if (ents.job[i] !== Job.Ruler && ents.job[i] !== Job.Guard) this.citizens[c]++; // the court is extra (sim/civ/court.ts)
       } else if (r === Role.Settler) {
         const b = this.bandById(ents.home[i]);
         if (b) b.members++;
@@ -867,7 +876,7 @@ export class Civ {
     const area = areaYield(world, p, this.x[c], this.y[c], R, tick, tmp);
     const labor = pop / (pop + 20);
     const mood = (this.blessT[c] > tick ? 1.3 : 1) * (this.curseT[c] > tick ? 0.6 : 1) * (0.75 + 0.5 * this.happiness[c]);
-    const atWar = this.wars.some((w) => w.a === c || w.b === c);
+    const atWar = !!warOf(this, c);
     const gm = this.politics.modsFor(c);
     const pm = gm ? gm.prodMul : 1;
     for (let r = 0; r < NR; r++) {
@@ -1041,7 +1050,7 @@ export class Civ {
     this.ruins.push({ x: this.x[c], y: this.y[c], people: this.people[c], tier: Math.max(1, this.tier[c]), burned: (this.flags[c] & (CityFlag.AtWar | CityFlag.Raided)) !== 0, tick: this.tick, v: c % 3 });
     if (this.ruins.length > 24) this.ruins.shift();
     this.politics.onDestroy(c);
-    for (const w of [...this.wars]) if (w.a === c || w.b === c) endWar(this, w, "ruin");
+    // A nation's war goes on without this town: the next round picks a new front (or ends it).
     this.raids = this.raids.filter((r) => r.a !== c && r.b !== c);
     for (const r of [...this.routes]) if (r.a === c || r.b === c) this.removeRoute(r);
     this.alive[c] = 0;
@@ -1338,7 +1347,7 @@ export class Civ {
         addFactor(this, a, b, Factor.History, 10, 60);
         addFactor(this, b, a, Factor.History, 10, 60);
         this.log("marriage", `A marriage binds the houses of ${this.name(a)} and ${this.name(b)}.`, a, b);
-        for (const w of [...this.wars]) if ((w.a === a && w.b === b) || (w.a === b && w.b === a)) endWar(this, w, "treaty");
+        for (const w of [...this.wars]) if (sideOf(this, w, a) && sideOf(this, w, b) === 3 - sideOf(this, w, a)) endWar(this, w, "treaty");
         break;
       case "incite":
         addFactor(this, a, b, Factor.Events, -40, -80);
@@ -1348,7 +1357,7 @@ export class Civ {
       case "peace": {
         let ended = false;
         for (const w of [...this.wars]) {
-          if ((w.a === a && w.b === b) || (w.a === b && w.b === a)) {
+          if (sideOf(this, w, a) && sideOf(this, w, b) === 3 - sideOf(this, w, a)) {
             endWar(this, w, "treaty");
             ended = true;
           }
@@ -1387,7 +1396,12 @@ export class Civ {
     }
     return {
       version: this.version + this.politics.version, cities, pairs, polities: this.polityViews(),
-      wars: this.wars.map((w) => ({ a: w.a, b: w.b })),
+      wars: this.wars.map((w) => ({
+        a: w.a, b: w.b, id: w.id, fx: w.fx, fy: w.fy, naval: w.naval, started: w.start, arrive: w.arrive,
+        nameA: sideName(this, w, 1), nameB: sideName(this, w, 2), ma: w.ma, mb: w.mb, siege: w.siege,
+        lostA: w.lostA, lostB: w.lostB, deadA: w.deadA, deadB: w.deadB, reason: w.reason,
+        townsA: this.sideList(w, 1), townsB: this.sideList(w, 2),
+      })),
       routes: this.routes.map((r) => ({ a: r.a, b: r.b, sea: r.sea })),
       ruins: this.ruins.map((r) => ({ x: r.x, y: r.y, people: r.people, tier: r.tier, burned: r.burned, age: (this.tick - r.tick) / TICKS_PER_YEAR, v: r.v })),
       rankings: this.rankings.map((r) => ({ ...r, cities: r.cities.slice() })), born: Math.round(this.born),
@@ -1437,9 +1451,10 @@ export class Civ {
         aggression: L.aggression, generosity: L.generosity, diplomacy: L.diplomacy,
       },
       relations,
-      wars: this.wars.filter((w) => w.a === c || w.b === c).map((w) => {
-        const o = w.a === c ? w.b : w.a;
-        return { with: o, name: this.name(o), attacker: w.a === c, siege: w.siege, morale: w.a === c ? w.ma : w.mb, reason: w.reason };
+      wars: this.wars.filter((w) => sideOf(this, w, c)).map((w) => {
+        const mine = sideOf(this, w, c);
+        const o = mine === 1 ? w.b : w.a;
+        return { with: o, name: sideName(this, w, (3 - mine) as 1 | 2), attacker: mine === 1, siege: w.siege, morale: mine === 1 ? w.ma : w.mb, reason: w.reason };
       }),
       gov: this.govInfo(c),
     };

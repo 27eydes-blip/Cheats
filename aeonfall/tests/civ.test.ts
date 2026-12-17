@@ -465,7 +465,7 @@ describe("war", () => {
     expect(civ.alive[c]).toBe(1);
     expect(civ.politics.byId(pol)).toBeDefined();
     expect(civ.ruler[c]).toBe(People.Greenfolk);
-    expect(civ.chronicle.some((e) => e.kind === "conquest" && /fights on with 1 town/.test(e.text))).toBe(true);
+    expect(civ.chronicle.some((e) => e.kind === "conquest" && /lost 1 town and sues for peace with 1 left/.test(e.text))).toBe(true);
   });
 
   it("every people is one nation with one name, and never wars on itself", () => {
@@ -524,8 +524,11 @@ describe("common cause", () => {
     const c = civ.foundCity(People.Dunewalkers, 70, 100, 60);
     expect(commonCause(civ, a, b)).toBe(0);
     declareWar(civ, a, c, "a test");
-    declareWar(civ, b, c, "a test");
+    // A nation fights one war at a time: b cannot pile on, but b already counts c a rival.
+    expect(declareWar(civ, b, c, "a test")).toBeNull();
+    civ.pairTier[b * MAX_CITIES + c] = RelTier.Rival;
     expect(commonCause(civ, a, b)).toBe(24);
+    expect(commonCause(civ, b, a)).toBe(24);
     expect(commonCause(civ, a, c)).toBe(0);
   });
 });

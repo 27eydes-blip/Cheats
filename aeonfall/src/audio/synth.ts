@@ -81,6 +81,23 @@ class Synth {
       default: [523, 784, 1046].forEach((f, i) => this.tone(f, 0.12, "triangle", 0.05, 0, i * 0.06));
     }
   }
+  /** War is declared: two long horn calls over a low drum. */
+  warHorn() {
+    this.tone(147, 0.9, "sawtooth", 0.05, 0);
+    this.tone(220, 0.9, "sawtooth", 0.035, 0);
+    this.tone(147, 1.3, "sawtooth", 0.05, -10, 1.0);
+    this.tone(196, 1.3, "sawtooth", 0.035, -10, 1.0);
+    for (let i = 0; i < 4; i++) this.noise(0.25, 140, 0.18, i * 0.5);
+  }
+  /** A town falls: a crash and a falling tone. */
+  townFalls() {
+    this.noise(1.2, 300, 0.25);
+    this.tone(220, 1.0, "triangle", 0.05, -150, 0.1);
+  }
+  /** Victory: a rising fanfare. */
+  victory() {
+    [392, 523, 659, 784, 1046].forEach((f, i) => this.tone(f, i === 4 ? 0.6 : 0.16, "square", 0.04, 0, i * 0.13));
+  }
   discover() {
     [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, "triangle", 0.06, 0, i * 0.09));
   }

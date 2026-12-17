@@ -428,6 +428,94 @@ export class CityLayer {
     ctx.restore();
   }
 
+  /**
+   * Wars on the map, at every zoom: each town of both nations sends a marching line in its
+   * nation's colour to the front; a pulsing battle mark where the armies meet; a siege ring
+   * around the town under attack that fills as the siege goes on.
+   */
+  drawWars(ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number, dpr: number, time: number, colour: (town: number) => string) {
+    const v = this.view;
+    if (!v || !v.wars.length) return;
+    const pos = new Map(v.cities.map((c) => [c.id, c]));
+    ctx.save();
+    for (const w of v.wars) {
+      const fx = ox + w.fx * TILE_PX * z;
+      const fy = oy + w.fy * TILE_PX * z;
+      // Marching lines from every town of both sides.
+      ctx.lineWidth = Math.max(1.5, 2 * dpr);
+      ctx.setLineDash([5 * dpr, 5 * dpr]);
+      for (const [towns, dir] of [[w.townsA, 1], [w.townsB, -1]] as const) {
+        for (const id of towns) {
+          const c = pos.get(id);
+          if (!c) continue;
+          const x0 = ox + c.x * TILE_PX * z;
+          const y0 = oy + c.y * TILE_PX * z;
+          if (Math.hypot(fx - x0, fy - y0) < 6 * dpr) continue;
+          ctx.lineDashOffset = (-time / 50) * dir;
+          ctx.strokeStyle = "rgba(16,10,20,0.7)";
+          ctx.lineWidth = Math.max(3, 4 * dpr);
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(fx, fy);
+          ctx.stroke();
+          ctx.strokeStyle = colour(id);
+          ctx.lineWidth = Math.max(1.5, 2 * dpr);
+          ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
+      // Siege ring around the town under attack.
+      const tb = pos.get(w.b);
+      if (tb) {
+        const bx = ox + tb.x * TILE_PX * z;
+        const by = oy + tb.y * TILE_PX * z;
+        const r = Math.max(14 * dpr, TIER_R[Math.max(1, Math.min(5, tb.tier))] * TILE_PX * z * 0.75);
+        ctx.lineWidth = Math.max(2, 3 * dpr);
+        ctx.strokeStyle = "rgba(20,8,12,0.6)";
+        ctx.beginPath();
+        ctx.arc(bx, by, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255,60,40,${(0.65 + 0.35 * Math.sin(time / 180)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(bx, by, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, Math.max(0.02, w.siege)));
+        ctx.stroke();
+      }
+      // Battle mark: crossed swords in a pulsing red disc.
+      const pulse = 0.5 + 0.5 * Math.sin(time / 160);
+      const R = (10 + pulse * 3) * dpr;
+      ctx.fillStyle = `rgba(255,40,30,${(0.18 + 0.2 * pulse).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, R * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(24,10,16,0.85)";
+      ctx.beginPath();
+      ctx.arc(fx, fy, 9 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ff5040";
+      ctx.lineWidth = Math.max(1, 1.5 * dpr);
+      ctx.stroke();
+      const s = 5 * dpr;
+      ctx.lineCap = "round";
+      for (const [sx, col] of [[1, colour(w.a)], [-1, colour(w.b)]] as const) {
+        ctx.strokeStyle = "#f0f0f6";
+        ctx.lineWidth = Math.max(1.5, 2 * dpr);
+        ctx.beginPath();
+        ctx.moveTo(fx - s * sx, fy + s);
+        ctx.lineTo(fx + s * sx, fy - s);
+        ctx.stroke();
+        // Hilt in the side's colour.
+        ctx.strokeStyle = col;
+        ctx.lineWidth = Math.max(2, 2.5 * dpr);
+        ctx.beginPath();
+        ctx.moveTo(fx - s * sx * 0.9 - 2 * dpr, fy + s * 0.55);
+        ctx.lineTo(fx - s * sx * 0.45, fy + s * 0.95 + 2 * dpr);
+        ctx.stroke();
+      }
+      ctx.lineCap = "butt";
+    }
+    ctx.restore();
+  }
+
   /** Lines between cities coloured by relation (green / gray / red), wars dashed. */
   drawRelations(ctx: CanvasRenderingContext2D, ox: number, oy: number, z: number, dpr: number, time: number) {
     const v = this.view;

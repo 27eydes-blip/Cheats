@@ -16,7 +16,8 @@ import type { Civ } from "./civ";
 import { TOWN_R } from "./founding";
 import { walkable } from "./land";
 import { NR, RelTier, Res, Role } from "./types";
-import { warBetween } from "./war";
+import { countFallen, sideName, warBetween, warOf } from "./war";
+import { govTitle } from "./gov";
 
 /** A citizen's work. Woodcutters to miners match the tool they carry (content/folklook Tool). */
 export const enum Job {
@@ -28,13 +29,19 @@ export const enum Job {
   Wander = 5,
   /** Cuts stone from rocks and hills (the miner digs ore). */
   Quarry = 6,
+  /** The nation's ruler, in its capital (sim/civ/court.ts). */
+  Ruler = 7,
+  /** One of the ruler's guards. */
+  Guard = 8,
 }
-export const JOB_NAMES = ["Townsfolk", "Woodcutter", "Miner", "Farmer", "Fisher", "Wanderer", "Quarrier"] as const;
+export const JOB_NAMES = ["Townsfolk", "Woodcutter", "Miner", "Farmer", "Fisher", "Wanderer", "Quarrier", "Ruler", "Royal guard"] as const;
 /** The load each job carries home (content/folklook Load), and what it adds to the stores. */
 const JOB_LOAD = [Load.None, Load.Log, Load.Ore, Load.Sheaf, Load.Fish, Load.None, Load.Stone];
 const LOAD_RES = [-1, Res.Timber, Res.Food, Res.Goods, Res.Ore, Res.Food];
 
 export const ST_STROLL = 0, ST_REST = 1, ST_TO_WORK = 6, ST_WORK = 7, ST_HOME = 8, ST_ROAM = 9;
+/** A ruler standing at the edge of the capital, rallying the troops in a war. */
+export const ST_RALLY = 10;
 
 export const TRAITS = ["brave", "strong", "quick", "lazy", "kind", "greedy", "curious", "stubborn", "clever", "cheerful", "timid", "tough"] as const;
 export type Trait = (typeof TRAITS)[number];
@@ -477,6 +484,7 @@ export function stepFight(civ: Civ, i: number, base: number, steer: Steer): bool
   if (ents.kills[i] === 5 && ents.home[i] >= 0) {
     civ.log("hero", `${nameOf(civ, i)} of ${civ.name(ents.home[i])} has felled five foes.`, ents.home[i]);
   }
+  if (ents.role[j] === Role.Soldier && hj >= 0) countFallen(civ, hj);
   ents.kill(j);
   return true;
 }
@@ -500,6 +508,31 @@ export function personInfo(civ: Civ, i: number): NonNullable<import("./types").E
   else if (st === ST_REST) doing = "resting";
   else doing = "strolling through town";
   const carry = ents.carry[i];
+  // The nation's ruler: who they are comes from the polity.
+  const home = ents.home[i];
+  const pol = role === Role.Citizen && home >= 0 ? civ.politics.polityOf(home) : undefined;
+  if (pol && (job === Job.Ruler || job === Job.Guard)) {
+    const war = warOf(civ, home);
+    const foe = war ? sideName(civ, war.w, (3 - war.side) as 1 | 2) : "";
+    if (job === Job.Ruler) {
+      return {
+        name: pol.leader.name,
+        age: Math.floor(pol.leader.age),
+        traits: traitsOf(personSeed(civ, i)),
+        job: `${govTitle(pol)} of the ${PEOPLES[pol.people]?.name ?? pol.name}`,
+        doing: foe ? (ents.state[i] === ST_RALLY ? `rallying the troops against ${foe}` : `going out to rally the troops against ${foe}`) : `holding court in ${civ.name(home)}`,
+        kills: ents.kills[i],
+        health: ents.hp[i],
+        carrying: "",
+        ruler: true,
+      };
+    }
+    return {
+      name: nameOf(civ, i), age: Math.floor(ageOf(civ, i)), traits: traitsOf(personSeed(civ, i)),
+      job: `Royal guard of ${pol.leader.name}`, doing: foe ? "guarding the ruler in wartime" : "guarding the ruler",
+      kills: ents.kills[i], health: ents.hp[i], carrying: "",
+    };
+  }
   return {
     name: nameOf(civ, i),
     age: Math.floor(ageOf(civ, i)),

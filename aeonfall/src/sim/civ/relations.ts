@@ -8,7 +8,7 @@ import { TICKS_PER_YEAR } from "../calendar";
 import { PEOPLES, People, extra, seafaring } from "../../content/peoples";
 import { DIST_SCALE } from "./founding";
 import type { Civ } from "./civ";
-import { declareWar, warBetween } from "./war";
+import { declareWar, sideOf, sideTowns, warBetween, warOf } from "./war";
 import { Factor, MAX_CITIES, NF, NR, RelTier, Res, tierWithHysteresis } from "./types";
 
 /** Per rebuild: memories fade. History (wars, aid) fades slowest. */
@@ -47,12 +47,17 @@ export function wardGuard(civ: Civ, c: number): number {
   return P.war.style === "ward" ? civ.pop[c] * 0.3 * extra(P, "ward") : 0;
 }
 
-/** Goodwill between a and b from shared enemies: a common war counts most, a common rival a little. */
+/**
+ * Goodwill between a and b from shared enemies. A common war counts most: one of them is at
+ * war with a nation the other already counts a rival or a foe (the enemy of my enemy). A
+ * common rival counts a little.
+ */
 export function commonCause(civ: Civ, a: number, b: number): number {
   if (warBetween(civ, a, b)) return 0;
-  for (const w of civ.wars) {
-    const foe = w.a === a ? w.b : w.b === a ? w.a : -1;
-    if (foe >= 0 && foe !== b && warBetween(civ, b, foe)) return 24;
+  for (const [x, y] of [[a, b], [b, a]]) {
+    const war = warOf(civ, x);
+    if (!war || sideOf(civ, war.w, y)) continue; // y in the same war: friend or foe already
+    for (const f of sideTowns(civ, war.w, war.side === 1 ? 2 : 1)) if (civ.tierBetween(y, f) <= RelTier.Rival) return 24;
   }
   let rivals = 0;
   for (let c = 0; c < MAX_CITIES; c++) {
@@ -217,11 +222,8 @@ export function maybeWar(civ: Civ, a: number, b: number, tier: RelTier, ps: numb
   if (civ.ruler[a] === People.Gloamkin) return; // the rim never strikes first
   if (PEOPLES[civ.ruler[a]].war.style === "ward") return; // nor do the sky monks
   const L = civ.leaderArch(a);
-  let warsA = 0;
-  for (const w of civ.wars) if (w.a === a || w.b === a) warsA++;
-  if (warsA >= 2 || civ.wars.length >= 16) return;
-  // A nation down to one town fights one war at a time.
-  if (warsA >= 1 && (civ.politics.byId(civ.politics.cityPol[a])?.cities.length ?? 1) <= 1) return;
+  // A nation fights one war at a time, with everything it has.
+  if (warOf(civ, a) || warOf(civ, b) || civ.wars.length >= 8) return;
   const d = civ.dist(a, b);
   const naval = seafaring(civ.ruler[a]) && civ.canSail(a, b);
   if (d > (naval ? 110 : 70) * DIST_SCALE) return;

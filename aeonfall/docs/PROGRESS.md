@@ -897,6 +897,52 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
   rows 4–5. All art tests pass.
 - Screenshot: `people-5x6.png` (before and after, every people).
 
+## Wars between whole nations, and rulers you can see ✅ (2026-12-17)
+
+- **Nation against nation.** A war is now fought by two whole nations (or a free town),
+  never by two towns alone.
+  - Every town of both nations is on a side and sends soldiers to one front: 3 plus 1.2 per
+    point of army, up to 14 a town, topped up each round. Planes, ships and tanks of every
+    town join in.
+  - A nation fights one war at a time; nobody piles on.
+  - The battlefield is open ground just outside the town under attack.
+  - When that town falls, the armies march on the nation's next town until one side breaks
+    and sues for peace, or the losing nation has no towns left.
+- **Wars are a big deal.**
+  - A declaration sounds a war horn and shows a "⚔ WAR ⚔" banner with "Watch the front".
+    A town falling and a victory have their own banner and sound.
+  - A war tracker under the rankings shows each war: both nations, a tug-of-war bar of
+    their will to fight, the march, the siege's progress, and towns lost and soldiers fallen
+    on each side. Tap it to fly to the front.
+  - On the map, dashed lines in each nation's colour run from every town to the front. A
+    pulsing crossed-swords marker sits on the battlefield, and a ring around the besieged
+    town fills as the siege goes on.
+  - Measured: about one natural war every 3 minutes of play, lasting about 2 minutes, with
+    an average of 78 soldiers in the field and up to 122.
+- **Rulers.** Each nation's leader walks its capital, with two royal guards.
+  - The ruler wears their people's regalia: an iron crown, bicorne, leaf circlet, jewelled
+    turban, horned circlet, reed crown, towering gold crown, scholar's hat, plumed captain's
+    hat or white sun hood. The Outer Rim tyrant wears a black visor helm with a red lens.
+  - Every ruler also has a gold collar and sash, a robe and cape in the nation's colours,
+    and a sceptre.
+  - Guards wear plumed helms and tabards and carry spears.
+  - In a war the ruler goes to the edge of town facing the front and raises a war banner.
+  - Inspecting the ruler shows ♛, the leader's name and age, and their title.
+  - The court is extra: it doesn't count against a town's crowd cap or births.
+- **Fixes.**
+  - The war tracker no longer shows an empty panel at the start.
+  - People at work hold their place by the tree or rock instead of being jostled off it.
+- Tests: new `nationwar.test.ts`.
+  - Sides cover every town; one war per nation; soldiers from every town march to one
+    front; the front moves on when a town falls.
+  - Each capital has a ruler and 2 guards, marked in the render flags; the ruler rallies at
+    war.
+  - Updated for the new rules: the "enemy of my enemy" test (no second war against the same
+    nation), the soldiers-fight test (now tracks the soldiers it placed) and the wording of
+    the beaten-nation log.
+- Tests: 200/200 pass. Bench: 512 world, 21 towns, 0.8 ms/tick at 30 ticks/s (was 0.7).
+- Screenshots: `war-banner.png`, `war-battle.png`, `leaders.png`, `rulers-live.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

@@ -254,7 +254,7 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 
 /* ---------- toasts / tooltip ---------- */
 .toasts {
-  position: fixed; top: calc(56px + var(--sat) + var(--ranks-h, 0px)); left: calc(64px + var(--sal)); right: calc(8px + var(--sar));
+  position: fixed; top: calc(56px + var(--sat) + var(--ranks-h, 0px) + var(--wars-h, 0px)); left: calc(64px + var(--sal)); right: calc(8px + var(--sar));
   display: flex; flex-direction: column; gap: 4px; align-items: center; z-index: 50; pointer-events: none;
 }
 .toast {
@@ -517,3 +517,40 @@ body.photo-mode .hover-tip, body.photo-mode .toasts, body.photo-mode .feed { dis
 body.photo-mode .ranks { display: none !important; }
 .ranks .era { margin-left: 4px; color: var(--gold); font-size: 0.85em; }
 .ranks .great { margin-right: 3px; color: #ffd75e; text-shadow: 0 0 4px rgba(255, 200, 60, 0.7); font-size: 0.85em; }
+
+/* ---------- wars ---------- */
+.wars {
+  position: fixed; left: calc(64px + var(--sal)); top: calc(56px + var(--sat) + var(--ranks-h, 0px)); z-index: 11;
+  width: 214px; padding: 4px 6px 5px; font-size: 0.75em; line-height: 1.25;
+  border-color: #b8282c; box-shadow: inset 2px 2px 0 #5a1d24, inset -2px -2px 0 #1c1828, 0 3px 0 var(--ink), 0 0 10px rgba(255, 40, 40, 0.35);
+}
+.wars.none { display: none; }
+.wars-head { color: #ff6a5a; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; animation: war-pulse 1.4s steps(2) infinite; }
+.war-row { all: unset; box-sizing: border-box; cursor: pointer; display: block; width: 100%; padding: 3px 0; border-top: 1px solid var(--edge); }
+.war-row:hover .war-sides b, .war-row:focus-visible .war-sides b { color: var(--gold); }
+.war-sides { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
+.war-sides b { overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.war-sides .vs { color: #ff6a5a; }
+.wars .chip { width: 8px; height: 8px; border: 1px solid var(--ink); display: inline-block; flex: none; }
+.war-bar { display: flex; height: 6px; margin: 3px 0 2px; border: 1px solid var(--ink); }
+.war-bar span { display: block; height: 100%; }
+.war-front { color: #ffb09a; }
+.war-stats { color: var(--muted); font-size: 0.92em; }
+@keyframes war-pulse { 50% { color: #ffd0c0; } }
+@media (max-width: 560px) { .wars { left: calc(56px + var(--sal)); width: 170px; } }
+body.photo-mode .wars, body.photo-mode .war-banner { display: none !important; }
+
+.war-banner {
+  position: fixed; left: 50%; top: 22%; z-index: 30; width: min(440px, calc(100vw - 40px));
+  transform: translate(-50%, -12px) scale(0.96); opacity: 0; pointer-events: none;
+  transition: opacity 0.25s, transform 0.25s; text-align: center; padding: 10px 14px 12px;
+}
+.war-banner.show { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
+.war-banner .wb-title { font-size: 1.9em; font-weight: bold; letter-spacing: 4px; color: #ff4a3a; text-shadow: 0 2px 0 #2a0a0e, 0 0 14px rgba(255, 50, 40, 0.6); }
+.war-banner.war { border-color: #d02a2a; background: linear-gradient(#3a1018, #1c1424); }
+.war-banner.war .wb-title { animation: war-pulse 0.7s steps(2) 6; }
+.war-banner.fall .wb-title { color: #ff9a4a; font-size: 1.5em; }
+.war-banner.victory { border-color: #e8b840; }
+.war-banner.victory .wb-title { color: #ffd75e; text-shadow: 0 2px 0 #3a2a08, 0 0 14px rgba(255, 210, 80, 0.6); }
+.war-banner .wb-text { margin: 6px 0 10px; line-height: 1.35; }
+.war-banner .wb-btns { display: flex; gap: 8px; justify-content: center; }

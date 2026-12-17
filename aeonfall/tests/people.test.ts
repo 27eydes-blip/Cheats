@@ -163,7 +163,10 @@ describe("people at work, on the road and in a fight", () => {
       ents.x[i] = ents.px[i] = 80 + (ents.home[i] === a ? -1.5 : 1.5) + (i % 3) * 0.2;
       ents.y[i] = ents.py[i] = 80 + (i % 5) * 1.5;
     }
-    const count = () => { let n = 0; for (let i = 0; i < ents.hi; i++) if (ents.alive[i] && ents.role[i] === Role.Soldier) n++; return n; };
+    // The soldiers placed here (the nations' musters send more to the front meanwhile).
+    const squads: number[] = [];
+    for (let i = 0; i < ents.hi; i++) if (ents.alive[i] && ents.role[i] === Role.Soldier) squads.push(i);
+    const count = () => squads.filter((i) => ents.alive[i] && ents.role[i] === Role.Soldier).length;
     const start = count();
     let pairs = 0;
     let swings = 0;

@@ -233,7 +233,7 @@ export class EntityPool {
   /** The tool a person holds: their job's tool (or a sack of goods) for citizens. */
   toolOf(i: number, role: number, look: number): number {
     // Citizens: hands full with the load on the way home, else the job's tool (quarriers use a pick).
-    if (role === 1) return this.carry[i] ? 0 : this.job[i] <= 4 ? this.job[i] : this.job[i] === 6 ? 2 : 0;
+    if (role === 1) return this.carry[i] ? 0 : this.job[i] <= 4 ? this.job[i] : this.job[i] === 6 ? 2 : this.job[i] === 8 ? 5 : 0;
     return toolFor(role, look);
   }
 
@@ -271,7 +271,9 @@ export class EntityPool {
         continue;
       }
       const look = role ? this.lookOf(i) : 0;
-      out[flagsAt] = (this.vx[i] < 0 ? 1 : 0) | (st === 1 || st === 4 || (this.vx[i] === 0 && this.vy[i] === 0) ? 2 : 0) | (role << 2) |
+      // Folk bits 18-20: the nation's ruler, a royal guard, the ruler rallying troops in a war.
+      const court = role === 1 ? (this.job[i] === 7 ? (1 << 18) | (st === 10 ? 1 << 20 : 0) : this.job[i] === 8 ? 1 << 19 : 0) : 0;
+      out[flagsAt] = court | (this.vx[i] < 0 ? 1 : 0) | (st === 1 || st === 4 || st === 10 || (this.vx[i] === 0 && this.vy[i] === 0) ? 2 : 0) | (role << 2) |
         (role ? folkBits(look, this.toolOf(i, role, look) as Tool, this.swingOf(i), role === 1 ? (this.carry[i] as Load) : 0) :
           (variantOf(i, this.species[i]) << 5) | (st === 4 ? 128 : 0) | (season === 3 ? 256 : 0) | (st === 5 ? 512 : 0) | (st === 2 || st === 3 ? 1024 : 0));
       out[o++] = i;

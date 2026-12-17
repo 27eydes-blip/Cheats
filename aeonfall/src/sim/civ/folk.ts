@@ -9,7 +9,8 @@ import { Cover } from "../seasons";
 import type { Civ } from "./civ";
 import { moveMul, nearestLand, walkable } from "./land";
 import { Role } from "./types";
-import { ST_HOME, ST_REST, ST_ROAM, ST_STROLL, ST_TO_WORK, ageOf, personSeed, seekFights, stepCitizen, stepFight } from "./people";
+import { Job, ST_HOME, ST_REST, ST_ROAM, ST_STROLL, ST_TO_WORK, ST_WORK, ageOf, personSeed, seekFights, stepCitizen, stepFight } from "./people";
+import { stepGuard, stepRuler } from "./court";
 import type { World } from "../world";
 
 const TURNS = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1];
@@ -285,6 +286,9 @@ export function stepFolk(civ: Civ): void {
   for (let i = 0; i < ents.hi; i++) if (ents.alive[i] && ents.role[i] >= Role.Citizen && ents.role[i] <= Role.Raider && ents.species[i] !== SHIP_SPECIES) folk.push(i);
   seekFights(civ, folk);
   const steerFn = (i: number, tx: number, ty: number, speed: number) => steer(civ, i, tx, ty, peopleOf(ents.species[i]), speed);
+  // Each capital's ruler, for the guards to follow.
+  const rulerOf = new Int32Array(civ.alive.length).fill(-1);
+  for (const i of folk) if (ents.job[i] === Job.Ruler && ents.role[i] === Role.Citizen && ents.home[i] >= 0) rulerOf[ents.home[i]] = i;
   for (let i = 0; i < ents.hi; i++) {
     if (!ents.alive[i]) continue;
     const role = ents.role[i];
@@ -316,6 +320,14 @@ export function stepFolk(civ: Civ): void {
         const c = ents.home[i];
         if (c < 0 || !civ.alive[c]) {
           ents.kill(i);
+          break;
+        }
+        // The ruler and their guards: their own day (sim/civ/court.ts).
+        const job = ents.job[i];
+        if (job === Job.Ruler || job === Job.Guard) {
+          if (stepFight(civ, i, base, steerFn)) break;
+          if (job === Job.Ruler) stepRuler(civ, i, c, base, steerFn);
+          else stepGuard(civ, i, c, base, steerFn, rulerOf[c]);
           break;
         }
         // Too many citizens for the city's size now: let one go.
@@ -432,6 +444,8 @@ function spreadOut(civ: Civ): void {
     const cx = key & 4095;
     const cy = key >> 12;
     for (const i of b) {
+      // Someone at work holds their place by the tree, rock or water (others step around them).
+      if (ents.state[i] === ST_WORK && ents.role[i] === Role.Citizen) continue;
       // Walkers are nudged aside more gently than those standing still.
       const walking = ents.x[i] !== ents.px[i] || ents.y[i] !== ents.py[i];
       let fx = 0;

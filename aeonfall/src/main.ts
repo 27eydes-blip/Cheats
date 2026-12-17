@@ -15,6 +15,7 @@ import { loadSaveData } from "./save/db";
 import { calendar } from "./sim/calendar";
 import type { WorldSource } from "./game";
 import { SideColumn } from "./ui/side";
+import { WarBanner, WarTracker } from "./ui/wars";
 import { RankingsPanel } from "./ui/rankings";
 import { Toolbar } from "./ui/toolbar";
 
@@ -117,7 +118,9 @@ async function boot() {
     game.cam.zoom = Math.max(game.cam.zoom, 2);
   });
   const toolbar = new Toolbar(game);
-  ui.append(hud.el, hud.perf, new SideColumn(game).el, ranks.el, toolbar.el, inspect.el, feed.el);
+  const wars = new WarTracker(game);
+  const warBanner = new WarBanner(game);
+  ui.append(hud.el, hud.perf, new SideColumn(game).el, ranks.el, wars.el, toolbar.el, inspect.el, feed.el, warBanner.el);
   // The ticker, events panel and left column keep clear of the toolbar, whatever its height.
   const setBar = () => document.documentElement.style.setProperty("--toolbar-h", `${Math.ceil(toolbar.el.getBoundingClientRect().height)}px`);
   new ResizeObserver(setBar).observe(toolbar.el);

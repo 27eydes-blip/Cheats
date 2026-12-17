@@ -20,6 +20,7 @@ import type { Civ } from "./civ";
 import { steer } from "./folk";
 import { seaCost } from "./path";
 import { MAX_CITIES, Role } from "./types";
+import { sideOf } from "./war";
 import { isGloam, ringR } from "./gloam";
 import { AIR_LEN, AIR_WID, FORT_LEN, FORT_WID, PIER, QUAY, airSlot, isResource, navyUV, fortSlot, landClear, landHeading, landRect, moorSlot, navyFits, navyHeading, navyLocal, runwayEnds } from "./bases";
 
@@ -418,11 +419,16 @@ export function stepForces(civ: Civ): void {
   // Who each city fights: attackers go for the defender; defenders' ships and planes strike back.
   const foe = new Int16Array(MAX_CITIES).fill(-1);
   const marching = new Uint8Array(MAX_CITIES);
+  // Whole nations: every town of the attackers strikes the front town; every town of the
+  // defenders strikes back at the attackers' staging town. All armour rolls out.
   for (const w of civ.wars) {
     if (!civ.alive[w.a] || !civ.alive[w.b]) continue;
-    foe[w.a] = w.b;
-    marching[w.a] = 1;
-    if (foe[w.b] < 0) foe[w.b] = w.a;
+    for (let c = 0; c < MAX_CITIES; c++) {
+      const s = sideOf(civ, w, c);
+      if (!s) continue;
+      foe[c] = s === 1 ? w.b : w.a;
+      marching[c] = 1;
+    }
   }
   for (let i = 0; i < ents.hi; i++) {
     if (!ents.alive[i] || ents.role[i] !== Role.Force) continue;

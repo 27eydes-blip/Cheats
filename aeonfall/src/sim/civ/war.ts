@@ -14,21 +14,42 @@ import { answerStrike, turretSiegeLoss, watchRaidMul } from "./gloam";
 import { addFactor, strength, wardGuard } from "./relations";
 import { forceAttack, forceDefense, takeLosses } from "./military";
 import { CityFlag, Factor, MAX_CITIES, NF, NR, RelTier, Res, Role } from "./types";
+import { TOWN_R } from "./founding";
+import { SHIP_SPECIES } from "../../content/species";
 
 export interface War {
   id: number;
+  /** The front: a is the attackers' staging town, b the enemy town under attack right now. */
   a: number;
   b: number;
   start: number;
+  /** When the armies reach the current front. */
   arrive: number;
+  /** War will of the attacking (ma) and defending (mb) nations. */
   ma: number;
   mb: number;
+  /** Siege progress on the current front town (1 = it falls). */
   siege: number;
   reason: string;
   naval: boolean;
   incited: boolean;
   /** Sea path for naval wars (tile indices), else empty. */
   path: number[];
+  /** The two nations (polity ids; -1 for a free town, which is then the side on its own). */
+  pa: number;
+  pb: number;
+  /** The towns that started it (the sides of free towns). */
+  ca: number;
+  cb: number;
+  /** Where the armies meet: just outside the front town, on the attackers' side. */
+  fx: number;
+  fy: number;
+  /** Towns each side has lost so far. */
+  lostA: number;
+  lostB: number;
+  /** Fighters fallen on each side (visible soldiers). */
+  deadA: number;
+  deadB: number;
 }
 
 export interface Raid {
@@ -39,8 +60,50 @@ export interface Raid {
   back: number;
 }
 
+/** Most visible soldiers one town keeps in the field during a war. */
+export const FIELD_MAX = 14;
+/** A nation war is settled by strength after this long. */
+const WAR_YEARS = 4;
+
+/** Which side of war w town c is on: 1 the attackers, 2 the defenders, 0 neither. */
+export function sideOf(civ: Civ, w: War, c: number): 0 | 1 | 2 {
+  if (c < 0 || !civ.alive[c]) return 0;
+  const pol = civ.politics.cityPol[c];
+  if (w.pa >= 0 ? pol === w.pa : c === w.ca) return 1;
+  if (w.pb >= 0 ? pol === w.pb : c === w.cb) return 2;
+  return 0;
+}
+
+/** Every living town on one side of a war. */
+export function sideTowns(civ: Civ, w: War, side: 1 | 2): number[] {
+  const out: number[] = [];
+  for (let c = 0; c < MAX_CITIES; c++) if (civ.alive[c] && sideOf(civ, w, c) === side) out.push(c);
+  return out;
+}
+
+/** The war town c's nation is fighting, and which side c is on. */
+export function warOf(civ: Civ, c: number): { w: War; side: 1 | 2 } | null {
+  for (const w of civ.wars) {
+    const s = sideOf(civ, w, c);
+    if (s) return { w, side: s };
+  }
+  return null;
+}
+
+/** The name a side goes by: its nation's, or the free town's. */
+export function sideName(civ: Civ, w: War, side: 1 | 2): string {
+  const id = side === 1 ? w.pa : w.pb;
+  const p = id >= 0 ? civ.politics.byId(id) : undefined;
+  if (p) return p.name;
+  const c = side === 1 ? w.ca : w.cb;
+  return civ.name(c);
+}
+
 export function warBetween(civ: Civ, a: number, b: number): boolean {
-  for (const w of civ.wars) if ((w.a === a && w.b === b) || (w.a === b && w.b === a)) return true;
+  for (const w of civ.wars) {
+    const sa = sideOf(civ, w, a);
+    if (sa && sideOf(civ, w, b) === 3 - sa) return true;
+  }
   return false;
 }
 
@@ -104,42 +167,106 @@ export function sameNation(civ: Civ, a: number, b: number): boolean {
   return p >= 0 && p === civ.politics.cityPol[b];
 }
 
-/** Allies within reach lend a share of their armies to a city under attack. */
-function allyAid(civ: Civ, b: number, attacker: number): number {
+/** Allies of the defenders within reach lend a share of their armies (their own nation fights in full). */
+function allyAid(civ: Civ, w: War, b: number): number {
   let aid = 0;
   for (let c = 0; c < MAX_CITIES; c++) {
-    if (c === b || c === attacker || !civ.alive[c]) continue;
-    // Towns of the same nation march to each other's aid; allies lend a share.
-    if (sameNation(civ, c, b) && civ.dist(c, b) <= 90 * DIST_SCALE) aid += civ.army[c] * 0.4;
-    else if (civ.tierBetween(c, b) === RelTier.Ally && civ.dist(c, b) <= 60 * DIST_SCALE) aid += civ.army[c] * 0.3;
+    if (!civ.alive[c] || sideOf(civ, w, c)) continue;
+    if (civ.tierBetween(c, b) === RelTier.Ally && civ.dist(c, b) <= 60 * DIST_SCALE) aid += civ.army[c] * 0.3;
   }
   return aid;
+}
+
+/** How well a town's army can reach the front (far towns send fewer, later). */
+function supplyOf(civ: Civ, c: number, b: number): number {
+  return Math.max(0.5, Math.min(1.1, 1.2 - civ.dist(c, b) / (100 * DIST_SCALE)));
+}
+
+/**
+ * Pick the front: the defenders' town nearest to any attacking town, and the attacking town
+ * nearest to it. Returns false when either side has no towns left.
+ */
+function pickFront(civ: Civ, w: War): boolean {
+  const A = sideTowns(civ, w, 1);
+  const B = sideTowns(civ, w, 2);
+  if (!A.length || !B.length) return false;
+  let best = Infinity;
+  for (const b of B) for (const a of A) {
+    const d = civ.dist(a, b);
+    if (d < best) {
+      best = d;
+      w.a = a;
+      w.b = b;
+    }
+  }
+  const { a, b } = w;
+  w.naval = false;
+  w.path = [];
+  if (seafaring(civ.ruler[a]) && civ.canSail(a, b)) {
+    const p = civ.pathfinder.find(civ.harbor[a], civ.harbor[b], (i) => seaCost(civ.world, i), 1.8, 10000);
+    if (p) {
+      w.naval = true;
+      w.path = Array.from(p);
+    }
+  }
+  // The field just outside the town, toward the attackers: open ground both peoples can stand
+  // on, tried at widening rings and turning away from the straight line if that is water.
+  const dx = civ.x[a] - civ.x[b];
+  const dy = civ.y[a] - civ.y[b];
+  const d = Math.hypot(dx, dy) || 1;
+  const base = Math.atan2(dy, dx);
+  const R = TOWN_R[Math.max(1, Math.min(5, civ.tier[b]))];
+  w.fx = civ.x[b] + (dx / d) * Math.min(d * 0.5, R + 4);
+  w.fy = civ.y[b] + (dy / d) * Math.min(d * 0.5, R + 4);
+  found: for (const r of [R + 4, R + 7, R + 2, R + 10]) {
+    if (r > d * 0.7) continue;
+    for (const t of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) {
+      const x = civ.x[b] + Math.cos(base + t) * r;
+      const y = civ.y[b] + Math.sin(base + t) * r;
+      if (civ.passable(b, x, y) && civ.passable(a, x, y)) {
+        w.fx = x;
+        w.fy = y;
+        break found;
+      }
+    }
+  }
+  const speed = w.naval ? 0.08 : PEOPLES[civ.ruler[a]].war.style === "mounted" ? 0.07 : 0.045;
+  w.arrive = civ.tick + Math.round((w.naval ? w.path.length : civ.dist(a, b)) / speed);
+  w.siege = 0;
+  // Everyone already in the field turns toward the new front.
+  const { ents } = civ;
+  for (let i = 0; i < ents.hi; i++) {
+    if (!ents.alive[i] || ents.role[i] !== Role.Soldier || ents.state[i] === 2 || ents.species[i] === SHIP_SPECIES) continue;
+    if (!sideOf(civ, w, ents.home[i])) continue;
+    ents.tx[i] = w.fx + civ.rng.range(-3, 3);
+    ents.ty[i] = w.fy + civ.rng.range(-3, 3);
+    civ.navOn[i] = 0;
+  }
+  return true;
 }
 
 export function declareWar(civ: Civ, a: number, b: number, reason: string, incited = false): War | null {
   if (warBetween(civ, a, b) || !civ.alive[a] || !civ.alive[b]) return null;
   if (sameNation(civ, a, b)) return null; // a people never wars on itself
+  // A nation fights one war at a time: all of its towns and all of its forces are in it.
+  if (warOf(civ, a) || warOf(civ, b)) return null;
 
   const wasFriend = civ.tierBetween(a, b) >= RelTier.Friendly;
-  let naval = false;
-  let path: number[] = [];
-  if (seafaring(civ.ruler[a]) && civ.canSail(a, b)) {
-    const p = civ.pathfinder.find(civ.harbor[a], civ.harbor[b], (i) => seaCost(civ.world, i), 1.8, 10000);
-    if (p) {
-      naval = true;
-      path = Array.from(p);
-    }
-  }
-  const speed = naval ? 0.08 : PEOPLES[civ.ruler[a]].war.style === "mounted" ? 0.07 : 0.045;
-  const len = naval ? path.length : civ.dist(a, b);
   const war: War = {
-    id: civ.nextId++, a, b, start: civ.tick, arrive: civ.tick + Math.round(len / speed), ma: civ.morale[a], mb: civ.morale[b],
-    siege: 0, reason, naval, incited, path,
+    id: civ.nextId++, a, b, start: civ.tick, arrive: civ.tick, ma: Math.max(0.6, civ.morale[a]), mb: Math.max(0.6, civ.morale[b]),
+    siege: 0, reason, naval: false, incited, path: [],
+    pa: civ.politics.cityPol[a], pb: civ.politics.cityPol[b], ca: a, cb: b, fx: civ.x[b], fy: civ.y[b],
+    lostA: 0, lostB: 0, deadA: 0, deadB: 0,
   };
   civ.wars.push(war);
-  addFactor(civ, b, a, Factor.History, -12, -80);
-  addFactor(civ, a, b, Factor.History, -5, -80);
-  civ.log("war", `${cap(civ.label(a))} declared war on ${civ.label(b)}${reason ? ` over ${reason}` : ""}.`, a, b);
+  pickFront(civ, war);
+  const A = sideTowns(civ, war, 1);
+  const B = sideTowns(civ, war, 2);
+  for (const x of A) for (const y of B) {
+    addFactor(civ, y, x, Factor.History, -12, -80);
+    addFactor(civ, x, y, Factor.History, -5, -80);
+  }
+  civ.log("war", `WAR! ${cap(sideName(civ, war, 1))} declared war on ${sideName(civ, war, 2)}${reason ? ` over ${reason}` : ""}. Every town and every army of both nations is called to arms.`, a, b);
   if (civ.ruler[b] === People.Gloamkin && civ.ruler[a] !== People.Gloamkin) {
     civ.log("gloam", `The red lenses of ${civ.name(b)} turned toward ${civ.name(a)}. The towers are awake.`, b, a);
   }
@@ -151,25 +278,57 @@ export function declareWar(civ: Civ, a: number, b: number, reason: string, incit
     }
     civ.log("oath", `Oath-keepers everywhere name ${civ.name(a)} an oathbreaker.`, a, b);
   }
-  const n = Math.max(2, Math.min(8, Math.round(civ.army[a] / 5)));
-  civ.spawnTroops(a, Role.Soldier, civ.x[b], civ.y[b], naval ? Math.min(3, n) : n, war.id, naval);
+  muster(civ, war, 4);
   return war;
+}
+
+/**
+ * Keep both nations' armies in the field: every town sends soldiers to the front (and the
+ * defenders to the field outside the town under attack), a few per round, up to what its army
+ * can stand for. Fallen soldiers are replaced while the town still has an army.
+ */
+function muster(civ: Civ, w: War, perRound = 3): void {
+  const { ents } = civ;
+  const have = new Uint8Array(MAX_CITIES);
+  const ships = new Uint8Array(MAX_CITIES);
+  for (let i = 0; i < ents.hi; i++) {
+    if (!ents.alive[i] || ents.role[i] !== Role.Soldier || ents.state[i] === 2) continue;
+    const h = ents.home[i];
+    if (h < 0 || h >= MAX_CITIES) continue;
+    if (ents.species[i] === SHIP_SPECIES) ships[h] = 1;
+    else if (have[h] < 255) have[h]++;
+  }
+  for (let c = 0; c < MAX_CITIES; c++) {
+    const side = sideOf(civ, w, c);
+    if (!side) continue;
+    // Every town fields a company; bigger armies field more (army strength is a few per town).
+    const want = civ.army[c] < 0.5 ? 0 : Math.min(FIELD_MAX, Math.round(3 + civ.army[c] * 1.2));
+    const n = Math.min(perRound, want - have[c]);
+    if (n <= 0) continue;
+    // Attackers by sea sail from the staging town; everyone else marches.
+    if (side === 1 && c === w.a && w.naval) {
+      if (!ships[c]) civ.spawnTroops(c, Role.Soldier, 0, 0, Math.min(3, n), w.id, true);
+      continue;
+    }
+    civ.spawnTroops(c, Role.Soldier, w.fx, w.fy, n, w.id);
+  }
 }
 
 export function endWar(civ: Civ, w: War, how: "conquest" | "exhaustion" | "treaty" | "ruin"): void {
   const i = civ.wars.indexOf(w);
   if (i < 0) return;
   civ.wars.splice(i, 1);
-  civ.recallTroops(w.a, Role.Soldier, w.id);
+  // Everyone in the field goes home.
+  for (let c = 0; c < MAX_CITIES; c++) if (civ.alive[c] && sideOf(civ, w, c)) civ.recallTroops(c, Role.Soldier);
   const { a, b } = w;
   if (how === "ruin" || !civ.alive[a] || !civ.alive[b]) return;
   if (how === "exhaustion") {
-    civ.log("peace", `Exhausted, ${civ.name(a)} and ${civ.name(b)} laid down their arms.`, a, b);
+    civ.log("peace", `Exhausted, ${sideName(civ, w, 1)} and ${sideName(civ, w, 2)} laid down their arms.`, a, b);
     addFactor(civ, a, b, Factor.Events, 10, 80);
     addFactor(civ, b, a, Factor.Events, 10, 80);
     civ.politics.onWarEnd(a, b, how, -1);
   } else if (how === "treaty") {
-    civ.log("peace", `${civ.name(a)} and ${civ.name(b)} signed a treaty.`, a, b);
+    civ.log("peace", `${cap(sideName(civ, w, 1))} and ${sideName(civ, w, 2)} signed a treaty.`, a, b);
     addFactor(civ, a, b, Factor.Events, 20, 80);
     addFactor(civ, b, a, Factor.Events, 15, 80);
   }
@@ -208,23 +367,8 @@ function conquer(civ: Civ, w: War): void {
   civ.recallTroops(b, Role.Soldier);
 }
 
-/**
- * The war is decided. The town that lost is razed; its nation fights on with its other towns and
- * is destroyed only when it has lost its last one.
- */
-export function decide(civ: Civ, w: War, winner: number, loser: number): void {
-  endWar(civ, w, "ruin");
-  const pol = civ.politics.polityOf(loser);
-  const wpol = civ.politics.polityOf(winner);
-  if (pol && pol === wpol) {
-    conquer(civ, { ...w, a: winner, b: loser });
-    return;
-  }
-  const nation = pol ? pol.name : civ.name(loser);
-  const fallen = civ.name(loser);
-  const lands = pol ? pol.cities.filter((c) => c !== loser && civ.alive[c]) : [];
-  const victor = cap(wpol ? wpol.name : civ.name(winner));
-  // Spoils, and the survivors who flee to the victor's streets.
+/** A town falls: razed and looted; the survivors flee to the victor's streets. */
+function fallTown(civ: Civ, winner: number, loser: number): void {
   for (const r of [Res.Food, Res.Timber, Res.Ore, Res.Tools, Res.Goods]) {
     civ.res[winner * NR + r] += civ.res[loser * NR + r] * 0.6;
   }
@@ -236,64 +380,155 @@ export function decide(civ: Civ, w: War, winner: number, loser: number): void {
   for (let c = 0; c < MAX_CITIES; c++) {
     if (!civ.alive[c] || civ.ruler[c] !== oldRuler) continue;
     addFactor(civ, c, winner, Factor.History, -20, -80);
-    if (lands.includes(c)) civ.morale[c] = Math.max(0.2, civ.morale[c] - 0.2);
+    civ.morale[c] = Math.max(0.2, civ.morale[c] - 0.1);
   }
-  if (pol && lands.length) pol.lostWarT = civ.tick;
   civ.morale[winner] = Math.min(1, civ.morale[winner] + 0.3);
+}
+
+/**
+ * The town at the front falls to the side that won the round there. The war goes on to the
+ * next town while the losers still have the will; when they break, the war is won.
+ */
+export function decide(civ: Civ, w: War, winner: number, loser: number): void {
+  const lw = sideOf(civ, w, loser) as 1 | 2;
+  if (!lw) {
+    endWar(civ, w, "ruin");
+    return;
+  }
+  const pol = civ.politics.polityOf(loser);
+  const wpol = civ.politics.polityOf(winner);
+  if (pol && pol === wpol) {
+    endWar(civ, w, "ruin");
+    conquer(civ, { ...w, a: winner, b: loser });
+    return;
+  }
+  const loserName = sideName(civ, w, lw);
+  const winnerName = sideName(civ, w, (3 - lw) as 1 | 2);
+  const fallen = civ.name(loser);
+  fallTown(civ, winner, loser);
+  if (lw === 1) w.lostA++;
+  else w.lostB++;
+  // The beaten side's will takes the blow; a failed offensive breaks it at once.
+  if (lw === 1) w.ma = 0;
+  else w.mb -= 0.22;
+  const left = sideTowns(civ, w, lw);
+  const broken = lw === 1 || w.mb < 0.3 || !left.length;
+  if (!broken && pickFront(civ, w)) {
+    civ.log("conquest", `${fallen} has fallen to ${winnerName}! The armies of ${winnerName} march on ${civ.name(w.b)}.`, winner, w.b);
+    return;
+  }
+  endWar(civ, w, "ruin");
+  if (pol && left.length) pol.lostWarT = civ.tick;
   if (wpol) wpol.victoryT = civ.tick;
+  const lost = lw === 1 ? w.lostA : w.lostB;
   civ.log(
     "conquest",
-    lands.length
-      ? `${victor} won the war. ${fallen} lies in ashes; ${nation} fights on with ${lands.length} town${lands.length > 1 ? "s" : ""}.`
-      : `${victor} won the war. ${fallen} lies in ashes and ${nation} is no more.`,
+    left.length
+      ? `${cap(winnerName)} won the war! ${fallen} lies in ashes; ${loserName} lost ${lost} town${lost > 1 ? "s" : ""} and sues for peace with ${left.length} left.`
+      : `${cap(winnerName)} won the war! ${fallen} lies in ashes and ${loserName} is no more.`,
     winner,
     loser,
   );
 }
 
-/** Resolve one round of every war whose armies have arrived. */
+/** Old saves: wars were between two towns. */
+function migrate(civ: Civ, w: War): void {
+  if (w.pa !== undefined) return;
+  w.ca = w.a;
+  w.cb = w.b;
+  w.pa = civ.politics.cityPol[w.a] ?? -1;
+  w.pb = civ.politics.cityPol[w.b] ?? -1;
+  w.fx = civ.x[w.b];
+  w.fy = civ.y[w.b];
+  w.lostA = w.lostB = w.deadA = w.deadB = 0;
+}
+
+/** One round of every war: both whole nations, every town's soldiers and machines. */
 export function stepWars(civ: Civ): void {
   for (const w of [...civ.wars]) {
+    migrate(civ, w);
+    // The front town gone (destroyed by a god, plague, or another war): find the next one.
+    if (sideOf(civ, w, w.b) !== 2 || sideOf(civ, w, w.a) !== 1) {
+      // A front town that emptied or burned while besieged counts as lost.
+      if (!civ.alive[w.b] && civ.tick >= w.arrive) {
+        w.lostB++;
+        w.mb -= 0.15;
+      } else if (!civ.alive[w.a]) w.lostA++;
+      if (!pickFront(civ, w)) {
+        const A = sideTowns(civ, w, 1).length;
+        endWar(civ, w, "ruin");
+        if (A || sideTowns(civ, w, 2).length) civ.log("peace", `With no towns left to fight over, the war of ${sideName(civ, w, A ? 1 : 2)} is over.`, A ? w.a : w.b);
+        continue;
+      }
+    }
+    const A = sideTowns(civ, w, 1);
+    const B = sideTowns(civ, w, 2);
+    muster(civ, w);
     const { a, b } = w;
-    if (!civ.alive[a] || !civ.alive[b]) {
-      endWar(civ, w, "ruin");
-      continue;
-    }
     if (civ.tick < w.arrive) {
-      w.ma -= 0.002;
+      w.ma -= 0.001;
       continue;
     }
-    const d = civ.dist(a, b);
-    const supply = Math.max(0.5, Math.min(1.1, 1.2 - d / (100 * DIST_SCALE)));
-    // Foot soldiers plus the navy, air force and armour (sim/civ/military.ts).
-    const atk = (civ.army[a] * attackMul(civ, a, b, w.naval) + forceAttack(civ, a, b)) * Math.max(0.1, w.ma) * supply;
+    // The whole of both militaries: foot soldiers plus navies, air forces and armour.
+    let atk = 0;
+    const share = new Float32Array(A.length);
+    A.forEach((c, k) => {
+      const s = (civ.army[c] * attackMul(civ, c, b, w.naval && c === a) + forceAttack(civ, c, b)) * supplyOf(civ, c, b);
+      share[k] = s;
+      atk += s;
+    });
+    atk *= Math.max(0.1, w.ma);
     const dm = defenseMul(civ, b);
-    const def = (civ.army[b] + forceDefense(civ, b) + allyAid(civ, b, a) + wardGuard(civ, b)) * dm * Math.max(0.1, w.mb) + 1;
-    const lossA = def * 0.05 + turretSiegeLoss(civ, b);
-    const lossB = (atk * 0.05) / Math.max(1, dm * 0.6); // walls and woods shelter the defenders
-    takeLosses(civ, a, lossA);
-    takeLosses(civ, b, lossB);
-    civ.pop[a] = Math.max(0.5, civ.pop[a] - lossA * 0.4);
-    civ.pop[b] = Math.max(0.5, civ.pop[b] - lossB * 0.6);
-    w.ma -= 0.01 + (lossA / (civ.army[a] + forceDefense(civ, a) + 5)) * 0.4 + (d > 50 * DIST_SCALE ? 0.008 : 0);
-    w.mb -= 0.01 + (lossB / (civ.army[b] + forceDefense(civ, b) + wardGuard(civ, b) + 5)) * 0.4;
-    w.siege += Math.max(0, (atk - def) / def) * 0.1;
-    civ.morale[a] = Math.max(0, w.ma);
-    civ.morale[b] = Math.max(0, w.mb);
+    let defRaw = allyAid(civ, w, b) + wardGuard(civ, b);
+    const dshare = new Float32Array(B.length);
+    B.forEach((c, k) => {
+      const s = (civ.army[c] + forceDefense(civ, c)) * (c === b ? 1 : supplyOf(civ, c, b) * 0.8);
+      dshare[k] = s;
+      defRaw += s;
+    });
+    const def = defRaw * dm * Math.max(0.1, w.mb) + 1;
+    const lossA = def * 0.035 + turretSiegeLoss(civ, b);
+    const lossB = (atk * 0.035) / Math.max(1, dm * 0.6); // walls and woods shelter the defenders
+    const sumA = share.reduce((x, y) => x + y, 0) || 1;
+    const sumB = dshare.reduce((x, y) => x + y, 0) || 1;
+    A.forEach((c, k) => takeLosses(civ, c, lossA * (share[k] / sumA)));
+    B.forEach((c, k) => takeLosses(civ, c, lossB * (dshare[k] / sumB)));
+    civ.pop[b] = Math.max(0.5, civ.pop[b] - Math.min(lossB * 0.5, civ.pop[b] * 0.01));
+    let totA = 5;
+    for (const c of A) totA += civ.army[c] + forceDefense(civ, c);
+    let totB = 5 + wardGuard(civ, b);
+    for (const c of B) totB += civ.army[c] + forceDefense(civ, c);
+    // A battle takes a minute or two to decide (a round is one second).
+    w.ma -= Math.min(0.009, 0.0025 + (lossA / totA) * 0.12);
+    w.mb -= Math.min(0.009, 0.0025 + (lossB / totB) * 0.12);
+    w.siege += Math.min(0.012, Math.max(0, (atk - def) / def) * 0.012);
+    for (const c of A) civ.morale[c] = Math.max(0, Math.min(civ.morale[c], w.ma + 0.2));
+    for (const c of B) civ.morale[c] = Math.max(0, Math.min(civ.morale[c], w.mb + 0.2));
     if (PEOPLES[civ.ruler[a]].war.style === "fire") burn(civ, a, b);
-    // Every war ends with a winner, and the losing nation is destroyed.
-    const old = civ.tick - w.start > TICKS_PER_YEAR * 2;
+    const old = civ.tick - w.start > TICKS_PER_YEAR * WAR_YEARS;
     if (w.siege >= 1) decide(civ, w, a, b);
-    else if (w.mb < 0.2 && w.mb <= w.ma) decide(civ, w, a, b);
-    else if (w.ma < 0.2) decide(civ, w, b, a);
+    else if (w.mb < 0.2 && w.mb <= w.ma) {
+      w.mb = Math.min(w.mb, 0.25);
+      decide(civ, w, a, b);
+    } else if (w.ma < 0.2) decide(civ, w, b, a);
     else if (old) {
       // A long war is settled by whoever still has the stronger hand.
-      const sa = (civ.army[a] + forceDefense(civ, a) + 1) * w.ma * (1 + w.siege);
-      const sb = (civ.army[b] + forceDefense(civ, b) + wardGuard(civ, b) + 1) * w.mb * dm;
-      if (sa > sb) decide(civ, w, a, b);
-      else decide(civ, w, b, a);
+      const sa = sumA * w.ma * (1 + w.siege);
+      const sb = sumB * w.mb * dm;
+      if (sa > sb) {
+        w.mb = 0;
+        decide(civ, w, a, b);
+      } else decide(civ, w, b, a);
     }
   }
+}
+
+/** A soldier fell in battle: count it for the war it was fighting. */
+export function countFallen(civ: Civ, home: number): void {
+  const r = warOf(civ, home);
+  if (!r) return;
+  if (r.side === 1) r.w.deadA++;
+  else r.w.deadB++;
 }
 
 /** Ashborn fire magic scorches the land around a besieged city. */

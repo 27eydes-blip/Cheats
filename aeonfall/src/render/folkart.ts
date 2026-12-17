@@ -52,6 +52,7 @@ const SKIN_T = [0.16, 0, -0.14, -0.28];
 // Cell codes.
 const H = 1, HL = 2, S = 3, SD = 4, E = 5, B = 6, BL = 7, BD = 8, T = 9, P = 10, K = 11, W = 12, I = 13, G = 14, SK = 15, HT = 16, HTD = 17;
 const LG = 18, LGE = 19, FI = 20, FID = 21, ST = 22, STL = 23, ORE = 24, SH = 25, SHD = 26;
+const RG = 27, RGD = 28, RJ = 29, RW = 30, RK = 31, RR = 32, RL = 33, RB = 34, RB2 = 35, ROBE = 36, ROBED = 37, CAPE = 38, CAPED = 39, LENS = 40;
 
 /** Loads carried home in both arms, in front of the chest (figure coords). */
 const LOADS: Record<number, [number, number, number][]> = {
@@ -111,7 +112,32 @@ export interface FolkOpts {
   helm?: boolean;
   /** A load carried home (hands full: no tool). */
   load?: Load;
+  /** The nation's ruler: regalia, robe and cape (rally: a raised war banner instead of the sceptre). */
+  ruler?: boolean;
+  rally?: boolean;
+  /** A royal guard: plumed helm and a tabard in the nation's colours. */
+  guard?: boolean;
 }
+
+/**
+ * Each people's regalia for its ruler (figure rows -2, -1, 0; facing right). Original designs:
+ * 'G' gold, 'g' dark gold, 'J' jewel, 'W' white, 'K' black iron, 'R' ember red, 'L' leaf,
+ * 'B' / 'b' the nation's two banner colours, 'h' hair, '.' none.
+ */
+const REGALIA: Record<string, string[]> = {
+  stonekin: [".....", "K.J.K", ".KKK."], // an iron crown set with one stone
+  tidewrights: [".....", ".BBB.", "GBBBG"], // a gold-edged bicorne
+  greenfolk: [".....", "L.L.L", ".LGL."], // a circlet of leaves
+  dunewalkers: [".WW..", "WWJW.", "WWWW."], // a tall turban with a jewel
+  ashborn: ["K...K", ".KRK.", ".KKK."], // horned circlet with an ember
+  gloamkin: [".....", ".KKK.", "KKKKK"], // the Watcher's visor helm
+  mirefolk: [".L.L.", ".gLg.", ".ggg."], // a reed crown with fronds
+  gildborn: ["G.G.G", "GGJGG", ".GGG."], // a towering gold crown
+  lumenari: [".BB..", ".BBB.", "BBBBB"], // a scholar's tall hat
+  saltreavers: ["...W.", ".KKKW", "KKGKK"], // a captain's hat with a plume
+  cloudsworn: ["..W..", ".WGW.", "WWWWW"], // a tall white hood with a gold sun
+};
+const DEFAULT_REGALIA = [".....", "G.G.G", ".GJG."];
 
 /** Figure cell (x, y) → canvas index. */
 export const figAt = (x: number, y: number) => (y + FIG_Y) * FOLK_W + x + FIG_X;
@@ -154,13 +180,62 @@ export function folkFrame(people: number, frame: number, o: FolkOpts = {}): Uint
   if (beard) set(3, 2, H);
   set(4, 2, S);
   for (let x = 1; x <= 3; x++) set(x, 3, T);
-  // Legs: standing, then two steps.
-  const legs = frame === 1 ? [".P.P.", "K...K"] : frame === 2 ? ["..P..", "..K.."] : [".P.P.", ".K.K."];
-  legs.forEach((row, y) => [...row].forEach((ch, x) => ch !== "." && set(x, 4 + y, ch === "P" ? P : K)));
-  // The tool in the hand (or the sack on the back), brought down on the stroke frame.
-  let tp = TOOLS[tool] ?? [];
-  if (frame === F_SWING) tp = swung(tool, tp);
-  for (const [x, y, c] of tp) set(x, y, c);
+  if (o.ruler) {
+    // Regalia over the head (it replaces hair and hat), a long robe to the ground, a cape behind.
+    for (let y = -2; y <= 0; y++) for (let x = 0; x < 5; x++) set(x, y, 0);
+    set(1, 0, H);
+    const reg = REGALIA[key] ?? DEFAULT_REGALIA;
+    const code: Record<string, number> = { G: RG, g: RGD, J: RJ, W: RW, K: RK, R: RR, L: RL, B: RB, b: RB2, h: H };
+    reg.forEach((row, r) => [...row].forEach((ch, x) => { if (code[ch]) set(x, r - 2, code[ch]); }));
+    if (key === "gloamkin") {
+      // The visor covers the face: one red lens where the eye would be.
+      set(1, 1, RK);
+      set(2, 1, RK);
+      set(3, 1, RR);
+    }
+    if (key === "lumenari") set(3, 1, LENS);
+    // Robe: chest with a gold collar, a gold sash, then a flared hem that sways as they walk.
+    set(1, 2, RG);
+    set(2, 2, ROBE);
+    set(3, 2, ROBE);
+    for (let x = 1; x <= 3; x++) set(x, 3, x === 2 ? RJ : RG);
+    const hem = frame === 1 ? ["ROO..", ".ROOO"] : frame === 2 ? [".ROOO", "ROOO."] : [".ROO.", "ROOOO"];
+    hem.forEach((row, y) => [...row].forEach((ch, x) => ch !== "." && set(x, 4 + y, ch === "R" ? ROBED : ROBE)));
+    // The cape falls behind from the shoulders.
+    set(0, 2, CAPE);
+    set(0, 3, CAPE);
+    set(-1, 4, CAPED);
+    set(-1, 5, CAPED);
+    set(0, 4, CAPE);
+    // The hand: a sceptre, or in wartime a raised war banner in the nation's colours.
+    set(4, 2, S);
+    if (o.rally) {
+      for (let y = -3; y <= 3; y++) set(5, y, W);
+      for (const [x, y] of [[6, -3], [7, -3], [6, -2], [7, -2], [6, -1]]) set(x, y, (x + y) % 2 ? RB : RB2);
+    } else {
+      set(5, 0, RJ);
+      set(5, 1, RG);
+      set(5, 2, RG);
+      set(5, 3, RGD);
+    }
+  } else {
+    // Legs: standing, then two steps.
+    const legs = frame === 1 ? [".P.P.", "K...K"] : frame === 2 ? ["..P..", "..K.."] : [".P.P.", ".K.K."];
+    legs.forEach((row, y) => [...row].forEach((ch, x) => ch !== "." && set(x, 4 + y, ch === "P" ? P : K)));
+    // The tool in the hand (or the sack on the back), brought down on the stroke frame.
+    let tp = TOOLS[tool] ?? [];
+    if (frame === F_SWING) tp = swung(tool, tp);
+    for (const [x, y, c] of tp) set(x, y, c);
+    if (o.guard) {
+      // A plume on the helm and a tabard in the nation's colours.
+      set(2, -2, RB);
+      set(3, -2, RB);
+      set(1, -1, RB2);
+      set(1, 2, RB);
+      set(2, 2, RB2);
+      set(3, 2, RB);
+    }
+  }
   for (const [x, y, c] of LOADS[o.load ?? Load.None] ?? []) set(x, y, c);
   // Colours.
   const sk = hex(skin);
@@ -197,6 +272,24 @@ export function folkFrame(people: number, frame: number, o: FolkOpts = {}): Uint
   col[ORE] = u32(240, 168, 48);
   col[SH] = u32(238, 200, 84);
   col[SHD] = u32(176, 132, 44);
+  const [b1, b2] = p.palette.banner.map((x) => hex(x));
+  const tyrant = key === "gloamkin";
+  col[RG] = u32(...GOLD);
+  col[RGD] = u32(...mix(GOLD, INK, 0.35));
+  col[RJ] = u32(...(tyrant ? [214, 30, 40] as RGB : [210, 40, 70] as RGB));
+  col[RW] = u32(...WHITE);
+  col[RK] = u32(34, 30, 40);
+  col[RR] = u32(255, 46, 46);
+  col[RL] = u32(70, 168, 72);
+  col[RB] = u32(...b1);
+  col[RB2] = u32(...b2);
+  // The Watcher of the Outer Rim wears black with a red-lined cape.
+  const robe = tyrant ? ([30, 26, 36] as RGB) : b1;
+  col[ROBE] = u32(...robe);
+  col[ROBED] = u32(...mix(robe, INK, 0.35));
+  col[CAPE] = u32(...(tyrant ? ([150, 20, 30] as RGB) : b2));
+  col[CAPED] = u32(...mix(tyrant ? ([150, 20, 30] as RGB) : b2, INK, 0.3));
+  col[LENS] = u32(140, 230, 255);
   const out = new Uint32Array(FOLK_W * FOLK_H);
   for (let i = 0; i < k.length; i++) if (k[i]) out[i] = col[k[i]];
   // A soft shadow row under the feet (the outline crosses it under the boots).

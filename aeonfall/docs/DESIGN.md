@@ -770,3 +770,42 @@ Render:
   - Animals slide around obstacles (`BOUNCE_TURNS`) or pause. A fleeing animal keeps its
     line unless the new threat is ahead.
   - In fights, units step to the free side of a foe, or strike from where they stand.
+
+## 23. Nation wars and the royal court
+
+- **Sides** (`sim/civ/war.ts`).
+  - A `War` has sides `pa`/`pb`: polity ids, or -1 for a free town, which is then named by
+    `ca`/`cb`. `sideOf(civ, w, c)` gives 1, 2 or 0.
+  - `warOf(civ, c)` finds the war a town's nation is in. A nation is in at most one:
+    `declareWar` refuses otherwise, and `maybeWar` never starts one.
+  - `a`/`b` are the front: the attackers' staging town and the town under attack. `fx`/`fy`
+    is the battlefield. `pickFront` picks the nearest pair of opposing towns and a passable
+    point on rings around the target (radius `TOWN_R + 2..10`, a few angles off the line
+    between them).
+- **Muster.** Each round, every town on both sides tops its soldiers up to
+  `min(FIELD_MAX = 14, 3 + 1.2·army)`; a town with army under 0.5 sends none. A seafaring
+  attacker's staging town sends troop ships instead.
+- **A round** (once a second).
+  - Attack is the sum over side A of `(army·attackMul + forces)·supply`, where supply falls
+    with distance (0.5–1.1).
+  - Defence is the target in full, plus the other B towns at `supply·0.8`, plus outside
+    allies and temple wards.
+  - Each side's will (`ma`/`mb`) falls with its losses (at most 0.009 a round). The siege
+    rises by at most 0.012 a round.
+  - When the siege is complete, a will breaks or 4 years pass, `decide` runs. A fallen
+    town is destroyed (`fallTown`). If the loser still has towns and the will to fight, the
+    front moves to their next town; otherwise the war ends.
+- **Shown** through `WarView` (both side lists, deaths, towns lost) to `ui/wars.ts` (banner
+  and tracker) and `CityRenderer.drawWars` (march lines, siege ring, battle marker).
+- **Court** (`sim/civ/court.ts`).
+  - Rulers and guards are ordinary citizens with `Job.Ruler` and `Job.Guard`, so saves need
+    no new fields. `tendCourts` runs every 150 ticks: one ruler and 2 guards in each capital,
+    and courtiers anywhere else become townsfolk.
+  - They are left out of `civ.citizens`.
+  - `stepRuler`: in peace, a slow stroll near the centre. At war, the town edge toward the
+    front, state `ST_RALLY`.
+  - `stepGuard`: a step behind the ruler, on one side.
+- **Render flags.** Bit 18 marks the ruler, bit 19 a guard and bit 20 a ruler rallying.
+  `folkCanvas` caches by court kind. The art is in `render/folkart.ts`: `REGALIA` per
+  people, the ruler's body cells, and the guard's plume and tabard.
+

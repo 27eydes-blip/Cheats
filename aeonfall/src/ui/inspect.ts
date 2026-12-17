@@ -63,9 +63,9 @@ export class InspectPanel {
       void this.game.entityInfo(x, y, 0.8).then((info) => {
         if (!info || info.id !== ent.id || !info.person) return;
         const p = info.person;
-        title.replaceChildren(icon(`folk_${P.key}`, "icon big"), ` ${p.name}`);
+        title.replaceChildren(icon(`folk_${P.key}`, "icon big"), ` ${p.ruler ? "\u265B " : ""}${p.name}`);
         body.replaceChildren(
-          row("People", P.name), row("Age", `${p.age}`), row("Work", p.job), row("Doing", p.doing),
+          row("People", P.name), row("Age", `${p.age}`), row(p.ruler ? "Rules as" : "Work", p.job), row("Doing", p.doing),
           h("div", { class: "row" }, h("span", {}, "Traits"), h("span", {}, ...p.traits.map((t) => h("span", { class: "chip trait" }, t)))),
           row("Health", "♥".repeat(Math.max(1, Math.ceil(p.health / 3)))),
           ...(p.carrying ? [row("Carrying", p.carrying)] : []),
