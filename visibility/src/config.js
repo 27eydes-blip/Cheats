@@ -114,6 +114,18 @@ export const OWNER_MONEY = {
   expenseCategories: ['Software and tools', 'Phone and calling', 'Legal and accounting', 'Marketing', 'Leads and data', 'Fees and taxes', 'Equipment', 'Other'],
 };
 
+// The owners' weekly numbers email (Tristan, 2026-12-17): every Monday morning, last week's dials,
+// conversations, meetings booked and held, closes and money in, sent to the owners only (never callers).
+// `to` uses the founders' own addresses; email.js turns them into the joint inbox (BRAND.ownersInbox)
+// unless ownersDirect is true, which sends a copy to each founder's own address instead.
+// `cron` must also be listed in wrangler.jsonc "triggers". 13:05 UTC = 8:05 AM Eastern in winter
+// (9:05 AM in summer). The week is Monday to Sunday in MEETINGS.timezone.
+export const WEEKLY_REPORT = {
+  cron: '5 13 * * 1',
+  to: ['tristankerr@gleydetechnologies.com', 'sameyde@gleydetechnologies.com'],
+  ownersDirect: false,
+};
+
 // Meetings: the 15-minute online walkthrough.
 export const MEETINGS = {
   // the presenters' time zone: availability is entered in it, and the team's days and weeks follow it

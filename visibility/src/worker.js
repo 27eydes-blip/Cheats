@@ -17,6 +17,8 @@ import { buildReport, reportHtml } from './report.js';
 import { reportPdf } from './pdf.js';
 import { handleCc } from './cc/api.js';
 import { handleSync, topUp } from './cc/autofill.js';
+import { sendWeeklyReport } from './cc/weekly.js';
+import { WEEKLY_REPORT } from './config.js';
 import { handleSlots, handleBook } from './booking.js';
 
 // gleydemarketing.com is the only address. www forwards to it; the old addresses
@@ -154,7 +156,13 @@ export default {
     return withSecurity(res, { noindex: privatePath, noStore: privatePath, https: u.protocol === 'https:' });
   },
   // daily cron (wrangler.jsonc triggers): top up every caller's To call list from their niche's pool
+  // Monday cron (WEEKLY_REPORT.cron): the owners' weekly numbers email (src/cc/weekly.js)
   async scheduled(event, env, ctx) {
+    if (event.cron === WEEKLY_REPORT.cron) {
+      ctx.waitUntil(sendWeeklyReport(env, event.scheduledTime || Date.now()).then((r) => console.log(JSON.stringify({ at: 'cron/weekly', ...r })))
+        .catch((e) => console.error(JSON.stringify({ at: 'cron/weekly', error: String(e && e.stack || e).slice(0, 600) }))));
+      return;
+    }
     ctx.waitUntil(topUp(env).then((r) => console.log(JSON.stringify({ at: 'cron/topUp', added: r.added })))
       .catch((e) => console.error(JSON.stringify({ at: 'cron/topUp', error: String(e && e.stack || e).slice(0, 600) }))));
   },

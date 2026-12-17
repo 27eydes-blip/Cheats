@@ -25,6 +25,7 @@
     "MEETING_VIDEO_URL": "https://meet.google.com/dxo-ivmz-sjf"
   },
   // 13:00 UTC = 8 AM Detroit in winter (9 AM in summer): top up callers' lists (src/cc/autofill.js)
-  "triggers": { "crons": ["0 13 * * *"] },
+  // 13:05 UTC Mondays: the owners' weekly numbers email (src/cc/weekly.js, WEEKLY_REPORT in config.js)
+  "triggers": { "crons": ["0 13 * * *", "5 13 * * 1"] },
   "observability": { "enabled": true }
 }
