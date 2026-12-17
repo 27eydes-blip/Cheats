@@ -1,7 +1,7 @@
 // The owners' weekly numbers email (Tristan, 2026-12-17). Every Monday morning (cron WEEKLY_REPORT.cron)
 // the Worker emails the owners last week's numbers: dials, conversations, meetings booked and held, closes,
 // new monthly revenue and money in, each next to the week before, plus one row per caller.
-// Owners only: it goes to WEEKLY_REPORT.to (the founders, turned into their joint inbox by email.js),
+// Owners only: it goes to WEEKLY_REPORT.to (info@ and both founders' own addresses),
 // and the preview route (GET /api/cc/weekly-report) checks for an owner first. Callers never get it.
 //
 // The week is Monday 00:00 to the next Monday 00:00 in the team time zone (Eastern).

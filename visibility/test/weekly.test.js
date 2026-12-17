@@ -110,8 +110,9 @@ test('the Monday cron sends once to the owners only, and tries again after a fai
   const r3 = await sendWeeklyReport(env, monday + 60e3, { fetchImpl });
   assert.equal(r3.skipped, 'already sent for this week');
   assert.equal(sent.length, 2);
-  // founders' addresses become the joint inbox; never a caller
-  assert.deepEqual(sent[1].to, WEEKLY_REPORT.ownersDirect ? WEEKLY_REPORT.to : [BRAND.ownersInbox]);
+  // info@ plus both founders' own addresses (Tristan, 2026-12-17); never a caller
+  assert.deepEqual(sent[1].to, [BRAND.ownersInbox, ...BRAND.presenterEmails.slice().reverse()]);
+  assert.equal(sent[1].to.length, 3);
   for (const to of sent[1].to) assert.ok(!/alex|bo@/.test(to));
 });
 
