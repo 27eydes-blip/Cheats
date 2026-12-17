@@ -16,6 +16,8 @@ export const BRAND = {
   teamInbox: ['info@gleydetechnologies.com', 'gleydetech@gmail.com'],
   siteUrl: 'https://gleydemarketing.com', // overridden by env.SITE_URL when set
   presenters: ['Sam Eyde III', 'Tristan Kerr'],
+  // Tristan and Sam (2026-12-17): prospect-facing copy says "our team", not the founders' names
+  meetingWith: 'our team',
   // the founders' own addresses (their Command Center logins)
   presenterEmails: ['sameyde@gleydetechnologies.com', 'tristankerr@gleydetechnologies.com'],
   // Tristan (2026-12-15): info@ is the founders' joint inbox. Any email the site would send to a founder's
@@ -36,7 +38,7 @@ export const PACKAGES = [
     name: 'Starter',
     setup: 500,
     monthly: 1000,
-    summary: 'Sam and Tristan get the basics right by hand, then keep them right every month.',
+    summary: 'We get the basics right by hand, then keep them right every month.',
     includes: [
       'At setup: a full 32-point audit of your website, reviewed by a person',
       'At setup: website fixes so search and AI tools can read every page',
@@ -45,7 +47,7 @@ export const PACKAGES = [
       'Every month: we re-run the full check and fix whatever slipped',
       'Every month: Google profile kept current: hours, services, photos and posts',
       'Every month: a plain-English report of what we did and what changed',
-      'Every month: email access to Sam and Tristan whenever you have a question',
+      'Every month: email access to our team whenever you have a question',
     ],
   },
   {
@@ -61,7 +63,7 @@ export const PACKAGES = [
       'Every month: new FAQ and service pages, written by us, for the questions people ask',
       'Every month: review requests go out to your customers, and we reply to every review',
       'Every month: listings watched and corrected when they drift',
-      'Every month: a call with Sam and Tristan to go through your report',
+      'Every month: a call with our team to go through your report',
     ],
   },
   {

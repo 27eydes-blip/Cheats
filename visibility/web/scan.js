@@ -569,7 +569,7 @@ export function renderResults(box, body, { onBook } = {}) {
   bookBtn.addEventListener('click', (e) => { e.preventDefault(); onBook?.(); });
   box.append(el('div', { class: 'glass-panel result-cta' },
     el('h3', { text: 'Want this fixed?' }),
-    el('p', { text: 'Sam and Tristan will walk you through your report on a 15-minute video call: what matters, what doesn’t, and what a fix involves. Your full report also has quick wins and a 30/60/90-day plan to share with your web person.' }),
+    el('p', { text: 'Our team of trained professionals will walk you through your report on a 15-minute video call: what matters, what doesn’t, and what a fix involves. Your full report also has quick wins and a 30/60/90-day plan to share with your web person.' }),
     el('div', { class: 'actions' }, bookBtn, el('a', { class: 'btn-ghost', href: body.reportUrl, text: 'Open full report' })),
     el('p', { class: 'hint mt-1', text: 'Automated checks of public pages. A score is not a prediction of whether any AI tool will mention you.' })));
 
