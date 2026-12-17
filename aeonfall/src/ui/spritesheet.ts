@@ -6,6 +6,7 @@
 import { ANIMAL } from "../content/animals";
 import { PEOPLES } from "../content/peoples";
 import { houseArt } from "../render/citygen";
+import { citizenCanvas, citizenStyle } from "../render/citizenArt";
 import { FOLK_H, FOLK_W, folkFrame } from "../render/folkart";
 import { microFrame } from "../render/microart";
 
@@ -52,9 +53,19 @@ export function showSpriteSheet(gray = false) {
     put(hs.px, hs.w, hs.h, x, 15 - hs.h);
     x += hs.w + 4;
   });
+  // Row 2: the close-zoom detail citizens (8×12, citizenArt.ts): walk, walk, armed.
+  x = 4;
+  PEOPLES.forEach((p) => {
+    for (const [f, armed] of [[0, false], [1, false], [0, true]] as const) {
+      const c = citizenCanvas(`${p.key}${armed ? "+armed" : ""}`, citizenStyle(p.key, armed), f, false);
+      ctx.drawImage(c, x, 40 - (c.height - 2));
+      x += c.width + 1;
+    }
+    x += 6;
+  });
   // Animals: walk 0, walk 1, idle, asleep.
   x = 4;
-  let y = 24;
+  let y = 46;
   let rowH = 0;
   ANIMAL.forEach((a, sp) => {
     if (!a) return;

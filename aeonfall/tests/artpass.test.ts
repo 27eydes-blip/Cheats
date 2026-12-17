@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ANIMAL_LIST } from "../src/content/animals";
 import { PEOPLES } from "../src/content/peoples";
 import { cityArt, cityPlan, TIER_R } from "../src/render/citygen";
+import { citizenPixels, citizenStyle } from "../src/render/citizenArt";
 import { FOLK_H, FOLK_W, folkFrame } from "../src/render/folkart";
 import { microFrame, microSize } from "../src/render/microart";
 
@@ -29,6 +30,27 @@ describe("art pass: one pixel grid, consistent scale", () => {
       bodies.add([...count.entries()].sort((a, b) => b[1] - a[1])[0][0]);
     }
     expect(bodies.size).toBe(PEOPLES.length);
+  });
+
+  it("close-zoom detail citizens are 8×12 figures (plus outline) with a head, a body and one shirt colour per people", () => {
+    const shirts = new Set<string>();
+    for (const p of PEOPLES) {
+      for (const frame of [0, 1] as const)
+        for (const left of [false, true]) {
+          const px = citizenPixels(citizenStyle(p.key), frame, left);
+          expect(px.length, p.key).toBe(14);
+          for (const row of px) expect(row.length, p.key).toBe(10);
+          // A face: skin and an eye on the head rows.
+          const head = px.slice(2, 5).flat().filter(Boolean).map((c) => c!.join(","));
+          expect(head, p.key).toContain("232,180,130");
+          expect(head, p.key).toContain("30,24,30");
+        }
+      shirts.add(citizenStyle(p.key).body.join(","));
+      // Armed citizens carry an iron-tipped staff.
+      const armed = citizenPixels(citizenStyle(p.key, true), 0, false).flat().filter(Boolean).map((c) => c!.join(","));
+      expect(armed, p.key).toContain("200,204,212");
+    }
+    expect(shirts.size).toBe(PEOPLES.length);
   });
 
   it("animals are drawn at world scale (no animal bigger than a house) with distinct silhouettes", () => {

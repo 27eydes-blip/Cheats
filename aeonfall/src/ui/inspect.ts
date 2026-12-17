@@ -63,7 +63,7 @@ export class InspectPanel {
       if (sp.kind === "folk" && sp.people !== undefined) {
         const P = PEOPLES[sp.people];
         const box = h("div", {});
-        parts.push(h("h3", { style: "margin-top:10px" }, P.name), row("Doing", ROLE_NAMES[ent.role] ?? ""), box, h("div", { class: "lore" }, P.lore));
+        parts.push(h("h3", { style: "margin-top:10px" }, icon(`folk_${P.key}`, "icon big"), ` ${P.name}`), row("Doing", ROLE_NAMES[ent.role] ?? ""), box, h("div", { class: "lore" }, P.lore));
         // Home city and (in the Republic of the Dunes) party affiliation come from the simulation.
         void this.game.entityInfo(ent.x, ent.y, 0.6).then((info) => {
           if (!info) return;

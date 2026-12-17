@@ -5,6 +5,8 @@ import type { Camera } from "./camera";
 import { bake } from "./pixelart";
 import { SKY_BG } from "./palette";
 import { CREATURE_DOT, CREATURE_SPRITES } from "./sprites";
+import { PEOPLES } from "../content/peoples";
+import { citizenCanvas, citizenStyle } from "./citizenArt";
 import { FOLK_H, FOLK_W, folkFrame } from "./folkart";
 import { ANIMAL } from "../content/animals";
 import { F_IDLE, F_SLEEP } from "./animalart";
@@ -49,6 +51,9 @@ export interface BrushCursor {
   color: string;
 }
 
+/** Zoom (CSS px per logical px) from which citizens use the 8×12 detail sprite. */
+export const DETAIL_ZOOM = 8;
+
 /** Right- and left-facing canvases for one citizen frame. */
 function folkCanvases(px: Uint32Array): { right: HTMLCanvasElement; left: HTMLCanvasElement } {
   const mk = (flip: boolean) => {
@@ -81,6 +86,9 @@ export class Renderer {
   private readonly chunks: Chunk[];
   private readonly sprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
   private readonly armedSprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
+  /** 8×12 citizens for the closest zooms (zoom ≥ DETAIL_ZOOM); 1-tile figures otherwise. */
+  private readonly detailSprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
+  private readonly detailArmed: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
   readonly cities = new CityLayer();
   private readonly dots: string[] = [];
   /** Entity buffers: latest frame. */
@@ -144,6 +152,14 @@ export class Renderer {
         const pp = sp.people;
         this.sprites[sp.id] = [0, 1].map((f) => folkCanvases(folkFrame(pp, f)));
         this.armedSprites[sp.id] = [0, 1].map((f) => folkCanvases(folkFrame(pp, f, true)));
+        // Close-zoom detail (8×12, citizenArt.ts), built on first use.
+        const key = PEOPLES[pp].key;
+        const mk = (armed: boolean) => ([0, 1] as const).map((f) => ({
+          right: citizenCanvas(`${key}${armed ? "+armed" : ""}`, citizenStyle(key, armed), f, false),
+          left: citizenCanvas(`${key}${armed ? "+armed" : ""}`, citizenStyle(key, armed), f, true),
+        }));
+        this.detailSprites[sp.id] = mk(false);
+        this.detailArmed[sp.id] = mk(true);
       } else {
         const frames = CREATURE_SPRITES[sp.key];
         this.sprites[sp.id] = frames.map((f) => ({ right: bake(f), left: bake(f, 1, true) }));
@@ -497,7 +513,15 @@ export class Renderer {
         }
         continue;
       }
-      const frames = role === 3 || role === 4 ? this.armedSprites[sp] ?? this.sprites[sp] : this.sprites[sp];
+      const armed = role === 3 || role === 4;
+      if (zoom >= DETAIL_ZOOM && this.detailSprites[sp]) {
+        // As drawCitizen: centred on the feet, whole logical pixels only.
+        const df = (armed ? this.detailArmed[sp] : this.detailSprites[sp])[moving ? (frameT + k) & 1 : 0];
+        const di = flags & 1 ? df.left : df.right;
+        ctx.drawImage(di, fx - Math.round(di.width / 2) * z, fy - (di.height - 2) * z, di.width * z, di.height * z);
+        continue;
+      }
+      const frames = armed ? this.armedSprites[sp] ?? this.sprites[sp] : this.sprites[sp];
       if (!frames) continue;
       const fr = frames[moving ? (frameT + k) & 1 : 0];
       const img = flags & 1 ? fr.left : fr.right;

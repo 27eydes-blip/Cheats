@@ -449,6 +449,12 @@ when zoomed in, and glowing species add a light at night.
   | Lighthouse, Ashborn spire | ≤ 24 tall (6 tiles) |
 
   `tests/artpass.test.ts` checks these sizes.
+- **Close-zoom citizens.** From zoom 8 (`DETAIL_ZOOM`, CSS px per logical px) citizens switch to an
+  8×12 detail sprite (`render/citizenArt.ts`): face with an eye, a shirt colour per people, trim
+  belt, boots, headwear and a tool. Armed citizens carry an iron-tipped staff.
+  - It is also every people's portrait (`folk_*` icons in the Codex, inspect panel and toolbar).
+  - It is not used at normal zooms: at 14 px with its outline it is taller than a house (8–10
+    px) and would bury towns (`docs/screenshots/art-pass/citizens-8x12-phone-city.png`).
 - **Calm terrain.** Each biome has 3 close tones (mid, light, dark), picked by hill shade, value
   noise and a 4×4 Bayer dither.
   - Coasts are smooth: a sub-tile land weight bilinear in the 4 nearest tile centres, a sand

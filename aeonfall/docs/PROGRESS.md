@@ -437,6 +437,9 @@ They come from `node scripts/shots-artpass.cjs <label>`.
   - The HUD clock wraps.
 - **Sim.** Seasonal Dunewalker camps now keep the full 16-tile city spacing (it was 8), so towns
   never overlap.
+- **Detail citizens** (follow-up). An 8×12 citizen sprite (`citizenArt.ts`) is used at the
+  closest zooms (≥ 8) and as each people's portrait; the 1-tile figures stay for normal play.
+  Drawn everywhere, it was taller than the houses (`citizens-8x12-phone-city.png`).
 - **Tests.** `tests/artpass.test.ts` checks:
   - citizen size and colours;
   - animal sizes and distinct silhouettes;

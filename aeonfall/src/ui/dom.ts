@@ -1,3 +1,4 @@
+import { citizenCanvas, citizenStyle, STYLES } from "../render/citizenArt";
 import { ICONS } from "../render/icons";
 import { bakeURL } from "../render/pixelart";
 import { ANIMAL_BY_KEY } from "../content/animals";
@@ -42,12 +43,32 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 }
 
 const iconCache = new Map<string, string>();
+/** Portrait of a people: the 8×12 citizen sprite (citizenArt.ts), magnified ×4 with hard pixels. */
+function citizenIconURL(people: string, silhouette: boolean): string {
+  const src = citizenCanvas(people, citizenStyle(people), 0, false);
+  const c = document.createElement("canvas");
+  c.width = src.width * 4;
+  c.height = src.height * 4;
+  const g = c.getContext("2d")!;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(src, 0, 0, c.width, c.height);
+  if (silhouette) {
+    g.globalCompositeOperation = "source-in";
+    g.fillStyle = "#1a1424";
+    g.fillRect(0, 0, c.width, c.height);
+  }
+  return c.toDataURL();
+}
+
 export function iconURL(name: string, silhouette = false): string {
   const key = `${name}:${silhouette}`;
   let url = iconCache.get(key);
   if (!url) {
     const an = ANIMAL_BY_KEY.get(name);
-    url = an ? animalIconURL(an.id, silhouette) : bakeURL(ICONS[name] ?? ICONS.mystery, 4, silhouette);
+    const people = name.startsWith("folk_") ? name.slice(5) : "";
+    url = an ? animalIconURL(an.id, silhouette)
+      : people && STYLES[people] ? citizenIconURL(people, silhouette)
+      : bakeURL(ICONS[name] ?? ICONS.mystery, 4, silhouette);
     iconCache.set(key, url);
   }
   return url;
