@@ -58,11 +58,23 @@ test('PDF is a well-formed document with a correct xref table', async () => {
 
 test('report page and PDF carry the Gleyde Marketing logo, not the old name', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../src/report.js', import.meta.url), 'utf8');
-  assert.match(src, /src="\/brand\/logo-dark\.svg"/);
+  assert.match(src, /src="\/brand\/logo\.svg"/, 'the report header is white now, so it uses the light-background logo');
   assert.doesNotMatch(src, /<small>AI Visibility<\/small>/);
   const pdf = (await import('node:fs')).readFileSync(new URL('../src/pdf.js', import.meta.url), 'utf8');
   assert.match(pdf, /d\.logoMark\(/);
   assert.match(pdf, /GLEYDE MARKETING  ·  AI VISIBILITY REPORT/);
+});
+
+test('report page and PDF use the site\'s light look (white and light blue, no navy cover)', async () => {
+  const fs = await import('node:fs');
+  const pdf = fs.readFileSync(new URL('../src/pdf.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(pdf, /#0a1630|#22d3ee/i, 'no dark navy band or cyan in the PDF');
+  assert.match(pdf, /d\.rect\(0, d\.H - 230, W, 230, '#f3f7fc'\)/, 'light-blue cover band');
+  const css = fs.readFileSync(new URL('../public/report.css', import.meta.url), 'utf8');
+  const tail = css.slice(css.indexOf("the site's light look"));
+  assert.match(tail, /\.r-top \{ background: #fff/);
+  assert.match(tail, /\.site-footer \{ background: #fff/);
+  assert.match(tail, /\.result-cta \{ background: var\(--ice\)/);
 });
 
 test('report routes: page, PDF, unknown token, and malformed paths', async () => {

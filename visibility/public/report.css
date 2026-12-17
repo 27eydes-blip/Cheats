@@ -123,3 +123,37 @@ td:nth-child(2) { width: 30%; font-weight: 600; }
 .bar .w25 { width: 25%; } .bar .w30 { width: 30%; } .bar .w35 { width: 35%; } .bar .w40 { width: 40%; } .bar .w45 { width: 45%; }
 .bar .w50 { width: 50%; } .bar .w55 { width: 55%; } .bar .w60 { width: 60%; } .bar .w65 { width: 65%; } .bar .w70 { width: 70%; }
 .bar .w75 { width: 75%; } .bar .w80 { width: 80%; } .bar .w85 { width: 85%; } .bar .w90 { width: 90%; } .bar .w95 { width: 95%; } .bar .w100 { width: 100%; }
+
+/* ---------- the site's light look (2026-12-17) ----------
+   Same palette, buttons and cards as gleydemarketing.com and /team: white bar, white cards on a
+   very light page, navy ink, one blue accent, darker readable status colors. */
+:root {
+  --navy: #1B2A41; --ink: #1F2D44; --ink-2: #55647D; --ice: #F3F7FC; --ice-2: #DFE9F6; --line: #DFE9F6;
+  --blue: #2F6BD6; --blue-d: #2558B8; --blue-l: #7FAEF0;
+  --pass: #15803D; --warn: #B45309; --fail: #C2334A; --skip: #55647D;
+}
+body { background: #FBFCFE; line-height: 1.7; }
+h1, h2, h3 { color: var(--ink); letter-spacing: -.015em; line-height: 1.15; }
+h1, h2 { font-weight: 700; }
+.eyebrow { letter-spacing: .1em; font-weight: 600; }
+.skip { background: var(--ink); }
+.r-top { background: #fff; color: var(--ink); border-bottom: 1px solid var(--line); }
+.btn { border-radius: 12px; font-weight: 600; background: var(--blue); box-shadow: 0 1px 2px rgba(31, 45, 68, .18); transition: background .2s; }
+.btn:hover { background: var(--blue-d); transform: none; }
+.btn.ghost, .r-top .btn.ghost, .result-cta .btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--ice-2); }
+.btn.ghost:hover, .r-top .btn.ghost:hover, .result-cta .btn.ghost:hover { background: var(--ice); border-color: var(--blue-l); }
+.score-head { border-color: var(--ice-2); border-radius: 16px; box-shadow: 0 18px 40px -30px rgba(31, 45, 68, .35); }
+.ring .trk, .bar { stroke: var(--ice-2); }
+.bar { background: var(--ice-2); }
+.bar span { background: var(--blue); }
+.ring .num { color: var(--ink); font-weight: 700; }
+.tier { letter-spacing: .12em; }
+.r-item, .phase, .pkg { border-color: var(--ice-2); border-radius: 16px; }
+.r-item strong, .qw strong, .phase strong, .pkg .price { color: var(--ink); }
+.rnum { background: var(--blue); }
+.result-cta { background: var(--ice); color: var(--ink-2); border: 1px solid var(--ice-2); border-radius: 16px; }
+.result-cta h3 { color: var(--ink); }
+.result-cta .muted { color: var(--ink-2); }
+table { border: 1px solid var(--ice-2); }
+th { background: var(--ice); }
+.site-footer { background: #fff; color: var(--ink-2); border-top: 1px solid var(--line); }
