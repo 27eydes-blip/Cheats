@@ -733,3 +733,39 @@ Render:
       would-be attackers are deterred.
     City style `cloudsworn` (`layoutCloudsworn`) has a tiered pagoda with a golden finial,
     plus prayer flags.
+
+## 22. Smoothness: repaint, draw and movement rules
+
+- **Partial terrain repaints** (`Renderer.applyDiff`, `paintTiles`).
+  - A changed tile marks only the tiles whose picture can change: `TerrainPainter.touched`.
+    That is 3×3 for ground, cover, roads and features (biome edges blend from neighbours),
+    2 tiles for height and rivers (shading and bridges), and 3 aside, 4 up, 2 down for trees.
+  - A chunk keeps a deduped list of those tiles and repaints just their bounding box.
+    Over 420 tiles it falls back to a whole-chunk repaint.
+  - Whole-chunk repaints run a few rows a frame (`paintRows`, about a 4 ms budget). A chunk
+    never painted is still painted at once.
+  - `tests/repaint.test.ts` checks partial against full repaints after random edits.
+- **Water cache.** `waterClass` keeps an `Int8Array` per tile, cleared 3×3 by `invalidate`.
+- **GPU world layer** (`Renderer.worldLayer`, `#world-layer`).
+  - In close zoom the world is drawn into a canvas at one pixel per world pixel. A CSS
+    transform (translate, then scale k/dpr, `image-rendering: pixelated`) lets the
+    compositor do the ×k upscale.
+  - The main canvas is cleared to transparent and carries units, lines, labels and the
+    cursor.
+  - Far zoom and `renderPhoto` (`single = true`) keep the one-canvas path, so photos hold
+    the whole picture.
+- **Units.**
+  - `WarUnits` draws to the main canvas directly, with no off-screen force canvas.
+  - The night tint is cached per sprite (alpha quantised to 1/32, at most 48 re-tints a
+    frame).
+  - New headings are baked in `bake.worker.ts`, at most 24 in flight. Meanwhile the
+    nearest baked heading is shown.
+- **Movement anti-jitter.**
+  - `stepToward` tries each sidestep pair and prefers the side nearer the last heading.
+    It never takes a sidestep that doubles back; the walker waits instead.
+  - Non-citizens with no way closer get `NAV_HOLD`. Soldiers and raiders then mill within
+    2 tiles.
+  - `spreadOut` and `military.nudge` drop the push component against a walker's heading.
+  - Animals slide around obstacles (`BOUNCE_TURNS`) or pause. A fleeing animal keeps its
+    line unless the new threat is ahead.
+  - In fights, units step to the free side of a foe, or strike from where they stand.

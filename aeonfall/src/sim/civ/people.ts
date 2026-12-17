@@ -442,10 +442,16 @@ export function stepFight(civ: Civ, i: number, base: number, steer: Steer): bool
     return false;
   }
   if (d > REACH + 0.3) {
-    // Close in, side by side (east–west), so the blows read.
-    const side = dx >= 0 ? -1 : 1;
-    steer(i, ents.x[j] + side * REACH, ents.y[j], base * 1.1);
-    return true;
+    // Close in, side by side (east–west), so the blows read. If that spot is water or a wall,
+    // take the other side; if neither can be stood on, fight from close by rather than
+    // shuffling back and forth at the edge.
+    let side = dx >= 0 ? -1 : 1;
+    if (!walkable(civ.world, ents.x[j] + side * REACH, ents.y[j])) side = -side;
+    const free = walkable(civ.world, ents.x[j] + side * REACH, ents.y[j]);
+    if (free || d > REACH + 1.4) {
+      steer(i, ents.x[j] + side * REACH, ents.y[j], base * 1.1);
+      return true;
+    }
   }
   // Face the foe; blows every 12–19 ticks.
   ents.vx[i] = dx >= 0 ? 0.001 : -0.001;

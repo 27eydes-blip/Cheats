@@ -46,6 +46,17 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
   cursor: crosshair;
 }
 #world.panning { cursor: grabbing; }
+/* Close-zoom world picture: one canvas pixel per world pixel, scaled up by the compositor. */
+#world-layer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  will-change: transform;
+}
 
 /* ---------- pixel panel primitives ---------- */
 .px-panel {

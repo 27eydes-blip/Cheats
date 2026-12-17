@@ -113,15 +113,38 @@ export class TerrainPainter {
     readonly road: Uint8Array = new Uint8Array(w * h),
   ) {
     this.anchors = new Int8Array(w * h).fill(-1);
+    this.water = new Int8Array(w * h).fill(-1);
   }
 
   /** Cached treeAnchor per tile (-1 = not yet known); see invalidate. */
   private readonly anchors: Int8Array;
+  /** Cached waterClass per tile (-1 = not yet known); it reads the tile and its neighbours. */
+  private readonly water: Int8Array;
 
   /** A tile's layers changed: forget cached tree anchors around it (they read the 3×3 block). */
   invalidate(x: number, y: number) {
     for (let yy = Math.max(0, y - 1); yy <= Math.min(this.h - 1, y + 1); yy++)
-      for (let xx = Math.max(0, x - 1); xx <= Math.min(this.w - 1, x + 1); xx++) this.anchors[yy * this.w + xx] = -1;
+      for (let xx = Math.max(0, x - 1); xx <= Math.min(this.w - 1, x + 1); xx++) {
+        this.anchors[yy * this.w + xx] = -1;
+        this.water[yy * this.w + xx] = -1;
+      }
+  }
+
+  /**
+   * The tiles whose pixels a change on tile (x, y) can alter, as [x0, y0, x1, y1] (inclusive).
+   * - Ground, cover, roads and features: the 3×3 block (biome borders blend by sampling the
+   *   neighbouring tiles, and coasts and shading read them too).
+   * - Height and rivers: two tiles out (a neighbour's hill light reads the heights around it;
+   *   a river joins diagonal steps through the tiles beside it).
+   * - A whole tree reaches two tiles aside, three up and one down (its anchor sits below).
+   * Call before writing the new values, with `tree` true if the tile holds a tree before or after.
+   */
+  touched(x: number, y: number, tree: boolean, far = false): [number, number, number, number] {
+    const ex = far ? 2 : 1;
+    const ax = tree ? Math.max(3, ex) : ex;
+    const up = tree ? Math.max(4, ex) : ex;
+    const down = tree ? Math.max(2, ex) : ex;
+    return [Math.max(0, x - ax), Math.max(0, y - up), Math.min(this.w - 1, x + ax), Math.min(this.h - 1, y + down)];
   }
 
   private roadAt(x: number, y: number): boolean {
@@ -174,8 +197,12 @@ export class TerrainPainter {
   waterClass(x: number, y: number): boolean {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return true;
     const i = y * this.w + x;
+    const c = this.water[i];
+    if (c >= 0) return c === 1;
     const g = this.ground[i];
-    return g <= Ground.Shallow || g === Ground.Ice || this.river[i] >= 2 || this.riverBridge(x, y);
+    const v = g <= Ground.Shallow || g === Ground.Ice || this.river[i] >= 2 || this.riverBridge(x, y);
+    this.water[i] = v ? 1 : 0;
+    return v;
   }
 
   private wide(x: number, y: number): boolean {

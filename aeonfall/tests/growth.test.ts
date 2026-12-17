@@ -47,15 +47,16 @@ describe("births: a slow world-wide budget", () => {
 
   it("every 3 minutes the three best-ranked countries get +15, +10 and +9 extra births", () => {
     const civ = civOf();
-    const ids = [People.Greenfolk, People.Stonekin, People.Tidewrights, People.Dunewalkers].map((p, k) => civ.foundCity(p, 40 + (k % 2) * 110, 40 + Math.floor(k / 2) * 110, 30 + k * 25));
+    [People.Greenfolk, People.Stonekin, People.Tidewrights, People.Dunewalkers].forEach((p, k) => civ.foundCity(p, 40 + (k % 2) * 110, 40 + Math.floor(k / 2) * 110, 30 + k * 25));
     for (let t = 1; t < BIRTH_WINDOW; t++) civ.step(t);
-    const before = ids.map((c) => civ.pop[c]);
+    // Every town counts: settlers may have founded new ones for these nations meanwhile.
+    const before = Array.from(civ.pop);
     const bornBefore = civ.born;
     civ.rankBonus();
     const top = civ.rankings.slice(0, 3);
     expect(civ.born - bornBefore).toBeCloseTo(RANK_BONUS.reduce((a, b) => a + b, 0), 3);
     top.forEach((row, i) => {
-      const gained = row.cities.reduce((s, c) => s + civ.pop[c] - before[ids.indexOf(c)], 0);
+      const gained = row.cities.reduce((s, c) => s + civ.pop[c] - before[c], 0);
       expect(gained, row.name).toBeCloseTo(RANK_BONUS[i], 3);
     });
     expect(civ.chronicle.some((e) => e.kind === "rank" && e.text.includes("15 extra children"))).toBe(true);

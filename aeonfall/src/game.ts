@@ -110,9 +110,28 @@ export class Game {
    * Render the current view at `scale`× the screen resolution and return a PNG data URL
    * (photo mode). The canvas is resized for one frame and restored synchronously.
    */
+  /**
+   * The low-res world canvas behind the main one (close zoom). The GPU scales it up with crisp
+   * edges, so high-DPI phones no longer rasterise the whole world at device resolution.
+   */
+  private worldLayerEl(): HTMLCanvasElement | null {
+    if (this.layerEl) return this.layerEl;
+    const parent = this.canvas.parentElement;
+    if (!parent || typeof document === "undefined") return null;
+    const el = document.createElement("canvas");
+    el.id = "world-layer";
+    el.setAttribute("aria-hidden", "true");
+    el.style.display = "none";
+    parent.insertBefore(el, this.canvas);
+    this.layerEl = el;
+    return el;
+  }
+  private layerEl: HTMLCanvasElement | null = null;
+
   renderPhoto(scale = 2): string | null {
     const r = this.renderer;
     if (!r) return null;
+    r.single = true;
     const w = this.canvas.width;
     const h = this.canvas.height;
     this.canvas.width = w * scale;
@@ -125,6 +144,7 @@ export class Game {
     this.canvas.width = w;
     this.canvas.height = h;
     r.hideCursor = hid;
+    r.single = false;
     r.draw(this.cam, this.dpr, performance.now(), ticks, this.state.speed);
     return url;
   }
@@ -171,6 +191,7 @@ export class Game {
     this.renderer = new Renderer(
       this.canvas, ready.w, ready.h, ready.seed, ready.height, ready.ground, ready.feature, ready.river, ready.cover, ready.road,
     );
+    this.renderer.worldLayer = this.worldLayerEl();
     this.civ = ready.civ;
     this.renderer.cities.view = ready.civ;
     this.renderer.cities.showRelations = this.renderOptions.relations ?? false;

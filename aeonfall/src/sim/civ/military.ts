@@ -607,6 +607,22 @@ function separate(civ: Civ): void {
 
 function nudge(civ: Civ, i: number, dx: number, dy: number, ship: boolean): void {
   const { ents } = civ;
+  // Under way: eased aside, never shoved back against its own heading (that made ships and
+  // tanks judder back and forth when two closed on the same spot).
+  if (ents.state[i] !== St.Parked) {
+    const hx = ents.vx[i];
+    const hy = ents.vy[i];
+    const h = Math.hypot(hx, hy);
+    if (h > 0.3) {
+      const along = (dx * hx + dy * hy) / h;
+      if (along < 0) {
+        dx -= (along * hx) / h;
+        dy -= (along * hy) / h;
+      }
+      dx *= 0.5;
+      dy *= 0.5;
+    }
+  }
   const nx = ents.x[i] + dx;
   const ny = ents.y[i] + dy;
   const ok = ship ? waterAt(civ, nx, ny) : civ.passable(ents.home[i] >= 0 ? ents.home[i] : 0, nx, ny);

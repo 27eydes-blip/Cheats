@@ -1,3 +1,4 @@
+import { Cover } from "../sim/seasons";
 import { BaseArt } from "./bases";
 import { drawEffects, drawFires, shakeOf } from "./forcefx";
 import { Territory } from "./territory";
@@ -34,7 +35,18 @@ interface Chunk {
   soon?: boolean;
   /** FX_* bits found when last painted (0 = nothing animated in this chunk). */
   fx: number;
+  /** Tiles (local index ty*CHUNK_TILES+tx) to repaint on their own, without redoing the chunk. */
+  tiles?: number[];
+  /** Marks for `tiles`, so a tile is listed once. */
+  tileMark?: Uint8Array;
+  /** Water or lava may have changed: rescan animated effects after the repaint. */
+  fxStale?: boolean;
+  /** A whole repaint in progress: the next tile row to paint (0 = not started). */
+  row?: number;
 }
+
+/** Past this many changed tiles a chunk is repainted whole (cheaper than tile by tile). */
+const PARTIAL_MAX = 420;
 
 /** Visual options that the player can toggle. */
 export interface RenderOptions {
@@ -126,8 +138,6 @@ export class Renderer {
   private readonly bases = new BaseArt();
   /** Machines of war seen this frame (entity slots in this.ents), drawn at full resolution. */
   private forceKs: number[] = [];
-  private forceCanvas: HTMLCanvasElement | OffscreenCanvas | null = null;
-  private forceBox: [number, number, number, number] | null = null;
   /** The day/night wash of the last frame, reapplied to the full-resolution machines. */
   private tint: { rgb: number[]; alpha: number } = { rgb: [0, 0, 0], alpha: 0 };
   /** Entity buffers: latest frame. */
@@ -217,27 +227,84 @@ export class Renderer {
       if (p.ground[i] === d.ground[k] && p.height[i] === d.height[k] && p.feature[i] === d.feature[k] && p.river[i] === d.river[k] && p.cover[i] === d.cover[k] && p.road[i] === d.road[k]) continue;
       // A whole tree reaches two tiles aside and three up; anything else only shades its neighbours.
       const tree = p.feature[i] === Feature.Tree || d.feature[k] === Feature.Tree;
-      const coverOnly = p.ground[i] === d.ground[k] && p.feature[i] === d.feature[k] && p.river[i] === d.river[k] && p.road[i] === d.road[k];
+      // The animated layer (foam, glints, lava) reads ground, rivers and ice only.
+      const fxChange = p.ground[i] !== d.ground[k] || p.river[i] !== d.river[k] || (p.cover[i] !== d.cover[k] && (p.cover[i] === Cover.Ice || d.cover[k] === Cover.Ice));
+      const x = i % p.w;
+      const y = (i / p.w) | 0;
+      const far = p.height[i] !== d.height[k] || p.river[i] !== d.river[k];
+      const [tx0, ty0, tx1, ty1] = p.touched(x, y, tree, far);
       p.ground[i] = d.ground[k];
       p.height[i] = d.height[k];
       p.feature[i] = d.feature[k];
       p.river[i] = d.river[k];
       p.cover[i] = d.cover[k];
       p.road[i] = d.road[k];
-      const x = i % p.w;
-      const y = (i / p.w) | 0;
       p.invalidate(x, y);
-      const ex = tree ? 3 : 1;
-      const cx0 = Math.max(0, ((x - ex) / CHUNK_TILES) | 0);
-      const cx1 = Math.min(this.cw - 1, ((x + ex) / CHUNK_TILES) | 0);
-      const cy0 = Math.max(0, ((y - (tree ? 4 : 1)) / CHUNK_TILES) | 0);
-      const cy1 = Math.min(this.ch - 1, ((y + (tree ? 2 : 1)) / CHUNK_TILES) | 0);
+      const cx0 = (tx0 / CHUNK_TILES) | 0;
+      const cx1 = (tx1 / CHUNK_TILES) | 0;
+      const cy0 = (ty0 / CHUNK_TILES) | 0;
+      const cy1 = (ty1 / CHUNK_TILES) | 0;
       for (let cy = cy0; cy <= cy1; cy++)
         for (let cx = cx0; cx <= cx1; cx++) {
           const c = this.chunks[cy * this.cw + cx];
-          if (coverOnly) c.soon = true;
-          else c.dirty = true;
+          if (fxChange) c.fxStale = true;
+          // A chunk never painted, or already due for a whole repaint, needs nothing more
+          // (unless that repaint is under way: rows already done must catch this change too).
+          if ((c.dirty && !c.row) || !c.painted) {
+            c.dirty = true;
+            continue;
+          }
+          // Only the changed tiles are repainted (a felled tree, a road, a field).
+          const list = (c.tiles ??= []);
+          const mark = (c.tileMark ??= new Uint8Array(CHUNK_TILES * CHUNK_TILES));
+          for (let yy = Math.max(ty0, cy * CHUNK_TILES); yy <= Math.min(ty1, cy * CHUNK_TILES + CHUNK_TILES - 1); yy++)
+            for (let xx = Math.max(tx0, cx * CHUNK_TILES); xx <= Math.min(tx1, cx * CHUNK_TILES + CHUNK_TILES - 1); xx++) {
+              const l = (yy - cy * CHUNK_TILES) * CHUNK_TILES + (xx - cx * CHUNK_TILES);
+              if (mark[l]) continue;
+              mark[l] = 1;
+              list.push(l);
+            }
+          if (list.length > PARTIAL_MAX) {
+            c.dirty = true;
+            c.row = 0;
+            this.clearTiles(c);
+          }
         }
+    }
+  }
+
+  private clearTiles(c: Chunk) {
+    if (!c.tiles) return;
+    for (const l of c.tiles) c.tileMark![l] = 0;
+    c.tiles.length = 0;
+  }
+
+  /** Repaint only the changed tiles of a chunk, and upload just that rectangle. */
+  private paintTiles(k: number) {
+    const c = this.chunks[k];
+    const list = c.tiles!;
+    const p = this.painter;
+    const tx0 = (k % this.cw) * CHUNK_TILES;
+    const ty0 = ((k / this.cw) | 0) * CHUNK_TILES;
+    let minX = CHUNK_TILES;
+    let minY = CHUNK_TILES;
+    let maxX = -1;
+    let maxY = -1;
+    for (const l of list) {
+      const tx = l % CHUNK_TILES;
+      const ty = (l / CHUNK_TILES) | 0;
+      p.paintTile(c.buf, CHUNK_PX, tx * TILE_PX, ty * TILE_PX, tx0 + tx, ty0 + ty);
+      if (tx < minX) minX = tx;
+      if (ty < minY) minY = ty;
+      if (tx > maxX) maxX = tx;
+      if (ty > maxY) maxY = ty;
+    }
+    this.clearTiles(c);
+    if (maxX >= 0) c.ctx.putImageData(c.img, 0, 0, minX * TILE_PX, minY * TILE_PX, (maxX - minX + 1) * TILE_PX, (maxY - minY + 1) * TILE_PX);
+    if (c.fxStale) {
+      c.fx = this.scanFx(k);
+      this.fxCache.delete(k);
+      c.fxStale = false;
     }
   }
 
@@ -259,8 +326,42 @@ export class Renderer {
     }
     c.ctx.putImageData(c.img, 0, 0);
     c.dirty = false;
+    c.row = 0;
+    c.painted = true;
+    c.fxStale = false;
+    this.clearTiles(c);
     c.fx = this.scanFx(k);
     this.fxCache.delete(k);
+  }
+
+  /**
+   * Continue a chunk's whole repaint, row by row, until `deadline` (at least two rows). Each
+   * finished stretch is uploaded at once. Returns true when the chunk is done.
+   */
+  private paintRows(k: number, deadline: number): boolean {
+    const c = this.chunks[k];
+    const p = this.painter;
+    const tx0 = (k % this.cw) * CHUNK_TILES;
+    const ty0 = ((k / this.cw) | 0) * CHUNK_TILES;
+    const r0 = c.row ?? 0;
+    let r = r0;
+    while (r < CHUNK_TILES && (r - r0 < 2 || performance.now() < deadline)) {
+      const y = ty0 + r;
+      if (y < p.h) for (let tx = 0; tx < CHUNK_TILES && tx0 + tx < p.w; tx++) p.paintTile(c.buf, CHUNK_PX, tx * TILE_PX, r * TILE_PX, tx0 + tx, y);
+      r++;
+    }
+    c.ctx.putImageData(c.img, 0, 0, 0, r0 * TILE_PX, CHUNK_PX, (r - r0) * TILE_PX);
+    if (r < CHUNK_TILES) {
+      c.row = r;
+      return false;
+    }
+    c.row = 0;
+    c.dirty = false;
+    c.fxStale = false;
+    c.fx = this.scanFx(k);
+    this.fxCache.delete(k);
+    // Changes that came in while it was under way are repainted on their own.
+    return true;
   }
 
   /** Which animated effects a chunk needs (cheap scan, no allocation). */
@@ -319,6 +420,17 @@ export class Renderer {
    */
   /** Low-res world buffer: one buffer pixel = one logical (texture) pixel. */
   private pix: HTMLCanvasElement | OffscreenCanvas | null = null;
+  /**
+   * Optional on-screen canvas under the main one. When set (and `single` is off), close zoom
+   * draws the world into it at one canvas pixel per logical pixel and lets the browser's
+   * compositor scale it up with crisp edges, instead of rasterising a full device-resolution
+   * copy every frame (the biggest cost on high-DPI phones). The main canvas then carries only
+   * what needs full resolution: military units, lines, labels and the cursor.
+   */
+  worldLayer: HTMLCanvasElement | null = null;
+  /** Force the one-canvas path (photos: the picture must hold the whole world). */
+  single = false;
+  private layerCss = "";
 
   /**
    * Draw a frame. When a logical pixel covers at least one device pixel, the whole world
@@ -334,14 +446,23 @@ export class Renderer {
     const ctx = this.canvas.getContext("2d")!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    // Beyond the map edge is open abyssal sea, the same tone as the world's deepest water.
-    ctx.fillStyle = SKY_BG;
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     const W = this.canvas.width;
     const H = this.canvas.height;
     const raw = cam.zoom * dpr;
     // Device px per logical px: whole numbers from 1 up (the camera snaps the same way).
     const k = raw >= 1 ? Math.round(raw) : raw;
+    const layer = k >= 1 && !this.single ? this.worldLayer : null;
+    if (layer) {
+      ctx.clearRect(0, 0, W, H);
+    } else {
+      // Beyond the map edge is open abyssal sea, the same tone as the world's deepest water.
+      ctx.fillStyle = SKY_BG;
+      ctx.fillRect(0, 0, W, H);
+      if (this.worldLayer && this.layerCss !== "none") {
+        this.worldLayer.style.display = "none";
+        this.layerCss = "none";
+      }
+    }
     const zoom = k / dpr;
     // Screen mapping (device px) shared by the world blit and the overlays.
     const ox = W / 2 - cam.x * k;
@@ -355,18 +476,36 @@ export class Renderer {
       const ty0 = Math.floor(wy0);
       const bw = Math.ceil(W / k) + 2;
       const bh = Math.ceil(H / k) + 2;
-      if (!this.pix || this.pix.width < bw || this.pix.height < bh) {
+      if (layer) {
+        if (layer.width !== bw || layer.height !== bh) {
+          layer.width = bw;
+          layer.height = bh;
+        }
+      } else if (!this.pix || this.pix.width < bw || this.pix.height < bh) {
         this.pix = makeCanvas(Math.max(bw, this.pix?.width ?? 0), Math.max(bh, this.pix?.height ?? 0));
       }
-      const bctx = this.pix.getContext("2d") as CanvasRenderingContext2D;
+      const buf = layer ?? this.pix!;
+      const bctx = buf.getContext("2d") as CanvasRenderingContext2D;
       bctx.setTransform(1, 0, 0, 1, 0, 0);
       bctx.imageSmoothingEnabled = false;
       bctx.fillStyle = SKY_BG;
       bctx.fillRect(0, 0, bw, bh);
       this.drawWorld(bctx, -tx0, -ty0, 1, zoom, 1, bw, bh, tx0, ty0, tx0 + bw, ty0 + bh, time, worldTicks, speed);
       const shake = shakeOf(this.fx, time) * k;
-      ctx.drawImage(this.pix, 0, 0, bw, bh, Math.round(ox + tx0 * k) + shake, Math.round(oy + ty0 * k), bw * k, bh * k);
-      this.drawForces(ctx, ox, oy, k, time, W, H);
+      const lx = Math.round(ox + tx0 * k) + shake;
+      const ly = Math.round(oy + ty0 * k);
+      if (layer) {
+        // Device px -> CSS px; the compositor does the ×k upscale.
+        const css = `translate(${lx / dpr}px,${ly / dpr}px) scale(${k / dpr})`;
+        if (css !== this.layerCss) {
+          layer.style.transform = css;
+          if (this.layerCss === "none" || !this.layerCss) layer.style.display = "block";
+          this.layerCss = css;
+        }
+      } else {
+        ctx.drawImage(buf, 0, 0, bw, bh, lx, ly, bw * k, bh * k);
+      }
+      this.drawForces(ctx, ox, oy, k, time);
     } else {
       this.forceKs = [];
       this.drawWorld(ctx, ox, oy, k, zoom, dpr, W, H, wx0, wy0, wx1, wy1, time, worldTicks, speed);
@@ -397,12 +536,17 @@ export class Renderer {
         const k = cy * this.cw + cx;
         const c = this.chunks[k];
         if (!c.dirty && c.soon) soonVisible.push(k);
-        if (c.dirty && (!c.painted || (budget > 0 && (repainted === 0 || performance.now() - t0 < 4)))) {
+        if (!c.dirty && c.tiles?.length) this.paintTiles(k);
+        if (c.dirty && !c.painted) {
+          // Nothing to show yet: paint it now.
           this.paintChunk(k);
-          c.painted = true;
           c.soon = false;
-          budget--;
           repainted++;
+        } else if (c.dirty && budget > 0 && performance.now() - t0 < 4) {
+          // Stale but painted: repaint a few rows at a time, so scrolling onto a changed area
+          // never costs a whole chunk (30+ ms on a phone) in one frame.
+          if (this.paintRows(k, t0 + 4)) repainted++;
+          budget--;
         }
         const sx = Math.round(ox + cx * CHUNK_PX * z);
         const sy = Math.round(oy + cy * CHUNK_PX * z);
@@ -424,16 +568,27 @@ export class Renderer {
         repainted++;
       }
     }
-    // Repaint offscreen dirty (and seasonal) chunks lazily with leftover time.
-    for (let n = 0; n < this.chunks.length && budget > 0 && performance.now() - t0 < soonBudget; n++) {
+    // Off-screen chunks catch up only in spare time: changed tiles first (cheap), and at most one
+    // whole chunk a frame, so a busy world never costs frames while the camera sits still.
+    // A stale off-screen chunk is repainted with the visible ones once it scrolls into view.
+    const spare = 1.5;
+    let whole = 1;
+    for (let n = 0; n < this.chunks.length && performance.now() - t0 < spare; n++) {
       const k = (this.offCursor + n) % this.chunks.length;
       const c = this.chunks[k];
-      if (c.dirty || c.soon) {
-        this.paintChunk(k);
-        c.soon = false;
-        budget--;
-        repainted++;
+      if (!c.dirty && c.tiles?.length) {
+        this.paintTiles(k);
         this.offCursor = k + 1;
+      }
+      if ((c.dirty || c.soon) && whole > 0) {
+        if (c.soon && !c.dirty) {
+          c.dirty = true;
+          c.row = 0;
+        }
+        c.soon = false;
+        if (this.paintRows(k, t0 + spare)) repainted++;
+        whole--;
+        this.offCursor = c.dirty ? k : k + 1;
       }
     }
     this.chunksRepaintedLastFrame = repainted;
@@ -633,52 +788,22 @@ export class Renderer {
    * that gets the same day/night wash as the world before it goes on screen. Navies and armour
    * first, then aircraft shadows, then the aircraft above everything.
    */
-  private drawForces(ctx: CanvasRenderingContext2D, ox: number, oy: number, k: number, time: number, W: number, H: number) {
+  private drawForces(ctx: CanvasRenderingContext2D, ox: number, oy: number, k: number, time: number) {
     const ks = this.forceKs;
-    if (!ks.length && !this.forceBox) return;
-    if (!this.forceCanvas || this.forceCanvas.width !== W || this.forceCanvas.height !== H) {
-      this.forceCanvas = makeCanvas(W, H);
-      this.forceBox = null;
-    }
-    const fc = this.forceCanvas.getContext("2d") as CanvasRenderingContext2D;
-    if (this.forceBox) {
-      const [x0, y0, x1, y1] = this.forceBox;
-      fc.clearRect(x0, y0, x1 - x0, y1 - y0);
-      this.forceBox = null;
-    }
     if (!ks.length) return;
+    // Straight onto the screen: the night tint is baked into each sprite (a screen-sized
+    // intermediate canvas cost a full-screen copy every frame).
+    this.war.setTint(this.tint.rgb, this.tint.alpha);
     const e = this.ents;
     const a = this.alpha;
-    let bx0 = W, by0 = H, bx1 = 0, by1 = 0;
-    const pad = 30 * k;
     for (let layer = 0; layer < 3; layer++) {
       for (const q of ks) {
         const o = q * ENT_STRIDE;
         const x = ox + (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX * k;
         const y = oy + (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX * k;
-        this.war.draw(fc, (e[o + 4] - WARSHIP_SPECIES) as UnitKind, e[o + 5], q, x, y, k, time, layer);
-        if (layer === 0) {
-          bx0 = Math.min(bx0, x - pad);
-          by0 = Math.min(by0, y - pad);
-          bx1 = Math.max(bx1, x + pad);
-          by1 = Math.max(by1, y + pad);
-        }
+        this.war.draw(ctx, (e[o + 4] - WARSHIP_SPECIES) as UnitKind, e[o + 5], q, x, y, k, time, layer);
       }
     }
-    bx0 = Math.max(0, Math.floor(bx0));
-    by0 = Math.max(0, Math.floor(by0));
-    bx1 = Math.min(W, Math.ceil(bx1));
-    by1 = Math.min(H, Math.ceil(by1));
-    if (bx1 <= bx0 || by1 <= by0) return;
-    this.forceBox = [bx0, by0, bx1, by1];
-    const t = this.tint;
-    if (t.alpha > 0.01) {
-      fc.globalCompositeOperation = "source-atop";
-      fc.fillStyle = `rgba(${t.rgb[0]},${t.rgb[1]},${t.rgb[2]},${t.alpha.toFixed(3)})`;
-      fc.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
-      fc.globalCompositeOperation = "source-over";
-    }
-    ctx.drawImage(this.forceCanvas, bx0, by0, bx1 - bx0, by1 - by0, bx0, by0, bx1 - bx0, by1 - by0);
   }
 
   /** Whether a ground point is behind a town building (inside it, as far as the eye can tell). */

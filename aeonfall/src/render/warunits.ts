@@ -5,6 +5,7 @@
  * small per-frame budget so a fleet coming into view never stalls a frame.
  */
 import type { CivView } from "../sim/civ/types";
+import type { BakeReply, BakeRequest } from "./bake.worker";
 import { WAR_SCALE, framesOf, headingOf, hexRgb, rasterUnit, rotate, unitModel, type UnitKind, type UnitModel } from "./warart";
 
 interface Baked {
@@ -15,6 +16,8 @@ interface Baked {
 }
 
 const BAKES_PER_FRAME = 3;
+/** And no more than this many ms of baking a frame (one bake always goes). */
+const BAKE_MS = 3;
 /** World px per model unit: a battleship is ~17 px long, a jet ~8 px across, beside 8 px people. */
 export const UNIT_PX = 0.9;
 const CACHE_MAX = 700;
@@ -32,12 +35,74 @@ export class WarLayer {
   private readonly cache = new Map<string, Baked>();
   private readonly models = new Map<string, UnitModel>();
   private budget = BAKES_PER_FRAME;
+  private bakeStart = 0;
+  /** Off-thread baking (browser only); null where workers are missing (tests). */
+  private baker: Worker | null | undefined;
+  private readonly pending = new Set<string>();
+
+  private bakerOf(): Worker | null {
+    if (this.baker !== undefined) return this.baker;
+    try {
+      this.baker = typeof Worker !== "undefined" && typeof document !== "undefined" ? new Worker(new URL("./bake.worker.ts", import.meta.url), { type: "module" }) : null;
+    } catch {
+      this.baker = null;
+    }
+    if (this.baker) {
+      this.baker.onmessage = (ev: MessageEvent<BakeReply>) => {
+        const r = ev.data;
+        this.pending.delete(r.key);
+        const img = toCanvas(new Uint32Array(r.px), r.w, r.h);
+        const shadow = r.shadow ? toCanvas(new Uint32Array(r.shadow), r.w, r.h) : null;
+        this.cache.set(r.key, { img, shadow, w: r.w, h: r.h });
+        if (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value!);
+      };
+      this.baker.onerror = () => {
+        // Fall back to baking here (within the frame budget).
+        this.baker = null;
+        this.pending.clear();
+      };
+    }
+    return this.baker;
+  }
   /** Country colour of each city (by id), refreshed when the civ view changes. */
   private colour: string[] = [];
   private viewSeen: CivView | null = null;
 
+  /** Night tint over the units (the world below has the same tint), quantised for caching. */
+  private tintKey = "";
+  private tintRgb = "";
+  private tints = new WeakMap<Baked, { key: string; img: HTMLCanvasElement | OffscreenCanvas }>();
+  private tintBudget = 0;
+
+  setTint(rgb: number[], alpha: number) {
+    const a = Math.round(alpha * 32) / 32;
+    this.tintKey = a < 0.01 ? "" : `${rgb.map((v) => v >> 3).join(",")}|${a}`;
+    this.tintRgb = a < 0.01 ? "" : `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
+  }
+
+  /** The sprite as the night sees it: tinted once per tint level, not once per frame. */
+  private tinted(b: Baked): HTMLCanvasElement | OffscreenCanvas {
+    if (!this.tintKey) return b.img;
+    const hit = this.tints.get(b);
+    if (hit && hit.key === this.tintKey) return hit.img;
+    if (this.tintBudget <= 0) return hit?.img ?? b.img;
+    this.tintBudget--;
+    const img = hit?.img ?? (typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(b.w, b.h) : Object.assign(document.createElement("canvas"), { width: b.w, height: b.h }));
+    const c = img.getContext("2d") as CanvasRenderingContext2D;
+    c.globalCompositeOperation = "copy";
+    c.drawImage(b.img, 0, 0);
+    c.globalCompositeOperation = "source-atop";
+    c.fillStyle = this.tintRgb;
+    c.fillRect(0, 0, b.w, b.h);
+    c.globalCompositeOperation = "source-over";
+    this.tints.set(b, { key: this.tintKey, img });
+    return img;
+  }
+
   beginFrame(view: CivView | null, colorOf: Map<number, string>) {
     this.budget = BAKES_PER_FRAME;
+    this.bakeStart = 0;
+    this.tintBudget = 48;
     if (view && view !== this.viewSeen) {
       this.viewSeen = view;
       this.colour = [];
@@ -59,7 +124,20 @@ export class WarLayer {
     const key = `${kind}|${era}|${hd}|${frame}|${team}`;
     let b = this.cache.get(key);
     if (b) return b;
+    const baker = this.bakerOf();
+    if (baker) {
+      // Ask the bake worker (a few requests in flight at most); draw the nearest heading meanwhile.
+      if (!this.pending.has(key) && this.pending.size < 24) {
+        this.pending.add(key);
+        const req: BakeRequest = { key, kind, era, hd, frame, team };
+        baker.postMessage(req);
+      }
+      return null;
+    }
     if (this.budget <= 0) return null;
+    const now = performance.now();
+    if (this.budget < BAKES_PER_FRAME && now - this.bakeStart > BAKE_MS) return null;
+    if (this.budget === BAKES_PER_FRAME) this.bakeStart = now;
     this.budget--;
     const art = rasterUnit(this.model(kind, era, frame, team), headingOf(hd), frame);
     b = { img: toCanvas(art.px, art.w, art.h), shadow: art.shadow ? toCanvas(art.shadow, art.w, art.h) : null, w: art.w, h: art.h };
@@ -84,8 +162,8 @@ export class WarLayer {
    * the entity pack (role 7: heading, era, firing, home city). `layer` 0 draws ground and sea
    * units, 1 aircraft shadows, 2 aircraft.
    */
-  draw(ctx: CanvasRenderingContext2D, kind: UnitKind, flags: number, k: number, fx: number, fy: number, z: number, time: number, layer: number): void {
-    if ((kind === 1) !== (layer > 0)) return;
+  draw(ctx: CanvasRenderingContext2D, kind: UnitKind, flags: number, k: number, fx: number, fy: number, z: number, time: number, layer: number): number {
+    if ((kind === 1) !== (layer > 0)) return 0;
     const hd = (flags >> 5) & 15;
     const era = (flags >> 9) & 3;
     const firing = (flags & 2048) !== 0;
@@ -97,7 +175,7 @@ export class WarLayer {
     const nf = framesOf(kind, era);
     const frame = nf > 1 && moving ? Math.floor(time / 160 + k) % nf : 0;
     const b = this.sprite(kind, era, hd, frame, team) ?? this.anySprite(kind, era, hd, frame, team);
-    if (!b) return;
+    if (!b) return 0;
     const m = this.model(kind, era, frame, team);
     const h = headingOf(hd);
     const s = (z * UNIT_PX) / WAR_SCALE;
@@ -106,6 +184,8 @@ export class WarLayer {
     const w = b.w * s;
     const hh = b.h * s;
     const lift = m.altitude * alt * z;
+    // How far from (fx, fy) this unit can paint: hull or shadow, wake, smoke and muzzle flash.
+    const reach = Math.max(w, hh) / 2 + lift + (kind === 0 ? (m.length / 2 + 18) * z : 0) + 12 * z + 2;
     const at = (x: number, y: number): [number, number] => {
       const [rx, ry] = rotate(x, y, h);
       return [fx + rx * z, fy - lift + ry * z];
@@ -116,11 +196,11 @@ export class WarLayer {
     if (layer === 1) {
       if (b.shadow) ctx.drawImage(b.shadow, Math.round(fx - w / 2 + lift * 0.45), Math.round(fy - hh / 2 + lift * 0.25), w, hh);
       ctx.imageSmoothingEnabled = false;
-      return;
+      return reach;
     }
     // Under the hull: a ship's wake.
     if (kind === 0 && moving) this.wake(ctx, m, h, fx, fy, z, time, k);
-    ctx.drawImage(b.img, Math.round(fx - w / 2), Math.round(fy - lift - hh / 2), w, hh);
+    ctx.drawImage(this.tinted(b), Math.round(fx - w / 2), Math.round(fy - lift - hh / 2), w, hh);
     ctx.imageSmoothingEnabled = false;
     // Smoke from funnels and stacks.
     for (const [ax, ay] of m.funnels) {
@@ -165,6 +245,7 @@ export class WarLayer {
       ctx.fillStyle = "#fffbe0";
       ctx.fillRect(Math.round(px - r / 2), Math.round(py - r / 2), Math.round(r), Math.round(r));
     }
+    return reach;
   }
 
   private wake(ctx: CanvasRenderingContext2D, m: UnitModel, h: number, fx: number, fy: number, z: number, time: number, k: number) {

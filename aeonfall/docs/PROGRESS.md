@@ -849,6 +849,44 @@ Phase 3: behaviour.
 - Bench: 512 world, 20 towns, 1.1 ms/tick at 30 ticks/s.
 - Screenshots: `lumenari-town.png`, `saltreavers-harbour.png`, `cloudsworn-temple.png`.
 
+## Way less glitchy ✅ (2026-12-17)
+
+Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 world):
+
+| | Before | After |
+|---|---|---|
+| Town view, normal speed | 11.9 fps, 23 hitches over 100 ms | 32 fps, 1 hitch |
+| Town view, ×5 speed | 14.3 fps | 38 fps |
+| Mid zoom | 12 fps | 39.5 fps |
+| Frame draw time (median, town) | 41 ms | 5 ms |
+| Longest main-thread stall | 148 ms | under 50 ms |
+
+- **Smoother frames:**
+  - the close-zoom world picture is scaled up by the GPU instead of being redrawn at full
+    phone resolution;
+  - changed tiles repaint alone instead of whole 32×32 chunks;
+  - stale chunks repaint a few rows a frame;
+  - water shapes are cached;
+  - planes, ships and tanks are drawn straight to the screen, with a cached night tint;
+  - their art is baked off the main thread.
+- **No more back-and-forth shuffling:**
+  - walkers no longer flip direction to step around each other, and wait instead of
+    doubling back;
+  - soldiers and raiders hold a spot when there is no way closer;
+  - animals slide along obstacles instead of bouncing;
+  - crowd pushes no longer shove walkers backwards.
+  - Direction reversals per moving step: Saltreaver raiders 36% → 1.9%, chickens 20% →
+    under 1%, settlers 15% → 0%, every people's citizens 0–0.2%.
+- Tests: 195/195 pass.
+  - New `repaint.test.ts`: 600 random edits, and the partial repaint must match a full
+    repaint pixel for pixel.
+  - The rank-bonus test now counts every town of a nation, including ones settled during
+    the test.
+  - The new layer was also checked pixel for pixel against the old one-canvas picture
+    (0 differing pixels at 4 zooms, day and night).
+- Bench: 512 world, 20 towns, 0.7 ms/tick at 30 ticks/s.
+- Screenshots: `smooth-town-phone.png`, `smooth-night-phone.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

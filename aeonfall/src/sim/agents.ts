@@ -22,6 +22,9 @@ import type { Rng } from "./rng";
 import { Cover } from "./seasons";
 import type { EntityPool, World } from "./world";
 
+/** Turns tried, in order, when an animal's way is blocked (alternating sides, about-turn last). */
+const BOUNCE_TURNS = [0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI];
+
 export const enum AgentState {
   Wander = 0,
   Idle = 1,
@@ -236,8 +239,18 @@ export class Ecology {
           const dx = x[i] - fx;
           const dy = y[i] - fy;
           const d = Math.hypot(dx, dy) || 1;
-          vx[i] = dx / d;
-          vy[i] = dy / d;
+          // Already running and still heading away: keep that line (re-aiming straight away
+          // from the threat every few ticks steered it back into whatever it had turned from).
+          if (state[i] !== AgentState.Flee) {
+            vx[i] = dx / d;
+            vy[i] = dy / d;
+          } else if (vx[i] * dx + vy[i] * dy < -0.2 * d) {
+            // Running toward a second threat: caught between two, bolt sideways rather than
+            // flipping back and forth between them.
+            const side = vx[i] * dy - vy[i] * dx >= 0 ? 1 : -1;
+            vx[i] = (-dy / d) * side;
+            vy[i] = (dx / d) * side;
+          }
           state[i] = AgentState.Flee;
           timer[i] = 40;
         }
@@ -427,9 +440,28 @@ export class Ecology {
         return;
       }
     }
-    ents.vx[i] = -ents.vx[i];
-    ents.vy[i] = -ents.vy[i];
-    ents.timer[i] = 10 + rng.int(30);
+    // Blocked: turn toward open ground (a few tries around the way back), or stand a moment.
+    // A plain about-turn could be blocked too, and the animal then flipped every tick.
+    // Slide along the obstacle: small turns first (to a random side), an about-turn last.
+    const head = Math.atan2(ents.vy[i], ents.vx[i]);
+    const flip = rng.chance(0.5) ? 1 : -1;
+    for (let t = 0; t < 7; t++) {
+      const ang = head + flip * BOUNCE_TURNS[t];
+      const cx = ents.x[i] + Math.cos(ang) * s * 4;
+      const cy = ents.y[i] + Math.sin(ang) * s * 4;
+      if (cx < 0 || cy < 0 || cx >= world.w || cy >= world.h || !habitatOk(world, sp, cx, cy)) continue;
+      if (!a.fireproof && hot(world, cx, cy)) continue;
+      const ci = Math.floor(cy) * world.w + Math.floor(cx);
+      if (hereOk && !HABITAT_PREF[sp * 32 + world.ground[ci]] && HABITAT_PREF[sp * 32 + world.ground[Math.floor(ents.y[i]) * world.w + Math.floor(ents.x[i])]]) continue;
+      ents.vx[i] = Math.cos(ang);
+      ents.vy[i] = Math.sin(ang);
+      ents.timer[i] = 10 + rng.int(30);
+      return;
+    }
+    ents.state[i] = AgentState.Idle;
+    ents.vx[i] = 0;
+    ents.vy[i] = 0;
+    ents.timer[i] = 15 + rng.int(30);
   }
 
   /** Seed a fresh world with wild groups suited to each place (deterministic). */

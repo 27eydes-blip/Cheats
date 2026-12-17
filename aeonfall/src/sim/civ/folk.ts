@@ -13,6 +13,9 @@ import { ST_HOME, ST_REST, ST_ROAM, ST_STROLL, ST_TO_WORK, ageOf, personSeed, se
 import type { World } from "../world";
 
 const TURNS = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1];
+const STRAIGHT = [0];
+/** navOn value: no way closer to this target; hold still until the target changes. */
+export const NAV_HOLD = 2;
 
 function peopleOf(sp: number): number {
   return peopleOfSpecies(sp);
@@ -109,13 +112,37 @@ function stepToward(civ: Civ, i: number, tx: number, ty: number, people: number,
   if (d < 0.05) return d;
   const sp = Math.min(d, speedBase * moveMul(world, people, x, y));
   const a0 = Math.atan2(dy, dx);
-  // Check the target tile before every step: walkers only ever step onto land.
-  for (const t of TURNS) {
-    const a = a0 + t;
-    // Rounded as stored (Float32Array), so the checked tile is the tile it lands on.
-    const nx = Math.fround(x + Math.cos(a) * sp);
-    const ny = Math.fround(y + Math.sin(a) * sp);
-    if (walkable(world, nx, ny)) {
+  // Check the target tile before every step: walkers only ever step onto land. Within a tile
+  // of the goal only the straight step counts: sidestepping there just shuffles back and forth.
+  // Turning round an obstacle, keep to the side nearest the last heading, so a walker slides
+  // along a shore or wall instead of zig-zagging.
+  const turns = d < 1 ? STRAIGHT : TURNS;
+  const hx = ents.vx[i];
+  const hy = ents.vy[i];
+  // A sidestep that doubles back on the last step is never taken: in a pocket that only made
+  // the walker ping-pong. It waits instead, and the stuck logic finds a way round or a new errand.
+  const heading = hx * hx + hy * hy > 0.25;
+  const back = (a: number) => heading && Math.cos(a) * hx + Math.sin(a) * hy < -0.3;
+  for (let k = 0; k < turns.length; k++) {
+    let a = a0 + turns[k];
+    let nx = Math.fround(x + Math.cos(a) * sp);
+    let ny = Math.fround(y + Math.sin(a) * sp);
+    let ok = walkable(world, nx, ny) && (turns[k] === 0 || !back(a));
+    if (turns[k] !== 0) {
+      // The pair (+t, -t): try the one closer to the last heading first.
+      const b = a0 - turns[k];
+      const bx = Math.fround(x + Math.cos(b) * sp);
+      const by = Math.fround(y + Math.sin(b) * sp);
+      const okB = walkable(world, bx, by) && !back(b);
+      if (okB && (!ok || Math.cos(b) * hx + Math.sin(b) * hy > Math.cos(a) * hx + Math.sin(a) * hy)) {
+        a = b;
+        nx = bx;
+        ny = by;
+        ok = true;
+      }
+      k++; // the pair is done
+    }
+    if (ok) {
       ents.x[i] = nx;
       ents.y[i] = ny;
       ents.vx[i] = Math.cos(a);
@@ -142,7 +169,7 @@ export function steer(civ: Civ, i: number, tx: number, ty: number, people: numbe
   if (ents.x[i] !== x0 || ents.y[i] !== y0 || d < 0.3) civ.navIdle[i] = 0;
   else if (++civ.navIdle[i] > STUCK_TICKS * 3) {
     civ.navIdle[i] = 0;
-    civ.navOn[i] = 0;
+    if (civ.navOn[i] !== NAV_HOLD) civ.navOn[i] = 0;
     const st = ents.state[i];
     if (ents.role[i] === Role.Citizen && (st === ST_STROLL || st === ST_ROAM || st === ST_TO_WORK || st === ST_HOME)) {
       if (st === ST_HOME) return 0;
@@ -165,6 +192,7 @@ function navigate(civ: Civ, i: number, tx: number, ty: number, people: number, s
     civ.navStuck[i] = 0;
     civ.navOn[i] = 0;
   }
+  if (civ.navOn[i] === NAV_HOLD) return d;
   if (civ.navOn[i]) {
     const left = stepToward(civ, i, civ.navDx[i], civ.navDy[i], people, speedBase);
     const toTarget = Math.hypot(tx - ents.x[i], ty - ents.y[i]);
@@ -210,7 +238,10 @@ function navigate(civ: Civ, i: number, tx: number, ty: number, people: number, s
     ents.timer[i] = 20;
     return 1e9;
   }
+  // Nowhere closer to go: stand still until given a new target (stepping on would only
+  // shuffle back and forth along the edge).
   civ.navBest[i] = left;
+  civ.navOn[i] = NAV_HOLD;
   return left;
 }
 
@@ -334,14 +365,21 @@ export function stepFolk(civ: Civ): void {
           break;
         }
         if (ents.state[i] === 2) {
-          if (c < 0 || !civ.alive[c] || steer(civ, i, ents.tx[i], ents.ty[i], people, base) < 1.5) ents.kill(i);
+          // Home (or no way home from here): the march is over.
+          if (c < 0 || !civ.alive[c] || steer(civ, i, ents.tx[i], ents.ty[i], people, base) < 1.5 || civ.navOn[i] === NAV_HOLD) ents.kill(i);
           break;
         }
         const d = steer(civ, i, ents.tx[i], ents.ty[i], people, base * (role === Role.Raider ? 1.4 : 1));
-        if (d < 1) {
-          // Arrived: mill about the target.
-          ents.tx[i] += rng.range(-2, 2);
-          ents.ty[i] += rng.range(-2, 2);
+        if (d < 1 || civ.navOn[i] === NAV_HOLD) {
+          // Arrived (or as close as the land allows): mill about, on spots that can be stood on.
+          for (let t = 0; t < 4; t++) {
+            const nx = ents.x[i] + rng.range(-2, 2);
+            const ny = ents.y[i] + rng.range(-2, 2);
+            if (!walkable(world, nx, ny)) continue;
+            ents.tx[i] = nx;
+            ents.ty[i] = ny;
+            break;
+          }
         }
         if (ents.age[i] > 6000) ents.kill(i);
         break;
@@ -420,8 +458,21 @@ function spreadOut(civ: Civ): void {
         }
       }
       if (!fx && !fy) continue;
+      if (walking) {
+        // A walker is eased aside, never pushed back against their own step (a shove bigger
+        // than a stride made people hop backwards every few ticks).
+        const hx = ents.x[i] - ents.px[i];
+        const hy = ents.y[i] - ents.py[i];
+        const h = Math.hypot(hx, hy);
+        const along = (fx * hx + fy * hy) / h;
+        if (along < 0) {
+          fx -= (along * hx) / h;
+          fy -= (along * hy) / h;
+        }
+        if (!fx && !fy) continue;
+      }
       const m = Math.hypot(fx, fy);
-      const step = Math.min(walking ? 0.05 : 0.08, m * 0.5);
+      const step = Math.min(walking ? 0.015 : 0.08, m * 0.5);
       const nx = Math.fround(ents.x[i] + (fx / m) * step);
       const ny = Math.fround(ents.y[i] + (fy / m) * step);
       if (walkable(world, nx, ny)) {
