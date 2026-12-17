@@ -26,7 +26,9 @@ import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
 import { topUp, topUpIfPossible, returnToPool, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
 import { moneyData, ensureMoneySchema } from './money.js';
+import { weeklyData, weeklyEmail, weekFrom } from './weekly.js';
 import { boardData, isHiddenFromCallers } from './board.js';
+import { checkAccess, recentAuditFor } from './checks.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -273,6 +275,14 @@ export async function handleCc(req, env, ctx, deps = {}) {
   if (at(/^\/leads\/(\d+)\/audit$/) && m === 'POST') {
     const lead = await getLeadFor(env, me, int(p[1]));
     if (!lead.website) throw new HttpError(400, 'This lead has no website to check.');
+    const access = checkAccess(me);
+    if (!access.ok) throw new HttpError(403, access.reason);
+    // a recent report for the same website is reused: no new Google lookup
+    const recent = await recentAuditFor(env, lead.website);
+    if (recent) {
+      await env.DB.prepare('UPDATE leads SET audit_token = ?, updated_at = ? WHERE id = ?').bind(recent.token, now(), lead.id).run();
+      return json({ ok: true, reused: true, token: recent.token, reportUrl: `/r/${recent.token}`, score: recent.score, talkingPoints: talkingPoints(JSON.parse(recent.result_json)) });
+    }
     const result = await runAudit({ name: lead.business, city: lead.city || '', state: lead.state || '', industry: lead.industry || 'local business', url: lead.website }, { env, ...deps });
     if (!result.ok) return json({ ok: false, error: result.error || Object.values(result.errors || {})[0] || 'The check could not run.' }, 422);
     const token = await saveAudit(env, result, { source: 'caller', leadId: lead.id, runBy: me.id });
@@ -520,6 +530,13 @@ export async function handleCc(req, env, ctx, deps = {}) {
   }
 
   // ---------- owners: money (revenue, monthly revenue, caller pay, fees, expenses, profit) ----------
+  // owners only: preview the weekly numbers email for last week (?week=this for the week so far)
+  if (path === '/weekly-report' && m === 'GET') {
+    needAdmin();
+    const now = url.searchParams.get('week') === 'this' ? weekFrom(Date.now(), 1) : Date.now();
+    const d = await weeklyData(env, now);
+    return json({ ok: true, ...weeklyEmail(d, siteUrl(env, req)), data: d });
+  }
   if (path === '/money' && m === 'GET') { needAdmin(); return json({ ok: true, ...(await moneyData(env, { period: url.searchParams.get('period') || 'month' })) }); }
   if (path === '/expenses' && m === 'POST') {
     needAdmin();
@@ -784,9 +801,15 @@ async function leadDetail(env, me, id) {
     const a = await env.DB.prepare('SELECT token, score, created_at, result_json FROM audits WHERE token = ?').bind(l.audit_token).first();
     if (a) audit = { token: a.token, score: a.score, created_at: a.created_at, reportUrl: `/r/${a.token}`, talkingPoints: talkingPoints(JSON.parse(a.result_json)) };
   }
+  // no report on the lead yet: show a recent one for the same website (shown only, saved when they run the check)
+  if (!audit && l.website) {
+    const a = await recentAuditFor(env, l.website);
+    if (a) audit = { token: a.token, score: a.score, created_at: a.created_at, reportUrl: `/r/${a.token}`, talkingPoints: talkingPoints(JSON.parse(a.result_json)), reused: true };
+  }
+  const check = audit || !l.website ? null : checkAccess(me);
   const { locked_by, locked_until, ...lead } = l;
   void locked_by; void locked_until;
-  return { lead: { ...lead, phone_display: fmtPhone(l.phone_norm) || l.phone }, dnc, window: callingWindow(l.state, l.timezone), notes: await notesFor(env, me, id), calls, meetings, audit };
+  return { lead: { ...lead, phone_display: fmtPhone(l.phone_norm) || l.phone }, dnc, window: callingWindow(l.state, l.timezone), notes: await notesFor(env, me, id), calls, meetings, audit, check };
 }
 
 // true, specific things a caller can say, straight from the audit findings

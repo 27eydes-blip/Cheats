@@ -961,3 +961,120 @@ select option { color: var(--ink); background: #fff; }
 .finding[open] summary::after { transform: rotate(180deg); }
 .finding summary:focus-visible, .faq summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 10px; }
 @media (prefers-reduced-motion: reduce) { ::picker(select), .finding summary::after { transition: none !important; } }
+
+/* ---------- the free check in the site's light look (2026-12-17) ----------
+   The scan takeover, score reveal, "could not check" panel and the results under the form now use
+   the same white and light-blue surfaces, navy ink and one blue accent as the rest of the site and
+   /team. Status colors are the darker, readable ones /team uses on white. */
+:root { --ok: #15803D; --ok-bg: #DCF3E4; --wa: #B45309; --wa-bg: #FDF0DC; --no: #C2334A; --no-bg: #FBE3E7; --na: #55647D; --na-bg: #EDF1F6; }
+
+/* takeover shell */
+.scan { background: #FBFCFE; color: var(--ink); }
+.scan-bg { display: none; }
+.scan-top { background: rgba(255, 255, 255, .96); border-bottom: 1px solid var(--line); }
+.scan-title { color: var(--ink); font-weight: 700; }
+.scan .chip-btn { border-color: var(--ice-2); background: #fff; color: var(--ink); border-radius: 12px; }
+.scan .chip-btn:hover { border-color: var(--blue-l); background: var(--ice); }
+.scan .chip-btn[aria-pressed="true"] { border-color: var(--blue); background: var(--ice-2); color: var(--blue-d); }
+.results .btn-ghost, .scan .btn-ghost { border-color: var(--ice-2); color: var(--ink); background: #fff; }
+.results .btn-ghost:hover, .scan .btn-ghost:hover { color: var(--ink); border-color: var(--blue-l); background: var(--ice); }
+
+/* countdown */
+.countdown[data-beat="b3"] { --cd: #2F6BD6; --cd-glow: rgba(47, 107, 214, .14); }
+.countdown[data-beat="b2"] { --cd: #2558B8; --cd-glow: rgba(37, 88, 184, .14); }
+.countdown[data-beat="b1"] { --cd: #1F2D44; --cd-glow: rgba(127, 174, 240, .18); }
+.countdown[data-beat="bgo"] { --cd: #2F6BD6; --cd-glow: rgba(127, 174, 240, .2); }
+.countdown::before { background: radial-gradient(closest-side, var(--cd-glow), rgba(251, 252, 254, 0) 70%); }
+.cd-track { stroke: var(--ice-2); }
+.cd-arc { filter: none; }
+.countdown b { text-shadow: none; }
+.countdown b.word { background: none; color: var(--blue); filter: none; }
+.cd-wave { border-color: var(--blue-l); }
+.cd-spark { background: var(--blue); }
+.cd-spark.w { background: var(--blue-l); }
+.cd-line { color: var(--muted); }
+
+/* while it reads the site */
+.scan-meta { color: var(--muted); }
+.elapsed { background: var(--ice-2); color: var(--blue-d); }
+.browser { border: 1px solid var(--ice-2); box-shadow: 0 18px 40px -28px rgba(31, 45, 68, .35); }
+.b-bar { background: var(--ice); border-bottom: 1px solid var(--ice-2); }
+.b-bar i { background: var(--ice-2); }
+.b-url { border: 1px solid var(--ice-2); }
+.b-page { background: #fff; }
+.sk { background: var(--ice); }
+.sk-h { background: var(--ice-2); }
+.sk.hit { background: #D6E5FA; }
+.beam { background: linear-gradient(180deg, rgba(47, 107, 214, 0), rgba(47, 107, 214, .08) 70%, rgba(47, 107, 214, .35) 96%, rgba(47, 107, 214, 0)); }
+.b-note { background: var(--ice); color: var(--muted); }
+.level { background: #fff; border-color: var(--ice-2); }
+.level.active { border-color: var(--blue); background: #fff; box-shadow: 0 0 0 3px rgba(47, 107, 214, .12); }
+.lv-n { color: var(--blue-d); letter-spacing: .1em; font-weight: 700; }
+.lv-name, .lv-score { color: var(--ink); }
+.lv-status { color: var(--muted); }
+.lv-bar { background: var(--ice-2); }
+.lv-bar span { background: var(--blue); }
+.level.active .lv-bar::after { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .8), transparent); }
+.chk { background: var(--ice); color: var(--ink); }
+.chk.st-pass::before { background: var(--ok); }
+.chk.st-warn::before { background: var(--wa); }
+.chk.st-fail::before { background: var(--no); }
+.chk.st-skip::before { background: #9AA7BD; }
+
+/* the score */
+.ring-wrap::before { background: radial-gradient(closest-side, rgba(127, 174, 240, .22), rgba(127, 174, 240, 0) 72%); animation: none; }
+.ring .trk, .mini-ring .trk { stroke: var(--ice-2); }
+.ring .val, .mini-ring .val { stroke: var(--blue); }
+.ring-num b { color: var(--ink); }
+.ring-num small, .mini-ring .num small { color: var(--muted); }
+.tier-badge, .tier-badge.t0, .tier-badge.t1, .tier-badge.t3, .tier-badge.tn { color: #fff; box-shadow: none; letter-spacing: .12em; }
+.tier-badge { background: var(--blue-d); }
+.tier-badge.t0 { background: var(--no); }
+.tier-badge.t1 { background: var(--wa); }
+.tier-badge.t3 { background: var(--ok); }
+.tier-badge.tn { background: var(--na); }
+.reveal-sub { color: var(--muted); }
+.flare { background: radial-gradient(closest-side, rgba(127, 174, 240, .22), rgba(127, 174, 240, .08) 30%, transparent 65%); }
+
+/* the site could not be checked */
+.fail-ico { color: var(--wa); }
+.fail-title { color: var(--ink); }
+.fail-msg { color: var(--muted); }
+
+/* results under the form: white cards on the page, like the rest of the site */
+.check-sec .results { padding: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ink); }
+.check-sec .results a:not(.btn):not(.btn-mega):not(.btn-ghost) { color: var(--blue-d); }
+.results .glass-panel { background: #fff; border: 1px solid var(--ice-2); border-radius: var(--r); box-shadow: 0 1px 2px rgba(31, 45, 68, .05); }
+.results h3, .results h4 { color: var(--ink); }
+.res-title { font-weight: 700; }
+.res-meta, .panel-sub, .cat, .pot-row, .result-cta p, .result-cta .hint { color: var(--muted); }
+.mini-ring .num, .cat b, .pot-row b { color: var(--ink); }
+.bar { background: var(--ice-2); }
+.bar span { background: var(--blue); }
+.pot-row.up .bar span { background: var(--ok); }
+.meter-track i { background: var(--ice-2); }
+.meter-track i.lit:nth-child(1) { background: var(--no); }
+.meter-track i.lit:nth-child(2) { background: var(--wa); }
+.meter-track i.lit:nth-child(3) { background: var(--blue); }
+.meter-track i.lit:nth-child(4) { background: var(--ok); }
+.meter-labels { color: var(--muted); }
+.meter-labels span.on { color: var(--ink); }
+.meter-pin b { background: var(--ink); color: #fff; }
+.meter-pin b::after { border-top-color: var(--ink); }
+.fcard { background: var(--ice); border: 1px solid var(--ice-2); border-radius: 14px; }
+.fcard.locked { background: #fff; border-color: rgba(47, 107, 214, .35); }
+.fnum { color: var(--blue-d); letter-spacing: .1em; }
+.gain { background: var(--ok-bg); color: var(--ok); }
+.fcard .found, .fcard .body { color: var(--muted); }
+.fcard .body strong { color: var(--ink); }
+.card-share canvas { border: 1px solid var(--ice-2); box-shadow: 0 18px 40px -28px rgba(31, 45, 68, .35); }
+.findings h3 { color: var(--ink); }
+.finding { background: #fff; border-color: var(--ice-2); border-radius: 12px; }
+.finding .t { color: var(--ink); }
+.finding .f, .finding .more { color: var(--muted); }
+.finding .more strong { color: var(--ink); }
+.finding summary::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2355647D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E"); }
+.results .badge.st-pass { background: var(--ok-bg); color: var(--ok); }
+.results .badge.st-warn { background: var(--wa-bg); color: var(--wa); }
+.results .badge.st-fail { background: var(--no-bg); color: var(--no); }
+.results .badge.st-skip { background: var(--na-bg); color: var(--na); }

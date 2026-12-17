@@ -18,7 +18,7 @@ Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search
 ## Before you dial (20 seconds)
 
 - Check the pill on the lead card says OK to call.
-- Run the free check if it has not been run. Pick the ONE finding you will mention.
+- If the lead shows a free check (the owners run it), pick the ONE finding you will mention.
 - Open your calendar in your head: have two real open times ready (tap Meeting booked to see them).
 - Stand up and smile. People hear it.
 

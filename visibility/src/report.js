@@ -80,7 +80,7 @@ export function reportHtml(m, token, opts = {}) {
 </head>
 <body class="report">
 <a class="skip" href="#main">Skip to content</a>
-<header class="r-top no-print"><div class="wrap"><a class="brand" href="/" aria-label="Gleyde Marketing, home"><img class="brand-logo" src="/brand/logo-dark.svg" width="341" height="64" alt=""></a>
+<header class="r-top no-print"><div class="wrap"><a class="brand" href="/" aria-label="Gleyde Marketing, home"><img class="brand-logo" src="/brand/logo.svg" width="341" height="64" alt=""></a>
 <div class="actions"><a class="btn" href="${pdfHref}" download>Download PDF</a><button class="btn ghost" type="button" id="print">Print</button></div></div></header>
 <main id="main" class="wrap r-main">
   ${sample ? `<aside class="sample-note" aria-label="About this sample"><p><strong>This is a sample report.</strong> ${e(m.business)} is a made-up business and its website is not real. Everything else is what the free check really produces: the same checks, the same explanations and the same fix plan, written about your own website.</p><a class="btn" href="/#check">Run my free check</a></aside>` : ''}

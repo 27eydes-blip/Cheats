@@ -114,6 +114,18 @@ export const OWNER_MONEY = {
   expenseCategories: ['Software and tools', 'Phone and calling', 'Legal and accounting', 'Marketing', 'Leads and data', 'Fees and taxes', 'Equipment', 'Other'],
 };
 
+// The owners' weekly numbers email (Tristan, 2026-12-17): every Monday morning, last week's dials,
+// conversations, meetings booked and held, closes and money in, sent to the owners only (never callers).
+// Tristan (2026-12-17): it goes to info@ and both founders' own addresses (ownersDirect keeps email.js
+// from swapping the founders' addresses for the joint inbox).
+// `cron` must also be listed in wrangler.jsonc "triggers". 13:05 UTC = 8:05 AM Eastern in winter
+// (9:05 AM in summer). The week is Monday to Sunday in MEETINGS.timezone.
+export const WEEKLY_REPORT = {
+  cron: '5 13 * * 1',
+  to: ['info@gleydetechnologies.com', 'tristankerr@gleydetechnologies.com', 'sameyde@gleydetechnologies.com'],
+  ownersDirect: true,
+};
+
 // Meetings: the 15-minute online walkthrough.
 export const MEETINGS = {
   // the presenters' time zone: availability is entered in it, and the team's days and weeks follow it
@@ -281,10 +293,21 @@ export const SESSIONS = {
   keepSignedInDays: 30,
 };
 
+// The free check from /team. Every check that runs uses one of the site's Google lookups
+// (LIMITS.placesLookupsPerDay), which website visitors need too. Tristan (2026-12-17): owners only, so
+// callers don't use it on every lead. Callers still see a report an owner (or the website) already
+// made for that business. The public website check is not affected.
+export const CALLER_CHECKS = {
+  callersCanRun: false,
+  // a report for the same website from the last reuseDays days is shown and reused instead of a new check
+  reuseDays: 30,
+};
+
 export const LIMITS = {
-  // No short (per 10 minutes) audit limit: Tristan removed it 2026-12-17 so owners can run checks
-  // back to back. The daily per-IP cap stays so one person can't run the site out of D1 writes.
-  auditsPerIpPerDay: 25,
+  // Free checks on the public website per connection (IP) per day. Tristan (2026-12-17): limit it for
+  // visitors; the owners (signed in to /team on that browser) have no limit. No short (per 10 minutes)
+  // limit. Every check, owners' too, still counts toward placesLookupsPerDay below.
+  auditsPerIpPerDay: 3,
   contactPerIpPerHour: 5,
   bookingsPerIpPerHour: 4,
   slotsPerIpPer10Min: 60,

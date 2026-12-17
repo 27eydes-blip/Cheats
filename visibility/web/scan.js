@@ -401,7 +401,7 @@ function confetti(cv, n) {
   const dpr = Math.min(2, devicePixelRatio || 1);
   const W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const colors = ['#22D3EE', '#2563FF', '#FFFFFF', '#34D399', '#9EC2FF', '#5B8CFF'];
+  const colors = ['#2F6BD6', '#7FAEF0', '#2558B8', '#15803D', '#F2B84B', '#BBD3F5'];
   const ps = Array.from({ length: n }, () => ({
     x: W / 2 + (Math.random() - 0.5) * 120, y: H * 0.42,
     vx: (Math.random() - 0.5) * 16, vy: -Math.random() * 15 - 6,
@@ -440,7 +440,7 @@ export function renderResults(box, body, { onBook } = {}) {
   const val = svgEl('circle', { cx: 80, cy: 80, r: 70, class: 'val', stroke: 'url(#rg2)', 'stroke-dasharray': C.toFixed(1), 'stroke-dashoffset': C.toFixed(1) });
   const ringSvg = svgEl('svg', { viewBox: '0 0 160 160', 'aria-hidden': 'true' });
   const defs = svgEl('defs'), lg = svgEl('linearGradient', { id: 'rg2', x1: 0, y1: 0, x2: 1, y2: 1 });
-  lg.append(svgEl('stop', { offset: 0, 'stop-color': '#22D3EE' }), svgEl('stop', { offset: 1, 'stop-color': '#2563FF' }));
+  lg.append(svgEl('stop', { offset: 0, 'stop-color': '#2F6BD6' }), svgEl('stop', { offset: 1, 'stop-color': '#2F6BD6' }));
   defs.append(lg);
   ringSvg.append(defs, svgEl('circle', { cx: 80, cy: 80, r: 70, class: 'trk' }), val);
   anim.push(() => { val.style.transition = 'stroke-dashoffset 1.4s cubic-bezier(.2,.8,.2,1)'; val.style.strokeDashoffset = String(C * (1 - (r.score ?? 0) / 100)); });
@@ -594,42 +594,40 @@ async function drawCard(cv, r, tier, host, date) {
   try { await document.fonts.load('800 100px Sora'); } catch { /* falls back to system font */ }
   const W = 1080, H = 1350, ctx = cv.getContext('2d');
   const F = (w, s) => `${w} ${s}px Sora, system-ui, sans-serif`;
-  const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, '#0A1630'); bg.addColorStop(1, '#0F2147');
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-  const glow = (x, y, rad, c) => { const g = ctx.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); };
-  glow(200, 120, 700, 'rgba(37,99,255,.45)'); glow(980, 560, 600, 'rgba(34,211,238,.25)');
-  // brand
-  ctx.save(); ctx.translate(90, 92);
-  const gem = ctx.createLinearGradient(0, 0, 50, 60); gem.addColorStop(0, '#22D3EE'); gem.addColorStop(1, '#2563FF');
-  ctx.fillStyle = gem; ctx.beginPath(); ctx.moveTo(25, 0); ctx.lineTo(50, 20); ctx.lineTo(25, 56); ctx.lineTo(0, 20); ctx.closePath(); ctx.fill();
+  // white card with a light-blue band, like the site
+  ctx.fillStyle = '#FBFCFE'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#F3F7FC'; ctx.fillRect(0, 0, W, 230);
+  ctx.fillStyle = '#DFE9F6'; ctx.fillRect(0, 230, W, 2);
+  // brand: the logo mark (paths from public/brand/mark.svg, drawn so the canvas can still be saved) and the wordmark
+  ctx.save(); ctx.translate(90, 76); ctx.scale(1.15, 1.15);
+  ctx.fillStyle = '#1F6FEB'; ctx.fill(new Path2D('M14 0h28a14 14 0 0 1 14 14v16a14 14 0 0 1-14 14H24.5L12.6 54.2a1.4 1.4 0 0 1-2.3-1.1V43.4A14 14 0 0 1 0 30V14A14 14 0 0 1 14 0z'));
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 5.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(new Path2D('M36.32 14.51A11.2 11.2 0 1 0 39.2 22H28.6'));
   ctx.restore();
-  ctx.fillStyle = '#fff'; ctx.font = F(800, 40); ctx.textBaseline = 'alphabetic'; ctx.fillText('Gleyde', 160, 128);
-  ctx.fillStyle = '#22D3EE'; ctx.font = F(700, 22); ctx.fillText('AI VISIBILITY CHECK', 160, 160);
+  ctx.textBaseline = 'alphabetic'; ctx.font = F(700, 40);
+  ctx.fillStyle = '#1F2D44'; ctx.fillText('Gleyde', 170, 122);
+  ctx.fillStyle = '#2F6BD6'; ctx.fillText('Marketing', 170 + ctx.measureText('Gleyde ').width, 122);
+  ctx.fillStyle = '#2558B8'; ctx.font = F(700, 22); ctx.fillText('AI VISIBILITY CHECK', 170, 160);
   // ring
   const cx = W / 2, cy = 520, R = 250;
   ctx.lineCap = 'round'; ctx.lineWidth = 34;
-  ctx.strokeStyle = 'rgba(199,210,232,.14)'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#DFE9F6'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
   if (r.score != null) {
-    const rg = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R); rg.addColorStop(0, '#22D3EE'); rg.addColorStop(1, '#2563FF');
-    ctx.strokeStyle = rg; ctx.shadowColor = 'rgba(34,211,238,.7)'; ctx.shadowBlur = 30;
+    ctx.strokeStyle = '#2F6BD6';
     ctx.beginPath(); ctx.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * r.score) / 100); ctx.stroke();
-    ctx.shadowBlur = 0;
   }
-  ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-  ctx.font = F(800, 210); ctx.fillText(r.score == null ? '—' : String(r.score), cx, cy + 70);
-  ctx.fillStyle = '#A9B8D6'; ctx.font = F(700, 30); ctx.fillText('OUT OF 100', cx, cy + 130);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#1F2D44';
+  ctx.font = F(700, 210); ctx.fillText(r.score == null ? '—' : String(r.score), cx, cy + 70);
+  ctx.fillStyle = '#55647D'; ctx.font = F(700, 30); ctx.fillText('OUT OF 100', cx, cy + 130);
   // tier pill
-  const pillC = { t0: ['#FF8FA3', '#FFC2CC'], t1: ['#FBBF24', '#FDE68A'], t2: ['#22D3EE', '#9EC2FF'], t3: ['#34D399', '#22D3EE'], tn: ['#A9B8D6', '#A9B8D6'] }[tier.cls];
+  const pillC = { t0: '#C2334A', t1: '#B45309', t2: '#2558B8', t3: '#15803D', tn: '#55647D' }[tier.cls];
   ctx.font = F(800, 36);
   const label = tier.name.toUpperCase(), tw = ctx.measureText(label).width + 80;
-  const pg = ctx.createLinearGradient(cx - tw / 2, 0, cx + tw / 2, 0); pg.addColorStop(0, pillC[0]); pg.addColorStop(1, pillC[1]);
-  ctx.fillStyle = pg; roundRect(ctx, cx - tw / 2, 820, tw, 76, 38); ctx.fill();
-  ctx.fillStyle = '#0A1630'; ctx.fillText(label, cx, 871);
+  ctx.fillStyle = pillC; roundRect(ctx, cx - tw / 2, 820, tw, 76, 38); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillText(label, cx, 871);
   // name, place
-  ctx.fillStyle = '#fff'; ctx.font = F(800, 54);
+  ctx.fillStyle = '#1F2D44'; ctx.font = F(700, 54);
   ctx.fillText(fit(ctx, r.input.name, W - 160), cx, 980);
-  ctx.fillStyle = '#C7D2E8'; ctx.font = F(600, 30);
+  ctx.fillStyle = '#55647D'; ctx.font = F(600, 30);
   ctx.fillText(fit(ctx, `${r.input.city}${r.input.state ? `, ${r.input.state}` : ''} · ${host}`, W - 160), cx, 1028);
   // category bars
   ctx.textAlign = 'left';
@@ -637,13 +635,13 @@ async function drawCard(cv, r, tier, host, date) {
   const bw = (W - 180 - 4 * 24) / 5;
   keys.forEach((k, i) => {
     const x = 90 + i * (bw + 24), s = r.categories[k]?.score;
-    ctx.fillStyle = '#A9B8D6'; ctx.font = F(700, 22); ctx.fillText(names[i].toUpperCase(), x, 1098);
-    ctx.fillStyle = 'rgba(199,210,232,.16)'; roundRect(ctx, x, 1114, bw, 14, 7); ctx.fill();
-    if (s != null) { const g = ctx.createLinearGradient(x, 0, x + bw, 0); g.addColorStop(0, '#22D3EE'); g.addColorStop(1, '#5B8CFF'); ctx.fillStyle = g; roundRect(ctx, x, 1114, Math.max(14, (bw * s) / 100), 14, 7); ctx.fill(); }
-    ctx.fillStyle = '#fff'; ctx.font = F(800, 28); ctx.fillText(s == null ? '–' : String(s), x, 1168);
+    ctx.fillStyle = '#55647D'; ctx.font = F(700, 22); ctx.fillText(names[i].toUpperCase(), x, 1098);
+    ctx.fillStyle = '#DFE9F6'; roundRect(ctx, x, 1114, bw, 14, 7); ctx.fill();
+    if (s != null) { ctx.fillStyle = '#2F6BD6'; roundRect(ctx, x, 1114, Math.max(14, (bw * s) / 100), 14, 7); ctx.fill(); }
+    ctx.fillStyle = '#1F2D44'; ctx.font = F(700, 28); ctx.fillText(s == null ? '–' : String(s), x, 1168);
   });
   // honest footer
-  ctx.textAlign = 'center'; ctx.fillStyle = '#A9B8D6'; ctx.font = F(600, 22);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#55647D'; ctx.font = F(600, 22);
   ctx.fillText(`${r.findings.length} automated checks of public pages · ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`, cx, 1250);
   ctx.fillText(`Not a prediction of AI mentions · ${location.host}`, cx, 1286);
 }
