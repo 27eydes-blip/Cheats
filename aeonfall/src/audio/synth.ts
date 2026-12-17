@@ -46,6 +46,41 @@ class Synth {
     this.tone((base[kind] ?? 400) * (0.9 + Math.random() * 0.2), 0.05, "triangle", 0.03);
   }
   spawn() { this.tone(520, 0.08, "square", 0.04, 260); }
+  /** A filtered noise burst: booms, crackles, wind. */
+  noise(dur: number, freq: number, vol = 0.12, delay = 0) {
+    if (this.muted || !this.ctx) return;
+    const ctx = this.ctx;
+    const n = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.value = freq;
+    const g = ctx.createGain();
+    const t = ctx.currentTime + delay;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(ctx.destination);
+    src.start(t);
+  }
+  /** The sound of a force of nature or ruin. */
+  force(id: string) {
+    switch (id) {
+      case "bomb": this.noise(0.6, 400, 0.25); this.tone(70, 0.4, "sine", 0.12, -30); break;
+      case "meteor": this.tone(900, 1.4, "sawtooth", 0.025, -800); this.noise(1.0, 300, 0.3, 1.45); break;
+      case "lightning": this.noise(0.08, 6000, 0.15); this.noise(0.9, 250, 0.2, 0.08); break;
+      case "quake": case "volcano": case "sinkhole": this.noise(1.4, 120, 0.3); break;
+      case "fire": this.noise(0.2, 1800, 0.05); break;
+      case "tornado": case "blizzard": this.noise(1.2, 700, 0.07); break;
+      case "rain": case "acid": this.noise(0.8, 3000, 0.04); break;
+      case "ufo": this.tone(300, 0.8, "sine", 0.05, 500); this.tone(800, 0.8, "sine", 0.03, -300, 0.1); break;
+      case "plague": this.tone(140, 0.6, "sawtooth", 0.04, -40); break;
+      default: [523, 784, 1046].forEach((f, i) => this.tone(f, 0.12, "triangle", 0.05, 0, i * 0.06));
+    }
+  }
   discover() {
     [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, "triangle", 0.06, 0, i * 0.09));
   }

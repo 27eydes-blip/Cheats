@@ -7,6 +7,8 @@ import { ENT_STRIDE, SPEEDS } from "./sim/constants";
 import type { BrushShape, Command, FrameStats, FromWorker } from "./sim/protocol";
 import type { CityInfo, CivEvent, CivView, EntityInfo } from "./sim/civ/types";
 import { hashSeed } from "./sim/rng";
+import { synth } from "./audio/synth";
+import { toast } from "./ui/dom";
 
 export interface GameState {
   paused: boolean;
@@ -192,6 +194,8 @@ export class Game {
     if (m.t === "frame" && this.renderer) {
       this.waitingFrame = false;
       if (m.diff.idx.length) this.renderer.applyDiff(m.diff);
+      if (m.fires) this.renderer.fires = m.fires;
+      this.renderer.fx = m.fx;
       this.renderer.ents = m.ents;
       if (m.civ) {
         this.civ = m.civ;
@@ -302,7 +306,38 @@ export class Game {
 
   selectPower(p: PowerDef | null) {
     this.activePower = p;
+    this.pairFirst = -1;
     this.emit();
+  }
+
+  /** First city picked for a two-city divine act (-1 = none yet). */
+  pairFirst = -1;
+
+  /** A divine act on the city at a tile; two-city acts wait for the second tap. */
+  divineAt(p: PowerDef, tx: number, ty: number) {
+    if (p.kind !== "divine") return;
+    const c = this.cityNear(tx, ty, 14);
+    const name = (id: number) => this.civ?.cities.find((q) => q.id === id)?.name ?? "the town";
+    if (c < 0) {
+      synth.deny();
+      toast(p.pair && this.pairFirst >= 0 ? `Now tap a second town for ${p.name}.` : `Tap a town to use ${p.name}.`);
+      return;
+    }
+    if (p.pair) {
+      if (this.pairFirst < 0 || this.pairFirst === c) {
+        this.pairFirst = c;
+        synth.click();
+        toast(`${p.name}: ${name(c)} chosen. Now tap the other town.`, "gold");
+        return;
+      }
+      this.send({ c: "divine", act: p.act, a: this.pairFirst, b: c });
+      toast(`${p.name}: ${name(this.pairFirst)} and ${name(c)}.`, "good");
+      this.pairFirst = -1;
+    } else {
+      this.send({ c: "divine", act: p.act, a: c });
+      toast(`${p.name} on ${name(c)}.`, "good");
+    }
+    synth.force(p.act);
   }
 
   setBrush(size?: number, shape?: BrushShape) {

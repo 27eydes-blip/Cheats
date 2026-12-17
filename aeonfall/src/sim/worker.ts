@@ -15,6 +15,7 @@ let ticksPerSec = 0;
 let secondStart = 0;
 let looping = false;
 let lastCivVersion = -1;
+let lastFireVersion = -1;
 let civFrames = 0;
 /** City views go out at most every this many frames (they change a few times per second). */
 const CIV_FRAME_EVERY = 6;
@@ -72,6 +73,7 @@ function startWorld(e: Engine) {
     civ: e.civ.view(),
   });
   lastCivVersion = e.civ.version;
+  lastFireVersion = -1;
   civFrames = 0;
   world.clearDirty();
   acc = 0;
@@ -133,6 +135,12 @@ ctx.onmessage = async (ev: MessageEvent<ToWorker>) => {
           lastCivVersion = engine.civ.version;
           civFrames = 0;
         }
+        let fires: Int32Array | undefined;
+        if (engine.forces.version !== lastFireVersion) {
+          fires = engine.forces.fireList();
+          lastFireVersion = engine.forces.version;
+        }
+        const fx = engine.forces.fxList();
         post(
           {
             t: "frame",
@@ -144,8 +152,10 @@ ctx.onmessage = async (ev: MessageEvent<ToWorker>) => {
             stats: engine.stats(ticksPerSec),
             civ,
             events: engine.civ.drainEvents(),
+            fires,
+            fx,
           },
-          [d.idx.buffer, d.ground.buffer, d.height.buffer, d.feature.buffer, d.river.buffer, d.cover.buffer, d.road.buffer, ents.buffer],
+          [...(fires ? [fires.buffer] : []), fx.buffer, d.idx.buffer, d.ground.buffer, d.height.buffer, d.feature.buffer, d.river.buffer, d.cover.buffer, d.road.buffer, ents.buffer],
         );
         break;
       }

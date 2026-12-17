@@ -85,6 +85,8 @@ export class Input {
     }
   }
 
+  private forced = false;
+  private lastForce = 0;
   private tip: HTMLElement | null = null;
   private hover(cx: number, cy: number) {
     const t = this.tileAt(cx, cy);
@@ -118,7 +120,7 @@ export class Input {
     if (e.pointerType === "mouse" && p?.id === "inspect" && g.renderer) this.hover(e.clientX, e.clientY);
     else if (this.tip) this.tip.style.display = "none";
     // Mouse hover cursor preview.
-    if (e.pointerType === "mouse" && g.renderer && (p?.kind === "brush" || p?.kind === "spawn")) {
+    if (e.pointerType === "mouse" && g.renderer && (p?.kind === "brush" || p?.kind === "spawn" || (p?.kind === "force" && p.sized))) {
       const t = this.tileAt(e.clientX, e.clientY);
       g.renderer.cursor = this.cursorFor(t.x, t.y);
     }
@@ -200,7 +202,7 @@ export class Input {
   private cursorFor(tx: number, ty: number) {
     const g = this.game;
     const p = g.activePower;
-    const color = p?.kind === "brush" ? p.color : "#ffffff";
+    const color = p?.kind === "brush" ? p.color : p?.kind === "force" ? "#ffb23f" : "#ffffff";
     const spawn = p?.kind === "spawn";
     return {
       tx: Math.floor(tx) + 0.5,
@@ -223,6 +225,7 @@ export class Input {
     }
     this.mode = "paint";
     this.settled = false;
+    this.forced = false;
     g.send({ c: "strokeBegin" });
     this.lastTile = null;
     this.applyAt(t.x, t.y);
@@ -231,7 +234,7 @@ export class Input {
     this.holdTimer = window.setInterval(() => {
       if (this.mode !== "paint" || !this.last) return;
       const pw = this.game.activePower;
-      const cont = pw?.kind === "spawn" || (pw?.kind === "brush" && (CONTINUOUS.has(pw.brush) || g.brushShape === "spray"));
+      const cont = pw?.kind === "spawn" || (pw?.kind === "force" && pw.paint) || (pw?.kind === "brush" && (CONTINUOUS.has(pw.brush) || g.brushShape === "spray"));
       if (cont) {
         const tt = this.tileAt(this.last.x, this.last.y);
         this.applyAt(tt.x, tt.y);
@@ -270,6 +273,20 @@ export class Input {
       this.settled = true;
       g.send({ c: "settlers", people: p.people, x: cx, y: cy });
       synth.spawn();
+    } else if (p.kind === "force") {
+      // Strikes and storms: one per press unless the power paints along a drag.
+      const now = performance.now();
+      if (this.forced && (!p.paint || now - this.lastForce < p.every)) return;
+      if (!this.forced && now - this.lastForce < Math.min(p.every, 400)) return;
+      this.forced = true;
+      this.lastForce = now;
+      g.send({ c: "force", f: p.force, x: cx, y: cy, radius: p.sized ? g.brushSize : 2 });
+      synth.force(p.force);
+      navigator.vibrate?.(p.force === "bomb" || p.force === "meteor" || p.force === "quake" ? 40 : 6);
+    } else if (p.kind === "divine") {
+      if (this.settled) return;
+      this.settled = true;
+      g.divineAt(p, cx, cy);
     } else if (p.kind === "spawn") {
       const now = performance.now();
       const an = ANIMAL[p.species];

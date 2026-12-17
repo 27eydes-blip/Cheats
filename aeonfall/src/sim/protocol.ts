@@ -1,5 +1,6 @@
 /** Messages exchanged between the main thread and the simulation worker. */
 
+import type { ForceId } from "./forces";
 import type { CityInfo, CivEvent, CivView, DivineAct, EntityInfo } from "./civ/types";
 
 export type BrushShape = "circle" | "square" | "spray";
@@ -16,6 +17,8 @@ export type Command =
   /** A settler band of a people appears and looks for a site to found a city. */
   | { c: "settlers"; people: number; x: number; y: number }
   | { c: "divine"; act: DivineAct; a: number; b?: number }
+  /** Call down a force of nature or ruin (fire, lightning, meteor, storms…). */
+  | { c: "force"; f: ForceId; x: number; y: number; radius: number }
   | { c: "undo" }
   | { c: "setSpeed"; speed: number }
   | { c: "setPaused"; paused: boolean };
@@ -86,5 +89,9 @@ export type FromWorker =
       civ?: CivView;
       /** New chronicle lines since the last frame. */
       events: CivEvent[];
+      /** Burning tile indices, sent when they changed. */
+      fires?: Int32Array;
+      /** Active effects: kind, x, y, age, ttl, radius (see forces.ts FX_STRIDE). */
+      fx: Float32Array;
     }
   | { t: "error"; message: string };

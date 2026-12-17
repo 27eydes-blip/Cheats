@@ -29,8 +29,9 @@ export interface SnapshotHeader {
   tick: number;
   entityCap: number;
   ents: { hi: number; count: number; freeTop: number };
-  rng: { brush: number[]; agents: number[]; spawn: number[]; civ?: number[] };
+  rng: { brush: number[]; agents: number[]; spawn: number[]; civ?: number[]; forces?: number[] };
   civ?: ReturnType<Engine["civ"]["toJSON"]>;
+  forces?: ReturnType<Engine["forces"]["toJSON"]>;
   sched: Engine["sched"];
   sections: Section[];
 }
@@ -73,9 +74,10 @@ export function encodeSnapshot(e: Engine): Uint8Array {
     tick: e.tick,
     entityCap: ents.cap,
     ents: { hi: ents.hi, count: ents.count, freeTop: ents.freeCount },
-    rng: { brush: e.rngBrush.getState(), agents: e.rngAgents.getState(), spawn: e.rngSpawn.getState(), civ: e.rngCiv.getState() },
+    rng: { brush: e.rngBrush.getState(), agents: e.rngAgents.getState(), spawn: e.rngSpawn.getState(), civ: e.rngCiv.getState(), forces: e.rngForces.getState() },
     sched: { ...e.sched },
     civ: e.civ.toJSON(),
+    forces: e.forces.toJSON(),
     sections: arrays.map(([name, a]) => ({ name, kind: kindOf(a), length: a.length })),
   };
   const hb = new TextEncoder().encode(JSON.stringify(header));
@@ -133,6 +135,8 @@ export function decodeSnapshot(bytes: Uint8Array): Engine {
   e.rngSpawn.setState(header.rng.spawn);
   if (header.civ) e.civ.restoreJSON(header.civ);
   if (header.rng.civ) e.rngCiv.setState(header.rng.civ);
+  if (header.forces) e.forces.restoreJSON(header.forces);
+  if (header.rng.forces) e.rngForces.setState(header.rng.forces);
   e.tick = header.tick;
   e.label = header.label ?? "";
   Object.assign(e.sched, header.sched);

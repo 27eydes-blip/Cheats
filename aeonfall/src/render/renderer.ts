@@ -1,3 +1,4 @@
+import { drawEffects, drawFires, shakeOf } from "./forcefx";
 import { pixelHalo } from "./halo";
 import { SPECIES } from "../content/species";
 import { ENT_STRIDE, Feature, Ground } from "../sim/constants";
@@ -84,7 +85,11 @@ export class Renderer {
   readonly cw: number;
   readonly ch: number;
   private readonly chunks: Chunk[];
-  private lastSoon = 0;
+  /** Burning tiles and active god-made effects, from the latest frame. */
+  fires: Int32Array<ArrayBufferLike> = new Int32Array(0);
+  fx: Float32Array<ArrayBufferLike> = new Float32Array(0);
+  private soonCursor = 0;
+  private offCursor = 0;
   private readonly sprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
   /** Species id → people index, for folk species. */
   private readonly folkPeople: number[] = [];
@@ -339,7 +344,8 @@ export class Renderer {
       bctx.fillStyle = SKY_BG;
       bctx.fillRect(0, 0, bw, bh);
       this.drawWorld(bctx, -tx0, -ty0, 1, zoom, 1, bw, bh, tx0, ty0, tx0 + bw, ty0 + bh, time, worldTicks, speed);
-      ctx.drawImage(this.pix, 0, 0, bw, bh, Math.round(ox + tx0 * k), Math.round(oy + ty0 * k), bw * k, bh * k);
+      const shake = shakeOf(this.fx, time) * k;
+      ctx.drawImage(this.pix, 0, 0, bw, bh, Math.round(ox + tx0 * k) + shake, Math.round(oy + ty0 * k), bw * k, bh * k);
     } else {
       this.drawWorld(ctx, ox, oy, k, zoom, dpr, W, H, wx0, wy0, wx1, wy1, time, worldTicks, speed);
     }
@@ -363,15 +369,12 @@ export class Renderer {
     let budget = 12;
     let repainted = 0;
     const t0 = performance.now();
+    const soonVisible: number[] = [];
     for (let cy = cy0; cy <= cy1; cy++) {
       for (let cx = cx0; cx <= cx1; cx++) {
         const k = cy * this.cw + cx;
         const c = this.chunks[k];
-        // Seasonal cover drifts in: one such chunk per ~60 ms, and only in a frame with no other repaint.
-        if (!c.dirty && c.soon && repainted === 0 && t0 - this.lastSoon > 60) {
-          c.dirty = true;
-          this.lastSoon = t0;
-        }
+        if (!c.dirty && c.soon) soonVisible.push(k);
         if (c.dirty && (!c.painted || (budget > 0 && (repainted === 0 || performance.now() - t0 < 4)))) {
           this.paintChunk(k);
           c.painted = true;
@@ -386,14 +389,29 @@ export class Renderer {
         ctx.drawImage(c.canvas, sx, sy, ex - sx, ey - sy);
       }
     }
-    // Repaint offscreen dirty chunks lazily with leftover budget.
-    if (budget > 0) {
-      for (let k = 0; k < this.chunks.length && budget > 0; k++) {
-        if (this.chunks[k].dirty) {
-          this.paintChunk(k);
-          budget--;
-          repainted++;
-        }
+    // Seasonal cover (snow, ice, autumn) catches up within ~2.5 ms a frame: on-screen chunks
+    // first, starting from a rotating offset so no area is always last, then off-screen ones.
+    // (One chunk per 60 ms left whole regions a season behind at fast speeds.)
+    const soonBudget = 2.5;
+    if (soonVisible.length) {
+      const off = this.soonCursor++ % soonVisible.length;
+      for (let n = 0; n < soonVisible.length && performance.now() - t0 < soonBudget + 4; n++) {
+        const k = soonVisible[(off + n) % soonVisible.length];
+        this.paintChunk(k);
+        this.chunks[k].soon = false;
+        repainted++;
+      }
+    }
+    // Repaint offscreen dirty (and seasonal) chunks lazily with leftover time.
+    for (let n = 0; n < this.chunks.length && budget > 0 && performance.now() - t0 < soonBudget; n++) {
+      const k = (this.offCursor + n) % this.chunks.length;
+      const c = this.chunks[k];
+      if (c.dirty || c.soon) {
+        this.paintChunk(k);
+        c.soon = false;
+        budget--;
+        repainted++;
+        this.offCursor = k + 1;
       }
     }
     this.chunksRepaintedLastFrame = repainted;
@@ -408,6 +426,8 @@ export class Renderer {
     this.cities.worldTicks = worldTicks;
     this.cities.drawCities(ctx, ox, oy, z, zoom, dpr, W, H, time);
     this.drawEntities(ctx, ox, oy, z, zoom, wx0, wy0, wx1, wy1, time);
+    drawFires(ctx, this.fires, this.painter.w, ox, oy, z, wx0 / TILE_PX, wy0 / TILE_PX, wx1 / TILE_PX, wy1 / TILE_PX, time, zoom);
+    drawEffects(ctx, this.fx, ox, oy, z, W, H, time);
     this.cities.drawSmoke(ctx, ox, oy, z, zoom, time);
     this.cities.drawWeather(ctx, ox, oy, z, zoom, time);
 

@@ -4,6 +4,7 @@ import { Civ } from "./civ/civ";
 import { Ecology, habitatOk, spawnGroup } from "./agents";
 import { isAnimal } from "../content/animals";
 import { applyBrush } from "./brush";
+import { Forces } from "./forces";
 import { TICKS_PER_SEASON } from "./calendar";
 import { TICKS_PER_SECOND } from "./constants";
 import { Hydrology, erodeRows } from "./hydrology";
@@ -48,6 +49,9 @@ export class Engine {
   readonly hydro: Hydrology;
   readonly rngCiv: Rng;
   readonly civ: Civ;
+  readonly rngForces: Rng;
+  /** Fire, storms, strikes and other god-made events. */
+  readonly forces: Forces;
   /** World-system scheduling state (saved in snapshots so a loaded world continues exactly). */
   sched = { hydroDirty: false, lastEditTick: 0, lastHydroTick: 0, coverRow: 0, erodeRow: 0 };
 
@@ -63,6 +67,8 @@ export class Engine {
     this.rngCiv = root.fork("civ");
     this.civ = new Civ(world, this.ents, this.rngCiv);
     this.eco = new Ecology(world, this.ents);
+    this.rngForces = root.fork("forces");
+    this.forces = new Forces(world, this.ents, this.civ);
   }
 
   static create(size: number, seed: number, progress?: ProgressFn, entityCap?: number, peoples = true): Engine {
@@ -105,6 +111,11 @@ export class Engine {
     this.stepWorld();
     this.eco.step(this.tick, this.rngAgents);
     this.civ.step(this.tick);
+    this.forces.step(this.tick, this.rngForces);
+    if (this.forces.terrainEdited) {
+      this.forces.terrainEdited = false;
+      this.markTerrainEdit();
+    }
     this.tick++;
     this.lastTickMs = now() - t0;
   }
@@ -166,6 +177,14 @@ export class Engine {
         if (auto) this.undo.end();
         break;
       }
+      case "force":
+        this.civ.tick = this.tick;
+        this.forces.cast(cmd.f, cmd.x, cmd.y, cmd.radius, this.rngForces, this.tick);
+        if (this.forces.terrainEdited) {
+          this.forces.terrainEdited = false;
+          this.markTerrainEdit();
+        }
+        break;
       case "divine":
         this.civ.tick = this.tick;
         this.civ.divine(cmd.act, cmd.a, cmd.b ?? -1);
