@@ -137,13 +137,13 @@ const STATUS = { pass: ['PASS', '#0e8a5f'], warn: ['WARNING', '#a15c00'], fail: 
 export function reportPdf(m, reportUrl) {
   const d = new Pdf();
   d.title = `AI Visibility Report: ${m.business}`;
-  d.footerText = `Gleyde Marketing · a division of Gleyde Technologies, LLC · ${reportUrl}`;
+  d.footerText = m.sample ? `SAMPLE REPORT: the business is made up · Gleyde Marketing · ${reportUrl}` : `Gleyde Marketing · a division of Gleyde Technologies, LLC · ${reportUrl}`;
   const W = d.W, M = d.M;
   // cover band
   d.rect(0, d.H - 230, W, 230, '#0a1630');
   d.line(M, d.H - 40, W - M, d.H - 40, '#22d3ee', 0.6);
   d.logoMark(M, d.H - 50, 20);
-  d.text(M + 28, d.H - 64, 'GLEYDE MARKETING  ·  AI VISIBILITY REPORT', { font: 'F2', size: 8.5, color: '#22d3ee' });
+  d.text(M + 28, d.H - 64, m.sample ? 'GLEYDE MARKETING  ·  SAMPLE AI VISIBILITY REPORT' : 'GLEYDE MARKETING  ·  AI VISIBILITY REPORT', { font: 'F2', size: 8.5, color: '#22d3ee' });
   let ty = d.H - 100;
   for (const ln of wrap(m.business.toUpperCase(), 'F3', 24, W - 2 * M - 150)) { d.text(M, ty, ln, { font: 'F3', size: 24, color: '#eef5ff' }); ty -= 28; }
   d.text(M, ty - 4, `${m.industry} · ${m.city}${m.state ? ', ' + m.state : ''}`, { size: 11, color: '#e1eaf8' });

@@ -80,3 +80,35 @@ test('report routes: page, PDF, unknown token, and malformed paths', async () =>
   const odd = await worker.fetch(new Request(`${BASE}/r/'or'1'='1`), env, ctx);
   assert.ok(!(await odd.text()).includes('Top 5 problems'), 'malformed tokens never reach the database');
 });
+
+test('sample report: made-up business, labelled as a sample, built by the real engine, never indexed', async () => {
+  const env = mkEnv();
+  const page = await worker.fetch(new Request(`${BASE}/sample-report`), env, ctx);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('x-robots-tag') || '', /noindex/);
+  const html = await page.text();
+  assert.match(html, /This is a sample report/);
+  assert.match(html, /made-up business/);
+  assert.match(html, /<title>Sample AI Visibility Report/);
+  assert.match(html, /href="\/sample-report\.pdf"/);
+  assert.match(html, /href="\/#check"/);
+  assert.ok(!html.includes('/r/.pdf'), 'no broken token links');
+  assert.ok(!/style="/.test(html), 'no inline styles (CSP)');
+  for (const p of PACKAGES) assert.ok(html.includes('$' + p.monthly.toLocaleString('en-US') + '/month'), p.name);
+  const pdf = await worker.fetch(new Request(`${BASE}/sample-report.pdf`), env, ctx);
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+  assert.match(Buffer.from(await pdf.arrayBuffer()).toString('latin1'), /SAMPLE/);
+  assert.equal((await worker.fetch(new Request(`${BASE}/sample-report/`), env, ctx)).status, 301);
+});
+
+test('sample report data is current: the committed file matches what the audit engine finds today', async () => {
+  const { default: committed } = await import('../src/sample-result.js');
+  const { buildSampleResult, SAMPLE_HOST } = await import('../scripts/sample-report.mjs');
+  const fresh = await buildSampleResult();
+  // the website is on an example.com address, so it can never be a real business's site
+  assert.match(SAMPLE_HOST, /\.example\.com$/);
+  // speed timings vary by a few milliseconds from run to run; everything else must match
+  const strip = (r) => ({ ...r, findings: r.findings.map((f) => (f.id === 'crawl-speed' ? { id: f.id, status: f.status } : f)) });
+  assert.deepEqual(strip(fresh), strip(committed), 'run `node scripts/sample-report.mjs` and commit src/sample-result.js');
+});

@@ -4,6 +4,7 @@
 //   GET  /api/slots     open meeting times; POST /api/book books one (D1 + confirmation emails)
 //   GET  /api/health    liveness
 //   GET  /r/<token>     shareable report (and /r/<token>.pdf)
+//   GET  /sample-report sample report for a made-up business (and /sample-report.pdf)
 //   POST /api/leads-sync  monthly automatic-leads upload from GitHub (OIDC sign-in)
 //   POST /api/stripe/webhook  Stripe payment events (signed), mark caller commission owed
 //   /api/cc/*           Command Center API (login required), UI at /cc/
@@ -15,6 +16,7 @@ import { withSecurity, err, HttpError, isWriteLimit, WRITE_LIMIT_MESSAGE, sameOr
 import { handleAudit, handleContact, siteUrl } from './public.js';
 import { buildReport, reportHtml } from './report.js';
 import { reportPdf } from './pdf.js';
+import SAMPLE_RESULT from './sample-result.js';
 import { handleCc } from './cc/api.js';
 import { handleSync, topUp } from './cc/autofill.js';
 import { handleSlots, handleBook } from './booking.js';
@@ -61,6 +63,9 @@ export async function route(req, env, ctx, deps) {
   const short = /^\/s\/([A-Za-z0-9_-]{8})$/.exec(p);
   if (short && (req.method === 'GET' || req.method === 'HEAD')) return handleShortReport(req, env, short[1]);
   if (p === '/book' || p === '/book/') return moved('/#book', req);
+  // the public sample report for a made-up business (src/sample-result.js, made by scripts/sample-report.mjs)
+  if (p === '/sample-report/') return moved('/sample-report', req);
+  if ((p === '/sample-report' || p === '/sample-report.pdf') && (req.method === 'GET' || req.method === 'HEAD')) return handleSampleReport(req, env, p.endsWith('.pdf'));
   const rep = /^\/r\/([A-Za-z0-9_-]{20,64})(\.pdf)?$/.exec(p);
   if (rep && (req.method === 'GET' || req.method === 'HEAD')) return handleReport(req, env, rep[1], Boolean(rep[2]));
   if (!env.ASSETS) return new Response('Not found', { status: 404 });
@@ -130,6 +135,17 @@ async function handleReport(req, env, token, pdf) {
   return new Response(reportHtml(model, token), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
 
+// The sample report is the real report template filled with a made-up business, so visitors see
+// what the free check gives them before they run it. Built once per isolate (the data never changes).
+let sampleModel;
+function handleSampleReport(req, env, pdf) {
+  sampleModel ||= { ...buildReport({ result: SAMPLE_RESULT }), sample: true };
+  if (pdf) {
+    return new Response(reportPdf(sampleModel, `${siteUrl(env, req)}/sample-report`), { headers: { 'content-type': 'application/pdf', 'content-disposition': 'inline; filename="Sample-AI-Visibility-Report.pdf"', 'cache-control': 'public, max-age=3600' } });
+  }
+  return new Response(reportHtml(sampleModel, '', { sample: true }), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+}
+
 export default {
   // deps: test seam only (the Workers runtime passes three arguments)
   async fetch(req, env, ctx, deps) {
@@ -151,7 +167,9 @@ export default {
       }
     }
     const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p);
-    return withSecurity(res, { noindex: privatePath, noStore: privatePath, https: u.protocol === 'https:' });
+    // the sample report stays out of search results, so a made-up business never shows up there
+    const sample = p.startsWith('/sample-report');
+    return withSecurity(res, { noindex: privatePath || sample, noStore: privatePath, https: u.protocol === 'https:' });
   },
   // daily cron (wrangler.jsonc triggers): top up every caller's To call list from their niche's pool
   async scheduled(event, env, ctx) {

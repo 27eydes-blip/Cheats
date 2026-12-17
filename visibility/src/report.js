@@ -49,7 +49,11 @@ export const priceLine = (p) => `${money(p.monthly)}${p.monthly != null ? '/mont
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
 const LABEL = { pass: 'Pass', warn: 'Warning', fail: 'Fail', skip: 'Not run', info: 'Ongoing' };
 
-export function reportHtml(m, token) {
+// opts.sample: the public sample report (/sample-report) for a made-up business. It says so at the
+// top and bottom, links to its own PDF and invites the visitor to run their own free check.
+export function reportHtml(m, token, opts = {}) {
+  const sample = Boolean(opts.sample);
+  const pdfHref = sample ? '/sample-report.pdf' : `/r/${e(token)}.pdf`;
   const host = (() => { try { return new URL(m.url).host; } catch { return m.url; } })();
   const cat = m.categories.map((c) => `<li class="cat"><span>${e(c.label)}</span><span>${c.score === null ? 'not run' : `${c.score}/100`}</span><div class="bar" aria-hidden="true"><span class="w${Math.round((c.score ?? 0) / 5) * 5}"></span></div></li>`).join('');
   const finding = (x, n) => `<li class="r-item"><div class="r-head">${n ? `<span class="rnum">${n}</span>` : ''}<span class="badge st-${x.status}">${LABEL[x.status]}</span><h3>${e(x.title)}</h3></div>
@@ -67,8 +71,8 @@ export function reportHtml(m, token) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="AI Visibility Report for ${e(m.business)}: score, top problems, quick wins and a 30/60/90 day plan.">
-<title>AI Visibility Report: ${e(m.business)} | Gleyde Marketing</title>
+<meta name="description" content="${sample ? 'A sample of the free AI Visibility Report, for a made-up business' : `AI Visibility Report for ${e(m.business)}`}: score, top problems, quick wins and a 30/60/90 day plan.">
+<title>${sample ? 'Sample AI Visibility Report' : `AI Visibility Report: ${e(m.business)}`} | Gleyde Marketing</title>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -77,10 +81,11 @@ export function reportHtml(m, token) {
 <body class="report">
 <a class="skip" href="#main">Skip to content</a>
 <header class="r-top no-print"><div class="wrap"><a class="brand" href="/" aria-label="Gleyde Marketing, home"><img class="brand-logo" src="/brand/logo-dark.svg" width="341" height="64" alt=""></a>
-<div class="actions"><a class="btn" href="/r/${e(token)}.pdf" download>Download PDF</a><button class="btn ghost" type="button" id="print">Print</button></div></div></header>
+<div class="actions"><a class="btn" href="${pdfHref}" download>Download PDF</a><button class="btn ghost" type="button" id="print">Print</button></div></div></header>
 <main id="main" class="wrap r-main">
+  ${sample ? `<aside class="sample-note" aria-label="About this sample"><p><strong>This is a sample report.</strong> ${e(m.business)} is a made-up business and its website is not real. Everything else is what the free check really produces: the same checks, the same explanations and the same fix plan, written about your own website.</p><a class="btn" href="/#check">Run my free check</a></aside>` : ''}
   <section class="r-cover">
-    <p class="eyebrow">AI Visibility Report · ${e(fmtDate(m.checkedAt))}</p>
+    <p class="eyebrow">${sample ? 'Sample ' : ''}AI Visibility Report · ${e(fmtDate(m.checkedAt))}</p>
     <h1>${e(m.business)}</h1>
     <p class="lead">${e(m.industry)} · ${e(m.city)}${m.state ? ', ' + e(m.state) : ''} · ${e(host)}</p>
     <div class="score-head">
@@ -104,12 +109,12 @@ export function reportHtml(m, token) {
   <section aria-labelledby="pk-h" class="break-before"><h2 id="pk-h">What we would do for you</h2>
     <p class="section-intro muted">Our team makes these fixes remotely on a monthly plan. The setup fee is paid once, and there is no minimum term. We cannot promise rankings or that any AI tool will name you: results depend on your business and your market. We can promise the work above, done properly, and a monthly report of what changed.</p>
     <div class="pkgs">${pk}</div>
-    <div class="result-cta no-print"><h3>Talk it through</h3><p class="muted">Book a free 15-minute online walkthrough with ${e(BRAND.meetingWith)}.</p><div class="actions"><a class="btn" href="/#book">Book a walkthrough</a><a class="btn ghost" href="mailto:${e(BRAND.contactEmail)}">${e(BRAND.contactEmail)}</a></div></div></section>
+    ${sample ? `<div class="result-cta no-print"><h3>See your own report</h3><p class="muted">The free check reads your public website and builds this same report about your business. It takes about a minute.</p><div class="actions"><a class="btn" href="/#check">Run my free check</a><a class="btn ghost" href="/#book">Book a meeting</a></div></div>` : `<div class="result-cta no-print"><h3>Talk it through</h3><p class="muted">Book a free 15-minute online walkthrough with ${e(BRAND.meetingWith)}.</p><div class="actions"><a class="btn" href="/#book">Book a walkthrough</a><a class="btn ghost" href="mailto:${e(BRAND.contactEmail)}">${e(BRAND.contactEmail)}</a></div></div>`}</section>
 
   <section aria-labelledby="all-h" class="break-before"><h2 id="all-h">Every check</h2>${all}
     <p class="muted small mt-1">How this report was made: on ${e(fmtDate(m.checkedAt))} we read these public pages: ${m.pages.map((p) => e(p)).join(', ')}. Checks marked “Not run” could not run and do not count toward the score. This is an automated review of public information, not a prediction of whether any AI tool will mention your business.</p></section>
 </main>
-<footer class="site-footer"><div class="wrap"><p>Prepared by ${e(BRAND.division)}, a division of ${e(BRAND.company)} · ${e(BRAND.contactEmail)}</p></div></footer>
+<footer class="site-footer"><div class="wrap">${sample ? '<p>Sample report: the business and website in it are made up.</p>' : ''}<p>Prepared by ${e(BRAND.division)}, a division of ${e(BRAND.company)} · ${e(BRAND.contactEmail)}</p></div></footer>
 <script src="/report.js" type="module"></script>
 </body>
 </html>`;
