@@ -746,6 +746,23 @@ Phase 3: behaviour.
   - Six bands placed far from towns in a full world (seed 7, 30000 ticks) are all settled
     after 4800 ticks. Without the fix, 4 settlers were still wandering.
 
+## Uncrowded shores and streets ✅ (2026-12-17)
+
+- **Fishers.** A town keeps at most 1–3 fishers, by how much shore it has (`fisherCap`). Each
+  takes a stretch of bank of its own: no two fishers work within 2.5 tiles of each other.
+  Extra fishers (in old saves too) take up other trades. On seed 7 at year 100 the most
+  fishers in one town went from 9 to 3. Before, a lake shared by several Outer Rim towns was
+  ringed by dozens of anglers.
+- **Fewer fish.** Glimfin are capped at 40 in the world (was 120), in schools of 3–6
+  (was 4–10).
+- **Tanks stay out of towns.** War machines exercise around their fort (6–13 tiles out). Every
+  drive is checked against every town's reach, Outer Rim walls included. New units of every
+  branch only appear at their base, never in a town street; until the base is built, the
+  strength exists on paper only. Tank samples inside towns at peace went from 226 to 0
+  (seed 7, 100 years).
+- Test: `tests/military.test.ts` "war machines on exercise keep out of towns, and towns keep a
+  few fishers, not a crowd".
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

@@ -337,24 +337,6 @@ function waterAt(civ: Civ, x: number, y: number): boolean {
   return isWater(world.ground[i]) && world.cover[i] !== Cover.Ice;
 }
 
-/** Spawn point for a unit of city c without a base, or null if there is none. */
-function spawnAt(civ: Civ, c: number, sp: number): { x: number; y: number } | null {
-  if (sp === WARSHIP_SPECIES) {
-    if (civ.harbor[c] < 0) return null;
-    const x = civ.harborX(c);
-    const y = civ.harborY(c);
-    return waterAt(civ, x, y) ? { x, y } : null;
-  }
-  if (sp === WARPLANE_SPECIES) return { x: civ.x[c], y: civ.y[c] };
-  for (let k = 0; k < 12; k++) {
-    const a = civ.rng.range(0, Math.PI * 2);
-    const x = civ.x[c] + Math.cos(a) * 10;
-    const y = civ.y[c] + Math.sin(a) * 10;
-    if (civ.passable(c, x, y)) return { x, y };
-  }
-  return null;
-}
-
 /** Reconcile visible units with branch strength and build bases, every MUSTER_PERIOD ticks. */
 export function muster(civ: Civ): void {
   const { ents } = civ;
@@ -390,10 +372,10 @@ export function muster(civ: Civ): void {
       const n = have[c * 3 + k];
       if (n >= wanted(civ, c, k)) continue;
       const sp = WARSHIP_SPECIES + k;
-      // New machines roll out of their base (or, before there is one, out of town).
+      // New machines roll out of their base; until it is built, the strength stays on paper.
       const stand = standOf(civ, c, k, n);
-      const at = stand ? { x: stand[0], y: stand[1] } : spawnAt(civ, c, sp);
-      if (!at) continue;
+      if (!stand) continue;
+      const at = { x: stand[0], y: stand[1] };
       const id = ents.spawn(sp, at.x, at.y);
       if (id < 0) return;
       ents.role[id] = Role.Force;
@@ -890,21 +872,26 @@ function stepTank(civ: Civ, i: number, c: number, e: number): void {
       ents.state[i] = St.Home;
       return;
     }
-    if (++ents.timer[i] > 600 || Math.hypot(ents.tx[i] - ents.x[i], ents.ty[i] - ents.y[i]) < 0.8 || Math.hypot(ents.tx[i] - civ.x[c], ents.ty[i] - civ.y[c]) > 19) {
+    // Exercise ground: around the fort, or a ring outside the town; never through any town.
+    const fort = civ.armyBase[c];
+    const W = civ.world.w;
+    const [cx, cy, r0, r1] = fort >= 0 ? [(fort % W) + FORT_LEN / 2, Math.floor(fort / W) + FORT_WID / 2, 6, 13] : [civ.x[c], civ.y[c], townReach(civ, c) + 1, townReach(civ, c) + 7];
+    if (++ents.timer[i] > 600 || Math.hypot(ents.tx[i] - ents.x[i], ents.ty[i] - ents.y[i]) < 0.8 || Math.hypot(ents.tx[i] - cx, ents.ty[i] - cy) > r1 + 2) {
       ents.timer[i] = 0;
-      for (let k = 0; k < 10; k++) {
+      let found = false;
+      for (let k = 0; k < 12 && !found; k++) {
         const a = civ.rng.range(0, Math.PI * 2);
-        // A ring road around the town: armour keeps off the streets.
-        const r = civ.rng.range(10, 17);
-        const x = civ.x[c] + Math.cos(a) * r;
-        const y = civ.y[c] + Math.sin(a) * r;
-        if (civ.passable(c, x, y)) {
+        const r = civ.rng.range(r0, r1);
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (civ.passable(c, x, y) && clearOfTowns(civ, ents.x[i], ents.y[i], x, y)) {
           ents.tx[i] = x;
           ents.ty[i] = y;
-          break;
+          found = true;
         }
       }
-      ents.state[i] = St.Patrol;
+      // No clear way from here (inside a town, in an old save): back to the motor pool.
+      ents.state[i] = found || !stand ? St.Patrol : St.Home;
       return;
     }
     steer(civ, i, ents.tx[i], ents.ty[i], people, speed * 0.7);
@@ -914,6 +901,25 @@ function stepTank(civ: Civ, i: number, c: number, e: number): void {
   const dx = ents.x[i] - x0;
   const dy = ents.y[i] - y0;
   if (dx || dy) aim(ents, i, ents.x[i] + dx, ents.y[i] + dy);
+}
+
+/** Whether the straight drive from (x0, y0) to (x1, y1) stays out of every town. */
+function clearOfTowns(civ: Civ, x0: number, y0: number, x1: number, y1: number): boolean {
+  for (let o = 0; o < MAX_CITIES; o++) {
+    if (!civ.alive[o]) continue;
+    const reach = townReach(civ, o) - 2;
+    // Already in this town (just mustered, or an old save): any way out will do.
+    if (Math.hypot(x0 - civ.x[o], y0 - civ.y[o]) < reach) {
+      if (Math.hypot(x1 - civ.x[o], y1 - civ.y[o]) < reach) return false;
+      continue;
+    }
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const L = dx * dx + dy * dy;
+    const t = L > 0 ? Math.max(0, Math.min(1, ((civ.x[o] - x0) * dx + (civ.y[o] - y0) * dy) / L)) : 0;
+    if (Math.hypot(x0 + dx * t - civ.x[o], y0 + dy * t - civ.y[o]) < reach) return false;
+  }
+  return true;
 }
 
 function aim(ents: Civ["ents"], i: number, x: number, y: number): void {

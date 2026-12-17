@@ -52,7 +52,7 @@
     {
       "id": 3, "key": "glimfin", "name": "Glimfin", "cls": "fish", "size": "tiny", "speed": 0.05,
       "move": "water", "habitat": ["shallow", "ocean", "river"], "diet": "grazer",
-      "group": { "kind": "school", "min": 4, "max": 10 }, "active": "any", "winter": "none", "life": 4, "cap": 120, "density": 8,
+      "group": { "kind": "school", "min": 3, "max": 6 }, "active": "any", "winter": "none", "life": 4, "cap": 40, "density": 3,
       "body": { "t": "fish", "len": 6, "h": 3 },
       "variants": [
         { "name": "silver", "body": "#9adce8", "belly": "#f4f0e6", "accent": "#3a7bd5" },

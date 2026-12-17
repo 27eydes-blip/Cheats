@@ -6,6 +6,7 @@ import { CLIMATE_TICKS, SEASON_TICKS, TICKS_PER_SEASON, seasonOf } from "../src/
 import { isWater } from "../src/sim/constants";
 import { AIR_LEN, AIR_WID, FORT_LEN, FORT_WID, landRect, navyLocal, PIER } from "../src/sim/civ/bases";
 import { forceAttack, forceDefense, militaryOf, St } from "../src/sim/civ/military";
+import { Job } from "../src/sim/civ/people";
 import { MAX_CITIES, Role } from "../src/sim/civ/types";
 import { Engine } from "../src/sim/engine";
 
@@ -13,6 +14,10 @@ import { Engine } from "../src/sim/engine";
 let e: Engine;
 const onLand: number[] = [];
 const planeAlt: number[] = [];
+/** War machines out on exercise (not at war, not parked) found inside a town. */
+const tankInTown: string[] = [];
+/** Most fishers any one town had. */
+let maxFishers = 0;
 beforeAll(() => {
   e = Engine.create(512, 7);
   for (let t = 0; t < 6000; t++) e.step();
@@ -33,7 +38,17 @@ beforeAll(() => {
       const tile = Math.floor(en.y[i]) * e.world.w + Math.floor(en.x[i]);
       if (en.species[i] === WARSHIP_SPECIES && !isWater(e.world.ground[tile])) onLand.push(i);
       if (en.species[i] === WARPLANE_SPECIES) planeAlt.push(en.kills[i]);
+      if (en.species[i] === WARMACHINE_SPECIES && en.state[i] !== St.Sortie && en.state[i] !== St.Parked) {
+        for (let c = 0; c < MAX_CITIES; c++) {
+          if (civ.alive[c] && Math.hypot(civ.x[c] - en.x[i], civ.y[c] - en.y[i]) < 12) tankInTown.push(`${civ.name(c)} t=${e.tick}`);
+        }
+      }
     }
+    const fishers = new Map<number, number>();
+    for (let i = 0; i < en.hi; i++) {
+      if (en.alive[i] && en.role[i] === Role.Citizen && en.job[i] === Job.Fish) fishers.set(en.home[i], (fishers.get(en.home[i]) ?? 0) + 1);
+    }
+    for (const n of fishers.values()) maxFishers = Math.max(maxFishers, n);
   }
 }, 300_000);
 
@@ -73,6 +88,12 @@ describe("military", () => {
     expect(onLand).toEqual([]);
     expect(planeAlt).toContain(0);
     expect(planeAlt).toContain(3);
+  });
+
+  it("war machines on exercise keep out of towns, and towns keep a few fishers, not a crowd", () => {
+    expect(tankInTown.slice(0, 5)).toEqual([]);
+    expect(maxFishers).toBeGreaterThan(0);
+    expect(maxFishers).toBeLessThanOrEqual(3);
   });
 
   it("every branch adds to a city's war strength", () => {

@@ -105,13 +105,38 @@ export function pickJob(civ: Civ, c: number, i: number): Job {
     [Job.Wood, (need(Res.Timber) + 0.3) * (land.trees.length ? 1 : 0)],
     [Job.Mine, (need(Res.Ore) + 0.3) * (land.ore.length ? 1 : 0)],
     [Job.Quarry, (need(Res.Goods) * 0.6 + 0.25) * (land.rock.length ? 1 : 0)],
-    [Job.Fish, (need(Res.Food) + 0.3) * (land.water.length ? 1.2 : 0)],
+    // A few fishers a town at most, so the banks never fill with a crowd.
+    [Job.Fish, (need(Res.Food) + 0.3) * (land.water.length && countJob(civ, c, Job.Fish, i) < fisherCap(land) ? 1.2 : 0)],
   ];
   let sum = 0;
   for (const [, w] of opts) sum += w;
   let r = rng.next() * sum;
   for (const [j, w] of opts) if ((r -= w) <= 0) return j;
   return Job.Farm;
+}
+
+/** Fishers a town keeps: 1 on a small pond, up to 3 on a long shore. */
+function fisherCap(land: LandAround): number {
+  return Math.min(3, 1 + (land.water.length >> 5));
+}
+
+/** Townsfolk of city c (other than i) with `job`. */
+function countJob(civ: Civ, c: number, job: Job, i: number): number {
+  const { ents } = civ;
+  let n = 0;
+  for (let k = 0; k < ents.hi; k++) if (k !== i && ents.alive[k] && ents.role[k] === Role.Citizen && ents.home[k] === c && ents.job[k] === job) n++;
+  return n;
+}
+
+/** Whether another fisher already works within FISH_GAP tiles of (x, y). */
+const FISH_GAP = 2.5;
+function fisherNear(civ: Civ, x: number, y: number, i: number): boolean {
+  const { ents } = civ;
+  for (let k = 0; k < ents.hi; k++) {
+    if (k === i || !ents.alive[k] || ents.role[k] !== Role.Citizen || ents.job[k] !== Job.Fish) continue;
+    if (Math.abs(ents.tx[k] - x) < FISH_GAP && Math.abs(ents.ty[k] - y) < FISH_GAP) return true;
+  }
+  return false;
 }
 
 /** Work spots around a town: tiles with trees, ore, rock and shoreline (indices), in scan order. */
@@ -158,7 +183,7 @@ function landOf(civ: Civ, c: number): LandAround {
 const WORK_REACH = 18;
 
 /** A spot that suits a job near city c: where the worker stands, or null. */
-function findSite(civ: Civ, c: number, job: Job): { x: number; y: number } | null {
+function findSite(civ: Civ, c: number, job: Job, who = -1): { x: number; y: number } | null {
   const { world, rng } = civ;
   const w = world.w;
   if (job === Job.Farm) {
@@ -188,7 +213,13 @@ function findSite(civ: Civ, c: number, job: Job): { x: number; y: number } | nul
       if (!walkable(world, x + 0.5, y + 0.5)) continue;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const j = i + dy * w + dx;
-        if (world.ground[j] <= Ground.Shallow || world.river[j] >= 2) return { x: x + 0.5 - dx * 0.3, y: y + 0.5 - dy * 0.3 };
+        if (world.ground[j] <= Ground.Shallow || world.river[j] >= 2) {
+          const sx = x + 0.5 - dx * 0.3;
+          const sy = y + 0.5 - dy * 0.3;
+          // Keep a stretch of bank each: no lines of anglers shoulder to shoulder.
+          if (fisherNear(civ, sx, sy, who)) break;
+          return { x: sx, y: sy };
+        }
       }
       continue;
     }
@@ -258,7 +289,12 @@ export function stepCitizen(civ: Civ, i: number, c: number, base: number, steer:
         return;
       }
       if (((job >= Job.Wood && job <= Job.Fish) || job === Job.Quarry) && !night && rng.chance(0.9)) {
-        const s = findSite(civ, c, job);
+        // Too many fishers already (an old save, or the shore shrank): take up other work.
+        if (job === Job.Fish && countJob(civ, c, Job.Fish, i) >= fisherCap(landOf(civ, c))) {
+          ents.job[i] = pickJob(civ, c, i);
+          return;
+        }
+        const s = findSite(civ, c, job, i);
         if (s) {
           ents.tx[i] = s.x;
           ents.ty[i] = s.y;
@@ -266,7 +302,8 @@ export function stepCitizen(civ: Civ, i: number, c: number, base: number, steer:
           ents.timer[i] = 1500;
           return;
         }
-        // Nothing of the kind nearby any more (felled, flooded, built over): find other work.
+        // Nothing of the kind nearby any more (felled, flooded, built over, or every stretch of
+        // bank taken; a town with too many fishers sends the extra ones to other work).
         ents.job[i] = pickJob(civ, c, i);
       }
       // Somewhere else in town: a random point, inward when they have strayed.
