@@ -64,7 +64,19 @@ export interface CityArt {
   specials: string[];
   /** District of every placed house (for tests and the showcase). */
   districts: Record<string, number>;
+  /**
+   * Where townsfolk are drawn: feet points on open street or plaza paving (two paved rows under
+   * the feet, clear of buildings and stalls), nearest the centre first, at least CROWD_GAP px
+   * apart so no two citizens overlap. At most CROWD_MAX.
+   */
+  crowd: { x: number; y: number }[];
 }
+
+/** Most citizens drawn in one town (tier 5), and per tier. */
+export const CROWD_MAX = 16;
+export const CROWD_CAP = [0, 4, 6, 9, 12, 16];
+/** Spacing between drawn citizens (px): a 6-px figure plus a 2-px stroll each way. */
+export const CROWD_GAP = 11;
 
 export interface ArtOpts {
   /** 0 Bloomtide (spring), 1 Highsun, 2 Emberfall (autumn), 3 Frostwane (winter). */
@@ -111,6 +123,8 @@ const S = {
 
 /** Alpha of ground and street paving: blends with the terrain and stays out of the silhouette. */
 const GROUND_A = 110;
+/** Street width (px). */
+const STREET_W = 3;
 const STREET_A = 120;
 
 const enum K { Empty = 0, Ground = 1, Street = 2, Wall = 3, Roof = 4, Leaf = 5, Water = 6, Detail = 7 }
@@ -158,7 +172,39 @@ function rand(seed: number) {
 }
 
 /** Footprint radius (sprite px, 4 px per tile) per tier. */
-export const TIER_R = [0, 12, 15, 19, 23, 26];
+export const TIER_R = [0, 23, 27, 31, 35, 40];
+
+/** Ordinary houses: 14–20 px wide, 12–16 px tall in all (a citizen is about a third of one). */
+export const HOUSE_W: [number, number] = [14, 20];
+export const HOUSE_MAX_H = 16;
+
+/** Dome radius for a building of width w (small on houses, big on grand halls). */
+function domeR(w: number): number {
+  return w >= 36 ? Math.min(9, Math.round(w / 4)) : w >= 26 ? 6 : Math.max(3, Math.round((w - 1) / 2) - 3);
+}
+
+/** How many rows a pointed roof rises from its eave. */
+function roofRise(roof: Roof, w: number, d: number): number {
+  if (roof === "spire") return Math.min(10, Math.ceil(w * 0.6));
+  if (roof === "tower") return Math.min(8, Math.ceil(w * 0.5));
+  if (roof === "cone") return d + 4;
+  return 0;
+}
+
+/** Rows a roof adds above the walls and the d roof rows (for lot-height checks). */
+function roofExtra(roof: Roof, w: number, d: number, style: CityStyle): number {
+  switch (roof) {
+    case "dome": {
+      const rx = domeR(w);
+      return Math.max(0, Math.ceil(Math.max(2, rx * 0.95)) + 2 - Math.floor(d / 2)) + (w >= 36 ? 4 : 0);
+    }
+    case "cone": return roofRise(roof, w, d) + 1 - d;
+    case "spire": return roofRise(roof, w, d) - d + (style === "ashborn" ? 3 : 1);
+    case "tower": return style === "stonekin" ? 1 : roofRise(roof, w, d) - d + 1;
+    case "tent": return 2;
+    default: return 1;
+  }
+}
 
 // Palette slots.
 const OUT = 0, GD = 1, GL = 2, WD = 3, WM = 4, WL = 5, RD = 6, RM = 7, RL = 8, BD = 9, BM = 10, BL = 11, AC = 12, AC2 = 13, TRIM = 14, WIN = 15;
@@ -188,6 +234,10 @@ interface Bld {
   awning?: boolean;
   /** Coloured shutters beside the windows. */
   shutters?: boolean;
+  /** Placed as a landmark (keep, temple, hall, capitol, spire base…), not an ordinary house. */
+  landmark?: boolean;
+  /** Full height when something taller stands on it (the Ashborn spire). */
+  rise?: number;
 }
 
 /** Everything one city drawing needs. */
@@ -222,7 +272,7 @@ class Gen {
     this.lod = !!o.lod;
     this.art = {
       w, h, px: this.r.px, ax, ay, lights: [], smoke: [], flags: [], boats: [], crops: [], palms: [], laundry: [],
-      fountains: [], bunting: [], avenue: null, streets: [], beasts: [], specials: [], districts: {}, px2: null,
+      fountains: [], bunting: [], avenue: null, streets: [], beasts: [], specials: [], districts: {}, px2: null, crowd: [],
     };
     this.frame = o.frame ?? 0;
   }
@@ -239,13 +289,14 @@ class Gen {
   // ------------------------------------------------------------------ ground & streets
   ground(f: number, tone = GL) {
     const { r, P, R, ax, ay, rnd } = this;
-    const rx = R * 1.1 * f + 3;
-    const ry = (R * 0.9 + 4) * f + 3;
+    const rx = R * 1.05 * f + 3;
+    const ry = (R + 2) * f + 3;
     for (let y = Math.floor(ay - ry - 1); y <= ay + ry + 1; y++)
       for (let x = Math.floor(ax - rx - 1); x <= ax + rx + 1; x++) {
         const dx = (x - ax) / rx;
         const dy = (y - ay) / ry;
-        const d = dx * dx + dy * dy;
+        // A rounded square (superellipse): towns are laid out on a street grid.
+        const d = Math.sqrt(dx ** 4 + dy ** 4);
         if (d > 1) continue;
         // Soft, ragged edge.
         if (d > 0.78 && rnd() < (d - 0.78) * 4) continue;
@@ -297,11 +348,13 @@ class Gen {
     const { r, P } = this;
     x = Math.round(x);
     y = Math.round(y);
-    if (r.k(x, y) > K.Street || r.k(x, y - 2) > K.Street) return;
-    r.set(x, y, P[OUT], K.Detail);
-    r.set(x, y - 1, P[OUT], K.Detail);
-    r.set(x, y - 2, P[TRIM], K.Detail);
-    this.art.lights.push({ x, y: y - 2, c: "#ffe2a0", r: 2.5 });
+    if (r.k(x, y) > K.Street || r.k(x, y - 4) > K.Street) return;
+    for (let k = 0; k < 4; k++) r.set(x, y - k, P[OUT], K.Detail);
+    r.set(x - 1, y - 4, P[OUT], K.Detail);
+    r.set(x + 1, y - 4, P[OUT], K.Detail);
+    r.set(x, y - 4, P[TRIM], K.Detail);
+    r.set(x, y - 5, P[OUT], K.Detail);
+    this.art.lights.push({ x, y: y - 4, c: "#ffe2a0", r: 2.5 });
   }
 
   // ------------------------------------------------------------------ buildings
@@ -338,35 +391,45 @@ class Gen {
         const c = yy === y ? wd : xx === x ? wl : xx === x + w - 1 ? wd : wm;
         r.set(xx, yy, c, K.Wall);
       }
+    const dx = this.doorX(b);
+    const doorH = Math.max(2, Math.min(4, h - 2));
     if (b.columns) {
-      // Colonnade: lit columns with shaded gaps, under a pale lintel.
-      for (let xx = x + 1; xx < x + w - 1; xx++) for (let yy = top + 1; yy < y; yy++) r.set(xx, yy, (xx - x) % 2 ? P[WL] : P[WIN], K.Wall);
-      r.rect(x, top, w, 1, P[WL], K.Wall);
-      for (let xx = x + 2; xx < x + w - 1; xx += 4) this.art.lights.push({ x: xx, y: top + 2, c: "#ffd27a", r: 1.5 });
+      // Colonnade: lit 1-px columns with shaded gaps, under a pale lintel and over a plinth.
+      for (let xx = x + 1; xx < x + w - 1; xx++) for (let yy = top + 2; yy < y; yy++) r.set(xx, yy, (xx - x) % 3 === 1 ? P[WL] : P[WIN], K.Wall);
+      r.rect(x, top, w, 2, P[WL], K.Wall);
+      for (let xx = x + 1; xx < x + w; xx += 3) r.set(xx, top + 1, wm, K.Wall);
+      r.rect(x, y, w, 1, wm, K.Wall);
+      for (let xx = x + 3; xx < x + w - 1; xx += 6) this.art.lights.push({ x: xx, y: top + 3, c: "#ffd27a", r: 1.5 });
     } else {
-      // Windows.
-      const rows = h >= 7 ? Math.floor((h - 2) / 3) : h >= 3 ? 1 : 0;
-      const dx = this.doorX(b);
+      // 2×2 windows every 4 px, a pale sill under each; rows every 4 px.
+      const rows = h >= 5 ? Math.max(1, Math.floor((h - 1) / 4)) : h >= 4 ? 1 : 0;
       for (let k = 0; k < rows; k++) {
-        const wy = top + 1 + k * 3;
-        if (wy >= y - 1 && h < 5) continue;
-        for (let xx = x + 1; xx < x + w - 1; xx += 2) {
-          if (Math.abs(xx - dx) <= 1 && wy >= y - 2) continue;
-          r.set(xx, wy, P[WIN], K.Wall);
-          if (b.shutters && xx + 1 < x + w - 1 && r.k(xx + 1, wy) === K.Wall) r.set(xx + 1, wy, b.ramp ? P[RM] : P[BM], K.Wall);
+        const wy = top + 1 + k * 4;
+        if (wy + 2 > y) continue;
+        for (let xx = x + 2; xx + 1 < x + w - 1; xx += 4) {
+          if (xx + 1 >= dx - 1 && xx <= dx + 2 && wy + 1 >= y - doorH) continue;
+          r.rect(xx, wy, 2, 2, P[WIN], K.Wall);
+          if (wy + 2 < y) { r.set(xx, wy + 2, wl, K.Wall); r.set(xx + 1, wy + 2, wl, K.Wall); }
+          if (b.shutters) {
+            const sc = b.ramp ? P[RM] : P[BM];
+            for (const sx of [xx - 1, xx + 2]) if (sx > x && sx < x + w - 1) { r.set(sx, wy, sc, K.Wall); r.set(sx, wy + 1, sc, K.Wall); }
+          }
           if (((xx * 31 + wy * 17) >>> 0) % 3 !== 0) this.art.lights.push({ x: xx, y: wy, c: this.style === "ashborn" ? "#ff8a3a" : "#ffd27a", r: 1.5 });
         }
       }
-      // Door (arched in the south).
-      r.set(dx, y, P[WIN], K.Wall);
-      r.set(dx, y - 1, P[WIN], K.Wall);
-      if (b.arch && w >= 6) {
-        r.set(dx + 1, y, P[WIN], K.Wall);
-        r.set(dx + 1, y - 1, P[WIN], K.Wall);
+      // Door: 2 px wide; arched (a pale lintel) in the south.
+      r.rect(dx, y - doorH + 1, 2, doorH, P[WIN], K.Wall);
+      if (b.arch) {
+        r.set(dx - 1, y - doorH, wl, K.Wall);
+        r.set(dx + 2, y - doorH, wl, K.Wall);
+        r.set(dx, y - doorH, wl, K.Wall);
+        r.set(dx + 1, y - doorH, wl, K.Wall);
+        r.set(dx, y - doorH + 1, wm, K.Wall);
       }
-      if (b.awning && h >= 3) {
-        for (let k = -1; k <= (b.arch && w >= 6 ? 2 : 1); k++) r.set(dx + k, y - 2, (dx + k) % 2 ? P[AC] : P[AC2], K.Detail);
-        this.shade(dx + 2 + (b.arch && w >= 6 ? 1 : 0), y - 1);
+      if (b.awning && h >= 4) {
+        const ay = y - doorH - (b.arch ? 2 : 1);
+        for (let k = -2; k <= 3; k++) r.set(dx + k, ay, (dx + k) % 2 ? P[AC] : P[AC2], K.Detail);
+        for (let k = -1; k <= 2; k++) r.set(dx + k, ay + 1, (dx + k) % 2 ? P[AC2] : P[AC], K.Detail);
       }
     }
     // Roofs.
@@ -380,31 +443,33 @@ class Gen {
           // Parapet rim and roof-beam ends.
           for (let xx = x; xx < x + w; xx++) r.set(xx, ry0 - 1, wl, K.Roof);
           if (!b.light) for (let xx = x + 1; xx < x + w; xx += 3) r.set(xx, top, P[GD], K.Wall);
-          if (b.garden && w >= 5 && d >= 3) {
+          if (b.garden && w >= 8 && d >= 3) {
             for (let xx = x + 1; xx < x + w - 1; xx++) if ((xx + ry0) % 2 === 0) r.set(xx, ry0 + 1, S.leaf[2], K.Leaf);
             r.set(x + 1, ry0, S.leaf[1], K.Leaf);
             r.set(x + w - 2, ry0 + 1, S.flower[0], K.Leaf);
           }
         }
         if (b.windcatcher) {
-          const wx = b.mirror ? x + 1 : x + w - 3;
-          r.rect(wx, ry0 - 4, 2, 4, wm, K.Wall);
-          r.set(wx, ry0 - 4, wl, K.Wall);
-          r.set(wx, ry0 - 3, P[WIN], K.Wall);
-          r.set(wx + 1, ry0 - 5, wd, K.Wall);
-          r.set(wx, ry0 - 5, wl, K.Wall);
+          const wx = b.mirror ? x + 2 : x + w - 5;
+          r.rect(wx, ry0 - 5, 3, 5, wm, K.Wall);
+          r.rect(wx, ry0 - 5, 1, 5, wl, K.Wall);
+          r.set(wx + 1, ry0 - 4, P[WIN], K.Wall);
+          r.set(wx + 1, ry0 - 3, P[WIN], K.Wall);
+          r.rect(wx, ry0 - 6, 3, 1, wl, K.Wall);
         }
         break;
       }
       case "dome": {
         for (let yy = ry0; yy <= ry1; yy++) for (let xx = x; xx < x + w; xx++) r.set(xx, yy, yy === ry1 ? wd : yy === ry0 ? wl : wm, K.Roof);
-        this.dome(x + (w - 1) / 2, ry0 + Math.floor(d / 2), w > 12 ? 6 : Math.max(2, (w - 1) / 2 - (w > 6 ? 1 : 0)));
-        if (w > 12) {
+        const grand = w >= 36;
+        this.dome(x + (w - 1) / 2, ry0 + Math.floor(d / 2), domeR(w));
+        if (grand) {
           // Grand hall: corner pavilions with small domes.
-          for (const px of [x + 1, x + w - 3]) {
-            r.rect(px, ry0 - 2, 3, 3, wl, K.Wall);
-            r.set(px + 2, ry0 - 1, wm, K.Wall);
-            this.dome(px + 1, ry0 - 2, 1.6);
+          for (const px of [x + 1, x + w - 6]) {
+            r.rect(px, ry0 - 4, 5, 5, wl, K.Wall);
+            r.rect(px + 4, ry0 - 3, 1, 4, wm, K.Wall);
+            r.set(px + 2, ry0 - 2, P[WIN], K.Wall);
+            this.dome(px + 2, ry0 - 4, 2.4);
           }
         }
         break;
@@ -427,18 +492,19 @@ class Gen {
         // A ridge line one row up gives the roof some height.
         for (let xx = x + 1; xx < x + w - 1; xx++) r.set(xx, ry0 - 1, rl, K.Roof);
         if (b.chimney) {
-          const cx = b.mirror ? x + 1 : x + w - 2;
-          r.rect(cx, ry0 - 3, 1, 3, wd, K.Wall);
+          const cx = b.mirror ? x + 2 : x + w - 4;
+          r.rect(cx, ry0 - 3, 2, 3, wd, K.Wall);
           r.set(cx, ry0 - 3, wm, K.Wall);
+          r.set(cx + 1, ry0 - 3, wm, K.Wall);
           this.art.smoke.push({ x: cx, y: ry0 - 4 });
         }
         break;
       }
       case "cone": {
         const cx = x + (w - 1) / 2;
-        const hh = d + 2;
+        const hh = roofRise(b.roof, w, d);
         for (let j = 0; j <= hh; j++) {
-          const half = ((w + 1) / 2) * (j / hh);
+          const half = ((w + 1) / 2) * Math.min(1, (j + 1) / hh);
           for (let xx = Math.round(cx - half); xx <= Math.round(cx + half); xx++) r.set(xx, ry1 - hh + j, xx < cx - half / 3 ? rl : xx > cx + half / 2 ? rd : rm, K.Roof);
         }
         break;
@@ -453,21 +519,24 @@ class Gen {
           for (let xx = x; xx < x + w; xx += 2) r.set(xx, ry0 - 1, P[WL], K.Roof);
           break;
         }
-        const hh = b.roof === "spire" ? Math.min(9, Math.max(4, w + 2)) : Math.min(7, w);
+        const hh = roofRise(b.roof, w, d);
         for (let j = 0; j <= hh; j++) {
           const half = ((w + 0.5) / 2) * (j / hh);
           for (let xx = Math.round(cx - half); xx <= Math.round(cx + half); xx++) r.set(xx, ry1 - hh + j + 1, xx <= cx - half / 3 ? rl : xx > cx + half / 3 ? rd : rm, K.Roof);
         }
         if (this.style === "ashborn") {
-          r.set(Math.round(cx), ry1 - hh, P[AC], K.Detail);
-          this.art.lights.push({ x: Math.round(cx), y: ry1 - hh, c: "#ff5a1f", r: 2 });
+          // A needle and an ember on top.
+          r.set(Math.round(cx), ry1 - hh, P[RD], K.Roof);
+          r.set(Math.round(cx), ry1 - hh - 1, P[RD], K.Roof);
+          r.set(Math.round(cx), ry1 - hh - 2, P[AC], K.Detail);
+          this.art.lights.push({ x: Math.round(cx), y: ry1 - hh - 2, c: "#ff5a1f", r: 2 });
         }
         break;
       }
     }
     // Wear: cracks and patched roofs.
     if (this.wear >= 1) {
-      const n = this.wear * 3;
+      const n = this.wear * 6;
       for (let k = 0; k < n; k++) {
         const xx = x + Math.floor(this.rnd() * w);
         const yy = top + Math.floor(this.rnd() * h);
@@ -476,14 +545,13 @@ class Gen {
         if (this.wear >= 2 && r.k(xx, ry) === K.Roof) r.set(xx, ry, b.ramp ? P[RM] : P[BM], K.Roof);
       }
       if (this.wear >= 2 && this.rnd() < 0.6) {
-        r.set(x, y - 1, S.leaf[1], K.Leaf); // ivy
-        r.set(x, y - 2, S.leaf[2], K.Leaf);
+        for (let k = 1; k <= 4; k++) r.set(x + (k & 1), y - k, S.leaf[1 + (k & 1)], K.Leaf); // ivy
       }
     }
   }
 
   doorX(b: Bld) {
-    return b.mirror ? b.x + b.w - 2 - (b.w >= 6 ? 1 : 0) : b.x + 1 + (b.w >= 6 ? 1 : 0);
+    return b.mirror ? b.x + b.w - 5 : b.x + 3;
   }
 
   shade(x: number, y: number) {
@@ -522,10 +590,11 @@ class Gen {
         r.set(xx, y - hh + j, c, K.Roof);
       }
     }
-    r.set(Math.round(cx), y, P[WIN], K.Wall);
-    r.set(Math.round(cx), y - 1, P[WIN], K.Wall);
-    r.set(Math.round(cx), y - hh - 1, P[TRIM], K.Detail);
-    this.art.lights.push({ x: Math.round(cx), y: y - 1, c: "#ffb050", r: 1.5 });
+    const dc = Math.round(cx);
+    for (let k = 0; k < 3; k++) for (let j = -1; j <= 0; j++) if (k < 2 || j === 0) r.set(dc + j + (k === 2 ? 0 : 0), y - k, P[WIN], K.Wall);
+    r.set(dc, y - hh - 1, P[TRIM], K.Detail);
+    r.set(dc, y - hh - 2, P[TRIM], K.Detail);
+    this.art.lights.push({ x: dc, y: y - 1, c: "#ffb050", r: 1.5 });
   }
 
   // ------------------------------------------------------------------ nature
@@ -537,10 +606,13 @@ class Gen {
     const { r } = this;
     const winter = this.season === 3 && this.style !== "dunewalkers";
     const tones = this.season === 2 ? S.autumn : S.leaf;
-    r.set(x, y, S.trunk, K.Detail);
-    r.set(x, y - 1, S.trunk, K.Detail);
-    for (let xx = x + 1; xx <= x + s; xx++) this.shade(xx, y + 1);
-    const cy = y - 1 - s;
+    const tk = s >= 4 ? 3 : 2;
+    for (let k = 0; k < tk; k++) {
+      r.set(x, y - k, S.trunk, K.Detail);
+      if (s >= 5) r.set(x + 1, y - k, S.bare, K.Detail);
+    }
+    for (let xx = x - 1; xx <= x + s; xx++) this.shade(xx, y + 1);
+    const cy = y - tk + 1 - s;
     if (winter) {
       // Bare branches with snow on top.
       r.line(x, y - 1, x, cy - s + 1, S.bare, K.Detail);
@@ -562,6 +634,7 @@ class Gen {
     if (this.season === 0 && s >= 2) {
       r.set(x - 1, cy - 1, S.flower[0], K.Detail);
       r.set(x + 1, cy + 1, S.flower[1], K.Detail);
+      if (s >= 4) { r.set(x + 2, cy - 2, S.flower[0], K.Detail); r.set(x - 2, cy + 2, S.flower[1], K.Detail); }
     }
   }
 
@@ -569,33 +642,36 @@ class Gen {
   palm(x: number, y: number, h: number) {
     const { r } = this;
     if (this.lod) {
-      r.rect(x - 2, y - h - 1, 5, 2, S.leaf[1], K.Leaf);
+      r.rect(x - 4, y - h - 1, 9, 3, S.leaf[1], K.Leaf);
       return;
     }
     const sway = this.frame ? 1 : 0;
     const lean = ((x * 7 + y) & 1) ? 1 : -1;
-    this.shade(x + 1, y + 1);
-    this.shade(x + 2, y + 1);
+    for (let k = 1; k <= 4; k++) this.shade(x + k, y + 1);
     for (let k = 0; k <= h; k++) {
       const f = k / h;
-      const ox = Math.round(lean * f * f * 1.4 + sway * f * f);
+      const ox = Math.round(lean * f * f * 2 + sway * f * f);
       r.set(x + ox, y - k, k % 2 ? S.trunk : S.bare, K.Detail);
     }
-    const tx = x + Math.round(lean * 1.4 + sway);
+    const tx = x + Math.round(lean * 2 + sway);
     const ty = y - h;
     const L = this.season === 2 ? [S.crop[0], S.leaf[0], S.crop[1]] : S.leaf;
+    // Seven drooping fronds (the outer ones sway).
     const fr: [number, number][][] = [
-      [[-1, 0], [-2, 0], [-3, 1], [-4, 2]],
-      [[1, 0], [2, 0], [3, 1], [4, 2]],
-      [[-1, -1], [-2, -1], [-3, -1]],
-      [[1, -1], [2, -1], [3, -1]],
-      [[0, -1], [0, -2]],
+      [[-1, 0], [-2, 0], [-3, 0], [-4, 1], [-5, 1], [-6, 2], [-6, 3]],
+      [[1, 0], [2, 0], [3, 0], [4, 1], [5, 1], [6, 2], [6, 3]],
+      [[-1, -1], [-2, -1], [-3, -2], [-4, -2], [-5, -2]],
+      [[1, -1], [2, -1], [3, -2], [4, -2], [5, -2]],
+      [[0, -1], [0, -2], [-1, -3]],
+      [[-1, 1], [-2, 2], [-3, 3]],
+      [[1, 1], [2, 2], [3, 3]],
     ];
     fr.forEach((pts, i) =>
-      pts.forEach(([dx, dy], j) => r.set(tx + dx + (j >= 2 ? sway : 0), ty + dy + (j >= 3 && sway && i < 2 ? -1 : 0), L[j === 0 ? 2 : i < 2 ? 0 : 1], K.Leaf)));
+      pts.forEach(([dx, dy], j) => r.set(tx + dx + (j >= 3 ? sway : 0), ty + dy + (j >= 5 && sway && i < 2 ? -1 : 0), L[j === 0 ? 2 : i < 2 || i > 4 ? 0 : 1], K.Leaf)));
     r.set(tx, ty + 1, this.P[RM], K.Detail);
     r.set(tx + 1, ty + 1, this.P[RD], K.Detail);
-    if (this.season === 0) r.set(tx - 1, ty + 1, S.flower[0], K.Detail);
+    r.set(tx - 1, ty + 1, this.P[RD], K.Detail);
+    if (this.season === 0) r.set(tx - 1, ty + 2, S.flower[0], K.Detail);
   }
 
   /** Low garden bed (flowers in spring, green in summer, gold in autumn, white in winter). */
@@ -709,19 +785,19 @@ class Gen {
         }
     // Keep room for palms, flags, boats and beasts drawn live.
     for (const p of art.palms) {
-      y0 = Math.min(y0, p.y - p.h - 4);
-      x0 = Math.min(x0, p.x - 8);
-      x1 = Math.max(x1, p.x + 8);
+      y0 = Math.min(y0, p.y - p.h - 5);
+      x0 = Math.min(x0, p.x - 10);
+      x1 = Math.max(x1, p.x + 12);
     }
     for (const f of art.flags) {
       y0 = Math.min(y0, f.y - 2);
-      x1 = Math.max(x1, f.x + 6);
+      x1 = Math.max(x1, f.x + 10);
     }
     for (const b of [...art.boats, ...art.beasts]) {
-      x0 = Math.min(x0, b.x - 8);
-      x1 = Math.max(x1, b.x + 8);
-      y0 = Math.min(y0, b.y - 10);
-      y1 = Math.max(y1, b.y + 3);
+      x0 = Math.min(x0, b.x - 10);
+      x1 = Math.max(x1, b.x + 10);
+      y0 = Math.min(y0, b.y - 16);
+      y1 = Math.max(y1, b.y + 4);
     }
     x0 = Math.max(0, x0 - 1);
     y0 = Math.max(0, y0);
@@ -732,14 +808,43 @@ class Gen {
     const px = new Uint32Array(w * h);
     for (let y = 0; y < h; y++) px.set(r.px.subarray((y + y0) * r.w + x0, (y + y0) * r.w + x0 + w), y * w);
     const mv = <T extends { x: number; y: number }>(a: T[]) => a.map((p) => ({ ...p, x: p.x - x0, y: p.y - y0 }));
+    art.crowd = this.lod ? [] : this.crowdSpots();
     return {
       ...art, w, h, px, ax: art.ax - x0, ay: art.ay - y0,
       lights: mv(art.lights), smoke: mv(art.smoke), flags: mv(art.flags), boats: mv(art.boats), crops: mv(art.crops), palms: mv(art.palms),
-      fountains: mv(art.fountains), beasts: mv(art.beasts), streets: mv(art.streets),
+      fountains: mv(art.fountains), beasts: mv(art.beasts), streets: mv(art.streets), crowd: mv(art.crowd),
       laundry: art.laundry.map((l) => ({ x0: l.x0 - x0, x1: l.x1 - x0, y: l.y - y0 })),
       bunting: art.bunting.map((b) => ({ x0: b.x0 - x0, y0: b.y0 - y0, x1: b.x1 - x0, y1: b.y1 - y0 })),
       avenue: art.avenue && { x0: art.avenue.x0 - x0, y0: art.avenue.y0 - y0, x1: art.avenue.x1 - x0, y1: art.avenue.y1 - y0 },
     };
+  }
+
+  /** Standing spots for townsfolk (see CityArt.crowd), in raster coordinates. */
+  crowdSpots(): { x: number; y: number }[] {
+    const { r, ax, ay } = this;
+    const out: { x: number; y: number }[] = [];
+    const pick = (ok: (x: number, y: number) => boolean, want: number) => {
+      const cand: { x: number; y: number; d: number }[] = [];
+      for (let y = 7; y < r.h; y++) for (let x = 3; x < r.w - 4; x++) if (ok(x, y)) cand.push({ x, y, d: Math.hypot(x - ax, (y - ay) * 1.3) + ((x * 7 + y * 13) % 5) });
+      cand.sort((a, b) => a.d - b.d);
+      for (const c of cand) {
+        if (out.length >= want) break;
+        if (out.every((o) => Math.abs(o.x - c.x) >= CROWD_GAP || Math.abs(o.y - c.y) >= 9)) out.push({ x: c.x, y: c.y });
+      }
+    };
+    // Streets and plazas first: the figure's four columns (and the stroll either side) on two paved rows.
+    const paved = (x: number, y: number) => r.k(x, y) === K.Street;
+    pick((x, y) => {
+      for (let i = -2; i <= 3; i++) if (!paved(x + i, y) || !paved(x + i, y - 1)) return false;
+      return true;
+    }, CROWD_MAX);
+    // A town with too little street (a tent camp) uses open ground clear of every building.
+    if (out.length < CROWD_CAP[this.tier])
+      pick((x, y) => {
+        for (let yy = y - 7; yy <= y; yy++) for (let i = -3; i <= 4; i++) { const k = r.k(x + i, yy); if (k !== K.Ground && k !== K.Street) return false; }
+        return true;
+      }, CROWD_CAP[this.tier]);
+    return out;
   }
 
   /** Laundry lines between neighbouring houses in the residential quarter. */
@@ -748,8 +853,8 @@ class Gen {
     const res = this.blds.filter((b) => (b.district === "residential" || b.district === "docks") && b.roof !== "tent");
     for (const a of res) {
       if (this.art.laundry.length >= 1 + this.tier) break;
-      const b = res.find((q) => q !== a && Math.abs(q.y - a.y) <= 2 && q.x > a.x + a.w && q.x - (a.x + a.w) <= 7);
-      if (b) this.art.laundry.push({ x0: a.x + a.w, x1: b.x - 1, y: Math.min(a.y - a.h, b.y - b.h) + 2 });
+      const b = res.find((q) => q !== a && Math.abs(q.y - a.y) <= 2 && q.x > a.x + a.w && q.x - (a.x + a.w) <= 12);
+      if (b) this.art.laundry.push({ x0: a.x + a.w, x1: b.x - 1, y: Math.max(a.y - a.h, b.y - b.h) + 2 });
     }
   }
 }
@@ -796,15 +901,15 @@ class Town {
 
   constructor(readonly g: Gen, readonly o: GridOpts) {
     const { ax, ay, R } = g;
-    this.ry = Math.round(R * 0.9) + 4;
+    this.ry = R + 2;
     this.y0 = ay + Math.ceil(o.plazaH / 2) + 1;
     for (let k = -6; k <= 6; k++) {
       const y = this.y0 + k * o.rowH;
-      if (Math.abs(y - 2 - ay) <= this.ry && this.halfW(y - 2) >= 6) this.lines.push(y);
+      if (Math.abs(y - 2 - ay) <= this.ry && this.halfW(y - 2) >= 9) this.lines.push(y);
     }
     for (const line of this.lines) {
       const band = { line, top: line - o.rowH + 2, front: line - 2 };
-      if (this.halfW(band.front) >= 6) this.bands.push(band);
+      if (this.halfW(band.front) >= 9) this.bands.push(band);
     }
     const pw = o.plazaW;
     this.plaza = { x0: ax - (pw >> 1), y0: this.y0 - 2 - o.plazaH, x1: ax - (pw >> 1) + pw - 1, y1: this.y0 - 2 };
@@ -812,7 +917,7 @@ class Town {
 
   halfW(y: number): number {
     const t = (y - this.g.ay) / this.ry;
-    return Math.max(0, this.g.R * 1.1 * Math.sqrt(Math.max(0, 1 - t * t)));
+    return Math.max(0, this.g.R * 1.02 * Math.pow(Math.max(0, 1 - t ** 4), 0.25));
   }
 
   bandAt(line: number): number {
@@ -832,7 +937,7 @@ class Town {
     const { ax } = g;
     for (const y of lines) {
       const hw = Math.round(this.halfW(y)) + 1;
-      g.road(ax - hw, y, ax + hw, y, 2, y === this.y0);
+      g.road(ax - hw, y, ax + hw, y, STREET_W, y === this.y0);
     }
     const top = lines[0];
     const bot = lines[lines.length - 1];
@@ -847,9 +952,9 @@ class Town {
         for (const s of [-1, 1])
           for (let bi = 0; bi < this.bands.length; bi++) {
             const b = this.bands[bi];
-            if (this.halfW(b.top) < sx + 4 || this.halfW(b.front) < sx + 4) continue;
-            g.road(ax + s * sx, b.top - 1, ax + s * sx, b.line, 2);
-            this.block(bi, ax + s * sx - 2, ax + s * sx + 1);
+            if (this.halfW(b.top) < sx + 8 || this.halfW(b.front) < sx + 8) continue;
+            g.road(ax + s * sx, b.top - 1, ax + s * sx, b.line, STREET_W);
+            this.block(bi, ax + s * sx - 2, ax + s * sx + 2);
           }
     const p = this.plaza;
     g.plazaRect(p.x0, p.y0, p.x1, p.y1);
@@ -900,10 +1005,10 @@ class Town {
         for (let guard = 0; guard < 40; guard++) {
           const room = leftSide ? cur - a + 1 : c - cur + 1;
           if (room < 5) break;
-          const xc = leftSide ? cur - 4 : cur + 4;
-          const spec = o.build?.(xc, b.front, room, b.front - b.top + 1, this.district(xc, b.front));
+          const xc = leftSide ? cur - 8 : cur + 8;
+          const spec = room >= HOUSE_W[0] ? o.build?.(xc, b.front, room, b.front - b.top + 1, this.district(xc, b.front)) : null;
           if (!spec || spec.w > room) {
-            if (o.filler && room >= 3) o.filler(leftSide ? cur - Math.min(room, 5) + 1 : cur, b.front, Math.min(room, 5));
+            if (o.filler && room >= 3) o.filler(leftSide ? cur - Math.min(room, 13) + 1 : cur, b.front, Math.min(room, 13));
             break;
           }
           const x = leftSide ? cur - spec.w + 1 : cur;
@@ -923,23 +1028,53 @@ class Town {
    * Reserve a landmark centred on x in band `bi` (it may rise into the band above, which is
    * kept clear over the same span) and add it to the town.
    */
-  landmark(bi: number, x: number, spec: Omit<Bld, "x" | "y">): Bld | null {
+  landmark(bi: number, x: number, spec: Omit<Bld, "x" | "y">, height = bldHeight(spec, this.g.style)): Bld | null {
     const b = this.bands[bi];
-    if (!b) return null;
+    if (!b || !this.fits(bi, x, spec.w, height)) return null;
     const x0 = Math.round(x - spec.w / 2);
     const x1 = x0 + spec.w - 1;
-    for (const [a, c] of this.blocked.get(bi) ?? []) if (!(x1 + 1 < a || x0 - 1 > c) && !(a >= x0 - 3 && c <= x1 + 3 && c - a <= 4)) return null;
     this.block(bi, x0 - 2, x1 + 2);
-    const tall = spec.d + spec.h + 4 > this.o.rowH - 2;
-    if (tall) this.block(bi - 1, x0 - 1, x1 + 1);
-    const bld: Bld = { ...spec, x: x0, y: b.front };
+    // Rising above its lot: keep the bands above clear over the same span.
+    for (let k = 1; k <= this.above(bi, height); k++) this.block(bi - k, x0 - 1, x1 + 1);
+    const bld: Bld = { ...spec, x: x0, y: b.front, landmark: true, rise: height };
     this.g.blds.push(bld);
     this.g.art.districts[spec.district] = (this.g.art.districts[spec.district] ?? 0) + 1;
     return bld;
   }
 
+  /** How many bands above band `bi` a building `height` px tall reaches into. */
+  private above(bi: number, height: number): number {
+    const b = this.bands[bi];
+    const lotH = b.front - b.top + 1;
+    let k = 0;
+    while (height > lotH + k * this.o.rowH) k++;
+    return k;
+  }
+
+  /**
+   * Can a landmark `w` wide and `height` tall stand centred on x in band `bi`? Its own band and
+   * every band it rises into must be free over its span (a street or the avenue may pass under it).
+   */
+  fits(bi: number, x: number, w: number, height: number): boolean {
+    const x0 = Math.round(x - w / 2);
+    const x1 = x0 + w - 1;
+    const hw = Math.floor(this.halfW(this.bands[bi].front));
+    if (x0 < this.g.ax - hw || x1 > this.g.ax + hw) return false;
+    const n = this.above(bi, height);
+    for (let k = 0; k <= n; k++) {
+      if (k > 0 && bi - k < 0) break;
+      for (const [a, c] of this.blocked.get(bi - k) ?? []) {
+        if (x1 + 1 < a || x0 - 1 > c) continue;
+        // Streets and the avenue (narrow blocks) may run under a landmark's span.
+        if (a >= x0 - 3 && c <= x1 + 3 && c - a <= 8) continue;
+        return false;
+      }
+    }
+    return true;
+  }
+
   /** A band and x for a special in the wanted direction (−1 west, +1 east, 0 either). */
-  spot(side: number, w: number, preferNorth = false): { bi: number; x: number } | null {
+  spot(side: number, w: number, preferNorth = false, height = 0): { bi: number; x: number } | null {
     const order = this.bands.map((_, i) => i);
     if (preferNorth) order.sort((a, b) => this.bands[a].line - this.bands[b].line);
     else order.sort((a, b) => Math.abs(this.bands[a].line - this.y0) - Math.abs(this.bands[b].line - this.y0));
@@ -948,9 +1083,13 @@ class Town {
         if (c - a + 1 < w + 2) continue;
         if (side < 0 && a > this.g.ax) continue;
         if (side > 0 && c < this.g.ax) continue;
-        // Next to the avenue end of the interval.
-        const x = side < 0 || c < this.g.ax ? c - Math.ceil(w / 2) - 1 : a + Math.floor(w / 2) + 1;
-        return { bi, x };
+        // Next to the avenue end of the interval, else anywhere along it that fits.
+        const near = side < 0 || c < this.g.ax;
+        const first = near ? c - Math.ceil(w / 2) - 1 : a + Math.floor(w / 2) + 1;
+        for (let k = 0; k <= c - a - w; k += 2) {
+          const x = near ? first - k : first + k;
+          if (this.fits(bi, x, w, height)) return { bi, x };
+        }
       }
     }
     return null;
@@ -960,35 +1099,29 @@ class Town {
 /** Ordinary house spec for a lot (style kit; sizes from citystyles.json). */
 function houseSpec(g: Gen, district: string, maxW: number, maxH: number): Omit<Bld, "x" | "y"> | null {
   const { sd, rnd, tier, style } = g;
+  maxH = Math.min(maxH, HOUSE_MAX_H);
   const roofs = sd.roofs[tier - 1];
   let roof = roofs[Math.floor(rnd() * roofs.length)];
-  if (roof === "tower" && rnd() < 0.6) roof = roofs[0];
   const hp = sd.house;
   let w = hp.w[0] + Math.floor(rnd() * (hp.w[1] - hp.w[0] + 1));
-  if (roof === "tent") w = 6 + Math.floor(rnd() * 4);
-  if (roof === "tower") w = 5;
+  if (roof === "tent") w = 14 + Math.floor(rnd() * 5);
   if (w > maxW) w = maxW;
-  if (w < 5) return null;
+  if (w < HOUSE_W[0]) return null;
   const d = hp.d[0] + Math.floor(rnd() * (hp.d[1] - hp.d[0] + 1));
   let h = hp.h[0] + Math.floor(rnd() * (hp.h[1] - hp.h[0] + 1)) + (district === "market" && tier >= 3 ? 1 : 0);
-  if (roof === "tent") h = 2 + Math.floor(rnd() * 3);
-  if (roof === "tower") h += 2;
-  // Keep the whole sprite (walls, roof, ridge, chimney) inside the lot.
-  const ext = (rf: Roof) => (rf === "spire" ? Math.max(4, w) : rf === "cone" || rf === "tower" ? w : rf === "dome" ? Math.ceil(w / 2) : 2);
-  while (h > 3 && d + h + ext(roof) > maxH) h--;
-  if (d + h + ext(roof) > maxH && roof !== roofs[0]) {
-    // Too tall for the lot: fall back to the style's plain roof.
-    roof = roofs[0];
-    if (w < hp.w[0]) w = Math.min(maxW, hp.w[0]);
-  }
-  while (h > 2 && d + h + ext(roof) > maxH) h--;
-  if (d + h + ext(roof) > maxH) return null;
+  if (roof === "tent") h = 4 + Math.floor(rnd() * 3);
+  // Keep the whole sprite (walls, roof, ridge) inside the lot and within house height.
+  const tall = (rf: Roof) => d + h + roofExtra(rf, w, d, style);
+  while (h > 4 && tall(roof) > maxH) h--;
+  if (tall(roof) > maxH && roof !== roofs[0]) roof = roofs[0];
+  while (h > 3 && tall(roof) > maxH) h--;
+  if (tall(roof) > maxH) return null;
   const dunes = style === "dunewalkers";
   return {
     w, d, h, roof, ramp: rnd() < 0.3 ? 1 : 0, mirror: rnd() < 0.5, district,
     light: dunes ? tier >= 3 && rnd() < 0.8 : rnd() < 0.2,
-    chimney: (district === "craft" || rnd() < 0.25) && (roof === "gable" || roof === "hip") && d + h + 4 <= maxH,
-    windcatcher: dunes && roof === "flat" && tier >= 2 && rnd() < 0.4 && d + h + 6 <= maxH,
+    chimney: (district === "craft" || rnd() < 0.25) && (roof === "gable" || roof === "hip") && tall(roof) + 3 <= maxH,
+    windcatcher: dunes && roof === "flat" && tier >= 2 && rnd() < 0.4 && tall(roof) + 6 <= maxH,
     garden: dunes && tier >= 3 && rnd() < 0.5,
     arch: dunes,
     wallTone: dunes && tier >= 2 && roof !== "tent" ? (rnd() < 0.2 ? 1 : rnd() < 0.2 ? 2 : 0) : style === "tidewrights" ? (rnd() < 0.5 ? 2 : 0) : 0,
@@ -997,20 +1130,25 @@ function houseSpec(g: Gen, district: string, maxW: number, maxH: number): Omit<B
   };
 }
 
-/** Landmark specs per style (4–6 tiles wide; never taller than about 6 tiles). */
+/** Landmark specs per style (28–44 px; a big landmark is two to three houses wide). */
 function landmarkSpec(g: Gen, kind: string): Omit<Bld, "x" | "y"> | null {
   const { style, tier } = g;
   const dunes = style === "dunewalkers";
   const ash = style === "ashborn";
-  const big = tier >= 5 ? 2 : 0;
+  const big = tier >= 5 ? 4 : 0;
   switch (kind) {
-    case "temple": return { w: 13 + big, d: 4, h: 5, roof: dunes ? "dome" : ash ? "spire" : style === "greenfolk" ? "cone" : "hip", ramp: 1, mirror: false, district: "temple", columns: !ash, light: true };
-    case "hall": return { w: 15 + big, d: 4, h: 5, roof: dunes ? "dome" : ash ? "flat" : "gable", ramp: dunes ? 1 : 0, mirror: false, district: "market", columns: true, light: true };
-    case "library": return { w: 11, d: 3, h: 5, roof: dunes ? "dome" : ash ? "flat" : "hip", ramp: 1, mirror: true, district: "temple", light: true };
-    case "forge": return { w: 9, d: 3, h: 4, roof: dunes || ash ? "flat" : "gable", ramp: 0, mirror: false, district: "craft" };
-    case "observatory": return { w: 7, d: 3, h: 9, roof: "flat", ramp: 1, mirror: false, district: "temple", light: true };
+    case "temple": return { w: 28 + big, d: 7, h: 9, roof: dunes ? "dome" : ash ? "spire" : style === "greenfolk" ? "cone" : "hip", ramp: 1, mirror: false, district: "temple", columns: !ash, light: true };
+    case "hall": return { w: 32 + big, d: 7, h: 9, roof: dunes ? "dome" : ash ? "flat" : "gable", ramp: dunes ? 1 : 0, mirror: false, district: "market", columns: true, light: true };
+    case "library": return { w: 28, d: 6, h: 10, roof: dunes ? "dome" : ash ? "flat" : "hip", ramp: 1, mirror: true, district: "temple", light: true };
+    case "forge": return { w: 28, d: 6, h: 9, roof: dunes || ash ? "flat" : "gable", ramp: 0, mirror: false, district: "craft" };
+    case "observatory": return { w: 14, d: 4, h: 20, roof: "flat", ramp: 1, mirror: false, district: "temple", light: true };
   }
   return null;
+}
+
+/** Pixel height of a building above its front row (walls, roof rows and roof). */
+function bldHeight(b: Omit<Bld, "x" | "y">, style: CityStyle): number {
+  return b.rise ?? b.d + b.h + roofExtra(b.roof, b.w, b.d, style);
 }
 
 /** Decorate a placed landmark (steps, hearth, dome, lights, flags). */
@@ -1021,29 +1159,38 @@ function dressLandmark(g: Gen, kind: string, b: Bld) {
   switch (kind) {
     case "temple":
       g.art.lights.push({ x: b.x + (b.w >> 1), y: b.y - 2, c: g.style === "greenfolk" ? "#7affc8" : "#ffe27a", r: 2 });
-      g.post.push(() => { for (let xx = b.x; xx < b.x + b.w; xx++) g.r.set(xx, b.y + 1, P[WL], K.Detail); });
+      // Steps: two pale rows, the lower one wider.
+      g.post.push(() => {
+        for (let xx = b.x + 2; xx < b.x + b.w - 2; xx++) g.r.set(xx, b.y + 1, P[WL], K.Detail);
+        for (let xx = b.x; xx < b.x + b.w; xx++) g.r.set(xx, b.y + 2, P[WM], K.Detail);
+      });
       break;
     case "hall":
-      g.flag(b.x + b.w - 1, b.y - b.h - b.d, 5, true);
+      g.flag(b.x + b.w - 2, b.y - b.h - b.d - 1, 8, true);
       break;
     case "forge": {
-      const cx = b.x + b.w - 2;
+      const cx = b.x + b.w - 5;
       g.post.push(() => {
-        g.r.rect(cx, b.y - b.h - b.d - 3, 2, 4, P[WD], K.Wall);
-        g.r.set(cx, b.y - b.h - b.d - 3, P[WM], K.Wall);
-        g.r.set(b.x + 1, b.y, S.fire[0], K.Detail);
-        g.r.set(b.x + 1, b.y - 1, S.fire[1], K.Detail);
+        g.r.rect(cx, b.y - b.h - b.d - 5, 3, 6, P[WD], K.Wall);
+        g.r.rect(cx, b.y - b.h - b.d - 5, 3, 1, P[WM], K.Wall);
+        // Open forge mouth and an anvil.
+        g.r.rect(b.x + b.w - 8, b.y - 3, 4, 4, P[WIN], K.Wall);
+        g.r.rect(b.x + b.w - 7, b.y - 1, 2, 2, S.fire[0], K.Detail);
+        g.r.set(b.x + b.w - 7, b.y - 2, S.fire[1], K.Detail);
       });
-      g.art.smoke.push({ x: cx, y: b.y - b.h - b.d - 4 });
-      g.art.lights.push({ x: b.x + 1, y: b.y - 1, c: "#ff8a2a", r: 2 });
+      g.art.smoke.push({ x: cx + 1, y: b.y - b.h - b.d - 6 });
+      g.art.lights.push({ x: b.x + b.w - 6, y: b.y - 1, c: "#ff8a2a", r: 2 });
       break;
     }
     case "observatory":
       g.post.push(() => {
-        g.dome(b.x + 3, b.y - b.h - 1, 2.5);
-        g.r.set(b.x + 4, b.y - b.h - 3, P[WIN], K.Detail);
+        const cx = b.x + (b.w - 1) / 2;
+        g.dome(cx, b.y - b.h - b.d, 5.5);
+        // The telescope slot.
+        g.r.set(Math.round(cx) + 1, b.y - b.h - b.d - 3, P[WIN], K.Detail);
+        g.r.set(Math.round(cx) + 2, b.y - b.h - b.d - 4, P[WIN], K.Detail);
       });
-      g.art.lights.push({ x: b.x + 3, y: b.y - b.h - 3, c: "#a8d8ff", r: 1.5 });
+      g.art.lights.push({ x: b.x + (b.w >> 1), y: b.y - b.h - b.d - 3, c: "#a8d8ff", r: 1.5 });
       break;
   }
 }
@@ -1055,38 +1202,41 @@ function placeLandmarks(g: Gen, t: Town, skip: string[] = []) {
   for (const kind of list) {
     const spec = landmarkSpec(g, kind);
     if (!spec) continue;
-    const s = t.spot(side[kind] ?? 0, spec.w, kind === "temple" || kind === "observatory");
+    const s = t.spot(side[kind] ?? 0, spec.w, kind === "temple" || kind === "observatory", bldHeight(spec, g.style));
     if (!s) continue;
     const b = t.landmark(s.bi, s.x, spec);
     if (b) dressLandmark(g, kind, b);
   }
 }
 
-/** One market stall: a striped awning on two posts, goods on the counter. */
+/** One market stall (8 px): a striped awning on two posts, goods on the counter. */
 function stall(g: Gen, sx: number, sy: number) {
-  g.take(sx - 1, sy - 2, sx + 4, sy);
-  g.art.lights.push({ x: sx + 1, y: sy - 1, c: "#ffc060", r: 1.5 });
+  g.take(sx - 1, sy - 5, sx + 8, sy + 1);
+  g.art.lights.push({ x: sx + 3, y: sy - 2, c: "#ffc060", r: 1.5 });
   if (g.lod) return;
   g.post.push(() => {
-    for (let xx = 0; xx < 4; xx++) {
-      g.r.set(sx + xx, sy - 2, xx % 2 ? g.P[AC] : g.P[AC2], K.Roof);
-      g.r.set(sx + xx, sy - 1, xx % 2 ? g.P[RD] : g.P[WL], K.Roof);
-    }
-    g.r.set(sx, sy, g.P[WD], K.Detail);
-    g.r.set(sx + 3, sy, g.P[WD], K.Detail);
-    g.r.set(sx + 1, sy, S.crop[1], K.Detail);
-    g.r.set(sx + 2, sy, S.flower[0], K.Detail);
+    const { r, P } = g;
+    // Awning: two striped rows, the front one scalloped.
+    for (let xx = -1; xx < 8; xx++) r.set(sx + xx, sy - 5, ((xx + 8) >> 1) % 2 ? P[AC] : P[AC2], K.Roof);
+    for (let xx = 0; xx < 7; xx++) r.set(sx + xx, sy - 4, ((xx + 8) >> 1) % 2 ? P[AC] : P[AC2], K.Roof);
+    for (let xx = 0; xx < 7; xx += 2) r.set(sx + xx, sy - 3, ((xx + 8) >> 1) % 2 ? P[AC] : P[AC2], K.Roof);
+    // Posts and counter with goods.
+    for (let yy = sy - 3; yy <= sy; yy++) { r.set(sx, yy, P[WD], K.Detail); r.set(sx + 6, yy, P[WD], K.Detail); }
+    for (let xx = sx; xx <= sx + 6; xx++) r.set(xx, sy - 1, P[WM], K.Detail);
+    const goods = [S.crop[1], S.flower[0], S.leaf[2], P[AC], S.crop[0]];
+    for (let xx = 1; xx < 6; xx++) r.set(sx + xx, sy - 2, goods[(xx + sx) % goods.length], K.Detail);
+    r.rect(sx + 1, sy, 5, 1, P[WD], K.Detail);
   });
 }
 
 /** Market stalls along the plaza's south edge (the bazaar). */
 function stalls(g: Gen, t: Town, n: number) {
   const p = t.plaza;
-  const fit = Math.floor((p.x1 - p.x0 - 1) / 6);
+  const fit = Math.floor((p.x1 - p.x0 - 2) / 10);
   const m = Math.min(n, fit);
   // Centred row, leaving the middle open for the avenue.
-  const x0 = Math.round(g.ax - (m * 6 - 2) / 2);
-  for (let k = 0; k < m; k++) stall(g, x0 + k * 6, p.y1 - 1);
+  const x0 = Math.round(g.ax - (m * 10 - 2) / 2);
+  for (let k = 0; k < m; k++) stall(g, x0 + k * 10, p.y1 - 1);
   if (m) g.art.specials.push("market");
 }
 
@@ -1094,20 +1244,20 @@ function stalls(g: Gen, t: Town, n: number) {
 function lamps(g: Gen, t: Town) {
   if (g.tier < 2) return;
   for (const y of t.lines) {
-    g.lamp(g.ax - (g.avenueW >> 1) - 2, y - 2);
-    g.lamp(g.ax + (g.avenueW >> 1) + 2, y - 2);
+    g.lamp(g.ax - (g.avenueW >> 1) - 3, y - 2);
+    g.lamp(g.ax + (g.avenueW >> 1) + 3, y - 2);
   }
   g.lamp(t.plaza.x0, t.plaza.y0);
   g.lamp(t.plaza.x1, t.plaza.y0);
 }
 
-/** A tree of the style's kind in a gap. */
+/** A tree in a gap: 10–18 px tall, canopy as wide as the gap allows. */
 function gapTree(g: Gen) {
   return (x: number, y: number, w: number) => {
-    if (w < 3) return;
-    const s = w >= 5 ? 2 : 1;
+    if (w < 9) return;
+    const s = w >= 13 ? 6 : w >= 11 ? 5 : 4;
     g.trees.push({ x: x + (w >> 1), y, s });
-    g.take(x, y - 2 * s - 1, x + w - 1, y);
+    g.take(x, y - 2 * s - 3, x + w - 1, y);
   };
 }
 
@@ -1115,59 +1265,71 @@ function gapTree(g: Gen) {
 function layoutStonekin(g: Gen) {
   const { ax, ay, R, tier } = g;
   g.ground(1.06);
-  const t = new Town(g, { rowH: 12, plazaW: 7 + tier * 3, plazaH: 5 + Math.min(3, tier), gap: [2, 3], sideEvery: tier >= 4 ? 26 : 0, avenue: 3 });
-  g.avenueW = 3;
+  const av = tier >= 3 ? 4 : 3;
+  const t = new Town(g, { rowH: 20, plazaW: 9 + tier * 5, plazaH: 9 + Math.min(3, tier), gap: [2, 4], sideEvery: tier >= 4 ? 44 : 0, avenue: av });
+  g.avenueW = av;
   t.streets();
-  // Keep (castle tower) north of the plaza from tier 2.
+  // The keep (a crenellated stone tower) north of the plaza.
   const nb = t.bandAt(t.y0) - 1;
   if (nb >= 0) {
-    const keep = t.landmark(nb, ax, { w: tier >= 2 ? 9 : 7, d: tier >= 2 ? 4 : 3, h: 5 + Math.min(3, tier - 1), roof: "tower", ramp: 0, mirror: false, district: "temple", light: true });
-    if (keep) g.flag(keep.x + 4, keep.y - keep.h - keep.d - 1, 5, true);
+    const keep = t.landmark(nb, ax, { w: 20 + 2 * Math.min(4, tier), d: 6, h: 12 + 2 * Math.min(2, tier - 1), roof: "tower", ramp: 0, mirror: false, district: "temple", light: true });
+    if (keep) g.flag(keep.x + (keep.w >> 1), keep.y - keep.h - keep.d - 1, 8, true);
   }
-  g.flag(ax, t.plaza.y1 - 1, 6, true);
+  g.flag(ax + 4, t.plaza.y1 - 1, 9, true);
   placeLandmarks(g, t);
   if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, 1 + tier);
   t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
-  t.o.filler = (x, y, w) => { if (w >= 3 && g.rnd() < 0.35) gapTree(g)(x, y, w); };
+  t.o.filler = (x, y, w) => { if (g.rnd() < 0.2) gapTree(g)(x, y, w); };
   t.fill();
   lamps(g, t);
   if (tier >= 2) {
-    // Crenellated wall around the grid, corner towers, a south gate on the avenue.
-    const hw = Math.round(R * 1.08) + 3;
-    const top = t.bands.length ? t.bands[0].top - 3 : ay - R;
-    const bot = t.lines[t.lines.length - 1] + 3;
+    // Crenellated wall around the grid, corner towers, a gatehouse on the avenue.
+    const hw = Math.round(R * 1.05) + 5;
+    const top = t.bands.length ? t.bands[0].top - 4 : ay - R;
+    const bot = t.lines[t.lines.length - 1] + 4;
     const r = g.r;
     const wall = g.P[WM];
     const wl = g.P[WL];
-    g.take(ax - hw - 1, top - 1, ax + hw + 1, top + 1);
+    const wd = g.P[WD];
+    g.take(ax - hw - 1, top - 2, ax + hw + 1, top + 1);
     g.post.push(() => {
       for (let x = -hw; x <= hw; x++) {
         r.set(ax + x, top, wall, K.Wall);
-        if (((x + hw) & 1) === 0) r.set(ax + x, top - 1, wl, K.Wall);
-        if (Math.abs(x) <= 2) continue; // gate
-        r.set(ax + x, bot, wl, K.Wall);
-        r.set(ax + x, bot + 1, g.P[WD], K.Wall);
-        if (((x + hw) & 1) === 0) r.set(ax + x, bot - 1, wl, K.Wall);
+        r.set(ax + x, top + 1, wd, K.Wall);
+        if (((x + hw) % 3) !== 2) r.set(ax + x, top - 1, wl, K.Wall);
+        if (Math.abs(x) <= 4) continue; // gate
+        r.set(ax + x, bot - 1, wl, K.Wall);
+        r.set(ax + x, bot, wall, K.Wall);
+        r.set(ax + x, bot + 1, wd, K.Wall);
+        if (((x + hw) % 3) !== 2) r.set(ax + x, bot - 2, wl, K.Wall);
       }
       for (let y = top; y <= bot + 1; y++) {
         r.set(ax - hw, y, wl, K.Wall);
-        r.set(ax + hw, y, g.P[WD], K.Wall);
+        r.set(ax - hw + 1, y, wall, K.Wall);
+        r.set(ax + hw - 1, y, wall, K.Wall);
+        r.set(ax + hw, y, wd, K.Wall);
       }
-      const th = tier >= 4 ? 7 : 5;
-      for (const [tx, ty] of [[ax - hw - 1, top], [ax + hw - 1, top], [ax - hw - 1, bot + 1], [ax + hw - 1, bot + 1]]) {
-        r.rect(tx, ty - th, 3, th + 1, wall, K.Wall);
-        r.set(tx, ty - th, wl, K.Wall);
-        r.set(tx + 2, ty - th, wl, K.Wall);
-        r.set(tx + 2, ty - th + 1, g.P[WD], K.Wall);
-        r.set(tx + 1, ty - th + 2, g.P[WIN], K.Wall);
+      const th = tier >= 4 ? 13 : 10;
+      for (const [tx, ty] of [[ax - hw - 2, top + 1], [ax + hw - 3, top + 1], [ax - hw - 2, bot + 1], [ax + hw - 3, bot + 1]]) {
+        r.rect(tx, ty - th, 6, th + 1, wall, K.Wall);
+        r.rect(tx, ty - th, 1, th + 1, wl, K.Wall);
+        r.rect(tx + 5, ty - th, 1, th + 1, wd, K.Wall);
+        for (let k = 0; k < 6; k += 2) r.set(tx + k, ty - th - 1, wl, K.Wall);
+        r.rect(tx + 2, ty - th + 3, 2, 2, g.P[WIN], K.Wall);
       }
-      r.rect(ax - 4, bot - 4, 2, 6, wall, K.Wall);
-      r.rect(ax + 3, bot - 4, 2, 6, wall, K.Wall);
-      r.rect(ax - 4, bot - 5, 9, 2, wl, K.Wall);
+      // Gatehouse: two towers and an arch over the avenue.
+      for (const gx of [ax - 7, ax + 4]) {
+        r.rect(gx, bot - 9, 4, 11, wall, K.Wall);
+        r.rect(gx, bot - 9, 1, 11, wl, K.Wall);
+        r.set(gx + 1, bot - 10, wl, K.Wall);
+        r.set(gx + 3, bot - 10, wl, K.Wall);
+      }
+      r.rect(ax - 7, bot - 9, 15, 3, wl, K.Wall);
+      r.rect(ax - 3, bot - 6, 7, 1, wd, K.Wall);
     });
-    g.art.lights.push({ x: ax - 3, y: bot - 3, c: "#ffb050", r: 1.5 });
-    g.art.lights.push({ x: ax + 3, y: bot - 3, c: "#ffb050", r: 1.5 });
-    if (tier >= 4) for (const sx of [-1, 1]) g.art.flags.push({ x: ax + sx * hw, y: top - 8, big: false });
+    g.art.lights.push({ x: ax - 6, y: bot - 5, c: "#ffb050", r: 1.5 });
+    g.art.lights.push({ x: ax + 5, y: bot - 5, c: "#ffb050", r: 1.5 });
+    if (tier >= 4) for (const sx of [-1, 1]) g.art.flags.push({ x: ax + sx * (hw - 1), y: top - 16, big: false });
   }
   g.art.avenue = { x0: ax, y0: t.y0, x1: ax, y1: t.lines[t.lines.length - 1] };
 }
@@ -1176,49 +1338,58 @@ function layoutTidewrights(g: Gen) {
   const { ax, ay, R, tier, vx, vy } = g;
   g.coastal = true;
   g.ground(1.04);
-  const t = new Town(g, { rowH: 12, plazaW: 5 + tier * 3, plazaH: 4 + Math.min(3, tier), gap: [2, 3], sideEvery: tier >= 4 ? 26 : 0, avenue: 2 });
-  g.avenueW = 2;
+  const t = new Town(g, { rowH: 20, plazaW: 8 + tier * 4, plazaH: 8 + Math.min(3, tier), gap: [2, 4], sideEvery: tier >= 4 ? 44 : 0, avenue: 3 });
+  g.avenueW = 3;
   t.streets();
-  g.flag(ax + 1, t.plaza.y1 - 1, 6, true);
+  g.flag(ax + 3, t.plaza.y1 - 1, 9, true);
   placeLandmarks(g, t);
   if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
   t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
-  t.o.filler = (x, y, w) => { if (w >= 4 && g.rnd() < 0.25) gapTree(g)(x, y, w); };
+  t.o.filler = (x, y, w) => { if (g.rnd() < 0.5) gapTree(g)(x, y, w); };
   t.fill();
   lamps(g, t);
-  // Harbour: a pier out from the town edge toward the water, boats moored along it, and a
-  // lighthouse at its end (never taller than about six tiles).
-  const len = Math.round(R * 0.75);
-  const px = Math.round(ax + vx * (R * 1.02));
-  const py = Math.round(ay + vy * (R * 0.82));
+  // Harbour: a plank pier from the town edge toward the water, boats moored along it, and a
+  // lighthouse at its end (28–40 px).
+  const len = Math.round(R * 0.85);
+  const px = Math.round(ax + vx * (R * 1.06));
+  const py = Math.round(ay + vy * (R * 0.9));
   if (!g.lod) {
     for (let k = 0; k < len; k++) {
       const xx = px + vx * k;
       const yy = py + vy * k;
-      for (let j = -1; j <= 1; j++) g.r.set(xx + (vx ? 0 : j), yy + (vy ? 0 : j), j === 1 ? g.P[WD] : g.P[TRIM], K.Detail);
+      for (let j = -2; j <= 2; j++) {
+        const c = j === 2 ? g.P[WD] : j === -2 ? g.P[WL] : (k + j) % 4 === 0 ? g.P[WD] : g.P[TRIM];
+        g.r.set(xx + (vx ? 0 : j), yy + (vy ? 0 : j), c, K.Detail);
+      }
+      if (k % 6 === 3) for (const j of [-3, 3]) g.r.set(xx + (vx ? 0 : j), yy + (vy ? 0 : j), g.P[WD], K.Detail);
     }
     const boats = Math.min(4, 1 + tier);
     for (let s = 0; s < boats; s++) {
-      const k = len - 3 - s * 6;
-      if (k < 2) break;
+      const k = len - 6 - s * 13;
+      if (k < 4) break;
       const side = s % 2 ? -1 : 1;
-      g.art.boats.push({ x: px + vx * k + (vx ? 0 : side * 5), y: py + vy * k + (vx ? side * 4 : 0), s: tier >= 4 && s === 0 ? 2 : 1 });
+      g.art.boats.push({ x: px + vx * k + (vx ? 0 : side * 11), y: py + vy * k + (vx ? side * 9 : 0), s: tier >= 4 && s === 0 ? 2 : 1 });
     }
   }
   g.art.specials.push("harbor");
-  const lx = px + vx * (len + 1);
-  const ly = py + vy * (len + 1);
-  const tall = Math.min(22, 10 + tier * 2);
+  const lx = px + vx * (len + 2);
+  const ly = py + vy * (len + 2);
+  const tall = Math.min(40, 24 + tier * 3);
   g.post.push(() => {
-    g.r.rect(lx - 2, ly - 1, 5, 2, g.P[WD], K.Wall);
-    for (let y = 1; y < tall; y++) {
+    g.r.rect(lx - 4, ly - 2, 9, 3, g.P[WD], K.Wall);
+    g.r.rect(lx - 4, ly - 2, 9, 1, g.P[WM], K.Wall);
+    for (let y = 2; y < tall; y++) {
       const band = (y >> 2) & 1;
-      for (let x = -1; x <= 1; x++) g.r.set(lx + x, ly - y, x > 0 ? (band ? g.P[BD] : g.P[WM]) : band ? g.P[BM] : g.P[WL], K.Wall);
+      const half = y < tall * 0.5 ? 2 : 1;
+      for (let x = -half; x <= half; x++) g.r.set(lx + x, ly - y, x > 0 ? (band ? g.P[BD] : g.P[WM]) : band ? g.P[BM] : g.P[WL], K.Wall);
     }
-    g.r.rect(lx - 1, ly - tall - 1, 3, 2, g.P[AC], K.Detail);
-    g.r.set(lx, ly - tall - 2, g.P[TRIM], K.Detail);
+    g.r.rect(lx - 2, ly - tall - 2, 5, 3, g.P[AC], K.Detail);
+    g.r.set(lx, ly - tall - 1, g.P[AC2], K.Detail);
+    g.r.rect(lx - 3, ly - tall + 1, 7, 1, g.P[OUT], K.Detail);
+    g.r.rect(lx - 1, ly - tall - 3, 3, 1, g.P[BD], K.Detail);
+    g.r.set(lx, ly - tall - 4, g.P[TRIM], K.Detail);
   });
-  if (!g.lod) g.art.lights.push({ x: lx, y: ly - tall, c: "#fff3a8", r: 3 });
+  if (!g.lod) g.art.lights.push({ x: lx, y: ly - tall - 1, c: "#fff3a8", r: 3 });
   g.art.avenue = { x0: ax - R * 0.8, y0: t.y0, x1: ax + R * 0.8, y1: t.y0 };
 }
 
@@ -1226,70 +1397,79 @@ function layoutGreenfolk(g: Gen) {
   const { ax, ay, tier } = g;
   // Forest town: earth paths on the grid, a tree in most gaps, the shrine in a clearing.
   g.ground(1.04);
-  const t = new Town(g, { rowH: 12, plazaW: 5 + tier * 3, plazaH: 4 + Math.min(3, tier), gap: [3, 5], sideEvery: 0, avenue: 2 });
-  g.avenueW = 2;
+  const t = new Town(g, { rowH: 20, plazaW: 8 + tier * 4, plazaH: 8 + Math.min(3, tier), gap: [4, 11], sideEvery: 0, avenue: 3 });
+  g.avenueW = 3;
   t.streets();
+  const sy = t.plaza.y1 - 1;
   g.post.push(() => {
     if (g.lod) return;
-    g.r.rect(ax - 1, t.plaza.y1 - 5, 3, 5, g.P[AC2], K.Wall);
-    g.r.set(ax, t.plaza.y1 - 6, g.P[AC2], K.Wall);
-    g.r.set(ax + 1, t.plaza.y1 - 4, g.P[WL], K.Wall);
-    g.r.set(ax, t.plaza.y1 - 3, g.P[TRIM], K.Detail);
+    // A standing stone with a glowing rune, on a mossy base.
+    g.r.rect(ax - 2, sy - 9, 5, 10, g.P[AC2], K.Wall);
+    g.r.rect(ax - 2, sy - 9, 1, 10, g.P[WL], K.Wall);
+    g.r.rect(ax - 1, sy - 11, 3, 2, g.P[AC2], K.Wall);
+    g.r.set(ax, sy - 12, g.P[AC2], K.Wall);
+    g.r.set(ax, sy - 6, g.P[TRIM], K.Detail);
+    g.r.set(ax, sy - 5, g.P[TRIM], K.Detail);
+    g.r.rect(ax - 4, sy + 1, 9, 1, S.leaf[1], K.Leaf);
   });
-  if (!g.lod) g.art.lights.push({ x: ax, y: t.plaza.y1 - 3, c: "#7affc8", r: 2 });
+  if (!g.lod) g.art.lights.push({ x: ax, y: sy - 5, c: "#7affc8", r: 2 });
+  // A leaf banner on the clearing's edge.
+  g.flag(t.plaza.x1 - 3, t.plaza.y1, 9, tier >= 3);
   placeLandmarks(g, t);
   if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
   t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
   t.o.filler = gapTree(g);
   t.fill();
   // A ring of great trees around the town.
-  const n = 4 + tier * 2;
+  const n = 5 + tier * 2;
   for (let k = 0; k < n; k++) {
     const a = (k / n) * Math.PI * 2 + 0.2;
-    g.trees.push({ x: Math.round(ax + Math.cos(a) * (g.R + 7)), y: Math.round(ay + Math.sin(a) * (g.R + 5) * 0.8), s: 3 });
+    g.trees.push({ x: Math.round(ax + Math.cos(a) * (g.R * 1.05 + 10)), y: Math.round(ay + Math.sin(a) * (g.R * 0.9 + 10)), s: 6 + (k % 3 === 0 ? 1 : 0) });
   }
   g.art.avenue = null;
 }
 
 function layoutDunewalkers(g: Gen) {
   const { ax, ay, R, tier, rnd } = g;
-  g.ground(1.05, GL);
   if (tier === 1) {
-    // A camp: tents in a ring around the well and a small oasis pool with palms.
-    // Two rows of tents either side of the well and its pool, palms by the water.
-    g.pool(ax, ay, 4, 1.6);
-    g.art.palms.push({ x: ax - 7, y: ay + 2, h: 5 }, { x: ax + 7, y: ay + 2, h: 5 });
-    g.flag(ax - 21, ay + 9, 5, true);
-    for (const [dx, dy] of [[-17, -8], [-8, -9], [2, -9], [11, -8], [-15, 9], [6, 9]]) {
-      g.blds.push({ x: ax + dx, y: ay + dy, w: 7, d: 2, h: 3, roof: "tent", ramp: 0, mirror: false, district: "residential" });
+    // A camp: two rows of striped tents around the well and a small oasis pool with palms.
+    g.ground(1.0, GL);
+    g.pool(ax, ay + 2, 5.5, 2.2);
+    g.art.palms.push({ x: ax - 9, y: ay + 3, h: 11 }, { x: ax + 9, y: ay + 3, h: 11 });
+    g.flag(ax - 27, ay + 15, 8, true);
+    for (const [dx, dy, w] of [[-25, -6, 14], [-7, -7, 14], [11, -6, 14], [-22, 16, 15], [7, 16, 14]]) {
+      g.blds.push({ x: ax + dx, y: ay + dy, w, d: 4, h: 5, roof: "tent", ramp: 0, mirror: false, district: "residential" });
       g.art.districts.residential = (g.art.districts.residential ?? 0) + 1;
     }
-    stall(g, ax - 2, ay + 8);
+    stall(g, ax - 4, ay + 13);
     g.art.specials.push("market");
-    g.art.beasts.push({ x: ax + R + 6, y: ay + 6, key: "camel" });
-    g.art.avenue = { x0: ax - R * 0.7, y0: ay + 4, x1: ax + R * 0.7, y1: ay + 4 };
+    g.art.beasts.push({ x: ax + R + 14, y: ay + 8, key: "camel" });
+    g.art.avenue = { x0: ax - R * 0.7, y0: ay + 6, x1: ax + R * 0.7, y1: ay + 6 };
     return;
   }
+  g.ground(1.05, GL);
   // The oasis is the plaza: a reflecting pool, palms at its corners, the bazaar along its south edge.
-  const t = new Town(g, { rowH: 12, plazaW: 9 + tier * 4, plazaH: 5 + Math.min(4, tier), gap: [2, 3], sideEvery: tier >= 4 ? 26 : 0, avenue: tier >= 4 ? 3 : 2 });
-  g.avenueW = tier >= 4 ? 3 : 2;
+  const av = tier >= 4 ? 4 : 3;
+  const t = new Town(g, { rowH: 20, plazaW: 10 + tier * 6, plazaH: 10 + Math.min(4, tier), gap: [2, 4], sideEvery: tier >= 4 ? 44 : 0, avenue: av });
+  g.avenueW = av;
   t.streets();
   const p = t.plaza;
   const pcx = ax;
-  const pcy = Math.round((p.y0 + p.y1) / 2) - 1;
-  g.pool(pcx, pcy, Math.max(3, (p.x1 - p.x0) / 2 - 5), Math.max(1.4, (p.y1 - p.y0) / 2 - 2.2));
-  for (const x of [p.x0 + 2, p.x1 - 2]) g.art.palms.push({ x, y: p.y1 - 1, h: Math.min(6, p.y1 - p.y0 - 2) });
+  const pcy = Math.round((p.y0 + p.y1) / 2) - 2;
+  g.pool(pcx, pcy, Math.max(5, (p.x1 - p.x0) / 2 - 9), Math.max(2, (p.y1 - p.y0) / 2 - 3.5));
+  for (const x of [p.x0 + 4, p.x1 - 4]) g.art.palms.push({ x, y: p.y1 - 2, h: Math.min(12, p.y1 - p.y0 - 1) });
   stalls(g, t, 1 + tier);
-  // The capitol (tier 5) or the grand hall faces the oasis from the north, with flags.
+  // The capitol (tier 5) faces the oasis from the north: a colonnade, a teal dome and flags.
   const nb = t.bandAt(t.y0) - 1;
   if (tier >= 5 && nb >= 0) {
-    const cw = 23;
-    const cap = t.landmark(nb, ax, { w: cw, d: 5, h: 6, roof: "dome", ramp: 1, mirror: false, district: "market", columns: true, light: true });
+    const cw = 44;
+    const cap = t.landmark(nb, ax, { w: cw, d: 8, h: 11, roof: "dome", ramp: 1, mirror: false, district: "market", columns: true, light: true });
     if (cap) {
       g.art.specials.push("capitol");
-      g.flag(cap.x, cap.y - cap.h - cap.d - 2, 5, true);
-      g.flag(cap.x + cw - 1, cap.y - cap.h - cap.d - 2, 5, true);
-      g.art.bunting.push({ x0: cap.x, y0: cap.y - cap.h - cap.d - 7, x1: cap.x + cw - 1, y1: cap.y - cap.h - cap.d - 7 });
+      const ty = cap.y - cap.h - cap.d - 4;
+      g.flag(cap.x, ty, 8, true);
+      g.flag(cap.x + cw - 1, ty, 8, true);
+      g.art.bunting.push({ x0: cap.x, y0: ty - 8, x1: cap.x + cw - 1, y1: ty - 8 });
     }
   }
   placeLandmarks(g, t, tier >= 5 ? ["hall"] : []);
@@ -1300,76 +1480,81 @@ function layoutDunewalkers(g: Gen) {
     for (let bi = t.bandAt(t.y0) + 1; bi < t.bands.length; bi++) {
       const b = t.bands[bi];
       for (const s of [-1, 1]) {
-        const x = ax + s * 4;
-        t.block(bi, x - 1 - (s < 0 ? 4 : 0), x + 1 + (s > 0 ? 4 : 0));
+        const x = ax + s * 6;
+        t.block(bi, x - 3, x + 3);
         if (tier >= 5 && bi === t.bandAt(t.y0) + 1) {
           g.post.push(() => {
-            g.r.rect(x, b.front - 6, 2, 7, g.P[WL], K.Wall);
-            g.r.rect(x + 1, b.front - 5, 1, 6, g.P[WM], K.Wall);
-            g.r.set(x, b.front - 7, g.P[TRIM], K.Detail);
+            g.r.rect(x - 1, b.front - 11, 3, 12, g.P[WL], K.Wall);
+            g.r.rect(x + 1, b.front - 10, 1, 11, g.P[WM], K.Wall);
+            g.r.rect(x - 2, b.front, 5, 1, g.P[WD], K.Wall);
+            g.r.set(x, b.front - 12, g.P[TRIM], K.Detail);
+            g.r.set(x, b.front - 13, g.P[TRIM], K.Detail);
           });
-        } else g.art.palms.push({ x, y: b.front, h: 6 });
+        } else g.art.palms.push({ x, y: b.front, h: 11 });
       }
     }
   }
   if (tier >= 3) g.art.bunting.push({ x0: p.x0, y0: p.y0 - 1, x1: p.x1, y1: p.y0 - 1 });
-  g.flag(p.x1 - 3, p.y1, 7, true);
+  g.flag(p.x1 - 5, p.y1, 10, true);
   t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
   t.o.filler = (x, y, w) => {
     if (w < 3) return;
-    if (rnd() < 0.5) g.post.push(() => g.garden(x, y, Math.min(w, 3)));
+    if (w >= 9 && rnd() < 0.35) gapTree(g)(x, y, w);
+    else if (rnd() < 0.6) g.post.push(() => g.garden(x, y, Math.min(w, 5)));
   };
   t.fill();
   lamps(g, t);
   // Caravan yard with camels and horses (drawn live), irrigated fields and date palms outside.
-  const cx = Math.round(ax + R + 2);
-  const cy = Math.round(ay + R * 0.25);
+  const cx = Math.round(ax + R * 1.05 + 6);
+  const cy = Math.round(ay + R * 0.3);
   g.art.beasts.push({ x: cx, y: cy, key: "camel" });
-  g.art.beasts.push({ x: cx + 6, y: cy + 5, key: tier >= 3 ? "horse" : "camel" });
-  if (tier >= 4) g.art.beasts.push({ x: cx - 2, y: cy + 10, key: "camel" });
-  g.field(ax - R - 6, ay + 4, 6, 4);
+  g.art.beasts.push({ x: cx + 4, y: cy + 10, key: tier >= 3 ? "horse" : "camel" });
+  if (tier >= 4) g.art.beasts.push({ x: cx - 4, y: cy + 20, key: "camel" });
+  g.field(ax - R * 1.05 - 14, ay + 6, 10, 6);
   for (let k = 0; k < tier; k++) {
     const a = 2.2 + k * 0.7;
-    g.art.palms.push({ x: Math.round(ax + Math.cos(a) * (R * 1.1 + 7)), y: Math.round(ay + Math.sin(a) * (R * 0.9 + 6)), h: 6 });
+    g.art.palms.push({ x: Math.round(ax + Math.cos(a) * (R * 1.05 + 12)), y: Math.round(ay + Math.sin(a) * (R * 0.9 + 10)), h: 11 + (k % 2) * 2 });
   }
 }
 
 function layoutAshborn(g: Gen) {
   const { ax, tier, rnd } = g;
   g.ground(1.02, GD);
-  const t = new Town(g, { rowH: 16, plazaW: 9 + tier * 2, plazaH: 7, gap: [2, 2], sideEvery: tier >= 4 ? 22 : 0, avenue: 2 });
-  g.avenueW = 2;
+  const t = new Town(g, { rowH: 20, plazaW: 8 + tier * 4, plazaH: 10, gap: [2, 3], sideEvery: tier >= 4 ? 40 : 0, avenue: 3 });
+  g.avenueW = 3;
   t.streets();
   // Glowing vents in the plaza.
   for (let k = 0; k < 1 + Math.min(3, tier); k++) {
-    const x = Math.round(t.plaza.x0 + 2 + rnd() * (t.plaza.x1 - t.plaza.x0 - 4));
-    const y = t.plaza.y1 - 1 - Math.floor(rnd() * 2);
+    const x = Math.round(t.plaza.x0 + 3 + rnd() * (t.plaza.x1 - t.plaza.x0 - 6));
+    const y = t.plaza.y1 - 2 - Math.floor(rnd() * 3);
     g.post.push(() => {
-      g.r.set(x - 1, y, S.fire[0], K.Detail);
-      g.r.set(x, y, S.fire[1], K.Detail);
-      g.r.set(x + 1, y, S.fire[0], K.Detail);
+      g.r.rect(x - 2, y, 5, 1, S.fire[0], K.Detail);
+      g.r.rect(x - 1, y, 3, 1, S.fire[1], K.Detail);
+      g.r.set(x, y - 1, S.fire[1], K.Detail);
+      g.r.rect(x - 2, y + 1, 5, 1, g.P[OUT], K.Detail);
     });
     g.art.lights.push({ x, y, c: "#ff7a2a", r: 2 });
-    g.art.smoke.push({ x, y: y - 1 });
+    g.art.smoke.push({ x, y: y - 2 });
   }
-  // The obsidian spire north of the plaza: the tallest thing in the city, about six tiles.
+  // The obsidian spire north of the plaza: the tallest thing in the city (28–44 px).
   const nb = t.bandAt(t.y0) - 1;
+  const sh = Math.min(42, 22 + tier * 4);
   if (nb >= 0) {
-    const sp = t.landmark(nb, ax, { w: 5, d: 2, h: 4, roof: "flat", ramp: 0, mirror: false, district: "temple", light: true });
+    const sp = t.landmark(nb, ax, { w: 12, d: 3, h: 6, roof: "flat", ramp: 0, mirror: false, district: "temple", light: true }, sh + 2);
     if (sp) {
-      const sh = Math.min(24, 12 + tier * 3);
+      const cx = sp.x + 6;
       g.post.push(() => {
         for (let y = 0; y < sh; y++) {
-          const half = y < sh * 0.5 ? 2 : y < sh * 0.85 ? 1 : 0;
-          for (let x = -half; x <= half; x++) g.r.set(ax + x, sp.y - y, x === 0 && y % 5 === 2 ? g.P[RL] : x < 0 ? g.P[WM] : x > 0 ? g.P[WIN] : g.P[RD], K.Wall);
+          const half = y < sh * 0.4 ? 3 : y < sh * 0.7 ? 2 : y < sh * 0.9 ? 1 : 0;
+          for (let x = -half; x <= half; x++) g.r.set(cx + x, sp.y - sp.h - 1 - y + (y < sp.h ? 0 : 0), x === 0 && y % 6 === 3 ? g.P[RL] : x < 0 ? g.P[WM] : x > 0 ? g.P[WIN] : g.P[RD], K.Wall);
         }
         if (g.lod) return;
-        g.r.set(ax, sp.y - sh, S.fire[1], K.Detail);
+        g.r.set(cx, sp.y - sp.h - 1 - sh, S.fire[1], K.Detail);
       });
-      if (!g.lod) g.art.lights.push({ x: ax, y: sp.y - sh, c: "#ff5a1f", r: 2.5 });
+      if (!g.lod) g.art.lights.push({ x: cx, y: sp.y - sp.h - 1 - sh, c: "#ff5a1f", r: 2.5 });
     }
   }
-  g.flag(t.plaza.x1 - 2, t.plaza.y1, 7, true);
+  g.flag(t.plaza.x1 - 3, t.plaza.y1, 10, true);
   placeLandmarks(g, t);
   t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
   t.fill();
@@ -1383,8 +1568,8 @@ const LAYOUT: Record<CityStyle, (g: Gen) => void> = {
 
 function makeGen(style: CityStyle, tier: number, variant: number, dir: number, opts: ArtOpts): Gen {
   const R = TIER_R[tier];
-  const top = style === "ashborn" ? 34 + tier * 6 : 28;
-  const side = style === "tidewrights" ? R * 2 + 10 : 16;
+  const top = style === "ashborn" ? 40 + tier * 6 : 44;
+  const side = style === "tidewrights" ? R * 2 + 20 : 30;
   const w = R * 2 + side * 2;
   const h = R * 2 + side * 2 + top;
   return new Gen(style, tier, R, rand(variant * 7919 + tier * 104729 + style.length * 31 + 1), dir, w, h, Math.floor(w / 2), top + side + R, opts);
@@ -1412,10 +1597,10 @@ export function cityArt(style: CityStyle, tier: number, variant = 0, dir = 0, op
 }
 
 /** Building footprints of a city plan (wall-and-roof boxes, in sprite px) for the layout tests. */
-export function cityPlan(style: CityStyle, tier: number, variant = 0, dir = 0): { x: number; y: number; w: number; h: number }[] {
+export function cityPlan(style: CityStyle, tier: number, variant = 0, dir = 0): { x: number; y: number; w: number; h: number; tall: number; landmark: boolean }[] {
   const g = makeGen(style, Math.max(1, Math.min(5, tier)), variant, dir, { lod: true });
   LAYOUT[style](g);
-  return g.blds.map((b) => ({ x: b.x, y: b.y - b.h - b.d + 1, w: b.w, h: b.h + b.d }));
+  return g.blds.map((b) => ({ x: b.x, y: b.y - b.h - b.d + 1, w: b.w, h: b.h + b.d, tall: bldHeight(b, style), landmark: !!b.landmark }));
 }
 
 /**
@@ -1460,7 +1645,7 @@ export function ruinArt(style: CityStyle, tier: number, variant = 0, burned = fa
     const d = Math.sqrt(rnd()) * g.R;
     const tx = Math.round(g.ax + Math.cos(a) * d);
     const ty = Math.round(g.ay + Math.sin(a) * d * 0.74);
-    const s = 2 + (rnd() < 0.4 ? 1 : 0);
+    const s = 4 + (rnd() < 0.4 ? 1 : 0);
     items.push({ y: ty, f: () => g.tree(tx, ty, s) });
   }
   items.sort((a, b) => a.y - b.y);
@@ -1472,7 +1657,7 @@ export function ruinArt(style: CityStyle, tier: number, variant = 0, burned = fa
   g.outline();
   const art = g.crop();
   // Ruins keep no life: no lights, flags, boats or crops; fresh ashes still smoke.
-  return { ...art, lights: [], smoke: burned && overgrown < 0.15 ? art.smoke.slice(0, 2) : [], crops: [], laundry: [], bunting: [], avenue: null };
+  return { ...art, lights: [], smoke: burned && overgrown < 0.15 ? art.smoke.slice(0, 2) : [], crops: [], laundry: [], bunting: [], avenue: null, crowd: [] };
 }
 
 /**
@@ -1480,17 +1665,18 @@ export function ruinArt(style: CityStyle, tier: number, variant = 0, burned = fa
  * showcase): the same kit and rules as in towns.
  */
 export function houseArt(style: CityStyle, tier: number, seed: number): { w: number; h: number; px: Uint32Array } {
-  const g = new Gen(style, tier, 14, rand(seed * 2654435761 + 7), 0, 36, 48, 18, 38, {});
-  g.road(0, 40, 35, 40, 1);
+  const W = 28;
+  const H = 24;
+  const g = new Gen(style, tier, 14, rand(seed * 2654435761 + 7), 0, W, H, W >> 1, H - 3, {});
   for (let k = 0; k < 30 && !g.blds.length; k++) {
-    const spec = houseSpec(g, ["residential", "craft", "market", "temple"][seed % 4], 20, 14);
-    if (spec) g.blds.push({ ...spec, x: 18 - (spec.w >> 1), y: 38 });
+    const spec = houseSpec(g, ["residential", "craft", "market", "temple"][seed % 4], HOUSE_W[1], 17);
+    if (spec) g.blds.push({ ...spec, x: (W >> 1) - (spec.w >> 1), y: H - 3 });
   }
   g.r.px.fill(0);
   g.r.kind.fill(0);
   if (g.blds.length) g.draw(g.blds[0]);
   g.outline();
-  return { w: 36, h: 48, px: g.r.px.slice() };
+  return { w: W, h: H, px: g.r.px.slice() };
 }
 
 // ---------------------------------------------------------------- far-zoom icons

@@ -1,13 +1,11 @@
 import { pixelHalo } from "./halo";
 import { SPECIES } from "../content/species";
-import { ENT_STRIDE, Ground } from "../sim/constants";
+import { ENT_STRIDE, Feature, Ground } from "../sim/constants";
 import type { Camera } from "./camera";
 import { bake } from "./pixelart";
 import { SKY_BG } from "./palette";
 import { CREATURE_DOT, CREATURE_SPRITES } from "./sprites";
-import { PEOPLES } from "../content/peoples";
-import { citizenCanvas, citizenStyle } from "./citizenArt";
-import { FOLK_H, FOLK_W, folkFrame } from "./folkart";
+import { FOLK_CX, FOLK_FEET, FOLK_H, FOLK_W, folkFrame } from "./folkart";
 import { ANIMAL } from "../content/animals";
 import { F_IDLE, F_SLEEP } from "./animalart";
 import { microFrame } from "./microart";
@@ -22,6 +20,9 @@ interface Chunk {
   img: ImageData;
   buf: Uint32Array;
   dirty: boolean;
+  painted?: boolean;
+  /** Only ground cover changed (seasons): repainted gradually, see draw. */
+  soon?: boolean;
   /** FX_* bits found when last painted (0 = nothing animated in this chunk). */
   fx: number;
 }
@@ -50,9 +51,6 @@ export interface BrushCursor {
   shape: "circle" | "square" | "spray";
   color: string;
 }
-
-/** Zoom (CSS px per logical px) from which citizens use the 8×12 detail sprite. */
-export const DETAIL_ZOOM = 8;
 
 /** Right- and left-facing canvases for one citizen frame. */
 function folkCanvases(px: Uint32Array): { right: HTMLCanvasElement; left: HTMLCanvasElement } {
@@ -84,11 +82,9 @@ export class Renderer {
   readonly cw: number;
   readonly ch: number;
   private readonly chunks: Chunk[];
+  private lastSoon = 0;
   private readonly sprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
   private readonly armedSprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
-  /** 8×12 citizens for the closest zooms (zoom ≥ DETAIL_ZOOM); 1-tile figures otherwise. */
-  private readonly detailSprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
-  private readonly detailArmed: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
   readonly cities = new CityLayer();
   private readonly dots: string[] = [];
   /** Entity buffers: latest frame. */
@@ -152,14 +148,6 @@ export class Renderer {
         const pp = sp.people;
         this.sprites[sp.id] = [0, 1].map((f) => folkCanvases(folkFrame(pp, f)));
         this.armedSprites[sp.id] = [0, 1].map((f) => folkCanvases(folkFrame(pp, f, true)));
-        // Close-zoom detail (8×12, citizenArt.ts), built on first use.
-        const key = PEOPLES[pp].key;
-        const mk = (armed: boolean) => ([0, 1] as const).map((f) => ({
-          right: citizenCanvas(`${key}${armed ? "+armed" : ""}`, citizenStyle(key, armed), f, false),
-          left: citizenCanvas(`${key}${armed ? "+armed" : ""}`, citizenStyle(key, armed), f, true),
-        }));
-        this.detailSprites[sp.id] = mk(false);
-        this.detailArmed[sp.id] = mk(true);
       } else {
         const frames = CREATURE_SPRITES[sp.key];
         this.sprites[sp.id] = frames.map((f) => ({ right: bake(f), left: bake(f, 1, true) }));
@@ -182,6 +170,10 @@ export class Renderer {
     const { idx } = d;
     for (let k = 0; k < idx.length; k++) {
       const i = idx[k];
+      if (p.ground[i] === d.ground[k] && p.height[i] === d.height[k] && p.feature[i] === d.feature[k] && p.river[i] === d.river[k] && p.cover[i] === d.cover[k] && p.road[i] === d.road[k]) continue;
+      // A whole tree reaches two tiles aside and three up; anything else only shades its neighbours.
+      const tree = p.feature[i] === Feature.Tree || d.feature[k] === Feature.Tree;
+      const coverOnly = p.ground[i] === d.ground[k] && p.feature[i] === d.feature[k] && p.river[i] === d.river[k] && p.road[i] === d.road[k];
       p.ground[i] = d.ground[k];
       p.height[i] = d.height[k];
       p.feature[i] = d.feature[k];
@@ -190,11 +182,18 @@ export class Renderer {
       p.road[i] = d.road[k];
       const x = i % p.w;
       const y = (i / p.w) | 0;
-      const cx0 = Math.max(0, ((x - 1) / CHUNK_TILES) | 0);
-      const cx1 = Math.min(this.cw - 1, ((x + 1) / CHUNK_TILES) | 0);
-      const cy0 = Math.max(0, ((y - 1) / CHUNK_TILES) | 0);
-      const cy1 = Math.min(this.ch - 1, ((y + 1) / CHUNK_TILES) | 0);
-      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) this.chunks[cy * this.cw + cx].dirty = true;
+      p.invalidate(x, y);
+      const ex = tree ? 3 : 1;
+      const cx0 = Math.max(0, ((x - ex) / CHUNK_TILES) | 0);
+      const cx1 = Math.min(this.cw - 1, ((x + ex) / CHUNK_TILES) | 0);
+      const cy0 = Math.max(0, ((y - (tree ? 4 : 1)) / CHUNK_TILES) | 0);
+      const cy1 = Math.min(this.ch - 1, ((y + (tree ? 2 : 1)) / CHUNK_TILES) | 0);
+      for (let cy = cy0; cy <= cy1; cy++)
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const c = this.chunks[cy * this.cw + cx];
+          if (coverOnly) c.soon = true;
+          else c.dirty = true;
+        }
     }
   }
 
@@ -340,14 +339,24 @@ export class Renderer {
     const cy0 = Math.max(0, Math.floor(wy0 / CHUNK_PX));
     const cx1 = Math.min(this.cw - 1, Math.floor(wx1 / CHUNK_PX));
     const cy1 = Math.min(this.ch - 1, Math.floor(wy1 / CHUNK_PX));
-    let budget = 12; // max chunk repaints per frame keeps brush strokes smooth
+    // Repaints are spread over frames: at most 12 chunks, and no more than ~4 ms once the first
+    // is done (a stale chunk still shows its last picture). Chunks never painted always go.
+    let budget = 12;
     let repainted = 0;
+    const t0 = performance.now();
     for (let cy = cy0; cy <= cy1; cy++) {
       for (let cx = cx0; cx <= cx1; cx++) {
         const k = cy * this.cw + cx;
         const c = this.chunks[k];
-        if (c.dirty && budget > 0) {
+        // Seasonal cover drifts in: one such chunk per ~60 ms, and only in a frame with no other repaint.
+        if (!c.dirty && c.soon && repainted === 0 && t0 - this.lastSoon > 60) {
+          c.dirty = true;
+          this.lastSoon = t0;
+        }
+        if (c.dirty && (!c.painted || (budget > 0 && (repainted === 0 || performance.now() - t0 < 4)))) {
           this.paintChunk(k);
+          c.painted = true;
+          c.soon = false;
           budget--;
           repainted++;
         }
@@ -473,15 +482,31 @@ export class Renderer {
     // Near: sprites at native size on the logical pixel grid (z is a whole number here).
     const frameT = Math.floor(time / 220);
     const walkT = Math.floor(time / 140);
+    // Townsfolk are drawn by their town (a capped crowd on its streets), not one by one.
+    const towns = this.cities.towns(zoom);
+    const crowd: number[][] = towns.map(() => []);
+    const armedIn: number[][] = towns.map(() => []);
     for (let k = 0; k < n; k++) {
       const o = k * ENT_STRIDE;
       const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;
       const y = (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX;
-      if (x < wx0 - margin || x > wx1 + margin || y < wy0 - margin || y > wy1 + margin) continue;
       const sp = e[o + 4];
       const flags = e[o + 5];
-      const moving = (flags & 2) === 0;
       const role = (flags >> 2) & 7;
+      if (role >= 1 && role <= 4 && towns.length) {
+        let t = -1;
+        for (let q = 0; q < towns.length; q++) if (Math.abs(x - towns[q].cx) < towns[q].hw && Math.abs(y - towns[q].cy) < towns[q].hh) { t = q; break; }
+        if (t >= 0) {
+          // Citizens and settlers join the crowd; soldiers and raiders keep walking but take a place in it.
+          if (role <= 2) {
+            crowd[t].push(sp);
+            continue;
+          }
+          armedIn[t].push(x, y);
+        }
+      }
+      if (x < wx0 - margin || x > wx1 + margin || y < wy0 - margin || y > wy1 + margin) continue;
+      const moving = (flags & 2) === 0;
       const an = ANIMAL[sp];
       // Feet on the logical pixel under the creature.
       const fx = Math.round(ox + x * z);
@@ -514,19 +539,40 @@ export class Renderer {
         continue;
       }
       const armed = role === 3 || role === 4;
-      if (zoom >= DETAIL_ZOOM && this.detailSprites[sp]) {
-        // As drawCitizen: centred on the feet, whole logical pixels only.
-        const df = (armed ? this.detailArmed[sp] : this.detailSprites[sp])[moving ? (frameT + k) & 1 : 0];
-        const di = flags & 1 ? df.left : df.right;
-        ctx.drawImage(di, fx - Math.round(di.width / 2) * z, fy - (di.height - 2) * z, di.width * z, di.height * z);
-        continue;
-      }
       const frames = armed ? this.armedSprites[sp] ?? this.sprites[sp] : this.sprites[sp];
       if (!frames) continue;
       const fr = frames[moving ? (frameT + k) & 1 : 0];
-      const img = flags & 1 ? fr.left : fr.right;
-      ctx.drawImage(img, fx - Math.floor(img.width / 2) * z, fy - (img.height - 1) * z, img.width * z, img.height * z);
+      this.drawFolk(ctx, flags & 1 ? fr.left : fr.right, (flags & 1) !== 0, fx, fy, z);
     }
+    // The crowds: at most the town's cap, on its standing spots, strolling a couple of pixels.
+    for (let t = 0; t < towns.length; t++) {
+      const T = towns[t];
+      const live = armedIn[t];
+      const m = Math.min(crowd[t].length, T.cap - (live.length >> 1));
+      for (let j = 0, si = 0; j < m && si < T.spots.length; j++, si++) {
+        const s = T.spots[si];
+        const wx = T.ox + s.x;
+        const wy = T.oy + s.y;
+        let clash = false;
+        for (let q = 0; q < live.length; q += 2) if (Math.abs(live[q] - wx) < 7 && Math.abs(live[q + 1] - wy) < 8) { clash = true; break; }
+        if (clash) { j--; continue; }
+        if (wx < wx0 - margin || wx > wx1 + margin || wy < wy0 - margin || wy > wy1 + margin) continue;
+        const ph = time * 0.0009 + j * 1.7 + T.id * 0.37;
+        const idle = (j + T.id) % 3 === 0;
+        const dx = idle ? 0 : Math.round(Math.sin(ph) * 2);
+        const moving = !idle && Math.abs(Math.cos(ph)) > 0.25;
+        const left = idle ? (j & 1) === 1 : Math.cos(ph) < 0;
+        const frames = this.sprites[crowd[t][j]];
+        if (!frames) continue;
+        const fr = frames[moving ? (frameT + j) & 1 : 0];
+        this.drawFolk(ctx, left ? fr.left : fr.right, left, ox + (wx + dx) * z, oy + wy * z, z);
+      }
+    }
+  }
+
+  /** One citizen with its feet on (fx, fy): whole logical pixels only. */
+  private drawFolk(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, left: boolean, fx: number, fy: number, z: number) {
+    ctx.drawImage(img, fx - (left ? FOLK_W - 1 - FOLK_CX : FOLK_CX) * z, fy - FOLK_FEET * z, img.width * z, img.height * z);
   }
 
   /** Glowing animals (lanternwings) light up at night. */

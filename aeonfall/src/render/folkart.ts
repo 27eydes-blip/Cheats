@@ -1,32 +1,42 @@
 /**
- * World-scale citizens: about one tile (a 5-row figure + tinted outline), with a clear head,
- * a body in the people's own colour and a headwear silhouette per people. Same logical pixel
- * grid as the terrain and the cities. Pure: returns RGBA pixels.
+ * World-scale citizens: a 4 × 6 figure (about half a tile tall), drawn on the same logical pixel
+ * grid as the terrain and the cities, with a 1-px dark outline and a 1-px soft shadow under the
+ * feet (6 × 8 plus the shadow row). Rows, top to bottom:
+ *   1    head or hat, 2–3 px wide: the hat / hair colour tells the peoples apart
+ *   2    a 1-px light face
+ *   3–4  a 4-px body in the people's saturated shirt colour, a 1-px hand or tool on the front side
+ *   5–6  dark legs; the walk frame moves one leg pixel
+ * Pure: returns RGBA pixels. The 8 × 12 citizens of citizenArt.ts are for portraits only.
  */
 import { PEOPLES } from "../content/peoples";
 import { hex, u32 } from "./palette";
 
-export const FOLK_W = 9;
+/** Canvas size: 4 × 6 figure, 1-px outline all round, one shadow row under the outline. */
+export const FOLK_W = 6;
 export const FOLK_H = 9;
+/** Canvas row of the feet (draw with this row on the ground pixel). */
+export const FOLK_FEET = 6;
+/** Canvas column over the ground point (the figure's centre, rounded left). */
+export const FOLK_CX = 2;
 
-const mix = (a: string, b: string, t: number) => {
-  const A = hex(a);
-  const B = hex(b);
-  return u32(...([0, 1, 2].map((i) => Math.round(A[i] + (B[i] - A[i]) * t)) as [number, number, number]));
-};
-
-/** Headwear around the head: [x, y] offsets from the head's top-left (x 3, y 2). */
+/** Headwear per people: [x, y] cells of the 4×6 figure (x 0..3, y 0..1) in the hat colour. */
 const HATS: Record<string, [number, number][]> = {
-  stonekin: [[0, 0], [1, 0], [2, 0]], // iron helm
-  tidewrights: [[-1, 0], [0, 0], [1, 0], [2, 0], [3, 0]], // wide sailor's hat
-  greenfolk: [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1]], // leaf hood framing the face
-  dunewalkers: [[0, 0], [1, 0], [2, 0], [3, 0]], // turban with a trailing end
-  ashborn: [[0, 0], [1, 0], [2, 0], [1, -1], [0, 1], [2, 1]], // pointed cowl
+  stonekin: [[0, 0], [1, 0], [2, 0], [0, 1]], // iron helm with a cheek guard
+  tidewrights: [[0, 0], [1, 0], [2, 0], [3, 0]], // wide sailor's hat
+  greenfolk: [[1, 0], [2, 0], [0, 1]], // leaf hood falling behind
+  dunewalkers: [[0, 0], [1, 0], [2, 0]], // turban
+  ashborn: [[0, 0], [1, 0], [2, 0], [0, 1]], // cowl
 };
+
+type RGB = [number, number, number];
+const mix = (a: RGB, b: RGB, t: number): RGB => [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t)) as RGB;
+
+const INK: RGB = [26, 20, 36];
+const WHITE: RGB = [255, 248, 236];
 
 /**
- * One citizen frame. frame 0/1 = walk steps; armed adds a spear. Returns FOLK_W × FOLK_H pixels,
- * feet on row FOLK_H − 2 (the outline row below them is the last row).
+ * One citizen frame: frame 0/1 = walk steps; `armed` swaps the hand for a spear held upright on
+ * the front side. Returns FOLK_W × FOLK_H pixels; the feet stand on canvas row FOLK_FEET.
  */
 export function folkFrame(people: number, frame: number, armed = false): Uint32Array {
   const p = PEOPLES[people];
@@ -34,41 +44,54 @@ export function folkFrame(people: number, frame: number, armed = false): Uint32A
   const key = p.cityStyle === "dunewalkers" ? "dunewalkers" : p.key;
   const W = FOLK_W;
   const H = FOLK_H;
-  const k = new Uint8Array(W * H); // 0 empty, 1 hat, 2 skin, 3 body, 4 body shade, 5 legs, 6 spear, 7 tip, 8 skin shade
+  // 0 empty, 1 hat, 2 face, 3 shirt, 4 shirt shade, 5 legs, 6 hand, 7 shaft, 8 tip
+  const k = new Uint8Array(W * H);
   const set = (x: number, y: number, v: number) => {
-    if (x >= 0 && y >= 0 && x < W && y < H) k[y * W + x] = v;
+    k[(y + 1) * W + x + 1] = v;
   };
-  // About one tile: headwear (row 2) over a 3-px face (row 3), shoulders 5 px (row 4), hips 3 px
-  // (row 5) and legs (row 6).
-  set(3, 3, 2); set(4, 3, 2); set(5, 3, 8);
-  for (const [dx, dy] of HATS[key] ?? HATS.stonekin) set(3 + dx, 2 + dy, 1);
-  set(2, 4, 3); set(3, 4, 3); set(4, 4, 3); set(5, 4, 3); set(6, 4, 4);
-  set(3, 5, 3); set(4, 5, 3); set(5, 5, 4);
-  if (frame === 0) { set(3, 6, 5); set(5, 6, 5); } else { set(4, 6, 5); }
+  // Head: the face row (2 px, centred) under the hat.
+  set(1, 1, 2);
+  set(2, 1, 2);
+  for (const [x, y] of HATS[key] ?? HATS.stonekin) set(x, y, 1);
+  // Body: 4 px, two rows; the back column a shade darker.
+  for (const y of [2, 3]) for (let x = 0; x < 4; x++) set(x, y, x === 0 ? 4 : 3);
+  // Hand or tool on the front (right) side.
   if (armed) {
-    for (let y = 1; y <= 6; y++) set(7, y, 6);
-    set(7, 0, 7);
-  }
-  const out = new Uint32Array(W * H);
+    set(3, 3, 7);
+    set(3, 2, 7);
+    set(3, 1, 7);
+    set(3, 0, 8);
+  } else set(3, 3, 6);
+  // Legs: frame 1 moves the back foot one pixel back.
+  set(1, 4, 5);
+  set(2, 4, 5);
+  set(frame & 1 ? 0 : 1, 5, 5);
+  set(2, 5, 5);
+  const body = hex(folk.body);
+  const face = mix(hex(skin), WHITE, 0.3);
   const col = [
     0,
     u32(...hex(folk.hat)),
-    u32(...hex(skin)),
-    u32(...hex(folk.body)),
-    mix(folk.body, "#1a1424", 0.28),
-    mix(folk.body, "#1a1424", 0.55),
+    u32(...face),
+    u32(...body),
+    u32(...mix(body, INK, 0.25)),
+    u32(...mix(body, INK, 0.78)),
+    u32(...face),
     u32(122, 88, 56),
-    u32(220, 220, 228),
-    mix(skin, "#1a1424", 0.22),
+    u32(226, 228, 236),
   ];
-  const line = mix(folk.body, "#1a1424", 0.62);
+  const out = new Uint32Array(W * H);
   for (let i = 0; i < k.length; i++) if (k[i]) out[i] = col[k[i]];
-  // Outline: a dark tint of the body colour around every filled pixel (not black).
-  for (let y = 0; y < H; y++)
+  // 1-px dark outline around the figure (4 neighbours: the corners stay open, so it reads as a
+  // person, not a box, on any ground).
+  const line = u32(...mix(body, INK, 0.86));
+  const filled = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && k[y * W + x] !== 0;
+  for (let y = 0; y < H - 1; y++)
     for (let x = 0; x < W; x++) {
       if (k[y * W + x]) continue;
-      const n = (xx: number, yy: number) => xx >= 0 && yy >= 0 && xx < W && yy < H && k[yy * W + xx] !== 0;
-      if (n(x - 1, y) || n(x + 1, y) || n(x, y - 1) || n(x, y + 1)) out[y * W + x] = line;
+      if (filled(x - 1, y) || filled(x + 1, y) || filled(x, y - 1) || filled(x, y + 1)) out[y * W + x] = line;
     }
+  // Soft shadow under the feet: one half-transparent row.
+  for (let x = 1; x <= 4; x++) out[(H - 1) * W + x] = u32(...INK, 90);
   return out;
 }

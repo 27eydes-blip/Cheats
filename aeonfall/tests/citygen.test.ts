@@ -9,7 +9,7 @@ import { CITY_ICONS, cityArt } from "../src/render/citygen";
  * grayscale value structure (luminance quartiles), plus the far-zoom icon shapes.
  */
 const STYLES = PEOPLES.map((p) => p.cityStyle as CityStyle);
-const G = 160;
+const G = 300;
 
 function measure(style: CityStyle, tier: number) {
   const a = cityArt(style, tier, 0, 0);

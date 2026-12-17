@@ -8,7 +8,7 @@ import type { World } from "../world";
 import { Node, coastNear, isFloodplain, nodeAt } from "./land";
 
 /** No two cities closer than this (tiles). */
-export const MIN_CITY_DIST = 16;
+export const MIN_CITY_DIST = 22;
 /** Fraction of homeland tiles needed around a site (unless the band is desperate). */
 export const FIT_MIN = 0.2;
 /** Water must be this close: a river/lake or the sea. */

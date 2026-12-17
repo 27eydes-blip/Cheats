@@ -442,27 +442,43 @@ when zoomed in, and glowing species add a light at night.
 
   | Thing | Size |
   |---|---|
-  | Citizen | 5-row figure, about 1 tile (`render/folkart.ts`) |
-  | Animal | ≤ 16 × 12 (`render/microart.ts`; deer with antlers about 3 tiles) |
-  | House | 6–10 wide, 2–3 tiles tall |
-  | Landmark | 9–23 wide (temple, hall, capitol) |
-  | Lighthouse, Ashborn spire | ≤ 24 tall (6 tiles) |
+  | Citizen | 4 × 6 figure, 6 × 9 with outline and shadow (`render/folkart.ts`) |
+  | House | 14–20 wide, 10–16 tall (walls 12–16 for most styles) |
+  | Landmark | 28–44 wide (temple, hall, library, forge, capitol) |
+  | Lighthouse, Ashborn spire | ≤ 40 / ≤ 42 tall |
+  | Small animal | 4–7 px (`render/microart.ts`) |
+  | Large animal | 8–12 long, ≤ 9 tall (lower than a house wall) |
+  | Tree | 10–18 tall, whole trees drawn across tiles (`paintTrees` in `terrain.ts`) |
+  | Street / lot | 3 px / 14–20 px |
 
   `tests/artpass.test.ts` checks these sizes.
-- **Close-zoom citizens.** From zoom 8 (`DETAIL_ZOOM`, CSS px per logical px) citizens switch to an
-  8×12 detail sprite (`render/citizenArt.ts`): face with an eye, a shirt colour per people, trim
-  belt, boots, headwear and a tool. Armed citizens carry an iron-tipped staff.
-  - It is also every people's portrait (`folk_*` icons in the Codex, inspect panel and toolbar).
-  - It is not used at normal zooms: at 14 px with its outline it is taller than a house (8–10
-    px) and would bury towns (`docs/screenshots/art-pass/citizens-8x12-phone-city.png`).
+- **Citizens (4×6).** One world sprite at every zoom, on the low-res buffer at integer positions:
+  - row 1 a 2–4 px hat (its shape and colour tell the peoples apart), row 2 a light 1-px face,
+    rows 3–4 a 4-px saturated shirt with a hand or a spear, rows 5–6 dark legs. The 2 walk
+    frames swap one leg pixel.
+  - A 4-neighbour dark outline (a tint of the shirt) and a 1-px soft shadow. No night halo.
+  - Shirts: Stonekin yellow, Tidewrights blue, Greenfolk green, Dunewalkers orange, Ashborn
+    crimson. A test keeps them ≥ 80 apart in RGB, and Stonekin vs Ashborn ≥ 150.
+  - The 8×12 sprite (`render/citizenArt.ts`) is only a portrait: Codex, inspect panel, toolbar.
+- **Crowds.** At sprite zooms, townsfolk inside a town are drawn by the town, not one by one:
+  - `CityArt.crowd` lists standing spots on streets and plazas (two paved rows under the whole
+    figure, spots ≥ 11 px apart across or 9 px down), with open ground as a fallback for tent
+    camps.
+  - At most `CROWD_CAP[tier]` = 4 / 6 / 9 / 12 / 16 figures; soldiers and raiders still walk
+    and take a place in the cap.
+  - Each figure strolls ±2 px with walk frames.
+- **Water.** Walkers step only onto land (`walkable` in `sim/civ/land.ts`: not sea, lava or a
+  wide river; ice and bridges are fine). The target tile is checked before every step. Anyone
+  found on water is moved to `nearestLand` (only ships sail). `tests/water.test.ts` runs
+  15k ticks on 3 seeds plus a flood test.
 - **Calm terrain.** Each biome has 3 close tones (mid, light, dark), picked by hill shade, value
   noise and a 4×4 Bayer dither.
   - Coasts are smooth: a sub-tile land weight bilinear in the 4 nearest tile centres, a sand
     rim, a 1-px foam line and a shallow band.
   - Features (rocks, flowers) are drawn only on uniform tiles.
 - **Town plan** (`Town` in `render/citygen.ts`), shared by all styles:
-  - East–west streets every `rowH` px (12, or 16 for Ashborn towers), clipped to the town
-    ellipse, plus a north–south avenue.
+  - East–west streets (3 px) every `rowH` = 20 px, clipped to the town's rounded-square
+    footprint, plus a north–south avenue. The tier radius is 23–40 px.
   - A paved plaza just north of the main street.
   - Lots in the band above each street. A building fronts its street and stays inside its lot,
     with a gap of at least 2 px to its neighbours (gardens, trees or palms in the gaps).
@@ -479,8 +495,12 @@ when zoomed in, and glowing species add a light at night.
   darkness > 0.15, so only at dusk and night.
   - Windows are single sparkles.
   - There are no circles: the far-zoom city glow is a few window sparkles.
-- **Spacing.** Seasonal Dunewalker camps keep `MIN_CITY_DIST` (16 tiles), like new cities, so
-  towns never draw over each other.
+- **Spacing.** Cities and seasonal Dunewalker camps keep `MIN_CITY_DIST` (22 tiles), so the
+  bigger towns never draw over each other. War borders reach `MIN_CITY_DIST − 6` beyond both
+  radii, so neighbours still meet.
+- **Chunk repaints.** Diffs that change nothing are skipped, and only tree tiles mark the wider
+  area a whole tree covers. Cover-only (seasonal) changes repaint one chunk per ~60 ms in frames
+  with no other repaint, so 60 fps holds.
 - **UI.**
   - The event feed is a one-line ticker (latest event, unread badge) above the toolbar. It opens a
     slide-up panel of the last 30 events (click an event to fly there; "Chronicle" opens the

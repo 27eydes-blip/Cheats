@@ -13,7 +13,7 @@ import type { Rng } from "../rng";
 import { Cover } from "../seasons";
 import type { EntityPool, World } from "../world";
 import { checkSite, MIN_CITY_DIST, searchSite, type CityPos } from "./founding";
-import { areaYield, coastNear, fellsTrees, folkPassable } from "./land";
+import { areaYield, coastNear, fellsTrees, folkPassable, nearestLand, walkable } from "./land";
 import { PathFinder, landCost, seaCost } from "./path";
 import { pairKey, updateRelationsRow, addFactor, resetPair } from "./relations";
 import {
@@ -942,7 +942,16 @@ export class Civ {
   spawnCarrier(r: Route): void {
     const { world } = this;
     const i = r.path[0];
-    const id = this.ents.spawn(r.sea ? SHIP_SPECIES : CARAVAN_SPECIES, (i % world.w) + 0.5, Math.floor(i / world.w) + 0.5);
+    let sx = (i % world.w) + 0.5;
+    let sy = Math.floor(i / world.w) + 0.5;
+    if (!r.sea && !walkable(world, sx, sy)) {
+      // A caravan never starts in the water: the nearest dry ground, or none until it drains.
+      const land = nearestLand(world, sx, sy, 6);
+      if (!land) return;
+      sx = land.x;
+      sy = land.y;
+    }
+    const id = this.ents.spawn(r.sea ? SHIP_SPECIES : CARAVAN_SPECIES, sx, sy);
     if (id < 0) return;
     this.ents.role[id] = r.sea ? Role.Ship : Role.Caravan;
     this.ents.home[id] = r.id;

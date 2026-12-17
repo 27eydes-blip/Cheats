@@ -42,7 +42,9 @@ describe("city art rules", () => {
   it("special buildings appear by tier", () => {
     for (const s of STYLES) {
       const t5 = cityArt(s, 5, 1, 0);
-      expect(t5.specials.length, s).toBeGreaterThanOrEqual(4);
+      // At house scale (14–20 px houses, 28–44 px landmarks) a tier-5 town holds 3–5 specials.
+      expect(t5.specials.length, s).toBeGreaterThanOrEqual(3);
+      expect(t5.specials.length, s).toBeGreaterThan(cityArt(s, 2, 1, 0).specials.length - 1);
       expect(cityArt(s, 1, 1, 0).specials.length, s).toBeLessThanOrEqual(1);
     }
     expect(cityArt("tidewrights", 3, 1, 0).specials).toContain("harbor");

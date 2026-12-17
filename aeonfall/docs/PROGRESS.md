@@ -447,12 +447,43 @@ They come from `node scripts/shots-artpass.cjs <label>`.
   - compact cities;
   - house and landmark heights.
 
+## Small citizens pass ✅ (2026-12-17)
+
+Citizens are now extra small (4×6) but still read as people, and everything else was redrawn
+to match. Before and after phone shots (390 px, default zoom 3) are in
+`docs/screenshots/citizens/` (`before-*`, `after-*`, `compare-*`,
+`after-zoom-grass-sand-snow.png`). They come from `node scripts/shots-citizens.cjs <label>`.
+
+- **Citizen.** A 4×6 figure (6×9 with outline and shadow): hat, face, shirt with a hand or
+  spear, legs with 2 walk frames. Shirts in 5 distinct saturated colours. The 1-tile figure and
+  the close-zoom 8×12 world sprite are gone; 8×12 is only the portrait.
+- **Scale.**
+  - Houses 14–20 px.
+  - Landmarks 28–44 px.
+  - Streets 3 px, with 20-px rows.
+  - Whole trees 10–18 px.
+  - Small animals 4–7 px, large ones 8–12 px.
+  - Boats and flags redrawn.
+  - Tiers 1–5 re-checked for all five peoples (`?styles=1`).
+- **Crowds.** At most 4 / 6 / 9 / 12 / 16 townsfolk per tier, on street and plaza spots that
+  don't overlap each other or buildings.
+- **Water.** Walkers check the target tile before every step, anyone on water is moved to the
+  nearest land, and caravans spawn on land. `tests/water.test.ts` checks it.
+- **Spacing.** `MIN_CITY_DIST` is 22 (was 16) for the bigger towns; war borders reach further,
+  so wars still happen.
+- **Performance.** Cover-only diffs repaint gradually, and tree anchors are cached:
+  `bench-civ.cjs` gives 60.1 / 59.5–60.2 / 59.5–60.1 fps (fit / close / relations), p95 16.8 ms.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is
   the sim's population, not the art); a later pass could thin crowds inside towns.
 - Art pass: in Emberfall, autumn trees still read as orange/red speckle on grassland at far
   zoom.
+- Soldiers and raiders inside a town walk at their sim positions, so in a busy plaza they can
+  still overlap one another (the crowd keeps clear of them).
+- Greenfolk's green shirt is the lowest-contrast figure on grass; the outline keeps it readable.
+- Parade figures in the town square are still 1-px dots.
 - Wildlife and livestock still crowd some city edges at high zoom; the ecology caps the
   numbers per species but not per area around towns.
 - Ashborn ruins sometimes grow ordinary green trees; they should get burnt scrub instead.

@@ -5,7 +5,7 @@
 import { pixelHalo } from "./halo";
 import { PEOPLES } from "../content/peoples";
 import { CityFlag, type CityView, type CivView, MAX_CITIES, type RuinView } from "../sim/civ/types";
-import { CITY_ICONS, type CityArt, cityArt, ruinArt, TIER_R } from "./citygen";
+import { CITY_ICONS, CROWD_CAP, type CityArt, cityArt, ruinArt, TIER_R } from "./citygen";
 import { drawCityLights, drawDust, drawLife, dustAt } from "./citylife";
 import { PAL } from "./palette";
 import { TILE_PX } from "./terrain";
@@ -193,6 +193,27 @@ export class CityLayer {
         ctx.stroke();
       }
     }
+  }
+
+  /**
+   * Towns drawn up close, for the crowd: the sprite's world-pixel origin, its standing spots, how
+   * many citizens it may show (by tier), and the box inside which sim citizens belong to it.
+   */
+  towns(zoom: number): { id: number; ox: number; oy: number; cx: number; cy: number; hw: number; hh: number; cap: number; spots: { x: number; y: number }[] }[] {
+    const v = this.view;
+    if (!v || zoom < CITY_SPRITE_ZOOM + 0.1) return [];
+    const out = [];
+    for (const c of v.cities) {
+      const { art } = this.art(c);
+      const wx = c.x * TILE_PX;
+      const wy = c.y * TILE_PX;
+      const R = TIER_R[Math.max(1, Math.min(5, c.tier))];
+      out.push({
+        id: c.id, ox: Math.round(wx - art.ax), oy: Math.round(wy - art.ay), cx: wx, cy: wy, hw: R * 1.1 + 6, hh: R + 8,
+        cap: CROWD_CAP[Math.max(1, Math.min(5, c.tier))], spots: art.crowd,
+      });
+    }
+    return out;
   }
 
   /** Dust storms over desert towns (drawn above entities, below the night wash). */

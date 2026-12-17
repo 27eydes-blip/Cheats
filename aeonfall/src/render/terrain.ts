@@ -66,6 +66,11 @@ const C_BARE: FeatureColors = { main: hex("#6a4e36"), hi: hex("#82664a"), trunk:
 const FLOWER_COLORS = [hex("#f0ece0"), hex("#eec85a"), hex("#d888c8"), hex("#de6a5e"), hex("#a0c8f0")];
 
 const AUTUMN_TREES: readonly FeatureColors[] = [C_TREE.amber, C_TREE.crimson, C_TREE.gold];
+/** Scratch lists of tree anchors near the tile being painted. */
+const TREE_AX = new Int32Array(25);
+const TREE_AY = new Int32Array(25);
+const TREE_NONE = 0;
+const TREE_SHADOW = 1;
 
 function treeColors(g: number, h: number): FeatureColors {
   switch (g) {
@@ -106,7 +111,18 @@ export class TerrainPainter {
     readonly river: Uint8Array,
     readonly cover: Uint8Array,
     readonly road: Uint8Array = new Uint8Array(w * h),
-  ) {}
+  ) {
+    this.anchors = new Int8Array(w * h).fill(-1);
+  }
+
+  /** Cached treeAnchor per tile (-1 = not yet known); see invalidate. */
+  private readonly anchors: Int8Array;
+
+  /** A tile's layers changed: forget cached tree anchors around it (they read the 3×3 block). */
+  invalidate(x: number, y: number) {
+    for (let yy = Math.max(0, y - 1); yy <= Math.min(this.h - 1, y + 1); yy++)
+      for (let xx = Math.max(0, x - 1); xx <= Math.min(this.w - 1, x + 1); xx++) this.anchors[yy * this.w + xx] = -1;
+  }
 
   private roadAt(x: number, y: number): boolean {
     return x >= 0 && y >= 0 && x < this.w && y < this.h && this.road[y * this.w + x] !== 0;
@@ -319,12 +335,138 @@ export class TerrainPainter {
     if (r === 1) this.paintStream(buf, stride, ox, oy, x, y, cv === Cover.Ice);
     if (rd) {
       this.paintRoad(buf, stride, ox, oy, x, y, r >= 1, cv === Cover.Snow);
+      this.paintTrees(buf, stride, ox, oy, x, y);
       return;
     }
     const f = feature[i];
-    // Features stay off tiles the coastline cuts into.
-    if (f !== Feature.None && r === 0 && uniform) this.paintFeature(buf, stride, ox, oy, x, y, f, cv === Cover.Snow ? Ground.Snow : g, cv);
-    else if (f === Feature.Tree && r === 0) this.paintFeature(buf, stride, ox, oy, x, y, f, g, cv);
+    // Features stay off tiles the coastline cuts into (trees are drawn whole by paintTrees).
+    if (f !== Feature.None && f !== Feature.Tree && r === 0 && uniform) this.paintFeature(buf, stride, ox, oy, x, y, f, cv === Cover.Snow ? Ground.Snow : g, cv);
+    this.paintTrees(buf, stride, ox, oy, x, y);
+  }
+
+  private treeTile(x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return false;
+    const i = y * this.w + x;
+    return this.feature[i] === Feature.Tree && this.river[i] === 0 && this.road[i] === 0 && !this.waterClass(x, y);
+  }
+
+  /**
+   * Does a whole tree stand on tile (x, y)? About a third of forest tiles anchor one (so the
+   * 9–13 px canopies close up into a wood), and a tree tile with no anchoring neighbour always does.
+   */
+  private treeAnchor(x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return false;
+    const i = y * this.w + x;
+    let a = this.anchors[i];
+    if (a < 0) a = this.anchors[i] = this.findAnchor(x, y) ? 1 : 0;
+    return a === 1;
+  }
+
+  private findAnchor(x: number, y: number): boolean {
+    if (!this.treeTile(x, y)) return false;
+    const pick = (xx: number, yy: number) => hash2(xx, yy, this.seed ^ 0x7ee5) < 0.3;
+    if (pick(x, y)) return true;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && this.treeTile(x + dx, y + dy) && pick(x + dx, y + dy)) return false;
+    return true;
+  }
+
+  /**
+   * Paint the parts of whole trees (10–16 px tall) that fall on tile (x, y): trees are anchored on
+   * tiles up to two to the side and three below, and the front-most (southern) one wins.
+   */
+  private paintTrees(buf: Uint32Array, stride: number, ox: number, oy: number, x: number, y: number) {
+    let n = 0;
+    const ax = TREE_AX;
+    const ay = TREE_AY;
+    for (let dy = 3; dy >= 0; dy--)
+      for (let dx = -2; dx <= 2; dx++) {
+        if (!this.treeAnchor(x + dx, y + dy)) continue;
+        ax[n] = x + dx;
+        ay[n] = y + dy;
+        n++;
+      }
+    if (!n) return;
+    for (let py = 0; py < TILE_PX; py++)
+      for (let px = 0; px < TILE_PX; px++) {
+        const wx = x * TILE_PX + px;
+        const wy = y * TILE_PX + py;
+        // Anchors are listed south first: the first that covers the pixel is in front.
+        for (let k = 0; k < n; k++) {
+          const c = this.treePixel(ax[k], ay[k], wx, wy);
+          if (c === TREE_NONE) continue;
+          if (c === TREE_SHADOW) {
+            const o = (oy + py) * stride + ox + px;
+            const v = buf[o];
+            buf[o] = u32(((v & 255) * 0.72) | 0, (((v >> 8) & 255) * 0.72) | 0, (((v >> 16) & 255) * 0.72) | 0);
+          } else buf[(oy + py) * stride + ox + px] = c;
+          break;
+        }
+      }
+  }
+
+  /** Colour of the tree anchored on tile (tx, ty) at world pixel (wx, wy), or TREE_NONE / TREE_SHADOW. */
+  private treePixel(tx: number, ty: number, wx: number, wy: number): number {
+    const i = ty * this.w + tx;
+    const r = hash2(tx, ty, this.seed ^ 0x77);
+    const g = this.ground[i];
+    const cv = this.cover[i];
+    const bx = tx * TILE_PX + 1 + ((r * 31) | 0) % 2;
+    const by = ty * TILE_PX + 3;
+    const s = 4 + (((r * 977) | 0) % 3); // canopy radius 4–6 → 11–16 px tall
+    const trunkH = s >= 6 ? 3 : 2;
+    const ry = by - trunkH;
+    const dxp = wx - bx;
+    if (wy > by + 1 || wy < ry - 2 * s - 1 || dxp < -s - 1 || dxp > s + 2) return TREE_NONE;
+    const bare = cv === Cover.Bare;
+    const snowy = cv === Cover.Snow;
+    const cols = bare ? C_BARE : cv === Cover.Autumn ? AUTUMN_TREES[(r * 3) | 0] : treeColors(g, r);
+    const kind = bare ? 3 : g === Ground.Taiga || g === Ground.Snow || g === Ground.Tundra ? 1 : g === Ground.Savanna ? 2 : 0;
+    // Shadow: a short band at the foot, cast to the right.
+    if (wy === by + 1) return dxp >= -1 && dxp <= s ? TREE_SHADOW : TREE_NONE;
+    const trunk = u32(cols.trunk[0], cols.trunk[1], cols.trunk[2]);
+    // Trunk.
+    if (wy > ry && wy <= by) return dxp === 0 || (s >= 6 && dxp === 1) ? trunk : wy === by && dxp === 1 ? TREE_SHADOW : TREE_NONE;
+    const main = u32(cols.main[0], cols.main[1], cols.main[2]);
+    const hi = u32(cols.hi[0], cols.hi[1], cols.hi[2]);
+    const dark = cols.dark ? u32(cols.dark[0], cols.dark[1], cols.dark[2]) : main;
+    const snow = u32(SNOW_HI[0], SNOW_HI[1], SNOW_HI[2]);
+    const top = ry - 2 * s;
+    const fy = wy - top; // 0 at the crown
+    if (kind === 3) {
+      // Bare branches.
+      const yy = ry - wy;
+      if (dxp === 0 && yy <= 2 * s - 2) return trunk;
+      if (yy > 1 && Math.abs(dxp) === Math.floor((yy - 1) / 2) && Math.abs(dxp) <= s - 1 && (yy & 1)) return trunk;
+      return TREE_NONE;
+    }
+    let inside: boolean;
+    let l: number; // light: >0.5 lit, < -0.4 shade
+    if (kind === 1) {
+      // Pine: a stepped cone.
+      const half = Math.floor(((fy + 1) * (s + 0.5)) / (2 * s + 1)) + (fy % 3 === 2 ? 1 : 0);
+      inside = fy >= 0 && fy <= 2 * s && Math.abs(dxp) <= half;
+      l = -dxp / (half + 1) - 0.2;
+      if (inside && snowy && (fy % 3 === 0 || fy === 0) && dxp <= 0) return snow;
+    } else if (kind === 2) {
+      // Acacia: a flat, wide crown on a long trunk.
+      const cy = top + s;
+      inside = wy >= cy - 1 && wy <= cy + 1 && Math.abs(dxp) <= s + 1 - (wy === cy - 1 ? 1 : 0);
+      if (!inside && dxp === 0 && wy > cy + 1) return trunk;
+      l = wy === cy - 1 ? 0.8 : wy === cy + 1 ? -0.6 : -dxp / (s + 1);
+    } else {
+      // Broadleaf: a round, lumpy crown lit from the top-left.
+      const cx = 0.5;
+      const cy = top + s;
+      const ndx = (dxp - cx) / (s + 0.6);
+      const ndy = (wy - cy) / (s + 0.6);
+      const d2 = ndx * ndx + ndy * ndy;
+      const lump = ((wx * 5 + wy * 3) % 7 === 0 ? 0.12 : 0);
+      inside = d2 <= 1 - lump;
+      l = -ndx - ndy + ((wx * 5 + wy * 3) % 7 === 0 ? -0.6 : 0);
+      if (inside && snowy && ndy < -0.35) return snow;
+    }
+    if (!inside) return TREE_NONE;
+    return l > 0.55 ? hi : l > -0.45 ? main : dark;
   }
 
   /** Small streams: a 2-px channel that reaches toward connected water tiles. */

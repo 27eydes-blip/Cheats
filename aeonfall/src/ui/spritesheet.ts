@@ -1,13 +1,13 @@
 /**
  * Scale sheet (debug, ?sprites=1|gray): every world sprite on one logical pixel grid, magnified
- * by a whole number, next to the tile grid and houses for scale. Citizens per people (walk,
- * armed), then every animal (walk, idle, asleep).
+ * by a whole number, next to the tile grid and houses for scale. World citizens (4×6) per people
+ * (walk, armed) beside a house, the 8×12 portrait citizens, then every animal (walk, idle, asleep).
  */
 import { ANIMAL } from "../content/animals";
 import { PEOPLES } from "../content/peoples";
 import { houseArt } from "../render/citygen";
 import { citizenCanvas, citizenStyle } from "../render/citizenArt";
-import { FOLK_H, FOLK_W, folkFrame } from "../render/folkart";
+import { FOLK_FEET, FOLK_H, FOLK_W, folkFrame } from "../render/folkart";
 import { microFrame } from "../render/microart";
 
 export function showSpriteSheet(gray = false) {
@@ -42,30 +42,31 @@ export function showSpriteSheet(gray = false) {
     t.getContext("2d")!.putImageData(img, 0, 0);
     ctx.drawImage(t, x, y);
   };
-  // Row 1: citizens and houses for scale.
+  // Row 1: world citizens (4×6) beside a house of their people, feet on the same ground row.
+  const base = 30;
   let x = 4;
   PEOPLES.forEach((p, i) => {
     for (const [f, armed] of [[0, false], [1, false], [0, true]] as const) {
-      put(folkFrame(i, f, armed), FOLK_W, FOLK_H, x, 6);
+      put(folkFrame(i, f, armed), FOLK_W, FOLK_H, x, base - FOLK_FEET);
       x += FOLK_W + 1;
     }
     const hs = houseArt(p.cityStyle, 2, i + 1);
-    put(hs.px, hs.w, hs.h, x, 15 - hs.h);
+    put(hs.px, hs.w, hs.h, x, base - (hs.h - 3));
     x += hs.w + 4;
   });
-  // Row 2: the close-zoom detail citizens (8×12, citizenArt.ts): walk, walk, armed.
+  // Row 2: the 8×12 portrait citizens (Codex, inspect panel): walk, walk, armed.
   x = 4;
   PEOPLES.forEach((p) => {
     for (const [f, armed] of [[0, false], [1, false], [0, true]] as const) {
       const c = citizenCanvas(`${p.key}${armed ? "+armed" : ""}`, citizenStyle(p.key, armed), f, false);
-      ctx.drawImage(c, x, 40 - (c.height - 2));
+      ctx.drawImage(c, x, 50 - (c.height - 2));
       x += c.width + 1;
     }
     x += 6;
   });
   // Animals: walk 0, walk 1, idle, asleep.
   x = 4;
-  let y = 46;
+  let y = 56;
   let rowH = 0;
   ANIMAL.forEach((a, sp) => {
     if (!a) return;

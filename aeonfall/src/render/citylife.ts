@@ -8,7 +8,8 @@
  */
 import { pixelHalo } from "./halo";
 import { ANIMAL_BY_KEY } from "../content/animals";
-import { animalFrame, F_IDLE } from "./animalart";
+import { F_IDLE } from "./animalart";
+import { microFrame } from "./microart";
 import type { CityArt } from "./citygen";
 
 export interface LifeOpts {
@@ -43,7 +44,7 @@ function beastCanvas(key: string, frame: number, left: boolean): HTMLCanvasEleme
   const k = `${key}|${frame}|${left}`;
   let c = beastCache.get(k);
   if (!c) {
-    const f = animalFrame(a.id, 0, frame);
+    const f = microFrame(a.id, 0, frame);
     c = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(f.w, f.h) : Object.assign(document.createElement("canvas"), { width: f.w, height: f.h });
     const cx = c.getContext("2d") as CanvasRenderingContext2D;
     const img = cx.createImageData(f.w, f.h);
@@ -84,20 +85,25 @@ export function drawLife(ctx: CanvasRenderingContext2D, art: CityArt, bx: number
     const b = art.boats[k];
     const roll = Math.sin(t * 1.6 + k * 1.3);
     const dy = Math.round(roll * 0.6);
-    const L = 3 + b.s * 2;
+    const L = 8 + b.s * 3;
+    const x0 = Math.round(b.x - L / 2);
     ctx.fillStyle = "rgba(20,30,60,0.35)";
-    px(ctx, bx, by, z, b.x - L / 2, b.y + 2, L + 1, 1);
+    px(ctx, bx, by, z, x0, b.y + 3, L + 1, 1);
+    // Hull: a light gunwale, a dark keel, tapered at both ends.
+    ctx.fillStyle = "#8a5a30";
+    px(ctx, bx, by, z, x0, b.y + dy, L, 1);
     ctx.fillStyle = "#6a4424";
-    px(ctx, bx, by, z, b.x - L / 2, b.y + dy, L, 1);
-    ctx.fillStyle = "#4f321f";
-    px(ctx, bx, by, z, b.x - L / 2 + 1, b.y + 1 + dy, L - 2, 1);
-    const mx = b.x + (roll > 0.5 ? 1 : roll < -0.5 ? -1 : 0) * 0;
+    px(ctx, bx, by, z, x0 + 1, b.y + 1 + dy, L - 2, 1);
     ctx.fillStyle = "#3a2a1a";
-    px(ctx, bx, by, z, mx, b.y - 4 - b.s * 2 + dy, 1, 4 + b.s * 2);
+    px(ctx, bx, by, z, x0 + 2, b.y + 2 + dy, L - 4, 1);
+    const mx = Math.round(b.x);
+    const mh = 7 + b.s * 3;
+    px(ctx, bx, by, z, mx, b.y - mh + dy, 1, mh);
     ctx.fillStyle = "#f4f0e6";
-    for (let j = 0; j < 3 + b.s; j++) px(ctx, bx, by, z, mx + 1, b.y - 3 - b.s * 2 + j + dy, Math.max(1, Math.round(((j + 1) * (2 + b.s)) / (3 + b.s))), 1);
+    const sh = mh - 2;
+    for (let j = 0; j < sh; j++) px(ctx, bx, by, z, mx + 1, b.y - mh + 1 + j + dy, Math.max(1, Math.round(((j + 1) * (L / 2 - 1)) / sh)), 1);
     ctx.fillStyle = o.banner[0];
-    px(ctx, bx, by, z, mx, b.y - 5 - b.s * 2 + dy, 2, 1);
+    px(ctx, bx, by, z, mx, b.y - mh - 1 + dy, 3, 1);
   }
   // Laundry: lines with cloth that flutters.
   for (let k = 0; k < art.laundry.length; k++) {
@@ -118,18 +124,17 @@ export function drawLife(ctx: CanvasRenderingContext2D, art: CityArt, bx: number
     const frame = walking ? Math.floor(t * 6 + k) % 4 : F_IDLE;
     const c = beastCanvas(b.key, frame, k % 2 === 1);
     if (!c) continue;
-    // Beasts are drawn at half a sprite pixel so they stay in scale with the houses.
-    const s = z * 0.5;
+    // World-scale beasts, on the same pixel grid as the houses.
     const w = c.width;
     const h = c.height;
     const dx = walking ? Math.round(Math.sin(t * 0.25 + k * 2) * 2) : 0;
-    ctx.drawImage(c, Math.round(bx + (b.x + dx) * z - (w * s) / 2), Math.round(by + (b.y + 1) * z - h * s), Math.round(w * s), Math.round(h * s));
+    ctx.drawImage(c, bx + (b.x + dx - (w >> 1)) * z, by + (b.y + 2 - h) * z, w * z, h * z);
   }
   // Flags in the ruler's colours.
   for (let k = 0; k < art.flags.length; k++) {
     const f = art.flags[k];
-    const W = f.big ? 6 : 4;
-    const H = f.big ? 3 : 2;
+    const W = f.big ? 8 : 5;
+    const H = f.big ? 4 : 3;
     const wind = 1 + dust * 2;
     for (let i = 0; i < W; i++) {
       const wy = Math.round(Math.sin(t * 4 * wind - i * 0.9 + k) * 0.7 * Math.min(1, i / 2));

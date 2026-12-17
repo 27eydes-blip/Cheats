@@ -6,6 +6,7 @@
  */
 import { PEOPLES, People } from "../../content/peoples";
 import type { Civ } from "./civ";
+import { MIN_CITY_DIST } from "./founding";
 import { declareWar, warBetween } from "./war";
 import { Factor, MAX_CITIES, NF, NR, RelTier, Res, tierWithHysteresis } from "./types";
 
@@ -61,7 +62,8 @@ export function updateRelationsRow(civ: Civ, a: number): void {
     F[k + Factor.Trade] = Math.min(40, trade);
     // Borders: overlapping lands breed friction; desert folk resent anyone sitting on scarce water.
     const d = civ.dist(a, b);
-    const reach = civ.radius(a) + civ.radius(b) + 10;
+    // Cities stand at least MIN_CITY_DIST apart, so borders reach that far plus both radii.
+    const reach = civ.radius(a) + civ.radius(b) + MIN_CITY_DIST - 6;
     let border = d < reach ? -Math.min(25, (reach - d) * 1.6) : 0;
     if (pa === People.Dunewalkers && pb !== People.Dunewalkers && d < 30) {
       const w = civ.world;

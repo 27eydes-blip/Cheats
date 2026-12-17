@@ -129,7 +129,7 @@
     ]
    },
    "palette": {
-    "folk": { "hat": "#9a94a8", "body": "#d8a838" },
+    "folk": { "hat": "#a8a8bc", "body": "#f2c42a" },
     "skin": "#d9a77e",
     "cloth": "#6a6470",
     "accent": "#c8763a",
@@ -281,7 +281,7 @@
     ]
    },
    "palette": {
-    "folk": { "hat": "#f4f0e6", "body": "#3a7bd5" },
+    "folk": { "hat": "#f4f0e6", "body": "#2f6ee8" },
     "skin": "#c98e64",
     "cloth": "#3a7bd5",
     "accent": "#f4f0e6",
@@ -433,7 +433,7 @@
     ]
    },
    "palette": {
-    "folk": { "hat": "#2f7a3a", "body": "#8ad04a" },
+    "folk": { "hat": "#2a6a2e", "body": "#4cc23a" },
     "skin": "#e0b48a",
     "cloth": "#3f9a3a",
     "accent": "#f2c94c",
@@ -587,7 +587,7 @@
     ]
    },
    "palette": {
-    "folk": { "hat": "#f4f0e6", "body": "#e8792e" },
+    "folk": { "hat": "#f4f0e6", "body": "#f26a24" },
     "skin": "#a8714a",
     "cloth": "#e8792e",
     "accent": "#f4f0e6",
@@ -743,7 +743,7 @@
     ]
    },
    "palette": {
-    "folk": { "hat": "#2a2438", "body": "#c8304a" },
+    "folk": { "hat": "#7a4aa8", "body": "#d8284a" },
     "skin": "#7a7480",
     "cloth": "#2a2438",
     "accent": "#ff5a1f",

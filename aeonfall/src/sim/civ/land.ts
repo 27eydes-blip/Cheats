@@ -138,17 +138,46 @@ export function areaYield(world: World, people: number, cx: number, cy: number, 
 }
 
 /** Can a folk of this people stand here? Water, magma and summits stop most; Tidewrights wade. */
-export function folkPassable(world: World, people: number, x: number, y: number): boolean {
+export function folkPassable(world: World, _people: number, x: number, y: number): boolean {
+  return walkable(world, x, y);
+}
+
+/**
+ * Land a walker may stand on: inside the world, not sea or lake water, lava or a peak, and not a
+ * deep river unless it is frozen or bridged. Every people walks on land only (boats are the only
+ * thing on water).
+ */
+export function walkable(world: World, x: number, y: number): boolean {
   if (!(x >= 0 && y >= 0 && x < world.w && y < world.h)) return false;
   const i = Math.floor(y) * world.w + Math.floor(x);
   const g = world.ground[i];
-  if (g === Ground.Lava || g === Ground.Peak) return false;
-  const tide = people === People.Tidewrights;
-  if (g <= Ground.Shallow) return tide && g === Ground.Shallow;
-  const r = world.river[i];
-  if (r <= 1) return true;
-  if (world.cover[i] === Cover.Ice || world.road[i] === 2) return true;
-  return tide;
+  if (g <= Ground.Shallow || g === Ground.Lava || g === Ground.Peak) return false;
+  if (world.river[i] <= 1) return true;
+  return world.cover[i] === Cover.Ice || world.road[i] === 2;
+}
+
+/** Centre of the nearest walkable tile within `maxR` tiles of (x, y), or null. */
+export function nearestLand(world: World, x: number, y: number, maxR = 12): { x: number; y: number } | null {
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  let best: { x: number; y: number } | null = null;
+  let bd = Infinity;
+  for (let r = 0; r <= maxR; r++) {
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const cx = tx + dx + 0.5;
+        const cy = ty + dy + 0.5;
+        if (!walkable(world, cx, cy)) continue;
+        const d = (cx - x) ** 2 + (cy - y) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = { x: cx, y: cy };
+        }
+      }
+    if (best) return best;
+  }
+  return null;
 }
 
 /** Walking speed multiplier on a tile: terrain, roads, snow, floods — each people differently. */

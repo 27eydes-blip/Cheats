@@ -15,10 +15,16 @@ import {
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
+/**
+ * Four-legged animals in two size classes. Small ones (tiny/small) fit 5 × 5 px inside their
+ * outline (7 × 7 in all): a 2-px body, a 2-px head, one leg row. Large ones are 8–12 px long
+ * with the outline and no taller than a house wall: features are dropped in a fixed order
+ * (neck, body depth, antler tier, leg length) until the figure fits.
+ */
 function quad(a: AnimalDef, v: AnimalVariant, f: number): Grid {
   const b = a.body;
   const len = num(b, "len", 8);
-  const h = num(b, "h", 4);
+  const hIn = num(b, "h", 4);
   const leg = num(b, "leg", 2);
   const neckIn = num(b, "neck", 0);
   const tail = str(b, "tail", "short");
@@ -26,98 +32,111 @@ function quad(a: AnimalDef, v: AnimalVariant, f: number): Grid {
   const ears = str(b, "ears", "none");
   const predator = IS_PREDATOR[a.id] === 1;
   const grazer = !predator && (a.diet === "grazer" || a.diet === "browser");
-  const L = clamp(Math.round(len * 0.62), 4, 8);
-  const Hb = h >= 5 ? 3 : 2;
-  const legs = leg >= 5 ? 3 : leg >= 3 ? 2 : 1;
-  const neck = neckIn >= 4 ? 3 : neckIn === 3 ? 2 : neckIn >= 1 ? 1 : 0;
-  const headW = num(b, "head", 2) >= 3 ? 3 : 2;
+  const small = a.size === "tiny" || a.size === "small";
   const sleep = f === F_SLEEP;
-  const legLen = sleep ? 0 : legs;
-  const back = tail === "dragon" ? 4 : 3;
-  const W = back + L + headW + 3;
-  const H = 1 + 3 + neck + 2 + Hb + legs + 1;
+  // Sizes inside the outline.
+  const maxW = small ? 5 : 10;
+  const maxH = small ? 5 : 7;
+  let headW = small ? 2 : num(b, "head", 2) >= 3 ? 3 : 2;
+  const snout = !small && (flag(b, "snout") || predator) ? 1 : 0;
+  const tailW = tail === "none" ? 0 : small ? 1 : tail === "dragon" || tail === "long" ? 2 : 1;
+  let L = small ? 2 : clamp(Math.round(len * 0.45), 3, 6);
+  while (tailW + L + headW + snout > maxW && L > 2) L--;
+  if (tailW + L + headW + snout > maxW) headW = 2;
+  let legs = small ? 1 : leg >= 3 ? 2 : 1;
+  let Hb = small ? 2 : hIn >= 5 ? 3 : 2;
+  let neck = small ? 0 : neckIn >= 3 ? 2 : neckIn >= 1 ? 1 : 0;
+  let antler = !small && horns === "antler" ? 2 : 0;
+  const topBits = () => Math.max(antler, ears !== "none" || horns === "curl" || horns === "spike" ? 1 : 0, flag(b, "hump") || flag(b, "spikes") || flag(b, "wings") ? 1 : 0);
+  const tall = () => topBits() + 1 + neck + Hb + legs;
+  while (tall() > maxH && neck > 0) neck--;
+  while (tall() > maxH && Hb > 2) Hb--;
+  while (tall() > maxH && antler > 1) antler--;
+  while (tall() > maxH && legs > 1) legs--;
+  const W = tailW + L + headW + snout + 2;
+  const H = tall() + 2;
   const g = new Grid(W, H);
   const ground = H - 2;
-  const bx0 = back;
+  const bx0 = 1 + tailW;
   const bx1 = bx0 + L - 1;
+  const legLen = sleep ? 0 : legs;
   const by1 = ground - legLen;
   const by0 = by1 - Hb + 1;
   const cx = Math.round((bx0 + bx1) / 2);
-  // Legs: far pair in the shade colour, near pair over them; walking swaps their columns.
+  // Legs: far pair shaded, near pair over them; walking swaps their columns.
   const p = !sleep && (f === 1 || f === 3) ? 1 : 0;
   if (legLen > 0) {
-    for (const [x, c] of [[p ? bx0 : bx0 + 1, DARK], [p ? bx1 : bx1 - 1, DARK], [p ? bx0 + 1 : bx0, LEG], [p ? bx1 - 1 : bx1, LEG]] as const)
-      for (let y = by1 + 1; y <= ground; y++) g.set(x, y, c);
+    const cols: [number, number][] = L >= 3
+      ? [[p ? bx0 : bx0 + 1, DARK], [p ? bx1 : bx1 - 1, DARK], [p ? bx0 + 1 : bx0, LEG], [p ? bx1 - 1 : bx1, LEG]]
+      : [[p ? bx1 : bx0, LEG], [p ? bx0 : bx1, DARK]];
+    for (const [x, c] of cols) for (let y = by1 + 1; y <= ground; y++) g.set(x, y, c);
   }
   // Tail (back, top).
   const ty = by0;
   const wave = f & 1;
-  if (tail === "short") g.set(bx0 - 1, ty, BASE);
-  if (tail === "long") { g.set(bx0 - 1, ty, ACC); g.set(bx0 - 2, ty + 1, ACC); g.set(bx0 - 2, ty + 2 - wave, ACC); }
-  if (tail === "bushy") { g.set(bx0 - 1, ty, BASE); g.set(bx0 - 2, ty, BASE); g.set(bx0 - 2, ty + 1, ACC); }
-  if (tail === "tuft") { g.set(bx0 - 1, ty, BASE); g.set(bx0 - 2, ty + 1, ACC); }
-  if (tail === "puff") g.set(bx0 - 1, ty, WHITE);
-  if (tail === "dragon") { g.set(bx0 - 1, ty, BASE); g.set(bx0 - 2, ty + wave, BASE); g.set(bx0 - 3, ty + 1 - wave, DARK); g.set(bx0 - 4, ty + 1, DARK); }
+  if (tailW) {
+    if (tail === "long" || tail === "dragon") { g.set(bx0 - 1, ty + (tail === "dragon" ? 0 : 0), tail === "dragon" ? BASE : ACC); g.set(bx0 - 2, ty + 1 - wave, tail === "dragon" ? DARK : ACC); }
+    else if (tail === "puff") g.set(bx0 - 1, ty, WHITE);
+    else if (tail === "bushy" || tail === "tuft") g.set(bx0 - 1, ty + (small ? 0 : 1), ACC);
+    else g.set(bx0 - 1, ty, BASE);
+  }
   // Body.
   g.rect(bx0, by0, bx1, by1, BASE);
-  if (Hb >= 3) { g.set(bx0, by0, T); for (let x = bx0 + 1; x < bx1; x++) g.set(x, by1, BELLY); }
-  if (flag(b, "hump")) { g.set(cx - 1, by0 - 1, BASE); g.set(cx, by0 - 1, BASE); }
-  if (flag(b, "bulk")) { g.set(bx1 - 1, by0 - 1, BASE); g.set(bx1 - 2, by0 - 1, BASE); }
-  if (flag(b, "udder") && legLen > 0) g.set(bx1 - 2, by1 + 1, PINK);
+  if (Hb >= 3 || L >= 4) for (let x = bx0 + 1; x < bx1; x++) g.set(x, by1, BELLY);
+  if (flag(b, "hump")) { g.set(cx, by0 - 1, BASE); if (L >= 4) g.set(cx - 1, by0 - 1, BASE); }
+  if (flag(b, "bulk")) { g.set(bx1, by0 - 1, BASE); g.set(bx1 - 1, by0 - 1, BASE); }
+  if (flag(b, "udder") && legLen > 0 && L >= 3) g.set(bx1 - 1, by1 + 1, PINK);
   pattern(g, v.pattern ?? (flag(b, "spots") ? "spots" : undefined), bx0, bx1, a.id);
-  if (flag(b, "wool")) for (let x = bx0 + 1; x <= bx1; x += 2) g.set(x, by0, LIGHT);
+  if (flag(b, "wool")) for (let x = bx0; x <= bx1; x += 2) g.set(x, by0, LIGHT);
   if (flag(b, "spikes")) for (let x = bx0; x <= bx1; x += 2) g.set(x, by0 - 1, ACC);
   if (flag(b, "wings")) {
     const up = f === 1 || f === F_IDLE ? 1 : 0;
-    g.set(cx - 1, by0 - 1, ACCD); g.set(cx, by0 - 1, ACCD); g.set(cx, by0 - 2 - up, ACCD); g.set(cx + 1, by0 - 2 - up, ACCD);
-    if (up) g.set(cx + 1, by0 - 4, ACCD);
+    g.set(cx - 1, by0 - 1, ACCD); g.set(cx, by0 - 1 - up, ACCD); g.set(cx + 1, by0 - 1, ACCD);
   }
   // Neck and head. Grazers drop the head to graze when idle; sleepers rest it low.
   const down = grazer && f === F_IDLE;
   let hx = bx1 + 1;
   let hy = by0 - 1 - neck;
-  if (neck === 0) { hx = bx1 + (headW >= 3 ? 0 : 1); hy = by0 - 1; }
-  if (down) { hx = bx1 + 1; hy = by1; }
+  if (down) { hy = by1 - 1; }
   if (sleep) { hx = bx1; hy = by1 - 1; }
-  if (!down && !sleep && neck > 0) for (let y = hy + 1; y <= by0; y++) g.set(bx1 + (y > hy + 1 ? 0 : 1), y, BASE);
-  if (down) g.set(bx1 + 1, by0, BASE);
+  if (!down && !sleep && neck > 0) for (let y = hy + 2; y <= by0; y++) g.set(bx1 + 1, y, BASE);
   if (flag(b, "mane") && !sleep) {
-    if (predator) {
-      for (let y = hy - 1; y <= hy + 2; y++) g.set(hx - 1, y, ACC);
-      g.set(hx, hy - 1, ACC); g.set(hx + 1, hy - 1, ACC); g.set(hx, hy + 2, ACC);
-    } else for (let y = hy; y <= by0; y++) g.set(bx1, y, ACC);
+    if (predator) { g.set(hx - 1, hy, ACC); g.set(hx - 1, hy + 1, ACC); g.set(hx, hy - 1, ACC); }
+    else for (let y = hy; y <= by0; y++) g.set(bx1, y, ACC);
   }
   g.rect(hx, hy, hx + headW - 1, hy + 1, HEAD);
-  const snout = flag(b, "snout") || predator;
   if (snout && !sleep) g.set(hx + headW, hy + 1, HEAD);
   // Ears and horns.
   if (ears === "point") g.set(hx, hy - 1, BASE);
   if (ears === "round") g.set(hx, hy - 1, DARK);
-  if (horns === "antler" && !sleep) { g.set(hx, hy - 1, ACC); g.set(hx - 1, hy - 2, ACC); g.set(hx + 1, hy - 2, ACC); g.set(hx + 1, hy - 3, ACC); g.set(hx - 1, hy - 3, ACC); }
-  if (horns === "curl") { g.set(hx, hy - 1, ACCD); g.set(hx - 1, hy - 1, ACCD); g.set(hx - 1, hy, ACCD); }
-  if (horns === "spike") g.set(hx + 1, hy - 1, ACC);
-  if (horns === "tusk") { g.set(hx + headW, hy + 1, WHITE); g.set(hx + headW, hy + 2, WHITE); }
-  if (flag(b, "tusks")) g.set(hx + headW, hy + 1, WHITE);
-  if (flag(b, "beard")) g.set(hx + headW - 1, hy + 2, ACCD);
+  if (horns === "antler" && !sleep && antler) {
+    g.set(hx, hy - 1, ACC); g.set(hx + 1, hy - 1, ACC);
+    if (antler >= 2) { g.set(hx - 1, hy - 2, ACC); g.set(hx + 1, hy - 2, ACC); }
+  }
+  if (horns === "curl") { g.set(hx, hy - 1, ACCD); g.set(hx - 1, hy - 1, ACCD); }
+  if (horns === "spike") g.set(hx + headW - 1, hy - 1, ACC);
+  if (horns === "tusk" || flag(b, "tusks")) g.set(hx + headW - (snout ? 0 : 1), hy + 1, WHITE);
+  if (flag(b, "beard") && hy + 2 < ground) g.set(hx + headW - 1, hy + 2, ACCD);
   // Eye: predators look forward from the front of the head, prey from the side.
-  const ex = predator ? hx + headW - 1 : hx + (headW >= 3 ? 1 : 0) + (headW >= 3 ? 0 : 1);
-  g.set(ex, hy, sleep ? DARK : EYE);
+  g.set(predator ? hx + headW - 1 : hx + (headW >= 3 ? 1 : 0), hy, sleep ? DARK : EYE);
   return g;
 }
 
 function hopper(a: AnimalDef, v: AnimalVariant, f: number): Grid {
-  const g = new Grid(10, 9);
+  // 5 × 5 inside the outline: tall ears, a round body, a white puff; hopping swaps the legs.
+  const g = new Grid(7, 7);
   const sleep = f === F_SLEEP;
-  const lift = [0, 1, 1, 0, 0, 0][f];
-  const y1 = 6 - lift;
-  g.rect(3, y1 - 1, 5, y1, BASE);
-  if (!lift) { g.set(3, 7, LEG); g.set(5, 7, LEG); } else g.set(2, y1 + 1, LEG);
-  const hy = y1 - 2 + (sleep ? 1 : 0);
-  g.rect(6, hy, 7, hy + 1, BASE);
-  if (!sleep) { g.set(6, hy - 1, BASE); g.set(6, hy - 2, BASE); g.set(7, hy - 2 + (f === F_IDLE ? 1 : 0), LIGHT); }
-  g.set(2, y1 - 1, WHITE);
-  pattern(g, v.pattern, 3, 5, a.id);
-  g.set(7, hy, sleep ? DARK : EYE);
+  const hop = f === 1 || f === 2;
+  g.rect(2, 3, 3, 4, BASE);
+  g.set(1, 3, WHITE);
+  if (!sleep) {
+    if (hop) { g.set(1, 5, LEG); g.set(4, 5, LEG); } else { g.set(2, 5, LEG); g.set(3, 5, LEG); }
+  }
+  const hy = sleep ? 3 : 2;
+  g.rect(4, hy, 5, hy + 1, BASE);
+  if (!sleep) { g.set(4, hy - 1, BASE); g.set(5, hy - 1 + (f === F_IDLE ? 1 : 0), LIGHT); }
+  pattern(g, v.pattern, 2, 3, a.id);
+  g.set(5, hy, sleep ? DARK : EYE);
   return g;
 }
 
@@ -129,7 +148,8 @@ function bird(a: AnimalDef, _v: AnimalVariant, f: number): Grid {
   const flying = !walk && f < F_IDLE;
   const round = flag(b, "round");
   const sleep = f === F_SLEEP;
-  const L = len >= 9 ? 4 : 3;
+  const tiny = a.size === "tiny" || a.size === "small";
+  const L = tiny ? 2 : len >= 9 ? 4 : 3;
   const Hb = round ? 3 : 2;
   const g = new Grid(L + 9, Hb + 8);
   const ground = g.h - 2;
@@ -140,7 +160,7 @@ function bird(a: AnimalDef, _v: AnimalVariant, f: number): Grid {
   const cx = bx0 + Math.floor(L / 2);
   // Far wing.
   const up = flying && (f === 0 || f === 2);
-  const span = wing >= 6 ? 3 : 2;
+  const span = tiny ? 1 : wing >= 6 ? 3 : 2;
   if (flying && up) for (let k = 1; k <= span; k++) g.set(cx - 1 + (k > 1 ? 0 : 0), by0 - k, DARK);
   // Tail.
   const tail = str(b, "tail", "short");
@@ -156,8 +176,8 @@ function bird(a: AnimalDef, _v: AnimalVariant, f: number): Grid {
   if (flag(b, "tufts")) { g.set(hx, hy - 1, DARK); g.set(hx + 1, hy - 1, DARK); }
   const beak = str(b, "beak", "straight");
   const kx = hx + 2;
-  if (beak === "spear") { g.set(kx, hy + (round ? 1 : 0), ACC); g.set(kx + 1, hy + (round ? 1 : 0), ACC); }
-  else if (beak === "flat") { g.set(kx, hy, ACC); g.set(kx + 1, hy, ACC); }
+  if (beak === "spear") { g.set(kx, hy + (round ? 1 : 0), ACC); if (!tiny) g.set(kx + 1, hy + (round ? 1 : 0), ACC); }
+  else if (beak === "flat") { g.set(kx, hy, ACC); if (!tiny) g.set(kx + 1, hy, ACC); }
   else if (beak === "hook") { g.set(kx, hy, ACC); g.set(kx, hy + 1, ACCD); }
   else g.set(kx, hy, ACC);
   // Near wing.
@@ -179,7 +199,7 @@ function wader(_a: AnimalDef, _v: AnimalVariant, f: number): Grid {
   const g = new Grid(11, 12);
   const sleep = f === F_SLEEP;
   const ground = 10;
-  const by1 = ground - (sleep ? 1 : 3);
+  const by1 = ground - (sleep ? 1 : 2);
   const step = [1, 0, -1, 0, 0, 0][f];
   if (!sleep) {
     for (let y = by1 + 1; y <= ground; y++) g.set(4 + (y === ground ? step : 0), y, ACCD);
@@ -190,7 +210,7 @@ function wader(_a: AnimalDef, _v: AnimalVariant, f: number): Grid {
   for (let x = 3; x <= 5; x++) g.set(x, by1, BELLY);
   const fishing = f === F_IDLE;
   const hx = fishing ? 7 : 6;
-  const hy = fishing ? by1 + 1 : sleep ? by1 - 2 : by1 - 4;
+  const hy = fishing ? by1 + 1 : sleep ? by1 - 2 : by1 - 3;
   if (!sleep && !fishing) for (let y = hy + 1; y < by1 - 1; y++) g.set(6, y, HEAD);
   if (fishing) { g.set(6, by1 - 1, HEAD); g.set(6, by1, HEAD); }
   g.set(hx, hy, HEAD);
@@ -223,7 +243,7 @@ function fish(a: AnimalDef, _v: AnimalVariant, f: number): Grid {
 }
 
 function whale(a: AnimalDef, _v: AnimalVariant, f: number): Grid {
-  const L = clamp(Math.round(num(a.body, "len", 17) * 0.6), 6, 11);
+  const L = clamp(Math.round(num(a.body, "len", 17) * 0.4), 5, 7);
   const g = new Grid(L + 7, 10);
   const by0 = 5;
   const by1 = 7;

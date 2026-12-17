@@ -34,7 +34,8 @@ describe("Engine", () => {
   });
 
   it("marks touched tiles dirty for the renderer", () => {
-    const e = Engine.create(64, 3);
+    // No peoples: a road built on the same tick would also (rightly) be dirty.
+    const e = Engine.create(64, 3, undefined, undefined, false);
     e.world.clearDirty();
     e.push({ c: "brush", power: "sand", x: 32.5, y: 32.5, radius: 2, shape: "square" });
     e.step();

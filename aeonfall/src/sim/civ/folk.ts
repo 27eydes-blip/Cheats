@@ -7,7 +7,7 @@ import { SPECIES, SHIP_SPECIES, FOLK_SPECIES_BASE } from "../../content/species"
 import { Ground } from "../constants";
 import { Cover } from "../seasons";
 import type { Civ } from "./civ";
-import { folkPassable, moveMul } from "./land";
+import { moveMul, nearestLand, walkable } from "./land";
 import { Role } from "./types";
 
 const TURNS = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1];
@@ -27,13 +27,13 @@ function steer(civ: Civ, i: number, tx: number, ty: number, people: number, spee
   if (d < 0.05) return d;
   const sp = Math.min(d, speedBase * moveMul(world, people, x, y));
   const a0 = Math.atan2(dy, dx);
-  const stranded = !folkPassable(world, people, x, y);
+  // Check the target tile before every step: walkers only ever step onto land.
   for (const t of TURNS) {
     const a = a0 + t;
-    // Clamp: a stranded walker may cross bad ground, but never the edge of the world.
-    const nx = Math.min(world.w - 0.01, Math.max(0, x + Math.cos(a) * sp));
-    const ny = Math.min(world.h - 0.01, Math.max(0, y + Math.sin(a) * sp));
-    if (stranded || folkPassable(world, people, nx, ny)) {
+    // Rounded as stored (Float32Array), so the checked tile is the tile it lands on.
+    const nx = Math.fround(x + Math.cos(a) * sp);
+    const ny = Math.fround(y + Math.sin(a) * sp);
+    if (walkable(world, nx, ny)) {
       ents.x[i] = nx;
       ents.y[i] = ny;
       ents.vx[i] = Math.cos(a);
@@ -58,14 +58,20 @@ function followPath(civ: Civ, i: number, path: ArrayLike<number>, speed: number,
   const dx = tx - ents.x[i];
   const dy = ty - ents.y[i];
   const d = Math.hypot(dx, dy);
+  const onWater = ents.species[i] === SHIP_SPECIES;
   if (d <= speed) {
+    if (!onWater && !walkable(world, tx, ty)) return false;
     ents.x[i] = tx;
     ents.y[i] = ty;
     if (k >= path.length - 1) return true;
     ents.timer[i] = k + 1;
   } else {
-    ents.x[i] += (dx / d) * speed;
-    ents.y[i] += (dy / d) * speed;
+    const nx = Math.fround(ents.x[i] + (dx / d) * speed);
+    const ny = Math.fround(ents.y[i] + (dy / d) * speed);
+    // The path was flooded under it: wait on land until the water goes or the route is rebuilt.
+    if (!onWater && !walkable(world, nx, ny)) return false;
+    ents.x[i] = nx;
+    ents.y[i] = ny;
     ents.vx[i] = dx / d;
     ents.vy[i] = dy / d;
   }
@@ -89,6 +95,16 @@ export function stepFolk(civ: Civ): void {
       continue;
     }
     const people = peopleOf(sp);
+    // Anyone on foot who ends up on water (the land sank, a flood, a spawn) goes to the nearest land.
+    if (sp !== SHIP_SPECIES && !walkable(world, ents.x[i], ents.y[i])) {
+      const land = nearestLand(world, ents.x[i], ents.y[i]);
+      if (!land) {
+        ents.kill(i);
+        continue;
+      }
+      ents.x[i] = ents.px[i] = land.x;
+      ents.y[i] = ents.py[i] = land.y;
+    }
     switch (role) {
       case Role.Citizen: {
         const c = ents.home[i];
