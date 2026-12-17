@@ -12,7 +12,7 @@ import { Feature, Ground } from "../constants";
 import type { Rng } from "../rng";
 import { Cover } from "../seasons";
 import type { EntityPool, World } from "../world";
-import { checkSite, DIST_SCALE, MIN_CITY_DIST, SITE_SCALE, searchSite, type CityPos } from "./founding";
+import { checkSite, DIST_SCALE, MIN_CITY_DIST, SITE_SCALE, TOWN_R, searchSite, type CityPos } from "./founding";
 import { areaYield, coastNear, fellsTrees, folkPassable, nearestLand, walkable } from "./land";
 import { PathFinder, landCost, seaCost } from "./path";
 import { pairKey, updateRelationsRow, addFactor, resetPair } from "./relations";
@@ -465,9 +465,10 @@ export class Civ {
 
   spawnCitizen(c: number): number {
     const { world } = this;
+    const R = TOWN_R[Math.max(1, Math.min(5, this.tier[c]))] * 0.7;
     for (let k = 0; k < 8; k++) {
-      const sx = this.x[c] + this.rng.range(-2.5, 2.5);
-      const sy = this.y[c] + this.rng.range(-2.5, 2.5);
+      const sx = this.x[c] + this.rng.range(-R, R);
+      const sy = this.y[c] + this.rng.range(-R, R) * 0.8;
       if (!folkPassable(world, this.people[c], sx, sy)) continue;
       const id = this.ents.spawn(FOLK_SPECIES_BASE + this.people[c], sx, sy);
       if (id < 0) return -1;

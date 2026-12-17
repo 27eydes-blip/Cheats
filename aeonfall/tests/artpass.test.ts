@@ -3,42 +3,52 @@ import { ANIMAL_LIST } from "../src/content/animals";
 import { PEOPLES } from "../src/content/peoples";
 import { CROWD_CAP, CROWD_GAP, CROWD_MAX, cityArt, cityPlan, TIER_R } from "../src/render/citygen";
 import { citizenPixels, citizenStyle } from "../src/render/citizenArt";
-import { FOLK_H, FOLK_W, folkFrame } from "../src/render/folkart";
+import { FIG_H, FIG_W, FIG_X, FIG_Y, FOLK_FEET, FOLK_H, FOLK_W, F_SWING, figAt, folkFrame } from "../src/render/folkart";
+import { Tool } from "../src/content/folklook";
 import { microFrame, microSize } from "../src/render/microart";
 import { MIN_CITY_DIST } from "../src/sim/civ/founding";
 
 const STYLES = ["stonekin", "tidewrights", "greenfolk", "dunewalkers", "ashborn"] as const;
 
 describe("art pass: one pixel grid, consistent scale", () => {
-  it("world citizens are 4×6 figures: hat, light face, a shirt per people, dark legs, outline and shadow", () => {
+  it("world people are 8×10 figures: a head with skin and hair, a shirt per people, dark legs, a tool, outline and shadow", () => {
     const shirts: [number, number, number][] = [];
     const rgb = (c: number): [number, number, number] => [c & 255, (c >> 8) & 255, (c >> 16) & 255];
     const lum = (c: number) => { const [r, g, b] = rgb(c); return 0.299 * r + 0.587 * g + 0.114 * b; };
+    expect([FIG_W, FIG_H]).toEqual([8, 10]);
+    expect(FOLK_FEET).toBe(FIG_Y + FIG_H - 1);
     for (let p = 0; p < PEOPLES.length; p++) {
       const f = folkFrame(p, 0);
-      const f1 = folkFrame(p, 1);
       expect(f.length).toBe(FOLK_W * FOLK_H);
-      // 4 × 6 figure, plus a 1-px outline (6 × 8) and one shadow row.
-      expect(FOLK_W).toBe(6);
-      expect(FOLK_H).toBe(9);
-      const at = (x: number, y: number) => f[(y + 1) * FOLK_W + x + 1];
-      // Row 1 hat/head (2–3 px), row 2 a light face.
-      const hat = [0, 1, 2, 3].filter((x) => at(x, 0) >>> 24 && at(x, 0) !== at(3, 2)).length;
-      expect(hat, PEOPLES[p].key).toBeGreaterThanOrEqual(2);
-      expect(lum(at(1, 1)), PEOPLES[p].key).toBeGreaterThan(140);
-      // Rows 3–4: 4 px of shirt (one hand or tool pixel allowed).
-      const shirt = at(2, 2);
-      for (const y of [2, 3]) expect([0, 1, 2, 3].filter((x) => at(x, y) >>> 24).length).toBe(4);
-      shirts.push(rgb(shirt));
-      // Rows 5–6: dark legs; the walk frame moves one leg pixel.
-      for (const y of [4, 5]) for (let x = 0; x < 4; x++) if (at(x, y) >>> 24) expect(lum(at(x, y))).toBeLessThan(90);
-      let diff = 0;
-      for (let y = 5; y <= 6; y++) for (let x = 0; x < FOLK_W; x++) if ((f[y * FOLK_W + x] >>> 24 !== 0) !== (f1[y * FOLK_W + x] >>> 24 !== 0) || f[y * FOLK_W + x] !== f1[y * FOLK_W + x]) diff++;
-      expect(diff).toBeGreaterThan(0);
-      // Outline all round, a half-transparent shadow row under the feet.
-      expect(f[0 * FOLK_W + 2] >>> 24).toBe(255);
-      expect(f[(FOLK_H - 1) * FOLK_W + 2] >>> 24).toBeLessThan(160);
-      expect(f[(FOLK_H - 1) * FOLK_W + 2] >>> 24).toBeGreaterThan(0);
+      const at = (x: number, y: number) => f[figAt(x, y)];
+      // Head: rows 0–1 hair or headwear (≥ 4 px), a skin face with a dark eye on the front side.
+      const top = [0, 1, 2, 3, 4, 5, 6, 7].filter((x) => at(x, 1) >>> 24).length;
+      expect(top, PEOPLES[p].key).toBeGreaterThanOrEqual(4);
+      expect(lum(at(5, 3))).toBeLessThan(50);
+      expect(lum(at(4, 3)), PEOPLES[p].key).toBeGreaterThan(lum(at(5, 3)) + 40);
+      // Shirt rows 5–6, six px wide, then a belt row; a hand in front.
+      for (const y of [5, 6]) expect([1, 2, 3, 4, 5, 6].filter((x) => at(x, y) >>> 24).length).toBe(6);
+      shirts.push(rgb(at(3, 6)));
+      // Rows 8–9: dark legs and boots.
+      for (const y of [8, 9]) for (let x = 0; x < 8; x++) if (at(x, y) >>> 24) expect(lum(at(x, y))).toBeLessThan(90);
+      // Walk frames move the legs; the stroke frame moves the tool.
+      for (const fr of [1, 2]) {
+        const g = folkFrame(p, fr);
+        let diff = 0;
+        for (let y = 8; y <= 9; y++) for (let x = 0; x < 8; x++) if (g[figAt(x, y)] !== f[figAt(x, y)]) diff++;
+        expect(diff).toBeGreaterThan(0);
+      }
+      const axe = folkFrame(p, 0, { tool: Tool.Axe });
+      const chop = folkFrame(p, F_SWING, { tool: Tool.Axe });
+      expect(axe[figAt(9, 3)] >>> 24).toBe(255);
+      let moved = 0;
+      for (let i = 0; i < axe.length; i++) if (axe[i] !== chop[i]) moved++;
+      expect(moved).toBeGreaterThan(6);
+      // Outline above the head; a half-transparent shadow row under the feet.
+      expect(f[figAt(3, -1)] >>> 24).toBe(255);
+      const sh = f[(FOLK_H - 1) * FOLK_W + FIG_X];
+      expect(sh >>> 24).toBeGreaterThan(0);
+      expect(sh >>> 24).toBeLessThan(160);
     }
     // Shirt colours far apart; Stonekin and Ashborn clearly different.
     const d = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -46,6 +56,18 @@ describe("art pass: one pixel grid, consistent scale", () => {
     const si = PEOPLES.findIndex((p) => p.key === "stonekin");
     const ai = PEOPLES.findIndex((p) => p.key === "ashborn");
     expect(d(shirts[si], shirts[ai])).toBeGreaterThan(150);
+  });
+
+  it("people differ: skin, hair and headwear vary by look, and the armed wear helmets", () => {
+    for (let p = 0; p < PEOPLES.length; p++) {
+      const seen = new Set<string>();
+      for (let look = 0; look < 64; look++) seen.add(folkFrame(p, 0, { look }).join(","));
+      expect(seen.size, PEOPLES[p].key).toBeGreaterThanOrEqual(16);
+      const helm = folkFrame(p, 0, { helm: true, tool: Tool.Spear });
+      expect(helm[figAt(3, 0)]).not.toBe(folkFrame(p, 0)[figAt(3, 0)]);
+      // A raised spear rises above the head.
+      expect(helm[figAt(8, -2)] >>> 24).toBe(255);
+    }
   });
 
   it("every people's citizen stands out on grass, sand and snow (CIE ΔE of shirt and hat)", () => {
@@ -62,9 +84,8 @@ describe("art pass: one pixel grid, consistent scale", () => {
     const grounds = { grass: tile("#6a9f4e"), sand: tile("#e0c990"), snow: tile("#e4ecf4") };
     for (let p = 0; p < PEOPLES.length; p++) {
       const f = folkFrame(p, 0);
-      const at = (x: number, y: number) => f[(y + 1) * FOLK_W + x + 1];
-      const shirt = at(2, 2);
-      const hat = at(1, 0);
+      const shirt = f[figAt(3, 6)];
+      const hat = f[figAt(3, 1)];
       for (const [g, c] of Object.entries(grounds)) {
         expect(dE(shirt, c), `${PEOPLES[p].key} shirt on ${g}`).toBeGreaterThanOrEqual(40);
         // Shirt or hat clearly stands out (the weakest pair before this check was Greenfolk on grass, 33).
@@ -151,21 +172,23 @@ describe("art pass: one pixel grid, consistent scale", () => {
     expect(TIER_R[5] * 2).toBeLessThanOrEqual(MIN_CITY_DIST * 4);
     for (const s of STYLES) {
       const a = cityArt(s, 5, 1, 0, { lod: true });
-      expect(Math.max(a.ax, a.w - a.ax), s).toBeLessThanOrEqual(s === "tidewrights" ? 96 : s === "dunewalkers" ? 72 : 60);
+      // Scaled up with the 8×10 people (houses ×1.4); the spacing grew to 40 tiles (160 px).
+      expect(Math.max(a.ax, a.w - a.ax), s).toBeLessThanOrEqual(s === "tidewrights" ? 128 : s === "dunewalkers" ? 96 : 84);
     }
   });
 
-  it("houses are 14–20 px wide and 10–16 px tall; landmarks 20–44 px; streets 3–4 px", () => {
+  it("houses are 20–27 px wide and 15–24 px tall (Dunewalker huts from 14 × 11); landmarks 20–44 px; streets ≥ 3 px", () => {
     for (const s of STYLES)
       for (let t = 1; t <= 5; t++) {
         const b = cityPlan(s, t, 1, 0);
         const houses = b.filter((r) => !r.landmark);
         expect(houses.length, `${s} t${t}`).toBeGreaterThanOrEqual(t === 1 ? 2 : 3);
         for (const r of houses) {
-          expect(r.w, s).toBeGreaterThanOrEqual(14);
-          expect(r.w, s).toBeLessThanOrEqual(20);
-          expect(r.tall, s).toBeGreaterThanOrEqual(10);
-          expect(r.tall, s).toBeLessThanOrEqual(16);
+          // An 8×10 person reaches about the eaves of a house.
+          expect(r.w, s).toBeGreaterThanOrEqual(s === "dunewalkers" ? 14 : 20);
+          expect(r.w, s).toBeLessThanOrEqual(27);
+          expect(r.tall, s).toBeGreaterThanOrEqual(s === "dunewalkers" ? 11 : 15);
+          expect(r.tall, s).toBeLessThanOrEqual(24);
         }
         for (const r of b.filter((q) => q.landmark)) {
           expect(Math.max(r.w, r.tall), `${s} t${t} landmark`).toBeGreaterThanOrEqual(20);

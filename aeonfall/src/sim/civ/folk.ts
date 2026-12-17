@@ -9,6 +9,7 @@ import { Cover } from "../seasons";
 import type { Civ } from "./civ";
 import { moveMul, nearestLand, walkable } from "./land";
 import { Role } from "./types";
+import { TOWN_R } from "./founding";
 
 const TURNS = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1];
 
@@ -119,26 +120,27 @@ export function stepFolk(civ: Civ): void {
           ents.kill(i);
           break;
         }
-        const R = civ.radius(c);
-        if (ents.timer[i] === 0) {
-          ents.timer[i] = 30 + rng.int(120);
-          const far = Math.hypot(ents.x[i] - civ.x[c], ents.y[i] - civ.y[c]) > R * 0.8;
-          if (far) {
-            ents.tx[i] = civ.x[c] + rng.range(-2, 2);
-            ents.ty[i] = civ.y[c] + rng.range(-2, 2);
-            ents.state[i] = 0;
-          } else if (rng.chance(0.35)) {
-            ents.state[i] = 1; // idle
-          } else {
-            ents.tx[i] = civ.x[c] + rng.range(-R, R) * 0.8;
-            ents.ty[i] = civ.y[c] + rng.range(-R, R) * 0.8;
-            ents.state[i] = 0;
+        // Citizens walk the whole town (its streets reach TOWN_R tiles out), not just the square:
+        // they walk until they get where they were going (or give up), then stop a while.
+        const R = TOWN_R[Math.max(1, Math.min(5, civ.tier[c]))];
+        if (ents.state[i] === 1) {
+          if (ents.timer[i] > 0) {
+            ents.timer[i]--;
+            break;
           }
-        } else {
-          ents.timer[i]--;
+          const far = Math.hypot(ents.x[i] - civ.x[c], ents.y[i] - civ.y[c]) > R;
+          // Somewhere else in town: a random point, inward when they have strayed.
+          const k = far ? 0.5 : 0.95;
+          ents.tx[i] = civ.x[c] + rng.range(-R, R) * k;
+          ents.ty[i] = civ.y[c] + rng.range(-R, R) * k * 0.8;
+          ents.state[i] = 0;
+          ents.timer[i] = 600; // walking budget
         }
-        if (ents.state[i] === 1) break;
-        if (steer(civ, i, ents.tx[i], ents.ty[i], people, base * 0.6) < 0.2) ents.state[i] = 1;
+        if (ents.timer[i] > 0) ents.timer[i]--;
+        if (steer(civ, i, ents.tx[i], ents.ty[i], people, base * 0.6) < 0.2 || ents.timer[i] === 0) {
+          ents.state[i] = 1;
+          ents.timer[i] = 40 + rng.int(200);
+        }
         break;
       }
       case Role.Settler: {

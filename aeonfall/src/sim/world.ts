@@ -1,5 +1,6 @@
 import { variantOf } from "../content/animals";
 import { ENT_STRIDE } from "./constants";
+import { type Tool, folkBits, lookOf, toolFor } from "../content/folklook";
 import type { TileDiff } from "./protocol";
 
 /** Tile layers as struct-of-arrays. See docs/DESIGN.md §4. */
@@ -203,6 +204,21 @@ export class EntityPool {
     this.count--;
   }
 
+  /** A person's look (skin, hair, headwear): stable for the life of the slot. */
+  lookOf(i: number): number {
+    return lookOf(i);
+  }
+
+  /** The tool a person holds; the civ sim may override this (jobs). */
+  toolOf(_i: number, role: number, look: number): number {
+    return toolFor(role, look);
+  }
+
+  /** Whether a person's tool is mid-stroke this frame. */
+  swingOf(_i: number): boolean {
+    return false;
+  }
+
   /** Pack live entities into a render buffer (ENT_STRIDE floats each). */
   pack(season = 0): Float32Array {
     const out = new Float32Array(this.count * ENT_STRIDE);
@@ -214,12 +230,15 @@ export class EntityPool {
       out[o++] = this.px[i];
       out[o++] = this.py[i];
       out[o++] = this.species[i];
-      // bit 0 facing left, bit 1 still, bits 2-4 role, 5-6 colour variant, 7 asleep, 8 winter
-      // coat, 9 away (migrated: not drawn), 10 alarmed (fleeing or hunting).
+      // bit 0 facing left, bit 1 still, bits 2-4 role. Animals: 5-6 colour variant, 7 asleep,
+      // 8 winter coat, 9 away (migrated: not drawn), 10 alarmed (fleeing or hunting).
+      // Folk: 5-10 look, 11-13 tool, 14 swing (content/folklook.ts).
       const st = this.state[i];
       const role = this.role[i];
+      const look = role ? this.lookOf(i) : 0;
       out[o++] = (this.vx[i] < 0 ? 1 : 0) | (st === 1 || st === 4 || (this.vx[i] === 0 && this.vy[i] === 0) ? 2 : 0) | (role << 2) |
-        (role ? 0 : (variantOf(i, this.species[i]) << 5) | (st === 4 ? 128 : 0) | (season === 3 ? 256 : 0) | (st === 5 ? 512 : 0) | (st === 2 || st === 3 ? 1024 : 0));
+        (role ? folkBits(look, this.toolOf(i, role, look) as Tool, this.swingOf(i)) :
+          (variantOf(i, this.species[i]) << 5) | (st === 4 ? 128 : 0) | (season === 3 ? 256 : 0) | (st === 5 ? 512 : 0) | (st === 2 || st === 3 ? 1024 : 0));
     }
     return out;
   }

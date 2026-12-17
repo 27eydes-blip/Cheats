@@ -442,42 +442,36 @@ when zoomed in, and glowing species add a light at night.
 
   | Thing | Size |
   |---|---|
-  | Citizen | 4 × 6 figure, 6 × 9 with outline and shadow (`render/folkart.ts`) |
-  | House | 14–20 wide, 10–16 tall (walls 12–16 for most styles) |
+  | Person | 8 × 10 figure on a 14 × 13 canvas (tool room, outline, shadow; `render/folkart.ts`) |
+  | House | 20–27 wide, 15–24 tall (Dunewalker huts from 14 × 11) |
   | Landmark | 28–44 wide (temple, hall, library, forge, capitol) |
   | Lighthouse, Ashborn spire | ≤ 40 / ≤ 42 tall |
   | Small animal | 4–7 px (`render/microart.ts`) |
   | Large animal | 8–12 long, ≤ 9 tall (lower than a house wall) |
   | Tree | 10–18 tall, whole trees drawn across tiles (`paintTrees` in `terrain.ts`) |
-  | Street / lot | 3 px / 14–20 px |
+  | Street / lot | 4 px / rows every 28 px |
 
   `tests/artpass.test.ts` checks these sizes.
-- **Citizens (4×6).** One world sprite at every zoom, on the low-res buffer at integer positions:
-  - row 1 a 2–4 px hat (its shape and colour tell the peoples apart), row 2 a light 1-px face,
-    rows 3–4 a 4-px saturated shirt with a hand or a spear, rows 5–6 dark legs. The 2 walk
-    frames swap one leg pixel.
-  - A 4-neighbour dark outline (a tint of the shirt) and a 1-px soft shadow. No night halo.
-  - Shirts: Stonekin yellow, Tidewrights blue, Greenfolk chartreuse (with a straw hat),
-    Dunewalkers orange, Ashborn crimson. Tests keep them ≥ 80 apart in RGB, Stonekin vs Ashborn
-    ≥ 150, and every shirt ≥ 40 CIE ΔE from the grass, sand and snow tiles (shirt or hat ≥ 44).
-  - Single scale: every world figure (townsfolk, parade, soldiers, raiders) is this sprite.
+- **People (8×10).** One world sprite at every sprite zoom, original art, on the low-res buffer
+  at integer positions; every person drawn is a real sim entity at its sim position:
+  - rows 0–1 hair or the people's headwear (Stonekin and Tidewright caps, Greenfolk straw hat,
+    Dunewalker turban, Ashborn hood; an iron helmet on soldiers and raiders), rows 2–4 a face
+    with an eye on the front side (Stonekin may wear a beard), rows 5–7 the shirt (lit top row,
+    shaded back arm, front hand) and an accent belt, rows 8–9 trousers and boots.
+  - 64 looks per people from the entity id (`content/folklook.ts`): 4 skin tones around the
+    people's own, 4 hair colours, 4 hair styles or headwear.
+  - A tool in the hand (axe, pickaxe, hoe, fishing rod, spear, sword) or a sack on the back.
+    Frames: standing, two walk steps, and a stroke (the tool turned a quarter about the hand;
+    spears thrust).
+  - Folk render flags: bits 5–10 look, 11–13 tool, 14 stroke.
+  - A 4-neighbour ink outline and a soft shadow row. Shirts as before: Stonekin yellow,
+    Tidewrights blue, Greenfolk chartreuse, Dunewalkers orange, Ashborn crimson (tests keep the
+    RGB and CIE ΔE distances).
   - The 8×12 sprite (`render/citizenArt.ts`) is only a portrait: Codex, inspect panel, toolbar.
-- **Town figures** (`render/townfolk.ts`, pure layout, tested in `tests/townfolk.test.ts`). At sprite
-  zooms, townsfolk inside a town are drawn by the town, not one by one:
-  - `CityArt.crowd` lists standing spots on streets and plazas (two paved rows under the whole
-    figure, spots ≥ 11 px apart across or 9 px down), with open ground as a fallback for tent
-    camps.
-  - At most `CROWD_CAP[tier]` = 4 / 6 / 9 / 12 / 16 figures. Soldiers and raiders still walk at
-    their sim positions and take a place in the cap; at draw time they are nudged apart by at
-    most 2 px (`NUDGE_MAX`), and one that still overlaps a figure in front of it is not drawn.
-    The sim positions never change.
-  - Each crowd figure strolls ±2 px with walk frames, on a spot clear of armed walkers.
-  - Festival parade: a column of citizen sprites (the town's people, 7 px apart, both walk
-    frames) marching back and forth on `CityArt.parade`. That line is the longest row on the
-    plaza where feet stand on paving and the body crosses no wall, roof, tree or water; for a
-    filled plaza (the oasis pool, a bazaar) it is the paving at the square's edge. Two
-    marchers or none. Marchers count against the cap, and crowd spots on the line are skipped.
-  - No two drawn figures overlap by more than 1 px (tested on piled-up plazas).
+- **People in town.** Citizens walk anywhere in their town (`TOWN_R` = 8–14 tiles, the sprite's
+  radius), walk until they arrive, then stop a while. Someone whose feet are on a building's
+  footprint has gone indoors and is not drawn (`render/townfolk.ts`). Everyone is drawn back to
+  front by feet row. The old decorative crowd and parade layout is gone.
 - **Animals and buildings.** A town sprite is one layer, so an animal whose feet (± half its
   width) fall on a building's ground footprint (`CityArt.footprints`: walls plus roof depth)
   is behind the building and not drawn. Render-only: the sim's paths to water and food are
@@ -492,8 +486,9 @@ when zoomed in, and glowing species add a light at night.
     rim, a 1-px foam line and a shallow band.
   - Features (rocks, flowers) are drawn only on uniform tiles.
 - **Town plan** (`Town` in `render/citygen.ts`), shared by all styles:
-  - East–west streets (3 px) every `rowH` = 20 px, clipped to the town's rounded-square
-    footprint, plus a north–south avenue. The tier radius is 23–40 px.
+  - East–west streets (4 px) every `rowH` = 28 px, clipped to the town's rounded-square
+    footprint, plus a north–south avenue. The tier radius is 32–56 px (scaled ×1.4 with the
+    8×10 people).
   - A paved plaza just north of the main street.
   - Lots in the band above each street. A building fronts its street and stays inside its lot,
     with a gap of at least 2 px to its neighbours (gardens, trees or palms in the gaps).

@@ -5,12 +5,13 @@ import type { Camera } from "./camera";
 import { bake } from "./pixelart";
 import { SKY_BG } from "./palette";
 import { CREATURE_DOT, CREATURE_SPRITES } from "./sprites";
-import { FOLK_CX, FOLK_FEET, FOLK_H, FOLK_W, folkFrame } from "./folkart";
+import { FOLK_CX, FOLK_FEET, FOLK_H, FOLK_W, F_SWING, folkFrame } from "./folkart";
+import { flagLook, flagSwing, flagTool } from "../content/folklook";
 import { ANIMAL } from "../content/animals";
 import { F_IDLE, F_SLEEP } from "./animalart";
 import { microFrame } from "./microart";
 import { CityLayer } from "./cities";
-import { type TownWalker, behindBuilding, layoutTown } from "./townfolk";
+import { behindBuilding } from "./townfolk";
 import { CloudLayer, lightAt, nightAmplitude } from "./sky";
 import { CHUNK_PX, CHUNK_TILES, FX_LAVA, FX_WATER, TILE_PX, TerrainPainter, paintFxTile } from "./terrain";
 import type { TileDiff } from "../sim/protocol";
@@ -85,7 +86,20 @@ export class Renderer {
   private readonly chunks: Chunk[];
   private lastSoon = 0;
   private readonly sprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
-  private readonly armedSprites: { right: HTMLCanvasElement; left: HTMLCanvasElement }[][] = [];
+  /** Species id → people index, for folk species. */
+  private readonly folkPeople: number[] = [];
+  /** Baked people: key = ((((sp * 64 + look) * 8 + tool) * 4 + frame) * 2 + helm). */
+  private readonly folkCache = new Map<number, { right: HTMLCanvasElement; left: HTMLCanvasElement }>();
+
+  private folkCanvas(sp: number, look: number, tool: number, frame: number, helm: number) {
+    const key = (((sp * 64 + look) * 8 + tool) * 4 + frame) * 2 + helm;
+    let c = this.folkCache.get(key);
+    if (!c) {
+      c = folkCanvases(folkFrame(this.folkPeople[sp], frame, { look, tool, helm: helm === 1 }));
+      this.folkCache.set(key, c);
+    }
+    return c;
+  }
   readonly cities = new CityLayer();
   private readonly dots: string[] = [];
   /** Entity buffers: latest frame. */
@@ -146,9 +160,7 @@ export class Renderer {
         continue;
       }
       if (sp.kind === "folk" && sp.people !== undefined) {
-        const pp = sp.people;
-        this.sprites[sp.id] = [0, 1].map((f) => folkCanvases(folkFrame(pp, f)));
-        this.armedSprites[sp.id] = [0, 1].map((f) => folkCanvases(folkFrame(pp, f, true)));
+        this.folkPeople[sp.id] = sp.people;
       } else {
         const frames = CREATURE_SPRITES[sp.key];
         this.sprites[sp.id] = frames.map((f) => ({ right: bake(f), left: bake(f, 1, true) }));
@@ -471,7 +483,7 @@ export class Renderer {
         ctx.fillStyle = this.dots[sp];
         for (let k = 0; k < n; k++) {
           const o = k * ENT_STRIDE;
-          if (e[o + 4] !== sp || e[o + 5] & 512) continue;
+          if (e[o + 4] !== sp || (e[o + 5] & 512 && !((e[o + 5] >> 2) & 7))) continue;
           const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;
           const y = (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX;
           if (x < wx0 - margin || x > wx1 + margin || y < wy0 - margin || y > wy1 + margin) continue;
@@ -483,28 +495,18 @@ export class Renderer {
     // Near: sprites at native size on the logical pixel grid (z is a whole number here).
     const frameT = Math.floor(time / 220);
     const walkT = Math.floor(time / 140);
-    // Townsfolk are drawn by their town (a capped crowd on its streets), not one by one.
+    // Every person is drawn where the sim has them, back to front after the animals. Someone
+    // whose feet are on a building's footprint has gone indoors.
     const towns = this.cities.towns(zoom);
-    const crowd: number[][] = towns.map(() => []);
-    const armedIn: TownWalker[][] = towns.map(() => []);
+    const folk: number[] = [];
     for (let k = 0; k < n; k++) {
       const o = k * ENT_STRIDE;
       const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;
       const y = (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX;
+      if (x < wx0 - margin || x > wx1 + margin || y < wy0 - margin || y > wy1 + margin) continue;
       const sp = e[o + 4];
       const flags = e[o + 5];
       const role = (flags >> 2) & 7;
-      if (role >= 1 && role <= 4 && towns.length) {
-        let t = -1;
-        for (let q = 0; q < towns.length; q++) if (Math.abs(x - towns[q].cx) < towns[q].hw && Math.abs(y - towns[q].cy) < towns[q].hh) { t = q; break; }
-        if (t >= 0) {
-          // Citizens and settlers join the crowd; soldiers and raiders keep walking but take a place in it.
-          if (role <= 2) crowd[t].push(sp);
-          else armedIn[t].push({ x, y, sp, left: (flags & 1) !== 0, moving: (flags & 2) === 0, ent: k });
-          continue;
-        }
-      }
-      if (x < wx0 - margin || x > wx1 + margin || y < wy0 - margin || y > wy1 + margin) continue;
       const moving = (flags & 2) === 0;
       const an = ANIMAL[sp];
       // Feet on the logical pixel under the creature.
@@ -517,12 +519,7 @@ export class Renderer {
         const img = this.animalCanvas(sp, (flags >> 5) & 3, f, an.winter === "coat" && flags & 256 ? 1 : 0, flags & 1);
         // Behind a town building: not drawn (the sim still has it there, on its way to water or food).
         if (an.move !== "air" || !moving || asleep) {
-          let hidden = false;
-          for (let q = 0; q < towns.length && !hidden; q++) {
-            const T = towns[q];
-            if (Math.abs(x - T.cx) < T.hw && Math.abs(y - T.cy) < T.hh) hidden = behindBuilding(T, x, y, img.width >> 1);
-          }
-          if (hidden) continue;
+          if (this.indoors(towns, x, y, img.width >> 1)) continue;
         }
         const w = img.width * z;
         const hh = img.height * z;
@@ -546,26 +543,39 @@ export class Renderer {
         }
         continue;
       }
-      const armed = role === 3 || role === 4;
-      const frames = armed ? this.armedSprites[sp] ?? this.sprites[sp] : this.sprites[sp];
+      if (this.folkPeople[sp] !== undefined) {
+        if (role <= 2 && this.indoors(towns, x, y, 3)) continue;
+        folk.push(k);
+        continue;
+      }
+      const frames = this.sprites[sp];
       if (!frames) continue;
       const fr = frames[moving ? (frameT + k) & 1 : 0];
-      this.drawFolk(ctx, flags & 1 ? fr.left : fr.right, (flags & 1) !== 0, fx, fy, z);
+      const img = flags & 1 ? fr.left : fr.right;
+      ctx.drawImage(img, fx - (img.width >> 1) * z, fy - (img.height - 1) * z, img.width * z, img.height * z);
     }
-    // Each town's figures: armed walkers nudged apart, the festival parade, the standing crowd.
-    for (let t = 0; t < towns.length; t++) {
-      const T = towns[t];
-      if (T.cx + T.hw < wx0 - margin || T.cx - T.hw > wx1 + margin || T.cy + T.hh < wy0 - margin || T.cy - T.hh > wy1 + margin) continue;
-      const figs = layoutTown(T, crowd[t], armedIn[t], time, frameT);
-      // Back to front.
-      figs.sort((p, q) => p.y - q.y);
-      for (const f of figs) {
-        const frames = f.armed ? this.armedSprites[f.sp] ?? this.sprites[f.sp] : this.sprites[f.sp];
-        if (!frames) continue;
-        const fr = frames[f.frame];
-        this.drawFolk(ctx, f.left ? fr.left : fr.right, f.left, Math.round(ox + f.x * z), Math.round(oy + f.y * z), z);
-      }
+    const fy = (k: number) => e[k * ENT_STRIDE + 3] + (e[k * ENT_STRIDE + 1] - e[k * ENT_STRIDE + 3]) * a;
+    folk.sort((p, q) => fy(p) - fy(q));
+    for (const k of folk) {
+      const o = k * ENT_STRIDE;
+      const flags = e[o + 5];
+      const role = (flags >> 2) & 7;
+      const left = (flags & 1) !== 0;
+      const frame = flagSwing(flags) ? ((frameT + k) & 1 ? F_SWING : 0) : (flags & 2) === 0 ? 1 + ((walkT + k) & 1) : 0;
+      const fr = this.folkCanvas(e[o + 4], flagLook(flags), flagTool(flags), frame, role === 3 || role === 4 ? 1 : 0);
+      const x = (e[o + 2] + (e[o] - e[o + 2]) * a) * TILE_PX;
+      const y = (e[o + 3] + (e[o + 1] - e[o + 3]) * a) * TILE_PX;
+      this.drawFolk(ctx, left ? fr.left : fr.right, left, Math.round(ox + x * z), Math.round(oy + y * z), z);
     }
+  }
+
+  /** Whether a ground point is behind a town building (inside it, as far as the eye can tell). */
+  private indoors(towns: ReturnType<CityLayer["towns"]>, x: number, y: number, half: number): boolean {
+    for (let q = 0; q < towns.length; q++) {
+      const T = towns[q];
+      if (Math.abs(x - T.cx) < T.hw && Math.abs(y - T.cy) < T.hh) return behindBuilding(T, x, y, half);
+    }
+    return false;
   }
 
   /** One citizen with its feet on (fx, fy): whole logical pixels only. */

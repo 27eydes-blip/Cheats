@@ -133,7 +133,7 @@ const S = {
 /** Alpha of ground and street paving: blends with the terrain and stays out of the silhouette. */
 const GROUND_A = 110;
 /** Street width (px). */
-const STREET_W = 3;
+const STREET_W = 4;
 const STREET_A = 120;
 
 const enum K { Empty = 0, Ground = 1, Street = 2, Wall = 3, Roof = 4, Leaf = 5, Water = 6, Detail = 7 }
@@ -181,11 +181,11 @@ function rand(seed: number) {
 }
 
 /** Footprint radius (sprite px, 4 px per tile) per tier. */
-export const TIER_R = [0, 23, 27, 31, 35, 40];
+export const TIER_R = [0, 32, 38, 44, 50, 56];
 
-/** Ordinary houses: 14–20 px wide, 12–16 px tall in all (a citizen is about a third of one). */
-export const HOUSE_W: [number, number] = [14, 20];
-export const HOUSE_MAX_H = 16;
+/** Ordinary houses: 20–27 px wide, up to 24 px tall in all (an 8×10 person reaches the eaves). */
+export const HOUSE_W: [number, number] = [20, 27];
+export const HOUSE_MAX_H = 24;
 
 /** Dome radius for a building of width w (small on houses, big on grand halls). */
 function domeR(w: number): number {
@@ -198,7 +198,7 @@ function domeR(w: number): number {
  */
 const ASH_SHAFT = 5;
 const ASH_CAP = 3;
-const ASH_TOWER_MAX_W = 26;
+const ASH_TOWER_MAX_W = 33;
 
 /** How many rows a pointed roof rises from its eave. */
 function roofRise(roof: Roof, w: number, d: number): number {
@@ -1191,12 +1191,12 @@ function houseSpec(g: Gen, district: string, maxW: number, maxH: number): Omit<B
   let roof = roofs[Math.floor(rnd() * roofs.length)];
   const hp = sd.house;
   let w = hp.w[0] + Math.floor(rnd() * (hp.w[1] - hp.w[0] + 1));
-  if (roof === "tent") w = 14 + Math.floor(rnd() * 5);
+  if (roof === "tent") w = 20 + Math.floor(rnd() * 6);
   if (w > maxW) w = maxW;
   if (w < HOUSE_W[0]) return null;
   const d = hp.d[0] + Math.floor(rnd() * (hp.d[1] - hp.d[0] + 1));
   let h = hp.h[0] + Math.floor(rnd() * (hp.h[1] - hp.h[0] + 1)) + (district === "market" && tier >= 3 ? 1 : 0);
-  if (roof === "tent") h = 4 + Math.floor(rnd() * 3);
+  if (roof === "tent") h = 6 + Math.floor(rnd() * 3);
   // Keep the whole sprite (walls, roof, ridge) inside the lot and within house height.
   const tall = (rf: Roof) => d + h + roofExtra(rf, w, d, style);
   while (h > 4 && tall(roof) > maxH) h--;
@@ -1353,7 +1353,7 @@ function layoutStonekin(g: Gen) {
   const { ax, ay, R, tier } = g;
   g.ground(1.06);
   const av = tier >= 3 ? 4 : 3;
-  const t = new Town(g, { rowH: 20, plazaW: 9 + tier * 5, plazaH: 9 + Math.min(3, tier), gap: [2, 4], sideEvery: tier >= 4 ? 44 : 0, avenue: av });
+  const t = new Town(g, { rowH: 28, plazaW: 13 + tier * 6, plazaH: 13 + Math.min(3, tier), gap: [3, 5], sideEvery: tier >= 4 ? 60 : 0, avenue: av });
   g.avenueW = av;
   t.streets();
   // The keep (a crenellated stone tower) north of the plaza.
@@ -1425,7 +1425,7 @@ function layoutTidewrights(g: Gen) {
   const { ax, ay, R, tier, vx, vy } = g;
   g.coastal = true;
   g.ground(1.04);
-  const t = new Town(g, { rowH: 20, plazaW: 8 + tier * 4, plazaH: 8 + Math.min(3, tier), gap: [2, 4], sideEvery: tier >= 4 ? 44 : 0, avenue: 3 });
+  const t = new Town(g, { rowH: 28, plazaW: 12 + tier * 5, plazaH: 12 + Math.min(3, tier), gap: [3, 5], sideEvery: tier >= 4 ? 60 : 0, avenue: 3 });
   g.avenueW = 3;
   t.streets();
   g.flag(ax + 3, t.plaza.y1 - 1, 9, true);
@@ -1484,7 +1484,7 @@ function layoutGreenfolk(g: Gen) {
   const { ax, ay, tier } = g;
   // Forest town: earth paths on the grid, a tree in most gaps, the shrine in a clearing.
   g.ground(1.04);
-  const t = new Town(g, { rowH: 20, plazaW: 8 + tier * 4, plazaH: 8 + Math.min(3, tier), gap: [4, 11], sideEvery: 0, avenue: 3 });
+  const t = new Town(g, { rowH: 28, plazaW: 12 + tier * 5, plazaH: 12 + Math.min(3, tier), gap: [5, 13], sideEvery: 0, avenue: 3 });
   g.avenueW = 3;
   t.streets();
   const sy = t.plaza.y1 - 1;
@@ -1539,7 +1539,7 @@ function layoutDunewalkers(g: Gen) {
   g.ground(1.05, GL);
   // The oasis is the plaza: a reflecting pool, palms at its corners, the bazaar along its south edge.
   const av = tier >= 4 ? 4 : 3;
-  const t = new Town(g, { rowH: 20, plazaW: 10 + tier * 6, plazaH: 10 + Math.min(4, tier), gap: [2, 4], sideEvery: tier >= 4 ? 44 : 0, avenue: av });
+  const t = new Town(g, { rowH: 28, plazaW: 14 + tier * 7, plazaH: 14 + Math.min(4, tier), gap: [3, 5], sideEvery: tier >= 4 ? 60 : 0, avenue: av });
   g.avenueW = av;
   t.streets();
   const p = t.plaza;
@@ -1609,7 +1609,7 @@ function layoutDunewalkers(g: Gen) {
 function layoutAshborn(g: Gen) {
   const { ax, tier, rnd } = g;
   g.ground(1.02, GD);
-  const t = new Town(g, { rowH: 20, plazaW: 8 + tier * 4, plazaH: 10, gap: [2, 3], sideEvery: tier >= 4 ? 40 : 0, avenue: 3 });
+  const t = new Town(g, { rowH: 28, plazaW: 12 + tier * 5, plazaH: 14, gap: [3, 4], sideEvery: tier >= 4 ? 56 : 0, avenue: 3 });
   g.avenueW = 3;
   t.streets();
   // Glowing vents in the plaza.
@@ -1758,7 +1758,7 @@ export function houseArt(style: CityStyle, tier: number, seed: number): { w: num
   const H = 24;
   const g = new Gen(style, tier, 14, rand(seed * 2654435761 + 7), 0, W, H, W >> 1, H - 3, {});
   for (let k = 0; k < 30 && !g.blds.length; k++) {
-    const spec = houseSpec(g, ["residential", "craft", "market", "temple"][seed % 4], HOUSE_W[1], 17);
+    const spec = houseSpec(g, ["residential", "craft", "market", "temple"][seed % 4], HOUSE_W[1], 25);
     if (spec) g.blds.push({ ...spec, x: (W >> 1) - (spec.w >> 1), y: H - 3 });
   }
   g.r.px.fill(0);

@@ -3,11 +3,10 @@
  * chimney/vent smoke, night lights, and the optional relation overlay.
  */
 import type { TownSpec } from "./townfolk";
-import { FOLK_SPECIES_BASE } from "../content/species";
 import { pixelHalo } from "./halo";
 import { PEOPLES } from "../content/peoples";
 import { CityFlag, type CityView, type CivView, MAX_CITIES, type RuinView } from "../sim/civ/types";
-import { CITY_ICONS, CROWD_CAP, type CityArt, cityArt, ruinArt, TIER_R } from "./citygen";
+import { CITY_ICONS, type CityArt, cityArt, ruinArt, TIER_R } from "./citygen";
 import { drawCityLights, drawDust, drawLife, dustAt } from "./citylife";
 import { PAL } from "./palette";
 import { TILE_PX } from "./terrain";
@@ -201,8 +200,8 @@ export class CityLayer {
   }
 
   /**
-   * Towns drawn up close, for the crowd: the sprite's world-pixel origin, its standing spots, how
-   * many citizens it may show (by tier), and the box inside which sim citizens belong to it.
+   * Towns drawn up close: the sprite's world-pixel origin, its building footprints (people and
+   * animals there are behind a building) and the box around the town.
    */
   towns(zoom: number): (TownSpec & { cx: number; cy: number; hw: number; hh: number })[] {
     const v = this.view;
@@ -215,8 +214,7 @@ export class CityLayer {
       const R = TIER_R[Math.max(1, Math.min(5, c.tier))];
       out.push({
         id: c.id, ox: Math.round(wx - art.ax), oy: Math.round(wy - art.ay), cx: wx, cy: wy, hw: R * 1.1 + 6, hh: R + 8,
-        cap: CROWD_CAP[Math.max(1, Math.min(5, c.tier))], spots: art.crowd,
-        parade: art.parade, festival: !!this.festival(c), sp: FOLK_SPECIES_BASE + c.people, footprints: art.footprints,
+        footprints: art.footprints,
       });
     }
     return out;

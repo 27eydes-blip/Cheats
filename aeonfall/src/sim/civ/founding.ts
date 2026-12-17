@@ -9,6 +9,8 @@ import { Node, coastNear, isFloodplain, nodeAt } from "./land";
 
 /** No two cities closer than this (tiles). */
 export const MIN_CITY_DIST = 40;
+/** How far a town's streets reach from its centre, in tiles, per tier (its sprite radius / 4). */
+export const TOWN_R = [0, 8, 9.5, 11, 12.5, 14];
 /** Settler search distances were tuned for 16-tile spacing; they scale with it. */
 export const SITE_SCALE = MIN_CITY_DIST / 16;
 /**

@@ -529,6 +529,23 @@ apart.
   tick 1–1.7 ms); 60 fps with 21k agents.
 - Shots: `docs/screenshots/world512/`.
 
+## People 8×10 ✅ (2026-12-17)
+
+Phase 2: original 8×10 people, each one a real sim person.
+
+- `render/folkart.ts`: head with hair or headwear, face and eye, shirt, belt, trousers, boots;
+  64 looks per people (skin, hair colour, hair style); tools in hand; stand, 2 walk frames and a
+  stroke frame. Soldiers and raiders wear helmets and carry spears, swords or axes; settlers
+  carry sacks.
+- Every person is drawn at their sim position (no decorative crowd); those on a building
+  footprint are indoors.
+- Towns scaled ×1.4 to match: houses 20–27 px wide and up to 24 px tall, streets 4 px every
+  28 px, tier radius 32–56 px. Citizens walk the whole town.
+- Tried 48-tile spacing: no cross-people alliances in 10 seeds and half the chronicle, so it
+  stays at 40.
+- Bench at 512²: 60 / 59.4 / 60 fps (fit / close / relations), 58 fps with 21k agents.
+- Shots: `docs/screenshots/people/`, city sheets in `docs/screenshots/cities/`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

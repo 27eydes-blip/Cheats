@@ -7,7 +7,8 @@ import { ANIMAL } from "../content/animals";
 import { PEOPLES } from "../content/peoples";
 import { houseArt } from "../render/citygen";
 import { citizenCanvas, citizenStyle } from "../render/citizenArt";
-import { FOLK_FEET, FOLK_H, FOLK_W, folkFrame } from "../render/folkart";
+import { FOLK_FEET, FOLK_H, FOLK_W, F_SWING, folkFrame } from "../render/folkart";
+import { Tool } from "../content/folklook";
 import { microFrame } from "../render/microart";
 
 export function showSpriteSheet(gray = false) {
@@ -42,13 +43,14 @@ export function showSpriteSheet(gray = false) {
     t.getContext("2d")!.putImageData(img, 0, 0);
     ctx.drawImage(t, x, y);
   };
-  // Row 1: world citizens (4×6) beside a house of their people, feet on the same ground row.
+  // Row 1: world people (8×10) beside a house of their people, feet on the same ground row:
+  // standing, walking with an axe, swinging a pick, a soldier with a spear.
   const base = 30;
   let x = 4;
   PEOPLES.forEach((p, i) => {
-    for (const [f, armed] of [[0, false], [1, false], [0, true]] as const) {
-      put(folkFrame(i, f, armed), FOLK_W, FOLK_H, x, base - FOLK_FEET);
-      x += FOLK_W + 1;
+    for (const [f, o] of [[0, { look: i * 13 }], [1, { look: i * 7 + 21, tool: Tool.Axe }], [F_SWING, { look: i * 5 + 40, tool: Tool.Pick }], [0, { look: i * 3, tool: Tool.Spear, helm: true }]] as const) {
+      put(folkFrame(i, f, o), FOLK_W, FOLK_H, x, base - FOLK_FEET);
+      x += FOLK_W - 2;
     }
     const hs = houseArt(p.cityStyle, 2, i + 1);
     put(hs.px, hs.w, hs.h, x, base - (hs.h - 3));
