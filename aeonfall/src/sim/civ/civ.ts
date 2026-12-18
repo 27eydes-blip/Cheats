@@ -24,7 +24,7 @@ import {
 import { COURT_PERIOD, tendCourts } from "./court";
 import { declareWar, endWar, sideName, sideOf, stepRaids, stepWars, tryRaid, type Raid, type War, warBetween, warOf } from "./war";
 import { stepFolk } from "./folk";
-import { MIL_SCALE, MUSTER_PERIOD, baseRects, growForces, militaryOf, muster, stepForces, updateEras } from "./military";
+import { MIL_SCALE, MUSTER_PERIOD, leaderDrive, baseRects, growForces, militaryOf, muster, stepForces, updateEras } from "./military";
 import { GLOAM_POP_MUL, citizenSpecies, gloamSeason, isGloam, stepTurrets, turretCount } from "./gloam";
 import { AUTHORITARIAN, DEMOCRATIC, FACTIONS, GOV_TYPES, Politics, STAGE_NAMES, govTitle, type PolEnv } from "./gov";
 import { REP, DOMINANT, partyDef, wingDef, houseTotals, senateTotals, citizenParty } from "./republic";
@@ -1026,7 +1026,7 @@ export class Civ {
     const armed = 0.7 + 0.6 * Math.min(1, res[k + Res.Tools] / (this.pop[c] * 0.1 + 1));
     // Rich peoples hire soldiers with their gold (the Gildborn field half again as many).
     const hired = 1 + 0.5 * Math.max(0, extra(PEOPLES[this.ruler[c]], "wealth") - 1);
-    const armyTarget = this.pop[c] * 0.12 * MIL_SCALE * PEOPLES[this.ruler[c]].skills.warfare * armed * hired * (gm ? gm.armyMul : 1) * (1 + bx.army);
+    const armyTarget = this.pop[c] * 0.12 * MIL_SCALE * leaderDrive(this, c) * PEOPLES[this.ruler[c]].skills.warfare * armed * hired * (gm ? gm.armyMul : 1) * (1 + bx.army);
     this.army[c] += (armyTarget - this.army[c]) * (atWar ? 0.02 : 0.05);
     growForces(this, c, atWar);
     stepBuild(this, c, atWar);

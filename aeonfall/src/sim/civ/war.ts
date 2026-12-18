@@ -12,7 +12,7 @@ import type { Civ } from "./civ";
 import { seaCost } from "./path";
 import { answerStrike, turretSiegeLoss, watchRaidMul } from "./gloam";
 import { addFactor, strength, wardGuard } from "./relations";
-import { forceAttack, forceDefense, takeLosses } from "./military";
+import { forceAttack, forceDefense, onView, takeLosses } from "./military";
 import { CityFlag, Factor, MAX_CITIES, NF, NR, RelTier, Res, Role } from "./types";
 import { TOWN_R } from "./founding";
 import { SHIP_SPECIES } from "../../content/species";
@@ -65,7 +65,8 @@ export interface Raid {
 }
 
 /** Most visible soldiers one town keeps in the field during a war. */
-export const FIELD_MAX = 24;
+/** Soldiers a town fields before each new one takes more strength (no limit; see onView). */
+export const FIELD_SOFT = 24;
 /** Soldiers a troop ship carries. */
 export const TROOPS_PER_SHIP = 8;
 /** A nation war is settled by strength after this long. */
@@ -346,7 +347,7 @@ function announceRedAir(civ: Civ, w: War): void {
  */
 function muster(civ: Civ, w: War, perRound = 3): void {
   const { ents } = civ;
-  const have = new Uint8Array(MAX_CITIES);
+  const have = new Uint32Array(MAX_CITIES);
   const ships = new Uint8Array(MAX_CITIES);
   for (let i = 0; i < ents.hi; i++) {
     if (!ents.alive[i] || ents.role[i] !== Role.Soldier || ents.state[i] === 2) continue;
@@ -355,15 +356,15 @@ function muster(civ: Civ, w: War, perRound = 3): void {
     if (ents.species[i] === SHIP_SPECIES) {
       // A troop ship under way: its soldiers are already on their way.
       ships[h] = 1;
-      have[h] = Math.min(255, have[h] + ents.carry[i]);
-    } else if (have[h] < 255) have[h]++;
+      have[h] = have[h] + ents.carry[i];
+    } else have[h]++;
   }
   const front = landAt(civ, w.fx, w.fy, 3);
   for (let c = 0; c < MAX_CITIES; c++) {
     const side = sideOf(civ, w, c);
     if (!side) continue;
     // Every town fields a company; bigger armies field more (army strength is a few per town).
-    const want = civ.army[c] < 0.5 ? 0 : Math.min(FIELD_MAX, Math.round(4 + civ.army[c] * 1.2));
+    const want = civ.army[c] < 0.5 ? 0 : onView(4 + civ.army[c] * 1.2, FIELD_SOFT);
     const n = Math.min(perRound, want - have[c]);
     if (n <= 0) continue;
     // A town on the front's land marches; one across the water sends a troop ship.

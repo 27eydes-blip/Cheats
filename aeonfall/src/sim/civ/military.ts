@@ -41,9 +41,29 @@ export const MAX_FORCES = 360;
  * navies, air forces and armour all field twice the strength.
  */
 export const MIL_SCALE = 2;
-/** Units on view per town (and extra for a great power). */
-export const CAP = { ship: 7, plane: 6, tank: 6 };
-export const GREAT = { ship: 16, plane: 16, tank: 6 };
+/**
+ * Units on view per town grow with strength without any limit; past SOFT_UNITS of a kind each
+ * new unit takes more strength (a square-root curve), so a vast military stays smooth on screen.
+ */
+export const SOFT_UNITS = 12;
+
+/** Units on view for `n` units' worth of strength: n up to SOFT_UNITS, then slower, never capped. */
+export function onView(n: number, soft = SOFT_UNITS): number {
+  if (n <= soft) return Math.max(0, Math.round(n));
+  return Math.round(soft + 3 * Math.sqrt(n - soft));
+}
+
+/**
+ * How far a town's leader lets its military grow: a warlike ruler arms to the teeth (up to about
+ * 2.6×), a peaceful one keeps a small guard (about 0.3×). The nation's military policy and its
+ * great-power standing add to it. There is no other limit.
+ */
+export function leaderDrive(civ: Civ, c: number): number {
+  const a = civ.leaderArch(c)?.aggression ?? 0.5;
+  const pol = civ.politics.polityOf(c);
+  const m = pol ? pol.policy.military : 0.5;
+  return (0.5 + 1.5 * a) * (0.6 + 0.8 * m);
+}
 /** Stands on a base; units beyond them live at sea or in the air. */
 const STANDS = { ship: 4, plane: 4, tank: 3 };
 /** Strength one visible unit stands for. */
@@ -82,9 +102,10 @@ export function growForces(civ: Civ, c: number, atWar: boolean): void {
   const airT = (era >= 1 ? pop * 0.022 * era * (0.7 + 0.3 * war) : era === 0 && civ.tier[c] >= (air > 1 ? 2 : 4) ? pop * 0.008 * air : 0) * g * air;
   const armorT = pop * 0.03 * (0.5 + 0.5 * era) * war;
   const k = atWar ? 0.015 : 0.03;
-  civ.navy[c] += (navyT * MIL_SCALE - civ.navy[c]) * k;
-  civ.air[c] += (airT * MIL_SCALE - civ.air[c]) * k;
-  civ.armor[c] += (armorT * MIL_SCALE - civ.armor[c]) * k;
+  const d = MIL_SCALE * leaderDrive(civ, c);
+  civ.navy[c] += (navyT * d - civ.navy[c]) * k;
+  civ.air[c] += (airT * d - civ.air[c]) * k;
+  civ.armor[c] += (armorT * d - civ.armor[c]) * k;
 }
 
 /** Era of every city from its country's pooled research; logs advances. Called from rank(). */
@@ -428,10 +449,10 @@ export function muster(civ: Civ): void {
 }
 
 export function wanted(civ: Civ, c: number, k: number): number {
-  const g = civ.power[c];
-  if (k === 0) return openSea(civ, c) ? Math.min(CAP.ship + Math.round(GREAT.ship * g), Math.round(civ.navy[c] / PER.ship)) : 0;
-  if (k === 1) return Math.min(CAP.plane + Math.round(GREAT.plane * g), Math.round(civ.air[c] / PER.plane));
-  return Math.min(CAP.tank + Math.round(GREAT.tank * g), Math.round(civ.armor[c] / PER.tank));
+  // No limit: the strength decides (onView keeps a vast force smooth on screen).
+  if (k === 0) return openSea(civ, c) ? onView(civ.navy[c] / PER.ship) : 0;
+  if (k === 1) return onView(civ.air[c] / PER.plane);
+  return onView(civ.armor[c] / PER.tank);
 }
 
 /** Where each city's planes and guns aim in its war this tick, and for which war and side. */

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { People } from "../src/content/peoples";
+import { PEOPLES, People } from "../src/content/peoples";
 import { Civ } from "../src/sim/civ/civ";
 import { gloamSeason } from "../src/sim/civ/gloam";
-import { CAP, GREAT, MIL_SCALE } from "../src/sim/civ/military";
+import { MIL_SCALE, leaderDrive, onView, wanted } from "../src/sim/civ/military";
 import { NR, Res } from "../src/sim/civ/types";
-import { FIELD_MAX } from "../src/sim/civ/war";
+import { FIELD_SOFT } from "../src/sim/civ/war";
 import { Ground, SEA_LEVEL } from "../src/sim/constants";
 import { Engine } from "../src/sim/engine";
 import { Rng } from "../src/sim/rng";
@@ -103,16 +103,39 @@ describe("unlimited civilians", () => {
   });
 });
 
-describe("bigger militaries", () => {
-  it("field twice the strength and more units", () => {
+describe("militaries without limits", () => {
+  it("units on view keep growing with strength, however large", () => {
     expect(MIL_SCALE).toBe(2);
-    expect(CAP.ship).toBeGreaterThanOrEqual(7);
-    expect(CAP.plane).toBeGreaterThanOrEqual(6);
-    expect(CAP.tank).toBeGreaterThanOrEqual(6);
-    expect(GREAT.plane).toBeGreaterThanOrEqual(16);
-    expect(FIELD_MAX).toBeGreaterThanOrEqual(24);
+    expect(onView(5)).toBe(5);
+    let last = 0;
+    for (const n of [10, 50, 200, 1000, 10000, 100000]) {
+      const v = onView(n);
+      expect(v).toBeGreaterThan(last);
+      last = v;
+    }
+    expect(FIELD_SOFT).toBeGreaterThanOrEqual(24);
+  });
+
+  it("are as strong as their leader lets them: a warlord arms far beyond a peacemaker", () => {
     const civ = makeCiv();
-    const c = civ.foundCity(People.Stonekin, 30, 30, 100);
-    expect(civ.army[c]).toBeCloseTo(100 * 0.1 * MIL_SCALE);
+    const c = civ.foundCity(People.Stonekin, 30, 30, 400);
+    const arch = civ.leader;
+    // The calmest and the most warlike archetypes of this people.
+    const all = PEOPLES[People.Stonekin].leaders;
+    const calm = all.reduce((b, l, i) => (l.aggression < all[b].aggression ? i : b), 0);
+    const war = all.reduce((b, l, i) => (l.aggression > all[b].aggression ? i : b), 0);
+    arch[c] = calm;
+    const dCalm = leaderDrive(civ, c);
+    arch[c] = war;
+    const dWar = leaderDrive(civ, c);
+    expect(dWar).toBeGreaterThan(dCalm * 1.5);
+    // Under the warlord, with a huge population, the military keeps growing: no ceiling.
+    civ.pop[c] = 50000;
+    for (let k = 0; k < 400; k++) {
+      civ.tick += 30;
+      civ.updateCity(c);
+    }
+    expect(civ.army[c]).toBeGreaterThan(5000);
+    expect(wanted(civ, c, 2)).toBeGreaterThan(12);
   });
 });
