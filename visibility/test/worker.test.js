@@ -304,3 +304,12 @@ test('owner Discord alerts: website bookings and public free checks, no contact 
     assert.equal(posts.length, 2);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('/team API answers name the live deploy (x-team-build), so an open tab knows to refresh', async () => {
+  const env = mkEnv({ CF_VERSION_METADATA: { id: 'v-123', tag: '', timestamp: '' } });
+  const r = await worker.fetch(new Request(BASE + '/api/cc/me'), env, ctx);
+  assert.equal(r.status, 401);
+  assert.equal(r.headers.get('x-team-build'), 'v-123');
+  const none = await worker.fetch(new Request(BASE + '/api/cc/me'), mkEnv(), ctx);
+  assert.equal(none.headers.get('x-team-build'), null, 'no header without the binding (local dev)');
+});

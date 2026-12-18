@@ -761,3 +761,6 @@ details.brief { margin-top: .5rem; }
 details.brief > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 details.brief .kv { margin-top: .25rem; }
 @media (max-width: 640px) { details.brief .kv { grid-template-columns: 1fr; } details.brief .kv dd { margin-bottom: .4rem; } }
+
+/* "The team site was just updated" bar (cc.js noteBuild) */
+.update-banner { display: flex; align-items: center; justify-content: center; gap: .75rem; flex-wrap: wrap; margin: .75rem auto 0; padding: .6rem 1rem; max-width: 40rem; border: 1px solid #bfdbfe; border-radius: 12px; background: #eff6ff; color: #1e3a8a; text-align: center; }

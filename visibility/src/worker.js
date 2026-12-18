@@ -190,6 +190,7 @@ export default {
         res = err(500, 'Something went wrong on our side. Please try again.');
       }
     }
+    if (p.startsWith('/api/cc/')) res = withBuild(res, env);
     const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cr/') || p.startsWith('/u/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p);
     // the sample report stays out of search results, so a made-up business never shows up there
     const sample = p.startsWith('/sample-report');
@@ -207,3 +208,10 @@ export default {
       .catch((e) => console.error(JSON.stringify({ at: 'cron/topUp', error: String(e && e.stack || e).slice(0, 600) }))));
   },
 };
+
+// /team answers say which deploy made them, so an open /team tab can tell it is out of date (public/cc/cc.js)
+function withBuild(res, env) {
+  const id = env.CF_VERSION_METADATA?.id;
+  if (!id) return res;
+  try { res.headers.set('x-team-build', id); return res; } catch { const r = new Response(res.body, res); r.headers.set('x-team-build', id); return r; }
+}

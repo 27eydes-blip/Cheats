@@ -27,5 +27,8 @@
   // 13:00 UTC = 8 AM Detroit in winter (9 AM in summer): top up callers' lists (src/cc/autofill.js)
   // 13:05 UTC Mondays: the owners' weekly numbers email (src/cc/weekly.js, WEEKLY_REPORT in config.js)
   "triggers": { "crons": ["0 13 * * *", "5 13 * * 1"] },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // the deployed version's id: /team API answers carry it (x-team-build), so a tab left open across a
+  // deploy notices and loads the new page instead of showing old buttons and filters
+  "version_metadata": { "binding": "CF_VERSION_METADATA" }
 }

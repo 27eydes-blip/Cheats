@@ -33,8 +33,25 @@ const ownerView = () => isAdmin() && LENS === 'owner';
 // Reads for the caller-style tabs: an owner asks for the caller version of the page (?as=caller).
 const mine = (path) => (isAdmin() && LENS === 'caller' ? path + (path.includes('?') ? '&' : '?') + 'as=caller' : path);
 
+// A tab left open across a deploy still runs the old page and the old settings (statuses, buttons).
+// Every API answer names the deploy that made it (x-team-build). When it changes, the page offers a
+// refresh at once and reloads itself on the next page switch, so nothing typed is lost (Dec 18 2026).
+let BUILD = null, STALE = false;
+function noteBuild(r) {
+  const b = r.headers.get('x-team-build');
+  if (!b) return;
+  if (!BUILD) { BUILD = b; return; }
+  if (b === BUILD || STALE) return;
+  STALE = true;
+  if (document.getElementById('update-banner')) return;
+  const bar = el('div', { id: 'update-banner', class: 'update-banner', role: 'status' }, el('span', { text: 'The team site was just updated.' }),
+    el('button', { class: 'btn small', type: 'button', text: 'Refresh now', onclick: () => location.reload() }));
+  document.getElementById('view').before(bar);
+}
+
 async function api(method, path, body) {
   const r = await fetch('/api/cc' + path, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
+  noteBuild(r);
   let data;
   try { data = await r.json(); } catch { data = { ok: false, error: 'Unexpected server response.' }; }
   if (r.status === 401 && path !== '/login') { showLogin(); throw new Error(data.error || 'Please sign in.'); }
@@ -269,6 +286,7 @@ function labelTables(root) {
 for (const id of ['view', 'dlg-body']) new MutationObserver(() => labelTables(document.getElementById(id))).observe(document.getElementById(id), { childList: true, subtree: true });
 window.addEventListener('hashchange', route);
 async function route() {
+  if (STALE) { location.reload(); return; } // a newer deploy is live: load it on this page switch
   if (!ME || ME.mustChangePassword) return;
   if (needsNiche()) { clearNav(); viewNiche($('#view'), true); return; }
   let name = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
