@@ -184,7 +184,10 @@ export async function handleCc(req, env, ctx, deps = {}) {
 
   await ensureSchema(env);
   const me = await requireUser(req, env);
-  const admin = me.role === 'admin';
+  // ?as=caller on a read: an owner sees the caller version of a page (their own leads, meetings, numbers
+  // and do-not-call entries), for the caller-style tabs. It only ever narrows what is returned; writes ignore it.
+  const asCaller = me.role === 'admin' && m === 'GET' && url.searchParams.get('as') === 'caller';
+  const admin = me.role === 'admin' && !asCaller;
   const log = (action, target, detail) => logActivity(env, me.id, action, target, detail);
   // A temporary password must be changed before anything else works (the server enforces it, not just the page).
   if (me.must_change_pw && !(path === '/me' && m === 'GET') && !(path === '/password' && m === 'POST')) throw new HttpError(403, 'Change your temporary password first.', { mustChangePassword: true });
@@ -207,7 +210,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const times = (await env.DB.prepare('SELECT created_at FROM calls WHERE user_id = ? AND created_at >= ?').bind(me.id, t - 400 * 86400e3).all()).results.map((r) => r.created_at);
     return json({ ok: true, ...(await loadGame(env, me.id, { todayStart: start, todayEnd: end, streak: goalStreak(times, goal, t) })) });
   }
-  if (path === '/home' && m === 'GET') return json({ ok: true, ...(await homeData(env, me)) });
+  if (path === '/home' && m === 'GET') return json({ ok: true, ...(await homeData(env, asCaller ? { ...me, role: 'caller' } : me)) });
 
   // ---------- leads ----------
   if (path === '/leads' && m === 'GET') {

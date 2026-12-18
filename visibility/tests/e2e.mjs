@@ -346,13 +346,28 @@ try {
   log('admin: leads list (no CSV import), meeting held, deal, payouts');
   await admin.goto(url + '/team/');
   await admin.fill('#l-email', 'sam@gleyde.test'); await admin.fill('#l-pw', SEED_PASSWORD); await admin.click('#login-form button[type=submit]');
-  await admin.waitForSelector('text=Team overview');
+  // Tristan (Dec 18): owners see the same tabs as callers, plus Owner on the far right, which holds everything only owners see
+  await admin.waitForSelector('#start-calling');
+  assert.deepEqual(await admin.locator('#cc-nav a').allTextContents(), ['Home', 'Call', 'Leads', 'Calendar', 'Leaderboard', 'My stats', 'Compliance', 'Niche', 'My pay', 'Owner']);
+  assert.equal(await admin.locator('#view h1').first().textContent(), 'Hi Sam', 'the caller home, not the team overview');
   await admin.goto(url + '/team/#/leads');
+  await admin.waitForSelector('.chip[aria-pressed="true"]:has-text("To call")');
+  assert.equal(await admin.locator('#lead-caller').count(), 0, 'his own list, no caller filter');
+  assert.equal(await admin.locator('.chip:has-text("Not handed out yet")').count(), 0);
+  await admin.screenshot({ path: out + 'cc-owner-caller-leads.png' });
+  await admin.click('#cc-nav a[data-view=owner]');
+  await admin.waitForSelector('text=Team overview');
+  assert.deepEqual(await admin.locator('.owner-nav a').allTextContents(), ['Overview', 'All leads', 'Meetings', 'Team stats', 'Money', 'Payouts', 'Team', 'Messages', 'Activity', 'Do not call']);
+  assert.equal(await admin.getAttribute('#cc-nav a[data-view=owner]', 'aria-current'), 'page');
+  await admin.screenshot({ path: out + 'cc-owner-overview.png', fullPage: true });
+  await admin.click('.owner-nav a:has-text("All leads")');
+  await admin.waitForSelector('#lead-caller');
+  assert.equal(await admin.getAttribute('#cc-nav a[data-view=owner]', 'aria-current'), 'page', 'still in the Owner tab');
   await admin.waitForSelector('h1:has-text("Leads")');
   assert.equal(await admin.locator('#csv').count(), 0, 'no CSV import on the website');
   await importLeads(env, 'business,owner,phone,website,city,state,industry\nPeak HVAC,Jo,512-555-0188,peakhvac.example.com,Austin,TX,HVAC\n');
   await admin.screenshot({ path: out + 'cc-pipeline.png' });
-  await admin.goto(url + '/team/#/calendar');
+  await admin.goto(url + '/team/#/meetings');
   await admin.waitForSelector('text=Held');
   const alexMeeting = admin.locator('.panel', { hasText: 'booked by Alex Rivera' });
   await alexMeeting.locator('button:has-text("Held")').click();
@@ -382,8 +397,11 @@ try {
   await admin.screenshot({ path: out + 'cc-payouts.png', fullPage: true });
   assert.match(await admin.textContent('#view'), /Caller commission is 25% to 40% of the setup fee/, 'Payouts shows the range');
   assert.doesNotMatch(await admin.textContent('#view'), /default/i);
-  await admin.goto(url + '/team/#/stats');
+  await admin.goto(url + '/team/#/teamstats');
   await admin.waitForSelector('th:has-text("Revenue")');
+  await admin.goto(url + '/team/#/stats');
+  await admin.waitForSelector('h1:has-text("My stats")');
+  assert.equal(await admin.locator('th:has-text("Revenue")').count(), 0, 'his own stats in the caller tab');
   await admin.goto(url + '/team/#/leaderboard');
   await admin.waitForSelector('#board-table');
   assert.ok(!/Sam Eyde|Tristan Kerr/.test(await admin.textContent('#board-table')), 'owners are not on the leaderboard');
@@ -450,8 +468,8 @@ try {
   const mp = await caller.textContent('#view');
   assert.match(mp, /25% of setup \+ 25% of months 1-3/); assert.doesNotMatch(mp, /default|your own rate|custom|other callers|40%|25% to/i, 'no hint that rates differ, no range'); assert.match(mp, /Setup fee/); assert.match(mp, /Paid/);
   await caller.screenshot({ path: out + 'cc-mypay.png', fullPage: true });
-  assert.equal(await admin.locator('#cc-nav a[data-view=mypay]').count(), 0, 'owners use Payouts, not My pay');
-  await admin.goto(url + '/team/#/home');
+  assert.equal(await admin.locator('#cc-nav a[data-view=mypay]').count(), 1, 'owners have My pay too, like callers');
+  await admin.goto(url + '/team/#/owner');
   await admin.waitForSelector('text=Team overview');
   const ah = await admin.textContent('#view');
   assert.match(ah, /Needs you/); assert.match(ah, /Casey New signed up/); assert.match(ah, /New monthly revenue/); assert.match(ah, /Alex Rivera/);
@@ -508,7 +526,7 @@ try {
   await admin.setViewportSize({ width: 390, height: 844 });
   await admin.goto(url + '/team/#/home'); await admin.goto(url + '/team/#/money'); await admin.waitForSelector('#money-top'); await admin.waitForTimeout(400);
   assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= 390), 'money tab fits a phone');
-  assert.deepEqual(await admin.locator('#cc-tabbar > *').allTextContents(), ['Home', 'Leads', 'Call', 'Money', 'More']);
+  assert.deepEqual(await admin.locator('#cc-tabbar > *').allTextContents(), ['Home', 'Leads', 'Call', 'Owner', 'More']);
   await admin.setViewportSize({ width: 820, height: 1100 }); await admin.waitForTimeout(300);
   assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= 820), 'money tab fits an upright tablet');
   assert.equal(await admin.getAttribute('.money-months tbody tr td:nth-child(2)', 'data-label'), 'Client payments');
@@ -516,7 +534,8 @@ try {
   await admin.setViewportSize({ width: 1366, height: 900 });
   assert.equal(await caller.locator('#cc-nav a[data-view="money"]').count(), 0, 'no Money tab for callers');
   assert.equal((await caller.request.get(url + '/api/cc/money')).status(), 403, 'and the server refuses them');
-  await caller.goto(url + '/team/#/money'); await caller.waitForSelector('text=Admins only.');
+  await caller.goto(url + '/team/#/money'); await caller.waitForSelector('#start-calling'); // owner pages open Home for callers
+  assert.equal(await caller.locator('#cc-nav a[data-view=owner]').count(), 0, 'no Owner tab for callers');
 
   log('approving an account takes a checkbox and the typed name');
   await admin.goto(url + '/team/#/team');

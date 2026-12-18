@@ -20,6 +20,13 @@ const announce = (msg) => { const a = $('#announce'); a.textContent = ''; setTim
 
 let ME = null, CFG = null;
 const isAdmin = () => ME && ME.role === 'admin';
+// Owners get the same tabs as callers, plus an Owner tab on the far right. LENS says which one is showing:
+// 'caller' for the caller-style tabs (an owner sees their own leads, meetings and numbers, like a caller),
+// 'owner' inside the Owner tab (the whole team, money and settings).
+let LENS = 'caller';
+const ownerView = () => isAdmin() && LENS === 'owner';
+// Reads for the caller-style tabs: an owner asks for the caller version of the page (?as=caller).
+const mine = (path) => (isAdmin() && LENS === 'caller' ? path + (path.includes('?') ? '&' : '?') + 'as=caller' : path);
 
 async function api(method, path, body) {
   const r = await fetch('/api/cc' + path, { method, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
@@ -167,19 +174,25 @@ async function boot() {
 // Callers pick their own niche right after they are approved: nothing else opens until they have one.
 const needsNiche = () => ME && !isAdmin() && !ME.niche;
 
+// The tabs. Everyone sees the caller tabs; owners also get Owner, last (far right).
 const VIEWS = [
-  ['home', 'Home'], ['call', 'Call'], ['leads', 'Leads'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['stats', 'Stats'], ['compliance', 'Compliance'],
-  ['niche', 'Niche', 'caller'], ['mypay', 'My pay', 'caller'], ['money', 'Money', true], ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true], ['activity', 'Activity', true],
+  ['home', 'Home'], ['call', 'Call'], ['leads', 'Leads'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['stats', 'My stats'], ['compliance', 'Compliance'],
+  ['niche', 'Niche'], ['mypay', 'My pay'], ['owner', 'Owner', true],
 ];
-// Stats: callers see only their own numbers. The Leaderboard is everyone's (callers only, never owners).
-const viewLabel = (k, label) => (k === 'stats' ? (isAdmin() ? 'Team stats' : 'My stats') : label);
-const myViews = () => VIEWS.filter((v) => !v[2] || (v[2] === 'caller' ? !isAdmin() : isAdmin()));
+// Inside the Owner tab: everything only Sam and Tristan see, each on its own page.
+const OWNER_PAGES = [
+  ['owner', 'Overview'], ['allleads', 'All leads'], ['meetings', 'Meetings'], ['teamstats', 'Team stats'], ['money', 'Money'], ['payouts', 'Payouts'],
+  ['team', 'Team'], ['messages', 'Messages'], ['activity', 'Activity'], ['dnc', 'Do not call'],
+];
+const viewLabel = (k, label) => label;
+const myViews = () => VIEWS.filter((v) => !v[2] || isAdmin());
 // Looks only. One small line icon per page, drawn from fixed path data (never from server data).
 const ICONS = {
   home: 'M3 11l9-7 9 7v8a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
   call: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z',
   leads: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  owner: 'M4 18h16M5 18L3.5 8l5 4L12 5l3.5 7 5-4L19 18z',
   leaderboard: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4v3h-4z',
   stats: 'M5 20V10M12 20V4M19 20v-7',
   compliance: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6zM9 12l2 2 4-4',
@@ -204,7 +217,8 @@ function icon(name) {
   return svg;
 }
 // Phones and tablets: the four pages used most sit in a bar at the bottom, in thumb reach, and "More" opens the rest.
-const BAR = () => ['home', 'leads', 'call', isAdmin() ? 'money' : 'mypay'];
+// Owners get Owner in place of My pay (Tristan, Dec 18: five buttons, Call in the middle); My pay moves to More.
+const BAR = () => ['home', 'leads', 'call', isAdmin() ? 'owner' : 'mypay'];
 function renderNav() {
   const nav = $('#cc-nav');
   put(nav, ...myViews().map(([k, label]) => el('a', { href: `#/${k}`, 'data-view': k, text: viewLabel(k, label) })));
@@ -253,13 +267,28 @@ async function route() {
   if (needsNiche()) { clearNav(); viewNiche($('#view'), true); return; }
   let name = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
   if (name === 'pipeline') name = 'leads'; // old bookmarks
-  showTab(name);
+  // coming back from connecting Google Calendar (an owner setting) opens the owner Meetings page
+  if (name === 'calendar' && isAdmin() && /[?&]google=/.test(location.hash)) name = 'meetings';
+  const ownerPage = OWNER_PAGES.find((x) => x[0] === name);
+  if (ownerPage && !isAdmin()) name = 'home';
+  LENS = ownerPage && isAdmin() ? 'owner' : 'caller';
+  showTab(LENS === 'owner' ? 'owner' : name);
   const view = $('#view');
-  put(view, el('p', { class: 'muted', text: 'Loading…' }));
-  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewBoard, stats: viewLeaderboard, compliance: viewCompliance, money: viewMoney, payouts: viewPayouts, mypay: viewMyPay, niche: viewNiche, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
-  try { await fn(view); } catch (e) { put(view, errorBox(e)); }
-  const v = VIEWS.find((x) => x[0] === name) || ['home', 'Home'];
-  document.title = `${viewLabel(v[0], v[1])} | Command Center`;
+  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewBoard, stats: viewLeaderboard, compliance: viewCompliance, mypay: viewMyPay, niche: viewNiche,
+    owner: viewHome, allleads: viewLeads, meetings: viewCalendar, teamstats: viewLeaderboard, dnc: viewCompliance, money: viewMoney, payouts: viewPayouts, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
+  // Each page gets its own box: when someone switches pages before the last one finished loading,
+  // the slower page fills a box that is no longer on screen instead of replacing the new page.
+  const target = el('div', { class: 'cc-page' }, el('p', { class: 'muted', text: 'Loading…' }));
+  if (LENS === 'owner') {
+    // the Owner tab: its own row of page buttons, then the page
+    put(view, el('nav', { class: 'chips owner-nav', 'aria-label': 'Owner pages' },
+      OWNER_PAGES.map(([k, label]) => el('a', { class: 'chip', href: `#/${k}`, 'aria-current': k === name ? 'page' : null, text: label }))), target);
+    const cur = view.querySelector('.owner-nav [aria-current]');
+    if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
+  } else put(view, target);
+  try { await fn(target); } catch (e) { put(target, errorBox(e)); }
+  const v = ownerPage && isAdmin() ? ['owner', `Owner: ${ownerPage[1]}`] : VIEWS.find((x) => x[0] === name) || ['home', 'Home'];
+  if (target.isConnected) document.title = `${v[1]} | Command Center`;
 }
 
 // ---------- dialog ----------
@@ -385,7 +414,7 @@ function upcomingList(rows, showBooker) {
   return el('ul', { class: 'plain-list' }, rows.map((m) => el('li', {}, el('b', { text: m.business }), el('span', { class: 'muted', text: ` · ${fmtTime(m.startsAt)}${showBooker && m.bookedBy ? ` · booked by ${m.bookedBy}` : ''}` }))));
 }
 async function viewHome(view) {
-  const h = await api('GET', '/home');
+  const h = await api('GET', mine('/home'));
   const caller = h.role !== 'admin';
   const teamGoal = card(caller ? 'Your goal this week' : 'Team goal this week', meter(h.team.weekBooked, h.team.weekGoal, caller ? 'Audits you booked' : 'Audits booked by the team'));
   const hours = card(caller ? 'Your best hour to call' : 'Best hour to call', hoursChart(h.team.bestHours));
@@ -416,14 +445,14 @@ async function viewHome(view) {
   const actions = [
     ...a.awaitingApproval.map((u) => ({ text: `${u.name} signed up and is waiting for approval.`, href: '#/team' })),
     ...a.noNiche.map((u) => ({ text: `${u.name} has no niche yet.`, href: '#/team' })),
-    ...a.lowOnLeads.map((u) => ({ text: `${u.name} (${u.niche}) has only ${plural(u.callable, 'lead')} left to call.`, href: '#/leads' })),
+    ...a.lowOnLeads.map((u) => ({ text: `${u.name} (${u.niche}) has only ${plural(u.callable, 'lead')} left to call.`, href: '#/allleads' })),
     a.unownedLeads ? { text: `${plural(a.unownedLeads, 'lead')} ${a.unownedLeads === 1 ? 'has' : 'have'} no caller yet.`, href: '#/team' } : null,
     a.payoutsOwed.count ? { text: `${plural(a.payoutsOwed.count, 'payout')} owed, ${money(a.payoutsOwed.cents)} total.`, href: '#/payouts' } : null,
   ].filter(Boolean);
   const totals = (label, s) => card(label, el('div', { class: 'stats-strip tight' }, tile(s.dials, 'dials'), tile(s.conversations, 'conversations'), tile(s.booked, 'audits booked'), tile(pct(s.bookingRate), 'booking rate')));
   const p = h.pipeline;
   put(view,
-    el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Team overview' }), el('a', { class: 'btn', href: '#/leads', text: 'Open leads' })),
+    el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Team overview' }), el('a', { class: 'btn', href: '#/allleads', text: 'Open all leads' })),
     discordCard(),
     el('div', { class: 'home-grid' },
       totals('Today', h.today), totals('This week', h.week),
@@ -468,7 +497,7 @@ function scriptPanel(lead) {
 // One lead at a time, best to close first (the server ranks them). Saving a result returns the next
 // lead in the same request, so it shows right away. No timer: callers take as long as they need.
 async function viewCall(view, skip, preloaded) {
-  const [next, game] = await Promise.all([preloaded ? Promise.resolve(preloaded) : api('GET', '/caller/next' + (skip ? `?skip=${skip}` : '')), api('GET', '/game').catch(() => null)]);
+  const [next, game] = await Promise.all([preloaded ? Promise.resolve(preloaded) : api('GET', mine('/caller/next' + (skip ? `?skip=${skip}` : ''))), api('GET', '/game').catch(() => null)]);
   const strip = game ? el('section', { class: 'game-strip', 'aria-label': 'Your levels today' },
     el('div', { class: 'game-levels' }, levelMeters(game))) : null;
   celebrate(game);
@@ -635,15 +664,15 @@ function bookingForm(lead, done, extra = () => ({})) {
 // ---------- pipeline ----------
 async function viewLeads(view) {
   const POOL = 'pool'; // owners only: loaded businesses no caller has been given yet
-  let statusFilter = isAdmin() ? '' : 'To call', q = '', callerFilter = '', nicheFilter = '', page = 0;
-  const [callers, niches] = isAdmin()
+  let statusFilter = ownerView() ? '' : 'To call', q = '', callerFilter = '', nicheFilter = '', page = 0;
+  const [callers, niches] = ownerView()
     ? await Promise.all([api('GET', '/users').then((r) => r.users.filter((u) => u.role === 'caller' && u.active)), api('GET', '/niches')])
     : [[], null];
-  const callerSel = isAdmin() ? el('select', { id: 'lead-caller', class: 'inline', onchange: (e) => { callerFilter = e.target.value; page = 0; load(); } },
+  const callerSel = ownerView() ? el('select', { id: 'lead-caller', class: 'inline', onchange: (e) => { callerFilter = e.target.value; page = 0; load(); } },
     el('option', { value: '', text: 'All callers' }), el('option', { value: 'none', text: 'No caller yet' }),
     callers.map((u) => el('option', { value: String(u.id), text: `${u.name}${u.niche ? ' · ' + u.niche : ''}` }))) : null;
   const nicheNames = niches ? [...new Set([...niches.autofill.niches.map((n) => n.name), ...niches.industries])] : [];
-  const nicheSel = isAdmin() ? el('select', { id: 'lead-niche', class: 'inline', onchange: (e) => { nicheFilter = e.target.value; page = 0; load(); } },
+  const nicheSel = ownerView() ? el('select', { id: 'lead-niche', class: 'inline', onchange: (e) => { nicheFilter = e.target.value; page = 0; load(); } },
     el('option', { value: '', text: 'All niches' }), nicheNames.map((n) => el('option', { value: n, text: n }))) : null;
   const chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by status' });
   const table = el('div', { class: 'tbl-wrap' });
@@ -666,12 +695,12 @@ async function viewLeads(view) {
       el('button', { class: 'btn small ghost', type: 'button', text: 'Next 100', disabled: page >= last, onclick: () => { page++; load(); } })] : []);
   };
   const load = async () => {
-    const d = await api('GET', `/leads?${new URLSearchParams({ status: statusFilter === POOL ? '' : statusFilter, q, caller: callerFilter, niche: nicheFilter })}`);
+    const d = await api('GET', mine(`/leads?${new URLSearchParams({ status: statusFilter === POOL ? '' : statusFilter, q, caller: callerFilter, niche: nicheFilter })}`));
     const counts = Object.fromEntries(d.counts.map((c) => [c.status, c.n]));
     const total = d.counts.reduce((s, c) => s + c.n, 0);
     // Tristan's order and wording: All, To Call, then each status after New
     put(chips, ...[['', `All (${total})`], ['To call', `To Call (${d.toCall})`], ...CFG.statuses.filter((s) => s !== 'New').map((s) => [s, `${s} (${counts[s] || 0})`])].map(([s, label]) => chip(s, label)),
-      isAdmin() ? chip(POOL, `Not handed out yet (${(d.waiting || 0).toLocaleString()})`) : null);
+      ownerView() ? chip(POOL, `Not handed out yet (${(d.waiting || 0).toLocaleString()})`) : null);
     if (callerSel) callerSel.disabled = statusFilter === POOL;
     if (statusFilter === POOL) { note.hidden = true; return loadPool(); }
     put(pager);
@@ -679,17 +708,17 @@ async function viewLeads(view) {
     note.textContent = d.phoneSearch && statusFilter ? `Phone number search: showing matches in every status, not just ${statusFilter === 'To call' ? 'To Call' : statusFilter}.` : '';
     note.hidden = !note.textContent;
     put(table, d.leads.length ? el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Leads' }),
-      el('thead', {}, el('tr', {}, ['Business', 'Phone', 'City', 'Industry', 'Status', 'Last call', isAdmin() ? 'Caller' : null, 'Report', 'Log a call'].filter(Boolean).map((h) => el('th', { scope: 'col', text: h })))),
+      el('thead', {}, el('tr', {}, ['Business', 'Phone', 'City', 'Industry', 'Status', 'Last call', ownerView() ? 'Caller' : null, 'Report', 'Log a call'].filter(Boolean).map((h) => el('th', { scope: 'col', text: h })))),
       el('tbody', {}, d.leads.map((l) => el('tr', { class: l.status === 'Callback' && l.callback_at && l.callback_at <= Date.now() ? 'due' : null },
         el('td', {}, el('button', { class: 'linkish', type: 'button', text: l.business, onclick: () => leadDialog(l.id, load) })),
         el('td', { text: l.dnc ? 'DO NOT CALL' : l.phone || '' }), el('td', { text: [l.city, l.state].filter(Boolean).join(', ') }), el('td', { text: l.industry || '' }),
-        el('td', { text: l.status }), el('td', { text: l.last_called_at ? fmtTime(l.last_called_at) : '—' }), isAdmin() ? el('td', { text: l.assigned_name || 'No caller yet' }) : null,
+        el('td', { text: l.status }), el('td', { text: l.last_called_at ? fmtTime(l.last_called_at) : '—' }), ownerView() ? el('td', { text: l.assigned_name || 'No caller yet' }) : null,
         el('td', {}, l.audit_token ? el('a', { href: `/r/${l.audit_token}`, target: '_blank', rel: 'noopener', text: 'Report' }) : '—'),
         el('td', {}, l.dnc ? '—' : el('button', { class: 'btn small log-call', type: 'button', text: 'Log call', 'aria-label': `Log a call to ${l.business}`, onclick: () => logCallDialog(l.id, load) })))))) 
       : el('p', { class: 'muted', text: d.phoneSearch ? `No lead has that number.${isAdmin() ? ' Tap "Not handed out yet" to look through the businesses no caller has been given.' : ''}` : statusFilter === 'To call' ? 'Nobody left to call right now. New businesses in your niche are added automatically every morning. You can also switch to another open niche from the Niche page.' : 'No leads match.' }));
   };
   search.addEventListener('input', () => { q = search.value; page = 0; clearTimeout(search._t); search._t = setTimeout(load, 250); });
-  const head = isAdmin()
+  const head = ownerView()
     ? [el('h1', { text: 'Leads' }), el('p', { class: 'muted', text: 'Every lead, for every caller. Filter by niche, caller or status. "Not handed out yet" shows the businesses loaded for automatic leads that no caller has been given yet.' })]
     : [el('h1', { text: 'Leads' }), el('p', { class: 'muted', text: `Your own list: new businesses and callbacks to call, best first. Only you and the owners can see it.${ME.niche ? ` Your niche: ${ME.niche}.` : ' You have not picked a niche yet.'}` })];
   put(view, head,
@@ -744,12 +773,12 @@ async function leadDialog(id, reload) {
   const d = await api('GET', `/leads/${id}`);
   const l = d.lead;
   const st = el('p', { class: 'form-status', role: 'status' });
-  const sel = el('select', { id: 'ld-status', class: 'inline' }, CFG.statuses.filter((s) => isAdmin() || !['Meeting Held', 'Closed Won'].includes(s) || s === l.status).map((s) => el('option', { value: s, selected: s === l.status, text: s })));
+  const sel = el('select', { id: 'ld-status', class: 'inline' }, CFG.statuses.filter((s) => ownerView() || !['Meeting Held', 'Closed Won'].includes(s) || s === l.status).map((s) => el('option', { value: s, selected: s === l.status, text: s })));
   const state = el('input', { id: 'ld-state', class: 'inline', value: l.state || '', maxlength: '2', size: '3' });
   const site = el('input', { id: 'ld-site', class: 'inline grow', value: l.website || '' });
   const email = el('input', { id: 'ld-email', class: 'inline grow', type: 'email', value: l.email || '' });
-  const callers = isAdmin() ? (await api('GET', '/users')).users.filter((u) => u.role === 'caller' && (u.active || u.id === l.assigned_to)) : [];
-  const owner = isAdmin() ? el('select', { id: 'ld-caller', class: 'inline' }, el('option', { value: '', text: 'No caller' }), callers.map((u) => el('option', { value: String(u.id), selected: u.id === l.assigned_to, text: u.name }))) : null;
+  const callers = ownerView() ? (await api('GET', '/users')).users.filter((u) => u.role === 'caller' && (u.active || u.id === l.assigned_to)) : [];
+  const owner = ownerView() ? el('select', { id: 'ld-caller', class: 'inline' }, el('option', { value: '', text: 'No caller' }), callers.map((u) => el('option', { value: String(u.id), selected: u.id === l.assigned_to, text: u.name }))) : null;
   const noteIn = el('textarea', { id: 'ld-note', rows: '2' });
   const priv = el('input', { type: 'checkbox', id: 'ld-priv' });
   const notes = el('div', {}, d.notes.map(noteEl));
@@ -780,7 +809,7 @@ async function leadDialog(id, reload) {
 // Month view: each day shows the meetings this person can see (callers: only their own, the server
 // filters) and the open times callers and the website can book. Tap a day for its meetings and times.
 async function viewCalendar(view, keep = {}) {
-  const [{ meetings }, { slots }] = await Promise.all([api('GET', `/meetings?from=${Date.now() - 14 * 86400e3}`), api('GET', '/slots?view=callers')]);
+  const [{ meetings }, { slots }] = await Promise.all([api('GET', mine(`/meetings?from=${Date.now() - 14 * 86400e3}`)), api('GET', '/slots?view=callers')]);
   const tz = TZ();
   const dkey = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(t));
   const timeFmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
@@ -805,7 +834,7 @@ async function viewCalendar(view, keep = {}) {
 
   const list = el('div');
   let lastDay = '';
-  if (!meetings.length) list.append(el('p', { class: 'muted', text: isAdmin() ? 'No meetings booked yet.' : 'You have not booked any meetings yet. Book one from the Call tab.' }));
+  if (!meetings.length) list.append(el('p', { class: 'muted', text: ownerView() ? 'No meetings booked yet.' : 'You have not booked any meetings yet. Book one from the Call tab.' }));
   for (const m of meetings) {
     const d = fmtDay(m.starts_at);
     if (d !== lastDay) { list.append(el('h3', { text: d })); lastDay = d; }
@@ -814,7 +843,7 @@ async function viewCalendar(view, keep = {}) {
       el('div', { class: 'row' }, el('b', { class: 'grow', text: `${fmtTime(m.starts_at)} · ${m.business}` }), el('span', { class: `pill ${m.status === 'held' ? 'ok' : m.status === 'booked' ? 'maybe' : 'no'}`, text: m.status.replace('_', '-') })),
       el('p', { class: 'small' }, `${m.prospect_name || 'Prospect'} <${m.prospect_email}> · booked by ${m.booked_by_name || (m.booked_by === 0 ? 'the prospect, on the website' : null) || '—'} · `, el('a', { href: m.video_link, target: '_blank', rel: 'noopener noreferrer', text: 'video link' }),
         m.audit_token ? [' · ', el('a', { href: `/r/${m.audit_token}`, target: '_blank', rel: 'noopener', text: 'report' })] : null, m.email_sent ? ' · confirmation sent' : ' · confirmation NOT emailed'));
-    if (isAdmin()) {
+    if (ownerView()) {
       const set = (s) => async () => { try { await api('PATCH', `/meetings/${m.id}`, { status: s }); viewCalendar(view, { day: selected }); } catch (e) { status(st, e.message, false); } };
       row.append(el('div', { class: 'row' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Held', onclick: set('held') }), el('button', { class: 'btn small ghost', type: 'button', text: 'No-show', onclick: set('no_show') }),
         el('button', { class: 'btn small ghost', type: 'button', text: 'Cancel', onclick: set('canceled') }),
@@ -837,13 +866,13 @@ async function viewCalendar(view, keep = {}) {
     const [y, mo, dd] = k.split('-').map(Number);
     const title = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(Date.UTC(y, mo - 1, dd)));
     put(detail, el('h2', { class: 'mt-0', text: title }),
-      el('h3', { text: isAdmin() ? 'Meetings' : 'Your meetings' }),
+      el('h3', { text: ownerView() ? 'Meetings' : 'Your meetings' }),
       d.meetings.length ? el('ul', { class: 'mc-meetings' }, d.meetings.map((m) => el('li', {}, el('a', { href: `#mt-${m.id}`, onclick: (e) => { e.preventDefault(); const r = $(`#mt-${m.id}`); r.scrollIntoView({ block: 'center' }); r.classList.remove('mc-flash'); void r.offsetWidth; r.classList.add('mc-flash'); } },
         el('b', { text: timeFmt.format(new Date(m.starts_at)) }), ` ${m.business}`), ' ', el('span', { class: `pill ${m.status === 'held' ? 'ok' : m.status === 'booked' ? 'maybe' : 'no'}`, text: m.status.replace('_', '-') }))))
         : el('p', { class: 'muted small', text: 'No meetings this day.' }),
       el('h3', { text: 'Open times to book' }),
       d.open.length ? [el('div', { class: 'mc-open', role: 'list', 'aria-label': 'Open times' }, d.open.map((x) => el('span', { class: 'mc-time', role: 'listitem', text: timeFmt.format(new Date(x.start)) }))),
-        el('p', { class: 'small muted', text: isAdmin() ? 'These are the times callers and the website can book (your saved hours, at least 48 hours ahead). You can still book any time from the Call tab.' : 'Offer these times on your calls, then book the one they pick from the Call tab.' })]
+        el('p', { class: 'small muted', text: ownerView() ? 'These are the times callers and the website can book (your saved hours, at least 48 hours ahead). You can still book any time from the Call tab.' : 'Offer these times on your calls, then book the one they pick from the Call tab.' })]
         : el('p', { class: 'muted small', text: k < todayK ? 'This day has passed.' : 'No open times this day.' }));
   };
 
@@ -876,15 +905,15 @@ async function viewCalendar(view, keep = {}) {
 
   const totals = { mine: meetings.filter((m) => m.status === 'booked' && m.starts_at > Date.now()).length, open: slots.length };
   put(view, el('h1', { text: 'Calendar' }),
-    el('p', { class: 'muted', text: `${isAdmin() ? 'Every meeting on the team, and the open times callers can book.' : 'The meetings you booked, and the open times you can book.'} Walkthroughs are ${CFG.meetings.lengthMin} minutes. Times shown in ${tz}.` }),
-    el('div', { class: 'stats-strip mt-1 mc-stats' }, tile(totals.mine, isAdmin() ? 'upcoming meetings' : 'your upcoming meetings'), tile(totals.open, `open times in the next ${CFG.meetings.daysAhead} days`)),
+    el('p', { class: 'muted', text: `${ownerView() ? 'Every meeting on the team, and the open times callers can book.' : 'The meetings you booked, and the open times you can book.'} Walkthroughs are ${CFG.meetings.lengthMin} minutes. Times shown in ${tz}.` }),
+    el('div', { class: 'stats-strip mt-1 mc-stats' }, tile(totals.mine, ownerView() ? 'upcoming meetings' : 'your upcoming meetings'), tile(totals.open, `open times in the next ${CFG.meetings.daysAhead} days`)),
     el('div', { class: 'mc-wrap' },
       el('div', { class: 'panel mc-cal' }, el('div', { class: 'mc-head' }, prev, monthLabel, next), grid,
         el('p', { class: 'mc-legend small muted' }, el('span', { class: 'mc-badge', 'aria-hidden': 'true', text: '1' }), ' meetings', el('span', { class: 'mc-key-open', 'aria-hidden': 'true' }), ' has open times')),
       detail),
-    isAdmin() ? await googlePanel() : null,
-    isAdmin() ? await availabilityEditor() : null,
-    el('h2', { text: isAdmin() ? 'Every meeting' : 'All your meetings' }), list);
+    ownerView() ? await googlePanel() : null,
+    ownerView() ? await availabilityEditor() : null,
+    el('h2', { text: ownerView() ? 'Every meeting' : 'All your meetings' }), list);
 }
 
 // Owners: connect the info@ Google Calendar so each booked meeting gets its own Google Meet,
@@ -905,13 +934,13 @@ async function googlePanel() {
   }
   const st = el('p', { class: 'form-status', role: 'status' });
   const r = (location.hash.match(/[?&]google=(\w+)/) || [])[1];
-  if (r && GOOGLE_RESULT[r]) { status(st, ...GOOGLE_RESULT[r]); history.replaceState(null, '', '#/calendar'); }
+  if (r && GOOGLE_RESULT[r]) { status(st, ...GOOGLE_RESULT[r]); history.replaceState(null, '', '#/meetings'); }
   const connect = el('button', { class: 'btn small', type: 'button', text: g.connected ? 'Reconnect' : 'Connect Google', onclick: async () => {
     connect.disabled = true;
     try { location.href = (await api('POST', '/google/connect', {})).url; } catch (e) { status(st, e.message, false); connect.disabled = false; }
   } });
   const off = g.connected ? el('button', { class: 'btn small ghost', type: 'button', text: 'Disconnect', onclick: async () => {
-    try { await api('DELETE', '/google'); viewCalendar($('#view')); } catch (e) { status(st, e.message, false); }
+    try { await api('DELETE', '/google'); route(); } catch (e) { status(st, e.message, false); }
   } }) : null;
   const text = !g.configured ? 'Not set up yet. Until it is, every meeting uses the shared Google Meet room, and businesses knock to be let in.'
     : g.connected ? `Connected as ${g.email}. Each new meeting gets its own Google Meet on that calendar: the business, Tristan and Sam are invited and go straight in; anyone else knocks.`
@@ -1017,10 +1046,10 @@ async function viewBoard(view) {
 
 // ---------- stats (callers: their own numbers; owners: the whole team) ----------
 async function viewLeaderboard(view, weeksAgo = 0) {
-  const s = await api('GET', `/stats?weeksAgo=${weeksAgo}`);
+  const s = await api('GET', mine(`/stats?weeksAgo=${weeksAgo}`));
   const pick = el('select', { id: 'lb-week', class: 'inline', onchange: (e) => viewLeaderboard(view, Number(e.target.value)) },
     ['This week', 'Last week', '2 weeks ago', '3 weeks ago', '4 weeks ago'].map((t, i) => el('option', { value: String(i), selected: i === weeksAgo, text: t })));
-  if (!isAdmin()) {
+  if (!ownerView()) {
     // callers see only their own numbers (the server sends nothing about anyone else)
     const r = s.me || { calls: 0, conversations: 0, meetingsBooked: 0, showRate: null, closeRate: null, callsToday: 0, dailyGoal: CFG.goals.dailyCalls, streak: 0 };
     put(view, el('h1', { text: 'My stats' }), el('div', { class: 'row' }, el('label', { for: 'lb-week', text: 'Week' }), pick),
@@ -1029,24 +1058,24 @@ async function viewLeaderboard(view, weeksAgo = 0) {
       el('p', { class: 'small muted mt-1', text: `Only you and the owners see your numbers. Conversation = you spoke with someone. Show rate = meetings held ÷ meetings that have happened. Close rate = deals ÷ meetings held. Streak = days in a row at your daily call goal (weekends without calls do not break it). Daily goal: ${r.dailyGoal} calls.` }));
     return;
   }
-  const cols = ['Caller', 'Calls', 'Conversations', 'Meetings booked', 'Show rate', 'Close rate', 'Today', 'Streak', ...(isAdmin() ? ['Revenue'] : [])];
+  const cols = ['Caller', 'Calls', 'Conversations', 'Meetings booked', 'Show rate', 'Close rate', 'Today', 'Streak', ...(ownerView() ? ['Revenue'] : [])];
   const top = s.top ? el('div', { class: 'top-caller' }, el('p', { class: 'eyebrow', text: weeksAgo ? 'Top caller that week' : 'Top caller this week' }), el('b', { text: s.top.name }),
     el('p', { class: 'm-0', text: `${s.top.meetingsBooked} meetings booked · ${s.top.conversations} conversations · ${s.top.calls} calls` })) : null;
   put(view, el('h1', { text: 'Team stats' }), el('div', { class: 'row' }, el('label', { for: 'lb-week', text: 'Week' }), pick), el('div', { class: 'mt-1' }, top),
-    isAdmin() ? el('div', { class: 'stats-strip' }, el('div', { class: 'stat' }, el('b', { text: money(s.revenueCents) }), el('span', { text: 'revenue closed in this period' }))) : null,
+    ownerView() ? el('div', { class: 'stats-strip' }, el('div', { class: 'stat' }, el('b', { text: money(s.revenueCents) }), el('span', { text: 'revenue closed in this period' }))) : null,
     el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Caller leaderboard' }),
       el('thead', {}, el('tr', {}, cols.map((c, i) => el('th', { scope: 'col', class: i ? 'num' : null, text: c })))),
       el('tbody', {}, s.rows.map((r) => el('tr', { class: r.userId === ME.id ? 'me' : null },
         el('td', { text: r.name + (r.userId === ME.id ? ' (you)' : '') }), el('td', { class: 'num', text: String(r.calls) }), el('td', { class: 'num', text: String(r.conversations) }),
         el('td', { class: 'num', text: String(r.meetingsBooked) }), el('td', { class: 'num', text: pct(r.showRate) }), el('td', { class: 'num', text: pct(r.closeRate) }),
         el('td', { class: 'num', text: `${r.callsToday}/${r.dailyGoal}${r.callsToday >= r.dailyGoal ? ' ✓' : ''}` }), el('td', { class: 'num', text: r.streak ? `${r.streak} day${r.streak === 1 ? '' : 's'}` : '—' }),
-        isAdmin() ? el('td', { class: 'num', text: money(r.revenueCents) }) : null))))),
+        ownerView() ? el('td', { class: 'num', text: money(r.revenueCents) }) : null))))),
     el('p', { class: 'small muted mt-1', text: `Conversation = you spoke with someone. Show rate = meetings held ÷ meetings that have happened. Close rate = deals ÷ meetings held. Streak = days in a row at your daily call goal (weekends without calls do not break it). Daily goal: ${CFG.goals.dailyCalls} calls unless an admin set yours.` }));
 }
 
 // ---------- compliance ----------
 async function viewCompliance(view) {
-  const { numbers } = await api('GET', '/dnc');
+  const { numbers } = await api('GET', mine('/dnc'));
   const phone = el('input', { id: 'dnc-phone', type: 'tel', class: 'inline' });
   const reason = el('input', { id: 'dnc-reason', class: 'inline grow', maxlength: '200' });
   const st = el('p', { class: 'form-status', role: 'status' });
@@ -1068,10 +1097,10 @@ async function viewCompliance(view) {
     el('div', { class: 'panel' }, el('h2', { text: 'Internal do-not-call list' }),
       el('form', { class: 'row', onsubmit: async (e) => { e.preventDefault(); try { await api('POST', '/dnc', { phone: phone.value, reason: reason.value }); viewCompliance(view); } catch (err) { status(st, err.message, false); } } },
         el('label', { for: 'dnc-phone', text: 'Phone' }), phone, el('label', { for: 'dnc-reason', text: 'Reason' }), reason, el('button', { class: 'btn small', type: 'submit', text: 'Add to list' })), st,
-      el('p', { class: 'small muted', text: `${isAdmin() ? `${numbers.length} number${numbers.length === 1 ? '' : 's'} blocked.` : `You added ${numbers.length} number${numbers.length === 1 ? '' : 's'}. Numbers anyone adds are blocked for everyone; you see only your own.`} Also check the National Do Not Call Registry for consumer numbers before calling them.` }),
+      el('p', { class: 'small muted', text: `${ownerView() ? `${numbers.length} number${numbers.length === 1 ? '' : 's'} blocked.` : `You added ${numbers.length} number${numbers.length === 1 ? '' : 's'}. Numbers anyone adds are blocked for everyone; you see only your own.`} Also check the National Do Not Call Registry for consumer numbers before calling them.` }),
       numbers.length ? el('table', { class: 'tbl mt-1' }, el('thead', {}, el('tr', {}, ['Phone', 'Reason', 'Added', 'By', ''].map((t) => el('th', { scope: 'col', text: t })))),
         el('tbody', {}, numbers.map((n) => el('tr', {}, el('td', { text: n.phone }), el('td', { text: n.reason || '' }), el('td', { text: fmtTime(n.created_at) }), el('td', { text: n.added_by || '' }),
-          el('td', {}, isAdmin() ? el('button', { class: 'btn small ghost', type: 'button', text: 'Remove', onclick: async () => { if (confirm(`Remove ${n.phone} from the do-not-call list?`)) { await api('DELETE', `/dnc/${n.phone_norm}`); viewCompliance(view); } } }) : null))))) : null));
+          el('td', {}, ownerView() ? el('button', { class: 'btn small ghost', type: 'button', text: 'Remove', onclick: async () => { if (confirm(`Remove ${n.phone} from the do-not-call list?`)) { await api('DELETE', `/dnc/${n.phone_norm}`); viewCompliance(view); } } }) : null))))) : null));
 }
 
 // ---------- owners: money ----------
@@ -1469,6 +1498,7 @@ async function viewMyPay(view) {
   for (const c of d.commissions) { let g = deals.find((x) => x.id === c.deal_id); if (!g) deals.push(g = { id: c.deal_id, business: c.business, package: c.package, closed_at: c.closed_at, rows: [] }); g.rows.push(c); }
   put(view, el('h1', { text: 'My pay' }),
     el('p', { class: 'muted', text: `You earn ${rateText(d.rates)} on every client you book who signs up: the setup fee and their first ${d.rates.months} monthly payments. ${cancelRule(d.rates)} Each part is owed once the client's matching payment comes in. Only you and the owners can see this.` }),
+    isAdmin() ? el('p', { class: 'small muted', id: 'owner-pay-note' }, 'This is the caller pay page, as callers see it. Your owner share of every client payment is on ', el('a', { href: '#/money', text: 'Owner > Money' }), '.') : null,
     el('div', { class: 'stats-strip' },
       el('div', { class: 'stat' }, el('b', { text: money(sum((c) => c.client_paid_at && !c.paid_at)) }), el('span', { text: 'owed to you' })),
       el('div', { class: 'stat' }, el('b', { text: money(sum((c) => !c.client_paid_at && !c.ended)) }), el('span', { text: 'coming as clients pay' })),
