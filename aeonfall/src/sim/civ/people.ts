@@ -42,6 +42,18 @@ const LOAD_RES = [-1, Res.Timber, Res.Food, Res.Goods, Res.Ore, Res.Food];
 export const ST_STROLL = 0, ST_REST = 1, ST_TO_WORK = 6, ST_WORK = 7, ST_HOME = 8, ST_ROAM = 9;
 /** A ruler standing at the edge of the capital, rallying the troops in a war. */
 export const ST_RALLY = 10;
+/** A walker the town no longer shows: they walk home and go inside (then leave the map). */
+export const ST_INDOORS = 11;
+
+/**
+ * How many townspeople a town shows walking about. Small towns show everyone (up to 6), so a
+ * band that founds a town keeps every member in sight; bigger towns show about one in five,
+ * up to 4 + 3 per tier.
+ */
+export function walkerCap(civ: Civ, c: number): number {
+  const pop = civ.pop[c];
+  return Math.max(1, Math.min(4 + civ.tier[c] * 3, Math.max(Math.min(Math.round(pop), 6), Math.round(pop / 5))));
+}
 
 export const TRAITS = ["brave", "strong", "quick", "lazy", "kind", "greedy", "curious", "stubborn", "clever", "cheerful", "timid", "tough"] as const;
 export type Trait = (typeof TRAITS)[number];
@@ -503,6 +515,7 @@ export function personInfo(civ: Civ, i: number): NonNullable<import("./types").E
   else if (role === Role.Settler) doing = "looking for a place to settle";
   else if (st === ST_WORK) doing = ["", "chopping wood", "digging ore", "tending the fields", "fishing", "", "cutting stone"][job] ?? "working";
   else if (st === ST_TO_WORK) doing = ["", "off to the woods", "off to the mine", "off to the fields", "off to fish", "", "off to the quarry"][job] ?? "off to work";
+  else if (st === ST_INDOORS) doing = "heading indoors";
   else if (st === ST_HOME) doing = `carrying ${LOAD_NAMES[ents.carry[i]] || "goods"} home`;
   else if (st === ST_ROAM) doing = "out wandering";
   else if (st === ST_REST) doing = "resting";

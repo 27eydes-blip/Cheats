@@ -1075,6 +1075,13 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 
 - The border and territory around Vorsk towns are now deep red instead of a random list colour such as blue. No other country takes the plain red. Screenshot: `docs/screenshots/vorsk-red-border-phone.png`.
 
+## Placed people no longer vanish ✅ (2026-12-18)
+
+- Cause: the walker cap removed extra townspeople on the spot. Placed bands that joined a full town, or founded a town over the cap, seemed to die.
+- Fix: small towns show everyone (up to 6), and extra or old walkers walk home and go inside instead of vanishing.
+- A headless probe placed 407 people: none vanished in the street, and only 4 died (in fights).
+- Tests: tests/settlers.test.ts (3).
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

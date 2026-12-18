@@ -9,7 +9,7 @@ import { Cover } from "../seasons";
 import type { Civ } from "./civ";
 import { moveMul, nearestLand, walkable } from "./land";
 import { Role } from "./types";
-import { Job, ST_HOME, ST_REST, ST_ROAM, ST_STROLL, ST_TO_WORK, ST_WORK, ageOf, personSeed, seekFights, stepCitizen, stepFight } from "./people";
+import { Job, ST_HOME, ST_INDOORS, ST_REST, ST_ROAM, ST_STROLL, ST_TO_WORK, ST_WORK, ageOf, walkerCap, personSeed, seekFights, stepCitizen, stepFight } from "./people";
 import { stepGuard, stepRuler } from "./court";
 import { seaLane, stepSoldierAtWar } from "./battle";
 import { warOf } from "./war";
@@ -358,17 +358,23 @@ export function stepFolk(civ: Civ): void {
           else stepGuard(civ, i, c, base, steerFn, rulerOf[c]);
           break;
         }
-        // Too many citizens for the city's size now: let one go.
-        const want = Math.max(1, Math.min(4 + civ.tier[c] * 3, Math.round(civ.pop[c] / 5)));
-        if (civ.citizens[c] > want + 2 && ents.age[i] % 97 === 0) {
-          civ.citizens[c]--;
-          ents.kill(i);
+        // On the way indoors (no longer shown): walk to the door, then step inside.
+        if (ents.state[i] === ST_INDOORS) {
+          if (steer(civ, i, ents.tx[i], ents.ty[i], people, base * 0.9) < 0.8 || --ents.timer[i] <= 0) ents.kill(i);
           break;
         }
-        // Old age: the walker is gone and a younger one will take their place.
+        // More walkers than the town shows now: one goes home and inside (never vanishes in
+        // the street). The town's headcount (pop) is unchanged.
+        const want = walkerCap(civ, c);
+        if (civ.citizens[c] > want + 2 && ents.age[i] % 97 === 0) {
+          civ.citizens[c]--;
+          goIndoors(civ, i, c);
+          break;
+        }
+        // Old age: the walker goes home for good and a younger one will take their place.
         if (ents.age[i] % 97 === 0 && ageOf(civ, i) > 62 + (personSeed(civ, i) % 24)) {
           civ.citizens[c]--;
-          ents.kill(i);
+          goIndoors(civ, i, c);
           break;
         }
         if (stepFight(civ, i, base, steerFn)) break;
@@ -527,4 +533,17 @@ function spreadOut(civ: Civ): void {
       }
     }
   }
+}
+
+/** Send a walker to a door in the inner town; they leave the map when they get there. */
+function goIndoors(civ: Civ, i: number, c: number): void {
+  const { ents } = civ;
+  const R = Math.max(2, civ.radius(c) * 0.4);
+  const h = personSeed(civ, i);
+  ents.state[i] = ST_INDOORS;
+  ents.foe[i] = -1;
+  ents.carry[i] = 0;
+  ents.tx[i] = civ.x[c] + (((h & 255) / 255) * 2 - 1) * R;
+  ents.ty[i] = civ.y[c] + ((((h >>> 8) & 255) / 255) * 2 - 1) * R * 0.8;
+  ents.timer[i] = 600;
 }

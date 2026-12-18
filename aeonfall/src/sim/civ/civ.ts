@@ -12,7 +12,7 @@ import { Feature, Ground } from "../constants";
 import type { Rng } from "../rng";
 import { Cover } from "../seasons";
 import type { EntityPool, World } from "../world";
-import { Job, newPerson, personInfo, pickJob, ST_REST } from "./people";
+import { Job, newPerson, personInfo, pickJob, ST_INDOORS, ST_REST, walkerCap } from "./people";
 import { checkSite, clearOf, DIST_SCALE, MIN_CITY_DIST, SITE_SCALE, TOWN_R, searchSite, type CityPos } from "./founding";
 import { areaYield, coastNear, fellsTrees, folkPassable, nearestLand, walkable } from "./land";
 import { PathFinder, landCost, seaCost } from "./path";
@@ -862,7 +862,7 @@ export class Civ {
       if (r === Role.Citizen) {
         const c = ents.home[i];
         if (c < 0 || !this.alive[c]) ents.kill(i);
-        else if (ents.job[i] !== Job.Ruler && ents.job[i] !== Job.Guard) this.citizens[c]++; // the court is extra (sim/civ/court.ts)
+        else if (ents.job[i] !== Job.Ruler && ents.job[i] !== Job.Guard && ents.state[i] !== ST_INDOORS) this.citizens[c]++; // the court is extra (sim/civ/court.ts)
       } else if (r === Role.Settler) {
         const b = this.bandById(ents.home[i]);
         if (b) b.members++;
@@ -1058,8 +1058,7 @@ export class Civ {
       return;
     }
     // Visible citizens follow population.
-    const want = Math.max(1, Math.min(4 + this.tier[c] * 3, Math.round(this.pop[c] / 5)));
-    if (this.citizens[c] < want) this.spawnCitizen(c);
+    if (this.citizens[c] < walkerCap(this, c)) this.spawnCitizen(c);
     // Pressure: crowded or unhappy cities send settlers; hungry warlike ones raid.
     // Births are slow (a world-wide budget), so towns send settlers once they are a sizeable town, not near-full.
     const crowded = this.pop[c] > Math.min(this.maxPop(c) * 0.55, 55);

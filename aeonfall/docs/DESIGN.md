@@ -925,3 +925,9 @@ Every people flies its own jet fighter once its nation reaches the Modern Age (e
 
 - The Vorsk country's border and territory tint are always deep red (`VORSK_RED` #d0141c in render/territory.ts). The same colour is used for its rankings chip, war chips and military units.
 - No other country draws the plain red (#e84a4a) from the shared list, so the Vorsk red stays distinct. The Outer Rim keeps its own brighter red.
+
+### Walkers going indoors (placed people no longer vanish)
+
+- Problem: a town only shows some of its people walking about. When it showed more than its cap (`walkerCap`), or a walker reached old age, the walker was removed where it stood. A band placed next to a full town, or a band whose new town started over the cap, looked as if its members died right away. Their headcount (pop) was never lost.
+- `walkerCap(civ, c)` now shows everyone in a small town, up to 6. Bigger towns show about one in five, up to 4 + 3 per tier.
+- A walker over the cap, or at old age, now goes to `ST_INDOORS`: it walks to a door in the inner town and leaves the map there, after at most 600 ticks. Walkers on their way indoors don't count toward the cap.
