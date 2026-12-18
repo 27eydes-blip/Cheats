@@ -74,6 +74,25 @@ export async function topUpIfPossible(env, userId) {
 // day's writes to the team: logging calls, booking meetings, handing out leads.
 const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 const WRITES_PER_BUSINESS = 4; // a careful guess, used only to size a run before it starts
+// how many businesses the pool holds: waiting ones are counted in lead_pool_stats, handed-out ones are few
+// (an index range), so this reads a few hundred rows instead of the whole pool
+async function poolTotal(env) {
+  const waiting = (await env.DB.prepare('SELECT COALESCE(SUM(waiting), 0) n FROM lead_pool_stats').first('n')) || 0;
+  const used = (await env.DB.prepare('SELECT COUNT(*) n FROM lead_pool WHERE used_at IS NOT NULL').first('n')) || 0;
+  return waiting + used;
+}
+// the most the pool may hold today: poolCap, or that day's lower poolCapByDay
+export function poolCapFor(day = utcDay()) {
+  const cap = LEAD_AUTOFILL.poolCap || Infinity;
+  const today = LEAD_AUTOFILL.poolCapByDay?.[day];
+  return Number.isFinite(today) ? Math.min(cap, today) : cap;
+}
+// how many more businesses the pool may gain today (and the pool's size, and whether it is full for good)
+async function poolRoom(env) {
+  const total = await poolTotal(env);
+  const cap = poolCapFor();
+  return { total, room: Math.max(0, cap === Infinity ? 1e12 : cap - total), finished: !!LEAD_AUTOFILL.poolCap && total >= LEAD_AUTOFILL.poolCap };
+}
 async function quotaLeft(env) {
   const row = (await env.DB.prepare('SELECT n, w FROM lead_sync_days WHERE day = ?').bind(utcDay()).first()) || { n: 0, w: 0 };
   const byCount = (LEAD_AUTOFILL.maxPerDay || 1e9) - (row.n || 0);
@@ -203,7 +222,11 @@ export async function handleSync(req, env, deps) {
   const t = Date.now();
   // what the pool holds now, so the job only sends what changed (ids after `after`, in id order)
   // how many more businesses the job may add, change or remove today (LEAD_AUTOFILL.maxPerDay, UTC day)
-  if (b.quota) return json({ ok: true, left: await quotaLeft(env) });
+  if (b.quota) {
+    const left = await quotaLeft(env);
+    const { total, room, finished } = await poolRoom(env);
+    return json({ ok: true, left: finished ? 0 : left, room: finished ? 0 : room, total, finished });
+  }
   if (b.list) {
     const after = str(b.after || '', 100);
     const rows = (await env.DB.prepare('SELECT ext_id, h FROM lead_pool WHERE ext_id > ? ORDER BY ext_id LIMIT ?').bind(after, LIST_PAGE).raw());
@@ -230,15 +253,20 @@ export async function handleSync(req, env, deps) {
   }
   const list = Array.isArray(b.businesses) ? b.businesses : null;
   if (!list || list.length > MAX_BATCH) throw new HttpError(400, `Send businesses: an array of at most ${MAX_BATCH}.`);
-  await useQuota(env, list.length);
-  const rows = list.map((x) => poolRow(x, t)).filter(Boolean);
+  const { room, finished } = await poolRoom(env);
+  if (finished) throw new HttpError(409, 'The pool is full (LEAD_AUTOFILL.poolCap): nothing more is added.');
+  let rows = list.map((x) => poolRow(x, t)).filter(Boolean);
   let dbBytes = null;
+  // which ones are new, so the waiting counts can be raised without counting the whole pool
+  const known = new Set();
+  for (const part of chunks(rows.map((r) => r.ext_id))) {
+    for (const r of (await env.DB.prepare(`SELECT ext_id FROM lead_pool WHERE ext_id IN (${marks(part)})`).bind(...part).all()).results) known.add(r.ext_id);
+  }
+  // never past today's ceiling (poolCap / poolCapByDay): new ones beyond the room left are not saved
+  let fresh = 0;
+  rows = rows.filter((r) => known.has(r.ext_id) || ++fresh <= room);
+  await useQuota(env, rows.length);
   if (rows.length) {
-    // which ones are new, so the waiting counts can be raised without counting the whole pool
-    const known = new Set();
-    for (const part of chunks(rows.map((r) => r.ext_id))) {
-      for (const r of (await env.DB.prepare(`SELECT ext_id FROM lead_pool WHERE ext_id IN (${marks(part)})`).bind(...part).all()).results) known.add(r.ext_id);
-    }
     const deltas = {};
     for (const r of rows) if (!known.has(r.ext_id)) deltas[r.niche] = (deltas[r.niche] || 0) + 1;
     const res = await env.DB.batch(rows.map((r) => env.DB.prepare(`INSERT INTO lead_pool (ext_id, source, niche, category, business, phone_norm, website, city, state, confidence, seen_at, miles, rank, h)
@@ -251,7 +279,7 @@ export async function handleSync(req, env, deps) {
     // D1 reports the database size after each write; the job stops before the plan's size limit
     dbBytes = res.at(-1)?.meta?.size_after ?? null;
   }
-  return json({ ok: true, received: list.length, saved: rows.length, skipped: list.length - rows.length, dbBytes });
+  return json({ ok: true, received: list.length, saved: rows.length, skipped: list.length - rows.length, dbBytes, full: fresh > room });
 }
 
 // Fill each active caller's list up to perCaller "New" leads from their niche, never more (Tristan: 50 at

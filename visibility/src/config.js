@@ -238,10 +238,15 @@ export const LEAD_AUTOFILL = {
   ringMiles: 10,
   // Tristan (2026-12-18): the account is on Workers Paid now. D1 Paid has no daily cap; it includes 50,000,000
   // row writes a month, then $1.00 per million. Each business added, changed or removed costs about 4 writes
-  // (the row and its indexes), so one day touches at most maxPerDay businesses, nearest first, and the job
-  // runs daily until the pool is full (about a week for the whole US). The Worker enforces it per UTC day,
-  // so extra runs are safe.
-  maxPerDay: 200000,
+  // (the row and its indexes). Tristan (2026-12-18): add 100,000 a day, nearest first; the job runs daily until
+  // the pool reaches poolCap. The Worker enforces it per UTC day, so extra runs are safe.
+  maxPerDay: 100000,
+  // Tristan (2026-12-18): the most businesses the pool may ever hold: every complete US business in our niches,
+  // rounded down to the nearest 100,000 (Overture 2026-12-16 release: 1,304,566). Once the pool holds this
+  // many, the job stops: it no longer reads Overture or adds, changes or removes anything.
+  poolCap: 1300000,
+  // a lower ceiling for one UTC day: Dec 19 lands the pool on exactly 300,000 (Tristan 2026-12-18)
+  poolCapByDay: { '2026-12-19': 300000 },
   // and never more than this many D1 row writes a day (counted from what D1 reports). Tristan 2026-12-18:
   // stay under 50% of Cloudflare's limits so callers can always do everything. 800,000 a day is at most
   // 24,800,000 a month, under half of the 50,000,000 the plan includes.
