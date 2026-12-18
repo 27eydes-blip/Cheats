@@ -73,7 +73,7 @@ describe("the Xyl: green star visitors on the corner islands", () => {
     const x = c2.foundCity(People.Xyl, isle.x, isle.y, 300);
     const s = c2.foundCity(People.Stonekin, isle.x + 50, isle.y + 50, 10);
     for (let k = 0; k < 50; k++) {
-      maybeWar(c2, x, s, RelTier.Hatred, -100);
+      maybeWar(c2, x, s, RelTier.Feud, -100);
       tryRaid(c2, x, true);
     }
     expect(c2.wars.length).toBe(0);
