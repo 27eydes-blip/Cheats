@@ -1,5 +1,5 @@
 // Command Center home screens (/api/cc/home): a caller's own day, or the admins' team view.
-// Callers get only their own numbers, earnings, weekly goal and best hours: nothing about anyone else.
+// Callers get only their own numbers, earnings and weekly goal: nothing about anyone else.
 
 import { CALLER_GOALS, MEETINGS, PACKAGES } from '../config.js';
 import { ratesFor, ratesText } from './commission.js';
@@ -22,32 +22,21 @@ export function dayBounds(now) {
   return { start, end: zonedToUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, TZ) };
 }
 const monthStart = (now) => { const { y, mo } = localDate(now, TZ); return zonedToUtc(y, mo, 1, 0, TZ); };
-const hourOf = (t) => Number(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', hourCycle: 'h23' }).format(new Date(t)));
-
-// connect rate by hour of day (team time zone), from the team's last 30 days of dials
-export function bestHours(calls) {
-  const by = new Map();
-  for (const c of calls) { const h = hourOf(c.created_at); const r = by.get(h) || { hour: h, dials: 0, conversations: 0 }; r.dials++; if (c.conversation) r.conversations++; by.set(h, r); }
-  const rows = [...by.values()].sort((a, b) => a.hour - b.hour).map((r) => ({ ...r, rate: Math.round((100 * r.conversations) / r.dials) }));
-  const ranked = rows.filter((r) => r.dials >= 5).sort((a, b) => b.rate - a.rate);
-  return { rows, best: ranked[0]?.hour ?? null };
-}
 
 export async function homeData(env, me, now = Date.now()) {
   const admin = me.role === 'admin';
   const { start: today, end: tomorrow } = dayBounds(now);
-  const wk = weekStart(now), mon = monthStart(now), since30 = now - 30 * 86400e3;
+  const wk = weekStart(now), mon = monthStart(now);
   const all = (sql, ...a) => env.DB.prepare(sql).bind(...a).all().then((r) => r.results);
   const [users, calls, meetings, deals] = await Promise.all([
     all('SELECT u.id, u.name, u.role, u.daily_goal, u.active, u.created_at, n.niche FROM users u LEFT JOIN caller_niches n ON n.user_id = u.id'),
-    all('SELECT user_id, outcome, conversation, created_at FROM calls WHERE created_at >= ?', Math.min(wk, since30, today - 400 * 86400e3)),
+    all('SELECT user_id, outcome, conversation, created_at FROM calls WHERE created_at >= ?', Math.min(wk, today - 400 * 86400e3)),
     all('SELECT m.id, m.booked_by, m.starts_at, m.status, m.created_at, l.business FROM meetings m JOIN leads l ON l.id = m.lead_id WHERE m.created_at >= ? OR m.starts_at >= ?', Math.min(wk, mon), today),
     all('SELECT caller_id, amount_cents, package, closed_at FROM deals WHERE closed_at >= ?', Math.min(wk, mon)),
   ]);
   const active = users.filter((u) => u.active);
   const board = leaderboard({ users: active, calls, meetings, deals, from: wk, to: now + 1, includeRevenue: false, now });
   const team = {
-    bestHours: bestHours(calls.filter((c) => c.created_at >= since30)),
     weekBooked: meetings.filter((m) => m.created_at >= wk && m.booked_by).length,
     weekGoal: CALLER_GOALS.weeklyMeetings * Math.max(1, active.filter((u) => u.role === 'caller').length),
   };
@@ -85,7 +74,6 @@ export async function homeData(env, me, now = Date.now()) {
       // only their own numbers: no ranks, no other callers' names, no team totals (Tristan, 2026-12-14)
       week: mine ? { calls: mine.calls, conversations: mine.conversations, booked: mine.meetingsBooked } : { calls: 0, conversations: 0, booked: 0 },
       team: {
-        bestHours: bestHours(calls.filter((c) => c.user_id === me.id && c.created_at >= since30)),
         weekBooked: meetings.filter((m) => m.created_at >= wk && m.booked_by === me.id).length,
         weekGoal: CALLER_GOALS.weeklyMeetings,
       },
