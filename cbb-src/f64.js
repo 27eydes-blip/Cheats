@@ -31,7 +31,8 @@ function realPick64(){
     <button class="${on?"on":""}" data-act="real64" data-v="1">🏀 Real 2026-27 players</button><button class="${on?"":"on"}" data-act="real64" data-v="0">🎲 Made-up players</button></div>
     <p class="sub">${on?"Every team starts with its real roster and head coach. Ratings come from how each player is actually playing this season.":"Every roster is generated fresh."}</p></div>`;
 }
-// Real headshots from ESPN (website only; the offline copy keeps drawn faces).
+// Real headshots (ESPN photos), packed into one sheet per conference that ships next to the page.
+const PH64=/*PH64*/null;
 let EID64=null,EID64S=null;
 function eidOf64(name,team){
   if(!S||!S.real64)return 0;
@@ -39,12 +40,13 @@ function eidOf64(name,team){
     for(const p of S.alumni||[])if(p&&p.eid&&!EID64.has(p.n))EID64.set(p.n,p.eid)}
   const e=(team&&EID64.get(team.abbr+"|"+name))||EID64.get(name);return e>0?e:0;
 }
-const photos64=()=>typeof LOGO_DATA==="undefined"&&(typeof logosOn!=="function"||logosOn());
+const photos64=()=>!!PH64&&(typeof logosOn!=="function"||logosOn());
 function patch64(){
   Object.assign(ACT,{real64(d){TITLE.real=d.v==="1"}});
   const fs=faceSVG;faceSVG=function(seed,team,size,opts){const out=fs.apply(this,arguments);
     try{if(!photos64())return out;const e=eidOf64(seed,team);if(!e)return out;
       const full=!!(opts&&opts.full),[x,y,w]=full?[0,0,100]:[14,8,72];
-      const img=`<g class="hs64"><rect x="${x}" y="${y}" width="${w}" height="${w}" fill="#dfe7f0"/><image href="https://a.espncdn.com/combiner/i?img=/i/headshots/mens-college-basketball/players/full/${e}.png&amp;w=200&amp;h=146" x="${x-w*.19}" y="${y+w*.02}" width="${w*1.38}" height="${w*1.01}" preserveAspectRatio="xMidYMin slice" onerror="this.parentNode.remove()"/></g>`;
+      const P=PH64.i[e];if(!P)return out;const [cf,ci]=P,C=PH64.c,[W,Hh]=PH64.d[cf],cx=(ci%PH64.w)*C,cy=Math.floor(ci/PH64.w)*C;
+      const img=`<g class="hs64"><rect x="${x}" y="${y}" width="${w}" height="${w}" fill="#dfe7f0"/><svg x="${x}" y="${y}" width="${w}" height="${w}" viewBox="${cx} ${cy} ${C} ${C}"><image href="ph/c${cf}.webp" width="${W}" height="${Hh}" onerror="this.closest('g').remove()"/></svg></g>`;
       return out.replace(/<\/svg>$/,img+"</svg>")}catch(e){return out}};
 }
