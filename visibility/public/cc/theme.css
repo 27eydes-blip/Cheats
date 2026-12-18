@@ -492,8 +492,6 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
     padding: .3rem max(.4rem, env(safe-area-inset-left)) calc(.3rem + env(safe-area-inset-bottom)) max(.4rem, env(safe-area-inset-right));
     background: rgba(255, 255, 255, .97); border-top: 1px solid var(--line); box-shadow: 0 -8px 22px -18px rgba(31, 45, 68, .4); }
   .cc-tabbar:empty { display: none; }
-  /* owners: a sixth button, Owner, on the far right */
-  .cc-tabbar.six { grid-template-columns: repeat(6, minmax(0, 6.5rem)); padding-inline: max(.2rem, env(safe-area-inset-left)) max(.2rem, env(safe-area-inset-right)); }
   .cc-tabbar a, .cc-tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; min-height: 3.4rem; padding: .25rem .2rem; border: 0; border-radius: 14px; background: none;
     color: var(--muted); font: 600 .72rem/1.1 var(--sans); text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .cc-tabbar span { white-space: nowrap; }

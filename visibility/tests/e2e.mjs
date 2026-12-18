@@ -526,7 +526,7 @@ try {
   await admin.setViewportSize({ width: 390, height: 844 });
   await admin.goto(url + '/team/#/home'); await admin.goto(url + '/team/#/money'); await admin.waitForSelector('#money-top'); await admin.waitForTimeout(400);
   assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= 390), 'money tab fits a phone');
-  assert.deepEqual(await admin.locator('#cc-tabbar > *').allTextContents(), ['Home', 'Leads', 'Call', 'My pay', 'More', 'Owner']);
+  assert.deepEqual(await admin.locator('#cc-tabbar > *').allTextContents(), ['Home', 'Leads', 'Call', 'Owner', 'More']);
   await admin.setViewportSize({ width: 820, height: 1100 }); await admin.waitForTimeout(300);
   assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= 820), 'money tab fits an upright tablet');
   assert.equal(await admin.getAttribute('.money-months tbody tr td:nth-child(2)', 'data-label'), 'Client payments');

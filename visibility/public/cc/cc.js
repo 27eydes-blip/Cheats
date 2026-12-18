@@ -217,17 +217,15 @@ function icon(name) {
   return svg;
 }
 // Phones and tablets: the four pages used most sit in a bar at the bottom, in thumb reach, and "More" opens the rest.
-// Owners also get Owner, as the far-right button (after More); it never goes in the More sheet.
-const BAR = () => ['home', 'leads', 'call', 'mypay'];
+// Owners get Owner in place of My pay (Tristan, Dec 18: five buttons, Call in the middle); My pay moves to More.
+const BAR = () => ['home', 'leads', 'call', isAdmin() ? 'owner' : 'mypay'];
 function renderNav() {
   const nav = $('#cc-nav');
   put(nav, ...myViews().map(([k, label]) => el('a', { href: `#/${k}`, 'data-view': k, text: viewLabel(k, label) })));
   const mine = myViews(), bar = BAR().map((k) => mine.find((v) => v[0] === k)).filter(Boolean);
   const tab = ([k, label]) => el('a', { href: `#/${k}`, 'data-view': k, class: k === 'call' ? 'main' : null }, icon(k), el('span', { text: viewLabel(k, label) }));
   put($('#cc-tabbar'), bar.slice(0, 2).map(tab), bar.slice(2).map(tab),
-    el('button', { type: 'button', id: 'more-btn', 'aria-haspopup': 'dialog', onclick: openMore }, icon('more'), el('span', { text: 'More' })),
-    isAdmin() ? tab(['owner', 'Owner']) : null);
-  $('#cc-tabbar').classList.toggle('six', isAdmin());
+    el('button', { type: 'button', id: 'more-btn', 'aria-haspopup': 'dialog', onclick: openMore }, icon('more'), el('span', { text: 'More' })));
   document.body.classList.add('has-tabs');
 }
 function clearNav() { put($('#cc-nav')); put($('#cc-tabbar')); document.body.classList.remove('has-tabs'); }
@@ -235,7 +233,7 @@ function openMore() {
   const d = $('#dlg'), bar = BAR(), now = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
   const tile = (name, label, attrs) => el(attrs.href ? 'a' : 'button', { class: 'more-tile', ...attrs }, icon(name), el('span', { text: label }));
   openDialog('More', el('div', { class: 'more-sheet' },
-    el('nav', { class: 'more-grid', 'aria-label': 'More pages' }, myViews().filter((v) => !bar.includes(v[0]) && v[0] !== 'owner').map(([k, label]) =>
+    el('nav', { class: 'more-grid', 'aria-label': 'More pages' }, myViews().filter((v) => !bar.includes(v[0])).map(([k, label]) =>
       tile(k, viewLabel(k, label), { href: `#/${k}`, 'data-view': k, 'aria-current': k === now ? 'page' : null, onclick: () => d.close() }))),
     el('p', { class: 'more-who', text: $('#who').textContent }),
     el('div', { class: 'more-grid' },
