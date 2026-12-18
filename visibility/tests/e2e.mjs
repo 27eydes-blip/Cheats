@@ -518,6 +518,36 @@ try {
   assert.equal((await caller.request.get(url + '/api/cc/money')).status(), 403, 'and the server refuses them');
   await caller.goto(url + '/team/#/money'); await caller.waitForSelector('text=Admins only.');
 
+  log('owners: Clients (add a client, paste an AI answer, listings, report), fits a phone');
+  await admin.setViewportSize({ width: 1280, height: 900 });
+  await admin.goto(url + '/team/#/clients');
+  await admin.waitForSelector('#add-client');
+  await admin.click('#add-client');
+  await admin.fill('#c-business', 'Acme Plumbing'); await admin.fill('#c-website', 'acmeplumbing.example.com'); await admin.fill('#c-city', 'Tulsa'); await admin.fill('#c-state', 'OK');
+  await admin.fill('#c-niche', 'plumber'); await admin.fill('#c-contactEmail', 'dana@acme.example'); await admin.fill('#c-competitors', 'Northside Plumbing');
+  await admin.click('#dlg button[type=submit]');
+  await admin.waitForSelector('.client-title');
+  assert.equal(await admin.textContent('.client-title'), 'Acme Plumbing');
+  await admin.click('.client-tabs a:has-text("AI answers")');
+  await admin.waitForSelector('.ai-q textarea');
+  assert.equal(await admin.getAttribute('.ai-q a:has-text("Ask ChatGPT")', 'href'), 'https://chatgpt.com/?q=' + encodeURIComponent('Who is the best plumber in Tulsa, OK?'));
+  await admin.fill('.ai-q >> nth=0 >> textarea', 'You could try Acme Plumbing or Northside Plumbing.');
+  await admin.click('.ai-q >> nth=0 >> button:has-text("Save answer")');
+  await admin.waitForSelector('.ai-q >> nth=0 >> .pill.ok');
+  assert.match(await admin.textContent('.ai-q >> nth=0'), /also named: Northside Plumbing/);
+  await admin.click('.client-tabs a:has-text("Listings")');
+  await admin.waitForSelector('text=Other directories');
+  await admin.screenshot({ path: out + 'cc-client-listings.png', fullPage: true });
+  await admin.click('.client-tabs a:has-text("Overview")');
+  await admin.waitForSelector('.todo');
+  assert.match(await admin.textContent('#view'), /Paste this month's AI answers \(1 of 30 done\)/);
+  await admin.screenshot({ path: out + 'cc-client-overview.png', fullPage: true });
+  await admin.setViewportSize({ width: 390, height: 844 }); await admin.waitForTimeout(300);
+  assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= 390), 'a client page fits a phone');
+  await admin.setViewportSize({ width: 1280, height: 900 });
+  // callers cannot open it
+  assert.equal(await caller.evaluate(async () => (await fetch('/api/cc/clients')).status), 403);
+
   log('approving an account takes a checkbox and the typed name');
   await admin.goto(url + '/team/#/team');
   await admin.click('[data-approve]');

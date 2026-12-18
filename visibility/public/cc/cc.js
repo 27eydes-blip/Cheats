@@ -14,6 +14,8 @@ function el(tag, attrs = {}, ...kids) {
   for (const k of kids.flat(3)) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k)));
   return n;
 }
+import { viewClients } from './clients.js';
+
 // replace an element's children: flattens arrays, drops null/false (replaceChildren would print them)
 const put = (n, ...kids) => { n.replaceChildren(); n.append(...kids.flat(4).filter((k) => k != null && k !== false)); };
 const announce = (msg) => { const a = $('#announce'); a.textContent = ''; setTimeout(() => { a.textContent = msg; }, 30); };
@@ -169,7 +171,7 @@ const needsNiche = () => ME && !isAdmin() && !ME.niche;
 
 const VIEWS = [
   ['home', 'Home'], ['call', 'Call'], ['leads', 'Leads'], ['calendar', 'Calendar'], ['leaderboard', 'Leaderboard'], ['stats', 'Stats'], ['compliance', 'Compliance'],
-  ['niche', 'Niche', 'caller'], ['mypay', 'My pay', 'caller'], ['money', 'Money', true], ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true], ['activity', 'Activity', true],
+  ['niche', 'Niche', 'caller'], ['mypay', 'My pay', 'caller'], ['money', 'Money', true], ['clients', 'Clients', true], ['payouts', 'Payouts', true], ['team', 'Team', true], ['messages', 'Messages', true], ['activity', 'Activity', true],
 ];
 // Stats: callers see only their own numbers. The Leaderboard is everyone's (callers only, never owners).
 const viewLabel = (k, label) => (k === 'stats' ? (isAdmin() ? 'Team stats' : 'My stats') : label);
@@ -188,6 +190,7 @@ const ICONS = {
   payouts: 'M3 7h18v12H3zM3 11h18M7 15h3',
   team: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.5-3.5 3-5.5 6.5-5.5s6 2 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.5M18 14.8c2 .7 3.2 2.5 3.5 5.2',
   messages: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  clients: 'M4 20V8l8-4 8 4v12M9 20v-6h6v6M8 10h.01M12 10h.01M16 10h.01',
   activity: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2',
   niche: 'M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
@@ -256,7 +259,7 @@ async function route() {
   showTab(name);
   const view = $('#view');
   put(view, el('p', { class: 'muted', text: 'Loading…' }));
-  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewBoard, stats: viewLeaderboard, compliance: viewCompliance, money: viewMoney, payouts: viewPayouts, mypay: viewMyPay, niche: viewNiche, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
+  const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewBoard, stats: viewLeaderboard, compliance: viewCompliance, money: viewMoney, payouts: viewPayouts, mypay: viewMyPay, niche: viewNiche, team: viewTeam, messages: viewMessages, activity: viewActivity, clients: (v) => viewClients(v, CLIENT_HELPERS) }[name] || viewHome;
   try { await fn(view); } catch (e) { put(view, errorBox(e)); }
   const v = VIEWS.find((x) => x[0] === name) || ['home', 'Home'];
   document.title = `${viewLabel(v[0], v[1])} | Command Center`;
@@ -270,6 +273,8 @@ function openDialog(title, body) {
   if (!d.open) d.showModal();
 }
 $('#dlg-close').addEventListener('click', () => $('#dlg').close());
+// what the Clients pages (clients.js) borrow from this file
+const CLIENT_HELPERS = { el, put, api, openDialog, closeDialog: () => $('#dlg').close(), status, errorBox, fmtTime };
 
 function passwordForm() {
   const st = el('p', { class: 'form-status', role: 'status' });

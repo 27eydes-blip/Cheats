@@ -29,6 +29,7 @@ import { moneyData, ensureMoneySchema } from './money.js';
 import { weeklyData, weeklyEmail, weekFrom } from './weekly.js';
 import { boardData, isHiddenFromCallers } from './board.js';
 import { checkAccess, recentAuditFor } from './checks.js';
+import { handleClients } from './clients.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -199,6 +200,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
     }, 200, renewed);
   }
+  // client toolkit (owners only): src/cc/clients.js
+  if (path === '/clients' || path.startsWith('/clients/')) { needAdmin(); return handleClients(req, env, me, path, deps, log); }
   if (path === '/password' && m === 'POST') { const r = await changePassword(req, env, me); await log('password_changed', me.name, null); return r; }
   if (path === '/game' && m === 'GET') {
     const t = now(); const { start, end } = dayBounds(t);
