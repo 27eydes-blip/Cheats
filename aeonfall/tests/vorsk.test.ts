@@ -253,4 +253,18 @@ describe("the Vorsk", () => {
     expect(civ.politics.polityOf(v)!.name).toBe("People's Liberation Army of the North");
     expect(PEOPLES[People.Vorsk].name).toBe("Vorsk");
   });
+
+  it("name their first towns Krovavsk, Kostigrad and Krovograd", () => {
+    const civ = makeCiv();
+    const a = civ.foundCity(People.Vorsk, 64, 20, 100);
+    const b = civ.foundCity(People.Vorsk, 64, 60, 100);
+    const c = civ.foundCity(People.Vorsk, 64, 100, 100);
+    expect([civ.name(a), civ.name(b), civ.name(c)]).toEqual(["Krovavsk", "Kostigrad", "Krovograd"]);
+    const d = civ.foundCity(People.Vorsk, 30, 100, 100);
+    expect(["Krovavsk", "Kostigrad", "Krovograd"]).not.toContain(civ.name(d));
+    // A lost name passes to the next new town.
+    civ.alive[b] = 0;
+    const e = civ.foundCity(People.Vorsk, 100, 100, 100);
+    expect(civ.name(e)).toBe("Kostigrad");
+  });
 });

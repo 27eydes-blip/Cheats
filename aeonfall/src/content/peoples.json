@@ -2157,7 +2157,8 @@
    ],
    "cityStyle": "vorsk",
    "phonemes": {
-    "start": [
+    "named": ["Krovavsk", "Kostigrad", "Krovograd"],
+    "start": ["Krov", "Kost", 
      "Vor",
      "Kras",
      "Zim",

@@ -1066,6 +1066,11 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 
 - The Vorsk country is now named the People's Liberation Army of the North ("PLA of the North" in the rankings). The people keep the name Vorsk. A test covers it.
 
+## Vorsk town names ✅ (2026-12-18)
+
+- The first three Vorsk towns are Krovavsk, Kostigrad and Krovograd. A lost name passes to the next new town.
+- A test covers it. Screenshot: `docs/screenshots/vorsk-krovavsk-phone.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

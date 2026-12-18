@@ -914,3 +914,9 @@ Every people flies its own jet fighter once its nation reaches the Modern Age (e
 
 - The Vorsk state is called the **People's Liberation Army of the North** (`VORSK_STATE`). It is the only nation not named after its people; the people are still the Vorsk.
 - The rankings panel shortens it to "PLA of the North".
+
+### Vorsk town names
+
+- The first Vorsk towns are always **Krovavsk**, **Kostigrad** and **Krovograd**, in that order. They come from `phonemes.named`, which reserves name seeds 0, 1 and 2 (see `freshNameSeed`).
+- If a named town is lost, the next new Vorsk town takes its name.
+- Later towns use the generator, which now also has the starts "Krov" and "Kost".

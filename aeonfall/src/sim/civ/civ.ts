@@ -289,6 +289,24 @@ export class Civ {
     return `the ${PEOPLES[this.ruler[c]].name} of ${this.name(c)}`;
   }
 
+  /**
+   * A new town's name seed. A people with chosen names (`phonemes.named`) gives the first one no
+   * living town of theirs holds; after that a random seed (never one of the reserved low seeds).
+   */
+  freshNameSeed(people: number, c: number): number {
+    const named = PEOPLES[people].phonemes.named;
+    const seed = this.rng.nextU32();
+    if (!named) return seed;
+    for (let i = 0; i < named.length; i++) {
+      let used = false;
+      for (let k = 0; k < MAX_CITIES; k++) {
+        if (k !== c && this.alive[k] && this.people[k] === people && this.nameSeed[k] === i) used = true;
+      }
+      if (!used) return i;
+    }
+    return Math.max(seed, named.length);
+  }
+
   leaderName(c: number): string {
     return rulerName(this.ruler[c], this.leaderSeed[c]);
   }
@@ -412,7 +430,7 @@ export class Civ {
     this.prod.fill(0, c * NR, c * NR + NR);
     this.res[c * NR + Res.Food] = pop * 0.3 + 6;
     this.res[c * NR + Res.Timber] = 4;
-    this.nameSeed[c] = this.rng.nextU32();
+    this.nameSeed[c] = this.freshNameSeed(people, c);
     this.newLeader(c, false);
     this.founded[c] = this.tick;
     this.blessT[c] = 0;

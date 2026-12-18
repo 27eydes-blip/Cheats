@@ -47,8 +47,9 @@ export interface PeopleDef {
   /**
    * Name parts. `start`/`mid`/`end` make names in the people's tongue; `words` and `suffix`
    * make plain compounds from what they care about (Anvilgard, Saltharbor, Mossglade…).
+   * `named`: chosen names the people's first towns take, in order (name seeds 0, 1, 2…).
    */
-  phonemes: { start: string[]; mid: string[]; end: string[]; words?: string[]; suffix?: string[]; themed?: number };
+  phonemes: { named?: string[]; start: string[]; mid: string[]; end: string[]; words?: string[]; suffix?: string[]; themed?: number };
   palette: { skin: string; cloth: string; accent: string; banner: [string, string]; folk: { hat: string; body: string } };
   leaders: LeaderArchetype[];
 }
@@ -143,6 +144,7 @@ export function staticAttitude(a: number, b: number): { total: number; parts: { 
 /** Deterministic place name from a people's phonemes and a 32-bit seed. */
 export function placeName(people: number, seed: number): string {
   const ph = PEOPLES[people].phonemes;
+  if (ph.named && seed < ph.named.length) return ph.named[seed];
   let s = seed >>> 0;
   const pick = <T>(a: T[]) => {
     s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0;
