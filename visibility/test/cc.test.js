@@ -722,7 +722,7 @@ test('call script: every niche has talk lines, placeholders are known, no prices
   const { CALL_SCRIPT } = await import('../src/cc/script.js');
   const { PACKAGES } = await import('../src/config.js');
   for (const n of LEAD_AUTOFILL.niches) assert.ok(CALL_SCRIPT.niches[n.name.toLowerCase()], `script lines for ${n.name}`);
-  const known = new Set(['business', 'owner', 'city', 'caller', 'fromPrice', ...Object.keys(CALL_SCRIPT.fallback)]);
+  const known = new Set(['business', 'owner', 'city', 'caller', ...Object.keys(CALL_SCRIPT.fallback)]);
   const all = [...CALL_SCRIPT.steps.flatMap((s) => [s.h, ...s.t]), ...CALL_SCRIPT.objections.flatMap((o) => [o.q, ...o.a]),
     ...[CALL_SCRIPT.fallback, ...Object.values(CALL_SCRIPT.niches)].flatMap((t) => Object.values(t))];
   for (const line of all) {
@@ -737,6 +737,10 @@ test('call script: every niche has talk lines, placeholders are known, no prices
   // the New Year rate: the lowest rate while it is on, the lowest full price after it ends
   assert.equal(fromPrice(NEW_YEAR_RATE.endsAt - 1), `$${Math.min(...Object.values(NEW_YEAR_RATE.monthly)).toLocaleString('en-US')}`);
   assert.equal(fromPrice(NEW_YEAR_RATE.endsAt), `$${Math.min(...PACKAGES.map((p) => p.monthly)).toLocaleString('en-US')}`);
+  // callers don't run the free check, so the script never mentions one or a finding on their website
+  for (const line of all) assert.doesNotMatch(line, /free check|the check\b(?!-)|your report|found a couple/i, `free check in the script: ${line}`);
+  // Tristan (Dec 18 2026): callers never say a price (it depends on the work) or name the owners
+  for (const line of all) assert.doesNotMatch(line, /\{fromPrice\}|\bSam\b|Tristan|New Year rate|per month|a month plus/, `price or owner name in the script: ${line}`);
   // the caller names the company in the front-desk line, the opener and the voicemail
   for (const h of ['If the front desk answers', 'Opener (the owner is on the line)', 'Voicemail (under 20 seconds, only after a few tries)'])
     assert.match(CALL_SCRIPT.steps.find((s) => s.h === h).t[0], /with Gleyde Marketing/);

@@ -370,7 +370,6 @@ function levelUp(lines, title = 'Level up!') {
 
 // ---------- home ----------
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const hourLabel = (h) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
 function meter(value, goal, label) {
   const pctDone = goal ? Math.min(100, Math.round((100 * value) / goal)) : 0;
   const fill = el('span', { class: 'meter-fill' });
@@ -403,17 +402,6 @@ function discordLink(force) {
   return el('p', { class: 'small muted', id: 'discord-link' }, 'Team chat: ', el('a', { href: discordUrl(), target: '_blank', rel: 'noopener noreferrer', text: 'open our Discord' }));
 }
 function card(title, ...kids) { return el('section', { class: 'home-card' }, el('h2', { text: title }), ...kids); }
-function hoursChart(bh) {
-  if (!bh.rows.length) return el('p', { class: 'muted m-0', text: 'Not enough calls yet. This fills in after a few days of dialing.' });
-  const max = Math.max(...bh.rows.map((r) => r.rate), 1);
-  return el('div', {},
-    bh.best != null ? el('p', { class: 'm-0', text: `Best hour lately: ${hourLabel(bh.best)} (${new Intl.DateTimeFormat('en-US', { timeZone: TZ(), timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value || ''}).` }) : null,
-    el('ul', { class: 'hours', 'aria-label': 'Conversation rate by hour, last 30 days' }, bh.rows.map((r) => {
-      const bar = el('span', { class: 'hours-bar' + (r.hour === bh.best ? ' best' : '') });
-      bar.style.height = Math.max(4, Math.round((60 * r.rate) / max)) + 'px';
-      return el('li', { title: `${hourLabel(r.hour)}: ${r.rate}% of ${plural(r.dials, 'dial')} reached someone` }, el('span', { class: 'sr-only', text: `${hourLabel(r.hour)}: ${r.rate}% reached someone, ${plural(r.dials, 'dial')}.` }), bar, el('span', { class: 'hours-lbl', 'aria-hidden': 'true', text: hourLabel(r.hour).replace(' ', '') }));
-    })));
-}
 function upcomingList(rows, showBooker) {
   if (!rows.length) return el('p', { class: 'muted m-0', text: 'No audits booked yet.' });
   return el('ul', { class: 'plain-list' }, rows.map((m) => el('li', {}, el('b', { text: m.business }), el('span', { class: 'muted', text: ` · ${fmtTime(m.startsAt)}${showBooker && m.bookedBy ? ` · booked by ${m.bookedBy}` : ''}` }))));
@@ -422,7 +410,6 @@ async function viewHome(view) {
   const h = await api('GET', mine('/home'));
   const caller = h.role !== 'admin';
   const teamGoal = card(caller ? 'Your goal this week' : 'Team goal this week', meter(h.team.weekBooked, h.team.weekGoal, caller ? 'Audits you booked' : 'Audits booked by the team'));
-  const hours = card(caller ? 'Your best hour to call' : 'Best hour to call', hoursChart(h.team.bestHours));
   if (caller) {
     const t = h.today;
     const e = h.earnings;
@@ -442,7 +429,7 @@ async function viewHome(view) {
           el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays. If a client cancels before month ${e.months}, you are not paid for the months they don't pay.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
         card('Your week', el('div', { class: 'stats-strip tight' }, tile(w.calls, 'calls'), tile(w.conversations, 'conversations'), tile(w.booked, 'audits booked')),
           el('a', { href: '#/stats', class: 'small', text: 'See your stats' })),
-        teamGoal, hours), discordLink());
+        teamGoal), discordLink());
     celebrate(h.game);
     return;
   }
@@ -471,7 +458,7 @@ async function viewHome(view) {
           el('td', { class: 'num', text: String(c.dialsToday) }), el('td', { class: 'num', text: String(c.bookedWeek) }), el('td', { class: 'num' + (c.niche && c.callable < 20 ? ' warn' : ''), text: String(c.callable) }))))))
         : el('p', { class: 'muted m-0', text: 'No active callers yet. Approve sign-ups on the Team page.' })),
       card('Upcoming audits', upcomingList(h.upcoming, true)),
-      teamGoal, hours), discordLink());
+      teamGoal), discordLink());
 }
 
 // One-tap results: all start unselected; the one tapped shows as pressed, and a form it opens
@@ -554,32 +541,25 @@ async function viewCall(view, skip, preloaded) {
     return null;
   };
   const ost = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
-  const extra = el('div');
   const send = async (outcome, more = {}) => {
     const gap = missing(outcome);
-    if (gap) { status(ost, gap[1], false); gap[0].focus(); return; }
-    for (const b of card.querySelectorAll('.outcomes button')) b.disabled = true;
-    try { const r = await api('POST', `/leads/${lead.id}/outcome?next=1`, { outcome, note: noteIn.value, ...contact(), ...more }); announce('Saved. Here is your next lead.'); await viewCall(view, 0, r.next); window.scrollTo(0, 0); }
-    catch (e) { status(ost, e.message, false); for (const b of card.querySelectorAll('.outcomes button')) b.disabled = false; }
+    if (gap) { status(ost, gap[1], false); gap[0].focus(); return false; }
+    try { const r = await api('POST', `/leads/${lead.id}/outcome?next=1`, { outcome, note: noteIn.value, ...contact(), ...more }); announce('Saved. Here is your next lead.'); await viewCall(view, 0, r.next); window.scrollTo(0, 0); return true; }
+    catch (e) { status(ost, e.message, false); return false; }
   };
-  const outcomes = el('div', { class: 'outcomes', role: 'group', 'aria-label': 'Call outcome' });
-  for (const [id, o] of Object.entries(CFG.outcomes)) {
-    if (dnc && id !== 'dnc') continue;
-    outcomes.append(el('button', { class: 'btn ghost', type: 'button', 'aria-pressed': 'false', 'data-outcome': id, text: o.label, onclick: (e) => {
-      if (id === 'callback') { const gap = missing('callback'); if (gap) { status(ost, gap[1], false); gap[0].focus(); return; } put(extra, callbackForm(lead, send)); return pick(e.currentTarget, extra); }
-      if (id === 'booked') { put(extra, bookingForm(lead, () => viewCall(view), () => ({ ...contact(), note: noteIn.value }))); return pick(e.currentTarget, extra); }
-      pick(e.currentTarget);
-      if (id === 'dnc' && !confirm('Add this number to the do-not-call list?')) return;
-      send(id);
-    } }));
-  }
+  const results = resultPicker(dnc, ost, (id) => {
+    if (id === 'callback') { const cb = callbackForm(lead); return { box: cb.box, submit: () => { const t = cb.time(); if (!t) { status(ost, 'Pick the callback day and time.', false); cb.input.focus(); return false; } return send('callback', { callbackAt: t }); } }; }
+    if (id === 'booked') { const box = bookingForm(lead, () => viewCall(view), () => ({ ...contact(), note: noteIn.value })); return { box, submit: () => box.submit() }; }
+    return { submit: () => send(id) };
+  });
+  const { outcomes } = results;
   card.append(el('h2', { text: 'Log the call' }),
-    el('p', { class: 'small muted', text: `Who you spoke with is needed for Callback and Talked, not now. A note is needed for Not interested. Meeting booked needs their email.` }),
+    el('p', { class: 'small muted', text: `Pick what happened, then press Submit. Who you spoke with is needed for Callback and Talked, not now. A note is needed for Not interested. Meeting booked needs their email.` }),
     el('div', { class: 'grid-3' }, el('div', { class: 'field' }, el('label', { for: 'ct-name', text: 'Who you spoke with' }), cName),
       el('div', { class: 'field' }, el('label', { for: 'ct-role', text: 'Their role' }), cRole),
       el('div', { class: 'field' }, el('label', { for: 'ct-email', text: 'Their email' }), cEmail)),
     el('div', { class: 'field mt-1' }, el('label', { for: 'call-note', text: 'Notes: how the call went and anything Sam and Tristan should know' }), noteIn),
-    el('p', { class: 'small muted mt-1 m-0', text: 'Only you, Sam and Tristan see your notes.' }), outcomes, extra, ost,
+    el('p', { class: 'small muted mt-1 m-0', text: 'Only you, Sam and Tristan see your notes.' }), outcomes, results.extra, results.submitRow, ost,
     el('div', { class: 'row mt-2' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Skip this lead', onclick: () => viewCall(view, lead.id) }),
       el('span', { class: 'small muted', text: 'Skipping keeps it in your list for later.' })));
   if (next.notes.length) card.append(el('h2', { text: 'Earlier notes' }), next.notes.map(noteEl));
@@ -588,17 +568,49 @@ async function viewCall(view, skip, preloaded) {
 
 const noteEl = (n) => el('div', { class: 'note' }, el('small', { text: `${n.author || 'Someone'} · ${fmtTime(n.created_at)}` }), n.body);
 
-function callbackForm(lead, send) {
+function callbackForm(lead) {
   const tz = lead.timezone || TZ();
   const input = el('input', { type: 'datetime-local', id: 'cb-at', class: 'inline' });
-  return el('div', { class: 'panel mt-1' }, el('label', { for: 'cb-at', text: `Callback time (your computer’s time zone; the lead is in ${tz})` }), el('div', { class: 'row mt-1' }, input,
-    el('button', { class: 'btn small', type: 'button', text: 'Save callback', onclick: () => { const t = new Date(input.value).getTime(); if (!t) { input.focus(); return; } send('callback', { callbackAt: t }); } })));
+  const box = el('div', { class: 'panel mt-1' }, el('label', { for: 'cb-at', text: `Callback time (your computer’s time zone; the lead is in ${tz})` }), el('div', { class: 'row mt-1' }, input));
+  return { box, input, time: () => new Date(input.value).getTime() || 0 };
+}
+
+// Tristan (2026-12-18): tapping one of the 8 results only picks it. A Submit button then shows under
+// it (below the callback time or booking form, if the result has one) and nothing is saved until
+// Submit is pressed. forms(id) -> { box?, submit() } where submit resolves true once saved.
+function resultPicker(dnc, st, forms) {
+  const outcomes = el('div', { class: 'outcomes', role: 'group', 'aria-label': 'Call outcome' });
+  const extra = el('div');
+  const btn = el('button', { class: 'btn submit-result', type: 'button', text: 'Submit' });
+  const what = el('p', { class: 'small muted m-0', 'aria-live': 'polite' });
+  const submitRow = el('div', { class: 'submit-row', hidden: true }, btn, what);
+  let current = null;
+  const lock = (on) => { btn.disabled = on; for (const b of outcomes.querySelectorAll('button')) b.disabled = on; };
+  for (const [id, o] of Object.entries(CFG.outcomes)) {
+    if (dnc && id !== 'dnc') continue;
+    outcomes.append(el('button', { class: 'btn ghost', type: 'button', 'aria-pressed': 'false', 'data-outcome': id, text: o.label, onclick: (e) => {
+      current = forms(id);
+      put(extra, current.box || null);
+      st.textContent = ''; st.classList.remove('error');
+      what.textContent = id === 'dnc' ? 'Saves as Do not call: this number goes on the do-not-call list.' : `Saves as ${o.label}.`;
+      submitRow.hidden = false;
+      pick(e.currentTarget, current.box ? extra : submitRow);
+    } }));
+  }
+  btn.addEventListener('click', async () => {
+    if (!current) return;
+    lock(true);
+    let ok = false;
+    try { ok = await current.submit(); } finally { if (ok) submitRow.hidden = true; if (!ok || outcomes.isConnected) lock(Boolean(ok)); }
+  });
+  return { outcomes, extra, submitRow };
 }
 
 // Same open times and the same month calendar as the public "Book a meeting" section: both come
 // from slots() on the server, so callers can only book when Sam and Tristan can take the call.
 function bookingForm(lead, done, extra = () => ({})) {
   const box = el('div', { class: 'panel mt-1' }, el('p', { class: 'muted', text: 'Loading open times…' }));
+  box.submit = async () => { announce('Open times are still loading.'); return false; }; // until the open times load (or when there are none)
   api('GET', '/slots').then(({ slots, owner }) => {
     if (!slots.length) { put(box, el('p', { text: 'No open times right now. Sam and Tristan set their hours on the Calendar page.' })); return; }
     const tz = TZ();
@@ -642,15 +654,13 @@ function bookingForm(lead, done, extra = () => ({})) {
     const role = el('input', { id: 'bk-role', value: x0.contactRole || lead.contact_role || '', autocomplete: 'off', maxlength: '60' });
     const brief = closingBriefFields(lead);
     const st = el('p', { class: 'form-status', role: 'status' });
-    const btn = el('button', { class: 'btn', type: 'button', text: 'Book and send confirmation' });
-    btn.addEventListener('click', async () => {
-      if (!chosen) { status(st, 'Pick a day and a time.', false); return; }
+    box.submit = async () => {
+      if (!chosen) { status(st, 'Pick a day and a time.', false); return false; }
       for (const [inp, msg] of [[name, 'Enter the prospect’s name.'], [email, 'Enter the prospect’s email.']]) {
-        if (!inp.value.trim()) { status(st, msg, false); inp.focus(); return; }
+        if (!inp.value.trim()) { status(st, msg, false); inp.focus(); return false; }
       }
       const gap = brief.missing();
-      if (gap) { status(st, gap[1], false); gap[0].focus(); return; }
-      btn.disabled = true;
+      if (gap) { status(st, gap[1], false); gap[0].focus(); return false; }
       try {
         const x = extra();
         const r = await api('POST', '/meetings', { leadId: lead.id, startsAt: chosen, prospectName: name.value, prospectEmail: email.value, contactRole: role.value, note: x.note, brief: brief.values() });
@@ -659,8 +669,9 @@ function bookingForm(lead, done, extra = () => ({})) {
           r.email.sent ? null : el('pre', { class: 'wrap-pre', text: r.confirmationText }),
           el('button', { class: 'btn', type: 'button', text: 'Next lead', onclick: done })));
         announce('Meeting booked.');
-      } catch (e) { status(st, e.message, false); btn.disabled = false; }
-    });
+        return true;
+      } catch (e) { status(st, e.message, false); return false; }
+    };
     put(box, el('h2', { text: 'Book the 15-minute call with Sam and Tristan' }),
       el('p', { class: 'small muted', text: `${owner ? 'As an owner you can book any 30-minute slot, any day, any hour (Google Meet, 15 minutes). Callers and the website only see your saved hours, at least 48 hours ahead.' : 'Same open times as the Book a meeting calendar on the website (Google Meet, at least 48 hours ahead).'} Times are Eastern time.${lead.timezone && lead.timezone !== tz ? ` The business is in ${lead.timezone.replace(/^.*\//, '').replace(/_/g, ' ')} time, so tell them their local time.` : ''}` }),
       el('div', { class: 'cal' }, el('p', { class: 'cal-month', text: mA === mB ? mA : `${mA} to ${mB}` }), el('div', { class: 'cal-grid' }, cells)),
@@ -670,7 +681,7 @@ function bookingForm(lead, done, extra = () => ({})) {
       el('div', { class: 'grid-3' }, el('div', { class: 'field' }, el('label', { for: 'bk-name', text: 'Prospect name' }), name), el('div', { class: 'field' }, el('label', { for: 'bk-email', text: 'Prospect email' }), email),
         el('div', { class: 'field' }, el('label', { for: 'bk-role', text: 'Their role (optional)' }), role)),
       brief.box,
-      el('div', { class: 'row mt-2' }, btn), st);
+      el('p', { class: 'small muted mt-1 m-0', text: 'Press Submit below to book it and send the confirmation.' }), st);
     showDay(firstK, firstBtn);
   }).catch((e) => put(box, errorBox(e)));
   return box;
@@ -794,27 +805,20 @@ async function logCallDialog(id, reload) {
   const lead = { ...d.lead, phone_display: d.lead.phone_display };
   const noteIn = el('textarea', { id: 'lc-note', rows: '2', maxlength: '4000' });
   const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
-  const extra = el('div');
   const finish = async () => { $('#dlg').close(); announce('Saved.'); await reload(); const g = await api('GET', '/game').catch(() => null); celebrate(g); };
   const send = async (outcome, more = {}) => {
-    try { await api('POST', `/leads/${id}/outcome`, { outcome, note: noteIn.value, ...more }); await finish(); } catch (e) { status(st, e.message, false); }
+    try { await api('POST', `/leads/${id}/outcome`, { outcome, note: noteIn.value, ...more }); await finish(); return true; } catch (e) { status(st, e.message, false); return false; }
   };
-  const outcomes = el('div', { class: 'outcomes', role: 'group', 'aria-label': 'Call outcome' });
-  for (const [oid, o] of Object.entries(CFG.outcomes)) {
-    if (d.dnc && oid !== 'dnc') continue;
-    outcomes.append(el('button', { class: 'btn ghost', type: 'button', 'aria-pressed': 'false', 'data-outcome': oid, text: o.label, onclick: (e) => {
-      if (oid === 'callback') { put(extra, callbackForm(lead, send)); return pick(e.currentTarget, extra); }
-      if (oid === 'booked') { put(extra, bookingForm(lead, finish)); return pick(e.currentTarget, extra); }
-      pick(e.currentTarget);
-      if (oid === 'dnc' && !confirm('Add this number to the do-not-call list?')) return;
-      send(oid);
-    } }));
-  }
+  const results = resultPicker(d.dnc, st, (oid) => {
+    if (oid === 'callback') { const cb = callbackForm(lead); return { box: cb.box, submit: () => { const t = cb.time(); if (!t) { status(st, 'Pick the callback day and time.', false); cb.input.focus(); return false; } return send('callback', { callbackAt: t }); } }; }
+    if (oid === 'booked') { const box = bookingForm(lead, finish); return { box, submit: () => box.submit() }; }
+    return { submit: () => send(oid) };
+  });
   openDialog(`Log a call: ${lead.business}`, el('div', {},
     el('p', {}, d.dnc ? el('b', { text: 'On the do-not-call list. Do not call.' }) : [el('a', { href: `tel:+1${lead.phone_norm}`, class: 'phone-link', text: lead.phone_display || '' }), el('span', { class: 'small muted', text: ` · ${d.window.reason}` })]),
     el('div', { class: 'field' }, el('label', { for: 'lc-note', text: 'Note (saved with the outcome)' }), noteIn),
     el('p', { class: 'small muted m-0', text: 'Only you, Sam and Tristan see your notes.' }),
-    el('p', { class: 'small muted mt-1 m-0', text: 'What happened?' }), outcomes, extra, st));
+    el('p', { class: 'small muted mt-1 m-0', text: 'What happened? Pick one, then press Submit.' }), results.outcomes, results.extra, results.submitRow, st));
 }
 
 // The free check button, or why it isn't there. check: { ok, reason } from the server
