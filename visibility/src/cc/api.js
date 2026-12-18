@@ -10,7 +10,7 @@ import { openSlots, ics, zonedToUtc } from './calendar.js';
 import { leaderboard, weekStart } from './stats.js';
 import { ensureCommissionSchema, ratesFor, checkRates, commissionRows, commissionLabel, DEFAULT_RATES, ownRates } from './commission.js';
 import { callingWindow, timezoneForState } from '../compliance.js';
-import { normPhone, fmtPhone } from '../audit/extract.js';
+import { normPhone, fmtPhone, phoneQuery } from '../audit/extract.js';
 import { runAudit } from '../audit/index.js';
 import { saveAudit, siteUrl } from '../public.js';
 import { topProblems } from '../audit/score.js';
@@ -216,9 +216,11 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const q = str(url.searchParams.get('q') || '', 80).toLowerCase();
     const page = Math.max(0, int(url.searchParams.get('page') || 0) || 0);
     const where = [], args = [];
-    const toCall = status === 'To call';
+    // a phone number in the search box looks through every status, so a Booked or Closed business is found too
+    const pq = phoneQuery(q);
+    const toCall = status === 'To call' && !pq.phone;
     if (toCall) where.push(`l.status IN ('New', 'Called', 'No Answer', 'Callback') AND d.phone_norm IS NULL AND ${completeLead('l')}`);
-    else if (status && STATUSES.includes(status)) { where.push('l.status = ?'); args.push(status); }
+    else if (status && !pq.phone && STATUSES.includes(status)) { where.push('l.status = ?'); args.push(status); }
     const cw = [], ca = [];
     if (!admin) { cw.push('assigned_to = ?'); ca.push(me.id); }
     else {
@@ -231,7 +233,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     // prefix a column filter with a table alias ('' or 'l.'); industry_key is the trimmed lower-case industry
     const col = (w, a) => (w.startsWith('industry_key') ? w.replace('industry_key', `lower(trim(coalesce(${a}industry, '')))`) : a + w);
     where.push(...cw.map((w) => col(w, 'l.'))); args.push(...ca);
-    if (q) { where.push('(lower(l.business) LIKE ? OR lower(l.city) LIKE ? OR l.phone_norm LIKE ? OR lower(l.owner) LIKE ?)'); const like = `%${q.replace(/[%_]/g, '')}%`; args.push(like, like, `%${q.replace(/\D/g, '') || '~'}%`, like); }
+    if (q) { where.push('(lower(l.business) LIKE ? OR lower(l.city) LIKE ? OR l.phone_norm LIKE ? OR lower(l.owner) LIKE ?)'); const like = `%${q.replace(/[%_]/g, '')}%`; args.push(like, like, `%${pq.digits || '~'}%`, like); }
     const sql = `SELECT l.id, l.business, l.owner, l.phone, l.city, l.state, l.industry, l.website, l.status, l.source, l.callback_at, l.last_called_at, l.call_count, l.audit_token, l.assigned_to,
       (SELECT name FROM users WHERE id = l.assigned_to) AS assigned_name, (d.phone_norm IS NOT NULL) AS dnc
       FROM leads l LEFT JOIN dnc d ON d.phone_norm = l.phone_norm ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${toCall ? "CASE WHEN l.status = 'Callback' AND l.callback_at <= ? THEN 0 WHEN l.status = 'New' THEN 1 WHEN l.status = 'Callback' THEN 3 ELSE 2 END, COALESCE(l.callback_at, l.last_called_at, 0), l.id" : 'l.updated_at DESC'} LIMIT 100 OFFSET ?`;
@@ -239,7 +241,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const toCallN = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads l LEFT JOIN dnc d ON d.phone_norm = l.phone_norm WHERE l.status IN ('New', 'Called', 'No Answer', 'Callback') AND d.phone_norm IS NULL AND ${completeLead('l')}${cw.length ? ' AND ' + cw.map((w) => col(w, 'l.')).join(' AND ') : ''}`).bind(...ca).first('n')) || 0;
     const counts = (await env.DB.prepare(`SELECT status, COUNT(*) n FROM leads ${cw.length ? 'WHERE ' + cw.map((w) => col(w, '')).join(' AND ') : ''} GROUP BY status`).bind(...ca).all()).results;
     const waiting = admin ? await poolCount(env, url.searchParams.get('niche')) : undefined;
-    return json({ ok: true, leads: results, counts, toCall: toCallN, waiting });
+    return json({ ok: true, leads: results, counts, toCall: toCallN, waiting, phoneSearch: pq.phone });
   }
   if (at(/^\/leads\/(\d+)$/) && m === 'GET') return json({ ok: true, ...(await leadDetail(env, me, int(p[1]))) });
   if (at(/^\/leads\/(\d+)$/) && m === 'PATCH') {

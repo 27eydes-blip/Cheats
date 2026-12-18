@@ -9,7 +9,7 @@
 // The pool never hands out a number on the do-not-call list or one that is already a lead.
 
 import { json, readJson, HttpError, str, isWriteLimit } from '../http.js';
-import { normPhone, fmtPhone } from '../audit/extract.js';
+import { normPhone, fmtPhone, phoneQuery } from '../audit/extract.js';
 import { timezoneForState } from '../compliance.js';
 import { LEAD_AUTOFILL } from '../config.js';
 import { completeLead } from './constants.js';
@@ -379,7 +379,7 @@ function poolWhere(niche, q) {
   const where = ['p.used_at IS NULL'], args = [];
   if (str(niche || '', 80).trim()) { where.push('p.niche = ?'); args.push(autofillNiche(niche)?.name || '~none~'); }
   const t = str(q || '', 80).toLowerCase().replace(/[%_]/g, '');
-  if (t) { where.push('(lower(p.business) LIKE ? OR lower(p.city) LIKE ? OR p.phone_norm LIKE ?)'); args.push(`%${t}%`, `%${t}%`, `%${t.replace(/\D/g, '') || '~'}%`); }
+  if (t) { where.push('(lower(p.business) LIKE ? OR lower(p.city) LIKE ? OR p.phone_norm LIKE ?)'); args.push(`%${t}%`, `%${t}%`, `%${phoneQuery(t).digits || '~'}%`); }
   return { sql: where.join(' AND '), args, search: Boolean(t) };
 }
 export async function poolCount(env, niche) {

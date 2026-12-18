@@ -97,6 +97,9 @@ export const NEW_YEAR_RATE = {
   monthly: { starter: 500, growth: 1000, domination: 2000 },
 };
 export const newYearRateOn = (now = Date.now()) => now < NEW_YEAR_RATE.endsAt;
+// whole days left to sign at the New Year rate, counted on the Eastern (Michigan) calendar: 0 on Jan 31
+const easternDay = (t) => Date.parse(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(t))}T00:00:00Z`);
+export const newYearDaysLeft = (now = Date.now()) => (newYearRateOn(now) ? Math.round((easternDay(NEW_YEAR_RATE.endsAt - 1) - easternDay(now)) / 86400000) : null);
 // what a client who signs now pays each month for a package
 export const monthlyNow = (pkg, now = Date.now()) => (newYearRateOn(now) && NEW_YEAR_RATE.monthly[pkg.id] != null ? NEW_YEAR_RATE.monthly[pkg.id] : pkg.monthly);
 
