@@ -648,6 +648,7 @@ async function viewLeads(view) {
   const chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by status' });
   const table = el('div', { class: 'tbl-wrap' });
   const pager = el('div', { class: 'row mt-1' });
+  const note = el('p', { class: 'small muted', id: 'lead-q-note', role: 'status', hidden: true });
   const search = el('input', { type: 'search', id: 'lead-q', class: 'inline grow', placeholder: 'Business, city, owner or phone' });
   const chip = (s, label) => el('button', { class: 'chip', type: 'button', 'aria-pressed': String(statusFilter === s), text: label, onclick: () => { statusFilter = s; page = 0; load(); } });
   const loadPool = async () => {
@@ -672,8 +673,11 @@ async function viewLeads(view) {
     put(chips, ...[['', `All (${total})`], ['To call', `To Call (${d.toCall})`], ...CFG.statuses.filter((s) => s !== 'New').map((s) => [s, `${s} (${counts[s] || 0})`])].map(([s, label]) => chip(s, label)),
       isAdmin() ? chip(POOL, `Not handed out yet (${(d.waiting || 0).toLocaleString()})`) : null);
     if (callerSel) callerSel.disabled = statusFilter === POOL;
-    if (statusFilter === POOL) return loadPool();
+    if (statusFilter === POOL) { note.hidden = true; return loadPool(); }
     put(pager);
+    // a phone number searches every status, whichever chip is on; say so above the results
+    note.textContent = d.phoneSearch && statusFilter ? `Phone number search: showing matches in every status, not just ${statusFilter === 'To call' ? 'To Call' : statusFilter}.` : '';
+    note.hidden = !note.textContent;
     put(table, d.leads.length ? el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Leads' }),
       el('thead', {}, el('tr', {}, ['Business', 'Phone', 'City', 'Industry', 'Status', 'Last call', isAdmin() ? 'Caller' : null, 'Report', 'Log a call'].filter(Boolean).map((h) => el('th', { scope: 'col', text: h })))),
       el('tbody', {}, d.leads.map((l) => el('tr', { class: l.status === 'Callback' && l.callback_at && l.callback_at <= Date.now() ? 'due' : null },
@@ -682,7 +686,7 @@ async function viewLeads(view) {
         el('td', { text: l.status }), el('td', { text: l.last_called_at ? fmtTime(l.last_called_at) : '—' }), isAdmin() ? el('td', { text: l.assigned_name || 'No caller yet' }) : null,
         el('td', {}, l.audit_token ? el('a', { href: `/r/${l.audit_token}`, target: '_blank', rel: 'noopener', text: 'Report' }) : '—'),
         el('td', {}, l.dnc ? '—' : el('button', { class: 'btn small log-call', type: 'button', text: 'Log call', 'aria-label': `Log a call to ${l.business}`, onclick: () => logCallDialog(l.id, load) })))))) 
-      : el('p', { class: 'muted', text: statusFilter === 'To call' ? 'Nobody left to call right now. New businesses in your niche are added automatically every morning. You can also switch to another open niche from the Niche page.' : 'No leads match.' }));
+      : el('p', { class: 'muted', text: d.phoneSearch ? `No lead has that number.${isAdmin() ? ' Tap "Not handed out yet" to look through the businesses no caller has been given.' : ''}` : statusFilter === 'To call' ? 'Nobody left to call right now. New businesses in your niche are added automatically every morning. You can also switch to another open niche from the Niche page.' : 'No leads match.' }));
   };
   search.addEventListener('input', () => { q = search.value; page = 0; clearTimeout(search._t); search._t = setTimeout(load, 250); });
   const head = isAdmin()
@@ -692,7 +696,7 @@ async function viewLeads(view) {
     el('div', { class: 'row' }, el('label', { for: 'lead-q', class: 'sr-only', text: 'Search leads' }), search,
       nicheSel ? [el('label', { for: 'lead-niche', class: 'sr-only', text: 'Filter by niche' }), nicheSel] : null,
       callerSel ? [el('label', { for: 'lead-caller', class: 'sr-only', text: 'Filter by caller' }), callerSel] : null),
-    el('div', { class: 'mt-1' }, chips), table, pager);
+    el('div', { class: 'mt-1' }, chips), note, table, pager);
   await load();
 }
 

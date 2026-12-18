@@ -195,6 +195,7 @@ test('only complete leads reach callers; owners see everything, filter by niche 
   const pool = await api('sam', 'GET', '/pool?niche=Plumbers');
   assert.equal(pool.status, 200); assert.equal(pool.body.total, 1); assert.equal(pool.body.businesses[0].phone, '(313) 555-1004');
   assert.equal((await api('sam', 'GET', '/pool?q=smile+2')).body.businesses[0].business, 'Smile 2');
+  assert.equal((await api('sam', 'GET', `/pool?${new URLSearchParams({ q: '+1 (313) 555-1004' })}`)).body.total, 1, 'a leading 1 is ignored');
   assert.equal((await api('alex', 'GET', '/pool')).status, 403);
 });
 
