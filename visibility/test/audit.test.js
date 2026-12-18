@@ -4,7 +4,7 @@ import { runAudit, validateInput, cleanInput } from '../src/audit/index.js';
 import { parseRobots, isAllowed } from '../src/audit/robots.js';
 import * as C from '../src/audit/checks.js';
 import { score, topProblems, quickWins, potential } from '../src/audit/score.js';
-import { phonesInText, normPhone, specifics, fluff, normName, normStreet, streetsInText } from '../src/audit/extract.js';
+import { phonesInText, normPhone, phoneQuery, specifics, fluff, normName, normStreet, streetsInText } from '../src/audit/extract.js';
 import { jsonLd, links, headings, visibleText, footerText } from '../src/audit/html.js';
 import { fakeInternet, GOOD_HOST, BAD_HOST, BAD_HOME } from './fixtures.js';
 
@@ -29,6 +29,10 @@ test('extractors: phones, streets, specifics, fluff, names', () => {
   assert.deepEqual(phonesInText('Call (918) 555-0142 or 918.555.0199, or +1 918 555 0100. Order #123456789012.'), ['9185550142', '9185550199', '9185550100']);
   assert.equal(normPhone('tel:+1-918-555-0142'), '9185550142');
   assert.equal(normPhone('555-0142'), null);
+  assert.deepEqual(phoneQuery('+1 (517) 555-1234'), { digits: '5175551234', phone: true });
+  assert.deepEqual(phoneQuery('555-1234'), { digits: '5551234', phone: true });
+  assert.deepEqual(phoneQuery('Smile 2'), { digits: '2', phone: false });
+  assert.deepEqual(phoneQuery('123'), { digits: '123', phone: false });
   assert.equal(normStreet('1200 Main Street'), normStreet('1200 Main St.'));
   assert.deepEqual(streetsInText('Visit us at 1200 Main St., Tulsa'), ['1200 main st']);
   assert.ok(specifics('Since 2009, over 4,000 jobs, from $129, 1-year warranty, open 7am').length >= 4);

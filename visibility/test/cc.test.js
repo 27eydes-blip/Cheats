@@ -1259,3 +1259,24 @@ test('keep me signed in: a lasting cookie that renews when /team opens; unticked
   await worker.fetch(new Request(BASE + '/api/cc/logout', { method: 'POST', headers: { origin: BASE, cookie: again.split(';')[0] } }), env, ctx);
   assert.equal((await me(again)).status, 401);
 });
+
+test('Leads search finds a business by phone number in any format, in every status (Tristan 2026-12-18)', async () => {
+  const { env, api } = await setup();
+  await env.DB.prepare("INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, status, assigned_to) VALUES (0, 0, 'import', 'Acme Plumbing', '(517) 555-1234', '5175551234', 'Meeting Booked', 3)").run();
+  await env.DB.prepare("INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, status, assigned_to) VALUES (0, 0, 'import', 'Other Co', '(517) 555-9999', '5175559999', 'New', 3)").run();
+  for (const q of ['(517) 555-1234', '517-555-1234', '517.555.1234', '5175551234', '+1 (517) 555-1234', '1-517-555-1234', '15175551234', '555-1234']) {
+    const r = await api('alex', 'GET', `/leads?${new URLSearchParams({ status: 'To call', q })}`);
+    assert.deepEqual(r.body.leads.map((l) => l.business), ['Acme Plumbing'], q);
+    assert.equal(r.body.phoneSearch, true, q);
+  }
+  // owners too, from any chip
+  const own = await api('sam', 'GET', `/leads?${new URLSearchParams({ status: 'Closed Lost', q: '+1 517 555 1234' })}`);
+  assert.deepEqual(own.body.leads.map((l) => l.business), ['Acme Plumbing']);
+  // a word search still keeps the chip
+  const word = await api('alex', 'GET', `/leads?${new URLSearchParams({ status: 'To call', q: 'acme' })}`);
+  assert.equal(word.body.leads.length, 0, 'Meeting Booked is not on To Call');
+  assert.equal(word.body.phoneSearch, false);
+  // a caller still only finds their own leads by number
+  await env.DB.prepare('UPDATE leads SET assigned_to = NULL').run();
+  assert.equal((await api('alex', 'GET', '/leads?q=5175551234')).body.leads.length, 0);
+});
