@@ -246,7 +246,7 @@ The Workers **Paid** plan is recommended. A full audit fetches up to 8 pages and
   - Passwords use PBKDF2-SHA256 with 100,000 iterations and must be at least 12 characters.
   - Session tokens are random. Only their SHA-256 hash is stored, and they expire after 12 hours.
   - The session cookie is `__Host-`, `HttpOnly`, `Secure` and `SameSite=Strict`.
-- **Roles.** Callers never receive financials, payout data, other callers' private notes or other users' emails. The server enforces this on every API route, and the e2e suite tries the admin URLs as a caller to prove it.
+- **Roles.** Callers never receive financials, payout data, other callers' notes (every note is for its writer and the owners only) or other users' emails. The server enforces this on every API route, and the e2e suite tries the admin URLs as a caller to prove it.
 - **Reports.** Each report lives at an unguessable 32-character token and is marked `noindex`.
 
 ## Honesty rules built into the product

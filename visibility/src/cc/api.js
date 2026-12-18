@@ -1,5 +1,5 @@
 // Command Center API (/api/cc/*). Every route needs a signed-in user. Admin-only routes are marked.
-// Callers never receive deal totals, revenue, other callers' payouts, or other users' private notes. They see only their own commission (GET /my/commission).
+// Callers never receive deal totals, revenue, other callers' payouts, or other users' notes. They see only their own commission (GET /my/commission).
 
 import { json, readJson, HttpError, str, isWriteLimit, WRITE_LIMIT_MESSAGE, EMAIL_RE, randomToken } from '../http.js';
 import { requireUser, login, logout, changePassword, hashPassword, passwordProblem, renewSession } from './auth.js';
@@ -275,7 +275,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const b = await readJson(req);
     const body = str(b.body, 4000);
     if (!body) throw new HttpError(400, 'Write a note first.');
-    await env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, body, b.private ? 1 : 0, now()).run();
+    await env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, body, 1, now()).run();
     return json({ ok: true, notes: await notesFor(env, me, lead.id) });
   }
   if (at(/^\/leads\/(\d+)\/audit$/) && m === 'POST') {
@@ -322,7 +322,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
         .bind(o.status, t, callbackAt, t, o.needsTime ? 1 : 0, me.id, contactName || null, contactRole || null, contactEmail || null, lead.id),
     ];
     if (o.addsDnc && lead.phone_norm) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(lead.phone_norm, 'Asked not to be called (on a call)', me.id, t));
-    if (note) stmts.push(env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, b.private ? 1 : 0, t));
+    if (note) stmts.push(env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, 1, t));
     await env.DB.batch(stmts);
     await refillForCalls(env, me.id);
     // the next lead comes back with the save, so the Call tab shows it with no second wait
@@ -737,9 +737,10 @@ async function getLeadFor(env, me, id) {
 }
 
 async function notesFor(env, me, leadId) {
-  // private notes: only the author and admins
-  const { results } = await env.DB.prepare(`SELECT n.id, n.body, n.private, n.created_at, n.user_id, u.name AS author, u.email AS author_email FROM notes n LEFT JOIN users u ON u.id = n.user_id
-    WHERE n.lead_id = ? AND (n.private = 0 OR n.user_id = ? OR ? = 1) ORDER BY n.created_at DESC`).bind(leadId, me.id, me.role === 'admin' ? 1 : 0).all();
+  // Tristan, 2026-12-18: every note goes only to the person who wrote it and the owners (Sam and
+  // Tristan). There is no "private" choice any more; old shared notes are hidden from other callers too.
+  const { results } = await env.DB.prepare(`SELECT n.id, n.body, n.created_at, n.user_id, u.name AS author, u.email AS author_email FROM notes n LEFT JOIN users u ON u.id = n.user_id
+    WHERE n.lead_id = ? AND (n.user_id = ? OR ? = 1) ORDER BY n.created_at DESC`).bind(leadId, me.id, me.role === 'admin' ? 1 : 0).all();
   // owners-only test accounts (LEADERBOARD.hiddenFromCallers) are never named to a caller
   const out = [];
   for (const { author_email, ...n } of results) out.push(me.role !== 'admin' && n.user_id !== me.id && await isHiddenFromCallers(author_email) ? { ...n, author: 'Someone else' } : n);
@@ -870,7 +871,7 @@ async function bookMeeting(req, env, ctx, me) {
     env.DB.prepare("UPDATE leads SET status = 'Meeting Booked', email = COALESCE(email, ?), owner = COALESCE(owner, ?), last_called_at = ?, call_count = call_count + 1, locked_by = NULL, locked_until = NULL, updated_at = ? WHERE id = ?")
       .bind(email, name || null, t, t, lead.id),
     ...(role ? [env.DB.prepare('UPDATE leads SET contact_role = ? WHERE id = ?').bind(role, lead.id)] : []),
-    ...(note ? [env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, b.private ? 1 : 0, t)] : []),
+    ...(note ? [env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, 1, t)] : []),
   ]);
   await refillForCalls(env, me.id);
   const base = siteUrl(env, req);

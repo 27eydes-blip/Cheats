@@ -138,11 +138,19 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
 
   // private notes
   const id = a.body.lead.id;
-  await api('alex', 'POST', `/leads/${id}/notes`, { body: 'Owner sounds busy, try mornings', private: true });
-  await api('alex', 'POST', `/leads/${id}/notes`, { body: 'Has a web guy named Rick' });
+  await api('alex', 'POST', `/leads/${id}/notes`, { body: 'Owner sounds busy, try mornings' });
+  await api('alex', 'POST', `/leads/${id}/notes`, { body: 'Has a web guy named Rick', private: false });
   assert.equal((await api('bo', 'GET', `/leads/${id}`)).status, 404, 'other callers cannot open the lead');
   assert.equal((await api('alex', 'GET', `/leads/${id}`)).body.notes.length, 2);
   assert.equal((await api('sam', 'GET', `/leads/${id}`)).body.notes.length, 2, 'admins see all');
+  // Tristan 2026-12-18: every note is for its writer and the owners only, even after the lead moves to another caller
+  await env.DB.prepare('UPDATE leads SET assigned_to = (SELECT id FROM users WHERE email LIKE ?) WHERE id = ?').bind('bo@%', id).run();
+  await env.DB.prepare("INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, (SELECT id FROM users WHERE email LIKE 'alex@%'), 'an old shared note', 0, 1)").bind(id).run();
+  const boView = await api('bo', 'GET', `/leads/${id}`);
+  assert.equal(boView.status, 200, JSON.stringify(boView.body));
+  assert.equal(boView.body.notes.length, 0, 'another caller sees none of Alex\'s notes, old shared ones included');
+  assert.equal((await api('sam', 'GET', `/leads/${id}`)).body.notes.length, 3);
+  await env.DB.prepare('UPDATE leads SET assigned_to = (SELECT id FROM users WHERE email LIKE ?) WHERE id = ?').bind('alex@%', id).run();
 
   // outcomes
   assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback' })).status, 400, 'callback needs a time');
