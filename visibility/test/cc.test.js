@@ -151,7 +151,7 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
   await env.DB.prepare('UPDATE leads SET assigned_to = (SELECT id FROM users WHERE email LIKE ?) WHERE id = ?').bind('alex@%', id).run();
 
   // outcomes
-  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback' })).status, 400, 'callback needs a time');
+  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback' })).status, 400, 'callback needs who they spoke with, even with no time');
   assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback', callbackAt: Date.now() + 86400e3 })).status, 400, 'callback needs who they spoke with');
   assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'not_interested' })).status, 400, 'not interested needs a note');
   assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback', callbackAt: Date.now() + 86400e3, contactName: 'Pat', contactEmail: 'nope' })).status, 400, 'bad email');
@@ -162,6 +162,15 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
   const l = await env.DB.prepare('SELECT status, assigned_to, call_count, owner, contact_role, email FROM leads WHERE id = ?').bind(id).first();
   assert.equal(l.status, 'Callback'); assert.equal(l.call_count, 1);
   assert.equal(l.owner, 'Pat Lee'); assert.equal(l.contact_role, 'Office manager'); assert.equal(l.email, 'pat@example.com');
+  // Tristan 2026-12-18: the callback time is optional; with none, the lead comes back a day later
+  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback', contactName: 'Pat Lee', callbackAt: Date.now() + 200 * 86400e3 })).status, 400, 'a time given must be within 90 days');
+  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback', contactName: 'Pat Lee' })).status, 200, 'no callback time is fine');
+  assert.equal(await env.DB.prepare('SELECT callback_at FROM leads WHERE id = ?').bind(id).first('callback_at'), null);
+  assert.notEqual((await api('alex', 'GET', '/caller/next')).body.lead?.id, id, 'not served again right away');
+  await env.DB.prepare('UPDATE leads SET last_called_at = ?, locked_by = NULL WHERE id = ?').bind(Date.now() - 2 * 86400e3, id).run();
+  assert.equal((await api('alex', 'GET', '/caller/next')).body.lead?.id, id, 'back in the queue a day later');
+  const home = (await api('alex', 'GET', '/home')).body;
+  assert.ok(home.callbacks.some((c) => c.id === id && c.callbackAt === null), 'listed on Home with no time');
   await api('bo', 'POST', `/leads/${b.body.lead.id}/outcome`, { outcome: 'dnc' });
   assert.ok(await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(b.body.lead.phone_norm).first());
   assert.equal((await env.DB.prepare('SELECT status FROM leads WHERE id = ?').bind(b.body.lead.id).first('status')), 'Do Not Call', 'a do-not-call is not a lost deal');

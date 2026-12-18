@@ -37,13 +37,13 @@ export function scoreLead(l, w, ctx) {
   if (ctx.winCities && ctx.winCities.has(cityKey(l))) { s += W.cityWin; why.push(`We already have a client meeting in ${l.city}`); }
   if (l.status === 'New' && !l.call_count) { s += W.fresh; why.push('Never called'); }
   if (l.status === 'No Answer') { s += W.perNoAnswer * Math.max(1, l.call_count || 1); why.push(`${l.call_count || 1} call${(l.call_count || 1) === 1 ? '' : 's'} with no answer`); }
-  if (l.status === 'Called') { s += W.talkedBefore; why.push('Talked before, said not now'); }
+  if (l.status === 'Called') { s += W.talkedBefore; why.push('Said maybe later last time'); }
   return { score: Math.round(s), why };
 }
 
 // what the caller must fill in for each result (checked on the server and shown in the form)
 export const REQUIRED_FOR = {
-  callback: ['contactName', 'callbackAt'],
+  callback: ['contactName'],
   not_now: ['contactName'],
   not_interested: ['note'],
 };

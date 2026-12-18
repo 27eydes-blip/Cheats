@@ -21,7 +21,7 @@ const put = (n, ...kids) => { n.replaceChildren(); n.append(...kids.flat(4).filt
 const announce = (msg) => { const a = $('#announce'); a.textContent = ''; setTimeout(() => { a.textContent = msg; }, 30); };
 
 let ME = null, CFG = null;
-// a status as /team shows it (the stored name 'Called' only ever means "talked, said not now")
+// a status as /team shows it (the stored name 'Called' is shown as "Maybe Later")
 const statusLabel = (s) => CFG?.statusLabels?.[s] || s;
 const isAdmin = () => ME && ME.role === 'admin';
 // Owners get the same tabs as callers, plus an Owner tab on the far right. LENS says which one is showing:
@@ -424,8 +424,8 @@ async function viewHome(view) {
       el('div', { class: 'home-grid' },
         card('Today\u2019s levels', levelMeters(h.game),
           el('p', { class: 'streak m-0', text: h.streak ? `🔥 ${plural(h.streak, 'day')} in a row at your goal (${t.goal} dials)` : `Make ${t.goal} dials today to start a streak.` })),
-        card('Callbacks due today', h.callbacks.length ? el('ul', { class: 'plain-list' }, h.callbacks.map((c) => el('li', { class: c.overdue ? 'overdue' : null },
-          el('b', { text: c.business }), el('span', { class: 'muted', text: ` · ${c.phone} · ${c.overdue ? 'overdue, was ' : ''}${fmtTime(c.callbackAt)}` })))) : el('p', { class: 'muted m-0', text: 'No callbacks due today.' })),
+        card('Your callbacks', h.callbacks.length ? el('ul', { class: 'plain-list' }, h.callbacks.map((c) => el('li', { class: c.overdue ? 'overdue' : null },
+          el('b', { text: c.business }), el('span', { class: 'muted', text: ` · ${c.phone} · ${c.callbackAt == null ? 'no time set' : `${c.overdue ? 'overdue, was ' : ''}${fmtTime(c.callbackAt)}`}` })))) : el('p', { class: 'muted m-0', text: 'No callbacks due today.' })),
         card('Your upcoming meetings', upcomingList(h.upcoming, false)),
         card('Earnings', el('div', { class: 'stats-strip tight' }, tile(money(e.owedCents), 'owed to you'), tile(money(e.upcomingCents), 'coming as clients pay'), tile(money(e.paidCents), 'paid so far')),
           el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays. If a client cancels before month ${e.months}, you are not paid for the months they don't pay.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
@@ -550,13 +550,13 @@ async function viewCall(view, skip, preloaded) {
     catch (e) { status(ost, e.message, false); return false; }
   };
   const results = resultPicker(dnc, ost, (id) => {
-    if (id === 'callback') { const cb = callbackForm(lead); return { box: cb.box, submit: () => { const t = cb.time(); if (!t) { status(ost, 'Pick the callback day and time.', false); cb.input.focus(); return false; } return send('callback', { callbackAt: t }); } }; }
+    if (id === 'callback') { const cb = callbackForm(lead); return { box: cb.box, submit: () => send('callback', cb.time() ? { callbackAt: cb.time() } : {}) }; }
     if (id === 'booked') { const box = bookingForm(lead, () => viewCall(view), () => ({ ...contact(), note: noteIn.value })); return { box, submit: () => box.submit() }; }
     return { submit: () => send(id) };
   });
   const { outcomes } = results;
   card.append(el('h2', { text: 'Log the call' }),
-    el('p', { class: 'small muted', text: `Pick what happened, then press Submit. Who you spoke with is needed for Callback and Talked, not now. A note is needed for Not interested. Meeting booked needs their email.` }),
+    el('p', { class: 'small muted', text: `Pick what happened, then press Submit. Who you spoke with is needed for Callback and Maybe later. A note is needed for Not interested. Meeting booked needs their email.` }),
     el('div', { class: 'grid-3' }, el('div', { class: 'field' }, el('label', { for: 'ct-name', text: 'Who you spoke with' }), cName),
       el('div', { class: 'field' }, el('label', { for: 'ct-role', text: 'Their role' }), cRole),
       el('div', { class: 'field' }, el('label', { for: 'ct-email', text: 'Their email' }), cEmail)),
@@ -573,7 +573,7 @@ const noteEl = (n) => el('div', { class: 'note' }, el('small', { text: `${n.auth
 function callbackForm(lead) {
   const tz = lead.timezone || TZ();
   const input = el('input', { type: 'datetime-local', id: 'cb-at', class: 'inline' });
-  const box = el('div', { class: 'panel mt-1' }, el('label', { for: 'cb-at', text: `Callback time (your computer’s time zone; the lead is in ${tz})` }), el('div', { class: 'row mt-1' }, input));
+  const box = el('div', { class: 'panel mt-1' }, el('label', { for: 'cb-at', text: `Callback time, optional (your computer’s time zone; the lead is in ${tz}). Leave it empty if they didn't give one: the lead comes back to you tomorrow.` }), el('div', { class: 'row mt-1' }, input));
   return { box, input, time: () => new Date(input.value).getTime() || 0 };
 }
 
@@ -812,7 +812,7 @@ async function logCallDialog(id, reload) {
     try { await api('POST', `/leads/${id}/outcome`, { outcome, note: noteIn.value, ...more }); await finish(); return true; } catch (e) { status(st, e.message, false); return false; }
   };
   const results = resultPicker(d.dnc, st, (oid) => {
-    if (oid === 'callback') { const cb = callbackForm(lead); return { box: cb.box, submit: () => { const t = cb.time(); if (!t) { status(st, 'Pick the callback day and time.', false); cb.input.focus(); return false; } return send('callback', { callbackAt: t }); } }; }
+    if (oid === 'callback') { const cb = callbackForm(lead); return { box: cb.box, submit: () => send('callback', cb.time() ? { callbackAt: cb.time() } : {}) }; }
     if (oid === 'booked') { const box = bookingForm(lead, finish); return { box, submit: () => box.submit() }; }
     return { submit: () => send(oid) };
   });
