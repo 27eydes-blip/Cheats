@@ -858,7 +858,7 @@ Every people flies its own jet fighter once its nation reaches the Modern Age (e
 | Lumenari | Prism | Pearl crescent wing, glowing cyan strips, twin canted fins, three engines |
 | Saltreavers | Cutlass | Dogtooth wings, very long red-tipped nose, charcoal with red slashes, crossed-blades insignia |
 | Cloudsworn | Lotus | Twin booms, wide pale wings, petal canards, pusher engine |
-| Vorsk | Frostbear | Big heavy delta in snow camouflage, red nose band, twin fins and engines, snowflake insignia |
+| Vorsk | Frostbear | Big dark double delta in splinter camouflage, canards, a nose painted with bear jaws, a blood-red canopy, four wing missiles, canted twin fins, two glowing exhausts, snowflake insignia |
 
 - The renderer (`render/warunits.ts`) reads the people of each unit's home town from the city view. The art cache, the model cache and the bake worker key on that people for jets only.
 - The rankings tooltip names a Modern-Age nation's jet ("flying Frostbear jets").

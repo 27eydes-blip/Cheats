@@ -548,25 +548,66 @@ function jetModel(base: UnitModel, people: number, team: RGB): void {
       break;
     }
     default: {
-      // Frostbear (Vorsk): a big heavy delta in snow camouflage, twin fins, twin engines.
-      const skin = rgb(0x8a9298);
-      const snow = rgb(0xd8e0e6);
-      P.push(wings([5.2, -1.5, -4.6, -9.4, -6.6, -9.4, -6.6, -1.5], skin));
+      // Frostbear (Vorsk): a big dark double delta in splinter camouflage, canards, a long nose
+      // painted with a bear's jaws, a blood-red canopy, missiles under the wings, canted twin
+      // fins and two glowing exhausts.
+      const skin = rgb(0x3e464c);
+      const light = rgb(0x66717a);
+      const dark = rgb(0x262b30);
+      const red = rgb(0xa01e24);
+      // Canted twin fins (under the wing edge, seen from above as dark blades).
+      for (const s of [-1, 1]) P.push(poly([-3, s * 1.5, -8.2, s * 3.4, -9.2, s * 3.6, -7.2, s * 1.6], dark, Mat.Steel));
+      P.push(wings([6.6, -1.6, 2.4, -3, -3.6, -9.4, -5.4, -9.8, -6.4, -8.4, -6, -1.8], skin));
       const wing = P.length - 1;
-      for (const [x, y, rx, ry] of [[-1, -4, 1.6, 0.9], [-4.4, -6.6, 1.3, 0.8], [-2.6, 4.6, 1.8, 0.9], [-5, 7.6, 1, 0.7], [1.6, -2.4, 0.9, 0.5]] as const) P.push(ell(x, y, rx, ry, snow, Mat.Flat, { clip: wing }));
-      for (const s of [-1, 1]) P.push(poly([-3.6, s * 1.6, -8, s * 2.2, -8.6, s * 2.2, -7.4, s * 1.6], rgb(0x6e767c), Mat.Steel));
-      P.push(fuselage(10.4, -8.2, 1.85, rgb(0x969ea4)));
-      P.push(rect(6.4, -2, 7.4, 2, rgb(0xa01e24), Mat.Flat, { clip: P.length - 1 }));
-      P.push(ell(6, 0, 2, 0.75, glass, Mat.Glass));
-      P.push(...emblem("snow", -3.4, -5.6, 1.15, team), ...emblem("snow", -3.4, 5.6, 1.15, team));
-      nozzles([[-8.4, -0.9], [-8.4, 0.9]], 0.65);
+      // Splinter camouflage: hard-edged shards of light and dark grey.
+      for (const s of [-1, 1]) {
+        P.push(poly([1.4, s * 2.6, -1.6, s * 6.4, -3.2, s * 5.6, -0.6, s * 2.4], light, Mat.Flat, { clip: wing }));
+        P.push(poly([-2.4, s * 3, -4.2, s * 8.4, -5.6, s * 8.2, -5.2, s * 3.6], dark, Mat.Flat, { clip: wing }));
+        P.push(poly([-4.4, s * 2, -6.2, s * 3.2, -6.2, s * 2], light, Mat.Flat, { clip: wing }));
+      }
+      // Red leading edges near the tips.
+      P.push(seg(-1.6, -7, -3.6, -9.4, 0.26, red, Mat.Flat), seg(-1.6, 7, -3.6, 9.4, 0.26, red, Mat.Flat));
+      // Missiles on pylons: white bodies, red tips, small fins.
+      for (const s of [-1, 1]) {
+        for (const [x0, x1, y] of [[-2.2, 2, 4.6], [-4.4, -1.2, 7]] as const) {
+          P.push(seg(x0, s * y, x1, s * y, 0.32, rgb(0xe8e6e0), Mat.Barrel));
+          P.push(ell(x1 + 0.1, s * y, 0.4, 0.28, red, Mat.Dome));
+          P.push(seg(x0 + 0.2, s * y - 0.55, x0 + 0.2, s * y + 0.55, 0.12, rgb(0xb8b6b0), Mat.Flat));
+        }
+      }
+      // Canards.
+      P.push(wings([7.8, -1.2, 6.8, -3.6, 5.8, -3.8, 6, -1.2], skin));
+      // Fuselage, intakes, tail stings.
+      P.push(fuselage(11.2, -8.6, 1.9, rgb(0x4a535a)));
+      const body = P.length - 1;
+      P.push(seg(-6, 0, -9.8, 0, 0.3, dark, Mat.Barrel));
+      for (const s of [-1, 1]) P.push(rect(1.4, s * 1.75, 4.6, s * 2.35, rgb(0x101214), Mat.Flat));
+      // The bear's jaws on the nose: a dark red mouth and white teeth on both sides.
+      P.push(poly(sym([10.6, -0.5, 9.8, -1.2, 7.6, -1.9, 7, -1.9, 8.4, -0.9]), rgb(0x5a0e12), Mat.Flat, { clip: body }));
+      for (const s of [-1, 1]) {
+        for (let t = 0; t < 4; t++) {
+          const x = 7.6 + t * 0.7;
+          const y = s * (1.85 - t * 0.2);
+          P.push(poly([x, y, x + 0.35, y - s * 0.55, x + 0.7, y - s * 0.05], WHITE, Mat.Flat, { clip: body }));
+        }
+      }
+      P.push(seg(3, 0, -5.6, 0, 0.18, dark, Mat.Flat)); // spine
+      P.push(ell(5.6, 0, 2.2, 0.8, rgb(0x6a1418), Mat.Glass)); // blood-red canopy
+      P.push(...emblem("snow", -3.6, -5.2, 1.15, team), ...emblem("snow", -3.6, 5.2, 1.15, team));
+      // Twin exhausts that glow.
+      for (const s of [-1, 1]) P.push(ell(-8.6, s * 0.95, 0.85, 0.85, rgb(0x141416), Mat.Flat), ell(-8.6, s * 0.95, 0.48, 0.48, rgb(0xff5a20), Mat.Flat));
+      base.engines = [[-9, -0.95], [-9, 0.95]];
       break;
     }
   }
   let reach = 0;
   for (const p of P) {
-    const [x0, y0, x1, y1] = bbox(p);
-    reach = Math.max(reach, Math.hypot(Math.max(-x0, x1), Math.max(-y0, y1)));
+    if (p.t === 0) {
+      for (let i = 0; i < p.pts!.length; i += 2) reach = Math.max(reach, Math.hypot(p.pts![i], p.pts![i + 1]));
+    } else {
+      const [x0, y0, x1, y1] = bbox(p);
+      for (const x of [x0, x1]) for (const y of [y0, y1]) reach = Math.max(reach, Math.hypot(x, y));
+    }
   }
   base.reach = Math.ceil(reach);
 }
