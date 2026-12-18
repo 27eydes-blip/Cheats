@@ -4,6 +4,7 @@ MODS=[n for n in range(19,70) if os.path.exists(f'f{n}.js')]
 g=open('game.js').read();f='\n'.join(open(f'f{n}.js').read() for n in MODS)
 f=f.replace('/*D64*/null',open('d64.json').read())
 f=f.replace('/*PH64*/null',open('ph64.json').read())
+f=f.replace('/*H66*/null',open('h66.json').read())
 import shutil;shutil.copytree('../ph','../ghp2/cbb/ph',dirs_exist_ok=True)
 k="Object.assign(ACT,ACT17);patchACT18();"
 assert g.count(k)==1

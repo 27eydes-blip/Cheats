@@ -1030,7 +1030,7 @@ function projectField(useCT){
 }
 function setupSelection(){
   S.phase="selection";const F=projectField(true),N={season:S.season,seed:{},reg:{},f64:Array(64).fill(null),ff:[],games:[],round:0,alive:null,champ:null,
-    site:FF_SITES[(S.season-2027)%FF_SITES.length],lastIn:F.lastIn,firstOut:F.firstOut,autos:F.autos};
+    site:(typeof FF66!=="undefined"&&FF66[S.season])||FF_SITES[((S.season-2027)%FF_SITES.length+FF_SITES.length)%FF_SITES.length],lastIn:F.lastIn,firstOut:F.firstOut,autos:F.autos};
   F.lines.forEach((line,l)=>{
     const order=l%2?[3,2,1,0]:[0,1,2,3];
     line.forEach((x,j)=>{const r=order[j],pos=r*16+SEED_ORDER.indexOf(l+1);
@@ -1220,7 +1220,7 @@ function beginOffseason(){
   for(let i=draft.length-1;i>=0;i--)if(draft[i].tw)draft.splice(i,1);
   draft.splice(60);
   draft.forEach((d,i)=>{d.p.draft={y:S.season,round:i<30?1:2,pick:i+1}});
-  for(const d of departed){const p=PL[d.pid];if(p)S.alumni.push({id:p.id,n:p.n,pos:p.pos,no:p.no,ht:p.ht,st:p.st,ovr:p.ovr,car:p.car||[],aw:p.aw||[],left:d.why,draft:p.draft||null,until:S.season})}
+  for(const d of departed){const p=PL[d.pid];if(p)S.alumni.push({id:p.id,eid:p.eid,n:p.n,pos:p.pos,no:p.no,ht:p.ht,st:p.st,ovr:p.ovr,car:p.car||[],aw:p.aw||[],left:d.why,draft:p.draft||null,until:S.season})}
   S.alumni=S.alumni.slice(-150);
   const myDraft=draft.map((d,i)=>({...d,pick:i+1})).filter(d=>d.t.id===u).map(d=>({name:d.p.n,pos:d.p.pos,round:d.p.draft.round,pick:d.pick}));
   const topDraft=draft.slice(0,10).map(d=>({name:d.p.n,pos:d.p.pos,tid:d.t.id,pick:draft.indexOf(d)+1,why:d.why}));
@@ -1318,10 +1318,10 @@ function buildPreseason(){
   return {season:S.season,exp,O};
 }
 function newDynasty(userId){
-  S={v:1,nextPid:1,view:"hub",tab:"home",user:userId,season:2027,history:[],news:[],alumni:[],rivRec:{},job:{sec:70,yrs:0},firstTeam:userId,fac:{},diff:1,
+  S={v:1,nextPid:1,view:"hub",tab:"home",user:userId,season:typeof start66==="function"?start66():2027,history:[],news:[],alumni:[],rivRec:{},job:{sec:70,yrs:0},firstTeam:userId,fac:{},diff:1,
     coach:{pts:2,off:0,def:0,rec:0,dev:0,sec:0,clutch:0},off:null,confirmReset:false,fix99:true};
   S.teams=TEAMS0.map(makeTeam);for(const t of S.teams){const r=t.roster.slice().sort((a,b)=>b.ovr-a.ovr);for(const p of r)p.no=-1;for(const p of r)p.no=freeNumber(t,p)}if(typeof realLoad64==="function")realLoad64();addSammy();addEmmett();if(typeof el5Start65==="function")el5Start65();crowdInit();earnBadges(true);S.bdInit=true;S.slot=pickSlot||1;
-  startSeason(2027);S.news=[];
+  startSeason(S.season);S.news=[];
   news(`You took the job at ${T(userId).name}. You have 2 coach skill points to spend.`);
 }
 
@@ -2093,7 +2093,7 @@ function twLeave(x){
   me.openSlots=(me.openSlots||[]).concat(i);O.board.push({i,pos:p.pos,signed:null,cands:boardStars().map(st=>makeProspect(p.pos,st)).concat([makeVet(p.pos,"juco"),makeVet(p.pos,"intl")])});
   O.departed.push({name:p.n,pos:p.pos,ovr:p.ovr,why:"Declared for the NBA draft",pid:p.id});
   if(x.proj<=60){p.draft={y:S.season,round:x.proj<=30?1:2,pick:x.proj};O.draft.push({name:p.n,pos:p.pos,round:p.draft.round,pick:x.proj})}
-  S.alumni.push({id:p.id,n:p.n,pos:p.pos,no:p.no,ht:p.ht,st:p.st,ovr:p.ovr,car:p.car||[],aw:p.aw||[],left:"Declared for the NBA draft",draft:p.draft||null,until:S.season});
+  S.alumni.push({id:p.id,eid:p.eid,n:p.n,pos:p.pos,no:p.no,ht:p.ht,st:p.st,ovr:p.ovr,car:p.car||[],aw:p.aw||[],left:"Declared for the NBA draft",draft:p.draft||null,until:S.season});
   news(`${p.n} is keeping his name in the NBA draft${p.draft?` (projected No. ${x.proj})`:""}.`);
 }
 function twResolve(){
@@ -4735,7 +4735,7 @@ function mpAutoOff(){
   finishSigning();const me=T(S.user);me.plan=aiPlan(me);S.job.sec=100;S.tab="mp";
 }
 function mpRemove(p,why){const t=T(S.user),i=t.roster.indexOf(p);if(i>=0)t.roster[i]=newPlayer(p.pos,recruitOvr(3,t),0,3,null,t);
-  S.alumni.push({id:p.id,n:p.n,pos:p.pos,no:p.no,ht:p.ht,st:p.st,ovr:p.ovr,car:p.car||[],aw:p.aw||[],left:why,draft:p.draft||null,until:S.season});buildPL()}
+  S.alumni.push({id:p.id,eid:p.eid,n:p.n,pos:p.pos,no:p.no,ht:p.ht,st:p.st,ovr:p.ovr,car:p.car||[],aw:p.aw||[],left:why,draft:p.draft||null,until:S.season});buildPL()}
 function mpDeclare(){
   const p=mpP();if(!p)return;const k=mpProj(p)+Math.round(normal()*4),pk=clamp(k,1,99),ok=pk<=60;
   if(ok)p.draft={y:S.season,round:pk<=30?1:2,pick:pk};
