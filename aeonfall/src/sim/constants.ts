@@ -61,5 +61,7 @@ export const FEATURE_NAMES: readonly string[] = [
   "", "Tree", "Shrub", "Boulder", "Ore vein", "Cactus", "Wildflowers", "Reeds", "Herbs", "Fire vent",
 ];
 
-export type WorldSize = 128 | 192 | 256 | 512 | 1024;
-export const WORLD_SIZES: readonly WorldSize[] = [128, 192, 256, 512, 1024];
+export type WorldSize = 128 | 192 | 256 | 512 | 640 | 1024;
+export const WORLD_SIZES: readonly WorldSize[] = [128, 192, 256, 512, 640, 1024];
+/** The default map: 640 × 640 tiles (25% bigger than the old 512). */
+export const DEFAULT_WORLD_SIZE: WorldSize = 640;

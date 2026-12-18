@@ -3,7 +3,7 @@ import { SPECIES } from "./content/species";
 import { Camera } from "./render/camera";
 import { type RenderOptions, Renderer } from "./render/renderer";
 import { TILE_PX } from "./render/terrain";
-import { ENT_STRIDE, SPEEDS } from "./sim/constants";
+import { DEFAULT_WORLD_SIZE, ENT_STRIDE, SPEEDS } from "./sim/constants";
 import type { BrushShape, Command, FrameStats, FromWorker } from "./sim/protocol";
 import type { CityInfo, CivEvent, CivView, EntityInfo } from "./sim/civ/types";
 import { hashSeed } from "./sim/rng";
@@ -75,7 +75,7 @@ export class Game {
     speed: 1,
     fps: 0,
     seed: "",
-    size: 512,
+    size: DEFAULT_WORLD_SIZE,
     stats: { tick: 0, entities: 0, tickMs: 0, ticksPerSec: 0, undoDepth: 0, cities: 0, folk: 0 },
   };
 

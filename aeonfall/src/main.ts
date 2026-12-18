@@ -3,7 +3,7 @@ import { synth } from "./audio/synth";
 import { SPECIES } from "./content/species";
 import { Game } from "./game";
 import { Input } from "./input/input";
-import { WORLD_SIZES } from "./sim/constants";
+import { DEFAULT_WORLD_SIZE, WORLD_SIZES } from "./sim/constants";
 import { toast } from "./ui/dom";
 import { Hud } from "./ui/hud";
 import { InspectPanel } from "./ui/inspect";
@@ -46,7 +46,7 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const seed = params.get("seed") || randomSeed();
   const sizeParam = Number(params.get("size"));
-  const defaultSize = 512;
+  const defaultSize = DEFAULT_WORLD_SIZE;
   const size = (WORLD_SIZES as readonly number[]).includes(sizeParam) ? sizeParam : defaultSize;
 
   const loading = new LoadingScreen();
