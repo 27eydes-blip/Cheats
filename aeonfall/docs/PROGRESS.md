@@ -1090,6 +1090,23 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - Woodcutters stop when their tree is cleared.
 - Tests: tests/nodeath.test.ts (4), including a 15-year whole-world check that every population loss is a war loss. The castaway test was updated for the new rule. Screenshot: `docs/screenshots/bigger-militaries-phone.png`.
 
+## Overnight batch: bigger map, unlimited nations, the Iron Vigil ✅ (2026-12-18)
+
+- Default map is 640 × 640 (25% wider than 512). `DEFAULT_WORLD_SIZE` in constants.ts.
+- Nations grow without limit: births no longer stop at the comfortable size; past it the
+  town works harder (`intensity`) and keeps a small overflow birth share.
+- Militaries have no cap. The army, navy, air force and armour targets follow population
+  times `leaderDrive` (the leader's aggression and the military policy). The map shows a
+  square-root view of very large forces (`onView`) so it stays smooth.
+- Vorsk towns of tier 3+ raise the **Iron Vigil**, a colossal statue outside the east wall:
+  a soldier in a fur hat and greatcoat raising a snowflake banner, a sword point-down, on a
+  stepped plinth with eternal flames and a floodlight at night.
+- Vorsk people dress for the deep winter: dark fur ushanka with ear flaps and a grey fur
+  brim, white fur collar, knee-length sheepskin coat with a red sash, red mittens, felt
+  boots. Soldiers wear the ushanka in army grey.
+- Fix: a woodcutter whose tree vanished while walking to it no longer stands chopping air.
+- Screenshots: `docs/screenshots/vorsk-iron-vigil.png`, `docs/screenshots/vorsk-winter-folk.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

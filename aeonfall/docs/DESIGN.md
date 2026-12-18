@@ -950,3 +950,16 @@ Every people flies its own jet fighter once its nation reaches the Modern Age (e
 - Soldiers per town in a war: up to 24 (`FIELD_MAX`), wanting 4 + 1.2 × army strength.
 - Seed 3, 40 years: 157 war machines on the map (was 70), and every nation's military figure roughly doubled.
 - Side fix: anything that clears trees (a new base, a felled tree, Ashborn fire) now sends woodcutters working there to find other work (`releaseWoodcutters`). Before, they went on chopping thin air.
+
+### The Iron Vigil and winter dress (Vorsk)
+
+`ironVigil(g, x, base, H)` in citygen.ts draws the colossus as a post step so it sits on top
+of the snow and walls. Height H = 40 + 10 × size (+20 at size 8); the town art widens its side
+margin so the statue never clips. Its proportions scale with the figure height, so it reads
+as one silhouette at every zoom: hat, shoulders, flared coat, raised arm, banner. Colours come
+from the Vorsk palette and the shared shade tones (cityart palette rule).
+
+The world figure (folkart.ts) keeps the 5 × 6 grid and the art-pass rules (dark rows 4–5, a
+shirt far from every other people's and ΔE ≥ 40 from grass, sand and snow): the coat hem is
+drawn in its shade colour and the felt boots in dark grey for that reason.
+

@@ -53,6 +53,8 @@ const SKIN_T = [0.16, 0, -0.14, -0.28];
 const H = 1, HL = 2, S = 3, SD = 4, E = 5, B = 6, BL = 7, BD = 8, T = 9, P = 10, K = 11, W = 12, I = 13, G = 14, SK = 15, HT = 16, HTD = 17;
 const LG = 18, LGE = 19, FI = 20, FID = 21, ST = 22, STL = 23, ORE = 24, SH = 25, SHD = 26;
 const RG = 27, RGD = 28, RJ = 29, RW = 30, RK = 31, RR = 32, RL = 33, RB = 34, RB2 = 35, ROBE = 36, ROBED = 37, CAPE = 38, CAPED = 39, LENS = 40;
+/** Vorsk winter dress: fur, pale fur trim, greatcoat, felt boots, mittens, the red sash. */
+const FUR = 41, FURL = 42, COAT = 43, COATD = 44, FELT = 45, MITT = 46, SASH = 47, FURB = 48;
 
 /** Loads carried home in both arms, in front of the chest (figure coords). */
 const LOADS: Record<number, [number, number, number][]> = {
@@ -239,6 +241,32 @@ export function folkFrame(people: number, frame: number, o: FolkOpts = {}): Uint
       set(3, 2, RB);
     }
   }
+  if (key === "vorsk" && !o.ruler) {
+    // Dressed for the deep winter: a fur ushanka (pale fur brim turned up, ear flaps down), a
+    // long greatcoat to the knee with a white fur collar and a red sash, mittens, felt boots.
+    // Soldiers wear the same hat in army grey instead of an iron helmet.
+    for (let y = -2; y <= 0; y++) for (let x = 0; x < 5; x++) set(x, y, 0);
+    for (let x = 1; x <= 3; x++) set(x, -1, FUR);
+    for (let x = 0; x <= 4; x++) set(x, 0, FURB);
+    set(0, 1, FUR); // the back ear flap over the cheek
+    set(1, 2, FURL); // white fur collar
+    set(0, 2, COATD);
+    set(2, 2, COAT);
+    set(3, 2, COAT);
+    for (let x = 1; x <= 3; x++) set(x, 3, x === 2 ? SASH : COAT);
+    set(0, 3, COATD);
+    const skirt = frame === 1 ? "CCCC." : frame === 2 ? ".CCCC" : ".CCC.";
+    [...skirt].forEach((ch, x) => ch !== "." && set(x, 4, COATD)); // the skirt falls in shade
+    const boots = frame === 1 ? "F...F" : frame === 2 ? "..F.." : ".F.F.";
+    for (let x = 0; x < 5; x++) set(x, 5, boots[x] === "F" ? FELT : 0);
+    if (o.load === undefined || o.load === Load.None) set(4, 2, MITT);
+    if (o.helm) {
+      for (let x = 1; x <= 3; x++) set(x, -1, HTD);
+      for (let x = 0; x <= 4; x++) set(x, 0, HT);
+      set(0, 1, HTD);
+      set(2, -1, SASH);
+    }
+  }
   for (const [x, y, c] of LOADS[o.load ?? Load.None] ?? []) set(x, y, c);
   // Colours.
   const sk = hex(skin);
@@ -293,6 +321,18 @@ export function folkFrame(people: number, frame: number, o: FolkOpts = {}): Uint
   col[CAPE] = u32(...(tyrant ? ([150, 20, 30] as RGB) : b2));
   col[CAPED] = u32(...mix(tyrant ? ([150, 20, 30] as RGB) : b2, INK, 0.3));
   col[LENS] = u32(140, 230, 255);
+  col[FUR] = u32(44, 34, 30);
+  col[FURL] = u32(226, 220, 206);
+  col[FURB] = u32(138, 132, 122);
+  col[COAT] = u32(136, 88, 72);
+  col[COATD] = u32(78, 50, 40);
+  col[FELT] = u32(78, 76, 74);
+  col[MITT] = u32(176, 34, 38);
+  col[SASH] = u32(196, 36, 40);
+  if (o.helm && key === "vorsk") {
+    col[HT] = u32(96, 104, 92);
+    col[HTD] = u32(62, 68, 60);
+  }
   const out = new Uint32Array(FOLK_W * FOLK_H);
   for (let i = 0; i < k.length; i++) if (k[i]) out[i] = col[k[i]];
   // A soft shadow row under the feet (the outline crosses it under the boots).

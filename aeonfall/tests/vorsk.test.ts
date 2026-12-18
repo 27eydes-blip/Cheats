@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PEOPLES, People, VORSK_DYNASTY, staticAttitude } from "../src/content/peoples";
 import { cityArt } from "../src/render/citygen";
+import { figAt, folkFrame } from "../src/render/folkart";
 import { Civ } from "../src/sim/civ/civ";
 import { checkSite } from "../src/sim/civ/founding";
 import { legitimacyParts } from "../src/sim/civ/gov";
@@ -266,5 +267,30 @@ describe("the Vorsk", () => {
     civ.alive[b] = 0;
     const e = civ.foundCity(People.Vorsk, 100, 100, 100);
     expect(civ.name(e)).toBe("Kostigrad");
+  });
+
+  it("Vorsk towns raise the Iron Vigil and their people dress for the deep winter", () => {
+    // The colossus stands outside the walls of a grown town, wider than the town art without it.
+    expect(cityArt("vorsk", 2, 1, 0).specials).not.toContain("vigil");
+    for (const size of [3, 5, 8]) {
+      const a = cityArt("vorsk", size, 1, 0);
+      expect(a.specials, `size ${size}`).toContain("vigil");
+      expect(a.lights.length).toBeGreaterThan(2);
+    }
+    expect(cityArt("vorsk", 8, 1, 0).w).toBeGreaterThan(cityArt("vorsk", 8, 1, 0).h);
+    const v = PEOPLES.findIndex((p) => p.key === "vorsk");
+    const f = folkFrame(v, 0);
+    const rgb = (c: number) => [c & 255, (c >> 8) & 255, (c >> 16) & 255];
+    // A dark fur ushanka with ear flaps over a pale fur brim; a white fur collar; a red mitten.
+    const [hr, hg, hb] = rgb(f[figAt(2, -1)]);
+    expect(hr + hg + hb).toBeLessThan(160);
+    expect(f[figAt(0, 1)]).toBe(f[figAt(2, -1)]);
+    const [cr, cg, cb] = rgb(f[figAt(1, 2)]);
+    expect(Math.min(cr, cg, cb)).toBeGreaterThan(190);
+    const [mr, mg] = rgb(f[figAt(4, 2)]);
+    expect(mr).toBeGreaterThan(mg * 3);
+    // The coat reaches the knee: row 4 is the coat's shaded hem.
+    const coat = (fr: Uint32Array) => [0, 1, 2, 3, 4].filter((x) => fr[figAt(x, 4)] === fr[figAt(0, 3)]).length;
+    expect(coat(f)).toBeGreaterThanOrEqual(3);
   });
 });

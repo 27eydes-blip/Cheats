@@ -2540,6 +2540,130 @@ function flake(g: Gen, x: number, y: number) {
 }
 
 /**
+ * The Iron Vigil: a colossal monument outside every Vorsk town, growing with the city. A giant
+ * soldier in a greatcoat and fur hat raises a great red banner bearing the snowflake of the north
+ * and rests a sword point-down; the stepped granite plinth has a red band and a gold plaque, with
+ * an eternal flame burning at each corner. Original design. (x, base): the foot of the plinth;
+ * `H`: the height from the foot to the top of the banner pole.
+ */
+export function ironVigil(g: Gen, x: number, base: number, H: number) {
+  const r = g.r;
+  const P = g.P;
+  const ink = P[OUT];
+  const iron = P[WD];
+  const ironL = P[WM];
+  const ironH = P[WL];
+  const red = P[RM];
+  const redD = P[RD];
+  const redL = P[RL];
+  const gold = P[AC];
+  const pale = P[TRIM];
+  // The stepped plinth: two granite steps and a tall die with a red band and a gold plaque.
+  const pw = Math.round(H * 0.34) | 1;
+  const ph = Math.round(H * 0.2);
+  r.rect(x - (pw >> 1) - 5, base - 3, pw + 10, 3, ironL, K.Wall);
+  r.rect(x - (pw >> 1) - 5, base - 3, pw + 10, 1, ironH, K.Wall);
+  r.rect(x - (pw >> 1) - 3, base - 6, pw + 6, 3, ironH, K.Wall);
+  const dTop = base - 6 - ph;
+  r.rect(x - (pw >> 1), dTop, pw, ph, ironL, K.Wall);
+  r.rect(x - (pw >> 1), dTop, 2, ph, ironH, K.Wall);
+  r.rect(x + (pw >> 1) - 1, dTop, 2, ph, iron, K.Wall);
+  r.rect(x - (pw >> 1), dTop + 3, pw, 3, redD, K.Wall);
+  r.rect(x - (pw >> 1), dTop + 4, pw, 1, red, K.Wall);
+  const py = dTop + Math.round(ph * 0.55);
+  r.rect(x - 5, py, 11, 4, gold, K.Detail);
+  for (let k = -3; k <= 3; k += 2) r.set(x + k, py + 1, P[AC2], K.Detail), r.set(x + k + 1, py + 2, P[AC2], K.Detail);
+  r.rect(x - (pw >> 1) - 1, dTop - 2, pw + 2, 2, ironH, K.Wall); // cornice
+  // The figure, F tall from the boots to the crown of the fur hat. Lit from the left.
+  const F = Math.round(H * 0.58);
+  const u = F / 40; // proportions are drawn for a 40-px figure and scaled
+  const S = (v: number) => Math.max(1, Math.round(v * u));
+  const feet = dTop - 3;
+  const top = feet - F;
+  // Fur hat: a crown and a wide turned-up brim, ear flaps down.
+  r.rect(x - S(3), top, S(6) + 1, S(3), iron, K.Detail);
+  r.rect(x - S(4), top + S(3), S(8) + 1, S(2), ironH, K.Detail);
+  r.rect(x - S(4), top + S(5), S(1), S(3), iron, K.Detail);
+  r.rect(x + S(4), top + S(5), S(1), S(3), iron, K.Detail);
+  // Face, set back under the brim, and the jaw.
+  r.rect(x - S(2), top + S(5), S(4) + 1, S(4), ironL, K.Detail);
+  r.rect(x - S(2), top + S(5), S(1), S(4), ironH, K.Detail);
+  r.rect(x - S(1), top + S(9), S(2) + 1, S(1), ironL, K.Detail); // neck
+  // Shoulders, broad, with the white-fur collar of the greatcoat.
+  const sh = top + S(10);
+  const sw = S(7);
+  r.rect(x - sw, sh, sw * 2 + 1, S(2), iron, K.Detail);
+  r.rect(x - S(3), sh, S(6) + 1, S(1), ironH, K.Detail);
+  // The greatcoat: chest to waist, then a flared skirt to the shins, split at the front.
+  const waist = sh + S(12);
+  const hem = feet - S(5);
+  for (let y = sh + S(2); y <= hem; y++) {
+    const w = y < waist ? sw - Math.round(((y - sh) / Math.max(1, waist - sh)) * S(1.5)) : Math.round(sw - S(1.5) + ((y - waist) / Math.max(1, hem - waist)) * S(4));
+    r.rect(x - w, y, w * 2 + 1, 1, iron, K.Detail);
+    r.rect(x - w, y, S(2), 1, ironH, K.Detail);
+    r.rect(x - w + S(2), y, S(1), 1, ironL, K.Detail);
+  }
+  r.rect(x - sw + S(1), waist, sw * 2 - S(1), S(1), ink, K.Detail); // belt
+  r.rect(x - S(1), waist, S(2), S(1), gold, K.Detail); // buckle
+  for (let y = waist + S(1); y <= hem; y++) r.set(x + S(1), y, ink, K.Detail); // the coat's split
+  for (let k = 0; k < 3; k++) r.set(x - S(1), sh + S(3) + k * S(3), gold, K.Detail); // buttons
+  // Legs striding beneath the hem, heavy boots.
+  r.rect(x - S(4), hem + 1, S(3), feet - hem - 1, iron, K.Detail);
+  r.rect(x + S(2), hem + 1, S(3), feet - hem - 1, ironL, K.Detail);
+  r.rect(x - S(5), feet - S(2), S(4), S(2) + 1, ink, K.Detail);
+  r.rect(x + S(2), feet - S(2), S(4), S(2) + 1, ink, K.Detail);
+  // The left arm down and out, the hand on a long sword resting point-down.
+  const lx = x - sw;
+  for (let k = 0; k <= S(11); k++) r.rect(lx - Math.round(k * 0.35) - S(1), sh + S(1) + k, S(2), 1, iron, K.Detail);
+  const hx0 = lx - Math.round(S(11) * 0.35) - S(1);
+  const hy0 = sh + S(12);
+  r.rect(hx0 - S(2), hy0, S(4), S(1), gold, K.Detail); // the guard
+  r.rect(hx0 - S(1) + 1, hy0 - S(2), 1, S(2), gold, K.Detail); // the grip
+  r.rect(hx0 - S(1) + 1, hy0 + 1, 1, feet - hy0, ironH, K.Detail); // the blade
+  // The right arm raised high and clear of the body, gripping the banner pole.
+  const ax0 = x + sw;
+  const hx = ax0 + S(5);
+  const hy = top - S(2);
+  const n = sh - hy;
+  for (let k = 0; k <= n; k++) {
+    const xx = Math.round(ax0 + ((hx - ax0) * k) / n);
+    r.rect(xx - S(1), sh + S(1) - k, S(2) + 1, 1, k % 3 ? iron : ironL, K.Detail);
+  }
+  r.rect(hx - S(1), hy - S(1), S(3), S(2), ironL, K.Detail); // the fist
+  // The pole, from the waist up past the fist; the flag streams from its top.
+  const poleTop = base - H;
+  r.rect(hx + S(1), poleTop, S(1), waist - poleTop, ink, K.Detail);
+  r.rect(hx + S(1) - 1, poleTop - S(2), S(1) + 2, S(2), gold, K.Detail);
+  const fw = Math.max(14, Math.round(H * 0.32));
+  const fh = Math.max(8, Math.round(H * 0.17));
+  const fx0 = hx + S(2) + 1;
+  for (let k = 0; k < fw; k++) {
+    const wv = Math.round(Math.sin((k / fw) * Math.PI * 1.7) * Math.max(1.5, fh * 0.14));
+    const len = k > fw - 4 ? fh - ((k * 5) % 4) : fh;
+    r.rect(fx0 + k, poleTop + wv, 1, len, k % 5 === 4 ? redD : red, K.Detail);
+    r.set(fx0 + k, poleTop + wv, redL, K.Detail);
+    r.set(fx0 + k, poleTop + wv + len - 1, redD, K.Detail);
+  }
+  // The snowflake of the north on the flag.
+  const cx = fx0 + Math.round(fw * 0.42);
+  const cy = poleTop + Math.round(fh / 2);
+  const arm = Math.max(2, Math.round(fh * 0.3));
+  for (let k = -arm; k <= arm; k++) {
+    r.set(cx + k, cy, pale, K.Detail);
+    r.set(cx, cy + k, pale, K.Detail);
+    if (Math.abs(k) <= arm - 1) r.set(cx + k, cy + k, pale, K.Detail), r.set(cx + k, cy - k, pale, K.Detail);
+  }
+  // Eternal flames in iron bowls at the plinth's front corners.
+  for (const ex of [x - (pw >> 1) - 6, x + (pw >> 1) + 6]) {
+    r.rect(ex - 3, base - 4, 7, 4, ink, K.Wall);
+    r.rect(ex - 2, base - 8, 5, 4, hexU32(SH.fire[0]), K.Detail);
+    r.rect(ex - 1, base - 10, 3, 2, hexU32(SH.fire[0]), K.Detail);
+    r.set(ex, base - 11, hexU32(SH.fire[1]), K.Detail);
+    r.rect(ex - 1, base - 7, 3, 2, hexU32(SH.fire[1]), K.Detail);
+  }
+}
+
+/**
  * The heroes' square: a bronze-dark statue of the ruler in a long coat and fur hat, one arm
  * raised over the city, on a stepped plinth with a gold plaque, an eternal flame either side.
  * (x, base): the foot of the plinth.
@@ -2865,6 +2989,23 @@ function layoutVorsk(g: Gen) {
       r.set(ax + 1, bot - 14, ink, K.Detail);
     });
     g.take(ax - rx - 5, Math.round(cy - ry) - 2, ax + rx + 5, Math.round(cy - ry) + 1);
+    if (tier >= 3) {
+      // The Iron Vigil stands outside the east wall, beyond the wire, facing the town. It grows
+      // with the city: about 32 px over a town, 64 px over an Iron Capital.
+      const H = 40 + Math.min(8, g.size) * 10 + (g.size >= 8 ? 20 : 0);
+      const vx = Math.round(ax + rx + (g.size >= 8 ? 17 : 9) + 14 + H * 0.2);
+      const vb = Math.round(cy + ry * 0.6);
+      g.post.push(() => ironVigil(g, vx, vb, H));
+      g.art.specials.push("vigil");
+      if (!g.lod) {
+        const pw = Math.round(H * 0.34) | 1;
+        g.art.lights.push(
+          { x: vx - (pw >> 1) - 6, y: vb - 9, c: "#ff8a30", r: 2.5 },
+          { x: vx + (pw >> 1) + 6, y: vb - 9, c: "#ff8a30", r: 2.5 },
+          { x: vx, y: vb - Math.round(H * 0.55), c: "#e8f2ff", r: 5 },
+        );
+      }
+    }
     if (!g.lod) {
       // Red warning lamps on every bastion, searchlights on the gatehouse.
       for (const [tx, ty] of pts) g.art.lights.push({ x: tx, y: ty - (ty > cy ? southH + 9 : th + 13) - 7, c: "#ff2a1a", r: 2 });
@@ -2884,7 +3025,7 @@ function makeGen(style: CityStyle, tier: number, variant: number, dir: number, o
   // Great cities and metropolises keep their capital's look on a wider footprint.
   const R = TIER_R[Math.max(tier, Math.min(8, opts.size ?? tier))];
   const top = style === "ashborn" || style === "gloamkin" ? 40 + tier * 6 : style === "vorsk" ? 72 : 44;
-  const side = style === "tidewrights" || style === "saltreavers" ? R * 2 + 20 : style === "gloamkin" ? 40 : style === "vorsk" ? 54 : 30;
+  const side = style === "tidewrights" || style === "saltreavers" ? R * 2 + 20 : style === "gloamkin" ? 40 : style === "vorsk" ? 54 + (tier >= 3 ? 70 + Math.min(8, opts.size ?? tier) * 14 : 0) : 30;
   const w = R * 2 + side * 2;
   const h = R * 2 + side * 2 + top;
   return new Gen(style, tier, R, rand(variant * 7919 + tier * 104729 + style.length * 31 + 1), dir, w, h, Math.floor(w / 2), top + side + R, opts);

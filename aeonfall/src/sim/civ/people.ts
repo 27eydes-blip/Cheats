@@ -380,6 +380,12 @@ export function stepCitizen(civ: Civ, i: number, c: number, base: number, steer:
     }
     case ST_TO_WORK: {
       if (steer(i, ents.tx[i], ents.ty[i], speed) < 0.25) {
+        // The tree went while they walked there (felled by a neighbour, burned, built over).
+        if (job === Job.Wood && !treeBeside(civ, ents.x[i], ents.y[i])) {
+          ents.state[i] = ST_REST;
+          ents.timer[i] = 30;
+          return;
+        }
         ents.state[i] = ST_WORK;
         ents.timer[i] = 240 + rng.int(hasTrait(civ, i, "lazy") ? 120 : 300);
         ents.vx[i] = rng.chance(0.5) ? 0.001 : -0.001;
