@@ -370,7 +370,6 @@ function levelUp(lines, title = 'Level up!') {
 
 // ---------- home ----------
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const hourLabel = (h) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
 function meter(value, goal, label) {
   const pctDone = goal ? Math.min(100, Math.round((100 * value) / goal)) : 0;
   const fill = el('span', { class: 'meter-fill' });
@@ -403,17 +402,6 @@ function discordLink(force) {
   return el('p', { class: 'small muted', id: 'discord-link' }, 'Team chat: ', el('a', { href: discordUrl(), target: '_blank', rel: 'noopener noreferrer', text: 'open our Discord' }));
 }
 function card(title, ...kids) { return el('section', { class: 'home-card' }, el('h2', { text: title }), ...kids); }
-function hoursChart(bh) {
-  if (!bh.rows.length) return el('p', { class: 'muted m-0', text: 'Not enough calls yet. This fills in after a few days of dialing.' });
-  const max = Math.max(...bh.rows.map((r) => r.rate), 1);
-  return el('div', {},
-    bh.best != null ? el('p', { class: 'm-0', text: `Best hour lately: ${hourLabel(bh.best)} (${new Intl.DateTimeFormat('en-US', { timeZone: TZ(), timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value || ''}).` }) : null,
-    el('ul', { class: 'hours', 'aria-label': 'Conversation rate by hour, last 30 days' }, bh.rows.map((r) => {
-      const bar = el('span', { class: 'hours-bar' + (r.hour === bh.best ? ' best' : '') });
-      bar.style.height = Math.max(4, Math.round((60 * r.rate) / max)) + 'px';
-      return el('li', { title: `${hourLabel(r.hour)}: ${r.rate}% of ${plural(r.dials, 'dial')} reached someone` }, el('span', { class: 'sr-only', text: `${hourLabel(r.hour)}: ${r.rate}% reached someone, ${plural(r.dials, 'dial')}.` }), bar, el('span', { class: 'hours-lbl', 'aria-hidden': 'true', text: hourLabel(r.hour).replace(' ', '') }));
-    })));
-}
 function upcomingList(rows, showBooker) {
   if (!rows.length) return el('p', { class: 'muted m-0', text: 'No audits booked yet.' });
   return el('ul', { class: 'plain-list' }, rows.map((m) => el('li', {}, el('b', { text: m.business }), el('span', { class: 'muted', text: ` · ${fmtTime(m.startsAt)}${showBooker && m.bookedBy ? ` · booked by ${m.bookedBy}` : ''}` }))));
@@ -422,7 +410,6 @@ async function viewHome(view) {
   const h = await api('GET', mine('/home'));
   const caller = h.role !== 'admin';
   const teamGoal = card(caller ? 'Your goal this week' : 'Team goal this week', meter(h.team.weekBooked, h.team.weekGoal, caller ? 'Audits you booked' : 'Audits booked by the team'));
-  const hours = card(caller ? 'Your best hour to call' : 'Best hour to call', hoursChart(h.team.bestHours));
   if (caller) {
     const t = h.today;
     const e = h.earnings;
@@ -442,7 +429,7 @@ async function viewHome(view) {
           el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays. If a client cancels before month ${e.months}, you are not paid for the months they don't pay.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
         card('Your week', el('div', { class: 'stats-strip tight' }, tile(w.calls, 'calls'), tile(w.conversations, 'conversations'), tile(w.booked, 'audits booked')),
           el('a', { href: '#/stats', class: 'small', text: 'See your stats' })),
-        teamGoal, hours), discordLink());
+        teamGoal), discordLink());
     celebrate(h.game);
     return;
   }
@@ -471,7 +458,7 @@ async function viewHome(view) {
           el('td', { class: 'num', text: String(c.dialsToday) }), el('td', { class: 'num', text: String(c.bookedWeek) }), el('td', { class: 'num' + (c.niche && c.callable < 20 ? ' warn' : ''), text: String(c.callable) }))))))
         : el('p', { class: 'muted m-0', text: 'No active callers yet. Approve sign-ups on the Team page.' })),
       card('Upcoming audits', upcomingList(h.upcoming, true)),
-      teamGoal, hours), discordLink());
+      teamGoal), discordLink());
 }
 
 // One-tap results: all start unselected; the one tapped shows as pressed, and a form it opens

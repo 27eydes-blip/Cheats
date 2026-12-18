@@ -132,11 +132,6 @@ dialog::backdrop { background: rgba(27, 42, 65, .45); }
 .funnel li { background: var(--ice); border-radius: 12px; padding: .6rem; text-align: center; }
 .funnel b { display: block; font-family: var(--serif); font-size: 1.5rem; color: var(--ivory); }
 .funnel span { font-size: .85rem; color: var(--muted); }
-.hours { list-style: none; margin: .8rem 0 0; padding: 0; display: flex; align-items: flex-end; gap: .3rem; min-height: 5rem; overflow-x: auto; }
-.hours li { flex: 1 0 1.8rem; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: .2rem; }
-.hours-bar { display: block; width: 100%; max-width: 1.6rem; border-radius: 6px 6px 2px 2px; background: var(--blue-l); }
-.hours-bar.best { background: var(--gold); }
-.hours-lbl { font-size: .72rem; color: var(--muted); }
 td.warn { color: var(--warn); font-weight: 700; }
 
 /* game: daily levels, level-up pop-up */
@@ -412,7 +407,6 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
 @keyframes cc-fade { from { opacity: 0; } }
 @keyframes cc-pop { from { opacity: 0; transform: translateY(10px) scale(.985); } }
 @keyframes cc-fill { from { transform: scaleX(0); } }
-@keyframes cc-grow { from { transform: scaleY(0); } }
 @media (prefers-reduced-motion: no-preference) {
   .cc-nav a { transition: background-color .18s var(--ease), color .18s var(--ease); }
   :is(#view, .cc-page) > *, .home-grid > *, .split > * { animation: cc-rise .42s var(--ease) backwards; }
@@ -430,7 +424,6 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
   dialog[open] { animation: cc-pop .24s var(--ease); }
   dialog[open]::backdrop { animation: cc-fade .24s ease-out; }
   .meter-fill { transform-origin: left center; animation: cc-fill .8s var(--ease) .15s backwards; }
-  .hours-bar { transform-origin: center bottom; animation: cc-grow .6s var(--ease) .2s backwards; }
   .form-status:not(:empty), .blocked, .ok-box { animation: cc-fade .3s ease-out; }
 }
 
