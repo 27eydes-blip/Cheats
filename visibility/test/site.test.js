@@ -175,7 +175,7 @@ test('the plans on the home page match the packages in config.js', async () => {
   assert.deepEqual(rates, PACKAGES.map((p) => [p.id, usd(NEW_YEAR_RATE.monthly[p.id])]));
   assert.equal(Date.parse(/data-promo-ends="([^"]+)"/.exec(html)[1]), NEW_YEAR_RATE.endsAt);
   // the saving shown on each card is the real difference
-  const saves = [...html.matchAll(/class="plan-save" data-promo>(\d+)% off: you save <b>\$([\d,]+)<\/b>/g)].map((m) => [Number(m[1]), m[2]]);
+  const saves = [...html.matchAll(/class="plan-save" data-promo>You save <b>\$([\d,]+)<\/b> a month \((\d+)% off\)/g)].map((m) => [Number(m[2]), m[1]]);
   assert.deepEqual(saves, PACKAGES.map((p) => [Math.round(100 * (1 - NEW_YEAR_RATE.monthly[p.id] / p.monthly)), (p.monthly - NEW_YEAR_RATE.monthly[p.id]).toLocaleString('en-US')]));
   assert.match(text, /sign by January 31, 2027/i);
   assert.doesNotMatch(text, /founding/i, 'never called a founding rate');

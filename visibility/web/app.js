@@ -164,7 +164,6 @@ const promoEnds = Date.parse(($('[data-promo-ends]') || { dataset: {} }).dataset
 if (promoEnds && Date.now() >= promoEnds) {
   for (const x of document.querySelectorAll('[data-promo]')) x.remove();
   for (const x of document.querySelectorAll('[data-promo-was]')) x.removeAttribute('data-promo-was');
-  for (const x of document.querySelectorAll('[data-promo-theme]')) x.removeAttribute('data-promo-theme');
 }
 
 // ---------- plans on phones and tablets: one plan at a time, picked from three equal buttons ----------

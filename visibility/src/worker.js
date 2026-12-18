@@ -91,7 +91,7 @@ export async function route(req, env, ctx, deps) {
 }
 
 // The home page once the New Year rate is over (NEW_YEAR_RATE.endsAt): the offer lines are removed,
-// the full price loses its strike and the cards lose the holiday look, so new visitors see only the full price. Fetched without the
+// and the full price loses its strike, so new visitors see only the full price. Fetched without the
 // browser's validators, so an old copy is never confirmed as current.
 export async function endNewYearRate(req, env, url) {
   const plain = await env.ASSETS.fetch(new Request(new URL('/', url), { method: 'GET' }));
@@ -99,7 +99,6 @@ export async function endNewYearRate(req, env, url) {
   const rw = new HTMLRewriter()
     .on('[data-promo]', { element: (e) => e.remove() })
     .on('[data-promo-was]', { element: (e) => e.removeAttribute('data-promo-was') })
-    .on('[data-promo-theme]', { element: (e) => e.removeAttribute('data-promo-theme') })
     .transform(new Response(plain.body, { status: 200, headers }));
   return req.method === 'HEAD' ? new Response(null, { status: 200, headers }) : rw;
 }
