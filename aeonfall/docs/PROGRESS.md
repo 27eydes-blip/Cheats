@@ -1062,6 +1062,10 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - Tests: vorskGrowth, and the parade happening once a year and only in great towns.
 - Screenshots: `docs/screenshots/vorsk-sizes.png`, `docs/screenshots/vorsk-proud-phone.png`.
 
+## The People's Liberation Army of the North ✅ (2026-12-18)
+
+- The Vorsk country is now named the People's Liberation Army of the North ("PLA of the North" in the rankings). The people keep the name Vorsk. A test covers it.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

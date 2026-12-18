@@ -909,3 +909,8 @@ Every people flies its own jet fighter once its nation reaches the Modern Age (e
 - A red slogan banner across the hall front, snowflake emblems on the hall and bastion banners, and slim red pennant poles at every crossing on the avenue.
 - **The Day of the Iron North** (`dayOfTheIronNorth`): once a year, every Vorsk-ruled town of size 5 or more holds a parade. It logs a "parade" event to the ticker and gives every Vorsk town of that polity +0.1 happiness and +0.1 morale.
 - There are no real-world flags, stars or hammer and sickle. The emblem is the Vorsk snowflake.
+
+### The Vorsk state's name
+
+- The Vorsk state is called the **People's Liberation Army of the North** (`VORSK_STATE`). It is the only nation not named after its people; the people are still the Vorsk.
+- The rankings panel shortens it to "PLA of the North".

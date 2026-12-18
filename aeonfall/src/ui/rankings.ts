@@ -1,7 +1,7 @@
 import { ERA_NAMES } from "../content/eras";
 import { JET_NAMES } from "../render/warart";
 import { synth } from "../audio/synth";
-import { PEOPLES } from "../content/peoples";
+import { PEOPLES, VORSK_STATE } from "../content/peoples";
 import type { Game } from "../game";
 import type { RankRow } from "../sim/civ/types";
 import { h } from "./dom";
@@ -18,6 +18,7 @@ function short(n: number): string {
 const ERA_MARK = ["", "⚙", "✈", "★"];
 
 function shortName(name: string): string {
+  if (name === VORSK_STATE) return "PLA of the North";
   const m = name.match(/ of (?:the )?(.+)$/);
   return m ? m[1] : name;
 }

@@ -171,6 +171,9 @@ export function personName(people: number, seed: number): string {
 /** The Vorsk name their children plainly, after the family. */
 const VORSK_GIVEN = ["Arkady", "Yeven", "Dmitar", "Rodion", "Stanis", "Gavril", "Lev", "Oleg", "Mira", "Vesna", "Darya", "Ilyan", "Tomas", "Zoya", "Kiran", "Petar"];
 const VORSK_FAMILY = ["Belkarov", "Strelin", "Morozan", "Kolvin", "Yarekov", "Ledanov", "Gorsky", "Vetrin"];
+/** The name of the Vorsk state (the people stay the Vorsk). */
+export const VORSK_STATE = "People's Liberation Army of the North";
+
 /** The ruling bloodline of the Vorsk: every Chairman is born a Zarovin. */
 export const VORSK_DYNASTY = "Zarovin";
 /** Names the Zarovin give their sons, the heirs to the Chairmanship. */

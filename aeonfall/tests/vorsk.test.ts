@@ -246,4 +246,11 @@ describe("the Vorsk", () => {
     civ.dayOfTheIronNorth(v);
     expect(parades()).toBe(1);
   });
+
+  it("call their country the People's Liberation Army of the North", () => {
+    const civ = makeCiv();
+    const v = civ.foundCity(People.Vorsk, 64, 20, 100);
+    expect(civ.politics.polityOf(v)!.name).toBe("People's Liberation Army of the North");
+    expect(PEOPLES[People.Vorsk].name).toBe("Vorsk");
+  });
 });

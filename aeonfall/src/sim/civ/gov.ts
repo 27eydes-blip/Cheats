@@ -10,7 +10,7 @@
  * (civ.ts implements the env) and in a fast stand-alone driver for long statistical soaks.
  */
 import govData from "../../content/governments.json";
-import { PEOPLES, rulerAge, rulerName } from "../../content/peoples";
+import { PEOPLES, VORSK_STATE, rulerAge, rulerName } from "../../content/peoples";
 
 /** People id of the Vorsk (content/peoples.ts People.Vorsk). */
 const VORSK = 11;
@@ -400,9 +400,11 @@ export class Politics {
 
   /**
    * A nation is named for its people: "Greenfolk", "Outer Rim", "Dunewalkers". The form of
-   * government is shown beside it (govTitle, typeName), not in the name.
+   * government is shown beside it (govTitle, typeName), not in the name. The Vorsk alone name
+   * their state: the People's Liberation Army of the North.
    */
   stateName(p: Polity): string {
+    if (p.people === VORSK) return VORSK_STATE;
     return PEOPLES[p.people]?.name ?? this.env.cityName(p.capital);
   }
 
