@@ -53,4 +53,9 @@ describe("national jets", () => {
     const big = unitModel(1, 3, 0, team, People.Vorsk).reach;
     for (let p = 0; p < PEOPLES.length; p++) if (p !== People.Vorsk) expect(unitModel(1, 3, 0, team, p).reach).toBeLessThan(big);
   });
+
+  it("only the Red Air trails a long jet exhaust", () => {
+    for (let p = 0; p < PEOPLES.length; p++) expect(!!unitModel(1, 3, 0, team, p).exhaust).toBe(p === People.Vorsk);
+    expect(unitModel(1, 3, 0, team, -1).exhaust).toBeFalsy();
+  });
 });

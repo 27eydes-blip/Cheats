@@ -206,7 +206,7 @@ export class WarLayer {
     const hh = b.h * s;
     const lift = m.altitude * alt * z;
     // How far from (fx, fy) this unit can paint: hull or shadow, wake, smoke and muzzle flash.
-    const reach = Math.max(w, hh) / 2 + lift + (kind === 0 ? (m.length / 2 + 18) * z : 0) + 12 * z + 2;
+    const reach = Math.max(w, hh) / 2 + lift + (kind === 0 ? (m.length / 2 + 18) * z : 0) + (m.exhaust ? 48 * z : 0) + 12 * z + 2;
     const at = (x: number, y: number): [number, number] => {
       const [rx, ry] = rotate(x, y, h);
       return [fx + rx * z, fy - lift + ry * z];
@@ -230,6 +230,8 @@ export class WarLayer {
     }
     // Under the hull: a ship's wake.
     if (kind === 0 && moving) this.wake(ctx, m, h, fx, fy, z, time, k);
+    // The Red Air: a long exhaust trail streams out behind it, under the plane.
+    if (m.exhaust && (moving || alt > 0)) this.exhaustTrail(ctx, m, h, at, z, time, k);
     put(b.img, fx - w / 2, fy - lift - hh / 2, true);
     // Smoke from funnels and stacks.
     for (const [ax, ay] of m.funnels) {
@@ -255,6 +257,16 @@ export class WarLayer {
             const oy = spin ? dx * q * L * 0.5 : (dy + dx) * q * L * 0.35;
             ctx.fillRect(Math.round(px + ox - z * 0.3), Math.round(py + oy - z * 0.3), Math.max(1, Math.round(z * 0.6)), Math.max(1, Math.round(z * 0.6)));
           }
+        } else if (m.exhaust) {
+          // A long roaring afterburner: a white core, then yellow, orange and red.
+          const f = 2.6 + ((time / 35 + k) % 3) * 0.7;
+          const cols = ["#ffffff", "#fff2b0", "#ffd050", "#ff9a30", "#ff5a20", "rgba(230,40,20,0.6)", "rgba(200,30,20,0.3)"];
+          for (let q = 0; q < cols.length; q++) {
+            const u = q / (cols.length - 1);
+            ctx.fillStyle = cols[q];
+            const sz = Math.max(1, Math.round(z * (1.5 - u * 0.7)));
+            ctx.fillRect(Math.round(px - dx * u * f * z - sz / 2), Math.round(py - dy * u * f * z - sz / 2), sz, sz);
+          }
         } else {
           const f = 1.6 + ((time / 40 + k) % 3) * 0.6;
           for (let q = 0; q < 4; q++) {
@@ -275,6 +287,44 @@ export class WarLayer {
       ctx.fillRect(Math.round(px - r / 2), Math.round(py - r / 2), Math.round(r), Math.round(r));
     }
     return reach;
+  }
+
+  /**
+   * A jet exhaust trail: hot puffs just behind each engine, cooling to grey smoke that swells,
+   * drifts and fades over about thirty model units. The puffs stream backwards over time.
+   */
+  private exhaustTrail(ctx: CanvasRenderingContext2D, m: UnitModel, h: number, at: (x: number, y: number) => [number, number], z: number, time: number, k: number) {
+    const [dx, dy] = rotate(1, 0, h);
+    const N = 26;
+    const phase = (time / 60 + k * 0.37) % 1;
+    for (const [ex, ey] of m.engines) {
+      const [px, py] = at(ex, ey);
+      for (let q = N - 1; q >= 0; q--) {
+        const u = (q + phase) / N; // 0 at the nozzle … 1 at the tail of the trail
+        const d = (1.6 + u * 42) * z;
+        const wob = Math.sin(u * 9 + time / 260 + k + ey) * u * 1.6 * z;
+        const r = (0.6 + u * 3) * z;
+        const cx = px - dx * d - dy * wob;
+        const cy = py - dy * d + dx * wob;
+        let fill: string;
+        if (u < 0.14) fill = `rgba(255,${Math.round(170 - u * 700)},40,${(0.9 - u * 2.5).toFixed(3)})`;
+        else {
+          const a = 0.72 * Math.pow(1 - u, 1.4);
+          const g = Math.round(46 + u * 90);
+          fill = `rgba(${g},${g},${g + 6},${a.toFixed(3)})`;
+        }
+        ctx.fillStyle = fill;
+        ctx.fillRect(Math.round(cx - r), Math.round(cy - r), Math.max(1, Math.round(r * 2)), Math.max(1, Math.round(r * 2)));
+      }
+      // Sparks spat out of the burner.
+      for (let q = 0; q < 3; q++) {
+        const u = ((time / 90 + q / 3 + k * 0.21) % 1) * 0.35;
+        const side = Math.sin(q * 7.1 + time / 47 + k) * (0.4 + u * 4) * z;
+        ctx.fillStyle = q === 0 ? "#ffe080" : "#ff7a30";
+        const sz = Math.max(1, Math.round(z * 0.5));
+        ctx.fillRect(Math.round(px - dx * (2 + u * 30) * z - dy * side), Math.round(py - dy * (2 + u * 30) * z + dx * side), sz, sz);
+      }
+    }
   }
 
   private wake(ctx: CanvasRenderingContext2D, m: UnitModel, h: number, fx: number, fy: number, z: number, time: number, k: number) {

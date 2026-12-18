@@ -70,6 +70,8 @@ export interface UnitModel {
   /** Jet (afterburner) or propeller. */
   jet: boolean;
   prop: boolean;
+  /** A long fiery exhaust and smoke trail behind the engines (the Vorsk Red Air). */
+  exhaust?: boolean;
 }
 
 // ---------------------------------------------------------------- shape helpers
@@ -608,6 +610,7 @@ function jetModel(base: UnitModel, people: number, team: RGB): void {
       for (const s of [-1, 1]) P.push(ell(-8.6, s * 0.95, 0.85, 0.85, rgb(0x141416), Mat.Flat), ell(-8.6, s * 0.95, 0.48, 0.48, rgb(0xff5a20), Mat.Flat));
       base.engines = [[-9, -0.95], [-9, 0.95]];
       scaleModel(base, 1.25); // it dwarfs every other jet
+      base.exhaust = true;
       break;
     }
   }
