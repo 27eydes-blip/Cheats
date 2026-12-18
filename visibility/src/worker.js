@@ -22,6 +22,7 @@ import { handleSync, topUp } from './cc/autofill.js';
 import { sendWeeklyReport } from './cc/weekly.js';
 import { WEEKLY_REPORT, newYearRateOn } from './config.js';
 import { handleSlots, handleBook } from './booking.js';
+import { handleClientReport, handleUnsubscribe } from './cc/clients.js';
 
 // gleydemarketing.com is the only address. www forwards to it; the old addresses
 // (marketing.gleyde.com, visibility.gleyde.com) are retired and answer 404 if they ever reach us.
@@ -68,6 +69,11 @@ export async function route(req, env, ctx, deps) {
   // the public sample report for a made-up business (src/sample-result.js, made by scripts/sample-report.mjs)
   if (p === '/sample-report/') return moved('/sample-report', req);
   if ((p === '/sample-report' || p === '/sample-report.pdf') && (req.method === 'GET' || req.method === 'HEAD')) return handleSampleReport(req, env, p.endsWith('.pdf'));
+  // a client's monthly report (src/cc/clients.js) and the review email unsubscribe page
+  const crep = /^\/cr\/([A-Za-z0-9_-]{20,64})(\.pdf)?$/.exec(p);
+  if (crep && (req.method === 'GET' || req.method === 'HEAD')) return handleClientReport(req, env, crep[1], Boolean(crep[2]));
+  const unsub = /^\/u\/([A-Za-z0-9_-]{16,64})$/.exec(p);
+  if (unsub && (req.method === 'GET' || req.method === 'HEAD' || req.method === 'POST')) return handleUnsubscribe(req, env, unsub[1]);
   const rep = /^\/r\/([A-Za-z0-9_-]{20,64})(\.pdf)?$/.exec(p);
   if (rep && (req.method === 'GET' || req.method === 'HEAD')) return handleReport(req, env, rep[1], Boolean(rep[2]));
   if (!env.ASSETS) return new Response('Not found', { status: 404 });
@@ -184,7 +190,7 @@ export default {
         res = err(500, 'Something went wrong on our side. Please try again.');
       }
     }
-    const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p);
+    const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cr/') || p.startsWith('/u/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p);
     // the sample report stays out of search results, so a made-up business never shows up there
     const sample = p.startsWith('/sample-report');
     return withSecurity(res, { noindex: privatePath || sample, noStore: privatePath, https: u.protocol === 'https:' });

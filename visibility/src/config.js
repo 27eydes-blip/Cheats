@@ -370,3 +370,46 @@ export const LIMITS = {
   maxBodyBytes: 1_500_000,
   maxRedirects: 5,
 };
+
+// Client toolkit (owners only, /team > Clients): the free version. Tristan (2026-12-18): set up only what
+// is completely free to run, so AI answer tracking is "paste mode" (an owner asks each AI app in its normal
+// free app and pastes the answer; the server scores it), and nothing here calls a paid API.
+export const CLIENT_TOOLKIT = {
+  // AI apps we track. ask(q) opens the app with the question filled in, where the app supports that.
+  apps: {
+    chatgpt: { name: 'ChatGPT', ask: 'https://chatgpt.com/?q=' },
+    perplexity: { name: 'Perplexity', ask: 'https://www.perplexity.ai/search?q=' },
+    google: { name: 'Google AI Mode', ask: 'https://www.google.com/search?udm=50&q=' },
+    gemini: { name: 'Gemini', ask: null }, // no link that fills in the question: copy and paste it
+  },
+  defaultApps: ['chatgpt', 'perplexity', 'google'],
+  // starting questions for a new client ({niche}, {city}, {state}); owners can edit them per client
+  questionTemplates: [
+    'Who is the best {niche} in {city}, {state}?',
+    'Can you recommend a trusted {niche} near {city}?',
+    'Which {niche} in {city} has the best reviews?',
+    'I need a {niche} in {city} today. Who should I call?',
+    'What are the top rated {niche} businesses in {city}, {state}?',
+    'Who is an affordable {niche} in {city}?',
+    'Which {niche} near {city} do locals recommend?',
+    'Is there a family-owned {niche} in {city}?',
+    'Who is the most experienced {niche} in the {city} area?',
+    'What {niche} in {city} would you recommend for a first-time customer?',
+  ],
+  maxQuestions: 25,
+  maxCompetitors: 5,
+  // the directories on the listings checklist. Google is checked automatically by the site check
+  // (Google Places, within the free daily limit); the rest are checked by hand from these search links.
+  listingSites: {
+    google: { name: 'Google Business Profile', search: 'https://www.google.com/maps/search/' },
+    bing: { name: 'Bing Places', search: 'https://www.bing.com/maps?q=' },
+    apple: { name: 'Apple Maps', search: 'https://maps.apple.com/?q=' },
+    facebook: { name: 'Facebook', search: 'https://www.facebook.com/search/pages/?q=' },
+    yelp: { name: 'Yelp', search: 'https://www.yelp.com/search?find_desc=' },
+  },
+  // review request emails go out through Resend; its free plan sends 100 emails a day in total, so the
+  // review requests keep under this many a day and leave room for the site's own emails
+  reviewEmailsPerDay: 60,
+  reviewBatchMax: 50,
+  maxCustomersPerAdd: 200,
+};
