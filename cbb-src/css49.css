@@ -126,3 +126,4 @@ body.ice .ar53-l{color:#0b5cad}
 .gd-name.xl{font-size:clamp(12.5px,3.4vw,19px);letter-spacing:-.01em}
 .gd-kick{max-width:78px;white-space:normal;line-height:1.15}
 .rt-n{flex:1 1 auto}.rt-n>b{order:-2}.rt-n .rt57{order:-1;align-self:flex-start;margin:1px 0 2px!important;font-size:10.5px;padding:2px 8px}.rt-n .rt-pr{align-self:flex-start;margin:3px 0 0!important}
+.rr64{margin:4px 0 14px;padding:12px 14px;border-radius:14px;background:var(--panel,rgba(255,255,255,.06));border:1px solid var(--line,rgba(127,140,160,.25))}.rr64 .eyebrow{display:block;margin-bottom:8px}.rr64 .seg{display:flex;gap:8px;flex-wrap:wrap}.rr64 .seg button{flex:1 1 160px;padding:10px 12px;border-radius:999px;border:1px solid var(--line,rgba(127,140,160,.35));background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer}.rr64 .seg button.on{background:var(--ta,#f5b942);border-color:transparent;color:#0b1220}.rr64 .sub{margin:8px 0 0}

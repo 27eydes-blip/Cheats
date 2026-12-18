@@ -1318,7 +1318,7 @@ function buildPreseason(){
 function newDynasty(userId){
   S={v:1,nextPid:1,view:"hub",tab:"home",user:userId,season:2027,history:[],news:[],alumni:[],rivRec:{},job:{sec:70,yrs:0},firstTeam:userId,fac:{},diff:1,
     coach:{pts:2,off:0,def:0,rec:0,dev:0,sec:0,clutch:0},off:null,confirmReset:false,fix99:true};
-  S.teams=TEAMS0.map(makeTeam);for(const t of S.teams){const r=t.roster.slice().sort((a,b)=>b.ovr-a.ovr);for(const p of r)p.no=-1;for(const p of r)p.no=freeNumber(t,p)}addSammy();addEmmett();crowdInit();earnBadges(true);S.bdInit=true;S.slot=pickSlot||1;
+  S.teams=TEAMS0.map(makeTeam);for(const t of S.teams){const r=t.roster.slice().sort((a,b)=>b.ovr-a.ovr);for(const p of r)p.no=-1;for(const p of r)p.no=freeNumber(t,p)}if(typeof realLoad64==="function")realLoad64();addSammy();addEmmett();crowdInit();earnBadges(true);S.bdInit=true;S.slot=pickSlot||1;
   startSeason(2027);S.news=[];
   news(`You took the job at ${T(userId).name}. You have 2 coach skill points to spend.`);
 }
@@ -4902,6 +4902,7 @@ function renderSelect(){
   ${menu?renderMenu():`<div class="row" style="justify-content:space-between"><button class="btn ghost" data-act="titleMode" data-m="menu">← Home</button><span class="eyebrow">My Team · You vs the bots</span></div>
   ${slotsHTML()}
   <h2>Choose your program</h2>
+  ${typeof realPick64==="function"?realPick64():""}
   <div class="tabs">${CONFS.map((c,ci)=>`<button class="tab" data-act="jump" data-id="conf-${ci}">${c}</button>`).join("")}</div>
   ${CONFS.map((c,ci)=>`<h3 id="conf-${ci}" class="sel-conf">${c} <span class="tag">${TIER_NAME[CONF_TIER[ci]]}</span></h3><div class="teams">${TEAMS0.map((r,i)=>({r,i})).filter(x=>x.r[5]===ci).map(({r,i})=>`
     <button class="team-card" data-act="pick" data-id="${i}" style="--tc:${r[2]}">
@@ -5305,7 +5306,7 @@ function renderPlayer(){
   const line=s=>{const g=Math.max(1,s.g);return `<td class="n">${s.g}</td><td class="n">${f1(s.min/60/g)}</td><td class="n"><b>${f1(s.pts/g)}</b></td><td class="n">${f1((s.orb+s.drb)/g)}</td><td class="n">${f1(s.ast/g)}</td><td class="n hm">${pct(s.fgm,s.fga)}</td><td class="n hm">${pct(s.tpm,s.tpa)}</td><td class="n hm">${pct(s.ftm,s.fta)}</td>`};
   app.innerHTML=`<div class="phead" style="background:linear-gradient(135deg,${c.c1},color-mix(in srgb,${c.c1} 40%,#000))"><span class="pno">#${p.no}</span>
     <div><div class="eyebrow" style="color:#ffd34d">${t?esc(t.name):`Former ${esc(T(S.user).name)} player`} · ${POS_NAME[p.pos]}</div><h1 style="font-size:clamp(28px,7vw,48px)">${esc(p.n)}</h1>
-    ${p.rr&&p.rry?`<div class="eyebrow" style="color:#fff;opacity:.9">No. ${p.rr} overall recruit · No. ${p.prr} ${p.pos} · Class of ${p.rry}</div>`:""}<div class="num" style="font-size:16px">${p.ht?htStr(p.ht)+" · ":""}${f.live?YRS[p.yr]+" · ":""}${p.ovr} OVR · <span class="stars">${"★".repeat(p.st||3)}</span>${p.at?` · ${esc(archName(p))}`:""}</div></div></div>
+    ${p.rr&&p.rry?`<div class="eyebrow" style="color:#fff;opacity:.9">No. ${p.rr} overall recruit · No. ${p.prr} ${p.pos} · Class of ${p.rry}</div>`:""}<div class="num" style="font-size:16px">${p.ht?htStr(p.ht)+" · ":""}${p.hm?"From "+esc(p.hm)+" · ":""}${f.live?YRS[p.yr]+" · ":""}${p.ovr} OVR · <span class="stars">${"★".repeat(p.st||3)}</span>${p.at?` · ${esc(archName(p))}`:""}</div></div></div>
     ${(p.bd||[]).length?`<div class="panel" data-c="amber"><h3>Badges</h3><div class="row">${badgeChips(p)}</div><p class="muted" style="font-size:13px">${p.bd.map(k=>`<b>${BADGES[k][1]}</b>: ${BADGES[k][2]}.`).join(" ")}</p></div>`:""}
     ${f.live?`<div class="panel"><h3>Skills</h3><div class="attrs">${SK.map(k=>{const v=attrVal(p,k);return `<div class="attr"><span>${ATTR_NAME[k]}</span><b class="num" style="text-align:right">${v}</b><div class="bar"><i style="width:${clamp((v-35)/64*100,0,100)}%"></i></div></div>`}).join("")}</div></div>`:`<div class="panel"><p>${esc(p.left||"")}${p.draft?` · Drafted ${p.draft.y}, round ${p.draft.round}, pick ${p.draft.pick}`:""}</p></div>`}
     <div class="panel"><h3>Career stats</h3>${rows.length?`<div class="tw"><table class="tbl"><thead><tr><th>Season</th><th>Team</th><th class="n">G</th><th class="n">Min</th><th class="n">Pts</th><th class="n">Reb</th><th class="n">Ast</th><th class="n hm">FG%</th><th class="n hm">3P%</th><th class="n hm">FT%</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="num">${seasonLabel(r.y)}</td><td>${badge(T(r.t))}</td>${line(r.s)}</tr>`).join("")}</tbody></table></div>`:'<p class="muted">No games yet.</p>'}</div>

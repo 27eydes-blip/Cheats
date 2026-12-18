@@ -346,3 +346,5 @@ body.ice .rib58{background:rgba(255,255,255,0.86)}
 body.ice .w59-heat i{background:linear-gradient(90deg,var(--ta),#e5484d)}
 body.ice .pc59-c:hover{border-color:var(--good,#bed4e6)}
 body.ice .arc.arc-slump.active .abar i{background:linear-gradient(90deg,var(--ta),var(--ta))}
+body.ice .rr64{background:var(--panel,rgba(13,34,54,0.033))}
+body.ice .rr64 .seg button.on{background:var(--ta,var(--ta))}

@@ -4,7 +4,7 @@
 const LOWNO62=[0,1,2,3,4,5,10,11];
 function renumber62(){
   if(!S||S.phase==="h2h"||S.mp)return;
-  for(const t of S.teams){const top=t.roster.filter(p=>!p.star&&!p.emmett&&!p.mp).sort((a,b)=>b.ovr-a.ovr).slice(0,3);
+  for(const t of S.teams){const top=t.roster.filter(p=>!p.star&&!p.emmett&&!p.mp&&!p.real).sort((a,b)=>b.ovr-a.ovr).slice(0,3);
     for(const p of top){if(p.no!=null&&p.no<=11)continue;const used=new Set(t.roster.map(q=>q.no)),free=LOWNO62.filter(n=>!used.has(n));if(!free.length||rnd()>.45)continue;
       const old=p.no;p.no=free[Math.floor(rnd()*free.length)];if(t.id===S.user)news(`👕 ${p.n} is switching from No. ${old} to No. ${p.no} this season.`)}}
 }

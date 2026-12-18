@@ -2,6 +2,7 @@ import re
 import os
 MODS=[n for n in range(19,70) if os.path.exists(f'f{n}.js')]
 g=open('game.js').read();f='\n'.join(open(f'f{n}.js').read() for n in MODS)
+f=f.replace('/*D64*/null',open('d64.json').read())
 k="Object.assign(ACT,ACT17);patchACT18();"
 assert g.count(k)==1
 js=g.replace(k,f+"\n"+k+"".join(f"patch{n}();" for n in MODS))
