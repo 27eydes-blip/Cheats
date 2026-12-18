@@ -166,9 +166,16 @@ test('getting around: the footer links to every section, and phones get two equa
 test('the plans on the home page match the packages in config.js', async () => {
   const { PACKAGES } = await import('../src/config.js');
   const usd = (n) => '$' + n.toLocaleString('en-US');
-  const cards = [...html.matchAll(/<li class="plan[^"]*" data-plan="([a-z]+)"[\s\S]*?<h3>([^<]+)<\/h3>[\s\S]*?class="plan-price"><b>([^<]+)<\/b>[\s\S]*?class="plan-setup">plus <b>([^<]+)<\/b>/g)].map((m) => m.slice(1, 5));
+  const cards = [...html.matchAll(/<li class="plan[^"]*" data-plan="([a-z]+)"[\s\S]*?<h3>([^<]+)<\/h3>[\s\S]*?class="plan-price"[^>]*><b>([^<]+)<\/b>[\s\S]*?class="plan-setup">plus <b>([^<]+)<\/b>/g)].map((m) => m.slice(1, 5));
   assert.deepEqual(cards, PACKAGES.map((p) => [p.id, p.name, usd(p.monthly), usd(p.setup)]));
   assert.match(text, /No minimum term/);
+  // New Year rate: the full price struck through, then the rate; the end date matches config.js
+  const { NEW_YEAR_RATE } = await import('../src/config.js');
+  const rates = [...html.matchAll(/<li class="plan[^"]*" data-plan="([a-z]+)"[\s\S]*?class="plan-price" data-promo-was><b>[^<]+<\/b>[\s\S]*?class="plan-price ny" data-promo><b>([^<]+)<\/b>/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(rates, PACKAGES.map((p) => [p.id, usd(NEW_YEAR_RATE.monthly[p.id])]));
+  assert.equal(Date.parse(/data-promo-ends="([^"]+)"/.exec(html)[1]), NEW_YEAR_RATE.endsAt);
+  assert.match(text, /sign by January 31, 2027/);
+  assert.doesNotMatch(text, /founding/i, 'never called a founding rate');
 });
 
 test('the logo (answer bubble) shows on every page, with favicons, app icons and a share image', () => {

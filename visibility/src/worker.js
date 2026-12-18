@@ -20,7 +20,7 @@ import SAMPLE_RESULT from './sample-result.js';
 import { handleCc } from './cc/api.js';
 import { handleSync, topUp } from './cc/autofill.js';
 import { sendWeeklyReport } from './cc/weekly.js';
-import { WEEKLY_REPORT } from './config.js';
+import { WEEKLY_REPORT, newYearRateOn } from './config.js';
 import { handleSlots, handleBook } from './booking.js';
 
 // gleydemarketing.com is the only address. www forwards to it; the old addresses
@@ -71,7 +71,9 @@ export async function route(req, env, ctx, deps) {
   const rep = /^\/r\/([A-Za-z0-9_-]{20,64})(\.pdf)?$/.exec(p);
   if (rep && (req.method === 'GET' || req.method === 'HEAD')) return handleReport(req, env, rep[1], Boolean(rep[2]));
   if (!env.ASSETS) return new Response('Not found', { status: 404 });
-  if (p === '/' && acceptsBrotli(req)) {
+  // after the New Year rate ends, the home page is served without it (the plain file, rewritten)
+  const promoOver = p === '/' && !newYearRateOn() && typeof HTMLRewriter !== 'undefined';
+  if (p === '/' && !promoOver && acceptsBrotli(req)) {
     const pre = await homeBrotli(req, env, url);
     if (pre) return pre;
   }
@@ -82,9 +84,23 @@ export async function route(req, env, ctx, deps) {
     return new Response(nf.body, { status: 404, headers: nf.headers });
   }
   if (res.status !== 200 && res.status !== 304) return res;
+  if (promoOver) return endNewYearRate(req, env, url);
   const out = new Response(res.body, res);
   out.headers.set('cache-control', cacheControl(p));
   return out;
+}
+
+// The home page once the New Year rate is over (NEW_YEAR_RATE.endsAt): the offer lines are removed
+// and the full price loses its strike, so new visitors see only the full price. Fetched without the
+// browser's validators, so an old copy is never confirmed as current.
+export async function endNewYearRate(req, env, url) {
+  const plain = await env.ASSETS.fetch(new Request(new URL('/', url), { method: 'GET' }));
+  const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': cacheControl('/') });
+  const rw = new HTMLRewriter()
+    .on('[data-promo]', { element: (e) => e.remove() })
+    .on('[data-promo-was]', { element: (e) => e.removeAttribute('data-promo-was') })
+    .transform(new Response(plain.body, { status: 200, headers }));
+  return req.method === 'HEAD' ? new Response(null, { status: 200, headers }) : rw;
 }
 
 // The home page, pre-compressed by the build at maximum Brotli quality (public/_br/index.html.br).

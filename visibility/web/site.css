@@ -780,6 +780,14 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 /* Logo in the footer, 2026-12-12 */
 .footer-logo { display: block; height: 30px; width: auto; margin-bottom: 1rem; }
 
+/* New Year rate (2026-12-18): full price struck through, the rate below it. src/worker.js and app.js
+   remove [data-promo] and the strike once NEW_YEAR_RATE ends, so the cards go back to the full price. */
+.plans-ny { text-align: center; max-width: 40rem; margin: 1rem auto 0; padding: .6rem 1rem; border-radius: 14px; background: var(--ice); border: 1px solid var(--ice-2); color: var(--ink); }
+.plan-ny { margin: 0 0 .35rem; text-align: center; color: var(--blue-d); font: 700 .8rem/1.4 var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.plan-price[data-promo-was] b { font-size: 1.35rem; color: var(--muted); text-decoration: line-through; text-decoration-thickness: 2px; }
+.plan-price[data-promo-was] span { font-size: .85rem; }
+.plan-price.ny { margin-top: .2rem; }
+
 /* ---------- polish (2026-12-14): balanced layout, easier to get around ----------
    Every section follows one pattern: a centred label, heading and intro, then an even grid.
    Backgrounds alternate white and light blue all the way down. */

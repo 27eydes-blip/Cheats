@@ -158,6 +158,14 @@ function book(body) {
   c.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' });
 }
 
+// ---------- New Year rate: once it ends, a page that was cached or left open shows only the full price ----------
+// The Worker already strips the offer from fresh pages after the end (src/worker.js, endNewYearRate).
+const promoEnds = Date.parse(($('[data-promo-ends]') || { dataset: {} }).dataset.promoEnds || '');
+if (promoEnds && Date.now() >= promoEnds) {
+  for (const x of document.querySelectorAll('[data-promo]')) x.remove();
+  for (const x of document.querySelectorAll('[data-promo-was]')) x.removeAttribute('data-promo-was');
+}
+
 // ---------- plans on phones and tablets: one plan at a time, picked from three equal buttons ----------
 // Built here, so without JavaScript all three plans simply show one under another. On wide screens
 // the buttons are hidden by CSS and the three cards sit side by side.

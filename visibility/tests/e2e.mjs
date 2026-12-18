@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { start, seed, SEED_PASSWORD } from './server.mjs';
 import { importLeads } from '../src/cc/api.js';
-import { LEAD_AUTOFILL } from '../src/config.js';
+import { LEAD_AUTOFILL, PACKAGES, monthlyNow, newYearRateOn } from '../src/config.js';
 
 const out = new URL('../test-results/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
@@ -360,7 +360,10 @@ try {
   await admin.locator('.panel', { hasText: 'booked by Alex Rivera' }).locator('text=Record closed deal').click();
   await admin.selectOption('#dl-pkg', 'growth');
   assert.equal(await admin.inputValue('#dl-setup'), '500', 'package prices fill in');
-  assert.equal(await admin.inputValue('#dl-monthly'), '2000');
+  const growthPkg = PACKAGES.find((x) => x.id === 'growth');
+  assert.equal(await admin.inputValue('#dl-monthly'), String(monthlyNow(growthPkg)), 'the New Year rate fills in while it is on');
+  assert.equal(await admin.isVisible('#dl-rate'), newYearRateOn(), 'the form says when the New Year rate was filled in');
+  await admin.fill('#dl-monthly', '2000'); // a $2,000 monthly typed in, so the commission below is the same every day
   await admin.dblclick('dialog button[type=submit]');
   await admin.waitForSelector('#deal-done');
   assert.equal(await admin.locator('#dl-go').count(), 0, 'the form closes once the deal is recorded');
