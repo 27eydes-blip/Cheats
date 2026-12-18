@@ -152,9 +152,14 @@ def main():
     dry = '--dry-run' in sys.argv
     full = '--full' in sys.argv
     site, state_file = arg('--site'), arg('--state')
-    if not dry and site and bearer(cfg) and not full and post(site, cfg, {'quota': True}, attempts=15)['left'] <= 0:
-        print("today's limit (maxPerDay) is already used: nothing to do until tomorrow (UTC)")
-        return
+    if not dry and site and bearer(cfg):
+        q = post(site, cfg, {'quota': True}, attempts=15)
+        if q.get('finished'):
+            print(f"the pool holds {q.get('total', 0):,}, its ceiling (poolCap): the job is done and no longer looks for or adds businesses")
+            return
+        if not full and min(q['left'], q.get('room', q['left'])) <= 0:
+            print(f"nothing to do until tomorrow (UTC): today's limit (maxPerDay) or ceiling (poolCapByDay) is reached; pool holds {q.get('total', 0):,}")
+            return
     release = latest_release()
     t0 = time.time()
     rows = pull(cfg, release)
@@ -193,13 +198,29 @@ def main():
         removed += post(site, cfg, {'remove': part})['removed']
         for k in part:
             have.pop(k, None)
-    budget -= min(len(gone), budget)
-    send = send[:budget]
+    # ask again after the removals: today's limit for changes, and the room left under the pool's ceiling
+    # (poolCap / poolCapByDay) for new ones, so a day's ceiling lands exactly
+    q = post(site, cfg, {'quota': True})
+    budget, room = q['left'], q.get('room', q['left'])
+    picked = []
+    for r in send:
+        if len(picked) >= budget:
+            break
+        if ('overture:' + r['id']) not in have:
+            if room <= 0:
+                continue
+            room -= 1
+        picked.append(r)
+    send = picked
+    print(f'after removals: pool holds {q.get("total", 0):,}; sending {len(send):,}')
     full_db = False
     for i in range(0, len(send), BATCH):
         part = send[i:i + BATCH]
         res = post(site, cfg, {'businesses': part})
         saved += res['saved']
+        if res.get('full'):  # some of this batch were not saved: leave it out of the list, the next run sorts it out
+            print("the pool reached today's ceiling (poolCap / poolCapByDay): stopping here")
+            break
         for r in part:
             have['overture:' + r['id']] = r['h']
         if res.get('dbBytes') and res['dbBytes'] > max_bytes:

@@ -342,3 +342,32 @@ test('leaving a niche: uncalled automatic leads go back to the pool, not to a "n
   assert.ok((await returnToPool(env, null)) > 0);
   assert.equal(await env.DB.prepare("SELECT COUNT(*) n FROM leads WHERE assigned_to IS NULL AND status = 'New'").first('n'), 0);
 });
+
+test('pool ceiling: a day cap lands the pool exactly on it, and once poolCap is reached the job stops for good', async () => {
+  const { env, sync } = await setup();
+  assert.equal(LEAD_AUTOFILL.maxPerDay, 100000, 'Tristan 2026-12-18: 100,000 a day');
+  assert.equal(LEAD_AUTOFILL.poolCap, 1300000, 'every US business in our niches, rounded down to 100,000');
+  assert.equal(LEAD_AUTOFILL.poolCapByDay['2026-12-19'], 300000);
+  const saved = { cap: LEAD_AUTOFILL.poolCap, byDay: LEAD_AUTOFILL.poolCapByDay };
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    LEAD_AUTOFILL.poolCapByDay = { [today]: 3 };
+    assert.equal((await sync({ businesses: [biz(1), biz(2)] })).status, 200);
+    let q = (await sync({ quota: true })).body;
+    assert.deepEqual([q.total, q.room, q.finished], [2, 1, false]);
+    // 3 sent, only 1 fits under today's ceiling; a known one (a change) still goes through
+    const res = await sync({ businesses: [biz(1), biz(3), biz(4), biz(5)] });
+    assert.equal(res.status, 200); assert.equal(res.body.saved, 2); assert.equal(res.body.full, true);
+    assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM lead_pool').first('n'), 3, 'exactly on the day cap');
+    assert.equal((await sync({ quota: true })).body.room, 0);
+    // a later day without its own ceiling grows again, up to poolCap; at poolCap the job is finished
+    LEAD_AUTOFILL.poolCapByDay = {};
+    LEAD_AUTOFILL.poolCap = 4;
+    assert.equal((await sync({ businesses: [biz(4), biz(5)] })).body.saved, 1);
+    q = (await sync({ quota: true })).body;
+    assert.deepEqual([q.total, q.left, q.room, q.finished], [4, 0, 0, true]);
+    assert.equal((await sync({ businesses: [biz(6)] })).status, 409);
+  } finally {
+    LEAD_AUTOFILL.poolCap = saved.cap; LEAD_AUTOFILL.poolCapByDay = saved.byDay;
+  }
+});
