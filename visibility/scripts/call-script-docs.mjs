@@ -10,14 +10,14 @@ The Call tab in the Command Center shows this script beside each lead, filled in
 
 - **Say who you are and why you are calling, right away.** In Gong's study of hundreds of millions of cold calls, stating the reason for the call roughly doubled the success rate. "Did I catch you at a bad time?" was the worst opener measured (about 2% success).
 - **Own the cold call and ask for 30 seconds.** The "permission-based" opener ("this is a cold call, can I take 30 seconds to tell you why I called?") scored about 11%, five times "bad time?".
-- **Be specific.** Every call leads with one true finding from the free check, and a line written for their trade.
+- **Be specific.** Every call uses a line written for their trade, and invites the owner to ask ChatGPT about their own city. Callers don't run the free check (owners only), so never say you checked or found anything on their website.
 - **Do not pitch the front desk.** Ask them for directions to the owner, politely and honestly, and get a name and a time.
-- **Sell the free test drive, not the plan.** The only goal is a free 15-minute walkthrough with Sam and Tristan. Ask with two specific times, then confirm the email before hanging up.
+- **Sell the free test drive, not the plan.** The only goal is a free 15-minute video call with our team. Never say a price (it depends on what they want done, covered on the call) and never name the owners. Ask with two specific times, confirm the email, name and phone number before hanging up.
 - **Let them talk.** Successful cold calls are about twice as long as failed ones.
 
 Sources: [Gong: best and worst cold call openers](https://www.gong.io/blog/the-best-and-worst-cold-call-openers-backed-by-data-from-300m-calls), [Gong: cold call stats](https://www.gong.io/blog/cold-call-stats), [Gong: top cold call objections](https://www.gong.io/blog/we-found-the-top-objections-across-300m-cold-calls-heres-how-to-handle-them-all), [Kixie: calling medical and dental practices past the front desk](https://www.kixie.com/sales-blog/cold-calling-medical-dental-practices/).
 
-Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search}, {hook} and {question} come from the niche table at the end; {fromPrice} is the lowest monthly plan in \`src/config.js\`.
+Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search}, {hook} and {question} come from the niche table at the end;
 
 `;
 for (const s of S.steps) a += `## ${s.h}\n\n` + s.t.map((t) => (s.tip ? '- ' + t : q(t))).join(s.tip ? '\n' : '\n\n') + '\n\n';
@@ -32,9 +32,9 @@ Rules for every objection:
 
 1. **Agree with what's true.** About half of all objections are reflexive brush-offs ("not interested", "send me something"). Agreeing lowers the guard.
 2. **Answer in one or two sentences, then ask one question.** Do not lecture.
-3. **Offer the smallest next step:** the free 15-minute walkthrough, or the free report by email.
-4. **Never invent a fact to win.** If you don't know, say "Sam and Tristan can answer that on the walkthrough."
-5. **Two no's means no.** Thank them, offer to email the report, end the call. If they ask not to be called, tap **Do not call**.
+3. **Offer the smallest next step:** the free 15-minute call, or gleydemarketing.com.
+4. **Never invent a fact to win.** If you don't know, say "Our team can answer that on the call."
+5. **Two no's means no.** Thank them, mention gleydemarketing.com, end the call. If they ask not to be called, tap **Do not call**.
 
 `;
 for (const o of S.objections) b += `### ${o.q}\n\n` + o.a.map(q).join('\n\n') + '\n\n';
