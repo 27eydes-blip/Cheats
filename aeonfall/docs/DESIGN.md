@@ -897,3 +897,15 @@ Every people flies its own jet fighter once its nation reaches the Modern Age (e
 - The Vorsk max population is ×2 (`VORSK_POP_MUL`), so about 2,650.
 - Past 1,500 people (`IRON_CAPITAL_POP`), a Vorsk metropolis becomes an **Iron Capital**: tier 8, TIER_R 84 and TOWN_R 21, a bigger fortress with more rows. Other peoples still stop at Metropolis (tier 7).
 - All tier clamps now go to 8.
+
+### Vorsk growth (grander and stronger with every size)
+
+- `vorskGrowth(tier) = 1 + 0.1 × (tier − 4)` from tier 5 (1.4 at an Iron Capital). It multiplies Vorsk town defence (`defenseMul`) and the Red Air budget (`growForces`).
+- The art grows with size (`Gen.size`): side domes on the hall from size 6, the stepped **Iron Tower** over the hall from size 7 (taller at 8), more smokestacks, and at size 8 an outer wall ring with 16 towers.
+
+### Soviet-style pride (original symbols only)
+
+- A heroes' square: the ruler's statue in a long coat and fur hat with a raised arm, on a stepped plinth with a gold plaque, and an eternal flame either side. It stands at the south edge of the plaza, facing down the avenue, with the market stalls split into two rows around it.
+- A red slogan banner across the hall front, snowflake emblems on the hall and bastion banners, and slim red pennant poles at every crossing on the avenue.
+- **The Day of the Iron North** (`dayOfTheIronNorth`): once a year, every Vorsk-ruled town of size 5 or more holds a parade. It logs a "parade" event to the ticker and gives every Vorsk town of that polity +0.1 happiness and +0.1 morale.
+- There are no real-world flags, stars or hammer and sickle. The emblem is the Vorsk snowflake.

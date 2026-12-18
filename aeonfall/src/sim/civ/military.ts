@@ -20,7 +20,7 @@ import type { Civ } from "./civ";
 import { steer } from "./folk";
 import { seaCost } from "./path";
 import { MAX_CITIES, Role } from "./types";
-import { sideOf } from "./war";
+import { sideOf, vorskGrowth } from "./war";
 import { effects } from "./buildings";
 import type { War } from "./war";
 import { enemiesOf, nearestOf, strike, strikePoint } from "./battle";
@@ -71,7 +71,7 @@ export function growForces(civ: Civ, c: number, atWar: boolean): void {
   const g = 1 + 2.5 * civ.power[c];
   const navyT = openSea(civ, c) ? pop * 0.05 * (0.5 + 0.5 * P.skills.sailing) * em * g : 0;
   // Air-minded peoples (the Vorsk) fly airships even before steam, and field twice the planes.
-  const air = extra(P, "air");
+  const air = extra(P, "air") * (civ.ruler[c] === People.Vorsk ? vorskGrowth(civ.tier[c]) : 1);
   const airT = (era >= 1 ? pop * 0.022 * era * (0.7 + 0.3 * war) : era === 0 && civ.tier[c] >= (air > 1 ? 2 : 4) ? pop * 0.008 * air : 0) * g * air;
   const armorT = pop * 0.03 * (0.5 + 0.5 * era) * war;
   const k = atWar ? 0.015 : 0.03;

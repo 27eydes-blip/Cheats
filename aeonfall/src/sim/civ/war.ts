@@ -164,6 +164,7 @@ export function defenseMul(civ: Civ, b: number): number {
   m *= 1 + 0.6 * Math.max(0, extra(P, "wealth") - 1); // gold buys bastions and mercenary garrisons
   if (P.war.style === "ward") m *= 1 + 0.08 * civ.tier[b] + 0.15 * (extra(P, "ward") - 1); // shimmering temple wards
   m *= 1 + 0.5 * Math.max(0, extra(P, "fortress") - 1); // the Vorsk star forts: thick walls, a bastion at every corner
+  if (civ.ruler[b] === People.Vorsk) m *= vorskGrowth(civ.tier[b]); // and they grow stronger as they grow
   return m;
 }
 
@@ -295,6 +296,15 @@ export function declareWar(civ: Civ, a: number, b: number, reason: string, incit
 }
 
 // ---------------------------------------------------------------- the Red Air
+
+/**
+ * How much a Vorsk town gains from its size: ×1 up to a city, then +10% for each size above it
+ * (capital, great city, metropolis, Iron Capital: up to ×1.4). It multiplies the town's
+ * defences and its air force.
+ */
+export function vorskGrowth(tier: number): number {
+  return 1 + 0.1 * Math.max(0, Math.min(8, tier) - 4);
+}
 
 /** Air force of the nation town c belongs to (every town of it). */
 export function nationAir(civ: Civ, c: number): number {

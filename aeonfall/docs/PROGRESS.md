@@ -1054,6 +1054,14 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - Tests: the full suite is 229/229 (new: Iron Capital test). The palette test still passes with the domes.
 - Screenshots: `vorsk-towns.png`, `vorsk-iron-capital.png` (Metropolis vs Iron Capital) and `vorsk-kremlin-phone.png` (live, year 38, a Red Air overhead).
 
+## Vorsk growth and pride ✅ (2026-12-18)
+
+- Vorsk cities grow grander and stronger with every size. `vorskGrowth` scales their defence and the Red Air. The art adds hall domes, the Iron Tower and an outer wall ring.
+- A heroes' square with the ruler's statue and eternal flames, a slogan banner on the hall, snowflake emblems and red pennants down the avenue.
+- A yearly parade, the Day of the Iron North, raises happiness and morale.
+- Tests: vorskGrowth, and the parade happening once a year and only in great towns.
+- Screenshots: `docs/screenshots/vorsk-sizes.png`, `docs/screenshots/vorsk-proud-phone.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

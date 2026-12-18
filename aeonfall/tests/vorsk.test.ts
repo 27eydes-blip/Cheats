@@ -7,7 +7,7 @@ import { legitimacyParts } from "../src/sim/civ/gov";
 import { growForces, modelEra } from "../src/sim/civ/military";
 import { maybeWar, strength, vorskMotive } from "../src/sim/civ/relations";
 import { Factor, NF, RelTier } from "../src/sim/civ/types";
-import { cruelToPrisoners, declareWar, defenseMul, redAirFear } from "../src/sim/civ/war";
+import { cruelToPrisoners, declareWar, defenseMul, redAirFear, vorskGrowth } from "../src/sim/civ/war";
 import { Ground, SEA_LEVEL } from "../src/sim/constants";
 import { Rng } from "../src/sim/rng";
 import { EntityPool, World } from "../src/sim/world";
@@ -205,5 +205,45 @@ describe("the Vorsk", () => {
     expect(civ.tier[v]).toBe(8);
     expect(civ.tier[m]).toBe(7);
     expect(civ.chronicle.some((e) => e.text.includes("iron capital"))).toBe(true);
+  });
+
+  it("grow stronger and grander the bigger their cities get", () => {
+    expect(vorskGrowth(4)).toBe(1);
+    expect(vorskGrowth(8)).toBeCloseTo(1.4);
+    const civ = makeCiv();
+    const v = civ.foundCity(People.Vorsk, 64, 20, 100);
+    civ.tier[v] = 4;
+    const d4 = defenseMul(civ, v);
+    civ.tier[v] = 8;
+    expect(defenseMul(civ, v)).toBeGreaterThan(d4 * 1.35);
+    // Each size adds to the art: more domes, then the Iron Tower, then the outer wall.
+    const px = (size: number) => cityArt("vorsk", size, 1, 0, { season: 1 });
+    expect(px(8).w).toBeGreaterThan(px(7).w);
+    expect(px(7).h).toBeGreaterThan(px(5).h);
+  });
+
+  it("celebrate the Day of the Iron North once a year in their great towns", () => {
+    const civ = makeCiv();
+    const v = civ.foundCity(People.Vorsk, 64, 20, 600);
+    civ.tier[v] = 5;
+    civ.happiness[v] = 0.5;
+    civ.morale[v] = 1;
+    const parades = () => civ.chronicle.filter((e) => e.kind === "parade").length;
+    // Mid-year: nothing.
+    civ.tick = 1200 * 2 + 300;
+    civ.dayOfTheIronNorth(v);
+    expect(parades()).toBe(0);
+    // The first city update of a new year: the parade, and the town swells with pride.
+    civ.tick = 1200 * 3 + 10;
+    civ.dayOfTheIronNorth(v);
+    expect(parades()).toBe(1);
+    expect(civ.chronicle.find((e) => e.kind === "parade")!.text).toContain("Iron North");
+    expect(civ.happiness[v]).toBeCloseTo(0.6);
+    expect(civ.morale[v]).toBeCloseTo(1.1);
+    // A small town holds no parade.
+    civ.tier[v] = 3;
+    civ.tick = 1200 * 4 + 10;
+    civ.dayOfTheIronNorth(v);
+    expect(parades()).toBe(1);
   });
 });

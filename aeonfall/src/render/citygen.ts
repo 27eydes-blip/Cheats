@@ -326,6 +326,8 @@ class Gen {
     for (let xx = x; xx < x + w; xx += 2) r.set(xx, y + 1, P[RL], K.Detail);
   }
 
+  /** The town's real size tier (1–8): past 5 the art keeps tier 5's style on a wider footprint. */
+  readonly size: number;
   constructor(readonly style: CityStyle, readonly tier: number, readonly R: number, readonly rnd: () => number,
     readonly dir: number, w: number, h: number, readonly ax: number, readonly ay: number, o: ArtOpts) {
     this.r = new Raster(w, h);
@@ -338,6 +340,7 @@ class Gen {
     this.lod = !!o.lod;
     this.fill = o.fill ?? 1;
     this.built = o.built ?? null;
+    this.size = Math.max(tier, Math.min(8, o.size ?? tier));
     this.art = {
       w, h, px: this.r.px, ax, ay, lights: [], smoke: [], flags: [], boats: [], crops: [], palms: [], laundry: [],
       fountains: [], bunting: [], avenue: null, streets: [], beasts: [], specials: [], districts: {}, px2: null, crowd: [], parade: null, footprints: [],
@@ -1778,8 +1781,19 @@ function stall(g: Gen, sx: number, sy: number) {
 }
 
 /** Market stalls along the plaza's south edge (the bazaar). */
-function stalls(g: Gen, t: Town, n: number) {
+function stalls(g: Gen, t: Town, n: number, gap = 0) {
   const p = t.plaza;
+  if (gap > 0) {
+    // Two rows either side of an open middle (a monument stands there).
+    const side = Math.floor((p.x1 - p.x0 + 1 - gap) / 2 / 9);
+    const m = Math.min(n >> 1 || 1, side);
+    for (let k = 0; k < m; k++) {
+      stall(g, g.ax - (gap >> 1) - 7 - k * 10, p.y1 - 1);
+      stall(g, g.ax + (gap >> 1) + k * 10, p.y1 - 1);
+    }
+    if (m) g.art.specials.push("market");
+    return;
+  }
   const fit = Math.floor((p.x1 - p.x0 - 2) / 10);
   const m = Math.min(n, fit);
   // Centred row, leaving the middle open for the avenue.
@@ -1891,7 +1905,7 @@ function layoutTidewrights(g: Gen) {
   t.streets();
   g.flag(ax + 3, t.plaza.y1 - 1, 9, true);
   placeLandmarks(g, t);
-  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
+  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier, tier >= 2 ? 20 : 0);
   t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
   t.o.filler = (x, y, w) => { if (g.rnd() < 0.5) gapTree(g)(x, y, w); };
   t.fill();
@@ -1966,7 +1980,7 @@ function layoutGreenfolk(g: Gen) {
   // A leaf banner on the clearing's edge.
   g.flag(t.plaza.x1 - 3, t.plaza.y1, 9, tier >= 3);
   placeLandmarks(g, t);
-  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
+  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier, tier >= 2 ? 20 : 0);
   t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
   t.o.filler = gapTree(g);
   t.fill();
@@ -2332,7 +2346,7 @@ function layoutGildborn(g: Gen) {
   g.flag(p.x1 - 3, p.y1, 11, true);
   g.flag(p.x0 + 2, p.y1, 11, true);
   placeLandmarks(g, t);
-  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
+  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier, tier >= 2 ? 20 : 0);
   t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
   t.o.filler = (x, y, w) => { if (g.rnd() < 0.6) gapTree(g)(x, y, w); };
   t.fill();
@@ -2369,7 +2383,7 @@ function layoutLumenari(g: Gen) {
   if (!g.lod) g.art.lights.push({ x: ox, y: oy - tall - 1, c: "#7ad8ff", r: 4 });
   g.flag(p.x1 - 3, p.y1, 10, true);
   placeLandmarks(g, t);
-  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
+  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier, tier >= 2 ? 20 : 0);
   t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
   t.o.filler = (x, y, w) => { if (g.rnd() < 0.4) gapTree(g)(x, y, w); };
   t.fill();
@@ -2447,7 +2461,7 @@ function layoutCloudsworn(g: Gen) {
   });
   if (!g.lod) g.art.lights.push({ x: cx, y: cy - levels * 6 - 2, c: "#ffd27a", r: 3 });
   placeLandmarks(g, t);
-  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
+  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier, tier >= 2 ? 20 : 0);
   t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
   t.o.filler = () => {};
   t.fill();
@@ -2519,6 +2533,49 @@ function tentRoof(g: Gen, cx: number, y: number, hw: number): number {
   return y - H - 4;
 }
 
+/** The Vorsk emblem, a small gold snowflake (3×3), centred on (x, y). */
+function flake(g: Gen, x: number, y: number) {
+  const c = g.P[AC];
+  for (const [dx, dy] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1]]) g.r.set(x + dx, y + dy, c, K.Detail);
+}
+
+/**
+ * The heroes' square: a bronze-dark statue of the ruler in a long coat and fur hat, one arm
+ * raised over the city, on a stepped plinth with a gold plaque, an eternal flame either side.
+ * (x, base): the foot of the plinth.
+ */
+function rulerStatue(g: Gen, x: number, base: number) {
+  const r = g.r;
+  const dark = g.P[OUT];
+  const body = g.P[WD];
+  const lit = g.P[WM];
+  // Stepped plinth.
+  r.rect(x - 5, base - 2, 11, 2, g.P[WL], K.Wall);
+  r.rect(x - 4, base - 7, 9, 5, g.P[WM], K.Wall);
+  r.rect(x - 4, base - 7, 1, 5, g.P[WL], K.Wall);
+  r.rect(x + 4, base - 7, 1, 5, g.P[WD], K.Wall);
+  r.rect(x - 1, base - 5, 3, 1, g.P[AC], K.Detail); // gold plaque
+  // The figure: a long flared coat, shoulders, a fur hat, the right arm raised high.
+  const f = base - 7;
+  r.rect(x - 2, f - 4, 5, 4, body, K.Detail);
+  r.rect(x - 3, f - 2, 7, 2, body, K.Detail);
+  r.rect(x - 2, f - 9, 5, 5, body, K.Detail);
+  r.rect(x - 2, f - 9, 1, 9, lit, K.Detail);
+  r.rect(x - 1, f - 12, 3, 3, lit, K.Detail); // head
+  r.rect(x - 2, f - 13, 5, 2, dark, K.Detail); // fur hat
+  for (let k = 0; k < 6; k++) r.set(x + 3 + (k >> 1), f - 9 - k, body, K.Detail); // raised arm
+  r.set(x + 6, f - 15, lit, K.Detail);
+  r.rect(x - 3, f - 8, 1, 5, body, K.Detail); // the other arm at his side
+  r.rect(x - 2, f - 6, 5, 1, g.P[RM], K.Detail); // a red sash
+  // Eternal flames in dark bowls.
+  for (const fx of [x - 7, x + 7]) {
+    r.rect(fx - 2, base - 2, 5, 2, dark, K.Wall);
+    r.rect(fx - 1, base - 4, 3, 2, hexU32(SH.fire[0]), K.Detail);
+    r.set(fx, base - 5, hexU32(SH.fire[1]), K.Detail);
+    r.set(fx, base - 4, hexU32(SH.fire[1]), K.Detail);
+  }
+}
+
 /** A white-walled chapel with a red roof band and one onion dome, standing in a gap of a row. */
 function vorskChapel(g: Gen) {
   return (x: number, y: number, w: number): boolean => {
@@ -2566,34 +2623,66 @@ function layoutVorsk(g: Gen) {
       const mx = hall.x + (hall.w >> 1);
       const mh = 8 + tier * 2;
       const tones = domeTones(g);
+      const size = g.size;
       const bigW = 9 + 2 * Math.min(2, tier >> 1);
-      const lampY = top - 3 - Math.round(bigW * 1.3) - 5 - mh;
+      // A metropolis raises the Iron Tower on its hall: stepped tiers of lit offices, a small
+      // gold dome and a long spire. An Iron Capital adds another tier.
+      const steps: [number, number][] = size >= 8 ? [[25, 12], [21, 11], [17, 10], [13, 9], [9, 8], [5, 6]] : size >= 7 ? [[21, 11], [17, 10], [13, 9], [9, 8], [5, 6]] : [];
+      const stepH = steps.reduce((a, [, h]) => a + h, 0);
+      const crownW = steps.length ? 7 : bigW;
+      const spire = steps.length ? mh + 6 : mh;
+      const lampY = top - stepH - 3 - Math.round(crownW * 1.3) - 5 - spire;
       g.post.push(() => {
         if (g.lod) return;
-        // Onion domes on the roof: a great gold one in the middle, coloured ones at the ends.
+        const r = g.r;
+        // Onion domes on the roof: coloured ones at the ends, more of them as the city grows.
         const sideW = hall.w >= 26 ? 7 : 5;
         onionDome(g, hall.x + 4, top, sideW, tones[1]);
         onionDome(g, hall.x + hall.w - 5, top, sideW, tones[2], true);
-        if (hall.w >= 28) {
+        if (hall.w >= 28 || size >= 6) {
           onionDome(g, hall.x + 9, top, 5, tones[3]);
           onionDome(g, hall.x + hall.w - 10, top, 5, tones[1], true);
         }
-        const tip = onionDome(g, mx, top, bigW, tones[0]);
+        let tip: number;
+        if (steps.length) {
+          let y = top;
+          for (const [w, h] of steps) {
+            const x0 = mx - (w >> 1);
+            r.rect(x0, y - h, w, h, g.P[WM], K.Wall);
+            r.rect(x0, y - h, 1, h, g.P[WL], K.Wall);
+            r.rect(x0 + w - 1, y - h, 1, h, g.P[WD], K.Wall);
+            r.rect(x0 - 1, y - h, w + 2, 1, g.P[WL], K.Wall); // cornice
+            for (let wy = y - h + 2; wy < y - 1; wy += 2) for (let wx = x0 + 2; wx < x0 + w - 2; wx += 2) r.set(wx, wy, g.P[WIN], K.Wall);
+            r.set(x0 - 1, y - h - 1, g.P[AC], K.Detail);
+            r.set(x0 + w, y - h - 1, g.P[AC], K.Detail);
+            y -= h;
+          }
+          // A red banner down the tower's face.
+          r.rect(mx - 1, top - stepH + 3, 3, Math.min(14, stepH - 6), g.P[RM], K.Detail);
+          tip = onionDome(g, mx, y, crownW, tones[0]);
+        } else tip = onionDome(g, mx, top, bigW, tones[0]);
         // From its tip a tall gold spire, a red lamp at the top.
-        g.r.line(mx, tip, mx, tip - mh, g.P[AC], K.Detail);
-        for (let k = 3; k < mh; k += 4) g.r.set(mx - 1, tip - k, g.P[AC], K.Detail), g.r.set(mx + 1, tip - k, g.P[AC], K.Detail);
-        g.r.set(mx, tip - mh - 1, g.P[RL], K.Detail);
+        r.line(mx, tip, mx, tip - spire, g.P[AC], K.Detail);
+        for (let k = 3; k < spire; k += 4) r.set(mx - 1, tip - k, g.P[AC], K.Detail), r.set(mx + 1, tip - k, g.P[AC], K.Detail);
+        r.set(mx, tip - spire - 1, g.P[RL], K.Detail);
         // A long red banner down the front of the hall.
-        g.r.rect(mx - 2, hall.y - hall.h + 2, 4, Math.max(4, hall.h - 5), g.P[RM], K.Detail);
-        g.r.rect(mx - 1, hall.y - hall.h + 3, 2, 2, g.P[TRIM], K.Detail);
+        r.rect(mx - 2, hall.y - hall.h + 2, 5, Math.max(6, hall.h - 4), g.P[RM], K.Detail);
+        r.rect(mx + 2, hall.y - hall.h + 2, 1, Math.max(6, hall.h - 4), g.P[RD], K.Detail);
+        flake(g, mx, hall.y - hall.h + 5);
+        // A long red slogan banner across the front, its words in pale letters.
+        const sy = hall.y - hall.h + 1;
+        r.rect(hall.x + 2, sy - 2, hall.w - 4, 3, g.P[RM], K.Detail);
+        r.rect(hall.x + 2, sy, hall.w - 4, 1, g.P[RD], K.Detail);
+        for (let x = hall.x + 4; x < hall.x + hall.w - 4; x++) if ((x - hall.x) % 6 !== 5 && Math.abs(x - mx) > 3) r.set(x, sy - 1, g.P[TRIM], K.Detail);
+        flake(g, mx, sy - 1);
       });
-      if (!g.lod) g.art.lights.push({ x: mx, y: lampY, c: "#ff3a2a", r: 2 });
+      if (!g.lod) g.art.lights.push({ x: mx, y: lampY, c: "#ff3a2a", r: steps.length ? 3 : 2 });
       g.flag(hall.x + 2, top, 8, true);
       g.flag(hall.x + hall.w - 3, top, 8, true);
     }
   }
   placeLandmarks(g, t);
-  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
+  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier, tier >= 2 ? 20 : 0);
   t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
   const chapel = vorskChapel(g);
   t.o.filler = (x, y, w) => {
@@ -2602,6 +2691,31 @@ function layoutVorsk(g: Gen) {
   };
   t.fill();
   lamps(g, t);
+  // The heroes' square: the ruler's statue and eternal flames on the plaza, red banners on
+  // poles all down the parade avenue to the gate.
+  if (tier >= 2 && !g.lod) {
+    const p = t.plaza;
+    // The statue stands at the south edge of the square, between the two rows of stalls,
+    // facing down the avenue.
+    const sb = p.y1;
+    g.post.push(() => rulerStatue(g, ax, sb));
+    g.art.lights.push({ x: ax - 7, y: sb - 4, c: "#ff8a30", r: 1.5 }, { x: ax + 7, y: sb - 4, c: "#ff8a30", r: 1.5 });
+    const y1 = t.lines[t.lines.length - 1] - 4;
+    g.post.push(() => {
+      // A pair of slim banner poles at every street crossing below the square (not one
+      // continuous column): pole, gold finial, a short red pennant hanging outward.
+      for (const y of t.lines) {
+        if (y <= p.y1 + 6 || y > y1) continue;
+        for (const px of [ax - (av >> 1) - 5, ax + (av >> 1) + 5]) {
+          g.r.rect(px, y - 8, 1, 7, g.P[OUT], K.Detail);
+          g.r.set(px, y - 9, g.P[AC], K.Detail);
+          const bx = px < ax ? px - 2 : px + 1;
+          g.r.rect(bx, y - 7, 2, 4, g.P[RM], K.Detail);
+          g.r.set(bx + (px < ax ? 0 : 1), y - 3, g.P[RL], K.Detail);
+        }
+      }
+    });
+  }
   if (tier >= 1) {
     // The star fort: an eight-sided wall of dark iron-grey concrete, five pixels thick with iron
     // spikes along the top and a blood-red band, a great bastion at every corner and a guard
@@ -2630,13 +2744,16 @@ function layoutVorsk(g: Gen) {
     const th = 13 + Math.min(4, tier) * 3; // bastion height
     const southH = 10 + Math.min(3, tier); // bastions and gate towers in front of the town
     // Smokestacks of the war works just outside the north wall.
-    const stacks: [number, number][] = [pts[5], pts[6]].map(([x, y]) => [Math.round(x + (ax - x) * 0.45), Math.round(y - 4)]);
+    const stackAt = g.size >= 7 ? [0.3, 0.6] : g.size >= 6 ? [0.45, 0.75] : [0.45];
+    const stacks: [number, number][] = [];
+    for (const [x, y] of [pts[5], pts[6]]) for (const f of stackAt) stacks.push([Math.round(x + (ax - x) * f), Math.round(y - 4)]);
     const stackH = 16 + tier * 3;
     /** A red banner with a pale bar, hanging from (x, y). */
     const banner = (x: number, y: number, w: number, h: number) => {
       r.rect(x, y, w, h, red, K.Detail);
       r.rect(x + w - 1, y, 1, h, redD, K.Detail);
       r.rect(x, y + 1, w, 1, pale, K.Detail);
+      if (w >= 5 && h >= 7) flake(g, x + (w >> 1), y + 4); // the gold snowflake of the north
       for (let k = 0; k < w; k += 2) r.set(x + k, y + h, red, K.Detail); // swallow-tail fringe
     };
     /** A squat guard tower with a spiked parapet and a red lamp. */
@@ -2654,8 +2771,33 @@ function layoutVorsk(g: Gen) {
     };
     g.post.push(() => {
       // Barbed wire around it all, on iron posts.
-      const wx = rx + 9;
-      const wy = ry + 8;
+      const outer = g.size >= 8;
+      const wx = rx + (outer ? 17 : 9);
+      const wy = ry + (outer ? 15 : 8);
+      if (outer) {
+        // An Iron Capital stands inside a second, outer wall with its own towers.
+        const ox = rx + 9;
+        const oy = ry + 8;
+        const n0 = Math.round(2 * Math.PI * Math.max(ox, oy));
+        for (let s = 0; s < n0; s++) {
+          const a = (s / n0) * Math.PI * 2;
+          const x = Math.round(ax + Math.cos(a) * ox);
+          const y = Math.round(cy + Math.sin(a) * oy);
+          if (y > cy && Math.abs(x - ax) <= 6) continue;
+          if (s % 5 < 3) r.set(x, y - 3, wl, K.Wall);
+          r.set(x, y - 2, wall, K.Wall);
+          r.set(x, y - 1, redD, K.Wall);
+          r.set(x, y, wd, K.Wall);
+        }
+        for (let k = 0; k < 16; k++) {
+          const a = ((k + 0.25) / 16) * Math.PI * 2;
+          const x = Math.round(ax + Math.cos(a) * ox);
+          const y = Math.round(cy + Math.sin(a) * oy);
+          if (y > cy && Math.abs(x - ax) <= 12) continue;
+          if (y < cy - oy * 0.7 && Math.abs(x - ax) < rx * 0.6) continue; // the war works stand there
+          tower(x, y, 2, 7, 2);
+        }
+      }
       const n = Math.round(2 * Math.PI * Math.max(wx, wy));
       for (let s = 0; s < n; s++) {
         const a = (s / n) * Math.PI * 2;
@@ -2741,8 +2883,8 @@ const LAYOUT: Record<CityStyle, (g: Gen) => void> = {
 function makeGen(style: CityStyle, tier: number, variant: number, dir: number, opts: ArtOpts): Gen {
   // Great cities and metropolises keep their capital's look on a wider footprint.
   const R = TIER_R[Math.max(tier, Math.min(8, opts.size ?? tier))];
-  const top = style === "ashborn" || style === "gloamkin" ? 40 + tier * 6 : style === "vorsk" ? 56 : 44;
-  const side = style === "tidewrights" || style === "saltreavers" ? R * 2 + 20 : style === "gloamkin" || style === "vorsk" ? 44 : 30;
+  const top = style === "ashborn" || style === "gloamkin" ? 40 + tier * 6 : style === "vorsk" ? 72 : 44;
+  const side = style === "tidewrights" || style === "saltreavers" ? R * 2 + 20 : style === "gloamkin" ? 40 : style === "vorsk" ? 54 : 30;
   const w = R * 2 + side * 2;
   const h = R * 2 + side * 2 + top;
   return new Gen(style, tier, R, rand(variant * 7919 + tier * 104729 + style.length * 31 + 1), dir, w, h, Math.floor(w / 2), top + side + R, opts);

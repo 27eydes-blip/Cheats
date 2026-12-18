@@ -861,6 +861,24 @@ export class Civ {
     }
   }
 
+  /**
+   * Once a year, the Day of the Iron North: every Vorsk capital (or bigger) holds a parade of
+   * soldiers, tanks and the Red Air before the ruler. The Vorsk towns of that nation swell with
+   * pride (happiness and war will up).
+   */
+  dayOfTheIronNorth(c: number): void {
+    const t = this.tick;
+    if (this.tier[c] < 5 || this.ruler[c] !== People.Vorsk) return;
+    if (Math.floor(t / TICKS_PER_YEAR) === Math.floor((t - CITY_PERIOD) / TICKS_PER_YEAR)) return;
+    if (t < TICKS_PER_YEAR) return;
+    this.log("parade", `The Day of the Iron North! Soldiers, tanks and the Red Air parade through ${this.name(c)} before ${this.leaderName(c)}. The north roars with pride.`, c);
+    for (let k = 0; k < MAX_CITIES; k++) {
+      if (!this.alive[k] || this.ruler[k] !== People.Vorsk || !(k === c || this.politics.cityPol[k] === this.politics.cityPol[c])) continue;
+      this.happiness[k] = Math.min(1, this.happiness[k] + 0.1);
+      this.morale[k] = Math.min(1.2, this.morale[k] + 0.1);
+    }
+  }
+
   updateTier(c: number): void {
     const p = this.pop[c];
     // Hamlet, village, town, city; the largest city of a people is its capital; past 450 souls a
@@ -887,6 +905,7 @@ export class Civ {
     const k = c * NR;
     const res = this.res;
     const p = this.people[c];
+    if (p === People.Vorsk) this.dayOfTheIronNorth(c);
     const P = PEOPLES[p];
     const S = P.skills;
     const pop = this.pop[c];
