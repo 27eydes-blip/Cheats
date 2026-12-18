@@ -40,9 +40,11 @@ export function leaderboard({ users, calls, meetings, deals, from, to, includeRe
   const rows = users.filter((u) => u.role === 'caller' || calls.some((c) => c.user_id === u.id)).map((u) => {
     const myCalls = calls.filter((c) => c.user_id === u.id);
     const wk = myCalls.filter((c) => inRange(c.created_at));
-    const booked = meetings.filter((m) => m.booked_by === u.id && inRange(m.created_at));
-    const mine = meetings.filter((m) => m.booked_by === u.id && inRange(m.starts_at) && m.starts_at < now && m.status !== 'canceled');
-    const held = mine.filter((m) => m.status === 'held').length;
+    // canceled meetings don't count as booked, same as the Leaderboard
+    const booked = meetings.filter((m) => m.booked_by === u.id && m.status !== 'canceled' && inRange(m.created_at));
+    // show rate: of the meetings an owner has marked held or no-show (a meeting not marked yet is not a no-show)
+    const marked = meetings.filter((m) => m.booked_by === u.id && inRange(m.starts_at) && (m.status === 'held' || m.status === 'no_show'));
+    const held = marked.filter((m) => m.status === 'held').length;
     const closed = deals.filter((d) => d.caller_id === u.id && inRange(d.closed_at));
     const goal = u.daily_goal || CALLER_GOALS.dailyCalls;
     const today = dayKey(now, TZ);
@@ -52,7 +54,7 @@ export function leaderboard({ users, calls, meetings, deals, from, to, includeRe
       conversations: wk.filter((c) => c.conversation).length,
       meetingsBooked: booked.length,
       meetingsHeld: held,
-      showRate: mine.length ? Math.round((100 * held) / mine.length) : null,
+      showRate: marked.length ? Math.round((100 * held) / marked.length) : null,
       closed: closed.length,
       closeRate: held ? Math.round((100 * closed.length) / held) : null,
       callsToday: myCalls.filter((c) => dayKey(c.created_at, TZ) === today).length,

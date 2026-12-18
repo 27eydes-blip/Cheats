@@ -29,14 +29,14 @@ export function badges({ life, best, streak }) {
   const list = [
     ['first-dial', 'First dial', 'Make your first call.', life.dials >= 1],
     ['first-talk', 'Ice breaker', 'Have your first conversation.', life.conversations >= 1],
-    ['first-book', 'On the board', 'Book your first audit.', life.booked >= 1],
-    ['first-close', 'Money maker', 'An audit you booked became a client.', life.closed >= 1],
+    ['first-book', 'On the board', 'Book your first meeting.', life.booked >= 1],
+    ['first-close', 'Money maker', 'A meeting you booked became a client.', life.closed >= 1],
     ['day-100', 'Century', 'Make 100 dials in one day.', best.dials >= 100],
-    ['day-3-book', 'Hat trick', 'Book 3 audits in one day.', best.booked >= 3],
+    ['day-3-book', 'Hat trick', 'Book 3 meetings in one day.', best.booked >= 3],
     ['streak-5', 'On fire', 'Hit your daily goal 5 days in a row.', streak >= 5],
     ['streak-20', 'Unstoppable', 'Hit your daily goal 20 days in a row.', streak >= 20],
     ['life-1000', 'Thousand club', 'Make 1,000 dials.', life.dials >= 1000],
-    ['life-25-book', 'Calendar filler', 'Book 25 audits.', life.booked >= 25],
+    ['life-25-book', 'Calendar filler', 'Book 25 meetings.', life.booked >= 25],
   ];
   return list.map(([id, name, desc, earned]) => ({ id, name, desc, earned }));
 }

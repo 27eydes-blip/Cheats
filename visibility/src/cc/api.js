@@ -3,7 +3,7 @@
 
 import { json, readJson, HttpError, str, isWriteLimit, WRITE_LIMIT_MESSAGE, EMAIL_RE, randomToken } from '../http.js';
 import { requireUser, login, logout, changePassword, hashPassword, passwordProblem, renewSession } from './auth.js';
-import { STATUSES, OUTCOMES, RETRY_MS, completeLead } from './constants.js';
+import { STATUSES, OWNER_STATUSES, STATUS_LABELS, OUTCOMES, RETRY_MS, completeLead } from './constants.js';
 import { scoreLead, cityKey, REQUIRED_FOR } from './queue.js';
 import { leadsFromCsv } from './csv.js';
 import { openSlots, ics, zonedToUtc } from './calendar.js';
@@ -203,7 +203,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const renewed = await renewSession(req, env, me);
     return json({
       ok: true, user: { ...me, must_change_pw: undefined, session_keep: undefined, session_expires: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead, brief: MEETINGS.closingBrief, briefRetired: MEETINGS.closingBriefRetired }, callingHours: CALLING_HOURS, script: callScript(), packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
+      config: { statuses: STATUSES, ownerStatuses: OWNER_STATUSES, statusLabels: STATUS_LABELS, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead, brief: MEETINGS.closingBrief, briefRetired: MEETINGS.closingBriefRetired }, callingHours: CALLING_HOURS, script: callScript(), packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
     }, 200, renewed);
   }
@@ -260,7 +260,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const sets = [], args = [];
     if (b.status !== undefined) {
       if (!STATUSES.includes(b.status)) throw new HttpError(400, 'Unknown status.');
-      if (['Meeting Held', 'Closed Won'].includes(b.status) && !admin) throw new HttpError(403, 'Only admins mark meetings held or deals won.');
+      if (OWNER_STATUSES.includes(b.status) && !admin) throw new HttpError(403, 'Only owners mark a meeting held, won or lost.');
       sets.push('status = ?'); args.push(b.status);
     }
     for (const [k, n] of [['owner', 120], ['email', 200], ['website', 300], ['city', 80], ['industry', 80], ['business', 160]]) if (typeof b[k] === 'string') { sets.push(`${k} = ?`); args.push(str(b[k], n) || null); }
@@ -316,16 +316,17 @@ export async function handleCc(req, env, ctx, deps = {}) {
     }
     if (contactEmail && !EMAIL_RE.test(contactEmail)) throw new HttpError(400, 'That email does not look right.');
     let callbackAt = null;
-    if (o.needsTime) {
+    // the time is optional; one that is given must be within the next 90 days
+    if (o.askTime && b.callbackAt != null && b.callbackAt !== '') {
       callbackAt = int(b.callbackAt);
-      if (!Number.isFinite(callbackAt) || callbackAt < now() - 60e3 || callbackAt > now() + 90 * 86400e3) throw new HttpError(400, 'Pick a callback time within the next 90 days.');
+      if (!Number.isFinite(callbackAt) || callbackAt < now() - 60e3 || callbackAt > now() + 90 * 86400e3) throw new HttpError(400, 'Pick a callback time within the next 90 days, or leave it empty.');
     }
     const t = now();
     const stmts = [
       env.DB.prepare('INSERT INTO calls (lead_id, user_id, outcome, conversation, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, b.outcome, o.conversation ? 1 : 0, t),
       env.DB.prepare(`UPDATE leads SET status = ?, last_called_at = ?, call_count = call_count + 1, callback_at = ?, locked_by = NULL, locked_until = NULL, updated_at = ?,
         assigned_to = CASE WHEN ? THEN ? ELSE assigned_to END, owner = COALESCE(?, owner), contact_role = COALESCE(?, contact_role), email = COALESCE(?, email) WHERE id = ?`)
-        .bind(o.status, t, callbackAt, t, o.needsTime ? 1 : 0, me.id, contactName || null, contactRole || null, contactEmail || null, lead.id),
+        .bind(o.status, t, callbackAt, t, o.askTime ? 1 : 0, me.id, contactName || null, contactRole || null, contactEmail || null, lead.id),
     ];
     if (o.addsDnc && lead.phone_norm) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(lead.phone_norm, 'Asked not to be called (on a call)', me.id, t));
     if (note) stmts.push(env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, 1, t));
@@ -347,7 +348,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     if (!pn) throw new HttpError(400, 'Enter a 10-digit phone number.');
     const added = await env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(pn, str(b.reason, 200) || null, me.id, now()).run();
     if (added.meta?.changes) await log('dnc_added', pn, str(b.reason, 200) || null);
-    await env.DB.prepare("UPDATE leads SET status = 'Closed Lost', updated_at = ? WHERE phone_norm = ? AND status NOT IN ('Closed Won', 'Closed Lost')").bind(now(), pn).run();
+    await env.DB.prepare("UPDATE leads SET status = 'Do Not Call', updated_at = ? WHERE phone_norm = ? AND status NOT IN ('Closed Won', 'Do Not Call')").bind(now(), pn).run();
     return json({ ok: true });
   }
   if (at(/^\/dnc\/(\d{10})$/) && m === 'DELETE') {
@@ -777,11 +778,11 @@ async function nextLead(env, me, admin, skip) {
       AND (l.assigned_to = ?1 OR (?6 = 1 AND l.assigned_to IS NULL))
       AND (l.locked_by IS NULL OR l.locked_by = ?1 OR l.locked_until < ?2)
       AND l.id <> ?3
-      AND (l.status <> 'Callback' OR l.callback_at <= ?2 + 900000)
+      AND (l.status <> 'Callback' OR l.callback_at <= ?2 + 900000 OR (l.callback_at IS NULL AND (l.last_called_at IS NULL OR l.last_called_at < ?2 - ?7)))
       AND (l.status = 'Callback' OR l.last_called_at IS NULL
            OR (l.status = 'No Answer' AND l.last_called_at < ?2 - ?4) OR (l.status = 'Called' AND l.last_called_at < ?2 - ?5))
     ORDER BY CASE l.status WHEN 'Callback' THEN 0 WHEN 'New' THEN 1 ELSE 2 END, l.callback_at, l.last_called_at, l.id LIMIT 300`)
-    .bind(me.id, t, skip, RETRY_MS['No Answer'], RETRY_MS.Called, ownList ? 0 : 1).all();
+    .bind(me.id, t, skip, RETRY_MS['No Answer'], RETRY_MS.Called, ownList ? 0 : 1, RETRY_MS.Callback).all();
   // cities where a lead in the same niche got to a meeting or a sale
   const niches = [...new Set(results.map((l) => String(l.industry || '').trim().toLowerCase()))];
   const winCities = new Set();

@@ -37,14 +37,12 @@ export function scoreLead(l, w, ctx) {
   if (ctx.winCities && ctx.winCities.has(cityKey(l))) { s += W.cityWin; why.push(`We already have a client meeting in ${l.city}`); }
   if (l.status === 'New' && !l.call_count) { s += W.fresh; why.push('Never called'); }
   if (l.status === 'No Answer') { s += W.perNoAnswer * Math.max(1, l.call_count || 1); why.push(`${l.call_count || 1} call${(l.call_count || 1) === 1 ? '' : 's'} with no answer`); }
-  if (l.status === 'Called') { s += W.talkedBefore; why.push('Talked before, said not now'); }
+  if (l.status === 'Called') { s += W.talkedBefore; why.push('Said maybe later last time'); }
   return { score: Math.round(s), why };
 }
 
 // what the caller must fill in for each result (checked on the server and shown in the form).
 // Tristan, 2026-12-18: the Log the call boxes (who, role, email, notes) are optional for every
 // result; only Meeting booked asks for more (its own form, MEETINGS.closingBrief in config.js).
-// A callback still needs its time.
-export const REQUIRED_FOR = {
-  callback: ['callbackAt'],
-};
+// The callback time is optional too (Tristan, same day).
+export const REQUIRED_FOR = {};

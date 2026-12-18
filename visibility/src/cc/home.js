@@ -2,7 +2,7 @@
 // Callers get only their own numbers, earnings and weekly goal: nothing about anyone else.
 
 import { CALLER_GOALS, MEETINGS, PACKAGES } from '../config.js';
-import { ratesFor, ratesText } from './commission.js';
+import { ratesFor, ratesText, ensureCommissionSchema } from './commission.js';
 import { ensureStripeSchema } from '../stripe.js';
 import { localDate, zonedToUtc } from './calendar.js';
 import { leaderboard, weekStart, streak } from './stats.js';
@@ -13,6 +13,9 @@ import { completeLead } from './constants.js';
 const TZ = MEETINGS.timezone;
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
 const CALLABLE = "('New', 'Called', 'No Answer', 'Callback')";
+// "leads left to call" counts exactly what the To Call list shows: complete leads not on the do-not-call list
+const TO_CALL = (a = '') => `${a}status IN ${CALLABLE} AND ${completeLead(a.replace('.', ''))} AND ${a}phone_norm NOT IN (SELECT phone_norm FROM dnc)`;
+const live = (m) => m.status !== 'canceled'; // a canceled meeting does not count as booked
 export const LOW_LEADS = 20; // a caller with fewer callable leads than this needs a new batch
 
 export function dayBounds(now) {
@@ -28,16 +31,17 @@ export async function homeData(env, me, now = Date.now()) {
   const { start: today, end: tomorrow } = dayBounds(now);
   const wk = weekStart(now), mon = monthStart(now);
   const all = (sql, ...a) => env.DB.prepare(sql).bind(...a).all().then((r) => r.results);
+  await ensureCommissionSchema(env); // deal_terms: the monthly price each client actually signed at
   const [users, calls, meetings, deals] = await Promise.all([
     all('SELECT u.id, u.name, u.role, u.daily_goal, u.active, u.created_at, n.niche FROM users u LEFT JOIN caller_niches n ON n.user_id = u.id'),
     all('SELECT user_id, outcome, conversation, created_at FROM calls WHERE created_at >= ?', Math.min(wk, today - 400 * 86400e3)),
-    all('SELECT m.id, m.booked_by, m.starts_at, m.status, m.created_at, l.business FROM meetings m JOIN leads l ON l.id = m.lead_id WHERE m.created_at >= ? OR m.starts_at >= ?', Math.min(wk, mon), today),
-    all('SELECT caller_id, amount_cents, package, closed_at FROM deals WHERE closed_at >= ?', Math.min(wk, mon)),
+    all('SELECT m.id, m.booked_by, m.starts_at, m.status, m.created_at, l.business FROM meetings m JOIN leads l ON l.id = m.lead_id WHERE m.created_at >= ? OR m.starts_at >= ?', Math.min(wk, mon), Math.min(mon, today)),
+    all('SELECT d.caller_id, d.amount_cents, d.package, d.closed_at, t.monthly_cents FROM deals d LEFT JOIN deal_terms t ON t.deal_id = d.id WHERE d.closed_at >= ?', Math.min(wk, mon)),
   ]);
   const active = users.filter((u) => u.active);
   const board = leaderboard({ users: active, calls, meetings, deals, from: wk, to: now + 1, includeRevenue: false, now });
   const team = {
-    weekBooked: meetings.filter((m) => m.created_at >= wk && m.booked_by).length,
+    weekBooked: meetings.filter((m) => m.created_at >= wk && m.booked_by && live(m)).length,
     weekGoal: CALLER_GOALS.weeklyMeetings * Math.max(1, active.filter((u) => u.role === 'caller').length),
   };
   const upcoming = (mine) => meetings.filter((m) => m.status === 'booked' && m.starts_at >= now && (!mine || m.booked_by === me.id))
@@ -47,9 +51,9 @@ export async function homeData(env, me, now = Date.now()) {
   if (!admin) {
     const mineToday = calls.filter((c) => c.user_id === me.id && c.created_at >= today && c.created_at < tomorrow);
     const goal = active.find((u) => u.id === me.id)?.daily_goal || CALLER_GOALS.dailyCalls;
-    const callbacks = (await all(`SELECT id, business, phone_norm, callback_at, timezone FROM leads WHERE assigned_to = ? AND status = 'Callback' AND callback_at < ? ORDER BY callback_at LIMIT 25`, me.id, tomorrow))
-      .map((l) => ({ id: l.id, business: l.business, phone: fmtPhone(l.phone_norm), callbackAt: l.callback_at, overdue: l.callback_at < now, timezone: l.timezone }));
-    const openLeads = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to = ? AND status IN ${CALLABLE}`).bind(me.id).first('n')) || 0;
+    const callbacks = (await all(`SELECT id, business, phone_norm, callback_at, timezone FROM leads WHERE assigned_to = ? AND status = 'Callback' AND (callback_at < ? OR callback_at IS NULL) ORDER BY callback_at IS NULL, callback_at LIMIT 25`, me.id, tomorrow))
+      .map((l) => ({ id: l.id, business: l.business, phone: fmtPhone(l.phone_norm), callbackAt: l.callback_at, overdue: l.callback_at != null && l.callback_at < now, timezone: l.timezone }));
+    const openLeads = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to = ? AND ${TO_CALL()}`).bind(me.id).first('n')) || 0;
     await ensureStripeSchema(env);
     // ended = the client's monthly plan was cancelled, so unpaid months will never be owed (Tristan, Dec 15 2026)
     const pays = await all('SELECT x.amount_cents, x.client_paid_at, x.paid_at, p.canceled_at AS ended FROM commissions x LEFT JOIN deal_payments p ON p.deal_id = x.deal_id WHERE x.user_id = ?', me.id);
@@ -74,7 +78,7 @@ export async function homeData(env, me, now = Date.now()) {
       // only their own numbers: no ranks, no other callers' names, no team totals (Tristan, 2026-12-14)
       week: mine ? { calls: mine.calls, conversations: mine.conversations, booked: mine.meetingsBooked } : { calls: 0, conversations: 0, booked: 0 },
       team: {
-        weekBooked: meetings.filter((m) => m.created_at >= wk && m.booked_by === me.id).length,
+        weekBooked: meetings.filter((m) => m.created_at >= wk && m.booked_by === me.id && live(m)).length,
         weekGoal: CALLER_GOALS.weeklyMeetings,
       },
     };
@@ -85,10 +89,12 @@ export async function homeData(env, me, now = Date.now()) {
     const conv = c.filter((x) => x.conversation).length, booked = c.filter((x) => x.outcome === 'booked').length;
     return { dials: c.length, conversations: conv, booked, bookingRate: conv ? Math.round((100 * booked) / conv) : null };
   };
-  const monthMeetings = meetings.filter((m) => m.created_at >= mon);
+  // booked = booked this month and not canceled; held = meetings whose time fell this month, marked held
+  const monthMeetings = meetings.filter((m) => m.created_at >= mon && live(m));
+  const heldMonth = meetings.filter((m) => m.starts_at >= mon && m.starts_at <= now && m.status === 'held').length;
   const monthDeals = deals.filter((d) => d.closed_at >= mon);
   const monthly = (id) => PACKAGES.find((p) => p.id === id)?.monthly || 0;
-  const open = await all(`SELECT assigned_to, COUNT(*) n, SUM(CASE WHEN status IN ${CALLABLE} AND ${completeLead()} THEN 1 ELSE 0 END) callable FROM leads WHERE status IN ${OPEN} GROUP BY assigned_to`);
+  const open = await all(`SELECT assigned_to, COUNT(*) n, SUM(CASE WHEN ${TO_CALL()} THEN 1 ELSE 0 END) callable FROM leads WHERE status IN ${OPEN} GROUP BY assigned_to`);
   const lastCall = await all('SELECT user_id, MAX(created_at) t FROM calls GROUP BY user_id');
   const callers = active.filter((u) => u.role === 'caller').map((u) => {
     const c = calls.filter((x) => x.user_id === u.id);
@@ -97,7 +103,7 @@ export async function homeData(env, me, now = Date.now()) {
       id: u.id, name: u.name, niche: u.niche || null,
       lastActive: lastCall.find((x) => x.user_id === u.id)?.t || null,
       dialsToday: c.filter((x) => x.created_at >= today && x.created_at < tomorrow).length,
-      bookedWeek: meetings.filter((m) => m.booked_by === u.id && m.created_at >= wk).length,
+      bookedWeek: meetings.filter((m) => m.booked_by === u.id && m.created_at >= wk && live(m)).length,
       openLeads: o?.n || 0, callable: o?.callable || 0,
     };
   }).sort((a, b) => b.dialsToday - a.dialsToday || a.name.localeCompare(b.name));
@@ -109,9 +115,10 @@ export async function homeData(env, me, now = Date.now()) {
     today: span(today, tomorrow), week: span(wk),
     pipeline: {
       booked: monthMeetings.length,
-      held: monthMeetings.filter((m) => m.status === 'held').length,
+      held: heldMonth,
       closed: monthDeals.length,
-      newMrr: monthDeals.reduce((s, d) => s + monthly(d.package), 0),
+      // the monthly price each client signed at (the New Year rate where it applied), else the package's
+      newMrr: monthDeals.reduce((s, d) => s + (d.monthly_cents != null ? d.monthly_cents / 100 : monthly(d.package)), 0),
     },
     callers,
     actions: {

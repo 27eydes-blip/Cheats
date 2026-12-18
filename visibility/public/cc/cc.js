@@ -22,6 +22,8 @@ const fill = (n, ...kids) => { put(n, ...kids); return n; };
 const announce = (msg) => { const a = $('#announce'); a.textContent = ''; setTimeout(() => { a.textContent = msg; }, 30); };
 
 let ME = null, CFG = null;
+// a status as /team shows it (the stored name 'Called' is shown as "Maybe Later")
+const statusLabel = (s) => CFG?.statusLabels?.[s] || s;
 const isAdmin = () => ME && ME.role === 'admin';
 // Owners get the same tabs as callers, plus an Owner tab on the far right. LENS says which one is showing:
 // 'caller' for the caller-style tabs (an owner sees their own leads, meetings and numbers, like a caller),
@@ -323,7 +325,7 @@ function passwordForm() {
 
 // ---------- game: daily levels and the level-up pop-up (no ranks or badges on screen) ----------
 const num = (n) => Number(n || 0).toLocaleString('en-US');
-const LEVEL_NAMES = { dials: 'Dials', conversations: 'Conversations', booked: 'Audits booked' };
+const LEVEL_NAMES = { dials: 'Dials', conversations: 'Conversations', booked: 'Meetings booked' };
 function levelMeter(key, lv) {
   const span = Math.max(1, lv.to - lv.from);
   const done = lv.maxed ? 100 : Math.min(100, Math.round((100 * (lv.value - lv.from)) / span));
@@ -404,13 +406,13 @@ function discordLink(force) {
 }
 function card(title, ...kids) { return el('section', { class: 'home-card' }, el('h2', { text: title }), ...kids); }
 function upcomingList(rows, showBooker) {
-  if (!rows.length) return el('p', { class: 'muted m-0', text: 'No audits booked yet.' });
+  if (!rows.length) return el('p', { class: 'muted m-0', text: 'No meetings booked yet.' });
   return el('ul', { class: 'plain-list' }, rows.map((m) => el('li', {}, el('b', { text: m.business }), el('span', { class: 'muted', text: ` · ${fmtTime(m.startsAt)}${showBooker && m.bookedBy ? ` · booked by ${m.bookedBy}` : ''}` }))));
 }
 async function viewHome(view) {
   const h = await api('GET', mine('/home'));
   const caller = h.role !== 'admin';
-  const teamGoal = card(caller ? 'Your goal this week' : 'Team goal this week', meter(h.team.weekBooked, h.team.weekGoal, caller ? 'Audits you booked' : 'Audits booked by the team'));
+  const teamGoal = card(caller ? 'Your goal this week' : 'Team goal this week', meter(h.team.weekBooked, h.team.weekGoal, caller ? 'Meetings you booked' : 'Meetings booked by the team'));
   if (caller) {
     const t = h.today;
     const e = h.earnings;
@@ -423,12 +425,12 @@ async function viewHome(view) {
       el('div', { class: 'home-grid' },
         card('Today\u2019s levels', levelMeters(h.game),
           el('p', { class: 'streak m-0', text: h.streak ? `🔥 ${plural(h.streak, 'day')} in a row at your goal (${t.goal} dials)` : `Make ${t.goal} dials today to start a streak.` })),
-        card('Callbacks due today', h.callbacks.length ? el('ul', { class: 'plain-list' }, h.callbacks.map((c) => el('li', { class: c.overdue ? 'overdue' : null },
-          el('b', { text: c.business }), el('span', { class: 'muted', text: ` · ${c.phone} · ${c.overdue ? 'overdue, was ' : ''}${fmtTime(c.callbackAt)}` })))) : el('p', { class: 'muted m-0', text: 'No callbacks due today.' })),
-        card('Your upcoming audits', upcomingList(h.upcoming, false)),
+        card('Your callbacks', h.callbacks.length ? el('ul', { class: 'plain-list' }, h.callbacks.map((c) => el('li', { class: c.overdue ? 'overdue' : null },
+          el('b', { text: c.business }), el('span', { class: 'muted', text: ` · ${c.phone} · ${c.callbackAt == null ? 'no time set' : `${c.overdue ? 'overdue, was ' : ''}${fmtTime(c.callbackAt)}`}` })))) : el('p', { class: 'muted m-0', text: 'No callbacks due today.' })),
+        card('Your upcoming meetings', upcomingList(h.upcoming, false)),
         card('Earnings', el('div', { class: 'stats-strip tight' }, tile(money(e.owedCents), 'owed to you'), tile(money(e.upcomingCents), 'coming as clients pay'), tile(money(e.paidCents), 'paid so far')),
           el('p', { class: 'small muted m-0', text: `You earn ${e.rates} for each client from a meeting you booked, paid once the client pays. If a client cancels before month ${e.months}, you are not paid for the months they don't pay.` }), el('a', { href: '#/mypay', class: 'small', text: 'See every payment' })),
-        card('Your week', el('div', { class: 'stats-strip tight' }, tile(w.calls, 'calls'), tile(w.conversations, 'conversations'), tile(w.booked, 'audits booked')),
+        card('Your week', el('div', { class: 'stats-strip tight' }, tile(w.calls, 'calls'), tile(w.conversations, 'conversations'), tile(w.booked, 'meetings booked')),
           el('a', { href: '#/stats', class: 'small', text: 'See your stats' })),
         teamGoal), discordLink());
     celebrate(h.game);
@@ -442,7 +444,7 @@ async function viewHome(view) {
     a.unownedLeads ? { text: `${plural(a.unownedLeads, 'lead')} ${a.unownedLeads === 1 ? 'has' : 'have'} no caller yet.`, href: '#/team' } : null,
     a.payoutsOwed.count ? { text: `${plural(a.payoutsOwed.count, 'payout')} owed, ${money(a.payoutsOwed.cents)} total.`, href: '#/payouts' } : null,
   ].filter(Boolean);
-  const totals = (label, s) => card(label, el('div', { class: 'stats-strip tight' }, tile(s.dials, 'dials'), tile(s.conversations, 'conversations'), tile(s.booked, 'audits booked'), tile(pct(s.bookingRate), 'booking rate')));
+  const totals = (label, s) => card(label, el('div', { class: 'stats-strip tight' }, tile(s.dials, 'dials'), tile(s.conversations, 'conversations'), tile(s.booked, 'meetings booked'), tile(pct(s.bookingRate), 'booking rate')));
   const p = h.pipeline;
   put(view,
     el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Team overview' }), el('a', { class: 'btn', href: '#/allleads', text: 'Open all leads' })),
@@ -458,7 +460,7 @@ async function viewHome(view) {
         el('tbody', {}, h.callers.map((c) => el('tr', {}, el('td', { text: c.name }), el('td', { text: c.niche || 'None' }), el('td', { text: c.lastActive ? fmtTime(c.lastActive) : 'Never' }),
           el('td', { class: 'num', text: String(c.dialsToday) }), el('td', { class: 'num', text: String(c.bookedWeek) }), el('td', { class: 'num' + (c.niche && c.callable < 20 ? ' warn' : ''), text: String(c.callable) }))))))
         : el('p', { class: 'muted m-0', text: 'No active callers yet. Approve sign-ups on the Team page.' })),
-      card('Upcoming audits', upcomingList(h.upcoming, true)),
+      card('Upcoming meetings', upcomingList(h.upcoming, true)),
       teamGoal), discordLink());
 }
 
@@ -500,7 +502,7 @@ async function viewCall(view, skip, preloaded) {
 
   const card = el('section', { class: 'panel', 'aria-labelledby': 'lead-name' });
   const winPill = el('span', { class: `pill ${win.ok ? 'ok' : win.unknown ? 'maybe' : 'no'}`, text: win.ok ? `OK to call · ${win.local}` : win.unknown ? 'Time zone unknown' : 'Outside calling hours' });
-  card.append(el('div', { class: 'row' }, el('h1', { id: 'lead-name', class: 'grow', text: lead.business }), el('span', { class: 'pill maybe', text: lead.status })),
+  card.append(el('div', { class: 'row' }, el('h1', { id: 'lead-name', class: 'grow', text: lead.business }), el('span', { class: 'pill maybe', text: statusLabel(lead.status) })),
     next.why?.length ? el('p', { class: 'why-lead', 'aria-label': 'Why this lead is next' }, next.why.map((w) => el('span', { class: 'pill', text: w }))) : null,
     Number.isFinite(next.left) ? el('p', { class: 'small muted m-0', text: next.left ? `${next.left} more ready to call after this one.` : 'This is the last lead ready to call right now.' }) : null,
     el('dl', { class: 'kv' }, el('dt', { text: 'Owner' }), el('dd', { text: lead.owner || '—' }), el('dt', { text: 'Location' }), el('dd', { text: [lead.city, lead.state].filter(Boolean).join(', ') || '—' }),
@@ -553,7 +555,7 @@ async function viewCall(view, skip, preloaded) {
   const logBox = el('div', {});
   const results = resultPicker(dnc, ost, (id) => {
     logBox.hidden = id === 'booked';
-    if (id === 'callback') { const cb = callbackForm(lead); return { box: cb.box, submit: () => { const t = cb.time(); if (!t) { status(ost, 'Pick the callback day and time.', false); cb.input.focus(); return false; } return send('callback', { callbackAt: t }); } }; }
+    if (id === 'callback') { const cb = callbackForm(lead); return { box: cb.box, submit: () => send('callback', cb.time() ? { callbackAt: cb.time() } : {}) }; }
     if (id === 'booked') { const box = bookingForm(lead, () => viewCall(view), () => ({ ...contact(), note: noteIn.value })); return { box, submit: () => box.submit() }; }
     return { submit: () => send(id) };
   });
@@ -576,7 +578,7 @@ const noteEl = (n) => el('div', { class: 'note' }, el('small', { text: `${n.auth
 function callbackForm(lead) {
   const tz = lead.timezone || TZ();
   const input = el('input', { type: 'datetime-local', id: 'cb-at', class: 'inline' });
-  const box = el('div', { class: 'panel mt-1' }, el('label', { for: 'cb-at', text: `Callback time (your computer’s time zone; the lead is in ${tz})` }), el('div', { class: 'row mt-1' }, input));
+  const box = el('div', { class: 'panel mt-1' }, el('label', { for: 'cb-at', text: `Callback time, optional (your computer’s time zone; the lead is in ${tz}). Leave it empty if they didn't give one: the lead comes back to you tomorrow.` }), el('div', { class: 'row mt-1' }, input));
   return { box, input, time: () => new Date(input.value).getTime() || 0 };
 }
 
@@ -777,20 +779,20 @@ async function viewLeads(view) {
     const counts = Object.fromEntries(d.counts.map((c) => [c.status, c.n]));
     const total = d.counts.reduce((s, c) => s + c.n, 0);
     // Tristan's order and wording: All, To Call, then each status after New
-    put(chips, ...[['', `All (${total})`], ['To call', `To Call (${d.toCall})`], ...CFG.statuses.filter((s) => s !== 'New').map((s) => [s, `${s} (${counts[s] || 0})`])].map(([s, label]) => chip(s, label)),
+    put(chips, ...[['', `All (${total})`], ['To call', `To Call (${d.toCall})`], ...CFG.statuses.filter((s) => s !== 'New').map((s) => [s, `${statusLabel(s)} (${counts[s] || 0})`])].map(([s, label]) => chip(s, label)),
       ownerView() ? chip(POOL, `Not handed out yet (${(d.waiting || 0).toLocaleString()})`) : null);
     if (callerSel) callerSel.disabled = statusFilter === POOL;
     if (statusFilter === POOL) { note.hidden = true; return loadPool(); }
     put(pager);
     // a phone number searches every status, whichever chip is on; say so above the results
-    note.textContent = d.phoneSearch && statusFilter ? `Phone number search: showing matches in every status, not just ${statusFilter === 'To call' ? 'To Call' : statusFilter}.` : '';
+    note.textContent = d.phoneSearch && statusFilter ? `Phone number search: showing matches in every status, not just ${statusFilter === 'To call' ? 'To Call' : statusLabel(statusFilter)}.` : '';
     note.hidden = !note.textContent;
     put(table, d.leads.length ? el('table', { class: 'tbl' }, el('caption', { class: 'sr-only', text: 'Leads' }),
       el('thead', {}, el('tr', {}, ['Business', 'Phone', 'City', 'Industry', 'Status', 'Last call', ownerView() ? 'Caller' : null, 'Report', 'Log a call'].filter(Boolean).map((h) => el('th', { scope: 'col', text: h })))),
       el('tbody', {}, d.leads.map((l) => el('tr', { class: l.status === 'Callback' && l.callback_at && l.callback_at <= Date.now() ? 'due' : null },
         el('td', {}, el('button', { class: 'linkish', type: 'button', text: l.business, onclick: () => leadDialog(l.id, load) })),
         el('td', { text: l.dnc ? 'DO NOT CALL' : l.phone || '' }), el('td', { text: [l.city, l.state].filter(Boolean).join(', ') }), el('td', { text: l.industry || '' }),
-        el('td', { text: l.status }), el('td', { text: l.last_called_at ? fmtTime(l.last_called_at) : '—' }), ownerView() ? el('td', { text: l.assigned_name || 'No caller yet' }) : null,
+        el('td', { text: statusLabel(l.status) }), el('td', { text: l.last_called_at ? fmtTime(l.last_called_at) : '—' }), ownerView() ? el('td', { text: l.assigned_name || 'No caller yet' }) : null,
         el('td', {}, l.audit_token ? el('a', { href: `/r/${l.audit_token}`, target: '_blank', rel: 'noopener', text: 'Report' }) : '—'),
         el('td', {}, l.dnc ? '—' : el('button', { class: 'btn small log-call', type: 'button', text: 'Log call', 'aria-label': `Log a call to ${l.business}`, onclick: () => logCallDialog(l.id, load) })))))) 
       : el('p', { class: 'muted', text: d.phoneSearch ? `No lead has that number.${isAdmin() ? ' Tap "Not handed out yet" to look through the businesses no caller has been given.' : ''}` : statusFilter === 'To call' ? 'Nobody left to call right now. New businesses in your niche are added automatically every morning. You can also switch to another open niche from the Niche page.' : 'No leads match.' }));
@@ -820,7 +822,7 @@ async function logCallDialog(id, reload) {
   const noteBox = el('div', {});
   const results = resultPicker(d.dnc, st, (oid) => {
     noteBox.hidden = oid === 'booked'; // the booking form has its own notes box
-    if (oid === 'callback') { const cb = callbackForm(lead); return { box: cb.box, submit: () => { const t = cb.time(); if (!t) { status(st, 'Pick the callback day and time.', false); cb.input.focus(); return false; } return send('callback', { callbackAt: t }); } }; }
+    if (oid === 'callback') { const cb = callbackForm(lead); return { box: cb.box, submit: () => send('callback', cb.time() ? { callbackAt: cb.time() } : {}) }; }
     if (oid === 'booked') { const box = bookingForm(lead, finish, () => ({ note: noteIn.value })); return { box, submit: () => box.submit() }; }
     return { submit: () => send(oid) };
   });
@@ -845,7 +847,7 @@ async function leadDialog(id, reload) {
   const d = await api('GET', `/leads/${id}`);
   const l = d.lead;
   const st = el('p', { class: 'form-status', role: 'status' });
-  const sel = el('select', { id: 'ld-status', class: 'inline' }, CFG.statuses.filter((s) => ownerView() || !['Meeting Held', 'Closed Won'].includes(s) || s === l.status).map((s) => el('option', { value: s, selected: s === l.status, text: s })));
+  const sel = el('select', { id: 'ld-status', class: 'inline' }, CFG.statuses.filter((s) => ownerView() || !CFG.ownerStatuses.includes(s) || s === l.status).map((s) => el('option', { value: s, selected: s === l.status, text: statusLabel(s) })));
   const state = el('input', { id: 'ld-state', class: 'inline', value: l.state || '', maxlength: '2', size: '3' });
   const site = el('input', { id: 'ld-site', class: 'inline grow', value: l.website || '' });
   const email = el('input', { id: 'ld-email', class: 'inline grow', type: 'email', value: l.email || '' });
