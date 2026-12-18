@@ -14,7 +14,7 @@ function searchRows(q){
 }
 function searchHTML(){const F=S.srch||{};const sel=(id,opts,v)=>`<select id="${id}">${opts.map(([k,l])=>`<option value="${k}" ${String(v??"")===String(k)?"selected":""}>${l}</option>`).join("")}</select>`;
   return `<div class="panel"><h3>🔎 Find players</h3><div class="srch35"><input id="srchQ" type="search" placeholder="Name, school or abbreviation" value="${esc(F.q||"")}" autocomplete="off">
-    ${sel("srchPos",[["","All positions"],...POS.map(p=>[p,p])],F.pos)}${sel("srchYr",[["","All classes"],["0","Freshmen"],["1","Sophomores"],["2","Juniors"],["3","Seniors"]],F.yr)}${sel("srchMin",[["","Any OVR"],["70","70+"],["80","80+"],["85","85+"],["90","90+"]],F.min)}</div>
+    ${sel("srchPos",[["","All positions"],...POS.map(p=>[p,p])],F.pos)}${sel("srchYr",[["","All classes"],["0","Freshmen"],["1","Sophomores"],["2","Juniors"],["3","Seniors"],...(S&&S.el5?[["4","Fifth-years"]]:[])],F.yr)}${sel("srchMin",[["","Any OVR"],["70","70+"],["80","80+"],["85","85+"],["90","90+"]],F.min)}</div>
     <div id="srchRes">${searchRows()}</div></div>`}
 
 // ---------- Team compare ----------

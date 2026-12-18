@@ -324,7 +324,9 @@ const POS_NAME={PG:"Point guard",SG:"Shooting guard",SF:"Small forward",PF:"Powe
 const ROSTER={PG:3,SG:3,SF:2,PF:3,C:2};
 const HT={PG:[72,76],SG:[75,78],SF:[77,80],PF:[79,82],C:[82,86]};
 const htStr=i=>`${Math.floor(i/12)}'${i%12}"`;
-const YRS=["FR","SO","JR","SR"];
+const YRS=["FR","SO","JR","SR","5TH"];
+// Final year of eligibility: senior (3) normally, fifth year (4) in a 5-year-eligibility dynasty.
+const LASTYR=()=>S&&S.el5?4:3;
 const STAR_BASE={2:56,3:63,4:70,5:77};
 const NUMS=[0,1,2,3,4,5,10,11,12,13,14,15,20,21,22,23,24,25,30,31,32,33,34,35,40,41,42,44,45,50,55];
 const SK=["thr","mid","ins","pas","hnd","reb","pdef","idef","ath"];
@@ -1187,12 +1189,12 @@ function beginOffseason(){
     for(const p of t.roster){
       if(p.mp||(p.emmett&&!p.emMoved))continue;
       const early=[[86,.7],[84,.55],[82,.45]][p.yr];
-      if(p.yr===3&&!p.medRS&&!p.rsNow)leave.push([p,"Graduated"]);
+      if(p.yr>=LASTYR()&&!p.medRS&&!p.rsNow)leave.push([p,"Graduated"]);
       else if((p.st===5&&p.yr<=1&&p.ovr>=(p.yr?83:80)&&rnd()<.5*acad)||(early&&p.ovr>=early[0]&&rnd()<early[1]*acad)){
         // Early entrants test the waters. Yours wait on your pitch; others pull out about a third of the time.
         if(mine){twp.push(p);draft.push({p,t,why:"Testing the waters",tw:true})}else if(rnd()>.3)leave.push([p,"Declared for the NBA draft"])}
-      else if(mine&&p.yr<3&&(p.rel??60)<35&&rnd()<(p.rel<25?.7:.35)*acad)leave.push([p,"Entered the transfer portal (unhappy)"]);
-      else if(p.s.min/60/gp<8&&p.yr<3&&!p.rsNow&&!p.medRS&&rnd()<.3*acad)leave.push([p,"Entered the transfer portal"]);
+      else if(mine&&p.yr<LASTYR()&&(p.rel??60)<35&&rnd()<(p.rel<25?.7:.35)*acad)leave.push([p,"Entered the transfer portal (unhappy)"]);
+      else if(p.s.min/60/gp<8&&p.yr<LASTYR()&&!p.rsNow&&!p.medRS&&rnd()<.3*acad)leave.push([p,"Entered the transfer portal"]);
     }
     for(const [p,why] of leave){
       if(!why.startsWith("Entered")&&p.ovr>=79)draft.push({p,t,why});
@@ -1233,7 +1235,7 @@ function beginOffseason(){
 // Elite recruits want minutes: interest drops when you're already stacked with blue-chippers at his spot.
 function crowdPenalty(pos,st){
   if(st<4)return 0;const me=T(S.user),open=new Set(me.openSlots||[]);let same=0,fives=0;
-  me.roster.forEach((p,i)=>{if(open.has(i)||p.yr>=3)return;if(p.pos===pos&&p.st>=4)same++;if(p.st===5)fives++});
+  me.roster.forEach((p,i)=>{if(open.has(i)||p.yr>=LASTYR())return;if(p.pos===pos&&p.st>=4)same++;if(p.st===5)fives++});
   if(S.off&&S.off.board)for(const b of S.off.board)if(b.signed&&!b.signed.transfer){if(b.signed.pos===pos&&b.signed.st>=4)same++;if(b.signed.st===5)fives++}
   return same*.1+(st===5?fives*.05:0);
 }
@@ -1257,7 +1259,7 @@ const portalPres=o=>o>=86?4:o>=82?3:o>=78?2:1;
 function buildPortal(){
   const out=[];
   for(const pos in PORTAL_MIX)for(let k=0;k<PORTAL_MIX[pos];k++){
-    const pool=[];for(const t of S.teams)if(t.id!==S.user)t.roster.forEach((p,i)=>{if(p.pos===pos&&!p.portal&&p.yr>=1&&p.yr<=3)pool.push([[t,p,i],Math.pow(Math.max(1,p.ovr-60),.9)*(p.ovr>=90?.3:1)])});
+    const pool=[];for(const t of S.teams)if(t.id!==S.user)t.roster.forEach((p,i)=>{if(p.pos===pos&&!p.portal&&p.yr>=1&&p.yr<=LASTYR())pool.push([[t,p,i],Math.pow(Math.max(1,p.ovr-60),.9)*(p.ovr>=90?.3:1)])});
     if(!pool.length)break;
     const [t,p,i]=wpickP(pool);p.portal=true;
     out.push({p,from:t.id,line:statLine(p),pos,ovr:p.ovr,yr:p.yr,st:p.st,n:p.n,cost:portalCost(p.ovr),minPres:portalPres(p.ovr),status:"open"});
@@ -1318,7 +1320,7 @@ function buildPreseason(){
 function newDynasty(userId){
   S={v:1,nextPid:1,view:"hub",tab:"home",user:userId,season:2027,history:[],news:[],alumni:[],rivRec:{},job:{sec:70,yrs:0},firstTeam:userId,fac:{},diff:1,
     coach:{pts:2,off:0,def:0,rec:0,dev:0,sec:0,clutch:0},off:null,confirmReset:false,fix99:true};
-  S.teams=TEAMS0.map(makeTeam);for(const t of S.teams){const r=t.roster.slice().sort((a,b)=>b.ovr-a.ovr);for(const p of r)p.no=-1;for(const p of r)p.no=freeNumber(t,p)}if(typeof realLoad64==="function")realLoad64();addSammy();addEmmett();crowdInit();earnBadges(true);S.bdInit=true;S.slot=pickSlot||1;
+  S.teams=TEAMS0.map(makeTeam);for(const t of S.teams){const r=t.roster.slice().sort((a,b)=>b.ovr-a.ovr);for(const p of r)p.no=-1;for(const p of r)p.no=freeNumber(t,p)}if(typeof realLoad64==="function")realLoad64();addSammy();addEmmett();if(typeof el5Start65==="function")el5Start65();crowdInit();earnBadges(true);S.bdInit=true;S.slot=pickSlot||1;
   startSeason(2027);S.news=[];
   news(`You took the job at ${T(userId).name}. You have 2 coach skill points to spend.`);
 }
@@ -1434,7 +1436,7 @@ function seniorDay(){
   S.seniorDay={season:S.season,u:S.user,d};return d;
 }
 const isSeniorNight=gm=>S.phase==="regular"&&gm&&gm.h===S.user&&S.day===seniorDay();
-const seniorsOf=t=>t.roster.filter(p=>p.yr===3);
+const seniorsOf=t=>t.roster.filter(p=>p.yr===LASTYR());
 
 // ===================== PRESEASON MAGAZINE =====================
 const MAG_TITLE="Hoops Preview";
@@ -3468,7 +3470,7 @@ function arcs(){
   if(isMP())return [];const u=S.user,t=T(u);if(S.arcs&&S.arcs.season===S.season&&S.arcs.team===u)return S.arcs.list;
   const R=t.roster,list=[],used=new Set(),add=(k,p,goal,txt)=>{if(p&&!used.has(p.id)){used.add(p.id);list.push({k,pid:p.id,st:"active",prog:0,goal,txt})}};
   const low=R.slice().sort((a,b)=>a.ovr-b.ovr)[0];add("walkon",low,8,`${low.n} is fighting for a scholarship. He needs real minutes in 8 games.`);
-  const sr=R.filter(p=>p.yr===3).sort((a,b)=>b.ovr-a.ovr)[0];if(sr)add("lastride",sr,1,`Senior ${sr.n}'s last ride. Can he get one more trip to the NCAA Tournament?`);
+  const sr=R.filter(p=>p.yr===LASTYR()).sort((a,b)=>b.ovr-a.ovr)[0];if(sr)add("lastride",sr,1,`Senior ${sr.n}'s last ride. Can he get one more trip to the NCAA Tournament?`);
   const yg=R.filter(p=>p.yr<=1).sort((a,b)=>b.ovr-a.ovr)[0];if(yg)add("breakout",yg,12,`${yg.n} is a breakout candidate. Can he average 12 points a game?`);
   const st=R.slice().sort((a,b)=>b.ovr-a.ovr)[0];add("thirty",st,30,`${st.n} has never dropped 30. Is this the year?`);
   const rv=R.find(p=>(p.ex||[]).length);if(rv)add("revenge",rv,1,`${rv.n} transferred in from ${T(rv.ex[rv.ex.length-1]).name}. He wants to beat his old team.`);
@@ -4592,7 +4594,7 @@ const mpP=()=>S&&S.mp?PL[S.mp.pid]||null:null;
 const MP_HIDE=new Set(["nil","practice","locker","plan","uniforms","coach","trophies","staff","tools"]);
 
 // Where a player with this rating would fit on a roster: 0 = starter.
-function roleAt(t,pos,ovr,skip){return t.roster.filter(p=>p.pos===pos&&p!==skip&&p.yr<=3&&p.ovr>ovr+2).length}
+function roleAt(t,pos,ovr,skip){return t.roster.filter(p=>p.pos===pos&&p!==skip&&p.yr<=LASTYR()&&p.ovr>ovr+2).length}
 // The coach's trust: good games move you up the depth chart, like a couple of rating points.
 const mpTrust=()=>S&&S.mp?S.mp.tr??2:0;
 const ROLE=["Starter from day one","Sixth man","Rotation minutes","End of the bench"];
@@ -4902,7 +4904,7 @@ function renderSelect(){
   ${menu?renderMenu():`<div class="row" style="justify-content:space-between"><button class="btn ghost" data-act="titleMode" data-m="menu">← Home</button><span class="eyebrow">My Team · You vs the bots</span></div>
   ${slotsHTML()}
   <h2>Choose your program</h2>
-  ${typeof realPick64==="function"?realPick64():""}
+  ${typeof realPick64==="function"?realPick64():""}${typeof elPick65==="function"?elPick65():""}
   <div class="tabs">${CONFS.map((c,ci)=>`<button class="tab" data-act="jump" data-id="conf-${ci}">${c}</button>`).join("")}</div>
   ${CONFS.map((c,ci)=>`<h3 id="conf-${ci}" class="sel-conf">${c} <span class="tag">${TIER_NAME[CONF_TIER[ci]]}</span></h3><div class="teams">${TEAMS0.map((r,i)=>({r,i})).filter(x=>x.r[5]===ci).map(({r,i})=>`
     <button class="team-card" data-act="pick" data-id="${i}" style="--tc:${r[2]}">

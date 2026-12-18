@@ -74,7 +74,7 @@ function histChart(){
 // Graduation Success Rate
 function gsrSnap(){if(!G25())return;S.gsrSnap=T(S.user).roster.map(p=>({id:p.id,yr:p.yr,g:typeof gpa==="function"?gpa(p):3}))}
 function gsrAfter(){const snap=S.gsrSnap;if(!snap)return;S.gsrSnap=null;const ros=new Set(T(S.user).roster.map(p=>p.id)),G=S.gsr||(S.gsr={grad:0,non:0,ex:0});
-  for(const x of snap){if(ros.has(x.id))continue;if(x.yr>=3){x.g>=2?G.grad++:G.non++}else x.g>=2.6?G.ex++:G.non++}}
+  for(const x of snap){if(ros.has(x.id))continue;if(x.yr>=LASTYR()){x.g>=2?G.grad++:G.non++}else x.g>=2.6?G.ex++:G.non++}}
 function gsrHTML(){const G=S.gsr;if(!G||G.grad+G.non===0)return "";const r=Math.round(G.grad/(G.grad+G.non)*100);
   return `<div class="panel"><h3>🎓 Graduation Success Rate · ${r}%</h3><div class="kv"><span>Graduated <b>${G.grad}</b></span><span>Left without a degree <b>${G.non}</b></span><span>Left early in good standing <b>${G.ex}</b></span></div><p class="sub">The NCAA's GSR doesn't count players who leave early in good academic standing (pro careers, transfers). The national average for men's basketball is about 85%.</p></div>`}
 

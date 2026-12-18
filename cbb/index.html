@@ -2991,7 +2991,9 @@ const POS_NAME={PG:"Point guard",SG:"Shooting guard",SF:"Small forward",PF:"Powe
 const ROSTER={PG:3,SG:3,SF:2,PF:3,C:2};
 const HT={PG:[72,76],SG:[75,78],SF:[77,80],PF:[79,82],C:[82,86]};
 const htStr=i=>`${Math.floor(i/12)}'${i%12}"`;
-const YRS=["FR","SO","JR","SR"];
+const YRS=["FR","SO","JR","SR","5TH"];
+// Final year of eligibility: senior (3) normally, fifth year (4) in a 5-year-eligibility dynasty.
+const LASTYR=()=>S&&S.el5?4:3;
 const STAR_BASE={2:56,3:63,4:70,5:77};
 const NUMS=[0,1,2,3,4,5,10,11,12,13,14,15,20,21,22,23,24,25,30,31,32,33,34,35,40,41,42,44,45,50,55];
 const SK=["thr","mid","ins","pas","hnd","reb","pdef","idef","ath"];
@@ -3854,12 +3856,12 @@ function beginOffseason(){
     for(const p of t.roster){
       if(p.mp||(p.emmett&&!p.emMoved))continue;
       const early=[[86,.7],[84,.55],[82,.45]][p.yr];
-      if(p.yr===3&&!p.medRS&&!p.rsNow)leave.push([p,"Graduated"]);
+      if(p.yr>=LASTYR()&&!p.medRS&&!p.rsNow)leave.push([p,"Graduated"]);
       else if((p.st===5&&p.yr<=1&&p.ovr>=(p.yr?83:80)&&rnd()<.5*acad)||(early&&p.ovr>=early[0]&&rnd()<early[1]*acad)){
         // Early entrants test the waters. Yours wait on your pitch; others pull out about a third of the time.
         if(mine){twp.push(p);draft.push({p,t,why:"Testing the waters",tw:true})}else if(rnd()>.3)leave.push([p,"Declared for the NBA draft"])}
-      else if(mine&&p.yr<3&&(p.rel??60)<35&&rnd()<(p.rel<25?.7:.35)*acad)leave.push([p,"Entered the transfer portal (unhappy)"]);
-      else if(p.s.min/60/gp<8&&p.yr<3&&!p.rsNow&&!p.medRS&&rnd()<.3*acad)leave.push([p,"Entered the transfer portal"]);
+      else if(mine&&p.yr<LASTYR()&&(p.rel??60)<35&&rnd()<(p.rel<25?.7:.35)*acad)leave.push([p,"Entered the transfer portal (unhappy)"]);
+      else if(p.s.min/60/gp<8&&p.yr<LASTYR()&&!p.rsNow&&!p.medRS&&rnd()<.3*acad)leave.push([p,"Entered the transfer portal"]);
     }
     for(const [p,why] of leave){
       if(!why.startsWith("Entered")&&p.ovr>=79)draft.push({p,t,why});
@@ -3900,7 +3902,7 @@ function beginOffseason(){
 // Elite recruits want minutes: interest drops when you're already stacked with blue-chippers at his spot.
 function crowdPenalty(pos,st){
   if(st<4)return 0;const me=T(S.user),open=new Set(me.openSlots||[]);let same=0,fives=0;
-  me.roster.forEach((p,i)=>{if(open.has(i)||p.yr>=3)return;if(p.pos===pos&&p.st>=4)same++;if(p.st===5)fives++});
+  me.roster.forEach((p,i)=>{if(open.has(i)||p.yr>=LASTYR())return;if(p.pos===pos&&p.st>=4)same++;if(p.st===5)fives++});
   if(S.off&&S.off.board)for(const b of S.off.board)if(b.signed&&!b.signed.transfer){if(b.signed.pos===pos&&b.signed.st>=4)same++;if(b.signed.st===5)fives++}
   return same*.1+(st===5?fives*.05:0);
 }
@@ -3924,7 +3926,7 @@ const portalPres=o=>o>=86?4:o>=82?3:o>=78?2:1;
 function buildPortal(){
   const out=[];
   for(const pos in PORTAL_MIX)for(let k=0;k<PORTAL_MIX[pos];k++){
-    const pool=[];for(const t of S.teams)if(t.id!==S.user)t.roster.forEach((p,i)=>{if(p.pos===pos&&!p.portal&&p.yr>=1&&p.yr<=3)pool.push([[t,p,i],Math.pow(Math.max(1,p.ovr-60),.9)*(p.ovr>=90?.3:1)])});
+    const pool=[];for(const t of S.teams)if(t.id!==S.user)t.roster.forEach((p,i)=>{if(p.pos===pos&&!p.portal&&p.yr>=1&&p.yr<=LASTYR())pool.push([[t,p,i],Math.pow(Math.max(1,p.ovr-60),.9)*(p.ovr>=90?.3:1)])});
     if(!pool.length)break;
     const [t,p,i]=wpickP(pool);p.portal=true;
     out.push({p,from:t.id,line:statLine(p),pos,ovr:p.ovr,yr:p.yr,st:p.st,n:p.n,cost:portalCost(p.ovr),minPres:portalPres(p.ovr),status:"open"});
@@ -3985,7 +3987,7 @@ function buildPreseason(){
 function newDynasty(userId){
   S={v:1,nextPid:1,view:"hub",tab:"home",user:userId,season:2027,history:[],news:[],alumni:[],rivRec:{},job:{sec:70,yrs:0},firstTeam:userId,fac:{},diff:1,
     coach:{pts:2,off:0,def:0,rec:0,dev:0,sec:0,clutch:0},off:null,confirmReset:false,fix99:true};
-  S.teams=TEAMS0.map(makeTeam);for(const t of S.teams){const r=t.roster.slice().sort((a,b)=>b.ovr-a.ovr);for(const p of r)p.no=-1;for(const p of r)p.no=freeNumber(t,p)}if(typeof realLoad64==="function")realLoad64();addSammy();addEmmett();crowdInit();earnBadges(true);S.bdInit=true;S.slot=pickSlot||1;
+  S.teams=TEAMS0.map(makeTeam);for(const t of S.teams){const r=t.roster.slice().sort((a,b)=>b.ovr-a.ovr);for(const p of r)p.no=-1;for(const p of r)p.no=freeNumber(t,p)}if(typeof realLoad64==="function")realLoad64();addSammy();addEmmett();if(typeof el5Start65==="function")el5Start65();crowdInit();earnBadges(true);S.bdInit=true;S.slot=pickSlot||1;
   startSeason(2027);S.news=[];
   news(`You took the job at ${T(userId).name}. You have 2 coach skill points to spend.`);
 }
@@ -4101,7 +4103,7 @@ function seniorDay(){
   S.seniorDay={season:S.season,u:S.user,d};return d;
 }
 const isSeniorNight=gm=>S.phase==="regular"&&gm&&gm.h===S.user&&S.day===seniorDay();
-const seniorsOf=t=>t.roster.filter(p=>p.yr===3);
+const seniorsOf=t=>t.roster.filter(p=>p.yr===LASTYR());
 
 // ===================== PRESEASON MAGAZINE =====================
 const MAG_TITLE="Hoops Preview";
@@ -6135,7 +6137,7 @@ function arcs(){
   if(isMP())return [];const u=S.user,t=T(u);if(S.arcs&&S.arcs.season===S.season&&S.arcs.team===u)return S.arcs.list;
   const R=t.roster,list=[],used=new Set(),add=(k,p,goal,txt)=>{if(p&&!used.has(p.id)){used.add(p.id);list.push({k,pid:p.id,st:"active",prog:0,goal,txt})}};
   const low=R.slice().sort((a,b)=>a.ovr-b.ovr)[0];add("walkon",low,8,`${low.n} is fighting for a scholarship. He needs real minutes in 8 games.`);
-  const sr=R.filter(p=>p.yr===3).sort((a,b)=>b.ovr-a.ovr)[0];if(sr)add("lastride",sr,1,`Senior ${sr.n}'s last ride. Can he get one more trip to the NCAA Tournament?`);
+  const sr=R.filter(p=>p.yr===LASTYR()).sort((a,b)=>b.ovr-a.ovr)[0];if(sr)add("lastride",sr,1,`Senior ${sr.n}'s last ride. Can he get one more trip to the NCAA Tournament?`);
   const yg=R.filter(p=>p.yr<=1).sort((a,b)=>b.ovr-a.ovr)[0];if(yg)add("breakout",yg,12,`${yg.n} is a breakout candidate. Can he average 12 points a game?`);
   const st=R.slice().sort((a,b)=>b.ovr-a.ovr)[0];add("thirty",st,30,`${st.n} has never dropped 30. Is this the year?`);
   const rv=R.find(p=>(p.ex||[]).length);if(rv)add("revenge",rv,1,`${rv.n} transferred in from ${T(rv.ex[rv.ex.length-1]).name}. He wants to beat his old team.`);
@@ -7259,7 +7261,7 @@ const mpP=()=>S&&S.mp?PL[S.mp.pid]||null:null;
 const MP_HIDE=new Set(["nil","practice","locker","plan","uniforms","coach","trophies","staff","tools"]);
 
 // Where a player with this rating would fit on a roster: 0 = starter.
-function roleAt(t,pos,ovr,skip){return t.roster.filter(p=>p.pos===pos&&p!==skip&&p.yr<=3&&p.ovr>ovr+2).length}
+function roleAt(t,pos,ovr,skip){return t.roster.filter(p=>p.pos===pos&&p!==skip&&p.yr<=LASTYR()&&p.ovr>ovr+2).length}
 // The coach's trust: good games move you up the depth chart, like a couple of rating points.
 const mpTrust=()=>S&&S.mp?S.mp.tr??2:0;
 const ROLE=["Starter from day one","Sixth man","Rotation minutes","End of the bench"];
@@ -7569,7 +7571,7 @@ function renderSelect(){
   ${menu?renderMenu():`<div class="row" style="justify-content:space-between"><button class="btn ghost" data-act="titleMode" data-m="menu">← Home</button><span class="eyebrow">My Team · You vs the bots</span></div>
   ${slotsHTML()}
   <h2>Choose your program</h2>
-  ${typeof realPick64==="function"?realPick64():""}
+  ${typeof realPick64==="function"?realPick64():""}${typeof elPick65==="function"?elPick65():""}
   <div class="tabs">${CONFS.map((c,ci)=>`<button class="tab" data-act="jump" data-id="conf-${ci}">${c}</button>`).join("")}</div>
   ${CONFS.map((c,ci)=>`<h3 id="conf-${ci}" class="sel-conf">${c} <span class="tag">${TIER_NAME[CONF_TIER[ci]]}</span></h3><div class="teams">${TEAMS0.map((r,i)=>({r,i})).filter(x=>x.r[5]===ci).map(({r,i})=>`
     <button class="team-card" data-act="pick" data-id="${i}" style="--tc:${r[2]}">
@@ -8804,11 +8806,11 @@ const myScout=p=>p.scout!=null?p.scout:(p.seasons25||0)>=1?2:1;
 
 // ---------- Eligibility ----------
 function clsLabel(p){
-  if(p.grad)return "GR";const base=YRS[Math.min(3,p.yr||0)];
-  if((p.rsUsed||p.medUsed)&&p.yr===3)return "5th SR";
+  if(p.grad)return "GR";const base=YRS[Math.min(LASTYR(),p.yr||0)];
+  if(!S.el5&&(p.rsUsed||p.medUsed)&&p.yr===3)return "5th SR";
   return (p.rsUsed||p.medUsed?"RS ":"")+base;
 }
-const eligLeft=p=>Math.max(1,4-(p.yr||0));
+const eligLeft=p=>Math.max(1,LASTYR()+1-(p.yr||0));
 const canRedshirt=p=>G25()&&S.phase==="regular"&&!p.rsUsed&&!p.medUsed&&!p.grad&&(p.yr||0)<=1&&(p.s.g||0)<=4;
 function canMedRS(p){
   if(!G25()||p.rsUsed||p.medUsed||p.medRS||!p.injT||!p.injT.season)return false;
@@ -8818,7 +8820,7 @@ function canMedRS(p){
 // ---------- Recruiting trail ----------
 const RT_COST={call:2,scout:3,unoff:4,off:6};
 function rtHours(){return 40+6*fac("rec")+((S.fin&&S.fin.staff)||0)*8}
-function rtSlots(){return T(S.user).roster.filter(p=>p.yr===3&&!p.rsNow&&!p.medRS).length}
+function rtSlots(){return T(S.user).roster.filter(p=>p.yr>=LASTYR()&&!p.rsNow&&!p.medRS).length}
 function rtSuitors(st){
   const pool=S.teams.filter(t=>t.id!==S.user),w=pool.map(t=>[t.id,Math.pow(Math.max(.5,t.pres),st+.5)]),out=[];
   for(let k=0;k<3&&w.length;k++){let tot=w.reduce((s,x)=>s+x[1],0)*r25();let j=0;for(;j<w.length;j++){tot-=w[j][1];if(tot<=0)break}j=Math.min(j,w.length-1);out.push(w[j][0]);w.splice(j,1)}
@@ -8989,7 +8991,7 @@ function rosterExtras25(){
   const elig=me.roster.slice().sort((a,b)=>(b.yr||0)-(a.yr||0)||b.ovr-a.ovr).map(p=>{const pv=potView(p,myScout(p));
     const status=p.rsNow?'<span class="tag amber">Redshirting</span>':p.medRS?'<span class="tag amber">Medical redshirt</span>':p.inj?`<span class="tag bad">Out ${p.inj}g</span>`:'<span class="sub">Available</span>';
     const btn=p.rsNow&&S.phase==="regular"&&(p.s.g||0)<=4?`<button class="small-btn" data-act="rsSet" data-id="${p.id}" data-v="0">Undo</button>`:canRedshirt(p)?`<button class="small-btn" data-act="rsSet" data-id="${p.id}" data-v="1">Redshirt</button>`:canMedRS(p)?`<button class="small-btn" data-act="medRS" data-id="${p.id}">Medical redshirt</button>`:"";
-    return `<tr><td>${plink(p.id,p.n)}</td><td class="n">${clsLabel(p)}</td><td class="n">${eligLeft(p)}${!p.rsUsed&&!p.medUsed&&!p.grad&&(p.yr||0)<3?'<span class="sub"> +RS</span>':""}</td><td class="n">${p.ovr}</td><td class="nw">${pv.range}<span class="sub hm">${pv.tag?" · "+pv.tag:""}</span></td><td>${status}</td><td class="n">${btn}</td></tr>`}).join("");
+    return `<tr><td>${plink(p.id,p.n)}</td><td class="n">${clsLabel(p)}</td><td class="n">${eligLeft(p)}${!p.rsUsed&&!p.medUsed&&!p.grad&&(p.yr||0)<LASTYR()?'<span class="sub"> +RS</span>':""}</td><td class="n">${p.ovr}</td><td class="nw">${pv.range}<span class="sub hm">${pv.tag?" · "+pv.tag:""}</span></td><td>${status}</td><td class="n">${btn}</td></tr>`}).join("");
   const proms=me.roster.filter(p=>p.promise&&p.promise.season===S.season);
   const plans=me.roster.slice().sort((a,b)=>b.ovr-a.ovr).map(p=>`<div class="dp-r"><span>${esc(p.n)} <span class="sub">${p.pos} · ${clsLabel(p)}</span></span><div class="dp-b">${Object.entries(DEV_FOCUS).map(([k,[l]])=>`<button class="uchip ${planOf(p)===k?"on":""}" data-act="devPlan" data-id="${p.id}" data-k="${k}">${l}</button>`).join("")}</div></div>`).join("");
   const D=S.devReport&&S.devReport.team===S.user?S.devReport:null;
@@ -9020,8 +9022,8 @@ function patch25(){
   const rp1=renderPlayer;renderPlayer=function(){rp1();try{const f=findPlayer(S.pv);const el=app.querySelector&&app.querySelector(".phead");if(f&&f.live&&el&&el.insertAdjacentHTML)el.insertAdjacentHTML("afterend",scoutPanel25(f.p))}catch(e){}};
   const bt2=badgeTokens;badgeTokens=function(){const B=bt2();try{const R=G25()&&S.rt&&S.rt.season===S.season?S.rt:null;if(R&&R.hours>=10&&S.phase!=="offseason")B.recruit="rt-"+R.week}catch(e){}return B};
   // Grad transfers: players who graduated elsewhere with a year of eligibility left.
-  const bpo=buildPortal;buildPortal=function(){const out=bpo();try{if(G25()){const pool=S.teams.filter(t=>t.id!==S.user);for(let i=0;i<5;i++){const t=pick(pool),pos=pick(POS),st=r25()<.3?4:3,p=newPlayer(pos,72+Math.floor(r25()*10),3,st,null,t);
-    p.grad=true;p.rsUsed=true;p.pot=p.ovr+1;p.dev="n";const ppg=f1(8+(p.ovr-70)*.9+r25()*4);out.push({p,from:t.id,line:`Grad transfer · one season left · ${ppg} ppg at ${t.abbr}`,pos,ovr:p.ovr,yr:3,st,n:p.n,cost:portalCost(p.ovr),minPres:portalPres(p.ovr),status:"open",grad:true})}out.sort((a,b)=>b.ovr-a.ovr)}}catch(e){}return out};
+  const bpo=buildPortal;buildPortal=function(){const out=bpo();try{if(G25()){const pool=S.teams.filter(t=>t.id!==S.user);for(let i=0;i<5;i++){const t=pick(pool),pos=pick(POS),st=r25()<.3?4:3,p=newPlayer(pos,72+Math.floor(r25()*10),LASTYR(),st,null,t);
+    p.grad=true;p.rsUsed=true;p.pot=p.ovr+1;p.dev="n";const ppg=f1(8+(p.ovr-70)*.9+r25()*4);out.push({p,from:t.id,line:`Grad transfer · one season left · ${ppg} ppg at ${t.abbr}`,pos,ovr:p.ovr,yr:LASTYR(),st,n:p.n,cost:portalCost(p.ovr),minPres:portalPres(p.ovr),status:"open",grad:true})}out.sort((a,b)=>b.ovr-a.ovr)}}catch(e){}return out};
   Object.assign(ACT,{
     rtAct(d){rtAct(d.id,d.k)},rtOpen(d){const R=rt();if(R)R.open=R.open===+d.id?null:+d.id},rtOffer(d){rtOffer(d.id,d.k)},
     rtFilter(d){const R=rt();if(R){R.filter=d.k;R.page=0}},rtPage(d){const R=rt();if(R)R.page=+d.k},
@@ -10165,7 +10167,7 @@ function histChart(){
 // Graduation Success Rate
 function gsrSnap(){if(!G25())return;S.gsrSnap=T(S.user).roster.map(p=>({id:p.id,yr:p.yr,g:typeof gpa==="function"?gpa(p):3}))}
 function gsrAfter(){const snap=S.gsrSnap;if(!snap)return;S.gsrSnap=null;const ros=new Set(T(S.user).roster.map(p=>p.id)),G=S.gsr||(S.gsr={grad:0,non:0,ex:0});
-  for(const x of snap){if(ros.has(x.id))continue;if(x.yr>=3){x.g>=2?G.grad++:G.non++}else x.g>=2.6?G.ex++:G.non++}}
+  for(const x of snap){if(ros.has(x.id))continue;if(x.yr>=LASTYR()){x.g>=2?G.grad++:G.non++}else x.g>=2.6?G.ex++:G.non++}}
 function gsrHTML(){const G=S.gsr;if(!G||G.grad+G.non===0)return "";const r=Math.round(G.grad/(G.grad+G.non)*100);
   return `<div class="panel"><h3>🎓 Graduation Success Rate · ${r}%</h3><div class="kv"><span>Graduated <b>${G.grad}</b></span><span>Left without a degree <b>${G.non}</b></span><span>Left early in good standing <b>${G.ex}</b></span></div><p class="sub">The NCAA's GSR doesn't count players who leave early in good academic standing (pro careers, transfers). The national average for men's basketball is about 85%.</p></div>`}
 
@@ -10224,7 +10226,7 @@ function searchRows(q){
 }
 function searchHTML(){const F=S.srch||{};const sel=(id,opts,v)=>`<select id="${id}">${opts.map(([k,l])=>`<option value="${k}" ${String(v??"")===String(k)?"selected":""}>${l}</option>`).join("")}</select>`;
   return `<div class="panel"><h3>🔎 Find players</h3><div class="srch35"><input id="srchQ" type="search" placeholder="Name, school or abbreviation" value="${esc(F.q||"")}" autocomplete="off">
-    ${sel("srchPos",[["","All positions"],...POS.map(p=>[p,p])],F.pos)}${sel("srchYr",[["","All classes"],["0","Freshmen"],["1","Sophomores"],["2","Juniors"],["3","Seniors"]],F.yr)}${sel("srchMin",[["","Any OVR"],["70","70+"],["80","80+"],["85","85+"],["90","90+"]],F.min)}</div>
+    ${sel("srchPos",[["","All positions"],...POS.map(p=>[p,p])],F.pos)}${sel("srchYr",[["","All classes"],["0","Freshmen"],["1","Sophomores"],["2","Juniors"],["3","Seniors"],...(S&&S.el5?[["4","Fifth-years"]]:[])],F.yr)}${sel("srchMin",[["","Any OVR"],["70","70+"],["80","80+"],["85","85+"],["90","90+"]],F.min)}</div>
     <div id="srchRes">${searchRows()}</div></div>`}
 
 // ---------- Team compare ----------
@@ -12748,7 +12750,23 @@ function patch64(){
       return out.replace(/<\/svg>$/,img+"</svg>")}catch(e){return out}};
 }
 
-Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();patch52();patch53();patch54();patch55();patch56();patch57();patch58();patch59();patch60();patch61();patch62();patch63();patch64();
+// ===================== FRESH START: 5 YEARS + A REDSHIRT =====================
+// New dynasties can start with every player in the country as a freshman. Players then get five
+// years of eligibility (FR, SO, JR, SR, 5TH) and can still redshirt once for a sixth year in school.
+// Old saves keep the four-year rules (S.el5 is only set here).
+function el5Start65(){
+  if(TITLE.el5===false)return;S.el5=1;
+  for(const t of S.teams)for(const p of t.roster){p.yr=0;delete p.rsUsed;delete p.medUsed;delete p.pot;delete p.dev;if(typeof rollPot==="function")rollPot(p)}
+}
+function elPick65(){
+  const on=TITLE.el5!==false;
+  return `<div class="rr64"><span class="eyebrow">Eligibility</span><div class="seg">
+    <button class="${on?"on":""}" data-act="el5" data-v="1">🎓 Everyone a freshman · 5 years + redshirt</button><button class="${on?"":"on"}" data-act="el5" data-v="0">📅 Normal classes · 4 years</button></div>
+    <p class="sub">${on?"Every player starts as a freshman and can play five seasons. A redshirt adds a sixth year in school.":"Players keep their real class and get the usual four years, plus a redshirt."}</p></div>`;
+}
+function patch65(){Object.assign(ACT,{el5(d){TITLE.el5=d.v==="1"}})}
+
+Object.assign(ACT,ACT17);patchACT18();patch19();patch20();patch21();patch22();patch23();patch24();patch25();patch26();patch27();patch28();patch29();patch30();patch31();patch32();patch33();patch34();patch35();patch36();patch37();patch38();patch39();patch40();patch41();patch42();patch43();patch44();patch45();patch46();patch47();patch48();patch49();patch50();patch51();patch52();patch53();patch54();patch55();patch56();patch57();patch58();patch59();patch60();patch61();patch62();patch63();patch64();patch65();
 window.claude?.hot?.snapshot?.(()=>({S}));
 // One-time repair for saves from before the development fix: a practice drill let your players climb to 99.
 // Ratings above 84 on teams you've coached are pulled back toward realistic levels; everyone keeps their rank order.
