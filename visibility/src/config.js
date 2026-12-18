@@ -142,6 +142,9 @@ export const MEETINGS = {
   // Tristan, Dec 2026: weekdays 5 pm to 9 pm Eastern.
   defaultHours: { weekdays: [1, 2, 3, 4, 5], startMin: 17 * 60, endMin: 21 * 60 },
   minNoticeHours: 48, // a call must be booked at least 48 hours ahead
+  // Tristan, Dec 18 2026: no meetings on these days, every year, for anyone (website, callers and
+  // owners). Month-day in `timezone`: Christmas Eve, Christmas, New Year's Eve, New Year's Day.
+  closedDays: ['12-24', '12-25', '12-31', '01-01'],
   // Tristan, Dec 2026: owners (Sam and Tristan) booking from the Command Center can pick any
   // 30-minute slot, 24 hours a day, 7 days a week, with no notice period. Callers and the public
   // website keep the hours and 48-hour notice above.

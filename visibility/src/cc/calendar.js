@@ -27,7 +27,7 @@ export function localDate(at, tz) {
 export const dayKey = (at, tz) => { const { y, mo, d } = localDate(at, tz); return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`; };
 
 // availability: [{ user_id, weekday, start_min, end_min }], admins: [ids], meetings: [{ starts_at, ends_at, status }]
-export function openSlots({ availability, admins, meetings, now = Date.now(), days = MEETINGS.daysAhead, tz = MEETINGS.timezone, requires = MEETINGS.requires, step = MEETINGS.slotStepMin, noticeMs = MEETINGS.minNoticeHours * 3600e3 }) {
+export function openSlots({ availability, admins, meetings, now = Date.now(), days = MEETINGS.daysAhead, tz = MEETINGS.timezone, requires = MEETINGS.requires, step = MEETINGS.slotStepMin, noticeMs = MEETINGS.minNoticeHours * 3600e3, closedDays = MEETINGS.closedDays || [] }) {
   const len = MEETINGS.lengthMin;
   const people = admins.filter((id) => availability.some((a) => a.user_id === id));
   if (!people.length) return [];
@@ -37,6 +37,7 @@ export function openSlots({ availability, admins, meetings, now = Date.now(), da
   for (let i = 0; i < days; i++) {
     const base = new Date(Date.UTC(startDay.y, startDay.mo - 1, startDay.d + i));
     const y = base.getUTCFullYear(), mo = base.getUTCMonth() + 1, d = base.getUTCDate(), wd = base.getUTCDay();
+    if (closedDays.includes(`${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`)) continue; // holidays: no meetings
     const blocks = availability.filter((a) => a.weekday === wd);
     for (let m = 0; m + len <= 1440; m += step) {
       const free = people.filter((id) => blocks.some((b) => b.user_id === id && b.start_min <= m && m + len <= b.end_min));
