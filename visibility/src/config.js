@@ -31,7 +31,7 @@ export const BRAND = {
 };
 
 // Phase 2: the three packages shown on every report. Monthly retainer plus one-time setup, in US dollars.
-// Matches the offer sheet (December 2026). Plans have no minimum term (Tristan, 2026-12-14). Change the numbers here only. Set a value to null to show "Custom quote".
+// Matches the offer sheet (December 2026). Setup is $500 on every plan (Tristan, 2026-12-18). Plans have no minimum term (Tristan, 2026-12-14). Change the numbers here only. Set a value to null to show "Custom quote".
 export const PACKAGES = [
   {
     id: 'starter',
@@ -53,7 +53,7 @@ export const PACKAGES = [
   {
     id: 'growth',
     name: 'Growth',
-    setup: 1000,
+    setup: 500,
     monthly: 2000,
     summary: 'Everything in Starter, plus pages that answer your customers\u2019 questions, a steady flow of reviews and a monthly call.',
     includes: [
@@ -69,7 +69,7 @@ export const PACKAGES = [
   {
     id: 'domination',
     name: 'Domination',
-    setup: 1500,
+    setup: 500,
     monthly: 3000,
     summary: 'Everything in Growth, plus fresh content, close tracking and weekly reports, for businesses that want to lead their area.',
     includes: [
