@@ -106,7 +106,11 @@ const DARK = rgb(0x24242a);
 
 // ---------------------------------------------------------------- models
 
-export function unitModel(kind: UnitKind, era: number, frame: number, team: RGB): UnitModel {
+/**
+ * The model of a unit. `people` (the owner's people id, or -1) picks the national design of a
+ * jet fighter: every people flies its own (JET_NAMES).
+ */
+export function unitModel(kind: UnitKind, era: number, frame: number, team: RGB, people = -1): UnitModel {
   const base: UnitModel = { prims: [], reach: 10, shadow: "drop", muzzle: [0, 0], funnels: [], engines: [], length: 0, altitude: 0, jet: false, prop: false };
   const P = base.prims;
   if (kind === 0) {
@@ -240,6 +244,8 @@ export function unitModel(kind: UnitKind, era: number, frame: number, team: RGB)
       P.push(...roundel(0.4, -4.6, 1.05, team), ...roundel(0.4, 4.6, 1.05, team));
       P.push(ell(5.7, 0, 0.55, 0.55, team, Mat.Dome));
       base.engines = [[6.1, 0]];
+    } else if (people >= 0 && people < JET_NAMES.length) {
+      jetModel(base, people, team);
     } else {
       // Jet fighter: swept wings, twin fins, a long pointed nose, afterburners.
       base.reach = 10;
@@ -312,6 +318,257 @@ export function unitModel(kind: UnitKind, era: number, frame: number, team: RGB)
     base.muzzle = [11, 0];
   }
   return base;
+}
+
+// ---------------------------------------------------------------- national jets
+
+/** Each people's own jet fighter (era 3): name, shape, paint and insignia. Index = people id. */
+export const JET_NAMES = [
+  "Anvil", // Stonekin: a stubby, armoured straight-wing striker
+  "Gull", // Tidewrights: a gull-winged sea jet on floats
+  "Leafwing", // Greenfolk: a tailless leaf-shaped wing in forest green
+  "Sirocco", // Dunewalkers: a long-winged desert ranger with drop tanks
+  "Ember", // Ashborn: forward-swept wings, black with flames
+  "Nightblade", // Outer Rim: a sawtooth flying wing, nearly black
+  "Heron", // Mirefolk: long glider wings, engines slung beneath
+  "Sovereign", // Gildborn: a cream and gold ogival delta
+  "Prism", // Lumenari: a crescent wing with glowing strips and three engines
+  "Cutlass", // Saltreavers: a dogtooth-winged raider
+  "Lotus", // Cloudsworn: a twin-boom wide-wing with petal canards
+  "Frostbear", // Vorsk: a heavy snow-camouflaged delta
+] as const;
+
+type Emblem = "roundel" | "ring" | "diamond" | "triangle" | "leaf" | "flame" | "cross" | "snow" | "sun";
+function emblem(e: Emblem, cx: number, cy: number, r: number, team: RGB): Prim[] {
+  switch (e) {
+    case "ring":
+      return [ell(cx, cy, r, r, WHITE, Mat.Flat), ell(cx, cy, r * 0.7, r * 0.7, team, Mat.Flat), ell(cx, cy, r * 0.3, r * 0.3, WHITE, Mat.Flat)];
+    case "diamond":
+      return [poly([cx + r, cy, cx, cy - r, cx - r, cy, cx, cy + r], WHITE, Mat.Flat), poly([cx + r * 0.6, cy, cx, cy - r * 0.6, cx - r * 0.6, cy, cx, cy + r * 0.6], team, Mat.Flat)];
+    case "triangle":
+      return [poly([cx + r, cy, cx - r * 0.8, cy - r, cx - r * 0.8, cy + r], team, Mat.Flat), poly([cx + r * 0.3, cy, cx - r * 0.4, cy - r * 0.35, cx - r * 0.4, cy + r * 0.35], WHITE, Mat.Flat)];
+    case "leaf":
+      return [ell(cx, cy, r * 1.1, r * 0.6, team, Mat.Flat), seg(cx - r, cy, cx + r, cy, r * 0.12, WHITE, Mat.Flat)];
+    case "flame":
+      return [poly([cx + r * 1.2, cy, cx - r * 0.2, cy - r * 0.8, cx - r, cy - r * 0.3, cx - r * 0.6, cy, cx - r, cy + r * 0.3, cx - r * 0.2, cy + r * 0.8], team, Mat.Flat), ell(cx - r * 0.2, cy, r * 0.35, r * 0.25, rgb(0xffc040), Mat.Flat)];
+    case "cross":
+      return [ell(cx, cy, r, r, team, Mat.Flat), seg(cx - r * 0.7, cy - r * 0.7, cx + r * 0.7, cy + r * 0.7, r * 0.16, WHITE, Mat.Flat), seg(cx - r * 0.7, cy + r * 0.7, cx + r * 0.7, cy - r * 0.7, r * 0.16, WHITE, Mat.Flat)];
+    case "snow": {
+      const out: Prim[] = [ell(cx, cy, r, r, team, Mat.Flat)];
+      for (let k = 0; k < 3; k++) {
+        const a = (k * Math.PI) / 3;
+        const dx = Math.cos(a) * r * 0.78;
+        const dy = Math.sin(a) * r * 0.78;
+        out.push(seg(cx - dx, cy - dy, cx + dx, cy + dy, r * 0.11, WHITE, Mat.Flat));
+      }
+      return out;
+    }
+    case "sun": {
+      const out: Prim[] = [];
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4;
+        out.push(seg(cx, cy, cx + Math.cos(a) * r, cy + Math.sin(a) * r, r * 0.14, team, Mat.Flat));
+      }
+      out.push(ell(cx, cy, r * 0.55, r * 0.55, team, Mat.Flat), ell(cx, cy, r * 0.3, r * 0.3, WHITE, Mat.Flat));
+      return out;
+    }
+    default:
+      return roundel(cx, cy, r, team);
+  }
+}
+
+/** A fuselage from nose to tail, rounded across its width. */
+function fuselage(nose: number, tail: number, w: number, col: RGB): Prim {
+  return poly(sym([nose, 0, nose - 1.6, -w * 0.55, nose - 3.6, -w, tail + 0.6, -w, tail, -w * 0.7]), col, Mat.Round, { my: 0, half: w });
+}
+/** Both wings (or tailplanes) from one half outline, root first, y ≤ 0. */
+const wings = (half: number[], col: RGB, mat: Mat = Mat.Steel, extra: Partial<Prim> = {}) => poly(sym(half), col, mat, extra);
+const pair = (f: (y: number) => Prim[]) => [...f(-1), ...f(1)];
+
+function jetModel(base: UnitModel, people: number, team: RGB): void {
+  const P = base.prims;
+  base.altitude = 16;
+  base.jet = true;
+  const glass = rgb(0x2a4a5e);
+  const nozzle = rgb(0x1a1b1e);
+  const nozzles = (pts: [number, number][], r = 0.5) => {
+    for (const [x, y] of pts) P.push(ell(x, y, r, r, nozzle, Mat.Flat));
+    base.engines = pts.map(([x, y]) => [x - 0.4, y] as [number, number]);
+  };
+  switch (people) {
+    case 0: {
+      // Anvil: thick straight wings with tip tanks, a stubby armoured body, twin engine pods.
+      const skin = rgb(0x7c7670);
+      P.push(wings([2.2, -1.2, 1.6, -7, -1.6, -7, -2.4, -1.2], skin));
+      P.push(ell(0.2, -7, 1.8, 0.65, rgb(0x5e5954), Mat.Dome), ell(0.2, 7, 1.8, 0.65, rgb(0x5e5954), Mat.Dome));
+      P.push(wings([-5, -1, -5.4, -3.8, -6.8, -3.8, -6.8, -1], skin));
+      P.push(fuselage(6.6, -6.6, 1.5, rgb(0x8a847c)));
+      P.push(...pair((s) => [ell(-4.2, s * 2.1, 2.4, 0.95, rgb(0x55504a), Mat.Dome)]));
+      P.push(rect(3.4, -1.5, 4.4, 1.5, rgb(0x4e4a46), Mat.Steel)); // armour band
+      P.push(ell(2.4, 0, 1.4, 0.65, glass, Mat.Glass));
+      P.push(...emblem("diamond", -0.2, -4.4, 1.05, team), ...emblem("diamond", -0.2, 4.4, 1.05, team));
+      nozzles([[-6.6, -2.1], [-6.6, 2.1]], 0.6);
+      break;
+    }
+    case 1: {
+      // Gull: cranked gull wings with floats, a boat-hulled body, a T-tail, one dorsal engine.
+      const skin = rgb(0xe6ecf0);
+      P.push(wings([1.8, -1.1, 1.3, -3.2, 0.7, -7.8, -1.1, -7.8, -1.2, -3.2, -2, -1.1], skin));
+      P.push(seg(1.3, -3.2, 0.7, -7.6, 0.28, rgb(0x2c5a8c)), seg(1.3, 3.2, 0.7, 7.6, 0.28, rgb(0x2c5a8c)));
+      P.push(ell(-0.2, -5, 2.3, 0.5, rgb(0xc8d0d6), Mat.Dome), ell(-0.2, 5, 2.3, 0.5, rgb(0xc8d0d6), Mat.Dome));
+      P.push(fuselage(7.6, -7, 1.3, skin));
+      P.push(rect(-7, -1.4, 7.6, -0.5, rgb(0x2c5a8c), Mat.Flat, { clip: P.length - 1 }), rect(-7, 0.5, 7.6, 1.4, rgb(0x2c5a8c), Mat.Flat, { clip: P.length - 1 }));
+      P.push(wings([-5.8, -0.6, -6.8, -3.4, -7.6, -3.4, -7.4, -0.6], skin));
+      P.push(ell(-3, 0, 2.6, 0.95, rgb(0xb8c2ca), Mat.Dome));
+      P.push(ell(3.6, 0, 1.5, 0.55, glass, Mat.Glass));
+      P.push(...emblem("ring", -0.2, -2.4, 0.8, team), ...emblem("ring", -0.2, 2.4, 0.8, team));
+      nozzles([[-5.6, 0]], 0.6);
+      break;
+    }
+    case 2: {
+      // Leafwing: a tailless leaf of a wing with veins, a slim body, one engine.
+      const skin = rgb(0x4f7a3a);
+      P.push(wings([3.4, -1, 1.6, -4.2, -1, -7, -3.6, -6.4, -4.8, -3.2, -4.8, -1], skin));
+      for (const s of [-1, 1]) P.push(seg(0.6, s * 1, -2.6, s * 6, 0.2, rgb(0x2f4f22), Mat.Flat), seg(-0.8, s * 3.4, 1, s * 4.6, 0.16, rgb(0x2f4f22), Mat.Flat), seg(-1.8, s * 5, -3.6, s * 5, 0.16, rgb(0x2f4f22), Mat.Flat));
+      P.push(fuselage(6.8, -6.6, 1.1, rgb(0x5e8a44)));
+      P.push(ell(3.2, 0, 1.5, 0.5, rgb(0x3a5a4a), Mat.Glass));
+      P.push(...emblem("leaf", -1.4, -3.4, 1, team), ...emblem("leaf", -1.4, 3.4, 1, team));
+      nozzles([[-6.8, 0]], 0.55);
+      break;
+    }
+    case 3: {
+      // Sirocco: long slender swept wings with drop tanks, sand paint with brown stripes.
+      const skin = rgb(0xc8a46a);
+      P.push(wings([1.6, -1.1, -2.6, -8.6, -3.8, -8.6, -3.4, -1.1], skin));
+      P.push(seg(-1.6, -6.2, -2.6, -8.4, 0.35, rgb(0x7a5a32), Mat.Flat), seg(-1.6, 6.2, -2.6, 8.4, 0.35, rgb(0x7a5a32), Mat.Flat));
+      P.push(ell(-0.6, -4.2, 1.7, 0.45, rgb(0xe0ccaa), Mat.Dome), ell(-0.6, 4.2, 1.7, 0.45, rgb(0xe0ccaa), Mat.Dome));
+      P.push(wings([-5.6, -1, -7.2, -3.6, -8, -3.6, -7.4, -1], skin));
+      P.push(fuselage(8.2, -7.4, 1.15, rgb(0xd2b078)));
+      P.push(rect(0.4, -1.2, 1.2, 1.2, rgb(0x7a5a32), Mat.Flat, { clip: P.length - 1 }), rect(-3.4, -1.2, -2.6, 1.2, rgb(0x7a5a32), Mat.Flat, { clip: P.length - 1 }));
+      P.push(ell(4.2, 0, 1.6, 0.5, glass, Mat.Glass));
+      P.push(...emblem("sun", -2.4, -5.8, 1, team), ...emblem("sun", -2.4, 5.8, 1, team));
+      nozzles([[-7.6, 0]], 0.55);
+      break;
+    }
+    case 4: {
+      // Ember: forward-swept wings and canards, black with flames, twin hot exhausts.
+      const skin = rgb(0x2a2426);
+      P.push(wings([-0.2, -1.1, 1.9, -7.2, 0.6, -7.4, -3.6, -1.1], skin));
+      P.push(wings([0.6, -1.4, 1.5, -4.6, 0.8, -4.8, -1.4, -1.4], rgb(0xe0602a), Mat.Flat, { clip: P.length - 1 }));
+      P.push(wings([4.6, -0.9, 3.8, -2.8, 3.1, -2.8, 3.2, -0.9], skin));
+      P.push(wings([-5.4, -0.9, -7, -3, -7.6, -3, -7.2, -0.9], skin));
+      P.push(fuselage(8.2, -7.2, 1.2, rgb(0x342c2e)));
+      P.push(poly([6.4, 0, 3.4, -0.9, -2, -0.5, 3, 0, -2, 0.5, 3.4, 0.9], rgb(0xff8a2a), Mat.Flat, { clip: P.length - 1 }));
+      P.push(ell(4.6, 0, 1.5, 0.5, rgb(0x5a2a1a), Mat.Glass));
+      P.push(...emblem("flame", -2, -3.6, 0.9, team), ...emblem("flame", -2, 3.6, 0.9, team));
+      nozzles([[-7.4, -0.6], [-7.4, 0.6]], 0.5);
+      break;
+    }
+    case 5: {
+      // Nightblade: a sawtooth flying wing, almost black, buried engines, no fins at all.
+      const skin = rgb(0x1e1e26);
+      P.push(poly(sym([7.4, 0, 4, -2.2, -2.8, -9.2, -4.4, -9.2, -3.2, -6.2, -5.6, -4.2, -4.4, -2.2, -6, -0.8]), skin, Mat.Steel));
+      P.push(poly(sym([7.4, 0, 4, -2.2, -2.8, -9.2, -3.2, -9, 3.6, -1.9, 6.6, 0]), rgb(0x2e2e3a), Mat.Flat, { clip: 0 }));
+      P.push(poly(sym([5.6, 0, 3, -1.2, -3.6, -1.6, -4.4, 0]), rgb(0x26262f), Mat.Round, { my: 0, half: 1.6 }));
+      P.push(ell(3.4, 0, 1.4, 0.55, rgb(0x6a5a2a), Mat.Glass));
+      P.push(...emblem("triangle", -2.4, -5, 0.8, team), ...emblem("triangle", -2.4, 5, 0.8, team));
+      for (const s of [-1, 1]) P.push(rect(-5.2, s * 1.6 - 0.4, -4.4, s * 1.6 + 0.4, nozzle, Mat.Flat));
+      base.engines = [[-5.4, -1.6], [-5.4, 1.6]];
+      break;
+    }
+    case 6: {
+      // Heron: long straight glider wings, a needle body, a V-tail, engines slung under the wings.
+      const skin = rgb(0x6a6a3e);
+      P.push(wings([1.1, -0.9, 0.7, -9.6, -0.6, -9.8, -1.1, -0.9], skin));
+      for (const s of [-1, 1]) for (const [x, y] of [[0, 4.6], [-0.4, 7.2], [0.2, 8.6]] as const) P.push(ell(x, s * y, 0.6, 0.35, rgb(0x4a5a2c), Mat.Flat));
+      P.push(seg(-6.8, 0, -8.4, -3, 0.42, skin, Mat.Steel), seg(-6.8, 0, -8.4, 3, 0.42, skin, Mat.Steel));
+      P.push(fuselage(8.8, -8, 0.95, rgb(0x7a7646)));
+      P.push(...pair((s) => [ell(-0.6, s * 2.9, 1.8, 0.62, rgb(0x5a5a36), Mat.Dome)]));
+      P.push(ell(4.6, 0, 1.6, 0.45, glass, Mat.Glass));
+      P.push(...emblem("ring", 0, -6, 0.75, team), ...emblem("ring", 0, 6, 0.75, team));
+      nozzles([[-2.4, -2.9], [-2.4, 2.9]], 0.42);
+      break;
+    }
+    case 7: {
+      // Sovereign: a cream ogival delta with gold leading edges and canards, one great engine.
+      const skin = rgb(0xece2c8);
+      const gold = rgb(0xd4a83a);
+      P.push(wings([4.2, -1, 0.4, -3.4, -3.4, -6.6, -6, -7, -6.6, -1], skin));
+      P.push(seg(4.2, -1, 0.4, -3.4, 0.3, gold, Mat.Steel), seg(0.4, -3.4, -3.4, -6.6, 0.3, gold, Mat.Steel));
+      P.push(seg(4.2, 1, 0.4, 3.4, 0.3, gold, Mat.Steel), seg(0.4, 3.4, -3.4, 6.6, 0.3, gold, Mat.Steel));
+      P.push(wings([5.4, -0.9, 4.6, -2.6, 4, -2.6, 4.2, -0.9], gold));
+      P.push(fuselage(8.8, -7.2, 1.2, rgb(0xf4ecd8)));
+      P.push(rect(-7.2, -1.3, -5.6, 1.3, gold, Mat.Flat, { clip: P.length - 1 }));
+      P.push(ell(4.4, 0, 1.6, 0.52, rgb(0x6a4a1a), Mat.Glass));
+      P.push(...emblem("diamond", -3.2, -3.6, 1, team), ...emblem("diamond", -3.2, 3.6, 1, team));
+      P.push(ell(-3.2, -3.6, 0.3, 0.3, gold, Mat.Dome), ell(-3.2, 3.6, 0.3, 0.3, gold, Mat.Dome));
+      nozzles([[-7.4, 0]], 0.7);
+      break;
+    }
+    case 8: {
+      // Prism: a pearl crescent wing with glowing strips, twin canted fins, three engines.
+      const skin = rgb(0xd8dce8);
+      const glow = rgb(0x7ae8ff);
+      P.push(wings([2.6, -1, -0.8, -5, -2, -8.2, -3, -8.2, -3.4, -5, -4.4, -1], skin));
+      P.push(seg(1.4, -2, -1.6, -7.4, 0.22, glow, Mat.Flat), seg(1.4, 2, -1.6, 7.4, 0.22, glow, Mat.Flat));
+      P.push(seg(-4, -1.3, -6.4, -2.4, 0.3, rgb(0xb8bccc), Mat.Steel), seg(-4, 1.3, -6.4, 2.4, 0.3, rgb(0xb8bccc), Mat.Steel));
+      P.push(fuselage(8.4, -7, 1.25, rgb(0xe4e8f2)));
+      P.push(seg(6.4, 0, -5.6, 0, 0.16, glow, Mat.Flat));
+      P.push(rect(-6.8, -1.9, -4.4, -1, rgb(0xc8ccd8), Mat.Round, { my: -1.45, half: 0.45 }), rect(-6.8, 1, -4.4, 1.9, rgb(0xc8ccd8), Mat.Round, { my: 1.45, half: 0.45 }));
+      P.push(ell(4.4, 0, 2, 0.6, rgb(0x3a7a9a), Mat.Glass));
+      P.push(...emblem("diamond", -1.8, -4.2, 0.85, team), ...emblem("diamond", -1.8, 4.2, 0.85, team));
+      nozzles([[-7.2, 0], [-6.9, -1.45], [-6.9, 1.45]], 0.45);
+      break;
+    }
+    case 9: {
+      // Cutlass: a slim raider with dogtooth wings, a very long nose, charcoal with red slashes.
+      const skin = rgb(0x3a3436);
+      P.push(wings([1.6, -1, -1.4, -4, -0.8, -4.4, -3.6, -7.4, -4.6, -7.4, -4.2, -1], skin));
+      P.push(seg(-1.2, -4.4, -3.8, -7.2, 0.28, rgb(0xb02a26), Mat.Flat), seg(-1.2, 4.4, -3.8, 7.2, 0.28, rgb(0xb02a26), Mat.Flat));
+      P.push(wings([-5.8, -0.8, -7.4, -3, -8, -3, -7.6, -0.8], skin));
+      P.push(fuselage(9.6, -7.4, 1.05, rgb(0x46403f)));
+      P.push(poly([9.6, 0, 8.2, -0.42, 8.2, 0.42], rgb(0xb02a26), Mat.Steel));
+      P.push(ell(4.8, 0, 1.5, 0.48, glass, Mat.Glass));
+      P.push(...emblem("cross", -2.2, -3, 0.85, team), ...emblem("cross", -2.2, 3, 0.85, team));
+      nozzles([[-7.6, 0]], 0.5);
+      break;
+    }
+    case 10: {
+      // Lotus: a short pod between two booms, wide pale wings, petal canards, a pusher engine.
+      const skin = rgb(0xc8bce0);
+      P.push(wings([1.6, -0.8, 1.6, -8.4, 0, -8.8, -1.4, -8.4, -1.4, -0.8], skin));
+      for (const s of [-1, 1]) P.push(seg(2.4, s * 3, -7.8, s * 3, 0.6, rgb(0xb4a8cc), Mat.Barrel));
+      P.push(rect(-8.4, -3.2, -7.2, 3.2, skin, Mat.Steel));
+      P.push(seg(-7.6, -3, -8.8, -3.8, 0.3, skin, Mat.Steel), seg(-7.6, 3, -8.8, 3.8, 0.3, skin, Mat.Steel));
+      P.push(fuselage(5.6, -3.6, 1.3, rgb(0xddd2ee)));
+      P.push(ell(3.6, -1.7, 1.3, 0.6, rgb(0xf0a8c8), Mat.Dome), ell(3.6, 1.7, 1.3, 0.6, rgb(0xf0a8c8), Mat.Dome));
+      P.push(ell(2, 0, 1.6, 0.7, glass, Mat.Glass));
+      P.push(...emblem("sun", 0.2, -6, 0.95, team), ...emblem("sun", 0.2, 6, 0.95, team));
+      nozzles([[-3.8, 0]], 0.65);
+      break;
+    }
+    default: {
+      // Frostbear (Vorsk): a big heavy delta in snow camouflage, twin fins, twin engines.
+      const skin = rgb(0x8a9298);
+      const snow = rgb(0xd8e0e6);
+      P.push(wings([5.2, -1.5, -4.6, -9.4, -6.6, -9.4, -6.6, -1.5], skin));
+      const wing = P.length - 1;
+      for (const [x, y, rx, ry] of [[-1, -4, 1.6, 0.9], [-4.4, -6.6, 1.3, 0.8], [-2.6, 4.6, 1.8, 0.9], [-5, 7.6, 1, 0.7], [1.6, -2.4, 0.9, 0.5]] as const) P.push(ell(x, y, rx, ry, snow, Mat.Flat, { clip: wing }));
+      for (const s of [-1, 1]) P.push(poly([-3.6, s * 1.6, -8, s * 2.2, -8.6, s * 2.2, -7.4, s * 1.6], rgb(0x6e767c), Mat.Steel));
+      P.push(fuselage(10.4, -8.2, 1.85, rgb(0x969ea4)));
+      P.push(rect(6.4, -2, 7.4, 2, rgb(0xa01e24), Mat.Flat, { clip: P.length - 1 }));
+      P.push(ell(6, 0, 2, 0.75, glass, Mat.Glass));
+      P.push(...emblem("snow", -3.4, -5.6, 1.15, team), ...emblem("snow", -3.4, 5.6, 1.15, team));
+      nozzles([[-8.4, -0.9], [-8.4, 0.9]], 0.65);
+      break;
+    }
+  }
+  let reach = 0;
+  for (const p of P) {
+    const [x0, y0, x1, y1] = bbox(p);
+    reach = Math.max(reach, Math.hypot(Math.max(-x0, x1), Math.max(-y0, y1)));
+  }
+  base.reach = Math.ceil(reach);
 }
 
 // ---------------------------------------------------------------- rasteriser

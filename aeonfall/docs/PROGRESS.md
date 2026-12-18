@@ -1012,6 +1012,14 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - Tests: `tests/vorsk.test.ts` (7); the peoples count test now expects 12. 218/218 pass.
 - Screenshots: `docs/screenshots/vorsk-towns.png`, `docs/screenshots/vorsk-live.png`.
 
+## National jets ✅ (2026-12-18)
+
+- Each of the 12 peoples has its own jet fighter design once its nation reaches the Modern Age. The designs are Anvil, Gull, Leafwing, Sirocco, Ember, Nightblade, Heron, Sovereign, Prism, Cutlass, Lotus and Frostbear. Each has its own shape, paint and insignia, and the insignia is in the country colour (DESIGN §26).
+- Older aircraft, ships and tanks stay shared. The renderer, caches and bake worker key jets on the owner's people.
+- The rankings tooltip names the nation's jet.
+- Tests: `tests/jets.test.ts` (4) checks that every design is distinct, is a jet, fits its sprite and carries the insignia, and that other units are unchanged. Full suite 222/222.
+- Screenshot: `docs/screenshots/national-jets.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

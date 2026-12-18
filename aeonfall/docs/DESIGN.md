@@ -840,3 +840,26 @@ Render:
 - War motive (`vorskMotive`): a threat (a town within 55 tiles, its strength > 0.6× theirs, army > 8, and they hold ≥ 0.7×) or crowding (pop ≥ 70 and ≥ 1.2× stronger). Otherwise they never declare war.
 - Cruelty (`cruelToPrisoners`, `fallTown`): −15% pop to the camps, unrest +0.2, a `cruelty` chronicle line, −10 Events opinion in every other town; `civ.prisoners` counts them.
 
+
+## 26. National jets
+
+Every people flies its own jet fighter once its nation reaches the Modern Age (era 3). Older aircraft, warships and war machines stay shared. Each design has its own outline, paint and insignia, and carries the country colour in the insignia (`render/warart.ts`, `jetModel`, `JET_NAMES`).
+
+| People | Jet | Look |
+| --- | --- | --- |
+| Stonekin | Anvil | Stubby armoured body, thick straight wings with tip tanks, twin engine pods, diamond insignia |
+| Tidewrights | Gull | Cranked gull wings on floats, white with navy stripes, T-tail, dorsal engine, ring insignia |
+| Greenfolk | Leafwing | Tailless leaf-shaped wing with veins, forest green, leaf insignia |
+| Dunewalkers | Sirocco | Long slender swept wings, drop tanks, sand with brown stripes, sun insignia |
+| Ashborn | Ember | Forward-swept wings and canards, black with flames, twin exhausts, flame insignia |
+| Outer Rim | Nightblade | Sawtooth flying wing, almost black, buried engines, no fins |
+| Mirefolk | Heron | Long glider wings, needle body, V-tail, engines slung under the wings |
+| Gildborn | Sovereign | Cream ogival delta, gold leading edges and canards |
+| Lumenari | Prism | Pearl crescent wing, glowing cyan strips, twin canted fins, three engines |
+| Saltreavers | Cutlass | Dogtooth wings, very long red-tipped nose, charcoal with red slashes, crossed-blades insignia |
+| Cloudsworn | Lotus | Twin booms, wide pale wings, petal canards, pusher engine |
+| Vorsk | Frostbear | Big heavy delta in snow camouflage, red nose band, twin fins and engines, snowflake insignia |
+
+- The renderer (`render/warunits.ts`) reads the people of each unit's home town from the city view. The art cache, the model cache and the bake worker key on that people for jets only.
+- The rankings tooltip names a Modern-Age nation's jet ("flying Frostbear jets").
+- The sprite is sized from the model's own extent (reach 8–12).

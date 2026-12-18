@@ -66,6 +66,8 @@ export class WarLayer {
   }
   /** Country colour of each city (by id), refreshed when the civ view changes. */
   private colour: string[] = [];
+  /** People of each city (by id): picks its national jet design. */
+  private folk: number[] = [];
   private viewSeen: CivView | null = null;
 
   /** Night tint over the units (the world below has the same tint), quantised for caching. */
@@ -119,22 +121,26 @@ export class WarLayer {
     if (view && view !== this.viewSeen) {
       this.viewSeen = view;
       this.colour = [];
-      for (const c of view.cities) this.colour[c.id] = colorOf.get(c.pol >= 0 ? 1000 + c.pol : c.id) ?? "#c83232";
+      this.folk = [];
+      for (const c of view.cities) {
+        this.colour[c.id] = colorOf.get(c.pol >= 0 ? 1000 + c.pol : c.id) ?? "#c83232";
+        this.folk[c.id] = c.people;
+      }
     }
   }
 
-  private model(kind: UnitKind, era: number, frame: number, team: string): UnitModel {
-    const key = `${kind}|${era}|${frame}|${team}`;
+  private model(kind: UnitKind, era: number, frame: number, team: string, folk: number): UnitModel {
+    const key = `${kind}|${era}|${frame}|${team}|${folk}`;
     let m = this.models.get(key);
     if (!m) {
-      m = unitModel(kind, era, frame, hexRgb(team));
+      m = unitModel(kind, era, frame, hexRgb(team), folk);
       this.models.set(key, m);
     }
     return m;
   }
 
-  private sprite(kind: UnitKind, era: number, hd: number, frame: number, team: string): Baked | null {
-    const key = `${kind}|${era}|${hd}|${frame}|${team}`;
+  private sprite(kind: UnitKind, era: number, hd: number, frame: number, team: string, folk: number): Baked | null {
+    const key = `${kind}|${era}|${hd}|${frame}|${team}|${folk}`;
     let b = this.cache.get(key);
     if (b) return b;
     const baker = this.bakerOf();
@@ -142,7 +148,7 @@ export class WarLayer {
       // Ask the bake worker (a few requests in flight at most); draw the nearest heading meanwhile.
       if (!this.pending.has(key) && this.pending.size < 24) {
         this.pending.add(key);
-        const req: BakeRequest = { key, kind, era, hd, frame, team };
+        const req: BakeRequest = { key, kind, era, hd, frame, team, people: folk };
         baker.postMessage(req);
       }
       return null;
@@ -152,7 +158,7 @@ export class WarLayer {
     if (this.budget < BAKES_PER_FRAME && now - this.bakeStart > BAKE_MS) return null;
     if (this.budget === BAKES_PER_FRAME) this.bakeStart = now;
     this.budget--;
-    const art = rasterUnit(this.model(kind, era, frame, team), headingOf(hd), frame);
+    const art = rasterUnit(this.model(kind, era, frame, team, folk), headingOf(hd), frame);
     b = { img: toCanvas(art.px, art.w, art.h), shadow: art.shadow ? toCanvas(art.shadow, art.w, art.h) : null, w: art.w, h: art.h };
     this.cache.set(key, b);
     if (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value!);
@@ -160,10 +166,10 @@ export class WarLayer {
   }
 
   /** Look for any baked heading of this unit (used while its exact heading is still baking). */
-  private anySprite(kind: UnitKind, era: number, hd: number, frame: number, team: string): Baked | null {
+  private anySprite(kind: UnitKind, era: number, hd: number, frame: number, team: string, folk: number): Baked | null {
     for (let d = 1; d <= 8; d++) {
       for (const s of [hd + d, hd - d]) {
-        const b = this.cache.get(`${kind}|${era}|${(s + 16) & 15}|${frame}|${team}`);
+        const b = this.cache.get(`${kind}|${era}|${(s + 16) & 15}|${frame}|${team}|${folk}`);
         if (b) return b;
       }
     }
@@ -185,11 +191,13 @@ export class WarLayer {
     // Aircraft altitude: 0 on the ground (parked, taxiing) … 3 cruising.
     const alt = kind === 1 ? ((flags >> 22) & 3) / 3 : 0;
     const team = this.colour[home] ?? "#c83232";
+    // Only jet fighters differ by people (each people flies its own design).
+    const folk = kind === 1 && era === 3 ? (this.folk[home] ?? -1) : -1;
     const nf = framesOf(kind, era);
     const frame = nf > 1 && moving ? Math.floor(time / 160 + k) % nf : 0;
-    const b = this.sprite(kind, era, hd, frame, team) ?? this.anySprite(kind, era, hd, frame, team);
+    const b = this.sprite(kind, era, hd, frame, team, folk) ?? this.anySprite(kind, era, hd, frame, team, folk);
     if (!b) return 0;
-    const m = this.model(kind, era, frame, team);
+    const m = this.model(kind, era, frame, team, folk);
     const h = headingOf(hd);
     const s = (z * UNIT_PX) / WAR_SCALE;
     // From here on z means screen px per model unit.

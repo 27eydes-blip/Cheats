@@ -13,6 +13,8 @@ export interface BakeRequest {
   hd: number;
   frame: number;
   team: string;
+  /** Owner's people (national jet designs), -1 for none. */
+  people: number;
 }
 
 export interface BakeReply {
@@ -27,11 +29,11 @@ const ctx = self as unknown as DedicatedWorkerGlobalScope;
 const models = new Map<string, UnitModel>();
 
 ctx.onmessage = (ev: MessageEvent<BakeRequest>) => {
-  const { key, kind, era, hd, frame, team } = ev.data;
-  const mk = `${kind}|${era}|${frame}|${team}`;
+  const { key, kind, era, hd, frame, team, people } = ev.data;
+  const mk = `${kind}|${era}|${frame}|${team}|${people}`;
   let m = models.get(mk);
   if (!m) {
-    m = unitModel(kind, era, frame, hexRgb(team));
+    m = unitModel(kind, era, frame, hexRgb(team), people);
     models.set(mk, m);
     if (models.size > 200) models.delete(models.keys().next().value!);
   }

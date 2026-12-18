@@ -1,4 +1,5 @@
 import { ERA_NAMES } from "../content/eras";
+import { JET_NAMES } from "../render/warart";
 import { synth } from "../audio/synth";
 import { PEOPLES } from "../content/peoples";
 import type { Game } from "../game";
@@ -91,7 +92,7 @@ export class RankingsPanel {
       if (i < 3) num.style.color = MEDALS[i];
       const row = h("button", {
         class: `ranks-row${i < 3 ? " top" : ""}`,
-        title: `${r.name} (${PEOPLES[r.people]?.name ?? ""}) — GDP ${r.gdp}/yr, ${r.pop} people, military ${r.army} (soldiers ${r.soldiers ?? 0}, navy ${r.navy ?? 0}, air force ${r.air ?? 0}, armour ${r.armor ?? 0}) in the ${ERA_NAMES[r.era ?? 0]}${r.great ? ", a great power" : ""}, ${r.cities.length} ${r.cities.length === 1 ? "town" : "towns"}${i < 3 ? ` · +${BONUS[i]} births every 3 min` : ""}`,
+        title: `${r.name} (${PEOPLES[r.people]?.name ?? ""}) — GDP ${r.gdp}/yr, ${r.pop} people, military ${r.army} (soldiers ${r.soldiers ?? 0}, navy ${r.navy ?? 0}, air force ${r.air ?? 0}, armour ${r.armor ?? 0}) in the ${ERA_NAMES[r.era ?? 0]}${(r.era ?? 0) >= 3 && JET_NAMES[r.people] ? `, flying ${JET_NAMES[r.people]} jets` : ""}${r.great ? ", a great power" : ""}, ${r.cities.length} ${r.cities.length === 1 ? "town" : "towns"}${i < 3 ? ` · +${BONUS[i]} births every 3 min` : ""}`,
         onclick: () => {
           const c = this.game.civ?.cities.find((q) => q.id === r.cities[0]);
           if (!c) return;
