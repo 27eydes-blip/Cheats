@@ -310,6 +310,14 @@ test('calendar helpers: DST-safe zone conversion and a valid ICS', () => {
   assert.deepEqual(none, []);
 });
 
+test('holidays: no slots on Dec 24, Dec 25, Dec 31 or Jan 1, for anyone', () => {
+  const allWeek = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ user_id: 0, weekday, start_min: 0, end_min: 1440 }));
+  const s = openSlots({ availability: allWeek, admins: [0], meetings: [], now: Date.UTC(2026, 11, 20, 12), days: 16, noticeMs: 0 });
+  const days = new Set(s.map((x) => new Date(x.start).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })));
+  for (const d of ['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01']) assert.ok(!days.has(d), `${d} is closed`);
+  for (const d of ['2026-12-23', '2026-12-26', '2026-12-30', '2027-01-02']) assert.ok(days.has(d), `${d} stays open`);
+});
+
 test('commission rows: default 25% of setup + 25% of 3 months, custom rates per caller', async () => {
   const d = commissionRows({ setupCents: 50000, monthlyCents: 100000, rates: { setupPct: 25, monthlyPct: 25, months: 3 } });
   assert.deepEqual(d.map((r) => [r.month, r.amountCents]), [[0, 12500], [1, 25000], [2, 25000], [3, 25000]]);
