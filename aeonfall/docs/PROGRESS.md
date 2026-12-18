@@ -1030,6 +1030,7 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - Tests: 4 new tests (`tests/vorsk.test.ts`: fear, deterrence and dread; `tests/jets.test.ts`: the biggest jet). The jets reach limit allows the Vorsk jet up to 16 because it was made bigger on request.
 - Screenshot: `docs/screenshots/vorsk-red-air.png` (replaces vorsk-frostbear.png).
 - The Red Air flies with a jet exhaust: a long afterburner flame, sparks and a smoke trail streaming behind each engine (`docs/screenshots/red-air-exhaust.png`). Test: only the Red Air has it.
+- The Vorsk fly the Red Air from their first air force: no more blimps in the early eras (`modelEra`). In a live run (seed vorsk-1, year 20) the Vorsk planes were jets flying with their exhaust (`docs/screenshots/red-air-live-phone.png`). Test in `tests/vorsk.test.ts`.
 
 ## Known issues (end of the add-ons)
 

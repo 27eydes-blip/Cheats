@@ -4,7 +4,7 @@ import { cityArt } from "../src/render/citygen";
 import { Civ } from "../src/sim/civ/civ";
 import { checkSite } from "../src/sim/civ/founding";
 import { legitimacyParts } from "../src/sim/civ/gov";
-import { growForces } from "../src/sim/civ/military";
+import { growForces, modelEra } from "../src/sim/civ/military";
 import { maybeWar, strength, vorskMotive } from "../src/sim/civ/relations";
 import { Factor, NF, RelTier } from "../src/sim/civ/types";
 import { cruelToPrisoners, declareWar, defenseMul, redAirFear } from "../src/sim/civ/war";
@@ -180,5 +180,16 @@ describe("the Vorsk", () => {
     expect(declareWar(civ, v, o, "living space for the north")).not.toBeNull();
     expect(civ.chronicle.some((e) => e.kind === "dread" && e.text.includes("Red Air"))).toBe(true);
     expect(civ.morale[o]).toBeLessThan(1);
+  });
+
+  it("fly Red Air jets from the start, never balloons or airships", () => {
+    const civ = makeCiv();
+    const v = civ.foundCity(People.Vorsk, 64, 20, 40);
+    const s = civ.foundCity(People.Stonekin, 64, 100, 40);
+    civ.era[v] = civ.era[s] = 0;
+    expect(modelEra(civ, v, 1)).toBe(3); // the Red Air
+    expect(modelEra(civ, s, 1)).toBe(0); // everyone else starts with balloons
+    expect(modelEra(civ, v, 0)).toBe(0); // their ships and tanks follow their era as usual
+    expect(modelEra(civ, v, 2)).toBe(0);
   });
 });

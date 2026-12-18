@@ -12,7 +12,7 @@
  * enemy's streets, war machines patrol and shell besieged towns. Shots and bombs are queued on
  * civ.booms and drawn by the forces layer.
  */
-import { PEOPLES, extra } from "../../content/peoples";
+import { PEOPLES, People, extra } from "../../content/peoples";
 import { WARMACHINE_SPECIES, WARPLANE_SPECIES, WARSHIP_SPECIES } from "../../content/species";
 import { Feature, Ground, isWater } from "../constants";
 import { Cover } from "../seasons";
@@ -41,6 +41,14 @@ const GREAT = { ship: 10, plane: 9, tank: 3 };
 const STANDS = { ship: 4, plane: 4, tank: 3 };
 /** Strength one visible unit stands for. */
 const PER = { ship: 2.5, plane: 2, tank: 2.5 };
+
+/**
+ * Which era's model a town's machines are (k: 0 warship, 1 warplane, 2 war machine). The Vorsk
+ * build the Red Air, their jet, from the start: no balloons or airships for the north.
+ */
+export function modelEra(civ: Civ, c: number, k: number): number {
+  return k === 1 && civ.ruler[c] === People.Vorsk ? 3 : civ.era[c];
+}
 
 /** Punch of a branch at an era. */
 export const eraMul = (era: number) => 1 + 0.35 * era;
@@ -375,7 +383,7 @@ export function muster(civ: Civ): void {
     ents.born[i] = have[c * 3 + k]; // its stand at the base
     have[c * 3 + k]++;
     total++;
-    ents.carry[i] = civ.era[c]; // refits to the newest model
+    ents.carry[i] = modelEra(civ, c, k); // refits to the newest model
   }
   for (let c = 0; c < MAX_CITIES && total < MAX_FORCES; c++) {
     if (!civ.alive[c]) continue;
@@ -393,7 +401,7 @@ export function muster(civ: Civ): void {
       if (id < 0) return;
       ents.role[id] = Role.Force;
       ents.home[id] = c;
-      ents.carry[id] = civ.era[c];
+      ents.carry[id] = modelEra(civ, c, k);
       ents.energy[id] = 0;
       ents.state[id] = own ? St.Parked : St.Patrol;
       ents.timer[id] = 60 + ((id * 97) % 400);
