@@ -175,6 +175,6 @@ export function gloamSeason(civ: Civ): void {
 export function citizenSpecies(civ: Civ, c: number): number {
   if (!isGloam(civ, c) || civ.castaways[c] < 1 || !civ.rng.chance(0.4)) return folkSpecies(civ.people[c]);
   const others: number[] = [];
-  for (let p = 0; p < PEOPLES.length; p++) if (p !== People.Gloamkin) others.push(p);
+  for (let p = 0; p < PEOPLES.length; p++) if (p !== People.Gloamkin && p !== People.Xyl) others.push(p); // the Xyl never leave their islands
   return folkSpecies(others[civ.rng.int(others.length)]);
 }

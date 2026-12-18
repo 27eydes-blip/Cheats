@@ -212,6 +212,26 @@ const FOLK: Record<string, string[]> = {
     "..VVVV..",
     "..k..k..",
   ],
+  xyl: [ // a big green head with huge black eyes, a violet suit, thin legs
+    ".llllll.",
+    "lllllll.",
+    "lkklkkl.",
+    ".llllll.",
+    "..PppP..",
+    "..pppp..",
+    "..PppP..",
+    "..l..l..",
+  ],
+  coreborn: [ // a silver helper robot with a cyan visor and antenna
+    "....c...",
+    "...GG...",
+    "..GccG..",
+    "..GGGG..",
+    ".gGwwGg.",
+    ".gGccGg.",
+    "..GGGG..",
+    "..g..g..",
+  ],
 };
 
 function walk(rows: string[]): [string[], string[]] {
@@ -299,6 +319,8 @@ export const CREATURE_DOT: Record<string, string> = {
   saltreavers: "#c83a3a",
   cloudsworn: "#a0a0f0",
   vorsk: "#a01e24",
+  xyl: "#58e070",
+  coreborn: "#30e0ff",
   caravan: "#e0c080",
   ship: "#ffffff",
   warship: "#c8d0d8",

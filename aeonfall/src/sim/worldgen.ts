@@ -46,6 +46,8 @@ export function generateWorld(size: number, seed: number, progress?: ProgressFn)
     }
   }
 
+  raiseCornerIslands(world, sHeight);
+
   progress?.(0.65, "Stirring the winds");
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -98,6 +100,43 @@ export function generateWorld(size: number, seed: number, progress?: ProgressFn)
   world.clearDirty();
   progress?.(1, "World ready");
   return world;
+}
+
+/** Where the four corner islands stand: centres as a fraction of the world size, and their radius. */
+export const CORNER_AT = 0.1;
+export const CORNER_R = 0.055;
+
+/** Centres of the four corner islands (tile coordinates), NW, NE, SW, SE. */
+export function cornerIslands(w: number, h: number): { x: number; y: number; r: number }[] {
+  const r = Math.max(6, Math.round(Math.min(w, h) * CORNER_R));
+  const out: { x: number; y: number; r: number }[] = [];
+  for (const fy of [CORNER_AT, 1 - CORNER_AT]) for (const fx of [CORNER_AT, 1 - CORNER_AT]) out.push({ x: Math.round(w * fx), y: Math.round(h * fy), r });
+  return out;
+}
+
+/**
+ * Every world has a lonely island in each corner, cut off from the mainland by open sea (the
+ * home of the Xyl, who keep to themselves). A rounded hill of land with a ragged coast, and a
+ * ring of deep water around it.
+ */
+function raiseCornerIslands(world: World, seed: number): void {
+  const { w, h, height } = world;
+  for (const c of cornerIslands(w, h)) {
+    const ring = c.r * 1.9;
+    const x0 = Math.max(0, Math.floor(c.x - ring));
+    const x1 = Math.min(w - 1, Math.ceil(c.x + ring));
+    const y0 = Math.max(0, Math.floor(c.y - ring));
+    const y1 = Math.min(h - 1, Math.ceil(c.y + ring));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = y * w + x;
+        const n = fbm(x / 24, y / 24, seed ^ 0x5bd1, 3);
+        const t = Math.hypot(x - c.x, y - c.y) / c.r + n * 0.35;
+        if (t < 1) height[i] = Math.max(height[i], SEA_LEVEL + 0.03 + 0.13 * (1 - t * t));
+        else if (t < 1.9) height[i] = Math.min(height[i], SEA_LEVEL - 0.04 - 0.08 * Math.min(1, (t - 1) * 1.5));
+      }
+    }
+  }
 }
 
 /**

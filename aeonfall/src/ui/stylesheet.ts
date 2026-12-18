@@ -23,6 +23,8 @@ const BG: Record<string, [string, string, string]> = {
   saltreavers: ["#8a8a7a", "#3c6f9a", "#9a9a88"],
   cloudsworn: ["#c8ccd8", "#b8bcc8", "#dcdee8"],
   vorsk: ["#dce4ee", "#c8d2de", "#eef2f8"],
+  xyl: ["#2a4a3e", "#1e3a30", "#3a5e4e"],
+  coreborn: ["#c8d4e0", "#b0bccc", "#dce6f0"],
 };
 const WINTER_BG: [string, string, string] = ["#e8eef8", "#cdd8ec", "#f4f8ff"];
 

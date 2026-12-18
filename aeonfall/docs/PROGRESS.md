@@ -1107,6 +1107,32 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - Fix: a woodcutter whose tree vanished while walking to it no longer stands chopping air.
 - Screenshots: `docs/screenshots/vorsk-iron-vigil.png`, `docs/screenshots/vorsk-winter-folk.png`.
 
+## Two new peoples: the Xyl and the Coreborn ✅ (2026-12-18)
+
+- **Every world has four corner islands**, each ringed by open sea (`cornerIslands` in
+  worldgen.ts).
+- **The Xyl** (people 13) are green star visitors.
+  - Their towns stand only on the corner islands, and no other people may build there.
+  - A Xyl band set down anywhere comes down on the nearest island that has room.
+  - They never trade with outsiders, never raid and never start a war. Temple-ward defence
+    makes them very hard to beat.
+  - Towns are egg-shaped pods round a hive of glowing crystals, with alien flora and a beacon.
+    Over a grown town hangs a silver mothership with a pale beam.
+  - Their people are bald and green, with one huge black eye and a violet suit. Their aircraft
+    is the Skydisc, a wingless saucer.
+  - The Outer Rim never takes in Xyl castaways.
+- **The Coreborn** (people 14) are humans whose robots do everything.
+  - Any Coreborn with a tool or a load, and every soldier, is drawn as a robot. Soldiers have a
+    red visor. Idle citizens are people in teal.
+  - Their cities are glass blocks with solar roofs, with skyscrapers that grow taller with every
+    size. A black pyramid Core with a floating ring stands on the central plaza, with robots on
+    the square and delivery drones overhead.
+  - They have the best settlement, industry and research skills. Their aircraft is the Wraith,
+    a pilotless drone.
+- Screenshots: `docs/screenshots/xyl-live.png`, `coreborn-live.png`, `xyl-towns.png`,
+  `coreborn-towns.png`.
+- Tests: `tests/newpeoples.test.ts` (8).
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

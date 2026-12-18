@@ -963,3 +963,17 @@ The world figure (folkart.ts) keeps the 5 × 6 grid and the art-pass rules (dark
 shirt far from every other people's and ΔE ≥ 40 from grass, sand and snow): the coat hem is
 drawn in its shade colour and the felt boots in dark grey for that reason.
 
+### The Xyl and the Coreborn
+
+The Xyl and the Coreborn use the shared Town grid, so lots, landmarks, built buildings and
+districts work as they do for every other people. Their buildings are drawn differently:
+`Gen.draw` sends Xyl buildings to `xylPod` and Coreborn buildings to `glassBlock`.
+
+- **Xyl landmarks** (hive, saucer, beacon) are post steps. The saucer's beam is painted only
+  over open ground, so the pods under it stay clear.
+- **Coreborn skyscrapers** are Town landmarks with `sky: true`. Their height comes from
+  `skyMax(size)`, and the top margin of the art grows with it.
+
+The corner islands are raised in `generateWorld` before the climate pass. Founding rules check
+them with `cornerIsland(world, x, y)`. Xyl bands are placed with `Civ.xylLanding`.
+

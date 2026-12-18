@@ -338,6 +338,8 @@ export const JET_NAMES = [
   "Cutlass", // Saltreavers: a dogtooth-winged raider
   "Lotus", // Cloudsworn: a twin-boom wide-wing with petal canards
   "Red Air", // Vorsk: a huge dark double delta with bear jaws and claw marks
+  "Skydisc", // Xyl: a wingless silver saucer with a ring of lights
+  "Wraith", // Coreborn: a pilotless glider-winged drone with a sensor nose
 ] as const;
 
 type Emblem = "roundel" | "ring" | "diamond" | "triangle" | "leaf" | "flame" | "cross" | "snow" | "sun";
@@ -558,6 +560,39 @@ function jetModel(base: UnitModel, people: number, team: RGB): void {
       nozzles([[-3.8, 0]], 0.65);
       break;
     }
+    case 12: {
+      // Skydisc (Xyl): no wings at all. A silver saucer with a green glass dome, a ring of
+      // glowing lights round its rim and a pale underglow; it needs no engine anyone can see.
+      const metal = rgb(0xc8d0d8);
+      P.push(ell(0, 0, 6.4, 6.4, rgb(0x8a949e), Mat.Dome));
+      P.push(ell(0, 0, 5.6, 5.6, metal, Mat.Dome));
+      P.push(ell(0, 0, 3.6, 3.6, rgb(0x9aa4ae), Mat.Flat));
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2;
+        P.push(ell(Math.cos(a) * 4.7, Math.sin(a) * 4.7, 0.45, 0.45, k % 2 ? rgb(0x7cfcb0) : rgb(0xe070ff), Mat.Flat));
+      }
+      P.push(ell(0, 0, 2.4, 2.4, rgb(0x2aa8b0), Mat.Glass));
+      P.push(ell(0.6, -0.5, 0.8, 0.6, rgb(0x7cfcb0), Mat.Flat));
+      P.push(...emblem("ring", -3.3, 0, 0.8, team));
+      base.engines = [[-1, 0]];
+      break;
+    }
+    case 13: {
+      // Wraith (Coreborn): a pilotless drone. Long thin glider wings, a V-tail, a bulbous sensor
+      // nose with no canopy, pale grey with cyan running stripes and one rear pusher engine.
+      const skin = rgb(0xd8dde2);
+      P.push(wings([1.4, -0.7, 0.6, -9.2, -0.4, -9.4, -0.8, -0.7], skin));
+      for (const sgn of [-1, 1]) P.push(seg(0.4, sgn * 1.2, -0.2, sgn * 9, 0.14, rgb(0x30e0ff), Mat.Flat));
+      for (const sgn of [-1, 1]) P.push(poly([-5.4, sgn * 0.5, -7.6, sgn * 3.2, -8.2, sgn * 3.2, -7.2, sgn * 0.5], skin, Mat.Steel));
+      P.push(fuselage(6.2, -7.4, 0.95, rgb(0xe8ecf0)));
+      P.push(ell(5.4, 0, 1.4, 1.1, rgb(0xb8c0c8), Mat.Dome));
+      P.push(ell(6.2, 0, 0.45, 0.45, rgb(0x1a2238), Mat.Glass));
+      P.push(seg(4, 0, -6, 0, 0.16, rgb(0x30e0ff), Mat.Flat));
+      P.push(...emblem("ring", -0.2, -5.6, 0.8, team), ...emblem("ring", -0.2, 5.6, 0.8, team));
+      nozzles([[-7.6, 0]], 0.45);
+      break;
+    }
+    case 11:
     default: {
       // Red Air (Vorsk): the biggest jet in the sky. A near-black double delta in splinter
       // camouflage, canards, a long nose painted with a bear's jaws, a blood-red canopy, red

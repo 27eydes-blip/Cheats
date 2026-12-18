@@ -547,6 +547,15 @@
     },
     "vorsk": {
       "oneparty": 1
+    },
+    "xyl": {
+      "theocracy": 0.6,
+      "autocracy": 0.4
+    },
+    "coreborn": {
+      "constitutional": 0.5,
+      "republic": 0.3,
+      "oligarchy": 0.2
     }
   },
   "titles": {
@@ -707,6 +716,30 @@
         "name": "Frost Guard",
         "color": "#8aa0b8"
       }
+    ],
+    "xyl": [
+      {
+        "key": "hive",
+        "name": "The Quiet Hive",
+        "color": "#58e070"
+      },
+      {
+        "key": "star",
+        "name": "Watchers of the Deep Sky",
+        "color": "#7838c8"
+      }
+    ],
+    "coreborn": [
+      {
+        "key": "core",
+        "name": "Core Accord",
+        "color": "#30e0ff"
+      },
+      {
+        "key": "hand",
+        "name": "Human Hands League",
+        "color": "#e0a040"
+      }
     ]
   },
   "movementWords": {
@@ -799,6 +832,14 @@
     },
     "vorsk": {
       "oneparty": "Chairman of the Iron Council"
+    },
+    "xyl": {
+      "theocracy": "Overmind of the Hive",
+      "autocracy": "Star Warden"
+    },
+    "coreborn": {
+      "constitutional": "Prime Architect",
+      "republic": "First Engineer"
     }
   }
 }

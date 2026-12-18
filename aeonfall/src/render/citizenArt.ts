@@ -5,6 +5,8 @@ export interface PeopleStyle {
   trim: Rgb;   // belt / collar
   hair: Rgb;   // or hat colour
   hat?: 'none' | 'cap' | 'wide' | 'cowl' | 'turban';
+  /** Skin colour (default: warm human skin). */
+  skin?: Rgb;
   tool?: 'none' | 'axe' | 'fork' | 'staff';
 }
 
@@ -57,7 +59,7 @@ export function citizenPixels(style: PeopleStyle, frame: 0 | 1, facingLeft: bool
   hat.forEach((r, i) => (rows[i] = r));
 
   const pal: Record<string, Rgb> = {
-    h: style.hair, s: SKIN, e: EYE, b: style.body, d: mul(style.body, 0.72),
+    h: style.hair, s: style.skin ?? SKIN, e: EYE, b: style.body, d: mul(style.body, 0.72),
     t: style.trim, p: PANTS, k: BOOT,
   };
   // grid with 1px margin for outline and tool
@@ -124,6 +126,10 @@ export const STYLES: Record<string, PeopleStyle> = {
   cloudsworn:  { body: [160,160,240], trim: [240,176,48],  hair: [40,30,30],    hat: 'cowl',   tool: 'staff' },
   // Northerners: a long frost-grey greatcoat trimmed with white fur, a brown fur hat, a pick.
   vorsk:       { body: [80,136,136],  trim: [232,228,220], hair: [200,170,120], hat: 'wide',   tool: 'axe' },
+  // Star visitors: a violet suit with a glowing green trim; green skin, no hair.
+  xyl:         { body: [120,56,200], trim: [124,252,176], hair: [124,224,106], hat: 'none',   tool: 'staff', skin: [124,224,106] },
+  // Machine-tenders: a clean white suit with a cyan stripe; their robots carry the tools.
+  coreborn:    { body: [0,184,200],  trim: [232,238,244], hair: [60,44,36],    hat: 'cap',    tool: 'none' },
 };
 
 /** The style of a people by key; armed citizens (soldiers, guards) carry the iron-tipped staff. */

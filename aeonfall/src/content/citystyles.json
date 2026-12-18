@@ -1011,6 +1011,158 @@
      14
     ]
    }
+  },
+  "xyl": {
+   "palette": [
+    "#0a1a14",
+    "#2a5a4a",
+    "#4a8a6a",
+    "#2e6e50",
+    "#56aa76",
+    "#9ae8a8",
+    "#3a2470",
+    "#6a44b0",
+    "#a07ce0",
+    "#1a6a7a",
+    "#2aa8b0",
+    "#7ae8e8",
+    "#7cfcb0",
+    "#e070ff",
+    "#c8d0d8",
+    "#d0ffe8"
+   ],
+   "roofs": [
+    [
+     "dome"
+    ],
+    [
+     "dome"
+    ],
+    [
+     "dome"
+    ],
+    [
+     "dome"
+    ],
+    [
+     "dome"
+    ]
+   ],
+   "streets": "paths",
+   "specials": [
+    [
+     "hive"
+    ],
+    [
+     "hive",
+     "beacon"
+    ],
+    [
+     "hive",
+     "beacon",
+     "saucer"
+    ],
+    [
+     "hive",
+     "beacon",
+     "saucer"
+    ],
+    [
+     "hive",
+     "beacon",
+     "saucer"
+    ]
+   ],
+   "house": {
+    "w": [
+     20,
+     24
+    ],
+    "d": [
+     6,
+     7
+    ],
+    "h": [
+     8,
+     11
+    ]
+   }
+  },
+  "coreborn": {
+   "palette": [
+    "#0a0e14",
+    "#5a6470",
+    "#8a96a2",
+    "#3a4a5a",
+    "#6a7e92",
+    "#a8bccc",
+    "#1a3a5a",
+    "#2a6a9a",
+    "#6ab8e8",
+    "#1a2238",
+    "#2a3a5a",
+    "#4a6a9a",
+    "#30e0ff",
+    "#ff9a30",
+    "#e8eef4",
+    "#a8f0ff"
+   ],
+   "roofs": [
+    [
+     "flat"
+    ],
+    [
+     "flat"
+    ],
+    [
+     "flat"
+    ],
+    [
+     "flat"
+    ],
+    [
+     "flat"
+    ]
+   ],
+   "streets": "grid",
+   "specials": [
+    [
+     "core"
+    ],
+    [
+     "core",
+     "market"
+    ],
+    [
+     "core",
+     "market",
+     "towers"
+    ],
+    [
+     "core",
+     "market",
+     "towers"
+    ],
+    [
+     "core",
+     "market",
+     "towers"
+    ]
+   ],
+   "house": {
+    "w": [
+     20,
+     26
+    ],
+    "d": [
+     6,
+     8
+    ],
+    "h": [
+     12,
+     16
+    ]
+   }
   }
  }
 }

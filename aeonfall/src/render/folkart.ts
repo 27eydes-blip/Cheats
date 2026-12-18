@@ -55,6 +55,8 @@ const LG = 18, LGE = 19, FI = 20, FID = 21, ST = 22, STL = 23, ORE = 24, SH = 25
 const RG = 27, RGD = 28, RJ = 29, RW = 30, RK = 31, RR = 32, RL = 33, RB = 34, RB2 = 35, ROBE = 36, ROBED = 37, CAPE = 38, CAPED = 39, LENS = 40;
 /** Vorsk winter dress: fur, pale fur trim, greatcoat, felt boots, mittens, the red sash. */
 const FUR = 41, FURL = 42, COAT = 43, COATD = 44, FELT = 45, MITT = 46, SASH = 47, FURB = 48;
+/** Coreborn robots: bright metal, dark metal, the visor glow, the warning light; the Xyl eye. */
+const MT = 49, MTD = 50, VIS = 51, WARN = 52, XEYE = 53;
 
 /** Loads carried home in both arms, in front of the chest (figure coords). */
 const LOADS: Record<number, [number, number, number][]> = {
@@ -85,7 +87,7 @@ const HEAD: Record<string, string[]> = {
 };
 /** Each people's headwear when worn (looks with style 0–1 wear it; 2 short hair, 3 long hair). */
 const HAT_OF: Record<string, string> = {
-  stonekin: "cap", tidewrights: "cap", greenfolk: "straw", dunewalkers: "turban", ashborn: "hood", gloamkin: "hood", mirefolk: "straw", gildborn: "cap", lumenari: "cap", saltreavers: "turban", cloudsworn: "hood", vorsk: "fur",
+  stonekin: "cap", tidewrights: "cap", greenfolk: "straw", dunewalkers: "turban", ashborn: "hood", gloamkin: "hood", mirefolk: "straw", gildborn: "cap", lumenari: "cap", saltreavers: "turban", cloudsworn: "hood", vorsk: "fur", xyl: "hair", coreborn: "cap",
 };
 
 /** Tool pixels relative to the figure (facing right; the front hand is at (4, 2)). */
@@ -141,6 +143,8 @@ const REGALIA: Record<string, string[]> = {
   saltreavers: ["...W.", ".KKKW", "KKGKK"], // a captain's hat with a plume
   cloudsworn: ["..W..", ".WGW.", "WWWWW"], // a tall white hood with a gold sun
   vorsk: [".KKK.", "KBBBK", "KKKKK"], // the Chairman's peaked officer's cap, band in the nation's red
+  xyl: [".b.b.", ".B.B.", "....."], // the Overmind's two glowing feelers
+  coreborn: ["..b..", ".WWW.", "WbbbW"], // a white helmet with a glowing visor band
 };
 const DEFAULT_REGALIA = [".....", "G.G.G", ".GJG."];
 
@@ -267,6 +271,46 @@ export function folkFrame(people: number, frame: number, o: FolkOpts = {}): Uint
       set(2, -1, SASH);
     }
   }
+  if (key === "xyl" && !o.ruler) {
+    // The star visitors: a big bald green head, one huge black eye, a thin neck, a violet suit
+    // with a glowing belt. Soldiers wear a silver dome over the skull.
+    for (let y = -2; y <= 0; y++) for (let x = 0; x < 5; x++) set(x, y, 0);
+    for (let x = 1; x <= 3; x++) set(x, -1, o.helm ? HT : S);
+    for (let x = 0; x <= 4; x++) set(x, 0, S);
+    set(0, 0, SD);
+    set(2, 0, XEYE);
+    set(3, 0, XEYE);
+    set(1, 1, SD);
+    if (o.helm) {
+      // The dome comes down over the brow: one eye shows under its rim.
+      set(0, 0, HTD);
+      set(1, 0, HT);
+      set(2, 0, HT);
+    }
+  }
+  // Coreborn work is done by robots: anyone with a tool or a load (and every soldier) is a
+  // machine. A pale metal box with an antenna and a glowing visor; soldiers glow red.
+  const machine = key === "coreborn" && !o.ruler && (o.helm || tool !== Tool.None || (o.load !== undefined && o.load !== Load.None));
+  if (machine) {
+    for (let y = -2; y <= 5; y++) for (let x = 0; x < 5; x++) set(x, y, 0);
+    set(2, -2, o.helm ? WARN : VIS);
+    set(2, -1, MTD);
+    for (let x = 1; x <= 4; x++) set(x, 0, MT);
+    set(1, 1, MT);
+    set(2, 1, MT);
+    set(3, 1, VIS);
+    set(4, 1, VIS);
+    set(0, 2, MTD);
+    for (let x = 1; x <= 3; x++) set(x, 2, MT);
+    set(4, 2, MTD);
+    for (let x = 1; x <= 3; x++) set(x, 3, x === 2 ? VIS : MTD);
+    const legs = frame === 1 ? ["M..M.", "M...M"] : frame === 2 ? [".M.M.", "..MM."] : [".M.M.", ".M.M."];
+    legs.forEach((row, y) => [...row].forEach((ch, x) => ch === "M" && set(x, 4 + y, MTD)));
+    // The tool back in the robot's grip.
+    let tp = TOOLS[tool] ?? [];
+    if (frame === F_SWING) tp = swung(tool, tp);
+    for (const [x, y, c] of tp) set(x, y, c);
+  }
   for (const [x, y, c] of LOADS[o.load ?? Load.None] ?? []) set(x, y, c);
   // Colours.
   const sk = hex(skin);
@@ -329,6 +373,16 @@ export function folkFrame(people: number, frame: number, o: FolkOpts = {}): Uint
   col[FELT] = u32(78, 76, 74);
   col[MITT] = u32(176, 34, 38);
   col[SASH] = u32(196, 36, 40);
+  col[MT] = u32(200, 208, 218);
+  col[MTD] = u32(92, 100, 114);
+  col[VIS] = u32(48, 224, 255);
+  col[WARN] = u32(255, 70, 50);
+  col[XEYE] = u32(8, 6, 14);
+  if (machine && o.helm) {
+    col[MT] = u32(130, 138, 150);
+    col[MTD] = u32(56, 60, 70);
+    col[VIS] = u32(255, 60, 48);
+  }
   if (o.helm && key === "vorsk") {
     col[HT] = u32(96, 104, 92);
     col[HTD] = u32(62, 68, 60);

@@ -13,9 +13,10 @@ import type { Rng } from "../rng";
 import { Cover } from "../seasons";
 import type { EntityPool, World } from "../world";
 import { Job, newPerson, personInfo, pickJob, releaseWoodcutters, ST_INDOORS, ST_REST, walkerCap } from "./people";
-import { checkSite, clearOf, DIST_SCALE, MIN_CITY_DIST, SITE_SCALE, TOWN_R, searchSite, type CityPos } from "./founding";
+import { checkSite, clearOf, cornerIsland, DIST_SCALE, MIN_CITY_DIST, SITE_SCALE, TOWN_R, searchSite, type CityPos } from "./founding";
 import { areaYield, coastNear, fellsTrees, folkPassable, nearestLand, walkable } from "./land";
 import { PathFinder, landCost, seaCost } from "./path";
+import { cornerIslands } from "../worldgen";
 import { pairKey, updateRelationsRow, addFactor, resetPair } from "./relations";
 import {
   CityFlag, GOV_ACTS, type CityInfo, type GovInfo, type EntityInfo, type PolityView, type CityView, type CivEvent, type CivView, type RankRow, type DivineAct, Factor, FACTOR_NAMES,
@@ -501,6 +502,7 @@ export class Civ {
    */
   spawnBand(people: number, x: number, y: number, members = 5, from = -1): number[] {
     const { world } = this;
+    if (people === People.Xyl) [x, y] = this.xylLanding(x, y, from);
     const host = from < 0 ? this.nearestCity(x, y, JOIN_R) : -1;
     let site = searchSite(world, this.positions(), people, x, y, 0, 26 * SITE_SCALE, false, 3);
     site ??= searchSite(world, this.positions(), people, x, y, 0, 40 * SITE_SCALE, false, 4);
@@ -532,6 +534,25 @@ export class Civ {
     }
     this.version++;
     return ids;
+  }
+
+  /**
+   * Where a Xyl band comes down: on the corner island they were sent to or set down nearest,
+   * else (no room left there) on the nearest corner island that still has room. They arrive
+   * from the sky, so the sea between is no barrier.
+   */
+  private xylLanding(x: number, y: number, from: number): [number, number] {
+    // A band from a Xyl town looks first on its own island (the nearest), then the others.
+    const { world } = this;
+    const isles = cornerIslands(world.w, world.h);
+    const here = cornerIsland(world, x, y);
+    const order = isles.map((_, k) => k).sort((a, b) => Math.hypot(isles[a].x - x, isles[a].y - y) - Math.hypot(isles[b].x - x, isles[b].y - y));
+    if (here >= 0 && from < 0) return [x, y];
+    for (const k of order) {
+      const s = searchSite(world, this.positions(), People.Xyl, isles[k].x, isles[k].y, 0, isles[k].r * 1.3, false, 2);
+      if (s) return [s.x, s.y];
+    }
+    return [isles[order[0]].x, isles[order[0]].y];
   }
 
   /** The living city nearest (x, y) within `r` tiles, or -1. */
@@ -1254,6 +1275,8 @@ export class Civ {
       if (b === a || !this.alive[b] || this.routeBetween(a, b)) continue;
       if (this.routesOf(b) >= MAX_ROUTES_PER_CITY + 1) continue;
       if (this.pairScore(a, b) < -15 || warBetween(this, a, b)) continue;
+      // The Xyl trade with no one but themselves.
+      if ((this.ruler[a] === People.Xyl) !== (this.ruler[b] === People.Xyl)) continue;
       const d = this.dist(a, b);
       const sea = this.canSail(a, b) && d <= SEA_TRADE_RANGE;
       if (d > LAND_TRADE_RANGE && !sea) continue;

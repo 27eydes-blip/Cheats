@@ -5,6 +5,7 @@
 import { HOMELAND, PEOPLES, People, extra, seafaring } from "../../content/peoples";
 import { Feature, Ground } from "../constants";
 import type { World } from "../world";
+import { cornerIslands } from "../worldgen";
 import { Node, coastNear, isFloodplain, nodeAt } from "./land";
 
 /** No two cities closer than this (tiles). */
@@ -51,6 +52,16 @@ export function clearOf(o: CityPos, x: number, y: number): boolean {
   if (!o.rect) return Math.hypot(o.x - x, o.y - y) >= MIN_CITY_DIST;
   const [x0, y0, x1, y1] = o.rect;
   return Math.hypot(Math.max(x0, Math.min(x1, x)) - x, Math.max(y0, Math.min(y1, y)) - y) >= BASE_CLEAR;
+}
+
+/**
+ * Which corner island (tile (x, y)) stands on, or -1. The Xyl found towns only there, and
+ * nobody else may build on them.
+ */
+export function cornerIsland(world: World, x: number, y: number): number {
+  const list = cornerIslands(world.w, world.h);
+  for (let k = 0; k < list.length; k++) if (Math.hypot(x - list[k].x, y - list[k].y) <= list[k].r * 1.3) return k;
+  return -1;
 }
 
 /** Gloamkin towns only stand this far out (fraction of the half-width from the world's centre). */
@@ -139,6 +150,13 @@ export function checkSite(
     // The Vorsk love the cold: the colder (and the further north) the better; warm land repels them.
     parts.cold = (0.45 - world.temp[i]) * 60 + (1 - y / world.h) * 10;
   }
+  const isle = cornerIsland(world, x, y);
+  if (people === People.Xyl) {
+    // The star visitors keep to their lonely corner islands, whatever the land is like.
+    if (isle < 0) return bad("the Xyl live only on the corner islands");
+    parts.isle = 30;
+    if (parts.cold !== undefined) parts.cold = 0;
+  } else if (isle >= 0) return bad("the island of the Xyl");
   if (people === People.Gloamkin) {
     // The rim folk live far from the world's heart.
     const rr = Math.hypot(x - world.w / 2, y - world.h / 2) / (Math.min(world.w, world.h) / 2);

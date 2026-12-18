@@ -102,9 +102,9 @@ describe("art pass: one pixel grid, consistent scale", () => {
           const px = citizenPixels(citizenStyle(p.key), frame, left);
           expect(px.length, p.key).toBe(14);
           for (const row of px) expect(row.length, p.key).toBe(10);
-          // A face: skin and an eye on the head rows.
+          // A face: skin (the people's own, green for the Xyl) and an eye on the head rows.
           const head = px.slice(2, 5).flat().filter(Boolean).map((c) => c!.join(","));
-          expect(head, p.key).toContain("232,180,130");
+          expect(head, p.key).toContain((citizenStyle(p.key).skin ?? [232, 180, 130]).join(","));
           expect(head, p.key).toContain("30,24,30");
         }
       shirts.add(citizenStyle(p.key).body.join(","));

@@ -1,5 +1,5 @@
 /**
- * The six peoples, loaded from peoples.json. Pure data + small derived tables; safe to import from
+ * The peoples, loaded from peoples.json. Pure data + small derived tables; safe to import from
  * the worker, the main thread and tests.
  */
 import { GROUND_NAMES } from "../sim/constants";
@@ -10,7 +10,7 @@ export const SKILL_KEYS = ["mining", "smithing", "farming", "sailing", "trade", 
 export type ValueKey = (typeof VALUE_KEYS)[number];
 export type SkillKey = (typeof SKILL_KEYS)[number];
 export type WarStyle = "walls" | "naval" | "ambush" | "mounted" | "fire" | "engines" | "ward";
-export type CityStyle = "stonekin" | "tidewrights" | "greenfolk" | "dunewalkers" | "ashborn" | "gloamkin" | "mirefolk" | "gildborn" | "lumenari" | "saltreavers" | "cloudsworn" | "vorsk";
+export type CityStyle = "stonekin" | "tidewrights" | "greenfolk" | "dunewalkers" | "ashborn" | "gloamkin" | "mirefolk" | "gildborn" | "lumenari" | "saltreavers" | "cloudsworn" | "vorsk" | "xyl" | "coreborn";
 
 export interface Opinion {
   tag: string;
@@ -70,6 +70,8 @@ export const enum People {
   Saltreavers = 9,
   Cloudsworn = 10,
   Vorsk = 11,
+  Xyl = 12,
+  Coreborn = 13,
 }
 
 /** Seafaring peoples (Tidewrights, Saltreavers): harbour towns, sea-borne wars. */

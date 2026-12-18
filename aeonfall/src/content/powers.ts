@@ -67,6 +67,8 @@ export const POWERS: PowerDef[] = [
   { id: "folk_saltreavers", name: "Saltreavers", tab: "peoples", icon: "folk_saltreavers", desc: "Settle a band of sea raiders. The fastest navy afloat; they raid every coast in reach.", milestone: 4, kind: "settlers", people: 9 },
   { id: "folk_cloudsworn", name: "Cloudsworn", tab: "peoples", icon: "folk_cloudsworn", desc: "Settle a band of sky-temple monks. They never start a war, and their wards make them almost unbeatable.", milestone: 4, kind: "settlers", people: 10 },
   { id: "folk_vorsk", name: "Vorsk", tab: "peoples", icon: "folk_vorsk", desc: "Settle a band of fur-clad northerners. They love the cold, build fortress towns and fly the strongest air force in the world. Quiet until they want land or feel threatened.", milestone: 4, kind: "settlers", people: 11 },
+  { id: "folk_xyl", name: "Xyl", tab: "peoples", icon: "folk_xyl", desc: "Settle a band of green star visitors. They live only on the lonely islands at the corners of the world, never trade or visit, and never strike first. Strike them and their silver discs fill the sky.", milestone: 4, kind: "settlers", people: 12 },
+  { id: "folk_coreborn", name: "Coreborn", tab: "peoples", icon: "folk_coreborn", desc: "Settle a band of humans whose robots do all the work. Their glass cities grow faster and taller than anyone's, run by a thinking Core.", milestone: 4, kind: "settlers", people: 13 },
   // Creatures
   { id: "sp_mystery", name: "???", tab: "creatures", icon: "mystery", desc: "Something stirs at the ley lines.", milestone: 3, kind: "soon", discoverable: true },
   ...ANIMAL_LIST.map((a): PowerDef => ({

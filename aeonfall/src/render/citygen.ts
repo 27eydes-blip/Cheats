@@ -287,6 +287,8 @@ interface Bld {
   dormer?: boolean;
   /** A dovecote or bell box on the ridge. */
   dovecote?: boolean;
+  /** A glass skyscraper (Coreborn). */
+  sky?: boolean;
 }
 
 /** Everything one city drawing needs. */
@@ -449,6 +451,8 @@ class Gen {
       r.rect(x, ry0, w, d, b.roof === "flat" && this.style === "dunewalkers" ? wl : rm, K.Roof);
       return;
     }
+    if (this.style === "xyl") return xylPod(this, b);
+    if (this.style === "coreborn") return glassBlock(this, b);
     // Ground shadow (bottom-right).
     for (let yy = ry0 + 2; yy <= y + 1; yy++) this.shade(x + w, yy);
     for (let xx = x + 1; xx <= x + w; xx++) this.shade(xx, y + 1);
@@ -1464,7 +1468,7 @@ function civicSpec(g: Gen, kind: string): Omit<Bld, "x" | "y"> | null {
 function dressCivic(g: Gen, kind: string, b: Bld) {
   const { P } = g;
   g.art.specials.push(kind);
-  if (g.lod) return;
+  if (g.lod || g.style === "xyl" || g.style === "coreborn") return;
   const top = b.y - b.h + 1;
   const roofTop = top - b.d;
   const cx = b.x + (b.w >> 1);
@@ -3016,15 +3020,336 @@ function layoutVorsk(g: Gen) {
   g.art.avenue = { x0: ax, y0: t.y0, x1: ax, y1: t.lines[t.lines.length - 1] };
 }
 
+// ---------------------------------------------------------------- Xyl: pod towns of the star visitors
+
+/** Half-width of an egg-shaped pod at height fraction t (0 base, 1 tip). */
+function eggHalf(rx: number, t: number): number {
+  if (t < 0.35) return rx * (0.78 + 0.22 * Math.sin((t / 0.35) * (Math.PI / 2)));
+  const u = (t - 0.35) / 0.65;
+  return rx * Math.sqrt(Math.max(0, 1 - u * u));
+}
+
+/** One egg pod: a green shell, a violet cap above a silver ring, round glowing windows, an oval door. */
+function onePod(g: Gen, cx: number, base: number, rx: number, H: number, antenna: boolean) {
+  const { r, P } = g;
+  for (let j = 0; j < H; j++) {
+    const t = j / Math.max(1, H - 1);
+    const hw = eggHalf(rx, t);
+    const y = base - j;
+    const cap = t > 0.62;
+    for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) {
+      const u = (x - cx) / Math.max(0.6, hw);
+      const c = cap ? (u < -0.3 ? P[RL] : u > 0.35 ? P[RD] : P[RM]) : u < -0.3 ? P[WL] : u > 0.4 ? P[WD] : P[WM];
+      r.set(x, y, c, cap ? K.Roof : K.Wall);
+    }
+    // The silver ring where the cap meets the shell.
+    if (Math.abs(t - 0.62) < 0.5 / H + 0.001) for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) r.set(x, y, P[TRIM], K.Detail);
+  }
+  // Round windows glowing green, a dark oval door with a glowing frame.
+  const wy = base - Math.round(H * 0.42);
+  for (const s of [-1, 1]) {
+    const wx = Math.round(cx + s * rx * 0.45);
+    r.set(wx, wy, P[WIN], K.Detail);
+    r.set(wx, wy - 1, P[AC], K.Detail);
+  }
+  const dw = rx >= 5 ? 1 : 0;
+  r.rect(Math.round(cx) - dw, base - 2, dw * 2 + 1, 3, P[OUT], K.Detail);
+  r.set(Math.round(cx), base - 3, P[AC], K.Detail);
+  if (antenna) {
+    const top = base - H;
+    r.rect(Math.round(cx), top - 3, 1, 3, P[TRIM], K.Detail);
+    r.set(Math.round(cx), top - 4, P[AC2], K.Detail);
+  }
+}
+
+/**
+ * A Xyl dwelling: one tall egg pod, or two side by side joined by a glowing tube. Every
+ * building in a Xyl town is grown, not built: there are no walls, roofs or straight lines.
+ */
+function xylPod(g: Gen, b: Bld) {
+  const { r, P } = g;
+  const { x, y, w, d, h } = b;
+  const H = h + d;
+  for (let xx = x + 2; xx <= x + w; xx++) g.shade(xx, y + 1);
+  const seed = (x * 31 + y * 17) & 7;
+  if (w >= 22 && !b.landmark) {
+    const rx = (w - 4) / 4;
+    const lx = x + 1 + rx;
+    const rxx = x + w - 2 - rx;
+    r.rect(Math.round(lx), y - Math.round(H * 0.3), Math.round(rxx - lx), 2, P[BM], K.Wall);
+    r.rect(Math.round(lx), y - Math.round(H * 0.3), Math.round(rxx - lx), 1, P[BL], K.Wall);
+    onePod(g, lx, y, rx, H - 2 - (seed & 1) * 2, seed < 3);
+    onePod(g, rxx, y, rx, H, seed >= 5);
+  } else onePod(g, x + (w - 1) / 2, y, (w - 2) / 2, H + (b.landmark ? 4 : 0), seed < 4 || !!b.landmark);
+  if (!g.lod && seed < 2) g.art.lights.push({ x: x + (w >> 1), y: y - H - 3, c: "#e070ff", r: 1.5 });
+}
+
+/** Glowing alien flora between the pods: a pale stalk under a violet cap with a green spark. */
+function xylFlora(g: Gen) {
+  return (x: number, y: number, w: number) => {
+    if (g.lod || w < 3) return;
+    const cx = x + (w >> 1);
+    const hgt = 3 + Math.floor(g.rnd() * 4);
+    g.take(cx - 2, y - hgt - 2, cx + 2, y);
+    g.post.push(() => {
+      g.r.rect(cx, y - hgt, 1, hgt + 1, g.P[GL], K.Leaf);
+      g.r.rect(cx - 2, y - hgt - 1, 5, 1, g.P[RM], K.Leaf);
+      g.r.rect(cx - 1, y - hgt - 2, 3, 1, g.P[RL], K.Leaf);
+      g.r.set(cx, y - hgt, g.P[AC], K.Leaf);
+    });
+  };
+}
+
+/** The hive: a cluster of tall glass crystals growing from the heart of the town. */
+function xylHive(g: Gen, cx: number, base: number) {
+  const { r, P } = g;
+  const tall = 18 + g.tier * 5 + (g.size - g.tier) * 4;
+  const shards: [number, number, number][] = [[-7, 5, 0.6], [0, 8, 1], [7, 5, 0.7], [-3, 4, 0.45], [4, 4, 0.5]];
+  for (const [dx, w, f] of shards) {
+    const H = Math.round(tall * f);
+    for (let k = 0; k < H; k++) {
+      const hw = (w / 2) * Math.pow(1 - k / H, 0.7);
+      for (let x = Math.round(cx + dx - hw); x <= Math.round(cx + dx + hw); x++) {
+        const u = (x - cx - dx) / Math.max(0.6, hw);
+        r.set(x, base - k, u < -0.25 ? P[BL] : u > 0.3 ? P[BD] : P[BM], K.Wall);
+      }
+      if (k % 3 === 1 && hw >= 1) r.set(Math.round(cx + dx), base - k, P[AC], K.Detail);
+    }
+  }
+  r.rect(cx - 10, base, 21, 1, P[TRIM], K.Detail);
+  g.art.lights.push({ x: cx, y: base - tall, c: "#7cfcb0", r: 5 });
+  g.art.lights.push({ x: cx - 7, y: base - Math.round(tall * 0.6), c: "#7cfcb0", r: 2.5 });
+  g.art.lights.push({ x: cx + 7, y: base - Math.round(tall * 0.7), c: "#e070ff", r: 2.5 });
+}
+
+/** The mothership: a silver disc hovering over the town, rim lights and a pale beam to the ground. */
+function xylSaucer(g: Gen, cx: number, cy: number, ground: number) {
+  const { r, P } = g;
+  const rx = 14 + g.size * 2;
+  // The beam first, so the disc sits on top of it.
+  for (let y = cy + 3; y <= ground; y++) {
+    const hw = 3 + ((y - cy) * rx) / (2.2 * Math.max(1, ground - cy));
+    // Over open ground only: the pods and the hive stand clear in the light.
+    for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) if (r.k(x, y) < K.Wall) r.set(x, y, g.withA(P[WIN], 70), K.Ground);
+  }
+  for (let y = -3; y <= 3; y++) {
+    const hw = rx * Math.sqrt(Math.max(0, 1 - (y / 3.6) ** 2));
+    for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) r.set(x, cy + y, y < 0 ? P[TRIM] : y === 0 ? P[WL] : P[BD], K.Wall);
+  }
+  // The glass dome on top with the pilots' glow inside.
+  const drx = Math.round(rx * 0.38);
+  for (let y = 1; y <= drx * 0.8; y++) {
+    const hw = drx * Math.sqrt(Math.max(0, 1 - (y / (drx * 0.85)) ** 2));
+    for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) r.set(x, cy - 3 - y, x < cx - hw * 0.3 ? P[BL] : P[BM], K.Roof);
+  }
+  r.set(cx, cy - 4, P[AC], K.Detail);
+  for (let k = -rx + 2; k <= rx - 2; k += 3) {
+    const c = (k / 3) & 1 ? P[AC] : P[AC2];
+    r.set(Math.round(cx + k), cy, c, K.Detail);
+  }
+  g.art.lights.push({ x: cx, y: cy, c: "#7cfcb0", r: 6 }, { x: cx - rx + 3, y: cy, c: "#e070ff", r: 2 }, { x: cx + rx - 3, y: cy, c: "#e070ff", r: 2 });
+}
+
+/**
+ * Xyl: a pod town of the star visitors on its lonely island. Egg-shaped dwellings grown in rings
+ * round a hive of glowing crystals, alien flora between them, no straight streets but soft paths,
+ * and over a grown town their silver mothership hangs in the sky.
+ */
+function layoutXyl(g: Gen) {
+  const { tier } = g;
+  g.ground(1.0);
+  const t = new Town(g, { rowH: 24, plazaW: 18 + tier * 4, plazaH: 12 + Math.min(4, tier), gap: [3, 7], sideEvery: 0, avenue: 2 });
+  g.avenueW = 2;
+  t.streets();
+  const p = t.plaza;
+  const cx = Math.round((p.x0 + p.x1) / 2);
+  const base = p.y1 - 2;
+  g.art.specials.push("hive");
+  g.post.push(() => { if (!g.lod) xylHive(g, cx, base); });
+  g.flag(p.x1 - 2, p.y1, 9, true);
+  if (tier >= 2 && !g.lod) {
+    // A beacon needle on the town's edge, calling home.
+    const bx = Math.round(g.ax + g.R * 0.72);
+    const by = Math.round(g.ay + g.R * 0.25);
+    g.take(bx - 2, by - 30, bx + 2, by);
+    g.art.specials.push("beacon");
+    g.post.push(() => {
+      g.r.rect(bx, by - 26, 1, 27, g.P[TRIM], K.Detail);
+      g.r.rect(bx - 1, by - 2, 3, 3, g.P[WD], K.Wall);
+      g.r.rect(bx - 1, by - 28, 3, 3, g.P[AC2], K.Detail);
+    });
+    g.art.lights.push({ x: bx, y: by - 27, c: "#e070ff", r: 3 });
+  }
+  if (tier >= 3) {
+    g.art.specials.push("saucer");
+    const sy = p.y0 - 30 - g.size * 3;
+    g.post.push(() => { if (!g.lod) xylSaucer(g, cx, sy, p.y0 + 2); });
+  }
+  placeCivic(g, t);
+  t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
+  t.o.filler = xylFlora(g);
+  t.fill();
+  g.art.avenue = null;
+}
+
+// ---------------------------------------------------------------- Coreborn: glass cities run by robots
+
+/** Tallest skyscraper of a Coreborn town of this size (px above its lot's front row). */
+export function skyMax(size: number): number {
+  return 36 + Math.min(8, size) * 12;
+}
+
+/**
+ * A Coreborn building: a glass block in a pale frame, its windows lit at random, a flat roof
+ * with solar panels and a drone pad. Skyscrapers step in near the top and carry an antenna
+ * with a red warning light and a cyan stripe down their face.
+ */
+function glassBlock(g: Gen, b: Bld) {
+  const { r, P } = g;
+  const { x, y, w, d, h } = b;
+  const H = b.sky ? (b.rise ?? h + d) - 3 : h;
+  const top = y - H + 1;
+  for (let yy = top + 2; yy <= y + 1; yy++) g.shade(x + w, yy);
+  for (let xx = x + 1; xx <= x + w; xx++) g.shade(xx, y + 1);
+  const hash = (a: number, c: number) => ((Math.imul(a * 73856093 ^ c * 19349663, 0x9e3779b1) >>> 0) % 100);
+  const step = b.sky ? Math.round(H * 0.72) : H + 1; // set-back height
+  for (let yy = top; yy <= y; yy++) {
+    const inset = b.sky && y - yy > step ? 2 : 0;
+    for (let xx = x + inset; xx < x + w - inset; xx++) {
+      const edgeL = xx === x + inset;
+      const edgeR = xx === x + w - 1 - inset;
+      const floor = (y - yy) % 3 === 0;
+      const mull = (xx - x) % 3 === 0;
+      let c = edgeL ? P[WL] : edgeR ? P[WD] : floor || mull ? P[WM] : hash(xx, yy >> 1) < (b.sky ? 34 : 26) ? P[WIN] : (xx - x) < w * 0.4 ? P[RL] : P[RM];
+      if (b.sky && Math.abs(xx - (x + (w >> 1))) === 0 && !floor) c = P[AC];
+      r.set(xx, yy, c, K.Wall);
+    }
+  }
+  // Ground floor: a lit lobby door.
+  const dx = x + (w >> 1) - 1;
+  r.rect(dx, y - 2, 3, 3, P[AC], K.Detail);
+  r.rect(dx + 1, y - 1, 1, 2, P[WIN], K.Detail);
+  // The roof, seen from above: a pale slab with solar panels, a rooftop unit or a drone pad.
+  const inset = b.sky ? 2 : 0;
+  const rx0 = x + inset;
+  const rw = w - inset * 2;
+  const rd = Math.max(2, Math.min(d, 4));
+  r.rect(rx0, top - rd, rw, rd, P[TRIM], K.Roof);
+  r.rect(rx0, top - rd, rw, 1, P[WL], K.Roof);
+  if (b.sky) {
+    const ax = x + (w >> 1);
+    r.rect(ax, top - rd - 7, 1, 7, P[TRIM], K.Detail);
+    r.set(ax, top - rd - 8, P[AC2], K.Detail);
+    if (!g.lod) g.art.lights.push({ x: ax, y: top - rd - 8, c: "#ff5a3a", r: 1.5 });
+  } else if (hash(x, y) < 50) {
+    for (let xx = rx0 + 1; xx < rx0 + rw - 1; xx += 3) r.rect(xx, top - rd + 1, 2, rd - 1, P[BM], K.Roof);
+  } else {
+    const px = rx0 + (rw >> 1);
+    r.rect(px - 2, top - rd + 1, 5, rd - 1, P[BD], K.Roof);
+    r.set(px, top - rd + 1, P[AC], K.Detail);
+  }
+}
+
+/** The Core: a black glass pyramid with glowing seams, a floating ring and an eye of light. */
+function coreTower(g: Gen, cx: number, base: number) {
+  const { r, P } = g;
+  const H = 24 + g.tier * 5 + (g.size - g.tier) * 5;
+  const hw0 = 10 + g.tier;
+  for (let k = 0; k < H; k++) {
+    const hw = Math.max(1, Math.round(hw0 * (1 - k / H)));
+    for (let x = cx - hw; x <= cx + hw; x++) {
+      const seam = (k % 6 === 5) || x === cx;
+      r.set(x, base - k, seam ? P[AC] : x < cx ? P[BM] : P[BD], K.Wall);
+    }
+  }
+  // The floating ring and the eye.
+  const ry = base - H - 6;
+  for (let a = 0; a < 40; a++) {
+    const t = (a / 40) * Math.PI * 2;
+    r.set(Math.round(cx + Math.cos(t) * 7), Math.round(ry + Math.sin(t) * 2), Math.sin(t) < 0 ? P[AC] : P[WIN], K.Detail);
+  }
+  r.rect(cx - 1, ry - 1, 3, 3, P[WIN], K.Detail);
+  r.set(cx, ry, P[AC], K.Detail);
+  g.art.lights.push({ x: cx, y: ry, c: "#30e0ff", r: 6 }, { x: cx, y: base - (H >> 1), c: "#30e0ff", r: 3 });
+}
+
+/** A delivery drone over the streets: a pale body, two rotors and a cyan running light. */
+function drone(g: Gen, x: number, y: number) {
+  const { r, P } = g;
+  r.rect(x - 1, y, 3, 1, P[TRIM], K.Detail);
+  r.set(x - 2, y - 1, P[WM], K.Detail);
+  r.set(x + 2, y - 1, P[WM], K.Detail);
+  r.set(x, y + 1, P[AC], K.Detail);
+}
+
+/** A helper robot on the plaza: a pale box body, a cyan visor, two little legs. */
+function robot(g: Gen, x: number, y: number) {
+  const { r, P } = g;
+  r.rect(x, y - 3, 2, 3, P[TRIM], K.Detail);
+  r.set(x + 1, y - 3, P[AC], K.Detail);
+  r.set(x, y, P[WD], K.Detail);
+  r.set(x + 1, y, P[WD], K.Detail);
+}
+
+/**
+ * Coreborn: a glass city run by machines. A wide street grid of glass blocks with solar roofs,
+ * skyscrapers that climb higher with every size, a black pyramid Core on the central plaza,
+ * robots at work on the square and delivery drones over the streets.
+ */
+function layoutCoreborn(g: Gen) {
+  const { ax, tier, size } = g;
+  g.ground(1.06);
+  const t = new Town(g, { rowH: 28, plazaW: 20 + tier * 4, plazaH: 14, gap: [2, 4], sideEvery: tier >= 3 ? 44 : 0, avenue: 4 });
+  g.avenueW = 4;
+  t.streets();
+  const p = t.plaza;
+  const cx = Math.round((p.x0 + p.x1) / 2);
+  const base = p.y1 - 2;
+  g.art.specials.push("core");
+  g.flag(p.x0 + 2, p.y1, 10, true);
+  g.post.push(() => {
+    if (g.lod) return;
+    coreTower(g, cx, base);
+    for (let k = 0; k < 2 + tier; k++) robot(g, p.x0 + 2 + Math.floor(g.rnd() * (p.x1 - p.x0 - 4)), p.y1 - 1 - Math.floor(g.rnd() * 3));
+    for (let k = 0; k < 2 + size; k++) drone(g, Math.round(g.ax + (g.rnd() - 0.5) * g.R * 1.6), Math.round(g.ay + (g.rnd() - 0.7) * g.R * 1.4));
+  });
+  // Skyscrapers: more and taller as the city grows; the tallest stand nearest the Core.
+  if (tier >= 2) {
+    const n = tier >= 3 ? 2 + size : 2;
+    const max = skyMax(size);
+    let placed = 0;
+    for (let k = 0; k < n * 3 && placed < n; k++) {
+      const w = 12 + Math.floor(g.rnd() * 3) * 2;
+      const H = Math.round(max * (0.5 + 0.5 * (1 - placed / n)) * (0.85 + g.rnd() * 0.15));
+      const s = t.spot(k % 2 ? 1 : -1, w, true, H);
+      if (!s) continue;
+      // Offices, labs and homes: each tower is one of the city's districts.
+      const district = ["market", "craft", "residential"][placed % 3];
+      const spec: Omit<Bld, "x" | "y"> = { w, d: 4, h: H - 4, roof: "flat", ramp: 0, mirror: false, district, sky: true };
+      if (t.landmark(s.bi, s.x, spec, H)) placed++;
+    }
+    if (placed) g.art.specials.push("towers");
+  }
+  placeCivic(g, t);
+  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier, tier >= 2 ? 20 : 0);
+  t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
+  t.o.filler = (x, y, w) => { if (g.rnd() < 0.3) gapTree(g)(x, y, w); };
+  t.fill();
+  lamps(g, t);
+  g.art.avenue = { x0: ax, y0: t.y0, x1: ax, y1: t.lines[t.lines.length - 1] };
+}
+
 const LAYOUT: Record<CityStyle, (g: Gen) => void> = {
   stonekin: layoutStonekin, tidewrights: layoutTidewrights, greenfolk: layoutGreenfolk, dunewalkers: layoutDunewalkers, ashborn: layoutAshborn, gloamkin: layoutGloamkin,
   mirefolk: layoutMirefolk, gildborn: layoutGildborn, lumenari: layoutLumenari, saltreavers: layoutSaltreavers, cloudsworn: layoutCloudsworn, vorsk: layoutVorsk,
+  xyl: layoutXyl, coreborn: layoutCoreborn,
 };
 
 function makeGen(style: CityStyle, tier: number, variant: number, dir: number, opts: ArtOpts): Gen {
   // Great cities and metropolises keep their capital's look on a wider footprint.
   const R = TIER_R[Math.max(tier, Math.min(8, opts.size ?? tier))];
-  const top = style === "ashborn" || style === "gloamkin" ? 40 + tier * 6 : style === "vorsk" ? 72 : 44;
+  const size = Math.max(tier, Math.min(8, opts.size ?? tier));
+  const top = style === "ashborn" || style === "gloamkin" ? 40 + tier * 6 : style === "vorsk" ? 72 : style === "coreborn" ? 30 + skyMax(size) : style === "xyl" ? 72 : 44;
   const side = style === "tidewrights" || style === "saltreavers" ? R * 2 + 20 : style === "gloamkin" ? 40 : style === "vorsk" ? 54 + (tier >= 3 ? 70 + Math.min(8, opts.size ?? tier) * 14 : 0) : 30;
   const w = R * 2 + side * 2;
   const h = R * 2 + side * 2 + top;
@@ -3279,6 +3604,32 @@ export const CITY_ICONS: Record<CityStyle, string[]> = {
     "...bBkBb...",
     "...b...b...",
     ".B.b.B.b.B.",
+    "BBBBBBBBBBB",
+    "...........",
+  ],
+  xyl: [ // two egg pods under a hovering disc
+    "...BBBBB...",
+    ".BBbbbbbBB.",
+    "...........",
+    ".....b.....",
+    "..BB.b.BB..",
+    ".BBBB.BBBB.",
+    ".BbbB.BbbB.",
+    ".BBBB.BBBB.",
+    ".BBkB.BkBB.",
+    "BBBBBBBBBBB",
+    "...........",
+  ],
+  coreborn: [ // three glass towers, the tallest with an antenna
+    ".....b.....",
+    ".....B.....",
+    "....BBB....",
+    "....BbB....",
+    ".BB.BBB....",
+    ".Bb.BbB.BB.",
+    ".BB.BBB.Bb.",
+    ".Bb.BbB.BB.",
+    ".BB.BBB.Bb.",
     "BBBBBBBBBBB",
     "...........",
   ],

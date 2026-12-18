@@ -637,7 +637,7 @@ function burn(civ: Civ, a: number, b: number): void {
 
 /** Hungry warlike cities (and Dunewalker riders) raid weak neighbours. */
 export function tryRaid(civ: Civ, a: number, starving: boolean): void {
-  if (civ.tick < civ.raidT[a] || civ.pop[a] < 15 || civ.ruler[a] === People.Gloamkin) return;
+  if (civ.tick < civ.raidT[a] || civ.pop[a] < 15 || civ.ruler[a] === People.Gloamkin || civ.ruler[a] === People.Xyl) return;
   const R = PEOPLES[civ.ruler[a]];
   const raiders = extra(R, "raiding") > 1;
   if (!raiders && !(starving && R.skills.warfare >= 1.1)) return;
