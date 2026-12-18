@@ -9,6 +9,7 @@ import { ics } from './cc/calendar.js';
 import { meetingRoom } from './google.js';
 import { slots } from './cc/api.js';
 import { siteUrl } from './public.js';
+import { alertLater, clean, fmtAlertTime } from './discord.js';
 import { BRAND, LIMITS, MEETINGS } from './config.js';
 
 // booked_by for a meeting the prospect booked on the website (no caller gets credit for it)
@@ -96,6 +97,7 @@ ${BRAND.contactEmail}`;
     .bind(t, m.name, m.email, m.phone || null, m.business || null, `[Booked a meeting for ${fmtWhen(slot.start, MEETINGS.timezone)}] ${m.note}`).run();
   const stamp = (x) => new Date(x).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const googleCalendar = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(summary)}&dates=${stamp(slot.start)}/${stamp(slot.end)}&details=${encodeURIComponent('Google Meet: ' + video)}&location=${encodeURIComponent(video)}`;
+  alertLater(env, ctx, `📅 New meeting booked: **${clean(business)}**, ${fmtAlertTime(slot.start)}, booked on the website`);
   const configured = emailConfigured(env);
   if (configured) { const pr = send(); if (ctx?.waitUntil) ctx.waitUntil(pr); else await pr; }
   return json({ ok: true, meetingId, startsAt: slot.start, endsAt: slot.end, videoLink: video, emailed: configured, ics: invite, googleCalendar });

@@ -7,6 +7,7 @@ import { normPhone } from './audit/extract.js';
 import { sendEmail } from './email.js';
 import { BRAND, LIMITS } from './config.js';
 import { timezoneForState } from './compliance.js';
+import { alertLater, clean } from './discord.js';
 
 // saves an audit result, returns its report token
 export async function saveAudit(env, result, { source = 'public', leadId = null, runBy = null, ipHash = null } = {}) {
@@ -51,6 +52,11 @@ export async function handleAudit(req, env, ctx, deps = {}) {
       subject: `New AI Visibility Check lead: ${result.input.name} (${result.score ?? 'no score'})`,
       text: `${result.input.name}, ${result.input.city}\nIndustry: ${result.input.industry}\nWebsite: ${result.finalUrl}\nContact: ${contact.name} ${contact.email} ${contact.phone}\nScore: ${result.score ?? 'not scored'}\nReport: ${siteUrl(env, req)}/r/${token}`,
     }));
+  }
+  // owners running their own checks do not need an alert about it
+  if (me?.role !== 'admin') {
+    const where = [result.input.city, result.input.state].filter(Boolean).map(clean).join(', ');
+    alertLater(env, ctx, `📝 Someone ran the free check: **${clean(result.input.name)}**${where ? `, ${where}` : ''} (score ${result.score ?? 'n/a'})${consent ? ', and asked for their results' : ''}\n${siteUrl(env, req)}/r/${token}`);
   }
   return json({ ok: true, token, reportUrl: `/r/${token}`, shortUrl: `/s/${token.slice(0, 8)}`, result });
 }
