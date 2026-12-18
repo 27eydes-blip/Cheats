@@ -639,13 +639,13 @@ function bookingForm(lead, done, extra = () => ({})) {
     const x0 = extra();
     const name = el('input', { id: 'bk-name', value: x0.contactName || lead.owner || '', autocomplete: 'off', maxlength: '100' });
     const email = el('input', { id: 'bk-email', type: 'email', value: x0.contactEmail || lead.email || '', autocomplete: 'off', maxlength: '200' });
-    const role = el('input', { id: 'bk-role', value: x0.contactRole || lead.contact_role || '', autocomplete: 'off', maxlength: '60', placeholder: 'Owner, manager, front desk…' });
+    const role = el('input', { id: 'bk-role', value: x0.contactRole || lead.contact_role || '', autocomplete: 'off', maxlength: '60' });
     const brief = closingBriefFields(lead);
     const st = el('p', { class: 'form-status', role: 'status' });
     const btn = el('button', { class: 'btn', type: 'button', text: 'Book and send confirmation' });
     btn.addEventListener('click', async () => {
       if (!chosen) { status(st, 'Pick a day and a time.', false); return; }
-      for (const [inp, msg] of [[name, 'Enter the prospect’s full name.'], [email, 'Enter the prospect’s email.'], [role, 'Enter their role (owner, manager…).']]) {
+      for (const [inp, msg] of [[name, 'Enter the prospect’s name.'], [email, 'Enter the prospect’s email.']]) {
         if (!inp.value.trim()) { status(st, msg, false); inp.focus(); return; }
       }
       const gap = brief.missing();
@@ -666,9 +666,9 @@ function bookingForm(lead, done, extra = () => ({})) {
       el('div', { class: 'cal' }, el('p', { class: 'cal-month', text: mA === mB ? mA : `${mA} to ${mB}` }), el('div', { class: 'cal-grid' }, cells)),
       dayH, times, theirs,
       el('h3', { class: 'mt-2', text: 'Closing brief' }),
-      el('p', { class: 'small muted', text: 'Everything Sam and Tristan need for the closing meeting. Every box is needed except the last one. "Not sure" is a fine answer.' }),
-      el('div', { class: 'grid-3' }, el('div', { class: 'field' }, el('label', { for: 'bk-name', text: 'Prospect full name' }), name), el('div', { class: 'field' }, el('label', { for: 'bk-email', text: 'Prospect email' }), email),
-        el('div', { class: 'field' }, el('label', { for: 'bk-role', text: 'Their role' }), role)),
+      el('p', { class: 'small muted', text: 'What Sam and Tristan need for the closing meeting. Boxes marked (optional) can be left empty.' }),
+      el('div', { class: 'grid-3' }, el('div', { class: 'field' }, el('label', { for: 'bk-name', text: 'Prospect name' }), name), el('div', { class: 'field' }, el('label', { for: 'bk-email', text: 'Prospect email' }), email),
+        el('div', { class: 'field' }, el('label', { for: 'bk-role', text: 'Their role (optional)' }), role)),
       brief.box,
       el('div', { class: 'row mt-2' }, btn), st);
     showDay(firstK, firstBtn);
@@ -686,8 +686,8 @@ function closingBriefFields(lead) {
     const id = `bk-${f.id}`;
     const inp = f.type === 'choice'
       ? el('select', { id }, el('option', { value: '', text: 'Choose' }), f.options.map((o) => el('option', { value: o, text: o })))
-      : f.type === 'textarea' ? el('textarea', { id, rows: '2', maxlength: String(f.max || 600), placeholder: f.placeholder || '' })
-      : el('input', { id, type: f.type === 'tel' ? 'tel' : 'text', autocomplete: 'off', maxlength: String(f.max || 200), placeholder: f.placeholder || '' });
+      : f.type === 'textarea' ? el('textarea', { id, rows: '2', maxlength: String(f.max || 600) })
+      : el('input', { id, type: f.type === 'tel' ? 'tel' : 'text', autocomplete: 'off', maxlength: String(f.max || 200) });
     if (f.id === 'bestPhone') inp.value = lead.phone_display || lead.phone || '';
     inputs[f.id] = inp;
     wraps[f.id] = el('div', { class: `field${f.type === 'textarea' ? ' wide' : ''}` }, el('label', { for: id, text: f.label + (f.required === false ? ' (optional)' : '') }), inp);
@@ -714,7 +714,7 @@ function briefDetails(m) {
   let b = null;
   try { b = m.brief ? JSON.parse(m.brief) : null; } catch { b = null; }
   if (!b) return el('p', { class: 'small muted', text: 'No closing brief (booked before the brief was added, or on the website).' });
-  const rows = (CFG.meetings?.brief || []).filter((f) => b[f.id]);
+  const rows = [...(CFG.meetings?.brief || []), ...(CFG.meetings?.briefRetired || [])].filter((f) => b[f.id]);
   return el('details', { class: 'brief' }, el('summary', { text: 'Closing brief' }),
     el('dl', { class: 'kv' }, m.prospect_name ? [el('dt', { text: 'Who' }), el('dd', { text: m.prospect_name })] : null,
       rows.map((f) => [el('dt', { text: f.label }), el('dd', { text: b[f.id] })])));
