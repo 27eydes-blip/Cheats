@@ -181,8 +181,8 @@ export const MEETINGS = {
     { id: 'hook', label: 'Why they agreed to the meeting (what caught their interest)', type: 'textarea', max: 600 },
     { id: 'concerns', label: 'Concerns or objections they raised', type: 'textarea', max: 600, required: false },
     { id: 'interest', label: 'How interested did they sound?', type: 'choice', options: ['Very interested, ready to buy', 'Interested, wants to see more', 'Curious, not sold yet'] },
-    { id: 'other', label: 'Anything else Sam and Tristan should know before the call', type: 'textarea', max: 1000, required: false },
   ],
+  // (the booking form's own notes box, "how the call went", is saved as the call note)
   // Questions Tristan removed: no longer asked, but answers already saved still show under these labels.
   closingBriefRetired: [
     { id: 'decisionMaker', label: 'Do they make the buying decision?' },
@@ -192,6 +192,7 @@ export const MEETINGS = {
     { id: 'getCustomersNow', label: 'How they get customers now' },
     { id: 'whoDoesMarketing', label: 'Who handles their website and marketing now' },
     { id: 'planTalk', label: 'Did price or a plan come up?' },
+    { id: 'other', label: 'Anything else Sam and Tristan should know before the call' },
   ],
 };
 
