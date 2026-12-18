@@ -18,6 +18,7 @@ import { viewClients } from './clients.js?v=2026121802';
 
 // replace an element's children: flattens arrays, drops null/false (replaceChildren would print them)
 const put = (n, ...kids) => { n.replaceChildren(); n.append(...kids.flat(4).filter((k) => k != null && k !== false)); };
+const fill = (n, ...kids) => { put(n, ...kids); return n; };
 const announce = (msg) => { const a = $('#announce'); a.textContent = ''; setTimeout(() => { a.textContent = msg; }, 30); };
 
 let ME = null, CFG = null;
@@ -530,7 +531,7 @@ async function viewCall(view, skip, preloaded) {
   // notes + outcomes
   const noteIn = el('textarea', { id: 'call-note', rows: '3', maxlength: '4000' });
   const cName = el('input', { id: 'ct-name', value: lead.owner || '', autocomplete: 'off', maxlength: '100' });
-  const cRole = el('input', { id: 'ct-role', value: lead.contact_role || '', autocomplete: 'off', maxlength: '60', placeholder: 'Owner, manager, front desk…' });
+  const cRole = el('input', { id: 'ct-role', value: lead.contact_role || '', autocomplete: 'off', maxlength: '60' });
   const cEmail = el('input', { id: 'ct-email', type: 'email', value: lead.email || '', autocomplete: 'off', maxlength: '200' });
   const contact = () => ({ contactName: cName.value.trim(), contactRole: cRole.value.trim(), contactEmail: cEmail.value.trim() });
   const need = CFG.required || {};
@@ -549,19 +550,23 @@ async function viewCall(view, skip, preloaded) {
     try { const r = await api('POST', `/leads/${lead.id}/outcome?next=1`, { outcome, note: noteIn.value, ...contact(), ...more }); announce('Saved. Here is your next lead.'); await viewCall(view, 0, r.next); window.scrollTo(0, 0); return true; }
     catch (e) { status(ost, e.message, false); return false; }
   };
+  // Tristan, 2026-12-18: Meeting booked has its own form (everything from the call + the closing
+  // brief + notes), so the Log the call boxes hide while it is picked and nothing is asked twice.
+  const logBox = el('div', {});
   const results = resultPicker(dnc, ost, (id) => {
+    logBox.hidden = id === 'booked';
     if (id === 'callback') { const cb = callbackForm(lead); return { box: cb.box, submit: () => send('callback', cb.time() ? { callbackAt: cb.time() } : {}) }; }
     if (id === 'booked') { const box = bookingForm(lead, () => viewCall(view), () => ({ ...contact(), note: noteIn.value })); return { box, submit: () => box.submit() }; }
     return { submit: () => send(id) };
   });
   const { outcomes } = results;
   card.append(el('h2', { text: 'Log the call' }),
-    el('p', { class: 'small muted', text: `Pick what happened, then press Submit. Who you spoke with is needed for Callback and Maybe later. A note is needed for Not interested. Meeting booked needs their email.` }),
-    el('div', { class: 'grid-3' }, el('div', { class: 'field' }, el('label', { for: 'ct-name', text: 'Who you spoke with' }), cName),
-      el('div', { class: 'field' }, el('label', { for: 'ct-role', text: 'Their role' }), cRole),
-      el('div', { class: 'field' }, el('label', { for: 'ct-email', text: 'Their email' }), cEmail)),
-    el('div', { class: 'field mt-1' }, el('label', { for: 'call-note', text: 'Notes: how the call went and anything Sam and Tristan should know' }), noteIn),
-    el('p', { class: 'small muted mt-1 m-0', text: 'Only you, Sam and Tristan see your notes.' }), outcomes, results.extra, results.submitRow, ost,
+    el('p', { class: 'small muted', text: 'Pick what happened, then press Submit. The boxes below are optional. Meeting booked opens its own form with everything Sam and Tristan need.' }),
+    fill(logBox, el('div', { class: 'grid-3' }, el('div', { class: 'field' }, el('label', { for: 'ct-name', text: 'Who you spoke with (optional)' }), cName),
+      el('div', { class: 'field' }, el('label', { for: 'ct-role', text: 'Their role (optional)' }), cRole),
+      el('div', { class: 'field' }, el('label', { for: 'ct-email', text: 'Their email (optional)' }), cEmail)),
+    el('div', { class: 'field mt-1' }, el('label', { for: 'call-note', text: 'Notes: how the call went (optional)' }), noteIn),
+    el('p', { class: 'small muted mt-1 m-0', text: 'Only you, Sam and Tristan see your notes.' })), outcomes, results.extra, results.submitRow, ost,
     el('div', { class: 'row mt-2' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Skip this lead', onclick: () => viewCall(view, lead.id) }),
       el('span', { class: 'small muted', text: 'Skipping keeps it in your list for later.' })));
   if (next.notes.length) card.append(el('h2', { text: 'Earlier notes' }), next.notes.map(noteEl));
@@ -655,6 +660,8 @@ function bookingForm(lead, done, extra = () => ({})) {
     const email = el('input', { id: 'bk-email', type: 'email', value: x0.contactEmail || lead.email || '', autocomplete: 'off', maxlength: '200' });
     const role = el('input', { id: 'bk-role', value: x0.contactRole || lead.contact_role || '', autocomplete: 'off', maxlength: '60' });
     const brief = closingBriefFields(lead);
+    const callNote = el('textarea', { id: 'bk-note', rows: '3', maxlength: '4000' });
+    callNote.value = x0.note || '';
     const st = el('p', { class: 'form-status', role: 'status' });
     box.submit = async () => {
       if (!chosen) { status(st, 'Pick a day and a time.', false); return false; }
@@ -664,8 +671,7 @@ function bookingForm(lead, done, extra = () => ({})) {
       const gap = brief.missing();
       if (gap) { status(st, gap[1], false); gap[0].focus(); return false; }
       try {
-        const x = extra();
-        const r = await api('POST', '/meetings', { leadId: lead.id, startsAt: chosen, prospectName: name.value, prospectEmail: email.value, contactRole: role.value, note: x.note, brief: brief.values() });
+        const r = await api('POST', '/meetings', { leadId: lead.id, startsAt: chosen, prospectName: name.value, prospectEmail: email.value, contactRole: role.value, note: callNote.value, brief: brief.values() });
         put(box, el('div', { class: 'ok-box', role: 'status' }, el('h2', { text: 'Meeting booked' }), el('p', { text: r.when }),
           el('p', { text: r.email.sent ? 'The confirmation email with the video link, calendar invite and report link is on its way.' : 'Email is not set up on the server: send this confirmation yourself.' }),
           r.email.sent ? null : el('pre', { class: 'wrap-pre', text: r.confirmationText }),
@@ -683,6 +689,8 @@ function bookingForm(lead, done, extra = () => ({})) {
       el('div', { class: 'grid-3' }, el('div', { class: 'field' }, el('label', { for: 'bk-name', text: 'Prospect name' }), name), el('div', { class: 'field' }, el('label', { for: 'bk-email', text: 'Prospect email' }), email),
         el('div', { class: 'field' }, el('label', { for: 'bk-role', text: 'Their role (optional)' }), role)),
       brief.box,
+      el('div', { class: 'field mt-1' }, el('label', { for: 'bk-note', text: 'Notes: how the call went and anything else Sam and Tristan should know (optional)' }), callNote),
+      el('p', { class: 'small muted m-0', text: 'Only you, Sam and Tristan see your notes.' }),
       el('p', { class: 'small muted mt-1 m-0', text: 'Press Submit below to book it and send the confirmation.' }), st);
     showDay(firstK, firstBtn);
   }).catch((e) => put(box, errorBox(e)));
@@ -811,15 +819,17 @@ async function logCallDialog(id, reload) {
   const send = async (outcome, more = {}) => {
     try { await api('POST', `/leads/${id}/outcome`, { outcome, note: noteIn.value, ...more }); await finish(); return true; } catch (e) { status(st, e.message, false); return false; }
   };
+  const noteBox = el('div', {});
   const results = resultPicker(d.dnc, st, (oid) => {
+    noteBox.hidden = oid === 'booked'; // the booking form has its own notes box
     if (oid === 'callback') { const cb = callbackForm(lead); return { box: cb.box, submit: () => send('callback', cb.time() ? { callbackAt: cb.time() } : {}) }; }
-    if (oid === 'booked') { const box = bookingForm(lead, finish); return { box, submit: () => box.submit() }; }
+    if (oid === 'booked') { const box = bookingForm(lead, finish, () => ({ note: noteIn.value })); return { box, submit: () => box.submit() }; }
     return { submit: () => send(oid) };
   });
   openDialog(`Log a call: ${lead.business}`, el('div', {},
     el('p', {}, d.dnc ? el('b', { text: 'On the do-not-call list. Do not call.' }) : [el('a', { href: `tel:+1${lead.phone_norm}`, class: 'phone-link', text: lead.phone_display || '' }), el('span', { class: 'small muted', text: ` · ${d.window.reason}` })]),
-    el('div', { class: 'field' }, el('label', { for: 'lc-note', text: 'Note (saved with the outcome)' }), noteIn),
-    el('p', { class: 'small muted m-0', text: 'Only you, Sam and Tristan see your notes.' }),
+    fill(noteBox, el('div', { class: 'field' }, el('label', { for: 'lc-note', text: 'Notes: how the call went (optional)' }), noteIn),
+      el('p', { class: 'small muted m-0', text: 'Only you, Sam and Tristan see your notes.' })),
     el('p', { class: 'small muted mt-1 m-0', text: 'What happened? Pick one, then press Submit.' }), results.outcomes, results.extra, results.submitRow, st));
 }
 

@@ -6,7 +6,7 @@ import { hashPassword } from '../src/cc/auth.js';
 import { leadsFromCsv, parseCsv } from '../src/cc/csv.js';
 import { openSlots, zonedToUtc, ics } from '../src/cc/calendar.js';
 import { streak, leaderboard } from '../src/cc/stats.js';
-import { scoreLead } from '../src/cc/queue.js';
+import { scoreLead, REQUIRED_FOR } from '../src/cc/queue.js';
 import { commissionRows } from '../src/cc/commission.js';
 import { callingWindow } from '../src/compliance.js';
 import { makeD1 } from './d1shim.js';
@@ -151,9 +151,8 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
   await env.DB.prepare('UPDATE leads SET assigned_to = (SELECT id FROM users WHERE email LIKE ?) WHERE id = ?').bind('alex@%', id).run();
 
   // outcomes
-  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback' })).status, 400, 'callback needs who they spoke with, even with no time');
-  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback', callbackAt: Date.now() + 86400e3 })).status, 400, 'callback needs who they spoke with');
-  assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'not_interested' })).status, 400, 'not interested needs a note');
+  // Tristan 2026-12-18: who you spoke with, notes and the callback time are all optional; only Meeting booked asks for more
+  assert.deepEqual(REQUIRED_FOR, {});
   assert.equal((await api('alex', 'POST', `/leads/${id}/outcome`, { outcome: 'callback', callbackAt: Date.now() + 86400e3, contactName: 'Pat', contactEmail: 'nope' })).status, 400, 'bad email');
   const saved = await api('alex', 'POST', `/leads/${id}/outcome?next=1`, { outcome: 'callback', callbackAt: Date.now() + 86400e3, contactName: 'Pat Lee', contactRole: 'Office manager', contactEmail: 'Pat@Example.com' });
   assert.equal(saved.status, 200);
@@ -1400,7 +1399,7 @@ test('New Year rate: lower monthly prices until Jan 31, 2027 (Eastern), then ful
 test('closing brief: every booking from /team must carry it; saved with the meeting; owners and the booker see it', async () => {
   const { readBrief, briefRows } = await import('../src/cc/brief.js');
   const { MEETINGS } = await import('../src/config.js');
-  assert.deepEqual(MEETINGS.closingBrief.map((f) => f.id), ['bestPhone', 'hook', 'concerns', 'interest', 'other'], 'Tristan trimmed it on Dec 18');
+  assert.deepEqual(MEETINGS.closingBrief.map((f) => f.id), ['bestPhone', 'hook', 'concerns', 'interest'], 'Tristan trimmed it on Dec 18; notes have their own box');
   assert.ok(MEETINGS.closingBrief.every((f) => !f.placeholder), 'no example text in the boxes');
   assert.deepEqual(readBrief(BRIEF), BRIEF);
   assert.equal(readBrief({ ...BRIEF, concerns: '  ' }).concerns, undefined, 'concerns are optional');

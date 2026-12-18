@@ -41,9 +41,8 @@ export function scoreLead(l, w, ctx) {
   return { score: Math.round(s), why };
 }
 
-// what the caller must fill in for each result (checked on the server and shown in the form)
-export const REQUIRED_FOR = {
-  callback: ['contactName'],
-  not_now: ['contactName'],
-  not_interested: ['note'],
-};
+// what the caller must fill in for each result (checked on the server and shown in the form).
+// Tristan, 2026-12-18: the Log the call boxes (who, role, email, notes) are optional for every
+// result; only Meeting booked asks for more (its own form, MEETINGS.closingBrief in config.js).
+// The callback time is optional too (Tristan, same day).
+export const REQUIRED_FOR = {};
