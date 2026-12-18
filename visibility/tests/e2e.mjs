@@ -322,9 +322,9 @@ try {
   await caller.fill('#ct-name', '');
   await caller.click('.outcomes >> text=Not interested'); await caller.click('.submit-result');
   await caller.waitForSelector('.form-status:has-text("why were they not interested")');
-  await caller.click('.outcomes >> text=Talked, not now'); await caller.click('.submit-result');
+  await caller.click('.outcomes >> text=Maybe later'); await caller.click('.submit-result');
   await caller.waitForSelector('.form-status:has-text("name of the person")');
-  await caller.click('.outcomes >> text=Talked, not now');
+  await caller.click('.outcomes >> text=Maybe later');
   await caller.fill('#ct-name', 'Pat Lee'); await caller.fill('#ct-role', 'Office manager'); await caller.fill('#ct-email', 'pat@example.org');
   await caller.fill('#call-note', 'Busy season, call in spring.');
   await caller.screenshot({ path: out + 'cc-call-log.png', fullPage: true });

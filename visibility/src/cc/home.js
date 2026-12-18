@@ -51,8 +51,8 @@ export async function homeData(env, me, now = Date.now()) {
   if (!admin) {
     const mineToday = calls.filter((c) => c.user_id === me.id && c.created_at >= today && c.created_at < tomorrow);
     const goal = active.find((u) => u.id === me.id)?.daily_goal || CALLER_GOALS.dailyCalls;
-    const callbacks = (await all(`SELECT id, business, phone_norm, callback_at, timezone FROM leads WHERE assigned_to = ? AND status = 'Callback' AND callback_at < ? ORDER BY callback_at LIMIT 25`, me.id, tomorrow))
-      .map((l) => ({ id: l.id, business: l.business, phone: fmtPhone(l.phone_norm), callbackAt: l.callback_at, overdue: l.callback_at < now, timezone: l.timezone }));
+    const callbacks = (await all(`SELECT id, business, phone_norm, callback_at, timezone FROM leads WHERE assigned_to = ? AND status = 'Callback' AND (callback_at < ? OR callback_at IS NULL) ORDER BY callback_at IS NULL, callback_at LIMIT 25`, me.id, tomorrow))
+      .map((l) => ({ id: l.id, business: l.business, phone: fmtPhone(l.phone_norm), callbackAt: l.callback_at, overdue: l.callback_at != null && l.callback_at < now, timezone: l.timezone }));
     const openLeads = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads WHERE assigned_to = ? AND ${TO_CALL()}`).bind(me.id).first('n')) || 0;
     await ensureStripeSchema(env);
     // ended = the client's monthly plan was cancelled, so unpaid months will never be owed (Tristan, Dec 15 2026)

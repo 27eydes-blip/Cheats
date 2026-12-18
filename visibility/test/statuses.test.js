@@ -16,7 +16,8 @@ test('cold-call results get their own statuses; Closed Lost is only for owners a
     assert.ok(!OWNER_STATUSES.includes(o.status), `${o.label} is a caller result`);
   }
   assert.deepEqual(OWNER_STATUSES, ['Meeting Held', 'Closed Won', 'Closed Lost']);
-  assert.equal(STATUS_LABELS.Called, 'Talked, Not Now', '"Called" only ever means they talked and said not now');
+  assert.equal(STATUS_LABELS.Called, 'Maybe Later', '"Called" is shown as Maybe Later');
+  assert.equal(OUTCOMES.not_now.label, 'Maybe later');
 });
 
 test('migration 0020 moves cold-call no\'s out of Closed Lost and keeps real lost deals', () => {
