@@ -5,3 +5,4 @@ SITE_URL=http://127.0.0.1:8788
 # RESEND_API_KEY=
 # EMAIL_FROM=Gleyde Marketing <hello@your-verified-domain.com>
 # IP_HASH_SALT=any-long-random-string
+# DISCORD_OWNERS_WEBHOOK=https://discord.com/api/webhooks/...

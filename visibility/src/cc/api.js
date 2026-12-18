@@ -29,6 +29,7 @@ import { moneyData, ensureMoneySchema } from './money.js';
 import { weeklyData, weeklyEmail, weekFrom } from './weekly.js';
 import { boardData, isHiddenFromCallers } from './board.js';
 import { checkAccess, recentAuditFor } from './checks.js';
+import { alertLater, clean, firstName, fmtAlertTime } from '../discord.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -903,6 +904,7 @@ ${BRAND.contactEmail}`;
       ...(room.google ? {} : { attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] }) });
     return s;
   };
+  alertLater(env, ctx, `📅 New meeting booked: **${clean(lead.business)}**${lead.city ? `, ${clean(lead.city)}` : ''}, ${fmtAlertTime(slot.start)}, booked by ${firstName(me.name)}`);
   let emailResult = { sent: false, error: 'email not configured' };
   if (emailConfigured(env)) { if (ctx?.waitUntil) { const pr = send(); ctx.waitUntil(pr); emailResult = { sent: true, pending: true }; } else emailResult = await send(); }
   return json({ ok: true, meetingId, startsAt: slot.start, videoLink: video, when, email: emailResult, confirmationText: text });

@@ -51,7 +51,7 @@ export async function route(req, env, ctx, deps) {
     // machine-to-machine (Bearer token, no cookies), so it sits before the same-origin check
     if (p === '/api/leads-sync') return handleSync(req, env, deps);
     // Stripe signs its calls (checked in handleStripeWebhook), so it also sits before the same-origin check
-    if (p === '/api/stripe/webhook' && req.method === 'POST') return handleStripeWebhook(req, env);
+    if (p === '/api/stripe/webhook' && req.method === 'POST') return handleStripeWebhook(req, env, ctx);
     if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) return err(403, 'Cross-site request refused.');
     if (p === '/api/health') return Response.json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
     if (p === '/api/audit' && req.method === 'POST') return handleAudit(req, env, ctx, deps);
