@@ -1032,6 +1032,16 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - The Red Air flies with a jet exhaust: a long afterburner flame, sparks and a smoke trail streaming behind each engine (`docs/screenshots/red-air-exhaust.png`). Test: only the Red Air has it.
 - The Vorsk fly the Red Air from their first air force: no more blimps in the early eras (`modelEra`). In a live run (seed vorsk-1, year 20) the Vorsk planes were jets flying with their exhaust (`docs/screenshots/red-air-live-phone.png`). Test in `tests/vorsk.test.ts`.
 
+## Vorsk fortress towns ✅ (2026-12-18)
+
+- Vorsk towns look far scarier and stronger:
+  - darker iron-grey concrete and blood-red colours;
+  - a thick spiked wall with a red band, guard towers along it and big bastions with red banners and warning lamps;
+  - a gatehouse with searchlights and a portcullis;
+  - smoking war-work chimneys and a barbed-wire ring around the town (DESIGN §26, "Vorsk fortress towns").
+- Checks: full suite 228/228; a live run (seed vorsk-1, year 38, Bearfort) showed no errors.
+- Screenshots: `docs/screenshots/vorsk-towns.png` (all sizes) and `docs/screenshots/vorsk-fortress-phone.png` (live).
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

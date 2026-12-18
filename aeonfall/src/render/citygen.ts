@@ -2498,14 +2498,15 @@ function layoutVorsk(g: Gen) {
   t.fill();
   lamps(g, t);
   if (tier >= 1) {
-    // The star fort: an eight-sided wall, three pixels thick, a bastion at each corner.
-    // Corners sit on an ellipse wide enough that the cut corners clear the outermost houses.
+    // The star fort: an eight-sided wall of dark iron-grey concrete, five pixels thick with iron
+    // spikes along the top and a blood-red band, a great bastion at every corner and a guard
+    // tower halfway along each side. Corners sit on an ellipse wide enough that the cut corners
+    // clear the outermost houses.
     const rx = Math.round(R * 1.12 / Math.cos(Math.PI / 8)) + 8;
     const top0 = t.bands.length ? t.bands[0].top - 5 : ay - R;
     const bot0 = t.lines[t.lines.length - 1] + 5;
     const cy = (top0 + bot0) / 2;
     const ry = ((bot0 - top0) / 2) / Math.cos(Math.PI / 8) + 6;
-    const top = Math.round(cy - ry);
     const bot = Math.round(cy + ry * Math.sin((2.5 * Math.PI) / 4));
     const pts: [number, number][] = [];
     for (let k = 0; k < 8; k++) {
@@ -2515,41 +2516,106 @@ function layoutVorsk(g: Gen) {
     const wall = g.P[WM];
     const wl = g.P[WL];
     const wd = g.P[WD];
+    const ink = g.P[OUT];
+    const red = g.P[RM];
+    const redD = g.P[RD];
+    const redL = g.P[RL];
+    const pale = g.P[TRIM];
     const r = g.r;
+    const th = 13 + Math.min(4, tier) * 3; // bastion height
+    const southH = 10 + Math.min(3, tier); // bastions and gate towers in front of the town
+    // Smokestacks of the war works just outside the north wall.
+    const stacks: [number, number][] = [pts[5], pts[6]].map(([x, y]) => [Math.round(x + (ax - x) * 0.45), Math.round(y - 4)]);
+    const stackH = 16 + tier * 3;
+    /** A red banner with a pale bar, hanging from (x, y). */
+    const banner = (x: number, y: number, w: number, h: number) => {
+      r.rect(x, y, w, h, red, K.Detail);
+      r.rect(x + w - 1, y, 1, h, redD, K.Detail);
+      r.rect(x, y + 1, w, 1, pale, K.Detail);
+      for (let k = 0; k < w; k += 2) r.set(x + k, y + h, red, K.Detail); // swallow-tail fringe
+    };
+    /** A squat guard tower with a spiked parapet and a red lamp. */
+    const tower = (tx: number, ty: number, hw: number, h: number) => {
+      r.rect(tx - hw - 1, ty - 1, hw * 2 + 3, 4, wd, K.Wall); // sloped footing
+      r.rect(tx - hw, ty - h, hw * 2 + 1, h + 2, wall, K.Wall);
+      r.rect(tx - hw, ty - h, 1, h + 2, wl, K.Wall);
+      r.rect(tx + hw, ty - h, 1, h + 2, wd, K.Wall);
+      r.rect(tx - hw - 1, ty - h - 2, hw * 2 + 3, 2, wl, K.Wall); // overhanging parapet
+      for (let k = -hw - 1; k <= hw + 1; k += 2) r.set(tx + k, ty - h - 3, ink, K.Wall); // spikes
+      r.rect(tx - hw, ty - h + 1, hw * 2 + 1, 1, redD, K.Wall);
+      // Arrow slits lit a dull red.
+      for (let k = 4; k < h - 2; k += 5) r.rect(tx - 1, ty - h + k, 1, 2, redL, K.Wall), r.rect(tx + 1, ty - h + k, 1, 2, redL, K.Wall);
+    };
     g.post.push(() => {
+      // Barbed wire around it all, on iron posts.
+      const wx = rx + 9;
+      const wy = ry + 8;
+      const n = Math.round(2 * Math.PI * Math.max(wx, wy));
+      for (let s = 0; s < n; s++) {
+        const a = (s / n) * Math.PI * 2;
+        const x = Math.round(ax + Math.cos(a) * wx);
+        const y = Math.round(cy + Math.sin(a) * wy);
+        if (y > cy && Math.abs(x - ax) <= 7) continue;
+        r.set(x, y, s % 2 ? wd : ink, K.Detail);
+        if (s % 3 === 0) r.set(x + (s % 6 ? 1 : -1), y - 1, ink, K.Detail); // barbs
+        if (s % 9 === 0) r.rect(x, y - 3, 1, 4, ink, K.Detail); // posts
+      }
+      // The smokestacks: tall dark chimneys with red bands.
+      for (const [sx, sy] of stacks) {
+        r.rect(sx - 2, sy - stackH, 4, stackH + 2, wd, K.Wall);
+        r.rect(sx - 2, sy - stackH, 1, stackH + 2, wall, K.Wall);
+        for (const k of [3, 7]) r.rect(sx - 2, sy - stackH + k, 4, 1, red, K.Wall);
+        r.rect(sx - 3, sy - stackH - 1, 6, 1, ink, K.Wall);
+      }
+      // The curtain wall.
       for (let k = 0; k < 8; k++) {
         const [x0, y0] = pts[k];
         const [x1, y1] = pts[(k + 1) % 8];
-        const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-        for (let s = 0; s <= n; s++) {
-          const x = Math.round(x0 + ((x1 - x0) * s) / n);
-          const y = Math.round(y0 + ((y1 - y0) * s) / n);
+        const n2 = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+        for (let s = 0; s <= n2; s++) {
+          const x = Math.round(x0 + ((x1 - x0) * s) / n2);
+          const y = Math.round(y0 + ((y1 - y0) * s) / n2);
           // Leave a gate where the avenue leaves the town to the south.
           if (y > cy && Math.abs(x - ax) <= 4) continue;
-          r.set(x, y - 2, s % 3 === 2 ? wall : wl, K.Wall);
-          r.set(x, y - 1, wall, K.Wall);
+          if (s % 2 === 0) r.set(x, y - 4, ink, K.Wall); // iron spikes
+          r.set(x, y - 3, s % 4 === 1 ? wall : wl, K.Wall);
+          r.set(x, y - 2, wall, K.Wall);
+          r.set(x, y - 1, redD, K.Wall); // the blood-red band
           r.set(x, y, wall, K.Wall);
           r.set(x, y + 1, wd, K.Wall);
+          r.set(x, y + 2, ink, K.Wall);
         }
+        // A guard tower halfway along every side but the gate's.
+        const mx = Math.round((x0 + x1) / 2);
+        const my = Math.round((y0 + y1) / 2);
+        if (!(my > cy && Math.abs(mx - ax) <= 12)) tower(mx, my, 2, 9 + Math.min(3, tier));
       }
-      const th = 9 + Math.min(3, tier) * 2;
+      // The bastions, each flying a long red banner.
+      // (Those on the south side stand lower, so the town behind them shows.)
       for (const [tx, ty] of pts) {
-        r.rect(tx - 4, ty - th, 9, th + 2, wall, K.Wall);
-        r.rect(tx - 4, ty - th, 1, th + 2, wl, K.Wall);
-        r.rect(tx + 4, ty - th, 1, th + 2, wd, K.Wall);
-        for (let k = -4; k <= 4; k += 2) r.set(tx + k, ty - th - 1, wl, K.Wall);
-        r.rect(tx - 1, ty - th + 3, 2, 3, g.P[WIN], K.Wall);
-        r.set(tx, ty - th - 2, g.P[RM], K.Detail);
+        const h = ty > cy ? southH : th;
+        tower(tx, ty, 5, h);
+        banner(tx - 2, ty - h + 3, 5, Math.min(8, h - 6));
       }
-      // The gatehouse: two squat towers either side of the avenue.
-      for (const gx of [ax - 8, ax + 5]) {
-        r.rect(gx, bot - 8, 4, 10, wall, K.Wall);
-        r.rect(gx, bot - 8, 1, 10, wl, K.Wall);
+      // The gatehouse: two towers, banners, an iron portcullis half raised.
+      const gh = southH + 2;
+      for (const gx of [ax - 9, ax + 9]) {
+        tower(gx, bot, 3, gh);
+        banner(gx - 2, bot - gh + 3, 5, 6);
       }
-      r.rect(ax - 8, bot - 9, 17, 2, wl, K.Wall);
+      r.rect(ax - 6, bot - 12, 13, 4, wall, K.Wall);
+      r.rect(ax - 6, bot - 12, 13, 1, wl, K.Wall);
+      r.rect(ax - 6, bot - 9, 13, 1, redD, K.Wall);
+      for (let k = -4; k <= 4; k += 2) r.rect(ax + k, bot - 8, 1, 4, ink, K.Wall);
+      r.rect(ax - 4, bot - 5, 9, 1, ink, K.Wall);
     });
-    g.take(ax - rx - 5, top - 2, ax + rx + 5, top + 1);
-    for (const [tx, ty] of pts) if (!g.lod) g.art.lights.push({ x: tx, y: ty - 6, c: "#ffcc66", r: 1.5 });
+    g.take(ax - rx - 5, Math.round(cy - ry) - 2, ax + rx + 5, Math.round(cy - ry) + 1);
+    if (!g.lod) {
+      // Red warning lamps on every bastion, searchlights on the gatehouse.
+      for (const [tx, ty] of pts) g.art.lights.push({ x: tx, y: ty - (ty > cy ? southH : th) - 3, c: "#ff2a1a", r: 2 });
+      for (const gx of [ax - 9, ax + 9]) g.art.lights.push({ x: gx, y: bot - southH - 5, c: "#e8f2ff", r: 3.5 });
+      for (const [sx, sy] of stacks) g.art.smoke.push({ x: sx, y: sy - stackH - 2 });
+    }
   }
   g.art.avenue = { x0: ax, y0: t.y0, x1: ax, y1: t.lines[t.lines.length - 1] };
 }
@@ -2562,8 +2628,8 @@ const LAYOUT: Record<CityStyle, (g: Gen) => void> = {
 function makeGen(style: CityStyle, tier: number, variant: number, dir: number, opts: ArtOpts): Gen {
   // Great cities and metropolises keep their capital's look on a wider footprint.
   const R = TIER_R[Math.max(tier, Math.min(7, opts.size ?? tier))];
-  const top = style === "ashborn" || style === "gloamkin" ? 40 + tier * 6 : 44;
-  const side = style === "tidewrights" || style === "saltreavers" ? R * 2 + 20 : style === "gloamkin" ? 40 : 30;
+  const top = style === "ashborn" || style === "gloamkin" ? 40 + tier * 6 : style === "vorsk" ? 56 : 44;
+  const side = style === "tidewrights" || style === "saltreavers" ? R * 2 + 20 : style === "gloamkin" || style === "vorsk" ? 44 : 30;
   const w = R * 2 + side * 2;
   const h = R * 2 + side * 2 + top;
   return new Gen(style, tier, R, rand(variant * 7919 + tier * 104729 + style.length * 31 + 1), dir, w, h, Math.floor(w / 2), top + side + R, opts);

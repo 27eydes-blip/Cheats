@@ -872,3 +872,13 @@ Every people flies its own jet fighter once its nation reaches the Modern Age (e
 - **Morale**: every battle round, the Vorsk's enemy loses another 0.004 × fear war will on top of the normal drain, whether the Vorsk attack or defend.
 - **Exhaust** (`UnitModel.exhaust`, `WarLayer.exhaustTrail`): in flight the Red Air drags a long exhaust from each engine. It starts as hot orange puffs at the nozzle and cools to dark grey smoke that swells, wavers and fades over about 42 model units. The puffs stream backwards over time. On top of the trail are a long roaring afterburner (white, yellow, orange, red) and a few sparks. The trail is drawn under the plane, and the unit's paint reach grows to cover it.
 - **From the start** (`modelEra`, `sim/civ/military.ts`): Vorsk warplanes are always built as the Red Air (unit era 3), from their very first air force. They never fly balloons or airships. That era also sets how planes fly (jet speed, turn rate and 6 shots). Their ships and tanks still follow the nation's era. The war strength of the air force still comes from the nation's era (`eraMul`).
+
+### Vorsk fortress towns (scarier, stronger)
+
+- **Palette**: near-black outlines, dark iron-grey concrete walls (#2a2e36 / #454c56 / #666e7a), deeper blood-red roofs and banners, and dimmer amber windows.
+- **Curtain wall** (`layoutVorsk`): an eight-sided wall, seven pixels deep, with iron spikes along the top and a blood-red band. There is a guard tower halfway along every side except the gate's.
+- **Bastions**: big towers at all eight corners, each with a sloped footing, a spiked parapet, red-lit arrow slits, a long red banner with a pale bar and a red warning lamp. They are 13 + 3 × tier tall on the north side and lower on the south side, so the town behind them shows.
+- **Gatehouse**: two towers with banners and searchlights, and a half-raised iron portcullis.
+- **War works**: two smokestacks behind the north wall, with red bands and smoke.
+- **Barbed wire**: a ring of iron posts and barbs around the whole fort, with a gap for the road.
+- Vorsk towns get a wider canvas margin (44 px a side, 56 px on top) to fit all of this.
