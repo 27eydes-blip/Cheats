@@ -203,7 +203,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const renewed = await renewSession(req, env, me);
     return json({
       ok: true, user: { ...me, must_change_pw: undefined, session_keep: undefined, session_expires: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, ownerStatuses: OWNER_STATUSES, statusLabels: STATUS_LABELS, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead, brief: MEETINGS.closingBrief }, callingHours: CALLING_HOURS, script: callScript(), packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
+      config: { statuses: STATUSES, ownerStatuses: OWNER_STATUSES, statusLabels: STATUS_LABELS, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead, brief: MEETINGS.closingBrief, briefRetired: MEETINGS.closingBriefRetired }, callingHours: CALLING_HOURS, script: callScript(), packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
     }, 200, renewed);
   }
@@ -855,9 +855,8 @@ async function bookMeeting(req, env, ctx, me) {
   const email = str(b.prospectEmail, 200).toLowerCase();
   const name = str(b.prospectName, 100);
   const role = str(b.contactRole, 60), note = str(b.note, 4000);
-  if (!name) throw new HttpError(400, 'Enter the prospect’s full name.');
+  if (!name) throw new HttpError(400, 'Enter the prospect’s name.');
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter the prospect’s email so we can send the video link and report.');
-  if (!role) throw new HttpError(400, 'Enter their role (owner, manager…).');
   const brief = readBrief(b.brief);
   if (lead.phone_norm && (await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(lead.phone_norm).first())) throw new HttpError(409, 'This number is on the do-not-call list.');
   const start = int(b.startsAt);
@@ -913,7 +912,7 @@ ${BRAND.contactEmail}`;
     if (s.sent) await env.DB.prepare('UPDATE meetings SET email_sent = 1 WHERE id = ?').bind(meetingId).run();
     // every booked meeting goes to info@ and both founders (Tristan, 2026-12-15), with the calendar invite
     // with a Google event the team already has it on their calendars, so no second invite is attached
-    await sendEmail(env, { to: [...BRAND.meetingTeam, ...BRAND.teamInbox], ownersDirect: true, replyTo: email, subject: `Meeting booked: ${lead.business}, ${when}`, text: `Booked by ${me.name}.\nProspect: ${name || '-'} <${email}>, ${fmtPhone(lead.phone_norm)}\nVideo: ${video}${room.google ? ' (its own Google Meet, on the info@ calendar)' : ` (shared room${room.note ? `: ${room.note}` : ''})`}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}\n\nCLOSING BRIEF\nRole: ${role}\n${briefText(brief)}${note ? `\n\nCall notes:\n${note}` : ''}`,
+    await sendEmail(env, { to: [...BRAND.meetingTeam, ...BRAND.teamInbox], ownersDirect: true, replyTo: email, subject: `Meeting booked: ${lead.business}, ${when}`, text: `Booked by ${me.name}.\nProspect: ${name || '-'} <${email}>, ${fmtPhone(lead.phone_norm)}\nVideo: ${video}${room.google ? ' (its own Google Meet, on the info@ calendar)' : ` (shared room${room.note ? `: ${room.note}` : ''})`}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}\n\nCLOSING BRIEF\n${role ? `Role: ${role}\n` : ''}${briefText(brief)}${note ? `\n\nCall notes:\n${note}` : ''}`,
       ...(room.google ? {} : { attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] }) });
     return s;
   };

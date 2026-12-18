@@ -31,7 +31,7 @@ export function briefRows(brief) {
   let b = brief;
   if (typeof b === 'string') { try { b = JSON.parse(b); } catch { b = null; } }
   if (!b || typeof b !== 'object') return [];
-  return FIELDS().filter((f) => b[f.id]).map((f) => [f.label, String(b[f.id])]);
+  return [...FIELDS(), ...(MEETINGS.closingBriefRetired || [])].filter((f) => b[f.id]).map((f) => [f.label, String(b[f.id])]);
 }
 
 export const briefText = (brief) => briefRows(brief).map(([l, v]) => `${l}: ${v}`).join('\n');
