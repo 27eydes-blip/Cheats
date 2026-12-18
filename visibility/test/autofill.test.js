@@ -289,7 +289,8 @@ test('daily sync limit also counts the rows D1 really wrote (maxWritesPerDay), l
   await env.DB.prepare('UPDATE lead_sync_days SET w = ?').bind(LEAD_AUTOFILL.maxWritesPerDay - 10).run();
   assert.equal((await sync({ quota: true })).body.left, 2);
   assert.equal((await sync({ businesses: [biz(3), biz(4), biz(5)] })).status, 429);
-  assert.ok(LEAD_AUTOFILL.maxWritesPerDay * 31 <= 50_000_000, 'the lead job alone stays inside the 50M row writes a month Workers Paid includes');
+  assert.ok(LEAD_AUTOFILL.maxWritesPerDay * 31 <= 25_000_000, 'the lead job stays under half of the 50M row writes a month Workers Paid includes');
+  assert.ok(LEAD_AUTOFILL.maxDbMB <= 2500, 'the pool stays under half of the 5 GB stored the plan includes');
 });
 
 test('50 at a time: each logged call puts a fresh lead in its place, never more than perCaller uncalled', async () => {
