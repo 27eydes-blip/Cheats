@@ -25,7 +25,7 @@
 // Never promise rankings or that an AI will recommend them. Always name the company. Honour
 // do-not-call requests at once.
 
-import { PACKAGES } from "../config.js";
+import { PACKAGES, monthlyNow } from "../config.js";
 
 export const CALL_STEPS = [
   {
@@ -293,8 +293,12 @@ export const NICHE_DEFAULT = n("business like yours", "customers", "a business l
   "How do most new customers find you today?");
 
 // Prices are never typed into the script: they come from PACKAGES (src/config.js).
-const monthly = PACKAGES.map((p) => p.monthly).filter(Number.isFinite);
-export const FROM_PRICE = monthly.length ? `$${Math.min(...monthly).toLocaleString("en-US")}` : "a monthly fee";
+// During the New Year rate the lowest price is that rate (monthlyNow), so the script is built per request.
+export const fromPrice = (now = Date.now()) => {
+  const monthly = PACKAGES.map((p) => monthlyNow(p, now)).filter(Number.isFinite);
+  return monthly.length ? `$${Math.min(...monthly).toLocaleString("en-US")}` : "a monthly fee";
+};
+export const FROM_PRICE = fromPrice();
 
 export const CALL_SCRIPT = {
   steps: CALL_STEPS,
@@ -303,3 +307,4 @@ export const CALL_SCRIPT = {
   fallback: NICHE_DEFAULT,
   fromPrice: FROM_PRICE,
 };
+export const callScript = (now = Date.now()) => ({ ...CALL_SCRIPT, fromPrice: fromPrice(now) });

@@ -949,7 +949,14 @@ function dealForm(m) {
   const pkg = el('select', { id: 'dl-pkg' }, el('option', { value: '', text: 'Choose' }), pkgs.map((p) => el('option', { value: p.id, text: p.name })));
   const setup = el('input', { id: 'dl-setup', type: 'number', min: '0', step: '0.01', inputmode: 'decimal' });
   const monthly = el('input', { id: 'dl-monthly', type: 'number', min: '0', step: '0.01', inputmode: 'decimal' });
-  pkg.addEventListener('change', () => { const p = pkgs.find((x) => x.id === pkg.value); if (p) { setup.value = String(p.setup); monthly.value = String(p.monthly); } });
+  const rateNote = el('p', { class: 'muted', id: 'dl-rate', hidden: true });
+  pkg.addEventListener('change', () => {
+    const p = pkgs.find((x) => x.id === pkg.value);
+    if (p) { setup.value = String(p.setup); monthly.value = String(p.monthly); }
+    // New Year rate: the lower monthly price is filled in; the full price is shown so it can be typed instead
+    rateNote.hidden = !(p && p.rate);
+    if (p && p.rate) rateNote.textContent = `${p.rate} filled in ($${p.monthly.toLocaleString('en-US')}/mo, kept as long as they stay). Full price is $${p.fullMonthly.toLocaleString('en-US')}/mo.`;
+  });
   const st = el('p', { class: 'form-status', role: 'status' });
   const submit = el('button', { class: 'btn', type: 'submit', id: 'dl-go', text: 'Record deal' });
   return el('form', { onsubmit: async (e) => {
@@ -967,7 +974,7 @@ function dealForm(m) {
   } }, el('div', { class: 'grid-2' },
     el('div', { class: 'field' }, el('label', { for: 'dl-pkg', text: 'Package' }), pkg),
     el('div', { class: 'field' }, el('label', { for: 'dl-setup', text: 'Setup fee (USD)' }), setup),
-    el('div', { class: 'field' }, el('label', { for: 'dl-monthly', text: 'Monthly price (USD)' }), monthly)),
+    el('div', { class: 'field' }, el('label', { for: 'dl-monthly', text: 'Monthly price (USD)' }), monthly)), rateNote,
   el('p', { class: 'small muted', text: `The caller commission goes to ${m.booked_by_name || 'the person who booked the meeting'}.` }),
   el('div', { class: 'actions start mt-1' }, submit), st);
 }

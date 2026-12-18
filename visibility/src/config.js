@@ -31,13 +31,14 @@ export const BRAND = {
 };
 
 // Phase 2: the three packages shown on every report. Monthly retainer plus one-time setup, in US dollars.
-// Matches the offer sheet (December 2026). Plans have no minimum term (Tristan, 2026-12-14). Change the numbers here only. Set a value to null to show "Custom quote".
+// Matches the offer sheet (December 2026). Tristan, 2026-12-18: setup is $500 on every plan; regular monthly
+// prices $750 / $1,500 / $2,500, with the New Year rate below until Jan 31, 2027. Plans have no minimum term (Tristan, 2026-12-14). Change the numbers here only. Set a value to null to show "Custom quote".
 export const PACKAGES = [
   {
     id: 'starter',
     name: 'Starter',
     setup: 500,
-    monthly: 1000,
+    monthly: 750,
     summary: 'We get the basics right by hand, then keep them right every month.',
     includes: [
       'At setup: a full 32-point audit of your website, reviewed by a person',
@@ -53,8 +54,8 @@ export const PACKAGES = [
   {
     id: 'growth',
     name: 'Growth',
-    setup: 1000,
-    monthly: 2000,
+    setup: 500,
+    monthly: 1500,
     summary: 'Everything in Starter, plus pages that answer your customers\u2019 questions, a steady flow of reviews and a monthly call.',
     includes: [
       'Everything in Starter',
@@ -69,8 +70,8 @@ export const PACKAGES = [
   {
     id: 'domination',
     name: 'Domination',
-    setup: 1500,
-    monthly: 3000,
+    setup: 500,
+    monthly: 2500,
     summary: 'Everything in Growth, plus fresh content, close tracking and weekly reports, for businesses that want to lead their area.',
     includes: [
       'Everything in Growth',
@@ -83,6 +84,21 @@ export const PACKAGES = [
     ],
   },
 ];
+
+// New Year rate (Tristan, 2026-12-18). The plans keep their full monthly price above; clients who sign
+// before `endsAt` pay these monthly prices instead, locked in for as long as they stay. The offer really
+// ends then: after `endsAt` the site, report, call script and new deals on /team all go back to the
+// full price on their own (src/worker.js removes the offer from the home page). Setup is unchanged.
+// Never call this a "founding" rate.
+export const NEW_YEAR_RATE = {
+  name: 'New Year rate',
+  endsLabel: 'January 31, 2027',
+  endsAt: Date.UTC(2027, 1, 1, 5), // Feb 1, 2027 00:00 Eastern: the end of Jan 31 in Michigan
+  monthly: { starter: 500, growth: 1000, domination: 2000 },
+};
+export const newYearRateOn = (now = Date.now()) => now < NEW_YEAR_RATE.endsAt;
+// what a client who signs now pays each month for a package
+export const monthlyNow = (pkg, now = Date.now()) => (newYearRateOn(now) && NEW_YEAR_RATE.monthly[pkg.id] != null ? NEW_YEAR_RATE.monthly[pkg.id] : pkg.monthly);
 
 // Phase 3: payout split per closed deal, in percent of the deal amount entered by an admin.
 // DRAFT: pending the written agreement between the partners. Must add up to 100.

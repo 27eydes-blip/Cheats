@@ -264,18 +264,18 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
   assert.equal((await api('alex', 'PATCH', `/meetings/${mt.id}`, { status: 'held' })).status, 403);
   await api('sam', 'PATCH', `/meetings/${mt.id}`, { status: 'held' });
   assert.equal((await api('sam', 'POST', '/deals', { leadId: lead.id })).status, 400, 'package is required');
-  const deal = await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth' });
+  const deal = await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', monthly: 2000 }); // a $2,000 monthly typed in, so the math below never depends on today's default
   assert.equal(deal.status, 200, JSON.stringify(deal.body));
   assert.equal(deal.body.caller, 'Alex Caller', 'caller = who booked the meeting');
-  // Growth: $1,000 setup + $2,000/mo -> 25% of setup ($250) + 25% of months 1-3 ($500 each)
-  assert.deepEqual(deal.body.commissions.map((c) => [c.label, c.amountCents]), [['Setup fee', 25000], ['Month 1', 50000], ['Month 2', 50000], ['Month 3', 50000]]);
+  // Growth: $500 setup (package default) + $2,000/mo -> 25% of setup ($125) + 25% of months 1-3 ($500 each)
+  assert.deepEqual(deal.body.commissions.map((c) => [c.label, c.amountCents]), [['Setup fee', 12500], ['Month 1', 50000], ['Month 2', 50000], ['Month 3', 50000]]);
   const pay = await api('sam', 'GET', '/payouts');
   const rows = pay.body.deals[0].commissions;
   assert.equal(rows.length, 4);
-  assert.equal(pay.body.deals[0].setup_cents, 100000);
+  assert.equal(pay.body.deals[0].setup_cents, 50000);
   assert.equal((await api('sam', 'PATCH', `/commissions/${rows[0].id}`, { paid: true })).status, 409, 'cannot pay the caller before the client pays');
   assert.equal((await api('sam', 'PATCH', `/commissions/${rows[0].id}`, { clientPaid: true })).status, 200);
-  assert.equal((await api('alex', 'GET', '/home')).body.earnings.owedCents, 25000);
+  assert.equal((await api('alex', 'GET', '/home')).body.earnings.owedCents, 12500);
   assert.equal((await api('alex', 'GET', '/home')).body.earnings.upcomingCents, 150000);
   assert.equal((await api('alex', 'PATCH', `/commissions/${rows[0].id}`, { paid: true })).status, 403, 'callers cannot mark payouts');
   const mine = (await api('alex', 'GET', '/my/commission')).body;
@@ -285,7 +285,7 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
   assert.equal((await api('bo', 'GET', '/my/commission')).body.commissions.length, 0, 'Bo cannot see Alex\'s commission');
   assert.equal((await api('alex', 'GET', '/payouts')).status, 403, 'callers cannot see everyone\'s payouts');
   assert.equal((await api('sam', 'PATCH', `/commissions/${rows[0].id}`, { paid: true })).status, 200);
-  assert.equal((await api('alex', 'GET', '/home')).body.earnings.paidCents, 25000);
+  assert.equal((await api('alex', 'GET', '/home')).body.earnings.paidCents, 12500);
   // client cancels after paying only the setup fee: months 1-3 are never owed (Tristan, Dec 15 2026)
   await env.DB.prepare("INSERT INTO deal_payments (deal_id, link_id, url, created_at, canceled_at) VALUES (?, 'plink_test', 'https://example.test', ?, ?)").bind(deal.body.dealId ?? pay.body.deals[0].id, Date.now(), Date.now()).run();
   const after = (await api('alex', 'GET', '/my/commission')).body.commissions;
@@ -295,7 +295,7 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
   const stats = await api('sam', 'GET', '/stats');
   const alex = stats.body.rows.find((r) => r.name === 'Alex Caller');
   assert.equal(alex.meetingsBooked, 1);
-  assert.equal(stats.body.revenueCents, 100000 + 3 * 200000, 'revenue = setup + first 3 months');
+  assert.equal(stats.body.revenueCents, 50000 + 3 * 200000, 'revenue = setup + first 3 months');
 });
 
 test('calendar helpers: DST-safe zone conversion and a valid ICS', () => {
@@ -465,7 +465,7 @@ test('home: callers see their own day and money only, admins see the team', asyn
   assert.equal(sam.role, 'admin');
   assert.equal(sam.today.dials, 4);
   assert.equal(sam.today.bookingRate, 50);
-  assert.deepEqual([sam.pipeline.booked, sam.pipeline.closed, sam.pipeline.newMrr], [1, 1, 2000]);
+  assert.deepEqual([sam.pipeline.booked, sam.pipeline.closed, sam.pipeline.newMrr], [1, 1, 1500], 'a deal with no terms counts the Growth regular price');
   assert.equal(sam.callers.length, 2);
   assert.equal(sam.callers.find((c) => c.name === 'Alex Caller').dialsToday, 3);
   assert.deepEqual(sam.actions.awaitingApproval.map((u) => u.name), ['New Person']);
@@ -719,7 +719,12 @@ test('call script: every niche has talk lines, placeholders are known, no prices
     assert.doesNotMatch(line, /—/, 'no long dashes');
     assert.doesNotMatch(line, /we guarantee|you will rank|will recommend you/i, line);
   }
-  assert.equal(CALL_SCRIPT.fromPrice, `$${Math.min(...PACKAGES.map((p) => p.monthly)).toLocaleString('en-US')}`);
+  const { monthlyNow, NEW_YEAR_RATE } = await import('../src/config.js');
+  const { fromPrice } = await import('../src/cc/script.js');
+  assert.equal(fromPrice(), `$${Math.min(...PACKAGES.map((p) => monthlyNow(p))).toLocaleString('en-US')}`);
+  // the New Year rate: the lowest rate while it is on, the lowest full price after it ends
+  assert.equal(fromPrice(NEW_YEAR_RATE.endsAt - 1), `$${Math.min(...Object.values(NEW_YEAR_RATE.monthly)).toLocaleString('en-US')}`);
+  assert.equal(fromPrice(NEW_YEAR_RATE.endsAt), `$${Math.min(...PACKAGES.map((p) => p.monthly)).toLocaleString('en-US')}`);
   // the caller names the company in the front-desk line, the opener and the voicemail
   for (const h of ['If the front desk answers', 'Opener (the owner is on the line)', 'Voicemail (under 20 seconds, only after a few tries)'])
     assert.match(CALL_SCRIPT.steps.find((s) => s.h === h).t[0], /with Gleyde Marketing/);
@@ -731,8 +736,9 @@ test('Stripe: payment link per deal, signed webhooks mark commission owed once',
   const { signPayload, verifySignature } = await import('../src/stripe.js');
   await importLeads(env, CSV);
   const lead = (await api('sam', 'GET', '/leads?q=acme')).body.leads[0];
-  const deal = (await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', callerId: 3, meetingId: 777 })).body;
-  assert.equal((await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', callerId: 3, meetingId: 777 })).status, 409, 'one deal per meeting');
+  // a $1,000 setup typed in by the owner (the package default is $500)
+  const deal = (await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', setup: 1000, monthly: 2000, callerId: 3, meetingId: 777 })).body;
+  assert.equal((await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', setup: 1000, callerId: 3, meetingId: 777 })).status, 409, 'one deal per meeting');
   assert.equal((await api('sam', 'GET', '/payouts')).body.stripe, false);
   assert.equal((await api('sam', 'POST', `/deals/${deal.dealId}/payment-link`, {})).status, 503, 'no keys: a clear message');
 
@@ -894,9 +900,9 @@ test('owners money tab: revenue, monthly revenue, caller pay, fees, expenses, pr
   await importLeads(env, CSV);
   const acme = (await api('sam', 'GET', '/leads?q=acme')).body.leads[0];
   const bright = (await api('sam', 'GET', '/leads?q=bright')).body.leads[0];
-  // Acme: Growth ($1,000 setup + $2,000/mo) via Stripe, caller Alex. Bright: Starter by hand, caller Bo.
-  const d1 = (await api('sam', 'POST', '/deals', { leadId: acme.id, package: 'growth', callerId: 3 })).body.dealId;
-  const d2 = (await api('sam', 'POST', '/deals', { leadId: bright.id, package: 'starter', callerId: 4 })).body.dealId;
+  // Acme: Growth with a $1,000 setup typed in + $2,000/mo, via Stripe, caller Alex. Bright: Starter ($500 setup) by hand, caller Bo.
+  const d1 = (await api('sam', 'POST', '/deals', { leadId: acme.id, package: 'growth', setup: 1000, monthly: 2000, callerId: 3 })).body.dealId;
+  const d2 = (await api('sam', 'POST', '/deals', { leadId: bright.id, package: 'starter', monthly: 1000, callerId: 4 })).body.dealId;
   env.STRIPE_SECRET_KEY = 'rk_test_x'; env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
   const fake = { fetch: async (url) => new Response(JSON.stringify({ id: url.endsWith('/payment_links') ? 'plink_1' : 'price_1', url: 'https://buy.stripe.com/test_m' }), { status: 200 }) };
   await api('sam', 'POST', `/deals/${d1}/payment-link`, {}, fake);
@@ -1258,4 +1264,17 @@ test('keep me signed in: a lasting cookie that renews when /team opens; unticked
   const again = await login(true);
   await worker.fetch(new Request(BASE + '/api/cc/logout', { method: 'POST', headers: { origin: BASE, cookie: again.split(';')[0] } }), env, ctx);
   assert.equal((await me(again)).status, 401);
+});
+
+test('New Year rate: lower monthly prices until Jan 31, 2027 (Eastern), then full price on its own', async () => {
+  const { PACKAGES, NEW_YEAR_RATE, monthlyNow, newYearRateOn } = await import('../src/config.js');
+  const { priceLine } = await import('../src/report.js');
+  assert.equal(new Date(NEW_YEAR_RATE.endsAt).toISOString(), '2027-02-01T05:00:00.000Z', 'ends at midnight Eastern, Jan 31 to Feb 1');
+  const before = Date.UTC(2027, 1, 1, 4, 59), after = NEW_YEAR_RATE.endsAt;
+  assert.ok(newYearRateOn(before) && !newYearRateOn(after));
+  assert.deepEqual(PACKAGES.map((p) => [p.id, p.setup, p.monthly, monthlyNow(p, before), monthlyNow(p, after)]),
+    [['starter', 500, 750, 500, 750], ['growth', 500, 1500, 1000, 1500], ['domination', 500, 2500, 2000, 2500]]);
+  const growth = PACKAGES.find((p) => p.id === 'growth');
+  assert.equal(priceLine({ ...growth, rate: 1000 }), '$1,500/month + $500 one-time setup. New Year rate: $1,000/month if you sign by January 31, 2027, kept as long as you stay');
+  assert.equal(priceLine({ ...growth, rate: null }), '$1,500/month + $500 one-time setup');
 });

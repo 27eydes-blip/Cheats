@@ -1,7 +1,7 @@
 // Phase 2: the shareable audit report. One model (buildReport) feeds the HTML page and the PDF,
 // so both always say the same thing. Prices come from config.js only.
 
-import { PACKAGES, BRAND } from './config.js';
+import { PACKAGES, BRAND, NEW_YEAR_RATE, monthlyNow } from './config.js';
 import { grade, topProblems, quickWins, CATEGORIES } from './audit/score.js';
 import { escapeHtml as e } from './http.js';
 
@@ -40,12 +40,13 @@ export function buildReport(row) {
     top: topProblems(f, 5), quick: quickWins(f, 5), plan,
     findings: f,
     skipped: f.filter((x) => x.status === 'skip'),
-    packages: PACKAGES.map((p) => ({ ...p, recommended: p.id === rec })),
+    packages: PACKAGES.map((p) => ({ ...p, recommended: p.id === rec, rate: monthlyNow(p) !== p.monthly ? monthlyNow(p) : null })),
   };
 }
 
 const money = (n) => (n === null || n === undefined ? 'Custom quote' : '$' + Number(n).toLocaleString('en-US'));
-export const priceLine = (p) => `${money(p.monthly)}${p.monthly != null ? '/month' : ''}${p.setup ? ` + ${money(p.setup)} one-time setup` : ''}`;
+// p.rate: the New Year rate, while it is on (sign by NEW_YEAR_RATE.endsLabel, kept as long as they stay)
+export const priceLine = (p) => `${money(p.monthly)}${p.monthly != null ? '/month' : ''}${p.setup ? ` + ${money(p.setup)} one-time setup` : ''}${p.rate != null ? `. ${NEW_YEAR_RATE.name}: ${money(p.rate)}/month if you sign by ${NEW_YEAR_RATE.endsLabel}, kept as long as you stay` : ''}`;
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
 const LABEL = { pass: 'Pass', warn: 'Warning', fail: 'Fail', skip: 'Not run', info: 'Ongoing' };
 
