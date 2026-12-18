@@ -233,18 +233,18 @@ export const LEAD_AUTOFILL = {
   area: { name: 'United States, nearest to Detroit first', states: null, home: { name: 'Detroit', lat: 42.3314, lon: -83.0458 } },
   // inside each ring of this many miles from home, the best listings (Overture confidence) go first
   ringMiles: 10,
-  // Tristan (Dec 2026): stay on Cloudflare's free plan and fill slowly. D1 free allows 100,000 row writes a
-  // day and each business added, changed or removed costs about 4 (the row and its indexes), so one run
-  // touches at most maxPerDay businesses a day, nearest first, and the job runs daily until the pool is full
-  // (about 80 days for the whole US; Michigan in 3). On Workers Paid this can go up to 2,000,000.
-  // The Worker enforces it per UTC day (D1's limits reset at midnight UTC), so extra runs are safe.
-  maxPerDay: 15000,
-  // and never more than this many D1 row writes a day (counted from what D1 reports), so at least 40,000
-  // of the free plan's 100,000 are always left for the team. Dec 15 2026 two loads on one day used them
-  // all up and Leads and Call stopped working until midnight UTC.
-  maxWritesPerDay: 60000,
-  // stop adding once the database is this big (free plan limit: 500 MB; the full US pool is about 390 MB)
-  maxDbMB: 460,
+  // Tristan (2026-12-18): the account is on Workers Paid now. D1 Paid has no daily cap; it includes 50,000,000
+  // row writes a month, then $1.00 per million. Each business added, changed or removed costs about 4 writes
+  // (the row and its indexes), so one day touches at most maxPerDay businesses, nearest first, and the job
+  // runs daily until the pool is full (about a week for the whole US). The Worker enforces it per UTC day,
+  // so extra runs are safe.
+  maxPerDay: 200000,
+  // and never more than this many D1 row writes a day (counted from what D1 reports). 1,000,000 a day is at
+  // most 30,000,000 a month, so the lead job alone can never go past the 50,000,000 the plan includes.
+  maxWritesPerDay: 1000000,
+  // stop adding once the database is this big (Paid limit: 10 GB a database, 5 GB stored included for the
+  // account; the full US pool is about 390 MB)
+  maxDbMB: 4000,
   minConfidence: 0.7,
   // the only job allowed to send businesses (GitHub Actions OIDC sign-in, checked in src/cc/autofill.js)
   github: { repository: '27eydes-blip/Cheats', workflow: '.github/workflows/visibility-leads.yml', audience: 'gleydemarketing-leads-sync' },

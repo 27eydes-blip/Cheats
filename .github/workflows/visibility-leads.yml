@@ -1,6 +1,6 @@
 # Gleyde Marketing automatic leads: pull complete US businesses for every caller niche from Overture Maps
 # (free open map data) into the Command Center's lead pool, nearest to Detroit first. Each run adds or
-# changes at most LEAD_AUTOFILL.maxPerDay businesses a day (Cloudflare free plan limits; the Worker counts),
+# changes at most LEAD_AUTOFILL.maxPerDay businesses a day (keeps D1 writes inside Workers Paid's included 50M a month; the Worker counts),
 # so it runs every day until the pool is full; the run on the 3rd (after Overture's monthly release) re-reads the whole pool and
 # recounts it. The Worker tops up each caller's To call list every morning. No secret needed: the job signs in with GitHub's own
 # OIDC token, which the Worker checks (src/cc/autofill.js). It also runs when this file or the
@@ -60,7 +60,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pyarrow==26.0.1
       - run: node scripts/autofill-config.mjs > "$RUNNER_TEMP/autofill.json"
-      # what the pool held after the last run, so daily runs do not read the whole pool (D1 free: 5M reads a day)
+      # what the pool held after the last run, so daily runs do not read the whole pool
       - uses: actions/cache/restore@v4
         with:
           path: visibility/.leads-state.json

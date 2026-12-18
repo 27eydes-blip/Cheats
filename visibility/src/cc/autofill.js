@@ -68,8 +68,8 @@ export async function topUpIfPossible(env, userId) {
   }
 }
 
-// Cloudflare's free plan allows 100,000 D1 row writes a day for the whole account; each business costs
-// about 4 (the row and its indexes). The Worker keeps today's count of businesses (maxPerDay) and of the
+// Workers Paid includes 50M D1 row writes a month for the whole account (the free plan allowed 100,000 a
+// day); each business costs about 4 (the row and its indexes). The Worker keeps today's count of businesses (maxPerDay) and of the
 // rows the job really wrote (maxWritesPerDay), so however often the job runs it leaves the rest of the
 // day's writes to the team: logging calls, booking meetings, handing out leads.
 const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
