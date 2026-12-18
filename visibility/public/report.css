@@ -42,6 +42,12 @@ a { color: var(--blue-d); }
 .r-top .btn.ghost { color: #fff; border-color: rgba(199, 210, 232, .5); }
 @media (max-width: 30rem) { .brand small { display: none; } .brand-logo { height: 26px; } .r-top .btn { padding: .5rem .8rem; } }
 
+/* sample report (/sample-report): a plain note that the business is made up */
+.sample-note { margin: 1.6rem 0 0; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; padding: 1rem 1.2rem; border: 1.5px dashed var(--blue); border-radius: 18px; background: var(--white); }
+.sample-note p { margin: 0; flex: 1 1 22rem; }
+.sample-note .btn { flex: none; }
+@media print { .sample-note .btn { display: none; } }
+
 /* cover and score */
 .r-main { padding-bottom: 3rem; }
 .r-main section { padding: 2.6rem 0; }

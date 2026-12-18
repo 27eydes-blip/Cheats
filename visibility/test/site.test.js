@@ -189,3 +189,9 @@ test('the logo (answer bubble) shows on every page, with favicons, app icons and
   for (const i of manifest.icons) assert.ok(readFileSync(new URL('.' + i.src, pub)).length > 100, `${i.src} exists`);
   assert.match(readFileSync(new URL('favicon.svg', pub), 'utf8'), /#1f6feb/, 'favicon is the blue bubble');
 });
+
+test('the free check section links to the sample report', () => {
+  const check = html.slice(html.indexOf('id="check"'), html.indexOf('id="plans"'));
+  assert.match(check, /<a class="sample-cta" href="\/sample-report"/);
+  assert.match(check, /made-up business/);
+});
