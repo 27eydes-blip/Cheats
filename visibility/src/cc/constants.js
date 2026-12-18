@@ -1,6 +1,14 @@
 // Pipeline statuses and the caller's one-tap outcomes.
 
-export const STATUSES = ['New', 'Called', 'No Answer', 'Callback', 'Meeting Booked', 'Meeting Held', 'Closed Won', 'Closed Lost'];
+// Cold-call results first, then the meeting stages. "Closed Lost" is only for a prospect who had the
+// meeting and didn't sign (Tristan, 2026-12-18): a "no" on a cold call is "Not Interested".
+export const STATUSES = ['New', 'Called', 'No Answer', 'Callback', 'Not Interested', 'Wrong Number', 'Do Not Call', 'Meeting Booked', 'Meeting Held', 'Closed Won', 'Closed Lost'];
+
+// only owners move a lead into these (they need a meeting to have happened)
+export const OWNER_STATUSES = ['Meeting Held', 'Closed Won', 'Closed Lost'];
+
+// what /team shows for a status whose stored name reads wrong ('Called' is only ever "talked, said not now")
+export const STATUS_LABELS = { Called: 'Talked, Not Now' };
 
 // outcome id -> what it does to the lead. conversation: the caller spoke with someone.
 export const OUTCOMES = {
@@ -9,9 +17,9 @@ export const OUTCOMES = {
   not_now: { label: 'Talked, not now', status: 'Called', conversation: true },
   callback: { label: 'Callback', status: 'Callback', conversation: true, needsTime: true },
   booked: { label: 'Meeting booked', status: 'Meeting Booked', conversation: true, viaBooking: true },
-  not_interested: { label: 'Not interested', status: 'Closed Lost', conversation: true },
-  wrong_number: { label: 'Wrong number', status: 'Closed Lost', conversation: false },
-  dnc: { label: 'Do not call', status: 'Closed Lost', conversation: true, addsDnc: true },
+  not_interested: { label: 'Not interested', status: 'Not Interested', conversation: true },
+  wrong_number: { label: 'Wrong number', status: 'Wrong Number', conversation: false },
+  dnc: { label: 'Do not call', status: 'Do Not Call', conversation: true, addsDnc: true },
 };
 
 // how long before a lead comes back to the caller queue

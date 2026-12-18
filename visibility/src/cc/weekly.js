@@ -7,7 +7,8 @@
 // The week is Monday 00:00 to the next Monday 00:00 in the team time zone (Eastern).
 // Where the numbers come from:
 // - Dials and conversations: logged calls (calls table), by when they were logged.
-// - Meetings booked: meetings created that week (by a caller, an owner or the website), canceled ones too.
+// - Meetings booked: meetings created that week (by a caller, an owner or the website), not counting canceled
+//   ones (same as the Leaderboard); canceled ones are listed in a note.
 // - Meetings held / no-shows: meetings whose time fell in the week, by the result an owner marked.
 // - Closes and new monthly revenue: deals closed that week (the deal's monthly price, else its package's).
 // - Test accounts (LEADERBOARD.hiddenFromCallers) are left out of every number.
@@ -37,7 +38,8 @@ const usd = (cents) => (cents < 0 ? '-' : '') + '$' + (Math.abs(cents) / 100).to
 export function weekNumbers({ users, calls, meetings, deals, payments }, from, to) {
   const inW = (t) => t != null && t >= from && t < to;
   const c = calls.filter((x) => inW(x.created_at));
-  const booked = meetings.filter((m) => inW(m.created_at));
+  const bookedAll = meetings.filter((m) => inW(m.created_at));
+  const booked = bookedAll.filter((m) => m.status !== 'canceled');
   const happened = meetings.filter((m) => inW(m.starts_at));
   const closed = deals.filter((d) => inW(d.closed_at));
   const paid = payments.filter((p) => inW(p.at));
@@ -47,7 +49,7 @@ export function weekNumbers({ users, calls, meetings, deals, payments }, from, t
     conversations,
     booked: booked.length,
     bookedWebsite: booked.filter((m) => m.booked_by === 0).length,
-    canceled: booked.filter((m) => m.status === 'canceled').length,
+    canceled: bookedAll.filter((m) => m.status === 'canceled').length,
     held: happened.filter((m) => m.status === 'held').length,
     noShows: happened.filter((m) => m.status === 'no_show').length,
     // meetings whose time has passed but nobody marked held or no-show yet
@@ -131,7 +133,7 @@ export function weeklyEmail(d, siteUrl = BRAND.siteUrl) {
     w.connectRate != null ? `${w.connectRate}% of dials became a conversation.` : null,
     w.bookRate != null ? `${w.bookRate}% of conversations booked a meeting.` : null,
     w.bookedWebsite ? `${w.bookedWebsite} of the meetings booked came from the website.` : null,
-    w.canceled ? `${w.canceled} meeting${w.canceled === 1 ? ' was' : 's were'} canceled.` : null,
+    w.canceled ? `${w.canceled} more meeting${w.canceled === 1 ? ' was' : 's were'} booked that week and then canceled (not counted above).` : null,
     w.noShows ? `${w.noShows} no-show${w.noShows === 1 ? '' : 's'}.` : null,
     w.unmarked ? `${w.unmarked} past meeting${w.unmarked === 1 ? ' still needs' : 's still need'} held or no-show marked on /team.` : null,
     w.closes ? `New setup fees signed: ${usd(w.newSetupCents)}.` : null,

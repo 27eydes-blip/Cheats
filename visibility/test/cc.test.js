@@ -164,11 +164,13 @@ test('import, private notes, caller queue with locks, DNC blocking', async () =>
   assert.equal(l.owner, 'Pat Lee'); assert.equal(l.contact_role, 'Office manager'); assert.equal(l.email, 'pat@example.com');
   await api('bo', 'POST', `/leads/${b.body.lead.id}/outcome`, { outcome: 'dnc' });
   assert.ok(await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(b.body.lead.phone_norm).first());
+  assert.equal((await env.DB.prepare('SELECT status FROM leads WHERE id = ?').bind(b.body.lead.id).first('status')), 'Do Not Call', 'a do-not-call is not a lost deal');
   const again = await api('bo', 'POST', `/leads/${b.body.lead.id}/outcome`, { outcome: 'no_answer' });
   assert.equal(again.status, 409);
   assert.equal((await api('alex', 'DELETE', '/dnc/9185550199')).status, 403, 'only admins remove DNC numbers');
   assert.equal((await api('sam', 'PATCH', `/leads/${id}`, { status: 'Closed Won' })).status, 200);
   assert.equal((await api('alex', 'PATCH', `/leads/${id}`, { status: 'Closed Won' })).status, 403);
+  assert.equal((await api('alex', 'PATCH', `/leads/${id}`, { status: 'Closed Lost' })).status, 403, 'only owners mark a deal lost');
 
   // niches overview, changing a niche hands open leads back, deactivating frees the niche
   const nz = (await api('sam', 'GET', '/niches')).body;
