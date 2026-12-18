@@ -66,6 +66,7 @@ export const POWERS: PowerDef[] = [
   { id: "folk_lumenari", name: "Lumenari", tab: "peoples", icon: "folk_lumenari", desc: "Settle a band of scholars and inventors. Fastest research: first to steam, engines and jets.", milestone: 4, kind: "settlers", people: 8 },
   { id: "folk_saltreavers", name: "Saltreavers", tab: "peoples", icon: "folk_saltreavers", desc: "Settle a band of sea raiders. The fastest navy afloat; they raid every coast in reach.", milestone: 4, kind: "settlers", people: 9 },
   { id: "folk_cloudsworn", name: "Cloudsworn", tab: "peoples", icon: "folk_cloudsworn", desc: "Settle a band of sky-temple monks. They never start a war, and their wards make them almost unbeatable.", milestone: 4, kind: "settlers", people: 10 },
+  { id: "folk_vorsk", name: "Vorsk", tab: "peoples", icon: "folk_vorsk", desc: "Settle a band of fur-clad northerners. They love the cold, build fortress towns and fly the strongest air force in the world. Quiet until they want land or feel threatened.", milestone: 4, kind: "settlers", people: 11 },
   // Creatures
   { id: "sp_mystery", name: "???", tab: "creatures", icon: "mystery", desc: "Something stirs at the ley lines.", milestone: 3, kind: "soon", discoverable: true },
   ...ANIMAL_LIST.map((a): PowerDef => ({

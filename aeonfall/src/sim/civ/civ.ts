@@ -3,7 +3,7 @@
  * chronicle, divine actions, and the views sent to the UI. Relations live in relations.ts, war and
  * raids in war.ts, folk movement in folk.ts. Deterministic: all randomness from `rng`.
  */
-import { PEOPLES, People, extra, personName, placeName, seafaring } from "../../content/peoples";
+import { PEOPLES, People, extra, placeName, rulerAge, rulerName, seafaring } from "../../content/peoples";
 import { ANIMAL, ANIMAL_LIST, variantOf } from "../../content/animals";
 import { habitatOk } from "../agents";
 import { folkSpecies, CARAVAN_SPECIES, SHIP_SPECIES } from "../../content/species";
@@ -134,6 +134,8 @@ export class Civ {
   rankings: RankRow[] = [];
   /** People born since the world began (births only, not migrants). */
   born = 0;
+  /** Prisoners the Vorsk have taken to their frost camps (sim/civ/war.ts cruelToPrisoners). */
+  prisoners = 0;
   /** Walker navigation (folk.ts): progress toward the current target and a detour around obstacles. */
   readonly navStuck: Uint16Array;
   readonly navBest: Float32Array;
@@ -284,7 +286,7 @@ export class Civ {
   }
 
   leaderName(c: number): string {
-    return personName(this.ruler[c], this.leaderSeed[c]);
+    return rulerName(this.ruler[c], this.leaderSeed[c]);
   }
 
   leaderArch(c: number) {
@@ -456,7 +458,7 @@ export class Civ {
       this.rng.next();
     } else this.leader[c] = this.rng.int(P.leaders.length);
     this.leaderSeed[c] = this.rng.nextU32();
-    this.leaderAge[c] = 25 + this.rng.int(20);
+    this.leaderAge[c] = this.ruler[c] === People.Vorsk ? rulerAge(People.Vorsk, this.rng.int(8)) : 25 + this.rng.int(20);
     this.leaderLife[c] = 55 + this.rng.int(30);
     if (announce) this.log("leader", `${this.leaderName(c)} became ${this.leaderArch(c).title} of ${this.name(c)}.`, c);
   }
@@ -958,6 +960,11 @@ export class Civ {
     const homeF = area.homeland / Math.max(1, area.tiles);
     let cold = 0;
     if (snowF > 0.2) cold = snowF * (p === People.Ashborn ? 0.45 : p === People.Dunewalkers ? 0.35 : p === People.Stonekin ? 0.05 : 0.15);
+    if (p === People.Vorsk) {
+      // The Vorsk are happiest in deep snow and miserable in the heat.
+      const warm = world.temp[Math.floor(this.y[c]) * world.w + Math.floor(this.x[c])];
+      cold = -snowF * 0.15 + Math.max(0, warm - 0.55) * 0.5;
+    }
     const cityTile = Math.floor(this.y[c]) * world.w + Math.floor(this.x[c]);
     const flooded = world.cover[cityTile] === Cover.Flood || floodF > 0.25;
     if (flooded && !seafaring(p)) res[k + Res.Food] *= 0.9; // stores spoil in the flood
@@ -984,6 +991,8 @@ export class Civ {
     if (!atWar) this.morale[c] = Math.min(1, this.morale[c] + 0.03);
     // Leaders age and die; heirs take their place.
     this.leaderAge[c] += TICKS_PER_YEAR > 0 ? CITY_PERIOD / TICKS_PER_YEAR : 0;
+    // Vorsk towns, too, are run by young Zarovin blood: at thirty a governor makes way for an heir.
+    if (this.ruler[c] === People.Vorsk && this.leaderAge[c] >= 30) this.newLeader(c, false, PEOPLES[People.Vorsk].leaders[this.leader[c]].aggression);
     if (this.leaderAge[c] > this.leaderLife[c] && !this.politics.onLeaderDied(c)) {
       this.log("leader", `${this.leaderName(c)}, ${this.leaderArch(c).title} of ${this.name(c)}, has died.`, c);
       this.newLeader(c);
@@ -1654,6 +1663,7 @@ export class Civ {
       gov: this.politics.toJSON(),
       ruins: this.ruins,
       born: this.born,
+      prisoners: this.prisoners,
       rankings: this.rankings,
     };
   }
@@ -1672,6 +1682,7 @@ export class Civ {
     this.rng.setState(j.rng);
     this.ruins = j.ruins ?? [];
     this.born = j.born ?? 0;
+    this.prisoners = j.prisoners ?? 0;
     this.rankings = j.rankings ?? [];
     if (j.gov) this.politics.restoreJSON(j.gov);
     else for (let c = 0; c < MAX_CITIES; c++) if (this.alive[c]) this.politics.onFound(c); // older saves

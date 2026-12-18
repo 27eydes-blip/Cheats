@@ -1000,6 +1000,18 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - Tests: `tests/buildings.test.ts` (7). 211/211 pass. Sim 0.8–0.9 ms per tick at 30 ticks/s.
 - Screenshot: `docs/screenshots/town-buildings.png`.
 
+## The Vorsk: a twelfth people of the frozen north ✅ (2026-12-18)
+
+- **Who they are:** fur-clad northerners (brown fur hats with ear flaps, frost-grey greatcoats with white fur collars). They are an original people inspired by a cold, iron-fisted one-party state, with no real-world flags, symbols or names.
+- **Love the cold:** they pick the coldest, most northern sites, farm under the snow (5× the usual), walk faster in snow, are happiest in deep snow and unhappy in warm lands.
+- **Air force:** double the planes of anyone else, and airships even before steam (from village size).
+- **Strong towns:** star forts (an eight-sided wall with a bastion at every corner) around a grey grid under red roofs, with a Council Hall flying a red banner below a radio mast. Fortress walls give +40% war defence on top of strong walls (defence 2.0); they build 40% faster.
+- **Government:** a one-party state (the Iron Party of the North), led by the Chairman of the Iron Council. Every Chairman is a young Zarovin heir in his twenties, with +20 legitimacy from the bloodline and high charisma. At thirty he yields to a new heir; Vorsk town governors stay young the same way.
+- **Behaviour:** they keep to themselves. They start a war only when (a) a strong army stands within 55 tiles of a Vorsk town ("a threat on the northern border"; they strike first even if a little weaker), or (b) a Vorsk town is crowded (70+) and the target is weaker ("living space for the north").
+- **Cruel to prisoners:** a town they conquer loses 15% of its people to the frost camps, along with its garrison, and suffers unrest. A town they raze has its survivors marched north in chains. Each act is a headline, and every other nation thinks worse of them. The Greenfolk, Cloudsworn, Mirefolk and Tidewrights dislike their cruelty; the Ashborn dislike the cold.
+- Tests: `tests/vorsk.test.ts` (7); the peoples count test now expects 12. 218/218 pass.
+- Screenshots: `docs/screenshots/vorsk-towns.png`, `docs/screenshots/vorsk-live.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

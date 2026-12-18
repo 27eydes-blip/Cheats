@@ -161,6 +161,7 @@ export function defenseMul(civ: Civ, b: number): number {
   if (P.war.style === "ambush" && forestAround(civ, b, 5) > 0.2) m *= 1.6; // archers in the trees
   m *= 1 + 0.6 * Math.max(0, extra(P, "wealth") - 1); // gold buys bastions and mercenary garrisons
   if (P.war.style === "ward") m *= 1 + 0.08 * civ.tier[b] + 0.15 * (extra(P, "ward") - 1); // shimmering temple wards
+  m *= 1 + 0.5 * Math.max(0, extra(P, "fortress") - 1); // the Vorsk star forts: thick walls, a bastion at every corner
   return m;
 }
 
@@ -378,6 +379,7 @@ function conquer(civ: Civ, w: War): void {
   civ.morale[b] = 0.5;
   civ.unrest[b] = Math.min(1, civ.unrest[b] + 0.3);
   civ.newLeader(b);
+  if (victor === People.Vorsk) cruelToPrisoners(civ, a, b);
   // Everyone of the defeated people remembers.
   for (let c = 0; c < MAX_CITIES; c++) {
     if (!civ.alive[c] || c === b || civ.ruler[c] !== oldRuler) continue;
@@ -394,7 +396,14 @@ function fallTown(civ: Civ, winner: number, loser: number): void {
   for (const r of [Res.Food, Res.Timber, Res.Ore, Res.Tools, Res.Goods]) {
     civ.res[winner * NR + r] += civ.res[loser * NR + r] * 0.6;
   }
-  civ.pop[winner] += civ.pop[loser] * 0.15;
+  const camps = civ.ruler[winner] === People.Vorsk;
+  // The Vorsk take no refugees, only prisoners, and work them in the frost camps.
+  civ.pop[winner] += civ.pop[loser] * (camps ? 0.08 : 0.15);
+  if (camps) {
+    civ.prisoners += Math.round(civ.pop[loser] * 0.3);
+    civ.log("cruelty", `The Vorsk marched the survivors of ${civ.name(loser)} north in chains; few will see the spring.`, winner, loser);
+    shunCruelty(civ, winner);
+  }
   civ.flags[loser] |= CityFlag.AtWar;
   const oldRuler = civ.ruler[loser];
   civ.destroyCity(loser);
@@ -642,3 +651,26 @@ export function stepRaids(civ: Civ): void {
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+/**
+ * The Vorsk are cruel to their prisoners: a conquered town loses its soldiers and many of its
+ * men to the frost camps, its streets seethe, and every other nation thinks the worse of them.
+ */
+export function cruelToPrisoners(civ: Civ, a: number, b: number): void {
+  const taken = Math.round(civ.pop[b] * 0.15);
+  civ.pop[b] -= taken;
+  civ.prisoners += taken;
+  civ.unrest[b] = Math.min(1, civ.unrest[b] + 0.2);
+  civ.happiness[b] = Math.max(0, civ.happiness[b] - 0.25);
+  civ.log("cruelty", `In ${civ.name(b)} the Vorsk hanged the garrison and sent ${taken} prisoners to the frost camps.`, a, b);
+  shunCruelty(civ, a);
+}
+
+/** News of Vorsk cruelty spreads: every other people sours on them a little. */
+function shunCruelty(civ: Civ, a: number): void {
+  for (let c = 0; c < MAX_CITIES; c++) {
+    if (!civ.alive[c] || civ.ruler[c] === People.Vorsk) continue;
+    addFactor(civ, c, a, Factor.Events, -10, -60);
+  }
+}
+

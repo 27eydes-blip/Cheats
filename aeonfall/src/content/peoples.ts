@@ -10,7 +10,7 @@ export const SKILL_KEYS = ["mining", "smithing", "farming", "sailing", "trade", 
 export type ValueKey = (typeof VALUE_KEYS)[number];
 export type SkillKey = (typeof SKILL_KEYS)[number];
 export type WarStyle = "walls" | "naval" | "ambush" | "mounted" | "fire" | "engines" | "ward";
-export type CityStyle = "stonekin" | "tidewrights" | "greenfolk" | "dunewalkers" | "ashborn" | "gloamkin" | "mirefolk" | "gildborn" | "lumenari" | "saltreavers" | "cloudsworn";
+export type CityStyle = "stonekin" | "tidewrights" | "greenfolk" | "dunewalkers" | "ashborn" | "gloamkin" | "mirefolk" | "gildborn" | "lumenari" | "saltreavers" | "cloudsworn" | "vorsk";
 
 export interface Opinion {
   tag: string;
@@ -68,6 +68,7 @@ export const enum People {
   Lumenari = 8,
   Saltreavers = 9,
   Cloudsworn = 10,
+  Vorsk = 11,
 }
 
 /** Seafaring peoples (Tidewrights, Saltreavers): harbour towns, sea-borne wars. */
@@ -162,6 +163,29 @@ export function personName(people: number, seed: number): string {
     s = (Math.imul(s ^ (s >>> 13), 0x5bd1e995) + 0x6d2b79f5) >>> 0;
     return a[s % a.length];
   };
+  if (people === People.Vorsk) return `${pick(VORSK_GIVEN)} ${pick(VORSK_FAMILY)}`;
   const n = pick(ph.start) + pick(ph.mid) + (s & 1 ? pick(ph.mid) : "") + pick(["a", "o", "en", "is", "ar", "e"]);
   return n.charAt(0).toUpperCase() + n.slice(1).toLowerCase();
+}
+
+/** The Vorsk name their children plainly, after the family. */
+const VORSK_GIVEN = ["Arkady", "Yeven", "Dmitar", "Rodion", "Stanis", "Gavril", "Lev", "Oleg", "Mira", "Vesna", "Darya", "Ilyan", "Tomas", "Zoya", "Kiran", "Petar"];
+const VORSK_FAMILY = ["Belkarov", "Strelin", "Morozan", "Kolvin", "Yarekov", "Ledanov", "Gorsky", "Vetrin"];
+/** The ruling bloodline of the Vorsk: every Chairman is born a Zarovin. */
+export const VORSK_DYNASTY = "Zarovin";
+/** Names the Zarovin give their sons, the heirs to the Chairmanship. */
+const VORSK_HEIRS = ["Arkady", "Yeven", "Dmitar", "Rodion", "Stanis", "Gavril", "Lev", "Oleg", "Ilyan", "Petar", "Kiran", "Tomas"];
+
+/**
+ * A ruler's name. The Vorsk crown only the blood of the Zarovin, young (in their twenties when
+ * they rise) and revered.
+ */
+export function rulerName(people: number, seed: number): string {
+  if (people === People.Vorsk) return `${VORSK_HEIRS[(seed >>> 3) % VORSK_HEIRS.length]} ${VORSK_DYNASTY}`;
+  return personName(people, seed);
+}
+
+/** Age a new ruler takes power at (the Vorsk heirs rise young). */
+export function rulerAge(people: number, roll: number): number {
+  return people === People.Vorsk ? 21 + (roll % 8) : 25 + (roll % 20);
 }

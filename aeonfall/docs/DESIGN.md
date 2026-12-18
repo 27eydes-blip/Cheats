@@ -832,3 +832,11 @@ Render:
 - Effects are small and stack: food, production, goods, research, army size, flat war strength, happiness, birth share, storage.
 - Population cap ×3 (1,260 base). Tiers 6 (Great City, 450+) and 7 (Metropolis, 850+) keep the capital's look on wider footprints (TOWN_R 16/18, TIER_R 64/72).
 
+## 25. The Vorsk
+
+- People id 11, style `vorsk`. Homeland: Snow, Tundra, Taiga. Extra skills: coldSurvival 2, air 2 (airT ×2, airships from tier 2 in era 0), build 1.4, fortress 1.8 (defenseMul × (1 + 0.5·(fortress−1))).
+- Site score: `(0.45 − temp)·60 + northness·10`; happiness: `−0.15·snow + 0.5·max(0, temp − 0.55)`.
+- Government: always `oneparty`, "Chairman of the Iron Council". Rulers are named `<heir> Zarovin`, rise at 21–28 and yield at 30; legitimacy part "Zarovin bloodline" +20.
+- War motive (`vorskMotive`): a threat (a town within 55 tiles, its strength > 0.6× theirs, army > 8, and they hold ≥ 0.7×) or crowding (pop ≥ 70 and ≥ 1.2× stronger). Otherwise they never declare war.
+- Cruelty (`cruelToPrisoners`, `fallTown`): −15% pop to the camps, unrest +0.2, a `cruelty` chronicle line, −10 Events opinion in every other town; `civ.prisoners` counts them.
+

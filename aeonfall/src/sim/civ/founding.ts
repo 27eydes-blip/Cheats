@@ -135,6 +135,10 @@ export function checkSite(
     const cold = extra(P, "coldSurvival");
     parts.cold = -12 / cold - (people === People.Dunewalkers ? 8 : 0);
   }
+  if (people === People.Vorsk) {
+    // The Vorsk love the cold: the colder (and the further north) the better; warm land repels them.
+    parts.cold = (0.45 - world.temp[i]) * 60 + (1 - y / world.h) * 10;
+  }
   if (people === People.Gloamkin) {
     // The rim folk live far from the world's heart.
     const rr = Math.hypot(x - world.w / 2, y - world.h / 2) / (Math.min(world.w, world.h) / 2);

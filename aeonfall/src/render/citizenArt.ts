@@ -122,6 +122,8 @@ export const STYLES: Record<string, PeopleStyle> = {
   saltreavers: { body: [128,16,16],  trim: [232,224,208], hair: [200,160,90],  hat: 'cap',    tool: 'axe' },
   // Sky monks: periwinkle robe, saffron hood, staff.
   cloudsworn:  { body: [160,160,240], trim: [240,176,48],  hair: [40,30,30],    hat: 'cowl',   tool: 'staff' },
+  // Northerners: a long frost-grey greatcoat trimmed with white fur, a brown fur hat, a pick.
+  vorsk:       { body: [80,136,136],  trim: [232,228,220], hair: [200,170,120], hat: 'wide',   tool: 'axe' },
 };
 
 /** The style of a people by key; armed citizens (soldiers, guards) carry the iron-tipped staff. */

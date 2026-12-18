@@ -78,10 +78,12 @@ const HEAD: Record<string, string[]> = {
   hood: [".....", ".XXX.", "XX..."],
   straw: ["..X..", "XXXXX", ".h..."],
   helm: [".....", ".XXX.", ".X..."],
+  // A tall fur hat with ear flaps.
+  fur: [".XXX.", "XXXXX", "X.h.."],
 };
 /** Each people's headwear when worn (looks with style 0–1 wear it; 2 short hair, 3 long hair). */
 const HAT_OF: Record<string, string> = {
-  stonekin: "cap", tidewrights: "cap", greenfolk: "straw", dunewalkers: "turban", ashborn: "hood", gloamkin: "hood", mirefolk: "straw", gildborn: "cap", lumenari: "cap", saltreavers: "turban", cloudsworn: "hood",
+  stonekin: "cap", tidewrights: "cap", greenfolk: "straw", dunewalkers: "turban", ashborn: "hood", gloamkin: "hood", mirefolk: "straw", gildborn: "cap", lumenari: "cap", saltreavers: "turban", cloudsworn: "hood", vorsk: "fur",
 };
 
 /** Tool pixels relative to the figure (facing right; the front hand is at (4, 2)). */
@@ -136,6 +138,7 @@ const REGALIA: Record<string, string[]> = {
   lumenari: [".BB..", ".BBB.", "BBBBB"], // a scholar's tall hat
   saltreavers: ["...W.", ".KKKW", "KKGKK"], // a captain's hat with a plume
   cloudsworn: ["..W..", ".WGW.", "WWWWW"], // a tall white hood with a gold sun
+  vorsk: [".KKK.", "KBBBK", "KKKKK"], // the Chairman's peaked officer's cap, band in the nation's red
 };
 const DEFAULT_REGALIA = [".....", "G.G.G", ".GJG."];
 

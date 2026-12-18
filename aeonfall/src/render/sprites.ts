@@ -202,6 +202,16 @@ const FOLK: Record<string, string[]> = {
     "..tttt..",
     "..y..y..",
   ],
+  vorsk: [ // brown fur hat with ear flaps, long frost-grey greatcoat with a white fur collar and a red armband
+    "..NNNN..",
+    ".NNNNNN.",
+    ".NaakN..",
+    "..aaaa..",
+    ".VwwwVV.",
+    ".rVVVVV.",
+    "..VVVV..",
+    "..k..k..",
+  ],
 };
 
 function walk(rows: string[]): [string[], string[]] {
@@ -288,6 +298,7 @@ export const CREATURE_DOT: Record<string, string> = {
   lumenari: "#f070c0",
   saltreavers: "#c83a3a",
   cloudsworn: "#a0a0f0",
+  vorsk: "#a01e24",
   caravan: "#e0c080",
   ship: "#ffffff",
   warship: "#c8d0d8",

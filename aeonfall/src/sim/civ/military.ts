@@ -62,7 +62,9 @@ export function growForces(civ: Civ, c: number, atWar: boolean): void {
   const war = P.skills.warfare;
   const g = 1 + 2.5 * civ.power[c];
   const navyT = openSea(civ, c) ? pop * 0.05 * (0.5 + 0.5 * P.skills.sailing) * em * g : 0;
-  const airT = (era >= 1 ? pop * 0.022 * era * (0.7 + 0.3 * war) : era === 0 && civ.tier[c] >= 4 ? pop * 0.008 : 0) * g;
+  // Air-minded peoples (the Vorsk) fly airships even before steam, and field twice the planes.
+  const air = extra(P, "air");
+  const airT = (era >= 1 ? pop * 0.022 * era * (0.7 + 0.3 * war) : era === 0 && civ.tier[c] >= (air > 1 ? 2 : 4) ? pop * 0.008 * air : 0) * g * air;
   const armorT = pop * 0.03 * (0.5 + 0.5 * era) * war;
   const k = atWar ? 0.015 : 0.03;
   civ.navy[c] += (navyT - civ.navy[c]) * k;

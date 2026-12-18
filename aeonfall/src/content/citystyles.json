@@ -933,6 +933,84 @@
      12
     ]
    }
+  },
+  "vorsk": {
+   "palette": [
+    "#141820",
+    "#8c96a4",
+    "#c4ccd8",
+    "#5c6470",
+    "#848c98",
+    "#b4bcc6",
+    "#5a1418",
+    "#8e1e24",
+    "#c43a3a",
+    "#2e3a4e",
+    "#4a5a74",
+    "#7a8aa6",
+    "#d8b040",
+    "#f4f0e6",
+    "#e8e4dc",
+    "#ffcc66"
+   ],
+   "roofs": [
+    [
+     "gable"
+    ],
+    [
+     "gable",
+     "flat"
+    ],
+    [
+     "flat",
+     "gable",
+     "hip"
+    ],
+    [
+     "flat",
+     "hip"
+    ],
+    [
+     "flat",
+     "hip"
+    ]
+   ],
+   "streets": "grid",
+   "specials": [
+    [],
+    [
+     "market"
+    ],
+    [
+     "market",
+     "forge"
+    ],
+    [
+     "market",
+     "forge",
+     "hall"
+    ],
+    [
+     "market",
+     "forge",
+     "hall",
+     "observatory"
+    ]
+   ],
+   "house": {
+    "w": [
+     20,
+     26
+    ],
+    "d": [
+     7,
+     8
+    ],
+    "h": [
+     10,
+     14
+    ]
+   }
   }
  }
 }

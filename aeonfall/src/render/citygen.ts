@@ -2454,9 +2454,109 @@ function layoutCloudsworn(g: Gen) {
   g.art.avenue = null;
 }
 
+/**
+ * Vorsk: a fortress town of the frozen north. Grey stone blocks under dark red roofs on a strict
+ * grid, the Council Hall with its tall radio mast at the head of the square, and an eight-sided
+ * star fort around it all: thick walls and a bastion tower at every corner.
+ */
+function layoutVorsk(g: Gen) {
+  const { ax, ay, R, tier } = g;
+  g.ground(1.02);
+  const av = 4;
+  const t = new Town(g, { rowH: 28, plazaW: 14 + tier * 6, plazaH: 13 + Math.min(3, tier), gap: [3, 4], sideEvery: tier >= 4 ? 56 : 0, avenue: av });
+  g.avenueW = av;
+  t.streets();
+  // The Council Hall north of the square, with a radio mast and a red lamp on top.
+  const nb = t.bandAt(t.y0) - 1;
+  if (nb >= 0) {
+    const hall = t.landmark(nb, ax, { w: 22 + 2 * Math.min(4, tier), d: 7, h: 12 + 2 * Math.min(3, tier - 1), roof: "flat", ramp: 0, mirror: false, district: "temple", light: true, columns: true });
+    if (hall) {
+      const top = hall.y - hall.h - hall.d;
+      const mx = hall.x + (hall.w >> 1);
+      const mh = 10 + tier * 3;
+      g.post.push(() => {
+        if (g.lod) return;
+        g.r.line(mx, top, mx, top - mh, g.P[OUT], K.Detail);
+        for (let k = 3; k < mh; k += 4) {
+          g.r.set(mx - 1, top - k, g.P[WD], K.Detail);
+          g.r.set(mx + 1, top - k, g.P[WD], K.Detail);
+        }
+        g.r.set(mx, top - mh - 1, g.P[RL], K.Detail);
+        // A long red banner down the front of the hall.
+        g.r.rect(mx - 2, hall.y - hall.h + 2, 4, Math.max(4, hall.h - 5), g.P[RM], K.Detail);
+        g.r.rect(mx - 1, hall.y - hall.h + 3, 2, 2, g.P[TRIM], K.Detail);
+      });
+      if (!g.lod) g.art.lights.push({ x: mx, y: top - mh - 1, c: "#ff3a2a", r: 2 });
+      g.flag(hall.x + 2, top, 8, true);
+      g.flag(hall.x + hall.w - 3, top, 8, true);
+    }
+  }
+  placeLandmarks(g, t);
+  if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
+  t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
+  t.o.filler = (x, y, w) => { if (g.rnd() < 0.25) gapTree(g)(x, y, w); };
+  t.fill();
+  lamps(g, t);
+  if (tier >= 1) {
+    // The star fort: an eight-sided wall, three pixels thick, a bastion at each corner.
+    // Corners sit on an ellipse wide enough that the cut corners clear the outermost houses.
+    const rx = Math.round(R * 1.12 / Math.cos(Math.PI / 8)) + 8;
+    const top0 = t.bands.length ? t.bands[0].top - 5 : ay - R;
+    const bot0 = t.lines[t.lines.length - 1] + 5;
+    const cy = (top0 + bot0) / 2;
+    const ry = ((bot0 - top0) / 2) / Math.cos(Math.PI / 8) + 6;
+    const top = Math.round(cy - ry);
+    const bot = Math.round(cy + ry * Math.sin((2.5 * Math.PI) / 4));
+    const pts: [number, number][] = [];
+    for (let k = 0; k < 8; k++) {
+      const a = (k + 0.5) * Math.PI / 4;
+      pts.push([Math.round(ax + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry)]);
+    }
+    const wall = g.P[WM];
+    const wl = g.P[WL];
+    const wd = g.P[WD];
+    const r = g.r;
+    g.post.push(() => {
+      for (let k = 0; k < 8; k++) {
+        const [x0, y0] = pts[k];
+        const [x1, y1] = pts[(k + 1) % 8];
+        const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+        for (let s = 0; s <= n; s++) {
+          const x = Math.round(x0 + ((x1 - x0) * s) / n);
+          const y = Math.round(y0 + ((y1 - y0) * s) / n);
+          // Leave a gate where the avenue leaves the town to the south.
+          if (y > cy && Math.abs(x - ax) <= 4) continue;
+          r.set(x, y - 2, s % 3 === 2 ? wall : wl, K.Wall);
+          r.set(x, y - 1, wall, K.Wall);
+          r.set(x, y, wall, K.Wall);
+          r.set(x, y + 1, wd, K.Wall);
+        }
+      }
+      const th = 9 + Math.min(3, tier) * 2;
+      for (const [tx, ty] of pts) {
+        r.rect(tx - 4, ty - th, 9, th + 2, wall, K.Wall);
+        r.rect(tx - 4, ty - th, 1, th + 2, wl, K.Wall);
+        r.rect(tx + 4, ty - th, 1, th + 2, wd, K.Wall);
+        for (let k = -4; k <= 4; k += 2) r.set(tx + k, ty - th - 1, wl, K.Wall);
+        r.rect(tx - 1, ty - th + 3, 2, 3, g.P[WIN], K.Wall);
+        r.set(tx, ty - th - 2, g.P[RM], K.Detail);
+      }
+      // The gatehouse: two squat towers either side of the avenue.
+      for (const gx of [ax - 8, ax + 5]) {
+        r.rect(gx, bot - 8, 4, 10, wall, K.Wall);
+        r.rect(gx, bot - 8, 1, 10, wl, K.Wall);
+      }
+      r.rect(ax - 8, bot - 9, 17, 2, wl, K.Wall);
+    });
+    g.take(ax - rx - 5, top - 2, ax + rx + 5, top + 1);
+    for (const [tx, ty] of pts) if (!g.lod) g.art.lights.push({ x: tx, y: ty - 6, c: "#ffcc66", r: 1.5 });
+  }
+  g.art.avenue = { x0: ax, y0: t.y0, x1: ax, y1: t.lines[t.lines.length - 1] };
+}
+
 const LAYOUT: Record<CityStyle, (g: Gen) => void> = {
   stonekin: layoutStonekin, tidewrights: layoutTidewrights, greenfolk: layoutGreenfolk, dunewalkers: layoutDunewalkers, ashborn: layoutAshborn, gloamkin: layoutGloamkin,
-  mirefolk: layoutMirefolk, gildborn: layoutGildborn, lumenari: layoutLumenari, saltreavers: layoutSaltreavers, cloudsworn: layoutCloudsworn,
+  mirefolk: layoutMirefolk, gildborn: layoutGildborn, lumenari: layoutLumenari, saltreavers: layoutSaltreavers, cloudsworn: layoutCloudsworn, vorsk: layoutVorsk,
 };
 
 function makeGen(style: CityStyle, tier: number, variant: number, dir: number, opts: ArtOpts): Gen {
@@ -2679,6 +2779,19 @@ export const CITY_ICONS: Record<CityStyle, string[]> = {
     ".BBBBBBBBB.",
     "..BbBbBbB..",
     "...BBBBB...",
+    "...........",
+  ],
+  vorsk: [ // a star fort with a mast at its heart
+    ".....b.....",
+    ".....b.....",
+    "..B..B..B..",
+    ".BBB.B.BBB.",
+    "..B.BBB.B..",
+    ".B..BBB..B.",
+    "B...BBB...B",
+    ".B.......B.",
+    "..BBBBBBB..",
+    "..B.....B..",
     "...........",
   ],
   cloudsworn: [ // a tiered pagoda

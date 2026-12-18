@@ -22,6 +22,7 @@ const BG: Record<string, [string, string, string]> = {
   lumenari: ["#6a7a5a", "#5a6a4a", "#7a8a6a"],
   saltreavers: ["#8a8a7a", "#3c6f9a", "#9a9a88"],
   cloudsworn: ["#c8ccd8", "#b8bcc8", "#dcdee8"],
+  vorsk: ["#dce4ee", "#c8d2de", "#eef2f8"],
 };
 const WINTER_BG: [string, string, string] = ["#e8eef8", "#cdd8ec", "#f4f8ff"];
 

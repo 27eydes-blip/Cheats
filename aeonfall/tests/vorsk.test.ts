@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import { PEOPLES, People, VORSK_DYNASTY, staticAttitude } from "../src/content/peoples";
+import { cityArt } from "../src/render/citygen";
+import { Civ } from "../src/sim/civ/civ";
+import { checkSite } from "../src/sim/civ/founding";
+import { legitimacyParts } from "../src/sim/civ/gov";
+import { growForces } from "../src/sim/civ/military";
+import { strength, vorskMotive } from "../src/sim/civ/relations";
+import { Factor, NF } from "../src/sim/civ/types";
+import { cruelToPrisoners, defenseMul } from "../src/sim/civ/war";
+import { Ground, SEA_LEVEL } from "../src/sim/constants";
+import { Rng } from "../src/sim/rng";
+import { EntityPool, World } from "../src/sim/world";
+
+/** Snow in the north (y < 40), tundra below it, warm grass in the south. */
+function northWorld(): World {
+  const S = 128;
+  const w = new World(S, S, 1);
+  for (let i = 0; i < S * S; i++) {
+    const y = Math.floor(i / S);
+    w.height[i] = SEA_LEVEL + 0.1;
+    w.temp[i] = 0.1 + (y / S) * 0.7;
+    w.moisture[i] = 0.5;
+    w.ground[i] = y < 40 ? Ground.Snow : y < 70 ? Ground.Tundra : Ground.Grass;
+    // A river runs north to south down the middle.
+    const x = i % S;
+    if (x === 60) w.river[i] = 1;
+    w.riverDist[i] = Math.min(15, Math.abs(x - 60));
+  }
+  return w;
+}
+
+const makeCiv = () => new Civ(northWorld(), new EntityPool(4096), new Rng(5));
+
+describe("the Vorsk", () => {
+  it("are a twelfth people of the cold north", () => {
+    const V = PEOPLES[People.Vorsk];
+    expect(V.key).toBe("vorsk");
+    expect(V.homeland).toContain("Snow");
+    expect(V.extraSkills.air).toBeGreaterThan(1.5);
+    expect(V.extraSkills.coldSurvival).toBeGreaterThan(1.5);
+    // The gentler peoples are repelled by their cruelty.
+    expect(staticAttitude(People.Greenfolk, People.Vorsk).parts.some((p) => p.why.includes("cruel"))).toBe(true);
+  });
+
+  it("settle the coldest land and shun the warm south", () => {
+    const w = northWorld();
+    const north = checkSite(w, [], People.Vorsk, 64, 20);
+    const south = checkSite(w, [], People.Vorsk, 64, 110);
+    expect(north.ok).toBe(true);
+    expect(north.score).toBeGreaterThan(south.score + 20);
+  });
+
+  it("are ruled by a young Zarovin heir with the respect of the north", () => {
+    const civ = makeCiv();
+    const v = civ.foundCity(People.Vorsk, 64, 20, 40);
+    expect(civ.leaderName(v)).toMatch(new RegExp(`${VORSK_DYNASTY}$`));
+    for (let k = 0; k < 8; k++) {
+      civ.newLeader(v, false);
+      expect(civ.leaderAge[v]).toBeGreaterThanOrEqual(20);
+      expect(civ.leaderAge[v]).toBeLessThan(30);
+    }
+    const p = civ.politics.polityOf(v)!;
+    expect(p.type).toBe("oneparty");
+    expect(p.leader.age).toBeLessThan(30);
+    expect(p.leader.name.endsWith(VORSK_DYNASTY)).toBe(true);
+    expect(legitimacyParts(p, civ.tick)["Zarovin bloodline"]).toBeGreaterThan(10);
+    // They stay young: at thirty the town's ruler yields to an heir in his twenties.
+    for (let t = 0; t < 1200 * 25; t += 30) {
+      civ.tick = t;
+      civ.updateCity(v);
+      expect(civ.leaderAge[v]).toBeLessThan(30.1);
+    }
+  });
+
+  it("fly a far stronger air force and hold far stronger towns", () => {
+    const civ = makeCiv();
+    const v = civ.foundCity(People.Vorsk, 64, 20, 100);
+    const s = civ.foundCity(People.Stonekin, 64, 100, 100);
+    for (const c of [v, s]) {
+      civ.tier[c] = 4;
+      civ.era[c] = 2;
+    }
+    for (let k = 0; k < 400; k++) for (const c of [v, s]) growForces(civ, c, false);
+    expect(civ.air[v]).toBeGreaterThan(civ.air[s] * 1.6);
+    // Even before steam the Vorsk fly airships.
+    const civ2 = makeCiv();
+    const v2 = civ2.foundCity(People.Vorsk, 64, 20, 50);
+    civ2.tier[v2] = 2;
+    for (let k = 0; k < 200; k++) growForces(civ2, v2, false);
+    expect(civ2.air[v2]).toBeGreaterThan(0);
+    expect(defenseMul(civ, v)).toBeGreaterThan(defenseMul(civ, s) * 1.3);
+  });
+
+  it("mind their own business unless crowded or threatened", () => {
+    const civ = makeCiv();
+    const v = civ.foundCity(People.Vorsk, 64, 20, 40);
+    const o = civ.foundCity(People.Saltreavers, 64, 100, 40);
+    civ.army[v] = 10;
+    civ.army[o] = 2;
+    expect(vorskMotive(civ, v, o, strength(civ, v), strength(civ, o))).toBeNull();
+    // A big army close to the border: they strike first.
+    civ.x[o] = 64;
+    civ.y[o] = 60;
+    civ.army[o] = 14;
+    const t = vorskMotive(civ, v, o, strength(civ, v), strength(civ, o));
+    expect(t?.why).toMatch(/threat/);
+    // Crowded at home and stronger than a far, weak neighbour: they want its land.
+    civ.y[o] = 110;
+    civ.army[o] = 2;
+    civ.pop[v] = 90;
+    const c = vorskMotive(civ, v, o, strength(civ, v), strength(civ, o));
+    expect(c?.why).toMatch(/space/);
+  });
+
+  it("are cruel to prisoners, and the world remembers", () => {
+    const civ = makeCiv();
+    const v = civ.foundCity(People.Vorsk, 64, 20, 60);
+    const b = civ.foundCity(People.Greenfolk, 64, 100, 60);
+    const before = civ.pop[b];
+    const opinion = civ.factors[b * 64 * NF + v * NF + Factor.Events];
+    cruelToPrisoners(civ, v, b);
+    expect(civ.pop[b]).toBeLessThan(before);
+    expect(civ.prisoners).toBeGreaterThan(0);
+    expect(civ.chronicle.some((e) => e.kind === "cruelty")).toBe(true);
+    expect(civ.factors[b * 64 * NF + v * NF + Factor.Events]).toBeLessThan(opinion);
+  });
+
+  it("build star-fort towns", () => {
+    const a = cityArt("vorsk", 4, 1, 0);
+    expect(a.specials).toContain("market");
+    expect(a.w).toBeGreaterThan(100);
+  });
+});

@@ -544,6 +544,9 @@
     "cloudsworn": {
       "theocracy": 0.7,
       "assembly": 0.3
+    },
+    "vorsk": {
+      "oneparty": 1
     }
   },
   "titles": {
@@ -692,6 +695,18 @@
         "name": "Mist Walkers",
         "color": "#8a8ae8"
       }
+    ],
+    "vorsk": [
+      {
+        "key": "iron",
+        "name": "Iron Party of the North",
+        "color": "#a01e24"
+      },
+      {
+        "key": "frost",
+        "name": "Frost Guard",
+        "color": "#8aa0b8"
+      }
     ]
   },
   "movementWords": {
@@ -781,6 +796,9 @@
     },
     "cloudsworn": {
       "theocracy": "High Abbot"
+    },
+    "vorsk": {
+      "oneparty": "Chairman of the Iron Council"
     }
   }
 }

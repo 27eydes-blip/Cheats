@@ -230,6 +230,14 @@ export function maybeWar(civ: Civ, a: number, b: number, tier: RelTier, ps: numb
   if (d > (naval ? 110 : 70) * DIST_SCALE) return;
   const sa = strength(civ, a);
   const sb = strength(civ, b);
+  if (civ.ruler[a] === People.Vorsk) {
+    // The Vorsk mind their own business until they want more land or feel threatened.
+    const v = vorskMotive(civ, a, b, sa, sb);
+    if (!v) return;
+    if (civ.pop[a] < 25 || civ.tick - civ.founded[b] < TICKS_PER_YEAR * 3) return;
+    if (civ.rng.chance(v.p)) declareWar(civ, a, b, v.why);
+    return;
+  }
   // Every war ends with one nation destroyed: only start one you expect to win.
   if (sa < sb * (tier === RelTier.Feud ? 1.0 : 1.3)) return;
   if (civ.pop[a] < 25) return;
@@ -240,3 +248,17 @@ export function maybeWar(civ: Civ, a: number, b: number, tier: RelTier, ps: numb
   const p = base * (0.4 + L.aggression * 1.4) * (1 + civ.unrest[a] * 0.5) * (ps < -80 ? 1.5 : 1) * (1 + (gm ? gm.aggression : 0));
   if (civ.rng.chance(p)) declareWar(civ, a, b, mainReason(civ, a, b, true, true) || "old hatreds");
 }
+
+/**
+ * Why the Vorsk would march on town b, or null. They want land when their own towns are
+ * crowded (and b is weaker), and strike first when a strong army stands close to their border.
+ */
+export function vorskMotive(civ: Civ, a: number, b: number, sa: number, sb: number): { why: string; p: number } | null {
+  const d = civ.dist(a, b);
+  const threat = d < 55 * DIST_SCALE && sb > sa * 0.6 && civ.army[b] > 8;
+  const crowded = civ.pop[a] >= 70 && sa >= sb * 1.2;
+  if (threat && sa >= sb * 0.7) return { why: "a threat on the northern border", p: 0.03 };
+  if (crowded) return { why: "living space for the north", p: 0.012 };
+  return null;
+}
+

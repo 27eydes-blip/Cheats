@@ -10,7 +10,10 @@
  * (civ.ts implements the env) and in a fast stand-alone driver for long statistical soaks.
  */
 import govData from "../../content/governments.json";
-import { PEOPLES, personName } from "../../content/peoples";
+import { PEOPLES, rulerAge, rulerName } from "../../content/peoples";
+
+/** People id of the Vorsk (content/peoples.ts People.Vorsk). */
+const VORSK = 11;
 import { TICKS_PER_SEASON, TICKS_PER_YEAR } from "../calendar";
 import { Rng } from "../rng";
 import { republicSeason, newRepublic, type RepState, republicDivine, onRepublicConquest } from "./republic";
@@ -243,6 +246,8 @@ export function legitimacyParts(p: Polity, now: number): Record<string, number> 
   for (let f = 0; f < NFAC; f++) sup += p.factions[f].influence * p.factions[f].loyalty;
   parts["Faction support"] = (sup - 0.5) * 24;
   if (auth) parts["Propaganda"] = 10 * (1 - p.press);
+  // The Vorsk revere the Zarovin bloodline: its heir rules with the respect of the whole north.
+  if (p.people === VORSK) parts["Zarovin bloodline"] = 20;
   if (p.civilWar) parts["Civil war"] = -20;
   return parts;
 }
@@ -387,8 +392,9 @@ export class Politics {
     const r = this.rng;
     const seed = r.nextU32();
     return {
-      name: personName(people, seed), seed, age: 35 + r.int(20), life: 62 + r.int(25),
-      charisma: movement ? 0.7 + r.next() * 0.3 : r.next(), competence: 0.3 + r.next() * 0.6, since: now, terms: 1, movement,
+      name: rulerName(people, seed), seed, age: people === VORSK ? rulerAge(people, r.int(8)) : 35 + r.int(20), life: 62 + r.int(25),
+      // The Zarovin heirs are revered from the day they rise.
+      charisma: movement ? 0.7 + r.next() * 0.3 : people === VORSK ? 0.85 + r.next() * 0.15 : r.next(), competence: 0.3 + r.next() * 0.6, since: now, terms: 1, movement,
     };
   }
 
@@ -574,6 +580,12 @@ export class Politics {
 
     // ---- leaders age (city-state leaders age in civ; the polity leader for federations here)
     p.leader.age += 0.25;
+    if (p.people === VORSK && p.leader.age >= 30) {
+      // The Zarovin custom: the north is led by the young. At thirty the Chairman yields to an heir.
+      const old = p.leader.name;
+      p.leader = { ...this.newLeaderObj(VORSK, now), party: p.leader.party, wing: p.leader.wing };
+      this.say(p, "succession", `${old} yields the Iron Council to the young heir ${p.leader.name}, ${Math.floor(p.leader.age)}, as the Zarovin custom demands. The north cheers its new Chairman.`);
+    }
 
     // ---- regime dynamics
     if (p.rep) republicSeason(this, p);

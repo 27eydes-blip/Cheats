@@ -73,10 +73,10 @@ function factor(civ: Civ, a: number, b: number, f: Factor): number {
 }
 
 describe("peoples content", () => {
-  it("validates, and has eleven peoples with distinct styles and skills in range", () => {
+  it("validates, and has twelve peoples with distinct styles and skills in range", () => {
     expect(validatePeoples()).toEqual([]);
-    expect(PEOPLES.length).toBe(11);
-    expect(new Set(PEOPLES.map((p) => p.cityStyle)).size).toBe(11);
+    expect(PEOPLES.length).toBe(12);
+    expect(new Set(PEOPLES.map((p) => p.cityStyle)).size).toBe(12);
     for (const p of PEOPLES) {
       for (const v of Object.values(p.skills)) {
         expect(v).toBeGreaterThanOrEqual(0.3);

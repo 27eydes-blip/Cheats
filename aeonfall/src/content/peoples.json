@@ -277,6 +277,11 @@
      "tag": "watchers",
      "weight": 10,
      "why": "watches every ship from its towers"
+    },
+    {
+     "tag": "cruel",
+     "weight": 8,
+     "why": "is cruel to its prisoners"
     }
    ],
    "weaknesses": [
@@ -467,6 +472,11 @@
      "tag": "cult",
      "weight": 6,
      "why": "bows to a dark cult"
+    },
+    {
+     "tag": "cruel",
+     "weight": 8,
+     "why": "is cruel to its prisoners"
     }
    ],
    "weaknesses": [
@@ -1219,6 +1229,11 @@
      "tag": "logging",
      "weight": 6,
      "why": "drains and fells the wetlands"
+    },
+    {
+     "tag": "cruel",
+     "weight": 8,
+     "why": "is cruel to its prisoners"
     }
    ],
    "weaknesses": [
@@ -1946,6 +1961,11 @@
      "tag": "cult",
      "weight": 8,
      "why": "bows to a dark cult"
+    },
+    {
+     "tag": "cruel",
+     "weight": 8,
+     "why": "is cruel to its prisoners"
     }
    ],
    "weaknesses": [
@@ -2042,6 +2062,191 @@
      "aggression": 0.25,
      "generosity": 0.5,
      "diplomacy": 0.6
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "key": "vorsk",
+   "name": "Vorsk",
+   "lore": "Fur-clad folk of the frozen north, who love the cold the way others love the sun. They live under one iron party and a young Chairman of an old and feared bloodline. Their towns are fortresses and their bombers darken the sky. They keep to themselves until they want more land or feel threatened, and they are cruel to every prisoner they take.",
+   "homeland": [
+    "Snow",
+    "Tundra",
+    "Taiga"
+   ],
+   "values": {
+    "pride": 0.85,
+    "curiosity": 0.45,
+    "piety": 0.1,
+    "greed": 0.35,
+    "honor": 0.4,
+    "secrecy": 0.85,
+    "freedom": 0.05
+   },
+   "skills": {
+    "mining": 1.5,
+    "smithing": 1.6,
+    "farming": 0.6,
+    "sailing": 0.5,
+    "trade": 0.5,
+    "herbalism": 0.6,
+    "warfare": 1.6,
+    "magic": 0.3
+   },
+   "extraSkills": {
+    "coldSurvival": 2,
+    "air": 2,
+    "build": 1.4,
+    "settlement": 1.05,
+    "fortress": 1.8
+   },
+   "war": {
+    "style": "walls",
+    "attack": 1.4,
+    "defense": 2
+   },
+   "traits": [
+    "secretive",
+    "walls",
+    "metalwork",
+    "smelting",
+    "miners",
+    "cold",
+    "cruel",
+    "isolationist"
+   ],
+   "likes": [
+    {
+     "tag": "walls",
+     "weight": 6,
+     "why": "builds strong walls"
+    },
+    {
+     "tag": "metalwork",
+     "weight": 5,
+     "why": "works iron"
+    }
+   ],
+   "dislikes": [
+    {
+     "tag": "greedy",
+     "weight": 10,
+     "why": "hoards wealth for the few"
+    },
+    {
+     "tag": "trader",
+     "weight": 6,
+     "why": "lives by buying and selling"
+    },
+    {
+     "tag": "pious",
+     "weight": 6,
+     "why": "bows to gods, not the party"
+    },
+    {
+     "tag": "free",
+     "weight": 6,
+     "why": "answers to no one"
+    }
+   ],
+   "weaknesses": [
+    "Poor farmers (0.6)",
+    "Weak traders (0.5)",
+    "Hate the heat: unhappy in warm lands"
+   ],
+   "cityStyle": "vorsk",
+   "phonemes": {
+    "start": [
+     "Vor",
+     "Kras",
+     "Zim",
+     "Mor",
+     "Bel",
+     "Strel",
+     "Gor",
+     "Led",
+     "Volk",
+     "Yar",
+     "Kol",
+     "Sev"
+    ],
+    "mid": [
+     "o",
+     "a",
+     "e",
+     ""
+    ],
+    "end": [
+     "grad",
+     "insk",
+     "ovo",
+     "yar",
+     "gorod",
+     "ograd",
+     "ansk",
+     "ka"
+    ],
+    "words": [
+     "Iron",
+     "Frost",
+     "Bear",
+     "Wolf",
+     "Furnace",
+     "Anvil",
+     "Steel",
+     "Birch",
+     "Pine",
+     "Winter",
+     "Rampart",
+     "Bulwark",
+     "Hammerfall",
+     "Snowfield"
+    ],
+    "suffix": [
+     "grad",
+     "insk",
+     "gorod",
+     "hold",
+     "works",
+     "bastion",
+     "yards",
+     "fort",
+     "ograd",
+     "stead"
+    ]
+   },
+   "palette": {
+    "folk": {
+     "hat": "#4f321f",
+     "body": "#508888"
+    },
+    "skin": "#f0c8a8",
+    "cloth": "#7a1f2b",
+    "accent": "#e8e4dc",
+    "banner": [
+     "#a01e24",
+     "#e8e4dc"
+    ]
+   },
+   "leaders": [
+    {
+     "title": "Chairman",
+     "aggression": 0.55,
+     "generosity": 0.1,
+     "diplomacy": 0.25
+    },
+    {
+     "title": "First Secretary",
+     "aggression": 0.45,
+     "generosity": 0.15,
+     "diplomacy": 0.35
+    },
+    {
+     "title": "Marshal of the North",
+     "aggression": 0.7,
+     "generosity": 0.05,
+     "diplomacy": 0.2
     }
    ]
   }

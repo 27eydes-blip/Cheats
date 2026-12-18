@@ -39,7 +39,7 @@ export function nodeAt(world: World, i: number): Node {
 /** Farming multiplier for the time of year and the tile's seasonal cover. */
 export function farmSeason(f: number, cover: number, people: number): number {
   let s = f < 0.25 ? 1 : f < 0.5 ? 1.1 : f < 0.75 ? 1.4 : 0.15; // spring, summer, harvest, winter
-  if (cover === Cover.Snow) s *= 0.1;
+  if (cover === Cover.Snow) s *= people === People.Vorsk ? 0.5 : 0.1; // hardy northern rye under the snow
   else if (cover === Cover.Flood) s *= seafaring(people) ? 0.6 : 0;
   else if (cover === Cover.Dry) s *= people === People.Dunewalkers ? 0.9 : 0.4;
   return s;
@@ -210,7 +210,7 @@ export function moveMul(world: World, people: number, x: number, y: number): num
   if (world.road[i]) m *= 1.4;
   const c = world.cover[i];
   if (c === Cover.Snow) {
-    m *= people === People.Dunewalkers ? 0.4 : people === People.Ashborn ? 0.45 : people === People.Stonekin ? 0.8 : 0.6;
+    m *= people === People.Vorsk ? 1.05 : people === People.Dunewalkers ? 0.4 : people === People.Ashborn ? 0.45 : people === People.Stonekin ? 0.8 : 0.6;
   } else if (c === Cover.Flood) {
     m *= seafaring(people) ? 1 : 0.4;
   } else if (c === Cover.Ice) {

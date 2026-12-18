@@ -85,6 +85,7 @@ export const LATER_FOLK: readonly { key: string; name: string; people: number; s
   { key: "lumenari", name: "Lumenari", people: 8, speed: 0.044 },
   { key: "saltreavers", name: "Saltreavers", people: 9, speed: 0.05 },
   { key: "cloudsworn", name: "Cloudsworn", people: 10, speed: 0.043 },
+  { key: "vorsk", name: "Vorsk", people: 11, speed: 0.044 },
 ];
 const laterBase = SPECIES.length;
 LATER_FOLK.forEach((f, k) => {
