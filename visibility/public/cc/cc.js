@@ -276,22 +276,21 @@ async function route() {
   LENS = ownerPage && isAdmin() ? 'owner' : 'caller';
   showTab(LENS === 'owner' ? 'owner' : name);
   const view = $('#view');
-  put(view, el('p', { class: 'muted', text: 'Loading…' }));
   const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewBoard, stats: viewLeaderboard, compliance: viewCompliance, mypay: viewMyPay, niche: viewNiche,
     owner: viewHome, allleads: viewLeads, meetings: viewCalendar, teamstats: viewLeaderboard, dnc: viewCompliance, money: viewMoney, payouts: viewPayouts, team: viewTeam, messages: viewMessages, activity: viewActivity }[name] || viewHome;
-  let target = view;
+  // Each page gets its own box: when someone switches pages before the last one finished loading,
+  // the slower page fills a box that is no longer on screen instead of replacing the new page.
+  const target = el('div', { class: 'cc-page' }, el('p', { class: 'muted', text: 'Loading…' }));
   if (LENS === 'owner') {
     // the Owner tab: its own row of page buttons, then the page
-    target = el('div', { class: 'owner-page' });
     put(view, el('nav', { class: 'chips owner-nav', 'aria-label': 'Owner pages' },
       OWNER_PAGES.map(([k, label]) => el('a', { class: 'chip', href: `#/${k}`, 'aria-current': k === name ? 'page' : null, text: label }))), target);
-    put(target, el('p', { class: 'muted', text: 'Loading…' }));
     const cur = view.querySelector('.owner-nav [aria-current]');
     if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
-  }
+  } else put(view, target);
   try { await fn(target); } catch (e) { put(target, errorBox(e)); }
   const v = ownerPage && isAdmin() ? ['owner', `Owner: ${ownerPage[1]}`] : VIEWS.find((x) => x[0] === name) || ['home', 'Home'];
-  document.title = `${v[1]} | Command Center`;
+  if (target.isConnected) document.title = `${v[1]} | Command Center`;
 }
 
 // ---------- dialog ----------

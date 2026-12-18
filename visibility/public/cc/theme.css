@@ -233,9 +233,9 @@ body.cc p { text-wrap: pretty; }
 /* ---------- page ---------- */
 #view { max-width: none; padding: 1.75rem var(--pad-x) 5rem; }
 #view h1 { font-size: clamp(1.5rem, 1.2rem + 1.4vw, 1.9rem); margin-bottom: .6rem; }
-#view > h1 + p { max-width: 62rem; }
+:is(#view, .cc-page) > h1 + p { max-width: 62rem; }
 #view h2 { font-size: 1.1rem; margin: 1.75rem 0 .75rem; }
-#view > .form-status:empty { display: none; }
+:is(#view, .cc-page) > .form-status:empty { display: none; }
 
 /* cards */
 .panel, .card, .home-card, .game-strip { border: 1px solid var(--card-line); border-radius: 18px; background: #fff; box-shadow: var(--shadow-1); }
@@ -308,7 +308,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--gold); outline: 
 input[type="checkbox"], input[type="radio"] { width: 1.15rem; height: 1.15rem; min-height: 0; accent-color: var(--gold); box-shadow: none; }
 select.inline, input.inline { min-height: 2.5rem; }
 .row { gap: .7rem; }
-#view > .row + p, #view > .row + .tbl-wrap { margin-top: 1rem; }
+:is(#view, .cc-page) > .row + p, :is(#view, .cc-page) > .row + .tbl-wrap { margin-top: 1rem; }
 .form-status { margin-top: .8rem; font-size: .95rem; }
 .form-status:empty { margin: 0; min-height: 0; }
 .kv { gap: .45rem 1.4rem; margin: .9rem 0; }
@@ -415,11 +415,11 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
 @keyframes cc-grow { from { transform: scaleY(0); } }
 @media (prefers-reduced-motion: no-preference) {
   .cc-nav a { transition: background-color .18s var(--ease), color .18s var(--ease); }
-  #view > *, .home-grid > *, .split > * { animation: cc-rise .42s var(--ease) backwards; }
-  #view > .home-grid, #view > .split { animation: none; }
-  #view > :nth-child(2) { animation-delay: .04s; }
-  #view > :nth-child(3) { animation-delay: .08s; }
-  #view > :nth-child(n+4) { animation-delay: .12s; }
+  :is(#view, .cc-page) > *, .home-grid > *, .split > * { animation: cc-rise .42s var(--ease) backwards; }
+  :is(#view, .cc-page) > .home-grid, :is(#view, .cc-page) > .split { animation: none; }
+  :is(#view, .cc-page) > :nth-child(2) { animation-delay: .04s; }
+  :is(#view, .cc-page) > :nth-child(3) { animation-delay: .08s; }
+  :is(#view, .cc-page) > :nth-child(n+4) { animation-delay: .12s; }
   .home-grid > :nth-child(1), .split > :nth-child(1) { animation-delay: .04s; }
   .home-grid > :nth-child(2), .split > :nth-child(2) { animation-delay: .08s; }
   .home-grid > :nth-child(3) { animation-delay: .12s; }
@@ -530,10 +530,10 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
 @media (max-width: 39.99rem) and (prefers-reduced-motion: no-preference) { dialog[open] { animation: cc-sheet .28s var(--ease); } }
 
 /* ---------- page heads: centred ---------- */
-#view > h1 { text-align: center; }
-#view > p { max-width: 46rem; margin-inline: auto; text-align: center; text-wrap: balance; }
-#view > h1 + p { max-width: 46rem; }
-#view > .row, #view > .mt-1 > .row { justify-content: center; }
+:is(#view, .cc-page) > h1 { text-align: center; }
+:is(#view, .cc-page) > p { max-width: 46rem; margin-inline: auto; text-align: center; text-wrap: balance; }
+:is(#view, .cc-page) > h1 + p { max-width: 46rem; }
+:is(#view, .cc-page) > .row, :is(#view, .cc-page) > .mt-1 > .row { justify-content: center; }
 .home-head { flex-direction: column; justify-content: center; text-align: center; gap: .9rem; }
 .home-head .btn.big { min-width: min(100%, 16rem); }
 .home-head .row { flex-wrap: nowrap; justify-content: center; }
@@ -742,6 +742,9 @@ details.panel[open] > :not(summary), .script .objection[open] > :not(summary) { 
 .login .keep-signed-in { align-items: center; min-height: 2.75rem; cursor: pointer; }
 .login .keep-signed-in input { margin-top: 0; }
 .login .keep-hint { margin-top: -.35rem; padding-left: 2.3rem; }
+
+/* each page renders into its own .cc-page box (a stale, slower page can't overwrite a newer one); it adds no box of its own */
+.cc-page { display: contents; }
 
 /* ---------- Owner tab (owners only): its own row of page buttons above the page ---------- */
 .owner-nav { justify-content: center; padding: .5rem; margin-bottom: 1.25rem; border: 1px solid var(--line); border-radius: 16px; background: var(--ice); }
