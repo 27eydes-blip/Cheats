@@ -16,8 +16,8 @@ import { saveAudit, siteUrl } from '../public.js';
 import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { googleStatus, googleConnectUrl, googleCallback, googleDisconnect, meetingRoom, deleteMeetEvent } from '../google.js';
-import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL } from '../config.js';
-import { CALL_SCRIPT } from './script.js';
+import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, NEW_YEAR_RATE, monthlyNow, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL } from '../config.js';
+import { callScript } from './script.js';
 import { signup, verify } from './signup.js';
 import { forgot, resetPassword } from './reset.js';
 import { createPaymentLink, ensureStripeSchema, startBilling, stripeApi, stripeConfigured } from '../stripe.js';
@@ -196,7 +196,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const renewed = await renewSession(req, env, me);
     return json({
       ok: true, user: { ...me, must_change_pw: undefined, session_keep: undefined, session_expires: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead }, callingHours: CALLING_HOURS, script: CALL_SCRIPT, packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: x.monthly } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
+      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead }, callingHours: CALLING_HOURS, script: callScript(), packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
     }, 200, renewed);
   }
@@ -422,7 +422,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const pkg = PACKAGES.find((x) => x.id === b.package);
     if (!pkg) throw new HttpError(400, 'Choose the package the client bought.');
     const cents = (v, dflt) => (v === undefined || v === null || v === '' ? dflt * 100 : Math.round(Number(v) * 100));
-    const setupCents = cents(b.setup, pkg.setup), monthlyCents = cents(b.monthly, pkg.monthly);
+    const setupCents = cents(b.setup, pkg.setup), monthlyCents = cents(b.monthly, monthlyNow(pkg));
     if (!(setupCents >= 0 && setupCents < 10_000_000) || !(monthlyCents >= 0 && monthlyCents < 10_000_000) || setupCents + monthlyCents === 0) throw new HttpError(400, 'Enter the setup fee and the monthly price in dollars.');
     if (int(b.meetingId) && await env.DB.prepare('SELECT id FROM deals WHERE meeting_id = ?').bind(int(b.meetingId)).first('id')) throw new HttpError(409, 'A deal is already recorded for this meeting. See Payouts.');
     const callerId = int(b.callerId) || (await env.DB.prepare("SELECT booked_by FROM meetings WHERE lead_id = ? AND status != 'canceled' ORDER BY created_at DESC").bind(lead.id).first('booked_by')) || null;
