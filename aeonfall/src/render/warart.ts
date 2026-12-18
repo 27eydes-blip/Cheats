@@ -335,7 +335,7 @@ export const JET_NAMES = [
   "Prism", // Lumenari: a crescent wing with glowing strips and three engines
   "Cutlass", // Saltreavers: a dogtooth-winged raider
   "Lotus", // Cloudsworn: a twin-boom wide-wing with petal canards
-  "Frostbear", // Vorsk: a heavy snow-camouflaged delta
+  "Red Air", // Vorsk: a huge dark double delta with bear jaws and claw marks
 ] as const;
 
 type Emblem = "roundel" | "ring" | "diamond" | "triangle" | "leaf" | "flame" | "cross" | "snow" | "sun";
@@ -384,6 +384,15 @@ function fuselage(nose: number, tail: number, w: number, col: RGB): Prim {
 /** Both wings (or tailplanes) from one half outline, root first, y ≤ 0. */
 const wings = (half: number[], col: RGB, mat: Mat = Mat.Steel, extra: Partial<Prim> = {}) => poly(sym(half), col, mat, extra);
 const pair = (f: (y: number) => Prim[]) => [...f(-1), ...f(1)];
+
+/** Grow a model about its centre. */
+function scaleModel(m: UnitModel, k: number): void {
+  for (const p of m.prims) {
+    if (p.pts) p.pts = p.pts.map((v) => v * k);
+    for (const f of ["cx", "cy", "rx", "ry", "x0", "y0", "x1", "y1", "r", "my", "half"] as const) if (p[f] !== undefined) p[f] = p[f]! * k;
+  }
+  m.engines = m.engines.map(([x, y]) => [x * k, y * k]);
+}
 
 function jetModel(base: UnitModel, people: number, team: RGB): void {
   const P = base.prims;
@@ -548,12 +557,12 @@ function jetModel(base: UnitModel, people: number, team: RGB): void {
       break;
     }
     default: {
-      // Frostbear (Vorsk): a big dark double delta in splinter camouflage, canards, a long nose
-      // painted with a bear's jaws, a blood-red canopy, missiles under the wings, canted twin
-      // fins and two glowing exhausts.
-      const skin = rgb(0x3e464c);
-      const light = rgb(0x66717a);
-      const dark = rgb(0x262b30);
+      // Red Air (Vorsk): the biggest jet in the sky. A near-black double delta in splinter
+      // camouflage, canards, a long nose painted with a bear's jaws, a blood-red canopy, red
+      // claw marks across the wings, glowing red intakes, missiles and two glowing exhausts.
+      const skin = rgb(0x30373c);
+      const light = rgb(0x56606a);
+      const dark = rgb(0x1a1e22);
       const red = rgb(0xa01e24);
       // Canted twin fins (under the wing edge, seen from above as dark blades).
       for (const s of [-1, 1]) P.push(poly([-3, s * 1.5, -8.2, s * 3.4, -9.2, s * 3.6, -7.2, s * 1.6], dark, Mat.Steel));
@@ -565,8 +574,9 @@ function jetModel(base: UnitModel, people: number, team: RGB): void {
         P.push(poly([-2.4, s * 3, -4.2, s * 8.4, -5.6, s * 8.2, -5.2, s * 3.6], dark, Mat.Flat, { clip: wing }));
         P.push(poly([-4.4, s * 2, -6.2, s * 3.2, -6.2, s * 2], light, Mat.Flat, { clip: wing }));
       }
-      // Red leading edges near the tips.
+      // Red leading edges near the tips, and three red claw marks torn across each wing.
       P.push(seg(-1.6, -7, -3.6, -9.4, 0.26, red, Mat.Flat), seg(-1.6, 7, -3.6, 9.4, 0.26, red, Mat.Flat));
+      for (const s of [-1, 1]) for (let t = 0; t < 3; t++) P.push(seg(0.6 - t * 1.1, s * (2.6 + t * 0.2), -2.6 - t * 1.1, s * (5.6 + t * 0.5), 0.17, rgb(0xc0222a), Mat.Flat));
       // Missiles on pylons: white bodies, red tips, small fins.
       for (const s of [-1, 1]) {
         for (const [x0, x1, y] of [[-2.2, 2, 4.6], [-4.4, -1.2, 7]] as const) {
@@ -581,7 +591,7 @@ function jetModel(base: UnitModel, people: number, team: RGB): void {
       P.push(fuselage(11.2, -8.6, 1.9, rgb(0x4a535a)));
       const body = P.length - 1;
       P.push(seg(-6, 0, -9.8, 0, 0.3, dark, Mat.Barrel));
-      for (const s of [-1, 1]) P.push(rect(1.4, s * 1.75, 4.6, s * 2.35, rgb(0x101214), Mat.Flat));
+      for (const s of [-1, 1]) P.push(rect(1.4, s * 1.75, 4.6, s * 2.35, rgb(0x101214), Mat.Flat), rect(3.4, s * 1.9, 4.4, s * 2.2, rgb(0xff3020), Mat.Flat)); // intakes glow like eyes
       // The bear's jaws on the nose: a dark red mouth and white teeth on both sides.
       P.push(poly(sym([10.6, -0.5, 9.8, -1.2, 7.6, -1.9, 7, -1.9, 8.4, -0.9]), rgb(0x5a0e12), Mat.Flat, { clip: body }));
       for (const s of [-1, 1]) {
@@ -597,6 +607,7 @@ function jetModel(base: UnitModel, people: number, team: RGB): void {
       // Twin exhausts that glow.
       for (const s of [-1, 1]) P.push(ell(-8.6, s * 0.95, 0.85, 0.85, rgb(0x141416), Mat.Flat), ell(-8.6, s * 0.95, 0.48, 0.48, rgb(0xff5a20), Mat.Flat));
       base.engines = [[-9, -0.95], [-9, 0.95]];
+      scaleModel(base, 1.25); // it dwarfs every other jet
       break;
     }
   }

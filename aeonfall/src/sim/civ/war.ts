@@ -26,6 +26,8 @@ export interface War {
   start: number;
   /** When the armies reach the current front. */
   arrive: number;
+  /** Whether the Red Air's terror has been announced in this war. */
+  dread?: boolean;
   /** War will of the attacking (ma) and defending (mb) nations. */
   ma: number;
   mb: number;
@@ -288,7 +290,42 @@ export function declareWar(civ: Civ, a: number, b: number, reason: string, incit
     civ.log("oath", `Oath-keepers everywhere name ${civ.name(a)} an oathbreaker.`, a, b);
   }
   muster(civ, war, 4);
+  announceRedAir(civ, war);
   return war;
+}
+
+// ---------------------------------------------------------------- the Red Air
+
+/** Air force of the nation town c belongs to (every town of it). */
+export function nationAir(civ: Civ, c: number): number {
+  let air = 0;
+  for (let k = 0; k < MAX_CITIES; k++) if (civ.alive[k] && (k === c || sameNation(civ, k, c))) air += civ.air[k];
+  return air;
+}
+
+/**
+ * How much the enemies of the Vorsk fear the Red Air, the Vorsk air force: 0 (no Vorsk air
+ * force) to 0.6. It grows with the Red Air against the other side's own air force.
+ */
+export function redAirFear(civ: Civ, vorsk: number, enemy: number): number {
+  if (civ.ruler[vorsk] !== People.Vorsk || civ.ruler[enemy] === People.Vorsk) return 0;
+  const ra = nationAir(civ, vorsk);
+  if (ra < 1) return 0;
+  const ea = nationAir(civ, enemy);
+  return Math.min(0.6, (ra / (ra + ea + 8)) * (0.8 + 0.1 * civ.era[vorsk]));
+}
+
+/** Tell the world when the Red Air goes to war (once per war). */
+function announceRedAir(civ: Civ, w: War): void {
+  if (w.dread) return;
+  const vs = civ.ruler[w.a] === People.Vorsk ? w.a : civ.ruler[w.b] === People.Vorsk ? w.b : -1;
+  if (vs < 0) return;
+  const foe = vs === w.a ? w.b : w.a;
+  const f = redAirFear(civ, vs, foe);
+  if (f < 0.15) return;
+  w.dread = true;
+  civ.log("dread", `The Red Air rises over ${civ.name(vs)}. In ${civ.name(foe)} people hide in cellars and watch the sky in dread.`, vs, foe);
+  for (const c of sideTowns(civ, w, vs === w.a ? 2 : 1)) civ.morale[c] = Math.max(0, civ.morale[c] - 0.15 * f);
 }
 
 /**
@@ -532,6 +569,10 @@ export function stepWars(civ: Civ): void {
     // A battle takes a minute or two to decide (a round is one second).
     w.ma -= Math.min(0.009, 0.0025 + (lossA / totA) * 0.12);
     w.mb -= Math.min(0.009, 0.0025 + (lossB / totB) * 0.12);
+    // The Red Air: the enemies of the Vorsk lose heart under its bombers.
+    if (civ.ruler[a] === People.Vorsk) w.mb -= 0.004 * redAirFear(civ, a, b);
+    else if (civ.ruler[b] === People.Vorsk) w.ma -= 0.004 * redAirFear(civ, b, a);
+    announceRedAir(civ, w);
     w.siege += Math.min(0.012, Math.max(0, (atk - def) / def) * 0.012);
     for (const c of A) civ.morale[c] = Math.max(0, Math.min(civ.morale[c], w.ma + 0.2));
     for (const c of B) civ.morale[c] = Math.max(0, Math.min(civ.morale[c], w.mb + 0.2));

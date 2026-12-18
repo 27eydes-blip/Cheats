@@ -5,9 +5,9 @@ import { Civ } from "../src/sim/civ/civ";
 import { checkSite } from "../src/sim/civ/founding";
 import { legitimacyParts } from "../src/sim/civ/gov";
 import { growForces } from "../src/sim/civ/military";
-import { strength, vorskMotive } from "../src/sim/civ/relations";
-import { Factor, NF } from "../src/sim/civ/types";
-import { cruelToPrisoners, defenseMul } from "../src/sim/civ/war";
+import { maybeWar, strength, vorskMotive } from "../src/sim/civ/relations";
+import { Factor, NF, RelTier } from "../src/sim/civ/types";
+import { cruelToPrisoners, declareWar, defenseMul, redAirFear } from "../src/sim/civ/war";
 import { Ground, SEA_LEVEL } from "../src/sim/constants";
 import { Rng } from "../src/sim/rng";
 import { EntityPool, World } from "../src/sim/world";
@@ -130,5 +130,55 @@ describe("the Vorsk", () => {
     const a = cityArt("vorsk", 4, 1, 0);
     expect(a.specials).toContain("market");
     expect(a.w).toBeGreaterThan(100);
+  });
+
+  it("are feared for the Red Air, their air force", () => {
+    const civ = makeCiv();
+    const v = civ.foundCity(People.Vorsk, 64, 20, 80);
+    const o = civ.foundCity(People.Stonekin, 64, 70, 80);
+    expect(redAirFear(civ, v, o)).toBe(0); // no air force yet
+    civ.air[v] = 60;
+    civ.era[v] = 3;
+    const f = redAirFear(civ, v, o);
+    expect(f).toBeGreaterThan(0.4);
+    // An enemy with its own air force fears it less; the Vorsk do not fear themselves.
+    civ.air[o] = 60;
+    expect(redAirFear(civ, v, o)).toBeLessThan(f);
+    expect(redAirFear(civ, o, v)).toBe(0);
+  });
+
+  it("are rarely attacked while the Red Air rules the sky", () => {
+    // Same odds, two targets: a Vorsk town with a big air force, and a Greenfolk town.
+    const tries = (target: People, air: number) => {
+      let wars = 0;
+      for (let seed = 0; seed < 40; seed++) {
+        const civ = new Civ(northWorld(), new EntityPool(4096), new Rng(100 + seed));
+        const a = civ.foundCity(People.Stonekin, 64, 90, 80);
+        const b = civ.foundCity(target, 64, 40, 40);
+        civ.tick = 1200 * 10;
+        civ.army[a] = 40;
+        civ.army[b] = 8;
+        civ.air[b] = air;
+        civ.era[b] = 3;
+        for (let k = 0; k < 60 && !civ.wars.length; k++) maybeWar(civ, a, b, RelTier.Feud, -100);
+        if (civ.wars.length) wars++;
+      }
+      return wars;
+    };
+    const plain = tries(People.Greenfolk, 0);
+    expect(plain).toBeGreaterThan(20);
+    expect(tries(People.Vorsk, 40)).toBeLessThan(plain / 3);
+  });
+
+  it("break the will of their enemies when the Red Air goes to war", () => {
+    const civ = makeCiv();
+    const v = civ.foundCity(People.Vorsk, 64, 20, 80);
+    const o = civ.foundCity(People.Tidewrights, 64, 70, 80);
+    civ.air[v] = 60;
+    civ.era[v] = 3;
+    civ.morale[o] = 1;
+    expect(declareWar(civ, v, o, "living space for the north")).not.toBeNull();
+    expect(civ.chronicle.some((e) => e.kind === "dread" && e.text.includes("Red Air"))).toBe(true);
+    expect(civ.morale[o]).toBeLessThan(1);
   });
 });

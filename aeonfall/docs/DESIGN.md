@@ -858,8 +858,15 @@ Every people flies its own jet fighter once its nation reaches the Modern Age (e
 | Lumenari | Prism | Pearl crescent wing, glowing cyan strips, twin canted fins, three engines |
 | Saltreavers | Cutlass | Dogtooth wings, very long red-tipped nose, charcoal with red slashes, crossed-blades insignia |
 | Cloudsworn | Lotus | Twin booms, wide pale wings, petal canards, pusher engine |
-| Vorsk | Frostbear | Big dark double delta in splinter camouflage, canards, a nose painted with bear jaws, a blood-red canopy, four wing missiles, canted twin fins, two glowing exhausts, snowflake insignia |
+| Vorsk | Red Air | The biggest jet (1.25× the others): a near-black double delta in splinter camouflage, canards, a nose painted with bear jaws, a blood-red canopy, red claw marks across the wings, intakes that glow red like eyes, four missiles, canted twin fins, two glowing exhausts, snowflake insignia |
 
 - The renderer (`render/warunits.ts`) reads the people of each unit's home town from the city view. The art cache, the model cache and the bake worker key on that people for jets only.
-- The rankings tooltip names a Modern-Age nation's jet ("flying Frostbear jets").
+- The rankings tooltip names a Modern-Age nation's jet ("flying Red Air jets").
 - The sprite is sized from the model's own extent (reach 8–12).
+
+### The Red Air (fear of the Vorsk air force)
+
+- `redAirFear(civ, vorsk, enemy)` (`sim/civ/war.ts`) is 0–0.6. It is the Vorsk nation's air force against the other side's air force (`ra / (ra + ea + 8)`), times 0.8 + 0.1 × era. It is 0 with no Vorsk air force and between two Vorsk towns.
+- **Deterrence** (`maybeWar`): to attack the Vorsk, a nation needs 2.5 × fear more edge in strength than usual, and even then it holds back with chance 1.5 × fear (at most 90%).
+- **Dread** (`announceRedAir`): once per war, when the fear is at least 0.15, the chronicle says "The Red Air rises over …". The enemy towns lose 0.15 × fear morale.
+- **Morale**: every battle round, the Vorsk's enemy loses another 0.004 × fear war will on top of the normal drain, whether the Vorsk attack or defend.

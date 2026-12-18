@@ -166,7 +166,7 @@ export class EventFeed {
   private count = 0;
   constructor(game: Game, onClick: (ev: CivEvent) => void) {
     const important = new Set(["war", "conquest", "peace", "rival", "friend", "raid", "found", "divine", "grievance", "marriage", "rumor", "oath", "abandon", "aid",
-      "election", "coup", "revolution", "movement", "regime", "emergency", "purge", "resist", "civilwar", "warning", "impeach", "scandal", "crash", "plague", "succession", "reform", "wonder", "cruelty"]);
+      "election", "coup", "revolution", "movement", "regime", "emergency", "purge", "resist", "civilwar", "warning", "impeach", "scandal", "crash", "plague", "succession", "reform", "wonder", "cruelty", "dread"]);
     const close = h("button", { class: "px-btn tiny", "aria-label": "Close events", onclick: () => this.toggle(false) }, "\u2715");
     const all = h("button", { class: "px-btn tiny", onclick: () => { this.toggle(false); showChronicle(game); } }, "Chronicle");
     this.panel.append(h("div", { class: "feed-head" }, h("b", {}, "Recent events"), h("span", { class: "grow" }), all, close), this.list);

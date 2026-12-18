@@ -8,7 +8,7 @@ import { TICKS_PER_YEAR } from "../calendar";
 import { PEOPLES, People, extra, seafaring } from "../../content/peoples";
 import { DIST_SCALE } from "./founding";
 import type { Civ } from "./civ";
-import { declareWar, sideOf, sideTowns, warBetween, warOf } from "./war";
+import { declareWar, redAirFear, sideOf, sideTowns, warBetween, warOf } from "./war";
 import { effects } from "./buildings";
 import { Factor, MAX_CITIES, NF, NR, RelTier, Res, tierWithHysteresis } from "./types";
 
@@ -238,8 +238,11 @@ export function maybeWar(civ: Civ, a: number, b: number, tier: RelTier, ps: numb
     if (civ.rng.chance(v.p)) declareWar(civ, a, b, v.why);
     return;
   }
-  // Every war ends with one nation destroyed: only start one you expect to win.
-  if (sa < sb * (tier === RelTier.Feud ? 1.0 : 1.3)) return;
+  // Every war ends with one nation destroyed: only start one you expect to win. Against the
+  // Vorsk, fear of the Red Air asks for a much bigger edge, and still most leaders hold back.
+  const dread = redAirFear(civ, b, a);
+  if (sa < sb * ((tier === RelTier.Feud ? 1.0 : 1.3) + 2.5 * dread)) return;
+  if (dread > 0 && civ.rng.chance(Math.min(0.9, dread * 1.5))) return;
   if (civ.pop[a] < 25) return;
   // Fledgling towns are left to find their feet.
   if (civ.tick - civ.founded[a] < TICKS_PER_YEAR * 3 || civ.tick - civ.founded[b] < TICKS_PER_YEAR * 3) return;

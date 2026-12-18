@@ -1014,11 +1014,21 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 
 ## National jets ✅ (2026-12-18)
 
-- Each of the 12 peoples has its own jet fighter design once its nation reaches the Modern Age. The designs are Anvil, Gull, Leafwing, Sirocco, Ember, Nightblade, Heron, Sovereign, Prism, Cutlass, Lotus and Frostbear. Each has its own shape, paint and insignia, and the insignia is in the country colour (DESIGN §26).
+- Each of the 12 peoples has its own jet fighter design once its nation reaches the Modern Age. The designs are Anvil, Gull, Leafwing, Sirocco, Ember, Nightblade, Heron, Sovereign, Prism, Cutlass, Lotus and Frostbear (later renamed Red Air). Each has its own shape, paint and insignia, and the insignia is in the country colour (DESIGN §26).
 - Older aircraft, ships and tanks stay shared. The renderer, caches and bake worker key jets on the owner's people.
 - The rankings tooltip names the nation's jet.
 - Tests: `tests/jets.test.ts` (4) checks that every design is distinct, is a jet, fits its sprite and carries the insignia, and that other units are unchanged. Full suite 222/222.
 - Screenshot: `docs/screenshots/national-jets.png`.
+
+## The Red Air ✅ (2026-12-18)
+
+- The Vorsk jet is now the **Red Air**. It is 1.25× bigger than every other jet and darker, with bear jaws on the nose, red claw marks across the wings, glowing red intakes, missiles and glowing exhausts.
+- Other nations fear it (DESIGN §26, "The Red Air"):
+  - they need a much bigger edge before attacking the Vorsk, and most still hold back;
+  - when the Red Air goes to war, the chronicle and ticker announce it and enemy morale drops;
+  - in every battle the Vorsk's enemies lose heart faster.
+- Tests: 4 new tests (`tests/vorsk.test.ts`: fear, deterrence and dread; `tests/jets.test.ts`: the biggest jet). The jets reach limit allows the Vorsk jet up to 16 because it was made bigger on request.
+- Screenshot: `docs/screenshots/vorsk-red-air.png` (replaces vorsk-frostbear.png).
 
 ## Known issues (end of the add-ons)
 

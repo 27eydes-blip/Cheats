@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PEOPLES } from "../src/content/peoples";
+import { PEOPLES, People } from "../src/content/peoples";
 import { JET_NAMES, headingOf, hexRgb, rasterUnit, unitModel } from "../src/render/warart";
 
 const team = hexRgb("#c83232");
@@ -32,7 +32,7 @@ describe("national jets", () => {
       expect(m.altitude).toBeGreaterThan(0);
       expect(m.engines.length).toBeGreaterThan(0);
       expect(m.reach).toBeGreaterThanOrEqual(8);
-      expect(m.reach).toBeLessThanOrEqual(14);
+      expect(m.reach).toBeLessThanOrEqual(p === People.Vorsk ? 16 : 14);
       expect(m.prims.some((q) => q.col === team), `${JET_NAMES[p]} has no insignia`).toBe(true);
       const a = rasterUnit(m, headingOf(3), 0);
       let opaque = 0;
@@ -46,5 +46,11 @@ describe("national jets", () => {
       const a = JSON.stringify(unitModel(kind, era, 0, team, -1));
       for (let p = 0; p < PEOPLES.length; p++) expect(JSON.stringify(unitModel(kind, era, 0, team, p))).toBe(a);
     }
+  });
+
+  it("the Vorsk fly the Red Air, the biggest jet in the sky", () => {
+    expect(JET_NAMES[People.Vorsk]).toBe("Red Air");
+    const big = unitModel(1, 3, 0, team, People.Vorsk).reach;
+    for (let p = 0; p < PEOPLES.length; p++) if (p !== People.Vorsk) expect(unitModel(1, 3, 0, team, p).reach).toBeLessThan(big);
   });
 });
