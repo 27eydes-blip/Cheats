@@ -10,6 +10,16 @@ export function normPhone(s) {
   return d;
 }
 
+// A search box entry -> the digits to match against phone_norm.
+// "phone" is true when it is only a phone number (no letters, 4+ digits), e.g. "(517) 555-1234" or "+1 517 555 1234".
+// A leading country code 1 on an 11-digit number is dropped, because phone_norm is stored without it.
+export function phoneQuery(s) {
+  const text = String(s || '');
+  let digits = digitsOnly(text);
+  if (digits.length === 11 && digits[0] === '1') digits = digits.slice(1);
+  return { digits, phone: digits.length >= 4 && !/[a-z]/i.test(text) };
+}
+
 export const fmtPhone = (d) => (d && d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : d || '');
 
 const PHONE_RE = /(?<![\d-])(?:\+?1[\s.-]?)?\(?([2-9]\d{2})\)?[\s.-]?([2-9]\d{2})[\s.-]?(\d{4})(?![\d-])/g;

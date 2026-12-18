@@ -5,8 +5,9 @@ import { readJson, json, err, enforce, randomToken, str, EMAIL_RE, HttpError, ip
 import { currentUser } from './cc/auth.js';
 import { normPhone } from './audit/extract.js';
 import { sendEmail } from './email.js';
-import { BRAND, LIMITS } from './config.js';
+import { BRAND, LIMITS, NEW_YEAR_RATE, PACKAGES, monthlyNow, newYearDaysLeft } from './config.js';
 import { timezoneForState } from './compliance.js';
+import { alertLater, clean } from './discord.js';
 
 // saves an audit result, returns its report token
 export async function saveAudit(env, result, { source = 'public', leadId = null, runBy = null, ipHash = null } = {}) {
@@ -52,11 +53,25 @@ export async function handleAudit(req, env, ctx, deps = {}) {
       text: `${result.input.name}, ${result.input.city}\nIndustry: ${result.input.industry}\nWebsite: ${result.finalUrl}\nContact: ${contact.name} ${contact.email} ${contact.phone}\nScore: ${result.score ?? 'not scored'}\nReport: ${siteUrl(env, req)}/r/${token}`,
     }));
   }
+  // owners running their own checks do not need an alert about it
+  if (me?.role !== 'admin') {
+    const where = [result.input.city, result.input.state].filter(Boolean).map(clean).join(', ');
+    alertLater(env, ctx, `📝 Someone ran the free check: **${clean(result.input.name)}**${where ? `, ${where}` : ''} (score ${result.score ?? 'n/a'})${consent ? ', and asked for their results' : ''}\n${siteUrl(env, req)}/r/${token}`);
+  }
   return json({ ok: true, token, reportUrl: `/r/${token}`, shortUrl: `/s/${token.slice(0, 8)}`, result });
 }
 
 // The results email a business gets after a free check when it ticked "Send me my results".
-export function resultsEmail(env, req, result, contact, token) {
+// While the New Year rate is on, one line says when it ends and how many days are left; gone from Feb 1.
+export function newYearLine(now = Date.now()) {
+  const days = newYearDaysLeft(now);
+  if (days == null) return '';
+  const from = Math.min(...PACKAGES.map((p) => monthlyNow(p, now)));
+  const left = days === 0 ? 'last day today' : `${days} day${days === 1 ? '' : 's'} left`;
+  return `${NEW_YEAR_RATE.name}: plans from $${from.toLocaleString('en-US')} a month if you sign by ${NEW_YEAR_RATE.endsLabel} (${left}), and you keep that rate for as long as you stay with us.`;
+}
+
+export function resultsEmail(env, req, result, contact, token, now = Date.now()) {
   const site = siteUrl(env, req);
   const report = `${site}/s/${token.slice(0, 8)}`;
   const fails = (result.findings || []).filter((x) => x.status === 'fail');
@@ -70,7 +85,7 @@ Your full report, with what we found and how to fix each item:
 ${report}
 ${top ? `\nThe biggest things holding you back:\n${top}\n` : ''}
 Want us to walk you through it? Book a free 15-minute call: ${site}/book
-
+${newYearLine(now) ? `\n${newYearLine(now)}\n` : ''}
 Questions? Just reply to this email.
 
 ${BRAND.division}

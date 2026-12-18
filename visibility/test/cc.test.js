@@ -1275,6 +1275,94 @@ test('keep me signed in: a lasting cookie that renews when /team opens; unticked
   assert.equal((await me(again)).status, 401);
 });
 
+test('owner Discord alerts: bookings, new callers and payments post to #owners with no contact details', async () => {
+  const { env, api } = await setup();
+  const { signPayload } = await import('../src/stripe.js');
+  const posts = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).startsWith('https://discord.com/api/webhooks/')) { posts.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); }
+    return realFetch(url, init);
+  };
+  const pending = [];
+  const ctx2 = { waitUntil: (p) => pending.push(p) };
+  const settle = async () => { await Promise.all(pending.splice(0)); };
+  try {
+    // no webhook set: nothing is posted
+    await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.20' }, body: JSON.stringify({ name: 'Nobody Here', email: 'nobody@example.org', password: 'a long enough password' }) }), env, ctx2);
+    await settle();
+    assert.equal(posts.length, 0);
+
+    env.DISCORD_OWNERS_WEBHOOK = 'https://discord.com/api/webhooks/123/abc-DEF_9';
+    // new caller
+    await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.21' }, body: JSON.stringify({ name: 'Jordan Lee', email: 'jordan@example.org', password: 'a long enough password' }) }), env, ctx2);
+    await settle();
+    assert.match(posts.at(-1).content, /^🙋 New caller signed up: Jordan, waiting for approval/);
+    assert.doesNotMatch(posts.at(-1).content, /jordan@example\.org|Lee/);
+    assert.deepEqual(posts.at(-1).allowed_mentions, { parse: [] }, 'an alert can never ping anyone');
+
+    // caller books a meeting
+    await importLeads(env, CSV);
+    await api('sam', 'PATCH', '/users/3', { niche: 'Plumber' });
+    await api('sam', 'PUT', '/availability', { blocks: Array.from({ length: 7 }, (_, d) => ({ weekday: d, start: 0, end: 1440 })) });
+    const slots = (await api('alex', 'GET', '/slots')).body.slots;
+    const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
+    const res = await worker.fetch(new Request(BASE + '/api/cc/meetings', { method: 'POST', headers: { origin: BASE, cookie: '', 'content-type': 'application/json' }, body: '{}' }), env, ctx2);
+    assert.equal(res.status, 401);
+    const before = posts.length;
+    const book = await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example', ...BOOK });
+    assert.equal(book.status, 200);
+    assert.equal(posts.length, before + 1, 'one alert per booking');
+    const m = posts.at(-1).content;
+    assert.match(m, /^📅 New meeting booked: \*\*Acme Plumbing, LLC\*\*, Tulsa, .+, booked by Alex$/);
+    assert.doesNotMatch(m, /dana|Reyes|555/i, 'no prospect name, email or phone');
+    assert.doesNotMatch(m, /Water heater|Referrals|closing brief/i, 'the closing brief never goes to Discord');
+
+    // Stripe payment
+    env.STRIPE_SECRET_KEY = 'rk_test_x'; env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
+    const deal = (await api('sam', 'POST', '/deals', { leadId: lead.id, package: 'growth', callerId: 3, meetingId: book.body.meetingId })).body;
+    const hook = async (id, type, object) => {
+      const raw = JSON.stringify({ id, type, data: { object } });
+      const t = Math.floor(Date.now() / 1000);
+      return worker.fetch(new Request(BASE + '/api/stripe/webhook', { method: 'POST', headers: { 'content-type': 'application/json', 'stripe-signature': `t=${t},v1=${await signPayload('whsec_test', t, raw)}` }, body: raw }), env, ctx2);
+    };
+    assert.equal((await hook('evt_a', 'invoice.paid', { id: 'in_a', amount_paid: 50000, billing_reason: 'subscription_create', metadata: { deal_id: String(deal.dealId) } })).status, 200);
+    await settle();
+    assert.equal(posts.at(-1).content, '💵 Payment received: **$500.00** setup fee + month 1 from **Acme Plumbing, LLC**');
+    await hook('evt_b', 'charge.refunded', { amount_refunded: 50000, receipt_email: 'dana@acme.example' });
+    await settle();
+    assert.match(posts.at(-1).content, /^↩️ Refund in Stripe: \$500\.00\./);
+    assert.doesNotMatch(posts.at(-1).content, /dana/);
+
+    // Discord down: the action still succeeds
+    globalThis.fetch = async (url, init) => (String(url).startsWith('https://discord.com/') ? new Response('no', { status: 500 }) : realFetch(url, init));
+    const r = await worker.fetch(new Request(BASE + '/api/cc/signup', { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, 'cf-connecting-ip': '198.51.100.22' }, body: JSON.stringify({ name: 'Kim Park', email: 'kim@example.org', password: 'a long enough password' }) }), env, ctx2);
+    await settle();
+    assert.equal(r.status, 200);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('Leads search finds a business by phone number in any format, in every status (Tristan 2026-12-18)', async () => {
+  const { env, api } = await setup();
+  await env.DB.prepare("INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, status, assigned_to) VALUES (0, 0, 'import', 'Acme Plumbing', '(517) 555-1234', '5175551234', 'Meeting Booked', 3)").run();
+  await env.DB.prepare("INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, status, assigned_to) VALUES (0, 0, 'import', 'Other Co', '(517) 555-9999', '5175559999', 'New', 3)").run();
+  for (const q of ['(517) 555-1234', '517-555-1234', '517.555.1234', '5175551234', '+1 (517) 555-1234', '1-517-555-1234', '15175551234', '555-1234']) {
+    const r = await api('alex', 'GET', `/leads?${new URLSearchParams({ status: 'To call', q })}`);
+    assert.deepEqual(r.body.leads.map((l) => l.business), ['Acme Plumbing'], q);
+    assert.equal(r.body.phoneSearch, true, q);
+  }
+  // owners too, from any chip
+  const own = await api('sam', 'GET', `/leads?${new URLSearchParams({ status: 'Closed Lost', q: '+1 517 555 1234' })}`);
+  assert.deepEqual(own.body.leads.map((l) => l.business), ['Acme Plumbing']);
+  // a word search still keeps the chip
+  const word = await api('alex', 'GET', `/leads?${new URLSearchParams({ status: 'To call', q: 'acme' })}`);
+  assert.equal(word.body.leads.length, 0, 'Meeting Booked is not on To Call');
+  assert.equal(word.body.phoneSearch, false);
+  // a caller still only finds their own leads by number
+  await env.DB.prepare('UPDATE leads SET assigned_to = NULL').run();
+  assert.equal((await api('alex', 'GET', '/leads?q=5175551234')).body.leads.length, 0);
+});
+
 test('New Year rate: lower monthly prices until Jan 31, 2027 (Eastern), then full price on its own', async () => {
   const { PACKAGES, NEW_YEAR_RATE, monthlyNow, newYearRateOn } = await import('../src/config.js');
   const { priceLine } = await import('../src/report.js');

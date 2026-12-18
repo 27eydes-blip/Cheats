@@ -17,6 +17,7 @@
 
 import { HttpError, json } from './http.js';
 import { STRIPE } from './config.js';
+import { alertLater, clean, money } from './discord.js';
 
 export const stripeConfigured = (env) => Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
 const now = () => Date.now();
@@ -141,7 +142,7 @@ const subIdFrom = (inv) => {
   return typeof s === 'string' ? s : s?.id || null;
 };
 
-export async function handleStripeWebhook(req, env) {
+export async function handleStripeWebhook(req, env, ctx) {
   if (!env.STRIPE_WEBHOOK_SECRET) return json({ ok: false, error: 'Stripe is not set up.' }, 503);
   const raw = await req.text();
   if (raw.length > 512_000) return json({ ok: false, error: 'Too large.' }, 413);
@@ -183,21 +184,31 @@ export async function handleStripeWebhook(req, env) {
       if (added.meta?.changes) {
         await env.DB.prepare(`UPDATE commissions SET client_paid_at = ? WHERE deal_id = ? AND client_paid_at IS NULL AND month IN (${months.map(() => '?').join(',')})`).bind(t, dealId, ...months).run();
         if (sub) await env.DB.prepare('UPDATE deal_payments SET subscription_id = COALESCE(subscription_id, ?) WHERE deal_id = ?').bind(sub, dealId).run();
-        await logEvent(env, 'stripe_paid', await business(dealId), `$${(o.amount_paid / 100).toFixed(2)} (${months.map((m) => (m === 0 ? 'setup fee' : `month ${m}`)).join(' + ')})`);
+        const what = months.map((m) => (m === 0 ? 'setup fee' : `month ${m}`)).join(' + ');
+        const biz = await business(dealId);
+        await logEvent(env, 'stripe_paid', biz, `$${(o.amount_paid / 100).toFixed(2)} (${what})`);
+        alertLater(env, ctx, `💵 Payment received: **${money(o.amount_paid)}** ${what} from **${clean(biz)}**`);
       }
     }
   } else if (event.type === 'invoice.payment_failed') {
     const dealId = dealIdFrom(o) || (subIdFrom(o) ? await env.DB.prepare('SELECT deal_id FROM deal_payments WHERE subscription_id = ?').bind(subIdFrom(o)).first('deal_id') : null);
-    if (dealId) await logEvent(env, 'stripe_failed', await business(dealId), `$${((o.amount_due || 0) / 100).toFixed(2)} payment failed`);
+    if (dealId) {
+      const biz = await business(dealId);
+      await logEvent(env, 'stripe_failed', biz, `$${((o.amount_due || 0) / 100).toFixed(2)} payment failed`);
+      alertLater(env, ctx, `⚠️ Payment failed: ${money(o.amount_due)} from **${clean(biz)}**. Stripe will retry; check Payouts.`);
+    }
   } else if (event.type === 'customer.subscription.deleted') {
     // the client's monthly plan ended (cancelled in Stripe, or unpaid): the Money tab stops counting it
     const sub = String(o.id || '');
     const dealId = dealIdFrom(o) || (sub ? await env.DB.prepare('SELECT deal_id FROM deal_payments WHERE subscription_id = ?').bind(sub).first('deal_id') : null);
     if (dealId) {
       await env.DB.prepare('UPDATE deal_payments SET canceled_at = COALESCE(canceled_at, ?) WHERE deal_id = ?').bind(now(), dealId).run();
-      await logEvent(env, 'stripe_canceled', await business(dealId), 'monthly plan ended in Stripe');
+      const biz = await business(dealId);
+      await logEvent(env, 'stripe_canceled', biz, 'monthly plan ended in Stripe');
+      alertLater(env, ctx, `🛑 Monthly plan ended in Stripe: **${clean(biz)}**`);
     }
   } else if (event.type === 'charge.refunded') {
+    alertLater(env, ctx, `↩️ Refund in Stripe: ${money(o.amount_refunded)}. Check Payouts and undo the client payment by hand if needed.`);
     await logEvent(env, 'stripe_refund', o.billing_details?.email || o.receipt_email || 'a client', `$${((o.amount_refunded || 0) / 100).toFixed(2)} refunded: check Payouts and undo the client payment by hand if needed`);
   }
   return json({ ok: true });
