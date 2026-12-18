@@ -84,6 +84,25 @@ describe("people only die in war", () => {
   }, 300_000);
 });
 
+describe("unlimited civilians", () => {
+  it("a town far past its comfortable size keeps growing, and is fed", () => {
+    const civ = makeCiv();
+    const c = civ.foundCity(People.Stonekin, 30, 30, 100);
+    civ.pop[c] = civ.maxPop(c) * 3;
+    expect(civ.intensity(c)).toBeCloseTo(3);
+    const before = civ.pop[c];
+    civ.birthW[c] = 1;
+    for (let k = 0; k < 50; k++) civ.births();
+    expect(civ.pop[c]).toBeGreaterThan(before);
+    // It works its land three times as hard, so its food keeps pace with its people.
+    civ.res[c * NR + Res.Food] = civ.pop[c];
+    civ.tick = 600;
+    civ.updateCity(c);
+    expect(civ.prod[c * NR + Res.Food]).toBeGreaterThan(0);
+    expect(civ.pop[c]).toBeGreaterThanOrEqual(before);
+  });
+});
+
 describe("bigger militaries", () => {
   it("field twice the strength and more units", () => {
     expect(MIL_SCALE).toBe(2);

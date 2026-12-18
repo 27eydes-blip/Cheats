@@ -41,6 +41,8 @@ export const MAX_ROUTES_PER_CITY = 3;
 export const FOOD_PER_POP = 0.012;
 // Room to keep growing for a long time: births are a slow world-wide budget, so caps are rarely reached.
 export const BASE_MAX_POP = 1260;
+/** Growth speed past a town's comfortable size (a share of normal): towns never stop growing. */
+export const OVERFLOW_ROOM = 0.12;
 /** Size tiers past the capital: a great city (6) and a metropolis (7). */
 export const GREAT_CITY_POP = 450;
 export const METROPOLIS_POP = 850;
@@ -305,8 +307,17 @@ export class Civ {
     return 3 + this.tier[c];
   }
 
+  /**
+   * A town's comfortable size. It is not a limit: towns grow past it (more slowly) and work
+   * their land harder to feed everyone (see `intensity`).
+   */
   maxPop(c: number): number {
     return BASE_MAX_POP * extra(PEOPLES[this.people[c]], "settlement") * (isGloam(this, c) ? GLOAM_POP_MUL : 1) * (this.people[c] === People.Vorsk ? VORSK_POP_MUL : 1);
+  }
+
+  /** How hard a town past its comfortable size works its land: greenhouses, terraces, more hands. */
+  intensity(c: number): number {
+    return Math.max(1, this.pop[c] / this.maxPop(c));
   }
 
   dist(a: number, b: number): number {
@@ -730,7 +741,8 @@ export class Civ {
     for (let c = 0; c < MAX_CITIES; c++) {
       if (!this.alive[c] || this.birthW[c] <= 0) continue;
       const n = (q * this.birthW[c]) / sum;
-      this.pop[c] = Math.min(this.maxPop(c), this.pop[c] + n);
+      // No ceiling: a nation can grow without limit (maxPop is a town's comfortable size).
+      this.pop[c] += n;
       this.born += n;
     }
   }
@@ -829,7 +841,7 @@ export class Civ {
       for (const c of row.cities) sum += Math.max(0.05, 1 - this.pop[c] / this.maxPop(c));
       for (const c of row.cities) {
         const add = (n * Math.max(0.05, 1 - this.pop[c] / this.maxPop(c))) / sum;
-        this.pop[c] = Math.min(this.maxPop(c) * 1.1, this.pop[c] + add);
+        this.pop[c] += add;
         this.born += add;
       }
       this.log("rank", `${row.name} stands ${["first", "second", "third"][i]} among the nations: ${n} extra children are born.`, row.cities[0]);
@@ -921,8 +933,9 @@ export class Civ {
     const gm = this.politics.modsFor(c);
     const pm = gm ? gm.prodMul : 1;
     const bx = effects(this, c);
+    const grow = this.intensity(c);
     for (let r = 0; r < NR; r++) {
-      this.prod[k + r] = tmp[r] * labor * mood * pm * (1 + bx.prod + (r === Res.Food ? bx.food : 0));
+      this.prod[k + r] = tmp[r] * labor * mood * pm * grow * (1 + bx.prod + (r === Res.Food ? bx.food : 0));
       res[k + r] += this.prod[k + r];
     }
     // Smiths turn ore into tools; Ashborn alchemists also burn mana for it.
@@ -964,7 +977,8 @@ export class Civ {
     if (p === People.Ashborn) res[k + Res.Mana] = Math.max(0, res[k + Res.Mana] - pop * 0.0008);
     // Growth: food surplus, housing room and safety.
     const surplus = foodProd - need;
-    const room = Math.max(0, 1 - this.pop[c] / this.maxPop(c));
+    // Past its comfortable size a town still grows, more slowly (OVERFLOW_ROOM): no limit.
+    const room = Math.max(OVERFLOW_ROOM, 1 - this.pop[c] / this.maxPop(c));
     const safety = atWar ? 0.3 : tick - this.raidedT[c] < TICKS_PER_YEAR ? 0.6 : 1;
     // Births are shared out world-wide (births()); this city's share follows its room, food and safety.
     let bw = 0;
