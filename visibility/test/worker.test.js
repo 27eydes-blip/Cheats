@@ -102,6 +102,12 @@ test('audit: saves the run, creates a lead only with consent, returns a report t
   assert.ok(e.text.includes('https://gleydemarketing.com/book'));
   assert.match(e.text, /^Hi Dana,/);
   assert.ok(e.text.includes('Gleyde Technologies, LLC'));
+  // New Year rate countdown (Eastern calendar days), gone once the rate ends
+  const at = (iso) => resultsEmail({ SITE_URL: 'https://gleydemarketing.com' }, new Request(BASE + '/api/audit'), b2.result, { name: 'Dana' }, b2.token, Date.parse(iso)).text;
+  assert.match(at('2026-12-19T15:00:00Z'), /New Year rate: plans from \$500 a month if you sign by January 31, 2027 \(43 days left\), and you keep that rate for as long as you stay with us\./);
+  assert.match(at('2027-01-30T17:00:00Z'), /\(1 day left\)/);
+  assert.match(at('2027-02-01T04:30:00Z'), /\(last day today\)/, '11:30 PM Jan 31 in Michigan');
+  assert.doesNotMatch(at('2027-02-01T05:00:00Z'), /New Year/, 'gone at midnight Feb 1 in Michigan');
 });
 
 test('audit: private targets are refused with a plain reason and nothing is fetched', async () => {
