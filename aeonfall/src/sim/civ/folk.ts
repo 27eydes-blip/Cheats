@@ -9,7 +9,7 @@ import { Cover } from "../seasons";
 import type { Civ } from "./civ";
 import { moveMul, nearestLand, walkable } from "./land";
 import { Role } from "./types";
-import { Job, ST_HOME, ST_INDOORS, ST_REST, ST_ROAM, ST_STROLL, ST_TO_WORK, ST_WORK, ageOf, walkerCap, personSeed, seekFights, stepCitizen, stepFight } from "./people";
+import { Job, ST_HOME, ST_INDOORS, ST_REST, ST_ROAM, ST_STROLL, ST_TO_WORK, ST_WORK, walkerCap, personSeed, seekFights, stepCitizen, stepFight } from "./people";
 import { stepGuard, stepRuler } from "./court";
 import { seaLane, stepSoldierAtWar } from "./battle";
 import { warOf } from "./war";
@@ -367,12 +367,6 @@ export function stepFolk(civ: Civ): void {
         // the street). The town's headcount (pop) is unchanged.
         const want = walkerCap(civ, c);
         if (civ.citizens[c] > want + 2 && ents.age[i] % 97 === 0) {
-          civ.citizens[c]--;
-          goIndoors(civ, i, c);
-          break;
-        }
-        // Old age: the walker goes home for good and a younger one will take their place.
-        if (ents.age[i] % 97 === 0 && ageOf(civ, i) > 62 + (personSeed(civ, i) % 24)) {
           civ.citizens[c]--;
           goIndoors(civ, i, c);
           break;

@@ -1082,6 +1082,14 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - A headless probe placed 407 people: none vanished in the street, and only 4 died (in fights).
 - Tests: tests/settlers.test.ts (3).
 
+## Only war kills; bigger militaries ✅ (2026-12-18)
+
+- The "700 then 200" Vorsk drop was GDP, not people: the folded nations panel showed unlabelled GDP, which swings with the seasons. It now shows labelled population.
+- People now die only in war (and by god powers). Starvation, plague, refugees, the Rim's castaways and old age no longer remove anyone.
+- Militaries are twice as strong, with more ships, planes, tanks and soldiers on the map.
+- Woodcutters stop when their tree is cleared.
+- Tests: tests/nodeath.test.ts (4), including a 15-year whole-world check that every population loss is a war loss. The castaway test was updated for the new rule. Screenshot: `docs/screenshots/bigger-militaries-phone.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

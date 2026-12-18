@@ -12,7 +12,7 @@ import { Feature, Ground } from "../constants";
 import type { Rng } from "../rng";
 import { Cover } from "../seasons";
 import type { EntityPool, World } from "../world";
-import { Job, newPerson, personInfo, pickJob, ST_INDOORS, ST_REST, walkerCap } from "./people";
+import { Job, newPerson, personInfo, pickJob, releaseWoodcutters, ST_INDOORS, ST_REST, walkerCap } from "./people";
 import { checkSite, clearOf, DIST_SCALE, MIN_CITY_DIST, SITE_SCALE, TOWN_R, searchSite, type CityPos } from "./founding";
 import { areaYield, coastNear, fellsTrees, folkPassable, nearestLand, walkable } from "./land";
 import { PathFinder, landCost, seaCost } from "./path";
@@ -24,7 +24,7 @@ import {
 import { COURT_PERIOD, tendCourts } from "./court";
 import { declareWar, endWar, sideName, sideOf, stepRaids, stepWars, tryRaid, type Raid, type War, warBetween, warOf } from "./war";
 import { stepFolk } from "./folk";
-import { MUSTER_PERIOD, baseRects, growForces, militaryOf, muster, stepForces, updateEras } from "./military";
+import { MIL_SCALE, MUSTER_PERIOD, baseRects, growForces, militaryOf, muster, stepForces, updateEras } from "./military";
 import { GLOAM_POP_MUL, citizenSpecies, gloamSeason, isGloam, stepTurrets, turretCount } from "./gloam";
 import { AUTHORITARIAN, DEMOCRATIC, FACTIONS, GOV_TYPES, Politics, STAGE_NAMES, govTitle, type PolEnv } from "./gov";
 import { REP, DOMINANT, partyDef, wingDef, houseTotals, senateTotals, citizenParty } from "./republic";
@@ -243,35 +243,20 @@ export class Civ {
       newLeader: (c, warlike) => civ.newLeader(c, false, warlike),
       leaderName: (c) => civ.leaderName(c),
       flee: (c, n) => civ.refugees(c, n),
+      // People die only in war (and by the god's hand): a plague brings sickness and grief,
+      // not deaths.
       plague: (c, frac) => {
-        civ.pop[c] = Math.max(1, civ.pop[c] * (1 - frac));
+        civ.happiness[c] = Math.max(0, civ.happiness[c] - frac);
+        civ.unrest[c] = Math.min(1, civ.unrest[c] + frac * 0.5);
       },
     };
   }
 
-  /** n people flee city c for the nearest city of another state. */
+  /** n people of city c would flee their state: they stay, and unrest rises (no one is lost outside war). */
   refugees(c: number, n: number): void {
     if (n <= 0) return;
-    const pc = this.politics.cityPol[c];
-    let best = -1;
-    let bd = Infinity;
-    for (let k = 0; k < MAX_CITIES; k++) {
-      if (!this.alive[k] || k === c || this.politics.cityPol[k] === pc) continue;
-      // The rim takes in anyone: refugees head for Gloamkin gates first.
-      const d = this.dist(c, k) * (isGloam(this, k) ? 0.4 : 1);
-      if (d < bd) {
-        bd = d;
-        best = k;
-      }
-    }
-    const m = Math.min(n, this.pop[c] - 2);
-    if (m <= 0) return;
-    this.pop[c] -= m;
-    if (best >= 0) {
-      this.pop[best] += m * 0.8;
-      if (isGloam(this, best)) this.castaways[best] += m * 0.8;
-      this.log("refugees", `${Math.round(m)} refugees from ${this.name(c)} reach ${this.name(best)}.`, c, best);
-    }
+    // A town's people are only ever lost in war: would-be refugees stay home, bitter.
+    this.unrest[c] = Math.min(1, this.unrest[c] + Math.min(0.3, n / Math.max(10, this.pop[c])));
   }
 
   get pathfinder(): PathFinder {
@@ -417,7 +402,7 @@ export class Civ {
     this.pop[c] = pop;
     this.happiness[c] = 0.6;
     this.unrest[c] = 0;
-    this.army[c] = pop * 0.1;
+    this.army[c] = pop * 0.1 * MIL_SCALE;
     this.navy[c] = this.air[c] = this.armor[c] = this.tech[c] = 0;
     this.era[c] = 0;
     this.power[c] = 0;
@@ -969,7 +954,8 @@ export class Civ {
       // Out of food: people die and unrest grows. Allies may send grain (relations.ts).
       const lack = -res[k + Res.Food];
       res[k + Res.Food] = 0;
-      this.pop[c] = Math.max(0, pop - (lack / FOOD_PER_POP) * 0.04 - 0.05);
+      // Hunger stops growth and stirs unrest, but kills no one: people die only in war.
+      void lack;
       this.unrest[c] = Math.min(1, this.unrest[c] + 0.04);
       starving = true;
     }
@@ -1026,7 +1012,7 @@ export class Civ {
     const armed = 0.7 + 0.6 * Math.min(1, res[k + Res.Tools] / (this.pop[c] * 0.1 + 1));
     // Rich peoples hire soldiers with their gold (the Gildborn field half again as many).
     const hired = 1 + 0.5 * Math.max(0, extra(PEOPLES[this.ruler[c]], "wealth") - 1);
-    const armyTarget = this.pop[c] * 0.12 * PEOPLES[this.ruler[c]].skills.warfare * armed * hired * (gm ? gm.armyMul : 1) * (1 + bx.army);
+    const armyTarget = this.pop[c] * 0.12 * MIL_SCALE * PEOPLES[this.ruler[c]].skills.warfare * armed * hired * (gm ? gm.armyMul : 1) * (1 + bx.army);
     this.army[c] += (armyTarget - this.army[c]) * (atWar ? 0.02 : 0.05);
     growForces(this, c, atWar);
     stepBuild(this, c, atWar);
@@ -1149,6 +1135,7 @@ export class Civ {
       if (world.feature[i] !== Feature.Tree) continue;
       world.feature[i] = Feature.None;
       world.markDirty(i);
+      releaseWoodcutters(this, tx, ty, tx + 1, ty + 1);
       this.res[c * NR + Res.Timber] += 3;
       this.feltNear(c, tx, ty);
       return;

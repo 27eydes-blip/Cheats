@@ -127,7 +127,8 @@ export function gloamSeason(civ: Civ): void {
   for (let g = 0; g < MAX_CITIES; g++) {
     if (!civ.alive[g] || !isGloam(civ, g)) continue;
     if (civ.unrest[g] > WATCHED_UNREST) civ.unrest[g] = WATCHED_UNREST;
-    // Castaways: the two most miserable towns elsewhere lose souls to the rim.
+    // Castaways: drifters from the two most miserable towns elsewhere find the rim. (The towns
+    // they come from do not shrink: people are only ever lost in war.)
     let room = civ.maxPop(g) - civ.pop[g];
     const taken: number[] = [];
     for (let pass = 0; pass < 2 && room >= 3; pass++) {
@@ -144,7 +145,6 @@ export function gloamSeason(civ: Civ): void {
       if (worst < 0) break;
       taken.push(worst);
       const n = Math.min(room, Math.max(3, civ.pop[worst] * 0.08));
-      civ.pop[worst] -= n;
       civ.pop[g] += n;
       civ.castaways[g] += n;
       room -= n;

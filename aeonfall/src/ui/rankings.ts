@@ -80,10 +80,12 @@ export class RankingsPanel {
       this.foot.textContent = "";
       return;
     }
-    if (this.open) {
+    // Column labels, folded or not: the folded panel shows population only (labelled, so a
+    // swing in output is never mistaken for people dying).
+    {
       this.body.append(h("div", { class: "ranks-row ranks-cols" },
         h("span", {}, "#"), h("span", {}, ""), h("span", { class: "nm" }, "Country"),
-        h("span", { title: "GDP: yearly output" }, "GDP"), h("span", { title: "Population" }, "Pop"), h("span", { title: "Military" }, "Mil")));
+        h("span", { title: "GDP: yearly output" }, "GDP"), h("span", { title: "Population" }, this.open ? "Pop" : "People"), h("span", { title: "Military" }, "Mil")));
     }
     for (const r of show) {
       const i = r.rank - 1;

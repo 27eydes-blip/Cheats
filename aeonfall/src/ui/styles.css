@@ -503,8 +503,8 @@ body.photo-mode .hover-tip, body.photo-mode .toasts, body.photo-mode .feed { dis
   all: unset; box-sizing: border-box; cursor: pointer; width: 100%;
   display: grid; grid-template-columns: 12px 8px 1fr 34px 30px 28px; gap: 4px; align-items: center; padding: 1px 0;
 }
-.ranks.closed .ranks-row { grid-template-columns: 12px 8px 1fr 34px 0 0; }
-.ranks.closed .ranks-row > :nth-child(n+5) { display: none; }
+.ranks.closed .ranks-row { grid-template-columns: 12px 8px 1fr 40px; }
+.ranks.closed .ranks-row > :nth-child(4), .ranks.closed .ranks-row > :nth-child(6) { display: none; }
 .ranks-row:hover .nm, .ranks-row:focus-visible .nm { color: var(--gold); }
 .ranks-row > span:nth-child(n+4) { text-align: right; color: var(--muted); }
 .ranks-row.top .nm { color: var(--text); }

@@ -103,7 +103,7 @@ describe("the Gloamkin (rim nation)", () => {
     expect(civ.chronicle.some((l) => /does not forgive/.test(l.text))).toBe(true);
   });
 
-  it("smothers unrest and takes in castaways from the unhappiest town", () => {
+  it("smothers unrest and takes in castaways drifting from the unhappiest town", () => {
     const civ = makeCiv();
     const g = civ.foundCity(People.Gloamkin, 30, 128, 30);
     const e = civ.foundCity(People.Greenfolk, 128, 128, 100);
@@ -112,7 +112,8 @@ describe("the Gloamkin (rim nation)", () => {
     civ.unrest[e] = 0.8;
     gloamSeason(civ);
     expect(civ.unrest[g]).toBeLessThanOrEqual(WATCHED_UNREST + 1e-6);
-    expect(civ.pop[e]).toBeLessThan(100);
+    // The unhappy town does not shrink (people are only lost in war); the rim still grows.
+    expect(civ.pop[e]).toBe(100);
     expect(civ.pop[g]).toBeGreaterThan(30);
     expect(civ.castaways[g]).toBeGreaterThan(0);
   });

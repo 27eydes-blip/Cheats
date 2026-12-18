@@ -29,14 +29,21 @@ import { AIR_LEN, AIR_WID, FORT_LEN, FORT_WID, PIER, QUAY, airSlot, isResource, 
 
 export { ERA_NAMES, ERA_TECH, UNIT_NAMES } from "../../content/eras";
 import { ERA_NAMES, ERA_TECH } from "../../content/eras";
+import { releaseWoodcutters } from "./people";
 
 /** How often unit counts are reconciled with branch strength (ticks). */
 export const MUSTER_PERIOD = 150;
 /** Most war machines alive at once (keeps the render and step cheap). */
 export const MAX_FORCES = 360;
 /** Visible units per city per branch at most (a great power adds up to GREAT more). */
-const CAP = { ship: 4, plane: 3, tank: 3 };
-const GREAT = { ship: 10, plane: 9, tank: 3 };
+/**
+ * How much bigger militaries grow than the first design (strength and units on view): soldiers,
+ * navies, air forces and armour all field twice the strength.
+ */
+export const MIL_SCALE = 2;
+/** Units on view per town (and extra for a great power). */
+export const CAP = { ship: 7, plane: 6, tank: 6 };
+export const GREAT = { ship: 16, plane: 16, tank: 6 };
 /** Stands on a base; units beyond them live at sea or in the air. */
 const STANDS = { ship: 4, plane: 4, tank: 3 };
 /** Strength one visible unit stands for. */
@@ -75,9 +82,9 @@ export function growForces(civ: Civ, c: number, atWar: boolean): void {
   const airT = (era >= 1 ? pop * 0.022 * era * (0.7 + 0.3 * war) : era === 0 && civ.tier[c] >= (air > 1 ? 2 : 4) ? pop * 0.008 * air : 0) * g * air;
   const armorT = pop * 0.03 * (0.5 + 0.5 * era) * war;
   const k = atWar ? 0.015 : 0.03;
-  civ.navy[c] += (navyT - civ.navy[c]) * k;
-  civ.air[c] += (airT - civ.air[c]) * k;
-  civ.armor[c] += (armorT - civ.armor[c]) * k;
+  civ.navy[c] += (navyT * MIL_SCALE - civ.navy[c]) * k;
+  civ.air[c] += (airT * MIL_SCALE - civ.air[c]) * k;
+  civ.armor[c] += (armorT * MIL_SCALE - civ.armor[c]) * k;
 }
 
 /** Era of every city from its country's pooled research; logs advances. Called from rank(). */
@@ -273,6 +280,7 @@ function clearGround(civ: Civ, x0: number, y0: number, x1: number, y1: number): 
       }
     }
   }
+  releaseWoodcutters(civ, x0, y0, x1, y1);
 }
 
 /** Build the bases city c needs for the units it fields (a few tries a minute, cheap). */

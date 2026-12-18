@@ -17,6 +17,7 @@ import { CityFlag, Factor, MAX_CITIES, NF, NR, RelTier, Res, Role } from "./type
 import { TOWN_R } from "./founding";
 import { SHIP_SPECIES } from "../../content/species";
 import { landAt, seaLane, townLand } from "./battle";
+import { releaseWoodcutters } from "./people";
 
 export interface War {
   id: number;
@@ -64,7 +65,7 @@ export interface Raid {
 }
 
 /** Most visible soldiers one town keeps in the field during a war. */
-export const FIELD_MAX = 14;
+export const FIELD_MAX = 24;
 /** Soldiers a troop ship carries. */
 export const TROOPS_PER_SHIP = 8;
 /** A nation war is settled by strength after this long. */
@@ -362,7 +363,7 @@ function muster(civ: Civ, w: War, perRound = 3): void {
     const side = sideOf(civ, w, c);
     if (!side) continue;
     // Every town fields a company; bigger armies field more (army strength is a few per town).
-    const want = civ.army[c] < 0.5 ? 0 : Math.min(FIELD_MAX, Math.round(3 + civ.army[c] * 1.2));
+    const want = civ.army[c] < 0.5 ? 0 : Math.min(FIELD_MAX, Math.round(4 + civ.army[c] * 1.2));
     const n = Math.min(perRound, want - have[c]);
     if (n <= 0) continue;
     // A town on the front's land marches; one across the water sends a troop ship.
@@ -627,6 +628,7 @@ function burn(civ: Civ, a: number, b: number): void {
     const g = world.ground[i];
     if (g === Ground.Grass || g === Ground.Autumn || g === Ground.Jungle || g === Ground.Taiga || g === Ground.Savanna) world.ground[i] = Ground.Ash;
     world.markDirty(i);
+    releaseWoodcutters(civ, x, y, x + 1, y + 1);
     civ.feltNear(a, x, y, 1.5);
     return;
   }

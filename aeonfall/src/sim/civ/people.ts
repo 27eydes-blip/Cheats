@@ -287,6 +287,37 @@ function roamTarget(civ: Civ, c: number): { x: number; y: number } {
 type Steer = (i: number, tx: number, ty: number, speed: number) => number;
 
 /** One tick of a citizen's day. */
+/**
+ * Trees were cleared in the tile box [x0, x1) × [y0, y1) (felled, burned, or built over):
+ * woodcutters working there with no tree left beside them stop and find other work.
+ */
+export function releaseWoodcutters(civ: Civ, x0: number, y0: number, x1: number, y1: number): void {
+  const { ents } = civ;
+  for (let i = 0; i < ents.hi; i++) {
+    if (!ents.alive[i] || ents.role[i] !== Role.Citizen || ents.state[i] !== ST_WORK || ents.job[i] !== Job.Wood) continue;
+    const x = ents.x[i];
+    const y = ents.y[i];
+    if (x < x0 - 2 || x > x1 + 2 || y < y0 - 2 || y > y1 + 2 || treeBeside(civ, x, y)) continue;
+    ents.state[i] = ST_REST;
+    ents.timer[i] = 30;
+  }
+}
+
+/** Whether a tree stands on or next to the tile at (x, y). */
+function treeBeside(civ: Civ, x: number, y: number): boolean {
+  const { world } = civ;
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const xx = tx + dx;
+      const yy = ty + dy;
+      if (xx >= 0 && yy >= 0 && xx < world.w && yy < world.h && world.feature[yy * world.w + xx] === Feature.Tree) return true;
+    }
+  }
+  return false;
+}
+
 export function stepCitizen(civ: Civ, i: number, c: number, base: number, steer: Steer): void {
   const { ents, rng } = civ;
   const R = TOWN_R[Math.max(1, Math.min(8, civ.tier[c]))];
@@ -357,6 +388,12 @@ export function stepCitizen(civ: Civ, i: number, c: number, base: number, steer:
       return;
     }
     case ST_WORK: {
+      // The tree was cleared from under the axe (a base or a road went in): find other work.
+      if (job === Job.Wood && !treeBeside(civ, ents.x[i], ents.y[i])) {
+        ents.state[i] = ST_REST;
+        ents.timer[i] = 30;
+        return;
+      }
       // Face the tree, rock or water while working (a tiny velocity keeps the facing).
       if (ents.timer[i] > 0) return;
       ents.carry[i] = JOB_LOAD[job];

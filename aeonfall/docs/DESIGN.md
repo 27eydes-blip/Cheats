@@ -931,3 +931,22 @@ Every people flies its own jet fighter once its nation reaches the Modern Age (e
 - Problem: a town only shows some of its people walking about. When it showed more than its cap (`walkerCap`), or a walker reached old age, the walker was removed where it stood. A band placed next to a full town, or a band whose new town started over the cap, looked as if its members died right away. Their headcount (pop) was never lost.
 - `walkerCap(civ, c)` now shows everyone in a small town, up to 6. Bigger towns show about one in five, up to 4 + 3 per tier.
 - A walker over the cap, or at old age, now goes to `ST_INDOORS`: it walks to a door in the inner town and leaves the map there, after at most 600 ticks. Walkers on their way indoors don't count toward the cap.
+
+### People die only in war
+
+- Population falls only in war: battles (`stepWars`), fights (`stepFight`), conquest and the Vorsk prison camps. God powers the player casts (fire, meteors, plague and so on) still kill.
+- Starvation no longer kills. It stops growth and raises unrest.
+- A plague from politics brings sickness and grief (happiness −, unrest +) and no deaths.
+- Would-be refugees stay home, bitter (unrest +).
+- The Outer Rim's castaways still arrive at the Rim, but the towns they drift from don't shrink.
+- Walkers no longer retire of old age.
+- Settlers leaving (−8) found a town of members × 2 + 4 for the same nation, so the nation gains.
+- The folded nations panel now shows **population**, labelled "People". It used to show GDP with no label, and GDP swings hard with the seasons (Vorsk output can drop 40% in winter), so it looked like the Vorsk were dying off.
+
+### Bigger militaries
+
+- `MIL_SCALE` = 2 sets each town's targets for soldiers, navy, air force and armour (×2), and the army it starts with.
+- Units on view per town (`CAP`): 7 ships, 6 planes and 6 tanks. A great power adds up to 16 ships, 16 planes and 6 tanks (`GREAT`). Units beyond a base's stands patrol around it.
+- Soldiers per town in a war: up to 24 (`FIELD_MAX`), wanting 4 + 1.2 × army strength.
+- Seed 3, 40 years: 157 war machines on the map (was 70), and every nation's military figure roughly doubled.
+- Side fix: anything that clears trees (a new base, a felled tree, Ashborn fire) now sends woodcutters working there to find other work (`releaseWoodcutters`). Before, they went on chopping thin air.
