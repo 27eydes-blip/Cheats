@@ -19,7 +19,7 @@ Gleyde Marketing is a division of Gleyde Technologies, LLC. Sam Eyde III is CEO 
 ## Rules
 - **Content security policy.** The CSP forbids inline `<script>` and `style=` attributes. Use classes, external files, or CSSOM in JavaScript. The one inline `<style>` (the home page's critical CSS) is allowed by a hash that the build writes to `src/csp-hashes.js`; never hand-edit that block in `index.html`.
 - **Escaping output.** Front-end code uses `textContent` (and the `el()` helper in `public/cc/cc.js`), never `innerHTML` with data. Server HTML goes through `escapeHtml`.
-- **Server-side checks.** Validate every input on the server. Command Center routes must check the user's role on the server. Callers must never receive financials, payouts, other users' emails or other callers' private notes.
+- **Server-side checks.** Validate every input on the server. Command Center routes must check the user's role on the server. Callers must never receive financials, payouts, other users' emails or other callers' notes (every note is for its writer and the owners only).
 - **SSRF guard.** Outbound fetches of user-supplied URLs must go through `safeFetch` in `src/ssrf.js`.
 - **Honesty.** Never promise rankings or AI mentions. Never invent audit data: a check that cannot run returns `skip`, with the reason. Scripts must not be deceptive. The payout split stays labelled draft until the partner agreement is signed.
 - **Secrets.** Secrets go in `wrangler secret` or `.dev.vars`, never in the repo or the client.
