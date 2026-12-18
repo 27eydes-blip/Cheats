@@ -95,7 +95,7 @@ export const CALL_STEPS = [
       "Here's the easy next step. One of our team does a free 15-minute video call with you. They'll look at how {business} shows up on ChatGPT and Google with you, and what's worth fixing, even if you end up fixing it yourself. No pressure, and nobody will promise you rankings.",
       "I've got [first open time] or [second open time]. Which works better?",
       "Perfect. What's the best email for the video link? ... (Read it back, letter by letter.)",
-      "Before I let you go: do you make the call on this, or should a partner join too? How many locations do you have? And what's the one service you'd most like more {customers} for? (These go in the booking form.)",
+      "And what's your name, and the best number to reach you? (These go in the booking form, with why they agreed and how interested they sounded.)",
       "Can you put it in your calendar now while I'm on the line? If anything comes up, just reply to the email and they'll move it.",
     ],
   },
