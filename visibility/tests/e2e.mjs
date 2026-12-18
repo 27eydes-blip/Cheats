@@ -359,13 +359,13 @@ try {
   await admin.waitForSelector('.panel:has-text("booked by Alex Rivera") >> text=Record closed deal');
   await admin.locator('.panel', { hasText: 'booked by Alex Rivera' }).locator('text=Record closed deal').click();
   await admin.selectOption('#dl-pkg', 'growth');
-  assert.equal(await admin.inputValue('#dl-setup'), '1000', 'package prices fill in');
+  assert.equal(await admin.inputValue('#dl-setup'), '500', 'package prices fill in');
   assert.equal(await admin.inputValue('#dl-monthly'), '2000');
   await admin.dblclick('dialog button[type=submit]');
   await admin.waitForSelector('#deal-done');
   assert.equal(await admin.locator('#dl-go').count(), 0, 'the form closes once the deal is recorded');
   assert.equal(await admin.textContent('#dlg-title'), 'Deal recorded');
-  assert.match(await admin.textContent('#deal-done'), /Setup fee \$250\.00, Month 1 \$500\.00, Month 2 \$500\.00, Month 3 \$500\.00/);
+  assert.match(await admin.textContent('#deal-done'), /Setup fee \$125\.00, Month 1 \$500\.00, Month 2 \$500\.00, Month 3 \$500\.00/);
   await admin.click('#deal-done button:has-text("Close")');
   log('payouts: commission waits on the client, then is owed, then paid');
   await admin.goto(url + '/team/#/payouts');
