@@ -751,3 +751,15 @@ details.panel[open] > :not(summary), .script .objection[open] > :not(summary) { 
 @media (max-width: 63.99rem) {
   .owner-nav { justify-content: flex-start; border-radius: 0; border-inline: 0; }
 }
+
+/* ---------- Closing brief (booking form and Calendar) ---------- */
+.brief-grid { display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .75rem; }
+.brief-grid .field { margin: 0; }
+.brief-grid .field.wide { grid-column: 1 / -1; }
+.brief-grid .field[hidden] { display: none; }
+.brief-grid select, .brief-grid input, .brief-grid textarea { width: 100%; }
+@media (max-width: 640px) { .brief-grid { grid-template-columns: 1fr; } }
+details.brief { margin-top: .5rem; }
+details.brief > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+details.brief .kv { margin-top: .25rem; }
+@media (max-width: 640px) { details.brief .kv { grid-template-columns: 1fr; } details.brief .kv dd { margin-bottom: .4rem; } }

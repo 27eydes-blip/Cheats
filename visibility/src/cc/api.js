@@ -1,5 +1,5 @@
 // Command Center API (/api/cc/*). Every route needs a signed-in user. Admin-only routes are marked.
-// Callers never receive deal totals, revenue, other callers' payouts, or other users' private notes. They see only their own commission (GET /my/commission).
+// Callers never receive deal totals, revenue, other callers' payouts, or other users' notes. They see only their own commission (GET /my/commission).
 
 import { json, readJson, HttpError, str, isWriteLimit, WRITE_LIMIT_MESSAGE, EMAIL_RE, randomToken } from '../http.js';
 import { requireUser, login, logout, changePassword, hashPassword, passwordProblem, renewSession } from './auth.js';
@@ -30,6 +30,7 @@ import { weeklyData, weeklyEmail, weekFrom } from './weekly.js';
 import { boardData, isHiddenFromCallers } from './board.js';
 import { checkAccess, recentAuditFor } from './checks.js';
 import { handleClients } from './clients.js';
+import { readBrief, briefText } from './brief.js';
 import { alertLater, clean, firstName, fmtAlertTime } from '../discord.js';
 
 const now = () => Date.now();
@@ -48,6 +49,8 @@ async function ensureSchema(env) {
   for (const col of ['deactivated_at INTEGER', 'must_change_pw INTEGER NOT NULL DEFAULT 0']) {
     try { await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${col}`).run(); } catch { /* already there */ }
   }
+  // migration 0018: the closing brief saved with each meeting booked from /team
+  try { await env.DB.prepare('ALTER TABLE meetings ADD COLUMN brief TEXT').run(); } catch { /* already there */ }
   // migration 0016: "Keep me signed in"
   try { await env.DB.prepare('ALTER TABLE sessions ADD COLUMN remember INTEGER NOT NULL DEFAULT 0').run(); } catch { /* already there */ }
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS password_resets (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL)').run();
@@ -200,7 +203,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const renewed = await renewSession(req, env, me);
     return json({
       ok: true, user: { ...me, must_change_pw: undefined, session_keep: undefined, session_expires: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead }, callingHours: CALLING_HOURS, script: callScript(), packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
+      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead, brief: MEETINGS.closingBrief }, callingHours: CALLING_HOURS, script: callScript(), packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
     }, 200, renewed);
   }
@@ -278,7 +281,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const b = await readJson(req);
     const body = str(b.body, 4000);
     if (!body) throw new HttpError(400, 'Write a note first.');
-    await env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, body, b.private ? 1 : 0, now()).run();
+    await env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, body, 1, now()).run();
     return json({ ok: true, notes: await notesFor(env, me, lead.id) });
   }
   if (at(/^\/leads\/(\d+)\/audit$/) && m === 'POST') {
@@ -325,7 +328,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
         .bind(o.status, t, callbackAt, t, o.needsTime ? 1 : 0, me.id, contactName || null, contactRole || null, contactEmail || null, lead.id),
     ];
     if (o.addsDnc && lead.phone_norm) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO dnc (phone_norm, reason, added_by, created_at) VALUES (?, ?, ?, ?)').bind(lead.phone_norm, 'Asked not to be called (on a call)', me.id, t));
-    if (note) stmts.push(env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, b.private ? 1 : 0, t));
+    if (note) stmts.push(env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, 1, t));
     await env.DB.batch(stmts);
     await refillForCalls(env, me.id);
     // the next lead comes back with the save, so the Call tab shows it with no second wait
@@ -740,9 +743,10 @@ async function getLeadFor(env, me, id) {
 }
 
 async function notesFor(env, me, leadId) {
-  // private notes: only the author and admins
-  const { results } = await env.DB.prepare(`SELECT n.id, n.body, n.private, n.created_at, n.user_id, u.name AS author, u.email AS author_email FROM notes n LEFT JOIN users u ON u.id = n.user_id
-    WHERE n.lead_id = ? AND (n.private = 0 OR n.user_id = ? OR ? = 1) ORDER BY n.created_at DESC`).bind(leadId, me.id, me.role === 'admin' ? 1 : 0).all();
+  // Tristan, 2026-12-18: every note goes only to the person who wrote it and the owners (Sam and
+  // Tristan). There is no "private" choice any more; old shared notes are hidden from other callers too.
+  const { results } = await env.DB.prepare(`SELECT n.id, n.body, n.created_at, n.user_id, u.name AS author, u.email AS author_email FROM notes n LEFT JOIN users u ON u.id = n.user_id
+    WHERE n.lead_id = ? AND (n.user_id = ? OR ? = 1) ORDER BY n.created_at DESC`).bind(leadId, me.id, me.role === 'admin' ? 1 : 0).all();
   // owners-only test accounts (LEADERBOARD.hiddenFromCallers) are never named to a caller
   const out = [];
   for (const { author_email, ...n } of results) out.push(me.role !== 'admin' && n.user_id !== me.id && await isHiddenFromCallers(author_email) ? { ...n, author: 'Someone else' } : n);
@@ -851,7 +855,10 @@ async function bookMeeting(req, env, ctx, me) {
   const email = str(b.prospectEmail, 200).toLowerCase();
   const name = str(b.prospectName, 100);
   const role = str(b.contactRole, 60), note = str(b.note, 4000);
+  if (!name) throw new HttpError(400, 'Enter the prospect’s full name.');
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter the prospect’s email so we can send the video link and report.');
+  if (!role) throw new HttpError(400, 'Enter their role (owner, manager…).');
+  const brief = readBrief(b.brief);
   if (lead.phone_norm && (await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(lead.phone_norm).first())) throw new HttpError(409, 'This number is on the do-not-call list.');
   const start = int(b.startsAt);
   const slot = (await slots(env, { owner: me.role === 'admin' })).find((s) => s.start === start);
@@ -861,8 +868,8 @@ async function bookMeeting(req, env, ctx, me) {
   const t = now();
   let meetingId;
   try {
-    const r = await env.DB.prepare('INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_name, prospect_email, video_link, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, \'booked\', ?)')
-      .bind(lead.id, me.id, slot.start, slot.end, name || null, email, video, t).run();
+    const r = await env.DB.prepare('INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_name, prospect_email, video_link, status, created_at, brief) VALUES (?, ?, ?, ?, ?, ?, ?, \'booked\', ?, ?)')
+      .bind(lead.id, me.id, slot.start, slot.end, name || null, email, video, t, JSON.stringify(brief)).run();
     meetingId = r.meta.last_row_id;
   } catch { throw new HttpError(409, 'Someone just booked that time. Pick another slot.'); }
   await env.DB.batch([
@@ -870,7 +877,7 @@ async function bookMeeting(req, env, ctx, me) {
     env.DB.prepare("UPDATE leads SET status = 'Meeting Booked', email = COALESCE(email, ?), owner = COALESCE(owner, ?), last_called_at = ?, call_count = call_count + 1, locked_by = NULL, locked_until = NULL, updated_at = ? WHERE id = ?")
       .bind(email, name || null, t, t, lead.id),
     ...(role ? [env.DB.prepare('UPDATE leads SET contact_role = ? WHERE id = ?').bind(role, lead.id)] : []),
-    ...(note ? [env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, b.private ? 1 : 0, t)] : []),
+    ...(note ? [env.DB.prepare('INSERT INTO notes (lead_id, user_id, body, private, created_at) VALUES (?, ?, ?, ?, ?)').bind(lead.id, me.id, note, 1, t)] : []),
   ]);
   await refillForCalls(env, me.id);
   const base = siteUrl(env, req);
@@ -906,7 +913,7 @@ ${BRAND.contactEmail}`;
     if (s.sent) await env.DB.prepare('UPDATE meetings SET email_sent = 1 WHERE id = ?').bind(meetingId).run();
     // every booked meeting goes to info@ and both founders (Tristan, 2026-12-15), with the calendar invite
     // with a Google event the team already has it on their calendars, so no second invite is attached
-    await sendEmail(env, { to: [...BRAND.meetingTeam, ...BRAND.teamInbox], ownersDirect: true, replyTo: email, subject: `Meeting booked: ${lead.business}, ${when}`, text: `Booked by ${me.name}.\nProspect: ${name || '-'} <${email}>, ${fmtPhone(lead.phone_norm)}\nVideo: ${video}${room.google ? ' (its own Google Meet, on the info@ calendar)' : ` (shared room${room.note ? `: ${room.note}` : ''})`}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}`,
+    await sendEmail(env, { to: [...BRAND.meetingTeam, ...BRAND.teamInbox], ownersDirect: true, replyTo: email, subject: `Meeting booked: ${lead.business}, ${when}`, text: `Booked by ${me.name}.\nProspect: ${name || '-'} <${email}>, ${fmtPhone(lead.phone_norm)}\nVideo: ${video}${room.google ? ' (its own Google Meet, on the info@ calendar)' : ` (shared room${room.note ? `: ${room.note}` : ''})`}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}\n\nCLOSING BRIEF\nRole: ${role}\n${briefText(brief)}${note ? `\n\nCall notes:\n${note}` : ''}`,
       ...(room.google ? {} : { attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] }) });
     return s;
   };
