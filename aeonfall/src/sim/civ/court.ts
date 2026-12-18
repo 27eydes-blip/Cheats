@@ -101,7 +101,7 @@ type Steer = (i: number, tx: number, ty: number, speed: number) => number;
  */
 export function stepRuler(civ: Civ, i: number, c: number, base: number, steer: Steer): void {
   const { ents, rng } = civ;
-  const R = TOWN_R[Math.max(1, Math.min(7, civ.tier[c]))];
+  const R = TOWN_R[Math.max(1, Math.min(8, civ.tier[c]))];
   if (ents.timer[i] > 0) ents.timer[i]--;
   const war = warOf(civ, c);
   if (war) {

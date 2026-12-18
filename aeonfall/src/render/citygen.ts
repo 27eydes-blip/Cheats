@@ -112,8 +112,8 @@ export interface ArtOpts {
 
 /** Fill share for a town of `pop` people at `tier`: 0.7 when it has just reached the tier, 1 near the next. */
 export function townFill(tier: number, pop: number): number {
-  const lo = [0, 0, 15, 40, 100, 150, 450, 850][Math.max(1, Math.min(7, tier))];
-  const hi = [0, 15, 40, 100, 150, 450, 850, 1260][Math.max(1, Math.min(7, tier))];
+  const lo = [0, 0, 15, 40, 100, 150, 450, 850, 1500][Math.max(1, Math.min(8, tier))];
+  const hi = [0, 15, 40, 100, 150, 450, 850, 1500, 2640][Math.max(1, Math.min(8, tier))];
   const stage = Math.max(0, Math.min(3, Math.floor(((pop - lo) / Math.max(1, hi - lo)) * 4)));
   return 0.7 + stage * 0.1;
 }
@@ -201,7 +201,7 @@ function rand(seed: number) {
 }
 
 /** Footprint radius (sprite px, 4 px per tile) per tier. */
-export const TIER_R = [0, 32, 38, 44, 50, 56, 64, 72];
+export const TIER_R = [0, 32, 38, 44, 50, 56, 64, 72, 84];
 
 /** Ordinary houses: 20–27 px wide, up to 24 px tall in all (an 8×10 person reaches the eaves). */
 export const HOUSE_W: [number, number] = [20, 27];
@@ -2454,6 +2454,97 @@ function layoutCloudsworn(g: Gen) {
   g.art.avenue = null;
 }
 
+
+// ---------------------------------------------------------------- Vorsk: onion domes and tent roofs
+
+/** Dome tones (dark, mid, light), all from the Vorsk palette or the shared tones. */
+type Tones = [number, number, number];
+function domeTones(g: Gen): Tones[] {
+  return [
+    [hexU32(SH.crop[0]), g.P[AC], hexU32(SH.glow[0])], // gold
+    [hexU32(SH.water[0]), hexU32(SH.water[1]), hexU32(SH.water[2])], // blue
+    [hexU32(SH.leaf[0]), hexU32(SH.leaf[1]), hexU32(SH.leaf[2])], // green
+    [g.P[RD], g.P[RM], g.P[RL]], // red
+  ];
+}
+
+/**
+ * An onion dome on a little drum: the bulb swells out past the drum, then draws in to a point
+ * with a gold spike. (cx, base): the foot of the drum. Returns the y of the spike's tip.
+ */
+function onionDome(g: Gen, cx: number, base: number, w: number, tone: Tones, stripes = false): number {
+  const r = g.r;
+  const drumW = Math.max(3, Math.round(w * 0.55)) | 1;
+  const drumH = w >= 7 ? 3 : 2;
+  r.rect(cx - (drumW >> 1), base - drumH, drumW, drumH, g.P[WL], K.Wall);
+  r.rect(cx + (drumW >> 1), base - drumH, 1, drumH, g.P[WD], K.Wall);
+  if (drumW >= 5) r.rect(cx, base - drumH + 1, 1, drumH - 1, g.P[OUT], K.Wall);
+  const y0 = base - drumH;
+  const H = Math.round(w * 1.3);
+  for (let j = 0; j < H; j++) {
+    const t = j / (H - 1);
+    const sh = t < 0.35 ? 0.6 + 0.4 * Math.sin((t / 0.35) * Math.PI / 2) : Math.pow(Math.cos(((t - 0.35) / 0.65) * Math.PI / 2), 1.5);
+    const hw = (w / 2) * sh;
+    const y = y0 - 1 - j;
+    for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) {
+      const u = (x - cx) / Math.max(0.5, hw);
+      let c = u < -0.35 ? tone[2] : u > 0.4 ? tone[0] : tone[1];
+      if (stripes && ((x - cx + j * 2 + 64) >> 1) % 2 === 0) c = u > 0.4 ? g.P[GL] : g.P[TRIM];
+      r.set(x, y, c, K.Detail);
+    }
+  }
+  const tip = y0 - H;
+  // Glint on the shoulder, then the gold spike and its ball.
+  r.set(Math.round(cx - w * 0.22), y0 - Math.round(H * 0.45), hexU32(SH.snow[0]), K.Detail);
+  r.rect(cx, tip - 3, 1, 4, g.P[AC], K.Detail);
+  r.set(cx, tip - 1, hexU32(SH.glow[0]), K.Detail);
+  r.set(cx - 1, tip - 2, g.P[AC], K.Detail);
+  r.set(cx + 1, tip - 2, g.P[AC], K.Detail);
+  return tip - 4;
+}
+
+/** A tall pointed tent roof in dark green with a gold spike, over a tower top at y. */
+function tentRoof(g: Gen, cx: number, y: number, hw: number): number {
+  const r = g.r;
+  const H = hw * 2 + 3;
+  const dark = hexU32(SH.leaf[0]);
+  const mid = hexU32(SH.leaf[1]);
+  for (let k = 0; k < H; k++) {
+    const h2 = Math.round((hw + 1) * (1 - k / H));
+    for (let x = cx - h2; x <= cx + h2; x++) r.set(x, y - k, x < cx ? mid : x > cx ? dark : (k & 1 ? mid : dark), K.Roof);
+    if (k % 4 === 2 && h2 >= 2) r.set(cx - h2 + 1, y - k, g.P[AC], K.Detail); // gilt ribs
+  }
+  r.rect(cx, y - H - 3, 1, 4, g.P[AC], K.Detail);
+  r.set(cx, y - H - 4, hexU32(SH.glow[0]), K.Detail);
+  return y - H - 4;
+}
+
+/** A white-walled chapel with a red roof band and one onion dome, standing in a gap of a row. */
+function vorskChapel(g: Gen) {
+  return (x: number, y: number, w: number): boolean => {
+    if (w < 8) return false;
+    const cw = w >= 11 ? 9 : 7;
+    const x0 = x + ((w - cw) >> 1);
+    const bh = 8;
+    const tone = domeTones(g)[Math.floor(g.rnd() * 4)];
+    const stripes = g.rnd() < 0.3;
+    const dw = cw >= 9 ? 7 : 5;
+    const top = y - bh - 2 - Math.round(dw * 1.3) - 8;
+    g.take(x0 - 1, top, x0 + cw, y);
+    g.post.push(() => {
+      const r = g.r;
+      r.rect(x0, y - bh, cw, bh + 1, g.P[TRIM], K.Wall);
+      r.rect(x0 + cw - 2, y - bh, 2, bh + 1, g.P[GL], K.Wall);
+      r.rect(x0 - 1, y - bh - 2, cw + 2, 2, g.P[RM], K.Roof);
+      r.rect(x0 - 1, y - bh - 1, cw + 2, 1, g.P[RD], K.Roof);
+      r.rect(x0 + (cw >> 1) - 1, y - 3, 3, 4, g.P[RD], K.Wall); // door
+      for (const wx of [x0 + 1, x0 + cw - 2]) r.rect(wx, y - bh + 2, 1, 2, g.P[WIN], K.Wall); // narrow windows
+      onionDome(g, x0 + (cw >> 1), y - bh - 2, dw, tone, stripes);
+    });
+    return true;
+  };
+}
+
 /**
  * Vorsk: a fortress town of the frozen north. Grey stone blocks under dark red roofs on a strict
  * grid, the Council Hall with its tall radio mast at the head of the square, and an eight-sided
@@ -2473,20 +2564,30 @@ function layoutVorsk(g: Gen) {
     if (hall) {
       const top = hall.y - hall.h - hall.d;
       const mx = hall.x + (hall.w >> 1);
-      const mh = 10 + tier * 3;
+      const mh = 8 + tier * 2;
+      const tones = domeTones(g);
+      const bigW = 9 + 2 * Math.min(2, tier >> 1);
+      const lampY = top - 3 - Math.round(bigW * 1.3) - 5 - mh;
       g.post.push(() => {
         if (g.lod) return;
-        g.r.line(mx, top, mx, top - mh, g.P[OUT], K.Detail);
-        for (let k = 3; k < mh; k += 4) {
-          g.r.set(mx - 1, top - k, g.P[WD], K.Detail);
-          g.r.set(mx + 1, top - k, g.P[WD], K.Detail);
+        // Onion domes on the roof: a great gold one in the middle, coloured ones at the ends.
+        const sideW = hall.w >= 26 ? 7 : 5;
+        onionDome(g, hall.x + 4, top, sideW, tones[1]);
+        onionDome(g, hall.x + hall.w - 5, top, sideW, tones[2], true);
+        if (hall.w >= 28) {
+          onionDome(g, hall.x + 9, top, 5, tones[3]);
+          onionDome(g, hall.x + hall.w - 10, top, 5, tones[1], true);
         }
-        g.r.set(mx, top - mh - 1, g.P[RL], K.Detail);
+        const tip = onionDome(g, mx, top, bigW, tones[0]);
+        // From its tip a tall gold spire, a red lamp at the top.
+        g.r.line(mx, tip, mx, tip - mh, g.P[AC], K.Detail);
+        for (let k = 3; k < mh; k += 4) g.r.set(mx - 1, tip - k, g.P[AC], K.Detail), g.r.set(mx + 1, tip - k, g.P[AC], K.Detail);
+        g.r.set(mx, tip - mh - 1, g.P[RL], K.Detail);
         // A long red banner down the front of the hall.
         g.r.rect(mx - 2, hall.y - hall.h + 2, 4, Math.max(4, hall.h - 5), g.P[RM], K.Detail);
         g.r.rect(mx - 1, hall.y - hall.h + 3, 2, 2, g.P[TRIM], K.Detail);
       });
-      if (!g.lod) g.art.lights.push({ x: mx, y: top - mh - 1, c: "#ff3a2a", r: 2 });
+      if (!g.lod) g.art.lights.push({ x: mx, y: lampY, c: "#ff3a2a", r: 2 });
       g.flag(hall.x + 2, top, 8, true);
       g.flag(hall.x + hall.w - 3, top, 8, true);
     }
@@ -2494,7 +2595,11 @@ function layoutVorsk(g: Gen) {
   placeLandmarks(g, t);
   if (g.sd.specials[tier - 1].includes("market")) stalls(g, t, tier);
   t.o.build = (_x, _f, maxW, maxH, d) => houseSpec(g, d, maxW, maxH);
-  t.o.filler = (x, y, w) => { if (g.rnd() < 0.25) gapTree(g)(x, y, w); };
+  const chapel = vorskChapel(g);
+  t.o.filler = (x, y, w) => {
+    if (g.rnd() < 0.45 && chapel(x, y, w)) return;
+    if (g.rnd() < 0.25) gapTree(g)(x, y, w);
+  };
   t.fill();
   lamps(g, t);
   if (tier >= 1) {
@@ -2535,14 +2640,15 @@ function layoutVorsk(g: Gen) {
       for (let k = 0; k < w; k += 2) r.set(x + k, y + h, red, K.Detail); // swallow-tail fringe
     };
     /** A squat guard tower with a spiked parapet and a red lamp. */
-    const tower = (tx: number, ty: number, hw: number, h: number) => {
+    const tower = (tx: number, ty: number, hw: number, h: number, tent = hw) => {
       r.rect(tx - hw - 1, ty - 1, hw * 2 + 3, 4, wd, K.Wall); // sloped footing
       r.rect(tx - hw, ty - h, hw * 2 + 1, h + 2, wall, K.Wall);
       r.rect(tx - hw, ty - h, 1, h + 2, wl, K.Wall);
       r.rect(tx + hw, ty - h, 1, h + 2, wd, K.Wall);
       r.rect(tx - hw - 1, ty - h - 2, hw * 2 + 3, 2, wl, K.Wall); // overhanging parapet
-      for (let k = -hw - 1; k <= hw + 1; k += 2) r.set(tx + k, ty - h - 3, ink, K.Wall); // spikes
       r.rect(tx - hw, ty - h + 1, hw * 2 + 1, 1, redD, K.Wall);
+      // A tall green tent roof with a gold spike, like the old kremlins of the north.
+      tentRoof(g, tx, ty - h - 3, tent);
       // Arrow slits lit a dull red.
       for (let k = 4; k < h - 2; k += 5) r.rect(tx - 1, ty - h + k, 1, 2, redL, K.Wall), r.rect(tx + 1, ty - h + k, 1, 2, redL, K.Wall);
     };
@@ -2577,7 +2683,10 @@ function layoutVorsk(g: Gen) {
           const y = Math.round(y0 + ((y1 - y0) * s) / n2);
           // Leave a gate where the avenue leaves the town to the south.
           if (y > cy && Math.abs(x - ax) <= 4) continue;
-          if (s % 2 === 0) r.set(x, y - 4, ink, K.Wall); // iron spikes
+          // Swallowtail merlons: forked teeth along the top.
+          const m5 = s % 5;
+          if (m5 < 3) r.set(x, y - 4, wl, K.Wall);
+          if (m5 === 0 || m5 === 2) r.set(x, y - 5, ink, K.Wall);
           r.set(x, y - 3, s % 4 === 1 ? wall : wl, K.Wall);
           r.set(x, y - 2, wall, K.Wall);
           r.set(x, y - 1, redD, K.Wall); // the blood-red band
@@ -2594,13 +2703,13 @@ function layoutVorsk(g: Gen) {
       // (Those on the south side stand lower, so the town behind them shows.)
       for (const [tx, ty] of pts) {
         const h = ty > cy ? southH : th;
-        tower(tx, ty, 5, h);
+        tower(tx, ty, 5, h, ty > cy ? 3 : 5);
         banner(tx - 2, ty - h + 3, 5, Math.min(8, h - 6));
       }
       // The gatehouse: two towers, banners, an iron portcullis half raised.
       const gh = southH + 2;
       for (const gx of [ax - 9, ax + 9]) {
-        tower(gx, bot, 3, gh);
+        tower(gx, bot, 3, gh, 2);
         banner(gx - 2, bot - gh + 3, 5, 6);
       }
       r.rect(ax - 6, bot - 12, 13, 4, wall, K.Wall);
@@ -2608,12 +2717,16 @@ function layoutVorsk(g: Gen) {
       r.rect(ax - 6, bot - 9, 13, 1, redD, K.Wall);
       for (let k = -4; k <= 4; k += 2) r.rect(ax + k, bot - 8, 1, 4, ink, K.Wall);
       r.rect(ax - 4, bot - 5, 9, 1, ink, K.Wall);
+      // A clock face over the gate.
+      r.rect(ax - 1, bot - 15, 3, 3, pale, K.Detail);
+      r.set(ax, bot - 14, ink, K.Detail);
+      r.set(ax + 1, bot - 14, ink, K.Detail);
     });
     g.take(ax - rx - 5, Math.round(cy - ry) - 2, ax + rx + 5, Math.round(cy - ry) + 1);
     if (!g.lod) {
       // Red warning lamps on every bastion, searchlights on the gatehouse.
-      for (const [tx, ty] of pts) g.art.lights.push({ x: tx, y: ty - (ty > cy ? southH : th) - 3, c: "#ff2a1a", r: 2 });
-      for (const gx of [ax - 9, ax + 9]) g.art.lights.push({ x: gx, y: bot - southH - 5, c: "#e8f2ff", r: 3.5 });
+      for (const [tx, ty] of pts) g.art.lights.push({ x: tx, y: ty - (ty > cy ? southH + 9 : th + 13) - 7, c: "#ff2a1a", r: 2 });
+      for (const gx of [ax - 9, ax + 9]) g.art.lights.push({ x: gx, y: bot - southH - 6, c: "#e8f2ff", r: 3.5 });
       for (const [sx, sy] of stacks) g.art.smoke.push({ x: sx, y: sy - stackH - 2 });
     }
   }
@@ -2627,7 +2740,7 @@ const LAYOUT: Record<CityStyle, (g: Gen) => void> = {
 
 function makeGen(style: CityStyle, tier: number, variant: number, dir: number, opts: ArtOpts): Gen {
   // Great cities and metropolises keep their capital's look on a wider footprint.
-  const R = TIER_R[Math.max(tier, Math.min(7, opts.size ?? tier))];
+  const R = TIER_R[Math.max(tier, Math.min(8, opts.size ?? tier))];
   const top = style === "ashborn" || style === "gloamkin" ? 40 + tier * 6 : style === "vorsk" ? 56 : 44;
   const side = style === "tidewrights" || style === "saltreavers" ? R * 2 + 20 : style === "gloamkin" || style === "vorsk" ? 44 : 30;
   const w = R * 2 + side * 2;
@@ -2640,7 +2753,7 @@ function makeGen(style: CityStyle, tier: number, variant: number, dir: number, o
  * `dir` is the direction of the nearest water (0 E, 1 S, 2 W, 3 N).
  */
 export function cityArt(style: CityStyle, tier: number, variant = 0, dir = 0, opts: ArtOpts = {}): CityArt {
-  if (tier > 5) opts = { ...opts, size: Math.min(7, tier) };
+  if (tier > 5) opts = { ...opts, size: Math.min(8, tier) };
   tier = Math.max(1, Math.min(5, tier));
   const g = makeGen(style, tier, variant, dir, opts);
   LAYOUT[style](g);

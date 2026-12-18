@@ -44,6 +44,10 @@ export const BASE_MAX_POP = 1260;
 /** Size tiers past the capital: a great city (6) and a metropolis (7). */
 export const GREAT_CITY_POP = 450;
 export const METROPOLIS_POP = 850;
+/** Past this a Vorsk metropolis becomes an Iron Capital (tier 8), the largest towns of all. */
+export const IRON_CAPITAL_POP = 1500;
+/** The Vorsk build their cities to twice the usual size. */
+export const VORSK_POP_MUL = 2;
 /** Births across the whole world: this many people per window (3 minutes at normal speed). */
 export const BIRTHS_PER_WINDOW = 75;
 export const BIRTH_WINDOW = 5400;
@@ -299,7 +303,7 @@ export class Civ {
   }
 
   maxPop(c: number): number {
-    return BASE_MAX_POP * extra(PEOPLES[this.people[c]], "settlement") * (isGloam(this, c) ? GLOAM_POP_MUL : 1);
+    return BASE_MAX_POP * extra(PEOPLES[this.people[c]], "settlement") * (isGloam(this, c) ? GLOAM_POP_MUL : 1) * (this.people[c] === People.Vorsk ? VORSK_POP_MUL : 1);
   }
 
   dist(a: number, b: number): number {
@@ -608,7 +612,7 @@ export class Civ {
 
   spawnCitizen(c: number): number {
     const { world } = this;
-    const R = TOWN_R[Math.max(1, Math.min(7, this.tier[c]))] * 0.7;
+    const R = TOWN_R[Math.max(1, Math.min(8, this.tier[c]))] * 0.7;
     for (let k = 0; k < 8; k++) {
       const sx = this.x[c] + this.rng.range(-R, R);
       const sy = this.y[c] + this.rng.range(-R, R) * 0.8;
@@ -860,8 +864,9 @@ export class Civ {
   updateTier(c: number): void {
     const p = this.pop[c];
     // Hamlet, village, town, city; the largest city of a people is its capital; past 450 souls a
-    // town is a great city and past 850 a metropolis, whoever rules there.
-    let t = p < 15 ? 1 : p < 40 ? 2 : p < 100 ? 3 : p < GREAT_CITY_POP ? 4 : p < METROPOLIS_POP ? 6 : 7;
+    // town is a great city and past 850 a metropolis, whoever rules there. Only the Vorsk build
+    // past 1500, into an Iron Capital.
+    let t = p < 15 ? 1 : p < 40 ? 2 : p < 100 ? 3 : p < GREAT_CITY_POP ? 4 : p < METROPOLIS_POP ? 6 : p >= IRON_CAPITAL_POP && this.people[c] === People.Vorsk ? 8 : 7;
     if (t === 4 && p >= 150) {
       // The largest city of a people with 150+ souls is its capital.
       let largest = true;
@@ -1052,7 +1057,7 @@ export class Civ {
       if (!kinds.length) continue;
       const want = Math.min(4, this.tier[c]);
       // The herd grazes a pasture just outside the town (never among the houses).
-      const R = TOWN_R[Math.max(1, Math.min(7, this.tier[c]))] + 4;
+      const R = TOWN_R[Math.max(1, Math.min(8, this.tier[c]))] + 4;
       const pa = ((c * 2.399) % (Math.PI * 2));
       const px = this.x[c] + Math.cos(pa) * R;
       const py = this.y[c] + Math.sin(pa) * R * 0.8;

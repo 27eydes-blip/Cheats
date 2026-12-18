@@ -882,3 +882,18 @@ Every people flies its own jet fighter once its nation reaches the Modern Age (e
 - **War works**: two smokestacks behind the north wall, with red bands and smoke.
 - **Barbed wire**: a ring of iron posts and barbs around the whole fort, with a gap for the road.
 - Vorsk towns get a wider canvas margin (44 px a side, 56 px on top) to fit all of this.
+
+### Vorsk kremlins (a Russian look, all original)
+
+- **Tent roofs** (`tentRoof`): every tower wears a tall dark-green pointed tent roof with gilt ribs and a gold spike. The south towers get smaller ones so the town behind them shows.
+- **Swallowtail merlons**: forked teeth along the curtain wall in place of the iron spikes.
+- **Onion domes** (`onionDome`): the Council Hall carries a great gold dome with a gold spire and red lamp, plus blue, green and red domes. Some are striped with white. Big halls get four side domes.
+- **Chapels** (`vorskChapel`): white-walled chapels with a red roof band and one onion dome, set in gaps along the rows (45% of gaps of 8+ px).
+- **Gate clock**: a white clock face over the gate.
+- Every colour still comes from the Vorsk 16 plus the shared tones (gold from crop and glow, blues from water, greens from leaf). No real flags or emblems are used.
+
+### Iron Capital (tier 8, the Vorsk only)
+
+- The Vorsk max population is ×2 (`VORSK_POP_MUL`), so about 2,650.
+- Past 1,500 people (`IRON_CAPITAL_POP`), a Vorsk metropolis becomes an **Iron Capital**: tier 8, TIER_R 84 and TOWN_R 21, a bigger fortress with more rows. Other peoples still stop at Metropolis (tier 7).
+- All tier clamps now go to 8.

@@ -192,4 +192,18 @@ describe("the Vorsk", () => {
     expect(modelEra(civ, v, 0)).toBe(0); // their ships and tanks follow their era as usual
     expect(modelEra(civ, v, 2)).toBe(0);
   });
+
+  it("build cities twice as big, up to an Iron Capital that no one else can reach", () => {
+    const civ = makeCiv();
+    const v = civ.foundCity(People.Vorsk, 64, 20, 40);
+    const m = civ.foundCity(People.Mirefolk, 64, 100, 40);
+    expect(civ.maxPop(v)).toBeGreaterThan(2400);
+    expect(civ.maxPop(v)).toBeGreaterThan(civ.maxPop(m));
+    civ.pop[v] = civ.pop[m] = 1700;
+    civ.updateTier(v);
+    civ.updateTier(m);
+    expect(civ.tier[v]).toBe(8);
+    expect(civ.tier[m]).toBe(7);
+    expect(civ.chronicle.some((e) => e.text.includes("iron capital"))).toBe(true);
+  });
 });

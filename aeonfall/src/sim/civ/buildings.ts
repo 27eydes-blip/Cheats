@@ -86,7 +86,7 @@ export const BUILDINGS: BuildingDef[] = [
 export const BUILDING_INDEX: Record<string, number> = Object.fromEntries(BUILDINGS.map((b, i) => [b.key, i]));
 
 /** How many buildings a town of each tier may hold (it must grow to build more). */
-export const MAX_BUILDINGS = [0, 2, 5, 9, 14, 19, 24, 28];
+export const MAX_BUILDINGS = [0, 2, 5, 9, 14, 19, 24, 28, 28];
 
 /** Projects per year: a one-cost-unit job takes this share of a year at full strength. */
 const STEPS_PER_YEAR = 40; // CITY_PERIOD 30 ticks in a 1200-tick year
@@ -127,7 +127,7 @@ export function effects(civ: Civ, c: number): Required<Effect> {
 /** The next building town c wants, or -1. Deterministic: size first, then what its people like. */
 export function nextBuilding(civ: Civ, c: number): number {
   const tier = civ.tier[c];
-  if (buildingCount(civ.built[c]) >= MAX_BUILDINGS[Math.min(7, tier)]) return -1;
+  if (buildingCount(civ.built[c]) >= MAX_BUILDINGS[Math.min(8, tier)]) return -1;
   const S = PEOPLES[civ.people[c]].skills;
   const coastal = civ.harbor[c] >= 0;
   let best = -1;
@@ -197,7 +197,7 @@ export function buildingInfo(civ: Civ, c: number) {
   return {
     built: builtKeys(civ.built[c]).map((key) => ({ key, name: BUILDINGS[BUILDING_INDEX[key]].name, does: BUILDINGS[BUILDING_INDEX[key]].does })),
     building: project ? { key: project.key, name: project.name, done: Math.min(1, civ.buildDone[c]) } : null,
-    room: MAX_BUILDINGS[Math.min(7, civ.tier[c])],
+    room: MAX_BUILDINGS[Math.min(8, civ.tier[c])],
   };
 }
 

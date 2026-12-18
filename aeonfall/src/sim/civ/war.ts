@@ -226,7 +226,7 @@ function pickFront(civ: Civ, w: War): boolean {
   const dy = civ.y[a] - civ.y[b];
   const d = Math.hypot(dx, dy) || 1;
   const base = Math.atan2(dy, dx);
-  const R = TOWN_R[Math.max(1, Math.min(7, civ.tier[b]))];
+  const R = TOWN_R[Math.max(1, Math.min(8, civ.tier[b]))];
   w.fx = civ.x[b] + (dx / d) * Math.min(d * 0.5, R + 4);
   w.fy = civ.y[b] + (dy / d) * Math.min(d * 0.5, R + 4);
   found: for (const r of [R + 4, R + 7, R + 2, R + 10]) {

@@ -1042,6 +1042,18 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - Checks: full suite 228/228; a live run (seed vorsk-1, year 38, Bearfort) showed no errors.
 - Screenshots: `docs/screenshots/vorsk-towns.png` (all sizes) and `docs/screenshots/vorsk-fortress-phone.png` (live).
 
+## Vorsk kremlins and Iron Capitals ✅ (2026-12-18)
+
+- A more Russian look for Vorsk towns:
+  - green tent roofs with gold spires on every tower;
+  - forked battlements;
+  - a gold onion dome and coloured domes on the Council Hall;
+  - white onion-domed chapels around town;
+  - a clock over the gate.
+- Vorsk cities can grow much bigger: double max population and a new eighth size, the **Iron Capital** (1,500+ people), which only the Vorsk can reach.
+- Tests: the full suite is 229/229 (new: Iron Capital test). The palette test still passes with the domes.
+- Screenshots: `vorsk-towns.png`, `vorsk-iron-capital.png` (Metropolis vs Iron Capital) and `vorsk-kremlin-phone.png` (live, year 38, a Red Air overhead).
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

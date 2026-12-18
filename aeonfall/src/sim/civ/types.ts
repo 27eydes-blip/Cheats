@@ -28,7 +28,7 @@ export const enum Role {
   Force = 7,
 }
 
-export const TIER_NAMES = ["", "Hamlet", "Village", "Town", "City", "Capital", "Great City", "Metropolis"] as const;
+export const TIER_NAMES = ["", "Hamlet", "Village", "Town", "City", "Capital", "Great City", "Metropolis", "Iron Capital"] as const;
 
 /** Named factors of one city's attitude toward another. */
 export const enum Factor {

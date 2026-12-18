@@ -240,7 +240,7 @@ export class CityLayer {
       const { art } = this.art(c);
       const wx = c.x * TILE_PX;
       const wy = c.y * TILE_PX;
-      const R = TIER_R[Math.max(1, Math.min(7, c.tier))];
+      const R = TIER_R[Math.max(1, Math.min(8, c.tier))];
       out.push({
         id: c.id, ox: Math.round(wx - art.ax), oy: Math.round(wy - art.ay), cx: wx, cy: wy, hw: R * 1.1 + 6, hh: R + 8,
         footprints: art.footprints,
@@ -473,7 +473,7 @@ export class CityLayer {
       if (tb) {
         const bx = ox + tb.x * TILE_PX * z;
         const by = oy + tb.y * TILE_PX * z;
-        const r = Math.max(14 * dpr, TIER_R[Math.max(1, Math.min(7, tb.tier))] * TILE_PX * z * 0.75);
+        const r = Math.max(14 * dpr, TIER_R[Math.max(1, Math.min(8, tb.tier))] * TILE_PX * z * 0.75);
         ctx.lineWidth = Math.max(2, 3 * dpr);
         ctx.strokeStyle = "rgba(20,8,12,0.6)";
         ctx.beginPath();
@@ -576,7 +576,7 @@ export class CityLayer {
       let sy = oy + c.y * TILE_PX * z;
       if (sx < -100 || sy < -100 || sx > vw + 100 || sy > vh + 100) continue;
       // Just below the town's southern edge (the plan's vertical radius), or under the icon.
-      sy += near ? (TIER_R[Math.max(1, Math.min(7, c.tier))] * 0.9 + 6) * z : 4 * dpr;
+      sy += near ? (TIER_R[Math.max(1, Math.min(8, c.tier))] * 0.9 + 6) * z : 4 * dpr;
       const text = c.name;
       const tw = ctx.measureText(text).width;
       const [b1, b2] = PEOPLES[c.ruler].palette.banner;
