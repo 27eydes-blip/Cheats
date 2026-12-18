@@ -482,7 +482,7 @@ function scriptPanel(lead) {
   const sc = CFG.script;
   const key = String(lead.industry || '').trim().toLowerCase();
   const talk = sc.niches[key] || sc.niches[key + 's'] || sc.fallback;
-  const vals = { business: lead.business, owner: lead.owner || 'there', city: lead.city || 'your area', caller: ME.name.split(' ')[0], fromPrice: sc.fromPrice, ...talk };
+  const vals = { business: lead.business, owner: lead.owner || 'there', city: lead.city || 'your area', caller: ME.name.split(' ')[0], fromPrice: sc.fromPrice, setup: sc.setup, offer: sc.offer || '', ...talk };
   const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => (k in vals ? fill(String(vals[k])) : m));
   const lines = (arr, tip) => arr.map((t) => el('p', { class: tip ? 'say-tip' : null, text: fill(t) }));
   return el('aside', { class: 'panel script', 'aria-label': 'Call script' }, el('h2', { text: 'Call script' }),

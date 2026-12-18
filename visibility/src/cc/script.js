@@ -1,6 +1,7 @@
 // The call script shown beside the caller screen (Call tab). docs/call-script.md explains why each
-// part is there. Built for brand-new callers selling one thing: a free 15-minute walkthrough of
-// the free AI visibility check, with Sam and Tristan, booked on the Call tab calendar.
+// part is there. Built for brand-new callers selling one thing: a free 15-minute video call with
+// Sam and Tristan, booked on the Call tab calendar. Callers don't run the free check (owners only,
+// since Dec 2026), so nothing here mentions a check, a report or a finding about their website.
 //
 // Placeholders, filled in on screen from the lead and the caller's niche:
 //   {business} {owner} {city} {caller}
@@ -9,7 +10,9 @@
 //   {search}    what a customer asks an AI, e.g. "a dentist taking new patients"
 //   {hook}      one niche-specific sentence on why AI answers matter to them
 //   {question}  one niche-specific discovery question
-//   {fromPrice} the lowest monthly plan price, from PACKAGES in src/config.js
+//   {fromPrice} the lowest monthly plan price a client who signs now pays (PACKAGES, NEW_YEAR_RATE)
+//   {setup}     the lowest setup fee, from PACKAGES
+//   {offer}     one sentence on the New Year rate while it is on, empty after it ends
 //
 // What the research says (Gong's studies of millions of cold calls, and guides on calling small
 // offices), and how this script uses it:
@@ -17,7 +20,7 @@
 //     doubles success. "Did I catch you at a bad time?" is the worst opener measured.
 //   - Own that it is a cold call and ask for a little time ("permission-based" opener): about 5x
 //     the success of "bad time?".
-//   - Be specific to them (the free check's findings) and to their trade (the niche hook).
+//   - Be specific to their trade (the niche hook) and invite them to ask ChatGPT live.
 //   - Half of all objections are reflexive brush-offs ("not interested", "send me an email").
 //     Agree, ask one easy question, then offer the smallest next step. Our "test drive" is free.
 //   - At a front desk, do not pitch: ask for directions to the owner, honestly.
@@ -25,7 +28,7 @@
 // Never promise rankings or that an AI will recommend them. Always name the company. Honour
 // do-not-call requests at once.
 
-import { PACKAGES, monthlyNow } from "../config.js";
+import { PACKAGES, monthlyNow, NEW_YEAR_RATE, newYearRateOn } from "../config.js";
 
 export const CALL_STEPS = [
   {
@@ -33,8 +36,8 @@ export const CALL_STEPS = [
     tip: true,
     t: [
       "Check the pill on the lead card says OK to call.",
-      "If the lead shows a free check (the owners run it), pick the ONE finding you will mention.",
-      "Open your calendar in your head: have two real open times ready (tap Meeting booked to see them).",
+      "Look at the lead card for 10 seconds: what they do and their city. Never tell them you checked or tested their website.",
+      "Have two real open times ready (tap Meeting booked to see them). Holidays can't be booked.",
       "Stand up and smile. People hear it.",
     ],
   },
@@ -48,13 +51,13 @@ export const CALL_STEPS = [
   {
     h: "If the front desk asks what it's about",
     t: [
-      "Sure. We ran a free check on how {business} shows up when people ask ChatGPT or Google's AI for {search} in {city}. There are a couple of things worth fixing, and I'd like to share them with the owner. It takes about a minute. Is now OK, or when's the best time to catch them?",
+      "Sure. More people now ask ChatGPT or Google's AI for {search} in {city}, and we help local businesses show up in those answers. I'd like a minute with the owner to see if a free 15-minute look is worth it. Is now OK, or when's the best time to catch them?",
     ],
   },
   {
     h: "If the owner is out",
     t: [
-      "No problem. When's the best time to catch them? ... And what's their first name? ... Is there an email I can send the free report to, so they have it before I call back?",
+      "No problem. When's the best time to catch them? ... And what's their first name? ... Is there a better number to reach them on?",
       "Then log Callback with that time and their name. Thank them by name: front desks remember polite callers.",
     ],
   },
@@ -69,51 +72,52 @@ export const CALL_STEPS = [
     h: "Why you called (the hook)",
     t: [
       "{hook}",
-      "So I ran a free check on {business}'s website to see what those AI tools can actually read about you, and found a couple of things. The biggest one: [say ONE \"Say this\" line from the check, word for word].",
-      "Did you know about that?",
-    ],
-  },
-  {
-    h: "Two quick questions (then listen)",
-    t: [
-      "{question}",
+      "We're a small team that does the hands-on work so those AI tools can find and trust local businesses like {business}: your website, your Google listing, your reviews and your listings on other sites.",
       "Have you ever asked ChatGPT, or Google, who the best {pro} in {city} is?",
-      "Let them talk. Write what they say in the notes. Calls that book meetings are longer, not shorter.",
     ],
   },
   {
     h: "Try it live (only if they are curious)",
     t: [
       "Want to try it with me? Open ChatGPT on your phone and ask: \"Who's a good {pro} in {city}?\" ... What did it say?",
-      "If they are named: \"Nice, the walkthrough is about keeping it that way and making sure the details are right.\" If not: \"That's exactly what the walkthrough covers.\" AI answers change from day to day, so one answer is a snapshot, not a verdict.",
+      "If they are named: \"Nice, then it's about keeping it that way and making sure the details are right.\" If not: \"That's exactly what the 15 minutes is for.\" AI answers change from day to day, so one answer is a snapshot, not a verdict.",
     ],
   },
   {
-    h: "Book the walkthrough (ask with two times)",
+    h: "A quick question (then listen)",
     t: [
-      "Here's the easy next step. Sam and Tristan, who own the company, do a free 15-minute video walkthrough of your report. They'll show you what we found and what's worth fixing, even if you end up fixing it yourself. No pressure, and nobody will promise you rankings.",
+      "{question}",
+      "Let them talk. Write what they say in the notes. Calls that book meetings are longer, not shorter.",
+    ],
+  },
+  {
+    h: "Book the 15 minutes (ask with two times)",
+    t: [
+      "Here's the easy next step. Sam and Tristan, who own the company, do a free 15-minute video call. They'll look at how {business} shows up on ChatGPT and Google with you, and what's worth fixing, even if you end up fixing it yourself. No pressure, and nobody will promise you rankings.",
       "I've got [first open time] or [second open time]. Which works better?",
-      "Perfect. What's the best email for the video link and your report? ... (Read it back, letter by letter.)",
+      "Perfect. What's the best email for the video link? ... (Read it back, letter by letter.)",
+      "Before I let you go: do you make the call on this, or should a partner join too? How many locations do you have? And what's the one service you'd most like more {customers} for? (These go in the booking form.)",
       "Can you put it in your calendar now while I'm on the line? If anything comes up, just reply to the email and they'll move it.",
     ],
   },
   {
     h: "If it's a no",
     t: [
-      "Two no's means no. \"No problem at all. Can I email you the free report so you have it?\" Get the email, thank them, and end the call. A friendly no today can be a yes in three months.",
+      "Two no's means no. \"No problem at all. If you ever want to look, everything is on gleydemarketing.com.\" Thank them and end the call. A friendly no today can be a yes in three months.",
     ],
   },
   {
     h: "Voicemail (under 20 seconds, only after a few tries)",
     t: [
-      "Hi {owner}, this is {caller} with Gleyde Marketing. I ran a free check on how {business} shows up when people ask AI assistants for {search} in {city}, and found a couple of things worth fixing. Call me back, or reply to my email and I'll send the report. Thanks!",
+      "Hi {owner}, this is {caller} with Gleyde Marketing. More people now ask AI assistants for {search} in {city}, and we help local businesses show up in those answers. I'd love 15 minutes to show you how. Call me back at [your number], or look us up at gleydemarketing.com. Thanks!",
     ],
   },
   {
     h: "Never say",
     tip: true,
     t: [
-      "Never promise rankings, page one, or that ChatGPT or Google will recommend them. Never say we work with or for Google or OpenAI. Never pretend to be a customer, to know the owner, or to be calling about their account. Never say anything the check did not find.",
+      "Never promise rankings, page one, or that ChatGPT or Google will recommend them. Never say we work with or for Google or OpenAI. Never pretend to be a customer, to know the owner, or to be calling about their account. Never say you checked, tested or found a problem with their website.",
+      "Only quote the prices in the \"How much does it cost?\" answer. Never discount, make up a deal, or call the New Year rate a \"founding\" price.",
       "If anyone asks not to be called again: \"Sorry for the interruption, I'll take you off our list right now.\" Tap Do not call and end the call. No pitch, no \"but\".",
     ],
   },
@@ -127,22 +131,22 @@ export const OBJECTIONS = [
     a: [
       "Totally fair, I did call out of the blue. Can I ask, is that because you're busy enough right now, or because someone already handles your online stuff?",
       "Busy enough: \"Good problem to have. Most owners still want to know what AI says about them, since that's where new {customers} are starting to look. It's 15 minutes, free. [time] or [time]?\" Someone handles it: use the \"marketing guy\" answer.",
-      "Second no: offer to email the report and end politely.",
+      "Second no: thank them, mention gleydemarketing.com, and end politely.",
     ],
   },
   {
-    q: "\"Just send me an email.\"",
+    q: "\"Just send me an email.\" / \"Send me some info.\"",
     a: [
-      "Happy to. What's the best email? ... (Read it back.)",
-      "The report has a lot in it, so most owners like Sam or Tristan to walk them through it. How about I hold [time] for 15 minutes, and if the report doesn't look useful, just reply and cancel?",
-      "Only say an email is coming if you have their address.",
+      "Happy to point you there. Everything is on gleydemarketing.com, including a sample report and our plans.",
+      "Honestly, most owners find 15 minutes with Sam or Tristan quicker than reading. How about I hold [time], and if it doesn't look useful, just reply to the invite and cancel?",
+      "Never promise an email you can't send.",
     ],
   },
   {
     q: "\"We already have a marketing guy / an agency / SEO.\"",
     a: [
       "That's great, then you already know this stuff matters. Out of curiosity, has your marketing person talked with you about what ChatGPT and Google's AI answers say about {business}?",
-      "(Usually no. It's new.) \"Most haven't yet. The walkthrough is a free second opinion, and you can hand the report straight to them. Want them on the call too?\"",
+      "(Usually no. It's new.) \"Most haven't yet. The 15 minutes is a free second opinion you can pass straight to them. Want them on the call too?\"",
       "Never criticise their current provider.",
     ],
   },
@@ -156,32 +160,32 @@ export const OBJECTIONS = [
   {
     q: "\"How much does it cost?\"",
     a: [
-      "The check and the walkthrough are free. If you want us to do the work, plans start at {fromPrice} a month plus a setup fee, and they're listed on our website. Honestly, whether you need anything at all is what the 15 minutes is for. [time] or [time]?",
-      "Never discount or make up a deal. Sam and Tristan handle pricing.",
+      "The 15-minute call is free. If you want us to do the work, plans start at {fromPrice} a month plus a one-time {setup} setup fee, with no minimum term.{offer} Honestly, whether you need anything at all is what the 15 minutes is for. [time] or [time]?",
+      "Plans and prices are on gleydemarketing.com. Sam and Tristan go over which plan fits on the call.",
     ],
   },
   {
     q: "\"Who is this?\" / \"How did you get my number?\"",
     a: [
-      "I'm {caller} with Gleyde Marketing. We help local businesses show up when people ask AI assistants who to call. Your number came from public business listings, and the free check only looked at your public website. If you'd rather not hear from us, I'll take you off our list right now.",
+      "I'm {caller} with Gleyde Marketing. We help local businesses show up when people ask AI assistants who to call. Your number came from public business listings. If you'd rather not hear from us, I'll take you off our list right now.",
     ],
   },
   {
     q: "\"We get all our work from referrals.\"",
     a: [
-      "That's the best kind of business. These days, even a referral usually looks you up before they call, and more of them ask an AI. If the answer is wrong or names someone else, that referral can go cold. The walkthrough just shows you what they'd see. [time] or [time]?",
+      "That's the best kind of business. These days, even a referral usually looks you up before they call, and more of them ask an AI. If the answer is wrong or names someone else, that referral can go cold. The 15 minutes just shows you what they'd see. [time] or [time]?",
     ],
   },
   {
     q: "\"My customers don't use ChatGPT.\" / \"AI is a fad.\"",
     a: [
-      "Could be, for your {customers}. The good news is the fixes are the same things that help regular Google search and your Google listing, so nothing is wasted either way. Want to see what the check found?",
+      "Could be, for your {customers}. The good news is the fixes are the same things that help regular Google search and your Google listing, so nothing is wasted either way. Worth 15 free minutes to see where you stand?",
     ],
   },
   {
     q: "\"We already show up / we're number one on Google.\"",
     a: [
-      "Love that. Then the walkthrough is about keeping it, and making sure the details AI gives out, like your hours and phone number, are right. Have you checked what it says about you lately?",
+      "Love that. Then the 15 minutes is about keeping it, and making sure the details AI gives out, like your hours and phone number, are right. Have you checked what it says about you lately?",
     ],
   },
   {
@@ -194,14 +198,14 @@ export const OBJECTIONS = [
   {
     q: "\"We tried marketing before and got burned.\"",
     a: [
-      "I'm sorry, that's frustrating, and you're right to be careful. That's why the first step is free: the report shows exactly what we found, and Sam and Tristan will tell you if it's something you can fix yourself. Nothing to sign on the call, and our plans have no minimum term.",
+      "I'm sorry, that's frustrating, and you're right to be careful. That's why the first step is a free 15-minute call, and Sam and Tristan will tell you honestly if it's something you can fix yourself. Nothing to sign on the call, and our plans have no minimum term.",
       "Let Sam and Tristan explain the details; don't guess.",
     ],
   },
   {
     q: "\"Can you guarantee I'll show up in ChatGPT?\"",
     a: [
-      "No, and I'd be careful with anyone who says they can. The AI companies decide what to show, and answers change. What we promise is the work: the fixes in your report, done and reported every month.",
+      "No, and I'd be careful with anyone who says they can. The AI companies decide what to show, and answers change. What we promise is the work: the fixes done, checked and reported to you.",
     ],
   },
   {
@@ -292,11 +296,22 @@ export const NICHE_DEFAULT = n("business like yours", "customers", "a business l
   "More customers now ask ChatGPT or Google's AI \"who's the best near me?\" before they call anyone, and the answer usually names just a few businesses.",
   "How do most new customers find you today?");
 
-// Prices are never typed into the script: they come from PACKAGES (src/config.js).
+// Prices are never typed into the script: they come from PACKAGES and NEW_YEAR_RATE (src/config.js).
 // During the New Year rate the lowest price is that rate (monthlyNow), so the script is built per request.
+const usd = (n) => `$${n.toLocaleString("en-US")}`;
 export const fromPrice = (now = Date.now()) => {
   const monthly = PACKAGES.map((p) => monthlyNow(p, now)).filter(Number.isFinite);
-  return monthly.length ? `$${Math.min(...monthly).toLocaleString("en-US")}` : "a monthly fee";
+  return monthly.length ? usd(Math.min(...monthly)) : "a monthly fee";
+};
+export const setupPrice = () => {
+  const setup = PACKAGES.map((p) => p.setup).filter(Number.isFinite);
+  return setup.length ? usd(Math.min(...setup)) : "a";
+};
+// After the price line: the New Year rate while it is on (and the full price it replaces), nothing after.
+export const offerLine = (now = Date.now()) => {
+  if (!newYearRateOn(now)) return "";
+  const full = PACKAGES.map((p) => p.monthly).filter(Number.isFinite);
+  return ` That's our New Year rate: sign up by ${NEW_YEAR_RATE.endsLabel} and you keep that price for as long as you stay with us.${full.length ? ` After that, plans start at ${usd(Math.min(...full))}.` : ""}`;
 };
 export const FROM_PRICE = fromPrice();
 
@@ -306,5 +321,7 @@ export const CALL_SCRIPT = {
   niches: NICHE_TALK,
   fallback: NICHE_DEFAULT,
   fromPrice: FROM_PRICE,
+  setup: setupPrice(),
+  offer: offerLine(),
 };
-export const callScript = (now = Date.now()) => ({ ...CALL_SCRIPT, fromPrice: fromPrice(now) });
+export const callScript = (now = Date.now()) => ({ ...CALL_SCRIPT, fromPrice: fromPrice(now), offer: offerLine(now) });

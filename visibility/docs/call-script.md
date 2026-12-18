@@ -6,20 +6,20 @@ The Call tab in the Command Center shows this script beside each lead, filled in
 
 - **Say who you are and why you are calling, right away.** In Gong's study of hundreds of millions of cold calls, stating the reason for the call roughly doubled the success rate. "Did I catch you at a bad time?" was the worst opener measured (about 2% success).
 - **Own the cold call and ask for 30 seconds.** The "permission-based" opener ("this is a cold call, can I take 30 seconds to tell you why I called?") scored about 11%, five times "bad time?".
-- **Be specific.** Every call leads with one true finding from the free check, and a line written for their trade.
+- **Be specific.** Every call uses a line written for their trade, and invites the owner to ask ChatGPT about their own city. Callers don't run the free check (owners only), so never say you checked or found anything on their website.
 - **Do not pitch the front desk.** Ask them for directions to the owner, politely and honestly, and get a name and a time.
-- **Sell the free test drive, not the plan.** The only goal is a free 15-minute walkthrough with Sam and Tristan. Ask with two specific times, then confirm the email before hanging up.
+- **Sell the free test drive, not the plan.** The only goal is a free 15-minute video call with Sam and Tristan. Ask with two specific times, confirm the email, and get what the booking form needs before hanging up.
 - **Let them talk.** Successful cold calls are about twice as long as failed ones.
 
 Sources: [Gong: best and worst cold call openers](https://www.gong.io/blog/the-best-and-worst-cold-call-openers-backed-by-data-from-300m-calls), [Gong: cold call stats](https://www.gong.io/blog/cold-call-stats), [Gong: top cold call objections](https://www.gong.io/blog/we-found-the-top-objections-across-300m-cold-calls-heres-how-to-handle-them-all), [Kixie: calling medical and dental practices past the front desk](https://www.kixie.com/sales-blog/cold-calling-medical-dental-practices/).
 
-Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search}, {hook} and {question} come from the niche table at the end; {fromPrice} is the lowest monthly plan in `src/config.js`.
+Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search}, {hook} and {question} come from the niche table at the end; {fromPrice} is the lowest monthly price a client who signs today pays, {setup} the setup fee, and {offer} a sentence on the New Year rate that disappears after it ends, all from `src/config.js`.
 
 ## Before you dial (20 seconds)
 
 - Check the pill on the lead card says OK to call.
-- If the lead shows a free check (the owners run it), pick the ONE finding you will mention.
-- Open your calendar in your head: have two real open times ready (tap Meeting booked to see them).
+- Look at the lead card for 10 seconds: what they do and their city. Never tell them you checked or tested their website.
+- Have two real open times ready (tap Meeting booked to see them). Holidays can't be booked.
 - Stand up and smile. People hear it.
 
 ## If the front desk answers
@@ -30,11 +30,11 @@ Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search
 
 ## If the front desk asks what it's about
 
-> Sure. We ran a free check on how {business} shows up when people ask ChatGPT or Google's AI for {search} in {city}. There are a couple of things worth fixing, and I'd like to share them with the owner. It takes about a minute. Is now OK, or when's the best time to catch them?
+> Sure. More people now ask ChatGPT or Google's AI for {search} in {city}, and we help local businesses show up in those answers. I'd like a minute with the owner to see if a free 15-minute look is worth it. Is now OK, or when's the best time to catch them?
 
 ## If the owner is out
 
-> No problem. When's the best time to catch them? ... And what's their first name? ... Is there an email I can send the free report to, so they have it before I call back?
+> No problem. When's the best time to catch them? ... And what's their first name? ... Is there a better number to reach them on?
 
 > Then log Callback with that time and their name. Thank them by name: front desks remember polite callers.
 
@@ -48,45 +48,46 @@ Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search
 
 > {hook}
 
-> So I ran a free check on {business}'s website to see what those AI tools can actually read about you, and found a couple of things. The biggest one: [say ONE "Say this" line from the check, word for word].
-
-> Did you know about that?
-
-## Two quick questions (then listen)
-
-> {question}
+> We're a small team that does the hands-on work so those AI tools can find and trust local businesses like {business}: your website, your Google listing, your reviews and your listings on other sites.
 
 > Have you ever asked ChatGPT, or Google, who the best {pro} in {city} is?
-
-> Let them talk. Write what they say in the notes. Calls that book meetings are longer, not shorter.
 
 ## Try it live (only if they are curious)
 
 > Want to try it with me? Open ChatGPT on your phone and ask: "Who's a good {pro} in {city}?" ... What did it say?
 
-> If they are named: "Nice, the walkthrough is about keeping it that way and making sure the details are right." If not: "That's exactly what the walkthrough covers." AI answers change from day to day, so one answer is a snapshot, not a verdict.
+> If they are named: "Nice, then it's about keeping it that way and making sure the details are right." If not: "That's exactly what the 15 minutes is for." AI answers change from day to day, so one answer is a snapshot, not a verdict.
 
-## Book the walkthrough (ask with two times)
+## A quick question (then listen)
 
-> Here's the easy next step. Sam and Tristan, who own the company, do a free 15-minute video walkthrough of your report. They'll show you what we found and what's worth fixing, even if you end up fixing it yourself. No pressure, and nobody will promise you rankings.
+> {question}
+
+> Let them talk. Write what they say in the notes. Calls that book meetings are longer, not shorter.
+
+## Book the 15 minutes (ask with two times)
+
+> Here's the easy next step. Sam and Tristan, who own the company, do a free 15-minute video call. They'll look at how {business} shows up on ChatGPT and Google with you, and what's worth fixing, even if you end up fixing it yourself. No pressure, and nobody will promise you rankings.
 
 > I've got [first open time] or [second open time]. Which works better?
 
-> Perfect. What's the best email for the video link and your report? ... (Read it back, letter by letter.)
+> Perfect. What's the best email for the video link? ... (Read it back, letter by letter.)
+
+> Before I let you go: do you make the call on this, or should a partner join too? How many locations do you have? And what's the one service you'd most like more {customers} for? (These go in the booking form.)
 
 > Can you put it in your calendar now while I'm on the line? If anything comes up, just reply to the email and they'll move it.
 
 ## If it's a no
 
-> Two no's means no. "No problem at all. Can I email you the free report so you have it?" Get the email, thank them, and end the call. A friendly no today can be a yes in three months.
+> Two no's means no. "No problem at all. If you ever want to look, everything is on gleydemarketing.com." Thank them and end the call. A friendly no today can be a yes in three months.
 
 ## Voicemail (under 20 seconds, only after a few tries)
 
-> Hi {owner}, this is {caller} with Gleyde Marketing. I ran a free check on how {business} shows up when people ask AI assistants for {search} in {city}, and found a couple of things worth fixing. Call me back, or reply to my email and I'll send the report. Thanks!
+> Hi {owner}, this is {caller} with Gleyde Marketing. More people now ask AI assistants for {search} in {city}, and we help local businesses show up in those answers. I'd love 15 minutes to show you how. Call me back at [your number], or look us up at gleydemarketing.com. Thanks!
 
 ## Never say
 
-- Never promise rankings, page one, or that ChatGPT or Google will recommend them. Never say we work with or for Google or OpenAI. Never pretend to be a customer, to know the owner, or to be calling about their account. Never say anything the check did not find.
+- Never promise rankings, page one, or that ChatGPT or Google will recommend them. Never say we work with or for Google or OpenAI. Never pretend to be a customer, to know the owner, or to be calling about their account. Never say you checked, tested or found a problem with their website.
+- Only quote the prices in the "How much does it cost?" answer. Never discount, make up a deal, or call the New Year rate a "founding" price.
 - If anyone asks not to be called again: "Sorry for the interruption, I'll take you off our list right now." Tap Do not call and end the call. No pitch, no "but".
 
 ## Lines for each niche
