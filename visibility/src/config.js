@@ -239,12 +239,13 @@ export const LEAD_AUTOFILL = {
   // runs daily until the pool is full (about a week for the whole US). The Worker enforces it per UTC day,
   // so extra runs are safe.
   maxPerDay: 200000,
-  // and never more than this many D1 row writes a day (counted from what D1 reports). 1,000,000 a day is at
-  // most 30,000,000 a month, so the lead job alone can never go past the 50,000,000 the plan includes.
-  maxWritesPerDay: 1000000,
-  // stop adding once the database is this big (Paid limit: 10 GB a database, 5 GB stored included for the
-  // account; the full US pool is about 390 MB)
-  maxDbMB: 4000,
+  // and never more than this many D1 row writes a day (counted from what D1 reports). Tristan 2026-12-18:
+  // stay under 50% of Cloudflare's limits so callers can always do everything. 800,000 a day is at most
+  // 24,800,000 a month, under half of the 50,000,000 the plan includes.
+  maxWritesPerDay: 800000,
+  // stop adding once the database is this big: half of the 5 GB stored the plan includes (a database can
+  // hold 10 GB; the full US pool is about 390 MB)
+  maxDbMB: 2500,
   minConfidence: 0.7,
   // the only job allowed to send businesses (GitHub Actions OIDC sign-in, checked in src/cc/autofill.js)
   github: { repository: '27eydes-blip/Cheats', workflow: '.github/workflows/visibility-leads.yml', audience: 'gleydemarketing-leads-sync' },
