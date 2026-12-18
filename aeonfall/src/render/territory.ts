@@ -15,6 +15,9 @@ const COLORS = [
   "#c8c8d8", "#8a5a34", "#5a6ae8", "#a8e05a", "#e85a8a", "#2ab07a", "#d0a040", "#6a4ad0",
 ];
 
+/** The Vorsk border and country colour (the People's Liberation Army of the North). */
+export const VORSK_RED = "#d0141c";
+
 /** Sub-cells per tile. */
 const SUB = 2;
 
@@ -110,7 +113,14 @@ export class Territory {
         this.colorOf.set(id, "#e8203a");
         continue;
       }
-      this.colorOf.set(id, COLORS[((id % 997) * 7 + c.ruler * 3) % COLORS.length]);
+      // The Vorsk state always flies deep red; no one else takes the red from the list.
+      if (c.ruler === People.Vorsk) {
+        this.colorOf.set(id, VORSK_RED);
+        continue;
+      }
+      let k = ((id % 997) * 7 + c.ruler * 3) % COLORS.length;
+      if (COLORS[k] === "#e84a4a") k = (k + 1) % COLORS.length;
+      this.colorOf.set(id, COLORS[k]);
     }
     this.paint();
   }

@@ -1071,6 +1071,10 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
 - The first three Vorsk towns are Krovavsk, Kostigrad and Krovograd. A lost name passes to the next new town.
 - A test covers it. Screenshot: `docs/screenshots/vorsk-krovavsk-phone.png`.
 
+## Red Vorsk borders ✅ (2026-12-18)
+
+- The border and territory around Vorsk towns are now deep red instead of a random list colour such as blue. No other country takes the plain red. Screenshot: `docs/screenshots/vorsk-red-border-phone.png`.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

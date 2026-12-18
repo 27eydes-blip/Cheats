@@ -920,3 +920,8 @@ Every people flies its own jet fighter once its nation reaches the Modern Age (e
 - The first Vorsk towns are always **Krovavsk**, **Kostigrad** and **Krovograd**, in that order. They come from `phonemes.named`, which reserves name seeds 0, 1 and 2 (see `freshNameSeed`).
 - If a named town is lost, the next new Vorsk town takes its name.
 - Later towns use the generator, which now also has the starts "Krov" and "Kost".
+
+### Vorsk border colour
+
+- The Vorsk country's border and territory tint are always deep red (`VORSK_RED` #d0141c in render/territory.ts). The same colour is used for its rankings chip, war chips and military units.
+- No other country draws the plain red (#e84a4a) from the shared list, so the Vorsk red stays distinct. The Outer Rim keeps its own brighter red.
