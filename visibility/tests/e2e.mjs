@@ -305,11 +305,11 @@ try {
   log('game: first booking levels up with a pop-up (no badges or ranks)');
   await caller.waitForSelector('.levelup-card');
   await caller.waitForTimeout(700);
-  assert.match(await caller.textContent('.levelup-card'), /Audits booked: level 2/);
+  assert.match(await caller.textContent('.levelup-card'), /Meetings booked: level 2/);
   assert.ok(!/Badge|rank/i.test(await caller.textContent('.levelup-card')), 'no badge or rank lines');
   await caller.screenshot({ path: out + 'cc-levelup.png' });
   await caller.click('.levelup-card >> text=Keep going');
-  assert.match(await caller.textContent('.game-strip'), /Lv 2\s*Audits booked/);
+  assert.match(await caller.textContent('.game-strip'), /Lv 2\s*Meetings booked/);
   assert.ok(!/Rookie|XP/.test(await caller.textContent('.game-strip')), 'no XP rank on the Call screen');
   await caller.waitForFunction((n) => { const h = document.querySelector('#lead-name'); return h && h.textContent !== n; }, leadName);
   log('caller marks no answer, then the leaderboard shows the calls');
@@ -479,7 +479,7 @@ try {
   await caller.goto(url + '/team/#/home');
   await caller.waitForSelector('#start-calling');
   const ch = await caller.textContent('#view');
-  assert.match(ch, /Dials/); assert.match(ch, /Your upcoming audits/); assert.match(ch, /Earnings/); assert.match(ch, /Your goal this week/); assert.match(ch, /Your week/);
+  assert.match(ch, /Dials/); assert.match(ch, /Your upcoming meetings/); assert.match(ch, /Earnings/); assert.match(ch, /Your goal this week/); assert.match(ch, /Your week/);
   assert.ok(!/Bo Chen|Team goal|leaderboard/i.test(ch), "caller home shows nothing about anyone else");
   // Join our Discord: on Home for signed-in users, opens in a new tab, and hides once they say they have joined
   const dj = caller.locator('#join-discord a.btn');

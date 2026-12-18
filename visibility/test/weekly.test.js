@@ -74,21 +74,22 @@ test('weekly numbers: dials, booked, held, closes and money in, test account lef
   const d = await weeklyData(env, NOW);
   assert.equal(d.label, 'Mon, Dec 7 to Sun, Dec 13');
   const w = d.week;
-  assert.deepEqual([w.dials, w.conversations, w.booked, w.bookedWebsite, w.canceled, w.held, w.noShows, w.unmarked, w.closes], [6, 2, 4, 1, 1, 1, 1, 1, 1]);
+  assert.deepEqual([w.dials, w.conversations, w.booked, w.bookedWebsite, w.canceled, w.held, w.noShows, w.unmarked, w.closes], [6, 2, 3, 1, 1, 1, 1, 1, 1]);
   assert.equal(w.newMrrCents, 200000);
   assert.equal(w.newSetupCents, 100000);
   assert.equal(w.moneyInCents, 100000);
   assert.equal(d.prev.dials, 3);
-  assert.deepEqual(w.callers.map((c) => [c.name, c.dials, c.conversations, c.booked, c.held, c.closes]), [['Alex <Caller>', 4, 2, 2, 1, 1], ['Bo Caller', 2, 0, 1, 0, 0]]);
+  assert.deepEqual(w.callers.map((c) => [c.name, c.dials, c.conversations, c.booked, c.held, c.closes]), [['Alex <Caller>', 4, 2, 2, 1, 1], ['Bo Caller', 2, 0, 0, 0, 0]]);
   assert.ok(!JSON.stringify(d).includes('Tristan Test'), 'the test account is not in the email');
 });
 
 test('weekly email: subject, comparisons, escaped names, link', async () => {
   const { env } = await setup();
   const m = weeklyEmail(await weeklyData(env, NOW), BASE);
-  assert.equal(m.subject, 'Weekly numbers, Mon, Dec 7 to Sun, Dec 13: 6 dials, 4 booked, 1 closed, $1,000 in');
+  assert.equal(m.subject, 'Weekly numbers, Mon, Dec 7 to Sun, Dec 13: 6 dials, 3 booked, 1 closed, $1,000 in');
   assert.match(m.text, /Dials: 6 \(up 3 from 3\)/);
   assert.match(m.text, /Money in: \$1,000 \(up \$1,000 from \$0\)/);
+  assert.match(m.text, /1 more meeting was booked that week and then canceled \(not counted above\)/);
   assert.match(m.text, /1 past meeting still needs held or no-show marked/);
   assert.match(m.text, /Alex <Caller>: 4 dials, 2 conversations, 2 booked, 1 held, 1 closed/);
   assert.ok(m.html.includes('Alex &lt;Caller&gt;') && !m.html.includes('Alex <Caller>'), 'names are escaped in HTML');
