@@ -7,7 +7,7 @@ Rules for every objection:
 1. **Agree with what's true.** About half of all objections are reflexive brush-offs ("not interested", "send me something"). Agreeing lowers the guard.
 2. **Answer in one or two sentences, then ask one question.** Do not lecture.
 3. **Offer the smallest next step:** the free 15-minute call, or gleydemarketing.com.
-4. **Never invent a fact to win.** If you don't know, say "Sam and Tristan can answer that on the call."
+4. **Never invent a fact to win.** If you don't know, say "Our team can answer that on the call."
 5. **Two no's means no.** Thank them, mention gleydemarketing.com, end the call. If they ask not to be called, tap **Do not call**.
 
 ### "Not interested."
@@ -20,9 +20,9 @@ Rules for every objection:
 
 ### "Just send me an email." / "Send me some info."
 
-> Happy to point you there. Everything is on gleydemarketing.com, including a sample report and our plans.
+> Happy to point you there. Everything is on gleydemarketing.com, including a sample report.
 
-> Honestly, most owners find 15 minutes with Sam or Tristan quicker than reading. How about I hold [time], and if it doesn't look useful, just reply to the invite and cancel?
+> Honestly, most owners find 15 minutes with our team quicker than reading. How about I hold [time], and if it doesn't look useful, just reply to the invite and cancel?
 
 > Never promise an email you can't send.
 
@@ -42,9 +42,9 @@ Rules for every objection:
 
 ### "How much does it cost?"
 
-> The 15-minute call is free. If you want us to do the work, plans start at {fromPrice} a month plus a one-time {setup} setup fee, with no minimum term.{offer} Honestly, whether you need anything at all is what the 15 minutes is for. [time] or [time]?
+> Fair question. The 15-minute call is free. The price depends on what you'd want done, so our team goes over that with you on the call, and whether you need anything at all. [time] or [time]?
 
-> Plans and prices are on gleydemarketing.com. Sam and Tristan go over which plan fits on the call.
+> Never say a number, even a range. If they push: "I honestly couldn't tell you without knowing what you'd want done. That's exactly what the call is for."
 
 ### "Who is this?" / "How did you get my number?"
 
@@ -70,9 +70,9 @@ Rules for every objection:
 
 ### "We tried marketing before and got burned."
 
-> I'm sorry, that's frustrating, and you're right to be careful. That's why the first step is a free 15-minute call, and Sam and Tristan will tell you honestly if it's something you can fix yourself. Nothing to sign on the call, and our plans have no minimum term.
+> I'm sorry, that's frustrating, and you're right to be careful. That's why the first step is a free 15-minute call, and our team will tell you honestly if it's something you can fix yourself. Nothing to sign on the call, and our plans have no minimum term.
 
-> Let Sam and Tristan explain the details; don't guess.
+> Let our team explain the details on the call; don't guess.
 
 ### "Can you guarantee I'll show up in ChatGPT?"
 

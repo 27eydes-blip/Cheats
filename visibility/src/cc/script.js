@@ -1,6 +1,7 @@
 // The call script shown beside the caller screen (Call tab). docs/call-script.md explains why each
 // part is there. Built for brand-new callers selling one thing: a free 15-minute video call with
-// Sam and Tristan, booked on the Call tab calendar. Callers don't run the free check (owners only,
+// our team, booked on the Call tab calendar. Callers never say a price or name the owners
+// (Tristan, Dec 18 2026): price depends on the work and is covered on the call. Callers don't run the free check (owners only,
 // since Dec 2026), so nothing here mentions a check, a report or a finding about their website.
 //
 // Placeholders, filled in on screen from the lead and the caller's niche:
@@ -10,9 +11,7 @@
 //   {search}    what a customer asks an AI, e.g. "a dentist taking new patients"
 //   {hook}      one niche-specific sentence on why AI answers matter to them
 //   {question}  one niche-specific discovery question
-//   {fromPrice} the lowest monthly plan price a client who signs now pays (PACKAGES, NEW_YEAR_RATE)
-//   {setup}     the lowest setup fee, from PACKAGES
-//   {offer}     one sentence on the New Year rate while it is on, empty after it ends
+//   {fromPrice} the lowest monthly plan price (kept for the API, not used in any line: callers don't say prices)
 //
 // What the research says (Gong's studies of millions of cold calls, and guides on calling small
 // offices), and how this script uses it:
@@ -28,7 +27,7 @@
 // Never promise rankings or that an AI will recommend them. Always name the company. Honour
 // do-not-call requests at once.
 
-import { PACKAGES, monthlyNow, NEW_YEAR_RATE, newYearRateOn } from "../config.js";
+import { PACKAGES, monthlyNow } from "../config.js";
 
 export const CALL_STEPS = [
   {
@@ -93,7 +92,7 @@ export const CALL_STEPS = [
   {
     h: "Book the 15 minutes (ask with two times)",
     t: [
-      "Here's the easy next step. Sam and Tristan, who own the company, do a free 15-minute video call. They'll look at how {business} shows up on ChatGPT and Google with you, and what's worth fixing, even if you end up fixing it yourself. No pressure, and nobody will promise you rankings.",
+      "Here's the easy next step. One of our team does a free 15-minute video call with you. They'll look at how {business} shows up on ChatGPT and Google with you, and what's worth fixing, even if you end up fixing it yourself. No pressure, and nobody will promise you rankings.",
       "I've got [first open time] or [second open time]. Which works better?",
       "Perfect. What's the best email for the video link? ... (Read it back, letter by letter.)",
       "Before I let you go: do you make the call on this, or should a partner join too? How many locations do you have? And what's the one service you'd most like more {customers} for? (These go in the booking form.)",
@@ -117,7 +116,7 @@ export const CALL_STEPS = [
     tip: true,
     t: [
       "Never promise rankings, page one, or that ChatGPT or Google will recommend them. Never say we work with or for Google or OpenAI. Never pretend to be a customer, to know the owner, or to be calling about their account. Never say you checked, tested or found a problem with their website.",
-      "Only quote the prices in the \"How much does it cost?\" answer. Never discount, make up a deal, or call the New Year rate a \"founding\" price.",
+      "Never say a price, a plan or a deal. What it costs depends on what they want done, and that's covered on the 15-minute call. Never name the owners: say \"our team\".",
       "If anyone asks not to be called again: \"Sorry for the interruption, I'll take you off our list right now.\" Tap Do not call and end the call. No pitch, no \"but\".",
     ],
   },
@@ -137,8 +136,8 @@ export const OBJECTIONS = [
   {
     q: "\"Just send me an email.\" / \"Send me some info.\"",
     a: [
-      "Happy to point you there. Everything is on gleydemarketing.com, including a sample report and our plans.",
-      "Honestly, most owners find 15 minutes with Sam or Tristan quicker than reading. How about I hold [time], and if it doesn't look useful, just reply to the invite and cancel?",
+      "Happy to point you there. Everything is on gleydemarketing.com, including a sample report.",
+      "Honestly, most owners find 15 minutes with our team quicker than reading. How about I hold [time], and if it doesn't look useful, just reply to the invite and cancel?",
       "Never promise an email you can't send.",
     ],
   },
@@ -160,8 +159,8 @@ export const OBJECTIONS = [
   {
     q: "\"How much does it cost?\"",
     a: [
-      "The 15-minute call is free. If you want us to do the work, plans start at {fromPrice} a month plus a one-time {setup} setup fee, with no minimum term.{offer} Honestly, whether you need anything at all is what the 15 minutes is for. [time] or [time]?",
-      "Plans and prices are on gleydemarketing.com. Sam and Tristan go over which plan fits on the call.",
+      "Fair question. The 15-minute call is free. The price depends on what you'd want done, so our team goes over that with you on the call, and whether you need anything at all. [time] or [time]?",
+      "Never say a number, even a range. If they push: \"I honestly couldn't tell you without knowing what you'd want done. That's exactly what the call is for.\"",
     ],
   },
   {
@@ -198,8 +197,8 @@ export const OBJECTIONS = [
   {
     q: "\"We tried marketing before and got burned.\"",
     a: [
-      "I'm sorry, that's frustrating, and you're right to be careful. That's why the first step is a free 15-minute call, and Sam and Tristan will tell you honestly if it's something you can fix yourself. Nothing to sign on the call, and our plans have no minimum term.",
-      "Let Sam and Tristan explain the details; don't guess.",
+      "I'm sorry, that's frustrating, and you're right to be careful. That's why the first step is a free 15-minute call, and our team will tell you honestly if it's something you can fix yourself. Nothing to sign on the call, and our plans have no minimum term.",
+      "Let our team explain the details on the call; don't guess.",
     ],
   },
   {
@@ -298,20 +297,9 @@ export const NICHE_DEFAULT = n("business like yours", "customers", "a business l
 
 // Prices are never typed into the script: they come from PACKAGES and NEW_YEAR_RATE (src/config.js).
 // During the New Year rate the lowest price is that rate (monthlyNow), so the script is built per request.
-const usd = (n) => `$${n.toLocaleString("en-US")}`;
 export const fromPrice = (now = Date.now()) => {
   const monthly = PACKAGES.map((p) => monthlyNow(p, now)).filter(Number.isFinite);
-  return monthly.length ? usd(Math.min(...monthly)) : "a monthly fee";
-};
-export const setupPrice = () => {
-  const setup = PACKAGES.map((p) => p.setup).filter(Number.isFinite);
-  return setup.length ? usd(Math.min(...setup)) : "a";
-};
-// After the price line: the New Year rate while it is on (and the full price it replaces), nothing after.
-export const offerLine = (now = Date.now()) => {
-  if (!newYearRateOn(now)) return "";
-  const full = PACKAGES.map((p) => p.monthly).filter(Number.isFinite);
-  return ` That's our New Year rate: sign up by ${NEW_YEAR_RATE.endsLabel} and you keep that price for as long as you stay with us.${full.length ? ` After that, plans start at ${usd(Math.min(...full))}.` : ""}`;
+  return monthly.length ? `$${Math.min(...monthly).toLocaleString("en-US")}` : "a monthly fee";
 };
 export const FROM_PRICE = fromPrice();
 
@@ -321,7 +309,5 @@ export const CALL_SCRIPT = {
   niches: NICHE_TALK,
   fallback: NICHE_DEFAULT,
   fromPrice: FROM_PRICE,
-  setup: setupPrice(),
-  offer: offerLine(),
 };
-export const callScript = (now = Date.now()) => ({ ...CALL_SCRIPT, fromPrice: fromPrice(now), offer: offerLine(now) });
+export const callScript = (now = Date.now()) => ({ ...CALL_SCRIPT, fromPrice: fromPrice(now) });

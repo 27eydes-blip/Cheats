@@ -8,12 +8,12 @@ The Call tab in the Command Center shows this script beside each lead, filled in
 - **Own the cold call and ask for 30 seconds.** The "permission-based" opener ("this is a cold call, can I take 30 seconds to tell you why I called?") scored about 11%, five times "bad time?".
 - **Be specific.** Every call uses a line written for their trade, and invites the owner to ask ChatGPT about their own city. Callers don't run the free check (owners only), so never say you checked or found anything on their website.
 - **Do not pitch the front desk.** Ask them for directions to the owner, politely and honestly, and get a name and a time.
-- **Sell the free test drive, not the plan.** The only goal is a free 15-minute video call with Sam and Tristan. Ask with two specific times, confirm the email, and get what the booking form needs before hanging up.
+- **Sell the free test drive, not the plan.** The only goal is a free 15-minute video call with our team. Never say a price (it depends on what they want done, covered on the call) and never name the owners. Ask with two specific times, confirm the email, and get what the booking form needs before hanging up.
 - **Let them talk.** Successful cold calls are about twice as long as failed ones.
 
 Sources: [Gong: best and worst cold call openers](https://www.gong.io/blog/the-best-and-worst-cold-call-openers-backed-by-data-from-300m-calls), [Gong: cold call stats](https://www.gong.io/blog/cold-call-stats), [Gong: top cold call objections](https://www.gong.io/blog/we-found-the-top-objections-across-300m-cold-calls-heres-how-to-handle-them-all), [Kixie: calling medical and dental practices past the front desk](https://www.kixie.com/sales-blog/cold-calling-medical-dental-practices/).
 
-Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search}, {hook} and {question} come from the niche table at the end; {fromPrice} is the lowest monthly price a client who signs today pays, {setup} the setup fee, and {offer} a sentence on the New Year rate that disappears after it ends, all from `src/config.js`.
+Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search}, {hook} and {question} come from the niche table at the end;
 
 ## Before you dial (20 seconds)
 
@@ -66,7 +66,7 @@ Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search
 
 ## Book the 15 minutes (ask with two times)
 
-> Here's the easy next step. Sam and Tristan, who own the company, do a free 15-minute video call. They'll look at how {business} shows up on ChatGPT and Google with you, and what's worth fixing, even if you end up fixing it yourself. No pressure, and nobody will promise you rankings.
+> Here's the easy next step. One of our team does a free 15-minute video call with you. They'll look at how {business} shows up on ChatGPT and Google with you, and what's worth fixing, even if you end up fixing it yourself. No pressure, and nobody will promise you rankings.
 
 > I've got [first open time] or [second open time]. Which works better?
 
@@ -87,7 +87,7 @@ Placeholders: {business}, {owner}, {city}, {caller}; {pro}, {customers}, {search
 ## Never say
 
 - Never promise rankings, page one, or that ChatGPT or Google will recommend them. Never say we work with or for Google or OpenAI. Never pretend to be a customer, to know the owner, or to be calling about their account. Never say you checked, tested or found a problem with their website.
-- Only quote the prices in the "How much does it cost?" answer. Never discount, make up a deal, or call the New Year rate a "founding" price.
+- Never say a price, a plan or a deal. What it costs depends on what they want done, and that's covered on the 15-minute call. Never name the owners: say "our team".
 - If anyone asks not to be called again: "Sorry for the interruption, I'll take you off our list right now." Tap Do not call and end the call. No pitch, no "but".
 
 ## Lines for each niche
