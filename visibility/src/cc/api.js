@@ -10,7 +10,7 @@ import { openSlots, ics, zonedToUtc } from './calendar.js';
 import { leaderboard, weekStart } from './stats.js';
 import { ensureCommissionSchema, ratesFor, checkRates, commissionRows, commissionLabel, DEFAULT_RATES, ownRates } from './commission.js';
 import { callingWindow, timezoneForState } from '../compliance.js';
-import { normPhone, fmtPhone } from '../audit/extract.js';
+import { normPhone, fmtPhone, phoneQuery } from '../audit/extract.js';
 import { runAudit } from '../audit/index.js';
 import { saveAudit, siteUrl } from '../public.js';
 import { topProblems } from '../audit/score.js';
@@ -30,6 +30,7 @@ import { weeklyData, weeklyEmail, weekFrom } from './weekly.js';
 import { boardData, isHiddenFromCallers } from './board.js';
 import { checkAccess, recentAuditFor } from './checks.js';
 import { handleClients } from './clients.js';
+import { alertLater, clean, firstName, fmtAlertTime } from '../discord.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -184,7 +185,10 @@ export async function handleCc(req, env, ctx, deps = {}) {
 
   await ensureSchema(env);
   const me = await requireUser(req, env);
-  const admin = me.role === 'admin';
+  // ?as=caller on a read: an owner sees the caller version of a page (their own leads, meetings, numbers
+  // and do-not-call entries), for the caller-style tabs. It only ever narrows what is returned; writes ignore it.
+  const asCaller = me.role === 'admin' && m === 'GET' && url.searchParams.get('as') === 'caller';
+  const admin = me.role === 'admin' && !asCaller;
   const log = (action, target, detail) => logActivity(env, me.id, action, target, detail);
   // A temporary password must be changed before anything else works (the server enforces it, not just the page).
   if (me.must_change_pw && !(path === '/me' && m === 'GET') && !(path === '/password' && m === 'POST')) throw new HttpError(403, 'Change your temporary password first.', { mustChangePassword: true });
@@ -209,7 +213,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const times = (await env.DB.prepare('SELECT created_at FROM calls WHERE user_id = ? AND created_at >= ?').bind(me.id, t - 400 * 86400e3).all()).results.map((r) => r.created_at);
     return json({ ok: true, ...(await loadGame(env, me.id, { todayStart: start, todayEnd: end, streak: goalStreak(times, goal, t) })) });
   }
-  if (path === '/home' && m === 'GET') return json({ ok: true, ...(await homeData(env, me)) });
+  if (path === '/home' && m === 'GET') return json({ ok: true, ...(await homeData(env, asCaller ? { ...me, role: 'caller' } : me)) });
 
   // ---------- leads ----------
   if (path === '/leads' && m === 'GET') {
@@ -218,9 +222,11 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const q = str(url.searchParams.get('q') || '', 80).toLowerCase();
     const page = Math.max(0, int(url.searchParams.get('page') || 0) || 0);
     const where = [], args = [];
-    const toCall = status === 'To call';
+    // a phone number in the search box looks through every status, so a Booked or Closed business is found too
+    const pq = phoneQuery(q);
+    const toCall = status === 'To call' && !pq.phone;
     if (toCall) where.push(`l.status IN ('New', 'Called', 'No Answer', 'Callback') AND d.phone_norm IS NULL AND ${completeLead('l')}`);
-    else if (status && STATUSES.includes(status)) { where.push('l.status = ?'); args.push(status); }
+    else if (status && !pq.phone && STATUSES.includes(status)) { where.push('l.status = ?'); args.push(status); }
     const cw = [], ca = [];
     if (!admin) { cw.push('assigned_to = ?'); ca.push(me.id); }
     else {
@@ -233,7 +239,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     // prefix a column filter with a table alias ('' or 'l.'); industry_key is the trimmed lower-case industry
     const col = (w, a) => (w.startsWith('industry_key') ? w.replace('industry_key', `lower(trim(coalesce(${a}industry, '')))`) : a + w);
     where.push(...cw.map((w) => col(w, 'l.'))); args.push(...ca);
-    if (q) { where.push('(lower(l.business) LIKE ? OR lower(l.city) LIKE ? OR l.phone_norm LIKE ? OR lower(l.owner) LIKE ?)'); const like = `%${q.replace(/[%_]/g, '')}%`; args.push(like, like, `%${q.replace(/\D/g, '') || '~'}%`, like); }
+    if (q) { where.push('(lower(l.business) LIKE ? OR lower(l.city) LIKE ? OR l.phone_norm LIKE ? OR lower(l.owner) LIKE ?)'); const like = `%${q.replace(/[%_]/g, '')}%`; args.push(like, like, `%${pq.digits || '~'}%`, like); }
     const sql = `SELECT l.id, l.business, l.owner, l.phone, l.city, l.state, l.industry, l.website, l.status, l.source, l.callback_at, l.last_called_at, l.call_count, l.audit_token, l.assigned_to,
       (SELECT name FROM users WHERE id = l.assigned_to) AS assigned_name, (d.phone_norm IS NOT NULL) AS dnc
       FROM leads l LEFT JOIN dnc d ON d.phone_norm = l.phone_norm ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${toCall ? "CASE WHEN l.status = 'Callback' AND l.callback_at <= ? THEN 0 WHEN l.status = 'New' THEN 1 WHEN l.status = 'Callback' THEN 3 ELSE 2 END, COALESCE(l.callback_at, l.last_called_at, 0), l.id" : 'l.updated_at DESC'} LIMIT 100 OFFSET ?`;
@@ -241,7 +247,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const toCallN = (await env.DB.prepare(`SELECT COUNT(*) n FROM leads l LEFT JOIN dnc d ON d.phone_norm = l.phone_norm WHERE l.status IN ('New', 'Called', 'No Answer', 'Callback') AND d.phone_norm IS NULL AND ${completeLead('l')}${cw.length ? ' AND ' + cw.map((w) => col(w, 'l.')).join(' AND ') : ''}`).bind(...ca).first('n')) || 0;
     const counts = (await env.DB.prepare(`SELECT status, COUNT(*) n FROM leads ${cw.length ? 'WHERE ' + cw.map((w) => col(w, '')).join(' AND ') : ''} GROUP BY status`).bind(...ca).all()).results;
     const waiting = admin ? await poolCount(env, url.searchParams.get('niche')) : undefined;
-    return json({ ok: true, leads: results, counts, toCall: toCallN, waiting });
+    return json({ ok: true, leads: results, counts, toCall: toCallN, waiting, phoneSearch: pq.phone });
   }
   if (at(/^\/leads\/(\d+)$/) && m === 'GET') return json({ ok: true, ...(await leadDetail(env, me, int(p[1]))) });
   if (at(/^\/leads\/(\d+)$/) && m === 'PATCH') {
@@ -904,6 +910,7 @@ ${BRAND.contactEmail}`;
       ...(room.google ? {} : { attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] }) });
     return s;
   };
+  alertLater(env, ctx, `📅 New meeting booked: **${clean(lead.business)}**${lead.city ? `, ${clean(lead.city)}` : ''}, ${fmtAlertTime(slot.start)}, booked by ${firstName(me.name)}`);
   let emailResult = { sent: false, error: 'email not configured' };
   if (emailConfigured(env)) { if (ctx?.waitUntil) { const pr = send(); ctx.waitUntil(pr); emailResult = { sent: true, pending: true }; } else emailResult = await send(); }
   return json({ ok: true, meetingId, startsAt: slot.start, videoLink: video, when, email: emailResult, confirmationText: text });

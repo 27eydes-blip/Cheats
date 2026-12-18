@@ -10,6 +10,7 @@ import { hashPassword, passwordProblem } from './auth.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { BRAND, LIMITS } from '../config.js';
 import { siteUrl } from '../public.js';
+import { alertLater, firstName } from '../discord.js';
 
 const LINK_MS = 24 * 3600e3;
 const founderKey = (email) => {
@@ -49,6 +50,7 @@ export async function signup(req, env, ctx) {
     const notify = sendEmail(env, { to: BRAND.presenterEmails, subject: `New caller account request: ${name}`, text: `${name} <${email}> asked for a caller account.\n\nActivate it on the Team page (they pick their own niche when they sign in): ${siteUrl(env, req)}/team/#/team\nIf you do not know this person, leave it inactive.` });
     // and tell the person we got it, so they are not left wondering
     const ack = sendEmail(env, { to: email, ownersDirect: true, replyTo: BRAND.contactEmail, subject: `We got your ${BRAND.division} caller request`, text: `Hi ${name.split(' ')[0]},\n\nThanks for signing up to call for ${BRAND.division}. Your account is waiting for an owner to approve it. We will email you as soon as it is ready, and then you can sign in here:\n\n${siteUrl(env, req)}/team/\n\nQuestions? Just reply to this email.\n\n${BRAND.division}\n${BRAND.company}` });
+    alertLater(env, ctx, `🙋 New caller signed up: ${firstName(name)}, waiting for approval on the Team page\n${siteUrl(env, req)}/team/#/team`);
     const both = Promise.all([notify, ack]);
     if (ctx?.waitUntil) ctx.waitUntil(both); else await both;
   }
