@@ -29,6 +29,7 @@ import { moneyData, ensureMoneySchema } from './money.js';
 import { weeklyData, weeklyEmail, weekFrom } from './weekly.js';
 import { boardData, isHiddenFromCallers } from './board.js';
 import { checkAccess, recentAuditFor } from './checks.js';
+import { readBrief, briefText } from './brief.js';
 
 const now = () => Date.now();
 const OPEN = "('New', 'Called', 'No Answer', 'Callback', 'Meeting Booked')";
@@ -46,6 +47,8 @@ async function ensureSchema(env) {
   for (const col of ['deactivated_at INTEGER', 'must_change_pw INTEGER NOT NULL DEFAULT 0']) {
     try { await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${col}`).run(); } catch { /* already there */ }
   }
+  // migration 0018: the closing brief saved with each meeting booked from /team
+  try { await env.DB.prepare('ALTER TABLE meetings ADD COLUMN brief TEXT').run(); } catch { /* already there */ }
   // migration 0016: "Keep me signed in"
   try { await env.DB.prepare('ALTER TABLE sessions ADD COLUMN remember INTEGER NOT NULL DEFAULT 0').run(); } catch { /* already there */ }
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS password_resets (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL)').run();
@@ -195,7 +198,7 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const renewed = await renewSession(req, env, me);
     return json({
       ok: true, user: { ...me, must_change_pw: undefined, session_keep: undefined, session_expires: undefined, mustChangePassword: Boolean(me.must_change_pw), niche: await nicheOf(env, me.id) }, emailConfigured: emailConfigured(env),
-      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead }, callingHours: CALLING_HOURS, script: callScript(), packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
+      config: { statuses: STATUSES, outcomes: OUTCOMES, required: REQUIRED_FOR, goals: CALLER_GOALS, game: CALLER_GAME, leads: { perCaller: LEAD_AUTOFILL.perCaller }, meetings: { lengthMin: MEETINGS.lengthMin, timezone: MEETINGS.timezone, daysAhead: MEETINGS.daysAhead, brief: MEETINGS.closingBrief }, callingHours: CALLING_HOURS, script: callScript(), packages: PACKAGES.map((x) => ({ id: x.id, name: x.name, ...(admin ? { setup: x.setup, monthly: monthlyNow(x), fullMonthly: x.monthly, rate: monthlyNow(x) !== x.monthly ? NEW_YEAR_RATE.name : null } : {}) })), ...(admin ? { commission: CALLER_COMMISSION } : {}),
         ...(TEAM_CHAT.discordUrl && !me.must_change_pw ? { discordUrl: TEAM_CHAT.discordUrl } : {}) },
     }, 200, renewed);
   }
@@ -842,7 +845,10 @@ async function bookMeeting(req, env, ctx, me) {
   const email = str(b.prospectEmail, 200).toLowerCase();
   const name = str(b.prospectName, 100);
   const role = str(b.contactRole, 60), note = str(b.note, 4000);
+  if (!name) throw new HttpError(400, 'Enter the prospect’s full name.');
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter the prospect’s email so we can send the video link and report.');
+  if (!role) throw new HttpError(400, 'Enter their role (owner, manager…).');
+  const brief = readBrief(b.brief);
   if (lead.phone_norm && (await env.DB.prepare('SELECT 1 FROM dnc WHERE phone_norm = ?').bind(lead.phone_norm).first())) throw new HttpError(409, 'This number is on the do-not-call list.');
   const start = int(b.startsAt);
   const slot = (await slots(env, { owner: me.role === 'admin' })).find((s) => s.start === start);
@@ -852,8 +858,8 @@ async function bookMeeting(req, env, ctx, me) {
   const t = now();
   let meetingId;
   try {
-    const r = await env.DB.prepare('INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_name, prospect_email, video_link, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, \'booked\', ?)')
-      .bind(lead.id, me.id, slot.start, slot.end, name || null, email, video, t).run();
+    const r = await env.DB.prepare('INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_name, prospect_email, video_link, status, created_at, brief) VALUES (?, ?, ?, ?, ?, ?, ?, \'booked\', ?, ?)')
+      .bind(lead.id, me.id, slot.start, slot.end, name || null, email, video, t, JSON.stringify(brief)).run();
     meetingId = r.meta.last_row_id;
   } catch { throw new HttpError(409, 'Someone just booked that time. Pick another slot.'); }
   await env.DB.batch([
@@ -897,7 +903,7 @@ ${BRAND.contactEmail}`;
     if (s.sent) await env.DB.prepare('UPDATE meetings SET email_sent = 1 WHERE id = ?').bind(meetingId).run();
     // every booked meeting goes to info@ and both founders (Tristan, 2026-12-15), with the calendar invite
     // with a Google event the team already has it on their calendars, so no second invite is attached
-    await sendEmail(env, { to: [...BRAND.meetingTeam, ...BRAND.teamInbox], ownersDirect: true, replyTo: email, subject: `Meeting booked: ${lead.business}, ${when}`, text: `Booked by ${me.name}.\nProspect: ${name || '-'} <${email}>, ${fmtPhone(lead.phone_norm)}\nVideo: ${video}${room.google ? ' (its own Google Meet, on the info@ calendar)' : ` (shared room${room.note ? `: ${room.note}` : ''})`}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}`,
+    await sendEmail(env, { to: [...BRAND.meetingTeam, ...BRAND.teamInbox], ownersDirect: true, replyTo: email, subject: `Meeting booked: ${lead.business}, ${when}`, text: `Booked by ${me.name}.\nProspect: ${name || '-'} <${email}>, ${fmtPhone(lead.phone_norm)}\nVideo: ${video}${room.google ? ' (its own Google Meet, on the info@ calendar)' : ` (shared room${room.note ? `: ${room.note}` : ''})`}\nReport: ${report || 'no audit yet'}\nConfirmation email to prospect: ${s.sent ? 'sent' : 'NOT sent (' + s.error + ')'}\n\nCLOSING BRIEF\nRole: ${role}\n${briefText(brief)}${note ? `\n\nCall notes:\n${note}` : ''}`,
       ...(room.google ? {} : { attachments: [{ filename: 'walkthrough.ics', contentType: 'text/calendar; method=REQUEST', content: invite }] }) });
     return s;
   };

@@ -43,6 +43,12 @@ async function setup() {
   return { env, api };
 }
 
+// a full closing brief, as the /team booking form sends it (MEETINGS.closingBrief in config.js)
+const BRIEF = { bestPhone: '918-555-0142', decisionMaker: 'Yes, they decide on their own', locations: '1', mainService: 'Water heater installs',
+  getCustomersNow: 'Referrals and Google', whoDoesMarketing: 'Themselves', hook: 'Was surprised ChatGPT did not know them', concerns: 'None',
+  interest: 'Interested, wants to see more', planTalk: 'No' };
+const BOOK = { prospectName: 'Dana Reyes', contactRole: 'Owner', brief: BRIEF };
+
 const CSV = `Business,Owner,Phone,Website,City,State,Industry
 "Acme Plumbing, LLC",Dana,(918) 555-0142,${GOOD_HOST},Tulsa,OK,Plumber
 Bright Dental,Lee,918-555-0177,brightdental.example.com,Tulsa,OK,Dentist
@@ -245,14 +251,14 @@ test('booking: open slots, one booking per slot, lead status, meeting held, deal
   }
   assert.ok(slots[0].start > Date.now() + 48 * 3600e3 - 1, 'minimum notice');
   const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
-  const book = await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' });
+  const book = await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' , ...BOOK });
   assert.equal(book.status, 200, JSON.stringify(book.body));
   assert.match(book.body.videoLink, /^https:\/\/meet\.jit\.si\//);
   assert.match(book.body.confirmationText, /15-minute/);
   assert.equal(book.body.email.sent, false, 'no email provider configured in tests');
-  const dup = await api('bo', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectEmail: 'x@y.example' });
+  const dup = await api('bo', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectEmail: 'x@y.example' , ...BOOK });
   assert.equal(dup.status, 404, 'another caller cannot book a lead that is not theirs');
-  const dup2 = await api('sam', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectEmail: 'x@y.example' });
+  const dup2 = await api('sam', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectEmail: 'x@y.example' , ...BOOK });
   assert.equal(dup2.status, 409);
   assert.ok(!(await api('alex', 'GET', '/slots')).body.slots.some((s) => s.start === slots[0].start));
   assert.equal((await env.DB.prepare('SELECT status FROM leads WHERE id = ?').bind(lead.id).first('status')), 'Meeting Booked');
@@ -636,8 +642,8 @@ test('owners book any 30-minute slot 24/7; callers keep the hours and 48-hour no
   assert.ok(night, 'owners get a 3 AM weekend slot');
   assert.ok(!callerSlots.slots.some((s) => s.start === night.start), 'callers do not');
   const lead = (await api('sam', 'GET', '/leads?status=New')).body.leads.find((l) => l.industry === 'Plumber');
-  assert.equal((await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: night.start, prospectEmail: 'a@b.example' })).status, 409, 'a caller cannot book an owner-only time');
-  assert.equal((await api('sam', 'POST', '/meetings', { leadId: lead.id, startsAt: night.start, prospectEmail: 'a@b.example' })).status, 200, 'an owner can');
+  assert.equal((await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: night.start, prospectEmail: 'a@b.example' , ...BOOK })).status, 409, 'a caller cannot book an owner-only time');
+  assert.equal((await api('sam', 'POST', '/meetings', { leadId: lead.id, startsAt: night.start, prospectEmail: 'a@b.example' , ...BOOK })).status, 200, 'an owner can');
   assert.ok(!(await api('sam', 'GET', '/slots')).body.slots.some((s) => s.start === night.start), 'the booked time is gone for everyone');
   const ownerAsCaller = (await api('sam', 'GET', '/slots?view=callers')).body;
   assert.equal(ownerAsCaller.owner, false, 'the Calendar page shows owners the times callers can book');
@@ -1079,7 +1085,7 @@ test('emails: founders’ own addresses go to the joint inbox; every booked meet
   globalThis.fetch = async (_u, init) => { sent.push(JSON.parse(init.body)); return new Response('{}', { status: 200 }); };
   env.RESEND_API_KEY = 'test'; env.EMAIL_FROM = 'noreply@example.org';
   try {
-    const book = await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: slot.start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' });
+    const book = await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: slot.start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' , ...BOOK });
     assert.equal(book.status, 200, JSON.stringify(book.body));
     for (let i = 0; i < 50 && sent.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
     // a new caller signs up: the owners' notice goes to info@ only
@@ -1100,6 +1106,9 @@ test('emails: founders’ own addresses go to the joint inbox; every booked meet
   const toTeam = sent.find((e) => /^Meeting booked:/.test(e.subject));
   assert.ok(toProspect && toTeam, JSON.stringify(sent.map((e) => [e.to, e.subject])));
   for (const a of [info, tk, se]) assert.ok(toTeam.to.includes(a), a);
+  assert.match(toTeam.text, /CLOSING BRIEF\nRole: Owner\n/, 'the owners get the closing brief');
+  assert.match(toTeam.text, /The service they most want more customers for: Water heater installs/);
+  assert.ok(!/CLOSING BRIEF|Water heater/.test(toProspect.text), 'the prospect never sees the brief');
   const teamIcs = decodeURIComponent(escape(atob(toTeam.attachments[0].content))).replace(/\r\n /g, '');
   assert.match(teamIcs, new RegExp(`ORGANIZER;CN=Gleyde Marketing:mailto:${info}`));
   assert.match(teamIcs, /mailto:dana@acme\.example/);
@@ -1178,7 +1187,7 @@ test('Google Meet per meeting: owners connect info@, each booking gets its own M
     await env.DB.prepare("INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, status, assigned_to) VALUES (0, 0, 'import', 'Acme Plumbing', '918-555-0142', '9185550142', 'New', 3)").run();
     const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
     const slots = (await api('alex', 'GET', '/slots')).body.slots;
-    const book = await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' });
+    const book = await api('alex', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[0].start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' , ...BOOK });
     assert.equal(book.status, 200, JSON.stringify(book.body));
     assert.match(book.body.videoLink, /^https:\/\/meet\.google\.com\/abc-defg-h\d$/);
     assert.match(book.body.confirmationText, new RegExp(book.body.videoLink.replace(/[.]/g, '\\.')));
@@ -1197,7 +1206,7 @@ test('Google Meet per meeting: owners connect info@, each booking gets its own M
 
     // Google failing never fails a booking: it falls back to the shared room
     insertOk = false;
-    const book2 = await api('sam', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[1].start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' });
+    const book2 = await api('sam', 'POST', '/meetings', { leadId: lead.id, startsAt: slots[1].start, prospectName: 'Dana Reyes', prospectEmail: 'dana@acme.example' , ...BOOK });
     assert.equal(book2.status, 200, JSON.stringify(book2.body));
     assert.doesNotMatch(book2.body.videoLink, /abc-defg/);
     // disconnect
@@ -1277,4 +1286,40 @@ test('New Year rate: lower monthly prices until Jan 31, 2027 (Eastern), then ful
   const growth = PACKAGES.find((p) => p.id === 'growth');
   assert.equal(priceLine({ ...growth, rate: 1000 }), '$1,500/month + $500 one-time setup. New Year rate: $1,000/month if you sign by January 31, 2027, kept as long as you stay');
   assert.equal(priceLine({ ...growth, rate: null }), '$1,500/month + $500 one-time setup');
+});
+
+test('closing brief: every booking from /team must carry it; saved with the meeting; owners and the booker see it', async () => {
+  const { readBrief, briefRows } = await import('../src/cc/brief.js');
+  const { MEETINGS } = await import('../src/config.js');
+  assert.ok(MEETINGS.closingBrief.length >= 8);
+  assert.deepEqual(readBrief(BRIEF), BRIEF);
+  assert.throws(() => readBrief({ ...BRIEF, concerns: '  ' }), /Concerns or objections/);
+  assert.throws(() => readBrief({ ...BRIEF, interest: 'Totally made up' }), /Pick an answer/);
+  assert.throws(() => readBrief(null), /Fill in/);
+  // "who else decides" is needed only when they do not decide alone
+  assert.throws(() => readBrief({ ...BRIEF, decisionMaker: 'No, someone else decides' }), /Who else decides/);
+  assert.equal(readBrief({ ...BRIEF, decisionMaker: 'No, someone else decides', othersOnCall: 'Pat, co-owner, yes' }).othersOnCall, 'Pat, co-owner, yes');
+  assert.equal(readBrief({ ...BRIEF, other: '' }).other, undefined, 'the last box is optional');
+  assert.equal(readBrief({ ...BRIEF, sneaky: 'x' }).sneaky, undefined, 'unknown fields are dropped');
+  assert.deepEqual(briefRows(JSON.stringify({ concerns: 'None' })), [['Concerns or objections they raised', 'None']]);
+
+  const { env, api } = await setup();
+  await env.DB.prepare("INSERT INTO leads (created_at, updated_at, source, business, phone, phone_norm, status, assigned_to) VALUES (0, 0, 'import', 'Acme Plumbing', '918-555-0142', '9185550142', 'New', 3)").run();
+  const lead = (await api('alex', 'GET', '/leads?q=acme')).body.leads[0];
+  const slot = (await api('alex', 'GET', '/slots')).body.slots[0];
+  const base = { leadId: lead.id, startsAt: slot.start, prospectEmail: 'dana@acme.example' };
+  assert.equal((await api('alex', 'POST', '/meetings', { ...base, prospectName: 'Dana Reyes', contactRole: 'Owner' })).status, 400, 'no brief, no booking');
+  assert.equal((await api('alex', 'POST', '/meetings', { ...base, ...BOOK, prospectName: '' })).status, 400, 'full name needed');
+  assert.equal((await api('alex', 'POST', '/meetings', { ...base, ...BOOK, contactRole: '' })).status, 400, 'role needed');
+  assert.equal((await api('alex', 'POST', '/meetings', { ...base, ...BOOK, brief: { ...BRIEF, hook: '' } })).status, 400);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM meetings').first('n'), 0, 'nothing was booked by the failed tries');
+  const ok = await api('alex', 'POST', '/meetings', { ...base, ...BOOK });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  const mine = (await api('alex', 'GET', '/meetings')).body.meetings[0];
+  assert.deepEqual(JSON.parse(mine.brief), BRIEF, 'the caller who booked sees their own brief');
+  assert.deepEqual(JSON.parse((await api('sam', 'GET', '/meetings')).body.meetings[0].brief), BRIEF, 'owners see it');
+  assert.equal((await api('bo', 'GET', '/meetings')).body.meetings.length, 0, 'other callers do not');
+  assert.equal(await env.DB.prepare('SELECT contact_role FROM leads WHERE id = ?').bind(lead.id).first('contact_role'), 'Owner');
+  const me = (await api('alex', 'GET', '/me')).body;
+  assert.equal(me.config.meetings.brief.length, MEETINGS.closingBrief.length, 'the form gets the questions from config.js');
 });
