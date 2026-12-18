@@ -1278,3 +1278,42 @@ test('New Year rate: lower monthly prices until Jan 31, 2027 (Eastern), then ful
   assert.equal(priceLine({ ...growth, rate: 1000 }), '$1,500/month + $500 one-time setup. New Year rate: $1,000/month if you sign by January 31, 2027, kept as long as you stay');
   assert.equal(priceLine({ ...growth, rate: null }), '$1,500/month + $500 one-time setup');
 });
+
+test('owners get the caller version of the caller tabs with ?as=caller (their own leads, meetings, numbers); it never widens anything', async () => {
+  const { env, api } = await setup();
+  await importLeads(env, CSV);
+  const users = (await api('sam', 'GET', '/users')).body.users;
+  const id = (n) => users.find((u) => u.name.startsWith(n)).id;
+  await api('sam', 'PATCH', `/users/${id('Alex')}`, { niche: 'Plumber' });
+  await api('tristan', 'PUT', '/me/niche', { niche: 'Dentist' });
+  await api('alex', 'POST', '/dnc', { phone: '305-555-0110', reason: 'Alex added' });
+  await api('tristan', 'POST', '/dnc', { phone: '305-555-0112', reason: 'Tristan added' });
+  const t = Date.now();
+  const bright = await env.DB.prepare("SELECT id FROM leads WHERE business = 'Bright Dental'").first('id');
+  const acme = await env.DB.prepare("SELECT id FROM leads WHERE business LIKE 'Acme%'").first('id');
+  await env.DB.prepare("INSERT INTO meetings (lead_id, booked_by, starts_at, ends_at, prospect_email, video_link, status, created_at) VALUES (?, ?, ?, ?, 'a@x.example', 'https://x', 'booked', ?)").bind(acme, id('Alex'), t + 3 * 86400e3, t + 3 * 86400e3 + 900e3, t).run();
+
+  // the Owner tab: everything, as before
+  const all = (await api('tristan', 'GET', '/leads')).body;
+  assert.ok(all.leads.some((l) => l.assigned_to !== id('Tristan')), 'owners see every lead');
+  assert.equal(typeof all.waiting, 'number');
+  assert.equal((await api('tristan', 'GET', '/home')).body.role, 'admin');
+  assert.equal((await api('tristan', 'GET', '/dnc')).body.numbers.length, 2);
+  assert.equal((await api('tristan', 'GET', '/meetings')).body.meetings.length, 1);
+
+  // the caller-style tabs: only Tristan's own
+  const own = (await api('tristan', 'GET', '/leads?as=caller')).body;
+  assert.ok(own.leads.length > 0 && own.leads.every((l) => l.assigned_to === id('Tristan')), 'only his own list');
+  assert.ok(own.leads.some((l) => l.id === bright));
+  assert.equal(own.waiting, undefined, 'no pool count');
+  const home = (await api('tristan', 'GET', '/home?as=caller')).body;
+  assert.equal(home.role, 'caller'); assert.equal(home.niche, 'Dentist');
+  assert.deepEqual((await api('tristan', 'GET', '/dnc?as=caller')).body.numbers.map((n) => n.reason), ['Tristan added']);
+  assert.equal((await api('tristan', 'GET', '/meetings?as=caller')).body.meetings.length, 0, 'meetings Alex booked are not on his own calendar');
+  assert.ok((await api('tristan', 'GET', '/stats?as=caller')).body.rows.every((r) => r.userId === id('Tristan')));
+
+  // a caller adding ?as=caller gets nothing more, and writes ignore it
+  assert.ok((await api('alex', 'GET', '/leads?as=caller')).body.leads.every((l) => l.assigned_to === id('Alex')));
+  assert.equal((await api('alex', 'GET', '/money?as=caller')).status, 403);
+  assert.equal((await api('tristan', 'DELETE', '/dnc/3055550110?as=caller')).status, 200, 'owner writes still work');
+});
