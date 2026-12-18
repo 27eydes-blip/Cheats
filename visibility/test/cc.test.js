@@ -44,9 +44,7 @@ async function setup() {
 }
 
 // a full closing brief, as the /team booking form sends it (MEETINGS.closingBrief in config.js)
-const BRIEF = { bestPhone: '918-555-0142', decisionMaker: 'Yes, they decide on their own', locations: '1', mainService: 'Water heater installs',
-  getCustomersNow: 'Referrals and Google', whoDoesMarketing: 'Themselves', hook: 'Was surprised ChatGPT did not know them', concerns: 'None',
-  interest: 'Interested, wants to see more', planTalk: 'No' };
+const BRIEF = { bestPhone: '918-555-0142', hook: 'Was surprised ChatGPT did not know them', concerns: 'None', interest: 'Interested, wants to see more' };
 const BOOK = { prospectName: 'Dana Reyes', contactRole: 'Owner', brief: BRIEF };
 
 const CSV = `Business,Owner,Phone,Website,City,State,Industry
@@ -1119,8 +1117,8 @@ test('emails: founders’ own addresses go to the joint inbox; every booked meet
   assert.ok(toProspect && toTeam, JSON.stringify(sent.map((e) => [e.to, e.subject])));
   for (const a of [info, tk, se]) assert.ok(toTeam.to.includes(a), a);
   assert.match(toTeam.text, /CLOSING BRIEF\nRole: Owner\n/, 'the owners get the closing brief');
-  assert.match(toTeam.text, /The service they most want more customers for: Water heater installs/);
-  assert.ok(!/CLOSING BRIEF|Water heater/.test(toProspect.text), 'the prospect never sees the brief');
+  assert.match(toTeam.text, /Why they agreed to the meeting \(what caught their interest\): Was surprised ChatGPT/);
+  assert.ok(!/CLOSING BRIEF|surprised ChatGPT/.test(toProspect.text), 'the prospect never sees the brief');
   const teamIcs = decodeURIComponent(escape(atob(toTeam.attachments[0].content))).replace(/\r\n /g, '');
   assert.match(teamIcs, new RegExp(`ORGANIZER;CN=Gleyde Marketing:mailto:${info}`));
   assert.match(teamIcs, /mailto:dana@acme\.example/);
@@ -1328,7 +1326,7 @@ test('owner Discord alerts: bookings, new callers and payments post to #owners w
     const m = posts.at(-1).content;
     assert.match(m, /^📅 New meeting booked: \*\*Acme Plumbing, LLC\*\*, Tulsa, .+, booked by Alex$/);
     assert.doesNotMatch(m, /dana|Reyes|555/i, 'no prospect name, email or phone');
-    assert.doesNotMatch(m, /Water heater|Referrals|closing brief/i, 'the closing brief never goes to Discord');
+    assert.doesNotMatch(m, /surprised ChatGPT|closing brief/i, 'the closing brief never goes to Discord');
 
     // Stripe payment
     env.STRIPE_SECRET_KEY = 'rk_test_x'; env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
@@ -1391,14 +1389,16 @@ test('New Year rate: lower monthly prices until Jan 31, 2027 (Eastern), then ful
 test('closing brief: every booking from /team must carry it; saved with the meeting; owners and the booker see it', async () => {
   const { readBrief, briefRows } = await import('../src/cc/brief.js');
   const { MEETINGS } = await import('../src/config.js');
-  assert.ok(MEETINGS.closingBrief.length >= 8);
+  assert.deepEqual(MEETINGS.closingBrief.map((f) => f.id), ['bestPhone', 'hook', 'concerns', 'interest', 'other'], 'Tristan trimmed it on Dec 18');
+  assert.ok(MEETINGS.closingBrief.every((f) => !f.placeholder), 'no example text in the boxes');
   assert.deepEqual(readBrief(BRIEF), BRIEF);
-  assert.throws(() => readBrief({ ...BRIEF, concerns: '  ' }), /Concerns or objections/);
+  assert.equal(readBrief({ ...BRIEF, concerns: '  ' }).concerns, undefined, 'concerns are optional');
+  assert.throws(() => readBrief({ ...BRIEF, hook: '  ' }), /Why they agreed/);
   assert.throws(() => readBrief({ ...BRIEF, interest: 'Totally made up' }), /Pick an answer/);
   assert.throws(() => readBrief(null), /Fill in/);
-  // "who else decides" is needed only when they do not decide alone
-  assert.throws(() => readBrief({ ...BRIEF, decisionMaker: 'No, someone else decides' }), /Who else decides/);
-  assert.equal(readBrief({ ...BRIEF, decisionMaker: 'No, someone else decides', othersOnCall: 'Pat, co-owner, yes' }).othersOnCall, 'Pat, co-owner, yes');
+  assert.equal(readBrief({ ...BRIEF, decisionMaker: 'Not sure' }).decisionMaker, undefined, 'removed questions are not saved');
+  // answers to removed questions that were saved before still show
+  assert.deepEqual(briefRows({ mainService: 'Water heaters' }), [['The service they most want more customers for', 'Water heaters']]);
   assert.equal(readBrief({ ...BRIEF, other: '' }).other, undefined, 'the last box is optional');
   assert.equal(readBrief({ ...BRIEF, sneaky: 'x' }).sneaky, undefined, 'unknown fields are dropped');
   assert.deepEqual(briefRows(JSON.stringify({ concerns: 'None' })), [['Concerns or objections they raised', 'None']]);
@@ -1409,15 +1409,16 @@ test('closing brief: every booking from /team must carry it; saved with the meet
   const slot = (await api('alex', 'GET', '/slots')).body.slots[0];
   const base = { leadId: lead.id, startsAt: slot.start, prospectEmail: 'dana@acme.example' };
   assert.equal((await api('alex', 'POST', '/meetings', { ...base, prospectName: 'Dana Reyes', contactRole: 'Owner' })).status, 400, 'no brief, no booking');
-  assert.equal((await api('alex', 'POST', '/meetings', { ...base, ...BOOK, prospectName: '' })).status, 400, 'full name needed');
-  assert.equal((await api('alex', 'POST', '/meetings', { ...base, ...BOOK, contactRole: '' })).status, 400, 'role needed');
+  assert.equal((await api('alex', 'POST', '/meetings', { ...base, ...BOOK, prospectName: '' })).status, 400, 'name needed');
   assert.equal((await api('alex', 'POST', '/meetings', { ...base, ...BOOK, brief: { ...BRIEF, hook: '' } })).status, 400);
   assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM meetings').first('n'), 0, 'nothing was booked by the failed tries');
   const ok = await api('alex', 'POST', '/meetings', { ...base, ...BOOK });
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
-  const mine = (await api('alex', 'GET', '/meetings')).body.meetings[0];
+  const slot2 = (await api('alex', 'GET', '/slots')).body.slots[0];
+  assert.equal((await api('alex', 'POST', '/meetings', { ...base, startsAt: slot2.start, prospectName: 'Dana Reyes', brief: { bestPhone: '1', hook: 'x', interest: 'Curious, not sold yet' } })).status, 200, 'role, concerns and anything else are optional');
+  const mine = (await api('alex', 'GET', '/meetings')).body.meetings.find((x) => x.id === ok.body.meetingId);
   assert.deepEqual(JSON.parse(mine.brief), BRIEF, 'the caller who booked sees their own brief');
-  assert.deepEqual(JSON.parse((await api('sam', 'GET', '/meetings')).body.meetings[0].brief), BRIEF, 'owners see it');
+  assert.deepEqual(JSON.parse((await api('sam', 'GET', '/meetings')).body.meetings.find((x) => x.id === ok.body.meetingId).brief), BRIEF, 'owners see it');
   assert.equal((await api('bo', 'GET', '/meetings')).body.meetings.length, 0, 'other callers do not');
   assert.equal(await env.DB.prepare('SELECT contact_role FROM leads WHERE id = ?').bind(lead.id).first('contact_role'), 'Owner');
   const me = (await api('alex', 'GET', '/me')).body;

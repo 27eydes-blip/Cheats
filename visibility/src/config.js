@@ -171,24 +171,27 @@ export const MEETINGS = {
   // Video link for confirmations. When env.MEETING_VIDEO_URL is set, it is used for every meeting.
   // Otherwise each meeting gets its own private Jitsi room (free, no account needed).
   jitsiBase: 'https://meet.jit.si/GleydeMarketing-',
-  // Tristan, Dec 18 2026: whoever books a meeting from /team (a caller, Sam or Tristan) must fill in
-  // everything the owners need for the closing meeting. Every field here is required unless it says
-  // required: false; "Not sure" is a fine answer for text fields. type 'choice' = drop-down.
-  // whenNot: { field, value } = only needed when that other field is NOT that value.
-  // Saved with the meeting (meetings.brief), shown on the Calendar and in the owners' booking email.
+  // Tristan, Dec 18 2026: whoever books a meeting from /team (a caller, Sam or Tristan) fills in what
+  // the owners need for the closing meeting. Every field here is required unless it says
+  // required: false. type 'choice' = drop-down. Tristan trimmed the list the same day (no example
+  // text in the boxes). Saved with the meeting (meetings.brief), shown on the Calendar and in the
+  // owners' booking email.
   closingBrief: [
     { id: 'bestPhone', label: 'Best phone number for them', type: 'tel', max: 30 },
-    { id: 'decisionMaker', label: 'Do they make the buying decision?', type: 'choice', options: ['Yes, they decide on their own', 'Yes, together with a partner or spouse', 'No, someone else decides', 'Not sure'] },
-    { id: 'othersOnCall', label: 'Who else decides, and will they be on the meeting?', placeholder: 'Name, role, and yes or no', whenNot: { field: 'decisionMaker', value: 'Yes, they decide on their own' }, max: 200 },
-    { id: 'locations', label: 'How many locations?', type: 'choice', options: ['1', '2 to 3', '4 or more', 'Service area only, no storefront', 'Not sure'] },
-    { id: 'mainService', label: 'The service they most want more customers for', placeholder: 'For example: emergency plumbing, implants, roof replacement', max: 200 },
-    { id: 'getCustomersNow', label: 'How they get customers now', placeholder: 'Referrals, Google, ads, an agency, word of mouth…', max: 300 },
-    { id: 'whoDoesMarketing', label: 'Who handles their website and marketing now', placeholder: 'Themselves, an agency (name it), a nephew, nobody, not sure', max: 200 },
     { id: 'hook', label: 'Why they agreed to the meeting (what caught their interest)', type: 'textarea', max: 600 },
-    { id: 'concerns', label: 'Concerns or objections they raised', placeholder: 'Write "None" if there were none', type: 'textarea', max: 600 },
+    { id: 'concerns', label: 'Concerns or objections they raised', type: 'textarea', max: 600, required: false },
     { id: 'interest', label: 'How interested did they sound?', type: 'choice', options: ['Very interested, ready to buy', 'Interested, wants to see more', 'Curious, not sold yet'] },
-    { id: 'planTalk', label: 'Did price or a plan come up?', type: 'choice', options: ['No', 'Price came up, no plan picked', 'Leaning Starter', 'Leaning Growth', 'Leaning Domination'] },
     { id: 'other', label: 'Anything else Sam and Tristan should know before the call', type: 'textarea', max: 1000, required: false },
+  ],
+  // Questions Tristan removed: no longer asked, but answers already saved still show under these labels.
+  closingBriefRetired: [
+    { id: 'decisionMaker', label: 'Do they make the buying decision?' },
+    { id: 'othersOnCall', label: 'Who else decides, and will they be on the meeting?' },
+    { id: 'locations', label: 'How many locations?' },
+    { id: 'mainService', label: 'The service they most want more customers for' },
+    { id: 'getCustomersNow', label: 'How they get customers now' },
+    { id: 'whoDoesMarketing', label: 'Who handles their website and marketing now' },
+    { id: 'planTalk', label: 'Did price or a plan come up?' },
   ],
 };
 
