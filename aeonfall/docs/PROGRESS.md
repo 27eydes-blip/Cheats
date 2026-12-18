@@ -1133,6 +1133,16 @@ Measured in a phone-sized browser (iPhone 13 screen, CPU slowed 4×, a year-50 w
   `coreborn-towns.png`.
 - Tests: `tests/newpeoples.test.ts` (8).
 
+## Bug and glitch sweep: smoother frames ✅ (2026-12-18)
+
+- **Sim soak** (640 map, 40 years): no NaN values, no entities off the map. Average 1.6 ms a tick, and the rare slow ticks stay in the worker.
+- **Browser fuzz** (seeds 41/42/43, 350 random actions each): 0 errors.
+- **Woodcutters** no longer stand forever at a tree that vanished while they walked to it. They rest and pick a new job.
+- **City art bakes now run on a time budget** (9 ms a frame):
+  - a camera jump used to bake a dozen towns in one frame and caused a 117 ms hitch;
+  - a town that misses the budget shows its cluster art, or nothing, for a frame and bakes on the next;
+  - worst frame on the glitch meter is now 33 ms; 0 hitches at x1, x5 and x25; ~59.6 fps.
+
 ## Known issues (end of the add-ons)
 
 - Art pass: big towns are still busy with walking citizens and animals at close zoom (that is

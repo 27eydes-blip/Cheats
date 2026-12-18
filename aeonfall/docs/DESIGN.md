@@ -977,3 +977,9 @@ districts work as they do for every other people. Their buildings are drawn diff
 The corner islands are raised in `generateWorld` before the climate pass. Founding rules check
 them with `cornerIsland(world, x, y)`. Xyl bands are placed with `Civ.xylLanding`.
 
+### Bake time budget
+`CityLayer.bake` counts the bakes and the milliseconds spent in each frame. Once a frame has spent 9 ms:
+- a re-bake keeps the old art;
+- a new town at full detail falls back to its baked cluster (LOD 1) art, or to an empty placeholder, until a later frame has budget.
+
+Every frame still gets at least one bake, so nothing stays missing for long.

@@ -70,6 +70,22 @@ const BADGES: [number, string][] = [
 ];
 
 const BAKES_PER_FRAME = 2;
+/** Milliseconds of baking a frame may spend on towns that have never been drawn. */
+const BAKE_MS = 9;
+
+/** Drawn for a town whose first art is still waiting its turn to bake (a frame or two). */
+let EMPTY: Baked | null = null;
+function emptyBaked(): Baked {
+  EMPTY ??= {
+    art: {
+      w: 1, h: 1, px: new Uint32Array(1), ax: 0, ay: 0, lights: [], smoke: [], flags: [], boats: [], crops: [], palms: [], laundry: [],
+      fountains: [], bunting: [], avenue: null, streets: [], beasts: [], specials: [], districts: {}, px2: null, crowd: [], parade: null, footprints: [],
+    },
+    canvas: bakeArt(new Uint32Array(1), 1, 1),
+    canvas2: null,
+  };
+  return EMPTY;
+}
 
 export class CityLayer {
   view: CivView | null = null;
@@ -86,10 +102,15 @@ export class CityLayer {
   /** Bakes left this frame. A season change re-dresses every town; spreading the work over a
    *  few frames keeps the frame time flat instead of a visible hitch. */
   private budget = BAKES_PER_FRAME;
+  /** Time spent baking this frame (ms) and how many bakes ran. */
+  private bakeMs = 0;
+  private bakes = 0;
 
   /** Called once per frame by the renderer. */
   beginFrame() {
     this.budget = BAKES_PER_FRAME;
+    this.bakeMs = 0;
+    this.bakes = 0;
   }
 
   /** Baked art, LRU-capped (seasons and wear make many combinations, only visible ones are baked).
@@ -104,11 +125,20 @@ export class CityLayer {
     }
     if (slot) {
       const old = this.shown.get(slot);
-      if (old && this.budget <= 0) return old;
+      if (old && (this.budget <= 0 || this.bakeMs > BAKE_MS)) return old;
+      if (!old && this.bakes > 0 && this.bakeMs > BAKE_MS) {
+        // A camera jump shows many new towns at once: bake a few per frame rather than freezing
+        // one frame for all of them. Meanwhile show its cluster art if it has one, else nothing.
+        const lod = slot.endsWith("|0") ? this.shown.get(slot.slice(0, -1) + "1") : undefined;
+        return lod ?? emptyBaked();
+      }
     }
     this.budget--;
+    const t0 = performance.now();
     const art = make();
     b = { art, canvas: bakeArt(art.px, art.w, art.h), canvas2: art.px2 ? bakeArt(art.px2, art.w, art.h) : null };
+    this.bakeMs += performance.now() - t0;
+    this.bakes++;
     this.cache.set(key, b);
     if (this.cache.size > 160) this.cache.delete(this.cache.keys().next().value!);
     if (slot) {
