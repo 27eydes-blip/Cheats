@@ -178,9 +178,23 @@ function handleSampleReport(req, env, pdf) {
   return new Response(reportHtml(sampleModel, '', { sample: true }), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 }
 
-export default {
+// A Worker cannot fetch its own domain over the network (Cloudflare answers HTTP 522), so a site check
+// of gleydemarketing.com itself (our own test client) is answered by this Worker directly, with the same
+// headers a visitor gets. Every other address goes out over the network as usual.
+export function selfAwareFetch(env, ctx, base = fetch) {
+  const self = (input, init) => {
+    let host = '';
+    try { host = new URL(typeof input === 'string' || input instanceof URL ? input : input.url).hostname; } catch { /* let fetch report it */ }
+    if (host === HOME_HOST || host === WWW_HOST) return worker.fetch(new Request(input, init), env, ctx, { fetch: self });
+    return base(input, init);
+  };
+  return self;
+}
+
+const worker = {
   // deps: test seam only (the Workers runtime passes three arguments)
   async fetch(req, env, ctx, deps) {
+    deps ||= { fetch: selfAwareFetch(env, ctx) };
     const u = new URL(req.url);
     const p = u.pathname;
     let res;
@@ -213,12 +227,13 @@ export default {
       return;
     }
     // the client toolkit's monthly website re-check (a few clients a day, src/cc/client-extras.js)
-    ctx.waitUntil(recheckClients(env, event.scheduledTime || Date.now()).then((r) => console.log(JSON.stringify({ at: 'cron/recheck', ...r })))
+    ctx.waitUntil(recheckClients(env, event.scheduledTime || Date.now(), { fetch: selfAwareFetch(env, ctx) }).then((r) => console.log(JSON.stringify({ at: 'cron/recheck', ...r })))
       .catch((e) => console.error(JSON.stringify({ at: 'cron/recheck', error: String(e && e.stack || e).slice(0, 600) }))));
     ctx.waitUntil(topUp(env).then((r) => console.log(JSON.stringify({ at: 'cron/topUp', added: r.added })))
       .catch((e) => console.error(JSON.stringify({ at: 'cron/topUp', error: String(e && e.stack || e).slice(0, 600) }))));
   },
 };
+export default worker;
 
 // /team answers say which deploy made them, so an open /team tab can tell it is out of date (public/cc/cc.js)
 function withBuild(res, env) {

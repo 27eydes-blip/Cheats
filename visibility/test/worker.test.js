@@ -1,7 +1,7 @@
 // The Worker end to end (routing, headers, validation, rate limits, D1 writes) on the node:sqlite D1 shim.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { route } from '../src/worker.js';
+import worker, { route, selfAwareFetch } from '../src/worker.js';
 import { makeD1 } from './d1shim.js';
 import { fakeInternet, GOOD_HOST } from './fixtures.js';
 
@@ -312,4 +312,20 @@ test('/team API answers name the live deploy (x-team-build), so an open tab know
   assert.equal(r.headers.get('x-team-build'), 'v-123');
   const none = await worker.fetch(new Request(BASE + '/api/cc/me'), mkEnv(), ctx);
   assert.equal(none.headers.get('x-team-build'), null, 'no header without the binding (local dev)');
+});
+
+test('a check of our own site is answered by the Worker itself, not the network (Cloudflare gives 522)', async () => {
+  const env = mkEnv();
+  const outside = [];
+  const f = selfAwareFetch(env, ctx, async (u) => { outside.push(String(u)); return new Response('outside'); });
+  const own = await f('https://gleydemarketing.com/', { method: 'GET', redirect: 'manual' });
+  assert.equal(own.status, 200);
+  assert.equal(await own.text(), 'asset');
+  assert.match(own.headers.get('content-security-policy'), /default-src 'self'/);
+  const www = await f('https://www.gleydemarketing.com/about', { redirect: 'manual' });
+  assert.equal(www.status, 301);
+  assert.equal(www.headers.get('location'), 'https://gleydemarketing.com/about');
+  assert.deepEqual(outside, []);
+  assert.equal(await (await f('https://example.com/')).text(), 'outside');
+  assert.deepEqual(outside, ['https://example.com/']);
 });
