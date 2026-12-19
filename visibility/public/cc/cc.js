@@ -17,9 +17,9 @@ function el(tag, attrs = {}, ...kids) {
   for (const k of kids.flat(3)) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k)));
   return n;
 }
-import { viewClients } from './clients.js?v=2026121901';
-import { viewTax } from './tax.js?v=2026121901';
-import { viewFuture } from './future.js?v=2026121902';
+import { viewClients } from './clients.js?v=2026121903';
+import { viewTax } from './tax.js?v=2026121903';
+import { viewFuture } from './future.js?v=2026121903';
 
 // replace an element's children: flattens arrays, drops null/false (replaceChildren would print them)
 const put = (n, ...kids) => { n.replaceChildren(); n.append(...kids.flat(4).filter((k) => k != null && k !== false)); };
@@ -175,7 +175,7 @@ $('#signup-form').addEventListener('submit', async (e) => {
     status($('#login-status'), v === 'ok' ? 'Your email is confirmed and your account is ready. Sign in below.' : 'That confirmation link has expired or was already used. Create your account again to get a new one.', v === 'ok');
   }
 }
-$('#logout').addEventListener('click', async () => { try { await api('POST', '/logout', {}); } catch { /* ignore */ } location.hash = ''; showLogin(); });
+$('#logout').addEventListener('click', askFirst({ title: 'Sign out?', text: 'You will need your email and password to sign back in.', yes: 'Sign out' }, async () => { try { await api('POST', '/logout', {}); } catch { /* ignore */ } location.hash = ''; showLogin(); }));
 $('#pw-btn').addEventListener('click', () => openDialog('Change password', passwordForm()));
 
 async function boot() {
@@ -304,7 +304,7 @@ async function route() {
   showTab(LENS === 'owner' ? 'owner' : name);
   const view = $('#view');
   const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewBoard, stats: viewLeaderboard, compliance: viewCompliance, mypay: viewMyPay, niche: viewNiche,
-    owner: viewHome, allleads: viewLeads, meetings: viewCalendar, teamstats: viewLeaderboard, dnc: viewCompliance, money: viewMoney, payouts: viewPayouts, team: viewTeam, messages: viewMessages, activity: viewActivity, clients: (v) => viewClients(v, CLIENT_HELPERS), tax: (v) => viewTax(v, { el, put, api, status, money, shortDay, todayInput, downloadCsv }), future: (v) => viewFuture(v, { el, put, api, status, openDialog, closeDialog: () => $('#dlg').close(), fmtTime }) }[name] || viewHome;
+    owner: viewHome, allleads: viewLeads, meetings: viewCalendar, teamstats: viewLeaderboard, dnc: viewCompliance, money: viewMoney, payouts: viewPayouts, team: viewTeam, messages: viewMessages, activity: viewActivity, clients: (v) => viewClients(v, CLIENT_HELPERS), tax: (v) => viewTax(v, { el, put, api, status, money, shortDay, todayInput, downloadCsv, ask, askFirst, askTick }), future: (v) => viewFuture(v, { el, put, api, status, openDialog, closeDialog: () => $('#dlg').close(), fmtTime, ask, askFirst, askTick }) }[name] || viewHome;
   // Each page gets its own box: when someone switches pages before the last one finished loading,
   // the slower page fills a box that is no longer on screen instead of replacing the new page.
   const target = el('div', { class: 'cc-page' }, el('p', { class: 'muted', text: 'Loading…' }));
@@ -328,8 +328,49 @@ function openDialog(title, body) {
   if (!d.open) d.showModal();
 }
 $('#dlg-close').addEventListener('click', () => $('#dlg').close());
+
+// ---------- ask first ----------
+// Every one-tap button, tick box or drop-down that saves, changes, sends or deletes something asks
+// here first, so nothing happens by accident (Tristan, Dec 19 2026: "confirm or submit buttons on
+// everything that does something"). Forms that already have their own Save, Add or Submit button
+// don't ask twice. Cancel has the focus, so a stray Enter does nothing. Resolves true only when the
+// yes button is pressed; Cancel, Esc or a tap outside the box resolve false. Its own <dialog>, so
+// it can open on top of the main pop-up without wiping what was typed there.
+function ask({ title, text, yes, danger = false }) {
+  const d = $('#ask');
+  if (d.open) d.close('no');
+  return new Promise((resolve) => {
+    const no = el('button', { class: 'btn ghost', type: 'button', id: 'ask-no', text: 'Cancel', onclick: () => d.close('no') });
+    const ok = el('button', { class: `btn${danger ? ' danger' : ''}`, type: 'button', id: 'ask-yes', text: yes, onclick: () => d.close('yes') });
+    $('#ask-title').textContent = title;
+    put($('#ask-body'), [].concat(text || []).map((t) => el('p', { text: t })), el('div', { class: 'actions start mt-1' }, ok, no));
+    d.returnValue = '';
+    d.addEventListener('close', () => resolve(d.returnValue === 'yes'), { once: true });
+    d.showModal();
+    no.focus();
+  });
+}
+$('#ask').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close('no'); });
+// onclick handler: ask, then run fn only on yes. opts may be a function (read when pressed).
+// Function declarations, so the sign-out button near the top of this file can use them.
+function askFirst(opts, fn) { return async (e) => { const btn = e?.currentTarget; if (await ask(typeof opts === 'function' ? opts() : opts)) return fn(btn); }; }
+// A tick box that saves the moment it changes: ask first, and untick it again on no.
+function askTick(opts, fn) {
+  return async (e) => {
+    const box = e.target;
+    if (await ask(typeof opts === 'function' ? opts(box.checked) : opts)) return fn(box);
+    box.checked = !box.checked;
+  };
+}
+// A drop-down or number box that saves on change: ask first, and put the old value back on no.
+function askChange(input, opts, fn) {
+  let before = input.value;
+  input.addEventListener('change', async () => {
+    if (await ask(typeof opts === 'function' ? opts(input.value, before) : opts)) { before = input.value; fn(input); } else input.value = before;
+  });
+}
 // what the Clients pages (clients.js) borrow from this file
-const CLIENT_HELPERS = { el, put, api, openDialog, closeDialog: () => $('#dlg').close(), status, errorBox, fmtTime };
+const CLIENT_HELPERS = { el, put, api, openDialog, closeDialog: () => $('#dlg').close(), status, errorBox, fmtTime, ask, askFirst, askTick };
 
 function passwordForm() {
   const st = el('p', { class: 'form-status', role: 'status' });
@@ -862,7 +903,7 @@ function checkButton(box, leadId, check, onDone) {
   if (check && !check.ok) { box.append(el('p', { class: 'small muted', text: check.reason })); return; }
   const btn = el('button', { class: 'btn ghost small', type: 'button', text: 'Run the free check on their website' });
   const st = el('p', { class: 'form-status', role: 'status' });
-  btn.addEventListener('click', async () => { btn.disabled = true; st.textContent = 'Checking their website (about 20 seconds)…'; try { const r = await api('POST', `/leads/${leadId}/audit`, {}); onDone(r); } catch (e) { status(st, e.message, false); btn.disabled = false; } });
+  btn.addEventListener('click', askFirst({ title: 'Run the free check?', text: 'This checks their website now (about 20 seconds) and saves the report to this lead.', yes: 'Run the check' }, async () => { btn.disabled = true; st.textContent = 'Checking their website (about 20 seconds)…'; try { const r = await api('POST', `/leads/${leadId}/audit`, {}); onDone(r); } catch (e) { status(st, e.message, false); btn.disabled = false; } }));
   box.append(btn, st);
 }
 
@@ -940,7 +981,12 @@ async function viewCalendar(view, keep = {}) {
       el('p', { class: 'small' }, `${m.prospect_name || 'Prospect'} <${m.prospect_email}> · booked by ${m.booked_by_name || (m.booked_by === 0 ? 'the prospect, on the website' : null) || '—'} · `, el('a', { href: m.video_link, target: '_blank', rel: 'noopener noreferrer', text: 'video link' }),
         m.audit_token ? [' · ', el('a', { href: `/r/${m.audit_token}`, target: '_blank', rel: 'noopener', text: 'report' })] : null, m.email_sent ? ' · confirmation sent' : ' · confirmation NOT emailed'), briefDetails(m));
     if (ownerView()) {
-      const set = (s) => async () => { try { await api('PATCH', `/meetings/${m.id}`, { status: s }); viewCalendar(view, { day: selected }); } catch (e) { status(st, e.message, false); } };
+      const ASK = {
+        held: { title: 'Mark this meeting held?', text: `${m.business}, ${fmtTime(m.starts_at)}. Use this once the meeting happened.`, yes: 'Mark held' },
+        no_show: { title: 'Mark this meeting a no-show?', text: `${m.business}, ${fmtTime(m.starts_at)}. The lead goes back to Callback.`, yes: 'Mark no-show' },
+        canceled: { title: 'Cancel this meeting?', text: [`${m.business}, ${fmtTime(m.starts_at)}. The lead goes back to Callback.`, m.google_event_id ? 'Its Google Meet event is removed from the calendar too.' : null].filter(Boolean), yes: 'Cancel meeting', danger: true },
+      };
+      const set = (s) => askFirst(ASK[s], async () => { try { await api('PATCH', `/meetings/${m.id}`, { status: s }); viewCalendar(view, { day: selected }); } catch (e) { status(st, e.message, false); } });
       row.append(el('div', { class: 'row' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Held', onclick: set('held') }), el('button', { class: 'btn small ghost', type: 'button', text: 'No-show', onclick: set('no_show') }),
         el('button', { class: 'btn small ghost', type: 'button', text: 'Cancel', onclick: set('canceled') }),
         m.status === 'held' ? el('button', { class: 'btn small', type: 'button', text: 'Record closed deal', onclick: () => openDialog(`Closed deal: ${m.business}`, dealForm(m)) }) : null), st);
@@ -1035,9 +1081,9 @@ async function googlePanel() {
     connect.disabled = true;
     try { location.href = (await api('POST', '/google/connect', {})).url; } catch (e) { status(st, e.message, false); connect.disabled = false; }
   } });
-  const off = g.connected ? el('button', { class: 'btn small ghost', type: 'button', text: 'Disconnect', onclick: async () => {
+  const off = g.connected ? el('button', { class: 'btn small ghost', type: 'button', text: 'Disconnect', onclick: askFirst({ title: 'Disconnect Google?', text: 'New meetings then use the shared Google Meet room until you connect again.', yes: 'Disconnect', danger: true }, async () => {
     try { await api('DELETE', '/google'); route(); } catch (e) { status(st, e.message, false); }
-  } }) : null;
+  }) }) : null;
   const text = !g.configured ? 'Not set up yet. Until it is, every meeting uses the shared Google Meet room, and businesses knock to be let in.'
     : g.connected ? `Connected as ${g.email}. Each new meeting gets its own Google Meet on that calendar: the business, Tristan and Sam are invited and go straight in; anyone else knocks.`
       : `Ready to connect. Press Connect Google and sign in as ${g.host}. Until then, meetings use the shared room.`;
@@ -1196,7 +1242,7 @@ async function viewCompliance(view) {
       el('p', { class: 'small muted', text: `${ownerView() ? `${numbers.length} number${numbers.length === 1 ? '' : 's'} blocked.` : `You added ${numbers.length} number${numbers.length === 1 ? '' : 's'}. Numbers anyone adds are blocked for everyone; you see only your own.`} Also check the National Do Not Call Registry for consumer numbers before calling them.` }),
       numbers.length ? el('table', { class: 'tbl mt-1' }, el('thead', {}, el('tr', {}, ['Phone', 'Reason', 'Added', 'By', ''].map((t) => el('th', { scope: 'col', text: t })))),
         el('tbody', {}, numbers.map((n) => el('tr', {}, el('td', { text: n.phone }), el('td', { text: n.reason || '' }), el('td', { text: fmtTime(n.created_at) }), el('td', { text: n.added_by || '' }),
-          el('td', {}, ownerView() ? el('button', { class: 'btn small ghost', type: 'button', text: 'Remove', onclick: async () => { if (confirm(`Remove ${n.phone} from the do-not-call list?`)) { await api('DELETE', `/dnc/${n.phone_norm}`); viewCompliance(view); } } }) : null))))) : null));
+          el('td', {}, ownerView() ? el('button', { class: 'btn small ghost', type: 'button', text: 'Remove', onclick: askFirst({ title: 'Remove from do-not-call?', text: `${n.phone} can then be called again.`, yes: 'Remove', danger: true }, async () => { try { await api('DELETE', `/dnc/${n.phone_norm}`); viewCompliance(view); } catch (e) { status(st, e.message, false); } }) }) : null))))) : null));
 }
 
 // ---------- owners: money ----------
@@ -1342,7 +1388,7 @@ async function viewMoney(view, msg) {
     d.draws.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl mt-1' }, el('caption', { class: 'sr-only', text: 'Every owner draw' }),
       el('thead', {}, el('tr', {}, ['Date', 'Owner', 'Amount', 'Note', 'Recorded by', ''].map((t, i) => el('th', { scope: 'col', class: i === 2 ? 'num' : null, text: t })))),
       el('tbody', {}, d.draws.map((x) => el('tr', {}, el('td', { text: shortDay(x.drawnAt) }), el('td', { text: x.owner }), el('td', { class: 'num', text: money(x.amountCents) }), el('td', { text: x.note || '' }), el('td', { text: x.addedBy || '' }),
-        el('td', {}, el('button', { class: 'linkish small', type: 'button', text: 'Delete', 'aria-label': `Delete draw: ${x.owner}, ${money(x.amountCents)}`, onclick: async () => { if (confirm(`Delete this draw (${x.owner}, ${money(x.amountCents)})? Use this only for a mistake.`)) { try { await api('DELETE', `/draws/${x.id}`); await reload('Draw deleted.'); } catch (e) { fail(e); } } } }))))))) : el('p', { class: 'muted m-0 mt-1', text: 'No draws recorded yet.' }));
+        el('td', {}, el('button', { class: 'linkish small', type: 'button', text: 'Delete', 'aria-label': `Delete draw: ${x.owner}, ${money(x.amountCents)}`, onclick: askFirst({ title: 'Delete this draw?', text: [`${x.owner}, ${money(x.amountCents)}.`, 'Use this only for a mistake.'], yes: 'Delete draw', danger: true }, async () => { try { await api('DELETE', `/draws/${x.id}`); await reload('Draw deleted.'); } catch (e) { fail(e); } }) }))))))) : el('p', { class: 'muted m-0 mt-1', text: 'No draws recorded yet.' }));
 
   // ---- callers ----
   const callerPay = section('money-callers', 'Caller pay',
@@ -1415,8 +1461,8 @@ async function viewMoney(view, msg) {
         el('td', { text: x.label }), el('td', { text: x.category || 'n/a' }), el('td', { class: 'num', text: money(x.amountCents) }),
         el('td', { text: x.monthly ? (x.endedAt ? `Monthly, stopped ${shortDay(x.endedAt)}` : 'Every month') : 'Once' }),
         el('td', { text: shortDay(x.spentAt) }), el('td', { class: 'num', text: money(x.periodCents) }),
-        el('td', {}, x.monthly && !x.endedAt ? el('button', { class: 'linkish small', type: 'button', text: 'Stop', 'aria-label': `Stop monthly expense: ${x.label}`, onclick: expAct(`/expenses/${x.id}`, 'PATCH', { stop: true }, `${x.label} stopped. Past months still count.`) }) : null, ' ',
-          el('button', { class: 'linkish small', type: 'button', text: 'Delete', 'aria-label': `Delete expense: ${x.label}`, onclick: () => { if (confirm(`Delete ${x.label}? Use this only for a mistake: it disappears from every month.`)) expAct(`/expenses/${x.id}`, 'DELETE', undefined, `${x.label} deleted.`)(); } })))))))
+        el('td', {}, x.monthly && !x.endedAt ? el('button', { class: 'linkish small', type: 'button', text: 'Stop', 'aria-label': `Stop monthly expense: ${x.label}`, onclick: askFirst({ title: `Stop ${x.label}?`, text: 'It stops counting from this month. Past months still count.', yes: 'Stop it' }, expAct(`/expenses/${x.id}`, 'PATCH', { stop: true }, `${x.label} stopped. Past months still count.`)) }) : null, ' ',
+          el('button', { class: 'linkish small', type: 'button', text: 'Delete', 'aria-label': `Delete expense: ${x.label}`, onclick: askFirst({ title: `Delete ${x.label}?`, text: 'Use this only for a mistake: it disappears from every month.', yes: 'Delete expense', danger: true }, expAct(`/expenses/${x.id}`, 'DELETE', undefined, `${x.label} deleted.`)) })))))))
       : el('p', { class: 'muted m-0 mt-1', text: 'No expenses yet. Add what the business pays for (tools, phone, domain, lawyer) so profit is real.' }),
     d.monthlyExpenseCents ? el('p', { class: 'small muted m-0 mt-1', text: `Running monthly expenses: ${money(d.monthlyExpenseCents)} a month.` }) : null);
 
@@ -1502,12 +1548,19 @@ async function viewPayouts(view) {
     }
     if (deal.setup_cents == null) return null;
     if (!d.stripe) return el('p', { class: 'small muted m-0 mt-1', text: 'Stripe is not set up yet, so mark client payments by hand below.' });
-    return el('p', { class: 'small m-0 mt-1' }, el('button', { class: 'btn small', type: 'button', text: 'Make Stripe payment link', onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      try { await api('POST', `/deals/${deal.id}/payment-link`, {}); await viewPayouts(view); status(st, 'Payment link made. Copy it and send it to the client.'); } catch (err) { status(st, err.message, false); e.currentTarget.disabled = false; }
-    } }), el('span', { class: 'small muted', text: ' The client pays the setup fee now. The monthly price starts only when you press Start billing (when the work is delivered). Each payment marks the caller\u2019s matching commission owed on its own.' }));
+    return el('p', { class: 'small m-0 mt-1' }, el('button', { class: 'btn small', type: 'button', text: 'Make Stripe payment link', onclick: askFirst({ title: 'Make a Stripe payment link?', text: `${deal.business}: ${money(deal.setup_cents)} setup now, then ${money(deal.monthly_cents)} a month once you press Start billing. Nothing is charged until the client pays.`, yes: 'Make the link' }, async (btn) => {
+      btn.disabled = true;
+      try { await api('POST', `/deals/${deal.id}/payment-link`, {}); await viewPayouts(view); status(st, 'Payment link made. Copy it and send it to the client.'); } catch (err) { status(st, err.message, false); btn.disabled = false; }
+    }) }), el('span', { class: 'small muted', text: ' The client pays the setup fee now. The monthly price starts only when you press Start billing (when the work is delivered). Each payment marks the caller\u2019s matching commission owed on its own.' }));
   };
-  const act = (c, body) => async () => { try { await api('PATCH', `/commissions/${c.id}`, body); await viewPayouts(view); } catch (e) { status(st, e.message, false); } };
+  const ACT_ASK = {
+    paid: [true, (c) => ({ title: 'Mark paid to caller?', text: `${money(c.amount_cents)} to ${c.user_name || 'the caller'} for ${c.label}. Do this once the money has actually gone out.`, yes: 'Mark paid' })],
+    paidUndo: [false, (c) => ({ title: 'Undo this payout?', text: `${money(c.amount_cents)} to ${c.user_name || 'the caller'} goes back to owed.`, yes: 'Undo payout', danger: true })],
+    clientPaid: [true, (c) => ({ title: 'Mark the client payment received?', text: `${c.label}. ${money(c.amount_cents)} commission becomes owed to ${c.user_name || 'the caller'}.`, yes: 'Client paid' })],
+    clientPaidUndo: [false, (c) => ({ title: 'Undo the client payment?', text: `${c.label} goes back to waiting on the client.`, yes: 'Undo', danger: true })],
+  };
+  const act = (c, body) => { const k = 'paid' in body ? (body.paid ? 'paid' : 'paidUndo') : (body.clientPaid ? 'clientPaid' : 'clientPaidUndo');
+    return askFirst(ACT_ASK[k][1](c), async () => { try { await api('PATCH', `/commissions/${c.id}`, body); await viewPayouts(view); } catch (e) { status(st, e.message, false); } }); };
   const stateCell = (c) => c.paid_at ? el('span', {}, el('span', { class: 'pill ok', text: 'Paid' }), ' ', el('span', { class: 'small muted', text: fmtTime(c.paid_at) }), ' ', el('button', { class: 'linkish small', type: 'button', text: 'Undo', onclick: act(c, { paid: false }) }))
     : c.client_paid_at ? el('span', {}, el('span', { class: 'pill maybe', text: 'Owed to caller' }), ' ', el('button', { class: 'btn small', type: 'button', text: 'Mark paid to caller', onclick: act(c, { paid: true }) }), ' ', el('button', { class: 'linkish small', type: 'button', text: 'Undo client payment', onclick: act(c, { clientPaid: false }) }))
       : el('span', {}, el('span', { class: 'pill', text: 'Waiting on client' }), ' ', el('button', { class: 'btn small ghost', type: 'button', text: 'Client paid (by hand)', onclick: act(c, { clientPaid: true }) }));
@@ -1559,7 +1612,7 @@ async function viewNiche(view, first = false) {
   const card = (n) => {
     const b = el('button', { type: 'button', class: 'niche-pick' + (n.mine ? ' mine' : n.open ? '' : ' taken'), 'data-niche': n.name, disabled: !n.open || null, 'aria-current': n.mine ? 'true' : null },
       el('b', { text: n.name }), el('span', { text: n.mine ? 'Your niche' : n.open ? `Open \u00b7 ${n.spotsLeft} ${n.spotsLeft === 1 ? 'spot' : 'spots'} left` : 'Full' }));
-    if (n.open) { btns.push(b); b.addEventListener('click', () => (d.niche ? confirmSwitch(n.name) : choose(n.name, btns))); }
+    if (n.open) { btns.push(b); b.addEventListener('click', d.niche ? () => confirmSwitch(n.name) : askFirst({ title: `Pick ${n.name}?`, text: `You call only ${n.name} businesses. You can switch to another open niche later.`, yes: `Pick ${n.name}` }, () => choose(n.name, btns))); }
     return b;
   };
   const open = d.niches.filter((n) => n.open).length;
@@ -1681,12 +1734,12 @@ async function viewTeam(view, msg) {
       el('tbody', {}, users.map((u) => {
         const owner = u.role === 'admin';
         const goal = el('input', { type: 'number', class: 'inline', min: '1', max: '500', value: String(u.daily_goal || CFG.goals.dailyCalls), 'aria-label': `Daily goal for ${u.name}` });
-        goal.addEventListener('change', patch(u, { dailyGoal: Number(goal.value) }, 'Goal saved.'));
+        askChange(goal, (v, was) => ({ title: `Change ${u.name}'s daily goal?`, text: `From ${was} to ${v} calls a day.`, yes: 'Change goal' }), () => patch(u, { dailyGoal: Number(goal.value) }, 'Goal saved.')());
         // a real drop-down (the type-ahead list did not open on some phones); a niche typed in the past stays pickable
         const niche = el('select', { class: 'inline', 'aria-label': `Niche for ${u.name}` }, el('option', { value: '', text: 'No niche' }),
           [...new Set([...names, ...(u.niche ? [u.niche] : [])])].map((n) => el('option', { value: n, selected: n === u.niche, text: n })));
         const self = owner && u.id === ME.id;
-        niche.addEventListener('change', async () => { try { const r = self ? await api('PUT', '/me/niche', { niche: niche.value.trim() }) : await api('PATCH', `/users/${u.id}`, { niche: niche.value.trim() || null }); status(st, `Niche saved. ${r.assigned || 0} lead${r.assigned === 1 ? '' : 's'} went to ${u.name}.`); setTimeout(() => { if (/^#\/team\b/.test(location.hash)) viewTeam(view); /* only if still on Team, never over another tab */ }, 1500); } catch (e) { status(st, e.message, false); niche.value = u.niche || ''; } });
+        askChange(niche, (v, was) => ({ title: `Change ${u.name}'s niche?`, text: [`From ${was || 'no niche'} to ${v || 'no niche'}.`, 'Their uncalled and callback leads in the old niche are handed back out, and the new niche fills their list.'], yes: 'Change niche' }), async () => { try { const r = self ? await api('PUT', '/me/niche', { niche: niche.value.trim() }) : await api('PATCH', `/users/${u.id}`, { niche: niche.value.trim() || null }); status(st, `Niche saved. ${r.assigned || 0} lead${r.assigned === 1 ? '' : 's'} went to ${u.name}.`); setTimeout(() => { if (/^#\/team\b/.test(location.hash)) viewTeam(view); /* only if still on Team, never over another tab */ }, 1500); } catch (e) { status(st, e.message, false); niche.value = u.niche || ''; } });
         return el('tr', {}, el('td', { text: u.name }), el('td', { text: u.email }), el('td', { text: roleLabel(u.role) }),
           el('td', {}, u.active ? niche : u.niche || '—'), el('td', { class: 'num', text: owner && !u.niche ? '—' : String(u.open_leads) }),
           el('td', {}, owner ? '—' : goal),
@@ -1745,7 +1798,7 @@ async function viewMessages(view) {
     el('div', { class: 'row' }, el('b', { class: 'grow', text: `${m.name}${m.business ? ' · ' + m.business : ''}` }), el('span', { class: 'small muted', text: fmtTime(m.created_at) })),
     el('p', { class: 'small' }, el('a', { href: `mailto:${m.email}`, text: m.email }), m.phone ? ` · ${m.phone}` : '', m.emailed ? ' · emailed to the team inbox' : ' · NOT emailed (check email settings)'),
     el('p', { text: m.message }),
-    el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: Boolean(m.handled), onchange: (e) => api('PATCH', `/messages/${m.id}`, { handled: e.target.checked }) }), 'Handled'))))
+    el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: Boolean(m.handled), onchange: askTick((on) => ({ title: on ? 'Mark this message handled?' : 'Mark this message not handled?', text: `From ${m.name}.`, yes: on ? 'Mark handled' : 'Mark not handled' }), (box) => api('PATCH', `/messages/${m.id}`, { handled: box.checked }).catch(() => { box.checked = !box.checked; })) }), 'Handled'))))
     : el('p', { class: 'muted', text: 'No messages yet.' }));
 }
 

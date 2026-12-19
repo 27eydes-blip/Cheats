@@ -205,3 +205,30 @@ test('the free check section links to our own report', () => {
   assert.match(check, /<a class="sample-cta" href="\/sample-report"/);
   assert.match(check, /our own website/);
 });
+
+// Tristan (Dec 19 2026): "confirm or submit buttons on everything that does something". On /team, a
+// button, tick box or drop-down that saves the moment it is pressed asks first in the #ask box (cc.js
+// ask()). The browser's own confirm() pop-up is not used any more: it looks different on every phone.
+test('/team: one-tap actions ask first, and nothing uses the browser confirm() pop-up', () => {
+  const dir = new URL('cc/', pub);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.js'));
+  const src = Object.fromEntries(files.map((f) => [f, readFileSync(new URL(f, dir), 'utf8')]));
+  for (const [f, s] of Object.entries(src)) assert.doesNotMatch(s, /(^|[^.\w])confirm\(/m, `${f} uses the browser confirm()`);
+  assert.match(readFileSync(new URL('cc/index.html', pub), 'utf8'), /<dialog id="ask" aria-labelledby="ask-title">/);
+  // every tick box that calls the server straight from onchange goes through askTick
+  for (const [f, s] of Object.entries(src)) {
+    for (const m of s.matchAll(/onchange: ([^\n]{0,80})/g)) {
+      if (/api\(|act\(|call\(/.test(m[1])) assert.match(m[1], /askTick/, `${f}: a box saves on change without asking: ${m[1]}`);
+    }
+  }
+  const cc = src['cc.js'];
+  for (const what of ['Sign out?', 'Mark this meeting held?', 'Cancel this meeting?', 'Disconnect Google?', 'Remove from do-not-call?', 'Delete this draw?', 'Make a Stripe payment link?', 'Mark paid to caller?', 'Undo this payout?']) {
+    assert.ok(cc.includes(what), `cc.js asks "${what}"`);
+  }
+  assert.match(cc, /askChange\(goal,/, 'the daily goal asks before it saves');
+  assert.match(cc, /askChange\(niche,/, 'a niche change on Team asks before it saves');
+  assert.match(cc, /no\.focus\(\)/, 'Cancel has the focus');
+  for (const what of ['Run a website check?', 'Delete this task?', 'Turn client login off?', 'Start over from the drafts?']) assert.ok(src['clients.js'].includes(what), `clients.js asks "${what}"`);
+  for (const what of ['Mark this done?', 'Remove this step?']) assert.ok(src['future.js'].includes(what), `future.js asks "${what}"`);
+  for (const what of ['Mark this deadline done?', 'tax payment?']) assert.ok(src['tax.js'].includes(what), `tax.js asks "${what}"`);
+});

@@ -406,6 +406,11 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
 #dlg-body h1, #dlg-body h2, #dlg-body h3 { margin: 1.5rem 0 .6rem; font-size: 1.05rem; text-align: left; }
 #dlg-body > :first-child { margin-top: 0; }
 .dlg-head { margin-bottom: 1rem; padding-bottom: .9rem; border-bottom: 1px solid var(--ice-2); }
+/* the "are you sure?" box (#ask, cc.js ask()): smaller than the main pop-up, opens on top of it */
+#ask { width: min(100% - 1.5rem, 30rem); }
+#ask h2 { margin: 0 0 .6rem; font-size: 1.15rem; text-align: left; }
+#ask p { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+#ask .actions { flex-wrap: wrap; gap: .6rem; }
 
 /* ---------- motion: short and quiet, and off entirely when the device asks for reduced motion ---------- */
 @keyframes cc-rise { from { opacity: 0; transform: translateY(8px); } }
@@ -521,6 +526,8 @@ dialog { width: min(100% - 1.5rem, 46rem); border-color: var(--card-line); borde
 @media (max-width: 39.99rem) {
   dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-width: 1px 0 0; border-radius: 22px 22px 0 0; max-height: 88vh; }
   .dlg-in { padding-bottom: calc(1.3rem + env(safe-area-inset-bottom)); }
+  #ask { width: 100%; }
+  #ask .actions .btn { flex: 1 1 8rem; min-height: 2.9rem; }
 }
 @keyframes cc-sheet { from { transform: translateY(2.5rem); opacity: 0; } }
 @media (max-width: 39.99rem) and (prefers-reduced-motion: no-preference) { dialog[open] { animation: cc-sheet .28s var(--ease); } }
