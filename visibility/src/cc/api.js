@@ -1,7 +1,7 @@
 // Command Center API (/api/cc/*). Every route needs a signed-in user. Admin-only routes are marked.
 // Callers never receive deal totals, revenue, other callers' payouts, or other users' notes. They see only their own commission (GET /my/commission).
 
-import { json, readJson, HttpError, str, isWriteLimit, WRITE_LIMIT_MESSAGE, EMAIL_RE, randomToken } from '../http.js';
+import { json, readJson, HttpError, str, isWriteLimit, WRITE_LIMIT_MESSAGE, EMAIL_RE, randomToken, rateLimit, webUrl } from '../http.js';
 import { requireUser, login, logout, changePassword, hashPassword, passwordProblem, renewSession } from './auth.js';
 import { STATUSES, OWNER_STATUSES, STATUS_LABELS, OUTCOMES, RETRY_MS, completeLead } from './constants.js';
 import { scoreLead, cityKey, REQUIRED_FOR } from './queue.js';
@@ -16,7 +16,7 @@ import { saveAudit, siteUrl } from '../public.js';
 import { topProblems } from '../audit/score.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { googleStatus, googleConnectUrl, googleCallback, googleDisconnect, meetingRoom, deleteMeetEvent } from '../google.js';
-import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, NEW_YEAR_RATE, monthlyNow, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL } from '../config.js';
+import { CALLER_GOALS, CALLER_GAME, CALLER_COMMISSION, MEETINGS, PACKAGES, NEW_YEAR_RATE, monthlyNow, CALLING_HOURS, BRAND, OWNER_MONEY, TEAM_CHAT, LEAD_AUTOFILL, LIMITS } from '../config.js';
 import { callScript } from './script.js';
 import { signup, verify } from './signup.js';
 import { forgot, resetPassword } from './reset.js';
@@ -263,10 +263,17 @@ export async function handleCc(req, env, ctx, deps = {}) {
       if (OWNER_STATUSES.includes(b.status) && !admin) throw new HttpError(403, 'Only owners mark a meeting held, won or lost.');
       sets.push('status = ?'); args.push(b.status);
     }
-    for (const [k, n] of [['owner', 120], ['email', 200], ['website', 300], ['city', 80], ['industry', 80], ['business', 160]]) if (typeof b[k] === 'string') { sets.push(`${k} = ?`); args.push(str(b[k], n) || null); }
+    for (const [k, n] of [['owner', 120], ['city', 80], ['industry', 80], ['business', 160]]) if (typeof b[k] === 'string') { sets.push(`${k} = ?`); args.push(str(b[k], n) || null); }
+    if (typeof b.email === 'string') { const em = str(b.email, 200).toLowerCase(); if (em && !EMAIL_RE.test(em)) throw new HttpError(400, 'That email does not look right.'); sets.push('email = ?'); args.push(em || null); }
+    // only a plain http(s) address: the page shows it as a link the owners click
+    if (typeof b.website === 'string') { const w = webUrl(b.website); if (w === null) throw new HttpError(400, 'Enter a website address like example.com.'); sets.push('website = ?'); args.push(w || null); }
     if (typeof b.state === 'string') { const st = str(b.state, 2).toUpperCase(); sets.push('state = ?', 'timezone = ?'); args.push(st || null, timezoneForState(st)); }
     if (typeof b.phone === 'string') { const pn = normPhone(b.phone); if (!pn) throw new HttpError(400, 'Enter a 10-digit phone number.'); sets.push('phone = ?', 'phone_norm = ?'); args.push(str(b.phone, 40), pn); }
-    if (b.assignedTo !== undefined) { needAdmin(); sets.push('assigned_to = ?'); args.push(b.assignedTo === null ? null : int(b.assignedTo)); }
+    if (b.assignedTo !== undefined) {
+      needAdmin();
+      if (b.assignedTo !== null && !(await env.DB.prepare('SELECT 1 FROM users WHERE id = ? AND active = 1').bind(Number.isFinite(int(b.assignedTo)) ? int(b.assignedTo) : -1).first())) throw new HttpError(400, 'Pick someone on the team.');
+      sets.push('assigned_to = ?'); args.push(b.assignedTo === null ? null : int(b.assignedTo));
+    }
     if (!sets.length) throw new HttpError(400, 'Nothing to change.');
     await env.DB.prepare(`UPDATE leads SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).bind(...args, now(), lead.id).run();
     if (b.assignedTo !== undefined && (b.assignedTo === null ? null : int(b.assignedTo)) !== lead.assigned_to) {
@@ -343,6 +350,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
   // the list blocks every number for everyone, but a caller only sees the numbers they added themselves
   if (path === '/dnc' && m === 'GET') return json({ ok: true, mine: !admin, numbers: (await env.DB.prepare(`SELECT d.phone_norm, d.reason, d.created_at, u.name AS added_by FROM dnc d LEFT JOIN users u ON u.id = d.added_by ${admin ? '' : 'WHERE d.added_by = ?'} ORDER BY d.created_at DESC LIMIT 1000`).bind(...(admin ? [] : [me.id])).all()).results.map((r) => ({ ...r, phone: fmtPhone(r.phone_norm) })) });
   if (path === '/dnc' && m === 'POST') {
+    // one entry blocks that number for the whole team, so a caller cannot add them without limit
+    if (!admin) { const lim = await rateLimit(env, `dnc:${me.id}`, LIMITS.dncAddsPerUserPerHour, 3600); if (!lim.ok) throw new HttpError(429, 'That is a lot of numbers in one hour. Ask Sam or Tristan to add the rest.', { retryAfter: lim.retryAfter }); }
     const b = await readJson(req);
     const pn = normPhone(b.phone);
     if (!pn) throw new HttpError(400, 'Enter a 10-digit phone number.');

@@ -46,6 +46,8 @@ export async function route(req, env, ctx, deps) {
   const p = url.pathname;
   if (RETIRED_HOSTS.has(url.hostname)) return gone();
   if (url.hostname === WWW_HOST) return moved(`https://${HOME_HOST}${p}${url.search}`, req);
+  // never serve the real site over plain http (does not rely on a Cloudflare dashboard switch)
+  if (url.hostname === HOME_HOST && url.protocol === 'http:') return moved(`https://${HOME_HOST}${p}${url.search}`, req);
   if (RETIRED_PATHS.has(p)) return gone();
   if (p === '/team') return moved(`/team/${url.search}`, req);
   if (p.startsWith('/api/')) {

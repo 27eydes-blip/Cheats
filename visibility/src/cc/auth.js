@@ -1,7 +1,7 @@
 // Command Center auth: PBKDF2-SHA256 passwords (100,000 iterations, the Workers maximum), random
 // session tokens stored only as SHA-256 hashes, HttpOnly + Secure + SameSite=Strict cookies.
 
-import { sha256, HttpError, readJson, json, enforce, str } from '../http.js';
+import { sha256, HttpError, readJson, json, enforce, str, rateLimit } from '../http.js';
 import { LIMITS, SESSIONS } from '../config.js';
 
 export const PBKDF2_ITER = 100000;
@@ -65,10 +65,21 @@ export async function login(req, env) {
   const b = await readJson(req);
   const email = str(b.email, 200).toLowerCase();
   const password = typeof b.password === 'string' ? b.password.slice(0, 200) : '';
+  // Wrong passwords are also counted per account (whatever connection they come from). Past the limit,
+  // sign-in to that address pauses, with the same wording whether or not the address has an account.
+  const failKey = `loginfail:${await sha256('acct|' + email)}`;
+  const paused = env.DB ? await env.DB.prepare('SELECT n, reset FROM rate_limits WHERE k = ?').bind(failKey).first() : null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (paused && paused.reset > nowSec && paused.n >= LIMITS.loginFailsPerAccountPer15Min) {
+    throw new HttpError(429, `Too many wrong passwords for this account. Try again in ${Math.ceil((paused.reset - nowSec) / 60)} minutes, or use "Forgot password".`, { retryAfter: paused.reset - nowSec });
+  }
   const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
   // always hash, so the response time does not reveal whether the email exists
   const h = await hashPassword(password, u ? u.salt : DUMMY_SALT);
-  if (!u || !safeEqual(h.hash, u.pass_hash)) throw new HttpError(401, 'Email or password is incorrect.');
+  if (!u || !safeEqual(h.hash, u.pass_hash)) {
+    await rateLimit(env, failKey, LIMITS.loginFailsPerAccountPer15Min, 900);
+    throw new HttpError(401, 'Email or password is incorrect.');
+  }
   // Only someone who knows the password learns the account's state, so this does not reveal accounts.
   if (!u.active) throw new HttpError(403, u.deactivated_at
     ? 'This account has been deactivated. If you think that is a mistake, ask Sam or Tristan.'
@@ -110,6 +121,9 @@ export async function logout(req, env) {
 }
 
 export async function changePassword(req, env, user) {
+  // someone at an unlocked screen must not be able to guess the current password without limit
+  const lim = await rateLimit(env, `pwchange:${user.id}`, LIMITS.passwordChangesPerUserPerHour, 3600);
+  if (!lim.ok) throw new HttpError(429, 'Too many tries. Wait an hour, or sign out and use "Forgot password".', { retryAfter: lim.retryAfter });
   const b = await readJson(req);
   const row = await env.DB.prepare('SELECT pass_hash, salt FROM users WHERE id = ?').bind(user.id).first();
   const cur = await hashPassword(typeof b.current === 'string' ? b.current : '', row.salt);

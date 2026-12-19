@@ -241,7 +241,16 @@ The Workers **Paid** plan is recommended. A full audit fetches up to 8 pages and
   - The forms carry a honeypot field.
   - CSV parsing (src/cc/csv.js, used by tests and the demo seed; there is no CSV upload on the site) guards against formula injection.
   - All output is escaped. The front end only uses `textContent`.
-- **Rate limits.** Audits are limited to 25 per day per IP (no short-window limit), the contact form to 5 per hour, and logins to 10 per 15 minutes. Counters are keyed on a salted hash of the IP.
+- **Rate limits.** Audits are limited to 3 per day per IP, the contact form to 5 per hour, and logins to 10 per 15 minutes. Counters are keyed on a salted hash of the IP. On top of the per-IP limits (all numbers are `LIMITS` in `src/config.js`):
+  - Wrong passwords are also counted per account, from every connection together: 20 in 15 minutes pauses sign-in to that account.
+  - Site-wide daily caps on what strangers can trigger that sends email from our domain (sign-ups, website bookings, results emails, contact messages), so nobody can use up the email allowance or use the site to send junk.
+- **Hardening from the Dec 19 2026 security review** (`test/security.test.js` keeps each one closed):
+  - "Create account" with an owner's address never changes an account that already exists. Before, anyone could type an owner's address with their own password, and one click on the emailed link (or a mail scanner opening it) reset that owner's password to theirs.
+  - Website links on leads and contact messages are saved only as plain http(s) addresses, and the /team page refuses to make a link from anything else.
+  - Names typed into public forms cannot carry links or addresses into the emails we send.
+  - A website booking never reopens a client (Closed Won) or a do-not-call lead, and a free check never replaces the contact saved on an existing lead or lands on a different business.
+  - Plain http on gleydemarketing.com is redirected to https by the Worker itself, and request bodies are cut off at the size cap even without a content-length.
+  - `/.well-known/security.txt` tells researchers where to report a problem.
 - **Auth.**
   - Passwords use PBKDF2-SHA256 with 100,000 iterations and must be at least 12 characters.
   - Session tokens are random. Only their SHA-256 hash is stored, and they expire after 12 hours.

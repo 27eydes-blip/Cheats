@@ -366,6 +366,18 @@ export const LIMITS = {
   signupPerIpPerHour: 5,
   forgotPerIpPerHour: 5,
   resetPerIpPerHour: 10,
+  // Wrong passwords for ONE account, from every connection together, before sign-in to that account
+  // pauses for 15 minutes. Stops password guessing spread over many connections. Kept well above
+  // what a person mistyping would reach, so nobody can easily lock an owner out on purpose.
+  loginFailsPerAccountPer15Min: 20,
+  passwordChangesPerUserPerHour: 10,
+  dncAddsPerUserPerHour: 60,
+  // Site-wide daily caps on things strangers can trigger that send email from our domain (the email
+  // plan allows 100 a day in total, and password reset and booking emails need room).
+  signupsPerDay: 25,
+  websiteBookingsPerDay: 30,
+  resultEmailsPerDay: 30,
+  contactMessagesPerDay: 40,
   maxPagesPerAudit: 8,
   // Google Places lookups (one per audit). 30 a day stays under Google's 1,000 free Text Search
   // Enterprise calls a month, so the reviews and Google-listing checks never create a bill.

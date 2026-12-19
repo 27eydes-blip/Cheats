@@ -1,7 +1,8 @@
 // Public API: the free AI Visibility Check and the contact form.
 
 import { runAudit } from './audit/index.js';
-import { readJson, json, err, enforce, randomToken, str, EMAIL_RE, HttpError, ipHash as hashIp } from './http.js';
+import { readJson, json, err, enforce, enforceSiteWide, rateLimit, looksLikeLink, webUrl, randomToken, str, EMAIL_RE, HttpError, ipHash as hashIp } from './http.js';
+import { siteKey } from './cc/checks.js';
 import { currentUser } from './cc/auth.js';
 import { normPhone } from './audit/extract.js';
 import { sendEmail } from './email.js';
@@ -24,6 +25,8 @@ export async function handleAudit(req, env, ctx, deps = {}) {
   if (str(body.company_website, 200)) return json({ ok: false, error: 'Something went wrong. Please try again.' }, 400); // honeypot
   const consent = body.consent === true;
   const contact = { name: str(body.contactName, 100), email: str(body.email, 200).toLowerCase(), phone: str(body.phone, 40) };
+  // a "name" that is really a link or an address is dropped, so it never lands in an email we send
+  if (looksLikeLink(contact.name)) contact.name = '';
   if (consent) {
     const errors = {};
     if (!contact.email && !contact.phone) errors.email = 'Add an email or phone so we can send your results, or untick the box.';
@@ -41,7 +44,8 @@ export async function handleAudit(req, env, ctx, deps = {}) {
   if (consent) leadId = await upsertWebsiteLead(env, result.input, contact);
   const token = await saveAudit(env, result, { source: 'public', leadId, ipHash });
   if (leadId) await env.DB.prepare('UPDATE leads SET audit_token = ?, updated_at = ? WHERE id = ?').bind(token, Date.now(), leadId).run();
-  if (consent && contact.email) {
+  // the results email has a site-wide daily cap; past it the check still works and shows on screen
+  if (consent && contact.email && (await rateLimit(env, 'all:resultmail:86400', LIMITS.resultEmailsPerDay, 86400)).ok) {
     // the business asked for its results ("Send me my results"), so email them the report link
     const results = sendEmail(env, resultsEmail(env, req, result, contact, token));
     if (ctx?.waitUntil) ctx.waitUntil(results); else await results;
@@ -98,10 +102,17 @@ async function upsertWebsiteLead(env, input, contact) {
   const now = Date.now();
   const phoneNorm = normPhone(contact.phone);
   const site = input.url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/.*$/, '').toLowerCase().replace(/[^a-z0-9.-]/g, '');
-  const existing = await env.DB.prepare(`SELECT id FROM leads WHERE (phone_norm IS NOT NULL AND phone_norm = ?) OR (? <> '' AND lower(website) LIKE ?) LIMIT 1`)
-    .bind(phoneNorm, site.length >= 4 ? site : '', `%${site}%`).first();
+  // Same phone, or the very same website host. (A loose "contains" match let a check on a.co land on
+  // the lead for pizza.com.) The candidates come from an index-free LIKE, then the host is compared exactly.
+  const hostOf = (w) => siteKey(w).split('/')[0];
+  const { results } = await env.DB.prepare(`SELECT id, phone_norm, website FROM leads WHERE (phone_norm IS NOT NULL AND phone_norm = ?) OR (? <> '' AND lower(website) LIKE ?) ORDER BY id LIMIT 50`)
+    .bind(phoneNorm, site.length >= 4 ? site : '', `%${site}%`).all();
+  const existing = results.find((l) => (phoneNorm && l.phone_norm === phoneNorm) || (site.length >= 4 && hostOf(l.website) === site));
   if (existing) {
-    await env.DB.prepare('UPDATE leads SET consent_at = ?, updated_at = ?, email = COALESCE(NULLIF(?, \'\'), email), owner = COALESCE(NULLIF(?, \'\'), owner) WHERE id = ?')
+    // Anyone can run the check on any business, so what they type only fills empty boxes on a lead we
+    // already have. It never replaces a contact name or email the team saved. (The team notice email
+    // still carries what was typed.)
+    await env.DB.prepare('UPDATE leads SET consent_at = ?, updated_at = ?, email = COALESCE(NULLIF(email, \'\'), NULLIF(?, \'\')), owner = COALESCE(NULLIF(owner, \'\'), NULLIF(?, \'\')) WHERE id = ?')
       .bind(now, now, contact.email, contact.name, existing.id).run();
     return existing.id;
   }
@@ -118,10 +129,12 @@ export async function handleContact(req, env, ctx) {
   const errors = {};
   if (m.name.length < 2) errors.name = 'Enter your name.';
   if (!EMAIL_RE.test(m.email)) errors.email = 'Enter a valid email address.';
+  if (m.website) { const w = webUrl(m.website); if (w === null) errors.website = 'Enter a website address like example.com, or leave it empty.'; else m.website = w; }
   if (m.phone && !normPhone(m.phone)) errors.phone = 'Enter a 10-digit US phone number, or leave it empty.';
   if (m.message.length < 10) errors.message = 'Tell us a little more (at least 10 characters).';
   if (Object.keys(errors).length) return json({ ok: false, errors }, 400);
   await enforce(env, req, 'contact', [[LIMITS.contactPerIpPerHour, 3600]]);
+  await enforceSiteWide(env, 'contact', LIMITS.contactMessagesPerDay, 86400, 'We could not take your message right now. Please email us instead.');
   const r = await env.DB.prepare('INSERT INTO contact_messages (created_at, name, email, phone, business, website, message) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(Date.now(), m.name, m.email, m.phone || null, m.business || null, m.website || null, m.message).run();
   const id = r.meta.last_row_id;
