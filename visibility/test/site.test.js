@@ -232,3 +232,51 @@ test('/team: one-tap actions ask first, and nothing uses the browser confirm() p
   for (const what of ['Mark this done?', 'Remove this step?']) assert.ok(src['future.js'].includes(what), `future.js asks "${what}"`);
   for (const what of ['Mark this deadline done?', 'tax payment?']) assert.ok(src['tax.js'].includes(what), `tax.js asks "${what}"`);
 });
+
+test('About and service pages: generated, current, safe for the CSP, FAQ markup matches, linked and in the sitemap', async () => {
+  const { ALL_PAGES, SERVICES } = await import('../scripts/pages.mjs');
+  const sitemap = readFileSync(new URL('sitemap.xml', pub), 'utf8');
+  const llms = readFileSync(new URL('llms.txt', pub), 'utf8');
+  const strip = (h) => h.replace(/<!--build:fullcss-->[\s\S]*?<!--\/build:fullcss-->/, '');
+  assert.ok(SERVICES.length >= 3, 'at least three service pages');
+  for (const p of ALL_PAGES()) {
+    const file = readFileSync(new URL('.' + p.path + 'index.html', pub), 'utf8');
+    assert.equal(strip(file), strip(p.html), `${p.path} is out of date: run node scripts/pages.mjs && npm run build`);
+    assert.doesNotMatch(file, /\sstyle=|<style|\son[a-z]+=/i, `${p.path}: no inline style or handlers`);
+    assert.doesNotMatch(file, /<script(?![^>]*application\/ld\+json)[^>]*>/, `${p.path}: no inline script`);
+    assert.match(file, /<link rel="stylesheet" href="\/build\/site-[A-Za-z0-9]+\.css">/);
+    assert.match(file, /East Lansing, Michigan/, `${p.path} says where we are`);
+    assert.match(file, /src="\/brand\/logo\.svg"/);
+    assert.ok(sitemap.includes(`https://gleydemarketing.com${p.path}<`), `${p.path} in the sitemap`);
+    assert.ok(llms.includes(`https://gleydemarketing.com${p.path})`), `${p.path} in llms.txt`);
+    assert.doesNotMatch(file, /\$\d|\b(we|i) guarantee|guaranteed (to rank|rankings|results|#1|page one)/i, `${p.path}: no prices or promises`);
+    const ld = JSON.parse(file.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    const faq = ld['@graph'].find((n) => n['@type'] === 'FAQPage');
+    if (faq) {
+      const visible = [...file.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"'));
+      assert.deepEqual(faq.mainEntity.map((q) => q.name), visible, `${p.path}: FAQ markup matches the visible questions`);
+    }
+  }
+  for (const s of SERVICES) assert.match(html, new RegExp(`href="/services/${s.slug}/"`), `home page links to ${s.slug}`);
+  const footer = html.slice(html.indexOf('<footer class="site-footer">'), html.indexOf('</footer>'));
+  assert.match(footer, /href="\/about\/"/);
+  assert.match(footer, /href="\/services\/"/);
+  // every official profile is linked in the footer and listed in the markup
+  const { PROFILES } = await import('../scripts/pages.mjs');
+  const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  const org = ld['@graph'].find((n) => n['@id'] === 'https://gleydemarketing.com/#org');
+  assert.deepEqual(org.sameAs, PROFILES.map(([, u]) => u));
+  for (const [, u] of PROFILES) assert.ok(footer.includes(`href="${u}"`), `home footer links ${u}`);
+});
+
+test('the home page says where we are, in the opening and in LocalBusiness markup', () => {
+  const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  const org = ld['@graph'].find((n) => [].concat(n['@type']).includes('ProfessionalService'));
+  assert.ok(org, 'LocalBusiness (ProfessionalService) markup');
+  assert.equal(org.name, 'Gleyde Marketing');
+  assert.equal(org.legalName, 'Gleyde Technologies, LLC');
+  assert.equal(org.address.addressLocality, 'East Lansing');
+  assert.equal(org.address.streetAddress, undefined, 'no street address until we have a real office');
+  assert.match(html.match(/<p class="lead">([\s\S]*?)<\/p>/)[1], /East Lansing, Michigan/);
+  assert.match(html.match(/<title>([^<]+)<\/title>/)[1], /East Lansing/);
+});
