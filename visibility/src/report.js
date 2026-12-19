@@ -50,8 +50,8 @@ export const priceLine = (p) => `${money(p.monthly)}${p.monthly != null ? '/mont
 const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
 const LABEL = { pass: 'Pass', warn: 'Warning', fail: 'Fail', skip: 'Not run', info: 'Ongoing' };
 
-// opts.sample: the public sample report (/sample-report) for a made-up business. It says so at the
-// top and bottom, links to its own PDF and invites the visitor to run their own free check.
+// opts.sample: the public example report (/sample-report): our own check of gleydemarketing.com. It says
+// so at the top and bottom, links to its own PDF and invites the visitor to run their own free check.
 export function reportHtml(m, token, opts = {}) {
   const sample = Boolean(opts.sample);
   const pdfHref = sample ? '/sample-report.pdf' : `/r/${e(token)}.pdf`;
@@ -72,8 +72,8 @@ export function reportHtml(m, token, opts = {}) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="${sample ? 'A sample of the free AI Visibility Report, for a made-up business' : `AI Visibility Report for ${e(m.business)}`}: score, top problems, quick wins and a 30/60/90 day plan.">
-<title>${sample ? 'Sample AI Visibility Report' : `AI Visibility Report: ${e(m.business)}`} | Gleyde Marketing</title>
+<meta name="description" content="${sample ? 'Our own free AI Visibility Report for gleydemarketing.com' : `AI Visibility Report for ${e(m.business)}`}: score, top problems, quick wins and a 30/60/90 day plan.">
+<title>${sample ? 'Our own AI Visibility Report' : `AI Visibility Report: ${e(m.business)}`} | Gleyde Marketing</title>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -84,9 +84,9 @@ export function reportHtml(m, token, opts = {}) {
 <header class="r-top no-print"><div class="wrap"><a class="brand" href="/" aria-label="Gleyde Marketing, home"><img class="brand-logo" src="/brand/logo.svg" width="341" height="64" alt=""></a>
 <div class="actions"><a class="btn" href="${pdfHref}" download>Download PDF</a><button class="btn ghost" type="button" id="print">Print</button></div></div></header>
 <main id="main" class="wrap r-main">
-  ${sample ? `<aside class="sample-note" aria-label="About this sample"><p><strong>This is a sample report.</strong> ${e(m.business)} is a made-up business and its website is not real. Everything else is what the free check really produces: the same checks, the same explanations and the same fix plan, written about your own website.</p><a class="btn" href="/#check">Run my free check</a></aside>` : ''}
+  ${sample ? `<aside class="sample-note" aria-label="About this report"><p><strong>This is our own report.</strong> We ran our website, ${e(host)}, through the same free check our visitors get. Nothing here is edited: the score, the problems it found and the fix plan are exactly what the check produced.</p><a class="btn" href="/#check">Run my free check</a></aside>` : ''}
   <section class="r-cover">
-    <p class="eyebrow">${sample ? 'Sample ' : ''}AI Visibility Report · ${e(fmtDate(m.checkedAt))}</p>
+    <p class="eyebrow">${sample ? 'Our own ' : ''}AI Visibility Report · ${e(fmtDate(m.checkedAt))}</p>
     <h1>${e(m.business)}</h1>
     <p class="lead">${e(m.industry)} · ${e(m.city)}${m.state ? ', ' + e(m.state) : ''} · ${e(host)}</p>
     <div class="score-head">
@@ -115,7 +115,7 @@ export function reportHtml(m, token, opts = {}) {
   <section aria-labelledby="all-h" class="break-before"><h2 id="all-h">Every check</h2>${all}
     <p class="muted small mt-1">How this report was made: on ${e(fmtDate(m.checkedAt))} we read these public pages: ${m.pages.map((p) => e(p)).join(', ')}. Checks marked “Not run” could not run and do not count toward the score. This is an automated review of public information, not a prediction of whether any AI tool will mention your business.</p></section>
 </main>
-<footer class="site-footer"><div class="wrap">${sample ? '<p>Sample report: the business and website in it are made up.</p>' : ''}<p>Prepared by ${e(BRAND.division)}, a division of ${e(BRAND.company)} · ${e(BRAND.contactEmail)}</p></div></footer>
+<footer class="site-footer"><div class="wrap">${sample ? '<p>Our own report: the free check run on our own website.</p>' : ''}<p>Prepared by ${e(BRAND.division)}, a division of ${e(BRAND.company)} · ${e(BRAND.contactEmail)}</p></div></footer>
 <script src="/report.js" type="module"></script>
 </body>
 </html>`;

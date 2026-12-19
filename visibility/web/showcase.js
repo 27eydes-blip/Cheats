@@ -39,24 +39,26 @@ export function initShowcase(root, { reducedMotion: RM = false } = {}) {
     else if (e.key === 'End') { e.preventDefault(); show(tabs.length - 1, true); }
   });
 
-  // ---------- before / after: two buttons ----------
+  // ---------- before / after: two buttons (only when the page has a .cmp) ----------
   const cmp = root.querySelector('.cmp');
-  const btns = [...cmp.querySelectorAll('.cmp-btn')];
-  let touched = false;
-  const pick = (which) => {
-    cmp.classList.toggle('show-after', which === 'after');
-    for (const b of btns) b.setAttribute('aria-pressed', String(b.dataset.show === which));
-  };
-  for (const b of btns) b.addEventListener('click', () => { touched = true; pick(b.dataset.show); });
-  pick('before');
-  // the first time it comes into view, flip to "after" once so people see the change
-  if (!RM && 'IntersectionObserver' in window) {
-    const io = new IntersectionObserver((es) => {
-      if (!es.some((x) => x.isIntersecting)) return;
-      io.disconnect();
-      setTimeout(() => { if (!touched && panels[0].classList.contains('active')) pick('after'); }, 1400);
-    }, { threshold: 0.55 });
-    io.observe(cmp);
+  if (cmp) {
+    const btns = [...cmp.querySelectorAll('.cmp-btn')];
+    let touched = false;
+    const pick = (which) => {
+      cmp.classList.toggle('show-after', which === 'after');
+      for (const b of btns) b.setAttribute('aria-pressed', String(b.dataset.show === which));
+    };
+    for (const b of btns) b.addEventListener('click', () => { touched = true; pick(b.dataset.show); });
+    pick('before');
+    // the first time it comes into view, flip to "after" once so people see the change
+    if (!RM && 'IntersectionObserver' in window) {
+      const io = new IntersectionObserver((es) => {
+        if (!es.some((x) => x.isIntersecting)) return;
+        io.disconnect();
+        setTimeout(() => { if (!touched && panels[0].classList.contains('active')) pick('after'); }, 1400);
+      }, { threshold: 0.55 });
+      io.observe(cmp);
+    }
   }
 
   // ---------- long screenshots: how far to scroll on hover ----------

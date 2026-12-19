@@ -152,14 +152,14 @@ const STATUS = { pass: ['PASS', '#15803d'], warn: ['WARNING', '#b45309'], fail: 
 export function reportPdf(m, reportUrl) {
   const d = new Pdf();
   d.title = `AI Visibility Report: ${m.business}`;
-  d.footerText = m.sample ? `SAMPLE REPORT: the business is made up · Gleyde Marketing · ${reportUrl}` : `Gleyde Marketing · a division of Gleyde Technologies, LLC · ${reportUrl}`;
+  d.footerText = m.sample ? `OUR OWN REPORT: the free check run on our own website · Gleyde Marketing · ${reportUrl}` : `Gleyde Marketing · a division of Gleyde Technologies, LLC · ${reportUrl}`;
   const W = d.W, M = d.M;
   // cover band: light blue, like the site's sections, with a white score card
   d.rect(0, d.H - 230, W, 230, '#f3f7fc');
   d.rect(0, d.H - 231, W, 1, '#dfe9f6');
   d.rect(0, d.H - 4, W, 4, '#2f6bd6');
   d.logoMark(M, d.H - 50, 20);
-  d.text(M + 28, d.H - 64, m.sample ? 'GLEYDE MARKETING  ·  SAMPLE AI VISIBILITY REPORT' : 'GLEYDE MARKETING  ·  AI VISIBILITY REPORT', { font: 'F2', size: 8.5, color: '#2558b8' });
+  d.text(M + 28, d.H - 64, m.sample ? 'GLEYDE MARKETING  ·  OUR OWN AI VISIBILITY REPORT' : 'GLEYDE MARKETING  ·  AI VISIBILITY REPORT', { font: 'F2', size: 8.5, color: '#2558b8' });
   let ty = d.H - 100;
   for (const ln of wrap(m.business.toUpperCase(), 'F3', 24, W - 2 * M - 150)) { d.text(M, ty, ln, { font: 'F3', size: 24, color: '#1f2d44' }); ty -= 28; }
   d.text(M, ty - 4, `${m.industry} · ${m.city}${m.state ? ', ' + m.state : ''}`, { size: 11, color: '#1f2d44' });
