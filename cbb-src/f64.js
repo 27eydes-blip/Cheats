@@ -42,6 +42,8 @@ function eidOf64(name,team){
 }
 const photos64=()=>!!PH64&&(typeof logosOn!=="function"||logosOn());
 function patch64(){
+  // Rosters change (signings, transfers, new seasons): rebuild the photo lookup on every screen.
+  const rr=render;render=function(){EID64=null;return rr.apply(this,arguments)};
   Object.assign(ACT,{real64(d){TITLE.real=d.v==="1"}});
   const fs=faceSVG;faceSVG=function(seed,team,size,opts){const out=fs.apply(this,arguments);
     try{if(!photos64())return out;const e=eidOf64(seed,team);if(!e)return out;
