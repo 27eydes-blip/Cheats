@@ -48,7 +48,7 @@ export async function viewTax(view, helpers, msg) {
         el('td', { text: p.member ? `${p.name} (owner, ${p.pct}%)` : p.name }), el('td', { class: 'small', text: p.why }),
         el('td', { class: 'num', text: money(p.earnedCents) }), el('td', { class: 'num', text: money(p.setAsideCents) }),
         el('td', { class: 'num', text: money(p.paidCents) }), el('td', { class: 'num' + (p.leftCents > 0 ? ' warn' : ''), text: money(Math.max(0, p.leftCents)) })))))),
-    el('p', { class: 'small muted m-0 mt-1', text: `${s.setAsidePct}% is a rough default for federal income tax, self-employment tax (15.3%) and Michigan (4.25%). Your CPA should set the real rate in Tax profile below. Cash method: money counts in the year it came in or went out.` }));
+    el('p', { class: 'small muted m-0 mt-1', text: `Our rule: ${s.setAsidePct}% of profit goes to the tax savings account every month, before owner draws. It covers federal income tax, self-employment tax (15.3%) and Michigan (4.25%), with room to spare at most profit levels. Cash method: money counts in the year it came in or went out.` }));
 
   // ---- deadlines ----
   const deadlines = section('tax-deadlines', 'Deadlines',
@@ -168,7 +168,7 @@ function profileCard(d, section, field, act, fail) {
       field('tp-mi', 'Michigan entity number', f.michiganEntity), field('tp-formed', 'Formed on', f.formedOn),
       field('tp-addr', 'Business address', f.businessAddress), field('tp-el', 'Does work happen at the East Lansing address?', f.eastLansingOffice, 'If yes, East Lansing city income tax applies.'),
       field('tp-cpa', 'CPA', f.cpaName), field('tp-cpa-email', 'CPA email', f.cpaEmail), field('tp-cpa-phone', 'CPA phone', f.cpaPhone),
-      field('tp-kept', 'Where tax money is kept (no account numbers)', f.taxMoneyKept), field('tp-rate', 'Keep this % for taxes', f.setAsidePct, 'Ask your CPA for the right number.')),
+      field('tp-kept', 'Where tax money is kept (no account numbers)', f.taxMoneyKept), field('tp-rate', 'Keep this % for taxes', f.setAsidePct, 'Our rule is 40% of profit (Dec 19, 2026).')),
     el('button', { class: 'btn', type: 'submit', text: 'Save profile' }), st);
 
   // ownership: every split with the date it started. Changing it changes how the LLC files.
