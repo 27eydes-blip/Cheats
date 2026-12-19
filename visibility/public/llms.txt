@@ -12,7 +12,7 @@ Key facts:
 - How it works: (1) free audit of the business website, (2) 15-minute online walkthrough of the report, (3) our team fixes the problems remotely for a monthly retainer, with monthly reporting.
 - What we fix: website content (answer-first service pages, FAQ content, service-area pages, specific facts), structured data (LocalBusiness, Organization, Service, FAQPage, Review), Google Business Profile, review request routines, name/address/phone consistency across the web, and crawler access (robots.txt, sitemap, HTTPS).
 - Honesty: we do not guarantee rankings or that any AI tool will name a business. Results depend on the business and the market. Our work follows Google's published guidance; Google states that no special optimization is required to appear in AI Overviews beyond normal SEO best practices. We do not use secret techniques, fake reviews or spam.
-- Pricing: three monthly packages (Starter, Growth, Domination). Current prices appear in each audit report.
+- Pricing: three monthly packages with a $500 one-time setup each: Starter $750 a month, Growth $1,500 a month, Domination $2,500 a month. No minimum term. New Year rate for clients who sign by January 31, 2027: $500, $1,000 or $2,000 a month, kept while they stay. Details: https://gleydemarketing.com/#plans
 
 ## Pages
 
