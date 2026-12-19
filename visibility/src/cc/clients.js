@@ -12,6 +12,7 @@ import { recentAuditFor } from './checks.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { Pdf, wrap } from '../pdf.js';
 import { EXTRA_TABLES, EXTRA_CLIENT_TABLES, extrasDetail, handleClientExtras, speedRows, taskRows } from './client-extras.js';
+import { syncClientNeeds } from './client-needs.js';
 import { sendLoginLink } from './client-portal.js';
 import { progressSvg, midMonth } from './progress-svg.js';
 
@@ -141,7 +142,7 @@ export function shape(c) {
   return {
     id: c.id, business: c.business, website: c.website, city: c.city, state: c.state, niche: c.niche, address: c.address, phone: c.phone, hours: c.hours,
     contactName: c.contact_name, contactEmail: c.contact_email, reviewUrl: c.review_url, notes: c.notes, active: Boolean(c.active),
-    competitors: parse(c.competitors, []), questions: parse(c.questions, []), apps: parse(c.apps, []), listings: parse(c.listings, {}),
+    competitors: parse(c.competitors, []), questions: parse(c.questions, []), apps: parse(c.apps, []).filter((a) => APP_IDS.includes(a)).sort((a, b) => APP_IDS.indexOf(a) - APP_IDS.indexOf(b)), listings: parse(c.listings, {}),
     baselineToken: c.baseline_token, createdAt: c.created_at, updatedAt: c.updated_at,
   };
 }
@@ -251,6 +252,7 @@ export async function handleClients(req, env, me, path, deps = {}, log = async (
   const sub = p[2] || '';
 
   if (sub === '' && m === 'GET') {
+    if (c.active) await syncClientNeeds(env, t, c.id); // this month's work shows on the Tasks tab too
     const month = MONTH_RE.test(url.searchParams.get('month') || '') ? url.searchParams.get('month') : monthOf(t);
     const answers = (await env.DB.prepare('SELECT month, app, qi, question, answer, named, rivals, created_at FROM client_answers WHERE client_id = ? ORDER BY month').bind(c.id).all()).results;
     const months = scoreMonths(answers);

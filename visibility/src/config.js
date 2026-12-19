@@ -44,7 +44,7 @@ export const PACKAGES = [
       'At setup: a full 32-point audit of your website, reviewed by a person',
       'At setup: website fixes so search and AI tools can read every page',
       'At setup: your business facts labeled in the format machines read',
-      'At setup: Google Business Profile cleanup: categories, services, hours, photos and Q&A',
+      'At setup: Google Business Profile cleanup: categories, services, hours, photos and description',
       'Every month: we re-run the full check and fix whatever slipped',
       'Every month: Google profile kept current: hours, services, photos and posts',
       'Every month: a plain-English report of what we did and what changed',
@@ -164,14 +164,13 @@ export const TAX = {
   paymentKinds: { federal: 'Federal (1040-ES)', michigan: 'Michigan (MI-1040ES)', city: 'City income tax' },
 };
 
-// The owners' weekly numbers email (Tristan, 2026-12-17): every Monday morning, last week's dials,
-// conversations, meetings booked and held, closes and money in, sent to the owners only (never callers).
+// The owners' weekly numbers email (Tristan, 2026-12-17): a week's dials, conversations, meetings booked
+// and held, closes and money in, sent to the owners only (never callers).
 // Tristan (2026-12-17): it goes to info@ and both founders' own addresses (ownersDirect keeps email.js
 // from swapping the founders' addresses for the joint inbox).
-// `cron` must also be listed in wrangler.jsonc "triggers". 13:05 UTC = 8:05 AM Eastern in winter
-// (9:05 AM in summer). The week is Monday to Sunday in MEETINGS.timezone.
+// Tristan (2026-12-19): no automatic reports. It is sent only when an owner presses "Email the numbers"
+// on the owners' Home page. The week is Monday to Sunday in MEETINGS.timezone.
 export const WEEKLY_REPORT = {
-  cron: '5 13 * * 1',
   to: ['info@gleydetechnologies.com', 'tristankerr@gleydetechnologies.com', 'sameyde@gleydetechnologies.com'],
   ownersDirect: true,
 };
@@ -422,14 +421,20 @@ export const LIMITS = {
 // is completely free to run, so AI answer tracking is "paste mode" (an owner asks each AI app in its normal
 // free app and pastes the answer; the server scores it), and nothing here calls a paid API.
 export const CLIENT_TOOLKIT = {
-  // AI apps we track. ask(q) opens the app with the question filled in, where the app supports that.
+  // AI apps we track, most to least important (Tristan, Dec 19 2026): this order is used everywhere they are
+  // listed (the AI answers tab, Settings, reports). ask(q) opens the app with the question filled in, where
+  // the app supports that.
   apps: {
     chatgpt: { name: 'ChatGPT', ask: 'https://chatgpt.com/?q=' },
-    perplexity: { name: 'Perplexity', ask: 'https://www.perplexity.ai/search?q=' },
     google: { name: 'Google AI Mode', ask: 'https://www.google.com/search?udm=50&q=' },
     gemini: { name: 'Gemini', ask: null }, // no link that fills in the question: copy and paste it
+    claude: { name: 'Claude', ask: 'https://claude.ai/new?q=' },
+    copilot: { name: 'Copilot', ask: 'https://copilot.microsoft.com/?q=' },
+    perplexity: { name: 'Perplexity', ask: 'https://www.perplexity.ai/search?q=' },
   },
-  defaultApps: ['chatgpt', 'perplexity', 'google'],
+  // a new client starts with the three most used for finding local businesses (BrightLocal 2026 survey);
+  // owners tick others per client in Settings
+  defaultApps: ['chatgpt', 'google', 'gemini'],
   // starting questions for a new client ({niche}, {city}, {state}); owners can edit them per client
   questionTemplates: [
     'Who is the best {niche} in {city}, {state}?',
@@ -459,11 +464,8 @@ export const CLIENT_TOOLKIT = {
   // speed and mobile check: Google PageSpeed (free; the key is the PAGESPEED_API_KEY secret). One check
   // runs it twice, for phones and for computers. Google allows 25,000 free checks a day.
   speedTimeoutMs: 55000,
-  // the monthly re-check (daily cron): a client whose last website check is older than everyDays gets a new
-  // one, at most perDay clients a day (each uses one of the free Google lookups in LIMITS.placesLookupsPerDay).
-  // Owners get an email (and a Discord #owners alert) when the site cannot be reached, the score falls by
-  // scoreDropAlert or more, a check that passed now fails, or the phone speed score falls by speedDropAlert.
-  recheck: { everyDays: 30, perDay: 2, scoreDropAlert: 10, speedDropAlert: 15 },
+  // No automatic re-check (Tristan, Dec 19 2026: no automatic reports). Owners run the website and speed
+  // checks by hand on the client's Website tab; the Future tab's "Clients need" list reminds them each month.
   // Gemini answers fetched automatically through Google's Gemini API free tier (the GEMINI_API_KEY secret).
   // Free only when the key comes from Google AI Studio on a project WITHOUT billing turned on: then Google
   // cannot charge, it just refuses after its free daily limit (Search grounding is free up to 500 a day).
@@ -475,7 +477,7 @@ export const CLIENT_TOOLKIT = {
   starterTasks: [
     'Claim and correct the Google Business Profile',
     'Claim and correct Bing Places',
-    'Claim and correct Apple Business Connect',
+    'Claim and correct the Apple Maps listing (Apple Business)',
     'Correct the Facebook page details',
     'Claim and correct the Yelp listing',
     'Add business schema code to the website',

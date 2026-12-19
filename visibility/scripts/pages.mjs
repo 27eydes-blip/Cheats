@@ -86,7 +86,7 @@ export const SERVICES = [
     title: 'Google Business Profile cleanup and upkeep',
     lead: 'Your Google Business Profile feeds Google Maps, AI Overviews and Gemini, and other assistants cross-check it. We clean it up so it matches your website exactly, and keep it current every month.',
     body: [
-      'At setup we go through every field: primary and secondary categories, services, hours (including holiday hours), service area, description, photos, and the questions and answers people see. We make your name, address and phone match your website character for character.',
+      'At setup we go through every field: primary and secondary categories, services, hours (including holiday hours), service area, description, attributes and photos. Google\u2019s AI "Ask" button answers questions from these details and your reviews, so we leave none blank. We make your name, address and phone match your website character for character.',
       'Every month we keep hours, services and photos current, add posts, and fix anything that changed. Google lets anyone suggest edits to a profile, so we also watch for changes you did not make.',
     ],
     faq: [
@@ -122,7 +122,7 @@ export const SERVICES = [
     title: 'The same name, address and phone everywhere',
     lead: 'AI assistants cross-check your business details across your website, Google, Apple Maps, Bing, Yelp and industry directories. When the details disagree, they are less sure the listings are the same business. We make them match.',
     body: [
-      'We find the listings that already exist for your business, including old ones with a past address or phone number, and correct them so the name, address, phone and website are identical everywhere. We start with the sources AI tools and maps rely on most: Google, Apple Business Connect, Bing Places, Yelp, Facebook and the main directories for your industry.',
+      'We find the listings that already exist for your business, including old ones with a past address or phone number, and correct them so the name, address, phone and website are identical everywhere. We start with the sources AI tools and maps rely on most: Google, Apple Business (Apple Maps), Bing Places, Yelp, Facebook and the main directories for your industry.',
       'Listings drift: directories copy each other, and old data comes back. On Growth and Domination we watch them every month and correct them when they change.',
     ],
     faq: [

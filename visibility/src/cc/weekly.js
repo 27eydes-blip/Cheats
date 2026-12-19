@@ -1,8 +1,9 @@
-// The owners' weekly numbers email (Tristan, 2026-12-17). Every Monday morning (cron WEEKLY_REPORT.cron)
-// the Worker emails the owners last week's numbers: dials, conversations, meetings booked and held, closes,
+// The owners' weekly numbers email (Tristan, 2026-12-17). Sent only by hand (Tristan, 2026-12-19: no
+// automatic reports): an owner presses "Email the numbers" on the owners' Home page, and the Worker emails
+// the owners that week's numbers: dials, conversations, meetings booked and held, closes,
 // new monthly revenue and money in, each next to the week before, plus one row per caller.
 // Owners only: it goes to WEEKLY_REPORT.to (info@ and both founders' own addresses),
-// and the preview route (GET /api/cc/weekly-report) checks for an owner first. Callers never get it.
+// and the routes (GET and POST /api/cc/weekly-report) check for an owner first. Callers never get it.
 //
 // The week is Monday 00:00 to the next Monday 00:00 in the team time zone (Eastern).
 // Where the numbers come from:
@@ -158,7 +159,7 @@ export function weeklyEmail(d, siteUrl = BRAND.siteUrl) {
     '',
     `Details: ${link}`,
     '',
-    `For the owners only. Sent every Monday by ${BRAND.division}, ${BRAND.company}.`,
+    `For the owners only. Sent from the Command Center by ${BRAND.division}, ${BRAND.company}.`,
   ].join('\n');
 
   const ink = '#0f172a', muted = '#64748b', line = '#e2e8f0', blue = '#2563eb';
@@ -178,22 +179,27 @@ ${w.callers.length ? `<table style="width:100%;border-collapse:collapse;backgrou
 ${w.callers.map((c) => `<tr><td style="${cell}">${e(c.name)}</td><td style="${sm}">${c.dials}</td><td style="${sm}">${c.conversations}</td><td style="${sm}">${c.booked}</td><td style="${sm}">${c.held}</td><td style="${sm}">${c.closes}</td></tr>`).join('\n')}
 </table>` : `<p style="color:${muted}">No active callers last week.</p>`}
 <p style="margin:24px 0"><a href="${e(link)}" style="background:${blue};color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:600">Open the Command Center</a></p>
-<p style="color:${muted};font-size:12px">For the owners only. Sent every Monday by ${e(BRAND.division)}, ${e(BRAND.company)}.</p>
+<p style="color:${muted};font-size:12px">For the owners only. Sent from the Command Center by ${e(BRAND.division)}, ${e(BRAND.company)}.</p>
 </div></body></html>`;
   return { subject, text, html };
 }
 
-// migration 0017; also made here (runs once a week, so no need to remember it was done)
+// migration 0017 (a log of when each week's email went out); also made here
 const ensureSchema = (env) => env.DB.prepare('CREATE TABLE IF NOT EXISTS weekly_reports (week_start INTEGER PRIMARY KEY, sent_at INTEGER NOT NULL)').run();
 
-// the Monday cron: build last week's email and send it once (a repeat run for the same week does nothing)
-export async function sendWeeklyReport(env, now = Date.now(), { siteUrl, fetchImpl } = {}) {
+// an owner pressed "Email the numbers": build the email for the week holding `now` and send it now.
+// Sending the same week again is allowed (the numbers may have changed); the log keeps the latest time.
+export async function sendWeeklyReport(env, now = Date.now(), { siteUrl, fetchImpl, sentAt = Date.now() } = {}) {
   await ensureSchema(env);
   const d = await weeklyData(env, now);
-  const claim = await env.DB.prepare('INSERT OR IGNORE INTO weekly_reports (week_start, sent_at) VALUES (?, ?)').bind(d.from, now).run();
-  if (!claim.meta?.changes) return { sent: false, skipped: 'already sent for this week' };
   const msg = weeklyEmail(d, siteUrl || env.SITE_URL || BRAND.siteUrl);
   const r = await sendEmail(env, { to: WEEKLY_REPORT.to, ownersDirect: WEEKLY_REPORT.ownersDirect, ...msg }, fetchImpl);
-  if (!r.sent) await env.DB.prepare('DELETE FROM weekly_reports WHERE week_start = ?').bind(d.from).run(); // let a later run try again
+  if (r.sent) await env.DB.prepare('INSERT INTO weekly_reports (week_start, sent_at) VALUES (?, ?) ON CONFLICT (week_start) DO UPDATE SET sent_at = excluded.sent_at').bind(d.from, sentAt).run();
   return { ...r, week: d.label };
+}
+
+// when the email for the week starting `from` was last sent (null if never)
+export async function weeklySentAt(env, from) {
+  await ensureSchema(env);
+  return (await env.DB.prepare('SELECT sent_at FROM weekly_reports WHERE week_start = ?').bind(from).first('sent_at')) || null;
 }

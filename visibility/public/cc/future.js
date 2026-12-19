@@ -5,14 +5,15 @@
 
 let H; // helpers from cc.js: { el, put, api, status, openDialog, closeDialog, fmtTime, ask, askFirst, askTick }
 let LIST = 'all';
-const LISTS = [['all', 'Everything'], ['free', 'Free'], ['paid', 'Paid']];
+const LISTS = [['all', 'Everything'], ['free', 'Free'], ['paid', 'Paid'], ['clients', 'Clients need']];
 const KIND_TEXT = { free: 'Free', paid: 'Paid' };
 const OPEN_STEPS = new Set(); // tasks whose Steps box is open stay open after a save
 
 export async function viewFuture(view, helpers, msg) {
   H = helpers;
   const { el, put, api, status } = H;
-  const d = await api('GET', '/future');
+  // the "Clients need" list comes from the client toolkit (GET /future/clients adds this month's work by itself)
+  const [d, cn] = await Promise.all([api('GET', '/future'), api('GET', '/future/clients').catch(() => null)]);
   const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite', id: 'future-status' });
   if (msg) status(st, msg);
   const reload = (m) => viewFuture(view, helpers, m);
@@ -21,8 +22,9 @@ export async function viewFuture(view, helpers, msg) {
 
   const open = d.tasks.filter((t) => !t.doneAt);
   const done = d.tasks.filter((t) => t.doneAt).sort((a, b) => b.doneAt - a.doneAt);
-  const count = (k) => (k === 'all' ? open.length : open.filter((t) => t.kind === k).length);
+  const count = (k) => (k === 'clients' ? (cn ? cn.open : 0) : k === 'all' ? open.length : open.filter((t) => t.kind === k).length);
   const shown = LIST === 'all' ? open : open.filter((t) => t.kind === LIST);
+  const onClients = LIST === 'clients';
 
   const tabs = el('div', { class: 'chips board-tabs future-tabs', role: 'group', 'aria-label': 'Which list' },
     LISTS.map(([k, label]) => el('button', { class: 'chip', type: 'button', 'data-list': k, 'aria-pressed': String(LIST === k), text: `${label} (${count(k)})`, onclick: () => { LIST = k; reload(); } })));
@@ -50,6 +52,7 @@ export async function viewFuture(view, helpers, msg) {
   };
 
   const listName = LISTS.find((x) => x[0] === LIST)[1];
+  const clientsBox = onClients ? clientsList(cn, reload, fail) : null;
   const listBox = el('section', { class: 'home-card wide', id: 'future-list' },
     el('h2', { text: LIST === 'all' ? 'Everything, in order' : `${listName} things to do, in order` }),
     shown.length ? el('ol', { class: 'plain-list future-list' }, shown.map((t, i) => item(t, i, shown)))
@@ -68,8 +71,62 @@ export async function viewFuture(view, helpers, msg) {
   put(view,
     el('div', { class: 'home-head', id: 'future-top' },
       el('div', {}, el('h1', { class: 'm-0', text: 'Future' }), el('p', { class: 'muted m-0', text: 'What we plan to do, in order. The top one is next.' })),
-      el('button', { class: 'btn', type: 'button', id: 'future-add', text: 'Add a task', onclick: () => taskDialog(d, null, reload) })),
-    st, tabs, el('div', { class: 'home-grid' }, listBox, doneBox));
+      el('button', { class: 'btn', type: 'button', id: 'future-add', text: 'Add a task', onclick: () => (onClients ? clientTaskDialog(cn, reload) : taskDialog(d, null, reload)) })),
+    st, tabs, el('div', { class: 'home-grid' }, onClients ? clientsBox : [listBox, doneBox]));
+}
+
+// "Clients need": every active client's open tasks (the same tasks as the client's Tasks tab). The site adds
+// each month's work and missing details by itself and ticks them off when the work is done (src/cc/client-needs.js).
+function clientsList(cn, reload, fail) {
+  const { el, api } = H;
+  if (!cn) return el('section', { class: 'home-card wide', id: 'future-clients' }, el('p', { class: 'form-status error m-0', text: 'The client list could not be loaded. Try again in a moment.' }));
+  const withTasks = cn.clients.filter((c) => c.tasks.length);
+  const done = (c, t) => H.askFirst({ title: 'Mark this done?', text: `${c.business}: ${t.title}`, yes: 'Mark done' }, async () => {
+    try { await api('PATCH', `/clients/${c.id}/tasks/${t.id}`, { done: true }); await reload(`Done: ${t.title}`); } catch (e) { fail(e); }
+  });
+  return el('section', { class: 'home-card wide', id: 'future-clients' },
+    el('h2', { text: 'What clients need' }),
+    el('p', { class: 'small muted', text: 'Each client\u2019s open tasks. Every month the site adds the website check, AI answers, listings check and last month\u2019s report here by itself, and ticks them off when the work is done. Nothing is sent to a client on its own.' }),
+    !cn.clients.length ? el('p', { class: 'muted m-0', text: 'No active clients yet. Add one on the Clients page.' })
+      : !withTasks.length ? el('p', { class: 'muted m-0', text: 'Nothing waiting. Every client is up to date.' })
+        : withTasks.map((c) => el('div', { class: 'future-client', 'data-client': String(c.id) },
+          el('h3', { class: 'future-client-name' }, el('a', { href: `#/clients/${c.id}/tasks`, text: c.business }), el('span', { class: 'small muted future-client-count', text: `· ${c.tasks.length} to do` })),
+          el('ol', { class: 'plain-list future-list' }, c.tasks.map((t, i) => el('li', { class: 'future-item', 'data-id': String(t.id) },
+            el('span', { class: 'future-num', 'aria-hidden': 'true', text: String(i + 1) }),
+            el('div', { class: 'future-body' },
+              el('div', { class: 'future-top' }, el('b', { class: 'future-name', text: t.title }),
+                t.auto ? el('span', { class: 'pill maybe', text: 'Added by the site' }) : null,
+                t.clientSees ? el('span', { class: 'pill ok', text: 'Client sees it' }) : null),
+              t.detail ? el('p', { class: 'small muted m-0', text: t.detail }) : null),
+            el('div', { class: 'future-actions' },
+              el('a', { class: 'btn small ghost', href: `#/clients/${c.id}`, text: 'Open', 'aria-label': `Open ${c.business}` }),
+              el('button', { class: 'btn small', type: 'button', text: 'Done', 'aria-label': `Mark ${t.title} done`, onclick: done(c, t) }))))))));
+}
+
+// Add a task for one client: it goes on that client's Tasks tab and on this list.
+function clientTaskDialog(cn, reload) {
+  const { el, api, status } = H;
+  const clients = cn ? cn.clients : [];
+  if (!clients.length) { H.openDialog('Add a client task', el('p', { text: 'Add a client on the Clients page first.' })); return; }
+  const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  const who = el('select', { id: 'fc-client' }, clients.map((c) => el('option', { value: String(c.id), text: c.business })));
+  const title = el('input', { id: 'fc-title', required: true, maxlength: '200', autocomplete: 'off' });
+  const sees = el('input', { type: 'checkbox', id: 'fc-sees' });
+  const form = el('form', { id: 'future-client-form', class: 'future-form', onsubmit: async (e) => {
+    e.preventDefault();
+    if (!title.value.trim()) { status(st, 'Write the task.', false); title.focus(); return; }
+    try {
+      await api('POST', `/clients/${who.value}/tasks`, { title: title.value, showClient: sees.checked });
+      H.closeDialog();
+      await reload(`Added to ${clients.find((c) => String(c.id) === who.value).business}.`);
+    } catch (err) { status(st, err.message, false); }
+  } },
+    el('div', { class: 'field' }, el('label', { for: 'fc-client', text: 'Client' }), who),
+    el('div', { class: 'field' }, el('label', { for: 'fc-title', text: 'Task (required)' }), title),
+    el('label', { class: 'check', for: 'fc-sees' }, sees, ' The client sees it (on their report and login)'),
+    el('div', { class: 'row mt-1' }, el('button', { class: 'btn', type: 'submit', text: 'Add task' })), st);
+  H.openDialog('Add a client task', form);
+  title.focus();
 }
 
 // A bigger task's own checklist: tick steps off, move them, remove them, add more.

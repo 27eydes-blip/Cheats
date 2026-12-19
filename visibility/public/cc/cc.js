@@ -17,9 +17,9 @@ function el(tag, attrs = {}, ...kids) {
   for (const k of kids.flat(3)) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k)));
   return n;
 }
-import { viewClients } from './clients.js?v=2026121903';
+import { viewClients } from './clients.js?v=2026121904';
 import { viewTax } from './tax.js?v=2026121903';
-import { viewFuture } from './future.js?v=2026121903';
+import { viewFuture } from './future.js?v=2026121904';
 
 // replace an element's children: flattens arrays, drops null/false (replaceChildren would print them)
 const put = (n, ...kids) => { n.replaceChildren(); n.append(...kids.flat(4).filter((k) => k != null && k !== false)); };
@@ -525,7 +525,20 @@ async function viewHome(view) {
           el('td', { class: 'num', text: String(c.dialsToday) }), el('td', { class: 'num', text: String(c.bookedWeek) }), el('td', { class: 'num' + (c.niche && c.callable < 20 ? ' warn' : ''), text: String(c.callable) }))))))
         : el('p', { class: 'muted m-0', text: 'No active callers yet. Approve sign-ups on the Team page.' })),
       card('Upcoming meetings', upcomingList(h.upcoming, true)),
-      teamGoal), discordLink());
+      teamGoal, weeklyCard()), discordLink());
+}
+
+// The owners' weekly numbers email: sent only when an owner presses a button here, never on a timer
+// (Tristan, Dec 19 2026). It goes to info@ and both owners (WEEKLY_REPORT in config.js).
+function weeklyCard() {
+  const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  const send = (week, label) => el('button', { class: week ? 'btn ghost' : 'btn', type: 'button', text: label, onclick: askFirst({ title: `${label}?`, text: 'The email goes to info@ and both owners now.', yes: 'Send it' }, async (btn) => {
+    btn.disabled = true;
+    try { const r = await api('POST', `/weekly-report${week ? `?week=${week}` : ''}`); status(st, r.message); } catch (e) { status(st, e.message, false); } finally { btn.disabled = false; }
+  }) });
+  return el('section', { class: 'home-card', id: 'weekly-email' }, el('h2', { text: 'Weekly numbers email' }),
+    el('p', { class: 'small muted', text: 'Dials, meetings, closes and money in, next to the week before. It only goes out when you press a button.' }),
+    el('div', { class: 'row' }, send('', "Email last week's numbers"), send('this', 'Email this week so far')), st);
 }
 
 // One-tap results: all start unselected; the one tapped shows as pressed, and a form it opens

@@ -68,6 +68,12 @@ test('clients: owners only; add, before score from the free check, answers, list
   assert.equal(d.client.state, 'OK');
   assert.deepEqual(d.client.competitors, ['Northside Plumbing', 'Riverbend Pipe Co']);
   assert.deepEqual(d.client.apps, CLIENT_TOOLKIT.defaultApps);
+  // the AI apps, most to least important (Tristan, Dec 19 2026), and a client's apps always list in that order
+  assert.deepEqual(Object.keys(CLIENT_TOOLKIT.apps), ['chatgpt', 'google', 'gemini', 'claude', 'copilot', 'perplexity']);
+  assert.deepEqual(CLIENT_TOOLKIT.defaultApps, ['chatgpt', 'google', 'gemini']);
+  assert.equal((await api('sam', 'PATCH', `/clients/${id}`, { apps: ['perplexity', 'copilot', 'chatgpt', 'claude', 'google', 'gemini'] })).status, 200);
+  assert.deepEqual((await api('sam', 'GET', `/clients/${id}`)).body.client.apps, ['chatgpt', 'google', 'gemini', 'claude', 'copilot', 'perplexity']);
+  assert.equal((await api('sam', 'PATCH', `/clients/${id}`, { apps: ['chatgpt', 'perplexity', 'google'] })).status, 200);
   assert.equal(d.client.questions[0], 'Who is the best plumber in Tulsa, OK?');
 
   // paste answers
