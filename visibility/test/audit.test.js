@@ -191,3 +191,19 @@ test('a blank or bot-check homepage is not graded: honest "could not read" error
   assert.equal(r.score, undefined);
   assert.match(r.error, /did not show us its real homepage/);
 });
+
+test('pages marked noindex are not read: search and AI tools skip them, so the check does too', async () => {
+  const net = fakeInternet();
+  const base = net.fetch;
+  net.fetch = async (url, init) => {
+    const u = new URL(url);
+    const r = await base(url, init);
+    if (u.pathname === '/team/') return new Response(await r.text(), { status: 200, headers: { 'content-type': 'text/html', 'x-robots-tag': 'noindex' } });
+    if (u.pathname === '/faq/') return new Response((await r.text()).replace('<head>', '<head><meta name="robots" content="noindex, nofollow">'), { status: 200, headers: { 'content-type': 'text/html' } });
+    return r;
+  };
+  const r = await runAudit(goodInput, net);
+  assert.ok(r.ok, r.error);
+  assert.ok(net.calls.some((c) => c.url.includes('/team/')), 'the team page was fetched');
+  assert.ok(!r.pagesChecked.some((p) => /\/(team|faq)\/$/.test(p)), `noindex pages left out: ${r.pagesChecked.join(', ')}`);
+});
