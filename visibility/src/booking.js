@@ -2,7 +2,7 @@
 // Open times are the same ones callers see in the Command Center (the presenters' weekly hours,
 // minus booked meetings). A booking is always saved in D1 first; emails are a bonus on top.
 
-import { readJson, json, enforce, randomToken, str, EMAIL_RE, HttpError } from './http.js';
+import { readJson, json, enforce, enforceSiteWide, looksLikeLink, randomToken, str, EMAIL_RE, HttpError } from './http.js';
 import { normPhone, fmtPhone } from './audit/extract.js';
 import { sendEmail, emailConfigured } from './email.js';
 import { ics } from './cc/calendar.js';
@@ -30,12 +30,14 @@ export async function handleBook(req, env, ctx) {
   const m = { name: str(b.name, 100), email: str(b.email, 200).toLowerCase(), phone: str(b.phone, 40), business: str(b.business, 120), note: str(b.message, 2000) };
   const errors = {};
   if (m.name.length < 2) errors.name = 'Enter your name.';
+  else if (looksLikeLink(m.name)) errors.name = 'Enter just your name, with no links or email addresses.';
   if (!EMAIL_RE.test(m.email)) errors.email = 'Enter a valid email address, so we can send the video link.';
   if (m.phone && !normPhone(m.phone)) errors.phone = 'Enter a 10-digit US phone number, or leave it empty.';
   const start = Number(b.startsAt);
   if (!Number.isInteger(start)) errors.slot = 'Pick a time.';
   if (Object.keys(errors).length) return json({ ok: false, errors }, 400);
   await enforce(env, req, 'book', [[LIMITS.bookingsPerIpPerHour, 3600]]);
+  await enforceSiteWide(env, 'book', LIMITS.websiteBookingsPerDay, 86400, 'Online booking is busy right now. Please email us and we will set up a time.');
 
   const slot = (await slots(env)).find((s) => s.start === start);
   if (!slot) throw new HttpError(409, 'That time was just taken. Please pick another one.', { slotGone: true });
@@ -59,7 +61,9 @@ export async function handleBook(req, env, ctx) {
       .bind(lead.id, WEBSITE_BOOKER, slot.start, slot.end, m.name, m.email, shared, t).run();
     meetingId = r.meta.last_row_id;
   } catch { throw new HttpError(409, 'That time was just taken. Please pick another one.', { slotGone: true }); }
-  await env.DB.prepare("UPDATE leads SET status = 'Meeting Booked', email = COALESCE(email, ?), owner = COALESCE(owner, ?), consent_at = COALESCE(consent_at, ?), updated_at = ? WHERE id = ?")
+  // A stranger only needs a business's phone or email to land on its lead here, so a booking from the
+  // website never reopens a client (Closed Won) or takes a number off do-not-call. Owners still see the meeting.
+  await env.DB.prepare("UPDATE leads SET status = CASE WHEN status IN ('Closed Won', 'Do Not Call') THEN status ELSE 'Meeting Booked' END, email = COALESCE(email, ?), owner = COALESCE(owner, ?), consent_at = COALESCE(consent_at, ?), updated_at = ? WHERE id = ?")
     .bind(m.email, m.name, t, t, lead.id).run();
 
   const when = fmtWhen(slot.start, tz);

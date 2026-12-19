@@ -1,11 +1,14 @@
 // "Create account" for the Command Center.
 // - A founder's address (BRAND.presenterEmails) gets an emailed confirmation link. Opening it creates
-//   (or resets) that founder's admin account with the password they chose. Nobody else can become admin.
+//   that founder's admin account with the password they chose. Nobody else can become admin.
+//   It never changes an account that already exists: anyone can type a founder's address into this
+//   form with a password of their own, and a click on the link (or a mail scanner opening it) must
+//   not hand them the account. A founder who forgot their password uses "Forgot password".
 // - Any other address becomes a caller account that stays inactive until an admin activates it on the
 //   Team page, so a stranger who signs up sees nothing.
 // The answer never says whether an account already exists for an address.
 
-import { json, readJson, HttpError, str, EMAIL_RE, enforce, sha256, randomToken } from '../http.js';
+import { json, readJson, HttpError, str, EMAIL_RE, enforce, enforceSiteWide, looksLikeLink, sha256, randomToken } from '../http.js';
 import { hashPassword, passwordProblem } from './auth.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { BRAND, LIMITS } from '../config.js';
@@ -25,14 +28,23 @@ export async function signup(req, env, ctx) {
   const email = str(b.email, 200).toLowerCase(), name = str(b.name, 100);
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a valid email.');
   if (name.length < 2) throw new HttpError(400, 'Enter your name.');
+  if (looksLikeLink(name)) throw new HttpError(400, 'Enter just your name, with no links or email addresses.');
   if (b.confirm !== undefined && b.confirm !== b.password) throw new HttpError(400, 'The two passwords do not match.');
   const prob = passwordProblem(b.password);
   if (prob) throw new HttpError(400, prob);
+  await enforceSiteWide(env, 'signup', LIMITS.signupsPerDay, 86400, 'We have had a lot of sign-ups today. Please try again tomorrow, or email us.');
   const h = await hashPassword(b.password);
   const t = Date.now();
 
   if (founderKey(email)) {
     if (!emailConfigured(env)) throw new HttpError(503, 'Email is not set up on the server yet, so we cannot confirm this address. Ask the person who manages the site to run create-user for you.');
+    const answer = json({ ok: true, message: `Check ${email} for a confirmation link. It works for 24 hours.` });
+    if (await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) {
+      // same answer either way; the mailbox owner is told how to get back in
+      const s = sendEmail(env, { to: email, ownersDirect: true, subject: 'You already have a Command Center account', text: `Hi,\n\nSomeone (hopefully you) tried to create a ${BRAND.division} Command Center account with this address, but it already has one. Nothing was changed.\n\nIf you forgot your password, press "Forgot password" on the sign-in page:\n\n${siteUrl(env, req)}/team/\n\nIf this was not you, you can ignore this email.\n\n${BRAND.division}` });
+      if (ctx?.waitUntil) ctx.waitUntil(s); else await s;
+      return answer;
+    }
     const token = randomToken(24);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM signup_tokens WHERE email = ? OR expires < ?').bind(email, t),
@@ -41,7 +53,7 @@ export async function signup(req, env, ctx) {
     const link = `${siteUrl(env, req)}/api/cc/verify?token=${encodeURIComponent(token)}`;
     const s = await sendEmail(env, { to: email, ownersDirect: true, subject: 'Confirm your Command Center account', text: `Hi ${name.split(' ')[0]},\n\nOpen this link within 24 hours to finish setting up your ${BRAND.division} Command Center account:\n\n${link}\n\nIf you did not ask for this, ignore this email and nothing changes.\n\n${BRAND.division}` });
     if (!s.sent) throw new HttpError(502, `We could not send the confirmation email (${s.error}). Try again in a few minutes.`);
-    return json({ ok: true, message: `Check ${email} for a confirmation link. It works for 24 hours.` });
+    return answer;
   }
 
   const exists = await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first();
@@ -66,11 +78,11 @@ export async function verify(req, env) {
   if (!row) return back('verify=bad');
   const key = founderKey(row.email);
   if (!key) return back('verify=bad');
-  await env.DB.batch([
+  // create only: an account that already exists keeps its password (see the note at the top)
+  const res = await env.DB.batch([
     env.DB.prepare(`INSERT INTO users (email, name, role, pass_hash, salt, payout_key, active, created_at) VALUES (?, ?, 'admin', ?, ?, ?, 1, ?)
-      ON CONFLICT(email) DO UPDATE SET role = 'admin', pass_hash = excluded.pass_hash, salt = excluded.salt, payout_key = excluded.payout_key, active = 1`).bind(row.email, row.name, row.pass_hash, row.salt, key, Date.now()),
+      ON CONFLICT(email) DO NOTHING`).bind(row.email, row.name, row.pass_hash, row.salt, key, Date.now()),
     env.DB.prepare('DELETE FROM signup_tokens WHERE email = ?').bind(row.email),
-    env.DB.prepare('DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = ?)').bind(row.email),
   ]);
-  return back('verify=ok');
+  return back(res[0]?.meta?.changes ? 'verify=ok' : 'verify=bad');
 }

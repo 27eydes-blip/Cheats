@@ -2,6 +2,7 @@
 // textContent; nothing from the server or a lead is ever inserted as HTML.
 
 const $ = (s, r = document) => r.querySelector(s);
+const SAFE_HREF = /^(?:https?:\/\/|mailto:|tel:|blob:|#|\/(?!\/))/i;
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -9,6 +10,8 @@ function el(tag, attrs = {}, ...kids) {
     if (k === 'class') n.className = v;
     else if (k === 'text') n.textContent = v;
     else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    // links made from saved data open only ordinary addresses (never javascript:, data: and the like)
+    else if (k === 'href' && !SAFE_HREF.test(String(v))) continue;
     else n.setAttribute(k, v === true ? '' : v);
   }
   for (const k of kids.flat(3)) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k)));
