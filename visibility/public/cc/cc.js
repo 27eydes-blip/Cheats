@@ -18,6 +18,7 @@ function el(tag, attrs = {}, ...kids) {
   return n;
 }
 import { viewClients } from './clients.js?v=2026121901';
+import { viewTax } from './tax.js?v=2026121901';
 
 // replace an element's children: flattens arrays, drops null/false (replaceChildren would print them)
 const put = (n, ...kids) => { n.replaceChildren(); n.append(...kids.flat(4).filter((k) => k != null && k !== false)); };
@@ -206,7 +207,7 @@ const VIEWS = [
 ];
 // Inside the Owner tab: everything only Sam and Tristan see, each on its own page.
 const OWNER_PAGES = [
-  ['owner', 'Overview'], ['clients', 'Clients'], ['allleads', 'All leads'], ['meetings', 'Meetings'], ['teamstats', 'Team stats'], ['money', 'Money'], ['payouts', 'Payouts'],
+  ['owner', 'Overview'], ['clients', 'Clients'], ['allleads', 'All leads'], ['meetings', 'Meetings'], ['teamstats', 'Team stats'], ['money', 'Money'], ['payouts', 'Payouts'], ['tax', 'Taxes'],
   ['team', 'Team'], ['messages', 'Messages'], ['activity', 'Activity'], ['dnc', 'Do not call'],
 ];
 const viewLabel = (k, label) => label;
@@ -302,7 +303,7 @@ async function route() {
   showTab(LENS === 'owner' ? 'owner' : name);
   const view = $('#view');
   const fn = { home: viewHome, call: viewCall, leads: viewLeads, calendar: viewCalendar, leaderboard: viewBoard, stats: viewLeaderboard, compliance: viewCompliance, mypay: viewMyPay, niche: viewNiche,
-    owner: viewHome, allleads: viewLeads, meetings: viewCalendar, teamstats: viewLeaderboard, dnc: viewCompliance, money: viewMoney, payouts: viewPayouts, team: viewTeam, messages: viewMessages, activity: viewActivity, clients: (v) => viewClients(v, CLIENT_HELPERS) }[name] || viewHome;
+    owner: viewHome, allleads: viewLeads, meetings: viewCalendar, teamstats: viewLeaderboard, dnc: viewCompliance, money: viewMoney, payouts: viewPayouts, team: viewTeam, messages: viewMessages, activity: viewActivity, clients: (v) => viewClients(v, CLIENT_HELPERS), tax: (v) => viewTax(v, { el, put, api, status, money, shortDay, todayInput, downloadCsv }) }[name] || viewHome;
   // Each page gets its own box: when someone switches pages before the last one finished loading,
   // the slower page fills a box that is no longer on screen instead of replacing the new page.
   const target = el('div', { class: 'cc-page' }, el('p', { class: 'muted', text: 'Loading…' }));

@@ -133,6 +133,37 @@ export const OWNER_MONEY = {
   expenseCategories: ['Software and tools', 'Phone and calling', 'Legal and accounting', 'Marketing', 'Leads and data', 'Fees and taxes', 'Equipment', 'Other'],
 };
 
+// Owners' Tax page (/tax, Tristan, Dec 19 2026). Planning help for the owners and their CPA, not tax advice;
+// nothing is filed from the site. Gleyde Technologies, LLC is the taxpayer; the page covers Gleyde Marketing only.
+// profile: the starting facts; owners change them on the Tax page (saved in D1, table tax_settings).
+//   ownership: who owns the LLC, with the date each split started. One member = a single-member LLC
+//   (the owner reports it on their own return, Schedule C); two or more = a partnership (Form 1065 + K-1s).
+//   Tristan (Dec 19 2026): Sam owns 100% today; a 51/49 split with Tristan is being worked on.
+// setAsidePct: suggested share of taxable earnings to keep for taxes (federal + self-employment + Michigan).
+//   A rough default; the CPA should set the real number.
+// form1099: a contractor paid this much or more in a calendar year (payments made in 2026 or later) gets a
+//   1099-NEC, and a W-9 must be on file before the payout that reaches it (Tristan, Dec 15 2026). Callers are
+//   paid by Zelle, which sends no tax forms, so the LLC sends them. backupPct: withholding without a W-9.
+export const TAX = {
+  profile: {
+    legalName: 'Gleyde Technologies, LLC',
+    division: 'Gleyde Marketing',
+    michiganEntity: '900312669',
+    formedOn: '2026-11-20',
+    ein: '',
+    accountingMethod: 'Cash',
+    businessAddress: '2501 Coolidge Road, Suite 501, East Lansing, MI 48823 (registered office)',
+    eastLansingOffice: 'unknown', // 'yes' | 'no' | 'unknown': does work happen at the East Lansing address?
+    cpaName: '', cpaEmail: '', cpaPhone: '',
+    taxMoneyKept: '',
+    setAsidePct: 30,
+    ownership: [{ from: '2026-11-20', members: [{ name: 'Sam Eyde III', pct: 100 }] }],
+  },
+  form1099: { thresholdCents: 200000, backupPct: 24, warnWithinCents: 50000 },
+  entityTypes: ['Individual or sole proprietor', 'Single-member LLC', 'LLC (partnership)', 'LLC (S or C corporation)', 'Corporation', 'Other'],
+  paymentKinds: { federal: 'Federal (1040-ES)', michigan: 'Michigan (MI-1040ES)', city: 'City income tax' },
+};
+
 // The owners' weekly numbers email (Tristan, 2026-12-17): every Monday morning, last week's dials,
 // conversations, meetings booked and held, closes and money in, sent to the owners only (never callers).
 // Tristan (2026-12-17): it goes to info@ and both founders' own addresses (ownersDirect keeps email.js

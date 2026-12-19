@@ -764,3 +764,20 @@ details.brief .kv { margin-top: .25rem; }
 
 /* "The team site was just updated" bar (cc.js noteBuild) */
 .update-banner { display: flex; align-items: center; justify-content: center; gap: .75rem; flex-wrap: wrap; margin: .75rem auto 0; padding: .6rem 1rem; max-width: 40rem; border: 1px solid #bfdbfe; border-radius: 12px; background: #eff6ff; color: #1e3a8a; text-align: center; }
+
+/* Owner > Taxes (public/cc/tax.js) */
+.tax-todo li { padding: .35rem 0; border-top: 1px solid var(--ice-2); }
+.tax-todo li:first-child { border-top: 0; }
+.tax-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .8rem 1rem; margin-bottom: 1rem; }
+.tax-fields .field input, .tax-fields .field select { width: 100%; }
+tr.tax-done td { opacity: .6; }
+.own-row .row { gap: .5rem; flex-wrap: nowrap; }
+.own-row input:not([type="number"]) { flex: 1 1 auto; min-width: 0; width: auto; }
+.own-row input[type="number"] { flex: 0 0 5.5rem; width: 5.5rem; min-width: 0; }
+#tax-payees .pill { white-space: nowrap; }
+.tax-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .75rem; align-items: end; margin-top: .6rem; }
+.tax-form .field { margin: 0; min-width: 0; }
+.tax-form .field input, .tax-form .field select { width: 100%; min-width: 0; }
+.tax-form .check { margin: 0 0 .7rem; }
+.tax-form .btn, .tax-form .own-row { grid-column: 1 / -1; }
+.tax-form .btn { justify-self: start; }

@@ -26,6 +26,7 @@ import { loadGame } from './game.js';
 import { streak as goalStreak } from './stats.js';
 import { topUp, topUpIfPossible, returnToPool, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
 import { moneyData, ensureMoneySchema } from './money.js';
+import { handleTax, payoutProblem } from './tax.js';
 import { weeklyData, weeklyEmail, weekFrom } from './weekly.js';
 import { boardData, isHiddenFromCallers } from './board.js';
 import { checkAccess, recentAuditFor } from './checks.js';
@@ -545,6 +546,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
     }
     if (typeof b.paid === 'boolean') {
       if (b.paid && !c.client_paid_at && b.clientPaid !== true) throw new HttpError(409, 'Mark the client’s payment as received first.');
+      // a W-9 must be on file before the payout that takes a caller to $2,000+ in a year (Owner > Taxes)
+      if (b.paid && !c.paid_at) { const why = await payoutProblem(env, c.user_id, c.amount_cents); if (why) throw new HttpError(409, why, { needW9: true }); }
       await env.DB.prepare('UPDATE commissions SET paid_at = ? WHERE id = ?').bind(b.paid ? now() : null, c.id).run();
       await log(b.paid ? 'commission_paid' : 'commission_paid_undone', await commissionName(env, c), `$${(c.amount_cents / 100).toFixed(2)}`);
     }
@@ -559,6 +562,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
     const d = await weeklyData(env, now);
     return json({ ok: true, ...weeklyEmail(d, siteUrl(env, req)), data: d });
   }
+  // owners: the Tax page (src/cc/tax.js)
+  if (path === '/tax' || path.startsWith('/tax/')) { needAdmin(); return handleTax(req, env, path, m, me, url, log); }
   if (path === '/money' && m === 'GET') { needAdmin(); return json({ ok: true, ...(await moneyData(env, { period: url.searchParams.get('period') || 'month' })) }); }
   if (path === '/expenses' && m === 'POST') {
     needAdmin();

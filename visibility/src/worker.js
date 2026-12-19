@@ -8,6 +8,7 @@
 //   POST /api/leads-sync  monthly automatic-leads upload from GitHub (OIDC sign-in)
 //   POST /api/stripe/webhook  Stripe payment events (signed), mark caller commission owed
 //   /api/cc/*           Command Center API (login required), UI at /cc/
+//   /tax                forwards to the owners' Tax page, /team/#/tax
 //   everything else     static site from ./public
 // Every response, static or not, leaves with the security headers from http.js.
 
@@ -54,6 +55,8 @@ export async function route(req, env, ctx, deps) {
   if (url.hostname === HOME_HOST && url.protocol === 'http:') return moved(`https://${HOME_HOST}${p}${url.search}`, req);
   if (RETIRED_PATHS.has(p)) return gone();
   if (p === '/team') return moved(`/team/${url.search}`, req);
+  // the owners' Tax page is a page of /team (owners only; callers are sent to their Home)
+  if (p === '/tax' || p === '/tax/') return moved('/team/#/tax', req);
   if (p.startsWith('/api/')) {
     // machine-to-machine (Bearer token, no cookies), so it sits before the same-origin check
     if (p === '/api/leads-sync') return handleSync(req, env, deps);
@@ -199,7 +202,7 @@ export default {
       }
     }
     if (p.startsWith('/api/cc/')) res = withBuild(res, env);
-    const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cr/') || p.startsWith('/u/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p) || CLIENT.has(p) || p.startsWith('/portal');
+    const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cr/') || p.startsWith('/u/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p) || CLIENT.has(p) || p === '/tax' || p === '/tax/' || p.startsWith('/portal');
     // the sample report stays out of search results, so a made-up business never shows up there
     const sample = p.startsWith('/sample-report');
     return withSecurity(res, { noindex: privatePath || sample, noStore: privatePath, https: u.protocol === 'https:' });
