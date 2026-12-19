@@ -341,6 +341,10 @@ if ('IntersectionObserver' in window) {
   for (const n of revealables) n.classList.add('in');
 }
 
+// ---------- "What you see" showcase: loaded on its own ----------
+const showcase = document.getElementById('showcase');
+if (showcase) import('./showcase.js').then((m) => m.initShowcase(showcase, { reducedMotion: RM })).catch(() => {});
+
 // ---------- motion effects: loaded after the page is interactive ----------
 if (document.body.classList.contains('home')) {
   import('./fx.js').then((m) => m.start({ reducedMotion: RM })).catch(() => {});
