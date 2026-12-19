@@ -454,7 +454,7 @@ try {
   await admin.selectOption('select[aria-label="Niche for Bo Chen"]', 'HVAC');
   await admin.click('#ask-no');
   await admin.waitForSelector('#ask:not([open])', { state: 'attached' });
-  assert.notEqual(await admin.inputValue('select[aria-label="Niche for Bo Chen"]'), 'HVAC', 'Cancel puts the old niche back');
+  await admin.waitForFunction(() => document.querySelector('select[aria-label="Niche for Bo Chen"]').value !== 'HVAC'); // Cancel puts the old niche back
   await admin.selectOption('select[aria-label="Niche for Bo Chen"]', 'HVAC');
   await admin.click('#ask-yes');
   await admin.waitForFunction(() => /Niche saved\. 1 lead went to Bo Chen/.test(document.querySelector('#view .form-status').textContent));
