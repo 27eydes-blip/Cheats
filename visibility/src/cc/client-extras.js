@@ -110,7 +110,11 @@ export async function askGemini(env, question, fetchImpl = fetch) {
       signal: AbortSignal.timeout(T.gemini.timeoutMs),
     });
     if (r.status === 429) return { error: 'Google\u2019s free Gemini limit is used up for now. Try again later or tomorrow.', limit: true };
-    if (!r.ok) return { error: `Gemini answered HTTP ${r.status}.` };
+    if (!r.ok) {
+      // Google's own reason (e.g. "API has not been used in project ..."), so owners know what to fix
+      const why = await r.json().then((j) => String(j?.error?.message || '').replace(/AIza[\w-]{20,}/g, '[key]').slice(0, 300)).catch(() => '');
+      return { error: `Gemini answered HTTP ${r.status}.${why ? ` Google says: ${why}` : ''}` };
+    }
     const j = await r.json();
     const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
     if (!text) return { error: 'Gemini gave no answer to that question.' };
