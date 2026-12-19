@@ -39,62 +39,22 @@ export function initShowcase(root, { reducedMotion: RM = false } = {}) {
     else if (e.key === 'End') { e.preventDefault(); show(tabs.length - 1, true); }
   });
 
-  // ---------- before / after ----------
+  // ---------- before / after: two buttons ----------
   const cmp = root.querySelector('.cmp');
-  const range = root.querySelector('.cmp-range');
-  let sweep = 0;
-  const setPos = (v) => {
-    v = clamp(v, 0, 100);
-    cmp.style.setProperty('--pos', `${v}%`);
-    range.value = String(Math.round(v));
-    range.setAttribute('aria-valuetext', `${Math.round(100 - v)}% December showing`);
-    cmp.classList.toggle('near-l', v < 18);
-    cmp.classList.toggle('near-r', v > 82);
+  const btns = [...cmp.querySelectorAll('.cmp-btn')];
+  let touched = false;
+  const pick = (which) => {
+    cmp.classList.toggle('show-after', which === 'after');
+    for (const b of btns) b.setAttribute('aria-pressed', String(b.dataset.show === which));
   };
-  const stopSweep = () => { if (sweep) cancelAnimationFrame(sweep); sweep = 0; };
-  const fromPointer = (e) => { const r = cmp.getBoundingClientRect(); setPos(((e.clientX - r.left) / r.width) * 100); };
-  let drag = false, startX = 0, startY = 0, decided = false;
-  cmp.addEventListener('pointerdown', (e) => {
-    stopSweep(); drag = true; decided = e.pointerType === 'mouse'; startX = e.clientX; startY = e.clientY;
-    if (decided) { cmp.setPointerCapture(e.pointerId); cmp.classList.add('dragging'); fromPointer(e); }
-  });
-  cmp.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    if (!decided) {
-      const dx = Math.abs(e.clientX - startX), dy = Math.abs(e.clientY - startY);
-      if (dx < 6 && dy < 6) return;
-      decided = true;
-      if (dy > dx) { drag = false; return; } // a vertical swipe scrolls the page
-      cmp.setPointerCapture(e.pointerId); cmp.classList.add('dragging');
-    }
-    fromPointer(e);
-  });
-  const end = (e) => {
-    if (drag && !decided && e.type === 'pointerup') fromPointer(e); // a tap jumps there
-    drag = false; cmp.classList.remove('dragging');
-  };
-  cmp.addEventListener('pointerup', end);
-  cmp.addEventListener('pointercancel', end);
-  range.addEventListener('input', () => { stopSweep(); setPos(Number(range.value)); });
-  setPos(50);
-  // a short hint the first time it comes into view: the line glides across and back
+  for (const b of btns) b.addEventListener('click', () => { touched = true; pick(b.dataset.show); });
+  pick('before');
+  // the first time it comes into view, flip to "after" once so people see the change
   if (!RM && 'IntersectionObserver' in window) {
     const io = new IntersectionObserver((es) => {
       if (!es.some((x) => x.isIntersecting)) return;
       io.disconnect();
-      const keys = [[0, 50], [700, 80], [1500, 22], [2200, 50]];
-      let t0 = 0;
-      const tick = (now) => {
-        t0 ||= now;
-        const t = now - t0;
-        const k = keys.findIndex(([at]) => at > t);
-        if (k === -1) { setPos(50); sweep = 0; return; }
-        const [a, va] = keys[k - 1], [b, vb] = keys[k];
-        const f = (t - a) / (b - a);
-        setPos(va + (vb - va) * (f < .5 ? 4 * f * f * f : 1 - (-2 * f + 2) ** 3 / 2));
-        sweep = requestAnimationFrame(tick);
-      };
-      setTimeout(() => { if (panels[0].classList.contains('active')) sweep = requestAnimationFrame(tick); }, 500);
+      setTimeout(() => { if (!touched && panels[0].classList.contains('active')) pick('after'); }, 1400);
     }, { threshold: 0.55 });
     io.observe(cmp);
   }
