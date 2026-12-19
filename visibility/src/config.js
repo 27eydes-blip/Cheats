@@ -44,7 +44,7 @@ export const PACKAGES = [
       'At setup: a full 32-point audit of your website, reviewed by a person',
       'At setup: website fixes so search and AI tools can read every page',
       'At setup: your business facts labeled in the format machines read',
-      'At setup: Google Business Profile cleanup: categories, services, hours, photos and Q&A',
+      'At setup: Google Business Profile cleanup: categories, services, hours, photos and description',
       'Every month: we re-run the full check and fix whatever slipped',
       'Every month: Google profile kept current: hours, services, photos and posts',
       'Every month: a plain-English report of what we did and what changed',
@@ -471,7 +471,7 @@ export const CLIENT_TOOLKIT = {
   starterTasks: [
     'Claim and correct the Google Business Profile',
     'Claim and correct Bing Places',
-    'Claim and correct Apple Business Connect',
+    'Claim and correct the Apple Maps listing (Apple Business)',
     'Correct the Facebook page details',
     'Claim and correct the Yelp listing',
     'Add business schema code to the website',

@@ -49,7 +49,7 @@ The owner approves all copy before it goes live. We do not publish AI-generated 
 - Correct primary category plus relevant secondary categories.
 - Address or service area, phone and hours matching the source of truth, including holiday hours.
 - Services and products listed, description written plainly, real photos added monthly.
-- Q&A seeded only with real common questions; owner answers.
+- Description, services and attributes filled in completely: Google removed the Q&A section in late 2025, and its AI "Ask" button answers from the profile and reviews.
 - Respond to every review, positive and negative, politely and without personal details [nap-google, trust-reviews].
 
 ## 5. Review request system
@@ -61,7 +61,7 @@ The owner approves all copy before it goes live. We do not publish AI-generated 
 
 ## 6. Citation clean-up
 
-- Find listings on the major directories and data aggregators (Bing Places, Apple Business Connect, Yelp, BBB, Facebook, industry directories, the local chamber).
+- Find listings on the major directories and data aggregators (Bing Places, Apple Business (formerly Apple Business Connect), Yelp, BBB, Facebook, industry directories, the local chamber).
 - Correct name, address, phone, hours and URL to match the source of truth; claim where possible; remove duplicates [nap-phone, nap-name, nap-address, nap-schema-match].
 - Link the main profiles from the site and in `sameAs` [trust-profiles].
 - Keep a spreadsheet of every listing, login owner (always the client), status and date checked.
