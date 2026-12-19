@@ -384,7 +384,7 @@ try {
   await admin.screenshot({ path: out + 'cc-owner-caller-leads.png' });
   await admin.click('#cc-nav a[data-view=owner]');
   await admin.waitForSelector('text=Team overview');
-  assert.deepEqual(await admin.locator('.owner-nav a').allTextContents(), ['Overview', 'Clients', 'All leads', 'Meetings', 'Team stats', 'Money', 'Payouts', 'Taxes', 'Team', 'Messages', 'Activity', 'Do not call']);
+  assert.deepEqual(await admin.locator('.owner-nav a').allTextContents(), ['Overview', 'Clients', 'All leads', 'Meetings', 'Team stats', 'Money', 'Payouts', 'Taxes', 'Team', 'Messages', 'Activity', 'Do not call', 'Future']);
   assert.equal(await admin.getAttribute('#cc-nav a[data-view=owner]', 'aria-current'), 'page');
   await admin.screenshot({ path: out + 'cc-owner-overview.png', fullPage: true });
   await admin.click('.owner-nav a:has-text("All leads")');
@@ -397,7 +397,15 @@ try {
   await admin.goto(url + '/team/#/meetings');
   await admin.waitForSelector('text=Held');
   const alexMeeting = admin.locator('.panel', { hasText: 'booked by Alex Rivera' });
+  // Tristan (Dec 19): one-tap buttons ask first. Cancel changes nothing; only the yes button saves.
   await alexMeeting.locator('button:has-text("Held")').click();
+  await admin.waitForSelector('#ask[open] #ask-yes:has-text("Mark held")');
+  assert.equal(await admin.evaluate(() => document.activeElement.id), 'ask-no', 'Cancel has the focus, so a stray Enter does nothing');
+  await admin.click('#ask-no');
+  await admin.waitForSelector('#ask:not([open])', { state: 'attached' });
+  assert.equal(await alexMeeting.locator('text=Record closed deal').count(), 0, 'Cancel left the meeting as it was');
+  await alexMeeting.locator('button:has-text("Held")').click();
+  await admin.click('#ask-yes');
   await admin.waitForSelector('.panel:has-text("booked by Alex Rivera") >> text=Record closed deal');
   await admin.locator('.panel', { hasText: 'booked by Alex Rivera' }).locator('text=Record closed deal').click();
   await admin.selectOption('#dl-pkg', 'growth');
@@ -418,8 +426,10 @@ try {
   assert.equal(await admin.locator('.panel tbody tr').count(), 4);
   assert.match(await admin.textContent('#view'), /Stripe is not set up yet/, 'without keys, Payouts says so');
   await admin.locator('button:has-text("Client paid")').first().click();
+  await admin.click('#ask-yes');
   await admin.waitForSelector('button:has-text("Mark paid to caller")');
   await admin.click('button:has-text("Mark paid to caller")');
+  await admin.click('#ask-yes');
   await admin.waitForFunction(() => document.querySelectorAll('.pill.ok').length === 1);
   await admin.screenshot({ path: out + 'cc-payouts.png', fullPage: true });
   assert.match(await admin.textContent('#view'), /Caller commission is 25% to 40% of the setup fee/, 'Payouts shows the range');
@@ -442,6 +452,11 @@ try {
   await admin.waitForSelector('text=Leads with no caller yet');
   assert.equal(await admin.locator('datalist').count(), 0, 'the niche is a real drop-down, not a type-ahead box');
   await admin.selectOption('select[aria-label="Niche for Bo Chen"]', 'HVAC');
+  await admin.click('#ask-no');
+  await admin.waitForSelector('#ask:not([open])', { state: 'attached' });
+  await admin.waitForFunction(() => document.querySelector('select[aria-label="Niche for Bo Chen"]').value !== 'HVAC'); // Cancel puts the old niche back
+  await admin.selectOption('select[aria-label="Niche for Bo Chen"]', 'HVAC');
+  await admin.click('#ask-yes');
   await admin.waitForFunction(() => /Niche saved\. 1 lead went to Bo Chen/.test(document.querySelector('#view .form-status').textContent));
   await admin.screenshot({ path: out + 'cc-team.png', fullPage: true });
   assert.equal(await env.DB.prepare("SELECT u.name FROM leads l JOIN users u ON u.id = l.assigned_to WHERE l.business = 'Peak HVAC'").first('name'), 'Bo Chen');
@@ -584,6 +599,7 @@ try {
   await admin.waitForFunction(() => /W-9 recorded for Alex Rivera/.test(document.querySelector('#tax-status')?.textContent || ''));
   const firstDl = admin.locator('#tax-deadlines input[type=checkbox]').first();
   await firstDl.check();
+  await admin.click('#ask-yes');
   await admin.waitForFunction(() => /marked done/.test(document.querySelector('#tax-status')?.textContent || ''));
   await admin.screenshot({ path: out + 'cc-tax.png', fullPage: true });
   await admin.setViewportSize({ width: 390, height: 844 });
@@ -594,6 +610,50 @@ try {
   assert.equal((await caller.request.get(url + '/api/cc/tax')).status(), 403, 'callers are refused the tax data');
   await caller.goto(url + '/tax'); await caller.waitForSelector('#start-calling');
   assert.doesNotMatch(await caller.textContent('#view'), /Taxes|W-9/);
+
+  log('owners: Future (ordered to-do, Free and Paid lists, steps), far right of the Owner tab; fits a phone; callers never see it');
+  await admin.setViewportSize({ width: 1366, height: 900 });
+  await admin.goto(url + '/team/#/future');
+  await admin.waitForSelector('#future-top');
+  assert.equal((await admin.locator('.owner-nav a').allTextContents()).at(-1), 'Future');
+  await admin.click('#future-add');
+  await admin.fill('#ft-name', 'Set up Google Business Profile');
+  await admin.fill('#ft-why', 'People find us on Maps');
+  await admin.click('#future-form button[type=submit]');
+  await admin.waitForFunction(() => /Added/.test(document.querySelector('#future-status')?.textContent || ''));
+  await admin.click('#future-add');
+  await admin.fill('#ft-name', 'Run paid ads');
+  await admin.selectOption('#ft-kind', 'paid');
+  await admin.fill('#ft-cost', '$300 a month');
+  await admin.fill('#ft-step-1', 'Pick a budget');
+  await admin.press('#ft-step-1', 'Enter');
+  await admin.fill('#ft-step-2', 'Write the ads');
+  await admin.click('#future-form button[type=submit]');
+  await admin.waitForFunction(() => /Run paid ads/.test(document.querySelector('#future-list')?.textContent || ''));
+  assert.match(await admin.textContent('.future-tabs'), /Everything \(2\)/);
+  await admin.click('.future-tabs [data-list=paid]');
+  await admin.waitForFunction(() => /Paid things to do/.test(document.querySelector('#future-list h2')?.textContent || ''));
+  assert.equal(await admin.locator('#future-list .future-item').count(), 1);
+  assert.match(await admin.textContent('#future-list'), /Steps: 0 of 2 done/);
+  await admin.click('#future-list .future-steps summary');
+  await admin.fill('#future-list .future-step-add input', 'Check results');
+  await admin.click('#future-list .future-step-add button');
+  await admin.waitForFunction(() => /Steps: 0 of 3 done/.test(document.querySelector('#future-list')?.textContent || ''));
+  await admin.locator('#future-list .future-step input[type=checkbox]').first().check();
+  await admin.click('#ask-yes');
+  await admin.waitForFunction(() => /Steps: 1 of 3 done/.test(document.querySelector('#future-list')?.textContent || ''));
+  await admin.click('.future-tabs [data-list=all]');
+  await admin.waitForFunction(() => /Everything, in order/.test(document.querySelector('#future-list h2')?.textContent || ''));
+  await admin.click('#future-list .future-item:nth-child(2) button[aria-label^="Move Run paid ads up"]');
+  await admin.waitForFunction(() => /Run paid ads/.test(document.querySelector('#future-list .future-item .future-name')?.textContent || ''));
+  await admin.screenshot({ path: out + 'cc-future.png', fullPage: true });
+  await admin.setViewportSize({ width: 390, height: 844 });
+  await admin.goto(url + '/team/#/home'); await admin.goto(url + '/team/#/future'); await admin.waitForSelector('#future-top'); await admin.waitForTimeout(400);
+  assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= 390), 'future page fits a phone');
+  await admin.screenshot({ path: out + 'cc-future-phone.png', fullPage: true });
+  await admin.setViewportSize({ width: 1366, height: 900 });
+  assert.equal((await caller.request.get(url + '/api/cc/future')).status(), 403, 'callers are refused the Future list');
+  await caller.goto(url + '/team/#/future'); await caller.waitForSelector('#start-calling');
 
   log('owners: Clients (add a client, paste an AI answer, listings, report), fits a phone');
   await admin.setViewportSize({ width: 1280, height: 900 });
@@ -619,13 +679,19 @@ try {
   await yelp.locator('summary').click();
   await yelp.locator('textarea').fill('Acme Plumbing\nTulsa, OK\n(918) 555-0199');
   await yelp.locator('button:has-text("Check listing")').click();
+  await admin.click('#ask-yes');
   await yelp.locator('.listing-fields').waitFor();
   assert.match(await yelp.locator('.listing-fields').textContent(), /Name/);
   await admin.screenshot({ path: out + 'cc-client-listings.png', fullPage: true });
   await admin.click('.client-tabs a:has-text("Tasks")');
   await admin.click('button:has-text("Add the starting tasks")');
+  await admin.click('#ask-yes');
   await admin.waitForSelector('.tasks .task');
   await admin.locator('.tasks .task input[type=checkbox] >> nth=0').check();
+  await admin.click('#ask-no');
+  await admin.waitForFunction(() => !document.querySelector('.tasks .task input[type=checkbox]').checked); // Cancel unticks the box again
+  await admin.locator('.tasks .task input[type=checkbox] >> nth=0').check();
+  await admin.click('#ask-yes');
   await admin.waitForSelector('h2:has-text("Done (1)")');
   await admin.click('.client-tabs a:has-text("Content")');
   await admin.waitForSelector('.code-box');
@@ -699,6 +765,7 @@ try {
   await casey.screenshot({ path: out + 'cc-pick-niche-phone.png', fullPage: true });
   await casey.goto(url + '/team/#/leads'); await casey.waitForSelector('text=Pick your niche'); // no way around it by URL
   await casey.click('[data-niche="Roofers"]');
+  await casey.click('#ask-yes');
   await casey.waitForSelector('#start-calling');
   assert.match(await casey.textContent('#view'), /Your niche: Roofers/);
   assert.ok(await casey.locator('#cc-tabbar > *').count() > 0, 'pages open once the niche is picked');

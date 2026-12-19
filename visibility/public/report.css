@@ -91,10 +91,14 @@ a { color: var(--blue-d); }
 .qw li { padding: .9rem 0 .9rem 1.6rem; border-bottom: 1px solid var(--line); position: relative; }
 .qw li::before { content: ''; position: absolute; left: .15rem; top: 1.5rem; width: .55rem; height: .55rem; border-radius: 50%; background: var(--blue); }
 .plan, .pkgs { display: grid; gap: 1rem; }
-@media (min-width: 56rem) { .plan, .pkgs { grid-template-columns: repeat(3, 1fr); } }
-.phase h3 { display: flex; align-items: baseline; gap: .4rem; }
-.phase .days { font-size: 2rem; color: var(--blue-d); }
-.phase ul, .pkg ul { padding-left: 1.1rem; margin: 0; color: var(--ink-2); }
+.plan { list-style: none; padding: 0; margin: 0; }
+@media (min-width: 56rem) { .pkgs { grid-template-columns: repeat(3, 1fr); } }
+.phase h3 { display: flex; align-items: center; gap: .6rem; margin: 0 0 .2rem; }
+.phase .days { flex: none; width: 2rem; height: 2rem; display: grid; place-items: center; border-radius: 50%; background: var(--blue); color: #fff; font: 800 .95rem/1 var(--display); }
+.phase .plans-tag { margin: 0 0 .7rem 2.6rem; font-size: .85rem; font-weight: 600; color: var(--blue-d); }
+.phase ul { list-style: disc; padding-left: 3.7rem; margin: 0; color: var(--ink-2); }
+@media (max-width: 40rem) { .phase .plans-tag { margin-left: 0; } .phase ul { padding-left: 1.2rem; } }
+.pkg ol, .pkg ul { padding-left: 1.4rem; margin: 0; color: var(--ink-2); }
 .phase li { margin-bottom: .7rem; }
 .pkg.rec { border: 2px solid var(--blue); }
 .pkg .tag { font: 700 .7rem/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--blue-d); margin: 0 0 .6rem; }

@@ -30,6 +30,7 @@ export function initShowcase(root, { reducedMotion: RM = false } = {}) {
     }
     if (focus) tabs[cur].focus();
     measure();
+    root.dispatchEvent(new CustomEvent('sc-show', { detail: cur }));
   };
   tabs.forEach((t, k) => t.addEventListener('click', () => show(k)));
   root.querySelector('.sc-tabs').addEventListener('keydown', (e) => {
@@ -39,24 +40,30 @@ export function initShowcase(root, { reducedMotion: RM = false } = {}) {
     else if (e.key === 'End') { e.preventDefault(); show(tabs.length - 1, true); }
   });
 
-  // ---------- before / after: two buttons ----------
+  // ---------- before / after: two buttons (only when the page has a .cmp) ----------
   const cmp = root.querySelector('.cmp');
-  const btns = [...cmp.querySelectorAll('.cmp-btn')];
-  let touched = false;
-  const pick = (which) => {
-    cmp.classList.toggle('show-after', which === 'after');
-    for (const b of btns) b.setAttribute('aria-pressed', String(b.dataset.show === which));
-  };
-  for (const b of btns) b.addEventListener('click', () => { touched = true; pick(b.dataset.show); });
-  pick('before');
-  // the first time it comes into view, flip to "after" once so people see the change
-  if (!RM && 'IntersectionObserver' in window) {
-    const io = new IntersectionObserver((es) => {
-      if (!es.some((x) => x.isIntersecting)) return;
-      io.disconnect();
-      setTimeout(() => { if (!touched && panels[0].classList.contains('active')) pick('after'); }, 1400);
-    }, { threshold: 0.55 });
-    io.observe(cmp);
+  if (cmp) {
+    const btns = [...cmp.querySelectorAll('.cmp-btn')];
+    let touched = false;
+    const pick = (which) => {
+      cmp.classList.toggle('show-after', which === 'after');
+      for (const b of btns) b.setAttribute('aria-pressed', String(b.dataset.show === which));
+    };
+    for (const b of btns) b.addEventListener('click', () => { touched = true; pick(b.dataset.show); });
+    pick('before');
+    // the first time its tab is opened, flip to "after" once so people see the change
+    const home = cmp.closest('.sc-panel');
+    let flipped = false;
+    const flip = () => {
+      if (flipped || RM) return;
+      flipped = true;
+      setTimeout(() => { if (!touched && home?.classList.contains('active')) pick('after'); }, 1200);
+    };
+    root.addEventListener('sc-show', () => { if (home?.classList.contains('active')) flip(); });
+    if (home?.classList.contains('active') && 'IntersectionObserver' in window) {
+      const io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { io.disconnect(); flip(); } }, { threshold: 0.55 });
+      io.observe(cmp);
+    }
   }
 
   // ---------- long screenshots: how far to scroll on hover ----------

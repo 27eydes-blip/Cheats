@@ -27,6 +27,7 @@ import { streak as goalStreak } from './stats.js';
 import { topUp, topUpIfPossible, returnToPool, poolSummary, autofillNiche, poolList, poolCount } from './autofill.js';
 import { moneyData, ensureMoneySchema } from './money.js';
 import { handleTax, payoutProblem } from './tax.js';
+import { handleFuture } from './future.js';
 import { weeklyData, weeklyEmail, weekFrom } from './weekly.js';
 import { boardData, isHiddenFromCallers } from './board.js';
 import { checkAccess, recentAuditFor } from './checks.js';
@@ -564,6 +565,8 @@ export async function handleCc(req, env, ctx, deps = {}) {
   }
   // owners: the Tax page (src/cc/tax.js)
   if (path === '/tax' || path.startsWith('/tax/')) { needAdmin(); return handleTax(req, env, path, m, me, url, log); }
+  // owners: the Future to-do list (src/cc/future.js)
+  if (path === '/future' || path.startsWith('/future/')) { needAdmin(); return handleFuture(req, env, path, m, me, log); }
   if (path === '/money' && m === 'GET') { needAdmin(); return json({ ok: true, ...(await moneyData(env, { period: url.searchParams.get('period') || 'month' })) }); }
   if (path === '/expenses' && m === 'POST') {
     needAdmin();

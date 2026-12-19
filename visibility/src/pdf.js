@@ -152,14 +152,14 @@ const STATUS = { pass: ['PASS', '#15803d'], warn: ['WARNING', '#b45309'], fail: 
 export function reportPdf(m, reportUrl) {
   const d = new Pdf();
   d.title = `AI Visibility Report: ${m.business}`;
-  d.footerText = m.sample ? `SAMPLE REPORT: the business is made up · Gleyde Marketing · ${reportUrl}` : `Gleyde Marketing · a division of Gleyde Technologies, LLC · ${reportUrl}`;
+  d.footerText = m.sample ? `OUR OWN REPORT: the free check run on our own website · Gleyde Marketing · ${reportUrl}` : `Gleyde Marketing · a division of Gleyde Technologies, LLC · ${reportUrl}`;
   const W = d.W, M = d.M;
   // cover band: light blue, like the site's sections, with a white score card
   d.rect(0, d.H - 230, W, 230, '#f3f7fc');
   d.rect(0, d.H - 231, W, 1, '#dfe9f6');
   d.rect(0, d.H - 4, W, 4, '#2f6bd6');
   d.logoMark(M, d.H - 50, 20);
-  d.text(M + 28, d.H - 64, m.sample ? 'GLEYDE MARKETING  ·  SAMPLE AI VISIBILITY REPORT' : 'GLEYDE MARKETING  ·  AI VISIBILITY REPORT', { font: 'F2', size: 8.5, color: '#2558b8' });
+  d.text(M + 28, d.H - 64, m.sample ? 'GLEYDE MARKETING  ·  OUR OWN AI VISIBILITY REPORT' : 'GLEYDE MARKETING  ·  AI VISIBILITY REPORT', { font: 'F2', size: 8.5, color: '#2558b8' });
   let ty = d.H - 100;
   for (const ln of wrap(m.business.toUpperCase(), 'F3', 24, W - 2 * M - 150)) { d.text(M, ty, ln, { font: 'F3', size: 24, color: '#1f2d44' }); ty -= 28; }
   d.text(M, ty - 4, `${m.industry} · ${m.city}${m.state ? ', ' + m.state : ''}`, { size: 11, color: '#1f2d44' });
@@ -208,10 +208,12 @@ export function reportPdf(m, reportUrl) {
   if (!m.quick.length) d.para('No quick wins left.');
   for (const x of m.quick) { d.ensure(30); d.dot(M + 3, d.y - 9, 3, '#2f6bd6'); d.para(`${x.title}: ${x.fix}`, { x: M + 14, width: W - 2 * M - 14, size: 9.5, after: 4 }); }
 
-  d.heading('30 / 60 / 90 day fix plan');
+  d.heading('Your fix plan, step by step');
+  d.para('What we fix for you, in the order we do it. Each step says which plans include it.', { size: 9.5, color: '#55647d', after: 6 });
   for (const p of m.plan) {
-    d.ensure(40);
-    d.para(`First ${p.days} days`, { font: 'F3', size: 12.5, color: '#2558b8', after: 2 });
+    d.ensure(48);
+    d.para(`Step ${p.step}: ${p.title}`, { font: 'F3', size: 12.5, color: '#2558b8', after: 1 });
+    d.para(p.plans, { font: 'F2', size: 8.8, color: '#55647d', after: 3 });
     for (const it of p.items) { d.ensure(24); d.dot(M + 3, d.y - 9, 2.5, '#2f6bd6'); d.para(`${it.title}. ${it.fix}`, { x: M + 14, width: W - 2 * M - 14, size: 9.2, after: 3 }); }
     d.y -= 4;
   }
@@ -228,7 +230,7 @@ export function reportPdf(m, reportUrl) {
     d.y -= 4;
     d.para(priceLine(p), { x: M + 12, font: 'F2', size: 10.5, color: '#2558b8', after: 2 });
     d.para(p.summary, { x: M + 12, width: W - 2 * M - 24, size: 9.2, after: 2 });
-    for (const i of p.includes) { d.dot(M + 16, d.y - 8.5, 2, '#2f6bd6'); d.para(i, { x: M + 24, width: W - 2 * M - 36, size: 8.8, after: 0 }); }
+    p.includes.forEach((i, n) => { d.text(M + 14, d.y - 8.8 * 1.38, `${n + 1}.`, { font: 'F2', size: 8.8, color: '#2f6bd6' }); d.para(i, { x: M + 26, width: W - 2 * M - 38, size: 8.8, after: 0 }); });
     d.y -= 8;
     const h = top - d.y;
     d.ops.push(`${rgb(p.recommended ? '#2f6bd6' : '#dfe9f6')} RG ${p.recommended ? 1.2 : 0.6} w ${M} ${d.y.toFixed(1)} ${W - 2 * M} ${h.toFixed(1)} re S`);

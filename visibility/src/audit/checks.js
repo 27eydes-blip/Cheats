@@ -502,6 +502,8 @@ export function checkReviews(snap) {
   const agg = nodes.find((n) => typesOf(n).includes('AggregateRating') || n.aggregateRating);
   const self = agg ? ' Your site states its own rating in markup, but we only report ratings we can verify on Google.' : '';
   if (p && p.match) return f('skip', `Could not run: your Google listing shows no rating yet.${self}`, '', '');
+  if (p && p.error) return f('skip', `Could not run: Google did not return your listing (${p.error}).${self}`, '', '');
+  if (p) return f('skip', `Could not run: we found no Google Business Profile for “${snap.input?.name || 'this business'}”${snap.input?.city ? ` in ${snap.input.city}` : ''}, so there are no Google reviews to read yet.${self}`, '', '');
   return f('skip', `Could not run automatically: reading Google reviews needs the Google Places API, which is not set up on this server.${self} We will review them with you on the call.`, '', '');
 }
 
