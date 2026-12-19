@@ -173,7 +173,7 @@ export function cacheControl(path) {
   if (path.startsWith('/fonts/')) return 'public, max-age=2592000';
   // /cc/ files have fixed names, so revalidate them like HTML: a deploy that changes the API and
   // the page together must never pair a day-old cached cc.js with the new API (Dec 18 2026).
-  if (path.startsWith('/cc/')) return 'public, max-age=0, must-revalidate';
+  if (path.startsWith('/cc/') || path.startsWith('/portal/')) return 'public, max-age=0, must-revalidate';
   if (path.endsWith('/') || path.endsWith('.html') || !/\.[a-z0-9]+$/i.test(path)) return 'public, max-age=0, must-revalidate';
   return 'public, max-age=86400';
 }

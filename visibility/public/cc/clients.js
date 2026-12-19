@@ -2,8 +2,10 @@
 // role on every /api/cc/clients route. Everything is rendered with textContent through el().
 // Pages: #/clients (the list) and #/clients/<id>/<section>.
 
+import { progressChart, midMonth } from './progress-chart.js?v=2026121901';
+
 let H; // helpers from cc.js: { el, put, api, openDialog, closeDialog, status, errorBox, fmtTime }
-const SECTIONS = [['overview', 'Overview'], ['ai', 'AI answers'], ['website', 'Website'], ['listings', 'Listings'], ['reviews', 'Reviews'], ['report', 'Report'], ['settings', 'Settings']];
+const SECTIONS = [['overview', 'Overview'], ['ai', 'AI answers'], ['website', 'Website'], ['listings', 'Listings'], ['reviews', 'Reviews'], ['tasks', 'Tasks'], ['content', 'Content'], ['report', 'Report'], ['settings', 'Settings']];
 const monthName = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, 15)).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }); };
 const prevMonth = (m) => { const [y, mo] = m.split('-').map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`; };
 const day = (t) => (t ? new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'never');
@@ -91,7 +93,7 @@ async function viewClient(view, id, section, month) {
     el('p', { class: 'muted', text: [c.niche, [c.city, c.state].filter(Boolean).join(', '), c.website].filter(Boolean).join(' · ') + (c.active ? '' : ' · paused') }),
     nav, body);
   const reload = (m) => viewClient(view, id, section, m ?? (month || undefined));
-  const fn = { overview, ai: aiSection, website, listings, reviews, report, settings }[section];
+  const fn = { overview, ai: aiSection, website, listings, reviews, tasks: tasksSection, content: contentSection, report, settings }[section];
   await fn(body, d, reload);
 }
 
@@ -119,6 +121,13 @@ function overview(box, d) {
       stat(`${d.reviews.asked}`, `Review requests sent (${d.reviews.total} customers)`)),
     el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'This month' }),
       el('ul', { class: 'plain-list todo' }, todo.map(([done, text, k]) => el('li', { class: 'row' }, el('span', { class: `pill ${done ? 'ok' : 'maybe'}`, text: done ? 'Done' : 'To do' }), el('a', { class: 'grow', href: `#/clients/${c.id}/${k}`, text }))))),
+    el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Before and after' }),
+      progressChart({ site: [...d.audits].reverse().map((a) => ({ t: a.created_at, v: a.score })), ai: [...d.months].reverse().map((m) => ({ t: midMonth(m.month), v: m.pct, label: monthName(m.month) })) })),
+    d.speed[0] ? el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Speed (Google PageSpeed)' }), speedSummary(d.speed[0])) : null,
+    d.tasks.some((t) => !t.doneAt) ? el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Next tasks' }),
+      el('ul', { class: 'plain-list' }, d.tasks.filter((t) => !t.doneAt).slice(0, 5).map((t) => el('li', { text: t.title }))), el('a', { class: 'small', href: `#/clients/${c.id}/tasks`, text: 'All tasks' })) : null,
+    d.rechecks[0] && !d.rechecks[0].ok ? el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: `Automatic re-check found problems (${day(d.rechecks[0].createdAt)})` }),
+      el('ul', {}, d.rechecks[0].problems.map((p) => el('li', { text: p })))) : null,
     d.google ? el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Google (from the last website check)' }),
       el('p', { text: d.google.listing?.found || 'Not checked.' }), el('p', { class: 'm-0', text: d.google.reviews?.found || '' })) : null,
     c.notes ? el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Notes' }), el('p', { class: 'pre-line m-0', text: c.notes })) : null);
@@ -164,11 +173,44 @@ function aiSection(box, d, reload) {
       return el('button', { class: 'chip', type: 'button', 'aria-pressed': String(k === aiApp), text: `${d.apps[k].name} (${n}/${c.questions.length})`, onclick: () => { aiApp = k; aiSection(box, d, reload); } });
     })),
     el('p', { class: 'small muted', text: `How it works: for each question, press Ask ${app.name} (it opens in a new tab, signed out is fine), copy the whole answer, paste it here and press Save. We check whether the answer names ${c.business} or its website, and which competitors it names. About 15 minutes per client a month.` }),
+    aiApp === 'gemini' ? geminiAuto(c, d, mine, reload) : null,
     el('ol', { class: 'plain-list ai-list' }, c.questions.map(item)),
     d.months.length ? [el('h2', { text: 'Month by month' }), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
       el('thead', {}, el('tr', {}, ['Month', 'Named', ...c.apps.map((k) => d.apps[k].name)].map((t) => el('th', { scope: 'col', text: t })))),
       el('tbody', {}, d.months.map((m) => el('tr', {}, el('td', { text: monthName(m.month) }), el('td', { text: `${m.pct}% (${m.named} of ${m.answered})` }),
         c.apps.map((k) => el('td', { text: m.byApp[k] ? `${m.byApp[k].named} of ${m.byApp[k].answered}` : 'not checked' })))))))] : null);
+}
+
+// Gemini through Google's free tier: ask every question not answered yet this month, one at a time
+function geminiAuto(c, d, mine, reload) {
+  const { el, api, status } = H;
+  const g = d.gemini;
+  if (!g.configured) return el('p', { class: 'small muted', text: 'Automatic Gemini answers are off: the server has no Gemini key yet (Google AI Studio, free tier). Paste answers by hand meanwhile.' });
+  if (d.month !== d.thisMonth) return null;
+  const left = c.questions.map((q, qi) => qi).filter((qi) => !mine.some((a) => a.qi === qi));
+  const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  let stop = false;
+  const go = el('button', { class: 'btn', type: 'button', disabled: !left.length, text: left.length ? `Ask Gemini automatically (${left.length} not done)` : 'All questions answered this month', onclick: async () => {
+    go.disabled = true; stopBtn.hidden = false;
+    let done = 0;
+    for (const qi of left) {
+      if (stop) break;
+      status(st, `Asking Gemini question ${done + 1} of ${left.length}…`);
+      try {
+        const r = await api('POST', `/clients/${c.id}/gemini`, { qi });
+        done++;
+        status(st, `${done} of ${left.length} done. Last: ${r.named ? 'named' : 'not named'}. Free questions used today: ${r.usedToday} of ${r.perDay}.`);
+      } catch (e) { status(st, `${done} done. Stopped: ${e.message}`, false); break; }
+      // Google's free tier allows only a few questions a minute
+      if (done < left.length && !stop) await new Promise((res) => setTimeout(res, 7000));
+    }
+    stopBtn.hidden = true;
+    setTimeout(() => reload(), 800);
+  } });
+  const stopBtn = el('button', { class: 'btn ghost', type: 'button', text: 'Stop', hidden: true, onclick: () => { stop = true; status(st, 'Stopping after this question…'); } });
+  return el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Gemini, automatically (free)' }),
+    el('p', { class: 'small muted', text: `Asks Gemini each question through Google's free tier (with Google Search turned on) and saves the answer here, scored like a pasted one. About 7 seconds a question. ${g.usedToday} of today's ${g.perDay} free questions used. Answers can differ a little from the Gemini app.` }),
+    el('div', { class: 'row' }, go, stopBtn), st);
 }
 
 // ---------- website ----------
@@ -179,6 +221,24 @@ function website(box, d, reload) {
     run.disabled = true; status(st, 'Checking the website. This takes about a minute…');
     try { const r = await api('POST', `/clients/${c.id}/audit`); status(st, `Done: ${r.score ?? 'no'} score.`); setTimeout(() => reload(), 600); } catch (e) { status(st, e.message, false); run.disabled = false; }
   } });
+  const sst = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  const speedBtn = el('button', { class: 'btn ghost', type: 'button', text: 'Run speed and mobile check', disabled: !c.website || !d.speedConfigured, onclick: async () => {
+    speedBtn.disabled = true; status(sst, 'Asking Google PageSpeed about phones and computers. This takes up to a minute…');
+    try { const r = await api('POST', `/clients/${c.id}/speed`); status(sst, `Done: phones ${r.mobile.performance ?? 'not checked'}, computers ${r.desktop.performance ?? 'not checked'}.`); setTimeout(() => reload(), 600); } catch (e) { status(sst, e.message, false); speedBtn.disabled = false; }
+  } });
+  const sp = d.speed[0];
+  const speedPanel = el('div', { class: 'panel mt-1' }, el('h2', { class: 'mt-0', text: 'Speed and mobile (Google PageSpeed, free)' }),
+    el('p', { class: 'small muted', text: 'Google loads the homepage like a phone on a slow connection and like a computer, and scores it out of 100.' }),
+    !d.speedConfigured ? el('p', { class: 'form-status error', text: 'Google PageSpeed is not set up on the server (PAGESPEED_API_KEY).' }) : null,
+    el('div', { class: 'row' }, speedBtn), sst,
+    sp ? [speedSummary(sp), speedFixes(sp)] : el('p', { class: 'muted m-0', text: 'No speed check yet.' }),
+    d.speed.length > 1 ? el('div', { class: 'tbl-wrap mt-1' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Date', 'Phones', 'Computers', ''].map((t) => el('th', { scope: 'col', text: t })))),
+      el('tbody', {}, d.speed.map((r) => el('tr', {}, el('td', { text: day(r.createdAt) }), el('td', { text: r.mobile.error ? 'not checked' : `${r.mobile.performance}/100` }), el('td', { text: r.desktop.error ? 'not checked' : `${r.desktop.performance}/100` }), el('td', { class: 'small muted', text: r.auto ? 'automatic' : '' })))))) : null);
+  const rc = d.rechecks;
+  const recheckPanel = el('div', { class: 'panel mt-1' }, el('h2', { class: 'mt-0', text: 'Monthly re-check (automatic)' }),
+    el('p', { class: 'small muted', text: `Every ${d.recheck.everyDays} days the website check and the speed check run again by themselves. If the site cannot be reached, the score falls by ${d.recheck.scoreDropAlert} or more, a check that passed now fails, or the phone speed score falls by ${d.recheck.speedDropAlert} or more, you both get an email (and a Discord alert).` }),
+    rc.length ? el('ul', { class: 'plain-list' }, rc.map((r) => el('li', {}, el('span', { class: `pill ${r.ok ? 'ok' : 'no'}`, text: r.ok ? 'All fine' : 'Problems' }), ` ${day(r.createdAt)}${r.score != null ? `, score ${r.score}` : ''}`,
+      r.problems.length ? el('ul', {}, r.problems.map((p) => el('li', { class: 'small', text: p }))) : null))) : el('p', { class: 'muted m-0', text: 'No automatic re-check yet. The first one runs about a month after the last check.' }));
   put(box, el('p', { class: 'small muted', text: 'The same check as the free check on the website. The first check (or the free check they ran before signing up) is their "before" score. Each check uses one of the free daily Google lookups.' }),
     c.website ? null : el('p', { class: 'form-status error', text: 'Add the website in Settings first.' }),
     el('div', { class: 'row' }, run), st,
@@ -186,7 +246,24 @@ function website(box, d, reload) {
       el('thead', {}, el('tr', {}, ['Date', 'Score', '', 'Report'].map((t) => el('th', { scope: 'col', text: t })))),
       el('tbody', {}, d.audits.map((a) => el('tr', {}, el('td', { text: day(a.created_at) }), el('td', { text: a.score == null ? 'not scored' : `${a.score}/100` }),
         el('td', {}, a.token === c.baselineToken ? el('span', { class: 'pill maybe', text: 'Before' }) : null),
-        el('td', {}, el('a', { href: `/r/${a.token}`, target: '_blank', rel: 'noopener', text: 'Open report' }))))))) : el('p', { class: 'muted', text: 'No checks yet.' }));
+        el('td', {}, el('a', { href: `/r/${a.token}`, target: '_blank', rel: 'noopener', text: 'Open report' }))))))) : el('p', { class: 'muted', text: 'No checks yet.' }),
+    speedPanel, recheckPanel);
+}
+
+const sc = (v) => (typeof v === 'number' ? `${v}` : 'n/a');
+function speedSummary(sp) {
+  const { el } = H;
+  const tile = (label, r) => el('div', { class: 'stat' }, el('b', { text: r.error ? 'n/a' : `${r.performance}/100` }),
+    el('span', { text: r.error ? `${label}: ${r.error}` : `${label} speed · accessibility ${sc(r.accessibility)} · SEO basics ${sc(r.seo)}${r.lcpMs ? ` · main content after ${(r.lcpMs / 1000).toFixed(1)} s` : ''}${r.viewport === false ? ' · NOT set up for phones' : ''}` }));
+  return el('div', {}, el('div', { class: 'stats-strip' }, tile('Phones', sp.mobile), tile('Computers', sp.desktop)),
+    el('p', { class: 'small muted m-0', text: `Checked ${day(sp.createdAt)}${sp.mobile.field ? `. Real Chrome visitors on phones: ${sp.mobile.field.toLowerCase()}` : ''}.` }));
+}
+function speedFixes(sp) {
+  const { el } = H;
+  const fixes = sp.mobile.fixes || [];
+  if (!fixes.length) return null;
+  return el('div', { class: 'mt-1' }, el('h3', { class: 'm-0', text: 'Biggest speed fixes on phones' }),
+    el('ul', {}, fixes.map((f) => el('li', { text: `${f.title} (saves about ${(f.savingsMs / 1000).toFixed(1)} s)` }))));
 }
 
 // ---------- listings ----------
@@ -196,18 +273,44 @@ function listings(box, d) {
   const c = d.client;
   const facts = [['Name', c.business], ['Address', c.address], ['Phone', c.phone], ['Hours', c.hours], ['Website', c.website]];
   const g = d.google;
-  const row = (k) => {
+  const FIELD = { name: 'Name', address: 'Address', phone: 'Phone', hours: 'Hours' };
+  const PILL = { match: ['ok', 'Matches'], mismatch: ['no', 'Wrong'], notfound: ['maybe', 'Not found'], unset: ['maybe', 'Not compared'] };
+  const result = (auto) => {
+    if (!auto) return null;
+    return el('ul', { class: 'plain-list listing-fields mt-05' }, Object.entries(FIELD).map(([k, label]) => {
+      const f = auto.fields[k] || { status: 'unset' };
+      const [cls, txt] = PILL[f.status];
+      return el('li', {}, el('span', { class: `pill ${cls}`, text: txt }), el('b', { text: ` ${label}` }), f.note ? el('span', { class: 'small', text: `: ${f.note}` }) : f.found ? el('span', { class: 'small muted', text: `: ${f.found}` }) : null);
+    }));
+  };
+  const card = (k) => {
     const site = d.listingSites[k], cur = c.listings[k] || {};
     const sel = el('select', { class: 'inline', 'aria-label': `${site.name} status` }, LISTING.map(([v, t]) => el('option', { value: v, selected: (cur.status || '') === v, text: t })));
-    const link = el('input', { class: 'inline', placeholder: 'Listing link', value: cur.url || '', 'aria-label': `${site.name} listing link` });
+    const link = el('input', { class: 'grow', type: 'url', placeholder: `Paste the link to their ${site.name} listing`, value: cur.url || '', 'aria-label': `${site.name} listing link` });
+    const text = el('textarea', { rows: '5', 'aria-label': `${site.name} listing text`, placeholder: 'Only if the link cannot be read: open the listing, select all its text, copy and paste it here.' });
+    const textBox = el('details', { class: 'mt-05' }, el('summary', { class: 'small', text: 'Paste the listing text instead' }), text);
     const note = el('input', { class: 'inline', placeholder: 'What is wrong (if anything)', value: cur.note || '', 'aria-label': `${site.name} note` });
-    const st = el('span', { class: 'form-status small', role: 'status' });
+    const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+    const out = el('div', {}, result(cur.auto));
     const q = [c.business, c.city, c.state].filter(Boolean).join(' ');
-    return el('tr', {}, el('td', {}, el('b', { text: site.name }), el('br'), el('a', { class: 'small', href: site.search + encodeURIComponent(q), target: '_blank', rel: 'noopener noreferrer', text: 'Search for it' })),
-      el('td', {}, sel), el('td', {}, link), el('td', {}, note),
-      el('td', {}, el('button', { class: 'btn small', type: 'button', text: 'Save', onclick: async () => {
-        try { await api('PUT', `/clients/${c.id}/listings/${k}`, { status: sel.value, url: link.value, note: note.value }); status(st, 'Saved.'); } catch (e) { status(st, e.message, false); }
-      } }), st, cur.checkedAt ? el('div', { class: 'small muted', text: `${day(cur.checkedAt)}${cur.by ? `, ${cur.by}` : ''}` }) : null));
+    const check = el('button', { class: 'btn small', type: 'button', text: 'Check listing', onclick: async () => {
+      check.disabled = true; status(st, `Reading the ${site.name} listing…`);
+      try {
+        const r = await api('POST', `/clients/${c.id}/listings/${k}/check`, { url: link.value, text: text.value });
+        H.put(out, result({ fields: r.fields }));
+        sel.value = r.listing.status || ''; note.value = r.listing.note || '';
+        status(st, r.result === 'ok' ? 'Everything we could compare matches.' : r.result === 'wrong' ? 'Some details are wrong. Fix them on the listing, then check again.' : 'Some details were not found. Check those by eye.', r.result !== 'wrong');
+      } catch (e) { status(st, e.message, false); if (/paste it into/i.test(e.message)) textBox.open = true; }
+      check.disabled = false;
+    } });
+    return el('div', { class: 'panel' },
+      el('div', { class: 'row' }, el('h3', { class: 'grow m-0', text: site.name }), el('a', { class: 'small', href: site.search + encodeURIComponent(q), target: '_blank', rel: 'noopener noreferrer', text: 'Search for it' })),
+      el('div', { class: 'row mt-05' }, link, check), textBox, st, out,
+      el('div', { class: 'row mt-05 small' }, el('span', { text: 'Status ' }), sel, note,
+        el('button', { class: 'btn small ghost', type: 'button', text: 'Save', onclick: async () => {
+          try { await api('PUT', `/clients/${c.id}/listings/${k}`, { status: sel.value, url: link.value, note: note.value }); status(st, 'Saved.'); } catch (e) { status(st, e.message, false); }
+        } }),
+        cur.checkedAt ? el('span', { class: 'muted', text: `${cur.auto ? 'checked' : 'saved'} ${day(cur.checkedAt)}${cur.by ? `, ${cur.by}` : ''}` }) : null));
   };
   put(box,
     el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Their correct details' }), el('p', { class: 'small muted', text: 'Every listing should match these exactly. Change them in Settings.' }),
@@ -215,10 +318,9 @@ function listings(box, d) {
     el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Google (automatic)' }),
       g ? [el('p', { text: g.listing?.found || 'Not checked.' }), el('p', { class: 'small muted m-0', text: `From the website check on ${day(g.checkedAt)}. Run a new check on the Website tab to refresh it.` })]
         : el('p', { class: 'm-0', text: 'Not checked yet. Run a website check: it reads their Google listing too.' })),
-    el('h2', { text: 'Other directories (check by hand)' }),
-    el('p', { class: 'small muted', text: 'Press Search for it, find their listing, compare it with the details above, then pick a status and Save. Fix wrong listings by claiming them on each site (free).' }),
-    el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Directory', 'Status', 'Link', 'Note', ''].map((t) => el('th', { scope: 'col', text: t })))),
-      el('tbody', {}, Object.keys(d.listingSites).filter((k) => k !== 'google').map(row)))));
+    el('h2', { text: 'Bing, Apple, Facebook and Yelp' }),
+    el('p', { class: 'small muted', text: 'Paste each listing link and press Check listing: we read the listing and compare its name, address, phone and hours with the details above. Some sites (often Yelp and Facebook) block automatic readers; then paste the listing text instead. Fix wrong listings by claiming them on each site (free).' }),
+    Object.keys(d.listingSites).filter((k) => k !== 'google').map(card));
 }
 
 // ---------- reviews ----------
@@ -257,6 +359,85 @@ function reviews(box, d, reload) {
         el('td', {}, el('button', { class: 'linkish small', type: 'button', text: 'Remove', onclick: async () => { try { await api('DELETE', `/clients/${c.id}/customers/${x.id}`); reload(); } catch (e) { status(st, e.message, false); } } }))))))) : null);
 }
 
+// ---------- tasks ----------
+function tasksSection(box, d, reload) {
+  const { el, put, api, status } = H;
+  const c = d.client, st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  let tasks = d.tasks;
+  const list = el('div');
+  const call = async (method, path, body) => { try { const r = await api(method, `/clients/${c.id}${path}`, body); tasks = r.tasks; draw(); return r; } catch (e) { status(st, e.message, false); return null; } };
+  const item = (t) => {
+    const box2 = el('input', { type: 'checkbox', checked: Boolean(t.doneAt), 'aria-label': `Done: ${t.title}`, onchange: () => call('PATCH', `/tasks/${t.id}`, { done: box2.checked }) });
+    const show = el('input', { type: 'checkbox', checked: t.showClient, onchange: () => call('PATCH', `/tasks/${t.id}`, { showClient: show.checked }) });
+    return el('li', { class: 'task row' }, box2,
+      el('span', { class: `grow${t.doneAt ? ' muted' : ''}` }, el('span', { text: t.title }), t.doneAt ? el('span', { class: 'small muted', text: ` · done ${day(t.doneAt)}` }) : null),
+      el('label', { class: 'check small' }, show, ' Client sees it'),
+      el('button', { class: 'linkish small', type: 'button', text: 'Delete', onclick: () => call('DELETE', `/tasks/${t.id}`) }));
+  };
+  const draw = () => {
+    const open = tasks.filter((t) => !t.doneAt), done = tasks.filter((t) => t.doneAt);
+    put(list,
+      el('h2', { text: `To do (${open.length})` }), open.length ? el('ul', { class: 'plain-list tasks' }, open.map(item)) : el('p', { class: 'muted', text: 'Nothing to do. Add the next task above.' }),
+      done.length ? [el('h2', { text: `Done (${done.length})` }), el('ul', { class: 'plain-list tasks' }, done.map(item))] : null);
+  };
+  const title = el('input', { id: 'task-new', class: 'grow', maxlength: '200', placeholder: 'Claim their Bing Places listing' });
+  const add = async (e) => { e.preventDefault(); if (!title.value.trim()) return; if (await call('POST', '/tasks', { title: title.value })) { title.value = ''; status(st, 'Added.'); } };
+  put(box,
+    el('p', { class: 'small muted', text: 'What we have done for them and what is next. Ticked "Client sees it" tasks show on the monthly report (done that month, and up next) and in their client login. Tick a task when it is done.' }),
+    el('form', { class: 'row', onsubmit: add }, el('label', { for: 'task-new', class: 'sr-only', text: 'New task' }), title, el('button', { class: 'btn', type: 'submit', text: 'Add task' })),
+    el('div', { class: 'row mt-05' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Add the starting tasks', onclick: async () => { const r = await call('POST', '/tasks', { starter: true }); if (r) status(st, r.added ? `Added ${r.added} starting tasks.` : 'The starting tasks are already on the list.'); } })),
+    st, list);
+  draw();
+}
+
+// ---------- content helpers ----------
+function contentSection(box, d) {
+  const { el, put, api, status } = H;
+  const c = d.client, st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
+  let content = d.content;
+  const out = el('div');
+  const copyBtn = (label, get) => el('button', { class: 'btn small ghost', type: 'button', text: label, onclick: async (e) => { try { await navigator.clipboard.writeText(get()); e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = label; }, 1500); } catch { e.target.textContent = 'Copy failed'; } } });
+  const code = (text) => el('pre', { class: 'code-box' }, el('code', { text }));
+  const rows = el('ol', { class: 'plain-list faq-edit' });
+  const drawRows = () => put(rows, content.faqs.map((f, i) => {
+    const q = el('input', { value: f.q, maxlength: '300', 'aria-label': `Question ${i + 1}` });
+    const a = el('textarea', { rows: '3', maxlength: '1500', 'aria-label': `Answer ${i + 1}` });
+    a.value = f.a;
+    return el('li', { class: 'faq-row' }, el('div', { class: 'row' }, el('b', { text: `${i + 1}.` }), q,
+      el('button', { class: 'linkish small', type: 'button', text: 'Remove', onclick: (e) => e.target.closest('li').remove() })), a);
+  }));
+  const read = () => [...rows.querySelectorAll('li')].map((li) => ({ q: li.querySelector('input').value, a: li.querySelector('textarea').value }));
+  const save = async (faqs) => {
+    try { const r = await api('PUT', `/clients/${c.id}/content`, { faqs }); content = r.content; drawRows(); drawOut(); status(st, faqs.length ? 'Saved. The code below is updated.' : 'Back to the starting drafts.'); } catch (e) { status(st, e.message, false); }
+  };
+  const drawOut = () => {
+    const sch = content.schema;
+    const gaps = content.faqs.filter((f) => /\[[^\]]*\]/.test(f.q + f.a)).length;
+    put(out,
+      el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Business schema code' }),
+        el('p', { class: 'small muted', text: `Paste into the <head> of every page of ${c.website || 'their site'} (or the site builder's "custom code" box). It tells Google and AI apps their name, address, phone, hours and listings. Listing links come from the Listings tab.` }),
+        sch.missing.length ? el('p', { class: 'form-status error', text: `Missing from Settings: ${sch.missing.join(', ')}. Add them and come back.` }) : null,
+        el('div', { class: 'row' }, copyBtn('Copy business code', () => sch.business)), code(sch.business)),
+      el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'FAQ section for the page' }),
+        gaps ? el('p', { class: 'form-status error', text: `${gaps} answer${gaps === 1 ? ' still has' : 's still have'} a [gap] to fill in above. Those are left out of the FAQ code until filled.` }) : null,
+        el('p', { class: 'small muted', text: 'Put this on their FAQ or home page (it shows the questions), or copy the plain text into the site builder.' }),
+        el('div', { class: 'row' }, copyBtn('Copy FAQ HTML', () => content.faqHtml), copyBtn('Copy plain text', () => content.faqText)), code(content.faqHtml)),
+      el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'FAQ schema code' }),
+        el('p', { class: 'small muted', text: 'Paste into the <head> of the same page that shows the FAQ. Google only accepts it when the page shows the same questions and answers.' }),
+        sch.faq ? [el('div', { class: 'row' }, copyBtn('Copy FAQ code', () => sch.faq)), code(sch.faq)] : el('p', { class: 'muted m-0', text: 'Fill in the [gaps] in at least one answer first.' })));
+  };
+  put(box,
+    el('p', { class: 'small muted', text: 'Ready-to-copy text and code for their own website, made only from their details. Anything we do not know is a [gap] for you to fill in: never publish a guess.' }),
+    el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: `FAQ questions and answers${content.saved ? '' : ' (starting drafts)'}` }), rows,
+      el('div', { class: 'row mt-1' },
+        el('button', { class: 'btn small ghost', type: 'button', text: 'Add a question', onclick: () => { content = { ...content, faqs: [...read(), { q: '', a: '' }] }; drawRows(); } }),
+        el('button', { class: 'btn', type: 'button', text: 'Save and update the code', onclick: () => save(read().filter((f) => f.q.trim() && f.a.trim())) }),
+        content.saved ? el('button', { class: 'linkish small', type: 'button', text: 'Start over from the drafts', onclick: () => save([]) }) : null), st),
+    out);
+  drawRows();
+  drawOut();
+}
+
 // ---------- report ----------
 function report(box, d, reload) {
   const { el, put, api, status, openDialog, closeDialog } = H;
@@ -283,6 +464,22 @@ function report(box, d, reload) {
         el('td', {}, el('a', { href: `/cr/${r.token}`, target: '_blank', rel: 'noopener', text: 'Open' }))))))) : null);
 }
 
+// ---------- client login ----------
+function loginPanel(c, d, st) {
+  const { el, api, status } = H;
+  const p = d.portal;
+  const on = el('input', { type: 'checkbox', checked: p.on, onchange: async () => { try { await api('PATCH', `/clients/${c.id}/portal`, { on: on.checked }); status(st, on.checked ? 'Client login turned on.' : 'Client login turned off. They are signed out.'); } catch (e) { status(st, e.message, false); on.checked = !on.checked; } } });
+  return el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Client login' }),
+    el('p', { class: 'small muted', text: `${c.business} can sign in at ${location.origin}${p.path} with ${c.contactEmail || 'their email (add it in Details)'} to see their scores, the before-and-after chart, speed, listings, the tasks marked "Client sees it" and the reports you have emailed them. No password: we email them a one-time link. They never see notes, pasted answers, customers or money.` }),
+    el('label', { class: 'check' }, on, ' Client login is on'),
+    el('p', { class: 'small muted', text: p.lastSignIn ? `Last signed in ${day(p.lastSignIn)}.` : 'Not signed in yet.' }),
+    el('button', { class: 'btn ghost', type: 'button', text: 'Email them a sign-in link', disabled: !c.contactEmail || !d.emailConfigured, onclick: async (e) => {
+      e.target.disabled = true;
+      try { const r = await api('POST', `/clients/${c.id}/portal/link`); status(st, `Sign-in link sent to ${r.sentTo}. It works for ${p.linkMinutes} minutes; after that they can ask for a new one at ${location.origin}${p.path}.`); } catch (err) { status(st, err.message, false); }
+      e.target.disabled = false;
+    } }));
+}
+
 // ---------- settings ----------
 function settings(box, d, reload) {
   const { el, put, api, status, openDialog, closeDialog } = H;
@@ -303,6 +500,7 @@ function settings(box, d, reload) {
       el('div', { class: 'field' }, el('label', { for: 'c-questions', text: 'Questions' }), qs),
       el('fieldset', { class: 'mt-1 plain' }, el('legend', { text: 'AI apps to check' }), el('div', { class: 'row' }, apps)),
       el('div', { class: 'actions start mt-1' }, el('button', { class: 'btn', type: 'button', text: 'Save questions', onclick: save(() => ({ questions: qs.value.split('\n'), apps: apps.map((l) => l.firstChild).filter((i) => i.checked).map((i) => i.value) }), 'Questions saved.') }))),
+    loginPanel(c, d, st),
     el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Notes (only owners see these)' }), el('div', { class: 'field' }, el('label', { for: 'c-notes', class: 'sr-only', text: 'Notes' }), notes),
       el('div', { class: 'actions start mt-1' }, el('button', { class: 'btn ghost', type: 'button', text: 'Save notes', onclick: save(() => ({ notes: notes.value }), 'Notes saved.') }))),
     el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: c.active ? 'Pause or delete' : 'Paused' }),

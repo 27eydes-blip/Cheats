@@ -165,3 +165,10 @@ th { background: var(--ice); }
 .site-footer { background: #fff; color: var(--ink-2); border-top: 1px solid var(--line); }
 /* client monthly report (/cr/): keep the question column readable */
 .cr-q th:first-child, .cr-q td:first-child { min-width: 15rem; }
+/* client report: the progress chart (src/cc/progress-svg.js) */
+.cr-chart { max-width: 46rem; margin: 0.6rem 0 0.4rem; }
+.cr-chart svg { display: block; width: 100%; height: auto; }
+.cr-legend { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; font-size: 0.9rem; }
+.cr-legend .key { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 50%; margin-right: 0.4rem; vertical-align: -0.05rem; }
+.key-site { background: #257de0; }
+.key-ai { background: #f47230; }

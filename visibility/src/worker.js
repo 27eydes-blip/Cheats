@@ -23,6 +23,8 @@ import { sendWeeklyReport } from './cc/weekly.js';
 import { WEEKLY_REPORT, newYearRateOn } from './config.js';
 import { handleSlots, handleBook } from './booking.js';
 import { handleClientReport, handleUnsubscribe } from './cc/clients.js';
+import { handleClientPortal } from './cc/client-portal.js';
+import { recheckClients } from './cc/client-extras.js';
 
 // gleydemarketing.com is the only address. www forwards to it; the old addresses
 // (marketing.gleyde.com, visibility.gleyde.com) are retired and answer 404 if they ever reach us.
@@ -32,6 +34,8 @@ const RETIRED_HOSTS = new Set(['marketing.gleyde.com', 'visibility.gleyde.com'])
 // The Command Center (cold callers' login) lives at /team/. Its files stay in public/cc/.
 // The old /cc page address is retired (404); only its CSS and JS files are still served from /cc/.
 const TEAM = new Set(['/team', '/team/', '/team/index.html']);
+// the client login page (public/portal/)
+const CLIENT = new Set(['/client', '/client/', '/client/index.html']);
 const RETIRED_PATHS = new Set(['/cc', '/cc/', '/cc/index.html']);
 
 function moved(location, req) {
@@ -62,6 +66,7 @@ export async function route(req, env, ctx, deps) {
     if (p === '/api/slots' && req.method === 'GET') return handleSlots(req, env);
     if (p === '/api/book' && req.method === 'POST') return handleBook(req, env, ctx);
     if (p.startsWith('/api/cc/')) return handleCc(req, env, ctx, deps);
+    if (p.startsWith('/api/client/')) return handleClientPortal(req, env, p, deps);
     return err(404, 'Not found.');
   }
   // short links for emails and texts: /s/<first 8 characters of the report token> and /book
@@ -86,6 +91,7 @@ export async function route(req, env, ctx, deps) {
     if (pre) return pre;
   }
   if (TEAM.has(p)) req = new Request(new URL('/cc/', url), req);
+  if (CLIENT.has(p)) req = new Request(new URL('/portal/', url), req);
   const res = p.startsWith('/_br/') ? new Response(null, { status: 404 }) : await env.ASSETS.fetch(req);
   if (res.status === 404) {
     const nf = await env.ASSETS.fetch(new Request(new URL('/404', url), req));
@@ -193,7 +199,7 @@ export default {
       }
     }
     if (p.startsWith('/api/cc/')) res = withBuild(res, env);
-    const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cr/') || p.startsWith('/u/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p);
+    const privatePath = p.startsWith('/api/') || p.startsWith('/r/') || p.startsWith('/cr/') || p.startsWith('/u/') || p.startsWith('/s/') || p.startsWith('/cc') || TEAM.has(p) || CLIENT.has(p) || p.startsWith('/portal');
     // the sample report stays out of search results, so a made-up business never shows up there
     const sample = p.startsWith('/sample-report');
     return withSecurity(res, { noindex: privatePath || sample, noStore: privatePath, https: u.protocol === 'https:' });
@@ -206,6 +212,9 @@ export default {
         .catch((e) => console.error(JSON.stringify({ at: 'cron/weekly', error: String(e && e.stack || e).slice(0, 600) }))));
       return;
     }
+    // the client toolkit's monthly website re-check (a few clients a day, src/cc/client-extras.js)
+    ctx.waitUntil(recheckClients(env, event.scheduledTime || Date.now()).then((r) => console.log(JSON.stringify({ at: 'cron/recheck', ...r })))
+      .catch((e) => console.error(JSON.stringify({ at: 'cron/recheck', error: String(e && e.stack || e).slice(0, 600) }))));
     ctx.waitUntil(topUp(env).then((r) => console.log(JSON.stringify({ at: 'cron/topUp', added: r.added })))
       .catch((e) => console.error(JSON.stringify({ at: 'cron/topUp', error: String(e && e.stack || e).slice(0, 600) }))));
   },

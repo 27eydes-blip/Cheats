@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { start, seed, SEED_PASSWORD } from './server.mjs';
 import { importLeads } from '../src/cc/api.js';
+import { sha256 } from '../src/http.js';
 import { LEAD_AUTOFILL, PACKAGES, monthlyNow, newYearRateOn } from '../src/config.js';
 
 const out = new URL('../test-results/', import.meta.url).pathname;
@@ -582,8 +583,27 @@ try {
   await admin.waitForSelector('.ai-q >> nth=0 >> .pill.ok');
   assert.match(await admin.textContent('.ai-q >> nth=0'), /also named: Northside Plumbing/);
   await admin.click('.client-tabs a:has-text("Listings")');
-  await admin.waitForSelector('text=Other directories');
+  await admin.waitForSelector('text=Bing, Apple, Facebook and Yelp');
+  // the listings check with pasted text (Yelp often blocks automatic readers)
+  const yelp = admin.locator('.panel:has(h3:text-is("Yelp"))');
+  await yelp.locator('summary').click();
+  await yelp.locator('textarea').fill('Acme Plumbing\nTulsa, OK\n(918) 555-0199');
+  await yelp.locator('button:has-text("Check listing")').click();
+  await yelp.locator('.listing-fields').waitFor();
+  assert.match(await yelp.locator('.listing-fields').textContent(), /Name/);
   await admin.screenshot({ path: out + 'cc-client-listings.png', fullPage: true });
+  await admin.click('.client-tabs a:has-text("Tasks")');
+  await admin.click('button:has-text("Add the starting tasks")');
+  await admin.waitForSelector('.tasks .task');
+  await admin.locator('.tasks .task input[type=checkbox] >> nth=0').check();
+  await admin.waitForSelector('h2:has-text("Done (1)")');
+  await admin.click('.client-tabs a:has-text("Content")');
+  await admin.waitForSelector('.code-box');
+  assert.match(await admin.textContent('.code-box >> nth=0'), /"@type": "Plumber"/);
+  await admin.click('.client-tabs a:has-text("Website")');
+  await admin.waitForSelector('text=Speed and mobile (Google PageSpeed, free)');
+  await admin.click('.client-tabs a:has-text("Settings")');
+  await admin.waitForSelector('text=Client login is on');
   await admin.click('.client-tabs a:has-text("Overview")');
   await admin.waitForSelector('.todo');
   assert.match(await admin.textContent('#view'), /Paste this month's AI answers \(1 of 30 done\)/);
@@ -593,6 +613,28 @@ try {
   await admin.setViewportSize({ width: 1280, height: 900 });
   // callers cannot open it
   assert.equal(await caller.evaluate(async () => (await fetch('/api/cc/clients')).status), 403);
+
+  log('client login: sign-in page, a one-time link, their own scores and tasks');
+  const clientId = (await env.DB.prepare("SELECT id FROM clients WHERE business = 'Acme Plumbing'").first('id'));
+  const linkToken = [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  await env.DB.prepare('INSERT INTO client_login_links (token_hash, client_id, expires, created_at) VALUES (?, ?, ?, ?)').bind(await sha256(linkToken), clientId, Date.now() + 600e3, Date.now()).run();
+  const cl = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  watch(cl, 'client');
+  await cl.goto(url + '/client');
+  await cl.waitForSelector('#signin-form');
+  await cl.fill('#s-email', 'dana@acme.example');
+  await cl.click('#signin-form button');
+  await cl.waitForSelector('text=a sign-in link is on its way');
+  await cl.goto(url + '/client/?t=' + linkToken);
+  await cl.waitForSelector('#dash h1');
+  assert.equal(await cl.textContent('#dash h1'), 'Acme Plumbing');
+  assert.equal(new URL(cl.url()).search, '', 'the link is removed from the address bar');
+  assert.match(await cl.textContent('#dash'), /Our work for you/);
+  assert.ok(await cl.evaluate(() => document.documentElement.scrollWidth <= 390), 'the client login fits a phone');
+  await cl.screenshot({ path: out + 'client-login-phone.png', fullPage: true });
+  await cl.click('#signout');
+  await cl.waitForSelector('#signin-form');
+  await cl.close();
 
   log('approving an account takes a checkbox and the typed name');
   await admin.goto(url + '/team/#/team');
