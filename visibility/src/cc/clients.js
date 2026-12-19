@@ -142,7 +142,7 @@ export function shape(c) {
   return {
     id: c.id, business: c.business, website: c.website, city: c.city, state: c.state, niche: c.niche, address: c.address, phone: c.phone, hours: c.hours,
     contactName: c.contact_name, contactEmail: c.contact_email, reviewUrl: c.review_url, notes: c.notes, active: Boolean(c.active),
-    competitors: parse(c.competitors, []), questions: parse(c.questions, []), apps: parse(c.apps, []), listings: parse(c.listings, {}),
+    competitors: parse(c.competitors, []), questions: parse(c.questions, []), apps: parse(c.apps, []).filter((a) => APP_IDS.includes(a)).sort((a, b) => APP_IDS.indexOf(a) - APP_IDS.indexOf(b)), listings: parse(c.listings, {}),
     baselineToken: c.baseline_token, createdAt: c.created_at, updatedAt: c.updated_at,
   };
 }

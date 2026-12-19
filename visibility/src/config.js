@@ -421,14 +421,20 @@ export const LIMITS = {
 // is completely free to run, so AI answer tracking is "paste mode" (an owner asks each AI app in its normal
 // free app and pastes the answer; the server scores it), and nothing here calls a paid API.
 export const CLIENT_TOOLKIT = {
-  // AI apps we track. ask(q) opens the app with the question filled in, where the app supports that.
+  // AI apps we track, most to least important (Tristan, Dec 19 2026): this order is used everywhere they are
+  // listed (the AI answers tab, Settings, reports). ask(q) opens the app with the question filled in, where
+  // the app supports that.
   apps: {
     chatgpt: { name: 'ChatGPT', ask: 'https://chatgpt.com/?q=' },
-    perplexity: { name: 'Perplexity', ask: 'https://www.perplexity.ai/search?q=' },
     google: { name: 'Google AI Mode', ask: 'https://www.google.com/search?udm=50&q=' },
     gemini: { name: 'Gemini', ask: null }, // no link that fills in the question: copy and paste it
+    claude: { name: 'Claude', ask: 'https://claude.ai/new?q=' },
+    copilot: { name: 'Copilot', ask: 'https://copilot.microsoft.com/?q=' },
+    perplexity: { name: 'Perplexity', ask: 'https://www.perplexity.ai/search?q=' },
   },
-  defaultApps: ['chatgpt', 'perplexity', 'google'],
+  // a new client starts with the three most used for finding local businesses (BrightLocal 2026 survey);
+  // owners tick others per client in Settings
+  defaultApps: ['chatgpt', 'google', 'gemini'],
   // starting questions for a new client ({niche}, {city}, {state}); owners can edit them per client
   questionTemplates: [
     'Who is the best {niche} in {city}, {state}?',
