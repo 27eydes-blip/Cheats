@@ -139,8 +139,9 @@ export const OWNER_MONEY = {
 //   ownership: who owns the LLC, with the date each split started. One member = a single-member LLC
 //   (the owner reports it on their own return, Schedule C); two or more = a partnership (Form 1065 + K-1s).
 //   Tristan (Dec 19 2026): Sam owns 100% today; a 51/49 split with Tristan is being worked on.
-// setAsidePct: suggested share of taxable earnings to keep for taxes (federal + self-employment + Michigan).
-//   A rough default; the CPA should set the real number.
+// setAsidePct: share of taxable earnings to keep for taxes (federal + self-employment + Michigan).
+//   Tristan's rule (Dec 19 2026): 40% of profit goes to a separate tax savings account every month, from the
+//   start and for good. It is more than the tax at most profit levels; what is left after taxes is a cushion.
 // form1099: a contractor paid this much or more in a calendar year (payments made in 2026 or later) gets a
 //   1099-NEC, and a W-9 must be on file before the payout that reaches it (Tristan, Dec 15 2026). Callers are
 //   paid by Zelle, which sends no tax forms, so the LLC sends them. backupPct: withholding without a W-9.
@@ -156,7 +157,7 @@ export const TAX = {
     eastLansingOffice: 'unknown', // 'yes' | 'no' | 'unknown': does work happen at the East Lansing address?
     cpaName: '', cpaEmail: '', cpaPhone: '',
     taxMoneyKept: '',
-    setAsidePct: 30,
+    setAsidePct: 40,
     ownership: [{ from: '2026-11-20', members: [{ name: 'Sam Eyde III', pct: 100 }] }],
   },
   form1099: { thresholdCents: 200000, backupPct: 24, warnWithinCents: 50000 },
