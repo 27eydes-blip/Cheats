@@ -14,7 +14,11 @@ const ORG = `${SITE}/#org`;
 
 export const CITY = 'East Lansing';
 // our official profiles: shown in every footer and in the home page markup (sameAs)
-export const PROFILES = [['YouTube', 'https://www.youtube.com/@gleydemarketing']];
+export const PROFILES = [
+  ['YouTube', 'https://www.youtube.com/@gleydemarketing'],
+  ['X', 'https://x.com/gleydemarketing'],
+  ['Instagram', 'https://www.instagram.com/gleydemarketing/'],
+];
 
 export const BASED = 'Based in East Lansing, Michigan. We work with local businesses across the United States, online.';
 
