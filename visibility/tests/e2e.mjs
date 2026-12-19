@@ -384,7 +384,7 @@ try {
   await admin.screenshot({ path: out + 'cc-owner-caller-leads.png' });
   await admin.click('#cc-nav a[data-view=owner]');
   await admin.waitForSelector('text=Team overview');
-  assert.deepEqual(await admin.locator('.owner-nav a').allTextContents(), ['Overview', 'Clients', 'All leads', 'Meetings', 'Team stats', 'Money', 'Payouts', 'Team', 'Messages', 'Activity', 'Do not call']);
+  assert.deepEqual(await admin.locator('.owner-nav a').allTextContents(), ['Overview', 'Clients', 'All leads', 'Meetings', 'Team stats', 'Money', 'Payouts', 'Taxes', 'Team', 'Messages', 'Activity', 'Do not call']);
   assert.equal(await admin.getAttribute('#cc-nav a[data-view=owner]', 'aria-current'), 'page');
   await admin.screenshot({ path: out + 'cc-owner-overview.png', fullPage: true });
   await admin.click('.owner-nav a:has-text("All leads")');
@@ -564,6 +564,36 @@ try {
   assert.equal((await caller.request.get(url + '/api/cc/money')).status(), 403, 'and the server refuses them');
   await caller.goto(url + '/team/#/money'); await caller.waitForSelector('#start-calling'); // owner pages open Home for callers
   assert.equal(await caller.locator('#cc-nav a[data-view=owner]').count(), 0, 'no Owner tab for callers');
+
+  log('owners: the Tax page (/tax): set-aside, deadlines, W-9s, profile; fits a phone; callers never see it');
+  await admin.setViewportSize({ width: 1366, height: 900 });
+  await admin.goto(url + '/tax');
+  await admin.waitForSelector('#tax-top');
+  assert.match(admin.url(), /\/team\/#\/tax$/);
+  const tt = await admin.textContent('#view');
+  assert.match(tt, /Taxes/); assert.match(tt, /Money to keep for \d{4} taxes/); assert.match(tt, /single-member LLC/); assert.match(tt, /Deadlines/); assert.match(tt, /1099-NEC forms for/); assert.match(tt, /W-9s and 1099s/); assert.match(tt, /Still to sort out/); assert.match(tt, /not tax advice/);
+  assert.match(await admin.textContent('#tax-people'), /Sam Eyde III \(owner, 100%\)/);
+  await admin.fill('#tp-ein', '12-3456789'); await admin.selectOption('#tp-el', 'no'); await admin.fill('#tp-cpa', 'E2E CPA');
+  await admin.click('#tax-profile-form button[type=submit]');
+  await admin.waitForFunction(() => /Tax profile saved/.test(document.querySelector('#tax-status')?.textContent || ''));
+  assert.doesNotMatch(await admin.textContent('#view'), /Add the LLC’s EIN/);
+  await admin.selectOption('#w9-user', { label: 'Alex Rivera' }); await admin.fill('#w9-last4', '123456789');
+  assert.equal(await admin.inputValue('#w9-last4'), '1234', 'the box takes 4 digits only (the server refuses more too)');
+  await admin.fill('#w9-last4', '6789'); await admin.selectOption('#w9-type', 'Individual or sole proprietor');
+  await admin.click('#w9-form button[type=submit]');
+  await admin.waitForFunction(() => /W-9 recorded for Alex Rivera/.test(document.querySelector('#tax-status')?.textContent || ''));
+  const firstDl = admin.locator('#tax-deadlines input[type=checkbox]').first();
+  await firstDl.check();
+  await admin.waitForFunction(() => /marked done/.test(document.querySelector('#tax-status')?.textContent || ''));
+  await admin.screenshot({ path: out + 'cc-tax.png', fullPage: true });
+  await admin.setViewportSize({ width: 390, height: 844 });
+  await admin.goto(url + '/team/#/home'); await admin.goto(url + '/team/#/tax'); await admin.waitForSelector('#tax-top'); await admin.waitForTimeout(400);
+  assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= 390), 'tax page fits a phone');
+  await admin.screenshot({ path: out + 'cc-tax-phone.png', fullPage: true });
+  await admin.setViewportSize({ width: 1366, height: 900 });
+  assert.equal((await caller.request.get(url + '/api/cc/tax')).status(), 403, 'callers are refused the tax data');
+  await caller.goto(url + '/tax'); await caller.waitForSelector('#start-calling');
+  assert.doesNotMatch(await caller.textContent('#view'), /Taxes|W-9/);
 
   log('owners: Clients (add a client, paste an AI answer, listings, report), fits a phone');
   await admin.setViewportSize({ width: 1280, height: 900 });
