@@ -159,7 +159,10 @@ export async function gather(input, deps = {}) {
   more('service', 2); more('location', 1);
   for (const x of ranked) if (picks.length < want * 2 && !picks.includes(x) && x.kind !== 'reviews') picks.push(x);
   const chosen = picks.slice(0, want).map((c) => c.url);
-  const inner = await pool(chosen, 4, (u) => safeFetch(u, fx, { maxBytes: 1_000_000 }).then((r) => (r.status === 200 && /html/i.test(r.headers.get('content-type') || 'text/html') ? { url: r.url, html: r.body } : null)).catch(() => null));
+  // pages marked noindex (meta robots or X-Robots-Tag) are left out: search engines and AI tools
+  // do not use them, so their text (a sample report, a thank-you page) says nothing about the business
+  const noindex = (r) => /noindex/i.test(r.headers.get('x-robots-tag') || '') || /noindex/i.test(H.meta(r.body || '', 'robots') || '');
+  const inner = await pool(chosen, 4, (u) => safeFetch(u, fx, { maxBytes: 1_000_000 }).then((r) => (r.status === 200 && /html/i.test(r.headers.get('content-type') || 'text/html') && !noindex(r) ? { url: r.url, html: r.body } : null)).catch(() => null));
   const seen = new Set([home.url]);
   const pages = [{ url: home.url, html: home.html }];
   for (const p of inner) if (p && !seen.has(p.url)) { seen.add(p.url); pages.push(p); }
