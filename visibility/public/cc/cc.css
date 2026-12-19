@@ -91,3 +91,10 @@ pre.wrap-pre { white-space: pre-wrap; font: 0.88rem/1.5 var(--sans); color: var(
 #view .todo a { color: inherit; text-decoration: none; }
 #view .todo a:hover { text-decoration: underline; }
 .clients-tbl td a:not(.btn) { font-weight: 600; }
+.listing-fields li { padding: 0.2rem 0; }
+.code-box { background: var(--ice); border: 1px solid var(--line); border-radius: 8px; padding: 0.8rem; overflow-x: auto; max-height: 22rem; font-size: 0.8rem; line-height: 1.45; white-space: pre; margin: 0.6rem 0 0; }
+.faq-edit .faq-row { padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+.faq-edit .faq-row input { flex: 1; }
+.faq-edit .faq-row textarea { margin-top: 0.4rem; width: 100%; }
+.tasks .task { padding: 0.45rem 0; border-bottom: 1px solid var(--line); align-items: center; }
+.tasks .task input[type="checkbox"] { width: 1.15rem; height: 1.15rem; }

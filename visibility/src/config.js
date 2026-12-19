@@ -411,6 +411,48 @@ export const CLIENT_TOOLKIT = {
     facebook: { name: 'Facebook', search: 'https://www.facebook.com/search/pages/?q=' },
     yelp: { name: 'Yelp', search: 'https://www.yelp.com/search?find_desc=' },
   },
+  // the listings check: a pasted listing link must be on one of these sites (subdomains count too)
+  listingHosts: { bing: ['bing.com'], apple: ['apple.com'], facebook: ['facebook.com', 'fb.com', 'fb.me'], yelp: ['yelp.com'] },
+  // speed and mobile check: Google PageSpeed (free; the key is the PAGESPEED_API_KEY secret). One check
+  // runs it twice, for phones and for computers. Google allows 25,000 free checks a day.
+  speedTimeoutMs: 55000,
+  // the monthly re-check (daily cron): a client whose last website check is older than everyDays gets a new
+  // one, at most perDay clients a day (each uses one of the free Google lookups in LIMITS.placesLookupsPerDay).
+  // Owners get an email (and a Discord #owners alert) when the site cannot be reached, the score falls by
+  // scoreDropAlert or more, a check that passed now fails, or the phone speed score falls by speedDropAlert.
+  recheck: { everyDays: 30, perDay: 2, scoreDropAlert: 10, speedDropAlert: 15 },
+  // Gemini answers fetched automatically through Google's Gemini API free tier (the GEMINI_API_KEY secret).
+  // Free only when the key comes from Google AI Studio on a project WITHOUT billing turned on: then Google
+  // cannot charge, it just refuses after its free daily limit (Search grounding is free up to 500 a day).
+  // We stop at perDay, half of that, per Tristan's "stay under half the free limits" rule.
+  gemini: { model: 'gemini-2.5-flash', perDay: 250, timeoutMs: 45000 },
+  // client login (gleydemarketing.com/client): sign-in by an emailed one-time link sent to the client's contact email
+  portal: { linkMinutes: 15, sessionDays: 30, linksPerIpPerHour: 5 },
+  // starting tasks an owner can add with one press (Tasks tab); they can edit or delete them
+  starterTasks: [
+    'Claim and correct the Google Business Profile',
+    'Claim and correct Bing Places',
+    'Claim and correct Apple Business Connect',
+    'Correct the Facebook page details',
+    'Claim and correct the Yelp listing',
+    'Add business schema code to the website',
+    'Add an FAQ section to the website',
+    'Fix the top website check problems',
+    'Fix the top speed problems on phones',
+    'Start monthly review requests',
+  ],
+  maxTasks: 100,
+  maxFaqs: 15,
+  // schema.org type for the business schema code, by words in the niche (first match wins; else LocalBusiness)
+  schemaTypes: [
+    [/plumb/, 'Plumber'], [/electric/, 'Electrician'], [/roof/, 'RoofingContractor'], [/hvac|heating|cooling|air condition|furnace/, 'HVACBusiness'],
+    [/dent|orthodont/, 'Dentist'], [/lawyer|attorney|law firm|legal/, 'Attorney'], [/auto repair|mechanic|car repair|auto shop/, 'AutoRepair'],
+    [/locksmith/, 'Locksmith'], [/paint/, 'HousePainter'], [/landscap|lawn/, 'HomeAndConstructionBusiness'], [/contractor|remodel|construct|handyman/, 'GeneralContractor'],
+    [/clean|maid|janitor/, 'HousekeepingService'], [/real estate|realtor/, 'RealEstateAgent'], [/insurance/, 'InsuranceAgency'], [/account|cpa|bookkeep|tax/, 'AccountingService'],
+    [/salon|hair|barber/, 'HairSalon'], [/spa|massage/, 'DaySpa'], [/gym|fitness/, 'ExerciseGym'], [/vet|animal hospital/, 'VeterinaryCare'],
+    [/chiropract|physical therap|clinic|doctor|physician|medical/, 'MedicalBusiness'], [/restaurant|cafe|diner|pizza|bakery/, 'Restaurant'], [/pest/, 'HomeAndConstructionBusiness'],
+    [/moving|movers/, 'MovingCompany'], [/storage/, 'SelfStorage'], [/florist/, 'Florist'], [/pet groom|groom/, 'LocalBusiness'],
+  ],
   // review request emails go out through Resend; its free plan sends 100 emails a day in total, so the
   // review requests keep under this many a day and leave room for the site's own emails
   reviewEmailsPerDay: 60,

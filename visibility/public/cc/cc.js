@@ -14,7 +14,7 @@ function el(tag, attrs = {}, ...kids) {
   for (const k of kids.flat(3)) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k)));
   return n;
 }
-import { viewClients } from './clients.js?v=2026121802';
+import { viewClients } from './clients.js?v=2026121901';
 
 // replace an element's children: flattens arrays, drops null/false (replaceChildren would print them)
 const put = (n, ...kids) => { n.replaceChildren(); n.append(...kids.flat(4).filter((k) => k != null && k !== false)); };

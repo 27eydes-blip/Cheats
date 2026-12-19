@@ -11,6 +11,9 @@ import { saveAudit, siteUrl } from '../public.js';
 import { recentAuditFor } from './checks.js';
 import { sendEmail, emailConfigured } from '../email.js';
 import { Pdf, wrap } from '../pdf.js';
+import { EXTRA_TABLES, EXTRA_CLIENT_TABLES, extrasDetail, handleClientExtras, speedRows, taskRows } from './client-extras.js';
+import { sendLoginLink } from './client-portal.js';
+import { progressSvg, midMonth } from './progress-svg.js';
 
 const T = CLIENT_TOOLKIT;
 const APP_IDS = Object.keys(T.apps);
@@ -35,7 +38,7 @@ export async function ensureClientSchema(env) {
     `CREATE TABLE IF NOT EXISTS client_reports (client_id INTEGER NOT NULL, month TEXT NOT NULL, token TEXT NOT NULL UNIQUE, sent_to TEXT, sent_at INTEGER, created_at INTEGER NOT NULL,
       PRIMARY KEY (client_id, month))`,
   ];
-  for (const s of sql) await env.DB.prepare(s).run();
+  for (const s of [...sql, ...EXTRA_TABLES]) await env.DB.prepare(s).run();
   ready = true;
 }
 
@@ -134,7 +137,7 @@ export function defaultQuestions(c) {
   return T.questionTemplates.map((t) => t.replace(/\{niche\}/g, niche).replace(/\{city\}/g, city).replace(/, \{state\}/g, state ? `, ${state}` : '').replace(/\{state\}/g, state).trim());
 }
 
-function shape(c) {
+export function shape(c) {
   return {
     id: c.id, business: c.business, website: c.website, city: c.city, state: c.state, niche: c.niche, address: c.address, phone: c.phone, hours: c.hours,
     contactName: c.contact_name, contactEmail: c.contact_email, reviewUrl: c.review_url, notes: c.notes, active: Boolean(c.active),
@@ -150,7 +153,7 @@ async function getClient(env, id) {
 
 // ---------- AI answer scores ----------
 // rows: client_answers for one client. Returns { month: { answered, named, byApp: { app: { answered, named } }, rivals: { name: n } } }
-function scoreMonths(rows) {
+export function scoreMonths(rows) {
   const out = {};
   for (const r of rows) {
     const m = (out[r.month] ||= { answered: 0, named: 0, byApp: {}, rivals: {} });
@@ -164,7 +167,7 @@ function scoreMonths(rows) {
 }
 
 // Google listing and reviews, as the latest site check found them (only what Google returned)
-function googleFromAudit(row) {
+export function googleFromAudit(row) {
   if (!row) return null;
   const r = parse(row.result_json, null);
   if (!r) return null;
@@ -257,7 +260,7 @@ export async function handleClients(req, env, me, path, deps = {}, log = async (
     return json({ ok: true, client: shape(c), month, thisMonth: monthOf(t), months: Object.entries(months).map(([k, v]) => ({ month: k, ...v })).sort((a, b) => b.month.localeCompare(a.month)),
       answers: answers.filter((a) => a.month === month).map((a) => ({ app: a.app, qi: a.qi, question: a.question, answer: a.answer, named: Boolean(a.named), rivals: parse(a.rivals, []), savedAt: a.created_at })),
       audits: await auditsFor(env, c.id), google: googleFromAudit(latest), customers, reviews: { ...(await reviewStats(env, c.id, monthStart(monthOf(t)))), sentToday: await sentToday(env, t), perDay: T.reviewEmailsPerDay, batchMax: T.reviewBatchMax },
-      reports, emailConfigured: emailConfigured(env), apps: T.apps, listingSites: T.listingSites });
+      reports, emailConfigured: emailConfigured(env), apps: T.apps, listingSites: T.listingSites, ...(await extrasDetail(env, c, shape(c))) });
   }
 
   if (sub === '' && m === 'PATCH') {
@@ -272,7 +275,7 @@ export async function handleClients(req, env, me, path, deps = {}, log = async (
   if (sub === '' && m === 'DELETE') {
     const b = await readJson(req);
     if (str(b.confirm, 120) !== c.business) throw new HttpError(400, 'Type the business name exactly to delete it.');
-    await env.DB.batch(['client_answers', 'client_audits', 'client_customers', 'client_reports'].map((tbl) => env.DB.prepare(`DELETE FROM ${tbl} WHERE client_id = ?`).bind(c.id))
+    await env.DB.batch(['client_answers', 'client_audits', 'client_customers', 'client_reports', ...EXTRA_CLIENT_TABLES].map((tbl) => env.DB.prepare(`DELETE FROM ${tbl} WHERE client_id = ?`).bind(c.id))
       .concat(env.DB.prepare('DELETE FROM clients WHERE id = ?').bind(c.id)));
     await log('client_deleted', c.business, null);
     return json({ ok: true });
@@ -323,7 +326,7 @@ export async function handleClients(req, env, me, path, deps = {}, log = async (
     const status = String(b.status || '');
     if (!(status in LISTING_STATUS)) throw new HttpError(400, 'Pick a status.');
     const listings = parse(c.listings, {});
-    listings[lm[1]] = { status, url: b.url ? cleanUrl(b.url, 'Listing link') : null, note: str(b.note, 500) || null, checkedAt: t, by: me.name };
+    listings[lm[1]] = { ...(listings[lm[1]] || {}), status, url: b.url ? cleanUrl(b.url, 'Listing link') : null, note: str(b.note, 500) || null, checkedAt: t, by: me.name };
     await env.DB.prepare('UPDATE clients SET listings = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(listings), t, c.id).run();
     return json({ ok: true, listing: listings[lm[1]] });
   }
@@ -395,6 +398,16 @@ export async function handleClients(req, env, me, path, deps = {}, log = async (
     return json({ ok: true, month, token, url: `/cr/${token}`, pdf: `/cr/${token}.pdf`, sentTo });
   }
 
+  // client login: email them a sign-in link
+  if (sub === '/portal/link' && m === 'POST') {
+    const r = await sendLoginLink(env, req, c, deps.fetch);
+    if (!r.sent) throw new HttpError(r.error?.startsWith('This client') ? 400 : 503, r.error);
+    await log('client_login_link', c.business, `to ${c.contact_email}`);
+    return json({ ok: true, sentTo: c.contact_email });
+  }
+
+  const extra = await handleClientExtras(req, env, me, c, sub, deps, log, shape);
+  if (extra) return extra;
   throw new HttpError(404, 'Not found.');
 }
 
@@ -459,6 +472,12 @@ export async function buildClientReport(env, c, month) {
   const latest = inRange[inRange.length - 1] || null;
   const latestRow = latest ? await env.DB.prepare('SELECT token, created_at, result_json FROM audits WHERE token = ?').bind(latest.token).first() : null;
   const r = await env.DB.prepare('SELECT SUM(CASE WHEN requested_at >= ? AND requested_at < ? THEN 1 ELSE 0 END) AS n, COUNT(*) AS total FROM client_customers WHERE client_id = ?').bind(monthStart(month), end, c.id).first();
+  // progress over time (up to the end of this report's month), the speed check and the tasks
+  const allAns = (await env.DB.prepare('SELECT month, app, named, rivals FROM client_answers WHERE client_id = ? AND month <= ?').bind(c.id, month).all()).results;
+  const aiHistory = Object.entries(scoreMonths(allAns)).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => ({ t: midMonth(k), v: v.pct, label: monthLabel(k) }));
+  const [speed] = await speedRows(env, c.id, 1, end);
+  const tasks = (await taskRows(env, c.id, { clientOnly: true }));
+  const start = monthStart(month);
   const questions = sh.questions.map((q, qi) => ({ q, apps: sh.apps.map((app) => { const a = ans.find((x) => x.month === month && x.app === app && x.qi === qi); return { app, named: a ? Boolean(a.named) : null }; }) }));
   return {
     month, business: c.business, city: c.city, state: c.state, niche: c.niche, website: c.website,
@@ -467,6 +486,9 @@ export async function buildClientReport(env, c, month) {
     site: { before: baseline && (!latest || baseline.token !== latest.token) ? baseline : null, now: latest, google: googleFromAudit(latestRow) },
     listings: SITE_IDS.filter((id) => id !== 'google').map((id) => ({ id, name: T.listingSites[id].name, ...(sh.listings[id] || { status: '' }) })),
     reviews: { askedInMonth: r?.n || 0, customers: r?.total || 0 },
+    progress: { site: inRange.map((a) => ({ t: a.created_at, v: a.score })), ai: aiHistory },
+    speed: speed ? { at: speed.createdAt, mobile: speed.mobile, desktop: speed.desktop } : null,
+    tasks: { done: tasks.filter((x) => x.doneAt && x.doneAt >= start && x.doneAt < end).map((x) => x.title), next: tasks.filter((x) => !x.doneAt).map((x) => x.title) },
   };
 }
 function nextMonth(m) {
@@ -476,6 +498,20 @@ function nextMonth(m) {
 const fmtDay = (t) => new Date(t).toLocaleDateString('en-US', { timeZone: MEETINGS.timezone, month: 'long', day: 'numeric', year: 'numeric' });
 const statusBadge = (s) => (s === 'pass' ? ['pass', 'Good'] : s === 'warn' ? ['warn', 'Needs work'] : s === 'fail' ? ['fail', 'Problem'] : ['skip', 'Not checked']);
 const listingBadge = (s) => (s === 'ok' ? ['pass', 'Correct'] : s === 'wrong' ? ['fail', 'Wrong details'] : s === 'missing' ? ['warn', 'Not listed'] : ['skip', 'Not checked']);
+
+const sc = (v) => (typeof v === 'number' ? `${v}/100` : 'not checked');
+function speedRowsHtml(sp) {
+  return [['Phones', sp.mobile], ['Computers', sp.desktop]].map(([k, s]) => `<tr><td>${k}</td>${s && !s.error ? `<td>${sc(s.performance)}</td><td>${sc(s.accessibility)}</td><td>${sc(s.seo)}</td>` : '<td colspan="3">not checked</td>'}</tr>`).join('');
+}
+function progressSection(m) {
+  const svg = progressSvg(m.progress);
+  if (!svg) return '';
+  return `<section aria-labelledby="prog-h"><h2 id="prog-h">Progress since we started</h2>
+    <p class="section-intro">Each dot is one website check (blue) or one month of AI answers (orange). Higher is better.</p>
+    <div class="cr-chart">${svg}</div>
+    <ul class="cr-legend"><li><span class="key key-site"></span>Website score (out of 100)</li><li><span class="key key-ai"></span>AI answers naming you (%)</li></ul>
+  </section>`;
+}
 
 export function clientReportHtml(m, token) {
   const pct = (x) => (x && x.answered ? `${x.pct}%` : 'not checked');
@@ -516,7 +552,14 @@ export function clientReportHtml(m, token) {
   <section aria-labelledby="site-h"><h2 id="site-h">Website</h2>
     <p class="section-intro">${m.site.now ? `Website score <strong>${m.site.now.score ?? 'not scored'}/100</strong> (checked ${e(fmtDay(m.site.now.created_at))})` : 'Not checked yet.'}${m.site.before ? `. Before we started: ${m.site.before.score ?? 'not scored'}/100 (${e(fmtDay(m.site.before.created_at))}).` : ''}</p>
     ${m.site.now ? `<p><a href="/r/${e(m.site.now.token)}">See the full website check</a></p>` : ''}
+    <h3>Speed on phones and computers</h3>
+    ${m.speed ? `<div class="tbl"><table><thead><tr><th scope="col"></th><th scope="col">Speed</th><th scope="col">Accessibility</th><th scope="col">Google basics (SEO)</th></tr></thead><tbody>${speedRowsHtml(m.speed)}</tbody></table></div><p class="muted small">From Google PageSpeed on ${e(fmtDay(m.speed.at))}. Scores are out of 100.</p>` : '<p>Not checked yet.</p>'}
   </section>
+  ${progressSection(m)}
+  ${m.tasks.done.length || m.tasks.next.length ? `<section aria-labelledby="work-h"><h2 id="work-h">Our work</h2>
+    ${m.tasks.done.length ? `<h3>Done in ${e(monthLabel(m.month))}</h3><ul>${m.tasks.done.map((x) => `<li>${e(x)}</li>`).join('')}</ul>` : ''}
+    ${m.tasks.next.length ? `<h3>Up next</h3><ul>${m.tasks.next.map((x) => `<li>${e(x)}</li>`).join('')}</ul>` : ''}
+  </section>` : ''}
   <section aria-labelledby="li-h"><h2 id="li-h">Listings and reviews</h2>
     <div class="tbl"><table><thead><tr><th scope="col">Where</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead><tbody>${gRow('Google listing (automatic)', g?.listing)}${gRow('Google reviews (automatic)', g?.reviews)}${lRows}</tbody></table></div>
     <p>Review requests sent this month: <strong>${m.reviews.askedInMonth}</strong>.</p>
@@ -559,6 +602,20 @@ export function clientReportPdf(m, link) {
   for (const q of m.ai.questions) row([q.q, ...q.apps.map((a) => (a.named === null ? 'not checked' : a.named ? 'Named' : 'Not named'))], [qW, ...m.ai.apps.map(() => aW)]);
   d.heading('Website');
   d.para(m.site.now ? `Website score: ${m.site.now.score ?? 'not scored'}/100 (checked ${fmtDay(m.site.now.created_at)}).${m.site.before ? ` Before we started: ${m.site.before.score ?? 'not scored'}/100 (${fmtDay(m.site.before.created_at)}).` : ''}` : 'The website has not been checked yet.');
+  if (m.speed) {
+    const sp = (s) => (s && !s.error ? `speed ${sc(s.performance)}, accessibility ${sc(s.accessibility)}, SEO basics ${sc(s.seo)}` : 'not checked');
+    d.para(`Google PageSpeed (${fmtDay(m.speed.at)}): phones ${sp(m.speed.mobile)}; computers ${sp(m.speed.desktop)}.`);
+  }
+  if (m.progress.site.length > 1 || m.progress.ai.length > 1) {
+    d.heading('Progress since we started');
+    if (m.progress.site.length) d.para(`Website score: ${m.progress.site.map((p) => `${p.v ?? 'n/a'} (${fmtDay(p.t)})`).join(', ')}.`);
+    if (m.progress.ai.length) d.para(`AI answers naming you: ${m.progress.ai.map((p) => `${p.v}% (${p.label})`).join(', ')}.`);
+  }
+  if (m.tasks.done.length || m.tasks.next.length) {
+    d.heading('Our work');
+    if (m.tasks.done.length) d.para(`Done in ${monthLabel(m.month)}: ${m.tasks.done.join('; ')}.`);
+    if (m.tasks.next.length) d.para(`Up next: ${m.tasks.next.join('; ')}.`);
+  }
   d.heading('Listings and reviews');
   const g = m.site.google;
   row(['Where', 'Status', 'Details'], [W * 0.28, W * 0.18, W * 0.54], { font: 'F2' });
