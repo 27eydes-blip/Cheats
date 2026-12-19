@@ -4,16 +4,12 @@
 // - tasks: what we did and what is next, shown on the monthly report and the client login
 // - content helpers: FAQ text and schema code for the client's site
 // - Gemini answers through Google's free tier (GEMINI_API_KEY; off without it)
-// - the monthly automatic re-check (daily cron) that emails the owners when something breaks
+// (The automatic monthly re-check was removed on Dec 19 2026: no automatic reports. Owners run checks by hand.)
 // Honesty rules apply: anything we could not check says so, with the reason.
 
-import { json, readJson, HttpError, str, escapeHtml as e } from '../http.js';
-import { CLIENT_TOOLKIT, MEETINGS, BRAND } from '../config.js';
+import { json, readJson, HttpError, str } from '../http.js';
+import { CLIENT_TOOLKIT, MEETINGS } from '../config.js';
 import { safeFetch, BlockedUrlError } from '../ssrf.js';
-import { runAudit } from '../audit/index.js';
-import { saveAudit } from '../public.js';
-import { sendEmail } from '../email.js';
-import { ownerAlert, clean } from '../discord.js';
 import { mentions, monthOf } from './clients.js';
 import { readListing, compareListing, onSite } from './listing-check.js';
 import { defaultFaqs, cleanFaqs, schemaBlocks, faqHtml, faqText } from './content.js';
@@ -30,11 +26,13 @@ export const EXTRA_TABLES = [
   'CREATE TABLE IF NOT EXISTS client_extras (client_id INTEGER PRIMARY KEY, faqs TEXT, portal_on INTEGER NOT NULL DEFAULT 1, updated_at INTEGER NOT NULL)',
   "CREATE TABLE IF NOT EXISTS client_rechecks (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER NOT NULL, ok INTEGER NOT NULL, score INTEGER, problems TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL)",
   'CREATE INDEX IF NOT EXISTS client_rechecks_client ON client_rechecks (client_id, created_at)',
+  // the Future tab's "Clients need" list: which tasks the site added by itself (key = what and which month)
+  'CREATE TABLE IF NOT EXISTS client_auto_tasks (client_id INTEGER NOT NULL, key TEXT NOT NULL, task_id INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (client_id, key))',
   'CREATE TABLE IF NOT EXISTS client_gemini_usage (day TEXT PRIMARY KEY, n INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS client_login_links (token_hash TEXT PRIMARY KEY, client_id INTEGER NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS client_sessions (token_hash TEXT PRIMARY KEY, client_id INTEGER NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL)',
 ];
-export const EXTRA_CLIENT_TABLES = ['client_speed', 'client_tasks', 'client_extras', 'client_rechecks', 'client_login_links', 'client_sessions'];
+export const EXTRA_CLIENT_TABLES = ['client_speed', 'client_tasks', 'client_auto_tasks', 'client_extras', 'client_rechecks', 'client_login_links', 'client_sessions'];
 
 export const dayOf = (t = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: MEETINGS.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
 
@@ -128,14 +126,11 @@ export async function askGemini(env, question, fetchImpl = fetch) {
 export async function extrasDetail(env, c, sh) {
   const ex = await extrasRow(env, c.id);
   const faqs = cleanFaqs(parse(ex.faqs, null)) || defaultFaqs(sh);
-  const rechecks = (await env.DB.prepare('SELECT ok, score, problems, created_at FROM client_rechecks WHERE client_id = ? ORDER BY created_at DESC LIMIT 6').bind(c.id).all()).results
-    .map((r) => ({ ok: Boolean(r.ok), score: r.score, problems: parse(r.problems, []), createdAt: r.created_at }));
   const lastLogin = await env.DB.prepare('SELECT MAX(created_at) AS t FROM client_sessions WHERE client_id = ?').bind(c.id).first('t');
   return {
     speed: await speedRows(env, c.id, 12), speedConfigured: Boolean(env.PAGESPEED_API_KEY),
     tasks: await taskRows(env, c.id), starterTasks: T.starterTasks,
     content: { faqs, saved: Boolean(ex.faqs), schema: schemaBlocks(sh, faqs), faqHtml: faqHtml(faqs), faqText: faqText(faqs) },
-    rechecks, recheck: T.recheck,
     gemini: { configured: geminiConfigured(env), usedToday: await geminiUsedToday(env, Date.now()), perDay: T.gemini.perDay },
     portal: { on: Boolean(ex.portal_on), lastSignIn: lastLogin || null, path: '/client', linkMinutes: T.portal.linkMinutes },
     listingHosts: T.listingHosts,
@@ -276,64 +271,3 @@ export async function handleClientExtras(req, env, me, c, sub, deps = {}, log = 
   return null;
 }
 
-// ---------- the monthly re-check (daily cron) ----------
-function findingMap(resultJson) {
-  const r = parse(resultJson, null);
-  return new Map((r?.findings || []).map((f) => [f.id, f]));
-}
-export function compareChecks(prev, next, { scoreDrop = T.recheck.scoreDropAlert } = {}) {
-  const problems = [];
-  if (prev && typeof prev.score === 'number' && typeof next.score === 'number' && prev.score - next.score >= scoreDrop) {
-    problems.push(`Website score fell from ${prev.score} to ${next.score}.`);
-  }
-  if (prev) {
-    const before = findingMap(prev.result_json);
-    for (const f of next.findings || []) {
-      const old = before.get(f.id);
-      if (f.status === 'fail' && old && (old.status === 'pass' || old.status === 'warn')) problems.push(`Now failing: ${f.title}. ${f.found || ''}`.trim());
-    }
-  }
-  return problems;
-}
-export async function recheckClients(env, now = Date.now(), deps = {}) {
-  const fx = deps.fetch || fetch;
-  const cutoff = now - T.recheck.everyDays * 86400e3;
-  const due = (await env.DB.prepare(`SELECT c.*, MAX(COALESCE((SELECT MAX(created_at) FROM client_audits a WHERE a.client_id = c.id), 0),
-        COALESCE((SELECT MAX(created_at) FROM client_rechecks r WHERE r.client_id = c.id), 0)) AS last
-      FROM clients c WHERE c.active = 1 AND c.website IS NOT NULL AND c.city IS NOT NULL ORDER BY last LIMIT 50`).all()).results
-    .filter((c) => c.last < cutoff).slice(0, T.recheck.perDay);
-  const out = [];
-  for (const c of due) {
-    const problems = [];
-    let score = null;
-    const prev = await env.DB.prepare('SELECT au.token, au.score, au.result_json FROM client_audits ca JOIN audits au ON au.token = ca.token WHERE ca.client_id = ? ORDER BY ca.created_at DESC LIMIT 1').bind(c.id).first();
-    let result;
-    try { result = await runAudit({ name: c.business, city: c.city, state: c.state || '', industry: c.niche || 'local business', url: c.website }, { env, ...deps }); } catch (err) { result = { ok: false, error: String(err?.message || err).slice(0, 200) }; }
-    if (!result.ok) problems.push(`The website could not be checked: ${result.error || Object.values(result.errors || {})[0] || 'no answer'}. It may be down.`);
-    else {
-      score = result.score;
-      const token = await saveAudit(env, result, { source: 'client-auto', runBy: null });
-      await env.DB.prepare('INSERT OR IGNORE INTO client_audits (client_id, token, score, created_at) VALUES (?, ?, ?, ?)').bind(c.id, token, result.score, now).run();
-      if (!c.baseline_token) await env.DB.prepare('UPDATE clients SET baseline_token = ? WHERE id = ?').bind(token, c.id).run();
-      problems.push(...compareChecks(prev, result));
-    }
-    if (env.PAGESPEED_API_KEY && result.ok) {
-      const [old] = await speedRows(env, c.id, 1);
-      const sp = await runSpeed(env, c, { auto: true, fetch: fx });
-      const a = old?.mobile?.performance, b2 = sp.mobile?.performance;
-      if (typeof a === 'number' && typeof b2 === 'number' && a - b2 >= T.recheck.speedDropAlert) problems.push(`Phone speed score fell from ${a} to ${b2}.`);
-    }
-    await env.DB.prepare('INSERT INTO client_rechecks (client_id, ok, score, problems, created_at) VALUES (?, ?, ?, ?, ?)').bind(c.id, problems.length ? 0 : 1, score, JSON.stringify(problems), now).run();
-    if (problems.length) await alertOwners(env, c, problems, fx);
-    out.push({ id: c.id, ok: !problems.length, problems: problems.length });
-  }
-  return { checked: out.length, clients: out };
-}
-async function alertOwners(env, c, problems, fx) {
-  const link = `${(env.SITE_URL || BRAND.siteUrl).replace(/\/$/, '')}/team#/clients/${c.id}/website`;
-  const text = [`The monthly website re-check found ${problems.length === 1 ? 'a problem' : `${problems.length} problems`} on ${c.business} (${c.website}):`, '',
-    ...problems.map((p) => `- ${p}`), '', `Open the client: ${link}`, '', `${BRAND.division} client toolkit`].join('\n');
-  const html = `<p>The monthly website re-check found ${problems.length === 1 ? 'a problem' : `${problems.length} problems`} on <b>${e(c.business)}</b> (${e(c.website)}):</p><ul>${problems.map((p) => `<li>${e(p)}</li>`).join('')}</ul><p><a href="${e(link)}">Open the client</a></p>`;
-  await sendEmail(env, { to: BRAND.contactEmail, subject: `Website problem: ${c.business}`, text, html }, fx).catch(() => null);
-  await ownerAlert(env, [`🔧 Website re-check: ${problems.length} problem${problems.length === 1 ? '' : 's'} on **${clean(c.business)}**`, ...problems.slice(0, 3).map((p) => `- ${clean(p)}`), link], fx).catch(() => null);
-}

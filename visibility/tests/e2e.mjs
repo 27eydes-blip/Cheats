@@ -710,6 +710,37 @@ try {
   // callers cannot open it
   assert.equal(await caller.evaluate(async () => (await fetch('/api/cc/clients')).status), 403);
 
+  log('owners: Future > Clients need lists each client\'s work, adds this month\'s by itself, and takes new client tasks');
+  await admin.goto(url + '/team/#/future');
+  await admin.waitForSelector('.future-tabs [data-list=clients]');
+  await admin.click('.future-tabs [data-list=clients]');
+  await admin.waitForSelector('#future-clients');
+  const needs = await admin.textContent('#future-clients');
+  assert.match(needs, /Acme Plumbing/);
+  assert.match(needs, /check the listings by hand/, needs.slice(0, 3000)); // Acme's Yelp listing was checked, so this month's listings check is on the list
+  assert.match(needs, /Added by the site/);
+  await admin.click('#future-add');
+  await admin.selectOption('#fc-client', { label: 'Acme Plumbing' });
+  await admin.fill('#fc-title', 'Ask Dana for new job photos');
+  await admin.click('#future-client-form button[type=submit]');
+  await admin.waitForFunction(() => /Ask Dana for new job photos/.test(document.querySelector('#future-clients')?.textContent || ''));
+  await admin.waitForTimeout(900); await admin.screenshot({ path: out + 'cc-future-clients.png', fullPage: true });
+  await admin.click('#future-clients button[aria-label="Mark Ask Dana for new job photos done"]');
+  await admin.click('#ask-yes');
+  await admin.waitForFunction(() => !/Ask Dana for new job photos/.test(document.querySelector('#future-clients')?.textContent || ''));
+  await admin.setViewportSize({ width: 390, height: 844 }); await admin.waitForTimeout(900);
+  assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= 390), 'Clients need fits a phone');
+  await admin.screenshot({ path: out + 'cc-future-clients-phone.png', fullPage: true });
+  await admin.setViewportSize({ width: 1280, height: 900 });
+  assert.equal(await caller.evaluate(async () => (await fetch('/api/cc/future/clients')).status), 403);
+
+  log('owners: the weekly numbers email is sent only by a button on Home (no timer)');
+  await admin.goto(url + '/team/#/owner');
+  await admin.waitForSelector('#weekly-email');
+  assert.match(await admin.textContent('#weekly-email'), /only goes out when you press a button/);
+  await admin.waitForTimeout(900); await admin.locator('#weekly-email').screenshot({ path: out + 'cc-weekly-button.png' });
+  assert.equal(await caller.evaluate(async () => (await fetch('/api/cc/weekly-report', { method: 'POST' })).status), 403);
+
   log('client login: sign-in page, a one-time link, their own scores and tasks');
   const clientId = (await env.DB.prepare("SELECT id FROM clients WHERE business = 'Acme Plumbing'").first('id'));
   const linkToken = [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, '0')).join('');

@@ -126,8 +126,6 @@ function overview(box, d) {
     d.speed[0] ? el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Speed (Google PageSpeed)' }), speedSummary(d.speed[0])) : null,
     d.tasks.some((t) => !t.doneAt) ? el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Next tasks' }),
       el('ul', { class: 'plain-list' }, d.tasks.filter((t) => !t.doneAt).slice(0, 5).map((t) => el('li', { text: t.title }))), el('a', { class: 'small', href: `#/clients/${c.id}/tasks`, text: 'All tasks' })) : null,
-    d.rechecks[0] && !d.rechecks[0].ok ? el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: `Automatic re-check found problems (${day(d.rechecks[0].createdAt)})` }),
-      el('ul', {}, d.rechecks[0].problems.map((p) => el('li', { text: p })))) : null,
     d.google ? el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Google (from the last website check)' }),
       el('p', { text: d.google.listing?.found || 'Not checked.' }), el('p', { class: 'm-0', text: d.google.reviews?.found || '' })) : null,
     c.notes ? el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Notes' }), el('p', { class: 'pre-line m-0', text: c.notes })) : null);
@@ -234,11 +232,6 @@ function website(box, d, reload) {
     sp ? [speedSummary(sp), speedFixes(sp)] : el('p', { class: 'muted m-0', text: 'No speed check yet.' }),
     d.speed.length > 1 ? el('div', { class: 'tbl-wrap mt-1' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Date', 'Phones', 'Computers', ''].map((t) => el('th', { scope: 'col', text: t })))),
       el('tbody', {}, d.speed.map((r) => el('tr', {}, el('td', { text: day(r.createdAt) }), el('td', { text: r.mobile.error ? 'not checked' : `${r.mobile.performance}/100` }), el('td', { text: r.desktop.error ? 'not checked' : `${r.desktop.performance}/100` }), el('td', { class: 'small muted', text: r.auto ? 'automatic' : '' })))))) : null);
-  const rc = d.rechecks;
-  const recheckPanel = el('div', { class: 'panel mt-1' }, el('h2', { class: 'mt-0', text: 'Monthly re-check (automatic)' }),
-    el('p', { class: 'small muted', text: `Every ${d.recheck.everyDays} days the website check and the speed check run again by themselves. If the site cannot be reached, the score falls by ${d.recheck.scoreDropAlert} or more, a check that passed now fails, or the phone speed score falls by ${d.recheck.speedDropAlert} or more, you both get an email (and a Discord alert).` }),
-    rc.length ? el('ul', { class: 'plain-list' }, rc.map((r) => el('li', {}, el('span', { class: `pill ${r.ok ? 'ok' : 'no'}`, text: r.ok ? 'All fine' : 'Problems' }), ` ${day(r.createdAt)}${r.score != null ? `, score ${r.score}` : ''}`,
-      r.problems.length ? el('ul', {}, r.problems.map((p) => el('li', { class: 'small', text: p }))) : null))) : el('p', { class: 'muted m-0', text: 'No automatic re-check yet. The first one runs about a month after the last check.' }));
   put(box, el('p', { class: 'small muted', text: 'The same check as the free check on the website. The first check (or the free check they ran before signing up) is their "before" score. Each check uses one of the free daily Google lookups.' }),
     c.website ? null : el('p', { class: 'form-status error', text: 'Add the website in Settings first.' }),
     el('div', { class: 'row' }, run), st,
@@ -247,7 +240,7 @@ function website(box, d, reload) {
       el('tbody', {}, d.audits.map((a) => el('tr', {}, el('td', { text: day(a.created_at) }), el('td', { text: a.score == null ? 'not scored' : `${a.score}/100` }),
         el('td', {}, a.token === c.baselineToken ? el('span', { class: 'pill maybe', text: 'Before' }) : null),
         el('td', {}, el('a', { href: `/r/${a.token}`, target: '_blank', rel: 'noopener', text: 'Open report' }))))))) : el('p', { class: 'muted', text: 'No checks yet.' }),
-    speedPanel, recheckPanel);
+    speedPanel);
 }
 
 const sc = (v) => (typeof v === 'number' ? `${v}` : 'n/a');

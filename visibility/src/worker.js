@@ -20,12 +20,10 @@ import { reportPdf } from './pdf.js';
 import SAMPLE_RESULT from './sample-result.js';
 import { handleCc } from './cc/api.js';
 import { handleSync, topUp } from './cc/autofill.js';
-import { sendWeeklyReport } from './cc/weekly.js';
-import { WEEKLY_REPORT, newYearRateOn } from './config.js';
+import { newYearRateOn } from './config.js';
 import { handleSlots, handleBook } from './booking.js';
 import { handleClientReport, handleUnsubscribe } from './cc/clients.js';
 import { handleClientPortal } from './cc/client-portal.js';
-import { recheckClients } from './cc/client-extras.js';
 
 // gleydemarketing.com is the only address. www forwards to it; the old addresses
 // (marketing.gleyde.com, visibility.gleyde.com) are retired and answer 404 if they ever reach us.
@@ -235,17 +233,10 @@ const worker = {
     const sample = p.startsWith('/sample-report');
     return withSecurity(res, { noindex: privatePath || sample, noStore: privatePath, https: u.protocol === 'https:' });
   },
-  // daily cron (wrangler.jsonc triggers): top up every caller's To call list from their niche's pool
-  // Monday cron (WEEKLY_REPORT.cron): the owners' weekly numbers email (src/cc/weekly.js)
+  // daily cron (wrangler.jsonc triggers): top up every caller's To call list from their niche's pool.
+  // Nothing else runs on a timer: reports (weekly numbers, client website checks, client reports) are
+  // made by an owner in /team when needed (Tristan, Dec 19 2026).
   async scheduled(event, env, ctx) {
-    if (event.cron === WEEKLY_REPORT.cron) {
-      ctx.waitUntil(sendWeeklyReport(env, event.scheduledTime || Date.now()).then((r) => console.log(JSON.stringify({ at: 'cron/weekly', ...r })))
-        .catch((e) => console.error(JSON.stringify({ at: 'cron/weekly', error: String(e && e.stack || e).slice(0, 600) }))));
-      return;
-    }
-    // the client toolkit's monthly website re-check (a few clients a day, src/cc/client-extras.js)
-    ctx.waitUntil(recheckClients(env, event.scheduledTime || Date.now(), { fetch: selfAwareFetch(env, ctx) }).then((r) => console.log(JSON.stringify({ at: 'cron/recheck', ...r })))
-      .catch((e) => console.error(JSON.stringify({ at: 'cron/recheck', error: String(e && e.stack || e).slice(0, 600) }))));
     ctx.waitUntil(topUp(env).then((r) => console.log(JSON.stringify({ at: 'cron/topUp', added: r.added })))
       .catch((e) => console.error(JSON.stringify({ at: 'cron/topUp', error: String(e && e.stack || e).slice(0, 600) }))));
   },

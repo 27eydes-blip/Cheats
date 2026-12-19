@@ -97,7 +97,7 @@ test('weekly email: subject, comparisons, escaped names, link', async () => {
   assert.ok(!/<script|style=["'][^"']*expression/i.test(m.html));
 });
 
-test('the Monday cron sends once to the owners only, and tries again after a failed send', async () => {
+test('sending by hand goes to the owners only, can be sent again, and a failed send is not logged', async () => {
   const { env } = await setup();
   const sent = [];
   let fail = true;
@@ -105,36 +105,33 @@ test('the Monday cron sends once to the owners only, and tries again after a fai
   const monday = zonedToUtc(2026, 12, 14, 8 * 60 + 5, TZ);
   const r1 = await sendWeeklyReport(env, monday, { fetchImpl });
   assert.equal(r1.sent, false);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) AS n FROM weekly_reports').first('n'), 0);
   fail = false;
   const r2 = await sendWeeklyReport(env, monday, { fetchImpl });
   assert.equal(r2.sent, true);
   const r3 = await sendWeeklyReport(env, monday + 60e3, { fetchImpl });
-  assert.equal(r3.skipped, 'already sent for this week');
-  assert.equal(sent.length, 2);
+  assert.equal(r3.sent, true, 'an owner can send the same week again');
+  assert.equal(sent.length, 3);
   // info@ plus both founders' own addresses (Tristan, 2026-12-17); never a caller
   assert.deepEqual(sent[1].to, [BRAND.ownersInbox, ...BRAND.presenterEmails.slice().reverse()]);
   assert.equal(sent[1].to.length, 3);
   for (const to of sent[1].to) assert.ok(!/alex|bo@/.test(to));
 });
 
-test('scheduled(): the Monday cron sends the email, the daily cron does not', async () => {
+test('no report runs on a timer: one daily cron in wrangler.jsonc, and it sends no email', async () => {
+  const w = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+  assert.match(w, /"crons": \["0 13 \* \* \*"\]/);
+  assert.equal(WEEKLY_REPORT.cron, undefined);
   const { env } = await setup();
   const orig = globalThis.fetch;
   const calls = [];
-  globalThis.fetch = async (url, init) => { calls.push(String(url)); return new Response('{}', { status: 200 }); };
+  globalThis.fetch = async (url) => { calls.push(String(url)); return new Response('{}', { status: 200 }); };
   try {
     const waits = [];
-    const c = { waitUntil: (p) => waits.push(p) };
-    await worker.scheduled({ cron: WEEKLY_REPORT.cron, scheduledTime: zonedToUtc(2026, 12, 14, 8 * 60 + 5, TZ) }, env, c);
+    await worker.scheduled({ cron: '5 13 * * 1', scheduledTime: zonedToUtc(2026, 12, 14, 8 * 60 + 5, TZ) }, env, { waitUntil: (p) => waits.push(p) });
     await Promise.all(waits);
-    assert.deepEqual(calls, ['https://api.resend.com/emails']);
+    assert.ok(!calls.includes('https://api.resend.com/emails'));
   } finally { globalThis.fetch = orig; }
-});
-
-test('the weekly cron is in wrangler.jsonc next to the daily one', () => {
-  const w = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
-  assert.ok(w.includes(`"${WEEKLY_REPORT.cron}"`));
-  assert.ok(w.includes('"0 13 * * *"'));
 });
 
 test('GET /weekly-report: owners get the preview, callers get nothing', async () => {

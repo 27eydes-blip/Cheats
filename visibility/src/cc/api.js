@@ -28,7 +28,7 @@ import { topUp, topUpIfPossible, returnToPool, poolSummary, autofillNiche, poolL
 import { moneyData, ensureMoneySchema } from './money.js';
 import { handleTax, payoutProblem } from './tax.js';
 import { handleFuture } from './future.js';
-import { weeklyData, weeklyEmail, weekFrom } from './weekly.js';
+import { weeklyData, weeklyEmail, weekFrom, sendWeeklyReport, weeklySentAt } from './weekly.js';
 import { boardData, isHiddenFromCallers } from './board.js';
 import { checkAccess, recentAuditFor } from './checks.js';
 import { handleClients } from './clients.js';
@@ -556,12 +556,19 @@ export async function handleCc(req, env, ctx, deps = {}) {
   }
 
   // ---------- owners: money (revenue, monthly revenue, caller pay, fees, expenses, profit) ----------
-  // owners only: preview the weekly numbers email for last week (?week=this for the week so far)
-  if (path === '/weekly-report' && m === 'GET') {
+  // owners only: preview the weekly numbers email for last week (?week=this for the week so far), and
+  // send it by hand (POST, same ?week). Nothing sends it on a timer (Tristan, Dec 19 2026).
+  if (path === '/weekly-report' && (m === 'GET' || m === 'POST')) {
     needAdmin();
     const now = url.searchParams.get('week') === 'this' ? weekFrom(Date.now(), 1) : Date.now();
+    if (m === 'POST') {
+      const r = await sendWeeklyReport(env, now, { siteUrl: siteUrl(env, req) });
+      if (!r.sent) throw new HttpError(502, r.error ? `The email did not send: ${r.error}` : 'The email did not send. Is email set up on the server?');
+      await log('weekly_report_sent', me.name, r.week);
+      return json({ ok: true, message: `Sent the numbers for ${r.week} to the owners.` });
+    }
     const d = await weeklyData(env, now);
-    return json({ ok: true, ...weeklyEmail(d, siteUrl(env, req)), data: d });
+    return json({ ok: true, ...weeklyEmail(d, siteUrl(env, req)), data: d, sentAt: await weeklySentAt(env, d.from) });
   }
   // owners: the Tax page (src/cc/tax.js)
   if (path === '/tax' || path.startsWith('/tax/')) { needAdmin(); return handleTax(req, env, path, m, me, url, log); }

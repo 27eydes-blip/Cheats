@@ -4,7 +4,6 @@ import worker from '../src/worker.js';
 import { hashPassword } from '../src/cc/auth.js';
 import { parseHours, compareListing, readListing, phonesIn, addressKey } from '../src/cc/listing-check.js';
 import { schemaBlocks, defaultFaqs, postalAddress, schemaType } from '../src/cc/content.js';
-import { recheckClients, compareChecks } from '../src/cc/client-extras.js';
 import { progressSvg } from '../src/cc/progress-svg.js';
 import { CLIENT_TOOLKIT } from '../src/config.js';
 import { makeD1 } from './d1shim.js';
@@ -189,36 +188,16 @@ test('Gemini: off without a key, saves a scored answer, stops at the daily cap',
   assert.equal(calls.length, 1, 'nothing is sent to Google over the cap');
 });
 
-test('monthly re-check: due clients only, alerts the owners when something breaks', async () => {
-  const mail = fakeMail();
-  const net = fakeInternet();
-  const { env, api, id } = await setup({ RESEND_API_KEY: 're_x', EMAIL_FROM: 'noreply@gleyde.test' });
-  // a check now: not due, nothing runs
-  await api('sam', 'POST', `/clients/${id}/audit`, {}, net);
-  let r = await recheckClients(env, Date.now(), { ...net, fetch: (u, i) => (String(u).includes('resend') ? mail.fetch(u, i) : net.fetch(u, i)) });
-  assert.equal(r.checked, 0);
-  // 31 days later the site is down
-  const later = Date.now() + 31 * 86400e3;
-  const down = { resolve: net.resolve, fetch: (u, i) => (String(u).includes('resend') ? mail.fetch(u, i) : Promise.reject(new TypeError('fetch failed'))) };
-  r = await recheckClients(env, later, down);
-  assert.equal(r.checked, 1); assert.equal(r.clients[0].ok, false);
-  assert.equal(mail.sent.length, 1); assert.match(mail.sent[0].subject, /Website problem: Acme Plumbing/); assert.match(mail.sent[0].text, /could not be checked/);
-  // the attempt counts: the next day it does not run again
-  assert.equal((await recheckClients(env, later + 86400e3, down)).checked, 0);
-  const d = (await api('sam', 'GET', `/clients/${id}`)).body;
-  assert.equal(d.rechecks[0].ok, false);
-  // a passing check that now fails, and a big score drop, are problems
-  const prev = { score: 80, result_json: JSON.stringify({ findings: [{ id: 'a', status: 'pass' }, { id: 'b', status: 'warn' }] }) };
-  const probs = compareChecks(prev, { score: 60, findings: [{ id: 'a', status: 'fail', title: 'Homepage title', found: 'Missing.' }, { id: 'b', status: 'warn' }] });
-  assert.equal(probs.length, 2); assert.match(probs[0], /80 to 60/); assert.match(probs[1], /Now failing: Homepage title/);
-});
-
-test('scheduled(): the daily cron runs the re-check too', async () => {
+test('no automatic re-check: the daily cron only tops up callers, and the client page has no re-check data', async () => {
   const env = { DB: makeD1(), SITE_URL: BASE };
   const jobs = [];
   await worker.scheduled({ cron: '0 13 * * *' }, env, { waitUntil: (p) => jobs.push(p) });
-  assert.equal(jobs.length, 2);
+  assert.equal(jobs.length, 1);
   await Promise.all(jobs);
+  const { api, id } = await setup();
+  const d = (await api('sam', 'GET', `/clients/${id}`)).body;
+  assert.equal(d.rechecks, undefined);
+  assert.equal(CLIENT_TOOLKIT.recheck, undefined);
 });
 
 test('progress chart: one axis 0-100, end labels, nothing when empty', () => {

@@ -3,11 +3,13 @@
 // - one list with everything, plus the same tasks split into a Free list and a Paid list
 // - adding a task: only the name is required; free or paid is a drop-down; every other box is optional
 // - tasks move up or down; done tasks drop to a Done list and can be brought back
+// - a "Clients need" list (Dec 19 2026): client work, added by itself (GET /future/clients, client-needs.js)
 // - a bigger task holds its own list of steps (added, ticked off, renamed, moved, removed) instead of
 //   being split into separate tasks
 // Callers never reach this file: api.js checks for an owner before handing a request here.
 
 import { HttpError, readJson, str, json } from '../http.js';
+import { clientNeeds } from './client-needs.js';
 
 export const MAX_STEPS = 100;
 export const FUTURE_KINDS = ['free', 'paid'];
@@ -101,6 +103,9 @@ export async function handleFuture(req, env, path, method, me, log) {
   await ensureFutureSchema(env);
   const t = Date.now();
   if (path === '/future' && method === 'GET') return json({ ok: true, ...(await futureData(env)) });
+  // the "Clients need" list: each active client's open tasks, with this month's work added by itself
+  // (src/cc/client-needs.js). Ticking and adding go through the client routes (/clients/<id>/tasks).
+  if (path === '/future/clients' && method === 'GET') return json({ ok: true, ...(await clientNeeds(env)) });
   if (path === '/future' && method === 'POST') {
     const b = (await readJson(req)) || {};
     const v = checkTask(b, true);

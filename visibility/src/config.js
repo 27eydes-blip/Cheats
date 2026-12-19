@@ -164,14 +164,13 @@ export const TAX = {
   paymentKinds: { federal: 'Federal (1040-ES)', michigan: 'Michigan (MI-1040ES)', city: 'City income tax' },
 };
 
-// The owners' weekly numbers email (Tristan, 2026-12-17): every Monday morning, last week's dials,
-// conversations, meetings booked and held, closes and money in, sent to the owners only (never callers).
+// The owners' weekly numbers email (Tristan, 2026-12-17): a week's dials, conversations, meetings booked
+// and held, closes and money in, sent to the owners only (never callers).
 // Tristan (2026-12-17): it goes to info@ and both founders' own addresses (ownersDirect keeps email.js
 // from swapping the founders' addresses for the joint inbox).
-// `cron` must also be listed in wrangler.jsonc "triggers". 13:05 UTC = 8:05 AM Eastern in winter
-// (9:05 AM in summer). The week is Monday to Sunday in MEETINGS.timezone.
+// Tristan (2026-12-19): no automatic reports. It is sent only when an owner presses "Email the numbers"
+// on the owners' Home page. The week is Monday to Sunday in MEETINGS.timezone.
 export const WEEKLY_REPORT = {
-  cron: '5 13 * * 1',
   to: ['info@gleydetechnologies.com', 'tristankerr@gleydetechnologies.com', 'sameyde@gleydetechnologies.com'],
   ownersDirect: true,
 };
@@ -459,11 +458,8 @@ export const CLIENT_TOOLKIT = {
   // speed and mobile check: Google PageSpeed (free; the key is the PAGESPEED_API_KEY secret). One check
   // runs it twice, for phones and for computers. Google allows 25,000 free checks a day.
   speedTimeoutMs: 55000,
-  // the monthly re-check (daily cron): a client whose last website check is older than everyDays gets a new
-  // one, at most perDay clients a day (each uses one of the free Google lookups in LIMITS.placesLookupsPerDay).
-  // Owners get an email (and a Discord #owners alert) when the site cannot be reached, the score falls by
-  // scoreDropAlert or more, a check that passed now fails, or the phone speed score falls by speedDropAlert.
-  recheck: { everyDays: 30, perDay: 2, scoreDropAlert: 10, speedDropAlert: 15 },
+  // No automatic re-check (Tristan, Dec 19 2026: no automatic reports). Owners run the website and speed
+  // checks by hand on the client's Website tab; the Future tab's "Clients need" list reminds them each month.
   // Gemini answers fetched automatically through Google's Gemini API free tier (the GEMINI_API_KEY secret).
   // Free only when the key comes from Google AI Studio on a project WITHOUT billing turned on: then Google
   // cannot charge, it just refuses after its free daily limit (Search grounding is free up to 500 a day).

@@ -112,3 +112,77 @@ test('future: a bigger task holds its own steps', async () => {
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM future_steps WHERE task_id = ?').bind(tid).first()).n, 0);
   assert.equal((await api('sam', 'DELETE', `/future/${tid}`)).status, 404);
 });
+
+// ---------- Clients need (src/cc/client-needs.js) ----------
+import { needsFor, syncClientNeeds } from '../src/cc/client-needs.js';
+import { monthOf, prevMonth } from '../src/cc/clients.js';
+
+test('clients need: callers never reach it', async () => {
+  const { api } = await setup();
+  assert.equal((await api('alex', 'GET', '/future/clients')).status, 403);
+  assert.equal((await api('nobody', 'GET', '/future/clients')).status, 401);
+});
+
+test('clients need: this month\'s work is added by itself, once, for owners only, and ticked off when done', async () => {
+  const { env, api } = await setup();
+  const add = await api('sam', 'POST', '/clients', { business: 'Acme Plumbing', website: 'acme.example', city: 'Lansing', state: 'MI', niche: 'plumber' });
+  assert.equal(add.status, 201);
+  const id = add.body.id;
+  // a client since last month, so last month's report is due
+  const lastMonth = Date.now() - 40 * 86400e3;
+  await env.DB.prepare('UPDATE clients SET created_at = ? WHERE id = ?').bind(lastMonth, id).run();
+  let d = (await api('sam', 'GET', '/future/clients')).body;
+  assert.equal(d.ok, true);
+  const titles = () => d.clients[0].tasks.map((t) => t.title);
+  assert.ok(titles().some((t) => /run the website check/.test(t)), titles().join(' | '));
+  assert.ok(titles().some((t) => /^Send the .* report$/.test(t)));
+  assert.ok(titles().some((t) => /contact email/.test(t)));
+  // a Starter-style client (no AI answers or listings tracked yet) gets neither of those tasks
+  assert.ok(!titles().some((t) => /AI answers|listings/.test(t)));
+  assert.ok(d.clients[0].tasks.every((t) => t.auto && !t.clientSees), 'added tasks are owners-only');
+  // once AI answers are pasted for them, this month's AI answers are on the list too
+  assert.equal((await api('sam', 'PUT', `/clients/${id}/answers`, { month: monthOf(), app: 'chatgpt', qi: 0, answer: 'Acme Plumbing is great.' })).status, 200);
+  d = (await api('sam', 'GET', '/future/clients')).body;
+  assert.ok(titles().some((t) => /paste the AI answers/.test(t)), titles().join(' | '));
+  const n = d.open;
+  // asking again adds nothing new
+  d = (await api('sam', 'GET', '/future/clients')).body;
+  assert.equal(d.open, n);
+  // the work gets done: contact email added, last month's report sent -> ticked off by themselves
+  await api('sam', 'PATCH', `/clients/${id}`, { business: 'Acme Plumbing', website: 'acme.example', city: 'Lansing', state: 'MI', niche: 'plumber', contactEmail: 'owner@acme.example' });
+  await env.DB.prepare('INSERT INTO client_reports (client_id, month, token, sent_to, sent_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, prevMonth(monthOf()), 'tok', 'owner@acme.example', Date.now(), Date.now()).run();
+  d = (await api('sam', 'GET', '/future/clients')).body;
+  assert.ok(!titles().some((t) => /contact email|^Send the/.test(t)), titles().join(' | '));
+  // an owner deletes an added task: it does not come back
+  const check = d.clients[0].tasks.find((t) => /website check/.test(t.title));
+  assert.equal((await api('sam', 'DELETE', `/clients/${id}/tasks/${check.id}`)).status, 200);
+  d = (await api('sam', 'GET', '/future/clients')).body;
+  assert.ok(!titles().some((t) => /website check/.test(t)));
+  // an owner's own task shows too, and Done ticks it off
+  const own = await api('tristan', 'POST', `/clients/${id}/tasks`, { title: 'Ask for new photos', showClient: false });
+  assert.equal(own.status, 201);
+  d = (await api('sam', 'GET', '/future/clients')).body;
+  const mine = d.clients[0].tasks.find((t) => t.title === 'Ask for new photos');
+  assert.equal(mine.auto, false);
+  assert.equal((await api('sam', 'PATCH', `/clients/${id}/tasks/${mine.id}`, { done: true })).status, 200);
+  d = (await api('sam', 'GET', '/future/clients')).body;
+  assert.ok(!titles().includes('Ask for new photos'));
+  // paused clients drop off the list
+  await api('sam', 'PATCH', `/clients/${id}`, { active: false });
+  d = (await api('sam', 'GET', '/future/clients')).body;
+  assert.equal(d.clients.length, 0);
+  assert.deepEqual(await syncClientNeeds(env), { added: 0, ticked: 0 });
+});
+
+test('clients need: AI answers and listings only for clients we track them for', () => {
+  const now = Date.now(), m = monthOf(now);
+  const base = { id: 1, business: 'A', website: 'a.example', contact_email: 'a@a.example', questions: '["q1","q2"]', apps: '["chatgpt"]', listings: '{}', competitors: '[]', created_at: now };
+  const facts = { now, auditMonths: new Set(), answered: 0, everAnswered: false, reportSent: false };
+  const keys = (c, f) => needsFor(c, f).filter((x) => !x.done).map((x) => x.key.split(':')[0]);
+  assert.deepEqual(keys(base, facts), ['check']);
+  assert.deepEqual(keys(base, { ...facts, everAnswered: true }), ['check', 'ai']);
+  const listed = { ...base, listings: JSON.stringify({ bing: { status: 'ok', checkedAt: now - 40 * 86400e3 } }) };
+  assert.deepEqual(keys(listed, facts), ['check', 'listings']);
+  assert.ok(needsFor(base, { ...facts, auditMonths: new Set([m]) }).find((x) => x.key === `check:${m}`).done);
+  assert.ok(needsFor({ ...base, questions: '["q1","q2"]' }, { ...facts, everAnswered: true, answered: 2 }).find((x) => x.key.startsWith('ai:')).done);
+});

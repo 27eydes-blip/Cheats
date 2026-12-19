@@ -820,6 +820,12 @@ tr.tax-done td { opacity: .6; }
 .future-fields input, .future-fields select, .future-fields textarea, .future-new-steps input { width: 100%; min-width: 0; }
 .future-new-steps { margin: .3rem 0 .5rem; padding-left: 1.4rem; display: grid; gap: .45rem; }
 .future-form .check { display: flex; align-items: center; gap: .5rem; margin-top: .8rem; }
+/* Future > Clients need: one block per client */
+.future-client + .future-client { border-top: 1px solid var(--line); margin-top: .6rem; padding-top: .6rem; }
+.future-client-name { margin: .4rem 0 0; font-size: 1.05rem; }
+.future-client-name a { min-height: 2.75rem; display: inline-flex; align-items: center; }
+.future-client-count { margin-left: .4rem; font-weight: 400; }
+#future-clients .field { margin-top: .6rem; }
 @media (max-width: 40rem) {
   .future-list > li.future-item { flex-wrap: wrap; }
   .future-body { flex-basis: calc(100% - 2.8rem); }
