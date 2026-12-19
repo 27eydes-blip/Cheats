@@ -781,3 +781,46 @@ tr.tax-done td { opacity: .6; }
 .tax-form .check { margin: 0 0 .7rem; }
 .tax-form .btn, .tax-form .own-row { grid-column: 1 / -1; }
 .tax-form .btn { justify-self: start; }
+
+/* Owner > Future (public/cc/future.js) */
+.future-tabs { margin-bottom: 1rem; }
+.future-list > li.future-item { display: flex; align-items: flex-start; gap: .8rem; padding: .85rem 0; }
+.future-num { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 999px; background: var(--ice); color: var(--gold-bright); font-weight: 700; font-size: .9rem; }
+.future-body { flex: 1 1 auto; min-width: 0; }
+.future-top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.future-name { overflow-wrap: anywhere; }
+.future-actions { flex: 0 0 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .35rem; }
+.future-actions .btn.small, .future-step-actions .btn.small { min-width: 2.75rem; min-height: 2.75rem; padding: .35rem .6rem; }
+.future-item.is-done .future-name { text-decoration: line-through; color: var(--muted); }
+.future-more, .future-steps { margin-top: .2rem; }
+.future-more summary, .future-steps summary, .future-delete summary { cursor: pointer; color: var(--gold-bright); font-weight: 600; font-size: .9rem; min-height: 2.75rem; display: flex; align-items: center; }
+.future-dl { display: grid; grid-template-columns: minmax(7rem, max-content) 1fr; gap: .35rem 1rem; margin: .3rem 0 .6rem; }
+.future-dl dt { color: var(--muted); font-size: .88rem; }
+.future-dl dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.future-progress { width: 100%; max-width: 20rem; height: .5rem; accent-color: var(--gold); }
+.future-step-list { margin: .4rem 0 .5rem; padding-left: 1.4rem; }
+.future-step-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .15rem 0; }
+.future-step { display: flex; align-items: center; gap: .55rem; min-height: 2.75rem; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.future-step-list li.is-done .future-step span { text-decoration: line-through; color: var(--muted); }
+.future-step-actions { display: flex; gap: .3rem; flex: 0 0 auto; }
+.future-step-add { display: flex; gap: .5rem; margin-top: .3rem; }
+.future-step-add input { flex: 1 1 auto; min-width: 0; }
+.future-step-add .btn { white-space: nowrap; flex: 0 0 auto; }
+.future-steps progress + .future-step-list, .future-steps summary + .future-step-add { margin-top: .4rem; }
+.future-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem 1rem; margin-top: .8rem; }
+.future-fields .field { margin: 0; min-width: 0; }
+.future-fields .field.span { grid-column: 1 / -1; }
+.future-fields input, .future-fields select, .future-fields textarea, .future-new-steps input { width: 100%; min-width: 0; }
+.future-new-steps { margin: .3rem 0 .5rem; padding-left: 1.4rem; display: grid; gap: .45rem; }
+.future-form .check { display: flex; align-items: center; gap: .5rem; margin-top: .8rem; }
+@media (max-width: 40rem) {
+  .future-list > li.future-item { flex-wrap: wrap; }
+  .future-body { flex-basis: calc(100% - 2.8rem); }
+  .future-actions { width: 100%; justify-content: flex-start; padding-left: 2.8rem; }
+  /* the steps use the whole card width on a phone */
+  .future-steps { margin-left: -2.8rem; }
+  .future-steps summary { padding-left: 2.8rem; }
+  .future-steps .future-progress { margin-left: 2.8rem; width: calc(100% - 2.8rem); }
+  .future-step-list { padding-left: 0; list-style: none; }
+  .future-step-actions { gap: .2rem; }
+}
