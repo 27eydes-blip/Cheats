@@ -3,7 +3,7 @@
 // only a name; Free or Paid is a drop-down and every other box is optional (Tristan, Dec 19 2026).
 // Owners only; the server checks the role on every /api/cc/future route. Text only, through el().
 
-let H; // helpers from cc.js: { el, put, api, status, openDialog, closeDialog, fmtTime }
+let H; // helpers from cc.js: { el, put, api, status, openDialog, closeDialog, fmtTime, ask, askFirst, askTick }
 let LIST = 'all';
 const LISTS = [['all', 'Everything'], ['free', 'Free'], ['paid', 'Paid']];
 const KIND_TEXT = { free: 'Free', paid: 'Paid' };
@@ -46,7 +46,7 @@ export async function viewFuture(view, helpers, msg) {
         el('button', { class: 'btn small ghost', type: 'button', text: '↑', 'aria-label': `Move ${t.name} up`, disabled: i === 0, onclick: move('up') }),
         el('button', { class: 'btn small ghost', type: 'button', text: '↓', 'aria-label': `Move ${t.name} down`, disabled: i === list.length - 1, onclick: move('down') }),
         el('button', { class: 'btn small ghost', type: 'button', text: 'Edit', 'aria-label': `Edit ${t.name}`, onclick: () => taskDialog(d, t, reload) }),
-        el('button', { class: 'btn small', type: 'button', text: 'Done', 'aria-label': `Mark ${t.name} done`, onclick: act('PATCH', `/future/${t.id}`, { done: true }) })));
+        el('button', { class: 'btn small', type: 'button', text: 'Done', 'aria-label': `Mark ${t.name} done`, onclick: H.askFirst({ title: 'Mark this done?', text: t.name, yes: 'Mark done' }, act('PATCH', `/future/${t.id}`, { done: true })) })));
   };
 
   const listName = LISTS.find((x) => x[0] === LIST)[1];
@@ -62,7 +62,7 @@ export async function viewFuture(view, helpers, msg) {
           el('div', { class: 'future-top' }, el('b', { class: 'future-name', text: t.name }), el('span', { class: `pill ${t.kind === 'paid' ? 'maybe' : 'ok'}`, text: KIND_TEXT[t.kind] || t.kind })),
           el('p', { class: 'small muted m-0', text: `Done ${H.fmtTime(t.doneAt)}${t.doneBy ? ` by ${t.doneBy.split(' ')[0]}` : ''}${t.steps.length ? ` · ${t.steps.length} step${t.steps.length === 1 ? '' : 's'}` : ''}` })),
         el('div', { class: 'future-actions' },
-          el('button', { class: 'btn small ghost', type: 'button', text: 'Not done', 'aria-label': `Put ${t.name} back on the list`, onclick: act('PATCH', `/future/${t.id}`, { done: false }) }),
+          el('button', { class: 'btn small ghost', type: 'button', text: 'Not done', 'aria-label': `Put ${t.name} back on the list`, onclick: H.askFirst({ title: 'Put this back on the list?', text: t.name, yes: 'Put it back' }, act('PATCH', `/future/${t.id}`, { done: false })) }),
           el('button', { class: 'btn small ghost', type: 'button', text: 'Edit', 'aria-label': `Edit ${t.name}`, onclick: () => taskDialog(d, t, reload) }))))))) : null;
 
   put(view,
@@ -84,12 +84,12 @@ function stepsBox(t, act) {
       const id = `fs-${x.id}`;
       return el('li', { class: x.doneAt ? 'is-done' : null },
         el('label', { class: 'check future-step', for: id },
-          el('input', { type: 'checkbox', id, checked: Boolean(x.doneAt), onchange: (e) => act('PATCH', `/future/${t.id}/steps/${x.id}`, { done: e.target.checked })() }),
+          el('input', { type: 'checkbox', id, checked: Boolean(x.doneAt), onchange: H.askTick((on) => ({ title: on ? 'Tick this step off?' : 'Untick this step?', text: x.name, yes: on ? 'Tick it off' : 'Untick it' }), (box) => act('PATCH', `/future/${t.id}/steps/${x.id}`, { done: box.checked })()) }),
           el('span', { text: x.name })),
         el('span', { class: 'future-step-actions' },
           el('button', { class: 'btn small ghost', type: 'button', text: '↑', 'aria-label': `Move step ${x.name} up`, disabled: i === 0, onclick: act('POST', `/future/${t.id}/steps/${x.id}/move`, { dir: 'up' }) }),
           el('button', { class: 'btn small ghost', type: 'button', text: '↓', 'aria-label': `Move step ${x.name} down`, disabled: i === n - 1, onclick: act('POST', `/future/${t.id}/steps/${x.id}/move`, { dir: 'down' }) }),
-          el('button', { class: 'btn small ghost', type: 'button', text: '✕', 'aria-label': `Remove step ${x.name}`, onclick: act('DELETE', `/future/${t.id}/steps/${x.id}`) })));
+          el('button', { class: 'btn small ghost', type: 'button', text: '✕', 'aria-label': `Remove step ${x.name}`, onclick: H.askFirst({ title: 'Remove this step?', text: x.name, yes: 'Remove step', danger: true }, act('DELETE', `/future/${t.id}/steps/${x.id}`)) })));
     })) : null,
     el('form', { class: 'future-step-add', onsubmit: (e) => {
       e.preventDefault();

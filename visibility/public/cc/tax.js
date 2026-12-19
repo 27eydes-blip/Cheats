@@ -55,7 +55,7 @@ export async function viewTax(view, helpers, msg) {
     d.deadlines.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl mt-1' }, el('caption', { class: 'sr-only', text: 'Tax deadlines' }),
       el('thead', {}, el('tr', {}, ['Due', 'What', 'Who', 'When', 'Done'].map((t) => el('th', { scope: 'col', text: t })))),
       el('tbody', {}, d.deadlines.map((x) => {
-        const box = el('input', { type: 'checkbox', id: `dl-${x.key}`, checked: Boolean(x.doneAt), 'aria-label': `Done: ${x.title}`, onchange: (e) => act('POST', `/tax/deadlines/${x.key}`, { done: e.target.checked }, e.target.checked ? `${x.title}: marked done.` : `${x.title}: not done.`)() });
+        const box = el('input', { type: 'checkbox', id: `dl-${x.key}`, checked: Boolean(x.doneAt), 'aria-label': `Done: ${x.title}`, onchange: H.askTick((on) => ({ title: on ? 'Mark this deadline done?' : 'Mark this deadline not done?', text: x.title, yes: on ? 'Mark done' : 'Not done' }), (box) => act('POST', `/tax/deadlines/${x.key}`, { done: box.checked }, box.checked ? `${x.title}: marked done.` : `${x.title}: not done.`)()) });
         return el('tr', { class: x.doneAt ? 'tax-done' : null },
           el('td', { text: dayText(x.due) }),
           el('td', {}, el('b', { text: x.title }), el('p', { class: 'small muted m-0', text: x.why })),
@@ -83,7 +83,7 @@ export async function viewTax(view, helpers, msg) {
         el('td', { class: 'num', text: money(p.paidCents) }), el('td', { class: 'num', text: money(p.owedCents) }),
         el('td', { text: p.w9 ? `${H.shortDay(p.w9.receivedAt)}${p.w9.last4 ? ` · ••${p.w9.last4}` : ''}${p.w9.entityType ? ` · ${p.w9.entityType}` : ''}` : 'None' }),
         el('td', {}, el('span', { class: `pill ${pillFor[p.state]}`, text: pillText[p.state] }), el('p', { class: 'small muted m-0', text: p.label })),
-        el('td', {}, p.w9 ? el('button', { class: 'linkish small', type: 'button', text: 'Remove W-9', 'aria-label': `Remove W-9 for ${p.name}`, onclick: () => { if (confirm(`Remove the W-9 record for ${p.name}? Use this only for a mistake.`)) act('DELETE', `/tax/w9/${p.userId}`)(); } }) : null)))))) : el('p', { class: 'muted m-0 mt-1', text: `Nobody has been paid in ${y} yet.` }),
+        el('td', {}, p.w9 ? el('button', { class: 'linkish small', type: 'button', text: 'Remove W-9', 'aria-label': `Remove W-9 for ${p.name}`, onclick: H.askFirst({ title: `Remove ${p.name}'s W-9 record?`, text: 'Use this only for a mistake.', yes: 'Remove W-9', danger: true }, act('DELETE', `/tax/w9/${p.userId}`)) }) : null)))))) : el('p', { class: 'muted m-0 mt-1', text: `Nobody has been paid in ${y} yet.` }),
     d.payees.length ? el('button', { class: 'btn small ghost mt-1', type: 'button', id: 'tax-1099-csv', text: 'Download 1099 list', onclick: csv }) : null,
     el('h3', { class: 'mt-2', text: 'Record a W-9' }),
     el('form', { class: 'tax-form', id: 'w9-form', onsubmit: async (e) => {
@@ -120,7 +120,7 @@ export async function viewTax(view, helpers, msg) {
       el('tbody', {}, d.payments.map((x) => el('tr', {},
         el('td', { text: H.shortDay(x.paidAt) }), el('td', { text: x.person }), el('td', { text: x.quarter ? `Q${x.quarter} ${x.year}` : `${x.year} year-end` }),
         el('td', { text: `${x.kindLabel}${x.fromBusiness ? ' · from business' : ''}` }), el('td', { class: 'num', text: money(x.amountCents) }), el('td', { text: x.confirmation || '' }),
-        el('td', {}, el('button', { class: 'linkish small', type: 'button', text: 'Delete', 'aria-label': `Delete tax payment: ${x.person}, ${money(x.amountCents)}`, onclick: () => { if (confirm(`Delete this ${money(x.amountCents)} payment? Use this only for a mistake.`)) act('DELETE', `/tax/payments/${x.id}`)(); } }))))))) : el('p', { class: 'muted m-0 mt-1', text: `No tax payments recorded for ${y} yet.` }));
+        el('td', {}, el('button', { class: 'linkish small', type: 'button', text: 'Delete', 'aria-label': `Delete tax payment: ${x.person}, ${money(x.amountCents)}`, onclick: H.askFirst({ title: `Delete this ${money(x.amountCents)} tax payment?`, text: 'Use this only for a mistake.', yes: 'Delete payment', danger: true }, act('DELETE', `/tax/payments/${x.id}`)) }))))))) : el('p', { class: 'muted m-0 mt-1', text: `No tax payments recorded for ${y} yet.` }));
 
   put(view,
     el('div', { class: 'home-head' }, el('h1', { class: 'm-0', text: 'Taxes' }), el('div', { class: 'row' }, el('label', { for: 'tax-year', text: 'Tax year' }), pick)), st,
@@ -180,7 +180,7 @@ function profileCard(d, section, field, act, fail) {
     el('h3', { text: 'Who owns the LLC' }),
     el('ul', { class: 'plain-list' }, own.map((o, i) => el('li', {},
       el('b', { text: `From ${dayText(o.from)}: ` }), el('span', { text: o.members.map((m) => `${m.name} ${m.pct}%`).join(', ') }),
-      own.length > 1 ? el('span', {}, ' ', el('button', { class: 'linkish small', type: 'button', text: 'Remove', 'aria-label': `Remove ownership from ${o.from}`, onclick: () => { if (confirm(`Remove the ownership entry starting ${o.from}?`)) save(own.filter((_, j) => j !== i), 'Ownership entry removed.')(); } })) : null))),
+      own.length > 1 ? el('span', {}, ' ', el('button', { class: 'linkish small', type: 'button', text: 'Remove', 'aria-label': `Remove ownership from ${o.from}`, onclick: H.askFirst({ title: 'Remove this ownership entry?', text: `The split starting ${dayText(o.from)}.`, yes: 'Remove', danger: true }, save(own.filter((_, j) => j !== i), 'Ownership entry removed.')) })) : null))),
     el('p', { class: 'small muted', text: 'One owner: a single-member LLC, taxed on that owner’s return. Two or more: a partnership, with a Form 1065 and K-1s. Record a change only once it is signed in the operating agreement. Starting it on January 1 keeps each tax year simple.' }),
     el('form', { class: 'tax-form', id: 'own-form', onsubmit: (e) => {
       e.preventDefault();

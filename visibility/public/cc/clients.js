@@ -190,7 +190,7 @@ function geminiAuto(c, d, mine, reload) {
   const left = c.questions.map((q, qi) => qi).filter((qi) => !mine.some((a) => a.qi === qi));
   const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
   let stop = false;
-  const go = el('button', { class: 'btn', type: 'button', disabled: !left.length, text: left.length ? `Ask Gemini automatically (${left.length} not done)` : 'All questions answered this month', onclick: async () => {
+  const go = el('button', { class: 'btn', type: 'button', disabled: !left.length, text: left.length ? `Ask Gemini automatically (${left.length} not done)` : 'All questions answered this month', onclick: H.askFirst({ title: `Ask Gemini ${left.length} question${left.length === 1 ? '' : 's'}?`, text: `About 7 seconds each. It uses ${left.length} of today's ${g.perDay} free Gemini questions (${g.usedToday} used so far) and saves each answer here.`, yes: 'Ask Gemini' }, async () => {
     go.disabled = true; stopBtn.hidden = false;
     let done = 0;
     for (const qi of left) {
@@ -206,7 +206,7 @@ function geminiAuto(c, d, mine, reload) {
     }
     stopBtn.hidden = true;
     setTimeout(() => reload(), 800);
-  } });
+  }) });
   const stopBtn = el('button', { class: 'btn ghost', type: 'button', text: 'Stop', hidden: true, onclick: () => { stop = true; status(st, 'Stopping after this question…'); } });
   return el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Gemini, automatically (free)' }),
     el('p', { class: 'small muted', text: `Asks Gemini each question through Google's free tier (with Google Search turned on) and saves the answer here, scored like a pasted one. About 7 seconds a question. ${g.usedToday} of today's ${g.perDay} free questions used. Answers can differ a little from the Gemini app.` }),
@@ -217,15 +217,15 @@ function geminiAuto(c, d, mine, reload) {
 function website(box, d, reload) {
   const { el, put, api, status } = H;
   const c = d.client, st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
-  const run = el('button', { class: 'btn', type: 'button', text: 'Run website check now', disabled: !c.website, onclick: async () => {
+  const run = el('button', { class: 'btn', type: 'button', text: 'Run website check now', disabled: !c.website, onclick: H.askFirst({ title: 'Run a website check?', text: `This checks ${c.website} now (about a minute) and saves the new score to ${c.business}'s history.`, yes: 'Run the check' }, async () => {
     run.disabled = true; status(st, 'Checking the website. This takes about a minute…');
     try { const r = await api('POST', `/clients/${c.id}/audit`); status(st, `Done: ${r.score ?? 'no'} score.`); setTimeout(() => reload(), 600); } catch (e) { status(st, e.message, false); run.disabled = false; }
-  } });
+  }) });
   const sst = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
-  const speedBtn = el('button', { class: 'btn ghost', type: 'button', text: 'Run speed and mobile check', disabled: !c.website || !d.speedConfigured, onclick: async () => {
+  const speedBtn = el('button', { class: 'btn ghost', type: 'button', text: 'Run speed and mobile check', disabled: !c.website || !d.speedConfigured, onclick: H.askFirst({ title: 'Run a speed and mobile check?', text: `Google PageSpeed checks ${c.website} now (up to a minute) and the result is saved to ${c.business}'s history.`, yes: 'Run the check' }, async () => {
     speedBtn.disabled = true; status(sst, 'Asking Google PageSpeed about phones and computers. This takes up to a minute…');
     try { const r = await api('POST', `/clients/${c.id}/speed`); status(sst, `Done: phones ${r.mobile.performance ?? 'not checked'}, computers ${r.desktop.performance ?? 'not checked'}.`); setTimeout(() => reload(), 600); } catch (e) { status(sst, e.message, false); speedBtn.disabled = false; }
-  } });
+  }) });
   const sp = d.speed[0];
   const speedPanel = el('div', { class: 'panel mt-1' }, el('h2', { class: 'mt-0', text: 'Speed and mobile (Google PageSpeed, free)' }),
     el('p', { class: 'small muted', text: 'Google loads the homepage like a phone on a slow connection and like a computer, and scores it out of 100.' }),
@@ -293,7 +293,7 @@ function listings(box, d) {
     const st = el('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
     const out = el('div', {}, result(cur.auto));
     const q = [c.business, c.city, c.state].filter(Boolean).join(' ');
-    const check = el('button', { class: 'btn small', type: 'button', text: 'Check listing', onclick: async () => {
+    const check = el('button', { class: 'btn small', type: 'button', text: 'Check listing', onclick: H.askFirst({ title: `Check the ${site.name} listing?`, text: `We read the listing and save what we find as its ${site.name} status.`, yes: 'Check listing' }, async () => {
       check.disabled = true; status(st, `Reading the ${site.name} listing…`);
       try {
         const r = await api('POST', `/clients/${c.id}/listings/${k}/check`, { url: link.value, text: text.value });
@@ -302,7 +302,7 @@ function listings(box, d) {
         status(st, r.result === 'ok' ? 'Everything we could compare matches.' : r.result === 'wrong' ? 'Some details are wrong. Fix them on the listing, then check again.' : 'Some details were not found. Check those by eye.', r.result !== 'wrong');
       } catch (e) { status(st, e.message, false); if (/paste it into/i.test(e.message)) textBox.open = true; }
       check.disabled = false;
-    } });
+    }) });
     return el('div', { class: 'panel' },
       el('div', { class: 'row' }, el('h3', { class: 'grow m-0', text: site.name }), el('a', { class: 'small', href: site.search + encodeURIComponent(q), target: '_blank', rel: 'noopener noreferrer', text: 'Search for it' })),
       el('div', { class: 'row mt-05' }, link, check), textBox, st, out,
@@ -356,7 +356,7 @@ function reviews(box, d, reload) {
     d.customers.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Name', 'Email', 'Added', 'Asked', ''].map((t) => el('th', { scope: 'col', text: t })))),
       el('tbody', {}, d.customers.map((x) => el('tr', {}, el('td', { text: x.name || '' }), el('td', { text: x.email }), el('td', { text: day(x.added_at) }),
         el('td', { text: x.unsubscribed_at ? `unsubscribed ${day(x.unsubscribed_at)}` : x.requested_at ? day(x.requested_at) : 'not yet' }),
-        el('td', {}, el('button', { class: 'linkish small', type: 'button', text: 'Remove', onclick: async () => { try { await api('DELETE', `/clients/${c.id}/customers/${x.id}`); reload(); } catch (e) { status(st, e.message, false); } } }))))))) : null);
+        el('td', {}, el('button', { class: 'linkish small', type: 'button', text: 'Remove', onclick: H.askFirst({ title: 'Remove this customer?', text: `${x.name ? `${x.name}, ` : ''}${x.email} comes off ${c.business}'s list.`, yes: 'Remove', danger: true }, async () => { try { await api('DELETE', `/clients/${c.id}/customers/${x.id}`); reload(); } catch (e) { status(st, e.message, false); } }) }))))))) : null);
 }
 
 // ---------- tasks ----------
@@ -367,12 +367,12 @@ function tasksSection(box, d, reload) {
   const list = el('div');
   const call = async (method, path, body) => { try { const r = await api(method, `/clients/${c.id}${path}`, body); tasks = r.tasks; draw(); return r; } catch (e) { status(st, e.message, false); return null; } };
   const item = (t) => {
-    const box2 = el('input', { type: 'checkbox', checked: Boolean(t.doneAt), 'aria-label': `Done: ${t.title}`, onchange: () => call('PATCH', `/tasks/${t.id}`, { done: box2.checked }) });
-    const show = el('input', { type: 'checkbox', checked: t.showClient, onchange: () => call('PATCH', `/tasks/${t.id}`, { showClient: show.checked }) });
+    const box2 = el('input', { type: 'checkbox', checked: Boolean(t.doneAt), 'aria-label': `Done: ${t.title}`, onchange: H.askTick((on) => ({ title: on ? 'Mark this task done?' : 'Put this task back to do?', text: t.title, yes: on ? 'Mark done' : 'Not done' }), () => call('PATCH', `/tasks/${t.id}`, { done: box2.checked })) });
+    const show = el('input', { type: 'checkbox', checked: t.showClient, onchange: H.askTick((on) => ({ title: on ? 'Show this task to the client?' : 'Hide this task from the client?', text: [t.title, on ? 'It shows on their monthly report and in their client login.' : 'It comes off their monthly report and client login.'], yes: on ? 'Show it' : 'Hide it' }), () => call('PATCH', `/tasks/${t.id}`, { showClient: show.checked })) });
     return el('li', { class: 'task row' }, box2,
       el('span', { class: `grow${t.doneAt ? ' muted' : ''}` }, el('span', { text: t.title }), t.doneAt ? el('span', { class: 'small muted', text: ` · done ${day(t.doneAt)}` }) : null),
       el('label', { class: 'check small' }, show, ' Client sees it'),
-      el('button', { class: 'linkish small', type: 'button', text: 'Delete', onclick: () => call('DELETE', `/tasks/${t.id}`) }));
+      el('button', { class: 'linkish small', type: 'button', text: 'Delete', onclick: H.askFirst({ title: 'Delete this task?', text: t.title, yes: 'Delete task', danger: true }, () => call('DELETE', `/tasks/${t.id}`)) }));
   };
   const draw = () => {
     const open = tasks.filter((t) => !t.doneAt), done = tasks.filter((t) => t.doneAt);
@@ -385,7 +385,7 @@ function tasksSection(box, d, reload) {
   put(box,
     el('p', { class: 'small muted', text: 'What we have done for them and what is next. Ticked "Client sees it" tasks show on the monthly report (done that month, and up next) and in their client login. Tick a task when it is done.' }),
     el('form', { class: 'row', onsubmit: add }, el('label', { for: 'task-new', class: 'sr-only', text: 'New task' }), title, el('button', { class: 'btn', type: 'submit', text: 'Add task' })),
-    el('div', { class: 'row mt-05' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Add the starting tasks', onclick: async () => { const r = await call('POST', '/tasks', { starter: true }); if (r) status(st, r.added ? `Added ${r.added} starting tasks.` : 'The starting tasks are already on the list.'); } })),
+    el('div', { class: 'row mt-05' }, el('button', { class: 'btn small ghost', type: 'button', text: 'Add the starting tasks', onclick: H.askFirst({ title: 'Add the starting tasks?', text: `Adds our usual first tasks to ${c.business}'s list.`, yes: 'Add them' }, async () => { const r = await call('POST', '/tasks', { starter: true }); if (r) status(st, r.added ? `Added ${r.added} starting tasks.` : 'The starting tasks are already on the list.'); }) })),
     st, list);
   draw();
 }
@@ -432,7 +432,7 @@ function contentSection(box, d) {
       el('div', { class: 'row mt-1' },
         el('button', { class: 'btn small ghost', type: 'button', text: 'Add a question', onclick: () => { content = { ...content, faqs: [...read(), { q: '', a: '' }] }; drawRows(); } }),
         el('button', { class: 'btn', type: 'button', text: 'Save and update the code', onclick: () => save(read().filter((f) => f.q.trim() && f.a.trim())) }),
-        content.saved ? el('button', { class: 'linkish small', type: 'button', text: 'Start over from the drafts', onclick: () => save([]) }) : null), st),
+        content.saved ? el('button', { class: 'linkish small', type: 'button', text: 'Start over from the drafts', onclick: H.askFirst({ title: 'Start over from the drafts?', text: 'Your saved questions and answers are replaced by the starting drafts. This cannot be undone.', yes: 'Start over', danger: true }, () => save([])) }) : null), st),
     out);
   drawRows();
   drawOut();
@@ -468,16 +468,17 @@ function report(box, d, reload) {
 function loginPanel(c, d, st) {
   const { el, api, status } = H;
   const p = d.portal;
-  const on = el('input', { type: 'checkbox', checked: p.on, onchange: async () => { try { await api('PATCH', `/clients/${c.id}/portal`, { on: on.checked }); status(st, on.checked ? 'Client login turned on.' : 'Client login turned off. They are signed out.'); } catch (e) { status(st, e.message, false); on.checked = !on.checked; } } });
+  const on = el('input', { type: 'checkbox', checked: p.on, onchange: H.askTick((yes) => ({ title: yes ? 'Turn client login on?' : 'Turn client login off?', text: yes ? `${c.business} can then sign in at ${location.origin}${p.path} with an emailed link.` : `${c.business} is signed out and can't sign in until you turn it back on.`, yes: yes ? 'Turn on' : 'Turn off', danger: !yes }), async () => { try { await api('PATCH', `/clients/${c.id}/portal`, { on: on.checked }); status(st, on.checked ? 'Client login turned on.' : 'Client login turned off. They are signed out.'); } catch (e) { status(st, e.message, false); on.checked = !on.checked; } }) });
   return el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Client login' }),
     el('p', { class: 'small muted', text: `${c.business} can sign in at ${location.origin}${p.path} with ${c.contactEmail || 'their email (add it in Details)'} to see their scores, the before-and-after chart, speed, listings, the tasks marked "Client sees it" and the reports you have emailed them. No password: we email them a one-time link. They never see notes, pasted answers, customers or money.` }),
     el('label', { class: 'check' }, on, ' Client login is on'),
     el('p', { class: 'small muted', text: p.lastSignIn ? `Last signed in ${day(p.lastSignIn)}.` : 'Not signed in yet.' }),
-    el('button', { class: 'btn ghost', type: 'button', text: 'Email them a sign-in link', disabled: !c.contactEmail || !d.emailConfigured, onclick: async (e) => {
+    el('button', { class: 'btn ghost', type: 'button', text: 'Email them a sign-in link', disabled: !c.contactEmail || !d.emailConfigured, onclick: H.askFirst({ title: 'Email a sign-in link?', text: `We email ${c.contactEmail} a link that signs them in. It works for ${p.linkMinutes} minutes.`, yes: 'Send it' }, async (btn) => {
+      const e = { target: btn };
       e.target.disabled = true;
       try { const r = await api('POST', `/clients/${c.id}/portal/link`); status(st, `Sign-in link sent to ${r.sentTo}. It works for ${p.linkMinutes} minutes; after that they can ask for a new one at ${location.origin}${p.path}.`); } catch (err) { status(st, err.message, false); }
       e.target.disabled = false;
-    } }));
+    }) }));
 }
 
 // ---------- settings ----------
@@ -504,7 +505,7 @@ function settings(box, d, reload) {
     el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: 'Notes (only owners see these)' }), el('div', { class: 'field' }, el('label', { for: 'c-notes', class: 'sr-only', text: 'Notes' }), notes),
       el('div', { class: 'actions start mt-1' }, el('button', { class: 'btn ghost', type: 'button', text: 'Save notes', onclick: save(() => ({ notes: notes.value }), 'Notes saved.') }))),
     el('div', { class: 'panel' }, el('h2', { class: 'mt-0', text: c.active ? 'Pause or delete' : 'Paused' }),
-      el('div', { class: 'row' }, el('button', { class: 'btn ghost', type: 'button', text: c.active ? 'Pause client' : 'Make active again', onclick: async () => { try { await api('PATCH', `/clients/${c.id}`, { active: !c.active }); reload(); } catch (e) { status(st, e.message, false); } } }),
+      el('div', { class: 'row' }, el('button', { class: 'btn ghost', type: 'button', text: c.active ? 'Pause client' : 'Make active again', onclick: H.askFirst(c.active ? { title: `Pause ${c.business}?`, text: 'Everything is kept. You can make them active again any time.', yes: 'Pause client' } : { title: `Make ${c.business} active again?`, yes: 'Make active' }, async () => { try { await api('PATCH', `/clients/${c.id}`, { active: !c.active }); reload(); } catch (e) { status(st, e.message, false); } }) }),
         el('button', { class: 'btn danger', type: 'button', text: 'Delete…', onclick: () => {
           const conf = el('input', { id: 'del-conf', autocomplete: 'off' });
           const dst = el('p', { class: 'form-status', role: 'status' });
