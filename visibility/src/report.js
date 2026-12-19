@@ -5,17 +5,25 @@ import { PACKAGES, BRAND, NEW_YEAR_RATE, monthlyNow } from './config.js';
 import { grade, topProblems, quickWins, CATEGORIES } from './audit/score.js';
 import { escapeHtml as e } from './http.js';
 
-const PHASE = {
-  30: ['crawl-https', 'crawl-ai-bots', 'crawl-firewall', 'crawl-sitemap', 'crawl-indexable', 'crawl-mobile', 'schema-valid', 'schema-localbusiness', 'schema-organization',
-    'nap-phone', 'nap-schema-match', 'nap-name', 'nap-address', 'nap-google', 'content-title', 'content-answer-first', 'trust-contact'],
-  60: ['content-questions', 'schema-faq', 'content-service-pages', 'schema-service', 'content-service-area', 'content-specifics', 'content-depth', 'trust-about', 'trust-team',
-    'trust-licenses', 'crawl-speed', 'crawl-pagespeed'],
-  90: ['trust-reviews', 'schema-review', 'trust-profiles'],
-};
-const ALWAYS = {
-  30: 'Record a baseline: what ChatGPT, Perplexity, Gemini and Google AI Overviews say today when asked for your service in your city.',
-  60: 'Publish the new and rewritten pages, then submit the updated sitemap in Google Search Console.',
-  90: 'Repeat the AI answer check, compare with the baseline, and set the next quarter’s priorities.',
+// The fix plan: the business's own open problems, in the order we work on them. No day counts
+// (Tristan, 2026-12-19: "90 days" sounds too long). Each step says which plans do it, from PACKAGES.
+const STEPS = [
+  { title: 'Fix what stops AI tools from reading you', plans: ['starter', 'growth', 'domination'],
+    ids: ['crawl-https', 'crawl-ai-bots', 'crawl-firewall', 'crawl-sitemap', 'crawl-indexable', 'crawl-mobile', 'crawl-speed', 'crawl-pagespeed', 'schema-valid', 'schema-localbusiness', 'schema-organization',
+      'nap-phone', 'nap-schema-match', 'nap-name', 'nap-address', 'nap-google', 'content-title', 'content-answer-first', 'trust-contact'],
+    first: 'Save this check as your starting point, so every later check shows what changed.' },
+  { title: 'Write the pages that answer your customers', plans: ['growth', 'domination'],
+    ids: ['content-questions', 'schema-faq', 'content-service-pages', 'schema-service', 'content-service-area', 'content-specifics', 'content-depth', 'trust-about', 'trust-team', 'trust-licenses'],
+    last: 'Publish the new and rewritten pages, then send the updated sitemap to Google Search Console.' },
+  { title: 'Build reviews and matching listings', plans: ['growth', 'domination'],
+    ids: ['trust-reviews', 'schema-review', 'trust-profiles'] },
+  { title: 'Every month: check again and keep it right', plans: ['starter', 'growth', 'domination'], ids: [], lastLabel: 'Each month',
+    last: 'Re-run the full check, compare it with your starting point, fix whatever slipped and send you a plain-English report.' },
+];
+const planNames = (ids) => {
+  const n = ids.map((id) => PACKAGES.find((p) => p.id === id)?.name).filter(Boolean);
+  if (n.length === PACKAGES.length) return 'Every plan';
+  return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : `${n[0]} only`;
 };
 
 export function recommendPackage(score) {
@@ -29,7 +37,12 @@ export function buildReport(row) {
   const r = typeof row.result_json === 'string' ? JSON.parse(row.result_json) : row.result;
   const f = r.findings;
   const open = (ids) => ids.map((id) => f.find((x) => x.id === id)).filter((x) => x && (x.status === 'fail' || x.status === 'warn'));
-  const plan = [30, 60, 90].map((d) => ({ days: d, items: [...open(PHASE[d]).map((x) => ({ title: x.title, fix: x.fix, status: x.status })), { title: 'Measure', fix: ALWAYS[d], status: 'info' }] }));
+  const plan = STEPS.map((st) => ({ st, found: open(st.ids) })).filter(({ st, found }) => found.length || !st.ids.length || st.first)
+    .map(({ st, found }, i) => ({ step: i + 1, title: st.title, plans: planNames(st.plans), items: [
+      ...(st.first ? [{ title: 'First', fix: st.first, status: 'info' }] : []),
+      ...found.map((x) => ({ title: x.title, fix: x.fix, status: x.status })),
+      ...(st.last && (found.length || !st.ids.length) ? [{ title: st.lastLabel || 'Then', fix: st.last, status: 'info' }] : []),
+    ] }));
   const counts = { pass: 0, warn: 0, fail: 0, skip: 0 };
   for (const x of f) counts[x.status]++;
   const rec = recommendPackage(r.score);
@@ -59,8 +72,8 @@ export function reportHtml(m, token, opts = {}) {
   const cat = m.categories.map((c) => `<li class="cat"><span>${e(c.label)}</span><span>${c.score === null ? 'not run' : `${c.score}/100`}</span><div class="bar" aria-hidden="true"><span class="w${Math.round((c.score ?? 0) / 5) * 5}"></span></div></li>`).join('');
   const finding = (x, n) => `<li class="r-item"><div class="r-head">${n ? `<span class="rnum">${n}</span>` : ''}<span class="badge st-${x.status}">${LABEL[x.status]}</span><h3>${e(x.title)}</h3></div>
     <p>${e(x.found)}</p>${x.why ? `<p><strong>Why it matters:</strong> ${e(x.why)}</p>` : ''}${x.fix && x.status !== 'pass' ? `<p><strong>The fix:</strong> ${e(x.fix)}</p>` : ''}</li>`;
-  const plan = m.plan.map((p) => `<div class="phase"><h3><span class="days">${p.days}</span> days</h3><ul>${p.items.map((i) => `<li><strong>${e(i.title)}.</strong> ${e(i.fix)}</li>`).join('')}</ul></div>`).join('');
-  const pk = m.packages.map((p) => `<div class="pkg${p.recommended ? ' rec' : ''}">${p.recommended ? '<p class="tag">Suggested for this report</p>' : ''}<h3>${e(p.name)}</h3><p class="price">${e(priceLine(p))}</p><p>${e(p.summary)}</p><ul>${p.includes.map((i) => `<li>${e(i)}</li>`).join('')}</ul></div>`).join('');
+  const plan = m.plan.map((p) => `<li class="phase"><h3><span class="days">${p.step}</span> ${e(p.title)}</h3><p class="plans-tag">${e(p.plans)}</p><ul>${p.items.map((i) => `<li><strong>${e(i.title)}.</strong> ${e(i.fix)}</li>`).join('')}</ul></li>`).join('');
+  const pk = m.packages.map((p) => `<div class="pkg${p.recommended ? ' rec' : ''}">${p.recommended ? '<p class="tag">Suggested for this report</p>' : ''}<h3>${e(p.name)}</h3><p class="price">${e(priceLine(p))}</p><p>${e(p.summary)}</p><ol>${p.includes.map((i) => `<li>${e(i)}</li>`).join('')}</ol></div>`).join('');
   const all = ['crawl', 'schema', 'content', 'nap', 'trust'].map((k) => {
     const fs = m.findings.filter((x) => x.cat === k);
     return `<h3 class="cat-h">${e(m.categories.find((c) => c.key === k).label)}</h3><div class="tbl"><table><thead><tr><th scope="col">Result</th><th scope="col">Check</th><th scope="col">What we found</th></tr></thead><tbody>${fs.map((x) => `<tr><td><span class="badge st-${x.status}">${LABEL[x.status]}</span></td><td>${e(x.title)}</td><td>${e(x.found)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -72,7 +85,7 @@ export function reportHtml(m, token, opts = {}) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="${sample ? 'Our own free AI Visibility Report for gleydemarketing.com' : `AI Visibility Report for ${e(m.business)}`}: score, top problems, quick wins and a 30/60/90 day plan.">
+<meta name="description" content="${sample ? 'Our own free AI Visibility Report for gleydemarketing.com' : `AI Visibility Report for ${e(m.business)}`}: score, top problems, quick wins and a step-by-step fix plan.">
 <title>${sample ? 'Our own AI Visibility Report' : `AI Visibility Report: ${e(m.business)}`} | Gleyde Marketing</title>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -104,8 +117,9 @@ export function reportHtml(m, token, opts = {}) {
     <p class="section-intro muted">Fixes that usually take hours, not weeks.</p>
     ${m.quick.length ? `<ul class="qw">${m.quick.map((x) => `<li><strong>${e(x.title)}:</strong> ${e(x.fix)}</li>`).join('')}</ul>` : '<p class="center">No quick wins left: nice work.</p>'}</section>
 
-  <section aria-labelledby="plan-h"><h2 id="plan-h">30 / 60 / 90 day fix plan</h2>
-    <div class="plan">${plan}</div></section>
+  <section aria-labelledby="plan-h"><h2 id="plan-h">Your fix plan, step by step</h2>
+    <p class="section-intro muted">What we fix for you, in the order we do it. Each step says which plans include it.</p>
+    <ol class="plan">${plan}</ol></section>
 
   <section aria-labelledby="pk-h" class="break-before"><h2 id="pk-h">What we would do for you</h2>
     <p class="section-intro muted">Our team makes these fixes remotely on a monthly plan. The setup fee is paid once, and there is no minimum term. We cannot promise rankings or that any AI tool will name you: results depend on your business and your market. We can promise the work above, done properly, and a monthly report of what changed.</p>

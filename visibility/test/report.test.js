@@ -16,12 +16,17 @@ async function badReport() {
   return buildReport({ result_json: JSON.stringify(r) });
 }
 
-test('report model: top 5, quick wins, 30/60/90 plan and packages from config', async () => {
+test('report model: top 5, quick wins, step-by-step fix plan (no day counts) and packages from config', async () => {
   const m = await badReport();
   assert.equal(m.top.length, 5);
   assert.ok(m.quick.length > 0 && m.quick.every((q) => q.effort === 'quick'));
-  assert.deepEqual(m.plan.map((p) => p.days), [30, 60, 90]);
-  assert.ok(m.plan.every((p) => p.items.length >= 1));
+  assert.deepEqual(m.plan.map((p) => p.step), m.plan.map((_, i) => i + 1), 'steps are numbered in order');
+  assert.ok(m.plan.every((p) => p.items.length >= 1 && p.title && p.plans));
+  assert.equal(m.plan[0].plans, 'Every plan');
+  assert.equal(m.plan.at(-1).title, 'Every month: check again and keep it right');
+  const html = reportHtml(m, 'tok');
+  assert.match(html, /Your fix plan, step by step/);
+  assert.ok(!/\b(30|60|90)[ -]?days?\b|30 \/ 60|30\/60/i.test(html), 'no 30/60/90 day framing (Tristan, 2026-12-19)');
   assert.ok(m.plan[0].items.some((i) => i.title === 'AI crawlers allowed in robots.txt'));
   assert.equal(m.packages.length, PACKAGES.length);
   assert.equal(m.packages.filter((p) => p.recommended).length, 1);
