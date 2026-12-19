@@ -672,6 +672,7 @@ try {
   await admin.click('.ai-q >> nth=0 >> button:has-text("Save answer")');
   await admin.waitForSelector('.ai-q >> nth=0 >> .pill.ok');
   assert.match(await admin.textContent('.ai-q >> nth=0'), /also named: Northside Plumbing/);
+  await admin.waitForTimeout(900); await admin.screenshot({ path: out + 'cc-client-ai-answers.png', fullPage: true });
   await admin.click('.client-tabs a:has-text("Listings")');
   await admin.waitForSelector('text=Bing, Apple, Facebook and Yelp');
   // the listings check with pasted text (Yelp often blocks automatic readers)
@@ -700,10 +701,11 @@ try {
   await admin.waitForSelector('text=Speed and mobile (Google PageSpeed, free)');
   await admin.click('.client-tabs a:has-text("Settings")');
   await admin.waitForSelector('text=Client login is on');
+  await admin.waitForTimeout(900); await admin.screenshot({ path: out + 'cc-client-settings.png', fullPage: true });
   await admin.click('.client-tabs a:has-text("Overview")');
   await admin.waitForSelector('.todo');
   assert.match(await admin.textContent('#view'), /Paste this month's AI answers \(1 of 30 done\)/);
-  await admin.screenshot({ path: out + 'cc-client-overview.png', fullPage: true });
+  await admin.waitForTimeout(900); await admin.screenshot({ path: out + 'cc-client-overview.png', fullPage: true });
   await admin.setViewportSize({ width: 390, height: 844 }); await admin.waitForTimeout(300);
   assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= 390), 'a client page fits a phone');
   await admin.setViewportSize({ width: 1280, height: 900 });
